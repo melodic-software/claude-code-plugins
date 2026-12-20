@@ -78,8 +78,11 @@ EXE = "cloudflared.exe" if detached.WINDOWS else "cloudflared"
 MISSING = "missing prerequisite: cloudflared (not on PATH; see the planning plugin's prerequisites.json)"
 
 
-class TunnelDown(Exception):
+class TunnelDownError(Exception):
     """No tunnel: cloudflared is missing, exited, or printed no address in time."""
+
+
+TunnelDown = TunnelDownError
 
 
 def binary():
@@ -359,6 +362,26 @@ class StartOptions:
     fields: dict[str, Any] | None = None
 
 
+def _fail_start(
+    proc: Any, hostname: str, log: Path, url: str | None, problem: str | None
+) -> None:
+    if proc.poll() is None:
+        proc.kill()
+        proc.wait()
+    if problem:
+        raise TunnelDown(f"not switching: {problem}; the current tunnel keeps running")
+    if url is None:
+        what = (
+            f"no connection for {hostname}"
+            if hostname
+            else "no trycloudflare.com address"
+        )
+        raise TunnelDown(f"cloudflared printed {what} in time (log: {log})")
+    raise TunnelDown(
+        f"when cloudflared pid {proc.pid} started cannot be read, so it could not be told from a later program with its pid"
+    )
+
+
 def _start(data_dir, port, opts: StartOptions = StartOptions()):
     hostname = opts.hostname
     token_file = opts.token_file
@@ -397,23 +420,7 @@ def _start(data_dir, port, opts: StartOptions = StartOptions()):
         except Exception as exc:
             problem = f"the tunnel check did not run: {exc}"
     if start is None or problem:
-        if proc.poll() is None:
-            proc.kill()
-            proc.wait()
-        if problem:
-            raise TunnelDown(
-                f"not switching: {problem}; the current tunnel keeps running"
-            )
-        if url is None:
-            what = (
-                f"no connection for {hostname}"
-                if hostname
-                else "no trycloudflare.com address"
-            )
-            raise TunnelDown(f"cloudflared printed {what} in time (log: {log})")
-        raise TunnelDown(
-            f"when cloudflared pid {proc.pid} started cannot be read, so it could not be told from a later program with its pid"
-        )
+        _fail_start(proc, hostname, log, url, problem)
     marker = Path(
         (detached.describe(proc.pid) or exe) if detached.WINDOWS else exe
     ).stem.lower()

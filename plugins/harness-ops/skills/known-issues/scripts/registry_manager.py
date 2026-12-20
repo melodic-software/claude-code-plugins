@@ -35,7 +35,6 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
-
 VALID_CATEGORIES: set[str] = {
     "blocking",
     "degraded",
@@ -162,13 +161,32 @@ def _is_stale(
         return True
 
 
-def validate_issue(issue: dict[str, Any], index: int) -> list[str]:
+def _validate_issue_dates(issue: dict[str, Any], prefix: str) -> list[str]:
     errors: list[str] = []
-    prefix = f"issues[{index}]"
+    for date_field in ("last_checked", "added"):
+        val = issue.get(date_field)
+        if val is not None:
+            try:
+                date.fromisoformat(val)
+            except (ValueError, TypeError):
+                errors.append(f"{prefix}: invalid date in '{date_field}': {val}")
 
-    for field in REQUIRED_FIELDS:
-        if field not in issue:
-            errors.append(f"{prefix}: missing required field '{field}'")
+    closed = issue.get("closedAt")
+    if closed is not None:
+        try:
+            datetime.fromisoformat(str(closed).replace("Z", "+00:00"))
+        except (ValueError, TypeError):
+            errors.append(f"{prefix}: invalid date/datetime in 'closedAt': {closed}")
+    return errors
+
+
+def validate_issue(issue: dict[str, Any], index: int) -> list[str]:
+    prefix = f"issues[{index}]"
+    errors = [
+        f"{prefix}: missing required field '{field}'"
+        for field in REQUIRED_FIELDS
+        if field not in issue
+    ]
 
     num = issue.get("number")
     if num is not None and not isinstance(num, int):
@@ -188,20 +206,7 @@ def validate_issue(issue: dict[str, Any], index: int) -> list[str]:
     if url and not url.startswith("https://github.com/"):
         errors.append(f"{prefix}: url must start with https://github.com/")
 
-    for date_field in ("last_checked", "added"):
-        val = issue.get(date_field)
-        if val is not None:
-            try:
-                date.fromisoformat(val)
-            except (ValueError, TypeError):
-                errors.append(f"{prefix}: invalid date in '{date_field}': {val}")
-
-    closed = issue.get("closedAt")
-    if closed is not None:
-        try:
-            datetime.fromisoformat(str(closed).replace("Z", "+00:00"))
-        except (ValueError, TypeError):
-            errors.append(f"{prefix}: invalid date/datetime in 'closedAt': {closed}")
+    errors.extend(_validate_issue_dates(issue, prefix))
 
     for list_field in ("affected_files", "related"):
         val = issue.get(list_field)
@@ -700,19 +705,39 @@ def resolve_data_dir(cli_data_dir: Path | None) -> Path:
     return Path.home() / ".claude" / "plugins" / "data" / plugin_data_id(PLUGIN_ROOT)
 
 
-def main() -> None:
-    parser = build_parser()
-    args = parser.parse_args()
-    data_dir = resolve_data_dir(args.data_dir)
+def _build_update_kwargs(args: argparse.Namespace) -> dict[str, Any]:
+    updates: dict[str, Any] = {
+        "last_checked": args.last_checked
+        or datetime.now().astimezone().date().isoformat(),
+    }
+    if args.title_from:
+        updates["title"] = _results_title(args.title_from, args.number, args.repo)
+    for key in (
+        "category",
+        "status",
+        "stateReason",
+        "closedAt",
+        "workaround",
+        "impact",
+        "blocked_work",
+    ):
+        if value := getattr(args, key):
+            updates[key] = value
+    if args.affected_files:
+        updates["affected_files"] = _parse_csv_strings(args.affected_files)
+    if args.related:
+        updates["related"] = _parse_csv_ints(args.related)
+    return updates
 
-    data = load_registry(data_dir)
-    issues = data["issues"]
 
+def _dispatch_action(
+    args: argparse.Namespace, data: dict[str, Any], issues: list[dict[str, Any]]
+) -> dict[str, Any]:
     match args.action:
         case "stats":
-            result = action_stats(issues)
+            return action_stats(issues)
         case "list":
-            result = action_list(
+            return action_list(
                 issues,
                 category_filter=args.category,
                 status_filter=args.status,
@@ -720,9 +745,9 @@ def main() -> None:
                 stale_days=args.stale,
             )
         case "get":
-            result = action_get(issues, args.query, repo=args.repo)
+            return action_get(issues, args.query, repo=args.repo)
         case "add":
-            result = action_add(
+            return action_add(
                 data,
                 AddIssueInput(
                     number=args.number,
@@ -740,37 +765,25 @@ def main() -> None:
                 ),
             )
         case "update":
-            updates: dict[str, Any] = {
-                "last_checked": args.last_checked
-                or datetime.now().astimezone().date().isoformat(),
-            }
-            if args.title_from:
-                updates["title"] = _results_title(
-                    args.title_from, args.number, args.repo
-                )
-            for key in (
-                "category",
-                "status",
-                "stateReason",
-                "closedAt",
-                "workaround",
-                "impact",
-                "blocked_work",
-            ):
-                if value := getattr(args, key):
-                    updates[key] = value
-            if args.affected_files:
-                updates["affected_files"] = _parse_csv_strings(args.affected_files)
-            if args.related:
-                updates["related"] = _parse_csv_ints(args.related)
-            result = action_update(data, args.number, repo=args.repo, **updates)
+            return action_update(
+                data, args.number, repo=args.repo, **_build_update_kwargs(args)
+            )
         case "remove":
-            result = action_remove(data, args.number, repo=args.repo)
+            return action_remove(data, args.number, repo=args.repo)
         case "validate":
-            result = action_validate(issues)
+            return action_validate(issues)
         case _:
             msg = f"Unknown action: {args.action}"
             raise ValueError(msg)
+
+
+def main() -> None:
+    parser = build_parser()
+    args = parser.parse_args()
+    data_dir = resolve_data_dir(args.data_dir)
+
+    data = load_registry(data_dir)
+    result = _dispatch_action(args, data, data["issues"])
 
     if args.action in _MUTATING_ACTIONS and result["status"] == "ok":
         if args.dry_run:

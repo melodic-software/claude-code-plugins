@@ -3,6 +3,8 @@ clauses in a description, and whole-comment-line deletions. Shared by `select_ma
 Python 3.8+, standard library only.
 """
 
+from __future__ import annotations
+
 import difflib
 import re
 from pathlib import Path
@@ -25,7 +27,7 @@ HEADING_RENAME_TARGETS = ROUTING_HEADINGS | frozenset(["next", "related"])
 HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*$")
 
 HUNK_HEADER_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
-SKILL_TOKEN = r"(?<![\w/:.-])/?[a-z][a-z0-9-]*:[a-z][a-z0-9-]*(?![\w-])"
+SKILL_TOKEN = r"(?<![\w/:.-])/?[a-z][a-z0-9-]*:[a-z][a-z0-9-]*(?![\w-])"  # noqa: S105  # regex pattern for skill reference, not a secret
 SKILL_TOKEN_RE = re.compile(SKILL_TOKEN)
 ROUTING_SEGMENT_RE = re.compile(
     r"(?:^|,\s*)(?:(?:and|or|but)\s+)?(?:not for|skip|prefer)\b[^,]*?"
@@ -160,7 +162,7 @@ def _routing_free_tokens(text, plugins=frozenset()):
 
 
 def _plural(words):
-    return words[:-1] + (words[-1] + "s",)
+    return (*words[:-1], words[-1] + "s")
 
 
 def _swap_forms(rejected, decided):
@@ -172,8 +174,8 @@ def _swap_forms(rejected, decided):
         for new in news:
             yield old, new
             yield old, _plural(new)
-        yield decided + (" ",) + old, decided
-        yield decided + (" ",) + old, _plural(decided)
+        yield (*decided, " ", *old), decided
+        yield (*decided, " ", *old), _plural(decided)
 
 
 def _is_swap_run(old_tokens, new_tokens, pairs):
@@ -261,12 +263,35 @@ def _shell_quote_after(line, quote):
     return quote
 
 
+def _closer_done(closer: str, line: str) -> bool:
+    if closer.endswith("@"):
+        return line.startswith(closer)
+    if closer[0].isalpha() or closer[0] == "_":
+        return line.strip() == closer
+    return bool(line.count(closer) % 2)
+
+
+def _open_block_closer(
+    ext: str, line: str, quotes: tuple[str, ...]
+) -> str | int | None:
+    heredoc = HEREDOC_RE.search(line) if ext in (".sh", ".bash", ".zsh") else None
+    if heredoc:
+        return heredoc.group(2)
+    here = HERE_STRING_RE.search(line) if ext in (".ps1", ".psm1") else None
+    if here:
+        return here.group(1) + "@"
+    scalar = BLOCK_SCALAR_RE.match(line) if ext in (".yaml", ".yml") else None
+    if scalar:
+        return len(scalar.group(1))
+    return next((q for q in quotes if line.count(q) % 2), None)
+
+
 def _string_block_lines(ext, text):
     """1-based numbers of the lines `text` holds inside a shell heredoc or multi-line quoted
     string, a PowerShell here-string, a YAML block scalar or a multi-line string, where a
     comment-shaped line is content; None when a shell file's strings do not read cleanly."""
     inside = set()
-    closer = None
+    closer: str | int | None = None
     quote = None
     shell = ext in (".sh", ".bash", ".zsh")
     quotes = STRING_QUOTES.get(ext, ())
@@ -284,26 +309,45 @@ def _string_block_lines(ext, text):
             closer = None
         elif closer is not None:
             inside.add(number)
-            if closer.endswith("@"):
-                done = line.startswith(closer)
-            elif closer[0].isalpha() or closer[0] == "_":
-                done = line.strip() == closer
-            else:
-                done = line.count(closer) % 2
-            closer = None if done else closer
+            closer = None if _closer_done(closer, line) else closer
             continue
-        heredoc = HEREDOC_RE.search(line) if ext in (".sh", ".bash", ".zsh") else None
-        scalar = BLOCK_SCALAR_RE.match(line) if ext in (".yaml", ".yml") else None
-        here = HERE_STRING_RE.search(line) if ext in (".ps1", ".psm1") else None
-        if heredoc:
-            closer = heredoc.group(2)
-        elif here:
-            closer = here.group(1) + "@"
-        elif scalar:
-            closer = len(scalar.group(1))
-        else:
-            closer = next((q for q in quotes if line.count(q) % 2), None)
+        closer = _open_block_closer(ext, line, quotes)
     return None if quote is not None else frozenset(inside)
+
+
+def _advance_shell_stack(
+    char: str, pair: str, top: str | None, stack: list[str]
+) -> int:
+    if top == "'" or (top == "`" and char != "\\"):
+        if char == top:
+            stack.pop()
+        return 1
+    if top == "$'":
+        if char == "'":
+            stack.pop()
+        return 1
+    if top == '"':
+        if char == '"':
+            stack.pop()
+        elif pair in ("$(", "${") or char == "`":
+            stack.append(pair if char == "$" else char)
+            return 2 if char == "$" else 1
+        return 1
+    if pair in ("$(", "${", "$'", "$[", "[["):
+        stack.append(pair)
+        return 2
+    if pair == "]]" and top == "[[":
+        stack.pop()
+        return 2
+    if (
+        (char == "]" and top == "$[")
+        or (char == ")" and top in ("$(", "("))
+        or (char == "}" and top == "${")
+    ):
+        stack.pop()
+    elif char in "\"'`(":
+        stack.append(char)
+    return 1
 
 
 def shell_comment_start(line):
@@ -311,46 +355,20 @@ def shell_comment_start(line):
     unescaped blank, outside every quote, `$(`, `${`, `$[`, `[[`, `(`, `((` and backtick), or None when the
     line has none or this reading is unsure (a comment-shaped `#` inside one of those, or a quote
     left open)."""
-    stack = []
+    stack: list[str] = []
     blank = False
     index = 0
     while index < len(line):
         char, top = line[index], stack[-1] if stack else None
         pair = line[index : index + 2]
-        if top == "'" or top == "`" and char != "\\":
-            if char == top:
-                stack.pop()
-        elif char == "\\":
+        if top not in ("'",) and not (top == "`" and char != "\\") and char == "\\":
             index += 2
             blank = False
             continue
-        elif top == "$'":
-            if char == "'":
-                stack.pop()
-        elif top == '"':
-            if char == '"':
-                stack.pop()
-            elif pair in ("$(", "${") or char == "`":
-                stack.append(pair if char == "$" else char)
-                index += 1 if char == "$" else 0
-        elif char == "#" and blank:
+        if top not in ("'", "`", "$'", '"') and char == "#" and blank:
             return index if not stack else None
-        elif pair in ("$(", "${", "$'", "$[", "[["):
-            stack.append(pair)
-            index += 1
-        elif pair == "]]" and top == "[[":
-            stack.pop()
-            index += 1
-        elif char == "]" and top == "$[":
-            stack.pop()
-        elif char in "\"'`(":
-            stack.append(char)
-        elif char == ")" and top in ("$(", "("):
-            stack.pop()
-        elif char == "}" and top == "${":
-            stack.pop()
+        index += _advance_shell_stack(char, pair, top, stack)
         blank = char in " \t"
-        index += 1
     return None
 
 
@@ -377,10 +395,8 @@ def yaml_comment_scan(line):
         elif char == "#" and index and line[index - 1] in " \t":
             return (index if line[:index].strip() else None), False
         elif not char.isspace():
-            start_ok = (
-                char in "[{,"
-                or char in "-:"
-                and line[index + 1 : index + 2] in (" ", "")
+            start_ok = char in "[{," or (
+                char in "-:" and line[index + 1 : index + 2] in (" ", "")
             )
         index += 1
     return None, quote is not None
@@ -415,7 +431,7 @@ def _trailing_comments(path, text, inside, parse):
         if is_yaml:
             try:
                 same = parse(text) == parse(
-                    "\n".join(lines[: number - 1] + [code] + lines[number:])
+                    "\n".join([*lines[: number - 1], code, *lines[number:]])
                 )
             except Exception:
                 same = False
@@ -442,7 +458,9 @@ def comment_style(path, text="", hidden=False, parse=None):
     )
     if Path(path).name == ".editorconfig":
         return "ini", frozenset(), {}
-    if "/evals/" in "/" + path and not hidden or ext == ".go" and 'import "C"' in text:
+    if ("/evals/" in "/" + path and not hidden) or (
+        ext == ".go" and 'import "C"' in text
+    ):
         return None
     inside = _string_block_lines(ext, text) if kind else None
     if inside is None:
@@ -465,14 +483,16 @@ def _comment_line_mask(lines, style):
         elif style == "hash":
             mask.append(
                 not stripped
-                or stripped.startswith("#")
-                and not stripped.startswith(("#!", "#>"))
-                and not stripped.endswith("#>")
+                or (
+                    stripped.startswith("#")
+                    and not stripped.startswith(("#!", "#>"))
+                    and not stripped.endswith("#>")
+                )
             )
         elif in_block:
             closes = "*/" in stripped
             mask.append(
-                not closes or stripped.endswith("*/") and stripped.count("*/") == 1
+                not closes or (stripped.endswith("*/") and stripped.count("*/") == 1)
             )
             in_block = not closes
         elif not stripped or stripped.startswith("//"):

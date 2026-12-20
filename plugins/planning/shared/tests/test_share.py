@@ -9,8 +9,8 @@ and the planning amendments (the tunnel outlives a server restart; tokens never 
 
 from __future__ import annotations
 
-import contextlib
 import base64
+import contextlib
 import datetime
 import io
 import itertools
@@ -28,6 +28,9 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
+import detached
+import share as share_cli
+import tunnel
 from support import (
     NO_CONNECTOR_PAGE,
     SHARE,
@@ -42,10 +45,6 @@ from support import (
     tmpdir,
     wait_for,
 )
-
-import detached
-import share as share_cli
-import tunnel
 
 ENSURE_KEYS = [
     "guestUrl",
@@ -110,9 +109,9 @@ class TestEnsureRunning(Running):
         with (
             mock.patch.dict(os.environ, env()),
             mock.patch.object(share_cli.bridge, "ping", side_effect=ping),
+            self.assertRaises(share_cli.Refused) as ctx,
         ):
-            with self.assertRaises(share_cli.Refused) as ctx:
-                share_cli.bring_up(self.d, a)
+            share_cli.bring_up(self.d, a)
         self.assertEqual(ctx.exception.code, 2)
         after = tunnel.read(self.d)
         self.assertEqual((after["pid"], after["url"]), (before["pid"], before["url"]))
@@ -226,9 +225,7 @@ class TestEnsureRunning(Running):
             ("cloudflared", tunnel.read(self.d)["pid"]),
         ):
             with self.subTest(name):
-                self.assertEqual(
-                    Path(os.readlink(f"/proc/{pid}/cwd")), self.d.resolve()
-                )
+                self.assertEqual(Path(f"/proc/{pid}/cwd").readlink(), self.d.resolve())
 
 
 class TestStopStatusUrl(Running):
@@ -480,7 +477,7 @@ class TestLogs(unittest.TestCase):
         (self.d / "server.log.1").unlink()
 
         def run(d, *args):
-            return subprocess.run(
+            return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
                 [sys.executable, str(SHARE), "--dir", str(d), *args],
                 capture_output=True,
                 timeout=60,
@@ -496,7 +493,7 @@ class TestLogs(unittest.TestCase):
         p = run(missing, "logs")
         self.assertEqual(
             (p.returncode, p.stderr),
-            (1, f"no such data dir: {missing}{os.linesep}".encode("utf-8")),
+            (1, f"no such data dir: {missing}{os.linesep}".encode()),
         )
 
     def test_a_folder_with_no_log_prints_no_lines(self):
@@ -516,7 +513,7 @@ class TestLogsSummary(unittest.TestCase):
     """`logs --summary [--json]` (README "Logs"): what the pages' telemetry adds up to. The fixture lines are written
     here in the format README "Logs" documents; every expected count below is worked out by hand from them."""
 
-    LINES = [
+    LINES = (
         'WARNING request method=POST route=/api/answer status=409 ms=2.0 pid=pidAnn001 code=locked message="Question Q1 is locked."',
         'WARNING request method=POST route=/api/answer status=409 ms=4.0 pid=pidBo0001 code=locked message="Question Q1 is locked."',
         "INFO request method=POST route=/api/vote status=200 ms=3.0 pid=pidAnn001",
@@ -535,7 +532,7 @@ class TestLogsSummary(unittest.TestCase):
         "INFO summary-batch summaries=2 dropped=1 data=["
         '["pv=p3\\u0020owner=1\\u0020lat:/api/vote=9\\u0020inp=16:pointer:vf-x","chrome\\u0020computer"],'
         '["pv=p4\\u0020vitals=missing\\u0020gap=300","firefox\\u0020tablet"]]',
-    ]
+    )
 
     def setUp(self):
         self.d = tmpdir(self)
@@ -644,7 +641,7 @@ class TestLogsSummary(unittest.TestCase):
 
     def test_text_reads_the_same_counts_and_share_sh_prints_it(self):
         bash = shutil.which("bash")
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # trusted bash executable resolved via shutil.which
             [
                 bash,
                 str(Path(share_cli.__file__).with_name("share.sh")),
@@ -904,7 +901,7 @@ class TestCodes(ShareCase):
         self.assertFalse(self.d.exists())
 
     def test_a_missing_cloudflared_exits_2_naming_it(self):
-        path = os.path.dirname(shutil.which("curl") or "")
+        path = Path(shutil.which("curl") or "").parent
         if not path or shutil.which("cloudflared", path=path):
             self.skipTest("no curl, or cloudflared sits beside curl on this host")
         code, _, err = share(
@@ -1071,9 +1068,9 @@ class TestRestart(Running):
             mock.patch.object(
                 share_cli, "start_server", wraps=share_cli.start_server
             ) as start,
+            self.assertRaises(share_cli.Refused) as ctx,
         ):
-            with self.assertRaises(share_cli.Refused) as ctx:
-                share_cli.cmd_restart(self.d.resolve(), a)
+            share_cli.cmd_restart(self.d.resolve(), a)
         self.assertEqual(ctx.exception.code, 2)
         self.assertIn(str(guest), ctx.exception.message)
         start.assert_not_called()
@@ -1396,9 +1393,9 @@ class TestAdoptTunnel(ShareCase):
                 "start_server",
                 side_effect=TimeoutError("the server lock timed out"),
             ),
+            self.assertRaises(TimeoutError),
         ):
-            with self.assertRaises(TimeoutError):
-                share_cli.bring_up(self.d, a)
+            share_cli.bring_up(self.d, a)
         self.assertIsNone(tunnel.read(self.d))
         self.assertIsNone(self.cf.poll())
 
@@ -1409,7 +1406,7 @@ class TestNamedTunnel(ShareCase):
     only to cloudflared, and a switch from a quick tunnel moves open pages (server.py)."""
 
     HOST = "interview.example.com"
-    TOKEN_TEXT = "fake-tunnel-token-for-tests"
+    TOKEN_TEXT = "fake-tunnel-token-for-tests"  # noqa: S105  # synthetic test fixture token
 
     def setUp(self):
         super().setUp()
@@ -1417,7 +1414,7 @@ class TestNamedTunnel(ShareCase):
         self.args = self.root / "cf-args.txt"
         self.token = self.root / "tunnel.token"
         self.token.write_text(self.TOKEN_TEXT, encoding="utf-8")
-        os.chmod(self.token, 0o600)
+        Path(self.token).chmod(0o600)
 
     def ensure(self, *extra: str, **opts: Any) -> Any:
         hostname = opts.pop("hostname", self.HOST)
@@ -1447,7 +1444,7 @@ class TestNamedTunnel(ShareCase):
         probe = f"http://127.0.0.1:{probe_port or self.port}"
         return env(
             FAKE_CF_ARGS=str(self.args),
-            TUNNEL_TOKEN="inherited",
+            TUNNEL_TOKEN="inherited",  # noqa: S106  # synthetic test env var
             SHARED_PROBE_ORIGIN=probe,
             SHARED_PROBE_SECONDS="3",
             **extra,
@@ -1482,7 +1479,9 @@ class TestNamedTunnel(ShareCase):
             "--guest-port",
             str(self.port),
             environ=env(
-                CLOUDFLARE_API_TOKEN="api", CF_API_TOKEN="api", TUNNEL_TOKEN="t"
+                CLOUDFLARE_API_TOKEN="api",  # noqa: S106  # synthetic test env var
+                CF_API_TOKEN="api",  # noqa: S106  # synthetic test env var
+                TUNNEL_TOKEN="t",  # noqa: S106  # synthetic test env var
             ),
         )
         self.assertEqual(code, 0, err)
@@ -1623,7 +1622,7 @@ class TestNamedTunnel(ShareCase):
     def test_a_token_file_that_cannot_be_used_falls_back_to_a_quick_tunnel(self):
         loose = self.root / "loose.token"
         loose.write_text(self.TOKEN_TEXT, encoding="utf-8")
-        os.chmod(loose, 0o644)
+        Path(loose).chmod(0o644)
         cases = {
             "no token file": ({"token": self.root / "missing.token"}, "does not exist"),
             "no API token file": (
@@ -1697,7 +1696,7 @@ class TestNamedTunnelLease(ShareCase):
         self.api = self.root / "api.token"
         self.api.write_text(self.API_TEXT + "\n", encoding="utf-8")
         for f in (self.token, self.api):
-            os.chmod(f, 0o600)
+            Path(f).chmod(0o600)
 
     def ensure(self, cf, *, lease=None, api=True):
         """ensure-running with no --guest-port, the lease probe sent to `lease` (default the fake Cloudflare edge) and
@@ -2122,7 +2121,7 @@ class TestNamedTunnelLease(ShareCase):
         if WINDOWS:
             self.api.unlink()
         else:
-            os.chmod(self.api, 0o644)
+            Path(self.api).chmod(0o644)
         code, out, err = self.ensure(cf)
         self.assertEqual(
             (code, out["tunnel"], out["guestUrl"], out["shareChanged"]),
@@ -2303,8 +2302,9 @@ def socket_free(port):
 class TestShareSh(ShareCase):
     def run_sh(self, *args, environ=None):
         sh = Path(__file__).resolve().parent.parent / "share.sh"
-        return subprocess.run(
-            ["bash", str(sh), "--dir", str(self.d), *args],
+        bash_exe = shutil.which("bash") or "bash"
+        return subprocess.run(  # noqa: S603  # trusted bash executable resolved via shutil.which
+            [bash_exe, str(sh), "--dir", str(self.d), *args],
             capture_output=True,
             text=True,
             timeout=60,
@@ -2437,7 +2437,7 @@ class TestLives(Running):
         )
 
     def test_a_restart_keeps_a_running_live_prototype(self):
-        lid, rec = self.started()
+        _lid, rec = self.started()
         code, _, err = share(self.d, "restart")
         self.assertEqual(code, 0, err)
         self.assertFalse(self.gone(rec))
