@@ -32,6 +32,50 @@ _VALUE_AFTER_WORDS = frozenset({"orgs", "users", "branches", "commits", "compare
 _HTTP_METHODS = {
     method: method for method in ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD")
 }
+_GH_SUBCOMMAND_WORDS = {
+    word: word
+    for word in (
+        "auth",
+        "browse",
+        "cache",
+        "checks",
+        "close",
+        "codespace",
+        "comment",
+        "create",
+        "delete",
+        "diff",
+        "edit",
+        "extension",
+        "gist",
+        "gpg-key",
+        "issue",
+        "label",
+        "list",
+        "merge",
+        "org",
+        "pr",
+        "project",
+        "ready",
+        "release",
+        "reopen",
+        "repo",
+        "rerun",
+        "review",
+        "ruleset",
+        "run",
+        "search",
+        "secret",
+        "ssh-key",
+        "status",
+        "variable",
+        "view",
+        "watch",
+        "workflow",
+    )
+}
+_SAFE_WORKFLOW_CHARS = {c: c for c in "abcdefghijklmnopqrstuvwxyz0123456789_-."}
+_SAFE_RESOURCE_CHARS = {c: c for c in "abcdefghijklmnopqrstuvwxyz_"}
 _gh_call_counts: dict[str, int] = {}
 _summary_emitted = False
 
@@ -51,7 +95,8 @@ def _gh_call_kind(args: list[str], *, has_override: bool) -> str:
     """
     scope = "override" if has_override else "default"
     if not args or args[0] != "api":
-        return f"{scope} gh {' '.join(args[:2])}"
+        safe_cmd = [_GH_SUBCOMMAND_WORDS.get(token, "{}") for token in args[:2]]
+        return f"{scope} gh {' '.join(safe_cmd)}"
     method = ""
     has_body = paginate = False
     endpoint = None
@@ -62,7 +107,7 @@ def _gh_call_kind(args: list[str], *, has_override: bool) -> str:
             value = value if has_value else next(rest, "")
             if flag in ("-X", "--method"):
                 upper = value.upper()
-                method = _HTTP_METHODS.get(upper, upper)
+                method = _HTTP_METHODS.get(upper, "OTHER")
             has_body = has_body or flag in _GH_API_BODY_FLAGS
         elif arg == "--paginate":
             paginate = True
@@ -222,8 +267,14 @@ def _api_budget_line(
     values: list[str] = []
     for field, pattern in _API_BUDGET_VALUES.items():
         match = pattern.fullmatch(headers.get(field, ""))
-        values.append(match.group(0) if match is not None else "na")
-    return f"{status} {' '.join(values)} {route}\n"
+        if match is None:
+            values.append("na")
+        elif field == "resource":
+            values.append("".join(_SAFE_RESOURCE_CHARS[c] for c in match.group(0)))
+        else:
+            values.append(str(int(match.group(0))))
+    safe_status = str(int(status)) if status.isdigit() else "na"
+    return f"{safe_status} {' '.join(values)} {route}\n"
 
 
 _TRACE_API_URL = re.compile(r"https://((api|uploads)\.github\.com|[^/]+/api)/")
@@ -374,8 +425,10 @@ def api_route(url: str) -> str:
         url = url[len(host[1]) + len(host[2]) :]
     path = re.split(r"[?#]", url, maxsplit=1)[0].lstrip("/")
     path = re.sub(r"^api/(v3/)?", "", path).rstrip("/")
-    if path in ("", "graphql"):
-        return path or "other"
+    if path == "":
+        return "other"
+    if path == "graphql":
+        return "graphql"
     segments = path.split("/")
     out: list[str] = []
     tail = name = False
@@ -390,7 +443,7 @@ def api_route(url: str) -> str:
             and _ROUTE_WORKFLOW_FILE.fullmatch(seg)
         ):
             file, name = len(out), False
-            out.append(seg)
+            out.append("".join(_SAFE_WORKFLOW_CHARS[c] for c in seg))
         elif tail or name:
             out.append(_route_placeholder(seg))
             name = False
