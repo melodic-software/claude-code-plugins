@@ -3808,7 +3808,6 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_bash_read_under_plugin_without_a_later_successful_read_still_fails(self):
         for calls, arm in (
-            # Read happened before the denied Bash call, not after
             (
                 [
                     ("Read", {"file_path": self.REF_FILE}, "ok"),
@@ -3816,7 +3815,6 @@ class RunValidityTest(unittest.TestCase):
                 ],
                 "with",
             ),
-            # Later Read targeted a different file
             (
                 [
                     ("Bash", {"command": "cat " + self.REF_FILE}, "denied"),
@@ -3824,7 +3822,6 @@ class RunValidityTest(unittest.TestCase):
                 ],
                 "with",
             ),
-            # Later Read errored
             (
                 [
                     ("Bash", {"command": "cat " + self.REF_FILE}, "denied"),
@@ -3832,7 +3829,6 @@ class RunValidityTest(unittest.TestCase):
                 ],
                 "with",
             ),
-            # Later Read had no tool_result
             (
                 [
                     ("Bash", {"command": "cat " + self.REF_FILE}, "denied"),
@@ -3840,7 +3836,6 @@ class RunValidityTest(unittest.TestCase):
                 ],
                 "with",
             ),
-            # Bash read two files, only one read later
             (
                 [
                     (
@@ -3852,7 +3847,6 @@ class RunValidityTest(unittest.TestCase):
                 ],
                 "with",
             ),
-            # Bash read a file outside the plugin directory alongside one inside
             (
                 [
                     (
@@ -3865,7 +3859,6 @@ class RunValidityTest(unittest.TestCase):
                 ],
                 "with",
             ),
-            # Bash command was a write, not a read
             (
                 [
                     (
@@ -3877,7 +3870,6 @@ class RunValidityTest(unittest.TestCase):
                 ],
                 "with",
             ),
-            # Without-arm run does not qualify
             (
                 [
                     ("Bash", {"command": "cat " + self.REF_FILE}, "denied"),
