@@ -13,3 +13,4 @@ skills/interview/context/question-shape.md#The shape
 skills/interview/context/question-shape.md#Per lane
 skills/interview/context/loop.md#Rounds
 skills/interview/context/domain.md
+skills/interview/context/survey.md

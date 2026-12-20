@@ -1,3 +1,4 @@
 skills/interview/SKILL.md#Emit checklist
 skills/interview/SKILL.md#Step 1. Survey before you ask
 skills/interview/SKILL.md#Action Router
+skills/interview/context/survey.md
