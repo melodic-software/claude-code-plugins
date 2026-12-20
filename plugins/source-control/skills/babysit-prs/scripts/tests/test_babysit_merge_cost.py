@@ -6,18 +6,22 @@ every change since is a base merge (owner decisions Q17 c and Q18 d on
 
 from __future__ import annotations
 
+import os
 import pathlib
 import subprocess
 import sys
 import unittest
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-import babysit_gh
+import babysit_gh_transport as gh_transport  # noqa: E402
 import babysit_merge_policy as policy
+import babysit_merge_policy_files as policy_files  # noqa: E402
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
 
 REPO = "owner/repo"
 LINK = "https://github.com/owner/repo/issues/40#issuecomment-7"
@@ -39,28 +43,33 @@ PULL = {
 TF = {"filename": "infra/main.tf", "status": "modified", "patch": "@@ -1 +1 @@\n-a\n+b"}
 
 
+@dataclass(frozen=True)
+class _RunSpec:
+    criteria: str = "cost"
+    lane: str = "pr-review-hosted.yml"
+    job: str | None = None
+    notice: str | None = None
+    created: str = "2026-10-22T10:30:00Z"
+    repo: str | None = REPO
+
+
 def _run(
     sha: str,
     at: str = "2026-10-22T11:00:00Z",
-    *,
-    criteria: str = "cost",
-    lane: str = "pr-review-hosted.yml",
-    job: str | None = None,
-    notice: str | None = None,
-    created: str = "2026-10-22T10:30:00Z",
-    repo: str | None = REPO,
+    **kwargs: Any,
 ) -> dict[str, Any]:
+    spec = _RunSpec(**kwargs)
     message = (
-        f"claude-lane-hold lane=claude-review sha={notice or sha} "
-        f"criteria={criteria} label=needs-human"
+        f"claude-lane-hold lane=claude-review sha={spec.notice or sha} "
+        f"criteria={spec.criteria} label=needs-human"
     )
     return {
-        "lane": lane,
+        "lane": spec.lane,
         "sha": sha,
         "at": at,
-        "job": job or CHECKS[lane],
-        "created": created,
-        "repo": repo,
+        "job": spec.job or CHECKS[spec.lane],
+        "created": spec.created,
+        "repo": spec.repo,
         "notes": [{"annotation_level": "notice", "message": message}],
     }
 
@@ -223,28 +232,33 @@ def _comment(**changes: Any) -> dict[str, Any]:
     } | changes
 
 
+@dataclass(frozen=True)
+class _DecideSpec:
+    body: str = f"Closes #40\n\nCost decision: {LINK}\n"
+    comment: dict[str, Any] | None = None
+    status: int = 200
+    permission: str = "admin"
+    edited: Any = None
+    issue: int | None = 40
+    node: Any = ...
+    created: Any = None
+    runs: list[dict[str, Any]] | None = None
+    compares: dict[str, Any] | None = None
+    unreadable: str = ""
+    pull: dict[str, Any] | None = None
+    head: str = HEAD
+    activity: Any = None
+
+
 class CostDecision(unittest.TestCase):
-    def decide(
-        self,
-        *,
-        body: str = f"Closes #40\n\nCost decision: {LINK}\n",
-        comment: dict[str, Any] | None = None,
-        status: int = 200,
-        permission: str = "admin",
-        edited: Any = None,
-        issue: int | None = 40,
-        node: Any = ...,
-        created: Any = None,
-        runs: list[dict[str, Any]] | None = None,
-        compares: dict[str, Any] | None = None,
-        unreadable: str = "",
-        pull: dict[str, Any] | None = None,
-        head: str = HEAD,
-        activity: Any = None,
-    ) -> str | None:
-        created = PR_CREATED if created is None else created
+    def decide(self, **kwargs: Any) -> str | None:
+        spec = _DecideSpec(**kwargs)
+        created = PR_CREATED if spec.created is None else spec.created
         self.lanes = lanes = Lanes(
-            [_run(HEAD)] if runs is None else runs, compares or {}, unreadable, activity
+            [_run(HEAD)] if spec.runs is None else spec.runs,
+            spec.compares or {},
+            spec.unreadable,
+            spec.activity,
         )
         self.reads = lanes.reads
 
@@ -252,27 +266,31 @@ class CostDecision(unittest.TestCase):
             if "/compare/" in endpoint or "/git/ref/" in endpoint:
                 return lanes.get(endpoint, env)
             self.reads.append(endpoint)
-            return status, comment if comment is not None else _comment()
+            return spec.status, spec.comment if spec.comment is not None else _comment()
 
-        answer = {"lastEditedAt": edited} if node is ... else node
+        answer = {"lastEditedAt": spec.edited} if spec.node is ... else spec.node
 
         def graphql(query: str, what: str, **variables: Any) -> dict[str, Any]:
             self.assertEqual(query, policy.COMMENT_EDITED)
             return {"node": answer}
 
         with (
-            mock.patch.object(policy, "_get", side_effect=get),
-            mock.patch.object(policy, "_get_pages", side_effect=lanes.get_pages),
-            mock.patch.object(policy, "_paginated", side_effect=lanes.paginated),
-            mock.patch.object(policy, "_graphql", side_effect=graphql),
+            mock.patch.object(policy_gh, "_get", side_effect=get),
+            mock.patch.object(policy_gh, "_get_pages", side_effect=lanes.get_pages),
+            mock.patch.object(policy_gh, "_paginated", side_effect=lanes.paginated),
+            mock.patch.object(policy_gh, "_graphql", side_effect=graphql),
         ):
             return policy.cost_decision(
                 REPO,
-                (pull or PULL)
-                | {"body": body, "created_at": created}
-                | ({} if head == HEAD else {"head": {"sha": head, "ref": "fix/cost"}}),
-                issue,
-                permission=lambda login: permission,
+                (spec.pull or PULL)
+                | {"body": spec.body, "created_at": created}
+                | (
+                    {}
+                    if spec.head == HEAD
+                    else {"head": {"sha": spec.head, "ref": "fix/cost"}}
+                ),
+                spec.issue,
+                permission=lambda login: spec.permission,
                 agent_identity=IDENTITY,
                 self_logins=frozenset({"lane-operator"}),
             )
@@ -764,7 +782,7 @@ class CostDecision(unittest.TestCase):
             )
             return subprocess.CompletedProcess(args, 0, body, ""), link
 
-        with mock.patch.object(babysit_gh, "_send", side_effect=send):
+        with mock.patch.object(gh_transport, "_send", side_effect=send):
             try:
                 result: Any = policy._get_pages(self.ENDPOINT)
             except policy.PolicyReadError as exc:
@@ -858,10 +876,10 @@ class CostDecision(unittest.TestCase):
         self.assertIsNone(policy.unran_head(again, [[OLD], [OLD]], OLD, at))
 
     def test_the_lane_reads_take_the_actions_token_when_set(self) -> None:
-        with mock.patch.dict(policy.os.environ, {policy.ACTIONS_TOKEN_ENV: "job"}):
+        with mock.patch.dict(os.environ, {policy.ACTIONS_TOKEN_ENV: "job"}):
             self.assertEqual(self.decide(), LINK)
         self.assertEqual(self.lanes.envs, [{"GH_TOKEN": "job"}] * 5)
-        with mock.patch.dict(policy.os.environ, {policy.ACTIONS_TOKEN_ENV: ""}):
+        with mock.patch.dict(os.environ, {policy.ACTIONS_TOKEN_ENV: ""}):
             self.assertEqual(self.decide(), LINK)
         self.assertEqual(self.lanes.envs, [None] * 5)
 
@@ -935,11 +953,11 @@ class CostDecision(unittest.TestCase):
                 return 200, rows[endpoint.rsplit("/", 1)[1]]
 
             with (
-                mock.patch.object(policy, "_get", side_effect=get),
-                mock.patch.object(policy, "_get_pages", side_effect=lanes.get_pages),
-                mock.patch.object(policy, "_paginated", side_effect=lanes.paginated),
+                mock.patch.object(policy_gh, "_get", side_effect=get),
+                mock.patch.object(policy_gh, "_get_pages", side_effect=lanes.get_pages),
+                mock.patch.object(policy_gh, "_paginated", side_effect=lanes.paginated),
                 mock.patch.object(
-                    policy, "_graphql", return_value={"node": {"lastEditedAt": None}}
+                    policy_gh, "_graphql", return_value={"node": {"lastEditedAt": None}}
                 ),
             ):
                 return policy.cost_decision(
@@ -972,8 +990,8 @@ class CostDecision(unittest.TestCase):
             raise policy.PolicyReadError("permission unreadable")
 
         with (
-            mock.patch.object(policy, "_get", return_value=(200, _comment())),
-            mock.patch.object(policy, "_graphql") as graphql,
+            mock.patch.object(policy_gh, "_get", return_value=(200, _comment())),
+            mock.patch.object(policy_gh, "_graphql") as graphql,
         ):
             decision = policy.cost_decision(
                 REPO,
@@ -999,13 +1017,13 @@ class PulumiDirs(unittest.TestCase):
             "a.md": "100644",
             "b/Pulumi.prod.yml": "100644",
         }
-        with mock.patch.object(policy, "_tree_modes", return_value=tree):
+        with mock.patch.object(policy_files, "_tree_modes", return_value=tree):
             self.assertEqual(
                 policy.pulumi_dirs_at(REPO, self.PR), ("", "infra/x", "stack", "web")
             )
 
     def test_an_unlisted_tree_is_unknown(self) -> None:
-        with mock.patch.object(policy, "_tree_modes", return_value=None):
+        with mock.patch.object(policy_files, "_tree_modes", return_value=None):
             self.assertIsNone(policy.pulumi_dirs_at(REPO, self.PR))
         self.assertIsNone(policy.pulumi_dirs_at(REPO, {"base": {}}))
 

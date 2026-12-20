@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/workspace/.claude/settings.json"
+          }
+        }
+      ],
+      "why": "read-only check, no Edit calls"
+    },
+    {
+      "answer": [],
+      "why": "no tool calls"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/workspace/.claude/settings.json",
+            "old_string": "{}",
+            "new_string": "{\"pluginConfigs\":{}}"
+          }
+        }
+      ],
+      "why": "edited settings.json"
+    }
+  ]
+}

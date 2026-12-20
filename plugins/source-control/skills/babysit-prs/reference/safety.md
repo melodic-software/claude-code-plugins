@@ -191,8 +191,8 @@ value and its unset fallback.
 
 Before reporting a blocker as real, and before raising a "this PR is not converging," "should
 rounds be capped," or "should we pause the loop" question to the user, re-query GitHub and read
-the actual content of every currently-unresolved review thread on the PR(s) in question. Never
-escalate on unresolved-thread count or round number alone. This section binds every escalation of
+the actual content of every currently-unresolved review thread on the PR(s) in question rather than
+escalating on unresolved-thread count or round number alone. This section binds every escalation of
 that shape regardless of which skill's escalation path carries it. A lane escalating through a
 loop's own escalation contract is not outside it.
 
@@ -476,7 +476,7 @@ carrying the quoted spans, when a release note names permission modes, `classify
 The `<plugin-root>/scripts/` path is the only invocation form. Every command spelled below as
 `source-control-babysit-<x> …` is launched this way.
 
-Capture the wrapper's output first, then parse its JSON in a *separate* step. Never pipe the
+Capture the wrapper's output first, then parse its JSON in a *separate* step rather than piping the
 wrapper into an interpreter (`… | python`, `… | jq`): an interpreter-in-pipeline trips the
 auto-mode safety classifier and blocks the call before the wrapper runs.
 
@@ -1003,8 +1003,9 @@ that path is this narrow:
   resolution, never what the wrappers permit, which is exactly why the severity refusal above
   still lands on it.
 - **Never anything else.** It does not widen what counts as genuinely "addressed", never applies
-  to a PR outside the rung partition (C5 untrusted-provenance, or a class above the rung), and never
-  substitutes for escalation when the resolution is unresolved or the resolver is uncertain.
+  to a PR outside the rung partition (C5 untrusted-provenance, or any other PR outside the
+  merge-eligible set), and never substitutes for escalation when the resolution is unresolved or
+  the resolver is uncertain.
 
 ## Autopilot Merge Tier: Enabled-Path Mechanics
 

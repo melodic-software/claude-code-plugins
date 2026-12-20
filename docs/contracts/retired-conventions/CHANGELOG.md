@@ -8,6 +8,17 @@ field, removing a field, changing a kind's detection semantics, an exit code's m
 severity map is a major bump; adding an optional field, a `status` value, or a new `kind` with its
 own detection rule is a minor bump.
 
+## [2.2] - 2026-12-18
+
+Optional `scope` field (`repo` default, `plugin-data`, or `machine-ledger`, frozen once published)
+and explicit `--apply` gate for machine-scope leftovers. `plugin-data` accepts only declared
+relative subpaths under `${CLAUDE_PLUGIN_DATA}`; `machine-ledger` accepts only the three declared
+exact legacy ledger directories (`~/.work/running-retros`, `~/claude-fleet/.work/running-retros`,
+`D:\.work`). Machine-scope records always run report-first, require `--apply` for removal, and
+enforce physical-path containment (rejecting traversal, symlinks, home roots, and drive roots).
+Minor per the versioning rule: adding an optional field; no existing field, kind, exit code, or
+severity changed.
+
 ## Field wording and Implementers table, contract unchanged at 2.1 - 2026-12-08
 
 The `heading` field states that with `heading` unset, `match` is evaluated against every line. The

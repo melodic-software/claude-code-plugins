@@ -89,8 +89,16 @@ removing it. Never propose a `Bash(cat *)`-style enumeration as the remedy here.
 **The documented enforcement path is the sandbox**, which the OS enforces on every Bash command and
 its child processes: `sandbox.filesystem.denyRead`, or `sandbox.credentials.files` entries with
 `"mode": "deny"`. Read/Edit deny rules and `sandbox.filesystem` paths merge into the final sandbox
-boundary. The sandbox's default read policy still allows credential files such as `~/.aws/credentials`
-and `~/.ssh/` unless they are listed.
+boundary. From Claude Code `v2.1.341`
+([changelog 2.1.341](https://code.claude.com/docs/en/changelog#2-1-341), items `2.1.341-048` and
+`2.1.341-050`), sandboxed commands deny reads of cached user login credentials by default; on
+clients older than `v2.1.341`, and for any custom or unlisted credential path such as
+`~/.aws/credentials` or `~/.ssh/` on any version, keep explicit `sandbox.filesystem.denyRead` or
+`sandbox.credentials.files` (`"mode": "deny"`) entries. **Claim, basis, as of, recheck:** that
+version-split default, [changelog 2.1.341](https://code.claude.com/docs/en/changelog#2-1-341) and
+[sandboxing: filesystem isolation](https://code.claude.com/docs/en/sandbox-reference#filesystem-isolation)
+(docs-lag: the sandboxing reference does not yet state the `2.1.341` default), 2026-12-20, and a
+re-fetch of that section documenting the new credential-read default or a release note changing it.
 
 **`sandbox.enabled: true` alone is not a boundary. Check the escape surfaces before calling it one.**
 Upstream documents four, all open at their defaults, and each puts a subprocess back outside the OS

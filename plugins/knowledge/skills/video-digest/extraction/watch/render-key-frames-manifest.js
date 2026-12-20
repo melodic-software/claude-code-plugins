@@ -11,6 +11,7 @@ import path from "node:path";
 import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
 
+import { escapeGfmTableCell } from "../lib/gfm-table.js";
 import { LANES, lanePath } from "../lib/slice-lanes.js";
 import { indexSelectedFrames, readLaneJson } from "../lib/watch-frame-index.js";
 import { frameMinuteLabel } from "../watching/timestamp-interleave.js";
@@ -40,7 +41,9 @@ export function renderKeyFramesManifest(sliceDir) {
     const destName = row.destName.endsWith(".png") ? row.destName : `${row.destName}.png`;
     const frame = byFile[row.sourceFile];
     const tsLabel = frameMinuteLabel(frame?.timestampSec, frame?.timestampSource);
-    lines.push(`| ${destName} | ${row.session ?? "—"} | ${tsLabel} | ${row.gapNote ?? ""} |`);
+    lines.push(
+      `| ${escapeGfmTableCell(destName)} | ${escapeGfmTableCell(row.session ?? "—")} | ${escapeGfmTableCell(tsLabel)} | ${escapeGfmTableCell(row.gapNote)} |`,
+    );
   }
 
   lines.push("");

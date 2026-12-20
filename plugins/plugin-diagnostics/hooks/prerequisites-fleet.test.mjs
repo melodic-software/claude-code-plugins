@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { describe, test } from "node:test";
@@ -190,5 +190,13 @@ describe("prerequisites-fleet", { skip: !posix && "the claude stub is a POSIX sh
     const lines = r.stdout.trim().split("\n");
     assert.equal(lines.length, 1);
     assert.match(JSON.parse(lines[0]).systemMessage, /^alpha: alpha-tool not on the hook PATH/);
+  });
+
+  test("hooks.json sets async: true on prerequisites-fleet and keeps node-notice synchronous", () => {
+    const hooks = JSON.parse(readFileSync(path.join(here, "hooks.json"), "utf8")).hooks.SessionStart;
+    const nodeNotice = hooks.flatMap((entry) => entry.hooks).find((h) => h.command.includes("node-notice"));
+    const prereqFleet = hooks.flatMap((entry) => entry.hooks).find((h) => h.command.includes("prerequisites-fleet.mjs"));
+    assert.equal(Boolean(nodeNotice?.async), false);
+    assert.equal(prereqFleet?.async, true);
   });
 });

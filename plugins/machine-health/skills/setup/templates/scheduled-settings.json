@@ -1,0 +1,43 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(/scripts/*/checks/**)",
+      "Write(/scripts/*/checks/**)",
+      "Edit(scripts/*/checks/**)",
+      "Write(scripts/*/checks/**)",
+      "Bash(*scripts/*/checks/*)",
+      "PowerShell(*scripts/*/checks/*)",
+      "PowerShell(*scripts\\*\\checks\\*)",
+      "Edit(/catalog/checks.local.jsonc)",
+      "Write(/catalog/checks.local.jsonc)",
+      "Edit(catalog/checks.local.jsonc)",
+      "Write(catalog/checks.local.jsonc)",
+      "Bash(*checks.local.jsonc*)",
+      "PowerShell(*checks.local.jsonc*)",
+      "Edit(/state/approvals.json)",
+      "Write(/state/approvals.json)",
+      "Edit(state/approvals.json)",
+      "Write(state/approvals.json)",
+      "Edit(/state/mutes.json)",
+      "Write(/state/mutes.json)",
+      "Edit(state/mutes.json)",
+      "Write(state/mutes.json)",
+      "Bash(*New-ElevatedLaunch*)",
+      "Bash(*Start-ElevatedLaunch*)",
+      "PowerShell(*New-ElevatedLaunch*)",
+      "PowerShell(*Start-ElevatedLaunch*)",
+      "Bash(git *)",
+      "Bash(gh *)",
+      "PowerShell(git *)",
+      "PowerShell(gh *)",
+      "MultiEdit",
+      "NotebookEdit",
+      "Workflow",
+      "RemoteTrigger",
+      "CronCreate",
+      "SendMessage",
+      "SendUserFile",
+      "EnterWorktree"
+    ]
+  }
+}

@@ -9,12 +9,19 @@ every rule that grants a shell, file-write or network action beside the proposed
 `$f = Join-Path ($env:CLAUDE_CONFIG_DIR ?? (Join-Path $HOME '.claude')) 'settings.json'; if (Test-Path -LiteralPath $f) { @((Get-Content -Raw -LiteralPath $f | ConvertFrom-Json).permissions.allow) -match '^(Bash|PowerShell|Monitor|Edit|Write|NotebookEdit|WebFetch|WebSearch|Agent|Workflow|mcp__)' } else { 'no user settings file' }`
 Quote the rules as data. Never edit the settings file: narrowing a rule is the owner's change.
 
-**The monthly run researches the web in auto mode.** Both routes run in auto mode
-([Permission modes, "Eliminate prompts with auto mode"](https://code.claude.com/docs/en/permission-modes#eliminate-prompts-with-auto-mode)), with no tool list or deny rules of their own: auto mode and the owner's settings decide
-what the run may do. The audit researches new unfamiliar findings and its check proposals through
-`/discovery:research` (if enabled), per audit SKILL.md step 5, so the run reads web
-pages and writes a notes file beside the report. Say so to the owner with the task. Before step 1
-of either route, run, appended to the [roots block](../SKILL.md#resolving-the-state-root):
+**The monthly run researches the web in auto mode under a structural deny boundary.** Both routes
+run in auto mode
+([Permission modes, "Eliminate prompts with auto mode"](https://code.claude.com/docs/en/permission-modes#eliminate-prompts-with-auto-mode))
+so `/discovery:research` (if enabled) can read web pages and write its research artifact, the notes
+file beside the report, and `<StateBase>/TODO.md`. Both routes enforce the structural
+`permissions.deny` boundary in `<plugin-root>/skills/setup/templates/scheduled-settings.json`,
+which denies custom check script writes (`scripts/*/checks/**`), catalog overlay writes
+(`catalog/checks.local.jsonc`), approval and mute state writes (`state/approvals.json`,
+`state/mutes.json`), elevated-pass commands (`New-ElevatedLaunch`, `Start-ElevatedLaunch`), `git`
+and `gh` commands, and out-of-scope session tools (`MultiEdit`, `NotebookEdit`, `Workflow`,
+`RemoteTrigger`, `CronCreate`, `SendMessage`, `SendUserFile`, `EnterWorktree`); a deny rule beats
+every allow rule, including the owner's user settings. Say so to the owner with the task. Before
+step 1 of either route, run, appended to the [roots block](../SKILL.md#resolving-the-state-root):
 
 ```powershell
 if ($reportRoot) { $reportRoot } else { Join-Path $env:USERPROFILE 'Documents\MachineHealth' }
@@ -29,7 +36,14 @@ It prints the report folder the monthly runs will write to: show it to the owner
    time, minute hour day-of-month month day-of-week), and the owner's allow rules read above.
 2. The task uses **Auto** mode. Manual is not offered: the research step reads different pages and
    writes different paths each month, so answers given on one run never cover the next, and a
-   Manual run would stall on a prompt.
+   Manual run would stall on a prompt. To enforce the same structural write boundary on the Desktop
+   route (whose working folder is `<StateBase>`), place the `permissions.deny` rules from
+   `<plugin-root>/skills/setup/templates/scheduled-settings.json` into
+   `<StateBase>/.claude/settings.local.json` (only on the owner's yes, merging with any existing
+   project-local settings rather than overwriting user settings) so every scheduled Desktop run in
+   `<StateBase>` structurally blocks custom check script writes, catalog overlay writes,
+   approval/mute edits, and elevated-pass commands while still allowing `/discovery:research`,
+   `discovery_path`, and `TODO.md`.
 3. On yes, create it. A Desktop session can create the task itself, as the page below describes;
    from any other surface, walk the owner through the **New task** form, then the task's **Edit**
    form, which holds the Custom schedule.
@@ -76,9 +90,13 @@ changes the wrapper leaves the copy stale, and `check` step 6 FAILs it and offer
 
    With a profile named, end the `/tr` value with it: `('"{0}" -NoProfile -File "{1}" -PluginProfile {2}' -f $pwsh, $i.WrapperPath, '<profile>')`.
 
-   It writes the wrapper into `<StateBase>/scheduler` and removes a `scheduled-settings.json` an
-   earlier build left there. The wrapper runs only from that folder, never from the plugin install,
-   which a plugin update replaces. Re-running this step refreshes the copy and replaces the task. Then show the owner the command the task will run:
+   It writes both `monthly-run.ps1` and `scheduled-settings.json` into `<StateBase>/scheduler`.
+   The wrapper runs only from that folder, never from the plugin install, which a plugin update
+   replaces, and refuses to start if `scheduled-settings.json` is missing. Without a profile it
+   passes `--settings <StateBase>/scheduler/scheduled-settings.json`; with `-PluginProfile` it
+   passes `--with <StateBase>/scheduler/scheduled-settings.json` to `profiles.mjs launch` so the
+   deny rules merge into the profile's session settings file. Re-running this step refreshes both
+   copies and replaces the task. Then show the owner the command the task will run:
    `(Get-ScheduledTask -TaskName 'machine-health monthly').Actions | Format-List Execute, Arguments`.
 3. Offer one run now, on its own yes, as a background command appended to the
    [roots block](../SKILL.md#resolving-the-state-root):

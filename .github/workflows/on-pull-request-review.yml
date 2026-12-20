@@ -103,11 +103,8 @@ jobs:
       control-runner: ubuntu-slim
       pr-number: ${{ github.event_name == 'workflow_dispatch' && needs.resolve-trigger.outputs.pr-number || format('{0}', github.event.pull_request.number) }}
       head-sha: ${{ github.event_name == 'workflow_dispatch' && needs.resolve-trigger.outputs.head-sha || github.event.pull_request.head.sha }}
-      stage: ${{ inputs.stage || 'all' }}
       role: reviews
-      config-path: automation.json
-      broker-url: ${{ vars.LANES_BROKER_URL }}
-      broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
+      options-json: ${{ format('{{"stage":{0},"config-path":"automation.json","broker-url":{1},"broker-audience":{2}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE)) }}
     secrets:
       CLAUDE_API_KEY: ${{ secrets.REVIEWS_CLAUDE_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}

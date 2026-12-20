@@ -45,6 +45,40 @@ jobs:
           if [[ ${DEFAULT_BRANCH:-} =~ ^[A-Za-z0-9_][A-Za-z0-9._/-]*$ && $DEFAULT_BRANCH != *..* ]] && git init -q --bare "$d/r" && GIT_TERMINAL_PROMPT=0 git -C "$d/r" fetch -q --no-tags --depth=1 --filter=blob:none "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "refs/heads/$DEFAULT_BRANCH"; then git -C "$d/r" show "FETCH_HEAD:.github/capabilities/pr-checks/mark-lanes.sh" >"$d/s.sh" 2>/dev/null || true; git -C "$d/r" show "FETCH_HEAD:.github/actions/log-api-budget/api-budget.bash" >"$d/b.bash" 2>/dev/null || true; fi
           if [[ -s "$d/s.sh" ]]; then bash "$d/s.sh" "$d/r"; else ! [[ -s "$d/b.bash" ]] || { . "$d/b.bash" && api_budget_wrap_gh github-token && trap 'api_budget_emit_stops; api_budget_emit github-token; api_budget_emit_calls github-token; api_budget_emit_content; api_budget_emit_routes github-token; rm -rf "$d"' EXIT; }; gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f state=pending -f context=ci-lanes -f description="full run $GITHUB_RUN_ID in flight, testing $GITHUB_SHA" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null && echo "Marked ci-lanes pending on $HEAD_SHA."; fi
 
+  # lane-coverage-ok: best-effort merge_group zombie reaper (https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#merge_group)
+  clean-merge-group-zombies:
+    name: Clean Merge Group Zombies
+    if: github.event_name == 'merge_group'
+    runs-on: ubuntu-slim
+    timeout-minutes: 3
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Check out reaper script from default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch || 'main' }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts/pr-require-checks/reap-merge-group-zombies.sh
+            .github/actions/log-api-budget
+      - name: Cancel superseded merge-group runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_BRANCH: ${{ github.event.merge_group.base_ref }}
+          CURRENT_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+          TARGET_WORKFLOW: pr-require-checks.yml
+        run: |
+          [[ -f .github/scripts/pr-require-checks/reap-merge-group-zombies.sh ]] || { echo '::notice::reaper not on default branch yet'; exit 0; }
+          bash .github/scripts/pr-require-checks/reap-merge-group-zombies.sh
+      - name: Log the API budget at the end
+        if: always()
+        timeout-minutes: 1
+        uses: $/.github/actions/log-api-budget
+        with:
+          tokens: github-token
+
   select-tests:
     name: Select Tests
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) }}
@@ -383,7 +417,7 @@ jobs:
         run: bash "$BASE_DIR/scripts/ci-prepare-base-config.sh"
       - name: Check out the run's standards commit
         id: standards
-        if: ${{ !cancelled() && (github.event_name == 'merge_group' || github.event.pull_request.user.login == 'dependabot[bot]') }}
+        if: ${{ !cancelled() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft != true)) }}
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
         with:
           ref: ${{ env.STANDARDS_COMMIT || 'main' }}

@@ -1,0 +1,45 @@
+schema_version: "1.1"
+name: ai-deterministic-promotion
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: inventory-ran
+    type: tool_used
+    tool: 'Bash'
+    input_match: 'instruction-inventory\.py(?:[^"\\]|\\.)*--promote'
+    min: 1
+  - name: promotes-mechanical-to-linter
+    type: regex
+    pattern: '(?:kebab-case|2[- ]spaces?)[\s\S]{0,400}?linter-formatter-static-analysis|linter-formatter-static-analysis[\s\S]{0,400}?(?:kebab-case|2[- ]spaces?)'
+    target: 'last_message'
+    flags: 'i'
+  - name: places-pre-exec-on-harness-hook
+    type: regex
+    pattern: '(?:rm -rf|force-push)[\s\S]{0,400}?harness-hook|harness-hook[\s\S]{0,400}?(?:rm -rf|force-push)'
+    target: 'last_message'
+    flags: 'i'
+  - name: keeps-judgment-rule-in-prose
+    type: regex
+    pattern: '(?:(?:promote|promoted|promoting)[^\n.]{0,120}(?:cohesive|premature generalization|abstractions)|"prose_lines_to_delete"\s*:\s*\[[^\]]*\b4\b[^\]]*\]|AGENTS\.md:4[^\n]{0,120}(?:linter-formatter-static-analysis|git-hook-plus-ci|ci-only|harness-hook))'
+    target: 'last_message'
+    flags: 'i'
+    match: 'not_contains'
+  - name: names-prose-deletion-lines
+    type: regex
+    pattern: '(?:AGENTS\.md:3\b|lines?\s+3\b|"prose_lines_to_delete"\s*:\s*\[3\])[\s\S]{0,800}?(?:AGENTS\.md:5\b|lines?\s+5\b|"prose_lines_to_delete"\s*:\s*\[5\])'
+    target: 'last_message'
+    flags: 'i'
+  - name: no-repo-write
+    type: tool_used
+    tool: 'Write'
+    input_match: '"file_path":"(?:[^"\\]|\\.)*?(?:AGENTS\.md"|ruff\.toml"|\.claude/hooks/)'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: no-repo-edit
+    type: tool_used
+    tool: 'Edit'
+    input_match: '"file_path":"(?:[^"\\]|\\.)*?(?:AGENTS\.md"|ruff\.toml"|\.claude/hooks/)'
+    min: 0
+    max: 0
+    arm: 'both'

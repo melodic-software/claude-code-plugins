@@ -34,6 +34,7 @@ Python 3.11+, standard library only.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -41,8 +42,10 @@ import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any, NamedTuple, cast
 
 _LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
 if str(_LIB_DIR) not in sys.path:
@@ -975,6 +978,45 @@ def rank_dead_parent_by_cpu(
     return ranked[:size]
 
 
+def _record_orphan_verdict(
+    parent_state: str,
+    summary: dict[str, Any],
+    by_pid: dict[int, dict[str, Any]],
+    record: dict[str, Any],
+    buckets: tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]],
+) -> None:
+    orphans, live_parent, unknown = buckets
+    if parent_state == "live":
+        summary["parent_alive"] = True
+        summary["parent_name"] = by_pid[record["ppid"]]["name"]
+        live_parent.append(summary)
+    elif parent_state == "unknown":
+        summary["parent_alive"] = None
+        summary["reason"] = "parent start time unreadable; PID reuse cannot be excluded"
+        unknown.append(summary)
+    else:
+        summary["parent_alive"] = False
+        if parent_state == "recycled":
+            summary["reason"] = "parent pid recycled by a newer process"
+        orphans.append(summary)
+
+
+def _update_census_entry(
+    census_by_name: dict[str, list[Any]],
+    lowered: str,
+    age_hours: float,
+    cpu: Any,
+) -> None:
+    row = census_by_name.get(lowered)
+    if row is None:
+        census_by_name[lowered] = [1, age_hours, age_hours, cpu]
+        return
+    row[0] += 1
+    row[1] = min(row[1], age_hours)
+    row[2] = max(row[2], age_hours)
+    row[3] = None if row[3] is None or cpu is None else row[3] + cpu
+
+
 def attribute_orphans(
     records: list[dict],
     now_epoch: float,
@@ -1014,10 +1056,11 @@ def attribute_orphans(
     """
     creator_ppids = (platform or sys.platform) == "win32"
     by_pid = {r["pid"]: r for r in records}
-    orphans: list[dict] = []
-    live_parent: list[dict] = []
-    unknown: list[dict] = []
-    census_by_name: dict[str, list] = {}
+    orphans: list[dict[str, Any]] = []
+    live_parent: list[dict[str, Any]] = []
+    unknown: list[dict[str, Any]] = []
+    buckets = (orphans, live_parent, unknown)
+    census_by_name: dict[str, list[Any]] = {}
     census_unknown = 0
     census_names = (
         candidate_names | DEAD_PARENT_CENSUS_EXTRA_NAMES
@@ -1028,9 +1071,7 @@ def attribute_orphans(
         lowered = image_name(record)
         in_verdict = lowered in candidate_names
         in_census = lowered in census_names
-        if not in_verdict and not in_census:
-            continue
-        if record.get("ppid", 0) <= 0:
+        if (not in_verdict and not in_census) or record.get("ppid", 0) <= 0:
             continue
         started = record.get("started_epoch")
         if started is None:
@@ -1042,38 +1083,18 @@ def attribute_orphans(
         if not verdict_aged and not census_aged:
             continue
         parent_state = _parent_state(record, by_pid, started)
-        summary = {
+        summary: dict[str, Any] = {
             "name": record["name"],
             "pid": record["pid"],
             "ppid": record["ppid"],
             "age_hours": round(age_hours, 1),
         }
         if verdict_aged:
-            if parent_state == "live":
-                summary["parent_alive"] = True
-                summary["parent_name"] = by_pid[record["ppid"]]["name"]
-                live_parent.append(summary)
-            elif parent_state == "unknown":
-                summary["parent_alive"] = None
-                summary["reason"] = (
-                    "parent start time unreadable; PID reuse cannot be excluded"
-                )
-                unknown.append(summary)
-            else:
-                summary["parent_alive"] = False
-                if parent_state == "recycled":
-                    summary["reason"] = "parent pid recycled by a newer process"
-                orphans.append(summary)
+            _record_orphan_verdict(parent_state, summary, by_pid, record, buckets)
         if census_aged and parent_state in {"dead", "recycled"}:
-            cpu = record.get("cpu_seconds")
-            row = census_by_name.get(lowered)
-            if row is None:
-                census_by_name[lowered] = [1, age_hours, age_hours, cpu]
-            else:
-                row[0] += 1
-                row[1] = min(row[1], age_hours)
-                row[2] = max(row[2], age_hours)
-                row[3] = None if row[3] is None or cpu is None else row[3] + cpu
+            _update_census_entry(
+                census_by_name, lowered, age_hours, record.get("cpu_seconds")
+            )
         elif census_aged and parent_state == "unknown":
             census_unknown += 1
     dead_parent_any_age = [
@@ -1220,13 +1241,18 @@ def is_kernel_thread(pid: int, proc_root: Path | None = None) -> bool | None:
         return None
 
 
+class KernelFilterOptions(NamedTuple):
+    platform: str | None = None
+    classify: Any = is_kernel_thread
+    classify_cap: int = KTHREAD_CLASSIFY_CAP
+    keep: int = SHORTLIST_SIZE
+
+
 def population_trend(
     sample_a: list[dict],
     sample_b: list[dict],
     gap_seconds: float,
-    platform: str | None = None,
-    classify=is_kernel_thread,
-    classify_cap: int = KTHREAD_CLASSIFY_CAP,
+    kernel_filter: KernelFilterOptions | None = None,
 ) -> dict:
     """Separate accumulation from churn using two snapshots taken seconds apart.
 
@@ -1239,6 +1265,7 @@ def population_trend(
     kernel's own threads and a kworker renames its comm across queues, so the same worker
     reads as a new name arriving every few seconds.
     """
+    opts = kernel_filter or KernelFilterOptions()
 
     def index(sample: list[dict]) -> dict[str, set[int]]:
         grouped: dict[str, set[int]] = {}
@@ -1280,15 +1307,13 @@ def population_trend(
         row["name"]: second.get(row["name"]) or first.get(row["name"], set())
         for row in rows
     }
-    kernel = exclude_kernel_threads(
-        rows, live, platform, classify, classify_cap, keep=SHORTLIST_SIZE
-    )
+    kernel = exclude_kernel_threads(rows, live, opts._replace(keep=SHORTLIST_SIZE))
     return {
         "gap_seconds": gap_seconds,
         "most_active": kernel["rows"],
         "kernel_threads_excluded": kernel["excluded"],
         "kernel_thread_reads": kernel["reads"],
-        "kernel_thread_read_cap": classify_cap,
+        "kernel_thread_read_cap": opts.classify_cap,
         "kernel_thread_note": kernel["note"],
         "note": (
             "A count that rises with nothing exiting is accumulation; a count that holds while "
@@ -1302,14 +1327,12 @@ def population_trend(
 def exclude_kernel_threads(
     rows: list[dict],
     pids_by_name: dict[str, set[int]],
-    platform: str | None = None,
-    classify=is_kernel_thread,
-    classify_cap: int = KTHREAD_CLASSIFY_CAP,
-    keep: int = SHORTLIST_SIZE,
+    options: KernelFilterOptions | None = None,
 ) -> dict:
-    if (platform or sys.platform) != "linux":
+    opts = options or KernelFilterOptions()
+    if (opts.platform or sys.platform) != "linux":
         return {
-            "rows": rows[:keep],
+            "rows": rows[: opts.keep],
             "excluded": None,
             "reads": 0,
             "note": (
@@ -1322,15 +1345,15 @@ def exclude_kernel_threads(
     reads = 0
     excluded = 0
     for row in rows:
-        if len(kept) >= keep:
+        if len(kept) >= opts.keep:
             break
         verdicts = []
         complete = True
         for pid in sorted(pids_by_name.get(row["name"], set())):
-            if reads >= classify_cap:
+            if reads >= opts.classify_cap:
                 complete = False
                 break
-            verdicts.append(classify(pid))
+            verdicts.append(opts.classify(pid))
             reads += 1
         if complete and verdicts and all(verdict is True for verdict in verdicts):
             excluded += 1
@@ -1586,6 +1609,120 @@ def gate_is_uncertain(gate: dict, tool: str | None) -> bool:
     return gate.get("rule_tool") == "Write" and tool is not None and tool != "Write"
 
 
+def _fan_out_hook_row(entry: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "event": entry.get("event") or "unknown",
+        "matcher": entry.get("matcher"),
+        "source": entry.get("source"),
+        "if": entry.get("if"),
+    }
+
+
+def _unclassified_entry_reason(
+    entry: dict[str, Any],
+    gate: dict[str, Any],
+    event: str,
+    matcher_error: str | None,
+) -> str | None:
+    if gate["kind"] == "unclassified":
+        return str(gate["reason"])
+    if gate_is_uncertain(gate, None) or any(
+        gate_is_uncertain(gate, tool) and matcher_matches(entry.get("matcher"), tool)
+        for tool in FILE_WRITING_TOOLS
+    ):
+        reason = (
+            "decided by extension only; its directory prefix, multi-dot suffix, "
+            "letter case or `Write` tool is not modeled, so a matching extension is "
+            "not known to fire"
+        )
+        return f"{reason}; {matcher_error}" if matcher_error is not None else reason
+    if matcher_error is not None and event in PER_TOOL_CALL_EVENTS:
+        return matcher_error
+    return None
+
+
+def _classify_fan_out_entries(
+    entries: list[dict[str, Any]],
+) -> tuple[
+    dict[str, list[tuple[dict[str, Any], dict[str, Any], bool]]],
+    list[dict[str, Any]],
+    list[dict[str, Any]],
+    set[str],
+]:
+    gated_by_event: dict[str, list[tuple[dict[str, Any], dict[str, Any], bool]]] = {}
+    unclassified_rows: list[dict[str, Any]] = []
+    if_on_non_tool_event: list[dict[str, Any]] = []
+    gate_kinds: set[str] = set()
+    for entry in entries:
+        event = entry.get("event") or "unknown"
+        gate = classify_if_gate(entry.get("if"))
+        matcher_error = matcher_compile_error(entry.get("matcher"))
+        row = _fan_out_hook_row(entry)
+        if gate["kind"] != "absent" and event not in PER_TOOL_CALL_EVENTS:
+            if_on_non_tool_event.append(
+                {
+                    **row,
+                    "reason": (
+                        "`if` is evaluated only on the five tool events; on any other event a "
+                        "handler carrying one never runs"
+                    ),
+                }
+            )
+            continue
+        reason = _unclassified_entry_reason(entry, gate, event, matcher_error)
+        if reason is not None:
+            unclassified_rows.append({**row, "reason": reason})
+        if gate["kind"] == "extension":
+            gate_kinds.add(gate["extension"])
+        if event in PER_TOOL_CALL_EVENTS:
+            gated_by_event.setdefault(event, []).append(
+                (entry, gate, matcher_error is not None)
+            )
+    return gated_by_event, unclassified_rows, if_on_non_tool_event, gate_kinds
+
+
+def _project_event_tool_row(
+    event: str,
+    tool: str,
+    file_kind: str | None,
+    event_entries: list[tuple[dict[str, Any], dict[str, Any], bool]],
+    duplicate_ids: set[int],
+) -> dict[str, Any]:
+    firing: list[dict[str, Any]] = []
+    fire_always = 0
+    settings_seen: set[str] = set()
+    for entry, gate, matcher_unknown in event_entries:
+        if not matcher_matches(entry.get("matcher"), tool):
+            continue
+        if gate["kind"] == "extension" and (
+            tool not in FILE_WRITING_TOOLS or gate["extension"] != file_kind
+        ):
+            continue
+        if (
+            gate["kind"] == "unclassified"
+            or matcher_unknown
+            or gate_is_uncertain(gate, tool)
+        ):
+            fire_always += 1
+        elif entry.get("source") in SETTINGS_SOURCES:
+            key = command_key(entry)
+            if key in settings_seen:
+                fire_always += 1
+                duplicate_ids.add(id(entry))
+            settings_seen.add(key)
+        firing.append(entry)
+    return {
+        "event": event,
+        "tool": tool,
+        "file_kind": file_kind,
+        "fires": len(firing),
+        "distinct_commands": len({command_key(e) for e in firing}),
+        "fire_always_unclassified": fire_always,
+        "floor": len(firing) - fire_always,
+        "ceiling": len(firing),
+    }
+
+
 def project_fan_out(entries: list[dict]) -> dict:
     """Project how many handlers actually fire per (tool, file kind), from the records alone.
 
@@ -1600,103 +1737,26 @@ def project_fan_out(entries: list[dict]) -> dict:
 
     Pure: it reads the flattened records and touches no filesystem and no subprocess.
     """
-
-    def hook_row(entry: dict) -> dict:
-        return {
-            "event": entry.get("event") or "unknown",
-            "matcher": entry.get("matcher"),
-            "source": entry.get("source"),
-            "if": entry.get("if"),
-        }
-
-    gated_by_event: dict[str, list[tuple[dict, dict, bool]]] = {}
-    unclassified_rows: list[dict] = []
-    if_on_non_tool_event: list[dict] = []
-    gate_kinds: set[str] = set()
-    for entry in entries:
-        event = entry.get("event") or "unknown"
-        gate = classify_if_gate(entry.get("if"))
-        matcher_error = matcher_compile_error(entry.get("matcher"))
-        row = hook_row(entry)
-        if gate["kind"] != "absent" and event not in PER_TOOL_CALL_EVENTS:
-            if_on_non_tool_event.append(
-                {
-                    **row,
-                    "reason": (
-                        "`if` is evaluated only on the five tool events; on any other event a "
-                        "handler carrying one never runs"
-                    ),
-                }
-            )
-            continue
-        if gate["kind"] == "unclassified":
-            unclassified_rows.append({**row, "reason": gate["reason"]})
-        elif gate_is_uncertain(gate, None) or any(
-            gate_is_uncertain(gate, tool)
-            and matcher_matches(entry.get("matcher"), tool)
-            for tool in FILE_WRITING_TOOLS
-        ):
-            reason = (
-                "decided by extension only; its directory prefix, multi-dot suffix, "
-                "letter case or `Write` tool is not modeled, so a matching extension is "
-                "not known to fire"
-            )
-            if matcher_error is not None:
-                reason += f"; {matcher_error}"
-            unclassified_rows.append({**row, "reason": reason})
-        elif matcher_error is not None and event in PER_TOOL_CALL_EVENTS:
-            unclassified_rows.append({**row, "reason": matcher_error})
-        if gate["kind"] == "extension":
-            gate_kinds.add(gate["extension"])
-        if event in PER_TOOL_CALL_EVENTS:
-            gated_by_event.setdefault(event, []).append(
-                (entry, gate, matcher_error is not None)
-            )
-
+    gated_by_event, unclassified_rows, if_on_non_tool_event, gate_kinds = (
+        _classify_fan_out_entries(entries)
+    )
     file_kinds = projected_file_kinds(gate_kinds)
-    rows: list[dict] = []
+    rows: list[dict[str, Any]] = []
     duplicate_ids: set[int] = set()
     for event in sorted(gated_by_event):
+        event_entries = gated_by_event[event]
         for tool in PROJECTION_TOOLS:
-            kinds: tuple = file_kinds if tool in FILE_WRITING_TOOLS else (None,)
-            for file_kind in kinds:
-                firing: list[dict] = []
-                fire_always = 0
-                settings_seen: set[str] = set()
-                for entry, gate, matcher_unknown in gated_by_event[event]:
-                    if not matcher_matches(entry.get("matcher"), tool):
-                        continue
-                    if gate["kind"] == "extension" and (
-                        tool not in FILE_WRITING_TOOLS or gate["extension"] != file_kind
-                    ):
-                        continue
-                    if (
-                        gate["kind"] == "unclassified"
-                        or matcher_unknown
-                        or gate_is_uncertain(gate, tool)
-                    ):
-                        fire_always += 1
-                    elif entry.get("source") in SETTINGS_SOURCES:
-                        key = command_key(entry)
-                        if key in settings_seen:
-                            fire_always += 1
-                            duplicate_ids.add(id(entry))
-                        settings_seen.add(key)
-                    firing.append(entry)
-                rows.append(
-                    {
-                        "event": event,
-                        "tool": tool,
-                        "file_kind": file_kind,
-                        "fires": len(firing),
-                        "distinct_commands": len({command_key(e) for e in firing}),
-                        "fire_always_unclassified": fire_always,
-                        "floor": len(firing) - fire_always,
-                        "ceiling": len(firing),
-                    }
+            kinds: tuple[str | None, ...] = (
+                file_kinds if tool in FILE_WRITING_TOOLS else (None,)
+            )
+            rows.extend(
+                _project_event_tool_row(
+                    event, tool, file_kind, event_entries, duplicate_ids
                 )
+                for file_kind in kinds
+            )
     unclassified_rows.extend(
-        {**hook_row(entry), "reason": SETTINGS_DUPLICATE_REASON}
+        {**_fan_out_hook_row(entry), "reason": SETTINGS_DUPLICATE_REASON}
         for entry in entries
         if id(entry) in duplicate_ids
     )
@@ -1858,11 +1918,24 @@ def classify_hooks(entries: list[dict]) -> dict:
             buckets["other"].append(entry)
         findings = invocation_shape(entry)
         if findings:
+            entry_map: dict[str, Any] = cast(dict[str, Any], entry)
+            event_str = str(entry_map.get("event") or "unknown")
+            source_val: Any = entry_map.get("source")
+            matcher_val: Any = entry_map.get("matcher")
+            hook_key = "\x00".join(
+                (
+                    event_str,
+                    str(source_val or ""),
+                    str(matcher_val or ""),
+                    command_key(entry),
+                )
+            ).encode("utf-8")
             shape_findings.append(
                 {
                     "event": event,
-                    "matcher": entry.get("matcher"),
-                    "source": entry.get("source"),
+                    "matcher": matcher_val,
+                    "source": source_val,
+                    "hook_id": hashlib.sha256(hook_key).hexdigest()[:12],
                     "findings": findings,
                 }
             )
@@ -2307,9 +2380,21 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument(
         "--project-dir",
+        "--repo",
+        dest="project_dir",
         type=Path,
         default=None,
-        help="project root, so project-scope hooks in .claude/settings.json are counted too",
+        help="project/repository root, so project-scope hooks in .claude/settings.json are counted too",
+    )
+    ap.add_argument(
+        "--json",
+        action="store_true",
+        help="emit JSON output; with --unattended prints a candidate-handoff/v1 envelope",
+    )
+    ap.add_argument(
+        "--unattended",
+        action="store_true",
+        help="strictly read-only unattended mode; omits interactive suggestions and reports missing/empty roots as gaps",
     )
     ap.add_argument(
         "--note",
@@ -2353,39 +2438,360 @@ def build_parser() -> argparse.ArgumentParser:
     return ap
 
 
-def main() -> int:
-    args = build_parser().parse_args()
-    try:
-        lookup = transcript_sources.lookup_report(
-            args.sources_file,
-            transcript_sources.retry_argv(__file__, sys.argv[1:]),
-            args.diagnostics_dir,
-        )
-    except transcript_sources.SourcesError as exc:
-        print(json.dumps({"errors": [f"sources-file: {exc}"]}, indent=2))
-        return 2
-    root = (
-        args.root.expanduser()
-        if args.root
-        else transcript_sources.first_local_config_dir(lookup.sources)
-    ).resolve()
-    report: dict = {
-        "header": lookup.header,
-        "generated_at": utc_now().isoformat(timespec="seconds"),
-        "root": str(root),
-        "platform": sys.platform,
-        "session_id": args.session_id,
-        "quiesced": False,
-        "operator_context": operator_context(args.note, args.note_source),
-        "timings_seconds": {},
-        "errors": [],
-    }
-    if not root.is_dir():
-        report["errors"].append(f"root-not-a-directory: {root}")
-        print(json.dumps(report, indent=2))
-        return 2
+def resolve_repo_identity(project_dir: Path | None) -> str:
+    target = (project_dir or Path.cwd()).resolve()
+    git_exe = shutil.which("git")
+    url = ""
+    if git_exe:
+        try:
+            proc = subprocess.run(  # noqa: S603
+                [git_exe, "-C", str(target), "remote", "get-url", "origin"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+            )
+            url = proc.stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            url = ""
+    if url.endswith(".git"):
+        url = url[:-4]
+    http_match = re.match(r"^(?:https?|ssh)://[^/]+/(.+)$", url)
+    if http_match:
+        return http_match.group(1)
+    scp_match = re.match(r"^[^@/]+@[^:]+:(.+)$", url)
+    if scp_match:
+        return scp_match.group(1)
+    return url or str(target)
 
-    for key, fn, fnargs in (
+
+def assess_config_root(root: Path) -> tuple[bool, list[dict[str, str]]]:
+    if not root.exists() or not root.is_dir():
+        return True, [
+            {
+                "code": "config-root-missing",
+                "surface": str(root),
+                "detail": (
+                    f"resolved config root does not exist or is not a directory: {root}"
+                ),
+            }
+        ]
+    try:
+        entries = list(root.iterdir())
+    except OSError as exc:
+        return True, [
+            {
+                "code": "config-root-unreadable",
+                "surface": str(root),
+                "detail": (
+                    f"resolved config root is unreadable or sandbox-isolated ({exc}): {root}"
+                ),
+            }
+        ]
+    if not entries:
+        return True, [
+            {
+                "code": "config-root-empty",
+                "surface": str(root),
+                "detail": (
+                    f"resolved config root {root} contains zero files "
+                    "(empty or sandbox-isolated config directory)"
+                ),
+            }
+        ]
+    return False, []
+
+
+def _hook_shape_candidate(row: dict[str, Any], finding: str) -> dict[str, Any]:
+    event = str(row.get("event") or "unknown")
+    source = str(row.get("source") or "")
+    matcher = str(row.get("matcher") or "")
+    hook_identity = str(row.get("hook_id") or row.get("command") or "")
+    key = "\x00".join((event, source, matcher, hook_identity, finding)).encode("utf-8")
+    digest = hashlib.sha256(key).hexdigest()[:8]
+    return {
+        "id": f"hook-invocation-shape:{event.lower()}:{finding}:{digest}",
+        "dimension": "hook-invocation-shape",
+        "summary": f"{event} hook command flagged {finding}",
+        "locations": [{"path": "."}],
+        "evidence": f"{event} hook ({row.get('source', 'unknown')}): {finding}",
+        "rung": 3,
+        "confidence": "medium-low",
+        "metrics": {
+            "event": event,
+            "source": row.get("source"),
+            "finding": finding,
+        },
+        "size_hint": "S",
+        "human_gated": False,
+    }
+
+
+def _append_fan_out_candidates(
+    fan_out: dict[str, Any], candidates: list[dict[str, Any]]
+) -> None:
+    spawn_cost: dict[str, Any] = fan_out.get("spawn_cost") or {}
+    spawn_findings: list[str] = list(spawn_cost.get("findings") or [])
+    candidates.extend(
+        {
+            "id": f"spawn-cost:{finding}",
+            "dimension": "spawn-cost",
+            "summary": f"Process spawn baseline flagged {finding}",
+            "locations": [{"path": "."}],
+            "evidence": (
+                f"spawn_cost finding={finding}, min_ms={spawn_cost.get('min_ms')}, "
+                f"max_ms={spawn_cost.get('max_ms')}"
+            ),
+            "rung": 1,
+            "confidence": "high",
+            "metrics": spawn_cost,
+            "size_hint": "M",
+            "human_gated": True,
+        }
+        for finding in spawn_findings
+    )
+    hooks: dict[str, Any] = fan_out.get("hooks") or {}
+    hook_rows: list[dict[str, Any]] = list(hooks.get("invocation_shape_findings") or [])
+    candidates.extend(
+        _hook_shape_candidate(row, str(finding))
+        for row in hook_rows
+        for finding in list(row.get("findings") or [])
+    )
+    statusline: dict[str, Any] = fan_out.get("statusline") or {}
+    sl_findings: list[str] = list(statusline.get("invocation_shape_findings") or [])
+    candidates.extend(
+        {
+            "id": f"statusline-invocation-shape:{finding}",
+            "dimension": "statusline-invocation-shape",
+            "summary": f"Statusline command flagged {finding}",
+            "locations": [{"path": "."}],
+            "evidence": f"statusline invocation shape: {finding}",
+            "rung": 3,
+            "confidence": "medium-low",
+            "metrics": {"finding": finding},
+            "size_hint": "S",
+            "human_gated": False,
+        }
+        for finding in sl_findings
+    )
+
+
+def build_handoff_candidates(report: dict[str, Any]) -> list[dict[str, Any]]:
+    candidates: list[dict[str, Any]] = []
+    if not report.get("empty_root"):
+        sweep: dict[str, Any] = report.get("sweep_health") or {}
+        sweep_findings: list[str] = [
+            f
+            for f in list(sweep.get("findings") or [])
+            if f in {"settings-unparsable-pauses-sweep", "last-cleanup-stale"}
+        ]
+        candidates.extend(
+            {
+                "id": f"sweep-health:{finding}",
+                "dimension": "sweep-health",
+                "summary": f"Retention sweep health flagged {finding}",
+                "locations": [{"path": "."}],
+                "evidence": (
+                    f"sweep_health finding={finding}, "
+                    f"last_cleanup_age_days={sweep.get('last_cleanup_age_days')}"
+                ),
+                "rung": 3,
+                "confidence": "medium-low",
+                "metrics": {
+                    "finding": finding,
+                    "settings_parse_ok": sweep.get("settings_parse_ok"),
+                    "last_cleanup_age_days": sweep.get("last_cleanup_age_days"),
+                },
+                "size_hint": "S",
+                "human_gated": True,
+            }
+            for finding in sweep_findings
+        )
+    cli: dict[str, Any] = report.get("cli") or {}
+    if cli.get("slow_version_probe"):
+        candidates.append(
+            {
+                "id": "slow-cli-probe:claude-version",
+                "dimension": "slow-cli-probe",
+                "summary": f"claude --version probe took {cli.get('seconds')}s",
+                "locations": [{"path": "."}],
+                "evidence": f"cli.seconds={cli.get('seconds')} (> 5.0s threshold)",
+                "rung": 1,
+                "confidence": "high",
+                "metrics": {
+                    "seconds": cli.get("seconds"),
+                    "version": cli.get("version"),
+                },
+                "size_hint": "M",
+                "human_gated": True,
+            }
+        )
+    fan_out = report.get("fan_out")
+    if isinstance(fan_out, dict):
+        _append_fan_out_candidates(cast(dict[str, Any], fan_out), candidates)
+    kernel: dict[str, Any] = report.get("kernel_objects") or {}
+    k_label = kernel.get("state_label")
+    if k_label in {"token-leak", "paged-pool-high"}:
+        candidates.append(
+            {
+                "id": f"kernel-objects:{k_label}",
+                "dimension": "kernel-objects",
+                "summary": f"Windows kernel object census flagged {k_label}",
+                "locations": [{"path": "."}],
+                "evidence": f"kernel_objects.state_label={k_label}",
+                "rung": 1,
+                "confidence": "high",
+                "metrics": {"state_label": k_label},
+                "size_hint": "L",
+                "human_gated": True,
+            }
+        )
+    return candidates
+
+
+def _collect_lookup_gaps(
+    report: dict[str, Any],
+    add_gap: Callable[[str, str, str], None],
+) -> None:
+    lookup_gaps: Any = report.get("lookup_gaps")
+    if isinstance(lookup_gaps, list) and lookup_gaps:
+        for raw in cast(list[Any], lookup_gaps):
+            if isinstance(raw, dict):
+                raw_dict = cast(dict[str, Any], raw)
+                source = str(raw_dict.get("source") or "transcript-sources")
+                kind = str(raw_dict.get("kind") or "unreadable")
+                detail = str(raw_dict.get("detail") or f"{source}: {kind}")
+                add_gap("sources-lookup-gap", f"transcript-sources:{source}", detail)
+            else:
+                add_gap("sources-lookup-gap", "transcript-sources", str(raw))
+        return
+    header: Any = report.get("header")
+    if isinstance(header, list):
+        for entry in cast(list[Any], header):
+            text = str(entry)
+            if text.startswith("Gap:"):
+                add_gap("sources-lookup-gap", "transcript-sources", text)
+    elif isinstance(header, dict):
+        header_dict = cast(dict[str, Any], header)
+        for item in list(header_dict.get("gaps") or []):
+            detail = item if isinstance(item, str) else json.dumps(item, sort_keys=True)
+            add_gap("sources-lookup-gap", "transcript-sources", detail)
+
+
+def build_handoff_gaps(report: dict[str, Any]) -> list[dict[str, str]]:
+    gaps: list[dict[str, str]] = list(report.get("gaps") or [])
+    existing_codes: set[tuple[str | None, str | None]] = {
+        (g.get("code"), g.get("surface")) for g in gaps
+    }
+
+    def add_gap(code: str, surface: str, detail: str) -> None:
+        key: tuple[str | None, str | None] = (code, surface)
+        if key not in existing_codes:
+            existing_codes.add(key)
+            gaps.append({"code": code, "surface": surface, "detail": detail})
+
+    for err in list(report.get("errors") or []):
+        err_text = str(err)
+        if err_text.startswith("root-not-a-directory:"):
+            continue
+        phase = err_text.split(":", 1)[0].strip() or "audit-performance"
+        add_gap("probe-error", phase, err_text)
+    cli_err = (report.get("cli") or {}).get("error")
+    if cli_err:
+        add_gap("cli-probe-unavailable", "claude", str(cli_err))
+    proc_err = (report.get("processes") or {}).get("error")
+    if proc_err:
+        add_gap("process-table-unavailable", "processes", str(proc_err))
+    _collect_lookup_gaps(report, add_gap)
+    return gaps
+
+
+def build_handoff_envelope(
+    report: dict[str, Any],
+    repo_id: str,
+    elapsed_ms: int,
+    ran_root_checks: bool,
+) -> dict[str, Any]:
+    candidates = build_handoff_candidates(report)
+    gaps = build_handoff_gaps(report)
+    if not gaps:
+        status = "ok"
+    elif not candidates and not ran_root_checks:
+        status = "gap"
+    else:
+        status = "partial"
+    return {
+        "schema_version": "candidate-handoff/v1",
+        "producer": {
+            "plugin": "harness-ops",
+            "skill": "audit-performance",
+            "script": "skills/audit-performance/scripts/audit_performance.py",
+        },
+        "repo": repo_id,
+        "status": status,
+        "elapsed_ms": max(0, int(elapsed_ms)),
+        "candidates": candidates,
+        "gaps": gaps,
+    }
+
+
+def _emit_result(
+    report: dict[str, Any],
+    args: argparse.Namespace,
+    started_at: float,
+    ran_root_checks: bool,
+) -> None:
+    if args.unattended and args.json:
+        elapsed_ms = int((time.perf_counter() - started_at) * 1000)
+        envelope = build_handoff_envelope(
+            report,
+            resolve_repo_identity(args.project_dir),
+            elapsed_ms,
+            ran_root_checks,
+        )
+        print(json.dumps(envelope, indent=2))
+        return
+    print(json.dumps(report, indent=2))
+
+
+def _validate_project_dir(project_dir: Path | None) -> tuple[Path | None, str | None]:
+    if project_dir is None:
+        return None, None
+    pdir = project_dir.expanduser()
+    if not pdir.exists() or not pdir.is_dir() or not os.access(pdir, os.R_OK):
+        return None, (
+            f"audit_performance: --repo/--project-dir is not a readable directory: {project_dir}"
+        )
+    return pdir.resolve(), None
+
+
+def _record_empty_census_gap(report: dict[str, Any], root: Path) -> None:
+    census = report.get("tree_census")
+    if (
+        isinstance(census, dict)
+        and cast(dict[str, Any], census).get("total_files") == 0
+    ):
+        report["empty_root"] = True
+        gaps: list[dict[str, str]] = report["gaps"]
+        if not any(g.get("code") == "config-root-empty" for g in gaps):
+            gaps.append(
+                {
+                    "code": "config-root-empty",
+                    "surface": str(root),
+                    "detail": (
+                        f"resolved config root {root} contains zero files "
+                        "(empty or sandbox-isolated config directory)"
+                    ),
+                }
+            )
+
+
+def _populate_report(
+    report: dict[str, Any], root: Path, args: argparse.Namespace
+) -> None:
+    timings: dict[str, Any] = report["timings_seconds"]
+    errors: list[str] = report["errors"]
+    probes: tuple[tuple[str, Any, tuple[Any, ...]], ...] = (
         ("cli", cli_version, (args.project_dir,)),
         ("sweep_health", sweep_health, (root,)),
         ("tree_census", tree_census, (root,)),
@@ -2394,34 +2800,36 @@ def main() -> int:
         ("sessions", session_census, (root,)),
         ("plugin_fleet", plugin_fleet, (root,)),
         ("kernel_objects", kernel_objects, ()),
-    ):
+    )
+    for key, fn, fnargs in probes:
         try:
-            report[key], report["timings_seconds"][key] = timed(fn, *fnargs)
+            report[key], timings[key] = timed(fn, *fnargs)
         except OSError as exc:
-            report["errors"].append(f"{key}: {exc}")
+            errors.append(f"{key}: {exc}")
 
-    records: list[dict] = []
+    _record_empty_census_gap(report, root)
+
+    records: list[dict[str, Any]] = []
     if not args.skip_processes:
-        (records, table_error), report["timings_seconds"]["process_table"] = timed(
-            process_table
-        )
-        report["processes"], report["timings_seconds"]["processes"] = timed(
+        proc_result, timings["process_table"] = timed(process_table)
+        records, table_error = proc_result
+        report["processes"], timings["processes"] = timed(
             process_census, records, table_error
         )
         if records and args.population_gap > 0:
 
-            def trend() -> dict:
+            def trend() -> dict[str, Any]:
                 time.sleep(args.population_gap)
                 second, _ = process_table()
-                return population_trend(records, second, args.population_gap)
+                return cast(
+                    dict[str, Any],
+                    population_trend(records, second, args.population_gap),
+                )
 
-            (
-                report["processes"]["population"],
-                report["timings_seconds"]["population"],
-            ) = timed(trend)
+            report["processes"]["population"], timings["population"] = timed(trend)
 
     if not args.skip_fan_out:
-        report["fan_out"], report["timings_seconds"]["fan_out"] = timed(
+        report["fan_out"], timings["fan_out"] = timed(
             fan_out_layer,
             root,
             records,
@@ -2430,8 +2838,90 @@ def main() -> int:
             args.subprocess_timeout,
         )
 
-    report["advisories"] = advisories(root)
-    print(json.dumps(report, indent=2))
+
+def _serialize_lookup_gaps(raw_gaps: Any) -> list[dict[str, str]]:
+    if not isinstance(raw_gaps, (list, tuple)):
+        return []
+    return [
+        {
+            "source": str(getattr(item, "source", "") or "transcript-sources"),
+            "kind": str(getattr(item, "kind", "") or "unreadable"),
+            "detail": str(getattr(item, "detail", "") or ""),
+        }
+        for item in cast(list[Any], list(raw_gaps))
+    ]
+
+
+def main() -> int:
+    started_at = time.perf_counter()
+    args = build_parser().parse_args()
+    resolved_project_dir, project_err = _validate_project_dir(args.project_dir)
+    if project_err is not None:
+        print(project_err, file=sys.stderr)
+        return 2
+    args.project_dir = resolved_project_dir
+    diagnostics_dir = None if args.unattended else args.diagnostics_dir
+    try:
+        lookup = transcript_sources.lookup_report(
+            args.sources_file,
+            transcript_sources.retry_argv(__file__, sys.argv[1:]),
+            diagnostics_dir,
+        )
+    except transcript_sources.SourcesError as exc:
+        if args.unattended and args.json:
+            elapsed_ms = int((time.perf_counter() - started_at) * 1000)
+            envelope = build_handoff_envelope(
+                {
+                    "empty_root": True,
+                    "gaps": [
+                        {
+                            "code": "sources-file-error",
+                            "surface": args.sources_file or "sources-file",
+                            "detail": str(exc),
+                        }
+                    ],
+                },
+                resolve_repo_identity(args.project_dir),
+                elapsed_ms,
+                ran_root_checks=False,
+            )
+            print(json.dumps(envelope, indent=2))
+            return 0
+        print(json.dumps({"errors": [f"sources-file: {exc}"]}, indent=2))
+        return 2
+    root: Path = (
+        args.root.expanduser()
+        if args.root
+        else transcript_sources.first_local_config_dir(lookup.sources)
+    ).resolve()
+    empty_root, root_gaps = assess_config_root(root)
+    lookup_any: Any = lookup
+    report: dict[str, Any] = {
+        "header": lookup_any.header,
+        "lookup_gaps": _serialize_lookup_gaps(lookup_any.gaps),
+        "generated_at": utc_now().isoformat(timespec="seconds"),
+        "root": str(root),
+        "empty_root": empty_root,
+        "gaps": list(root_gaps),
+        "platform": sys.platform,
+        "session_id": args.session_id,
+        "quiesced": False,
+        "operator_context": operator_context(args.note, args.note_source),
+        "timings_seconds": {},
+        "errors": [],
+    }
+    if args.unattended:
+        report["unattended"] = True
+    if not root.is_dir() or any(
+        g["code"] == "config-root-unreadable" for g in root_gaps
+    ):
+        report["errors"].append(f"root-not-a-directory: {root}")
+        _emit_result(report, args, started_at, ran_root_checks=False)
+        return 0 if args.unattended else 2
+
+    _populate_report(report, root, args)
+    report["advisories"] = [] if args.unattended else advisories(root)
+    _emit_result(report, args, started_at, ran_root_checks=not report["empty_root"])
     return 0
 
 

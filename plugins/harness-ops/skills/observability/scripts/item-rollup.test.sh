@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# test-scope: plugins/harness-ops/skills/observability/otel/handoff.sh
+# test-scope: docs/contracts/candidate-handoff/candidate-handoff.schema.json
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -157,6 +159,56 @@ if command -v duckdb >/dev/null 2>&1; then
   assert_eq "an empty store exits 2" 2 "$rc"
 else
   skip_case "duckdb not found: skipping fixture-store cases"
+fi
+
+REPO_ROOT="${SCRIPT_DIR%/*/*/*/*/*}"
+SCHEMA="$REPO_ROOT/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
+validate_schema() {
+  local label="$1" payload="$2"
+  if ! command -v check-jsonschema >/dev/null 2>&1 || [[ ! -f "$SCHEMA" ]]; then
+    return 0
+  fi
+  local tf="$TMP/schema-check.json"
+  printf '%s\n' "$payload" >"$tf"
+  if check-jsonschema --schemafile "$SCHEMA" "$tf" >/dev/null 2>&1; then
+    pass "$label (candidate-handoff/v1 schema valid)"
+  else
+    fail "$label (candidate-handoff/v1 schema valid)" "schema valid" "$(check-jsonschema --schemafile "$SCHEMA" "$tf" 2>&1)"
+  fi
+}
+
+REPO_FIX="$TMP/repo-fix"
+mkdir -p "$REPO_FIX"
+out="$(CC_OTEL_STORE="$TMP/missing" bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended 2>/dev/null)"
+rc=$?
+assert_eq "--json --unattended on missing store exits 0" 0 "$rc"
+assert_contains "missing store envelope has status gap" "$out" '"status":"gap"'
+assert_contains "missing store envelope reports otel-store-absent" "$out" '"code":"otel-store-absent"'
+validate_schema "missing store item-rollup envelope" "$out"
+
+bash "$SCRIPT" --repo "$TMP/missing-repo" --json --unattended >/dev/null 2>&1
+assert_eq "unreadable --repo exits 2" 2 "$?"
+
+if command -v duckdb >/dev/null 2>&1; then
+  out="$(CC_OTEL_STORE="$main" bash "$SCRIPT" --repo "$REPO_FIX" --json 2>/dev/null)"
+  rc=$?
+  assert_eq "plain --json rollup exits 0" 0 "$rc"
+  assert_contains "plain --json contains item A tokens" "$out" '"tokens":1170'
+  assert_not_contains "plain --json emits no dollar sign" "${out//$main/}" '$'
+  assert_not_contains "plain --json emits no usd" "${out//$main/}" "usd"
+
+  out="$(CC_OTEL_STORE="$main" bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended 2>/dev/null)"
+  rc=$?
+  assert_eq "--json --unattended rollup exits 0" 0 "$rc"
+  assert_contains "unattended rollup envelope has status ok" "$out" '"status":"ok"'
+  assert_contains "unattended rollup emits unattributed-item-usage candidate" "$out" '"dimension":"unattributed-item-usage"'
+  validate_schema "unattributed item-rollup envelope" "$out"
+
+  out="$(CC_OTEL_STORE="$cumulative" bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended 2>/dev/null)"
+  rc=$?
+  assert_eq "--json --unattended cumulative store exits 0" 0 "$rc"
+  assert_contains "cumulative store envelope reports non-delta-temporality" "$out" '"code":"non-delta-temporality"'
+  validate_schema "cumulative item-rollup envelope" "$out"
 fi
 
 printf '\n%d case(s), %d failed\n' "$CASE_NUM" "$FAILED"

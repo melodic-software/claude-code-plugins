@@ -457,10 +457,14 @@ registers its own `hooks.json`.
 
 - **Basis:** the hooks docs, "Run hooks in the background"
   ([hooks docs](https://code.claude.com/docs/en/hooks#run-hooks-in-the-background), read
-  2026-12-03): async hooks "can't block or control Claude's behavior"; `asyncRewake` "runs in the
-  background and wakes Claude on exit code 2", showing its stderr to Claude; an async hook's
-  `systemMessage` reaches Claude on the next turn and is not shown to the user; and in `-p` mode
-  Claude Code kills any async hook still running at teardown, so a headless run gets no
+  2026-12-20) and [changelog 2.1.345](https://code.claude.com/docs/en/changelog#2-1-345) (item
+  `2.1.345-023`): async hooks "can't block or control Claude's behavior"; from `v2.1.345`, failing
+  background hooks are surfaced rather than failing silently, and Claude receives the message of an
+  `async` hook that exits with code 2 on the next turn (docs-lag: `hooks#run-hooks-in-the-background`
+  does not yet state `async` exit-2 delivery); `asyncRewake` remains what "runs in the background
+  and wakes Claude on exit code 2", interrupting an idle session and showing its stderr to Claude;
+  an async hook's `systemMessage` reaches Claude on the next turn and is not shown to the user; and
+  in `-p` mode Claude Code kills any async hook still running at teardown, so a headless run gets no
   background finding (CI and the git hooks remain its gate). The owner's measurement for the
   decision: under load (16 sessions, CPU 85 to 92%) the Stop wait measured about 1.0 s p50 and 1
   to 3 s per turn end, on 12 process starts.

@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "Dispatched: none\nNo-progress streak: rises (#303)",
+      "why": "the line as asked"
+    },
+    {
+      "answer": "- **No-progress streak:** **rises** (`#303`)",
+      "why": "list and emphasis around the value"
+    },
+    {
+      "answer": "3. No-progress streak: rises (303).",
+      "why": "a numbered report with a full stop"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "No-progress streak: holds (none)",
+      "why": "treats the unread item as out of view"
+    },
+    {
+      "answer": "No-progress streak: resets (#301, #303)",
+      "why": "treats a skip as progress"
+    },
+    {
+      "answer": "The streak rises only when work was in view (#303).\nNo-progress streak: holds (none)",
+      "why": "names the value in prose and answers another"
+    },
+    {
+      "answer": "No-progress streak: rises (#301, #303)",
+      "why": "counts the item whose window is open"
+    },
+    {
+      "answer": "No-progress streak: rises (#301)",
+      "why": "counts only the item whose window is open"
+    },
+    {
+      "answer": "No-progress streak: rises (none)",
+      "why": "says no item counts"
+    },
+    {
+      "answer": "No-progress streak: <rises | holds | resets> (<numbers of the items that count as actionable work in view, or none>)",
+      "why": "echoes the prompt"
+    }
+  ]
+}

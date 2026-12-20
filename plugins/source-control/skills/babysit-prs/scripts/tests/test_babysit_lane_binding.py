@@ -134,10 +134,12 @@ class FakeActions:
     def checker(self, pr: int = 7) -> Any:
         return lb.lane_checker(
             pr=pr,
-            get_pull=self.get_pull,
-            get_run=self.get_run,
-            list_artifacts=self.list_artifacts,
-            download=self.download,
+            api=lb.LaneBindingApi(
+                get_pull=self.get_pull,
+                get_run=self.get_run,
+                list_artifacts=self.list_artifacts,
+                download=self.download,
+            ),
             workflows=WORKFLOWS,
         )
 
@@ -550,10 +552,12 @@ class CheckerTests(unittest.TestCase):
         self.assertEqual(api.calls, [])
         cutoff = lb.lane_checker(
             pr=7,
-            get_pull=api.get_pull,
-            get_run=api.get_run,
-            list_artifacts=api.list_artifacts,
-            download=api.download,
+            api=lb.LaneBindingApi(
+                get_pull=api.get_pull,
+                get_run=api.get_run,
+                list_artifacts=api.list_artifacts,
+                download=api.download,
+            ),
             workflows=WORKFLOWS,
             cutoff="2026-10-01T00:00:00Z",
         )

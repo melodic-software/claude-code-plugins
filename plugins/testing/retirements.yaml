@@ -1,0 +1,36 @@
+---
+id: testing-r001
+retired: 2026-12-18
+plugin_version: 10.4.0
+scope: plugin-data
+kind: dir
+path: verdicts
+action: delete
+note: "retired testing plugin-data verdicts store; nothing reads it"
+---
+id: testing-r002
+retired: 2026-12-18
+plugin_version: 10.4.0
+scope: plugin-data
+kind: dir
+path: attempts
+action: delete
+note: "retired testing plugin-data attempts store; nothing reads it"
+---
+id: testing-r003
+retired: 2026-12-18
+plugin_version: 10.4.0
+scope: plugin-data
+kind: dir
+path: runs
+action: delete
+note: "retired testing plugin-data runs store; nothing reads it"
+---
+id: testing-r004
+retired: 2026-12-18
+plugin_version: 10.4.0
+scope: plugin-data
+kind: dir
+path: marks
+action: delete
+note: "retired testing plugin-data marks store; nothing reads it"

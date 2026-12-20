@@ -56,6 +56,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 from unittest import mock
@@ -67,6 +68,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_merge_policy as policy
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
 import diff_risk as risk
 from capped_compare import docs_diff, modified_as
 from tests.node_gate import needs_node
@@ -492,6 +494,7 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
                     in {
                         "diff_risk.py",
                         "babysit_review_evidence.py",
+                        "babysit_risk_gate.py",
                     }
                 )
                 self.assertEqual(held, gate)
@@ -890,25 +893,30 @@ CHECKS = {
 }
 
 
+@dataclass(frozen=True)
+class _RunSpec:
+    criteria: str = "cost"
+    lane: str = "pr-review-hosted.yml"
+    job: str | None = None
+    notice: str | None = None
+    created: str = "2026-01-02T11:00:00Z"
+    repo: str | None = "o/r"
+
+
 def _run(
     sha: str,
     at: str = "2026-01-02T12:00:00Z",
-    *,
-    criteria: str = "cost",
-    lane: str = "pr-review-hosted.yml",
-    job: str | None = None,
-    notice: str | None = None,
-    created: str = "2026-01-02T11:00:00Z",
-    repo: str | None = "o/r",
+    **kwargs: Any,
 ) -> dict[str, Any]:
-    message = f"claude-lane-hold lane=claude-review sha={notice or sha} criteria={criteria} label=needs-human"
+    spec = _RunSpec(**kwargs)
+    message = f"claude-lane-hold lane=claude-review sha={spec.notice or sha} criteria={spec.criteria} label=needs-human"
     return {
-        "lane": lane,
+        "lane": spec.lane,
         "sha": sha,
         "at": at,
-        "job": job or CHECKS[lane],
-        "created": created,
-        "repo": repo,
+        "job": spec.job or CHECKS[spec.lane],
+        "created": spec.created,
+        "repo": spec.repo,
         "notes": [{"annotation_level": "notice", "message": message}],
     }
 
@@ -1373,10 +1381,10 @@ def py_decision(
         return heads["runs"][n - 1]["notes"]
 
     with (
-        mock.patch.object(policy, "_get", side_effect=get),
-        mock.patch.object(policy, "_get_pages", side_effect=get_pages),
-        mock.patch.object(policy, "_paginated", side_effect=paginated),
-        mock.patch.object(policy, "_graphql", graphql),
+        mock.patch.object(policy_gh, "_get", side_effect=get),
+        mock.patch.object(policy_gh, "_get_pages", side_effect=get_pages),
+        mock.patch.object(policy_gh, "_paginated", side_effect=paginated),
+        mock.patch.object(policy_gh, "_graphql", graphql),
     ):
         return policy.cost_decision(
             REPO,
@@ -2095,13 +2103,13 @@ class TheDiffNetChangeIsTheGates(unittest.TestCase):
             out = raw if binary else universal_newlines
             return subprocess.CompletedProcess(args, 0, out, b"" if binary else "")
 
-        with mock.patch.object(policy, "gh_capture", side_effect=gh):
+        with mock.patch.object(policy_gh, "gh_capture", side_effect=gh):
             diffs = policy._cap_diffs("o", "r", ["T...O", "T...H"], [_LISTED, _LISTED])
         self.assertEqual(diffs, [_DIFF, _CR])
         self.assertFalse(policy.same_net_change(_LISTED, _LISTED, diffs))
         answers["T...H"] = b"\xff"
         with (
-            mock.patch.object(policy, "gh_capture", side_effect=gh),
+            mock.patch.object(policy_gh, "gh_capture", side_effect=gh),
             self.assertRaises(policy.PolicyReadError),
         ):
             policy._cap_diffs("o", "r", ["T...O", "T...H"], [_LISTED, _LISTED])

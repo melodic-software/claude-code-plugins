@@ -39,7 +39,17 @@ A key is `kind[/cause][/hook][/reason][/reply]`:
   (`toolDenialKind: cancelled`); `friction.py cause` hints `person-interrupted`. Check whether the
   agent was heading somewhere the person did not want: class A or E. The event stays counted.
 - `prompt-approved`: the person approved a permission prompt. The collector does not count a
-  decision with `reasonType: rule` as one, whatever its `user_*` source.
+  decision with `reasonType: rule` as one, whatever its `user_*` source. When `reasonCode` is
+  present, `friction.py cause` classifies the prompt by who asked (falling back to rule and shape
+  heuristics for older records without `reasonCode`):
+  - `hook-ask` (`hook*`, carrying the asking hook name in `hook` and the `cause` group key): route
+    to a hook change that lowers cost (message or canonical alternative) or keep, never an allow
+    rule.
+  - `safety-check` (`safetyCheck`): route to command shape or keep.
+  - `outside-working-dirs` (`workingDir`): route to `additionalDirectories` or command shape.
+  - `classifier-ask` (`classifier*`): route to a classifier entry
+    (`/harness-config:draft-auto-mode-rules`).
+  - `ask-rule` (`rule*` or matching ask rule): review the ask rule.
 - `agent-ask/<reply>`, `handoff/<reply>`: what the person replied: `approve`, `correction`,
   `rejected` or `other`. A hand-off is read from the agent's whole last message, including a
   `Needs you` or `Decision needed` section; `handoff/rejected` means the reply's first line asked

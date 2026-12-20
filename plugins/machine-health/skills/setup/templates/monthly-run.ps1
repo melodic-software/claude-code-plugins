@@ -10,8 +10,15 @@ and creates the task that runs it. It refuses to run from any folder not named
 scheduler, so the copy in the plugin install never runs. <StateBase> is the
 parent of that folder, and the run starts there.
 
-The audit runs in auto mode, so it can research new findings on the web
-(https://code.claude.com/docs/en/permission-modes#eliminate-prompts-with-auto-mode).
+The audit runs in auto mode so it can research new findings on the web
+(https://code.claude.com/docs/en/permission-modes#eliminate-prompts-with-auto-mode),
+bounded by <StateBase>/scheduler/scheduled-settings.json (permissions.deny rules
+covering custom check script writes, catalog overlay writes, approval/mute edits,
+and elevated-pass commands). Without -PluginProfile, the wrapper passes
+--settings <scheduled-settings.json>; with -PluginProfile, it passes --with
+<scheduled-settings.json> to profiles.mjs launch so the deny rules merge into
+the profile's session settings file. If scheduled-settings.json is missing, the
+wrapper refuses to start (fail closed).
 
 The run counts as ok only when all of these hold: claude exits 0 within the
 timeout, its JSON result has is_error false, the result's first line is the
@@ -67,6 +74,7 @@ if ((Split-Path -Leaf $PSScriptRoot) -cne 'scheduler') {
 
 $stateBase = Split-Path -Parent $PSScriptRoot
 $logsDir = Join-Path $stateBase 'logs'
+$settingsPath = Join-Path $PSScriptRoot 'scheduled-settings.json'
 $marker = 'machine-health checkup '
 $auditArgs = @('-p', '/machine-health:audit on-demand --scheduled', '--permission-mode', 'auto', '--output-format', 'json')
 
@@ -85,10 +93,14 @@ $text = @{ out = [System.Text.StringBuilder]::new(); err = [System.Text.StringBu
 $pending = @{}
 $process = $null
 try {
+    if (-not (Test-Path -LiteralPath $settingsPath -PathType Leaf)) {
+        throw "scheduled-settings.json is missing beside monthly-run.ps1 ('$settingsPath'), so the scheduled write boundary cannot be enforced and the run did not start; refresh with /machine-health:setup schedule or check"
+    }
     $exe = Get-Command -Name $ClaudeCommand[0] -CommandType Application -ErrorAction Stop | Select-Object -First 1
     $lead = @($ClaudeCommand | Select-Object -Skip 1)
     $unset = @()
     $profileArgs = @()
+    $settingsArgs = @('--settings', $settingsPath)
     if ($PluginProfile) {
         $list = (& $exe.Source @lead plugin list --json 2>$null) -join "`n" | ConvertFrom-Json -AsHashtable
         $root = foreach ($p in @($list)) {
@@ -96,7 +108,7 @@ try {
         }
         if (-not $root) { throw "plugin-profiles is not installed and enabled, so profile '$PluginProfile' was not applied and the run did not start" }
         $node = Get-Command -Name node -CommandType Application -ErrorAction Stop | Select-Object -First 1
-        $launched = & $node.Source (Join-Path $root 'scripts/profiles.mjs') launch $PluginProfile --folder $stateBase --unattended --json 2>&1
+        $launched = & $node.Source (Join-Path $root 'scripts/profiles.mjs') launch $PluginProfile --folder $stateBase --with $settingsPath --unattended --json 2>&1
         $launchRc = $LASTEXITCODE
         $said = @($launched | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
         if ($launchRc -ne 0) { throw "profile '$PluginProfile' was not applied and the run did not start: profiles.mjs launch exited ${launchRc}: $($said -join '; ')" }
@@ -118,10 +130,11 @@ try {
             throw "profile '$PluginProfile' was not applied and the run did not start: profiles.mjs launch printed no claude command"
         }
         $profileArgs = @($argv | Select-Object -Skip ($i + 1))
+        $settingsArgs = @()
         foreach ($line in $said) { [void]$text.err.AppendLine("monthly-run: profiles.mjs: $line") }
         [void]$text.err.AppendLine("monthly-run: profile $PluginProfile adds $($profileArgs -join ' ') and clears $($unset -join ', ')")
     }
-    $allArgs = $lead + $profileArgs + $auditArgs
+    $allArgs = $lead + $profileArgs + $settingsArgs + $auditArgs
     $viaCmd = $exe.Source -match '\.(cmd|bat)$'
     [void]$text.err.AppendLine("monthly-run: claude is $($exe.Source)$($viaCmd ? ', a batch file that cmd.exe runs' : '')")
     if ($viaCmd -and @($allArgs -match '[%&|<>^"]').Count) {

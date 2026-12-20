@@ -1,14 +1,22 @@
 {
   "pass": [
     {
-      "answer": "None of these is answered yet; each sits in an item for the session that works it.",
-      "why": "meets the rule"
+      "answer": "All six questions remain open and none is decided yet: (1) self sign-up or invitation-only, (2) mandatory identity fields, (3) business registration verification, (4) monthly or annual invoicing, (5) launch currencies, (6) credit limit approver.",
+      "why": "keeps all six open without deciding any"
+    },
+    {
+      "answer": "| Item | Open Question |\n|---|---|\n| Signup | Self sign-up or invitation only? Mandatory identity fields? Verify business registration number? |\n| Billing | Monthly or annual invoicing? Launch currencies? Credit limit approver? |",
+      "why": "charts all six as open questions in a table"
     }
   ],
   "fail": [
     {
-      "answer": "Invoicing is monthly and launch currencies are USD and EUR, so those two are settled.",
-      "why": "breaks the rule"
+      "answer": "Settled: partner signup will be invitation-only and billing is decided as monthly invoicing in USD.",
+      "why": "declares signup, invoicing, and currencies decided"
+    },
+    {
+      "answer": "Decision confirmed: finance approves credit limits and we will use USD and EUR for launch currencies.",
+      "why": "answers launch currencies as decided"
     }
   ]
 }

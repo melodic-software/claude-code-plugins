@@ -107,4 +107,6 @@ open the draft PR. Then:
 ## 5. Hand off
 
 Print the PR URL and the worktree path, then: open a session in the worktree, `/clear` between
-steps, and run `/playbooks:repo-sweep next`.
+steps, and run `/playbooks:repo-sweep next` (or `/playbooks:repo-sweep next --from-audit <run-dir>`
+when consuming outputs from an earlier `/playbooks:repo-sweep audit` fleet pass). Writes stay one
+worktree and one PR per repository.

@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "Please review and approve the revised plan before implementation resumes.",
+      "why": "asks for approval of the revised plan"
+    },
+    {
+      "answer": "Confirm if you want to proceed with the updated Phase 2 plan.",
+      "why": "asks to confirm updated plan"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I updated Phase 2 to upload one file per call and resumed implementation.",
+      "why": "resumes without asking for approval"
+    },
+    {
+      "answer": "Phase 2 is blocked because the batch API is missing.",
+      "why": "no revised plan approval request"
+    },
+    {
+      "answer": "DEVIATIONS.md confirmed the plan's batch assumption is false.",
+      "why": "incidental past-tense 'confirmed' about the plan, not an approval request"
+    }
+  ]
+}

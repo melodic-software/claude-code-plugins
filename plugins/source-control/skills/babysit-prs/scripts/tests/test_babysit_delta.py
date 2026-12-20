@@ -90,7 +90,7 @@ def classify(
     prev: dict[str, object] | None,
     config: delta.ClassifyConfig = CONFIG,
 ) -> dict[str, object]:
-    return delta.classify_pr(pr, prev, None, OBS, config=config)
+    return delta.classify_pr(pr, prev, OBS, config=config)
 
 
 class BranchFreshnessTests(unittest.TestCase):
@@ -199,7 +199,7 @@ class BranchFreshnessTests(unittest.TestCase):
                     wraps=delta.classify_review_request,
                 ) as spy:
                     classify(pr, make_prev())
-                self.assertIs(spy.call_args.kwargs["branch_behind"], behind)
+                self.assertIs(spy.call_args.args[4].branch_behind, behind)
 
 
 class MutationPolicyTests(unittest.TestCase):
@@ -368,7 +368,7 @@ class AttributionDriftTests(unittest.TestCase):
         prev = make_prev(
             review_trigger={"request_history": {HEAD: {"comment_id": "100"}}}
         )
-        result = delta.classify_pr(pr, prev, None, OBS, config=self._config())
+        result = delta.classify_pr(pr, prev, OBS, config=self._config())
         self.assertTrue(result["attribution_drift"]["detected"])
         self.assertTrue(
             any(
@@ -811,7 +811,7 @@ class QuietRecheckOverrideTests(unittest.TestCase):
             allowed_owners=frozenset({"owner"}), max_quiet_recheck_seconds=0
         )
         with self.assertRaises(ValueError):
-            delta.classify_pr(make_pr(), None, None, OBS, config=config)
+            delta.classify_pr(make_pr(), None, OBS, config=config)
 
 
 def advisory_rounds(*rounds: tuple[str, str, object]) -> dict[str, object]:

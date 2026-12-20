@@ -227,6 +227,37 @@ else
   fail ".work opt-out should pass: rc=$RC out=$OUT"
 fi
 
+for sink in ev builds .pnpm-store; do
+  dir_case="$TMP/sink-${sink#.}"
+  mkdir -p "$dir_case/c/data" "$dir_case/d/$sink" "$dir_case/d/unrelated"
+  run msys "$dir_case"
+  if ((RC == 1)) && grep -q "$dir_case/d/$sink" <<<"$OUT"; then
+    ok "a drive-root $sink directory fails and is named (exit 1)"
+  else
+    fail "drive-root $sink should fail with exit 1: rc=$RC out=$OUT"
+  fi
+  if ! grep -q "$dir_case/d/unrelated" <<<"$OUT"; then
+    ok "unrelated directory beside $sink is not reported"
+  else
+    fail "unrelated directory reported beside $sink: $OUT"
+  fi
+  OUT="$(OSTYPE=msys DRIVE_ROOT_LITTER_MOUNT_ROOT="$dir_case" DRIVE_ROOT_LITTER_IGNORE_SINKS="$sink" bash "$SUT" 2>&1)"
+  RC=$?
+  if ((RC == 0)) && grep -q 'no drive-root litter found' <<<"$OUT"; then
+    ok "DRIVE_ROOT_LITTER_IGNORE_SINKS=$sink exempts a deliberate drive-root $sink"
+  else
+    fail "$sink opt-out should pass: rc=$RC out=$OUT"
+  fi
+done
+
+mkdir -p "$TMP/sink-extra-upper/c/EV" "$TMP/sink-extra-upper/c/BUILDS" "$TMP/sink-extra-upper/d/.PNPM-STORE"
+run msys "$TMP/sink-extra-upper"
+if ((RC == 1)) && grep -q "$TMP/sink-extra-upper/c/EV" <<<"$OUT" && grep -q "$TMP/sink-extra-upper/c/BUILDS" <<<"$OUT" && grep -q "$TMP/sink-extra-upper/d/.PNPM-STORE" <<<"$OUT"; then
+  ok "uppercase EV, BUILDS, and .PNPM-STORE are detected (case-insensitive match)"
+else
+  fail "uppercase extra sinks should be detected: rc=$RC out=$OUT"
+fi
+
 run msys "$TMP/clean" --check
 if ((RC == 2)) && grep -q 'usage' <<<"$OUT"; then
   ok "an unexpected argument is a usage error (exit 2)"

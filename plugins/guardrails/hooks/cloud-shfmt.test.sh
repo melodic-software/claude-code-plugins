@@ -82,12 +82,12 @@ if ((RC == 0)) && [[ ! -e "$H/$NOTE_REL" ]]; then ok "an installed shfmt clears 
 
 pin=$(sed -n 's/^CLOUD_SHFMT_PIN="\(.*\)"$/\1/p' "$SUT")
 sha=$(sed -n 's/^CLOUD_SHFMT_SHA="\(.*\)"$/\1/p' "$SUT")
-boot="$REPO_ROOT/.claude/cloud-bootstrap.sh"
-if [[ -f "$boot" ]]; then
-  if grep -q "^shfmt_pin=\"$pin\"" "$boot" && grep -q "^shfmt_sha=\"$sha\"" "$boot"; then
-    ok "the pin and hash match .claude/cloud-bootstrap.sh"
+installer="$REPO_ROOT/.github/actions/setup-pinned-shfmt/install-shfmt.sh"
+if [[ -f "$installer" ]]; then
+  if grep -q "^version=$pin$" "$installer" && grep -q "sum=$sha$" "$installer"; then
+    ok "the pin and hash match .github/actions/setup-pinned-shfmt/install-shfmt.sh"
   else
-    bad "the pin $pin / $sha differs from .claude/cloud-bootstrap.sh"
+    bad "the pin $pin / $sha differs from .github/actions/setup-pinned-shfmt/install-shfmt.sh"
   fi
 fi
 

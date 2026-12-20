@@ -172,7 +172,7 @@ lr_e2e_start() {
   trap 'rm -rf "$WORK"' EXIT
   export GIT_CONFIG_GLOBAL="$WORK/gitconfig" GIT_CONFIG_NOSYSTEM=1
   SRC="$WORK/src"
-  local rel
+  local rel mod
   mkdir -p "$SRC/plugins/$NAME" "$SRC/.lefthook"
   for rel in \
     .claude-plugin/plugin.json \
@@ -180,12 +180,16 @@ lr_e2e_start() {
     git-hooks/entries.json \
     git-hooks/lefthook-remote.yml \
     lib/git-hooks/check-lib.sh \
-    lib/git-hooks/install.mjs \
     lib/git-hooks/resolve-tool.sh; do
     if [[ -f "$PLUGIN/$rel" ]]; then
       mkdir -p "$SRC/plugins/$NAME/${rel%/*}"
       cp "$PLUGIN/$rel" "$SRC/plugins/$NAME/$rel"
     fi
+  done
+  for mod in "$PLUGIN"/lib/git-hooks/*.mjs; do
+    [[ -f "$mod" ]] || continue
+    mkdir -p "$SRC/plugins/$NAME/lib/git-hooks"
+    cp "$mod" "$SRC/plugins/$NAME/lib/git-hooks/${mod##*/}"
   done
   while IFS= read -r rel; do
     [[ -n "$rel" && -f "$PLUGIN/$rel" ]] || continue

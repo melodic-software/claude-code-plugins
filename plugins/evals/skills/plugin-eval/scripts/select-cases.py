@@ -803,9 +803,11 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
     select_mapping._pair_unmatched_agent_renames(
         repo_root,
         merge_base,
-        deleted_agents,
-        added_agents,
-        modified_dispatchers,
+        select_mapping.AgentRenameCandidates(
+            deleted=deleted_agents,
+            added=added_agents,
+            dispatchers=modified_dispatchers,
+        ),
         changed_agents,
     )
 

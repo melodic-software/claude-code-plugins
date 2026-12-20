@@ -88,8 +88,9 @@ def _scalar(value: Any) -> bool:
 
 
 def _diff(
-    old: Any, new: Any, pointer: str, src_old: Any, src_new: Any, out: list
+    old: Any, new: Any, pointer: str, sources: tuple[Any, Any], out: list[Any]
 ) -> None:
+    src_old, src_new = sources
     if isinstance(old, dict) and isinstance(new, dict):
         for key in sorted(old.keys() | new.keys()):
             if _ignored(pointer, key):
@@ -104,7 +105,7 @@ def _diff(
             else:
                 sa = old.get(key + "_source", src_old)
                 sb = new.get(key + "_source", src_new)
-            _diff(a, b, child, sa, sb, out)
+            _diff(a, b, child, (sa, sb), out)
         return
     if isinstance(old, list) and isinstance(new, list):
         if all(map(_scalar, old + new)):
@@ -116,7 +117,7 @@ def _diff(
             if a is _MISSING or b is _MISSING:
                 out.append(_change(child, a, b))
             else:
-                _diff(a, b, child, src_old, src_new, out)
+                _diff(a, b, child, sources, out)
         return
     if old == new and type(old) is type(new):
         return
@@ -156,7 +157,7 @@ def compare(old: Any, new: Any, allow: list[dict] | None = None) -> dict:
     """The classified changes from `old` to `new`, with `failed` set when a
     value->value change is not covered by `allow`."""
     changes: list[dict] = []
-    _diff(old, new, "", None, None, changes)
+    _diff(old, new, "", (None, None), changes)
     allow = allow or []
     used: set[str] = set()
     for rec in changes:

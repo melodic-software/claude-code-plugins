@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import dataclasses
 import functools
 import json
 import os
@@ -27,6 +28,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import babysit_gh as gh
+import babysit_gh_transport as gh_transport  # noqa: E402
 import babysit_review_evidence as review_evidence
 import diff_risk
 
@@ -137,7 +139,7 @@ class LaneRunCarryTests(unittest.TestCase):
         env = {"BABYSIT_RUN_CACHE": str(cache)} if cache else {}
         with (
             mock.patch.dict("os.environ", env),
-            mock.patch.object(gh, "gh_json", side_effect=fake),
+            mock.patch.object(gh_transport, "gh_json", side_effect=fake),
         ):
             if not cache:
                 os.environ.pop("BABYSIT_RUN_CACHE", None)
@@ -151,13 +153,15 @@ class LaneRunCarryTests(unittest.TestCase):
         import test_babysit_review_evidence as suite
 
         return review_evidence.bind(
-            sha,
-            runs,
-            [suite.marker("claude-review", sha)],
-            [],
-            is_human=lambda actor: False,
-            changed_paths=[],
-            floor=diff_risk.floor_for(),
+            review_evidence.BindRequest(
+                head_sha=sha,
+                runs=runs,
+                comments=[suite.marker("claude-review", sha)],
+                threads=[],
+                is_human=lambda actor: False,
+                changed_paths=[],
+                floor=diff_risk.floor_for(),
+            )
         )
 
     def warm(self) -> pathlib.Path:
@@ -370,17 +374,17 @@ class HeldLegAnnotationTests(unittest.TestCase):
 
 
 @functools.cache
-def bind_corpus() -> list[tuple[tuple[Any, ...], dict[str, Any]]]:
+def bind_corpus() -> list[review_evidence.BindRequest]:
     """Every `bind()` call the review-evidence suite makes, with its runs as
     they were passed."""
     import test_babysit_review_evidence as suite
 
-    calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+    calls: list[review_evidence.BindRequest] = []
     real = review_evidence.bind
 
-    def record(*args: Any, **kwargs: Any) -> Any:
-        calls.append((copy.deepcopy(args[:2]) + args[2:], kwargs))
-        return real(*args, **kwargs)
+    def record(request: review_evidence.BindRequest) -> Any:
+        calls.append(dataclasses.replace(request, runs=copy.deepcopy(request.runs)))
+        return real(request)
 
     tests = unittest.defaultTestLoader.loadTestsFromModule(suite)
     with mock.patch.object(review_evidence, "bind", side_effect=record):
@@ -397,8 +401,8 @@ class EveryRecordedBindDecidesAlikeWarm(unittest.TestCase):
         calls = bind_corpus()
         self.assertGreater(len(calls), 200)
         warmed = 0
-        for index, (args, kwargs) in enumerate(calls):
-            head, runs, *rest = args
+        for index, req in enumerate(calls):
+            runs = req.runs
             if not isinstance(runs, list) or not all(
                 isinstance(item, dict) and isinstance(item.get("attempts"), list)
                 for item in runs
@@ -434,8 +438,8 @@ class EveryRecordedBindDecidesAlikeWarm(unittest.TestCase):
                     warm.append({**record, "attempts": saved})
             with self.subTest(index):
                 self.assertEqual(
-                    review_evidence.bind(head, warm, *rest, **kwargs),
-                    review_evidence.bind(head, cold, *rest, **kwargs),
+                    review_evidence.bind(dataclasses.replace(req, runs=warm)),
+                    review_evidence.bind(dataclasses.replace(req, runs=cold)),
                 )
         self.assertGreater(warmed, 200)
 
@@ -494,8 +498,8 @@ class BindReadsOnlyTheSavedFields(unittest.TestCase):
                 out["jobs"] = [job(j) for j in value["jobs"]]
             return Recorded(out, read["attempt"])
 
-        for args, kwargs in bind_corpus():
-            head, runs, *rest = args
+        for req in bind_corpus():
+            runs = req.runs
             if isinstance(runs, list):
                 runs = [
                     {**item, "attempts": [attempt(a) for a in item["attempts"]]}
@@ -503,7 +507,7 @@ class BindReadsOnlyTheSavedFields(unittest.TestCase):
                     else item
                     for item in runs
                 ]
-            review_evidence.bind(head, runs, *rest, **kwargs)
+            review_evidence.bind(dataclasses.replace(req, runs=runs))
         self.assertLessEqual(read["attempt"], {*gh.LANE_ATTEMPT_FIELDS, "jobs"})
         self.assertLessEqual(read["job"], {*gh.LANE_JOB_FIELDS, "annotations"})
         self.assertLessEqual(read["annotation"], set(gh.LANE_ANNOTATION_FIELDS))

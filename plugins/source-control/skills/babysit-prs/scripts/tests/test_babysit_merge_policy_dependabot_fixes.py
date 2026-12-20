@@ -22,6 +22,9 @@ import babysit_merge_policy_fixtures as fixtures  # noqa: E402
 fixtures.clear_git_env()
 
 import babysit_merge_policy as policy  # noqa: E402
+import babysit_merge_policy_controls as policy_controls  # noqa: E402
+import babysit_merge_policy_dependabot as policy_dependabot  # noqa: E402
+import babysit_merge_policy_queue as policy_queue  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
     IDENTITY,
     LANE_PIPELINE,
@@ -267,6 +270,30 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
             "dependabot-fix-content:fix-content:package-lock.json:"
             "lock-resolved:node_modules/x;cdn-sync-author",
         )
+
+    def test_a_requirements_fix_is_checked_as_it_is_stored(self) -> None:
+        for text, why in (
+            ("numpy==2.5.4\r\n", None),
+            ("numpy==2.5.4\n# one\r# two\n", "requirements-format"),
+            ("numpy==2.5.4\n# one\f# two\n", "requirements-format"),
+            ("numpy==2.5.4\n# one\x85# two\n", "requirements-format"),
+        ):
+            with self.subTest(text=text):
+                reason = self.lane_fix_reason(
+                    ["requirements.txt"], after={"requirements.txt": text}
+                )
+                self.assertEqual(
+                    reason,
+                    why
+                    and f"dependabot-fix-content:fix-content:requirements.txt:{why}"
+                    ";cdn-sync-author",
+                )
+
+    def test_a_fixed_file_that_is_not_utf_8_is_unreadable(self) -> None:
+        reason = self.lane_fix_reason(
+            ["requirements.txt"], after={"requirements.txt": "numpy==2.5.4 # \udcff\n"}
+        )
+        self.assertIn("fix-unreadable:requirements.txt", str(reason))
 
     def test_a_lanes_app_install_script_pin_move_is_eligible_and_no_other_pin(
         self,
@@ -660,12 +687,12 @@ class DependabotAssess(fixtures.LaneAssessMixin, unittest.TestCase):
         self.addCleanup(stack.close)
         stack.enter_context(
             mock.patch.object(
-                policy, "in_flight", return_value=policy.InFlight(True, None)
+                policy_queue, "in_flight", return_value=policy.InFlight(True, None)
             )
         )
         self.read = stack.enter_context(
             mock.patch.object(
-                policy,
+                policy_dependabot,
                 "dependabot_eligibility",
                 return_value=eligible
                 or policy.Eligibility(True, None, "C2", dependabot=tier),
@@ -727,7 +754,7 @@ class DependabotAssess(fixtures.LaneAssessMixin, unittest.TestCase):
         self.readable()
         result = None
         with mock.patch.object(
-            policy, "rung_cap", return_value=policy.RungCap("off", "x")
+            policy_controls, "rung_cap", return_value=policy.RungCap("off", "x")
         ):
             result = self.assess_mode("enforce")
         self.assertEqual(result.reason, "rung-off:rungCap")

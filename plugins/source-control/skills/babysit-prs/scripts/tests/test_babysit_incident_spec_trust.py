@@ -19,6 +19,7 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
 import babysit_postmerge as postmerge
 import babysit_verify_evidence as ve
 
@@ -108,7 +109,7 @@ def judge(
     with (
         mock.patch.dict("os.environ", {}, clear=False) as env,
         mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-        mock.patch.object(ve.merge_policy, "gh_capture", side_effect=fake),
+        mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
     ):
         env.pop("BABYSIT_RUN_CACHE", None)
         reader = ve.Reader(REPO, "main", agent_identity=None)

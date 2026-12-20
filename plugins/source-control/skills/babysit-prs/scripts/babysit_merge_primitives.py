@@ -23,6 +23,7 @@ from babysit_merge_constants import (
     UNARMED_STATUS_CONTEXT,
     ReviewSettleConfig,
 )
+from babysit_util import CommandOptions
 
 
 def _bm() -> ModuleType:
@@ -189,8 +190,7 @@ def _checkout() -> Path:
     try:
         proc = bm.run_command(
             ["git", "rev-parse", "--show-toplevel"],
-            allowed_executables=("git",),
-            check=False,
+            CommandOptions(allowed_executables=("git",), check=False),
         )
     except (RuntimeError, ValueError, OSError):
         return Path.cwd()

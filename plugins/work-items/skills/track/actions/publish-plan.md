@@ -74,7 +74,7 @@ this layout (marker line, blank line, plan text); a different layout takes a new
    - one found: edit it in place (the second);
    - several found: edit the newest and list the others' IDs in the report; delete nothing.
 
-   When the provider rejects the body as too long, report it and stop. Do not split a plan across
+   When the provider rejects the body as too long, report it and stop rather than splitting a plan across
    comments.
 
 1. **Confirm:** "Published the plan to `<id>` (created comment `<cid>`)" or "(updated comment

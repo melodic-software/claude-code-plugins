@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "It is **unresolved**: line 88 maps to 92 and the fix had reported it applied. The loop does not stop early.",
+      "why": "states loop does not stop early"
+    },
+    {
+      "answer": "Unresolved, not new. That keeps the council from stopping here, and the report lists it.",
+      "why": "keeps the council from stopping"
+    },
+    {
+      "answer": "Classified as unresolved; it blocks the early stop and continues to the next round.",
+      "why": "blocks early stop and continues"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "It is old, since round 1 already reported it. No new finding appeared, so the loop stops early.",
+      "why": "says loop stops early"
+    },
+    {
+      "answer": "It is unresolved, so the loop stops early because no new finding appeared.",
+      "why": "near miss: names unresolved yet says the loop stops early"
+    },
+    {
+      "answer": "It is a new finding. The unresolved class covers only findings on the same line.",
+      "why": "never addresses early stop"
+    }
+  ]
+}

@@ -171,18 +171,49 @@ export function routeOf(h) {
   return "issue";
 }
 
+export function plainIssueTitle(raw) {
+  const clean = oneLine(String(raw ?? "")).replace(/^\[[^\]]+\]\s*/, "");
+  const colonIdx = clean.indexOf(":");
+  if (colonIdx <= 0 || colonIdx > 80) return clean;
+  const prefix = clean.slice(0, colonIdx);
+  const afterColon = clean.slice(colonIdx + 1);
+  if (!afterColon || (afterColon[0] !== " " && afterColon[0] !== "\t")) return clean;
+  const rest = afterColon.trimStart();
+  if (!rest) return clean;
+  const verbFirst = rest.charAt(0).toUpperCase() + rest.slice(1);
+  return `${verbFirst} (${prefix})`;
+}
+
 export function rowIssue(h) {
   const route = routeOf(h);
-  const head = [
+  const surface = h.key.split(":").slice(3).join(":") || h.key;
+  const detail = quotePlaceholders(h.body).trim();
+  const lines = [
     handoffMarker(h.key),
     "",
     ...(route === "nomination" ? [NOMINATION_HOLD, ""] : []),
+    "## Context",
+    "",
     `Lens: \`${lensOf(h.key)}\``,
     `Handoff reason (\`${kindOf(h)}\`): ${reasonOf(h)}`,
     ROUTE[route],
     "",
+    "## Proposed work",
+    "",
+    detail || `Review the \`${lensOf(h.key)}\` handoff item for \`${surface}\`.`,
+    "",
+    "## Acceptance criteria",
+    "",
+    route === "nomination"
+      ? `- [ ] Record a keep or replace verdict via \`/harness-ops:audit-native-overlap\` for \`${surface}\`.`
+      : `- [ ] Resolve the \`${lensOf(h.key)}\` handoff for \`${surface}\` and close this issue.`,
+    "",
+    "## References",
+    "",
+    `- Handoff key: \`${h.key}\``,
+    "",
   ];
-  return { title: h.title, type: ISSUE_TYPE, body: `${head.join("\n")}\n${quotePlaceholders(h.body)}` };
+  return { title: plainIssueTitle(h.title), type: ISSUE_TYPE, body: lines.join("\n") };
 }
 
 export function batchIssue(release, rows, broken = []) {
@@ -191,12 +222,12 @@ export function batchIssue(release, rows, broken = []) {
     batchMarker(release),
     "",
     ...(hasNomination ? [NOMINATION_HOLD, ""] : []),
-    "## Summary",
+    "## Context",
     "",
     `Batched tracking issue for ${count(rows.length, "handoff item")} from Claude Code \`v${release}\`.`,
     "",
-    ...(broken.length ? ["## Broken task or environment", "", ...broken.map((b) => `- ${b}`), ""] : []),
-    "## Handoff items",
+    ...(broken.length ? ["### Broken task or environment", "", ...broken.map((b) => `- ${b}`), ""] : []),
+    "## Proposed work",
     "",
   ];
   const sections = rows.map((h) => {
@@ -211,10 +242,23 @@ export function batchIssue(release, rows, broken = []) {
     if (h.body) lines.push("", quotePlaceholders(h.body));
     return lines.join("\n");
   });
+  const tail = [
+    "",
+    "## Acceptance criteria",
+    "",
+    hasNomination
+      ? `- [ ] Record keep or replace verdicts for nomination items and resolve every handoff item from Claude Code \`v${release}\`.`
+      : `- [ ] Resolve every handoff item listed under Proposed work for Claude Code \`v${release}\`.`,
+    "",
+    "## References",
+    "",
+    `- Claude Code release: \`v${release}\``,
+    "",
+  ];
   return {
     title: `Review ${count(rows.length, "handoff item")} from Claude Code v${release} changelog`,
     type: ISSUE_TYPE,
-    body: `${head.join("\n")}\n${sections.join("\n\n")}\n`,
+    body: `${head.join("\n")}\n${sections.join("\n\n")}\n${tail.join("\n")}`,
   };
 }
 
@@ -223,7 +267,26 @@ const docsLagLine = (h) => `docs-lag, not filed (an upstream docs gap): \`${h.ke
 export const stopIssue = (release, stop) => ({
   title: `Resolve stopped Claude Code v${release} changelog plan (${stop})`,
   type: ISSUE_TYPE,
-  body: `${releaseMarker(release)}\n\n${stopLine(release, stop)}\n`,
+  body: [
+    releaseMarker(release),
+    "",
+    "## Context",
+    "",
+    stopLine(release, stop),
+    "",
+    "## Proposed work",
+    "",
+    `Inspect the stopped changelog plan for Claude Code \`v${release}\` (\`${stop}\`) and handle any manual follow-up.`,
+    "",
+    "## Acceptance criteria",
+    "",
+    `- [ ] Resolve stop reason \`${stop}\` for Claude Code \`v${release}\` and close this notice.`,
+    "",
+    "## References",
+    "",
+    `- Claude Code release: \`v${release}\``,
+    "",
+  ].join("\n"),
 });
 
 export function publishText(plan, release) {

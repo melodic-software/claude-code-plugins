@@ -261,7 +261,7 @@ one.
 
 ### A different question: `${CLAUDE_…}`-shaped text a *caller* supplies
 
-Do not merge this with the section above. One is about a placeholder **the plugin's own body**
+Keep this separate from the section above. One is about a placeholder **the plugin's own body**
 carries on the preload path; this one is about placeholder-shaped text **a caller** types or writes
 into a dispatch prompt. Neither is evidence for the other. All four entry skills point here rather
 than each carrying its own copy.

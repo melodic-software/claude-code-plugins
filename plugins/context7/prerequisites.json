@@ -51,7 +51,8 @@
         "skill:lookup"
       ],
       "detect": {
-        "name": "CONTEXT7_API_KEY"
+        "name": "CONTEXT7_API_KEY",
+        "launcher_supplied": true
       },
       "degrade": "Without CONTEXT7_API_KEY, lookups run anonymously at lower rate limits. The key stays in your environment: the plugin never stores, prints or logs it.",
       "install": {

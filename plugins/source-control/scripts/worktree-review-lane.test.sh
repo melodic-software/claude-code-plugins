@@ -126,7 +126,7 @@ export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 unset GHX_BIN
 
 IFS=$'\t' read -r REPO _ORIGIN <<<"$(mkrepo_with_origin)"
-printf '.work/\n' >"$REPO/.gitignore"
+printf '.work/\ndrafts/\n' >"$REPO/.gitignore"
 git -C "$REPO" add .gitignore
 GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" git -C "$REPO" commit -qm ignore
 git -C "$REPO" push -q origin main >/dev/null 2>&1
@@ -213,8 +213,8 @@ assert_eq "lane: worktrees with a current verdict are skipped; the rest are judg
 assert_eq "lane: the skip is counted as verdicted" "2" "$(lane_line '.skipped.verdicted')"
 
 rm -f "$STUB/count"
-mkdir -p "$ROOT/st-old/.work"
-printf 'new draft\n' >"$ROOT/st-old/.work/PLAN.md"
+mkdir -p "$ROOT/st-old/drafts"
+printf 'new draft\n' >"$ROOT/st-old/drafts/PLAN.md"
 lane --cap 5
 assert_eq "lane: a keep is judged again once its worktree's held files change" "st-old" "$(judged_paths)"
 
@@ -230,15 +230,15 @@ assert_eq "lane: nothing is judged after the limit" "2" "$(calls)"
 assert_eq "lane: the status line records the limit" '{"judged":2,"release":1,"stopped_on":"limit","errors":{"limit":1}}' \
   "$(lane_line '{judged, release, stopped_on, errors}')"
 
-mkdir -p "$ROOT/st-mid/.work"
+mkdir -p "$ROOT/st-mid/drafts"
 LONG="$(printf 'n%.0s' $(seq 1 120))"
-for i in $(seq 1 1500); do printf 'x\n' >"$ROOT/st-mid/.work/held-$i-$LONG.md"; done
+for i in $(seq 1 1500); do printf 'x\n' >"$ROOT/st-mid/drafts/held-$i-$LONG.md"; done
 reset_stub keep
 LANE_SIGPIPE=ignore lane --cap 5
 assert_eq "lane: the prompt lists at most 100 held files" "100" \
-  "$(grep -h -c '\.work/held-' "$STUB"/prompt.* | sort -n | tail -n 1)"
+  "$(grep -h -c 'drafts/held-' "$STUB"/prompt.* | sort -n | tail -n 1)"
 assert_not_contains "lane: a long held-file list logs no write error" "$(cat "$STUB/out")" "Broken pipe"
-rm -rf "${ROOT:?}/st-mid/.work"
+rm -rf "${ROOT:?}/st-mid/drafts"
 
 reset_stub weekly-limit
 lane --cap 5

@@ -19,6 +19,8 @@ import pathlib
 import sys
 import unittest
 from contextlib import redirect_stdout
+from dataclasses import dataclass
+from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -26,22 +28,26 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_findings as bf
 
 
-def _thread(
-    comments,
-    *,
-    truncated=False,
-    total=None,
-    id="t1",
-    isResolved=False,
-    isOutdated=False,
-):
+@dataclass(frozen=True)
+class _ThreadSpec:
+    truncated: bool = False
+    total: int | None = None
+    id: str = "t1"
+    isResolved: bool = False
+    isOutdated: bool = False
+
+
+def _thread(comments: list[dict[str, Any]], **kwargs: Any) -> dict[str, Any]:
+    spec = _ThreadSpec(**kwargs)
     return {
-        "id": id,
-        "isResolved": isResolved,
-        "isOutdated": isOutdated,
+        "id": spec.id,
+        "isResolved": spec.isResolved,
+        "isOutdated": spec.isOutdated,
         "comments": comments,
-        "comments_total_count": total if total is not None else len(comments),
-        "comments_truncated": truncated,
+        "comments_total_count": (
+            spec.total if spec.total is not None else len(comments)
+        ),
+        "comments_truncated": spec.truncated,
     }
 
 

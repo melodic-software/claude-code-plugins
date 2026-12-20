@@ -159,8 +159,12 @@ function leaves(data, schema, { teamOnly, allowTeamOnly, fail }) {
       else if (sub === false) fail(`${quote(dotted)}: unknown key`, dotted);
       else if (teamOnly.has(dotted) && !allowTeamOnly) fail(`${quote(dotted)}: accepted only in the team layer`, dotted);
       else if (sub && isBranch(sub, dotted, teamOnly)) {
-        if (isMapping(value)) walk(value, sub, path);
-        else if (value !== null) fail(`${quote(dotted)}: expected a mapping, got ${show(value)}`, dotted, true);
+        if (isMapping(value)) {
+          if (Object.keys(value).length === 0 && typesOf(sub)?.includes("null")) out.push([path, {}]);
+          else walk(value, sub, path);
+        } else if (value === null) {
+          if (typesOf(sub)?.includes("null")) out.push([path, null]);
+        } else fail(`${quote(dotted)}: expected a mapping, got ${show(value)}`, dotted, true);
       } else {
         const problems = check(value, sub ?? {});
         if (problems.length) fail(`${quote(dotted)}: ${problems.join("; ")}`, dotted, true);
@@ -459,7 +463,7 @@ export function resolve({ plugin, projectRoot, home = "docs/conventions", schema
       const dotted = parts.join(".");
       const prior = merged.get(dotted);
       const floor = floorMap.get(dotted);
-      const union = parts.at(-1) === "disable" && Array.isArray(value);
+      const union = (parts.at(-1) === "disable" || parts.at(-1) === "do_not_merge") && Array.isArray(value);
       if (name === "local" && floor && floor.direction !== "no-floor" && !union && prior && [prior.from].flat().includes("team")) {
         const why = looser(floor, value, prior.value, nodeAt(schema, parts));
         if (why) {
@@ -477,7 +481,12 @@ export function resolve({ plugin, projectRoot, home = "docs/conventions", schema
         }
         const from = Array.isArray(prior?.from) ? prior.from : [];
         merged.set(dotted, { parts, value: items, from: value.length > 0 || !prior ? [...from, name] : from });
-      } else merged.set(dotted, { parts, value, from: name });
+      } else {
+        for (const existing of [...merged.keys()]) {
+          if (existing !== dotted && (within(existing, dotted) || within(dotted, existing))) merged.delete(existing);
+        }
+        merged.set(dotted, { parts, value, from: name });
+      }
     }
     if (name === "defaults") base = new Map(merged);
   }

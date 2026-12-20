@@ -1,4 +1,4 @@
-# test-scope: plugins/session-flow/scripts/save_point.py plugins/session-flow/scripts/tests/fixtures/*
+# test-scope: plugins/session-flow/scripts/save_point*.py plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/tests/fixtures/*
 """Contract tests for the two-call slot path's recorded attempt, the shrink WARN's
 limit to the chain tip, and the number `new --shape 4` prints (PLAN.md Phase 7:
 AC3, AC4, AC13). Expected values come from the Writer contract: the second fill

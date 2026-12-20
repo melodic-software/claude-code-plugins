@@ -65,6 +65,7 @@ import re
 import subprocess
 import sys
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -398,17 +399,34 @@ def _row(value: Any, number: int) -> dict[str, Any] | None:
     }
 
 
+@dataclass(frozen=True)
+class SkipWindow:
+    at: datetime
+    max_minutes: int
+    max_skips: int
+
+
+@dataclass(frozen=True)
+class KeysInputs:
+    base: Path
+    rung_cap: str
+    listing: Callable[[], list[Any]]
+    graphql: Callable[[list[str]], Any] | None = None
+    own_verdicts: Callable[[int, str], list[Any]] | None = None
+
+
 def prior(
     entry: Any,
     *,
     number: int,
     head: str,
     key: str,
-    at: datetime,
-    max_minutes: int,
-    max_skips: int,
+    window: SkipWindow,
 ) -> dict[str, Any] | None:
-    """A stored record that still holds for this key at `at`, else None."""
+    """A stored record that still holds for this key at `window.at`, else None."""
+    at = window.at
+    max_minutes = window.max_minutes
+    max_skips = window.max_skips
     entry = json_object(entry)
     value = json_object(entry.get("value"))
     judged = _time(entry.get("at"))
@@ -435,9 +453,7 @@ def select(
     keys: Mapping[int, dict[str, Any]],
     store: Mapping[str, Any],
     *,
-    at: datetime,
-    max_minutes: int,
-    max_skips: int,
+    window: SkipWindow,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
     """The candidates to gate, the summary rows of those skipped, and the
     skipped ones' records as the next run should find them."""
@@ -452,11 +468,9 @@ def select(
                 number=number,
                 head=str(candidate.get("head")),
                 key=known["key"],
-                at=at,
-                max_minutes=max_minutes,
-                max_skips=max_skips,
+                window=window,
             )
-            if known is not None and known.get("skippable") and max_minutes > 0
+            if known is not None and known.get("skippable") and window.max_minutes > 0
             else None
         )
         if record is None or (
@@ -491,18 +505,18 @@ def select(
 def keys_for(
     repo: str,
     candidates: list[dict[str, Any]],
-    *,
-    base: Path,
-    rung_cap: str,
-    listing: Callable[[], list[Any]],
-    graphql: Callable[[list[str]], Any] | None = None,
-    own_verdicts: Callable[[int, str], list[Any]] | None = None,
+    inputs: KeysInputs,
 ) -> tuple[dict[int, dict[str, Any]], int]:
     """Each candidate's key, head and whether it may be skipped at all, and
-    the GraphQL cost spent. With `own_verdicts` (the reader's index mode,
+    the GraphQL cost spent. With `inputs.own_verdicts` (the reader's index mode,
     `Reader.own_verdicts`) each candidate's verdicts are read by exact name
     instead of from the whole listing. Raises `RuntimeError` when the clone
     or the artifact reads fail, so nothing is skipped."""
+    base = inputs.base
+    rung_cap = inputs.rung_cap
+    listing = inputs.listing
+    graphql = inputs.graphql
+    own_verdicts = inputs.own_verdicts
     main = main_inputs(base)
     artifacts = listing() if own_verdicts is None else []
     numbers = [c["number"] for c in candidates if isinstance(c.get("number"), int)]
@@ -572,22 +586,23 @@ def run_filter(args: argparse.Namespace) -> int:
         keys, cost = keys_for(
             args.repo,
             candidates,
-            base=args.base,
-            rung_cap=args.rung_cap,
-            listing=reader.listing,
-            own_verdicts=reader.own_verdicts if reader.index_mode() else None,
+            KeysInputs(
+                base=args.base,
+                rung_cap=args.rung_cap,
+                listing=reader.listing,
+                own_verdicts=reader.own_verdicts if reader.index_mode() else None,
+            ),
         )
     except RuntimeError as exc:
         print(f"::warning::no candidate is skipped: {exc}")
         return 1
     store = json_object(json_object(_load(args.store)).get(SECTION))
+    window = SkipWindow(at=at, max_minutes=max_minutes, max_skips=max_skips)
     kept, rows, carried = select(
         candidates,
         keys,
         store,
-        at=at,
-        max_minutes=max_minutes,
-        max_skips=max_skips,
+        window=window,
     )
     earlier = {}
     for candidate in candidates:
@@ -602,9 +617,7 @@ def run_filter(args: argparse.Namespace) -> int:
                 number=number,
                 head=str(candidate.get("head")),
                 key=str(value.get("key")),
-                at=at,
-                max_minutes=max_minutes,
-                max_skips=max_skips,
+                window=window,
             )
         ):
             earlier[str(number)] = entry

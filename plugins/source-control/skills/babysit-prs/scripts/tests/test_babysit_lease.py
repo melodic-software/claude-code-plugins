@@ -68,7 +68,10 @@ class SnapshotScopePairingTests(unittest.TestCase):
     def test_matching_scope_passes(self) -> None:
         with tempfile.TemporaryDirectory() as state_dir:
             path = lease.lease_path(state_dir, "queue", None, repos=("owner/repo",))
-            lease.acquire(path, "queue", "tok", "run", 3600, repos=("owner/repo",))
+            lease.acquire(
+                path,
+                lease.LeaseRequest("queue", "tok", "run", 3600, repos=("owner/repo",)),
+            )
             self.assertIsNone(
                 lease.validate_snapshot_scope(state_dir, ("owner/repo",), token="tok")
             )
@@ -80,7 +83,8 @@ class SnapshotScopePairingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as state_dir:
             path = lease.lease_path(state_dir, "queue", None, repos=("owner/repo",))
             record = lease.acquire(
-                path, "queue", "tok", "run", 3600, repos=("owner/repo",)
+                path,
+                lease.LeaseRequest("queue", "tok", "run", 3600, repos=("owner/repo",)),
             )
             record_lease = lease.load_lease(path)
             assert record_lease is not None
@@ -95,7 +99,9 @@ class AcquireReleaseTests(unittest.TestCase):
     def test_acquire_heartbeat_release_round_trip(self) -> None:
         with tempfile.TemporaryDirectory() as state_dir:
             path = lease.lease_path(state_dir, "queue", None)
-            acquired = lease.acquire(path, "queue", None, "run", 3600)
+            acquired = lease.acquire(
+                path, lease.LeaseRequest("queue", None, "run", 3600)
+            )
             token = acquired["token"]
             beat = lease.heartbeat(path, token, "run", 3600)
             self.assertTrue(beat["refreshed"])
@@ -106,9 +112,9 @@ class AcquireReleaseTests(unittest.TestCase):
     def test_second_holder_is_rejected_while_lease_is_live(self) -> None:
         with tempfile.TemporaryDirectory() as state_dir:
             path = lease.lease_path(state_dir, "queue", None)
-            lease.acquire(path, "queue", "tok-a", "run-a", 3600)
+            lease.acquire(path, lease.LeaseRequest("queue", "tok-a", "run-a", 3600))
             with self.assertRaises(lease.LeaseHeldError):
-                lease.acquire(path, "queue", "tok-b", "run-b", 3600)
+                lease.acquire(path, lease.LeaseRequest("queue", "tok-b", "run-b", 3600))
 
     def test_generated_token_never_starts_with_dash(self) -> None:
         for _ in range(20):
@@ -141,12 +147,14 @@ class StealStaleTests(unittest.TestCase):
             self._write_dead_lease(path, interval=300, idle_seconds=1200)
             reclaimed = lease.acquire(
                 path,
-                "queue",
-                None,
-                "new",
-                3600,
-                steal_stale=True,
-                stale_after_seconds=900,
+                lease.LeaseRequest(
+                    "queue",
+                    None,
+                    "new",
+                    3600,
+                    steal_stale=True,
+                    stale_after_seconds=900,
+                ),
             )
             self.assertTrue(reclaimed["reclaimed_stale"])
             self.assertNotEqual(reclaimed["token"], "dead-token")
@@ -158,13 +166,15 @@ class StealStaleTests(unittest.TestCase):
             with self.assertRaises(lease.LeaseHeldError):
                 lease.acquire(
                     path,
-                    "queue",
-                    None,
-                    "new",
-                    3600,
-                    steal_stale=True,
-                    stale_after_seconds=900,
-                    heartbeat_interval_seconds=900,
+                    lease.LeaseRequest(
+                        "queue",
+                        None,
+                        "new",
+                        3600,
+                        steal_stale=True,
+                        stale_after_seconds=900,
+                        heartbeat_interval_seconds=900,
+                    ),
                 )
 
     def test_stale_needs_parsable_updated_at(self) -> None:

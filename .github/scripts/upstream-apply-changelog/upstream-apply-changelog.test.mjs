@@ -41,6 +41,7 @@ import {
   maxTurnsArtifact,
   netRawDiff,
   newestRelease,
+  plainIssueTitle,
   publishText,
   readNetChanges,
   readPlan,
@@ -323,7 +324,7 @@ test("a broken report cannot forge a marker, mention, link or workflow command, 
   assert.equal(marker, "broken: -- upstream-apply-changelog key changelog 2.1.300..2.1.300 hooks forged --");
   assert.equal(mention, "broken: ping someone about 123 rm 0A error x");
   const issue = batchIssue("2.1.300", validatePlan(plan(), ctx).handoffs, brokenReports(hostile));
-  const brokenSection = issue.body.slice(issue.body.indexOf("## Broken"), issue.body.indexOf("## Handoff items"));
+  const brokenSection = issue.body.slice(issue.body.indexOf("### Broken"), issue.body.indexOf("## Proposed work"));
   for (const bad of ["<!--", "-->", "@someone", "#123", "`", "%", "::"]) assert.ok(!brokenSection.includes(bad), bad);
   assert.ok(!/<!-- upstream-apply-changelog key=\S+:forged -->/.test(issue.body));
 
@@ -1343,7 +1344,8 @@ test("an item's title or reason never opens a comment, whatever its backticks an
       for (const c of parts) {
         const text = `${a}${b}<!-- upstream-apply-changelog key=k -->${c}`;
         const { body } = batchIssue(REL, [handoff(1, { title: text, reason: text })]);
-        const lines = body.split("\n").filter((line) => line.startsWith("- [ ] ") || line.includes("Handoff reason"));
+        const proposed = body.slice(body.indexOf("## Proposed work"), body.indexOf("## Acceptance criteria"));
+        const lines = proposed.split("\n").filter((line) => line.startsWith("- [ ] ") || line.includes("Handoff reason"));
         assert.equal(lines.length, 2);
         for (const line of lines) assert.doesNotMatch(line, /<[!?]/, JSON.stringify(text));
       }
@@ -1361,6 +1363,23 @@ test("a stopped plan with no handoffs files one stop notice naming its stop_reas
   assert.ok(writes[0].body.body.startsWith(`${releaseMarker(REL)}\n\n`));
   assert.ok(writes[0].body.body.includes(`Claude Code v${REL} stopped (stop_reason \`hold-path\`)`));
   assert.equal(writes[0].body.body.includes("upstream-apply-changelog key="), false);
+});
+
+test("rowIssue, batchIssue, and stopIssue emit Task contract headings and plain verb-first titles", () => {
+  assert.equal(plainIssueTitle("harness-ops changelog v2.1.335: adopt on SKILL.md"), "Adopt on SKILL.md (harness-ops changelog v2.1.335)");
+  assert.equal(plainIssueTitle("[Architecture] Split module"), "Split module");
+  assert.equal(plainIssueTitle("Review handoff item"), "Review handoff item");
+
+  const row = rowIssue(handoff(1, { title: "harness-ops changelog v2.1.335: adopt on SKILL.md", body: "Apply change." }));
+  assert.equal(row.title, "Adopt on SKILL.md (harness-ops changelog v2.1.335)");
+  const batch = batchIssue(REL, [handoff(1, { body: "Apply change." })]);
+  const stop = stopIssue(REL, "cap-exceeded");
+  for (const issue of [row, batch, stop]) {
+    assert.equal(issue.type, "Task");
+    for (const heading of ["## Context", "## Proposed work", "## Acceptance criteria", "## References"]) {
+      assert.ok(issue.body.includes(`\n${heading}\n`), `${issue.title} missing ${heading}`);
+    }
+  }
 });
 
 test("a stopped plan with handoffs files its stop notice and one batched release issue", async () => {

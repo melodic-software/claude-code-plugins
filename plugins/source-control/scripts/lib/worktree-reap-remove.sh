@@ -19,16 +19,8 @@ held_check() {
   HELD_LIST["$1"]=""
   [[ "$rc" == 1 ]] && HELD_LIST["$1"]="$out"
   aged=no
-  [[ "$rc" == 1 && -n "$newest" ]] && (((now - newest) / 86400 >= release_days)) && aged=yes
-  if [[ -n "${FACT["$1|held_files_rc"]+x}" ]]; then
-    FACT["$1|held_files_rc"]="$rc"
-    FACT["$1|aged"]="$aged"
-    set_fact "$1" worktree-held-files recheck_rc "$rc"
-  else
-    set_fact "$1" worktree-held-files held_files_rc "$rc"
-    [[ "$rc" == 1 && -n "$newest" ]] && set_fact "$1" worktree-held-files held_age_days "$(((now - newest) / 86400))"
-    set_fact "$1" worktree-held-files aged "$aged"
-  fi
+  worktree_held_files_aged "$rc" "$newest" "$now" "$release_days" && aged=yes
+  worktree_apply_held_facts "$1" "$rc" "$newest" "$aged"
   case "$rc" in
     0) ;;
     1) DETAIL["$1"]="$(printf '%s\n' "$out" | grep -c .) held file(s), first ${out%%$'\n'*}" ;;
@@ -75,10 +67,7 @@ remove_if_unchanged() {
     emit_record "$path" "$repo" "$branch" "$head" keep claim-busy kept
     return 1
   fi
-  if [[ "$branch" != "(detached)" && "$branch" != "-" ]] &&
-    [[ "${FACT["$path|stale_aged"]:-no}" != yes ||
-      (("${FACT["$path|risk"]:-}" == landed || "${FACT["$path|risk"]:-}" == ok) &&
-      "${FACT["$path|inprogress"]:-none}" == none && "${FACT["$path|changes"]:-0000}" == 0000) ]]; then
+  if ! worktree_skip_guard_checks "$path" "$branch"; then
     held_check "$path"
     carried_recheck "$path"
   fi

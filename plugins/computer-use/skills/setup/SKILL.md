@@ -73,7 +73,12 @@ interacts with the OS idle timer). Probe and report the **measured numbers**:
 
 - screensaver enabled, its timeout, and whether it locks on resume;
 - display-off timeout;
-- sleep timeout.
+- sleep timeout;
+- **app-approval policy**: assess the planned unattended duration against the current app-approval
+  policy in addition to OS power timers.
+  - **Pointer**: for approval expiry and re-approval specifics, fetch
+    [Computer use: Approve apps per session](https://code.claude.com/docs/en/computer-use#approve-apps-per-session)
+    and [changelog 2.1.335](https://code.claude.com/docs/en/changelog#2-1-335) live.
 
 Probe **runtime state before configuration**. A registry or defaults read says a screensaver is
 configured, not that one is on screen now. Report both.

@@ -23,6 +23,7 @@ fixtures.clear_git_env()
 
 import babysit_gh  # noqa: E402
 import babysit_merge_policy as policy  # noqa: E402
+import babysit_merge_policy_config as policy_config  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
     LANE_PIPELINE,
     MAIN_SHA,
@@ -523,13 +524,13 @@ class DependabotEligibility(fixtures.DependabotEligibilityMixin, unittest.TestCa
         self.moved_main(main_policy="{}")
         head = mock.Mock(base_sha=MAIN_SHA)
         with mock.patch.object(
-            policy, "_default_branch_config", return_value=head
+            policy_config, "_default_branch_config", return_value=head
         ) as read:
             reason = self.eligibility(main_sha=None, branch="trunk").reason
         read.assert_called_once_with(REPO, "trunk")
         self.assertIn("dependabot-policy-unreadable", reason)
         with mock.patch.object(
-            policy,
+            policy_config,
             "_default_branch_config",
             side_effect=policy.PolicyReadError("head unreadable"),
         ):

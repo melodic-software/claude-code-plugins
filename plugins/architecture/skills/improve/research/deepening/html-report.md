@@ -1,6 +1,6 @@
 # HTML Report Format
 
-The deepening review is one HTML page that `node "<plugin-root>/scripts/build-view.mjs" deepening --record <record.json>` builds from the report record below. The skill writes the record, never the page's markup. The builder writes the page to one private path under the OS temp directory and prints it; the path is handed back for the user to open, so the file outlives the invocation.
+The deepening review is one HTML page that `node "<plugin-root>/scripts/build-view.mjs" deepening --record <record.json>` builds from the report record below. The skill writes the record, never the page's markup. The builder writes the page under `${CLAUDE_PLUGIN_DATA}/views/` (falling back to OS temp when unset), prunes older views to keep the newest 10 without deleting the current run's view, and prints the path for the user to open.
 
 The page is built on this plugin's chrome reference, [reference/html-chrome.html](../../../../reference/html-chrome.html): its palette, type stacks, light and dark schemes, theme toggle and accessibility floor. The page darkens the chrome's light-scheme muted gray so that every label and caption, small text included, keeps at least 4.5:1 contrast on its background in both schemes. Two libraries come from jsDelivr at exact versions: `mermaid` 12.4.1 for graph diagrams and `@tailwindcss/browser` 4.3.5. The content security policy names each file, never the CDN's origin:
 
