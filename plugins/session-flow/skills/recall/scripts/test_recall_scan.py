@@ -285,6 +285,7 @@ class RecallScanTest(unittest.TestCase):
             shutil.copy(module, copy / "scripts")
         (copy / "lib").mkdir()
         shutil.copy(PLUGIN_ROOT / "lib" / "claude_projects.py", copy / "lib")
+        shutil.copy(PLUGIN_ROOT / "lib" / "claude_config_dir.py", copy / "lib")
         (rules / "gitleaks-rules.json").write_text(
             '{"rules": [{"id": "broken", "regex": "("}]}', encoding="utf-8"
         )

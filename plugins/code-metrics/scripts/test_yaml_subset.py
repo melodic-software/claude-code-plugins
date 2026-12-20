@@ -153,6 +153,21 @@ class ParseTests(unittest.TestCase):
     ) -> None:
         self.assert_error("- job: a\n  id: x\n  job: b\n", 3, "duplicate key")
 
+    def test_parity_fixes_bom_empty_item_plain_keys_and_escaped_quotes(self) -> None:
+        self.assertEqual(yaml_subset.parse("\ufeffa: 1\n"), {"a": 1})
+        self.assertEqual(yaml_subset.parse('l:\n  -\n  - ""\n'), {"l": [None, ""]})
+        self.assertEqual(
+            yaml_subset.parse("x: ['it''s, here', d]\n"), {"x": ["it's, here", "d"]}
+        )
+        self.assertEqual(
+            yaml_subset.parse("session:\n  'guest''s': yes\n  \"a\\\"b\": 1\n"),
+            {"session": {"guest's": "yes", 'a"b': 1}},
+        )
+        self.assert_error("pre_confirmed_label: needs: triage\n", 1, "plain value")
+        self.assert_error("a b: c\n", 1, "plain key")
+        self.assert_error("$schema: x\n", 1, "plain key")
+        self.assert_error("a.b: c\n", 1, "plain key")
+
 
 class CommandLineTests(unittest.TestCase):
     def test_prints_json_and_exit_codes(self) -> None:

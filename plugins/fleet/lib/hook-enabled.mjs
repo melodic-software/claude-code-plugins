@@ -51,17 +51,16 @@ function reportDropped(key, value, source, writeErr) {
   writeErr(`hook-enabled: ${key}: dropped "${shown}" from ${source}; only an unquoted true or false is read`)
 }
 
-function resolveInstall(sourceFile) {
+export function resolveInstall(sourceFile) {
   const norm = String(sourceFile ?? '').replaceAll('\\', '/')
   if (!norm.startsWith('/') && !/^[A-Za-z]:\//.test(norm)) return null
   const marker = '/plugins/cache/'
   const idx = norm.lastIndexOf(marker)
   if (idx < 0) return null
   const rest = norm.slice(idx + marker.length).split('/')
-  if (rest.length < 4 || !rest[0] || !rest[1]) return null
+  if (rest.length < 3 || !rest[0] || !rest[1] || !rest[2]) return null
   const [marketplace, name] = rest
-  const prefix = norm.slice(0, idx) || '/'
-  return { id: `${name}@${marketplace}`, settingsFile: `${prefix}/settings.json` }
+  return { id: `${name}@${marketplace}`, settingsFile: `${norm.slice(0, idx)}/settings.json` }
 }
 
 function userSettingsFile(env) {
@@ -262,7 +261,7 @@ function trimConventionLine(raw) {
   return s.trim()
 }
 
-function isPureAgentsShim(text) {
+export function isPureAgentsShim(text) {
   let seen = false
   for (const rawLine of text.split('\n')) {
     const trimmed = trimConventionLine(rawLine)
@@ -273,7 +272,7 @@ function isPureAgentsShim(text) {
   return seen
 }
 
-function scanConventionHome(text) {
+export function scanConventionHome(text) {
   let inRegion = false
   let regions = 0
   let pointers = 0
@@ -316,7 +315,7 @@ function scanConventionHome(text) {
   return { state: 'many', token: '' }
 }
 
-function isValidConventionHome(token) {
+export function isValidConventionHome(token) {
   if (!token || token.startsWith('/') || token.startsWith('~') || token.includes('\\') || token.includes(':')) {
     return false
   }
