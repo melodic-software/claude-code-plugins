@@ -138,7 +138,9 @@ class CrossLanguageParityTests(unittest.TestCase):
         node_results = json.loads(node_run.stdout)
         self.assertEqual(len(cases), len(node_results))
 
-        for raw, bash_safe, node_safe in zip(cases, bash_results, node_results):
+        for raw, bash_safe, node_safe in zip(
+            cases, bash_results, node_results, strict=True
+        ):
             with self.subTest(session_id=raw):
                 py_safe = data_root_state.sanitize_session_id(raw)
                 self.assertEqual(bash_safe, py_safe)

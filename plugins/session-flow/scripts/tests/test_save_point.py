@@ -4185,7 +4185,7 @@ def test_fold_a_hop8_chain_within_a_hop4_budget_validates_on_the_first_fill(tmp_
     paths, results = fill_chain(
         make_repo(tmp_path / "b"), tmp_path / "b", 8, observations
     )
-    for path, result in zip(paths, results):
+    for path, result in zip(paths, results, strict=True):
         assert result.returncode == 0, out(result)
         assert "FAIL" not in out(result), out(result)
         assert len(path.read_bytes()) <= HOT_CAP

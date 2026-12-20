@@ -1865,9 +1865,12 @@ def _open_findings(data: _FindingsInput) -> tuple[int, bool, int]:
         )
         if len(severities) != 1 or severities[0] == "CRITICAL":
             critical += 1
-    gone = [max(k - n, 0) for (_, _, k), n in zip(windows, covered)]
+    gone = [max(k - n, 0) for (_, _, k), n in zip(windows, covered, strict=True)]
     missing = sum(
-        max((g for g, at in zip(gone, window_trees) if at == tree), default=0)
+        max(
+            (g for g, at in zip(gone, window_trees, strict=True) if at == tree),
+            default=0,
+        )
         for tree in chain_trees
     )
     count = summary + unresolved + held + missing

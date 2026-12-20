@@ -214,7 +214,7 @@ class EndToEnd(unittest.TestCase):
             with wave.open(str(Path(tmp) / "narration.wav")) as w:
                 seconds = w.getnframes() / w.getframerate()
         self.assertEqual([w["word"] for w in record["words"]], text.split())
-        for prev, w in zip([None, *record["words"]], record["words"]):
+        for prev, w in zip([None, *record["words"]], record["words"], strict=False):
             self.assertLessEqual(w["start"], w["end"], w)
             if prev:
                 self.assertLessEqual(prev["end"], w["start"], (prev, w))

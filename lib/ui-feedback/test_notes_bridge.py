@@ -115,7 +115,7 @@ class TestHostAndPage(NotesCase):
         self.assertNotIn(self.hub.token.encode(), body)
 
     def test_the_host_pages_two_assets_and_nothing_else(self):
-        for path, (file, ctype) in nb.STATIC.items():
+        for path, (_file, ctype) in nb.STATIC.items():
             code, body = self.request("GET", path, token=False)
             self.assertEqual(code, 200)
             self.assertTrue(self.last_headers["Content-Type"].startswith(ctype))

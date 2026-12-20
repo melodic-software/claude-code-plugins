@@ -41,7 +41,7 @@ class AudioTest(unittest.TestCase):
             rate=44100,
         )
         edges = 0
-        for previous, current in zip(samples, samples[1:]):
+        for previous, current in zip(samples, samples[1:], strict=False):
             if previous < 0 <= current:
                 edges += 1
         self.assertAlmostEqual(edges, 44, delta=2)

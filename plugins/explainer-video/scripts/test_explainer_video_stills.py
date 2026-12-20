@@ -289,7 +289,8 @@ class SilentHolds(unittest.TestCase):
         words = {
             "duration": 8.0,
             "words": [
-                {"word": w, "start": s, "end": s + 0.3} for w, s in zip(tokens, starts)
+                {"word": w, "start": s, "end": s + 0.3}
+                for w, s in zip(tokens, starts, strict=True)
             ],
         }
         needs = [9.5, 4.0, 4.0]
@@ -468,7 +469,7 @@ class Renders(unittest.TestCase):
         self.assertIn(r.returncode, (0, 1), r.stdout + r.stderr)
         shots = self.manifest(out)["screenshots"]
         self.assertEqual(len(shots), 2)
-        for shot, (name, text) in zip(shots, texts.items()):
+        for shot, (name, text) in zip(shots, texts.items(), strict=True):
             self.assertEqual(set(shot), {"path", "sha256", "sidecar", "sidecar_sha256"})
             for rel in (shot["path"], shot["sidecar"]):
                 self.assertFalse(Path(rel).is_absolute(), rel)
@@ -562,7 +563,7 @@ class Renders(unittest.TestCase):
         self.assertEqual([row["part"] for row in rows], list(range(1, len(rows) + 1)))
         self.assertEqual(rows[0]["entries"][0], 0)
         self.assertEqual(rows[-1]["entries"][1], LONG_LIST)
-        for a, b in zip(rows, rows[1:]):
+        for a, b in zip(rows, rows[1:], strict=False):
             self.assertEqual(
                 a["entries"][1], b["entries"][0], "an entry was skipped or shown twice"
             )

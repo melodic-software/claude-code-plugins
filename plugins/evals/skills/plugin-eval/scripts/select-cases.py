@@ -198,7 +198,7 @@ def _strip_case_yaml(text):
     if all(paid):
         cuts = [(header, items[-1][1])]
     else:
-        cuts = [item for item, is_paid in zip(items, paid) if is_paid]
+        cuts = [item for item, is_paid in zip(items, paid, strict=True) if is_paid]
 
     stripped = "\n".join(
         line
@@ -215,7 +215,9 @@ def _strip_case_yaml(text):
         raise ValueError("the graders list does not match its lines")
 
     expected = dict(before)
-    remaining_graders = [g for g, is_paid in zip(graders, paid) if not is_paid]
+    remaining_graders = [
+        g for g, is_paid in zip(graders, paid, strict=True) if not is_paid
+    ]
     if remaining_graders:
         expected["graders"] = remaining_graders
     else:
@@ -223,7 +225,7 @@ def _strip_case_yaml(text):
     if after != expected:
         raise ValueError("the cut changed more than the paid graders")
 
-    for grader, is_paid in zip(graders, paid):
+    for grader, is_paid in zip(graders, paid, strict=True):
         if not is_paid:
             continue
         gname = grader.get("name") if isinstance(grader, dict) else None

@@ -2051,8 +2051,13 @@ class DependabotLane(Unattended):
                 )
                 seen: list[str] = []
 
-                def evidence(reader: Any, *args: Any, **kwargs: Any) -> Any:
-                    seen.append(reader.earlier_fail_supersede)
+                def evidence(
+                    reader: Any,
+                    *args: Any,
+                    _seen: list[str] = seen,
+                    **kwargs: Any,
+                ) -> Any:
+                    _seen.append(reader.earlier_fail_supersede)
                     return passing
 
                 with mock.patch.object(
@@ -3749,7 +3754,7 @@ class CostHold(Unattended):
                 with mock.patch.object(
                     policy_config_read,
                     "_file_at",
-                    side_effect=lambda *_: next(sides, None),
+                    side_effect=lambda *_, sides=sides: next(sides, None),
                 ):
                     read, out = self.run_with_decision(None)
                 codes = [r["code"] for r in out["risk"]["reasons"]]
