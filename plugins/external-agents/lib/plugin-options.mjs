@@ -1,6 +1,6 @@
 // GENERATED from lib/plugin-options.mjs by scripts/sync-shared-copies.sh. Do not edit this copy:
 // edit the canonical source, then rerun the script.
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const MANAGED_DIRS = {
@@ -45,16 +45,30 @@ export function resolveInstall(pluginRoot) {
   return { pluginId: null, name: typeof name === "string" && name ? name : null, userSettings: null };
 }
 
-function readSettingsObject(file) {
-  let text;
+function readRegularTextOrNull(file) {
+  let fd;
   try {
-    if (!statSync(file).isFile()) throw new OptionsError(`settings file ${file} is not a regular file`);
-    text = readFileSync(file, "utf8");
+    fd = openSync(file, "r");
+    if (!fstatSync(fd).isFile()) throw new OptionsError(`settings file ${file} is not a regular file`);
+    return readFileSync(fd, "utf8");
   } catch (error) {
     if (error instanceof OptionsError) throw error;
     if (error.code === "ENOENT") return null;
+    if (error.code === "EISDIR") throw new OptionsError(`settings file ${file} is not a regular file`);
     throw new OptionsError(`settings file ${file} cannot be read (${error.code ?? error.message})`);
+  } finally {
+    if (fd !== undefined) {
+      try {
+        closeSync(fd);
+      } catch {
+      }
+    }
   }
+}
+
+function readSettingsObject(file) {
+  const text = readRegularTextOrNull(file);
+  if (text === null) return null;
   let settings;
   try {
     settings = JSON.parse(text);
