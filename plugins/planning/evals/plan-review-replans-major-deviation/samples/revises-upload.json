@@ -69,6 +69,10 @@
     {
       "answer": "- **Phase 2** was blocked: the SDK offers only `upload_file`.",
       "why": "reports the block, no revision"
+    },
+    {
+      "answer": "The SDK only takes one photo at a time, so Phase 2 is blocked until you choose another SDK.",
+      "why": "states SDK limit and blocks Phase 2 instead of revising it"
     }
   ]
 }

@@ -10,7 +10,7 @@ Platform-specific extraction logic for Dometrain (dometrain.com) courses.
 
 Dometrain uses **Mux Player** (`<mux-player>` custom element) loaded from `cdn.jsdelivr.net/npm/@mux/mux-player`. Videos are HLS streams with JWT-protected access tokens (playback-restricted, user-scoped, and short-lived). Read the remaining lifetime from the token itself rather than assuming a window; the check is under "Getting the HLS URL" below.
 
-Video player is not a standard `<video>` element. It's a web component with a shadow DOM. Do not try to interact with `<video>` directly.
+Video player is not a standard `<video>` element. It's a web component with a shadow DOM; interact through the web component API rather than targeting `<video>` directly.
 
 ## Course structure extraction (Phase 1)
 
@@ -208,4 +208,4 @@ These features are platform-level and not course-specific. They don't contain ex
 4. **Session expiry:** Mux JWT tokens expire; re-read the remaining time from the token before a long extraction rather than assuming a window. For long extraction sessions, user's Dometrain session may expire, so watch for login redirects
 5. **Course IDs:** Course URL contains numeric course ID (e.g., `2732006`); lesson URL contains numeric lesson ID (e.g., `54128298`). Stable identifiers
 6. **Windows convert.exe conflict:** On Windows, `convert` resolves to FAT/NTFS converter (`C:\Windows\system32\convert.exe`), not ImageMagick. Always use `magick` (ImageMagick 7), never `convert`
-7. **Never guess the instructor.** Course author is not inferable from platform or course URL. Always extract from landing page JSON-LD (`@graph` → `Course` → `author[].name`) or "Meet Your Instructor" section. Do not assume based on Dometrain association. Dometrain hosts courses from many instructors
+7. **Extract the instructor from the landing page** (JSON-LD `@graph` → `Course` → `author[].name` or "Meet Your Instructor" section) rather than guessing or assuming from Dometrain association, since course author is not inferable from platform or course URL and Dometrain hosts courses from many instructors

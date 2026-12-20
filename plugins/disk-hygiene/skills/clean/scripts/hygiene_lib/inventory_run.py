@@ -133,14 +133,16 @@ def run_inventory(
         with partial.open("w", encoding="utf-8") as out:
             for row in deep_inventory.inventory_rows(
                 target,
-                deep=deep,
-                home=home,
-                tmp_dir=deep_inventory.tmp_root(),
-                now=dt.datetime.now(dt.timezone.utc).timestamp(),
-                running=deep_inventory.running_paths(),
-                skip=frozenset({str(rows_path), str(summary_path), str(partial)}),
-                mounts=mounts,
-                bounded_stores=policy["inventory_bounded_stores"],
+                deep_inventory.InventoryOptions(
+                    deep=deep,
+                    home=home,
+                    tmp_dir=deep_inventory.tmp_root(),
+                    now=dt.datetime.now(dt.timezone.utc).timestamp(),
+                    running=deep_inventory.running_paths(),
+                    skip=frozenset({str(rows_path), str(summary_path), str(partial)}),
+                    mounts=mounts,
+                    bounded_stores=policy["inventory_bounded_stores"],
+                ),
             ):
                 out.write(json.dumps(row, sort_keys=True) + "\n")
                 key = str(row.get("disposition"))

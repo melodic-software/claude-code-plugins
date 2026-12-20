@@ -162,20 +162,28 @@ bot_issue() {
 }
 
 write_body() {
-  local body note lead footer
+  local head_part detail tail_part note body avail
   if ((PINNED[$1])); then
-    lead="changed since the pin on its docs/upstream page."
-    footer="Run $(span "scripts/check-upstream-drift.sh --page <page>") on each page above to list its changed rows and units, then re-audit them as docs/contracts/upstream-drift/README.md, \"When a trigger fires\", requires. Moving the pin makes the next run clean, which closes this issue."
+    head_part="<!-- upstream-drift: ${REPOS[$1]} -->"$'\n'"Upstream $(span "${REPOS[$1]}") changed since the pin on its docs/upstream page."$'\n\n'"## Context"$'\n\n'"Run: $RUN_DATE, $RUN_URL"$'\n'
+    tail_part=$'\n'"## Proposed work"$'\n\n'"Run $(span "scripts/check-upstream-drift.sh --page <page>") on each page above to list its changed rows and units, then re-audit them as docs/contracts/upstream-drift/README.md, \"When a trigger fires\", requires. Moving the pin makes the next run clean, which closes this issue."$'\n\n'"## Acceptance criteria"$'\n\n'"- [ ] Re-audit changed rows and units and update each affected $(span "docs/upstream") pin so the next drift run is clean."$'\n\n'"## References"$'\n\n'"- Run: $RUN_URL"$'\n'"- Contract: $(span "docs/contracts/upstream-drift/README.md")"$'\n'
   else
-    lead="no longer matches the copy vendored here."
-    footer="A clean run closes this issue."
+    head_part="<!-- upstream-drift: ${REPOS[$1]} -->"$'\n'"Upstream $(span "${REPOS[$1]}") no longer matches the copy vendored here."$'\n\n'"## Context"$'\n\n'"Run: $RUN_DATE, $RUN_URL"$'\n'
+    tail_part=$'\n'"## Proposed work"$'\n\n'"Run each vendored check script listed above and restore or re-vendor the drifted copy. A clean run closes this issue."$'\n\n'"## Acceptance criteria"$'\n\n'"- [ ] Restore or re-vendor the drifted copy so the next drift run is clean."$'\n\n'"## References"$'\n\n'"- Run: $RUN_URL"$'\n'
   fi
-  body="<!-- upstream-drift: ${REPOS[$1]} -->"$'\n'"Upstream $(span "${REPOS[$1]}") $lead"$'\n\n'"Run: $RUN_DATE, $RUN_URL"$'\n'"${DETAIL[$1]}"$'\n'"$footer"$'\n'
+  detail="${DETAIL[$1]}"
+  body="${head_part}${detail}${tail_part}"
   if ((${#body} > CAP)); then
     note=$'\n'"Cut at $CAP characters. The full report is in the run's job summary: $RUN_URL"$'\n'
-    body="${body:0:$((CAP - ${#note}))}"
-    body="${body%$'\n'*}"
-    body+="$note"
+    avail=$((CAP - ${#head_part} - ${#tail_part} - ${#note}))
+    if ((avail > 0)); then
+      detail="${detail:0:$avail}"
+      detail="${detail%$'\n'*}"
+      body="${head_part}${detail}${note}${tail_part}"
+    else
+      body="${body:0:$((CAP - ${#note}))}"
+      body="${body%$'\n'*}"
+      body+="$note"
+    fi
   fi
   printf '%s' "$body" >"$2"
 }

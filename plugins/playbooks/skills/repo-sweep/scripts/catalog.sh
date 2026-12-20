@@ -2,7 +2,7 @@
 # Exit: 0 ok; 1 duplicate id, entry with no skill, or unknown id (nothing on stdout); 2 usage.
 set -euo pipefail
 
-block="" id="" file=""
+block="" id="" file="" fleet_audit=0
 while (($#)); do
   case $1 in
     --override | --notes)
@@ -10,18 +10,22 @@ while (($#)); do
       id=${2-}
       shift 2 || break
       ;;
+    --fleet-audit)
+      fleet_audit=1
+      shift
+      ;;
     *)
       file=$1
       shift
       ;;
   esac
 done
-if [[ -z $file || ! -f $file || (-n $block && -z $id) ]]; then
-  printf 'usage: catalog.sh [--override <id> | --notes <id>] <catalog-file>\n' >&2
+if [[ -z $file || ! -f $file || (-n $block && -z $id) || (-n $block && $fleet_audit -eq 1) ]]; then
+  printf 'usage: catalog.sh [--override <id> | --notes <id> | --fleet-audit] <catalog-file>\n' >&2
   exit 2
 fi
 
-awk -v block="$block" -v want="$id" '
+awk -v block="$block" -v want="$id" -v fleet_audit="$fleet_audit" '
 function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
 { sub(/\r$/, "") }
 /^### / {
@@ -43,8 +47,10 @@ END {
   if (bad) exit 1
   if (block == "") {
     OFS = "\t"
-    for (i = 1; i <= n; i++)
+    for (i = 1; i <= n; i++) {
+      if (fleet_audit == 1 && v[i, "fleet-audit"] != "true") continue
       print ids[i], ph[i], v[i, "skill"], v[i, "args"], v[i, "checked"], v[i, "issue"], v[i, "applies-when"], v[i, "prime"]
+    }
     exit 0
   }
   for (i = 1; i <= n && ids[i] != want; i++) ;

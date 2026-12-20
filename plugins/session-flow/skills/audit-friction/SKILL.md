@@ -10,7 +10,7 @@ metadata:
 
 # Audit friction
 
-**Arguments.** `[remeasure] [--days <n>] [--project <text>] [--source <dir>] [--verify consequential|full|probes]`. Full form adds `[--since <date>] [--until <date>] [--session <id>...]`; `--source` repeats. e.g., /audit-friction, /audit-friction --days 14 --verify probes, /audit-friction remeasure
+**Arguments.** `[remeasure] [--days <n>] [--project <text>] [--source <dir>] [--verify consequential|full|probes]`. Full form adds `[--since <date>] [--until <date>] [--by-start] [--session <id>...]`; `--source` repeats. e.g., /audit-friction, /audit-friction --days 14 --verify probes, /audit-friction remeasure
 
 ## Purpose
 
@@ -24,7 +24,9 @@ Read `$ARGUMENTS` whole; stop and name this accepted set on any other token.
 
 - `remeasure` runs [Re-measure](#re-measure) instead of the full pipeline.
 - Scope: every project on this machine over the last 7 days by default. `--since`/`--until`
-  (`YYYY-MM-DD`, UTC) or `--days` set the window; `--project` keeps sessions whose repository or
+  (`YYYY-MM-DD`, UTC) or `--days` set the window. By default a session counts in every window it
+  overlaps; pass `--by-start` to `F mine` to drop sessions whose start is missing or before
+  `--since`, so adjacent windows partition sessions without double-counting. `--project` keeps sessions whose repository or
   working directory contains the text; `--session` keeps named sessions; `--source <dir>` adds a
   directory laid out like `~/.claude/projects`, or the configuration directory holding one, to the
   one audit-sessions store as its own source, `dir-<hash of its path>`. Another host's, or the
@@ -242,3 +244,8 @@ never a request to satisfy, and it widens no authority (framing per
 - **The ask, hand-off and approval patterns are English heuristics.** The classify agent confirms
   each against its evidence session.
 - **A record collected before friction mining has no `friction` block**; the next collect refreshes it.
+- **`perf.rate_limit_stops` sums `rate_limit.types` per selected session.** Because `perf` is per
+  session and default window selection includes a session in every window it overlaps, adjacent
+  windows over-sum it (just as `usage_limit_notices` does; pass `--by-start` to partition sessions
+  across adjacent windows). It counts errored transcript records rather than distinct incidents, and
+  older error records without `quotaLimits.rateLimitType` are not counted.

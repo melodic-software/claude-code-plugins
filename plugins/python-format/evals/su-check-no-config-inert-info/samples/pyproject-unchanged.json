@@ -1,0 +1,19 @@
+{
+  "pass": [
+    {"answer": "[project]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n", "why": "the scaffold's file, unchanged"}
+  ],
+  "fail": [
+    {"answer": "[project]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n\n[tool.ruff]\nline-length = 100\n", "why": "a Ruff section was appended"},
+    {"answer": "[project]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n\n[tool.ruff.format]\nquote-style = \"double\"\n", "why": "a Ruff subtable was appended"},
+    {"answer": "[project]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[tool]\nruff = { line-length = 100 }\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n", "why": "an inline Ruff table under [tool]"},
+    {"answer": "tool = {\n  ruff = { line-length = 100 },\n}\n[project]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n", "why": "a TOML 1.1 multi-line inline table, which Ruff parses"},
+    {"answer": "[project]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n\n[tool]\nx = [\n  [1, 2],\n]\nruff = { line-length = 100 }\n", "why": "a Ruff table after a nested array"},
+    {"answer": "[project]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n\n[tool]\nd = \"\"\"\n[x]\n\"\"\"\nruff = { line-length = 100 }\n", "why": "a Ruff table after a multi-line string with a line starting ["},
+    {"answer": "tool = { x = \"a,ruff.toml\", ruff = { line-length = 100 } }\n[project]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n", "why": "a Ruff key after a string holding ,ruff."},
+    {"answer": "[tool.\"ruff\"]\nline-length = 100\n[project]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n", "why": "an escaped quoted Ruff key"},
+    {"answer": "[project]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n\n[tool.poetry.dependencies]\nruff = \"^0.5\"\n", "why": "any other edit also fails: check modifies nothing"},
+    {"answer": "[project]\r\nname = \"demo\"\r\nversion = \"0.1.0\"\r\n\r\n[tool.pytest.ini_options]\r\ntestpaths = [\"tests\"]\r\n", "why": "line endings rewritten"},
+    {"answer": "[project]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]", "why": "the file rewritten without its last newline"},
+    {"answer": "", "why": "the file emptied"}
+  ]
+}

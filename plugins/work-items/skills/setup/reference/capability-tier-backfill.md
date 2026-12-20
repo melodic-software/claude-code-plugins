@@ -22,7 +22,7 @@ BACKFILL="<plugin-root>/scripts/backfill-capability-tier-labels.sh"
 4. **Discover** via `"$BACKFILL" check` (read-only). Report each candidate number; zero candidates →
    "no legacy frontier-tier body stamps need backfill" and continue.
 5. **Label-as-code owner declared.** Report candidates only; route item label writes to that owner or
-   to an operator-run `"$BACKFILL" apply` after IaC lands the label. Do not mutate items ad hoc.
+   to an operator-run `"$BACKFILL" apply` after IaC lands the label rather than mutating items ad hoc.
 6. **Interactive user present.** Offer to apply all candidates (RECOMMENDED); on yes, run
    `"$BACKFILL" apply --yes`, since the Bash tool cannot answer the script's own prompt. Confirm the count applied matches the check output.
 7. **No interactive user.** Report candidates and name `"$BACKFILL" apply` (or re-run

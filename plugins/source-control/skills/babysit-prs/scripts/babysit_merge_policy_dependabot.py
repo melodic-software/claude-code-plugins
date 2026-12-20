@@ -228,7 +228,9 @@ def dependabot_eligibility(repo: str, number: int, **kwargs: Any) -> Eligibility
         title = str(opts.pr.get("title") or "")
         body = str(opts.pr.get("body") or "")
         head_ref = str(_p().json_object(opts.pr.get("head")).get("ref") or "")
-        tier = _p().dependabot.classify(title, body, head_ref, ci, commits)
+        tier = _p().dependabot.classify(
+            title, body, head_ref, ci, _p().dependabot.ClassifyContext(commits=commits)
+        )
         files = _p()._commit_files(owner, name)
         refusal = _p().dependabot.commits_refusal(commits, opts.agent_identity)
         if refusal:
@@ -244,8 +246,10 @@ def dependabot_eligibility(repo: str, number: int, **kwargs: Any) -> Eligibility
             body,
             head_ref,
             ci,
-            commits,
-            own=tuple(_p().dependabot.own_globs(p) for p in policies),
+            _p().dependabot.ClassifyContext(
+                commits=commits,
+                own=tuple(_p().dependabot.own_globs(p) for p in policies),
+            ),
         )
         listed = _p()._review_only(repo, opts.pr, tier.updates, paths, policies)
         lane_fix = _p().dependabot.commits_refusal(commits)

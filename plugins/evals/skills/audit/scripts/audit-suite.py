@@ -200,10 +200,8 @@ def _is_negated_skill_grader(options):
     )
 
 
-def _grader_targets_skill(
-    grader, plugin, skill, prompt_file, suite_plugin, negated=False
-):
-    direct = case_skills.skills_under_test("", prompt_file, (), [grader], suite_plugin)
+def _grader_targets_skill(grader, plugin, skill, prompt_file, *, negated=False):
+    direct = case_skills.skills_under_test("", prompt_file, (), [grader], plugin)
     if (plugin, skill) in direct:
         return True
     if direct:
@@ -303,7 +301,7 @@ def audit(target: str) -> dict[str, Any]:
             for grader in graders:
                 _, options, _ = grader
                 if _is_positive_skill_grader(options) and _grader_targets_skill(
-                    grader, plugin, ref_skill, prompt_file, plugin
+                    grader, plugin, ref_skill, prompt_file
                 ):
                     accepted = _skills_grader_accepts(
                         grader, plugin, skills, prompt_file
@@ -313,7 +311,7 @@ def audit(target: str) -> dict[str, Any]:
                     else:
                         has_multi_skill_trigger.add(ref_skill)
                 if _is_negated_skill_grader(options) and _grader_targets_skill(
-                    grader, plugin, ref_skill, prompt_file, plugin, negated=True
+                    grader, plugin, ref_skill, prompt_file, negated=True
                 ):
                     has_should_not_fire.add(ref_skill)
 

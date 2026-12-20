@@ -2,6 +2,14 @@
 # Exit: 0 on scan paths; 2 on unknown args.
 set -uo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PLUGIN_ROOT="$SCRIPT_DIR"
+while [[ "$PLUGIN_ROOT" != "/" && ! -f "$PLUGIN_ROOT/.claude-plugin/plugin.json" && ! -f "$PLUGIN_ROOT/lib/exclude-paths.sh" ]]; do
+  PLUGIN_ROOT="$(dirname "$PLUGIN_ROOT")"
+done
+# shellcheck source=plugins/docs-hygiene/lib/exclude-paths.sh
+source "$PLUGIN_ROOT/lib/exclude-paths.sh"
+
 usage() {
   cat <<'EOF'
 audit-scan.sh — classify markdown targets SKIP/COMPRESS/UNCERTAIN.
@@ -13,6 +21,7 @@ Usage:
   --articles  the run's resolved compress_articles value; default keep. Under
               keep the COMPRESS reason names no article cuts.
 
+Paths matching exclude_paths in docs/conventions/docs-hygiene.yaml are dropped.
 Exit: 0 on scan, 2 on unknown arguments.
 EOF
 }
@@ -153,12 +162,35 @@ classify_file() {
   emit_row "$file" '5-15%' 'COMPRESS' "verbose-prose baseline; expected flavor cuts on $cuts"
 }
 
+LOADED_EXCLUDE_ROOT=""
+target_is_excluded() {
+  local target="$1" dir="" root=""
+  if [[ "$target" == */* ]]; then
+    dir="${target%/*}"
+  else
+    dir="."
+  fi
+  [[ -d "$dir" ]] || dir="."
+  root="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null | tr -d '\r' || true)"
+  if [[ -z "$root" ]]; then
+    return 1
+  fi
+  if [[ "$root" != "$LOADED_EXCLUDE_ROOT" ]]; then
+    exclude_paths_load "$root"
+    LOADED_EXCLUDE_ROOT="$root"
+  fi
+  exclude_paths_is_excluded "$target"
+}
+
 printf '| target | expected_yield_pct | classify | reason |\n'
 printf '|---|---|---|---|\n'
 
 skips=0 compress=0 uncertain=0
 mapfile -t SORTED < <(printf '%s\n' "${TARGETS[@]}" | LC_ALL=C sort -u)
 for f in "${SORTED[@]}"; do
+  if target_is_excluded "$f"; then
+    continue
+  fi
   row="$(classify_file "$f")"
   printf '%s\n' "$row"
   case "$row" in

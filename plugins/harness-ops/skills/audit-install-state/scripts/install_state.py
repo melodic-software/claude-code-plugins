@@ -43,7 +43,7 @@ import time
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
-from typing import Callable
+from typing import Any, Callable, NamedTuple
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
 if str(_SCRIPT_DIR) not in sys.path:
@@ -1228,22 +1228,27 @@ def environment_state(
     }
 
 
+class SubtreeConfig(NamedTuple):
+    top_n: int = 10
+    min_depth: int = 2
+    max_depth: int = 6
+    passthrough: float = 0.95
+
+
 def largest_subtrees(
     rows: list[FileRow],
     entries: list[dict],
-    top_n: int = 10,
-    min_depth: int = 2,
-    max_depth: int = 6,
-    passthrough: float = 0.95,
+    config: SubtreeConfig | None = None,
 ) -> list[dict]:
+    cfg = config or SubtreeConfig()
     rolled = {e["entry"] for e in entries if e.get("listing") == "rolled-up"}
     agg: dict[str, list[int]] = {}
     for row in rows:
         parts = row.relpath.split("/")
         if parts[0] not in rolled:
             continue
-        deepest = min(max_depth, len(parts) - 1)
-        for depth in range(min_depth, deepest + 1):
+        deepest = min(cfg.max_depth, len(parts) - 1)
+        for depth in range(cfg.min_depth, deepest + 1):
             key = "/".join(parts[:depth])
             bucket = agg.setdefault(key, [0, 0])
             bucket[0] += row.bytes
@@ -1258,10 +1263,10 @@ def largest_subtrees(
         if not (
             bucket[0]
             and key in largest_child
-            and largest_child[key] >= passthrough * bucket[0]
+            and largest_child[key] >= cfg.passthrough * bucket[0]
         )
     ]
-    ranked = sorted(kept, key=lambda kv: (-kv[1][0], kv[0]))[:top_n]
+    ranked = sorted(kept, key=lambda kv: (-kv[1][0], kv[0]))[: cfg.top_n]
     return [
         {
             "path": key,
@@ -1555,33 +1560,38 @@ def self_excluded(root: Path, outputs: list[str | None]) -> set[str]:
     return excluded
 
 
+class ScanOptions(NamedTuple):
+    samples: int = 1
+    interval: float = 0.0
+    authored_threshold: int = 1000
+    recent_hours: int = 24
+    probe: Any = probe_pid
+    exclude: set[str] | None = None
+    own_config_dir: bool = True
+    invocation: dict | None = None
+    env: dict | None = None
+    self_pids: set[int] | None = None
+
+
 def scan(
     root: Path,
-    samples: int,
-    interval: float,
-    authored_threshold: int,
-    recent_hours: int,
-    probe=probe_pid,
-    exclude: set[str] | None = None,
-    own_config_dir: bool = True,
-    invocation: dict | None = None,
-    env: dict | None = None,
-    self_pids: set[int] | None = None,
+    options: ScanOptions | None = None,
 ) -> dict:
-    exclude = exclude or set()
+    opts = options or ScanOptions()
+    exclude = opts.exclude or set()
     ledgers = find_deliberate_state(root)
     denied = deny_roots(ledgers)
     retention = read_retention(root)
     days = retention["effective_days"]
 
-    rows, errors = walk_tree(root, denied, probe=probe, exclude=exclude)
+    rows, errors = walk_tree(root, denied, probe=opts.probe, exclude=exclude)
 
     counts: dict[str, Sampled] = {
         name: Sampled([value]) for name, value in count_by_entry(rows).items()
     }
 
-    for _ in range(max(0, samples - 1)):
-        time.sleep(interval)
+    for _ in range(max(0, opts.samples - 1)):
+        time.sleep(opts.interval)
         resample = count_files(root, exclude=exclude)
         for name in counts:
             counts[name].add(resample.get(name, 0))
@@ -1595,21 +1605,21 @@ def scan(
             f"The JSON lists only the {UNREFERENCED_VERSIONS_CAP} largest of {versions_total} "
             "unreferenced versions. Re-run with --versions-out PATH to write the complete list."
         )
-    entries = rollup(rows, days, authored_threshold, frozenset(opened))
+    entries = rollup(rows, days, opts.authored_threshold, frozenset(opened))
     for entry in entries:
         entry["file_count_sampled"] = counts[entry["entry"]].as_dict(
             entry["entry"] in VOLATILE_DIRS
         )
 
-    numeric = summarize_numeric(rows, self_pids=self_pids)
+    numeric = summarize_numeric(rows, self_pids=opts.self_pids)
 
     return {
         "schema": SCHEMA,
         "engine_version": engine_version(),
         "generated_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "invocation": dict(invocation or {}),
+        "invocation": dict(opts.invocation or {}),
         "root": str(root),
-        "environment": environment_state(root, own_config_dir, env=env),
+        "environment": environment_state(root, opts.own_config_dir, env=opts.env),
         "platform": {
             "system": platform.system(),
             "python": platform.python_version(),
@@ -1636,7 +1646,7 @@ def scan(
         "_versions": versions,
         "sentinels": sentinels_block(root),
         "numeric_names": numeric,
-        "recent_writers": recent_writers(rows, recent_hours),
+        "recent_writers": recent_writers(rows, opts.recent_hours),
         "home_root_state": home_root_state(root),
         "never_read": list(NEVER_READ_GLOBS),
         "content_reads": {
@@ -1753,22 +1763,24 @@ def main(argv: list[str] | None = None) -> int:
         own_config_dir = args.root is None
 
     report = scan(
-        root=root,
-        samples=args.samples,
-        interval=args.sample_interval,
-        authored_threshold=args.authored_threshold,
-        recent_hours=args.recent_hours,
-        exclude=self_excluded(root, [args.csv, args.versions_out]),
-        own_config_dir=own_config_dir,
-        invocation={
-            "root": str(root),
-            "samples": args.samples,
-            "sample_interval": args.sample_interval,
-            "authored_threshold": args.authored_threshold,
-            "recent_hours": args.recent_hours,
-            "csv": args.csv,
-            "versions_out": args.versions_out,
-        },
+        root,
+        ScanOptions(
+            samples=args.samples,
+            interval=args.sample_interval,
+            authored_threshold=args.authored_threshold,
+            recent_hours=args.recent_hours,
+            exclude=self_excluded(root, [args.csv, args.versions_out]),
+            own_config_dir=own_config_dir,
+            invocation={
+                "root": str(root),
+                "samples": args.samples,
+                "sample_interval": args.sample_interval,
+                "authored_threshold": args.authored_threshold,
+                "recent_hours": args.recent_hours,
+                "csv": args.csv,
+                "versions_out": args.versions_out,
+            },
+        ),
     )
 
     rows: list[FileRow] = report.pop("_rows")

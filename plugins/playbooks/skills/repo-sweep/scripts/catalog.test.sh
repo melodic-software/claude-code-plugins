@@ -78,6 +78,30 @@ assert_eq "prime fixture keeps 8 columns" "8
 8
 8" "$(bash "$SCRIPT" "$prime" | awk -F'\t' '{print NF}')"
 
+fleet="$TMP/fleet.md"
+printf '%s\n' \
+  '## Phase 1: audit' \
+  '### ro-one' '- skill: p:audit-one' '- checked: true' '- fleet-audit: true' \
+  '### rw-step' '- skill: p:edit-one' '- checked: true' \
+  '### ro-two' '- skill: p:audit-two' '- checked: false' '- fleet-audit: true' \
+  >"$fleet"
+assert_eq "--fleet-audit keeps only entries with fleet-audit: true" "ro-one
+ro-two" "$(bash "$SCRIPT" --fleet-audit "$fleet" | awk -F'\t' '{print $1}')"
+assert_eq "--fleet-audit preserves 8 columns" "8
+8" "$(bash "$SCRIPT" --fleet-audit "$fleet" | awk -F'\t' '{print NF}')"
+bash "$SCRIPT" --fleet-audit --override ro-one "$fleet" >/dev/null 2>&1
+assert_eq "--fleet-audit with --override exits 2" "2" "$?"
+
+shipped_hygiene="$(dirname "$SCRIPT")/../catalogs/hygiene.md"
+assert_eq "hygiene catalog --fleet-audit selects the 6 docs-hygiene audit steps" \
+  "derivability
+audit-noise
+extract-ssot
+progressive-disclosure
+encapsulation
+compress" \
+  "$(bash "$SCRIPT" --fleet-audit "$shipped_hygiene" | awk -F'\t' '{print $1}')"
+
 bad_run() {
   local out err rc
   out=$(bash "$SCRIPT" "$2" 2>"$TMP/err")

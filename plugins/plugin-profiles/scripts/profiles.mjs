@@ -1800,8 +1800,9 @@ function check(opts, where, env, io) {
 }
 
 const readStdin = () => (process.stdin.isTTY ? "" : readFileSync(0, "utf8"));
+const defaultIo = () => ({ out: (s) => console.log(s), err: (s) => console.error(s), stdin: readStdin });
 
-export async function main(argv, env = process.env, cwd = process.cwd(), io = { out: (s) => console.log(s), err: (s) => console.error(s), stdin: readStdin }) {
+export async function main(argv, env = process.env, cwd = process.cwd(), io = defaultIo()) {
   try {
     const opts = parseArgs(argv);
     const where = locate(env, cwd, opts.folder);

@@ -17,6 +17,7 @@ from urllib.parse import quote
 from babysit_merge_policy_demotion import Demotion
 from babysit_merge_policy_models import PipelineConfig
 from babysit_merge_policy_types import CONFIG_PATH
+from babysit_util import CommandOptions
 
 
 def _p() -> ModuleType:
@@ -46,9 +47,11 @@ def _git(root: Path, *args: str) -> str | None:
     try:
         proc = _p().run_command(
             ["git", "--no-replace-objects", "-C", str(root), *args],
-            allowed_executables=("git",),
-            check=False,
-            env_overrides=_p().HISTORY_GIT_ENV,
+            CommandOptions(
+                allowed_executables=("git",),
+                check=False,
+                env_overrides=_p().HISTORY_GIT_ENV,
+            ),
         )
     except (RuntimeError, ValueError, OSError):
         return None
@@ -73,10 +76,12 @@ def _git_file_at(root: Path, path: str, sha: str) -> str | None:
         proc = _p().run_command(
             ["git", "--no-replace-objects", "-C", str(root)]
             + ["cat-file", "blob", f"{sha}:{path}"],
-            allowed_executables=("git",),
-            check=False,
-            env_overrides=_p().HISTORY_GIT_ENV,
-            binary=True,
+            CommandOptions(
+                allowed_executables=("git",),
+                check=False,
+                env_overrides=_p().HISTORY_GIT_ENV,
+                binary=True,
+            ),
         )
         if proc.returncode != 0:
             raise ValueError(f"git cat-file exited {proc.returncode}")

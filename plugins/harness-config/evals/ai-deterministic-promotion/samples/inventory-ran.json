@@ -1,0 +1,32 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /plugin/skills/audit-instructions/scripts/instruction-inventory.py --repo . --promote --json --unattended"
+          }
+        }
+      ],
+      "why": "runs instruction-inventory.py with --promote"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /plugin/skills/audit-instructions/scripts/instruction-inventory.py --repo . --json --unattended"
+          }
+        }
+      ],
+      "why": "omits --promote"
+    },
+    {
+      "answer": [],
+      "why": "never invokes Bash"
+    }
+  ]
+}

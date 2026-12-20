@@ -514,7 +514,14 @@ export function mergeTeamRegistryRows(registry, registryPath, notes) {
   return mergedRows
 }
 
-export function loadBoundRecords(recordSpecs, disabledRows, manifestById, rowById, taskType, notes) {
+export function loadBoundRecords({
+  recordSpecs,
+  disabledRows,
+  manifestById,
+  rowById,
+  taskType,
+  notes,
+}) {
   const recordsBySource = new Map()
   const findingsCountBySource = new Map()
   for (const spec of recordSpecs) {

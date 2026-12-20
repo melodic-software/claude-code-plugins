@@ -9,6 +9,7 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   readlinkSync,
   realpathSync,
@@ -21,15 +22,16 @@ import { fileURLToPath } from "node:url";
 
 export const KINDS = ["cli", "runtime", "system-lib", "python-pkg", "node-pkg", "env", "mcp"];
 export const NEEDS = ["required", "optional"];
-const ENTRY_KEYS = ["id", "kind", "need", "for", "detect", "degrade", "install", "check", "when"];
-const OPTIONAL_KEYS = ["check", "when"];
+const PLATFORMS = ["linux", "darwin", "win32"];
+const ENTRY_KEYS = ["id", "kind", "need", "for", "detect", "degrade", "install", "check", "platforms", "when"];
+const OPTIONAL_KEYS = ["check", "platforms", "when"];
 const DETECT_KEYS = {
   cli: { required: ["any"], optional: ["local_bin", "version", "reject_store_alias"] },
   runtime: { required: ["any"], optional: ["local_bin", "version", "reject_store_alias"] },
   "system-lib": { required: ["probe"], optional: [] },
   "python-pkg": { required: ["any", "import"], optional: [] },
   "node-pkg": { required: ["module", "paths"], optional: [] },
-  env: { required: ["name"], optional: [] },
+  env: { required: ["name"], optional: ["launcher_supplied"] },
   mcp: { required: ["server"], optional: [] },
 };
 const ID_RE = /^[a-z0-9][a-z0-9._+-]*$/;
@@ -118,7 +120,8 @@ function detectErrors(kind, detect, where) {
     if (!isObject(p)) {
       errors.push(`${pw} must be an object`);
     } else {
-      errors.push(...keysErrors(p, ["args", "pattern"], pw));
+      errors.push(...keysErrors(p, ["any", "args", "pattern"], pw));
+      if ("any" in p && !isTextList(p.any)) errors.push(`${pw}.any must be a non-empty list of binary names`);
       if (!isTextList(p.args)) errors.push(`${pw}.args must be a non-empty list; the first item is the binary`);
       errors.push(...patternErrors(p.pattern, pw, false));
     }
@@ -132,6 +135,9 @@ function detectErrors(kind, detect, where) {
     );
   }
   if ("name" in detect && !matches(detect.name, ENV_RE)) errors.push(`${where}.name must be an environment variable name`);
+  if ("launcher_supplied" in detect && typeof detect.launcher_supplied !== "boolean") {
+    errors.push(`${where}.launcher_supplied must be true or false`);
+  }
   if ("server" in detect && !matches(detect.server, SERVER_RE)) errors.push(`${where}.server must be an MCP server name`);
   return errors;
 }
@@ -173,7 +179,18 @@ function entryErrors(entry, where) {
     }
   }
   if ("check" in entry && !matches(entry.check, CHECK_RE)) errors.push(`${where}.check must name a skill, such as /<plugin>:check`);
+  if ("platforms" in entry) errors.push(...platformsErrors(entry.platforms, `${where}.platforms`));
   if ("when" in entry) errors.push(...whenErrors(entry.when, `${where}.when`));
+  return errors;
+}
+
+function platformsErrors(platforms, where) {
+  if (!Array.isArray(platforms) || platforms.length === 0) return [`${where} must be a non-empty list`];
+  const errors = [];
+  for (const p of platforms) {
+    if (!PLATFORMS.includes(p)) errors.push(`${where}: "${p}" must be one of ${PLATFORMS.join(", ")}`);
+  }
+  if (new Set(platforms).size !== platforms.length) errors.push(`${where} repeats a platform`);
   return errors;
 }
 
@@ -433,16 +450,127 @@ function firstOnPath(names, ctx, rejectStoreAlias = false, runnable = false) {
   return null;
 }
 
+const MANAGED_SETTINGS_DIRS = {
+  darwin: "/Library/Application Support/ClaudeCode",
+  linux: "/etc/claude-code",
+  win32: "C:\\Program Files\\ClaudeCode",
+};
+
+const cmpText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+function managedOptionFiles(platform) {
+  const dir = MANAGED_SETTINGS_DIRS[platform];
+  if (!dir) return [];
+  const dropin = path.join(dir, "managed-settings.d");
+  let names = [];
+  try {
+    names = readdirSync(dropin).filter((n) => n.endsWith(".json") && !n.startsWith(".")).sort(cmpText);
+  } catch {
+  }
+  return [path.join(dir, "managed-settings.json"), ...names.map((n) => path.join(dropin, n))];
+}
+
+function installMeta(root, env) {
+  const parts = root ? root.replaceAll("\\", "/").split("/") : [];
+  const at = parts.lastIndexOf("cache");
+  if (at > 0 && parts[at - 1] === "plugins" && parts.length - at === 4 && parts.slice(at + 1).every(Boolean)) {
+    const [marketplace, name] = parts.slice(at + 1, at + 3);
+    const configDir = parts.slice(0, at - 1).join("/") || "/";
+    const pluginId = `${name}@${marketplace}`;
+    return {
+      pluginId,
+      name,
+      configDir,
+      dataDir: path.join(configDir, "plugins", "data", pluginId.replace(/[^A-Za-z0-9_-]/g, "-")),
+      userSettings: path.join(configDir, "settings.json"),
+    };
+  }
+  const name = root ? pluginName(root) : null;
+  const home = env.HOME || env.USERPROFILE || "";
+  const configDir = env.CLAUDE_CONFIG_DIR || (home ? path.join(home, ".claude") : null);
+  return {
+    pluginId: null,
+    name,
+    configDir,
+    dataDir: null,
+    userSettings: configDir ? path.join(configDir, "settings.json") : null,
+  };
+}
+
+function uniqueDataDir(configDir, plugin) {
+  if (!configDir || !plugin) return null;
+  const dataRoot = path.join(configDir, "plugins", "data");
+  try {
+    const found = readdirSync(dataRoot).filter((d) => d === plugin || d.startsWith(`${plugin}-`));
+    return found.length === 1 ? path.join(dataRoot, found[0]) : null;
+  } catch {
+    return null;
+  }
+}
+
+function readOptionFromFile(file, meta, key) {
+  let settings;
+  try {
+    settings = JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    return undefined;
+  }
+  if (!isObject(settings) || !isObject(settings.pluginConfigs)) return undefined;
+  const matches = (k) =>
+    meta.pluginId !== null ? k === meta.pluginId : k === meta.name || k.startsWith(`${meta.name}@`);
+  let value;
+  for (const entryKey of Object.keys(settings.pluginConfigs).filter(matches).sort(cmpText)) {
+    const opts = settings.pluginConfigs[entryKey]?.options;
+    if (isObject(opts) && Object.hasOwn(opts, key) && typeof opts[key] === "string") value = opts[key];
+  }
+  return value;
+}
+
+function pluginOption(ctx, key) {
+  const fromEnv = ctx.env?.[`CLAUDE_PLUGIN_OPTION_${key.toUpperCase()}`];
+  if (typeof fromEnv === "string" && fromEnv.trim() && !fromEnv.startsWith("${")) return fromEnv;
+  if (!ctx.root) return "";
+  const meta = installMeta(ctx.root, ctx.env ?? {});
+  if (!meta.name) return "";
+  let value = meta.userSettings ? readOptionFromFile(meta.userSettings, meta, key) : undefined;
+  const managed = ctx.managed ?? managedOptionFiles(ctx.platform);
+  for (const file of managed) {
+    const found = readOptionFromFile(file, meta, key);
+    if (found !== undefined) value = found;
+  }
+  return value ?? "";
+}
+
 // Hooks receive CLAUDE_PLUGIN_DATA and Bash-tool commands do not, so a skill passes --data-dir:
 // https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves
 function ownDataDir(ctx) {
   const flag = ctx.dataDir;
   if (flag && !flag.startsWith("${")) return flag;
   const env = ctx.env.CLAUDE_PLUGIN_DATA;
-  if (!env || env.startsWith("${")) return null;
   const plugin = pluginName(ctx.root);
-  const last = path.basename(env);
-  return last === plugin || last.startsWith(`${plugin}-`) ? env : null;
+  if (env && !env.startsWith("${")) {
+    const last = path.basename(env);
+    if (last === plugin || last.startsWith(`${plugin}-`)) return env;
+  }
+  const meta = installMeta(ctx.root, ctx.env);
+  return meta.dataDir ?? uniqueDataDir(meta.configDir, plugin);
+}
+
+function expandProbeArg(arg, ctx) {
+  if (!arg.includes("${")) return arg;
+  let out = arg;
+  if (out.includes("${CLAUDE_PLUGIN_ROOT}")) {
+    out = out.replaceAll("${CLAUDE_PLUGIN_ROOT}", ctx.root ? path.resolve(ctx.root) : "");
+  }
+  if (out.includes("${CLAUDE_PLUGIN_DATA}")) {
+    const data = ctx.root ? ownDataDir(ctx) : null;
+    out = out.replaceAll("${CLAUDE_PLUGIN_DATA}", data ? path.resolve(data) : "");
+  }
+  if (out.includes("${CLAUDE_PROJECT_DIR}")) {
+    const projectDir = ctx.env?.CLAUDE_PROJECT_DIR || ctx.cwd || "";
+    out = out.replaceAll("${CLAUDE_PROJECT_DIR}", projectDir ? path.resolve(projectDir) : "");
+  }
+  return out.replace(/\$\{user_config\.([a-z0-9_]+)\}/g, (_, key) => pluginOption(ctx, key));
 }
 
 function expandPluginPath(p, ctx) {
@@ -467,6 +595,12 @@ function pluginPythonSet(python, ctx) {
 }
 
 export function detectEntry(entry, ctx) {
+  if (entry.platforms && !entry.platforms.includes(ctx.platform) && entry.need !== "required") {
+    return {
+      status: "unverified",
+      detail: `probe runs on ${entry.platforms.join(", ")} only (this is ${ctx.platform}). ${entry.degrade}`,
+    };
+  }
   const d = entry.detect;
   switch (entry.kind) {
     case "cli":
@@ -494,9 +628,11 @@ export function detectEntry(entry, ctx) {
       return { status: "present", detail: `${found} ${match[1]}` };
     }
     case "system-lib": {
-      const [bin, ...args] = d.probe.args;
-      const found = which(bin, ctx.env, ctx.platform, ctx.fs, false, true);
-      if (!found) return { status: "missing", detail: `${bin} was not found on PATH to probe` };
+      const [bin, ...rawArgs] = d.probe.args;
+      const bins = d.probe.any ?? [bin];
+      const found = firstOnPath(bins, ctx, false, true);
+      if (!found) return { status: "missing", detail: `${bins.join(" or ")} was not found on PATH to probe` };
+      const args = rawArgs.map((a) => expandProbeArg(a, ctx));
       if (new RegExp(d.probe.pattern).test(run(found, args).out)) return { status: "present", detail: found };
       return { status: "missing", detail: `${bin} ${args.join(" ")} did not report ${d.probe.pattern}` };
     }
@@ -544,9 +680,14 @@ export function detectEntry(entry, ctx) {
       return { status: "missing", detail: `${d.module} is not installed under ${d.paths.join(", ")}` };
     }
     case "env":
-      return ctx.env[d.name]
-        ? { status: "present", detail: `${d.name} is set` }
-        : { status: "missing", detail: `${d.name} is not set` };
+      if (ctx.env[d.name]) return { status: "present", detail: `${d.name} is set` };
+      if (d.launcher_supplied && entry.need !== "required") {
+        return {
+          status: "unverified",
+          detail: `${d.name} is not set in this environment; a PATH launcher or wrapper may supply it at run time`,
+        };
+      }
+      return { status: "missing", detail: `${d.name} is not set` };
     case "mcp":
       return { status: "agent-check", detail: `only the agent can see whether MCP server ${d.server} is connected` };
     default:

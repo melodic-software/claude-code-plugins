@@ -53,6 +53,7 @@ from own_agent_fake import (
     STOP_LINE,
     UNMAPPED,
     FakeGitHub,
+    FakeGitHubState,
     field_event,
     judge,
     ready_added,
@@ -349,18 +350,20 @@ class TheReadsAreTheGatesOwn(unittest.TestCase):
 
     def test_a_filing_judged_twice_is_read_once(self) -> None:
         fake = FakeGitHub(
-            {
-                "body": "b",
-                "author": APP,
-                "lastEditedAt": None,
-                "editor": None,
-                "labels": {"totalCount": 1, "nodes": [{"name": "source: x"}]},
-            },
-            SMALL,
-            [field_event(APP)],
-            {"task-list": "- [ ] "},
-            None,
-            CONFIG,
+            FakeGitHubState(
+                issue={
+                    "body": "b",
+                    "author": APP,
+                    "lastEditedAt": None,
+                    "editor": None,
+                    "labels": {"totalCount": 1, "nodes": [{"name": "source: x"}]},
+                },
+                option=SMALL,
+                events=[field_event(APP)],
+                rules={"task-list": "- [ ] "},
+                fail=None,
+                config=CONFIG,
+            )
         )
         with (
             mock.patch.dict("os.environ", {}, clear=False) as env,

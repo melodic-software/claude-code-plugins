@@ -82,7 +82,7 @@ Check these by hand after a re-layout; neither the rewrite nor the link check se
 
 ## Agent-written artifacts share the same root
 
-**Do not split the slice.** Every `.work/<watch-epic>/…` path in this skill and its `context/`
+**Keep the entire slice under one root.** Every `.work/<watch-epic>/…` path in this skill and its `context/`
 files is relative to this same resolved work root, not always the repo root. That includes the
 paths you materialize by hand: the `mkdir -p .work/<watch-epic>/claims` and `QUEUE.md`
 copy/append steps, the `claims/*.json` stubs, and every agent-authored slice artifact in the

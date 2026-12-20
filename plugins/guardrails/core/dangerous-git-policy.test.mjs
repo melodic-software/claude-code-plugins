@@ -20,6 +20,7 @@ import {
   parseTeamYamlDenyOnCrash,
   parseTeamYamlUnpinnedLease,
 } from "./dangerous-git-policy.mjs";
+import { localSourcePath } from "./dangerous-git-rules.mjs";
 import {
   decodeAnsiC,
   envSSplit,
@@ -909,5 +910,52 @@ describe("real git repositories and standalone CLI", () => {
       allow: "push-delete",
     });
     assert.equal(allowed.decision, "allow");
+  });
+
+  test("decodes percent-encoded file:// URLs without altering plain local paths", () => {
+    assert.equal(localSourcePath("file:///tmp/my%20clone", ""), "/tmp/my clone");
+    assert.equal(localSourcePath("file://localhost/tmp/my%20clone", ""), "/tmp/my clone");
+    assert.equal(localSourcePath("file:///tmp/100%25clone", ""), "/tmp/100%clone");
+    assert.equal(localSourcePath("file:///tmp/caf%C3%A9", ""), "/tmp/café");
+    assert.equal(localSourcePath("file:///tmp/😀", ""), "/tmp/😀");
+    assert.equal(localSourcePath("file:///tmp/😀%20clone", ""), "/tmp/😀 clone");
+    assert.equal(localSourcePath("file:///tmp/%F0%9F%98%80", ""), "/tmp/😀");
+    assert.equal(localSourcePath("file:///tmp/bad%ZZ", ""), "/tmp/bad%ZZ");
+    assert.equal(localSourcePath("file:///tmp/nul%00kept", ""), "/tmp/nul%00kept");
+    assert.equal(localSourcePath("/tmp/my%20clone", ""), "/tmp/my%20clone");
+  });
+
+  test("caps remote probing on git fetch --all to 32 remotes and refuses beyond the cap", () => {
+    const fiftyRemotes = Array.from({ length: 50 }, (_, i) => `r${i + 1}`);
+    const probed = [];
+    const denied = evaluateDangerousGitCommand({
+      command: "git fetch --all",
+      cwd: repoSha1,
+      listRemotes: () => fiftyRemotes,
+      readRemoteUrl: (_loc, name) => {
+        probed.push(name);
+        return "https://github.com/melodic-software/claude-code-plugins.git";
+      },
+      readLocalSourceState: () => "",
+    });
+    assert.equal(denied.decision, "deny");
+    assert.equal(denied.ruleId, "local-partial-source");
+    assert.match(denied.reason, /over 32 remotes/);
+    assert.equal(probed.length, 32);
+
+    const exact32 = fiftyRemotes.slice(0, 32);
+    probed.length = 0;
+    const ok32 = evaluateDangerousGitCommand({
+      command: "git fetch --all",
+      cwd: repoSha1,
+      listRemotes: () => exact32,
+      readRemoteUrl: (_loc, name) => {
+        probed.push(name);
+        return "https://github.com/melodic-software/claude-code-plugins.git";
+      },
+      readLocalSourceState: () => "",
+    });
+    assert.equal(ok32.decision, "allow");
+    assert.equal(probed.length, 32);
   });
 });

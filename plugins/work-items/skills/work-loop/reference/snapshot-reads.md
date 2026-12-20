@@ -10,8 +10,8 @@ when the reads behind it were complete.
   tracker seam's `CONTRACT.md`, "JSON output contract").
 - **Open items**: the seam's `list-items --state open`. Its envelope carries `truncated` the same
   way; each adapter decides it exactly, by reading one item past `limits.list_items_max` where the
-  provider allows, so a backlog of exactly the ceiling is complete. Never pass a
-  provider-specific flag such as `--limit` here.
+  provider allows, so a backlog of exactly the ceiling is complete, omitting
+  provider-specific flags such as `--limit` here.
 - **Cordoned milestones**: the forge's contents read of the admission rules file
   ([mode-drain.md](mode-drain.md), "Cordoned items"), in drain mode and only when a retained row
   carries a `milestone`. An absent file is a complete read with no names.

@@ -14,6 +14,7 @@ if ! command -v jq >/dev/null 2>&1; then
   echo "SKIP: jq not installed" >&2
   exit 0
 fi
+unset HOOK_COVERAGE_MANAGED_JSON
 
 make_machine() {
   local root="$TEST_TMPDIR/$1"
@@ -62,6 +63,7 @@ run() {
   HOOK_COVERAGE_FIXTURE_DIR="$1/project" \
     HOOK_COVERAGE_USER_DIR="$1/user" \
     HOOK_COVERAGE_INSTALLED_JSON="$1/registry.json" \
+    HOOK_COVERAGE_MANAGED_JSON="${HOOK_COVERAGE_MANAGED_JSON:-$1/managed-settings.json}" \
     bash "$SCRIPT" "${@:2}"
 }
 
@@ -292,8 +294,37 @@ assert_contains "case 15: hook enumerated" "$out" "no-registry-hook.sh"
 assert_contains "case 15: inventory complete" "$out" "INVENTORY: complete"
 assert_not_contains "case 15: missing registry not reported" "$out" "installed_plugins.json not found"
 assert_not_contains "case 15: no divergence without a cache path" "$out" "Cache-versus-loaded divergence"
+mkt_catalog "$m/project/mkt" "mkt" "guard" ".//"
+hook_file "$m/project/mkt/hooks/hooks.json" PreToolUse Bash "same-folder-hook.sh"
+assert_contains "case 15: a plugin in the marketplace folder itself is read" "$(run "$m" 2>&1)" "same-folder-hook.sh"
 
-for NET in "marketplace folder" "backslash marketplace folder" "plugin folder" "dotted plugin folder"; do
+m="$(make_machine converted-project)"
+printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
+hook_file "$m/cache/guard/hooks/hooks.json" PreToolUse Bash "project-scope-hook.sh"
+reg "$m" "guard@mkt" "$m/cache/guard" project 'C:\here\project'
+mkdir -p "$m/bin"
+printf '#!/bin/sh\necho C:/here/project\n' >"$m/bin/cygpath"
+chmod +x "$m/bin/cygpath"
+assert_contains "case 15a: on Windows the project is matched in the form the registry holds" \
+  "$(PATH="$(cd "$m/bin" && pwd):$PATH" OSTYPE=msys run "$m" 2>&1)" "project-scope-hook.sh"
+
+for DRIVE in 'c:\here\project' 'd:\here\project'; do
+  m="$(make_machine "converted-project-${DRIVE:0:1}")"
+  printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
+  hook_file "$m/cache/guard/hooks/hooks.json" PreToolUse Bash "project-scope-hook.sh"
+  reg "$m" "guard@mkt" "$m/cache/guard" project "$DRIVE"
+  mkdir -p "$m/bin"
+  printf '#!/bin/sh\necho C:/here/project\n' >"$m/bin/cygpath"
+  chmod +x "$m/bin/cygpath"
+  out="$(PATH="$(cd "$m/bin" && pwd):$PATH" OSTYPE=msys run "$m" 2>&1)"
+  if [[ "$DRIVE" == c* ]]; then
+    assert_contains "case 15a: the drive letter's case does not matter" "$out" "project-scope-hook.sh"
+  else
+    assert_not_contains "case 15a: another drive does not match" "$out" "project-scope-hook.sh"
+  fi
+done
+
+for NET in "marketplace folder" "backslash marketplace folder" "plugin folder" "dotted plugin folder" "slash-only marketplace folder" "slash-only plugin folder"; do
   m="$(make_machine "mkt-network-${NET// /-}")"
   printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
   source_dir="./plugins/guard"
@@ -304,9 +335,14 @@ for NET in "marketplace folder" "backslash marketplace folder" "plugin folder" "
       [[ "$NET" == plugin* ]] || source_dir="././$source_dir"
       ;;
     back*) settings_mkt "$m" "mkt" "\\\\host\\files\\mkt" ;;
+    *-only\ market*) MSYS2_ARG_CONV_EXCL='*' settings_mkt "$m" "mkt" "//" ;;
+    *-only*)
+      settings_mkt "$m" "mkt" "$m/mkt"
+      source_dir="//"
+      ;;
     *) settings_mkt "$m" "mkt" "//$m/mkt" ;;
   esac
-  mkt_catalog "$m/mkt" "mkt" "guard" "$source_dir"
+  MSYS2_ARG_CONV_EXCL='*' mkt_catalog "$m/mkt" "mkt" "guard" "$source_dir"
   hook_file "$m/mkt/plugins/guard/hooks/hooks.json" PreToolUse Bash "network-hook.sh"
   hook_file "$m/cache/guard/hooks/hooks.json" PreToolUse Bash "cached-hook.sh"
   reg "$m" "guard@mkt" "$m/cache/guard"
@@ -317,6 +353,54 @@ for NET in "marketplace folder" "backslash marketplace folder" "plugin folder" "
   assert_eq "case 15b: no hook is listed from it: $NET" "0" "$(json_field "$out" '.hooks | length')"
   assert_contains "case 15b: the unread list says why: $NET" "$(json_field "$out" '.unreadable[0]')" "network path, so it was not checked"
 done
+
+if [[ -d "/proc/self/root$TEST_TMPDIR" ]]; then
+  for WHERE in marketplace plugin hooks; do
+    m="$(make_machine "mkt-windows-network-$WHERE")"
+    printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
+    mkt_path="$m/mkt" source_dir="./plugins/guard"
+    hook_file "$m/mkt/plugins/guard/own/h.json" PreToolUse Bash "own-hook.sh"
+    mkdir -p "$m/mkt/plugins/guard/.claude-plugin"
+    hooks_path="./own/h.json"
+    up="$(printf '%s' "$m/mkt/plugins/guard" | sed 's|/[^/]*|../|g')"
+    case "$WHERE" in
+      marketplace) mkt_path="/proc/self/root$m/mkt" ;;
+      plugin) source_dir="$up../proc/self/root$m/mkt/plugins/guard" ;;
+      *) hooks_path="${up}proc/self/root$m/mkt/plugins/guard/own/h.json" ;;
+    esac
+    settings_mkt "$m" "mkt" "$mkt_path"
+    mkt_catalog "$m/mkt" "mkt" "guard" "$source_dir"
+    jq -n --arg h "$hooks_path" '{name: "guard", hooks: $h}' >"$m/mkt/plugins/guard/.claude-plugin/plugin.json"
+    for OS in msys linux-gnu darwin24; do
+      rc=0
+      out=$(OSTYPE="$OS" run "$m" --json 2>&1) || rc=$?
+      listed="$(json_field "$out" '[.hooks[].command] | join(" ")')"
+      if [[ "$OS" != darwin* ]]; then
+        assert_exit "case 15c: a $WHERE path through /proc/self/root leaves the inventory partial: $OS" 1 "$rc"
+        assert_eq "case 15c: and its hooks are not listed: $WHERE: $OS" "" "$listed"
+        assert_contains "case 15c: the unread list says why: $WHERE: $OS" "$(json_field "$out" '.unreadable[0]')" "not checked"
+      else
+        assert_exit "case 15c: the same $WHERE path is checked elsewhere" 0 "$rc"
+        assert_eq "case 15c: and its hook is listed: $WHERE" "own-hook.sh" "$listed"
+      fi
+    done
+  done
+fi
+
+m="$(make_machine mkt-root)"
+printf '{"enabledPlugins":{"guard@mkt":true,"base@top":true}}\n' >"$m/project/.claude/settings.json"
+settings_mkt "$m" "mkt" "$m/mkt"
+MSYS2_ARG_CONV_EXCL='*' settings_mkt "$m" "top" "/"
+MSYS2_ARG_CONV_EXCL='*' mkt_catalog "$m/mkt" "mkt" "guard" "/"
+trace="$(HOOK_COVERAGE_FIXTURE_DIR="$m/project" HOOK_COVERAGE_USER_DIR="$m/user" HOOK_COVERAGE_INSTALLED_JSON="$m/none.json" \
+  bash -x "$SCRIPT" --json 2>&1)" || true
+assert_contains "case 15d: a plugin folder of / is looked up" "$trace" "-f /.claude-plugin/plugin.json"
+assert_contains "case 15d: so is a marketplace folder of /" "$trace" "-f /.claude-plugin/marketplace.json"
+assert_not_contains "case 15d: with one slash" "$trace" "-f //"
+trace="$(HOOK_COVERAGE_FIXTURE_DIR=/ HOOK_COVERAGE_USER_DIR="$m/user" HOOK_COVERAGE_INSTALLED_JSON="$m/none.json" \
+  bash -x "$SCRIPT" --json 2>&1)" || true
+assert_contains "case 15d: the settings of a project at / are looked up" "$trace" "-f /.claude/settings.json"
+assert_not_contains "case 15d: with one slash too" "$trace" "-f //"
 
 m="$(make_machine mkt-known)"
 printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
@@ -425,5 +509,93 @@ assert_eq "case 22: the placeholder command is emitted byte for byte" \
 assert_not_contains "case 22: no MSYS-injected interpreter prefix" "$out" "Program Files"
 assert_eq "case 22: the emitted document carries no carriage return" \
   "0" "$(printf '%s' "$out" | tr -dc '\r' | wc -c | tr -d ' ')"
+
+m="$(make_machine table-controls)"
+jq -n '{enabledPlugins:{"gone\u001b[2J@mkt":true},
+  hooks:{PreToolUse:[{matcher:"Wr\u009bite",hooks:[{type:"command",command:"run\u001b]0;title\u0007.sh\rhidden"}]}]}}' \
+  >"$m/project/.claude/settings.json"
+rc=0
+out=$(run "$m" 2>&1) || rc=$?
+assert_exit "case 23: an unresolved plugin still leaves the inventory partial" 1 "$rc"
+assert_eq "case 23: the table prints no control character but the line ends" "0" \
+  "$(printf '%s' "$out" | LC_ALL=C tr -d '\n' | LC_ALL=C tr -dc '\000-\037\177' | wc -c | tr -d ' ')"
+assert_not_contains "case 23: the table prints no C1 control character" "$out" $'\302\233'
+assert_contains "case 23: a control character in a command shows as a question mark" "$out" "run?]0;title?.sh hidden"
+assert_contains "case 23: a C1 control character in a matcher shows as a question mark" "$out" "Wr?ite"
+assert_contains "case 23: a control character in a plugin name shows as a question mark" "$out" "gone?[2J@mkt"
+out=$(run "$m" --json 2>&1) || true
+assert_eq "case 23: --json keeps the command's own characters" $'run\e]0;title\a.sh hidden' "$(json_field "$out" '.hooks[0].command')"
+
+m="$(make_machine table-format-chars)"
+jq -n '{hooks:{PreToolUse:[{matcher:"Ed\u202eit",hooks:[{type:"command",command:"fmt\u200bcmd\ufeff.sh"}]}]}}' \
+  >"$m/project/.claude/settings.json"
+rc=0
+out=$(run "$m" 2>&1) || rc=$?
+assert_exit "case 24: exit 0" 0 "$rc"
+assert_not_contains "case 24: the table prints no right-to-left override" "$out" $'\342\200\256'
+assert_not_contains "case 24: the table prints no zero-width space" "$out" $'\342\200\213'
+assert_contains "case 24: a format character in a matcher shows as a question mark" "$out" "Ed?it"
+assert_contains "case 24: format characters in a command show as question marks" "$out" "fmt?cmd?.sh"
+
+m="$(make_machine table-jq-fails)"
+hook_file "$m/project/.claude/settings.json" PreToolUse Bash plain.sh
+rc=0
+out=$(run "$m" 2>&1) || rc=$?
+assert_exit "case 25: the inventory is complete when the table prints" 0 "$rc"
+stub="$m/bin"
+mkdir -p "$stub"
+# shellcheck disable=SC2016  # the stub's own script text; its expansions run inside the stub
+printf '#!/usr/bin/env bash\n[[ "${1:-}" == -Rr ]] && exit 1\nexec %q "$@"\n' "$(command -v jq)" >"$stub/jq"
+chmod +x "$stub/jq"
+rc=0
+stub_path="$stub"
+if command -v cygpath >/dev/null 2>&1; then stub_path="$(cygpath -u "$stub")"; fi
+out=$(PATH="$stub_path:$PATH" run "$m" 2>&1) || rc=$?
+assert_exit "case 25: a failed table exits fatal" 2 "$rc"
+assert_not_contains "case 25: a failed table does not report complete" "$out" "INVENTORY: complete"
+assert_contains "case 25: a failed table says so" "$out" "ERROR: the hook inventory table could not be printed"
+
+m="$(make_machine table-managed)"
+hook_file "$m/project/.claude/settings.json" PreToolUse Bash plain.sh
+printf '{}\n' >"$m/managed-settings.json"
+rc=0
+out=$(run "$m" 2>&1) || rc=$?
+assert_exit "case 26: a complete table with managed settings present exits 0" 0 "$rc"
+assert_contains "case 26: the inventory is declared complete" "$out" "INVENTORY: complete"
+assert_not_contains "case 26: no error is reported" "$out" "ERROR:"
+assert_not_contains "case 26: the managed file is read, so no managed caveat prints" "$out" "Managed caveat"
+
+m="$(make_machine table-reader-closes)"
+jq -n '{hooks:{PreToolUse:[range(0; 3000) | {matcher:"Bash",hooks:[{type:"command",command:("long-command-" * 8 + (. | tostring) + ".sh")}]}]}}' \
+  >"$m/project/.claude/settings.json"
+assert_eq "case 28: the table is far larger than a pipe buffer, so the reader stops it early" "1" \
+  "$(($(run "$m" 2>/dev/null | wc -c) > 262144))"
+run "$m" 2>/dev/null | head -n 1 >/dev/null
+rc=${PIPESTATUS[0]}
+assert_exit "case 28: a reader that stops early leaves the complete exit code" 0 "$rc"
+(
+  trap '' PIPE
+  run "$m" 2>/dev/null
+) | head -n 1 >/dev/null
+rc=${PIPESTATUS[0]}
+assert_exit "case 28: an early reader still leaves the complete exit code when SIGPIPE is ignored" 0 "$rc"
+
+m="$(make_machine table-build-crash)"
+hook_file "$m/project/.claude/settings.json" PreToolUse Bash plain.sh
+crash_env="$m/crash-env.sh"
+# shellcheck disable=SC2016  # the stub's own script text; its expansions run inside the stub
+printf '%s\n' 'printf() { [[ "${1:-}" == "  %-28s %-22s %-12s %s\n" ]] && exit 3; builtin printf "$@"; }' >"$crash_env"
+rc=0
+out=$(BASH_ENV="$crash_env" run "$m" 2>&1) || rc=$?
+assert_exit "case 29: a crash while building the table exits fatal" 2 "$rc"
+assert_not_contains "case 29: a cut-off table does not report complete" "$out" "INVENTORY: complete"
+assert_contains "case 29: a cut-off table says so" "$out" "ERROR: the hook inventory table could not be printed"
+
+m="$(make_machine table-managed-absent)"
+hook_file "$m/project/.claude/settings.json" PreToolUse Bash plain.sh
+rc=0
+out=$(run "$m" 2>&1) || rc=$?
+assert_exit "case 30: a complete table without managed settings exits 0" 0 "$rc"
+assert_contains "case 30: the managed caveat prints when no managed file is read" "$out" "Managed caveat: Managed-settings JSON not present at $m/managed-settings.json"
 
 report_and_exit

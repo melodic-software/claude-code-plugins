@@ -16,7 +16,7 @@ from pathlib import Path
 import babysit_lease as leases
 from babysit_gh import parse_repo_number
 from babysit_state import resolve_state_dir, state_lock
-from babysit_util import configure_stdio, run_command
+from babysit_util import CommandOptions, configure_stdio, run_command
 
 WORKTREE_RE = re.compile(r"^(?P<owner>.+?)__(?P<repo>.+?)__pr-(?P<number>\d+)$")
 ALLOWED_EXECUTABLES = ("git", "gh")
@@ -57,9 +57,11 @@ def run(
 ) -> subprocess.CompletedProcess[str]:
     return run_command(
         argv,
-        allowed_executables=ALLOWED_EXECUTABLES,
-        check=check,
-        env_overrides=env_overrides,
+        CommandOptions(
+            allowed_executables=ALLOWED_EXECUTABLES,
+            check=check,
+            env_overrides=env_overrides,
+        ),
     )
 
 

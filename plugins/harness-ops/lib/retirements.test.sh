@@ -93,6 +93,30 @@ else
 fi
 assert_eq "the OTEL store is not a leftover" "{}" "$(cat "$ROOT/.claude/observability/otel/cc-logs.json")"
 
+PDATA="$TEST_TMPDIR/plugin-data"
+mkdir -p "$PDATA/hook-failure-audit" "$PDATA/keep"
+printf '#!/usr/bin/env bash\n' >"$PDATA/hook-telemetry-sink.sh"
+printf 'ok\n' >"$PDATA/keep/ok.txt"
+OUT="$(bash "$HELPER" --manifest "$MANIFEST" --root "$ROOT" --plugin-data "$PDATA" 2>/dev/null)"
+RC=$?
+assert_eq "plugin-data leftovers r010/r011 exit 1" 1 "$RC"
+assert_eq "r010 dir and r011 file reported" \
+  "harness-ops-r010 dir active|harness-ops-r011 file active" \
+  "$(awk -F'\t' '{ printf "%s%s %s %s", (NR > 1 ? "|" : ""), $1, $2, $5 }' <<<"$OUT")"
+OUT="$(bash "$HELPER" --manifest "$MANIFEST" --root "$ROOT" --plugin-data "$PDATA" --clean harness-ops-r010 2>/dev/null)"
+RC=$?
+assert_eq "r010 clean without --apply is refused" 2 "$RC"
+for id in harness-ops-r010 harness-ops-r011; do
+  OUT="$(bash "$HELPER" --manifest "$MANIFEST" --root "$ROOT" --plugin-data "$PDATA" --clean "$id" --apply 2>/dev/null)"
+  RC=$?
+  assert_eq "$id clean with --apply exits 0" 0 "$RC"
+done
+if [[ ! -e "$PDATA/hook-failure-audit" && ! -e "$PDATA/hook-telemetry-sink.sh" && -f "$PDATA/keep/ok.txt" ]]; then
+  pass "r010/r011 removed and sibling keep preserved"
+else
+  fail "r010/r011 removed and sibling keep preserved" "unexpected state"
+fi
+
 if [[ "$FAILED" -eq 0 ]]; then
   printf '\nAll %d checks passed.\n' "$COUNT"
   exit 0

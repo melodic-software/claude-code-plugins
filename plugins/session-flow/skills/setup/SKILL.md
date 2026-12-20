@@ -82,6 +82,11 @@ and note that re-enabling restores the FAIL semantics.
    watched folder exists, WARN naming each missing one (the scan skips a missing folder, so files
    written there go unreported), INFO when the value is empty (the home folder is scanned). Nothing
    is written.
+9. **Retired conventions**, when this plugin ships `retirements.yaml`: run
+   `bash "${CLAUDE_PLUGIN_ROOT}/lib/check-retirements.sh" --manifest "${CLAUDE_PLUGIN_ROOT}/retirements.yaml"`.
+   Exit 0 → PASS. Exit 1 → one finding per TSV row: `migrate` is FAIL, `delete`/`remove-line`
+   WARN, `report-only` INFO; remediation is `apply`. Exit 2 → FAIL, never silent. Bash unavailable
+   → report the step UNKNOWN with remediation, never green.
 
 ## `apply` (writes `docs/conventions/session-flow.yaml` only)
 
@@ -126,6 +131,12 @@ and note that re-enabling restores the FAIL semantics.
 4. **Diff, convention-home offer and verify.** Follow `${CLAUDE_PLUGIN_ROOT}/reference/setup-apply.md` from "A file that would
    change" through "Verify", with `<file>` = `docs/conventions/session-flow.yaml` and `<apply-script>` =
    `"${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs"`.
+5. **Retired-convention cleanup.** After normal convergence, re-run detection; per finding,
+   individually gated: `delete`/`remove-line` → show the operator what would go, confirm, then
+   `--clean <id>` (adding `--apply` for machine-scope records), report what was removed; `migrate`
+   → carry content per the record's `successor`, confirm, then `--clean <id> --i-migrated`. Re-run
+   detection last and report the final state. Repeated declines route to the finding-suppression
+   convention, never a new consumer-side file.
 
 ## Remediation guidance (printed by `check`; the operator applies it)
 

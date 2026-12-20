@@ -38,7 +38,7 @@ Four beats, in order. The two **mechanical** beats reuse existing machinery verb
    observation where no lane will pick it up. Reopen the closed item (or open a fresh active item
    that links it) so the problem re-enters the queue. Where the consuming repo keeps a rejected-concept
    ledger
-   (`docs/out-of-scope/`), the same step's ledger check applies. Do not re-file a settled rejection.
+   (`docs/out-of-scope/`), apply the same step's ledger check and skip any settled rejection.
 
 2. **Categorize (model judgment).** Classify bug vs enhancement first, since it steers everything
    downstream, then the type (triage sets priority when it admits the item), following triage's classification rule

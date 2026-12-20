@@ -186,6 +186,7 @@ import re
 import shutil
 import subprocess
 import sys
+from dataclasses import dataclass
 from glob import escape as glob_escape
 from pathlib import Path, PurePath
 from typing import Any, FrozenSet, List, Optional, Set, cast
@@ -1126,7 +1127,32 @@ def sibling_plugins(eval_dir: str) -> List[str]:
     return sorted(found)
 
 
-def check_plugins(case_dir, root, eval_dir, value, case, path, findings):
+@dataclass(frozen=True)
+class SuiteContext:
+    eval_dir: str
+    containment: Optional[str]
+    references: Optional[str]
+    findings: List[Any]
+    js_jobs: List[Any]
+
+
+@dataclass(frozen=True)
+class CasePromptData:
+    prompt: str
+    prompt_file: str
+    tags: Any
+    tag_sources: List[Any]
+
+
+@dataclass(frozen=True)
+class RegexField:
+    name: str
+    field: str
+    pattern: Any
+    flags: str = ""
+
+
+def check_plugins(case_dir, suite: SuiteContext, value, case, path):
     """FAIL a `plugins` entry the binary refuses at load: one outside the
     containment root that is not a sibling plugin (sibling_plugin), or one
     inside the eval directory or covering the case that is neither the root
@@ -1138,17 +1164,17 @@ def check_plugins(case_dir, root, eval_dir, value, case, path, findings):
     refuses only entries under the eval directory that do not sit in their
     own case subdirectory (as of 2026-11-29); recheck when the CLI's
     containment-root message changes."""
-    if not isinstance(value, list):
+    if not isinstance(value, list) or suite.containment is None:
         return
-    real_root = Path(root).resolve()
+    real_root = Path(suite.containment).resolve()
     real_case = Path(case_dir).resolve()
-    real_eval = Path(eval_dir).resolve()
+    real_eval = Path(suite.eval_dir).resolve()
     for entry in value:
         if not isinstance(entry, str):
             continue
         target = (Path(case_dir) / entry).resolve()
         if not _within(real_root, target):
-            if sibling_plugin(sibling_root(eval_dir), case_dir, entry):
+            if sibling_plugin(sibling_root(suite.eval_dir), case_dir, entry):
                 continue
             message = (
                 "it resolves outside the plugin under evaluation, and outside it "
@@ -1175,7 +1201,7 @@ def check_plugins(case_dir, root, eval_dir, value, case, path, findings):
                 "a second plugin must sit in a subdirectory of the case's own "
                 "directory when it lies inside the eval directory or covers the case"
             )
-        findings.append(
+        suite.findings.append(
             Finding(
                 "FAIL",
                 case,
@@ -1270,14 +1296,14 @@ def check_history_chain(case_dir, case, history_file, findings):
     )
 
 
-def check_skill_bash(plugin_root, fields, prompt, tags, case, home, findings):
+def check_skill_bash(plugin_root, fields, prompt_data: CasePromptData, case, findings):
     """WARN when a named skill's pre-computed context line has no Bash grant."""
-    value, path = fields.get("allowed_tools", ([], home))
+    value, path = fields.get("allowed_tools", ([], prompt_data.prompt_file))
     if isinstance(value, list) and any(
         str(tool).split("(", 1)[0].strip() == "Bash" for tool in value
     ):
         return
-    for skill in skills_named(prompt, tags):
+    for skill in skills_named(prompt_data.prompt, prompt_data.tags):
         skill_md = str(Path(plugin_root) / "skills" / skill / "SKILL.md")
         try:
             text = read_text(skill_md)
@@ -1393,8 +1419,10 @@ def check_covers(
             )
 
 
-def check_references(root, prompt, prompt_file, tag_sources, graders, case, findings):
-    for ref in case_skills.references(prompt, prompt_file, tag_sources, ()):
+def check_references(root, prompt_data: CasePromptData, graders, case, findings):
+    for ref in case_skills.references(
+        prompt_data.prompt, prompt_data.prompt_file, prompt_data.tag_sources, ()
+    ):
         if ref.form != "literal":
             continue
         missing = missing_reference(root, ref.kind, ref.plugin, ref.name, ref.prefix)
@@ -1414,7 +1442,7 @@ def check_references(root, prompt, prompt_file, tag_sources, graders, case, find
         findings.append(Finding("FAIL", case, ref.file, message))
     for grader in graders:
         name = grader[0]
-        for ref in case_skills.references("", prompt_file, (), (grader,)):
+        for ref in case_skills.references("", prompt_data.prompt_file, (), (grader,)):
             if ref.form != "literal":
                 continue
             missing = missing_reference(
@@ -1546,15 +1574,17 @@ def check_grader_syntax(case, path, name, options, findings):
         check_js_syntax(
             case,
             path,
-            name,
-            "pattern",
-            options.get("pattern"),
+            RegexField(
+                name, "pattern", options.get("pattern"), options.get("flags") or ""
+            ),
             findings,
-            options.get("flags") or "",
         )
     elif kind == "tool_used":
         check_js_syntax(
-            case, path, name, "input_match", options.get("input_match"), findings
+            case,
+            path,
+            RegexField(name, "input_match", options.get("input_match")),
+            findings,
         )
     elif kind == "tool_order":
         for side in ("before", "after"):
@@ -1563,9 +1593,7 @@ def check_grader_syntax(case, path, name, options, findings):
                 check_js_syntax(
                     case,
                     path,
-                    name,
-                    "%s input_match" % side,
-                    spec.get("input_match"),
+                    RegexField(name, "%s input_match" % side, spec.get("input_match")),
                     findings,
                 )
 
@@ -1689,18 +1717,20 @@ def python_only_tokens(pattern, flags=""):
     return tokens
 
 
-def check_js_syntax(case, path, name, field, pattern, findings, flags=""):
+def check_js_syntax(case, path, target: RegexField, findings):
     """FAIL each Python-only token a pattern uses: JavaScript rejects or misreads it."""
-    if not isinstance(pattern, str):
+    if not isinstance(target.pattern, str):
         return
-    for token in python_only_tokens(pattern, flags if isinstance(flags, str) else ""):
+    flags = target.flags if isinstance(target.flags, str) else ""
+    for token in python_only_tokens(target.pattern, flags):
         findings.append(
             Finding(
                 "FAIL",
                 case,
                 path,
                 'grader "%s" %s uses Python-only syntax %s; JavaScript, which '
-                "runs it, rejects it or reads it differently" % (name, field, token),
+                "runs it, rejects it or reads it differently"
+                % (target.name, target.field, token),
             )
         )
 
@@ -2136,7 +2166,8 @@ def load_samples(case_dir, case, findings):
     return loaded
 
 
-def run_samples(case, path, kind, options, data, findings):
+def run_samples(case, path, options, data, findings):
+    kind = options["type"]
     for key in SAMPLE_KEYS:
         if not data.get(key):
             findings.append(
@@ -2216,7 +2247,7 @@ def check_samples(case, graders, samples, findings):
                 )
             )
             continue
-        run_samples(case, path, kind, options, data, findings)
+        run_samples(case, path, options, data, findings)
     for name in sorted(set(samples) - names):
         findings.append(
             Finding(
@@ -2229,15 +2260,12 @@ def check_samples(case, graders, samples, findings):
         )
 
 
-def analyze_case(
-    case_dir: str,
-    case: str,
-    findings: List[Any],
-    eval_dir: str,
-    containment: Optional[str],
-    references: Optional[str],
-    js_jobs_out: List[Any],
-) -> None:
+def analyze_case(case_dir: str, case: str, suite: SuiteContext) -> None:
+    findings = suite.findings
+    eval_dir = suite.eval_dir
+    containment = suite.containment
+    references = suite.references
+    js_jobs_out = suite.js_jobs
     plugin_root = str(Path(eval_dir).parent)
     fields = {}
     tags = None
@@ -2341,26 +2369,23 @@ def analyze_case(
                     tag_sources.append((prompt_tags, "prompt.md"))
                     tags = prompt_tags + (tags if isinstance(tags, list) else [])
 
+    prompt_file = "prompt.md" if prompt_path.is_file() else "case.yaml"
+    prompt_data = CasePromptData(prompt, prompt_file, tags, tag_sources)
     if not unread:
-        prompt_file = "prompt.md" if prompt_path.is_file() else "case.yaml"
         check_identity(identity, prompt, prompt_file, case, findings)
     check_bounds(fields, case, findings)
     can_write = check_tools(fields, case, findings)
     if plugin_root is not None:
-        home = "prompt.md" if prompt_path.is_file() else "case.yaml"
-        check_skill_bash(plugin_root, fields, prompt, tags, case, home, findings)
+        check_skill_bash(plugin_root, fields, prompt_data, case, findings)
     plugins = case_plugins(yaml_data, prompt_fm)
     if containment is not None and plugins is not None:
         value, path = plugins
-        check_plugins(case_dir, containment, eval_dir, value, case, path, findings)
+        check_plugins(case_dir, suite, value, case, path)
 
     graders = collect_graders(case_dir, case, yaml_data, findings)
     check_covers(case_dir, eval_dir, references, case, findings)
     if references is not None:
-        prompt_file = "prompt.md" if prompt_path.is_file() else "case.yaml"
-        check_references(
-            references, prompt, prompt_file, tag_sources, graders, case, findings
-        )
+        check_references(references, prompt_data, graders, case, findings)
     if not graders:
         findings.append(
             Finding(
@@ -2436,9 +2461,16 @@ def validate(eval_dir):
     root = containment_root(eval_dir)
     references = plugins_root(eval_dir)
     jobs = []
+    suite = SuiteContext(
+        eval_dir=eval_dir,
+        containment=root,
+        references=references,
+        findings=findings,
+        js_jobs=jobs,
+    )
     for case_dir in cases:
         case = Path(case_dir).relative_to(eval_dir).as_posix()
-        analyze_case(case_dir, case, findings, eval_dir, root, references, jobs)
+        analyze_case(case_dir, case, suite)
     check_js_engine(jobs, findings)
 
     findings.sort(key=Finding.sort_key)

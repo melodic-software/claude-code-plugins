@@ -176,14 +176,15 @@ export function densificationCoverage({ windows, promotedTimestampsSec, visualGa
 }
 
 /**
- * Session names that `visual-gaps.md` logs as talking-head-only. A row is a table line with one
- * first cell `talking-head-only` and a second cell equal to the session name from
- * `research/claim-inventory.md` (case-insensitive), e.g. `| talking-head-only | Closing | webcam only |`.
+ * Session names declared in `visual-gaps.md` under a given gap-row class. A row is a table line
+ * whose first cell equals `gapKind` and whose second cell equals the session name from
+ * `research/claim-inventory.md` (case-insensitive).
  *
  * @param {string} visualGapsBody
+ * @param {'talking-head-only'|'single-visual-session'} gapKind
  * @returns {Set<string>}
  */
-export function parseTalkingHeadOnlySessions(visualGapsBody) {
+function parseSessionGapRows(visualGapsBody, gapKind) {
   const names = new Set();
   for (const line of visualGapsBody.split("\n")) {
     if (!line.trimStart().startsWith("|")) continue;
@@ -192,9 +193,33 @@ export function parseTalkingHeadOnlySessions(visualGapsBody) {
       .slice(1)
       .split("|")
       .map((c) => c.trim().toLowerCase());
-    if (kind === "talking-head-only" && session) names.add(session);
+    if (kind === gapKind && session) names.add(session);
   }
   return names;
+}
+
+/**
+ * Session names that `visual-gaps.md` logs as talking-head-only. A row is a table line with one
+ * first cell `talking-head-only` and a second cell equal to the session name from
+ * `research/claim-inventory.md` (case-insensitive), e.g. `| talking-head-only | Closing | webcam only |`.
+ *
+ * @param {string} visualGapsBody
+ * @returns {Set<string>}
+ */
+export function parseTalkingHeadOnlySessions(visualGapsBody) {
+  return parseSessionGapRows(visualGapsBody, "talking-head-only");
+}
+
+/**
+ * Session names that `visual-gaps.md` logs as single-visual-session (chapters that legitimately
+ * display only one visual, satisfying `session-synthesis-depth` once that visual is promoted
+ * without loosening `talking-head-only` or zero-frame rejection).
+ *
+ * @param {string} visualGapsBody
+ * @returns {Set<string>}
+ */
+export function parseSingleVisualSessions(visualGapsBody) {
+  return parseSessionGapRows(visualGapsBody, "single-visual-session");
 }
 
 /**
@@ -369,13 +394,19 @@ function pushSessionCoverageChecks(checks, slice) {
   });
 
   const talkingHeadOnly = parseTalkingHeadOnlySessions(visualGapsBody);
+  const singleVisual = parseSingleVisualSessions(visualGapsBody);
   const sessionFrameCounts = sessions.map((session) => {
+    const key = session.name.trim().toLowerCase();
     const end = session.endSec ?? Number.POSITIVE_INFINITY;
-    const gapLogged = talkingHeadOnly.has(session.name.trim().toLowerCase());
     const promoted = promotedTs.filter((ts) => ts >= session.startSec && ts <= end).length;
+    const talkingHeadLogged = talkingHeadOnly.has(key);
+    const singleVisualSatisfied = singleVisual.has(key) && promoted >= 1;
     return {
       name: session.name,
-      frameCount: gapLogged ? Math.max(promoted, floors.minPerSession) : promoted,
+      frameCount:
+        talkingHeadLogged || singleVisualSatisfied
+          ? Math.max(promoted, floors.minPerSession)
+          : promoted,
     };
   });
 

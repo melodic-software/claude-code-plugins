@@ -479,7 +479,14 @@ export async function check(
             !drawing ||
             lasso(graph, { seq: counterexample, loop: undefined }, spec.variables, find)
           )
-            addPast(graph, counterexample, spec.variables, rule, past, excludes, find);
+            addPast(graph, {
+              counterexample,
+              names: spec.variables,
+              rule,
+              past,
+              excludes,
+              find,
+            });
         }
         const properties = propertiesWith((trace) => lasso(graph, trace, spec.variables, find));
         return {

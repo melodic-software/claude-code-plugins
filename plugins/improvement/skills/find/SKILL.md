@@ -53,8 +53,10 @@ Parse `$ARGUMENTS` and the invoking prompt for six independent narrowings; each 
   range `1` to `10`, both interactive and unattended) and dispatches every enabled Stage 2 skill
   eligible for the current mode and target scope. Default: at most `K` total Stage 2 subagents.
 - **Repositories.** One repository by default (an explicit repo path, else the current repo).
-  Multi-repo target forms (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`, or words)
-  resolve, fan out, and merge per
+  Multi-repo target forms (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`,
+  `--sort-by activity`, `--top-active <N>`, or words) resolve, order (using
+  `${CLAUDE_PLUGIN_ROOT}/skills/find/scripts/target-scope-activity.mjs` when `--sort-by activity`
+  or `--top-active <N>` is requested, with shallow-clone fallback), fan out, and merge per
   [`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md); each repo
   runs anchored (delegated skills such as `/architecture:improve` (if enabled) receive
   `--repo <owner/name>`) and joins one ranked list (`${CLAUDE_PLUGIN_ROOT}/skills/find/context/ranking.md`).
@@ -80,6 +82,14 @@ propose candidates:
 | Config / automation outside the codebase | GitHub labels, Actions workflows, synchronizations, branch protections, bot config |
 | Claude Code operational setup | Cloud environments, MCP servers, hooks, permission rules, plugin/skill configuration |
 | Docs / hygiene (delegated only) | Noise, progressive disclosure, AI slop, attribution, docs drift; ranked only when returned by an enabled owning skill |
+| Cross-repo reuse & topology (2+ repos only) | Duplicated configs/workflows/packages, graduation to `shared_owners` (falling back to `standards_repository`), and human-gated topology proposals; omitted on single-repo runs |
+
+**Cross-repo reuse & topology (2+ repositories only).** Activate strictly when two or more
+repositories are in scope; omit completely on single-repo runs with zero extra probes or latency.
+Follow `${CLAUDE_PLUGIN_ROOT}/skills/find/context/cross-repo-topology.md` (one Read of that exact
+path) for presence-gated delegation, the four-way graduation rubric, the seven fail-closed
+visibility and trust-boundary veto gates (including fail-closed `visibility-unknown` veto),
+`topology_boundaries.do_not_merge` enforcement, and `shared_owners` routing.
 
 **The consumer's standards set the bar.** Before ranking, resolve the consumer's standards through
 the "Resolution ladder" section of the plugin's contract binding

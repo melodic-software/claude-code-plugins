@@ -54,9 +54,9 @@ reviewer looks at the frames before anything is posted.
 
 It needs Python 3.12+, `ffmpeg` and `ffprobe`, and `playwright-cli` for
 recording. Its numpy and Pillow are hash-locked in
-`skills/demo-video/requirements.txt`; the SessionStart hook
+`skills/demo-video/requirements.txt`; the async (`"async": true`) SessionStart hook
 (`install_python_deps_enabled`, off by default) can install them into the
-plugin data directory, and a run without them prints the one install
+plugin data directory in the background (needed only when `demo-video` runs, not before turn 1), and a run without them prints the one install
 command. The `demo_*` options in the reference below set the style and the
 layers.
 

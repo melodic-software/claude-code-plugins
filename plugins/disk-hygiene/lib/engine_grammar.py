@@ -59,6 +59,8 @@ from __future__ import annotations
 
 import os
 import re
+from dataclasses import dataclass, field
+from typing import Any
 
 import data_root_state
 
@@ -89,52 +91,26 @@ def inline_plan_path(snapshot: str, tier: str) -> str:
     return os.path.join(os.path.dirname(snapshot), f"plan-{tier}.json")
 
 
+@dataclass(slots=True)
 class Flag:
     """One command-line flag, as the parser declares it and the guard admits it."""
 
-    __slots__ = (
-        "name",
-        "takes_value",
-        "required",
-        "repeatable",
-        "choices",
-        "pattern",
-        "external_check",
-        "requires",
-        "value_type",
-        "metavar",
-        "example",
-        "help",
-    )
+    name: str
+    takes_value: bool = field(default=True, kw_only=True)
+    required: bool = field(default=False, kw_only=True)
+    repeatable: bool = field(default=False, kw_only=True)
+    choices: frozenset[str] | None = field(default=None, kw_only=True)
+    pattern: re.Pattern[str] | None = field(default=None, kw_only=True)
+    external_check: str | None = field(default=None, kw_only=True)
+    requires: str | None = field(default=None, kw_only=True)
+    value_type: str | None = field(default=None, kw_only=True)
+    metavar: str | None = field(default=None, kw_only=True)
+    example: str | None = field(default=None, kw_only=True)
+    help: str | None = field(default=None, kw_only=True)
 
-    def __init__(
-        self,
-        name: str,
-        *,
-        takes_value: bool = True,
-        required: bool = False,
-        repeatable: bool = False,
-        choices: frozenset[str] | None = None,
-        pattern: str | None = None,
-        external_check: str | None = None,
-        requires: str | None = None,
-        value_type: str | None = None,
-        metavar: str | None = None,
-        example: str | None = None,
-        help: str | None = None,
-    ) -> None:
-        self.name = name
-        self.takes_value = takes_value
-        self.required = required
-        self.repeatable = repeatable
-        self.choices = choices
-        self.pattern = re.compile(pattern) if pattern is not None else None
-        self.external_check = external_check
-        self.requires = requires
-        self.value_type = value_type
-        self.metavar = metavar
-        self.example = example
-        self.help = help
+    def __post_init__(self) -> None:
+        if isinstance(self.pattern, str):
+            self.pattern = re.compile(self.pattern)
 
     @property
     def dest(self) -> str:
@@ -181,7 +157,7 @@ def _data_root_flag() -> Flag:
     return Flag(DATA_ROOT_FLAG, external_check=AUTHORIZED_DATA_ROOT)
 
 
-def _file_flag(name: str, **options) -> Flag:
+def _file_flag(name: str, **options: Any) -> Flag:
     return Flag(name, external_check=AUTHORIZED_DATA_ROOT_FILE, **options)
 
 
@@ -212,7 +188,7 @@ SUBCOMMANDS: tuple[Subcommand, ...] = (
             _data_root_flag(),
             Flag(
                 "--max-depth",
-                pattern=r"[1-9][0-9]{0,3}",
+                pattern=re.compile(r"[1-9][0-9]{0,3}"),
                 value_type="int",
                 example="3",
             ),
@@ -250,7 +226,7 @@ SUBCOMMANDS: tuple[Subcommand, ...] = (
             Flag(
                 "--root-child",
                 repeatable=True,
-                pattern=_IMMEDIATE_BASENAME,
+                pattern=re.compile(_IMMEDIATE_BASENAME),
                 requires="--root-children",
                 metavar="NAME",
                 example="Projects",
@@ -345,7 +321,7 @@ SUBCOMMANDS: tuple[Subcommand, ...] = (
             Flag(
                 "--run-id",
                 required=True,
-                pattern=r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}",
+                pattern=re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"),
                 example="run-1",
             ),
             Flag("--findings", example="findings.json"),
@@ -364,7 +340,7 @@ SUBCOMMANDS: tuple[Subcommand, ...] = (
             Flag(
                 "--approval-token",
                 required=True,
-                pattern=r"[0-9a-f]{24}",
+                pattern=re.compile(r"[0-9a-f]{24}"),
                 example="0123456789abcdef01234567",
             ),
             _file_flag("--report", required=True),

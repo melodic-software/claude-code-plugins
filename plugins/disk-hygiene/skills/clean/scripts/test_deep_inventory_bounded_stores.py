@@ -21,14 +21,16 @@ class BoundedStoreTest(TempTree):
     def walk(self, target: Path, stores: list, **budgets: int) -> dict[str, dict]:
         rows = di.inventory_rows(
             target,
-            deep=True,
-            home=self.root / "home",
-            tmp_dir=self.root / "no-tmp",
-            now=NOW,
-            running=set(),
-            claude_dir=None,
-            bounded_stores=stores,
-            **budgets,
+            di.InventoryOptions(
+                deep=True,
+                home=self.root / "home",
+                tmp_dir=self.root / "no-tmp",
+                now=NOW,
+                running=set(),
+                claude_dir=None,
+                bounded_stores=stores,
+                **budgets,
+            ),
         )
         return {r["name"]: r for r in rows}
 
@@ -128,14 +130,16 @@ class BoundedStoreTest(TempTree):
             r["name"]: r
             for r in di.inventory_rows(
                 self.root / "home" / ".claude",
-                deep=False,
-                home=self.root / "home",
-                tmp_dir=self.root / "no-tmp",
-                now=NOW,
-                running=set(),
-                claude_dir=None,
-                bounded_stores=[".claude/projects/*"],
-                store_entry_budget=1,
+                di.InventoryOptions(
+                    deep=False,
+                    home=self.root / "home",
+                    tmp_dir=self.root / "no-tmp",
+                    now=NOW,
+                    running=set(),
+                    claude_dir=None,
+                    bounded_stores=[".claude/projects/*"],
+                    store_entry_budget=1,
+                ),
             )
         }
         coverage = rows[str(slug)]["coverage"]
@@ -152,14 +156,16 @@ class BoundedStoreTest(TempTree):
             r["name"]: r
             for r in di.inventory_rows(
                 self.root,
-                deep=False,
-                home=self.root / "home",
-                tmp_dir=self.root / "no-tmp",
-                now=NOW,
-                running=set(),
-                claude_dir=None,
-                bounded_stores=[".npm"],
-                store_entry_budget=5,
+                di.InventoryOptions(
+                    deep=False,
+                    home=self.root / "home",
+                    tmp_dir=self.root / "no-tmp",
+                    now=NOW,
+                    running=set(),
+                    claude_dir=None,
+                    bounded_stores=[".npm"],
+                    store_entry_budget=5,
+                ),
             )
         }
         npm = rows[str(self.root / "home" / ".npm")]
@@ -176,14 +182,16 @@ class BoundedStoreTest(TempTree):
                     r["name"]: r
                     for r in di.inventory_rows(
                         target,
-                        deep=deep,
-                        home=self.root / "home",
-                        tmp_dir=self.root / "no-tmp",
-                        now=NOW,
-                        running=set(),
-                        claude_dir=None,
-                        skip=frozenset({str(partial)}),
-                        bounded_stores=[".claude/plugins/data/*"],
+                        di.InventoryOptions(
+                            deep=deep,
+                            home=self.root / "home",
+                            tmp_dir=self.root / "no-tmp",
+                            now=NOW,
+                            running=set(),
+                            claude_dir=None,
+                            skip=frozenset({str(partial)}),
+                            bounded_stores=[".claude/plugins/data/*"],
+                        ),
                     )
                 }
                 row = rows[str(store)]
@@ -203,12 +211,14 @@ class BoundedStoreTest(TempTree):
             r["name"]: r
             for r in di.inventory_rows(
                 self.root / "scan",
-                deep=False,
-                home=self.root / "home",
-                tmp_dir=self.root / "no-tmp",
-                now=NOW,
-                running=set(),
-                claude_dir=None,
+                di.InventoryOptions(
+                    deep=False,
+                    home=self.root / "home",
+                    tmp_dir=self.root / "no-tmp",
+                    now=NOW,
+                    running=set(),
+                    claude_dir=None,
+                ),
             )
         }
         self.assertEqual("not-walked", rows[str(locked)]["category"])
@@ -220,13 +230,15 @@ class BoundedStoreTest(TempTree):
         self.write("home/.claude/projects/-definitely-missing-repo-xyz/s.jsonl", "{}")
         rows = di.inventory_rows(
             self.root / "home",
-            deep=True,
-            home=self.root / "home",
-            tmp_dir=self.root / "no-tmp",
-            now=NOW,
-            running=set(),
-            claude_dir=claude,
-            bounded_stores=[".claude/projects/*"],
+            di.InventoryOptions(
+                deep=True,
+                home=self.root / "home",
+                tmp_dir=self.root / "no-tmp",
+                now=NOW,
+                running=set(),
+                claude_dir=claude,
+                bounded_stores=[".claude/projects/*"],
+            ),
         )
         row = {r["name"]: r for r in rows}[str(slug)]
         self.assertEqual(

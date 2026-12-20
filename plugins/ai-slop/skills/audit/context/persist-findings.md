@@ -27,7 +27,7 @@ in `CLAUDE.md` or `.claude/rules`, the file goes to `<repo>/.work/reviews/<branc
 A destination that cannot be resolved follows the contract, and the run reports report-only.
 
 File name: `${TS}-ai-slop.md`, `TS="$(date -u +%Y%m%dT%H%M%SZ)"` (colon-free, Windows-safe).
-Never overwrite: when the path exists, take `-2`, `-3`, the smallest free integer.
+Preserve existing files: when the path exists, take `-2`, `-3`, the smallest free integer.
 
 ## Compose by script, not by hand
 

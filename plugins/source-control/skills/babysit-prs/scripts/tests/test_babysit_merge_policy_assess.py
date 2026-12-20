@@ -795,9 +795,9 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
                 "cells": {c: {"effective": effective} for c in policy.PROMOTABLE_CELLS},
             }
 
-            def run(argv: list[str], **kwargs: Any) -> Any:
+            def run(argv: list[str], options: Any) -> Any:
                 if str(policy.PROMOTION_RESOLVER) not in argv:
-                    return real(argv, **kwargs)
+                    return real(argv, options)
                 argvs.append(argv)
                 return subprocess.CompletedProcess(argv, 0, json.dumps(answer), "")
 

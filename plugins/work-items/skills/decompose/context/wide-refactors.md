@@ -24,4 +24,4 @@ nothing earlier promises green. Batches that can each merge green never take thi
 `/work-items:work` provisions every item's worktree from the default branch and opens its PR
 against the default branch, so items on the integration branch cannot run on that path. They need
 a separate workflow on the shared branch: the operator works it directly, or `/work-items:ship run`
-runs them onto it. Do not change `/work-items:work` to target the integration branch.
+runs them onto it, keeping `/work-items:work` targeted at the default branch.

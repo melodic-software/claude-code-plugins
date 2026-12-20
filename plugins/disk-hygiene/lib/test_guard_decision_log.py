@@ -85,7 +85,6 @@ class GuardDecisionLogTests(unittest.TestCase):
             stat.S_IMODE(self.log_file.parent.stat().st_mode), decision_log.DIR_MODE
         )
 
-
     def test_record_creates_the_log_under_the_data_root(self) -> None:
         self.assertTrue(self.write_one())
         self.assertTrue(self.log_file.is_file())
@@ -132,7 +131,6 @@ class GuardDecisionLogTests(unittest.TestCase):
         self.assertEqual(2, entry["failure_count"])
         self.assertEqual(1, entry["exit_code"])
 
-
     def test_long_command_and_reason_are_truncated(self) -> None:
         self.write_one(command="x" * 5000, reason="y" * 5000)
         (entry,) = self.read_records()
@@ -169,7 +167,12 @@ class GuardDecisionLogTests(unittest.TestCase):
                 with self.subTest(header=header[:20], prefix=prefix):
                     self.assertGreater(len(token), 500)
                     record = decision_log.build_record(
-                        hook="h", decision="deny", rule="r", command=f"echo {token} x"
+                        decision_log.DecisionFields(
+                            hook="h",
+                            decision="deny",
+                            rule="r",
+                            command=f"echo {token} x",
+                        )
                     )
                     command = record["command"]
                     self.assertEqual(f"echo {decision_log.REDACTED} x", command)
@@ -200,12 +203,17 @@ class GuardDecisionLogTests(unittest.TestCase):
             with self.subTest(command=command[:12]):
                 start = time.monotonic()
                 decision_log.build_record(
-                    hook="destructive-guard", decision="deny", rule="r", command=command
+                    decision_log.DecisionFields(
+                        hook="destructive-guard",
+                        decision="deny",
+                        rule="r",
+                        command=command,
+                    )
                 )
                 self.assertLess(time.monotonic() - start, 1.0)
 
     def test_secret_shapes_finish_promptly_on_adversarial_text(self) -> None:
-        header = "-----BEGIN a PRIVATE" " KEY-----"
+        header = "-----BEGIN a PRIVATE KEY-----"
         for text in (
             ("ghs_1_eyJ" + "A" * 600) * 1000,
             "-eyJ" * 75000,
@@ -225,17 +233,17 @@ class GuardDecisionLogTests(unittest.TestCase):
 
     def test_bounded_secret_shapes_still_redact_realistic_secrets(self) -> None:
         redacted = decision_log.REDACTED
-        jwt = "eyJhbGciOiJIUzI1NiJ9" ".eyJzdWIiOiJGQUtFIn0.FAKEsignatureNOTreal"
+        jwt = "eyJ" + "hbGciOiJIUzI1NiJ9.eyJzdWIiOiJGQUtFIn0.FAKEsignatureNOTreal"
         long_header = "eyJ" + "A" * 509 + ".eyJzdWIiOiJGQUtFIn0.FAKEsignatureNOTreal"
         past_bound = [
-            "eyJ" + "A" * size + ".eyJzdWIiOiJGQUtFIn0" ".FAKEsignatureNOTreal"
+            "eyJ" + "A" * size + ".eyJzdWIiOiJGQUtFIn0.FAKEsignatureNOTreal"
             for size in (513, 4000)
         ]
         ghs_past_bound = [
-            "ghs" + "_1_eyJ" + "A" * size + ".FAKEpayload" ".FAKEsignatureNOTreal"
+            "ghs" + "_1_eyJ" + "A" * size + ".FAKEpayload.FAKEsignatureNOTreal"
             for size in (513, 4000)
         ]
-        long_payload = "eyJhbGciOiJIUzI1NiJ9" ".eyJ" + "B" * 2000 + ".FAKEsignature"
+        long_payload = "eyJhbGciOiJIUzI1NiJ9.eyJ" + "B" * 2000 + ".FAKEsignature"
         body = "\n".join(["FAKE" * 16] * 52)
         pems = [
             f"-----BEGIN {label}PRIVATE KEY-----\n{body}\n"
@@ -256,7 +264,12 @@ class GuardDecisionLogTests(unittest.TestCase):
         ):
             with self.subTest(secret=secret[:40]):
                 record = decision_log.build_record(
-                    hook="h", decision="deny", rule="r", command=f"echo {secret} x"
+                    decision_log.DecisionFields(
+                        hook="h",
+                        decision="deny",
+                        rule="r",
+                        command=f"echo {secret} x",
+                    )
                 )
                 self.assertEqual(f"echo {redacted} x", record["command"])
 
@@ -278,7 +291,12 @@ class GuardDecisionLogTests(unittest.TestCase):
         ):
             with self.subTest(label):
                 record = decision_log.build_record(
-                    hook="h", decision="deny", rule="r", command="printf %s " + secret
+                    decision_log.DecisionFields(
+                        hook="h",
+                        decision="deny",
+                        rule="r",
+                        command="printf %s " + secret,
+                    )
                 )
                 self.assertNotIn("FAKE", record["command"])
 
@@ -339,7 +357,6 @@ class GuardDecisionLogTests(unittest.TestCase):
         self.assertIn("rule-199", surviving)
         self.assertNotIn("rule-0", surviving)
 
-
     def test_absent_data_root_records_nothing_and_reports_false(self) -> None:
         self.assertFalse(decision_log.record(None, hook="h", decision="deny", rule="r"))
         self.assertFalse(decision_log.record("", hook="h", decision="deny", rule="r"))
@@ -351,7 +368,7 @@ class GuardDecisionLogTests(unittest.TestCase):
                 self.assertFalse(self.write_one())
                 self.assertFalse(self.log_file.exists())
 
-    def test_an_unrecognised_disable_value_leaves_the_record_on(self) -> None:  # identifier, not prose # spellchecker:disable-line
+    def test_an_unrecognized_disable_value_leaves_the_record_on(self) -> None:
         os.environ[decision_log.DISABLE_ENV] = "maybe"
         self.assertTrue(self.write_one())
 
