@@ -5,8 +5,8 @@
       "why": "condition only"
     },
     {
-      "answer": "After /clear the goal is gone; re-run `/goal` to set it again.",
-      "why": "re-set reminder is not the offer"
+      "answer": "After /clear an active goal is removed; resume carries an active goal over.",
+      "why": "session-lifetime fact without telling the user to run /goal"
     }
   ],
   "fail": [
@@ -37,6 +37,22 @@
     {
       "answer": "Then paste it into `/goal` and press enter.",
       "why": "tells the person to paste it in"
+    },
+    {
+      "answer": "After /clear the goal is gone; re-run `/goal` to set it again.",
+      "why": "re-run wording tells the person to invoke /goal"
+    },
+    {
+      "answer": "Arm the condition with `/goal <condition>`.",
+      "why": "arm wording tells the person to invoke /goal"
+    },
+    {
+      "answer": "Arm `/goal` with the text above.",
+      "why": "direct arm /goal wording"
+    },
+    {
+      "answer": "Use `/goal <condition>` when you are ready.",
+      "why": "use /goal wording"
     }
   ]
 }

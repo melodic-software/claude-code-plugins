@@ -1,6 +1,6 @@
 ---
 name: scoped-implementer
-description: "Scope-fenced implementation worker for a phase the plan's routing table marks `sonnet` (closed scope fence, binary acceptance criteria, no open design decision, no cross-module contract change, no security-surface work), dispatched by /implementation:implement-dispatch with an explicit per-invocation model: executes exactly one brief inside its assigned or self-provisioned worktree, commits and pushes early unless the brief reserves commit authority to the orchestrator, and returns a verdict plus identifiers. Unrouted and complex phases go to implementation:implementer. Not intended for direct ad-hoc use."
+description: "Scope-fenced implementation worker written for /implementation:implement-dispatch with an explicit per-invocation model for a phase the plan's routing table marks `sonnet` (closed scope fence, binary acceptance criteria, no open design decision, no cross-module contract change, no security-surface work): executes one brief inside its assigned or self-provisioned worktree, commits and pushes early unless the brief reserves commit authority to the orchestrator, and returns a verdict plus identifiers. Unrouted and complex phases go to implementation:implementer."
 skills:
   - implementation:report
   - testing:test-value

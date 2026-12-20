@@ -1,6 +1,6 @@
 ---
 name: board-reader
-description: "Reads one fetched benchmark leaderboard page file against its registry row and returns closed-schema VerdictRecord JSON for /multi-agent:route vendors. Read only: no shell, no web, no edits. Dispatched by the route skill for each read page whose records code did not already build; not intended for direct ad-hoc use."
+description: "Reads one fetched benchmark leaderboard page file against its registry row and returns closed-schema VerdictRecord JSON for /multi-agent:route vendors. Read only: no shell, no web, no edits. Written for the route skill for each read page whose records code did not already build."
 tools: "Read"
 model: inherit # reason: the route skill passes model and effort from the role map
 maxTurns: 4 # what a capped run returns: https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields, maxTurns row

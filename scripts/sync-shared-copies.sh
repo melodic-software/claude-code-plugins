@@ -431,7 +431,7 @@ fragment_hint() {
   ((exact)) || targets=" ${stale_plugins[*]}"
   echo "Add a patch fragment for every carrying plugin in fragment mode; the release pull request bumps its version (ADR 0048). One command covers them all:" >&2
   echo "  scripts/new-changelog-fragment.sh --stdin$targets patch <<'EOF'" >&2
-  printf '### Changed\n\n- Shared %s synced where this plugin carries it (<link to the change>); no other change to this plugin.\nEOF\n' "$names" >&2
+  printf '### Changed\n\n- Shared %s synced where this plugin carries it (<link to the change>).\nEOF\n' "$names" >&2
 }
 
 check_bump() {

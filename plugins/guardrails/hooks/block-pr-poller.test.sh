@@ -15,6 +15,7 @@ jq_crlf_free
 unset CLAUDE_PLUGIN_OPTION_BLOCK_PR_POLLER_ENABLED
 
 REASON='BLOCKED: This loop polls a pull request and sleeps between reads, which spends the GitHub API budget. Watch a pull request with /source-control:pull-request monitor'
+STALE_EVENT_REASON='an event older than the listener can arrive first, so skip events whose `time` is before it started'
 EVENT_SET_REASON='pass the same `--event` list on every wait: each different event set opens another subscription, and each account has a limited number.'
 NO_PREVIEW_REASON='If `gh event listen` fails with "not enabled for this account" (it needs the GitHub Event Streams preview), run `gh run watch <run-id> -i 90 --exit-status` in the background instead and read the checks, labels and review threads once when it ends.'
 NL=$'\n'
@@ -30,6 +31,7 @@ deny() {
     guard_invoke --via "$via" "$@"
     assert_exit "$label ($via)" 2 "$GUARD_RC"
     assert_contains "$label ($via): reason" "$GUARD_ERR" "$REASON"
+    assert_contains "$label ($via): stale-event note" "$GUARD_ERR" "$STALE_EVENT_REASON"
     assert_contains "$label ($via): event-set reason" "$GUARD_ERR" "$EVENT_SET_REASON"
     assert_contains "$label ($via): no-preview fallback" "$GUARD_ERR" "$NO_PREVIEW_REASON"
   done
@@ -44,6 +46,7 @@ deny_listen() {
     assert_exit "$label ($via)" 2 "$GUARD_RC"
     assert_contains "$label ($via): reason" "$GUARD_ERR" "$LISTEN_REASON"
     assert_contains "$label ($via): names the check-suite event" "$GUARD_ERR" "com.github.pull_request.check_suite.status.changed.v1"
+    assert_contains "$label ($via): stale-event note" "$GUARD_ERR" "$STALE_EVENT_REASON"
     assert_contains "$label ($via): event-set reason" "$GUARD_ERR" "$EVENT_SET_REASON"
     assert_contains "$label ($via): no-preview fallback" "$GUARD_ERR" "$NO_PREVIEW_REASON"
   done
@@ -112,6 +115,27 @@ assert_eq "block-pr-poller shares GH_PR_EVENT_TYPES SSOT with gh.sh" "$FULL_EVEN
 allow_monitor "gh event listen with the full event set" "gh event listen --resource https://github.com/o/r/pull/7 --follow --event $FULL_EVENTS"
 allow_bg "gh event listen with the full set as repeated flags" "gh event listen --resource https://github.com/o/r/pull/7 $(printf -- '--event %s ' ${FULL_EVENTS//,/ })"
 allow_monitor "event loop with no sleep" "while gh event listen --resource https://github.com/o/r/pull/7 --event $FULL_EVENTS; do gh pr checks 7; done"
+STALE_SKIP_CMD="since=\$(date -u +%Y-%m-%dT%H:%M:%S); while ev=\$(gh event listen --resource https://github.com/o/r/pull/7 --event $FULL_EVENTS); do [[ -n \"\$ev\" ]] || break; jq -e --arg since \"\$since\" '(.time // \$since) >= \$since' <<<\"\$ev\" >/dev/null && { printf '%s\\n' \"\$ev\"; break; }; done"
+allow_monitor "the stale-event-skipping wait from PRP_EVENTS_HINT" "$STALE_SKIP_CMD"
+allow_bg "the stale-event-skipping wait from PRP_EVENTS_HINT" "$STALE_SKIP_CMD"
+STALE_BIN="$TEST_TMPDIR/stale-bin"
+mkdir -p "$STALE_BIN"
+cat >"$STALE_BIN/gh" <<'EOF'
+#!/usr/bin/env bash
+count_file="${STALE_COUNT_FILE:?}"
+n=$(cat "$count_file" 2>/dev/null || echo 0)
+n=$((n + 1))
+printf '%s\n' "$n" >"$count_file"
+case "$n" in
+  1) printf '{"id":"old-1","time":"2000-01-01T00:00:00.123Z"}\n' ;;
+  2) printf '{"id":"old-2","time":"2000-01-01T00:00:01Z"}\n' ;;
+  *) printf '{"id":"fresh-3","time":"2099-01-01T00:00:00.456Z"}\n' ;;
+esac
+EOF
+chmod +x "$STALE_BIN/gh"
+stale_out=$(PATH="$STALE_BIN:$PATH" STALE_COUNT_FILE="$TEST_TMPDIR/stale.count" bash -c "$STALE_SKIP_CMD")
+assert_eq "the stale-event-skipping wait skips older events and prints the first fresh one" '{"id":"fresh-3","time":"2099-01-01T00:00:00.456Z"}' "$stale_out"
+assert_eq "the stale-event-skipping wait stopped after the first fresh event" "3" "$(cat "$TEST_TMPDIR/stale.count")"
 deny_listen "gh event listen missing the check-suite event (Monitor)" --tool Monitor --command 'gh event listen --resource https://github.com/o/r/pull/7 --event com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1'
 deny_listen "gh event listen missing the check-suite event (background Bash)" --payload "$(bg 'gh event listen --resource https://github.com/o/r/pull/7 --event com.github.pull_request.review.submitted.v1 --event com.github.pull_request.state.changed.v1')"
 deny_listen "gh event listen with no event list (background Bash)" --payload "$(bg 'gh event listen --resource https://github.com/o/r/pull/7 --timeout 60m')"
