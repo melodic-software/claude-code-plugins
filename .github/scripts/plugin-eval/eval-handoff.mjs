@@ -283,14 +283,6 @@ function addRunUsage(target, run, base, seenTraces) {
   if (!mergeUsage(target, readUsageObject(run?.usage))) {
     addTraceFileUsage(target, resolveTracePath(run?.tracePath, base), seenTraces);
   }
-  if (!mergeUsage(target, readUsageObject(run?.judgeUsage))) {
-    addTraceFileUsage(target, resolveTracePath(run?.judgeTracePath, base), seenTraces);
-  }
-  for (const grader of Array.isArray(run?.graders) ? run.graders : []) {
-    if (!mergeUsage(target, readUsageObject(grader?.usage))) {
-      addTraceFileUsage(target, resolveTracePath(grader?.tracePath, base), seenTraces);
-    }
-  }
 }
 
 export function collectResultUsage(result, base, seenTraces = new Set()) {

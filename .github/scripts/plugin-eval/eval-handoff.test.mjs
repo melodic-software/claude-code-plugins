@@ -1,9 +1,11 @@
+// test-scope: .github/scripts/plugin-eval/eval-handoff.mjs .github/scripts/plugin-eval/fixtures/captured-results.json plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tempDir } from "../lib/github-test-helpers.mjs";
+import { fileURLToPath } from "node:url";
+import { REPO_ROOT_URL, tempDir } from "../lib/github-test-helpers.mjs";
 import { contractAtPin } from "../lib/ci-workflows-at-pin.mjs";
 import { selectPin } from "../lib/model-credential.mjs";
 import { validRecord } from "../lib/lane-outcome.mjs";
@@ -23,6 +25,22 @@ import {
 
 const handoffReason = (leg, ...rest) => rawHandoffReason({ leg }, ...rest);
 const jsonl = (messages) => messages.map((m) => JSON.stringify(m)).join("\n");
+const CAPTURED_RESULTS = JSON.parse(readFileSync(new URL("./fixtures/captured-results.json", import.meta.url), "utf8"));
+const CAPTURED_CLAUDE_RESULT = JSON.parse(
+  readFileSync(
+    new URL("plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json", REPO_ROOT_URL),
+    "utf8",
+  ),
+);
+const CAPTURED_JUDGE_RESULT = JSON.parse(
+  readFileSync(
+    new URL("plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json", REPO_ROOT_URL),
+    "utf8",
+  ),
+);
+const CAPTURED_EVAL_TRACE = fileURLToPath(
+  new URL("plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl", REPO_ROOT_URL),
+);
 
 const SPEND_LIMIT_TEXT = "API Error: 400 You have reached your specified workspace API usage limits. You will regain access on 2026-11-01 at 00:00 UTC.";
 const SPEND_LIMIT = [
@@ -254,82 +272,28 @@ test("extractMessagesUsage and collectResultUsage validate non-negative safe int
   assert.equal(collectResultUsage(null, "/tmp"), null);
 });
 
-test("LEG_RESULT aggregates count-only integer usage from passing traces, judge traces and probe without leaking text", () => {
+test("LEG_RESULT aggregates count-only integer usage from captured eval results, traces, and probe without leaking text", () => {
   const dir = tempDir("eval-handoff-usage-");
   mkdirSync(join(dir, "t"));
-  const secretA = "SECRET_PROMPT_ALPHA_98765";
-  const secretB = "SECRET_TOOL_OUTPUT_BETA_54321";
-  writeFileSync(
-    join(dir, "probe.jsonl"),
-    jsonl([
-      {
-        type: "result",
-        subtype: "success",
-        is_error: false,
-        result: secretA,
-        usage: { input_tokens: 10, output_tokens: 2, cache_read_input_tokens: 4, cache_creation_input_tokens: 1 },
-      },
-    ]),
-  );
-  writeFileSync(
-    join(dir, "t/pass.jsonl"),
-    jsonl([
-      {
-        type: "result",
-        subtype: "success",
-        is_error: false,
-        result: secretB,
-        modelUsage: {
-          "claude-sonnet-5-5": {
-            inputTokens: 100,
-            outputTokens: 30,
-            cacheReadInputTokens: 200,
-            cacheCreationInputTokens: 50,
-            costUSD: 0.12,
-          },
-          "claude-haiku-5-5": {
-            inputTokens: 25,
-            outputTokens: 8,
-            cacheReadInputTokens: 40,
-            cacheCreationInputTokens: 5,
-          },
-        },
-      },
-    ]),
-  );
-  writeFileSync(
-    join(dir, "t/judge.jsonl"),
-    jsonl([
-      {
-        type: "result",
-        subtype: "success",
-        is_error: false,
-        result: "JUDGE_RATIONALE_SECRET",
-        usage: { input_tokens: 15, output_tokens: 5, cache_read_input_tokens: 6, cache_creation_input_tokens: 4 },
-      },
-    ]),
-  );
-  writeFileSync(
-    join(dir, "results.json"),
-    JSON.stringify({
-      durationSeconds: 12,
-      costUsd: 0.4,
-      cases: [
-        {
-          arms: {
-            with: [
-              {
-                error: null,
-                tracePath: "t/pass.jsonl",
-                judgeTracePath: "t/judge.jsonl",
-                graders: [{ usage: { input: 5, output: 3, bad: "NO_LEAK" } }],
-              },
-            ],
-          },
-        },
-      ],
-    }),
-  );
+  writeFileSync(join(dir, "probe.jsonl"), `${JSON.stringify(CAPTURED_CLAUDE_RESULT)}\n`);
+
+  const multiModelResult = structuredClone(CAPTURED_CLAUDE_RESULT);
+  multiModelResult.modelUsage = {
+    ...CAPTURED_CLAUDE_RESULT.modelUsage,
+    ...CAPTURED_JUDGE_RESULT.modelUsage,
+  };
+  writeFileSync(join(dir, "t/multi-model.jsonl"), `${JSON.stringify(multiModelResult)}\n`);
+  copyFileSync(CAPTURED_EVAL_TRACE, join(dir, "t/IF6xuu.jsonl"));
+  writeFileSync(join(dir, "t/judge-shape.jsonl"), `${JSON.stringify(CAPTURED_JUDGE_RESULT)}\n`);
+
+  const captured = structuredClone(CAPTURED_RESULTS);
+  captured.cases[0].arms.with = captured.cases[0].arms.with.slice(0, 2);
+  captured.cases[0].arms.with[0].tracePath = "t/multi-model.jsonl";
+  captured.cases[0].arms.with[1].tracePath = "t/IF6xuu.jsonl";
+  captured.cases[0].arms.without = captured.cases[0].arms.without.slice(0, 1);
+  captured.cases[0].arms.without[0].tracePath = "t/judge-shape.jsonl";
+  writeFileSync(join(dir, "results.json"), JSON.stringify(captured));
+
   const legFile = join(dir, "leg.json");
   const r = spawnSync(process.execPath, [new URL("./eval-handoff.mjs", import.meta.url).pathname], {
     encoding: "utf8",
@@ -343,16 +307,19 @@ test("LEG_RESULT aggregates count-only integer usage from passing traces, judge 
   });
   assert.equal(r.status, 0, r.stderr);
   const raw = readFileSync(legFile, "utf8");
-  assert.ok(!raw.includes(secretA), "probe text must not leak into LEG_RESULT");
-  assert.ok(!raw.includes(secretB), "trace text must not leak into LEG_RESULT");
-  assert.ok(!raw.includes("JUDGE_RATIONALE_SECRET"), "judge text must not leak into LEG_RESULT");
-  assert.ok(!raw.includes("NO_LEAK"), "arbitrary usage text must not leak into LEG_RESULT");
+  assert.ok(!raw.includes("abandoned-stale"), "result rationale must not leak into LEG_RESULT");
+  assert.ok(!raw.includes("worktree-include.sh"), "result evidence must not leak into LEG_RESULT");
+  assert.ok(!raw.includes("playbooks:skill-authoring"), "trace tool input must not leak into LEG_RESULT");
+  assert.ok(!raw.includes("Permission to use Bash"), "trace tool result must not leak into LEG_RESULT");
+
   const [msg] = JSON.parse(raw);
+  assert.equal(msg.duration_ms, CAPTURED_RESULTS.durationSeconds * 1000);
+  assert.equal(msg.total_cost_usd, CAPTURED_RESULTS.costUsd);
   assert.deepEqual(msg.usage, {
-    input_tokens: 155,
-    output_tokens: 48,
-    cache_read_input_tokens: 250,
-    cache_creation_input_tokens: 60,
+    input_tokens: 2 + 2 + 2 + 2 + 2,
+    output_tokens: 4 + 4 + 676 + 17 + 676,
+    cache_read_input_tokens: 0 + 0 + 4544 + 6696 + 4544,
+    cache_creation_input_tokens: 98015 + 98015 + 2015 + 414 + 2015,
   });
   const laneRecord = validRecord({
     v: 1,
@@ -369,6 +336,41 @@ test("LEG_RESULT aggregates count-only integer usage from passing traces, judge 
     },
   });
   assert.notEqual(laneRecord, null, "count-only usage validates against ADR 0087 lane-outcome schema");
+});
+
+test("synthetic leak-filtering check strips prompt and arbitrary text from LEG_RESULT", () => {
+  const dir = tempDir("eval-handoff-leak-");
+  const secretA = "SECRET_PROMPT_ALPHA_98765";
+  const secretB = "SECRET_EXTRA_USAGE_BETA_54321";
+  writeFileSync(
+    join(dir, "probe.jsonl"),
+    jsonl([
+      {
+        type: "result",
+        subtype: "success",
+        is_error: false,
+        result: secretA,
+        usage: { input_tokens: 10, output_tokens: 2, extra: secretB },
+      },
+    ]),
+  );
+  writeFileSync(join(dir, "results.json"), JSON.stringify({ durationSeconds: 2, costUsd: 0.01, cases: [] }));
+  const legFile = join(dir, "leg.json");
+  const r = spawnSync(process.execPath, [new URL("./eval-handoff.mjs", import.meta.url).pathname], {
+    encoding: "utf8",
+    env: {
+      LEG: "key",
+      RESULTS: join(dir, "results.json"),
+      PROBE: join(dir, "probe.jsonl"),
+      PROBE_EXIT: "0",
+      LEG_RESULT: legFile,
+    },
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const raw = readFileSync(legFile, "utf8");
+  assert.ok(!raw.includes(secretA), "probe result text must not leak into LEG_RESULT");
+  assert.ok(!raw.includes(secretB), "extra usage text must not leak into LEG_RESULT");
+  assert.deepEqual(JSON.parse(raw)[0].usage, { input_tokens: 10, output_tokens: 2 });
 });
 
 test("LEG_RESULT omits usage when no valid integer token counts exist", () => {
