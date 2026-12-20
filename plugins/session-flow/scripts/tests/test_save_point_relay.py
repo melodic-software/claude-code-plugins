@@ -1,4 +1,4 @@
-# test-scope: plugins/session-flow/scripts/save_point.py plugins/session-flow/skills/handoff/SKILL.md plugins/session-flow/reference/sibling-session-delivery.md
+# test-scope: plugins/session-flow/scripts/save_point.py plugins/session-flow/scripts/save_point_*.py plugins/session-flow/skills/handoff/SKILL.md plugins/session-flow/reference/sibling-session-delivery.md
 """Unit tests for opt-in --relay sibling handoff auto-launch in save_point.py."""
 
 from __future__ import annotations
