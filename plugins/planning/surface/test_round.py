@@ -3542,7 +3542,7 @@ LOCK_HOLDER = """
 import sys, time
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
-import round as r
+import round_store as r
 with r.sidecar_lock(Path(sys.argv[2])):
     print("locked", flush=True)
     time.sleep(float(sys.argv[3]))
@@ -3553,7 +3553,7 @@ LEDGER_LOCK_HOLDER = """
 import sys, time
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
-import round as r
+import round_store as r
 with r.ledger_lock(Path(sys.argv[2])):
     print("locked", flush=True)
     time.sleep(3)
@@ -4281,16 +4281,16 @@ class TestEndWatcher(DirCase):
         script.write_text("sleep 30\n", encoding="utf-8")
         proc = self.spawn(["bash", str(script), str(self.dir)])
         sys.path.insert(0, str(HERE))
-        import round as r
+        import server_lifecycle as sl
 
-        r.end_watcher(self.dir, proc.pid)
+        sl.end_watcher(self.dir, proc.pid)
         self.assertIsNotNone(proc.wait(timeout=5))
 
     def test_leaves_a_process_that_is_not_a_watcher(self):
         proc = self.spawn(["sleep", "30"])
-        import round as r
+        import server_lifecycle as sl
 
-        r.end_watcher(self.dir, proc.pid)
+        sl.end_watcher(self.dir, proc.pid)
         time.sleep(0.3)
         self.assertIsNone(proc.poll())
 
@@ -5747,19 +5747,19 @@ class TestCliHygiene(DirCase):
         self.assertIn(out.strip(), lines[0])
 
     def test_default_browser_failure_prints_one_stderr_line(self):
-        import round as r
+        import server_lifecycle as sl
 
-        original = r.webbrowser.open
-        r.webbrowser.open = lambda url: False
+        original = sl.webbrowser.open
+        sl.webbrowser.open = lambda url: False
         try:
             import contextlib
             import io
 
             buf = io.StringIO()
             with contextlib.redirect_stderr(buf):
-                r.open_browser("http://127.0.0.1:1/", None)
+                sl.open_browser("http://127.0.0.1:1/", None)
         finally:
-            r.webbrowser.open = original
+            sl.webbrowser.open = original
         self.assertEqual(
             buf.getvalue(),
             "could not open a browser; open http://127.0.0.1:1/ yourself\n",
@@ -5843,11 +5843,12 @@ class TestExitCodes(DirCase):
         from unittest import mock
 
         import round as r
+        import server_lifecycle as sl
 
         dead = subprocess.Popen([sys.executable, "-c", "pass"])
         self.addCleanup(dead.wait)
         err = io.StringIO()
-        with mock.patch.object(r, "start_server", return_value=dead):
+        with mock.patch.object(sl, "start_server", return_value=dead):
             with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as cm:
                 r.main(["--dir", str(self.dir), "ensure-running", "--port", "0"])
         self.assertEqual(cm.exception.code, 5)
@@ -7181,11 +7182,11 @@ class TestInit(LedgerCase):
     def test_a_filesystem_without_hard_links_still_creates_the_ledger_once(self):
         from unittest import mock
 
-        import round as r
+        import round_ledger_init as li
 
-        with mock.patch.object(r.os, "link", side_effect=PermissionError("no links")):
-            self.assertTrue(r.create_whole(self.ledger, "# Interview ledger\n"))
-            self.assertFalse(r.create_whole(self.ledger, "# other\n"))
+        with mock.patch.object(li.os, "link", side_effect=PermissionError("no links")):
+            self.assertTrue(li.create_whole(self.ledger, "# Interview ledger\n"))
+            self.assertFalse(li.create_whole(self.ledger, "# other\n"))
         self.assertEqual(self.text(), "# Interview ledger\n")
         self.assertEqual(
             sorted(p.name for p in self.tmp.iterdir()),
@@ -7195,7 +7196,7 @@ class TestInit(LedgerCase):
     def test_the_fallback_create_waits_on_the_ledger_lock(self):
         from unittest import mock
 
-        import round as r
+        import round_ledger_init as li
 
         holder = subprocess.Popen(
             [sys.executable, "-c", LEDGER_LOCK_HOLDER, str(HERE), str(self.ledger)],
@@ -7208,35 +7209,35 @@ class TestInit(LedgerCase):
         self.assertEqual(holder.stdout.readline().strip(), "locked")
         with (
             mock.patch.dict(os.environ, {"ROUND_LOCK_TIMEOUT": "1"}),
-            mock.patch.object(r.os, "link", side_effect=PermissionError("no links")),
+            mock.patch.object(li.os, "link", side_effect=PermissionError("no links")),
             self.assertRaises(SystemExit),
         ):
-            r.create_whole(self.ledger, "# Interview ledger\n")
+            li.create_whole(self.ledger, "# Interview ledger\n")
         self.assertFalse(self.ledger.exists())
 
     def test_a_failed_fallback_write_leaves_no_ledger(self):
         from unittest import mock
 
-        import round as r
+        import round_ledger_init as li
 
         with (
-            mock.patch.object(r.os, "link", side_effect=PermissionError("no links")),
-            mock.patch.object(r.os, "fsync", side_effect=OSError(28, "No space left")),
+            mock.patch.object(li.os, "link", side_effect=PermissionError("no links")),
+            mock.patch.object(li.os, "fsync", side_effect=OSError(28, "No space left")),
             self.assertRaises(OSError),
         ):
-            r.create_whole(self.ledger, "# Interview ledger\n")
+            li.create_whole(self.ledger, "# Interview ledger\n")
         self.assertFalse(self.ledger.exists())
 
     def test_init_creates_the_ledger_when_a_failed_create_removed_it(self):
         from argparse import Namespace
         from unittest import mock
 
-        import round as r
+        import round_ledger_init as li
 
-        real = r.create_whole
-        with mock.patch.object(r, "create_whole") as cw:
+        real = li.create_whole
+        with mock.patch.object(li, "create_whole") as cw:
             cw.side_effect = lambda p, t: cw.call_count > 1 and real(p, t)
-            r.cmd_init(
+            li.cmd_init(
                 None,
                 Namespace(ledger=str(self.ledger), session="s-two", takeover=False),
             )
