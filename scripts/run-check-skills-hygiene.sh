@@ -9,6 +9,7 @@ GATES=(
   detector-eval-coverage
   spoke-plugin-root
   spoke-heading-cites
+  skill-size-ratchets
   orphaned-fixtures
   fleet-finding-test-coverage
   fleet-audit-doc-grammar
@@ -93,6 +94,7 @@ run_one_gate() {
     detector-eval-coverage) gate_detector_eval_coverage ;;
     spoke-plugin-root) scripts/check-spoke-plugin-root.sh --check ;;
     spoke-heading-cites) scripts/check-spoke-heading-cites.sh --check ;;
+    skill-size-ratchets) scripts/check-skill-size-ratchets.sh --check ;;
     orphaned-fixtures) scripts/check-orphaned-fixtures.sh --check ;;
     fleet-finding-test-coverage) scripts/check-fleet-finding-test-coverage.sh --check ;;
     fleet-audit-doc-grammar) scripts/check-fleet-audit-doc-grammar.sh --check ;;
