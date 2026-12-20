@@ -489,8 +489,11 @@ plus any exceptions you state in plain words, after a full evidence check (throu
 pending recommendations). A recommendation that changed or cannot be confirmed comes back with
 the old value, the new value and why, instead of being carried out. During an absence it accepts
 recommendations parked in the report, never a refused action, which waits for your return. A bare
-accept never approves a refused action, a permission change or an action that could cost money;
-name such an item as an exception to approve it.
+accept approves purely restricting-only permission changes and any recommendation whose exact
+action and target the latest message named (retrying a previously refused action once in its plain
+documented shape outside an absence); it never approves secret exposure, account compromise,
+unapproved billable cost, a loosened or widened security control, or an away-refused action. Name a
+held item as an exception to approve it, except for a refused action during an absence.
 
 ```shell
 /session-flow:go-with-recommendations                       # accept the latest recommendations

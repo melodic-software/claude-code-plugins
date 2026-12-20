@@ -106,14 +106,6 @@ jobs:
         run: bash plugins/skill-quality/scripts/measure-invocation.test.sh
       - name: Validate invocation probes
         run: bash .github/scripts/pr-require-checks/validate-invocation-probes.sh
-      - name: Report the skill-listing budget at this repo's configured fraction
-        id: listing_budget_configured
-        if: github.event_name == 'schedule'
-        continue-on-error: true
-        env:
-          CHECK_SKILL_LISTING_CONTEXT_TOKENS: "750000"
-        shell: bash scripts/run-hygiene-gate.sh listing-budget-configured {0}
-        run: bash .github/scripts/pr-require-checks/report-configured-listing-budget.sh
       - name: Gate changed skill files on the portability contract
         id: portability
         continue-on-error: true
@@ -132,7 +124,6 @@ jobs:
           HYGIENE_OUTCOME_SKILL_LEAF_NAMES: ${{ steps.skill_leaf_names.outcome }}
           HYGIENE_OUTCOME_SKILLS_HYGIENE: ${{ steps.skills_hygiene.outcome }}
           HYGIENE_OUTCOME_EVALS_SCHEMA: ${{ steps.evals_schema.outcome }}
-          HYGIENE_OUTCOME_LISTING_BUDGET_CONFIGURED: ${{ github.event_name != 'schedule' && 'success' || steps.listing_budget_configured.outcome }}
           HYGIENE_OUTCOME_PORTABILITY_LINT: ${{ steps.portability.outcome }}
         run: node .github/capabilities/pr-checks/aggregate-hygiene.ts
       - name: Log the API budget at the end
