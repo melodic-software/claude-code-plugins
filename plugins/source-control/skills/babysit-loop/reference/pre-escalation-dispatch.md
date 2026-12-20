@@ -32,7 +32,7 @@ dispatch itself, not only the mechanic invoked after it (`SKILL.md` Cycle shape,
 "Dimension overrides bind by tier flooring"). An invocation whose own argument line narrows thread
 resolution below the authority this dispatch needs gets **no dispatch at all**: the PR escalates and
 the cycle report names it override-constrained. The live shape of that narrowing is
-`autopilot --merge c3-this-run --thread-resolution safe`. `<plugin-root>/reference/config-resolution.md`
+`autopilot --merge c3-this-run --thread-resolution safe`. `<plugin-root>/reference/config-resolution-policy.md`
 makes invocation arguments win for every dimension but merge, and an argument narrowing thread
 resolution cannot be answered by dispatching a fresh subagent that resolves threads anyway.
 
@@ -45,7 +45,7 @@ cannot verify to that standard means **no resolution**: leave the thread unresol
 and escalate with the unverifiable finding named.
 
 **A security/P1 thread escalates here too.** This dispatch never attempts one, whatever guarded
-form it uses (`babysit-prs/reference/safety.md`, "Security/P1 escalation has no exception").
+form it uses (`babysit-prs/reference/safety-merge-lanes.md`, "Security/P1 escalation has no exception").
 
 ## Four blocker classes this dispatch never touches
 
@@ -60,10 +60,10 @@ The invoked mechanic's own contract already owns each, and this exception does n
   language, or an unresolved inline human thread stays a stop-and-ask condition until GitHub state
   resolves it. Escalate, never fix or resolve past it (`babysit-prs/reference/feedback.md`,
   "Human Feedback"). No dispatch; step 3 withholds the PR from the merge-capable set. What the paired-argument invocation unlocks is this dispatch path alone
-  (`babysit-prs/reference/safety.md`, "Security/P1 escalation has no exception"); it widens neither
+  (`babysit-prs/reference/safety-merge-lanes.md`, "Security/P1 escalation has no exception"); it widens neither
   the severity bright line nor human blocks.
 - **Merge conflicts.** These route to the dedicated fresh conflict-resolution worker
-  (`babysit-prs/reference/orchestration.md`, Merge Conflict Resolution), which integrates
+  (`babysit-prs/reference/orchestration-workers.md`, Merge Conflict Resolution), which integrates
   **merge-only and never rebases**, because rebasing a PR branch needs the force-push babysit-prs forbids
   cross-tier. This dispatch never resolves a conflict itself and never rebases.
 - **C5 PRs.** Already excluded at the rung partition (`SKILL.md` Cycle shape, step 3), including

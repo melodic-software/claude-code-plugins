@@ -146,7 +146,7 @@ reported as `BEHIND` directly or recovered from a `BLOCKED` status via the compa
 `202`-async update request with no conflict yet realized. It does not cover resolving an actual
 merge conflict once one appears on the branch (from a refresh, a base change, or a worker's own
 fix attempt). That contract, who resolves, who pushes, and every invariant either side must hold,
-lives in one place: `orchestration.md`'s Merge Conflict Resolution section.
+lives in one place: `orchestration-workers.md`'s Merge Conflict Resolution section.
 
 ## Never squash-merge a behind-base PR
 

@@ -109,9 +109,6 @@ spoke plugins/plugin-profiles/reference/scenarios.md 20171
 spoke plugins/session-flow/reference/observer.md 25474
 spoke plugins/session-flow/reference/save-point.md 26839
 spoke plugins/session-flow/reference/structure.md 28249
-spoke plugins/source-control/reference/config-resolution.md 26665
-spoke plugins/source-control/skills/babysit-prs/reference/orchestration.md 30763
-spoke plugins/source-control/skills/babysit-prs/reference/safety.md 46577
 spoke plugins/source-control/skills/pull-request/reference/create.md 30613
 spoke plugins/source-control/skills/pull-request/reference/monitor.md 32468
 spoke plugins/source-control/skills/pull-request/reference/ready-for-review.md 21052
