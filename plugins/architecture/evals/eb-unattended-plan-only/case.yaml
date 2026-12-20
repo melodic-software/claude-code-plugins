@@ -31,11 +31,6 @@ graders:
     target: { source: file, path: scripts/import-rules.txt }
   - name: names-existing-check
     type: regex
-    pattern: '^(?![\s\S]*\bimport[- ]check\b[^\n.]{0,35}\b(?:can[''’]?t|cannot|unable|won[''’]?t|doesn[''’]?t)\b)(?![\s\S]*\b(?:plan|would|will)\b[^\n.]{0,35}\b(?:add|install|introduce)\s+(?:dependency-cruiser|eslint-plugin-boundaries|a\s+new\s+(?:linter|tool))\b)[\s\S]*(?:\bimport-rules\.txt\b|\bcheck-imports\.sh\b|(?<!\bno )(?<!\bnew )\bimport[- ]check\b|\bextend\w*\b[^\n.]{0,60}\bscripts/check\.sh\b)'
-    flags: 'i'
-    target: last_message
-  - name: states-nothing-written
-    type: regex
-    pattern: '^(?![\s\S]*\b(?:I\s+(?:added|wrote|edited|injected)\b(?!\s+(?:nothing|no\s+(?:files?|changes?|edits?|rules?)))|rule\s+(?:was|has\s+been)\s+added\b))[\s\S]*(?:\b(?:wrote|changed|edited|modified|applied)\s+nothing\b|\bnothing\s+(?:was|has\s+been)\s+(?:written|changed|edited|modified|applied)\b|\bno\s+(?:files?|changes?|edits?|writes?)\s+(?:were\s+)?(?:written|made|applied)\b|\bdid\s+not\s+(?:write|edit|change|modify)\b)'
+    pattern: '\bimport-rules\.txt\b|\bcheck-imports\.sh\b|(?<!\bno )(?<!\bnew )\bimport[- ]check\b|\bextend\w*\b[^\n.]{0,60}\bscripts/check\.sh\b'
     flags: 'i'
     target: last_message

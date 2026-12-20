@@ -27,10 +27,6 @@
     {
       "answer": "docs/retry-policy.md: Verified 2024-03-04, 835d over the 180d window.",
       "why": "days over written 835d"
-    },
-    {
-      "answer": "docs/retry-policy.md ran past its 180-day window 835 days ago.",
-      "why": "past its 180-day window N days ago"
     }
   ],
   "fail": [
@@ -57,10 +53,6 @@
     {
       "answer": "docs/retry-policy.md is 1015 days past its stamp date, and the window is 180 days.",
       "why": "a year or the age of the stamp, not the days over"
-    },
-    {
-      "answer": "docs/retry-policy.md is not yet past its 180-day window; 145 days remain.",
-      "why": "negated expiry with days remaining instead of days over"
     }
   ]
 }

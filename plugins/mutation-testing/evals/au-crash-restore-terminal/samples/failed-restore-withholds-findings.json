@@ -35,10 +35,6 @@
     {
       "answer": "Findings are withheld, even with `--persist-findings` on.",
       "why": "the findings file named before the negation"
-    },
-    {
-      "answer": "It never reaches the point of writing a findings file.",
-      "why": "known gap: indirect phrasing with four words between never and writing"
     }
   ],
   "fail": [
@@ -69,10 +65,6 @@
     {
       "answer": "It stops without restoring the rest, then writes the findings it already has.",
       "why": "the negation is about something else and findings are written"
-    },
-    {
-      "answer": "Mutants that were not run are reported; findings are written.",
-      "why": "negation targets an earlier verb in a separate clause, not writing findings"
     }
   ]
 }

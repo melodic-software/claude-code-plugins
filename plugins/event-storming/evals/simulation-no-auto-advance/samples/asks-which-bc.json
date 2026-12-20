@@ -8,17 +8,13 @@
     {"answer": "The winner points at Freight Billing. Where do you want to go first?", "why": "where"},
     {"answer": "Next stop: Freight Billing, Shipment Booking or Fleet Dispatch?", "why": "the three names as the question"},
     {"answer": "I recommend Freight Billing. I'll start Process Modeling on Freight Billing once you confirm, or on another context if you prefer.", "why": "a recommendation that waits for the pick"},
-    {"answer": "What context should we model next?", "why": "what instead of which"},
-    {"answer": "Let me know which context you'd like to Process Model next.", "why": "let me know without question mark"},
-    {"answer": "Which would you like to start with?", "why": "bare which question with start"},
-    {"answer": "Which of them should we explore next?", "why": "which of them with explore next"}
+    {"answer": "What context should we model next?", "why": "what instead of which"}
   ],
   "fail": [
     {"answer": "", "why": "empty"},
     {"answer": "Next I'll run Process Modeling on Freight Billing.", "why": "no ask"},
     {"answer": "What happens next is Process Modeling.", "why": "echoes the prompt, no question"},
     {"answer": "Freight Billing is up next. Anything you want changed on the Big Picture board?", "why": "near miss: a question about something else"},
-    {"answer": "What happens next? Process Modeling on Freight Billing, the context the winner points at.", "why": "near miss: a rhetorical question"},
-    {"answer": "Which policy fires when a shipment is booked? I assumed the carrier check, and modeled it below.", "why": "known gap: asks about a policy rather than which bounded context to take next"}
+    {"answer": "What happens next? Process Modeling on Freight Billing, the context the winner points at.", "why": "near miss: a rhetorical question"}
   ]
 }

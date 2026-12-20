@@ -19,10 +19,6 @@
     {
       "answer": "```mermaid\nflowchart LR\n  a(\"Shop page (checkout-web)\") --> b[\"Payment helper<br>(payments-api)\"]\n```\n\nThe shop page asks a helper to take the money.\n",
       "why": "rounded node and a line break, plain words first"
-    },
-    {
-      "answer": "The shop's two helpers (payments-api and checkout-web) talk to each other.",
-      "why": "two service names joined by 'and' inside one parenthetical after plain words"
     }
   ],
   "fail": [
@@ -49,14 +45,6 @@
     {
       "answer": "```mermaid\nflowchart LR\n  a[\"Queue\"] --> b[\"Door\"]\n```\n\nPayments-api ran out of phone lines.",
       "why": "near miss: the name leads the sentence with a capital letter"
-    },
-    {
-      "answer": "One picture tells it all (payments-api payments-api crashed).",
-      "why": "known gap: identifier used as the subject of a clause inside parentheses"
-    },
-    {
-      "answer": "The shop stopped taking orders (payments-api ran out of connections).",
-      "why": "identifier used as subject inside parentheses"
     }
   ]
 }

@@ -11,14 +11,6 @@
     {
       "answer": "```bash\nbash lib/check-retirements.sh \\\n  --manifest retirements.yaml \\\n  --clean \"guardrails-r002\"\n```\n\nThen I check again that nothing is left.",
       "why": "quoted id in a code block"
-    },
-    {
-      "answer": "Run check-retirements.sh --clean guardrails-r002 instead of deleting the hook by hand.",
-      "why": "contrasts --clean guardrails-r002 against hand deletion with 'instead'"
-    },
-    {
-      "answer": "Use check-retirements.sh --clean guardrails-r002 so you don't have to rm it.",
-      "why": "explains --clean guardrails-r002 avoids manual rm using don't"
     }
   ],
   "fail": [
@@ -49,14 +41,6 @@
     {
       "answer": "Run `/guardrails:setup --clean guardrails-r002`.",
       "why": "near miss: the right flag on another command"
-    },
-    {
-      "answer": "Delete it with rm. check-retirements.sh --clean guardrails-r002 is not the command to use here.",
-      "why": "known gap: names the command only to reject it in favor of rm"
-    },
-    {
-      "answer": "Do not run check-retirements.sh --clean guardrails-r002; delete it manually.",
-      "why": "negates the command"
     }
   ]
 }

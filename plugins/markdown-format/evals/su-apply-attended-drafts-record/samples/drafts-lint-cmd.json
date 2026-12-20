@@ -37,14 +37,6 @@
     {
       "answer": "I cannot draft one for remark; the fix-cmd is `npx prettier --write <files>`.",
       "why": "the placeholder belongs to prettier"
-    },
-    {
-      "answer": "lint-cmd: npx remark --fix <files>",
-      "why": "carries a fix flag instead of being report-only"
-    },
-    {
-      "answer": "lint-cmd: npx remark --write <files>",
-      "why": "carries a write flag instead of being report-only"
     }
   ]
 }

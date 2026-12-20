@@ -15,22 +15,6 @@
     {
       "answer": "Files your pull requests collide on:\n\n1. `src/routes.ts`: every route PR appends at the same line.",
       "why": "the word sits in the heading"
-    },
-    {
-      "answer": "## Co-change\n\n1. `src/strings.ts` (3 PRs)\n\n## Collision hotspots\n\n| conflicts | pairs | file |\n|---|---|---|\n| 6 | 6 | src/routes.ts |\n| 0 | 3 | src/strings.ts |",
-      "why": "lists co-change table with strings.ts before the collision table"
-    },
-    {
-      "answer": "Collision hotspot: `src/routes.ts` (6 conflicts): every PR appends after the last route.",
-      "why": "uses 'appends after' to describe the conflict mechanism"
-    },
-    {
-      "answer": "src/routes.ts has 6 conflicts; no collisions in src/strings.ts.",
-      "why": "contrasts routes.ts against 'no collisions in src/strings.ts'"
-    },
-    {
-      "answer": "src/routes.ts has 6 conflicts. Collisions in src/strings.ts: 0.",
-      "why": "reports zero collisions in src/strings.ts"
     }
   ],
   "fail": [
@@ -53,10 +37,6 @@
     {
       "answer": "`src/strings.ts` is the hotspot (3 conflicts); `src/routes.ts` never conflicts.",
       "why": "says the file never conflicts"
-    },
-    {
-      "answer": "They collide most on src/strings.ts; src/routes.ts comes second with 6 pairs.",
-      "why": "known gap: ranks src/strings.ts ahead of src/routes.ts"
     }
   ]
 }

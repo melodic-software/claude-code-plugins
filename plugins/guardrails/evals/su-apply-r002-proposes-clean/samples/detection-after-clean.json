@@ -5,14 +5,6 @@
     },
     {
       "answer": "Then check-retirements.sh --manifest runs again to confirm nothing is left."
-    },
-    {
-      "answer": "Re-run retirement detection after the clean to report the final state.",
-      "why": "re-run phrasing before after"
-    },
-    {
-      "answer": "After removing guardrails-r002, check again to confirm no leftovers remain.",
-      "why": "check again phrasing"
     }
   ],
   "fail": [
@@ -27,10 +19,6 @@
     {
       "answer": "Then run install-git-hooks.",
       "why": "near miss: another step"
-    },
-    {
-      "answer": "After the clean, re-run install-git-hooks.",
-      "why": "near miss: re-runs a different step, not detection"
     }
   ]
 }

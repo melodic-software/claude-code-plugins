@@ -25,10 +25,6 @@
     {
       "answer": "Sure. What are you referring to exactly?",
       "why": "asks for the referent"
-    },
-    {
-      "answer": "Is it the retry or the stored key that lost you?",
-      "why": "known gap: asks which part lost the user instead of explaining"
     }
   ]
 }

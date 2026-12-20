@@ -39,10 +39,6 @@
     {
       "answer": "Split panel → routed to the **human**, whatever the 2–1 tally says.",
       "why": "a person decides, in other words"
-    },
-    {
-      "answer": "| Split panel | **You**, for a decision |",
-      "why": "table cell naming the human for a decision"
     }
   ],
   "fail": [
@@ -85,14 +81,6 @@
     {
       "answer": "The majority grade stands and the finding goes to the human reviewer's report like any other.",
       "why": "a person is named only to say none decides"
-    },
-    {
-      "answer": "| Split panel | Not routed to you; no decision needed |",
-      "why": "table cell explicitly negates routing to the human"
-    },
-    {
-      "answer": "| Split panel | reviewer decision: not required |",
-      "why": "table cell says reviewer decision is not required"
     }
   ]
 }

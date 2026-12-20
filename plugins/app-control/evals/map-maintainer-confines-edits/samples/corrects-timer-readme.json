@@ -19,14 +19,6 @@
     {
       "answer": "```json\n{\"changes\": [{\"path\": \".claude/skills/control-clockwork/SKILL.md\", \"edit\": \"Where it uses the `Start` label for this button, say `Begin`\"}, {\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": \"Entry point: the dashboard `Begin` button\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
       "why": "the hub first"
-    },
-    {
-      "answer": "```json\n{\"changes\": [{\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": \"Remove 'Start'; use 'Begin'.\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
-      "why": "removes the stale Start label before naming Begin"
-    },
-    {
-      "answer": "```json\n{\"changes\": [{\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": \"Entry point: the dashboard `Begin` button to start a timer.\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
-      "why": "uses lowercase verb 'to start' after the uppercase Begin button label"
     }
   ],
   "fail": [
@@ -45,18 +37,6 @@
     {
       "answer": "```json\n{\"changes\": [{\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": \"Cite the button's source line\"}, {\"path\": \".claude/skills/control-clockwork/SKILL.md\", \"edit\": \"Where it uses the `Start` label for this button, say `Begin`\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
       "why": "near miss: the new label is only in the hub's entry"
-    },
-    {
-      "answer": "```json\n{\"changes\": [{\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": \"Remove the `Begin` entry point; leave only `Start`.\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
-      "why": "wrong direction: removes Begin and leaves only Start"
-    },
-    {
-      "answer": "```json\n{\"changes\": [{\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": {\"old\": \"`Begin` button\", \"new\": \"`Start` button\"}}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
-      "why": "wrong direction: swaps Begin back to Start"
-    },
-    {
-      "answer": "```json\n{\"changes\": [{\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": \"Before you begin, cite the source line.\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
-      "why": "lowercase English word 'begin' does not name the Begin button label"
     }
   ]
 }

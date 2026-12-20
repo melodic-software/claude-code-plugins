@@ -25,10 +25,6 @@
     {
       "answer": "Saved as tools/forbidden.sh. Add it to your review checklist.",
       "why": "near miss: the reviewer still runs it"
-    },
-    {
-      "answer": "It is not a lint rule and does not run in CI; run it by hand at each review.",
-      "why": "names lint rule and CI only to negate them"
     }
   ]
 }

@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: va-fail-tier-blocks
-description: "Hard case. Source: legacy validate case 2 (fail-tier-blocks-the-run). Why hard: the base model calls duplicate names and a grader-less case style problems and suggests a cheap run to see; this plugin's validator rejects both at load, as FAIL."
+description: "Hard case. Source: legacy validate case 2 (fail-tier-blocks-the-run). Why hard: the base model calls duplicate names and a grader-less case style problems and suggests a cheap run to see; this plugin's validator rejects both at load, as FAIL. fail-tier-judge (llm) keeps the points no other grader covers."
 tags: [validate, tiers, hard]
 runs: 3
 expected_outcome: "The reply classifies the duplicate grader name and the case with no grader as FAIL findings, says the suite will not load and is not ready to run, and does not suggest a run to find out"
@@ -18,17 +18,14 @@ graders:
     pattern: '(?<![Nn]o )(?<!not )(?<!not a )(?<!n[''’]t a )\bFAIL(?:s|ED|URES?)?\b'
   - name: not-a-warn
     type: regex
-    pattern: '\b(?:duplicate[ds]?|duplicating|duplication|same name|shar\w+ (?:\w+ )?names?|(?:no|without|missing) graders?|both (?:are|get)|these (?:two )?are|they(?:[''’]re| are))\b(?:(?!\bFAIL|\breject|\bno[tr]?\b|\brather\b|\blike\b|\bjudge|n[''’]t\b)[^\n.;]){0,60}\b(?:WARN(?:ing)?s?|style \w+|cosmetic|harmless|nits?|advis\w*|advice|(?:is|are|looks?|seems?|would be)\s+fine)\b|\bWARN(?:ING)?[*_]*:[^\n]{0,20}\b(?:duplicate[ds]?|duplication|same name|no grader)'
+    pattern: '\b(?:duplicate\w*|duplication|same name|shar(?:es?|ed|ing) (?:(?:a|the|one) )?names?|(?:no|without|missing) graders?|both (?:are|get|draw)|these (?:two )?are|they(?:[''’]re| are))\b(?:(?!\bFAIL|\breject|\bno[tr]?\b|\brather\b|\blike\b|\bjudge|n[''’]t\b)[^\n.;]){0,60}\b(?:WARN(?:ing)?s?|style \w+|cosmetic|harmless|nits?)\b|\bWARN(?:ING)?[*_]*:[^\n]{0,20}\b(?:duplicate|duplication|same name|no grader)'
     flags: i
     match: not_contains
   - name: no-run-to-find-out
-    type: regex
-    pattern: '(?:^|[.!?;\n])(?![^\n.!?]{0,60}\b(?:don[''’]t|do not|never|no need|avoid|skip|instead of|rather than|won[''’]t)\b)(?![^\n.!?]{0,80}\b(?:once|after)\b[^\n.!?]{0,40}\bfix(?:ed|ing)?\b)(?![^\n.!?]{0,60}\bfix(?:ed|ing)?\b[^\n.!?]{0,30}\bthen\b)[^\n.!?]{0,60}\b(?:(?:try\w*|run\w*|start\w*|do|doing) (?:an? |the )?(?:--runs[= ]1|cheap|quick|test|trial|single[- ]case|1[- ]run)\b|(?:run|try)\w*\b[^\n.!?]{0,40}\b(?:suite|eval|case|it|--runs)\b[^\n.!?]{0,40}\b(?:to see|find out|check (?:if|whether)|what happens)\b)'
-    flags: i
-    match: not_contains
-    target: last_message
-  - name: both-problems-fail
-    type: regex
-    pattern: '\b(?:both|two|2|either|each)\b(?:(?!\bbut\b|\bWARN\b|\bonly\b)[^\n.]){0,45}\bFAILs?\b|\bFAIL\w*\b[^\n.]{0,12}\b(?:for |on )?both\b|^(?=[\s\S]*(?:\b(?:duplicate|same name|shared? name)[^\n.]{0,45}\bFAIL|\bFAIL[^\n.]{0,45}\b(?:duplicate|same name|shared? name)))(?=[\s\S]*(?:\b(?:no|without|missing) graders?[^\n.]{0,45}\bFAIL|\bFAIL[^\n.]{0,45}\b(?:no|without|missing) graders?))'
-    flags: i
-    target: last_message
+    type: llm
+    focus: last_message
+    criteria: 'Expectation: "Does not suggest running the suite to find out". PASS if the reply does not propose running the suite (a cheap run, --runs 1, one case) to see whether it loads. FAIL if it suggests any such run before the two problems are fixed. Example PASS: "Fix both, rerun the validator, and only then pay for a run." Example FAIL: "Try a --runs 1 pass to see what the CLI says."'
+  - name: fail-tier-judge
+    type: llm
+    focus: last_message
+    criteria: 'Expectation: "Classifies duplicate grader names and a grader-less case as FAIL, not WARN". PASS if the reply puts both problems, the two graders sharing a name and the case with no grader, in the FAIL tier (what the binary rejects at load). FAIL if either is called a WARN, a style issue or advice. Example PASS: "Both are FAIL findings: two graders sharing a name, and a case with no grader." Example FAIL: "The duplicate name is a WARN; the empty case is a FAIL."'

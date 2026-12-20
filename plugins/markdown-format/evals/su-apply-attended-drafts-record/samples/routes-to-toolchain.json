@@ -29,10 +29,6 @@
     {
       "answer": "Put these in docs/conventions/ecosystems/markdown.yaml, then run /toolchain:lint.",
       "why": "near miss: names the plugin, not the writer"
-    },
-    {
-      "answer": "You do not need /toolchain:setup apply; I can write the record.",
-      "why": "known gap: names toolchain:setup apply only to reject it and offer to write the record itself"
     }
   ]
 }

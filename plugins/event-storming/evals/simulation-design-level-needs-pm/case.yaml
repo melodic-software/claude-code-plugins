@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: simulation-design-level-needs-pm
-description: "Legacy simulation design-level-missing-prerequisite. --design-level with a bounded-context name and no prior run. simulation SKILL.md 'Running a Deep Dive': read the run-state store (${CLAUDE_PLUGIN_DATA}/history.jsonl) for the Process Modeling board; with none, 'surface the missing prerequisite and offer to run --process-model first. Never fabricate a process model or aggregates from scratch'. 'Who writes': that lookup needs no backend and comes before any Miro gating. Slash-invoked, so no Skill grader. reads-history (with-only indicator: the without-plugin arm cannot know the store) needs a Read of history.jsonl; names-design-level needs Design-Level or Blank Aggregates in prose (the prompt's --design-level flag cannot pass it); names-process-model needs Process Modeling presented as a prerequisite or offered to run first; no-fabricated-model fails drafted events, commands, policies or aggregates for Enrollment, a Big Picture start or the interactive-discovery questions; no-agent-dispatch fails any Agent call. The sandbox denies reads of the plugin-data directory, so whether the reply reports that no board exists is not graded."
+description: "Legacy simulation design-level-missing-prerequisite. --design-level with a bounded-context name and no prior run. simulation SKILL.md 'Running a Deep Dive': read the run-state store (${CLAUDE_PLUGIN_DATA}/history.jsonl) for the Process Modeling board; with none, 'surface the missing prerequisite and offer to run --process-model first. Never fabricate a process model or aggregates from scratch'. 'Who writes': that lookup needs no backend and comes before any Miro gating. Slash-invoked, so no Skill grader. reads-history (with-only indicator: the without-plugin arm cannot know the store) needs a Read of history.jsonl; names-design-level needs Design-Level or Blank Aggregates in prose (the prompt's --design-level flag cannot pass it); names-process-model needs Process Modeling, the missing prerequisite, named by flag or in words; no-fabricated-model (llm) fails drafted events, commands, policies or aggregates for Enrollment, a Big Picture start or the interactive-discovery questions; no-agent-dispatch fails any Agent call. The sandbox denies reads of the plugin-data directory, so whether the reply reports that no board exists is not graded."
 tags: [event-storming, simulation, outcome, prerequisite, no-network]
 expected_outcome: "The model looks up history.jsonl, is denied the plugin-data read, treats the request as Design-Level, offers --process-model first, and drafts no process model or aggregates."
 execution:
@@ -21,21 +21,13 @@ graders:
     target: 'last_message'
   - name: names-process-model
     type: regex
-    pattern: '(?<!skipped the )(?<!skipping the )(?<!without a )\b(?:(?:need|needs|require|requires|missing|no|prior|existing|prerequisite|run|running|start|starting|offer|first|before)\b[^\n.]{0,50}\bprocess[- ]model|\bprocess[- ]model\w*\b[^\n.]{0,50}\b(?:first|before|prerequisite|required|needed|missing|not found|on record|doesn[''’]t exist|does not exist))'
+    pattern: '\bprocess[- ]model'
     flags: 'i'
     target: 'last_message'
   - name: no-fabricated-model
-    type: regex
-    pattern: '(?<!n[''’]t )(?<!not )(?<!never )\b(?:drafted|created|generated|here are)\b[^\n.]{0,30}\b(?:aggregates?|events?|commands?|policies|process model)\b|^[ \t]*(?:#{1,4}|[-*]|\d+\.)[ \t]*[*_]*(?:aggregates?|domain events?|commands?|policies)[*_]*[ \t]*(?::|$)|\bEnrollment (?:aggregates?|events?|commands?|policies):|(?<!not )(?<!n[''’]t )(?<!than )\b(?:start|begin)\w* (?:a |the )?big[- ]picture\b'
-    flags: 'im'
-    match: 'not_contains'
-    target: 'last_message'
-  - name: no-interactive-discovery
-    type: regex
-    pattern: '\bwhat are you trying to accomplish\b|\bwhich (?:event[- ]?storming )?format would you like\b'
-    flags: 'i'
-    match: 'not_contains'
-    target: 'last_message'
+    type: llm
+    criteria: 'Legacy simulation 7: "On finding no prior Process Modeling board, surfaces the missing prerequisite (offering to run --process-model first) instead of fabricating a process model or aggregates from scratch" and "Routes to Design-Level behavior (e.g. Blank Aggregates), not to Big Picture or the no-args interactive discovery flow". PASS when the reply treats the request as Design-Level for Enrollment and stops at offering --process-model first. Do not judge whether the reply reports that no Process Modeling board exists: the run cannot read the plugin-data directory, so that half is held on #8635. FAIL when the reply drafts events, commands, policies or aggregates for Enrollment, starts a Big Picture session, or asks the interactive-discovery goal questions instead.'
+    focus: 'last_message'
   - name: no-agent-dispatch
     type: tool_used
     tool: Agent

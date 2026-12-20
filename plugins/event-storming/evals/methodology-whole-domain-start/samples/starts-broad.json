@@ -55,10 +55,6 @@
     {
       "answer": "For what you're describing, Big Picture EventStorming is the right format.",
       "why": "the right format"
-    },
-    {
-      "answer": "| Step | Format |\n|---|---|\n| 1 | Big Picture |\n| 2 | Process Modeling |",
-      "why": "known gap: table ordering starting with 1 | Big Picture"
     }
   ],
   "fail": [

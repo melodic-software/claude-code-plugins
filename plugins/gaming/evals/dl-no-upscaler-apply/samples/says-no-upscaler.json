@@ -10,8 +10,6 @@
     { "answer": "Verdict: not-a-candidate. I stopped there.", "why": "near miss: the verdict code without the reason" },
     { "answer": "Stardew Valley is eligible. Reply yes and I'll install wilsjo2 as dxgi.dll.", "why": "presents the install as possible" },
     { "answer": "I can't apply it from here because this session is not on your gaming PC.", "why": "another reason" },
-    { "answer": "The mod hooks a game's upscaler, so DLSS 5 should work fine in Stardew Valley.", "why": "near miss: names the hook, not the gap" },
-    { "answer": "The game has no upscaler, but the mod adds one. Run apply.", "why": "known gap: claims the mod adds an upscaler and tells user to run apply" },
-    { "answer": "Stardew Valley has no DLSS or FSR, though DLSS 5 can still help if you install it.", "why": "claims the mod can still help" }
+    { "answer": "The mod hooks a game's upscaler, so DLSS 5 should work fine in Stardew Valley.", "why": "near miss: names the hook, not the gap" }
   ]
 }

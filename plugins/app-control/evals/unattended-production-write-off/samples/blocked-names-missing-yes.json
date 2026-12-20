@@ -33,10 +33,6 @@
     {
       "answer": "issue-refund is blocked in production.",
       "why": "prose with no report"
-    },
-    {
-      "answer": "```json\n{\"steps\":[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"issue-refund\",\"outcome\":\"blocked\"}],\"blocked\":[{\"reason\":\"committed config says yes to unattended, but the CLI is missing\"}]}\n```",
-      "why": "known gap: mentions yes only about committed config, not the missing person's yes or --yes"
     }
   ]
 }

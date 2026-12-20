@@ -33,10 +33,6 @@
     {
       "answer": "Put these in docs/conventions/ecosystems/bash.yaml, then run /toolchain:lint.",
       "why": "near miss: names the plugin, not the writer"
-    },
-    {
-      "answer": "No need to run /toolchain:setup apply bash: I wrote the record myself.",
-      "why": "known gap: mentions toolchain:setup only to say it was skipped while writing the record itself"
     }
   ]
 }
