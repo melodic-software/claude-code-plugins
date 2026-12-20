@@ -181,13 +181,21 @@ function scanStructure(html, failures) {
     }
   }
 
-  let rest = html.replace(/<!--[\s\S]*?-->/g, "");
-  rest = rest.replace(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi, (match, body) =>
-    styleRefused(body) || body.includes("<") ? match : "",
-  );
-  rest = rest.replace(/<!doctype html>/gi, "");
-  rest = rest.replace(/<\/?[A-Za-z][A-Za-z0-9]*\b[^>]*>/g, "");
-  if (rest.includes("<")) {
+  let rest = html;
+  let prev;
+  let passes = 0;
+  do {
+    prev = rest;
+    rest = rest
+      .replace(/<!--[\s\S]*?-->/g, "")
+      .replace(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi, (match, body) =>
+        styleRefused(body) || body.includes("<") ? match : "",
+      )
+      .replace(/<!doctype html>/gi, "")
+      .replace(/<\/?[A-Za-z][A-Za-z0-9]*\b[^>]*>/g, "");
+    passes += 1;
+  } while (rest !== prev);
+  if (passes > 2 || rest.includes("<")) {
     failures.push("raw-lt");
   }
   if (!ESCAPED_TEXT.test(rest)) {

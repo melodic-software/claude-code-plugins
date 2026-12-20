@@ -149,6 +149,7 @@ jobs:
     concurrency: { group: "eval-compare-prepare-${{ inputs.pr }}", queue: max }
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    cache-mode: none
     permissions:
       contents: read
       pull-requests: read
@@ -375,6 +376,7 @@ jobs:
     concurrency: { group: "${{ format('{0}-verdict', needs.compare-prepare.outputs.concurrency-group || github.run_id) }}", cancel-in-progress: true }
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    cache-mode: none
     permissions:
       contents: read
     outputs:

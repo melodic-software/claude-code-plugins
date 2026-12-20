@@ -18,6 +18,7 @@ import {
   copyMode,
   declineKey,
   dirNames,
+  escapeRe,
   EVENTS,
   git,
   gitAtLeast,
@@ -196,7 +197,10 @@ function sharedLeftovers(info, plugin) {
   const config = readText(path.join(info.top, lefthookFile(info, "shared"))) ?? "";
   const jobs = plugin.entries
     .map((e) => `${plugin.name}-${e.name}`)
-    .filter((job) => new RegExp(`(name:\\s*(["']?)${job}\\2|^\\s+${job}:)\\s*$`, "m").test(config));
+    .filter((job) => {
+      const escaped = escapeRe(job);
+      return new RegExp(`(name:\\s*(["']?)${escaped}\\2|^\\s+${escaped}:)\\s*$`, "m").test(config);
+    });
   if (!files.length && !jobs.length) return [];
   return [{ kind: "migrate", from: "shared", dir: `${SHARED_DIR}/${plugin.name}`, files, jobs }];
 }

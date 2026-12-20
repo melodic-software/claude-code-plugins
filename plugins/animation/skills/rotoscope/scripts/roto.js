@@ -1,12 +1,21 @@
 import { capsule, paperGrain } from './ink.js';
 
-const q = new URLSearchParams(location.search), MODE = q.get('mode') || 'b', DIR = q.get('dir') || 'd';
+const SAFE_REL_PATH = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
+function safeRelPath(raw, label) {
+  if (!SAFE_REL_PATH.test(raw) || raw.split('/').some(seg => seg === '.' || seg === '..')) {
+    throw new Error(`Invalid ${label} path`);
+  }
+  return raw;
+}
+
+const q = new URLSearchParams(location.search), MODE = q.get('mode') || 'b', DIR = safeRelPath(q.get('dir') || 'd', 'dir');
+const brushesParam = q.get('brushes'), BRUSHES = brushesParam ? safeRelPath(brushesParam, 'brushes') : null;
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
-const ix = await (await fetch(`${DIR}/index.json`)).json();
-const PER = q.get('brushes') ? await (await fetch(q.get('brushes'))).json() : {};
+const ix = await (await fetch(`./${DIR}/index.json`)).json();
+const PER = BRUSHES ? await (await fetch(`./${BRUSHES}`)).json() : {};
 cv.width = ix.w; cv.height = ix.h;
 const cache = new Map();
-const load = k => cache.get(k) || cache.set(k, fetch(`${DIR}/d${String(k).padStart(3, '0')}.json`).then(r => r.json())).get(k);
+const load = k => cache.get(k) || cache.set(k, fetch(`./${DIR}/d${String(k).padStart(3, '0')}.json`).then(r => r.json())).get(k);
 
 export const BRUSH = { ...await (await fetch('brush.json')).json(), ...JSON.parse(q.get('brush') || '{}') };
 

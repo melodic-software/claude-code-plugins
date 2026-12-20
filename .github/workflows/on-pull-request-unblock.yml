@@ -41,6 +41,7 @@ jobs:
         contains(',workflow_run:failure,workflow_run:timed_out,workflow_run:action_required,', format(',{0}:{1},', github.event_name, github.event.workflow_run.conclusion)))
     runs-on: ubuntu-slim
     timeout-minutes: 5
+    cache-mode: none
     permissions:
       actions: read
       checks: read
@@ -153,6 +154,7 @@ jobs:
       needs.resolve-unblock.outputs['pr-number'] != ''
     runs-on: ubuntu-slim
     timeout-minutes: 5
+    cache-mode: none
     permissions:
       contents: read
       issues: write
@@ -203,6 +205,7 @@ jobs:
       needs.resolve-unblock.outputs['pr-number'] != ''
     runs-on: ubuntu-slim
     timeout-minutes: 5
+    cache-mode: none
     permissions:
       actions: write
       contents: read

@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  lockDirPath,
   reclaimStaleSlot,
   refreshSlot,
   resolveMaxConcurrentAcquires,
@@ -228,5 +229,21 @@ describe("resolveMaxConcurrentAcquires env resolution", () => {
     process.env.VIDEO_DIGEST_MAX_CONCURRENT_ACQUIRES = "2";
     process.env.YOUTUBE_MAX_CONCURRENT_ACQUIRES = "3";
     expect(resolveMaxConcurrentAcquires()).toBe(2);
+  });
+});
+
+describe("lockDirPath", () => {
+  it("prefers XDG_RUNTIME_DIR, then CLAUDE_PLUGIN_DATA, then a per-user tmpdir subdir", () => {
+    expect(lockDirPath({ XDG_RUNTIME_DIR: "/run/user/1000", CLAUDE_PLUGIN_DATA: "/data" })).toBe(
+      path.join("/run/user/1000", "youtube-extraction-acquire-locks"),
+    );
+    expect(lockDirPath({ CLAUDE_PLUGIN_DATA: "/data" })).toBe(
+      path.join("/data", "youtube-extraction-acquire-locks"),
+    );
+    const fallback = lockDirPath({});
+    expect(fallback.startsWith(path.join(os.tmpdir(), "youtube-extraction-acquire-locks-"))).toBe(
+      true,
+    );
+    expect(fallback).not.toBe(path.join(os.tmpdir(), "youtube-extraction-acquire-locks"));
   });
 });

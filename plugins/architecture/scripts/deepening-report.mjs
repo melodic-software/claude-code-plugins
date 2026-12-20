@@ -658,7 +658,14 @@ export function validateDeepeningPage(html) {
       if (!SVG_TAGS.has(tag) && name === "aria-labelledby" && !TOKEN.test(value)) failures.push(`opaque:${name}`);
     }
   }
-  const textLeft = rest.replace(/<!doctype html>/i, "").replace(/<\/?[A-Za-z][A-Za-z0-9]*\b[^>]*>/g, "");
-  if (textLeft.includes("<") || !ESCAPED_TEXT.test(textLeft)) failures.push("unescaped");
+  let textLeft = rest;
+  let prev;
+  let passes = 0;
+  do {
+    prev = textLeft;
+    textLeft = textLeft.replace(/<!doctype html>/gi, "").replace(/<\/?[A-Za-z][A-Za-z0-9]*\b[^>]*>/g, "");
+    passes += 1;
+  } while (textLeft !== prev);
+  if (passes > 2 || textLeft.includes("<") || !ESCAPED_TEXT.test(textLeft)) failures.push("unescaped");
   return { ok: failures.length === 0, failures: [...new Set(failures)] };
 }

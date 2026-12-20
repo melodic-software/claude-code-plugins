@@ -394,7 +394,7 @@ function cell(text) {
 }
 
 function codeCell(text) {
-  return text ? `\`${text.replace(/\|/g, "\\|")}\`` : "";
+  return text ? `\`${text.replace(/\\/g, "\\\\").replace(/\|/g, "\\|")}\`` : "";
 }
 
 const sections = [];

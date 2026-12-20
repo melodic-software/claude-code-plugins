@@ -263,6 +263,10 @@ export function searchMergedSlices({
   }
 }
 
+export function readMergeAgentIdentity(yaml) {
+  return /^merge:\n(?:[ \t]+(?:[^ \t\n][^\n]*)?\n|\n)*?[ \t]+agent-identity: ([A-Za-z0-9-]+)\[bot\]\s*$/m.exec(yaml)?.[1] ?? null;
+}
+
 export function fetchSnapshot({ dir, branch, repo, since, until, ghCall = gh, configPath } = {}) {
   const truncated = [];
   const log = execFileSync("git", ["-C", dir, "log", "--first-parent", `--since=@${since}`, "--format=%H%x1f%ct%x1f%s%x1f%b%x1e", branch], { encoding: "utf8", maxBuffer: 1 << 28 });
@@ -277,7 +281,7 @@ export function fetchSnapshot({ dir, branch, repo, since, until, ghCall = gh, co
   const ref = typeof branch === "string" && (SHA.test(branch) || /^origin\/[A-Za-z0-9._/-]+$/.test(branch)) ? branch : null;
   const cfgPath = configPath ?? pipelineConfigPath(dir, { ref });
   const yaml = ghCall(["api", "-H", "Accept: application/vnd.github.raw", `repos/${repo}/contents/${cfgPath}`], { raw: true });
-  const identity = /^merge:\n(?:[ \t]+.*\n|\s*\n)*?[ \t]+agent-identity: ([A-Za-z0-9-]+)\[bot\]\s*$/m.exec(yaml)?.[1];
+  const identity = readMergeAgentIdentity(yaml);
   if (!identity) throw new Error(`${cfgPath} names no merge.agent-identity`);
   const markers = [];
   searchMergedSlices({

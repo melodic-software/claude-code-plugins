@@ -1,6 +1,7 @@
 # Keep CodeQL code scanning off
 
-- Status: accepted
+- Status: superseded by the org-wide nightly activity-delta and budget-gated Advanced Setup
+  workflow (`melodic-software/control-hub` `docs/adr/0001-fleet-code-scanning-policy.md`)
 - Date: 2026-11-12
 - Refs: owner decision of 2026-11-12, following owner decision Q29
 

@@ -380,3 +380,17 @@ def test_emit_reads_a_saved_two_step_profile_handoff(tmp_path):
     command = command_line(out(emitted), "cd ")
     assert 'claude --settings "review.json"' in command and ".prompt.txt" in command
     assert old not in out(emitted) and old in path.read_text(encoding="utf-8")
+
+
+def test_ps_invoke_handles_many_remove_item_prefixes_linearly():
+    import time
+
+    engine = _save_point_module()
+    assert (
+        engine._ps_invoke("Remove-Item Env:A; Remove-Item Env:B; 'claude'")
+        == "Remove-Item Env:A; Remove-Item Env:B; & 'claude'"
+    )
+    payload = "Remove-Item  a;" * 25 + "x"
+    t0 = time.perf_counter()
+    assert engine._ps_invoke(payload) == payload
+    assert (time.perf_counter() - t0) * 1000 < 5.0

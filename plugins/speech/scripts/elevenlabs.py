@@ -56,7 +56,7 @@ PRICING = "https://elevenlabs.io/pricing"
 KEY_VAR = "ELEVENLABS_API_KEY"
 FLOOR_VAR = "SPEECH_EGRESS_FLOOR"
 VAULT = "vault-exec"
-VAULT_SECRET = "elevenlabs-api-key"
+VAULT_ENTRY_NAME = "elevenlabs-api-key"
 CHILD_VAR = "SPEECH_ELEVENLABS_VAULT_CHILD"
 SAMPLE_RATE = 24000
 OUTPUT_FORMAT = f"pcm_{SAMPLE_RATE}"
@@ -540,7 +540,7 @@ def narrate(text, out, options=None):
     if not key:
         raise Missing(
             f"{KEY_VAR} is not set. Set it in your shell environment, or put {VAULT} on PATH with the "
-            f'"{VAULT_SECRET}" secret mapped (the plugin never stores the key); the kokoro backend needs '
+            f'"{VAULT_ENTRY_NAME}" secret mapped (the plugin never stores the key); the kokoro backend needs '
             "no key."
         )
     try:
@@ -565,7 +565,7 @@ def via_vault(argv, exe):
     cmd = [
         exe,
         "--env",
-        f"{KEY_VAR}={VAULT_SECRET}",
+        f"{KEY_VAR}={VAULT_ENTRY_NAME}",
         "--",
         sys.executable,
         str(Path(__file__).resolve()),
@@ -586,7 +586,7 @@ def via_vault(argv, exe):
         line.startswith("speech: ") for line in err.splitlines()
     ):
         sys.stderr.write(
-            f'speech: {VAULT} could not supply {KEY_VAR} from the vault secret "{VAULT_SECRET}" '
+            f'speech: {VAULT} could not supply {KEY_VAR} from the vault secret "{VAULT_ENTRY_NAME}" '
             f"(exit 1). Add that secret to your vault and the {VAULT} map, or set {KEY_VAR} in your "
             "shell environment; the kokoro backend needs no key.\n"
         )

@@ -275,6 +275,7 @@ jobs:
     if: always() && !cancelled() && needs.select-release.outputs.proceed == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    cache-mode: none
     permissions: { contents: read }
     outputs:
       any-ran: ${{ steps.resolve.outputs.any-ran }}
