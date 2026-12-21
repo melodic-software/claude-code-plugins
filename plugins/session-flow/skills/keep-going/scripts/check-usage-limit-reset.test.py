@@ -19,7 +19,8 @@ MSG = "You've hit your session limit · resets 2:30am (America/New_York)"
 
 def _load_module():
     spec = importlib.util.spec_from_file_location("check_usage_limit_reset", SCRIPT)
-    assert spec is not None and spec.loader is not None
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load module spec from {SCRIPT}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -31,7 +32,7 @@ class CheckUsageLimitResetTests(unittest.TestCase):
         *extra: str,
         env: dict[str, str] | None = None,
     ) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603 -- test invokes local script with sys.executable
             [sys.executable, str(SCRIPT), *extra],
             capture_output=True,
             text=True,
@@ -234,7 +235,7 @@ class BundledTzdataDegradationTests(unittest.TestCase):
             (scripts / "vendor").mkdir(parents=True)
             shutil.copy2(SCRIPT, scripts / SCRIPT.name)
             write_bundle(scripts / "vendor" / "tzdata-zoneinfo.zip")
-            proc = subprocess.run(
+            proc = subprocess.run(  # noqa: S603 -- test invokes scratch copy with sys.executable
                 [
                     sys.executable,
                     str(scripts / SCRIPT.name),
@@ -292,7 +293,7 @@ class BundledTzdataDegradationTests(unittest.TestCase):
     def test_directory_owned_by_another_user_is_not_trusted(self) -> None:
         mod = _load_module()
         with tempfile.TemporaryDirectory() as tmp:
-            owner = os.stat(tmp).st_uid
+            owner = Path(tmp).stat().st_uid
             with mock.patch.object(mod.os, "getuid", return_value=owner + 1):
                 self.assertFalse(mod._cache_is_trusted(Path(tmp)))
 
