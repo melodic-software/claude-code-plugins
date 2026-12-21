@@ -4,6 +4,7 @@ import copy
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -476,7 +477,7 @@ class TheRecordKeepsOnlyRefusalsTheNextGateWouldRepeat(unittest.TestCase):
         return skip.record(
             keys or _keys_doc(),
             [row or _row()],
-            lambda n: output if output is not None else _output(),
+            lambda _n: output if output is not None else _output(),
             "42",
         )
 
@@ -572,18 +573,22 @@ class TheRecordKeepsOnlyRefusalsTheNextGateWouldRepeat(unittest.TestCase):
             prior={"8": earlier},
         )
         section = skip.record(
-            keys, [{**_row(), "carried": {"skips": 1}}], lambda n: None, "42"
+            keys, [{**_row(), "carried": {"skips": 1}}], lambda _n: None, "42"
         )
         self.assertEqual(section, {"7": carried, "8": earlier})
 
     def test_a_gate_output_wins_over_a_carried_record(self) -> None:
         keys = _keys_doc(carried={"7": _stored("e" * 64, skips=2)})
-        section = skip.record(keys, [_row()], lambda n: _output(), "42")
+        section = skip.record(keys, [_row()], lambda _n: _output(), "42")
         self.assertEqual(section["7"]["value"]["skips"], 0)
 
 
 def _git(root: pathlib.Path, *args: str) -> None:
-    subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+    git_bin = shutil.which("git")
+    assert git_bin is not None
+    subprocess.run(  # noqa: S603 -- test fixture runs resolved git binary
+        [git_bin, "-C", str(root), *args], check=True, capture_output=True
+    )
 
 
 class FilterThenRecordEndToEnd(unittest.TestCase):
@@ -620,7 +625,7 @@ class FilterThenRecordEndToEnd(unittest.TestCase):
         with (
             mock.patch.object(skip, "gh_json", self._graphql(nodes)),
             mock.patch.object(
-                verify_evidence.Reader, "listing", lambda self: ARTIFACTS
+                verify_evidence.Reader, "listing", lambda _self: ARTIFACTS
             ),
             mock.patch.object(skip, "now", lambda: at),
         ):
@@ -703,7 +708,7 @@ class FilterThenRecordEndToEnd(unittest.TestCase):
     def test_a_failed_listing_skips_nothing_and_leaves_the_candidates(self) -> None:
         self.candidates.write_text(json.dumps([_candidate(7)]))
 
-        def fail(self):
+        def fail(_self):
             raise RuntimeError("repository artifacts: HTTP 502")
 
         with mock.patch.object(verify_evidence.Reader, "listing", fail):
