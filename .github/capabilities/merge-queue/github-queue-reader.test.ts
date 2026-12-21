@@ -510,3 +510,140 @@ test("listOpenPullRequestsWithQueueState deduplicates overlapping PRs across pag
   assert.equal(sparseCalls, 10);
   assert.equal(cappedPrs.length, 10);
 });
+
+function makePrWithFilesPage(
+  paths: readonly string[],
+  pageInfo: { readonly hasNextPage: boolean; readonly endCursor: string | null },
+): Record<string, unknown> {
+  const clone = structuredClone(PR_QUEUE_STATE_FIXTURE) as {
+    data: { repository: { pullRequest: Record<string, unknown> } };
+  };
+  clone.data.repository.pullRequest.files = {
+    pageInfo,
+    nodes: paths.map((path) => ({ path })),
+  };
+  return clone;
+}
+
+test("readPullRequestQueueState paginates remaining PR files across multiple pages", async () => {
+  const allPaths = Array.from({ length: 167 }, (_, i) => `plugins/pkg/file-${i}.ts`);
+  const calls: { query: string; variables: Record<string, unknown> }[] = [];
+
+  const reader = createGitHubQueueReader({
+    repository: "melodic-software/claude-code-plugins",
+    github: async (_method, _path, body) => {
+      const payload = body as { query?: string; variables?: Record<string, unknown> };
+      const query = payload.query ?? "";
+      const variables = payload.variables ?? {};
+      calls.push({ query, variables });
+
+      if (calls.length === 1) {
+        return makePrWithFilesPage(allPaths.slice(0, 100), {
+          hasNextPage: true,
+          endCursor: "files-cursor-100",
+        });
+      }
+      assert.equal(variables.after, "files-cursor-100");
+      assert.equal(variables.number, CAPTURED_PR.number);
+      return {
+        data: {
+          repository: {
+            pullRequest: {
+              files: {
+                pageInfo: { hasNextPage: false, endCursor: "files-cursor-167" },
+                nodes: allPaths.slice(100).map((path) => ({ path })),
+              },
+            },
+          },
+        },
+      };
+    },
+  });
+
+  const pr = await reader.readPullRequestQueueState(CAPTURED_PR.number);
+  assert.ok(pr);
+  assert.equal(calls.length, 2);
+  assert.equal(pr.files.length, 167);
+  assert.deepEqual(pr.files, allPaths);
+  assert.equal(pr.filesTruncated, false);
+  for (const call of calls) {
+    assert.doesNotThrow(() => parseGraphQL(call.query));
+  }
+  assert.ok(calls[0]?.query.includes("endCursor"));
+  assert.ok(calls[1]?.query.includes("files(first: 100, after: $after)"));
+});
+
+test("readPullRequestQueueState fails closed with filesTruncated on missing cursor, repeated cursor, or cap exceeded", async () => {
+  let missingCursorCalls = 0;
+  const missingCursorReader = createGitHubQueueReader({
+    repository: "melodic-software/claude-code-plugins",
+    github: async () => {
+      missingCursorCalls += 1;
+      return makePrWithFilesPage(["a.ts", "b.ts"], { hasNextPage: true, endCursor: null });
+    },
+  });
+  const missingCursorPr = await missingCursorReader.readPullRequestQueueState(CAPTURED_PR.number);
+  assert.ok(missingCursorPr);
+  assert.equal(missingCursorCalls, 1);
+  assert.deepEqual(missingCursorPr.files, ["a.ts", "b.ts"]);
+  assert.equal(missingCursorPr.filesTruncated, true);
+
+  let cycleCalls = 0;
+  const cycleReader = createGitHubQueueReader({
+    repository: "melodic-software/claude-code-plugins",
+    github: async () => {
+      cycleCalls += 1;
+      if (cycleCalls === 1) {
+        return makePrWithFilesPage(["page-1.ts"], {
+          hasNextPage: true,
+          endCursor: "stuck-cursor",
+        });
+      }
+      return {
+        data: {
+          repository: {
+            pullRequest: {
+              files: {
+                pageInfo: { hasNextPage: true, endCursor: "stuck-cursor" },
+                nodes: [{ path: `page-${cycleCalls}.ts` }],
+              },
+            },
+          },
+        },
+      };
+    },
+  });
+  const cyclePr = await cycleReader.readPullRequestQueueState(CAPTURED_PR.number);
+  assert.ok(cyclePr);
+  assert.equal(cycleCalls, 2);
+  assert.deepEqual(cyclePr.files, ["page-1.ts", "page-2.ts"]);
+  assert.equal(cyclePr.filesTruncated, true);
+
+  let capCalls = 0;
+  const capReader = createGitHubQueueReader({
+    repository: "melodic-software/claude-code-plugins",
+    github: async () => {
+      capCalls += 1;
+      if (capCalls === 1) {
+        return makePrWithFilesPage(["cap-1.ts"], { hasNextPage: true, endCursor: "cap-cursor-1" });
+      }
+      return {
+        data: {
+          repository: {
+            pullRequest: {
+              files: {
+                pageInfo: { hasNextPage: true, endCursor: `cap-cursor-${capCalls}` },
+                nodes: [{ path: `cap-${capCalls}.ts` }],
+              },
+            },
+          },
+        },
+      };
+    },
+  });
+  const capPr = await capReader.readPullRequestQueueState(CAPTURED_PR.number);
+  assert.ok(capPr);
+  assert.equal(capCalls, 30);
+  assert.equal(capPr.files.length, 30);
+  assert.equal(capPr.filesTruncated, true);
+});
