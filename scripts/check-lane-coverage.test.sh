@@ -351,6 +351,22 @@ expect "a malformed opt-out entry exits 2" 2 "malformed entry in" \
   --check "$scratch/steps-paired-again.yml" ci-status \
   "$(optout_list "$scratch/ol-malformed.txt" "lint:typos  the separator is a slash")"
 
+expect "a file-based job opt-out passes without a YAML comment" 0 "all 1 lane(s) reachable" \
+  --check "$scratch/ungated.yml" ci-status \
+  "$(optout_list "$scratch/ol-job-good.txt" "beta  best-effort advisory job")"
+
+expect "a bare file-based job opt-out fails" 1 "BARE JOB OPT-OUT" \
+  --check "$scratch/ungated.yml" ci-status \
+  "$(optout_list "$scratch/ol-job-bare.txt" "beta")"
+
+expect "a file-based job opt-out for a job in needs fails as stale" 1 "STALE JOB OPT-OUT" \
+  --check "$scratch/covered.yml" ci-status \
+  "$(optout_list "$scratch/ol-job-stale.txt" "beta  no longer ungated")"
+
+expect "a file-based job opt-out for an unknown job fails as stale" 1 "STALE JOB OPT-OUT" \
+  --check "$scratch/covered.yml" ci-status \
+  "$(optout_list "$scratch/ol-job-gone.txt" "deleted-job  removed from workflow")"
+
 peers="$scratch/peers"
 mkdir -p "$peers"
 write_workflow "$peers/ci.yml" "" "$(needs_of alpha beta)"
