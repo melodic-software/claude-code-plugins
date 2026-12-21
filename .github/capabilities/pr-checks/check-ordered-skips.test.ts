@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/pr-checks/check-ordered-skips.ts
+// test-scope: .github/capabilities/pr-checks/check-ordered-skips.ts .github/capabilities/pr-checks/fixtures/run-50739154248-needs.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -11,10 +11,46 @@ import { fileURLToPath } from "node:url";
 import {
   evaluateOrderedSkips,
   isEventSanctionedSkip,
+  type LaneEntry,
   scopeRowForLane,
 } from "./check-ordered-skips.ts";
 
 const SCRIPT_PATH = fileURLToPath(new URL("./check-ordered-skips.ts", import.meta.url));
+const CAPTURED_NEEDS_JSON = readFileSync(
+  new URL("./fixtures/run-50739154248-needs.json", import.meta.url),
+  "utf8",
+);
+const CAPTURED_NEEDS = JSON.parse(CAPTURED_NEEDS_JSON) as Record<string, LaneEntry>;
+const LANE_NAMES = Object.keys(CAPTURED_NEEDS);
+
+const needsWith = (
+  overrides: Record<
+    string,
+    { readonly result?: string; readonly outputs?: Record<string, string | undefined> }
+  >,
+): string => {
+  const clone: Record<
+    string,
+    { result?: string; outputs?: Record<string, string | undefined> }
+  > = structuredClone(CAPTURED_NEEDS);
+  for (const [lane, patch] of Object.entries(overrides)) {
+    const current = clone[lane] ?? { outputs: {} };
+    clone[lane] = {
+      ...current,
+      ...(patch.result !== undefined ? { result: patch.result } : {}),
+      ...(patch.outputs !== undefined
+        ? { outputs: { ...(current.outputs ?? {}), ...patch.outputs } }
+        : {}),
+    };
+  }
+  return JSON.stringify(clone);
+};
+
+const resultByLane = (results: string): Record<string, string> => {
+  const values = results.split(" ");
+  assert.equal(values.length, LANE_NAMES.length);
+  return Object.fromEntries(LANE_NAMES.map((lane, index) => [lane, values[index]]));
+};
 
 test("scopeRowForLane maps only sanctioned skippable lanes", () => {
   assert.equal(scopeRowForLane("pr-audit-workflows"), "workflows");
@@ -77,51 +113,62 @@ test("isEventSanctionedSkip allows only mark-lanes on merge_group", () => {
 });
 
 test("evaluateOrderedSkips maps mark-lanes skipped to success strictly on merge_group", () => {
-  const payload = JSON.stringify({
-    "mark-lanes": { result: "skipped", outputs: {} },
-    "select-tests": {
-      result: "success",
-      outputs: { run_selection: "false" },
-    },
-    "lint-repo": { result: "skipped", outputs: {} },
-    "verify-test-scope": { result: "skipped", outputs: {} },
+  const capturedOut = evaluateOrderedSkips(CAPTURED_NEEDS_JSON, { eventName: "merge_group" });
+  assert.equal(
+    capturedOut.results,
+    LANE_NAMES.map(() => "success").join(" "),
+  );
+
+  const payload = needsWith({
+    "mark-lanes": { result: "skipped" },
+    "lint-repo": { result: "skipped" },
   });
 
   const mgOut = evaluateOrderedSkips(payload, { eventName: "merge_group" });
-  assert.equal(mgOut.results, "success success skipped success");
-  assert.deepEqual(mgOut.lines, [
-    "mark-lanes: skipped",
-    "select-tests: success",
-    "lint-repo: skipped",
-    "verify-test-scope: skipped",
-  ]);
+  const mgMap = resultByLane(mgOut.results);
+  assert.equal(mgMap["mark-lanes"], "success");
+  assert.equal(mgMap["lint-repo"], "skipped");
+  assert.equal(mgMap["verify-test-scope"], "success");
+  assert.equal(mgMap["test-node"], "success");
+  assert.equal(mgMap["check-tests"], "success");
+  assert.equal(mgMap["check-hook-budget-windows"], "success");
+  assert.ok(mgOut.lines.includes("mark-lanes: skipped"));
+  assert.ok(mgOut.lines.includes("lint-repo: skipped"));
 
-  const prOut = evaluateOrderedSkips(payload, { eventName: "pull_request" });
-  assert.equal(prOut.results, "skipped success skipped success");
+  const prMap = resultByLane(evaluateOrderedSkips(payload, { eventName: "pull_request" }).results);
+  assert.equal(prMap["mark-lanes"], "skipped");
+  assert.equal(prMap["lint-repo"], "skipped");
+  assert.equal(prMap["verify-test-scope"], "success");
 
-  const defaultOut = evaluateOrderedSkips(payload);
-  assert.equal(defaultOut.results, "skipped success skipped success");
+  const defaultMap = resultByLane(evaluateOrderedSkips(payload).results);
+  assert.equal(defaultMap["mark-lanes"], "skipped");
+  assert.equal(defaultMap["lint-repo"], "skipped");
 });
 
 test("evaluateOrderedSkips preserves mark-lanes failure and cancelled on merge_group", () => {
   for (const status of ["failure", "cancelled"] as const) {
-    const payload = JSON.stringify({
-      "mark-lanes": { result: status, outputs: {} },
-      "select-tests": { result: "success", outputs: {} },
+    const payload = needsWith({
+      "mark-lanes": { result: status },
     });
     const out = evaluateOrderedSkips(payload, { eventName: "merge_group" });
-    assert.equal(out.results, `${status} success`);
+    const map = resultByLane(out.results);
+    assert.equal(map["mark-lanes"], status);
+    assert.equal(map["select-tests"], "success");
   }
 });
 
 test("evaluateOrderedSkips maps mark-lanes skip on merge_group even if select-tests failed while keeping select-scoped skips", () => {
-  const payload = JSON.stringify({
-    "mark-lanes": { result: "skipped", outputs: {} },
+  const payload = needsWith({
+    "mark-lanes": { result: "skipped" },
     "select-tests": { result: "failure", outputs: { run_bash: "false" } },
-    "test-bash": { result: "skipped", outputs: {} },
+    "test-bash": { result: "skipped" },
   });
   const out = evaluateOrderedSkips(payload, { eventName: "merge_group" });
-  assert.equal(out.results, "success failure skipped");
+  const map = resultByLane(out.results);
+  assert.equal(map["mark-lanes"], "success");
+  assert.equal(map["select-tests"], "failure");
+  assert.equal(map["test-bash"], "skipped");
+  assert.equal(map["verify-test-scope"], "skipped");
 });
 
 test("CLI reads GITHUB_EVENT_NAME to sanction mark-lanes skip only on merge_group", (t) => {
@@ -130,9 +177,8 @@ test("CLI reads GITHUB_EVENT_NAME to sanction mark-lanes skip only on merge_grou
     rmSync(dir, { recursive: true, force: true });
   });
 
-  const payload = JSON.stringify({
-    "mark-lanes": { result: "skipped", outputs: {} },
-    "select-tests": { result: "success", outputs: {} },
+  const payload = needsWith({
+    "mark-lanes": { result: "skipped" },
   });
 
   const runCli = (eventName: string, name: string) => {
@@ -150,6 +196,12 @@ test("CLI reads GITHUB_EVENT_NAME to sanction mark-lanes skip only on merge_grou
     return readFileSync(outPath, "utf8").trim();
   };
 
-  assert.equal(runCli("merge_group", "mg"), "results=success success");
-  assert.equal(runCli("pull_request", "pr"), "results=skipped success");
+  assert.equal(
+    runCli("merge_group", "mg"),
+    `results=${LANE_NAMES.map(() => "success").join(" ")}`,
+  );
+  assert.equal(
+    runCli("pull_request", "pr"),
+    `results=${LANE_NAMES.map((lane) => (lane === "mark-lanes" ? "skipped" : "success")).join(" ")}`,
+  );
 });
