@@ -133,8 +133,8 @@ case.
 ### Transcripts
 
 Check the repository's visibility before any transcript text becomes a case:
-`gh repo view --json visibility --jq .visibility`. Only `PRIVATE` counts as private. `PUBLIC`,
-`INTERNAL`, an error, no `gh`, or no GitHub remote all count as public.
+`gh repo view --json visibility --jq .visibility`. `PRIVATE` and `INTERNAL` count as non-public
+(private). `PUBLIC`, an error, no `gh`, or no GitHub remote all count as public.
 
 - **Public**: no raw session or product transcript goes into a committed case. A one-to-one rewrite
   is allowed: one case per original, with every sensitive or identifying detail changed. Its

@@ -61,6 +61,8 @@ LANE_READ_LIMIT=200
 MAX_TURNS_HITS=""
 ORG_ARG=""
 ORG_FLAG=0
+ENTERPRISE_ARG=""
+ENTERPRISE_FLAG=0
 SUBSCRIPTION_FLAG=0
 ORG_SCAN_JSON=""
 ACTIONS_INCLUDED_MINUTES=""
@@ -114,6 +116,7 @@ Usage: morning-brief.sh [options]
   --lane-identity L                 the lane login whose escalations count
   --hold-label L                    the hold label whose waits are measured (default needs-human)
   --org ORG                         GitHub org whose billing the cost section reads
+  --enterprise SLUG                 GitHub enterprise whose billing the cost section reads (or COST_ENTERPRISE)
   --subscription ID                 Azure subscription the cost section reads
   --actions-included-minutes N      Actions minutes the plan includes
   --actions-included-storage-gb N   artifact storage the plan includes, in GB
@@ -173,6 +176,10 @@ require_percent() {
   }
 }
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/work-items/skills/morning-brief/scripts/lib/billing-endpoint.sh
+source "$SCRIPT_DIR/lib/billing-endpoint.sh" || exit 4
+
 is_owner() { [[ "$1" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$ ]]; }
 
 take() {
@@ -231,6 +238,15 @@ while (($# > 0)); do
       }
       ORG_ARG="$2"
       ORG_FLAG=1
+      ;;
+    --enterprise)
+      require_value "$1" "${2:-}"
+      is_billing_slug "$2" || {
+        printf 'morning-brief: --enterprise requires a GitHub enterprise slug (letters, digits, inner hyphens)\n' >&2
+        exit 3
+      }
+      ENTERPRISE_ARG="$2"
+      ENTERPRISE_FLAG=1
       ;;
     --subscription)
       take text SUBSCRIPTION_ARG "$@"
@@ -295,7 +311,6 @@ have jq || {
 }
 
 CONFIG_SOURCES=()
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/work-items/lib/gh.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/gh.sh" || exit 4
 # shellcheck source=plugins/work-items/skills/morning-brief/scripts/lib/section-source.sh
@@ -364,6 +379,7 @@ config_value() {
       uint) [[ "$value" =~ ^[0-9]+$ ]] ;;
       percent) is_percent "$value" ;;
       owner) is_owner "$value" ;;
+      slug) is_billing_slug "$value" ;;
       amount) [[ "$value" =~ ^[0-9]+(\.[0-9]+)?$ ]] ;;
       *) [[ "$value" != *[[:cntrl:]]* ]] ;;
     esac || {
@@ -380,6 +396,21 @@ config_value() {
   printf -v "$var" '%s' "$default"
 }
 config_value ORG_ARG org owner ""
+ENTERPRISE_ENV="${COST_ENTERPRISE:-}"
+COST_ENTERPRISE_ERR=""
+if ((ENTERPRISE_FLAG)); then
+  config_value ENTERPRISE_ARG enterprise slug ""
+elif [[ -n "$ENTERPRISE_ENV" ]]; then
+  if is_billing_slug "$ENTERPRISE_ENV"; then
+    ENTERPRISE_ARG="$ENTERPRISE_ENV"
+    COST_SETTING_LAYERS+=("enterprise=$ENTERPRISE_ARG (env)")
+  else
+    COST_ENTERPRISE_ERR="${ENTERPRISE_ENV//[[:cntrl:]]/ } is not a GitHub enterprise slug"
+    printf 'morning-brief: COST_ENTERPRISE has an invalid value (%q); ignored\n' "$ENTERPRISE_ENV" >&2
+  fi
+else
+  config_value ENTERPRISE_ARG enterprise slug ""
+fi
 config_value SUBSCRIPTION_ARG subscription text ""
 config_value ACTIONS_INCLUDED_MINUTES actions_included_minutes amount ""
 config_value ACTIONS_INCLUDED_STORAGE_GB actions_included_storage_gb amount ""
@@ -2674,13 +2705,17 @@ AZ_QUERY_PAGE_LIMIT=20
 COST_WRITE_OPS='["microsoft.security/pricings/write","microsoft.authorization/policyassignments/write","microsoft.authorization/roleassignments/write"]'
 COST_MONTH="$(from_epoch "$NOW_EPOCH")"
 COST_MONTH="${COST_MONTH:0:7}"
+COST_ENTERPRISE="$ENTERPRISE_ARG"
 COST_ORG="${ORG_ARG:-${REPO%%/*}}"
 COST_ORG_ERR=""
 if [[ -n "$COST_ORG" ]] && ! is_owner "$COST_ORG"; then
   COST_ORG_ERR="${COST_ORG//[[:cntrl:]]/ } is not a GitHub owner name"
   COST_ORG=""
 fi
+COST_USER=""
+BILLING_SCOPE="$(billing_resolved_scope 2>/dev/null || true)"
 GH_COST_LIVE=$(((ANY_LIVE || ORG_FLAG) && ${#COST_ORG} > 0))
+GH_BILLING_LIVE=$(((ANY_LIVE || ORG_FLAG || ENTERPRISE_FLAG) && ${#BILLING_SCOPE} > 0))
 AZ_COST_LIVE=$((ANY_LIVE || ORG_FLAG || SUBSCRIPTION_FLAG))
 COST_DATA_DATE="usage data date unread"
 COST_YEAR=$((10#${COST_MONTH:0:4}))
@@ -2694,7 +2729,6 @@ ANOMALY_ALERT_JSON="$(jq -cn --arg a "$ANOMALY_ALERT" 'if $a == "" then null els
 COST_READ_AT="$(utc_stamp "$NOW_EPOCH")"
 USAGE_LABELS=("usage $COST_MONTH" "Actions minutes $COST_MONTH, private repos" "Actions storage $COST_MONTH, private repos")
 SCAN_LABELS=("collaborators" "fork-triggered workflows")
-ADMIN_FIX="org admin needed: run gh auth login with an org admin account"
 AZ_LABELS=("budgets" "budget and anomaly alerts" "Defender plans" "Defender charges, month to date"
   "Log Analytics" "activity, last 24h" "secure score" "Advisor security" "Advisor cost")
 LA_PEAK_QUERY='Usage | where TimeGenerated > ago(31d) | where IsBillable == true | summarize GB = sum(Quantity) / 1000.0 by Day = bin(TimeGenerated, 1d) | top 1 by GB desc'
@@ -2706,24 +2740,38 @@ COST_DEFS='
   def list: if type == "array" then . else error("not a list") end;
   def str: if type == "string" then . else error("not a string") end;
   def bool: if type == "boolean" then . else error("not a boolean") end;
+  def norm_unit: str | ascii_downcase | gsub("[^a-z]"; "");
+  def usage_items($m):
+    if has("timePeriod") then
+      (.timePeriod | if type == "object" then . else error("bad timePeriod") end) as $tp
+      | ($tp.year | num) as $y | ($tp.month | num) as $mo
+      | .usageItems | list
+      | if ($y == ($m[0:4] | tonumber)) and ($mo == ($m[5:7] | tonumber)) then . else [] end
+    else
+      .usageItems | list | map(select(.date | str | startswith($m)))
+    end;
+  def item_qty($summary): if $summary then (.grossQuantity | num) else (.quantity | num) end;
 '
 # shellcheck disable=SC2016  # jq variables, as above
 USAGE_JQ='
-  .usageItems | list
-  | map(select(.date | str | startswith($month))) | group_by(.product)
+  usage_items($month)
+  | group_by(.product | str | ascii_downcase)
   | if length == 0 then ["OK", "GitHub", "usage \($month)", "no metered usage"]
     else .[] | (map(.netAmount | num) | add) as $net
-      | [(if $net > 0 then "ALERT" else "OK" end), "GitHub", "usage \($month) \(.[0].product)", "net \($net | money)"]
+      | [(if $net > 0 then "ALERT" else "OK" end), "GitHub", "usage \($month) \(.[0].product | str | ascii_downcase)", "net \($net | money)"]
     end'
 # shellcheck disable=SC2016  # jq variables, as above
 INCLUDED_JQ='
-  (if .repos == null then {} else (.repos | list | map({key: (.name | str), value: (.visibility | str)}) | from_entries) end) as $vis
-  | (if .repos == null then "; repo visibility unread, every repo counted as private" else "" end) as $note
-  | [.usage.usageItems | list | .[]
-      | select(.date | str | startswith($month)) | select((.product | str) == "actions")
-      | select(($vis[.repositoryName // ""] // "private") != "public")] as $private
-  | ($private | map(select((.unitType | str) == "Minutes") | .quantity | num) | add // 0) as $minutes
-  | ($private | map(select((.unitType | str) == "GigabyteHours") | .quantity | num) | add // 0) as $gb_hours
+  (.usage | has("timePeriod")) as $summary
+  | (if .repos == null then {} else (.repos | list | map({key: (.name | str), value: (.visibility | str)}) | from_entries) end) as $vis
+  | (if $summary then "; enterprise summary (includes cost centers; public repos not excluded)"
+     elif .repos == null then "; repo visibility unread, every repo counted as private"
+     else "" end) as $note
+  | [.usage | usage_items($month) | .[]
+      | select((.product | str | ascii_downcase) == "actions")
+      | select($summary or (($vis[.repositoryName // ""] // "private") != "public"))] as $private
+  | ($private | map(select((.unitType | norm_unit) == "minutes") | item_qty($summary)) | add // 0) as $minutes
+  | ($private | map(select((.unitType | norm_unit) == "gigabytehours") | item_qty($summary)) | add // 0) as $gb_hours
   | def against($used; $included; $unit; $label; $flag):
       if $included == null
       then ["INFO", "GitHub", $label, "\($used | money) \($unit) used; included amount not configured (pass \($flag))\($note)"]
@@ -2885,26 +2933,24 @@ cost_jq() {
 }
 
 billing_read() {
-  local out="$1" fixture="$2"
+  local out="$1" fixture="$2" path="$3" scope="${4:-${BILLING_SCOPE:-org}}" status=""
   LAST_ERR=""
   if [[ -n "$fixture" ]]; then
     cp "$fixture" "$out"
     LAST_ERR="$(body_error "$out")"
-  elif ((! GH_COST_LIVE)); then
+  elif ((! GH_BILLING_LIVE)); then
     return 3
   elif ! gh_present; then
     LAST_ERR="gh not installed"
     return 1
+  elif [[ -z "$path" ]]; then
+    return 3
   else
-    gh_read "$out" api "$3"
+    gh_read "$out" api "$path"
   fi
   [[ -n "$LAST_ERR" ]] || return 0
-  if ! graphql_blocked "$LAST_ERR" &&
-    { [[ "$LAST_ERR" == *"HTTP 403"* ]] || jq -e '.status == "403"' "$out" >/dev/null 2>&1; } &&
-    grep -qiE 'admin|billing manager|organization owner' <<<"$LAST_ERR"; then
-    return 2
-  fi
-  return 1
+  status="$(jq -r '.status // empty' "$out" 2>/dev/null)"
+  billing_classify_error "$scope" "$LAST_ERR" "$status"
 }
 
 fetch_org_scan() {
@@ -2959,6 +3005,8 @@ cost_unreadable() {
 cost_gh_unread_reason() {
   if [[ -n "$COST_ORG_ERR" ]]; then
     printf '%s; pass --org' "$COST_ORG_ERR"
+  elif [[ -n "$COST_ENTERPRISE_ERR" && -z "$COST_ORG" ]]; then
+    printf '%s; pass --enterprise or --org' "$COST_ENTERPRISE_ERR"
   elif [[ -z "$COST_ORG" ]]; then
     printf 'no org resolved; pass --org'
   else
@@ -2968,7 +3016,8 @@ cost_gh_unread_reason() {
 
 cost_github() {
   local usage="$WORK/billing-usage.json" budgets="$WORK/billing-budgets.json" scan="$WORK/org-scan.json" rc scanned=0
-  if [[ -z "$BILLING_USAGE_JSON$BILLING_BUDGETS_JSON$ORG_SCAN_JSON" ]] && ((! GH_COST_LIVE)); then
+  local billing_scope="${BILLING_SCOPE:-org}" usage_path="" budgets_path=""
+  if [[ -z "$BILLING_USAGE_JSON$BILLING_BUDGETS_JSON$ORG_SCAN_JSON" ]] && ((! GH_COST_LIVE && ! GH_BILLING_LIVE)); then
     cost_unreadable GitHub "$(cost_gh_unread_reason)" "${USAGE_LABELS[@]}" budgets "${SCAN_LABELS[@]}"
     return
   fi
@@ -2982,7 +3031,8 @@ cost_github() {
     LAST_ERR="$(cost_gh_unread_reason)"
   fi
   local scan_err="$LAST_ERR"
-  billing_read "$usage" "$BILLING_USAGE_JSON" "orgs/$COST_ORG/settings/billing/usage?year=${COST_MONTH:0:4}&month=$((10#${COST_MONTH:5:2}))"
+  usage_path="$(billing_api_path usage "year=${COST_MONTH:0:4}&month=$((10#${COST_MONTH:5:2}))" 2>/dev/null || true)"
+  billing_read "$usage" "$BILLING_USAGE_JSON" "$usage_path" "$billing_scope"
   rc=$?
   case $rc in
     0)
@@ -2995,11 +3045,11 @@ cost_github() {
       cost_jq "$WORK/included.json" "$INCLUDED_JQ" "" ||
         cost_unreadable GitHub "could not parse the billing usage" "${USAGE_LABELS[@]:1}"
       ;;
-    1) cost_unreadable GitHub "$LAST_ERR" "${USAGE_LABELS[@]}" ;;
-    2) cost_unreadable GitHub "$ADMIN_FIX" "${USAGE_LABELS[@]}" ;;
+    1 | 2 | 4 | 5) cost_unreadable GitHub "$(billing_error_message "$rc" "$billing_scope" "$LAST_ERR")" "${USAGE_LABELS[@]}" ;;
     *) cost_unreadable GitHub "$(cost_gh_unread_reason)" "${USAGE_LABELS[@]}" ;;
   esac
-  billing_read "$budgets" "$BILLING_BUDGETS_JSON" "orgs/$COST_ORG/settings/billing/budgets?per_page=100"
+  budgets_path="$(billing_api_path budgets "per_page=100" 2>/dev/null || true)"
+  billing_read "$budgets" "$BILLING_BUDGETS_JSON" "$budgets_path" "$billing_scope"
   rc=$?
   case $rc in
     0)
@@ -3007,8 +3057,7 @@ cost_github() {
       jq -e '.has_next_page == true' "$budgets" >/dev/null 2>&1 &&
         COST_PARTIAL+=("GitHub budgets: more than one page; the rest were not read")
       ;;
-    1) cost_row UNREADABLE GitHub "budgets" "$LAST_ERR" ;;
-    2) cost_row UNREADABLE GitHub "budgets" "$ADMIN_FIX" ;;
+    1 | 2 | 4 | 5) cost_row UNREADABLE GitHub "budgets" "$(billing_error_message "$rc" "$billing_scope" "$LAST_ERR")" ;;
     *) cost_row UNREADABLE GitHub "budgets" "$(cost_gh_unread_reason)" ;;
   esac
   if ! { ((scanned)) && cost_jq "$scan" "$SCAN_JQ" ""; }; then

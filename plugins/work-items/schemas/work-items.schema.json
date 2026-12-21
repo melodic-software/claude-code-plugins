@@ -11,7 +11,8 @@
     "amount": { "type": "number", "minimum": 0 },
     "count": { "type": "integer", "minimum": 0 },
     "percent": { "type": "integer", "minimum": 0, "maximum": 100 },
-    "owner": { "type": "string", "pattern": "^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$" }
+    "owner": { "type": "string", "pattern": "^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$" },
+    "slug": { "type": "string", "pattern": "^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$" }
   },
   "properties": {
     "$schema": { "type": "string" },
@@ -134,6 +135,7 @@
       "description": "Settings of /work-items:morning-brief's Cost, Landed and Lanes sections.",
       "properties": {
         "org": { "$ref": "#/$defs/owner", "description": "GitHub org whose billing and repos the Cost section reads. Default: the repo's owner." },
+        "enterprise": { "$ref": "#/$defs/slug", "description": "GitHub enterprise slug whose billing the Cost section reads instead of the org billing endpoint. Overridden by --enterprise or COST_ENTERPRISE." },
         "subscription": { "$ref": "#/$defs/name", "description": "Azure subscription the Cost section reads. Default: az's current one. Keep it out of a public repository's tracked file; set it in work-items.local.yaml." },
         "actions_included_minutes": { "$ref": "#/$defs/amount", "description": "Actions minutes the org's plan includes each month. Unset: the minutes line is INFO with the amount used." },
         "actions_included_storage_gb": { "$ref": "#/$defs/amount", "description": "Artifact storage the plan includes, in GB. Unset: the storage line is INFO with the amount used." },
