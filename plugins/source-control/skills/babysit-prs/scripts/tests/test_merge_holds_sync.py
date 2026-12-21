@@ -45,13 +45,14 @@ workflow change after auto-merge is armed.
 from __future__ import annotations
 
 import ast
-import importlib.util
 import fnmatch
+import importlib.util
 import json
 import os
 import pathlib
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -68,11 +69,12 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_merge_policy as policy
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
+import babysit_merge_policy_gh as policy_gh
 import diff_risk as risk
 from capped_compare import docs_diff, modified_as
-from tests.node_gate import needs_node
 from test_floor_paths import LIFT_EXEMPT_ROWS
+
+from tests.node_gate import needs_node
 
 BASH = policy.resolve_bash(
     os.environ, sys.platform, lambda p: pathlib.Path(p).is_file()
@@ -249,14 +251,25 @@ FLOOR_PATHS = [
 ]
 
 
-def module(paths: list[str]) -> dict[str, Any]:
-    script = NODE % json.dumps(MODULE.as_uri())
-    proc = subprocess.run(
-        ["node", "--input-type=module", "-e", script, json.dumps([paths, CONFIGURED])],
+_NODE = shutil.which("node") or "node"
+_GIT = shutil.which("git") or "git"
+
+
+def _run_node(
+    script: str, *args: str, stdin: str | None = None
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(  # noqa: S603
+        [_NODE, "--input-type=module", "-e", script, *args],
+        input=stdin,
         capture_output=True,
         text=True,
         check=True,
     )
+
+
+def module(paths: list[str]) -> dict[str, Any]:
+    script = NODE % json.dumps(MODULE.as_uri())
+    proc = _run_node(script, json.dumps([paths, CONFIGURED]))
     return json.loads(proc.stdout)
 
 
@@ -285,25 +298,16 @@ class TheThreeMatchersHoldTheSamePaths(unittest.TestCase):
         globs = list(FLOOR.all)
         paths = sorted({p for g in globs for p in _glob_samples(g)})
         python = [any(risk.glob_match(g, p) for g in globs) for p in paths]
-        node = subprocess.run(
-            [
-                "node",
-                "--input-type=module",
-                "-e",
-                "import { HOLD_PATH_CLASSES, matchesHoldPath } from %s;"
-                ' let text = ""; for await (const chunk of process.stdin) text += chunk;'
-                " const [paths, extra] = JSON.parse(text);"
-                " const globs = [...extra, ...HOLD_PATH_CLASSES.map(([g]) => g)];"
-                " console.log(JSON.stringify(paths.map((p) => globs.some((g) => matchesHoldPath(p, g)))));"
-                % json.dumps(MODULE.as_uri()),
-            ],
-            input=json.dumps([paths, []]),
-            capture_output=True,
-            text=True,
-            check=True,
+        node = _run_node(
+            f"import {{ HOLD_PATH_CLASSES, matchesHoldPath }} from {json.dumps(MODULE.as_uri())};"
+            ' let text = ""; for await (const chunk of process.stdin) text += chunk;'
+            " const [paths, extra] = JSON.parse(text);"
+            " const globs = [...extra, ...HOLD_PATH_CLASSES.map(([g]) => g)];"
+            " console.log(JSON.stringify(paths.map((p) => globs.some((g) => matchesHoldPath(p, g)))));",
+            stdin=json.dumps([paths, []]),
         )
         line = _hold_patterns_line()
-        bash = subprocess.run(
+        bash = subprocess.run(  # noqa: S603
             [
                 BASH,
                 "-c",
@@ -376,15 +380,10 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
 
     def test_the_person_floor_is_the_same_list(self) -> None:
         script = (
-            "import { HOLD_PATH_FLOOR } from %s; console.log(JSON.stringify(HOLD_PATH_FLOOR));"
-            % json.dumps(MODULE.as_uri())
+            f"import {{ HOLD_PATH_FLOOR }} from {json.dumps(MODULE.as_uri())};"
+            " console.log(JSON.stringify(HOLD_PATH_FLOOR));"
         )
-        proc = subprocess.run(
-            ["node", "--input-type=module", "-e", script],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
+        proc = _run_node(script)
         self.assertEqual(tuple(json.loads(proc.stdout)), FLOOR.high)
 
     def test_the_floor_holds_what_its_actions_load(self) -> None:
@@ -510,7 +509,7 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
 
 class TheCopiesAreGenerated(unittest.TestCase):
     def test_every_copy_is_what_the_generator_writes(self) -> None:
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603
             [sys.executable, "-I", str(ROOT / "scripts/sync-hold-floor.py"), "--check"],
             capture_output=True,
             text=True,
@@ -637,12 +636,7 @@ class TheHoldLabelsAreTheGates(unittest.TestCase):
             "console.log(JSON.stringify(bindings.map((listed) =>"
             " m.mergeHoldLabels({ config: { merge_hold_labels: listed } }))));"
         )
-        proc = subprocess.run(
-            ["node", "--input-type=module", "-e", script],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
+        proc = _run_node(script)
         want = [list(policy.merge_hold_labels(x or ())) for x in bindings]
         self.assertEqual(json.loads(proc.stdout), want)
         self.assertEqual(
@@ -657,12 +651,7 @@ class TheHoldLabelsAreTheGates(unittest.TestCase):
             "console.log(JSON.stringify({ list: m.MERGE_HOLD_LABELS,"
             " held: labels.map((name) => m.labelHolds([{ name }], null, 1).length) }));"
         )
-        proc = subprocess.run(
-            ["node", "--input-type=module", "-e", script],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
+        proc = _run_node(script)
         out = json.loads(proc.stdout)
         self.assertEqual(out["list"], list(policy.MERGE_HOLD_LABELS))
         self.assertEqual(out["held"], [1] * len(labels))
@@ -695,12 +684,7 @@ class TheNativeBaselineIsTheGates(unittest.TestCase):
             "const cases = JSON.parse(process.argv[1]);"
             "console.log(JSON.stringify(cases.map(([user, files, file]) => baselineOnly(user, files, 9, file ?? undefined))));"
         )
-        proc = subprocess.run(
-            ["node", "--input-type=module", "-e", script, json.dumps(cases)],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
+        proc = _run_node(script, json.dumps(cases))
         answers = json.loads(proc.stdout)
         py = [
             policy.baseline_only(
@@ -746,12 +730,7 @@ class TheSyncedCopyIsTheGates(unittest.TestCase):
             "const cases = JSON.parse(process.argv[1]);"
             "console.log(JSON.stringify(cases.map(([pull, config]) => syncedCopy(pull, config))));"
         )
-        proc = subprocess.run(
-            ["node", "--input-type=module", "-e", script, json.dumps(cases)],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
+        proc = _run_node(script, json.dumps(cases))
         answers = json.loads(proc.stdout)
         py = [
             policy.synced_copy(
@@ -805,17 +784,8 @@ LIFTER_CASES = {
 class TheHighPathLiftIsTheGates(unittest.TestCase):
     def test_both_name_the_same_lifters(self) -> None:
         script = NODE_LIFTERS % json.dumps(MODULE.as_uri())
-        proc = subprocess.run(
-            [
-                "node",
-                "--input-type=module",
-                "-e",
-                script,
-                json.dumps([list(LIFTER_CASES.values()), [1, 3], _HEAD]),
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
+        proc = _run_node(
+            script, json.dumps([list(LIFTER_CASES.values()), [1, 3], _HEAD])
         )
         answers = json.loads(proc.stdout)
         for (name, rows), js in zip(LIFTER_CASES.items(), answers, strict=True):
@@ -1347,9 +1317,9 @@ def js_decision(
     body: str, comment: dict[str, Any], heads: dict[str, Any] = DEFAULT_HEADS
 ) -> str | None:
     script = NODE_DECISION % (json.dumps(MODULE.as_uri()), json.dumps(HEAD))
-    proc = subprocess.run(
-        ["node", "--input-type=module", "-e", script],
-        input=json.dumps(
+    proc = _run_node(
+        script,
+        stdin=json.dumps(
             [
                 body,
                 comment,
@@ -1359,9 +1329,6 @@ def js_decision(
                 _activity(DEFAULT_HEADS | heads),
             ]
         ),
-        capture_output=True,
-        text=True,
-        check=True,
     )
     return json.loads(proc.stdout)
 
@@ -1373,9 +1340,11 @@ def py_decision(
     answers = _answers(heads)
 
     def graphql(query: str, what: str, **variables: Any) -> dict[str, Any]:
+        _ = (query, what, variables)
         return {"node": {"lastEditedAt": comment["edited"]}}
 
     def get(endpoint: str, env: Any = None) -> tuple[int | None, Any]:
+        _ = env
         if "/git/ref/heads/" in endpoint:
             return 200, {"object": {"sha": _TIP}}
         if endpoint.endswith(f"...{_TIP}"):
@@ -1391,6 +1360,7 @@ def py_decision(
         return 200, comment
 
     def get_pages(endpoint: str, env: Any = None) -> tuple[int | None, Any]:
+        _ = env
         assert endpoint == (
             "repos/o/r/activity?ref=refs%2Fheads%2Fb&direction=desc&per_page=100"
         ), endpoint
@@ -1399,6 +1369,7 @@ def py_decision(
     def paginated(
         endpoint: str, _label: str, items_key: str | None = None, env: Any = None
     ) -> list[dict[str, Any]]:
+        _ = (items_key, env)
         if "/actions/workflows/" in endpoint:
             lane = endpoint.split("/actions/workflows/", 1)[1].split("/", 1)[0]
             assert endpoint.endswith(
@@ -1708,19 +1679,11 @@ CARRY_CASES = {
 @needs_node
 class TheCarriedLiftIsTheGates(unittest.TestCase):
     def test_both_readers_carry_the_same_lifts(self) -> None:
-        proc = subprocess.run(
-            [
-                "node",
-                "--input-type=module",
-                "-e",
-                NODE_CARRY % json.dumps(MODULE.as_uri()),
-            ],
-            input=json.dumps(
+        proc = _run_node(
+            NODE_CARRY % json.dumps(MODULE.as_uri()),
+            stdin=json.dumps(
                 [list(LIFT_CASES.values()), list(CARRY_CASES.values()), _OLD]
             ),
-            capture_output=True,
-            text=True,
-            check=True,
         )
         lifts, carries = json.loads(proc.stdout)
         for (name, (reviews, events)), js in zip(
@@ -1757,9 +1720,10 @@ class TheCarriedLiftIsTheGates(unittest.TestCase):
                     ],
                     js,
                 )
+        empty_lifts: dict[str, list[Any]] = {key: [] for key in LIFT_CASES}
         self.assertEqual(
             dict(zip(LIFT_CASES, lifts, strict=True)),
-            dict.fromkeys(LIFT_CASES, [])
+            empty_lifts
             | {
                 "an approval of an earlier head": [["u1", _OLD, None]],
                 "a comment after an approval": [["u1", _OLD, None]],
@@ -1845,17 +1809,9 @@ Q10_CASES = {
 @needs_node
 class TheUngatedCarryIsTheGates(unittest.TestCase):
     def test_both_carry_over_the_same_pushes(self) -> None:
-        proc = subprocess.run(
-            [
-                "node",
-                "--input-type=module",
-                "-e",
-                NODE_Q10 % json.dumps(MODULE.as_uri()),
-            ],
-            input=json.dumps([args for args, _ in Q10_CASES.values()]),
-            capture_output=True,
-            text=True,
-            check=True,
+        proc = _run_node(
+            NODE_Q10 % json.dumps(MODULE.as_uri()),
+            stdin=json.dumps([args for args, _ in Q10_CASES.values()]),
         )
         refuses, answers = json.loads(proc.stdout)
         self.assertEqual(tuple(refuses), policy.CARRY_REFUSES)
@@ -1909,21 +1865,17 @@ PATHSPEC_MAGIC = re.compile(r":\([a-z,]+\)\S+")
 
 
 def tracked() -> set[str]:
-    proc = subprocess.run(
-        ["git", "-C", str(ROOT), "ls-files"], capture_output=True, text=True, check=True
+    proc = subprocess.run(  # noqa: S603
+        [_GIT, "-C", str(ROOT), "ls-files"], capture_output=True, text=True, check=True
     )
     return set(proc.stdout.splitlines())
 
 
-def loaded_closure() -> list[str]:
-    workflows = sorted(
-        g
-        for g in FLOOR.all
-        if g.startswith(".github/workflows/") and (ROOT / g).is_file()
-    )
+def _workflow_files_and_entries(
+    workflows: list[str], in_git: set[str]
+) -> tuple[set[str], set[str]]:
     files: set[str] = set(workflows)
     entries: set[str] = set(FLOOR_ENTRIES) | set(ROUTE_ENTRIES)
-    in_git = tracked()
     for workflow in workflows:
         text = (ROOT / workflow).read_text(encoding="utf-8")
         for action in USES.findall(text):
@@ -1938,6 +1890,10 @@ def loaded_closure() -> list[str]:
                 files.add(script)
                 if script.endswith(".mjs"):
                     entries.add(script)
+    return files, entries
+
+
+def _mjs_import_closure(entries: set[str]) -> set[str]:
     js: set[str] = set()
     todo = [ROOT / e for e in entries if e.endswith(".mjs")]
     while todo:
@@ -1955,15 +1911,12 @@ def loaded_closure() -> list[str]:
             file.parent / spec
             for spec in IMPORT.findall(file.read_text(encoding="utf-8"))
         )
-    run = [
-        ROOT / p
-        for n in sorted(files | js)
-        if n.endswith((".mjs", ".yml")) and (ROOT / n).is_file()
-        for p in py_runs((ROOT / n).read_text(encoding="utf-8"))
-        if (ROOT / p).is_file()
-    ]
+    return js
+
+
+def _py_import_closure(roots: list[pathlib.Path]) -> set[str]:
     py: set[str] = set()
-    todo = [SCRIPTS / "diff_risk.py", *run]
+    todo = list(roots)
     while todo:
         file = todo.pop()
         name = file.relative_to(ROOT).as_posix()
@@ -1983,6 +1936,25 @@ def loaded_closure() -> list[str]:
                 for n in names
                 if (file.parent / f"{n}.py").is_file()
             )
+    return py
+
+
+def loaded_closure() -> list[str]:
+    workflows = sorted(
+        g
+        for g in FLOOR.all
+        if g.startswith(".github/workflows/") and (ROOT / g).is_file()
+    )
+    files, entries = _workflow_files_and_entries(workflows, tracked())
+    js = _mjs_import_closure(entries)
+    run = [
+        ROOT / p
+        for n in sorted(files | js)
+        if n.endswith((".mjs", ".yml")) and (ROOT / n).is_file()
+        for p in py_runs((ROOT / n).read_text(encoding="utf-8"))
+        if (ROOT / p).is_file()
+    ]
+    py = _py_import_closure([SCRIPTS / "diff_risk.py", *run])
     return sorted(files | js | py)
 
 
@@ -2067,17 +2039,9 @@ console.log(JSON.stringify(cases.map(([diff, changed]) => baseMergeCarry(then, n
 @needs_node
 class TheDiffNetChangeIsTheGates(unittest.TestCase):
     def test_both_read_the_same_files_and_net_change_from_the_diffs(self) -> None:
-        proc = subprocess.run(
-            [
-                "node",
-                "--input-type=module",
-                "-e",
-                NODE_DIFF % json.dumps(MODULE.as_uri()),
-            ],
-            input=json.dumps([_LISTED, list(DIFF_CASES.values())]),
-            capture_output=True,
-            text=True,
-            check=True,
+        proc = _run_node(
+            NODE_DIFF % json.dumps(MODULE.as_uri()),
+            stdin=json.dumps([_LISTED, list(DIFF_CASES.values())]),
         )
         answers = json.loads(proc.stdout)
         for (name, diffs), js in zip(DIFF_CASES.items(), answers, strict=True):
@@ -2108,22 +2072,14 @@ class TheDiffNetChangeIsTheGates(unittest.TestCase):
             _OLD,
             set(_IN_BASE),
         )
-        js = subprocess.run(
-            [
-                "node",
-                "--input-type=module",
-                "-e",
-                NODE_DIFF_CARRY % json.dumps(MODULE.as_uri()),
-            ],
-            input=json.dumps(
+        js = _run_node(
+            NODE_DIFF_CARRY % json.dumps(MODULE.as_uri()),
+            stdin=json.dumps(
                 [
                     [args[0], args[1], _OLD, list(_IN_BASE)],
                     [[_DIFF, 301], [one, 301], [_DIFF, None]],
                 ]
             ),
-            capture_output=True,
-            text=True,
-            check=True,
         )
         self.assertEqual(
             [
