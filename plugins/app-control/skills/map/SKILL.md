@@ -17,8 +17,8 @@ e.g. /app-control:map create storefront, /app-control:map check .claude/skills/c
 ## Purpose
 
 Write a project's control skill, the files `/app-control:drive` reads to run the app. This skill is
-their only writer and never drives the app itself: it calls drive. The result follows
-[`${CLAUDE_PLUGIN_ROOT}/reference/control-skill.md`](../../reference/control-skill.md); read it before writing. Create writes files,
+their only writer and never drives the app itself: it calls drive. The result follows [`${CLAUDE_PLUGIN_ROOT}/reference/control-skill.md`](../../reference/control-skill.md)
+and [`${CLAUDE_PLUGIN_ROOT}/reference/control-skill-driver.md`](../../reference/control-skill-driver.md); read both before writing. Create writes files,
 commits nothing, and never overwrites a control skill; check writes nothing; refresh commits only
 to its upkeep branch, in a worktree of its own, or to the ticket branch it started on, and never
 switches the checkout it started in.
@@ -61,7 +61,7 @@ Walk every row of [`${CLAUDE_SKILL_DIR}/reference/discovery.md`](reference/disco
 anything. Each row ends `found`, with the file or command that showed it, or `open`. Discovery
 launches nothing.
 
-Then check the app runs, with the step 2 calls in [`${CLAUDE_SKILL_DIR}/reference/prove.md`](reference/prove.md), unless
+Then check the app runs, with the step 2 calls in [`prove.md`](reference/prove.md), unless
 the Side effects or Shared systems row is `open` or found that a local run sends or writes to a
 shared system: then launch nothing until a person answers it, and under `--unattended` list it as
 an open question. When
@@ -132,7 +132,7 @@ drive finds a control skill by its hub.
   recipe, first found: a `run-<name>` project skill; a recorded `.claude/skills/verify/SKILL.md`;
   else the documented start command, with the `/run-skill-generator` offer under Boundary below. Our rule:
   name a recipe, never copy it or write into its directory; the upstream behavior of those two is
-  a pointer record in [`${CLAUDE_SKILL_DIR}/reference/naming.md`](reference/naming.md#upstream-recipes). Launch
+  a pointer record in [`naming.md`](reference/naming.md#upstream-recipes). Launch
   starts from empty data and records the launch model from the Run and Data rows: its `Data:` and
   `Side by side:` lines, and `Session:` for a short-lived app (the contract's "The launch model").
   Ready checks the port belongs to this instance and the credentials are valid, reads
@@ -143,7 +143,7 @@ drive finds a control skill by its hub.
   `ready-listing` line `bash "${CLAUDE_SKILL_DIR}/scripts/check-map.sh" "<control skill dir>"`
   prints: the stopped-app run cannot catch a bare listing behind a check that already fails.
 - **Pointer.** One line naming the control skill, in the instruction file the repository treats as
-  its source, chosen by "Pointer target" in [`${CLAUDE_SKILL_DIR}/reference/naming.md`](reference/naming.md). Write it
+  its source, chosen by "Pointer target" in [`naming.md`](reference/naming.md). Write it
   there only, never in both, and never in a new file when one exists.
 
 ### 5. Prove
@@ -163,7 +163,7 @@ form, `blocked: <reason>`, with its entry point, never a projected or guessed re
 When the tool the hub names cannot run on this host, the outcome is
 `blocked: driver unavailable` with drive's gap report; do not edit the hub or switch tools.
 
-[`${CLAUDE_SKILL_DIR}/reference/prove.md`](reference/prove.md) holds the sign-in rule, which comes first, the exact drive
+[`prove.md`](reference/prove.md) holds the sign-in rule, which comes first, the exact drive
 calls, and the evidence, Ready-when-stopped and no-orphan checks that follow the run. A lesson the
 run learns is placed per Lessons below.
 

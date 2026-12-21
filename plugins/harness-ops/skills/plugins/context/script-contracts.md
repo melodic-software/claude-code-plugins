@@ -72,7 +72,7 @@ the prior scan's start second, while re-hashing every file on the first run per 
 after each catalog refresh (`lastUpdated` or HEAD change). As with `git status`, an in-place rewrite
 that preserves every stat field goes undetected until that next full re-hash. It compares only installs recorded at the
 marketplace clone's HEAD, and reports every other install as `not-at-head`, counted in `not_checked`. See
-[sync.md](sync.md) Step 5b, [stale-records-cache-content.md](stale-records-cache-content.md) for
+[sync-install-and-report.md](sync-install-and-report.md#step-5b-cache-content-check), [stale-records-cache-content.md](stale-records-cache-content.md) for
 how the finding is reported, and [scope-semantics.md](scope-semantics.md) for the mechanism that
 makes a cache directory and its recorded sha disagree in the first place.
 
@@ -127,7 +127,7 @@ Never hand-edit `~/.claude/settings.json`:
 ```
 
 That write is user-scope only. A project-scope map is inspected with `--report-project` and never
-rewritten. See [sync.md](sync.md).
+rewritten. See [sync-install-enable.md](sync-install-enable.md#after-any-install-normalize-user-scope-enabledplugins-key-order).
 
 It prints one line. `normalized moved=K keys=N` is a reorder that moved K of the N keys, K being the
 fewest keys the reorder moves, so one appended key reads `moved=1` at any N. `--check` prints

@@ -201,7 +201,7 @@ reproduces it later, or prints one line pointing at `report.txt` for a digest of
 Every row is a function of digest fields: [scripts/verdict.jq](scripts/verdict.jq) classifies,
 [scripts/render-report.jq](scripts/render-report.jq) holds the row rules, and the goldens under
 [scripts/fixtures/render/](scripts/fixtures/render/) record every shape the report takes. Why a row
-says what it says lives in [context/sync.md](context/sync.md) and
+says what it says lives in [context/sync-install-and-report.md](context/sync-install-and-report.md) and
 [context/stale-records-cache-content.md](context/stale-records-cache-content.md). The `Result:`
 verdict counts `Action needed` items only; a `remedy:` on another row still applies. Catalog
 plugins not yet installed come last under `Action needed`; past three, each marketplace's are one
@@ -274,7 +274,7 @@ two runs as `ask` and is named in the report.
 Whether `sync` also updates the lagging project and local records of every other present path. A
 `boolean`, default `false`: off, the report counts them and names the remedy. Pass
 `--update-other-paths` when the **Configured value** line below reads `true` or the user gave the
-flag, which is position-independent like `--allow-downgrade`. [context/sync.md](context/sync.md)
+flag, which is position-independent like `--allow-downgrade`. [context/sync-update-sweep.md](context/sync-update-sweep.md)
 Step 3a says why it is off by default.
 
 **Configured value: `${user_config.update_other_paths}`**. Unset substitutes `false` (or stays
@@ -311,7 +311,9 @@ the Bash tool's environment.
 
 | File | Load when |
 |---|---|
-| [context/sync.md](context/sync.md) | A `sync` digest meets a trigger under "Running `sync`", or the user asks why a step behaved as it did. |
+| [context/sync.md](context/sync.md) | Digest triggers, concurrency, downgrade guard, journal. |
+| [context/sync-update-sweep.md](context/sync-update-sweep.md) | Steps 1–3 (refresh, pull, sweeps, delisted). |
+| [context/sync-install-and-report.md](context/sync-install-and-report.md) | Steps 4–6 (install/enable, cache check, report). |
 | [context/sync-install-enable.md](context/sync-install-enable.md) | A digest block has a non-empty `install_gap` or `enable_gap`, or `install_enable_deferred: true`. |
 | [context/converge.md](context/converge.md) | Running `converge`. |
 | [context/stale-records-cache-content.md](context/stale-records-cache-content.md) | The digest's `stale_project_records.total` or `cache_content.stale_content` is above 0, or the user asks why either section reads as it does. |

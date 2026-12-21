@@ -734,7 +734,7 @@ def score(args):
     }
     tallies = _collect_tallies(entries, by_name, base)
 
-    print("effort: %s" % resolve_score_effort(result, manifest, base))
+    print(f"effort: {resolve_score_effort(result, manifest, base)}")
     if result.get(PARTIAL) is True:
         print(f"note: the result is partial ({result.get('partialReason')})")
     unknown = sorted(n for n in by_name if n not in {e["case"] for e in entries})

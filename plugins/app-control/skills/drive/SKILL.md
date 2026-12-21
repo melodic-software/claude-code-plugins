@@ -100,8 +100,8 @@ Every stop below writes its `blocked: <reason>` line, and any list or path it pr
    recipe in [`${CLAUDE_SKILL_DIR}/reference/project-types.md`](reference/project-types.md), found from the repository's
    own docs and manifests. The report then carries the line `No control skill: drive used
    <fallback>.`
-7. Read no settings file. The shape a control skill follows is
-   [`${CLAUDE_PLUGIN_ROOT}/reference/control-skill.md`](../../reference/control-skill.md). The report names the skill used, by its
+7. Read no settings file. The contract is [`${CLAUDE_PLUGIN_ROOT}/reference/control-skill.md`](../../reference/control-skill.md)
+   and [`${CLAUDE_PLUGIN_ROOT}/reference/control-skill-driver.md`](../../reference/control-skill-driver.md). The report names the skill used, by its
    full name, and its source (`project` or `plugin`) with its path.
 8. Resolve `<feature>` by id under the chosen skill's base directory (step 3; never the commands
    folder that holds a command file), in the contract's "Feature files" order:
@@ -236,7 +236,7 @@ it as step 9 does. The report names `affected.json`; the file's fields and its g
   [`${CLAUDE_SKILL_DIR}/reference/pid-binding.md`](reference/pid-binding.md) says; show its full
   output before the yes.
 - **A `threads` capture always takes the elevated route.** Interactive: the shown script, after
-  [`${CLAUDE_SKILL_DIR}/reference/pid-binding.md`](reference/pid-binding.md). Unattended: on a
+  [`pid-binding.md`](reference/pid-binding.md). Unattended: on a
   host other than Linux, its Linux-only `blocked:` line; else read the launch record, pick its
   entry and check its format as that file says, each failure its `blocked:` line (an invalid pid is
   `blocked: launched process no longer matches`); only then `blocked: capture needs elevation`, and
@@ -250,7 +250,7 @@ it as step 9 does. The report names `affected.json`; the file's fields and its g
   names carry the step id.
 - **Cleanup touches only what this run started.** Stop each process in `launch`, one per app, after
   "Recheck before touching the pid" in
-  [`${CLAUDE_SKILL_DIR}/reference/pid-binding.md`](reference/pid-binding.md). Detach from an
+  [`pid-binding.md`](reference/pid-binding.md). Detach from an
   attached process; never stop it. Never close all sessions or kill all processes. When a
   `## Mask` `values:` source reads from the running instance, resolve the values (evidence.md's
   "Mask post-check", step 2) before stopping it.
@@ -297,7 +297,7 @@ Attaching reaches into a process the person owns, so it runs only in an interact
   build the script in a new temporary directory with the builder's `--elevate` and
   `--attach-pid <pid>`, which
   binds the pid's uid, start time and command line hash for the script to recheck
-  ([`${CLAUDE_SKILL_DIR}/reference/pid-binding.md`](reference/pid-binding.md)), show the
+  ([`pid-binding.md`](reference/pid-binding.md)), show the
   builder's full output, and only after a yes run that printed output on stdin, never the file
   it wrote, as pid-binding.md says. The script writes the capture into the run directory and hands it back to
   the person's user; read its exit status and output before reporting. Cleanup deletes the script
