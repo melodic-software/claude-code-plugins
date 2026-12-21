@@ -21,9 +21,7 @@ plugins/planning/skills/interview/context/lane-page.md 3
 plugins/planning/skills/interview/context/lane-shared.md 1
 plugins/planning/skills/interview/context/lane-terminal.md 1
 plugins/planning/skills/interview/context/lightning.md 1
-plugins/planning/skills/plan/context/close-out.md 2
-plugins/planning/skills/plan/context/create.md 2
-plugins/planning/skills/plan/context/review-mode.md 1
+plugins/planning/skills/interview/context/loop.md 1
 plugins/planning/skills/wayfind/context/chart-mode.md 1
 plugins/planning/skills/wayfind/context/map-anatomy.md 1
 plugins/planning/skills/wayfind/context/tracker-mechanics.md 1

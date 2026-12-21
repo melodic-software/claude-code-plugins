@@ -237,4 +237,52 @@ else
   fail "probes max-cost: rc=$rc out='$out'"
 fi
 
+rm -f "$out_dir/demo/effort"
+out="$(env -u CLAUDE_CODE_EFFORT_LEVEL PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" CAPTURED_ARGS="$args_file" \
+  MAX_COST=5 DISPATCH=true MODEL="" EFFORT="" EVAL_MODEL=sonnet EVAL_JUDGE_MODEL=haiku \
+  RUNS=1 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false \
+  SUITES="$(printf 'plugins/demo\tevals\n')" OUT="$out_dir" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && "$(cat "$out_dir/demo/effort" 2>/dev/null)" == "unset" ]]; then
+  ok "records effort=unset when neither EFFORT nor CLAUDE_CODE_EFFORT_LEVEL is set"
+else
+  fail "unset effort recording: rc=$rc effort='$(cat "$out_dir/demo/effort" 2>/dev/null)' out='$out'"
+fi
+
+rm -f "$out_dir/demo/effort"
+out="$(env CLAUDE_CODE_EFFORT_LEVEL=medium PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" CAPTURED_ARGS="$args_file" \
+  MAX_COST=5 DISPATCH=true MODEL="" EFFORT="" EVAL_MODEL=sonnet EVAL_JUDGE_MODEL=haiku \
+  RUNS=1 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false \
+  SUITES="$(printf 'plugins/demo\tevals\n')" OUT="$out_dir" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && "$(cat "$out_dir/demo/effort" 2>/dev/null)" == "medium" ]]; then
+  ok "records CLAUDE_CODE_EFFORT_LEVEL when EFFORT is empty"
+else
+  fail "env effort recording: rc=$rc effort='$(cat "$out_dir/demo/effort" 2>/dev/null)' out='$out'"
+fi
+
+rm -f "$out_dir/demo/effort"
+out="$(env -u CLAUDE_CODE_EFFORT_LEVEL PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" CAPTURED_ARGS="$args_file" \
+  MAX_COST=5 DISPATCH=true MODEL="" EFFORT=high EVAL_MODEL=sonnet EVAL_JUDGE_MODEL=haiku \
+  RUNS=1 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false \
+  SUITES="$(printf 'plugins/demo\tevals\n')" OUT="$out_dir" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && "$(cat "$out_dir/demo/effort" 2>/dev/null)" == "high" ]]; then
+  ok "records dispatched EFFORT beside results"
+else
+  fail "dispatched effort recording: rc=$rc effort='$(cat "$out_dir/demo/effort" 2>/dev/null)' out='$out'"
+fi
+
+rm -f "$out_dir/demo/effort"
+out="$(env -u CLAUDE_CODE_EFFORT_LEVEL PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" CAPTURED_ARGS="$args_file" \
+  MAX_COST=5 DISPATCH=false MODEL="" EFFORT=high EVAL_MODEL=sonnet EVAL_JUDGE_MODEL=haiku \
+  RUNS=1 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false \
+  SUITES="$(printf 'plugins/demo\tevals-deterministic\n')" OUT="$out_dir" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && "$(cat "$out_dir/demo/effort" 2>/dev/null)" == "unset" ]]; then
+  ok "records effort=unset on PR runs even if EFFORT is passed"
+else
+  fail "PR effort recording: rc=$rc effort='$(cat "$out_dir/demo/effort" 2>/dev/null)' out='$out'"
+fi
+
 test_harness::report
