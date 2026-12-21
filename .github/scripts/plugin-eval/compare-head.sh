@@ -101,7 +101,10 @@ reset_epoch_of() {
 }
 
 fields=""
-for attempt in 1 2; do
+rate_limit_retries=0
+transient_retries=0
+waited_seconds=0
+while true; do
   : >"$resp"
   : >"$body"
   : >"$err"
@@ -146,21 +149,34 @@ for attempt in 1 2; do
       exit 1
     fi
     reset_iso=$(jq -rn --argjson t "$reset_epoch" '$t | todate')
-    if [[ $attempt -eq 2 ]]; then
+    if ((rate_limit_retries >= 1)); then
       cat "$err" >&2
       echo "::error::pull request #$PR head read still hit GitHub's rate limit after waiting; resets at $reset_iso"
       exit 1
     fi
     wait_seconds=$((reset_epoch - now + 1))
     ((wait_seconds >= 1)) || wait_seconds=1
-    if ((wait_seconds > max_wait)); then
+    if ((waited_seconds + wait_seconds > max_wait)); then
       cat "$err" >&2
       echo "::error::pull request #$PR head read hit GitHub's rate limit; resets at $reset_iso (in ${wait_seconds}s, exceeding the ${max_wait}s wait budget)"
       exit 1
     fi
     echo "::notice::pull request #$PR head read hit GitHub's rate limit; waiting ${wait_seconds}s until $reset_iso before retrying once"
     sleep "$wait_seconds"
+    waited_seconds=$((waited_seconds + wait_seconds))
+    rate_limit_retries=$((rate_limit_retries + 1))
     continue
+  fi
+
+  if [[ $http_status == 502 || $http_status == 503 || $http_status == 504 ]] && ((transient_retries < 2)); then
+    wait_seconds=$((transient_retries == 0 ? 5 : 15))
+    if ((waited_seconds + wait_seconds <= max_wait)); then
+      transient_retries=$((transient_retries + 1))
+      echo "::notice::pull request #$PR head read hit transient HTTP $http_status; waiting ${wait_seconds}s before retry $transient_retries/2"
+      sleep "$wait_seconds"
+      waited_seconds=$((waited_seconds + wait_seconds))
+      continue
+    fi
   fi
 
   cat "$err" >&2

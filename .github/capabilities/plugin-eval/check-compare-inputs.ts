@@ -8,6 +8,7 @@ export interface CompareInputsEnv {
   readonly HEAD_SHA?: string | undefined;
   readonly TARGET?: string | undefined;
   readonly COST_CAP?: string | undefined;
+  readonly MAX_COST_USD?: string | undefined;
   readonly CASE?: string | undefined;
   readonly CASES?: string | undefined;
   readonly TAGS?: string | undefined;
@@ -19,6 +20,7 @@ export interface CompareInputsResult {
   readonly ok: boolean;
   readonly message?: string;
   readonly plugin?: string;
+  readonly costCapUsd?: string;
   readonly concurrencyGroup?: string;
 }
 
@@ -58,6 +60,15 @@ function validateSelection(
   return null;
 }
 
+function resolveCostCap(env: CompareInputsEnv): string | null {
+  const explicitCostCap = (env.COST_CAP ?? "").trim();
+  const candidate = explicitCostCap !== "" ? explicitCostCap : (env.MAX_COST_USD ?? "").trim();
+  if (!POSITIVE_INT_RE.test(candidate) || Number(candidate) > 12) {
+    return null;
+  }
+  return candidate;
+}
+
 export function validateCompareInputs(env: CompareInputsEnv): CompareInputsResult {
   const pr = env.PR ?? "";
   if (!PR_NUMBER_RE.test(pr)) {
@@ -72,12 +83,12 @@ export function validateCompareInputs(env: CompareInputsEnv): CompareInputsResul
   if (!TARGET_DIR_RE.test(target)) {
     return { ok: false, message: "::error::target must be a plugin directory, plugins/<name>" };
   }
-  const costCap = env.COST_CAP ?? "";
-  if (!POSITIVE_INT_RE.test(costCap) || Number(costCap) > 12) {
+  const costCap = resolveCostCap(env);
+  if (costCap === null) {
     return {
       ok: false,
       message:
-        "::error::cost-cap-usd is required in compare mode, a whole number of US dollars from 1 to 12; nothing ran",
+        "::error::cost-cap-usd or max-cost-usd is required in compare mode, a whole number of US dollars from 1 to 12; nothing ran",
     };
   }
   const caseGlob = env.CASE ?? "";
@@ -95,16 +106,18 @@ export function validateCompareInputs(env: CompareInputsEnv): CompareInputsResul
   return {
     ok: true,
     plugin: target.slice("plugins/".length),
+    costCapUsd: costCap,
     concurrencyGroup: `eval-compare-${pr}-${digest}`,
   };
 }
 
 export function runCheckCompareInputs(env: CompareInputsEnv = process.env): CompareInputsResult {
   const result = validateCompareInputs(env);
-  if (result.ok && result.plugin && result.concurrencyGroup && env.GITHUB_OUTPUT) {
+  if (result.ok && result.plugin && result.costCapUsd && result.concurrencyGroup && env.GITHUB_OUTPUT) {
     writeGithubOutputs(
       {
         plugin: result.plugin,
+        "cost-cap-usd": result.costCapUsd,
         "concurrency-group": result.concurrencyGroup,
       },
       env.GITHUB_OUTPUT,

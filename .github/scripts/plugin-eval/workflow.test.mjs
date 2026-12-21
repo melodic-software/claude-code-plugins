@@ -193,7 +193,7 @@ test("compare mode hands each arm the evals key, and the token only for a truste
       assert.equal(evaluate(passed.EVALS_CLAUDE_CODE_OAUTH_TOKEN, ctx), subscription === "true" ? "token" : "", `${name} subscription=${subscription}`);
       assert.equal(evaluate(allow, ctx), subscription === "true", `${name} subscription=${subscription}`);
     }
-    assert.equal(armInputs["max-cost-usd"], "${{ inputs.cost-cap-usd }}", name);
+    assert.equal(armInputs["max-cost-usd"], "${{ needs.compare-prepare.outputs['cost-cap-usd'] }}", name);
     assert.equal(armInputs.cases, "${{ inputs.cases }}", name);
     assert.equal(armInputs.ablation, "none", name);
     assert.match(job(name), /\n {4}needs: compare-prepare\n {4}if: >-\n {6}needs\.compare-prepare\.result == 'success'\n/, `${name} runs only after compare-prepare passed`);
@@ -201,11 +201,15 @@ test("compare mode hands each arm the evals key, and the token only for a truste
   assert.doesNotMatch(compare, /FALLBACK_CLAUDE_CODE_OAUTH_TOKEN|secrets: inherit/);
   assert.doesNotMatch(text, /\n {6}credential:\n|inputs\.credential/, "no input chooses the credential: the key runs first");
   assert.match(text, /cost-cap-usd:\n(?: {8}[^\n]*\n)*? {8}default: ""\n/);
+  assert.match(job("compare-prepare"), /MAX_COST_USD: \$\{\{ inputs\.max-cost-usd \}\}\n/);
+  assert.match(job("compare-prepare"), /cost-cap-usd: \$\{\{ steps\.inputs\.outputs\['cost-cap-usd'\] \}\}\n/);
   assert.match(job("compare-prepare"), /run: node \.base\/\.github\/capabilities\/plugin-eval\/check-compare-inputs\.ts\n/);
   const baseEnv = { PR: "7", HEAD_SHA: "a".repeat(40), TARGET: "plugins/testing", COST_CAP: "5", CASE: "p1-*", CASES: "", TAGS: "", PROBES: "false" };
   const passes = (value) => validateCompareInputs({ ...baseEnv, COST_CAP: value }).ok;
   assert.ok(passes("1") && passes("12"));
   for (const value of ["", "0", "13", "2.5"]) assert.ok(!passes(value), value);
+  assert.equal(validateCompareInputs({ ...baseEnv, COST_CAP: "", MAX_COST_USD: "8" }).costCapUsd, "8", "compare mode accepts max-cost-usd when cost-cap-usd is empty");
+  assert.equal(validateCompareInputs({ ...baseEnv, COST_CAP: "6", MAX_COST_USD: "8" }).costCapUsd, "6", "explicit cost-cap-usd overrides max-cost-usd for backwards compatibility");
   const selects = (env) => validateCompareInputs({ ...baseEnv, ...env }).ok;
   assert.ok(!selects({ CASE: "", CASES: "", TAGS: "" }), "no case, cases, or tag runs nothing");
   assert.ok(selects({ CASE: "p1-*", CASES: "", TAGS: "" }));
