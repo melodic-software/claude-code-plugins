@@ -1,0 +1,4 @@
+# Shrink-only spoke heading-cite baseline for plugin `session-flow`.
+# Format: <spoke-path> <count>
+# Regenerate only to shrink (--tighten-baseline); never add rows or raise counts.
+plugins/session-flow/skills/audit-sessions/actions/trends.md 3
