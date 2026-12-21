@@ -31,9 +31,6 @@ requirements=(--requirement .github/requirements-ci.txt)
 python -m pip install --user --only-binary=:all: --require-hashes "${requirements[@]}"
 
 if [[ "$leg_needs" == *mediarender* ]]; then
-  # BROWSER_CACHE_KEY hashes package-lock.json (Node Playwright) and may be
-  # populated by a browser-only leg without Python Playwright's Chromium revision.
-  # `playwright install --only-shell chromium` is idempotent when already cached.
   python -m playwright install --only-shell chromium
 fi
 
