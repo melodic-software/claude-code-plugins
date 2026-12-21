@@ -47,7 +47,7 @@ test("a GET's 404 answers null; a write's 404 throws", async (t) => {
   stubFetch(t, () => new Response("", { status: 404 }));
   const call = budgetedClient(ENV);
   assert.equal(await call("GET", "/repos/o/r/issues/1"), null);
-  await assert.rejects(call("PATCH", "/repos/o/r/issues/1", {}), /^Error: PATCH \/repos\/o\/r\/issues\/1: HTTP 404$/);
+  await assert.rejects(call("PATCH", "/repos/o/r/issues/1", {}), /^GitHubError: PATCH \/repos\/o\/r\/issues\/1: HTTP 404$/);
 });
 
 test("a failed call throws its method, path without query, and status", async (t) => {

@@ -6,7 +6,8 @@ import { pathToFileURL } from "node:url";
 
 import { rateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
 import { createGitHubApi } from "../lib/github-git-api.mjs";
-import { budgetedClient, pages } from "../lib/github-rest.mjs";
+import { detailSuffix, GITHUB_API_URL, paginate } from "../lib/github-request-core.mjs";
+import { budgetedClient } from "../lib/github-rest.mjs";
 import { readRedMain } from "../lib/lane-config.mjs";
 import { setOutputs } from "../lib/step-runtime.mjs";
 import {
@@ -173,7 +174,7 @@ const matchesAuthor = (user, agentIdentity) =>
 async function notifyCulpritPr({ call, repo, culpritSha, culpritNumber, revertPrUrl, runUrl, agentIdentity }) {
   if (!culpritNumber) return;
   const marker = `<!-- red-main-revert-notice culprit=${culpritSha} -->`;
-  const comments = await pages(call, `/repos/${repo}/issues/${culpritNumber}/comments`, { max: 10 });
+  const comments = await paginate(call, `/repos/${repo}/issues/${culpritNumber}/comments`, { max: 10 });
   if (comments.some((c) => matchesAuthor(c?.user, agentIdentity) && String(c?.body ?? "").includes(marker))) return;
   await call("POST", `/repos/${repo}/issues/${culpritNumber}/comments`, {
     body: renderCulpritNotification({ culprit: { sha: culpritSha, number: culpritNumber }, revertPrUrl, runUrl }),
@@ -256,7 +257,7 @@ async function runPush(env) {
   const gitApi = createGitHubApi({
     token: env.GH_TOKEN || env.GITHUB_TOKEN,
     repository: env.REPOSITORY || env.GITHUB_REPOSITORY,
-    apiUrl: env.GITHUB_API_URL || "https://api.github.com",
+    apiUrl: env.GITHUB_API_URL || GITHUB_API_URL,
     fetch: rateLimitLatch.guard(globalThis.fetch),
   });
   const subject = String(env.REVERT_TITLE ?? "").replace(/^revert:\s*/i, "");
@@ -361,7 +362,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     .then(() => fn(process.env))
     .catch((error) => {
       const msg = String(error.message ?? error).replace(/[\r\n]+/g, " ");
-      console.log(`::error::${msg}`);
+      console.log(`::error::${msg}${detailSuffix(error)}`);
       process.exitCode = 1;
     });
 }

@@ -86,13 +86,14 @@ function refusal(response, now, title) {
   };
 }
 
-export async function checkBudget({ token, api = "https://api.github.com", share, projection = null, now = Date.now() / 1000, fetchImpl = fetch, title = "start-gate", decide = (reading, at) => gateDecision({ share, projection, title }, reading, at) } = {}) {
+export async function checkBudget({ token, api, share, projection = null, now = Date.now() / 1000, fetchImpl = fetch, title = "start-gate", decide = (reading, at) => gateDecision({ share, projection, title }, reading, at) } = {}) {
   if (!token) {
     return { stop: false, line: `::warning title=${title}::no token to read the GITHUB_TOKEN budget; the lane proceeds` };
   }
   try {
-    const response = await fetchImpl(`${api}/rate_limit`, {
-      headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "X-GitHub-Api-Version": "2022-11-28" },
+    const { GITHUB_API_URL, githubHeaders } = await import("../../scripts/lib/github-request-core.mjs");
+    const response = await fetchImpl(`${api ?? GITHUB_API_URL}/rate_limit`, {
+      headers: githubHeaders(token),
       signal: AbortSignal.timeout(READ_TIMEOUT_MS),
     });
     const refused = refusal(response, now, title);

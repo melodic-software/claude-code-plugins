@@ -2,49 +2,12 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { rateLimitLatch, SERVER_RETRY_BUDGET_MS } from "../../actions/log-api-budget/rate-guard.mjs";
+import { detailSuffix, GITHUB_API_URL, GitHubError, isFault, paginate, requestGitHub, responseDetail } from "./github-request-core.mjs";
 import { ATTEMPT_TIMEOUT_MS, brokenBody, errorLabel, isGraphQLRead, networkFailure, RESEND_ONCE, retryRequest } from "./retry-core.mjs";
-
-/** A call GitHub answered non-2xx: `status`, and `detail`, responseDetail's line, apart from the message. */
-export class GitHubError extends Error {
-  constructor(status, what, detail = "") {
-    super(`${what} failed with status ${status}`);
-    this.name = "GitHubError";
-    this.status = status;
-    this.detail = detail;
-  }
-}
-
-export async function responseDetail(response) {
-  const header = (name) => response.headers?.get?.(name) ?? null;
-  let text = "";
-  try {
-    text = await response.clone().text();
-  } catch {}
-  const fields = [
-    `status=${response.status}`,
-    ...["remaining", "reset", "resource"].map((key) => `x-ratelimit-${key}=${header(`x-ratelimit-${key}`) ?? "none"}`),
-    ...(header("retry-after") === null ? [] : [`retry-after=${header("retry-after")}`]),
-    `body=${JSON.stringify(text.slice(0, 200))}`,
-  ];
-  return fields.join(" ").replaceAll("%", "%25");
-}
-
-/** The annotation suffix for a thrown error's responseDetail, or "". */
-export const detailSuffix = (error) => (typeof error?.detail === "string" && error.detail ? ` [${error.detail}]` : "");
 
 const SERVER_RETRY_DELAYS_MS = [2000, 4000];
 
-export { errorLabel, isGraphQLRead as graphqlQuery, networkFailure, RESEND_ONCE };
-
-/**
- * A GitHub fault: a 5xx or 429, a call the rate guard refused (RateLimitStop),
- * or a request that got no answer. What the call did is unknown, not wrong, so
- * a lane holds on it. Any other 4xx is not one.
- */
-export const isFault = (error) =>
-  (error?.name === "GitHubError" && (error.status >= 500 || error.status === 429)) ||
-  error?.name === "RateLimitStop" ||
-  networkFailure(error);
+export { detailSuffix, errorLabel, GitHubError, isGraphQLRead as graphqlQuery, isFault, networkFailure, paginate, RESEND_ONCE, responseDetail };
 
 /**
  * Wraps a fetch so every attempt goes through the rate guard's latch, and an
@@ -210,7 +173,7 @@ function parseGitHubJsonBody({ text, response, method, apiPath, keepGraphQLError
 
 export function createGitHub({
   token,
-  apiUrl = "https://api.github.com",
+  apiUrl = GITHUB_API_URL,
   fetchImpl = fetch,
   onResponse,
   keepGraphQLErrors = false,
@@ -224,23 +187,17 @@ export function createGitHub({
 }) {
   const send = conditionalReads(retryServerErrors(fetchImpl, { sleep, random, log, now, attemptTimeoutMs, latch, resendLimited: true }), store);
   return async function github(method, apiPath, body, headers = {}, { signal, resendOnce = false } = {}) {
-    const response = await send(`${apiUrl}${apiPath}`, {
-      [RESEND_ONCE]: resendOnce,
+    const response = await requestGitHub({
+      send,
+      url: `${apiUrl}${apiPath}`,
       method,
-      headers: {
-        Accept: "application/vnd.github+json",
-        Authorization: `Bearer ${token}`,
-        "X-GitHub-Api-Version": "2022-11-28",
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-        ...headers,
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal,
+      token,
+      body,
+      headers,
+      initExtra: { [RESEND_ONCE]: resendOnce, ...(signal === undefined ? {} : { signal }) },
+      onResponse,
+      errorLabel: `${method} ${apiPath}`,
     });
-    onResponse?.(response);
-    if (!response.ok) {
-      throw new GitHubError(response.status, `${method} ${apiPath}`, await responseDetail(response));
-    }
     const text = await response.text();
     if (headers.Accept !== undefined && !headers.Accept.includes("json")) return text;
     return parseGitHubJsonBody({ text, response, method, apiPath, keepGraphQLErrors });
@@ -336,17 +293,3 @@ export async function commitPulls({
 /** commitPulls' readGraphQL for a createGitHub client. */
 export const graphQLReader = (github) => async (query, variables, signal) =>
   (await github("POST", "/graphql", { query, variables }, {}, { signal }))?.data;
-
-/** Every item of a list endpoint, 100 a page; more than maxPages pages throws. */
-export async function paginate(github, apiPath, maxPages = 50) {
-  const items = [];
-  const separator = apiPath.includes("?") ? "&" : "?";
-  for (let page = 1; page <= maxPages; page += 1) {
-    const batch = await github("GET", `${apiPath}${separator}per_page=100&page=${page}`);
-    items.push(...batch);
-    if (batch.length < 100) {
-      return items;
-    }
-  }
-  throw new Error(`${apiPath} has more than ${maxPages} pages`);
-}

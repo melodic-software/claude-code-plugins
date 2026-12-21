@@ -1,6 +1,7 @@
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { GITHUB_API_URL, githubHeaders } from "../../scripts/lib/github-request-core.mjs";
 import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
 import { budgetPolicy } from "../check-kill-switch/budget-policy.mjs";
 import { countRequests } from "./rate-guard.mjs";
@@ -42,10 +43,10 @@ async function evaluateScheduledPace(env, fetchImpl, now) {
   if (!file) throw new Error("GITHUB_WORKFLOW_REF names no workflow file");
   const policy = budgetPolicy({ resolvedPath: env.RESOLVED_CONFIG });
   await policy.ready("pace");
-  const api = env.GITHUB_API_URL ?? "https://api.github.com";
+  const api = env.GITHUB_API_URL ?? GITHUB_API_URL;
   const get = (path) =>
     countRequests(fetchImpl)(`${api}/repos/${env.GITHUB_REPOSITORY}${path}`, {
-      headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${env.GITHUB_TOKEN}`, "X-GitHub-Api-Version": "2022-11-28" },
+      headers: githubHeaders(env.GITHUB_TOKEN),
     });
   const response = await get(`/actions/workflows/${encodeURIComponent(file)}/runs?event=schedule&per_page=5`);
   const header = (name) => (response.headers.has(name) ? Number(response.headers.get(name)) : Number.NaN);
