@@ -13,6 +13,7 @@ from urllib.parse import quote
 import babysit_merge_policy_config as _config
 import babysit_merge_policy_config_read as _config_read
 import babysit_merge_policy_demotion as _demotion
+import babysit_merge_policy_diff as _diff
 import babysit_merge_policy_eligibility as _eligibility
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_issue_status as _issue_status
@@ -70,37 +71,31 @@ def baseline_only(
     paths: Sequence[str] | None,
 ) -> bool:
     """Whether the REST pull request `pr` is `agent_identity`'s Bot and
-    `paths`, every changed path with renamed-from paths, read whole, is
-    exactly `baseline_file` (`merge.baseline-file`; merge-holds.mjs
-    baselineOnly, which test_merge_holds_sync.py keeps equal). An unset file
-    takes no pull request."""
-    user = json_object(pr.get("user"))
+    `paths` is exactly `baseline_file` (merge-holds.mjs `baselineOnlyFor`)."""
     return bool(
-        agent_identity
-        and baseline_file
-        and user.get("type") == "Bot"
-        and _gh._login_key(user.get("login")) == _gh._login_key(agent_identity)
-        and paths is not None
-        and list(paths) == [baseline_file]
+        _diff.merge_holds_eval(
+            "baseline-only",
+            {
+                "author": json_object(pr.get("user")),
+                "files": None if paths is None else list(paths),
+                "login": agent_identity,
+                "baselineFile": baseline_file,
+            },
+        )
     )
 
 
 def synced_copy(pr: Mapping[str, Any], apps: Sequence[int], branch: str | None) -> bool:
-    """Whether the REST pull request `pr` is `merge.synced-copy`'s: a Bot the
-    `apps` list names, from its `branch` in this repository, which the
-    managed-files guard holds to the standards sync manifest (merge-holds.mjs
-    syncedCopy, which test_merge_holds_sync.py keeps equal)."""
-    user = json_object(pr.get("user"))
-    head = json_object(pr.get("head"))
-    head_repo = json_object(head.get("repo")).get("full_name")
-    base_repo = json_object(json_object(pr.get("base")).get("repo")).get("full_name")
+    """Whether the REST pull request `pr` is `merge.synced-copy`'s
+    (merge-holds.mjs `syncedCopy`)."""
     return bool(
-        user.get("type") == "Bot"
-        and user.get("id") in apps
-        and branch
-        and head.get("ref") == branch
-        and isinstance(head_repo, str)
-        and head_repo == base_repo
+        _diff.merge_holds_eval(
+            "synced-copy",
+            {
+                "pull": dict(pr),
+                "config": {"apps": list(apps), "branch": branch},
+            },
+        )
     )
 
 

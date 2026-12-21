@@ -13,7 +13,7 @@ import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_notices as _notices
 import babysit_merge_policy_types as _types
 from babysit_classify import is_dependency_author
-from babysit_util import is_json_object, json_object, parse_timestamp
+from babysit_util import is_json_object, json_object
 from diff_risk import glob_match
 
 
@@ -70,44 +70,37 @@ class _CostDecisionOptions:
 
 @dataclass(frozen=True)
 class _CostScanContext:
-    repo: str
     owner: str
     name: str
     pr: Mapping[str, Any]
     covered: set[Any]
-    opened: Any
     excluded: set[str]
     permission: _gh.Permission
 
 
 def _decision_comment(
-    ctx: _CostScanContext, link: Any
-) -> tuple[bool, str, dict[str, Any]] | None:
-    if f"{link[1]}/{link[2]}".casefold() != ctx.repo.casefold():
-        return None
-    if int(link[3]) not in ctx.covered:
+    ctx: _CostScanContext, entry: Mapping[str, Any]
+) -> dict[str, Any] | None:
+    target = entry["target"]
+    if target not in ctx.covered:
         return None
     status, comment = _gh._get(
-        f"repos/{ctx.owner}/{ctx.name}/issues/comments/{link[4]}"
+        f"repos/{ctx.owner}/{ctx.name}/issues/comments/{entry['commentId']}"
     )
     if status != 200 or not is_json_object(comment):
         return None
-    user = json_object(comment.get("user"))
-    login = user.get("login")
-    on_pr = int(link[3]) == ctx.pr.get("number")
+    login = json_object(comment.get("user")).get("login")
     if (
-        not str(comment.get("issue_url") or "").endswith(f"/issues/{link[3]}")
-        or user.get("type") != "User"
-        or comment.get("performed_via_github_app") is not None
-        or not isinstance(login, str)
+        not isinstance(login, str)
         or _gh._login_key(login) in ctx.excluded
-        or not _notices.DECISION_LINE.match(str(comment.get("body") or "").lstrip())
-        or (
-            not on_pr
-            and not (
-                _notices._after(comment.get("created_at"), ctx.opened)
-                and _notices.names_pull(comment.get("body"), ctx.pr.get("number"))
-            )
+        or not _diff.merge_holds_eval(
+            "decision-comment-shape",
+            {
+                "comment": comment,
+                "target": target,
+                "number": ctx.pr.get("number"),
+                "opened": ctx.pr.get("created_at"),
+            },
         )
     ):
         return None
@@ -120,7 +113,11 @@ def _decision_comment(
     except _types.PolicyReadError:
         return None
     if is_json_object(node) and "lastEditedAt" in node and node["lastEditedAt"] is None:
-        return on_pr, link[0], comment
+        return {
+            "own": target == ctx.pr.get("number"),
+            "link": entry["link"],
+            "comment": comment,
+        }
     return None
 
 
@@ -131,57 +128,36 @@ def cost_decision(
     **kwargs: Any,
 ) -> str | None:
     """The comment link in the body that is an owner decision covering this
-    pull request at its head, else None: a comment on the pull request itself
-    or on `issue` (its linked issue, `_linked_issue`) in `repo`, by a User
-    with admin permission who is not the agent identity, not posted through
-    an App, never edited, and whose first line starts `**Decision recorded.**
-    Cost:`. One on the pull request counts as it is; one on the issue counts
-    only when its text names this pull request (`names_pull`) and it was
-    created after the pull request was, so a decision recorded on the issue
-    for another change does not cover a pull request that links the issue
-    later (an author can forge commit dates, not these). Of those, the
-    decision is the newest on the pull request, else the newest on the issue,
-    as the review lanes' hold step picks it. That decision must also carry a
-    row link and a verbatim owner quote (`decision_gaps`), else it clears
-    nothing, which makes a cleared hold auditable, not provable. It covers the head it decided and
-    a later head only when every change since is a base merge (`_carries`,
-    owner decisions Q17 c and Q18 d on #9436). A link inside an HTML comment,
-    and a comment by a `self_logins` account, count for nothing. A read that
-    fails clears nothing."""
+    pull request at its head, else None (merge-holds.mjs `costDecision`
+    comment rules with Python's admin/self permission checks)."""
     opts = _CostDecisionOptions(**kwargs)
     owner, name = _gh._split_repo(repo)
     excluded = {_gh._login_key(opts.agent_identity)} | {
         _gh._login_key(x) for x in opts.self_logins
     }
     ctx = _CostScanContext(
-        repo=repo,
         owner=owner,
         name=name,
         pr=pr,
         covered={pr.get("number"), issue} - {None},
-        opened=parse_timestamp(pr.get("created_at")),
         excluded=excluded,
         permission=opts.permission,
     )
-    body = _notices.HTML_COMMENT.sub("", str(pr.get("body") or ""))
+    links = _diff.merge_holds_eval(
+        "decision-links", {"body": pr.get("body"), "repo": repo}
+    )
     decisions = [
-        found
-        for link in _notices.COST_DECISION_LINK.finditer(body)
-        if (found := _decision_comment(ctx, link)) is not None
+        found for entry in links if (found := _decision_comment(ctx, entry)) is not None
     ]
-    for own in (True, False):
-        mine = [d for d in decisions if d[0] is own]
-        if mine:
-            _, link, comment = max(
-                mine,
-                key=lambda d: (
-                    parse_timestamp(d[2].get("created_at")) or _notices._NEVER
-                ),
-            )
-            if _notices.decision_gaps(comment.get("body")):
-                return None
-            return link if _carries(repo, pr, comment) else None
-    return None
+    if not decisions:
+        return None
+    winner = _diff.merge_holds_eval("pick-decision", {"decisions": decisions})
+    if not is_json_object(winner):
+        return None
+    comment = json_object(winner.get("comment"))
+    if _notices.decision_gaps(comment.get("body")):
+        return None
+    return str(winner["link"]) if _carries(repo, pr, comment) else None
 
 
 def _is_fork(pr: Mapping[str, Any], owner: str) -> bool:
@@ -248,27 +224,17 @@ def path_lifters(
     reviews: Sequence[Mapping[str, Any]], humans: Collection[int], head: str
 ) -> list[str]:
     """The logins of the trusted people (`humans` ids) whose newest deciding
-    review (approved, changes requested or dismissed) of `head` among the REST
-    `reviews` approves it, sorted: merge-holds.mjs `pathLifters` over
-    `fromRest`, which test_merge_holds_sync.py holds equal."""
-    newest: dict[int, tuple[str, Mapping[str, Any]]] = {}
-    for row in reviews:
-        user = json_object(row.get("user"))
-        uid = user.get("id")
-        if user.get("type") != "User" or type(uid) is not int or uid not in humans:
-            continue
-        if row.get("commit_id") != head:
-            continue
-        if row.get("state") not in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
-            continue
-        at = row.get("submitted_at")
-        at = str((row.get("created_at") if at is None else at) or "")
-        if uid not in newest or at >= newest[uid][0]:
-            newest[uid] = (at, row)
-    return sorted(
-        str(json_object(row.get("user")).get("login") or "")
-        for _, row in newest.values()
-        if row.get("state") == "APPROVED"
+    review of `head` among the REST `reviews` approves it, sorted
+    (merge-holds.mjs `pathLifters` over `fromRest`)."""
+    return list(
+        _diff.merge_holds_eval(
+            "path-lifters",
+            {
+                "reviews": list(reviews),
+                "humans": [h for h in humans if type(h) is int],
+                "head": head,
+            },
+        )
     )
 
 

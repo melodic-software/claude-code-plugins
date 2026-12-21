@@ -1535,3 +1535,4 @@ lib/claude_config_dir.py plugins/harness-ops/lib/claude_config_dir.py
 lib/claude_config_dir.py plugins/disk-hygiene/lib/claude_config_dir.py
 lib/claude_config_dir.py plugins/performance/lib/claude_config_dir.py
 lib/claude_config_dir.py plugins/discovery/lib/claude_config_dir.py
+.github/scripts/pr-merge/merge-holds.mjs plugins/source-control/lib/merge-holds.mjs

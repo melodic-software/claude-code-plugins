@@ -2269,3 +2269,50 @@ test("this repository's tracker binding lists declared live merge hold labels an
   assert.deepEqual(binding.config.merge_hold_labels, ["do-not-merge", "security: outside-actor"]);
   assert.deepEqual(holdsModule.mergeHoldLabels(binding), [...holdsModule.MERGE_HOLD_LABELS]);
 });
+
+test("eval CLI evaluates policy ops in one-shot and --stream modes and fails closed on unknown ops", () => {
+  const head = "a".repeat(40);
+  const modulePath = repoPath(".github/scripts/pr-merge/merge-holds.mjs");
+  const namesTrue = spawnSync(process.execPath, [modulePath, "eval", "names-pull"], {
+    input: JSON.stringify({ text: "see #7", number: 7 }),
+    encoding: "utf8",
+  });
+  assert.equal(namesTrue.status, 0, namesTrue.stderr);
+  assert.equal(JSON.parse(namesTrue.stdout), true);
+  const namesFalse = spawnSync(process.execPath, [modulePath, "eval", "names-pull"], {
+    input: JSON.stringify({ text: "see #70", number: 7 }),
+    encoding: "utf8",
+  });
+  assert.equal(namesFalse.status, 0, namesFalse.stderr);
+  assert.equal(JSON.parse(namesFalse.stdout), false);
+  const badOneShot = spawnSync(process.execPath, [modulePath, "eval", "no-such-op"], {
+    input: "{}",
+    encoding: "utf8",
+  });
+  assert.notEqual(badOneShot.status, 0);
+  assert.match(badOneShot.stderr, /unknown eval operation/);
+
+  const single = spawnSync(process.execPath, [modulePath, "eval", "path-lifters"], {
+    input: JSON.stringify({
+      reviews: [{ user: { id: 1, login: "u1", type: "User" }, state: "APPROVED", commit_id: head, submitted_at: "2026-10-26T16:41:00Z" }],
+      humans: [1],
+      head,
+    }),
+    encoding: "utf8",
+  });
+  assert.equal(single.status, 0, single.stderr);
+  assert.deepEqual(JSON.parse(single.stdout), ["u1"]);
+
+  const stream = spawnSync(process.execPath, [modulePath, "eval", "--stream"], {
+    input: `${JSON.stringify({ op: "refs-numbers", args: { body: "Refs: #42\n" } })}\n${JSON.stringify({ op: "bad-op", args: {} })}\n`,
+    encoding: "utf8",
+  });
+  assert.equal(stream.status, 0, stream.stderr);
+  const [first, second] = stream.stdout.trim().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(first, { ok: true, result: [42] });
+  assert.equal(second.ok, false);
+  assert.match(second.error, /unknown eval operation/);
+
+  const unknown = spawnSync(process.execPath, [modulePath, "eval", "unknown-op"], { input: "{}", encoding: "utf8" });
+  assert.equal(unknown.status, 2);
+});

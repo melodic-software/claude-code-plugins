@@ -1516,4 +1516,8 @@ lib/claude_config_dir.py
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 # Cluster line for the duplication audit: the root canonical and the copies.
 lib/claude_config_dir.py -> plugins/*/scripts/claude_config_dir.py plugins/planning/surface/claude_config_dir.py plugins/planning/shared/claude_config_dir.py plugins/*/view-bridge/claude_config_dir.py plugins/prototype/notes-bridge/claude_config_dir.py plugins/*/lib/claude_config_dir.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+.github/scripts/pr-merge/merge-holds.mjs -> plugins/source-control/lib/merge-holds.mjs
 # END GENERATED: scripts/sync-shared-copies.sh
