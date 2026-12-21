@@ -21,7 +21,7 @@ Arguments: `$ARGUMENTS`
 
 Parse `$ARGUMENTS` for a simulation mode:
 
-- `--simulate [domain]`: Run a full simulation cycle with interactive progression. Loads `agentic-simulation.md` and `simulation-evaluation.md`. Starts with Big Picture, identifies bounded contexts, then uses AskUserQuestion to guide the user through selecting which BC to explore next. Domain defaults to "Developer Conference" if not specified. See "Running a Simulation" below.
+- `--simulate [domain]`: Run a full simulation cycle with interactive progression. Loads `agentic-simulation.md`, `board-orchestration.md`, `simulation-formats-and-modes.md`, and `simulation-evaluation.md`. Starts with Big Picture, identifies bounded contexts, then uses AskUserQuestion to guide the user through selecting which BC to explore next. Domain defaults to "Developer Conference" if not specified. See "Running a Simulation" below.
 - `--process-model [board-or-bc-name]`: Run Process Modeling only, against an existing Big Picture board. Reads the BP board to extract the winning problem / selected BC, then executes PM with the 3-pass technique. Use when the user wants to deep-dive a specific BC without re-running Big Picture.
 - `--design-level [board-or-bc-name]`: Run Design-Level only, against an existing Process Modeling board. Reads the PM board to extract the process model, then executes DL with Blank Aggregates technique. Use when the user wants to go from PM → DL on a specific bounded context.
 - `--evaluate`: Run the iteration workflow against existing boards. Loads `iteration-workflow.md` and `simulation-evaluation.md`. Executes: SCORE → COMPARE → DIFF → FIX → VERIFY → CODIFY. Requires existing boards (reads the run-state store, `${CLAUDE_PLUGIN_DATA}/history.jsonl`, for their references).
@@ -106,15 +106,15 @@ as the missing prerequisite (offer `--process-model` first).
 
 **Required reading before execution:**
 
-1. `@./reference/agentic-simulation.md`. Execution guide: personas, round-based orchestration (every Big Picture phase, in order), board setup, session lifecycle
-2. `@./reference/simulation-evaluation.md`. Phase-by-phase rubric, chapter index, pre-flight checklist
-3. `@./reference/iteration-workflow.md`. The meta-process for evaluation
-4. Prior-run state under `${CLAUDE_PLUGIN_DATA}/` (see "Cross-run state" below). Previous-version metrics for comparison, if any
+1. `@./reference/agentic-simulation.md` (personas, corrections, Steps 1-5), `@./reference/board-orchestration.md` (Big Picture rounds, setup, lifecycle), `@./reference/simulation-formats-and-modes.md` (PM/DL, BDUF gate, placement, modes)
+2. `@./reference/simulation-evaluation.md` (rubric, chapter index, pre-flight checklist)
+3. `@./reference/iteration-workflow.md` (evaluation meta-process)
+4. `${CLAUDE_PLUGIN_DATA}/` ("Cross-run state": prior metrics, if any)
 
 **Flow:**
 
-1. **Setup.** Backend choice and `check_available` (per "Board backend" above; markdown runs it just before the first board write, per "Where markdown boards go"), domain research (3+ web-research searches. Perplexity MCP if present, else `WebSearch`; default domain "Developer Conference"), persona setup (4-7 personas, three-zone DEEP/GRAY/PRETEND knowledge, 5 shared focal moments). Session lifecycle (ID, dirs, teardown) and preflight detail: `@./reference/agentic-simulation.md` "Session lifecycle".
-2. **Big Picture** (always first). Run every workshop phase in order (Chaotic Exploration → Enforce Timeline → People & Systems → Explicit Walk-through → Reverse Narrative → [optional] Add the Money / Value Exploration → Problems & Opportunities → Arrow Voting → Wrapping Up) per `@./reference/agentic-simulation.md` "Round-Based Orchestration", taking a `snapshot` at each transition where the backend offers one; then run the post-workshop visual check (Ch. 9) and have the board scored against the Big Picture rubric in a fresh context (`simulation-evaluation.md` "How to Run an Evaluation", step 3).
+1. **Setup.** Backend choice and `check_available` (per "Board backend" above; markdown runs it just before the first board write, per "Where markdown boards go"), domain research (3+ web-research searches. Perplexity MCP if present, else `WebSearch`; default domain "Developer Conference"), persona setup (4-7 personas, three-zone DEEP/GRAY/PRETEND knowledge, 5 shared focal moments). Session lifecycle (ID, dirs, teardown) and preflight detail: `@./reference/board-orchestration.md` "Session lifecycle".
+2. **Big Picture** (always first). Run every workshop phase in order (Chaotic Exploration → Enforce Timeline → People & Systems → Explicit Walk-through → Reverse Narrative → [optional] Add the Money / Value Exploration → Problems & Opportunities → Arrow Voting → Wrapping Up) per `@./reference/board-orchestration.md` "Round-Based Orchestration", taking a `snapshot` at each transition where the backend offers one; then run the post-workshop visual check (Ch. 9) and have the board scored against the Big Picture rubric in a fresh context (`simulation-evaluation.md` "How to Run an Evaluation", step 3).
 3. **Post-workshop analysis + interactive progression.** Run bounded-context discovery (architect's homework, not a workshop phase. See `--discover-bcs` below), present the arrow-voting winner and discovered BCs, then use AskUserQuestion to let the user pick the next BC to Process Model, then Design-Level, repeating per BC. **Never auto-advance formats. The user chooses each step.**
 4. **Evaluation & codification.** Have all boards scored against the full rubric in a fresh context (`simulation-evaluation.md` "How to Run an Evaluation", step 3); the context that ran the simulation never scores it. Then compare against the `${CLAUDE_PLUGIN_DATA}/history.jsonl` baselines, run the retrospective protocol (`@./reference/simulation-evaluation.md`), update the run-state store with version metrics / board references / findings, present the version comparison, and offer to delete old boards, each confirmed by name.
 
@@ -192,23 +192,12 @@ Write stdout to an untracked path and do not stage it. Do not hand-write the HTM
 
 ## Reference Documents
 
-Load these based on the mode being run:
+Load based on mode:
 
-**For agentic simulation (solo/AI-assisted EventStorming)**: `@./reference/agentic-simulation.md`
-
-- Multi-persona agent setup, prompt templates, simulated workshop flow, output capture
-
-**For board operations**: [board-operations.md](../../reference/board-operations.md), then [markdown.md](../../reference/board-backends/markdown.md) or [miro.md](../../reference/board-backends/miro.md)
-
-- Operation names, backend choice, kinds and placement; each backend's format, setup and mapping
-
-**For simulation evaluation and quality**: `@./reference/simulation-evaluation.md`
-
-- Pre-simulation checklist, phase-by-phase rubric, version comparison framework, retrospective protocol, source material chapter index
-
-**For simulation iteration and improvement**: `@./reference/iteration-workflow.md`
-
-- Scoring, version comparison, and quick-reference checklists for improving a run's output
+- **Agentic simulation**: `@./reference/agentic-simulation.md` (personas, corrections, prompts, Steps 1-5), `@./reference/board-orchestration.md` (Big Picture rounds, setup, session lifecycle), `@./reference/simulation-formats-and-modes.md` (PM/DL formats, BDUF gate, placement, tips, variation modes)
+- **Board operations**: [board-operations.md](../../reference/board-operations.md), then [markdown.md](../../reference/board-backends/markdown.md) or [miro.md](../../reference/board-backends/miro.md) (operations, backend choice, placement, backend setup)
+- **Evaluation and quality**: `@./reference/simulation-evaluation.md` (pre-simulation checklist, rubric, version comparison, retrospective, chapter index)
+- **Iteration and improvement**: `@./reference/iteration-workflow.md` (scoring, version comparison, run-improvement checklists)
 
 ---
 

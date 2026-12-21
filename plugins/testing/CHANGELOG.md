@@ -3,6 +3,21 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.4.2] - 2026-12-21
+
+### Changed
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
+## [10.4.1] - 2026-12-20
+
+### Changed
+
+- Reword agent descriptions from dispatch-exclusivity claims to intent wording (`Written for ...`).
+
+- Synced shared `lib/` helpers (`prerequisites.mjs`, `html-escape.mjs`, `view-builder.mjs`, `git-hooks/install.mjs`) with Windows `.bat`/`.cmd` invocation hardening, atomic skip-notice marker writes, linear HTML markup validation, and escaped git-hook job regexes.
+
 ## [10.4.0] - 2026-12-20
 
 ### Added

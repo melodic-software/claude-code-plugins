@@ -4,6 +4,41 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.9.2] - 2026-12-21
+
+### Changed
+
+- **bump the npm-platform group across 1 directory with 2 updates** (#22694).
+  - `playwright` 1.66.0→1.66.1
+  - `typescript` 7.0.2→7.1.2
+
+- Synced shared `lib/` `html2md.py` with canonical Ruff cleanups.
+
+- Synced shared helpers (`plugin-options.mjs`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
+- Synced shared helpers (`config-cascade.mjs`, `html-escape.mjs`,
+  `yaml-subset.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`view-settings.mjs`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
+## [3.9.1] - 2026-12-20
+
+### Changed
+
+- Reword agent descriptions from dispatch-exclusivity claims to intent wording (`Written for ...`).
+
+### Fixed
+
+- Scope `acquire-throttle.js` lock directories to `XDG_RUNTIME_DIR`, `CLAUDE_PLUGIN_DATA`, or a per-user `0o700` temp directory, and synced shared `html-escape.mjs` and `prerequisites.mjs`.
+
+- Write `acquire-throttle.js` slot `pid` files exclusively (`flag: "wx"`, `mode: 0o600`) to satisfy CodeQL `js/insecure-temporary-file`.
+
 ## [3.9.0] - 2026-12-20
 
 ### Added

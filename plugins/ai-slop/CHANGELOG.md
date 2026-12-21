@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.25.2] - 2026-12-21
+
+### Changed
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
+## [0.25.1] - 2026-12-20
+
+### Changed
+
+- Synced shared `lib/` helpers (`prerequisites.mjs`, `html-escape.mjs`, `view-builder.mjs`, `git-hooks/install.mjs`) with Windows `.bat`/`.cmd` invocation hardening, atomic skip-notice marker writes, linear HTML markup validation, and escaped git-hook job regexes.
+
 ## [0.25.0] - 2026-12-20
 
 ### Added

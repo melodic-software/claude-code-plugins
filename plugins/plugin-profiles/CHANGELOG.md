@@ -3,6 +3,30 @@
 All notable changes to the `plugin-profiles` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.16.8] - 2026-12-21
+
+### Changed
+
+- Synced shared helpers (`hook-enabled.mjs`, `mod-hook-enabled.ts`,
+  `plugin-options.mjs`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
+- Synced shared helpers (`yaml-subset.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
+## [0.16.7] - 2026-12-20
+
+### Changed
+
+- Synced shared `lib/` helpers (`prerequisites.mjs`, `html-escape.mjs`, `view-builder.mjs`, `git-hooks/install.mjs`) with Windows `.bat`/`.cmd` invocation hardening, atomic skip-notice marker writes, linear HTML markup validation, and escaped git-hook job regexes.
+
+### Fixed
+
+- Align shared plugin-cache install-path parsing, convention-home scanner exports, Python CLAUDE_CONFIG_DIR tilde expansion, and yaml_subset parity across vendored lib copies.
+
 ## [0.16.6] - 2026-12-20
 
 ### Changed

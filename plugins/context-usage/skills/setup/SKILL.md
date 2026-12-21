@@ -37,8 +37,8 @@ The code is the source of truth for its own behavior. Read `${CLAUDE_PLUGIN_ROOT
 and `${CLAUDE_PLUGIN_ROOT}/scripts/context-zone.sh` when a finding depends on what they do, rather
 than reciting this file. The shipped zone defaults (bands, staleness seconds, approach margin)
 live only in `${CLAUDE_PLUGIN_ROOT}/hooks/zone-defaults.ts`; read them there when a report needs
-a value. The consumer-facing interface (snapshot path pattern, `valid_until` freshness rule,
-zones.json shape) is owned by `${CLAUDE_PLUGIN_ROOT}/reference/reader-contract.md`. Open plugin files by the `${CLAUDE_PLUGIN_ROOT}`
+a value. The reader contract (`${CLAUDE_PLUGIN_ROOT}/reference/reader-contract.md`; `zones.json`
+in `reader-contract-semantics.md`) owns the consumer-facing interface. Open plugin files by the `${CLAUDE_PLUGIN_ROOT}`
 paths this skill names, with the `Read` tool; never Glob or Grep the plugin directory.
 An installed plugin runs from a deeply nested cache path, and a search passed that path can fail
 to start on some hosts because the path is too long, while reading a named file still works.
@@ -111,8 +111,8 @@ to start on some hosts because the path is too long, while reading a named file 
    token, or a `head:` error in place of the contents, is the fourth state: the file exists and
    cannot be read, which is a defect the absent branch would hide. Report the read error and route
    the operator to the file's permissions, not to `apply`. Also report the module's keys when
-   present (`approach_margin`, `actions`, `thresholds`, `staleness_seconds`; the reader contract's "Zones"
-   section defines them); an absent or invalid one means its default, never a defect. An old key
+   present (`approach_margin`, `actions`, `thresholds`, `staleness_seconds`; `reader-contract-semantics.md`
+   "Zones" defines them); an absent or invalid one means its default, never a defect. An old key
    name (`smart_max_*`, `acceptable_max_*`, or `smart`, `acceptable` or `dumb` under `actions`) is
    INFO: read as its new name; remediation `apply`, which renames it. The module
    resolves zones from the live session, so a machine with no snapshot files still gets lines.
@@ -194,8 +194,8 @@ Runs first, on every `apply` form, when `~/.claude/context-guard/` exists:
 `zones.json` holds the operator's overrides only. The module lays it over the shipped defaults in
 `${CLAUDE_PLUGIN_ROOT}/hooks/zone-defaults.ts` key by key, so a key the file leaves out follows the
 defaults, including any later change to them. Never copy a default into the file: a copied default
-stops following the shipped value. The `zones.json` shape and validity rules are in
-`${CLAUDE_PLUGIN_ROOT}/reference/reader-contract.md` ("Zones"). The overrides to write are the ones
+stops following the shipped value. `zones.json` shape and validity rules:
+`${CLAUDE_PLUGIN_ROOT}/reference/reader-contract-semantics.md` ("Zones"). The overrides to write are the ones
 the operator named in this request (for example "light at 40, moderate at 70"); there are none by
 default. The two percentage keys are overridden together, because the validity rules need both:
 when the operator names only one and the file does not already set the other, do not write it;

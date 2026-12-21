@@ -23,7 +23,7 @@ YAML = "docs/conventions/work-items.yaml"
 RETIRED = ".work-item-tracker.json"
 ROLE = "human-gated"
 DEFAULT = "needs-human"
-BASH = resolve_bash(os.environ, sys.platform, os.path.isfile)
+BASH = resolve_bash(os.environ, sys.platform, lambda p: pathlib.Path(p).is_file())
 ROOT = pathlib.Path(__file__).resolve().parents[6]
 SEAM = ROOT / "plugins/work-items/tools/work-item-tracker/lib/binding.sh"
 QUEUE = ROOT / ".github/scripts/pr-merge/merge-holds.mjs"
@@ -58,7 +58,7 @@ def yaml_binding(label: str) -> str:
 
 class HoldStates(unittest.TestCase):
     def states(self, text: str | None) -> tuple[str, ...]:
-        return binding.hold_states(lambda path: text, yaml_records)
+        return binding.hold_states(lambda _path: text, yaml_records)
 
     def test_a_padded_entry_is_trimmed_as_the_seam_trims_it(self) -> None:
         text = "tracker:\n  config:\n    hold_states: [' parked ', \"on hold \"]\n"
@@ -139,7 +139,7 @@ class MergeHoldLabels(unittest.TestCase):
             "blank entry": '\n      - on-hold\n      - " "\n',
         }.items():
             with self.subTest(why), self.assertRaises(binding.BindingError):
-                binding.merge_hold_labels(lambda path, t=head + rest: t, yaml_records)
+                binding.merge_hold_labels(lambda _path, t=head + rest: t, yaml_records)
 
 
 class RoleLabel(unittest.TestCase):

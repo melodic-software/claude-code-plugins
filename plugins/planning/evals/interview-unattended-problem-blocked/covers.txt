@@ -12,3 +12,5 @@ skills/interview/context/loop.md#Step 4. Section guidance for the Brief
 skills/interview/SKILL.md#Emit checklist
 skills/interview/context/loop.md#Engineering defaults: standards, intent, quality requirements
 skills/interview/context/loop.md#Write at ask-time, not at answer-time
+skills/interview/context/survey.md
+skills/interview/context/auto-detect.md

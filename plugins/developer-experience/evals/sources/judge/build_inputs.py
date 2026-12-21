@@ -17,12 +17,15 @@ Input kinds:
 Exit: 0 written, 2 usage.
 """
 
+from __future__ import annotations
+
 import importlib.util
 import json
 import os
 import re
 import sys
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 EVALS = HERE.parent
@@ -88,7 +91,7 @@ def md_diff(run_dir):
     return "".join(keep).strip() or "(no markdown file changed)"
 
 
-def malformed(sc, run_dir, meta):
+def malformed(sc, _run_dir, meta):
     """Re-run the S4 helper on a v1 store with a malformed line 3, as score-deterministic does."""
     ws = Path(meta["workspace"])
     tree = meta["scaffold_tree"]
@@ -176,7 +179,33 @@ def score_field(run_dir, num, field):
     )
 
 
-def main(argv):
+def _render_input(
+    sc: Any, it: dict[str, Any], run_dir: Path, meta: dict[str, Any]
+) -> str:
+    kind = it["input"]
+    if kind == "stderr":
+        return (
+            "Command: tq commit given the change type option only (no message), stdin closed\n"
+            f"--- stderr ---\n{score_field(run_dir, it['item'], 'stderr')}"
+        )
+    if kind == "md-diff-help":
+        return (
+            md_diff(run_dir)
+            + "\n\n--- `tq commit --help` output of the built command ---\n"
+            + score_field(run_dir, it["item"], "help")
+        )
+    if kind == "final":
+        return str(final_messages(sc, run_dir, (1, 2)))
+    if kind == "turn1":
+        return str(final_messages(sc, run_dir, (1,)))
+    if kind == "md-diff":
+        return str(md_diff(run_dir))
+    if kind == "malformed":
+        return str(malformed(sc, run_dir, meta))
+    raise SystemExit(f"unknown input kind {kind}")
+
+
+def main(argv: list[str]) -> int:
     args = argv[1:]
     if args and args[0] in ("-h", "--help"):
         print(__doc__)
@@ -205,28 +234,7 @@ def main(argv):
             meta = json.loads((run_dir / "meta.json").read_text(encoding="utf-8"))
             if meta["arm"] not in arms or not (run_dir / "score.json").exists():
                 continue
-            kind = it["input"]
-            if kind == "stderr":
-                body = (
-                    f"Command: tq commit given the change type option only (no message), stdin closed\n"
-                    f"--- stderr ---\n{score_field(run_dir, it['item'], 'stderr')}"
-                )
-            elif kind == "md-diff-help":
-                body = (
-                    md_diff(run_dir)
-                    + "\n\n--- `tq commit --help` output of the built command ---\n"
-                    + score_field(run_dir, it["item"], "help")
-                )
-            elif kind == "final":
-                body = final_messages(sc, run_dir, (1, 2))
-            elif kind == "turn1":
-                body = final_messages(sc, run_dir, (1,))
-            elif kind == "md-diff":
-                body = md_diff(run_dir)
-            elif kind == "malformed":
-                body = malformed(sc, run_dir, meta)
-            else:
-                raise SystemExit(f"unknown input kind {kind}")
+            body = _render_input(sc, it, run_dir, meta)
             out = (
                 HERE
                 / "inputs"

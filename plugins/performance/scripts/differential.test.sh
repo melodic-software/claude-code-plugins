@@ -153,6 +153,27 @@ run_differential --baseline "$WORK/base/subject.py" --candidate "$WORK/cand/subj
 assert_eq "an empty harvest is refused" "2" "$RUN_RC"
 assert_contains "the refusal names the false coverage claim" "claim coverage" "$RUN_OUT"
 
+cat >"$WORK/base/typed.py" <<'TYPED'
+import json
+import sys
+
+value = json.load(sys.stdin)["value"]
+assert type(value) is int, f"expected int, got {type(value).__name__}"
+print(value * 2)
+TYPED
+cp "$WORK/base/typed.py" "$WORK/cand/typed.py"
+cat >"$WORK/typed-config.json" <<'TYPEDCONFIG'
+{
+  "argv": ["{{python}}", "{{subject}}"],
+  "corpus": [123, 456],
+  "stdin_json": {"value": "{{corpus}}"}
+}
+TYPEDCONFIG
+run_differential --baseline "$WORK/base/typed.py" --candidate "$WORK/cand/typed.py" \
+  --config "$WORK/typed-config.json"
+assert_eq "numeric corpus items keep their JSON type" "0" "$RUN_RC"
+assert_contains "numeric corpus items report parity" "PARITY:" "$RUN_OUT"
+
 [[ "${FAILED:-0}" -eq 0 ]] || exit 1
 echo "OK: differential parity and refusals"
 exit 0

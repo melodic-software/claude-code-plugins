@@ -20,7 +20,7 @@ def scan(files: dict[str, str]) -> dict:
             path = Path(tmp, name)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # invokes script under test with sys.executable
             [sys.executable, str(SCRIPT), "--repo", tmp],
             capture_output=True,
             text=True,
@@ -461,7 +461,7 @@ class Reach(unittest.TestCase):
 
 class Usage(unittest.TestCase):
     def test_a_missing_repo_is_a_usage_error(self) -> None:
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # invokes script under test with sys.executable
             [sys.executable, str(SCRIPT), "--repo", "/nonexistent/repo"],
             capture_output=True,
             check=False,
@@ -469,7 +469,7 @@ class Usage(unittest.TestCase):
         self.assertEqual(proc.returncode, 2)
 
     def test_an_unknown_option_is_a_usage_error(self) -> None:
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # invokes script under test with sys.executable
             [sys.executable, str(SCRIPT), "--nope"], capture_output=True, check=False
         )
         self.assertEqual(proc.returncode, 2)

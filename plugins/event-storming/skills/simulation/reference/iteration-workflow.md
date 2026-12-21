@@ -54,7 +54,7 @@ This document defines the repeatable process for improving the **output of a sim
 
 **Process:**
 
-- Follow `agentic-simulation.md` exactly
+- Follow `agentic-simulation.md`, `board-orchestration.md`, and `simulation-formats-and-modes.md` exactly
 - Run pre-simulation checklist from `simulation-evaluation.md`
 - Execute all phases with checkpoints
 
@@ -141,8 +141,8 @@ Categorize each gap by fix location:
 |----------|-------|-------------|---------|
 | **Board correction** | Consumer | The boards, through the board operations | Missing legend entries, misplaced stickies, missing UL terms |
 | **Run-state update** | Consumer | `${CLAUDE_PLUGIN_DATA}/history.jsonl` | Updated metrics, new findings, version progression |
-| **Prompt improvement** | Authoring only | agentic-simulation.md | Better persona prompts, missing focal moments, weak differentiation |
-| **Process gate** | Authoring only | agentic-simulation.md | Missing checkpoint, insufficient event count gate, missing cleanup step |
+| **Prompt improvement** | Authoring only | `agentic-simulation.md` / `board-orchestration.md` | Better persona prompts, missing focal moments, weak differentiation |
+| **Process gate** | Authoring only | `board-orchestration.md` | Missing checkpoint, insufficient event count gate, missing cleanup step |
 | **Content gap** | Authoring only | Reference docs | Missing building block, incomplete phase description |
 | **Evaluation gap** | Authoring only | simulation-evaluation.md | Missing rubric criterion, wrong scoring weight |
 
@@ -181,7 +181,7 @@ For prompt improvements and process gates: run a MINI simulation (single phase, 
 1. If a new gap type was discovered: add it as a rubric criterion in simulation-evaluation.md
 2. If a scoring weight was wrong: adjust the weight
 3. If a pre-simulation check was missing: add it to the checklist
-4. If a new best practice emerged: add it to agentic-simulation.md
+4. If a new best practice emerged: add it to the relevant simulation reference (`agentic-simulation.md`, `board-orchestration.md`, or `simulation-formats-and-modes.md`)
 5. Update version comparison baselines in simulation-evaluation.md
 6. Update the run-state store (`${CLAUDE_PLUGIN_DATA}/history.jsonl`) with new version metrics. This item is consumer-facing
 
@@ -229,9 +229,11 @@ For prompt improvements and process gates: run a MINI simulation (single phase, 
 |------|---------|
 | `simulation-evaluation.md` | Rubric, checklists, chapter index, version comparison template |
 | `iteration-workflow.md` | This file: the per-run quality loop (plus plugin-authoring steps) |
-| `agentic-simulation.md` | The simulation execution guide |
+| `agentic-simulation.md` | Simulation entry guide: behavioral corrections, personas, prompt templates, Steps 1-5 |
+| `board-orchestration.md` | Big Picture round-based orchestration, board setup, checkpoints, session lifecycle |
+| `simulation-formats-and-modes.md` | Process Modeling, Design-Level, BDUF gate, placement, tips, variation modes |
 | `${CLAUDE_PLUGIN_DATA}/history.jsonl` | Version history, board references, findings (per-plugin run-state store) |
-| `agentic-simulation.md` "Session lifecycle" | Process learning: backend preflight. Check the backend before starting |
+| `board-orchestration.md` "Session lifecycle" | Process learning: backend preflight. Check the backend before starting |
 | `agentic-simulation.md` (Agent-invocation guidance) | Process learning: real Agent invocations, not scripted |
 | The plugin's `reference/board-backends/` files | Process learning: a backend's own gotchas (for Miro, frame positioning) |
 

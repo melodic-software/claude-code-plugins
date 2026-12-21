@@ -9,6 +9,7 @@ import hmac
 import json
 import re
 import secrets
+from typing import Any
 
 from session_lib.constants import (
     ASSET_KINDS,
@@ -57,15 +58,9 @@ class OpsMixin:
             self._undo = []
             try:
                 with self._tx():
-                    results = []
-                    for i, op in enumerate(doc["ops"]):
-                        try:
-                            results.append(
-                                getattr(self, "_op_" + op["op"].replace("-", "_"))(op)
-                            )
-                        except DomainError as exc:
-                            exc.details.setdefault("op", i)
-                            raise
+                    results = [
+                        self._run_op_at(i, op) for i, op in enumerate(doc["ops"])
+                    ]
                     return {"results": results}
             except BaseException:
                 for f, before in reversed(self._undo):
@@ -75,6 +70,13 @@ class OpsMixin:
                         else:
                             facade.write_private(f, before.decode("utf-8"))
                 raise
+
+    def _run_op_at(self, index: int, op: dict[str, Any]) -> Any:
+        try:
+            return getattr(self, "_op_" + op["op"].replace("-", "_"))(op)
+        except DomainError as exc:
+            exc.details.setdefault("op", index)
+            raise
 
     def _op_set_title(self, op):
         self.state["session"]["title"] = _text(op, "title", limit=MAX_TITLE)

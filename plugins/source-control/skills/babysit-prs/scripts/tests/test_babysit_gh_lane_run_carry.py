@@ -16,6 +16,7 @@ import functools
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -28,7 +29,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import babysit_gh as gh
-import babysit_gh_transport as gh_transport  # noqa: E402
+import babysit_gh_transport as gh_transport
 import babysit_review_evidence as review_evidence
 import diff_risk
 
@@ -48,8 +49,10 @@ TREE = "7ee1" * 10
 def carry(source: pathlib.Path, target: pathlib.Path) -> None:
     """Carry `source`'s kept reads into `target` via `carry-run-cache.mjs`
     (the carry path is currently unused by workflows)."""
-    subprocess.run(
-        ["node", str(CARRY)],
+    node = shutil.which("node")
+    assert node is not None
+    subprocess.run(  # noqa: S603 -- test runs trusted carry-run-cache script via resolved node
+        [node, str(CARRY)],
         env={
             **{k: os.environ[k] for k in ("PATH", "SYSTEMROOT") if k in os.environ},
             "CARRY_FROM": str(source),
@@ -158,7 +161,7 @@ class LaneRunCarryTests(unittest.TestCase):
                 runs=runs,
                 comments=[suite.marker("claude-review", sha)],
                 threads=[],
-                is_human=lambda actor: False,
+                is_human=lambda _actor: False,
                 changed_paths=[],
                 floor=diff_risk.floor_for(),
             )
@@ -389,7 +392,7 @@ def bind_corpus() -> list[review_evidence.BindRequest]:
     tests = unittest.defaultTestLoader.loadTestsFromModule(suite)
     with (
         mock.patch.object(review_evidence, "bind", side_effect=record),
-        open(os.devnull, "w", encoding="utf-8") as devnull,
+        pathlib.Path(os.devnull).open("w", encoding="utf-8") as devnull,
     ):
         unittest.TextTestRunner(stream=devnull).run(tests)
     return calls

@@ -89,8 +89,11 @@ SENTENCE_END = set(".!?…")
 SPACE = " "
 
 
-class Missing(Exception):
+class MissingError(Exception):
     """A prerequisite is absent: exit 2 with the remedy."""
+
+
+Missing = MissingError
 
 
 def espeak_phonemizer(lang):
@@ -107,7 +110,7 @@ def espeak_phonemizer(lang):
 
     def phonemize(word):
         if word not in cache:
-            r = subprocess.run(
+            r = subprocess.run(  # noqa: S603  # invokes resolved espeak-ng binary
                 [exe, "-q", "--ipa", "-v", lang],
                 input=word,
                 capture_output=True,
@@ -165,7 +168,7 @@ def chunks(words, limit=MAX_TOKENS):
             out.append(batch)
             batch = []
         for w in sentence:
-            if batch and cost(batch + [w]) > limit:
+            if batch and cost([*batch, w]) > limit:
                 out.append(batch)
                 batch = []
             if len(w["ids"]) > limit:
@@ -343,7 +346,7 @@ def run_command(argv, timeout):
     """Run argv with no shell; on timeout kill its whole process group, so a child it started cannot hold it open."""
     posix = os.name == "posix"
     try:
-        p = subprocess.Popen(
+        p = subprocess.Popen(  # noqa: S603  # user-configured command backend split via shlex
             argv,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
@@ -454,6 +457,90 @@ class ChainOptions:
     scan: Callable[..., Any] | None = None
 
 
+def _voice_once(
+    b: Any,
+    v: str,
+    text: str,
+    tokens: list[str],
+    ctx: tuple[Path, float, Callable[..., Any], Callable[..., Any]],
+) -> tuple[Path, list[dict[str, Any]], int, float, Path] | None:
+    out, timeout, sleep, note = ctx
+    for delay in (0, *b.retry_delays_s):
+        if delay:
+            sleep(delay)
+        work = Path(tempfile.mkdtemp(prefix=f".voice-{b.name}-", dir=out))
+        began = time.monotonic()
+        try:
+            wav, words = bounded(lambda w=work: b.voice(text, w, v, timeout), timeout)
+            if [w["word"] for w in words] != tokens:
+                raise RuntimeError(
+                    "the word timings do not cover every word of the script"
+                )
+            rate, duration = wav_info(wav)
+        except (Unavailable, CallTimeout) as e:
+            note(
+                (b.name, v),
+                "unavailable" if isinstance(e, Unavailable) else "timeout",
+                e,
+                time.monotonic() - began,
+            )
+            shutil.rmtree(work, ignore_errors=True)
+            return None
+        except Exception as e:
+            note(
+                (b.name, v),
+                "failed",
+                str(e) or type(e).__name__,
+                time.monotonic() - began,
+            )
+        else:
+            note((b.name, v), "ok", "", time.monotonic() - began)
+            return wav, words, rate, duration, work
+        shutil.rmtree(work, ignore_errors=True)
+    return None
+
+
+def _select_backend_winner(
+    text: str,
+    tokens: list[str],
+    tries: list[tuple[str, str]],
+    backends: Any,
+    ctx: dict[str, Any],
+) -> tuple[Any, int]:
+    spent: set[str] = set()
+    scanned = False
+    code = EXIT_NO_AUDIO
+    note = ctx["note"]
+    attempts = ctx["attempts"]
+    for name, v in tries:
+        if name in spent:
+            continue
+        b = backends[name]
+        if b.online and ctx["local_only"]:
+            note((name, v), "forbidden", f"{FLOOR_VAR} allows no online backend")
+            continue
+        if b.paid and not ctx["allow_paid"]:
+            note((name, v), "paid-gate", "a paid backend needs --allow-paid-voice")
+            return None, EXIT_PAID
+        if b.online and not scanned:
+            kinds = ctx["scan"](text)
+            if kinds:
+                note(
+                    (name, v),
+                    "scan",
+                    "the secret and machine-data floor found: " + ", ".join(kinds),
+                )
+                return None, EXIT_FLOOR
+            scanned = True
+        got = _voice_once(b, v, text, tokens, ctx["voice_ctx"])
+        if got is not None:
+            wav, words, rate, duration, work = got
+            return (b, v, wav, words, rate, duration, [work]), 0
+        if attempts and attempts[-1]["status"] != "unavailable":
+            spent.add(name)
+    return None, code
+
+
 def run_chain(text: str, out: Path, chain: Any, backends: Any, **kwargs: Any) -> int:
     base = kwargs.pop("options", None)
     opts = replace(base, **kwargs) if base is not None else ChainOptions(**kwargs)
@@ -465,9 +552,11 @@ def run_chain(text: str, out: Path, chain: Any, backends: Any, **kwargs: Any) ->
         raise ValueError("the script has no words")
     local_only = env.get(FLOOR_VAR, "").strip().lower() not in ("", "any")
     out.mkdir(parents=True, exist_ok=True)
-    attempts, winner, code, scanned = [], None, EXIT_NO_AUDIO, False
+    attempts: list[dict[str, Any]] = []
 
-    def note(target, status, error="", seconds=0.0):
+    def note(
+        target: tuple[str, str], status: str, error: object = "", seconds: float = 0.0
+    ) -> None:
         name, voice = target
         attempts.append(
             {
@@ -479,82 +568,29 @@ def run_chain(text: str, out: Path, chain: Any, backends: Any, **kwargs: Any) ->
             }
         )
 
-    def voice_once(b, v):
-        for delay in (0, *b.retry_delays_s):
-            if delay:
-                sleep(delay)
-            work = Path(tempfile.mkdtemp(prefix=f".voice-{b.name}-", dir=out))
-            began = time.monotonic()
-            try:
-                wav, words = bounded(
-                    lambda w=work: b.voice(text, w, v, timeout), timeout
-                )
-                if [w["word"] for w in words] != tokens:
-                    raise RuntimeError(
-                        "the word timings do not cover every word of the script"
-                    )
-                rate, duration = wav_info(wav)
-            except (Unavailable, CallTimeout) as e:
-                note(
-                    (b.name, v),
-                    "unavailable" if isinstance(e, Unavailable) else "timeout",
-                    e,
-                    time.monotonic() - began,
-                )
-                shutil.rmtree(work, ignore_errors=True)
-                return None
-            except Exception as e:
-                note(
-                    (b.name, v),
-                    "failed",
-                    str(e) or type(e).__name__,
-                    time.monotonic() - began,
-                )
-            else:
-                note((b.name, v), "ok", "", time.monotonic() - began)
-                return wav, words, rate, duration, work
-            shutil.rmtree(work, ignore_errors=True)
-        return None
-
-    def voice_list(name):
+    def voice_list(name: str) -> list[str]:
         spec = voices.get(name, backends[name].default_voice)
         return [v.strip() for v in spec.split(",") if v.strip()] or [spec]
 
     tries = [(name, v) for name in chain for v in voice_list(name)]
-    spent = set()
-    for name, v in tries:
-        if name in spent:
-            continue
-        b = backends[name]
-        if b.online and local_only:
-            note((name, v), "forbidden", f"{FLOOR_VAR} allows no online backend")
-            continue
-        if b.paid and not allow_paid:
-            note((name, v), "paid-gate", "a paid backend needs --allow-paid-voice")
-            code = EXIT_PAID
-            break
-        if b.online and not scanned:
-            kinds = scan(text)
-            if kinds:
-                note(
-                    (name, v),
-                    "scan",
-                    "the secret and machine-data floor found: " + ", ".join(kinds),
-                )
-                code = EXIT_FLOOR
-                break
-            scanned = True
-        got = voice_once(b, v)
-        if got is not None:
-            wav, words, rate, duration, work = got
-            winner = (b, v, wav, words, rate, duration, [work])
-            break
-        if attempts and attempts[-1]["status"] != "unavailable":
-            spent.add(name)
+    winner, code = _select_backend_winner(
+        text,
+        tokens,
+        tries,
+        backends,
+        {
+            "local_only": local_only,
+            "allow_paid": allow_paid,
+            "scan": scan,
+            "note": note,
+            "attempts": attempts,
+            "voice_ctx": (out, timeout, sleep, note),
+        },
+    )
 
     if winner:
         b, v, wav, words, rate, duration, works = winner
-        os.replace(wav, out / "narration.wav")
+        Path(wav).replace(out / "narration.wav")
         record = {
             "audio": "narration.wav",
             "sample_rate": rate,

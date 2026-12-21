@@ -1094,7 +1094,7 @@ def test_history_prompts_only_in_excerpts(data_dir):
         == 1
     )
     friction = SCRIPTS.parents[1] / "audit-friction" / "scripts" / "friction.py"
-    mined = subprocess.run(
+    mined = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
         [
             sys.executable,
             str(friction),

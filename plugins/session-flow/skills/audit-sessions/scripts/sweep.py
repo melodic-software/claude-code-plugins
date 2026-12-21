@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """Report measured session metrics and threshold findings from the audit-sessions store.
 
     sweep.py --data-dir D [--since YYYY-MM-DD] [--until YYYY-MM-DD]
@@ -86,7 +85,7 @@ from collections import Counter
 from collections.abc import Callable
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 _PLUGIN_SCRIPTS = str(Path(__file__).resolve().parents[3] / "scripts")
 if _PLUGIN_SCRIPTS not in sys.path:
@@ -94,16 +93,15 @@ if _PLUGIN_SCRIPTS not in sys.path:
 
 import census  # noqa: E402  (plugin-level scripts/census.py)
 import publish  # noqa: E402  (plugin-level scripts/publish.py)
+import sweep_cli  # noqa: E402
 import sweep_render  # noqa: E402
 import transcript_sources  # noqa: E402  (plugin-level scripts/transcript_sources.py)
-from sweep_render import (  # noqa: E402
-    MAX_LISTED as MAX_LISTED,
-    evidence_key as _evidence_key,
-    evidence_list_md as evidence_list_md,
-    evidence_md as evidence_md,
-    judged_md as judged_md,
-    markdown_code as markdown_code,
-)
+from sweep_render import MAX_LISTED as MAX_LISTED  # noqa: E402
+from sweep_render import evidence_key as _evidence_key  # noqa: E402
+from sweep_render import evidence_list_md as evidence_list_md  # noqa: E402
+from sweep_render import evidence_md as evidence_md  # noqa: E402
+from sweep_render import judged_md as judged_md  # noqa: E402
+from sweep_render import markdown_code as markdown_code  # noqa: E402
 
 SCHEMA = "audit-sessions.sweep/v1"
 TICKETS_SCHEMA = "audit-sessions.tickets/v1"
@@ -274,7 +272,7 @@ def p90(values: list[float]) -> float | None:
     if not values:
         return None
     ordered = sorted(values)
-    return ordered[min(len(ordered) - 1, int(round(0.9 * (len(ordered) - 1))))]
+    return ordered[min(len(ordered) - 1, round(0.9 * (len(ordered) - 1)))]
 
 
 def baseline_stale(
@@ -791,14 +789,8 @@ def pr_md(data: dict) -> str:
     return sweep_render.pr_md(data, header_md=transcript_sources.report_header_md)
 
 
-def _pattern(value: str) -> re.Pattern:
-    try:
-        return re.compile(value)
-    except re.error as exc:
-        raise argparse.ArgumentTypeError(f"not a regular expression: {exc}") from exc
-
-
 def unpublished(text: str) -> str:
+    _ = text
     raise RuntimeError("markdown reached output without the publish redactor")
 
 
@@ -820,226 +812,107 @@ def emit(fmt: str, envelope: dict, code: int, md_out: Callable[[str], str]) -> i
     return code
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Report session metrics and findings from the audit-sessions store."
-    )
-    parser.add_argument("--data-dir", required=True)
-    parser.add_argument(
-        "--since",
-        type=date.fromisoformat,
-        help="sessions starting on or after this UTC date",
-    )
-    parser.add_argument(
-        "--until",
-        type=date.fromisoformat,
-        help="sessions starting on or before this UTC date",
-    )
-    parser.add_argument("--scope", choices=("machine", "project"), default="machine")
-    parser.add_argument(
-        "--state-key", help="lib/state-key.sh output; required with --scope project"
-    )
-    parser.add_argument(
-        "--catalog",
-        nargs="+",
-        action="extend",
-        help="installed skills; others render (not installed)",
-    )
-    parser.add_argument("--canaries", default=str(census.BUNDLED_CANARIES))
-    parser.add_argument(
-        "--min-count", type=census._positive, default=census.DEFAULT_MIN_COUNT
-    )
-    parser.add_argument(
-        "--versions", type=census._positive, default=census.DEFAULT_VERSIONS
-    )
-    parser.add_argument(
-        "--session-floor", type=census._positive, default=census.DEFAULT_SESSION_FLOOR
-    )
-    parser.add_argument("--format", choices=("json", "md"), default="json")
-    parser.add_argument("--write-report", action="store_true")
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument(
-        "--excerpts",
-        action="store_true",
-        help="print stored typed-turn excerpts as JSON lines",
-    )
-    mode.add_argument(
-        "--correction-candidates",
-        action="store_true",
-        help="print the excerpts with a turn_id for the judge",
-    )
-    mode.add_argument(
-        "--judged",
-        help="the judge's verdict file, merged as a separate unranked section",
-    )
-    mode.add_argument(
-        "--tickets",
-        type=_pattern,
-        help="print a per-key rollup, keys matched by this regular expression",
-    )
-    mode.add_argument(
-        "--pr",
-        type=census._positive,
-        help="list the sessions that worked on this PR number",
-    )
-    parser.add_argument("--repo", help="with --pr, the PR's OWNER/REPO")
-    parser.add_argument(
-        "--branch",
-        help="with --tickets, only the key this pattern matches in the branch name; with --pr, the PR's head branch",
-    )
-    parser.add_argument(
-        "--session", nargs="+", action="extend", help="only these session ids"
-    )
-    parser.add_argument(
-        "--sources-file",
-        default="",
-        help="the transcript_sources_file option, whose identifiers markdown redacts",
-    )
-    parser.add_argument(
-        "--redact-identifiers",
-        default="",
-        help="the redact_identifiers option: more names and paths markdown redacts",
-    )
-    try:
-        args = parser.parse_args(argv)
-    except SystemExit as exc:
-        if exc.code == 0:
-            raise
-        return fail("bad arguments", 2)
-    if args.judged is not None and args.write_report:
-        return fail(
-            "--judged findings quote excerpts, so --judged refuses --write-report", 2
-        )
-    if args.session and args.write_report:
-        return fail(
-            "--session reports are not kept, so --session refuses --write-report", 2
-        )
-    if args.tickets is not None and (args.session or args.write_report):
-        return fail("--tickets refuses --session and --write-report", 2)
-    if args.branch is not None and args.tickets is None and args.pr is None:
-        return fail("--branch needs --tickets or --pr", 2)
-    if args.pr is not None and (args.session or args.write_report):
-        return fail("--pr refuses --session and --write-report", 2)
-    if (args.pr is None) != (args.repo is None) or (
-        args.repo is not None and not REPO_RE.fullmatch(args.repo)
-    ):
-        return fail("--pr and --repo OWNER/REPO go together", 2)
-    if args.scope == "project" and not (
-        args.state_key and STATE_KEY_RE.fullmatch(args.state_key)
-    ):
-        return fail("--scope project needs --state-key <identity>/<worktree>", 2)
-    try:
-        canaries = census.load_canaries(Path(args.canaries))["canaries"]
-        rules_file = load_rules(BUNDLED_RULES)
-        verdicts = load_verdicts(Path(args.judged)) if args.judged is not None else None
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        return fail(str(exc), 2)
-    md_out = unpublished
-    sources = transcript_sources.load_reported(args.sources_file)
-    if (
-        args.format == "md"
-        or args.write_report
-        or args.excerpts
-        or args.correction_candidates
-    ):
+def _emit_turns(
+    args: argparse.Namespace,
+    data_dir: Path,
+    scoped: list[dict[str, Any]],
+    named: set[str],
+    md_out: Callable[[str], str],
+) -> int:
+    keys = CANDIDATE_KEYS if args.correction_candidates else EXCERPT_KEYS
+    prompts: list[dict[str, Any]] = []
+    if args.excerpts and args.scope != "project" and not named:
         try:
-            md_out = publish.publisher(
-                args.sources_file,
-                args.redact_identifiers,
-                sources=sources,
-                allow=report_field_names(canaries),
-            ).redact
-        except publish.PublishError as exc:
+            prompts, _ = census.load_history(data_dir)
+        except OSError as exc:
             return fail(str(exc), 2)
-    data_dir = Path(args.data_dir)
-    if not census.store_dir(data_dir).is_dir():
-        return fail(f"no audit-sessions store under {data_dir}; run collect first", 3)
-    try:
-        records, skipped = census.load_records(data_dir)
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        return fail(str(exc), 2)
-    if skipped:
-        message = f"{skipped} store files unreadable or not {census.RECORD_SCHEMA}; re-run collect"
-        return fail(message, 2)
-    if args.scope == "project":
-        identity = args.state_key.rsplit("/", 1)[0]
-        scope, key = f"repo:{identity}", args.state_key
-        scoped = [r for r in records if r.get("repo_identity") == identity]
+        prompts = [p for p in prompts if in_window(p, args.since, args.until)]
+    return print_turns(
+        [r for r in scoped if census.session_class(r) != "automated"],
+        keys,
+        md_out,
+        prompts,
+    )
+
+
+def _emit_tickets(
+    args: argparse.Namespace,
+    population: list[dict[str, Any]],
+    scoped_count: int,
+    meta: tuple[dict[str, Any], str, dict[str, Any]],
+    md_out: Callable[[str], str],
+) -> int:
+    header, scope, window = meta
+    data = ticket_data(population, args.tickets, args.branch)
+    data.update(
+        header=header,
+        scope=scope,
+        window={
+            **window,
+            "sessions": len(population),
+            "automated_set_aside": scoped_count - len(population),
+        },
+    )
+    if args.format == "md":
+        sys.stdout.write(md_out(tickets_md(data)))
     else:
-        scope, key, scoped = "machine", "machine", records
-    scoped = [r for r in scoped if in_window(r, args.since, args.until)]
-    population = [r for r in scoped if census.session_class(r) != "automated"]
-    named = set(args.session or ())
-    if named:
-        scoped = [r for r in scoped if r.get("session_id") in named]
-    if args.excerpts or args.correction_candidates:
-        keys = CANDIDATE_KEYS if args.correction_candidates else EXCERPT_KEYS
-        prompts = []
-        if args.excerpts and args.scope != "project" and not named:
-            try:
-                prompts, _ = census.load_history(data_dir)
-            except OSError as exc:
-                return fail(str(exc), 2)
-            prompts = [p for p in prompts if in_window(p, args.since, args.until)]
-        return print_turns(
-            [r for r in scoped if census.session_class(r) != "automated"],
-            keys,
-            md_out,
-            prompts,
-        )
-    window = {
-        "since": args.since and args.since.isoformat(),
-        "until": args.until and args.until.isoformat(),
-    }
-    header = transcript_sources.store_header(census.store_dir(data_dir), sources)
-    if args.tickets is not None:
-        data = ticket_data(population, args.tickets, args.branch)
-        data.update(
-            header=header,
-            scope=scope,
-            window={
-                **window,
-                "sessions": len(population),
-                "automated_set_aside": len(scoped) - len(population),
-            },
-        )
-        if args.format == "md":
-            sys.stdout.write(md_out(tickets_md(data)))
-        else:
-            summary = f"{len(data['tickets'])} keys over {len(population)} sessions"
-            print(
-                json.dumps(
-                    {
-                        "schema": TICKETS_SCHEMA,
-                        "status": "pass",
-                        "summary": summary,
-                        "data": data,
-                    },
-                    indent=2,
-                )
+        summary = f"{len(data['tickets'])} keys over {len(population)} sessions"
+        print(
+            json.dumps(
+                {
+                    "schema": TICKETS_SCHEMA,
+                    "status": "pass",
+                    "summary": summary,
+                    "data": data,
+                },
+                indent=2,
             )
-        return 0
-    if args.pr is not None:
-        data = pr_data(scoped, args.repo, args.pr, args.branch)
-        data.update(
-            header=header, scope=scope, window={**window, "sessions": len(scoped)}
         )
-        if args.format == "md":
-            sys.stdout.write(md_out(pr_md(data)))
-        else:
-            summary = f"{len(data['sessions'])} of {len(scoped)} sessions worked on {args.repo}#{args.pr}"
-            print(
-                json.dumps(
-                    {
-                        "schema": PR_SCHEMA,
-                        "status": "pass",
-                        "summary": summary,
-                        "data": data,
-                    },
-                    indent=2,
-                )
+    return 0
+
+
+def _emit_pr(
+    args: argparse.Namespace,
+    scoped: list[dict[str, Any]],
+    meta: tuple[dict[str, Any], str, dict[str, Any]],
+    md_out: Callable[[str], str],
+) -> int:
+    header, scope, window = meta
+    data = pr_data(scoped, args.repo, args.pr, args.branch)
+    data.update(header=header, scope=scope, window={**window, "sessions": len(scoped)})
+    if args.format == "md":
+        sys.stdout.write(md_out(pr_md(data)))
+    else:
+        summary = (
+            f"{len(data['sessions'])} of {len(scoped)} sessions worked on"
+            f" {args.repo}#{args.pr}"
+        )
+        print(
+            json.dumps(
+                {
+                    "schema": PR_SCHEMA,
+                    "status": "pass",
+                    "summary": summary,
+                    "data": data,
+                },
+                indent=2,
             )
-        return 0
+        )
+    return 0
+
+
+def _emit_full_report(
+    args: argparse.Namespace,
+    inputs: tuple[
+        list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], set[str]
+    ],
+    config: tuple[list[dict[str, Any]], dict[str, Any], Any],
+    meta: tuple[Path, str, dict[str, Any], str, dict[str, Any]],
+    md_out: Callable[[str], str],
+) -> int:
+    records, scoped, population, named = inputs
+    canaries, rules_file, verdicts = config
+    data_dir, key, header, scope, window = meta
     drift = census.drift(
         records,
         canaries,
@@ -1062,7 +935,6 @@ def main(argv: list[str] | None = None) -> int:
         window["sessions_not_found"] = sorted(named - stored)
     fed = {metric for canary in canaries for metric in canary["feeds"]}
     catalog = {name.lstrip("/") for name in args.catalog} if args.catalog else None
-    factor = rules_file["stale_p90_factor"]
     data = build_data(
         records,
         SweepContext(
@@ -1072,7 +944,7 @@ def main(argv: list[str] | None = None) -> int:
             scope=scope,
             window=window,
             catalog=catalog,
-            factor=factor,
+            factor=rules_file["stale_p90_factor"],
             population=population if named else None,
         ),
     )
@@ -1093,6 +965,102 @@ def main(argv: list[str] | None = None) -> int:
     if args.write_report:
         write_report(data_dir, key, envelope, md_out)
     return emit(args.format, envelope, code, md_out)
+
+
+def _load_sweep_inputs(
+    args: argparse.Namespace,
+) -> tuple[Any, int | None]:
+    try:
+        canaries = census.load_canaries(Path(args.canaries))["canaries"]
+        rules_file = load_rules(BUNDLED_RULES)
+        verdicts = load_verdicts(Path(args.judged)) if args.judged is not None else None
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return None, fail(str(exc), 2)
+    md_out: Callable[[str], str] = unpublished
+    sources = transcript_sources.load_reported(args.sources_file)
+    if (
+        args.format == "md"
+        or args.write_report
+        or args.excerpts
+        or args.correction_candidates
+    ):
+        try:
+            md_out = publish.publisher(
+                args.sources_file,
+                args.redact_identifiers,
+                sources=sources,
+                allow=report_field_names(canaries),
+            ).redact
+        except publish.PublishError as exc:
+            return None, fail(str(exc), 2)
+    data_dir = Path(args.data_dir)
+    if not census.store_dir(data_dir).is_dir():
+        return None, fail(
+            f"no audit-sessions store under {data_dir}; run collect first", 3
+        )
+    try:
+        records, skipped = census.load_records(data_dir)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return None, fail(str(exc), 2)
+    if skipped:
+        message = f"{skipped} store files unreadable or not {census.RECORD_SCHEMA}; re-run collect"
+        return None, fail(message, 2)
+    return (canaries, rules_file, verdicts, md_out, sources, data_dir, records), None
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = sweep_cli.build_parser(
+        sweep_cli.ParserDefaults(
+            canaries=str(census.BUNDLED_CANARIES),
+            positive=census._positive,
+            min_count=census.DEFAULT_MIN_COUNT,
+            versions=census.DEFAULT_VERSIONS,
+            session_floor=census.DEFAULT_SESSION_FLOOR,
+        )
+    )
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as exc:
+        if exc.code == 0:
+            raise
+        return fail("bad arguments", 2)
+    if problem := sweep_cli.validate_args(args, REPO_RE, STATE_KEY_RE):
+        return fail(problem, 2)
+    loaded, err = _load_sweep_inputs(args)
+    if err is not None:
+        return err
+    canaries, rules_file, verdicts, md_out, sources, data_dir, records = loaded
+    if args.scope == "project":
+        identity = args.state_key.rsplit("/", 1)[0]
+        scope, key = f"repo:{identity}", args.state_key
+        scoped = [r for r in records if r.get("repo_identity") == identity]
+    else:
+        scope, key, scoped = "machine", "machine", records
+    scoped = [r for r in scoped if in_window(r, args.since, args.until)]
+    population = [r for r in scoped if census.session_class(r) != "automated"]
+    named = set(args.session or ())
+    if named:
+        scoped = [r for r in scoped if r.get("session_id") in named]
+    if args.excerpts or args.correction_candidates:
+        return _emit_turns(args, data_dir, scoped, named, md_out)
+    window: dict[str, Any] = {
+        "since": args.since and args.since.isoformat(),
+        "until": args.until and args.until.isoformat(),
+    }
+    header = transcript_sources.store_header(census.store_dir(data_dir), sources)
+    if args.tickets is not None:
+        return _emit_tickets(
+            args, population, len(scoped), (header, scope, window), md_out
+        )
+    if args.pr is not None:
+        return _emit_pr(args, scoped, (header, scope, window), md_out)
+    return _emit_full_report(
+        args,
+        (records, scoped, population, named),
+        (canaries, rules_file, verdicts),
+        (data_dir, key, header, scope, window),
+        md_out,
+    )
 
 
 if __name__ == "__main__":

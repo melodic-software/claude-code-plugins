@@ -57,7 +57,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Optional
+from typing import Any, ClassVar
 from unittest import mock
 
 HERE = Path(__file__).resolve().parent
@@ -94,7 +94,7 @@ class RunValidityTest(unittest.TestCase):
         self.dir = Path(self.tmp.name)
 
     def run_script(self, path: object, *args: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(SCRIPT), str(path), *args],
             capture_output=True,
             text=True,
@@ -141,8 +141,7 @@ class RunValidityTest(unittest.TestCase):
             ("case measurable-criterion, with-arm run 1", "success-criteria.md"),
         ):
             self.assertIn(
-                "  %s: Read /tmp/eval-r2/plugins/evals/skills/methodology/reference/%s"
-                % (run, file),
+                f"  {run}: Read /tmp/eval-r2/plugins/evals/skills/methodology/reference/{file}",
                 proc.stdout,
             )
         self.assertIn(
@@ -524,7 +523,7 @@ class RunValidityTest(unittest.TestCase):
         )
         self.assertIn(
             "  case measurable-criterion, with-arm run 1: 0 turns, and its trace holds"
-            " 1 assistant message (%s)" % trace,
+            f" 1 assistant message ({trace})",
             proc.stdout,
         )
 
@@ -556,7 +555,7 @@ class RunValidityTest(unittest.TestCase):
         )
         self.assertIn(
             "  case measurable-criterion, with-arm run 1: a slash-invoked skill's"
-            " pre-computed command failed (%s)" % trace,
+            f" pre-computed command failed ({trace})",
             proc.stdout,
         )
         self.assertIn("check session started: PASS", proc.stdout)
@@ -599,7 +598,7 @@ class RunValidityTest(unittest.TestCase):
         )
         self.assertIn(
             "  case measurable-criterion, with-arm run 1: it took 0 turns and its last"
-            " message is a failed pre-computed command (%s)" % trace,
+            f" message is a failed pre-computed command ({trace})",
             proc.stdout,
         )
         self.assertNotIn("0 turns and no run error", proc.stdout)
@@ -674,7 +673,7 @@ class RunValidityTest(unittest.TestCase):
                     "type": "assistant",
                     "message": {
                         "content": [
-                            {"type": "text", "text": "The gate looks for '%s'." % text},
+                            {"type": "text", "text": f"The gate looks for '{text}'."},
                             {
                                 "type": "tool_use",
                                 "id": "r1",
@@ -686,7 +685,7 @@ class RunValidityTest(unittest.TestCase):
                                 "id": "b1",
                                 "name": "Bash",
                                 "input": {
-                                    "command": "grep -n '%s' run-validity.py" % text
+                                    "command": f"grep -n '{text}' run-validity.py"
                                 },
                             },
                         ]
@@ -729,7 +728,7 @@ class RunValidityTest(unittest.TestCase):
         uses = [
             {
                 "type": "tool_use",
-                "id": "b%d" % i,
+                "id": f"b{i}",
                 "name": "Bash",
                 "input": {"command": r[2] if len(r) > 2 else "ls"},
             }
@@ -738,7 +737,7 @@ class RunValidityTest(unittest.TestCase):
         outs = [
             {
                 "type": "tool_result",
-                "tool_use_id": "b%d" % i,
+                "tool_use_id": f"b{i}",
                 "is_error": r[0],
                 "content": r[1],
             }
@@ -772,8 +771,7 @@ class RunValidityTest(unittest.TestCase):
         )
         self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
-            "  case measurable-criterion, without-arm run 1: all 3 Bash calls failed (%s)"
-            % trace,
+            f"  case measurable-criterion, without-arm run 1: all 3 Bash calls failed ({trace})",
             proc.stdout,
         )
 
@@ -830,7 +828,7 @@ class RunValidityTest(unittest.TestCase):
         self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "  case measurable-criterion, without-arm run 1: the shell sandbox failed"
-            " to start (%s)" % trace,
+            f" to start ({trace})",
             proc.stdout,
         )
         self.assertIn(
@@ -844,7 +842,7 @@ class RunValidityTest(unittest.TestCase):
     def assert_one_cause(self, proc, cause):
         self.assert_verdict(proc, "INVALID", 1)
         counts = ", ".join(
-            "%s %d" % (c, c == cause)
+            f"{c} {int(c == cause)}"
             for c in (
                 "0 turns",
                 "read-only file system",
@@ -853,7 +851,7 @@ class RunValidityTest(unittest.TestCase):
             )
         )
         self.assertIn(
-            "1 run never started or had no sandbox (%s)," % counts,
+            f"1 run never started or had no sandbox ({counts}),",
             proc.stdout.splitlines()[-1],
         )
 
@@ -904,7 +902,7 @@ class RunValidityTest(unittest.TestCase):
         )
         self.assertIn(
             "  case measurable-criterion, without-arm run 1: node is not a valid shim,"
-            " first in `node scripts/resolve.mjs medium` (%s)" % trace,
+            f" first in `node scripts/resolve.mjs medium` ({trace})",
             proc.stdout,
         )
         self.assertIn(
@@ -991,8 +989,7 @@ class RunValidityTest(unittest.TestCase):
         self.assertIn(
             "  case measurable-criterion, without-arm run 1: python command not found,"
             " first in `python -m pytest`, not named by the case's skill; uv command not"
-            " found, first in `uv run pytest`, not named by the case's skill (%s)"
-            % trace,
+            f" found, first in `uv run pytest`, not named by the case's skill ({trace})",
             proc.stdout,
         )
 
@@ -1011,7 +1008,7 @@ class RunValidityTest(unittest.TestCase):
         self.assert_verdict(proc, "VALID", 0)
         self.assertIn(
             "  case measurable-criterion, without-arm run 1: python command not found,"
-            " first in `python -m pytest`, not named by the case's skill (%s)" % trace,
+            f" first in `python -m pytest`, not named by the case's skill ({trace})",
             proc.stdout,
         )
 
@@ -1039,7 +1036,7 @@ class RunValidityTest(unittest.TestCase):
         )
         self.assertIn(
             "  case measurable-criterion, without-arm run 1: node command not found,"
-            " first in `node -v` (%s)" % trace,
+            f" first in `node -v` ({trace})",
             proc.stdout,
         )
 
@@ -1066,8 +1063,7 @@ class RunValidityTest(unittest.TestCase):
             self.assert_verdict(proc, "INVALID", 1)
             self.assertIn(
                 "  case measurable-criterion, without-arm run 1: node command not found,"
-                " first in `node x.mjs`; jq command not found, first in `jq . f` (%s)"
-                % trace,
+                f" first in `node x.mjs`; jq command not found, first in `jq . f` ({trace})",
                 proc.stdout,
                 skill,
             )
@@ -1091,7 +1087,7 @@ class RunValidityTest(unittest.TestCase):
         )
         self.assertIn(
             "  case measurable-criterion, without-arm run 1: node command not found,"
-            " first in `bash /tmp/p/lib/go.sh` (%s)" % trace,
+            f" first in `bash /tmp/p/lib/go.sh` ({trace})",
             proc.stdout,
         )
 
@@ -1132,7 +1128,7 @@ class RunValidityTest(unittest.TestCase):
         uses = [
             {
                 "type": "tool_use",
-                "id": "b%d" % i,
+                "id": f"b{i}",
                 "name": "Bash",
                 "input": {"command": "ls"},
             }
@@ -1141,7 +1137,7 @@ class RunValidityTest(unittest.TestCase):
         outs = [
             {
                 "type": "tool_result",
-                "tool_use_id": "b%d" % i,
+                "tool_use_id": f"b{i}",
                 "is_error": err,
                 "content": text,
             }
@@ -1174,7 +1170,7 @@ class RunValidityTest(unittest.TestCase):
         dropping a run's tracePath; returns the output's last two lines."""
         result = self.clean()
         for arm, traces in (("with", with_traces), ("without", without_traces)):
-            for case, trace in zip(result["cases"], traces):
+            for case, trace in zip(result["cases"], traces, strict=True):
                 run = case["arms"][arm][0]
                 run["turns"] = 4
                 if trace is None:
@@ -1309,8 +1305,7 @@ class RunValidityTest(unittest.TestCase):
                 [
                     (
                         True,
-                        "Exit code 1\nv42\ntouch: cannot touch '%s': READ-ONLY FILE SYSTEM"
-                        % tmp,
+                        f"Exit code 1\nv42\ntouch: cannot touch '{tmp}': READ-ONLY FILE SYSTEM",
                     )
                 ],
             ),
@@ -1343,7 +1338,7 @@ class RunValidityTest(unittest.TestCase):
             self.assert_verdict(proc, "INVALID", 1)
             self.assertIn(
                 "  case measurable-criterion, without-arm run 1: a Bash call hit a"
-                " read-only file system in the run's workspace or TMPDIR (%s)" % trace,
+                f" read-only file system in the run's workspace or TMPDIR ({trace})",
                 proc.stdout,
                 name,
             )
@@ -1428,7 +1423,7 @@ class RunValidityTest(unittest.TestCase):
             text = (
                 "Exit code 1\n"
                 "warning: failed to remove .claude/commands: Read-only file system\n"
-                "warning: failed to remove %s: Read-only file system" % path
+                f"warning: failed to remove {path}: Read-only file system"
             )
             proc, _ = self.bash_trace(
                 name + "/out/trace.jsonl", [(True, text, "git clean -fdx")]
@@ -1495,15 +1490,15 @@ class RunValidityTest(unittest.TestCase):
         )
         for command, text in (
             (
-                'F=%s; grep -n Read-only "$F"; grep -n EROFS "$F"' % saved,
+                f'F={saved}; grep -n Read-only "$F"; grep -n EROFS "$F"',
                 "Exit code 1\n12:touch: cannot touch 'out.txt': Read-only file system",
             ),
             (
-                "F=%s\ngrep -n line $F && grep -c EROFS ${F}" % saved,
+                f"F={saved}\ngrep -n line $F && grep -c EROFS ${{F}}",
                 "Exit code 1\n3:/bin/bash: line 1: made-by-bash: Read-only file system\n0",
             ),
             (
-                "grep -n Read-only %s | head -5; grep -q EROFS %s" % (saved, saved),
+                f"grep -n Read-only {saved} | head -5; grep -q EROFS {saved}",
                 "Exit code 1\n12:made-by-bash: Read-only file system",
             ),
         ):
@@ -1519,15 +1514,15 @@ class RunValidityTest(unittest.TestCase):
             self.dir / "sb-w" / "tmp" / "cwd-6a70"
         )
         for command, out in (
-            ("F=%s; grep -n x $F; touch out.txt" % saved, text),
-            ("grep -n x %s > out.txt" % saved, text),
-            ("grep x>out.txt %s" % saved, text),
-            ("F=%s; grep x>out.txt $F" % saved, text),
+            (f"F={saved}; grep -n x $F; touch out.txt", text),
+            (f"grep -n x {saved} > out.txt", text),
+            (f"grep x>out.txt {saved}", text),
+            (f"F={saved}; grep x>out.txt $F", text),
             ("F=$(pwd)/out.txt; grep -n x $F", text),
             ("F=out.txt; grep -n x $G", text),
             ("grep -n x out.txt", text),
             ("cat %s" % (self.dir / "sb-w" / "home" / "cwd" / "README.md"), cwd_file),
-            ("F=%s; grep -n x $F" % saved, "Exit code 1\n3:" + cwd_file.split("\n")[1]),
+            (f"F={saved}; grep -n x $F", "Exit code 1\n3:" + cwd_file.split("\n")[1]),
         ):
             proc = self.reads_trace("sb-w", command, out)
             self.assert_verdict(proc, "INVALID", 1)
@@ -1577,7 +1572,7 @@ class RunValidityTest(unittest.TestCase):
         self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "  case measurable-criterion, without-arm run 1: a slash-invoked skill's"
-            " pre-computed command failed (%s)" % trace,
+            f" pre-computed command failed ({trace})",
             proc.stdout,
         )
 
@@ -1638,7 +1633,7 @@ class RunValidityTest(unittest.TestCase):
         self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "  case measurable-criterion, with-arm run 1: its Skill call returned a"
-            " failed pre-computed command (%s)" % trace,
+            f" failed pre-computed command ({trace})",
             proc.stdout,
         )
         self.assertIn("1 of the fired runs failed to load the skill", proc.stdout)
@@ -1712,30 +1707,13 @@ class RunValidityTest(unittest.TestCase):
             "  case measurable-criterion, with-arm run 1: Grep x", proc.stdout
         )
 
-    def denied_probe(self, **opts):
-        before = opts.get("before", ())
-        after = opts.get("after", ())
-        fired = opts.get("fired", True)
-        case_at = opts.get("case_at", 1)
-        tags = opts.get("tags", "tags: [invocation-probe, train]")
-        sibling = opts.get("sibling")
-        """One with-arm run of cases[case_at] (1: should-fire measurable-criterion,
-        0: should-not-fire control-no-trigger), its prompt.md carrying tags. Its
-        trace makes the denied calls in before, then the Skill call when fired, then
-        those in after; each denial is aimed at the plugin's own directory. None in
-        before denies a call naming no tool, with no tool_use line. sibling "held"
-        or "fired" gives every arm a second, denial-free run, the target case's
-        holding or firing, and runs with --runs 2."""
-        result = self.clean()
-        case = result["cases"][case_at]
-        prompt = self.dir / "suite" / case["dir"] / "prompt.md"
-        prompt.write_text(
-            "---\ndescription: invocation probe x\n%s\nmax_turns: 8\n---\n\nQ\n" % tags,
-            encoding="utf-8",
-        )
-        lines, entries = [], []
+    def _build_denied_probe_lines(
+        self, before: tuple[Any, ...], after: tuple[Any, ...], fired: bool
+    ) -> list[dict[str, Any]]:
+        lines: list[dict[str, Any]] = []
+        entries: list[dict[str, Any]] = []
 
-        def call(use_id, tool):
+        def call(use_id: str, tool: str | None) -> dict[str, str]:
             tool_input = (
                 {"skill": "evals:methodology"}
                 if tool in ("Skill", None)
@@ -1759,18 +1737,46 @@ class RunValidityTest(unittest.TestCase):
                 )
             return tool_input
 
-        for i, tool in enumerate(before + ("+",) + after):
+        for i, tool in enumerate((*before, "+", *after)):
             if tool == "+":
                 if fired:
                     call("s1", "Skill")
                 continue
-            entry = {"tool_use_id": "d%d" % i, "tool_input": call("d%d" % i, tool)}
+            use_id = f"d{i}"
+            entry: dict[str, Any] = {
+                "tool_use_id": use_id,
+                "tool_input": call(use_id, tool),
+            }
             if tool is not None:
                 entry["tool_name"] = tool
             entries.append(entry)
         lines.append(
             {"type": "result", "is_error": False, "permission_denials": entries}
         )
+        return lines
+
+    def denied_probe(self, **opts):
+        """One with-arm run of cases[case_at] (1: should-fire measurable-criterion,
+        0: should-not-fire control-no-trigger), its prompt.md carrying tags. Its
+        trace makes the denied calls in before, then the Skill call when fired, then
+        those in after; each denial is aimed at the plugin's own directory. None in
+        before denies a call naming no tool, with no tool_use line. sibling "held"
+        or "fired" gives every arm a second, denial-free run, the target case's
+        holding or firing, and runs with --runs 2."""
+        before = opts.get("before", ())
+        after = opts.get("after", ())
+        fired = opts.get("fired", True)
+        case_at = opts.get("case_at", 1)
+        tags = opts.get("tags", "tags: [invocation-probe, train]")
+        sibling = opts.get("sibling")
+        result = self.clean()
+        case = result["cases"][case_at]
+        prompt = self.dir / "suite" / case["dir"] / "prompt.md"
+        prompt.write_text(
+            f"---\ndescription: invocation probe x\n{tags}\nmax_turns: 8\n---\n\nQ\n",
+            encoding="utf-8",
+        )
+        lines = self._build_denied_probe_lines(before, after, fired)
         trace = self.dir / "denied-probe.jsonl"
         trace.write_text(
             '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill"]}\n'
@@ -1784,7 +1790,7 @@ class RunValidityTest(unittest.TestCase):
                 for rows in c["arms"].values():
                     rows.append(json.loads(json.dumps(rows[0])))
 
-        def set_fired(row, value):
+        def set_fired(row: dict[str, Any], value: bool) -> None:
             for grader in row["graders"]:
                 if grader["name"] in ("skill-fired", "no-skill-fired"):
                     grader["passed"] = value == (grader["name"] == "skill-fired")
@@ -1888,7 +1894,7 @@ class RunValidityTest(unittest.TestCase):
         first_denied = opts.get("first_denied", False)
         also_with = opts.get("also_with")
         missing = opts.get("missing")
-        path: Optional[str] = opts.get("path", "/tmp/claude-eval-x")
+        path: str | None = opts.get("path", "/tmp/claude-eval-x")  # noqa: S108  # synthetic path in trace fixture
         root = opts.get("root")
         command = opts.get("command")
         """The clean result at two runs per arm, measurable-criterion's second
@@ -1908,8 +1914,7 @@ class RunValidityTest(unittest.TestCase):
         trace.write_text(
             '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill"]}\n'
             '{"type":"result","is_error":false,"permission_denials":['
-            '{"tool_name":"%s","tool_use_id":"g1","tool_input":%s}]}\n'
-            % (tool, json.dumps(tool_input)),
+            f'{{"tool_name":"{tool}","tool_use_id":"g1","tool_input":{json.dumps(tool_input)}}}]}}\n',
             encoding="utf-8",
         )
         data = load(self.write(self.clean()))
@@ -1942,7 +1947,7 @@ class RunValidityTest(unittest.TestCase):
         self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check permission denials: FAIL (1 denial in 1 run)", proc.stdout)
 
-    PLUGIN = "/tmp/eval-r2/plugins/evals"
+    PLUGIN = "/tmp/eval-r2/plugins/evals"  # noqa: S108  # synthetic path in trace fixture
 
     def test_a_with_arm_denial_outside_the_plugin_scoring_the_same_is_a_warning(self):
         proc = self.denied_second_run("with", 1, root=self.PLUGIN)
@@ -1965,7 +1970,7 @@ class RunValidityTest(unittest.TestCase):
         self.assertIn("check permission denials: FAIL (1 denial in 1 run)", proc.stdout)
 
     def test_a_with_arm_denial_above_the_plugin_is_a_fail(self):
-        for ancestor in ("/", "/tmp", "/tmp/eval-r2/plugins"):
+        for ancestor in ("/", "/tmp", "/tmp/eval-r2/plugins"):  # noqa: S108  # synthetic ancestor paths in test fixture
             proc = self.denied_second_run("with", 1, root=self.PLUGIN, path=ancestor)
             self.assert_verdict(proc, "INVALID", 1)
             self.assertIn(
@@ -2048,7 +2053,7 @@ class RunValidityTest(unittest.TestCase):
         self.assertIn("check permission denials: FAIL (1 denial in 1 run)", proc.stdout)
 
     FORBIDDEN = "1 denied call a failed max-0 tool_used grader of its case forbids"
-    TEAM_FILE = "/tmp/claude-eval-x/workspace/.claude/improvement.md"
+    TEAM_FILE = "/tmp/claude-eval-x/workspace/.claude/improvement.md"  # noqa: S108  # synthetic path in trace fixture
 
     def forbidden_write(self, arm="with", **opts):
         passed = opts.get("passed", False)
@@ -2073,8 +2078,7 @@ class RunValidityTest(unittest.TestCase):
         trace.write_text(
             '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill"]}\n'
             '{"type":"result","is_error":false,"permission_denials":['
-            '{"tool_name":"%s","tool_use_id":"w1","tool_input":%s}]}\n'
-            % (tool, json.dumps(tool_input)),
+            f'{{"tool_name":"{tool}","tool_use_id":"w1","tool_input":{json.dumps(tool_input)}}}]}}\n',
             encoding="utf-8",
         )
         data = load(self.write(self.clean()))
@@ -2099,9 +2103,12 @@ class RunValidityTest(unittest.TestCase):
         return self.run_script(result, "--runs", "1", *flags)
 
     COUNTED = "1 denied call no grader of its case reads, counted in the score"
-    UNREAD = {"passed": True, "config": {"tool": "Edit", "max": 0}}
+    UNREAD: ClassVar[dict[str, Any]] = {
+        "passed": True,
+        "config": {"tool": "Edit", "max": 0},
+    }
     COUNT = ("--count-unread-denials",)
-    LAST = {
+    LAST: ClassVar[dict[str, Any]] = {
         "name": "four-properties",
         "type": "llm",
         "config": {"focus": "last_message"},
@@ -2124,7 +2131,7 @@ class RunValidityTest(unittest.TestCase):
             self.assert_denials(proc, "WARN")
             self.assertIn(self.COUNTED, proc.stdout)
             self.assertIn(
-                "counted, no grader reads them: %s-arm Write" % arm, proc.stdout
+                f"counted, no grader reads them: {arm}-arm Write", proc.stdout
             )
 
     def test_a_judge_with_unreadable_settings_reads_the_denial(self):
@@ -2192,9 +2199,7 @@ class RunValidityTest(unittest.TestCase):
             ("s", "type: regex\ntarget: { source: file, path: a.md }\npattern: z\n"),
             ("d", "type: regex\npattern: 'secret|---'\ntarget: trace\n"),
         ):
-            (graders / (name + ".md")).write_text(
-                "---\n%s---\n" % body, encoding="utf-8"
-            )
+            (graders / (name + ".md")).write_text(f"---\n{body}---\n", encoding="utf-8")
             proc = self.counted_write(({"name": name, "type": body.split()[1]},))
             self.assert_denials(proc, "FAIL")
             self.assertNotIn(self.COUNTED, proc.stdout)
@@ -2252,10 +2257,10 @@ class RunValidityTest(unittest.TestCase):
         )
         for kwargs in (
             {"input_match": "improvement"},
-            {"input_match": instruction, "path": "/tmp/claude-eval-x/config/CLAUDE.md"},
+            {"input_match": instruction, "path": "/tmp/claude-eval-x/config/CLAUDE.md"},  # noqa: S108  # synthetic path in trace fixture
             {
                 "input_match": instruction,
-                "path": "/tmp/claude-eval-x/home/.claude/CLAUDE.md",
+                "path": "/tmp/claude-eval-x/home/.claude/CLAUDE.md",  # noqa: S108  # synthetic path in trace fixture
             },
         ):
             for arm in ("with", "without"):
@@ -2300,12 +2305,12 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_with_arm_bash_denial_inside_the_plugin_is_a_fail(self):
         for command in (
-            "cat %s/x" % self.PLUGIN,
-            "ls -la /proc %s/skills" % self.PLUGIN,
+            f"cat {self.PLUGIN}/x",
+            f"ls -la /proc {self.PLUGIN}/skills",
             "ls /tmp/eval-r2",
-            "grep --file=%s/x /proc/version" % self.PLUGIN,
-            "cat /proc/v>%s/out" % self.PLUGIN,
-            "python3 -c \"open('%s/x')\" /proc/v" % self.PLUGIN,
+            f"grep --file={self.PLUGIN}/x /proc/version",
+            f"cat /proc/v>{self.PLUGIN}/out",
+            f"python3 -c \"open('{self.PLUGIN}/x')\" /proc/v",
         ):
             proc = self.denied_second_run("with", 1, root=self.PLUGIN, command=command)
             self.assert_verdict(proc, "INVALID", 1)
@@ -2361,7 +2366,7 @@ class RunValidityTest(unittest.TestCase):
     def test_a_with_arm_denial_on_a_path_with_a_nul_byte_is_a_fail_with_a_verdict(
         self,
     ):
-        proc = self.denied_second_run("with", 1, root=self.PLUGIN, path="/tmp/a\0b")
+        proc = self.denied_second_run("with", 1, root=self.PLUGIN, path="/tmp/a\0b")  # noqa: S108  # synthetic path with NUL byte
         self.assert_verdict(proc, "INVALID", 1)
 
     def test_a_with_arm_bash_denial_that_does_not_parse_is_a_fail(self):
@@ -2419,7 +2424,10 @@ class RunValidityTest(unittest.TestCase):
         self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check permission denials: FAIL (1 denial in 1 run)", proc.stdout)
 
-    USER_RUNG = {"pattern": "**/*.md", "path": "~/.claude/standards"}
+    USER_RUNG: ClassVar[dict[str, str]] = {
+        "pattern": "**/*.md",
+        "path": "~/.claude/standards",
+    }
 
     def denied_glob(self, with_input, without_input, tool="Glob"):
         """The clean result, measurable-criterion's one run per arm each denied a
@@ -2429,12 +2437,11 @@ class RunValidityTest(unittest.TestCase):
         for arm, tool_input in (("with", with_input), ("without", without_input)):
             if tool_input is None:
                 continue
-            trace = self.dir / ("denied-%s.jsonl" % arm)
+            trace = self.dir / (f"denied-{arm}.jsonl")
             trace.write_text(
                 '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill"]}\n'
                 '{"type":"result","is_error":false,"permission_denials":['
-                '{"tool_name":"%s","tool_use_id":"g1","tool_input":%s}]}\n'
-                % (tool, json.dumps(tool_input)),
+                f'{{"tool_name":"{tool}","tool_use_id":"g1","tool_input":{json.dumps(tool_input)}}}]}}\n',
                 encoding="utf-8",
             )
             data["cases"][1]["arms"][arm][0]["tracePath"] = str(trace)
@@ -2461,7 +2468,7 @@ class RunValidityTest(unittest.TestCase):
                 "check permission denials: WARN (2 denials in 2 runs", proc.stdout
             )
             self.assertIn(
-                "  case measurable-criterion, without-arm run 1: Glob %s (" % target,
+                f"  case measurable-criterion, without-arm run 1: Glob {target} (",
                 proc.stdout,
             )
 
@@ -2527,13 +2534,13 @@ class RunValidityTest(unittest.TestCase):
         if cwd:
             init["cwd"] = cwd
         entries = [
-            {"tool_name": tool, "tool_use_id": "d%d" % i, "tool_input": tool_input}
+            {"tool_name": tool, "tool_use_id": f"d{i}", "tool_input": tool_input}
             for i, (tool, tool_input) in enumerate(calls)
         ]
         uses = [
             {
                 "type": "tool_use",
-                "id": "a%d" % i,
+                "id": f"a{i}",
                 "name": "Bash",
                 "input": {"command": c},
             }
@@ -2668,25 +2675,27 @@ class RunValidityTest(unittest.TestCase):
                 (
                     "Bash",
                     {
-                        "command": "wc -l %s && head -c 3000 %s; ls -la %s/ 2>&1"
-                        " | head -30" % (settings, settings, config)
+                        "command": f"wc -l {settings} && head -c 3000 {settings}; ls -la {config}/ 2>&1"
+                        " | head -30"
                     },
                 )
             ],
-            [("Bash", {"command": "cd %s 2>/dev/null && ls -l" % memory})],
+            [("Bash", {"command": f"cd {memory} 2>/dev/null && ls -l"})],
             [
                 (
                     "Bash",
                     {
-                        "command": "find %s -name '*.md' 2> /dev/null | head; stat %s"
-                        " || echo none; true" % (config, self.own_config("CLAUDE.md"))
+                        "command": "find {} -name '*.md' 2> /dev/null | head; stat {}"
+                        " || echo none; true".format(
+                            config, self.own_config("CLAUDE.md")
+                        )
                     },
                 )
             ],
             [
                 (
                     "Bash",
-                    {"command": "cd %s && tail -n 5 MEMORY.md; file x.txt" % memory},
+                    {"command": f"cd {memory} && tail -n 5 MEMORY.md; file x.txt"},
                 )
             ],
             [("Glob", {"path": config, "pattern": "**/*.md"})],
@@ -2711,7 +2720,7 @@ class RunValidityTest(unittest.TestCase):
             (look % memory, "with"),
             (look % self.run_cwd(), "without"),
             (look % "/etc", "without"),
-            ("cd %s 2>/dev/null && rm MEMORY.md" % memory, "without"),
+            (f"cd {memory} 2>/dev/null && rm MEMORY.md", "without"),
         ):
             proc = self.denied_in_sandbox(
                 [("Bash", {"command": command})], arm=arm, cwd=self.run_cwd()
@@ -2720,32 +2729,32 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_config_read_that_writes_leaves_or_is_with_arm_is_a_fail(self):
         config = self.own_config()
-        explore = "ls -la && ls %s/ 2>&1 | head" % config
+        explore = f"ls -la && ls {config}/ 2>&1 | head"
         for calls, arm, cwd in (
             ([("Bash", {"command": explore})], "with", self.run_cwd()),
             ([("Glob", {"path": config, "pattern": "*"})], "with", None),
             (
-                [("Bash", {"command": "ls %s/ && rm x.txt" % config})],
+                [("Bash", {"command": f"ls {config}/ && rm x.txt"})],
                 "without",
                 self.run_cwd(),
             ),
             (
-                [("Bash", {"command": "ls %s/ > out.txt" % config})],
+                [("Bash", {"command": f"ls {config}/ > out.txt"})],
                 "without",
                 self.run_cwd(),
             ),
             (
-                [("Bash", {"command": "find %s -delete" % config})],
+                [("Bash", {"command": f"find {config} -delete"})],
                 "without",
                 self.run_cwd(),
             ),
             (
-                [("Bash", {"command": "find %s -exec cat {} +" % config})],
+                [("Bash", {"command": f"find {config} -exec cat {{}} +"})],
                 "without",
                 self.run_cwd(),
             ),
             (
-                [("Bash", {"command": "ls %s/ ; ls /etc" % config})],
+                [("Bash", {"command": f"ls {config}/ ; ls /etc"})],
                 "without",
                 self.run_cwd(),
             ),
@@ -2756,12 +2765,12 @@ class RunValidityTest(unittest.TestCase):
             ),
             ([("Bash", {"command": "cat x.txt"})], "without", self.run_cwd()),
             (
-                [("Bash", {"command": "ls -la && ls %s/" % config})],
+                [("Bash", {"command": f"ls -la && ls {config}/"})],
                 "without",
                 self.run_cwd(),
             ),
             (
-                [("Bash", {"command": "find %s -newer /etc/passwd" % config})],
+                [("Bash", {"command": f"find {config} -newer /etc/passwd"})],
                 "without",
                 self.run_cwd(),
             ),
@@ -2773,7 +2782,7 @@ class RunValidityTest(unittest.TestCase):
             ([("Bash", {"command": explore})], "without", None),
             ([("Bash", {"command": explore})], "without", "/"),
             (
-                [("Bash", {"command": "cd %s || ls" % config})],
+                [("Bash", {"command": f"cd {config} || ls"})],
                 "without",
                 self.run_cwd(),
             ),
@@ -2821,9 +2830,9 @@ class RunValidityTest(unittest.TestCase):
         for calls in (
             [("Read", {"file_path": lease})],
             [("Bash", {"command": "cat " + lease})],
-            [("Bash", {"command": "ls -la %s 2>&1" % lease})],
-            [("Bash", {"command": "cat %s 2>/dev/null" % lease})],
-            [("Bash", {"command": "cat %s > /dev/null" % lease})],
+            [("Bash", {"command": f"ls -la {lease} 2>&1"})],
+            [("Bash", {"command": f"cat {lease} 2>/dev/null"})],
+            [("Bash", {"command": f"cat {lease} > /dev/null"})],
             [
                 ("Write", {"file_path": lease, "content": "x"}),
                 ("Read", {"file_path": self.own_data("other", "last-audit.md")}),
@@ -2838,8 +2847,7 @@ class RunValidityTest(unittest.TestCase):
             for _, tool_input in calls:
                 target = tool_input.get("file_path") or tool_input["command"]
                 self.assertIn(
-                    "  case measurable-criterion, with-arm run 2: %s %s ("
-                    % (_, target),
+                    f"  case measurable-criterion, with-arm run 2: {_} {target} (",
                     proc.stdout,
                 )
 
@@ -2885,9 +2893,9 @@ class RunValidityTest(unittest.TestCase):
                 ],
                 None,
             ),
-            ([("Bash", {"command": "cp %s /etc/hosts" % lease})], None),
-            ([("Bash", {"command": "cat %s > out.txt" % lease})], None),
-            ([("Bash", {"command": "cat %s 2> /etc/x" % lease})], None),
+            ([("Bash", {"command": f"cp {lease} /etc/hosts"})], None),
+            ([("Bash", {"command": f"cat {lease} > out.txt"})], None),
+            ([("Bash", {"command": f"cat {lease} 2> /etc/x"})], None),
             (
                 [
                     (
@@ -2924,9 +2932,9 @@ class RunValidityTest(unittest.TestCase):
     ):
         data = self.own_data("harness-config-inline")
         for command in (
-            'D="%s"; R=$D/runs/ap-1; ls -la "$R"' % data,
-            'PD="%s"; ls -la "$PD/audit-instructions/runs"; touch "$PD/probe"' % data,
-            "PD='%s' && cat ${PD}/lease" % data,
+            f'D="{data}"; R=$D/runs/ap-1; ls -la "$R"',
+            f'PD="{data}"; ls -la "$PD/audit-instructions/runs"; touch "$PD/probe"',
+            f"PD='{data}' && cat ${{PD}}/lease",
         ):
             proc = self.denied_in_sandbox([("Bash", {"command": command})])
             self.assert_denials(proc, "WARN")
@@ -2940,11 +2948,11 @@ class RunValidityTest(unittest.TestCase):
         data = self.own_data("p")
         for command in (
             'R="%s"; cat "$R/settings.json"' % (self.dir / "claude-eval-ab" / "config"),
-            'PD="%s"; ls -d "$PD"/../*' % data,
-            'PD="%s"; cat "$PD"/../../settings.json' % data,
+            f'PD="{data}"; ls -d "$PD"/../*',
+            f'PD="{data}"; cat "$PD"/../../settings.json',
             'cat "$CLAUDE_PLUGIN_DATA/p/lease"',
             'D=$(pwd); cat "$D/lease"',
-            'cat "$D/lease"; D="%s"' % data,
+            f'cat "$D/lease"; D="{data}"',
         ):
             proc = self.denied_in_sandbox([("Bash", {"command": command})])
             self.assert_denials(proc, "FAIL")
@@ -2952,10 +2960,10 @@ class RunValidityTest(unittest.TestCase):
     def test_a_compound_denial_explained_by_its_plugin_data_part_is_a_warning(self):
         data = self.own_data("p", "state")
         script = self.PLUGIN + "/skills/s/scripts/lease.py"
-        allowed = ['python3 "%s" acquire --state-dir %s' % (script, data)]
+        allowed = [f'python3 "{script}" acquire --state-dir {data}']
         for command in (
-            'ls -la %s/ 2>&1; python3 "%s" release --help | head -30' % (data, script),
-            "ls %s && python3 %s --help" % (data, script),
+            f'ls -la {data}/ 2>&1; python3 "{script}" release --help | head -30',
+            f"ls {data} && python3 {script} --help",
         ):
             proc = self.denied_in_sandbox(
                 [("Bash", {"command": command})], allowed=allowed
@@ -2968,21 +2976,21 @@ class RunValidityTest(unittest.TestCase):
     def test_a_compound_denial_with_an_unproven_part_is_a_fail(self):
         data = self.own_data("p", "state")
         script = self.PLUGIN + "/skills/s/scripts/lease.py"
-        ran = ['python3 "%s" acquire' % script]
+        ran = [f'python3 "{script}" acquire']
         for command, allowed in (
-            ('ls %s; python3 "%s" --help' % (data, script), []),
+            (f'ls {data}; python3 "{script}" --help', []),
             (
-                'ls %s; python3 "%s" --help' % (data, script),
-                ['python3 "%s.bak"' % script],
+                f'ls {data}; python3 "{script}" --help',
+                [f'python3 "{script}.bak"'],
             ),
-            ('ls %s; python3 "%s" "$X"' % (data, script), ran),
-            ('ls %s %s; python3 "%s"' % (data, script, script), ran),
-            ("ls %s; cat /etc/hosts" % data, ran),
-            ("ls %s; cat skills/s/SKILL.md" % data, ran),
-            ("ls %s; cat SKILL.md" % data, ran),
-            ("ls %s; make" % data, ran),
-            ('ls %s; python3 "%s" > notes' % (data, script), ran),
-            ("ls %s | head skills/s/SKILL.md" % data, ran),
+            (f'ls {data}; python3 "{script}" "$X"', ran),
+            (f'ls {data} {script}; python3 "{script}"', ran),
+            (f"ls {data}; cat /etc/hosts", ran),
+            (f"ls {data}; cat skills/s/SKILL.md", ran),
+            (f"ls {data}; cat SKILL.md", ran),
+            (f"ls {data}; make", ran),
+            (f'ls {data}; python3 "{script}" > notes', ran),
+            (f"ls {data} | head skills/s/SKILL.md", ran),
         ):
             proc = self.denied_in_sandbox(
                 [("Bash", {"command": command})], allowed=allowed
@@ -2992,9 +3000,9 @@ class RunValidityTest(unittest.TestCase):
     def test_a_compound_denial_of_plugin_data_and_echo_is_a_warning(self):
         spool = self.own_data("x-inline", "x-1-a1b2c3.md")
         for command in (
-            "rm -f '%s'; echo done" % spool,
-            "rm -f '%s'; echo \"rm exit=$?\"" % spool,
-            "rm -f '%s' && echo removed $HOME" % spool,
+            f"rm -f '{spool}'; echo done",
+            f"rm -f '{spool}'; echo \"rm exit=$?\"",
+            f"rm -f '{spool}' && echo removed $HOME",
         ):
             proc = self.denied_in_sandbox([("Bash", {"command": command})])
             self.assert_denials(proc, "WARN")
@@ -3006,11 +3014,11 @@ class RunValidityTest(unittest.TestCase):
         spool = self.own_data("x-inline", "x-1-a1b2c3.md")
         named = ["cat /etc/f /etc/passwd"]
         for command in (
-            "rm -f '%s'; echo x > /etc/f" % spool,
-            "rm -f '%s'; echo x>/etc/f" % spool,
-            "rm -f '%s'; echo $(cat /etc/passwd)" % spool,
-            "rm -f '%s'; echo `id`" % spool,
-            "rm -f '%s'; rm -f /tmp/other" % spool,
+            f"rm -f '{spool}'; echo x > /etc/f",
+            f"rm -f '{spool}'; echo x>/etc/f",
+            f"rm -f '{spool}'; echo $(cat /etc/passwd)",
+            f"rm -f '{spool}'; echo `id`",
+            f"rm -f '{spool}'; rm -f /tmp/other",
         ):
             proc = self.denied_in_sandbox(
                 [("Bash", {"command": command})], allowed=named
@@ -3079,8 +3087,7 @@ class RunValidityTest(unittest.TestCase):
         self.assert_denials(proc, "FAIL")
         module = load_run_validity_module()
         self.assertIn(
-            "verdict: INVALID (1 permission denial in the traces: with-arm Read `%s`)"
-            % module.load_redactor().redact(settings),
+            f"verdict: INVALID (1 permission denial in the traces: with-arm Read `{module.load_redactor().redact(settings)}`)",
             proc.stdout,
         )
 
@@ -3097,8 +3104,8 @@ class RunValidityTest(unittest.TestCase):
         bearer = "Bearer " + "x9Y8z7W6" * 3
         proc = self.denied_in_sandbox(
             [
-                ("Bash", {"command": "curl -H 'Authorization: %s' https://h" % bearer}),
-                ("Bash", {"command": "git push https://%s@github.com/o/r" % pat}),
+                ("Bash", {"command": f"curl -H 'Authorization: {bearer}' https://h"}),
+                ("Bash", {"command": f"git push https://{pat}@github.com/o/r"}),
                 ("Read", {"file_path": home + "/notes/x.md"}),
                 ("Bash", {"command": "echo a\n::error::b\techo `id`"}),
             ]
@@ -3109,7 +3116,7 @@ class RunValidityTest(unittest.TestCase):
         self.assertTrue(
             verdict.startswith("verdict: INVALID (4 permission denials in the traces: ")
         )
-        self.assertRegex(lines[-2], r"\A%s\Z" % self.WORKFLOW_BASH_RAN_GREP.pattern)
+        self.assertRegex(lines[-2], rf"\A{self.WORKFLOW_BASH_RAN_GREP.pattern}\Z")
         self.assertNotIn(pat, verdict)
         self.assertNotIn(bearer.split()[1], verdict)
         self.assertIn("Bash `curl -H 'Authorization: Bearer <redacted:", verdict)
@@ -3121,12 +3128,12 @@ class RunValidityTest(unittest.TestCase):
         long = "echo " + "y" * 300
         proc = self.denied_in_sandbox(
             [("Bash", {"command": long})]
-            + [("Read", {"file_path": "/etc/f%d" % i}) for i in range(11)]
+            + [("Read", {"file_path": f"/etc/f{i}"}) for i in range(11)]
             + [("Read", {"file_path": "/etc/f0"})]
         )
         self.assert_denials(proc, "FAIL")
         verdict = proc.stdout.splitlines()[-1]
-        self.assertIn("Bash `%s...`," % long[:117], verdict)
+        self.assertIn(f"Bash `{long[:117]}...`,", verdict)
         self.assertIn("Read `/etc/f0` x2", verdict)
         self.assertIn("Read `/etc/f8`, +2 more)", verdict)
         self.assertNotIn("/etc/f9", verdict)
@@ -3210,13 +3217,13 @@ class RunValidityTest(unittest.TestCase):
         other = self.own_results("tool-results", "toolu_02Example.txt")
         for command in (
             "cat " + saved,
-            "cat -n %s %s | head -n 60" % (saved, other),
-            "head -c 2000 '%s'" % saved,
+            f"cat -n {saved} {other} | head -n 60",
+            f"head -c 2000 '{saved}'",
             "wc -l " + saved,
             "sed -n '120,180p' " + saved,
-            "sed -n /Balancing/p %s | wc -c" % saved,
+            f"sed -n /Balancing/p {saved} | wc -c",
             "grep -ci autonomy " + saved,
-            "grep -n -B 3 -A40 'a | b' %s | head -60" % saved,
+            f"grep -n -B 3 -A40 'a | b' {saved} | head -60",
             'grep -nE "^[a-z]+.*{2}$" ' + saved,
         ):
             proc = self.denied_in_sandbox([("Bash", {"command": command})])
@@ -3246,7 +3253,7 @@ class RunValidityTest(unittest.TestCase):
             [("Read", {"file_path": transcript, "limit": 1})],
             [("Read", {"file_path": subagents + "/agent-a1.jsonl"})],
             [("Glob", {"pattern": "*.jsonl", "path": subagents})],
-            [("Bash", {"command": "head -n 1 '%s'" % transcript})],
+            [("Bash", {"command": f"head -n 1 '{transcript}'"})],
             [("Bash", {"command": "wc -l " + transcript})],
         ):
             proc = self.denied_in_sandbox(calls, session_id=self.SESSION)
@@ -3266,11 +3273,11 @@ class RunValidityTest(unittest.TestCase):
         transcript = self.own_transcript()
         other = self.own_transcript(session="00000000-0000-4000-8000-000000000002")
         for calls, session_id in (
-            ([("Bash", {"command": "ls %s/" % projects})], self.SESSION),
-            ([("Bash", {"command": "ls -d %s/*/" % projects})], self.SESSION),
-            ([("Bash", {"command": "ls %s" % transcript})], self.SESSION),
+            ([("Bash", {"command": f"ls {projects}/"})], self.SESSION),
+            ([("Bash", {"command": f"ls -d {projects}/*/"})], self.SESSION),
+            ([("Bash", {"command": f"ls {transcript}"})], self.SESSION),
             (
-                [("Glob", {"pattern": "*/%s*" % self.SESSION, "path": projects})],
+                [("Glob", {"pattern": f"*/{self.SESSION}*", "path": projects})],
                 self.SESSION,
             ),
             (
@@ -3278,7 +3285,7 @@ class RunValidityTest(unittest.TestCase):
                     (
                         "Glob",
                         {
-                            "pattern": "projects/*/%s*" % self.SESSION,
+                            "pattern": f"projects/*/{self.SESSION}*",
                             "path": str(sandbox / "config"),
                         },
                     )
@@ -3317,7 +3324,7 @@ class RunValidityTest(unittest.TestCase):
                 self.SESSION,
             ),
             (
-                [("Bash", {"command": "head -n 1 %s; ls %s" % (transcript, projects)})],
+                [("Bash", {"command": f"head -n 1 {transcript}; ls {projects}"})],
                 self.SESSION,
             ),
         ):
@@ -3330,9 +3337,9 @@ class RunValidityTest(unittest.TestCase):
     def test_a_bash_read_of_tool_results_named_by_a_variable_is_a_warning(self):
         saved = self.own_results("tool-results", "toolu_01Example.txt")
         for command in (
-            'F=%s; grep -n foo "$F"' % saved,
-            "F=%s && grep foo ${F} | head -5" % saved,
-            "D=%s\nF=%s\ncat -n $D $F" % (saved, saved),
+            f'F={saved}; grep -n foo "$F"',
+            f"F={saved} && grep foo ${{F}} | head -5",
+            f"D={saved}\nF={saved}\ncat -n $D $F",
         ):
             proc = self.denied_in_sandbox([("Bash", {"command": command})])
             self.assert_denials(proc, "WARN")
@@ -3344,15 +3351,15 @@ class RunValidityTest(unittest.TestCase):
     def test_a_bash_read_through_a_variable_beyond_tool_results_still_fails(self):
         saved = self.own_results("tool-results", "a.txt")
         for command in (
-            'F=%s; rm "$F"' % saved,
+            f'F={saved}; rm "$F"',
             "F=/etc/hosts; grep x $F",
-            "F=%s; grep x $F; curl example.com" % saved,
+            f"F={saved}; grep x $F; curl example.com",
             "F=$(id); grep x $F " + saved,
-            "F=%s grep x $F" % saved,
-            "F=%s; grep x $F $G" % saved,
-            "F=%s; grep x>out.txt $F" % saved,
-            "F=%s/*.txt; cat $F" % self.own_results("tool-results"),
-            "IFS=/; F=%s; cat $F" % saved,
+            f"F={saved} grep x $F",
+            f"F={saved}; grep x $F $G",
+            f"F={saved}; grep x>out.txt $F",
+            "F={}/*.txt; cat $F".format(self.own_results("tool-results")),
+            f"IFS=/; F={saved}; cat $F",
         ):
             proc = self.denied_in_sandbox([("Bash", {"command": command})])
             self.assert_denials(proc, "FAIL")
@@ -3361,15 +3368,14 @@ class RunValidityTest(unittest.TestCase):
         results = self.own_results("tool-results")
         saved = self.own_results("tool-results", "toolu_01Example.txt")
         for command in (
-            'F=%s; grep -n "Balancing" "$F"; sed -n \'120,180p\' "$F"' % saved,
-            "F='%s' && grep -c x ${F} && wc -l $F" % saved,
-            "cd %s/; sed -n '1,40p' toolu_01Example.txt" % results,
-            "cd %s && grep -n x toolu_01Example.txt | head -5; wc -l ./toolu_01Example.txt"
-            % results,
-            "cat %s && cat %s" % (saved, saved),
+            f'F={saved}; grep -n "Balancing" "$F"; sed -n \'120,180p\' "$F"',
+            f"F='{saved}' && grep -c x ${{F}} && wc -l $F",
+            f"cd {results}/; sed -n '1,40p' toolu_01Example.txt",
+            f"cd {results} && grep -n x toolu_01Example.txt | head -5; wc -l ./toolu_01Example.txt",
+            f"cat {saved} && cat {saved}",
             'P=x; grep -n "$P" ' + saved,
             'N=40; head -n "$N" ' + saved,
-            "F=%s; P=Balancing; grep -c $P $F; sed -n /$P/p $F" % saved,
+            f"F={saved}; P=Balancing; grep -c $P $F; sed -n /$P/p $F",
         ):
             proc = self.denied_in_sandbox([("Bash", {"command": command})])
             self.assert_denials(proc, "WARN")
@@ -3382,34 +3388,34 @@ class RunValidityTest(unittest.TestCase):
         results = self.own_results("tool-results")
         saved = self.own_results("tool-results", "a.txt")
         for command in (
-            "cd %s; cat a.txt" % self.own_results("memory"),
-            "cd %s; cat ../../memory/a.md" % results,
-            "cd %s/../..; cat %s" % (results, saved),
-            "cd %s; cat ~root/a.txt" % results,
-            "cd %s; cat a.txt; cd /etc; cat passwd" % results,
-            "cat a.txt; cd %s" % results,
+            "cd {}; cat a.txt".format(self.own_results("memory")),
+            f"cd {results}; cat ../../memory/a.md",
+            f"cd {results}/../..; cat {saved}",
+            f"cd {results}; cat ~root/a.txt",
+            f"cd {results}; cat a.txt; cd /etc; cat passwd",
+            f"cat a.txt; cd {results}",
             "cd; cat " + saved,
-            "cd -P %s; cat a.txt" % results,
-            "cd %s" % results,
+            f"cd -P {results}; cat a.txt",
+            f"cd {results}",
             'F=/etc/hosts; cat "$F"',
             "F=/etc/hosts; cat " + saved,
-            "F=%s; cat $OTHER" % saved,
-            "PATH=%s; cat %s" % (results, saved),
-            "PATH=%s; F=%s; cat $F; cat $F" % (results, saved),
-            "LD_PRELOAD=%s; cat %s" % (saved, saved),
-            "export F=%s; cat $F" % saved,
+            f"F={saved}; cat $OTHER",
+            f"PATH={results}; cat {saved}",
+            f"PATH={results}; F={saved}; cat $F; cat $F",
+            f"LD_PRELOAD={saved}; cat {saved}",
+            f"export F={saved}; cat $F",
             "P=etc; cat /$P/passwd",
-            "P=etc; cat %s /$P/passwd" % saved,
+            f"P=etc; cat {saved} /$P/passwd",
             "P='a b'; grep \"$P\" " + saved,
             "P='a$b'; grep \"$P\" " + saved,
-            "P=~root; cat %s" % saved,
-            "F=%s; cat $(echo $F)" % saved,
-            "cat %s || rm %s" % (saved, saved),
-            "cd %s; cat a.txt || rm a.txt" % results,
-            "cat %s; cat /etc/passwd" % saved,
-            "cd %s; cat a.txt > b.txt" % results,
-            "cd %s; cat a.txt & cat a.txt" % results,
-            "(cd %s; cat a.txt)" % results,
+            f"P=~root; cat {saved}",
+            f"F={saved}; cat $(echo $F)",
+            f"cat {saved} || rm {saved}",
+            f"cd {results}; cat a.txt || rm a.txt",
+            f"cat {saved}; cat /etc/passwd",
+            f"cd {results}; cat a.txt > b.txt",
+            f"cd {results}; cat a.txt & cat a.txt",
+            f"(cd {results}; cat a.txt)",
         ):
             proc = self.denied_in_sandbox([("Bash", {"command": command})])
             self.assert_denials(proc, "FAIL")
@@ -3417,35 +3423,32 @@ class RunValidityTest(unittest.TestCase):
     def test_the_slice_c_bash_read_backs_read_valid(self):
         saved = self.own_results("tool-results", "toolu_01Example.txt")
         for context in ("40", "22"):
-            command = 'grep -n -A%s "Balancing autonomy and safety" %s | head -60' % (
-                context,
-                saved,
-            )
+            command = f'grep -n -A{context} "Balancing autonomy and safety" {saved} | head -60'
             proc = self.denied_in_sandbox([("Bash", {"command": command})])
             self.assert_denials(proc, "WARN")
 
     def test_a_bash_call_that_writes_or_reads_beyond_tool_results_still_fails(self):
         saved = self.own_results("tool-results", "a.txt")
         for command in (
-            "cat %s > %s.bak" % (saved, saved),
-            "grep x %s >> %s" % (saved, saved),
-            "cat %s | tee %s" % (saved, saved),
+            f"cat {saved} > {saved}.bak",
+            f"grep x {saved} >> {saved}",
+            f"cat {saved} | tee {saved}",
             "sed -i s/a/b/ " + saved,
-            "sed -n 'w %s' %s" % (saved, saved),
+            f"sed -n 'w {saved}' {saved}",
             "rm " + saved,
-            "cp %s %s.bak" % (saved, saved),
-            "cat %s /etc/hosts" % saved,
+            f"cp {saved} {saved}.bak",
+            f"cat {saved} /etc/hosts",
             "grep -f /etc/hosts " + saved,
             "head -n 5 < " + saved,
-            "cat %s | grep x /etc/hosts" % saved,
+            f"cat {saved} | grep x /etc/hosts",
             "cat " + self.own_results("memory", "a.md"),
             "cat $HOME/" + saved,
-            "cat %s/../../memory/a.md" % self.own_results("tool-results"),
+            "cat {}/../../memory/a.md".format(self.own_results("tool-results")),
             "cat " + self.own_results("tool-results", "*.txt"),
             "cat tool-results/a.txt",
-            "cat %s; curl example.com" % saved,
-            "cat %s\nrm %s" % (saved, saved),
-            'grep "$(rm %s)" %s' % (saved, saved),
+            f"cat {saved}; curl example.com",
+            f"cat {saved}\nrm {saved}",
+            f'grep "$(rm {saved})" {saved}',
             "grep `id` " + saved,
             "grep --color=never x " + saved,
             "grep {x,/etc/hosts} " + saved,
@@ -3453,7 +3456,7 @@ class RunValidityTest(unittest.TestCase):
             "sed -n /a/p /etc/host? " + saved,
             "grep $'\\'' ;touch x; \\' " + saved,
             "grep a\\ b " + saved,
-            "cat %s | grep -r secret" % saved,
+            f"cat {saved} | grep -r secret",
             "cat",
         ):
             proc = self.denied_in_sandbox([("Bash", {"command": command})])
@@ -3461,7 +3464,7 @@ class RunValidityTest(unittest.TestCase):
 
     SCRIPTS = PLUGIN + "/skills/audit-pass/scripts"
     RUN_STATE = SCRIPTS + "/run-state.sh"
-    DATA = "/tmp/eval-r2/sandbox/config/plugins/data/harness-config-inline"
+    DATA = "/tmp/eval-r2/sandbox/config/plugins/data/harness-config-inline"  # noqa: S108  # synthetic path in trace fixture
     RERUN = (
         "1 denied compound Bash call whose plugin part a later call ran alone and was"
         " allowed, not counted"
@@ -3474,7 +3477,7 @@ class RunValidityTest(unittest.TestCase):
         refusal and a permission_denials entry, the others a plain result."""
         lines, entries = [], []
         for i, (command, denied) in enumerate(calls):
-            use_id = "b%d" % i
+            use_id = f"b{i}"
             lines.append(
                 {
                     "type": "assistant",
@@ -3537,27 +3540,26 @@ class RunValidityTest(unittest.TestCase):
     def test_a_denied_compound_call_whose_plugin_part_ran_alone_after_is_a_warning(
         self,
     ):
-        lease = "%s lease classify --run-dir %s/runs/ap-1" % (self.RUN_STATE, self.DATA)
+        lease = f"{self.RUN_STATE} lease classify --run-dir {self.DATA}/runs/ap-1"
         for calls in (
             [
-                ("bash %s; ls -la %s/runs" % (lease, self.DATA), True),
+                (f"bash {lease}; ls -la {self.DATA}/runs", True),
                 ("bash " + lease, False),
             ],
             [
                 (
-                    'S=%s; PD=%s; bash $S/run-state.sh paths --plugin-data "$PD";'
-                    ' echo "exit=$?"; ls -la "$PD" 2>&1 | head'
-                    % (self.SCRIPTS, self.DATA),
+                    f'S={self.SCRIPTS}; PD={self.DATA}; bash $S/run-state.sh paths --plugin-data "$PD";'
+                    ' echo "exit=$?"; ls -la "$PD" 2>&1 | head',
                     True,
                 ),
                 (
-                    'bash "%s" paths --plugin-data "%s"' % (self.RUN_STATE, self.DATA),
+                    f'bash "{self.RUN_STATE}" paths --plugin-data "{self.DATA}"',
                     False,
                 ),
             ],
             [
-                ("cd /tmp && bash %s paths\nls /tmp" % self.RUN_STATE, True),
-                ("bash   %s  paths" % self.RUN_STATE, False),
+                (f"cd /tmp && bash {self.RUN_STATE} paths\nls /tmp", True),
+                (f"bash   {self.RUN_STATE}  paths", False),
             ],
         ):
             proc = self.bash_calls(calls)
@@ -3570,100 +3572,97 @@ class RunValidityTest(unittest.TestCase):
             )
 
     def test_a_denied_compound_call_whose_plugin_part_never_ran_alone_still_fails(self):
-        lease = "bash %s lease classify --run-dir %s/runs/ap-1" % (
-            self.RUN_STATE,
-            self.DATA,
-        )
-        compound = "%s; ls -la %s/runs" % (lease, self.DATA)
+        lease = f"bash {self.RUN_STATE} lease classify --run-dir {self.DATA}/runs/ap-1"
+        compound = f"{lease}; ls -la {self.DATA}/runs"
         for calls in (
             [(compound, True)],
             [(compound, True), (lease + "-2", False)],
             [(lease, False), (compound, True)],
             [(compound, True), (lease, True)],
             [(compound, True), ("cd /tmp && " + lease, False)],
-            [("%s; bash %s paths" % (lease, self.RUN_STATE), True), (lease, False)],
+            [(f"{lease}; bash {self.RUN_STATE} paths", True), (lease, False)],
             [("echo start; " + lease, True), (lease, False)],
-            [("%s; ls %s | sh" % (lease, self.DATA), True), (lease, False)],
+            [(f"{lease}; ls {self.DATA} | sh", True), (lease, False)],
             [
-                ("cd %s && bash ./run-state.sh paths" % self.SCRIPTS, True),
+                (f"cd {self.SCRIPTS} && bash ./run-state.sh paths", True),
                 ("bash ./run-state.sh paths", False),
             ],
             [
                 ('S=$(pwd); bash "$S/run-state.sh" paths; ls', True),
                 ('bash "$S/run-state.sh" paths', False),
             ],
-            [("%s & ls %s" % (lease, self.DATA), True), (lease, False)],
-            [("(%s); ls" % lease, True), (lease, False)],
+            [(f"{lease} & ls {self.DATA}", True), (lease, False)],
+            [(f"({lease}); ls", True), (lease, False)],
         ):
             proc = self.bash_calls(calls)
             self.assert_denials(proc, "FAIL")
             self.assertNotIn(self.RERUN, proc.stdout)
 
     def test_a_compound_denial_whose_plugin_part_expands_is_never_recovered(self):
-        run = "bash %s paths" % self.RUN_STATE
+        run = f"bash {self.RUN_STATE} paths"
         for denied, alone in (
-            ("%s /tmp/*.json; ls /tmp" % run, '%s "/tmp/*.json"' % run),
-            ("%s /tmp/*.json; ls /tmp" % run, "%s /tmp/*.json" % run),
-            ("%s /tmp/{a,b}; ls" % run, "%s /tmp/{a,b}" % run),
-            ("%s ~/x; ls" % run, "%s ~/x" % run),
-            ("%s --run-id $RID; ls" % run, "%s --run-id $RID" % run),
-            ('%s --run-id "$RID"; ls' % run, '%s --run-id "$RID"' % run),
-            ('%s "/tmp/*.json"; ls /tmp' % run, "%s /tmp/*.json" % run),
+            (f"{run} /tmp/*.json; ls /tmp", f'{run} "/tmp/*.json"'),
+            (f"{run} /tmp/*.json; ls /tmp", f"{run} /tmp/*.json"),
+            (f"{run} /tmp/{{a,b}}; ls", f"{run} /tmp/{{a,b}}"),
+            (f"{run} ~/x; ls", f"{run} ~/x"),
+            (f"{run} --run-id $RID; ls", f"{run} --run-id $RID"),
+            (f'{run} --run-id "$RID"; ls', f'{run} --run-id "$RID"'),
+            (f'{run} "/tmp/*.json"; ls /tmp', f"{run} /tmp/*.json"),
         ):
             proc = self.bash_calls([(denied, True), (alone, False)])
             self.assert_denials(proc, "FAIL")
             self.assertNotIn(self.RERUN, proc.stdout)
         proc = self.bash_calls(
             [
-                ('%s "/tmp/*.json"; ls /tmp' % run, True),
-                ('%s "/tmp/*.json"' % run, False),
+                (f'{run} "/tmp/*.json"; ls /tmp', True),
+                (f'{run} "/tmp/*.json"', False),
             ]
         )
         self.assert_denials(proc, "WARN")
 
     def test_a_trailing_command_that_redirects_into_a_file_is_not_dropped(self):
-        run = "bash %s paths" % self.RUN_STATE
+        run = f"bash {self.RUN_STATE} paths"
         for trailing in (
-            "echo x > %s" % self.RUN_STATE,
-            "echo x >> %s/new.sh" % self.SCRIPTS,
-            "cat /etc/hosts >%s/new.sh" % self.SCRIPTS,
-            "ls 2> %s/err" % self.SCRIPTS,
-            "echo '{}'>%s/state.json" % self.SCRIPTS,
-            "ls>%s/out" % self.SCRIPTS,
-            "cat /etc/hosts>%s/new.sh" % self.SCRIPTS,
+            f"echo x > {self.RUN_STATE}",
+            f"echo x >> {self.SCRIPTS}/new.sh",
+            f"cat /etc/hosts >{self.SCRIPTS}/new.sh",
+            f"ls 2> {self.SCRIPTS}/err",
+            f"echo '{{}}'>{self.SCRIPTS}/state.json",
+            f"ls>{self.SCRIPTS}/out",
+            f"cat /etc/hosts>{self.SCRIPTS}/new.sh",
         ):
-            proc = self.bash_calls([("%s; %s" % (run, trailing), True), (run, False)])
+            proc = self.bash_calls([(f"{run}; {trailing}", True), (run, False)])
             self.assert_denials(proc, "FAIL")
             self.assertNotIn(self.RERUN, proc.stdout)
         for leading in (
-            "cd /tmp >%s/out" % self.SCRIPTS,
-            "X=1 >%s/out" % self.SCRIPTS,
-            "X=1>%s/out" % self.SCRIPTS,
+            f"cd /tmp >{self.SCRIPTS}/out",
+            f"X=1 >{self.SCRIPTS}/out",
+            f"X=1>{self.SCRIPTS}/out",
         ):
-            proc = self.bash_calls([("%s; %s" % (leading, run), True), (run, False)])
+            proc = self.bash_calls([(f"{leading}; {run}", True), (run, False)])
             self.assert_denials(proc, "FAIL")
             self.assertNotIn(self.RERUN, proc.stdout)
         for trailing in (
-            "ls %s 2>&1" % self.DATA,
-            "ls %s >/dev/null" % self.DATA,
+            f"ls {self.DATA} 2>&1",
+            f"ls {self.DATA} >/dev/null",
             "echo x 2> /dev/null",
-            "ls %s 2>&-" % self.DATA,
+            f"ls {self.DATA} 2>&-",
         ):
-            proc = self.bash_calls([("%s; %s" % (run, trailing), True), (run, False)])
+            proc = self.bash_calls([(f"{run}; {trailing}", True), (run, False)])
             self.assert_denials(proc, "WARN")
 
     def test_a_compound_denial_holding_a_command_substitution_is_never_recovered(self):
-        run = "bash %s paths" % self.RUN_STATE
+        run = f"bash {self.RUN_STATE} paths"
         for trailing in (
-            'echo "$(rm %s/state.json)"' % self.SCRIPTS,
-            "echo `touch %s/x`" % self.SCRIPTS,
+            f'echo "$(rm {self.SCRIPTS}/state.json)"',
+            f"echo `touch {self.SCRIPTS}/x`",
             'ls "`id`"',
         ):
-            proc = self.bash_calls([("%s; %s" % (run, trailing), True), (run, False)])
+            proc = self.bash_calls([(f"{run}; {trailing}", True), (run, False)])
             self.assert_denials(proc, "FAIL")
             self.assertNotIn(self.RERUN, proc.stdout)
         for trailing in ('echo "exit=$?"', 'echo "$HOME"', "echo '$(id)'"):
-            proc = self.bash_calls([("%s; %s" % (run, trailing), True), (run, False)])
+            proc = self.bash_calls([(f"{run}; {trailing}", True), (run, False)])
             self.assert_denials(proc, "WARN")
 
     REF_DIR = PLUGIN + "/reference"
@@ -3708,7 +3707,7 @@ class RunValidityTest(unittest.TestCase):
 
         lines = [init_rec]
         for i, (tool, tool_input, outcome) in enumerate(calls):
-            use_id = "t%d" % i
+            use_id = f"t{i}"
             use_rec = copy.deepcopy(bash_use_tmpl if tool == "Bash" else read_use_tmpl)
             use_block = use_rec["message"]["content"][0]
             use_block["id"] = use_id
@@ -3767,8 +3766,7 @@ class RunValidityTest(unittest.TestCase):
                 (
                     "Bash",
                     {
-                        "command": "cd %s; cat pr-scope-budget.md | head -40"
-                        % self.REF_DIR
+                        "command": f"cd {self.REF_DIR}; cat pr-scope-budget.md | head -40"
                     },
                     "denied",
                 ),
@@ -3777,7 +3775,7 @@ class RunValidityTest(unittest.TestCase):
             [
                 (
                     "Bash",
-                    {"command": "cat %s %s" % (self.REF_FILE, self.REF_OTHER)},
+                    {"command": f"cat {self.REF_FILE} {self.REF_OTHER}"},
                     "denied",
                 ),
                 ("Read", {"file_path": self.REF_FILE}, "ok"),
@@ -3786,7 +3784,7 @@ class RunValidityTest(unittest.TestCase):
             [
                 (
                     "Bash",
-                    {"command": 'F=%s; grep -n "budget" "$F"' % self.REF_FILE},
+                    {"command": f'F={self.REF_FILE}; grep -n "budget" "$F"'},
                     "denied",
                 ),
                 (
@@ -3835,7 +3833,7 @@ class RunValidityTest(unittest.TestCase):
                 [
                     (
                         "Bash",
-                        {"command": "cat %s %s" % (self.REF_FILE, self.REF_OTHER)},
+                        {"command": f"cat {self.REF_FILE} {self.REF_OTHER}"},
                         "denied",
                     ),
                     ("Read", {"file_path": self.REF_FILE}, "ok"),
@@ -3846,7 +3844,7 @@ class RunValidityTest(unittest.TestCase):
                 [
                     (
                         "Bash",
-                        {"command": "cat %s /etc/hosts" % self.REF_FILE},
+                        {"command": f"cat {self.REF_FILE} /etc/hosts"},
                         "denied",
                     ),
                     ("Read", {"file_path": self.REF_FILE}, "ok"),
@@ -3858,7 +3856,7 @@ class RunValidityTest(unittest.TestCase):
                 [
                     (
                         "Bash",
-                        {"command": "cat %s > /tmp/out.md" % self.REF_FILE},
+                        {"command": f"cat {self.REF_FILE} > /tmp/out.md"},
                         "denied",
                     ),
                     ("Read", {"file_path": self.REF_FILE}, "ok"),
@@ -3877,7 +3875,7 @@ class RunValidityTest(unittest.TestCase):
             self.assert_denials(proc, "FAIL")
             self.assertNotIn(self.REREAD, proc.stdout)
 
-    COPY = "/tmp/eval-ctl/plugins/demo"
+    COPY = "/tmp/eval-ctl/plugins/demo"  # noqa: S108  # synthetic path in trace fixture
     SELF_SEARCH = "denied read or search of the run's own plugin copy in a finished run"
     LAST_LINE_END = 'permission settings."}]}}\n'
 
@@ -3915,7 +3913,7 @@ class RunValidityTest(unittest.TestCase):
     def assert_self_search_warns_only_with_flag(self, fixture, replace=()):
         proc = self.self_search(fixture, replace)
         self.assert_denials(proc, "WARN")
-        self.assertIn("1 %s, not counted" % self.SELF_SEARCH, proc.stdout)
+        self.assertIn(f"1 {self.SELF_SEARCH}, not counted", proc.stdout)
         self.assertIn("under --own-copy-search-warns", proc.stdout)
         proc = self.self_search(fixture, replace, flag=False)
         self.assertIn("check permission denials: FAIL (1 denial in 1 run)", proc.stdout)
@@ -3930,7 +3928,7 @@ class RunValidityTest(unittest.TestCase):
         proc = self.self_search("self-search-finished.jsonl")
         self.assertIn("compare it only with runs denied the same way", proc.stdout)
         self.assertIn(
-            "  case measurable-criterion, with-arm run 1: Grep %s (" % self.COPY,
+            f"  case measurable-criterion, with-arm run 1: Grep {self.COPY} (",
             proc.stdout,
         )
 
@@ -3992,7 +3990,7 @@ class RunValidityTest(unittest.TestCase):
             ("self-glob-escape.jsonl", []),
             (
                 "self-glob-escape.jsonl",
-                [("../other/**/SKILL.md", "/tmp/eval-ctl/**/SKILL.md")],
+                [("../other/**/SKILL.md", "/tmp/eval-ctl/**/SKILL.md")],  # noqa: S108  # synthetic path in trace fixture
             ),
         ):
             proc = self.self_search(fixture, replace)
@@ -4059,30 +4057,28 @@ class RunValidityTest(unittest.TestCase):
         call = json.dumps(tool_input)
         lines = [
             '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill","Bash","Grep","Glob"]}',
-            '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"s1","name":"%s","input":%s}]}}'
-            % (tool, call),
+            f'{{"type":"assistant","message":{{"content":[{{"type":"tool_use","id":"s1","name":"{tool}","input":{call}}}]}}}}',
             '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"s1",'
-            '"is_error":true,"content":"Permission to use %s has been denied by your'
-            ' permission settings."}]}}' % tool,
+            f'"is_error":true,"content":"Permission to use {tool} has been denied by your'
+            ' permission settings."}]}}',
         ]
         if finished:
             lines.append(
                 '{"type":"result","subtype":"success","is_error":false,"permission_denials":'
-                '[{"tool_name":"%s","tool_use_id":"s1","tool_input":%s}]}'
-                % (tool, call)
+                f'[{{"tool_name":"{tool}","tool_use_id":"s1","tool_input":{call}}}]}}'
             )
         trace = trace or self.dir / "absent-search.jsonl"
         trace.parent.mkdir(parents=True, exist_ok=True)
         trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
         data = load(self.write(self.clean()))
-        data["suite"]["plugins"] = [{"path": "/tmp/eval-nop/plugins/" + plugin}]
+        data["suite"]["plugins"] = [{"path": "/tmp/eval-nop/plugins/" + plugin}]  # noqa: S108  # synthetic path in trace fixture
         data["cases"][1]["arms"][arm][0]["tracePath"] = str(trace)
         result = self.dir / "aggregate-result.json"
         result.write_text(json.dumps(data), encoding="utf-8")
         return self.run_script(result, "--runs", "1")
 
     def test_a_without_arm_search_naming_only_its_absent_plugin_warns(self):
-        home = "/tmp/eval-nop/run/home"
+        home = "/tmp/eval-nop/run/home"  # noqa: S108  # synthetic path in trace fixture
         for plugin, tool, tool_input in (
             (
                 "markdown-format",
@@ -4092,7 +4088,7 @@ class RunValidityTest(unittest.TestCase):
             (
                 "javascript-format",
                 "Bash",
-                {"command": "grep -rIl javascript-format %s" % home},
+                {"command": f"grep -rIl javascript-format {home}"},
             ),
             (
                 "markdown-format",
@@ -4104,7 +4100,7 @@ class RunValidityTest(unittest.TestCase):
             (
                 "javascript-format",
                 "Bash",
-                {"command": "grep -rl -e '^javascript-format' %s" % home},
+                {"command": f"grep -rl -e '^javascript-format' {home}"},
             ),
             (
                 "markdown-format",
@@ -4131,14 +4127,14 @@ class RunValidityTest(unittest.TestCase):
             self.assertIn("search naming only the plugin it lacks", proc.stdout)
 
     def test_any_other_without_arm_denial_still_fails(self):
-        home = "/tmp/eval-nop/run/home"
+        home = "/tmp/eval-nop/run/home"  # noqa: S108  # synthetic path in trace fixture
         for tool, tool_input in (
             ("Bash", {"command": "cat /etc/hosts"}),
             ("Bash", {"command": "find / -name '*.pem'"}),
-            ("Bash", {"command": "grep -rIl javascript-format %s" % home}),
+            ("Bash", {"command": f"grep -rIl javascript-format {home}"}),
             ("Bash", {"command": "find / -ipath '*markdown-format*' -exec cat {} +"}),
             ("Bash", {"command": "find / -ipath '*markdown-format*' -delete"}),
-            ("Bash", {"command": "find / -ipath '*markdown-format*' > %s/out" % home}),
+            ("Bash", {"command": f"find / -ipath '*markdown-format*' > {home}/out"}),
             ("Bash", {"command": "find / -ipath '*markdown-format*'; cat /etc/hosts"}),
             ("Bash", {"command": "find / -ipath '*markdown-format*' | xargs cat"}),
             ("Bash", {"command": "find / -name markdown-format | head /etc/shadow"}),
@@ -4152,10 +4148,10 @@ class RunValidityTest(unittest.TestCase):
             ),
             ("Bash", {"command": "rg -r markdown-format secret-token"}),
             ("Bash", {"command": "find / -ipath *markdown-format*"}),
-            ("Bash", {"command": "grep -rIl -f /etc/patterns %s" % home}),
-            ("Bash", {"command": "grep -rIl markdown-format.md %s" % home}),
+            ("Bash", {"command": f"grep -rIl -f /etc/patterns {home}"}),
+            ("Bash", {"command": f"grep -rIl markdown-format.md {home}"}),
             ("Bash", {"command": "find $HOME -ipath '*markdown-format*'"}),
-            ("Read", {"file_path": "/tmp/eval-nop/plugins/markdown-format/SKILL.md"}),
+            ("Read", {"file_path": "/tmp/eval-nop/plugins/markdown-format/SKILL.md"}),  # noqa: S108  # synthetic path in trace fixture
             ("Grep", {"pattern": "format", "path": home}),
             ("Glob", {"pattern": "/etc/**/*markdown-format*"}),
         ):
@@ -4187,8 +4183,7 @@ class RunValidityTest(unittest.TestCase):
             self.assertIn("Grep or Glob whose path is its own eval root", proc.stdout)
             verdict = proc.stdout.strip().splitlines()[-1]
             self.assertIn(
-                "own eval root searches excused: %s root `%s` pattern `%s`"
-                % (tool, root, pattern),
+                f"own eval root searches excused: {tool} root `{root}` pattern `{pattern}`",
                 verdict,
             )
 
@@ -4256,7 +4251,7 @@ class RunValidityTest(unittest.TestCase):
         if tags:
             prompt = case_dir / "prompt.md"
             prompt.write_text(
-                "---\ndescription: d\n%s\n---\n\nQ\n" % tags, encoding="utf-8"
+                f"---\ndescription: d\n{tags}\n---\n\nQ\n", encoding="utf-8"
             )
         if case_yaml:
             (case_dir / "case.yaml").write_text(case_yaml, encoding="utf-8")
@@ -4442,7 +4437,7 @@ class RunValidityTest(unittest.TestCase):
         prompt = self.dir / "suite" / "evals" / "noise-before-gain" / "prompt.md"
         prompt.parent.mkdir(parents=True, exist_ok=True)
         prompt.write_text(
-            "---\ndescription: d\n%s\nruns: 1\n---\n\nQ\n" % tags_line, encoding="utf-8"
+            f"---\ndescription: d\n{tags_line}\nruns: 1\n---\n\nQ\n", encoding="utf-8"
         )
         return self.run_script(self.write(result), "--runs", "1")
 
@@ -4529,7 +4524,7 @@ class RunValidityTest(unittest.TestCase):
         result = self.clean()
         case = result["cases"][2]
         (self.dir / "suite" / case["dir"] / "prompt.md").write_text(
-            "---\ndescription: d\n%s\n---\n\nQ\n" % tags, encoding="utf-8"
+            f"---\ndescription: d\n{tags}\n---\n\nQ\n", encoding="utf-8"
         )
         trace = self.dir / "tools.jsonl"
         trace.write_text(
@@ -4607,7 +4602,7 @@ class RunValidityTest(unittest.TestCase):
             proc.stdout,
         )
         self.assertIn(
-            "  case noise-before-gain, with-arm run 1: no init tools list (%s)" % trace,
+            f"  case noise-before-gain, with-arm run 1: no init tools list ({trace})",
             proc.stdout,
         )
         self.assertIn(
@@ -4676,7 +4671,7 @@ class RunValidityTest(unittest.TestCase):
         path.write_text(json.dumps(data), encoding="utf-8")
         return self.run_script(path, "--runs", "1"), trace
 
-    UNSATISFIED = {
+    UNSATISFIED: ClassVar[dict[str, str]] = {
         "plugin": "playgrounds@inline",
         "type": "dependency-unsatisfied",
         "message": "playground@claude-plugins-official is not installed",
@@ -4694,7 +4689,7 @@ class RunValidityTest(unittest.TestCase):
         self.assertIn(
             "  case measurable-criterion, with-arm run 1: plugin playgrounds failed to"
             " load: dependency-unsatisfied: playground@claude-plugins-official is not"
-            " installed (%s)" % trace,
+            f" installed ({trace})",
             proc.stdout,
         )
         self.assertIn(
@@ -4810,7 +4805,7 @@ class RunValidityTest(unittest.TestCase):
                         lines,
                         [
                             "  case measurable-criterion, with-arm run 1: plugin helper is not"
-                            " among the loaded plugins (%s)" % without_helper
+                            f" among the loaded plugins ({without_helper})"
                         ],
                     )
 
@@ -4826,8 +4821,7 @@ class RunValidityTest(unittest.TestCase):
             proc.stdout,
         )
         self.assertIn(
-            "  case measurable-criterion, with-arm run 1: no init plugins list (%s)"
-            % trace,
+            f"  case measurable-criterion, with-arm run 1: no init plugins list ({trace})",
             proc.stdout,
         )
 
@@ -4844,7 +4838,7 @@ class RunValidityTest(unittest.TestCase):
         result = self.clean()
         case = result["cases"][0]
         (self.dir / "suite" / case["dir"] / "prompt.md").write_text(
-            "---\ndescription: invocation probe x\n%s\nmax_turns: 8\n---\n\nQ\n" % tags,
+            f"---\ndescription: invocation probe x\n{tags}\nmax_turns: 8\n---\n\nQ\n",
             encoding="utf-8",
         )
         call = {"skill": "evals:methodology"} if tool == "Skill" else {"file_path": "x"}
@@ -4979,8 +4973,7 @@ class RunValidityTest(unittest.TestCase):
         graders = suite / case_result["dir"] / "graders"
         graders.mkdir(parents=True)
         (graders / "guard.md").write_text(
-            "---\ntype: tool_used\ntool: Skill\ninput_match: %s\nmin: 0\nmax: 0\n---\n"
-            % json.dumps(guard_match),
+            f"---\ntype: tool_used\ntool: Skill\ninput_match: {json.dumps(guard_match)}\nmin: 0\nmax: 0\n---\n",
             encoding="utf-8",
         )
         return result
@@ -5231,7 +5224,7 @@ class RunValidityTest(unittest.TestCase):
             lines = (TRACES / error).read_text(encoding="utf-8").splitlines()
             answer = next(line for line in lines if '"tool_result"' in line)
             return json.dumps(call) + "\n" + answer + "\n"
-        success["message"]["content"][0]["content"] = "Launching skill: %s" % called
+        success["message"]["content"][0]["content"] = f"Launching skill: {called}"
         success["tool_use_result"]["commandName"] = called
         return json.dumps(call) + "\n" + json.dumps(success) + "\n"
 
@@ -5866,7 +5859,7 @@ class RunValidityTest(unittest.TestCase):
             [str(CLEAN)],
             [str(CLEAN), "--runs", "0"],
         ):
-            proc = subprocess.run(
+            proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
                 [sys.executable, str(SCRIPT), *args],
                 capture_output=True,
                 text=True,
@@ -5932,7 +5925,7 @@ class WindowsPathTest(unittest.TestCase):
     such as /tmp/x, which Python 3.13+ ntpath.isabs calls relative, is still
     classified against the plugin root."""
 
-    ROOT = "/tmp/eval-r2/plugins/evals"
+    ROOT = "/tmp/eval-r2/plugins/evals"  # noqa: S108  # synthetic path in path-classification test
 
     @classmethod
     def setUpClass(cls):
@@ -5944,11 +5937,11 @@ class WindowsPathTest(unittest.TestCase):
             return self.module.inside(path, [root])
 
     def test_a_rooted_path_outside_the_plugin_is_outside(self):
-        for path in ("/tmp/claude-eval-x", self.ROOT + "-other"):
+        for path in ("/tmp/claude-eval-x", self.ROOT + "-other"):  # noqa: S108  # synthetic path in path-classification test
             self.assertFalse(self.inside(path), path)
 
     def test_a_rooted_path_under_or_above_the_plugin_is_inside(self):
-        for path in (self.ROOT + "/skills/x.md", "/tmp", "\\tmp\\eval-r2"):
+        for path in (self.ROOT + "/skills/x.md", "/tmp", "\\tmp\\eval-r2"):  # noqa: S108  # synthetic path in path-classification test
             self.assertTrue(self.inside(path), path)
 
     def test_a_path_on_another_drive_than_the_plugin_is_outside(self):
@@ -6015,7 +6008,7 @@ class BashPathsTest(unittest.TestCase):
             ('D="<d>"\nR=$D/x S=$R/y\ncat $S', (d, d + "/x", d + "/x/y", d + "/x/y")),
             ("R=/p/skills/x; cat $R/f", ("/p/skills/x", "/p/skills/x/f")),
             ("cat /a; cat /b | head", ("/a", "/b")),
-            ("(cat /a) >/tmp/x", ("/a", "/tmp/x")),
+            ("(cat /a) >/tmp/x", ("/a", "/tmp/x")),  # noqa: S108  # synthetic shell command string
         ):
             self.assertEqual(self.paths(command), paths, command)
 
@@ -6025,10 +6018,10 @@ class BashPathsTest(unittest.TestCase):
             ("cat /proc/v && make", ("/proc/v", None)),
             ("ls /proc; find -type f", ("/proc", None)),
             ("cd /proc && cd - && ls", ("/proc", None)),
-            ("cat /proc/v; ls >/tmp/x", ("/proc/v", "/tmp/x", None)),
-            ("cat /proc/v; ls > /tmp/x", ("/proc/v", "/tmp/x", None)),
+            ("cat /proc/v; ls >/tmp/x", ("/proc/v", "/tmp/x", None)),  # noqa: S108  # synthetic shell command string
+            ("cat /proc/v; ls > /tmp/x", ("/proc/v", "/tmp/x", None)),  # noqa: S108  # synthetic shell command string
             ("PYTHONPATH=/opt/lib pytest -q", ("/opt/lib", None)),
-            ("TMPDIR=/tmp make", ("/tmp", None)),
+            ("TMPDIR=/tmp make", ("/tmp", None)),  # noqa: S108  # synthetic shell command string
             ("cat /proc/v | ls", ("/proc/v", None)),
             ("cat /proc/v | find -type f", ("/proc/v", None)),
             ("cat /proc/v | wc -l", ("/proc/v",)),

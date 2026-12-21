@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -18,11 +19,20 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from support import FAKE, FIXTURES, WINDOWS, outside_cloudflared, tmpdir
+_SHARED = str(Path(__file__).resolve().parents[1])
+if _SHARED not in sys.path:
+    sys.path.insert(0, _SHARED)
 
-import detached
-import liveserve
-import tunnel
+import detached  # noqa: E402
+import liveserve  # noqa: E402
+import tunnel  # noqa: E402
+from support import (  # noqa: E402
+    FAKE,
+    FIXTURES,
+    WINDOWS,
+    outside_cloudflared,
+    tmpdir,
+)
 
 ADDRESS = re.compile(r"^https://fake-[0-9a-f]{12}\.trycloudflare\.com$")
 
@@ -105,25 +115,29 @@ class TestStart(TunnelCase):
         )
 
     def test_no_address_in_time_raises_and_leaves_nothing_running(self):
-        with mock.patch.dict(
-            os.environ, {"FAKE_CF_NOURL": "1", "SHARED_TUNNEL_SECONDS": "1"}
+        with (
+            mock.patch.dict(
+                os.environ, {"FAKE_CF_NOURL": "1", "SHARED_TUNNEL_SECONDS": "1"}
+            ),
+            self.assertRaises(tunnel.TunnelDown),
         ):
-            with self.assertRaises(tunnel.TunnelDown):
-                tunnel.ensure(self.d, 4321)
+            tunnel.ensure(self.d, 4321)
         self.assertIsNone(tunnel.read(self.d))
 
     def test_a_missing_cloudflared_is_named(self):
-        with mock.patch.dict(
-            os.environ, {"SHARED_CLOUDFLARED": "", "PATH": str(self.d)}
-        ):
-            with self.assertRaisesRegex(
+        with (
+            mock.patch.dict(
+                os.environ, {"SHARED_CLOUDFLARED": "", "PATH": str(self.d)}
+            ),
+            self.assertRaisesRegex(
                 tunnel.TunnelDown, "missing prerequisite: cloudflared"
-            ):
-                tunnel.ensure(self.d, 4321)
+            ),
+        ):
+            tunnel.ensure(self.d, 4321)
 
     def test_cloudflared_outlives_the_process_that_started_it(self):
         code = f"import sys; sys.path.insert(0, {str(Path(tunnel.__file__).parent)!r}); import tunnel; print(tunnel.ensure({str(self.d)!r}, 4321)['pid'])"
-        out = subprocess.run(
+        out = subprocess.run(  # noqa: S603
             [sys.executable, "-c", code],
             capture_output=True,
             text=True,
@@ -226,8 +240,8 @@ class TestWindowsLookup(unittest.TestCase):
     def lookup(self, found):
         seen = {}
 
-        def which(name):
-            seen["flag"] = os.environ.get("NoDefaultCurrentDirectoryInExePath")
+        def which(_name):
+            seen["flag"] = os.environ.get("NoDefaultCurrentDirectoryInExePath")  # noqa: SIM112
             return found
 
         with (
@@ -272,7 +286,7 @@ class TestExit(TunnelCase):
         rec = tunnel.ensure(self.d, 4321)
         self.addCleanup(detached.stop, rec["pid"], rec["marker"])
         time.sleep(1.1)
-        other = subprocess.Popen(
+        other = subprocess.Popen(  # noqa: S603
             [sys.executable, "-c", "import time; time.sleep(60)", rec["marker"]]
         )
         self.addCleanup(lambda: (other.kill(), other.wait()))
@@ -313,7 +327,7 @@ class TestExit(TunnelCase):
         rec = tunnel.ensure(self.d, 4321)
         self.addCleanup(detached.stop, rec["pid"], rec["marker"])
         time.sleep(1.1)
-        other = subprocess.Popen(
+        other = subprocess.Popen(  # noqa: S603
             [sys.executable, "-c", "import time; time.sleep(60)", rec["marker"]]
         )
         self.addCleanup(lambda: (other.kill(), other.wait()))
@@ -487,7 +501,7 @@ class TestAdopt(TunnelCase):
 
     def test_the_adopt_command_prints_the_record(self):
         proc, url = self.fake_process()
-        out = subprocess.run(
+        out = subprocess.run(  # noqa: S603
             [
                 sys.executable,
                 tunnel.__file__,
@@ -510,13 +524,13 @@ class TestAdopt(TunnelCase):
 
 
 HOST = "interview.example.com"
-TOKEN_TEXT = "fake-tunnel-token-for-tests"
+TOKEN_TEXT = "fake-tunnel-token-for-tests"  # noqa: S105
 
 
 def token_file(case, text=TOKEN_TEXT, mode=0o600):
     f = tmpdir(case) / "tunnel.token"
     f.write_text(text, encoding="utf-8")
-    os.chmod(f, mode)
+    Path(f).chmod(mode)
     return str(f)
 
 
@@ -570,17 +584,21 @@ class TestNamed(TunnelCase):
         self.assertNotIn("retired", second)
 
     def test_a_token_cloudflared_cannot_read_is_down_and_leaves_nothing_running(self):
-        with mock.patch.object(tunnel, "token_file_problem", return_value=None):
-            with self.assertRaisesRegex(tunnel.TunnelDown, f"no connection for {HOST}"):
-                tunnel.ensure(self.d, 4321, (HOST, str(self.d / "missing.token")))
+        with (
+            mock.patch.object(tunnel, "token_file_problem", return_value=None),
+            self.assertRaisesRegex(tunnel.TunnelDown, f"no connection for {HOST}"),
+        ):
+            tunnel.ensure(self.d, 4321, (HOST, str(self.d / "missing.token")))
         self.assertIsNone(tunnel.read(self.d))
 
     def test_a_tunnel_that_never_connects_is_down(self):
-        with mock.patch.dict(
-            os.environ, {"FAKE_CF_NOURL": "1", "SHARED_TUNNEL_SECONDS": "1"}
+        with (
+            mock.patch.dict(
+                os.environ, {"FAKE_CF_NOURL": "1", "SHARED_TUNNEL_SECONDS": "1"}
+            ),
+            self.assertRaisesRegex(tunnel.TunnelDown, "no connection"),
         ):
-            with self.assertRaisesRegex(tunnel.TunnelDown, "no connection"):
-                tunnel.ensure(self.d, 4321, (HOST, self.token))
+            tunnel.ensure(self.d, 4321, (HOST, self.token))
         self.assertIsNone(tunnel.read(self.d))
 
     def test_a_token_file_that_cannot_serve_is_refused_before_cloudflared_starts(self):
@@ -649,9 +667,10 @@ class TestWindowsTokenFileAcl(unittest.TestCase):
     def test_the_real_reader_passes_a_private_file_and_refuses_one_everyone_reads(self):
         f = tmpdir(self) / "tunnel.token"
         f.write_text(TOKEN_TEXT, encoding="utf-8")
-        subprocess.run(
+        icacls = shutil.which("icacls") or "icacls"
+        subprocess.run(  # noqa: S603
             [
-                "icacls",
+                icacls,
                 str(f),
                 "/inheritance:r",
                 "/grant:r",
@@ -661,8 +680,8 @@ class TestWindowsTokenFileAcl(unittest.TestCase):
             capture_output=True,
         )
         self.assertIsNone(tunnel.token_file_problem(str(f)))
-        subprocess.run(
-            ["icacls", str(f), "/grant", "*S-1-1-0:R"], check=True, capture_output=True
+        subprocess.run(  # noqa: S603
+            [icacls, str(f), "/grant", "*S-1-1-0:R"], check=True, capture_output=True
         )
         self.assertIn("S-1-1-0", tunnel.token_file_problem(str(f)) or "")
 
@@ -772,7 +791,7 @@ class TestSwitch(TunnelCase):
             "not switching: elsewhere; the current tunnel keeps running",
         ):
             tunnel.ensure(
-                self.d, 4321, (HOST, self.token), verify=lambda url: "elsewhere"
+                self.d, 4321, (HOST, self.token), verify=lambda _url: "elsewhere"
             )
         self.assertEqual((self.d / tunnel.RECORD).read_text(encoding="utf-8"), before)
         self.assertTrue(
@@ -792,13 +811,13 @@ class TestSwitch(TunnelCase):
                 self.d,
                 4321,
                 ("typo.example.com", self.token),
-                verify=lambda url: "elsewhere",
+                verify=lambda _url: "elsewhere",
             )
         self.assertTrue(detached.alive(*tunnel._identity(old)))
         self.assertEqual(tunnel.retired(self.d)["pid"], old["pid"])
 
     def test_a_check_that_raises_is_no_proof(self):
-        def broken(url):
+        def broken(_url):
             raise OSError("the server did not answer")
 
         tunnel.ensure(self.d, 4321)
@@ -899,26 +918,28 @@ class TestLiveRecords(TunnelCase):
 
     @unittest.skipIf(WINDOWS, "a folder link needs a privilege on Windows")
     def test_a_records_folder_that_is_a_link_is_refused(self):
-        os.symlink(tmpdir(self), self.d / tunnel.LIVE_DIR)
+        Path(self.d / tunnel.LIVE_DIR).symlink_to(tmpdir(self))
         with self.assertRaisesRegex(tunnel.TunnelDown, "is a link"):
             tunnel.start_live(self.path, 4400)
 
     def test_a_record_naming_no_trycloudflare_address_is_never_handed_on(self):
-        with mock.patch.object(
-            tunnel,
-            "_start",
-            return_value={
-                "id": "L1",
-                "pid": 1,
-                "url": "https://evil.example",
-                "marker": "x",
-                "processStart": "0",
-            },
-        ):
-            with self.assertRaisesRegex(
+        with (
+            mock.patch.object(
+                tunnel,
+                "_start",
+                return_value={
+                    "id": "L1",
+                    "pid": 1,
+                    "url": "https://evil.example",
+                    "marker": "x",
+                    "processStart": "0",
+                },
+            ),
+            self.assertRaisesRegex(
                 tunnel.TunnelDown, "not a trycloudflare.com address"
-            ):
-                tunnel.start_live(self.path, 4400)
+            ),
+        ):
+            tunnel.start_live(self.path, 4400)
 
     def test_sweep_ends_a_record_whose_processes_are_gone_and_leaves_a_running_one(
         self,

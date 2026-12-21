@@ -68,12 +68,11 @@ def run_marker_lock(runs: str | os.PathLike[str]) -> Iterator[None]:
     Best effort: when the lock file cannot be opened or locked, the body runs
     unlocked, so a lock failure never costs the marker write it guards.
     """
-    os.makedirs(runs, exist_ok=True)
+    runs_path = Path(runs)
+    runs_path.mkdir(parents=True, exist_ok=True)
     fd: int | None = None
     try:
-        fd = os.open(
-            os.path.join(runs, RUN_LOCK_FILENAME), os.O_RDWR | os.O_CREAT, 0o600
-        )
+        fd = os.open(runs_path / RUN_LOCK_FILENAME, os.O_RDWR | os.O_CREAT, 0o600)
         _set_run_marker_lock(fd, True)
     except OSError:
         if fd is not None:
@@ -108,12 +107,7 @@ def is_engine_owned(relative: str) -> bool:
 
 
 def is_within(path: Path, parent: Path) -> bool:
-    try:
-        return os.path.commonpath(
-            [os.path.normcase(path), os.path.normcase(parent)]
-        ) == os.path.normcase(parent)
-    except ValueError:
-        return False
+    return path.is_relative_to(parent)
 
 
 class CleanRunStore:
@@ -142,7 +136,7 @@ class CleanRunStore:
             written = self.marker_path(session_id).stat().st_mtime
         except FileNotFoundError:
             return False
-        except Exception:  # noqa: BLE001 - an unreadable marker holds the belt
+        except Exception:
             return True
         current = time.time() if now is None else now
         return current - written < self.idle_timeout_seconds
@@ -157,7 +151,7 @@ class CleanRunStore:
                 ]
                 is None
             )
-        except Exception:  # noqa: BLE001 - an unreadable marker keeps the run
+        except Exception:
             return True
 
     def record_step(
@@ -170,7 +164,7 @@ class CleanRunStore:
     ) -> None:
         if not session_id:
             return
-        try:
+        with suppress(Exception):
             marker = self.marker_path(session_id)
             if touch_only:
                 if self.is_open(session_id):
@@ -189,8 +183,6 @@ class CleanRunStore:
                     json.dumps({"version": 1, "ends_with": ends_with}),
                     encoding="utf-8",
                 )
-        except Exception:  # noqa: BLE001 - run bookkeeping never changes a verdict
-            pass
 
 
 class DataRoot:
@@ -212,7 +204,10 @@ class DataRoot:
         return is_within(resolved, self.root)
 
     def refuse_engine_owned(self, path: Path) -> Path:
-        relative = os.path.relpath(os.path.normcase(path), os.path.normcase(self.root))
+        try:
+            relative = str(path.relative_to(self.root))
+        except ValueError:
+            return path
         if is_engine_owned(relative):
             raise DataRootError(
                 "a file argument must not name the data root or engine-owned state"
@@ -239,13 +234,14 @@ class DataRoot:
         return self.refuse_engine_owned(self.state_output_path(Path(value)))
 
     def is_authorized_file(self, value: str) -> bool:
-        if not os.path.isabs(value):
+        raw = Path(value)
+        if not raw.is_absolute():
             return False
         try:
-            path = os.path.normcase(os.path.realpath(value))
-            root = os.path.normcase(os.path.realpath(self.root))
-            return os.path.commonpath([path, root]) == root and not is_engine_owned(
-                os.path.relpath(path, root)
+            resolved = raw.resolve()
+            root = self.root.resolve()
+            return resolved.is_relative_to(root) and not is_engine_owned(
+                str(resolved.relative_to(root))
             )
         except (OSError, ValueError):
             return False

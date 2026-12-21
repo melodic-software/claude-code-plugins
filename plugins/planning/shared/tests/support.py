@@ -5,13 +5,13 @@ from __future__ import annotations
 
 import http.client
 import json
-import threading
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -126,12 +126,10 @@ def outside_cloudflared(
         cmd = [str(shutil.copy2(base, where / "cloudflared.exe")), FAKE]
         environ["PYTHONHOME"] = sys.base_prefix
     else:
+        bash = shutil.which("bash")
+        assert bash is not None
         cmd = [
-            str(
-                shutil.copy(
-                    os.path.realpath(shutil.which("bash")), tmpdir(case) / "cloudflared"
-                )
-            ),
+            str(shutil.copy(Path(bash).resolve(), tmpdir(case) / "cloudflared")),
             FAKE,
         ]
     proc = detached.spawn([*cmd, *args], log=log, env=environ)
@@ -298,7 +296,7 @@ def share(d, *args, environ=None, timeout=90):
         + (["--dir", str(d)] if d is not None else [])
         + list(args)
     )
-    p = subprocess.run(
+    p = subprocess.run(  # noqa: S603
         cmd,
         capture_output=True,
         encoding="utf-8",

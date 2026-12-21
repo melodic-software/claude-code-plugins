@@ -215,6 +215,128 @@ def _leg_result(event: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _record_lane_leg_event(
+    event: dict[str, Any],
+    inline_subagents: dict[str, dict[str, Any]],
+    agent_spawns: dict[str, dict[str, Any]],
+) -> tuple[bool, dict[str, Any] | None]:
+    if event.get("isSidechain"):
+        _count_inline_subagent(event, inline_subagents, agent_spawns)
+        return True, None
+    leg_result = _leg_result(event) if event.get("type") == "result" else None
+    for item in _as_list(_as_dict(event.get("message")).get("content")):
+        if (
+            isinstance(item, dict)
+            and item.get("type") == "tool_use"
+            and item.get("name") in {"Agent", "Task"}
+        ):
+            agent_spawns[str(item.get("id"))] = _as_dict(item.get("input"))
+    return False, leg_result
+
+
+def _update_event_meta(event: dict[str, Any], metrics: dict[str, Any]) -> Any:
+    timestamp = event.get("timestamp")
+    if isinstance(timestamp, str) and timestamp:
+        if metrics["first_timestamp"] is None:
+            metrics["first_timestamp"] = timestamp
+        metrics["last_timestamp"] = timestamp
+    if branch := event.get("gitBranch"):
+        metrics["git_branches"].add(branch)
+    if version := event.get("version"):
+        metrics["versions"].add(version)
+    if metrics["cwd"] is None and (cwd := event.get("cwd")):
+        metrics["cwd"] = cwd
+    return timestamp
+
+
+def _handle_user_event(event: dict[str, Any], metrics: dict[str, Any]) -> None:
+    metrics["user_turns"] += 1
+    if transcript_reader.is_typed_turn(event):
+        metrics["human_messages"] += 1
+    content_raw = _as_dict(event.get("message")).get("content", [])
+    if isinstance(content_raw, str):
+        _count_typed_plugin_skill(content_raw, metrics)
+        return
+    for raw_item in _as_list(content_raw):
+        if isinstance(raw_item, str):
+            _count_typed_plugin_skill(raw_item, metrics)
+            continue
+        if not isinstance(raw_item, dict):
+            continue
+        item = cast(dict[str, Any], raw_item)
+        match item.get("type"):
+            case "tool_result":
+                metrics["tool_result_messages"] += 1
+                if item.get("is_error"):
+                    metrics["tool_rejections"].append(
+                        {
+                            "tool_use_id": item.get("tool_use_id", ""),
+                            "snippet": str(item.get("content", ""))[
+                                :_REJECTION_SNIPPET_LEN
+                            ],
+                        }
+                    )
+            case "text":
+                _count_typed_plugin_skill(str(item.get("text", "")), metrics)
+
+
+def _handle_system_event(
+    event: dict[str, Any], timestamp: Any, metrics: dict[str, Any]
+) -> None:
+    match event.get("subtype", ""):
+        case "compact_boundary":
+            compact_meta = event.get("compactMetadata", {})
+            metrics["compactions"].append(
+                {
+                    "timestamp": timestamp,
+                    "trigger": compact_meta.get("trigger", "unknown"),
+                    "pre_tokens": compact_meta.get("preTokens", 0),
+                }
+            )
+        case "stop_hook_summary":
+            metrics["hook_summaries"].append(
+                {
+                    "hook_count": event.get("hookCount", 0),
+                    "prevented_continuation": event.get("preventedContinuation", False),
+                    "has_output": event.get("hasOutput", False),
+                    "hook_errors": event.get("hookErrors", []),
+                }
+            )
+
+
+def _handle_main_event(
+    event: dict[str, Any],
+    timestamp: Any,
+    ledger: transcript_reader.UsageLedger,
+    metrics: dict[str, Any],
+) -> None:
+    match event.get("type"):
+        case "assistant":
+            metrics["assistant_turns"] += 1
+            msg = _as_dict(event.get("message"))
+            if isinstance(timestamp, str) and timestamp:
+                metrics["assistant_timestamps"].append(timestamp)
+            if model := msg.get("model"):
+                metrics["models"].add(model)
+            if stop := msg.get("stop_reason"):
+                metrics["stop_reasons"][stop] += 1
+            ledger.add(event)
+            _count_tools_and_extract_paths(_as_list(msg.get("content")), metrics)
+        case "user":
+            _handle_user_event(event, metrics)
+        case "system":
+            _handle_system_event(event, timestamp, metrics)
+        case "queue-operation":
+            if event.get("operation") == "enqueue":
+                metrics["queued_messages"] += 1
+        case "file-history-snapshot":
+            backups = _as_dict(
+                _as_dict(event.get("snapshot")).get("trackedFileBackups")
+            )
+            for fpath_key in backups:
+                metrics["files_modified"].add(str(fpath_key))
+
+
 def parse_main_transcript(
     filepath: Path, lane_leg: bool = False
 ) -> dict[str, Any] | None:
@@ -258,116 +380,15 @@ def parse_main_transcript(
 
     for event in transcript_reader.iter_records(filepath, stats):
         if lane_leg:
-            if event.get("isSidechain"):
-                _count_inline_subagent(event, inline_subagents, agent_spawns)
+            is_sidechain, found_result = _record_lane_leg_event(
+                event, inline_subagents, agent_spawns
+            )
+            if is_sidechain:
                 continue
-            if event.get("type") == "result":
-                leg_result = _leg_result(event)
-            for item in _as_list(_as_dict(event.get("message")).get("content")):
-                if (
-                    isinstance(item, dict)
-                    and item.get("type") == "tool_use"
-                    and item.get("name") in {"Agent", "Task"}
-                ):
-                    agent_spawns[str(item.get("id"))] = _as_dict(item.get("input"))
-        timestamp = event.get("timestamp")
-        if isinstance(timestamp, str) and timestamp:
-            if metrics["first_timestamp"] is None:
-                metrics["first_timestamp"] = timestamp
-            metrics["last_timestamp"] = timestamp
-
-        if branch := event.get("gitBranch"):
-            metrics["git_branches"].add(branch)
-        if version := event.get("version"):
-            metrics["versions"].add(version)
-        if metrics["cwd"] is None and (cwd := event.get("cwd")):
-            metrics["cwd"] = cwd
-
-        match event.get("type"):
-            case "assistant":
-                metrics["assistant_turns"] += 1
-                msg = _as_dict(event.get("message"))
-
-                if isinstance(timestamp, str) and timestamp:
-                    metrics["assistant_timestamps"].append(timestamp)
-
-                if model := msg.get("model"):
-                    metrics["models"].add(model)
-
-                if stop := msg.get("stop_reason"):
-                    metrics["stop_reasons"][stop] += 1
-
-                ledger.add(event)
-                _count_tools_and_extract_paths(_as_list(msg.get("content")), metrics)
-
-            case "user":
-                metrics["user_turns"] += 1
-                if transcript_reader.is_typed_turn(event):
-                    metrics["human_messages"] += 1
-                content_raw = _as_dict(event.get("message")).get("content", [])
-
-                if isinstance(content_raw, str):
-                    _count_typed_plugin_skill(content_raw, metrics)
-                    continue
-
-                for raw_item in _as_list(content_raw):
-                    if isinstance(raw_item, str):
-                        _count_typed_plugin_skill(raw_item, metrics)
-                        continue
-                    if not isinstance(raw_item, dict):
-                        continue
-                    item = cast(dict[str, Any], raw_item)
-                    match item.get("type"):
-                        case "tool_result":
-                            metrics["tool_result_messages"] += 1
-                            if item.get("is_error"):
-                                metrics["tool_rejections"].append(
-                                    {
-                                        "tool_use_id": item.get("tool_use_id", ""),
-                                        "snippet": str(item.get("content", ""))[
-                                            :_REJECTION_SNIPPET_LEN
-                                        ],
-                                    }
-                                )
-                        case "text":
-                            _count_typed_plugin_skill(
-                                str(item.get("text", "")), metrics
-                            )
-
-            case "system":
-                match event.get("subtype", ""):
-                    case "compact_boundary":
-                        compact_meta = event.get("compactMetadata", {})
-                        metrics["compactions"].append(
-                            {
-                                "timestamp": timestamp,
-                                "trigger": compact_meta.get("trigger", "unknown"),
-                                "pre_tokens": compact_meta.get("preTokens", 0),
-                            }
-                        )
-
-                    case "stop_hook_summary":
-                        metrics["hook_summaries"].append(
-                            {
-                                "hook_count": event.get("hookCount", 0),
-                                "prevented_continuation": event.get(
-                                    "preventedContinuation", False
-                                ),
-                                "has_output": event.get("hasOutput", False),
-                                "hook_errors": event.get("hookErrors", []),
-                            }
-                        )
-
-            case "queue-operation":
-                if event.get("operation") == "enqueue":
-                    metrics["queued_messages"] += 1
-
-            case "file-history-snapshot":
-                backups = _as_dict(
-                    _as_dict(event.get("snapshot")).get("trackedFileBackups")
-                )
-                for fpath_key in backups:
-                    metrics["files_modified"].add(str(fpath_key))
+            if found_result is not None:
+                leg_result = found_result
+        timestamp = _update_event_meta(event, metrics)
+        _handle_main_event(event, timestamp, ledger, metrics)
 
     metrics["errors"].extend(
         {"type": "parse_error", "detail": "Malformed JSON line"}
@@ -419,26 +440,23 @@ def _compute_turn_deltas_ms(timestamps: list[str]) -> list[int]:
     return deltas
 
 
+def _read_subagent_meta(meta_file: Path) -> dict[str, str] | None:
+    try:
+        meta = json.loads(meta_file.read_text(encoding="utf-8", errors="replace"))
+    except (json.JSONDecodeError, OSError):
+        return None
+    return {
+        "id": meta_file.stem.replace(".meta", ""),
+        "type": meta.get("agentType", "unknown"),
+        "description": meta.get("description", ""),
+    }
+
+
 def parse_subagents(subagent_dir: Path) -> list[dict[str, str]]:
     if not subagent_dir.is_dir():
         return []
-
-    subagents: list[dict[str, str]] = []
-    for meta_file in sorted(subagent_dir.glob("*.meta.json")):
-        try:
-            meta = json.loads(meta_file.read_text(encoding="utf-8", errors="replace"))
-            agent_id = meta_file.stem.replace(".meta", "")
-            subagents.append(
-                {
-                    "id": agent_id,
-                    "type": meta.get("agentType", "unknown"),
-                    "description": meta.get("description", ""),
-                }
-            )
-        except (json.JSONDecodeError, OSError):
-            continue
-
-    return subagents
+    entries = (_read_subagent_meta(f) for f in sorted(subagent_dir.glob("*.meta.json")))
+    return [entry for entry in entries if entry is not None]
 
 
 def compute_duration_stats(durations_ms: list[int]) -> dict[str, int]:
@@ -588,7 +606,7 @@ def parse_one_session(session_id: str, base_path: Path) -> dict[str, Any]:
 
 
 def extract_chain_from_handoff(
-    handoff_file: Path, base_path: Path, limit: int = 1000
+    handoff_file: Path, _base_path: Path, limit: int = 1000
 ) -> list[str]:
     walk = handoff_chain.journey(handoff_file, limit=limit)
     if walk.stop is not None:

@@ -23,7 +23,7 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
+import babysit_merge_policy_gh as policy_gh
 import babysit_postmerge as postmerge
 import babysit_verify_evidence as ve
 
@@ -161,47 +161,28 @@ class FakeGitHub:
         self.compares = 0
         self.page_reads: list[str] = []
 
-    def __call__(self, args: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
-        ok = lambda answer: subprocess.CompletedProcess(args, 0, json.dumps(answer), "")  # noqa: E731
-        if args == ["api", f"repos/{REPO}"]:
-            return ok({"default_branch": "main"})
-        if args == ["api", f"repos/{REPO}/git/ref/heads/main"]:
-            return ok(
-                {
-                    "ref": "refs/heads/main",
-                    "object": {"sha": MAIN_TIP, "type": "commit"},
-                }
-            )
-        if args[:2] == ["api", "graphql"]:
-            assert any(a == f"query={ve.ACTIONS_ISSUE_QUERY}" for a in args), args
-            self.issue_reads += 1
-            return ok({"data": {"repository": {"issue": self.issue}}})
-        if args == ["api", f"repos/{REPO}/compare/{BASE}...{HEAD}"]:
-            self.compares += 1
-            if self.files is None:
-                return subprocess.CompletedProcess(args, 1, "", "HTTP 502")
-            return ok(
-                {
-                    "status": "ahead",
-                    "merge_base_commit": {"sha": BASE},
-                    "files": self.files,
-                }
-            )
+    def _ok(self, args: list[str], answer: Any) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(args, 0, json.dumps(answer), "")
+
+    def _serve_contents(
+        self, args: list[str]
+    ) -> subprocess.CompletedProcess[str] | None:
         page = f"repos/{REPO}/contents/"
         if args == ["api", f"{page}{ve.VENDORED_REPORT_PATH}?ref={MAIN_TIP}"]:
             self.page_reads.append(ve.VENDORED_REPORT_PATH)
             content = base64.b64encode(ROWS.encode()).decode()
-            return ok({"encoding": "base64", "content": content})
+            return self._ok(args, {"encoding": "base64", "content": content})
         if len(args) == 2 and args[1].startswith(f"{page}plugins/"):
             path, _, ref = args[1].removeprefix(page).partition("?ref=")
             text = self.texts.get(f"{ref}:{path}")
             if text is None:
                 return subprocess.CompletedProcess(args, 1, "", "HTTP 404")
-            return ok(
+            return self._ok(
+                args,
                 {
                     "encoding": "base64",
                     "content": base64.b64encode(text.encode()).decode(),
-                }
+                },
             )
         if len(args) == 2 and args[1].startswith(page) and "docs/upstream/" in args[1]:
             path, _, ref = args[1].removeprefix(page).partition("?ref=")
@@ -210,22 +191,60 @@ class FakeGitHub:
             if path not in PAGES:
                 return subprocess.CompletedProcess(args, 1, "", "HTTP 404")
             content = base64.b64encode(PAGES[path].encode()).decode()
-            return ok({"encoding": "base64", "content": content})
+            return self._ok(args, {"encoding": "base64", "content": content})
+        return None
+
+    def _serve_policy_files(
+        self, args: list[str]
+    ) -> subprocess.CompletedProcess[str] | None:
         for a in args:
             if a.startswith(f"repos/{REPO}/contents/{ve.ADMISSION_RULES_PATH}?"):
-                return ok({})
+                return self._ok(args, {})
             if a.startswith(f"repos/{REPO}/contents/{ve.RECURRING_SCHEDULE_PATH}?"):
-                return ok({"items": []})
+                return self._ok(args, {"items": []})
             if a.startswith(f"repos/{REPO}/contents/{ve.TRUSTED_ACTORS_PATH}?"):
-                return ok(
+                return self._ok(
+                    args,
                     {
                         "version": 1,
                         "actors": [{"id": 100, "login": "human-100", "kind": "human"}],
-                    }
+                    },
                 )
         team = f"repos/{REPO}/contents/{ve.merge_policy.repo_config.YAML_CONFIG_PATH}?"
         if any(a.startswith(team) for a in args):
             return subprocess.CompletedProcess(args, 1, "", "gh: Not Found (HTTP 404)")
+        return None
+
+    def __call__(self, args: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        if args == ["api", f"repos/{REPO}"]:
+            return self._ok(args, {"default_branch": "main"})
+        if args == ["api", f"repos/{REPO}/git/ref/heads/main"]:
+            return self._ok(
+                args,
+                {
+                    "ref": "refs/heads/main",
+                    "object": {"sha": MAIN_TIP, "type": "commit"},
+                },
+            )
+        if args[:2] == ["api", "graphql"]:
+            assert any(a == f"query={ve.ACTIONS_ISSUE_QUERY}" for a in args), args
+            self.issue_reads += 1
+            return self._ok(args, {"data": {"repository": {"issue": self.issue}}})
+        if args == ["api", f"repos/{REPO}/compare/{BASE}...{HEAD}"]:
+            self.compares += 1
+            if self.files is None:
+                return subprocess.CompletedProcess(args, 1, "", "HTTP 502")
+            return self._ok(
+                args,
+                {
+                    "status": "ahead",
+                    "merge_base_commit": {"sha": BASE},
+                    "files": self.files,
+                },
+            )
+        res = self._serve_contents(args) or self._serve_policy_files(args)
+        if res is not None:
+            return res
         raise AssertionError(f"unexpected gh call: {args}")
 
 

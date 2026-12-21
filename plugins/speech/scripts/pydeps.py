@@ -89,8 +89,11 @@ HOOK_CANDIDATES = ("python3.13", "python3.12", "python3", "python")
 STAMP_TAG = "pydeps-hook-ready 1"
 
 
-class Broken(Exception):
+class BrokenError(Exception):
     pass
+
+
+Broken = BrokenError
 
 
 def supported(version):
@@ -173,7 +176,7 @@ def _foreign_env(extra=None):
 
 def loads(packages, probe):
     """Readiness is a load probe: the packages must import, not merely be present."""
-    r = subprocess.run(
+    r = subprocess.run(  # noqa: S603  # load probe using sys.executable
         [sys.executable, "-S", "-P", "-c", "import " + ", ".join(probe)],
         env=_env(packages),
         capture_output=True,
@@ -237,7 +240,7 @@ def _drop_unused_sets(target: Path) -> None:
             if _last_used(path) >= cutoff:
                 continue
             retired = path.with_name(f"{path.name}.partial-{os.getpid()}")
-            os.rename(path, retired)
+            path.rename(retired)
         except OSError:
             continue
         shutil.rmtree(retired, ignore_errors=True)
@@ -259,7 +262,7 @@ def install(data, requirements=REQUIREMENTS, probe=PROBE):
         if target.exists():
             shutil.rmtree(target)
         try:
-            r = subprocess.run(
+            r = subprocess.run(  # noqa: S603  # hash-locked pip install via sys.executable
                 [
                     sys.executable,
                     "-P",
@@ -286,7 +289,7 @@ def install(data, requirements=REQUIREMENTS, probe=PROBE):
                 timeout=PIP_TIMEOUT_S,
             )
         except subprocess.TimeoutExpired:
-            raise Broken(f"pip install did not finish in {PIP_TIMEOUT_S} s")
+            raise Broken(f"pip install did not finish in {PIP_TIMEOUT_S} s") from None
         if r.returncode:
             tail = (r.stderr.strip().splitlines() or ["no output"])[-1]
             hint = (
@@ -300,10 +303,12 @@ def install(data, requirements=REQUIREMENTS, probe=PROBE):
         if not loads(partial, probe):
             raise Broken(f"the installed packages do not import ({', '.join(probe)})")
         try:
-            os.replace(partial, target)
-        except OSError:
+            partial.replace(target)
+        except OSError as err:
             if not (target.is_dir() and loads(target, probe)):
-                raise Broken(f"could not move the installed packages into {target}")
+                raise Broken(
+                    f"could not move the installed packages into {target}"
+                ) from err
         mark_used(target)
         _drop_unused_sets(target)
         return "installed"
@@ -315,7 +320,7 @@ def _which(name):
     """shutil.which, which on Windows searches the working directory first unless NoDefaultCurrentDirectoryInExePath
     is set, so a python3.bat in the project would run as the interpreter."""
     if sys.platform == "win32":
-        os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
+        os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"  # noqa: SIM112  # Windows CreateProcess env var name
     return shutil.which(name)
 
 
@@ -339,17 +344,15 @@ def write_ready_stamp(data, target):
     partial = stamp.with_name(f"{stamp.name}.{os.getpid()}")
     try:
         partial.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-        os.replace(partial, stamp)
+        partial.replace(stamp)
     except OSError:
         partial.unlink(missing_ok=True)
 
 
 def drop_ready_stamp(data):
     """The set failed a run or check: the next session start probes it again, and rebuilds it if it does not load."""
-    try:
+    with contextlib.suppress(OSError):
         ready_stamp(data).unlink(missing_ok=True)
-    except OSError:
-        pass
 
 
 def run(data, script_args, requirements=REQUIREMENTS):
@@ -364,7 +367,7 @@ def run(data, script_args, requirements=REQUIREMENTS):
         )
         return 2
     mark_used(target)
-    code = subprocess.run(
+    code = subprocess.run(  # noqa: S603  # runs plugin script under sys.executable
         [sys.executable, "-S", *script_args], env=_env(target)
     ).returncode
     if code and ready_stamp(data).exists():
@@ -425,7 +428,7 @@ def _runs_supported(path):
     probe = f"import sys, sysconfig; raise SystemExit(not ({version_ok} and {gil_ok}))"
     try:
         return (
-            subprocess.run(
+            subprocess.run(  # noqa: S603  # probes candidate python interpreter
                 [path, "-I", "-c", probe], env=_foreign_env(), capture_output=True
             ).returncode
             == 0
@@ -442,7 +445,7 @@ def _launcher_listed():
     if not launcher:
         return []
     try:
-        r = subprocess.run(
+        r = subprocess.run(  # noqa: S603  # invokes resolved Windows py launcher
             [launcher, "-0p"],
             env=_foreign_env(),
             capture_output=True,
@@ -478,7 +481,7 @@ def main(argv=None):
     if not chosen:
         chosen = interpreter()
         if chosen and Path(chosen).resolve() != Path(sys.executable).resolve():
-            return subprocess.run(
+            return subprocess.run(  # noqa: S603  # re-execs this script under chosen interpreter
                 [chosen, str(Path(__file__).resolve()), *argv],
                 env=_foreign_env({HANDED_OVER: chosen}),
             ).returncode

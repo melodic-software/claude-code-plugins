@@ -5,3 +5,4 @@ skills/interview/context/coverage-prompt.md
 skills/interview/context/lane-terminal.md
 skills/interview/context/question-shape.md#Round 1
 skills/interview/SKILL.md#Spoke paths
+skills/interview/context/auto-detect.md

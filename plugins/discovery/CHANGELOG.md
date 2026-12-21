@@ -1,5 +1,47 @@
 # Changelog: discovery plugin
 
+## [4.4.2] - 2026-12-21
+
+### Changed
+
+- Synced shared `lib/` 4 shared Python helpers with canonical Ruff cleanups.
+
+- Synced shared helpers (`docs-fetcher-gate.mjs`, `view-builder.mjs`,
+  `view-runtime.js`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helpers (`hook-enabled.mjs`, `plugin-options.mjs`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
+- Synced shared helpers (`config-cascade.mjs`, `html-escape.mjs`,
+  `yaml-subset.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`setup-apply.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`view-settings.mjs`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
+## [4.4.1] - 2026-12-20
+
+### Changed
+
+- Reword agent descriptions from dispatch-exclusivity claims to intent wording (`Written for ...`).
+
+- Synced shared `lib/` helpers (`prerequisites.mjs`, `html-escape.mjs`, `view-builder.mjs`, `git-hooks/install.mjs`) with Windows `.bat`/`.cmd` invocation hardening, atomic skip-notice marker writes, linear HTML markup validation, and escaped git-hook job regexes.
+
+- Sync shared library modules and satisfy Ruff `PERF` rules.
+
+- Refactor shared `setup-apply.mjs` helper to options object for `max-params` compliance.
+
+### Fixed
+
+- Align shared plugin-cache install-path parsing, convention-home scanner exports, Python CLAUDE_CONFIG_DIR tilde expansion, and yaml_subset parity across vendored lib copies.
+
 ## [4.4.0] - 2026-12-20
 
 ### Changed

@@ -23,7 +23,7 @@ class Book:
 
     def open(self, account_id, owner, balance=0):
         if account_id in self._accounts:
-            raise KeyError("account exists: %s" % account_id)
+            raise KeyError(f"account exists: {account_id}")
         account = Account(account_id, owner, balance)
         self._accounts[account_id] = account
         return account

@@ -15,52 +15,60 @@ function sentences(text) {
   return text.split(/(?<=[.!?])\s+/).filter((s) => s.trim());
 }
 
+function frontmatterOffset(lines) {
+  if (lines[0]?.trim() !== "---") return 0;
+  const end = lines.findIndex((l, i) => i > 0 && l.trim() === "---");
+  return end > 0 ? end + 1 : 0;
+}
+
+function advanceFenceOrComment(line, state) {
+  if (state.fence) {
+    const close = FENCE_CLOSE.exec(line);
+    if (close && close[1][0] === state.fence[0] && close[1].length >= state.fence.length) state.fence = null;
+    return true;
+  }
+  if (state.inComment) {
+    if (line.includes("-->")) state.inComment = false;
+    return true;
+  }
+  const open = FENCE.exec(line);
+  if (open) {
+    state.fence = open[1];
+    state.ruleOpen = false;
+    return true;
+  }
+  return false;
+}
+
+function firstUniversalClaimInLine(prose, state) {
+  if (!prose.trim() || LIST_ITEM.test(prose)) state.ruleOpen = false;
+  let hit = null;
+  for (const sentence of sentences(prose.replace(LIST_ITEM, ""))) {
+    const rule = state.ruleOpen || /^\W*New\b/.test(sentence);
+    state.ruleOpen = rule && !/[.!?]\s*$/.test(sentence);
+    if (!rule && !hit) hit = QUANTIFIER.exec(sentence);
+  }
+  return hit;
+}
+
 export function findClaims(text) {
   const lines = text.split(/\r?\n/);
   const claims = [];
-  let start = 0;
-  if (lines[0]?.trim() === "---") {
-    const end = lines.findIndex((l, i) => i > 0 && l.trim() === "---");
-    if (end > 0) start = end + 1;
-  }
-  let fence = null;
-  let inComment = false;
-  let notYet = false;
-  let ruleOpen = false;
-  for (let i = start; i < lines.length; i++) {
+  const state = { fence: null, inComment: false, notYet: false, ruleOpen: false };
+  for (let i = frontmatterOffset(lines); i < lines.length; i++) {
     const line = lines[i];
-    if (fence) {
-      const close = FENCE_CLOSE.exec(line);
-      if (close && close[1][0] === fence[0] && close[1].length >= fence.length) fence = null;
-      continue;
-    }
-    if (inComment) {
-      if (line.includes("-->")) inComment = false;
-      continue;
-    }
-    const open = FENCE.exec(line);
-    if (open) {
-      fence = open[1];
-      ruleOpen = false;
-      continue;
-    }
+    if (advanceFenceOrComment(line, state)) continue;
     let prose = line.replace(/`[^`]*`/g, "``").replace(/<!--.*?-->/g, "");
     if (prose.includes("<!--")) {
       prose = prose.slice(0, prose.indexOf("<!--"));
-      inComment = true;
+      state.inComment = true;
     }
-    if (SECTION_END.test(line)) notYet = NOT_YET.test(line.trim());
-    if (notYet || /^\s*#/.test(line)) {
-      ruleOpen = false;
+    if (SECTION_END.test(line)) state.notYet = NOT_YET.test(line.trim());
+    if (state.notYet || /^\s*#/.test(line)) {
+      state.ruleOpen = false;
       continue;
     }
-    if (!prose.trim() || LIST_ITEM.test(prose)) ruleOpen = false;
-    let hit = null;
-    for (const sentence of sentences(prose.replace(LIST_ITEM, ""))) {
-      const rule = ruleOpen || /^\W*New\b/.test(sentence);
-      ruleOpen = rule && !/[.!?]\s*$/.test(sentence);
-      if (!rule && !hit) hit = QUANTIFIER.exec(sentence);
-    }
+    const hit = firstUniversalClaimInLine(prose, state);
     if (hit) claims.push({ line: i + 1, word: hit[1].toLowerCase(), text: line.trim() });
   }
   return claims;

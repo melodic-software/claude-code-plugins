@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile  # noqa: F401
 from pathlib import Path
+from typing import Any
 
 _LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
 if str(_LIB_DIR) not in sys.path:
@@ -30,8 +31,8 @@ import policy_cascade  # noqa: E402, F401
 import ranking_signals  # noqa: E402, F401
 import yaml_subset  # noqa: E402, F401
 from hygiene_lib._runtime import activate_facade, bind_facade  # noqa: E402
+from hygiene_lib.cli_handlers import build_parser as _build_parser  # noqa: E402
 from hygiene_lib.cli_handlers import (  # noqa: E402
-    build_parser as _build_parser,
     handle_catalog_command,
     handle_handoff_verify_command,
     handle_inventory_command,
@@ -98,41 +99,81 @@ def build_parser() -> argparse.ArgumentParser:
     return _build_parser(__doc__)
 
 
+def _prepare_handoff_apply(
+    args: argparse.Namespace, snapshot: dict[str, Any]
+) -> tuple[list[str], dict[str, Any] | None, Path]:
+    if not args.execute:
+        raise HygieneError("handoff-apply requires the explicit --execute flag")
+    approved = validate_handoff_paths(
+        {"version": SCHEMA_VERSION, "paths": args.path},
+        entry_map(snapshot),
+    )
+    vcs_evidence = (
+        validate_vcs_evidence(load_input_json(args.vcs_evidence), approved)
+        if args.vcs_evidence
+        else None
+    )
+    return approved, vcs_evidence, model_output_path(args.report)
+
+
+def _prepare_preview_or_apply(
+    args: argparse.Namespace, snapshot: dict[str, Any]
+) -> int | tuple[dict[str, Any], dict[str, Any], Path]:
+    plan, plan_path, inline = resolve_preview_plan(args, snapshot)
+    checked = preview(snapshot, plan)
+    if inline:
+        write_json(plan_path, plan)
+    if args.command == "preview":
+        if checked["outcome"] != "explicit-approval":
+            close_clean_runs(plan_path)
+        return emit(
+            checked,
+            _EXIT_BLOCKED_OR_UNVERIFIED if checked["outcome"] == "blocked" else 0,
+        )
+    if not args.execute:
+        raise HygieneError("apply requires the explicit --execute flag")
+    if checked["status"] != "ready-for-explicit-approval":
+        return emit(checked, _EXIT_BLOCKED_OR_UNVERIFIED)
+    if args.confirm_tier != plan.get("tier"):
+        raise HygieneError("--confirm-tier must match the plan's single tier")
+    if args.approval_token != checked["approval_token"]:
+        raise HygieneError("approval token does not match the fresh preview")
+    return plan, checked, model_output_path(args.report)
+
+
+def _dispatch_readonly_or_load_snapshot(
+    args: argparse.Namespace,
+) -> int | dict[str, Any]:
+    if sys.version_info < MIN_PYTHON:
+        floor = ".".join(str(part) for part in MIN_PYTHON)
+        raise HygieneError(f"disk-hygiene requires Python {floor} or newer")
+    if args.command != "inventory":
+        close_clean_runs()
+    if args.command == "scan":
+        return handle_scan_command(args)
+    if args.command == "inventory":
+        return handle_inventory_command(args)
+    snapshot = load_input_json(args.snapshot)
+    if args.command == "catalog":
+        return handle_catalog_command(args, snapshot)
+    if args.command == "handoff-verify":
+        return handle_handoff_verify_command(args, snapshot)
+    return snapshot
+
+
 def main(argv: list[str] | None = None) -> int:
     global DATA_ROOT_OVERRIDE
     args = build_parser().parse_args(argv)
     DATA_ROOT_OVERRIDE = args.data_root
     try:
         with activate_facade(globals()):
-            if sys.version_info < MIN_PYTHON:
-                floor = ".".join(str(part) for part in MIN_PYTHON)
-                raise HygieneError(f"disk-hygiene requires Python {floor} or newer")
-            if args.command != "inventory":
-                close_clean_runs()
-            if args.command == "scan":
-                return handle_scan_command(args)
-            if args.command == "inventory":
-                return handle_inventory_command(args)
-            snapshot = load_input_json(args.snapshot)
-            if args.command == "catalog":
-                return handle_catalog_command(args, snapshot)
-            if args.command == "handoff-verify":
-                return handle_handoff_verify_command(args, snapshot)
+            snapshot = _dispatch_readonly_or_load_snapshot(args)
+            if isinstance(snapshot, int):
+                return snapshot
             if args.command == "handoff-apply":
-                if not args.execute:
-                    raise HygieneError(
-                        "handoff-apply requires the explicit --execute flag"
-                    )
-                approved = validate_handoff_paths(
-                    {"version": SCHEMA_VERSION, "paths": args.path},
-                    entry_map(snapshot),
+                approved, vcs_evidence, report_path = _prepare_handoff_apply(
+                    args, snapshot
                 )
-                vcs_evidence = (
-                    validate_vcs_evidence(load_input_json(args.vcs_evidence), approved)
-                    if args.vcs_evidence
-                    else None
-                )
-                report_path = model_output_path(args.report)
                 report = handoff_apply(snapshot, approved, args.tier, vcs_evidence)
                 write_json(report_path, report)
                 close_clean_runs(report_path)
@@ -142,28 +183,10 @@ def main(argv: list[str] | None = None) -> int:
                         report["status"], _EXIT_BLOCKED_OR_UNVERIFIED
                     ),
                 )
-            plan, plan_path, inline = resolve_preview_plan(args, snapshot)
-            checked = preview(snapshot, plan)
-            if inline:
-                write_json(plan_path, plan)
-            if args.command == "preview":
-                if checked["outcome"] != "explicit-approval":
-                    close_clean_runs(plan_path)
-                return emit(
-                    checked,
-                    _EXIT_BLOCKED_OR_UNVERIFIED
-                    if checked["outcome"] == "blocked"
-                    else 0,
-                )
-            if not args.execute:
-                raise HygieneError("apply requires the explicit --execute flag")
-            if checked["status"] != "ready-for-explicit-approval":
-                return emit(checked, _EXIT_BLOCKED_OR_UNVERIFIED)
-            if args.confirm_tier != plan.get("tier"):
-                raise HygieneError("--confirm-tier must match the plan's single tier")
-            if args.approval_token != checked["approval_token"]:
-                raise HygieneError("approval token does not match the fresh preview")
-            report_path = model_output_path(args.report)
+            prepared = _prepare_preview_or_apply(args, snapshot)
+            if isinstance(prepared, int):
+                return prepared
+            plan, checked, report_path = prepared
             report = apply_plan(snapshot, plan, checked)
             write_json(report_path, report)
             close_clean_runs(report_path)

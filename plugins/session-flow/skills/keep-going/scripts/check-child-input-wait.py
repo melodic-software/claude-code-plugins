@@ -33,8 +33,9 @@ Windows lists the tree through PowerShell and answers "unknown" throughout.
 from __future__ import annotations
 
 import json
-import os
+import pathlib
 import platform
+import shutil
 import subprocess
 import sys
 
@@ -51,21 +52,22 @@ TTY_READ_WCHAN = "n_tty_read"
 
 def _linux_table() -> dict[int, tuple[int, str]]:
     table = {}
-    for name in os.listdir("/proc"):
+    for entry in pathlib.Path("/proc").iterdir():
+        name = entry.name
         if not name.isdigit():
             continue
         try:
-            with open(f"/proc/{name}/stat", "rb") as fh:
+            with pathlib.Path(f"/proc/{name}/stat").open("rb") as fh:
                 stat = fh.read().decode("utf-8", "replace")
             ppid = int(stat.rsplit(")", 1)[1].split()[1])
-            with open(f"/proc/{name}/cmdline", "rb") as fh:
+            with pathlib.Path(f"/proc/{name}/cmdline").open("rb") as fh:
                 raw = fh.read()
         except (OSError, ValueError, IndexError):
             continue
         cmd = raw.replace(b"\0", b" ").decode("utf-8", "replace").strip()
         if not cmd:
             try:
-                with open(f"/proc/{name}/comm", "rb") as fh:
+                with pathlib.Path(f"/proc/{name}/comm").open("rb") as fh:
                     cmd = f"[{fh.read().decode('utf-8', 'replace').strip()}]"
             except OSError:
                 continue
@@ -75,7 +77,7 @@ def _linux_table() -> dict[int, tuple[int, str]]:
 
 def _linux_verdict(pid: int) -> str:
     try:
-        with open(f"/proc/{pid}/stat", "rb") as fh:
+        with pathlib.Path(f"/proc/{pid}/stat").open("rb") as fh:
             state = fh.read().decode("utf-8", "replace").rsplit(")", 1)[1].split()[0]
     except (OSError, IndexError):
         return "unknown"
@@ -84,7 +86,7 @@ def _linux_verdict(pid: int) -> str:
     machine = platform.machine().lower()
     want = READ_SYSCALL.get(machine)
     try:
-        with open(f"/proc/{pid}/syscall", "r", encoding="utf-8") as fh:
+        with pathlib.Path(f"/proc/{pid}/syscall").open("r", encoding="utf-8") as fh:
             parts = fh.read().split()
     except OSError:
         parts = []
@@ -100,7 +102,7 @@ def _linux_verdict(pid: int) -> str:
             return "yes"
         return "no" if nr in NO_INPUT_SYSCALLS.get(machine, ()) else "unknown"
     try:
-        with open(f"/proc/{pid}/wchan", "r", encoding="utf-8") as fh:
+        with pathlib.Path(f"/proc/{pid}/wchan").open("r", encoding="utf-8") as fh:
             wchan = fh.read().strip()
     except OSError:
         return "unknown"
@@ -110,14 +112,17 @@ def _linux_verdict(pid: int) -> str:
 def _linux_stdin(pid: int) -> str | None:
     """Where fd 0 points (a tty, a pipe, /dev/null), or None when unreadable."""
     try:
-        return os.readlink(f"/proc/{pid}/fd/0")
+        return str(pathlib.Path(f"/proc/{pid}/fd/0").readlink())
     except OSError:
         return None
 
 
 def _ps_table() -> tuple[dict[int, tuple[int, str]], dict[int, str]]:
-    out = subprocess.run(
-        ["ps", "-axo", "pid=,ppid=,stat=,command="],
+    ps_bin = shutil.which("ps")
+    if ps_bin is None:
+        raise FileNotFoundError("ps not found on PATH")
+    out = subprocess.run(  # noqa: S603 -- runs resolved ps with fixed argv
+        [ps_bin, "-axo", "pid=,ppid=,stat=,command="],
         capture_output=True,
         text=True,
         check=True,
@@ -138,8 +143,11 @@ def _windows_table() -> dict[int, tuple[int, str]]:
         "Get-CimInstance Win32_Process | "
         "Select-Object ProcessId,ParentProcessId,CommandLine,Name | ConvertTo-Json -Compress"
     )
-    out = subprocess.run(
-        ["powershell", "-NoProfile", "-Command", script],
+    ps_bin = shutil.which("powershell")
+    if ps_bin is None:
+        raise FileNotFoundError("powershell not found on PATH")
+    out = subprocess.run(  # noqa: S603 -- runs resolved powershell with fixed read-only script
+        [ps_bin, "-NoProfile", "-Command", script],
         capture_output=True,
         text=True,
         check=True,

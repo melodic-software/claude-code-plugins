@@ -25,7 +25,7 @@ degraded context **before** quality slips, instead of guessing. Four parts:
   mods are off: it writes an evidence-degraded marker next to the session's snapshot, and the
   module reports it beside the zone, which still reports room only. Its row carries a 60-second timeout. The module is the only source of
   zone lines. No part of the plugin denies a tool call.
-- **Reader contract** (`reference/reader-contract.md`), the authoritative consumer contract: the
+- **Reader contract** (`reference/reader-contract.md` and `reference/reader-contract-semantics.md`), the authoritative consumer contract: the
   snapshot path pattern, file shape, the `valid_until` freshness rule, fail-open capability detection,
   the zones.json shape, session-id discovery via `${CLAUDE_SESSION_ID}`, and the
   zone-is-not-a-compaction-indicator rule. Its companion
@@ -93,7 +93,7 @@ A visible count can lead a model to stop or trim its work early
 ([Prompting Claude Fable 5: rare cases of context-budget concern](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5#rare-cases-of-context-budget-concern));
 with auto-compaction off or unknown, or a window size alone, the line is left out, and the
 operator-mode offer the person sends never carries it. A configured action's sentence
-(`zones.json` `actions` and `thresholds`, see the [reader contract](reference/reader-contract.md))
+(`zones.json` `actions` and `thresholds`, see the [reader contract](reference/reader-contract-semantics.md#zones-machine-scope-tuning-optional))
 appears at its crossing, never before. Subagents get no line. Each line sent to Claude is also written as sent to the debug log
 (`claude --debug`).
 
@@ -244,7 +244,7 @@ beside `context_window`:
   the key is missing. The reader needs no staleness number of its own.
 - With no file, show no zone signal. With a stale one, show the zone as `unknown`, or, for a
   status line, optionally band the payload's tokens against the stale snapshot's published token
-  edges (see the [reader contract's consumers](reference/reader-contract.md#consumers)). Never
+  edges (see the [reader contract's consumers](reference/reader-contract-semantics.md#consumers)). Never
   substitute numbers of your own.
 
 The [reader contract's snapshot example](reference/reader-contract.md#snapshot-file-shape) shows
@@ -285,7 +285,7 @@ its event through unchanged.
   (before the first response, or whenever Claude Code reports no figure) or a reading neither shape can use. Consumers take their conservative path on
   data they cannot trust, never a fabricated zone. The shipped bands are declared judgment
   defaults. `zones.json` is the tuning path.
-  [The reader contract](reference/reader-contract.md#zone-is-not-a-compaction-indicator) records
+  [The reader contract](reference/reader-contract-semantics.md#zone-is-not-a-compaction-indicator) records
   how the default auto-compact thresholds relate to the bands. **Pointer**: when deciding what those defaults
   are, fetch
   [model config: default auto-compact thresholds](https://code.claude.com/docs/en/model-config#default-auto-compact-thresholds)
@@ -413,7 +413,7 @@ Settings outside `userConfig`:
 
 | Setting | Where | Default | What it controls |
 |---|---|---|---|
-| Zone bands | `~/.claude/context-usage/zones.json` `light_max_used_percentage`, `moderate_max_used_percentage`, `token_bands` (see the [reader contract](reference/reader-contract.md#zones-machine-scope-tuning-optional)) | `hooks/zone-defaults.ts` | Where each zone starts. |
+| Zone bands | `~/.claude/context-usage/zones.json` `light_max_used_percentage`, `moderate_max_used_percentage`, `token_bands` (see the [reader contract](reference/reader-contract-semantics.md#zones-machine-scope-tuning-optional)) | `hooks/zone-defaults.ts` | Where each zone starts. |
 | `approach_margin` | `zones.json` | `hooks/zone-defaults.ts` | How early the approach line comes, in points; 0 turns approach lines off. |
 | `staleness_seconds` | `zones.json` | `hooks/zone-defaults.ts` | How long each published snapshot stays fresh, 60 seconds up to the cap in `hooks/zone-defaults.ts`. |
 | `actions`, `thresholds` | `zones.json` | none | An extra sentence at a zone, and extra boundaries. |
@@ -447,7 +447,7 @@ value of the wrong type, is Claude Code's to handle before the module sees it.
 
 Per-zone actions, their wording, the approach margin and extra thresholds live in
 `~/.claude/context-usage/zones.json` beside the bands (shape in the
-[reader contract](reference/reader-contract.md)). The snapshot path is fixed, and staleness is
+[reader contract](reference/reader-contract-semantics.md#zones-machine-scope-tuning-optional)). The snapshot path is fixed, and staleness is
 the writer's: each snapshot carries `valid_until`, so readers hold no staleness number and it is
 not reader-configurable. Band numbers are the one tunable, via
 `~/.claude/context-usage/zones.json` (shape in the reader contract); the module publishes the

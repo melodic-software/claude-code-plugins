@@ -10,11 +10,14 @@ Prints one line per run (order of first touches, repeated files with counts), th
 per skill invoked, how many runs touched each bundled file. Exit 0.
 """
 
+from __future__ import annotations
+
 import json
 import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
+from typing import Any
 
 EVALS = Path(__file__).resolve().parent.parent
 BUNDLED = [
@@ -35,46 +38,61 @@ PAT = re.compile(
 )
 
 
-def touches(run_dir):
-    seq = []
+def _parse_json_line(line: str) -> dict[str, Any] | None:
+    try:
+        parsed = json.loads(line)
+    except ValueError:
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+def _turn_touches(
+    turn: int, events: list[dict[str, Any]]
+) -> list[tuple[int, str, str]]:
+    denied: set[object] = {
+        d.get("tool_use_id")
+        for e in events
+        if e.get("type") == "result"
+        for d in e.get("permission_denials") or []
+    }
+    seq: list[tuple[int, str, str]] = []
+    for e in events:
+        if e.get("type") != "assistant":
+            continue
+        for b in e.get("message", {}).get("content", []) or []:
+            if (
+                not isinstance(b, dict)
+                or b.get("type") != "tool_use"
+                or b.get("id") in denied
+            ):
+                continue
+            inp: dict[str, Any] = b.get("input", {}) or {}
+            if b.get("name") == "Read":
+                m = PAT.search(str(inp.get("file_path", "")))
+                if m:
+                    seq.append((turn, "Read", m.group(1)))
+            elif b.get("name") == "Bash":
+                seq.extend(
+                    (turn, "Bash", m.group(1))
+                    for m in PAT.finditer(str(inp.get("command", "")))
+                )
+            elif b.get("name") == "Skill":
+                seq.append((turn, "Skill", str(inp.get("skill", ""))))
+    return seq
+
+
+def touches(run_dir: Path) -> list[tuple[int, str, str]]:
+    seq: list[tuple[int, str, str]] = []
     for n in (1, 2):
         p = run_dir / f"turn{n}.jsonl"
         if not p.exists():
             continue
-        events = []
-        for line in p.read_text(encoding="utf-8").splitlines():
-            try:
-                events.append(json.loads(line))
-            except ValueError:
-                continue
-        denied = {
-            d.get("tool_use_id")
-            for e in events
-            if e.get("type") == "result"
-            for d in e.get("permission_denials") or []
-        }
-        for e in events:
-            if e.get("type") != "assistant":
-                continue
-            for b in e.get("message", {}).get("content", []) or []:
-                if (
-                    not isinstance(b, dict)
-                    or b.get("type") != "tool_use"
-                    or b.get("id") in denied
-                ):
-                    continue
-                inp = b.get("input", {}) or {}
-                if b.get("name") == "Read":
-                    m = PAT.search(str(inp.get("file_path", "")))
-                    if m:
-                        seq.append((n, "Read", m.group(1)))
-                elif b.get("name") == "Bash":
-                    seq.extend(
-                        (n, "Bash", m.group(1))
-                        for m in PAT.finditer(str(inp.get("command", "")))
-                    )
-                elif b.get("name") == "Skill":
-                    seq.append((n, "Skill", str(inp.get("skill", ""))))
+        events: list[dict[str, Any]] = [
+            ev
+            for line in p.read_text(encoding="utf-8").splitlines()
+            if (ev := _parse_json_line(line)) is not None
+        ]
+        seq.extend(_turn_touches(n, events))
     return seq
 
 

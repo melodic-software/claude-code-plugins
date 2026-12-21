@@ -10,7 +10,7 @@ import sys
 import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, ClassVar
 from unittest import mock
 
 _TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
@@ -504,7 +504,13 @@ class EveryConfigFieldHasOneDeclarationRow(unittest.TestCase):
     """`CONFIG_FIELDS` declares each `PipelineConfig` field once; the read,
     the stricter-of combine and the cache check all follow from its row."""
 
-    NOT_READ = {"base_sha", "error", "notes", "loop_merge", "head_check_inputs"}
+    NOT_READ: ClassVar[dict[str, Any]] = {
+        "base_sha",
+        "error",
+        "notes",
+        "loop_merge",
+        "head_check_inputs",
+    }
 
     def read_every_setting(self) -> policy_models.PipelineConfig:
         files = {policy_types.CONFIG_PATH: EVERY_SETTING, TEAM_YAML: SOURCE_CONTROL}

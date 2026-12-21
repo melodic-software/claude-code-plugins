@@ -67,7 +67,7 @@ still costs. For a field report with a recording, follow the diagnosis ladder be
 See [diagnose](../../reference/techniques.md#e-diagnose).
 
 To name a candidate's mechanism, find the row of the profile-to-family table in
-[optimization patterns](../../reference/techniques.md#f-optimization-patterns-latency-catalog) that
+[optimization patterns](../../reference/techniques-optimize-and-ship.md#f-optimization-patterns-latency-catalog) that
 the evidence matches; a mechanism with no matching row is not named. A deletion candidate is the
 exception: it comes from reading the path's callers, so it ranks E3 until a measurement covers it.
 

@@ -230,7 +230,7 @@ class ResolveTests(unittest.TestCase):
             local = pathlib.Path(tmp, rc.YAML_CONFIG_PATH)
             local.parent.mkdir(parents=True)
             local.write_text("babysit_merge_method: merge\n", encoding="utf-8")
-            cwd = os.getcwd()
+            cwd = str(pathlib.Path.cwd())
             os.chdir(tmp)
             try:
                 eff, _ = _resolve("o/r", {}, gh)
@@ -306,6 +306,7 @@ class ResolveTests(unittest.TestCase):
 
     def test_runner_exception_is_an_error(self) -> None:
         def boom(args: list[str]) -> subprocess.CompletedProcess[str]:
+            _ = args
             raise RuntimeError("gh timed out")
 
         with self.assertRaises(rc.RepoConfigError):
@@ -427,7 +428,7 @@ class PolicyYamlTests(unittest.TestCase):
     def test_a_rejected_yaml_is_an_error(self) -> None:
         gh = self.fake(yaml="babysit_merge_method: squash\n")
         with self.assertRaises(rc.RepoConfigError):
-            rc.resolve("o/r", {}, yaml_values=lambda text, keys: None)
+            rc.resolve("o/r", {}, yaml_values=lambda _text, _keys: None)
         self.assertEqual(gh.calls, [YAML_CALL])
 
     def test_an_invalid_yaml_value_is_an_error(self) -> None:
@@ -521,7 +522,7 @@ class LoopKeyTests(unittest.TestCase):
     def test_a_rejected_yaml_raises(self) -> None:
         gh = self.fake(yaml="babysit_loop_merge: c2-mechanical\n")
         with self.assertRaises(rc.RepoConfigError):
-            rc.resolve_loop_keys("o/r", yaml_values=lambda text, keys: None)
+            rc.resolve_loop_keys("o/r", yaml_values=lambda _text, _keys: None)
         self.assertEqual(gh.calls, [YAML_CALL])
 
     def test_an_invalid_value_raises(self) -> None:

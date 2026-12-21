@@ -232,7 +232,7 @@ class AdminMixin:
         self._wrote(pid, "pair", now)
         return {"code": code, "expiresIn": PAIR_SECONDS}
 
-    def redeem_pairing(self, pid, body, *, address=""):
+    def redeem_pairing(self, _pid, body, *, address=""):
         """POST /api/owner/pair/redeem: exchange pairing code for a paired owner device token."""
         body = _body(body)
         code = (

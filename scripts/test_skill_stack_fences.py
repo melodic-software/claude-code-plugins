@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -24,7 +25,10 @@ class SkillStackFencesTest(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.repo = Path(self._tmp.name) / "repo"
         self.repo.mkdir()
-        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        git_bin = shutil.which("git") or "git"
+        subprocess.run(  # noqa: S603  # test invokes git init on temp repo
+            [git_bin, "init", "-q", str(self.repo)], check=True
+        )
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
@@ -35,10 +39,13 @@ class SkillStackFencesTest(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
 
     def stage(self) -> None:
-        subprocess.run(["git", "-C", str(self.repo), "add", "-A"], check=True)
+        git_bin = shutil.which("git") or "git"
+        subprocess.run(  # noqa: S603  # test invokes git add on temp repo
+            [git_bin, "-C", str(self.repo), "add", "-A"], check=True
+        )
 
     def run_counter(self, cwd: Path | None = None) -> subprocess.CompletedProcess:
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603  # test invokes local skill-stack-fences.py
             [sys.executable, str(SCRIPT)],
             cwd=cwd or self.repo,
             capture_output=True,

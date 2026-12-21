@@ -270,7 +270,8 @@ def _report_from_text(
             entries,
         )
     effective = values.pop()
-    assert effective is not None
+    if effective is None:
+        raise RuntimeError("expected a resolved boolean toggle value")
     return _report(
         _ProbeReport(
             effective=effective,
@@ -437,7 +438,7 @@ def probe_effective(
         if managed_report is not None:
             return managed_report
     if settings_path is None:
-        return _unconfigured("No trusted user settings path resolved", Path(""), [])
+        return _unconfigured("No trusted user settings path resolved", Path(), [])
     return probe(settings_path, plugin_id)
 
 

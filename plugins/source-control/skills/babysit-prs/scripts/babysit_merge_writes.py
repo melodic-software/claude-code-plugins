@@ -400,8 +400,14 @@ def request_dependabot_rebase(
             inputs_read["rebase"] = why
             return hold, why
         proc = bm.gh_capture(
-            ["api", "-X", "POST", f"repos/{repo}/issues/{number}/comments"]
-            + ["-f", f"body={body}"]
+            [
+                "api",
+                "-X",
+                "POST",
+                f"repos/{repo}/issues/{number}/comments",
+                "-f",
+                f"body={body}",
+            ]
         )
     except (RuntimeError, ValueError, OSError) as exc:
         inputs_read["rebase"] = f"error: {exc}"[:500]

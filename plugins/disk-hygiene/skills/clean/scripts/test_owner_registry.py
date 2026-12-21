@@ -12,6 +12,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import ExitStack, redirect_stdout
@@ -20,6 +21,11 @@ from typing import Any
 from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parent
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+import inventory_classifiers  # noqa: E402  # script dir added above for unittest discovery
+
 ENGINE_PATH = SCRIPTS / "hygiene.py"
 _spec = importlib.util.spec_from_file_location("hygiene", ENGINE_PATH)
 assert _spec and _spec.loader
@@ -51,6 +57,42 @@ JSON_TYPES = {
 }
 
 
+def _validate_list(value: list[Any], schema: dict[str, Any], where: str) -> list[str]:
+    errors: list[str] = []
+    if len(value) < schema.get("minItems", 0):
+        errors.append(f"{where}: fewer than {schema['minItems']} items")
+    if schema.get("uniqueItems") and len({json.dumps(v) for v in value}) != len(value):
+        errors.append(f"{where}: items not unique")
+    for index, item in enumerate(value):
+        errors += validate(item, schema.get("items", {}), f"{where}[{index}]")
+    return errors
+
+
+def _validate_dict(
+    value: dict[str, Any], schema: dict[str, Any], where: str
+) -> list[str]:
+    errors: list[str] = []
+    if len(value) < schema.get("minProperties", 0):
+        errors.append(f"{where}: fewer than {schema['minProperties']} properties")
+    errors.extend(
+        f"{where}: missing {key!r}"
+        for key in schema.get("required", [])
+        if key not in value
+    )
+    properties = schema.get("properties", {})
+    extra = schema.get("additionalProperties", True)
+    for key, item in value.items():
+        if "propertyNames" in schema:
+            errors += validate(key, schema["propertyNames"], f"{where}.<{key}>")
+        if key in properties:
+            errors += validate(item, properties[key], f"{where}.{key}")
+        elif extra is False:
+            errors.append(f"{where}: unexpected {key!r}")
+        elif isinstance(extra, dict):
+            errors += validate(item, extra, f"{where}.{key}")
+    return errors
+
+
 def validate(value: Any, schema: dict[str, Any], where: str = "$") -> list[str]:
     """Check the JSON Schema keywords the registry schema uses; return errors."""
     errors: list[str] = []
@@ -67,31 +109,9 @@ def validate(value: Any, schema: dict[str, Any], where: str = "$") -> list[str]:
     if isinstance(value, str) and not re.search(schema.get("pattern", ""), value):
         errors.append(f"{where}: does not match {schema['pattern']}")
     if isinstance(value, list):
-        if len(value) < schema.get("minItems", 0):
-            errors.append(f"{where}: fewer than {schema['minItems']} items")
-        if schema.get("uniqueItems") and len({json.dumps(v) for v in value}) != len(
-            value
-        ):
-            errors.append(f"{where}: items not unique")
-        for index, item in enumerate(value):
-            errors += validate(item, schema.get("items", {}), f"{where}[{index}]")
+        errors += _validate_list(value, schema, where)
     if isinstance(value, dict):
-        if len(value) < schema.get("minProperties", 0):
-            errors.append(f"{where}: fewer than {schema['minProperties']} properties")
-        for key in schema.get("required", []):
-            if key not in value:
-                errors.append(f"{where}: missing {key!r}")
-        properties = schema.get("properties", {})
-        extra = schema.get("additionalProperties", True)
-        for key, item in value.items():
-            if "propertyNames" in schema:
-                errors += validate(key, schema["propertyNames"], f"{where}.<{key}>")
-            if key in properties:
-                errors += validate(item, properties[key], f"{where}.{key}")
-            elif extra is False:
-                errors.append(f"{where}: unexpected {key!r}")
-            elif isinstance(extra, dict):
-                errors += validate(item, extra, f"{where}.{key}")
+        errors += _validate_dict(value, schema, where)
     return errors
 
 
@@ -781,6 +801,42 @@ class BaselinePolicyUnchangedTest(unittest.TestCase):
         self.assertEqual(["baseline"], with_registry["policy_sources"])
         for key in ("protected_exact_names", "protected_name_globs", "hints"):
             self.assertEqual(POLICY[key], with_registry[key], key)
+
+
+class SupersededVersionCyclicSymlinkTest(unittest.TestCase):
+    def test_cyclic_launcher_symlink_does_not_abort_classification(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            home = root / "home"
+            launcher_dir = home / ".local" / "bin"
+            launcher_dir.mkdir(parents=True)
+            versions_dir = home / "tool" / "versions"
+            old_ver = versions_dir / "1.0.0"
+            new_ver = versions_dir / "2.0.0"
+            old_ver.mkdir(parents=True)
+            new_ver.mkdir(parents=True)
+
+            (launcher_dir / "loop").symlink_to("loop")
+            active_link = launcher_dir / "tool"
+            active_link.symlink_to(old_ver)
+
+            classifier = inventory_classifiers.SupersededVersionClassifier()
+            ctx = inventory_classifiers.WalkContext(
+                target=versions_dir,
+                home=home,
+                tmp_dir=root / "tmp",
+                claude_dir=None,
+                now=0.0,
+                liveness=inventory_classifiers.InMemoryLivenessAdapter(),
+            )
+            classifier.prepare(ctx)
+            classified = classifier.classify_parent(versions_dir)
+
+            self.assertEqual(classified[str(old_ver)].disposition, "KEEP")
+            self.assertEqual(
+                classified[str(old_ver)].evidence, {"symlink": str(active_link)}
+            )
+            self.assertEqual(classified[str(new_ver)].disposition, "KEEP")
 
 
 if __name__ == "__main__":

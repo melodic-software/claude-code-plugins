@@ -45,9 +45,10 @@ import contextlib
 import json
 import os
 import re
+from collections.abc import Mapping
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Mapping, NamedTuple, TextIO
+from typing import Any, NamedTuple, TextIO
 
 SCHEMA_VERSION = "1.0"
 
@@ -128,12 +129,12 @@ def _redact_secrets(text: str) -> str:
 
 _KEY_RUNNING_TO_CUT = re.compile(r"-----BEGIN[^-]+PRIVATE KEY-----.*\Z", re.DOTALL)
 _JWT_RUNNING_TO_CUT = re.compile(r"(?:ghs_(?:[0-9]+_)?)?eyJ")
-_TOKEN_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.+/=-"
+_SAFE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.+/=-"
 
 
 def _redact_cut_tail(text: str) -> str:
     text = _KEY_RUNNING_TO_CUT.sub(REDACTED, text)
-    run_start = len(text.rstrip(_TOKEN_CHARS))
+    run_start = len(text.rstrip(_SAFE_CHARS))
     jwt = _JWT_RUNNING_TO_CUT.search(text, run_start)
     return text[: jwt.start()] + REDACTED if jwt else text
 
@@ -196,7 +197,7 @@ def log_path(data_root: str) -> Path:
 
 def _restrict_mode(path: Path, mode: int) -> None:
     with contextlib.suppress(OSError, NotImplementedError):
-        os.chmod(path, mode)
+        path.chmod(mode)
 
 
 def _ensure_log_dir(directory: Path) -> None:
@@ -217,13 +218,13 @@ def _open_append(path: Path) -> TextIO:
 def _rotate(path: Path) -> None:
     """Retire the live file to the single previous generation.
 
-    `os.replace` is atomic and overwrites, so the generation before last is what
+    `Path.replace` is atomic and overwrites, so the generation before last is what
     the bound discards. A failure here leaves the live file in place: the next
     append then exceeds `MAX_BYTES` by one more line and retries the rotation,
     which is the safe direction (a file slightly over the bound, never a lost
     record and never a raised exception).
     """
-    os.replace(path, path.parent / ROTATED_FILENAME)
+    path.replace(path.parent / ROTATED_FILENAME)
 
 
 def record(data_root: str | None, **fields: Any) -> bool:
@@ -258,5 +259,5 @@ def record(data_root: str | None, **fields: Any) -> bool:
         if size >= MAX_BYTES:
             _rotate(path)
         return True
-    except BaseException:  # noqa: BLE001 - an audit write never changes a verdict
+    except BaseException:
         return False

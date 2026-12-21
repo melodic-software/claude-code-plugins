@@ -3,6 +3,41 @@
 All notable changes to the `explainer-video` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.1] - 2026-12-21
+
+### Changed
+
+- Bump `playwright` pin to `1.66.1` in lockstep with `lib/media-render`.
+
+- Synced shared `lib/` 9 shared Python helpers with canonical Ruff cleanups.
+
+- Synced shared helpers (`exec-bash.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
+## [4.0.0] - 2026-12-20
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 2/2).
+
+- Synced shared `lib/` helpers (`prerequisites.mjs`, `html-escape.mjs`, `view-builder.mjs`, `git-hooks/install.mjs`) with Windows `.bat`/`.cmd` invocation hardening, atomic skip-notice marker writes, linear HTML markup validation, and escaped git-hook job regexes.
+
+- Standardize `/explainer-video:produce` on the Playwright HTML/SVG + `ffmpeg` 4K stills renderer (`scripts/stills.py`) for both topic and `storyboard.json` inputs, installing `playwright` and `greenlet` from hash-checked wheels only on Python 3.12 or later.
+
+- Sync Ruff B (flake8-bugbear) fixes from
+  `lib/media-render/media_timeline.py` and plugin scripts.
+
+### Removed
+
+- **Breaking:** retire the ManimCE renderer (`manim[typst]==0.21.0`, `scripts/render.py`, `scripts/narration.py`, `scripts/fixtures/defects.py`, `skills/produce/examples/pythagoras.*`, and the `explainer-manim` encode profile) and drop its 38 transitive dependencies and C/Cairo/Pango source-build exceptions.
+
+### Fixed
+
+- Align shared plugin-cache install-path parsing, convention-home scanner exports, Python CLAUDE_CONFIG_DIR tilde expansion, and yaml_subset parity across vendored lib copies.
+
 ## [3.0.12] - 2026-12-20
 
 ### Changed

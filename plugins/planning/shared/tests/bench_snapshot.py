@@ -19,11 +19,13 @@ import threading
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from support import call  # noqa: E402  (sys.path is set just above)
+_HERE = Path(__file__).resolve().parent
+for _p in (str(_HERE), str(_HERE.parent)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 import server  # noqa: E402
+from support import call  # noqa: E402  (sys.path is set just above)
 
 PEOPLE = 20
 MESSAGES = 500

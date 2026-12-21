@@ -285,7 +285,7 @@ Next Event       x=1600    row: Domain Events
 
 - Place at x=-800, y=-600 (top-left, out of the main flow)
 - **Frame size formula:** `width=500, height = (sticky_count * 200) + 200`: 200px per sticky (the legend stack spacing below), plus 200px of padding
-- Big Picture legend (up to 12 types by Problems & Opportunities, per the simulation skill's `reference/agentic-simulation.md` "Legend completeness requirements"; size it once for the final count, since the frame is never resized): `500w x 2600h`
+- Big Picture legend (up to 12 types by Problems & Opportunities, per the simulation skill's `reference/board-orchestration.md` "Legend completeness requirements"; size it once for the final count, since the frame is never resized): `500w x 2600h`
 - Process Modeling legend (7 types): `500w x 1600h`
 - Design-Level legend (8+ types): `500w x 1800h`
 - Legend stickies inside: stack vertically with 200px spacing, starting at the frame's top y + 100px offset
@@ -308,7 +308,7 @@ Next Event       x=1600    row: Domain Events
 
 ## Agentic Integration
 
-In a simulated session (the simulation skill's `reference/agentic-simulation.md`), persona agents
+In a simulated session (the simulation skill's `reference/board-orchestration.md`), persona agents
 read the board and return their stickies as data; the facilitator alone writes them here.
 
 1. **Board**: `create_board`, or a board URL the run was given

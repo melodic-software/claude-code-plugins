@@ -56,7 +56,7 @@ MAX_TOGGLES = 2
 CONVERT_WINDOW = timedelta(minutes=10)
 CONVERT_SKEW = timedelta(minutes=1)
 SPENT_ENV = "BABYSIT_WHOLE_REVIEW_SPENT"
-JOB_TOKEN_ENV = "BABYSIT_VERIFY_GH_TOKEN"
+JOB_TOKEN_ENV = "BABYSIT_VERIFY_GH_TOKEN"  # noqa: S105 -- environment variable name, not a secret
 MAX_RUNNING_JOBS = 35
 MIN_SHARE = 0.3
 READY_TRIES = 3
@@ -318,7 +318,7 @@ def toggle(
     merge-hold labels among them (`merge_policy.merge_hold_labels` over
     `holds`, the tracker binding's), are read just before, so a person's
     draft or hold set since the caller's listing is never undone."""
-    import babysit_merge_policy as merge_policy  # noqa: PLC0415 - import cycle
+    import babysit_merge_policy as merge_policy
 
     held = _held(node_id, human_gated, merge_policy.merge_hold_labels(holds))
     if held is not None:

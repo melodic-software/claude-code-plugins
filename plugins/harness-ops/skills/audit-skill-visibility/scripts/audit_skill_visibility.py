@@ -386,12 +386,34 @@ def parse_command_frontmatter(text: str) -> dict:
     }
 
 
+def _norm_path(path: Path) -> Path:
+    """Lexically normalize `..` and `.` segments without resolving symlinks."""
+    parts: list[str] = []
+    anchor = path.anchor
+    for part in path.parts[1:] if anchor else path.parts:
+        if part in ("", "."):
+            continue
+        if part == ".." and parts and parts[-1] != "..":
+            parts.pop()
+        elif part == ".." and anchor:
+            continue
+        else:
+            parts.append(part)
+    return Path(anchor, *parts) if anchor else Path(*parts)
+
+
+def _abs_path(path: str | Path) -> Path:
+    p = Path(path)
+    return _norm_path(p if p.is_absolute() else Path.cwd() / p)
+
+
 def collect_fleet(plugins_root: str) -> list[dict]:
     entries: list[dict] = []
-    if not os.path.isdir(plugins_root):
+    root = Path(plugins_root)
+    if not root.is_dir():
         return entries
-    for plugin in sorted(os.listdir(plugins_root)):
-        entries += collect_fleet_at(os.path.join(plugins_root, plugin), plugin)
+    for child in sorted(root.iterdir(), key=lambda p: p.name):
+        entries += collect_fleet_at(str(child), child.name)
     return entries
 
 
@@ -438,7 +460,7 @@ def collect_fleet_at(
 
 def _read_text(path: str) -> str | None:
     try:
-        with open(path, encoding="utf-8") as handle:
+        with Path(path).open(encoding="utf-8") as handle:
             return handle.read()
     except OSError:
         return None
@@ -457,28 +479,34 @@ def _plugin_listing_files(plugin_root: str) -> list[tuple[str, str, str, dict]]:
     beside its skills, each charged like a skill, so all three are counted.
     """
     found: list[tuple[str, str, str, dict]] = []
-    skills_dir = os.path.join(plugin_root, "skills")
-    if os.path.isdir(skills_dir):
-        for leaf in sorted(os.listdir(skills_dir)):
-            path = os.path.join(skills_dir, leaf, "SKILL.md")
-            if os.path.isfile(path):
-                found.append(("skill", leaf, path, _read_frontmatter(path)))
-    commands_dir = os.path.join(plugin_root, "commands")
-    if os.path.isdir(commands_dir):
-        for name in sorted(os.listdir(commands_dir)):
-            path = os.path.join(commands_dir, name)
-            if name.endswith(".md") and os.path.isfile(path):
-                frontmatter = _read_frontmatter(path, parse_command_frontmatter)
-                found.append(("command", name[: -len(".md")], path, frontmatter))
-    workflows_dir = os.path.join(plugin_root, "workflows")
-    if os.path.isdir(workflows_dir):
-        for name in sorted(os.listdir(workflows_dir)):
-            path = os.path.join(workflows_dir, name)
-            if name.endswith(".js") and os.path.isfile(path):
-                meta = parse_workflow_meta(_read_text(path) or "")
+    root = Path(plugin_root)
+    skills_dir = root / "skills"
+    if skills_dir.is_dir():
+        for child in sorted(skills_dir.iterdir(), key=lambda p: p.name):
+            path = child / "SKILL.md"
+            if path.is_file():
+                path_str = str(path)
+                found.append(
+                    ("skill", child.name, path_str, _read_frontmatter(path_str))
+                )
+    commands_dir = root / "commands"
+    if commands_dir.is_dir():
+        for path in sorted(commands_dir.iterdir(), key=lambda p: p.name):
+            if path.name.endswith(".md") and path.is_file():
+                path_str = str(path)
+                frontmatter = _read_frontmatter(path_str, parse_command_frontmatter)
+                found.append(
+                    ("command", path.name[: -len(".md")], path_str, frontmatter)
+                )
+    workflows_dir = root / "workflows"
+    if workflows_dir.is_dir():
+        for path in sorted(workflows_dir.iterdir(), key=lambda p: p.name):
+            if path.name.endswith(".js") and path.is_file():
+                path_str = str(path)
+                meta = parse_workflow_meta(_read_text(path_str) or "")
                 if meta is not None:
-                    leaf = meta.pop("name", "") or name[: -len(".js")]
-                    found.append(("workflow", leaf, path, meta))
+                    leaf = meta.pop("name", "") or path.name[: -len(".js")]
+                    found.append(("workflow", leaf, path_str, meta))
     return found
 
 
@@ -498,20 +526,22 @@ def collect_local_skills(
     else under its folder name.
     """
     entries: list[dict] = []
-    if not os.path.isdir(skills_dir):
+    root = Path(skills_dir)
+    if not root.is_dir():
         return entries
-    for leaf in sorted(os.listdir(skills_dir)):
-        path = os.path.join(skills_dir, leaf, "SKILL.md")
-        if not os.path.isfile(path):
+    for child in sorted(root.iterdir(), key=lambda p: p.name):
+        path = child / "SKILL.md"
+        if not path.is_file():
             continue
-        frontmatter = _read_frontmatter(path)
+        path_str = str(path)
+        frontmatter = _read_frontmatter(path_str)
         configured = frontmatter.get("name")
         name = (
             configured
             if source in ("user", "project")
             and isinstance(configured, str)
             and configured
-            else leaf
+            else child.name
         )
         if any(e["qualified_name"] == name for e in entries):
             continue
@@ -522,7 +552,7 @@ def collect_local_skills(
                 "kind": "skill",
                 "skill_override": overrides.get(name, "on"),
                 "frontmatter": frontmatter,
-                "path": path,
+                "path": path_str,
             }
         )
     return entries
@@ -536,18 +566,18 @@ def _project_skill_dirs(project: str) -> list[str]:
     starting one load only once the session works there, so no static walk
     can count them.
     """
-    chain = []
-    current = os.path.abspath(project)
+    chain: list[Path] = []
+    current = _abs_path(project)
     while True:
         chain.append(current)
-        if os.path.exists(os.path.join(current, ".git")):
+        if (current / ".git").exists():
             break
-        parent = os.path.dirname(current)
+        parent = current.parent
         if parent == current:
             chain = chain[:1]
             break
         current = parent
-    return [os.path.join(d, ".claude", "skills") for d in reversed(chain)]
+    return [str(d / ".claude" / "skills") for d in reversed(chain)]
 
 
 def collect_user_and_project_skills(
@@ -557,24 +587,24 @@ def collect_user_and_project_skills(
     a shared name: personal over project, and a nested project skill whose
     name a skill nearer the root already took listed as `<relative path>:<name>`.
     """
-    user_dir = os.path.join(config_root, "skills")
-    entries = collect_local_skills(user_dir, "user", overrides)
+    user_dir = Path(config_root) / "skills"
+    user_dir_abs = _abs_path(user_dir)
+    entries = collect_local_skills(str(user_dir), "user", overrides)
     taken = {e["qualified_name"] for e in entries}
     user_names = set(taken)
-    root = None
+    root: Path | None = None
     for skills_dir in _project_skill_dirs(project):
-        if os.path.normcase(os.path.abspath(skills_dir)) == os.path.normcase(
-            os.path.abspath(user_dir)
-        ):
+        skills_path = Path(skills_dir)
+        if _abs_path(skills_path) == user_dir_abs:
             continue
-        base = os.path.dirname(os.path.dirname(skills_dir))
+        base = skills_path.parent.parent
         root = root or base
         for entry in collect_local_skills(skills_dir, "project", overrides):
             name = entry["qualified_name"]
             if name in user_names:
                 continue
             if name in taken:
-                prefix = os.path.relpath(base, root).replace(os.sep, "/")
+                prefix = base.relative_to(root).as_posix()
                 name = f"{prefix}:{name}"
                 entry["qualified_name"] = name
                 entry["skill_override"] = overrides.get(name, "on")
@@ -588,14 +618,14 @@ SYNCED_PREFIX = "anthropic-skills:"
 
 def synced_skills_folder(config_root: str, claude_json_path: str) -> str | None:
     try:
-        with open(claude_json_path, encoding="utf-8") as handle:
+        with Path(claude_json_path).open(encoding="utf-8") as handle:
             account = (json.load(handle) or {}).get("oauthAccount") or {}
     except (OSError, ValueError, AttributeError):
         return None
     org, user = account.get("organizationUuid"), account.get("accountUuid")
     if not (isinstance(org, str) and isinstance(user, str) and org and user):
         return None
-    return os.path.join(config_root, "skills", "synced", f"{org}_{user}")
+    return str(Path(config_root) / "skills" / "synced" / f"{org}_{user}")
 
 
 def collect_synced_skills(
@@ -714,8 +744,8 @@ def _install_applies(entry: dict, current_project: str | None) -> bool:
         return True
     if not current_project:
         return False
-    return os.path.normpath(entry.get("projectPath") or "") == os.path.normpath(
-        current_project
+    return _norm_path(Path(entry.get("projectPath") or "")) == _norm_path(
+        Path(current_project)
     )
 
 
@@ -734,7 +764,7 @@ def _catalog_source(marketplace_entry: dict, plugin: str) -> str:
             if isinstance(source, str) and source:
                 return source
             break
-    return os.path.join("plugins", plugin)
+    return str(Path("plugins") / plugin)
 
 
 def resolve_installed(
@@ -823,7 +853,7 @@ def resolve_installed(
         version = winner.get("version", "")
         if from_directory:
             declared = _catalog_source(entry, name)
-            root = os.path.normpath(os.path.join(location, declared))
+            root = str(_norm_path(Path(location) / declared))
             scope, version = "marketplace-directory", ""
 
         resolved.append(
@@ -861,16 +891,16 @@ def collect_installed(
     the settings read would report every plugin off.
     """
 
-    def _load_json(path: str) -> dict:
+    def _load_json(path: Path) -> dict:
         try:
-            with open(path, encoding="utf-8") as handle:
+            with path.open(encoding="utf-8") as handle:
                 blob = json.load(handle)
         except (OSError, ValueError):
             return {}
         return blob if isinstance(blob, dict) else {}
 
     def _load(name: str) -> dict:
-        return _load_json(os.path.join(plugins_dir, name))
+        return _load_json(Path(plugins_dir) / name)
 
     marketplaces = _load("known_marketplaces.json")
     for entry in marketplaces.values():
@@ -878,9 +908,7 @@ def collect_installed(
             continue
         location = entry.get("installLocation")
         if location:
-            catalog = _load_json(
-                os.path.join(location, ".claude-plugin", "marketplace.json")
-            )
+            catalog = _load_json(Path(location) / ".claude-plugin" / "marketplace.json")
             plugins = catalog.get("plugins")
             entry["_catalog"] = plugins if isinstance(plugins, list) else []
 
@@ -899,7 +927,7 @@ def collect_installed(
 
 def collect_native(claude_json_path: str) -> tuple[list[dict], datetime | None]:
     try:
-        with open(claude_json_path, encoding="utf-8") as handle:
+        with Path(claude_json_path).open(encoding="utf-8") as handle:
             blob = json.load(handle)
     except (OSError, ValueError):
         return [], None
@@ -985,7 +1013,7 @@ def parse_listing_capture(lines: list[str]) -> dict:
 def read_listing_capture(path: str) -> dict:
     """Read an operator-supplied transcript; never launches Claude Code."""
     try:
-        with open(path, encoding="utf-8") as handle:
+        with Path(path).open(encoding="utf-8") as handle:
             capture = parse_listing_capture(handle.read().splitlines())
     except OSError as exc:
         capture = {"status": "not-read", "reason": str(exc)}
@@ -997,7 +1025,7 @@ def collect_skill_events(path: str) -> dict[str, tuple[list[dict], datetime | No
     if path == "-":
         return parse_skill_events(sys.stdin.read().splitlines())
     try:
-        with open(path, encoding="utf-8") as handle:
+        with Path(path).open(encoding="utf-8") as handle:
             return parse_skill_events(handle.read().splitlines())
     except OSError:
         return parse_skill_events([])
@@ -1044,7 +1072,7 @@ def report_path(data_root: str, state_key: str, stamp: str) -> str:
 
 
 def append_history(path: str, entry: dict) -> None:
-    with open(path, "a", encoding="utf-8") as handle:
+    with Path(path).open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(entry, sort_keys=True) + "\n")
 
 
@@ -1070,7 +1098,7 @@ def read_churn(repo_root: str, rel_path: str, follow: bool = True) -> dict | Non
         args.append("--follow")
     args += ["--", rel_path]
     try:
-        result = subprocess.run(
+        result = subprocess.run(  # noqa: S603 - fixed git log argv
             args, capture_output=True, text=True, check=False, timeout=15
         )
     except (OSError, subprocess.TimeoutExpired):
@@ -1224,6 +1252,46 @@ def _non_boolean_plugins(settings: dict) -> list[str]:
     return [f"{k!r} is {v!r}" for k, v in block.items() if not isinstance(v, bool)]
 
 
+def _merge_enabled_layer(
+    index: int,
+    layer: dict[str, Any],
+    state: dict[str, Any],
+) -> None:
+    path = layer.get("path")
+    status = layer.get("status")
+    if status == "unreadable" and path:
+        state["unreadable"].append((index, path))
+        return
+    if status == "unread" or (status == "unreadable" and not path):
+        scope = layer.get("scope")
+        if scope and scope not in state["unread"]:
+            state["unread"].append(scope)
+        return
+    settings = layer.get("settings")
+    if not isinstance(settings, dict):
+        return
+    block = settings.get(ENABLED_PLUGINS_KEY)
+    if block is None:
+        return
+    if not isinstance(block, dict):
+        state["ignored"].append(
+            f"{ENABLED_PLUGINS_KEY} in {path} is not an object; left out of the merge"
+        )
+        return
+    offending = _non_boolean_plugins(settings)
+    if offending:
+        note = f"{path}, where {', '.join(offending)}"
+        state["ignored"].append(
+            f"{ENABLED_PLUGINS_KEY} in {path} holds a non-Boolean value "
+            f"({', '.join(offending)}); every key in it left out of the merge"
+        )
+        for key in block:
+            state["rejected"][key] = REJECTED_FILE + note
+        return
+    for key, value in block.items():
+        state["plugins"][key] = {"value": value, "evidence": path, "rank": index}
+
+
 def merge_enabled_plugins(layers: list[dict]) -> dict:
     """Per-key merge of `enabledPlugins` over layers given in ASCENDING precedence.
 
@@ -1269,48 +1337,18 @@ def merge_enabled_plugins(layers: list[dict]) -> dict:
     non-Boolean value, or that doc section naming per-entry handling for
     `enabledPlugins`.
     """
-    plugins: dict[str, dict] = {}
-    unreadable: list[tuple[int, str]] = []
-    unread: list[str] = []
-    ignored: list[str] = []
-    rejected: dict[str, str] = {}
+    state: dict[str, Any] = {
+        "plugins": {},
+        "unreadable": [],
+        "unread": [],
+        "ignored": [],
+        "rejected": {},
+    }
     for index, layer in enumerate(layers):
-        path = layer.get("path")
-        status = layer.get("status")
-        if status == "unreadable" and path:
-            unreadable.append((index, path))
-            continue
-        if status == "unread" or (status == "unreadable" and not path):
-            scope = layer.get("scope")
-            if scope and scope not in unread:
-                unread.append(scope)
-            continue
-        settings = layer.get("settings")
-        if not isinstance(settings, dict):
-            continue
-        block = settings.get(ENABLED_PLUGINS_KEY)
-        if block is None:
-            continue
-        if not isinstance(block, dict):
-            ignored.append(
-                f"{ENABLED_PLUGINS_KEY} in {path} is not an object; left out of "
-                "the merge"
-            )
-            continue
-        offending = _non_boolean_plugins(settings)
-        if offending:
-            note = f"{path}, where {', '.join(offending)}"
-            ignored.append(
-                f"{ENABLED_PLUGINS_KEY} in {path} holds a non-Boolean value "
-                f"({', '.join(offending)}); every key in it left out of the merge"
-            )
-            for key in block:
-                rejected[key] = REJECTED_FILE + note
-            continue
-        for key, value in block.items():
-            plugins[key] = {"value": value, "evidence": path, "rank": index}
+        _merge_enabled_layer(index, layer, state)
+    unreadable: list[tuple[int, str]] = state["unreadable"]
     resolved: dict[str, dict] = {}
-    for key, row in plugins.items():
+    for key, row in state["plugins"].items():
         above = [path for rank, path in unreadable if rank > row["rank"]]
         if above:
             resolved[key] = {"value": None, "evidence": ", ".join(above)}
@@ -1319,9 +1357,9 @@ def merge_enabled_plugins(layers: list[dict]) -> dict:
     return {
         "plugins": resolved,
         "unreadable": [path for _, path in unreadable],
-        "unread": unread,
-        "ignored": ignored,
-        "rejected": rejected,
+        "unread": state["unread"],
+        "ignored": state["ignored"],
+        "rejected": state["rejected"],
     }
 
 
@@ -1377,10 +1415,11 @@ def enablement_for(merged: dict, key: str) -> dict:
 
 
 def _read_settings_file(path: str) -> tuple[str, dict | None, str | None]:
-    if not os.path.isfile(path):
+    file_path = Path(path)
+    if not file_path.is_file():
         return "absent", None, None
     try:
-        with open(path, encoding="utf-8") as handle:
+        with file_path.open(encoding="utf-8") as handle:
             blob = json.load(handle)
     except OSError as exc:
         return "unreadable", None, f"cannot read: {exc.strerror or exc}"
@@ -1422,14 +1461,13 @@ def managed_scope_lib_path() -> str:
     checked for the file before it is trusted, because in a skill subprocess it
     has been observed pointing at a different plugin's root.
     """
-    here = os.path.dirname(os.path.abspath(__file__))
-    own_root = os.path.normpath(os.path.join(here, "..", "..", ".."))
+    own_root = _abs_path(__file__).parents[3]
     for root in (os.environ.get("CLAUDE_PLUGIN_ROOT"), own_root):
         if root:
-            candidate = os.path.join(root, "lib", "managed-scope.sh")
-            if os.path.isfile(candidate):
-                return candidate
-    return os.path.join(own_root, "lib", "managed-scope.sh")
+            candidate = Path(root) / "lib" / "managed-scope.sh"
+            if candidate.is_file():
+                return str(candidate)
+    return str(own_root / "lib" / "managed-scope.sh")
 
 
 def enumerate_managed_scope(
@@ -1447,15 +1485,15 @@ def enumerate_managed_scope(
     def _unreadable(reason: str) -> dict:
         return {"status": "unreadable", "lib": lib_path, "reason": reason}
 
-    if not os.path.isfile(lib_path):
+    if not Path(lib_path).is_file():
         return _unreadable("vendored lib/managed-scope.sh is missing")
-    if not os.path.dirname(bash):
+    if os.sep not in bash and (not os.altsep or os.altsep not in bash):
         resolved = shutil.which(bash)
         if resolved is None:
             return _unreadable(f"{bash} is not on PATH")
         bash = resolved
     try:
-        result = subprocess.run(
+        result = subprocess.run(  # noqa: S603 - resolved bash argv
             [bash, "-c", MANAGED_SCOPE_SHIM, "managed-scope", lib_path, override or ""],
             capture_output=True,
             text=True,
@@ -1498,14 +1536,12 @@ def settings_layers(project_root: str, config_root: str, managed: dict) -> list[
     drop-in directory is merged base file first and then every non-hidden
     `*.json` in name order, later files winning, which is the documented order.
     """
+    config_dir = Path(config_root)
+    project_dir = Path(project_root)
     layers = [
-        _settings_layer("user", os.path.join(config_root, "settings.json")),
-        _settings_layer(
-            "project", os.path.join(project_root, ".claude", "settings.json")
-        ),
-        _settings_layer(
-            "local", os.path.join(project_root, ".claude", "settings.local.json")
-        ),
+        _settings_layer("user", str(config_dir / "settings.json")),
+        _settings_layer("project", str(project_dir / ".claude" / "settings.json")),
+        _settings_layer("local", str(project_dir / ".claude" / "settings.local.json")),
         _stub_layer("flag", "--settings", "unread", FLAG_SCOPE_NOTE),
     ]
     if managed.get("status") != "read":
@@ -1520,16 +1556,18 @@ def settings_layers(project_root: str, config_root: str, managed: dict) -> list[
         return layers
     layers.append(_settings_layer("policy", managed["base_file"]))
     dropin = managed["dropin_dir"]
-    if os.path.isdir(dropin):
-        names = sorted(
-            n
-            for n in os.listdir(dropin)
-            if n.endswith(".json") and not n.startswith(".")
+    dropin_path = Path(dropin)
+    if dropin_path.is_dir():
+        children = sorted(
+            (
+                child
+                for child in dropin_path.iterdir()
+                if child.name.endswith(".json") and not child.name.startswith(".")
+            ),
+            key=lambda p: p.name,
         )
-        layers.extend(
-            _settings_layer("policy", os.path.join(dropin, name)) for name in names
-        )
-        if not names:
+        layers.extend(_settings_layer("policy", str(child)) for child in children)
+        if not children:
             layers.append(
                 _stub_layer(
                     "policy", dropin, "absent", "drop-in directory holds no *.json"
@@ -1788,6 +1826,83 @@ def _resolve_listing_options(
     return ListingOptions(*args, **kwargs)
 
 
+def _tally_listing_denominator(
+    denominator: list[dict[str, Any]],
+    cfg: ListingConfig,
+    scores: dict[str, float],
+    aliases: dict[str, int],
+) -> tuple[list[dict[str, Any]], int, int, int, int]:
+    rows: list[dict[str, Any]] = []
+    demand = 0
+    floor = 0
+    listed = 0
+    full = 0
+    for entry in denominator:
+        eligibility = _eligibility(entry)
+        desc_chars = _demand_chars(entry, cfg)
+        chars = desc_chars if eligibility == "competing" else 0
+        demand += chars
+        if eligibility not in ("exempt-user-only", "exempt-hidden"):
+            listed += 1
+            name = entry["qualified_name"]
+            name_only = len(name) + 2 + aliases.get(name, 0)
+            rendered = name_only + 2 + desc_chars
+            floor += rendered if eligibility == "exempt-bundled" else name_only
+            full += name_only if eligibility == "exempt-name-only" else rendered
+        rows.append(
+            {
+                "qualified_name": entry["qualified_name"],
+                "eligibility": eligibility,
+                "demand_chars": chars,
+                "description_chars": _description_chars(entry, cfg),
+                "usage_score": scores.get(
+                    entry["qualified_name"], entry.get("usage_score", 0)
+                ),
+            }
+        )
+    return rows, demand, floor, listed, full
+
+
+def _assign_competing_verdicts(
+    competing: list[dict[str, Any]],
+    remaining: int,
+    overflow: int,
+    fits: str,
+) -> None:
+    competing.sort(key=lambda r: -r["usage_score"])
+    for row in competing:
+        grant = row["demand_chars"] + 2
+        if overflow <= 0:
+            row["verdict"] = fits
+        elif grant <= remaining:
+            remaining -= grant
+            row["verdict"] = "likely-retained"
+        else:
+            row["verdict"] = "likely-starved"
+
+
+def _assign_listing_confidence(
+    rows: list[dict[str, Any]],
+    competing: list[dict[str, Any]],
+    overflow: int,
+    score_basis: str,
+) -> None:
+    by_exposure = sorted(competing, key=lambda r: r["usage_score"])
+    for rank, row in enumerate(by_exposure, start=1):
+        row["band"] = rank if overflow > 0 else None
+        if overflow <= 0:
+            row["confidence"] = "certain"
+        elif score_basis == "unscored":
+            row["confidence"] = "unscored"
+        else:
+            row["confidence"] = "inferential"
+    for row in rows:
+        if row["eligibility"] != "competing":
+            row["band"] = None
+            row["verdict"] = "not-assessable"
+            row["confidence"] = "certain"
+
+
 def compute_listing(
     denominator: list[dict],
     cfg: ListingConfig,
@@ -1827,37 +1942,9 @@ def compute_listing(
     opts = _resolve_listing_options(args, kwargs)
     scores, unenumerated, capture_covers, capture_stale, aliases = opts
     budget = listing_budget_chars(cfg)
-    scores = scores or {}
-    aliases = aliases or {}
-
-    rows: list[dict] = []
-    demand = 0
-    floor = 0
-    listed = 0
-    full = 0
-    for entry in denominator:
-        eligibility = _eligibility(entry)
-        desc_chars = _demand_chars(entry, cfg)
-        chars = desc_chars if eligibility == "competing" else 0
-        demand += chars
-        if eligibility not in ("exempt-user-only", "exempt-hidden"):
-            listed += 1
-            name = entry["qualified_name"]
-            name_only = len(name) + 2 + aliases.get(name, 0)
-            rendered = name_only + 2 + desc_chars
-            floor += rendered if eligibility == "exempt-bundled" else name_only
-            full += name_only if eligibility == "exempt-name-only" else rendered
-        rows.append(
-            {
-                "qualified_name": entry["qualified_name"],
-                "eligibility": eligibility,
-                "demand_chars": chars,
-                "description_chars": _description_chars(entry, cfg),
-                "usage_score": scores.get(
-                    entry["qualified_name"], entry.get("usage_score", 0)
-                ),
-            }
-        )
+    rows, demand, floor, listed, full = _tally_listing_denominator(
+        denominator, cfg, scores or {}, aliases or {}
+    )
 
     enumerated_full = full + max(0, listed - 1)
     extra = unenumerated or []
@@ -1882,37 +1969,11 @@ def compute_listing(
         verdict = "overflowing" if overflow > 0 else fits
 
     competing = [r for r in rows if r["eligibility"] == "competing"]
-
     score_basis = (
         "native-counters" if any(r["usage_score"] for r in competing) else "unscored"
     )
-
-    competing.sort(key=lambda r: -r["usage_score"])
-    remaining = max(0, budget - floor)
-    for row in competing:
-        grant = row["demand_chars"] + 2
-        if overflow <= 0:
-            row["verdict"] = fits
-        elif grant <= remaining:
-            remaining -= grant
-            row["verdict"] = "likely-retained"
-        else:
-            row["verdict"] = "likely-starved"
-
-    by_exposure = sorted(competing, key=lambda r: r["usage_score"])
-    for rank, row in enumerate(by_exposure, start=1):
-        row["band"] = rank if overflow > 0 else None
-        if overflow <= 0:
-            row["confidence"] = "certain"
-        elif score_basis == "unscored":
-            row["confidence"] = "unscored"
-        else:
-            row["confidence"] = "inferential"
-    for row in rows:
-        if row["eligibility"] != "competing":
-            row["band"] = None
-            row["verdict"] = "not-assessable"
-            row["confidence"] = "certain"
+    _assign_competing_verdicts(competing, max(0, budget - floor), overflow, fits)
+    _assign_listing_confidence(rows, competing, overflow, score_basis)
 
     starved_count = sum(1 for r in competing if r["verdict"] == "likely-starved")
 
@@ -2392,32 +2453,11 @@ class ClassifyContext(NamedTuple):
     walked: Walked | None = None
 
 
-def classify(
-    denominator: list[dict],
-    events: list[dict],
-    *args: Any,
-    **kwargs: Any,
-) -> dict:
-    if args and isinstance(args[0], ClassifyContext):
-        if len(args) > 1 or kwargs:
-            raise TypeError(
-                "ClassifyContext cannot be combined with extra positional or keyword arguments"
-            )
-        ctx = args[0]
-    else:
-        ctx = ClassifyContext(*args, **kwargs)
-    (
-        config,
-        clock,
-        horizons,
-        listing_config,
-        listing_axes,
-        listing_capture,
-        walked,
-    ) = ctx
-    tier = resolve_tier(set(horizons))
-    events_by_skill, ambiguous_keys = resolve_event_keys(denominator, events)
-
+def _compute_native_scores(
+    denominator: list[dict[str, Any]],
+    events_by_skill: dict[str, list[dict[str, Any]]],
+    clock: datetime,
+) -> dict[str, float]:
     native_scores: dict[str, float] = {}
     for entry in denominator:
         name = entry["qualified_name"]
@@ -2433,9 +2473,18 @@ def classify(
             max(e["ts"] for e in native),
             clock,
         )
+    return native_scores
 
-    listing_cfg = listing_config or ListingConfig()
+
+def _build_listing_report(
+    denominator: list[dict[str, Any]],
+    ctx: ClassifyContext,
+    native_scores: dict[str, float],
+) -> dict[str, Any]:
+    listing_cfg = ctx.listing_config or ListingConfig()
+    listing_capture = ctx.listing_capture
     captured = (listing_capture or {}).get("status") == "read"
+    walked = ctx.walked
     if walked is None:
         walked = Walked(synced=any(e.get("source") == "synced" for e in denominator))
     gap = (
@@ -2447,34 +2496,54 @@ def classify(
     known.update(gap.get("not_in_fleet", []))
     unenumerated = (
         [e for e in listing_capture["entries"] if e["name"] not in known]
-        if captured
+        if captured and listing_capture is not None
         else None
     )
-    covers = not any(gap.values())
-    stale = bool(gap.get("not_in_fleet"))
     aliases = {
         e["name"]: e["alias_chars"]
-        for e in (listing_capture["entries"] if captured else [])
+        for e in (listing_capture["entries"] if captured and listing_capture else [])
         if e["alias_chars"]
     }
     listing_opts = ListingOptions(
         scores=native_scores,
         unenumerated=unenumerated,
-        capture_covers=covers,
-        capture_stale=stale,
+        capture_covers=not any(gap.values()),
+        capture_stale=bool(gap.get("not_in_fleet")),
         aliases=aliases,
     )
-    if listing_axes is None:
+    if ctx.listing_axes is None:
         listing = compute_listing(denominator, listing_cfg, listing_opts)
     else:
         listing = compute_listing_band(
-            denominator, listing_cfg, listing_axes, listing_opts
+            denominator, listing_cfg, ctx.listing_axes, listing_opts
         )
-        listing["inputs"] = listing_axes.inputs
+        listing["inputs"] = ctx.listing_axes.inputs
     if listing_capture is not None:
         listing["capture"] = _capture_summary(
             listing, listing_capture, unenumerated, gap
         )
+    return listing
+
+
+def classify(
+    denominator: list[dict],
+    events: list[dict],
+    *args: Any,
+    **kwargs: Any,
+) -> dict:
+    if args and isinstance(args[0], ClassifyContext):
+        if len(args) > 1 or kwargs:
+            raise TypeError(
+                "ClassifyContext cannot be combined with extra positional or keyword arguments"
+            )
+        ctx = args[0]
+    else:
+        ctx = ClassifyContext(*args, **kwargs)
+    config, clock, horizons = ctx.config, ctx.clock, ctx.horizons
+    tier = resolve_tier(set(horizons))
+    events_by_skill, ambiguous_keys = resolve_event_keys(denominator, events)
+    native_scores = _compute_native_scores(denominator, events_by_skill, clock)
+    listing = _build_listing_report(denominator, ctx, native_scores)
     starvation_by_name = {r["qualified_name"]: r for r in listing["skills"]}
     observed_horizon = max(horizons.values()) if horizons else clock
     widest_horizon = min(horizons.values()) if horizons else clock
@@ -2635,6 +2704,137 @@ def _plural(count: int, noun: str) -> str:
     return noun if count == 1 else f"{noun}s"
 
 
+def _render_fleet_section(fleet: dict[str, Any]) -> list[str]:
+    lines = [
+        "## Fleet resolution",
+        "",
+        f"Resolved **{fleet['plugins_resolved']} "
+        f"{_plural(fleet['plugins_resolved'], 'plugin')}** from "
+        f"{fleet['manifest_entries']} manifest entries — the manifest lists "
+        "one entry per install SCOPE, so counting entries would inflate the "
+        "fleet and, with it, the listing overflow below.",
+        "",
+    ]
+    superseded = fleet.get("superseded") or []
+    if superseded:
+        lines += [
+            f"**{len(superseded)} "
+            f"{_plural(len(superseded), 'plugin')} "
+            f"{'is' if len(superseded) == 1 else 'are'} installed at more "
+            "than one applicable scope.** Resolved by the documented "
+            "precedence `local > project > user` — the record that loads is "
+            "the highest-precedence one present, never the newest version "
+            "installed. The superseded records are listed so a pin that is "
+            "being outranked is visible rather than silently ignored.",
+            "",
+        ]
+        for row in superseded[:10]:
+            win = f"{row['winner']['scope']} {row['winner']['version']}".strip()
+            lost = ", ".join(
+                f"{c['scope']} {c['version']}".strip() for c in row["superseded"]
+            )
+            lines += [f"- `{row['plugin']}` — loads **{win}**, superseding {lost}"]
+        if len(superseded) > 10:
+            lines += [f"- …and {len(superseded) - 10} more"]
+        lines += [""]
+
+    inapplicable = fleet.get("not_applicable") or []
+    if inapplicable:
+        lines += [
+            f"**{len(inapplicable)} "
+            f"{_plural(len(inapplicable), 'plugin')} excluded**: every "
+            "install record is project- or local-scope belonging to a "
+            "different project, so it cannot load here. Counting those "
+            "would inflate the fleet with skills the model can never see.",
+            "",
+        ]
+        for row in inapplicable[:10]:
+            lines += [f"- `{row['plugin']}` — {', '.join(row['scopes'])} elsewhere"]
+        if len(inapplicable) > 10:
+            lines += [f"- …and {len(inapplicable) - 10} more"]
+        lines += [""]
+
+    if not superseded and not inapplicable:
+        lines += [
+            "Every plugin resolved to a single applicable install.",
+            "",
+        ]
+    return lines
+
+
+def _render_listing_section(
+    listing: dict[str, Any],
+    skills: list[dict[str, Any]],
+) -> list[str]:
+    lines = ["## Listing budget", ""]
+    if listing.get("band"):
+        lines += _render_band(listing)
+    else:
+        lines += _render_single_budget(listing)
+    lines += _render_coverage(listing)
+    any_overflow = listing_overflows(listing)
+    if any_overflow:
+        if listing.get("score_basis") == "unscored":
+            lines += [
+                "**No usage signal was available for any competing skill, so "
+                "*which* particular skills lost their descriptions is "
+                "withheld.** At all-zero scores the product's ordering is "
+                "the catalog position each skill happens to hold, which "
+                "carries no information about starvation likelihood. The "
+                "over-budget figure above is unaffected and still holds.",
+                "",
+            ]
+        else:
+            lines += [
+                "*Which* particular skills lost theirs is inferential: the "
+                "ordering mirrors a scorer recovered from the shipped binary, "
+                "not a documented interface. Treat the ranking as a likelihood "
+                "band, not a cutoff line.",
+                "",
+            ]
+    lines += [
+        f"- Exempt from the contest: {listing['exempt_count']} "
+        f"(bundled, user-only, and disabled-plugin skills spend no budget)",
+        "",
+    ]
+    if any_overflow:
+        inputs = listing.get("inputs") or {}
+        cap = (inputs.get("max_desc_chars") or {}).get("value")
+        lines += _render_longest(skills, cap)
+    if listing.get("inputs"):
+        lines += _render_inputs(listing["inputs"])
+    return lines
+
+
+def _render_churn_section(skills: list[dict[str, Any]]) -> list[str]:
+    authored = [s for s in skills if s.get("churn")]
+    if not authored:
+        return []
+    lines = [
+        "## Authoring churn (cross-reference)",
+        "",
+        "How much each skill was *authored* here, cross-referenced with how",
+        "much it is *used* here. These measure different things: in a",
+        "marketplace repo a skill is written for the people who install it,",
+        "so high authoring effort beside low local use is the normal case and",
+        "not effort thrown away. Read it as a prompt to check the skill is",
+        "reachable, not as a scrap heap.",
+        "",
+        "Skills authored in another repo show blank rather than zero — no",
+        "measurement is a different fact from never touched.",
+        "",
+    ]
+    for row in sorted(authored, key=lambda r: -r["churn"]["commits"])[:10]:
+        churn = row["churn"]
+        lines.append(
+            f"- `{row['qualified_name']}` — {churn['commits']} commits, "
+            f"last authored {churn['authored_at'][:10]}, "
+            f"observation: {row['observation']['value']}"
+        )
+    lines.append("")
+    return lines
+
+
 def _render_markdown(model: dict) -> str:
     lines = [
         "# Skill visibility report",
@@ -2649,126 +2849,14 @@ def _render_markdown(model: dict) -> str:
     ]
     fleet = model.get("fleet")
     if fleet:
-        lines += [
-            "## Fleet resolution",
-            "",
-            f"Resolved **{fleet['plugins_resolved']} "
-            f"{_plural(fleet['plugins_resolved'], 'plugin')}** from "
-            f"{fleet['manifest_entries']} manifest entries — the manifest lists "
-            "one entry per install SCOPE, so counting entries would inflate the "
-            "fleet and, with it, the listing overflow below.",
-            "",
-        ]
-        superseded = fleet.get("superseded") or []
-        if superseded:
-            lines += [
-                f"**{len(superseded)} "
-                f"{_plural(len(superseded), 'plugin')} "
-                f"{'is' if len(superseded) == 1 else 'are'} installed at more "
-                "than one applicable scope.** Resolved by the documented "
-                "precedence `local > project > user` — the record that loads is "
-                "the highest-precedence one present, never the newest version "
-                "installed. The superseded records are listed so a pin that is "
-                "being outranked is visible rather than silently ignored.",
-                "",
-            ]
-            for row in superseded[:10]:
-                win = f"{row['winner']['scope']} {row['winner']['version']}".strip()
-                lost = ", ".join(
-                    f"{c['scope']} {c['version']}".strip() for c in row["superseded"]
-                )
-                lines += [f"- `{row['plugin']}` — loads **{win}**, superseding {lost}"]
-            if len(superseded) > 10:
-                lines += [f"- …and {len(superseded) - 10} more"]
-            lines += [""]
-
-        inapplicable = fleet.get("not_applicable") or []
-        if inapplicable:
-            lines += [
-                f"**{len(inapplicable)} "
-                f"{_plural(len(inapplicable), 'plugin')} excluded**: every "
-                "install record is project- or local-scope belonging to a "
-                "different project, so it cannot load here. Counting those "
-                "would inflate the fleet with skills the model can never see.",
-                "",
-            ]
-            for row in inapplicable[:10]:
-                lines += [f"- `{row['plugin']}` — {', '.join(row['scopes'])} elsewhere"]
-            if len(inapplicable) > 10:
-                lines += [f"- …and {len(inapplicable) - 10} more"]
-            lines += [""]
-
-        if not superseded and not inapplicable:
-            lines += [
-                "Every plugin resolved to a single applicable install.",
-                "",
-            ]
+        lines += _render_fleet_section(fleet)
 
     lines += _render_reachability(model["skills"])
 
     listing = model.get("listing", {})
     if listing:
-        lines += ["## Listing budget", ""]
-        if listing.get("band"):
-            lines += _render_band(listing)
-        else:
-            lines += _render_single_budget(listing)
-        lines += _render_coverage(listing)
-        any_overflow = listing_overflows(listing)
-        if any_overflow:
-            if listing.get("score_basis") == "unscored":
-                lines += [
-                    "**No usage signal was available for any competing skill, so "
-                    "*which* particular skills lost their descriptions is "
-                    "withheld.** At all-zero scores the product's ordering is "
-                    "the catalog position each skill happens to hold, which "
-                    "carries no information about starvation likelihood. The "
-                    "over-budget figure above is unaffected and still holds.",
-                    "",
-                ]
-            else:
-                lines += [
-                    "*Which* particular skills lost theirs is inferential: the "
-                    "ordering mirrors a scorer recovered from the shipped binary, "
-                    "not a documented interface. Treat the ranking as a likelihood "
-                    "band, not a cutoff line.",
-                    "",
-                ]
-        lines += [
-            f"- Exempt from the contest: {listing['exempt_count']} "
-            f"(bundled, user-only, and disabled-plugin skills spend no budget)",
-            "",
-        ]
-        if any_overflow:
-            inputs = listing.get("inputs") or {}
-            cap = (inputs.get("max_desc_chars") or {}).get("value")
-            lines += _render_longest(model["skills"], cap)
-        if listing.get("inputs"):
-            lines += _render_inputs(listing["inputs"])
-    authored = [s for s in model["skills"] if s.get("churn")]
-    if authored:
-        lines += ["## Authoring churn (cross-reference)", ""]
-        lines += [
-            "How much each skill was *authored* here, cross-referenced with how",
-            "much it is *used* here. These measure different things: in a",
-            "marketplace repo a skill is written for the people who install it,",
-            "so high authoring effort beside low local use is the normal case and",
-            "not effort thrown away. Read it as a prompt to check the skill is",
-            "reachable, not as a scrap heap.",
-            "",
-            "Skills authored in another repo show blank rather than zero — no",
-            "measurement is a different fact from never touched.",
-            "",
-        ]
-        for row in sorted(authored, key=lambda r: -r["churn"]["commits"])[:10]:
-            churn = row["churn"]
-            lines.append(
-                f"- `{row['qualified_name']}` — {churn['commits']} commits, "
-                f"last authored {churn['authored_at'][:10]}, "
-                f"observation: {row['observation']['value']}"
-            )
-        lines.append("")
-
+        lines += _render_listing_section(listing, model["skills"])
+    lines += _render_churn_section(model["skills"])
     lines += _render_next_actions(model)
 
     if model["withheld"]:
@@ -3006,9 +3094,9 @@ def _render_next_actions(model: dict) -> list[str]:
             )
     lines = ["## Next actions", ""]
     if not steps:
-        return lines + ["Nothing to fix from this run.", ""]
+        return [*lines, "Nothing to fix from this run.", ""]
     joined = "; ".join(steps)
-    return lines + [joined[0].upper() + joined[1:] + ".", ""]
+    return [*lines, joined[0].upper() + joined[1:] + ".", ""]
 
 
 def _render_single_budget(listing: dict) -> list[str]:
@@ -3090,7 +3178,7 @@ def _render_coverage(listing: dict) -> list[str]:
                 f"{capture.get('reason')}.",
                 "",
             ]
-        return lines + [_SUBAGENT_NOTE, ""]
+        return [*lines, _SUBAGENT_NOTE, ""]
     lines = [
         f"Captured listing (`{capture['path']}`, model "
         f"`{capture.get('model') or 'unknown'}`): {capture['skill_count']} "
@@ -3152,7 +3240,7 @@ def _render_coverage(listing: dict) -> list[str]:
             + " say the listing fits, but the session dropped descriptions.",
             "",
         ]
-    return lines + [_SUBAGENT_NOTE, ""]
+    return [*lines, _SUBAGENT_NOTE, ""]
 
 
 def _name_preview(names: list[str]) -> str:
@@ -3246,7 +3334,7 @@ def _render_inputs(inputs: dict) -> list[str]:
 
 
 def _load_fixture(path: str) -> dict:
-    with open(path, encoding="utf-8") as handle:
+    with Path(path).open(encoding="utf-8") as handle:
         return json.load(handle)
 
 
@@ -3254,13 +3342,7 @@ def _parse_ts(raw: str) -> datetime:
     return datetime.fromisoformat(raw)
 
 
-def main(argv: list[str] | None = None) -> int:
-    if sys.version_info < MIN_PYTHON:
-        print(
-            f"error: Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]}+ required", file=sys.stderr
-        )
-        return 2
-
+def _build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "--fixture",
@@ -3352,15 +3434,175 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--diagnostics-dir", help="write a lookup gap here as a diagnostics record"
     )
+    return parser
+
+
+def _collect_live_denominator(
+    args: argparse.Namespace,
+    config_root: str,
+    current_project: str,
+    layers: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], dict[str, Any] | None, Walked] | None:
+    if args.installed is not None:
+        plugins_dir = args.installed or str(Path("~/.claude/plugins").expanduser())
+        denominator, resolution = collect_installed(
+            plugins_dir, current_project, merge_enabled_plugins(layers)
+        )
+        if not denominator:
+            print(
+                f"error: no installed skills resolved from {plugins_dir!r}; "
+                "expected installed_plugins.json there",
+                file=sys.stderr,
+            )
+            return None
+        overrides = merge_skill_overrides(layers)
+        denominator += collect_user_and_project_skills(
+            config_root, current_project, overrides
+        )
+        account_json = args.claude_json or (
+            str(Path(os.environ["CLAUDE_CONFIG_DIR"]) / ".claude.json")
+            if os.environ.get("CLAUDE_CONFIG_DIR")
+            else str(Path("~/.claude.json").expanduser())
+        )
+        denominator += collect_synced_skills(config_root, account_json, overrides)
+        walked = Walked(
+            synced=synced_skills_folder(config_root, account_json) is not None
+        )
+        return denominator, resolution, walked
+    plugins_root = args.plugins_root or str(Path.cwd() / "plugins")
+    denominator = collect_fleet(plugins_root)
+    if not denominator:
+        print(
+            f"error: no skills found under {plugins_root!r}; "
+            "pass --plugins-root <path> to point at a plugins directory",
+            file=sys.stderr,
+        )
+        return None
+    walked = Walked(
+        plugins=frozenset(e["qualified_name"].split(":", 1)[0] for e in denominator)
+    )
+    return denominator, None, walked
+
+
+def _collect_live_inputs(
+    args: argparse.Namespace,
+    argv: list[str] | None,
+) -> dict[str, Any] | None:
+    clock = _parse_ts(args.now) if args.now else datetime.now(tz=UTC)
+    current_project = os.environ.get("CLAUDE_PROJECT_DIR") or str(Path.cwd())
+    try:
+        lookup = transcript_sources.lookup_report(
+            args.sources_file,
+            transcript_sources.retry_argv(
+                __file__, sys.argv[1:] if argv is None else argv
+            ),
+            args.diagnostics_dir,
+        )
+        config_root = str(transcript_sources.first_local_config_dir(lookup.sources))
+        header = lookup.header
+    except transcript_sources.SourcesError as exc:
+        print(f"error: --sources-file: {exc}", file=sys.stderr)
+        return None
+    layers = settings_layers(
+        current_project,
+        config_root,
+        enumerate_managed_scope(managed_scope_lib_path()),
+    )
+    collected = _collect_live_denominator(args, config_root, current_project, layers)
+    if collected is None:
+        return None
+    denominator, resolution, walked = collected
+    events: list[dict[str, Any]] = []
+    horizons: dict[str, datetime] = {}
+    native_path = args.claude_json or str(Path("~/.claude.json").expanduser())
+    native_events, native_horizon = collect_native(native_path)
+    if native_horizon:
+        events += native_events
+        horizons["native"] = native_horizon
+    if args.skill_events:
+        for name, (found, horizon) in collect_skill_events(args.skill_events).items():
+            if horizon:
+                events += found
+                horizons[name] = horizon
+    listing_cfg, listing_axes = build_listing_inputs(
+        {
+            "context_window": args.context_window,
+            "bytes_per_token": args.bytes_per_token,
+            "budget_fraction": args.budget_fraction,
+            "max_desc_chars": args.max_desc_chars,
+        },
+        os.environ,
+        layers,
+    )
+    return {
+        "clock": clock,
+        "horizons": horizons,
+        "events": events,
+        "denominator": denominator,
+        "cfg": Config(),
+        "listing_cfg": listing_cfg,
+        "listing_axes": listing_axes,
+        "walked": walked,
+        "resolution": resolution,
+        "header": header,
+    }
+
+
+def _write_report(
+    args: argparse.Namespace,
+    model: dict[str, Any],
+    clock: datetime,
+) -> int:
+    stamp = clock.strftime("%Y%m%dT%H%M%SZ")
+    try:
+        path = report_path(args.write, args.state_key or "", stamp)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        print(
+            'hint: pass --state-key "$(bash "${CLAUDE_PLUGIN_ROOT}/lib/state-key.sh")"',
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        out_path = Path(path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        with out_path.open("w", encoding="utf-8") as handle:
+            json.dump(model, handle, indent=2)
+        append_history(
+            str(out_path.parent / "history.jsonl"),
+            {
+                "stamp": stamp,
+                "tier": model["tier"],
+                "skills": len(model["skills"]),
+                "withheld": len(model["withheld"]),
+                "overflow_chars": model["listing"]["overflow_chars"],
+            },
+        )
+    except OSError as exc:
+        print(
+            f"error: cannot write under --write {args.write}: {exc}",
+            file=sys.stderr,
+        )
+        return 2
+    print(path)
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    if sys.version_info < MIN_PYTHON:
+        print(
+            f"error: Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]}+ required", file=sys.stderr
+        )
+        return 2
+
+    parser = _build_arg_parser()
     args = parser.parse_args(argv)
-    header: list[str] = []
     if args.now:
         try:
             _parse_ts(args.now)
         except ValueError:
             parser.error(f"--now must be an RFC3339 instant, got {args.now!r}")
 
-    resolution: dict | None = None
     if args.fixture:
         try:
             bundle = _load_fixture(args.fixture)
@@ -3369,114 +3611,43 @@ def main(argv: list[str] | None = None) -> int:
                 f"error: cannot read --fixture {args.fixture}: {exc}", file=sys.stderr
             )
             return 2
-        clock = _parse_ts(args.now or bundle["now"])
-        horizons = {k: _parse_ts(v) for k, v in bundle.get("horizons", {}).items()}
-        events = [dict(e, ts=_parse_ts(e["ts"])) for e in bundle.get("events", [])]
-        denominator = bundle["denominator"]
-        cfg = Config(**bundle.get("config", {}))
-        listing_cfg = ListingConfig(**bundle.get("listing_config", {}))
-        listing_axes = None
-        walked = None
-    else:
-        clock = _parse_ts(args.now) if args.now else datetime.now(tz=UTC)
-        current_project = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
-        try:
-            lookup = transcript_sources.lookup_report(
-                args.sources_file,
-                transcript_sources.retry_argv(
-                    __file__, sys.argv[1:] if argv is None else argv
-                ),
-                args.diagnostics_dir,
-            )
-            config_root = str(transcript_sources.first_local_config_dir(lookup.sources))
-            header = lookup.header
-        except transcript_sources.SourcesError as exc:
-            print(f"error: --sources-file: {exc}", file=sys.stderr)
-            return 2
-        layers = settings_layers(
-            current_project,
-            config_root,
-            enumerate_managed_scope(managed_scope_lib_path()),
-        )
-        if args.installed is not None:
-            plugins_dir = args.installed or os.path.expanduser("~/.claude/plugins")
-            denominator, resolution = collect_installed(
-                plugins_dir, current_project, merge_enabled_plugins(layers)
-            )
-            if not denominator:
-                print(
-                    f"error: no installed skills resolved from {plugins_dir!r}; "
-                    "expected installed_plugins.json there",
-                    file=sys.stderr,
-                )
-                return 2
-            overrides = merge_skill_overrides(layers)
-            denominator += collect_user_and_project_skills(
-                config_root, current_project, overrides
-            )
-            account_json = args.claude_json or (
-                os.path.join(os.environ["CLAUDE_CONFIG_DIR"], ".claude.json")
-                if os.environ.get("CLAUDE_CONFIG_DIR")
-                else os.path.expanduser("~/.claude.json")
-            )
-            denominator += collect_synced_skills(config_root, account_json, overrides)
-            walked = Walked(
-                synced=synced_skills_folder(config_root, account_json) is not None
-            )
-        else:
-            plugins_root = args.plugins_root or os.path.join(os.getcwd(), "plugins")
-            denominator = collect_fleet(plugins_root)
-            if not denominator:
-                print(
-                    f"error: no skills found under {plugins_root!r}; "
-                    "pass --plugins-root <path> to point at a plugins directory",
-                    file=sys.stderr,
-                )
-                return 2
-            walked = Walked(
-                plugins=frozenset(
-                    e["qualified_name"].split(":", 1)[0] for e in denominator
-                )
-            )
-
-        events, horizons = [], {}
-        native_path = args.claude_json or os.path.expanduser("~/.claude.json")
-        native_events, native_horizon = collect_native(native_path)
-        if native_horizon:
-            events += native_events
-            horizons["native"] = native_horizon
-        if args.skill_events:
-            for name, (found, horizon) in collect_skill_events(
-                args.skill_events
-            ).items():
-                if horizon:
-                    events += found
-                    horizons[name] = horizon
-
-        cfg = Config()
-        listing_cfg, listing_axes = build_listing_inputs(
-            {
-                "context_window": args.context_window,
-                "bytes_per_token": args.bytes_per_token,
-                "budget_fraction": args.budget_fraction,
-                "max_desc_chars": args.max_desc_chars,
+        run_inputs: dict[str, Any] = {
+            "clock": _parse_ts(args.now or bundle["now"]),
+            "horizons": {
+                k: _parse_ts(v) for k, v in bundle.get("horizons", {}).items()
             },
-            os.environ,
-            layers,
-        )
+            "events": [
+                dict(e, ts=_parse_ts(e["ts"])) for e in bundle.get("events", [])
+            ],
+            "denominator": bundle["denominator"],
+            "cfg": Config(**bundle.get("config", {})),
+            "listing_cfg": ListingConfig(**bundle.get("listing_config", {})),
+            "listing_axes": None,
+            "walked": None,
+            "resolution": None,
+            "header": [],
+        }
+    else:
+        live = _collect_live_inputs(args, argv)
+        if live is None:
+            return 2
+        run_inputs = live
 
+    resolution = run_inputs["resolution"]
+    clock = run_inputs["clock"]
+    header = run_inputs["header"]
     model = classify(
-        denominator=denominator,
-        events=events,
-        config=cfg,
+        denominator=run_inputs["denominator"],
+        events=run_inputs["events"],
+        config=run_inputs["cfg"],
         clock=clock,
-        horizons=horizons,
-        listing_config=listing_cfg,
-        listing_axes=listing_axes,
+        horizons=run_inputs["horizons"],
+        listing_config=run_inputs["listing_cfg"],
+        listing_axes=run_inputs["listing_axes"],
         listing_capture=(
             read_listing_capture(args.listing_capture) if args.listing_capture else None
         ),
-        walked=walked,
+        walked=run_inputs["walked"],
     )
 
     if not args.fixture:
@@ -3498,38 +3669,7 @@ def main(argv: list[str] | None = None) -> int:
         }
 
     if args.write:
-        stamp = clock.strftime("%Y%m%dT%H%M%SZ")
-        try:
-            path = report_path(args.write, args.state_key or "", stamp)
-        except ValueError as exc:
-            print(f"error: {exc}", file=sys.stderr)
-            print(
-                'hint: pass --state-key "$(bash "${CLAUDE_PLUGIN_ROOT}/lib/state-key.sh")"',
-                file=sys.stderr,
-            )
-            return 2
-        try:
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "w", encoding="utf-8") as handle:
-                json.dump(model, handle, indent=2)
-            append_history(
-                os.path.join(os.path.dirname(path), "history.jsonl"),
-                {
-                    "stamp": stamp,
-                    "tier": model["tier"],
-                    "skills": len(model["skills"]),
-                    "withheld": len(model["withheld"]),
-                    "overflow_chars": model["listing"]["overflow_chars"],
-                },
-            )
-        except OSError as exc:
-            print(
-                f"error: cannot write under --write {args.write}: {exc}",
-                file=sys.stderr,
-            )
-            return 2
-        print(path)
-        return 0
+        return _write_report(args, model, clock)
 
     model["header"] = header
     if args.render == "json":

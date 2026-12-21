@@ -3,6 +3,39 @@
 All notable changes to the `prototype` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.4.2] - 2026-12-21
+
+### Changed
+
+- Synced shared `lib/` `notes_bridge.py`, `view_bridge.py` with canonical Ruff cleanups.
+
+- Synced shared helpers (`controls.js`, `host.mjs`, `note-model.mjs`,
+  `proto-pin.js`, `relocate-note.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helpers (`config-cascade.mjs`, `yaml-subset.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`view-settings.mjs`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
+## [1.4.1] - 2026-12-20
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 2/2).
+
+- Synced shared `lib/` helpers (`prerequisites.mjs`, `html-escape.mjs`, `view-builder.mjs`, `git-hooks/install.mjs`) with Windows `.bat`/`.cmd` invocation hardening, atomic skip-notice marker writes, linear HTML markup validation, and escaped git-hook job regexes.
+
+- Sync `session_bridge.py` with canonical Ruff `RET` return-statement cleanups.
+
+### Fixed
+
+- Align shared plugin-cache install-path parsing, convention-home scanner exports, Python CLAUDE_CONFIG_DIR tilde expansion, and yaml_subset parity across vendored lib copies.
+
 ## [1.4.0] - 2026-12-20
 
 ### Changed

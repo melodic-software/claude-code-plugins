@@ -1,6 +1,5 @@
 # GENERATED from lib/session_record.py by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
-# -*- coding: utf-8 -*-
 """One session's `session-record/v2` record, built from its main transcript, subagents and Workflow agents.
 
 Public interface:
@@ -45,6 +44,7 @@ from __future__ import annotations
 import bisect
 import configparser
 import hashlib
+import itertools
 import json
 import ntpath
 import os
@@ -450,9 +450,7 @@ class SessionScan:
 
     def _time_block(self) -> dict:
         stamps = sorted(self.timestamps)
-        gaps = [
-            later - earlier for earlier, later in zip(stamps, stamps[1:], strict=False)
-        ]
+        gaps = [later - earlier for earlier, later in itertools.pairwise(stamps)]
         human_gaps = []
         for human in self.human_timestamps:
             index = bisect.bisect_left(stamps, human - 0.5)
@@ -502,7 +500,13 @@ def _wsl_relay(path: str) -> bool:
     )
 
 
-def resolve_bash(env: dict, platform: str, exists=os.path.isfile) -> str | None:
+def _path_is_file(candidate: str) -> bool:
+    return Path(candidate).is_file()
+
+
+def resolve_bash(
+    env: dict, platform: str, exists: Callable[[str], bool] = _path_is_file
+) -> str | None:
     """The bash state-key.sh runs under, chosen exactly as hooks/exec-bash.mjs `resolveBash` does."""
     windows = platform == "win32"
     paths = ntpath if windows else posixpath
@@ -623,7 +627,7 @@ class RepoIdentity:
                 if self.script is None
                 else [self.bash, "-s", "--"]
             )
-            done = subprocess.run(
+            done = subprocess.run(  # noqa: S603  # invokes resolved bash on bundled state-key.sh
                 [*argv, "--root", cwd],
                 input=self.script,
                 capture_output=True,

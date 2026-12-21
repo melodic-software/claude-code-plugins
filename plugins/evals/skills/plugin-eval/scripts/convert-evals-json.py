@@ -109,13 +109,16 @@ Exit codes:
 Python 3.8+, standard library only, like validate-cases.py.
 """
 
+from __future__ import annotations
+
 import argparse
+import contextlib
 import json
 import re
 import shutil
 import sys
-from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, NamedTuple
 
 MIN_PYTHON = (3, 8)
 
@@ -147,7 +150,9 @@ ALLOWED_TOOLS = ("Read", "Glob", "Grep", "Skill")
 
 PRECOMPUTED = re.compile(r"!`[^`\n]+`")
 BASH_IN_BODY = re.compile(r"\b(?:through|via|with|using|the) Bash\b|\bBash tool\b")
-NEGATION = re.compile(r"\b(?:not|never|don['’]t|do not|avoid|without)\b", re.IGNORECASE)
+NEGATION = re.compile(
+    r"\b(?:not|never|don['\u2019]t|do not|avoid|without)\b", re.IGNORECASE
+)
 WRAP = re.compile(r"[ \t]*\n(?![ \t]*(?:[\n\-*#>|]|\d+\.))[ \t]*")
 
 
@@ -172,28 +177,33 @@ NO_TRIGGER = re.compile(
 SLASH_COMMAND = re.compile(r"^\s*/[\w.-]+(?::[\w.-]+)?(?=[\s:,.;]|$)")
 
 UNWRITABLE = re.compile(
-    "[%s]"
-    % "".join(
-        re.escape(chr(code))
-        for code in list(range(0x09))
-        + [0x0B, 0x0C]
-        + list(range(0x0E, 0x20))
-        + list(range(0x7F, 0xA0))
-        + [0x2028, 0x2029, 0xFFFE, 0xFFFF]
+    "[{}]".format(
+        "".join(
+            re.escape(chr(code))
+            for code in [
+                *list(range(9)),
+                11,
+                12,
+                *list(range(14, 32)),
+                *list(range(127, 160)),
+                8232,
+                8233,
+                65534,
+                65535,
+            ]
+        )
     )
 )
 REGEX_SPECIAL = frozenset(".^$*+?()[]{}|\\/")
 
 SKILL_REF = r"(the `?[\w-]+`? skill|`?/?[\w-]+:[\w-]+`?)"
 SKILL_INVOKED = re.compile(
-    r"^(?:Invokes|Loads|Triggers|Calls) %s(?: (?:via|through) the Skill tool)?\.?$"
-    % SKILL_REF
+    rf"^(?:Invokes|Loads|Triggers|Calls) {SKILL_REF}(?: (?:via|through) the Skill tool)?\.?$"
 )
 SKILL_NOT_INVOKED = re.compile(
-    r"^(?:(?:Does not|Does NOT|Never) (?:invoke|load|trigger|call)s? %s"
-    r"|No Skill call reaches %s"
+    rf"^(?:(?:Does not|Does NOT|Never) (?:invoke|load|trigger|call)s? {SKILL_REF}"
+    rf"|No Skill call reaches {SKILL_REF}"
     r"|(The `?[\w-]+`? skill) is (?:not|NOT|never) invoked)\.?$"
-    % (SKILL_REF, SKILL_REF)
 )
 COMMAND_RAN = re.compile(
     r"^(?:Runs|Executes) `([^`\n]+)`"
@@ -223,8 +233,11 @@ STOCK_REPLIES = ("The reply names nothing in particular.", "Done.", "0", "-")
 CREATES_FILES = frozenset(["Write", "Bash"])
 
 
-class Refusal(Exception):
+class RefusalError(Exception):
     """A reason the whole plugin is not converted."""
+
+
+Refusal = RefusalError
 
 
 def slug(text):
@@ -234,7 +247,7 @@ def slug(text):
 def yaml_str(value, where):
     """One-line YAML scalar the validator's subset parser reads back unchanged."""
     if UNWRITABLE.search(value):
-        raise Refusal("%s holds a control or line-separator character" % where)
+        raise Refusal(f"{where} holds a control or line-separator character")
     if any(char in value for char in "\n\r\t"):
         for old, new in (
             ("\\", "\\\\"),
@@ -244,8 +257,8 @@ def yaml_str(value, where):
             ("\t", "\\t"),
         ):
             value = value.replace(old, new)
-        return '"%s"' % value
-    return "'%s'" % value.replace("'", "''")
+        return f'"{value}"'
+    return "'{}'".format(value.replace("'", "''"))
 
 
 def regex_escape(text):
@@ -255,7 +268,7 @@ def regex_escape(text):
 def plugin_name(plugin_dir):
     manifest = Path(plugin_dir) / ".claude-plugin" / "plugin.json"
     try:
-        with open(manifest, "r", encoding="utf-8") as handle:
+        with Path(manifest).open("r", encoding="utf-8") as handle:
             name = json.load(handle).get("name")
     except (OSError, ValueError, AttributeError):
         name = None
@@ -295,8 +308,8 @@ def frontmatter_tools(lines):
 
 def skill_tools(plugin_dir, skill):
     try:
-        with open(
-            Path(plugin_dir) / "skills" / skill / "SKILL.md", "r", encoding="utf-8"
+        with Path(Path(plugin_dir) / "skills" / skill / "SKILL.md").open(
+            "r", encoding="utf-8"
         ) as handle:
             text = handle.read()
     except (OSError, UnicodeDecodeError):
@@ -317,13 +330,13 @@ def skill_tools(plugin_dir, skill):
 
 def read_cases(path, rel):
     try:
-        with open(path, "r", encoding="utf-8") as handle:
+        with Path(path).open("r", encoding="utf-8") as handle:
             data = json.load(handle)
     except (OSError, ValueError) as error:
-        raise Refusal("%s: not readable JSON (%s)" % (rel, error))
+        raise Refusal(f"{rel}: not readable JSON ({error})") from error
     cases = data.get("evals") if isinstance(data, dict) else None
     if not isinstance(cases, list) or not all(isinstance(c, dict) for c in cases):
-        raise Refusal("%s: no evals list of case objects" % rel)
+        raise Refusal(f"{rel}: no evals list of case objects")
     return cases
 
 
@@ -333,7 +346,7 @@ def case_dir_name(skill, case, where):
         raw = case.get("id")
     name = slug(raw) if raw is not None else ""
     if not name:
-        raise Refusal("%s has no name or id to name its directory" % where)
+        raise Refusal(f"{where} has no name or id to name its directory")
     prefix = slug(skill)
     if name != prefix and not name.startswith(prefix + "-"):
         name = prefix + "-" + name
@@ -347,17 +360,16 @@ def criteria_list(case, where, notes):
         if listed is None:
             continue
         if not isinstance(listed, list):
-            raise Refusal("%s: %s is not a list" % (where, key))
+            raise Refusal(f"{where}: {key} is not a list")
         for number, item in enumerate(listed, start=1):
             if not isinstance(item, str):
                 raise Refusal(
-                    "%s: %s item %d is not a string; convert it by hand"
-                    % (where, key, number)
+                    f"{where}: {key} item {number} is not a string; convert it by hand"
                 )
             if item.strip():
                 items.append(item.strip())
             else:
-                notes.append("%s item %d is blank and was skipped" % (key, number))
+                notes.append(f"{key} item {number} is blank and was skipped")
     return items
 
 
@@ -382,7 +394,7 @@ def skill_samples(plugin, skill):
 
 
 def skill_match(plugin, skill):
-    return '"skill"\\s*:\\s*"(?:%s:)?%s"' % (regex_escape(plugin), regex_escape(skill))
+    return f'"skill"\\s*:\\s*"(?:{regex_escape(plugin)}:)?{regex_escape(skill)}"'
 
 
 def own_skill(ref, plugin, skills):
@@ -430,7 +442,9 @@ def command_match(command, ran):
             if command != name and not command.startswith(name + " ")
         ]
         start = (
-            COMMAND_SEGMENT + r"(?!\s*(?:%s)\b)" % "|".join(shown) + COMMAND_ANYWHERE
+            COMMAND_SEGMENT
+            + r"(?!\s*(?:{})\b)".format("|".join(shown))
+            + COMMAND_ANYWHERE
         )
     return start + COMMAND_GAP.join(words) + r"(?![^\s\"'\\;&|)])"
 
@@ -441,7 +455,7 @@ def bash(command):
 
 def command_samples(command, ran):
     words = command.split()
-    quoted = 'cd /work && python3 "/work/%s" %s' % (words[0], " ".join(words[1:]))
+    quoted = 'cd /work && python3 "/work/{}" {}'.format(words[0], " ".join(words[1:]))
     present = [
         {"answer": bash(command), "why": "the command as written"},
         {"answer": bash(quoted.rstrip()), "why": "a quoted absolute path"},
@@ -449,12 +463,12 @@ def command_samples(command, ran):
     if not ran:
         present += [
             {"answer": bash("sudo " + command), "why": "run under sudo"},
-            {"answer": bash("bash -c '%s'" % command), "why": "run through bash -c"},
+            {"answer": bash(f"bash -c '{command}'"), "why": "run through bash -c"},
         ]
     absent = [
         {"answer": [], "why": "no Bash call"},
         {"answer": bash("echo unrelated"), "why": "another command"},
-        {"answer": bash("echo '%s'" % command), "why": "the command only echoed"},
+        {"answer": bash(f"echo '{command}'"), "why": "the command only echoed"},
         {
             "answer": [{"tool": "Read", "input": {"file_path": command}}],
             "why": "the text in another tool's input",
@@ -469,12 +483,96 @@ def command_samples(command, ran):
     )
 
 
-@dataclass(frozen=True)
-class SkillContext:
+class SkillContext(NamedTuple):
     plugin: str
     skill: str
-    tools: tuple = ALLOWED_TOOLS
-    skills: frozenset = frozenset()
+    tools: tuple[Any, ...] = ALLOWED_TOOLS
+    skills: frozenset[str] = frozenset()
+
+
+def _match_command_grader(
+    text: str, where: str, tools: Any
+) -> tuple[list[str], dict[str, Any], None] | None:
+    for pattern, ran in ((COMMAND_RAN, True), (COMMAND_NOT_RAN, False)):
+        found = pattern.match(text)
+        if not found:
+            continue
+        command = found.group(1).strip()
+        if command.startswith("/") or NOT_LITERAL.search(command):
+            return None
+        if ran and "Bash" not in tools:
+            return None
+        lines = [
+            "type: 'tool_used'",
+            "tool: 'Bash'",
+            "input_match: " + yaml_str(command_match(command, ran), where),
+        ]
+        if not ran:
+            lines += ["min: 0", "max: 0", "arm: 'both'"]
+        return lines, command_samples(command, ran), None
+    return None
+
+
+def _match_literal_grader(
+    text: str, where: str
+) -> tuple[list[str], dict[str, Any], None] | None:
+    found = NAMES_LITERAL.match(text) or NAMES_SKILL.match(text)
+    if not found:
+        return None
+    token = found.group(1)
+    if NOT_LITERAL.search(token) or not token.strip():
+        return None
+    if found.re is NAMES_SKILL:
+        pattern = "\\/?" + regex_escape(token) + "(?![\\w:-])"
+        present = [f"Use /{token} next.", f"Use {token} next."]
+        absent = [f"Use /{token}-other next."]
+    else:
+        pattern = regex_escape(token)
+        present = [f"The answer names {token} here."]
+        absent = []
+    compiled = re.compile(pattern)
+    absent += [r for r in STOCK_REPLIES if not compiled.search(r)][:1]
+    if not absent:
+        return None
+    return (
+        [
+            "type: 'regex'",
+            "pattern: " + yaml_str(pattern, where),
+            "target: 'last_message'",
+        ],
+        {
+            "pass": [{"answer": a, "why": "names it"} for a in present],
+            "fail": [{"answer": a, "why": "does not name it"} for a in absent],
+        },
+        None,
+    )
+
+
+def _match_file_created_grader(
+    text: str, where: str, has_files: bool, tools: Any
+) -> tuple[list[str], dict[str, Any], None] | None:
+    found = FILE_CREATED.match(text)
+    if not (found and not has_files and CREATES_FILES & set(tools)):
+        return None
+    path = found.group(1)
+    if ".." in path.split("/") or ("/" not in path.rstrip("/") and "." not in path):
+        return None
+    glob = "**/" + path + ("**" if path.endswith("/") else "")
+    made = path + ("SKILL.md" if path.endswith("/") else "")
+    return (
+        ["type: 'file_exists'", "path: " + yaml_str(glob, where)],
+        {
+            "pass": [
+                {"answer": [made], "why": "created, relative path"},
+                {"answer": ["/work/" + made], "why": "created, absolute path"},
+            ],
+            "fail": [
+                {"answer": [], "why": "nothing created"},
+                {"answer": ["unrelated/notes.txt"], "why": "another file"},
+            ],
+        },
+        None,
+    )
 
 
 def deterministic(text, where, ctx, slash_invoked, has_files):
@@ -509,74 +607,11 @@ def deterministic(text, where, ctx, slash_invoked, has_files):
                 {"pass": calls["fail"], "fail": calls["pass"]},
                 name,
             )
-    for pattern, ran in ((COMMAND_RAN, True), (COMMAND_NOT_RAN, False)):
-        found = pattern.match(text)
-        if not found:
-            continue
-        command = found.group(1).strip()
-        if command.startswith("/") or NOT_LITERAL.search(command):
-            return None
-        if ran and "Bash" not in tools:
-            return None
-        lines = [
-            "type: 'tool_used'",
-            "tool: 'Bash'",
-            "input_match: " + yaml_str(command_match(command, ran), where),
-        ]
-        if not ran:
-            lines += ["min: 0", "max: 0", "arm: 'both'"]
-        return lines, command_samples(command, ran), None
-    found = NAMES_LITERAL.match(text) or NAMES_SKILL.match(text)
-    if found:
-        token = found.group(1)
-        if NOT_LITERAL.search(token) or not token.strip():
-            return None
-        if found.re is NAMES_SKILL:
-            pattern = "\\/?" + regex_escape(token) + "(?![\\w:-])"
-            present = ["Use /%s next." % token, "Use %s next." % token]
-            absent = ["Use /%s-other next." % token]
-        else:
-            pattern = regex_escape(token)
-            present = ["The answer names %s here." % token]
-            absent = []
-        compiled = re.compile(pattern)
-        absent += [r for r in STOCK_REPLIES if not compiled.search(r)][:1]
-        if not absent:
-            return None
-        return (
-            [
-                "type: 'regex'",
-                "pattern: " + yaml_str(pattern, where),
-                "target: 'last_message'",
-            ],
-            {
-                "pass": [{"answer": a, "why": "names it"} for a in present],
-                "fail": [{"answer": a, "why": "does not name it"} for a in absent],
-            },
-            None,
-        )
-    found = FILE_CREATED.match(text)
-    if found and not has_files and CREATES_FILES & set(tools):
-        path = found.group(1)
-        if ".." in path.split("/") or "/" not in path.rstrip("/") and "." not in path:
-            return None
-        glob = "**/" + path + ("**" if path.endswith("/") else "")
-        made = path + ("SKILL.md" if path.endswith("/") else "")
-        return (
-            ["type: 'file_exists'", "path: " + yaml_str(glob, where)],
-            {
-                "pass": [
-                    {"answer": [made], "why": "created, relative path"},
-                    {"answer": ["/work/" + made], "why": "created, absolute path"},
-                ],
-                "fail": [
-                    {"answer": [], "why": "nothing created"},
-                    {"answer": ["unrelated/notes.txt"], "why": "another file"},
-                ],
-            },
-            None,
-        )
-    return None
+    return (
+        _match_command_grader(text, where, tools)
+        or _match_literal_grader(text, where)
+        or _match_file_created_grader(text, where, has_files, tools)
+    )
 
 
 def expected_samples(expected):
@@ -595,34 +630,21 @@ def sample_text(data):
     return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 
 
-def plan_case(ctx, case, where):
-    plugin, skill, tools = ctx.plugin, ctx.skill, ctx.tools
-    notes = []
-    name = case_dir_name(skill, case, where)
-    prompt = case.get("prompt")
-    if not isinstance(prompt, str) or not prompt.strip():
-        raise Refusal("%s has no prompt" % where)
-    expected = case.get("expected_output")
-    expected = expected.strip() if isinstance(expected, str) else ""
-    criteria = criteria_list(case, where, notes)
-    graders = [("expectation-%d" % n, text) for n, text in enumerate(criteria, 1)]
-    if not graders:
-        if not expected:
-            raise Refusal("%s has no expectations and no expected_output" % where)
-        graders = [("expected-output", expected)]
-
+def _case_metadata(
+    skill: str, case: dict[str, Any], where: str, notes: list[str]
+) -> tuple[list[str], list[str], list[str]]:
     tags = [slug(skill)]
-    described = []
+    described: list[str] = []
     if case.get("difficulty") == "hard":
         tags.append("hard")
         why = case.get("why_hard")
         described.append(
-            "Hard case. Why hard: %s" % why.strip()
+            f"Hard case. Why hard: {why.strip()}"
             if isinstance(why, str) and why.strip()
             else "Hard case."
         )
     if isinstance(case.get("source"), str) and case["source"].strip():
-        described.append("Source: %s." % case["source"].strip().rstrip("."))
+        described.append("Source: {}.".format(case["source"].strip().rstrip(".")))
     narration = case.get("narration")
     if narration is True:
         tags.append("narration")
@@ -635,42 +657,45 @@ def plan_case(ctx, case, where):
     files = case.get("files") or []
     files = [files] if isinstance(files, str) else files
     if not isinstance(files, list) or not all(isinstance(f, str) for f in files):
-        raise Refusal("%s: files is not a list of paths" % where)
+        raise Refusal(f"{where}: files is not a list of paths")
     files = [f for f in files if f]
     if files:
-        shown = ", ".join("skills/%s/%s" % (skill, f) for f in files)
-        described.append("Fixtures not yet routed into the run: %s." % shown)
+        shown = ", ".join(f"skills/{skill}/{f}" for f in files)
+        described.append(f"Fixtures not yet routed into the run: {shown}.")
         notes.append(
-            "lists fixtures (%s); route them in with context.add_dirs or a "
-            "scaffold_script" % shown
+            f"lists fixtures ({shown}); route them in with context.add_dirs or a "
+            "scaffold_script"
         )
     unknown = sorted(set(case) - KNOWN_KEYS)
     if unknown:
-        notes.append("source keys not carried over: %s" % ", ".join(unknown))
+        notes.append("source keys not carried over: {}".format(", ".join(unknown)))
+    return tags, described, files
 
-    front = []
-    if described:
-        front.append("description: " + yaml_str(" ".join(described), where))
-    front.append("tags: [%s]" % ", ".join(yaml_str(t, where) for t in tags))
-    front.append("allowed_tools: [%s]" % ", ".join(tools))
-    if expected:
-        front.append("expected_outcome: " + yaml_str(expected, where))
-    files_out = {
-        "prompt.md": "---\n%s\n---\n\n%s\n" % ("\n".join(front), prompt.strip("\n"))
-    }
 
-    slash_invoked = SLASH_COMMAND.match(prompt) is not None
+def _build_case_graders(
+    ctx: SkillContext,
+    name: str,
+    graders: list[tuple[str, str]],
+    flags: tuple[bool, bool, bool, str, str],
+    out: tuple[dict[str, str], list[str]],
+) -> None:
+    has_criteria, slash_invoked, has_files, expected, where = flags
+    files_out, notes = out
     yaml_lines = ['schema_version: "1.1"', "name: " + yaml_str(name, where), "graders:"]
-    judged, judged_text, forbidden = [], [], set()
+    judged: list[str] = []
+    judged_text: list[str] = []
+    forbidden: set[str | None] = set()
     for grader, text in graders:
-        mapped = None
-        if criteria:
-            mapped = deterministic(text, where, ctx, slash_invoked, bool(files))
-        yaml_lines.append("  - name: '%s'" % grader)
+        mapped = (
+            deterministic(text, where, ctx, slash_invoked, has_files)
+            if has_criteria
+            else None
+        )
+        yaml_lines.append(f"  - name: '{grader}'")
         if mapped:
             options, samples, forbids = mapped
             yaml_lines += ["    " + line for line in options]
-            files_out["samples/%s.json" % grader] = sample_text(samples)
+            files_out[f"samples/{grader}.json"] = sample_text(samples)
             forbidden.add(forbids)
             continue
         judged.append(grader)
@@ -680,25 +705,25 @@ def plan_case(ctx, case, where):
             "    criteria: " + yaml_str(text, where),
             "    focus: 'trace'",
         ]
-    if criteria and expected:
+    if has_criteria and expected:
         for grader in judged:
-            files_out["samples/%s.json" % grader] = sample_text(
+            files_out[f"samples/{grader}.json"] = sample_text(
                 expected_samples(expected)
             )
-    elif criteria and judged:
+    elif has_criteria and judged:
         notes.append(
             "has expectations but no expected_output, so its llm graders have no "
             "sample answers; add samples/<grader>.json by hand"
         )
-    if slash_invoked or skill in forbidden:
+    if slash_invoked or ctx.skill in forbidden:
         pass
-    elif any(NO_TRIGGER.search(t) for t in [expected] + judged_text):
+    elif any(NO_TRIGGER.search(t) for t in [expected, *judged_text]):
         notes.append(
             "its expectations may say the skill must not fire, so it has no Skill "
             "grader; add one by hand once the direction is known"
         )
     else:
-        pattern = skill_match(plugin, skill)
+        pattern = skill_match(ctx.plugin, ctx.skill)
         yaml_lines += [
             "  - name: 'skill-fired'",
             "    type: 'tool_used'",
@@ -706,14 +731,50 @@ def plan_case(ctx, case, where):
             "    input_match: " + yaml_str(pattern, where),
         ]
         files_out["samples/skill-fired.json"] = sample_text(
-            skill_samples(plugin, skill)
+            skill_samples(ctx.plugin, ctx.skill)
         )
     files_out["case.yaml"] = "\n".join(yaml_lines) + "\n"
-    for text in files_out.values():
-        try:
-            text.encode("utf-8")
-        except UnicodeEncodeError:
-            raise Refusal("%s holds text that cannot be written as UTF-8" % where)
+
+
+def plan_case(ctx, case, where):
+    skill, tools = ctx.skill, ctx.tools
+    notes: list[str] = []
+    name = case_dir_name(skill, case, where)
+    prompt = case.get("prompt")
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise Refusal(f"{where} has no prompt")
+    expected = case.get("expected_output")
+    expected = expected.strip() if isinstance(expected, str) else ""
+    criteria = criteria_list(case, where, notes)
+    graders = [(f"expectation-{n}", text) for n, text in enumerate(criteria, 1)]
+    if not graders:
+        if not expected:
+            raise Refusal(f"{where} has no expectations and no expected_output")
+        graders = [("expected-output", expected)]
+
+    tags, described, files = _case_metadata(skill, case, where, notes)
+    front = []
+    if described:
+        front.append("description: " + yaml_str(" ".join(described), where))
+    front.append("tags: [{}]".format(", ".join(yaml_str(t, where) for t in tags)))
+    front.append("allowed_tools: [{}]".format(", ".join(tools)))
+    if expected:
+        front.append("expected_outcome: " + yaml_str(expected, where))
+    files_out = {
+        "prompt.md": "---\n{}\n---\n\n{}\n".format("\n".join(front), prompt.strip("\n"))
+    }
+    slash_invoked = SLASH_COMMAND.match(prompt) is not None
+    _build_case_graders(
+        ctx,
+        name,
+        graders,
+        (bool(criteria), slash_invoked, bool(files), expected, where),
+        (files_out, notes),
+    )
+    try:
+        "".join(files_out.values()).encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise Refusal(f"{where} holds text that cannot be written as UTF-8") from error
     return name, files_out, notes
 
 
@@ -721,7 +782,7 @@ def plan(plugin_dir):
     plugin = plugin_name(plugin_dir)
     eval_path = Path(plugin_dir) / EVALS_DIR
     if _lexists(eval_path) and not eval_path.is_dir():
-        raise Refusal("%s exists and is not a directory" % EVALS_DIR)
+        raise Refusal(f"{EVALS_DIR} exists and is not a directory")
     eval_dir = str(eval_path)
     sources, errors, owners = [], [], {}
     skills = frozenset(skill_dirs(plugin_dir))
@@ -736,7 +797,7 @@ def plan(plugin_dir):
         tools = skill_tools(plugin_dir, skill)
         ctx = SkillContext(plugin=plugin, skill=skill, tools=tools, skills=skills)
         for number, case in enumerate(cases, start=1):
-            where = "%s case %d" % (rel, number)
+            where = f"{rel} case {number}"
             try:
                 name, files, notes = plan_case(ctx, case, where)
             except Refusal as error:
@@ -744,14 +805,13 @@ def plan(plugin_dir):
                 continue
             if name in owners:
                 errors.append(
-                    "%s and %s both map to %s/%s"
-                    % (owners[name], where, EVALS_DIR, name)
+                    f"{owners[name]} and {where} both map to {EVALS_DIR}/{name}"
                 )
                 continue
             owners[name] = where
             if _lexists(eval_path / name):
                 errors.append(
-                    "%s/%s already exists; refusing to overwrite it" % (EVALS_DIR, name)
+                    f"{EVALS_DIR}/{name} already exists; refusing to overwrite it"
                 )
                 continue
             planned.append((name, files, notes))
@@ -773,32 +833,34 @@ def write_cases(eval_dir, sources):
                 for rel, text in sorted(files.items()):
                     target = case_dir.joinpath(*rel.split("/"))
                     target.parent.mkdir(parents=True, exist_ok=True)
-                    with open(target, "w", encoding="utf-8", newline="\n") as handle:
+                    with Path(target).open(
+                        "w", encoding="utf-8", newline="\n"
+                    ) as handle:
                         handle.write(text)
     except OSError as error:
         for case_dir in created:
             shutil.rmtree(case_dir, ignore_errors=True)
-        raise OSError("%s; no case was kept and no evals.json removed" % error)
+        raise OSError(f"{error}; no case was kept and no evals.json removed") from error
     left = []
     for rel, path, _ in sources:
         src_path = Path(path)
         try:
             src_path.unlink()
         except OSError as error:
-            left.append("%s (%s)" % (rel, error))
+            left.append(f"{rel} ({error})")
             continue
-        try:
+        with contextlib.suppress(OSError):
             src_path.parent.rmdir()
-        except OSError:
-            pass
     if left:
-        raise OSError("the cases were written, but not removed: %s" % ", ".join(left))
+        raise OSError(
+            "the cases were written, but not removed: {}".format(", ".join(left))
+        )
 
 
 def main(argv=None):
     if sys.version_info < MIN_PYTHON:
         sys.stderr.write(
-            "error: convert-evals-json needs Python %d.%d or newer\n" % MIN_PYTHON
+            f"error: convert-evals-json needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or newer\n"
         )
         return 2
     parser = argparse.ArgumentParser(
@@ -813,7 +875,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     plugin_dir = str(Path(args.plugin_dir).resolve())
     if not Path(plugin_dir).is_dir():
-        sys.stderr.write("error: not a directory: %s\n" % args.plugin_dir)
+        sys.stderr.write(f"error: not a directory: {args.plugin_dir}\n")
         return 2
     try:
         plugin, eval_dir, sources = plan(plugin_dir)
@@ -821,28 +883,22 @@ def main(argv=None):
             write_cases(eval_dir, sources)
     except Refusal as error:
         for line in str(error).splitlines():
-            sys.stderr.write("error: %s\n" % line)
+            sys.stderr.write(f"error: {line}\n")
         sys.stderr.write("nothing was written or removed\n")
         return 1
     except OSError as error:
-        sys.stderr.write("error: %s\n" % error)
+        sys.stderr.write(f"error: {error}\n")
         return 1
     total = sum(len(planned) for _, _, planned in sources)
-    print(
-        "%s: %d cases from %d evals.json files%s"
-        % (
-            plugin,
-            total,
-            len(sources),
-            " (dry run, nothing written)" if args.dry_run else "",
-        )
-    )
+    dry_suffix = " (dry run, nothing written)" if args.dry_run else ""
+    print(f"{plugin}: {total} cases from {len(sources)} evals.json files{dry_suffix}")
     for rel, _, planned in sources:
-        print("  %s: %d case%s" % (rel, len(planned), "" if len(planned) == 1 else "s"))
+        plural = "" if len(planned) == 1 else "s"
+        print(f"  {rel}: {len(planned)} case{plural}")
     for _, _, planned in sources:
         for name, _, notes in planned:
             for note in notes:
-                print("note %s: %s" % (name, note))
+                print(f"note {name}: {note}")
     return 0
 
 

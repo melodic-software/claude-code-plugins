@@ -78,54 +78,48 @@ function relativePathErrors(list, where) {
     .map((p) => `${where}: "${p}" must be relative and stay inside its base`);
 }
 
-function detectErrors(kind, detect, where) {
-  if (!isObject(detect)) return [`${where} must be an object`];
-  const shape = DETECT_KEYS[kind];
-  const errors = keysErrors(detect, [...shape.required, ...shape.optional], where);
-  for (const key of shape.required) {
-    if (!(key in detect)) errors.push(`${where}.${key} is required for kind ${kind}`);
+function detectVersionErrors(v, vw) {
+  if (!isObject(v)) return [`${vw} must be an object`];
+  const errors = keysErrors(v, ["args", "pattern", "min", "below", "latest"], vw);
+  if ("latest" in v && !matches(v.latest, LATEST_RE)) {
+    errors.push(`${vw}.latest must be npm:<package> or github:<owner>/<repo>`);
   }
+  if (!Array.isArray(v.args) || !v.args.every((a) => typeof a === "string")) {
+    errors.push(`${vw}.args must be a list of strings`);
+  }
+  errors.push(...patternErrors(v.pattern, vw, true));
+  if (!matches(v.min, MIN_RE)) errors.push(`${vw}.min must be a dotted number such as 2.94.0`);
+  if ("below" in v) {
+    if (!matches(v.below, MIN_RE)) {
+      errors.push(`${vw}.below must be a dotted number such as 3.0.0`);
+    } else if (matches(v.min, MIN_RE) && compareVersions(v.below, v.min) <= 0) {
+      errors.push(`${vw}.below must be greater than ${vw}.min`);
+    }
+  }
+  return errors;
+}
+
+function detectProbeErrors(p, pw) {
+  if (!isObject(p)) return [`${pw} must be an object`];
+  const errors = keysErrors(p, ["any", "args", "pattern"], pw);
+  if ("any" in p && !isTextList(p.any)) errors.push(`${pw}.any must be a non-empty list of binary names`);
+  if (!isTextList(p.args)) errors.push(`${pw}.args must be a non-empty list; the first item is the binary`);
+  errors.push(...patternErrors(p.pattern, pw, false));
+  return errors;
+}
+
+function detectCliFieldErrors(detect, where) {
+  const errors = [];
   if ("any" in detect && !isTextList(detect.any)) errors.push(`${where}.any must be a non-empty list of names`);
   if ("local_bin" in detect) errors.push(...relativePathErrors(detect.local_bin, `${where}.local_bin`));
   if ("reject_store_alias" in detect && typeof detect.reject_store_alias !== "boolean") {
     errors.push(`${where}.reject_store_alias must be true or false`);
   }
-  if ("version" in detect) {
-    const v = detect.version;
-    const vw = `${where}.version`;
-    if (!isObject(v)) {
-      errors.push(`${vw} must be an object`);
-    } else {
-      errors.push(...keysErrors(v, ["args", "pattern", "min", "below", "latest"], vw));
-      if ("latest" in v && !matches(v.latest, LATEST_RE)) {
-        errors.push(`${vw}.latest must be npm:<package> or github:<owner>/<repo>`);
-      }
-      if (!Array.isArray(v.args) || !v.args.every((a) => typeof a === "string")) {
-        errors.push(`${vw}.args must be a list of strings`);
-      }
-      errors.push(...patternErrors(v.pattern, vw, true));
-      if (!matches(v.min, MIN_RE)) errors.push(`${vw}.min must be a dotted number such as 2.94.0`);
-      if ("below" in v) {
-        if (!matches(v.below, MIN_RE)) {
-          errors.push(`${vw}.below must be a dotted number such as 3.0.0`);
-        } else if (matches(v.min, MIN_RE) && compareVersions(v.below, v.min) <= 0) {
-          errors.push(`${vw}.below must be greater than ${vw}.min`);
-        }
-      }
-    }
-  }
-  if ("probe" in detect) {
-    const p = detect.probe;
-    const pw = `${where}.probe`;
-    if (!isObject(p)) {
-      errors.push(`${pw} must be an object`);
-    } else {
-      errors.push(...keysErrors(p, ["any", "args", "pattern"], pw));
-      if ("any" in p && !isTextList(p.any)) errors.push(`${pw}.any must be a non-empty list of binary names`);
-      if (!isTextList(p.args)) errors.push(`${pw}.args must be a non-empty list; the first item is the binary`);
-      errors.push(...patternErrors(p.pattern, pw, false));
-    }
-  }
+  return errors;
+}
+
+function detectPackageAndEnvErrors(detect, where) {
+  const errors = [];
   if ("import" in detect && !matches(detect.import, MODULE_RE)) errors.push(`${where}.import must be a Python module name`);
   if ("module" in detect && !matches(detect.module, NPM_RE)) errors.push(`${where}.module must be an npm package name`);
   if ("paths" in detect) {
@@ -142,42 +136,64 @@ function detectErrors(kind, detect, where) {
   return errors;
 }
 
+function detectErrors(kind, detect, where) {
+  if (!isObject(detect)) return [`${where} must be an object`];
+  const shape = DETECT_KEYS[kind];
+  const errors = keysErrors(detect, [...shape.required, ...shape.optional], where);
+  for (const key of shape.required) {
+    if (!(key in detect)) errors.push(`${where}.${key} is required for kind ${kind}`);
+  }
+  errors.push(...detectCliFieldErrors(detect, where));
+  if ("version" in detect) errors.push(...detectVersionErrors(detect.version, `${where}.version`));
+  if ("probe" in detect) errors.push(...detectProbeErrors(detect.probe, `${where}.probe`));
+  errors.push(...detectPackageAndEnvErrors(detect, where));
+  return errors;
+}
+
+function forScopeErrors(scopes, where) {
+  if (!Array.isArray(scopes) || scopes.length === 0) return [`${where}.for must be a non-empty list`];
+  const errors = [];
+  for (const s of scopes) {
+    if (!matches(s, FOR_RE)) {
+      errors.push(`${where}.for: "${s}" must be plugin, skill:<name>, hook:<script> or mcp:<server>`);
+    }
+  }
+  if (new Set(scopes).size !== scopes.length) errors.push(`${where}.for repeats a scope`);
+  return errors;
+}
+
+function installHintErrors(inst, where) {
+  if (!isObject(inst) || Object.keys(inst).length === 0) {
+    return [`${where}.install must be an object with at least one hint`];
+  }
+  const errors = [];
+  for (const [k, v] of Object.entries(inst)) {
+    if (!MANAGER_RE.test(k)) errors.push(`${where}.install: "${k}" is not a package-manager key`);
+    if (!isText(v)) errors.push(`${where}.install.${k} must be a non-empty string`);
+  }
+  return errors;
+}
+
+function entryHeaderErrors(entry, where) {
+  const errors = [];
+  if ("id" in entry && !matches(entry.id, ID_RE)) errors.push(`${where}.id must match ${ID_RE.source}`);
+  if ("kind" in entry && !KINDS.includes(entry.kind)) errors.push(`${where}.kind must be one of ${KINDS.join(", ")}`);
+  if ("need" in entry && !NEEDS.includes(entry.need)) errors.push(`${where}.need must be one of ${NEEDS.join(", ")}`);
+  return errors;
+}
+
 function entryErrors(entry, where) {
   if (!isObject(entry)) return [`${where} must be an object`];
   const errors = keysErrors(entry, ENTRY_KEYS, where);
   for (const key of ENTRY_KEYS) {
     if (!(key in entry) && !OPTIONAL_KEYS.includes(key)) errors.push(`${where}.${key} is required`);
   }
-  if ("id" in entry && !matches(entry.id, ID_RE)) errors.push(`${where}.id must match ${ID_RE.source}`);
-  if ("kind" in entry && !KINDS.includes(entry.kind)) errors.push(`${where}.kind must be one of ${KINDS.join(", ")}`);
-  if ("need" in entry && !NEEDS.includes(entry.need)) errors.push(`${where}.need must be one of ${NEEDS.join(", ")}`);
-  if ("for" in entry) {
-    const scopes = entry.for;
-    if (!Array.isArray(scopes) || scopes.length === 0) {
-      errors.push(`${where}.for must be a non-empty list`);
-    } else {
-      for (const s of scopes) {
-        if (!matches(s, FOR_RE)) {
-          errors.push(`${where}.for: "${s}" must be plugin, skill:<name>, hook:<script> or mcp:<server>`);
-        }
-      }
-      if (new Set(scopes).size !== scopes.length) errors.push(`${where}.for repeats a scope`);
-    }
-  }
+  errors.push(...entryHeaderErrors(entry, where));
+  if ("for" in entry) errors.push(...forScopeErrors(entry.for, where));
   if ("detect" in entry && KINDS.includes(entry.kind))
     errors.push(...detectErrors(entry.kind, entry.detect, `${where}.detect`));
   if ("degrade" in entry && !isText(entry.degrade)) errors.push(`${where}.degrade must say what stops working`);
-  if ("install" in entry) {
-    const inst = entry.install;
-    if (!isObject(inst) || Object.keys(inst).length === 0) {
-      errors.push(`${where}.install must be an object with at least one hint`);
-    } else {
-      for (const [k, v] of Object.entries(inst)) {
-        if (!MANAGER_RE.test(k)) errors.push(`${where}.install: "${k}" is not a package-manager key`);
-        if (!isText(v)) errors.push(`${where}.install.${k} must be a non-empty string`);
-      }
-    }
-  }
+  if ("install" in entry) errors.push(...installHintErrors(entry.install, where));
   if ("check" in entry && !matches(entry.check, CHECK_RE)) errors.push(`${where}.check must name a skill, such as /<plugin>:check`);
   if ("platforms" in entry) errors.push(...platformsErrors(entry.platforms, `${where}.platforms`));
   if ("when" in entry) errors.push(...whenErrors(entry.when, `${where}.when`));
@@ -199,45 +215,50 @@ const SEGMENT = "[A-Za-z0-9._*?-]*[A-Za-z0-9_*?-][A-Za-z0-9._*?-]*";
 const CONFIG_RE = new RegExp(`^(${NAME}|${SEGMENT}(/${SEGMENT})+)$`);
 const GIT_TIMEOUT_MS = 2000;
 
+function whenConfigItemErrors(item, where) {
+  const errors = [];
+  const file = typeof item === "string" ? item : isObject(item) ? item.file : undefined;
+  if (!matches(file, CONFIG_RE)) {
+    errors.push(
+      `${where}.config_any: each item is a file name or a path from the repository root (no "..", no wildcard in a bare name), or { file, pattern }`,
+    );
+  }
+  if (!isObject(item)) return errors;
+  errors.push(...keysErrors(item, ["file", "pattern"], `${where}.config_any`));
+  if (!isText(item.pattern)) errors.push(`${where}.config_any: { file, pattern } needs a pattern`);
+  else if (patternErrors(item.pattern, `${where}.config_any pattern`, false).length) {
+    errors.push(`${where}.config_any: ${item.file}'s pattern is not a valid regular expression`);
+  }
+  return errors;
+}
+
 function whenErrors(when, where) {
   if (!isObject(when)) return [`${where} must be an object`];
   const errors = keysErrors(when, ["config_any"], where);
   const list = when.config_any;
   if (!Array.isArray(list) || list.length === 0) return [...errors, `${where}.config_any must be a non-empty list`];
-  for (const item of list) {
-    const file = typeof item === "string" ? item : isObject(item) ? item.file : undefined;
-    if (!matches(file, CONFIG_RE)) {
-      errors.push(
-        `${where}.config_any: each item is a file name or a path from the repository root (no "..", no wildcard in a bare name), or { file, pattern }`,
-      );
-    }
-    if (isObject(item)) {
-      errors.push(...keysErrors(item, ["file", "pattern"], `${where}.config_any`));
-      if (!isText(item.pattern)) errors.push(`${where}.config_any: { file, pattern } needs a pattern`);
-      else if (patternErrors(item.pattern, `${where}.config_any pattern`, false).length) {
-        errors.push(`${where}.config_any: ${item.file}'s pattern is not a valid regular expression`);
-      }
-    }
-  }
+  for (const item of list) errors.push(...whenConfigItemErrors(item, where));
   return errors;
 }
 
 const configOf = (item) => (typeof item === "string" ? { file: item } : item);
 const repoGlob = (file) => (file.includes("/") ? file : `**/${file}`);
 
+function globTokenAt(glob, i) {
+  const wholeSegment = glob.startsWith("**", i) && (i === 0 || glob[i - 1] === "/");
+  if (wholeSegment && i + 2 === glob.length) return { part: ".*", skip: 1 };
+  if (wholeSegment && glob[i + 2] === "/") return { part: "(?:.*/)?", skip: 2 };
+  const ch = glob[i];
+  const part = ch === "*" ? "[^/]*" : ch === "?" ? "[^/]" : ch.replace(".", "\\.");
+  return { part, skip: 0 };
+}
+
 function globRegExp(glob) {
   let re = "";
   for (let i = 0; i < glob.length; i++) {
-    const wholeSegment = glob.startsWith("**", i) && (i === 0 || glob[i - 1] === "/");
-    if (wholeSegment && i + 2 === glob.length) {
-      re += ".*";
-      i++;
-    } else if (wholeSegment && glob[i + 2] === "/") {
-      re += "(?:.*/)?";
-      i += 2;
-    } else {
-      re += glob[i] === "*" ? "[^/]*" : glob[i] === "?" ? "[^/]" : glob[i].replace(".", "\\.");
-    }
+    const { part, skip } = globTokenAt(glob, i);
+    re += part;
+    i += skip;
   }
   return new RegExp(`^${re}$`);
 }

@@ -177,14 +177,14 @@ read's failure) in the session output, and stops: no `ScheduleWakeup`.
    stay stop-and-ask: `safe` pass plus escalation. At
    `human-only` (including the no-tracked-adoption default), or under a non-merge-capable tier,
    the eligible set is empty; the widening does not apply without tracked adoption either
-   (config-resolution.md, "Baseline activation is tracked adoption").
+   (config-resolution-policy.md, "Baseline activation is tracked adoption").
    **C5 hold and diff check:** a PR that is C5 (untrusted-provenance) is never in the
    eligible set, at any rung, under any invocation argument. It is checked before the rung test
    above, **as tests on the PR, not a lookup of the linked item's stamp**.
    - **C5, the code's provenance.** Two tests on the cycle-start snapshot, either one marking the
      PR C5, each failing closed to C5 when its field is missing or unreadable. **Fork test:** the
      head repository is not the base (`isCrossRepository: true`, or `headRepositoryOwner` differing
-     from the base owner). **Trust test:** C5 unless one arm positively passes, `authorAssociation` `OWNER`/`MEMBER`, or a structural bot (`[bot]` login suffix or provider `Bot` type) listed in the target repository's team-tracked, default-branch `babysit_loop_trusted_internal_bot_logins` (read from `docs/conventions/source-control.yaml`; grammar, binding, fail-closed empty set: config-resolution reference, "the C5 trust test's one reviewed widening").
+     from the base owner). **Trust test:** C5 unless one arm positively passes, `authorAssociation` `OWNER`/`MEMBER`, or a structural bot (`[bot]` login suffix or provider `Bot` type) listed in the target repository's team-tracked, default-branch `babysit_loop_trusted_internal_bot_logins` (read from `docs/conventions/source-control.yaml`; grammar, binding, fail-closed empty set: config-resolution-policy.md, "the C5 trust test's one reviewed widening").
      A listing never bypasses the fork test (a listed bot on a cross-repository head is still C5) and never weakens the dependency hold-merge invariant, which wins on intersection. Never test the author login against `babysit_watched_owners`: a repository-owner allowlist, never a trusted-author list. A fork PR closing an internally classified C2/C3 issue is still C5: the class travels with the code's provenance, not the issue it closes.
    - **Diff check.** The diff feeds no class into the rung test, since no rung compares classes.
      A PR whose diff cannot be read **fails closed** to escalation and stays out of the eligible
@@ -195,7 +195,7 @@ read's failure) in the session output, and stops: no `ScheduleWakeup`.
      makes the binding deterministic rather than narrative. Any worker push (an ordinary CI or
      review-finding fix, not only the pre-escalation resolver's) moves the head off the pin; the
      pinned gate refuses the merge, and the invocation ends by reporting the new head instead of
-     re-pinning (babysit-prs Autopilot step 3's lane-pin exception, `babysit-prs/reference/safety.md`). The
+     re-pinning (babysit-prs Autopilot step 3's lane-pin exception, `babysit-prs/reference/safety-merge-lanes.md`). The
      lane then re-partitions the post-push head (provenance, diff, rung), and only a
      still-eligible PR gets a fresh merge-capable invocation pinned to the new head.
 4. **Invoke the mechanic.** Every invocation uses babysit-prs's own `[mode] [--unattended]
@@ -209,10 +209,10 @@ read's failure) in the session output, and stops: no `ScheduleWakeup`.
    - **Rung binds the tier.** Merge-eligible PRs (step 3) are invoked at the resolved
      merge-capable tier, one `/source-control:babysit-prs <tier> --unattended <owner/repo>#<N>` per PR, the
      invocation brief carrying the partitioned head SHA as the merge gate's required
-     `--expected-head` (the lane pin; `babysit-prs/reference/safety.md`, "Lane-pinned merge
+     `--expected-head` (the lane pin; `babysit-prs/reference/safety-merge-lanes.md`, "Lane-pinned merge
      authorization"), and the brief tells it to merge only through the gate's `--unattended
      --merge`, never `--auto`: `--unattended` refuses `--auto`, and a plain `--merge` refuses the
-     identity's token (same file, "Unattended Merge Path"). A plain `--merge` under the operator's
+     identity's token (`babysit-prs/reference/safety-unattended.md`, "Unattended Merge Path"). A plain `--merge` under the operator's
      token cannot reach this step either: wherever the target names an identity, this cycle's
      identity gate already stopped a lane not acting as it, except in the cycle in which that
      config lands (the convention's one-cycle latency residual). Where the target does not configure
