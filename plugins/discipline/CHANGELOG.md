@@ -5,6 +5,21 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.33.2] - 2026-12-21
+
+### Changed
+
+- Synced shared `lib/` `html2md.py` with canonical Ruff cleanups.
+
+- Synced shared helpers (`yaml-subset.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`setup-apply.mjs`)
+  decomposed for Biome complexity limits.
+
 ## [0.33.1] - 2026-12-20
 
 ### Changed

@@ -3,6 +3,18 @@
 All notable changes to the `toolchain` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.6.2] - 2026-12-21
+
+### Changed
+
+- Synced shared `lib/` `ratchet.py` with canonical Ruff cleanups.
+
+- Synced shared helpers (`hook-enabled.mjs`, `plugin-options.mjs`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
 ## [3.6.1] - 2026-12-20
 
 ### Changed

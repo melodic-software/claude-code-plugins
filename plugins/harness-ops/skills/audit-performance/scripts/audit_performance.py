@@ -157,7 +157,7 @@ MATCHER_MATCH_ALL = frozenset({"*", ""})
 PROJECTION_FILE_KINDS = (".md", ".py", ".sh", ".ts", ".json", "other")
 PROJECTION_OTHER_KIND = "other"
 FILE_WRITING_TOOLS = ("Write", "Edit", "NotebookEdit")
-PROJECTION_TOOLS = FILE_WRITING_TOOLS + ("Bash",)
+PROJECTION_TOOLS = (*FILE_WRITING_TOOLS, "Bash")
 IF_EXTENSION_GATE = re.compile(
     r"^(?P<tool>Edit|Write)\((?P<dir>(?:\*\*/)?(?:[^()*{},\s/]+/)*)\*(?P<suffix>(?:\.[A-Za-z0-9_]+)+)\)$"
 )
@@ -286,9 +286,10 @@ def claude_on_path(path_value: str | None = None) -> list[str]:
         if not entry:
             continue
         for name in CLAUDE_ON_PATH_NAMES:
-            candidate = os.path.join(entry, name)
-            if os.path.isfile(candidate) and candidate not in hits:
-                hits.append(candidate)
+            candidate = Path(entry) / name
+            candidate_str = str(candidate)
+            if candidate.is_file() and candidate_str not in hits:
+                hits.append(candidate_str)
     return hits
 
 
@@ -320,8 +321,8 @@ def cli_probe_provenance(
     actually runs. Everything here is a path observation; the verdict on a duplicated or
     misplaced install belongs to the first-party install diagnostics.
     """
-    resolved_path = os.path.realpath(probe_path)
-    base = Path(project_dir) if project_dir is not None else Path(cwd or os.getcwd())
+    resolved_path = str(Path(probe_path).resolve())
+    base = Path(project_dir) if project_dir is not None else Path(cwd or Path.cwd())
     layout = cli_layout(probe_path, resolved_path, home)
     resolved = Path(resolved_path)
     findings: list[dict] = []
@@ -420,6 +421,13 @@ def sweep_health(root: Path) -> dict:
     return health
 
 
+def _stat_size(path: Path) -> int:
+    try:
+        return path.stat().st_size
+    except OSError:
+        return 0
+
+
 def tree_census(root: Path) -> dict:
     """Timed stat-walk of the whole tree. The duration IS the sweep-cost proxy."""
     entries: dict[str, dict] = {}
@@ -430,19 +438,14 @@ def tree_census(root: Path) -> dict:
         files = 0
         size = 0
         if top.is_dir() and not top.is_symlink():
-            for dirpath, dirnames, filenames in os.walk(top, followlinks=False):
+            for dirpath, _dirnames, filenames in os.walk(top, followlinks=False):
                 files += len(filenames)
+                base_dir = Path(dirpath)
                 for name in filenames:
-                    try:
-                        size += os.stat(os.path.join(dirpath, name)).st_size
-                    except OSError:
-                        pass
+                    size += _stat_size(base_dir / name)
         elif top.is_file():
             files = 1
-            try:
-                size = top.stat().st_size
-            except OSError:
-                pass
+            size = _stat_size(top)
         entries[top.name] = {"files": files, "mb": round(size / 1048576, 2)}
         total_files += files
         total_bytes += size
@@ -845,8 +848,9 @@ def _posix_process_table() -> list[dict]:
     Where `/proc` exists, each row also carries `exe`, the executable path: Linux comm is
     the thread or process title (Node 24 reports `MainThread`), not the program.
     """
-    out = subprocess.run(
-        ["ps", "-eo", "pid=,ppid=,etime=,comm="],
+    ps = shutil.which("ps") or "ps"
+    out = subprocess.run(  # noqa: S603 - fixed ps process census argv
+        [ps, "-eo", "pid=,ppid=,etime=,comm="],
         capture_output=True,
         text=True,
         timeout=SUBPROCESS_TIMEOUT_S,
@@ -1206,7 +1210,7 @@ def read_proc_link(pid: int, name: str, proc_root: Path | None = None) -> str | 
         raise AssertionError(f"proc link read outside the allowlist: {name}")
     root = proc_root or PROC_ROOT
     try:
-        target = os.readlink(root / str(pid) / name)
+        target = str((root / str(pid) / name).readlink())
     except OSError:
         return None
     return target.removesuffix(" (deleted)")
@@ -1876,7 +1880,7 @@ def invocation_shape(entry: dict) -> list[str]:
     wrapped the string in, which is at least two shells in the chain.
     """
     findings: list[str] = []
-    full = " ".join([str(entry.get("command") or "")] + list(entry.get("args") or []))
+    full = " ".join([str(entry.get("command") or ""), *list(entry.get("args") or [])])
     lowered = full.replace("\\", "/").lower()
     if "/git/bin/bash" in lowered or lowered.startswith("git/bin/bash"):
         findings.append("git-bin-bash-wrapper-costs-an-extra-spawn")
@@ -2786,11 +2790,24 @@ def _record_empty_census_gap(report: dict[str, Any], root: Path) -> None:
             )
 
 
+def _run_probe(
+    key: str,
+    fn: Callable[..., Any],
+    fnargs: tuple[Any, ...],
+    report: dict[str, Any],
+) -> None:
+    timings: dict[str, Any] = report["timings_seconds"]
+    errors: list[str] = report["errors"]
+    try:
+        report[key], timings[key] = timed(fn, *fnargs)
+    except OSError as exc:
+        errors.append(f"{key}: {exc}")
+
+
 def _populate_report(
     report: dict[str, Any], root: Path, args: argparse.Namespace
 ) -> None:
     timings: dict[str, Any] = report["timings_seconds"]
-    errors: list[str] = report["errors"]
     probes: tuple[tuple[str, Any, tuple[Any, ...]], ...] = (
         ("cli", cli_version, (args.project_dir,)),
         ("sweep_health", sweep_health, (root,)),
@@ -2802,10 +2819,7 @@ def _populate_report(
         ("kernel_objects", kernel_objects, ()),
     )
     for key, fn, fnargs in probes:
-        try:
-            report[key], timings[key] = timed(fn, *fnargs)
-        except OSError as exc:
-            errors.append(f"{key}: {exc}")
+        _run_probe(key, fn, fnargs, report)
 
     _record_empty_census_gap(report, root)
 

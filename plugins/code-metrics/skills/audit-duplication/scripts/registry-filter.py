@@ -57,8 +57,8 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
-from pathglob import matches as glob_matches  # noqa: E402
-from pathglob import root_relative  # noqa: E402
+from pathglob import matches as glob_matches
+from pathglob import root_relative
 
 MIN_PYTHON = (3, 9)
 CLUSTER_MARKER = " -> "
@@ -202,7 +202,7 @@ def main(argv: list[str]) -> int:
 if __name__ == "__main__":
     if sys.version_info < MIN_PYTHON:
         print(
-            "registry-filter.py needs Python %d.%d or later" % MIN_PYTHON,
+            f"registry-filter.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later",
             file=sys.stderr,
         )
         sys.exit(2)

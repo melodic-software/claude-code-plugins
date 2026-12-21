@@ -408,16 +408,7 @@ def repository_policy_paths(project_dir: Path | None) -> set[Path]:
     }
 
 
-def validate_hint(hint: Any) -> None:
-    if not isinstance(hint, dict):
-        raise PolicyError("each additional hint must be an object")
-    required = {"id", "os", "kind", "pattern", "confidence_ceiling", "reason"}
-    optional = {"entry_types", "class", "requires"}
-    if not required <= set(hint) or set(hint) - required - optional:
-        raise PolicyError(
-            "each additional hint must contain exactly id/os/kind/pattern/confidence_ceiling/reason "
-            "and optionally entry_types, class and requires"
-        )
+def _validate_hint_optional_fields(hint: dict[str, Any]) -> None:
     if "requires" in hint:
         try:
             hint_conditions.validate_requires(hint["requires"])
@@ -435,6 +426,19 @@ def validate_hint(hint: Any) -> None:
             raise PolicyError(
                 "hint entry_types must be a non-empty array containing file/directory/link/other"
             )
+
+
+def validate_hint(hint: Any) -> None:
+    if not isinstance(hint, dict):
+        raise PolicyError("each additional hint must be an object")
+    required = {"id", "os", "kind", "pattern", "confidence_ceiling", "reason"}
+    optional = {"entry_types", "class", "requires"}
+    if not required <= set(hint) or set(hint) - required - optional:
+        raise PolicyError(
+            "each additional hint must contain exactly id/os/kind/pattern/confidence_ceiling/reason "
+            "and optionally entry_types, class and requires"
+        )
+    _validate_hint_optional_fields(hint)
     if hint["kind"] not in {"name_glob", "path_glob"}:
         raise PolicyError(f"unsupported hint kind: {hint['kind']}")
     if hint["confidence_ceiling"] not in TIERS:
@@ -450,85 +454,104 @@ def validate_hint(hint: Any) -> None:
             raise PolicyError(f"hint {field} must be a non-empty string")
 
 
+def _resolve_rule_match_ids(
+    match: Any,
+    hints: list[dict[str, Any]],
+    hint_ids: set[str],
+    overlay_path: Path,
+) -> tuple[list[str], Any]:
+    if not isinstance(match, dict) or len(match) != 1:
+        raise PolicyError(
+            f"rule match must be an object with exactly one of hint_id, hint_ids or class: {overlay_path}"
+        )
+    match_class = match.get("class")
+    if "class" in match:
+        if match_class not in HINT_CLASSES:
+            raise PolicyError(
+                f"rule match class must be one of {', '.join(HINT_CLASSES)}: {overlay_path}"
+            )
+        ids = [h["id"] for h in hints if h.get("class") == match_class]
+        if not ids:
+            raise PolicyError(
+                f"rule match class matches no hint ({overlay_path}): {match_class}"
+            )
+    elif "hint_id" in match:
+        ids = [match["hint_id"]]
+    elif (
+        "hint_ids" in match
+        and isinstance(match["hint_ids"], list)
+        and match["hint_ids"]
+    ):
+        ids = match["hint_ids"]
+    else:
+        raise PolicyError(
+            f"rule match must be a hint_id string, a non-empty hint_ids array or a class: {overlay_path}"
+        )
+    if not all(isinstance(value, str) and value for value in ids):
+        raise PolicyError(f"rule hint IDs must be non-empty strings: {overlay_path}")
+    missing = sorted(set(ids) - hint_ids)
+    if missing:
+        raise PolicyError(
+            f"rule names unknown hint ID ({overlay_path}): {', '.join(missing)}"
+        )
+    return ids, match_class
+
+
+def _validate_single_rule(
+    index: int,
+    rule: Any,
+    hints: list[dict[str, Any]],
+    hint_ids: set[str],
+    overlay_path: Path,
+) -> dict[str, Any]:
+    if not isinstance(rule, dict):
+        raise PolicyError(f"each rule must be an object: {overlay_path}")
+    unknown = sorted(
+        set(rule) - {"match", "preselect", "min_age_days", "min_age_basis"}
+    )
+    if unknown:
+        raise PolicyError(
+            f"unknown rule fields in {overlay_path}: {', '.join(unknown)}"
+        )
+    ids, match_class = _resolve_rule_match_ids(
+        rule.get("match"), hints, hint_ids, overlay_path
+    )
+    if not isinstance(rule.get("preselect"), bool):
+        raise PolicyError(f"rule preselect must be a boolean: {overlay_path}")
+    entry: dict[str, Any] = {
+        "hint_ids": ids,
+        "preselect": rule["preselect"],
+        "source": str(overlay_path),
+        "index": index,
+    }
+    if match_class is not None:
+        entry["class"] = match_class
+    if "min_age_days" in rule:
+        days = rule["min_age_days"]
+        if isinstance(days, bool) or not isinstance(days, int) or days < 0:
+            raise PolicyError(
+                f"rule min_age_days must be a non-negative integer: {overlay_path}"
+            )
+        entry["min_age_days"] = days
+    if "min_age_basis" in rule:
+        if rule["min_age_basis"] not in RULE_MIN_AGE_BASES:
+            raise PolicyError(
+                f"rule min_age_basis must be one of {', '.join(RULE_MIN_AGE_BASES)}: {overlay_path}"
+            )
+        entry["min_age_basis"] = rule["min_age_basis"]
+    return entry
+
+
 def validate_rules(
     rules: Any, hints: list[dict[str, Any]], overlay_path: Path
 ) -> list[dict[str, Any]]:
     hint_ids = {hint["id"] for hint in hints}
     if not isinstance(rules, list):
         raise PolicyError(f"rules must be an array: {overlay_path}")
-    normalized = []
-    for index, rule in enumerate(rules):
-        if not isinstance(rule, dict):
-            raise PolicyError(f"each rule must be an object: {overlay_path}")
-        unknown = sorted(
-            set(rule) - {"match", "preselect", "min_age_days", "min_age_basis"}
-        )
-        if unknown:
-            raise PolicyError(
-                f"unknown rule fields in {overlay_path}: {', '.join(unknown)}"
-            )
-        match = rule.get("match")
-        if not isinstance(match, dict) or len(match) != 1:
-            raise PolicyError(
-                f"rule match must be an object with exactly one of hint_id, hint_ids or class: {overlay_path}"
-            )
-        match_class = match.get("class")
-        if "class" in match:
-            if match_class not in HINT_CLASSES:
-                raise PolicyError(
-                    f"rule match class must be one of {', '.join(HINT_CLASSES)}: {overlay_path}"
-                )
-            ids = [h["id"] for h in hints if h.get("class") == match_class]
-            if not ids:
-                raise PolicyError(
-                    f"rule match class matches no hint ({overlay_path}): {match_class}"
-                )
-        elif "hint_id" in match:
-            ids = [match["hint_id"]]
-        elif (
-            "hint_ids" in match
-            and isinstance(match["hint_ids"], list)
-            and match["hint_ids"]
-        ):
-            ids = match["hint_ids"]
-        else:
-            raise PolicyError(
-                f"rule match must be a hint_id string, a non-empty hint_ids array or a class: {overlay_path}"
-            )
-        if not all(isinstance(value, str) and value for value in ids):
-            raise PolicyError(
-                f"rule hint IDs must be non-empty strings: {overlay_path}"
-            )
-        missing = sorted(set(ids) - hint_ids)
-        if missing:
-            raise PolicyError(
-                f"rule names unknown hint ID ({overlay_path}): {', '.join(missing)}"
-            )
-        if not isinstance(rule.get("preselect"), bool):
-            raise PolicyError(f"rule preselect must be a boolean: {overlay_path}")
-        entry: dict[str, Any] = {
-            "hint_ids": ids,
-            "preselect": rule["preselect"],
-            "source": str(overlay_path),
-            "index": index,
-        }
-        if match_class is not None:
-            entry["class"] = match_class
-        if "min_age_days" in rule:
-            days = rule["min_age_days"]
-            if isinstance(days, bool) or not isinstance(days, int) or days < 0:
-                raise PolicyError(
-                    f"rule min_age_days must be a non-negative integer: {overlay_path}"
-                )
-            entry["min_age_days"] = days
-        if "min_age_basis" in rule:
-            if rule["min_age_basis"] not in RULE_MIN_AGE_BASES:
-                raise PolicyError(
-                    f"rule min_age_basis must be one of {', '.join(RULE_MIN_AGE_BASES)}: {overlay_path}"
-                )
-            entry["min_age_basis"] = rule["min_age_basis"]
-        normalized.append(entry)
-    return normalized
+    return [
+        _validate_single_rule(index, rule, hints, hint_ids, overlay_path)
+        for index, rule in enumerate(rules)
+    ]
 
 
 def apply_policy_overlay(

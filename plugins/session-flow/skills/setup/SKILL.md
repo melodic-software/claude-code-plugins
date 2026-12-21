@@ -196,4 +196,4 @@ observer, which reads `observer`; `/session-flow:step-away`, which reads the `aw
   purpose, and the tracked-file pair says so.
 - **`observer_analysis_bare` and auth.** Leave it off unless auth is an env-var API key (why: the
   bare-mode pointer in `check` step 5). Full detail in
-  `${CLAUDE_PLUGIN_ROOT}/reference/observer.md`.
+  `${CLAUDE_PLUGIN_ROOT}/reference/observer-analysis.md`.

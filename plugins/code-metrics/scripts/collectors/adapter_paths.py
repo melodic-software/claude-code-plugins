@@ -175,7 +175,9 @@ def version_output(exe: str, tool: str, flag: str = "--version") -> str | None:
     OSError is reported in the caller's own wording and the probe fails.
     """
     try:
-        out = subprocess.run([exe, flag], capture_output=True, text=True, check=False)
+        out = subprocess.run(  # noqa: S603 - resolved tool version probe
+            [exe, flag], capture_output=True, text=True, check=False
+        )
     except OSError as exc:
         print(f"{tool} {flag} failed: {exc}", file=sys.stderr)
         return None

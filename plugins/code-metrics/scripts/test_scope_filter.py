@@ -16,7 +16,7 @@ SCRIPT = SCRIPT_DIR / "scope-filter.py"
 def run(listing: str, cwd: Path) -> subprocess.CompletedProcess:
     paths = cwd / "paths.txt"
     paths.write_text(listing, encoding="utf-8")
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603 - invoking local script under test
         [sys.executable, str(SCRIPT), "--paths-from", str(paths)],
         capture_output=True,
         text=True,
@@ -69,7 +69,7 @@ class ScopeFilterTests(unittest.TestCase):
             self.assertIn("cannot read: locked.md", result.stderr)
 
     def test_usage_error_exits_2(self) -> None:
-        result = subprocess.run(
+        result = subprocess.run(  # noqa: S603 - invoking local script under test
             [sys.executable, str(SCRIPT)], capture_output=True, text=True, check=False
         )
         self.assertEqual(result.returncode, 2)
@@ -92,7 +92,7 @@ class ScopeFilterTests(unittest.TestCase):
             paths.write_text(listing, encoding="utf-8")
             tracked.write_text(listing, encoding="utf-8")
             try:
-                result = subprocess.run(
+                result = subprocess.run(  # noqa: S603 - invoking local script under test
                     [
                         sys.executable,
                         str(SCRIPT),

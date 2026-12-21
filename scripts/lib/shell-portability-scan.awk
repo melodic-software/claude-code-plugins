@@ -61,11 +61,16 @@ function mask_quotes(l,   i, c, m, st, top, len, climit, held) {
       m = ""
       held = 1
     }
+    c = substr(l, i, 1)
     if (MQ_CMT) {
-      m = m "Q"
+      if (c == NL) {
+        MQ_CMT = 0
+        m = m c
+      } else {
+        m = m "Q"
+      }
       continue
     }
-    c = substr(l, i, 1)
     top = substr(st, length(st), 1)
     if (top == "S") {
       m = m "Q"

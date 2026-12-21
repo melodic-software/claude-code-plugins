@@ -154,7 +154,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         print(f"{NAME} not on PATH", file=sys.stderr)
         return 3
     subcommand = "hal" if measure == "halstead" else "cc"
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603 - resolved radon binary argv
         [exe, subcommand, "-j", *files], capture_output=True, text=True, check=False
     )
     try:

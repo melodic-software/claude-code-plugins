@@ -3,6 +3,33 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.3.1] - 2026-12-21
+
+### Changed
+
+- Synced shared `lib/` `media_scan.py`, `redact.py` with canonical Ruff cleanups.
+
+- Synced shared helpers (`publish-gate.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helpers (`hook-enabled.mjs`, `operator-options.mjs`,
+  `plugin-options.mjs`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
+- Synced shared helpers (`config-cascade.mjs`, `exec-bash.mjs`,
+  `yaml-subset.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`view-settings.mjs`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
+### Fixed
+
+- Hardened `pull-request/scripts/monitor-poll.sh --until-settled` to require consecutive settled polls (`MONITOR_POLL_SETTLE_POLLS`, default 2), emit a `SETTLED <sha> pass=N fail=M` summary line on settle exit, and treat zero-finding `chatgpt-codex-connector` summary comments as non-urgent so background watches do not wake prematurely mid-CI.
+
 ## [21.3.0] - 2026-12-20
 
 ### Added

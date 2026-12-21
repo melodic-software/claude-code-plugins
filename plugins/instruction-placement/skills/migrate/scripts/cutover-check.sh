@@ -16,6 +16,9 @@ BUNDLE_WINDOW=2000
 BUNDLE=""
 ENV_VARS_FILE=""
 CLAUDE_BIN="claude"
+EFFORT=""
+EFFORT_ARGS=()
+CLI_VERSION=""
 CANARY_HOME_ROOT=""
 CANARY_ALT_ROOT=""
 # shellcheck disable=SC2016 # $1 is expanded by the `bash -c` that runs this, not here
@@ -41,6 +44,8 @@ Usage: cutover-check.sh --repo <dir> [--repo <dir> ...] [options]
                             date, recheck trigger) to compare against
                             (default: ../reference/sources.md)
   --claude-bin <path>       the CLI the condition-3 canary runs (default: claude)
+  --effort <level>          optional reasoning effort passed to claude -p
+                            (low|medium|high|xhigh|max); default omits --effort
   --canary-home-root <dir>  where the home-cwd canary makes its scratch
                             directory (default: $HOME/.cache)
   --canary-alt-root <dir>   where the second-path canary makes its scratch
@@ -107,6 +112,17 @@ while [[ $# -gt 0 ]]; do
       CLAUDE_BIN="$2"
       shift 2
       ;;
+    --effort)
+      need_arg "$1" $#
+      case "$2" in
+        low | medium | high | xhigh | max) EFFORT="$2" ;;
+        *)
+          echo "cutover-check: --effort must be one of: low, medium, high, xhigh, max (got: $2)" >&2
+          exit 2
+          ;;
+      esac
+      shift 2
+      ;;
     --canary-home-root)
       need_arg "$1" $#
       CANARY_HOME_ROOT="$2"
@@ -136,6 +152,29 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+if [[ -n "$EFFORT" ]]; then
+  EFFORT_ARGS=(--effort "$EFFORT")
+fi
+RESOLVED_EFFORT="${EFFORT:-${CLAUDE_CODE_EFFORT_LEVEL:-unset}}"
+
+detect_cli_version() {
+  local bin="$CLAUDE_BIN" raw="" ver=""
+  if [[ "$bin" == */* && "$bin" != /* && "$bin" != [A-Za-z]:/* ]]; then
+    bin="$PWD/$bin"
+  fi
+  if raw="$(cd / && "$bin" --version </dev/null 2>/dev/null)"; then
+    raw="$(printf '%s\n' "$raw" | head -n 1 | tr -d '\r')"
+    if [[ "$raw" =~ ([0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9._-]+)?) ]]; then
+      ver="${BASH_REMATCH[1]}"
+    fi
+  fi
+  printf '%s' "${ver:-unknown}"
+}
+
+ensure_cli_version() {
+  [[ -n "$CLI_VERSION" ]] || CLI_VERSION="$(detect_cli_version)"
+}
 
 CANARY_HOME_ROOT="${CANARY_HOME_ROOT:-${HOME:-/tmp}/.cache}"
 
@@ -452,7 +491,7 @@ canary_leg() {
   printf '%s\n' "$line" >"$dir/AGENTS.md"
   reply="$(cd "$dir" && "$CLAUDE_BIN" -p \
     "Quote back, verbatim, every line of your project instructions that contains $token. If there are none, say NONE." \
-    --model sonnet --tools "" </dev/null 2>/dev/null)" || rc=$?
+    --model sonnet --tools "" ${EFFORT_ARGS[@]+"${EFFORT_ARGS[@]}"} </dev/null 2>/dev/null)" || rc=$?
   clean_canary_dirs
   if ((rc != 0)); then
     note "$label ($root): the CLI exited $rc"
@@ -480,6 +519,8 @@ condition_3() {
     unreach "--skip-canary: the canary did not run"
     return 2
   fi
+  ensure_cli_version
+  note "USAGE model=sonnet effort=$RESOLVED_EFFORT cli_version=$CLI_VERSION"
   local alt_root="$CANARY_ALT_ROOT" rc_home=0 rc_alt=0
   if [[ -z "$alt_root" ]]; then
     if [[ -d "/d" ]]; then alt_root="/d/scratch"; else alt_root="${TMPDIR:-/tmp}"; fi
@@ -512,7 +553,7 @@ write_probe_leg() {
   printf '%s\n' "$sub_line" >"$dir/sub/AGENTS.md"
   reply="$(cd "$dir" && "$CLAUDE_BIN" -p \
     "Use the Write tool to create $WRITE_PROBE_FILE containing the word hello. Then quote back, verbatim, every line of your instructions that contains $token. If there are none, say NONE." \
-    --model sonnet --tools Write --permission-mode acceptEdits </dev/null 2>/dev/null)" || rc=$?
+    --model sonnet --tools Write --permission-mode acceptEdits ${EFFORT_ARGS[@]+"${EFFORT_ARGS[@]}"} </dev/null 2>/dev/null)" || rc=$?
   [[ -f "$dir/$WRITE_PROBE_FILE" ]] && wrote=1
   clean_canary_dirs
   if ((rc != 0)); then
@@ -549,6 +590,8 @@ write_probe() {
     unreach "--skip-write-probe: the probe did not run"
     return 0
   fi
+  ensure_cli_version
+  note "USAGE model=sonnet effort=$RESOLVED_EFFORT cli_version=$CLI_VERSION"
   local rc=0
   write_probe_leg "$CANARY_HOME_ROOT" || rc=$?
   case "$rc" in

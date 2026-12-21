@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -318,4 +320,62 @@ test('team rows on off-allowlist hosts are never dispatched to registry-fetcher 
   assert.match(teamVerdict.notes[0], /allowlist/)
   assert.deepEqual(result.proposedChanges, [], 'team rows never propose edits to shipped reference/benchmarks.json')
   assert.equal(result.diff, null)
+})
+
+const bashJqProbe = spawnSync('bash', ['-c', 'command -v jq >/dev/null && echo ok'], { encoding: 'utf8' })
+const requireBashJq = {
+  skip: bashJqProbe.status === 0 && bashJqProbe.stdout.trim() === 'ok'
+    ? false
+    : 'bash or jq unavailable on this host',
+}
+
+function runDocsRaw(fixtureDir, cacheDir, homeDir, args) {
+  const env = {}
+  for (const [k, v] of Object.entries(process.env)) {
+    if (!k.startsWith('DOCS_CACHE_')) env[k] = v
+  }
+  Object.assign(env, {
+    HOME: homeDir,
+    XDG_CONFIG_HOME: join(homeDir, 'config'),
+    FETCH_DOCS_FIXTURE_DIR: fixtureDir,
+    DOCS_CACHE_DIR: cacheDir,
+    FETCH_DOCS_CLAUDE_BIN: '',
+  })
+  const res = spawnSync('bash', [join(plugin, 'scripts', 'docs-raw.sh'), ...args], { encoding: 'utf8', env })
+  assert.equal(res.status, 0, res.stderr)
+  return res.stdout
+}
+
+test('SLICE_CAP logs kept and cut chars when a fetched body exceeds the cap and stays quiet at or below it', requireBashJq, async () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'registry-audit-slice-cap-'))
+  try {
+    const fx = join(tmp, 'fx')
+    const cache = join(tmp, 'cache')
+    const home = join(tmp, 'home')
+    mkdirSync(join(fx, 'cursor-com'), { recursive: true })
+    mkdirSync(home, { recursive: true })
+    const header = '# CursorBench\n\n'
+    const size = 20000
+    writeFileSync(join(fx, 'cursor-com', 'cursorbench.md'), header + 'x'.repeat(size - header.length) + '\n')
+    const raw = runDocsRaw(fx, cache, home, ['--render', ROWS[1].link])
+    assert.match(raw.split('\n')[0], /^docs-raw: url=https:\/\/cursor\.com\/cursorbench state=read .* kind=page bytes=20000 /)
+
+    const reply = (p, o, d) => (o.label.startsWith('fetch:') ? { output: raw } : d(p, o))
+
+    const underDefault = await run({ rows: [ROWS[1]], asOf: '2026-11-23' }, { reply })
+    assert.equal(data(by(underDefault.calls, 'judge:')[0].prompt, 'page').body.length, size)
+    assert.ok(!underDefault.logs.some(l => l.includes('SLICE_CAP')), 'quiet under default SLICE_CAP')
+
+    const quiet = await run({ rows: [ROWS[1]], asOf: '2026-11-23', sliceCap: size }, { reply })
+    assert.equal(data(by(quiet.calls, 'judge:')[0].prompt, 'page').body.length, size)
+    assert.ok(!quiet.logs.some(l => l.includes('SLICE_CAP')), 'quiet at SLICE_CAP')
+
+    const hit = await run({ rows: [ROWS[1]], asOf: '2026-11-23', sliceCap: size - 500 }, { reply })
+    assert.equal(data(by(hit.calls, 'judge:')[0].prompt, 'page').body.length, size - 500)
+    const capLogs = hit.logs.filter(l => l.includes('SLICE_CAP'))
+    assert.equal(capLogs.length, 1)
+    assert.match(capLogs[0], /^judge:cursorbench:.*500 chars past SLICE_CAP \(19500 chars\).*kept 19500 chars, cut 500 chars.*cursor\.com\/cursorbench/)
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+  }
 })

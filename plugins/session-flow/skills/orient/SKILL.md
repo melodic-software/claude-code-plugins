@@ -163,8 +163,8 @@ walked back; the directory also holds unrelated tasks' handoffs, so never take t
 alone.
 
 **Timeline.** Build one row per session from the chain
-([`${CLAUDE_PLUGIN_ROOT}/reference/structure.md`](${CLAUDE_PLUGIN_ROOT}/reference/structure.md)
-"Prior sessions" and the frontmatter shapes):
+([`${CLAUDE_PLUGIN_ROOT}/reference/handoff-body-sections.md`](${CLAUDE_PLUGIN_ROOT}/reference/handoff-body-sections.md#prior-sessions)
+"Prior sessions" and [`${CLAUDE_PLUGIN_ROOT}/reference/structure.md`](${CLAUDE_PLUGIN_ROOT}/reference/structure.md) frontmatter shapes):
 
 - Read the chain with
   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/save_point.py" chain <newest file> --json`: each entry

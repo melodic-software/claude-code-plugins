@@ -15,7 +15,10 @@ if (typeof input === 'string') {
 if (!input || typeof input !== 'object' || Array.isArray(input)) input = {}
 
 const ROW_CAP = 40
-const SLICE_CAP = 120000
+const DEFAULT_SLICE_CAP = 120000
+const SLICE_CAP = Number.isInteger(input.sliceCap) && input.sliceCap >= 1
+  ? Math.min(DEFAULT_SLICE_CAP, input.sliceCap)
+  : DEFAULT_SLICE_CAP
 const STALE_DAYS = 183
 const DEFAULT_FRESHNESS = 86400
 const SLOW_FRESHNESS = 604800
@@ -306,13 +309,17 @@ phase('Judge')
 const hasCurrentModels = Object.keys(currentModels).length > 0
 
 function judgePrompt(row, slice) {
+  const rawBody = typeof slice.body === 'string' ? slice.body : ''
+  if (rawBody.length > SLICE_CAP) {
+    log('judge:' + row.id + ': ' + (rawBody.length - SLICE_CAP) + ' chars past SLICE_CAP (' + SLICE_CAP + ' chars) truncated; kept ' + SLICE_CAP + ' chars, cut ' + (rawBody.length - SLICE_CAP) + ' chars (' + slice.url + ')')
+  }
   const pagePayload = {
     url: slice.url,
     state: slice.state,
     kind: slice.kind || 'unknown',
     format: slice.format || '',
     validated: slice.validated || '',
-    body: typeof slice.body === 'string' ? slice.body.slice(0, SLICE_CAP) : '',
+    body: rawBody.slice(0, SLICE_CAP),
   }
   const rowPayload = {
     id: row.id,

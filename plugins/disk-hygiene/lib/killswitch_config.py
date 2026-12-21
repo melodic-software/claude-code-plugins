@@ -270,7 +270,8 @@ def _report_from_text(
             entries,
         )
     effective = values.pop()
-    assert effective is not None
+    if effective is None:
+        raise RuntimeError("expected a resolved boolean toggle value")
     return _report(
         _ProbeReport(
             effective=effective,

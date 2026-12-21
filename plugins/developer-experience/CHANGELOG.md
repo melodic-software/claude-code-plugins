@@ -3,6 +3,13 @@
 All notable changes to the `developer-experience` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.6.21] - 2026-12-21
+
+### Changed
+
+- Synced shared helpers (`check-convention-facts.mjs`)
+  decomposed for Biome complexity limits.
+
 ## [0.6.20] - 2026-12-13
 
 ### Fixed

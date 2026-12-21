@@ -1,8 +1,8 @@
-// test-scope: plugins/skill-quality/scripts/measure-invocation.sh plugins/skill-quality/scripts/skill-frontmatter.sh .github/scripts/plugin-eval/fixtures/traces/* plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/win-test.py plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl
+// test-scope: plugins/skill-quality/scripts/measure-invocation.sh plugins/skill-quality/scripts/skill-frontmatter.sh .github/scripts/plugin-eval/fixtures/traces/* .github/scripts/plugin-eval/run-plugin-eval.sh plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/win-test.py plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl
 // test-scope: plugins/evals/skills/plugin-eval/scripts/bash_paths.py plugins/evals/skills/plugin-eval/scripts/bash_reads.py plugins/evals/skills/plugin-eval/scripts/denial_extract.py plugins/evals/skills/plugin-eval/scripts/denial_matchers.py plugins/evals/skills/plugin-eval/scripts/denial_report.py plugins/evals/skills/plugin-eval/scripts/denial_sandbox.py plugins/evals/skills/plugin-eval/scripts/shell_words.py plugins/evals/skills/plugin-eval/scripts/validity_case.py plugins/evals/skills/plugin-eval/scripts/validity_denials.py
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -360,4 +360,75 @@ test("a run of emitted invocation probes prints its fire rate per skill and spli
     rmSync(root, { recursive: true, force: true });
   }
   assert.doesNotMatch(run(fixture("scored.json")).stdout, /fire rates/, "a suite with no probe case prints no table");
+});
+
+test("summarize includes the effort file recorded by run-plugin-eval.sh and ignores unsafe values", () => {
+  const work = mkdtempSync(join(tmpdir(), "summarize-effort-"));
+  try {
+    const binDir = join(work, "bin");
+    const homeDir = join(work, "home");
+    const outDir = join(work, "out");
+    mkdirSync(binDir, { recursive: true });
+    mkdirSync(homeDir, { recursive: true });
+    const claudeStub = join(binDir, "claude");
+    writeFileSync(
+      claudeStub,
+      `#!/usr/bin/env bash
+while (($# > 0)); do
+  if [[ "$1" == "--json" ]]; then
+    cp ${JSON.stringify(fixture("scored.json"))} "$2"
+    shift 2
+  else
+    shift
+  fi
+done
+exit 0
+`,
+    );
+    chmodSync(claudeStub, 0o755);
+
+    const envBase = {
+      PATH: `${binDir}:${process.env.PATH}`,
+      HOME: homeDir,
+      MAX_COST: "5",
+      DISPATCH: "true",
+      MODEL: "",
+      EVAL_MODEL: "claude-sonnet-5-5",
+      EVAL_JUDGE_MODEL: "claude-sonnet-5-5",
+      RUNS: "1",
+      ALLOW_TOOLS: "",
+      TAGS: "",
+      CASE: "",
+      CASES: "",
+      REAL_SERVERS: "false",
+      SUITES: "plugins/testing\tevals\n",
+      OUT: outDir,
+    };
+
+    const produced = spawnSync("bash", [join(HERE, "run-plugin-eval.sh")], {
+      env: { ...envBase, EFFORT: "high" },
+      encoding: "utf8",
+    });
+    assert.equal(produced.status, 0, produced.stderr);
+
+    const withEffort = run(join(outDir, "testing", "results.json"), "--plugin", "testing");
+    assert.equal(withEffort.status, 0, withEffort.stderr);
+    assert.match(withEffort.stdout, /threshold 0\.80, effort high, cost /);
+
+    const producedUnset = spawnSync("bash", [join(HERE, "run-plugin-eval.sh")], {
+      env: { ...envBase, EFFORT: "" },
+      encoding: "utf8",
+    });
+    assert.equal(producedUnset.status, 0, producedUnset.stderr);
+    const withUnset = run(join(outDir, "testing", "results.json"), "--plugin", "testing");
+    assert.equal(withUnset.status, 0, withUnset.stderr);
+    assert.match(withUnset.stdout, /threshold 0\.80, effort unset, cost /);
+
+    writeFileSync(join(outDir, "testing", "effort"), "bad::injection\n");
+    const withUnsafe = run(join(outDir, "testing", "results.json"), "--plugin", "testing");
+    assert.equal(withUnsafe.status, 0, withUnsafe.stderr);
+    assert.doesNotMatch(withUnsafe.stdout, /bad::injection|effort /);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
 });

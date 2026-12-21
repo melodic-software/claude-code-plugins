@@ -67,4 +67,26 @@ for mode in true:yes:ep:pair/evals-deterministic true:no:ep/pair:evals-determini
   fi
 done
 
+rm -f "$TMP_ROOT/pass/effort"
+out="$(env -u CLAUDE_CODE_EFFORT_LEVEL PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" RUNNER_TEMP="$TMP_ROOT/runner" CAPTURED_ARGS="$args_file" \
+  MAX_COST=5 LANE_API_KEY=sk-key CLAUDE_CODE_OAUTH_TOKEN="" EVAL_MODEL=sonnet EVAL_JUDGE_MODEL=haiku \
+  DIR=/tmp/plugin TAGS="" CASE="" ABLATION=none OUT="$TMP_ROOT/pass" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && "$(cat "$TMP_ROOT/pass/effort" 2>/dev/null)" == "unset" ]]; then
+  ok "records effort=unset in pass output dir when CLAUDE_CODE_EFFORT_LEVEL is unset"
+else
+  fail "pass unset effort: rc=$rc effort='$(cat "$TMP_ROOT/pass/effort" 2>/dev/null)' out='$out'"
+fi
+
+rm -f "$TMP_ROOT/pass/effort"
+out="$(env CLAUDE_CODE_EFFORT_LEVEL=high PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" RUNNER_TEMP="$TMP_ROOT/runner" CAPTURED_ARGS="$args_file" \
+  MAX_COST=5 LANE_API_KEY=sk-key CLAUDE_CODE_OAUTH_TOKEN="" EVAL_MODEL=sonnet EVAL_JUDGE_MODEL=haiku \
+  DIR=/tmp/plugin TAGS="" CASE="" ABLATION=none OUT="$TMP_ROOT/pass" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && "$(cat "$TMP_ROOT/pass/effort" 2>/dev/null)" == "high" ]]; then
+  ok "records CLAUDE_CODE_EFFORT_LEVEL in pass output dir"
+else
+  fail "pass env effort: rc=$rc effort='$(cat "$TMP_ROOT/pass/effort" 2>/dev/null)' out='$out'"
+fi
+
 test_harness::report

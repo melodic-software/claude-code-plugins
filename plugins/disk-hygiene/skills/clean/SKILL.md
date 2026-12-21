@@ -102,7 +102,7 @@ blocked target, 3 when elevation is needed or filesystem state could not be veri
   full contents, launch it with `Start-Process -Verb RunAs -Wait`, read the results from its log.
   Never on Linux or macOS, for a protected entry or another contest reason, without the per-tier
   approval, with execution disabled, or for a preview-time `needs-elevation` blocker. Read
-  [Opt-in elevation](reference/safety-model.md#opt-in-elevation) first.
+  [Opt-in elevation](reference/safety-review-and-catalog.md#opt-in-elevation) first.
 - If the `disk_hygiene_enabled` userConfig option is `false` (its value here is
   `${user_config.disk_hygiene_enabled}`), audit only and explain why execution is disabled. A
   literal unexpanded token is not evidence the toggle is unset, resolve it deterministically by
@@ -110,7 +110,7 @@ blocked target, 3 when elevation is needed or filesystem state could not be veri
   `"<hook-python>" "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/kill_switch_probe.py"` and honor
   the `effective` value it reports; on `degraded: true` proceed as enabled but say the configured
   value could not be read. The guard enforces the same toggle independently and denies both mutation
-  lanes in audit-only mode (`reference/safety-model.md`), so run the probe anyway, as the first
+  lanes in audit-only mode (`reference/safety-enforcement.md`), so run the probe anyway, as the first
   engine-related call, to state the configured value accurately and stop before proposing work the
   guard would deny. The guard is the backstop, not the sole enforcer. Every engine call and the
   probe need the guard's absolute Python interpreter as `<hook-python>`, and every engine call
@@ -187,7 +187,7 @@ Pasteable fan-out worker instructions: [fan-out-worker-brief.md](reference/fan-o
 
 The guard validates `--data-root` against the plugin data directory it derives itself, and denies
 the call outright when it cannot recognize the install layout, so a run reporting that denial is a
-coverage gap, not a clean result. (Derivation and its fail-closed rationale: `reference/safety-model.md`.)
+coverage gap, not a clean result. (Derivation/rationale: `reference/safety-enforcement.md`.)
 
 For a large root (a home directory, anything whose recursive walk could exceed the engine's entry cap),
 a `scan` starts with a bounded pass (a home directory gets the [deep inventory](#deep-inventory) first): add `--max-depth 1` to inventory the target's loose files and immediate children,
@@ -328,7 +328,7 @@ returns `depth-cut`/`null` for every non-empty child: the frontier is complete, 
 fanning a deeper scan out over that subtree, report those rows as coverage gaps, never as small or clean.
 `scan-complete` also carries `unhinted_entries`, `entries` minus `hinted_entries`, every inventoried entry no hint
 judged. So quote hint coverage as a rate: 7 hinted of 40,247 is 0.017 %, nothing like "7 findings". Fields, reasons
-and the measurement: [the safety model](reference/safety-model.md). **Order the review by each entry's `review_rank` `position`**: name the signals and group beside each ranked row (`discovery-hint`, `sibling-mtime-cluster`, `size-collision`), show an `unranked` entry as unranked rather than in a middle position, and quote `ranked_entries` of `entries` beside the hint rate. A signal is provenance evidence for step 2, never a tier or an approval, and no eligibility decision reads it ([review ranking](reference/safety-model.md#review-ranking)). When a run needs the frontier ranked but not
+and the measurement: [the safety model](reference/safety-model.md). **Order the review by each entry's `review_rank` `position`**: name the signals and group beside each ranked row (`discovery-hint`, `sibling-mtime-cluster`, `size-collision`), show an `unranked` entry as unranked rather than in a middle position, and quote `ranked_entries` of `entries` beside the hint rate. A signal is provenance evidence for step 2, never a tier or an approval, and no eligibility decision reads it ([review ranking](reference/safety-review-and-catalog.md#review-ranking)). When a run needs the frontier ranked but not
 the rows themselves in context, add `--quiet`: the rollup stays complete in the snapshot and stops being duplicated
 onto stdout, where one row per immediate child dominates a wide target's payload.
 
@@ -348,7 +348,7 @@ was never inventoried, so `logical_size` is `null` rather than `0`, except on th
 partial walked sum alongside a `not-walked` qualifier, so read that number as a floor. Prefer the snapshot's
 `target_reclaimable_local_bytes` (and preview/apply `reclaimable_local_bytes*`) over summing `logical_size` yourself.
 Folding qualified or unknown sizes into a total claims space that deleting the path would never return. Never treat a
-low or zero reclaimable-byte figure as a reason to skip a finding that otherwise clears the evidence bar. A `prior_disposition`, `target_prior_disposition` or `prior_unresolved` is a hint, never approval, and an operator answer recorded under another scan target is not asked again while the entry's identity holds; report and record answers per the [investigated catalog](reference/safety-model.md#investigated-catalog).
+low or zero reclaimable-byte figure as a reason to skip a finding that otherwise clears the evidence bar. A `prior_disposition`, `target_prior_disposition` or `prior_unresolved` is a hint, never approval, and an operator answer recorded under another scan target is not asked again while the entry's identity holds; report and record answers per the [investigated catalog](reference/safety-review-and-catalog.md#investigated-catalog).
 
 ## 4. Build one exact-tier plan
 
@@ -445,11 +445,9 @@ It owns the approved-path forms (repeatable inline `--path`, or `handoff-paths.j
 
 ## Gotchas
 
-Harness mechanics live in one copy, in the safety model, so a fix there cannot leave a stale
-restatement behind here. Load [the safety model](reference/safety-model.md) when you need
-them: how the guard registers on two surfaces, how the kill switch is delivered and scoped, and
-what the PowerShell lane flags → "Kill-switch enforcement"; how the hooks launch, what that bounds,
-and what the guard does when no Python resolves → "Hook launch form".
+Harness mechanics live in one copy, in [safety-enforcement.md](reference/safety-enforcement.md):
+guard registration, kill-switch delivery/scoping, and PowerShell flags → "Kill-switch enforcement";
+hook launch form, bounds, and no-Python behavior → "Hook launch form".
 
 - POSIX permits unlinking an open file, so successful deletion is not a live-handle check. Linux
   execution requires an authoritative `lsof` result and fails closed on diagnostics or missing access.
@@ -467,7 +465,7 @@ and what the guard does when no Python resolves → "Hook launch form".
 - This destructive skill intentionally sets no `allowed-tools`, so it adds no tool approvals of its own
   ([Pre-approve tools for a skill](https://code.claude.com/docs/en/skills#pre-approve-tools-for-a-skill)). Consumer permission
   policy remains authoritative.
-- The belt holds only while a clean run is open. A `preview` opens the run, and it stays open through the gap before `apply` until the run's `apply` or `handoff-apply` writes its report, or until the preview itself ends in `manual-handoff-lane` or `blocked`. A `handoff-apply` with no preview before it holds the belt until its report is written, and each manual-lane `handoff-verify` holds it until an hour passes with no engine call, which also ends any other open run. A `scan` alone opens no run. Outside a run, the belt denies nothing that does not name the engine, unless the kill switch is off: in audit-only mode it keeps its deny on every lane, run or no run ([the safety model](reference/safety-model.md), "When a run is open").
+- The belt holds only while a clean run is open. A `preview` opens the run, and it stays open through the gap before `apply` until the run's `apply` or `handoff-apply` writes its report, or until the preview itself ends in `manual-handoff-lane` or `blocked`. A `handoff-apply` with no preview before it holds the belt until its report is written, and each manual-lane `handoff-verify` holds it until an hour passes with no engine call, which also ends any other open run. A `scan` alone opens no run. Outside a run, the belt denies nothing that does not name the engine, unless the kill switch is off: in audit-only mode it keeps its deny on every lane, run or no run ([safety-enforcement.md](reference/safety-enforcement.md), "When a run is open").
 - While a run is open, the Bash lane is deny-by-default: only the literal-word bundled scan, inventory, preview,
   handoff-verify, catalog, apply, and handoff-apply shapes (plus the argument-free kill-switch probe) pass, using the hook
   runtime's own absolute interpreter. The guard also admits literal-form read-only
