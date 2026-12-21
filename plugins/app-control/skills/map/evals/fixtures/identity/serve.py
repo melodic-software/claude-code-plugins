@@ -120,7 +120,7 @@ def serve(role, port, identity):
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args):
+    def redirect_request(self, *_args):
         return None
 
 
@@ -135,7 +135,7 @@ def get(url):
 
 def start(*role_args):
     port_args = [] if "--url" in role_args else ["--port", "0"]
-    proc = subprocess.Popen(
+    proc = subprocess.Popen(  # noqa: S603
         [sys.executable, "-I", __file__, *role_args, *port_args],
         stdout=subprocess.PIPE,
         text=True,
@@ -153,6 +153,35 @@ def start(*role_args):
 def check(condition, message):
     if not condition:
         raise SystemExit(f"self-test: {message}")
+
+
+def _wait_or_kill(proc: subprocess.Popen[str]) -> None:
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=5)
+
+
+def _check_bad_identity(bad: str) -> None:
+    try:
+        code = subprocess.run(  # noqa: S603
+            [
+                sys.executable,
+                "-I",
+                __file__,
+                "app",
+                "--port",
+                "0",
+                "--identity",
+                bad,
+            ],
+            capture_output=True,
+            timeout=5,
+        ).returncode
+    except subprocess.TimeoutExpired:
+        code = None
+    check(code == 2, f"app accepted --identity {bad!r}")
 
 
 def self_test():
@@ -206,7 +235,7 @@ def self_test():
             status, _, _ = get(f"{idp_url}/authorize?{query}")
             check(status == 400, f"identity /authorize accepted {bad!r} with {status}")
 
-        done = subprocess.run(
+        done = subprocess.run(  # noqa: S603
             [sys.executable, "-I", __file__, "health", idp_url],
             capture_output=True,
             text=True,
@@ -234,33 +263,12 @@ def self_test():
             "http://127.0.0.1:1/a;b",
             "http://127.0.0.1:1/a&b",
         ):
-            try:
-                code = subprocess.run(
-                    [
-                        sys.executable,
-                        "-I",
-                        __file__,
-                        "app",
-                        "--port",
-                        "0",
-                        "--identity",
-                        bad,
-                    ],
-                    capture_output=True,
-                    timeout=5,
-                ).returncode
-            except subprocess.TimeoutExpired:
-                code = None
-            check(code == 2, f"app accepted --identity {bad!r}")
+            _check_bad_identity(bad)
     finally:
         for proc in procs:
             proc.terminate()
         for proc in procs:
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait(timeout=5)
+            _wait_or_kill(proc)
     print("self-test: ok")
 
 

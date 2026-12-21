@@ -116,7 +116,7 @@ class TestHostAndPage(NotesCase):
 
     def test_the_host_pages_two_assets_and_nothing_else(self):
         for path, (_file, ctype) in nb.STATIC.items():
-            code, body = self.request("GET", path, token=False)
+            code, _body = self.request("GET", path, token=False)
             self.assertEqual(code, 200)
             self.assertTrue(self.last_headers["Content-Type"].startswith(ctype))
         for path in (
@@ -250,7 +250,7 @@ class TestRealStack(NotesCase):
 
     def test_the_mockup_frame_keeps_its_sandbox(self):
         self.hub.dev_origin = None
-        code, body = self.request("GET", "/", token=False)
+        _code, body = self.request("GET", "/", token=False)
         self.assertEqual(frame_of(body)["sandbox"], "allow-scripts")
         self.assertEqual(frame_of(body)["data-mockup-target"], "*")
         self.assertNotIn("frame-src", self.last_headers["Content-Security-Policy"])
@@ -277,8 +277,9 @@ class TestRealStack(NotesCase):
 @needs_node
 class TestOneHostSpelling(NotesCase):
     def fence_source(self, bridge_origin):
-        done = subprocess.run(
-            ["node", str(HERE / "harness-fence.mjs"), bridge_origin],
+        node_bin = shutil.which("node") or "node"
+        done = subprocess.run(  # noqa: S603
+            [node_bin, str(HERE / "harness-fence.mjs"), bridge_origin],
             capture_output=True,
             text=True,
             timeout=TIMEOUT,
@@ -837,8 +838,15 @@ class TestLoop(unittest.TestCase):
         self.addCleanup(self.control, "stop")
 
     def control(self, *args):
-        return subprocess.run(
-            ["bash", str(self.bin / "notes-bridge.sh"), "--dir", str(self.dir), *args],
+        bash_bin = shutil.which("bash") or "bash"
+        return subprocess.run(  # noqa: S603
+            [
+                bash_bin,
+                str(self.bin / "notes-bridge.sh"),
+                "--dir",
+                str(self.dir),
+                *args,
+            ],
             capture_output=True,
             text=True,
             timeout=TIMEOUT,
@@ -881,8 +889,9 @@ class TestLoop(unittest.TestCase):
         canary = self.tmp / "canary"
         text = INJECTION.format(canary=canary)
         self.assertEqual(self.post(self.session(), {**NOTE, "text": text}), 200)
-        watch = subprocess.run(
-            ["bash", str(self.bin / "watch.sh"), str(self.dir)],
+        bash_bin = shutil.which("bash") or "bash"
+        watch = subprocess.run(  # noqa: S603
+            [bash_bin, str(self.bin / "watch.sh"), str(self.dir)],
             capture_output=True,
             text=True,
             timeout=TIMEOUT + 15,
@@ -926,8 +935,9 @@ class TestLoop(unittest.TestCase):
         port = self.session()["port"]
         self.assertEqual(started["origin"], f"http://localhost:{port}")
         self.assertEqual(started["url"], started["origin"] + "/")
-        fence = subprocess.run(
-            ["node", str(HERE / "harness-fence.mjs"), started["origin"]],
+        node_bin = shutil.which("node") or "node"
+        fence = subprocess.run(  # noqa: S603
+            [node_bin, str(HERE / "harness-fence.mjs"), started["origin"]],
             capture_output=True,
             text=True,
             timeout=TIMEOUT,
@@ -992,8 +1002,9 @@ class TestLoop(unittest.TestCase):
         )
         self.assertEqual(code, 200)
 
-        watch = subprocess.run(
-            ["bash", str(self.bin / "watch.sh"), str(self.dir)],
+        bash_bin = shutil.which("bash") or "bash"
+        watch = subprocess.run(  # noqa: S603
+            [bash_bin, str(self.bin / "watch.sh"), str(self.dir)],
             capture_output=True,
             text=True,
             timeout=TIMEOUT + 15,

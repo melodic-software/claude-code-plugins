@@ -226,7 +226,7 @@ def _is_windows_python_stub(candidate: Path) -> bool:
     if candidate.parent.name.lower() != "windowsapps":
         return False
     try:
-        target = os.readlink(candidate)
+        target = str(candidate.readlink())
     except OSError:
         return candidate.stem.lower() in {"python", "python3"}
     return target.replace("\\", "/").rsplit("/", 1)[-1].lower() == WINDOWS_PYTHON_STUB
