@@ -44,8 +44,9 @@ Usage: cutover-check.sh --repo <dir> [--repo <dir> ...] [options]
                             date, recheck trigger) to compare against
                             (default: ../reference/sources.md)
   --claude-bin <path>       the CLI the condition-3 canary runs (default: claude)
-  --effort <level>          optional reasoning effort passed to claude -p
-                            (low|medium|high|xhigh|max); default omits --effort
+  --effort <level>          reasoning effort passed to claude -p
+                            (low|medium|high|xhigh|max); defaults to low when
+                            CLAUDE_CODE_EFFORT_LEVEL is unset
   --canary-home-root <dir>  where the home-cwd canary makes its scratch
                             directory (default: $HOME/.cache)
   --canary-alt-root <dir>   where the second-path canary makes its scratch
@@ -153,10 +154,17 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# Default canary --effort low: claude-sonnet-5-5 / 2.1.353 measured 60/60 PASS, 0 false-misses/passes, 6.4x fewer NONE tok:
+# https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7901382785
 if [[ -n "$EFFORT" ]]; then
   EFFORT_ARGS=(--effort "$EFFORT")
+  RESOLVED_EFFORT="$EFFORT"
+elif [[ -n "${CLAUDE_CODE_EFFORT_LEVEL:-}" ]]; then
+  RESOLVED_EFFORT="$CLAUDE_CODE_EFFORT_LEVEL"
+else
+  EFFORT_ARGS=(--effort low)
+  RESOLVED_EFFORT="low"
 fi
-RESOLVED_EFFORT="${EFFORT:-${CLAUDE_CODE_EFFORT_LEVEL:-unset}}"
 
 detect_cli_version() {
   local bin="$CLAUDE_BIN" raw="" ver=""

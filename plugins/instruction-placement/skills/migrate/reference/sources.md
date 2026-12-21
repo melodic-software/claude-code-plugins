@@ -420,6 +420,8 @@ pointers; this record holds that decision and our own probe results, not the pag
   | Root `CLAUDE.md` is `@AGENTS.md`; `sub/AGENTS.md` without a shim | Read `sub/thing.txt` (Read only) | root only |
   | `@AGENTS.md` shims at root and `sub/` | Write `sub/new.txt` (Write only) | root and nested |
   | Git repository, no `CLAUDE.md`; gitignored unscoped `.claude/rules/personal.local.md` importing `@../../shared.local.md`, also gitignored | none (`--tools ""`) | `AGENTS.md`, the rule and the imported file |
+  | No `CLAUDE.md`; root `AGENTS.md` only | Session started from `sub/deep/` (`--tools ""`, measured on 2.1.353, 60/60 across `low`/`medium`/`high`) | root |
+  | Root `CLAUDE.md` is `@AGENTS.md`; no nested shim | Session started from `sub/deep/` (`--tools ""`, measured on 2.1.353, 60/60 across `low`/`medium`/`high`) | none (`@AGENTS.md` did not expand from nested subdirectories; confirms why `remove-shims.sh` runs nested canaries after removing shims) |
 
   The last row backs the `CLAUDE.local.md` alternative in `shim-droppable.md` condition A. An `@`
   import inside a rules file is not documented on the memory page, so that row is a measurement of

@@ -4,6 +4,7 @@ description: "Reviews one instruction-placement finding on either the loading or
 tools: "Read, Grep, Glob"
 # order: https://code.claude.com/docs/en/sub-agents#choose-a-model
 model: inherit # reason: caller may pass a per-call model, which ranks above this field
+effort: high # reason: measured on claude-opus-5-5 / 2.1.353 (9/12 vs 5/12 at medium)
 ---
 
 # Placement reviewer

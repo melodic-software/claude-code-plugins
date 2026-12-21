@@ -12,6 +12,9 @@ Usage:
   verify-load.sh --trigger <path> [--expect <file>]... [--root <dir>]
                  [--claude <path>] [--timeout <secs>] [--effort <level>]
 
+  --effort <level>  reasoning effort passed to claude -p (low|medium|high|xhigh|max;
+                    defaults to low when CLAUDE_CODE_EFFORT_LEVEL is unset)
+
 Runs the real Claude Code CLI with an InstructionsLoaded hook attached, reads
 <trigger>, and reports which instruction files actually loaded and why.
 
@@ -136,10 +139,17 @@ cat >"$SETTINGS" <<JSON
 }
 JSON
 
+# Default --effort low: claude-opus-5-5 / 2.1.353 measured 3/3 PASS, 0 missed Reads, 113 output tok, ~1.88s p50:
+# https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7901382785
 if [[ -n "$EFFORT" ]]; then
   EFFORT_ARGS=(--effort "$EFFORT")
+  RESOLVED_EFFORT="$EFFORT"
+elif [[ -n "${CLAUDE_CODE_EFFORT_LEVEL:-}" ]]; then
+  RESOLVED_EFFORT="$CLAUDE_CODE_EFFORT_LEVEL"
+else
+  EFFORT_ARGS=(--effort low)
+  RESOLVED_EFFORT="low"
 fi
-RESOLVED_EFFORT="${EFFORT:-${CLAUDE_CODE_EFFORT_LEVEL:-unset}}"
 
 detect_cli_version() {
   local bin="$CLAUDE_BIN" raw="" ver=""

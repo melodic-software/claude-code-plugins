@@ -50,6 +50,7 @@ build_fixture() {
 out="$(run --help)"
 assert_contains "--help prints usage" "$out" "verify-load.sh"
 assert_contains "--help documents --effort" "$out" "--effort"
+assert_contains "--help documents low default effort" "$out" "defaults to low"
 
 run >/dev/null 2>&1
 assert_eq "a missing --trigger is a usage error" "2" "$?"
@@ -187,13 +188,9 @@ STUB
     run --root "$repo" --trigger src/Invoice.cs --claude "$effort_stub" --expect AGENTS.md
   )"
   assert_eq "default invocation with versioned CLI exits 0" "0" "$?"
-  if [[ "$(cat "$args_log")" == *"--effort"* ]]; then
-    fail "default invocation omits --effort from claude -p argv" "no --effort flag" "$(cat "$args_log")"
-  else
-    pass "default invocation omits --effort from claude -p argv"
-  fi
-  assert_contains "default invocation logs effort=unset and cli_version" "$out" \
-    "$(printf 'USAGE\tclaude-haiku-5-5\t2\t98015\t0\t4\t1\t1855\teffort=unset\tcli_version=2.1.353')"
+  assert_contains "default invocation passes --effort low to claude -p" "$(cat "$args_log")" "--effort low"
+  assert_contains "default invocation logs effort=low and cli_version" "$out" \
+    "$(printf 'USAGE\tclaude-haiku-5-5\t2\t98015\t0\t4\t1\t1855\teffort=low\tcli_version=2.1.353')"
   assert_eq "claude --version is captured once" "1" "$(wc -l <"$ver_log" | tr -d ' ')"
 
   : >"$args_log"
@@ -209,12 +206,27 @@ STUB
     "$(printf 'effort=medium\tcli_version=2.1.353')"
 
   : >"$args_log"
+  out="$(
+    unset CLAUDE_CODE_EFFORT_LEVEL
+    run --root "$repo" --trigger src/Invoice.cs --claude "$effort_stub" --effort high --expect AGENTS.md
+  )"
+  assert_eq "explicit --effort high override exits 0" "0" "$?"
+  assert_contains "explicit --effort high passes --effort high to claude -p" "$(cat "$args_log")" "--effort high"
+  if [[ "$(cat "$args_log")" == *"--effort low"* ]]; then
+    fail "explicit --effort high does not also pass --effort low" "no --effort low" "$(cat "$args_log")"
+  else
+    pass "explicit --effort high does not also pass --effort low"
+  fi
+  assert_contains "explicit --effort high logs effort=high" "$out" \
+    "$(printf 'effort=high\tcli_version=2.1.353')"
+
+  : >"$args_log"
   out="$(CLAUDE_CODE_EFFORT_LEVEL=high \
-    run --root "$repo" --trigger src/Invoice.cs --claude "$effort_stub" --effort low --expect AGENTS.md)"
-  assert_eq "--effort low invocation exits 0" "0" "$?"
-  assert_contains "--effort low passes --effort low to claude -p" "$(cat "$args_log")" "--effort low"
-  assert_contains "--effort low logs effort=low over env" "$out" \
-    "$(printf 'effort=low\tcli_version=2.1.353')"
+    run --root "$repo" --trigger src/Invoice.cs --claude "$effort_stub" --effort medium --expect AGENTS.md)"
+  assert_eq "--effort medium override with env set exits 0" "0" "$?"
+  assert_contains "--effort medium passes --effort medium to claude -p" "$(cat "$args_log")" "--effort medium"
+  assert_contains "--effort medium logs effort=medium over env" "$out" \
+    "$(printf 'effort=medium\tcli_version=2.1.353')"
 
   out="$(
     unset CLAUDE_CODE_EFFORT_LEVEL
@@ -222,8 +234,8 @@ STUB
       run --root "$repo" --trigger src/Invoice.cs --claude "$effort_stub" --expect AGENTS.md
   )"
   assert_eq "failing --version still exits 0" "0" "$?"
-  assert_contains "failing --version falls back to cli_version=unknown" "$out" \
-    "$(printf 'effort=unset\tcli_version=unknown')"
+  assert_contains "failing --version falls back to cli_version=unknown with default effort=low" "$out" \
+    "$(printf 'effort=low\tcli_version=unknown')"
 else
   skip "probe failure reasons and the Read check" "jq is not installed"
 fi
