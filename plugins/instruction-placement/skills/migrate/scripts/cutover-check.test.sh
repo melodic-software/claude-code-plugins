@@ -133,6 +133,7 @@ assert_eq "--help exits 0" 0 "$rc"
 assert_contains "--help prints usage" "$OUT" "Usage:"
 assert_contains "--help documents --skip-canary" "$OUT" "--skip-canary"
 assert_contains "--help documents --effort" "$OUT" "--effort"
+assert_contains "--help documents low default effort" "$OUT" "defaults to low"
 assert_contains "--help says UNREACH is never a pass" "$OUT" "never a pass"
 
 rc=0
@@ -610,10 +611,12 @@ OUT=$(
     --claude-bin "$TMP/bin/claude-ver" "${CANARY_ROOTS[@]}"
 ) || rc=$?
 assert_eq "default invocation without --effort exits 0" 0 "$rc"
-assert_not_contains "default invocation omits --effort from claude -p argv" \
-  "$(cat "$TMP/effort-args.log")" "--effort"
-assert_contains "default invocation logs effort=unset and cli_version" "$OUT" \
-  "effort=unset cli_version=2.1.353"
+assert_eq "default invocation invokes all 3 claude -p calls (2 canary + 1 write probe)" "3" \
+  "$(wc -l <"$TMP/effort-args.log" | tr -d ' ')"
+assert_eq "every default claude -p call receives --effort low" "0" \
+  "$(grep -cv -- '--effort low' "$TMP/effort-args.log" || true)"
+assert_contains "default invocation logs effort=low and cli_version" "$OUT" \
+  "effort=low cli_version=2.1.353"
 assert_eq "claude --version is captured once per cutover-check run" "1" \
   "$(wc -l <"$TMP/ver-calls.log" | tr -d ' ')"
 
@@ -623,6 +626,8 @@ OUT=$(CLAUDE_CODE_EFFORT_LEVEL=medium bash "$SCRIPT" --repo "$CLEAN" --sources "
   --bundle "$TMP/bundle-true" --env-vars-file "$ENVVARS_LISTED" \
   --claude-bin "$TMP/bin/claude-ver" "${CANARY_ROOTS[@]}") || rc=$?
 assert_eq "env effort invocation exits 0" 0 "$rc"
+assert_eq "env effort invocation invokes all 3 claude -p calls" "3" \
+  "$(wc -l <"$TMP/effort-args.log" | tr -d ' ')"
 assert_not_contains "env effort invocation does not force --effort on claude -p argv" \
   "$(cat "$TMP/effort-args.log")" "--effort"
 assert_contains "env effort logs resolved CLAUDE_CODE_EFFORT_LEVEL" "$OUT" \
@@ -630,16 +635,34 @@ assert_contains "env effort logs resolved CLAUDE_CODE_EFFORT_LEVEL" "$OUT" \
 
 : >"$TMP/effort-args.log"
 rc=0
-OUT=$(CLAUDE_CODE_EFFORT_LEVEL=high bash "$SCRIPT" --repo "$CLEAN" --sources "$REAL_SOURCES" \
-  --bundle "$TMP/bundle-true" --env-vars-file "$ENVVARS_LISTED" --effort low \
-  --claude-bin "$TMP/bin/claude-ver" "${CANARY_ROOTS[@]}") || rc=$?
-assert_eq "--effort low invocation exits 0" 0 "$rc"
-assert_contains "--effort low passes --effort low to claude -p" \
+OUT=$(
+  unset CLAUDE_CODE_EFFORT_LEVEL
+  bash "$SCRIPT" --repo "$CLEAN" --sources "$REAL_SOURCES" \
+    --bundle "$TMP/bundle-true" --env-vars-file "$ENVVARS_LISTED" --effort high \
+    --claude-bin "$TMP/bin/claude-ver" "${CANARY_ROOTS[@]}"
+) || rc=$?
+assert_eq "explicit --effort high override exits 0" 0 "$rc"
+assert_eq "explicit --effort high invokes all 3 claude -p calls" "3" \
+  "$(wc -l <"$TMP/effort-args.log" | tr -d ' ')"
+assert_eq "every claude -p call receives --effort high" "0" \
+  "$(grep -cv -- '--effort high' "$TMP/effort-args.log" || true)"
+assert_not_contains "explicit --effort high does not pass --effort low" \
   "$(cat "$TMP/effort-args.log")" "--effort low"
-assert_eq "every claude -p call (canary legs and write probe) receives --effort low" "0" \
-  "$(grep -cv -- '--effort low' "$TMP/effort-args.log" || true)"
-assert_contains "--effort low logs effort=low over env" "$OUT" \
-  "effort=low cli_version=2.1.353"
+assert_contains "explicit --effort high logs effort=high" "$OUT" \
+  "effort=high cli_version=2.1.353"
+
+: >"$TMP/effort-args.log"
+rc=0
+OUT=$(CLAUDE_CODE_EFFORT_LEVEL=high bash "$SCRIPT" --repo "$CLEAN" --sources "$REAL_SOURCES" \
+  --bundle "$TMP/bundle-true" --env-vars-file "$ENVVARS_LISTED" --effort medium \
+  --claude-bin "$TMP/bin/claude-ver" "${CANARY_ROOTS[@]}") || rc=$?
+assert_eq "--effort medium override with env set exits 0" 0 "$rc"
+assert_eq "--effort medium override invokes all 3 claude -p calls" "3" \
+  "$(wc -l <"$TMP/effort-args.log" | tr -d ' ')"
+assert_eq "every claude -p call (canary legs and write probe) receives --effort medium" "0" \
+  "$(grep -cv -- '--effort medium' "$TMP/effort-args.log" || true)"
+assert_contains "--effort medium logs effort=medium over env" "$OUT" \
+  "effort=medium cli_version=2.1.353"
 
 rc=0
 OUT=$(
@@ -649,8 +672,8 @@ OUT=$(
     --claude-bin "$TMP/bin/claude-ver" "${CANARY_ROOTS[@]}"
 ) || rc=$?
 assert_eq "failing --version still exits 0" 0 "$rc"
-assert_contains "failing --version falls back to cli_version=unknown" "$OUT" \
-  "effort=unset cli_version=unknown"
+assert_contains "failing --version falls back to cli_version=unknown with default effort=low" "$OUT" \
+  "effort=low cli_version=unknown"
 
 assert_eq "the checked repository is untouched" "" "$(cd "$CLEAN" && git status --porcelain)"
 

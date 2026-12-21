@@ -28,8 +28,9 @@ Usage: remove-shims.sh --root <dir> --confirm [options]
   --confirm                 remove. Without it the script reports what it
                             would do, and what that costs, and stops
   --claude-bin <path>       the CLI the post-removal canary runs (default: claude)
-  --effort <level>          optional reasoning effort passed to claude -p
-                            (low|medium|high|xhigh|max); default omits --effort
+  --effort <level>          reasoning effort passed to claude -p
+                            (low|medium|high|xhigh|max); defaults to low when
+                            CLAUDE_CODE_EFFORT_LEVEL is unset
   --installed-plugins <f>   the installed-plugin manifest to read the doctrine
                             floors from (default: ~/.claude/plugins/installed_plugins.json)
   --check-arg <arg>         one argument passed through to cutover-check.sh;
@@ -99,10 +100,17 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# Default canary --effort low (claude-sonnet-5-5 / 2.1.353: 60/60 PASS, 0 false-misses/passes, 6.4x fewer NONE tok;
+# as of 2026-12-21, recheck on model/CLI/canary change; ../reference/sources.md): https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7901382785
 if [[ -n "$EFFORT" ]]; then
   EFFORT_ARGS=(--effort "$EFFORT")
+  RESOLVED_EFFORT="$EFFORT"
+elif [[ -n "${CLAUDE_CODE_EFFORT_LEVEL:-}" ]]; then
+  RESOLVED_EFFORT="$CLAUDE_CODE_EFFORT_LEVEL"
+else
+  EFFORT_ARGS=(--effort low)
+  RESOLVED_EFFORT="low"
 fi
-RESOLVED_EFFORT="${EFFORT:-${CLAUDE_CODE_EFFORT_LEVEL:-unset}}"
 
 detect_cli_version() {
   local bin="$CLAUDE_BIN" raw="" ver=""
@@ -392,6 +400,8 @@ for dir in "${SHIM_DIRS[@]}"; do
 done
 echo
 
+# Run after shim removal: on 2.1.353 root @AGENTS.md returned NONE 60/60 from nested cwd vs native AGENTS.md 60/60
+# (as of 2026-12-21; recheck trigger in ../reference/sources.md): https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7901382785
 CLI_VERSION="$(detect_cli_version)"
 echo "Canaries (the repository's own text, no token written, no tools available):"
 printf '  USAGE model=sonnet effort=%s cli_version=%s\n' "$RESOLVED_EFFORT" "$CLI_VERSION"

@@ -150,6 +150,7 @@ assert_eq "--help exits 0" 0 "$rc"
 assert_contains "--help prints usage" "$OUT" "Usage:"
 assert_contains "--help says root and nested come out together" "$OUT" "together or not at all"
 assert_contains "--help documents --effort" "$OUT" "--effort"
+assert_contains "--help documents low default effort" "$OUT" "defaults to low"
 
 rc=0
 bash "$SCRIPT" --confirm >/dev/null 2>&1 || rc=$?
@@ -629,10 +630,12 @@ OUT=$(
     "${VER_CHECK_ARGS[@]}"
 ) || rc=$?
 assert_eq "default invocation without --effort exits 0" 0 "$rc"
-assert_not_contains "default invocation omits --effort from claude -p argv" \
-  "$(cat "$TMP/effort-args.log")" "--effort"
-assert_contains "default invocation logs effort=unset and cli_version" "$OUT" \
-  "effort=unset cli_version=2.1.353"
+assert_eq "default invocation invokes all 5 claude -p calls (3 cutover + 2 canary)" "5" \
+  "$(wc -l <"$TMP/effort-args.log" | tr -d ' ')"
+assert_eq "every default claude -p call receives --effort low" "0" \
+  "$(grep -cv -- '--effort low' "$TMP/effort-args.log" || true)"
+assert_contains "default invocation logs effort=low and cli_version" "$OUT" \
+  "effort=low cli_version=2.1.353"
 assert_eq "claude --version is captured once by cutover-check and once by remove-shims" "2" \
   "$(wc -l <"$TMP/ver-calls.log" | tr -d ' ')"
 
@@ -644,26 +647,48 @@ OUT=$(CLAUDE_CODE_EFFORT_LEVEL=medium bash "$SCRIPT" --root "$EFF_ENV" --confirm
   --installed-plugins "$TMP/installed-current.json" --claude-bin "$TMP/bin/claude-ver" \
   "${VER_CHECK_ARGS[@]}") || rc=$?
 assert_eq "env effort invocation exits 0" 0 "$rc"
+assert_eq "env effort invocation invokes all 5 claude -p calls" "5" \
+  "$(wc -l <"$TMP/effort-args.log" | tr -d ' ')"
 assert_not_contains "env effort invocation does not force --effort on claude -p argv" \
   "$(cat "$TMP/effort-args.log")" "--effort"
 assert_contains "env effort logs resolved CLAUDE_CODE_EFFORT_LEVEL" "$OUT" \
   "effort=medium cli_version=2.1.353"
 
-EFF_LOW="$TMP/eff-low"
-build_ready_repo "$EFF_LOW"
+EFF_HIGH="$TMP/eff-high"
+build_ready_repo "$EFF_HIGH"
+: >"$TMP/effort-args.log"
+rc=0
+OUT=$(
+  unset CLAUDE_CODE_EFFORT_LEVEL
+  bash "$SCRIPT" --root "$EFF_HIGH" --confirm --effort high \
+    --installed-plugins "$TMP/installed-current.json" --claude-bin "$TMP/bin/claude-ver" \
+    "${VER_CHECK_ARGS[@]}"
+) || rc=$?
+assert_eq "explicit --effort high override exits 0" 0 "$rc"
+assert_eq "explicit --effort high invokes all 5 claude -p calls" "5" \
+  "$(wc -l <"$TMP/effort-args.log" | tr -d ' ')"
+assert_eq "every claude -p call receives --effort high" "0" \
+  "$(grep -cv -- '--effort high' "$TMP/effort-args.log" || true)"
+assert_not_contains "explicit --effort high does not pass --effort low" \
+  "$(cat "$TMP/effort-args.log")" "--effort low"
+assert_contains "explicit --effort high logs effort=high" "$OUT" \
+  "effort=high cli_version=2.1.353"
+
+EFF_MED="$TMP/eff-med"
+build_ready_repo "$EFF_MED"
 : >"$TMP/effort-args.log"
 : >"$TMP/ver-calls.log"
 rc=0
-OUT=$(CLAUDE_CODE_EFFORT_LEVEL=high bash "$SCRIPT" --root "$EFF_LOW" --confirm --effort low \
+OUT=$(CLAUDE_CODE_EFFORT_LEVEL=high bash "$SCRIPT" --root "$EFF_MED" --confirm --effort medium \
   --installed-plugins "$TMP/installed-current.json" --claude-bin "$TMP/bin/claude-ver" \
   "${VER_CHECK_ARGS[@]}") || rc=$?
-assert_eq "--effort low invocation exits 0" 0 "$rc"
-assert_contains "--effort low passes --effort low to claude -p" \
-  "$(cat "$TMP/effort-args.log")" "--effort low"
-assert_eq "every claude -p call receives --effort low" "0" \
-  "$(grep -cv -- '--effort low' "$TMP/effort-args.log" || true)"
-assert_contains "--effort low logs effort=low over env" "$OUT" \
-  "effort=low cli_version=2.1.353"
+assert_eq "--effort medium override with env set exits 0" 0 "$rc"
+assert_eq "--effort medium override invokes all 5 claude -p calls" "5" \
+  "$(wc -l <"$TMP/effort-args.log" | tr -d ' ')"
+assert_eq "every claude -p call receives --effort medium" "0" \
+  "$(grep -cv -- '--effort medium' "$TMP/effort-args.log" || true)"
+assert_contains "--effort medium logs effort=medium over env" "$OUT" \
+  "effort=medium cli_version=2.1.353"
 
 EFF_NOVER="$TMP/eff-nover"
 build_ready_repo "$EFF_NOVER"
@@ -675,8 +700,8 @@ OUT=$(
     "${VER_CHECK_ARGS[@]}"
 ) || rc=$?
 assert_eq "failing --version still exits 0" 0 "$rc"
-assert_contains "failing --version falls back to cli_version=unknown" "$OUT" \
-  "effort=unset cli_version=unknown"
+assert_contains "failing --version falls back to cli_version=unknown with default effort=low" "$OUT" \
+  "effort=low cli_version=unknown"
 
 [[ -s "$UNKNOWN_COMMANDS" ]] && FAILED=$((FAILED + $(wc -l <"$UNKNOWN_COMMANDS")))
 
