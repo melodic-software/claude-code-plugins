@@ -107,10 +107,14 @@ test('cage: dispatches only registry-fetcher (Bash) and registry-judge (TodoWrit
   assert.equal(by(calls, 'judge:').length, 3)
   for (const c of by(calls, 'fetch:')) {
     assert.equal(c.opts.agentType, 'multi-agent:registry-fetcher')
+    assert.equal(c.opts.model, 'opus')
+    assert.equal(c.opts.effort, 'medium')
     assert.ok(!c.prompt.includes('Terminal-Bench'), 'fetcher receives only URL, never row metadata')
   }
   for (const c of by(calls, 'judge:')) {
     assert.equal(c.opts.agentType, 'multi-agent:registry-judge')
+    assert.equal(c.opts.model, 'opus')
+    assert.equal(c.opts.effort, 'medium')
   }
   const named = [...source.matchAll(/'multi-agent:[a-z-]+'/g)].map(m => m[0])
   assert.deepEqual([...new Set(named)].sort(), ["'multi-agent:registry-fetcher'", "'multi-agent:registry-judge'"])

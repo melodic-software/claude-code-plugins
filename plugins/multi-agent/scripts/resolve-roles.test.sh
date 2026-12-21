@@ -26,7 +26,8 @@ run() {
 fixture plain
 out="$(run plain all --session-model best)"
 assert_contains "frontier session: worker fan-out names opus" "$out" '"worker":{"role":"worker","single":{"model":"inherit","omit_model":true,"effort":"medium","guarded":false},"fanout":{"model":"opus","omit_model":false,"effort":"medium","guarded":true}'
-assert_contains "frontier session: verifier fan-out names opus at high" "$out" '"fanout":{"model":"opus","omit_model":false,"effort":"high","guarded":true}'
+assert_contains "frontier session: orchestrator fan-out names opus at medium" "$out" '"orchestrator":{"role":"orchestrator","single":{"model":"inherit","omit_model":true,"effort":"medium","guarded":false},"fanout":{"model":"opus","omit_model":false,"effort":"medium","guarded":true}'
+assert_contains "frontier session: verifier fan-out names opus at medium" "$out" '"verifier":{"role":"verifier","single":{"model":"inherit","omit_model":true,"effort":"medium","guarded":false},"fanout":{"model":"opus","omit_model":false,"effort":"medium","guarded":true}'
 assert_contains "frontier session: retrieval keeps sonnet medium in both variants" "$out" '"retrieval":{"role":"retrieval","single":{"model":"sonnet","omit_model":false,"effort":"medium","guarded":false},"fanout":{"model":"sonnet","omit_model":false,"effort":"medium","guarded":false}'
 assert_contains "frontier session: the single judge may inherit" "$out" '"verifier":{"role":"verifier","single":{"model":"inherit","omit_model":true'
 assert_contains "frontier session flagged" "$out" '"session_frontier":true'
@@ -286,6 +287,8 @@ assert_contains "spec exports launch_alias_dispatch_map" "$out" '"launch_alias_d
 assert_contains "spec exports forbidden haiku" "$out" '"forbidden_aliases":["haiku"]'
 assert_contains "spec exports verifier floor rule" "$out" '"verifier_floor":"verifier >= worker"'
 assert_contains "spec exports effort escalation rule" "$out" '"effort_escalation":{"worker_start":"medium","on_failure":"high"}'
+assert_contains "spec exports orchestrator default medium effort" "$out" '"orchestrator":{"model":"inherit","effort":"medium"}'
+assert_contains "spec exports verifier default medium effort" "$out" '"verifier":{"model":"inherit","effort":"medium"}'
 if ! command -v node >/dev/null 2>&1; then
   pass "spec output is valid JSON (skipped: no node)"
 elif printf '%s' "$out" | node -e 'const s = JSON.parse(require("fs").readFileSync(0,"utf8")); if (s.allowed_aliases.includes("haiku") || !s.allowed_aliases.includes("best") || s.dispatch_aliases.includes("best") || s.launch_alias_dispatch_map.best !== "opus") process.exit(1);' 2>/dev/null; then
@@ -297,7 +300,7 @@ fi
 out="$("$SUT" pointers)"
 assert_contains "pointers lists each role's as_of" "$out" $'worker\tas_of\t2026-11-16'
 assert_contains "pointers lists the fan-out guard basis" "$out" $'fanout\tpointer\thttps://code.claude.com/docs/en/workflows#cost'
-assert_contains "pointers lists a role's per-value basis" "$out" $'verifier\tbasis_effort\tupstream'
+assert_contains "pointers lists a role's per-value basis" "$out" $'verifier\tbasis_effort\tjudgment'
 
 pointers="$out"
 for r in orchestrator worker verifier retrieval; do

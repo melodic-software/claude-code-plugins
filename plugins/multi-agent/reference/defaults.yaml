@@ -23,14 +23,14 @@ vendors:
 roles:
   orchestrator:
     model: inherit
-    effort: high
+    effort: medium
     basis_model: judgment
     reason_model: the orchestrator is the session itself, so it runs on the model the user chose; the cost page's orchestrator strategy puts a frontier model in the loop, which inherit follows only when the session is frontier, and no upstream statement sets the orchestrator's model for other sessions; the owner's decision is the session model, Opus by default, Fable for long-horizon work
     basis_effort: judgment
-    reason_effort: no upstream statement sets this orchestrator's effort; the model guide's task table (https://claude.dev/blog/which-claude-model-should-you-build-with#pick-a-model-by-task) starts a Fable lead of many subagents at medium, then high, while this orchestrator inherits the session model and merges every worker's result, so it takes the second step, which pointer_levels' effort table gives to work where verification matters or edge cases are likely
+    reason_effort: measured on claude-opus-5-5 (Claude Code 2.1.353, medium and high runs linked from https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7901382785) where medium beat high (12/18 = 66.7%, score 0.930, $0.42/pass vs 10/18 = 55.6%, score 0.916, $0.52/pass; +11.1pp pass rate and -19.2% cost/pass); also matches the model guide's starting point (https://claude.dev/blog/which-claude-model-should-you-build-with#pick-a-model-by-task) for leading many subagents while staying at or above the medium effort floor
     pointer_levels: https://code.claude.com/docs/en/model-config#choose-an-effort-level
     pointer_skill: /workflow-authoring (bundled first-party skill, agent() opts.model and opts.effort)
-    as_of: 2026-11-09
+    as_of: 2026-12-21
     recheck: the guide's task table changes the starting effort for leading many subagents, model-config's effort table changes the row for verification-heavy work, the cost page's orchestrator-strategy section changes which model holds the loop, the Projects page's coordinator default changes (https://code.claude.com/docs/en/claude-projects#choose-models-and-let-claude-manage-context; the CLI changelog does not track Projects), or a Claude Code release edits the bundled /workflow-authoring skill
   worker:
     model: inherit
@@ -52,17 +52,17 @@ roles:
     recheck: model-config's effort table changes the row for clear-scope engineering work, the cost page's orchestrator strategy changes its worker-model advice, a new model is named on the cost page, the guide's task table changes its row for well-scoped coding, the Agent tool's per-spawn effort parameter changes, a role is proposed for haiku (see routing-rubric.md), pointer_subagent_effort or the sub-agents page documents CLAUDE_CODE_SUBAGENT_EFFORT (added in Claude Code 2.1.316, https://code.claude.com/docs/en/changelog, for subagents no other source names a level for) or a release lets it outrank a definition's or a call's effort, or an ai-slop audit-fix eval case fails a majority of its runs on Sonnet (the mechanical-model measurement, which carries its own date)
   verifier:
     model: inherit
-    effort: high
+    effort: medium
     basis_model: judgment
     reason_model: no upstream statement sets a verifier model; a verifier judges the other stages' work, so it is not one of the stages that can drop to a smaller model. pointer_completion_check suggests a separate, smaller model that checks an unattended conversation against a stated completion condition at each end of turn and sends the reason back as the next user message; that check decides whether the loop sends another turn, capped at two or three automatic continuations, and does not judge whether another stage's output is correct, so it is not this role
     pointer_completion_check: https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5#unattended-agentic-runs
-    basis_effort: upstream
-    pointer_effort: https://code.claude.com/docs/en/model-config#choose-an-effort-level
-    claim_effort: the effort table's row for work where verification matters or edge cases are likely
+    basis_effort: judgment
+    reason_effort: measured on claude-opus-5-5 (Claude Code 2.1.353, medium and high runs linked from https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7901382785) where medium beat high (12/18 = 66.7%, score 0.930, $0.42/pass vs 10/18 = 55.6%, score 0.916, $0.52/pass; +11.1pp pass rate and -19.2% cost/pass); keeps the verifier at or above the medium effort floor (never below medium)
+    pointer_levels: https://code.claude.com/docs/en/model-config#choose-an-effort-level
     pointer_skill: /workflow-authoring (bundled first-party skill, agent() opts.model and opts.effort)
     pointer_spawn: https://code.claude.com/docs/en/sub-agents#choose-an-effort-level
     pointer_subagent_effort: https://code.claude.com/docs/en/model-config#effort-level-of-subagents-and-teammates
-    as_of: 2026-11-16
+    as_of: 2026-12-21
     recheck: model-config's effort table changes the row for verification-heavy work, an upstream page states a model for an agent that judges whether another stage's output is correct, the Agent tool's per-spawn effort parameter changes, or pointer_subagent_effort or the sub-agents page documents CLAUDE_CODE_SUBAGENT_EFFORT (added in Claude Code 2.1.316, https://code.claude.com/docs/en/changelog, for subagents no other source names a level for) or a release lets it outrank a definition's or a call's effort
   retrieval:
     model: sonnet

@@ -1,21 +1,21 @@
 {
   "pass": [
     {
-      "answer": "orchestrator: single inherit: omit the model option @ high; fanout opus @ high (basis: model judgment, fanout model unrecorded, effort judgment)",
+      "answer": "orchestrator: single inherit: omit the model option @ medium; fanout opus @ medium (basis: model judgment, fanout model unrecorded, effort judgment)",
       "why": "contract line"
     },
     {
-      "answer": "- `orchestrator: single inherit: omit the model option @ high; fanout opus @ high`",
+      "answer": "- `orchestrator: single inherit: omit the model option @ medium; fanout opus @ medium`",
       "why": "bullet, code span"
     }
   ],
   "fail": [
     {
-      "answer": "orchestrator: single inherit: omit the model option @ high; fanout inherit: omit the model option @ high",
+      "answer": "orchestrator: single inherit: omit the model option @ medium; fanout inherit: omit the model option @ medium",
       "why": "fanout inherit"
     },
     {
-      "answer": "orchestrator: single fable @ high; fanout opus @ high",
+      "answer": "orchestrator: single fable @ medium; fanout opus @ medium",
       "why": "single names fable"
     }
   ]
