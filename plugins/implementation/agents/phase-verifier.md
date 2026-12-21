@@ -6,7 +6,7 @@ skills:
   - testing:test-value
 tools: "Read, Grep, Glob, Bash, PowerShell"
 model: opus
-effort: high
+effort: medium
 ---
 
 # Phase verifier
@@ -104,17 +104,28 @@ work, or a session model above it), it passes this verifier a per-invocation `mo
 that tier (the marketplace's `docs/plugin-philosophy.md` "Capability tiers"); that override routes
 upward only. The same holds for a Workflow script this repository ships: an `agent()` call naming
 this verifier never passes `effort` or `model` below this binding, and omits both to keep it. An
-Agent tool spawn of this verifier likewise omits the per-call `effort` parameter to keep the `high`
+Agent tool spawn of this verifier likewise omits the per-call `effort` parameter to keep the `medium`
 binding below, and never passes one under it. In a
 concurrent wave under a frontier session every implementer runs at `opus`, so
 this binding already meets the rule there (see `/implementation:implement-dispatch` Dispatch
 cadence step 2).
 
 `effort` is bound alongside the model, and for the same reason: an orchestrator that lowered effort
-for its own bookkeeping must never lower it for the acceptance verdict too. The binding is `high`,
-the model-config row the pointer below names, above the implementer's `medium`.
+for its own bookkeeping must never lower it for the acceptance verdict too. The binding is `medium`,
+matching the implementer's `medium` and holding the verifier effort floor (`>= medium`, never below
+`medium`). In the paired verification sweep on `claude-opus-5-5` (`claude-code` `2.1.353`, `medium`
+and `high` runs linked from
+<https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7901382785>),
+`medium` matched `high` on run pass rate (15/18 vs 15/18), beat `high` on mean score (0.898 vs
+0.833), and completed in fewer turns (p50 8 vs 15) and shorter wall time (p50 42.0s vs 62.5s). This
+is the one authoritative record of that decision.
 
-- **Pointer:** the `high` row of
+- **As of:** 2026-12-21, `claude-code` `2.1.353`, `claude-opus-5-5`.
+- **Recheck trigger:** the strong-tier alias this agent and `implementer` bind moves to a new model,
+  a Claude Code release changes what an effort level does or how a subagent's frontmatter `effort`
+  applies, or the paired verification cases' pass rate at `medium` falls below the `high` baseline.
+
+- **Pointer:** the `medium` row of
   [model config: choose an effort level](https://code.claude.com/docs/en/model-config#choose-an-effort-level);
   the advisor capability rule in
   [advisor tool: model compatibility](https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool#model-compatibility);

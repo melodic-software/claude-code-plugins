@@ -1590,9 +1590,12 @@ neither: `app-control` `source-reader`; `discovery` `docs-fetcher` and `sweep-wo
 `green-fixer`, `green-runner`, `green-verifier` and `test-judge`. Each leaves the model to its
 dispatcher (a workflow's role map, a CI lane, or a per-call value), and so leaves the level to that
 dispatch or the session. Every other agent pins the level its lane rule above gives it. In
-`plugins/implementation`, `phase-verifier` pins `high`; `implementer` pins `medium`, because a phase
-brief is scoped feature work and its verifier runs at `high`; and `scoped-implementer` pins
-`medium`, because a plan routes only well-scoped work to it. The per-pin rows below give every other
+`plugins/implementation`, `phase-verifier` pins `medium` (measured exception to the `high` review
+rule, holding the `>= medium` verifier floor; see
+[`phase-verifier.md`](../plugins/implementation/agents/phase-verifier.md#model-binding-the-dispatch-seam));
+`implementer` pins `medium`, because a phase brief is scoped feature work; and `scoped-implementer`
+pins `medium`, because a plan routes only well-scoped work to it. The per-pin rows below give every
+other
 pin and its reason. No pin goes below `medium` except a read-only bulk mechanical sweep's (the lane
 rule above), because in this repository's judgment a low-effort executor stops detecting that it is
 stuck (the upstream pointers are under the [effort floor](#effort-floor)). A pin holds for every dispatch that passes no `effort` of its own
@@ -1615,8 +1618,10 @@ stuck (the upstream pointers are under the [effort floor](#effort-floor)). A pin
 - **Sources partly agree:** model config's choose-an-effort-level section and the rule of thumb in
   the newer effort post, <https://claude.dev/blog/spending-your-effort/> (correlate only), put
   feature implementation on the same row, but the post's own feature loop implements at a lower
-  level, which the [effort floor](#effort-floor) rules out for a code-changing lane. We pin the
-  implementer `medium` and its verifier `high`, the rows we read model config as giving each. Model
+  level, which the [effort floor](#effort-floor) rules out for a code-changing lane. We pin both
+  `implementer` and `phase-verifier` at `medium`: `implementer` follows model config's `medium`
+  row, and `phase-verifier` holds the `>= medium` floor based on the measured `claude-opus-5-5`
+  paired verification sweep recorded in `phase-verifier.md`. Model
   config is the source we follow, because a docs section outranks a blog post under the
   [upstream-drift convention](contracts/upstream-drift/README.md#required-parts).
 

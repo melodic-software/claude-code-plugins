@@ -150,7 +150,7 @@ binding below, and never passes one under it.
 `effort` is bound alongside it for the same reason: an orchestrator that lowered effort for its own
 bookkeeping must never lower it for the phase implementation too. The binding is `medium`, the
 model-config row the pointer below names: a phase brief is scoped, day-to-day engineering work, and
-the phase verifier that checks it runs at `high`.
+the phase verifier that checks it runs at `medium` (holding the verifier effort floor).
 
 - **Pointer:** what each alias resolves to, per provider, in
   [model config: model aliases](https://code.claude.com/docs/en/model-config#model-aliases);
