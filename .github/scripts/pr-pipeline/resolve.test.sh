@@ -1111,7 +1111,7 @@ assert_has "$res" "proceed=true" "single-owner admission: Auto-Merge PR with exp
 assert_has "$res" "pipeline-outcome=fail" "single-owner admission: Auto-Merge PR with explicit failed review on workflow_dispatch emits fail"
 assert_has "$res" "verify-hold=true" "single-owner admission: Auto-Merge PR with explicit failed review on workflow_dispatch sets verify-hold=true"
 
-for hold_label in needs-human do-not-merge needs-issue-linkage pr-verify-failed Needs-Human; do
+for hold_label in needs-human do-not-merge pr-verify-failed Needs-Human; do
   PR_HELD="$(jq --arg label "$hold_label" '.labels = [{"name":$label}]' "$PR_AUTO_MERGE" | write_json "pr-held-${hold_label}.json")"
   res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_HELD" MOCK_RUNS_FILE="$RUNS_EMPTY" \
     EVENT_NAME=workflow_dispatch INPUT_PR=21065)"
@@ -1123,5 +1123,14 @@ for hold_label in needs-human do-not-merge needs-issue-linkage pr-verify-failed 
   assert_has "$res" "pipeline-outcome=hold" "single-owner admission: PR with $hold_label hold label overrides pass to hold on workflow_run"
   assert_has "$res" "verify-hold=true" "single-owner admission: PR with $hold_label hold label sets verify-hold=true even after pass"
 done
+
+PR_ADVISORY_LABEL="$(jq '.labels = [{"name":"needs-issue-linkage"}]' "$PR_AUTO_MERGE" | write_json pr-advisory-label.json)"
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_ADVISORY_LABEL" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=workflow_dispatch INPUT_PR=21065)"
+assert_only "$res" "proceed=false" "single-owner admission: advisory needs-issue-linkage label does not dequeue on workflow_dispatch"
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_ADVISORY_LABEL" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "pipeline-outcome=pass" "single-owner admission: advisory needs-issue-linkage label does not override passing review"
+assert_has "$res" "verify-hold=false" "single-owner admission: advisory needs-issue-linkage label keeps verify-hold=false on pass"
 
 test_harness::report

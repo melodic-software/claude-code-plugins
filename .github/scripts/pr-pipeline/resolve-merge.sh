@@ -53,7 +53,7 @@ emit() {
 
 load_hold_labels_json() {
   local labels_file="${MERGE_HOLD_LABELS_FILE:-}"
-  local builtin_json='["do-not-merge","pr-verify-failed","security: outside-actor","needs-human","needs-session","needs-owner-decision","needs-issue-linkage","wip"]'
+  local builtin_json='["do-not-merge","pr-verify-failed","security: outside-actor","needs-human","needs-session","needs-owner-decision","wip"]'
   if [[ -z "$labels_file" ]]; then
     local cfg_path="${AUTOMATION_CONFIG_FILE:-.base/automation.json}"
     local cfg_dir="${cfg_path%/*}"
