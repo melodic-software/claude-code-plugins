@@ -263,7 +263,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 13
     permissions: { contents: read }
-    strategy: { fail-fast: false, matrix: { leg: "${{ fromJSON(needs.select-tests.outputs.python_legs || '[0]') }}" } }
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: ${{ fromJSON(needs.select-tests.outputs.python_legs || '[0]') }}
     env:
       LEG: ${{ strategy.job-index }}
       PLAN: ${{ needs.select-tests.outputs.python_plan }}
@@ -281,7 +284,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 11
     permissions: { contents: read }
-    strategy: { fail-fast: false, matrix: { leg: "${{ fromJSON(needs.select-tests.outputs.node_legs || '[0]') }}" } }
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: ${{ fromJSON(needs.select-tests.outputs.node_legs || '[0]') }}
     env: { LEG: '${{ strategy.job-index }}', PLAN: '${{ needs.select-tests.outputs.node_plan }}' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -383,9 +389,7 @@ jobs:
           sparse-checkout-cone-mode: false
       - name: Write the rate-limit-aware read helper
         if: ${{ !cancelled() }}
-        run: |
-          . "$GITHUB_WORKSPACE/.base/.github/scripts/pr-require-checks/ci-gh-read.sh"
-          ci_gh_read_install_runner "$RUNNER_TEMP" "$GH_READ_JOB_SECONDS" "$GH_READ_MARGIN_SECONDS" "$GITHUB_WORKSPACE/.base/.github/scripts/pr-require-checks/ci-gh-read.sh" "$GITHUB_WORKSPACE/.base/.github/actions/log-api-budget/api-budget.bash"
+        run: '. "$GITHUB_WORKSPACE/.base/.github/scripts/pr-require-checks/ci-gh-read.sh" && ci_gh_read_install_runner "$RUNNER_TEMP" "$GH_READ_JOB_SECONDS" "$GH_READ_MARGIN_SECONDS" "$GITHUB_WORKSPACE/.base/.github/scripts/pr-require-checks/ci-gh-read.sh" "$GITHUB_WORKSPACE/.base/.github/actions/log-api-budget/api-budget.bash"'
       - name: Note a draft
         if: github.event.pull_request.draft == true
         run: 'echo "::notice::draft: lanes not run; the ready_for_review run lints and tests this SHA" && echo "draft: lanes not run; the ready_for_review run lints and tests this SHA" >>"$GITHUB_STEP_SUMMARY"'
@@ -400,9 +404,7 @@ jobs:
       - name: Record each job's runner tail
         if: github.event_name == 'merge_group' && endsWith(github.run_id, '0')
         env: { GH_TOKEN: '${{ github.token }}' }
-        run: |
-          script="$GITHUB_WORKSPACE/.base/.github/capabilities/pr-checks/record-runner-tail.ts"
-          [ ! -f "$script" ] || node "$script"
+        run: 'script="$GITHUB_WORKSPACE/.base/.github/capabilities/pr-checks/record-runner-tail.ts"; [ ! -f "$script" ] || node "$script"'
       - name: Fail a body line that would break the squash signature
         if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
         env:
