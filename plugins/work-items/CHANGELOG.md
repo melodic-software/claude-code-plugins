@@ -3,6 +3,15 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [22.2.0] - 2026-12-21
+
+### Added
+
+- Support enterprise, org, and user billing endpoint resolution
+  (`--enterprise`, `COST_ENTERPRISE`, `morning_brief.enterprise`) in
+  `/work-items:morning-brief`, with actionable 403/404 diagnostics when
+  organization billing is enterprise-managed.
+
 ## [22.1.5] - 2026-12-21
 
 ### Changed
