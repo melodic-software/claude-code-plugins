@@ -443,3 +443,23 @@ pointers; this record holds that decision and our own probe results, not the pag
 - **Recheck trigger**: a Claude Code release note changes `@` import expansion from ancestor
   `CLAUDE.md` files or nested-subdirectory `AGENTS.md` loading, or a `remove-shims.sh` canary run
   observes different nested-cwd behavior.
+
+### Probe and canary default effort
+
+- **Decision**: `scripts/verify-load.sh`, `skills/migrate/scripts/remove-shims.sh`, and
+  `skills/migrate/scripts/cutover-check.sh` default `--effort` to `low` when neither `--effort` nor
+  `CLAUDE_CODE_EFFORT_LEVEL` is set, preserving explicit `--effort` and environment overrides.
+- **Measured (`verify-load.sh`)**: Claude Code 2.1.353 (`claude-opus-5-5`), trigger
+  `docs/adr/0002-...md`, expect `docs/adr/AGENTS.md`, 3 reps/arm: `low` scored 3/3 PASS (0 missed
+  Reads, 0 wrong verdicts, 113 output tokens, 2 turns, p50 1,878 ms), matching `medium` (3/3 PASS,
+  p50 1,895 ms) and `high` (3/3 PASS, p50 1,864 ms).
+- **Measured (`remove-shims.sh` / `cutover-check.sh`)**: Claude Code 2.1.353 (`claude-sonnet-5-5`),
+  20 runs/cell across `loaded_root`, `no_agents_dir`, and `nested_ancestor` (60 native calls per
+  effort): `low` scored 60/60 = 100% PASS (0 false-misses, 0 false-passes; `no_agents_dir` avg 16.4
+  output tokens vs 104.3 at `high`, 6.4x fewer `NONE` tokens).
+- **Pointer**: <https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7901382785>.
+- **As of**: 2026-12-21, Claude Code 2.1.353.
+- **Recheck trigger**: a new default Opus or Sonnet model ships on Claude Code's model page, a
+  Claude Code release note changes `--effort` or `CLAUDE_CODE_EFFORT_LEVEL` semantics, or a
+  `verify-load.sh` / `cutover-check.sh` / `remove-shims.sh` run observes a missed Read or canary
+  false-miss/false-pass at `low` effort.

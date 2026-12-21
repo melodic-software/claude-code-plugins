@@ -154,8 +154,8 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-# Default canary --effort low: claude-sonnet-5-5 / 2.1.353 measured 60/60 PASS, 0 false-misses/passes, 6.4x fewer NONE tok:
-# https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7901382785
+# Default canary --effort low (claude-sonnet-5-5 / 2.1.353: 60/60 PASS, 0 false-misses/passes, 6.4x fewer NONE tok;
+# as of 2026-12-21, recheck on model/CLI/canary change; ../reference/sources.md): https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7901382785
 if [[ -n "$EFFORT" ]]; then
   EFFORT_ARGS=(--effort "$EFFORT")
   RESOLVED_EFFORT="$EFFORT"
