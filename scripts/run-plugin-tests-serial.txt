@@ -32,6 +32,12 @@ plugins/guardrails/hooks/block-noncanonical-commit.test.sh
 # Asserts a 1000-line hunk scans inside the hook's 30 s timeout.
 plugins/guardrails/hooks/skill-reference-verify.test.sh
 
+# Asserts 16 KB 32-deep and 700-deep nested payloads finish inside `timeout 20` hang guards.
+plugins/guardrails/hooks/block-root-delete-target-f.test.sh
+
+# Asserts large-fixture scans and table rendering finish inside `timeout 20`/`30`/`60` guards.
+plugins/harness-config/skills/audit/scripts/audit-engine.test.sh
+
 # A/B timing harness; its verdicts are elapsed-time comparisons.
 plugins/performance/scripts/ab.test.sh
 

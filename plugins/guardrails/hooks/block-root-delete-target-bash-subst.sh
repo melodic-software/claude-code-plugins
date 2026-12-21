@@ -236,6 +236,8 @@ rdt_scan_substitutions() {
   local hd_word_re="^('[A-Za-z0-9_]+'|\"[A-Za-z0-9_]+\"|\\\\[A-Za-z0-9_]+)$"
   local -i hstart hend hcmt=-1
   local -a hd_body=()
+  local chunk skip
+  local p_unq=$'[\n<\\\\#"\'$()`]*' p_dq=$'[\\\\"$`]*' p_ansi=$'[\'\\\\]*'
   while ((i < len)); do
     c="${s:i:1}"
     if [[ -z "$q" && "$c" == $'\n' ]] && ((${#hd_delim[@]})); then
@@ -351,8 +353,17 @@ rdt_scan_substitutions() {
       if [[ "$c" == "'" ]]; then
         q=""
         ansi=0
+        i=$((i + 1))
+        continue
       fi
-      i=$((i + 1))
+      chunk="${s:i+1:2048}"
+      if ((ansi)); then
+        # shellcheck disable=SC2295  # pattern expansion is intentional for the state stop-set
+        skip="${chunk%%$p_ansi}"
+      else
+        skip="${chunk%%\'*}"
+      fi
+      i=$((i + 1 + ${#skip}))
       continue
     fi
     if [[ "$c" == '\' ]]; then
@@ -438,7 +449,17 @@ rdt_scan_substitutions() {
           q=""
         fi
         ;;
-      *) ;;
+      *)
+        chunk="${s:i+1:2048}"
+        if [[ "$q" == '"' ]]; then
+          # shellcheck disable=SC2295  # pattern expansion is intentional for the state stop-set
+          skip="${chunk%%$p_dq}"
+        else
+          # shellcheck disable=SC2295  # pattern expansion is intentional for the state stop-set
+          skip="${chunk%%$p_unq}"
+        fi
+        i=$((i + ${#skip}))
+        ;;
     esac
     i=$((i + 1))
   done

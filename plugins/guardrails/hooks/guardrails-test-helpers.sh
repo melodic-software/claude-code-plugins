@@ -249,8 +249,53 @@ expect() {
 expect_both() {
   local label="$1" expected="$2"
   shift 2
-  expect "$label (direct)" "$expected" --via direct "$@"
-  expect "$label (dispatched)" "$expected" --via dispatched "$@"
+  local _eb_tool=Bash _eb_command="" _eb_cwd="" _eb_have_payload=0 _eb_payload=""
+  local -a _eb_args=()
+  while (($#)); do
+    case "$1" in
+      --tool)
+        _eb_tool="$2"
+        shift 2
+        ;;
+      --command)
+        _eb_command="$2"
+        shift 2
+        ;;
+      --cwd)
+        _eb_cwd="$2"
+        shift 2
+        ;;
+      --payload)
+        _eb_have_payload=1
+        _eb_args+=("$1" "$2")
+        shift 2
+        ;;
+      --hook | --also | --lib | --via | --chdir)
+        _eb_args+=("$1" "$2")
+        shift 2
+        ;;
+      --merge-stderr)
+        _eb_args+=("$1")
+        shift
+        ;;
+      --)
+        _eb_args+=("$@")
+        break
+        ;;
+      *)
+        _eb_args+=("$1")
+        shift
+        ;;
+    esac
+  done
+  if ((_eb_have_payload == 0)); then
+    _eb_payload=$(MSYS_NO_PATHCONV=1 jq -n \
+      --arg t "$_eb_tool" --arg c "$_eb_command" --arg d "$_eb_cwd" \
+      '{tool_name:$t,tool_input:{command:$c}} + (if $d == "" then {} else {cwd:$d} end)')
+    _eb_args=(--payload "$_eb_payload" ${_eb_args[@]+"${_eb_args[@]}"})
+  fi
+  expect "$label (direct)" "$expected" --via direct ${_eb_args[@]+"${_eb_args[@]}"}
+  expect "$label (dispatched)" "$expected" --via dispatched ${_eb_args[@]+"${_eb_args[@]}"}
 }
 
 nul_stderr() {
