@@ -57,7 +57,6 @@ router plugins/overengineering/skills/audit/SKILL.md 5089
 router plugins/planning/skills/design/SKILL.md 7994
 router plugins/planning/skills/draft-goal-condition/SKILL.md 6576
 router plugins/planning/skills/plan/SKILL.md 9943
-router plugins/planning/skills/prd/SKILL.md 6913
 router plugins/playbooks/skills/fable-5/SKILL.md 6957
 router plugins/plugin-quality/skills/audit/SKILL.md 9788
 router plugins/prototype/skills/explore-directions/SKILL.md 9073
