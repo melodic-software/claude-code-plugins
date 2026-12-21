@@ -361,7 +361,9 @@ class Distillation(unittest.TestCase):
                             "type": "tool_use",
                             "id": "call_w",
                             "name": "Write",
-                            "input": {"file_path": "/tmp/out/report.md"},
+                            "input": {
+                                "file_path": "/tmp/out/report.md"  # noqa: S108 -- synthetic fixture path
+                            },
                         },
                     ],
                 },
@@ -391,7 +393,9 @@ class Distillation(unittest.TestCase):
                             "type": "tool_use",
                             "id": "call_r",
                             "name": "Read",
-                            "input": {"file_path": "/tmp/out/report.md"},
+                            "input": {
+                                "file_path": "/tmp/out/report.md"  # noqa: S108 -- synthetic fixture path
+                            },
                         },
                     ],
                 },
@@ -401,8 +405,8 @@ class Distillation(unittest.TestCase):
         self.assertNotEqual(write_call["mid"], read_call["mid"])
         later_in = read_call["calls"][0]["in"]
         earlier_out = write_result["results"][0]["out"]
-        self.assertIn("/tmp/out/report.md", later_in)
-        self.assertIn("/tmp/out/report.md", earlier_out)
+        self.assertIn("/tmp/out/report.md", later_in)  # noqa: S108 -- synthetic fixture path
+        self.assertIn("/tmp/out/report.md", earlier_out)  # noqa: S108 -- synthetic fixture path
 
     def test_preview_bounded_for_large_input(self):
         """No meaningful token-cost regression: an oversized tool input/result is
@@ -1077,7 +1081,8 @@ def fake_tasklist(stdout: bytes, captured: dict | None = None):
     proc = FakeProc()
     proc.stdout = stdout
 
-    def fake_run(cmd, **kw):
+    def fake_run(cmd: object, **kw: object) -> FakeProc:
+        _ = cmd
         if captured is not None:
             captured.update(kw)
         return proc
@@ -1237,9 +1242,7 @@ class LedgerAndRetention(unittest.TestCase):
             ledger = Path(d) / "x-running-retro-t.md"
             text = "---\nsession_id: sid\n---\n\nfindings\n"
             ledger.write_text(text, encoding="utf-8")
-            with mock.patch.object(
-                stamp_plugin_usage.os, "replace", side_effect=OSError(28, "full")
-            ):
+            with mock.patch.object(Path, "replace", side_effect=OSError(28, "full")):
                 self.assertFalse(stamp_plugin_usage.stamp(ledger, {"skills": {}}))
             self.assertEqual(text, ledger.read_text(encoding="utf-8"))
             self.assertEqual([ledger], list(Path(d).iterdir()))
@@ -1966,12 +1969,13 @@ class CatchUpLauncher(unittest.TestCase):
         arm = load_arm()
         cmds: list[list[str]] = []
 
-        def capture(cmd, cwd):
+        def capture(cmd: list[str], cwd: object) -> int:
+            _ = cwd
             cmds.append(cmd)
             return 999999
 
         arm.spawn_detached = capture
-        argv = self.argv + ["--effort", "low", "--min-lines", "42", "--analysis"]
+        argv = [*self.argv, "--effort", "low", "--min-lines", "42", "--analysis"]
         rc, out = self.run_main(arm, argv)
         self.assertEqual(0, rc)
         self.assertEqual("observer: catch-up for session ended (pid 999999)\n", out)
@@ -2086,8 +2090,9 @@ class CatchUpHook(unittest.TestCase):
             "transcript_path": str(projects / "current.jsonl"),
             **stdin,
         }
-        proc = subprocess.run(
-            ["bash", str(HOOK)],
+        bash = shutil.which("bash") or "bash"
+        proc = subprocess.run(  # noqa: S603 -- test runs resolved bash on local hook script
+            [bash, str(HOOK)],
             input=json.dumps({k: v for k, v in payload.items() if v is not None}),
             env={k: v for k, v in {**base, **env}.items() if v is not None},
             capture_output=True,
