@@ -6,11 +6,11 @@ Python 3.8+, standard library only.
 from __future__ import annotations
 
 import json
-import os
 import re
 import sys
+from collections.abc import Sequence
 from pathlib import Path, PurePath, PureWindowsPath
-from typing import Any, Sequence, cast
+from typing import Any, cast
 
 from bash_reads import is_windows, rooted
 
@@ -68,12 +68,12 @@ def is_number(value: object) -> bool:
 
 
 def plural(n: int, word: str) -> str:
-    return "%d %s%s" % (n, word, "" if n == 1 else "s")
+    return f"{n} {word}{'' if n == 1 else 's'}"
 
 
 def read_text(path: str | Path) -> str | None:
     try:
-        with open(path, encoding="utf-8") as handle:
+        with Path(path).open(encoding="utf-8") as handle:
             return handle.read()
     except (OSError, TypeError):
         return None
@@ -265,7 +265,7 @@ def targets_own_skills(pattern: str, root: str | None) -> bool:
     if not root:
         return False
     try:
-        names = os.listdir(Path(root) / "skills")
+        names = [entry.name for entry in (Path(root) / "skills").iterdir()]
         found = re.compile(pattern)
     except (OSError, re.error):
         return False
@@ -273,7 +273,7 @@ def targets_own_skills(pattern: str, root: str | None) -> bool:
     return any(
         found.search(json.dumps({"skill": skill}))
         for name in names
-        for skill in (name, "%s:%s" % (plugin, name))
+        for skill in (name, f"{plugin}:{name}")
     )
 
 

@@ -31,18 +31,19 @@ def run(*args: str) -> subprocess.CompletedProcess:
 class RootRelativeTests(unittest.TestCase):
     def test_a_cwd_relative_path_is_rebased_onto_the_root(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = os.path.realpath(tmp)
-            lib = os.path.join(root, "lib")
-            os.mkdir(lib)
-            before = os.getcwd()
+            root = Path(tmp).resolve()
+            lib = root / "lib"
+            lib.mkdir()
+            before = Path.cwd()
             os.chdir(lib)
             try:
                 self.assertEqual(
-                    pathglob.root_relative("../plugins/a/x.sh", root), "plugins/a/x.sh"
+                    pathglob.root_relative("../plugins/a/x.sh", str(root)),
+                    "plugins/a/x.sh",
                 )
-                self.assertEqual(pathglob.root_relative("x.sh", root), "lib/x.sh")
+                self.assertEqual(pathglob.root_relative("x.sh", str(root)), "lib/x.sh")
                 self.assertEqual(
-                    pathglob.root_relative(os.path.join(root, "y.sh"), root), "y.sh"
+                    pathglob.root_relative(str(root / "y.sh"), str(root)), "y.sh"
                 )
             finally:
                 os.chdir(before)

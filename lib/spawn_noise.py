@@ -94,7 +94,9 @@ def spawn_probe(
     for _ in range(samples):
         started = time.perf_counter()
         try:
-            subprocess.run(command, capture_output=True, timeout=timeout_s)
+            subprocess.run(  # noqa: S603  # fixed NOOP_SPAWN probe command
+                command, capture_output=True, timeout=timeout_s
+            )
         except subprocess.TimeoutExpired:
             timeouts += 1
             durations.append(timeout_s * 1000.0)

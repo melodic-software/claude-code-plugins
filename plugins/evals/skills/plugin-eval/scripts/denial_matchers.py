@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Sequence
+from collections.abc import Set as AbstractSet
 from pathlib import Path
-from typing import AbstractSet, Any, Sequence, cast
+from typing import Any, cast
 
 from bash_paths import (
     TRAILING_PIPED,

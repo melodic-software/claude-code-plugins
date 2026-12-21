@@ -130,10 +130,10 @@ def tracked_files(roots: list[Path], code_ext: set[str] | None = None) -> list[P
 
 def argv_safe(path: Path) -> str:
     """A path spelling no flag parser can mistake for an option."""
-    return str(path) if path.is_absolute() else os.path.join(".", str(path))
+    return str(path) if path.is_absolute() else f".{os.sep}{path}"
 
 
-def scc_counts(files: list[Path]) -> dict[str, dict] | None:
+def scc_counts(files: list[Path]) -> dict[Path, dict] | None:
     exe = shutil.which("scc")
     if not exe or not files:
         return None
@@ -153,10 +153,10 @@ def scc_counts(files: list[Path]) -> dict[str, dict] | None:
     )
     if proc.returncode != 0:
         return None
-    by_path: dict[str, dict] = {}
+    by_path: dict[Path, dict] = {}
     for lang in json.loads(proc.stdout or "[]"):
         for f in lang.get("Files", []):
-            by_path[os.path.normpath(f["Location"])] = {
+            by_path[Path(f["Location"]).resolve()] = {
                 "language": lang.get("Name", f.get("Language", "?")),
                 "comment_lines": f.get("Comment", 0),
                 "code_lines": f.get("Code", 0),
@@ -863,7 +863,7 @@ def census(files: list[Path], layer: str) -> tuple[list[dict], dict]:
     sources = {"lines": None, "bytes": None, "complexity": None}
     for p in files:
         rec = {"path": str(p), "sha256": sha256_of(p), "size": p.stat().st_size}
-        s = scc.get(os.path.normpath(str(p))) if scc else None
+        s = scc.get(p.resolve()) if scc else None
         g = pygments_counts(p) if use_pygments else None
         if g is None and layer == "pygments":
             return [], {"error": "pygments is not installed (pip install pygments)"}
@@ -1029,7 +1029,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--layer", choices=("auto", "scc", "pygments"), default="auto")
     args = ap.parse_args(argv)
 
-    roots = args.paths or [Path(".")]
+    roots = args.paths or [Path()]
     for r in roots:
         if not r.exists():
             print(f"comment-census: no such path {r}", file=sys.stderr)

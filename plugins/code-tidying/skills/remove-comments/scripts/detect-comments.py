@@ -202,13 +202,14 @@ def _generated_marker_res() -> tuple[re.Pattern[str], ...]:
 
 
 def _is_code_file(path: str, code_exts: frozenset[str]) -> bool:
-    name = os.path.basename(path)
+    p = Path(path)
+    name = p.name
     if "." in name:
         return name.rsplit(".", 1)[1].lower() in code_exts
-    if not os.path.isfile(path):
+    if not p.is_file():
         return False
     try:
-        with open(path, encoding="utf-8", errors="replace") as fh:
+        with p.open(encoding="utf-8", errors="replace") as fh:
             first = fh.readline()
     except OSError:
         return False
@@ -459,7 +460,7 @@ def _strip_prefix(posix_path: str, prefixes: tuple[str, ...]) -> str | None:
 
 @lru_cache(maxsize=256)
 def _git_dir_prefix(dir_path: str) -> str | None:
-    if not dir_path or not os.path.isdir(dir_path):
+    if not dir_path or not Path(dir_path).is_dir():
         return None
     proc = subprocess.run(
         ["git", "-C", dir_path, "rev-parse", "--show-prefix"],
@@ -480,7 +481,8 @@ def _repo_rel(
 ) -> str:
     norm_disp = _norm_posix(display_path)
     norm_fs = _norm_posix(fs_path)
-    if not os.path.isabs(fs_path) and not norm_disp.startswith("/"):
+    fs_p = Path(fs_path)
+    if not fs_p.is_absolute() and not norm_disp.startswith("/"):
         return norm_disp
     stripped = _strip_prefix(norm_disp, repo_roots) or _strip_prefix(
         norm_fs, repo_roots
@@ -489,15 +491,15 @@ def _repo_rel(
         return stripped
     if real_repo_root:
         try:
-            real_p = _norm_posix(os.path.realpath(fs_path))
+            real_p = _norm_posix(str(fs_p.resolve()))
         except OSError:
             real_p = norm_fs
         stripped_real = _strip_prefix(real_p, (real_repo_root,))
         if stripped_real is not None:
             return stripped_real
-    prefix = _git_dir_prefix(os.path.dirname(fs_path))
+    prefix = _git_dir_prefix(str(fs_p.parent))
     if prefix is not None:
-        return f"{prefix}{os.path.basename(fs_path)}"
+        return f"{prefix}{fs_p.name}"
     return norm_disp
 
 
@@ -539,15 +541,16 @@ def _expand_targets(
             kept[display] = fs_path
 
     for display, fs_path in raw_targets:
-        if os.path.isdir(fs_path):
+        root_p = Path(fs_path)
+        if root_p.is_dir():
             base_disp = display.rstrip("/\\")
             for dirpath, dirnames, filenames in os.walk(fs_path):
                 dirnames[:] = [d for d in dirnames if d != ".git"]
                 for fn in filenames:
-                    full_fs = os.path.join(dirpath, fn)
-                    rel_child = os.path.relpath(full_fs, fs_path).replace("\\", "/")
+                    full_p = Path(dirpath) / fn
+                    rel_child = full_p.relative_to(root_p).as_posix()
                     child_disp = f"{base_disp}/{rel_child}" if base_disp else rel_child
-                    consider(child_disp, full_fs)
+                    consider(child_disp, str(full_p))
         else:
             consider(display, fs_path)
 
@@ -614,7 +617,7 @@ def main(argv: list[str] | None = None) -> int:
 
     exclude_globs: list[str] = []
     if args.exclude_from:
-        with open(args.exclude_from, encoding="utf-8", errors="replace") as fh:
+        with Path(args.exclude_from).open(encoding="utf-8", errors="replace") as fh:
             exclude_globs = [
                 s for line in fh if (s := line.rstrip("\r\n")) and not s.startswith("#")
             ]
@@ -638,7 +641,7 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     real_root_src = args.repo_root_fs or args.repo_root
-    real_repo_root = os.path.realpath(real_root_src) if real_root_src else ""
+    real_repo_root = str(Path(real_root_src).resolve()) if real_root_src else ""
     if added_by_rel is not None:
         entries = [
             (rel, disp, fs_p)
@@ -663,7 +666,7 @@ def main(argv: list[str] | None = None) -> int:
             added_by_rel.get(rel, set()) if added_by_rel is not None else None,
         )
         for rel, display, fs_path in entries
-        if os.path.isfile(fs_path)
+        if Path(fs_path).is_file()
     ]
 
     results: list[tuple[str, list[dict], bool]]

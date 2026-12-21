@@ -52,7 +52,7 @@ def project(tmp_path: Path) -> Path:
 def run(
     env: dict[str, str], *args: str, stdin: str = "", cwd: Path | None = None
 ) -> subprocess.CompletedProcess:
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
         [sys.executable, "-I", str(SCRIPT), *args],
         input=stdin,
         capture_output=True,

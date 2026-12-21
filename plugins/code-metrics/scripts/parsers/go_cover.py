@@ -76,6 +76,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+from pathlib import Path
 
 from parser_paths import norm as _norm
 from parser_paths import require_python
@@ -103,7 +104,7 @@ def parse(path: str) -> dict[str, dict]:
     """Read `path` and return the per-file coverage mapping."""
     blocks: dict[str, dict[tuple[int, int, int, int], list[int]]] = {}
     seen_mode = False
-    with open(path, encoding="utf-8", errors="replace") as handle:
+    with Path(path).open(encoding="utf-8", errors="replace") as handle:
         for raw in handle:
             line = raw.strip()
             if not line:

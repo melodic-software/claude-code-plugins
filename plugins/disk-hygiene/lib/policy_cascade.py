@@ -344,7 +344,7 @@ def user_policy_path(raw: str | None, warnings: list[str]) -> Path | None:
 
 def same_file(first: Path, second: Path) -> bool:
     try:
-        return os.path.samefile(first, second)
+        return first.samefile(second)
     except OSError:
         return False
 

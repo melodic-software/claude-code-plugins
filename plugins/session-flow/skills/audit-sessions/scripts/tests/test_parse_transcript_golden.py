@@ -76,7 +76,7 @@ def test_parser_matches_golden_except_5818_values(case):
     golden = json.loads(
         (GOLDEN / "expected" / f"{case}.json").read_text(encoding="utf-8")
     )
-    run = subprocess.run(
+    run = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
         [sys.executable, str(PARSER), *golden["argv"]],
         cwd=GOLDEN,
         capture_output=True,

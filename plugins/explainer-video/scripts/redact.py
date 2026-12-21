@@ -342,6 +342,53 @@ def _path_pattern(path: str) -> re.Pattern[str]:
     return re.compile(head + body + _PATH_AFTER, re.I)
 
 
+def _claim_identifier(
+    table: dict[str, set[str]],
+    identifier: str,
+    placeholder: str,
+    *,
+    is_path: bool = False,
+    minimum: int = MIN_NAME,
+) -> None:
+    identifier = identifier.strip()
+    if is_path:
+        identifier = identifier.rstrip("\\/")
+    if len(identifier) >= minimum:
+        table.setdefault(identifier.lower(), set()).add(placeholder)
+
+
+def _claim_host(names: dict[str, set[str]], name: str, tag: str) -> None:
+    _claim_identifier(names, name, tag)
+    _claim_identifier(names, name.split(".")[0], tag)
+
+
+def _claim_source_entries(
+    sources: _Sources,
+    ordinal: dict[str, str],
+    names: dict[str, set[str]],
+    paths: dict[str, set[str]],
+) -> None:
+    for entry in sources.all():
+        tag = ordinal[entry.host]
+        if sources.origin != "default":
+            _claim_identifier(names, entry.host, tag)
+            _claim_identifier(names, entry.name, f"{tag[:-1]}:{entry.platform}>")
+        _claim_identifier(
+            paths, entry.config_dir, f"{tag[:-1]}:config>", is_path=True, minimum=1
+        )
+        home = _HOME.search(entry.config_dir)
+        segments = [part for part in re.split(_SEP, entry.config_dir) if part]
+        if home:
+            _claim_identifier(names, re.split(_SEP, home[0])[-1], _TYPED["user"])
+        elif len(segments) > 1 and segments[-1].startswith("."):
+            _claim_identifier(names, segments[-2], _TYPED["user"])
+        destination = entry.via[-1] if entry.via else ""
+        if destination and not destination.startswith("-"):
+            user, _, host = destination.removeprefix("ssh://").rpartition("@")
+            _claim_host(names, host.split(":")[0], tag)
+            _claim_identifier(names, user, _TYPED["user"])
+
+
 def publish_redactor(
     sources: _Sources,
     *,
@@ -361,54 +408,30 @@ def publish_redactor(
     names: dict[str, set[str]] = {}
     paths: dict[str, set[str]] = {}
 
-    def claim(
-        table: dict[str, set[str]],
-        identifier: str,
-        placeholder: str,
-        minimum: int = MIN_NAME,
-    ) -> None:
-        identifier = identifier.strip()
-        if table is paths:
-            identifier = identifier.rstrip("\\/")
-        if len(identifier) >= minimum:
-            table.setdefault(identifier.lower(), set()).add(placeholder)
-
-    def claim_host(name: str, tag: str) -> None:
-        claim(names, name, tag)
-        claim(names, name.split(".")[0], tag)
-
-    for entry in entries:
-        tag = ordinal[entry.host]
-        if sources.origin != "default":
-            claim(names, entry.host, tag)
-            claim(names, entry.name, f"{tag[:-1]}:{entry.platform}>")
-        claim(paths, entry.config_dir, f"{tag[:-1]}:config>", 1)
-        home = _HOME.search(entry.config_dir)
-        segments = [part for part in re.split(_SEP, entry.config_dir) if part]
-        if home:
-            claim(names, re.split(_SEP, home[0])[-1], _TYPED["user"])
-        elif len(segments) > 1 and segments[-1].startswith("."):
-            claim(names, segments[-2], _TYPED["user"])
-        destination = entry.via[-1] if entry.via else ""
-        if destination and not destination.startswith("-"):
-            user, _, host = destination.removeprefix("ssh://").rpartition("@")
-            claim_host(host.split(":")[0], tag)
-            claim(names, user, _TYPED["user"])
+    _claim_source_entries(sources, ordinal, names, paths)
     for name in machine_hosts:
-        claim_host(name, machine_tag)
+        _claim_host(names, name, machine_tag)
     for name in machine_users:
-        claim(names, name, _TYPED["user"])
+        _claim_identifier(names, name, _TYPED["user"])
     for item in extra:
         item = item.strip()
-        claim(
-            paths if "/" in item or "\\" in item else names,
+        is_path = "/" in item or "\\" in item
+        _claim_identifier(
+            paths if is_path else names,
             item,
             _TYPED["identifier"],
-            1,
+            is_path=is_path,
+            minimum=1,
         )
         home = _HOME.match(item)
         if home and item[home.end() :]:
-            claim(paths, "~" + item[home.end() :], _TYPED["identifier"], 1)
+            _claim_identifier(
+                paths,
+                "~" + item[home.end() :],
+                _TYPED["identifier"],
+                is_path=True,
+                minimum=1,
+            )
     placeholders = {
         key: _settle(claimed) for key, claimed in {**names, **paths}.items()
     }

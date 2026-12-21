@@ -1,6 +1,5 @@
 # GENERATED from lib/transcript_ingest.py by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
-# -*- coding: utf-8 -*-
 """Transcript ingest, listing, and v1 store carry-over for `transcript_run`.
 
 `transcript_run` re-exports every name here and documents them; the reading child loads this
@@ -546,15 +545,23 @@ def _list_transcripts(projects: Path) -> tuple[list[Path], set[str]] | None:
     mains: list[Path] = []
     unlisted: set[str] = set()
     for project in dirs:
-        try:
-            with os.scandir(project.path) as entries:
-                mains.extend(
-                    Path(entry.path)
-                    for entry in entries
-                    if entry.name.endswith(".jsonl")
-                    and not entry.name.startswith(".")
-                    and entry.is_file()
-                )
-        except OSError:
+        found_mains = _scan_project_mains(project.path)
+        if found_mains is None:
             unlisted.add(str(_session_record.project_segment(project.name)))
+        else:
+            mains.extend(found_mains)
     return sorted(mains), unlisted
+
+
+def _scan_project_mains(project_path: str) -> list[Path] | None:
+    try:
+        with os.scandir(project_path) as entries:
+            return [
+                Path(entry.path)
+                for entry in entries
+                if entry.name.endswith(".jsonl")
+                and not entry.name.startswith(".")
+                and entry.is_file()
+            ]
+    except OSError:
+        return None

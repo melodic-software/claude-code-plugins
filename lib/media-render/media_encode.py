@@ -118,8 +118,8 @@ def _check(r, tool):
 def run(args, cwd=None, report=False, text=True, timeout=None):
     level = ["-hide_banner", "-nostats"] if report else ["-v", "error"]
     return _check(
-        subprocess.run(
-            ["ffmpeg", *level, "-y", *map(str, args)],
+        subprocess.run(  # noqa: S603  # invokes ffmpeg with caller-supplied encode args
+            ["ffmpeg", *level, "-y", *map(str, args)],  # noqa: S607  # ffmpeg on PATH; tests assert argv[0]
             cwd=cwd,
             capture_output=True,
             text=text,
@@ -131,8 +131,10 @@ def run(args, cwd=None, report=False, text=True, timeout=None):
 
 def probe(args):
     return _check(
-        subprocess.run(
-            ["ffprobe", "-v", "error", *map(str, args)], capture_output=True, text=True
+        subprocess.run(  # noqa: S603  # invokes ffprobe with caller-supplied probe args
+            ["ffprobe", "-v", "error", *map(str, args)],  # noqa: S607  # ffprobe on PATH; tests assert argv[0]
+            capture_output=True,
+            text=True,
         ),
         "ffprobe",
     ).stdout
@@ -219,7 +221,9 @@ def stitcher(command, inputs, out):
     if "{inputs}" in argv:
         k = argv.index("{inputs}")
         argv[k : k + 1] = [str(i) for i in inputs]
-    r = subprocess.run(argv, cwd=Path(out).parent, capture_output=True, text=True)
+    r = subprocess.run(  # noqa: S603  # user-configured stitcher command split via shlex
+        argv, cwd=Path(out).parent, capture_output=True, text=True
+    )
     if r.returncode:
         raise EncodeError(
             f"stitcher {argv[0]} exited {r.returncode}: {r.stderr.strip()[-2000:]}"
@@ -236,7 +240,7 @@ def mix(video, clips, out, seconds, profile="demo-video"):
         inputs += ["-i", clip["file"]]
         chains.append(
             f"[{i + 1}:a]atrim=start={clip.get('trim', 0)}:duration={clip['duration']},asetpts=PTS-STARTPTS,"
-            f"aresample=48000,adelay={int(round(clip['start'] * 1000))}:all=1[a{i}]"
+            f"aresample=48000,adelay={round(clip['start'] * 1000)}:all=1[a{i}]"
         )
     graph = (
         ";".join(chains)

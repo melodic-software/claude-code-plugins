@@ -80,7 +80,7 @@ class SeamPath(SeamCase):
             gh.gh_capture(READ)
         env_overrides = self.calls[0][1].env_overrides
         assert env_overrides is not None
-        self.assertTrue(env_overrides["GHX_BIN"].startswith(os.getcwd()))
+        self.assertTrue(env_overrides["GHX_BIN"].startswith(str(pathlib.Path.cwd())))
 
     def test_ghx_bin_follows_gh_sh(self) -> None:
         """A bare name or a rooted path stays as given; a relative path gets the

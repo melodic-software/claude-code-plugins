@@ -49,6 +49,7 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ElementTree
+from pathlib import Path
 
 from adapter_paths import (
     AdapterVerbs,
@@ -144,8 +145,8 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     )
     work = tempfile.mkdtemp(prefix="code-metrics-cpd-")
     try:
-        listing = os.path.join(work, "file-list.txt")
-        with open(listing, "w", encoding="utf-8") as handle:
+        listing = Path(work) / "file-list.txt"
+        with listing.open("w", encoding="utf-8") as handle:
             handle.writelines(f"{path}\n" for path in files)
         result = subprocess.run(
             [

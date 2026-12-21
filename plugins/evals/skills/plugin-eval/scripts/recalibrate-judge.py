@@ -885,7 +885,7 @@ def _run_holdout(
 def main(argv: list[str] | None = None) -> int:
     if sys.version_info < MIN_PYTHON:
         print(
-            "recalibrate-judge: error: Python %d.%d or newer is required" % MIN_PYTHON,
+            f"recalibrate-judge: error: Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or newer is required",
             file=sys.stderr,
         )
         return 2

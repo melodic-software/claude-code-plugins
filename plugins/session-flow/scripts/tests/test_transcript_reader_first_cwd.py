@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import transcript_reader  # noqa: E402
+import transcript_reader
 
 
 def write_jsonl(path: Path, lines: list[object]) -> Path:
