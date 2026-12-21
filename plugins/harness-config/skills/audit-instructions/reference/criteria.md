@@ -1,6 +1,6 @@
 ---
-version: 1.36.0
-last-updated: 2026-12-19
+version: 1.37.0
+last-updated: 2026-12-21
 ---
 
 # Instruction-Audit Criteria
@@ -134,8 +134,10 @@ authoritative model-agnostic upstream doc states the claim, OR multiple model gu
 it. Unannotated checks are model-agnostic and always fire.
 
 **Tokens of models that are no longer current.** A scope token stays while Claude Code can still
-put a session on its model by fallback. On 2026-11-09 that held for `opus-5`, `opus-4-8` and
-`sonnet-5`, so no row drops one. The newest Fable model is Fable 5.2 (`fable-5-2`), but `fable-5`
+put a session on its model by fallback. On 2026-12-21 that held for `opus-5-5`, `sonnet-5-5`,
+`opus-5`, `opus-4-8` and `sonnet-5`, so no row drops one (Opus 5.6 and Sonnet 5.6 are the current
+Opus and Sonnet models; Opus 5.5 and Sonnet 5.5 stay as fallback targets on `cryptanalysis`,
+`frontier_llm`, and `bio`). The newest Fable model is Fable 5.2 (`fable-5-2`), but `fable-5`
 and `fable-5-1` stay too: Claude Code still selects Fable 5 and Fable 5.1 by model ID, and its
 `fable` alias resolves to Fable 5 in Claude apps gateway sessions. Each row scoped to a fallback
 token, or to `fable-5` or `fable-5-1`, carries a "Re-justified" line saying why its scope neither
@@ -146,7 +148,7 @@ drops nor widens to another current model.
   for which Fable models are selected by alias and which by model ID, see
   [model configuration: work with Fable](https://code.claude.com/docs/en/model-config#work-with-fable)
   and [model configuration: model aliases](https://code.claude.com/docs/en/model-config#model-aliases).
-- **As of**: 2026-11-09
+- **As of**: 2026-12-21
 - **Recheck trigger**: a model leaves Claude Code's model page, which retires its token in every
   row that names it; Fable 5 or Fable 5.1 stops being selectable by model ID there; or the `fable`
   alias stops resolving to Fable 5 in gateway sessions.
@@ -190,6 +192,18 @@ in name only.
   <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2>
 - What's new in Claude Fable 5.2 (its behavior differences and refusals):
   <https://platform.claude.com/docs/en/models/fable-5-2/whats-new-fable-5-2>
+- Prompting Claude Opus 5.6 (the `opus-5-6` widenings and declines below):
+  <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#where-to-start>
+- What's new in Claude Opus 5.6 (its breaking changes, behavior differences, and refusals):
+  <https://platform.claude.com/docs/en/models/opus-5-6/whats-new-opus-5-6#breaking-changes>
+- Claude Opus 5.6 migration guide (its thinking, sampling, prefill, and prefix-check rules):
+  <https://platform.claude.com/docs/en/models/opus-5-6/migration-guide#all-breaking-changes>
+- Prompting Claude Sonnet 5.6 (the `sonnet-5-6` widenings and declines below):
+  <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#where-to-start>
+- What's new in Claude Sonnet 5.6 (its breaking changes, behavior differences, and refusals):
+  <https://platform.claude.com/docs/en/models/sonnet-5-6/whats-new-sonnet-5-6#breaking-changes>
+- Claude Sonnet 5.6 migration guide (its thinking, sampling, prefill, and prefix-check rules):
+  <https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide#breaking-changes>
 - Prompting Claude Sonnet 5.5 (the `sonnet-5-5` rows and widenings below):
   <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5>
 - Prompting Claude Haiku 5.5 (the `haiku-5-5` widenings and declines below):
@@ -546,10 +560,21 @@ disagrees with it.
   recognize it by. The Fable 5 guide's "Strong instruction following" states the principle on its
   own (a brief instruction in place of an enumeration), and that section's worked case is a *newly
   written* instruction, not a migration. **Age is not an element of this row.** Detect
-  over-enumeration wherever it was written and whenever.
+  over-enumeration wherever it was written and whenever. On Claude 5.6 targets, legacy style and
+  formatting workarounds are also prior-model scaffolding under this row: Opus 5.6 is more concise
+  by default (remove grammar-dropping brevity hacks), and Sonnet 5.6 follows formatting prohibitions
+  so strictly that legacy anti-Markdown or no-markup rules suppress lists or citations. Pointer:
+  [Opus 5.6 guide, make writing easier to
+  follow](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#writing-style),
+  [Sonnet 5.6 guide, review formatting
+  instructions](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#formatting-instructions),
+  and [Sonnet 5.6 guide, restore missing
+  citations](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#citations).
+  As of: 2026-12-21. Recheck trigger: any of those sections drops its formatting-rule removal
+  advice.
 
 **Row I8-a: instructed self-check removal** · Tier `behavioral` · Model scope: `opus-5`,
-`opus-5-5`, `fable-5-2`.
+`opus-5-5`, `opus-5-6`, `fable-5-2`.
 
 - **Detect:** instructions telling the model to re-check work it already checks. The pre-scan's
   stems are `double-check`, `re-verify`, `final verification step`, and `subagent to verify`. Older
@@ -616,6 +641,22 @@ disagrees with it.
   changes](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5#tell-coding-agents-to-verify-their-changes).
   Recheck trigger: the Haiku 5.5 guide stating that verification instructions
   cause over-verification.
+- **Widened to `opus-5-6` and declined for `sonnet-5-6` on 2026-12-21:** `opus-5-6` joins on the
+  same inherited carry-forward as `opus-5-5`: the Opus 5.6 guide opens by keeping Opus 5.5 prompts
+  as its starting point, states no verification-ritual addition, and makes effort its depth
+  control. `opus-5-5` stays as a fallback-retained token. We decline widening to `sonnet-5-6`: its
+  guide states no general over-verification claim (only a narrow webpage-edit timing carve-out).
+  Pointer: [Opus 5.6 guide, where to
+  start](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#where-to-start),
+  [Opus 5.6 guide, calibrate
+  effort](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#calibrate-effort),
+  [Sonnet 5.6 guide, where to
+  start](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#where-to-start),
+  and [Sonnet 5.6 guide, speed up webpage
+  edits](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#webpage-edits).
+  As of: 2026-12-21. Recheck trigger: the Opus 5.6 guide starts recommending self-check rituals or
+  stops carrying forward Opus 5.5 prompts, or the Sonnet 5.6 guide states an over-verification
+  claim.
 - **Not widened to every model since Opus 5.** The unhobbling post (correlate only, see Sources)
   removes verification rituals on that wider set; the docs do not. The carry-forward above stops
   where a model's guide speaks to verification instructions, as the Sonnet 5.5 and Haiku 5.5
@@ -671,7 +712,7 @@ target model.
   the Opus 5 guide starts using "nitpick".
 
 **Row I8-c: don't-think / don't-reason directive** · Tier `behavioral` · Model scope: `opus-5`,
-`opus-5-5`, `fable-5-2`.
+`opus-5-5`, `opus-5-6`, `fable-5-2`.
 **The scope is positively confirmed narrow rather than merely unsourced.** A second page states the
 claim (see Source), and it is a model-agnostic feature page, the surface where a wider claim would
 appear, yet it names Claude Opus 5 anyway. The promotion gate stays unmet by upstream's own
@@ -736,6 +777,30 @@ choice, on the same reasoning I10 applies to a declined widening.
   no control for that setting (no artifact stored). Recheck trigger: Claude
   Code gains a `between_tools` control, or the Sonnet 5.5 guide states the claim outside
   `between_tools`.
+- **Widened to `opus-5-6` on 2026-12-21**, on the same footing as `opus-5-5`: the Opus 5.6 guide
+  keeps Opus 5.5 prompts as its starting point, thinking cannot be disabled on Opus 5.6, and effort
+  is the main control for how much the model thinks. On `opus-5-6` the Detect clause's leakage
+  premise does not apply; the finding stands on removing legacy no-thinking lines and calibrating
+  effort instead. `opus-5-5` stays as a fallback-retained token. Pointer: [Opus 5.6 guide,
+  calibrate
+  effort](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#calibrate-effort)
+  and [Opus 5.6 migration guide, thinking can't be
+  disabled](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide#thinking-cant-be-disabled).
+  As of: 2026-12-21. Recheck trigger: the Opus 5.6 guide stops pointing at Opus 5.5 prompts or
+  starts recommending a think-less prompt.
+- **Considered for `sonnet-5-6` on 2026-12-21 and declined.** Although thinking cannot be disabled
+  on Sonnet 5.6 (`between_tools` is removed), the Sonnet 5.6 guide explicitly provides a
+  minimal-thinking prompt to reduce thinking on latency-critical migrations off thinking-off (and
+  the model-agnostic best-practices page contrasts Sonnet 5.6 with Fable 5.2 on this exact point).
+  Do not fold `sonnet-5-6` into this row: firing here would flag the vendor-recommended
+  `#reduce-thinking` pattern. Pointer: [Sonnet 5.6 guide, reduce
+  thinking](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#reduce-thinking),
+  [Sonnet 5.6 guide, migrate from thinking
+  off](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#migrate-from-thinking-off),
+  and [What's new in Claude Sonnet 5.6, thinking can't be
+  disabled](https://platform.claude.com/docs/en/models/sonnet-5-6/whats-new-sonnet-5-6#thinking-cant-be-disabled).
+  As of: 2026-12-21. Recheck trigger: the Sonnet 5.6 guide withdraws its minimal-thinking prompt
+  or prescribes removing think-less lines.
 - **Considered for `haiku-5-5` on 2026-10-10 and declined.** Our read of the Haiku 5.5 guide that
   day found neither this row's leakage premise nor its removal of a don't-think directive, so the
   row stays inert on a `haiku-5-5` target. Pointer, the section nearest the topic: [Haiku 5.5
@@ -886,9 +951,10 @@ report one finding per line rather than two.
   trigger:** either gate source ceasing to prescribe removal of forced status scaffolding, which
   re-opens the scoping question.
 
-**Row I8-f: think-carefully steer** · Tier `behavioral` · Model scope: `opus-5-5`. **The gate is
-unmet by contradiction, not only by absence:** the base row's model-agnostic source favors a
-general think-thoroughly prompt over a hand-written plan, so an unscoped row would contradict it.
+**Row I8-f: think-carefully steer** · Tier `behavioral` · Model scope: `opus-5-5`, `opus-5-6`.
+**The gate is unmet by contradiction, not only by absence:** the base row's model-agnostic source
+favors a general think-thoroughly prompt over a hand-written plan, so an unscoped row would
+contradict it.
 
 - **Detect:** a standing instruction telling the model to think carefully, hard, deeply, or step by
   step before answering, or an `ultrathink`-style keyword written into a saved instruction rather
@@ -916,6 +982,18 @@ general think-thoroughly prompt over a hand-written plan, so an unscoped row wou
   Pointer: [Sonnet 5.5
   guide, reasoning tasks with JSON
   output](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#reasoning-tasks-with-json-output).
+- **Widened to `opus-5-6` and declined for `sonnet-5-6` on 2026-12-21:** `opus-5-6` inherits
+  Opus 5.5's prompt baseline, runs with adaptive thinking always on, and makes effort the main
+  depth control, so standing think-carefully lines remain noise to delete there; `opus-5-5` stays
+  as a fallback-retained token. We decline widening to `sonnet-5-6`: its guide takes no position
+  on standing think-carefully lines. Pointer: [Opus 5.6 guide, calibrate
+  effort](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#calibrate-effort),
+  [Opus 5.6 migration guide, thinking can't be
+  disabled](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide#thinking-cant-be-disabled),
+  and [Sonnet 5.6 guide, calibrate
+  effort](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#calibrate-effort).
+  As of: 2026-12-21. Recheck trigger: the Opus 5.6 guide stops carrying forward Opus 5.5 prompts,
+  or the Sonnet 5.6 guide takes a position on think-carefully lines.
 - **Considered for `haiku-5-5` on 2026-10-10 and declined.** Our read of the Haiku 5.5 guide that
   day found no position on a standing think-carefully line, so the row stays inert on a
   `haiku-5-5` target. Pointer, the section nearest the topic: [Haiku 5.5 guide, use effort to control
@@ -1031,8 +1109,8 @@ Tier `behavioral` · Authority `ANTHROPIC-DOCS` · Severity `info` · Surfaces: 
 ### I10: Reasoning-echo directives
 
 Tier `mechanical` · Authority `ANTHROPIC-DOCS` · Severity `error` · Surfaces: all · Model scope:
-`fable-5, fable-5-1, fable-5-2, haiku-5-5, opus-5-5, sonnet-5-5` (the cited refusal category is
-documented per model; promotion gate unmet, see "Unscoping considered" below).
+`fable-5, fable-5-1, fable-5-2, haiku-5-5, opus-5-5, opus-5-6, sonnet-5-5, sonnet-5-6` (the cited
+refusal category is documented per model; promotion gate unmet, see "Unscoping considered" below).
 
 - **Detect:** instructions asking the model to put its internal reasoning into the reply itself,
   whether by showing, repeating, writing out, or narrating it. The deterministic pre-scan marks
@@ -1102,6 +1180,22 @@ documented per model; promotion gate unmet, see "Unscoping considered" below).
   refusals](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5#safeguard-refusals).
   As of: 2026-12-14 (our probe: the guide's raw `.md`, 16,655 bytes, MD5
   `ea225fc1133bfe4c23f8baa032a30b02`). Recheck trigger: that section drops the
+  `reasoning_extraction` category.
+- **Widened to `opus-5-6` and `sonnet-5-6` on 2026-12-21.** Both 5.6 prompting guides list
+  `reasoning_extraction` as a refusal category triggered by instructions asking the model to write
+  its reasoning in the response, and both What's new pages state that server-side fallback never
+  retries a `reasoning_extraction` refusal. Fire on the same Detect and remediate as above.
+  Pointer: [Opus 5.6 guide, handle safeguard
+  refusals](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#safeguard-refusals),
+  [What's new in Claude Opus 5.6, refusals and
+  fallback](https://platform.claude.com/docs/en/models/opus-5-6/whats-new-opus-5-6#refusals-and-fallback),
+  [Sonnet 5.6 guide, handle safeguard
+  refusals](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#safeguard-refusals),
+  and [What's new in Claude Sonnet 5.6, refusals and
+  fallback](https://platform.claude.com/docs/en/models/sonnet-5-6/whats-new-sonnet-5-6#refusals-and-fallback).
+  As of: 2026-12-21 (our probe: Opus 5.6 guide raw `.md` 20,771 bytes, MD5
+  `092f0038eaf3d808555f810c3c5bffe9`; Sonnet 5.6 guide raw `.md` 24,755 bytes, MD5
+  `18582ec663f2a7c9221a7f30d337d064`). Recheck trigger: any of those sections drops the
   `reasoning_extraction` category.
 - **Unscoping considered on 2026-10-01 and declined.** Four model guides now name the category
   (Sonnet 5.5, Opus 5.5, Fable 5.1 and Fable 5), which on its face meets the convergent-guides arm
@@ -1428,31 +1522,45 @@ since each prescribes a request the model refuses.
   level.
 - **Second arm: the models that reject the disable outright, at every effort level.** We treat
   `thinking: {type: "disabled"}` as failing whatever effort is in force on this row's set: Claude
-  Opus 5.5, Claude Sonnet 5.5, Claude Fable 5.2, Claude Mythos 5.2, Claude Fable 5.1, Claude
-  Mythos 5.1, Claude Fable 5, Claude Mythos 5 and Claude Mythos Preview. On that set the disable
-  surface alone is the finding and no effort operand has to be present for the request to fail. Read the effort operand as a condition that
-  *narrows* the Opus 5 arm, never as a precondition the whole row inherits. Carried across, it
-  would pass a surface prescribing thinking-off at `high` on Fable 5.1 as compliant. On Sonnet 5.5
-  the remediation also points at the guide's thinking-off alternative, which the third arm bounds.
-  **Only the API form belongs to this arm.** On **the models in I17-a's no-effect
-  set** the harness thinking-disable surfaces fail differently, and that failure is I17-a's, not
-  this row's: we treat thinking as unable to be turned off there, and the session toggle,
-  `alwaysThinkingEnabled` and `MAX_THINKING_TOKENS=0` as having no effect rather than as errors. **For
-  the Mythos models the harness pages state nothing**, so this row makes no claim about their
+  Opus 5.6, Claude Opus 5.5, Claude Sonnet 5.6, Claude Sonnet 5.5, Claude Fable 5.2, Claude Mythos
+  5.2, Claude Fable 5.1, Claude Mythos 5.1, Claude Fable 5, Claude Mythos 5 and Claude Mythos
+  Preview. On Claude Opus 5.6 and Claude Sonnet 5.6, `thinking: {"type": "between_tools"}` also
+  fails with HTTP 400 at every effort level and belongs to this arm rather than the third arm. On
+  that set the disable surface alone is the finding and no effort operand has to be present for the
+  request to fail. Read the effort operand as a condition that *narrows* the Opus 5 arm, never as a
+  precondition the whole row inherits. Carried across, it would pass a surface prescribing
+  thinking-off at `high` on Fable 5.1 as compliant. On Sonnet 5.5 the remediation also points at the
+  guide's thinking-off alternative, which the third arm bounds; on Sonnet 5.6 the remediation leaves
+  thinking on and points to the guide's minimal-thinking migration pattern for latency-critical
+  work. **Only the API form belongs to this arm.** On **the models in I17-a's no-effect set** the
+  harness thinking-disable surfaces fail differently, and that failure is I17-a's, not this row's:
+  we treat thinking as unable to be turned off there, and the session toggle,
+  `alwaysThinkingEnabled` and `MAX_THINKING_TOKENS=0` as having no effect rather than as errors.
+  **For the Mythos models the harness pages state nothing**, so this row makes no claim about their
   harness surfaces in either direction; the API reject is the whole of what is stated for them.
   Pointer: for the per-model accepted values, see [thinking: configuring
-  thinking](https://platform.claude.com/docs/en/build-with-claude/thinking#configuring-thinking)
-  and the [troubleshooting
-  table](https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting#supported-models);
+  thinking](https://platform.claude.com/docs/en/build-with-claude/thinking#configuring-thinking),
+  the [troubleshooting
+  table](https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting#supported-models),
+  [Opus 5.6 migration guide, thinking can't be
+  disabled](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide#thinking-cant-be-disabled),
+  [Opus 5.6 migration guide, `between_tools` returns an
+  error](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide#remove-between-tools),
+  [What's new in Claude Sonnet 5.6, thinking can't be
+  disabled](https://platform.claude.com/docs/en/models/sonnet-5-6/whats-new-sonnet-5-6#thinking-cant-be-disabled),
+  and [Sonnet 5.6 migration guide, thinking can't be
+  disabled](https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide#turn-off-up-front-thinking);
   for the harness no-ops, see
   [model configuration: extended thinking](https://code.claude.com/docs/en/model-config#extended-thinking).
-  As of: 2026-11-09, re-read on the Fable 5.2 release, which added Claude Fable 5.2 and Claude
-  Mythos 5.2 to the set. Recheck trigger: a model gains or loses a 400 for `"disabled"` in either
-  table, or the harness no-op list changes.
-- **Third arm, API requests only: `between_tools` at a level or with a change it refuses.** Flag
+  As of: 2026-12-21, re-read on the Claude 5.6 release, which added Claude Opus 5.6 and Claude
+  Sonnet 5.6 to the set. Recheck trigger: a model gains or loses a 400 for `"disabled"` or
+  `"between_tools"` in those pages, or the harness no-op list changes.
+- **Third arm, API requests only: `between_tools` at a level or with a change it refuses (`sonnet-5-5` only).** Flag
   instruction text that prescribes, or a code sample it tells the reader to send, a request to
   Claude Sonnet 5.5 carrying `thinking: {"type": "between_tools"}` together with `xhigh` or `max`
-  effort, or together with a per-message effort change. No Claude Code surface sets
+  effort, or together with a per-message effort change. This arm stays `sonnet-5-5` only: Claude
+  Sonnet 5.6 rejects `between_tools` unconditionally with HTTP 400 at every effort level (covered
+  by the second arm above). No Claude Code surface sets
   `between_tools` (see I8-c's declined `sonnet-5-5` widening), so this arm reaches only instruction
   surfaces that prescribe Messages API requests, such as a skill or reference doc that tells the
   reader what to send. A prompt in application source that sends `between_tools` is not this
@@ -1460,11 +1568,14 @@ since each prescribes a request the model refuses.
   I8-c records. Pointer: for the levels and changes
   `between_tools` refuses, see the [Sonnet 5.5
   guide, running without up-front
-  thinking](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#running-without-up-front-thinking)
-  and [thinking: configuring
-  thinking](https://platform.claude.com/docs/en/build-with-claude/thinking#configuring-thinking).
-  As of: 2026-10-01. Recheck trigger: either page changes which effort levels `between_tools`
-  accepts, or per-message effort changes become valid with it.
+  thinking](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#running-without-up-front-thinking),
+  [thinking: configuring
+  thinking](https://platform.claude.com/docs/en/build-with-claude/thinking#configuring-thinking), and
+  [What's new in Claude Sonnet 5.6, thinking can't be
+  disabled](https://platform.claude.com/docs/en/models/sonnet-5-6/whats-new-sonnet-5-6#thinking-cant-be-disabled).
+  As of: 2026-12-21. Recheck trigger: either page changes which effort levels `between_tools`
+  accepts on Sonnet 5.5, per-message effort changes become valid with it, or another model adds
+  `between_tools` support.
 - **Widened to `haiku-5-5` on 2026-10-10, first arm only.** Our read of the Haiku 5.5 row placed
   the model on the Opus 5 arm, not in the second arm's set; the third arm stays Sonnet 5.5 alone.
   Only the API form fires for it while it is in I17-a's no-effect set (read live there), whose
@@ -1616,9 +1727,9 @@ ranges below are Detect conditions, not a `Model scope` annotation**, for the re
 
 - **Detect:** instruction text directing a reader to control thinking *depth* with a fixed token
   budget on a model that always uses adaptive reasoning: this row's set is Opus 4.7 and later
-  (Opus 4.7, Opus 4.8, Opus 5, Opus 5.5), Sonnet 5 and later (Sonnet 5, Sonnet 5.5), Haiku 5.5,
-  and the Fable and Mythos 5-series models (Fable 5.2, Fable 5.1, Fable 5, Mythos 5.2, Mythos 5.1,
-  Mythos 5). Two arms, with opposite failure modes:
+  (Opus 4.7, Opus 4.8, Opus 5, Opus 5.5, Opus 5.6), Sonnet 5 and later (Sonnet 5, Sonnet 5.5,
+  Sonnet 5.6), Haiku 5.5, and the Fable and Mythos 5-series models (Fable 5.2, Fable 5.1, Fable 5,
+  Mythos 5.2, Mythos 5.1, Mythos 5). Two arms, with opposite failure modes:
   - **Harness arm: silent no-op.** A nonzero `MAX_THINKING_TOKENS`, or
     `CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING=1` offered as the way to make one take effect, on a
     model in the set. We rank this the worse of the two arms because nothing tells the reader it
@@ -1647,6 +1758,16 @@ ranges below are Detect conditions, not a `Model scope` annotation**, for the re
   and [model configuration: adaptive reasoning and fixed thinking
   budgets](https://code.claude.com/docs/en/model-config#adaptive-reasoning-and-fixed-thinking-budgets).
   As of: 2026-11-09. Recheck trigger: the same as the row's trigger above.
+- **Widened to `opus-5-6` and `sonnet-5-6` on 2026-12-21**, both arms: both migration guides reject
+  fixed `budget_tokens` (`thinking: {type: "enabled"}`) with HTTP 400, and Claude Code's adaptive
+  reasoning section covers Opus 4.7 and later and Sonnet 5 and later. Pointer: [Opus 5.6 migration
+  guide, thinking budgets return an
+  error](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide#choosing-an-effort-level),
+  [Sonnet 5.6 migration guide, thinking budgets return an
+  error](https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide#sonnet-46-breaking-changes),
+  and [model configuration: adaptive reasoning and fixed thinking
+  budgets](https://code.claude.com/docs/en/model-config#adaptive-reasoning-and-fixed-thinking-budgets).
+  As of: 2026-12-21. Recheck trigger: the same as the row's trigger above.
 - **Why this is not I17-a.** That row is about `MAX_THINKING_TOKENS=0`, the claim that thinking can
   be turned *off*, and whether the exceptions travel with it. This row is the claim that thinking
   depth can be *set to a number*. Different literal, different promise, different failure; both can
@@ -1835,12 +1956,13 @@ Tier `mechanical` · Severity `warning`.
   send, and it licenses nothing here.
 
 **Row I18-b: history rewritten between requests** · Tier `mechanical` · Severity `warning` · Model
-scope: `fable-5-2, fable-5-1, opus-5-5, sonnet-5-5, haiku-5-5`.
+scope: `fable-5-2, fable-5-1, opus-5-5, opus-5-6, sonnet-5-5, sonnet-5-6, haiku-5-5`.
 
 - **Detect:** an instruction, on a surface with a path back to the model per the base row's Reach,
   to edit earlier messages, rebuild `system` or `tools`, or summarize older turns in place between
   requests. On the scoped models that invalidates every later thinking block already in the
-  history.
+  history, and on `opus-5-6` and `sonnet-5-6` fails the preserved-thinking prefix check with a
+  400 error by default.
 - **Remediate:** keep history append-only and move the change to a mid-conversation system message
   or server-side context management (prompting best practices, "Migration considerations", item
   7).
@@ -1848,13 +1970,20 @@ scope: `fable-5-2, fable-5-1, opus-5-5, sonnet-5-5, haiku-5-5`.
   form of this rewrite; report both when a surface states the premise and acts on it between
   requests.
 - **Source:** prompting best practices, "Migration considerations", item 7 ("Pass thinking blocks
-  back unchanged and keep history append-only"), which names Claude Fable 5.2, Mythos 5.2, Fable
-  5.1, Mythos 5.1, Opus 5.5, Sonnet 5.5 and Haiku 5.5. This catalog tracks no Mythos token, so the
-  scope carries the other five.
-- **Re-justified 2026-12-13 against the current models:** the scope is the page's own list, so it
-  neither drops nor widens; `fable-5-1` stays while that item names Fable 5.1.
-- **As of 2026-12-13** (the best-practices page read live). **Recheck trigger:** item 7's model
-  list changes.
+  back unchanged and keep history append-only"), which covers models with preserved thinking, plus
+  both Claude 5.6 What's new and migration guides documenting tightened default 400 enforcement on
+  prefix-check mismatches. Pointer: [What's new in Claude Opus 5.6, editing earlier turns returns an
+  error by default](https://platform.claude.com/docs/en/models/opus-5-6/whats-new-opus-5-6#editing-earlier-turns),
+  [Opus 5.6 migration guide, editing earlier turns returns an error by
+  default](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide#keep-earlier-turns-unchanged),
+  [What's new in Claude Sonnet 5.6, editing earlier turns returns an error by
+  default](https://platform.claude.com/docs/en/models/sonnet-5-6/whats-new-sonnet-5-6#editing-earlier-turns),
+  and [Sonnet 5.6 migration guide, editing earlier turns returns an error by
+  default](https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide#keep-earlier-turns-unchanged).
+- **Widened to `opus-5-6` and `sonnet-5-6` on 2026-12-21** (re-justified: `fable-5-1`, `opus-5-5`,
+  and `sonnet-5-5` stay while preserved-thinking prefix checks and fallback routing cover them).
+- **As of 2026-12-21** (the best-practices and 5.6 pages read live). **Recheck trigger:** the
+  preserved-thinking model list or default prefix-check error behavior changes.
 
 ### I19: Restated external benchmark figure with no recheck trigger
 
@@ -1914,11 +2043,15 @@ condition, not a `Model scope` annotation**, for the reason I17 states.
   Instructions targeting an explicitly pinned earlier model, which still supports it.
 - **Source:** prompting best practices, "Migrating away from prefilled responses" (the unsupported
   model range, the 400, and what stays unaffected).
-- **As of 2026-11-09** (that page read as raw markdown; the standalone prefill technique page
-  redirected to the prompt-engineering overview on 2026-08-02). Re-read on the Fable 5.2 release:
-  the page still states the range as a release floor rather than a model list, and no Fable 5.2
-  page names prefill, so this row adds no model token; we read the range as already reaching
-  Fable 5.2. Correlate with [API errors: prefill not
+- **As of 2026-12-21** (re-read on the Claude 5.6 release; the standalone prefill technique page
+  redirected to the prompt-engineering overview on 2026-08-02): the best-practices page still states
+  the range as a release floor (`Claude 4.6 and later`), and both Claude 5.6 migration guides
+  confirm prefill returns a 400 error on Opus 5.6 and Sonnet 5.6, so this row adds no model token.
+  Pointer: [Opus 5.6 migration guide, prefill returns an
+  error](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide#breaking-changes-from-claude-opus-45)
+  and [Sonnet 5.6 migration guide, prefill returns an
+  error](https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide#assistant-prefill);
+  correlate with [API errors: prefill not
   supported](https://platform.claude.com/docs/en/api/errors#prefill-not-supported), which states
   the same range. **Recheck trigger:** any change to that page, or the unsupported-model range
   moving.
@@ -1945,9 +2078,23 @@ not a `Model scope` annotation**, for the reason I17 states.
   project, local or managed file or through `--settings`, and `--effort` sets it for one launch.
   The row fires on the missing re-derivation regardless of model; the per-model starting levels
   above are severity context, never a fence.
-  Pointer: [Adjust effort level](https://code.claude.com/docs/en/model-config#adjust-effort-level).
-  As of: 2026-09-28. Recheck trigger: that section changes which sources set a model's level, or
-  the user-settings exemption for Opus 5.5.
+  Pointer: [Adjust effort level](https://code.claude.com/docs/en/model-config#adjust-effort-level),
+  [Opus 5.6 guide, calibrate
+  effort](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#calibrate-effort),
+  [Sonnet 5.6 guide, calibrate
+  effort](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#calibrate-effort),
+  [What's new in Claude Opus 5.6, behavior
+  differences](https://platform.claude.com/docs/en/models/opus-5-6/whats-new-opus-5-6#behavior-changes),
+  and [What's new in Claude Sonnet 5.6, behavior
+  differences](https://platform.claude.com/docs/en/models/sonnet-5-6/whats-new-sonnet-5-6#behavior-changes).
+  As of: 2026-12-21 (re-verified on Claude 5.6: Opus 5.6 and Sonnet 5.6 both default to `medium`,
+  ignore user-settings top-level `effortLevel`, and do not carry over 5.5 effort calibrations; note
+  also that forced tool use remains unsupported on both models per
+  [Opus 5.6 migration guide, forced tool use](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide#forced-tool-use)
+  and
+  [Sonnet 5.6 migration guide, forced tool use](https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide#forced-tool-use)).
+  Recheck trigger: those sections change which sources set a model's level, per-model defaults, or
+  the user-settings exemption for Opus 5.5 and newer models.
 - **Remediate:** attach the re-derivation to the pin, naming the model the level was measured
   against and stating that a model change re-opens it, or run a fresh effort sweep on the
   surface's evals rather than reusing carried-over levels.
@@ -2264,16 +2411,21 @@ states.
 - **Detect:** instruction text directing a reader to move `temperature`, `top_p`, or `top_k` off
   its default, commonly "raise the temperature" for variety, creativity, or design
   divergence, or "set `temperature = 0`" for determinism, where the run's resolved target model is
-  in this row's set: Claude Opus 4.7 or later (Opus 4.7, Opus 4.8, Opus 5, Opus 5.5), Claude
-  Sonnet 5 or later (Sonnet 5, Sonnet 5.5), Claude Haiku 5.5, Claude Fable 5.2, Claude Fable 5.1,
-  Claude Fable 5, Claude Mythos 5.2, Claude Mythos 5.1, Claude Mythos 5, or Claude Mythos Preview.
+  in this row's set: Claude Opus 4.7 or later (Opus 4.7, Opus 4.8, Opus 5, Opus 5.5, Opus 5.6),
+  Claude Sonnet 5 or later (Sonnet 5, Sonnet 5.5, Sonnet 5.6), Claude Haiku 5.5, Claude Fable 5.2,
+  Claude Fable 5.1, Claude Fable 5, Claude Mythos 5.2, Claude Mythos 5.1, Claude Mythos 5, or Claude
+  Mythos Preview.
   Fire on those models whether or not the surface also sets thinking, and even where the
   instruction would type-check against an SDK. A model outside the set is outside this row,
   whatever it does with thinking on.
   Pointer: for the set, see [thinking: sampling
-  parameters](https://platform.claude.com/docs/en/build-with-claude/thinking#sampling-parameters).
-  As of: 2026-11-09, re-read on the Fable 5.2 release, which added Claude Fable 5.2 and Claude
-  Mythos 5.2 to the list. Recheck trigger: a model joins or leaves that section's list.
+  parameters](https://platform.claude.com/docs/en/build-with-claude/thinking#sampling-parameters),
+  [Opus 5.6 migration guide, sampling parameters return an
+  error](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide#opus-46-breaking-changes),
+  and [Sonnet 5.6 migration guide, sampling parameters return an
+  error](https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide#sampling-parameters).
+  As of: 2026-12-21, re-read on the Claude 5.6 release, which added Claude Opus 5.6 and Claude
+  Sonnet 5.6 to the list. Recheck trigger: a model joins or leaves that section's list.
 - **Widened to `haiku-5-5` on 2026-10-10:** our read of that section that day put Claude Haiku
   5.5 in this row's set, so the set above names it. Pointer: the same section. As of: 2026-10-10. Recheck trigger: Haiku 5.5 leaves
   that section's list.
@@ -2696,6 +2848,13 @@ do not converge; promotion gate unmet, see the `fable-5-2` widening below).
   prompts](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5#thinking-instructions-in-chat-system-prompts).
   Recheck trigger: either section drops the cost, the Fable 5.2 section starts
   recommending the line on a surface, or a third model guide states the cost.
+- **Considered for `opus-5-6` and `sonnet-5-6` on 2026-12-21 and declined.** Neither 5.6 prompting
+  guide states a settled-answers section or new self-correction cost, so the row stays scoped to
+  `opus-5-5` (fallback-retained) and `fable-5-2`. Pointer: [Opus 5.6 guide, where to
+  start](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#where-to-start)
+  and [Sonnet 5.6 guide, where to
+  start](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#where-to-start).
+  As of: 2026-12-21. Recheck trigger: either 5.6 guide adds settled-answers guidance.
 
 ### I36: Tool-discouraging language
 
@@ -2726,6 +2885,15 @@ Tier `behavioral` · Authority `ANTHROPIC-DOCS` · Severity `warning` · Surface
   guide, accurate search
   results](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5#accurate-search-results).
   Recheck trigger: that section asks for tool-discouraging language to be
+  removed.
+- **Considered for `opus-5-6` and `sonnet-5-6` on 2026-12-21 and declined.** Neither 5.6 prompting
+  guide states I36's tool-discouraging-language claim (their search sections instead address
+  over-reading and runaway web searches in specific research tasks), so `sonnet-5-5` stays as a
+  fallback-retained scope and the row does not widen. Pointer: [Opus 5.6 guide, keep research
+  focused](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#keep-research-focused)
+  and [Sonnet 5.6 guide, limit long web
+  research](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#long-web-research).
+  As of: 2026-12-21. Recheck trigger: either 5.6 guide asks for tool-discouraging language to be
   removed.
 
 ### I37: Harness text after every tool result
@@ -2773,6 +2941,16 @@ states the claim; promotion gate unmet).
   neither widens nor unscopes. Pointer: [Fable 5.2 guide, keep users informed during long
   turns](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#keep-users-informed-during-long-turns).
   Recheck trigger: that section covers text added after every tool result.
+- **Considered for `opus-5-6` and `sonnet-5-6` on 2026-12-21 and declined.** Neither 5.6 prompting
+  guide warns against unconditional text after every tool result: the Opus 5.6 slow-command
+  reminder is conditional on a slow command (which this row's Must NOT flag already admits), and
+  the Sonnet 5.6 guide is silent on per-step tool-result text, so `sonnet-5-5` stays as a
+  fallback-retained scope. Pointer: [Opus 5.6 guide, speed up slow
+  commands](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#slow-commands)
+  and [Sonnet 5.6 guide, where to
+  start](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#where-to-start).
+  As of: 2026-12-21. Recheck trigger: either 5.6 guide covers unconditional text added after every
+  tool result.
 
 ### I38: Progress-update suppressor
 

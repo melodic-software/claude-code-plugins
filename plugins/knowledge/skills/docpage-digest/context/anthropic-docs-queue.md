@@ -13,7 +13,7 @@ Ranked (recorded, no dispatch):
 - <https://code.claude.com/docs/en/self-hosted-environments>
   Second.
 - <https://platform.claude.com/docs/en/models/opus-5-5/migration-guide>
-  Opus 5.5 migration steps, the guide for a current model
+  Opus 5.5 migration steps (fallback-retained model)
 - <https://platform.claude.com/docs/en/models/fable-5-2/migration-guide>
   Fable 5.2 and Mythos 5.2 migration steps, one shared guide
 - <https://platform.claude.com/docs/en/models/haiku-5-5/migration-guide>
@@ -76,6 +76,23 @@ Models:
   The release notes and prompting guide for Opus 5.5, and the first-party
   sources for the `playbooks` Opus 5.5 model-adaptation chapter. Both resolved to their titled
   pages on 2026-10-01; one page per run
+- `https://platform.claude.com/docs/en/models/opus-5-6/whats-new-opus-5-6`,
+  `https://platform.claude.com/docs/en/models/opus-5-6/migration-guide`, and
+  `https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6`
+  Release notes, migration guide, and prompting guide for Claude Opus 5.6, and first-party sources
+  for the `playbooks` Opus 5.6 model-adaptation chapter. Verified live as raw `.md` on 2026-12-21;
+  one page per run
+- `https://platform.claude.com/docs/en/models/sonnet-5-6/whats-new-sonnet-5-6`,
+  `https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide`, and
+  `https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6`
+  Release notes, migration guide, and prompting guide for Claude Sonnet 5.6, and first-party
+  sources for the `playbooks` Sonnet 5.6 model-adaptation chapter. Verified live as raw `.md` on
+  2026-12-21; one page per run
+- `https://platform.claude.com/docs/en/build-with-claude/structured-outputs/later-models` and
+  `https://platform.claude.com/docs/en/build-with-claude/thinking/titles`
+  Companion feature pages introduced alongside Claude 5.6 (`schema_enforcement_failed` handling and
+  beta thinking titles `display: "titles"`). Verified live as raw `.md` on 2026-12-21; one page
+  per run
 
 Prompting best-practices links (pages that the best-practices page,
 <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices>,
