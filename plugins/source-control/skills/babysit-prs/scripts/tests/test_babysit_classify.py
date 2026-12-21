@@ -14,6 +14,7 @@ fixture class per member concern of the umbrella:
 
 from __future__ import annotations
 
+import json
 import pathlib
 import sys
 import unittest
@@ -458,6 +459,15 @@ class ApprovalVerdictTests(unittest.TestCase):
 class AutomationReviewV1Tests(unittest.TestCase):
     """Parse `automation-review-pull-request:v1` comments (`[error]`/`[warning]`/`[info]` + `outcome=pass`)."""
 
+    @classmethod
+    def setUpClass(cls) -> None:
+        fixture_path = (
+            pathlib.Path(__file__).resolve().parent
+            / "fixtures"
+            / "automation-review-v1-comments.json"
+        )
+        cls.captured = json.loads(fixture_path.read_text(encoding="utf-8"))
+
     @staticmethod
     def _review(
         outcome: str,
@@ -476,12 +486,11 @@ class AutomationReviewV1Tests(unittest.TestCase):
             "</details>"
         )
 
-    def test_pass_with_info_only_is_non_blocking_and_counts_zero(self) -> None:
-        body = self._review(
-            "pass",
-            "- High-risk file: scripts/x.sh\n"
-            "- [info] scripts/x.sh:12 Prefer consistent entry guard; *Fix:* use helper.",
-        )
+    def test_captured_pass_with_info_only_is_non_blocking_and_counts_zero(
+        self,
+    ) -> None:
+        comment = self.captured["pass_info_only"]
+        body = comment["body"]
         parsed = bc.parse_automation_review(body)
         self.assertIsNotNone(parsed)
         assert parsed is not None
@@ -491,33 +500,23 @@ class AutomationReviewV1Tests(unittest.TestCase):
         self.assertEqual(parsed.infos, 1)
         self.assertFalse(bc.has_blocking_severity(body))
         self.assertTrue(bc.approval_downgrade(body))
-        self.assertEqual(
-            bc.count_findings(
-                [{"author": "melodic-automation-lanes[bot]", "body": body}], SELF
-            ),
-            0,
-        )
+        self.assertEqual(bc.count_findings([comment], SELF), 0)
 
-    def test_pass_with_warnings_and_info_counts_only_warnings_and_blocks(self) -> None:
-        body = self._review(
-            "pass",
-            "- [warning] a.md:10 Widens visibility\n"
-            "- [warning] b.sh:20 Unreachable branch\n"
-            "- [info] b.sh:30 Cosmetic fallback ordering",
-        )
+    def test_captured_pass_with_warnings_and_info_counts_only_warnings_and_blocks(
+        self,
+    ) -> None:
+        comment = self.captured["pass_warnings_and_info"]
+        body = comment["body"]
         parsed = bc.parse_automation_review(body)
         self.assertIsNotNone(parsed)
         assert parsed is not None
+        self.assertEqual(parsed.outcome, "pass")
+        self.assertEqual(parsed.errors, 0)
         self.assertEqual(parsed.warnings, 2)
         self.assertEqual(parsed.infos, 1)
         self.assertTrue(bc.has_blocking_severity(body))
         self.assertFalse(bc.approval_downgrade(body))
-        self.assertEqual(
-            bc.count_findings(
-                [{"author": "melodic-automation-lanes[bot]", "body": body}], SELF
-            ),
-            2,
-        )
+        self.assertEqual(bc.count_findings([comment], SELF), 2)
 
     def test_fail_with_error_and_warning_blocks_and_counts_both(self) -> None:
         body = self._review(

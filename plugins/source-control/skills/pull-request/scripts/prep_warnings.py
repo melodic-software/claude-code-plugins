@@ -18,11 +18,12 @@ staged, unstaged and untracked changes alike) and prints one line per finding:
     (`diff_risk.is_manifest_path`), which it compares base against head.
     The path rules are imported from diff_risk, never restated.
   corpus-trigger <path>: a changed path matches a whole-corpus CI trigger
-    (`.github/workflows/**`, `.github/actions/pr-require-checks/**`,
-    `.github/capabilities/pr-checks/**`, `scripts/plan-test-lanes.sh`,
-    `scripts/affected-tests*`, or Python/Node dependency pins). Keeping
-    whole-corpus triggers in standalone PRs avoids repeating full-corpus CI on
-    every review round of a broader refactor.
+    (`scripts/plan-test-lanes.sh`'s `whole`, `python_pin`, and `node_pin` case
+    arms: `.github/workflows/pr-require-checks.yml`,
+    `.github/actions/pr-require-checks/*/action.yml`,
+    `.github/capabilities/pr-checks/*`, and Python/Node dependency pins).
+    Keeping whole-corpus triggers in standalone PRs avoids repeating
+    full-corpus CI on every review round of a broader refactor.
   note: a configured denied-path set the merge cannot read, so it matches only
     the floor; or `floor-paths` rows the merge refuses, so only the built-in
     floor matches.
@@ -151,17 +152,18 @@ def protected_paths(
 
 
 CORPUS_TRIGGER_PATTERNS: tuple[tuple[str, str], ...] = (
-    (".github/workflows/**", "workflow definition triggers broad CI fan-out"),
     (
-        ".github/actions/pr-require-checks/**",
+        ".github/workflows/pr-require-checks.yml",
+        "pr-require-checks workflow triggers whole-corpus CI",
+    ),
+    (
+        ".github/actions/pr-require-checks/*/action.yml",
         "pr-require-checks action triggers whole-corpus CI",
     ),
     (
-        ".github/capabilities/pr-checks/**",
+        ".github/capabilities/pr-checks/*",
         "pr-checks capability triggers whole-corpus CI",
     ),
-    ("scripts/plan-test-lanes.sh", "lane planner triggers whole-corpus CI"),
-    ("scripts/affected-tests*", "affected-test selector triggers whole-corpus CI"),
     (".python-version", "Python version pin triggers the full Python corpus"),
     ("pyproject.toml", "Python project config triggers the full Python corpus"),
     ("uv.lock", "Python lockfile triggers the full Python corpus"),

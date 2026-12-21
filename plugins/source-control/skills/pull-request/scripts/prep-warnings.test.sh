@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/source-control/.claude-plugin/plugin.json
+# test-scope: plugins/source-control/.claude-plugin/plugin.json scripts/plan-test-lanes.sh
 
 set -uo pipefail
 
@@ -98,8 +98,7 @@ assert_silent "a branch touching neither prints nothing" "$out"
 
 branch corpus-trigger-workflow
 write .github/workflows/pr-require-checks.yml "name: PR Require Checks"
-write scripts/plan-test-lanes.sh "#!/usr/bin/env bash"
-write scripts/affected-tests.sh "#!/usr/bin/env bash"
+write .github/workflows/pr-scan-dependencies.yml "name: PR Scan Dependencies"
 write .github/actions/pr-require-checks/select-tests/action.yml "name: Select Tests"
 write .github/capabilities/pr-checks/check.ts "export {};"
 write .python-version "3.12"
@@ -107,13 +106,40 @@ write package.json '{"name":"repo"}'
 commit corpus-triggers
 out=$(run)
 assert_exit "corpus triggers still exit 0" 0 "$?"
-assert_contains "workflow edit emits corpus-trigger" "$out" "corpus-trigger .github/workflows/pr-require-checks.yml:"
-assert_contains "plan-test-lanes.sh emits corpus-trigger" "$out" "corpus-trigger scripts/plan-test-lanes.sh:"
-assert_contains "affected-tests.sh emits corpus-trigger" "$out" "corpus-trigger scripts/affected-tests.sh:"
+assert_contains "pr-require-checks workflow edit emits corpus-trigger" "$out" "corpus-trigger .github/workflows/pr-require-checks.yml:"
+assert_not_contains "unrelated workflow does not emit corpus-trigger" "$out" "corpus-trigger .github/workflows/pr-scan-dependencies.yml:"
 assert_contains "pr-require-checks action emits corpus-trigger" "$out" "corpus-trigger .github/actions/pr-require-checks/select-tests/action.yml:"
 assert_contains "pr-checks capability emits corpus-trigger" "$out" "corpus-trigger .github/capabilities/pr-checks/check.ts:"
 assert_contains ".python-version emits corpus-trigger" "$out" "corpus-trigger .python-version:"
 assert_contains "package.json emits corpus-trigger" "$out" "corpus-trigger package.json:"
+
+REPO_ROOT="$(cd "$SCRIPT_DIR/../../../../.." && pwd)"
+if [[ -f "$REPO_ROOT/scripts/plan-test-lanes.sh" ]]; then
+  parity_out=$(
+    babysit_python - "$SCRIPT_DIR/prep_warnings.py" "$REPO_ROOT/scripts/plan-test-lanes.sh" <<'PY'
+import importlib.util, re, sys
+spec = importlib.util.spec_from_file_location("prep_warnings", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+plan_text = open(sys.argv[2], encoding="utf-8").read()
+expected = set()
+for line in plan_text.splitlines():
+    m = re.match(r"^\s*([^#\n]+?)\)\s*(whole=1|python_pin=1|node_pin=1)\s*;;", line)
+    if m:
+        for pat in m.group(1).split("|"):
+            expected.add(pat.strip())
+    elif re.match(r"^\s*\.python-version\)\s*$", line):
+        expected.add(".python-version")
+actual = {pat for pat, _ in mod.CORPUS_TRIGGER_PATTERNS}
+if actual != expected:
+    print(f"MISMATCH actual={sorted(actual)} expected={sorted(expected)}")
+    sys.exit(1)
+print(f"OK {len(actual)}")
+PY
+  )
+  assert_exit "CORPUS_TRIGGER_PATTERNS matches scripts/plan-test-lanes.sh case arms" 0 "$?"
+  assert_contains "parity reports matching pattern count" "$parity_out" "OK 12"
+fi
 
 branch skill-add
 write plugins/p/skills/t/SKILL.md "# t"

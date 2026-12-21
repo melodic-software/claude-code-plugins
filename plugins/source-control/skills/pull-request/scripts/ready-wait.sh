@@ -131,7 +131,7 @@ wait_events() {
         "$2" && rc=0 && break
         ;;
       # https://github.com/cli/cli/blob/v2.107.0/pkg/cmd/event/client/client.go#L34 (ErrSubscriptionLimit since gh 2.105.0)
-      *"subscription limit may have been reached"* | *"Subscription limit exceeded"* | *"HTTP 422"*)
+      *"subscription limit may have been reached"* | *"Subscription limit exceeded"* | *"HTTP 422"*[Ss][Uu][Bb][Ss][Cc][Rr][Ii][Pp][Tt][Ii][Oo][Nn]* | *[Ss][Uu][Bb][Ss][Cc][Rr][Ii][Pp][Tt][Ii][Oo][Nn]*"HTTP 422"*)
         if ((limit_seen == 0)); then
           limit_seen=1
           prune_terminal_subscriptions

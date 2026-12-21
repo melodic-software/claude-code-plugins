@@ -59,11 +59,12 @@ not flag omitted files as `[warning]`. This overrides the generic omit-file-list
 
 ## Corpus-trigger bundling
 
-Keep whole-corpus CI triggers (`.github/workflows/**`, `.github/actions/pr-require-checks/**`,
-`.github/capabilities/pr-checks/**`, `scripts/plan-test-lanes.sh`, `scripts/affected-tests*`, and
-Python/Node dependency pins) in minimal standalone PRs rather than bundling them with multi-file
-refactors, so review rounds do not repeatedly pay full-corpus CI. Check before opening a PR with
-`bash scripts/plan-test-lanes.sh --base origin/main` or `prep-warnings.sh --base origin/main`.
+Keep whole-corpus CI triggers (`.github/workflows/pr-require-checks.yml`,
+`.github/actions/pr-require-checks/*/action.yml`, `.github/capabilities/pr-checks/*`, and
+Python/Node dependency pins in `scripts/plan-test-lanes.sh`) in minimal standalone PRs rather than
+bundling them with multi-file refactors, so review rounds do not repeatedly pay full-corpus CI.
+Check before opening a PR with `bash scripts/plan-test-lanes.sh --base origin/main` or
+`prep-warnings.sh --base origin/main`.
 
 ## Low-token PR watching
 

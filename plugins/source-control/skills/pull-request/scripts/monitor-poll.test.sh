@@ -254,6 +254,19 @@ assert_eq "bare HTTP 422 Subscription limit exceeded: reports EVENTS-LIMIT" \
   "EVENTS-LIMIT — gh rejected an event stream, possibly for the account's subscription limit; the watch polls every 0s" \
   "$(grep -E 'EVENTS-LIMIT|HTTP 422|free a slot' <<<"$out")"
 
+EV_422_OTHER="$TEST_TMPDIR/ev-422-other"
+mkdir -p "$EV_422_OTHER"
+out=$(
+  STUB_EV_MODE=422-other \
+    STUB_SUBS_LIST='[{"id":"sub_dead_2","resourceUrl":"https://github.com/acme/app/pull/2"}]' \
+    STUB_SUBS_GQL='{"data":{"s0":{"state":"MERGED"}}}' \
+    STUB_SUBS_DELETED="$EV_422_OTHER/deleted" \
+    run_poll --safety-interval 60
+)
+assert_exit "unrelated HTTP 422 Validation Failed: falls back and exits 0" 0 "$?"
+assert_not_contains "unrelated HTTP 422 Validation Failed: not reported as EVENTS-LIMIT" "$out" "EVENTS-LIMIT"
+assert_file_absent "unrelated HTTP 422 Validation Failed: does not prune subscriptions" "$EV_422_OTHER/deleted"
+
 EV_PRUNE="$TEST_TMPDIR/ev-prune"
 mkdir -p "$EV_PRUNE"
 out=$(

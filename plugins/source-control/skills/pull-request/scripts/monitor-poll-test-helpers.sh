@@ -101,6 +101,10 @@ if [[ "$1 $2" == "event listen" ]]; then
     echo "HTTP 422: Subscription limit exceeded" >&2
     exit 1
     ;;
+  422-other)
+    echo "HTTP 422: Validation Failed" >&2
+    exit 1
+    ;;
   limit-then-silent)
     n_att=$(cat "$STUB_EV_ATTEMPTS" 2>/dev/null || echo 0)
     n_att=$((n_att + 1))

@@ -216,8 +216,8 @@ rules:
   force-push, which [safety-unattended.md](safety-unattended.md) ("Never Do Automatically") and orchestration-workers.md's
   never-force-push invariant forbid; the final squash merge flattens interim history, so a merge
   commit here costs nothing the skill cares about. **Merge `origin/$DEFAULT_BRANCH` only when the
-  branch actually needs it** — merge conflicts (`mergeable == "CONFLICTING"`), a CI failure fixed on
-  the default branch (`--base-fixed-failure`), or strict up-to-date branch rules — never merely
+  branch actually needs it:** merge conflicts (`mergeable == "CONFLICTING"`), a CI failure fixed on
+  the default branch (`--base-fixed-failure`), or strict up-to-date branch rules. Never merge merely
   because `origin/$DEFAULT_BRANCH` moved ahead on unrelated files (unnecessary base merges restart
   full CI and review rounds). When an update is needed, run `git merge --no-edit "origin/$DEFAULT_BRANCH"`. A clean merge is
   `integrated`: `lane_push` by refspec (works from a detached HEAD too), fast-forward given the

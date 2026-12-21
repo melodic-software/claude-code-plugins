@@ -523,9 +523,16 @@ ev_split() {
 }
 
 ev_is_limit_line() {
-  [[ "$1" == *"subscription limit may have been reached"* ||
-    "$1" == *"Subscription limit exceeded"* ||
-    "$1" == *"HTTP 422"* ]]
+  case "$1" in
+    *"subscription limit may have been reached"* | *"Subscription limit exceeded"*) return 0 ;;
+    *"HTTP 422"*)
+      case "$1" in
+        *[Ss][Uu][Bb][Ss][Cc][Rr][Ii][Pp][Tt][Ii][Oo][Nn]*) return 0 ;;
+        *) return 1 ;;
+      esac
+      ;;
+    *) return 1 ;;
+  esac
 }
 
 ev_prune_terminal_subscriptions() {
