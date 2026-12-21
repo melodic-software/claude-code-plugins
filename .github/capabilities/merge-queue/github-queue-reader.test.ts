@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/merge-queue/github-queue-reader.ts .github/scripts/lib/github-client.mjs .github/capabilities/merge-queue/fixtures/pr-22430-queue-state.json .github/capabilities/merge-queue/fixtures/run-50079927212-jobs.json .github/capabilities/merge-queue/fixtures/commit-4c46c12-check-runs.json
+// test-scope: .github/capabilities/merge-queue/github-queue-reader.ts .github/scripts/lib/github-client.mjs .github/capabilities/merge-queue/fixtures/pr-22430-queue-state.json .github/capabilities/merge-queue/fixtures/pr-22779-queue-state-page-1.json .github/capabilities/merge-queue/fixtures/pr-22779-files-page-2.json .github/capabilities/merge-queue/fixtures/run-50079927212-jobs.json .github/capabilities/merge-queue/fixtures/commit-4c46c12-check-runs.json
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -42,6 +42,37 @@ const COMMIT_CHECK_RUNS_FIXTURE = JSON.parse(
     conclusion: string | null;
     details_url: string | null;
   }[];
+};
+
+const PR_22779_PAGE_1_FIXTURE = JSON.parse(
+  readFileSync(new URL("./fixtures/pr-22779-queue-state-page-1.json", import.meta.url), "utf8"),
+) as {
+  data: {
+    repository: {
+      pullRequest: {
+        number: number;
+        files: {
+          pageInfo: { hasNextPage: boolean; endCursor: string | null };
+          nodes: { path: string }[];
+        };
+      };
+    };
+  };
+};
+
+const PR_22779_PAGE_2_FIXTURE = JSON.parse(
+  readFileSync(new URL("./fixtures/pr-22779-files-page-2.json", import.meta.url), "utf8"),
+) as {
+  data: {
+    repository: {
+      pullRequest: {
+        files: {
+          pageInfo: { hasNextPage: boolean; endCursor: string | null };
+          nodes: { path: string }[];
+        };
+      };
+    };
+  };
 };
 
 const CAPTURED_PR = PR_QUEUE_STATE_FIXTURE.data.repository.pullRequest;
@@ -515,7 +546,7 @@ function makePrWithFilesPage(
   paths: readonly string[],
   pageInfo: { readonly hasNextPage: boolean; readonly endCursor: string | null },
 ): Record<string, unknown> {
-  const clone = structuredClone(PR_QUEUE_STATE_FIXTURE) as {
+  const clone = structuredClone(PR_22779_PAGE_1_FIXTURE) as {
     data: { repository: { pullRequest: Record<string, unknown> } };
   };
   clone.data.repository.pullRequest.files = {
@@ -525,8 +556,27 @@ function makePrWithFilesPage(
   return clone;
 }
 
-test("readPullRequestQueueState paginates remaining PR files across multiple pages", async () => {
-  const allPaths = Array.from({ length: 167 }, (_, i) => `plugins/pkg/file-${i}.ts`);
+function makeFollowUpFilesPage(
+  paths: readonly string[],
+  pageInfo: { readonly hasNextPage: boolean; readonly endCursor: string | null },
+): Record<string, unknown> {
+  const clone = structuredClone(PR_22779_PAGE_2_FIXTURE) as {
+    data: { repository: { pullRequest: { files: Record<string, unknown> } } };
+  };
+  clone.data.repository.pullRequest.files = {
+    pageInfo,
+    nodes: paths.map((path) => ({ path })),
+  };
+  return clone;
+}
+
+test("readPullRequestQueueState paginates live captured 167-file PR #22779 across two GraphQL pages", async () => {
+  const capturedPage1 = PR_22779_PAGE_1_FIXTURE.data.repository.pullRequest;
+  const capturedPage2 = PR_22779_PAGE_2_FIXTURE.data.repository.pullRequest.files;
+  const expectedPaths = [
+    ...capturedPage1.files.nodes.map((node) => node.path),
+    ...capturedPage2.nodes.map((node) => node.path),
+  ];
   const calls: { query: string; variables: Record<string, unknown> }[] = [];
 
   const reader = createGitHubQueueReader({
@@ -538,33 +588,20 @@ test("readPullRequestQueueState paginates remaining PR files across multiple pag
       calls.push({ query, variables });
 
       if (calls.length === 1) {
-        return makePrWithFilesPage(allPaths.slice(0, 100), {
-          hasNextPage: true,
-          endCursor: "files-cursor-100",
-        });
+        return structuredClone(PR_22779_PAGE_1_FIXTURE);
       }
-      assert.equal(variables.after, "files-cursor-100");
-      assert.equal(variables.number, CAPTURED_PR.number);
-      return {
-        data: {
-          repository: {
-            pullRequest: {
-              files: {
-                pageInfo: { hasNextPage: false, endCursor: "files-cursor-167" },
-                nodes: allPaths.slice(100).map((path) => ({ path })),
-              },
-            },
-          },
-        },
-      };
+      assert.equal(variables.after, capturedPage1.files.pageInfo.endCursor);
+      assert.equal(variables.number, capturedPage1.number);
+      return structuredClone(PR_22779_PAGE_2_FIXTURE);
     },
   });
 
-  const pr = await reader.readPullRequestQueueState(CAPTURED_PR.number);
+  const pr = await reader.readPullRequestQueueState(capturedPage1.number);
   assert.ok(pr);
   assert.equal(calls.length, 2);
+  assert.equal(pr.number, 22779);
   assert.equal(pr.files.length, 167);
-  assert.deepEqual(pr.files, allPaths);
+  assert.deepEqual(pr.files, expectedPaths);
   assert.equal(pr.filesTruncated, false);
   for (const call of calls) {
     assert.doesNotThrow(() => parseGraphQL(call.query));
@@ -582,7 +619,7 @@ test("readPullRequestQueueState fails closed with filesTruncated on missing curs
       return makePrWithFilesPage(["a.ts", "b.ts"], { hasNextPage: true, endCursor: null });
     },
   });
-  const missingCursorPr = await missingCursorReader.readPullRequestQueueState(CAPTURED_PR.number);
+  const missingCursorPr = await missingCursorReader.readPullRequestQueueState(22779);
   assert.ok(missingCursorPr);
   assert.equal(missingCursorCalls, 1);
   assert.deepEqual(missingCursorPr.files, ["a.ts", "b.ts"]);
@@ -596,24 +633,16 @@ test("readPullRequestQueueState fails closed with filesTruncated on missing curs
       if (cycleCalls === 1) {
         return makePrWithFilesPage(["page-1.ts"], {
           hasNextPage: true,
-          endCursor: "stuck-cursor",
+          endCursor: "MTAw",
         });
       }
-      return {
-        data: {
-          repository: {
-            pullRequest: {
-              files: {
-                pageInfo: { hasNextPage: true, endCursor: "stuck-cursor" },
-                nodes: [{ path: `page-${cycleCalls}.ts` }],
-              },
-            },
-          },
-        },
-      };
+      return makeFollowUpFilesPage([`page-${cycleCalls}.ts`], {
+        hasNextPage: true,
+        endCursor: "MTAw",
+      });
     },
   });
-  const cyclePr = await cycleReader.readPullRequestQueueState(CAPTURED_PR.number);
+  const cyclePr = await cycleReader.readPullRequestQueueState(22779);
   assert.ok(cyclePr);
   assert.equal(cycleCalls, 2);
   assert.deepEqual(cyclePr.files, ["page-1.ts", "page-2.ts"]);
@@ -627,21 +656,13 @@ test("readPullRequestQueueState fails closed with filesTruncated on missing curs
       if (capCalls === 1) {
         return makePrWithFilesPage(["cap-1.ts"], { hasNextPage: true, endCursor: "cap-cursor-1" });
       }
-      return {
-        data: {
-          repository: {
-            pullRequest: {
-              files: {
-                pageInfo: { hasNextPage: true, endCursor: `cap-cursor-${capCalls}` },
-                nodes: [{ path: `cap-${capCalls}.ts` }],
-              },
-            },
-          },
-        },
-      };
+      return makeFollowUpFilesPage([`cap-${capCalls}.ts`], {
+        hasNextPage: true,
+        endCursor: `cap-cursor-${capCalls}`,
+      });
     },
   });
-  const capPr = await capReader.readPullRequestQueueState(CAPTURED_PR.number);
+  const capPr = await capReader.readPullRequestQueueState(22779);
   assert.ok(capPr);
   assert.equal(capCalls, 30);
   assert.equal(capPr.files.length, 30);

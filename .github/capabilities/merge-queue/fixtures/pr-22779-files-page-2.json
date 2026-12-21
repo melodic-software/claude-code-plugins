@@ -1,0 +1,217 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "files": {
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "MTY3"
+          },
+          "nodes": [
+            {
+              "path": "plugins/corrections/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/coupling/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/debugging/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/desktop-notification/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/discipline/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/discovery/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/disk-hygiene/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/display-redaction/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/docs-hygiene/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/docs-naming/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/domain-driven-design/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/education/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/engineering-guidance/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/eol-normalizer/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/evals/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/explainer-video/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/external-agents/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/firecrawl/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/formal-verification/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/gaming/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/go-format/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/guardrails/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/harness-config/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/harness-memory/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/harness-ops/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/instruction-placement/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/javascript-format/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/kindle-dedrm/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/knowledge/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/machine-health/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/markdown-format/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/mcp-tools/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/miro/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/multi-agent/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/performance/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/pixel-art/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/planning/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/playbooks/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/playwright/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/plugin-diagnostics/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/plugin-profiles/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/plugin-quality/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/powershell-format/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/prototype/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/python-format/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/rate-limits/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/repo-fleet-hygiene/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/repo-hygiene/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/retro-audio/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/review/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/session-flow/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/skill-quality/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/songwriting/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/source-control/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/speech/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/spelling/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/sql-server/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/testing-hooks/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/testing/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/toolchain/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/user-experience/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/user-interface/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/verification/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/visualization/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/wizard/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/work-items/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/x/lib/prerequisites.mjs"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
