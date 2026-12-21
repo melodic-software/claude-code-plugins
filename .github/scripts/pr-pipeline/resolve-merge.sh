@@ -300,19 +300,27 @@ resolve_latest_pipeline_verdict() {
 # shellcheck disable=SC2310 # the non-zero return IS the handled case
 maybe_rerun_ci_status() {
   local target_repo="$1" target_run_id="$2" target_attempt="$3"
-  local prc_jobs prc_jobs_rc only_ci_status rerun_rc
-  [[ "$target_run_id" =~ ^[1-9][0-9]*$ && "$target_attempt" -lt 3 ]] || return 1
+  local prc_jobs prc_jobs_rc job_class rerun_rc
+  [[ "$target_run_id" =~ ^[1-9][0-9]*$ ]] || return 1
   prc_jobs_rc=0
   prc_jobs="$(gh api "repos/$target_repo/actions/runs/$target_run_id/attempts/$target_attempt/jobs?per_page=100" 2>/dev/null)" || prc_jobs_rc=$?
   [[ "$prc_jobs_rc" -eq 0 && -n "$prc_jobs" ]] || prc_jobs='{}'
   # shellcheck disable=SC2016
-  only_ci_status="$(jq -r '
+  job_class="$(jq -r '
     (.total_count // 999) as $total
     | (.jobs // []) as $jobs
     | [$jobs[] | select(.status != "completed" or (.conclusion != "success" and .conclusion != "skipped"))] as $failed
-    | ($total <= 100 and ($failed | length) > 0 and all($failed[]; .name == "CI Status"))
+    | ($total <= 100 and ($failed | length) > 0 and all($failed[]; .name == "CI Status")) as $only_ci
+    | any($jobs[]; .name != "CI Status" and .conclusion != "skipped") as $has_non_skipped_lane
+    | any($jobs[]; .name != "CI Status" and .conclusion == "success") as $has_passing_lane
+    | if $only_ci and $has_passing_lane then "eligible"
+      elif $only_ci and ($has_non_skipped_lane | not) then "contract-only"
+      else "ineligible" end
   ' <<<"$prc_jobs")" || return 1
-  [[ "$only_ci_status" == "true" ]] || return 1
+  if [[ "$job_class" == "contract-only" ]]; then
+    return 2
+  fi
+  [[ "$job_class" == "eligible" && "$target_attempt" -lt 3 ]] || return 1
   rerun_rc=0
   gh api -X POST "repos/$target_repo/actions/runs/$target_run_id/rerun-failed-jobs" >/dev/null 2>&1 || rerun_rc=$?
   if [[ "$rerun_rc" -eq 0 ]]; then
@@ -321,6 +329,42 @@ maybe_rerun_ci_status() {
   fi
   echo "::warning::Could not trigger rerun-failed-jobs on PR Require Checks run $target_run_id."
   return 1
+}
+
+reconcile_ci_status_rerun() {
+  local target_repo="$1" target_sha="$2" target_pr="$3"
+  local prc_candidates candidate prc_run_id prc_status prc_conclusion prc_attempt checked=0 rc=0
+  # shellcheck disable=SC2016
+  prc_candidates="$(gh api "repos/$target_repo/actions/workflows/pr-require-checks.yml/runs?head_sha=$target_sha&event=pull_request&per_page=20" |
+    jq -c --arg sha "$target_sha" --arg repo "$target_repo" --argjson pr "$target_pr" '
+      [.workflow_runs // [] | .[] | select(
+        .path == ".github/workflows/pr-require-checks.yml"
+        and .head_sha == $sha
+        and .head_repository.full_name == $repo
+        and (((.pull_requests // []) | length == 0) or any(.pull_requests // [] | .[]; .number == $pr))
+      )] | sort_by(.id) | reverse | .[]')"
+  while IFS= read -r candidate; do
+    [[ -n "$candidate" ]] || continue
+    checked=$((checked + 1))
+    ((checked <= 5)) || break
+    prc_run_id="$(jq -r '.id // empty' <<<"$candidate")"
+    prc_status="$(jq -r '.status // ""' <<<"$candidate")"
+    prc_conclusion="$(jq -r '.conclusion // ""' <<<"$candidate")"
+    prc_attempt="$(jq -r '.run_attempt // 1' <<<"$candidate")"
+    [[ "$prc_run_id" =~ ^[1-9][0-9]*$ ]] || continue
+    if [[ "$prc_status" == "completed" && "$prc_conclusion" == "success" ]]; then
+      break
+    fi
+    if [[ "$prc_status" != "completed" || "$prc_conclusion" != "failure" ]]; then
+      continue
+    fi
+    rc=0
+    # shellcheck disable=SC2310 # return code distinguishes rerun, ineligible full run, and contract-only skip
+    maybe_rerun_ci_status "$target_repo" "$prc_run_id" "$prc_attempt" || rc=$?
+    if [[ "$rc" -ne 2 ]]; then
+      break
+    fi
+  done <<<"$prc_candidates"
 }
 
 if [[ "$event" == "pull_request_target" ]]; then
@@ -359,7 +403,7 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
     and .event == "pull_request"
     and .status == "completed"
     and .conclusion == "failure"
-    and any(.pull_requests // [] | .[]; .number == $pr)
+    and (((.pull_requests // []) | length == 0) or any(.pull_requests // [] | .[]; .number == $pr))
   '
   checks_run="$(gh api "repos/$repo/actions/runs/$wr_run_id" |
     jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" "select($CHECKS_FAIL_FILTER) // {}")"
@@ -387,7 +431,7 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
     and .event == "pull_request"
     and .status == "completed"
     and .conclusion == "success"
-    and any(.pull_requests // [] | .[]; .number == $pr)
+    and (((.pull_requests // []) | length == 0) or any(.pull_requests // [] | .[]; .number == $pr))
   '
   checks_run="$(gh api "repos/$repo/actions/runs/$wr_run_id" |
     jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" "select($CHECKS_RUN_FILTER) // {}")"
@@ -482,24 +526,8 @@ fi
 verify_hold="true"
 if [[ "$pipeline_outcome" == "pass" ]]; then
   verify_hold="false"
-  if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/on-pull-request-review.yml" ]]; then
-    # shellcheck disable=SC2016
-    prc_run="$(gh api "repos/$repo/actions/workflows/pr-require-checks.yml/runs?head_sha=$head_sha&event=pull_request&per_page=10" |
-      jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" '
-        [.workflow_runs // [] | .[] | select(
-          .path == ".github/workflows/pr-require-checks.yml"
-          and .head_sha == $sha
-          and .head_repository.full_name == $repo
-          and any(.pull_requests // [] | .[]; .number == $pr)
-        )] | sort_by(.id) | last // {}')"
-    prc_run_id="$(jq -r '.id // empty' <<<"$prc_run")"
-    prc_status="$(jq -r '.status // ""' <<<"$prc_run")"
-    prc_conclusion="$(jq -r '.conclusion // ""' <<<"$prc_run")"
-    prc_attempt="$(jq -r '.run_attempt // 1' <<<"$prc_run")"
-    if [[ "$prc_run_id" =~ ^[1-9][0-9]*$ && "$prc_status" == "completed" && "$prc_conclusion" == "failure" && "$prc_attempt" -lt 3 ]]; then
-      # shellcheck disable=SC2310 # a rerun that did not start never changes the merge decision
-      maybe_rerun_ci_status "$repo" "$prc_run_id" "$prc_attempt" || true
-    fi
+  if [[ "$event" == "workflow_dispatch" || ("$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/on-pull-request-review.yml") ]]; then
+    reconcile_ci_status_rerun "$repo" "$head_sha" "$pr_number"
   fi
 fi
 
