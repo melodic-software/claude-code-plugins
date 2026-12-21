@@ -30,7 +30,8 @@ project's own control skill, and map is the only writer of that control skill.
 Drive looks for a project skill named `control-<app>`, then a plugin skill named
 `<plugin>:control-<app>`, and reads either from disk without invoking it. With none, it uses the
 bundled `run` skill when that skill resolves, else a project-type recipe. Its report says which.
-[`reference/control-skill.md`](reference/control-skill.md) defines the shape of a
+[`reference/control-skill.md`](reference/control-skill.md) and
+[`reference/control-skill-driver.md`](reference/control-skill-driver.md) define the shape of a
 control skill, [`reference/evidence.md`](skills/drive/reference/evidence.md) the run directory and
 report, [`reference/pid-binding.md`](skills/drive/reference/pid-binding.md) how a capture binds to
 the launched process, and [`reference/project-types.md`](skills/drive/reference/project-types.md) the fallbacks.
