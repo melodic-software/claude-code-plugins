@@ -3,6 +3,13 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [22.2.2] - 2026-12-21
+
+### Changed
+
+- Set `WIT_WRITE_SPACING_S=0` in `create-item.test.sh` (`run_create`) to eliminate redundant stub sleeps, and add regression tests for `wit_write_pause`'s default `1`s spacing in `common.test.sh`.
+- Extract `morning-brief-test-lib.sh` and split `morning-brief.test.sh` into three balanced suites (`morning-brief-{a,b,c}.test.sh`) with explicit `# test-scope:` fixture headers.
+
 ## [22.2.1] - 2026-12-21
 
 ### Changed
