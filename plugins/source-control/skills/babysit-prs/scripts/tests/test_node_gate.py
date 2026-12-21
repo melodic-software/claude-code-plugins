@@ -5,6 +5,7 @@ import os
 import pathlib
 import shutil
 import unittest
+from typing import ClassVar
 from unittest import mock
 
 from tests.node_gate import needs_node
@@ -33,7 +34,7 @@ def run(case):
 class NeedsNode(unittest.TestCase):
     def gated(self, node, env):
         class Sample(unittest.TestCase):
-            ran = []
+            ran: ClassVar[list[str]] = []
 
             @classmethod
             def setUpClass(cls):

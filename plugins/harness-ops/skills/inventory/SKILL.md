@@ -136,7 +136,7 @@ Never merge sections into one list (different namespacing, updates, and removal 
 
 ## Extraction, upstream claims & drift check
 
-- Binary read is read-only (never executes CLI); extraction details & maintenance table: [reference/extraction.md](reference/extraction.md) (bump `VALIDATED_AGAINST` after revalidation).
+- Binary read is read-only (never executes CLI); extraction details: [reference/extraction.md](reference/extraction.md); plugins, parser, integrity, docs cross-check, maintenance: [reference/extraction-verification.md](reference/extraction-verification.md) (bump `VALIDATED_AGAINST` after revalidation).
 - Before upstream claims, read [`${CLAUDE_SKILL_DIR}/reference/verify-upstream-claim.md`](reference/verify-upstream-claim.md) (`<plugin-root>` = `${CLAUDE_PLUGIN_ROOT}`).
 - Scheduled drift check (`0` ok, `1` broken, `3` degraded, `2` usage):
 
