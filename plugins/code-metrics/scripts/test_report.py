@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import ClassVar
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -2031,6 +2031,24 @@ class AnchorTests(unittest.TestCase):
     def test_an_unknown_kind_is_a_usage_error(self) -> None:
         result = run("anchor", "--root", "/r", "--kind", "scan", stdin="{}")
         self.assertEqual(result.returncode, 2)
+
+    def test_windows_relpath_compares_components_case_insensitively(self) -> None:
+        spec = importlib.util.spec_from_file_location(
+            "pathglob_case_test", SCRIPT_DIR / "pathglob.py"
+        )
+        assert spec is not None and spec.loader is not None
+        pathglob = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pathglob)
+        self.assertEqual(
+            pathglob._relpath(
+                PureWindowsPath("C:/repo/src/a.py"), PureWindowsPath("C:/Repo")
+            ),
+            "src/a.py",
+        )
+        self.assertEqual(
+            pathglob._relpath(PurePosixPath("/repo/src/a.py"), PurePosixPath("/Repo")),
+            "../repo/src/a.py",
+        )
 
 
 if __name__ == "__main__":

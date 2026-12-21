@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import pathlib
 import posixpath
 import re
@@ -59,8 +60,10 @@ def _normalize(path: str) -> str:
     return path
 
 
-def _norm_abs_parts(path: pathlib.Path) -> tuple[str, list[str]]:
-    abs_path = path if path.is_absolute() else pathlib.Path.cwd() / path
+def _norm_abs_parts(path: pathlib.PurePath) -> tuple[str, list[str]]:
+    abs_path: pathlib.PurePath = (
+        path if path.is_absolute() else pathlib.Path.cwd() / path
+    )
     parts: list[str] = []
     for part in abs_path.parts[1:]:
         if part in ("", "."):
@@ -73,18 +76,27 @@ def _norm_abs_parts(path: pathlib.Path) -> tuple[str, list[str]]:
     return abs_path.anchor, parts
 
 
-def _relpath(target: pathlib.Path, start: pathlib.Path) -> str:
+def _relpath(target: pathlib.PurePath, start: pathlib.PurePath) -> str:
     target_anchor, target_parts = _norm_abs_parts(target)
     start_anchor, start_parts = _norm_abs_parts(start)
     if target_anchor.lower() != start_anchor.lower():
         raise ValueError(
             f"path is on mount {target_anchor!r}, start on {start_anchor!r}"
         )
+    fold = (
+        os.name == "nt"
+        or isinstance(target, pathlib.PureWindowsPath)
+        or isinstance(start, pathlib.PureWindowsPath)
+    )
     common = 0
     while (
         common < len(target_parts)
         and common < len(start_parts)
-        and target_parts[common] == start_parts[common]
+        and (
+            target_parts[common].lower() == start_parts[common].lower()
+            if fold
+            else target_parts[common] == start_parts[common]
+        )
     ):
         common += 1
     rel_parts = [".."] * (len(start_parts) - common) + target_parts[common:]
@@ -215,7 +227,7 @@ def _run_batch_exclude(
             kept.append(cwd_rel)
     rows = [
         {"pattern": pattern, "files": count}
-        for (pattern, _), count in zip(compiled, counts, strict=True)
+        for (pattern, _), count in zip(compiled, counts)  # noqa: B905  # Python 3.9 minimum (MIN_PYTHON)
         if count > 0
     ]
     try:

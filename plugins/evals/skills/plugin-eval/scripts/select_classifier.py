@@ -1,10 +1,13 @@
 """Diff-entry classification and case-selection state for select-cases.py."""
 
+from __future__ import annotations
+
 import collections
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
-CutGroups = list[tuple[str, frozenset[str]]] | None
+if TYPE_CHECKING:
+    CutGroups = list[tuple[str, frozenset[str]]] | None
 
 
 class SelectionDeps(NamedTuple):

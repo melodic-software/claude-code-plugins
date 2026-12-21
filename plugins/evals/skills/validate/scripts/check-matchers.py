@@ -38,6 +38,8 @@ eval dir missing.
 Python 3.8+, standard library only.
 """
 
+from __future__ import annotations
+
 import argparse
 import importlib.util
 import json
@@ -45,8 +47,8 @@ import os
 import re
 import shutil
 import sys
-from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, NamedTuple
 
 HERE = Path(__file__).resolve().parent
 FRAGMENTS = str((HERE / ".." / ".." / ".." / "matchers").resolve())
@@ -134,19 +136,17 @@ def fragment_problem(name, fragment):
     return None
 
 
-@dataclass(frozen=True)
-class GraderSamples:
+class GraderSamples(NamedTuple):
     name: str
-    options: dict
-    data: dict
+    options: dict[str, Any]
+    data: dict[str, Any]
 
 
-@dataclass(frozen=True)
-class CheckState:
-    fragments: dict
+class CheckState(NamedTuple):
+    fragments: dict[str, Any]
     write: bool
-    findings: list
-    jobs: list
+    findings: list[Any]
+    jobs: list[Any]
 
 
 def grade_python(case, path, grader: GraderSamples, findings):

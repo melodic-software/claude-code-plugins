@@ -203,7 +203,7 @@ def _strip_case_yaml(text):
     if all(paid):
         cuts = [(header, items[-1][1])]
     else:
-        cuts = [item for item, is_paid in zip(items, paid, strict=True) if is_paid]
+        cuts = [item for item, is_paid in zip(items, paid) if is_paid]  # noqa: B905  # Python 3.8 minimum
 
     stripped = "\n".join(
         line
@@ -221,7 +221,9 @@ def _strip_case_yaml(text):
 
     expected = dict(before)
     remaining_graders = [
-        g for g, is_paid in zip(graders, paid, strict=True) if not is_paid
+        g
+        for g, is_paid in zip(graders, paid)  # noqa: B905  # Python 3.8 minimum
+        if not is_paid
     ]
     if remaining_graders:
         expected["graders"] = remaining_graders
@@ -230,7 +232,7 @@ def _strip_case_yaml(text):
     if after != expected:
         raise ValueError("the cut changed more than the paid graders")
 
-    for grader, is_paid in zip(graders, paid, strict=True):
+    for grader, is_paid in zip(graders, paid):  # noqa: B905  # Python 3.8 minimum
         if not is_paid:
             continue
         gname = grader.get("name") if isinstance(grader, dict) else None

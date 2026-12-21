@@ -109,15 +109,16 @@ Exit codes:
 Python 3.8+, standard library only, like validate-cases.py.
 """
 
+from __future__ import annotations
+
 import argparse
 import contextlib
 import json
 import re
 import shutil
 import sys
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 MIN_PYTHON = (3, 8)
 
@@ -482,12 +483,11 @@ def command_samples(command, ran):
     )
 
 
-@dataclass(frozen=True)
-class SkillContext:
+class SkillContext(NamedTuple):
     plugin: str
     skill: str
-    tools: tuple = ALLOWED_TOOLS
-    skills: frozenset = frozenset()
+    tools: tuple[Any, ...] = ALLOWED_TOOLS
+    skills: frozenset[str] = frozenset()
 
 
 def _match_command_grader(

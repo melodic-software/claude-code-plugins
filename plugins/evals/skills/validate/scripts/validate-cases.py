@@ -178,6 +178,8 @@ Python 3.8+, standard library only: these scripts run from a consumer checkout
 where no third-party package is provisioned.
 """
 
+from __future__ import annotations
+
 import argparse
 import importlib.util
 import json
@@ -186,10 +188,9 @@ import re
 import shutil
 import subprocess
 import sys
-from dataclasses import dataclass
 from glob import escape as glob_escape
 from pathlib import Path, PurePath
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 
 MIN_PYTHON = (3, 8)
 
@@ -1148,8 +1149,7 @@ def sibling_plugins(eval_dir: str) -> list[str]:
     return sorted(found)
 
 
-@dataclass(frozen=True)
-class SuiteContext:
+class SuiteContext(NamedTuple):
     eval_dir: str
     containment: str | None
     references: str | None
@@ -1157,16 +1157,14 @@ class SuiteContext:
     js_jobs: list[Any]
 
 
-@dataclass(frozen=True)
-class CasePromptData:
+class CasePromptData(NamedTuple):
     prompt: str
     prompt_file: str
     tags: Any
     tag_sources: list[Any]
 
 
-@dataclass(frozen=True)
-class RegexField:
+class RegexField(NamedTuple):
     name: str
     field: str
     pattern: Any
@@ -1807,7 +1805,8 @@ def run_node_probe(jobs, engine="node"):
     if not isinstance(results, list) or len(results) != len(jobs):
         return None, "unexpected output"
     if not all(
-        _probe_result_ok(job, result) for job, result in zip(jobs, results, strict=True)
+        _probe_result_ok(job, result)
+        for job, result in zip(jobs, results)  # noqa: B905  # Python 3.8 minimum (MIN_PYTHON)
     ):
         return None, "unexpected output"
     return results, None
@@ -1928,7 +1927,7 @@ def js_passed(job, seen):
 
 
 def judge_js_jobs(jobs, results, findings):
-    for job, result in zip(jobs, results, strict=True):
+    for job, result in zip(jobs, results):  # noqa: B905  # Python 3.8 minimum (MIN_PYTHON)
         case, name = job["case"], job["name"]
         if "error" in result:
             findings.append(
@@ -1942,8 +1941,8 @@ def judge_js_jobs(jobs, results, findings):
                 )
             )
             continue
-        for (key, number, item, _), seen in zip(
-            job["entries"], result["answers"], strict=True
+        for (key, number, item, _), seen in zip(  # noqa: B905  # Python 3.8 minimum (MIN_PYTHON)
+            job["entries"], result["answers"]
         ):
             if js_passed(job, seen) == (key == "pass"):
                 continue
@@ -2313,16 +2312,21 @@ def check_samples(case, graders, samples, findings):
         )
 
 
-@dataclass
 class _CaseState:
-    fields: dict[str, Any]
-    identity: dict[str, Any]
-    tag_sources: list[Any]
-    tags: Any = None
-    prompt: str = ""
-    yaml_data: Any = None
-    prompt_fm: Any = None
-    unread: bool = False
+    def __init__(
+        self,
+        fields: dict[str, Any],
+        identity: dict[str, Any],
+        tag_sources: list[Any],
+    ) -> None:
+        self.fields = fields
+        self.identity = identity
+        self.tag_sources = tag_sources
+        self.tags: Any = None
+        self.prompt = ""
+        self.yaml_data: Any = None
+        self.prompt_fm: Any = None
+        self.unread = False
 
 
 def _load_case_yaml(
