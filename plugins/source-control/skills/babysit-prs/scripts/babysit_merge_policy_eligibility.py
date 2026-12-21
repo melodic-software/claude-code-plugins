@@ -8,8 +8,8 @@ from functools import partial
 from typing import Any
 
 import babysit_dependabot as dependabot
+import babysit_merge_holds_cli as _cli
 import babysit_merge_policy_cost as _cost
-import babysit_merge_policy_diff as _diff
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_issue_status as _issue_status
 import babysit_merge_policy_types as _types
@@ -143,7 +143,7 @@ def refs_issue(body: Any) -> tuple[int | None, str | None]:
     """(the issue number, None) when the visible `Refs:` lines of a pull
     request body name one issue, each as a plain `Refs: #<n>`, else (None,
     the refusal) (merge-holds.mjs `refsNumbers`)."""
-    numbers = _diff.merge_holds_eval("refs-numbers", {"body": body})
+    numbers = _cli.merge_holds_eval("refs-numbers", {"body": body})
     if numbers is None:
         return None, REFS_NOT_PLAIN
     if not numbers:

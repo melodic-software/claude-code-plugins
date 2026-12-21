@@ -19,6 +19,7 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_gh_transport as gh_transport
+import babysit_merge_holds_cli as merge_holds_cli
 import babysit_merge_policy as policy
 import babysit_merge_policy_files as policy_files
 import babysit_merge_policy_gh as policy_gh
@@ -1006,6 +1007,47 @@ class CostDecision(unittest.TestCase):
             )
         self.assertIsNone(decision)
         graphql.assert_not_called()
+
+    def test_merge_holds_eval_policy_read_error_fails_closed(self) -> None:
+        real_eval = merge_holds_cli.merge_holds_eval
+        for failing_op in (
+            "decision-links",
+            "decision-comment-shape",
+            "pick-decision",
+            "decision-gaps",
+        ):
+            seen: list[str] = []
+
+            def fail_on(
+                op: str,
+                payload: Any,
+                target: str = failing_op,
+                ops: list[str] = seen,
+            ) -> Any:
+                ops.append(op)
+                if op == target:
+                    raise policy.PolicyReadError(f"{op} failed")
+                return real_eval(op, payload)
+
+            with (
+                self.subTest(failing_op=failing_op),
+                mock.patch.object(
+                    merge_holds_cli, "merge_holds_eval", side_effect=fail_on
+                ),
+                mock.patch.object(policy_gh, "_get", return_value=(200, _comment())),
+                mock.patch.object(
+                    policy_gh, "_graphql", return_value={"node": {"lastEditedAt": None}}
+                ),
+            ):
+                decision = policy.cost_decision(
+                    REPO,
+                    PULL | {"body": LINK},
+                    40,
+                    permission=lambda _login: "admin",
+                    agent_identity=IDENTITY,
+                )
+                self.assertIsNone(decision)
+                self.assertIn(failing_op, seen)
 
 
 class PulumiDirs(unittest.TestCase):

@@ -6,6 +6,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+import babysit_merge_holds_cli as _cli
 import babysit_merge_policy_carry as _carry
 import babysit_merge_policy_diff as _diff
 import babysit_merge_policy_gh as _gh
@@ -22,7 +23,7 @@ def lifts_of(
 ) -> list[tuple[str, str, str | None]]:
     """Each trusted person's standing approval, as (login, sha, dismissal)
     (merge-holds.mjs `liftsOf`)."""
-    rows = _diff.merge_holds_eval(
+    rows = _cli.merge_holds_eval(
         "lifts-of",
         {
             "reviews": list(reviews),

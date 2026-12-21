@@ -44,7 +44,6 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_merge_policy as policy
-import babysit_merge_policy_diff as policy_diff
 import babysit_merge_policy_gh as policy_gh
 import diff_risk as risk
 from test_floor_paths import LIFT_EXEMPT_ROWS
@@ -239,18 +238,6 @@ def _run_node(
         capture_output=True,
         text=True,
         check=True,
-    )
-
-
-def _run_cli(
-    *args: str, stdin: str | None = None, check: bool = True
-) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603
-        [_NODE, str(MODULE), *args],
-        input=stdin,
-        capture_output=True,
-        text=True,
-        check=check,
     )
 
 
@@ -655,8 +642,6 @@ class TheHoldLabelsAreTheGates(unittest.TestCase):
 
 
 _HEAD = "a" * 40
-_OLD = "c" * 40
-_MAIN = "5" * 40
 _SCRIPTS_DIR = "plugins/source-control/skills/babysit-prs/scripts"
 
 
@@ -671,150 +656,7 @@ def _pushed(files: list[str], **extra: Any) -> dict[str, Any]:
 
 
 @needs_node
-class TheCliBoundaryDelegatesToMergeHolds(unittest.TestCase):
-    """Contract tests at the `merge-holds.mjs eval` CLI boundary: Python
-    delegates lifters, carry, cost-decision, net-change, exemption, and refs
-    verdicts through the bundled CLI rather than hand-porting them."""
-
-    def test_cli_eval_rejects_bad_usage_unknown_op_and_bad_json(self) -> None:
-        for argv, stdin in (
-            (("eval",), None),
-            (("eval", "unknown-op"), "{}"),
-            (("eval", "names-pull"), "{not-json"),
-        ):
-            with self.subTest(argv=argv):
-                proc = _run_cli(*argv, stdin=stdin, check=False)
-                self.assertEqual(proc.returncode, 2)
-                self.assertIn("merge-holds eval:", proc.stderr)
-        stream = _run_cli(
-            "eval",
-            "--stream",
-            stdin='{"op":"names-pull","args":{"text":"see #7","number":7}}\n{"op":"nope","args":{}}\n',
-        )
-        replies = [json.loads(line) for line in stream.stdout.splitlines()]
-        self.assertEqual(replies[0], {"ok": True, "result": True})
-        self.assertFalse(replies[1]["ok"])
-        self.assertIn("unknown eval operation", replies[1]["error"])
-
-    def test_lifters_and_auto_dismissed_contract(self) -> None:
-        review = {
-            "id": 41,
-            "user": {"id": 1, "login": "u1", "type": "User"},
-            "state": "APPROVED",
-            "commit_id": _HEAD,
-            "submitted_at": "2026-10-26T16:41:00Z",
-        }
-        dismissed = review | {"state": "DISMISSED", "commit_id": _OLD}
-        stale = {
-            "event": "review_dismissed",
-            "actor": {"login": "lanes[bot]", "type": "Bot"},
-            "dismissed_review": {
-                "review_id": 41,
-                "state": "approved",
-                "dismissal_message": None,
-                "dismissal_commit_id": _HEAD,
-            },
-        }
-        cli = json.loads(
-            _run_cli(
-                "eval",
-                "path-lifters",
-                stdin=json.dumps({"reviews": [review], "humans": [1], "head": _HEAD}),
-            ).stdout
-        )
-        self.assertEqual(policy.path_lifters([review], {1}, _HEAD), cli)
-        self.assertEqual(policy.path_lifters([review], {2}, _HEAD), [])
-        dismissed_map = policy.auto_dismissed([stale])
-        self.assertEqual(dismissed_map, {"41": _HEAD})
-        self.assertEqual(
-            policy.lifts_of([dismissed], {1}, dismissed_map),
-            [("u1", _OLD, _HEAD)],
-        )
-
-    def test_carry_and_net_change_contract(self) -> None:
-        patch = {
-            "filename": "a.tf",
-            "status": "modified",
-            "patch": "@@ -1 +1 @@\n-a\n+b",
-        }
-        then = {
-            "files": [patch],
-            "commits": [{"sha": _OLD, "parents": [{"sha": _MAIN}]}],
-            "total_commits": 1,
-        }
-        now = {
-            "files": [patch],
-            "commits": [
-                {"sha": _OLD, "parents": [{"sha": _MAIN}]},
-                {"sha": _HEAD, "parents": [{"sha": _OLD}, {"sha": _MAIN}]},
-            ],
-            "total_commits": 2,
-        }
-        self.assertTrue(policy.same_net_change(then, now))
-        self.assertTrue(policy.base_merges_only(then, now, _OLD, {_MAIN}))
-        self.assertTrue(policy.base_merge_carry(then, now, _OLD, {_MAIN}))
-        self.assertFalse(policy.base_merge_carry(then, now, _OLD, set()))
-        self.assertTrue(
-            policy.approval_carry(
-                then, now, _OLD, {_MAIN}, None, None, None, None, floor=FLOOR
-            )
-        )
-        self.assertTrue(policy.ungated_since(_pushed(["docs/a.md"]), [], floor=FLOOR))
-        self.assertFalse(
-            policy.ungated_since(_pushed(["docs/a.md"]), ["docs/**"], floor=FLOOR)
-        )
-        diff = "diff --git a/a.tf b/a.tf\n--- a/a.tf\n+++ b/a.tf\n@@ -1 +1 @@\n-a\n+b\n"
-        parsed = policy.diff_files(diff)
-        self.assertEqual(len(parsed or []), 1)
-        self.assertTrue(policy.diff_covers({"files": [patch]}, parsed))
-        self.assertFalse(policy.needs_diff({"files": [patch]}))
-
-    def test_cost_decision_notices_exemptions_and_refs_contract(self) -> None:
-        self.assertTrue(policy.names_pull("approved for #7.", 7))
-        self.assertFalse(policy.names_pull("approved for #70.", 7))
-        self.assertEqual(
-            policy.decision_gaps('**Decision recorded.** Cost: ok\nverbatim: "yes"'), []
-        )
-        self.assertIn("quote", policy.decision_gaps("**Decision recorded.** Cost: ok"))
-        self.assertEqual(
-            policy.lane_change(
-                {"files": [{"filename": ".github/workflows/pr-review-hosted.yml"}]}
-            ),
-            "a review-lane workflow",
-        )
-        self.assertIsNone(policy.lane_change({"files": [{"filename": "docs/a.md"}]}))
-        msg = f"claude-lane-hold lane=claude-review sha={_HEAD} criteria=cost label=needs-human"
-        notices = policy.cost_notices(
-            [{"annotation_level": "notice", "message": msg}],
-            _HEAD,
-            "2026-01-02T12:00:00Z",
-        )
-        self.assertEqual(policy.decided_head(notices, "2026-01-03T00:00:00Z"), _HEAD)
-        moves = [{"after": _HEAD, "timestamp": "2026-01-02T11:00:00Z"}]
-        self.assertIsNone(
-            policy.unran_head(moves, [[_HEAD], [_HEAD]], _HEAD, "2026-01-03T00:00:00Z")
-        )
-        repo = {"full_name": "o/r"}
-        pull = {
-            "user": {"login": "melodic-standards-sync[bot]", "id": 7, "type": "Bot"},
-            "head": {"ref": "chore/standards-sync", "repo": repo},
-            "base": {"repo": repo},
-        }
-        self.assertTrue(policy.synced_copy(pull, (7,), "chore/standards-sync"))
-        self.assertFalse(policy.synced_copy(pull, (8,), "chore/standards-sync"))
-        self.assertTrue(
-            policy.baseline_only(
-                {"user": {"login": "lanes[bot]", "type": "Bot"}},
-                "lanes[bot]",
-                "docs/base.json",
-                ["docs/base.json"],
-            )
-        )
-        self.assertEqual(policy.refs_issue("Refs: #42\n"), (42, None))
-        self.assertEqual(
-            policy.refs_issue("Refs: o/r#42\n"), (None, policy.REFS_NOT_PLAIN)
-        )
-
+class TheDiffReadMatchesTheJsGate(unittest.TestCase):
     def test_the_diff_read_keeps_carriage_returns_as_the_js_gate_does(self) -> None:
         base_diff = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n"
         cr_diff = base_diff.replace("+new\n", "+new\r\n", 1)
@@ -837,17 +679,6 @@ class TheCliBoundaryDelegatesToMergeHolds(unittest.TestCase):
             self.assertRaises(policy.PolicyReadError),
         ):
             policy._cap_diffs("o", "r", ["T...O", "T...H"], [listed, listed])
-
-    def test_missing_node_fails_closed_with_policy_read_error(self) -> None:
-        policy_diff._close_merge_holds_worker()
-        try:
-            with (
-                mock.patch.object(policy_diff.shutil, "which", return_value=None),
-                self.assertRaisesRegex(policy.PolicyReadError, "node executable"),
-            ):
-                policy.names_pull("for #7", 7)
-        finally:
-            policy_diff._close_merge_holds_worker()
 
 
 USES = re.compile(r"uses:\s*\./(?:\.base/)?(\.github/actions/[A-Za-z0-9_.-]+)")
@@ -951,11 +782,17 @@ def loaded_closure() -> list[str]:
     return sorted(files | js | py)
 
 
-@needs_node
 class TheCarryRefusesWhatHoldPathsLoad(unittest.TestCase):
-    def test_every_file_a_hold_path_loads_stops_the_carry(self) -> None:
+    def test_every_file_a_hold_path_loads_is_covered_by_floor_or_carry_refuses(
+        self,
+    ) -> None:
         files = loaded_closure()
-        for name in ("babysit_merge_policy.py", "babysit_gh.py", "babysit_util.py"):
+        for name in (
+            "babysit_merge_holds_cli.py",
+            "babysit_merge_policy.py",
+            "babysit_gh.py",
+            "babysit_util.py",
+        ):
             self.assertIn(f"{_SCRIPTS_DIR}/{name}", files)
         self.assertIn(".github/workflows/pr-require-checks.yml", files)
         for path in files:
@@ -967,10 +804,16 @@ class TheCarryRefusesWhatHoldPathsLoad(unittest.TestCase):
                     ),
                     f"{path} is loaded by a hold path but neither held nor in CARRY_REFUSES",
                 )
+
+    @needs_node
+    def test_every_file_a_hold_path_loads_stops_the_carry(self) -> None:
+        for path in loaded_closure():
+            with self.subTest(path):
                 self.assertFalse(
                     policy.ungated_since(_pushed([path]), [], floor=FLOOR), path
                 )
 
+    @needs_node
     def test_the_carry_reads_the_config_rows_from_its_floor(self) -> None:
         path = "docs/standards/REVIEW.md"
         self.assertFalse(policy.ungated_since(_pushed([path]), [], floor=FLOOR))

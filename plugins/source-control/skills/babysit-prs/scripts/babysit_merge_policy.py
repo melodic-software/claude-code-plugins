@@ -30,6 +30,8 @@ import babysit_repo_config
 import babysit_run_cache
 import babysit_tracker_binding
 import babysit_whole_review
+from babysit_merge_holds_cli import MERGE_HOLDS as MERGE_HOLDS
+from babysit_merge_holds_cli import merge_holds_eval as merge_holds_eval
 from babysit_merge_policy_adoption import ACTIVITY_EVENTS as ACTIVITY_EVENTS
 from babysit_merge_policy_adoption import FRESH_REFUSALS as FRESH_REFUSALS
 from babysit_merge_policy_adoption import REQUEUE_ADOPTION as REQUEUE_ADOPTION
@@ -174,13 +176,11 @@ from babysit_merge_policy_dependabot_files import (
     is_dependabot_pull_request as is_dependabot_pull_request,
 )
 from babysit_merge_policy_diff import COMPARE_FILES as COMPARE_FILES
-from babysit_merge_policy_diff import MERGE_HOLDS as MERGE_HOLDS
 from babysit_merge_policy_diff import base_merge_carry as base_merge_carry
 from babysit_merge_policy_diff import base_merges_only as base_merges_only
 from babysit_merge_policy_diff import diff_covers as diff_covers
 from babysit_merge_policy_diff import diff_files as diff_files
 from babysit_merge_policy_diff import exact_base_carry as exact_base_carry
-from babysit_merge_policy_diff import merge_holds_eval as merge_holds_eval
 from babysit_merge_policy_diff import merged_parents as merged_parents
 from babysit_merge_policy_diff import needs_diff as needs_diff
 from babysit_merge_policy_diff import same_net_change as same_net_change
@@ -646,6 +646,7 @@ CARRY_REFUSES: tuple[str, ...] = (
     "scripts/**",
     "lib/**",
     "plugins/source-control/skills/babysit-prs/scripts/**",
+    "plugins/source-control/lib/merge-holds.mjs",
     "plugins/performance/scripts/**",
     "plugins/harness-ops/skills/inventory/scripts/**",
     "plugins/ai-briefing/skills/generate/scripts/**",

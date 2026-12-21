@@ -279,6 +279,7 @@ FLOOR_CLASSES: tuple[tuple[str, str], ...] = (
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_merge_evaluate_checks.py", "trust"),
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_merge_evidence.py", "trust"),
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_merge_evidence_edits.py", "trust"),
+    ("plugins/source-control/skills/babysit-prs/scripts/babysit_merge_holds_cli.py", "trust"),
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_merge_infra.py", "trust"),
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_merge_infra_lines.py", "trust"),
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_merge_pending.py", "trust"),

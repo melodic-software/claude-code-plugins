@@ -9,6 +9,7 @@ from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+import babysit_merge_holds_cli as _cli
 import babysit_merge_policy_diff as _diff
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_types as _types
@@ -26,7 +27,7 @@ def ungated_since(
     """Whether the compare start...H' `merges` touches no hold path and no
     file a hold path loads (merge-holds.mjs `ungatedSince`)."""
     return bool(
-        _diff.merge_holds_eval(
+        _cli.merge_holds_eval(
             "ungated-since",
             {
                 "merges": merges,
@@ -59,7 +60,7 @@ def approval_carry(*args: Any, **kwargs: Any) -> bool:
     (merge-holds.mjs `approvalCarry`)."""
     req = _ApprovalCarryRequest(*args, **kwargs)
     return bool(
-        _diff.merge_holds_eval(
+        _cli.merge_holds_eval(
             "approval-carry",
             {
                 "then": req.then,
@@ -84,7 +85,7 @@ def approval_carry(*args: Any, **kwargs: Any) -> bool:
 def auto_dismissed(events: Any) -> dict[str, str]:
     """The reviews GitHub dismissed as stale from the issue timeline `events`
     (merge-holds.mjs `autoDismissed`)."""
-    return dict(_diff.merge_holds_eval("auto-dismissed", {"events": events}))
+    return dict(_cli.merge_holds_eval("auto-dismissed", {"events": events}))
 
 
 def base_parents(
