@@ -3,6 +3,14 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.4.3] - 2026-12-21
+
+### Fixed
+
+- Accept optional Markdown list bullets (`-`, `*`, `+`) before `Refs:` and
+  `Relates to:` lines in `pr-linkage-validator.sh` while rejecting trailing
+  prose.
+
 ## [21.4.2] - 2026-12-21
 
 ### Changed
