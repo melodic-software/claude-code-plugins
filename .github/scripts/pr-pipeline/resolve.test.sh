@@ -348,7 +348,7 @@ assert_has "$res" "pipeline-outcome=pass" "merge workflow_dispatch resolves pass
 
 res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUNS_FILE="$RUNS_EMPTY" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" \
   EVENT_NAME=workflow_dispatch INPUT_PR=21065)"
-assert_has "$res" "pipeline-outcome=fail" "merge fails closed when workflow_dispatch has no completed pipeline run"
+assert_only "$res" "proceed=false" "merge defers without dequeuing when workflow_dispatch has no completed pipeline run and no active hold label"
 
 res="$(run_resolve resolve-unblock.sh env EVENT_NAME=workflow_run WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
 assert_has "$res" "proceed=false" "unblock skips green PR Require Checks without querying"
@@ -1067,5 +1067,84 @@ assert_has "$res" "pipeline-outcome=hold" "merge fails closed when span automati
 res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_CAPTURED" MOCK_RUN_FILE="$RUN_CAPTURED" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_CAPTURED" MOCK_ARTIFACT_ZIP_FILE="$ZIP_NO_WORKITEM_WRONG_SPAN_REPO" \
   EVENT_NAME=workflow_run WR_RUN_ID="$CAPTURED_RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER="$CAPTURED_PR" WR_CONCLUSION=success)"
 assert_has "$res" "pipeline-outcome=hold" "merge fails closed when span automation.repository mismatches"
+
+PR_AUTO_MERGE="$(jq '.auto_merge = {"enabled_by":{"login":"kyle-sexton"},"merge_method":"squash"} | .labels = []' "$PR_VALID" | write_json pr-auto-merge.json)"
+RUNS_FAIL="$(jq '.workflow_runs[0].conclusion = "failure"' "$FIX_DIR/workflow-runs-21065.json" | write_json runs-fail.json)"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_AUTO_MERGE" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=workflow_dispatch INPUT_PR=21065)"
+assert_only "$res" "proceed=false" "single-owner admission: clean Auto-Merge PR with missing review run does not dequeue on workflow_dispatch"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_AUTO_MERGE" MOCK_RUNS_FILE="$RUNS_IN_PROGRESS" \
+  EVENT_NAME=workflow_dispatch INPUT_PR=21065)"
+assert_only "$res" "proceed=false" "single-owner admission: clean Auto-Merge PR with in-flight review run does not dequeue on workflow_dispatch"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_AUTO_MERGE" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_NONE" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_only "$res" "proceed=false" "single-owner admission: clean Auto-Merge PR with missing telemetry artifact does not dequeue on workflow_run"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_AUTO_MERGE" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "pipeline-outcome=pass" "single-owner admission: clean Auto-Merge PR with passing review emits pass"
+assert_has "$res" "verify-hold=false" "single-owner admission: clean Auto-Merge PR with passing review keeps verify-hold=false"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_AUTO_MERGE" MOCK_RUN_FILE="$RUN_FAIL" MOCK_JOBS_FILE="$JOBS_FAIL" MOCK_CHECKS_FILE="$CHECKS_FAIL" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=failure)"
+assert_has "$res" "proceed=true" "single-owner admission: Auto-Merge PR with explicit failed review run proceeds to hold/dequeue"
+assert_has "$res" "pipeline-outcome=fail" "single-owner admission: Auto-Merge PR with explicit failed review run emits fail"
+assert_has "$res" "verify-hold=true" "single-owner admission: Auto-Merge PR with explicit failed review run sets verify-hold=true"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_AUTO_MERGE" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_FAIL" MOCK_CHECKS_FILE="$CHECKS_PASS" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "pipeline-outcome=fail" "single-owner admission: Auto-Merge PR with failed Publish Pipeline Verdict job emits fail"
+assert_has "$res" "verify-hold=true" "single-owner admission: Auto-Merge PR with failed Publish Pipeline Verdict job sets verify-hold=true"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_AUTO_MERGE" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_HOLD" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "proceed=true" "single-owner admission: Auto-Merge PR with explicit failed telemetry verdict proceeds to hold/dequeue"
+assert_has "$res" "pipeline-outcome=hold" "single-owner admission: Auto-Merge PR with explicit failed telemetry verdict emits hold"
+assert_has "$res" "verify-hold=true" "single-owner admission: Auto-Merge PR with explicit failed telemetry verdict sets verify-hold=true"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_AUTO_MERGE" MOCK_RUNS_FILE="$RUNS_FAIL" \
+  EVENT_NAME=workflow_dispatch INPUT_PR=21065)"
+assert_has "$res" "proceed=true" "single-owner admission: Auto-Merge PR with explicit failed review on workflow_dispatch proceeds to hold/dequeue"
+assert_has "$res" "pipeline-outcome=fail" "single-owner admission: Auto-Merge PR with explicit failed review on workflow_dispatch emits fail"
+assert_has "$res" "verify-hold=true" "single-owner admission: Auto-Merge PR with explicit failed review on workflow_dispatch sets verify-hold=true"
+
+PR_AUTO_MERGE_NO_BASE="$(jq 'del(.base.ref)' "$PR_AUTO_MERGE" | write_json pr-auto-merge-no-base.json)"
+for base_zip in "$ZIP_OTHER_BASE" "$ZIP_NO_BASE" "$ZIP_TWO_BASES"; do
+  res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_AUTO_MERGE" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$base_zip" \
+    EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+  assert_has "$res" "pipeline-outcome=hold" "single-owner admission: Auto-Merge PR stays fail-closed on base-branch hold (${base_zip##*/})"
+  assert_has "$res" "verify-hold=true" "single-owner admission: Auto-Merge PR sets verify-hold=true on base-branch hold (${base_zip##*/})"
+done
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_AUTO_MERGE_NO_BASE" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "pipeline-outcome=hold" "single-owner admission: Auto-Merge PR stays fail-closed when PR base branch is unreadable"
+assert_has "$res" "verify-hold=true" "single-owner admission: Auto-Merge PR sets verify-hold=true when PR base branch is unreadable"
+
+for hold_label in do-not-merge pr-verify-failed "security: outside-actor" Do-Not-Merge; do
+  PR_HELD="$(jq --arg label "$hold_label" '.labels = [{"name":$label}]' "$PR_AUTO_MERGE" | write_json "pr-held-${hold_label//[: ]/_}.json")"
+  res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_HELD" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+    EVENT_NAME=workflow_dispatch INPUT_PR=21065)"
+  assert_has "$res" "proceed=true" "single-owner admission: PR with $hold_label hold label proceeds to dequeue on workflow_dispatch"
+  assert_has "$res" "pipeline-outcome=hold" "single-owner admission: PR with $hold_label hold label emits hold on workflow_dispatch"
+  assert_has "$res" "verify-hold=true" "single-owner admission: PR with $hold_label hold label sets verify-hold=true on workflow_dispatch"
+  res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_HELD" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
+    EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+  assert_has "$res" "pipeline-outcome=hold" "single-owner admission: PR with $hold_label hold label overrides pass to hold on workflow_run"
+  assert_has "$res" "verify-hold=true" "single-owner admission: PR with $hold_label hold label sets verify-hold=true even after pass"
+done
+
+for non_hold_label in needs-issue-linkage needs-human needs-session; do
+  PR_NON_HOLD="$(jq --arg label "$non_hold_label" '.labels = [{"name":$label}]' "$PR_AUTO_MERGE" | write_json "pr-non-hold-${non_hold_label}.json")"
+  res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_NON_HOLD" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+    EVENT_NAME=workflow_dispatch INPUT_PR=21065)"
+  assert_only "$res" "proceed=false" "single-owner admission: non-merge-hold label $non_hold_label does not dequeue on workflow_dispatch"
+  res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_NON_HOLD" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
+    EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+  assert_has "$res" "pipeline-outcome=pass" "single-owner admission: non-merge-hold label $non_hold_label does not override passing review"
+  assert_has "$res" "verify-hold=false" "single-owner admission: non-merge-hold label $non_hold_label keeps verify-hold=false on pass"
+done
 
 test_harness::report
