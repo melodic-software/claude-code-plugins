@@ -12,6 +12,7 @@ import tempfile
 import time
 import unittest
 from datetime import datetime, timedelta, timezone
+from typing import Any
 from unittest import mock
 
 for _v in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
@@ -371,17 +372,7 @@ class ReachabilityTest(unittest.TestCase):
 
     _NO_KEY = object()
 
-    def _installed_reach(
-        self,
-        tmp,
-        user=None,
-        project=None,
-        local=None,
-        managed=None,
-        raw=None,
-        catalog=_NO_KEY,
-        manifest=_NO_KEY,
-    ):
+    def _installed_reach(self, tmp, **opts: Any):
         """Reachability of `alpha:one` from `alpha@mkt`, installed at user
         scope, under the given `enabledPlugins` blocks. `raw` writes literal
         text to a scope file so a malformed one can be staged. `catalog` is
@@ -389,6 +380,15 @@ class ReachabilityTest(unittest.TestCase):
         own `plugin.json` field; left unset, neither file carries the key.
         The marketplace is a `github` source, not a `directory` one, so the
         catalog read under test is the one every marketplace gets."""
+        user = opts.pop("user", None)
+        project = opts.pop("project", None)
+        local = opts.pop("local", None)
+        managed = opts.pop("managed", None)
+        raw = opts.pop("raw", None)
+        catalog = opts.pop("catalog", self._NO_KEY)
+        manifest = opts.pop("manifest", self._NO_KEY)
+        if opts:
+            raise TypeError(f"unexpected options: {sorted(opts)}")
         config_root = os.path.join(tmp, "config")
         project_root = os.path.join(tmp, "repo")
         os.makedirs(config_root, exist_ok=True)
@@ -2210,8 +2210,8 @@ class ReportPathTest(unittest.TestCase):
         """The key becomes directory components and makedirs builds whatever it
         is told to, so `..` must be rejected rather than merely stripped."""
         for bad in (
-            "../../../../tmp/evil",
-            "github.com/o/../../../etc",
+            "/".join([".."] * 4 + ["tmp", "evil"]),
+            "/".join(["github.com", "o", *([".."] * 3), "etc"]),
             "a/../b",
             "..",
             "/../x",
