@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/pre-pr-check.sh
+# test-scope: scripts/pre-pr-check.sh scripts/lib/pre-pr-parity.sh scripts/lib/standards-cache.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG
 
@@ -336,7 +336,22 @@ repo="$TMP/test-gates"
 make_repo "$repo"
 mkdir -p "$repo/scripts"
 printf '#!/usr/bin/env bash\necho "cant-fail finding in sample.test.sh"\nexit 1\n' >"$repo/scripts/check-cant-fail-scan.sh"
-printf '#!/usr/bin/env bash\necho "sample.test.sh"\nexit 0\n' >"$repo/scripts/selection-audit.sh"
+cat >"$repo/scripts/selection-audit.sh" <<'EOF'
+#!/usr/bin/env bash
+case "${1:-}" in
+  changed) echo "sample.test.sh"; exit 0 ;;
+  trace)
+    [[ "$*" == *"--strict"* ]] || { echo "missing --strict" >&2; exit 2; }
+    if [[ "${STUB_TRACE_GAP:-0}" == "1" ]]; then
+      echo "1 gap(s) in 1 suite(s): sample.test.sh read undeclared.txt" >&2
+      exit 1
+    fi
+    echo "No gap: every file a traced suite read selects that suite."
+    exit 0
+    ;;
+  *) exit 2 ;;
+esac
+EOF
 chmod +x "$repo/scripts/check-cant-fail-scan.sh" "$repo/scripts/selection-audit.sh"
 git_test_config "$repo" add scripts
 git_test_config "$repo" commit -q -m "chore: stub test gates"
@@ -348,7 +363,7 @@ git_test_config "$repo" commit -q -m "test: add sample test"
 rc=0
 out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
 if ((rc == 1)) && [[ "$out" == *"FAIL  cant-fail-scan"* && "$out" == *"cant-fail finding in sample.test.sh"* && "$out" == *"PASS  selection-audit"* ]]; then
-  ok "changed test file runs cant-fail-scan and selection-audit and surfaces cant-fail failures"
+  ok "changed test file runs cant-fail-scan and selection-audit (trace --strict) and surfaces cant-fail failures"
 else
   fail "test-gate selection/execution unexpected (rc=$rc): $out"
 fi
@@ -358,11 +373,45 @@ chmod +x "$repo/scripts/check-cant-fail-scan.sh"
 git_test_config "$repo" add scripts/check-cant-fail-scan.sh
 git_test_config "$repo" commit -q -m "test: green cant-fail stub"
 rc=0
+out="$(cd "$repo" && STUB_TRACE_GAP=1 PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL  selection-audit"* && "$out" == *"1 gap(s) in 1 suite(s)"* ]]; then
+  ok "selection-audit runs trace --strict and fails non-zero when a scope gap exists"
+else
+  fail "selection-audit gap should fail non-zero (rc=$rc): $out"
+fi
+
+rc=0
 out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
 if ((rc == 0)) && [[ "$out" == *"PASS  cant-fail-scan"* && "$out" == *"PASS  selection-audit"* ]]; then
   ok "changed test file passes cant-fail-scan and selection-audit when clean"
 else
   fail "clean test-gate run should pass (rc=$rc): $out"
+fi
+
+std_pr="$TMP/std-policy-ratchets"
+mkdir -p "$std_pr/components/policy-ratchets"
+cat >"$std_pr/components/policy-ratchets/check-policy-ratchets.mjs" <<'EOF'
+import process from "node:process";
+const args = process.argv.slice(2);
+if (process.env.STUB_RATCHET_FAIL === "1") {
+  process.stderr.write("[error] sample.test.sh:1: [cant-fail-test] stub failure\n");
+  process.exit(1);
+}
+process.stdout.write(`policy-ratchets (enforcing): 0 blocking (${args.join(" ")})\n`);
+EOF
+rc=0
+out="$(cd "$repo" && STANDARDS_DIR="$std_pr" STUB_RATCHET_FAIL=1 PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL  policy-ratchets"* && "$out" == *"[cant-fail-test] stub failure"* ]]; then
+  ok "policy-ratchets runs cached standards CLI and fails on blocking findings"
+else
+  fail "policy-ratchets failure unexpected (rc=$rc): $out"
+fi
+rc=0
+out="$(cd "$repo" && STANDARDS_DIR="$std_pr" PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"PASS  policy-ratchets"* ]]; then
+  ok "policy-ratchets passes when cached standards CLI reports 0 blocking findings"
+else
+  fail "policy-ratchets pass unexpected (rc=$rc): $out"
 fi
 
 repo="$TMP/shared-copies-bump"

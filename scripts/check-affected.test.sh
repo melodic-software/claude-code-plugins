@@ -136,9 +136,9 @@ check "a test-scope glob that matches no file fails test-scope-globs" \
 run STUB_AFFECTED_TESTS=2 STUB_AFFECTED_MSG="error: listing the tree failed." -- --base base
 check "any other selector exit 2 leaves test-scope-globs to CI" \
   '[[ $RC == 0 && $ERR == *"SKIP test-scope-globs (could not run"* ]]'
-run STUB_AFFECTED_TESTS=0 -- --base base --tests
-check "--tests runs the selector itself, so test-scope-globs does not run twice" \
-  '[[ $ERR != *"test-scope-globs"* ]]'
+run STUB_AFFECTED_TESTS=2 STUB_AFFECTED_MSG="error: scripts/scoped.test.sh declares test-scope globs that match no file of the tree:" -- --base base --tests
+check "--tests still runs test-scope-globs and fails on a dangling glob" \
+  '[[ $RC == 1 && $ERR == *"FAIL test-scope-globs"* && $ERR == *"match no file of the tree"* ]]'
 git_test_config "$repo" reset -q --hard "$pre_scope"
 
 other="$tmp/other"

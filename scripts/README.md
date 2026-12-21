@@ -19,7 +19,9 @@ scripts/affected-tests.sh                 # list the suites covering your diff v
 scripts/affected-tests.sh --run           # ... and run them, sequentially
 scripts/affected-tests.sh --explain       # ... and say why each one was selected
 scripts/affected-tests.sh path/to/file.sh # explicit paths instead of a diff
-scripts/check-affected.sh [--tests]       # CI's diff-scoped lint checks (+ the suites), run on demand
+scripts/pre-pr-check.sh                   # parallel diff-scoped lint, format, policy-ratchets, size, and strict selection-audit checks
+scripts/check-affected.sh [--tests]       # CI's diff-scoped hygiene gates (+ the suites), run on demand
+scripts/check-pr-contract-local.sh --title "..." --body-file <path> --check-files  # local PR title/body/file-list contract pre-flight
 ```
 
 `--run` is a Linux gate. On a Windows Git Bash host a standing set of suites
@@ -111,6 +113,8 @@ Every gate below has a local form.
 | `comment-hygiene` | `bash scripts/check-comment-hygiene.sh origin/main <files>` | In-repo wrapper; fetches the pinned `check-comment-markers` action's own patterns library at the SHA `origin/main`'s workflow pins, so it needs network. File paths are relative to the repository root. |
 | `vocabulary` | `python3 -I scripts/check-vocabulary.py [<files>]` | In-repo; with no files it scans every tracked file, as CI does. Senses and allowlists: `scripts/vocabulary-senses.json`. |
 | `machine-specific-paths` | `EXTENSIONS='<extensions>' EXCLUDE='<excludes>' bash <ci-workflows-checkout>/.github/actions/check-machine-paths/check-machine-specific-paths.sh` | Run from the repository root. See [Running `machine-specific-paths` locally](#running-machine-specific-paths-locally). `scripts/check-affected.sh` runs the same scan on the changed files without a `ci-workflows` checkout. |
+| `policy-ratchets` | `node <standards>/components/policy-ratchets/check-policy-ratchets.mjs --root . --base-ref origin/main --files <paths>` | Zero-dep CLI from cached `standards`; wired automatically into `scripts/pre-pr-check.sh` and `scripts/check-affected.sh`. |
+| `PR Check Contract` | `scripts/check-pr-contract-local.sh --title "<title>" --body-file <path> --check-files` | Runs cached `pr-convention-policy.mjs`, `check-body-sections.sh --contract`, `ci-squash-header-lines.sh`, `ci-follow-ups-marker.sh`, and changed-file-list parity. |
 
 `scripts/check-affected.sh` runs the rows that apply to a diff, `typos`, `machine-specific-paths`, `plugin-options-docs`, `changelog-parity`, `comment-hygiene`, `vocabulary` and `markdown` among them, and prints `CI only: <gate>` for every hygiene gate it leaves to CI, the whole-repo scanners included. Its `machine-specific-paths` check repeats the composite's scan and exemptions over `plugins/guardrails/lib/path-detection/machine-path-patterns.sh`, the copy of the patterns file the composite sources, with the `exclude:` pathspecs and any `extensions:` of the workflow step, read from the workflow on each run. `scripts/check-affected-gates.txt` lists each gate and how it is covered.
 `scripts/aggregate-hygiene-results.sh` consumes CI step outcomes; it does not run the gates.

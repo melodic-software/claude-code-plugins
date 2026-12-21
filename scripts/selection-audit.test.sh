@@ -235,17 +235,20 @@ EOF
   printf '%s\n' '#!/usr/bin/env bash' 'cat data/declared.txt' >"$t/suites/declared.test.sh"
   printf '%s\n' "import { readFileSync } from 'node:fs';" "import { test } from 'node:test';" \
     "test('reads', () => { readFileSync('data/declared.txt', 'utf8'); });" >"$t/suites/node.test.mjs"
+  printf '%s\n' "import { readFileSync } from 'node:fs';" "import { test } from 'node:test';" \
+    "const path: string = 'data/declared.txt';" \
+    "test('reads ts', () => { readFileSync(path, 'utf8'); });" >"$t/suites/typed.test.ts"
   printf '%s\n' "import { test } from 'node:test';" "test('wrapped', () => {});" >"$t/suites/wrapped.test.mjs"
   printf '%s\n' '#!/usr/bin/env bash' 'node --test suites/wrapped.test.mjs' >"$t/suites/wrapped.test.sh"
   echo 'def test_f(): pass' >"$t/plugins/x/evals/fixtures/test_fake.py"
   echo '# changed' >>"$t/scripts/selection-audit.test.sh"
   git -C "$t" add data/declared.txt suites/undeclared.test.sh suites/declared.test.sh suites/node.test.mjs \
-    suites/wrapped.test.mjs suites/wrapped.test.sh plugins/x/evals/fixtures/test_fake.py scripts/selection-audit.test.sh &&
+    suites/typed.test.ts suites/wrapped.test.mjs suites/wrapped.test.sh plugins/x/evals/fixtures/test_fake.py scripts/selection-audit.test.sh &&
     git -C "$t" commit -qm change
   got="$(cd "$t" && bash "$AUDIT" changed --base "$base_sha" 2>&1)"
-  want=$'suites/declared.test.sh\nsuites/node.test.mjs\nsuites/undeclared.test.sh\nsuites/wrapped.test.sh'
+  want=$'suites/declared.test.sh\nsuites/node.test.mjs\nsuites/typed.test.ts\nsuites/undeclared.test.sh\nsuites/wrapped.test.sh'
   if [[ "$got" == "$want" ]]; then
-    ok "changed: lists the added suites, a wrapped .test.mjs as its wrapper, and no eval fixture or strace-running suite"
+    ok "changed: lists the added suites (including .test.ts), a wrapped .test.mjs as its wrapper, and no eval fixture or strace-running suite"
   else
     fail "changed: got [$got] want [$want]"
   fi
@@ -253,7 +256,7 @@ EOF
 #!/usr/bin/env bash
 # data/declared.txt is declared by the suites that read it; anything else selects nothing.
 case "${!#}" in
-data/declared.txt) printf '%s\n' suites/declared.test.sh suites/node.test.mjs ;;
+data/declared.txt) printf '%s\n' suites/declared.test.sh suites/node.test.mjs suites/typed.test.ts ;;
 esac
 EOF
   rc=0
@@ -266,10 +269,11 @@ EOF
   fi
   rc=0
   (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-changed.sh" \
-    bash "$AUDIT" trace --strict --out "$TMP_ROOT/out-declared" suites/declared.test.sh suites/node.test.mjs) >/dev/null 2>&1 || rc=$?
-  if [[ "$rc" -eq 0 && "$(cut -f1,2 "$TMP_ROOT/out-declared/suites.tsv")" == $'suites/declared.test.sh\t0\nsuites/node.test.mjs\t0' ]] &&
-    grep -qxF $'suites/node.test.mjs\tdata/declared.txt' "$TMP_ROOT/out-declared/edges.tsv"; then
-    ok "changed suite: declared reads pass, and a .test.mjs suite runs under node --test and its reads count"
+    bash "$AUDIT" trace --strict --out "$TMP_ROOT/out-declared" suites/declared.test.sh suites/node.test.mjs suites/typed.test.ts) >/dev/null 2>&1 || rc=$?
+  if [[ "$rc" -eq 0 && "$(cut -f1,2 "$TMP_ROOT/out-declared/suites.tsv")" == $'suites/declared.test.sh\t0\nsuites/node.test.mjs\t0\nsuites/typed.test.ts\t0' ]] &&
+    grep -qxF $'suites/node.test.mjs\tdata/declared.txt' "$TMP_ROOT/out-declared/edges.tsv" &&
+    grep -qxF $'suites/typed.test.ts\tdata/declared.txt' "$TMP_ROOT/out-declared/edges.tsv"; then
+    ok "changed suite: declared reads pass, and .test.mjs/.test.ts suites run under node --test and their reads count"
   else
     fail "changed suite: declared exit $rc, suites [$(cat "$TMP_ROOT/out-declared/suites.tsv" 2>/dev/null)], edges [$(cat "$TMP_ROOT/out-declared/edges.tsv" 2>/dev/null)]"
   fi
