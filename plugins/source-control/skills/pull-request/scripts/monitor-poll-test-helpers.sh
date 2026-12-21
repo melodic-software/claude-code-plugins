@@ -176,6 +176,7 @@ case "$*" in
 esac
 if [[ -n "$checks_kind" ]]; then
   if [[ -n "${STUB_RATE_LIMIT:-}" ]]; then
+    # magic-id: allow stub rate-limit reset epoch timestamp in test helper
     echo 'gh-reads: GitHub rate limit cool-down for 600s more (until epoch 1796262804, cooldown-core); not called' >&2
     exit 75
   fi
