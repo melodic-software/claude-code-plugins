@@ -262,15 +262,15 @@ a committed `mocks/.replay/` so agent mocks replay without a model call.
    for decisions; only an exploratory run drops it. When "Tested model and judge" resolves the
    model under test to the model `opus` names, replace `opus` with a different `--judge-model`
    that has passed step 2's calibration, whatever `same_model_warning` says: a decision never rests
-   on a same-model judge, and when either model resolves `unknown` the run is exploratory. Run it in
-   the foreground with a timeout for wall time (~3m 3x3 1-arm, [2026-12-21](reference/records.md#timing-anchors)) and wait. **Stay
+   on a same-model judge, and when either model resolves `unknown` the run is exploratory. Run in
+   the foreground with a wall-time timeout (~3m 3x3 1-arm, ~8m est. 2-arm, [2026-12-21](reference/records.md#timing-anchors)) and wait. **Stay
    attached until every run exits:** the results come back in the same tool call, so a headless
    (`-p`) session runs suites one after another (`-j` adds concurrency inside one) and answers only
    after all exit. A CLI backgrounded with a shell `&` gets no wait: the session answers before the
    results exist and reads none of them. A command the main conversation starts with the Bash
    tool's `run_in_background` holds a `-p` run open until it exits or reaches its time limit (both
    in [records](reference/records.md#ceiling-trust-and-report-behavior)). A larger suite can
-   outrun the foreground timeout or the time limit itself. For what holds a `-p` run open and which
+   outrun the foreground timeout or time limit. For what holds a `-p` run open and which
    limits apply, see <https://code.claude.com/docs/en/headless#background-tasks-at-exit> and
    <https://code.claude.com/docs/en/tools-reference#time-limit-for-background-commands>. An
    interactive session backgrounds a run only as a harness-tracked task it waits for. A run is
