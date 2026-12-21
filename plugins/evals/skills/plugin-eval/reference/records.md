@@ -235,11 +235,13 @@ CI `mode: suite`, `--ablation none`, 3 `pe-*` cases × 3 runs = 9 single-arm run
   fixed overhead (runner setup, credit checks, sandbox staging, and CLI overhead) that does not
   scale with run count.
 - **Two-arm ablation and timeout sizing:** default `--ablation with-without` doubles the agent runs
-  (`cases × runs × 2`) relative to the single-arm (`ablation=none`) passes above (~3m for 3×3), and
-  local passes with `--judge-model opus` add judge calls (~6m conservative budget for 3×3 2-arm +
-  judge). Size tool timeouts conservatively as
-  `fixed overhead + (cases × runs × arms × max per-run duration) / concurrency` rather than the
-  retired `claude-opus-5` six-minute pilot figure.
+  (`cases × runs × 2`) relative to the measured single-arm (`ablation=none`) passes above (~3m for
+  3×3), and local passes with `--judge-model opus` add judge calls. No 2-arm pass was measured on
+  2026-12-21; extrapolating from the measured p50 single-arm timings at concurrency 1 gives an
+  unmeasured estimate of ~6m for a typical 3×3 2-arm + judge pass (~2m fixed overhead + ~3m for 18
+  runs at ~10s p50 + judge calls, or ~7.5m+ at the 18s per-run max). Size tool timeouts from the
+  formula `fixed overhead + (cases × runs × arms × max per-run duration) / concurrency + judge
+  overhead` rather than the retired `claude-opus-5` pilot anchor.
 - **Turn-cap check (Item 39, `max_turns: 10`):** verified healthy on 2026-12-21 (Claude Code 2.1.353,
   6 cases × 3 runs = 18 runs, `effort: medium`; list-price estimates): `claude-sonnet-5-5` p50 3.0 /
   max 5 turns, `capped=0`, p50 10.0s / max 14.0s, 1.23 USD
