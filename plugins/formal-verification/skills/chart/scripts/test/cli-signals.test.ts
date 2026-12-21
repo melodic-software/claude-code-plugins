@@ -256,8 +256,6 @@ for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
           try {
             files = fs.readdirSync(parent, { recursive: true, encoding: "utf8" });
           } catch (error) {
-            // The command renames and removes its draft folders while it writes,
-            // so a folder can vanish between listing it and reading inside it.
             if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
             throw error;
           }

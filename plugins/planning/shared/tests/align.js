@@ -29,16 +29,8 @@ const q = (id, text, format = { kind: "text" }, extra = {}) => ({ id, text, alte
 
 async function seed(s, A) {
   const base = A.localUrl.replace(/\/$/, ""), owner = new URL(A.ownerUrl).hash.replace(/^#owner=/, "");
-  // main() sets SHARED_TEST_WRITE_INTERVAL=0 before the servers start, so this
-  // client-side pacing only applies when seed() is reused without main().
-  const last = new Map();
   async function post(route, body, who) {
-    if (process.env.SHARED_TEST_WRITE_INTERVAL !== "0") {
-      const key = `${who.id}|${route}`, wait = (last.get(key) || 0) + 1100 - Date.now();
-      if (wait > 0) await new Promise(r => setTimeout(r, wait));
-    }
     const r = await fetch(base + route, { method: "POST", headers: { "Content-Type": "application/json", ...who.h }, body: JSON.stringify(body) });
-    last.set(`${who.id}|${route}`, Date.now());
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(`${route} ${JSON.stringify(body).slice(0, 80)} -> ${r.status} ${JSON.stringify(j)}`);
     return j;
