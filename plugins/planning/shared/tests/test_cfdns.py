@@ -12,15 +12,20 @@ import contextlib
 import io
 import json
 import os
+import sys
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
-from support import tmpdir
+_SHARED = str(Path(__file__).resolve().parents[1])
+if _SHARED not in sys.path:
+    sys.path.insert(0, _SHARED)
 
-import cfdns
+import cfdns  # noqa: E402
+from support import tmpdir  # noqa: E402
 
 ZONE = "0123456789abcdef0123456789abcdef"
 ACCOUNT = "fedcba9876543210fedcba9876543210"

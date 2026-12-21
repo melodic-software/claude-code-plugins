@@ -290,7 +290,7 @@ def _report_ctx(v):
 
 def _directory_small(path):
     """Check EOCD and Zip64 entry/size limits before opening with zipfile."""
-    with open(path, "rb") as f:
+    with Path(path).open("rb") as f:
         f.seek(0, os.SEEK_END)
         f.seek(max(0, f.tell() - 22 - 65535))
         tail = f.read()
@@ -359,7 +359,9 @@ def _mark_from_internet(path):
     if facade._WINDOWS:
         with (
             contextlib.suppress(OSError),
-            open(f"{path}:Zone.Identifier", "w", encoding="ascii", newline="") as f,
+            Path(f"{path}:Zone.Identifier").open(
+                "w", encoding="ascii", newline=""
+            ) as f,
         ):
             f.write("[ZoneTransfer]\r\nZoneId=3\r\n")
 
@@ -416,7 +418,7 @@ def _write_chunk(path, offset, data):
 
 def _file_sha256(path):
     h = hashlib.sha256()
-    with open(path, "rb") as f:
+    with Path(path).open("rb") as f:
         for block in iter(lambda: f.read(1024 * 1024), b""):
             h.update(block)
     return h.hexdigest()

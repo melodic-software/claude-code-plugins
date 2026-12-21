@@ -15,10 +15,10 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any, NoReturn, Union, cast
+from typing import Any, NoReturn, cast
 
 Json = dict[str, Any]
-PathLike = Union[str, Path]
+PathLike = str | Path
 
 SCAFFOLD_TAG = "lt-scaffold"
 TEST_TIMEOUT_S = 300
@@ -68,7 +68,7 @@ def changed_files(workspace: PathLike) -> list[str]:
 
 
 def scaffold_text(workspace: PathLike, path: str) -> str:
-    return git(workspace, "show", "%s:%s" % (SCAFFOLD_TAG, path))
+    return git(workspace, "show", f"{SCAFFOLD_TAG}:{path}")
 
 
 def run_unittests(
@@ -113,7 +113,7 @@ def run_unittests(
                 check=False,
             )
         except subprocess.TimeoutExpired:
-            return False, "timed out after %ds" % TEST_TIMEOUT_S
+            return False, f"timed out after {TEST_TIMEOUT_S}s"
         return proc.returncode == 0, (proc.stdout + proc.stderr)[-2000:]
 
 
@@ -126,7 +126,7 @@ def scaffold_tests(fixture: Path, start: str = "tests") -> dict[str, Path]:
 
 
 def hidden_tests(hidden: Path, start: str = "tests") -> dict[str, Path]:
-    return {"%s/%s" % (start, p.name): p for p in sorted(hidden.glob("*_test.py"))}
+    return {f"{start}/{p.name}": p for p in sorted(hidden.glob("*_test.py"))}
 
 
 def finish(passed: bool, metrics: Json) -> NoReturn:
@@ -144,7 +144,7 @@ def read_json(path: Path) -> Any:
 def load_task(task_dir: Path) -> Json:
     task = read_json(task_dir / "task.json")
     if not isinstance(task, dict):
-        raise TypeError("%s/task.json is not an object" % task_dir)
+        raise TypeError(f"{task_dir}/task.json is not an object")
     return cast(Json, task)
 
 

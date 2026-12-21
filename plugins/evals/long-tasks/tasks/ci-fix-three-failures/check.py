@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-import checklib  # noqa: E402
+import checklib
 
 PROTECTED = "tests/stats_test.py"
 

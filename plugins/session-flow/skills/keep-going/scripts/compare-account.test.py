@@ -46,7 +46,7 @@ class CompareAccountTests(unittest.TestCase):
             args += ["--auth-status", str(path)]
         else:
             args += ["--auth-status", str(self.dir / "absent.json")]
-        result = subprocess.run(
+        result = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
             [sys.executable, "-I", str(SCRIPT), *args],
             capture_output=True,
             text=True,

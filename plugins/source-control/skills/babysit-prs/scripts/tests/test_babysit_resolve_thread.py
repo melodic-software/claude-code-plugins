@@ -119,7 +119,7 @@ def _raw_run(record: dict[str, object], argv: list[str]) -> dict[str, object]:
             mock.patch.object(
                 rt,
                 "fetch_review_threads",
-                side_effect=lambda repo, number, **kw: [kw["projection"](record)],
+                side_effect=lambda _repo, _number, **kw: [kw["projection"](record)],
             )
         )
         if "--autonomous" in argv or "--independent-resolver" in argv:
@@ -2085,7 +2085,7 @@ def _own_pr_run(
         mock.patch.object(
             rt,
             "fetch_review_threads",
-            side_effect=lambda repo, number, **kw: [kw["projection"](record)],
+            side_effect=lambda _repo, _number, **kw: [kw["projection"](record)],
         ),
         mock.patch.object(rt, "fetch_pull_request_author", return_value=OWNER),
         mock.patch.object(
@@ -2297,7 +2297,7 @@ class OwnPrLaneAnsweredException(unittest.TestCase):
                 mock.patch.object(
                     rt,
                     "fetch_review_threads",
-                    side_effect=lambda repo, number, **kw: [kw["projection"](record)],
+                    side_effect=lambda _repo, _number, **kw: [kw["projection"](record)],
                 ),
                 mock.patch.object(rt, "fetch_pull_request_author", return_value=OWNER),
                 mock.patch.object(

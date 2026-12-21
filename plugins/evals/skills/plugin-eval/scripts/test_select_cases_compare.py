@@ -8,7 +8,6 @@ repository, so the refusal rules come from that one script.
 """
 
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -79,12 +78,12 @@ class CompareRefusedTest(unittest.TestCase):
         script = self.repo / ".github/scripts/plugin-eval/select-plugins.mjs"
         script.write_text(
             'import { writeFileSync } from "node:fs";\n'
-            "writeFileSync(%s, 'ran');\n" % json.dumps(str(marker)),
+            f"writeFileSync({json.dumps(str(marker))}, 'ran');\n",
             encoding="utf-8",
         )
         _commit_all(self.repo, "skill, hooks and a script that marks a run")
 
-        res = subprocess.run(
+        res = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [
                 sys.executable,
                 str(SCRIPT),
@@ -125,7 +124,7 @@ class CompareRefusedTest(unittest.TestCase):
             "plugins/evals/scripts/case_skills.py",
             "plugins/evals/skills/validate/scripts/validate-cases.py",
         ] + [
-            "plugins/evals/skills/plugin-eval/scripts/%s.py" % name
+            f"plugins/evals/skills/plugin-eval/scripts/{name}.py"
             for name in (
                 "select_mapping",
                 "eval_visibility",
@@ -138,20 +137,20 @@ class CompareRefusedTest(unittest.TestCase):
             _write(
                 self.repo,
                 rel,
-                "open(%s, 'w').close()\n" % mark(rel.replace("/", "_")),
+                "open({}, 'w').close()\n".format(mark(rel.replace("/", "_"))),
             )
         select_plugins = ".github/scripts/plugin-eval/select-plugins.mjs"
         _write(
             self.repo,
             select_plugins,
-            'import { writeFileSync } from "node:fs";\n'
-            "writeFileSync(%s, 'ran');\n" % mark("select-plugins.mjs"),
+            'import {{ writeFileSync }} from "node:fs";\n'
+            "writeFileSync({}, 'ran');\n".format(mark("select-plugins.mjs")),
         )
         compare_arms = ".github/scripts/plugin-eval/compare-arms.sh"
         _write(
             self.repo,
             compare_arms,
-            "#!/bin/sh\ntouch %s\n" % mark("compare-arms.sh"),
+            "#!/bin/sh\ntouch {}\n".format(mark("compare-arms.sh")),
         )
         (self.repo / compare_arms).chmod(0o755)
         yaml_tag = '!!python/object/apply:os.system ["touch %s"]' % (
@@ -163,19 +162,20 @@ class CompareRefusedTest(unittest.TestCase):
             'schema_version: "1.1"\n'
             "name: hostile\n"
             "tags: [alpha:one]\n"
-            "description: %s\n" % yaml_tag,
+            f"description: {yaml_tag}\n",
         )
         _write(
             self.repo,
             "plugins/alpha/evals/hostile/prompt.md",
-            "---\ndescription: %s\n---\n\n/alpha:one check this item\n" % yaml_tag,
+            f"---\ndescription: {yaml_tag}\n---\n\n/alpha:one check this item\n",
         )
         self._edit_skill_body()
         _commit_all(self.repo, "skill edit beside files that mark a run")
 
-        res = subprocess.run(
+        python3_exe = shutil.which("python3") or sys.executable
+        res = subprocess.run(  # noqa: S603  # trusted python3 executable resolved via shutil.which
             [
-                "python3",
+                python3_exe,
                 "-I",
                 str(SCRIPT),
                 "base",
@@ -190,19 +190,28 @@ class CompareRefusedTest(unittest.TestCase):
         )
         self.assertEqual(0, res.returncode, res.stderr)
         self.assertEqual(
-            [], sorted(os.listdir(markers)), "no file of the head tree ran"
+            [],
+            sorted(p.name for p in markers.iterdir()),
+            "no file of the head tree ran",
         )
         cases = json.loads(res.stdout)["plugins/alpha"]["cases"]
         self.assertIn("one-basic", cases, "the head's cases are still read")
         self.assertIn("hostile", cases, "the tagged case.yaml was read")
 
         for rel in python_plants:
-            subprocess.run([sys.executable, "-I", str(self.repo / rel)], check=True)
-        subprocess.run(["node", str(self.repo / select_plugins)], check=True)
-        subprocess.run([str(self.repo / compare_arms)], check=True)
+            subprocess.run(  # noqa: S603  # trusted planted test script via sys.executable
+                [sys.executable, "-I", str(self.repo / rel)], check=True
+            )
+        node_exe = shutil.which("node") or "node"
+        subprocess.run(  # noqa: S603  # trusted node executable resolved via shutil.which
+            [node_exe, str(self.repo / select_plugins)], check=True
+        )
+        subprocess.run(  # noqa: S603  # trusted planted test script
+            [str(self.repo / compare_arms)], check=True
+        )
         self.assertEqual(
             len(python_plants) + 2,
-            len(os.listdir(markers)),
+            len(list(markers.iterdir())),
             "control: each planted script marks a run when it does run",
         )
 

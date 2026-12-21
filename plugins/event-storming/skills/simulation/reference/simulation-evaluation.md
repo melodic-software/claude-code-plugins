@@ -316,7 +316,7 @@ After every simulation run, answer these questions:
 ### Improvement Identification
 
 1. What specific changes would improve the next version?
-2. Should any findings be codified into the skill docs? (Update agentic-simulation.md)
+2. Should any findings be codified into the skill docs? (Update `agentic-simulation.md`, `board-orchestration.md`, or `simulation-formats-and-modes.md`)
 3. Should any findings be saved as feedback memories? (For cross-session learning)
 4. Which LLM behavioral corrections need tightening based on this run's results?
 
@@ -369,5 +369,5 @@ Examples: `bp-v7-chaotic-exploration.png`, `bp-v7-enforce-timeline.png`, `pm-v7-
 5. **Compare against prior version** using the version comparison framework
 6. **Run the retrospective protocol** and answer all 26 questions
 7. **Update the run-state store**: record findings in `${CLAUDE_PLUGIN_DATA}/history.jsonl`
-8. **Update skill docs** *(plugin-authoring only)*: if developing the plugin from source and an improvement is durable, add it to `agentic-simulation.md`; a consumer reports the gap upstream instead
+8. **Update skill docs** *(plugin-authoring only)*: if developing the plugin from source and an improvement is durable, add it to the relevant simulation reference (`agentic-simulation.md`, `board-orchestration.md`, or `simulation-formats-and-modes.md`); a consumer reports the gap upstream instead
 9. **Document improvements**: specific, actionable items for the next run

@@ -51,7 +51,7 @@ def _num(value: object) -> float | None:
 
 def _kind(msg: Json) -> str:
     subtype = msg.get("subtype")
-    return "%s/%s" % (msg.get("type"), subtype) if subtype else str(msg.get("type"))
+    return "{}/{}".format(msg.get("type"), subtype) if subtype else str(msg.get("type"))
 
 
 def _blocks(msg: Json) -> list[Json]:

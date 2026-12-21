@@ -22,9 +22,9 @@ FIXTURES = PARSERS.parent / "fixtures" / "coverage"
 
 def run_parser(
     script: Path, *args: str, env: dict[str, str] | None = None
-) -> subprocess.CompletedProcess:
+) -> subprocess.CompletedProcess[str]:
     """`script` at its command line, inheriting the environment unless `env`."""
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603  # trusted local parser script via sys.executable
         [sys.executable, str(script), *args],
         capture_output=True,
         text=True,
@@ -36,7 +36,8 @@ def run_parser(
 def parsed_output(script: Path, *args: str, env: dict[str, str] | None = None) -> dict:
     """The document `script` printed, with its stderr in the failure message."""
     result = run_parser(script, *args, env=env)
-    assert result.returncode == 0, result.stderr
+    if result.returncode != 0:
+        raise AssertionError(result.stderr)
     return json.loads(result.stdout)
 
 

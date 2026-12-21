@@ -120,7 +120,7 @@ PS_SCRIPT = Path(__file__).with_name("ps-tokens.ps1")
 PS_REQUIRES = re.compile(r"^\s*#requires\b", re.IGNORECASE)
 
 
-class PowerShellUnavailable(Exception):
+class PowerShellUnavailableError(Exception):
     """No usable PowerShell host, so no token-level claim can be made."""
 
 
@@ -128,7 +128,7 @@ def powershell_records(*args: str) -> list[dict]:
     """Run ps-tokens.ps1 under pwsh; one JSON object per output line."""
     host = shutil.which("pwsh")
     if host is None:
-        raise PowerShellUnavailable("no PowerShell host: pwsh is not on PATH")
+        raise PowerShellUnavailableError("no PowerShell host: pwsh is not on PATH")
     cmd = [host, "-NoProfile", "-NonInteractive"]
     if os.name == "nt":
         cmd += ["-ExecutionPolicy", "Bypass"]
@@ -142,13 +142,15 @@ def powershell_records(*args: str) -> list[dict]:
         check=False,
     )
     if proc.returncode != 0:
-        raise PowerShellUnavailable(
+        raise PowerShellUnavailableError(
             f"ps-tokens.ps1 exited {proc.returncode}: {proc.stderr.strip()[:300]}"
         )
     try:
         return [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
     except json.JSONDecodeError as exc:
-        raise PowerShellUnavailable(f"ps-tokens.ps1 output is not JSON: {exc}") from exc
+        raise PowerShellUnavailableError(
+            f"ps-tokens.ps1 output is not JSON: {exc}"
+        ) from exc
 
 
 def powershell_leaves(record: dict) -> list[tuple[str, str]]:
@@ -609,10 +611,10 @@ def main(argv: list[str] | None = None) -> int:
         try:
             records = powershell_records(str(args.before), str(args.after))
             if len(records) != 2:
-                raise PowerShellUnavailable(
+                raise PowerShellUnavailableError(
                     f"ps-tokens.ps1 returned {len(records)} records, expected 2"
                 )
-        except PowerShellUnavailable as exc:
+        except PowerShellUnavailableError as exc:
             print(f"change-shape: {exc}", file=sys.stderr)
             return EXIT_USAGE
         source = "pwsh"

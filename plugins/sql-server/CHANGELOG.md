@@ -3,6 +3,17 @@
 All notable changes to the `sql-server` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.17.1] - 2026-12-20
+
+### Fixed
+
+- Replace single-character `*` string replacement in `setup/scripts/install.mjs` with index slicing and synced shared `prerequisites.mjs`.
+
+### Security
+
+- Bump `tedious` from `20.4.4` to `20.6.0` to address `GHSA-wwm4-gmj2-446j`
+  (infinite loop in row parsing on malformed `sql_variant`).
+
 ## [0.17.0] - 2026-12-20
 
 ### Added

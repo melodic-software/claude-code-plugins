@@ -14,6 +14,7 @@ discovers. Run it directly with: python3 test_docker_links.py
 """
 
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -49,7 +50,7 @@ class DockerLinksTest(unittest.TestCase):
             "features.json": str(self.desktop / "features.json"),
         }
         for name, target in self.links.items():
-            os.symlink(target, self.store / name)
+            Path(self.store / name).symlink_to(target)
         self.env = dict(os.environ, HOME=str(self.home))
         self.env.pop("DOCKER_CONFIG", None)
         self.manifest = self.home / ".ev" / ".docker-link-swap.json"
@@ -57,7 +58,7 @@ class DockerLinksTest(unittest.TestCase):
         self.legacy_lock = self.home / ".docker-link-swap.lock"
 
     def cli(self, *args):
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(SCRIPT), *args],
             env=self.env,
             capture_output=True,
@@ -69,8 +70,9 @@ class DockerLinksTest(unittest.TestCase):
         return self.cli("run", "--", "sh", "-c", shell_command)
 
     def find_links(self):
-        out = subprocess.run(
-            ["find", str(self.store), "-mindepth", "1", "-type", "l"],
+        find_exe = shutil.which("find") or "find"
+        out = subprocess.run(  # noqa: S603  # trusted find executable resolved via shutil.which
+            [find_exe, str(self.store), "-mindepth", "1", "-type", "l"],
             capture_output=True,
             text=True,
             check=True,
@@ -81,7 +83,7 @@ class DockerLinksTest(unittest.TestCase):
         for name, target in self.links.items():
             path = self.store / name
             self.assertTrue(path.is_symlink(), f"{name} is not a link again")
-            self.assertEqual(os.readlink(path), target)
+            self.assertEqual(str(path.readlink()), target)
         self.assertEqual(
             (self.store / "config.json").read_text(encoding="utf-8"),
             '{"auths": {}}\n',
@@ -141,7 +143,7 @@ class DockerLinksTest(unittest.TestCase):
             f' && echo $$ > "$HOME/started-{name}"'
             f' && while [ ! -e "$HOME/release-{name}" ]; do sleep 0.05; done'
         )
-        proc = subprocess.Popen(
+        proc = subprocess.Popen(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(SCRIPT), "run", "--", "sh", "-c", child],
             env=self.env,
             stdout=subprocess.PIPE,
@@ -234,7 +236,7 @@ class DockerLinksTest(unittest.TestCase):
         self.assert_restored()
 
     def test_dangling_link_is_removed_for_the_run_and_recreated_after(self):
-        os.remove(self.desktop / "features.json")
+        Path(self.desktop / "features.json").unlink()
         result = self.wrapped(
             LIST_LINKS + ' && test ! -e "$HOME/.docker/features.json"'
             ' && cat "$HOME/.docker/contexts/meta/meta.json"'
@@ -246,7 +248,7 @@ class DockerLinksTest(unittest.TestCase):
         self.assertFalse((self.store / "features.json").exists(), "still dangling")
 
     def test_killed_run_with_a_dangling_link_is_recovered(self):
-        os.remove(self.desktop / "features.json")
+        Path(self.desktop / "features.json").unlink()
         self.kill_run(self.start("a"), "a")
         feature_link = self.store / "features.json"
         self.assertFalse(feature_link.is_symlink() or feature_link.exists())
@@ -256,7 +258,7 @@ class DockerLinksTest(unittest.TestCase):
     def test_store_root_that_is_itself_a_link_is_swapped_and_restored(self):
         real_store = self.desktop.parent / "linked-store"
         self.store.rename(real_store)
-        os.symlink(str(real_store), self.store)
+        Path(self.store).symlink_to(str(real_store))
         result = self.wrapped(
             LIST_LINKS + ' && test ! -L "$HOME/.docker"'
             ' && cat "$HOME/.docker/contexts/meta/meta.json"'
@@ -265,16 +267,16 @@ class DockerLinksTest(unittest.TestCase):
         self.assertEqual(self.links_during_run(), "")
         self.assertEqual(result.stdout, '{"Name": "desktop-linux"}\n')
         self.assertTrue(self.store.is_symlink())
-        self.assertEqual(os.readlink(self.store), str(real_store))
+        self.assertEqual(str(self.store.readlink()), str(real_store))
         for name, target in self.links.items():
-            self.assertEqual(os.readlink(real_store / name), target)
+            self.assertEqual(str((real_store / name).readlink()), target)
         self.assertFalse(self.manifest.exists())
 
     def test_restore_leaves_a_link_docker_desktop_recreated(self):
         self.kill_run(self.start("a"), "a")
         copy = self.store / "features.json"
         copy.unlink()
-        os.symlink(self.links["features.json"], copy)
+        Path(copy).symlink_to(self.links["features.json"])
         self.assertEqual(self.cli("restore").returncode, 0)
         self.assert_restored()
 
@@ -290,13 +292,13 @@ class DockerLinksTest(unittest.TestCase):
             (self.home / "ev-during-run").read_text(encoding="utf-8").split(),
             [".docker-link-swap.json", ".docker-link-swap.lock"],
         )
-        self.assertEqual(os.stat(self.home / ".ev").st_mode & 0o777, 0o700)
+        self.assertEqual(Path(self.home / ".ev").stat().st_mode & 0o777, 0o700)
         self.assert_restored()
 
     def leave_legacy_state(self):
         """A killed run, its manifest at the earlier version's home-root paths."""
         self.kill_run(self.start("a"), "a")
-        os.replace(self.manifest, self.legacy_manifest)
+        Path(self.manifest).replace(self.legacy_manifest)
         self.legacy_lock.write_text("", encoding="utf-8")
 
     def test_restore_recovers_a_killed_run_from_the_legacy_manifest(self):
@@ -328,7 +330,7 @@ class DockerLinksTest(unittest.TestCase):
 
     def test_a_live_legacy_holder_keeps_its_manifest_in_place(self):
         proc = self.start("a")
-        os.replace(self.manifest, self.legacy_manifest)
+        Path(self.manifest).replace(self.legacy_manifest)
         self.legacy_lock.write_text("", encoding="utf-8")
         for args in (("restore",), ("run", "--", "sh", "-c", 'touch "$HOME/ran"')):
             result = self.cli(*args)
@@ -337,7 +339,7 @@ class DockerLinksTest(unittest.TestCase):
         self.assertFalse((self.home / "ran").exists())
         self.assertTrue(self.legacy_manifest.is_file())
         self.assertTrue(self.legacy_lock.exists())
-        os.replace(self.legacy_manifest, self.manifest)
+        Path(self.legacy_manifest).replace(self.manifest)
         self.release(proc, "a")
         self.legacy_lock.unlink()
         self.assert_restored()

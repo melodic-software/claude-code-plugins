@@ -119,11 +119,11 @@ exit "$status"
 """
 
 
-class Usage(Exception):
+class UsageError(Exception):
     pass
 
 
-class NoMatch(Exception):
+class NoMatchError(Exception):
     pass
 
 
@@ -147,13 +147,13 @@ def stat_fields(pid):
     raw = read(f"/proc/{pid}/stat")
     rest = raw[raw.rindex(b")") + 1 :].split()
     if len(rest) < 20:
-        raise NoMatch(f"pid {pid} stat has too few fields")
+        raise NoMatchError(f"pid {pid} stat has too few fields")
     ppid, start = (
         rest[1].decode("ascii", "replace"),
         rest[19].decode("ascii", "replace"),
     )
     if not (INT.fullmatch(ppid) and INT.fullmatch(start)):
-        raise NoMatch(f"pid {pid} stat fields are not integers")
+        raise NoMatchError(f"pid {pid} stat fields are not integers")
     return ppid, start
 
 
@@ -167,13 +167,13 @@ def live(pid):
         cmdline = read(f"/proc/{pid}/cmdline")
         again = stat_fields(pid)
     except (OSError, ValueError) as e:
-        raise NoMatch(f"pid {pid} is gone or unreadable") from e
+        raise NoMatchError(f"pid {pid} is gone or unreadable") from e
     if again != (ppid, start):
-        raise NoMatch(f"pid {pid} changed while it was read")
+        raise NoMatchError(f"pid {pid} changed while it was read")
     if len(uids) != 4 or len(set(uids)) != 1 or not INT.fullmatch(uids[0]):
-        raise NoMatch(f"pid {pid} uid fields are not one uid: {' '.join(uids)}")
+        raise NoMatchError(f"pid {pid} uid fields are not one uid: {' '.join(uids)}")
     if not cmdline:
-        raise NoMatch(f"pid {pid} has an empty command line")
+        raise NoMatchError(f"pid {pid} has an empty command line")
     return {
         "pid": pid,
         "ppid": ppid,
@@ -191,7 +191,7 @@ def children(pid):
             continue
         try:
             ppid, _ = stat_fields(name)
-        except (OSError, ValueError, NoMatch):
+        except (OSError, ValueError, NoMatchError):
             continue
         if ppid == pid:
             found.append(name)
@@ -223,7 +223,7 @@ def describe(label, proc):
 
 def parse(argv):
     if "--" not in argv:
-        raise Usage("put -- before the recorder command")
+        raise UsageError("put -- before the recorder command")
     cut = argv.index("--")
     parser = argparse.ArgumentParser(prog="build_capture_script.py", allow_abbrev=False)
     parser.add_argument("--write", required=True)
@@ -240,30 +240,36 @@ def parse(argv):
     launch = [args.pid, args.uid, args.start_time, args.sha256]
     if args.attach_pid is not None:
         if any(v is not None for v in launch) or args.child:
-            raise Usage("--attach-pid takes no launch record values and no --child")
+            raise UsageError(
+                "--attach-pid takes no launch record values and no --child"
+            )
     elif any(v is None for v in launch):
-        raise Usage("give --pid, --uid, --start-time and --sha256, or --attach-pid")
+        raise UsageError(
+            "give --pid, --uid, --start-time and --sha256, or --attach-pid"
+        )
     if not recorder:
-        raise Usage("no recorder command after --")
+        raise UsageError("no recorder command after --")
     if any(unprintable(a) for a in recorder):
-        raise Usage("a recorder argument holds an unprintable character")
+        raise UsageError("a recorder argument holds an unprintable character")
     if os.path.basename(recorder[0]) in ELEVATION:
-        raise Usage(
+        raise UsageError(
             f"the recorder starts with {recorder[0]}; drop it and pass --elevate"
         )
     if not any("<pid>" in a for a in recorder):
-        raise Usage("the recorder names no <pid>")
+        raise UsageError("the recorder names no <pid>")
     if not os.path.isabs(args.capture) or unprintable(args.capture):
-        raise Usage("--capture must be an absolute path with no unprintable character")
+        raise UsageError(
+            "--capture must be an absolute path with no unprintable character"
+        )
     if unprintable(args.write):
-        raise Usage("--write must be a path with no unprintable character")
+        raise UsageError("--write must be a path with no unprintable character")
     return args, recorder
 
 
 def bind(args):
     if args.attach_pid is not None:
         if not PID.fullmatch(args.attach_pid):
-            raise NoMatch(f"attach pid {args.attach_pid!r} fails its format check")
+            raise NoMatchError(f"attach pid {args.attach_pid!r} fails its format check")
         return [(f"attached process {args.attach_pid}", live(args.attach_pid))]
     for name, value, form in (
         ("pid", args.pid, PID),
@@ -272,10 +278,10 @@ def bind(args):
         ("sha256", args.sha256, SHA),
     ):
         if not form.fullmatch(value):
-            raise NoMatch(f"launch record {name} {value!r} fails its format check")
+            raise NoMatchError(f"launch record {name} {value!r} fails its format check")
     own = str(os.getuid())
     if args.uid != own:
-        raise NoMatch(f"recorded uid {args.uid} is not this user's uid {own}")
+        raise NoMatchError(f"recorded uid {args.uid} is not this user's uid {own}")
     proc = live(args.pid)
     for name, want, got in (
         ("uid", args.uid, proc["uid"]),
@@ -283,15 +289,17 @@ def bind(args):
         ("command line sha256", args.sha256.lower(), proc["sha256"]),
     ):
         if want != got:
-            raise NoMatch(f"pid {args.pid} {name} is {got}, not {want}")
+            raise NoMatchError(f"pid {args.pid} {name} is {got}, not {want}")
     bound = [(f"process {args.pid}", proc)]
     if args.child:
         kids = children(args.pid)
         if len(kids) != 1:
-            raise NoMatch(f"pid {args.pid} has {len(kids)} child processes, not one")
+            raise NoMatchError(
+                f"pid {args.pid} has {len(kids)} child processes, not one"
+            )
         kid = live(kids[0])
         if kid["uid"] != own or kid["ppid"] != args.pid:
-            raise NoMatch(
+            raise NoMatchError(
                 f"child pid {kid['pid']} is not this user's child of {args.pid}"
             )
         bound.append((f"child {kid['pid']} of {args.pid}", kid))
@@ -355,7 +363,7 @@ def write(path, text, mode):
 def main(argv):
     try:
         args, recorder = parse(argv)
-    except Usage as e:
+    except UsageError as e:
         print(f"usage: {e}", file=sys.stderr)
         return 2
     other = other_platform()
@@ -364,7 +372,7 @@ def main(argv):
         return 4
     try:
         bound = bind(args)
-    except NoMatch as e:
+    except NoMatchError as e:
         print(f"process no longer matches: {e}", file=sys.stderr)
         return 3
     text = build(bound, recorder, args.capture, args.elevate)

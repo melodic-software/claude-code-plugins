@@ -3,6 +3,7 @@ import pathlib
 import sys
 import tempfile
 import unittest
+from typing import Any, ClassVar
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -175,7 +176,7 @@ class FleetRunResolvesPolicyPerRepo(unittest.TestCase):
     """One run over two repositories: each PR is classified under its own
     repository's policy."""
 
-    BOT_APPROVAL = {
+    BOT_APPROVAL: ClassVar[dict[str, Any]] = {
         "id": 21,
         "author": {"login": "claude", "__typename": "Bot"},
         "body": (

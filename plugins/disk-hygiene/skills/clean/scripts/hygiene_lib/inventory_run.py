@@ -152,7 +152,7 @@ def run_inventory(
                 elif row.get("category") == "not-walked":
                     not_walked += 1
                 failures.extend(deep_inventory.validate_report([row]))
-        os.replace(partial, rows_path)
+        partial.replace(rows_path)
     finally:
         partial.unlink(missing_ok=True)
         if previous_sigterm is not None:

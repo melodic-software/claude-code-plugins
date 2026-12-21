@@ -296,7 +296,7 @@ def _check_rerun_key(check: dict[str, Any]) -> str:
     return json.dumps(list(babysit_checks.check_identity_key(check)))
 
 
-class FlakeCapReached(RuntimeError):
+class FlakeCapReachedError(RuntimeError):
     """The check already had its capped reruns at this head."""
 
 
@@ -333,7 +333,7 @@ def record_rerun(
     cap = options.cap
     count = rerun_count(ledger, key, head_sha, check)
     if count >= cap:
-        raise FlakeCapReached(
+        raise FlakeCapReachedError(
             f"flake cap reached for {key}: this check was already rerun {count} "
             "time(s) at this head; treat the failure as real"
         )
@@ -431,6 +431,32 @@ def update_error_quarantine(
 
 def _repo_of_key(key: str) -> str:
     return key.rsplit("#", 1)[0].casefold()
+
+
+def _merge_pr_errors(
+    current: dict[str, Any],
+    mode: str,
+    scope: set[str] | None,
+    snapshot_prs: list[dict[str, Any]],
+    pr_errors: dict[str, Any] | None,
+) -> dict[str, Any]:
+    if mode == "queue" and scope is None:
+        merged: dict[str, Any] = {}
+    elif mode == "queue" and scope is not None:
+        merged = {
+            key: value
+            for key, value in json_object(current.get("pr_errors")).items()
+            if _repo_of_key(key) not in scope
+        }
+    else:
+        observed_keys = {str(pr["key"]) for pr in snapshot_prs} | set(pr_errors or {})
+        merged = {
+            key: value
+            for key, value in json_object(current.get("pr_errors")).items()
+            if key not in observed_keys
+        }
+    merged.update(pr_errors or {})
+    return merged
 
 
 def save_state(
@@ -545,24 +571,7 @@ def save_state(
             cycles_since_full_sweep = (
                 int(current.get("cycles_since_full_sweep") or 0) + 1
             )
-        if unscoped_queue_run:
-            merged_errors: dict[str, Any] = {}
-        elif mode == "queue":
-            merged_errors = {
-                key: value
-                for key, value in json_object(current.get("pr_errors")).items()
-                if _repo_of_key(key) not in scope
-            }
-        else:
-            observed_keys = {str(pr["key"]) for pr in snapshot_prs} | set(
-                pr_errors or {}
-            )
-            merged_errors = {
-                key: value
-                for key, value in json_object(current.get("pr_errors")).items()
-                if key not in observed_keys
-            }
-        merged_errors.update(pr_errors or {})
+        merged_errors = _merge_pr_errors(current, mode, scope, snapshot_prs, pr_errors)
         state = {
             **current,
             "schema_version": STATE_SCHEMA_VERSION,

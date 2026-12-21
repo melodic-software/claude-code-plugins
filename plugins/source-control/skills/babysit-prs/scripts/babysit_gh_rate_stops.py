@@ -131,12 +131,12 @@ def reset_job_stops() -> None:
 
 def _stop_file() -> str | None:
     temp = os.environ.get("RUNNER_TEMP")
-    return os.path.join(temp, "api-budget", "stop") if temp else None
+    return str(Path(temp) / "api-budget" / "stop") if temp else None
 
 
 def _cause_file() -> str | None:
     path = _stop_file()
-    return None if path is None else os.path.join(os.path.dirname(path), "cause")
+    return None if path is None else str(Path(path).parent / "cause")
 
 
 def _read_job_causes() -> list[tuple[str, int, str]]:
@@ -238,13 +238,13 @@ def _record_stop(pool: str, reset: float, server_status: int | None = None) -> N
         return
     cause = "limit" if server_status is None else f"server-{server_status}"
     try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "a", encoding="utf-8", newline="\n") as handle:
+        stop_path = Path(path)
+        stop_path.parent.mkdir(parents=True, exist_ok=True)
+        with stop_path.open("a", encoding="utf-8", newline="\n") as handle:
             handle.write(f"{pool} {int(reset)}\n")
         with (
             contextlib.suppress(OSError),
-            open(
-                os.path.join(os.path.dirname(path), "cause"),
+            (stop_path.parent / "cause").open(
                 "a",
                 encoding="utf-8",
                 newline="\n",

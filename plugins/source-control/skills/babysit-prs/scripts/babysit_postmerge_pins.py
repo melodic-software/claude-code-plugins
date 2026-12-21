@@ -297,7 +297,7 @@ def settle(repo: str, merges: Any, identity: str) -> tuple[list[int], list[str]]
     try:
         threads = pm._pin_threads(repo, wanted)
     except PostMergeReadError as exc:
-        return posted, warnings + [f"settle-unposted: {exc}"]
+        return posted, [*warnings, f"settle-unposted: {exc}"]
     for number, sha in wanted.items():
         thread = threads.get(number)
         if thread is None:

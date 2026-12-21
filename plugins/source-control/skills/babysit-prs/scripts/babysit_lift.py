@@ -46,7 +46,7 @@ def canary_lines(repo_dir: str, commits: list[str]) -> list[tuple[str, bytes]]:
     scan cannot run (exit 2) or the sink names a line it cannot parse."""
     lines: list[tuple[str, bytes]] = []
     script = str(Path(repo_dir).resolve() / "scripts/check-silent-revert.sh")
-    bash = policy.resolve_bash(os.environ, sys.platform, os.path.isfile)
+    bash = policy.resolve_bash(os.environ, sys.platform, lambda p: Path(p).is_file())
     if bash is None:
         raise RuntimeError("no usable bash found to run the canary")
     with tempfile.TemporaryDirectory() as tmp:

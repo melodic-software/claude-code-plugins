@@ -1235,12 +1235,13 @@ def _resolved_call(
 
 def _guarded_call(
     call: Callable[..., tuple[int, str, str]],
-    cmd: list[str],
-    cwd: str,
-    env: dict[str, str],
     *args: Any,
     **kwargs: Any,
 ) -> tuple[int, str, str]:
+    cmd: list[str]
+    cwd: str
+    env: dict[str, str]
+    cmd, cwd, env, *rest = args
     name = Path(cmd[0]).name
     checked = cmd[1:2] not in (["auth"], ["login"])
     if name in ("claude", "codex", "git") and checked:
@@ -1260,7 +1261,7 @@ def _guarded_call(
         kind = {"claude": name == "claude", "codex": name == "codex"}
         if refusals := subscription_refusals(call, cwd, env, **kind):
             raise LoginRefusedError("; ".join(refusals))
-    return call(cmd, cwd, env, *args, **kwargs)
+    return call(cmd, cwd, env, *rest, **kwargs)
 
 
 def with_logins(

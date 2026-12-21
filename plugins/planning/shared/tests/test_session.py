@@ -16,6 +16,7 @@ import threading
 import unicodedata
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 HERE = Path(__file__).resolve().parent
@@ -59,9 +60,9 @@ class Ids:
         return f"{self.n:0{nbytes * 2}x}"
 
 
-def text_q(
-    qid, *, depends=(), purpose="decide", scope_kind="person", rec=True, **extra
-):
+def text_q(qid, *, depends=(), purpose="decide", **extra: Any):
+    scope_kind = extra.pop("scope_kind", "person")
+    rec = extra.pop("rec", True)
     q = {
         "id": qid,
         "text": f"Question {qid}?",
@@ -8122,16 +8123,13 @@ class TestAnnotations(SessionCase):
             text_q("Q2"),
         )
 
-    def note(
-        self,
-        pid,
-        text="The total is hard to find.",
-        *,
-        qid="Q1",
-        variant="v-1",
-        selector=BUTTON,
-        rect=AREA,
-    ):
+    def note(self, pid, text="The total is hard to find.", **opts: Any):
+        qid = opts.pop("qid", "Q1")
+        variant = opts.pop("variant", "v-1")
+        selector = opts.pop("selector", self.BUTTON)
+        rect = opts.pop("rect", self.AREA)
+        if opts:
+            raise TypeError(f"unexpected options: {sorted(opts)}")
         return self.act(
             "annotate",
             pid,
@@ -10617,7 +10615,11 @@ class UploadCase(SessionCase):
             self.act("act_on_upload", HOST, {"id": uid, "action": "accept"})
         return uid
 
-    def chunk(self, pid, uid, index, data=PDF, *, whole=None, piece=None):
+    def chunk(self, pid, uid, index, data=PDF, **opts: Any):
+        whole = opts.pop("whole", None)
+        piece = opts.pop("piece", None)
+        if opts:
+            raise TypeError(f"unexpected options: {sorted(opts)}")
         total = -(-len(data) // SMALL)
         piece = data[index * SMALL : (index + 1) * SMALL] if piece is None else piece
         last = index == total - 1
@@ -10639,8 +10641,15 @@ class UploadCase(SessionCase):
             out = self.chunk(pid, uid, i, data)
         return out
 
-    def refused(self, code, method, pid, body, data=None, http=None):
+    def refused(self, code, method, pid, *rest: Any, **opts: Any):
         """SessionCase.refused, plus the chunk's bytes for upload_chunk (its meta is `body`)."""
+        body = rest[0] if rest else opts.pop("body")
+        data = rest[1] if len(rest) > 1 else opts.pop("data", None)
+        http = rest[2] if len(rest) > 2 else opts.pop("http", None)
+        if len(rest) > 3 or opts:
+            raise TypeError(
+                f"unexpected arguments: rest={rest[3:]!r}, opts={sorted(opts)}"
+            )
         if method != "upload_chunk":
             return super().refused(code, method, pid, body, http=http)
         self.clock.tick()
@@ -13010,12 +13019,9 @@ class TestUploadHardening(UploadCase):
                 with mock.patch.object(session, "_WINDOWS", windows):
                     session._mark_from_internet(f)
                 zone = Path(f"{f}:Zone.Identifier")
-                if windows:
-                    self.assertEqual(
-                        zone.read_bytes(), b"[ZoneTransfer]\r\nZoneId=3\r\n"
-                    )
-                else:
-                    self.assertFalse(zone.exists())
+                expected = b"[ZoneTransfer]\r\nZoneId=3\r\n" if windows else None
+                actual = zone.read_bytes() if zone.exists() else None
+                self.assertEqual(actual, expected)
 
     def test_a_display_name_drops_format_private_and_unassigned_characters(self):
         uid = self.offer(

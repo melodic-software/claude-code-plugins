@@ -39,6 +39,7 @@ import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 
 def _parse_instant(value: object) -> datetime | None:
@@ -87,6 +88,19 @@ def _format_gap(seconds: int) -> str:
     return " ".join(parts)
 
 
+def _parse_transcript_line(line: str) -> tuple[dict[str, Any], datetime] | None:
+    if not line.strip():
+        return None
+    try:
+        entry = json.loads(line)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(entry, dict):
+        return None
+    stamp = _parse_instant(entry.get("timestamp"))
+    return (entry, stamp) if stamp is not None else None
+
+
 def measure(path: Path, now: datetime) -> dict:
     """Return the measurement, or raise ValueError when the gap is unknown."""
     try:
@@ -97,17 +111,10 @@ def measure(path: Path, now: datetime) -> dict:
     errors: list[datetime] = []
     prompts: list[datetime] = []
     for line in lines:
-        if not line.strip():
+        parsed = _parse_transcript_line(line)
+        if parsed is None:
             continue
-        try:
-            entry = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if not isinstance(entry, dict):
-            continue
-        stamp = _parse_instant(entry.get("timestamp"))
-        if stamp is None:
-            continue
+        entry, stamp = parsed
         if _is_error(entry):
             errors.append(stamp)
         elif entry.get("type") == "assistant":

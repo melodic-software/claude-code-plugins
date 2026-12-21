@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -17,7 +17,6 @@ import babysit_lease as leases
 from babysit_gh import parse_repo_number
 from babysit_state import resolve_state_dir, state_lock
 from babysit_util import CommandOptions, configure_stdio, run_command
-import contextlib
 
 WORKTREE_RE = re.compile(r"^(?P<owner>.+?)__(?P<repo>.+?)__pr-(?P<number>\d+)$")
 ALLOWED_EXECUTABLES = ("git", "gh")
@@ -177,7 +176,7 @@ def is_orphaned_entry(path: Path) -> bool:
     toplevel = worktree_toplevel(path)
     if toplevel is None:
         return True
-    return os.path.normcase(str(toplevel)) != os.path.normcase(str(path.resolve()))
+    return Path(toplevel) != path.resolve()
 
 
 def is_missing_repo_error(exc: Exception) -> bool:
@@ -350,12 +349,12 @@ def prune_repo_worktree_records(repo: Path, worktree_path: Path) -> str:
         listed = run(["git", "-C", str(repo), "worktree", "list", "--porcelain"])
     except (RuntimeError, OSError):
         return "failed"
-    target = os.path.normcase(str(worktree_path.resolve()))
+    target = worktree_path.resolve()
     for line in listed.stdout.splitlines():
         if not line.startswith("worktree "):
             continue
         recorded = Path(line[len("worktree ") :].strip())
-        if os.path.normcase(str(recorded.resolve())) == target:
+        if recorded.resolve() == target:
             return "failed"
     return "pruned"
 
@@ -480,6 +479,98 @@ def active_worker_lease(lease_path: Path) -> dict[str, object] | None:
     return current
 
 
+def _handle_orphaned_worktree(
+    worktree: Worktree,
+    lease_path: Path,
+    root: Path,
+    active_lease: dict[str, object] | None,
+    apply: bool,
+) -> dict[str, object]:
+    row: dict[str, object] = {"action": "drop_orphan"}
+    if not apply:
+        row["dropped"] = False
+        return row
+    orphan_info = drop_orphaned_worktree(
+        worktree, lease_path, root, preserve_lease=active_lease is not None
+    )
+    row.update(orphan_info)
+    registration = orphan_info["registration_pruned"]
+    row["dropped"] = bool(orphan_info["directory_removed"])
+    if not row["dropped"]:
+        row["residual_directory"] = True
+        print(
+            "WARNING: orphaned worktree directory is not empty and was left in place "
+            f"for {worktree.key} (inspect and clear it by hand): {worktree.path}",
+            file=sys.stderr,
+        )
+    elif registration != "pruned":
+        row["stale_registration"] = True
+        print(
+            f"WARNING: removed the orphaned directory for {worktree.key}, but its "
+            f"owning repository's worktree record was not cleared ({registration})"
+            " -- a replacement worktree at that path can still fail as 'missing "
+            "but already registered'. Run `git worktree prune` in the checkout for "
+            f"{worktree.full_repo}: {worktree.path}",
+            file=sys.stderr,
+        )
+    return row
+
+
+def _process_worktree(
+    worktree: Worktree, root: Path, state_dir: Path, args: argparse.Namespace
+) -> tuple[dict[str, object], int]:
+    row: dict[str, object] = {"key": worktree.key, "path": str(worktree.path)}
+    try:
+        lease_path = leases.lease_path(state_dir, "worker", worktree.key)
+        with state_lock(lease_path):
+            active_lease = active_worker_lease(lease_path)
+            if args.lease_token and not active_lease:
+                raise RuntimeError(
+                    f"no unexpired worker lease exists for {worktree.key}"
+                )
+            if active_lease and active_lease.get("token") != args.lease_token:
+                row["action"] = "keep_leased"
+                row["lease_run_id"] = active_lease.get("run_id") or ""
+                row["lease_expires_at"] = active_lease.get("expires_at") or ""
+                return row, 0
+            if is_orphaned_entry(worktree.path):
+                row.update(
+                    _handle_orphaned_worktree(
+                        worktree, lease_path, root, active_lease, args.apply
+                    )
+                )
+                return row, 0
+            status = git_status(worktree.path)
+            row["status"] = status
+            if is_dirty(status):
+                row["action"] = "keep_dirty"
+                return row, 0
+            state = pr_state(worktree)
+            row.update(state)
+            eligible = state["state"] in {"CLOSED", "MERGED"} or (
+                state["state"] == "OPEN" and args.prune_open_clean
+            )
+            row["action"] = "remove" if eligible else "keep_open"
+            if eligible and args.apply:
+                removal_info = remove_worktree(worktree, root)
+                row["removed"] = True
+                row.update(removal_info)
+                if removal_info.get("residual_directory"):
+                    print(
+                        "WARNING: worktree directory survived removal "
+                        f"for {worktree.key} (likely a file lock): "
+                        f"{worktree.path}",
+                        file=sys.stderr,
+                    )
+            else:
+                row["removed"] = False
+    except Exception as exc:
+        row["action"] = "error"
+        row["error"] = str(exc)
+        return row, 1
+    return row, 0
+
+
 def main() -> int:
     configure_stdio()
     parser = argparse.ArgumentParser(
@@ -544,90 +635,10 @@ def main() -> int:
                 }
             )
             continue
-        worktree = entry
-        if target_key and worktree.key.casefold() != target_key:
+        if target_key and entry.key.casefold() != target_key:
             continue
-        row: dict[str, object] = {"key": worktree.key, "path": str(worktree.path)}
-        try:
-            lease_path = leases.lease_path(state_dir, "worker", worktree.key)
-            with state_lock(lease_path):
-                active_lease = active_worker_lease(lease_path)
-                if args.lease_token and not active_lease:
-                    raise RuntimeError(
-                        f"no unexpired worker lease exists for {worktree.key}"
-                    )
-                if active_lease and active_lease.get("token") != args.lease_token:
-                    row["action"] = "keep_leased"
-                    row["lease_run_id"] = active_lease.get("run_id") or ""
-                    row["lease_expires_at"] = active_lease.get("expires_at") or ""
-                    rows.append(row)
-                    continue
-                if is_orphaned_entry(worktree.path):
-                    row["action"] = "drop_orphan"
-                    if args.apply:
-                        orphan_info = drop_orphaned_worktree(
-                            worktree,
-                            lease_path,
-                            root,
-                            preserve_lease=active_lease is not None,
-                        )
-                        row.update(orphan_info)
-                        registration = orphan_info["registration_pruned"]
-                        row["dropped"] = bool(orphan_info["directory_removed"])
-                        if not row["dropped"]:
-                            row["residual_directory"] = True
-                            print(
-                                "WARNING: orphaned worktree directory is not "
-                                f"empty and was left in place for {worktree.key} "
-                                f"(inspect and clear it by hand): {worktree.path}",
-                                file=sys.stderr,
-                            )
-                        elif registration != "pruned":
-                            row["stale_registration"] = True
-                            print(
-                                "WARNING: removed the orphaned directory for "
-                                f"{worktree.key}, but its owning repository's "
-                                f"worktree record was not cleared ({registration})"
-                                " -- a replacement worktree at that path can "
-                                "still fail as 'missing but already registered'."
-                                " Run `git worktree prune` in the checkout for "
-                                f"{worktree.full_repo}: {worktree.path}",
-                                file=sys.stderr,
-                            )
-                    else:
-                        row["dropped"] = False
-                    rows.append(row)
-                    continue
-                status = git_status(worktree.path)
-                row["status"] = status
-                if is_dirty(status):
-                    row["action"] = "keep_dirty"
-                    rows.append(row)
-                    continue
-
-                state = pr_state(worktree)
-                row.update(state)
-                eligible = state["state"] in {"CLOSED", "MERGED"} or (
-                    state["state"] == "OPEN" and args.prune_open_clean
-                )
-                row["action"] = "remove" if eligible else "keep_open"
-                if eligible and args.apply:
-                    removal_info = remove_worktree(worktree, root)
-                    row["removed"] = True
-                    row.update(removal_info)
-                    if removal_info.get("residual_directory"):
-                        print(
-                            "WARNING: worktree directory survived removal "
-                            f"for {worktree.key} (likely a file lock): "
-                            f"{worktree.path}",
-                            file=sys.stderr,
-                        )
-                else:
-                    row["removed"] = False
-        except Exception as exc:
-            row["action"] = "error"
-            row["error"] = str(exc)
-            exit_code = 1
+        row, code = _process_worktree(entry, root, state_dir, args)
+        exit_code = max(exit_code, code)
         rows.append(row)
 
     print(

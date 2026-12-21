@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import shutil
 import subprocess
 import sys
 import unittest
@@ -21,11 +22,11 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
+import babysit_merge_policy_gh as policy_gh
 import babysit_postmerge as postmerge
 import babysit_verify_evidence as ve
 from babysit_verify_evidence_models import _UnreadableError
 from babysit_verify_evidence_reader import Reader
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
 from own_agent_fake import (
     ACTIONS,
     ACTIONS_ID,
@@ -50,18 +51,19 @@ from own_agent_fake import (
     REPO,
     SIZE_FIELD,
     SMALL,
-    STOPPED,
     STOP_LINE,
+    STOPPED,
     UNMAPPED,
     FakeGitHub,
     FakeGitHubState,
     field_event,
+    issue_status_events_fold,
     judge,
     ready_added,
     recorded,
-    issue_status_events_fold,
     stop_comment,
 )
+
 from tests.node_gate import needs_node
 
 
@@ -623,8 +625,10 @@ class TheGateAndAdmissionAgree(unittest.TestCase):
             "humans": [HUMAN_ID],
             "app": APP_ID,
         }
-        proc = subprocess.run(
-            ["node", "--input-type=module", "-e", script, json.dumps(payload)],
+        node = shutil.which("node")
+        assert node is not None
+        proc = subprocess.run(  # noqa: S603 -- test runs inline JS harness via resolved node
+            [node, "--input-type=module", "-e", script, json.dumps(payload)],
             capture_output=True,
             text=True,
             check=True,
@@ -649,8 +653,10 @@ class TheGateAndAdmissionAgree(unittest.TestCase):
             " }"
             " console.log(JSON.stringify(found));"
         )
-        proc = subprocess.run(
-            ["node", "--input-type=module", "-e", script],
+        node = shutil.which("node")
+        assert node is not None
+        proc = subprocess.run(  # noqa: S603 -- test runs inline JS harness via resolved node
+            [node, "--input-type=module", "-e", script],
             capture_output=True,
             text=True,
             check=True,
@@ -763,7 +769,7 @@ class ABriefedFilingNoOneHoldsIsTrusted(unittest.TestCase):
             mock.patch.object(
                 FakeGitHub,
                 "comment_page",
-                lambda self, start: {
+                lambda _self, _start: {
                     "totalCount": 5,
                     "pageInfo": {"hasNextPage": False},
                     "nodes": fake_short,

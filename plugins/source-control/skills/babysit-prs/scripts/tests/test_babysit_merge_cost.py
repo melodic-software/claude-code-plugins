@@ -13,15 +13,15 @@ import sys
 import unittest
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, ClassVar
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-import babysit_gh_transport as gh_transport  # noqa: E402
+import babysit_gh_transport as gh_transport
 import babysit_merge_policy as policy
-import babysit_merge_policy_files as policy_files  # noqa: E402
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
+import babysit_merge_policy_files as policy_files
+import babysit_merge_policy_gh as policy_gh
 
 REPO = "owner/repo"
 LINK = "https://github.com/owner/repo/issues/40#issuecomment-7"
@@ -161,6 +161,7 @@ class Lanes:
         return 200, [moves[i : i + 100] for i in range(0, max(len(moves), 1), 100)]
 
     def get(self, endpoint: str, env: Any = None) -> tuple[int | None, Any]:
+        _ = env
         self.reads.append(endpoint)
         if "/git/ref/heads/" in endpoint:
             return (
@@ -271,6 +272,7 @@ class CostDecision(unittest.TestCase):
         answer = {"lastEditedAt": spec.edited} if spec.node is ... else spec.node
 
         def graphql(query: str, what: str, **variables: Any) -> dict[str, Any]:
+            _ = (what, variables)
             self.assertEqual(query, policy.COMMENT_EDITED)
             return {"node": answer}
 
@@ -290,7 +292,7 @@ class CostDecision(unittest.TestCase):
                     else {"head": {"sha": spec.head, "ref": "fix/cost"}}
                 ),
                 spec.issue,
-                permission=lambda login: spec.permission,
+                permission=lambda _login: spec.permission,
                 agent_identity=IDENTITY,
                 self_logins=frozenset({"lane-operator"}),
             )
@@ -964,7 +966,7 @@ class CostDecision(unittest.TestCase):
                     REPO,
                     PULL | {"body": body},
                     40,
-                    permission=lambda login: "admin",
+                    permission=lambda _login: "admin",
                     agent_identity=IDENTITY,
                 )
 
@@ -987,6 +989,7 @@ class CostDecision(unittest.TestCase):
 
     def test_a_failed_permission_read_clears_nothing(self) -> None:
         def refuse(login: str) -> str:
+            _ = login
             raise policy.PolicyReadError("permission unreadable")
 
         with (
@@ -1006,7 +1009,7 @@ class CostDecision(unittest.TestCase):
 
 
 class PulumiDirs(unittest.TestCase):
-    PR = {"base": {"sha": "a" * 40}}
+    PR: ClassVar[dict[str, Any]] = {"base": {"sha": "a" * 40}}
 
     def test_each_directory_holding_a_pulumi_yaml(self) -> None:
         tree = {

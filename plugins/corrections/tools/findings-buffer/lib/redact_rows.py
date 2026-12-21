@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from redact import load_redactor  # noqa: E402
+from redact import load_redactor
 
 
 def _walk(value, redactor):
@@ -59,6 +59,6 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except Exception as exc:  # noqa: BLE001 - any failure must stop the append
+    except Exception as exc:
         print(f"redact_rows.py: {type(exc).__name__}: {exc}", file=sys.stderr)
         sys.exit(1)

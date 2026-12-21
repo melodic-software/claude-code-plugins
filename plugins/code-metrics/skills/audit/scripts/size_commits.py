@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 BOT_MARK = "[bot]"
 
@@ -93,13 +94,13 @@ def render(document: dict) -> str:
 def main(argv: list[str]) -> int:
     try:
         if len(argv) == 4 and argv[0] == "add" and argv[1] == "--since":
-            with open(argv[3], encoding="utf-8") as handle:
+            with Path(argv[3]).open(encoding="utf-8") as handle:
                 document = add(json.load(handle), argv[2])
-            with open(argv[3], "w", encoding="utf-8") as handle:
+            with Path(argv[3]).open("w", encoding="utf-8") as handle:
                 json.dump(document, handle, indent=2)
             return 0
         if len(argv) == 2 and argv[0] == "render":
-            with open(argv[1], encoding="utf-8") as handle:
+            with Path(argv[1]).open(encoding="utf-8") as handle:
                 print(render(json.load(handle)))
             return 0
     except RuntimeError as exc:

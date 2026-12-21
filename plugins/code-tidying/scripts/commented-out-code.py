@@ -175,7 +175,7 @@ PS_HELP = re.compile(
 )
 
 
-class PowerShellUnavailable(Exception):
+class PowerShellUnavailableError(Exception):
     """No usable PowerShell host, so `.ps1`/`.psm1` cannot be read."""
 
 
@@ -183,7 +183,7 @@ def run_ps_tokens(*args: str) -> list[dict]:
     """Run ps-tokens.ps1 under pwsh; one JSON object per output line."""
     host = shutil.which("pwsh")
     if host is None:
-        raise PowerShellUnavailable("no PowerShell host: pwsh is not on PATH")
+        raise PowerShellUnavailableError("no PowerShell host: pwsh is not on PATH")
     cmd = [host, "-NoProfile", "-NonInteractive"]
     if os.name == "nt":
         cmd += ["-ExecutionPolicy", "Bypass"]
@@ -197,13 +197,15 @@ def run_ps_tokens(*args: str) -> list[dict]:
         check=False,
     )
     if proc.returncode != 0:
-        raise PowerShellUnavailable(
+        raise PowerShellUnavailableError(
             f"ps-tokens.ps1 exited {proc.returncode}: {proc.stderr.strip()[:300]}"
         )
     try:
         return [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
     except json.JSONDecodeError as exc:
-        raise PowerShellUnavailable(f"ps-tokens.ps1 output is not JSON: {exc}") from exc
+        raise PowerShellUnavailableError(
+            f"ps-tokens.ps1 output is not JSON: {exc}"
+        ) from exc
 
 
 def powershell_code_like(bodies: list[str]) -> list[bool]:
@@ -214,7 +216,7 @@ def powershell_code_like(bodies: list[str]) -> list[bool]:
         listing.write_text(json.dumps(bodies), encoding="utf-8")
         records = run_ps_tokens("-Bodies", str(listing))
     if len(records) != 1:
-        raise PowerShellUnavailable("ps-tokens.ps1 -Bodies returned no result")
+        raise PowerShellUnavailableError("ps-tokens.ps1 -Bodies returned no result")
     return records[0]["results"]
 
 
@@ -316,7 +318,7 @@ def scan(path: Path):
         try:
             records = run_ps_tokens(str(path))
             if len(records) != 1:
-                raise PowerShellUnavailable(
+                raise PowerShellUnavailableError(
                     f"ps-tokens.ps1 returned {len(records)} records, expected 1"
                 )
             blocks = [
@@ -335,7 +337,7 @@ def scan(path: Path):
 
             findings_for(path, blocks, collect)
             table = dict(zip(bodies, powershell_code_like(bodies)))
-        except PowerShellUnavailable as exc:
+        except PowerShellUnavailableError as exc:
             return None, str(exc)
         return findings_for(path, blocks, table.__getitem__), "pwsh"
     lang, source = load_language(entry)

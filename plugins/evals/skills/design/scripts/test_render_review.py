@@ -20,7 +20,7 @@ def run(cases, fmt):
         source = Path(tmp) / "cases.json"
         source.write_text(json.dumps(cases), encoding="utf-8")
         out = Path(tmp) / "review.out"
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [
                 sys.executable,
                 str(SCRIPT),
@@ -168,7 +168,7 @@ class Html(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertNotIn("<script", text)
         self.assertNotIn(PAYLOAD, text)
-        for field in fields + ("expectation", "key", "extra"):
+        for field in (*fields, "expectation", "key", "extra"):
             self.assertIn(f"{field} {ESCAPED}", text)
 
 

@@ -44,7 +44,7 @@ UNESCAPED_PIPE = re.compile(r"(?<!\\)\|")
 DELIMITER_CELL = re.compile(r":?-+:?")
 
 
-class Fail(Exception):
+class SyncFailError(Exception):
     def __init__(self, code: int, *lines: str):
         super().__init__("\n".join(lines))
         self.code = code
@@ -57,7 +57,7 @@ def cells(line: str) -> list[str]:
 def implementers(text: str) -> list[list[str]]:
     lines = text.splitlines()
     if "## Implementers" not in lines:
-        raise Fail(2, "no '## Implementers' heading")
+        raise SyncFailError(2, "no '## Implementers' heading")
     table: list[str] = []
     for line in lines[lines.index("## Implementers") + 1 :]:
         if line.startswith("## "):
@@ -67,13 +67,15 @@ def implementers(text: str) -> list[list[str]]:
         elif table:
             break
     if len(table) < 3:
-        raise Fail(2, "no table under '## Implementers'")
+        raise SyncFailError(2, "no table under '## Implementers'")
     header = cells(table[0])
     missing = [c for c in COLUMNS if c not in header]
     if missing:
-        raise Fail(2, f"Implementers table has no column: {', '.join(missing)}")
+        raise SyncFailError(
+            2, f"Implementers table has no column: {', '.join(missing)}"
+        )
     if not all(DELIMITER_CELL.fullmatch(c) for c in cells(table[1])):
-        raise Fail(2, "no delimiter row under the Implementers header")
+        raise SyncFailError(2, "no delimiter row under the Implementers header")
     wanted = [header.index(c) for c in COLUMNS]
 
     rows: list[list[str]] = []
@@ -98,7 +100,7 @@ def implementers(text: str) -> list[list[str]]:
         seen.add(picked[0])
         rows.append(picked)
     if problems:
-        raise Fail(1, *problems)
+        raise SyncFailError(1, *problems)
     return rows
 
 
@@ -111,7 +113,9 @@ def render(rows: list[list[str]]) -> str:
 def splice(text: str, block: str) -> str:
     start, end = text.find(BEGIN), text.find(END)
     if text.count(BEGIN) != 1 or text.count(END) != 1 or start > end:
-        raise Fail(2, "expected one BEGIN and one END generated marker, BEGIN first")
+        raise SyncFailError(
+            2, "expected one BEGIN and one END generated marker, BEGIN first"
+        )
     return text[:start] + block + text[end + len(END) :]
 
 
@@ -130,7 +134,7 @@ def main() -> int:
     except OSError as exc:
         print(f"cannot read {args.readme}: {exc}", file=sys.stderr)
         return 2
-    except Fail as exc:
+    except SyncFailError as exc:
         print(f"{args.readme}: {exc}", file=sys.stderr)
         return exc.code
 

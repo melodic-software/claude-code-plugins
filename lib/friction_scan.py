@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Per-event friction records for one session, built while session_record.py scans it.
 
 `FrictionScan` sees every record session_record.py reads, main transcript first, then each subagent,
@@ -73,7 +72,9 @@ HANDOFF_RE = re.compile(
 )
 HANDOFF_HEADING_RE = re.compile(
     r"^[ \t>]*(?:[-*+][ \t]+)?(?:#{1,6}[ \t]*)?(?:\*\*|__)?[ \t]*(?:needs you|decisions? needed)"
-    r"(?=[ \t]*(?:$|[:*_(—–-]))(?P<rest>.*)$",
+    r"(?=[ \t]*(?:$|[:*_(—"
+    "\u2013"
+    r"-]))(?P<rest>.*)$",
     re.I | re.M,
 )
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?^[ \t]*\1[ \t]*$", re.M | re.S)
@@ -81,7 +82,9 @@ EMPTY_SECTION_RE = re.compile(
     r"(?:(?:none|nothing|n/?a)\b|\([ \t]*(?:none|nothing|n/?a)[ \t]*\.?[ \t]*\)|"
     r"no(?:[ \t]+\w+){0,2}[ \t]+(?:needed|required|pending)\b|"
     r"no(?:[ \t]+\w+){1,3}[ \t]+(?:is|are)[ \t]+waiting[ \t]+on[ \t]+you"
-    r"(?:[ \t]+right[ \t]+now)?[ \t]*(?:[.!]|$|(?:[,(—–]|-+)"
+    r"(?:[ \t]+right[ \t]+now)?[ \t]*(?:[.!]|$|(?:[,(—"
+    "\u2013"
+    r"]|-+)"
     r"(?![^\n]*\b(?:but|though|however|yet|yours|approve|merge|run|after)\b))|no[ \t.!]*$)"
     r"(?![^\n]*\b(?:until|unless|then|once|except)\b)",
     re.I,
@@ -95,8 +98,10 @@ YOURSELF_RE = re.compile(
     r"[^\n.;,]{0,80}?\byourself\b|\byou make the (?:edit|change)s?\b",
     re.I,
 )
-NEGATED_RE = re.compile(r"\b(?:no|none|nothing|never|not|\w+n['’]t)\b", re.I)
-CLAUSE_SEPARATORS = ("\n", ". ", "; ", ", ", ": ", " - ", "—", "–")
+NEGATED_RE = re.compile(
+    r"\b(?:no|none|nothing|never|not|\w+n['" "\u2019" r"]t)\b", re.I
+)
+CLAUSE_SEPARATORS = ("\n", ". ", "; ", ", ", ": ", " - ", "—", "\u2013")
 DO_IT_FOR_ME_RE = re.compile(
     r"\b(?:do|make|add|run|apply|resolve|fix|handle|merge|open|edit)[ \t]+(?:it|this|that|these|them)[ \t]+for me\b|"
     r"(?<!\bwhen )(?<!\bif )(?<!\bonce )(?<!\bafter )(?<!\bbefore )(?<!\buntil )"
@@ -268,7 +273,7 @@ def handoff_line(text: str, phrases_from: int = 0) -> str | None:
         if any(start <= match.start() < end for start, end in fences):
             continue
         line = _matched_line(text, match)
-        body = match["rest"].strip(" \t*_:-–—")
+        body = match["rest"].strip(" \t*_:-\u2013—")
         if not body:
             body = next(
                 (ln.strip() for ln in text[match.end() :].splitlines() if ln.strip()),
@@ -277,7 +282,7 @@ def handoff_line(text: str, phrases_from: int = 0) -> str | None:
             line = f"{line} {body}".strip()
             if SECTION_HEADING_RE.match(body):
                 continue
-            body = LIST_MARKER_RE.sub("", body).strip(" \t*_:-–—")
+            body = LIST_MARKER_RE.sub("", body).strip(" \t*_:-\u2013—")
         if body and not EMPTY_SECTION_RE.match(body):
             return line
     for pattern, pos in ((YOURSELF_RE, 0), (HANDOFF_RE, max(phrases_from, 0))):

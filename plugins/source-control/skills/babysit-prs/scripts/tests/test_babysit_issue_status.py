@@ -22,6 +22,7 @@ import io
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import unittest
@@ -342,8 +343,9 @@ class TheFieldReader(StatusCase):
             "const { issueStatus } = await import(p.module);"
             "console.log(JSON.stringify(p.cases.map((f) => issueStatus(f, p.config, p.trusted))));"
         )
-        proc = subprocess.run(
-            ["node", "--input-type=module", "-e", script],
+        node = shutil.which("node") or "node"
+        proc = subprocess.run(  # noqa: S603 -- test invokes resolved node with fixed script
+            [node, "--input-type=module", "-e", script],
             input=json.dumps(payload),
             capture_output=True,
             text=True,
@@ -365,9 +367,8 @@ class TheFieldReader(StatusCase):
             ("counted unmapped name", answer("bogus", human)),
             ("full window, no setter", answer("needs-human", None, padding=100)),
         ):
-            with self.subTest(name):
-                with self.assertRaises(PolicyReadError):
-                    self.read(graphql)
+            with self.subTest(name), self.assertRaises(PolicyReadError):
+                self.read(graphql)
 
     def test_a_full_page_of_field_values_raises(self) -> None:
         human = setter(HUMAN_ID, "kyle-sexton", "User")
@@ -548,7 +549,9 @@ class TheConfigBlock(unittest.TestCase):
                     policy.issue_hold_refusal(
                         issue,
                         ISSUE_HOLDS,
-                        lambda n: policy.issue_status(REPO, MAIN, n, status),
+                        lambda n, _status=status: policy.issue_status(
+                            REPO, MAIN, n, _status
+                        ),
                     ),
                     "closing-issue-status-unreadable",
                 )
@@ -778,7 +781,7 @@ class TheStatusLabels(unittest.TestCase):
     mapped label, hold labels and agent-ready included, gives way to it.
     Expected values are the JS reader's output for the same inputs."""
 
-    def test_the_field_decides_as_statusLabels_does(self) -> None:
+    def test_the_field_decides_as_status_labels_does(self) -> None:
         explicit = _issue_status_config(SMALL)
         assert explicit is not None and explicit.error is None
         for state, names, want in (
@@ -854,7 +857,7 @@ class TheCappedClose(unittest.TestCase):
             with self.subTest(state=state):
                 result = self.run_close(
                     World(),
-                    lambda *a, s=state: s,
+                    lambda *_a, s=state: s,
                     labels=("parked",),
                     unset_holds=("parked",),
                 )
@@ -879,20 +882,20 @@ class TheCappedClose(unittest.TestCase):
             ]
             return world
 
-        restarted = self.run_close(ready_world(), lambda *a: "agent-ready", labels=())
+        restarted = self.run_close(ready_world(), lambda *_a: "agent-ready", labels=())
         self.assertEqual(restarted["restarted"], [CAPPED_ISSUE], "no agent-ready label")
-        left = self.run_close(World(), lambda *a: "confirmed", labels=("agent-ready",))
+        left = self.run_close(World(), lambda *_a: "confirmed", labels=("agent-ready",))
         self.assertEqual(
             left["unrestarted"], [CAPPED_ISSUE], "a stale agent-ready label"
         )
         unheld = self.run_close(
-            ready_world(), lambda *a: "agent-ready", labels=("needs-human",)
+            ready_world(), lambda *_a: "agent-ready", labels=("needs-human",)
         )
         self.assertTrue(unheld["closed"], "a stale needs-human label holds nothing")
 
     def test_parking_sets_the_field_to_confirmed_with_no_status_label(self) -> None:
         world = self.parked_world()
-        result = self.run_close(world, lambda *a: "ready")
+        result = self.run_close(world, lambda *_a: "ready")
         self.assertEqual(result["parked"], [CAPPED_ISSUE])
         base = f"repos/{CAPPED_REPO}/issues/{CAPPED_ISSUE}"
         self.assertEqual(
@@ -935,7 +938,7 @@ class TheCappedClose(unittest.TestCase):
                 else:
                     world.field_rows = rows
                 with self.assertRaises(RuntimeError) as raised:
-                    self.run_close(world, lambda *a: "ready")
+                    self.run_close(world, lambda *_a: "ready")
                 self.assertIn("Work status not set to confirmed", str(raised.exception))
                 self.assertEqual(world.calls()[-1], f"POST {base}/issue-field-values")
                 self.assertFalse(
@@ -945,7 +948,7 @@ class TheCappedClose(unittest.TestCase):
     def test_a_hold_set_before_the_park_keeps_the_issue_unparked(self) -> None:
         reads = iter(["ready", "needs-human"])
         world = self.parked_world()
-        result = self.run_close(world, lambda *a: next(reads))
+        result = self.run_close(world, lambda *_a: next(reads))
         self.assertEqual((result["parked"], result["held"]), ([], [CAPPED_ISSUE]))
         base = f"repos/{CAPPED_REPO}/issues/{CAPPED_ISSUE}"
         self.assertEqual(
@@ -967,7 +970,7 @@ class TheCappedClose(unittest.TestCase):
     def test_a_restart_clears_then_sets_the_field_with_no_label_write(self) -> None:
         world = World()
         world.field_rows = AGENT_READY_ROWS
-        result = self.run_close(world, lambda *a: "agent-ready")
+        result = self.run_close(world, lambda *_a: "agent-ready")
         self.assertEqual(result["restarted"], [CAPPED_ISSUE])
         base = f"repos/{CAPPED_REPO}/issues/{CAPPED_ISSUE}"
         self.assertEqual(
@@ -990,7 +993,7 @@ class TheCappedClose(unittest.TestCase):
         world = World()
         world.field_rows = CONFIRMED_ROWS
         with self.assertRaises(RuntimeError) as raised:
-            self.run_close(world, lambda *a: "agent-ready")
+            self.run_close(world, lambda *_a: "agent-ready")
         self.assertIn("Work status not set to agent-ready", str(raised.exception))
         self.assertNotIn(f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}", world.calls())
 
@@ -1016,7 +1019,7 @@ class TheCappedClose(unittest.TestCase):
             "actor": setter(LANES_ID, "melodic-automation-lanes"),
             "issueField": WORK_STATUS,
         }
-        self.run_close(world, lambda *a: "agent-ready", field_events=[landed])
+        self.run_close(world, lambda *_a: "agent-ready", field_events=[landed])
         self.assertEqual(
             world.calls(),
             [f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}"],
@@ -1045,7 +1048,7 @@ class TheCappedClose(unittest.TestCase):
                 at, who = event
                 self.run_close(
                     world,
-                    lambda *a: "agent-ready",
+                    lambda *_a: "agent-ready",
                     field_events=[
                         {
                             "__typename": "IssueFieldAddedEvent",
@@ -1060,7 +1063,7 @@ class TheCappedClose(unittest.TestCase):
 
     def test_a_rerun_restarts_nothing_once_a_person_moved_the_field(self) -> None:
         world = self.restart_rerun()
-        self.run_close(world, lambda *a: "ready")
+        self.run_close(world, lambda *_a: "ready")
         self.assertEqual(
             world.calls(), [f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}"]
         )
@@ -1076,14 +1079,14 @@ class TheCappedClose(unittest.TestCase):
                 f"<!-- verify-capped-close pr={CAPPED_PR} heads= attempt=1 of=1 parked -->"
             )
         ]
-        self.run_close(world, lambda *a: "confirmed", ("agent-ready",))
+        self.run_close(world, lambda *_a: "confirmed", ("agent-ready",))
         self.assertEqual(
             world.calls(), [f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}"]
         )
 
     def test_a_held_field_keeps_it_open(self) -> None:
         world = World()
-        result = self.run_close(world, lambda *a: "needs-owner-decision")
+        result = self.run_close(world, lambda *_a: "needs-owner-decision")
         self.assertEqual(
             result,
             {"closed": False, "reason": "closing-issue-held:needs-owner-decision"},
@@ -1096,14 +1099,14 @@ class TheCappedClose(unittest.TestCase):
             ve.merge_policy, "issue_status_reader", return_value=None
         ):
             result = self.run_close(
-                world, lambda *a: "agent-ready", labels=("needs-human",)
+                world, lambda *_a: "agent-ready", labels=("needs-human",)
             )
         self.assertEqual(
             result, {"closed": False, "reason": "closing-issue-held:needs-human"}
         )
         self.assertEqual(world.writes, [])
 
-    def test_a_parked_rerun_is_done_as_statusLabels_reads_it(self) -> None:
+    def test_a_parked_rerun_is_done_as_status_labels_reads_it(self) -> None:
         parked = (
             f"<!-- verify-capped-close pr={CAPPED_PR} heads= attempt=1 of=1 parked -->"
         )
@@ -1120,7 +1123,7 @@ class TheCappedClose(unittest.TestCase):
                     comment(f"<!-- verify-capped-close pr={CAPPED_PR} heads= -->")
                 ]
                 world.comments[CAPPED_ISSUE] = [comment(parked)]
-                result = self.run_close(world, lambda *a, f=field: f, labels)
+                result = self.run_close(world, lambda *_a, f=field: f, labels)
                 self.assertEqual(result["parked"], [CAPPED_ISSUE])
                 if done:
                     self.assertEqual(world.calls(), close)
@@ -1364,6 +1367,7 @@ class TheBlockReachesEveryRead(unttd.Unattended):
 
     def test_the_gate_hands_its_reader_to_both_reads(self) -> None:
         def reader(number: int) -> str | None:
+            _ = number
             return None
 
         made: list[tuple[Any, ...]] = []
@@ -1378,7 +1382,7 @@ class TheBlockReachesEveryRead(unttd.Unattended):
             mock.patch.object(
                 policy_lane,
                 "lane_eligibility",
-                side_effect=lambda *a, **k: (
+                side_effect=lambda *_a, **k: (
                     seen.append(k) or Eligibility(True, None, "C2", 41)
                 ),
             ),
@@ -1524,6 +1528,7 @@ class TheBlockReachesEveryRead(unttd.Unattended):
             role: str = "human-gated",
             default: str = "needs-human",
         ) -> str:
+            _ = (owner, name, strict)
             return "go ready" if role == ADMISSION_ROLE else default
 
         with (

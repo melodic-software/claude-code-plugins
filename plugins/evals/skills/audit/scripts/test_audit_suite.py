@@ -29,7 +29,7 @@ def write_file(path, text):
 
 
 def run_audit(*args):
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
