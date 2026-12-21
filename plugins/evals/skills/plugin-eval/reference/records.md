@@ -235,8 +235,9 @@ CI `mode: suite`, `--ablation none`, 3 `pe-*` cases × 3 runs = 9 single-arm run
   fixed overhead (runner setup, credit checks, sandbox staging, and CLI overhead) that does not
   scale with run count.
 - **Two-arm ablation and timeout sizing:** default `--ablation with-without` doubles the agent runs
-  (`cases × runs × 2`) relative to the single-arm (`ablation=none`) passes above, and local passes
-  with `--judge-model opus` add judge calls. Size tool timeouts conservatively as
+  (`cases × runs × 2`) relative to the single-arm (`ablation=none`) passes above (~3m for 3×3), and
+  local passes with `--judge-model opus` add judge calls (~6m conservative budget for 3×3 2-arm +
+  judge). Size tool timeouts conservatively as
   `fixed overhead + (cases × runs × arms × max per-run duration) / concurrency` rather than the
   retired `claude-opus-5` six-minute pilot figure.
 - **Turn-cap check (Item 39, `max_turns: 10`):** verified healthy on 2026-12-21 (Claude Code 2.1.353,
