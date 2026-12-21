@@ -1,7 +1,4 @@
 # yaml-language-server: $schema=../pr-pipeline.schema.json
-# Example local pr-pipeline.yaml for repositories migrating lane definitions to automation.json
-# (see docs/conventions/pr-pipeline/README.md; retired pr-merge / pr-verify / apply-patch lanes
-# are replaced by GitHub merge queue, ci-status, and ci-workflows reusable workflows).
 version: 2
 
 activities:

@@ -33,6 +33,7 @@ Exit 0 when read, whatever it found; 2 when git cannot read the diff.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import shutil
 import subprocess
 import sys
@@ -179,12 +180,24 @@ CORPUS_TRIGGER_PATTERNS: tuple[tuple[str, str], ...] = (
 )
 
 
+def _match_corpus_trigger(path: str, pattern: str) -> bool:
+    if pattern.endswith("/**"):
+        return path.startswith(pattern[:-2])
+    if "/" in pattern:
+        return path.count("/") == pattern.count("/") and fnmatch.fnmatchcase(
+            path, pattern
+        )
+    return "/" not in path and fnmatch.fnmatchcase(path, pattern)
+
+
 def corpus_triggers(paths: list[str]) -> list[str]:
     lines: list[str] = []
     for path in sorted(paths):
-        normalized, _safe = risk.normalize_path(path)
+        normalized = path.replace("\\", "/")
+        while normalized.startswith("./"):
+            normalized = normalized[2:]
         for pattern, reason in CORPUS_TRIGGER_PATTERNS:
-            if risk.glob_match(pattern, normalized):
+            if _match_corpus_trigger(normalized, pattern):
                 lines.append(
                     f"corpus-trigger {path}: {reason}; prefer a minimal standalone PR"
                     " when possible so review rounds do not repeatedly pay full-corpus CI"
