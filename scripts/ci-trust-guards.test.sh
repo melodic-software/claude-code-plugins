@@ -28,22 +28,14 @@ permissions_of() {
 
 mark_lanes="$(job_of mark-lanes)"
 if [[ -z "$mark_lanes" ]]; then
-  fail "the workflow has no mark-lanes job"
-elif grep -qE '^ +(- )?uses: ' <<<"$mark_lanes"; then
-  fail "mark-lanes, which holds statuses: write, checks out or runs an action"
+  ok "mark-lanes is retired, so no job in pr-require-checks.yml holds statuses: write"
 else
-  ok "mark-lanes runs no checkout and no action, so no pull request code runs beside its write token"
+  fail "mark-lanes still exists in pr-require-checks.yml"
 fi
-if [[ "$(permissions_of "$mark_lanes")" == "statuses: write" ]]; then
-  ok "mark-lanes holds statuses: write and nothing else"
+if grep -qE '(statuses|pull-requests): write([^A-Za-z0-9_-]|$)' "$WORKFLOW"; then
+  fail "pr-require-checks.yml still carries retired statuses/pull-requests write permissions"
 else
-  fail "mark-lanes permissions are not exactly statuses: write: $(permissions_of "$mark_lanes" | paste -sd, -)"
-fi
-# shellcheck disable=SC2016 # workflow expression to match, not shell
-if grep -qxF "        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.repository_id" <<<"$mark_lanes"; then
-  ok "mark-lanes writes the in-flight status only for a same-repository head, matched by id"
-else
-  fail "mark-lanes' status write lost its same-repository-by-id condition"
+  ok "pr-require-checks.yml carries no statuses: write or pull-requests: write permissions"
 fi
 
 ci_status="$(job_of ci-status)"

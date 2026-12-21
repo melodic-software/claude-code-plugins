@@ -1,27 +1,11 @@
 name: PR Require Checks
-on: { workflow_dispatch: {}, schedule: [{ cron: '17 9 * * *' }], pull_request: { types: [opened, synchronize, reopened, ready_for_review, edited, labeled, unlabeled] }, merge_group: { types: [checks_requested] } }
+on: { workflow_dispatch: {}, schedule: [{ cron: '17 9 * * *' }], pull_request: { types: [opened, synchronize, reopened, ready_for_review] }, merge_group: { types: [checks_requested] } }
 permissions: { contents: read }
 concurrency:
-  group: >-
-    ${{ (github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && format('ci-contract-{0}-{1}', github.event.pull_request.number, github.run_id) || format('{0}-{1}', github.workflow, github.event.pull_request.number || github.run_id) }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 env: { BABYSIT_VERIFY_LEGACY_FAILS: '${{ github.workspace }}/.base/.github/verify-legacy-fails.json', SEGMENT_DOWNLOAD_TIMEOUT_MINS: "1", npm_config_audit: "false", npm_config_fetch_timeout: "60000", npm_config_fund: "false", npm_config_globalconfig: '${{ github.workspace }}/.github/npm-fetch.npmrc' }
 jobs:
-  mark-lanes:
-    name: Mark Lanes
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 9
-    permissions:
-      statuses: write
-    steps:
-      - name: Mark the lanes in flight
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.repository_id
-        env: { GH_TOKEN: '${{ github.token }}', HEAD_SHA: '${{ github.event.pull_request.head.sha }}', DEFAULT_BRANCH: '${{ github.event.repository.default_branch }}' }
-        run: |
-          d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
-          if [[ ${DEFAULT_BRANCH:-} =~ ^[A-Za-z0-9_][A-Za-z0-9._/-]*$ && $DEFAULT_BRANCH != *..* ]] && git init -q --bare "$d/r" && GIT_TERMINAL_PROMPT=0 git -C "$d/r" fetch -q --no-tags --depth=1 --filter=blob:none "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "refs/heads/$DEFAULT_BRANCH"; then git -C "$d/r" show "FETCH_HEAD:.github/capabilities/pr-checks/mark-lanes.sh" >"$d/s.sh" 2>/dev/null || true; git -C "$d/r" show "FETCH_HEAD:.github/actions/log-api-budget/api-budget.bash" >"$d/b.bash" 2>/dev/null || true; fi
-          if [[ -s "$d/s.sh" ]]; then bash "$d/s.sh" "$d/r"; else ! [[ -s "$d/b.bash" ]] || { . "$d/b.bash" && api_budget_wrap_gh github-token && trap 'api_budget_emit_stops; api_budget_emit github-token; api_budget_emit_calls github-token; api_budget_emit_content; api_budget_emit_routes github-token; rm -rf "$d"' EXIT; }; gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f state=pending -f context=ci-lanes -f description="full run $GITHUB_RUN_ID in flight, testing $GITHUB_SHA" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null && echo "Marked ci-lanes pending on $HEAD_SHA."; fi
   clean-merge-group-zombies:
     name: Clean Merge Group Zombies
     if: github.event_name == 'merge_group'
@@ -47,7 +31,6 @@ jobs:
         with: { tokens: github-token }
   select-tests:
     name: Select Tests
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     permissions: { contents: read, pull-requests: read, statuses: read }
@@ -67,7 +50,7 @@ jobs:
   lint-repo:
     name: Lint Repo
     needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true }}
+    if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     permissions: { contents: read, checks: read }
@@ -87,20 +70,20 @@ jobs:
           tokens: github-token
   pr-run-checks:
     name: PR Run Checks
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true }}
+    if: ${{ github.event.pull_request.draft != true }}
     permissions: { contents: read, pull-requests: read }
     uses: $/.github/workflows/_pr-run-checks.yml
   pr-audit-workflows:
     name: PR Audit Workflows
     needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_workflows == 'true' }}
+    if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_workflows == 'true' }}
     permissions: { contents: read }
     uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
     with: { runner: ubuntu-24.04, paths: ., fail-on-severity: low }
   lint-shell:
     name: Lint Shell
     needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_shell == 'true' }}
+    if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_shell == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions: { contents: read, checks: read }
@@ -123,7 +106,7 @@ jobs:
   check-plugins:
     name: Check Plugins
     needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true }}
+    if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-24.04
     timeout-minutes: 19
     permissions:
@@ -153,7 +136,7 @@ jobs:
   check-catalog:
     name: Check Catalog
     needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true }}
+    if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-24.04
     timeout-minutes: 9
     permissions: { contents: read }
@@ -179,7 +162,7 @@ jobs:
   check-skills:
     name: Check Skills
     needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true }}
+    if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-24.04
     timeout-minutes: 21
     permissions: { contents: read, checks: read }
@@ -206,7 +189,7 @@ jobs:
   test-bash:
     name: Test Bash
     needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_bash == 'true' }}
+    if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_bash == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions: { contents: read }
@@ -232,7 +215,7 @@ jobs:
   verify-test-scope:
     name: Verify Test Scope
     needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_selection == 'true' }}
+    if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_selection == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions: { contents: read }
@@ -259,7 +242,7 @@ jobs:
   test-python:
     name: Test Python
     needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_python == 'true' }}
+    if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_python == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 13
     permissions: { contents: read }
@@ -280,7 +263,7 @@ jobs:
   test-node:
     name: Test Node
     needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_node == 'true' }}
+    if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_node == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 11
     permissions: { contents: read }
@@ -297,7 +280,7 @@ jobs:
   check-tests:
     name: Check Tests
     needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_check_tests == 'true' }}
+    if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_check_tests == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions: { contents: read }
@@ -315,7 +298,7 @@ jobs:
   check-hook-budget-windows:
     name: Check Hook Budget Windows
     needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_hook_budget_windows == 'true' }}
+    if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_hook_budget_windows == 'true' }}
     runs-on: windows-2025
     timeout-minutes: 20
     permissions: { contents: read }
@@ -335,7 +318,6 @@ jobs:
   ci-status:
     name: CI Status
     needs:
-      - mark-lanes
       - select-tests
       - lint-repo
       - pr-run-checks
@@ -359,7 +341,7 @@ jobs:
       STANDARDS_COMMIT: ${{ needs.select-tests.outputs.standards_sha }}
       LANES_APP_ID: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
       API_BUDGET_READ_FLOOR: "0.1"
-    permissions: { actions: write, checks: read, contents: read, pull-requests: write, statuses: write }
+    permissions: { actions: read, checks: read, contents: read, pull-requests: read }
     steps:
       - name: Resolve main's tip
         id: tip
@@ -471,11 +453,7 @@ jobs:
         with:
           results: ${{ steps.lanes.outputs.results }}
           draft: allow
-          step-name: Aggregate lane results
-          options-json: ${{ format('{{"treat-skipped-as":{0},"exempt-authors":"dependabot[bot],melodic-release[bot]","rerun-contract-only-siblings":{1}}}', toJSON(github.event.pull_request.draft && 'pass' || 'fail'), toJSON(github.event.pull_request.draft != true)) }}
-      - name: Fail on the contract or draft policy
-        if: ${{ !cancelled() && (steps.report.outputs.contract != 'success' || steps.report.outputs.draft != 'success') }}
-        run: 'echo "::error::ci-status: the pull-request contract or the draft policy failed; see the step above." && exit 1'
+          options-json: ${{ format('{{"treat-skipped-as":{0}}}', toJSON(github.event.pull_request.draft && 'pass' || 'fail')) }}
       - name: Require review pull request verdict on this head
         if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && github.event.pull_request.draft != true }}
         env:
