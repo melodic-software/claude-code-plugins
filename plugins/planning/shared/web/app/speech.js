@@ -80,7 +80,7 @@ export function initSpeech(ctx) {
     b.onclick = () => {
       const was = SPEECH.btn === b && !!SPEECH.rec;
       stopDictation();
-      if (!was && dictOn()) listen(f, b, CAN_LOCAL && SPEECH.local !== false);
+      if (!was && dictOn()) listen(f, b, CAN_LOCAL && (SPEECH.local ?? true));
     };
     return b;
   }
@@ -91,9 +91,9 @@ export function initSpeech(ctx) {
     let heard = false, fallback = false;
     r.onresult = e => {
       const res = e.results[e.results.length - 1];
-      if (SPEECH.rec !== r || SPEECH.dq !== ui.cur || res?.isFinal === false || !res?.[0]) return;
+      if (SPEECH.rec !== r || SPEECH.dq !== ui.cur || !(res?.isFinal ?? true) || !res?.[0]) return;
       heard = true;
-      if (local && SPEECH.local !== true) { SPEECH.local = true; ctx.fn.fillPcard?.(); }
+      if (local && !SPEECH.local) { SPEECH.local = true; ctx.fn.fillPcard?.(); }
       dictInto(f, res[0].transcript.trim());
     };
     r.onerror = e => {

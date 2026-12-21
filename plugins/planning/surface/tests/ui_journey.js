@@ -174,7 +174,7 @@ async page => {
     ok("a status set before the newest unhandled event is dimmed", h1.old, JSON.stringify(h1));
     status = {text: "Checked the cache key", at: iso(0)};
     const h2 = await lineIs(status.text) ? await head() : {};
-    ok("a status set after the newest unhandled event is not dimmed", h2.line === "Checked the cache key" && h2.old === false && h2.work === "Claude is working on Q99, Q1", JSON.stringify(h2));
+    ok("a status set after the newest unhandled event is not dimmed", h2.line === "Checked the cache key" && Object.is(h2.old, false) && h2.work === "Claude is working on Q99, Q1", JSON.stringify(h2));
     status = null;
     await tab.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await tab.waitForFunction(() => document.getElementById("claudeLine").hidden || document.getElementById("clText").textContent !== "Checked the cache key", null, {timeout: 8000}).catch(() => {});
@@ -292,7 +292,7 @@ async page => {
     ok("the Claude line opens Activity, newest first with times and question links, and clears the badge", panel.open && panel.title === "Activity" && panel.first.includes(all[all.length - 1].text) && panel.times === all.length && panel.refs > 0 && panel.badge, JSON.stringify(panel).slice(0, 200));
     const split = await page.evaluate(() => { const log = document.getElementById("actLog"); const nh = document.getElementById("actNeeds"), nl = nh.nextElementSibling; return {needs: nh.textContent, inNeeds: nl && nl.matches("ol") ? [...nl.querySelectorAll("li")].map(li => li.textContent) : [], log: log ? log.querySelector("summary").textContent : "", open: log ? log.open : null, inLog: log ? [...log.querySelectorAll("li")].map(li => li.textContent) : []}; });
     const nn = +/\((\d+)\)/.exec(split.needs)[1], nl = +/\((\d+)\)/.exec(split.log)[1];
-    ok("Activity splits Needs you, which lists the added round (its restate waits on you), from a collapsed Log that holds the ledger churn and the reply to your note", nn > 0 && nn + nl === all.length && split.open === false && split.inNeeds.some(t => /Round 2 added/.test(t)) && !split.inLog.some(t => /Round 2 added/.test(t)) && split.inLog.some(t => /Added a retry note to Q1/.test(t)) && split.inLog.some(t => /Note reply saved/.test(t)), JSON.stringify(split).slice(0, 240));
+    ok("Activity splits Needs you, which lists the added round (its restate waits on you), from a collapsed Log that holds the ledger churn and the reply to your note", nn > 0 && nn + nl === all.length && Object.is(split.open, false) && split.inNeeds.some(t => /Round 2 added/.test(t)) && !split.inLog.some(t => /Round 2 added/.test(t)) && split.inLog.some(t => /Added a retry note to Q1/.test(t)) && split.inLog.some(t => /Note reply saved/.test(t)), JSON.stringify(split).slice(0, 240));
     const seen = await page.evaluate(() => Object.keys(localStorage).filter(k => /:actSeen$/.test(k)).map(k => localStorage.getItem(k)).join(""));
     ok("the seen marker stores no entry text", seen.length > 0 && !seen.includes("Round 2 added"), seen.slice(0, 120));
     ok("the seen marker keys each entry by its seq", all.every(e => Number.isInteger(e.seq)) && all.every(e => JSON.parse(seen).includes("s" + e.seq)), seen.slice(0, 120));
@@ -539,7 +539,7 @@ async page => {
     await tap("#sumBtn", 300);
     const asks = await page.$$eval(".loose li .ask", els => els.map(el => ({ta: !!el.querySelector("textarea"), btn: !!el.querySelector("[data-looseans]"), text: el.innerText})));
     ok("every flagged Claude note still unanswered leads the Loose ends, oldest first, with the reply box on the oldest only", !!(await page.$(".loose li:first-child .ask")) && asks.length >= 2 && asks[0].ta && asks[0].btn && asks.slice(1).every(a => !a.ta && !a.btn) && /Anything else before the Brief/.test(asks[asks.length - 1].text), JSON.stringify(asks));
-    ok("a later ordinary Claude note leaves the flagged question pinned", (await state()).questions.notes.slice(-1)[0].needsAnswer !== true, JSON.stringify((await state()).questions.notes));
+    ok("a later ordinary Claude note leaves the flagged question pinned", !Object.is((await state()).questions.notes.slice(-1)[0].needsAnswer, true), JSON.stringify((await state()).questions.notes));
     await pick("Q10");
     const rows = await page.$$eval("#choices .choice", rs => rs.map(r => ({b: r.querySelectorAll("b").length, label: r.querySelector("b").textContent, n: !!r.querySelector(".n"), keys: r.querySelector("input").getAttribute("aria-keyshortcuts")})));
     ok("every option has one visible label and no number; Rec leads and Accept with note is its own row", rows.every(r => r.b === 1 && !r.n) && rows.slice(0, 3).map(r => r.label).join() === "Rec,Accept with note,(a)", JSON.stringify(rows));
@@ -726,7 +726,7 @@ async page => {
     ok("a tab that cannot reach the server shows the finish this browser kept", !!k2 && /docs\/PLAN\.md/.test(k2.body) && /docs\/PLAN\.md/.test(k2.page) && k2.pill === "Interview finished: server stopped", JSON.stringify(k2));
     const d = await page.evaluate(() => { const el = document.getElementById("finDlg"); return {open: el.open, title: document.getElementById("finTitle").textContent, body: document.getElementById("finBody").innerText}; });
     ok("the finish opens a modal with the Brief path, the next step and that the tab can be closed", d.open && d.title === "Interview complete" && /docs\/PLAN\.md/.test(d.body) && /Run the plan with the next step/.test(d.body) && /You can close this tab/.test(d.body) && /The interview is complete/.test(d.body), JSON.stringify(d));
-    ok("the finish is an Activity entry marked finished", (await state()).questions.activity.pop().finished === true);
+    ok("the finish is an Activity entry marked finished", Object.is((await state()).questions.activity.pop().finished, true));
     await tap("#finClose", 300);
     ok("the modal closes and stays dismissed", !(await page.$eval("#finDlg", el => el.open)) && await page.evaluate(() => Object.keys(localStorage).some(k => /:finSeen$/.test(k))));
     await pick("Q1");

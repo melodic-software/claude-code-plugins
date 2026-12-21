@@ -153,7 +153,7 @@ async function main() {
     await until(owner, () => window.Core.snapshot()?.me?.role === "owner");
     await openInbox(owner);
     ok("after a reload the Inbox opens on History", await until(owner, () => document.querySelector(".vf-ixtabs [data-k=history]")?.getAttribute("aria-pressed") === "true" && document.querySelector(".vf-ibneeds").hidden));
-    ok("  with the Running chip still off", (await chips(owner)).Running === false, JSON.stringify(await chips(owner)));
+    ok("  with the Running chip still off", Object.is((await chips(owner)).Running, false), JSON.stringify(await chips(owner)));
 
     ok("no page broke the server's CSP", (await rec.cspViolations()).length === 0);
     const errs = rec.errors.filter(m => !/Failed to load resource/.test(m));

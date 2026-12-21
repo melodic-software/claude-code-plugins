@@ -933,7 +933,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
   const lockedBy = gid => ((groupById(gid) || {}).dependsOn || []).filter(p => groupById(p) && !groupDone(p));
   const groupTitle = gid => (groupById(gid) || {}).title || gid;
   const basisLabel = q => { const m = String(q.basis || "").match(/^\s*(?:basis\s*:\s*)?\**(verified|judgment)\b|(?:^|[.!?;(\n]|\s-)\s*\**(?:basis\s*:\s*)?(verified|judgment)\**(?:\s*:[^\n]*)?[.)]*\s*$/i); return m ? (m[1] || m[2]).toLowerCase() : ""; };
-  const withheld = q => q.withheld === true;
+  const withheld = q => Object.is(q.withheld, true);
   const lightningOn = () => (S.doc.meta || {}).style === "lightning";
   /** The lightning card's summary: the answer in a few words, its basis, the other options' letters and the labeled lines. */
   function liteHtml(q){
@@ -1120,7 +1120,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     if (S.view !== "groups") return {live: items, arch: [], open: false};
     const arch = items.filter(q => stateOf(q) === "arch"), live = items.filter(q => stateOf(q) !== "arch");
     const stored = lsGet("arch:" + s.key, null);
-    return {live, arch, open: !!arch.length && (stored === true || (stored === null && filtering() && !live.length))};
+    return {live, arch, open: !!arch.length && (Object.is(stored, true) || (stored === null && filtering() && !live.length))};
   }
   function railOrder(all){
     const keep = id => all || passes(Q[id]);
@@ -1270,7 +1270,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     S.need = {text: e.finished ? "Interview complete" : e.notes ? noteLabel(e) : e.text, more: es.length - 1, tgt: actTarget(e), notes: !!e.notes};
     renderNeedToast(); notifyHidden(S.need.text);
   }
-  const canNotify = () => { try { return !!window.Notification && Notification.permission !== "denied" && lsGet("notify", false) !== true; } catch (e) { return false; } };
+  const canNotify = () => { try { return !!window.Notification && Notification.permission !== "denied" && !Object.is(lsGet("notify", false), true); } catch (e) { return false; } };
   function renderNeedToast(){
     const n = S.need;
     setHtml($("needToast"), n ? "<span>" + esc(n.text) + esc(n.more ? " (+" + n.more + " more)" : "") + "</span>" +
@@ -1283,7 +1283,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     renderNeedToast();
   }
   function notifyHidden(text){
-    try { if (document.hidden && lsGet("notify", false) === true && Notification.permission === "granted") new Notification((S.doc.meta || {}).title || "Interview", {body: text}); } catch (e) {}
+    try { if (document.hidden && Object.is(lsGet("notify", false), true) && Notification.permission === "granted") new Notification((S.doc.meta || {}).title || "Interview", {body: text}); } catch (e) {}
   }
   const isRestate = e => !!S.doc.restatement && e.restate === S.doc.restatement.rev;
   const actTarget = e => e.notes ? "notes" : isRestate(e) && !uState() ? SUMMARY : (e.ids || []).find(id => Q[id]) || (isRestate(e) ? SUMMARY : null);
@@ -1488,7 +1488,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
       return;
     }
     const st = stateOf(q), d = decisionOf(q), aa = live(q) && afterAnswer(q), vis = visualsFor(q), g = groupById(q.group), lock = q.group ? lockedBy(q.group) : [];
-    const marks = (S.doc.meta || {}).emojiMarkers !== false;
+    const marks = !Object.is((S.doc.meta || {}).emojiMarkers, false);
     let h = checkpointBanner() + roundRestateCard(q);
     h += '<div class="dhead"><div class="dids"><b>' + esc(q.id) + "</b><span>" + esc(roundLabel(q)) + "</span>" + sweepChip(q) + addedChip(q) + groupSpan(q, g) +
       '<span class="chip s-' + esc(st) + '">' + stateLabel(q) + '</span><span class="grow"></span>' +
@@ -1519,7 +1519,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     if (q.revised) {
       const rr = recRev(q), prev = q.previousRecommendation ? '<details class="why"><summary>Previous</summary>' + mdHtml(q.previousRecommendation) + "</details>" : "";
       h += S.revSeen === rr ? '<div class="revchip"><span class="chip plain" title="Recommendation revised">Revised</span>' + prev + "</div>"
-        : '<div class="banner"><b>Recommendation revised.</b> ' + (q.revised === true || q.revised === "Recommendation revised." ? "" : "<b>Claude's reason:</b> " + lineHtml(q.revised)) + prev + "</div>";
+        : '<div class="banner"><b>Recommendation revised.</b> ' + (Object.is(q.revised, true) || q.revised === "Recommendation revised." ? "" : "<b>Claude's reason:</b> " + lineHtml(q.revised)) + prev + "</div>";
       const rs = lsGet("revSeen", {}); if (rs[q.id] !== rr) { rs[q.id] = rr; lsSet("revSeen", rs); }
     }
     if (q.claudeNote) h += '<div class="note"><b>Claude:</b> ' + lineHtml(q.claudeNote) + "</div>";
@@ -1550,7 +1550,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
       '<div class="alt' + (d && d.decision === "alt" && d.alt === a.key ? " chosen" : "") + '"><span class="k">(' + esc(a.key) + ")</span><span>" + lineHtml(a.text) + (a.tradeoff ? '<span class="to">' + lineHtml(a.tradeoff) + "</span>" : "") + "</span></div>").join("") + "</div></section>";
     const whyText = String(q.basis || "").replace(/^[ \t>*-]*(?:\*\*)?Flips if:.*(?:\n|$)/im, "").trim();
     const why = q.recommendation && whyText ? mdHtml(whyText) : "", tab = (id, label, open) => '<button type="button" class="dtab" id="' + id + 'Btn" data-discl="' + id + '" aria-expanded="' + open + '" aria-controls="' + id + '">' + label + "</button>";
-    const whyOpen = lsGet("whyOpen", false) === true, moreOpen = !S.moreShut.has(q.id) && (lsGet("moreOpen", false) === true || (st !== "arch" && !isAnswered(st)));
+    const whyOpen = Object.is(lsGet("whyOpen", false), true), moreOpen = !S.moreShut.has(q.id) && (Object.is(lsGet("moreOpen", false), true) || (st !== "arch" && !isAnswered(st)));
     if (!lite && (why || more)) h += '<div class="discl" id="discl"><div class="dtabs">' + (why ? tab("why", "Why", whyOpen) : "") + (more ? tab("more", "Details: what we know, alternatives", moreOpen) : "") + "</div>" +
       (why ? '<div class="dpanel" id="why" role="region" aria-labelledby="whyBtn"' + (whyOpen ? "" : " hidden") + ">" + why + "</div>" : "") +
       (more ? '<div class="dpanel" id="more" role="region" aria-labelledby="moreBtn"' + (moreOpen ? "" : " hidden") + ">" + more + "</div>" : "") + "</div>";
@@ -2188,7 +2188,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     if ((noteKind(c.kind) || c.wn || c.who) && !(c.who ? named(note) : note)) { toast(c.kind === "hedged" ? "Hedged needs a condition in the note." : c.wn ? "Accept with note needs a note." : c.who ? "Name who decides in the note." : "Own answer needs a note.", true); $("note").focus(); return; }
     if (c.kind === "hedged" && note.length > LINE_CAP) { toast("The condition is too long: at most " + LINE_CAP + " characters.", true); $("note").focus(); return; }
     if (c.kind === "own" && keep === undefined) {
-      const r = await resolveRef(q, note, "Save as own answer"); if (r === false) return;
+      const r = await resolveRef(q, note, "Save as own answer"); if (Object.is(r, false)) return;
       if (r) { await send(r.kind, r.alt, undefined, undefined, r.kind === "accept"); return; }
     }
     await send(c.kind, c.alt, undefined, c.who ? PERSON + named(note) : keep, withNote(q, c));
@@ -2240,7 +2240,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     if (closed()) { toast(closedWhy(), true); return; }
     const typing = document.activeElement === $("note"), held = stateOf(q) === "wait";
     const text = keep !== undefined ? keep : $("note").value.trim(), isDec = DEC.has(kind);
-    if (kind === "ask" && live(q)) { const r = await resolveRef(q, text, "Send as a question"); if (r === false) return; if (r) { await send(r.kind, r.alt, undefined, undefined, r.kind === "accept"); return; } }
+    if (kind === "ask" && live(q)) { const r = await resolveRef(q, text, "Send as a question"); if (Object.is(r, false)) return; if (r) { await send(r.kind, r.alt, undefined, undefined, r.kind === "accept"); return; } }
     if (isDec && stateOf(q) === "prop") return;
     if (isDec && !live(q)) { toast("Not saved. " + offWhy(q), true); return; }
     if (isDec && wrapFreeze() > 0) { toast("Wrapping up. Saves resume once Claude handles the wrap-up.", true); return; }
@@ -2744,7 +2744,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
       if (fullScreen) { fsClose(); e.preventDefault(); return; }
       if (modal) return;
       if (inText) { document.activeElement.blur(); e.preventDefault(); return; }
-      if (S.fly && S.pinned !== true) showFly(null);
+      if (S.fly && !S.pinned) showFly(null);
       return;
     }
     if (e.key === "Enter" && e.target.id === "search" && !e.ctrlKey && !e.metaKey && !modal && !fullScreen) { e.preventDefault(); searchJump(); return; }

@@ -100,7 +100,7 @@
     const view = {
       ...structuredClone(DEFAULTS),
       rev: s.rev, title: s.title || "", goal: s.goal || "", intro: s.intro || "", repo: s.repo || "", commit: s.commit || "", ended: !!s.ended, serverTime: s.serverTime,
-      settings: { ...settings, showNames: settings.names === "full", hideClaude: settings.claudeTake !== "always", lightning: settings.style === "lightning", reviewAnswers: settings.reviewAnswers !== false,
+      settings: { ...settings, showNames: settings.names === "full", hideClaude: settings.claudeTake !== "always", lightning: settings.style === "lightning", reviewAnswers: !Object.is(settings.reviewAnswers, false),
         prototypeTiers: settings.prototypeTiers || DEFAULTS.settings.prototypeTiers },
       people, ownerPid: "host",
       leaders: live.filter(p => p.role === "leader").map(p => p.pid), trusted: live.filter(p => p.trusted && p.pid !== "host").map(p => p.pid),
@@ -208,7 +208,7 @@
       view.research[qid] = lst.map(x => {
         const r = x.request ? reqText.get(x.request) : null, by = x.by?.kind === "guest-claude" ? x.by.pid : r?.pid;
         return { id: x.id, kind: x.kind, summary: x.summary, msg: x.msg || "", sources: x.sources || [], report: x.report || "", ts: x.at, requestId: x.request || "",
-          skill: x.by?.kind === "guest-claude" ? "their own Claude" : (x.used || []).map(u => u.name).join(", "), why: x.why || "", published: x.published !== false,
+          skill: x.by?.kind === "guest-claude" ? "their own Claude" : (x.used || []).map(u => u.name).join(", "), why: x.why || "", published: !Object.is(x.published, false),
           own: x.by?.kind === "guest-claude",
           private: !!x.private, takenDown: !!x.takenDown, ...(r?.audience === "me" ? { justMe: true } : {}),
           ...(r ? { ask: plain(r.text) } : {}), ...(by ? { byCid: by, by: nameOf(by) } : {}) };

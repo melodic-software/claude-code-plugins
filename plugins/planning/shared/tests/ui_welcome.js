@@ -58,7 +58,7 @@ async function main() {
     ok("  a new visit shows it again", await until(ann2, g => document.querySelector(".vf-goalback-t")?.textContent === `Goal: ${g}` && !document.querySelector(".vf-goalback").hidden, GOAL, 10000), await goalLine(ann2));
     const annPid = await ann.evaluate(() => window.Core.me.cid);
     await owner.evaluate(p => window.Core.removePerson(p, true), annPid);
-    ok("  a removed person never sees it", await until(ann2, () => window.Core.state.youRemoved === true && document.querySelector(".vf-goalback").hidden, null, 10000), await goalLine(ann2));
+    ok("  a removed person never sees it", await until(ann2, () => Object.is(window.Core.state.youRemoved, true) && document.querySelector(".vf-goalback").hidden, null, 10000), await goalLine(ann2));
     await owner.evaluate(p => window.Core.removePerson(p, false), annPid);
     await until(ann, () => !window.Core.state.youRemoved, null, 10000);
     await ann2.close();

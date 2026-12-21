@@ -28,7 +28,7 @@ async function main() {
     const ann = await rec.open(A.localUrl), annPid = await joinAs(ann, "Ann");
     const bo = await rec.open(A.localUrl);
     await joinAs(bo, "Bo");
-    await until(ann, () => window.Core.state.settings.uploads === true);
+    await until(ann, () => Object.is(window.Core.state.settings.uploads, true));
     await until(bo, p => !!document.querySelector(`.vf-people .vf-person[data-pid="${p}"]`), annPid, 15000);
 
     await ann.click(`.vf-people .vf-person[data-pid="${annPid}"]`);
@@ -64,7 +64,7 @@ async function main() {
     ok("with Show names on again Bo sees it again", await hasPic(bo, annPid));
 
     await owner.evaluate(() => window.Core.saveSettings({ uploads: false }));
-    await until(bo, () => window.Core.state.settings.uploads === false);
+    await until(bo, () => Object.is(window.Core.state.settings.uploads, false));
     await bo.click(".vf-people .vf-person-me");
     await bo.waitForSelector(".vf-pcard .vf-pavatar");
     ok("with Uploads off Bo's card says the host has pictures off, with no Choose a picture",

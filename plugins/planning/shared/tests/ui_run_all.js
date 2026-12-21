@@ -30,8 +30,8 @@ function helpers() {
   });
   window.__runAll = () => [...document.querySelectorAll("button")].find(b => b.textContent.startsWith("Run all shown"));
   window.__started = texts => texts.every(t => window.Core.state.requests.find(r => r.text === t)?.status === "running")
-    && window.__rows(texts).every(r => !r.runEnabled) && window.__runAll()?.hidden === true;
-  window.__waiting = texts => { const rows = window.__rows(texts); return rows.length === texts.length && rows.every(r => !r.status && r.runEnabled) && window.__runAll()?.hidden === false; };
+    && window.__rows(texts).every(r => !r.runEnabled) && Object.is(window.__runAll()?.hidden, true);
+  window.__waiting = texts => { const rows = window.__rows(texts); return rows.length === texts.length && rows.every(r => !r.status && r.runEnabled) && Object.is(window.__runAll()?.hidden, false); };
 }
 
 async function main() {
@@ -80,7 +80,7 @@ async function main() {
     fast("Run all shows every started request running and hides Run all", await owner.evaluate(t => window.__time(() => window.__runAll().click(), () => window.__started(t), 8000, 3000), [BO, CY, EV]));
     ok("  and the server has all of them running", await until(owner, () => window.Core.snapshot().requests.every(r => r.status.kind === "running")),
       await owner.evaluate(() => window.Core.snapshot().requests.map(r => r.status.kind).join()));
-    ok("  and Run all stays hidden with nothing waiting", await owner.evaluate(() => window.__runAll()?.hidden === true));
+    ok("  and Run all stays hidden with nothing waiting", await owner.evaluate(() => Object.is(window.__runAll()?.hidden, true)));
 
     ok("no page broke the server's CSP", (await rec.cspViolations()).length === 0);
     const errs = rec.errors.filter(m => !/Failed to load resource/.test(m));

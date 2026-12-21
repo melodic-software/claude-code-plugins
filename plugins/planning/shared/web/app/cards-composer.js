@@ -151,7 +151,7 @@ export function initCardsComposer(ctx) {
     });
   }
   function renderCite(S, q) {
-    const res = (S.research?.[q.id] || []).filter(x => x.published !== false), picked = ui.cites[q.id] || [];
+    const res = (S.research?.[q.id] || []).filter(x => x.published ?? true), picked = ui.cites[q.id] || [];
     const ro = readOnly(q) || !!Core.lockOf(q.id);
     citeBtn.hidden = !v8() || !res.length || ro;
     if (citeBtn.hidden && ui.pop === citePop) ctx.fn.closePop();

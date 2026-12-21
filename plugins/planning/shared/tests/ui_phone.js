@@ -85,7 +85,7 @@ async function main() {
     await ann.evaluate(() => { const f = document.querySelector(".vf-fab"); if (f.getAttribute("aria-expanded") === "true") f.click(); });
     await until(ann, () => document.querySelector(".vf-chat").hidden);
     await owner.evaluate(() => window.Core.saveSettings({ uploads: true }));
-    await until(ann, () => window.Core.state.settings?.uploads === true, null, 10000);
+    await until(ann, () => Object.is(window.Core.state.settings?.uploads, true), null, 10000);
     await ann.evaluate(() => { const b = document.querySelector(".vf-askbtn"); if (b.getAttribute("aria-expanded") !== "true") b.click(); });
     const attachShown = () => ann.evaluate(() => { const b = document.querySelector(".vf-askform .vf-attach"); return !!b && b.getClientRects().length > 0; });
     ok("the question's ask box offers Attach while it goes to the host", await until(ann, () => { const b = document.querySelector(".vf-askform .vf-attach"); return !!b && b.getClientRects().length > 0; }, null, 10000));

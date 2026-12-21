@@ -201,7 +201,7 @@ async function main() {
     await owner.keyboard.press("Escape");
 
     await owner.evaluate(() => window.Core.endSession(true));
-    await until(gus, () => window.Core.state.ended === true, null, 10000);
+    await until(gus, () => Object.is(window.Core.state.ended, true), null, 10000);
     const roMenu = async (open) => { await open(); await until(gus, () => !document.querySelector(".vf-msgmenu").hidden);
       const m = await gus.evaluate(() => [...document.querySelectorAll(".vf-msgmenu [role=menuitem]")].filter(x => !x.hidden).map(x => x.textContent.trim())); await gus.keyboard.press("Escape"); return m; };
     const roChat = await roMenu(async () => { await gus.click(".vf-fab"); const m = gus.locator(".vf-msg", { hasText: "Where does the total go on phones?" }); await m.hover(); await m.locator(".vf-msgmore").click(); });

@@ -141,13 +141,13 @@ async function main() {
 
     await owner.click(".vf-gear");
     await owner.locator(".vf-settings .vf-sw-row", { hasText: "Approve new joins" }).click();
-    ok("the owner turns on Approve new joins", await until(owner, () => window.Core.snapshot().settings.approveJoins === true));
+    ok("the owner turns on Approve new joins", await until(owner, () => Object.is(window.Core.snapshot().settings.approveJoins, true)));
     await owner.keyboard.press("Escape");
     const jib = await rec.open(A.localUrl);
     await jib.waitForSelector("dialog.core-name[open]");
     await jib.fill("#core-n", "Jib");
     await jib.click("dialog.core-name button");
-    ok("a new person waits, and is told so", await until(jib, () => !document.querySelector("dialog.core-name") && window.Core.state.youWaiting === true
+    ok("a new person waits, and is told so", await until(jib, () => !document.querySelector("dialog.core-name") && Object.is(window.Core.state.youWaiting, true)
       && document.querySelector(".vf-ev-note")?.textContent === "Waiting for the host to let you in. This page opens by itself; keep it open."));
     ok("a waiting person reads nothing of the session", await jib.evaluate(() => window.Core.state.questions.length === 0 && !window.Core.snapshot()));
     const waitView = page => page.evaluate(() => {
@@ -169,7 +169,7 @@ async function main() {
     await kai.waitForSelector("dialog.core-name[open]");
     await kai.fill("#core-n", "Kai");
     await kai.click("dialog.core-name button");
-    await until(kai, () => window.Core.state.youWaiting === true && !!document.querySelector(".vf-ev-intro:not([hidden])"));
+    await until(kai, () => Object.is(window.Core.state.youWaiting, true) && !!document.querySelector(".vf-ev-intro:not([hidden])"));
     const kw = await waitView(kai);
     ok("on a phone in Instagram's browser the same card, with no tab bar or in-app banner", kw.title === "Offsite" && kw.intro === "Why you're here" + INTRO && kw.shown.length === 0, JSON.stringify(kw));
     const kaiRow = owner.locator(".vf-qitem", { hasText: "Wants to join: Kai" });
@@ -177,7 +177,7 @@ async function main() {
     await kaiRow.getByRole("button", { name: "Decline" }).click();
     ok("declining a join asks first", await until(owner, () => /Turn Kai away\?/.test(document.querySelector("dialog.vf-cdlg[open]")?.textContent || "")));
     await owner.keyboard.press("Escape");
-    ok("  and Escape keeps them waiting", await until(owner, () => !document.querySelector("dialog.vf-cdlg[open]")) && await kai.evaluate(() => window.Core.state.youWaiting === true));
+    ok("  and Escape keeps them waiting", await until(owner, () => !document.querySelector("dialog.vf-cdlg[open]")) && await kai.evaluate(() => Object.is(window.Core.state.youWaiting, true)));
     const gus2 = await rec.openIn(gus.context(), A.localUrl);
     ok("a guest already here keeps going in a new tab", await until(gus2, pid => window.Core.snapshot()?.me?.pid === pid && window.Core.state.questions.length === 3, gusPid));
     ok("the owner's queue says \"Wants to join: Jib\", first in line, on a computer in Chrome", await until(owner, () => [...document.querySelectorAll(".vf-qitem")]

@@ -253,7 +253,7 @@ export function initSettingsPopups(ctx) {
 
   function renderSettingsPopups(S, s, url, reshare) {
     if (!pairPop.hidden) fillPairList();
-    for (const [k, b] of Object.entries(switches)) b.setAttribute("aria-checked", String(k === "hideClaude" ? s[k] !== false : !!s[k]));
+    for (const [k, b] of Object.entries(switches)) b.setAttribute("aria-checked", String(k === "hideClaude" ? Boolean(s[k] ?? true) : !!s[k]));
     for (const [k, b] of Object.entries(tierRows)) b.setAttribute("aria-checked", String(s.prototypeTiers.includes(k)));
     switches.signoff.disabled = !s.voting;
     const nLater = laterItems().length;

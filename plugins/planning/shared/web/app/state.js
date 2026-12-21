@@ -100,7 +100,7 @@ export function createState(ctx) {
   const claudePref = () => pref("claudeTake", "session");
   const openRounds = () => new Set(pref("expandedRounds", []));
   const setOpenRounds = set => { setPrefs({ expandedRounds: [...set].sort((a, b) => a - b) }); ctx.fn.render(); };
-  const following = () => !!pref("follow", false) && Core.state.settings.follow !== false;
+  const following = () => !!pref("follow", false) && Boolean(Core.state.settings.follow ?? true);
 
   const offs = [];
   const on = (t, ev, fn, opt) => { t.addEventListener(ev, fn, opt); offs.push(() => t.removeEventListener(ev, fn, opt)); };
@@ -242,7 +242,7 @@ export function createState(ctx) {
   }
   const peopleAnswers = qid => Core.answersFor(qid).filter(a => !a.option);
   const iVoted = qid => Core.answersFor(qid).some(a => (a.votes || []).includes(Core.me.cid));
-  const answerFirst = () => { const p = claudePref(); return p === "session" ? st().hideClaude !== false : p === "answerFirst"; };
+  const answerFirst = () => { const p = claudePref(); return p === "session" ? Boolean(st().hideClaude ?? true) : p === "answerFirst"; };
   const claudeHidden = qid => answerFirst() && !ui.revealed.has(qid) && !hasAnswered(qid) && !iVoted(qid);
   function resultsWait(q) {
     if (!q || Core.me.isOwner || Core.lockOf(q.id)) return false;

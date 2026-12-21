@@ -132,7 +132,7 @@ async function main() {
       li.textContent.includes("Thanks, Claude") && li.querySelector(".vf-mquote-n")?.textContent === "Claude"), null, 10000));
 
     await owner.evaluate(() => window.Core.saveSettings({ chat: false }));
-    await until(owner, () => window.Core.state.settings.chat === false);
+    await until(owner, () => Object.is(window.Core.state.settings.chat, false));
     for (let i = 0; i < 3 && await owner.evaluate(() => !document.querySelector(".vf-drawer").hidden); i++) await owner.keyboard.press("Escape");
     await owner.click(".vf-asktop");
     await owner.selectOption(".vf-apq select", "session");

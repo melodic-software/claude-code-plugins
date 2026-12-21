@@ -260,7 +260,7 @@ export function initChat(ctx) {
       const done = E("span", "vf-fwd-done"); done.append(icon("check"), E("span", null, "Proposed"));
       tools2.append(done);
       const sent = btn("vf-lbtn vf-msent"), sentT = E("span"); sent.append(claudeAv(14), sentT);
-      sent.onclick = () => { const x = li._gq?.x; if (li._m?.claude || !x?.msg || x.published === false) ctx.fn.openGeneral(x ? "x:" + x.id : "r:" + li._m?.request); else goMsg(x.msg, () => ctx.fn.openGeneral("x:" + x.id)); };
+      sent.onclick = () => { const x = li._gq?.x; if (li._m?.claude || !x?.msg || !(x.published ?? true)) ctx.fn.openGeneral(x ? "x:" + x.id : "r:" + li._m?.request); else goMsg(x.msg, () => ctx.fn.openGeneral("x:" + x.id)); };
       const reactAdd = btn("vf-mreact-add"); reactAdd.append(E("span", "vf-mreact-plus", "+"), E("span", "vf-mreact-face", "🙂"));
       reactAdd.setAttribute("aria-haspopup", "dialog"); reactAdd.setAttribute("aria-label", "Add a reaction"); reactAdd.title = "Add a reaction";
       reactAdd.onclick = () => (ui.pop === reactPop && ui.reactMsg?.id === li._m?.id ? ctx.fn.closePop() : openReactPop(li._m, reactAdd));

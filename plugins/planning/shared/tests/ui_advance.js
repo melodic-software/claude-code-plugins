@@ -51,7 +51,7 @@ async function main() {
     await ann.click(".vf-person-me");
     await sw.click();
     ok("turning it on checks the switch", (await sw.getAttribute("aria-checked")) === "true");
-    ok("the server keeps it in my preferences", await until(ann, () => window.Core.snapshot()?.me?.prefs?.autoAdvance === true, null, 5000));
+    ok("the server keeps it in my preferences", await until(ann, () => Object.is(window.Core.snapshot()?.me?.prefs?.autoAdvance, true), null, 5000));
     await ann.keyboard.press("Escape");
 
     await pickOn("Q6", "Short");

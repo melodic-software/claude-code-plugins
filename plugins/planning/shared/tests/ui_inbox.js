@@ -161,7 +161,7 @@ async function main() {
     await owner.evaluate(() => window.Core.runRequests([window.Core.state.requests.find(r => r.text === "Ann's third question, waiting on Run").id]));
     ok("  once it no longer waits, its pop-up goes", await until(owner, t => document.querySelector(".vf-toast span")?.textContent !== t || !document.querySelector(".vf-toast.vf-on"), RUN_T, 10000));
     await owner.evaluate(() => window.Core.saveSettings({ approveJoins: true }));
-    await until(owner, () => window.Core.snapshot().settings.approveJoins === true);
+    await until(owner, () => Object.is(window.Core.snapshot().settings.approveJoins, true));
     const jib = await rec.open(A.localUrl, desk);
     await jib.waitForSelector("dialog.core-name[open]");
     await jib.fill("#core-n", "Jib");

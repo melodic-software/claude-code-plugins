@@ -88,7 +88,7 @@ async function main() {
     await ann.locator(".vf-pcard .vf-dictsw").focus(); await ann.keyboard.press("Space");
     ok("Enter and Space turn the switches on", (await ann.locator(".vf-pcard .vf-readsw").getAttribute("aria-checked")) === "true"
       && (await ann.locator(".vf-pcard .vf-dictsw").getAttribute("aria-checked")) === "true");
-    ok("the server keeps both in my preferences", await until(ann, () => { const p = window.Core.snapshot()?.me?.prefs || {}; return p.readAloud === true && p.dictate === true; }, null, 5000));
+    ok("the server keeps both in my preferences", await until(ann, () => { const p = window.Core.snapshot()?.me?.prefs || {}; return Object.is(p.readAloud, true) && Object.is(p.dictate, true); }, null, 5000));
     const note = ann.locator(".vf-pcard .vf-dictnote");
     ok("turning Dictate on shows the one-line disclosure, tied to the switch", (await note.textContent()) === DISCLOSURE
       && (await ann.locator(".vf-pcard .vf-dictsw").getAttribute("aria-describedby")) === (await note.getAttribute("id")));
@@ -186,7 +186,7 @@ async function main() {
     const calCard = await dictateOnQ2(cal, "Cal");
     ok("before on-device is confirmed, Dictate on shows the disclosure", (await calCard()) === DISCLOSURE);
     await cal.locator("#vf-answer ~ .vf-crow .vf-dictate").click();
-    ok("a press asks for on-device recognition", await cal.evaluate(() => window.__speech.recs.at(-1)?.processLocally === true));
+    ok("a press asks for on-device recognition", await cal.evaluate(() => Object.is(window.__speech.recs.at(-1)?.processLocally, true)));
     await cal.evaluate(() => window.__speech.recs.at(-1).say("ship it"));
     ok("words heard on the device fill the box and take the disclosure away", (await cal.inputValue("#vf-answer")) === "ship it" && (await calCard()) === "");
     ok("the page never asked SpeechRecognition.available()", await cal.evaluate(() => !window.__speech.available));
@@ -195,7 +195,7 @@ async function main() {
     const eveCard = await dictateOnQ2(eve, "Eve");
     await eve.locator("#vf-answer ~ .vf-crow .vf-dictate").click();
     ok("a device without the language falls back to a second session not on the device", await until(eve, () => window.__speech.recs.length === 2
-      && window.__speech.recs[0].processLocally === true && window.__speech.recs[1].processLocally === false && window.__speech.recs[1].started));
+      && Object.is(window.__speech.recs[0].processLocally, true) && Object.is(window.__speech.recs[1].processLocally, false) && window.__speech.recs[1].started));
     await eve.waitForTimeout(400);
     ok("still listening, with no error shown", (await eve.locator("#vf-answer ~ .vf-crow .vf-dictate").getAttribute("aria-pressed")) === "true"
       && !(await eve.evaluate(() => /dictat/i.test(document.querySelector(".vf-toast")?.textContent || ""))));
