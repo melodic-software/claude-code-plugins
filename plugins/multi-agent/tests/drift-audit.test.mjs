@@ -494,13 +494,21 @@ test('maxConcurrent caps each wave', async () => {
   assert.equal(peak, 2)
 })
 
+test('53 repo areas stay within AREA_CAP with zero skipped areas', async () => {
+  const targets = Array.from({ length: 53 }, (_, i) => ({ area: 'a' + i, files: ['docs/' + i + '.md'] }))
+  const { result, calls, logs } = await run({ mode: 'repo', targets }, { reply: (p, o, d) => (o.label.startsWith('find:') ? { findings: [] } : d(p, o)) })
+  assert.equal(by(calls, 'find:').length, 53)
+  assert.deepEqual(result.skippedAreas, [])
+  assert.ok(!logs.some(l => l.includes('past the cap')))
+})
+
 test('areas past the cap are skipped by name, and large areas are split', async () => {
-  const targets = Array.from({ length: 45 }, (_, i) => ({ area: 'a' + i, files: ['docs/' + i + '.md'] }))
+  const targets = Array.from({ length: 65 }, (_, i) => ({ area: 'a' + i, files: ['docs/' + i + '.md'] }))
   targets[0].files = Array.from({ length: 20 }, (_, i) => 'docs/big' + i + '.md')
   const { result, calls, logs } = await run({ mode: 'repo', targets }, { reply: (p, o, d) => (o.label.startsWith('find:') ? { findings: [] } : d(p, o)) })
-  assert.equal(by(calls, 'find:').length, 40)
-  assert.deepEqual(result.skippedAreas, ['a39', 'a40', 'a41', 'a42', 'a43', 'a44'])
-  assert.ok(logs.some(l => l.includes('past the cap')))
+  assert.equal(by(calls, 'find:').length, 60)
+  assert.deepEqual(result.skippedAreas, ['a59', 'a60', 'a61', 'a62', 'a63', 'a64'])
+  assert.ok(logs.some(l => l.includes('past the cap of 60')))
   assert.deepEqual(data(by(calls, 'find:')[0].prompt, 'area'), 'a0 (1)')
 })
 
