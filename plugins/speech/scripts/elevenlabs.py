@@ -99,20 +99,28 @@ REQUEST_TIMEOUT_S = 300
 CACHE_VERSION = 1
 
 
-class Missing(Exception):
+class MissingError(Exception):
     """The API key is absent: exit 2."""
 
 
-class Blocked(Exception):
+class BlockedError(Exception):
     """The organization's egress floor forbids this backend: exit 4."""
 
 
-class Failed(Exception):
+class FailedError(Exception):
     """The request or its response was unusable: exit 1."""
 
 
-class TimedOut(Failed):
+Missing = MissingError
+Blocked = BlockedError
+Failed = FailedError
+
+
+class TimedOutError(FailedError):
     """A request timed out, or the caller's deadline would pass before the next request could start."""
+
+
+TimedOut = TimedOutError
 
 
 def check_floor(env):
@@ -215,7 +223,7 @@ def retry_delay(headers, attempt):
             except (TypeError, ValueError):
                 pass
     step = BACKOFF_S * 2 ** (attempt - 1)
-    return step / 2 + random.uniform(0, step / 2)
+    return step / 2 + random.uniform(0, step / 2)  # noqa: S311  # non-cryptographic retry backoff jitter
 
 
 @dataclass(frozen=True)
@@ -275,7 +283,7 @@ def call(
             },
         )
         try:
-            with urllib.request.urlopen(req, timeout=left) as r:
+            with urllib.request.urlopen(req, timeout=left) as r:  # noqa: S310  # fixed https://api.elevenlabs.io Request
                 headers = getattr(r, "headers", None) or {}
                 return json.loads(r.read()), {
                     "request_id": headers.get("request-id"),
@@ -455,8 +463,8 @@ def write_outputs(text, out, response, spec, cached=False):
         json_tmp.write_text(
             json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
         )
-        os.replace(wav_tmp, out / "narration.wav")
-        os.replace(json_tmp, out / "words.json")
+        wav_tmp.replace(out / "narration.wav")
+        json_tmp.replace(out / "words.json")
     finally:
         wav_tmp.unlink(missing_ok=True)
         json_tmp.unlink(missing_ok=True)
@@ -483,7 +491,7 @@ def write_cache(entry, reply, meta, say=print):
         )
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump({"reply": reply, "meta": meta}, f)
-        os.replace(tmp, entry)
+        os.replace(tmp, entry)  # noqa: PTH105  # test_elevenlabs patches elevenlabs.os.replace
         tmp = None
     except OSError as e:
         say(
@@ -572,7 +580,7 @@ def via_wrapper(argv: list[str], wrapper_raw: str) -> int:
     if not cmd:
         return 2
     try:
-        r = subprocess.run(
+        r = subprocess.run(  # noqa: S603  # validated argv-only key_wrapper command
             cmd, env={**os.environ, CHILD_VAR: "1"}, stderr=subprocess.PIPE, text=True
         )
     except OSError as e:

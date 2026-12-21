@@ -16,8 +16,11 @@ when cue (the caption limits: max_words, min_seconds) gives each caption run its
 Standard library plus media_templates and media_captions beside this file.
 """
 
+from __future__ import annotations
+
 import math
 from pathlib import PurePosixPath, PureWindowsPath
+from typing import Any
 
 import media_captions
 from media_templates import TEMPLATES
@@ -37,7 +40,46 @@ def _inside(path):
     )
 
 
-def parse(data):
+def _validate_moment(m: dict[str, Any], declared: set[str], seen: set[str]) -> None:
+    mid = m.get("id")
+    where = f"moment {mid!r}"
+    if not mid or mid in seen:
+        raise StoryboardError(f"{where}: every moment needs a unique id")
+    seen.add(mid)
+    if m.get("template") not in TEMPLATES:
+        raise StoryboardError(
+            f"{where}: unknown template {m.get('template')!r}; use one of {', '.join(TEMPLATES)}"
+        )
+    if m.get("chapter") not in declared:
+        raise StoryboardError(
+            f"{where}: chapter {m.get('chapter')!r} is not declared in chapters"
+        )
+    if not isinstance(m.get("data", {}), dict):
+        raise StoryboardError(f"{where}: data must be an object")
+    m.setdefault("narration", "")
+    if not isinstance(m["narration"], str):
+        raise StoryboardError(f"{where}: narration must be a string")
+    if m["template"] != "title" and not m["narration"].strip():
+        raise StoryboardError(
+            f"{where}: narration is empty; only a title moment may be silent"
+        )
+    if m["template"] == "also-changed" and not m.get("covers"):
+        raise StoryboardError(
+            f"{where}: an also-changed moment must list what it covers"
+        )
+    if m["template"] == "screenshot":
+        if not m.get("data", {}).get("sidecar"):
+            raise StoryboardError(
+                f"{where}: a screenshot needs a frame-text sidecar (data.sidecar) for the scan"
+            )
+        for key in ("image", "sidecar"):
+            if not _inside(m["data"].get(key)):
+                raise StoryboardError(
+                    f"{where}: data.{key} must be a relative path inside the storyboard folder"
+                )
+
+
+def parse(data: dict[str, Any]) -> dict[str, Any]:
     if data.get("version") != 1:
         raise StoryboardError(
             f"storyboard version {data.get('version')!r} is not supported; this reader takes 1"
@@ -54,44 +96,9 @@ def parse(data):
     moments = data.get("moments") or []
     if not moments:
         raise StoryboardError("the storyboard has no moments")
-    seen = set()
+    seen: set[str] = set()
     for m in moments:
-        mid = m.get("id")
-        where = f"moment {mid!r}"
-        if not mid or mid in seen:
-            raise StoryboardError(f"{where}: every moment needs a unique id")
-        seen.add(mid)
-        if m.get("template") not in TEMPLATES:
-            raise StoryboardError(
-                f"{where}: unknown template {m.get('template')!r}; use one of {', '.join(TEMPLATES)}"
-            )
-        if m.get("chapter") not in declared:
-            raise StoryboardError(
-                f"{where}: chapter {m.get('chapter')!r} is not declared in chapters"
-            )
-        if not isinstance(m.get("data", {}), dict):
-            raise StoryboardError(f"{where}: data must be an object")
-        m.setdefault("narration", "")
-        if not isinstance(m["narration"], str):
-            raise StoryboardError(f"{where}: narration must be a string")
-        if m["template"] != "title" and not m["narration"].strip():
-            raise StoryboardError(
-                f"{where}: narration is empty; only a title moment may be silent"
-            )
-        if m["template"] == "also-changed" and not m.get("covers"):
-            raise StoryboardError(
-                f"{where}: an also-changed moment must list what it covers"
-            )
-        if m["template"] == "screenshot":
-            if not m.get("data", {}).get("sidecar"):
-                raise StoryboardError(
-                    f"{where}: a screenshot needs a frame-text sidecar (data.sidecar) for the scan"
-                )
-            for key in ("image", "sidecar"):
-                if not _inside(m["data"].get(key)):
-                    raise StoryboardError(
-                        f"{where}: data.{key} must be a relative path inside the storyboard folder"
-                    )
+        _validate_moment(m, declared, seen)
     return {**data, "chapters": chapters, "moments": moments}
 
 
@@ -170,14 +177,14 @@ def timeline(board, words, hold=None, cue=None, minimum=None):
             a0, a1 = bounds[j], bounds[j + 1]
             audio.append(("narration", round(a0, 3), round(a1, 3)))
             beats.append((len(out_words), len(paras[i])))
-            for w in words["words"][firsts[j] : firsts[j] + len(paras[i])]:
-                out_words.append(
-                    {
-                        "word": w["word"],
-                        "start": round(t + float(w["start"]) - a0, 3),
-                        "end": round(t + float(w["end"]) - a0, 3),
-                    }
-                )
+            out_words.extend(
+                {
+                    "word": w["word"],
+                    "start": round(t + float(w["start"]) - a0, 3),
+                    "end": round(t + float(w["end"]) - a0, 3),
+                }
+                for w in words["words"][firsts[j] : firsts[j] + len(paras[i])]
+            )
             length = a1 - a0
             if minimum and minimum[i] > length:
                 audio.append(("silence", round(minimum[i] - length, 3)))
