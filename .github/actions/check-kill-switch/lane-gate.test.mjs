@@ -144,7 +144,7 @@ test("a gate with no lane reads no block and writes no lane outputs", async () =
 
 const workflow = (file) => parse(readFileSync(path.join(WORKFLOWS, file), "utf8"));
 
-const LANE_PATHS = [".github/automation-lanes.json", ".github/scripts/lib/lane-config.mjs", ".github/scripts/lib/github-client.mjs"];
+const LANE_PATHS = [".github/automation-lanes.json", ".github/scripts/lib/lane-config.mjs", ".github/scripts/lib/step-runtime.mjs", ".github/scripts/lib/github-client.mjs"];
 const REST_CLIENT_PATHS = [".github/scripts/lib/github-rest.mjs", ".github/actions/log-api-budget/rate-guard.mjs"];
 
 function assertSparseCheckoutForLane({ file, id, steps, at, expanded }) {

@@ -184,6 +184,8 @@ merge:
         class: trust
       - glob: ".github/scripts/lib/lane-config.mjs"
         class: trust
+      - glob: ".github/scripts/lib/step-runtime.mjs"
+        class: trust
       - glob: ".github/automation-lanes.json"
         class: trust
       - glob: ".github/actions/check-kill-switch/**"

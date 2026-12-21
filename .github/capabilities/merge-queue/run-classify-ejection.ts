@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 
 import type {
   MergeQueueEjectionDecision,
@@ -287,7 +288,7 @@ async function runClassifyEjectionCli(
   return 0;
 }
 
-if (process.argv[1]?.endsWith("run-classify-ejection.ts")) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   runClassifyEjectionCli()
     .then((code) => {
       process.exitCode = code;

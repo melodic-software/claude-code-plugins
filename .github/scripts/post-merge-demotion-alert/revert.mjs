@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { appendFileSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
@@ -8,6 +8,7 @@ import { rateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
 import { createGitHubApi } from "../lib/github-git-api.mjs";
 import { budgetedClient, pages } from "../lib/github-rest.mjs";
 import { readRedMain } from "../lib/lane-config.mjs";
+import { setOutputs } from "../lib/step-runtime.mjs";
 import {
   extractRevertCulprit,
   renderCulpritNotification,
@@ -237,12 +238,12 @@ export async function escalateRevertFailure({ call, repo, logNumber, culprit, re
 }
 
 function emitOutput(env, pairs) {
-  if (!env.GITHUB_OUTPUT) return;
-  const text = Object.entries(pairs)
-    .filter(([, value]) => value !== undefined && value !== null)
-    .map(([key, value]) => `${key}=${String(value).replace(/[\r\n]+/g, " ")}\n`)
-    .join("");
-  if (text) appendFileSync(env.GITHUB_OUTPUT, text);
+  const clean = Object.fromEntries(
+    Object.entries(pairs)
+      .filter(([, value]) => value !== undefined && value !== null)
+      .map(([key, value]) => [key, String(value).replace(/[\r\n]+/g, " ")]),
+  );
+  setOutputs(clean, env.GITHUB_OUTPUT);
 }
 
 const splitChecks = (raw) =>

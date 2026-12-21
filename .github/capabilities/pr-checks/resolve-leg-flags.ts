@@ -1,6 +1,7 @@
-import { appendFileSync } from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+
+import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
 
 export interface LegFlags {
   readonly needsFfmpeg: boolean;
@@ -62,10 +63,16 @@ export function main(): number {
 
   try {
     const flags = computeLegFlags(legPlanJson, legKey);
-    const out = formatLegFlagsOutput(flags);
-    if (githubOutput) {
-      appendFileSync(githubOutput, out);
-    } else {
+    const out = setOutputs(
+      {
+        needs_ffmpeg: flags.needsFfmpeg ? "true" : "false",
+        needs_playwright: flags.needsPlaywright ? "true" : "false",
+        needs_lefthook: flags.needsLefthook ? "true" : "false",
+        cache_scope: flags.cacheScope,
+      },
+      githubOutput,
+    );
+    if (!githubOutput) {
       process.stdout.write(out);
     }
     return 0;

@@ -1,6 +1,7 @@
-import { appendFileSync } from "node:fs";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+
+import { setOutputs } from "../lib/step-runtime.mjs";
 
 const GITHUB_ACTIONS_BOT_ID = "41898282"; // magic-id: allow GitHub platform github-actions[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 
@@ -100,10 +101,7 @@ export function main(env = process.env) {
     closeCleared: env.CLOSE_CLEARED ?? "",
     workflowRun,
   });
-  const lines = Object.entries(result).map(([key, value]) => `${key}=${value}`);
-  if (env.GITHUB_OUTPUT) {
-    appendFileSync(env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
-  }
+  setOutputs(result, env.GITHUB_OUTPUT);
   return result;
 }
 

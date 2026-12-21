@@ -1,4 +1,5 @@
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 
 import type { BlockerIssuePort, PublishBlockerResult } from "./blocker-issue-publisher.ts";
 import { createBlockerIssuePublisher } from "./blocker-issue-publisher.ts";
@@ -195,7 +196,7 @@ export async function runRouteReleaseBlockerCli(
   return result;
 }
 
-if (process.argv[1]?.endsWith("run-route-release-blocker.ts")) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   runRouteReleaseBlockerCli()
     .then(() => {
       process.exitCode = 0;

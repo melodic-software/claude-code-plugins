@@ -1,9 +1,10 @@
-import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+
+import { runScript } from "../../scripts/lib/step-runtime.mjs";
 
 export interface RunOutsideNodePackagesOptions {
   readonly packagesEnv: string;
@@ -56,12 +57,12 @@ export function runOutsideNodePackages(options: RunOutsideNodePackagesOptions): 
 
   const token = tokenFactory();
   writeStdout(`::stop-commands::${token}\n`);
-  const res = spawnSync("bash", [runnerScript, "--paths", pathsFile], {
+  const res = runScript(runnerScript, ["--paths", pathsFile], {
     cwd,
     stdio: "inherit",
   });
   writeStdout(`::${token}::\n`);
-  return res.status ?? 1;
+  return res.status;
 }
 
 export function main(): number {

@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 
 import {
   type EvalLegOptions,
@@ -146,7 +147,7 @@ export function runReadPass(
   return { exitCode: 0, stdout, manifestSha256 };
 }
 
-if (process.argv[1]?.endsWith("read-pass.ts")) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const result = runReadPass();
   if (result.stdout) {
     process.stdout.write(result.stdout);

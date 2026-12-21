@@ -1,4 +1,5 @@
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 
 import { readJsonFile } from "./shared.ts";
 
@@ -81,7 +82,7 @@ export function evaluateTrustedDispatcher(
   return { ok: true };
 }
 
-if (process.argv[1]?.endsWith("check-trusted-dispatcher.ts")) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const result = evaluateTrustedDispatcher(process.env);
   if (!result.ok) {
     process.stdout.write(`${result.message}\n`);

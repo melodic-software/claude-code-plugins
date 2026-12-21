@@ -1,4 +1,5 @@
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 
 export interface CompareArmArtifactsEnv {
   readonly BEFORE_ID?: string | undefined;
@@ -23,7 +24,7 @@ export function checkCompareArmArtifacts(
   return { ok: true };
 }
 
-if (process.argv[1]?.endsWith("check-compare-arm-artifacts.ts")) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const result = checkCompareArmArtifacts();
   if (!result.ok) {
     process.stdout.write(`${result.message}\n`);

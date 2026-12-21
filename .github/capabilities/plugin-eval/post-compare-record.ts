@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 
 export interface PostCompareRecordEnv {
   readonly VERDICT?: string | undefined;
@@ -99,7 +100,7 @@ export function runPostCompareRecord(
   };
 }
 
-if (process.argv[1]?.endsWith("post-compare-record.ts")) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const result = runPostCompareRecord();
   if (result.stdout) {
     process.stdout.write(result.stdout);

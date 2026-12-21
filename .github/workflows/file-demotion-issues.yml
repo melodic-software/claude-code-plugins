@@ -56,7 +56,9 @@ jobs:
           ref: ${{ steps.tip.outputs.sha }}
           path: .base
           persist-credentials: false
-          sparse-checkout: /.github/scripts/post-merge-demotion-alert/
+          sparse-checkout: |
+            /.github/scripts/post-merge-demotion-alert/
+            /.github/scripts/lib/step-runtime.mjs
           sparse-checkout-cone-mode: false
       - name: Evaluate demotion trigger
         id: resolve
@@ -249,6 +251,7 @@ jobs:
           sparse-checkout: |
             /.node-version
             /.github/capabilities/demotion-revert/
+            /.github/scripts/lib/step-runtime.mjs
           sparse-checkout-cone-mode: false
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main

@@ -1,4 +1,5 @@
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 
 import { hasEffectiveCaseFilter } from "./shared.ts";
 
@@ -90,7 +91,7 @@ export function evaluateSubscriptionStop(
   };
 }
 
-if (process.argv[1]?.endsWith("report-credential-stop.ts")) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const subcommand = process.argv[2];
   if (subcommand === "key") {
     const result = evaluateKeyStop(process.env);

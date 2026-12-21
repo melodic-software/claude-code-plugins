@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-import { appendFileSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { LANE_LEVEL_DEFAULTS } from "./lane-level.mjs";
+import { setOutputs } from "./step-runtime.mjs";
 
 export const LEVEL_VARIABLE = /^[A-Z][A-Z0-9_]*_LANE_LEVEL$/;
 const VALUE = /^([1-9][0-9]?)@([1-9][0-9]{0,11})$/;
@@ -64,5 +65,5 @@ export function resolvedLaneLevel(path) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href && process.argv[2] === "slots") {
   const read = laneLevelFromEnv(process.env.RESOLVED_CONFIG ? resolvedLaneLevel(process.env.RESOLVED_CONFIG) : {});
   console.log(`::notice title=lane-level::${describeLevel(read)}`);
-  appendFileSync(process.env.GITHUB_OUTPUT, `slots=${read.level}\n`);
+  setOutputs({ slots: read.level });
 }

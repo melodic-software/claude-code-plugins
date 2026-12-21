@@ -1,8 +1,9 @@
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 
+import { runScript } from "../../scripts/lib/step-runtime.mjs";
 import { writeGithubOutputs } from "../plugin-eval-leg/shared.ts";
 
 export interface BuildCompareArmsEnv {
@@ -75,10 +76,8 @@ export function classifyCompareArmsOutcome(
 
 export function runBuildCompareArms(
   env: BuildCompareArmsEnv = process.env,
-  execCompareArms: (scriptPath: string) => number = (scriptPath) => {
-    const proc = spawnSync("bash", [scriptPath], { stdio: "inherit" });
-    return proc.status ?? 1;
-  },
+  execCompareArms: (scriptPath: string) => number = (scriptPath) =>
+    runScript(scriptPath, [], { stdio: "inherit" }).status,
 ): BuildCompareArmsResult {
   const baseDir = env.BASE_DIR || ".base";
   const scriptPath = path.join(baseDir, ".github/scripts/plugin-eval/compare-arms.sh");
@@ -90,7 +89,7 @@ export function runBuildCompareArms(
   return outcome;
 }
 
-if (process.argv[1]?.endsWith("build-compare-arms.ts")) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const result = runBuildCompareArms();
   if (result.notice) {
     process.stdout.write(`${result.notice}\n`);

@@ -1,7 +1,7 @@
-import { appendFileSync } from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
 import { budgetPolicy } from "../check-kill-switch/budget-policy.mjs";
 import { countRequests } from "./rate-guard.mjs";
 
@@ -68,7 +68,7 @@ export async function main(env = process.env, { fetchImpl = fetch, now = () => D
       paced = false;
     }
   }
-  appendFileSync(env.GITHUB_OUTPUT, `paced=${paced}\n`);
+  setOutputs({ paced }, env.GITHUB_OUTPUT);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

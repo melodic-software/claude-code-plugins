@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 
 import { writeGithubOutputs } from "../plugin-eval-leg/shared.ts";
 
@@ -126,7 +127,7 @@ export function runCheckCompareInputs(env: CompareInputsEnv = process.env): Comp
   return result;
 }
 
-if (process.argv[1]?.endsWith("check-compare-inputs.ts")) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const result = runCheckCompareInputs();
   if (!result.ok) {
     process.stdout.write(`${result.message}\n`);

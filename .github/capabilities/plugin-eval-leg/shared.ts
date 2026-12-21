@@ -1,7 +1,8 @@
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
+
+import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
 
 export interface EvalLegOptions {
   readonly mode: string;
@@ -53,29 +54,12 @@ export interface EvalLegVerdict {
 export const OPTIONS_FILE_NAME = "eval-leg-options.json";
 export const VERDICT_FILE_NAME = "eval-leg-verdict.json";
 
-function formatGithubOutput(
-  entries: Readonly<Record<string, string>>,
-): string {
-  const lines: string[] = [];
-  for (const [key, value] of Object.entries(entries)) {
-    if (value.includes("\n") || value.includes("\r")) {
-      const delimiter = `EOF_${crypto.randomBytes(8).toString("hex")}`;
-      lines.push(`${key}<<${delimiter}\n${value}\n${delimiter}`);
-    } else {
-      lines.push(`${key}=${value}`);
-    }
-  }
-  return `${lines.join("\n")}\n`;
-}
-
 export function writeGithubOutputs(
   entries: Readonly<Record<string, string>>,
   githubOutputPath: string | undefined = process.env.GITHUB_OUTPUT,
 ): string {
-  const payload = formatGithubOutput(entries);
-  if (githubOutputPath) {
-    fs.appendFileSync(githubOutputPath, payload, "utf8");
-  } else {
+  const payload = setOutputs(entries, githubOutputPath);
+  if (!githubOutputPath && payload) {
     process.stdout.write(payload);
   }
   return payload;

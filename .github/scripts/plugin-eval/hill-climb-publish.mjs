@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { rateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
 import { createGitHubApi } from "../lib/github-git-api.mjs";
+import { appendSummary, setOutputs } from "../lib/step-runtime.mjs";
 import { api, changesHoldPath, commitNetTree, netRawDiff, readNetChanges } from "../upstream-apply-changelog/upstream-apply-changelog.mjs";
 import { pathRefusal } from "./hill-climb-edit.mjs";
 
@@ -148,7 +149,7 @@ export async function openDraft(read, repository, { branch, head, title, body })
 const git = (repo, args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
 function output(name, value) {
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
+  setOutputs({ [name]: value });
 }
 
 async function push(env) {
@@ -218,7 +219,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     .catch((error) => {
       const message = failureMessage(error);
       console.log(`::error::${message}`);
-      if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `gate: ${process.argv[2]}: ${message}\n`);
+      appendSummary(`gate: ${process.argv[2]}: ${message}`);
       process.exit(1);
     });
 }
