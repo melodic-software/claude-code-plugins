@@ -1,5 +1,11 @@
 # Changelog for the PR pipeline convention
 
+## [17.2.0] - 2026-12-21
+
+### Changed
+
+- Add `merge-queue` to `merge.authority` in `pr-pipeline.schema.json` and retire legacy `pr-merge`/`apply-patch`/`require-checks.sh` references in `examples/claude-code-plugins.yaml`.
+
 ## [17.1.0] - 2026-12-19
 
 ### Added

@@ -154,6 +154,35 @@ trap 'rm -rf "$out" "$out.failures" "$out.patterns" "$out.not-run" "$out.left" "
 skip() { skipped+=("$1 ($2)"); }
 leave_to_ci() { ci_only+=("$1 ($2)"); }
 
+parity_gate() {
+  local cond="$1" req="$2" name="$3" reason="$4"
+  if ((cond)) && [[ -z "$req" || -f "$req" ]]; then
+    return 0
+  fi
+  skip "$name" "$reason"
+  return 1
+}
+
+local_parity_gate() {
+  if ((foreign)); then
+    skip "$3" "checker scans its own script tree; skipped in foreign mode"
+    return 1
+  fi
+  parity_gate "$@"
+}
+
+std_cached_cli() {
+  local rel="$1" dir=""
+  if [[ -f "$tools/scripts/lib/standards-cache.sh" ]]; then
+    # shellcheck source=lib/standards-cache.sh
+    . "$tools/scripts/lib/standards-cache.sh"
+    dir="$(standards_cache::dir "$tools" "$rel" 2>/dev/null || true)"
+  elif [[ -n "${STANDARDS_DIR:-}" && -f "$STANDARDS_DIR/$rel" ]]; then
+    dir="$STANDARDS_DIR"
+  fi
+  [[ -n "$dir" && -f "$dir/$rel" ]] && printf '%s\n' "$dir/$rel"
+}
+
 std_config() {
   local org
   if [[ -f "$tools/$1" ]]; then
@@ -235,15 +264,45 @@ if ((${#changed[@]})) && ! git diff --quiet HEAD -- "${changed[@]}"; then
   exit 0
 fi
 
-declare -a md=() sh=() py=() plugins=()
+declare -a md=() sh=() py=() plugins=() test_files=() code_files=()
 skill_touched=0
 drift_touched=0
 org_tokens_touched=0
+ratchet_touched=0
+docs_touched=0
+rules_touched=0
+floor_touched=0
+hooks_touched=0
+hooks_json_touched=0
+bidi_touched=0
+ctx_budget_touched=0
+max_lines_cfg_touched=0
 for f in ${changed[@]+"${changed[@]}"}; do
   case "$f" in
-    *.md) md+=("$f") ;;
-    *.sh | *.bash) sh+=("$f") ;;
-    *.py) py+=("$f") ;;
+    *.md)
+      md+=("$f")
+      docs_touched=1
+      ;;
+    *.sh | *.bash)
+      sh+=("$f")
+      code_files+=("$f")
+      ;;
+    *.py)
+      py+=("$f")
+      code_files+=("$f")
+      ratchet_touched=1
+      ;;
+    *.js | *.mjs | *.cjs | *.ts | *.tsx | *.jsx)
+      code_files+=("$f")
+      ratchet_touched=1
+      ;;
+    *.go) code_files+=("$f") ;;
+    *) ;;
+  esac
+  case "$f" in
+    *.test.sh | *.test.mjs | *.test.js | *.test.cjs | *.test.ts | test_*.py | */test_*.py | *_test.py | *.Tests.ps1)
+      test_files+=("$f")
+      ;;
     *) ;;
   esac
 done
@@ -254,13 +313,27 @@ while IFS= read -r f; do
       p="${p%%/*}"
       [[ -d "plugins/$p" && " ${plugins[*]-} " != *" $p "* ]] && plugins+=("$p")
       [[ "$f" == plugins/*/skills/* ]] && skill_touched=1
+      [[ "$f" == plugins/*/hooks/* || "$f" == plugins/*/.claude-plugin/plugin.json ]] && hooks_touched=1
+      [[ "$f" == plugins/*/hooks/hooks.json ]] && hooks_json_touched=1
+      [[ "$f" == plugins/rate-limits/reference/reader-contract.md ]] && floor_touched=1
       drift_touched=1
       org_tokens_touched=1
       ;;
     scripts/cross-plugin-source-registry.txt | scripts/check-cross-plugin-source-drift.sh) drift_touched=1 ;;
     scripts/org-repo-tokens-allow.tsv | scripts/org-repo-tokens-allow/* | scripts/check-org-repo-tokens.sh) org_tokens_touched=1 ;;
+    AGENTS.md | */AGENTS.md | */CLAUDE.md)
+      rules_touched=1
+      bidi_touched=1
+      ctx_budget_touched=1
+      ;;
+    .github/workflows/* | .github/actions/* | .claude/* | scripts/skills/* | docs/*) bidi_touched=1 ;;
+    .github/context-budget.json) ctx_budget_touched=1 ;;
+    .github/max-file-lines.json) max_lines_cfg_touched=1 ;;
+    .github/lint-ratchets.json | ruff.toml | pyproject.toml | pyrightconfig.json | biome.json) ratchet_touched=1 ;;
+    prompts/loops/* | scripts/check-loop-lane-floor-drift.sh) floor_touched=1 ;;
     *) ;;
   esac
+  [[ "$f" == docs/* ]] && docs_touched=1
 done <<<"$all_raw"
 
 md_config=""
@@ -676,6 +749,74 @@ run_check changelog-parity \
   "scripts/check-changelog-parity.sh --check; CHANGELOG_PARITY_COLLISIONS=advisory scripts/check-changelog-parity.sh --check-bump $base; scripts/check-changelog-parity.sh --check-preserved $base; scripts/check-changelog-parity.sh --check-order" \
   parity
 
+pr_cli="$(std_cached_cli components/policy-ratchets/check-policy-ratchets.mjs)"
+parity_gate "$((${#changed[@]} > 0 && $(command -v node >/dev/null 2>&1 && echo 1 || echo 0) && ${#pr_cli} > 0))" "" policy-ratchets "no changed files or cached standards policy-ratchets CLI unavailable" &&
+  run_check policy-ratchets "node $pr_cli --root . --base-ref $merge_base --files ${changed[*]}" node "$pr_cli" --root "$top" --base-ref "$merge_base" --files "${changed[@]}"
+
+mfl_cli="$(std_cached_cli components/max-file-lines/check-max-file-lines.mjs)"
+mfl_need=0
+if ((max_lines_cfg_touched)) || { ((${#changed[@]} > 0)) && awk 'FNR >= 1000 { f = 1; exit 0 } END { exit !f }' "${changed[@]}" 2>/dev/null; }; then mfl_need=1; fi
+parity_gate "$((mfl_need && $(command -v node >/dev/null 2>&1 && echo 1 || echo 0) && ${#mfl_cli} > 0))" "" max-file-lines "no changed file reaches 1000 physical lines or CLI unavailable" &&
+  run_check max-file-lines "node $mfl_cli --root . --base-ref $merge_base" node "$mfl_cli" --root "$top" --base-ref "$merge_base"
+
+parity_gate "$((${#test_files[@]} > 0))" "$tools/scripts/check-cant-fail-scan.sh" cant-fail-scan "no changed test file or checker absent" &&
+  run_check cant-fail-scan "scripts/check-cant-fail-scan.sh $merge_base" "$tools/scripts/check-cant-fail-scan.sh" "$merge_base"
+
+local_parity_gate "$((${#sh[@]} > 0))" "$tools/scripts/check-pipefail-grep-q.sh" pipefail-grep-q "no changed shell or checker absent" &&
+  run_check pipefail-grep-q "scripts/check-pipefail-grep-q.sh ${sh[*]}" "$tools/scripts/check-pipefail-grep-q.sh" "${sh[@]}"
+
+local_parity_gate "$((ratchet_touched && $([[ -f .github/lint-ratchets.json ]] && echo 1 || echo 0)))" "$tools/lib/ratchet.py" lint-ratchets "no Python/JS/TS or ratchet config changed" &&
+  run_check lint-ratchets "python3 lib/ratchet.py check --file .github/lint-ratchets.json" python3 "$tools/lib/ratchet.py" check --file .github/lint-ratchets.json
+
+local_parity_gate "$((${#code_files[@]} > 0))" "$tools/scripts/check-dead-code-diff.sh" dead-code-diff "no changed code file or checker absent" &&
+  run_check dead-code-diff "bash scripts/check-dead-code-diff.sh --base $merge_base" bash "$tools/scripts/check-dead-code-diff.sh" --base "$merge_base"
+
+local_parity_gate "$((${#md[@]} > 0))" "$tools/scripts/check-purged-em-dashes.sh" purged-em-dashes "no changed .md or checker absent" &&
+  run_check purged-em-dashes "scripts/check-purged-em-dashes.sh" "$tools/scripts/check-purged-em-dashes.sh"
+
+local_parity_gate "$skill_touched" "$tools/scripts/check-skill-portability.sh" portability-lint "no changed skill file or checker absent" &&
+  run_check portability-lint "scripts/check-skill-portability.sh $merge_base" "$tools/scripts/check-skill-portability.sh" "$merge_base"
+
+local_parity_gate "$skill_touched" "$tools/scripts/check-skill-leaf-names.sh" skill-leaf-names "no changed skill file or checker absent" &&
+  run_check skill-leaf-names "scripts/check-skill-leaf-names.sh --check" "$tools/scripts/check-skill-leaf-names.sh" --check
+
+local_parity_gate "$docs_touched" "$tools/scripts/check-docs-naming.sh" docs-naming "no changed docs or .md file, or checker absent" &&
+  run_check docs-naming "scripts/check-docs-naming.sh --check" "$tools/scripts/check-docs-naming.sh" --check
+
+parity_gate "$((rules_touched && $([[ -f AGENTS.md ]] && echo 1 || echo 0)))" "$tools/plugins/instruction-placement/scripts/render-index.sh" rules-index "no changed AGENTS.md/CLAUDE.md or checker absent" &&
+  run_check rules-index "bash plugins/instruction-placement/scripts/render-index.sh check --file AGENTS.md" bash "$tools/plugins/instruction-placement/scripts/render-index.sh" check --file AGENTS.md
+
+local_parity_gate "$floor_touched" "$tools/scripts/check-loop-lane-floor-drift.sh" loop-lane-floor-drift "no changed loop-lane floor input or checker absent" &&
+  run_check loop-lane-floor-drift "scripts/check-loop-lane-floor-drift.sh --check" "$tools/scripts/check-loop-lane-floor-drift.sh" --check
+
+local_parity_gate "$hooks_touched" "$tools/scripts/check-hook-exec-form.sh" hook-exec-form "no changed plugin hook or checker absent" &&
+  run_check hook-exec-form "scripts/check-hook-exec-form.sh" "$tools/scripts/check-hook-exec-form.sh"
+
+local_parity_gate "$hooks_json_touched" "$tools/scripts/check-hooks-description.sh" hooks-description "no changed hooks.json or checker absent" &&
+  run_check hooks-description "scripts/check-hooks-description.sh" "$tools/scripts/check-hooks-description.sh"
+
+local_parity_gate "$((${#test_files[@]} > 0))" "$tools/scripts/check-fixture-git-isolation.sh" fixture-git-isolation "no changed test file or checker absent" &&
+  run_check fixture-git-isolation "scripts/check-fixture-git-isolation.sh --check" "$tools/scripts/check-fixture-git-isolation.sh" --check
+
+local_parity_gate "$((${#test_files[@]} > 0))" "$tools/scripts/check-silent-skips.sh" silent-skips "no changed test file or checker absent" &&
+  run_check silent-skips "scripts/check-silent-skips.sh" "$tools/scripts/check-silent-skips.sh"
+
+local_parity_gate "$((${#test_files[@]} > 0))" "$tools/scripts/check-discriminating-test-skips.sh" discriminating-test-skips "no changed test file or checker absent" &&
+  run_check discriminating-test-skips "scripts/check-discriminating-test-skips.sh" "$tools/scripts/check-discriminating-test-skips.sh"
+
+bidi_cli="$(std_cached_cli components/bidi-unicode/check-bidi-unicode.mjs)"
+bidi_check() {
+  local -a bf=()
+  mapfile -d '' -t bf < <(git ls-files -z -- .github/workflows .github/actions .claude scripts/skills AGENTS.md CLAUDE.md docs 2>/dev/null)
+  ((${#bf[@]} == 0)) || node "$bidi_cli" --root "$top" "${bf[@]}"
+}
+parity_gate "$((bidi_touched && $(command -v node >/dev/null 2>&1 && echo 1 || echo 0) && ${#bidi_cli} > 0))" "" bidi-unicode "no guarded file changed or cached standards CLI unavailable" &&
+  run_check bidi-unicode "node $bidi_cli --root . ..." bidi_check
+
+ctx_cli="$(std_cached_cli components/context-budget/check-context-budget.mjs)"
+parity_gate "$((ctx_budget_touched && $(command -v node >/dev/null 2>&1 && echo 1 || echo 0) && ${#ctx_cli} > 0))" "" context-budget "no context-budget input changed or cached standards CLI unavailable" &&
+  run_check context-budget "node $ctx_cli --root ." node "$ctx_cli" --root "$top"
+
 halt=${#failed[@]}
 halt_why="a static check failed above"
 
@@ -711,7 +852,7 @@ fi
 scoped_suites=()
 for f in ${changed[@]+"${changed[@]}"}; do
   case "${f##*/}" in
-    *.test.sh | *.test.js | *.test.mjs | test_*.py | *.Tests.ps1) grep -q 'test-scope:' "$f" 2>/dev/null && scoped_suites+=("$f") ;;
+    *.test.sh | *.test.js | *.test.mjs | *.test.ts | test_*.py | *.Tests.ps1) grep -q 'test-scope:' "$f" 2>/dev/null && scoped_suites+=("$f") ;;
     *) ;;
   esac
 done
@@ -722,9 +863,7 @@ scope_globs() {
   ((rc == 2)) && grep -q 'declares test-scope globs that match no file' "$out" && return 1
   return 2
 }
-if ((run_tests)); then
-  :
-elif ((halt)); then
+if ((halt)); then
   skip test-scope-globs "$halt_why"
 elif ((${#scoped_suites[@]} == 0)); then
   skip test-scope-globs "no changed test file declares test-scope"

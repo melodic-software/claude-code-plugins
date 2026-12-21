@@ -34,6 +34,25 @@ comment-lint run comment-lint
 vocabulary run vocabulary
 size-check run size-check
 org-repo-tokens run org-repo-tokens
+policy-ratchets run policy-ratchets
+max-file-lines run max-file-lines
+cant-fail-scan run cant-fail-scan
+pipefail-grep-q run pipefail-grep-q
+lint-ratchets run lint-ratchets
+dead-code-diff run dead-code-diff
+purged-em-dashes run purged-em-dashes
+portability-lint run portability-lint
+skill-leaf-names run skill-leaf-names
+docs-naming run docs-naming
+rules-index run rules-index
+loop-lane-floor-drift run loop-lane-floor-drift
+hook-exec-form run hook-exec-form
+hooks-description run hooks-description
+fixture-git-isolation run fixture-git-isolation
+silent-skips run silent-skips
+discriminating-test-skips run discriminating-test-skips
+bidi-unicode run bidi-unicode
+context-budget run context-budget
 
 # Not run by scripts/check-affected.sh. The reason names where the gate comes from
 # or the command that runs it by hand.
@@ -50,10 +69,8 @@ knip ci-only ci-workflows run-checks
 lychee-offline ci-only ci-workflows run-checks
 lychee-online-changed ci-only network check, scripts/check-changed-links-online.sh origin/main
 marketplace-schema ci-only ci-workflows composite: check-jsonschema
-max-file-lines ci-only ci-workflows run-checks
 osv-scanner ci-only ci-workflows run-checks
 plugin-schema ci-only ci-workflows composite: check-jsonschema
-policy-ratchets ci-only ci-workflows run-checks
 ruff ci-only ci-workflows run-checks
 vulture ci-only ci-workflows run-checks
 workflow-schema ci-only ci-workflows composite: check-jsonschema
@@ -64,8 +81,6 @@ concurrency-policy ci-only node check over the workflows, node standards/compone
 queued-pr ci-only merge queue only
 changelog-fragments-release ci-only release pull request only, scripts/check-changelog-fragments.sh --check-release <base>
 vendor-version-bump ci-only scripts/check-vendor-version-bump.sh --check-bump <base>
-portability-lint ci-only scripts/check-skill-portability.sh <base>
-cant-fail-scan ci-only scripts/check-cant-fail-scan.sh <base>
 git-hook-time-budget ci-only scripts/check-git-hook-time-budget.sh --base <base>
 evals-quality ci-only bash plugins/skill-quality/scripts/check-evals-quality.sh <eval sets>
 eval-cases ci-only python3 plugins/evals/skills/validate/scripts/validate-cases.py <plugin eval dir>
@@ -76,47 +91,32 @@ adr-numbers ci-only whole-repo scanner, scripts/check-adr-numbers.sh --check
 app-key-references ci-only whole-repo scanner, scripts/check-app-key-references.sh --check
 no-bypass-mode ci-only whole-repo scanner, scripts/check-no-bypass-mode.sh --check
 artifact-retention ci-only whole-repo scanner, scripts/check-artifact-retention.sh --check
-bidi-unicode ci-only whole-repo scanner, node standards/components/bidi-unicode/check-bidi-unicode.mjs --root . .github/workflows .github/actions .claude scripts/skills AGENTS.md CLAUDE.md docs
 code-metrics-config-reference ci-only whole-repo scanner, python3 scripts/check-code-metrics-config-reference.py
 config-cascade-semantics ci-only whole-repo scanner, python3 scripts/sync-config-cascade-semantics.py --check
-context-budget ci-only whole-repo scanner, node standards/components/context-budget/check-context-budget.mjs --root .
 gather-block ci-only whole-repo scanner, python3 scripts/sync-gather-block.py --check
 conformance-registry ci-only whole-repo scanner, scripts/check-conformance-registry.sh --check
 contract-clause-coverage ci-only whole-repo scanner, python3 scripts/check-contract-clause-coverage.py
 convention-yaml-schema ci-only whole-repo scanner, scripts/check-convention-yaml.sh --check
-dead-code-diff ci-only diff-scoped dead-code scanner, bash scripts/check-dead-code-diff.sh --base <base>
 detector-eval-coverage ci-only whole-repo scanner, scripts/check-detector-eval-coverage.sh --check
 detector-findings-crosswalk ci-only whole-repo scanner, scripts/check-detector-findings-crosswalk.sh --check
-discriminating-test-skips ci-only whole-repo scanner, scripts/check-discriminating-test-skips.sh
-docs-naming ci-only whole-repo scanner, scripts/check-docs-naming.sh --check
 docs-only-contract ci-only whole-repo scanner, scripts/check-docs-only-gate.sh --check
 exec-form-windows-probe ci-only whole-repo scanner, scripts/check-exec-form-windows-probe.sh
-fixture-git-isolation ci-only whole-repo scanner, scripts/check-fixture-git-isolation.sh --check
 fleet-audit-doc-grammar ci-only whole-repo scanner, scripts/check-fleet-audit-doc-grammar.sh --check
 fleet-finding-test-coverage ci-only whole-repo scanner, scripts/check-fleet-finding-test-coverage.sh --check
 gh-seam-coverage ci-only whole-repo scanner, scripts/check-gh-seam-coverage.sh --check
-hook-exec-form ci-only whole-repo scanner, scripts/check-hook-exec-form.sh
 hook-slow-shapes ci-only whole-repo scanner, scripts/check-hook-slow-shapes.sh
-hooks-description ci-only whole-repo scanner, scripts/check-hooks-description.sh
 killswitch-hoist ci-only whole-repo scanner, scripts/check-killswitch-hoist.sh
 lane-coverage ci-only whole-repo scanner, scripts/check-lane-coverage.sh --check
 lifecycle-map ci-only whole-repo scanner, scripts/check-lifecycle-map.sh --check
 line-citations ci-only whole-repo scanner, python3 scripts/check-line-citations.py
 literal-ban-policy ci-only whole-repo scanner, node standards/components/literal-ban-policy/check-literal-bans.mjs --root .
-lint-ratchets ci-only whole-repo scanner, python3 lib/ratchet.py check --file .github/lint-ratchets.json
-loop-lane-floor-drift ci-only whole-repo scanner, scripts/check-loop-lane-floor-drift.sh --check
 manifest-duplicate-keys ci-only whole-repo scanner, python3 scripts/check-manifest-duplicate-keys.py
 next-graph ci-only whole-repo scanner, python3 scripts/check-next-graph.py
 no-magic-ids ci-only whole-repo scanner, node standards/components/no-magic-ids/check-no-magic-ids.mjs --root .
 orphaned-fixtures ci-only whole-repo scanner, scripts/check-orphaned-fixtures.sh --check
-pipefail-grep-q ci-only whole-repo scanner, scripts/check-pipefail-grep-q.sh
 plugin-manifest-presence ci-only whole-repo scanner, scripts/check-plugin-manifest-presence.sh
-purged-em-dashes ci-only whole-repo scanner, scripts/check-purged-em-dashes.sh
-rules-index ci-only whole-repo scanner, bash plugins/instruction-placement/scripts/render-index.sh check --file AGENTS.md
 selector-live ci-only whole-repo scanner, bash scripts/affected-tests-live.sh
-silent-skips ci-only whole-repo scanner, scripts/check-silent-skips.sh
 skill-count-claims ci-only whole-repo scanner, scripts/check-skill-count-claims.sh --check
-skill-leaf-names ci-only whole-repo scanner, scripts/check-skill-leaf-names.sh --check
 skill-prose-rules ci-only whole-repo scanner, scripts/check-skill-prose-rules.sh --check
 skill-size-ratchets ci-only whole-repo scanner, scripts/check-skill-size-ratchets.sh --check
 spoke-heading-cites ci-only whole-repo scanner, scripts/check-spoke-heading-cites.sh --check

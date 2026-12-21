@@ -4,8 +4,11 @@ set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || exit 2
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 # shellcheck source=lib/gate-entry.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib/gate-entry.sh" || exit 2
+. "$SCRIPT_DIR/lib/gate-entry.sh" || exit 2
+# shellcheck source=lib/standards-cache.sh
+. "$SCRIPT_DIR/lib/standards-cache.sh" || exit 2
 base="" force=0 scope_only=0 runs=3 budget_ms=3000 ref_ms="" ref_host_ms=1000 ref_files=400 sizes="120 2000 10000"
 parts_host_ms="307 46 40 0.97" share_commit="0.26 0.29 0.28 0.17" share_push="0 0.19 0.18 0.63"
 desk_commit_ms=1934 desk_push_ms=1207 zero=0000000000000000000000000000000000000000
@@ -155,32 +158,73 @@ config="$ROOT/lefthook.yml"
 [[ -f "$config" ]] || not_applicable "$config does not exist."
 
 configs=("lefthook.yml")
+has_remotes=0
+std_dir=""
+mapfile -t remote_cfgs < <(standards_cache::remote_configs "$config")
+if ((${#remote_cfgs[@]} > 0)); then
+  std_dir="$(standards_cache::dir "$ROOT" 2>/dev/null || true)"
+  if [[ -n "$std_dir" ]]; then
+    for c in "${remote_cfgs[@]}"; do
+      if [[ -f "$std_dir/$c" ]]; then
+        configs+=("remote:$c")
+        has_remotes=1
+      fi
+    done
+  fi
+fi
 for c in "$ROOT"/plugins/*/git-hooks/*.yml; do
   [[ -f "$c" ]] && configs+=("${c#"$ROOT"/}")
 done
 
 jobs_of() {
+  local src="$ROOT/$1"
+  [[ "$1" == remote:* ]] && src="$std_dir/${1#remote:}"
   awk -v cfg="$1" '
     function flush() {
-      if (kind != "") printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n", cfg, ev, (name == "" ? val : name), runner, kind, val, (gind >= 0 ? cfg ":" gname : ""), piped
-      name = ""; runner = ""; kind = ""; val = ""
+      if (kind != "") printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n", cfg, ev, (name == "" ? val : name), runner, kind, val, (gind >= 0 ? cfg ":" gname : ""), piped, gpar, args, globs, excludes
+      name = ""; runner = ""; kind = ""; val = ""; args = ""; globs = ""; excludes = ""
     }
-    function value(line) { sub(/^[^:]*:[ \t]*/, "", line); gsub(/^["\047]|["\047][ \t]*$/, "", line); return line }
-    BEGIN { gind = -1; piped = 0 }
-    /^[^ #]/ { flush(); ev = $0; sub(/:.*/, "", ev); gind = -1; piped = 0; next }
+    function value(line) { sub(/^[^:]*:[ \t]*/, "", line); sub(/[ \t]+#.*/, "", line); gsub(/^["\047]|["\047][ \t]*$/, "", line); return line }
+    BEGIN { gind = -1; piped = 0; gpar = 0; in_list = "" }
+    /^[^ #]/ { flush(); ev = $0; sub(/:.*/, "", ev); gind = -1; piped = 0; gpar = 0; in_list = ""; next }
     ev != "pre-commit" && ev != "pre-push" { next }
+    /^[ \t]*(#|$)/ { next }
+    in_list != "" {
+      match($0, /^[ \t]*/)
+      if (RLENGTH >= list_ind && $0 ~ /^[ \t]*-[ \t]+/) {
+        v = $0
+        sub(/^[ \t]*-[ \t]+/, "", v)
+        sub(/[ \t]+#.*/, "", v)
+        gsub(/^["\047]|["\047][ \t]*$/, "", v)
+        if (in_list == "glob" && v != "") globs = (globs == "" ? v : globs "\036" v)
+        else if (in_list == "exclude" && v != "") excludes = (excludes == "" ? v : excludes "\036" v)
+        next
+      }
+      in_list = ""
+    }
     /^[ \t]*-[ \t]/ {
       flush(); match($0, /^[ \t]*/); item = RLENGTH
-      if (gind >= 0 && item <= gind) { gind = -1; piped = 0 }
+      if (gind >= 0 && item <= gind) { gind = -1; piped = 0; gpar = 0 }
       sub(/-/, " ")
     }
-    /^[ \t]+group:/ { gname = name; gind = item; piped = 0; name = ""; next }
-    /^[ \t]+piped:[ \t]*true/ { if (gind >= 0) piped = 1 }
-    /^[ \t]+name:/ { name = value($0) }
-    /^[ \t]+runner:/ { runner = value($0) }
-    /^[ \t]+(script|run):/ { kind = ($0 ~ /^[ \t]+script:/ ? "script" : "run"); val = value($0) }
+    /^[ \t]+group:/ { gname = name; gind = item; piped = 0; gpar = 0; name = ""; next }
+    /^[ \t]+piped:[ \t]*true/ { if (gind >= 0) piped = 1; next }
+    /^[ \t]+parallel:[ \t]*true/ { if (gind >= 0) gpar = 1; next }
+    /^[ \t]+(tags|glob|exclude|skip):/ {
+      match($0, /^[ \t]*/); list_ind = RLENGTH
+      k = $0; sub(/^[ \t]+/, "", k); sub(/:.*/, "", k)
+      v = value($0)
+      if (v == "") { in_list = k }
+      else if (k == "glob") { globs = (globs == "" ? v : globs "\036" v) }
+      else if (k == "exclude") { excludes = (excludes == "" ? v : excludes "\036" v) }
+      next
+    }
+    /^[ \t]+name:/ { name = value($0); next }
+    /^[ \t]+runner:/ { runner = value($0); next }
+    /^[ \t]+args:/ { args = value($0); next }
+    /^[ \t]+(script|run):/ { kind = ($0 ~ /^[ \t]+script:/ ? "script" : "run"); val = value($0); next }
     END { flush() }
-  ' "$ROOT/$1"
+  ' "$src"
 }
 
 mapfile -t jobs < <(for c in "${configs[@]}"; do jobs_of "$c"; done)
@@ -387,14 +431,37 @@ g config core.autocrlf false
 tools="$(cat "$ROOT"/plugins/*/git-hooks/entries.json 2>/dev/null | jq -rs '[.[].entries[].tools[]?] + ["pygments"] | unique | join(",")' 2>/dev/null)"
 g config checks.skipmissing "${tools:-pygments}"
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=checks.skipmissing GIT_CONFIG_VALUE_0="${tools:-pygments}"
-if [[ "$platform" == windows ]]; then
-  link="$(cygpath -w "$fx/.git/info/lefthook-remotes/repo")" target="$(cygpath -w "$ROOT")"
-  MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' cmd /c mklink /J "$link" "$target" </dev/null >/dev/null || {
-    echo "GIT HOOK TIME BUDGET: could not link $target into the fixture as a junction (cmd /c mklink /J), so no entry can run from the remote root." >&2
+link_remote_dir() {
+  local dst="$1" src="$2"
+  mkdir -p "$(dirname "$dst")" || return 2
+  if [[ "$platform" == windows ]]; then
+    local link target
+    link="$(cygpath -w "$dst")" target="$(cygpath -w "$src")"
+    MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' cmd /c mklink /J "$link" "$target" </dev/null >/dev/null || return 2
+  else
+    ln -s "$src" "$dst" || return 2
+  fi
+}
+
+MAIN_ROOT="$ROOT"
+if _common_dir="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" && [[ "${_common_dir##*/}" == .git ]]; then
+  MAIN_ROOT="${_common_dir%/*}"
+fi
+if [[ -d "$ROOT/node_modules/.bin" ]]; then
+  export PATH="$ROOT/node_modules/.bin:$PATH"
+elif [[ "$MAIN_ROOT" != "$ROOT" && -d "$MAIN_ROOT/node_modules/.bin" ]]; then
+  export PATH="$MAIN_ROOT/node_modules/.bin:$PATH"
+fi
+
+link_remote_dir "$fx/.git/info/lefthook-remotes/repo" "$ROOT" || {
+  echo "GIT HOOK TIME BUDGET: could not link $ROOT into the fixture, so no entry can run from the remote root." >&2
+  exit 2
+}
+if [[ -n "$std_dir" ]]; then
+  link_remote_dir "$fx/.git/info/lefthook-remotes/standards" "$std_dir" || {
+    echo "GIT HOOK TIME BUDGET: could not link standards remote $std_dir into the fixture." >&2
     exit 2
   }
-else
-  ln -s "$ROOT" "$fx/.git/info/lefthook-remotes/repo" || exit 2
 fi
 find "$ROOT/docs/conventions" -maxdepth 1 -type f -exec cp {} "$fx/docs/conventions/" \; 2>/dev/null
 for f in .editorconfig .shellcheckrc _typos.toml ruff.toml biome.json .markdownlint-cli2.jsonc PSScriptAnalyzerSettings.psd1; do
@@ -433,6 +500,7 @@ write_fixture() {
   wdir=$1 lines=$2
   write_file src/one.sh 'echo "value %d of %d"' '#!/usr/bin/env bash'
   write_file src/two.sh 'printf "%%s\\n" "line %d of %d"' '#!/usr/bin/env bash'
+  chmod +x "$wdir/src/one.sh" "$wdir/src/two.sh"
   write_file src/three.py 'print("line %d of %d")' ''
   write_file src/four.js 'export const value%d = "item-%d";' ''
   write_file src/five.ts 'export const total%d: number = %d;' ''
@@ -445,8 +513,8 @@ write_fixture() {
 }
 
 run_entry() {
-  local cfg=$1 runner=$2 kind=$3 val=$4 ev=$5 dir path
-  shift 5
+  local cfg=$1 runner=$2 kind=$3 val=$4 ev=$5 args=$6 globs=$7 excludes=$8 dir path
+  shift 8
   if [[ "$kind" == run ]]; then
     local i=1 a first=${val%% *}
     for a in "$@"; do
@@ -457,18 +525,35 @@ run_entry() {
     sh -c "$val" "$ev" "$@"
     return
   fi
-  dir="$fx/.git/info/lefthook-remotes/repo"
-  [[ "$cfg" == lefthook.yml ]] && dir="$ROOT"
+  if [[ "$cfg" == remote:* ]]; then
+    dir="$PWD/.git/info/lefthook-remotes/standards"
+  elif [[ "$cfg" == lefthook.yml ]]; then
+    dir="$ROOT"
+  else
+    dir="$fx/.git/info/lefthook-remotes/repo"
+  fi
   path="$dir/.lefthook/$ev/$val"
   [[ -f "$path" ]] || {
     echo "no such script: .lefthook/$ev/$val" >&2
     return 127
   }
+  local -a call_args=("$@")
+  if [[ "$args" == *"{staged_files}"* ]]; then
+    local -a staged=() matched=()
+    mapfile -t staged < <(git diff --cached --name-only --diff-filter=ACMR 2>/dev/null)
+    if ((${#staged[@]} > 0)); then
+      mapfile -t matched < <(printf '%s\n' "${staged[@]}" | standards_cache::filter_paths "$globs" "$excludes")
+    fi
+    if ((${#matched[@]} == 0)); then
+      return 0
+    fi
+    call_args=("${matched[@]}")
+  fi
   if [[ -n "$runner" ]]; then
     # shellcheck disable=SC2086
-    $runner "$path" "$@"
+    $runner "$path" "${call_args[@]}"
   else
-    "$path" "$@"
+    "$path" "${call_args[@]}"
   fi
 }
 
@@ -482,7 +567,7 @@ judge_entry() {
   ((ex)) && ci=""
   us="$(median <"$fx/.git/m$k.us")"
   [[ -s "$fx/.git/m$k.rc" ]] && rc="$(head -n 1 "$fx/.git/m$k.rc")"
-  missing="$(sed -n 's/.*SKIPPED: \(.*\) (missing).*/\1/p; s/.*NOTICE: \([^ ]*\) missing.*/\1/p' "$log" | head -n 1)"
+  missing="$(sed -n 's/.*SKIPPED: \(.*\) (missing).*/\1/p; s/.*NOTICE: \([^ ]*\) missing.*/\1/p; s/^standards-[a-z0-9-]*: \([^ ]*\) is not on PATH.*/\1/p; s/^standards-[a-z0-9-]*: \([^ ]*\) is not installed.*/\1/p' "$log" | head -n 1)"
   if [[ -n "$missing" && "$ci" == true ]]; then
     printf '  %-48s %9s  FAIL: %s is not installed on this runner\n' "$name" - "$missing" >&2
     over=1
@@ -526,15 +611,15 @@ judge_shipped() {
 }
 
 time_rows() {
-  local a=$1 b=$2 c cfg name runner kind val t0
+  local a=$1 b=$2 c cfg name runner kind val args globs excludes t0
   shift 2
   for ((c = a; c < b; c++)); do : >"$fx/.git/m$c.us" && : >"$fx/.git/m$c.rc" && : >"$fx/.git/m$c.log"; done
   for _ in $(seq 1 "$runs"); do
     [[ -z "$tree" ]] || { g read-tree "$tree" && g checkout-index -a -f; }
     for ((c = a; c < b; c++)); do
-      IFS=$'\037' read -r cfg _ name runner kind val _ <<<"${rows[c]}"
+      IFS=$'\037' read -r cfg _ name runner kind val _ _ _ args globs excludes <<<"${rows[c]}"
       t0=$(now_us)
-      (cd "$repo" && run_entry "$cfg" "$runner" "$kind" "$val" "$ev" "$@" <<<"$push_ref") >>"$fx/.git/m$c.log" 2>&1 || echo "$?" >>"$fx/.git/m$c.rc"
+      (cd "$repo" && run_entry "$cfg" "$runner" "$kind" "$val" "$ev" "$args" "$globs" "$excludes" "$@" <<<"$push_ref") >>"$fx/.git/m$c.log" 2>&1 || echo "$?" >>"$fx/.git/m$c.rc"
       echo $(($(now_us) - t0)) >>"$fx/.git/m$c.us"
     done
   done
@@ -561,8 +646,8 @@ time_again() {
 }
 
 time_hook() {
-  local ev=$1 what=$2 repo=$3 line cfg e name grp piped g2 total=0 slow="" slow_us=0 tree="" push_ref
-  local i j k n unit_us unit_name ex limit_us
+  local ev=$1 what=$2 repo=$3 line cfg e name grp piped gpar g2 total=0 slow="" slow_us=0 tree="" push_ref
+  local i j k n unit_us unit_name ex shipped limit_us
   local desk_ms=$desk_commit_ms ratio=$ratio_commit
   [[ "$ev" == pre-push ]] && desk_ms=$desk_push_ms && ratio=$ratio_push
   limit_us="$(limit_of "$ratio")"
@@ -579,9 +664,9 @@ time_hook() {
   n=${#rows[@]}
   i=0
   while ((i < n)); do
-    IFS=$'\037' read -r _ _ name _ _ _ grp piped <<<"${rows[i]}"
+    IFS=$'\037' read -r _ _ name _ _ _ grp piped gpar _ <<<"${rows[i]}"
     j=$((i + 1))
-    if [[ -n "$grp" && "$piped" == 1 ]]; then
+    if [[ -n "$grp" && ("$piped" == 1 || "$gpar" == 1) ]]; then
       while ((j < n)); do
         IFS=$'\037' read -r _ _ _ _ _ _ g2 _ <<<"${rows[j]}"
         [[ "$g2" == "$grp" ]] || break
@@ -589,16 +674,29 @@ time_hook() {
       done
     fi
     time_rows "$i" "$j" "$@"
-    ((j - i > 1)) && echo "  group ${grp#*:} (piped):"
+    if ((j - i > 1)); then
+      if ((gpar == 1)); then
+        echo "  group ${grp##*:} (parallel):"
+      else
+        echo "  group ${grp##*:} (piped):"
+      fi
+    fi
     parts=()
     for ((k = i; k < j; k++)); do
       IFS=$'\037' read -r cfg _ name _ _ _ g2 _ <<<"${rows[k]}"
       ex=0
+      shipped=0
       excluded_here "$ev" "$name" "$g2" && ex=1
-      judge_entry "$k" "$name" "$ev" "$ex"
+      if ((has_remotes)) && [[ "$cfg" == plugins/* ]]; then
+        shipped=1
+      fi
+      judge_entry "$k" "$name" "$ev" "$((ex || shipped))"
       if ((ex)); then
         echo "    outside the total: lefthook.yml exclude_tags skips it here"
-        [[ "$cfg" == lefthook.yml ]] || ((! counted)) || judge_shipped "$name" "$(median <"$fx/.git/m$k.us")" "$limit_us" "$i" "$j" "$k"
+        [[ "$cfg" == lefthook.yml || "$cfg" == remote:* ]] || ((! counted)) || judge_shipped "$name" "$(median <"$fx/.git/m$k.us")" "$limit_us" "$i" "$j" "$k"
+      elif ((shipped)); then
+        echo "    outside the total: shipped plugin hook (not loaded by root lefthook.yml)"
+        ((! counted)) || judge_shipped "$name" "$(median <"$fx/.git/m$k.us")" "$limit_us" "$i" "$j" "$k"
       elif [[ -n "${exempt[$name]:-}" && "$size_now" == "$size_max" ]]; then
         ((counted)) && echo "    outside the total: exempt from the hook budget (scripts/git-hook-budget-exempt.txt)"
       elif ((counted)); then
@@ -606,10 +704,14 @@ time_hook() {
       fi
     done
     if ((${#parts[@]})); then
-      unit_us="$(paste "${parts[@]}" | awk '{ s = 0; for (f = 1; f <= NF; f++) s += $f; print s }' | median)"
+      if ((gpar == 1 && j - i > 1)); then
+        unit_us="$(paste "${parts[@]}" | awk '{ m = 0; for (f = 1; f <= NF; f++) if ($f + 0 > m) m = $f + 0; print m }' | median)"
+      else
+        unit_us="$(paste "${parts[@]}" | awk '{ s = 0; for (f = 1; f <= NF; f++) s += $f; print s }' | median)"
+      fi
       unit_name=$name
       if ((j - i > 1)); then
-        unit_name="group ${grp#*:}"
+        unit_name="group ${grp##*:}"
         printf '  %-48s %9s  %7s\n' "$unit_name total" "$(secs "$unit_us")" "$(in_s "$unit_us")"
       fi
       total=$((total + unit_us))
@@ -643,6 +745,12 @@ pp_remote="$(git -C "$ROOT" remote get-url origin 2>/dev/null || echo https://ex
 p() { git -C "$pp/repo" -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false "$@"; }
 head_sha="$(git -C "$ROOT" rev-parse HEAD)" || exit 2
 git clone -q --shared --no-checkout "$ROOT" "$pp/repo" && p checkout -q --detach "$head_sha" || exit 2
+if [[ -n "$std_dir" ]]; then
+  link_remote_dir "$pp/repo/.git/info/lefthook-remotes/standards" "$std_dir" || {
+    echo "GIT HOOK TIME BUDGET: could not link standards remote $std_dir into the push clone." >&2
+    exit 2
+  }
+fi
 p update-ref refs/remotes/origin/main "$head_sha" && p symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main || exit 2
 size_max=0
 for n in $sizes; do ((n > size_max)) && size_max=$n; done

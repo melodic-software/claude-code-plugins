@@ -81,7 +81,7 @@ fallback_corpus() {
 }
 
 traceable() {
-  grep -E '(\.test\.(sh|mjs)|(^|/)test_[^/]*\.py)$' | grep -vE '/evals/fixtures/(.*/)?test_[^/]*\.py$' |
+  grep -E '(\.test\.(sh|mjs|ts)|(^|/)test_[^/]*\.py)$' | grep -vE '/evals/fixtures/(.*/)?test_[^/]*\.py$' |
     grep -vxF -e scripts/selection-audit.test.sh -e scripts/selection-audit-rollup.test.sh -e scripts/hook-census.test.sh
 }
 
@@ -104,6 +104,7 @@ cmd_changed() {
     [[ -n "$f" ]] || continue
     suite="$f"
     [[ "$f" == *.test.mjs && -f "${f%.test.mjs}.test.sh" ]] && suite="${f%.test.mjs}.test.sh"
+    [[ "$f" == *.test.ts && -f "${f%.test.ts}.test.sh" ]] && suite="${f%.test.ts}.test.sh"
     if traceable <<<"$suite" >/dev/null; then
       seen[$suite]=1
       if ! comment_only "$merge" "$f"; then
@@ -127,6 +128,7 @@ cmd_changed() {
       while IFS= read -r s; do
         [[ -n "$s" ]] || continue
         [[ "$s" == *.test.mjs && -f "${s%.test.mjs}.test.sh" ]] && s="${s%.test.mjs}.test.sh"
+        [[ "$s" == *.test.ts && -f "${s%.test.ts}.test.sh" ]] && s="${s%.test.ts}.test.sh"
         [[ -f "$s" ]] || continue
         traceable <<<"$s" >/dev/null || continue
         keep[$s]=1
@@ -170,7 +172,7 @@ trace_one() {
   fi
   case "$suite" in
     *.py) runner=("$AUDIT_PYTHON" -m pytest -q -p no:cacheprovider "$suite") ;;
-    *.test.mjs) runner=(node --test "$suite") ;;
+    *.test.mjs | *.test.ts) runner=(node --test "$suite") ;;
     *) runner=(bash "$suite") ;;
   esac
   start="$(date +%s)"
@@ -241,7 +243,7 @@ cmd_trace() {
   fallback_corpus >"$out/fallback" || die "cannot derive the suites pr-require-checks.yml's UNMAPPED fallback runs"
   local named=${#suites[@]}
   if ((named == 0)); then
-    mapfile -t suites < <(traceable <"$out/tracked" | grep -v '\.test\.mjs$')
+    mapfile -t suites < <(traceable <"$out/tracked" | grep -vE '\.test\.(mjs|ts)$')
     ((${#suites[@]})) || die "no suites to trace"
   fi
   mapfile -t suites < <(printf '%s\n' "${suites[@]}" |

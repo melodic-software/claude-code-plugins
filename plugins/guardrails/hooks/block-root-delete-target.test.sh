@@ -1067,6 +1067,8 @@ rdt_ms_payload 'a ${X} operand of 8000 nameless segments is refused in time' 2 8
   "$(rdt_pl "rm -rf \"\${X}${rdt_sl}\"; rm -rf ~" "")"
 rdt_ms_payload 'the same operand with a cwd is refused in time' 2 8000 \
   "$(rdt_pl "rm -rf \"\${X}${rdt_sl}\"; rm -rf ~" "$RDT_TOP")"
+rdt_ms_payload 'the same operand beside a command substitution is refused in time' 2 8000 \
+  "$(rdt_pl "rm -rf \"\${X}${rdt_sl}\"; echo \$(true); rm -rf ~" "")"
 guard_invoke --command "rm -rf \"a${rdt_sl}\""
 assert_exit 'an operand longer than PATH_MAX is refused' 2 "$GUARD_RC"
 assert_contains 'the refusal names the operand length' "$GUARD_ERR" "an operand of "

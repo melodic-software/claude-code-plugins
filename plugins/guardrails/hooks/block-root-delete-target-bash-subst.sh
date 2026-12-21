@@ -230,13 +230,14 @@ rdt_scan_gated() {
 # shellcheck disable=SC1003  # '\' compares a literal backslash char, not a quote escape
 rdt_scan_substitutions() {
   local s="$1" q="" c nx
+  # shellcheck disable=SC2016  # literal $( and backtick check
+  [[ "$s" == *'$('* || "$s" == *'`'* || "$s" == *'<<'* ]] || return 0
   local -i len=${#s} i=0 pd=0 sd=0 k st ansi=0 hok hs hq hi
   local -a st_start=() st_q=() st_kind=() hd_delim=() hd_strip=() hd_quoted=() hd_sfx=() hd_interp=()
-  local hd line lc body pre hfull nested="${2:-}"
+  local hd line lc body pre hfull nested="${2:-}" chunk skip
   local hd_word_re="^('[A-Za-z0-9_]+'|\"[A-Za-z0-9_]+\"|\\\\[A-Za-z0-9_]+)$"
   local -i hstart hend hcmt=-1
   local -a hd_body=()
-  local chunk skip
   local p_unq=$'[\n<\\\\#"\'$()`]*' p_dq=$'[\\\\"$`]*' p_ansi=$'[\'\\\\]*'
   while ((i < len)); do
     c="${s:i:1}"

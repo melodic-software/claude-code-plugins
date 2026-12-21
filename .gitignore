@@ -35,3 +35,5 @@ plugins/disk-hygiene/skills/clean/scripts/tmp*/
 
 plugins/*/scripts/fixtures/**/bin/
 plugins/*/scripts/fixtures/**/obj/
+
+.lh-biome-cfg-*
