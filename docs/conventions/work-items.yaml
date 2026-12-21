@@ -5,8 +5,8 @@ label_as_code_repo: melodic-software/github-iac
 permission_floor_source: https://github.com/melodic-software/standards/tree/main/components/claude-permissions
 morning_brief:
   org: melodic-software
-  actions_included_minutes: 3000
-  actions_included_storage_gb: 2
+  actions_included_minutes: 50000
+  actions_included_storage_gb: 50
   usage_alert_percent: 50
   log_cap_alert_percent: 50
   forecast_alert: 50

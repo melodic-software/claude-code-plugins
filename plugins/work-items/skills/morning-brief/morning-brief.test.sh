@@ -933,7 +933,7 @@ case "$mode" in
     [[ -n "${MB_GH_LOG:-}" ]] && printf '%s\n' "$*" >>"$MB_GH_LOG"
     path=""
     for a in "$@"; do
-      [[ "$a" == repos/* || "$a" == orgs/* ]] && path="$a"
+      [[ "$a" == repos/* || "$a" == orgs/* || "$a" == enterprises/* || "$a" == users/* ]] && path="$a"
     done
     [[ -n "$path" ]] || blocked
     key="$(printf '%s' "$path" | sed -E 's/[^A-Za-z0-9._-]/_/g')"
@@ -3246,6 +3246,74 @@ OUT_SEAM_COOL="$(MB_GH_LOG="$SEAM_LOG" RUNNER_TEMP='' XDG_STATE_HOME="$SEAM_STAT
 assert_contains "a live cool-down: a section reads as a rate limit to retry later" "$OUT_SEAM_COOL" \
   "UNREADABLE: GitHub rate limit, retry after the cool-down"
 assert_eq "a live cool-down: gh is not called" "" "$(cat "$SEAM_LOG")"
+
+cost_brief --enterprise 'bad/slug' >/dev/null
+assert_exit "enterprise validation: invalid --enterprise slug exits 3" 3 "$?"
+
+COST_ENT_LIVE="$TMP/rest-cost-enterprise"
+mkdir -p "$COST_ENT_LIVE"
+cp "$COST_LIVE/"*.json "$COST_ENT_LIVE/"
+rm -f "$COST_ENT_LIVE/$(rest_key "orgs/example/settings/billing/usage?year=2026&month=7").json" \
+  "$COST_ENT_LIVE/$(rest_key "orgs/example/settings/billing/budgets?per_page=100").json"
+cp "$TMP/billing-usage-alert.json" "$COST_ENT_LIVE/$(rest_key "enterprises/acme-ent/settings/billing/usage?year=2026&month=7").json"
+cp "$TMP/billing-budgets-alert.json" "$COST_ENT_LIVE/$(rest_key "enterprises/acme-ent/settings/billing/budgets?per_page=100").json"
+
+COST_ARGS=(--enterprise acme-ent "${ALERT_CONFIG[@]}")
+OUT_ENT_FLAG="$(MB_GH_FIXTURES="$COST_ENT_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-alert.json" run_stub rest)"
+COST_ARGS=("${CLEAR_COST_ARGS[@]}")
+COST_ENT_FLAG="$(section "$OUT_ENT_FLAG" "== Cost")"
+assert_contains "enterprise flag: reads usage from enterprises/<slug>/settings/billing/usage" "$COST_ENT_FLAG" \
+  "ALERT      GitHub usage 2026-07 actions: net 3.46"
+assert_contains "enterprise flag: reads budgets from enterprises/<slug>/settings/billing/budgets" "$COST_ENT_FLAG" \
+  "ALERT      GitHub budget actions: amount 25, stop at limit on"
+assert_contains "enterprise flag: reports enterprise setting layer" "$COST_ENT_FLAG" \
+  "enterprise=acme-ent (flag)"
+
+COST_ARGS=("${ALERT_CONFIG[@]}")
+OUT_ENT_ENV="$(COST_ENTERPRISE=acme-ent MB_GH_FIXTURES="$COST_ENT_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-alert.json" run_stub rest)"
+COST_ARGS=("${CLEAR_COST_ARGS[@]}")
+COST_ENT_ENV="$(section "$OUT_ENT_ENV" "== Cost")"
+assert_contains "enterprise env: COST_ENTERPRISE routes billing to enterprises/<slug>" "$COST_ENT_ENV" \
+  "ALERT      GitHub usage 2026-07 actions: net 3.46"
+assert_contains "enterprise env: reports enterprise env layer" "$COST_ENT_ENV" \
+  "enterprise=acme-ent (env)"
+
+COST_ARGS=(--enterprise acme-ent "${ALERT_CONFIG[@]}")
+OUT_ENT_PREF="$(COST_ENTERPRISE=wrong-ent MB_GH_FIXTURES="$COST_ENT_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-alert.json" run_stub rest)"
+COST_ARGS=("${CLEAR_COST_ARGS[@]}")
+assert_contains "enterprise precedence: --enterprise flag beats COST_ENTERPRISE env" "$(section "$OUT_ENT_PREF" "== Cost")" \
+  "ALERT      GitHub usage 2026-07 actions: net 3.46"
+
+printf '{"message": "Not Found", "documentation_url": "https://example.invalid/docs", "status": "404"}\n' >"$TMP/billing-404.json"
+printf '{"message": "Billing for this organization is managed by an enterprise.", "documentation_url": "https://example.invalid/docs", "status": "403"}\n' >"$TMP/billing-403-ent.json"
+COST_404_ORG="$(section "$(cost_brief --billing-usage-json "$TMP/billing-404.json" --billing-budgets-json "$TMP/billing-403-ent.json" \
+  --org-scan-json "$TMP/org-scan-clear.json" --azure-json "$TMP/azure-clear.json")" "== Cost")"
+assert_contains "org billing 404: degrades with actionable enterprise diagnostic" "$COST_404_ORG" \
+  "UNREADABLE GitHub usage 2026-07: Not Found (org billing may be managed by an enterprise; pass --enterprise <slug> or set COST_ENTERPRISE)"
+assert_contains "org billing 403 enterprise: degrades with actionable enterprise diagnostic" "$COST_404_ORG" \
+  "UNREADABLE GitHub budgets: Billing for this organization is managed by an enterprise. (org billing may be managed by an enterprise; pass --enterprise <slug> or set COST_ENTERPRISE)"
+
+printf '{"message": "Must be an enterprise owner or billing manager.", "documentation_url": "https://example.invalid/docs", "status": "403"}\n' >"$TMP/billing-ent-403.json"
+COST_ENT_403="$(section "$(cost_brief --enterprise acme-ent --billing-usage-json "$TMP/billing-ent-403.json" --billing-budgets-json "$TMP/billing-ent-403.json" \
+  --org-scan-json "$TMP/org-scan-clear.json" --azure-json "$TMP/azure-clear.json")" "== Cost")"
+assert_contains "enterprise billing 403: names enterprise admin or billing manager fix" "$COST_ENT_403" \
+  "UNREADABLE GitHub usage 2026-07: enterprise admin or billing manager needed: run gh auth login with an enterprise admin or billing manager account"
+
+COST_ORG_404_LIVE="$TMP/rest-cost-org-404"
+mkdir -p "$COST_ORG_404_LIVE"
+cp "$COST_LIVE/"*.json "$COST_ORG_404_LIVE/"
+rm -f "$COST_ORG_404_LIVE/$(rest_key "orgs/example/settings/billing/usage?year=2026&month=7").json" \
+  "$COST_ORG_404_LIVE/$(rest_key "orgs/example/settings/billing/budgets?per_page=100").json"
+COST_ARGS=("${ALERT_CONFIG[@]}")
+OUT_ORG_404_LIVE="$(MB_GH_FIXTURES="$COST_ORG_404_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-alert.json" run_stub rest)"
+COST_ARGS=("${CLEAR_COST_ARGS[@]}")
+COST_ORG_404_LIVE_SEC="$(section "$OUT_ORG_404_LIVE" "== Cost")"
+assert_contains "org billing 404 live: usage degrades with actionable enterprise diagnostic" "$COST_ORG_404_LIVE_SEC" \
+  "UNREADABLE GitHub usage 2026-07: Not Found (HTTP 404)"
+assert_contains "org billing 404 live: usage diagnostic names --enterprise and COST_ENTERPRISE" "$COST_ORG_404_LIVE_SEC" \
+  "(org billing may be managed by an enterprise; pass --enterprise <slug> or set COST_ENTERPRISE)"
+assert_contains "org billing 404 live: budgets degrades with actionable enterprise diagnostic" "$COST_ORG_404_LIVE_SEC" \
+  "UNREADABLE GitHub budgets: Not Found (HTTP 404)"
 
 echo
 if ((FAILED > 0)); then
