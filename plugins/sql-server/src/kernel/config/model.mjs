@@ -46,7 +46,7 @@ const passwordFlagsIn = (argv) => {
     if (flag === null) return [];
     const attached = element.slice(flag[0].length);
     if (attached !== '' || /[=:]$/.test(flag[0])) return SECRET_LOCATION.test(attached.replace(/^[=:]/, '')) ? [] : [i];
-    if (short?.next === false && (named === null || element === '--password')) return [];
+    if (!(short?.next ?? true) && (named === null || element === '--password')) return [];
     const next = argv[i + 1];
     if (typeof next !== 'string' || next.startsWith('-') || (element.startsWith('/') && next.startsWith('/'))) return [];
     return SECRET_LOCATION.test(next) ? [] : [i + 1];

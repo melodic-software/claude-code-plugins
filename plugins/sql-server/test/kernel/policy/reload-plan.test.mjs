@@ -455,7 +455,7 @@ const valueAt = (config, pointer) =>
 const writesOpen = (entry) => entry.write !== undefined && entry.write.mode !== 'off';
 /** The database a call that names none gets: defaultDatabase, else the first item when it is a name. */
 const resolvedDefault = (entry) => entry.defaultDatabase ?? (isPattern(entry.databases[0]) ? undefined : entry.databases[0]);
-const trusts = (config, name) => mergeDefaults(config.defaults, config.environments[name]).connection.trustServerCertificate === true;
+const trusts = (config, name) => Boolean(mergeDefaults(config.defaults, config.environments[name]).connection.trustServerCertificate);
 
 /**
  * Each way `applied` could give an environment more than `bound` gives it, judged on values each
@@ -478,8 +478,8 @@ function widerThan(applied, bound, { exact = true } = {}) {
     }
     const [mine, theirs] = [effective(applied, name), effective(bound, name)];
     const [merged, boundMerged] = [mergeDefaults(applied.defaults, entry), mergeDefaults(bound.defaults, other)];
-    if (entry.local === true && other.local !== true) found.push(`${name}: local`);
-    if (merged.read.validate === false && boundMerged.read.validate !== false) found.push(`${name}: read validate`);
+    if (entry.local && !other.local) found.push(`${name}: local`);
+    if (!(merged.read.validate ?? true) && (boundMerged.read.validate ?? true)) found.push(`${name}: read validate`);
     if (mine.connection.encrypt === 'optional' && theirs.connection.encrypt !== 'optional') found.push(`${name}: encrypt`);
     if (exact) {
       for (const key of ['server', 'port', 'auth']) {

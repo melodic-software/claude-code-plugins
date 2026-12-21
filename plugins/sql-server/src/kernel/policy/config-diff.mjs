@@ -146,7 +146,7 @@ function defaultDatabase(_before, _after, { previous, next, segments }) {
   return kept !== undefined && !compileAllowList(list)(kept) ? [NARROWING, 'default-database-removed'] : [WIDENING, 'widening-default'];
 }
 
-const trusts = (config, name) => merged(config, name).connection.trustServerCertificate === true;
+const trusts = (config, name) => Boolean(merged(config, name).connection.trustServerCertificate);
 
 /**
  * Compared on what each environment gets after the defaults merge, an absent value being false,
@@ -205,7 +205,7 @@ const leavesLoosened = (valueOf, loosened, [widened, narrowed]) => (_before, _af
 };
 
 /** read.validate false skips the reject list; absent is true. */
-const READ_VALIDATE = leavesLoosened((config, name) => merged(config, name).read.validate !== false, (checked) => checked === false, [
+const READ_VALIDATE = leavesLoosened((config, name) => Boolean(merged(config, name).read.validate ?? true), (checked) => !checked, [
   'read-validate-changed',
   'read-validate-on',
 ]);
@@ -217,8 +217,8 @@ const ENCRYPT_RULE = leavesLoosened((config, name) => merged(config, name).conne
 
 /** local true leaving narrows: the environment loses every local-only relaxation on the next call. */
 function local(before, after) {
-  if (after === true) return [WIDENING, 'local-changed'];
-  return before === true ? [NARROWING, 'local-removed'] : undefined;
+  if (after) return [WIDENING, 'local-changed'];
+  return before ? [NARROWING, 'local-removed'] : undefined;
 }
 
 /** @type {DirectionRule} */
@@ -249,8 +249,8 @@ function acceptedClients(before, after) {
 
 /** Keeping the text widens what an audit line holds; dropping it narrows. An absent keepText is off. @type {DirectionRule} */
 function keepText(before, after) {
-  if ((before === true) === (after === true)) return undefined;
-  return after === true ? [WIDENING, 'audit-text-changed'] : [NARROWING, 'audit-text-dropped'];
+  if (Boolean(before) === Boolean(after)) return undefined;
+  return after ? [WIDENING, 'audit-text-changed'] : [NARROWING, 'audit-text-dropped'];
 }
 
 /**

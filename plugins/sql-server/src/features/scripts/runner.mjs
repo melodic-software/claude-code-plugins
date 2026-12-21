@@ -204,7 +204,7 @@ const unknown = (message, cause) =>
     code: 'unknown',
     sent: true,
     cause,
-    timedOut: cause?.timedOut === true,
+    timedOut: Boolean(cause?.timedOut),
   });
 
 /**
@@ -321,7 +321,7 @@ export const scriptOperations = (session) => ({
       await lease.abort();
       if (error instanceof OutcomeError && (error.code === 'rolled-back-signature-mismatch' || error.code === 'refused')) throw error;
       if (!scriptSent) throw beforeSend(error);
-      const cause = error?.timedOut === true ? `a time limit ran out and the request was cancelled (${error?.message})` : error?.message;
+      const cause = error?.timedOut ? `a time limit ran out and the request was cancelled (${error?.message})` : error?.message;
       throw unknown(`the script failed after a batch was sent: ${cause}`, error);
     } finally {
       await lease.release();

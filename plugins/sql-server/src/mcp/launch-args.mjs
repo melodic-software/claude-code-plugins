@@ -40,8 +40,8 @@ export function parseRegistrationArgs(argv) {
   return {
     configPath: values.config,
     environments,
-    write: values.write === true,
-    ...(values['no-approval'] === true ? { approvalOptOut: true } : {}),
+    write: Boolean(values.write),
+    ...(values['no-approval'] ? { approvalOptOut: true } : {}),
     ...(dataDir === undefined ? {} : { dataDir }),
   };
 }

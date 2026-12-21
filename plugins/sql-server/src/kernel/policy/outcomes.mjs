@@ -61,7 +61,7 @@ export class OutcomeError extends Error {
       code: this.code,
       ...(this.environment === undefined ? {} : { environment: this.environment }),
       ...(this.phase === undefined ? {} : { phase: this.phase }),
-      ...(this.auditFailed === true ? { auditFailed: true } : {}),
+      ...(this.auditFailed ? { auditFailed: true } : {}),
       next: OUTCOMES[this.code],
     };
   }

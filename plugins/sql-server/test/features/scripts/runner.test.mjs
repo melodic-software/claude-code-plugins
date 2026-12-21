@@ -161,7 +161,7 @@ describe('the script runner', () => {
 
   it('a batch error after a batch was sent is unknown, sends no later batch, and discards the connection', async () => {
     const { state, ops } = fakeSession({ onBatch: (text) => (text.includes('fails') ? new DriverError('Invalid column name.', { kind: 'server', number: 207 }) : undefined) });
-    await assert.rejects(run(ops, ['UPDATE dbo.t SET fails = 1;', 'UPDATE dbo.t SET a = 2;']), (error) => error.code === 'unknown' && error.sent === true);
+    await assert.rejects(run(ops, ['UPDATE dbo.t SET fails = 1;', 'UPDATE dbo.t SET a = 2;']), (error) => error.code === 'unknown' && Object.is(error.sent, true));
     assert.equal(state.requests.includes('UPDATE dbo.t SET a = 2;'), false);
     assert.equal(state.aborted, 1);
   });
@@ -200,7 +200,7 @@ describe('the script runner', () => {
 
   it('a batch past its time limit is unknown and carries timedOut', async () => {
     const { ops } = fakeSession({ onBatch: () => Object.assign(new DriverError('Canceled.', { kind: 'cancel', code: 'ECANCEL' }), { timedOut: true }) });
-    await assert.rejects(run(ops, ['WAITFOR DELAY \'00:01\';']), (error) => error.code === 'unknown' && error.timedOut === true);
+    await assert.rejects(run(ops, ['WAITFOR DELAY \'00:01\';']), (error) => error.code === 'unknown' && Object.is(error.timedOut, true));
   });
 
   it('a run past totalMs before a batch sends no further batch and is unknown', async () => {

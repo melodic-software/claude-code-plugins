@@ -238,7 +238,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
 
   /** Throws when the breaker is open; returns whether this call is the half-open trial. A breaker turned off holds no state. */
   function passBreaker(environment, settings) {
-    if (settings.breaker.enabled === false) {
+    if (!(settings.breaker.enabled ?? true)) {
       breakers.delete(environment);
       return false;
     }
@@ -256,7 +256,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
   }
 
   function recordConnect(environment, settings, trial, outcome) {
-    if (settings.breaker.enabled === false) return;
+    if (!(settings.breaker.enabled ?? true)) return;
     const breaker = breakerFor(environment, settings);
     if (trial) breaker.trial = false;
     if (outcome === 'success' || outcome === 'reachable') {
@@ -328,7 +328,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
     }
   }
 
-  const transient = (error) => error?.transient === true || (error?.kind === 'login' && TRANSIENT.has(error.number));
+  const transient = (error) => Boolean(error?.transient) || (error?.kind === 'login' && TRANSIENT.has(error.number));
   const countsForBreaker = (error) =>
     error instanceof OutcomeError && (error.code === 'unreachable' || (error.code === 'timeout' && error.phase === 'connect'));
 
@@ -343,7 +343,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
       authentication,
       tls: {
         encrypt: settings.connection.encrypt,
-        trustServerCertificate: settings.connection.trustServerCertificate === true,
+        trustServerCertificate: Boolean(settings.connection.trustServerCertificate),
         ...(settings.connection.hostNameInCertificate === undefined ? {} : { hostNameInCertificate: settings.connection.hostNameInCertificate }),
         ...(settings.connection.caFile === undefined ? {} : { caFile: settings.connection.caFile }),
       },
@@ -388,7 +388,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
     let authentication = await signIn();
 
     let tries = 0;
-    const mayRetry = () => role === 'read' && request.retried !== true && tries <= settings.retry.maxRetries;
+    const mayRetry = () => role === 'read' && !request.retried && tries <= settings.retry.maxRetries;
     for (;;) {
       tries += 1;
       const connectDeadline = Math.min(deadline, clock.monotonic() + settings.connection.connectTimeoutMs);
@@ -403,7 +403,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
           if (trial) breakerFor(environment, settings).trial = false;
           throw error;
         }
-        const refused = request.refusalExpected === true && raw?.kind === 'login';
+        const refused = Boolean(request.refusalExpected) && raw?.kind === 'login';
         if (!refused && raw?.kind === 'login' && raw.number === LOGIN_FAILED && (await loginHook(environment, role)) && mayRetry()) {
           authentication = await signIn();
           continue;
@@ -446,7 +446,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
     if (last !== undefined && clock.monotonic() - last < LOGIN_FAILURE_WINDOW_MS) return false;
     loginFailures.set(key, clock.monotonic());
     try {
-      return (await onLoginFailure({ environment, role, windowMs: LOGIN_FAILURE_WINDOW_MS })) === true;
+      return Object.is(await onLoginFailure({ environment, role, windowMs: LOGIN_FAILURE_WINDOW_MS }), true);
     } catch (error) {
       log({ event: 'login-hook-failed', environment, role, error });
       return false;

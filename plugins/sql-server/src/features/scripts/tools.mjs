@@ -113,7 +113,7 @@ async function runCall({ binding, database, args, client, audit }, tool, body) {
     tool,
     statementKind: 'SCRIPT',
     statementText: args.scriptText,
-    keepText: binding.audit?.scripts?.keepText === true,
+    keepText: Boolean(binding.audit?.scripts?.keepText),
     ...(binding.expect === undefined ? {} : { serverIdentity: { ...binding.expect } }),
     ...(redeemed?.dryRunId === undefined ? {} : { dryRunId: redeemed.dryRunId }),
   });
@@ -121,7 +121,7 @@ async function runCall({ binding, database, args, client, audit }, tool, body) {
   try {
     result = await body.run({ ...prepared, settings, redeemed, pendingId });
   } catch (error) {
-    const recorded = await closeRecord(audit, pendingId, { outcome: error?.cancelled === true ? 'failed-before-send' : (error?.code ?? 'unknown') });
+    const recorded = await closeRecord(audit, pendingId, { outcome: error?.cancelled ? 'failed-before-send' : (error?.code ?? 'unknown') });
     if (!recorded && typeof error === 'object' && error !== null && !Object.isFrozen(error)) error.auditFailed = true;
     throw error;
   }

@@ -28,7 +28,7 @@ export function resolveFences(config, resolve) {
       name,
       Object.freeze({
         roots: Object.freeze(resolved.filter((root) => root !== undefined).map((root) => root.path)),
-        unresolved: Object.freeze(resolved.flatMap((root, index) => (root?.real === false ? [index + 1] : []))),
+        unresolved: Object.freeze(resolved.flatMap((root, index) => (Object.is(root?.real, false) ? [index + 1] : []))),
         count: listed.length,
       }),
     );
@@ -52,7 +52,7 @@ export function fenceRefusal(environment, fence, inside) {
     return refuse(`none of the ${fence.count} allowedProjectRoots environment ${environment} lists can be compared on this machine, so it refuses every call`);
   }
   const verdict = inside?.(fence.roots);
-  if (verdict?.allowed === true) return undefined;
+  if (Object.is(verdict?.allowed, true)) return undefined;
   const where = verdict?.projectDir === undefined ? 'the project directory' : `the project directory ${verdict.projectDir}`;
   return refuse(`${where} is not inside any of the ${fence.count} allowedProjectRoots environment ${environment} lists`);
 }

@@ -575,7 +575,7 @@ export function checkScript(text, options) {
     if (refusal) return { ...refuseScript('script-unreadable', where), reason: `${SCRIPT_RULES['script-unreadable'].reason}: ${refusal.reason}` };
     for (const [rule, match] of BATCH_RULES) {
       const found = match(tokens, count);
-      if (found !== undefined) return refuseScript(rule, { ...where, ...(found === true ? {} : { keyword: found }) });
+      if (found !== undefined) return refuseScript(rule, { ...where, ...(Object.is(found, true) ? {} : { keyword: found }) });
     }
   }
   return split;

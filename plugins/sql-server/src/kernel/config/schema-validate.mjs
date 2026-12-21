@@ -129,9 +129,9 @@ function equal(a, b) {
 }
 
 function validate(context, schema, value, path, errors) {
-  if (schema === true) return;
+  if (Object.is(schema, true)) return;
   const at = path || '/';
-  if (schema === false) {
+  if (Object.is(schema, false)) {
     errors.push(`${at}: not allowed`);
     return;
   }
@@ -204,7 +204,7 @@ function validateObject(context, schema, value, path, errors) {
     }
     if (schema.properties && Object.hasOwn(schema.properties, key)) {
       validate(context, schema.properties[key], value[key], child, errors);
-    } else if (schema.additionalProperties === false) {
+    } else if (Object.is(schema.additionalProperties, false)) {
       errors.push(`${child}: unknown property${unknownPropertyHint(context, schema, key)}`);
     } else if (schema.additionalProperties !== undefined) {
       validate(context, schema.additionalProperties, value[key], child, errors);
