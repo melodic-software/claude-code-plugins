@@ -2567,10 +2567,18 @@ rm -f "$f"
 
 f="$(mktemp --suffix=.sh "$TMP_ROOT/f.XXXXXX")"
 printf 'v=$(true  # note\nstat -c %%s "$f" || stat -f %%z "$f")\n' >"$f"
+if scan_paths "$REAL_TOKENS" "$f" >/dev/null 2>&1; then
+  ok "an inline comment inside \$(...) ends at newline so the next line's || ladder still counts"
+else
+  fail "a comment on line 1 must end at newline and not hide line 2's ladder: $(scan_paths "$REAL_TOKENS" "$f" 2>&1)"
+fi
+rm -f "$f"
+f="$(mktemp --suffix=.sh "$TMP_ROOT/f.XXXXXX")"
+printf 'v=$(true  # note\nstat -c %%s "$f")\n' >"$f"
 if out="$(scan_paths "$REAL_TOKENS" "$f" 2>&1)"; then
-  fail "a ladder inside a comment's shadow should fire, got success: $out"
+  fail "an unguarded stat -c after an inline comment inside \$(...) should fire, got success: $out"
 elif grep -q "PORTABILITY: ${f}:2:" <<<"$out"; then
-  ok "an inline comment keeps masking across a join, so its || is not a guard"
+  ok "an unguarded stat -c on the line after an inline comment inside \$(...) still fires"
 else
   fail "expected the line-2 call reported, got: $out"
 fi
@@ -2720,5 +2728,22 @@ else
   printf 'NOT RUN: the awk -v fixture pair needs gawk and mawk on PATH\n'
 fi
 rm -rf "$probe_dir"
+
+tok_grep="$(one_token_list 'grep[^;&|()]*[[:space:]]-[A-Za-z]*P([A-Za-z]|['\''"][A-Za-z]*['\''"])*([[:space:]|&;()]|[<>]([^(]|$)|$)')"
+f="$(tmpsh $'if (\n  # comment inside multiline subshell\n  true\n); then\n  for _t in grep; do\n    type -P "$_t"\n  done\nfi')"
+if out="$(scan_paths "$tok_grep" "$f" 2>&1)"; then
+  ok "comment inside a multi-line subshell ends at newline and does not bleed grep into later type -P"
+else
+  fail "comment inside a multi-line subshell must not leak across lines, got: $out"
+fi
+rm -f "$f"
+
+f="$(tmpsh $'if (\n  # comment inside multiline subshell\n  true\n); then\n  grep -P foo bar\nfi')"
+if out="$(scan_paths "$tok_grep" "$f" 2>&1)"; then
+  fail "real grep -P after a commented multi-line subshell must still be flagged, got success: $out"
+else
+  ok "real grep -P after a commented multi-line subshell is still flagged"
+fi
+rm -f "$f"
 
 test_harness::report

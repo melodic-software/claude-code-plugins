@@ -105,7 +105,7 @@ def typescript_resolves() -> bool:
     if not node:
         return False
     try:
-        result = subprocess.run(
+        result = subprocess.run(  # noqa: S603 - resolved node binary argv
             [node, "-e", "require.resolve('typescript')"],
             capture_output=True,
             text=True,
@@ -163,7 +163,7 @@ def program_files() -> tuple[set[str] | None, str]:
     if not node:
         return None, "node is not on PATH"
     try:
-        result = subprocess.run(
+        result = subprocess.run(  # noqa: S603 - resolved node binary argv
             [node, "-e", PROGRAM_SCRIPT], capture_output=True, text=True, check=False
         )
     except OSError as exc:
@@ -256,7 +256,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     if not exe:
         print(f"{NAME} not on PATH", file=sys.stderr)
         return 3
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603 - resolved type-coverage binary argv
         [exe, "--detail", "--json-output", "--show-relative-path", "--", *files],
         capture_output=True,
         text=True,

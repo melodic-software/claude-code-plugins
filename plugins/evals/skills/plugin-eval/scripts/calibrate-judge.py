@@ -138,6 +138,41 @@ def load_validator():
     return module
 
 
+def resolve_effort() -> str:
+    value = os.environ.get("CLAUDE_CODE_EFFORT_LEVEL", "").strip()
+    return value or "unset"
+
+
+def resolve_score_effort(
+    result: dict[str, Any], manifest: dict[str, Any], base: str
+) -> str:
+    env_val = os.environ.get("CLAUDE_CODE_EFFORT_LEVEL", "").strip()
+    if env_val:
+        return env_val
+    effort_file = Path(base) / "effort"
+    if effort_file.is_file():
+        try:
+            raw = read_text(str(effort_file)).strip()
+        except OSError:
+            raw = ""
+        if raw and raw != "unset" and SAFE_NAME.fullmatch(raw):
+            return raw
+    raw_suite = result.get("suite")
+    suite: dict[str, Any] = raw_suite if isinstance(raw_suite, dict) else {}
+    for candidate in (
+        result.get("effort"),
+        suite.get("effort"),
+        manifest.get("effort"),
+    ):
+        if (
+            isinstance(candidate, str)
+            and candidate.strip()
+            and candidate.strip() != "unset"
+        ):
+            return candidate.strip()
+    return "unset"
+
+
 def read_text(path):
     with Path(path).open(encoding="utf-8") as handle:
         return handle.read()
@@ -402,7 +437,13 @@ def _finalize_build(
     write(
         str(out_path / MANIFEST),
         json.dumps(
-            {"schemaVersion": 1, "suite": suite, "evalDir": EVAL_DIR, "cases": entries},
+            {
+                "schemaVersion": 1,
+                "suite": suite,
+                "evalDir": EVAL_DIR,
+                "effort": resolve_effort(),
+                "cases": entries,
+            },
             indent=2,
             ensure_ascii=False,
         )
@@ -693,6 +734,7 @@ def score(args):
     }
     tallies = _collect_tallies(entries, by_name, base)
 
+    print(f"effort: {resolve_score_effort(result, manifest, base)}")
     if result.get(PARTIAL) is True:
         print(f"note: the result is partial ({result.get('partialReason')})")
     unknown = sorted(n for n in by_name if n not in {e["case"] for e in entries})

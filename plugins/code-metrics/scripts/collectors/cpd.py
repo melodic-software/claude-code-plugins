@@ -89,7 +89,7 @@ def probe() -> int:
 
 
 def translate(raw: str, language: str, min_lines: int) -> list[dict]:
-    root = ElementTree.fromstring(raw)
+    root = ElementTree.fromstring(raw)  # noqa: S314 - local PMD CPD XML output, stdlib only
     rows: list[dict] = []
     for element in root:
         if _local(element.tag) != "duplication":
@@ -148,7 +148,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         listing = Path(work) / "file-list.txt"
         with listing.open("w", encoding="utf-8") as handle:
             handle.writelines(f"{path}\n" for path in files)
-        result = subprocess.run(
+        result = subprocess.run(  # noqa: S603 - resolved pmd binary argv
             [
                 exe,
                 "cpd",

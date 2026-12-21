@@ -7,10 +7,11 @@ import difflib
 import functools
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import unittest
-from typing import Any
+from typing import Any, ClassVar
 
 os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
@@ -18,8 +19,8 @@ os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_merge_policy
-import diff_risk
 import babysit_tracker_binding
+import diff_risk
 from diff_risk import (
     ChangedFile,
     LaneEvidence,
@@ -31,7 +32,6 @@ from diff_risk import (
     normalize_path,
     score,
 )
-
 
 _UNSET = object()
 
@@ -153,7 +153,7 @@ class AllPassTests(unittest.TestCase):
 class SingleMedReasonTests(unittest.TestCase):
     """Each single miss flips an all-pass input to exactly one MED reason."""
 
-    CASES = [
+    CASES: ClassVar[list[tuple[str, dict[str, Any], str]]] = [
         (
             "201 changed lines",
             {"files": (_file("plugins/foo/a.md", additions=150, deletions=51),)},
@@ -495,6 +495,7 @@ def _glob_work(pattern, path, cap=None):
     count = 0
 
     def local(frame, event, arg):
+        _ = (frame, arg)
         nonlocal count
         if event == "line":
             count += 1
@@ -503,6 +504,7 @@ def _glob_work(pattern, path, cap=None):
         return local
 
     def calls(frame, event, arg):
+        _ = (event, arg)
         return local if frame.f_code.co_filename == diff_risk.__file__ else None
 
     previous = sys.gettrace()
@@ -525,7 +527,7 @@ class GlobWorkTests(unittest.TestCase):
     and `*a` runs stay linear, so those two keep the 2.5 bound. The trace
     counts Python lines only: work moved into a C builtin is not counted."""
 
-    def assertScales(self, build, small, ratio, floor=None):
+    def assert_scales(self, build, small, ratio, floor=None):
         matched, base = _glob_work(*build(small))
         if floor is not None:
             self.assertGreaterEqual(base, floor(small))
@@ -560,7 +562,7 @@ class GlobWorkTests(unittest.TestCase):
             ),
         ):
             with self.subTest(label):
-                self.assertFalse(self.assertScales(build, small, ratio))
+                self.assertFalse(self.assert_scales(build, small, ratio))
                 glob, path = build(small)
                 result = score(_input(files=(_file(path),), high_paths=(glob,)))
                 self.assertEqual(result.score, Risk.LOW)
@@ -576,8 +578,8 @@ class GlobWorkTests(unittest.TestCase):
     def test_work_over_a_deep_path_grows_linearly(self):
         for glob in ("**/a/**/b", "*"):
             with self.subTest(glob):
-                self.assertScales(
-                    lambda n: (glob, "/".join(["a"] * n) + "/x.md"),
+                self.assert_scales(
+                    lambda n, glob=glob: (glob, "/".join(["a"] * n) + "/x.md"),
                     2_000,
                     2.5,
                     floor=lambda n: n,
@@ -600,7 +602,7 @@ class GlobWorkTests(unittest.TestCase):
 class MalformedInputTests(unittest.TestCase):
     """Missing or unrecognized data is a miss: never LOW, and never a raise."""
 
-    CASES = [
+    CASES: ClassVar[list[tuple[str, dict[str, Any], Risk, str]]] = [
         ("empty file list", {"files": ()}, Risk.MED, "files-incomplete"),
         ("files None", {"files": None}, Risk.MED, "files-incomplete"),
         (
@@ -771,12 +773,12 @@ class MalformedInputTests(unittest.TestCase):
             "plugins/foo/\x1bx.md",
             " plugins/foo/x.md",
             "plugins/foo/x.md ",
-            "plugins/foo/x .md",
-            "plugins/foo/x　.md",
+            "plugins/foo/x\u00a0.md",
+            "plugins/foo/x\u3000.md",
             "plugins/foo/x\u200c.md",
-            "plugins/foo/lıb.md",
-            "plugins/foo/і.md",
-            "plugins/foo/Ａ.md",
+            "plugins/foo/l\u0131b.md",
+            "plugins/foo/\u0456.md",
+            "plugins/foo/\uff21.md",
             "plugins/foo/a~b.md",
         ):
             with self.subTest(repr(path)):
@@ -786,9 +788,10 @@ class MalformedInputTests(unittest.TestCase):
 
     def test_every_tracked_path_is_safe(self):
         here = pathlib.Path(__file__).resolve().parent
+        git_bin = shutil.which("git") or "git"
         try:
-            listing = subprocess.run(
-                ["git", "-C", str(here), "ls-files", "-z", "--full-name", ":/"],
+            listing = subprocess.run(  # noqa: S603 -- test lists tracked files with resolved git
+                [git_bin, "-C", str(here), "ls-files", "-z", "--full-name", ":/"],
                 capture_output=True,
                 check=True,
             ).stdout
@@ -831,7 +834,7 @@ class MalformedInputTests(unittest.TestCase):
             "..",
             "plugins/fo o/**",
             "plugins/foo:x",
-            "plugins/ｆoo/**",
+            "plugins/\uff46oo/**",
             "plugins/foo\n",
         ):
             with self.subTest(repr(glob)):
@@ -1775,10 +1778,8 @@ _BOT = '{ "id": 2, "login": "lanes[bot]", "kind": "bot" }'
 
 
 def _actors(*entries, version=1):
-    return '{\n  "version": %d,\n  "actors": [\n    %s\n  ]\n}\n' % (
-        version,
-        ",\n    ".join(entries),
-    )
+    joined = ",\n    ".join(entries)
+    return f'{{\n  "version": {version:d},\n  "actors": [\n    {joined}\n  ]\n}}\n'
 
 
 BASE_ACTORS = _actors(_KYLE, _BOT)

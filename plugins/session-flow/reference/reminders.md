@@ -43,7 +43,7 @@ entry leaves to meet the size cap.
 - **Closing handoff.** The closing turn lists every open entry before the file closes: each `at
   close` entry, retired `raised at chain close`; a time or condition entry that has not fired is
   done now when its trigger holds, it fits the current work and the data rule above allows it, handed to a new local session with
-  its [launch command](structure.md#new-session-launch), or filed as an issue only when its trigger cannot fire within the chain. An
+  its [launch command](handoff-body-sections.md#new-session-launch), or filed as an issue only when its trigger cannot fire within the chain. An
   unattended close never retires a user or `at close` entry: the closing file keeps it, and the
   run's final report lists it under **Needs you**. `validate` warns, without failing, on a closed
   file that still holds open reminders.

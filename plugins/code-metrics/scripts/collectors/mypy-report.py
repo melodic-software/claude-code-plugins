@@ -98,7 +98,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Any
 
 from adapter_paths import (
     AdapterVerbs,
@@ -139,7 +139,8 @@ def probe() -> int:
     return 0
 
 
-Counts = tuple[int, int, Optional[float]]
+if TYPE_CHECKING:
+    Counts = tuple[int, int, float | None]
 
 
 def _counts(fields: list[str]) -> Counts:
@@ -245,6 +246,67 @@ def _summed(rows: list[Counts]) -> Counts:
     return anys, exprs, float(f"{(exprs - anys) / exprs * 100:.2f}") if exprs else None
 
 
+def _run_mypy_with_retries(
+    exe: str,
+    report_dir: str,
+    scope: list[str],
+    held_out: list[tuple[str, str]],
+) -> tuple[subprocess.CompletedProcess[str], list[str], str]:
+    naming_note = ""
+    explicit_bases = True
+    result = _run_mypy(exe, report_dir, scope, explicit_bases)
+    if result.returncode == FATAL_EXIT and _rejects_explicit_bases(result.stderr):
+        explicit_bases = False
+        result = _run_mypy(exe, report_dir, scope, explicit_bases)
+        naming_note = (
+            "namespace packages are off in the mypy config, so modules are "
+            "named from __init__.py packages rather than their paths"
+        )
+    while result.returncode == FATAL_EXIT and scope:
+        refused = _refused_duplicate(result.stdout, scope)
+        if refused is None:
+            break
+        scope = [path for path in scope if path != refused[0]]
+        held_out.append(refused)
+        if not scope:
+            break
+        result = _run_mypy(exe, report_dir, scope, explicit_bases)
+    return result, scope, naming_note
+
+
+def _summarize_mypy_report(
+    language: str,
+    scope: list[str],
+    modules: dict[str, Counts],
+    total: Counts,
+) -> tuple[Counts, list[dict[str, Any]], list[str]]:
+    matched = match_modules(modules, scope)
+    notes: list[str] = []
+    by_path = {path: name for name, path in matched.items()}
+    file_rows = [
+        _row(language, p, modules[by_path[p]], []) for p in scope if p in by_path
+    ]
+    if file_rows:
+        language_counts = _summed([modules[name] for name in matched])
+        left_out = len(modules) - len(matched)
+        if left_out:
+            notes.append(
+                f"{left_out} listed module(s) matched no scope file and are not "
+                "counted in the language row"
+            )
+    else:
+        language_counts = total
+        if modules:
+            notes.append(
+                f"none of the {len(modules)} listed module(s) matched a scope "
+                "file; the language row is mypy's own Total and no file rows are emitted"
+            )
+    unlisted = len(scope) - len(matched)
+    if unlisted and modules:
+        notes.append(f"{unlisted} scope file(s) mypy did not list")
+    return language_counts, file_rows, notes
+
+
 def collect(language: str, measure: str, files: list[str]) -> int:
     if measure != MEASURE:
         print(f"{NAME}.py: cannot collect {measure}", file=sys.stderr)
@@ -254,27 +316,11 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         print(f"{TOOL} not on PATH", file=sys.stderr)
         return 3
     report_dir = tempfile.mkdtemp(prefix="code-metrics-mypy-")
-    naming_note = ""
     scope, held_out = split_collisions(files)
     try:
-        explicit_bases = True
-        result = _run_mypy(exe, report_dir, scope, explicit_bases)
-        if result.returncode == FATAL_EXIT and _rejects_explicit_bases(result.stderr):
-            explicit_bases = False
-            result = _run_mypy(exe, report_dir, scope, explicit_bases)
-            naming_note = (
-                "namespace packages are off in the mypy config, so modules are "
-                "named from __init__.py packages rather than their paths"
-            )
-        while result.returncode == FATAL_EXIT and scope:
-            refused = _refused_duplicate(result.stdout, scope)
-            if refused is None:
-                break
-            scope = [path for path in scope if path != refused[0]]
-            held_out.append(refused)
-            if not scope:
-                break
-            result = _run_mypy(exe, report_dir, scope, explicit_bases)
+        result, scope, naming_note = _run_mypy_with_retries(
+            exe, report_dir, scope, held_out
+        )
         if result.returncode == FATAL_EXIT:
             said = " ".join(
                 part.strip().replace("\n", " ")
@@ -304,7 +350,6 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     except ValueError as exc:
         print(f"{NAME}.py: unparsable report ({exc})", file=sys.stderr)
         return 3
-    matched = match_modules(modules, scope)
     notes: list[str] = [naming_note] if naming_note else []
     if result.returncode != 0:
         notes.append(error_note(result.stdout))
@@ -313,28 +358,10 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         *(["partial"] if held_out else []),
         *(["mypy-reported-errors"] if result.returncode else []),
     ]
-    by_path = {path: name for name, path in matched.items()}
-    file_rows = [
-        _row(language, p, modules[by_path[p]], []) for p in scope if p in by_path
-    ]
-    if file_rows:
-        language_counts = _summed([modules[name] for name in matched])
-        left_out = len(modules) - len(matched)
-        if left_out:
-            notes.append(
-                f"{left_out} listed module(s) matched no scope file and are not "
-                "counted in the language row"
-            )
-    else:
-        language_counts = total
-        if modules:
-            notes.append(
-                f"none of the {len(modules)} listed module(s) matched a scope "
-                "file; the language row is mypy's own Total and no file rows are emitted"
-            )
-    unlisted = len(scope) - len(matched)
-    if unlisted and modules:
-        notes.append(f"{unlisted} scope file(s) mypy did not list")
+    language_counts, file_rows, summary_notes = _summarize_mypy_report(
+        language, scope, modules, total
+    )
+    notes.extend(summary_notes)
     for row in [_row(language, None, language_counts, labels), *file_rows]:
         print(json.dumps(row))
     if held_out:
@@ -410,8 +437,8 @@ def _report_partial(reason: str) -> None:
 
 def _run_mypy(
     exe: str, report_dir: str, files: list[str], explicit_bases: bool
-) -> subprocess.CompletedProcess:
-    return subprocess.run(
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(  # noqa: S603 - resolved mypy binary argv
         [
             exe,
             "--any-exprs-report",

@@ -275,7 +275,7 @@ Rule, from the owner's 2026-10-18 decision on
 [#6458](https://github.com/melodic-software/claude-code-plugins/issues/6458) (D3, option b): a
 destructive-capable skill becomes model-invocable only if every destructive step provably stops for a
 person even when it runs unattended. A stop that is a model-passable flag or a prose instruction does
-not hold. Read: `plugins/disk-hygiene/skills/clean/SKILL.md`, `reference/safety-model.md`,
+not hold. Read: `plugins/disk-hygiene/skills/clean/SKILL.md`, `reference/safety-model.md`, `reference/safety-enforcement.md`,
 `reference/unsupported-platform-handoff.md`, and the guard's dispatch in
 `scripts/destructive_guard.py` (`_decide`, `_MUTATING_ENGINE_SUBCOMMANDS`).
 

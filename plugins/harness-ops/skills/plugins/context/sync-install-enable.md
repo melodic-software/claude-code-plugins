@@ -26,7 +26,7 @@ journal" section fixes; that shape is not restated here.
 ## Step 4: Install new catalog plugins (per `install_new` policy)
 
 Catalog-dependent: skipped (deferred) for a marketplace whose Step 1 refresh failed. See
-[sync.md](sync.md) Step 1.
+[sync-update-sweep.md](sync-update-sweep.md#step-1-marketplace-refresh).
 
 This step's live `fleet-state.sh --marketplace "$mp"` re-read, the one the
 re-read-before-each-mutating-step rule requires, has already happened: it is the read that gated
@@ -45,7 +45,7 @@ Check `rc` before looping the file, per sync.md's projection section: a `--from`
 with empty stdout, which a loop alone cannot tell apart from an empty install list.
 
 Take `fleet-state.sh`'s `missing_from_user_install` from that projection (see
-[sync.md](sync.md) Step 3 for why the ids never come from a hand-written `jq`), catalog ids not
+[sync-update-sweep.md](sync-update-sweep.md#step-3-user-scope-update-sweep) for why the ids never come from a hand-written `jq`), catalog ids not
 installed at `user` scope
 (already excludes anything explicitly opted out with `enabledPlugins: false` in any scope, so a
 deliberate decline is never re-offered). This is deliberately user-scope, not the all-scope `missing_from_install`:
@@ -178,7 +178,7 @@ machine default (same override `fleet-state.sh` honors).
 ## Step 5: `enabledPlugins` completeness
 
 Catalog-dependent (`defaultEnabled` comes from catalog metadata): skipped (deferred) for a
-marketplace whose Step 1 refresh failed. See [sync.md](sync.md) Step 1.
+marketplace whose Step 1 refresh failed. See [sync-update-sweep.md](sync-update-sweep.md#step-1-marketplace-refresh).
 
 **This step takes its own live re-read: it cannot reuse Step 4's.** Step 4 mutated in between: it
 installed plugins and normalized the user-scope `enabledPlugins` map, so `pre-install.$mp.json` no
@@ -224,7 +224,7 @@ default recorded in the marketplace entry; a plugin whose `defaultEnabled: false
 own `plugin.json`, with no mirrored marketplace-entry override, is a known residual gap (`fleet-state.sh`
 reads the marketplace's catalog file, never each installed plugin's own manifest).
 `missing_from_enabled` also excludes every installed id the catalog's names no longer carry (the
-delisted installs in [sync.md](sync.md)): the report tells the user to uninstall those, so enabling
+delisted installs in [sync-update-sweep.md](sync-update-sweep.md#why-the-pre-filter-and-why-it-can-only-ever-be-a-candidate-list)): the report tells the user to uninstall those, so enabling
 one would contradict it.
 
 Consider each remaining id in each *verifiable* scope where it has an install record (from
