@@ -105,7 +105,7 @@
         },
         "ast-grep": {
           "enabled": true,
-          "mode": "auto"
+          "mode": "enforcing"
         },
         "ty": {
           "enabled": false

@@ -15,6 +15,10 @@
     "yamllint": {
       "maxFindings": 0,
       "mode": "enforcing"
+    },
+    "ast-grep": {
+      "maxFindings": 0,
+      "mode": "enforcing"
     }
   }
 }
