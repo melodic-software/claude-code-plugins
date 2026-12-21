@@ -29,6 +29,8 @@ AGENTS_JSON_FILE=""
 TELEMETRY_JSON_FILE=""
 TELEMETRY_ISSUE=""
 APP_SLUG=""
+# Default effort pinned to low (measured 6/6 on claude-sonnet-5-5 / 2.1.353: https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7901382785).
+DEFAULT_EFFORT="low"
 EFFORT=""
 MODEL=""
 CLI_VERSION_CACHE=""
@@ -78,7 +80,7 @@ A leading `consume-restarts` token is accepted and ignored.
   --launcher PATH         lane-launcher.sh to relaunch through (default: the sibling script)
   --agents-json FILE      session list instead of `claude agents --json` (tests)
   --app-slug SLUG         GitHub App whose installation token gh runs under
-  --effort LEVEL          effort level for the headless claude -p tick (low|medium|high|xhigh|max)
+  --effort LEVEL          effort level for the headless claude -p tick (low|medium|high|xhigh|max; default: low)
   --model MODEL           model for the headless claude -p tick (default: CLI default)
   --telemetry-json FILE   lane telemetry instead of `gh` (tests)
   --now EPOCH             treat EPOCH as the current time (tests)
@@ -133,7 +135,7 @@ resolved_effort() {
   elif [[ -n "$EFFORT" ]]; then
     printf '%s' "$EFFORT"
   else
-    printf 'unset'
+    printf '%s' "$DEFAULT_EFFORT"
   fi
 }
 

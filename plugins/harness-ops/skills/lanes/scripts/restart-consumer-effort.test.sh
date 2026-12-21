@@ -126,18 +126,23 @@ DATA="$TMP/data"
 OUT="$(CLAUDE_STUB_VERSION_FILE="$CLAUDE_VERSION_FIXTURE" bash "$SCRIPT" print-schedule --repo "$REPO" 2>&1)"
 RC=$?
 assert_eq "default print-schedule exits 0" "0" "$RC"
-assert_not_contains "default print-schedule does not emit --effort" "$OUT" "--effort"
+assert_eq "default print-schedule emits --effort low on all 4 headless claude -p forms" "4" \
+  "$(grep -c -- '--permission-mode auto --permission-prompts none --effort low --output-format text' <<<"$OUT")"
+assert_not_contains "default print-schedule omits redundant --effort inside the skill prompt" \
+  "$OUT" "consume-restarts run --effort"
 assert_not_contains "default print-schedule does not emit --model" "$OUT" "--model"
-assert_contains "default print-schedule records model=default effort=unset cli_version" \
-  "$OUT" "resolved: model=default effort=unset cli_version=$EXPECTED_CLI_VERSION"
+assert_contains "default print-schedule records model=default effort=low cli_version" \
+  "$OUT" "resolved: model=default effort=low cli_version=$EXPECTED_CLI_VERSION"
 
 OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" 2>&1)"
 assert_contains "unreadable claude --version records cli_version=unknown" \
-  "$OUT" "resolved: model=default effort=unset cli_version=unknown"
+  "$OUT" "resolved: model=default effort=low cli_version=unknown"
 
 OUT="$(CLAUDE_STUB_VERSION_FILE="$CLAUDE_VERSION_FIXTURE" CLAUDE_CODE_EFFORT_LEVEL=high bash "$SCRIPT" print-schedule --repo "$REPO" 2>&1)"
-assert_not_contains "CLAUDE_CODE_EFFORT_LEVEL alone does not inject --effort into scheduled command" "$OUT" "--effort"
-assert_contains "CLAUDE_CODE_EFFORT_LEVEL is recorded when --effort is unset" \
+assert_eq "CLAUDE_CODE_EFFORT_LEVEL alone does not override default --effort low in scheduled command" "4" \
+  "$(grep -c -- '--permission-mode auto --permission-prompts none --effort low --output-format text' <<<"$OUT")"
+assert_not_contains "CLAUDE_CODE_EFFORT_LEVEL alone does not inject --effort high into scheduled command" "$OUT" "--effort high"
+assert_contains "CLAUDE_CODE_EFFORT_LEVEL is recorded when --effort is omitted" \
   "$OUT" "resolved: model=default effort=high cli_version=$EXPECTED_CLI_VERSION"
 
 OUT="$(CLAUDE_STUB_VERSION_FILE="$CLAUDE_VERSION_FIXTURE" bash "$SCRIPT" check --config "$CONFIG" --repo "$REPO" \
@@ -146,13 +151,13 @@ OUT="$(CLAUDE_STUB_VERSION_FILE="$CLAUDE_VERSION_FIXTURE" bash "$SCRIPT" check -
 RC=$?
 assert_eq "default check tick exits 0" "0" "$RC"
 assert_contains "default check tick parses producer telemetry restart_request" "$OUT" "| work | would-restart | cycle-budget @ 2026-07-23T15:05:00Z |"
-assert_contains "default check tick logs model=default effort=unset cli_version" \
-  "$OUT" "(model=default effort=unset cli_version=$EXPECTED_CLI_VERSION)"
+assert_contains "default check tick logs model=default effort=low cli_version" \
+  "$OUT" "(model=default effort=low cli_version=$EXPECTED_CLI_VERSION)"
 
 OUT="$(CLAUDE_STUB_VERSION_FILE="$CLAUDE_VERSION_FIXTURE" CLAUDE_CODE_EFFORT_LEVEL=high bash "$SCRIPT" check --config "$CONFIG" --repo "$REPO" \
   --data-dir "$DATA" --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry \
   --now 1800000000 --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" 2>&1)"
-assert_contains "check tick logs CLAUDE_CODE_EFFORT_LEVEL when --effort is unset" \
+assert_contains "check tick logs CLAUDE_CODE_EFFORT_LEVEL when --effort is omitted" \
   "$OUT" "(model=default effort=high cli_version=$EXPECTED_CLI_VERSION)"
 
 OUT="$(CLAUDE_STUB_VERSION_FILE="$CLAUDE_VERSION_FIXTURE" CLAUDE_CODE_EFFORT_LEVEL=high bash "$SCRIPT" print-schedule --repo "$REPO" --effort medium 2>&1)"
@@ -185,8 +190,8 @@ assert_contains "--model= and --effort= forms are recorded" \
 
 OUT="$(CLAUDE_STUB_VERSION_FILE="$CLAUDE_VERSION_FIXTURE" bash "$SCRIPT" print-schedule --repo "$REPO" --model 'claude-opus-4-6[1m]' 2>&1)"
 assert_eq "model with context-window suffix [1m] exits 0" "0" "$?"
-assert_contains "model with [1m] suffix is recorded" \
-  "$OUT" "resolved: model=claude-opus-4-6[1m] effort=unset cli_version=$EXPECTED_CLI_VERSION"
+assert_contains "model with [1m] suffix is recorded with default effort=low" \
+  "$OUT" "resolved: model=claude-opus-4-6[1m] effort=low cli_version=$EXPECTED_CLI_VERSION"
 
 OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" --data-dir "$DATA" --write-script --model sonnet --effort medium 2>&1)"
 assert_eq "print-schedule --write-script with --model/--effort exits 0" "0" "$?"
@@ -197,7 +202,19 @@ assert_contains "tick script forwards --effort medium" "$(cat "$TICK")" "--effor
 OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" --data-dir "$DATA" --write-script 2>&1)"
 TICK="$(sed -n 's/^wrote //p' <<<"$OUT")"
 assert_not_contains "default tick script omits --model" "$(cat "$TICK")" "--model"
-assert_not_contains "default tick script omits --effort" "$(cat "$TICK")" "--effort"
+assert_not_contains "default tick script omits redundant --effort" "$(cat "$TICK")" "--effort"
+
+DATA_DEFAULT_RUN="$TMP/data-default-run"
+CONSUMER_DEFAULT_BODY="$TMP/consumer-default-telemetry.md"
+OUT="$(CLAUDE_STUB_VERSION_FILE="$CLAUDE_VERSION_FIXTURE" GH_CAPTURED_BODY="$CONSUMER_DEFAULT_BODY" bash "$SCRIPT" run --config "$CONFIG" --repo "$REPO" \
+  --data-dir "$DATA_DEFAULT_RUN" --target-repo "owner/name" --launcher "$LAUNCHER" --telemetry-issue 77 \
+  --now 1800000000 --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" 2>&1)"
+assert_contains "default run tick summary logs effort=low" \
+  "$OUT" "(model=default effort=low cli_version=$EXPECTED_CLI_VERSION)"
+DEFAULT_LEDGER="$(find "$DATA_DEFAULT_RUN" -name 'restart-consumer.jsonl' 2>/dev/null | head -n1)"
+assert_eq "default ledger row records effort=low" "default|low|$EXPECTED_CLI_VERSION" \
+  "$(jq -r '[.model, .effort, .cli_version] | join("|")' "$DEFAULT_LEDGER" 2>/dev/null)"
+assert_contains "default telemetry upsert records effort: low" "$(cat "$CONSUMER_DEFAULT_BODY")" "effort: low"
 
 DATA_RUN="$TMP/data-run"
 CONSUMER_BODY="$TMP/consumer-telemetry.md"
@@ -259,6 +276,7 @@ assert_contains "invalid --model reports unexpected characters" "$OUT" "invalid 
 
 OUT="$(bash "$SCRIPT" --help 2>&1)"
 assert_contains "--help documents --effort" "$OUT" "--effort"
+assert_contains "--help documents default: low for --effort" "$OUT" "default: low"
 assert_contains "--help documents --model" "$OUT" "--model"
 
 printf '\n%d case(s), %d failure(s)\n' "$CASE_NUM" "$FAILED"
