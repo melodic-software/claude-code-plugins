@@ -1,0 +1,89 @@
+{
+  "mark-lanes": {
+    "result": "success",
+    "outputs": {}
+  },
+  "select-tests": {
+    "result": "success",
+    "outputs": {
+      "selection_suites": "[]",
+      "standards_sha": "3454b237f88f05502f6c9dea4029de6202cfff57",
+      "lane_base": "2390e5f0d3774f64d163de9e7dd2ace1a60dca46",
+      "run_bash": "true",
+      "run_python": "true",
+      "run_workflows": "true",
+      "run_skill_checker": "true",
+      "run_manifests": "true",
+      "run_hook_budget_windows": "false",
+      "python_plan": "{\"0\":[\"plugins/harness-ops/skills/audit-install-state/scripts/test_install_state.py\"]}",
+      "run_node": "false",
+      "run_shell": "true",
+      "node_legs": "[0]",
+      "playwright_cache_key": "playwright-Linux-only-shell-chromium-cb38c38fa44ef9d25ae43f81f982dab7af6550f70922d2fe791db8209f2dbc5c",
+      "bash_legs": "[0,1]",
+      "run_check_tests": "false",
+      "run_selection": "false",
+      "python_needs": "{\"0\":\"duckdb\"}",
+      "node_plan": "{}",
+      "run_full": "true",
+      "run_tests": "true",
+      "bash_plan": "{\"0\":[\"plugins/harness-ops/skills/plugins/scripts/sync-run.test.sh\"],\"1\":[\"scripts/pre-push-branch-checks.test.sh\",\"scripts/node-notice-rows.test.sh\",\"lib/prerequisites.test.sh\",\"lib/git-hooks/refresh.test.sh\",\"lib/view-settings-branding.test.sh\",\"lib/view-settings.test.sh\",\"plugins/harness-ops/scripts/probe-state-issue.test.sh\",\"plugins/harness-ops/skills/audit-plugin-landscape/scripts/landscape_ages.test.sh\",\"plugins/user-experience/tests/routing.test.sh\",\"plugins/user-interface/tests/routing.test.sh\",\"plugins/verification/skills/setup/scripts/setup-apply.test.sh\",\"scripts/check-data-root.test.sh\",\"scripts/check-plugin-profiles.test.sh\",\"scripts/check-skill-links.test.sh\",\"scripts/list-hook-enablement-gaps.test.sh\",\"plugins/harness-ops/skills/audit-install-state/scripts/install_state.test.sh\",\"plugins/harness-ops/skills/observability/scripts/build-dashboard.test.sh\"]}",
+      "bash_needs": "{\"0\":\"duckdb\",\"1\":\"duckdb\"}",
+      "python_legs": "[0]"
+    }
+  },
+  "lint-repo": {
+    "result": "success",
+    "outputs": {}
+  },
+  "pr-run-checks": {
+    "result": "success",
+    "outputs": {}
+  },
+  "pr-audit-workflows": {
+    "result": "success",
+    "outputs": {}
+  },
+  "lint-shell": {
+    "result": "success",
+    "outputs": {}
+  },
+  "check-plugins": {
+    "result": "success",
+    "outputs": {
+      "queued-pr-waited": "0"
+    }
+  },
+  "check-catalog": {
+    "result": "success",
+    "outputs": {}
+  },
+  "check-skills": {
+    "result": "success",
+    "outputs": {}
+  },
+  "test-bash": {
+    "result": "success",
+    "outputs": {}
+  },
+  "verify-test-scope": {
+    "result": "skipped",
+    "outputs": {}
+  },
+  "test-python": {
+    "result": "success",
+    "outputs": {}
+  },
+  "test-node": {
+    "result": "skipped",
+    "outputs": {}
+  },
+  "check-tests": {
+    "result": "skipped",
+    "outputs": {}
+  },
+  "check-hook-budget-windows": {
+    "result": "skipped",
+    "outputs": {}
+  }
+}

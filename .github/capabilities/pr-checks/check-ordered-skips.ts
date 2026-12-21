@@ -12,6 +12,10 @@ export interface OrderedSkipsEvaluation {
   readonly lines: readonly string[];
 }
 
+export interface EvaluateOrderedSkipsOptions {
+  readonly eventName?: string | undefined;
+}
+
 const SKIP_LANE_RE = /^(test-[a-z]+|lint-shell|check-tests)$/u;
 
 export function scopeRowForLane(lane: string): string | null {
@@ -30,7 +34,14 @@ export function scopeRowForLane(lane: string): string | null {
   return null;
 }
 
-export function evaluateOrderedSkips(lanesJson: string): OrderedSkipsEvaluation {
+export function isEventSanctionedSkip(lane: string, eventName: string): boolean {
+  return eventName === "merge_group" && lane === "mark-lanes";
+}
+
+export function evaluateOrderedSkips(
+  lanesJson: string,
+  options: EvaluateOrderedSkipsOptions = {},
+): OrderedSkipsEvaluation {
   let parsed: unknown;
   try {
     parsed = JSON.parse(lanesJson);
@@ -50,18 +61,16 @@ export function evaluateOrderedSkips(lanesJson: string): OrderedSkipsEvaluation 
   const selectSucceeded = selectTests?.result === "success";
   const selectOutputs = selectTests?.outputs ?? {};
 
+  const eventName = options.eventName ?? "";
   const checked: string[] = [];
   const lines: string[] = [];
   for (const [lane, entry] of entries) {
     const result = entry?.result ?? "";
     lines.push(`${lane}: ${result}`);
     const row = scopeRowForLane(lane);
-    if (
-      result === "skipped" &&
-      selectSucceeded &&
-      row !== null &&
-      selectOutputs[`run_${row}`] === "false"
-    ) {
+    const scopeSanctioned =
+      selectSucceeded && row !== null && selectOutputs[`run_${row}`] === "false";
+    if (result === "skipped" && (scopeSanctioned || isEventSanctionedSkip(lane, eventName))) {
       checked.push("success");
     } else {
       checked.push(result);
@@ -78,8 +87,9 @@ export function evaluateOrderedSkips(lanesJson: string): OrderedSkipsEvaluation 
 export function main(): number {
   const lanesJson = process.env.LANES ?? "";
   const githubOutput = process.env.GITHUB_OUTPUT ?? "";
+  const eventName = process.env.GITHUB_EVENT_NAME ?? "";
   try {
-    const { results, lines } = evaluateOrderedSkips(lanesJson);
+    const { results, lines } = evaluateOrderedSkips(lanesJson, { eventName });
     for (const line of lines) {
       console.log(line);
     }
