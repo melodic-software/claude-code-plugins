@@ -145,7 +145,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     if not exe:
         print("eslint not on PATH or in ./node_modules/.bin", file=sys.stderr)
         return 3
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603 - resolved eslint binary argv
         [
             exe,
             "--format",

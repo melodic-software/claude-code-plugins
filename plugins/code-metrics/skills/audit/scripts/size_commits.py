@@ -15,6 +15,7 @@ repository or git refuses the date.
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -23,9 +24,10 @@ BOT_MARK = "[bot]"
 
 
 def _count(root: str, since: str, path: str) -> int:
-    result = subprocess.run(
+    git = shutil.which("git") or "git"
+    result = subprocess.run(  # noqa: S603 - fixed git log argv
         [
-            "git",
+            git,
             "-C",
             root,
             "log",
