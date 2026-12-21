@@ -83,5 +83,3 @@ router plugins/visualization/skills/visualize/SKILL.md 6956
 router plugins/wizard/skills/generate/SKILL.md 5059
 router plugins/work-items/skills/triage/SKILL.md 7409
 router plugins/work-items/skills/work-loop/SKILL.md 6028
-spoke plugins/planning/skills/interview/context/loop.md 32476
-spoke plugins/planning/skills/interview/context/surface.md 32958

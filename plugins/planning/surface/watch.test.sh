@@ -215,7 +215,7 @@ else
   bad "new event: post=$code rc=$rc got=[$got] err=$(cat "$tmp/g.err")"
 fi
 
-doc="$here/../skills/interview/context/surface.md"
+doc="$here/../skills/interview/context/surface-events.md"
 marker='<!-- wake-command: surface/watch.test.sh runs the fenced command below -->'
 n_marker=$(grep -cxF -- "$marker" "$doc" 2>/dev/null)
 cmd=$(awk -v m="$marker" '
@@ -225,7 +225,7 @@ cmd=$(awk -v m="$marker" '
 ' "$doc" 2>/dev/null)
 cmd_lines=$(printf '%s\n' "$cmd" | grep -c .)
 if [[ "$n_marker" == 1 && "$cmd_lines" == 1 ]]; then
-  ok "context/surface.md documents the wake command as one line after its marker"
+  ok "context/surface-events.md documents the wake command as one line after its marker"
 else
   bad "documented wake command: marker x${n_marker:-0}, command lines $cmd_lines"
 fi
