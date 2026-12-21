@@ -12,7 +12,7 @@ Canonical terms:
 ## Launch effort pins
 
 ```bash
-claude --model opus --effort high     # worker lane
+claude --model opus --effort medium   # worker lane
 claude --model opus --effort medium   # merge lane
 claude --model opus --effort high     # attended queue
 ```
