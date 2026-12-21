@@ -3,6 +3,13 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.9.0] - 2026-12-21
+
+### Changed
+
+- Pin `effort: high` in `placement-reviewer` agent frontmatter (measured on `claude-opus-5-5` / `2.1.353`: 9/12 vs 5/12 pass rate at `medium`).
+- Default `--effort` to `low` when unset (and `CLAUDE_CODE_EFFORT_LEVEL` is unset) in `verify-load.sh`, `remove-shims.sh`, and `cutover-check.sh`, preserving explicit `--effort` and environment overrides.
+
 ## [3.8.1] - 2026-12-21
 
 ### Changed

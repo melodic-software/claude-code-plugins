@@ -3,6 +3,12 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.6.4] - 2026-12-21
+
+### Fixed
+
+- `harness-ops`: keep `restart-consumer.sh` `resolved_effort()` returning `unset` on deterministic `--write-script` / bare ticks (no model turn) while passing the headless `--effort` default through `opts` in `print-schedule` so headless `claude -p` ticks record `effort=low` accurately (`#21381`).
+
 ## [13.6.3] - 2026-12-21
 
 ### Changed

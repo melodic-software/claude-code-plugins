@@ -3,6 +3,16 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.4.2] - 2026-12-21
+
+### Changed
+
+- Lower `phase-verifier` frontmatter effort pin from `high` to `medium` (holding
+  the `>= medium` verifier effort floor), backed by measured Opus 5.5 paired
+  verification results (Refs #21381), and document the `verification: standard`
+  rationale beside `docs/conventions/implementation.yaml` in
+  `docs/conventions/implementation.md`.
+
 ## [1.4.1] - 2026-12-20
 
 ### Changed
