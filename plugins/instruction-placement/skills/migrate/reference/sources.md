@@ -420,8 +420,6 @@ pointers; this record holds that decision and our own probe results, not the pag
   | Root `CLAUDE.md` is `@AGENTS.md`; `sub/AGENTS.md` without a shim | Read `sub/thing.txt` (Read only) | root only |
   | `@AGENTS.md` shims at root and `sub/` | Write `sub/new.txt` (Write only) | root and nested |
   | Git repository, no `CLAUDE.md`; gitignored unscoped `.claude/rules/personal.local.md` importing `@../../shared.local.md`, also gitignored | none (`--tools ""`) | `AGENTS.md`, the rule and the imported file |
-  | No `CLAUDE.md`; root `AGENTS.md` only | Session started from `sub/deep/` (`--tools ""`, measured on 2.1.353, 60/60 across `low`/`medium`/`high`) | root |
-  | Root `CLAUDE.md` is `@AGENTS.md`; no nested shim | Session started from `sub/deep/` (`--tools ""`, measured on 2.1.353, 60/60 across `low`/`medium`/`high`) | none (`@AGENTS.md` did not expand from nested subdirectories; confirms why `remove-shims.sh` runs nested canaries after removing shims) |
 
   The last row backs the `CLAUDE.local.md` alternative in `shim-droppable.md` condition A. An `@`
   import inside a rules file is not documented on the memory page, so that row is a measurement of
@@ -431,3 +429,17 @@ pointers; this record holds that decision and our own probe results, not the pag
   a load trigger for a subdirectory's `AGENTS.md` or an `@` import inside a rules file; or a new
   Claude Code release, for the import row only, which is undocumented and re-measured per release.
   `cutover-check`'s nested write probe re-measures the first `Write sub/new.txt` row on every run.
+
+### Nested-cwd root-shim expansion
+
+- **Measured**: Claude Code 2.1.353 (`claude-sonnet-5-5`), headless `claude -p --tools ""` started
+  from `sub/deep/` across `low`, `medium`, and `high` effort (20 runs/arm, 60 total per setup). With
+  no `CLAUDE.md` and only a root `AGENTS.md`, the root line loaded in 60/60 runs. With a root
+  `CLAUDE.md` containing `@AGENTS.md` and no nested shim, the probe returned `NONE` in 60/60 runs:
+  the root `@AGENTS.md` shim did not expand from nested subdirectories, confirming why
+  `remove-shims.sh` removes shims before running nested-directory canaries.
+- **Pointer**: <https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7901382785>.
+- **As of**: 2026-12-21, Claude Code 2.1.353.
+- **Recheck trigger**: a Claude Code release note changes `@` import expansion from ancestor
+  `CLAUDE.md` files or nested-subdirectory `AGENTS.md` loading, or a `remove-shims.sh` canary run
+  observes different nested-cwd behavior.
