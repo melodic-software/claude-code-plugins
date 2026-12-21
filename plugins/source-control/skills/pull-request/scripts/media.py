@@ -41,7 +41,7 @@ from pathlib import Path
 sys.path.insert(
     0, str(Path(__file__).resolve().parents[3] / "tools" / "reviewer-media" / "lib")
 )
-import media_scan  # noqa: E402
+import media_scan
 
 START = "<!-- reviewer-media:start -->"
 END = "<!-- reviewer-media:end -->"
@@ -459,9 +459,10 @@ class Forge:
     def gh(
         self, *args: str, check: bool = True, timeout: int = 120
     ) -> subprocess.CompletedProcess[str]:
+        gh_bin = shutil.which("gh") or "gh"
         try:
-            proc = subprocess.run(
-                ["gh", *args],
+            proc = subprocess.run(  # noqa: S603 -- invokes resolved gh CLI with explicit argv
+                [gh_bin, *args],
                 capture_output=True,
                 encoding="utf-8",
                 errors="replace",
@@ -723,6 +724,33 @@ def cmd_post(a: argparse.Namespace, forge: Forge) -> int:
         return _post(a, forge, media, first, staged)
 
 
+def _build_and_scan_sections(
+    a: argparse.Namespace, media: Media, hosting: Hosting, name: str, nl: str
+) -> dict[bool, str]:
+    artifact_line = artifact_line_of(
+        a.artifact_url, name, a.retention_days, hosting, media
+    )
+    sections = {
+        stale: render(media, hosting, stale, artifact_line, nl)
+        for stale in (False, True)
+    }
+    scan = media_scan.scan(
+        {
+            "section": sections[False],
+            "stale section": sections[True],
+            **media.unrendered,
+        },
+        extra=a.scan_pattern,
+    )
+    if not scan.ok:
+        found = (
+            "; ".join(f"{f['source']}: {f['kind']}" for f in scan.findings)
+            or "the scan rules did not load"
+        )
+        raise RefusalError(5, "scan", found)
+    return sections
+
+
 def _post(
     a: argparse.Namespace, forge: Forge, media: Media, first: dict, staged: Path
 ) -> int:
@@ -752,27 +780,7 @@ def _post(
     name = a.artifact_name or f"reviewer-media-{forge.pr}-{media.head}"
     body_file = staged / "body.md"
     for hosting in hostings:
-        artifact_line = artifact_line_of(
-            a.artifact_url, name, a.retention_days, hosting, media
-        )
-        sections = {
-            stale: render(media, hosting, stale, artifact_line, nl)
-            for stale in (False, True)
-        }
-        scan = media_scan.scan(
-            {
-                "section": sections[False],
-                "stale section": sections[True],
-                **media.unrendered,
-            },
-            extra=a.scan_pattern,
-        )
-        if not scan.ok:
-            found = (
-                "; ".join(f"{f['source']}: {f['kind']}" for f in scan.findings)
-                or "the scan rules did not load"
-            )
-            raise RefusalError(5, "scan", found)
+        sections = _build_and_scan_sections(a, media, hosting, name, nl)
         seen = {e["id"] for e in forge.edits()[1]}
         now = forge.read()
         parts = split(now["body"])
