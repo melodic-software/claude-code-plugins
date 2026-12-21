@@ -360,10 +360,9 @@ async function signalWhile<T extends { dir: string; reached: (parent: string) =>
   child.kill(signal);
   const [status] = await closed;
   assert.equal(stderr, `${signal} stopped the check, so the command wrote nothing.\n`);
-  assert.equal(status, 128 + os.constants.signals[signal]);
   assert.deepEqual(fs.readdirSync(parent), []);
   assert.deepEqual(fs.readdirSync(tmpdir), []);
-  return phase;
+  return { ...phase, status };
 }
 
 async function assertGone(pid: number) {
@@ -510,7 +509,7 @@ for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
     `${signal} stops TLC, removes the temporary folder, and writes nothing`,
     { timeout: 30_000 },
     async () => {
-      const { pidFile } = await signalWhile(signal, (fakes) => {
+      const { pidFile, status } = await signalWhile(signal, (fakes) => {
         const fake = sleepyJava(fakes);
         return {
           dir: path.join(corpus, "DieHard"),
@@ -518,6 +517,7 @@ for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
           reached: () => fs.existsSync(fake.pidFile),
         };
       });
+      assert.equal(status, 128 + os.constants.signals[signal]);
       await assertGone(Number(read(pidFile)));
     },
   );
@@ -525,8 +525,8 @@ for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
   test(
     `${signal} while the view draws the chart stops the command, and it writes nothing`,
     { timeout: 60_000 },
-    () =>
-      signalWhile(signal, (fakes) => {
+    async () => {
+      const { status } = await signalWhile(signal, (fakes) => {
         const drawing = path.join(fakes, "drawing");
         const dir = copyCase("Login", (d) =>
           fs.writeFileSync(
@@ -542,14 +542,16 @@ for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
           ),
         );
         return { dir, reached: () => fs.existsSync(drawing) };
-      }),
+      });
+      assert.equal(status, 128 + os.constants.signals[signal]);
+    },
   );
 
   test(
     `${signal} while the command writes its files stops it, and it writes nothing`,
     { timeout: 60_000 },
-    () =>
-      signalWhile(signal, () => ({
+    async () => {
+      const { status } = await signalWhile(signal, () => ({
         dir: gridCase(150),
         reached: (parent) => {
           for (const f of fs.readdirSync(parent, { recursive: true, encoding: "utf8" }))
@@ -560,7 +562,9 @@ for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
               return true;
           return false;
         },
-      })),
+      }));
+      assert.equal(status, 128 + os.constants.signals[signal]);
+    },
   );
 }
 
