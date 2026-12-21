@@ -469,11 +469,20 @@ test("formatCliError appends detail once when absent from message and avoids dup
   );
 
   const withSeparateDetail = Object.assign(new Error("POST /repos/o/r/pulls failed"), {
-    detail: "status=502 bad gateway",
+    detail: "status=502\nbad gateway",
   });
   assert.equal(
     formatCliError(withSeparateDetail),
     "::error::POST /repos/o/r/pulls failed [status=502 bad gateway]",
+  );
+
+  const withMultilineDupDetail = Object.assign(
+    new Error("POST /repos/o/r/pulls failed\nstatus=422\nvalidation failed"),
+    { detail: "status=422\nvalidation failed" },
+  );
+  assert.equal(
+    formatCliError(withMultilineDupDetail),
+    "::error::POST /repos/o/r/pulls failed status=422 validation failed",
   );
 
   assert.equal(formatCliError(new Error("line 1\nline 2")), "::error::line 1 line 2");

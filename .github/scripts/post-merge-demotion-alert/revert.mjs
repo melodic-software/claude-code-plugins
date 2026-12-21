@@ -353,8 +353,8 @@ async function runEscalate(env) {
 
 export function formatCliError(error) {
   const msg = String(error?.message ?? error).replace(/[\r\n]+/g, " ");
-  const detail = typeof error?.detail === "string" ? error.detail : "";
-  const suffix = detail && msg.includes(detail) ? "" : detailSuffix(error);
+  const detail = typeof error?.detail === "string" ? error.detail.replace(/[\r\n]+/g, " ") : "";
+  const suffix = detail && !msg.includes(detail) ? detailSuffix({ detail }) : "";
   return `::error::${msg}${suffix}`;
 }
 
