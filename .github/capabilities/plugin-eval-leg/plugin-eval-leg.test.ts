@@ -1,10 +1,12 @@
-// test-scope: .github/capabilities/plugin-eval-leg/shared.ts .github/capabilities/plugin-eval-leg/resolve-options.ts .github/capabilities/plugin-eval-leg/check-subscription-guard.ts .github/capabilities/plugin-eval-leg/check-trusted-dispatcher.ts .github/capabilities/plugin-eval-leg/apply-edit.ts .github/capabilities/plugin-eval-leg/resolve-plugin-tools.ts .github/capabilities/plugin-eval-leg/plan-finalization.ts .github/capabilities/plugin-eval-leg/prepare-telemetry.ts .github/capabilities/plugin-eval-leg/report-credential-stop.ts .github/workflows/pr-run-plugin-evals-leg.yml .github/workflows/_measure-skill-edit-pass.yml
+// test-scope: .github/scripts/lib/step-runtime.mjs .github/capabilities/plugin-eval-leg/shared.ts .github/capabilities/plugin-eval-leg/resolve-options.ts .github/capabilities/plugin-eval-leg/check-subscription-guard.ts .github/capabilities/plugin-eval-leg/check-trusted-dispatcher.ts .github/capabilities/plugin-eval-leg/apply-edit.ts .github/capabilities/plugin-eval-leg/resolve-plugin-tools.ts .github/capabilities/plugin-eval-leg/plan-finalization.ts .github/capabilities/plugin-eval-leg/prepare-telemetry.ts .github/capabilities/plugin-eval-leg/report-credential-stop.ts .github/workflows/pr-run-plugin-evals-leg.yml .github/workflows/_measure-skill-edit-pass.yml
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { applyVerifiedEdit } from "./apply-edit.ts";
 import { evaluateSubscriptionGuard } from "./check-subscription-guard.ts";
@@ -173,6 +175,30 @@ test("evaluateSubscriptionGuard refuses off-default refs and wildcard-only or em
     });
     assert.ok(!res.ok, JSON.stringify(badCase));
     assert.match(res.message ?? "", /^::error::/u);
+  }
+});
+
+test("check-subscription-guard CLI fails closed when invoked directly or through a symlink", () => {
+  const scriptPath = fileURLToPath(new URL("./check-subscription-guard.ts", import.meta.url));
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "sub-guard-cli-"));
+  try {
+    const symlinkPath = path.join(work, "check-subscription-guard-link.ts");
+    fs.symlinkSync(scriptPath, symlinkPath);
+    for (const entry of [scriptPath, symlinkPath]) {
+      const res = spawnSync(process.execPath, [entry], {
+        encoding: "utf8",
+        env: {
+          PATH: process.env.PATH,
+          REF: "refs/heads/feat/branch",
+          DEFAULT_BRANCH: "main",
+          CASES: "c1",
+        },
+      });
+      assert.equal(res.status, 1, entry);
+      assert.match(res.stdout, /^::error::/u, entry);
+    }
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
   }
 });
 

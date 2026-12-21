@@ -144,19 +144,40 @@ test("a gate with no lane reads no block and writes no lane outputs", async () =
 
 const workflow = (file) => parse(readFileSync(path.join(WORKFLOWS, file), "utf8"));
 
-const LANE_PATHS = [".github/automation-lanes.json", ".github/scripts/lib/lane-config.mjs", ".github/scripts/lib/step-runtime.mjs", ".github/scripts/lib/github-client.mjs", ".github/scripts/lib/github-request-core.mjs"];
+const KILL_SWITCH_PATHS = [".github/scripts/lib/github-request-core.mjs", ".github/scripts/lib/retry-core.mjs"];
+const LANE_PATHS = [".github/automation-lanes.json", ".github/scripts/lib/lane-config.mjs", ".github/scripts/lib/step-runtime.mjs", ".github/scripts/lib/github-client.mjs", ...KILL_SWITCH_PATHS];
 const REST_CLIENT_PATHS = [".github/scripts/lib/github-rest.mjs", ".github/actions/log-api-budget/rate-guard.mjs"];
 
-function assertSparseCheckoutForLane({ file, id, steps, at, expanded }) {
+function sparseCheckoutEntries(steps, at) {
   const before = steps.slice(0, at);
   const sparse = before.find((step) => /actions\/checkout@/.test(step.uses ?? ""))?.with?.["sparse-checkout"];
-  if (sparse === undefined) return;
-  const entries = sparse.split("\n").map((entry) => entry.trim().replace(/^\//, "")).filter(Boolean);
+  if (sparse === undefined) return null;
+  return sparse.split("\n").map((entry) => entry.trim().replace(/^\//, "")).filter(Boolean);
+}
+
+function assertSparseCheckoutForLane({ file, id, steps, at, expanded }) {
+  const entries = sparseCheckoutEntries(steps, at);
+  if (entries === null) return;
   const reads = expanded["done-job"] || CONFIG.lanes[expanded.lane]?.["max-open"] !== undefined;
   for (const needed of [...LANE_PATHS, ...(reads ? REST_CLIENT_PATHS : [])]) {
     assert.ok(entries.some((entry) => needed.startsWith(entry)), `${file} ${id}: its sparse checkout lists ${needed}`);
   }
 }
+
+test("every sparse-checkout job that calls actions/check-kill-switch checks out its request-core helpers", () => {
+  for (const file of readdirSync(WORKFLOWS).filter((name) => name.endsWith(".yml"))) {
+    for (const [id, job] of Object.entries(workflow(file).jobs ?? {})) {
+      const steps = job.steps ?? [];
+      const at = steps.findIndex((step) => /actions\/check-kill-switch$/.test(step.uses ?? ""));
+      if (at === -1) continue;
+      const entries = sparseCheckoutEntries(steps, at);
+      if (entries === null) continue;
+      for (const needed of KILL_SWITCH_PATHS) {
+        assert.ok(entries.some((entry) => needed.startsWith(entry)), `${file} ${id}: its sparse checkout lists ${needed}`);
+      }
+    }
+  }
+});
 
 test("every job whose gate reads a lane block checks out what it reads", () => {
   const gates = {};

@@ -90,8 +90,8 @@ export async function checkBudget({ token, api, share, projection = null, now = 
   if (!token) {
     return { stop: false, line: `::warning title=${title}::no token to read the GITHUB_TOKEN budget; the lane proceeds` };
   }
+  const { GITHUB_API_URL, githubHeaders } = await import("../../scripts/lib/github-request-core.mjs");
   try {
-    const { GITHUB_API_URL, githubHeaders } = await import("../../scripts/lib/github-request-core.mjs");
     const response = await fetchImpl(`${api ?? GITHUB_API_URL}/rate_limit`, {
       headers: githubHeaders(token),
       signal: AbortSignal.timeout(READ_TIMEOUT_MS),

@@ -1,9 +1,14 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
-import { pathToFileURL } from "node:url";
 
-import { appendSummary, runScript, setOutputs } from "../../scripts/lib/step-runtime.mjs";
+import {
+  appendSummary,
+  isMainModule,
+  parseKeyValueLines,
+  runScript,
+  setOutputs,
+} from "../../scripts/lib/step-runtime.mjs";
 
 export interface PlanTestLanesOptions {
   readonly diffBase?: string | undefined;
@@ -28,17 +33,6 @@ export function extractUnmapped(planText: string): string {
     }
   }
   return "0";
-}
-
-function parsePlanOutputs(planText: string): Record<string, string> {
-  const entries: Record<string, string> = {};
-  for (const line of planText.split(/\r?\n/u)) {
-    const idx = line.indexOf("=");
-    if (idx > 0) {
-      entries[line.slice(0, idx)] = line.slice(idx + 1);
-    }
-  }
-  return entries;
 }
 
 export function planTestLanes(options: PlanTestLanesOptions): PlanTestLanesResult {
@@ -66,7 +60,7 @@ export function planTestLanes(options: PlanTestLanesOptions): PlanTestLanesResul
   }
 
   writeFileSync(planPath, res.stdout);
-  setOutputs(parsePlanOutputs(res.stdout), githubOutput);
+  setOutputs(parseKeyValueLines(res.stdout), githubOutput);
 
   const unmapped = extractUnmapped(res.stdout);
   if (unmapped !== "0") {
@@ -94,6 +88,6 @@ export function main(): number {
   return result.ok ? 0 : 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainModule(import.meta.url)) {
   process.exit(main());
 }

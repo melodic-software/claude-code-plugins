@@ -1,9 +1,12 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import process from "node:process";
-import { pathToFileURL } from "node:url";
 
-import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
+import {
+  isMainModule,
+  parseKeyValueLines,
+  setOutputs,
+} from "../../scripts/lib/step-runtime.mjs";
 import {
   type EvalLegVerdict,
   VERDICT_FILE_NAME,
@@ -55,17 +58,12 @@ export function buildResultsList(
 }
 
 function parseVerdictText(text: string, suites: string): EvalLegVerdict {
-  const fields = new Map<string, string>();
-  for (const line of text.split(/\r?\n/u)) {
-    const idx = line.indexOf("=");
-    if (idx <= 0) continue;
-    fields.set(line.slice(0, idx), line.slice(idx + 1));
-  }
+  const fields = parseKeyValueLines(text);
   return {
-    handoff: fields.get("handoff") === "true",
-    handoffReason: fields.get("handoff-reason") ?? "",
-    laneClass: fields.get("lane-class") ?? "",
-    outcome: fields.get("outcome") ?? "failure",
+    handoff: fields.handoff === "true",
+    handoffReason: fields["handoff-reason"] ?? "",
+    laneClass: fields["lane-class"] ?? "",
+    outcome: fields.outcome ?? "failure",
     suites,
   };
 }
@@ -112,20 +110,16 @@ export function runJudgeLeg(
   }
   const outputBlock = `${verdictText}\n`;
   if (env.GITHUB_OUTPUT) {
-    const entries: Record<string, string> = {};
-    for (const line of verdictText.split(/\r?\n/u)) {
-      const idx = line.indexOf("=");
-      if (idx > 0) {
-        entries[line.slice(0, idx)] = line.slice(idx + 1);
-      }
-    }
-    entries["leg-result"] = env.LEG_RESULT ?? "";
+    const entries = {
+      ...parseKeyValueLines(verdictText),
+      "leg-result": env.LEG_RESULT ?? "",
+    };
     setOutputs(entries, env.GITHUB_OUTPUT);
   }
   return { exitCode: 0, stdout: outputBlock, verdict };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainModule(import.meta.url)) {
   const result = runJudgeLeg();
   if (result.stdout) {
     process.stdout.write(result.stdout);

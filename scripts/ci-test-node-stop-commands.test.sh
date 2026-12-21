@@ -94,7 +94,7 @@ for (const [label, text, lane] of [
   }
 }
 if (!toolchainsText.includes('browser_downloaded: "true"')) {
-  errors.push("install-leg-toolchains.ts does not write browser_downloaded=true");
+  errors.push('install-leg-toolchains.ts does not set browser_downloaded: "true" via setOutputs');
 }
 if (!bashText.includes("if: steps.leg_flags.outputs.needs_playwright == 'true'")) {
   errors.push("test-bash restore does not gate on steps.leg_flags.outputs.needs_playwright == 'true'");

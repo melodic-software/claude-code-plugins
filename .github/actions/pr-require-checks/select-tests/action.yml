@@ -108,7 +108,7 @@ runs:
   - name: Name the Playwright browser cache key
     id: playwright_key
     env:
-      KEY: playwright-${{ runner.os }}-only-shell-chromium-${{ hashFiles('package-lock.json') }}
+      KEY: playwright-${{ runner.os }}-only-shell-chromium-${{ hashFiles('package-lock.json', 'lib/media-render/requirements.txt') }}
     shell: bash
     run: echo "key=$KEY" >> "$GITHUB_OUTPUT"
   - name: Read the base commit's queue-hold rules

@@ -1,6 +1,6 @@
 import process from "node:process";
-import { pathToFileURL } from "node:url";
 
+import { isMainModule } from "../../scripts/lib/step-runtime.mjs";
 import { hasEffectiveCaseFilter } from "./shared.ts";
 
 export interface KeyStopEnv {
@@ -91,7 +91,7 @@ export function evaluateSubscriptionStop(
   };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainModule(import.meta.url)) {
   const subcommand = process.argv[2];
   if (subcommand === "key") {
     const result = evaluateKeyStop(process.env);

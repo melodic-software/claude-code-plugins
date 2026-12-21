@@ -362,7 +362,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     .then(() => fn(process.env))
     .catch((error) => {
       const msg = String(error.message ?? error).replace(/[\r\n]+/g, " ");
-      console.log(`::error::${msg}${detailSuffix(error)}`);
+      const detail = typeof error?.detail === "string" ? error.detail : "";
+      const suffix = detail && msg.includes(detail) ? "" : detailSuffix(error);
+      console.log(`::error::${msg}${suffix}`);
       process.exitCode = 1;
     });
 }

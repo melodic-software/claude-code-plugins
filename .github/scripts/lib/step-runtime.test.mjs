@@ -1,10 +1,17 @@
 import assert from "node:assert/strict";
-import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 
 import { tempDir } from "./github-test-helpers.mjs";
-import { appendSummary, runScript, setOutputs } from "./step-runtime.mjs";
+import {
+  appendSummary,
+  isMainModule,
+  parseKeyValueLines,
+  runScript,
+  setOutputs,
+} from "./step-runtime.mjs";
 
 function parseGithubOutputs(raw) {
   const result = {};
@@ -143,6 +150,66 @@ test("runScript executes bash scripts with arguments, captures streams, and repo
     const failed = runScript(failScript);
     assert.equal(failed.status, 7);
     assert.equal(failed.stderr, "boom\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("setOutputs and appendSummary honor explicit undefined without falling back to process.env", () => {
+  const dir = tempDir("step-runtime-explicit-undef-");
+  const prevOut = process.env.GITHUB_OUTPUT;
+  const prevSum = process.env.GITHUB_STEP_SUMMARY;
+  try {
+    const outFile = path.join(dir, "output");
+    const sumFile = path.join(dir, "summary.md");
+    writeFileSync(outFile, "");
+    writeFileSync(sumFile, "");
+    process.env.GITHUB_OUTPUT = outFile;
+    process.env.GITHUB_STEP_SUMMARY = sumFile;
+
+    assert.equal(setOutputs({ leaked: "no" }, undefined), "leaked=no\n");
+    appendSummary("must not leak", undefined);
+    assert.equal(readFileSync(outFile, "utf8"), "");
+    assert.equal(readFileSync(sumFile, "utf8"), "");
+
+    assert.equal(setOutputs({ written: "yes" }), "written=yes\n");
+    appendSummary("written");
+    assert.equal(readFileSync(outFile, "utf8"), "written=yes\n");
+    assert.equal(readFileSync(sumFile, "utf8"), "written\n");
+  } finally {
+    if (prevOut === undefined) delete process.env.GITHUB_OUTPUT;
+    else process.env.GITHUB_OUTPUT = prevOut;
+    if (prevSum === undefined) delete process.env.GITHUB_STEP_SUMMARY;
+    else process.env.GITHUB_STEP_SUMMARY = prevSum;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("parseKeyValueLines parses KEY=VALUE lines and ignores empty or malformed lines", () => {
+  assert.deepEqual(
+    parseKeyValueLines("alpha=1\r\nbeta=two=three\n=missing-key\nno-equals\n\ngamma=\n"),
+    { alpha: "1", beta: "two=three", gamma: "" },
+  );
+  assert.deepEqual(parseKeyValueLines(""), {});
+  assert.deepEqual(parseKeyValueLines(undefined), {});
+});
+
+test("isMainModule matches direct paths and symlinks, and rejects other files or missing argv1", () => {
+  const dir = tempDir("step-runtime-main-");
+  try {
+    const target = path.join(dir, "entry.mjs");
+    const link = path.join(dir, "entry-link.mjs");
+    const other = path.join(dir, "other.mjs");
+    writeFileSync(target, "");
+    writeFileSync(other, "");
+    symlinkSync(target, link);
+
+    const metaUrl = pathToFileURL(target).href;
+    assert.equal(isMainModule(metaUrl, target), true);
+    assert.equal(isMainModule(metaUrl, link), true);
+    assert.equal(isMainModule(metaUrl, other), false);
+    assert.equal(isMainModule(metaUrl, ""), false);
+    assert.equal(isMainModule(metaUrl, undefined), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
