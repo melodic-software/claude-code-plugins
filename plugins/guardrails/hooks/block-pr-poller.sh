@@ -32,7 +32,7 @@ prp::init_events() {
   PRP_EVENTS="$GH_PR_EVENT_TYPES"
   local listen_cmd="gh event listen --resource <pull request URL> --event $PRP_EVENTS"
   PRP_EVENTS_HINT="wait with \`since=\$(date -u +%Y-%m-%dT%H:%M:%S); while ev=\$($listen_cmd); do [[ -n \"\$ev\" ]] || break; jq -e --arg since \"\$since\" '(.time // \$since) >= \$since' <<<\"\$ev\" >/dev/null && { printf '%s\\n' \"\$ev\"; break; }; done\` (an event older than the listener can arrive first, so skip events whose \`time\` is before it started) and read the checks, labels and review threads after each event; pass the same \`--event\` list on every wait: each different event set opens another subscription, and each account has a limited number"
-  PRP_NO_PREVIEW_HINT="If \`gh event listen\` fails with \"not enabled for this account\" (it needs the GitHub Event Streams preview), run \`gh run watch <run-id> -i $PRP_MIN_INTERVAL --exit-status\` in the background instead and read the checks, labels and review threads once when it ends."
+  PRP_NO_PREVIEW_HINT="If \`gh event listen\` fails with \"not enabled for this account\" (it needs the GitHub Event Streams preview), use \`monitor-poll.sh --until-settled --no-events\` (or for a single non-PR run, \`gh run watch <run-id> --compact --exit-status -i $PRP_MIN_INTERVAL >/dev/null\` followed by \`gh run view <run-id> --json conclusion,jobs\`)."
   PRP_MONITOR_HINT="Watch a pull request with /source-control:pull-request monitor (it reports checks, review threads and the pr-verify verdict, and waits on one fixed event set). Without that skill, $PRP_EVENTS_HINT. $PRP_NO_PREVIEW_HINT"
 }
 
@@ -187,7 +187,7 @@ if [[ "$INPUT" == *gh* && "$INPUT" == *watch* ]]; then
   fi
   if [[ "$PRP_WATCH_HIT" == run ]]; then
     prp::init_events
-    echo "BLOCKED: \`gh run watch\` re-reads the run every 3 seconds unless \`-i\` (\`--interval\`) sets $PRP_MIN_INTERVAL or more, which spends the GitHub API budget. To wait on one run, pass \`-i $PRP_MIN_INTERVAL\` or longer and run it in the background. To wait on a pull request's checks, use /source-control:pull-request monitor, or $PRP_EVENTS_HINT." >&2
+    echo "BLOCKED: \`gh run watch\` re-reads the run every 3 seconds unless \`-i\` (\`--interval\`) sets $PRP_MIN_INTERVAL or more, which spends the GitHub API budget (and unredirected output dumps ANSI job-tree redraws into context). To wait on one non-PR run, run \`gh run watch <run-id> --compact --exit-status -i $PRP_MIN_INTERVAL >/dev/null\` in the background and read \`gh run view <run-id> --json conclusion,jobs\` when it ends. To wait on a pull request's checks, use /source-control:pull-request monitor, \`monitor-poll.sh --until-settled --no-events\`, or $PRP_EVENTS_HINT." >&2
     exit 2
   fi
 fi

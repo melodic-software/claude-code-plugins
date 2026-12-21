@@ -103,13 +103,14 @@ context rollover, so the helper refuses a round recorded without them. It report
 that arms the round being recorded, and the snapshot carries the verdict over the rounds recorded
 so far under `advisory_fix_rounds` for the next worker.
 
-`<advisory-fix-round-cap>` sets the round ceiling deliberately high: it is not a normal
-operational limit meant to halt legitimate fix work, but a safety backstop that only trips a
-genuinely stuck or looping worker, one that keeps recording rounds without making real progress.
+`<advisory-fix-round-cap>` bounds advisory-only fix rounds (default `3`, aligned with
+`pr-pipeline.yaml` `loop.review-rounds: 3`) so a PR converges cleanly rather than chasing endless
+cosmetic rounds: fix valid round-1 cosmetic nits cleanly, then converge on round 2+ per the
+repository's triage rubric rather than pushing standalone advisory-only commits.
 The helper refuses a round beyond that ceiling; from then on report new advisory findings and
 wait for the user, after verifying actual thread content per `safety.md`'s Verify Before
 Escalating Non-Convergence section. Clear blocking defects, meaning failing checks, `P0`, `P1`,
-and regressions, are never capped. The snapshot surfaces the counter as `advisory_fix_rounds` and
+`[error]`, and regressions, are never capped. The snapshot surfaces the counter as `advisory_fix_rounds` and
 adds a material finding when the cap is reached.
 
 ## Bot-Authored PRs: Dependency Bump Vs. Reviewed Content Return

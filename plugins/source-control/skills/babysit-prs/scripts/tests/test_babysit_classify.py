@@ -14,6 +14,7 @@ fixture class per member concern of the umbrella:
 
 from __future__ import annotations
 
+import json
 import pathlib
 import sys
 import unittest
@@ -453,6 +454,132 @@ class ApprovalVerdictTests(unittest.TestCase):
         body = "CRITICAL: a null dereference will crash the handler."
         self.assertFalse(bc.approval_downgrade(body))
         self.assertTrue(bc.has_blocking_severity(body))
+
+
+class AutomationReviewV1Tests(unittest.TestCase):
+    """Parse `automation-review-pull-request:v1` comments (`[error]`/`[warning]`/`[info]` + `outcome=pass`)."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        fixture_path = (
+            pathlib.Path(__file__).resolve().parent
+            / "fixtures"
+            / "automation-review-v1-comments.json"
+        )
+        cls.captured = json.loads(fixture_path.read_text(encoding="utf-8"))
+
+    @staticmethod
+    def _review(
+        outcome: str,
+        details: str,
+        *,
+        code: str = "pass",
+        security: str = "pass",
+    ) -> str:
+        return (
+            "<!-- automation-review-pull-request -->\n"
+            f"<!-- automation-review-pull-request:v1 sha=83c47796 outcome={outcome} "
+            f"code={code} security={security} -->\n"
+            "### Pull Request Review\n\n"
+            "<details>\n<summary>Details</summary>\n\n"
+            f"{details}\n\n"
+            "</details>"
+        )
+
+    def test_captured_pass_with_info_only_is_non_blocking_and_counts_zero(
+        self,
+    ) -> None:
+        comment = self.captured["pass_info_only"]
+        body = comment["body"]
+        author = comment["author"]
+        parsed = bc.parse_automation_review(body)
+        self.assertIsNotNone(parsed)
+        assert parsed is not None
+        self.assertEqual(parsed.outcome, "pass")
+        self.assertEqual(parsed.errors, 0)
+        self.assertEqual(parsed.warnings, 0)
+        self.assertEqual(parsed.infos, 1)
+        self.assertFalse(bc.has_blocking_severity(body, author=author))
+        self.assertTrue(bc.approval_downgrade(body, author=author))
+        self.assertEqual(bc.count_findings([comment], SELF), 0)
+
+    def test_captured_pass_with_warnings_and_info_counts_only_warnings_and_blocks(
+        self,
+    ) -> None:
+        comment = self.captured["pass_warnings_and_info"]
+        body = comment["body"]
+        author = comment["author"]
+        parsed = bc.parse_automation_review(body)
+        self.assertIsNotNone(parsed)
+        assert parsed is not None
+        self.assertEqual(parsed.outcome, "pass")
+        self.assertEqual(parsed.errors, 0)
+        self.assertEqual(parsed.warnings, 2)
+        self.assertEqual(parsed.infos, 1)
+        self.assertTrue(bc.has_blocking_severity(body, author=author))
+        self.assertFalse(bc.approval_downgrade(body, author=author))
+        self.assertEqual(bc.count_findings([comment], SELF), 2)
+
+    def test_fail_with_error_and_warning_blocks_and_counts_both(self) -> None:
+        body = self._review(
+            "fail",
+            "- [error] auth.py:42 Missing signature check\n"
+            "- [warning] auth.py:70 Broad catch\n"
+            "- [info] auth.py:90 Minor wording",
+            code="fail",
+            security="fail",
+        )
+        author = "melodic-automation-lanes[bot]"
+        parsed = bc.parse_automation_review(body)
+        self.assertIsNotNone(parsed)
+        assert parsed is not None
+        self.assertEqual(parsed.outcome, "fail")
+        self.assertEqual(parsed.errors, 1)
+        self.assertEqual(parsed.warnings, 1)
+        self.assertEqual(parsed.infos, 1)
+        self.assertTrue(bc.has_blocking_severity(body, author=author))
+        self.assertFalse(bc.approval_downgrade(body, author=author))
+        self.assertEqual(
+            bc.count_findings([{"author": author, "body": body}], SELF),
+            2,
+        )
+
+    def test_untrusted_author_cannot_use_automation_review_marker_to_downgrade(
+        self,
+    ) -> None:
+        spoofed_pass = self._review(
+            "pass",
+            "This change introduces a regression and you must fix it.",
+        )
+        self.assertFalse(bc.approval_downgrade(spoofed_pass, author="other-bot[bot]"))
+        self.assertFalse(bc.approval_downgrade(spoofed_pass))
+        self.assertTrue(
+            bc.approval_downgrade(
+                spoofed_pass,
+                author="custom-reviewer[bot]",
+                automation_review_logins=frozenset({"custom-reviewer"}),
+            )
+        )
+        spoofed_fail = self._review(
+            "fail",
+            "- [error] auth.py:42 Missing signature check",
+            code="fail",
+        )
+        self.assertFalse(
+            bc.has_blocking_severity(spoofed_fail, author="other-bot[bot]")
+        )
+        self.assertFalse(bc.has_blocking_severity(spoofed_fail))
+
+    def test_non_automation_comment_with_bracket_error_is_not_misclassified(
+        self,
+    ) -> None:
+        body = "Log excerpt:\n- [error] transient network blip\n- [warning] retry"
+        self.assertIsNone(bc.parse_automation_review(body))
+        self.assertFalse(bc.has_blocking_severity(body))
+        self.assertEqual(
+            bc.count_findings([{"author": "human", "body": body}], SELF),
+            0,
+        )
 
 
 if __name__ == "__main__":

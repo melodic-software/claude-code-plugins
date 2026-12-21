@@ -137,7 +137,7 @@ Configuration selects targets and thresholds; it never widens tier authority or 
 | `babysit_skip_downgrade_logins` | `${user_config.babysit_skip_downgrade_logins}` | `--skip-downgrade-logins` | dormant |
 | `babysit_max_quiet_recheck_seconds` | `${user_config.babysit_max_quiet_recheck_seconds}` | `--max-quiet-recheck-seconds` | `14400` |
 | `babysit_stuck_check_age_seconds` | `${user_config.babysit_stuck_check_age_seconds}` | `--stuck-check-age-seconds` | `1800` |
-| `babysit_advisory_fix_round_cap` | `${user_config.babysit_advisory_fix_round_cap}` | `--fix-round-cap` | `100` |
+| `babysit_advisory_fix_round_cap` | `${user_config.babysit_advisory_fix_round_cap}` | `--fix-round-cap` | `3` |
 | `babysit_worker_concurrency_cap` | `${user_config.babysit_worker_concurrency_cap}` | prose only | `10` |
 | `babysit_worktree_root` | `${user_config.babysit_worktree_root}` | `--root` | `${CLAUDE_PLUGIN_DATA}/worktrees` |
 | state dir (fixed) | `${CLAUDE_PLUGIN_DATA}/state/babysit-prs` | `--state-dir` | n/a |

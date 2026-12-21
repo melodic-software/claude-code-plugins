@@ -12,12 +12,16 @@ instead of this runbook.
    repo). On exit 3 either reclaim a provably dead holder with `--steal-stale` or skip; treat a
    token-mismatch heartbeat as lost ownership ([orchestration.md](orchestration.md)).
 
-2. In queue mode only, while holding the queue lease, prune unleased clean merged/closed worktrees
-   and reap expired worker leases:
+2. In queue mode only, while holding the queue lease, prune unleased clean merged/closed worktrees,
+   reap expired worker leases, and prune terminal (merged/closed) GitHub event subscriptions so
+   24-hour subscription slots do not accumulate across sessions:
    `python "<skill-dir>/scripts/prune_babysit_worktrees.py"
-   --apply --root <worktree-root> --state-dir <state-dir>` and
+   --apply --root <worktree-root> --state-dir <state-dir>`,
    `python "<skill-dir>/scripts/manage_babysit_lease.py" reap
-   --apply --state-dir <state-dir>`.
+   --apply --state-dir <state-dir>`, and
+   delete each subscription ID printed by
+   `bash "<plugin-root>/skills/pull-request/scripts/terminal-pr-subscriptions.sh"`
+   with `gh event subscription delete <id>`.
 
 3. Run the snapshot with the tier's scope:
    `python "<skill-dir>/scripts/pr_queue_snapshot.py" --queue

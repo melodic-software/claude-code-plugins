@@ -325,8 +325,8 @@
     "babysit_advisory_fix_round_cap": {
       "type": "number",
       "title": "Babysit advisory fix-round cap",
-      "description": "Per-PR cap on advisory-only fix rounds; never caps blocking defects. Default 100.",
-      "default": 100
+      "description": "Per-PR cap on advisory-only fix rounds; never caps blocking defects. Default 3.",
+      "default": 3
     },
     "babysit_worker_concurrency_cap": {
       "type": "number",

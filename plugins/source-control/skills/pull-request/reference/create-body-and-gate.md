@@ -85,7 +85,9 @@ Track which file, layer or level supplied the effective value. The §2.4.2 gate 
 - `Risk` (only when it has content): a sentence or two on what the change reaches (callers, data, environments) and how it is undone. State no door or risk tier: `/review:merge-risk` rates the change.
 - `Verification` (required): up to three bullets, one per command or check you ran, with what it printed or returned.
 
-Keep each section to plain statements. Leave out commit hashes and file-by-file listings; the diff shows them.
+Keep each section to plain statements. Leave out commit hashes; omit file-by-file listings unless
+the repository's own convention (for example, `docs/conventions/source-control.md` or `REVIEW.md`)
+requires listing all changed files in the PR body.
 Link longer evidence rather than pasting it: a benchmark log, a review report or a test run's output gets a link from the section it backs. Give no lane-by-lane history of review or CI runs and what each decided.
 
 ```bash
@@ -202,8 +204,8 @@ in another repository`, whatever their number. Scrub the bullets as the criteria
 delivers and the condition that closes the issue, with no closing keyword before an issue
 number (`#N closes when the export ships`, never `Closes #N when`). Read the issue before choosing
 that one-line form. The `Summary` (or the first scaffold section)
-names the part this PR delivers, which is what the pr-verify lane judges a `Refs:` pull request
-by; the section is for reviewers, and pr-verify does not require it
+names the part this PR delivers, which is what the review/spec-verify lane judges a `Refs:` pull
+request by; the section is for reviewers
 ([`docs/conventions/pr-pipeline/README.md` § Verifier verdict](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/conventions/pr-pipeline/README.md#verifier-verdict)).
 
 **Glossary candidates on an unattended run.** An unattended change (the runs §2.4.3's "An
@@ -289,7 +291,7 @@ A PR that references an issue without closing it carries `Refs: #N` (or `Relates
 
 ### 2.4.2 Pre-create gate
 
-Before creating the PR, run two independent checks against the body file `$BODY_FILE`: the closing-keyword check and the required-section check (generic: it reads `pr_body_required_sections`, never a hardcoded section list). Both must pass.
+Before creating the PR, run two independent checks against the body file `$BODY_FILE`: the closing-keyword check and the required-section check (generic: it reads `pr_body_required_sections`, never a hardcoded section list). Both must pass. When the repository ships `scripts/check-pr-contract-local.sh`, also run it against `$BODY_FILE` to check the repository's full local PR contract (title, linkage, required sections, and changed-files list coverage) before calling `gh pr create`.
 
 A PR create or edit command issued **outside** this skill meets the plugin's `pr-body-linkage-gate` PreToolUse hook instead, where the repository wires in its own contract check (a workflow that `uses:` the `pr-require-checks/check-contract` composite step, or the `pr-require-checks/report-ci-status` composite that runs it). The hook blocks only a statically-readable body carrying a negated closing reference, since CI reports a missing closing line or section as advisory; [`../../../hooks/pr-body-linkage-gate.sh`](../../../hooks/pr-body-linkage-gate.sh) has its scope guard and coverage limits. On this skill's path its gate runs first, and the hook still blocks a drafted body carrying a negated closer.
 

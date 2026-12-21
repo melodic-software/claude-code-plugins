@@ -40,13 +40,31 @@ if [[ "$1 $2" == "event listen" ]]; then
   [[ -f "$f" ]] || { echo 'event streams are not enabled for this account' >&2 && exit 1; }
   while IFS= read -r step; do
     case "$step" in
-    ATTACH) cat "$EV_BANNER" >&2 ;;
-    EVENT) cat "$EV_EVENT" ;;
-    LIMIT) cat "$EV_LIMIT" >&2 ;;
-    EXIT*) exit "${step#EXIT }" ;;
-    HANG) exec "$REAL_SLEEP" 30 ;;
+      ATTACH) cat "$EV_BANNER" >&2 ;;
+      EVENT) cat "$EV_EVENT" ;;
+      LIMIT) cat "$EV_LIMIT" >&2 ;;
+      LIMIT422) echo 'HTTP 422: Subscription limit exceeded' >&2 ;;
+      ERR422) echo 'HTTP 422: Validation Failed' >&2 ;;
+      EXIT*) exit "${step#EXIT }" ;;
+      HANG) exec "$REAL_SLEEP" 30 ;;
+      *) ;;
     esac
   done <"$f"
+  exit 0
+fi
+if [[ "$1 $2 $3" == "event subscription list" ]]; then
+  if [[ -n "${STUB_SUBS_LIST:-}" ]]; then
+    printf '%s\n' "$STUB_SUBS_LIST"
+    exit 0
+  fi
+  exit 1
+fi
+if [[ "$1 $2 $3" == "event subscription delete" ]]; then
+  printf '%s\n' "$4" >>"$STUB_STATE/subs-deleted"
+  exit 0
+fi
+if [[ "$1 $2" == "api graphql" && -n "${STUB_SUBS_GQL:-}" && "$*" == *"resource(url:"* ]]; then
+  printf '%s\n' "$STUB_SUBS_GQL"
   exit 0
 fi
 [[ "$1" == api ]] || exit 1
@@ -132,6 +150,20 @@ assert_eq "head: after the limit refusal, the reads are 10 s apart" "10,10" "$(s
 assert_contains "head: the limit refusal is reported on one EVENTS-LIMIT line" "$OUT" \
   "ready-wait: EVENTS-LIMIT — gh rejected the event stream, possibly for the account's subscription limit"
 assert_eq "head: the EVENTS-LIMIT line prints once" 1 "$(grep -c EVENTS-LIMIT <<<"$OUT")"
+
+STUB_SUBS_LIST='[{"id":"sub_old_9","resourceUrl":"https://github.com/acme/app/pull/9"}]' \
+  STUB_SUBS_GQL='{"data":{"s0":{"state":"CLOSED"}}}' \
+  run_wait "$OTHER$NL$SHA" 0 "" "LIMIT422${NL}EXIT 1" head --pr 5 --sha "$SHA"
+assert_exit "head: bare HTTP 422 Subscription limit exceeded falls back cleanly" 0 "$RC"
+assert_contains "head: bare HTTP 422 reports EVENTS-LIMIT" "$OUT" "ready-wait: EVENTS-LIMIT"
+assert_eq "head: bare HTTP 422 auto-prunes terminal subscriptions" "sub_old_9" "$(cat "$STATE/subs-deleted" 2>/dev/null || true)"
+
+STUB_SUBS_LIST='[{"id":"sub_old_9","resourceUrl":"https://github.com/acme/app/pull/9"}]' \
+  STUB_SUBS_GQL='{"data":{"s0":{"state":"CLOSED"}}}' \
+  run_wait "$OTHER$NL$SHA" 0 "" "ERR422${NL}EXIT 1" head --pr 5 --sha "$SHA"
+assert_exit "head: unrelated HTTP 422 Validation Failed falls back cleanly" 0 "$RC"
+assert_not_contains "head: unrelated HTTP 422 does not report EVENTS-LIMIT" "$OUT" "EVENTS-LIMIT"
+assert_eq "head: unrelated HTTP 422 does not prune subscriptions" "" "$(cat "$STATE/subs-deleted" 2>/dev/null || true)"
 
 run_wait "$OTHER$NL$SHA" 0 "" "EXIT 1" head --pr 5 --sha "$SHA"
 assert_not_contains "head: a stream that fails for another reason is not reported as the limit" "$OUT" "EVENTS-LIMIT"

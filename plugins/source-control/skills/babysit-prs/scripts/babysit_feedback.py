@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from babysit_classify import (
+    AUTOMATION_REVIEW_LOGINS,
     BOT_ERROR_RE,
     DEFAULT_FEEDBACK_CONFIG,
     DEPENDENCY_MANAGER_LOGINS,
@@ -30,9 +31,11 @@ from babysit_classify import (
     body_text,
     has_blocking_severity,
     has_blocking_text,
+    is_automation_review_author,
     is_bot,
     is_dependency_author,
     is_self_login,
+    normalize_dependency_login_set,
     normalize_login_set,
     normalize_self_logins,
     normalized_bot_login,
@@ -46,6 +49,7 @@ from babysit_gh import (
 from babysit_util import is_json_object, json_array, json_object
 
 __all__ = [
+    "AUTOMATION_REVIEW_LOGINS",
     "BOT_ERROR_RE",
     "DEFAULT_FEEDBACK_CONFIG",
     "DEPENDENCY_MANAGER_LOGINS",
@@ -61,6 +65,7 @@ __all__ = [
     "human_stop_blocks_automation",
     "human_stop_from_feedback",
     "human_stop_state",
+    "is_automation_review_author",
     "is_bot",
     "is_dependency_author",
     "is_self_login",
@@ -142,6 +147,7 @@ class _BotFeedbackContext:
     dispositions: dict[str, Any]
     approval_downgrade_logins: frozenset[str]
     skip_downgrade_logins: frozenset[str]
+    automation_review_logins: frozenset[str] = AUTOMATION_REVIEW_LOGINS
 
 
 def _human_feedback_bucket(state: str, prefix: str, text: str) -> str:
@@ -167,7 +173,12 @@ def _bot_feedback_bucket(
         return "blocking"
     if state in {"APPROVED", "DISMISSED"}:
         return "ignored"
-    if has_blocking_text(text) or has_blocking_severity(text):
+    author = author_login(item)
+    if has_blocking_text(text) or has_blocking_severity(
+        text,
+        author=author,
+        automation_review_logins=ctx.automation_review_logins,
+    ):
         disposition = json_object(ctx.dispositions.get(record["id"]))
         disposition_applies = (
             bool(ctx.current_head) and disposition.get("head_sha") == ctx.current_head
@@ -175,7 +186,11 @@ def _bot_feedback_bucket(
         if disposition_applies:
             record["disposed_reason"] = str(disposition.get("reason") or "")
             return "material"
-        if approval_downgrade(text):
+        if approval_downgrade(
+            text,
+            author=author,
+            automation_review_logins=ctx.automation_review_logins,
+        ):
             record["downgrade"] = "approval_verdict"
             if normalized_bot_login(item) in ctx.approval_downgrade_logins:
                 return "material"
@@ -202,6 +217,9 @@ def collect_feedback(
         dispositions=dispositions or {},
         approval_downgrade_logins=normalize_login_set(config.approval_downgrade_logins),
         skip_downgrade_logins=normalize_login_set(config.skip_downgrade_logins),
+        automation_review_logins=normalize_dependency_login_set(
+            config.automation_review_logins
+        ),
     )
     buckets: dict[str, list[dict[str, str]]] = {
         "blocking": [],

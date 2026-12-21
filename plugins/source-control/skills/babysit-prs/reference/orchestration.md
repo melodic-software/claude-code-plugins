@@ -437,13 +437,9 @@ This cap is scoped to **advisory** findings only (`P2`/nonblocking suggestions) 
 cap the Advisory Fix-Round Cap in `feedback.md` defines and `manage_feedback_ledger.py
 record-advisory-round` enforces, durable in the mutation ledger. Rounds recorded in an earlier
 cycle count against this same PR's total, and the ledger refuses a round beyond the ceiling
-regardless of which cycle asks. `<advisory-fix-round-cap>` sets that ceiling deliberately high: it
-is a safety backstop against a genuinely stuck or looping worker, not a normal operational limit
-meant to stop iteration on real, still-fixable findings. The default expectation is to keep
-iterating and driving the PR toward mergeable through as many advisory rounds as it takes,
-resolving each advisory thread genuinely addressed and reporting progress after every round, for
-as long as real progress is being made or real findings remain. A PR whose advisory findings keep
-growing after each fix with no convergence is the resilience case the cap exists to catch: once
+regardless of which cycle asks. `<advisory-fix-round-cap>` bounds advisory-only rounds (default
+`3`, aligned with `pr-pipeline.yaml` `loop.review-rounds: 3`) so valid round-1 cosmetic nits get
+fixed cleanly while round 2+ converges instead of chasing endless nit-only pushes. Once
 the ledger reports the cap reached, report it as fixed-and-pending with the specific remaining
 item and let the user decide from there. Before framing that report, or any
 non-convergence/cap-policy question, as needing a user decision, verify per `safety.md`'s Verify
