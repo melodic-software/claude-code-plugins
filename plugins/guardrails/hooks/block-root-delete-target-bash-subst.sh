@@ -230,9 +230,14 @@ rdt_scan_gated() {
 # shellcheck disable=SC1003  # '\' compares a literal backslash char, not a quote escape
 rdt_scan_substitutions() {
   local s="$1" q="" c nx
+  # shellcheck disable=SC2016  # literal $( and backtick check
+  [[ "$s" == *'$('* || "$s" == *'`'* || "$s" == *'<<'* ]] || return 0
   local -i len=${#s} i=0 pd=0 sd=0 k st ansi=0 hok hs hq hi
   local -a st_start=() st_q=() st_kind=() hd_delim=() hd_strip=() hd_quoted=() hd_sfx=() hd_interp=()
-  local hd line lc body pre hfull nested="${2:-}"
+  local hd line lc body pre hfull nested="${2:-}" rest skip
+  local nl=$'\n' bs='\\'
+  # shellcheck disable=SC2016  # literal pattern characters inside bracket expressions
+  local pat_dq="[\"\$\`$bs]" pat_sq="['$bs]" pat_unq="[\"'()\$\`<#$nl$bs]"
   local hd_word_re="^('[A-Za-z0-9_]+'|\"[A-Za-z0-9_]+\"|\\\\[A-Za-z0-9_]+)$"
   local -i hstart hend hcmt=-1
   local -a hd_body=()
@@ -351,8 +356,17 @@ rdt_scan_substitutions() {
       if [[ "$c" == "'" ]]; then
         q=""
         ansi=0
+        i=$((i + 1))
+        continue
       fi
-      i=$((i + 1))
+      rest="${s:i+1}"
+      if ((ansi)); then
+        # shellcheck disable=SC2295  # pat_sq is an intentional bracket glob pattern
+        skip="${rest%%$pat_sq*}"
+      else
+        skip="${rest%%\'*}"
+      fi
+      i=$((i + 1 + ${#skip}))
       continue
     fi
     if [[ "$c" == '\' ]]; then
@@ -438,7 +452,18 @@ rdt_scan_substitutions() {
           q=""
         fi
         ;;
-      *) ;;
+      *)
+        rest="${s:i+1}"
+        if [[ "$q" == '"' ]]; then
+          # shellcheck disable=SC2295  # pat_dq is an intentional bracket glob pattern
+          skip="${rest%%$pat_dq*}"
+        else
+          # shellcheck disable=SC2295  # pat_unq is an intentional bracket glob pattern
+          skip="${rest%%$pat_unq*}"
+        fi
+        i=$((i + 1 + ${#skip}))
+        continue
+        ;;
     esac
     i=$((i + 1))
   done
