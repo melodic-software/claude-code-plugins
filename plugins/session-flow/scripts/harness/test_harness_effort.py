@@ -410,70 +410,76 @@ class ResumeEvalEffortTests(unittest.TestCase):
                         resume_eval.main(argv)
                     self.assertEqual(ctx.exception.code, 2)
 
+    def _run_effort_passthrough(
+        self, root: Path, label: str, effort: str | None
+    ) -> tuple[list[str], dict[str, Any], dict[str, str]]:
+        seen_cmds: list[list[str]] = []
+        resume_eval_mod: Any = resume_eval
+
+        def capture_call(
+            cmd: list[str], _cwd: str, _env: dict[str, str]
+        ) -> tuple[int, str, str]:
+            seen_cmds.append(list(cmd))
+            return 0, "", ""
+
+        cfg_root = root / label / "root"
+        run_dir = cfg_root / "runs" / "re-a" / "before" / "0"
+        repo = run_dir / "repo"
+        repo.mkdir(parents=True)
+        cfg = resume_eval.RunConfig(
+            root=cfg_root,
+            tmpdir=str(root / label / "t"),
+            copies={"before": str(root / label / "copy")},
+            codex_model="",
+            call=capture_call,
+            effort=effort,
+        )
+        resume_eval_mod.write_run_settings({"seed": {}}, run_dir, cfg)
+        settings_doc = json.loads(
+            (resume_eval.harness_dir(cfg, run_dir) / "settings.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        env = harness_telemetry.with_effort_env(
+            resume_eval.child_env(
+                {"PATH": "/usr/bin"},
+                tmpdir="/t",
+                stub_bin=None,
+                gh_config="/g",
+                profiles="/p",
+            ),
+            effort,
+        )
+        resume_eval_mod._claude(
+            cfg,
+            {
+                "config": resume_eval.harness_dir(cfg, run_dir),
+                "repo": repo,
+                "env": env,
+            },
+            "go",
+            resume_eval_mod._ClaudeOptions(arm="before"),
+        )
+        return seen_cmds[-1], settings_doc, env
+
     def test_claude_command_settings_and_env_effort_passthrough(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            seen_cmds: list[list[str]] = []
-            resume_eval_mod: Any = resume_eval
+            cmd_unset, settings_unset, env_unset = self._run_effort_passthrough(
+                root, "unset", None
+            )
+            self.assertNotIn("--effort", cmd_unset)
+            self.assertNotIn("env", settings_unset)
+            self.assertNotIn("CLAUDE_CODE_EFFORT_LEVEL", env_unset)
 
-            def capture_call(
-                cmd: list[str], _cwd: str, _env: dict[str, str]
-            ) -> tuple[int, str, str]:
-                seen_cmds.append(list(cmd))
-                return 0, "", ""
-
-            for label, effort in (("unset", None), ("high", "high")):
-                with self.subTest(effort=label):
-                    cfg_root = root / label / "root"
-                    run_dir = cfg_root / "runs" / "re-a" / "before" / "0"
-                    repo = run_dir / "repo"
-                    repo.mkdir(parents=True)
-                    cfg = resume_eval.RunConfig(
-                        root=cfg_root,
-                        tmpdir=str(root / label / "t"),
-                        copies={"before": str(root / label / "copy")},
-                        codex_model="",
-                        call=capture_call,
-                        effort=effort,
-                    )
-                    resume_eval_mod.write_run_settings({"seed": {}}, run_dir, cfg)
-                    settings_doc = json.loads(
-                        (
-                            resume_eval.harness_dir(cfg, run_dir) / "settings.json"
-                        ).read_text(encoding="utf-8")
-                    )
-                    env = harness_telemetry.with_effort_env(
-                        resume_eval.child_env(
-                            {"PATH": "/usr/bin"},
-                            tmpdir="/t",
-                            stub_bin=None,
-                            gh_config="/g",
-                            profiles="/p",
-                        ),
-                        effort,
-                    )
-                    resume_eval_mod._claude(
-                        cfg,
-                        {
-                            "config": resume_eval.harness_dir(cfg, run_dir),
-                            "repo": repo,
-                            "env": env,
-                        },
-                        "go",
-                        resume_eval_mod._ClaudeOptions(arm="before"),
-                    )
-                    cmd = seen_cmds[-1]
-                    if effort is None:
-                        self.assertNotIn("--effort", cmd)
-                        self.assertNotIn("env", settings_doc)
-                        self.assertNotIn("CLAUDE_CODE_EFFORT_LEVEL", env)
-                    else:
-                        self.assertEqual(cmd[cmd.index("--effort") + 1], effort)
-                        self.assertEqual(
-                            settings_doc["env"],
-                            {"CLAUDE_CODE_EFFORT_LEVEL": effort},
-                        )
-                        self.assertEqual(env["CLAUDE_CODE_EFFORT_LEVEL"], effort)
+            cmd_pinned, settings_pinned, env_pinned = self._run_effort_passthrough(
+                root, "high", "high"
+            )
+            self.assertEqual(cmd_pinned[cmd_pinned.index("--effort") + 1], "high")
+            self.assertEqual(
+                settings_pinned["env"], {"CLAUDE_CODE_EFFORT_LEVEL": "high"}
+            )
+            self.assertEqual(env_pinned["CLAUDE_CODE_EFFORT_LEVEL"], "high")
 
     def test_judge_forwards_effort_only_when_set(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
