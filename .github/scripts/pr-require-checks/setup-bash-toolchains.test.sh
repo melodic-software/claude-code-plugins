@@ -92,4 +92,18 @@ else
   bad "base-only invocation skips conditional toolchains" "rc=$rc log=$(tr '\n' '|' <"$TMP/calls.log")"
 fi
 
+: >"$TMP/calls.log"
+: >"$TMP/ghpath"
+PATH="$TMP/bin:$PATH" HOME="$TMP/home" RUNNER_TEMP="$TMP/rt" GITHUB_WORKSPACE="$TMP/repo" \
+  GITHUB_PATH="$TMP/ghpath" PLAYWRIGHT_CACHE_HIT=true \
+  bash -c 'cd "$1" && bash "$2" "browser mediarender"' _ "$TMP/repo" "$SCRIPT" >/dev/null
+rc=$?
+if [[ "$rc" -eq 0 ]] &&
+  grep -qF 'python -m playwright install --only-shell chromium' "$TMP/calls.log" &&
+  ! grep -qF 'node_modules/playwright/cli.js' "$TMP/calls.log"; then
+  ok "mediarender still ensures Python Chromium on Node Playwright cache hit"
+else
+  bad "mediarender still ensures Python Chromium on Node Playwright cache hit" "rc=$rc log=$(tr '\n' '|' <"$TMP/calls.log")"
+fi
+
 test_harness::report
