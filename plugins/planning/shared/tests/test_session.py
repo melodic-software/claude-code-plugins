@@ -2303,6 +2303,12 @@ class TestCardsAndVotes(SessionCase):
         with mock.patch.dict(os.environ, {"SHARED_TEST_WRITE_INTERVAL": "0"}):
             self.s.answer(self.ann, {"qid": "Q1", "text": "One", "view": "focus"})
             self.s.answer(self.ann, {"qid": "Q1", "text": "Two", "view": "focus"})
+        (shown,) = [
+            c
+            for c in self.s.snapshot(HOST)["cards"]["Q1"]
+            if c["ref"] == f"p:{self.ann}"
+        ]
+        self.assertEqual(shown["text"], "Two")
 
     def test_a_removed_persons_vote_no_longer_counts(self):
         self.act("vote", self.ann, {"qid": "Q1", "card": "c:a", "on": True})

@@ -1,25 +1,130 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import {
-  assertEmpty,
-  assertGone,
-  copyCase,
-  corpus,
-  gridCase,
-  here,
-  read,
-  run,
-  signalWhile,
-  sleepyJava,
-  startCommand,
-  writeView,
-} from "./cli-helpers.ts";
+import { copyCase, corpus, here, read, run, writeView } from "./cli-helpers.ts";
+
+function startCommand(
+  dir: string,
+  parent: string,
+  {
+    java = path.join(here, "java.ts"),
+    tmpdir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-tmpdir-")),
+  }: { java?: string; tmpdir?: string } = {},
+) {
+  const name = path.basename(dir);
+  const view = path.join(dir, "view.mjs");
+  return spawn(
+    process.execPath,
+    [
+      path.join(here, "../statechart.ts"),
+      path.join(dir, `${name}.tla`),
+      ...(fs.existsSync(view) ? ["--view", view] : []),
+      "--out",
+      path.join(parent, "out"),
+      "--jar",
+      "tla2tools.jar",
+      "--java",
+      java,
+    ],
+    {
+      env: {
+        ...process.env,
+        STATECHART_REPLAY: dir,
+        TMPDIR: tmpdir,
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+}
+
+async function signalWhile<T extends { dir: string; reached: (parent: string) => boolean }>(
+  signal: NodeJS.Signals,
+  setup: (fakes: string) => T & { java?: string },
+) {
+  const fakes = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-fakes-"));
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-parent-"));
+  const tmpdir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-tmpdir-"));
+  const phase = setup(fakes);
+  const child = startCommand(phase.dir, parent, { java: phase.java, tmpdir });
+  let stderr = "";
+  child.stderr.on("data", (chunk: Buffer) => (stderr += chunk));
+  const closed = once(child, "close");
+  const end = Date.now() + 60_000;
+  while (!phase.reached(parent))
+    assert.ok(Date.now() < end, "The command did not reach the phase.");
+  child.kill(signal);
+  const [status] = await closed;
+  assert.equal(stderr, `${signal} stopped the check, so the command wrote nothing.\n`);
+  assert.equal(status, 128 + os.constants.signals[signal]);
+  assert.deepEqual(fs.readdirSync(parent), []);
+  assert.deepEqual(fs.readdirSync(tmpdir), []);
+  return phase;
+}
+
+async function assertGone(pid: number) {
+  for (let i = 0; ; i++) {
+    let code: string | undefined;
+    try {
+      process.kill(pid, 0);
+    } catch (error) {
+      code = (error as NodeJS.ErrnoException).code;
+      if (code !== "EPERM") {
+        assert.equal(code, "ESRCH");
+        return;
+      }
+    }
+    assert.ok(
+      i < 250,
+      `Process ${pid} ${code ? "exited, but it was not reaped" : "is still running"}.`,
+    );
+    await sleep(20);
+  }
+}
+
+async function assertEmpty(dir: string) {
+  for (let i = 0; i < 250 && fs.readdirSync(dir).length; i++) await sleep(20);
+  assert.deepEqual(fs.readdirSync(dir), []);
+}
+
+function gridCase(n: number) {
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "statechart-case-")), "Grid");
+  fs.cpSync(path.join(here, "grid"), dir, { recursive: true });
+  for (const run of ["ChartRun.out", "verdict-1.out"])
+    fs.copyFileSync(path.join(corpus, "Login", run), path.join(dir, run));
+  const id = (x: number, y: number) => String(1_000_000 + x * n + y);
+  const lines = ["strict digraph DiskGraph {"];
+  for (let x = 0; x < n; x++)
+    for (let y = 0; y < n; y++) {
+      lines.push(
+        `${id(x, y)} [label="/\\\\ x = ${x}\\n/\\\\ y = ${y}"${x + y ? "" : ",style = filled"}]`,
+      );
+      if (x + 1 < n) lines.push(`${id(x, y)} -> ${id(x + 1, y)} [label="IncX"];`);
+      if (y + 1 < n) lines.push(`${id(x, y)} -> ${id(x, y + 1)} [label="IncY"];`);
+    }
+  lines.push("}");
+  fs.writeFileSync(path.join(dir, "graph.dot"), lines.join("\n"));
+  return dir;
+}
+
+function sleepyJava(fakes: string) {
+  const java = path.join(fakes, "java.mjs");
+  const pidFile = path.join(fakes, "java.pid");
+  fs.writeFileSync(
+    java,
+    `#!/usr/bin/env node\nimport fs from "node:fs";\n` +
+      `process.on("SIGTERM", () => {});\n` +
+      `fs.writeFileSync(${JSON.stringify(`${pidFile}.tmp`)}, String(process.pid));\n` +
+      `fs.renameSync(${JSON.stringify(`${pidFile}.tmp`)}, ${JSON.stringify(pidFile)});\n` +
+      `setTimeout(() => {}, 60_000);\n`,
+    { mode: 0o755 },
+  );
+  return { java, pidFile };
+}
 
 test(
   "a SIGKILL of the command stops TLC, removes the temporary folder, and writes nothing",
