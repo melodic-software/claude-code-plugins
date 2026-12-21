@@ -71,7 +71,7 @@ def _ignored(pointer: str, key: str) -> bool:
 
 def _same_scalars(old: list, new: list) -> bool:
     return len(old) == len(new) and all(
-        a == b and type(a) is type(b) for a, b in zip(old, new)
+        a == b and type(a) is type(b) for a, b in zip(old, new, strict=True)
     )
 
 

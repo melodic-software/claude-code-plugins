@@ -3,13 +3,13 @@
 
 import asyncio
 import base64
-from dataclasses import dataclass
 import difflib
 import json
 import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from dataclasses import dataclass
 from pathlib import Path
 
 from voice_errors import CallTimeout, Unavailable
@@ -52,7 +52,7 @@ def speech_pcm(key, req_spec, timeout):
         },
     )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310  # fixed https://api.openai.com Request
             return r.read()
     except urllib.error.HTTPError as e:
         e.close()
@@ -129,7 +129,7 @@ def realtime_answer(events):
 
 
 def spoken_words(text):
-    return re.findall(r"[^\W_]+(?:'[^\W_]+)*", text.lower().replace("’", "'"))
+    return re.findall(r"[^\W_]+(?:'[^\W_]+)*", text.lower().replace("\u2019", "'"))
 
 
 def check_verbatim(script, said):

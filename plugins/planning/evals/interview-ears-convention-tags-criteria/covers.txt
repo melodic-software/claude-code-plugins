@@ -9,3 +9,5 @@ skills/interview/context/loop.md#Unattended path
 skills/interview/context/loop.md#Brief template (the literal shape)
 skills/interview/SKILL.md#Step 1. Survey before you ask
 skills/interview/SKILL.md#Spoke paths
+skills/interview/context/survey.md
+skills/interview/context/auto-detect.md

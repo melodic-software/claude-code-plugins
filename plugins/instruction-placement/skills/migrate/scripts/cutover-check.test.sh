@@ -4,6 +4,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/cutover-check.sh"
 REAL_SOURCES="$SCRIPT_DIR/../reference/sources.md"
+CLAUDE_VERSION_FIXTURE="${SCRIPT_DIR%/*/*/*}/scripts/fixtures/claude-version.txt"
 
 # shellcheck source=plugins/instruction-placement/lib/migrate-test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/migrate-test-helpers.sh"
@@ -131,6 +132,7 @@ OUT=$(bash "$SCRIPT" --help) || rc=$?
 assert_eq "--help exits 0" 0 "$rc"
 assert_contains "--help prints usage" "$OUT" "Usage:"
 assert_contains "--help documents --skip-canary" "$OUT" "--skip-canary"
+assert_contains "--help documents --effort" "$OUT" "--effort"
 assert_contains "--help says UNREACH is never a pass" "$OUT" "never a pass"
 
 rc=0
@@ -140,6 +142,15 @@ assert_eq "no --repo exits 2" 2 "$rc"
 rc=0
 bash "$SCRIPT" --repo "$CLEAN" --bogus >/dev/null 2>&1 || rc=$?
 assert_eq "an unknown argument exits 2" 2 "$rc"
+
+rc=0
+ERR=$(bash "$SCRIPT" --repo "$CLEAN" --effort bogus 2>&1 >/dev/null) || rc=$?
+assert_eq "an invalid --effort exits 2" 2 "$rc"
+assert_contains "an invalid --effort prints a clear stderr error" "$ERR" "--effort"
+
+rc=0
+bash "$SCRIPT" --repo "$CLEAN" --effort >/dev/null 2>&1 || rc=$?
+assert_eq "a missing --effort value exits 2" 2 "$rc"
 
 rc=0
 ERR=$(bash "$SCRIPT" --repo "$CLEAN" --repo "$CLEAN" --skip-canary 2>&1 >/dev/null) || rc=$?
@@ -570,6 +581,76 @@ assert_contains "a CLI that fails is UNREACH" "$PROBE" "[UNREACH]"
 OUT=$(bash "$SCRIPT" --repo "$CLEAN" --sources "$REAL_SOURCES" \
   --bundle "$TMP/bundle-true" --env-vars-file "$ENVVARS_LISTED" --skip-canary)
 assert_contains "--skip-canary skips the probe too" "$OUT" "--skip-canary: the probe did not run"
+
+cat >"$TMP/bin/claude-ver" <<EOF
+#!/usr/bin/env bash
+if [[ "\${1:-}" == "--version" ]]; then
+  printf 'version\n' >>"$TMP/ver-calls.log"
+  if [[ "\${STUB_VERSION_RC:-0}" -ne 0 ]]; then
+    exit "\$STUB_VERSION_RC"
+  fi
+  cat "$CLAUDE_VERSION_FIXTURE"
+  exit 0
+fi
+printf '%s\n' "\$*" >>"$TMP/effort-args.log"
+case " \$* " in
+*" --tools Write "*) echo hello >sub/canary.txt; cat AGENTS.md sub/AGENTS.md ;;
+*) cat AGENTS.md ;;
+esac
+EOF
+chmod +x "$TMP/bin/claude-ver"
+
+: >"$TMP/effort-args.log"
+: >"$TMP/ver-calls.log"
+rc=0
+OUT=$(
+  unset CLAUDE_CODE_EFFORT_LEVEL
+  bash "$SCRIPT" --repo "$CLEAN" --sources "$REAL_SOURCES" \
+    --bundle "$TMP/bundle-true" --env-vars-file "$ENVVARS_LISTED" \
+    --claude-bin "$TMP/bin/claude-ver" "${CANARY_ROOTS[@]}"
+) || rc=$?
+assert_eq "default invocation without --effort exits 0" 0 "$rc"
+assert_not_contains "default invocation omits --effort from claude -p argv" \
+  "$(cat "$TMP/effort-args.log")" "--effort"
+assert_contains "default invocation logs effort=unset and cli_version" "$OUT" \
+  "effort=unset cli_version=2.1.353"
+assert_eq "claude --version is captured once per cutover-check run" "1" \
+  "$(wc -l <"$TMP/ver-calls.log" | tr -d ' ')"
+
+: >"$TMP/effort-args.log"
+rc=0
+OUT=$(CLAUDE_CODE_EFFORT_LEVEL=medium bash "$SCRIPT" --repo "$CLEAN" --sources "$REAL_SOURCES" \
+  --bundle "$TMP/bundle-true" --env-vars-file "$ENVVARS_LISTED" \
+  --claude-bin "$TMP/bin/claude-ver" "${CANARY_ROOTS[@]}") || rc=$?
+assert_eq "env effort invocation exits 0" 0 "$rc"
+assert_not_contains "env effort invocation does not force --effort on claude -p argv" \
+  "$(cat "$TMP/effort-args.log")" "--effort"
+assert_contains "env effort logs resolved CLAUDE_CODE_EFFORT_LEVEL" "$OUT" \
+  "effort=medium cli_version=2.1.353"
+
+: >"$TMP/effort-args.log"
+rc=0
+OUT=$(CLAUDE_CODE_EFFORT_LEVEL=high bash "$SCRIPT" --repo "$CLEAN" --sources "$REAL_SOURCES" \
+  --bundle "$TMP/bundle-true" --env-vars-file "$ENVVARS_LISTED" --effort low \
+  --claude-bin "$TMP/bin/claude-ver" "${CANARY_ROOTS[@]}") || rc=$?
+assert_eq "--effort low invocation exits 0" 0 "$rc"
+assert_contains "--effort low passes --effort low to claude -p" \
+  "$(cat "$TMP/effort-args.log")" "--effort low"
+assert_eq "every claude -p call (canary legs and write probe) receives --effort low" "0" \
+  "$(grep -cv -- '--effort low' "$TMP/effort-args.log" || true)"
+assert_contains "--effort low logs effort=low over env" "$OUT" \
+  "effort=low cli_version=2.1.353"
+
+rc=0
+OUT=$(
+  unset CLAUDE_CODE_EFFORT_LEVEL
+  STUB_VERSION_RC=1 bash "$SCRIPT" --repo "$CLEAN" \
+    --sources "$REAL_SOURCES" --bundle "$TMP/bundle-true" --env-vars-file "$ENVVARS_LISTED" \
+    --claude-bin "$TMP/bin/claude-ver" "${CANARY_ROOTS[@]}"
+) || rc=$?
+assert_eq "failing --version still exits 0" 0 "$rc"
+assert_contains "failing --version falls back to cli_version=unknown" "$OUT" \
+  "effort=unset cli_version=unknown"
 
 assert_eq "the checked repository is untouched" "" "$(cd "$CLEAN" && git status --porcelain)"
 

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """Inventory the `.work` memory tiers: what is stale, what is in flight.
 
 Stdlib only; Python 3.10+. `report` is read-only; `normalize` and `clean`
@@ -125,11 +124,13 @@ Exit codes:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
 import sys
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -304,24 +305,30 @@ def _normalize_repo_slug(raw: str) -> str | None:
     return match.group("slug") if match else None
 
 
+def _retro_frontmatter_repo(lines: list[str]) -> tuple[str | None, int]:
+    if not lines or lines[0].strip() != "---":
+        return None, 0
+    idx = 1
+    while idx < len(lines) and lines[idx].strip() != "---":
+        line = lines[idx].strip()
+        for prefix in ("repo:", "repository:"):
+            if line.lower().startswith(prefix):
+                slug = _normalize_repo_slug(line[len(prefix) :])
+                if slug:
+                    return slug, idx + 1
+        idx += 1
+    return None, idx + 1
+
+
 def _retro_repo(path: Path, label: str) -> str | None:
     """Extract a repo-qualified ``owner/repo`` slug from a running-retro file or slug."""
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeDecodeError):
         lines = []
-    idx = 0
-    if lines and lines[0].strip() == "---":
-        idx = 1
-        while idx < len(lines) and lines[idx].strip() != "---":
-            line = lines[idx].strip()
-            for prefix in ("repo:", "repository:"):
-                if line.lower().startswith(prefix):
-                    slug = _normalize_repo_slug(line[len(prefix) :])
-                    if slug:
-                        return slug
-            idx += 1
-        idx += 1
+    slug, idx = _retro_frontmatter_repo(lines)
+    if slug:
+        return slug
     for line in lines[idx : idx + 20]:
         match = RETRO_HEADER_REPO_RE.search(line.strip())
         if match:
@@ -373,6 +380,18 @@ def _name_refs(name: str) -> list[str]:
     return []
 
 
+def _classify_dir(path: Path) -> str | None:
+    if (path / ".git").exists() or (path / ".git").is_symlink():
+        return "git-clone"
+    if (path / SLICE_INDEX).is_file():
+        return "slice"
+    if (path / CHECKLIST).is_file():
+        return "checklist"
+    if _contains_recovery_archive(path):
+        return "recovery-archive"
+    return None
+
+
 def _classify(path: Path, parent_kind: str | None) -> tuple[str, Path | None]:
     if path.is_symlink():
         return "unknown", None
@@ -388,14 +407,9 @@ def _classify(path: Path, parent_kind: str | None) -> tuple[str, Path | None]:
     if parent_kind:
         return "unknown", None
     if path.is_dir():
-        if (path / ".git").exists() or (path / ".git").is_symlink():
-            return "git-clone", None
-        if (path / SLICE_INDEX).is_file():
-            return "slice", None
-        if (path / CHECKLIST).is_file():
-            return "checklist", None
-        if _contains_recovery_archive(path):
-            return "recovery-archive", None
+        dir_kind = _classify_dir(path)
+        if dir_kind is not None:
+            return dir_kind, None
     return ("scratch" if _name_refs(path.name) else "unknown"), None
 
 
@@ -491,6 +505,105 @@ def _resolve_concern_dirs(
     return tuple(names)
 
 
+def _build_inventory_item(
+    path: Path,
+    label: str,
+    kind: str,
+    link_file: Path | None,
+    chain_and_extras: tuple[str, list[Path] | None] = ("", None),
+) -> Item | None:
+    chain, extras = chain_and_extras
+    if extras is None:
+        extras = _sidecars(path) if kind == "handoff" else []
+    try:
+        stats = [_tree_stats(p) for p in (path, *extras)]
+    except OSError:
+        return None
+    default_repo = (
+        _retro_repo(link_file, label)
+        if (link_file and kind == "running-retro")
+        else None
+    )
+    links = _refs_of(link_file, default_repo=default_repo) if link_file else []
+    if kind == "scratch":
+        links = _name_refs(path.name)
+    closed, names, shape = False, frozenset[str](), None
+    if kind == "handoff":
+        chain, closed, names, shape = _chain_facts(path)
+    return Item(
+        path,
+        label,
+        kind,
+        max(mtime for mtime, _ in stats),
+        sum(size for _, size in stats),
+        links,
+        extras,
+        chain=chain,
+        closed=closed,
+        chain_names=names,
+        shape=shape,
+    )
+
+
+def _scan_handoff_subdir(
+    entry: Path,
+    child: Path,
+    add: Callable[[Path, str, Path | None, str, list[Path] | None], None],
+) -> bool:
+    if not (child.is_dir() and not child.is_symlink()):
+        return False
+    if child.name == save_point.ARCHIVE_DIR:
+        for chain in sorted(child.iterdir()):
+            if chain.is_dir() and not chain.is_symlink():
+                standing = entry / STANDING_DIR / f"{chain.name}.md"
+                add(
+                    chain,
+                    "archive",
+                    None,
+                    f"{chain.name}.md",
+                    [standing] if _plain_file(standing) else [],
+                )
+            else:
+                add(chain, "unknown", None, "", None)
+        return True
+    if child.name == STANDING_DIR:
+        for held in sorted(child.iterdir()):
+            if not (held.name.endswith(".md") and _plain_file(held)):
+                add(held, "unknown", None, "", None)
+                continue
+            archive = entry / save_point.ARCHIVE_DIR / held.name[:-3]
+            if not (archive.is_dir() and not archive.is_symlink()):
+                add(held, "archive", None, held.name, None)
+        return True
+    return False
+
+
+def _scan_bucket_entry(
+    entry: Path,
+    label: str,
+    add: Callable[[Path, str, Path | None, str, list[Path] | None], None],
+    visit: Callable[[Path, str | None], None],
+) -> None:
+    parent_kind = {
+        "handoffs": "handoff",
+        "running-retros": "running-retro",
+    }.get(entry.name, "concern")
+    for child in sorted(entry.iterdir()):
+        if entry.name == "handoffs" and _scan_handoff_subdir(entry, child, add):
+            continue
+        if (
+            entry.name == "running-retros"
+            and label == "home"
+            and child.is_dir()
+            and not child.is_symlink()
+            and SLUG_DIR_RE.fullmatch(child.name)
+        ):
+            for nested in sorted(child.iterdir()):
+                visit(nested, "running-retro")
+            continue
+        visit(child, parent_kind)
+
+
 def inventory(
     root: Path,
     label: str,
@@ -509,38 +622,9 @@ def inventory(
         chain: str = "",
         extras: list[Path] | None = None,
     ) -> None:
-        if extras is None:
-            extras = _sidecars(path) if kind == "handoff" else []
-        try:
-            stats = [_tree_stats(p) for p in (path, *extras)]
-        except OSError:
-            return
-        default_repo = (
-            _retro_repo(link_file, label)
-            if (link_file and kind == "running-retro")
-            else None
-        )
-        links = _refs_of(link_file, default_repo=default_repo) if link_file else []
-        if kind == "scratch":
-            links = _name_refs(path.name)
-        closed, names, shape = False, frozenset[str](), None
-        if kind == "handoff":
-            chain, closed, names, shape = _chain_facts(path)
-        items.append(
-            Item(
-                path,
-                label,
-                kind,
-                max(mtime for mtime, _ in stats),
-                sum(size for _, size in stats),
-                links,
-                extras,
-                chain=chain,
-                closed=closed,
-                chain_names=names,
-                shape=shape,
-            )
-        )
+        item = _build_inventory_item(path, label, kind, link_file, (chain, extras))
+        if item is not None:
+            items.append(item)
 
     def visit(path: Path, parent_kind: str | None) -> None:
         if (
@@ -567,59 +651,12 @@ def inventory(
         kind, link_file = _classify(path, parent_kind)
         add(path, kind, link_file)
 
+    bucket_names = ("handoffs", "running-retros", *concern_dirs)
     for entry in entries:
         if entry.name == SELF_IGNORE:
             continue
-        if entry.name in ("handoffs", "running-retros", *concern_dirs) and (
-            entry.is_dir() and not entry.is_symlink()
-        ):
-            parent_kind = {
-                "handoffs": "handoff",
-                "running-retros": "running-retro",
-            }.get(entry.name, "concern")
-            for child in sorted(entry.iterdir()):
-                if (
-                    entry.name == "handoffs"
-                    and child.name == save_point.ARCHIVE_DIR
-                    and (child.is_dir() and not child.is_symlink())
-                ):
-                    for chain in sorted(child.iterdir()):
-                        if chain.is_dir() and not chain.is_symlink():
-                            standing = entry / STANDING_DIR / f"{chain.name}.md"
-                            add(
-                                chain,
-                                "archive",
-                                None,
-                                f"{chain.name}.md",
-                                [standing] if _plain_file(standing) else [],
-                            )
-                        else:
-                            add(chain, "unknown", None)
-                    continue
-                if (
-                    entry.name == "handoffs"
-                    and child.name == STANDING_DIR
-                    and (child.is_dir() and not child.is_symlink())
-                ):
-                    for held in sorted(child.iterdir()):
-                        if not (held.name.endswith(".md") and _plain_file(held)):
-                            add(held, "unknown", None)
-                            continue
-                        archive = entry / save_point.ARCHIVE_DIR / held.name[:-3]
-                        if not (archive.is_dir() and not archive.is_symlink()):
-                            add(held, "archive", None, held.name)
-                    continue
-                if (
-                    entry.name == "running-retros"
-                    and label == "home"
-                    and child.is_dir()
-                    and not child.is_symlink()
-                    and SLUG_DIR_RE.fullmatch(child.name)
-                ):
-                    for nested in sorted(child.iterdir()):
-                        visit(nested, "running-retro")
-                    continue
-                visit(child, parent_kind)
+        if entry.name in bucket_names and entry.is_dir() and not entry.is_symlink():
+            _scan_bucket_entry(entry, label, add, visit)
             continue
         visit(entry, None)
     return items
@@ -671,6 +708,35 @@ def mark_open_chains(items: list[Item]) -> None:
                 )
 
 
+def _judge_item(
+    item: Item,
+    window: tuple[float, float],
+    states: LinkStates,
+    roots: dict[str, Path],
+    kept_handoffs: list[tuple[float, str, tuple[str, str]]],
+) -> None:
+    days, now = window
+    if item.kind in ("slice", "checklist"):
+        item.reasons.extend(_open_work(item.path))
+    if now - item.mtime < days * 86400:
+        item.reasons.append(f"modified within {days:g} days")
+    is_dir = item.path.is_dir()
+    own = (item.root, item.chain) if item.shrinks else None
+    if any(
+        mtime > item.mtime and chain != own and _mentions(text, item.path.name, is_dir)
+        for mtime, text, chain in kept_handoffs
+    ):
+        item.reasons.append("named by a later handoff")
+    if not item.reasons and _holds_git(item.path):
+        item.reasons.append("holds a git repository or worktree")
+    if item.reasons and item.kind != "scratch":
+        return
+    for ref in item.links:
+        state = item.states[ref] = states.state(ref, roots[item.root])
+        if state not in FINISHED:
+            item.reasons.append(f"link {ref} is {state}")
+
+
 def mark_in_flight(
     items: list[Item],
     days: float,
@@ -680,36 +746,13 @@ def mark_in_flight(
 ) -> None:
     kept_handoffs: list[tuple[float, str, tuple[str, str]]] = []
     mark_open_chains(items)
-
-    def judge(item: Item) -> None:
-        if item.kind in ("slice", "checklist"):
-            item.reasons.extend(_open_work(item.path))
-        if now - item.mtime < days * 86400:
-            item.reasons.append(f"modified within {days:g} days")
-        is_dir = item.path.is_dir()
-        own = (item.root, item.chain) if item.shrinks else None
-        if any(
-            mtime > item.mtime
-            and chain != own
-            and _mentions(text, item.path.name, is_dir)
-            for mtime, text, chain in kept_handoffs
-        ):
-            item.reasons.append("named by a later handoff")
-        if not item.reasons and _holds_git(item.path):
-            item.reasons.append("holds a git repository or worktree")
-        if item.reasons and item.kind != "scratch":
-            return
-        for ref in item.links:
-            state = item.states[ref] = states.state(ref, roots[item.root])
-            if state not in FINISHED:
-                item.reasons.append(f"link {ref} is {state}")
-
+    window = (days, now)
     for item in sorted(
         (i for i in items if i.kind == "handoff"), key=lambda i: i.mtime, reverse=True
     ):
-        judge(item)
+        _judge_item(item, window, states, roots, kept_handoffs)
         if item.keep:
-            try:
+            with contextlib.suppress(OSError, UnicodeDecodeError):
                 kept_handoffs.append(
                     (
                         item.mtime,
@@ -717,11 +760,9 @@ def mark_in_flight(
                         (item.root, item.chain),
                     )
                 )
-            except (OSError, UnicodeDecodeError):
-                pass
     for item in items:
         if item.kind not in ("handoff", "archive"):
-            judge(item)
+            _judge_item(item, window, states, roots, kept_handoffs)
     for item in items:
         if item.kind == "archive":
             chain = [

@@ -2,7 +2,7 @@
 
 What the `autopilot` tier does per PR, what "every PR" excludes, and which scopes it widens.
 The tier's place in the autonomy matrix stays in this skill's `SKILL.md`; the operative merge and
-thread-resolution commands stay in [safety.md](safety.md). This file restates neither.
+thread-resolution commands stay in [safety-wrappers.md](safety-wrappers.md) and [safety-merge-lanes.md](safety-merge-lanes.md). This file restates neither.
 
 `autopilot` is a deliberate, set-aside power-user tier for a **solo owner** who wants the queue
 driven to zero. It is not the default, and not for a repo with other human reviewers whose feedback
@@ -15,7 +15,7 @@ a human. Per PR, in its own fresh worker, autopilot:
 
 2. Addresses each open review thread, then resolves it through the guarded resolve-thread wrapper
    (`--resolve --include-human`, covering bot, AI-review, and human threads alike); the exact command is
-   the single home in [safety.md](safety.md). The order
+   the single home in [safety-wrappers.md](safety-wrappers.md). The order
    matters: **address the finding first, then resolve.** A thread is resolved only because
    its concern is fixed or confirmed stale, never to clear the merge gate over a live concern.
    After running, parse the JSON output and confirm each addressed thread's entry shows
@@ -25,8 +25,8 @@ a human. Per PR, in its own fresh worker, autopilot:
    commit after vetting it), then merges on that post-push head through the pinned
    `source-control-babysit-merge` gate once it proves the PR ready. The exact command, and the
    `--autopilot-merge-tier` flags the enabled tier layers on so an enabled config never merges
-   via the base path, is the single home in [safety.md](safety.md). Never
-   reuse the pre-worker snapshot pin after a push, except a lane-pinned invocation ([safety.md](safety.md),
+   via the base path, is the single home in [safety-merge-lanes.md](safety-merge-lanes.md). Never
+   reuse the pre-worker snapshot pin after a push, except a lane-pinned invocation ([safety-merge-lanes.md](safety-merge-lanes.md),
    "Lane-pinned merge authorization"), which reports the moved head instead of re-pinning. The gate is never bypassed; if a PR cannot be made ready, autopilot reports that one PR and moves on.
 
 "Every PR" means every PR: the orchestrator's own priority judgment is never grounds to leave

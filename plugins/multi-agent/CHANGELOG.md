@@ -3,6 +3,18 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.2] - 2026-12-21
+
+### Changed
+
+- Synced shared `lib/` `html2md.py` with canonical Ruff cleanups.
+
+- Synced shared helpers (`docs-fetcher-gate.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
 ## [7.2.1] - 2026-12-20
 
 ### Changed

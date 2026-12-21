@@ -27,9 +27,9 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
-from decode import MID, end, frames, is_repeat, modes, per_area, probe  # noqa: E402
-import workdir  # noqa: E402
-from render import WORKERS  # noqa: E402
+import workdir
+from decode import MID, end, frames, is_repeat, modes, per_area, probe
+from render import WORKERS
 
 S, EPS, INTERP = 4, 0.25, "cubic"
 SHARP = (2.0, 0.9)
@@ -52,25 +52,26 @@ def decode(video, work):
             str(workdir.source(work, len(ts))), cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
         )
         ts.append(t)
-    t1 = ts[1:] + [
+    t1 = [
+        *ts[1:],
         round(ts[-1] + float(np.median(np.diff(ts))), 6)
         if len(ts) > 1
-        else round(end(video), 6)
+        else round(end(video), 6),
     ]
     ix = {
         "w": w,
         "h": h,
         "duration": t1[-1],
-        "drawings": [[k, t, e] for k, (t, e) in enumerate(zip(ts, t1))],
+        "drawings": [[k, t, e] for k, (t, e) in enumerate(zip(ts, t1, strict=True))],
     }
-    json.dump(ix, open(workdir.index(work), "w", encoding="utf-8"))
+    workdir.index(work).write_text(json.dumps(ix), encoding="utf-8")
     print(f"{len(ts)} drawings from {len(pts)} frames, {w}x{h}")
     return ix
 
 
 def load_overrides(path):
     return (
-        json.load(open(path, encoding="utf-8"))["overrides"]
+        json.loads(Path(path).read_text(encoding="utf-8"))["overrides"]
         if path and Path(path).exists()
         else []
     )
@@ -89,12 +90,13 @@ def overrides_for(ovr, k):
 
 
 def hexcol(v):
-    return "#%02x%02x%02x" % tuple(int(c) for c in v)
+    r, g, b = (int(c) for c in v)
+    return f"#{r:02x}{g:02x}{b:02x}"
 
 
 def stats(rgb, g):
-    ink_g, paper_g, T = modes(g)
-    ink, paper = g < T, g >= T
+    ink_g, paper_g, threshold = modes(g)
+    ink, paper = g < threshold, g >= threshold
     core_i, core_p = (
         np.abs(g.astype(int) - ink_g) <= 8,
         np.abs(g.astype(int) - paper_g) <= 8,
@@ -109,7 +111,7 @@ def stats(rgb, g):
     return {
         "ink": col(core_i, ink_g),
         "paper": col(core_p, paper_g),
-        "T": T,
+        "T": threshold,
         "gray": {
             "ink_mode": ink_g,
             "paper_mode": paper_g,
@@ -133,7 +135,7 @@ class TraceOptions:
     sharp: tuple[float, float] | None = SHARP
 
 
-def trace(gray: Any, T: Any, options: TraceOptions | None = None) -> list[Any]:
+def trace(gray: Any, threshold: Any, options: TraceOptions | None = None) -> list[Any]:
     opts = options or TraceOptions()
     s, eps, interp, sharp = opts.s, opts.eps, opts.interp, opts.sharp
     if sharp:
@@ -151,7 +153,7 @@ def trace(gray: Any, T: Any, options: TraceOptions | None = None) -> list[Any]:
         else gray
     )
     cs, hier = cv2.findContours(
-        (big < T).astype(np.uint8), cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE
+        (big < threshold).astype(np.uint8), cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE
     )
     if hier is None:
         return []
@@ -175,20 +177,20 @@ def trace(gray: Any, T: Any, options: TraceOptions | None = None) -> list[Any]:
     return out
 
 
-def tones(rgb, g, T, levels, options=None):
+def tones(rgb, g, threshold, levels, options=None):
     """Tone layer lv fills g < lv; its visible band is [next lower level, lv), colored by that band's median RGB.
     Returns (tone layers, color of the T layer)."""
-    lv = sorted(set(levels) | {T})
+    lv = sorted(set(levels) | {threshold})
     col = {}
-    for lo, hi in zip([-1] + lv, lv):
+    for lo, hi in zip([-1, *lv], lv, strict=False):
         m = (g >= lo) & (g < hi)
         col[hi] = hexcol(np.median(rgb[m], 0)) if m.any() else "#000000"
     return [
         {"lv": v, "color": col[v], "paths": trace(g, v, options)} for v in levels
-    ], col[T]
+    ], col[threshold]
 
 
-def tint(rgb, g, T):
+def tint(rgb, g, threshold):
     """Warm-paper layers (lv 252, 251): paper regions whose median R-G is warmer than neutral. One color per frame
     cannot follow a spatial tint, and gray XOR/SSIM cannot see it; paper_err can."""
     m = cv2.erode((g > 200).astype(np.uint8), np.ones((5, 5), np.uint8))
@@ -207,11 +209,11 @@ def tint(rgb, g, T):
                 [],
             ).append(i)
     out = []
-    for lv, (name, ids) in zip((252, 251), sorted(groups.items())):
+    for lv, (name, ids) in zip((252, 251), sorted(groups.items()), strict=False):
         mk = np.isin(lab, ids)
         color = hexcol(np.median(rgb[mk], 0))
         mk = cv2.dilate(mk.astype(np.uint8), np.ones((7, 7), np.uint8)) & (
-            g > T
+            g > threshold
         ).astype(np.uint8)
         cs, _ = cv2.findContours(mk, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         paths = [
@@ -247,7 +249,7 @@ def one(job):
         tuple(ov["sharp"]) if ov.get("sharp") else (None if "sharp" in ov else SHARP)
     )
     levels = list(ov.get("levels", LEVELS))
-    d = json.load(open(f, encoding="utf-8")) if apply and f.exists() else None
+    d = json.loads(f.read_text(encoding="utf-8")) if apply and f.exists() else None
     rgb = g = None
     if (
         d is None
@@ -282,7 +284,7 @@ def one(job):
     d.pop("brush", None)
     if ov.get("brush"):
         d["brush"] = ov["brush"]
-    json.dump(d, open(f, "w", encoding="utf-8"), separators=(",", ":"))
+    f.write_text(json.dumps(d, separators=(",", ":")), encoding="utf-8")
     return f"{workdir.name(k)} T={d['T']} points={npoints(d['paths'])} " + (
         json.dumps(ov) if ov else ""
     )
@@ -301,7 +303,7 @@ def main(argv=None):
     ix = (
         decode(a.video, work)
         if a.video
-        else json.load(open(workdir.index(work), encoding="utf-8"))
+        else json.loads(workdir.index(work).read_text(encoding="utf-8"))
     )
     ovr = load_overrides(a.overrides or workdir.overrides(work))
     k0, k1 = map(int, a.only.split("-")) if a.only else (0, 10**9)

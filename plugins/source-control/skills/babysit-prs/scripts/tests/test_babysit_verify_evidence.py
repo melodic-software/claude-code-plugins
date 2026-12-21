@@ -33,6 +33,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -40,23 +41,23 @@ import unittest
 import zipfile
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, ClassVar
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_gh as gh
-import babysit_gh_transport as gh_transport  # noqa: E402
+import babysit_gh_transport as gh_transport
 import babysit_merge as merge
 import babysit_merge_policy as policy
-import babysit_merge_policy_config as policy_config  # noqa: E402
-import babysit_merge_policy_config_read as policy_config_read  # noqa: E402
-import babysit_merge_policy_cost as policy_cost  # noqa: E402
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
-import babysit_merge_policy_issue_status as policy_issue_status  # noqa: E402
-import babysit_merge_policy_notices as policy_notices  # noqa: E402
-import babysit_merge_policy_standards as policy_standards  # noqa: E402
+import babysit_merge_policy_config as policy_config
+import babysit_merge_policy_config_read as policy_config_read
+import babysit_merge_policy_cost as policy_cost
+import babysit_merge_policy_gh as policy_gh
+import babysit_merge_policy_issue_status as policy_issue_status
+import babysit_merge_policy_notices as policy_notices
+import babysit_merge_policy_standards as policy_standards
 import babysit_postmerge as postmerge
 import babysit_run_cache as run_cache
 import babysit_verify_evidence as ve
@@ -78,6 +79,12 @@ REPO = "example-org/example-repo"
 PR = 41
 HEAD = "a" * 40
 EARLIER = "b" * 40
+
+
+def _which(cmd: str) -> str:
+    return shutil.which(cmd) or cmd
+
+
 MAIN_SHA = "c" * 40
 OFF_MAIN = "d" * 40
 IN_PR = "e" * 40
@@ -356,88 +363,95 @@ class FakeGitHub:
             return subprocess.CompletedProcess(args, 1, "", "gh: Not Found (HTTP 404)")
 
         if args[:2] == ["api", "graphql"]:
-            if "graphql" in self.fail:
-                return subprocess.CompletedProcess(args, 1, "", "gh: boom (HTTP 502)")
-            if any("userContentEdits" in a for a in args) and self.relink is not None:
-                if self.relink == "error":
-                    return subprocess.CompletedProcess(
-                        args, 1, "", "gh: boom (HTTP 502)"
-                    )
-                return ok({"data": {"repository": {"pullRequest": self.relink}}})
-            cursor = next((a[6:] for a in args if a.startswith("after=")), None)
-            if cursor is not None:
-                n = int(next(a for a in args if a.startswith("n="))[2:])
-                if self.comment_page_fail == "error":
-                    return subprocess.CompletedProcess(
-                        args, 1, "", "gh: boom (HTTP 502)"
-                    )
-                if self.comment_page_fail == "empty":
-                    return ok(
-                        {
-                            "data": {
-                                "repository": {
-                                    "issue": {"number": n, "comments": {"nodes": []}}
-                                }
-                            }
-                        }
-                    )
-                return ok(
-                    {
-                        "data": {
-                            "repository": {
-                                "issue": {
-                                    "number": n,
-                                    "comments": self.comment_page(n, int(cursor[1:])),
-                                }
-                            }
-                        }
-                    }
-                )
-            if any("issueOrPullRequest" in a for a in args):
-                n = int(next(a for a in args if a.startswith("n="))[2:])
-                if n not in self.refs:
-                    missing = {
-                        "data": {"repository": {"issueOrPullRequest": None}},
-                        "errors": [
-                            {
-                                "type": "NOT_FOUND",
-                                "path": ["repository", "issueOrPullRequest"],
-                            }
-                        ],
-                    }
-                    return subprocess.CompletedProcess(
-                        args, 1, json.dumps(missing), "gh: Could not resolve"
-                    )
-                kind = self.refs[n]
-                if kind == "error":
-                    return subprocess.CompletedProcess(
-                        args, 1, "", "gh: boom (HTTP 502)"
-                    )
-                if kind == "errors":
-                    return ok(
-                        {
-                            "data": {"repository": {"issueOrPullRequest": None}},
-                            "errors": [{"type": "INTERNAL"}],
-                        }
-                    )
-                if kind == "no-repository":
-                    return ok({"data": {}})
-                if kind == "null":
-                    return ok({"data": {"repository": {"issueOrPullRequest": None}}})
-                node = (
-                    {"__typename": "PullRequest"}
-                    if kind == "PullRequest"
-                    else {"__typename": "Issue"} | self.issue(n, kind)
-                )
-                return ok({"data": {"repository": {"issueOrPullRequest": node}}})
-            if any("issue(number:$n){title body" in a for a in args):
-                n = int(next(a for a in args if a.startswith("n="))[2:])
-                return ok({"data": {"repository": {"issue": self.issue_bodies[n]}}})
-            nodes = [self.issue(n, repo) for n, repo in self.closing]
-            refs = {"totalCount": self.closing_total or len(nodes), "nodes": nodes}
-            pull = {"body": self.body, "closingIssuesReferences": refs}
-            return ok({"data": {"repository": {"pullRequest": pull}}})
+            return self._graphql(args, ok)
         return self.rest(args, ok, missing, kwargs)
+
+    def _graphql_issue_or_pr(
+        self, args: list[str], ok: Any
+    ) -> subprocess.CompletedProcess[str]:
+        n = int(next(a for a in args if a.startswith("n="))[2:])
+        if n not in self.refs:
+            not_found = {
+                "data": {"repository": {"issueOrPullRequest": None}},
+                "errors": [
+                    {
+                        "type": "NOT_FOUND",
+                        "path": ["repository", "issueOrPullRequest"],
+                    }
+                ],
+            }
+            return subprocess.CompletedProcess(
+                args, 1, json.dumps(not_found), "gh: Could not resolve"
+            )
+        kind = self.refs[n]
+        if kind == "error":
+            return subprocess.CompletedProcess(args, 1, "", "gh: boom (HTTP 502)")
+        if kind == "errors":
+            return ok(
+                {
+                    "data": {"repository": {"issueOrPullRequest": None}},
+                    "errors": [{"type": "INTERNAL"}],
+                }
+            )
+        if kind == "no-repository":
+            return ok({"data": {}})
+        if kind == "null":
+            return ok({"data": {"repository": {"issueOrPullRequest": None}}})
+        node = (
+            {"__typename": "PullRequest"}
+            if kind == "PullRequest"
+            else {"__typename": "Issue"} | self.issue(n, kind)
+        )
+        return ok({"data": {"repository": {"issueOrPullRequest": node}}})
+
+    def _graphql_comment_page(
+        self, args: list[str], ok: Any, cursor: str
+    ) -> subprocess.CompletedProcess[str]:
+        n = int(next(a for a in args if a.startswith("n="))[2:])
+        if self.comment_page_fail == "error":
+            return subprocess.CompletedProcess(args, 1, "", "gh: boom (HTTP 502)")
+        if self.comment_page_fail == "empty":
+            return ok(
+                {
+                    "data": {
+                        "repository": {
+                            "issue": {"number": n, "comments": {"nodes": []}}
+                        }
+                    }
+                }
+            )
+        return ok(
+            {
+                "data": {
+                    "repository": {
+                        "issue": {
+                            "number": n,
+                            "comments": self.comment_page(n, int(cursor[1:])),
+                        }
+                    }
+                }
+            }
+        )
+
+    def _graphql(self, args: list[str], ok: Any) -> subprocess.CompletedProcess[str]:
+        if "graphql" in self.fail:
+            return subprocess.CompletedProcess(args, 1, "", "gh: boom (HTTP 502)")
+        if any("userContentEdits" in a for a in args) and self.relink is not None:
+            if self.relink == "error":
+                return subprocess.CompletedProcess(args, 1, "", "gh: boom (HTTP 502)")
+            return ok({"data": {"repository": {"pullRequest": self.relink}}})
+        cursor = next((a[6:] for a in args if a.startswith("after=")), None)
+        if cursor is not None:
+            return self._graphql_comment_page(args, ok, cursor)
+        if any("issueOrPullRequest" in a for a in args):
+            return self._graphql_issue_or_pr(args, ok)
+        if any("issue(number:$n){title body" in a for a in args):
+            n = int(next(a for a in args if a.startswith("n="))[2:])
+            return ok({"data": {"repository": {"issue": self.issue_bodies[n]}}})
+        nodes = [self.issue(n, repo) for n, repo in self.closing]
+        refs = {"totalCount": self.closing_total or len(nodes), "nodes": nodes}
+        pull = {"body": self.body, "closingIssuesReferences": refs}
+        return ok({"data": {"repository": {"pullRequest": pull}}})
 
     def comment_page(self, n: int, index: int) -> dict[str, Any]:
         """Page `index` of issue `n`'s `comment_pages`, as GitHub returns a
@@ -501,26 +515,14 @@ class FakeGitHub:
             },
         }
 
-    def rest(
-        self, args: list[str], ok: Any, missing: Any, kwargs: dict[str, Any]
-    ) -> subprocess.CompletedProcess[str]:
-        if args[:2] == ["run", "download"]:
-            name, target = args[args.index("-n") + 1], args[args.index("-D") + 1]
-            if name not in self.records:
-                return missing()
-            pathlib.Path(target, "verdict.json").write_text(
-                json.dumps(self.records[name]), encoding="utf-8"
-            )
-            return ok("")
-        path = next(a for a in args if a.startswith("repos/"))
-        kind = next((k for k in self.fail if k in path), None)
-        if kind:
-            return subprocess.CompletedProcess(
-                args,
-                1,
-                b"" if kwargs.get("binary") else "",
-                f"gh: boom (HTTP {self.fail_status})",
-            )
+    def _rest_artifacts(
+        self,
+        path: str,
+        args: list[str],
+        helpers: tuple[Any, Any],
+        kwargs: dict[str, Any],
+    ) -> subprocess.CompletedProcess[str] | None:
+        ok, missing = helpers
         zips = f"repos/{REPO}/actions/artifacts/"
         if path.startswith(zips) and path.endswith("/zip"):
             assert kwargs.get("binary") is True, args
@@ -563,6 +565,12 @@ class FakeGitHub:
                 [{"total_count": len(self.artifacts), "artifacts": p} for p in pages]
                 or [{"total_count": 0, "artifacts": []}]
             )
+        return None
+
+    def _rest_pulls_and_repo(
+        self, path: str, args: list[str], helpers: tuple[Any, Any]
+    ) -> subprocess.CompletedProcess[str] | None:
+        ok, missing = helpers
         if path == f"repos/{REPO}/pulls/{PR}/commits?per_page=100":
             return ok([[{"sha": sha} for sha in self.commits]])
         if found := re.fullmatch(rf"repos/{REPO}/pulls/([0-9]+)", path):
@@ -594,6 +602,12 @@ class FakeGitHub:
             return ok(file_payload(self.team_yaml))
         if path == f"repos/{REPO}/contents?ref={MAIN_SHA}":
             return ok([])
+        return None
+
+    def _rest_standards_and_actors(
+        self, path: str, args: list[str], helpers: tuple[Any, Any]
+    ) -> subprocess.CompletedProcess[str] | None:
+        ok, missing = helpers
         if path == f"repos/{STANDARDS_REPO}/git/ref/heads/main":
             return ok({"ref": "refs/heads/main", "object": {"sha": STANDARDS_SHA}})
         standards = (
@@ -623,6 +637,12 @@ class FakeGitHub:
             if login not in self.permissions:
                 return missing()
             return ok({"permission": self.permissions[login]})
+        return None
+
+    def _rest_checks_and_runs(
+        self, path: str, helpers: tuple[Any, Any]
+    ) -> subprocess.CompletedProcess[str] | None:
+        ok, missing = helpers
         checks = re.fullmatch(
             rf"repos/{REPO}/actions/workflows/pr-require-checks\.yml/runs"
             r"\?head_sha=([0-9a-f]{40})&event=pull_request&per_page=100",
@@ -649,6 +669,37 @@ class FakeGitHub:
         if path.startswith(compare):
             sha = path[len(compare) :].split("...")[0]
             return ok({"status": "ahead" if sha in self.on_main else "diverged"})
+        return None
+
+    def rest(
+        self, args: list[str], ok: Any, missing: Any, kwargs: dict[str, Any]
+    ) -> subprocess.CompletedProcess[str]:
+        if args[:2] == ["run", "download"]:
+            name, target = args[args.index("-n") + 1], args[args.index("-D") + 1]
+            if name not in self.records:
+                return missing()
+            pathlib.Path(target, "verdict.json").write_text(
+                json.dumps(self.records[name]), encoding="utf-8"
+            )
+            return ok("")
+        path = next(a for a in args if a.startswith("repos/"))
+        kind = next((k for k in self.fail if k in path), None)
+        if kind:
+            return subprocess.CompletedProcess(
+                args,
+                1,
+                b"" if kwargs.get("binary") else "",
+                f"gh: boom (HTTP {self.fail_status})",
+            )
+        helpers = (ok, missing)
+        for result in (
+            self._rest_artifacts(path, args, helpers, kwargs),
+            self._rest_pulls_and_repo(path, args, helpers),
+            self._rest_standards_and_actors(path, args, helpers),
+            self._rest_checks_and_runs(path, helpers),
+        ):
+            if result is not None:
+                return result
         raise AssertionError(f"unexpected gh call: {args}")
 
 
@@ -1368,9 +1419,9 @@ class AWholeSpecPassClearsASliceFailOnTheSameChange(
 
 
 RELINK_AT = "2026-10-14T12:00:00Z"
-PASS_RUNNING = "2026-10-15T00:05:00Z"
-PASS_DONE = "2026-10-15T00:10:00Z"
-AFTER_PASS = "2026-10-15T12:00:00Z"
+PASS_RUNNING = "2026-10-15T00:05:00Z"  # noqa: S105
+PASS_DONE = "2026-10-15T00:10:00Z"  # noqa: S105
+AFTER_PASS = "2026-10-15T12:00:00Z"  # noqa: S105
 
 
 def relink_answer(
@@ -1862,7 +1913,11 @@ class ATrustedSpecAmendmentClearsAnEarlierFailOnTheSameChange(
     issue body edit (which may carry a decision the FAIL already read) or a
     pass created before it keep `verify:earlier-fail`."""
 
-    STRANGER = {"__typename": "User", "login": "stranger", "databaseId": 999}
+    STRANGER: ClassVar[dict[str, Any]] = {
+        "__typename": "User",
+        "login": "stranger",
+        "databaseId": 999,
+    }
     ROW = (
         "https://github.com/acme/records/blob/"
         + "0" * 40
@@ -2237,7 +2292,10 @@ class FailsOnAnotherPullRequestForTheSameIssueCount(unittest.TestCase):
         (branch feat/old) at `shas`."""
         runs = {i: judged(i, OLDER_START) for i in range(2, 2 + len(shas))}
         fake = passing(
-            *(artifact(named(sha, "fail", number), i) for i, sha in zip(runs, shas)),
+            *(
+                artifact(named(sha, "fail", number), i)
+                for i, sha in zip(runs, shas, strict=True)
+            ),
             runs=runs,
         )
         for sha in shas:
@@ -2455,7 +2513,7 @@ class AFreshAttemptAfterIssue9241sAttemptsStartsItsOwnCount(unittest.TestCase):
     attempts with no FAIL of their own, were closed at the cap on those three
     heads; a fresh attempt is not capped by them."""
 
-    HEADS = {
+    HEADS: ClassVar[dict[int, str]] = {
         10451: "f436ef9eacc24c728fafc13f1c4e79a5e546faf2",
         10525: "7c72e89bbdd7922e94cecf534d03fc8e30603ae3",
         10583: "fbe89c59c07ce2a833fb9a152f71a2f810018ad0",
@@ -2466,7 +2524,7 @@ class AFreshAttemptAfterIssue9241sAttemptsStartsItsOwnCount(unittest.TestCase):
         fake = passing(
             *(
                 artifact(f"{named(sha, 'fail', n)}-i7", i)
-                for i, (n, sha) in zip(runs, self.HEADS.items())
+                for i, (n, sha) in zip(runs, self.HEADS.items(), strict=True)
             ),
             runs=runs,
         )
@@ -2527,7 +2585,7 @@ class AnAttemptAfterIssue9727sMergedPullRequestStartsItsOwnCount(unittest.TestCa
         fake = passing(
             *(
                 artifact(f"{named(sha, 'fail', 10134)}-i7", i)
-                for i, sha in zip(runs, self.HEADS)
+                for i, sha in zip(runs, self.HEADS, strict=True)
             ),
             runs=runs,
         )
@@ -2566,7 +2624,7 @@ class FailsOnARefsPullRequestForTheSameIssueCount(unittest.TestCase):
         fake = passing(
             *(
                 artifact(f"{named(sha, 'fail', SIBLING)}-{DIGEST_OTHER}{suffix}", i)
-                for i, sha in zip(runs, shas)
+                for i, sha in zip(runs, shas, strict=True)
             ),
             runs=runs,
         )
@@ -2661,7 +2719,7 @@ class AFailNamingTheIssueCounts(unittest.TestCase):
         fake = passing(
             *(
                 artifact(f"{named(sha, 'fail', SIBLING)}-{DIGEST_OTHER}{suffix}", i)
-                for i, sha in zip(runs, shas)
+                for i, sha in zip(runs, shas, strict=True)
             ),
             runs=runs,
         )
@@ -2825,7 +2883,10 @@ class RepeatedFailsHoldForTheLanes(unittest.TestCase):
         each of `shas`, every one judged before the pass."""
         runs = {i: judged(i, OLDER_START) for i in range(2, 2 + len(shas))}
         return passing(
-            *(artifact(named(sha, "fail"), i) for i, sha in zip(runs, shas)),
+            *(
+                artifact(named(sha, "fail"), i)
+                for i, sha in zip(runs, shas, strict=True)
+            ),
             runs=runs,
         )
 
@@ -2863,7 +2924,7 @@ class RepeatedFailsHoldForTheLanes(unittest.TestCase):
         expired = passing(
             *(
                 artifact(named(sha, "fail"), i, expired=True)
-                for i, sha in zip((2, 3, 4), (EARLIER, IN_PR, UNRELATED))
+                for i, sha in zip((2, 3, 4), (EARLIER, IN_PR, UNRELATED), strict=True)
             ),
             runs={i: judged(i, OLDER_START) for i in (2, 3, 4)},
         )
@@ -2934,19 +2995,19 @@ class RepeatedFailsHoldForTheLanes(unittest.TestCase):
             (1, "verify:repeated-fail"),
             (3, "verify:fail"),
         ):
-            with self.subTest(cap=cap):
-                with mock.patch.object(postmerge, "gh_capture", side_effect=fake):
-                    reader = ve.Reader(REPO, "main", now=NOW, max_fails=cap)
-                    self.assertEqual(
-                        reader.evidence(PR, HEAD, pull()).refusal, expected
-                    )
+            with (
+                self.subTest(cap=cap),
+                mock.patch.object(postmerge, "gh_capture", side_effect=fake),
+            ):
+                reader = ve.Reader(REPO, "main", now=NOW, max_fails=cap)
+                self.assertEqual(reader.evidence(PR, HEAD, pull()).refusal, expected)
 
 
 class AFailCountsWhateverTheRunConcluded(unittest.TestCase):
     """The upload comes before later steps, so a cancel or a failed later step
     must not erase a FAIL; a PASS needs a completed success."""
 
-    UNFINISHED = {
+    UNFINISHED: ClassVar[dict[str, dict[str, Any]]] = {
         "failed later": {"conclusion": "failure"},
         "cancelled": {"conclusion": "cancelled"},
         "still going": {"status": "in_progress", "conclusion": None},
@@ -2975,7 +3036,7 @@ class UnauthenticatedArtifactsAreIgnored(unittest.TestCase):
     it reads `verify:missing`; as a FAIL at an earlier head beside a real pass
     it must not route to a human."""
 
-    FORGERIES = {
+    FORGERIES: ClassVar[dict[str, dict[str, Any]]] = {
         "another workflow": {"path": ".github/workflows/pr-require-checks.yml"},
         "a pull_request run": {"event": "pull_request"},
         "a pull_request_target run": {"event": "pull_request_target"},
@@ -3122,7 +3183,7 @@ class ARefusalBelowTheReadFloorWaitsForTheReset(unittest.TestCase):
             gh.READ_FLOOR_WAIT_ENV: wait,
         }
         if listing:
-            env[ve.LISTING_ENV] = os.path.join(tmp.name, "listing.json")
+            env[ve.LISTING_ENV] = str(pathlib.Path(tmp.name) / "listing.json")
         with (
             mock.patch.object(gh_transport, "run_command", run_command),
             mock.patch.object(gh_transport, "_is_paged_read", return_value=False),
@@ -3418,7 +3479,9 @@ class TheSpecCommentsMustBeTheJudgedOnes(unittest.TestCase):
     trusted list's humans, last edited if ever by one) must be the ones the
     verdict recorded, by id and update time."""
 
-    RECORDED = [{"id": 1, "updated_at": "2026-10-12T00:00:00Z"}]
+    RECORDED: ClassVar[list[dict[str, Any]]] = [
+        {"id": 1, "updated_at": "2026-10-12T00:00:00Z"}
+    ]
 
     def judge(
         self, live: list[dict[str, Any]], recorded: Any = None, **pr: Any
@@ -3509,9 +3572,11 @@ class TheSpecCommentsMustBeTheJudgedOnes(unittest.TestCase):
         fake.closing_comments = {7: [comment(1, HUMAN)]}
         fake.comments_total = {7: 1001}
         reader = ve.Reader(REPO, "main")
-        with mock.patch.object(postmerge, "gh_capture", side_effect=fake):
-            with self.assertRaises(ve._Unreadable) as raised:
-                reader._closing_issues(PR)
+        with (
+            mock.patch.object(postmerge, "gh_capture", side_effect=fake),
+            self.assertRaises(ve._Unreadable) as raised,
+        ):
+            reader._closing_issues(PR)
         self.assertEqual(
             str(raised.exception),
             "#7: the issue has 1001 comments, more than the 1000 (10 pages) this read takes",
@@ -3828,7 +3893,9 @@ class ActionsReadsUseTheActionsToken(unittest.TestCase):
         return {" ".join(args): env for args, env in fake.envs}
 
     def test_only_the_actions_reads_carry_the_token(self) -> None:
-        reads = self.reads(ve.Reader(REPO, "main", now=NOW, actions_token="tok"))
+        reads = self.reads(
+            ve.Reader(REPO, "main", now=NOW, actions_token="tok")  # noqa: S106
+        )
         for call, env in reads.items():
             with self.subTest(call):
                 if any(kind in call for kind in self.ACTIONS):
@@ -4514,8 +4581,8 @@ def restore(directory: pathlib.Path, sections: dict[str, Any]) -> None:
             }
         )
     )
-    subprocess.run(
-        ["node", str(CARRY)],
+    subprocess.run(  # noqa: S603
+        [_which("node"), str(CARRY)],
         env={
             **NODE_ENV,
             "CARRY_FROM": str(restored),
@@ -4858,6 +4925,7 @@ class AListingOfManyPagesReadsWhole(unittest.TestCase):
         sent: list[str] = []
 
         def send(args, *, timeout_seconds, env_overrides, binary):
+            _ = (env_overrides, binary)
             self.assertGreater(timeout_seconds, 0)
             clock[0] += 1.0
             sent.append(args[1])
@@ -4886,6 +4954,7 @@ class AListingOfManyPagesReadsWhole(unittest.TestCase):
         sent: list[str] = []
 
         def send(args, *, timeout_seconds, env_overrides, binary):
+            _ = (timeout_seconds, env_overrides, binary)
             sent.append(args[1])
             named = re.search(r"[?&]page=(\d+)", args[1])
             page = int(named[1]) if named else 1
@@ -5365,15 +5434,20 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
                 fake.fail = fail
                 blipped = [label != "502-404"]
 
-                def page(args: list[str], **kwargs: Any) -> Any:
-                    if not blipped[0] and args[-1].endswith("/artifacts/500"):
-                        blipped[0] = True
-                        fake.calls.append(args)
+                def page(
+                    args: list[str],
+                    _blipped: list[bool] = blipped,
+                    _fake: FakeGitHub = fake,
+                    **kwargs: Any,
+                ) -> Any:
+                    if not _blipped[0] and args[-1].endswith("/artifacts/500"):
+                        _blipped[0] = True
+                        _fake.calls.append(args)
                         failed = subprocess.CompletedProcess(
                             args, 1, "", "gh: Bad Gateway (HTTP 502)"
                         )
                         return failed, {}
-                    return fake(args, **kwargs), {"date": DATE}
+                    return _fake(args, **kwargs), {"date": DATE}
 
                 with (
                     mock.patch.object(ve, "NEAR_EXPIRY_ID_READ_CAP", cap),
@@ -5697,14 +5771,20 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
                 fake = self.fake(dated(named(HEAD, "fail"), 2, 1100, LISTED_AT))
                 first = [True]
 
-                def page(args: list[str], **kwargs: Any) -> Any:
-                    if first[0] and args[1].endswith("&page=1"):
-                        first[0] = False
-                        fake.calls.append(args)
-                        if isinstance(failure, BaseException):
-                            raise failure
-                        return failure, {}
-                    return fake(args, **kwargs), {"date": DATE}
+                def page(
+                    args: list[str],
+                    _first: list[bool] = first,
+                    _fake: FakeGitHub = fake,
+                    _failure: Any = failure,
+                    **kwargs: Any,
+                ) -> Any:
+                    if _first[0] and args[1].endswith("&page=1"):
+                        _first[0] = False
+                        _fake.calls.append(args)
+                        if isinstance(_failure, BaseException):
+                            raise _failure
+                        return _failure, {}
+                    return _fake(args, **kwargs), {"date": DATE}
 
                 with (
                     mock.patch.object(postmerge, "gh_capture", side_effect=fake),
@@ -6487,20 +6567,34 @@ class AnExactCountChecksItsEntriesNearExpiry(unittest.TestCase):
                 fake = self.skipped(850)
                 now = [0.0]
 
-                def listing(args: list[str], **kwargs: Any) -> Any:
-                    now[0] += step
-                    return fake(args, **kwargs)
+                def listing(
+                    args: list[str],
+                    _now: list[float] = now,
+                    _step: float = step,
+                    _fake: FakeGitHub = fake,
+                    **kwargs: Any,
+                ) -> Any:
+                    _now[0] += _step
+                    return _fake(args, **kwargs)
 
-                def page(args: list[str], **kwargs: Any) -> Any:
-                    now[0] += step
-                    return fake(args, **kwargs), {"date": DATE}
+                def page(
+                    args: list[str],
+                    _now: list[float] = now,
+                    _step: float = step,
+                    _fake: FakeGitHub = fake,
+                    **kwargs: Any,
+                ) -> Any:
+                    _now[0] += _step
+                    return _fake(args, **kwargs), {"date": DATE}
 
                 stderr = io.StringIO()
                 with (
                     mock.patch.object(ve, "NEAR_EXPIRY_PAGE_CAP", 1000),
                     mock.patch.object(ve, "NEAR_EXPIRY_ID_READ_CAP", 1000),
                     mock.patch.object(ve, "_elapsed", return_value=0.0),
-                    mock.patch.object(ve, "_listing_clock", side_effect=lambda: now[0]),
+                    mock.patch.object(
+                        ve, "_listing_clock", side_effect=lambda _now=now: _now[0]
+                    ),
                     mock.patch.object(postmerge, "gh_capture", side_effect=listing),
                     mock.patch.object(ve, "gh_api_with_headers", side_effect=page),
                     contextlib.redirect_stderr(stderr),
@@ -6566,7 +6660,7 @@ class LaneRequiresAVerdict(unattended.Unattended):
         self.verdicts: dict[int, ve.Evidence] = {}
         self.provisional: list[tuple[int, bool]] = []
         self.read = mock.Mock(
-            side_effect=lambda number, head: self.verdicts.get(number, evidence(None))
+            side_effect=lambda number, _head: self.verdicts.get(number, evidence(None))
         )
         patcher = mock.patch.object(ve.Reader, "evidence", side_effect=self._evidence)
         patcher.start()
@@ -6586,6 +6680,7 @@ class LaneRequiresAVerdict(unattended.Unattended):
     def _evidence(
         self, number: int, head: str, pr: Any = None, *, provisional: bool = False
     ) -> ve.Evidence:
+        _ = pr
         self.provisional.append((number, provisional))
         return self.read(number, head)
 
@@ -6668,8 +6763,12 @@ class LaneRequiresAVerdict(unattended.Unattended):
                 comment, label = self.escalation_writes()
                 self.assertEqual(
                     label[-4:],
-                    ["POST", f"repos/owner/repo/issues/{unattended.PR}/labels"]
-                    + ["-f", "labels[]=needs-human"],
+                    [
+                        "POST",
+                        f"repos/owner/repo/issues/{unattended.PR}/labels",
+                        "-f",
+                        "labels[]=needs-human",
+                    ],
                 )
                 self.assertIn("POST", comment)
                 body = comment[-1].removeprefix("body=")
@@ -6782,7 +6881,7 @@ class LaneRequiresAVerdict(unattended.Unattended):
                 self.verdicts[unattended.PR] = evidence("verify:repeated-fail")
                 self.holds[unattended.PR] = hold
                 seen: list[dict[str, Any]] = []
-                self.hold_hook = lambda kw: seen.append(kw)  # type: ignore[assignment]
+                self.hold_hook = lambda kw, _seen=seen: _seen.append(kw)  # type: ignore[assignment]
                 with mock.patch.object(ve, "capped_close") as close:
                     _, out = self.lane()
                 close.assert_not_called()
@@ -6922,6 +7021,7 @@ class LaneRequiresAVerdict(unattended.Unattended):
         self.verdicts[after] = evidence("verify:missing")
 
         def read(number: int, head: str) -> ve.Evidence:
+            _ = head
             if number == crash:
                 raise KeyError("unexpected")
             return self.verdicts.get(number, evidence(None))
@@ -7123,6 +7223,7 @@ class TheConfigKey(unittest.TestCase):
         )
 
         def file_at(owner: str, name: str, path: str, sha: str) -> str | None:
+            _ = (owner, name, sha)
             return text if path == policy.CONFIG_PATH else None
 
         with mock.patch.object(policy_config_read, "_file_at", side_effect=file_at):
@@ -7166,7 +7267,7 @@ class TheSweepKeepsTheListingBound(unattended.Unattended):
             mock.patch.object(
                 ve.Reader,
                 "evidence",
-                side_effect=lambda n, head, pr=None, **_: (
+                side_effect=lambda n, _head, _pr=None, **_: (
                     self.reads.append(n) or ve.run_cache.note(listed) or evidence(None)
                 ),
             ),
@@ -7278,9 +7379,14 @@ class EachVerdictIsOneRequest(unittest.TestCase):
         }
         for label, (code, body) in archives.items():
 
-            def answer(args: list[str], **kwargs: Any) -> Any:
+            def answer(
+                args: list[str],
+                _code: int = code,
+                _body: bytes = body,
+                **kwargs: Any,
+            ) -> Any:
                 if args[1].endswith("/zip"):
-                    return subprocess.CompletedProcess(args, code, body, "")
+                    return subprocess.CompletedProcess(args, _code, _body, "")
                 return fake(args, **kwargs)
 
             with (
@@ -7494,7 +7600,7 @@ class AnUntiedFailIsTiedByItsNamedHeadRef(unittest.TestCase):
         """A pass at the head (run 1); PR 98's FAIL recording feat/other (run
         3) and PR 97's recording feat/x (run 4), both before the pass; and a
         FAIL at an earlier head of PR 41 (run 2)."""
-        suffix = (lambda d: f"-{d}") if digests else (lambda d: "")
+        suffix = (lambda d: f"-{d}") if digests else (lambda _d: "")
         fake = passing(
             artifact(named(EARLIER, "fail"), 2),
             artifact(named(UNRELATED, "fail", 98) + suffix(DIGEST_OTHER), 3),
@@ -7614,8 +7720,11 @@ def keep_head_refs(directory: pathlib.Path, previous: str | None) -> dict[str, A
     }
     if previous:
         env["HEAD_REFS_PATH"] = previous
-    subprocess.run(
-        ["node", str(HEAD_REF_MAP), "write"], env=env, check=True, capture_output=True
+    subprocess.run(  # noqa: S603
+        [_which("node"), str(HEAD_REF_MAP), "write"],
+        env=env,
+        check=True,
+        capture_output=True,
     )
     return json.loads(out.read_text())
 
@@ -7873,7 +7982,25 @@ class APrMergeTickListsOnlyBeforeAnAllowOrAKeep(unittest.TestCase):
     START = LISTED_AT
     UPLOAD_EVERY = timedelta(seconds=15)
     FILLER = 6240
-    KINDS = "fail risk fail risk fail risk fail risk allow fail risk fail risk fail risk allow fail".split()
+    KINDS: ClassVar[list[str]] = [
+        "fail",
+        "risk",
+        "fail",
+        "risk",
+        "fail",
+        "risk",
+        "fail",
+        "risk",
+        "allow",
+        "fail",
+        "risk",
+        "fail",
+        "risk",
+        "fail",
+        "risk",
+        "allow",
+        "fail",
+    ]
     GATE_EVERY = timedelta(seconds=20)
 
     def setUp(self) -> None:
@@ -7910,6 +8037,7 @@ class APrMergeTickListsOnlyBeforeAnAllowOrAKeep(unittest.TestCase):
         return HEAD if number == PR else format(number, "040x")
 
     def pull(self, repo: str, number: int) -> dict[str, Any]:
+        _ = repo
         return pull(
             number=number,
             head={
@@ -8062,7 +8190,7 @@ class APrMergeTickListsOnlyBeforeAnAllowOrAKeep(unittest.TestCase):
         )
 
     def slow_merge_job(self, queued: bool) -> int:
-        kinds = "risk fail risk fail risk allow".split()
+        kinds = ["risk", "fail", "risk", "fail", "risk", "allow"]
         counts, refusals = self.merge_job(queued, kinds, timedelta(minutes=2))
         self.report(f"merge-job slow queue={int(queued)}", counts)
         self.assertEqual(refusals.count(None), 4)
@@ -8242,6 +8370,7 @@ class EvidenceCommandReadsAsTheGateDoes(unittest.TestCase):
         def judge(
             reader: ve.Reader, number: int, head: str, pr: Any = None
         ) -> ve.Evidence:
+            _ = (number, pr)
             seen.append(reader.max_fails)
             return ve.Evidence(None, head, (), 0)
 
@@ -8794,7 +8923,10 @@ class AFailJudgedFromADraftRunCountsAsNone(unittest.TestCase):
         uploaded by a verifier run created when #11832's was."""
         runs = {i: judged(i, FAIL_JUDGED) for i in range(2, 2 + len(shas))}
         return passing(
-            *(artifact(named(sha, "fail"), i) for i, sha in zip(runs, shas)),
+            *(
+                artifact(named(sha, "fail"), i)
+                for i, sha in zip(runs, shas, strict=True)
+            ),
             runs=runs,
         )
 
@@ -9133,7 +9265,7 @@ class EvidenceCommandTakesWhatTheQueueJobHolds(unittest.TestCase):
             mock.patch.object(
                 policy_config_read,
                 "read_config_at",
-                side_effect=lambda repo, sha, file_at=None: dataclasses.replace(
+                side_effect=lambda _repo, sha, **_kw: dataclasses.replace(
                     config, base_sha=sha
                 ),
             ),
@@ -9197,14 +9329,32 @@ class FilesAtTheTipFromTheCheckout(unittest.TestCase):
             "GIT_CONFIG_GLOBAL": os.devnull,
             "GIT_CONFIG_NOSYSTEM": "1",
         }
-        for args in (["init", "-q"], ["add", "-A"],
-                     ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
-                      "commit", "-q", "-m", "tip"]):  # fmt: skip
-            subprocess.run(["git", "-C", str(self.root), *args], check=True, env=env)
-        self.sha = subprocess.run(
-            ["git", "-C", str(self.root), "rev-parse", "HEAD"],
-            check=True, capture_output=True, text=True, env=env,
-        ).stdout.strip()  # fmt: skip
+        for args in (
+            ["init", "-q"],
+            ["add", "-A"],
+            [
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-q",
+                "-m",
+                "tip",
+            ],
+        ):
+            subprocess.run(  # noqa: S603
+                [_which("git"), "-C", str(self.root), *args], check=True, env=env
+            )
+        self.sha = subprocess.run(  # noqa: S603
+            [_which("git"), "-C", str(self.root), "rev-parse", "HEAD"],
+            check=True,
+            capture_output=True,
+            text=True,
+            env=env,
+        ).stdout.strip()
         self.enterContext(
             mock.patch.dict(os.environ, {policy.CONFIG_CHECKOUT_ENV: str(self.root)})
         )
@@ -9340,7 +9490,7 @@ class TheResolverAndTheGateAgreeOnTheList(unittest.TestCase):
     commit touching the list (resolve-pr.mjs `specChanged`, as `listChangedAt`
     reads it), and the two call the same pass stale."""
 
-    PASS_STARTED = "2026-10-10T00:00:00Z"
+    PASS_STARTED = "2026-10-10T00:00:00Z"  # noqa: S105
 
     def setUp(self) -> None:
         self.enterContext(mock.patch.object(policy_standards, "_STANDARDS_SHA", {}))
@@ -9359,11 +9509,24 @@ class TheResolverAndTheGateAgreeOnTheList(unittest.TestCase):
             **self.env,
             **({"GIT_AUTHOR_DATE": at, "GIT_COMMITTER_DATE": at} if at else {}),
         }
-        return subprocess.run(
-            ["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@t",
-             "-c", "commit.gpgsign=false", *args],
-            check=True, capture_output=True, text=True, env=env,
-        ).stdout.strip()  # fmt: skip
+        return subprocess.run(  # noqa: S603
+            [
+                _which("git"),
+                "-C",
+                str(self.root),
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "commit.gpgsign=false",
+                *args,
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+            env=env,
+        ).stdout.strip()
 
     def commit(
         self, at: str, list_text: str | None = None, readme: str | None = None
@@ -9379,11 +9542,15 @@ class TheResolverAndTheGateAgreeOnTheList(unittest.TestCase):
 
     def node(self, script: str) -> Any:
         return json.loads(
-            subprocess.run(
-                ["node", "--input-type=module", "-e", script],
-                check=True, capture_output=True, text=True,
-            ).stdout.strip().splitlines()[-1]
-        )  # fmt: skip
+            subprocess.run(  # noqa: S603
+                [_which("node"), "--input-type=module", "-e", script],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            .stdout.strip()
+            .splitlines()[-1]
+        )
 
     def judged_blob(self) -> str:
         """The blob the writer records from the checkout, which is git's."""

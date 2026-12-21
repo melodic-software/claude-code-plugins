@@ -38,6 +38,8 @@ eval dir missing.
 Python 3.8+, standard library only.
 """
 
+from __future__ import annotations
+
 import argparse
 import importlib.util
 import json
@@ -45,8 +47,8 @@ import os
 import re
 import shutil
 import sys
-from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, NamedTuple
 
 HERE = Path(__file__).resolve().parent
 FRAGMENTS = str((HERE / ".." / ".." / ".." / "matchers").resolve())
@@ -85,33 +87,34 @@ def render(parts, fragments):
             raise RenderError('a part is a string or {"use": ..., "with": {...}}')
         name = part.get("use")
         if name not in fragments:
-            raise RenderError('unknown fragment "%s"' % name)
+            raise RenderError(f'unknown fragment "{name}"')
         values = part.get("with") or {}
         params = fragments[name].get("params") or []
         if not isinstance(values, dict) or sorted(values) != sorted(params):
             raise RenderError(
-                'fragment "%s" takes %s' % (name, ", ".join(params) or "no parameters")
+                'fragment "{}" takes {}'.format(
+                    name, ", ".join(params) or "no parameters"
+                )
             )
         text = fragments[name]["text"]
         for key, value in values.items():
             if not isinstance(value, str):
-                raise RenderError(
-                    'fragment "%s" parameter %s must be a string' % (name, key)
-                )
-            text = text.replace("{{%s}}" % key, value)
+                raise RenderError(f'fragment "{name}" parameter {key} must be a string')
+            text = text.replace(f"{{{{{key}}}}}", value)
         out.append(text)
     return "".join(out)
 
 
 def fragment_problem(name, fragment):
+    del name
     if not isinstance(fragment, dict):
         return "must be an object"
     missing = sorted({"summary", "text", "probe", "samples"} - set(fragment))
     if missing:
-        return "missing %s" % ", ".join(missing)
+        return "missing {}".format(", ".join(missing))
     extra = sorted(set(fragment) - FRAGMENT_KEYS)
     if extra:
-        return "unknown key %s" % ", ".join(extra)
+        return "unknown key {}".format(", ".join(extra))
     if not isinstance(fragment["text"], str) or not fragment["text"]:
         return "text must be a non-empty string"
     slots = sorted(set(SLOT.findall(fragment["text"])))
@@ -123,29 +126,27 @@ def fragment_problem(name, fragment):
     if not isinstance(probe, dict) or probe.get("type") not in FIELD:
         return "probe must be a regex or tool_used grader"
     if FIELD[probe["type"]] not in probe:
-        return "probe needs %s parts" % FIELD[probe["type"]]
+        return "probe needs {} parts".format(FIELD[probe["type"]])
     shape = vc.sample_shape_error(fragment["samples"])
     if shape:
-        return "samples: %s" % shape
+        return f"samples: {shape}"
     for key in vc.SAMPLE_KEYS:
         if not fragment["samples"].get(key):
-            return "needs must-%s samples" % key
+            return f"needs must-{key} samples"
     return None
 
 
-@dataclass(frozen=True)
-class GraderSamples:
+class GraderSamples(NamedTuple):
     name: str
-    options: dict
-    data: dict
+    options: dict[str, Any]
+    data: dict[str, Any]
 
 
-@dataclass(frozen=True)
-class CheckState:
-    fragments: dict
+class CheckState(NamedTuple):
+    fragments: dict[str, Any]
     write: bool
-    findings: list
-    jobs: list
+    findings: list[Any]
+    jobs: list[Any]
 
 
 def grade_python(case, path, grader: GraderSamples, findings):
@@ -161,7 +162,7 @@ def grade_python(case, path, grader: GraderSamples, findings):
                     "FAIL",
                     case,
                     path,
-                    '%s for grader "%s"' % (finding.message, grader.name),
+                    f'{finding.message} for grader "{grader.name}"',
                 )
             )
 
@@ -178,16 +179,15 @@ def load_fragments(path):
         files = [path]
     fragments, origin = {}, {}
     for file in files:
-        with open(file, encoding="utf-8") as handle:
+        with Path(file).open(encoding="utf-8") as handle:
             data = json.load(handle)
         if not isinstance(data, dict):
-            raise ValueError("%s must map fragment names to fragments" % file)
+            raise ValueError(f"{file} must map fragment names to fragments")
         file_name = Path(file).name
         for name, fragment in data.items():
             if name in fragments:
                 raise ValueError(
-                    'fragment "%s" is in both %s and %s'
-                    % (name, origin[name], file_name)
+                    f'fragment "{name}" is in both {origin[name]} and {file_name}'
                 )
             fragments[name] = fragment
             origin[name] = file_name
@@ -206,7 +206,7 @@ def check_fragments(fragments, origin, findings, jobs):
                     "FAIL",
                     label,
                     source,
-                    'fragment "%s" %s' % (name, problem),
+                    f'fragment "{name}" {problem}',
                 )
             )
             continue
@@ -220,7 +220,7 @@ def check_fragments(fragments, origin, findings, jobs):
                     "FAIL",
                     label,
                     source,
-                    'fragment "%s" probe: %s' % (name, error),
+                    f'fragment "{name}" probe: {error}',
                 )
             )
             continue
@@ -239,9 +239,9 @@ def write_field(case_yaml, name, field, value):
     """Rewrite one grader's field line in case.yaml as a single-quoted scalar."""
     if "\n" in value:
         raise RenderError("a rendered value cannot span lines")
-    with open(case_yaml, encoding="utf-8") as handle:
+    with Path(case_yaml).open(encoding="utf-8") as handle:
         lines = handle.read().split("\n")
-    head = re.compile(r"^(\s*)-\s+name:\s*['\"]?%s['\"]?\s*$" % re.escape(name))
+    head = re.compile(rf"^(\s*)-\s+name:\s*['\"]?{re.escape(name)}['\"]?\s*$")
     for start, line in enumerate(lines):
         match = head.match(line)
         if not match:
@@ -254,43 +254,33 @@ def write_field(case_yaml, name, field, value):
             if stripped.startswith("- ") and depth <= indent:
                 break
             if stripped.startswith(field + ":"):
-                lines[index] = "%s%s: '%s'" % (
+                lines[index] = "{}{}: '{}'".format(
                     " " * depth,
                     field,
                     value.replace("'", "''"),
                 )
-                with open(case_yaml, "w", encoding="utf-8", newline="\n") as handle:
+                with Path(case_yaml).open(
+                    "w", encoding="utf-8", newline="\n"
+                ) as handle:
                     handle.write("\n".join(lines))
                 return
-    raise RenderError('no %s line for grader "%s" in case.yaml' % (field, name))
+    raise RenderError(f'no {field} line for grader "{name}" in case.yaml')
 
 
-def check_case(case_dir, case, state: CheckState):
-    fragments = state.fragments
-    write = state.write
-    findings = state.findings
-    jobs = state.jobs
-    try:
-        with open(Path(case_dir) / MATCHERS, encoding="utf-8") as handle:
-            matchers = json.load(handle)
-    except (OSError, ValueError) as error:
-        findings.append(vc.Finding("FAIL", case, MATCHERS, "not parsed (%s)" % error))
-        return
-    if not isinstance(matchers, dict) or not matchers:
-        findings.append(
-            vc.Finding("FAIL", case, MATCHERS, "must map grader names to parts")
-        )
-        return
-    case_yaml = str(Path(case_dir) / "case.yaml")
+def _sync_case_matchers(
+    case_yaml: str, case: str, matchers: dict, state: CheckState
+) -> tuple[dict, list] | None:
+    graders: dict = {}
+    drift: list = []
     for attempt in (1, 2):
         try:
-            with open(case_yaml, encoding="utf-8") as handle:
+            with Path(case_yaml).open(encoding="utf-8") as handle:
                 data = vc.parse_yaml(handle.read()) or {}
         except (OSError, vc.ParseError) as error:
-            findings.append(
-                vc.Finding("FAIL", case, "case.yaml", "not parsed (%s)" % error)
+            state.findings.append(
+                vc.Finding("FAIL", case, "case.yaml", f"not parsed ({error})")
             )
-            return
+            return None
         graders = {
             str(entry.get("name")): entry
             for entry in data.get("graders") or []
@@ -306,23 +296,21 @@ def check_case(case_dir, case, state: CheckState):
                         "FAIL",
                         case,
                         MATCHERS,
-                        'no regex or tool_used grader "%s" in case.yaml' % name,
+                        f'no regex or tool_used grader "{name}" in case.yaml',
                     )
                 )
                 continue
             field = FIELD[options["type"]]
             try:
-                rendered = render(matchers[name], fragments)
+                rendered = render(matchers[name], state.fragments)
             except RenderError as error:
                 drift.append(
-                    vc.Finding(
-                        "FAIL", case, MATCHERS, 'grader "%s": %s' % (name, error)
-                    )
+                    vc.Finding("FAIL", case, MATCHERS, f'grader "{name}": {error}')
                 )
                 continue
             if options.get(field) == rendered:
                 continue
-            if write and attempt == 1:
+            if state.write and attempt == 1:
                 try:
                     write_field(case_yaml, name, field, rendered)
                     rewrote = True
@@ -335,12 +323,35 @@ def check_case(case_dir, case, state: CheckState):
                     "FAIL",
                     case,
                     "case.yaml",
-                    'grader "%s" %s differs from its matchers.json build; '
-                    "run check-matchers --write" % (name, field),
+                    f'grader "{name}" {field} differs from its matchers.json build; '
+                    "run check-matchers --write",
                 )
             )
         if not rewrote:
             break
+    return graders, drift
+
+
+def check_case(case_dir, case, state: CheckState):
+    findings = state.findings
+    jobs = state.jobs
+    try:
+        with Path(Path(case_dir) / MATCHERS).open(encoding="utf-8") as handle:
+            matchers = json.load(handle)
+    except (OSError, ValueError) as error:
+        findings.append(vc.Finding("FAIL", case, MATCHERS, f"not parsed ({error})"))
+        return
+    if not isinstance(matchers, dict) or not matchers:
+        findings.append(
+            vc.Finding("FAIL", case, MATCHERS, "must map grader names to parts")
+        )
+        return
+    synced = _sync_case_matchers(
+        str(Path(case_dir) / "case.yaml"), case, matchers, state
+    )
+    if synced is None:
+        return
+    graders, drift = synced
     findings.extend(drift)
 
     samples_found = []
@@ -353,9 +364,9 @@ def check_case(case_dir, case, state: CheckState):
                 vc.Finding(
                     "FAIL",
                     case,
-                    "%s/%s.json" % (vc.SAMPLES_DIR, name),
-                    'grader "%s" is built from matchers, so it needs must-pass and '
-                    "must-fail samples" % name,
+                    f"{vc.SAMPLES_DIR}/{name}.json",
+                    f'grader "{name}" is built from matchers, so it needs must-pass and '
+                    "must-fail samples",
                 )
             )
     listed = [(name, options, "case.yaml") for name, options in sorted(graders.items())]
@@ -403,12 +414,12 @@ def main(argv=None):
         return 2
     for eval_dir in args.eval_dirs:
         if not Path(eval_dir).is_dir():
-            sys.stderr.write("error: not a directory: %s\n" % eval_dir)
+            sys.stderr.write(f"error: not a directory: {eval_dir}\n")
             return 2
     try:
         fragments, origin = load_fragments(args.fragments)
     except (OSError, ValueError) as error:
-        sys.stderr.write("error: cannot read %s (%s)\n" % (args.fragments, error))
+        sys.stderr.write(f"error: cannot read {args.fragments} ({error})\n")
         return 2
 
     findings, jobs = [], []
@@ -428,7 +439,7 @@ def main(argv=None):
     if results is None:
         findings.append(
             vc.Finding(
-                "FAIL", "matchers", "node", "JavaScript check failed (%s)" % problem
+                "FAIL", "matchers", "node", f"JavaScript check failed ({problem})"
             )
         )
     else:
@@ -438,9 +449,10 @@ def main(argv=None):
     for finding in findings:
         print(finding.line())
     failed = any(finding.level == "FAIL" for finding in findings)
+    status_label = "FAIL" if failed else "ok"
     print(
-        "check-matchers: %d fragments, %d cases with matchers, %d graders under JavaScript: %s"
-        % (len(fragments), checked, len(jobs), "FAIL" if failed else "ok")
+        f"check-matchers: {len(fragments)} fragments, {checked} cases with matchers, "
+        f"{len(jobs)} graders under JavaScript: {status_label}"
     )
     return 1 if failed else 0
 

@@ -15,7 +15,7 @@ SCRIPT = str(HERE / "extract_nodes.py")
 
 
 def run_cli(args, expect_code=0):
-    proc = subprocess.run([sys.executable, SCRIPT] + args, capture_output=True)
+    proc = subprocess.run([sys.executable, SCRIPT, *args], capture_output=True)  # noqa: S603  # trusted local script via sys.executable
     if proc.returncode != expect_code:
         raise AssertionError(
             f"exit {proc.returncode}, expected {expect_code}; "

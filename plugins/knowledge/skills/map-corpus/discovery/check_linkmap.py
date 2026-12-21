@@ -22,7 +22,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import NoReturn
+from typing import Any, NoReturn
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -34,7 +34,7 @@ LINKMAP_SCHEMA = "link-map/v1"
 DISCOVERY_SCHEMA = "discovery-output/v1"
 CLASSIFICATIONS = ("in-corpus", "companion", "referenced-external", "ignore")
 DISCOVERY_RUNGS = ("llms-txt", "sitemap-xml", "sitemap-md", "repo-tree")
-ROW_RUNGS = ("seed",) + DISCOVERY_RUNGS
+ROW_RUNGS = ("seed", *DISCOVERY_RUNGS)
 
 LINKMAP_KEYS = {"schema", "topic", "seeds", "bounds", "rows"}
 ROW_KEYS = {"url", "rungs", "classification", "reason"}
@@ -130,6 +130,149 @@ def check_discovery_output(path: str, doc, seeds: list) -> tuple:
     return rung, set(urls)
 
 
+def _validate_linkmap_seeds(seeds: Any) -> list[str]:
+    if not is_nonempty_string_list(seeds):
+        fail(2, "link map 'seeds' is not a non-empty list of strings.")
+    for seed in seeds:
+        normalized_seed = normalize_url(seed)
+        if normalized_seed is None:
+            fail(2, f"seed {seed!r} is not a normalizable http(s) URL.")
+        if normalized_seed != seed:
+            fail(
+                2,
+                f"seed {seed!r} is not in normalized form "
+                f"(expected {normalized_seed!r}); run seeds through "
+                f"parse_discovery.py --normalize-url so one resource "
+                f"cannot enter the map under two spellings.",
+            )
+    return seeds
+
+
+def _validate_linkmap_header(
+    linkmap: Any,
+) -> tuple[list[str], int, list[Any]]:
+    if not isinstance(linkmap, dict):
+        fail(2, f"link map root is a {type(linkmap).__name__}, not a JSON object.")
+    unknown = set(linkmap) - LINKMAP_KEYS
+    if unknown:
+        fail(2, f"link map has unknown top-level keys {sorted(unknown)}.")
+    missing = LINKMAP_KEYS - set(linkmap) - {"topic"}
+    if missing:
+        fail(2, f"link map missing required keys {sorted(missing)}.")
+    if linkmap["schema"] != LINKMAP_SCHEMA:
+        fail(
+            2,
+            f"link map schema is {linkmap['schema']!r}; this gate checks "
+            f"{LINKMAP_SCHEMA!r} only.",
+        )
+
+    seeds = _validate_linkmap_seeds(linkmap["seeds"])
+
+    bounds = linkmap["bounds"]
+    if not isinstance(bounds, dict):
+        fail(2, "link map 'bounds' is not an object.")
+    b_unknown = set(bounds) - BOUNDS_KEYS
+    if b_unknown:
+        fail(2, f"link map bounds has unknown keys {sorted(b_unknown)}.")
+    max_resources = bounds.get("max_resources")
+    if not is_int(max_resources) or max_resources < 1:
+        fail(
+            2,
+            f"bounds.max_resources {max_resources!r} is not a positive "
+            f"integer; bounds must be declared before approval.",
+        )
+
+    rows = linkmap["rows"]
+    if not isinstance(rows, list) or not rows:
+        fail(2, "link map 'rows' is not a non-empty list.")
+    return seeds, max_resources, rows
+
+
+def _check_linkmap_row(
+    index: int,
+    row: Any,
+    rungs_by_url: dict[str, set[str]],
+    seen: dict[str, int],
+    failures: Failures,
+) -> str | None:
+    label = f"row[{index}]"
+    if not isinstance(row, dict):
+        failures.add(f"{label}: not a JSON object.")
+        return None
+    r_unknown = set(row) - ROW_KEYS
+    if r_unknown:
+        failures.add(f"{label}: unknown keys {sorted(r_unknown)}.")
+        return None
+    r_missing = ROW_KEYS - set(row)
+    if r_missing:
+        failures.add(f"{label}: missing keys {sorted(r_missing)}.")
+        return None
+    url = row["url"]
+    if not isinstance(url, str) or not url:
+        failures.add(f"{label}: url is not a non-empty string.")
+        return None
+    label = f"row[{index}] ({url!r})"
+    normalized = normalize_url(url)
+    if normalized != url:
+        failures.add(
+            f"{label}: url is not in normalized form (expected "
+            f"{normalized!r}); one resource must not "
+            f"appear under two spellings."
+        )
+        return None
+    if url in seen:
+        failures.add(
+            f"{label}: duplicate url (first at row[{seen[url]}]); "
+            f"classification is ambiguous."
+        )
+        return None
+    seen[url] = index
+    return _check_linkmap_row_fields(label, url, row, rungs_by_url, failures)
+
+
+def _check_linkmap_row_fields(
+    label: str,
+    url: str,
+    row: dict[str, Any],
+    rungs_by_url: dict[str, set[str]],
+    failures: Failures,
+) -> str | None:
+    if row["classification"] not in CLASSIFICATIONS:
+        failures.add(
+            f"{label}: classification {row['classification']!r} "
+            f"is not one of {list(CLASSIFICATIONS)}."
+        )
+        return None
+    if not (isinstance(row["reason"], str) and row["reason"].strip()):
+        failures.add(f"{label}: reason is empty; every classification must be argued.")
+        return None
+    rungs = row["rungs"]
+    if (
+        not isinstance(rungs, list)
+        or not rungs
+        or not all(r in ROW_RUNGS for r in rungs)
+        or len(set(rungs)) != len(rungs)
+    ):
+        failures.add(
+            f"{label}: rungs {rungs!r} is not a non-empty "
+            f"duplicate-free subset of {list(ROW_RUNGS)}."
+        )
+        return None
+    if url not in rungs_by_url:
+        failures.add(
+            f"{label}: url appears in no discovery output and is "
+            f"not a seed -- a phantom row."
+        )
+        return None
+    if set(rungs) != rungs_by_url[url]:
+        failures.add(
+            f"{label}: rungs {sorted(rungs)} != actual provenance "
+            f"{sorted(rungs_by_url[url])}."
+        )
+        return None
+    return str(row["classification"])
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         prog="check_linkmap.py",
@@ -159,57 +302,10 @@ def main(argv=None) -> int:
         )
 
     linkmap = load_json(args.linkmap, "link map")
-    if not isinstance(linkmap, dict):
-        fail(2, f"link map root is a {type(linkmap).__name__}, not a JSON object.")
-    unknown = set(linkmap) - LINKMAP_KEYS
-    if unknown:
-        fail(2, f"link map has unknown top-level keys {sorted(unknown)}.")
-    missing = LINKMAP_KEYS - set(linkmap) - {"topic"}
-    if missing:
-        fail(2, f"link map missing required keys {sorted(missing)}.")
-    if linkmap["schema"] != LINKMAP_SCHEMA:
-        fail(
-            2,
-            f"link map schema is {linkmap['schema']!r}; this gate checks "
-            f"{LINKMAP_SCHEMA!r} only.",
-        )
+    seeds, max_resources, rows = _validate_linkmap_header(linkmap)
 
-    seeds = linkmap["seeds"]
-    if not is_nonempty_string_list(seeds):
-        fail(2, "link map 'seeds' is not a non-empty list of strings.")
-    for seed in seeds:
-        normalized_seed = normalize_url(seed)
-        if normalized_seed is None:
-            fail(2, f"seed {seed!r} is not a normalizable http(s) URL.")
-        if normalized_seed != seed:
-            fail(
-                2,
-                f"seed {seed!r} is not in normalized form "
-                f"(expected {normalized_seed!r}); run seeds through "
-                f"parse_discovery.py --normalize-url so one resource "
-                f"cannot enter the map under two spellings.",
-            )
-
-    bounds = linkmap["bounds"]
-    if not isinstance(bounds, dict):
-        fail(2, "link map 'bounds' is not an object.")
-    b_unknown = set(bounds) - BOUNDS_KEYS
-    if b_unknown:
-        fail(2, f"link map bounds has unknown keys {sorted(b_unknown)}.")
-    max_resources = bounds.get("max_resources")
-    if not is_int(max_resources) or max_resources < 1:
-        fail(
-            2,
-            f"bounds.max_resources {max_resources!r} is not a positive "
-            f"integer; bounds must be declared before approval.",
-        )
-
-    rows = linkmap["rows"]
-    if not isinstance(rows, list) or not rows:
-        fail(2, "link map 'rows' is not a non-empty list.")
-
-    rungs_by_url = {seed: {"seed"} for seed in seeds}
-    discovery_counts = {}
+    rungs_by_url: dict[str, set[str]] = {seed: {"seed"} for seed in seeds}
+    discovery_counts: dict[str, tuple[str, int]] = {}
     for path in args.discovery:
         rung, urls = check_discovery_output(
             path, load_json(path, "discovery output"), seeds
@@ -219,77 +315,12 @@ def main(argv=None) -> int:
             rungs_by_url.setdefault(url, set()).add(rung)
 
     failures = Failures("check_linkmap")
-    seen = {}
+    seen: dict[str, int] = {}
     tally = dict.fromkeys(CLASSIFICATIONS, 0)
     for index, row in enumerate(rows):
-        label = f"row[{index}]"
-        if not isinstance(row, dict):
-            failures.add(f"{label}: not a JSON object.")
-            continue
-        r_unknown = set(row) - ROW_KEYS
-        if r_unknown:
-            failures.add(f"{label}: unknown keys {sorted(r_unknown)}.")
-            continue
-        r_missing = ROW_KEYS - set(row)
-        if r_missing:
-            failures.add(f"{label}: missing keys {sorted(r_missing)}.")
-            continue
-        url = row["url"]
-        if not isinstance(url, str) or not url:
-            failures.add(f"{label}: url is not a non-empty string.")
-            continue
-        label = f"row[{index}] ({url!r})"
-        normalized = normalize_url(url)
-        if normalized != url:
-            failures.add(
-                f"{label}: url is not in normalized form (expected "
-                f"{normalized!r}); one resource must not "
-                f"appear under two spellings."
-            )
-            continue
-        if url in seen:
-            failures.add(
-                f"{label}: duplicate url (first at row[{seen[url]}]); "
-                f"classification is ambiguous."
-            )
-            continue
-        seen[url] = index
-        if row["classification"] not in CLASSIFICATIONS:
-            failures.add(
-                f"{label}: classification {row['classification']!r} "
-                f"is not one of {list(CLASSIFICATIONS)}."
-            )
-            continue
-        if not (isinstance(row["reason"], str) and row["reason"].strip()):
-            failures.add(
-                f"{label}: reason is empty; every classification must be argued."
-            )
-            continue
-        rungs = row["rungs"]
-        if (
-            not isinstance(rungs, list)
-            or not rungs
-            or not all(r in ROW_RUNGS for r in rungs)
-            or len(set(rungs)) != len(rungs)
-        ):
-            failures.add(
-                f"{label}: rungs {rungs!r} is not a non-empty "
-                f"duplicate-free subset of {list(ROW_RUNGS)}."
-            )
-            continue
-        if url not in rungs_by_url:
-            failures.add(
-                f"{label}: url appears in no discovery output and is "
-                f"not a seed -- a phantom row."
-            )
-            continue
-        if set(rungs) != rungs_by_url[url]:
-            failures.add(
-                f"{label}: rungs {sorted(rungs)} != actual provenance "
-                f"{sorted(rungs_by_url[url])}."
-            )
-            continue
-        tally[row["classification"]] += 1
+        classification = _check_linkmap_row(index, row, rungs_by_url, seen, failures)
+        if classification is not None:
+            tally[classification] += 1
 
     unclassified = [u for u in rungs_by_url if u not in seen]
     if unclassified:

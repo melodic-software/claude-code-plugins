@@ -94,7 +94,10 @@ def _statements(per_file: dict[tuple[int, int, int, int], list[int]]) -> dict:
         "total": sum(weight for weight, _ in per_file.values()),
         "hit": sum(weight for weight, count in per_file.values() if count > 0),
         "blocks": {
-            "%d.%d,%d.%d" % key: {"statements": weight, "count": count}
+            f"{key[0]}.{key[1]},{key[2]}.{key[3]}": {
+                "statements": weight,
+                "count": count,
+            }
             for key, (weight, count) in sorted(per_file.items())
         },
     }

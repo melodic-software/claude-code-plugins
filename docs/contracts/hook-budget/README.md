@@ -432,7 +432,7 @@ unless its output is a person-facing safety alert:
 - **Synchronous:** autonomy's lane-stop gate (a lane's Stop decision must block), toolchain's
   `enforce` result gate (it blocks once on a recorded `FAIL`), session-flow's step-away row, and
   disk-hygiene's guard-launch monitor: its `systemMessage` tells the person that the destructive
-  guard failed to run (`plugins/disk-hygiene/skills/clean/reference/safety-model.md`), and an
+  guard failed to run (`plugins/disk-hygiene/skills/clean/reference/safety-enforcement.md`), and an
   async hook's `systemMessage` reaches only Claude and is lost in `-p` mode, so moving it off the
   wait would loosen a safety control.
 

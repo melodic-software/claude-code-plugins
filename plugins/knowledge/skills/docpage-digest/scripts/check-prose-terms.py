@@ -23,7 +23,6 @@ import argparse
 import re
 import sys
 from pathlib import Path
-from typing import List, Optional, Tuple
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -40,7 +39,7 @@ from digest_fences import (  # noqa: E402
 
 PROG = "check-prose-terms"
 
-TERMS: Tuple[Tuple[str, "re.Pattern[str]"], ...] = (
+TERMS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("unit NN", re.compile(r"\bunit[ \t]+\d+\b", re.IGNORECASE)),
     ("SOURCES.md", re.compile(r"\bSOURCES\.md\b", re.IGNORECASE)),
 )
@@ -93,7 +92,7 @@ def check_digest(path: str, failures: Failures) -> int:
     return len(lines)
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog=PROG,
         description="Gate digest prose sections against built-in pipeline terms.",

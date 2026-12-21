@@ -71,7 +71,7 @@ def run(out, proceed=True, env=None, quota=None, **kw):
             proceed=proceed,
             env=env,
             send=Recorder(events),
-            quota=quota or (lambda key: QUOTA),
+            quota=quota or (lambda _key: QUOTA),
             say=lambda s: events.append(("say", s)),
             **kw,
         ),
@@ -93,10 +93,10 @@ def cli(env_extra=None, *args, resolved_wrapper=None, run_child=None):
         argv = ["--script", str(script), "--data-dir", str(Path(tmp) / "data"), *args]
         with (
             mock.patch.dict(os.environ, env, clear=True),
-            mock.patch.object(elevenlabs, "subscription", lambda key: QUOTA),
+            mock.patch.object(elevenlabs, "subscription", lambda _key: QUOTA),
             mock.patch.object(elevenlabs, "request", Recorder([])),
             mock.patch.object(
-                key_wrapper, "resolve_executable", lambda name, **kw: resolved_wrapper
+                key_wrapper, "resolve_executable", lambda _name, **_kw: resolved_wrapper
             ),
             mock.patch.object(
                 elevenlabs.subprocess, "run", run_child or subprocess.run
@@ -141,11 +141,11 @@ class Statement(unittest.TestCase):
 
     def test_a_request_over_the_remaining_quota_is_flagged(self):
         with tempfile.TemporaryDirectory() as tmp:
-            _, events = run(tmp, proceed=False, quota=lambda key: (9990, 10000))
+            _, events = run(tmp, proceed=False, quota=lambda _key: (9990, 10000))
         self.assertIn("more than the plan has left", events[0][1])
 
     def test_an_unreadable_quota_is_stated_and_the_gate_still_holds(self):
-        def broken(key):
+        def broken(_key):
             raise elevenlabs.Failed(
                 "ElevenLabs answered HTTP 401: missing_permissions: user_read"
             )
@@ -172,7 +172,7 @@ class Statement(unittest.TestCase):
 
     def test_the_subscription_quota_is_read_from_character_count_and_limit(self):
         body = {"character_count": 1200, "character_limit": 30000, "tier": "creator"}
-        with mock.patch("urllib.request.urlopen", lambda req, timeout: Response(body)):
+        with mock.patch("urllib.request.urlopen", lambda _req, **_kw: Response(body)):
             self.assertEqual(elevenlabs.subscription(KEY), (1200, 30000))
 
     def test_an_unverified_model_is_named_in_the_statement(self):
@@ -228,7 +228,7 @@ class WrapperDelivery(unittest.TestCase):
         calls: list[tuple[list[str], dict[str, str]]] = []
 
         def child(
-            cmd: list[str], env: dict[str, str], stderr: int, text: bool
+            cmd: list[str], env: dict[str, str], **_kw: object
         ) -> subprocess.CompletedProcess[str]:
             calls.append((cmd, env))
             return subprocess.CompletedProcess(cmd, 3, stderr="")
@@ -264,7 +264,7 @@ class WrapperDelivery(unittest.TestCase):
             "--key-wrapper",
             self.WRAPPER,
             resolved_wrapper="/usr/local/bin/secret-wrap",
-            run_child=lambda *a, **k: self.fail(
+            run_child=lambda *_a, **_k: self.fail(
                 "key_wrapper ran although the key was set"
             ),
         )
@@ -278,15 +278,13 @@ class WrapperDelivery(unittest.TestCase):
             "--key-wrapper",
             "secret-wrap; id",
             resolved_wrapper="/usr/local/bin/secret-wrap",
-            run_child=lambda *a, **k: self.fail("wrapper should not have run"),
+            run_child=lambda *_a, **_k: self.fail("wrapper should not have run"),
         )
         self.assertEqual(code, 2)
         self.assertIn("key_wrapper", err)
 
     def test_wrapper_exit_1_is_an_actionable_message_not_a_traceback(self) -> None:
-        def child(
-            cmd: list[str], env: dict[str, str], stderr: int, text: bool
-        ) -> subprocess.CompletedProcess[str]:
+        def child(cmd: list[str], **_kw: object) -> subprocess.CompletedProcess[str]:
             return subprocess.CompletedProcess(
                 cmd, 1, stderr="secret-wrap: unknown secret elevenlabs-api-key\n"
             )
@@ -305,9 +303,7 @@ class WrapperDelivery(unittest.TestCase):
     def test_a_wrapper_that_cannot_start_is_an_actionable_message_not_a_traceback(
         self,
     ) -> None:
-        def child(
-            cmd: list[str], env: dict[str, str], stderr: int, text: bool
-        ) -> subprocess.CompletedProcess[str]:
+        def child(_cmd: list[str], **_kw: object) -> subprocess.CompletedProcess[str]:
             raise PermissionError(13, "Permission denied")
 
         code, _, err = cli(
@@ -324,9 +320,7 @@ class WrapperDelivery(unittest.TestCase):
         self.assertNotIn("Traceback", err)
 
     def test_a_failure_in_the_child_passes_through_with_its_code(self) -> None:
-        def child(
-            cmd: list[str], env: dict[str, str], stderr: int, text: bool
-        ) -> subprocess.CompletedProcess[str]:
+        def child(cmd: list[str], **_kw: object) -> subprocess.CompletedProcess[str]:
             return subprocess.CompletedProcess(
                 cmd, 1, stderr="speech: ElevenLabs answered HTTP 422: bad\n"
             )
@@ -348,7 +342,7 @@ class WrapperDelivery(unittest.TestCase):
             "--key-wrapper",
             self.WRAPPER,
             resolved_wrapper="/usr/local/bin/secret-wrap",
-            run_child=lambda *a, **k: self.fail("the child relaunched"),
+            run_child=lambda *_a, **_k: self.fail("the child relaunched"),
         )
         self.assertEqual(code, 2)
         self.assertIn(elevenlabs.KEY_VAR, err)
@@ -497,8 +491,8 @@ class Cache(unittest.TestCase):
                         env={elevenlabs.KEY_VAR: KEY},
                         cache=cache,
                         send=Recorder([], {**reply(), "audio_base64": ""}),
-                        quota=lambda k: QUOTA,
-                        say=lambda s: None,
+                        quota=lambda _k: QUOTA,
+                        say=lambda _s: None,
                     ),
                 )
             self.assertFalse(cache.exists() and any(cache.iterdir()))
@@ -512,7 +506,7 @@ class Retries(unittest.TestCase):
             if isinstance(outcome, urllib.error.HTTPError):
                 self.addCleanup(outcome.close)
 
-        def fake(req, timeout):
+        def fake(req, **_kw):
             opens.append(req)
             outcome = outcomes[len(opens) - 1]
             if isinstance(outcome, Exception):
@@ -604,7 +598,7 @@ class Headers(unittest.TestCase):
             tempfile.TemporaryDirectory() as tmp,
             mock.patch(
                 "urllib.request.urlopen",
-                lambda req, timeout: Response(reply(), headers),
+                lambda _req, **_kw: Response(reply(), headers),
             ),
         ):
             record = elevenlabs.narrate(
@@ -613,8 +607,8 @@ class Headers(unittest.TestCase):
                 elevenlabs.NarrateOptions(
                     proceed=True,
                     env={elevenlabs.KEY_VAR: KEY},
-                    quota=lambda k: QUOTA,
-                    say=lambda s: None,
+                    quota=lambda _k: QUOTA,
+                    say=lambda _s: None,
                 ),
             )
             on_disk = json.loads((Path(tmp) / "words.json").read_text(encoding="utf-8"))
@@ -627,7 +621,7 @@ class Headers(unittest.TestCase):
 
     def test_absent_headers_are_recorded_as_null(self):
         with mock.patch(
-            "urllib.request.urlopen", lambda req, timeout: Response(reply("hi"))
+            "urllib.request.urlopen", lambda _req, **_kw: Response(reply("hi"))
         ):
             _, meta = elevenlabs.request(
                 "hi",
@@ -650,7 +644,7 @@ class Egress(unittest.TestCase):
                     proceed=True,
                     env={elevenlabs.KEY_VAR: KEY, elevenlabs.FLOOR_VAR: "local"},
                     send=Recorder(events),
-                    quota=lambda k: events.append("quota"),
+                    quota=lambda _k: events.append("quota"),
                     say=events.append,
                 ),
             )
@@ -782,8 +776,8 @@ class Outputs(unittest.TestCase):
                             proceed=True,
                             env={elevenlabs.KEY_VAR: KEY},
                             send=Recorder([], {**reply(), "audio_base64": audio}),
-                            quota=lambda k: QUOTA,
-                            say=lambda s: None,
+                            quota=lambda _k: QUOTA,
+                            say=lambda _s: None,
                         ),
                     )
                 self.assertEqual(list(Path(tmp).iterdir()), [])
@@ -800,8 +794,8 @@ class Outputs(unittest.TestCase):
                             proceed=True,
                             env={elevenlabs.KEY_VAR: KEY},
                             send=Recorder([], {**reply(), "audio_base64": audio}),
-                            quota=lambda k: QUOTA,
-                            say=lambda s: None,
+                            quota=lambda _k: QUOTA,
+                            say=lambda _s: None,
                         ),
                     )
                 self.assertEqual(list(Path(tmp).iterdir()), [])
@@ -811,11 +805,11 @@ class Outputs(unittest.TestCase):
             out = Path(tmp)
             (out / "narration.wav").write_bytes(b"old audio")
             (out / "words.json").write_text("old words", encoding="utf-8")
-            with mock.patch.object(
-                Path, "write_text", side_effect=OSError("disk full")
+            with (
+                mock.patch.object(Path, "write_text", side_effect=OSError("disk full")),
+                self.assertRaises(OSError),
             ):
-                with self.assertRaises(OSError):
-                    run(out)
+                run(out)
             self.assertEqual((out / "narration.wav").read_bytes(), b"old audio")
             self.assertEqual(
                 (out / "words.json").read_text(encoding="utf-8"), "old words"
@@ -834,31 +828,33 @@ class Outputs(unittest.TestCase):
                     model="eleven_v3",
                     env={elevenlabs.KEY_VAR: KEY},
                     send=Recorder(events),
-                    quota=lambda k: QUOTA,
+                    quota=lambda _k: QUOTA,
                     say=events.append,
                 ),
             )
         self.assertEqual(events, [])
 
     def test_an_unexpected_response_is_a_failure_not_a_traceback(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            with self.assertRaises(elevenlabs.Failed):
-                elevenlabs.narrate(
-                    TEXT,
-                    Path(tmp),
-                    elevenlabs.NarrateOptions(
-                        proceed=True,
-                        env={elevenlabs.KEY_VAR: KEY},
-                        send=lambda *a: ({"oops": 1}, {}),
-                        quota=lambda k: QUOTA,
-                        say=lambda s: None,
-                    ),
-                )
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            self.assertRaises(elevenlabs.Failed),
+        ):
+            elevenlabs.narrate(
+                TEXT,
+                Path(tmp),
+                elevenlabs.NarrateOptions(
+                    proceed=True,
+                    env={elevenlabs.KEY_VAR: KEY},
+                    send=lambda *_a: ({"oops": 1}, {}),
+                    quota=lambda _k: QUOTA,
+                    say=lambda _s: None,
+                ),
+            )
 
     def test_voice_settings_reach_the_request_body(self):
         seen = []
 
-        def fake(req, timeout):
+        def fake(req, **_kw):
             seen.append(json.loads(req.data))
             return Response(reply("hi"))
 
@@ -891,7 +887,7 @@ class KeyHandling(unittest.TestCase):
     def test_the_key_travels_in_a_header_only(self):
         seen = []
 
-        def fake(req, timeout):
+        def fake(req, **_kw):
             seen.append(req)
             return Response(reply())
 
@@ -917,7 +913,7 @@ class KeyHandling(unittest.TestCase):
                 elevenlabs.NarrateOptions(
                     voice="abc/../x",
                     env={elevenlabs.KEY_VAR: KEY},
-                    say=lambda s: None,
+                    say=lambda _s: None,
                 ),
             )
 

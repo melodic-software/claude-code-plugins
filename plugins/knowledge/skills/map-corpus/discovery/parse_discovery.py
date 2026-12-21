@@ -24,15 +24,16 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
+import pathlib
 import re
 import sys
 import xml.etree.ElementTree as ET
-from typing import NoReturn
+from typing import Any, NoReturn
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from repo_tree_adapters import ADAPTERS  # noqa: E402
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+
+from repo_tree_adapters import ADAPTERS
 
 SCHEMA = "discovery-output/v1"
 RUNGS = ("llms-txt", "sitemap-xml", "sitemap-md", "repo-tree")
@@ -120,7 +121,7 @@ def extract_sitemap_xml_urls(data: bytes) -> list:
                 f"hardening).",
             )
     try:
-        root = ET.fromstring(data)
+        root = ET.fromstring(data)  # noqa: S314  # DTD/ENTITY declarations rejected above; stdlib-only
     except ET.ParseError as exc:
         fail(
             2,
@@ -189,7 +190,7 @@ def extract_repo_tree_urls(data: bytes, args) -> tuple:
         for p in paths
         if any(r.match(p) for r in includes) and not any(r.match(p) for r in excludes)
     ]
-    for glob, regex in zip(args.include, includes):
+    for glob, regex in zip(args.include, includes):  # noqa: B905  # Python 3.9+ required by knowledge prerequisites
         if not any(regex.match(p) for p in kept):
             fail(
                 2,
@@ -216,6 +217,54 @@ def extract_repo_tree_urls(data: bytes, args) -> tuple:
         "exclude": list(args.exclude),
     }
     return urls, adapter.base_url(args.owner, args.repo, args.ref), repository
+
+
+def _validate_cli_args(args: argparse.Namespace) -> bool:
+    repo_rung = args.rung == "repo-tree"
+    if not args.snapshot or not args.rung or not (args.base_url or repo_rung):
+        fail(
+            2,
+            "snapshot, --rung, and --base-url are required "
+            "(unless using --normalize-url; repo-tree takes --owner, --repo, "
+            "--ref and --include instead of --base-url).",
+        )
+    if repo_rung and args.base_url:
+        fail(
+            2,
+            "repo-tree builds its base URL from the repository seed; drop --base-url.",
+        )
+    if not repo_rung and (
+        args.owner or args.repo or args.ref or args.include or args.exclude
+    ):
+        fail(
+            2,
+            f"--owner/--repo/--ref/--include/--exclude apply to repo-tree, not {args.rung}.",
+        )
+    if not repo_rung and normalize_url(args.base_url) is None:
+        fail(2, f"--base-url {args.base_url!r} is not a valid http(s) URL.")
+    return repo_rung
+
+
+def _extract_urls_for_rung(
+    data: bytes, args: argparse.Namespace, repo_rung: bool
+) -> tuple[list[str], str, dict[str, Any] | None]:
+    if repo_rung:
+        return extract_repo_tree_urls(data, args)
+    if args.rung == "sitemap-xml":
+        return extract_sitemap_xml_urls(data), args.base_url, None
+    try:
+        text = data.removeprefix(b"\xef\xbb\xbf").decode("utf-8")
+    except UnicodeDecodeError as exc:
+        fail(2, f"snapshot {args.snapshot!r} is not UTF-8 text: {exc}.")
+    urls = extract_markdown_urls(text, args.base_url)
+    if not urls:
+        fail(
+            2,
+            f"no http(s) URLs found in {args.snapshot!r}; an empty "
+            f"rung result must be visible, not silently classified "
+            f"as nothing-to-do.",
+        )
+    return urls, args.base_url, None
 
 
 def main(argv=None) -> int:
@@ -250,32 +299,9 @@ def main(argv=None) -> int:
         sys.stdout.buffer.write((normalized + "\n").encode("utf-8"))
         return 0
 
-    repo_rung = args.rung == "repo-tree"
-    if not args.snapshot or not args.rung or not (args.base_url or repo_rung):
-        fail(
-            2,
-            "snapshot, --rung, and --base-url are required "
-            "(unless using --normalize-url; repo-tree takes --owner, --repo, "
-            "--ref and --include instead of --base-url).",
-        )
-    if repo_rung and args.base_url:
-        fail(
-            2,
-            "repo-tree builds its base URL from the repository seed; drop --base-url.",
-        )
-
-    if not repo_rung and (
-        args.owner or args.repo or args.ref or args.include or args.exclude
-    ):
-        fail(
-            2,
-            f"--owner/--repo/--ref/--include/--exclude apply to repo-tree, not {args.rung}.",
-        )
-    if not repo_rung and normalize_url(args.base_url) is None:
-        fail(2, f"--base-url {args.base_url!r} is not a valid http(s) URL.")
-
+    repo_rung = _validate_cli_args(args)
     try:
-        with open(args.snapshot, "rb") as fh:
+        with pathlib.Path(args.snapshot).open("rb") as fh:
             data = fh.read()
     except OSError as exc:
         fail(2, f"cannot read snapshot {args.snapshot!r}: {exc}")
@@ -286,31 +312,14 @@ def main(argv=None) -> int:
             f"artifact is a failed fetch, not an empty site.",
         )
 
-    base_url, repository = args.base_url, None
-    if repo_rung:
-        urls, base_url, repository = extract_repo_tree_urls(data, args)
-    elif args.rung == "sitemap-xml":
-        urls = extract_sitemap_xml_urls(data)
-    else:
-        try:
-            text = data.removeprefix(b"\xef\xbb\xbf").decode("utf-8")
-        except UnicodeDecodeError as exc:
-            fail(2, f"snapshot {args.snapshot!r} is not UTF-8 text: {exc}.")
-        urls = extract_markdown_urls(text, args.base_url)
-        if not urls:
-            fail(
-                2,
-                f"no http(s) URLs found in {args.snapshot!r}; an empty "
-                f"rung result must be visible, not silently classified "
-                f"as nothing-to-do.",
-            )
+    urls, base_url, repository = _extract_urls_for_rung(data, args, repo_rung)
 
     unique = sorted(set(urls))
-    output = {
+    output: dict[str, Any] = {
         "schema": SCHEMA,
         "rung": args.rung,
         "snapshot": {
-            "basename": os.path.basename(args.snapshot),
+            "basename": pathlib.Path(args.snapshot).name,
             "sha256": sha256_hex(data),
             "byte_length": len(data),
         },
@@ -325,7 +334,7 @@ def main(argv=None) -> int:
         sys.stdout.buffer.write(payload)
     else:
         try:
-            with open(args.out, "wb") as fh:
+            with pathlib.Path(args.out).open("wb") as fh:
                 fh.write(payload)
         except OSError as exc:
             fail(2, f"cannot write output {args.out!r}: {exc}")

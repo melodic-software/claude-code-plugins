@@ -10,7 +10,7 @@ verify-load.sh — prove a migrated instruction surface actually loads.
 
 Usage:
   verify-load.sh --trigger <path> [--expect <file>]... [--root <dir>]
-                 [--claude <path>] [--timeout <secs>]
+                 [--claude <path>] [--timeout <secs>] [--effort <level>]
 
 Runs the real Claude Code CLI with an InstructionsLoaded hook attached, reads
 <trigger>, and reports which instruction files actually loaded and why.
@@ -21,7 +21,7 @@ The repository under test is never modified: the hook lives in a temporary
 Output (TSV):
   LOADED    file  load_reason  trigger  globs
   EXPECTED  file  MET|MISSING
-  USAGE     models  input  cache_write  cache_read  output  turns  duration_ms
+  USAGE     models  input  cache_write  cache_read  output  turns  duration_ms  effort=<level>  cli_version=<ver>
   VERDICT   PASS|FAIL|UNKNOWN  reason
 
 Exit: 0 all expectations met; 1 an expectation missing after the probe read
@@ -38,6 +38,8 @@ ROOT="$PWD"
 TRIGGER=""
 CLAUDE_BIN="claude"
 PROBE_TIMEOUT=240
+EFFORT=""
+declare -a EFFORT_ARGS=()
 declare -a EXPECT=()
 
 while [[ $# -gt 0 ]]; do
@@ -70,6 +72,14 @@ while [[ $# -gt 0 ]]; do
       [[ $# -lt 2 ]] && die "--timeout needs a number"
       [[ "$2" =~ ^[0-9]+$ ]] || die "--timeout must be an integer"
       PROBE_TIMEOUT="$2"
+      shift 2
+      ;;
+    --effort)
+      [[ $# -lt 2 ]] && die "--effort needs a level"
+      case "$2" in
+        low | medium | high | xhigh | max) EFFORT="$2" ;;
+        *) die "--effort must be one of: low, medium, high, xhigh, max (got: $2)" ;;
+      esac
       shift 2
       ;;
     *) die "unknown argument: $1" ;;
@@ -126,12 +136,32 @@ cat >"$SETTINGS" <<JSON
 }
 JSON
 
+if [[ -n "$EFFORT" ]]; then
+  EFFORT_ARGS=(--effort "$EFFORT")
+fi
+RESOLVED_EFFORT="${EFFORT:-${CLAUDE_CODE_EFFORT_LEVEL:-unset}}"
+
+detect_cli_version() {
+  local bin="$CLAUDE_BIN" raw="" ver=""
+  if [[ "$bin" == */* && "$bin" != /* && "$bin" != [A-Za-z]:/* ]]; then
+    bin="$PWD/$bin"
+  fi
+  if raw="$(cd / && timeout 5 "$bin" --version </dev/null 2>/dev/null)"; then
+    raw="$(printf '%s\n' "$raw" | head -n 1 | tr -d '\r')"
+    if [[ "$raw" =~ ([0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9._-]+)?) ]]; then
+      ver="${BASH_REMATCH[1]}"
+    fi
+  fi
+  printf '%s' "${ver:-unknown}"
+}
+
 PROMPT="Call the Read tool on the file ${TRIGGER}. This is a measurement probe: the Read call itself is the whole point, so make it yourself before you reply, do not delegate it, and do not answer from memory. After the Read returns, reply with exactly the word DONE and nothing else."
 
 rc=0
 timeout "$PROBE_TIMEOUT" "$CLAUDE_BIN" -p "$PROMPT" \
   --tools Read --strict-mcp-config --permission-mode dontAsk \
   --settings "$SETTINGS" --allowedTools Read --disallowedTools Agent \
+  ${EFFORT_ARGS[@]+"${EFFORT_ARGS[@]}"} \
   --output-format json >"$WORK/out.txt" 2>"$WORK/err.txt" || rc=$?
 ((rc == 124)) && unknown "the probe timed out after ${PROBE_TIMEOUT}s"
 if ((rc != 0)); then
@@ -140,7 +170,9 @@ if ((rc != 0)); then
   unknown "the CLI exited $rc: $err_head"
 fi
 
-jq -r 'select(.type == "result") | [
+CLI_VERSION="$(detect_cli_version)"
+jq -r --arg effort "effort=$RESOLVED_EFFORT" --arg cli_version "cli_version=$CLI_VERSION" \
+  'select(.type == "result") | [
     "USAGE",
     ((.modelUsage // {}) | keys | join(",") | if . == "" then "?" else . end),
     (.usage.input_tokens // 0),
@@ -148,7 +180,9 @@ jq -r 'select(.type == "result") | [
     (.usage.cache_read_input_tokens // 0),
     (.usage.output_tokens // 0),
     (.num_turns // 0),
-    (.duration_ms // 0)
+    (.duration_ms // 0),
+    $effort,
+    $cli_version
   ] | @tsv' "$WORK/out.txt" 2>/dev/null | tr -d '\r'
 
 cat "$RECORDS"/rec-*.json >"$LOG" 2>/dev/null

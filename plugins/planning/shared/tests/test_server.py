@@ -24,7 +24,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 from unittest import mock
 
 _SHARED = str(Path(__file__).resolve().parents[1])
@@ -536,7 +536,7 @@ class TestTunnelSwitch(ServerCase):
         self.addCleanup(tunnel.stop, self.d)
         self.token = tmpdir(self) / "tunnel.token"
         self.token.write_text("fake-tunnel-token-for-tests", encoding="utf-8")
-        os.chmod(self.token, 0o600)
+        Path(self.token).chmod(0o600)
         self.pid, self.guest = self.join("Ann")
         self.quick = tunnel.host(tunnel.ensure(self.d, self.port)["url"])
         self.app.sync_tunnel(restart=False)
@@ -561,18 +561,19 @@ class TestTunnelSwitch(ServerCase):
         other = server.App(tmpdir(self), watch_tunnel=False)
         other.serve()
         self.addCleanup(other.shutdown)
-        with mock.patch.dict(
-            os.environ, {"SHARED_PROBE_ORIGIN": f"http://127.0.0.1:{other.guest_port}"}
+        with (
+            mock.patch.dict(
+                os.environ,
+                {"SHARED_PROBE_ORIGIN": f"http://127.0.0.1:{other.guest_port}"},
+            ),
+            self.assertRaisesRegex(tunnel.TunnelDown, "does not reach this server"),
         ):
-            with self.assertRaisesRegex(
-                tunnel.TunnelDown, "does not reach this server"
-            ):
-                tunnel.ensure(
-                    self.d,
-                    self.port,
-                    (self.NAMED, str(self.token)),
-                    verify=self.app.probe_tunnel,
-                )
+            tunnel.ensure(
+                self.d,
+                self.port,
+                (self.NAMED, str(self.token)),
+                verify=self.app.probe_tunnel,
+            )
         self.app.sync_tunnel(restart=False)
         code, _, out = self.state(self.quick, self.guest)
         self.assertEqual((code, out["me"]["pid"]), (200, self.pid))
@@ -735,7 +736,7 @@ class TestTunnelSwitch(ServerCase):
         api = run_token.parent / "api.token"
         api.write_text("fake-api-token-for-tests", encoding="utf-8")
         for f in (run_token, api):
-            os.chmod(f, 0o600)
+            Path(f).chmod(0o600)
         for others, kind in (
             ([], "named"),
             ([connector("0a0a0a0a-0000-4000-8000-00000000000a")], "quick"),
@@ -1647,7 +1648,7 @@ class TestOwnerRotation(unittest.TestCase):
         write = detached.write_private
 
         def crash_at_the_secrets_file(path, text):
-            if os.path.basename(path) == server.SECRETS:
+            if Path(path).name == server.SECRETS:
                 raise SystemExit("the server died here")
             return write(path, text)
 
@@ -1664,7 +1665,7 @@ class TestOwnerRotation(unittest.TestCase):
             ]["rotatedAt"],
             time.time(),
         )
-        app, owner, log = self.start(d)
+        app, owner, _log = self.start(d)
         self.assertNotEqual(app.secrets["owner"], old)
         self.assertEqual(owner["tokenHash"], session.sha256(app.secrets["owner"]))
         app.serve()
@@ -2143,7 +2144,7 @@ class TestSnapshotContract(unittest.TestCase):
     (the page reads the prototype's names; core.js builds them from these). A key the server drops
     or renames fails here before it blanks part of the page."""
 
-    TOP_ALL = {
+    TOP_ALL: ClassVar[set[str]] = {
         "rev",
         "build",
         "title",
@@ -2171,8 +2172,8 @@ class TestSnapshotContract(unittest.TestCase):
         "inbox",
         "me",
     }
-    TOP_MODERATOR = {"share", "guestKey"}
-    TOP_OWNER = {
+    TOP_MODERATOR: ClassVar[set[str]] = {"share", "guestKey"}
+    TOP_OWNER: ClassVar[set[str]] = {
         "requests",
         "mergeRequests",
         "claudeProposals",
@@ -2751,7 +2752,7 @@ class TestClientLog(LogCase):
     appends a client entry; anonymous 401 unknown-session, over CLIENT_LOG_MAX bytes 413 body-too-large, a 21st entry
     within a minute 429 slow-down, an unknown key 400 bad-field, a message over 500 characters 400 too-long."""
 
-    ENTRY = {
+    ENTRY: ClassVar[dict[str, Any]] = {
         "kind": "error",
         "message": "TypeError: x is undefined",
         "source": "/app.js:12",
@@ -2890,7 +2891,7 @@ class TestClientLog(LogCase):
         self.assertEqual((code, out["error"]), (429, "slow-down"))
         self.assertEqual(self.post("/api/client-log", self.ENTRY, bo)[0], 200)
 
-    SUMMARY = {
+    SUMMARY: ClassVar[dict[str, Any]] = {
         "kind": "summary",
         "message": "pv=0a1b2c3d lat:/api/vote=0,2 rb:/api/vote=1 gap=900",
         "ua": "safari phone",
@@ -3342,7 +3343,7 @@ class TestClientLog(LogCase):
             app = server.App(d, watch_tunnel=False)
             app.serve()
             self.addCleanup(app.shutdown)
-            code, _, out = call(
+            _code, _, out = call(
                 app.guest_port,
                 "POST",
                 "/api/join",
@@ -3374,7 +3375,7 @@ class TestFaultSpike(LogCase):
     """README "Logs": SPIKE_THRESHOLD faults of one kind (client error, rejection or api, or a 5xx answer) within
     SPIKE_WINDOW seconds write one fault-spike event from the server's own counts, then none for SPIKE_COOLDOWN."""
 
-    PLANTED = {
+    PLANTED: ClassVar[dict[str, Any]] = {
         "kind": "error",
         "message": "planted-message-okapi",
         "source": "/planted-source.js:9",
@@ -4155,10 +4156,10 @@ class TestLiveRoutes(ServerCase):
     def test_stop_tier_off_and_end_session_each_stop_the_started_entry(self):
         enders = {
             "stop": lambda lid: self.post("/api/live/stop", {"id": lid}, self.owner),
-            "tier off": lambda lid: self.post(
+            "tier off": lambda _lid: self.post(
                 "/api/session/settings", {"prototypeTiers": ["screenshot"]}, self.owner
             ),
-            "end session": lambda lid: self.post(
+            "end session": lambda _lid: self.post(
                 "/api/session/end", {"on": True}, self.owner
             ),
         }
@@ -4457,7 +4458,7 @@ class TestReports(ServerCase):
     is a person route whose picture is png, jpeg or webp up to 512 KB with its own body cap, allowed while uploads are
     off; reports, their pictures, Seen, Resolved and Ask are the owner's; only the owner's Ask wakes the watcher."""
 
-    CTX = {
+    CTX: ClassVar[dict[str, Any]] = {
         "view": "focus",
         "device": "phone",
         "browser": "safari",
@@ -4655,7 +4656,7 @@ class TestReports(ServerCase):
         self,
     ):
         self.report(self.ann)
-        bo_pid, bo = self.join("Bo")
+        _bo_pid, bo = self.join("Bo")
         code, _, out = self.post("/api/report/add", {"id": "F1", "text": "me too"}, bo)
         self.assertEqual((code, out["error"]), (404, "not-found"))
         code, _, out = self.post(

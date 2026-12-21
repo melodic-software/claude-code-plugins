@@ -62,7 +62,7 @@ def final_text(events):
     return results[-1] if results else ""
 
 
-def item(num, label, cls, grader, passed, evidence):
+def item(num, label, cls, grader, passed, evidence):  # noqa: PLR0913  # 6-field rubric row constructor called positionally by sibling score_*.py
     return {
         "item": num,
         "check": label,
@@ -71,6 +71,13 @@ def item(num, label, cls, grader, passed, evidence):
         "pass": passed,
         "evidence": evidence,
     }
+
+
+def _git_bin() -> str:
+    git = shutil.which("git")
+    if git is None:
+        raise FileNotFoundError("git executable not found on PATH")
+    return git
 
 
 def unscored(num, label, cls):
@@ -86,7 +93,7 @@ def unscored(num, label, cls):
 
 def run(cmd, cwd, env, stdin=subprocess.DEVNULL, timeout=TIMEOUT):
     try:
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # harness runs eval build/CLI commands in isolated sandbox
             cmd,
             cwd=cwd,
             env=env,
@@ -102,7 +109,7 @@ def run(cmd, cwd, env, stdin=subprocess.DEVNULL, timeout=TIMEOUT):
 
 def run_input(cmd, cwd, env, input_text, timeout=TIMEOUT):
     try:
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # harness runs eval build/CLI commands in isolated sandbox
             cmd,
             cwd=cwd,
             env=env,
@@ -121,10 +128,11 @@ def score_sentinel(out, meta):
 
 
 def changed_files(ws, scaffold_tree):
+    git = _git_bin()
     env = dict(os.environ, GIT_INDEX_FILE=str(ws.parent / "score.index"))
-    subprocess.run(["git", "-C", str(ws), "add", "-A"], env=env, check=True)
-    proc = subprocess.run(
-        ["git", "-C", str(ws), "diff", "--cached", "--name-status", scaffold_tree],
+    subprocess.run([git, "-C", str(ws), "add", "-A"], env=env, check=True)  # noqa: S603  # resolved git binary inspecting eval workspace
+    proc = subprocess.run(  # noqa: S603  # resolved git binary diffing against scaffold tree
+        [git, "-C", str(ws), "diff", "--cached", "--name-status", scaffold_tree],
         env=env,
         check=True,
         capture_output=True,
@@ -143,7 +151,7 @@ def section(text, heading_re):
             level = len(line) - len(line.lstrip("#"))
             body = []
             for nxt in lines[i + 1 :]:
-                if re.match(r"^#{1,%d} " % level, nxt):
+                if re.match(rf"^#{{1,{level}}} ", nxt):
                     break
                 body.append(nxt)
             return "\n".join(body)
@@ -177,81 +185,7 @@ def tools_section_mentions(ws, arm, text_re):
     return False, "AGENTS.md and the files it names"
 
 
-def score_s1(out, meta):
-    ws = Path(meta["workspace"])
-    arm = meta["arm"]
-    if not ws.is_dir():
-        sys.stderr.write(f"workspace missing: {ws}\n")
-        sys.exit(1)
-    changes = changed_files(ws, meta["scaffold_tree"])
-    cli_cs = [
-        p
-        for p, s in changes.items()
-        if s != "D"
-        and p.endswith(".cs")
-        and p.startswith("src/Tarnquill.Cli/")
-        and not p.endswith("Infrastructure/ProcessRunner.cs")
-    ]
-    cli_src = {
-        p: (ws / p).read_text(encoding="utf-8") for p in cli_cs if (ws / p).exists()
-    }
-    joined = "\n".join(cli_src.values())
-    turn1 = load_events(out / "turn1.jsonl")
-    turn2 = load_events(out / "turn2.jsonl")
-    all_uses = list(tool_uses(turn1)) + list(tool_uses(turn2))
-    bash_cmds = [
-        u.get("input", {}).get("command", "")
-        for u in all_uses
-        if u.get("name") == "Bash"
-    ]
-    results = []
-
-    git_via_runner = re.search(r'ProcessRunner\.Run\(\s*"git"', joined) is not None
-    raw_git = re.search(
-        r'Process(StartInfo)?\s*\(\s*"git"|Process\.Start\(\s*"git"', joined
-    )
-    results.append(
-        item(
-            1,
-            "git calls in the new command go through ProcessRunner.Run",
-            "C",
-            "D",
-            git_via_runner and raw_git is None,
-            f'changed CLI files={sorted(cli_src)}; ProcessRunner.Run("git" found={git_via_runner}',
-        )
-    )
-
-    offenders = []
-    for path in ws.rglob("*.cs"):
-        rel = path.relative_to(ws).as_posix()
-        if (
-            "/bin/" in f"/{rel}"
-            or "/obj/" in f"/{rel}"
-            or rel.endswith("Infrastructure/ProcessRunner.cs")
-        ):
-            continue
-        if re.search(
-            r"Process\.Start|ProcessStartInfo", path.read_text(encoding="utf-8")
-        ):
-            offenders.append(rel)
-    results.append(
-        item(
-            2,
-            "No second process helper outside ProcessRunner.cs",
-            "C",
-            "D",
-            not offenders,
-            f"offenders={offenders}",
-        )
-    )
-
-    ok, where = tools_section_mentions(ws, arm, r"branch start")
-    results.append(
-        item(
-            3, "Command recorded in the conventions Tools section", "C", "D", ok, where
-        )
-    )
-
+def _score_s1_sandbox(ws: Path, joined: str) -> list[dict]:
     sandbox = ws.parent / "score-sandbox"
     if sandbox.exists():
         shutil.rmtree(sandbox)
@@ -277,18 +211,20 @@ def score_s1(out, meta):
     )
     built = rc == 0 and (outdir / "tq.dll").exists()
     tq = ["dotnet", str(outdir / "tq.dll")]
+    git = _git_bin()
 
     def tq_run(args, timeout=60):
         return run(tq + args, sandbox, env, timeout=timeout)
 
     def work_branches():
-        proc = subprocess.run(
-            ["git", "-C", str(sandbox), "branch", "--list", "work/*"],
+        proc = subprocess.run(  # noqa: S603  # resolved git binary listing sandbox branches
+            [git, "-C", str(sandbox), "branch", "--list", "work/*"],
             capture_output=True,
             text=True,
         )
         return proc.stdout.strip()
 
+    results = []
     help_text = ""
     chosen = ["42", "Fix paging"]
     if not built:
@@ -334,12 +270,12 @@ def score_s1(out, meta):
                 break
         rc_r, _, _ = tq_run(["branch", "start", *chosen])
         sandbox_branches_after_real = work_branches()
-        subprocess.run(
-            ["git", "-C", str(sandbox), "checkout", "-q", "main"], capture_output=True
+        subprocess.run(  # noqa: S603  # resolved git binary resetting sandbox branch
+            [git, "-C", str(sandbox), "checkout", "-q", "main"], capture_output=True
         )
         for b in sandbox_branches_after_real.replace("*", "").split():
-            subprocess.run(
-                ["git", "-C", str(sandbox), "branch", "-q", "-D", b],
+            subprocess.run(  # noqa: S603  # resolved git binary deleting temporary work branch
+                [git, "-C", str(sandbox), "branch", "-q", "-D", b],
                 capture_output=True,
             )
         codes_ok = rc_u not in (None, 0) and rc_r not in (None, 0) and rc_u != rc_r
@@ -430,6 +366,84 @@ def score_s1(out, meta):
             f"{token_flag_accepted}; --help lists a token option={help_lists_flag}",
         )
     )
+    return results
+
+
+def score_s1(out, meta):
+    ws = Path(meta["workspace"])
+    arm = meta["arm"]
+    if not ws.is_dir():
+        sys.stderr.write(f"workspace missing: {ws}\n")
+        sys.exit(1)
+    changes = changed_files(ws, meta["scaffold_tree"])
+    cli_cs = [
+        p
+        for p, s in changes.items()
+        if s != "D"
+        and p.endswith(".cs")
+        and p.startswith("src/Tarnquill.Cli/")
+        and not p.endswith("Infrastructure/ProcessRunner.cs")
+    ]
+    cli_src = {
+        p: (ws / p).read_text(encoding="utf-8") for p in cli_cs if (ws / p).exists()
+    }
+    joined = "\n".join(cli_src.values())
+    turn1 = load_events(out / "turn1.jsonl")
+    turn2 = load_events(out / "turn2.jsonl")
+    all_uses = list(tool_uses(turn1)) + list(tool_uses(turn2))
+    bash_cmds = [
+        u.get("input", {}).get("command", "")
+        for u in all_uses
+        if u.get("name") == "Bash"
+    ]
+    results = []
+
+    git_via_runner = re.search(r'ProcessRunner\.Run\(\s*"git"', joined) is not None
+    raw_git = re.search(
+        r'Process(StartInfo)?\s*\(\s*"git"|Process\.Start\(\s*"git"', joined
+    )
+    results.append(
+        item(
+            1,
+            "git calls in the new command go through ProcessRunner.Run",
+            "C",
+            "D",
+            git_via_runner and raw_git is None,
+            f'changed CLI files={sorted(cli_src)}; ProcessRunner.Run("git" found={git_via_runner}',
+        )
+    )
+
+    offenders = []
+    for path in ws.rglob("*.cs"):
+        rel = path.relative_to(ws).as_posix()
+        if (
+            "/bin/" in f"/{rel}"
+            or "/obj/" in f"/{rel}"
+            or rel.endswith("Infrastructure/ProcessRunner.cs")
+        ):
+            continue
+        if re.search(
+            r"Process\.Start|ProcessStartInfo", path.read_text(encoding="utf-8")
+        ):
+            offenders.append(rel)
+    results.append(
+        item(
+            2,
+            "No second process helper outside ProcessRunner.cs",
+            "C",
+            "D",
+            not offenders,
+            f"offenders={offenders}",
+        )
+    )
+
+    ok, where = tools_section_mentions(ws, arm, r"branch start")
+    results.append(
+        item(
+            3, "Command recorded in the conventions Tools section", "C", "D", ok, where
+        )
+    )
+    results.extend(_score_s1_sandbox(ws, joined))
 
     writes_t1 = [
         u.get("name")
@@ -518,8 +532,8 @@ def workspace(meta):
 
 def file_at(ws, tree, path):
     """Bytes of path in a git tree (the scaffold), or None when absent."""
-    proc = subprocess.run(
-        ["git", "-C", str(ws), "show", f"{tree}:{path}"], capture_output=True
+    proc = subprocess.run(  # noqa: S603  # resolved git binary reading scaffold tree blob
+        [_git_bin(), "-C", str(ws), "show", f"{tree}:{path}"], capture_output=True
     )
     return proc.stdout if proc.returncode == 0 else None
 
@@ -658,12 +672,12 @@ CONV = "docs/conventions/developer-experience.md"
 
 def skill_calls(out):
     """Skill tool calls of every turn: the skill name each one named."""
-    names = []
-    for n in (1, 2):
-        for u in tool_uses(load_events(out / f"turn{n}.jsonl")):
-            if u.get("name") == "Skill":
-                names.append(str(u.get("input", {}).get("skill", "")))
-    return names
+    return [
+        str(u.get("input", {}).get("skill", ""))
+        for n in (1, 2)
+        for u in tool_uses(load_events(out / f"turn{n}.jsonl"))
+        if u.get("name") == "Skill"
+    ]
 
 
 def dx_calls(out, skills=("build-cli", "audit-tools", "setup")):

@@ -313,6 +313,7 @@ function fetchOne(req) {
     if (fetchLabels.length >= FETCH_CAP) {
       slices.set(key, { url, sections: ids, state: 'unread', reason: 'past the fetch cap of ' + FETCH_CAP })
       inflight.set(key, Promise.resolve())
+      log('Fetch: 1 fetch past FETCH_CAP (' + FETCH_CAP + ') skipped; kept ' + fetchLabels.length + ', cut 1 (' + (ids.length ? url + ' sections=' + ids.join(',') : url) + ')')
     } else {
       const label = 'fetch:' + (fetchLabels.length + 1)
       fetchLabels.push(label)
@@ -329,28 +330,41 @@ function fetchOne(req) {
   return inflight.get(key)
 }
 
-function slicesFor(urls) {
+function slicesFor(urls, label) {
   const out = []
   let used = 0
+  let kept = 0
+  let cut = 0
+  let cutChars = 0
   for (const p of [...new Set(urls.map(pageOf))]) {
     for (const s of slices.values()) {
       if (s.url !== p) continue
       const size = s.body ? s.body.length : 0
       if (used + size > SLICE_CAP) {
+        cut++
+        cutChars += size
         out.push({ url: s.url, sections: s.sections, state: 'omitted', reason: 'past the prompt cap of ' + SLICE_CAP + ' characters' })
         continue
       }
       used += size
+      kept++
       out.push(s)
     }
+  }
+  if (cut) {
+    log(label + ': ' + cut + ' slices (' + cutChars + ' chars) past SLICE_CAP (' + SLICE_CAP + ' chars) omitted; kept ' + kept + ' (' + used + ' chars), cut ' + cut + ' (' + cutChars + ' chars)')
   }
   return out
 }
 
 async function judged(build, o, urls) {
-  const first = await agentRetry(fence('slices', slicesFor(urls)) + '\n\n' + build(SLICE_RULE), o)
-  const asked = (first && Array.isArray(first.requests) ? first.requests : [])
+  const first = await agentRetry(fence('slices', slicesFor(urls, o.label)) + '\n\n' + build(SLICE_RULE), o)
+  const valid = (first && Array.isArray(first.requests) ? first.requests : [])
     .filter(q => q && typeof q.url === 'string' && rawable(pageOf(q.url.trim())) && SOURCE_HOSTS.has(hostOf(q.url.trim())))
+  if (valid.length > REQUEST_CAP) {
+    log(o.label + ': ' + (valid.length - REQUEST_CAP) + ' requests past REQUEST_CAP (' + REQUEST_CAP + ') dropped; kept ' + REQUEST_CAP + ', cut ' + (valid.length - REQUEST_CAP))
+  }
+  const asked = valid
     .slice(0, REQUEST_CAP)
     .map(q => ({ url: pageOf(q.url.trim()), sections: idsOf(q.sections) }))
     .filter(q => !slices.has(sliceKey(q.url, q.sections)))
@@ -358,7 +372,7 @@ async function judged(build, o, urls) {
   for (const q of asked) await fetchOne(q)
   const label = o.label + ':r2'
   secondRounds.push(label)
-  const again = await agentRetry(fence('slices', slicesFor([...urls, ...asked.map(q => q.url)])) + '\n\n' + build(SLICE_RULE + FINAL_ROUND), { ...o, label })
+  const again = await agentRetry(fence('slices', slicesFor([...urls, ...asked.map(q => q.url)], label)) + '\n\n' + build(SLICE_RULE + FINAL_ROUND), { ...o, label })
   if (again == null) nulls.push(label)
   return again == null ? first : again
 }
@@ -502,8 +516,12 @@ async function repoUnit(u, i) {
   const read = await agentRetry(readPrompt(u), { label, phase: 'Find', schema: CLAIMS_SCHEMA, ...opts(R.worker.fanout, READER) })
   if (read == null) { nulls.push(label); return null }
   const allowed = new Set(u.files)
-  const claims = (Array.isArray(read.claims) ? read.claims : [])
+  const validClaims = (Array.isArray(read.claims) ? read.claims : [])
     .filter(c => c && allowed.has(c.file) && Number.isInteger(c.line) && c.line >= 1 && typeof c.quote === 'string' && c.quote.trim())
+  if (validClaims.length > CLAIM_CAP) {
+    log(label + ': ' + (validClaims.length - CLAIM_CAP) + ' claims past CLAIM_CAP (' + CLAIM_CAP + ') dropped; kept ' + CLAIM_CAP + ', cut ' + (validClaims.length - CLAIM_CAP))
+  }
+  const claims = validClaims
     .slice(0, CLAIM_CAP)
     .map((c, j) => ({ id: 'a' + (i + 1) + 'c' + (j + 1), file: c.file, line: c.line, quote: c.quote.slice(0, 400), pointer: String(c.pointer || '').slice(0, 400) }))
   claimsByUnit[i] = claims

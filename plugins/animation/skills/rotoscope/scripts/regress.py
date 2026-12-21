@@ -55,7 +55,7 @@ def empty(work):
 
 
 def render_cli(scene, out, *args):
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603  # invokes sibling render.py with sys.executable
         [
             sys.executable,
             str(PLUGIN / "scripts/render.py"),
@@ -131,7 +131,7 @@ def dying_ffmpeg(d, mp4):
     }
     ok = True
     for prefix, code in runs.items():
-        r = subprocess.run(
+        r = subprocess.run(  # noqa: S603  # invokes sys.executable with fixed regression probe snippet
             [sys.executable, "-c", code], cwd=d, env=env, capture_output=True, text=True
         )
         ok &= (
@@ -191,7 +191,7 @@ def synthetic(work):
         render_cli(SYNTHETIC, frames, "--encode", "mp4") == 0,
     )
     meta = (
-        json.load(open(frames / "render.json", encoding="utf-8"))
+        json.loads((frames / "render.json").read_text(encoding="utf-8"))
         if (frames / "render.json").is_file()
         else {}
     )
@@ -207,12 +207,14 @@ def synthetic(work):
     if not mp4.is_file():
         return 1
     extract.main([str(work / "work"), "--video", str(mp4)])
-    ds = json.load(open(workdir.index(work / "work"), encoding="utf-8"))["drawings"]
+    ds = json.loads(workdir.index(work / "work").read_text(encoding="utf-8"))[
+        "drawings"
+    ]
     starts = [sum(SYN_HOLDS[:k]) / 24 for k in range(len(SYN_HOLDS))]
     case(
         f"decode: {len(SYN_HOLDS)} drawings at their first frames",
         len(ds) == len(starts)
-        and all(abs(t - s) < 1e-3 for (_, t, _), s in zip(ds, starts)),
+        and all(abs(t - s) < 1e-3 for (_, t, _), s in zip(ds, starts, strict=True)),
     )
     measure.main([str(work / "work"), "--tag", "synthetic"])
     scene = work / "no-duration/scene.js"
@@ -252,7 +254,7 @@ def main(video, work):
     work = empty(work)
     shutil.copy(FIXTURE, workdir.overrides(work))
     extract.main([str(work), "--video", str(video)])
-    n = len(json.load(open(workdir.index(work), encoding="utf-8"))["drawings"])
+    n = len(json.loads(workdir.index(work).read_text(encoding="utf-8"))["drawings"])
     if n != EXPECTED:
         sys.exit(f"decoded {n} drawings, expected {EXPECTED}")
     rc = measure.main([str(work), "--tag", "regress"])

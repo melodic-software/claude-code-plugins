@@ -73,8 +73,8 @@ BETA_CASES = [
 
 
 def run(*args):
-    return subprocess.run(
-        [sys.executable, str(SCRIPT)] + [str(arg) for arg in args],
+    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        [sys.executable, str(SCRIPT), *(str(arg) for arg in args)],
         capture_output=True,
         text=True,
     )
@@ -123,7 +123,7 @@ class ConvertTest(ConverterTestCase):
         self.assertIn("sample: 4 cases from 2 evals.json files", done.stdout)
         self.assertIn("skills/alpha/evals/evals.json: 3 cases", done.stdout)
         self.assertIn("skills/beta/evals/evals.json: 1 case\n", done.stdout)
-        checked = subprocess.run(
+        checked = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(VALIDATOR), str(self.plugin / "evals")],
             capture_output=True,
             text=True,
@@ -198,7 +198,7 @@ class ConvertTest(ConverterTestCase):
         ):
             samples = self.plugin / "evals" / case / "samples"
             for number in range(first, len(source["expectations"]) + 1):
-                path = samples / ("expectation-%d.json" % number)
+                path = samples / f"expectation-{number}.json"
                 data = json.loads(path.read_text(encoding="utf-8"))
                 self.assertEqual(list(data), ["pass"], case)
                 answers = [item["answer"] for item in data["pass"]]
@@ -307,7 +307,7 @@ class ConvertTest(ConverterTestCase):
         ):
             with self.subTest(body=body):
                 tools = self.converted_tools(
-                    skill, "---\ndescription: Read.\n---\n\n%s\n" % body
+                    skill, f"---\ndescription: Read.\n---\n\n{body}\n"
                 )
                 self.assertEqual(tools, ["Read", "Glob", "Grep", "Skill"])
 
@@ -327,7 +327,7 @@ class ConvertTest(ConverterTestCase):
         ):
             with self.subTest(body=body):
                 tools = self.converted_tools(
-                    skill, "---\ndescription: Check.\n---\n\n%s\n" % body
+                    skill, f"---\ndescription: Check.\n---\n\n{body}\n"
                 )
                 self.assertEqual(tools, ["Read", "Glob", "Grep", "Skill", "Bash"])
 
@@ -345,7 +345,7 @@ class ConvertTest(ConverterTestCase):
         ):
             with self.subTest(body=body):
                 tools = self.converted_tools(
-                    skill, "---\ndescription: Check.\n---\n\n%s\n" % body
+                    skill, f"---\ndescription: Check.\n---\n\n{body}\n"
                 )
                 self.assertEqual(tools, ["Read", "Glob", "Grep", "Skill", "Bash"])
 
@@ -390,7 +390,7 @@ class DeterministicTest(ConverterTestCase):
         )
         done = run(self.plugin)
         self.assertEqual(done.returncode, 0, done.stderr)
-        checked = subprocess.run(
+        checked = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(VALIDATOR), str(self.plugin / "evals")],
             capture_output=True,
             text=True,
@@ -410,7 +410,7 @@ class DeterministicTest(ConverterTestCase):
         path = self.plugin / "skills" / skill / "SKILL.md"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
-            "---\ndescription: Do it.\nallowed-tools: %s\n---\n\nDo it.\n" % tools,
+            f"---\ndescription: Do it.\nallowed-tools: {tools}\n---\n\nDo it.\n",
             encoding="utf-8",
         )
 
@@ -642,7 +642,7 @@ class DeterministicTest(ConverterTestCase):
         for word in ("answer", "names", "nothing", "skill"):
             with self.subTest(word=word):
                 shutil.rmtree(self.plugin / "evals", ignore_errors=True)
-                graders, _ = self.convert("alpha", ["Names `%s`" % word])
+                graders, _ = self.convert("alpha", [f"Names `{word}`"])
                 self.assertEqual(graders["expectation-1"]["type"], "regex")
 
     def test_a_sibling_guard_keeps_the_own_skill_grader_and_no_note(self):

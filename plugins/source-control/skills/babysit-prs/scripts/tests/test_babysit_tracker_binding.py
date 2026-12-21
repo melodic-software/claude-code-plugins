@@ -58,7 +58,7 @@ def yaml_binding(label: str) -> str:
 
 class HoldStates(unittest.TestCase):
     def states(self, text: str | None) -> tuple[str, ...]:
-        return binding.hold_states(lambda path: text, yaml_records)
+        return binding.hold_states(lambda _path: text, yaml_records)
 
     def test_a_padded_entry_is_trimmed_as_the_seam_trims_it(self) -> None:
         text = "tracker:\n  config:\n    hold_states: [' parked ', \"on hold \"]\n"
@@ -139,7 +139,7 @@ class MergeHoldLabels(unittest.TestCase):
             "blank entry": '\n      - on-hold\n      - " "\n',
         }.items():
             with self.subTest(why), self.assertRaises(binding.BindingError):
-                binding.merge_hold_labels(lambda path, t=head + rest: t, yaml_records)
+                binding.merge_hold_labels(lambda _path, t=head + rest: t, yaml_records)
 
 
 class RoleLabel(unittest.TestCase):
