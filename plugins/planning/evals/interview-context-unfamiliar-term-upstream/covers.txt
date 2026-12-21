@@ -15,3 +15,4 @@ skills/interview/SKILL.md#Step 1. Survey before you ask
 skills/interview/context/loop.md#Engineering defaults: standards, intent, quality requirements
 skills/interview/context/prototype-questions.md
 skills/interview/context/question-shape.md#Per lane
+skills/interview/context/survey.md

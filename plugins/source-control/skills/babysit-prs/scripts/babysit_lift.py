@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -34,8 +35,9 @@ from babysit_util import json_object
 
 
 def _git(repo_dir: str, *args: str) -> bytes:
-    return subprocess.run(
-        ["git", "-C", repo_dir, *args], check=True, capture_output=True
+    git_bin = shutil.which("git") or "git"
+    return subprocess.run(  # noqa: S603 -- runs resolved git with fixed subcommand args
+        [git_bin, "-C", repo_dir, *args], check=True, capture_output=True
     ).stdout
 
 
@@ -53,7 +55,7 @@ def canary_lines(repo_dir: str, commits: list[str]) -> list[tuple[str, bytes]]:
         sink = Path(tmp) / "deleted"
         for commit in commits:
             sink.write_bytes(b"")
-            proc = subprocess.run(
+            proc = subprocess.run(  # noqa: S603 -- runs resolved bash on repository canary script
                 [bash, script, "--commit", commit],
                 cwd=repo_dir,
                 env=os.environ | {"DELETED_SINK": str(sink)},

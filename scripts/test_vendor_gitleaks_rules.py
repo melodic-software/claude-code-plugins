@@ -5,6 +5,7 @@ import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -14,7 +15,7 @@ FIXTURE = HERE / "fixtures" / "vendor-gitleaks-rules" / "gitleaks-sample.toml"
 
 
 def run(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
@@ -24,7 +25,7 @@ def run(*args: str) -> subprocess.CompletedProcess[str]:
 
 
 @pytest.fixture
-def vendored(tmp_path: Path) -> dict:
+def vendored(tmp_path: Path) -> dict[str, Any]:
     out = tmp_path / "rules.json"
     result = run(
         str(FIXTURE), "--source-version", "v0.0.0-fixture", "--output", str(out)
@@ -33,8 +34,8 @@ def vendored(tmp_path: Path) -> dict:
     return json.loads(out.read_text(encoding="utf-8"))
 
 
-def regex_of(vendored: dict, rule_id: str) -> str:
-    return next(r["regex"] for r in vendored["rules"] if r["id"] == rule_id)
+def regex_of(vendored: dict[str, Any], rule_id: str) -> str:
+    return str(next(r["regex"] for r in vendored["rules"] if r["id"] == rule_id))
 
 
 @pytest.mark.parametrize(

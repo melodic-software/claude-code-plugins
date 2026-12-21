@@ -92,7 +92,9 @@ def declared_rows(path=PREREQUISITES, which=shutil.which, wrapper=""):
             status, detail = "FAIL", f"none of {', '.join(detect['any'])} is on PATH"
         elif "version" in detect:
             v = detect["version"]
-            r = subprocess.run([found, *v["args"]], capture_output=True, text=True)
+            r = subprocess.run(  # noqa: S603  # probes resolved prerequisite binary version
+                [found, *v["args"]], capture_output=True, text=True
+            )
             m = re.search(v["pattern"], r.stdout + r.stderr)
             if not m:
                 detail = f"{found} (version unreadable, not verified)"
@@ -141,7 +143,12 @@ def model_row(data, model_dir=None):
 DEPRECATIONS = "https://developers.openai.com/api/docs/deprecations"
 
 
-def openai_model_row(model, key, fetch=urllib.request.urlopen, today=None):
+def openai_model_row(
+    model,
+    key,
+    fetch=urllib.request.urlopen,  # noqa: S310  # HTTPS Request built below
+    today=None,
+):
     """The configured openai model as OpenAI's retrieve-model endpoint reports it: served, retired, or due to shut down."""
     if not key:
         return (

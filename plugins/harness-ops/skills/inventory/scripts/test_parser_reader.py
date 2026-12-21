@@ -181,7 +181,7 @@ class TestRepairCommandPerPlatform(unittest.TestCase):
         bash = shutil.which("bash")
         if bash is None:
             self.skipTest("bash is not installed")
-        subprocess.run([bash, "-n", "-c", cmd], check=True)
+        subprocess.run([bash, "-n", "-c", cmd], check=True)  # noqa: S603  # trusted bash from shutil.which
 
     def test_the_windows_form_is_powershell_without_and_and_doubles_the_quote(
         self,
@@ -223,7 +223,7 @@ class TestRepairCommandPerPlatform(unittest.TestCase):
             '"$($e.Count) $($s.Count) $($c.InvocationOperator) '
             '$($c.CommandElements[0].GetType().Name)"'
         )
-        run = subprocess.run(
+        run = subprocess.run(  # noqa: S603  # trusted pwsh from shutil.which
             [pwsh, "-NoProfile", "-NonInteractive", "-Command", probe],
             capture_output=True,
             text=True,
@@ -262,7 +262,7 @@ class TestRepairCommandPerPlatform(unittest.TestCase):
             "-and $n.Value -ceq $env:EXPECTED_PATH }, $true); "
             '"$($e.Count) $($h.Count)"'
         )
-        run = subprocess.run(
+        run = subprocess.run(  # noqa: S603  # trusted pwsh from shutil.which
             [pwsh, "-NoProfile", "-NonInteractive", "-Command", probe],
             capture_output=True,
             text=True,
@@ -289,9 +289,11 @@ class TestFailClosed(unittest.TestCase):
         self.target = self.dir / "inventory-parser" / "k"
 
     def test_no_npm_is_broken_with_the_command(self) -> None:
-        with mock.patch.object(pr.shutil, "which", return_value=None):
-            with self.assertRaises(pr.ReaderBrokenError) as ctx:
-                pr.ensure_installed(self.target)
+        with (
+            mock.patch.object(pr.shutil, "which", return_value=None),
+            self.assertRaises(pr.ReaderBrokenError) as ctx,
+        ):
+            pr.ensure_installed(self.target)
         self.assertIn("npm is not on PATH", ctx.exception.reason)
         self.assertEqual(ctx.exception.command, pr.install_command(self.target))
         self.assertIn(f"; run: {pr.install_command(self.target)}", str(ctx.exception))
@@ -301,9 +303,11 @@ class TestFailClosed(unittest.TestCase):
         npm = self.dir / "npm"
         npm.write_text("#!/bin/sh\necho 'network unreachable' >&2\nexit 7\n")
         npm.chmod(npm.stat().st_mode | stat.S_IEXEC)
-        with mock.patch.object(pr.shutil, "which", return_value=str(npm)):
-            with self.assertRaises(pr.ReaderBrokenError) as ctx:
-                pr.ensure_installed(self.target)
+        with (
+            mock.patch.object(pr.shutil, "which", return_value=str(npm)),
+            self.assertRaises(pr.ReaderBrokenError) as ctx,
+        ):
+            pr.ensure_installed(self.target)
         self.assertIn(
             "npm ci failed (exit 7): network unreachable", ctx.exception.reason
         )
@@ -319,9 +323,11 @@ class TestFailClosed(unittest.TestCase):
             self.assertFalse(pr.ensure_installed(self.target))
 
     def test_no_node_is_broken_with_the_command(self) -> None:
-        with mock.patch.object(pr.shutil, "which", return_value=None):
-            with self.assertRaises(pr.ReaderBrokenError) as ctx:
-                pr.ParserReader(self.target)
+        with (
+            mock.patch.object(pr.shutil, "which", return_value=None),
+            self.assertRaises(pr.ReaderBrokenError) as ctx,
+        ):
+            pr.ParserReader(self.target)
         self.assertIn("node is not on PATH: install Node.js", ctx.exception.reason)
         self.assertIsNone(ctx.exception.command)
 
@@ -332,12 +338,14 @@ class TestFailClosed(unittest.TestCase):
         other = self.target.with_name("other.partial-333")
         for d in (stale, fresh, other):
             (d / "node_modules").mkdir(parents=True)
-        old = os.stat(stale).st_mtime - pr.STALE_PARTIAL_SECONDS - 60
+        old = stale.stat().st_mtime - pr.STALE_PARTIAL_SECONDS - 60
         os.utime(stale, (old, old))
         os.utime(other, (old, old))
-        with mock.patch.object(pr.shutil, "which", return_value=None):
-            with self.assertRaises(pr.ReaderBrokenError):
-                pr.ensure_installed(self.target)
+        with (
+            mock.patch.object(pr.shutil, "which", return_value=None),
+            self.assertRaises(pr.ReaderBrokenError),
+        ):
+            pr.ensure_installed(self.target)
         self.assertFalse(stale.exists())
         self.assertTrue(fresh.exists())
         self.assertTrue(other.exists())
@@ -437,9 +445,11 @@ class TestLiveHelper(unittest.TestCase):
 
     def test_an_unknown_op_is_broken(self) -> None:
         target = _require_live(self)
-        with pr.ParserReader(target) as reader:
-            with self.assertRaises(pr.ReaderBrokenError) as ctx:
-                reader.request("no_such_op")
+        with (
+            pr.ParserReader(target) as reader,
+            self.assertRaises(pr.ReaderBrokenError) as ctx,
+        ):
+            reader.request("no_such_op")
         self.assertIn("unknown op", ctx.exception.reason)
 
 

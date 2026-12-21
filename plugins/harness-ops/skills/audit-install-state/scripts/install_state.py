@@ -41,9 +41,10 @@ import subprocess
 import sys
 import time
 from collections import Counter
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
-from typing import Any, Callable, NamedTuple
+from typing import Any, NamedTuple
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
 if str(_SCRIPT_DIR) not in sys.path:
@@ -321,22 +322,22 @@ def probe_pid(pid: int) -> tuple[str, str]:
             import ctypes
             from ctypes import wintypes
 
-            PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-            ERROR_INVALID_PARAMETER = 87
-            ERROR_ACCESS_DENIED = 5
+            process_query_limited_information = 0x1000
+            error_invalid_parameter = 87
+            error_access_denied = 5
             kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
             kernel32.OpenProcess.restype = wintypes.HANDLE
-            handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+            handle = kernel32.OpenProcess(process_query_limited_information, False, pid)
             if handle:
                 kernel32.CloseHandle(handle)
                 return ALIVE, "OpenProcess succeeded"
             err = ctypes.get_last_error()
-            if err == ERROR_INVALID_PARAMETER:
+            if err == error_invalid_parameter:
                 return (
                     DEAD,
                     "OpenProcess reported ERROR_INVALID_PARAMETER (no such process)",
                 )
-            if err == ERROR_ACCESS_DENIED:
+            if err == error_access_denied:
                 return (
                     ALIVE,
                     "OpenProcess reported ERROR_ACCESS_DENIED (process exists, not ours)",
@@ -438,26 +439,28 @@ def classify_entry(rel: str) -> tuple[str, str]:
     return UNCLASSIFIED, "Not listed in the upstream ~/.claude reference tables."
 
 
-def find_deliberate_state(root: Path) -> list[dict]:
-    found: list[dict] = []
-    seen: set[str] = set()
+class _DeliberateStateScanner:
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.found: list[dict[str, Any]] = []
+        self.seen: set[str] = set()
 
-    def record(full: Path, dirpath: Path, label: str, signal: str) -> None:
+    def record(self, full: Path, dirpath: Path, label: str, signal: str) -> None:
         try:
-            rel = full.relative_to(root).as_posix()
+            rel = full.relative_to(self.root).as_posix()
         except ValueError:  # pragma: no cover - defensive
             return
-        if rel in seen:
+        if rel in self.seen:
             return
-        seen.add(rel)
+        self.seen.add(rel)
         try:
             st = full.stat()
         except OSError:
             return
-        found.append(
+        self.found.append(
             {
                 "ledger": rel,
-                "deny_root": dirpath.relative_to(root).as_posix(),
+                "deny_root": dirpath.relative_to(self.root).as_posix(),
                 "found_via": label,
                 "signal": signal,
                 "mtime": iso(st.st_mtime),
@@ -471,14 +474,39 @@ def find_deliberate_state(root: Path) -> list[dict]:
             }
         )
 
-    def walk(base: Path, label: str, corroborating_below: Path | None) -> None:
+    @staticmethod
+    def _within_corroborating_depth(
+        here: Path, corroborating_below: Path | None
+    ) -> bool:
+        if corroborating_below is None:
+            return False
+        try:
+            return (
+                len(here.relative_to(corroborating_below).parts)
+                <= HOTSPOT_CORROBORATING_MAX_DEPTH
+            )
+        except ValueError:  # pragma: no cover - defensive
+            return False
+
+    def _scan_filenames(
+        self, here: Path, filenames: list[str], label: str, depth_ok: bool
+    ) -> None:
+        for name in filenames:
+            if any(fnmatch.fnmatchcase(name, pat) for pat in STRONG_LEDGER_GLOBS):
+                self.record(here / name, here, label, "strong")
+            elif depth_ok and any(
+                fnmatch.fnmatchcase(name, pat) for pat in CORROBORATING_LEDGER_GLOBS
+            ):
+                self.record(here / name, here, label, "corroborating")
+
+    def walk(self, base: Path, label: str, corroborating_below: Path | None) -> None:
         if not base.is_dir():
             return
         for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
             dirnames[:] = [d for d in dirnames if d not in {".git", "node_modules"}]
             here = Path(dirpath)
             try:
-                rel_dir = here.relative_to(root).as_posix()
+                rel_dir = here.relative_to(self.root).as_posix()
             except ValueError:  # pragma: no cover - defensive
                 continue
             if any(
@@ -487,26 +515,17 @@ def find_deliberate_state(root: Path) -> list[dict]:
             ):
                 dirnames[:] = []
                 continue
-            depth_ok = False
-            if corroborating_below is not None:
-                try:
-                    depth = len(here.relative_to(corroborating_below).parts)
-                    depth_ok = depth <= HOTSPOT_CORROBORATING_MAX_DEPTH
-                except ValueError:  # pragma: no cover - defensive
-                    pass
-            for name in filenames:
-                if any(fnmatch.fnmatchcase(name, pat) for pat in STRONG_LEDGER_GLOBS):
-                    record(here / name, here, label, "strong")
-                elif depth_ok and any(
-                    fnmatch.fnmatchcase(name, pat) for pat in CORROBORATING_LEDGER_GLOBS
-                ):
-                    record(here / name, here, label, "corroborating")
+            depth_ok = self._within_corroborating_depth(here, corroborating_below)
+            self._scan_filenames(here, filenames, label, depth_ok)
 
+
+def find_deliberate_state(root: Path) -> list[dict[str, Any]]:
+    scanner = _DeliberateStateScanner(root)
     for hotspot in DELIBERATE_STATE_HOTSPOTS:
         base = root / hotspot
-        walk(base, f"hotspot:{hotspot}", base)
-    walk(root, "full-tree", None)
-    return found
+        scanner.walk(base, f"hotspot:{hotspot}", base)
+    scanner.walk(root, "full-tree", None)
+    return scanner.found
 
 
 def deny_roots(records: list[dict]) -> list[str]:
@@ -546,72 +565,20 @@ def valid_retention_days(value: object) -> int | None:
     return value if value >= DOCUMENTED_MINIMUM_DAYS else None
 
 
-def read_retention(root: Path) -> dict:
-    """Determine the retention window that actually governs this tree.
-
-    Three things matter and each is reported separately, because they fail
-    independently:
-
-    * the value in user settings (absent is normal -- the default applies);
-    * whether that file PARSES, because an unparsable settings file pauses the
-      sweep entirely unless managed settings supply the value;
-    * whether the sweep has actually run, from its own watermark.
-    """
-    result: dict = {
-        "documented_default_days": 30,
-        "documented_minimum_days": DOCUMENTED_MINIMUM_DAYS,
-        "user_settings_parse": None,
-        "user_setting_days": None,
-        "managed_settings_path": None,
-        "managed_setting_days": None,
-        "effective_days": 30,
-        "effective_evidence": DOCUMENTED_DEFAULT,
-        "last_cleanup": None,
-        "last_cleanup_age_hours": None,
-        "last_cleanup_evidence": OBSERVED_UNDOCUMENTED,
-        "plugin_inuse_sweep": None,
-        "findings": [],
-        "basis": "https://code.claude.com/docs/en/claude-directory.md (Application data)",
-    }
-
-    def apply_setting(data: object, field: str) -> None:
-        if not isinstance(data, dict) or "cleanupPeriodDays" not in data:
-            return
-        raw = data["cleanupPeriodDays"]
-        days = valid_retention_days(raw)
-        if days is None:
-            result[field] = f"invalid: {raw!r}"
-        else:
-            result[field] = result["effective_days"] = days
-            result["effective_evidence"] = MEASURED
-
-    settings_unparsable = False
-    settings = root / "settings.json"
-    if settings.is_file():
-        try:
-            data = json.loads(read_text_guarded(root, "settings.json"))
-            result["user_settings_parse"] = "ok"
-            apply_setting(data, "user_setting_days")
-        except (OSError, ValueError) as exc:
-            settings_unparsable = True
-            result["user_settings_parse"] = f"failed: {type(exc).__name__}"
-            result["findings"].append(
-                {
-                    "id": "settings-unparsable-pauses-sweep",
-                    "severity": "error",
-                    "evidence": MEASURED,
-                    "claim": (
-                        "settings.json does not parse. Upstream documents that Claude Code pauses "
-                        "the retention cleanup sweep and warns in /status until the file is fixed, "
-                        "unless managed settings supply cleanupPeriodDays. Every staleness reading "
-                        "in this report is therefore suspect: nothing is being swept."
-                    ),
-                }
-            )
+def _apply_retention_setting(result: dict[str, Any], data: object, field: str) -> None:
+    if not isinstance(data, dict) or "cleanupPeriodDays" not in data:
+        return
+    raw = data["cleanupPeriodDays"]
+    days = valid_retention_days(raw)
+    if days is None:
+        result[field] = f"invalid: {raw!r}"
     else:
-        result["user_settings_parse"] = "absent"
+        result[field] = result["effective_days"] = days
+        result["effective_evidence"] = MEASURED
 
-    _missing = object()
+
+def _read_managed_retention(result: dict[str, Any]) -> None:
+    missing = object()
     for candidate in managed_settings_paths():
         entries = managed_settings.load_managed_settings(candidate)
         if not entries:
@@ -619,7 +586,7 @@ def read_retention(root: Path) -> dict:
         result["managed_settings_path"] = str(entries[0].path)
         result["managed_settings_files"] = [str(e.path) for e in entries]
         unparsable_paths: list[str] = []
-        last_managed_raw: object = _missing
+        last_managed_raw: object = missing
         for entry in entries:
             if entry.error is not None:
                 unparsable_paths.append(str(entry.path))
@@ -643,19 +610,14 @@ def read_retention(root: Path) -> dict:
                     ),
                 }
             )
-        elif last_managed_raw is not _missing:
-            apply_setting(
-                {"cleanupPeriodDays": last_managed_raw}, "managed_setting_days"
+        elif last_managed_raw is not missing:
+            _apply_retention_setting(
+                result, {"cleanupPeriodDays": last_managed_raw}, "managed_setting_days"
             )
         break
 
-    if settings_unparsable and isinstance(result["managed_setting_days"], int):
-        result["findings"] = [
-            f
-            for f in result["findings"]
-            if f["id"] != "settings-unparsable-pauses-sweep"
-        ]
 
+def _read_cleanup_markers(root: Path, result: dict[str, Any]) -> None:
     marker = root / ".last-cleanup"
     if marker.is_file():
         try:
@@ -676,6 +638,71 @@ def read_retention(root: Path) -> dict:
         except (OSError, ValueError):
             result["plugin_inuse_sweep"] = "unreadable"
 
+
+def read_retention(root: Path) -> dict[str, Any]:
+    """Determine the retention window that actually governs this tree.
+
+    Three things matter and each is reported separately, because they fail
+    independently:
+
+    * the value in user settings (absent is normal -- the default applies);
+    * whether that file PARSES, because an unparsable settings file pauses the
+      sweep entirely unless managed settings supply the value;
+    * whether the sweep has actually run, from its own watermark.
+    """
+    result: dict[str, Any] = {
+        "documented_default_days": 30,
+        "documented_minimum_days": DOCUMENTED_MINIMUM_DAYS,
+        "user_settings_parse": None,
+        "user_setting_days": None,
+        "managed_settings_path": None,
+        "managed_setting_days": None,
+        "effective_days": 30,
+        "effective_evidence": DOCUMENTED_DEFAULT,
+        "last_cleanup": None,
+        "last_cleanup_age_hours": None,
+        "last_cleanup_evidence": OBSERVED_UNDOCUMENTED,
+        "plugin_inuse_sweep": None,
+        "findings": [],
+        "basis": "https://code.claude.com/docs/en/claude-directory.md (Application data)",
+    }
+
+    settings_unparsable = False
+    settings = root / "settings.json"
+    if settings.is_file():
+        try:
+            data = json.loads(read_text_guarded(root, "settings.json"))
+            result["user_settings_parse"] = "ok"
+            _apply_retention_setting(result, data, "user_setting_days")
+        except (OSError, ValueError) as exc:
+            settings_unparsable = True
+            result["user_settings_parse"] = f"failed: {type(exc).__name__}"
+            result["findings"].append(
+                {
+                    "id": "settings-unparsable-pauses-sweep",
+                    "severity": "error",
+                    "evidence": MEASURED,
+                    "claim": (
+                        "settings.json does not parse. Upstream documents that Claude Code pauses "
+                        "the retention cleanup sweep and warns in /status until the file is fixed, "
+                        "unless managed settings supply cleanupPeriodDays. Every staleness reading "
+                        "in this report is therefore suspect: nothing is being swept."
+                    ),
+                }
+            )
+    else:
+        result["user_settings_parse"] = "absent"
+
+    _read_managed_retention(result)
+
+    if settings_unparsable and isinstance(result["managed_setting_days"], int):
+        result["findings"] = [
+            f
+            for f in result["findings"]
+            if f["id"] != "settings-unparsable-pauses-sweep"
+        ]
+
+    _read_cleanup_markers(root, result)
     return result
 
 
@@ -927,7 +954,7 @@ def _parent_from_proc(pid: int) -> int | None:
 
 def _parent_map_from_command(cmd: list[str]) -> dict[int, int]:
     try:
-        out = subprocess.run(
+        out = subprocess.run(  # noqa: S603
             cmd, capture_output=True, text=True, timeout=15, check=False
         ).stdout
     except (OSError, subprocess.SubprocessError):

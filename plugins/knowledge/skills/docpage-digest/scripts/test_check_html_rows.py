@@ -27,7 +27,7 @@ def fixture(name: str) -> str:
 
 
 def run(*args: str):
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
         [sys.executable, GATE, *args],
         capture_output=True,
         encoding="utf-8",

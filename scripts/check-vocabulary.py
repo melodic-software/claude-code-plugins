@@ -28,11 +28,13 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from functools import partial
 from pathlib import Path
+from typing import Any
 
 # `from __future__ import annotations` needs Python 3.7:
 # https://docs.python.org/3/library/__future__.html
@@ -100,6 +102,27 @@ def objects(parent: dict, key: str, where: str) -> list:
     return items
 
 
+def _parse_allowlist(
+    raw: dict[str, Any], sid: str
+) -> tuple[list[re.Pattern[str]], list[re.Pattern[str]]]:
+    paths: list[re.Pattern[str]] = []
+    phrases: list[re.Pattern[str]] = []
+    for k, entry in enumerate(objects(raw, "allow", sid)):
+        where = f"{sid} allow {k}"
+        reason = entry.get("reason")
+        if not isinstance(reason, str) or not reason.strip():
+            raise UnusableError(f"{where}: missing reason")
+        if ("path" in entry) == ("phrase" in entry):
+            raise UnusableError(f"{where}: needs exactly one of path or phrase")
+        if "path" in entry:
+            if not isinstance(entry["path"], str) or not entry["path"]:
+                raise UnusableError(f"{where}: expected a non-empty path glob")
+            paths.append(glob_regex(entry["path"]))
+        else:
+            phrases.append(compile_regex(entry["phrase"], where))
+    return paths, phrases
+
+
 def load_senses(path: Path) -> list:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -126,20 +149,7 @@ def load_senses(path: Path) -> list:
             )
         if not rules:
             raise UnusableError(f"{sid}: no rules")
-        paths, phrases = [], []
-        for k, entry in enumerate(objects(raw, "allow", sid)):
-            where = f"{sid} allow {k}"
-            reason = entry.get("reason")
-            if not isinstance(reason, str) or not reason.strip():
-                raise UnusableError(f"{where}: missing reason")
-            if ("path" in entry) == ("phrase" in entry):
-                raise UnusableError(f"{where}: needs exactly one of path or phrase")
-            if "path" in entry:
-                if not isinstance(entry["path"], str) or not entry["path"]:
-                    raise UnusableError(f"{where}: expected a non-empty path glob")
-                paths.append(glob_regex(entry["path"]))
-            else:
-                phrases.append(compile_regex(entry["phrase"], where))
+        paths, phrases = _parse_allowlist(raw, sid)
         prefilter = None
         if not any(LINE_BOUND.search(m.pattern) for m, _ in rules):
             prefilter = [
@@ -168,9 +178,12 @@ def excluded(rel: str) -> bool:
 
 
 def tracked(*pathspecs: str) -> list:
+    git = shutil.which("git")
+    if git is None:
+        raise UnusableError("cannot list tracked files: git not found on PATH")
     try:
-        listed = subprocess.run(
-            ["git", "-C", str(REPO_ROOT), "ls-files", "-z", "--", *pathspecs],
+        listed = subprocess.run(  # noqa: S603
+            [git, "-C", str(REPO_ROOT), "ls-files", "-z", "--", *pathspecs],
             check=True,
             capture_output=True,
         ).stdout.decode("utf-8", "surrogateescape")

@@ -3,6 +3,32 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.9.2] - 2026-12-21
+
+### Changed
+
+- Synced shared `lib/` `html2md.py`, `view_bridge.py`, `yaml_subset.py` with canonical Ruff cleanups.
+
+- Synced shared helpers (`proto-pin.js`, `publish-gate.mjs`,
+  `view-builder.mjs`, `view-runtime.js`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helpers (`hook-enabled.mjs`, `plugin-options.mjs`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
+- Synced shared helpers (`config-cascade.mjs`, `html-escape.mjs`,
+  `yaml-subset.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`setup-apply.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`view-settings.mjs`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
 ## [8.9.1] - 2026-12-20
 
 ### Changed

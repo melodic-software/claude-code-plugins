@@ -28,6 +28,7 @@ rides in the `X-<Name>-Token` header. The contract is lib/session-bridge/README.
 """
 
 import abc
+import contextlib
 import ctypes
 import hashlib
 import http.client
@@ -36,8 +37,9 @@ import os
 import plistlib
 import re
 import secrets
-import shlex
 import select
+import shlex
+import shutil
 import signal
 import socket
 import socketserver
@@ -118,20 +120,27 @@ def dumps_line(value):
     """
     return (
         json.dumps(value, ensure_ascii=False)
-        .replace(" ", "\\u2028")
-        .replace(" ", "\\u2029")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
     )
 
 
+def _try_replace(src: Path, dst: Path) -> bool:
+    try:
+        src.replace(dst)
+    except PermissionError:
+        return False
+    return True
+
+
 def replace_into(tmp, path):
-    """os.replace with retry: Windows refuses while a reader holds the target open."""
+    """Path.replace with retry: Windows refuses while a reader holds the target open."""
+    src, dst = Path(tmp), Path(path)
     for _ in range(20):
-        try:
-            os.replace(tmp, path)
+        if _try_replace(src, dst):
             return
-        except PermissionError:
-            time.sleep(0.05)
-    os.unlink(tmp)
+        time.sleep(0.05)
+    src.unlink()
     raise RuntimeError(f"could not replace {path}")
 
 
@@ -198,12 +207,15 @@ def plugin_build(here: str | Path | None = None) -> dict[str, str | None]:
     }
 
 
-class Conflict(Exception):
+class ConflictError(Exception):
     """A 409; the payload goes back to the client as-is."""
 
     def __init__(self, payload):
         super().__init__(payload.get("error", "conflict"))
         self.payload = payload
+
+
+Conflict = ConflictError
 
 
 class Transport(abc.ABC):
@@ -389,6 +401,47 @@ class LoopbackWatcher(Transport):
             if r.get("seq", 0) == seq:
                 return r
 
+    def _select_events(self, r: dict[str, Any], after: Any) -> list[dict[str, Any]]:
+        if after == "handled":
+            return self.unhandled(r)
+        return [e for e in r.get("events", []) if e.get("seq", 0) > after]
+
+    def _poll_events(
+        self,
+        r: dict[str, Any],
+        after: Any,
+        newest: int | None,
+        replayed: int,
+    ) -> tuple[Any, int | None, int, list[dict[str, Any]], int | None]:
+        top = r.get("seq", 0)
+        replay: int | None = None
+        if after != "handled":
+            if after > top:
+                after = 0
+            return after, newest, replayed, self._select_events(r, after), None
+        if newest is None:
+            newest = top
+            events = self._select_events(r, after)
+            if replayed > top:
+                replayed = 0
+            if any(e["seq"] > replayed for e in events):
+                replay = max(e["seq"] for e in events)
+            else:
+                events = []
+            return after, newest, replayed, events, replay
+        if top != newest:
+            return after, top, replayed, self._select_events(r, after), None
+        return after, newest, replayed, [], None
+
+    def _mark_delivered(self, r: dict[str, Any], events: list[dict[str, Any]]) -> None:
+        self.last_deliver = time.time()
+        fresh = [e for e in events if not e.get("deliveredAt")]
+        if fresh:
+            at = now_iso()
+            for e in fresh:
+                e["deliveredAt"] = at
+            self.write_log(r)
+
     def wait(self, after: Any, timeout: float, options: WaitOptions | None = None):
         """Block for events; returns (seq, events, replay) or None when the client went away.
 
@@ -401,17 +454,12 @@ class LoopbackWatcher(Transport):
         opts = options or WaitOptions()
         gone, replayed, watcher, pid = opts.gone, opts.replayed, opts.watcher, opts.pid
         deadline = time.time() + timeout
-        newest = None
+        newest: int | None = None
         lease = None
 
-        def select_events(r):
-            if after == "handled":
-                return self.unhandled(r)
-            return [e for e in r.get("events", []) if e.get("seq", 0) > after]
-
-        def check_revoked():
+        def check_revoked() -> None:
             if lease is not None and lease is not self.lease:
-                raise Conflict({"error": "lease released", "watcher": watcher})
+                raise ConflictError({"error": "lease released", "watcher": watcher})
 
         with self.cond:
             if watcher is not None:
@@ -425,42 +473,21 @@ class LoopbackWatcher(Transport):
                 with self.cond:
                     check_revoked()
                     r = self.read_log()
-                    top, replay = r.get("seq", 0), None
-                    if after != "handled":
-                        if after > top:
-                            after = 0
-                        events = select_events(r)
-                    elif newest is None:
-                        newest = top
-                        events = select_events(r)
-                        if replayed > top:
-                            replayed = 0
-                        if any(e["seq"] > replayed for e in events):
-                            replay = max(e["seq"] for e in events)
-                        else:
-                            events = []
-                    elif top != newest:
-                        newest = top
-                        events = select_events(r)
-                    else:
-                        events = []
+                    top = r.get("seq", 0)
+                    after, newest, replayed, events, replay = self._poll_events(
+                        r, after, newest, replayed
+                    )
                     left = deadline - time.time()
                     if events:
                         r = self.settle(r, deadline)
                         check_revoked()
                         top = r.get("seq", 0)
-                        events = select_events(r)
+                        events = self._select_events(r, after)
                         if replay is not None and events:
                             replay = max(e["seq"] for e in events)
                     if events or left <= 0:
                         if events:
-                            self.last_deliver = time.time()
-                            fresh = [e for e in events if not e.get("deliveredAt")]
-                            if fresh:
-                                at = now_iso()
-                                for e in fresh:
-                                    e["deliveredAt"] = at
-                                self.write_log(r)
+                            self._mark_delivered(r, events)
                         return top, events, replay
                     self.cond.wait(min(left, 1.0))
         finally:
@@ -493,7 +520,7 @@ class LoopbackHandler(BaseHTTPRequestHandler):
     max_body = MAX_BODY
     page_csp = None
 
-    def log_message(self, format: str, *args: object) -> None:  # noqa: A002  # matches the base signature
+    def log_message(self, format: str, *args: object) -> None:
         del format, args
 
     def send(self, code, body, ctype="application/json", csp=None):
@@ -512,10 +539,8 @@ class LoopbackHandler(BaseHTTPRequestHandler):
         if csp:
             self.send_header("Content-Security-Policy", csp)
         self.end_headers()
-        try:
+        with contextlib.suppress(DISCONNECTS):
             self.wfile.write(raw)
-        except DISCONNECTS:
-            pass
 
     def origin_ok(self):
         """Host must name this server's port (blocks DNS rebinding); Origin, when sent, must match."""
@@ -574,6 +599,7 @@ class LoopbackHandler(BaseHTTPRequestHandler):
         return self.route_get(url, query)
 
     def route_get(self, url, query):
+        del url, query
         self.send(404, {"error": "not found"})
 
     def long_poll(self, query):
@@ -655,7 +681,7 @@ class LoopbackHandler(BaseHTTPRequestHandler):
                     n += 1
                     data = json.dumps(state, ensure_ascii=False)
                     self.wfile.write(
-                        f"id: {n}\nevent: state\ndata: {data}\n\n".encode("utf-8")
+                        f"id: {n}\nevent: state\ndata: {data}\n\n".encode()
                     )
                     self.wfile.flush()
                     last_sig, last_beat = sig, time.time()
@@ -702,6 +728,7 @@ class LoopbackHandler(BaseHTTPRequestHandler):
         return self.route_post(url.path, msg)
 
     def route_post(self, path, msg):
+        del path, msg
         self.send(404, {"error": "not found"})
 
 
@@ -711,10 +738,8 @@ def serve(handler, make_hub, port, nonce="", banner=None):
     lines = [hub.url, f"token: {hub.token}", f"pid: {os.getpid()}"]
     lines += [f"{k}: {v}" for k, v in (banner or {}).items()]
     print("\n".join(lines), flush=True)
-    try:
+    with contextlib.suppress(KeyboardInterrupt):
         httpd.serve_forever()
-    except KeyboardInterrupt:
-        pass
 
 
 class ControlServer(ThreadingHTTPServer):
@@ -795,9 +820,7 @@ def read_session(d, name):
 
 
 def same_dir(a, b):
-    return os.path.normcase(str(Path(a).resolve())) == os.path.normcase(
-        str(Path(b).resolve())
-    )
+    return Path(a).resolve() == Path(b).resolve()
 
 
 def running(d, s):
@@ -836,7 +859,12 @@ def port_free(port):
 def interpreter():
     """The real interpreter: on Windows outside a venv, the base one behind a launcher such as a uv trampoline."""
     base = getattr(sys, "_base_executable", "")
-    if os.name == "nt" and sys.prefix == sys.base_prefix and os.path.isfile(base):
+    if (
+        os.name == "nt"
+        and sys.prefix == sys.base_prefix
+        and base
+        and Path(base).is_file()
+    ):
         return base
     return sys.executable
 
@@ -857,14 +885,18 @@ def spawn(cmd, stderr=None):
         "close_fds": True,
     }
     if os.name != "nt":
-        return subprocess.Popen(cmd, start_new_session=True, **kw)
+        return subprocess.Popen(  # noqa: S603  # spawns caller-assembled plugin server argv
+            cmd, start_new_session=True, **kw
+        )
     flags = NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
     try:
-        return subprocess.Popen(
+        return subprocess.Popen(  # noqa: S603  # spawns caller-assembled plugin server argv
             cmd, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, **kw
         )
     except OSError:
-        return subprocess.Popen(cmd, creationflags=flags, **kw)
+        return subprocess.Popen(  # noqa: S603  # spawns caller-assembled plugin server argv
+            cmd, creationflags=flags, **kw
+        )
 
 
 def server_log(d, name):
@@ -881,7 +913,7 @@ def open_server_log(d, name):
 def log_tail(path, lines=20, limit=4096):
     """The last `lines` lines (at most `limit` bytes) of a log file, or "" when unreadable."""
     try:
-        with open(path, "rb") as f:
+        with Path(path).open("rb") as f:
             f.seek(0, os.SEEK_END)
             f.seek(max(0, f.tell() - limit))
             data = f.read()
@@ -941,9 +973,12 @@ def end_watcher(d, pid):
         cmd = (Path("/proc") / str(pid) / "cmdline").read_bytes()
         text = cmd.decode("utf-8", "replace")
     except OSError:
+        ps = shutil.which("ps")
+        if not ps:
+            return
         try:
-            text = subprocess.run(
-                ["ps", "-o", "args=", "-p", str(pid)], capture_output=True, text=True
+            text = subprocess.run(  # noqa: S603  # fixed ps argv querying one integer PID
+                [ps, "-o", "args=", "-p", str(pid)], capture_output=True, text=True
             ).stdout
         except OSError:
             return
@@ -956,10 +991,8 @@ def end_watcher(d, pid):
         flat = f" {' '.join(args)} "
         named = any(f" {x} " in flat for x in dirs)
     if any(a.endswith("watch.sh") for a in args) and named:
-        try:
+        with contextlib.suppress(OSError):
             os.kill(pid, signal.SIGTERM)
-        except OSError:
-            pass
 
 
 def watcher_lease(d, name):
@@ -1044,9 +1077,12 @@ def process_info(pid):
         return [a.decode("utf-8", "replace") for a in argv if a], ppid
     except (OSError, ValueError, IndexError):
         pass
+    ps = shutil.which("ps")
+    if not ps:
+        return None, 0
     try:
-        out = subprocess.run(
-            ["ps", "-o", "ppid=", "-o", "args=", "-p", str(pid)],
+        out = subprocess.run(  # noqa: S603  # fixed ps argv querying one integer PID
+            [ps, "-o", "ppid=", "-o", "args=", "-p", str(pid)],
             capture_output=True,
             text=True,
             timeout=5,
@@ -1081,7 +1117,7 @@ def session_flags(argvs=None):
 def auth_status(timeout=15):
     """`claude auth status --json` as a dict, or None when it cannot be read."""
     try:
-        r = subprocess.run(
+        r = subprocess.run(  # noqa: S603  # constant AUTH_STATUS argv
             AUTH_STATUS,
             capture_output=True,
             text=True,
@@ -1135,9 +1171,59 @@ def read_plist():
     try:
         with PLIST_PATH.open("rb") as f:
             d = plistlib.load(f)
-    except Exception:  # noqa: BLE001  # a malformed plist raises expat and plistlib errors alike
+    except Exception:
         return UNREADABLE
     return d if isinstance(d, dict) else UNREADABLE
+
+
+_MISSING = object()
+
+
+def _read_registry_winreg() -> object:
+    import winreg
+
+    try:
+        key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, REGISTRY_KEY)
+    except FileNotFoundError:
+        return _MISSING
+    except OSError:
+        return UNREADABLE
+    try:
+        with key:
+            raw, kind = winreg.QueryValueEx(key, "Settings")
+    except FileNotFoundError:
+        return _MISSING
+    except OSError:
+        return UNREADABLE
+    if kind == winreg.REG_EXPAND_SZ and isinstance(raw, str):
+        return os.path.expandvars(raw)  # noqa: TID251  # pathlib has no expandvars for REG_EXPAND_SZ
+    return raw
+
+
+def _read_registry_wsl(hive: str) -> object:
+    try:
+        r = subprocess.run(  # noqa: S603  # fixed reg.exe query; WSL tests stub subprocess.run
+            ["reg.exe", "query", f"{hive}\\{REGISTRY_KEY}", "/v", "Settings"],  # noqa: S607  # Windows interop binary; WSL tests stub subprocess.run directly
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=15,
+            stdin=subprocess.DEVNULL,
+        )
+    except OSError:
+        return _MISSING
+    except subprocess.SubprocessError:
+        return UNREADABLE
+    if r.returncode != 0:
+        return (
+            _MISSING
+            if "unable to find" in (r.stdout + r.stderr).lower()
+            else UNREADABLE
+        )
+    m = re.search(r"^\s*Settings\s+REG_(?:EXPAND_)?SZ\s+(.*)$", r.stdout, re.M)
+    if not m:
+        return UNREADABLE
+    return m.group(1).strip()
 
 
 def read_registry(hive):
@@ -1145,51 +1231,17 @@ def read_registry(hive):
     (managed_policy never asks for another hive), on Windows through winreg and on WSL through
     reg.exe: None when absent, UNREADABLE when present and not a JSON object, else the dict."""
     if os.name == "nt":
-        import winreg  # noqa: PLC0415
-
-        try:
-            key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, REGISTRY_KEY)
-        except FileNotFoundError:
-            return None
-        except OSError:
-            return UNREADABLE
-        try:
-            with key:
-                raw, kind = winreg.QueryValueEx(key, "Settings")
-        except FileNotFoundError:
-            return None
-        except OSError:
-            return UNREADABLE
-        if kind == winreg.REG_EXPAND_SZ:
-            raw = os.path.expandvars(raw)
+        raw = _read_registry_winreg()
     elif on_wsl():
-        try:
-            r = subprocess.run(
-                ["reg.exe", "query", f"{hive}\\{REGISTRY_KEY}", "/v", "Settings"],
-                capture_output=True,
-                text=True,
-                errors="replace",
-                timeout=15,
-                stdin=subprocess.DEVNULL,
-            )
-        except OSError:
-            return None
-        except subprocess.SubprocessError:
-            return UNREADABLE
-        if r.returncode != 0:
-            return (
-                None
-                if "unable to find" in (r.stdout + r.stderr).lower()
-                else UNREADABLE
-            )
-        m = re.search(r"^\s*Settings\s+REG_(?:EXPAND_)?SZ\s+(.*)$", r.stdout, re.M)
-        if not m:
-            return UNREADABLE
-        raw = m.group(1).strip()
+        raw = _read_registry_wsl(hive)
     else:
         return None
+    if raw is _MISSING:
+        return None
+    if raw is UNREADABLE:
+        return UNREADABLE
     try:
-        d = json.loads(raw)
+        d = json.loads(raw) if isinstance(raw, str) else None
     except (TypeError, ValueError):
         return UNREADABLE
     return d if isinstance(d, dict) else UNREADABLE
@@ -1447,10 +1499,8 @@ class ChannelRelay(Transport):
         self.stopped.set()
         s = self.session()
         if s is not None:
-            try:
+            with contextlib.suppress(OSError, http.client.HTTPException):
                 release_lease({"port": s[0], "watchToken": s[1]}, self.name)
-            except (OSError, http.client.HTTPException):
-                pass
 
     def listener(self):
         lease = None if self.stopped.is_set() else {"watcher": self.watcher}
@@ -1499,7 +1549,7 @@ class ChannelRelay(Transport):
         fixed stopped notice, so `watch` can start again."""
         try:
             return self.poll()
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             print(f"session-bridge relay: {type(e).__name__}: {e}", file=sys.stderr)
             return self.stop("the relay hit an unexpected error", release=True)
 

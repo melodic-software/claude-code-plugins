@@ -12,9 +12,10 @@ import json
 import os
 import subprocess
 import time
+from collections.abc import Mapping
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Mapping, NamedTuple
+from typing import Any, NamedTuple
 
 _SCHEMA_VERSION = "1.0"
 _HOOK_TELEMETRY_SINK_ENV = "HOOK_TELEMETRY_SINK"
@@ -71,7 +72,7 @@ def _dispatch_sink(sink_path: str, envelope: str) -> None:
     background subshell instead.
     """
     try:
-        proc = subprocess.Popen(
+        proc = subprocess.Popen(  # noqa: S603
             [sink_path],
             stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,

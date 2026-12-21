@@ -31,7 +31,7 @@ ZONE = "0123456789abcdef0123456789abcdef"
 ACCOUNT = "fedcba9876543210fedcba9876543210"
 TUNNEL = "c0ffee00-0000-4000-8000-000000000001"
 HOST = "interview.example.com"
-TOKEN = "fake-api-token-for-tests"
+TOKEN = "fake-api-token-for-tests"  # noqa: S105
 PLANNED = {
     "type": "CNAME",
     "name": HOST,
@@ -254,7 +254,7 @@ class TestPlan(CfdnsCase):
             "content": "192.0.2.9",
             "proxied": True,
         }
-        fake = self.api(records=filler(120) + [other])
+        fake = self.api(records=[*filler(120), other])
         code, out, _ = self.plan(fake)
         self.assertEqual(
             (code, out["clash"], [r["id"] for r in out["named"]]), (4, True, ["x"])
@@ -347,9 +347,9 @@ class TestPlan(CfdnsCase):
             with (
                 self.subTest(base=base),
                 mock.patch.dict(os.environ, {"SHARED_CF_API": base}),
+                self.assertRaisesRegex(cfdns.Refused, "SHARED_CF_API"),
             ):
-                with self.assertRaisesRegex(cfdns.Refused, "SHARED_CF_API"):
-                    cfdns.api_base()
+                cfdns.api_base()
         for base in (
             "https://api.example.test/client/v4",
             "http://127.0.0.1:9",

@@ -35,6 +35,7 @@ class Pieces(HTMLParser):
         self.pieces.add(data)
 
     def handle_starttag(self, tag, attrs):
+        del tag
         for _, value in attrs:
             if value:
                 self.pieces.add(value)

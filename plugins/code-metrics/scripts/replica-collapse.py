@@ -181,7 +181,7 @@ def main(argv: list[str]) -> int:
 if __name__ == "__main__":
     if sys.version_info < MIN_PYTHON:
         print(
-            "replica-collapse.py needs Python %d.%d or later" % MIN_PYTHON,
+            f"replica-collapse.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later",
             file=sys.stderr,
         )
         sys.exit(2)

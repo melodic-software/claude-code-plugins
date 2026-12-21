@@ -9,9 +9,9 @@ import unittest
 import zlib
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-import palette  # noqa: E402
-import render  # noqa: E402
-from test_render import read_png  # noqa: E402
+import palette
+import render
+from test_render import read_png
 
 
 def png_chunk(tag, data):
@@ -171,7 +171,7 @@ class PaletteTest(unittest.TestCase):
             source = out / "src.png"
             render.write_png(source, 1, 1, [[(255, 0, 77, 255)]])
             script = pathlib.Path(__file__).parent / "render.py"
-            bad = subprocess.run(
+            bad = subprocess.run(  # noqa: S603
                 [
                     sys.executable,
                     str(script),
@@ -188,7 +188,7 @@ class PaletteTest(unittest.TestCase):
             self.assertEqual(bad.returncode, 2)
             self.assertIn("pico-8", bad.stderr)
             self.assertIn("available:", bad.stderr)
-            good = subprocess.run(
+            good = subprocess.run(  # noqa: S603
                 [
                     sys.executable,
                     str(script),

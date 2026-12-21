@@ -42,6 +42,7 @@ import io
 import json
 import posixpath
 import re
+import shutil
 import subprocess
 import sys
 import unicodedata
@@ -65,7 +66,10 @@ def esc(text: str) -> str:
 
 def tree(root: str) -> tuple[set[str], set[str]]:
     """The tracked files, and the tracked files plus every folder holding one."""
-    proc = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True)
+    git_bin = shutil.which("git") or "git"
+    proc = subprocess.run(  # noqa: S603
+        [git_bin, "-C", root, "ls-files", "-z"], capture_output=True
+    )
     if proc.returncode != 0:
         raise UsageError(f"not a git work tree: {root}")
     files = set(proc.stdout.decode("utf-8", "surrogateescape").split("\0")) - {""}
@@ -126,17 +130,35 @@ def line_list(text: str):
     yield "lines", entries, [[w for w in WORD_SPLIT.split(e) if w] for e in entries]
 
 
+def _best_list(
+    lists: object, base: str, names: set[str]
+) -> tuple[tuple[float, int], str, list[object], list[bool]] | None:
+    best: tuple[tuple[float, int], str, list[object], list[bool]] | None = None
+    for locator, entries, words in lists:  # type: ignore[union-attr]
+        if len(entries) < MIN_ENTRIES:
+            continue
+        hits = [any(names_path(w, base, names) for w in ws) for ws in words]
+        key = (sum(hits) / len(hits), len(hits))
+        if best is None or key > best[0]:
+            best = (key, locator, entries, hits)
+    return best
+
+
 def check(rel: str, root: str, files: set[str], names: set[str]) -> list[str]:
     norm = inside(rel)
     if norm is None:
         return [f"skip\t{esc(rel)}\toutside-root"]
     if norm not in files:
         return [f"skip\t{esc(rel)}\tuntracked"]
-    where = (Path(root) / norm).resolve()
-    if not where.is_relative_to(Path(root).resolve()):
+    try:
+        where = (Path(root) / norm).resolve()
+        root_resolved = Path(root).resolve()
+    except (OSError, RuntimeError):
+        return [f"skip\t{esc(rel)}\tunreadable"]
+    if not where.is_relative_to(root_resolved):
         return [f"skip\t{esc(rel)}\toutside-root"]
     try:
-        with open(where, "rb") as fh:
+        with where.open("rb") as fh:
             data = fh.read()
     except OSError:
         return [f"skip\t{esc(rel)}\tunreadable"]
@@ -147,15 +169,7 @@ def check(rel: str, root: str, files: set[str], names: set[str]) -> list[str]:
         lists = json_lists(json.loads(text))
     except ValueError:
         lists = line_list(text)
-    base = posixpath.dirname(norm)
-    best = None
-    for locator, entries, words in lists:
-        if len(entries) < MIN_ENTRIES:
-            continue
-        hits = [any(names_path(w, base, names) for w in ws) for ws in words]
-        key = (sum(hits) / len(hits), len(hits))
-        if best is None or key > best[0]:
-            best = (key, locator, entries, hits)
+    best = _best_list(lists, posixpath.dirname(norm), names)
     if best is None:
         return [f"no-list\t0\t0\t{esc(norm)}\t-"]
     (share, total), locator, entries, hits = best
@@ -184,7 +198,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.paths_from == "-":
             paths += sys.stdin.read().splitlines()
         elif args.paths_from is not None:
-            with open(args.paths_from, encoding="utf-8") as fh:
+            with Path(args.paths_from).open(encoding="utf-8") as fh:
                 paths += fh.read().splitlines()
         paths = [p for p in paths if p]
         if not paths:

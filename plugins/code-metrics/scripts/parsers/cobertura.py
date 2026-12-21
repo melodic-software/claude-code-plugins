@@ -163,7 +163,7 @@ def _function(method: ElementTree.Element) -> dict:
 
 def parse(path: str) -> dict[str, dict]:
     """Read `path` and return the per-file coverage mapping."""
-    root = ElementTree.parse(path).getroot()
+    root = ElementTree.parse(path).getroot()  # noqa: S314 - local Cobertura XML report, stdlib only
     prefixes = _sources(root)
     scan_root = _scan_root()
     reported: set[str] = set()

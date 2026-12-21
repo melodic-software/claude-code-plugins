@@ -36,6 +36,7 @@ import argparse
 import bisect
 import json
 import math
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -53,6 +54,13 @@ from demo_common import (
     page_change,
     pill_width,
     smooth,
+)
+from edl_camera import (
+    CameraHelpers,
+    add_stillness_drifts,
+    build_base_camera,
+    check_edl_rules,
+    place_captions,
 )
 from edl_document import (
     caption_style,
@@ -78,54 +86,60 @@ from edl_timeline import OutputTimeline, load_clips
 def counts(integ: Any, box: tuple[Any, Any, Any, Any], size: tuple[int, int]) -> Any:
     """Vectorized area counts on an integral image; x*/y* broadcast to one shape."""
     x0, y0, x1, y1 = box
-    W, H = size
-    x0 = np.clip(np.floor(x0), 0, W).astype(int)
-    x1 = np.clip(np.ceil(x1), 0, W).astype(int)
-    y0 = np.clip(np.floor(y0), 0, H).astype(int)
-    y1 = np.clip(np.ceil(y1), 0, H).astype(int)
+    width, height = size
+    x0 = np.clip(np.floor(x0), 0, width).astype(int)
+    x1 = np.clip(np.ceil(x1), 0, width).astype(int)
+    y0 = np.clip(np.floor(y0), 0, height).astype(int)
+    y1 = np.clip(np.ceil(y1), 0, height).astype(int)
     return integ[y1, x1] - integ[y0, x1] - integ[y1, x0] + integ[y0, x0]
 
 
 def move_seconds(
     origin: Any, z: float, grid: tuple[Any, Any], size: tuple[int, int], motion: Any
 ) -> Any:
-    """move_duration from `origin` to every candidate rect (zoom z, top-left X, Y), vectorized."""
-    X, Y = grid
-    W, H = size
-    z0 = W / origin[2]
+    """move_duration from `origin` to every candidate rect (zoom z, top-left gx, gy), vectorized."""
+    gx, gy = grid
+    width, height = size
+    z0 = width / origin[2]
     dz = abs(math.log(z / z0))
     c0x, c0y = origin[0] + origin[2] / 2, origin[1] + origin[3] / 2
-    dp = np.hypot(X + W / z / 2 - c0x, Y + H / z / 2 - c0y) * max(z0, z) / W
+    dp = (
+        np.hypot(gx + width / z / 2 - c0x, gy + height / z / 2 - c0y)
+        * max(z0, z)
+        / width
+    )
     zr, pr, za, pa = (
         motion["max_zoom_rate"],
         motion["max_pan_speed"],
         motion["max_zoom_accel"],
         motion["max_pan_accel"],
     )
-    V, A = SMOOTH_PEAK_V, SMOOTH_PEAK_A
+    peak_v, peak_a = SMOOTH_PEAK_V, SMOOTH_PEAK_A
     t = np.maximum.reduce(
         [
             np.full_like(dp, motion["min_move_duration"]),
-            np.full_like(dp, V * dz / zr),
-            V * dp / pr,
-            np.full_like(dp, math.sqrt(A * dz / za)),
-            np.sqrt(A * dp / pa),
+            np.full_like(dp, peak_v * dz / zr),
+            peak_v * dp / pr,
+            np.full_like(dp, math.sqrt(peak_a * dz / za)),
+            np.sqrt(peak_a * dp / pa),
         ]
     )
     f = motion["combined_fraction"]
-    both = (V * dz / t > f * zr) & (V * dp / t > f * pr)
-    t = np.where(both, np.maximum(t, V * np.minimum(dz / (f * zr), dp / (f * pr))), t)
+    both = (peak_v * dz / t > f * zr) & (peak_v * dp / t > f * pr)
+    t = np.where(
+        both, np.maximum(t, peak_v * np.minimum(dz / (f * zr), dp / (f * pr))), t
+    )
     return t * 1.02
 
 
 def focus_rect(page: FocusPage, req: FocusRequest):
-    """The shot for a block: highest zoom in zrange (aspect W:H) that holds the block with safe-margin
+    """The shot for a block: highest zoom in zrange (aspect width:height) that holds the block with safe-margin
     headroom on every edge that is not the page boundary, puts every other edge in a gutter, leaves a
     caption anchor (primary first, else the fallback) on empty page, and, with `budget`, is reachable
     from `origin` in that many seconds inside the motion limits. Among those, the one nearest the
     preferred center (block center pulled halfway toward the target, or `prefer`).
     Returns (rect, zoom, anchor) or (None, 1.0, None)."""
-    ink, (W, H), cfg, pill_w = page.ink, page.size, page.cfg, page.pill_w
+    ink, (width, height), cfg, pill_w = page.ink, page.size, page.cfg, page.pill_w
     block, target, zrange = req.block, req.target, req.zrange
     prefer, origin, budget, exit_budget = (
         req.prefer,
@@ -142,68 +156,85 @@ def focus_rect(page: FocusPage, req: FocusRequest):
             cx += (target[0] + target[2] / 2 - cx) * 0.5
             cy += (target[1] + target[3] / 2 - cy) * 0.5
     else:
-        cx, cy = prefer if prefer else (W / 2, H / 2)
+        cx, cy = prefer if prefer else (width / 2, height / 2)
     band, limit, step = cam["gutter_band"], cam["edge_ink"], cam["search_step"]
     clear = cap["clear"] + 8
     integ = ink.integ
     best_by_zoom = []
     for z in np.arange(zmax, zmin - 1e-6, -0.05):
         z = float(z)
-        w, h = W / z, H / z
+        w, h = width / z, height / z
         m = cam["safe_margin"] / z
-        xs = np.unique(np.append(np.arange(0.0, W - w, step), W - w))
-        ys = np.unique(np.append(np.arange(0.0, H - h, step), H - h))
-        X, Y = np.meshgrid(xs, ys)
-        ok = np.ones_like(X, bool)
+        xs = np.unique(np.append(np.arange(0.0, width - w, step), width - w))
+        ys = np.unique(np.append(np.arange(0.0, height - h, step), height - h))
+        gx, gy = np.meshgrid(xs, ys)
+        ok = np.ones_like(gx, bool)
         if block is not None:
-            lo_x = (X < 0.5) & (bx >= 0) | (bx - X >= m)
-            hi_x = (X + w > W - 0.5) & (bx + bw <= W) | (X + w - (bx + bw) >= m)
-            lo_y = (Y < 0.5) & (by >= 0) | (by - Y >= m)
-            hi_y = (Y + h > H - 0.5) & (by + bh <= H) | (Y + h - (by + bh) >= m)
+            lo_x = (gx < 0.5) & (bx >= 0) | (bx - gx >= m)
+            hi_x = (gx + w > width - 0.5) & (bx + bw <= width) | (
+                gx + w - (bx + bw) >= m
+            )
+            lo_y = (gy < 0.5) & (by >= 0) | (by - gy >= m)
+            hi_y = (gy + h > height - 0.5) & (by + bh <= height) | (
+                gy + h - (by + bh) >= m
+            )
             ok &= lo_x & hi_x & lo_y & hi_y
         left = np.where(
-            X > 0.5, counts(integ, (X - band, Y, X + band, Y + h), (W, H)), 0
+            gx > 0.5,
+            counts(integ, (gx - band, gy, gx + band, gy + h), (width, height)),
+            0,
         )
         right = np.where(
-            X + w < W - 0.5,
-            counts(integ, (X + w - band, Y, X + w + band, Y + h), (W, H)),
+            gx + w < width - 0.5,
+            counts(integ, (gx + w - band, gy, gx + w + band, gy + h), (width, height)),
             0,
         )
         top = np.where(
-            Y > 0.5, counts(integ, (X, Y - band, X + w, Y + band), (W, H)), 0
+            gy > 0.5,
+            counts(integ, (gx, gy - band, gx + w, gy + band), (width, height)),
+            0,
         )
         bottom = np.where(
-            Y + h < H - 0.5,
-            counts(integ, (X, Y + h - band, X + w, Y + h + band), (W, H)),
+            gy + h < height - 0.5,
+            counts(integ, (gx, gy + h - band, gx + w, gy + h + band), (width, height)),
             0,
         )
         ok &= (left <= limit) & (right <= limit) & (top <= limit) & (bottom <= limit)
         if budget is not None and origin is not None:
-            ok &= move_seconds(origin, z, (X, Y), (W, H), cfg["motion"]) <= budget
+            ok &= (
+                move_seconds(origin, z, (gx, gy), (width, height), cfg["motion"])
+                <= budget
+            )
         if exit_budget is not None:
             ok &= (
-                move_seconds([0.0, 0.0, W, H], z, (X, Y), (W, H), cfg["motion"])
+                move_seconds(
+                    [0.0, 0.0, width, height],
+                    z,
+                    (gx, gy),
+                    (width, height),
+                    cfg["motion"],
+                )
                 <= exit_budget
             )
         if not ok.any():
             continue
-        dist = np.abs(X + w / 2 - cx) + np.abs(Y + h / 2 - cy)
+        dist = np.abs(gx + w / 2 - cx) + np.abs(gy + h / 2 - cy)
         for anchor in cap["anchors"]:
-            ax, ay, aw, ah = anchor_box(anchor, pill_w, W, H, cfg)
+            ax, ay, aw, ah = anchor_box(anchor, pill_w, width, height, cfg)
             area = counts(
                 integ,
                 (
-                    X + (ax - clear) / z,
-                    Y + (ay - clear) / z,
-                    X + (ax + aw + clear) / z,
-                    Y + (ay + ah + clear) / z,
+                    gx + (ax - clear) / z,
+                    gy + (ay - clear) / z,
+                    gx + (ax + aw + clear) / z,
+                    gy + (ay + ah + clear) / z,
                 ),
-                (W, H),
+                (width, height),
             )
             good = ok & (area <= limit)
             if good.any():
                 k = np.unravel_index(np.where(good, dist, np.inf).argmin(), dist.shape)
-                x0, y0 = float(X[k]), float(Y[k])
+                x0, y0 = float(gx[k]), float(gy[k])
                 off = max(abs(x0 + w / 2 - cx) / w, abs(y0 + h / 2 - cy) / h)
                 best_by_zoom.append(
                     (
@@ -222,16 +253,411 @@ def focus_rect(page: FocusPage, req: FocusRequest):
     return rect, z, anchor
 
 
-def union_ink(keys, W, H, word_gap):
+def union_ink(keys, width, height, word_gap):
     """One Ink holding the content of every (capture, content box) in keys, duplicates skipped."""
     keys = list(dict.fromkeys((str(p), tuple(m) if m else None) for p, m in keys))
-    ink = Ink(keys[0][0], W, H, word_gap, keys[0][1])
+    ink = Ink(keys[0][0], width, height, word_gap, keys[0][1])
     for path, mb in keys[1:]:
-        ink.mask |= Ink(path, W, H, word_gap, mb).mask
+        ink.mask |= Ink(path, width, height, word_gap, mb).mask
     ink.integ = np.pad(
         ink.mask.astype(np.float64).cumsum(0).cumsum(1), ((1, 0), (1, 0))
     )
     return ink
+
+
+@dataclass
+class _EdlContext:
+    args: argparse.Namespace
+    cfg: dict[str, Any]
+    layers: dict[str, bool]
+    cap: Path
+    tl: dict[str, Any]
+    script: dict[str, Any]
+    width: int
+    height: int
+    dsf: float
+    fps: int
+    still: float
+    ev: list[dict[str, Any]]
+    frames: list[dict[str, Any]]
+    ftimes: list[float]
+    full: list[float]
+    replay: Replay
+    steps: list[dict[str, Any]] = field(default_factory=list)
+    content_masks: list[dict[str, Any]] = field(default_factory=list)
+    inks: dict[Any, Any] = field(default_factory=dict)
+
+    def refuse(self, problem: str, rules: list[str]) -> NoReturn:
+        Path(self.args.out).unlink(missing_ok=True)
+        raise SystemExit(problem + ":\n  " + "\n  ".join(rules))
+
+    def capture_at(self, t: float) -> Path:
+        return (
+            self.cap
+            / self.frames[max(0, bisect.bisect_right(self.ftimes, t) - 1)]["file"]
+        )
+
+    def mask_at(self, t: float) -> Any:
+        return next(
+            (m["box"] for m in self.content_masks if m["src0"] <= t <= m["src1"]),
+            None,
+        )
+
+    def pad_block(self, box: list[float]) -> list[float]:
+        x0, y0 = max(box[0] - 120, 0.0), max(box[1] - 80, 0.0)
+        return [
+            x0,
+            y0,
+            min(box[0] + box[2] + 120, self.width) - x0,
+            min(box[1] + box[3] + 80, self.height) - y0,
+        ]
+
+    def anchor_area(
+        self, r: list[float], name: str, pw: int
+    ) -> tuple[float, float, float, float]:
+        ax, ay, aw, ah = anchor_box(name, pw, self.width, self.height, self.cfg)
+        z, k_ = self.width / r[2], self.cfg["captions"]["clear"]
+        return (
+            r[0] + (ax - k_) / z,
+            r[1] + (ay - k_) / z,
+            r[0] + (ax + aw + k_) / z,
+            r[1] + (ay + ah + k_) / z,
+        )
+
+
+def _resolve_output_geometry(
+    ctx: _EdlContext,
+) -> tuple[Any, float, int, int]:
+    cam_cfg = ctx.cfg["camera"]
+    out_scale: float = ctx.args.output_scale
+    if out_scale < 1:
+        ctx.refuse(
+            "output scale", [f"--output-scale must be 1 or more, got {out_scale}"]
+        )
+    crops = [e["box"] for e in ctx.ev if e["name"] == "crop"]
+    crop, out_w, out_h = None, ctx.width * int(out_scale), ctx.height * int(out_scale)
+    if crops:
+        if len(crops) > 1:
+            ctx.refuse("crop", ["a replay crops to one component: call demo.crop once"])
+        if min(crops[0][2:]) <= 0:
+            ctx.refuse(
+                "crop",
+                [
+                    f"crop component {crops[0]} has no size; call demo.crop while the component is open in the replay"
+                ],
+            )
+        if not contains(ctx.full, crops[0]):
+            ctx.refuse(
+                "crop",
+                [
+                    f"crop component {crops[0]} is not inside the {ctx.width}x{ctx.height} page; scroll it into view in the replay"
+                ],
+            )
+        out_scale = crop_scale(crops[0], out_w, out_h, cam_cfg["crop_padding"], ctx.dsf)
+        crop, out_w, out_h = crop_box(
+            crops[0], ctx.width, ctx.height, cam_cfg["crop_padding"], out_scale
+        )
+        ctx.layers.update(dict.fromkeys(CROP_OFF, False))
+    elif out_scale > 1:
+        need = out_scale * (cam_cfg["zmax"] if ctx.layers["camera"] else 1)
+        if ctx.dsf < need:
+            ctx.refuse(
+                "output scale",
+                [
+                    f"{out_w}x{out_h} output needs a capture at device scale {need:g} or more (output scale x "
+                    f"camera.zmax), got {ctx.dsf:g}; record again with DEMO_DSF={math.ceil(need)}"
+                ],
+            )
+    return crop, out_scale, out_w, out_h
+
+
+def _validate_steps(ctx: _EdlContext, crop: Any) -> list[dict[str, Any]]:
+    errs = ctx.replay.problems(ctx.fps)
+    if errs:
+        ctx.refuse("capture is not a demo replay", errs)
+    steps = ctx.replay.steps(ctx.script)
+    animated = {e["step"] for e in ctx.ev if e["name"] == "animation"}
+    unseen = [
+        s["id"]
+        for s in steps
+        if s["navigates"] and (s["id"] in animated or s["stepped"])
+    ]
+    if unseen:
+        ctx.refuse(
+            "animated navigation",
+            [
+                f"step {s}: animate on a navigating step shows nothing: the source between the press and the "
+                "settled page never reaches the video"
+                for s in unseen
+            ],
+        )
+    if crop:
+        outside = [s["id"] for s in steps if not contains(crop, s["target_box"])]
+        if outside:
+            ctx.refuse(
+                "crop",
+                [
+                    f"step {s}: its target is outside the crop {[round(v, 1) for v in crop]}"
+                    for s in outside
+                ],
+            )
+    return steps
+
+
+def _modal_settled(ctx: _EdlContext, stp: dict[str, Any], change_min: float) -> Any:
+    """Source time of the first capture after the click from which the page matches the one typing
+    starts on, or None when the click changes nothing quality control would count."""
+    ck_t, typ_t = stp["ck"]["t"], stp["typ"]["t"]
+    ref = ctx.capture_at(typ_t)
+    win = [f["t"] for f in ctx.frames if ck_t < f["t"] <= typ_t]
+    s = None
+    for t in reversed(win):
+        if page_change(ctx.capture_at(t), ref) >= change_min:
+            break
+        s = t
+    if s is None or (
+        s == win[0] and page_change(ctx.capture_at(ck_t), ref) < change_min
+    ):
+        return None
+    return s
+
+
+def _build_content_masks(ctx: _EdlContext, end_t: float) -> list[dict[str, Any]]:
+    change_min = ctx.cfg["quality_control"]["nav_change_min"]
+    for stp in ctx.steps:
+        stp["modal_at"] = _modal_settled(ctx, stp, change_min) if stp["typ"] else None
+    first = ctx.replay.first
+    return [
+        {
+            "src0": s["modal_at"] or s["typ"]["t"],
+            "src1": ctx.steps[k + 1]["ck"]["t"] + 0.05
+            if k + 1 < len(ctx.steps)
+            else end_t,
+            "box": s["st"]["modal"],
+        }
+        for k, s in enumerate(ctx.steps)
+        if s["typ"] and not s["navigates"] and s["st"].get("modal")
+    ] + [
+        {
+            "src0": s["modal_at"] or s["typ"]["t"],
+            "src1": first(s["id"], "typed")["t"] + 0.05,
+            "box": s["typ"]["modal"],
+        }
+        for s in ctx.steps
+        if s["typ"] and s["navigates"] and s["typ"].get("modal")
+    ]
+
+
+def _plan_click_shot(
+    ctx: _EdlContext, k: int, stp: dict[str, Any], cur: list[float], pw: int
+) -> list[float]:
+    p_cfg, cam_cfg, mot_cfg = (
+        ctx.cfg["pacing"],
+        ctx.cfg["camera"],
+        ctx.cfg["motion"],
+    )
+    zr_shot = (cam_cfg["zmin_shot"], cam_cfg["zmax"])
+    ck = stp["ck"]
+    tb = ck["box"]
+    budget = p_cfg["move"] + p_cfg["pre_click"] + (p_cfg["lead_in"] if k == 0 else 0.0)
+    if not ctx.layers["camera"]:
+        stp["click_held"], stp["click_shot"] = False, None
+        return ctx.full
+    t_end = stp["modal_at"] or ck["t"]
+    ink = union_ink(
+        [
+            (ctx.capture_at(ck["t"]), ctx.mask_at(ck["t"])),
+            *(
+                (ctx.cap / f["file"], ctx.mask_at(f["t"]))
+                for f in ctx.frames
+                if ck["t"] < f["t"] <= t_end
+            ),
+        ],
+        ctx.width,
+        ctx.height,
+        cam_cfg["word_gap"],
+    )
+    held = (
+        cur != ctx.full
+        and contains(cur, tb, cam_cfg["safe_margin"] * cur[2] / ctx.width)
+        and all(
+            v <= cam_cfg["edge_ink"]
+            for v in edge_ink(
+                ink, cur, cam_cfg["gutter_band"], (ctx.width, ctx.height)
+            ).values()
+        )
+    )
+    if held:
+        shot = cur
+    else:
+        page = FocusPage(ink=ink, size=(ctx.width, ctx.height), cfg=ctx.cfg, pill_w=pw)
+        block = stp["block"] or ctx.pad_block(tb)
+        exit_b = 1.0 if stp["navigates"] else None
+        shot = focus_rect(
+            page,
+            FocusRequest(
+                zrange=zr_shot,
+                block=block,
+                target=tb,
+                origin=cur,
+                budget=budget,
+                exit_budget=exit_b,
+            ),
+        )[0]
+        if shot is None:
+            shot = focus_rect(
+                page,
+                FocusRequest(
+                    zrange=zr_shot,
+                    block=block,
+                    target=tb,
+                    origin=cur,
+                    exit_budget=exit_b,
+                ),
+            )[0]
+            if shot:
+                stp["travel"] = (
+                    move_duration(cur, shot, 0.0, ctx.width, mot_cfg)
+                    - budget
+                    + p_cfg["move"]
+                )
+    stp["click_held"], stp["click_shot"] = held, shot
+    return shot or ctx.full
+
+
+def _plan_type_shot(
+    ctx: _EdlContext, stp: dict[str, Any], cur: list[float], pw: int
+) -> list[float]:
+    p_cfg, cam_cfg, mot_cfg = (
+        ctx.cfg["pacing"],
+        ctx.cfg["camera"],
+        ctx.cfg["motion"],
+    )
+    typ, st = stp["typ"], stp["st"]
+    if stp["navigates"]:
+        res_box, modal = typ.get("modal") or typ["box"], typ.get("modal")
+        ink_r = Ink(
+            ctx.capture_at(ctx.replay.first(stp["id"], "typed")["t"]),
+            ctx.width,
+            ctx.height,
+            cam_cfg["word_gap"],
+            modal,
+        )
+    else:
+        res_box = st.get("modal") or st.get("box") or typ.get("modal") or typ["box"]
+        ink_r = Ink(
+            ctx.capture_at(st["t"]),
+            ctx.width,
+            ctx.height,
+            cam_cfg["word_gap"],
+            st.get("modal"),
+        )
+    r = focus_rect(
+        FocusPage(ink=ink_r, size=(ctx.width, ctx.height), cfg=ctx.cfg, pill_w=pw),
+        FocusRequest(
+            zrange=(cam_cfg["zmin_shot"], cam_cfg["zmax"]),
+            block=res_box,
+            target=typ["box"],
+            origin=cur,
+            budget=p_cfg["open_modal"] + 0.35,
+            exit_budget=1.0 if stp["navigates"] else None,
+        ),
+    )[0]
+    stp["type_rect"] = r
+    stp["type_move"] = move_duration(cur, r, 0.0, ctx.width, mot_cfg) if r else 0.0
+    return r or cur
+
+
+def _plan_land_shot(
+    ctx: _EdlContext, k: int, stp: dict[str, Any], pw: int
+) -> list[float]:
+    cam_cfg = ctx.cfg["camera"]
+    nxt = ctx.steps[k + 1] if k + 1 < len(ctx.steps) else None
+    if not ctx.layers["camera"]:
+        return ctx.full
+    ink_l = Ink(
+        ctx.capture_at(stp["st"]["t"]), ctx.width, ctx.height, cam_cfg["word_gap"]
+    )
+    lpw = max(pw, pill_width(nxt["caption"], ctx.cfg, ctx.args.font)) if nxt else pw
+    land_page = FocusPage(
+        ink=ink_l, size=(ctx.width, ctx.height), cfg=ctx.cfg, pill_w=lpw
+    )
+    zr_land = (cam_cfg["zmin_shot"], cam_cfg["landing_zoom"] + 0.1)
+    if nxt:
+        nb = nxt["ck"].get("block") or ctx.pad_block(nxt["ck"]["box"])
+        req = FocusRequest(
+            zrange=zr_land,
+            block=nb,
+            target=nxt["ck"]["box"],
+            origin=ctx.full,
+            budget=1.0,
+        )
+    else:
+        req = FocusRequest(
+            zrange=zr_land,
+            prefer=ink_l.centroid(),
+            origin=ctx.full,
+            budget=1.0,
+        )
+    r = focus_rect(land_page, req)[0]
+    stp["land_rect"] = r
+    return r or ctx.full
+
+
+def _plan_all_step_shots(ctx: _EdlContext) -> None:
+    cur = ctx.full
+    for k, stp in enumerate(ctx.steps):
+        pw = max(
+            pill_width(stp["caption"], ctx.cfg, ctx.args.font),
+            pill_width(stp["outcome"] or "", ctx.cfg, ctx.args.font),
+        )
+        cur = _plan_click_shot(ctx, k, stp, cur, pw)
+        stp["type_rect"] = stp["land_rect"] = None
+        if stp["typ"] and ctx.layers["camera"]:
+            cur = _plan_type_shot(ctx, stp, cur, pw)
+        if stp["navigates"]:
+            cur = _plan_land_shot(ctx, k, stp, pw)
+
+
+def _find_state_cuts(
+    ctx: _EdlContext,
+    segments: list[dict[str, Any]],
+    forbidden: list[tuple[float, float]],
+    line: OutputTimeline,
+    cuts: list[float],
+) -> list[float]:
+    change_min = ctx.cfg["quality_control"]["nav_change_min"]
+
+    def capture_idx(st: float) -> int:
+        i = max(0, bisect.bisect_right(ctx.ftimes, st) - 1)
+        for a0, a1 in forbidden:
+            if a0 < ctx.ftimes[i] < a1:
+                i = min(bisect.bisect_left(ctx.ftimes, a1), len(ctx.frames) - 1)
+        return i
+
+    state_cuts, prev = [], None
+    for fi in range(
+        math.ceil(segments[0]["out0"] * ctx.fps - 1e-6),
+        math.ceil(line.total * ctx.fps),
+    ):
+        t = fi / ctx.fps
+        i = capture_idx(line.src_of(t))
+        if (
+            prev is not None
+            and i != prev
+            and not any(t - 1 / ctx.fps < c <= t + 1e-6 for c in cuts)
+            and (
+                ctx.frames[i].get("digest") is None
+                or ctx.frames[i].get("digest") != ctx.frames[prev].get("digest")
+            )
+            and page_change(
+                ctx.cap / ctx.frames[i]["file"], ctx.cap / ctx.frames[prev]["file"]
+            )
+            >= change_min
+        ):
+            state_cuts.append(t)
+        prev = i
+    return state_cuts
 
 
 def main(argv=None):
@@ -252,291 +678,48 @@ def main(argv=None):
     ap.add_argument("--font")
     a = ap.parse_args(argv)
     cfg = load_config(a.config)
-    P, CAM, MOT, CAP = (
+    p_cfg, cam_cfg, mot_cfg, cap_cfg = (
         cfg["pacing"],
         cfg["camera"],
         cfg["motion"],
         cfg["captions"],
     )
-    still, fps = MOT["min_still_between_moves"], cfg["output"]["fps"]
     layers = parse_layers(a.style, a.layers, a.audio_dir)
     cap = Path(a.capture).resolve()
     tl = json.loads((cap / "timeline.json").read_text(encoding="utf-8"))
     script = json.loads(Path(a.script).read_text(encoding="utf-8"))
-    W, H, dsf = tl["width"], tl["height"], tl.get("dsf", 1)
+    width, height, dsf = tl["width"], tl["height"], tl.get("dsf", 1)
     ev, frames = tl["events"], tl["frames"]
-    ftimes = [f["t"] for f in frames]
-    full = [0.0, 0.0, float(W), float(H)]
-
-    def refuse(problem: str, rules: list[str]) -> NoReturn:
-        Path(a.out).unlink(missing_ok=True)
-        raise SystemExit(problem + ":\n  " + "\n  ".join(rules))
-
-    out_scale = a.output_scale
-    if out_scale < 1:
-        refuse("output scale", [f"--output-scale must be 1 or more, got {out_scale}"])
-    crops = [e["box"] for e in ev if e["name"] == "crop"]
-    crop, out_w, out_h = None, W * out_scale, H * out_scale
-    if crops:
-        if len(crops) > 1:
-            refuse("crop", ["a replay crops to one component: call demo.crop once"])
-        if min(crops[0][2:]) <= 0:
-            refuse(
-                "crop",
-                [
-                    f"crop component {crops[0]} has no size; call demo.crop while the component is open in the replay"
-                ],
-            )
-        if not contains(full, crops[0]):
-            refuse(
-                "crop",
-                [
-                    f"crop component {crops[0]} is not inside the {W}x{H} page; scroll it into view in the replay"
-                ],
-            )
-        out_scale = crop_scale(crops[0], out_w, out_h, CAM["crop_padding"], dsf)
-        crop, out_w, out_h = crop_box(crops[0], W, H, CAM["crop_padding"], out_scale)
-        layers.update(dict.fromkeys(CROP_OFF, False))
-    elif out_scale > 1:
-        need = out_scale * (CAM["zmax"] if layers["camera"] else 1)
-        if dsf < need:
-            refuse(
-                "output scale",
-                [
-                    f"{out_w}x{out_h} output needs a capture at device scale {need:g} or more (output scale x "
-                    f"camera.zmax), got {dsf:g}; record again with DEMO_DSF={math.ceil(need)}"
-                ],
-            )
-
-    def capture_at(t):
-        return cap / frames[max(0, bisect.bisect_right(ftimes, t) - 1)]["file"]
-
-    replay = Replay(ev)
-    first = replay.first
+    ctx = _EdlContext(
+        args=a,
+        cfg=cfg,
+        layers=layers,
+        cap=cap,
+        tl=tl,
+        script=script,
+        width=width,
+        height=height,
+        dsf=dsf,
+        fps=cfg["output"]["fps"],
+        still=mot_cfg["min_still_between_moves"],
+        ev=ev,
+        frames=frames,
+        ftimes=[f["t"] for f in frames],
+        full=[0.0, 0.0, float(width), float(height)],
+        replay=Replay(ev),
+    )
+    crop, out_scale, out_w, out_h = _resolve_output_geometry(ctx)
     end_t = next(e["t"] for e in ev if e["name"] == "end")
     moves = [e for e in ev if e["name"] == "move"]
-    errs = replay.problems(fps)
-    if errs:
-        refuse("capture is not a demo replay", errs)
-    steps = replay.steps(script)
-    animated = {e["step"] for e in ev if e["name"] == "animation"}
-
-    unseen = [
-        s["id"]
-        for s in steps
-        if s["navigates"] and (s["id"] in animated or s["stepped"])
-    ]
-    if unseen:
-        refuse(
-            "animated navigation",
-            [
-                f"step {s}: animate on a navigating step shows nothing: the source between the press and the "
-                "settled page never reaches the video"
-                for s in unseen
-            ],
-        )
-    if crop:
-        outside = [s["id"] for s in steps if not contains(crop, s["target_box"])]
-        if outside:
-            refuse(
-                "crop",
-                [
-                    f"step {s}: its target is outside the crop {[round(v, 1) for v in crop]}"
-                    for s in outside
-                ],
-            )
-
-    change_min = cfg["quality_control"]["nav_change_min"]
-
-    def modal_settled(stp):
-        """Source time of the first capture after the click from which the page matches the one typing
-        starts on, or None when the click changes nothing quality control would count."""
-        ck_t, typ_t = stp["ck"]["t"], stp["typ"]["t"]
-        ref = capture_at(typ_t)
-        win = [f["t"] for f in frames if ck_t < f["t"] <= typ_t]
-        s = None
-        for t in reversed(win):
-            if page_change(capture_at(t), ref) >= change_min:
-                break
-            s = t
-        if s is None or (
-            s == win[0] and page_change(capture_at(ck_t), ref) < change_min
-        ):
-            return None
-        return s
-
-    for stp in steps:
-        stp["modal_at"] = modal_settled(stp) if stp["typ"] else None
-
-    content_masks = [
-        {
-            "src0": s["modal_at"] or s["typ"]["t"],
-            "src1": steps[k + 1]["ck"]["t"] + 0.05 if k + 1 < len(steps) else end_t,
-            "box": s["st"]["modal"],
-        }
-        for k, s in enumerate(steps)
-        if s["typ"] and not s["navigates"] and s["st"].get("modal")
-    ] + [
-        {
-            "src0": s["modal_at"] or s["typ"]["t"],
-            "src1": first(s["id"], "typed")["t"] + 0.05,
-            "box": s["typ"]["modal"],
-        }
-        for s in steps
-        if s["typ"] and s["navigates"] and s["typ"].get("modal")
-    ]
-
-    def mask_at(t):
-        return next(
-            (m["box"] for m in content_masks if m["src0"] <= t <= m["src1"]), None
-        )
-
-    zr_shot = (CAM["zmin_shot"], CAM["zmax"])
-    zr_land = (CAM["zmin_shot"], CAM["landing_zoom"] + 0.1)
-
-    def pad_block(box):
-        x0, y0 = max(box[0] - 120, 0.0), max(box[1] - 80, 0.0)
-        return [
-            x0,
-            y0,
-            min(box[0] + box[2] + 120, W) - x0,
-            min(box[1] + box[3] + 80, H) - y0,
-        ]
-
-    cur = full
-    for k, stp in enumerate(steps):
-        ck, st, typ = stp["ck"], stp["st"], stp["typ"]
-        pw = max(
-            pill_width(stp["caption"], cfg, a.font),
-            pill_width(stp["outcome"] or "", cfg, a.font),
-        )
-        tb = ck["box"]
-        budget = P["move"] + P["pre_click"] + (P["lead_in"] if k == 0 else 0.0)
-        if layers["camera"]:
-            t_end = stp["modal_at"] or ck["t"]
-            ink = union_ink(
-                [(capture_at(ck["t"]), mask_at(ck["t"]))]
-                + [
-                    (cap / f["file"], mask_at(f["t"]))
-                    for f in frames
-                    if ck["t"] < f["t"] <= t_end
-                ],
-                W,
-                H,
-                CAM["word_gap"],
-            )
-        held = (
-            layers["camera"]
-            and cur != full
-            and contains(cur, tb, CAM["safe_margin"] * cur[2] / W)
-            and all(
-                v <= CAM["edge_ink"]
-                for v in edge_ink(ink, cur, CAM["gutter_band"], (W, H)).values()
-            )
-        )
-        if held:
-            shot = cur
-        elif not layers["camera"]:
-            shot = None
-        else:
-            page = FocusPage(ink=ink, size=(W, H), cfg=cfg, pill_w=pw)
-            block = stp["block"] or pad_block(tb)
-            exit_b = 1.0 if stp["navigates"] else None
-            shot = focus_rect(
-                page,
-                FocusRequest(
-                    zrange=zr_shot,
-                    block=block,
-                    target=tb,
-                    origin=cur,
-                    budget=budget,
-                    exit_budget=exit_b,
-                ),
-            )[0]
-            if shot is None:
-                shot = focus_rect(
-                    page,
-                    FocusRequest(
-                        zrange=zr_shot,
-                        block=block,
-                        target=tb,
-                        origin=cur,
-                        exit_budget=exit_b,
-                    ),
-                )[0]
-                if shot:
-                    stp["travel"] = (
-                        move_duration(cur, shot, 0.0, W, MOT) - budget + P["move"]
-                    )
-        stp["click_held"], stp["click_shot"] = held, shot
-        cur = shot or full
-        stp["type_rect"] = stp["land_rect"] = None
-        if typ and layers["camera"]:
-            if stp["navigates"]:
-                res_box, modal = typ.get("modal") or typ["box"], typ.get("modal")
-                ink_r = Ink(
-                    capture_at(first(stp["id"], "typed")["t"]),
-                    W,
-                    H,
-                    CAM["word_gap"],
-                    modal,
-                )
-            else:
-                res_box = (
-                    st.get("modal") or st.get("box") or typ.get("modal") or typ["box"]
-                )
-                ink_r = Ink(capture_at(st["t"]), W, H, CAM["word_gap"], st.get("modal"))
-            r = focus_rect(
-                FocusPage(ink=ink_r, size=(W, H), cfg=cfg, pill_w=pw),
-                FocusRequest(
-                    zrange=zr_shot,
-                    block=res_box,
-                    target=typ["box"],
-                    origin=cur,
-                    budget=P["open_modal"] + 0.35,
-                    exit_budget=1.0 if stp["navigates"] else None,
-                ),
-            )[0]
-            stp["type_rect"] = r
-            stp["type_move"] = move_duration(cur, r, 0.0, W, MOT) if r else 0.0
-            cur = r or cur
-        if stp["navigates"]:
-            cur = full
-            nxt = steps[k + 1] if k + 1 < len(steps) else None
-            if layers["camera"]:
-                ink_l = Ink(capture_at(st["t"]), W, H, CAM["word_gap"])
-                lpw = max(pw, pill_width(nxt["caption"], cfg, a.font)) if nxt else pw
-                land_page = FocusPage(ink=ink_l, size=(W, H), cfg=cfg, pill_w=lpw)
-                if nxt:
-                    nb = nxt["ck"].get("block") or pad_block(nxt["ck"]["box"])
-                    r = focus_rect(
-                        land_page,
-                        FocusRequest(
-                            zrange=zr_land,
-                            block=nb,
-                            target=nxt["ck"]["box"],
-                            origin=full,
-                            budget=1.0,
-                        ),
-                    )[0]
-                else:
-                    r = focus_rect(
-                        land_page,
-                        FocusRequest(
-                            zrange=zr_land,
-                            prefer=ink_l.centroid(),
-                            origin=full,
-                            budget=1.0,
-                        ),
-                    )[0]
-                stp["land_rect"] = r
-                cur = r or full
+    ctx.steps = _validate_steps(ctx, crop)
+    ctx.content_masks = _build_content_masks(ctx, end_t)
+    _plan_all_step_shots(ctx)
 
     planned = SegmentPlan(
-        replay,
-        steps,
+        ctx.replay,
+        ctx.steps,
         cfg,
-        (W, H),
+        (width, height),
         PlanOptions(
             slow=tl.get("animation_slow", 1),
             captions=layers["captions"],
@@ -544,429 +727,54 @@ def main(argv=None):
         ),
     )
     segments, forbidden = planned.segments, planned.forbidden
-    line = OutputTimeline(segments, steps, cfg, title=layers["title"])
-    seg_idx, step_start, hold_seg = line.seg_idx, line.step_start, line.hold_seg
-    out_of, src_of = line.out_of, line.src_of
+    line = OutputTimeline(segments, ctx.steps, cfg, title=layers["title"])
     narrated = a.audio_dir and layers["narration"]
     captions, audio = line.fit_narration(
-        load_clips(a.audio_dir, steps) if narrated else {}
+        load_clips(a.audio_dir, ctx.steps) if narrated else {}
     )
-    total = line.total
-
     cuts = [
         sg["out0"]
         for sg in segments[1:]
         if sg["transition_in"] and sg["transition_in"]["type"] == "cut"
     ]
-    nav_cuts = [hold_seg(k)["out0"] for k, stp in enumerate(steps) if stp["navigates"]]
-
-    def capture_idx(st):
-        i = max(0, bisect.bisect_right(ftimes, st) - 1)
-        for a0, a1 in forbidden:
-            if a0 < ftimes[i] < a1:
-                i = min(bisect.bisect_left(ftimes, a1), len(frames) - 1)
-        return i
-
-    state_cuts, prev = [], None
-    for fi in range(
-        math.ceil(segments[0]["out0"] * fps - 1e-6), math.ceil(total * fps)
-    ):
-        t = fi / fps
-        i = capture_idx(src_of(t))
-        if (
-            prev is not None
-            and i != prev
-            and not any(t - 1 / fps < c <= t + 1e-6 for c in cuts)
-            and (
-                frames[i].get("digest") is None
-                or frames[i].get("digest") != frames[prev].get("digest")
-            )
-            and page_change(cap / frames[i]["file"], cap / frames[prev]["file"])
-            >= change_min
-        ):
-            state_cuts.append(t)
-        prev = i
-
-    def ink_over(a0, a1, step=0.1):
-        """Union of the content ink of every capture shown in output span [a0, a1], sampled as the
-        caption check samples it."""
-        keys, t = [], a0
-        while t <= a1 + 1e-9:
-            s_t = src_of(t)
-            keys.append((capture_at(s_t), mask_at(s_t)))
-            t += step
-        return union_ink(keys, W, H, CAM["word_gap"])
-
-    inks = {}
-
-    def anchor_area(r, name, pw):
-        """The page area (x0, y0, x1, y1) under caption anchor `name`, padded by captions.clear, while the
-        camera shows rect r."""
-        ax, ay, aw, ah = anchor_box(name, pw, W, H, cfg)
-        z, k_ = W / r[2], CAP["clear"]
-        return (
-            r[0] + (ax - k_) / z,
-            r[1] + (ay - k_) / z,
-            r[0] + (ax + aw + k_) / z,
-            r[1] + (ay + ah + k_) / z,
-        )
-
-    def anchor_clear(rects, move_span, sample_span, pw, step=0.1):
-        """Whether one caption anchor stays on empty page at every caption sample of [a0, a1] while
-        the camera holds r0, eases to r1 over [m0, m1] and holds r1."""
-        r0, r1 = rects
-        m0, m1 = move_span
-        a0, a1 = sample_span
-        occ = dict.fromkeys(CAP["anchors"], 0.0)
-        t = a0
-        while t <= a1 + 1e-9:
-            u = smooth((t - m0) / (m1 - m0))
-            r = [p + (q - p) * u for p, q in zip(r0, r1)]
-            s_t = src_of(t)
-            key = (capture_at(s_t), tuple(mask_at(s_t) or ()) or None)
-            if key not in inks:
-                inks[key] = Ink(key[0], W, H, CAM["word_gap"], key[1])
-            for name in occ:
-                occ[name] = max(occ[name], inks[key].count(*anchor_area(r, name, pw)))
-            t += step
-        return min(occ.values()) <= CAM["edge_ink"]
-
-    plan = []
-    for k, stp in enumerate(steps):
-        t_move = step_start(k) if k else segments[0]["out0"]
-        if not stp["click_held"]:
-            plan.append((t_move, stp["click_shot"] or full, "click"))
-        if stp.get("type_rect"):
-            md = seg_idx(stp["id"], "modal")
-            t_type = (
-                segments[md[0]]["out0"] + still
-                if md
-                else segments[seg_idx(stp["id"], "open")[0]]["out0"]
-            )
-            plan.append((t_type, stp["type_rect"], "type"))
-        if stp["navigates"]:
-            ex = seg_idx(stp["id"], "exit")
-            if ex and (stp["type_rect"] or stp["click_shot"]):
-                plan.append((segments[ex[0]]["out0"], full, "exit"))
-            if stp.get("land_rect"):
-                plan.append(
-                    (hold_seg(k)["out0"] + P["after_cut"], stp["land_rect"], "land")
-                )
-    cam = [{"t": 0.0, "rect": full}]
-    cur, t_free = full, 0.0
-    for t0, rect, kind in plan:
-        if rect == cur:
-            continue
-        d = move_duration(cur, rect, 0.0, W, MOT)
-        t0 = max(t0, t_free + (still if t_free > 0 else 0.0))
-        for s in state_cuts:
-            if t0 - still < s < t0 + d + still:
-                t0 = s + still
-        cam += [{"t": round(t0, 4), "rect": cur}, {"t": round(t0 + d, 4), "rect": rect}]
-        cur, t_free = rect, t0 + d
-
-    def breathe(r, a0, a1, ranges, center):
-        """A hold no move leads into (it starts at a cut, so a push-in reverses nothing) where no drift
-        can hold until the next move (a wider caption arrives meanwhile, say): push in, and ease back
-        to r before the next caption starts, so the following shots are unchanged."""
-        b = min(
-            [c["span"][0] for c in captions if a0 + still < c["span"][0] < a1] or [a1]
-        )
-        pw = max(
-            [
-                pill_width(c["text"], cfg, a.font)
-                for c in captions
-                if c["span"][0] < b and c["span"][1] > a0
-            ]
-            or [0]
-        )
-        ink = ink_over(a0, b)
-        z = W / r[2]
-        targets = [s["ck"]["box"] for s in steps if a0 <= out_of(s["ck"]["t"]) <= b]
-        for zr in ranges:
-            cand = focus_rect(
-                FocusPage(ink=ink, size=(W, H), cfg=cfg, pill_w=pw),
-                FocusRequest(zrange=zr, prefer=center),
-            )[0]
-            if (
-                not cand
-                or abs(W / cand[2] - z) < 0.02
-                or not all(
-                    in_shot(cand, tb, W, H, CAM["safe_margin"] * cand[2] / W)
-                    for tb in targets
-                )
-            ):
-                continue
-            d_in, d_out = (
-                move_duration(r, cand, 0.0, W, MOT),
-                move_duration(cand, r, 0.0, W, MOT),
-            )
-            t_in, t_out = a0 + still, b - still - d_out
-            if t_out - (t_in + d_in) < still:
-                continue
-            if anchor_clear(
-                (r, cand), (t_in, t_in + d_in), (a0, t_out), pw
-            ) and anchor_clear((cand, r), (t_out, t_out + d_out), (t_out, b), pw):
-                cam.extend(
-                    {"t": round(t, 4), "rect": q}
-                    for t, q in (
-                        (t_in, r),
-                        (t_in + d_in, cand),
-                        (t_out, cand),
-                        (t_out + d_out, r),
-                    )
-                )
-                return
-
-    still_max = cfg["quality_control"]["still_max"]
-    keys = sorted(cam, key=lambda c: c["t"])
-    moves_t = [
-        (p["t"], q["t"], p["rect"], q["rect"])
-        for p, q in zip(keys, keys[1:])
-        if p["rect"] != q["rect"]
+    nav_cuts = [
+        line.hold_seg(k)["out0"] for k, stp in enumerate(ctx.steps) if stp["navigates"]
     ]
-    gaps, prev_end, prev_rect, before = [], 0.0, full, None
-    for m0, m1, r0, r in moves_t + [(total, total, None, None)]:
-        gaps.append((prev_end, m0, prev_rect, before))
-        prev_end, prev_rect, before = m1, r if r else prev_rect, r0
-    moves_t = [(m0, m1, r) for m0, m1, _, r in moves_t]
-    travel = []
-    for m in moves if layers["cursor"] else []:
-        try:
-            if m["from"] != m["to"]:
-                travel.append((out_of(m["t"]), out_of(m["t1"])))
-        except ValueError:
-            continue
-
-    def longest_still(a0, a1):
-        t, best = a0, 0.0
-        for m0, m1 in sorted(travel):
-            if m1 > a0 and m0 < a1:
-                best, t = max(best, m0 - t), max(t, m1)
-        return max(best, a1 - t)
-
-    def keeps_direction(rb, r, cand):
-        """A drift continues the move that brought the camera to r (rb -> r): it never reverses
-        its zoom or its pan within one hold."""
-
-        def c(q):
-            return q[0] + q[2] / 2, q[1] + q[3] / 2
-
-        dz0, dz1 = math.log(rb[2] / r[2]), math.log(r[2] / cand[2])
-        (x0, y0), (x1, y1), (x2, y2) = c(rb), c(r), c(cand)
-        return dz0 * dz1 >= 0 and (x1 - x0) * (x2 - x1) + (y1 - y0) * (y2 - y1) >= 0
-
-    for g0, g1, r, rb in gaps:
-        if g0 < segments[0]["out0"] - 1e-6:
-            g0 = segments[0]["out0"]
-        bounds = [g0] + sorted(c for c in cuts + state_cuts if g0 < c < g1) + [g1]
-        for a0, a1 in zip(bounds, bounds[1:]):
-            if (
-                longest_still(a0, a1) <= still_max - 0.1
-                or not layers["camera"]
-                or any(abs(a1 - c) < 1e-3 for c in nav_cuts)
-            ):
-                continue
-            ink = ink_over(a0, a1)
-            z = W / r[2]
-            center = (r[0] + r[2] / 2, r[1] + r[3] / 2)
-            pw = max(
-                [
-                    pill_width(c["text"], cfg, a.font)
-                    for c in captions
-                    if c["span"][0] < a1 and c["span"][1] > a0
-                ]
-                or [0]
-            )
-            t_s, t_e = a0 + still, a1 - still
-            if t_e - t_s < MOT["min_move_duration"]:
-                continue
-            nxt = next(
-                ((m0, m1, r1) for m0, m1, r1 in moves_t if m0 >= a1 - 1e-6), None
-            )
-            ranges = [
-                (zz - 0.02, zz + 0.02)
-                for zz in (
-                    min(max(z * f**s, 1.0), CAM["zmax"])
-                    for f in (CAM["drift"], CAM["drift"] ** 0.5, CAM["drift"] ** 1.5)
-                    for s in (1, -1)
-                )
-                if abs(zz - z) >= 0.02
-            ]
-            if z * CAM["drift"] < CAM["landing_zoom"]:
-                ranges.append((z * CAM["drift"], CAM["landing_zoom"]))
-            hold_end = nxt[0] if nxt else total
-            targets = [
-                s["ck"]["box"] for s in steps if a0 <= out_of(s["ck"]["t"]) <= hold_end
-            ]
-            cands = []
-            for zr in ranges:
-                cand, _, _ = focus_rect(
-                    FocusPage(ink=ink, size=(W, H), cfg=cfg, pill_w=pw),
-                    FocusRequest(zrange=zr, prefer=center),
-                )
-                if (
-                    not cand
-                    or abs(W / cand[2] - z) < 0.02
-                    or t_e - t_s < move_duration(r, cand, 0.0, W, MOT)
-                ):
-                    continue
-                if not all(
-                    in_shot(cand, tb, W, H, CAM["safe_margin"] * cand[2] / W)
-                    for tb in targets
-                ):
-                    continue
-                if (
-                    nxt
-                    and move_duration(cand, nxt[2], 0.0, W, MOT)
-                    > nxt[1] - nxt[0] + 1e-3
-                ):
-                    continue
-                if anchor_clear((r, cand), (t_s, t_e), (a0, a1), pw):
-                    cands.append(cand)
-            onward = [
-                c for c in cands if rb is None or a0 != g0 or keeps_direction(rb, r, c)
-            ]
-            tgt = (onward or cands or [None])[0]
-            if not tgt:
-                if rb is None or a0 != g0:
-                    breathe(r, a0, a1, ranges, center)
-                continue
-            cam += [{"t": round(t_s, 4), "rect": r}, {"t": round(t_e, 4), "rect": tgt}]
-            for c in cam:
-                if (
-                    t_e + 1e-6 < c["t"] <= (nxt[0] if nxt else total) + 1e-6
-                    and c["rect"] == r
-                ):
-                    c["rect"] = tgt
-            r = tgt
-    cam.sort(key=lambda c: c["t"])
-
-    def rect_at(t):
-        for p, q in zip(cam, cam[1:]):
-            if p["t"] <= t <= q["t"]:
-                u = 0 if q["t"] == p["t"] else smooth((t - p["t"]) / (q["t"] - p["t"]))
-                return [
-                    p["rect"][j] + (q["rect"][j] - p["rect"][j]) * u for j in range(4)
-                ]
-        return cam[-1]["rect"]
-
-    last_nav = steps[-1]["navigates"]
-    hidden_from = hold_seg(len(steps) - 1)["out0"] if last_nav else None
-
-    def cursor_at(st):
-        pos = (moves[0]["from"]["x"], moves[0]["from"]["y"])
-        for m in moves:
-            if st < m["t"]:
-                break
-            if st <= m["t1"]:
-                return cursor_point(
-                    m["from"],
-                    m["to"],
-                    m.get("bow"),
-                    (st - m["t"]) / max(m["t1"] - m["t"], 1e-9),
-                )
-            pos = (m["to"]["x"], m["to"]["y"])
-        return pos
-
-    def caption_mask(stp, s_t):
-        """A typing step's modal is the only content from the click that opens it (the camera frames
-        the modal from then on); otherwise whatever content mask is open at s_t."""
-        if stp["typ"] and s_t >= stp["ck"]["t"]:
-            if not stp["navigates"]:
-                return stp["st"].get("modal") or stp["typ"].get("modal")
-            if s_t <= first(stp["id"], "typed")["t"] + 0.05:
-                return stp["typ"].get("modal")
-        return mask_at(s_t)
-
-    for c in captions:
-        w = pill_width(c["text"], cfg, a.font)
-        stp = next(s for s in steps if s["id"] == c["step"])
-        occ = dict.fromkeys(CAP["anchors"], 0.0)
-        t = c["span"][0]
-        while t <= c["span"][1]:
-            r = rect_at(t)
-            s_t = src_of(t)
-            ink = Ink(capture_at(s_t), W, H, CAM["word_gap"], caption_mask(stp, s_t))
-            for name in CAP["anchors"]:
-                x0, y0, x1, y1 = anchor_area(r, name, w)
-                hit = ink.count(x0, y0, x1, y1)
-                if c["kind"] == "step":
-                    tb = stp["target_box"]
-                    if not (
-                        tb[0] + tb[2] < x0
-                        or tb[0] > x1
-                        or tb[1] + tb[3] < y0
-                        or tb[1] > y1
-                    ):
-                        hit += 1e3
-                if hidden_from is None or t < hidden_from:
-                    cx, cy = cursor_at(s_t)
-                    if x0 - 20 <= cx <= x1 + 4 and y0 - 30 <= cy <= y1 + 4:
-                        hit += 1e3
-                occ[name] = max(occ[name], hit)
-            t += 0.1
-        name = next(
-            (n for n in CAP["anchors"] if occ[n] <= CAM["edge_ink"]),
-            min(occ, key=occ.get),
-        )
-        c["slot"], c["box"], c["anchor_occupancy"] = (
-            name,
-            list(anchor_box(name, w, W, H, cfg)),
-            {k: round(v, 1) for k, v in occ.items()},
-        )
-        if layers["captions"] and occ[name] > CAM["edge_ink"]:
-            errs.append(
-                f"caption {c['text']!r} has no empty anchor ({c['anchor_occupancy']})"
-            )
-
-    errs += source_rules(segments, forbidden)
-    errs += camera_rules(cam, cuts, state_cuts, cfg, W)
-    for c in nav_cuts:
-        r = rect_at(c - 1e-3)
-        if layers["camera"] and abs(W / r[2] - 1.0) > 1e-3:
-            errs.append(
-                f"navigation cut at {c:.2f}s taken at {W / r[2]:.2f}x, not 1.0x"
-            )
-    for stp in steps:
-        r = rect_at(out_of(stp["ck"]["t"]))
-        if layers["camera"] and not in_shot(
-            r, stp["target_box"], W, H, CAM["safe_margin"] * r[2] / W / 2
-        ):
-            errs.append(
-                f"{stp['id']} click target is not in shot with headroom at its click"
-            )
-    for stp in steps:
-        for key in ("click_shot", "type_rect", "land_rect"):
-            r = stp.get(key)
-            if r:
-                if key == "click_shot":
-                    mask = mask_at(stp["ck"]["t"])
-                elif key == "type_rect":
-                    mask = (
-                        stp["typ"].get("modal")
-                        if stp["navigates"]
-                        else stp["st"].get("modal")
-                    )
-                else:
-                    mask = None
-                ink = Ink(
-                    capture_at(
-                        stp["st"]["t"] if key == "land_rect" else stp["ck"]["t"]
-                    ),
-                    W,
-                    H,
-                    CAM["word_gap"],
-                    mask,
-                )
-                bad = {
-                    e: v
-                    for e, v in edge_ink(ink, r, CAM["gutter_band"], (W, H)).items()
-                    if v > CAM["edge_ink"]
-                }
-                if bad:
-                    errs.append(f"{stp['id']} {key} cuts content at {bad}")
-    for stp in steps:
+    state_cuts = _find_state_cuts(ctx, segments, forbidden, line, cuts)
+    helpers = CameraHelpers(
+        focus_rect=focus_rect,
+        focus_page=FocusPage,
+        focus_request=FocusRequest,
+        move_duration=move_duration,
+        in_shot=in_shot,
+        edge_ink=edge_ink,
+        ink_cls=Ink,
+        union_ink=union_ink,
+        pill_width=pill_width,
+        anchor_box=anchor_box,
+        smooth=smooth,
+        cursor_point=cursor_point,
+        source_rules=source_rules,
+        camera_rules=camera_rules,
+    )
+    cam = build_base_camera(ctx, segments, line, state_cuts, helpers)
+    add_stillness_drifts(
+        ctx,
+        cam,
+        (segments, line, captions),
+        ((cuts, nav_cuts, state_cuts), moves),
+        helpers,
+    )
+    hidden_from = (
+        line.hold_seg(len(ctx.steps) - 1)["out0"]
+        if ctx.steps[-1]["navigates"]
+        else None
+    )
+    errs = place_captions(ctx, cam, line, (captions, moves, hidden_from), helpers)
+    errs += check_edl_rules(
+        ctx, cam, (segments, forbidden), (line, cuts, nav_cuts, state_cuts), helpers
+    )
+    for stp in ctx.steps:
         print(
             f"  step {stp['id']}: click {stp['click_shot']}{' (held)' if stp['click_held'] else ''} type {stp.get('type_rect')} land {stp.get('land_rect')} "
             f"navigates={stp['navigates']}"
@@ -981,18 +789,18 @@ def main(argv=None):
         "capture": str(cap),
         "width": out_w,
         "height": out_h,
-        "fps": fps,
+        "fps": ctx.fps,
         "dsf": dsf,
         "output_scale": round(out_scale, 6),
         "crop": crop,
-        "total": round(total, 4),
+        "total": round(line.total, 4),
         "style": a.style,
         "layers": layers,
         "config": cfg,
         "forbidden_source": [[round(x, 4), round(y, 4)] for x, y in forbidden],
-        "content_masks": content_masks,
-        "title": title_card(script, P, shown=layers["title"]),
-        "caption_style": caption_style(CAP, a.font),
+        "content_masks": ctx.content_masks,
+        "title": title_card(script, p_cfg, shown=layers["title"]),
+        "caption_style": caption_style(cap_cfg, a.font),
         "segments": [{k: v for k, v in sg.items() if k != "dur"} for sg in segments],
         "cuts": [round(c, 4) for c in cuts],
         "nav_cuts": [round(c, 4) for c in nav_cuts],
@@ -1000,7 +808,7 @@ def main(argv=None):
         "cursor": cursor_track(ev, hidden_from),
         "captions": captions,
         "audio": audio,
-        "steps": step_summaries(steps, out_of),
+        "steps": step_summaries(ctx.steps, line.out_of),
     }
     if errs:
         rejected = Path(a.out).with_suffix(".rejected.json")
@@ -1012,17 +820,19 @@ def main(argv=None):
             + "):\n  "
             + "\n  ".join(errs)
         )
-        unshot = [s["id"] for s in steps if layers["camera"] and not s["click_shot"]]
+        unshot = [
+            s["id"] for s in ctx.steps if layers["camera"] and not s["click_shot"]
+        ]
         if unshot:
             print(
-                f"shot search: no click shot passed for {', '.join(unshot)} at any zoom from {CAM['zmin_shot']}x "
-                f"to {CAM['zmax']}x (every candidate rect crosses content at an edge, leaves no empty caption "
+                f"shot search: no click shot passed for {', '.join(unshot)} at any zoom from {cam_cfg['zmin_shot']}x "
+                f"to {cam_cfg['zmax']}x (every candidate rect crosses content at an edge, leaves no empty caption "
                 "anchor or is out of reach), so the camera stays at 1.0x for those clicks"
             )
         return 1
     Path(a.out).write_text(json.dumps(edl, indent=1), encoding="utf-8")
     print(
-        f"edl: {len(steps)} steps, {len(segments)} segments, {len(cam)} camera keys, {total:.2f}s -> {a.out}"
+        f"edl: {len(ctx.steps)} steps, {len(segments)} segments, {len(cam)} camera keys, {line.total:.2f}s -> {a.out}"
     )
     return 0
 

@@ -3,6 +3,20 @@
 All notable changes to the `explainer-video` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.1] - 2026-12-21
+
+### Changed
+
+- Bump `playwright` pin to `1.66.1` in lockstep with `lib/media-render`.
+
+- Synced shared `lib/` 9 shared Python helpers with canonical Ruff cleanups.
+
+- Synced shared helpers (`exec-bash.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
 ## [4.0.0] - 2026-12-20
 
 ### Changed

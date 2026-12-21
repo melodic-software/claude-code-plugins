@@ -5,3 +5,4 @@ skills/interview/context/loop-decision-tree.md#Rounds
 skills/interview/context/loop-decision-tree.md#Self-answer gate
 skills/interview/SKILL.md#Step 1. Survey before you ask
 skills/interview/context/lookups.md
+skills/interview/context/survey.md

@@ -15,3 +15,5 @@ skills/interview/context/composition.md
 skills/interview/SKILL.md#Emit checklist
 skills/interview/context/loop.md#Step 1.5. Auto-detect: gap analysis without asking
 skills/interview/context/loop-closeout.md#Gate before locking
+skills/interview/context/survey.md
+skills/interview/context/auto-detect.md

@@ -233,7 +233,7 @@ engine plan:
 4. Skip and report any path whose verdict is not `clear`; never substitute a sibling, retry
    around a lock, or delete under a stale verdict. The one exception is a `contested` verdict
    whose only reason is `needs-elevation` while the effective `elevation` is `uac-prompt`: that
-   path may go through the [opt-in elevated script](safety-model.md#opt-in-elevation).
+   path may go through the [opt-in elevated script](safety-review-and-catalog.md#opt-in-elevation).
 
 ## The PowerShell guard lane
 
@@ -263,7 +263,7 @@ The belt applies only while a clean run is open, whatever that lifetime. The `ma
 the run. Each `handoff-apply` opens it again until that call writes its report, and each
 manual-lane `handoff-verify` opens it until an hour passes with no engine call. A manual-lane
 delete follows its own verify, so the PowerShell deletion denials still cover it ("When a run is open" in
-[`safety-model.md`](safety-model.md)).
+[`safety-enforcement.md`](safety-enforcement.md)).
 
 They do **not** survive a resume: after `claude -p --resume` the belt was absent and an approved
 PowerShell delete ran unprompted in the resumed process
@@ -273,5 +273,5 @@ manual-lane delete in the same process that ran the skill. When a session resume
 ran, whether the user typed it or Claude loaded it through the Skill tool, the plugin's resume notice
 says so at session start and bars Bash and PowerShell removal, move or overwrite in audited directories until the user types
 `/disk-hygiene:clean` again (scope: "Treat a resumed process as one without the belt" in
-[`safety-model.md`](safety-model.md)). Both registration surfaces, the kill switch, the resume record, and
-what the belt does and does not bound: see [`safety-model.md`](safety-model.md).
+[`safety-enforcement.md`](safety-enforcement.md)). Both registration surfaces, the kill switch, the resume record, and
+what the belt does and does not bound: see [`safety-enforcement.md`](safety-enforcement.md).

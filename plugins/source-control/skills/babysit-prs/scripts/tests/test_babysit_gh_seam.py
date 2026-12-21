@@ -21,9 +21,9 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_gh as gh
-import babysit_gh_seam as gh_seam  # noqa: E402
-import babysit_gh_transport as gh_transport  # noqa: E402
-from babysit_util import CommandOptions  # noqa: E402
+import babysit_gh_seam as gh_seam
+import babysit_gh_transport as gh_transport
+from babysit_util import CommandOptions
 
 READ = ["api", "repos/acme/widgets/pulls/7"]
 SEAM = pathlib.Path(__file__).resolve().parents[4] / "lib" / "gh-reads.sh"

@@ -14,3 +14,4 @@ skills/interview/context/question-shape.md#Round 1
 skills/interview/context/loop.md#Engineering defaults: standards, intent, quality requirements
 skills/interview/context/loop-decision-tree.md#Self-answer gate
 skills/interview/context/lookups.md
+skills/interview/context/survey.md

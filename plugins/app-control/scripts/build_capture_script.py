@@ -37,6 +37,7 @@ import os
 import re
 import shlex
 import sys
+from pathlib import Path
 
 PID = re.compile(r"[1-9][0-9]*")
 INT = re.compile(r"[0-9]+")
@@ -138,8 +139,7 @@ def other_platform():
 
 
 def read(path):
-    with open(path, "rb") as f:
-        return f.read()
+    return Path(path).read_bytes()
 
 
 def stat_fields(pid):
@@ -186,7 +186,8 @@ def live(pid):
 
 def children(pid):
     found = []
-    for name in os.listdir("/proc"):
+    for entry in Path("/proc").iterdir():
+        name = entry.name
         if not PID.fullmatch(name):
             continue
         try:
@@ -251,13 +252,13 @@ def parse(argv):
         raise UsageError("no recorder command after --")
     if any(unprintable(a) for a in recorder):
         raise UsageError("a recorder argument holds an unprintable character")
-    if os.path.basename(recorder[0]) in ELEVATION:
+    if Path(recorder[0]).name in ELEVATION:
         raise UsageError(
             f"the recorder starts with {recorder[0]}; drop it and pass --elevate"
         )
     if not any("<pid>" in a for a in recorder):
         raise UsageError("the recorder names no <pid>")
-    if not os.path.isabs(args.capture) or unprintable(args.capture):
+    if not Path(args.capture).is_absolute() or unprintable(args.capture):
         raise UsageError(
             "--capture must be an absolute path with no unprintable character"
         )

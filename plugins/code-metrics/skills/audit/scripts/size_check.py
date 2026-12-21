@@ -33,13 +33,13 @@ fails; the canonical keeps the rule. Without a manifest nothing is exempt.
 from __future__ import annotations
 
 import json
-import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
-from pathglob import matches as glob_matches  # noqa: E402
+from pathglob import matches as glob_matches
 
 CLUSTER_MARKER = " -> "
 RULES = ("report", "crossing", "crossing-or-growth")
@@ -56,8 +56,11 @@ class CannotDecideError(RuntimeError):
     """The check has no base or no count to decide from."""
 
 
-def _git(root: str, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", root, *args], capture_output=True, check=False)
+def _git(root: str, *args: str) -> subprocess.CompletedProcess[bytes]:
+    git = shutil.which("git") or "git"
+    return subprocess.run(  # noqa: S603  # trusted git executable with fixed subcommands
+        [git, "-C", root, *args], capture_output=True, check=False
+    )
 
 
 def non_blank(data: bytes) -> int:
@@ -98,7 +101,7 @@ def base_count(root: str, base: str, path: str) -> int:
 
 def head_count(root: str, path: str) -> int:
     try:
-        with open(os.path.join(root, path), "rb") as handle:
+        with (Path(root) / path).open("rb") as handle:
             return non_blank(handle.read())
     except OSError as exc:
         raise CannotDecideError(f"cannot read {path}: {exc}") from exc
@@ -125,7 +128,7 @@ def _clean(path: str) -> str:
 def read_clusters(paths: list[str]) -> list[tuple[str, list[str]]]:
     clusters: list[tuple[str, list[str]]] = []
     for path in paths:
-        with open(path, encoding="utf-8") as handle:
+        with Path(path).open(encoding="utf-8") as handle:
             for raw in handle:
                 line = raw.strip()
                 if line.startswith("#") or CLUSTER_MARKER not in line:
@@ -141,7 +144,7 @@ def read_manifest(path: str | None) -> set[tuple[str, str]]:
     pairs: set[tuple[str, str]] = set()
     if not path:
         return pairs
-    with open(path, encoding="utf-8") as handle:
+    with Path(path).open(encoding="utf-8") as handle:
         for raw in handle:
             fields = raw.split()
             if len(fields) >= 2 and not fields[0].startswith("#"):
@@ -311,26 +314,26 @@ def main(argv: list[str]) -> int:
             and all(flag in ("--registry", "--manifest") for flag in flags)
             and flags.count("--manifest") <= 1
         ):
-            with open(argv[2], encoding="utf-8") as handle:
+            with Path(argv[2]).open(encoding="utf-8") as handle:
                 config = json.load(handle)
-            given = list(zip(flags, pairs[1::2]))
+            given = list(zip(flags, pairs[1::2]))  # noqa: B905  # Python 3.9 minimum; even-length check above guarantees equal lengths
             clusters = read_clusters([v for f, v in given if f == "--registry"])
             manifest = read_manifest(
                 next((v for f, v in given if f == "--manifest"), None)
             )
             report = argv[-1]
-            with open(report, encoding="utf-8") as handle:
+            with Path(report).open(encoding="utf-8") as handle:
                 document = json.load(handle)
             try:
                 status = add(document, config, clusters, manifest)
             except CannotDecideError as exc:
                 print(f"size_check.py: {exc}", file=sys.stderr)
                 status = 2
-            with open(report, "w", encoding="utf-8") as handle:
+            with Path(report).open("w", encoding="utf-8") as handle:
                 json.dump(document, handle, indent=2)
             return status
         if len(argv) == 2 and argv[0] == "render":
-            with open(argv[1], encoding="utf-8") as handle:
+            with Path(argv[1]).open(encoding="utf-8") as handle:
                 print(render(json.load(handle)))
             return 0
     except (OSError, json.JSONDecodeError) as exc:

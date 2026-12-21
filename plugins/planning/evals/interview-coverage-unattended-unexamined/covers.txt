@@ -6,3 +6,5 @@ skills/interview/context/coverage-prompt.md
 skills/interview/context/confirm.md
 skills/interview/context/loop-closeout.md#Unattended path
 skills/interview/SKILL.md#Step 1. Survey before you ask
+skills/interview/context/survey.md
+skills/interview/context/auto-detect.md

@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -305,9 +306,10 @@ def _unstage(staged: list[tuple[Path, str]]) -> None:
 
 
 def _git_stdout(directory: Path, *args: str) -> str | None:
+    git_bin = shutil.which("git") or "git"
     try:
-        result = subprocess.run(
-            ["git", "-C", str(directory), *args],
+        result = subprocess.run(  # noqa: S603 -- runs resolved git with fixed args
+            [git_bin, "-C", str(directory), *args],
             capture_output=True,
             text=True,
             check=False,

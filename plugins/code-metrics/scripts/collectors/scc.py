@@ -150,7 +150,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         return 3
     rows: list[dict] = []
     for chunk in _chunks(files):
-        result = subprocess.run(
+        result = subprocess.run(  # noqa: S603 - resolved scc binary argv
             [exe, "--by-file", "--format", "json", *chunk],
             capture_output=True,
             text=True,
