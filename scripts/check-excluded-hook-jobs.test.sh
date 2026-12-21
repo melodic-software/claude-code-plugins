@@ -84,4 +84,82 @@ else
   ok "a missing argument is a usage error"
 fi
 
+std_remote="$TMP/std-remote"
+mkdir -p "$std_remote/components/lefthook" "$std_remote/.lefthook/pre-commit"
+cat >"$std_remote/components/lefthook/format-grouped.yaml" <<'YAML'
+pre-commit:
+  jobs:
+    - name: standards-format
+      group:
+        parallel: true
+        jobs:
+          - name: standards-format-js
+            script: standards-format-js.sh
+            runner: sh
+            args: "{staged_files}"
+            glob:
+              - "*.js"
+              - "**/*.js"
+YAML
+cat >"$std_remote/components/lefthook/comment-lint.yaml" <<'YAML'
+pre-commit:
+  jobs:
+    - name: standards-comment-lint
+      script: standards-comment-lint.sh
+      runner: sh
+YAML
+# shellcheck disable=SC2016
+cat >"$std_remote/.lefthook/pre-commit/standards-format-js.sh" <<'SH'
+#!/bin/sh
+case "$0" in */info/lefthook-remotes/*) ;; *) exit 0 ;; esac
+for f in "$@"; do
+  grep -q BAD_JS "$f" && { echo "bad js in $f" >&2; exit 1; }
+done
+exit 0
+SH
+# shellcheck disable=SC2016
+cat >"$std_remote/.lefthook/pre-commit/standards-comment-lint.sh" <<'SH'
+#!/bin/sh
+case "$0" in */info/lefthook-remotes/*) ;; *) exit 0 ;; esac
+! git diff --cached | grep -q BAD_COMMENT
+SH
+chmod +x "$std_remote/.lefthook/pre-commit/standards-format-js.sh" "$std_remote/.lefthook/pre-commit/standards-comment-lint.sh"
+
+r="$TMP/remote-repo"
+mkdir -p "$r"
+cat >"$r/lefthook.yml" <<'YAML'
+remotes:
+  - git_url: https://github.com/melodic-software/standards
+    ref: main
+    configs:
+      - components/lefthook/format-grouped.yaml
+      - components/lefthook/comment-lint.yaml
+pre-commit:
+  piped: true
+  exclude_tags:
+    - standards-format-js
+    - standards-comment-lint
+YAML
+printf 'base\n' >"$r/README.md"
+g "$r" init -q -b main && g "$r" add -A && g "$r" commit -q -m base
+g "$r" branch base
+printf 'const ok = 1;\n' >"$r/app.js"
+g "$r" add -A && g "$r" commit -q -m clean-js
+if out="$(cd "$r" && STANDARDS_DIR="$std_remote" bash "$SCRIPT" HEAD base 2>&1)" &&
+  [[ "$out" == *"2 job(s) pass on the change"* ]]; then
+  ok "standards remote excluded jobs run through info/lefthook-remotes path and pass when clean"
+else
+  fail "standards remote clean run should pass: $out"
+fi
+
+printf 'const x = "BAD_JS";\n' >"$r/app.js"
+g "$r" add -A && g "$r" commit -q -m bad-js
+out="$(cd "$r" && STANDARDS_DIR="$std_remote" bash "$SCRIPT" HEAD base 2>&1)"
+rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL: standards-format-js exited non-zero"* ]]; then
+  ok "standards remote excluded job with {staged_files} glob catches failure"
+else
+  fail "standards remote failing job should exit 1 (rc=$rc): $out"
+fi
+
 test_harness::report

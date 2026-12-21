@@ -9,31 +9,22 @@ remotes:
     refetch_frequency: 24h
     configs:
       - components/lefthook/security.yaml
-      - components/lefthook/format.yaml
-      - components/lefthook/lint.yaml
+      - components/lefthook/format-grouped.yaml
+      - components/lefthook/lint-grouped.yaml
       - components/lefthook/comment-lint.yaml
       - components/lefthook/guardrails.yaml
       - components/lefthook/instruction-placement.yaml
 
 pre-commit:
-  parallel: true
+  piped: true
   skip:
     - merge
     - rebase
   # https://github.com/evilmartians/lefthook/blob/v2.2.4/internal/run/controller/job.go
-  # Over the 3 s pre-commit ceiling here (#20945); scripts/check-excluded-hook-jobs.sh runs them in CI.
+  # Over the 3 s pre-commit ceiling here (#20945) or no-op (biome formatter disabled);
+  # scripts/check-excluded-hook-jobs.sh replays excluded jobs in CI.
   exclude_tags:
-    - actionlint-remote-lint
-    - bash-format-remote
-    - code-tidying-remote-comment-lint
-    - go-format-remote-format
-    - instruction-placement-remote-glob-check
-    - instruction-placement-remote-index-check
-    - javascript-format-remote
-    - markdown-format-remote-format
-    - powershell-format-remote-format
-    - python-format-remote
-    - spelling-remote-lint
+    - standards-format-js
     - standards-comment-lint
     - standards-instruction-glob-check
     - standards-instruction-index-check

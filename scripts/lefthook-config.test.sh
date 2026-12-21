@@ -43,6 +43,25 @@ else
   fail "lefthook.yml must not disable standards-pre-push-content"
 fi
 
+if grep -q 'components/lefthook/format-grouped\.yaml' "$CONFIG" &&
+  grep -q 'components/lefthook/lint-grouped\.yaml' "$CONFIG"; then
+  ok "lefthook.yml uses grouped standards format and lint configs"
+else
+  fail "lefthook.yml must reference components/lefthook/format-grouped.yaml and lint-grouped.yaml"
+fi
+
+if awk '/^pre-commit:/ { in_pc = 1; next } /^[^ #]/ { in_pc = 0 } in_pc && /^[[:space:]]+piped:[[:space:]]*true$/ { found = 1 } END { exit !found }' "$CONFIG"; then
+  ok "lefthook.yml sets pre-commit piped: true"
+else
+  fail "lefthook.yml must set pre-commit piped: true so formatters finish before linters"
+fi
+
+if grep -qE '^[[:space:]]+-[[:space:]]+standards-format-js$' "$CONFIG" && ! grep -qE '^[[:space:]]+-[[:space:]]+.*-remote' "$CONFIG"; then
+  ok "lefthook.yml excludes no-op standards-format-js and drops stale *-remote* exclusions"
+else
+  fail "lefthook.yml must exclude standards-format-js and contain no stale *-remote* exclusions"
+fi
+
 if ! grep -q 'claude-code-plugins' "$CONFIG"; then
   ok "lefthook.yml does not reference claude-code-plugins as a remote"
 else
@@ -77,7 +96,7 @@ if command -v lefthook >/dev/null 2>&1; then
     "$std/.lefthook/pre-commit" \
     "$std/.lefthook/pre-push" \
     "$std/.lefthook/commit-msg"
-  for cfg in security format lint comment-lint instruction-placement; do
+  for cfg in security format-grouped lint-grouped comment-lint instruction-placement; do
     printf 'pre-commit:\n  jobs: []\n' >"$std/components/lefthook/$cfg.yaml"
   done
   cp -R "$REPO_ROOT/plugins/guardrails/git-hooks" "$std/plugins/guardrails/git-hooks"
