@@ -283,6 +283,7 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_evaluate_checks.py", "trust"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_evidence.py", "trust"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_evidence_edits.py", "trust"],
+  ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_holds_cli.py", "trust"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_infra.py", "trust"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_infra_lines.py", "trust"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_pending.py", "trust"],
@@ -409,6 +410,7 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/actions/log-api-budget/api-budget.bash", "gate"],
   [".github/actions/log-api-budget/rate-limits.json", "gate"],
   [".github/scripts/pr-merge/merge-holds.mjs", "trust"],
+  ["plugins/source-control/lib/merge-holds.mjs", "trust"],
   [".github/scripts/lib/lane-vocabulary.mjs", "trust"],
   [".github/scripts/pr-merge/carry-run-cache.mjs", "gate"],
   [".github/scripts/pr-merge/head-ref-map.mjs", "trust"],
@@ -1046,7 +1048,7 @@ export function approvalCarry(then, now, from, inBase, ...rest) {
 }
 
 // BEGIN carry-refuses CARRY_REFUSES: https://github.com/melodic-software/claude-code-plugins/blob/main/lib/carry-refuses.json
-export const CARRY_REFUSES = Object.freeze([".github/workflows/**", ".github/actions/**", ".github/scripts/**", ".github/standards/**", "docs/conventions/pr-pipeline/**", "scripts/**", "lib/**", "plugins/source-control/skills/babysit-prs/scripts/**", "plugins/performance/scripts/**", "plugins/harness-ops/skills/inventory/scripts/**", "plugins/ai-briefing/skills/generate/scripts/**", "plugins/harness-config/skills/audit-permission-state/scripts/**", "plugins/knowledge/skills/course-digest/scripts/**", "plugins/knowledge/skills/video-digest/scripts/**", "plugins/skill-quality/scripts/**", "plugins/source-control/scripts/**", "plugins/testing/skills/check-visual-parity/scripts/**", "plugins/testing/skills/run-e2e/scripts/**", "plugins/testing/scripts/**", ".github/recurring-schedule.json", "docs/upstream/**", "plugins/evals/skills/validate/scripts/**", "plugins/evals/skills/plugin-eval/scripts/**", "plugins/testing/evals/browser-probe/**", "plugins/work-items/scripts/**", "plugins/work-items/tools/work-item-tracker/**", "plugins/harness-ops/skills/changelog/scripts/**", "plugins/instruction-placement/scripts/**", "plugins/app-control/scripts/**", "plugins/formal-verification/scripts/**", "plugins/formal-verification/lib/**", "plugins/formal-verification/defaults.json", "plugins/formal-verification/schemas/**", "plugins/code-metrics/scripts/**", "plugins/code-metrics/skills/audit/scripts/**", "plugins/work-items/skills/triage/scripts/**", "plugins/work-items/skills/triage/schemas/**", "plugins/guardrails/git-hooks/reference-verify.sh", "plugins/bash-format/git-hooks/lint-full.sh", "plugins/code-tidying/git-hooks/comment-lint-ci.sh"]);
+export const CARRY_REFUSES = Object.freeze([".github/workflows/**", ".github/actions/**", ".github/scripts/**", ".github/standards/**", "docs/conventions/pr-pipeline/**", "scripts/**", "lib/**", "plugins/source-control/skills/babysit-prs/scripts/**", "plugins/source-control/lib/merge-holds.mjs", "plugins/performance/scripts/**", "plugins/harness-ops/skills/inventory/scripts/**", "plugins/ai-briefing/skills/generate/scripts/**", "plugins/harness-config/skills/audit-permission-state/scripts/**", "plugins/knowledge/skills/course-digest/scripts/**", "plugins/knowledge/skills/video-digest/scripts/**", "plugins/skill-quality/scripts/**", "plugins/source-control/scripts/**", "plugins/testing/skills/check-visual-parity/scripts/**", "plugins/testing/skills/run-e2e/scripts/**", "plugins/testing/scripts/**", ".github/recurring-schedule.json", "docs/upstream/**", "plugins/evals/skills/validate/scripts/**", "plugins/evals/skills/plugin-eval/scripts/**", "plugins/testing/evals/browser-probe/**", "plugins/work-items/scripts/**", "plugins/work-items/tools/work-item-tracker/**", "plugins/harness-ops/skills/changelog/scripts/**", "plugins/instruction-placement/scripts/**", "plugins/app-control/scripts/**", "plugins/formal-verification/scripts/**", "plugins/formal-verification/lib/**", "plugins/formal-verification/defaults.json", "plugins/formal-verification/schemas/**", "plugins/code-metrics/scripts/**", "plugins/code-metrics/skills/audit/scripts/**", "plugins/work-items/skills/triage/scripts/**", "plugins/work-items/skills/triage/schemas/**", "plugins/guardrails/git-hooks/reference-verify.sh", "plugins/bash-format/git-hooks/lint-full.sh", "plugins/code-tidying/git-hooks/comment-lint-ci.sh"]);
 // END carry-refuses CARRY_REFUSES: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/sync-hold-floor.py
 
 const matchesHoldGlob = (path, glob) => {
@@ -1860,6 +1862,7 @@ const EVAL_OPS = Object.freeze({
     const numbers = refsNumbers(body);
     return numbers === null ? null : [...numbers];
   },
+  "review-lanes": () => REVIEW_LANES,
 });
 
 function runEvalOp(op, args) {

@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import Any
 from urllib.parse import quote
 
-import babysit_merge_policy_diff as _diff
+import babysit_merge_holds_cli as _cli
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_types as _types
 import babysit_merge_settings as merge_settings
@@ -35,7 +35,7 @@ def decision_gaps(body: Any) -> list[str]:
         text = HTML_COMMENT.sub("", str(body or ""))
         if not DECISION_ROW.search(text):
             gaps.append("row")
-    if _diff.merge_holds_eval("decision-gaps", {"body": body}):
+    if _cli.merge_holds_eval("decision-gaps", {"body": body}):
         gaps.append("quote")
     return gaps
 
@@ -43,7 +43,7 @@ def decision_gaps(body: Any) -> list[str]:
 def names_pull(text: Any, number: Any) -> bool:
     """Whether `text` names pull request `number` as `#<number>`
     (merge-holds.mjs `namesPull`)."""
-    return bool(_diff.merge_holds_eval("names-pull", {"text": text, "number": number}))
+    return bool(_cli.merge_holds_eval("names-pull", {"text": text, "number": number}))
 
 
 REVIEW_LANES = (
@@ -87,7 +87,7 @@ ACTIONS_TOKEN_ENV = "BABYSIT_VERIFY_GH_TOKEN"  # noqa: S105 -- label/env-var nam
 def lane_change(compare: Any) -> str | None:
     """Why a compare answer shows a head whose lane runs cannot be trusted,
     else None (merge-holds.mjs `laneChange`)."""
-    result = _diff.merge_holds_eval("lane-change", {"compare": compare})
+    result = _cli.merge_holds_eval("lane-change", {"compare": compare})
     return str(result) if isinstance(result, str) else None
 
 
@@ -109,7 +109,7 @@ def _lane_change_in(
     to_status, to_entries = _gh._get(
         f"repos/{owner}/{name}/contents/.github/workflows?ref={head}", env
     )
-    result = _diff.merge_holds_eval(
+    result = _cli.merge_holds_eval(
         "lane-change-listed",
         {
             "compare": compare,
@@ -123,7 +123,7 @@ def _lane_change_in(
 def cost_notices(annotations: Any, head: str, at: Any) -> list[tuple[str, Any]]:
     """The cost hold notices among one status job's `annotations`, as (sha, at)
     (merge-holds.mjs `costNotices`)."""
-    found = _diff.merge_holds_eval(
+    found = _cli.merge_holds_eval(
         "cost-notices", {"annotations": annotations, "head": head, "at": at}
     )
     return [(str(row["sha"]), row["at"]) for row in found]
@@ -132,7 +132,7 @@ def cost_notices(annotations: Any, head: str, at: Any) -> list[tuple[str, Any]]:
 def decided_head(notices: Collection[tuple[str, Any]], at: Any) -> str | None:
     """The sha of the newest of `notices` before `at`, else None
     (merge-holds.mjs `decidedHead`)."""
-    result = _diff.merge_holds_eval(
+    result = _cli.merge_holds_eval(
         "decided-head",
         {"notices": [{"sha": sha, "at": when} for sha, when in notices], "at": at},
     )
@@ -142,7 +142,7 @@ def decided_head(notices: Collection[tuple[str, Any]], at: Any) -> str | None:
 def unran_head(activity: Any, ran: Any, decided: str, at: Any) -> str | None:
     """Why the head branch's push history shows a lane run missing before a
     decision made at `at`, else None (merge-holds.mjs `unranHead`)."""
-    result = _diff.merge_holds_eval(
+    result = _cli.merge_holds_eval(
         "unran-head",
         {"activity": activity, "ran": ran, "decided": decided, "at": at},
     )

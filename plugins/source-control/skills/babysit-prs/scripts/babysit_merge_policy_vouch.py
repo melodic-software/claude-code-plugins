@@ -10,10 +10,10 @@ from functools import partial
 from typing import Any
 from urllib.parse import quote
 
+import babysit_merge_holds_cli as _cli
 import babysit_merge_policy_config as _config
 import babysit_merge_policy_config_read as _config_read
 import babysit_merge_policy_demotion as _demotion
-import babysit_merge_policy_diff as _diff
 import babysit_merge_policy_eligibility as _eligibility
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_issue_status as _issue_status
@@ -73,7 +73,7 @@ def baseline_only(
     """Whether the REST pull request `pr` is `agent_identity`'s Bot and
     `paths` is exactly `baseline_file` (merge-holds.mjs `baselineOnlyFor`)."""
     return bool(
-        _diff.merge_holds_eval(
+        _cli.merge_holds_eval(
             "baseline-only",
             {
                 "author": json_object(pr.get("user")),
@@ -89,7 +89,7 @@ def synced_copy(pr: Mapping[str, Any], apps: Sequence[int], branch: str | None) 
     """Whether the REST pull request `pr` is `merge.synced-copy`'s
     (merge-holds.mjs `syncedCopy`)."""
     return bool(
-        _diff.merge_holds_eval(
+        _cli.merge_holds_eval(
             "synced-copy",
             {
                 "pull": dict(pr),

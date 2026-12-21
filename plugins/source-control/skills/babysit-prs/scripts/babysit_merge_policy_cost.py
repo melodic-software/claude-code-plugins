@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any
 
+import babysit_merge_holds_cli as _cli
 import babysit_merge_policy_carry as _carry
 import babysit_merge_policy_diff as _diff
 import babysit_merge_policy_gh as _gh
@@ -54,11 +55,11 @@ def _carries(repo: str, pr: Mapping[str, Any], comment: Mapping[str, Any]) -> bo
             owner, name, [f"{tip}...{decided}", f"{tip}...{sha}"], [then, now]
         )
         in_base = _carry.base_parents(compare, tip, then, now)
+        return _diff.base_merge_carry(
+            then, now, decided, in_base, diffs, pr.get("changed_files")
+        )
     except _types.PolicyReadError:
         return False
-    return _diff.base_merge_carry(
-        then, now, decided, in_base, diffs, pr.get("changed_files")
-    )
 
 
 @dataclass(frozen=True)
@@ -90,10 +91,10 @@ def _decision_comment(
     if status != 200 or not is_json_object(comment):
         return None
     login = json_object(comment.get("user")).get("login")
-    if (
-        not isinstance(login, str)
-        or _gh._login_key(login) in ctx.excluded
-        or not _diff.merge_holds_eval(
+    if not isinstance(login, str) or _gh._login_key(login) in ctx.excluded:
+        return None
+    try:
+        if not _cli.merge_holds_eval(
             "decision-comment-shape",
             {
                 "comment": comment,
@@ -101,10 +102,8 @@ def _decision_comment(
                 "number": ctx.pr.get("number"),
                 "opened": ctx.pr.get("created_at"),
             },
-        )
-    ):
-        return None
-    try:
+        ):
+            return None
         if ctx.permission(login) != "admin":
             return None
         node = _gh._graphql(
@@ -143,21 +142,26 @@ def cost_decision(
         excluded=excluded,
         permission=opts.permission,
     )
-    links = _diff.merge_holds_eval(
-        "decision-links", {"body": pr.get("body"), "repo": repo}
-    )
-    decisions = [
-        found for entry in links if (found := _decision_comment(ctx, entry)) is not None
-    ]
-    if not decisions:
+    try:
+        links = _cli.merge_holds_eval(
+            "decision-links", {"body": pr.get("body"), "repo": repo}
+        )
+        decisions = [
+            found
+            for entry in links
+            if (found := _decision_comment(ctx, entry)) is not None
+        ]
+        if not decisions:
+            return None
+        winner = _cli.merge_holds_eval("pick-decision", {"decisions": decisions})
+        if not is_json_object(winner):
+            return None
+        comment = json_object(winner.get("comment"))
+        if _notices.decision_gaps(comment.get("body")):
+            return None
+        return str(winner["link"]) if _carries(repo, pr, comment) else None
+    except _types.PolicyReadError:
         return None
-    winner = _diff.merge_holds_eval("pick-decision", {"decisions": decisions})
-    if not is_json_object(winner):
-        return None
-    comment = json_object(winner.get("comment"))
-    if _notices.decision_gaps(comment.get("body")):
-        return None
-    return str(winner["link"]) if _carries(repo, pr, comment) else None
 
 
 def _is_fork(pr: Mapping[str, Any], owner: str) -> bool:
@@ -227,7 +231,7 @@ def path_lifters(
     review of `head` among the REST `reviews` approves it, sorted
     (merge-holds.mjs `pathLifters` over `fromRest`)."""
     return list(
-        _diff.merge_holds_eval(
+        _cli.merge_holds_eval(
             "path-lifters",
             {
                 "reviews": list(reviews),

@@ -2315,4 +2315,8 @@ test("eval CLI evaluates policy ops in one-shot and --stream modes and fails clo
 
   const unknown = spawnSync(process.execPath, [modulePath, "eval", "unknown-op"], { input: "{}", encoding: "utf8" });
   assert.equal(unknown.status, 2);
+
+  const lanes = spawnSync(process.execPath, [modulePath, "eval", "review-lanes"], { input: "{}", encoding: "utf8" });
+  assert.equal(lanes.status, 0, lanes.stderr);
+  assert.deepEqual(JSON.parse(lanes.stdout), holdsModule.REVIEW_LANES);
 });

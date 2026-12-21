@@ -43,8 +43,8 @@ os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
+import babysit_merge_holds_cli as merge_holds_cli
 import babysit_merge_policy as policy
-import babysit_merge_policy_diff as policy_diff
 import babysit_merge_policy_gh as policy_gh
 import diff_risk as risk
 from test_floor_paths import LIFT_EXEMPT_ROWS
@@ -839,15 +839,101 @@ class TheCliBoundaryDelegatesToMergeHolds(unittest.TestCase):
             policy._cap_diffs("o", "r", ["T...O", "T...H"], [listed, listed])
 
     def test_missing_node_fails_closed_with_policy_read_error(self) -> None:
-        policy_diff._close_merge_holds_worker()
+        merge_holds_cli._close_merge_holds_worker()
         try:
             with (
-                mock.patch.object(policy_diff.shutil, "which", return_value=None),
+                mock.patch.object(merge_holds_cli.shutil, "which", return_value=None),
                 self.assertRaisesRegex(policy.PolicyReadError, "node executable"),
             ):
                 policy.names_pull("for #7", 7)
         finally:
-            policy_diff._close_merge_holds_worker()
+            merge_holds_cli._close_merge_holds_worker()
+
+    def test_worker_spawns_with_stderr_devnull(self) -> None:
+        merge_holds_cli._close_merge_holds_worker()
+        try:
+            with mock.patch.object(
+                merge_holds_cli.subprocess, "Popen", wraps=subprocess.Popen
+            ) as popen:
+                self.assertTrue(policy.names_pull("for #7", 7))
+            self.assertEqual(popen.call_count, 1)
+            self.assertEqual(popen.call_args.kwargs.get("stderr"), subprocess.DEVNULL)
+        finally:
+            merge_holds_cli._close_merge_holds_worker()
+
+    def test_worker_read_timeout_fails_closed_and_kills_hung_worker(self) -> None:
+        merge_holds_cli._close_merge_holds_worker()
+        spawned: list[subprocess.Popen[str]] = []
+        real_popen = subprocess.Popen
+
+        def spawn_hung(*_args: Any, **_kwargs: Any) -> subprocess.Popen[str]:
+            proc = real_popen(
+                [sys.executable, "-c", "import time; time.sleep(60)"],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                encoding="utf-8",
+                bufsize=1,
+            )
+            spawned.append(proc)
+            return proc
+
+        try:
+            with (
+                mock.patch.object(
+                    merge_holds_cli.subprocess, "Popen", side_effect=spawn_hung
+                ),
+                mock.patch.object(merge_holds_cli, "_REPLY_TIMEOUT_S", 0.15),
+                self.assertRaisesRegex(policy.PolicyReadError, "timed out"),
+            ):
+                merge_holds_cli.merge_holds_eval(
+                    "names-pull", {"text": "for #7", "number": 7}
+                )
+            self.assertEqual(len(spawned), 1)
+            self.assertIsNotNone(spawned[0].poll())
+            self.assertIsNone(merge_holds_cli._worker)
+        finally:
+            merge_holds_cli._close_merge_holds_worker(force=True)
+            for proc in spawned:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait(timeout=2.0)
+
+    def test_review_lanes_contract(self) -> None:
+        js_lanes = policy.merge_holds_eval("review-lanes", {})
+        cli_lanes = json.loads(_run_cli("eval", "review-lanes", stdin="{}").stdout)
+        self.assertEqual(js_lanes, cli_lanes)
+        py_lanes = [(wf, list(checks)) for wf, checks in policy.REVIEW_LANES]
+        legacy_checks = {
+            "pr-review-hosted.yml": [
+                "PR Review / claude-review-status",
+                "pr-review / claude-review-status",
+                "PR Review / Claude",
+                "pr-review / Claude",
+            ],
+            "pr-review-security-hosted.yml": [
+                "PR Review Security / security-review",
+                "pr-review-security / security-review",
+                "PR Review Security / Claude",
+                "pr-review-security / Claude",
+            ],
+        }
+        self.assertEqual([wf for wf, _ in js_lanes], [wf for wf, _ in py_lanes])
+        for (js_wf, js_checks), (py_wf, py_checks) in zip(
+            js_lanes, py_lanes, strict=True
+        ):
+            with self.subTest(workflow=js_wf):
+                self.assertEqual(js_wf, py_wf)
+                extra = legacy_checks[py_wf]
+                self.assertEqual(
+                    [name for name in py_checks if name not in extra],
+                    js_checks,
+                )
+                self.assertEqual(
+                    [name for name in py_checks if name not in js_checks],
+                    extra,
+                )
 
 
 USES = re.compile(r"uses:\s*\./(?:\.base/)?(\.github/actions/[A-Za-z0-9_.-]+)")
@@ -951,11 +1037,32 @@ def loaded_closure() -> list[str]:
     return sorted(files | js | py)
 
 
-@needs_node
 class TheCarryRefusesWhatHoldPathsLoad(unittest.TestCase):
-    def test_every_file_a_hold_path_loads_stops_the_carry(self) -> None:
+    def test_bundled_merge_holds_is_on_the_floor_and_carry_refuses(self) -> None:
+        rel = policy.MERGE_HOLDS.resolve().relative_to(ROOT).as_posix()
+        self.assertTrue(
+            any(risk.glob_match(g, rel) for g in FLOOR.all),
+            f"{rel} is not covered by FLOOR.all",
+        )
+        self.assertTrue(
+            any(risk.glob_match(g, rel) for g in FLOOR.high),
+            f"{rel} is not covered by FLOOR.high",
+        )
+        self.assertTrue(
+            any(risk.glob_match(g, rel) for g in policy.CARRY_REFUSES),
+            f"{rel} is not covered by CARRY_REFUSES",
+        )
+
+    def test_every_file_a_hold_path_loads_is_covered_by_floor_or_carry_refuses(
+        self,
+    ) -> None:
         files = loaded_closure()
-        for name in ("babysit_merge_policy.py", "babysit_gh.py", "babysit_util.py"):
+        for name in (
+            "babysit_merge_holds_cli.py",
+            "babysit_merge_policy.py",
+            "babysit_gh.py",
+            "babysit_util.py",
+        ):
             self.assertIn(f"{_SCRIPTS_DIR}/{name}", files)
         self.assertIn(".github/workflows/pr-require-checks.yml", files)
         for path in files:
@@ -967,10 +1074,16 @@ class TheCarryRefusesWhatHoldPathsLoad(unittest.TestCase):
                     ),
                     f"{path} is loaded by a hold path but neither held nor in CARRY_REFUSES",
                 )
+
+    @needs_node
+    def test_every_file_a_hold_path_loads_stops_the_carry(self) -> None:
+        for path in loaded_closure():
+            with self.subTest(path):
                 self.assertFalse(
                     policy.ungated_since(_pushed([path]), [], floor=FLOOR), path
                 )
 
+    @needs_node
     def test_the_carry_reads_the_config_rows_from_its_floor(self) -> None:
         path = "docs/standards/REVIEW.md"
         self.assertFalse(policy.ungated_since(_pushed([path]), [], floor=FLOOR))
