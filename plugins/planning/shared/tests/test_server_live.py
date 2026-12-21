@@ -37,7 +37,7 @@ CSP = "default-src 'self'; connect-src 'self'; form-action 'self'; frame-ancesto
 
 def symlink(case, link, target, directory=False):
     try:
-        os.symlink(target, link, target_is_directory=directory)
+        Path(link).symlink_to(target, target_is_directory=directory)
     except (OSError, NotImplementedError) as exc:
         case.skipTest(f"no symlink here: {exc}")
 
