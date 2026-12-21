@@ -23,6 +23,7 @@ EFFORT_LEVELS: tuple[str, ...] = ("low", "medium", "high", "xhigh", "max")
 EFFORT_ENV_VAR = "CLAUDE_CODE_EFFORT_LEVEL"
 EFFORT_UNSET = "unset"
 EFFORT_UNRECORDED = "unrecorded"
+MODEL_UNRECORDED = "unrecorded"
 CLI_VERSION_UNKNOWN = "unknown"
 
 
@@ -165,6 +166,33 @@ def format_hop_summary_cap_detail(capped_values: Sequence[str]) -> str:
     return f", {len(capped)} capped ({breakdown})"
 
 
+def _field_mismatch_warnings(
+    file_rows: Sequence[tuple[str, Sequence[Mapping[str, Any]]]],
+    field: str,
+    unrecorded: str,
+) -> list[str]:
+    non_empty: list[tuple[str, list[str]]] = []
+    for label, rows in file_rows:
+        if not rows:
+            continue
+        values = sorted(
+            {str(row[field]).strip() if row.get(field) else unrecorded for row in rows}
+        )
+        non_empty.append((label, values))
+    if len(non_empty) > 1:
+        all_values = {value for _, values in non_empty for value in values}
+        if len(all_values) > 1:
+            detail = ", ".join(
+                f"{label}={','.join(values)}" for label, values in non_empty
+            )
+            return [f"WARNING: {field} mismatch across compared files: {detail}"]
+    elif len(non_empty) == 1:
+        label, values = non_empty[0]
+        if len(values) > 1:
+            return [f"WARNING: {field} mismatch within {label}: {', '.join(values)}"]
+    return []
+
+
 def effort_mismatch_warnings(
     file_rows: Sequence[tuple[str, Sequence[Mapping[str, Any]]]],
 ) -> list[str]:
@@ -172,26 +200,14 @@ def effort_mismatch_warnings(
     record differing efforts. Legacy files where every row omits `effort` match
     each other (`unrecorded`) and emit no warning.
     """
-    non_empty: list[tuple[str, list[str]]] = []
-    for label, rows in file_rows:
-        if not rows:
-            continue
-        efforts = sorted(
-            {
-                str(row["effort"]).strip() if row.get("effort") else EFFORT_UNRECORDED
-                for row in rows
-            }
-        )
-        non_empty.append((label, efforts))
-    if len(non_empty) > 1:
-        all_efforts = {effort for _, efforts in non_empty for effort in efforts}
-        if len(all_efforts) > 1:
-            detail = ", ".join(
-                f"{label}={','.join(efforts)}" for label, efforts in non_empty
-            )
-            return [f"WARNING: effort mismatch across compared files: {detail}"]
-    elif len(non_empty) == 1:
-        label, efforts = non_empty[0]
-        if len(efforts) > 1:
-            return [f"WARNING: effort mismatch within {label}: {', '.join(efforts)}"]
-    return []
+    return _field_mismatch_warnings(file_rows, "effort", EFFORT_UNRECORDED)
+
+
+def model_mismatch_warnings(
+    file_rows: Sequence[tuple[str, Sequence[Mapping[str, Any]]]],
+) -> list[str]:
+    """Return warning lines when compared graded files (or runs within a file)
+    record differing models. Legacy files where every row omits `model` match
+    each other (`unrecorded`) and emit no warning.
+    """
+    return _field_mismatch_warnings(file_rows, "model", MODEL_UNRECORDED)
