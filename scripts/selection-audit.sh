@@ -80,6 +80,56 @@ fallback_corpus() {
   bash scripts/run-plugin-tests.sh --list 2>/dev/null
 }
 
+normpath() {
+  local p="$1" part
+  local -a parts=() norm_parts=()
+  IFS=/ read -ra parts <<<"$p"
+  for part in "${parts[@]}"; do
+    case "$part" in
+      "" | .) continue ;;
+      ..) ((${#norm_parts[@]})) && unset 'norm_parts[${#norm_parts[@]}-1]' ;;
+      *) norm_parts+=("$part") ;;
+    esac
+  done
+  local IFS=/
+  printf '%s' "${norm_parts[*]}"
+}
+
+package_triggers() {
+  local line pkg owner rest dep t
+  local -a extra=()
+  if [[ -f scripts/outside-node-packages.txt ]]; then
+    while IFS= read -r line; do
+      line="${line%%#*}"
+      read -r pkg _ <<<"$line"
+      [[ -n "$pkg" ]] || continue
+      pkg="${pkg%/}"
+      printf '%s/\t%s/\n' "$pkg" "$pkg"
+      if [[ -f "$pkg/package.json" ]] && command -v jq >/dev/null 2>&1; then
+        while IFS= read -r dep; do
+          [[ -n "$dep" ]] && printf '%s/\t%s/\n' "$pkg" "$(normpath "$pkg/$dep")"
+        done < <(jq -r '[.dependencies, .devDependencies] | map(. // {}) | add | to_entries[]
+            | select(.value | startswith("file:")) | .value | ltrimstr("file:")' "$pkg/package.json" 2>/dev/null | tr -d '\r')
+      fi
+    done <scripts/outside-node-packages.txt
+  fi
+  if [[ -f scripts/node-subprojects.txt ]]; then
+    while IFS= read -r line; do
+      line="${line%%#*}"
+      read -r pkg owner rest <<<"$line"
+      [[ -n "$pkg" && -n "$owner" ]] || continue
+      pkg="${pkg%/}"
+      owner="${owner%/}/"
+      printf '%s\t%s/\n' "$owner" "$pkg"
+      printf '%s\t%s\n' "$owner" "$owner"
+      read -ra extra <<<"$rest"
+      for t in "${extra[@]}"; do
+        [[ -n "$t" ]] && printf '%s\t%s\n' "$owner" "$t"
+      done
+    done <scripts/node-subprojects.txt
+  fi
+}
+
 traceable() {
   grep -E '(\.test\.(sh|mjs|ts)|(^|/)test_[^/]*\.py)$' | grep -vE '/evals/fixtures/(.*/)?test_[^/]*\.py$' |
     grep -vxF -e scripts/selection-audit.test.sh -e scripts/selection-audit-rollup.test.sh -e scripts/hook-census.test.sh
@@ -241,6 +291,7 @@ cmd_trace() {
   git ls-files >"$out/tracked"
   git update-index -q --refresh >/dev/null 2>&1 || true
   fallback_corpus >"$out/fallback" || die "cannot derive the suites pr-require-checks.yml's UNMAPPED fallback runs"
+  package_triggers >"$out/pkg-triggers"
   local named=${#suites[@]}
   if ((named == 0)); then
     mapfile -t suites < <(traceable <"$out/tracked" | grep -vE '\.test\.(mjs|ts)$')
@@ -304,13 +355,28 @@ cmd_trace() {
     fi | awk -v f="$f" '{ print f "\t" $0 }' >>"$out/verdicts.tsv"
   done <"$out/files"
   awk -F'\t' '
+    function pkg_covered(suite, file,   i, o, t) {
+      if (suite !~ /\.test\.(mjs|ts)$/) return 0
+      for (i = 1; i <= pkg_n; i++) {
+        o = pkg_own[i]
+        if (index(suite, o) != 1) continue
+        t = pkg_trg[i]
+        if (substr(t, length(t)) == "/") {
+          if (index(file, t) == 1) return 1
+        } else if (file == t) {
+          return 1
+        }
+      }
+      return 0
+    }
     FILENAME ~ /fallback$/ { fb[$0] = 1; next }
+    FILENAME ~ /pkg-triggers$/ { pkg_n++; pkg_own[pkg_n] = $1; pkg_trg[pkg_n] = $2; next }
     FILENAME ~ /selected.tsv$/ { sel[$1 SUBSEP $2] = 1; next }
     FILENAME ~ /verdicts.tsv$/ { v[$1] = $2; next }
-    v[$2] ~ /^(not checked|no-suite:)/ || (($2 SUBSEP $1) in sel) { next }
+    v[$2] ~ /^(not checked|no-suite:)/ || (($2 SUBSEP $1) in sel) || pkg_covered($1, $2) { next }
     v[$2] ~ /^unmapped/ { if ($1 in fb) next; print $1 "\t" $2 "\tunmapped: the fallback corpus does not run this suite"; next }
     { print $1 "\t" $2 "\t" v[$2] }
-  ' "$out/fallback" "$out/selected.tsv" "$out/verdicts.tsv" "$out/edges.tsv" | sort >"$out/gaps.tsv"
+  ' "$out/fallback" "$out/pkg-triggers" "$out/selected.tsv" "$out/verdicts.tsv" "$out/edges.tsv" | sort >"$out/gaps.tsv"
 
   local traced not_traced failed gaps gap_suites unchecked selector_errors
   read -r traced not_traced failed < <(awk -F'\t' '

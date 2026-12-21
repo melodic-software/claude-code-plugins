@@ -277,6 +277,34 @@ EOF
   else
     fail "changed suite: declared exit $rc, suites [$(cat "$TMP_ROOT/out-declared/suites.tsv" 2>/dev/null)], edges [$(cat "$TMP_ROOT/out-declared/edges.tsv" 2>/dev/null)]"
   fi
+  pkg_repo="$TMP_ROOT/pkg-repo"
+  git_repo "$pkg_repo"
+  mkdir -p "$pkg_repo/pkgs/demo" "$pkg_repo/other" "$pkg_repo/scripts"
+  echo 'pkgs/demo' >"$pkg_repo/scripts/outside-node-packages.txt"
+  echo 'export const x = 1;' >"$pkg_repo/pkgs/demo/lib.ts"
+  echo 'outside' >"$pkg_repo/other/outside.txt"
+  printf '%s\n' "import { readFileSync } from 'node:fs';" "import { test } from 'node:test';" \
+    "test('inpkg', () => { readFileSync('pkgs/demo/lib.ts', 'utf8'); });" >"$pkg_repo/pkgs/demo/inpkg.test.ts"
+  printf '%s\n' "import { readFileSync } from 'node:fs';" "import { test } from 'node:test';" \
+    "test('crosspkg', () => { readFileSync('other/outside.txt', 'utf8'); });" >"$pkg_repo/pkgs/demo/crosspkg.test.ts"
+  ci_fallback "$pkg_repo"
+  git -C "$pkg_repo" add -A && git -C "$pkg_repo" commit -qm base
+  rc=0
+  (cd "$pkg_repo" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-changed.sh" \
+    bash "$AUDIT" trace --strict --out "$TMP_ROOT/out-inpkg" pkgs/demo/inpkg.test.ts) >/dev/null 2>&1 || rc=$?
+  if [[ "$rc" -eq 0 && ! -s "$TMP_ROOT/out-inpkg/gaps.tsv" ]]; then
+    ok "outside-node-packages: .test.ts reads inside its own package pass without affected-tests edges"
+  else
+    fail "outside-node-packages inpkg: exit $rc, gaps [$(cat "$TMP_ROOT/out-inpkg/gaps.tsv" 2>/dev/null)]"
+  fi
+  rc=0
+  (cd "$pkg_repo" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-changed.sh" \
+    bash "$AUDIT" trace --strict --out "$TMP_ROOT/out-crosspkg" pkgs/demo/crosspkg.test.ts) >/dev/null 2>&1 || rc=$?
+  if [[ "$rc" -eq 1 ]] && grep -qxF $'pkgs/demo/crosspkg.test.ts\tother/outside.txt\tselects no suite' "$TMP_ROOT/out-crosspkg/gaps.tsv"; then
+    ok "outside-node-packages: .test.ts reads outside its package still fail trace --strict"
+  else
+    fail "outside-node-packages crosspkg: exit $rc, gaps [$(cat "$TMP_ROOT/out-crosspkg/gaps.tsv" 2>/dev/null)]"
+  fi
   rc=0
   (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-changed.sh" \
     bash "$AUDIT" trace --strict --budget 1 --out "$TMP_ROOT/out-budget" suites/declared.test.sh) >/dev/null 2>&1 || rc=$?
