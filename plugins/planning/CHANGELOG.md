@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.9.5] - 2026-12-21
+
+### Changed
+
+- Split `planning:interview` `context/loop.md` and `context/surface.md` along clean H2 boundaries into six single-Read-page spokes (`loop.md`, `loop-decision-tree.md`, `loop-closeout.md`, `surface.md`, `surface-events.md`, `surface-verification.md`), keeping `loop.md` and `surface.md` as entry spokes routing to their sibling sub-spokes.
+
 ## [8.9.4] - 2026-12-21
 
 ### Changed
