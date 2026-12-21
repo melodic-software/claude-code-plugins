@@ -3,6 +3,25 @@
 All notable changes to the `formal-verification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.4.14] - 2026-12-21
+
+### Changed
+
+- **chore(deps-dev): bump fast-check from 4.5.3 to 4.11.1 in /plugins/formal-verification/skills/chart/scripts in the npm-minor-patch group across 1 directory** (#22696).
+  - `fast-check` 4.5.3→4.11.1
+
+- Synced shared helpers (`plugin-options.mjs`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
+- Synced shared helpers (`config-cascade.mjs`, `yaml-subset.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`view-settings.mjs`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
 ## [0.4.13] - 2026-12-20
 
 ### Changed
