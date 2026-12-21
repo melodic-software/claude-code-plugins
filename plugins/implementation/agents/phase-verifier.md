@@ -113,12 +113,12 @@ cadence step 2).
 `effort` is bound alongside the model, and for the same reason: an orchestrator that lowered effort
 for its own bookkeeping must never lower it for the acceptance verdict too. The binding is `medium`,
 matching the implementer's `medium` and holding the verifier effort floor (`>= medium`, never below
-`medium`). Measured on `claude-opus-5-5` paired verification cases (`claude-code` `2.1.353`, CI runs
-50710772255 vs 50710774912; owner-approved in
+`medium`). In the paired verification sweep on `claude-opus-5-5` (`claude-code` `2.1.353`, `medium`
+and `high` runs linked from
 <https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7901382785>),
-`medium` matched `high` on run pass rate (15/18 = 83.3%), beat `high` on score (0.898 vs 0.833,
-+6.5pp), cut cost/pass by 24.4% ($0.59 vs $0.78), cut p50 turns by 46.7% (8 vs 15), and cut p50
-latency by 32.8% (42.0s vs 62.5s). This is the one authoritative record of those figures.
+`medium` matched `high` on run pass rate (15/18 vs 15/18), beat `high` on mean score (0.898 vs
+0.833), and completed in fewer turns (p50 8 vs 15) and shorter wall time (p50 42.0s vs 62.5s). This
+is the one authoritative record of that decision.
 
 - **As of:** 2026-12-21, `claude-code` `2.1.353`, `claude-opus-5-5`.
 - **Recheck trigger:** the strong-tier alias this agent and `implementer` bind moves to a new model,

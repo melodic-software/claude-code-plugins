@@ -79,10 +79,13 @@ check_effort_pin() {
     echo "missing effort: frontmatter in $file"
     return 1
   fi
-  if [[ "$got" == low ]]; then
-    echo "effort: low violates >= medium floor in $file"
-    return 1
-  fi
+  case "$got" in
+    medium | high | xhigh | max) ;;
+    *)
+      echo "effort: $got violates >= medium floor in $file"
+      return 1
+      ;;
+  esac
   if [[ "$got" != "$expected" ]]; then
     echo "expected effort: $expected, got effort: $got in $file"
     return 1
