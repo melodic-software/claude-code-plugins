@@ -99,10 +99,10 @@ def handoff_path(prompt: str) -> Path | None:
         return None
     head = match.group("head")
     path = head.split(STANDING_THEN, 1)[1] if STANDING_THEN in head else head
-    path = path.strip()
-    if not os.path.isabs(path) or not HANDOFF_NAME.fullmatch(Path(path).name):
+    path_obj = Path(path.strip())
+    if not path_obj.is_absolute() or not HANDOFF_NAME.fullmatch(path_obj.name):
         return None
-    return Path(path) if Path(path).is_file() else None
+    return path_obj if path_obj.is_file() else None
 
 
 def run_hook(stdin: str, env: Mapping[str, str]) -> str:

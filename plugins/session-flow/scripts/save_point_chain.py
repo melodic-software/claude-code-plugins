@@ -61,7 +61,7 @@ def _resolve_transcript(session_id: str, projects_root: Path) -> str:
     matches = sorted(projects_root.glob(f"*/{session_id}.jsonl"))
     for match in matches:
         if match.is_file():
-            os.stat(match)
+            match.stat()
             return match.resolve().as_posix()
     return (
         f"unresolved (session {session_id}, projects-root {projects_root.as_posix()})"
@@ -289,11 +289,11 @@ def _write_atomic(path: Path, payload: bytes) -> OSError | None:
         handle, tmp = tempfile.mkstemp(dir=path.parent, prefix=".fill-", suffix=".tmp")
         with os.fdopen(handle, "wb") as stream:
             stream.write(payload)
-        os.replace(tmp, path)
+        Path(tmp).replace(path)
     except OSError as exc:
         if tmp is not None:
             with contextlib.suppress(OSError):
-                os.unlink(tmp)
+                Path(tmp).unlink()
         return exc
     return None
 
@@ -301,7 +301,7 @@ def _write_atomic(path: Path, payload: bytes) -> OSError | None:
 def _unstage(staged: list[tuple[Path, str]]) -> None:
     for _, tmp in staged:
         with contextlib.suppress(OSError):
-            os.unlink(tmp)
+            Path(tmp).unlink()
 
 
 def _git_stdout(directory: Path, *args: str) -> str | None:

@@ -9,7 +9,6 @@ would make "not found" mean nothing.
 """
 
 import hashlib
-import os
 import sys
 from pathlib import Path
 
@@ -33,7 +32,7 @@ def other_holds(entry: Path) -> bool:
 
 
 own = holds(Path("/proc/self/environ").read_bytes())
-me = os.readlink("/proc/self")
+me = str(Path("/proc/self").readlink())
 others = any(
     other_holds(entry)
     for entry in Path("/proc").iterdir()

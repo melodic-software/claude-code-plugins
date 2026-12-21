@@ -21,8 +21,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import discover  # noqa: E402  - path shim above must run first
-import overlap  # noqa: E402  - path shim above must run first
+import discover
+import overlap
 
 FIXTURE_CLI_VERSION = "2.1.232"
 
@@ -2976,7 +2976,7 @@ class DismissalHardeningTests(unittest.TestCase):
         self.assertEqual(self.problems(native=spaced), [])
 
     def test_malicious_cell_text_renders_inert(self):
-        reason = "a\rb\nc d e `code` <script> [x](http://e) | \\ end"
+        reason = "a\rb\nc\u2028d\u2029e `code` <script> [x](http://e) | \\ end"
         [row] = [
             line
             for line in overlap.render_dismissals(

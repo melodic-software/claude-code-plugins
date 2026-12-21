@@ -38,7 +38,7 @@ ITALIC = re.compile(
     r"|~~(.*?)~~"
 )
 NAMED_AFTER = re.compile(
-    r"[ \t]*(?::|\(|,|[ \t]-|–|—)[ \t`*_\"]*([A-Za-z][A-Za-z0-9_]*)"
+    r"[ \t]*(?::|\(|,|[ \t]-|\u2013|—)[ \t`*_\"]*([A-Za-z][A-Za-z0-9_]*)"
 )
 CONNECTIVES = {
     "and",

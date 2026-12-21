@@ -151,7 +151,7 @@ def put(section: str, key: str, value: Any, at: datetime | None = None) -> None:
     try:
         tmp.write_text(text, encoding="utf-8")
         stamp = _stamp(tmp.stat())
-        os.replace(tmp, path)
+        tmp.replace(path)
     except OSError:
         _memo.pop(str(path), None)
         return

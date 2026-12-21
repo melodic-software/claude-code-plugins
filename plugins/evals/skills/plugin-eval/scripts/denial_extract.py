@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import json
 import re
-from typing import AbstractSet, Any, Mapping, Sequence
+from collections.abc import Mapping, Sequence
+from collections.abc import Set as AbstractSet
+from typing import Any
 
 from bash_paths import bash_paths, bash_sequence_reads, glob_root, rooted
 from denial_sandbox import (
@@ -85,7 +87,7 @@ def denials(run: Any) -> list[Denial]:
         target: Any = path if path is not None else next(iter(tool_input.values()), "")
         pattern = tool_input.get(GLOB_PATTERN)
         if name == GLOB_TOOL and isinstance(path, str) and isinstance(pattern, str):
-            target = "%s %s" % (path, pattern)
+            target = f"{path} {pattern}"
         if name == BASH_TOOL:
             paths = bash_paths(tool_input.get(BASH_COMMAND))
             reads: tuple[str | None, ...] | None = bash_sequence_reads(
@@ -99,7 +101,9 @@ def denials(run: Any) -> list[Denial]:
             reads = paths if name in TOOL_RESULTS_READERS else None
         out.append(
             (
-                "%s: %s %s (%s)" % (run.where, name or "tool", target, run.trace_path),
+                "{}: {} {} ({})".format(
+                    run.where, name or "tool", target, run.trace_path
+                ),
                 paths,
                 name,
                 use_id,
@@ -140,8 +144,9 @@ def network_denials(
                 if hosts:
                     out.append(
                         (
-                            "%s: Bash network-outbound %s (%s)"
-                            % (run.where, ", ".join(hosts), run.trace_path),
+                            "{}: Bash network-outbound {} ({})".format(
+                                run.where, ", ".join(hosts), run.trace_path
+                            ),
                             (None,),
                             BASH_TOOL,
                             use_id,

@@ -439,7 +439,7 @@ class RequestsMixin:
             }
             return {"id": r["id"], "status": "failed"}
 
-    def issue_watcher(self, pid, body):
+    def issue_watcher(self, pid, _body):
         """POST /api/watcher: issue a guest watcher key, replacing any prior one."""
         if pid == HOST:
             raise DomainError(
@@ -453,7 +453,7 @@ class RequestsMixin:
             st["credentials"].setdefault("watchers", {})[sha256(token)] = pid
             return {"token": token}
 
-    def revoke_watcher(self, pid, body):
+    def revoke_watcher(self, pid, _body):
         """POST /api/watcher/revoke: invalidate pid's watcher key."""
         with self._write_as(pid, "watcher-revoke"):
             self._drop_watcher(pid)

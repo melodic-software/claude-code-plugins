@@ -9,9 +9,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
-from conftest import PLUGIN_SCRIPTS
-
 import transcript_sources
+from conftest import PLUGIN_SCRIPTS
 
 
 def test_no_file_reads_claude_config_dir():

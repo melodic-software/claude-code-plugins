@@ -53,24 +53,22 @@ import detached  # noqa: E402
 import session_bridge as bridge  # noqa: E402
 import share_summary  # noqa: E402
 import tunnel  # noqa: E402
-from share_summary import (  # noqa: E402
-    LOG as LOG,
-    LOG_TAIL as LOG_TAIL,
-    Parser as Parser,
-    browser as browser,
-    bucket_rank as bucket_rank,
-    cmd_logs as cmd_logs,
-    device as device,
-    entry_of as entry_of,
-    is_error as is_error,
-    log_lines as log_lines,
-    logged_at as logged_at,
-    rank as rank,
-    summarize as summarize,
-    summary_sections as summary_sections,
-    summary_text as summary_text,
-    tokens as tokens,
-)
+from share_summary import LOG as LOG  # noqa: E402
+from share_summary import LOG_TAIL as LOG_TAIL  # noqa: E402
+from share_summary import Parser as Parser  # noqa: E402
+from share_summary import browser as browser  # noqa: E402
+from share_summary import bucket_rank as bucket_rank  # noqa: E402
+from share_summary import cmd_logs as cmd_logs  # noqa: E402
+from share_summary import device as device  # noqa: E402
+from share_summary import entry_of as entry_of  # noqa: E402
+from share_summary import is_error as is_error  # noqa: E402
+from share_summary import log_lines as log_lines  # noqa: E402
+from share_summary import logged_at as logged_at  # noqa: E402
+from share_summary import rank as rank  # noqa: E402
+from share_summary import summarize as summarize  # noqa: E402
+from share_summary import summary_sections as summary_sections  # noqa: E402
+from share_summary import summary_text as summary_text  # noqa: E402
+from share_summary import tokens as tokens  # noqa: E402
 
 NAME = "shared"
 SECRETS = ".shared-secrets.json"

@@ -10,11 +10,11 @@ import unittest
 import unittest.mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-import aseprite_backend  # noqa: E402
-import backends  # noqa: E402
-import image_pipeline  # noqa: E402
-import palette as palette_mod  # noqa: E402
-import render  # noqa: E402
+import aseprite_backend
+import backends
+import image_pipeline
+import palette as palette_mod
+import render
 
 SPEC = {
     "palette": {"k": "#000000", "r": "#ff0000"},
@@ -188,10 +188,11 @@ class BackendTest(unittest.TestCase):
     def test_removed_service_keys_stay_out_of_aseprite(self):
         seen = {}
 
-        def fake(spec, out_dir, scale, spec_path, env):
+        def fake(_spec, _out_dir, _scale, _spec_path, env):
             seen.update(env)
 
-        env = quiet_env(PIXELLAB_API_TOKEN="x", RD_API_KEY="y")
+        overrides = {"PIXELLAB_API_TOKEN": "x", "RD_API_KEY": "y"}
+        env = quiet_env(**overrides)
         with unittest.mock.patch.object(backends, "_run_aseprite", fake):
             backends.run(
                 SPEC,

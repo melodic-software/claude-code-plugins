@@ -88,7 +88,9 @@ READ_CAP_BYTES = 58_500
 _GH_REF = r"(?:\bPR\s*#?\d+|#\d+|/(?:pull|issues)/\d+)"
 _GH_STATE = (
     r"(?:open|opened|draft|ready|approved|green|red|failing|passing|queued|blocked|"
-    r"(?:not|\w+n[’']t)(?:\s+(?:yet|been))*\s+(?:closed|merged|reverted))"
+    r"(?:not|\w+n["
+    "\u2019"
+    r"']t)(?:\s+(?:yet|been))*\s+(?:closed|merged|reverted))"
 )
 GITHUB_STATE_CLAIMS: tuple[tuple[re.Pattern[str], str], ...] = (
     (

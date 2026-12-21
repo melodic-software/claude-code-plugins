@@ -32,7 +32,7 @@ ENV = {
     "GIT_TERMINAL_PROMPT": "0",
     "GIT_OPTIONAL_LOCKS": "0",
 }
-OUTSIDE_EVERY_REPOSITORY = os.path.abspath(os.sep)
+OUTSIDE_EVERY_REPOSITORY = str(Path(os.sep).resolve())
 UNTRUSTED_CHECKOUT = (
     "-c",
     "core.fsmonitor=false",

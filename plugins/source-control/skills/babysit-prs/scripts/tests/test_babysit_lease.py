@@ -63,7 +63,7 @@ class SnapshotScopePairingTests(unittest.TestCase):
             tempfile.TemporaryDirectory() as state_dir,
             self.assertRaises(RuntimeError),
         ):
-            lease.validate_snapshot_scope(state_dir, ("owner/repo",), token="tok")
+            lease.validate_snapshot_scope(state_dir, ("owner/repo",), token="tok")  # noqa: S106 -- dummy test token
 
     def test_matching_scope_passes(self) -> None:
         with tempfile.TemporaryDirectory() as state_dir:
@@ -73,7 +73,7 @@ class SnapshotScopePairingTests(unittest.TestCase):
                 lease.LeaseRequest("queue", "tok", "run", 3600, repos=("owner/repo",)),
             )
             self.assertIsNone(
-                lease.validate_snapshot_scope(state_dir, ("owner/repo",), token="tok")
+                lease.validate_snapshot_scope(state_dir, ("owner/repo",), token="tok")  # noqa: S106 -- dummy test token
             )
             loaded = lease.load_lease(path)
             assert loaded is not None

@@ -20,7 +20,7 @@ FIELDS = [
 
 
 def run(*args):
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603  # test invokes local climb_log.py via sys.executable
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
@@ -118,7 +118,7 @@ class AppendTest(unittest.TestCase):
         self.assertFalse(self.log.exists())
 
     def test_every_other_line_boundary_character_exits_2(self):
-        for char in ("\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", " ", " "):
+        for char in ("\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029"):
             with self.subTest(char=repr(char)):
                 result = attempt(self.log, note=f"split{char}here")
                 self.assertEqual(result.returncode, 2)

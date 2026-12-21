@@ -17,7 +17,7 @@ runs:
     uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
     with:
       path: ~/.cache/ci-tools
-      key: ci-tools-${{ runner.os }}-shfmt-v3.14.1-gitleaks-v8.30.1
+      key: ci-tools-${{ runner.os }}-shfmt-v3.14.1-gitleaks-v8.30.1-shellcheck-v0.11.0
   - name: Install pinned shfmt
     uses: $/.github/actions/setup-pinned-shfmt
     with:
@@ -26,12 +26,6 @@ runs:
     uses: $/.github/actions/setup-pinned-gitleaks
     with:
       cache-dir: ~/.cache/ci-tools
-  - name: Save the pinned tool downloads
-    if: github.ref == 'refs/heads/main' && steps.tools_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-    with:
-      path: ~/.cache/ci-tools
-      key: ${{ steps.tools_cache.outputs.cache-primary-key }}
   - name: Read the Go and goimports pins the Linux job uses
     id: go_pins
     shell: bash
@@ -45,8 +39,15 @@ runs:
     env:
       GOIMPORTS_VERSION: ${{ steps.go_pins.outputs.goimports }}
       GOTOOLCHAIN: local
+      SHELLCHECK_CACHE_DIR: ~/.cache/ci-tools
     shell: bash
     run: bash .github/scripts/pr-require-checks/install-windows-hook-tools.sh ruff pygments
+  - name: Save the pinned tool downloads
+    if: github.ref == 'refs/heads/main' && steps.tools_cache.outputs.cache-hit != 'true'
+    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    with:
+      path: ~/.cache/ci-tools
+      key: ${{ steps.tools_cache.outputs.cache-primary-key }}
   - name: Install the node hook tools
     env:
       npm_config_audit: 'false'

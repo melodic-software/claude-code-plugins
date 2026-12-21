@@ -143,7 +143,8 @@ def plugin_cache_family_root(code_anchor: str | Path) -> str | None:
     segments = cache_install_segments(parts)
     if segments is None:
         return None
-    return os.path.normcase(os.fspath(Path(*parts[: segments[0] + 3])))
+    resolved = str(Path(*parts[: segments[0] + 3]))
+    return resolved.lower() if os.name == "nt" else resolved
 
 
 def account_home() -> Path:
@@ -205,12 +206,7 @@ def _strict_resolve(path: Path) -> Path | None:
 
 
 def _same_or_within(path: Path, directory: Path) -> bool:
-    child = os.path.normcase(os.fspath(path))
-    parent = os.path.normcase(os.fspath(directory))
-    try:
-        return os.path.commonpath([child, parent]) == parent
-    except ValueError:
-        return False
+    return path.is_relative_to(directory)
 
 
 def _marketplace_entry_root(
@@ -269,13 +265,12 @@ def directory_marketplace_install(
         return None
     metadata = manifest.get("metadata")
     plugin_base = metadata.get("pluginRoot") if isinstance(metadata, dict) else None
-    root_key = os.path.normcase(os.fspath(root))
     names = []
     for entry in plugins:
         if not isinstance(entry, dict):
             continue
         entry_root = _marketplace_entry_root(entry.get("source"), location, plugin_base)
-        if entry_root and os.path.normcase(os.fspath(entry_root)) == root_key:
+        if entry_root and entry_root == root:
             names.append(entry.get("name"))
     if names != [PLUGIN_NAME]:
         return None

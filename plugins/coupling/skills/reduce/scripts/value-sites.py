@@ -692,7 +692,7 @@ def plan_file(
     why = unreadable(data)
     if why:
         return [f"{t}: {why} file is not editable" for t in tags], data, data, []
-    if os.stat(root / rel).st_nlink > 1:
+    if (root / rel).stat().st_nlink > 1:
         return [f"{t}: a hardlink is not editable" for t in tags], data, data, []
     bom, text = decode(data)
     cls, reason = classify(rel, text)
@@ -743,24 +743,24 @@ def plan_file(
 
 
 def write_all(writes: list[tuple[Path, bytes, bytes]]) -> None:
-    temps: list[str] = []
+    temps: list[Path] = []
     replaced: list[tuple[Path, bytes]] = []
     try:
         for path, old, new in writes:
             fd, tmp = tempfile.mkstemp(
                 dir=path.parent, prefix=f".{path.name}.", suffix=".tmp"
             )
-            temps.append(tmp)
+            tmp_path = Path(tmp)
+            temps.append(tmp_path)
             with os.fdopen(fd, "wb") as handle:
                 handle.write(new)
-            os.chmod(tmp, stat.S_IMODE(os.stat(path).st_mode))
-            os.replace(tmp, path)
+            tmp_path.chmod(stat.S_IMODE(path.stat().st_mode))
+            tmp_path.replace(path)
             replaced.append((path, old))
     except OSError as exc:
         lost = []
-        for tmp in temps:
-            if os.path.lexists(tmp):
-                os.remove(tmp)
+        for tmp_path in temps:
+            tmp_path.unlink(missing_ok=True)
         for path, old in replaced:
             try:
                 path.write_bytes(old)
@@ -776,14 +776,14 @@ def write_all(writes: list[tuple[Path, bytes, bytes]]) -> None:
 def cmd_apply(args: argparse.Namespace) -> int:
     root = Path(args.root)
     base = root.resolve()
-    known = {os.path.normcase(str(base / t)): t for t in tracked(root, [])}
+    known = {base / t: t for t in tracked(root, [])}
     refusals = []
     by_file: dict[str, list[tuple[int, int, str]]] = {}
     for site in args.sites:
         given, num, col, mark = parse_site(site)
         path = root / given
         resolved = path.resolve()
-        rel = known.get(os.path.normcase(str(resolved)))
+        rel = known.get(resolved)
         where = f"{given}:{num}:{col}"
         if path.is_symlink():
             refusals.append(f"{where}: a symlink is not editable")

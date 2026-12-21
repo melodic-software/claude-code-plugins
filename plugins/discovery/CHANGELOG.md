@@ -1,5 +1,21 @@
 # Changelog: discovery plugin
 
+## [4.4.1] - 2026-12-20
+
+### Changed
+
+- Reword agent descriptions from dispatch-exclusivity claims to intent wording (`Written for ...`).
+
+- Synced shared `lib/` helpers (`prerequisites.mjs`, `html-escape.mjs`, `view-builder.mjs`, `git-hooks/install.mjs`) with Windows `.bat`/`.cmd` invocation hardening, atomic skip-notice marker writes, linear HTML markup validation, and escaped git-hook job regexes.
+
+- Sync shared library modules and satisfy Ruff `PERF` rules.
+
+- Refactor shared `setup-apply.mjs` helper to options object for `max-params` compliance.
+
+### Fixed
+
+- Align shared plugin-cache install-path parsing, convention-home scanner exports, Python CLAUDE_CONFIG_DIR tilde expansion, and yaml_subset parity across vendored lib copies.
+
 ## [4.4.0] - 2026-12-20
 
 ### Changed

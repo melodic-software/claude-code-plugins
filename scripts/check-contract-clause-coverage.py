@@ -84,6 +84,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -228,9 +229,10 @@ def load_registry(path: Path) -> tuple[Clause, ...]:
 
 
 def tracked_markdown(root: Path) -> list[str]:
+    git_bin = shutil.which("git") or "git"
     try:
-        out = subprocess.run(
-            ["git", "-C", str(root), "ls-files", "-z", "--", "*.md"],
+        out = subprocess.run(  # noqa: S603  # fixed git ls-files over markdown files
+            [git_bin, "-C", str(root), "ls-files", "-z", "--", "*.md"],
             check=True,
             capture_output=True,
         ).stdout

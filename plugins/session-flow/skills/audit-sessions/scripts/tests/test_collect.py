@@ -618,16 +618,14 @@ def unhashed_plugin_files(
     assert result.returncode == 0, result.stderr
     assert envelope(result)["data"]["ingested"] == 3
     trace = json.loads(out.read_text(encoding="utf-8"))
-    commands = os.path.normcase(" ".join(trace["commands"]))
-    base = os.path.normcase(str(plugin)) + os.sep
+    commands = _normcase(" ".join(trace["commands"]))
+    base = _normcase(str(plugin)) + os.sep
     touched = {
-        os.path.normcase(str(p))
+        _normcase(str(p))
         for p in plugin.rglob("*")
-        if p.is_file() and os.path.normcase(str(p)) in commands
+        if p.is_file() and _normcase(str(p)) in commands
     }
-    touched.update(
-        os.path.normcase(str(Path(name).resolve())) for name in trace["opened"]
-    )
+    touched.update(_normcase(str(Path(name).resolve())) for name in trace["opened"])
     relative = {
         Path(p[len(base) :]).as_posix()
         for p in touched
@@ -638,9 +636,13 @@ def unhashed_plugin_files(
     }
 
 
+def _normcase(value: str) -> str:
+    return value.replace("/", "\\").lower() if os.name == "nt" else value
+
+
 def casefold(relative: str) -> str:
     """A relative path as `unhashed_plugin_files` reports it: posix separators, platform case folding."""
-    return Path(os.path.normcase(relative)).as_posix()
+    return Path(_normcase(relative)).as_posix()
 
 
 def test_every_plugin_file_collect_reads_is_hashed(data_dir, multi, tmp_path):

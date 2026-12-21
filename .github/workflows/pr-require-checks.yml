@@ -40,7 +40,7 @@ jobs:
             .github/actions/log-api-budget
       - name: Cancel superseded merge-group runs
         env: { GH_TOKEN: '${{ github.token }}', BASE_BRANCH: '${{ github.event.merge_group.base_ref }}', CURRENT_HEAD_SHA: '${{ github.event.merge_group.head_sha }}', TARGET_WORKFLOW: pr-require-checks.yml }
-        run: '[[ -f .github/scripts/pr-require-checks/reap-merge-group-zombies.sh ]] && bash .github/scripts/pr-require-checks/reap-merge-group-zombies.sh || echo "::notice::reaper not on default branch yet"'
+        run: 'if [[ -f .github/scripts/pr-require-checks/reap-merge-group-zombies.sh ]]; then bash .github/scripts/pr-require-checks/reap-merge-group-zombies.sh; else echo "::notice::reaper not on default branch yet"; fi'
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1

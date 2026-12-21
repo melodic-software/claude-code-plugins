@@ -176,10 +176,10 @@ def _workflow_invocation(
     entry = _object_fields(src, braces, args[opts_i]).get("disableModelInvocation")
     if entry is None:
         return rec
-    token = src[entry[1] : entry[1] + 2]
-    if entry[0] == "value" and token in ("!0", "!1"):
-        rec["disable_model_invocation"] = token == "!0"
-        rec["model_invocable"] = token == "!1"
+    flag_lit = src[entry[1] : entry[1] + 2]
+    if entry[0] == "value" and flag_lit in ("!0", "!1"):
+        rec["disable_model_invocation"] = flag_lit == "!0"
+        rec["model_invocable"] = flag_lit == "!1"
     else:
         rec["disable_model_invocation"] = True
         rec["flag_driven"] = ["disable_model_invocation"]

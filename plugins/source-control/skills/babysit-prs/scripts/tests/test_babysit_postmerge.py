@@ -25,6 +25,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -32,8 +33,8 @@ import unittest
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from urllib.parse import parse_qsl
 from unittest import mock
+from urllib.parse import parse_qsl
 
 for _leaked_git_var in (
     "GIT_DIR",
@@ -49,9 +50,9 @@ del _leaked_git_var
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-import babysit_postmerge as pm  # noqa: E402  (follows the git-env clear above)
 import babysit_merge_policy_gh as policy_gh  # noqa: E402
 import babysit_merge_policy_history as policy_history  # noqa: E402
+import babysit_postmerge as pm  # noqa: E402  (follows the git-env clear above)
 
 FIXTURES = pathlib.Path(__file__).resolve().parent / "fixtures" / "postmerge"
 REPO = "example-org/example-repo"
@@ -289,6 +290,7 @@ class FakeGh:
         binary: bool = False,
         env_overrides: Mapping[str, str] | None = None,
     ) -> subprocess.CompletedProcess[Any]:
+        _ = timeout_seconds
         self.calls.append(list(args))
         self.tokens.append((env_overrides or {}).get("GH_TOKEN"))
         joined = " ".join(args)
@@ -305,39 +307,58 @@ class FakeGh:
         if args[:2] == ["auth", "status"]:
             return completed({"hosts": {"github.com": self.accounts}})
         endpoint = next(a for a in args if a.startswith("repos/"))
-        if endpoint == f"repos/{REPO}":
-            if self.default_branch is None:
-                return completed(returncode=1, stderr="gh: Server Error (HTTP 502)")
-            return completed({"full_name": REPO, "default_branch": self.default_branch})
+        return self._dispatch_rest(args, endpoint)
+
+    def _dispatch_rest(
+        self, args: list[str], endpoint: str
+    ) -> subprocess.CompletedProcess[Any]:
+        for handler in (
+            self._rest_actions_runs,
+            self._rest_actions_misc,
+            self._rest_git,
+            self._rest_issues,
+            self._rest_repo,
+        ):
+            resp = handler(args, endpoint)
+            if resp is not None:
+                return resp
+        raise AssertionError(f"unexpected gh call: {args}")
+
+    def _rest_workflow_runs(
+        self, args: list[str], endpoint: str
+    ) -> subprocess.CompletedProcess[Any]:
+        workflow = endpoint.split("/actions/workflows/")[1].split("/")[0]
+        if workflow in self.workflow_status:
+            status = self.workflow_status[workflow]
+            reason = "Not Found" if status == 404 else "Error"
+            return completed(returncode=1, stderr=f"gh: {reason} (HTTP {status})")
+        event = endpoint.split("event=")[1].split("&")[0]
+        runs = self.runs.get((workflow, event), [])
+        if "head_sha=" in endpoint:
+            sha = endpoint.split("head_sha=")[1].split("&")[0]
+            runs = [
+                r
+                for r in runs + self.unlisted.get((workflow, event), [])
+                if r["head_sha"] == sha
+            ]
+        query = dict(parse_qsl(endpoint.split("?", 1)[1]))
+        if "created" in query:
+            runs = [r for r in runs if created_in(r["created_at"], query["created"])]
+        total = self.total_counts.get((workflow, event), len(runs))
+        if len(runs) > pm.RUN_SEARCH_CAP:
+            runs = sorted(runs, key=lambda r: r["created_at"], reverse=True)
+            runs = runs[: pm.RUN_SEARCH_CAP]
+        if "page" in query:
+            size, number = int(query["per_page"]), int(query["page"])
+            runs = runs[(number - 1) * size : number * size]
+        page = {"total_count": total, "workflow_runs": runs}
+        return completed([page] if "--slurp" in args else page)
+
+    def _rest_actions_runs(
+        self, args: list[str], endpoint: str
+    ) -> subprocess.CompletedProcess[Any] | None:
         if "/actions/workflows/" in endpoint and "/runs?" in endpoint:
-            workflow = endpoint.split("/actions/workflows/")[1].split("/")[0]
-            if workflow in self.workflow_status:
-                status = self.workflow_status[workflow]
-                reason = "Not Found" if status == 404 else "Error"
-                return completed(returncode=1, stderr=f"gh: {reason} (HTTP {status})")
-            event = endpoint.split("event=")[1].split("&")[0]
-            runs = self.runs.get((workflow, event), [])
-            if "head_sha=" in endpoint:
-                sha = endpoint.split("head_sha=")[1].split("&")[0]
-                runs = [
-                    r
-                    for r in runs + self.unlisted.get((workflow, event), [])
-                    if r["head_sha"] == sha
-                ]
-            query = dict(parse_qsl(endpoint.split("?", 1)[1]))
-            if "created" in query:
-                runs = [
-                    r for r in runs if created_in(r["created_at"], query["created"])
-                ]
-            total = self.total_counts.get((workflow, event), len(runs))
-            if len(runs) > pm.RUN_SEARCH_CAP:
-                runs = sorted(runs, key=lambda r: r["created_at"], reverse=True)
-                runs = runs[: pm.RUN_SEARCH_CAP]
-            if "page" in query:
-                size, number = int(query["per_page"]), int(query["page"])
-                runs = runs[(number - 1) * size : number * size]
-            page = {"total_count": total, "workflow_runs": runs}
-            return completed([page] if "--slurp" in args else page)
+            return self._rest_workflow_runs(args, endpoint)
         if endpoint.split("?")[0].endswith("/jobs"):
             run_id = int(endpoint.split("/actions/runs/")[1].split("/")[0])
             attempt = int(endpoint.split("/attempts/")[1].split("/")[0])
@@ -364,6 +385,34 @@ class FakeGh:
                     if item["id"] == run_id and item["run_attempt"] == attempt:
                         return completed(item)
             return completed(returncode=1, stderr="gh: Not Found (HTTP 404)")
+        return None
+
+    def _rest_actions_misc(
+        self, _args: list[str], endpoint: str
+    ) -> subprocess.CompletedProcess[Any] | None:
+        if "/actions/runs/" in endpoint and endpoint.endswith("/rerun-failed-jobs"):
+            return completed()
+        if "/actions/artifacts?" in endpoint:
+            name = endpoint.split("name=")[1].split("&")[0]
+            pages = self.artifact_pages.get(name)
+            artifacts = pages.pop(0) if pages else self.artifacts.get(name, [])
+            return completed({"total_count": len(artifacts), "artifacts": artifacts})
+        if endpoint.split("/actions/runs/")[-1].isdigit():
+            run_id = int(endpoint.rsplit("/", 1)[1])
+            record = self.run_records.get(run_id) or next(
+                (r for runs in self.runs.values() for r in runs if r["id"] == run_id),
+                None,
+            )
+            if record is None:
+                return completed(returncode=1, stderr="gh: Not Found (HTTP 404)")
+            return completed(record)
+        if endpoint.endswith("/dispatches"):
+            return completed()
+        return None
+
+    def _rest_git(
+        self, _args: list[str], endpoint: str
+    ) -> subprocess.CompletedProcess[Any] | None:
         if "/compare/" in endpoint:
             base, head = endpoint.split("/compare/")[1].split("...")
             if head == base:
@@ -394,24 +443,11 @@ class FakeGh:
         if endpoint.startswith(f"repos/{REPO}/git/ref/heads/"):
             ref = endpoint.split("/git/ref/")[1]
             return completed({"ref": f"refs/{ref}", "object": {"sha": self.main_tip}})
-        if "/actions/runs/" in endpoint and endpoint.endswith("/rerun-failed-jobs"):
-            return completed()
-        if "/actions/artifacts?" in endpoint:
-            name = endpoint.split("name=")[1].split("&")[0]
-            pages = self.artifact_pages.get(name)
-            artifacts = pages.pop(0) if pages else self.artifacts.get(name, [])
-            return completed({"total_count": len(artifacts), "artifacts": artifacts})
-        if endpoint.split("/actions/runs/")[-1].isdigit():
-            run_id = int(endpoint.rsplit("/", 1)[1])
-            record = self.run_records.get(run_id) or next(
-                (r for runs in self.runs.values() for r in runs if r["id"] == run_id),
-                None,
-            )
-            if record is None:
-                return completed(returncode=1, stderr="gh: Not Found (HTTP 404)")
-            return completed(record)
-        if endpoint.endswith("/dispatches"):
-            return completed()
+        return None
+
+    def _rest_issues(
+        self, args: list[str], endpoint: str
+    ) -> subprocess.CompletedProcess[Any] | None:
         if "/issues/" in endpoint and endpoint.split("?")[0].endswith("/comments"):
             number = int(endpoint.split("/issues/")[1].split("/")[0])
             if "-X" in args:
@@ -436,6 +472,15 @@ class FakeGh:
             )
         if endpoint == f"repos/{REPO}/issues":
             return completed({"number": 9001})
+        return None
+
+    def _rest_repo(
+        self, _args: list[str], endpoint: str
+    ) -> subprocess.CompletedProcess[Any] | None:
+        if endpoint == f"repos/{REPO}":
+            if self.default_branch is None:
+                return completed(returncode=1, stderr="gh: Server Error (HTTP 502)")
+            return completed({"full_name": REPO, "default_branch": self.default_branch})
         if "/collaborators/" in endpoint and endpoint.endswith("/permission"):
             login = endpoint.split("/collaborators/")[1].split("/")[0]
             value = self.permissions.get(login, 404)
@@ -454,7 +499,7 @@ class FakeGh:
             return completed(returncode=1, stderr="gh: Not Found (HTTP 404)")
         if endpoint.startswith(f"repos/{REPO}/contents?ref="):
             return completed([])
-        raise AssertionError(f"unexpected gh call: {args}")
+        return None
 
     def _graphql(self, joined: str) -> subprocess.CompletedProcess[str]:
         if "PolicyViewer" in joined:
@@ -549,7 +594,7 @@ class CheckCase(unittest.TestCase):
             is_human=human,
             merged_since=SINCE,
             now=now or datetime(2026, 10, 12, 11, 0, tzinfo=UTC),
-            pinned_sha=lambda merge: pinned,
+            pinned_sha=lambda _merge: pinned,
             pin_hold=pin_hold,
         )
 
@@ -988,7 +1033,7 @@ class Verification(CheckCase):
             is_human=human,
             merged_since=SINCE,
             now=datetime(2026, 10, 12, 11, 0, tzinfo=UTC),
-            pinned_sha=lambda merge: HEAD_SHA,
+            pinned_sha=lambda _merge: HEAD_SHA,
             lane_merges_only=True,
         )
         self.assertTrue(verdict.readable)
@@ -1384,7 +1429,7 @@ class LanePrsConfig(unittest.TestCase):
         return pm.policy.read_config_at(
             REPO,
             "a" * 40,
-            file_at=lambda path, sha: text if path == pm.policy.CONFIG_PATH else None,
+            file_at=lambda path, _sha: text if path == pm.policy.CONFIG_PATH else None,
         ).lane_prs
 
     def test_lane_prs_is_native_or_gate_and_absent_is_native(self) -> None:
@@ -1394,7 +1439,7 @@ class LanePrsConfig(unittest.TestCase):
         self.assertIsNone(self.lane_prs("  lane-prs: off\n"))
 
     def test_no_pipeline_file_has_no_lane_prs(self) -> None:
-        config = pm.policy.read_config_at(REPO, "a" * 40, file_at=lambda p, s: None)
+        config = pm.policy.read_config_at(REPO, "a" * 40, file_at=lambda _p, _s: None)
         self.assertIsNone(config.lane_prs)
 
 
@@ -1996,7 +2041,7 @@ class Baseline(CheckCase):
             computed_at=now,
             demotion=pm.policy.Demotion(False, None, ()),
             floor=SINCE,
-            gate=pm.policy.PostMergeGate(None, verdict.report(), lambda merge: True),
+            gate=pm.policy.PostMergeGate(None, verdict.report(), lambda _merge: True),
         )
         return pm.idle_report_refusal(shared, now=now)
 
@@ -2552,7 +2597,7 @@ class SharedCompare(CheckCase):
         super().setUp()
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.cache = os.path.join(tmp.name, "run-cache.json")
+        self.cache = str(pathlib.Path(tmp.name) / "run-cache.json")
 
     def process(self) -> pm._Context:
         owner, name = pm._split_repo(REPO)
@@ -2723,7 +2768,7 @@ class StopUncovered(CheckCase):
             is_human=human,
             merged_since=SINCE,
             now=datetime(2026, 10, 12, 11, 0, tzinfo=UTC),
-            pinned_sha=lambda merge: HEAD_SHA,
+            pinned_sha=lambda _merge: HEAD_SHA,
             lane_merges_only=True,
             **extra,
         )
@@ -3043,7 +3088,7 @@ class LaneMergesOnly(CheckCase):
             is_human=human,
             merged_since=SINCE,
             now=datetime(2026, 10, 12, 11, 0, tzinfo=UTC),
-            pinned_sha=lambda merge: HEAD_SHA,
+            pinned_sha=lambda _merge: HEAD_SHA,
             lane_merges_only=True,
         )
 
@@ -3780,7 +3825,7 @@ class Cli(CheckCase):
 
     def test_check_without_remediate_never_dispatches(self) -> None:
         self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
-        code, report = self.main()
+        _code, report = self.main()
         self.assertEqual(self.gh.writes(), [])
         self.assertTrue(report["needsDispatch"])
         self.assertNotIn("dispatched", report)
@@ -4609,7 +4654,7 @@ class SharedAnswer(CheckCase):
                     is_human=human,
                     merged_since=since,
                     now=check_now,
-                    pinned_sha=lambda merge: HEAD_SHA,
+                    pinned_sha=lambda _merge: HEAD_SHA,
                     lane_merges_only=True,
                 )
                 self.assertEqual(verdict.readable, readable, verdict.reason)
@@ -4792,8 +4837,10 @@ class DefaultBranchFilesFromTheBaseCheckout(unittest.TestCase):
         self.api_paths: list[str] = []
 
     def git(self, *args: str) -> str:
-        return subprocess.run(
-            ["git", "-c", "user.name=t", "-c", "user.email=t@t",
+        git_bin = shutil.which("git")
+        assert git_bin is not None
+        return subprocess.run(  # noqa: S603 -- test fixture runs resolved git binary
+            [git_bin, "-c", "user.name=t", "-c", "user.email=t@t",
              "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
             check=True, capture_output=True, text=True,
             env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"},
@@ -4902,7 +4949,7 @@ class SeveralInFlight(CheckCase):
             is_human=human,
             merged_since=SINCE,
             now=datetime(2026, 10, 12, 11, 0, tzinfo=UTC),
-            pinned_sha=lambda merge: HEAD_SHA,
+            pinned_sha=lambda _merge: HEAD_SHA,
             lane_merges_only=True,
         )
         charged = [(f.signal, f.merge.number) for f in verdict.failures]

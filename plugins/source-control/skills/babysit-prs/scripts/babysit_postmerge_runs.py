@@ -305,7 +305,7 @@ def _write_carried(path: str, payload: dict[str, Any], label: str) -> None:
     tmp = target.with_name(f"{target.name}.{os.getpid()}.tmp")
     try:
         tmp.write_text(json.dumps(payload), encoding="utf-8")
-        os.replace(tmp, target)
+        tmp.replace(target)
     except OSError as exc:
         print(f"{label} not written to {path}: {exc}", file=sys.stderr)
         with contextlib.suppress(OSError):
@@ -321,7 +321,7 @@ def _replace_json(path: str, payload: Mapping[str, Any]) -> bool:
         target = Path(path)
         tmp = target.with_name(f"{target.name}.{os.getpid()}.tmp")
         tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        os.replace(tmp, target)
+        tmp.replace(target)
     except (OSError, TypeError, ValueError) as exc:
         print(f"post-merge answer not written to {path}: {exc}", file=sys.stderr)
         if tmp is not None:

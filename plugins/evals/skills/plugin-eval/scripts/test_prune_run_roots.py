@@ -6,6 +6,7 @@ is never read or changed.
 """
 
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -36,7 +37,7 @@ class PruneRunRootsTest(unittest.TestCase):
             for name in dirnames:
                 path = Path(dirpath) / name
                 if not path.is_symlink():
-                    os.chmod(path, 0o700)
+                    Path(path).chmod(0o700)
 
     def run_root(self, parent, name, age=FOUR_DAYS):
         root = parent / name
@@ -46,7 +47,7 @@ class PruneRunRootsTest(unittest.TestCase):
         (sandbox / "sealed").mkdir()
         (sandbox / "sealed" / "secret").write_text("x\n", encoding="utf-8")
         self.age(root, age)
-        os.chmod(sandbox / "sealed", 0)
+        Path(sandbox / "sealed").chmod(0)
         return root
 
     def age(self, top: Path, seconds: float) -> None:
@@ -59,7 +60,7 @@ class PruneRunRootsTest(unittest.TestCase):
     def cli(
         self, *args: str, env: dict[str, str] | None = None
     ) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(SCRIPT), *args],
             env=env or self.env,
             capture_output=True,
@@ -71,12 +72,12 @@ class PruneRunRootsTest(unittest.TestCase):
         root = self.run_root(self.ev, "old111")
         result = self.cli()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("removed: %s" % root, result.stdout)
+        self.assertIn(f"removed: {root}", result.stdout)
         self.assertFalse(root.exists())
 
     def test_recent_change_deep_inside_keeps_the_root(self):
         root = self.run_root(self.ev, "new222")
-        os.chmod(root / "claude-eval-abc123" / "sealed", 0o700)
+        Path(root / "claude-eval-abc123" / "sealed").chmod(0o700)
         os.utime(root / "claude-eval-abc123" / "out" / "trace.jsonl")
         result = self.cli()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -96,7 +97,7 @@ class PruneRunRootsTest(unittest.TestCase):
         link = self.ev / "link444"
         link.symlink_to(outside)
         result = self.cli()
-        self.assertIn("refused (a symlink, not followed): %s" % link, result.stdout)
+        self.assertIn(f"refused (a symlink, not followed): {link}", result.stdout)
         self.assertTrue(outside.exists())
         self.assertTrue(link.is_symlink())
 
@@ -105,25 +106,22 @@ class PruneRunRootsTest(unittest.TestCase):
         target.mkdir()
         (target / "keep").write_text("x\n", encoding="utf-8")
         root = self.run_root(self.ev, "old555")
-        os.chmod(root / "claude-eval-abc123" / "sealed", 0o700)
+        Path(root / "claude-eval-abc123" / "sealed").chmod(0o700)
         (root / "claude-eval-abc123" / "out" / "link").symlink_to(target)
         self.age(root, FOUR_DAYS)
-        os.chmod(root / "claude-eval-abc123" / "sealed", 0)
+        Path(root / "claude-eval-abc123" / "sealed").chmod(0)
         result = self.cli()
-        self.assertIn("removed: %s" % root, result.stdout)
+        self.assertIn(f"removed: {root}", result.stdout)
         self.assertTrue((target / "keep").exists())
 
     def test_path_outside_the_eval_root_is_refused(self):
         outside = self.run_root(self.base, "outside")
-        result = self.cli(str(outside), "/tmp")
+        other_outside = str(Path(os.sep) / "etc")
+        result = self.cli(str(outside), other_outside)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        reason = "not directly under %s and not a legacy %s/.ev* or %s/ev* root" % (
-            self.ev,
-            self.home,
-            self.home,
-        )
-        self.assertIn("refused (%s): %s" % (reason, outside), result.stdout)
-        self.assertIn("refused (%s): /tmp" % reason, result.stdout)
+        reason = f"not directly under {self.ev} and not a legacy {self.home}/.ev* or {self.home}/ev* root"
+        self.assertIn(f"refused ({reason}): {outside}", result.stdout)
+        self.assertIn(f"refused ({reason}): {other_outside}", result.stdout)
         self.assertTrue(outside.exists())
 
     def test_old_legacy_run_root_is_removed_with_its_sealed_dir(self):
@@ -132,30 +130,33 @@ class PruneRunRootsTest(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(os.lstat(sealed).st_mode), 0)
         result = self.cli()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("removed: %s" % root, result.stdout)
+        self.assertIn(f"removed: {root}", result.stdout)
         self.assertFalse(root.exists())
         self.assertTrue(self.ev.is_dir())
 
     def test_legacy_run_root_given_as_an_argument_is_removed(self):
         root = self.run_root(self.home, ".evs3")
         result = self.cli(str(root))
-        self.assertIn("removed: %s" % root, result.stdout)
+        self.assertIn(f"removed: {root}", result.stdout)
         self.assertFalse(root.exists())
 
     def test_recent_legacy_run_root_is_kept(self):
         root = self.run_root(self.home, ".evc-16626g", age=60)
         result = self.cli()
-        self.assertIn("kept (changed within 3 days): %s" % root, result.stdout)
+        self.assertIn(f"kept (changed within 3 days): {root}", result.stdout)
         self.assertTrue(root.exists())
 
     def test_legacy_run_root_a_live_process_holds_is_kept(self):
         root = self.run_root(self.home, ".evfsl")
-        held = subprocess.Popen(["sleep", "60"], cwd=str(root))
+        sleep_exe = shutil.which("sleep") or "sleep"
+        held = subprocess.Popen(  # noqa: S603  # trusted sleep executable resolved via shutil.which
+            [sleep_exe, "60"], cwd=str(root)
+        )
         self.addCleanup(held.wait)
         self.addCleanup(held.kill)
         result = self.cli()
         self.assertIn(
-            "kept (a process has a file open under it): %s" % root, result.stdout
+            f"kept (a process has a file open under it): {root}", result.stdout
         )
         self.assertTrue(root.exists())
 
@@ -166,7 +167,7 @@ class PruneRunRootsTest(unittest.TestCase):
         result = self.cli()
         self.assertIn(
             "refused (a symlink, not followed; rm on the link alone removes it, once "
-            "nothing uses its target): %s" % link,
+            f"nothing uses its target): {link}",
             result.stdout,
         )
         self.assertTrue(link.is_symlink())
@@ -179,7 +180,7 @@ class PruneRunRootsTest(unittest.TestCase):
         result = self.cli()
         self.assertIn(
             "kept (holds no claude-eval-* sandbox, so not a run root; remove it by hand "
-            "only after checking its contents): %s" % other,
+            f"only after checking its contents): {other}",
             result.stdout,
         )
         self.assertTrue((other / "mail").is_dir())
@@ -208,30 +209,33 @@ class PruneRunRootsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         for root in roots:
             with self.subTest(root=root.name):
-                self.assertIn("removed: %s\n" % root, result.stdout)
+                self.assertIn(f"removed: {root}\n", result.stdout)
                 self.assertFalse(root.exists())
         self.assertTrue(self.ev.is_dir())
 
     def test_undotted_legacy_run_root_given_as_an_argument_is_removed(self):
         root = self.run_root(self.home, "ev8635")
         result = self.cli(str(root))
-        self.assertIn("removed: %s" % root, result.stdout)
+        self.assertIn(f"removed: {root}", result.stdout)
         self.assertFalse(root.exists())
 
     def test_recent_undotted_legacy_run_root_is_kept(self):
         root = self.run_root(self.home, "eval-13765", age=60)
         result = self.cli()
-        self.assertIn("kept (changed within 3 days): %s" % root, result.stdout)
+        self.assertIn(f"kept (changed within 3 days): {root}", result.stdout)
         self.assertTrue((root / "claude-eval-abc123").exists())
 
     def test_undotted_legacy_run_root_a_live_process_holds_is_kept(self):
         root = self.run_root(self.home, "evcp")
-        held = subprocess.Popen(["sleep", "60"], cwd=str(root))
+        sleep_exe = shutil.which("sleep") or "sleep"
+        held = subprocess.Popen(  # noqa: S603  # trusted sleep executable resolved via shutil.which
+            [sleep_exe, "60"], cwd=str(root)
+        )
         self.addCleanup(held.wait)
         self.addCleanup(held.kill)
         result = self.cli()
         self.assertIn(
-            "kept (a process has a file open under it): %s" % root, result.stdout
+            f"kept (a process has a file open under it): {root}", result.stdout
         )
         self.assertTrue(root.exists())
 
@@ -242,7 +246,7 @@ class PruneRunRootsTest(unittest.TestCase):
         result = self.cli()
         self.assertIn(
             "refused (a symlink, not followed; rm on the link alone removes it, once "
-            "nothing uses its target): %s" % link,
+            f"nothing uses its target): {link}",
             result.stdout,
         )
         self.assertTrue(link.is_symlink())
@@ -255,7 +259,7 @@ class PruneRunRootsTest(unittest.TestCase):
         result = self.cli()
         self.assertIn(
             "kept (holds no claude-eval-* sandbox, so not a run root; remove it by hand "
-            "only after checking its contents): %s" % other,
+            f"only after checking its contents): {other}",
             result.stdout,
         )
         self.assertTrue((other / "mail").is_dir())
@@ -268,7 +272,7 @@ class PruneRunRootsTest(unittest.TestCase):
         result = self.cli()
         self.assertIn(
             "kept (holds entries other than claude-eval-* sandboxes, so not a run root; "
-            "remove it by hand only after checking its contents): %s" % evals,
+            f"remove it by hand only after checking its contents): {evals}",
             result.stdout,
         )
         self.assertTrue((evals / "other-project").is_dir())
@@ -278,7 +282,7 @@ class PruneRunRootsTest(unittest.TestCase):
         (root / "stray").write_text("x\n", encoding="utf-8")
         self.age(root, FOUR_DAYS)
         result = self.cli()
-        self.assertIn("removed: %s\n" % root, result.stdout)
+        self.assertIn(f"removed: {root}\n", result.stdout)
 
     def test_sandbox_nested_a_level_down_is_not_a_run_root(self):
         runs = self.home / "eval-runs"
@@ -287,7 +291,7 @@ class PruneRunRootsTest(unittest.TestCase):
         result = self.cli()
         self.assertIn(
             "kept (holds no claude-eval-* sandbox, so not a run root; remove it by hand "
-            "only after checking its contents): %s" % runs,
+            f"only after checking its contents): {runs}",
             result.stdout,
         )
         self.assertTrue((runs / "123" / "claude-eval-abc123").exists())
@@ -309,12 +313,11 @@ class PruneRunRootsTest(unittest.TestCase):
         self.assertTrue((root / "claude-eval-abc123").exists())
 
     def test_eval_root_itself_is_refused(self):
-        os.mkdir(self.ev / "claude-eval-abc123")
+        Path(self.ev / "claude-eval-abc123").mkdir()
         self.age(self.ev, FOUR_DAYS)
         result = self.cli(str(self.ev))
         self.assertIn(
-            "refused (%s itself, which holds every run's root): %s"
-            % (self.ev, self.ev),
+            f"refused ({self.ev} itself, which holds every run's root): {self.ev}",
             result.stdout,
         )
         self.assertTrue((self.ev / "claude-eval-abc123").is_dir())
@@ -326,7 +329,7 @@ class PruneRunRootsTest(unittest.TestCase):
         self.ev.symlink_to(real)
         result = self.cli()
         self.assertIn(
-            "refused (%s itself, which holds every run's root): %s" % (real, real),
+            f"refused ({real} itself, which holds every run's root): {real}",
             result.stdout,
         )
         self.assertTrue(real.is_dir())
@@ -361,24 +364,27 @@ class PruneRunRootsTest(unittest.TestCase):
 
     def test_root_a_live_process_holds_is_kept(self):
         root = self.run_root(self.ev, "live777")
-        held = subprocess.Popen(["sleep", "60"], cwd=str(root))
+        sleep_exe = shutil.which("sleep") or "sleep"
+        held = subprocess.Popen(  # noqa: S603  # trusted sleep executable resolved via shutil.which
+            [sleep_exe, "60"], cwd=str(root)
+        )
         self.addCleanup(held.wait)
         self.addCleanup(held.kill)
         result = self.cli()
         self.assertIn(
-            "kept (a process has a file open under it): %s" % root, result.stdout
+            f"kept (a process has a file open under it): {root}", result.stdout
         )
         self.assertTrue(root.exists())
 
     def test_root_with_an_open_file_is_kept(self):
         root = self.run_root(self.ev, "open888")
-        os.chmod(root / "claude-eval-abc123" / "sealed", 0o700)
-        with open(
-            root / "claude-eval-abc123" / "out" / "trace.jsonl", encoding="utf-8"
+        Path(root / "claude-eval-abc123" / "sealed").chmod(0o700)
+        with Path(root / "claude-eval-abc123" / "out" / "trace.jsonl").open(
+            encoding="utf-8"
         ):
             result = self.cli()
         self.assertIn(
-            "kept (a process has a file open under it): %s" % root, result.stdout
+            f"kept (a process has a file open under it): {root}", result.stdout
         )
         self.assertTrue(root.exists())
 
@@ -393,7 +399,7 @@ class PruneRunRootsTest(unittest.TestCase):
         sealed = root / "claude-eval-abc123" / "sealed"
         self.assertEqual(stat.S_IMODE(os.lstat(sealed).st_mode), 0)
         result = self.cli(str(root))
-        self.assertIn("removed: %s" % root, result.stdout)
+        self.assertIn(f"removed: {root}", result.stdout)
 
     def top_level_sandbox(self, name: str, age: float = FOUR_DAYS) -> Path:
         sandbox: Path = self.ev / name
@@ -402,8 +408,8 @@ class PruneRunRootsTest(unittest.TestCase):
         (sandbox / "sealed").mkdir()
         (sandbox / "sealed" / "secret").write_text("x\n", encoding="utf-8")
         self.age(sandbox, age)
-        os.chmod(sandbox / "sealed", 0)
-        os.chmod(sandbox, 0o500)
+        Path(sandbox / "sealed").chmod(0)
+        Path(sandbox).chmod(0o500)
         return sandbox
 
     def loose_file(self, parent: Path, name: str, age: float) -> Path:
@@ -417,14 +423,14 @@ class PruneRunRootsTest(unittest.TestCase):
         sandbox = self.top_level_sandbox("claude-eval-top111")
         result = self.cli()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("removed: %s\n" % sandbox, result.stdout)
+        self.assertIn(f"removed: {sandbox}\n", result.stdout)
         self.assertFalse(sandbox.exists())
         self.assertTrue(self.ev.is_dir())
 
     def test_recent_sandbox_directly_under_the_eval_root_is_kept(self):
         sandbox = self.top_level_sandbox("claude-eval-top222", age=60)
         result = self.cli()
-        self.assertIn("kept (changed within 3 days): %s" % sandbox, result.stdout)
+        self.assertIn(f"kept (changed within 3 days): {sandbox}", result.stdout)
         self.assertTrue(sandbox.is_dir())
 
     def test_sandbox_directly_under_the_eval_root_a_live_process_holds_is_kept(self):
@@ -437,7 +443,7 @@ class PruneRunRootsTest(unittest.TestCase):
         self.addCleanup(held.kill)
         result = self.cli()
         self.assertIn(
-            "kept (a process has a file open under it): %s" % sandbox, result.stdout
+            f"kept (a process has a file open under it): {sandbox}", result.stdout
         )
         self.assertTrue(sandbox.is_dir())
 
@@ -445,31 +451,29 @@ class PruneRunRootsTest(unittest.TestCase):
         loose = self.loose_file(self.ev, "agent-a1b2.jsonl", 15 * 24 * 60 * 60)
         result = self.cli()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("removed: %s\n" % loose, result.stdout)
+        self.assertIn(f"removed: {loose}\n", result.stdout)
         self.assertFalse(loose.exists())
 
     def test_loose_file_changed_within_14_days_is_kept(self):
         loose = self.loose_file(self.ev, "agent-c3d4.jsonl", 13 * 24 * 60 * 60)
         result = self.cli()
         self.assertIn(
-            "kept (a loose file changed within 14 days): %s" % loose, result.stdout
+            f"kept (a loose file changed within 14 days): {loose}", result.stdout
         )
         self.assertTrue(loose.is_file())
 
     def test_old_state_file_named_as_an_argument_is_kept(self):
         state = self.loose_file(self.ev, ".docker-link-swap-state", 30 * 24 * 60 * 60)
         result = self.cli(str(state))
-        self.assertIn(
-            "kept (a .docker-link-swap* state file): %s" % state, result.stdout
-        )
+        self.assertIn(f"kept (a .docker-link-swap* state file): {state}", result.stdout)
         self.assertTrue(state.is_file())
 
     def test_old_loose_file_held_open_is_kept(self):
         loose = self.loose_file(self.ev, "agent-e5f6.jsonl", 15 * 24 * 60 * 60)
-        with open(loose, encoding="utf-8"):
+        with Path(loose).open(encoding="utf-8"):
             result = self.cli()
         self.assertIn(
-            "kept (a process has a file open under it): %s" % loose, result.stdout
+            f"kept (a process has a file open under it): {loose}", result.stdout
         )
         self.assertTrue(loose.is_file())
 
@@ -478,13 +482,13 @@ class PruneRunRootsTest(unittest.TestCase):
         link = self.ev / "agent-link"
         link.symlink_to(target)
         result = self.cli()
-        self.assertIn("refused (a symlink, not followed): %s" % link, result.stdout)
+        self.assertIn(f"refused (a symlink, not followed): {link}", result.stdout)
         self.assertTrue(target.is_file())
 
     def test_old_file_with_a_legacy_name_in_home_is_not_removed(self):
         loose = self.loose_file(self.home, ".evrc", 30 * 24 * 60 * 60)
         result = self.cli()
-        self.assertIn("refused (not a directory): %s" % loose, result.stdout)
+        self.assertIn(f"refused (not a directory): {loose}", result.stdout)
         self.assertTrue(loose.is_file())
 
     def test_symlink_loop_is_refused_without_aborting_prune(self):
@@ -495,13 +499,13 @@ class PruneRunRootsTest(unittest.TestCase):
         legacy_loop.symlink_to(legacy_loop.name)
         result = self.cli()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("refused (a symlink, not followed): %s" % loop, result.stdout)
+        self.assertIn(f"refused (a symlink, not followed): {loop}", result.stdout)
         self.assertIn(
             "refused (a symlink, not followed; rm on the link alone removes it, once "
-            "nothing uses its target): %s" % legacy_loop,
+            f"nothing uses its target): {legacy_loop}",
             result.stdout,
         )
-        self.assertIn("removed: %s" % old_root, result.stdout)
+        self.assertIn(f"removed: {old_root}", result.stdout)
         self.assertFalse(old_root.exists())
         self.assertTrue(loop.is_symlink())
         self.assertTrue(legacy_loop.is_symlink())

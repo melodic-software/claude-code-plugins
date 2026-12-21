@@ -7,7 +7,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import handoff_chain as hc  # noqa: E402
+import handoff_chain as hc
 
 ROOT = "20260901T100000Z-handoff-widget.md"
 HOP2 = "20260902T100000Z-handoff-widget.md"

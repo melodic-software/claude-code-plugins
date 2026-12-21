@@ -48,10 +48,10 @@ import signal
 import socket
 import ssl
 import sys
-from dataclasses import dataclass
 import threading
 import time
 import traceback
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
 from pathlib import Path

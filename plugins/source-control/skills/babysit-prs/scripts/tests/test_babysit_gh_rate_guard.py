@@ -28,8 +28,8 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_gh as gh
-import babysit_gh_rate_stops as gh_rate_stops  # noqa: E402
-import babysit_gh_transport as gh_transport  # noqa: E402
+import babysit_gh_rate_stops as gh_rate_stops
+import babysit_gh_transport as gh_transport
 import babysit_verify_evidence as verify_evidence
 
 SCRIPTS = pathlib.Path(__file__).resolve().parent.parent
@@ -478,7 +478,7 @@ class HeadroomShares(GuardCase):
         self.assertTrue(gh.low_headroom())
 
     def test_at_the_read_floor_the_read_runs(self) -> None:
-        os.environ["API_BUDGET_TOKEN"] = "lanes-app"
+        os.environ["API_BUDGET_TOKEN"] = "lanes-app"  # noqa: S105 -- dummy test token env value
         floor = self.shares("lanes-app")["read-floor"]
         self.answer(0, head(200, **core(int(floor * 5000))) + "{}")
         gh.gh_capture(["api", "repos/o/r/pulls/1"])
@@ -584,7 +584,7 @@ class AShallowInstallPath(unittest.TestCase):
             print(module.pool_limits("core") == module.NO_MARGINS)
             """
         )
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603 -- test runs trusted local python script
             [sys.executable, "-c", code],
             capture_output=True,
             text=True,
@@ -718,7 +718,7 @@ class TheProcessExitsRed(unittest.TestCase):
             body
         )
         env = {**os.environ, "RUNNER_TEMP": runner_temp}
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603 -- test runs trusted local python script
             [sys.executable, "-c", code],
             capture_output=True,
             text=True,
@@ -973,7 +973,9 @@ class TheJobStopFile(GuardCase):
 
     def test_the_stop_and_cause_lines_end_in_lf_alone(self) -> None:
         def crlf_open(*args: Any, **kwargs: Any) -> Any:
-            return open(*args, **({"newline": "\r\n"} | kwargs))
+            return pathlib.Path(args[0]).open(
+                *args[1:], **({"newline": "\r\n"} | kwargs)
+            )
 
         self.answer(
             1,

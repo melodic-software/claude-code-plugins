@@ -28,9 +28,9 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -110,7 +110,7 @@ def managed_settings_files(
     root = root if root is not None else Path(base)
     dropin = root / "managed-settings.d"
     try:
-        names = os.listdir(dropin)
+        names = [entry.name for entry in dropin.iterdir()]
     except (FileNotFoundError, NotADirectoryError):
         names = []
     except OSError as exc:
@@ -145,12 +145,12 @@ def resolve_install(plugin_root: Path) -> Install:
     return Install(None, name if isinstance(name, str) and name else None, None)
 
 
-def _options_in(path: Path, install: Install) -> list[dict[str, Any]]:
+def _read_settings_object(path: Path) -> dict[str, Any] | None:
     try:
         if not path.is_file():
             if path.exists():
                 raise OptionsError(f"settings file {path} is not a regular file")
-            return []
+            return None
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
         raise OptionsError(f"settings file {path} cannot be read ({exc})") from exc
@@ -160,8 +160,15 @@ def _options_in(path: Path, install: Install) -> list[dict[str, Any]]:
         raise OptionsError(f"settings file {path} is not valid JSON ({exc})") from exc
     if not isinstance(settings, dict):
         raise OptionsError(f"settings file {path} is not a JSON object")
-    if "pluginConfigs" not in settings or (
-        install.plugin_id is None and install.name is None
+    return settings
+
+
+def _options_in(path: Path, install: Install) -> list[dict[str, Any]]:
+    settings = _read_settings_object(path)
+    if (
+        settings is None
+        or "pluginConfigs" not in settings
+        or (install.plugin_id is None and install.name is None)
     ):
         return []
     configs = settings["pluginConfigs"]
@@ -225,6 +232,67 @@ def _entries(value: Any) -> list[str]:
     return [item.strip() for item in items if item.strip()]
 
 
+def _parse_review_lane_checks(
+    raw_value: Any, bad: Callable[[str, str], None]
+) -> dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] | None:
+    callers: dict[str, str] = {}
+    names: dict[tuple[str, str], list[str]] = {}
+    for entry in _entries(raw_value):
+        m = _CHECK.fullmatch(entry)
+        value = m[3].strip() if m else ""
+        if (
+            not m
+            or (m[2] == "caller" and (not _CALLER.fullmatch(value) or m[1] in callers))
+            or (m[2] != "caller" and not _CHECK_NAME.fullmatch(value))
+        ):
+            bad("review_lane_checks", entry)
+            return None
+        if m[2] == "caller":
+            callers[m[1]] = value
+        else:
+            names.setdefault((m[1], m[2]), []).append(value)
+    return {
+        lane: (
+            callers.get(lane, ""),
+            tuple(dict.fromkeys(names.get((lane, "status"), []))),
+            tuple(dict.fromkeys(names.get((lane, "merge"), []))),
+        )
+        for lane in LANE_IDS
+    }
+
+
+def _parse_list_setting(
+    raw: dict[str, Any],
+    key: str,
+    predicate: Callable[[str], Any],
+    out: dict[str, Any],
+    bad: Callable[[str, str], None],
+) -> None:
+    if key not in raw:
+        return
+    items = _entries(raw[key])
+    if all(predicate(item) for item in items):
+        out[key] = tuple(dict.fromkeys(items))
+    else:
+        bad(key, next(item for item in items if not predicate(item)))
+
+
+def _parse_scalar_setting(
+    raw: dict[str, Any],
+    key: str,
+    pattern: re.Pattern[str],
+    out: dict[str, Any],
+    bad: Callable[[str, str], None],
+) -> None:
+    if key not in raw:
+        return
+    val = str(raw[key]).strip()
+    if pattern.fullmatch(val):
+        out[key] = val
+    elif val:
+        bad(key, val)
+
+
 def parse(raw: dict[str, Any], notes: list[str] | None = None) -> Settings:
     """Settings from raw option values; a key with any malformed entry is dropped whole."""
     notes = [] if notes is None else notes
@@ -235,17 +303,9 @@ def parse(raw: dict[str, Any], notes: list[str] | None = None) -> Settings:
             f"{key}: {entry!r} is not a valid entry, so the setting is ignored"
         )
 
-    if "unattended_merge_owners" in raw:
-        owners = _entries(raw["unattended_merge_owners"])
-        if all(_OWNER.fullmatch(o) for o in owners):
-            out["unattended_merge_owners"] = tuple(dict.fromkeys(owners))
-        else:
-            bad(
-                "unattended_merge_owners",
-                next(o for o in owners if not _OWNER.fullmatch(o)),
-            )
+    _parse_list_setting(raw, "unattended_merge_owners", _OWNER.fullmatch, out, bad)
     if "review_lane_workflows" in raw:
-        pairs = []
+        pairs: list[tuple[str, str]] = []
         for entry in _entries(raw["review_lane_workflows"]):
             m = _WORKFLOW.fullmatch(entry)
             if not m:
@@ -255,66 +315,19 @@ def parse(raw: dict[str, Any], notes: list[str] | None = None) -> Settings:
         else:
             out["review_lane_workflows"] = tuple(dict.fromkeys(pairs))
     if "review_lane_checks" in raw:
-        callers: dict[str, str] = {}
-        names: dict[tuple[str, str], list[str]] = {}
-        for entry in _entries(raw["review_lane_checks"]):
-            m = _CHECK.fullmatch(entry)
-            value = m[3].strip() if m else ""
-            if (
-                not m
-                or (
-                    m[2] == "caller"
-                    and (not _CALLER.fullmatch(value) or m[1] in callers)
-                )
-                or (m[2] != "caller" and not _CHECK_NAME.fullmatch(value))
-            ):
-                bad("review_lane_checks", entry)
-                break
-            if m[2] == "caller":
-                callers[m[1]] = value
-            else:
-                names.setdefault((m[1], m[2]), []).append(value)
-        else:
-            out["review_lane_checks"] = {
-                lane: (
-                    callers.get(lane, ""),
-                    tuple(dict.fromkeys(names.get((lane, "status"), []))),
-                    tuple(dict.fromkeys(names.get((lane, "merge"), []))),
-                )
-                for lane in LANE_IDS
-            }
-    if "owner_decisions_record" in raw:
-        record = str(raw["owner_decisions_record"]).strip()
-        if _RECORD.fullmatch(record):
-            out["owner_decisions_record"] = record
-        elif record:
-            bad("owner_decisions_record", record)
-    if "free_runner_labels" in raw:
-        labels = _entries(raw["free_runner_labels"])
-        if all(_LABEL_GLOB.fullmatch(g) and g.strip("*") for g in labels):
-            out["free_runner_labels"] = tuple(dict.fromkeys(labels))
-        else:
-            bad(
-                "free_runner_labels",
-                next(
-                    g for g in labels if not (_LABEL_GLOB.fullmatch(g) and g.strip("*"))
-                ),
-            )
-    if "model_leg_actions" in raw:
-        actions = _entries(raw["model_leg_actions"])
-        if all(_ACTION.fullmatch(a) for a in actions):
-            out["model_leg_actions"] = tuple(dict.fromkeys(actions))
-        else:
-            bad(
-                "model_leg_actions",
-                next(a for a in actions if not _ACTION.fullmatch(a)),
-            )
-    if "issue_status_app_login" in raw:
-        login = str(raw["issue_status_app_login"]).strip()
-        if _APP_LOGIN.fullmatch(login):
-            out["issue_status_app_login"] = login
-        elif login:
-            bad("issue_status_app_login", login)
+        parsed_checks = _parse_review_lane_checks(raw["review_lane_checks"], bad)
+        if parsed_checks is not None:
+            out["review_lane_checks"] = parsed_checks
+    _parse_scalar_setting(raw, "owner_decisions_record", _RECORD, out, bad)
+    _parse_list_setting(
+        raw,
+        "free_runner_labels",
+        lambda g: bool(_LABEL_GLOB.fullmatch(g) and g.strip("*")),
+        out,
+        bad,
+    )
+    _parse_list_setting(raw, "model_leg_actions", _ACTION.fullmatch, out, bad)
+    _parse_scalar_setting(raw, "issue_status_app_login", _APP_LOGIN, out, bad)
     return Settings(**out, notes=tuple(notes))
 
 

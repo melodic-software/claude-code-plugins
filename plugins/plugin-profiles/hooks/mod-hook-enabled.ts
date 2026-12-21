@@ -92,26 +92,36 @@ export interface ExtractPluginOptionParams {
   readonly log: ModEnablementLog
 }
 
-export function extractPluginOption(
-  settings: unknown,
-  params: ExtractPluginOptionParams,
-): ParseResult {
-  const { plugin, key, installId, sourceLabel, log } = params
-  if (!isObject(settings) || !isObject(settings.pluginConfigs)) return { status: 'absent' }
+function stringifyPluginOption(raw: unknown): string {
+  if (typeof raw === 'boolean') return String(raw)
+  if (typeof raw === 'string') return raw
+  return JSON.stringify(raw)
+}
+
+function collectPluginOptionValues(
+  pluginConfigs: Record<string, unknown>,
+  { plugin, key, installId }: Pick<ExtractPluginOptionParams, 'plugin' | 'key' | 'installId'>,
+): Set<string> {
   const values = new Set<string>()
-  for (const [entryKey, entry] of Object.entries(settings.pluginConfigs)) {
+  for (const [entryKey, entry] of Object.entries(pluginConfigs)) {
     const match =
       installId !== null
         ? entryKey === installId
         : entryKey === plugin || entryKey.startsWith(`${plugin}@`)
-    if (!match || !isObject(entry) || !isObject(entry.options)) continue
-    if (!Object.hasOwn(entry.options, key)) continue
+    if (!match || !isObject(entry) || !isObject(entry.options) || !Object.hasOwn(entry.options, key)) continue
     const raw = entry.options[key]
-    if (raw === null || raw === undefined) continue
-    if (typeof raw === 'boolean') values.add(String(raw))
-    else if (typeof raw === 'string') values.add(raw)
-    else values.add(JSON.stringify(raw))
+    if (raw !== null && raw !== undefined) values.add(stringifyPluginOption(raw))
   }
+  return values
+}
+
+export function extractPluginOption(
+  settings: unknown,
+  params: ExtractPluginOptionParams,
+): ParseResult {
+  const { key, sourceLabel, log } = params
+  if (!isObject(settings) || !isObject(settings.pluginConfigs)) return { status: 'absent' }
+  const values = collectPluginOptionValues(settings.pluginConfigs, params)
   if (values.size === 0) return { status: 'absent' }
   if (values.size > 1) {
     log(`hook-enabled: ${key}: skipped ${sourceLabel}; entries for more than one marketplace set different values`)
@@ -162,47 +172,58 @@ export function isPureAgentsShim(text: string): boolean {
   return seen
 }
 
-export function scanConventionHome(text: string): { readonly state: string; readonly token: string } {
-  let inRegion = false
-  let regions = 0
-  let pointers = 0
-  let declined = false
-  let token = ''
-  for (const rawLine of text.split('\n')) {
-    let line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
-    if (line.length > CONVENTION_HOME_MAX_LINE) line = line.slice(0, CONVENTION_HOME_MAX_LINE)
-    const trimmed = trimConventionLine(line)
-    if (trimmed === CONVENTION_HOME_BEGIN) {
-      if (inRegion) return { state: 'nested', token: '' }
-      inRegion = true
-      regions += 1
-      continue
-    }
-    if (trimmed === CONVENTION_HOME_END) {
-      inRegion = false
-      continue
-    }
-    if (!inRegion) continue
-    if (trimmed === 'declined') {
-      declined = true
-      continue
-    }
-    const firstTick = line.indexOf('`')
-    if (firstTick >= 0) {
-      const secondTick = line.indexOf('`', firstTick + 1)
-      if (secondTick > firstTick) {
-        pointers += 1
-        if (pointers === 1) token = line.slice(firstTick + 1, secondTick)
-      }
-    }
+interface ConventionScanState {
+  inRegion: boolean
+  regions: number
+  pointers: number
+  declined: boolean
+  token: string
+}
+
+function scanConventionLine(rawLine: string, state: ConventionScanState): boolean {
+  let line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
+  if (line.length > CONVENTION_HOME_MAX_LINE) line = line.slice(0, CONVENTION_HOME_MAX_LINE)
+  const trimmed = trimConventionLine(line)
+  if (trimmed === CONVENTION_HOME_BEGIN) {
+    if (state.inRegion) return true
+    state.inRegion = true
+    state.regions += 1
+    return false
   }
-  if (inRegion) return { state: 'unterminated', token: '' }
-  if (regions === 0) return { state: 'none', token: '' }
-  if (declined && pointers > 0) return { state: 'mixed', token: '' }
-  if (declined) return { state: 'declined', token: '' }
-  if (pointers === 0) return { state: 'empty', token: '' }
-  if (pointers === 1) return { state: 'one', token }
+  if (trimmed === CONVENTION_HOME_END) {
+    state.inRegion = false
+    return false
+  }
+  if (!state.inRegion) return false
+  if (trimmed === 'declined') {
+    state.declined = true
+    return false
+  }
+  const firstTick = line.indexOf('`')
+  const secondTick = firstTick >= 0 ? line.indexOf('`', firstTick + 1) : -1
+  if (secondTick > firstTick) {
+    state.pointers += 1
+    if (state.pointers === 1) state.token = line.slice(firstTick + 1, secondTick)
+  }
+  return false
+}
+
+function classifyConventionScan(state: ConventionScanState): { readonly state: string; readonly token: string } {
+  if (state.inRegion) return { state: 'unterminated', token: '' }
+  if (state.regions === 0) return { state: 'none', token: '' }
+  if (state.declined && state.pointers > 0) return { state: 'mixed', token: '' }
+  if (state.declined) return { state: 'declined', token: '' }
+  if (state.pointers === 0) return { state: 'empty', token: '' }
+  if (state.pointers === 1) return { state: 'one', token: state.token }
   return { state: 'many', token: '' }
+}
+
+export function scanConventionHome(text: string): { readonly state: string; readonly token: string } {
+  const state = { inRegion: false, regions: 0, pointers: 0, declined: false, token: '' }
+  for (const rawLine of text.split('\n')) {
+    if (scanConventionLine(rawLine, state)) return { state: 'nested', token: '' }
+  }
+  return classifyConventionScan(state)
 }
 
 export function isValidConventionHome(token: string): boolean {
@@ -240,32 +261,11 @@ async function readRootFile(
   return { text, realPath: st !== 'unstubbed' ? st.realPath : undefined }
 }
 
-export async function resolveConventionHome($: EngineInterface, root: string): Promise<string | null> {
-  const cleanRoot = root.replace(/[\\/]+$/, '')
-  if (!cleanRoot) return 'docs/conventions'
-  const [agentsFile, claudeFileRaw] = await Promise.all([
-    readRootFile($, `${cleanRoot}/AGENTS.md`),
-    readRootFile($, `${cleanRoot}/CLAUDE.md`),
-  ])
-  let claudeFile = claudeFileRaw
-  if (
-    agentsFile !== null &&
-    claudeFile !== null &&
-    agentsFile.realPath !== undefined &&
-    claudeFile.realPath !== undefined &&
-    toPosix(agentsFile.realPath) === toPosix(claudeFile.realPath)
-  ) {
-    claudeFile = null
-  }
-  const agentsScan = agentsFile !== null ? scanConventionHome(agentsFile.text) : { state: 'none', token: '' }
-  const claudeScan =
-    claudeFile !== null && !isPureAgentsShim(claudeFile.text)
-      ? scanConventionHome(claudeFile.text)
-      : { state: 'none', token: '' }
-  const chosen = agentsScan.state !== 'none' ? agentsScan : claudeScan
-  if (chosen.state === 'none' || chosen.state === 'empty') return 'docs/conventions'
-  if (chosen.state !== 'one' || !isValidConventionHome(chosen.token)) return null
-  const homeDir = chosen.token.replace(/\/+$/, '')
+async function verifyConventionHomeDir(
+  $: EngineInterface,
+  cleanRoot: string,
+  homeDir: string,
+): Promise<string | null> {
   const target = `${cleanRoot}/${homeDir}`
   const [rootStat, targetStat] = await Promise.all([
     safeStat($, cleanRoot, true),
@@ -279,28 +279,48 @@ export async function resolveConventionHome($: EngineInterface, root: string): P
   const physRoot = toPosix(rootStat.realPath)
   const physTarget = toPosix(targetStat.realPath)
   const expected = physRoot === '/' ? `/${homeDir}` : `${physRoot}/${homeDir}`
-  if (physTarget !== expected) return null
-  return homeDir
+  return physTarget === expected ? homeDir : null
 }
 
-export async function resolveModHookEnabled(
+function isSamePhysicalFile(
+  a: { readonly realPath?: string } | null,
+  b: { readonly realPath?: string } | null,
+): boolean {
+  return Boolean(
+    a !== null &&
+      b !== null &&
+      a.realPath !== undefined &&
+      b.realPath !== undefined &&
+      toPosix(a.realPath) === toPosix(b.realPath),
+  )
+}
+
+export async function resolveConventionHome($: EngineInterface, root: string): Promise<string | null> {
+  const cleanRoot = root.replace(/[\\/]+$/, '')
+  if (!cleanRoot) return 'docs/conventions'
+  const [agentsFile, claudeFileRaw] = await Promise.all([
+    readRootFile($, `${cleanRoot}/AGENTS.md`),
+    readRootFile($, `${cleanRoot}/CLAUDE.md`),
+  ])
+  const claudeFile = isSamePhysicalFile(agentsFile, claudeFileRaw) ? null : claudeFileRaw
+  const agentsScan = agentsFile !== null ? scanConventionHome(agentsFile.text) : { state: 'none', token: '' }
+  const claudeScan =
+    claudeFile !== null && !isPureAgentsShim(claudeFile.text)
+      ? scanConventionHome(claudeFile.text)
+      : { state: 'none', token: '' }
+  const chosen = agentsScan.state !== 'none' ? agentsScan : claudeScan
+  if (chosen.state === 'none' || chosen.state === 'empty') return 'docs/conventions'
+  if (chosen.state !== 'one' || !isValidConventionHome(chosen.token)) return null
+  return verifyConventionHomeDir($, cleanRoot, chosen.token.replace(/\/+$/, ''))
+}
+
+async function resolveSettingsLayers(
   $: EngineInterface,
-  options: PluginOptions,
   spec: ModHookEnablementSpec,
-  projectDir?: string,
-  log?: ModEnablementLog,
-): Promise<boolean> {
-  const emit: ModEnablementLog = log ?? (message => debugLog($, message))
-  const usageError = validateSpec(spec)
-  if (usageError !== null) {
-    emit(usageError)
-    return true
-  }
-
-  const security = Boolean(spec.security)
-  const installId = resolveInstallId($.plugin.root)
+  installId: string | null,
+  emit: ModEnablementLog,
+): Promise<boolean | null> {
   const entryLabel = installId ?? `${spec.plugin}@*`
-
   const [policy, flag, user] = await Promise.all([
     $.settings.read({ source: 'policy' }).catch(() => undefined),
     $.settings.read({ source: 'flag' }).catch(() => undefined),
@@ -323,6 +343,72 @@ export async function resolveModHookEnabled(
     if (parsed.status === 'value') return parsed.value
     if (parsed.status === 'invalid') emit(droppedMessage(spec.key, parsed.raw, label))
   }
+  return null
+}
+
+async function readRegularRepoText(
+  $: EngineInterface,
+  file: string,
+  key: string,
+  emit: ModEnablementLog,
+): Promise<string | null> {
+  const st = await safeStat($, file)
+  if (st === undefined) return null
+  if (st !== 'unstubbed') {
+    if (st.isLink) {
+      emit(`hook-enabled: ${key}: skipped ${file}; a symlink, and the repository layer reads only regular files`)
+      return null
+    }
+    if (st.kind !== 'file') return null
+  }
+  const text = await $.fs.read(file).catch(() => undefined)
+  return typeof text === 'string' ? text : null
+}
+
+async function resolveRepoLayer(
+  $: EngineInterface,
+  spec: ModHookEnablementSpec,
+  projectDir: string | undefined,
+  emit: ModEnablementLog,
+): Promise<boolean | null> {
+  const [sessionRoot, homeEnv, userProfile] = await Promise.all([
+    $.session.root().catch(() => undefined),
+    $.env.get('HOME').catch(() => undefined),
+    $.env.get('USERPROFILE').catch(() => undefined),
+  ])
+  const root = sessionRoot || projectDir || ''
+  const homeDir = homeEnv || userProfile || ''
+  if (isNoRepositoryLayer(root, homeDir)) return null
+  const resolvedHome =
+    spec.home !== undefined
+      ? spec.home.replace(/^[\\/]+|[\\/]+$/g, '')
+      : await resolveConventionHome($, root)
+  if (resolvedHome === null) return null
+  const file = `${root.replace(/[\\/]+$/, '')}/${resolvedHome}/${spec.plugin}.yaml`
+  const text = await readRegularRepoText($, file, spec.key, emit)
+  if (text === null) return null
+  const parsed = parseRepoBoolean(text, spec.key)
+  if (parsed.status === 'value') return parsed.value || !spec.security ? parsed.value : null
+  if (parsed.status === 'invalid') emit(droppedMessage(spec.key, parsed.raw, file))
+  return null
+}
+
+export async function resolveModHookEnabled(
+  $: EngineInterface,
+  options: PluginOptions,
+  spec: ModHookEnablementSpec,
+  projectDir?: string,
+  log?: ModEnablementLog,
+): Promise<boolean> {
+  const emit: ModEnablementLog = log ?? (message => debugLog($, message))
+  const usageError = validateSpec(spec)
+  if (usageError !== null) {
+    emit(usageError)
+    return true
+  }
+
+  const fromSettings = await resolveSettingsLayers($, spec, resolveInstallId($.plugin.root), emit)
+  if (fromSettings !== null) return fromSettings
 
   const rawOpt = options[spec.key]
   if (typeof rawOpt === 'boolean') {
@@ -331,48 +417,8 @@ export async function resolveModHookEnabled(
     emit(droppedMessage(spec.key, String(rawOpt), `options.${spec.key}`))
   }
 
-  const [sessionRoot, homeEnv, userProfile] = await Promise.all([
-    $.session.root().catch(() => undefined),
-    $.env.get('HOME').catch(() => undefined),
-    $.env.get('USERPROFILE').catch(() => undefined),
-  ])
-  const root = sessionRoot || projectDir || ''
-  const homeDir = homeEnv || userProfile || ''
-
-  if (!isNoRepositoryLayer(root, homeDir)) {
-    const resolvedHome =
-      spec.home !== undefined
-        ? spec.home.replace(/^[\\/]+|[\\/]+$/g, '')
-        : await resolveConventionHome($, root)
-    if (resolvedHome !== null) {
-      const cleanRoot = root.replace(/[\\/]+$/, '')
-      const file = `${cleanRoot}/${resolvedHome}/${spec.plugin}.yaml`
-      let canRead = true
-      const st = await safeStat($, file)
-      if (st === undefined) {
-        canRead = false
-      } else if (st !== 'unstubbed') {
-        if (st.isLink) {
-          emit(`hook-enabled: ${spec.key}: skipped ${file}; a symlink, and the repository layer reads only regular files`)
-          canRead = false
-        } else if (st.kind !== 'file') {
-          canRead = false
-        }
-      }
-      if (canRead) {
-        const text = await $.fs.read(file).catch(() => undefined)
-        if (typeof text === 'string') {
-          const parsed = parseRepoBoolean(text, spec.key)
-          if (parsed.status === 'value') {
-            if (parsed.value) return true
-            if (!security) return false
-          } else if (parsed.status === 'invalid') {
-            emit(droppedMessage(spec.key, parsed.raw, file))
-          }
-        }
-      }
-    }
-  }
+  const fromRepo = await resolveRepoLayer($, spec, projectDir, emit)
+  if (fromRepo !== null) return fromRepo
 
   return spec.defaultValue
 }

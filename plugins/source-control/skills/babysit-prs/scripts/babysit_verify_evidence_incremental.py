@@ -244,7 +244,8 @@ class _ReaderIncrementalMixin:
                 return None
             if err is not None:
                 return seen, ended, reads, err
-            assert items is not None
+            if items is None:
+                return None
             if not seen and (not items or max(a["id"] for a in items) < top):
                 if page == 1 or ups == 0:
                     break

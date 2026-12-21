@@ -41,6 +41,7 @@ import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 from adapter_paths import (
     AdapterVerbs,
@@ -65,19 +66,19 @@ def resolve_eslint() -> str | None:
     exe = shutil.which("eslint")
     if exe:
         return exe
-    local = os.path.join("node_modules", ".bin", "eslint")
-    if os.path.isfile(local) and os.access(local, os.X_OK):
-        return os.path.abspath(local)
+    local = Path("node_modules") / ".bin" / "eslint"
+    if local.is_file() and os.access(local, os.X_OK):
+        return str(local.resolve())
     return None
 
 
 def resolve_plugin() -> str | None:
-    directory = os.path.abspath(os.getcwd())
+    directory = Path.cwd().resolve()
     while True:
-        manifest = os.path.join(directory, "node_modules", PLUGIN, "package.json")
-        if os.path.isfile(manifest):
-            return manifest
-        parent = os.path.dirname(directory)
+        manifest = directory / "node_modules" / PLUGIN / "package.json"
+        if manifest.is_file():
+            return str(manifest)
+        parent = directory.parent
         if parent == directory:
             return None
         directory = parent

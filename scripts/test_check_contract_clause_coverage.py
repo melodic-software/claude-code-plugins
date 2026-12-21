@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -93,7 +94,10 @@ class GateCase(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name)
         self.addCleanup(self._tmp.cleanup)
-        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        git_bin = shutil.which("git") or "git"
+        subprocess.run(  # noqa: S603  # test invokes git init in temp dir
+            [git_bin, "init", "-q"], cwd=self.root, check=True
+        )
         self.write("canonical.md", CANONICAL)
         self.registry = self.root / "registry.json"
         self.registry.write_text(REGISTRY, encoding="utf-8")
@@ -102,10 +106,13 @@ class GateCase(unittest.TestCase):
         path = self.root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
-        subprocess.run(["git", "add", "-A"], cwd=self.root, check=True)
+        git_bin = shutil.which("git") or "git"
+        subprocess.run(  # noqa: S603  # test stages temp repo fixture files
+            [git_bin, "add", "-A"], cwd=self.root, check=True
+        )
 
     def run_gate(self, *extra: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603  # test invokes local gate script via sys.executable
             [
                 sys.executable,
                 str(GATE),
@@ -288,7 +295,10 @@ class GateCase(unittest.TestCase):
 
     def test_absent_canonical_refuses(self) -> None:
         (self.root / "canonical.md").unlink()
-        subprocess.run(["git", "add", "-A"], cwd=self.root, check=True)
+        git_bin = shutil.which("git") or "git"
+        subprocess.run(  # noqa: S603  # test stages deletion in temp repo
+            [git_bin, "add", "-A"], cwd=self.root, check=True
+        )
         result = self.run_gate()
         self.assertEqual(result.returncode, 2)
         self.assertIn("does not exist", result.stderr)

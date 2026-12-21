@@ -168,6 +168,113 @@ def substantive_errors(errors: list[str]) -> list[str]:
     return [message for message in errors if not delta.is_head_ref_alias_error(message)]
 
 
+def _fetch_target(
+    config: delta.ClassifyConfig, args: argparse.Namespace, repo: str, number: int
+) -> tuple[delta.ClassifyConfig, dict[str, Any], list[dict[str, Any]]] | Exception:
+    try:
+        pr_config = repo_classify_config(config, args, repo)
+        pr = gh.view_pr(repo, number)
+        pr["comments"] = gh.fetch_issue_comments(repo, number)
+        pr["_issue_comments_complete"] = True
+        gh.rest_hydrate_reviews(pr, repo, number)
+        inline_comments = gh.fetch_unresolved_review_comments(repo, number)
+        return pr_config, pr, inline_comments
+    except Exception as exc:
+        return exc
+
+
+def _fetch_review_signals(
+    repo: str,
+    number: int,
+    pr: dict[str, Any],
+    checks: dict[str, Any],
+    trigger_config: trigger.ReviewTriggerConfig,
+) -> tuple[list[dict[str, str]] | None, list[dict[str, str]] | None]:
+    gate_state = trigger.review_gate_state(checks, trigger_config)
+    if not (
+        trigger_config.configured
+        and (
+            gate_state["gate_state"] != "absent"
+            or gate_state["workflow_state"] != "absent"
+        )
+    ):
+        return None, None
+    review_evidence = trigger.fetch_review_evidence(
+        repo,
+        number,
+        reviews=pr["reviews"],
+        review_comments=gh.fetch_pull_request_review_comments(repo, number),
+        config=trigger_config,
+    )
+    reaction_signals = (
+        None
+        if trigger.has_current_head_review(
+            pr,
+            str(pr.get("headRefOid") or ""),
+            review_evidence,
+            config=trigger_config,
+        )
+        else trigger.fetch_reaction_signals(repo, number, pr, trigger_config)
+    )
+    return review_evidence, reaction_signals
+
+
+def _classify_target(
+    target: tuple[str, int],
+    item: tuple[delta.ClassifyConfig, dict[str, Any], list[dict[str, Any]]] | Exception,
+    batch: Iterator[dict[str, Any]] | None,
+    state_ctx: tuple[dict[str, Any], dict[str, Any], str],
+) -> dict[str, Any]:
+    if isinstance(item, Exception):
+        raise item
+    repo, number = target
+    key = f"{repo}#{number}"
+    pr_config, pr, inline_comments = item
+    previous_prs, mutation_ledger, generated_at = state_ctx
+    checks = (
+        next(batch)
+        if batch is not None
+        else checks_engine.classify_checks(pr.get("statusCheckRollup"))
+    )
+    review_evidence, reaction_signals = _fetch_review_signals(
+        repo, number, pr, checks, pr_config.review_trigger
+    )
+    previous = state_store.previous_with_ledger(
+        previous_prs.get(key), mutation_ledger.get(key)
+    )
+    return delta.classify_pr(
+        pr,
+        previous,
+        generated_at,
+        inputs=delta.ClassifyInputs(
+            inline_comments=inline_comments,
+            review_evidence=review_evidence,
+            reaction_signals=reaction_signals,
+            checks=checks,
+        ),
+        config=pr_config,
+    )
+
+
+def _apply_single_pr_head_ref(
+    pr: dict[str, Any], previous_prs: dict[str, Any], errors: list[str]
+) -> None:
+    prev_unique = delta.prev_head_ref_unique(pr, previous_prs)
+    try:
+        matches = gh.find_open_prs_for_head_ref(pr)
+        delta.apply_head_ref_guard(
+            pr,
+            checked=pr["key"] in matches,
+            matching_prs=matches,
+            prev_unique=prev_unique,
+        )
+    except Exception as exc:
+        errors.append(f"{pr['key']} {delta.HEAD_REF_ALIAS_ERROR_MARKER} {exc}")
+        delta.apply_head_ref_guard(
+            pr, checked=False, matching_prs=[], prev_unique=prev_unique
+        )
+
+
 def build_snapshot(args: argparse.Namespace) -> dict[str, Any]:
     generated_at = datetime.now(UTC).isoformat()
     state_path = state_store.state_path_for(args.state_dir)
@@ -198,20 +305,7 @@ def build_snapshot(args: argparse.Namespace) -> dict[str, Any]:
                 owners=_csv_list(args.owners), authors=authors, limit=args.limit
             )
 
-    fetched: list[
-        tuple[delta.ClassifyConfig, dict[str, Any], list[dict[str, Any]]] | Exception
-    ] = []
-    for repo, number in targets:
-        try:
-            pr_config = repo_classify_config(config, args, repo)
-            pr = gh.view_pr(repo, number)
-            pr["comments"] = gh.fetch_issue_comments(repo, number)
-            pr["_issue_comments_complete"] = True
-            gh.rest_hydrate_reviews(pr, repo, number)
-            inline_comments = gh.fetch_unresolved_review_comments(repo, number)
-            fetched.append((pr_config, pr, inline_comments))
-        except Exception as exc:
-            fetched.append(exc)
+    fetched = [_fetch_target(config, args, repo, number) for repo, number in targets]
     batch: Iterator[dict[str, Any]] | None
     try:
         batch = iter(
@@ -228,78 +322,17 @@ def build_snapshot(args: argparse.Namespace) -> dict[str, Any]:
 
     prs: list[dict[str, Any]] = []
     pr_error_keys: list[str] = []
-    for (repo, number), item in zip(targets, fetched, strict=True):
-        key = f"{repo}#{number}"
+    state_ctx = (previous_prs, mutation_ledger, generated_at)
+    for target, item in zip(targets, fetched, strict=True):
+        key = f"{target[0]}#{target[1]}"
         try:
-            if isinstance(item, Exception):
-                raise item
-            pr_config, pr, inline_comments = item
-            checks = (
-                next(batch)
-                if batch is not None
-                else checks_engine.classify_checks(pr.get("statusCheckRollup"))
-            )
-            trigger_config = pr_config.review_trigger
-            gate_state = trigger.review_gate_state(checks, trigger_config)
-            review_evidence: list[dict[str, str]] | None = None
-            reaction_signals: list[dict[str, str]] | None = None
-            if trigger_config.configured and (
-                gate_state["gate_state"] != "absent"
-                or gate_state["workflow_state"] != "absent"
-            ):
-                review_evidence = trigger.fetch_review_evidence(
-                    repo,
-                    number,
-                    reviews=pr["reviews"],
-                    review_comments=gh.fetch_pull_request_review_comments(repo, number),
-                    config=trigger_config,
-                )
-                if not trigger.has_current_head_review(
-                    pr,
-                    str(pr.get("headRefOid") or ""),
-                    review_evidence,
-                    config=trigger_config,
-                ):
-                    reaction_signals = trigger.fetch_reaction_signals(
-                        repo, number, pr, trigger_config
-                    )
-            previous = state_store.previous_with_ledger(
-                previous_prs.get(key), mutation_ledger.get(key)
-            )
-            prs.append(
-                delta.classify_pr(
-                    pr,
-                    previous,
-                    generated_at,
-                    inputs=delta.ClassifyInputs(
-                        inline_comments=inline_comments,
-                        review_evidence=review_evidence,
-                        reaction_signals=reaction_signals,
-                        checks=checks,
-                    ),
-                    config=pr_config,
-                )
-            )
+            prs.append(_classify_target(target, item, batch, state_ctx))
         except Exception as exc:
             errors.append(f"{key}: {exc}")
             pr_error_keys.append(key)
 
     if args.pr and prs:
-        pr = prs[0]
-        prev_unique = delta.prev_head_ref_unique(pr, previous_prs)
-        try:
-            matches = gh.find_open_prs_for_head_ref(pr)
-            delta.apply_head_ref_guard(
-                pr,
-                checked=pr["key"] in matches,
-                matching_prs=matches,
-                prev_unique=prev_unique,
-            )
-        except Exception as exc:
-            errors.append(f"{pr['key']} {delta.HEAD_REF_ALIAS_ERROR_MARKER} {exc}")
-            delta.apply_head_ref_guard(
-                pr, checked=False, matching_prs=[], prev_unique=prev_unique
-            )
+        _apply_single_pr_head_ref(prs[0], previous_prs, errors)
     else:
         delta.annotate_queue_head_refs(
             prs, complete=not errors, errors=errors, previous_prs=previous_prs
@@ -352,6 +385,47 @@ _FEEDBACK_LINES = (
 )
 
 
+def _print_pr_text(pr: dict[str, Any]) -> None:
+    print()
+    worker_flag = "needs_worker" if pr["needs_worker"] else "no_worker"
+    print(
+        f"{pr['key']} (@{pr['author'] or 'unknown'}) "
+        + f"{pr['classification']} [{worker_flag}]: {pr['title']}"
+    )
+    print(f"  {pr['url']}")
+    print(
+        f"  head={pr['head_ref']} {pr['head_sha'][:12]} "
+        + f"review={pr['review_decision'] or 'none'} "
+        + f"merge={pr['merge_state'] or 'unknown'} "
+        + f"trigger={pr['review_trigger']['state']}"
+    )
+    if pr["needs_worker"] and pr["needs_worker_reasons"]:
+        print(f"  needs_worker_reasons: {', '.join(pr['needs_worker_reasons'])}")
+    if pr.get("foreign_activity", {}).get("detected"):
+        print(
+            "  contention: foreign same-login activity detected; "
+            "worker dispatch suppressed"
+        )
+    if pr["blockers"]:
+        print("  blockers:")
+        for blocker in pr["blockers"]:
+            print(f"  - {blocker}")
+    if pr["material_findings"]:
+        print("  material:")
+        for finding in pr["material_findings"]:
+            print(f"  - {finding}")
+    for identity in pr["checks"]["failing_identities"]:
+        print(
+            f"  failing check: rerun_id={identity['rerun_id']} "
+            f"name={json.dumps(identity['name'])}"
+        )
+    for name in pr["checks"]["pending"]:
+        print(f"  pending check: name={json.dumps(name)}")
+    for section, bucket, label in _FEEDBACK_LINES:
+        for item in pr[section][bucket]:
+            print(f"  {label}: {item['author']} {item['preview']}")
+
+
 def print_text(snapshot: dict[str, Any]) -> None:
     print(
         f"Babysit PR snapshot: {snapshot['pr_count']} PR(s), cadence={snapshot['recommended_cadence']}"
@@ -366,44 +440,7 @@ def print_text(snapshot: dict[str, Any]) -> None:
             + ", ".join(snapshot["quarantined_errors"])
         )
     for pr in snapshot["prs"]:
-        print()
-        worker_flag = "needs_worker" if pr["needs_worker"] else "no_worker"
-        print(
-            f"{pr['key']} (@{pr['author'] or 'unknown'}) "
-            + f"{pr['classification']} [{worker_flag}]: {pr['title']}"
-        )
-        print(f"  {pr['url']}")
-        print(
-            f"  head={pr['head_ref']} {pr['head_sha'][:12]} "
-            + f"review={pr['review_decision'] or 'none'} "
-            + f"merge={pr['merge_state'] or 'unknown'} "
-            + f"trigger={pr['review_trigger']['state']}"
-        )
-        if pr["needs_worker"] and pr["needs_worker_reasons"]:
-            print(f"  needs_worker_reasons: {', '.join(pr['needs_worker_reasons'])}")
-        if pr.get("foreign_activity", {}).get("detected"):
-            print(
-                "  contention: foreign same-login activity detected; "
-                "worker dispatch suppressed"
-            )
-        if pr["blockers"]:
-            print("  blockers:")
-            for blocker in pr["blockers"]:
-                print(f"  - {blocker}")
-        if pr["material_findings"]:
-            print("  material:")
-            for finding in pr["material_findings"]:
-                print(f"  - {finding}")
-        for identity in pr["checks"]["failing_identities"]:
-            print(
-                f"  failing check: rerun_id={identity['rerun_id']} "
-                f"name={json.dumps(identity['name'])}"
-            )
-        for name in pr["checks"]["pending"]:
-            print(f"  pending check: name={json.dumps(name)}")
-        for section, bucket, label in _FEEDBACK_LINES:
-            for item in pr[section][bucket]:
-                print(f"  {label}: {item['author']} {item['preview']}")
+        _print_pr_text(pr)
 
 
 def exit_code_for(snapshot: dict[str, Any]) -> int:

@@ -136,11 +136,11 @@ def remove_tree(path: Path) -> None:
     rmtree cannot enter."""
     for top, dirs, _ in os.walk(path):
         for name in dirs:
-            child = os.path.join(top, name)
-            if os.path.islink(child):
+            child = Path(top) / name
+            if child.is_symlink():
                 continue
             with contextlib.suppress(OSError):
-                os.chmod(child, 0o700)
+                child.chmod(0o700)
     shutil.rmtree(path, ignore_errors=True)
 
 
@@ -192,7 +192,7 @@ def report(plugin: Path, out: Path, tmp: Path) -> int:
         trace_path = run["tracePath"]
     except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
         return fail(f"no run with a tracePath in {out.name}: {exc!r}")
-    if not os.path.isabs(trace_path):
+    if not Path(trace_path).is_absolute():
         trace_path = str(out.parent / trace_path)
     try:
         trace = read_lines(Path(trace_path))

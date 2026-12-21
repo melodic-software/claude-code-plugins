@@ -11,7 +11,6 @@ import time
 from pathlib import Path
 
 import pytest
-
 import redact
 import transcript_sources
 
@@ -334,7 +333,7 @@ def test_attached_database_client_password_is_redacted(raw: str, expected: str) 
     ids=["unquoted", "double-quoted", "single-quoted"],
 )
 def test_basic_auth_header_is_redacted(template: str) -> None:
-    credential = "".join(("YWRtaW46", "c2VjcmV0MTIz"))  # spellchecker:disable-line
+    credential = "".join(("YWRtaW46", "c2VjcmV0MTI", "z"))
     assert redact.load_redactor().redact(
         template.format(credential)
     ) == template.format("<redacted:basic-auth>")

@@ -23,13 +23,11 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 import sys
+from pathlib import Path
 from typing import NoReturn
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "lib")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from gate_common import Failures, is_int, reject_duplicate_keys  # noqa: E402  (shared gate primitives)
 
 MANIFEST_SCHEMA = "node-manifest/v1"
@@ -52,7 +50,7 @@ def sha256_hex(data: bytes) -> str:
 
 def load_json(path: str, what: str):
     try:
-        with open(path, "rb") as fh:
+        with Path(path).open("rb") as fh:
             raw = fh.read()
     except OSError as exc:
         fail(2, f"cannot read {what} {path!r}: {exc}")
@@ -260,7 +258,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        with open(args.snapshot, "rb") as fh:
+        with Path(args.snapshot).open("rb") as fh:
             data = fh.read()
     except OSError as exc:
         fail(2, f"cannot read snapshot {args.snapshot!r}: {exc}")

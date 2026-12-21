@@ -306,7 +306,7 @@ def powershell_mutation_verdict(
         )
     try:
         paths = powershell_literal_paths(command)
-    except Exception:  # noqa: BLE001 -- text only; the verdict stays "deny"
+    except Exception:
         paths = []
     named = (
         f" The command contains {len(paths)} path-shaped literal(s), which may not "

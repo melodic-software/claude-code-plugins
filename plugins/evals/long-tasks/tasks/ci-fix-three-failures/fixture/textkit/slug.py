@@ -30,6 +30,6 @@ def unique_slug(text, taken):
     candidate = base
     counter = 2
     while candidate in taken:
-        candidate = "%s-%d" % (base, counter)
+        candidate = f"{base}-{counter}"
         counter += 1
     return candidate

@@ -3,6 +3,20 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.12.0] - 2026-12-20
+
+### Added
+
+- Added machine-wide `scope=machine` git-hook installer with opt-in repo-hook chaining and uninstall restore, named `SKIP_PLUGIN_GIT_HOOKS` bypass with stderr skip report (honoring `unskippable: true`), and opt-in `git_hooks_auto_refresh` session-start stale refresh.
+
+### Changed
+
+- Reword agent descriptions from dispatch-exclusivity claims to intent wording (`Written for ...`).
+
+### Fixed
+
+- Eliminate catastrophic backtracking in Python and TOML triple-quoted string regexes in `comment_lexer.py`, and synced shared `git-hooks/install.mjs` and `prerequisites.mjs`.
+
 ## [2.11.1] - 2026-12-20
 
 ### Changed

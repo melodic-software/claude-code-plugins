@@ -37,18 +37,23 @@ const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v)
 const capturedAt = (o) =>
   isObject(o) && typeof o.captured_at === "string" && ISO.test(o.captured_at) ? Date.parse(o.captured_at) / 1000 : Number.NaN;
 
+function applyValueFlag(flag, value, opts) {
+  if (value === undefined) throw new Usage(`${flag} needs a value`);
+  if (flag === "--preserve-key") {
+    opts.preserveKey = value;
+    return;
+  }
+  if (!/^\d+$/.test(value)) throw new Usage(`--floor takes whole seconds, got ${value}`);
+  opts.floor = Number(value);
+}
+
 function parseArgs(argv) {
   const opts = { target: null, floor: null, preserveKey: null, prune: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--prune") opts.prune = true;
-    else if (a === "--floor" || a === "--preserve-key") {
-      const v = argv[++i];
-      if (v === undefined) throw new Usage(`${a} needs a value`);
-      if (a === "--preserve-key") opts.preserveKey = v;
-      else if (/^\d+$/.test(v)) opts.floor = Number(v);
-      else throw new Usage(`--floor takes whole seconds, got ${v}`);
-    } else if (a.startsWith("--") || opts.target !== null) throw new Usage(`unexpected argument ${a}`);
+    else if (a === "--floor" || a === "--preserve-key") applyValueFlag(a, argv[++i], opts);
+    else if (a.startsWith("--") || opts.target !== null) throw new Usage(`unexpected argument ${a}`);
     else opts.target = a;
   }
   if (opts.target === null) throw new Usage("missing target path");
@@ -133,6 +138,42 @@ function acquire(lock) {
   return false;
 }
 
+function skipReasonForBody(current, body, { preserveKey, floor }) {
+  const has = (o) => preserveKey !== null && isObject(o) && Object.hasOwn(o, preserveKey);
+  if (has(current) && !has(body)) return "preserve";
+  if (has(body) && !has(current)) return null;
+  const was = capturedAt(current);
+  const at = capturedAt(body);
+  if (was > at && was <= at + CEILING_S) return "regress";
+  if (floor !== null && at >= was && at - was < floor) return "floor";
+  return null;
+}
+
+function writeTempAndRename({ dir, name, target, text, write, rename }) {
+  const tmp = path.join(dir, `.${name}.tmp.w${process.pid}-${randomBytes(4).toString("hex")}`);
+  const fd = openSync(tmp, "wx", 0o600);
+  try {
+    write(fd, `${text.trimEnd()}\n`);
+    closeSync(fd);
+  } catch (e) {
+    quietly(() => closeSync(fd));
+    quietly(() => rmSync(tmp, { force: true }));
+    throw e;
+  }
+  let error;
+  for (let i = 0; i < TRIES; i++) {
+    if (i) sleep(PAUSE_MS);
+    try {
+      rename(tmp, target);
+      return { code: 0 };
+    } catch (e) {
+      error = e;
+    }
+  }
+  quietly(() => rmSync(tmp, { force: true }));
+  return { code: 1, err: `rename failed after ${TRIES} tries: ${error.code ?? error.message}` };
+}
+
 export function writeSnapshot(argv, text, options) {
   const { rename = renameSync, chmod = chmodSync, write = writeSync } = options ?? {};
   let lock = null;
@@ -151,42 +192,15 @@ export function writeSnapshot(argv, text, options) {
     quietly(() => removeOlder(dir, now, STALE_MS, (n) => n.startsWith(`.${name}.tmp.`)));
     if (pruning) quietly(() => prune(dir, now, ownerOnly));
 
-    const has = (o) => preserveKey !== null && isObject(o) && Object.hasOwn(o, preserveKey);
+    const hasBodyKey = preserveKey !== null && isObject(body) && Object.hasOwn(body, preserveKey);
     const lockPath = path.join(dir, `.${name}.lock`);
     if (acquire(lockPath)) lock = lockPath;
-    else if (preserveKey !== null && !has(body)) return skip("lock");
+    else if (preserveKey !== null && !hasBodyKey) return skip("lock");
 
-    const current = readJson(target);
-    if (has(current) && !has(body)) return skip("preserve");
-    if (!has(body) || has(current)) {
-      const was = capturedAt(current);
-      const at = capturedAt(body);
-      if (was > at && was <= at + CEILING_S) return skip("regress");
-      if (floor !== null && at >= was && at - was < floor) return skip("floor");
-    }
+    const rule = skipReasonForBody(readJson(target), body, { preserveKey, floor });
+    if (rule) return skip(rule);
 
-    const tmp = path.join(dir, `.${name}.tmp.w${process.pid}-${randomBytes(4).toString("hex")}`);
-    const fd = openSync(tmp, "wx", 0o600);
-    try {
-      write(fd, `${text.trimEnd()}\n`);
-      closeSync(fd);
-    } catch (e) {
-      quietly(() => closeSync(fd));
-      quietly(() => rmSync(tmp, { force: true }));
-      throw e;
-    }
-    let error;
-    for (let i = 0; i < TRIES; i++) {
-      if (i) sleep(PAUSE_MS);
-      try {
-        rename(tmp, target);
-        return { code: 0 };
-      } catch (e) {
-        error = e;
-      }
-    }
-    quietly(() => rmSync(tmp, { force: true }));
-    return { code: 1, err: `rename failed after ${TRIES} tries: ${error.code ?? error.message}` };
+    return writeTempAndRename({ dir, name, target, text, write, rename });
   } catch (e) {
     return { code: e instanceof Usage ? 2 : 1, err: e.message };
   } finally {
