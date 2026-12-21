@@ -1016,8 +1016,15 @@ class CostDecision(unittest.TestCase):
             "pick-decision",
             "decision-gaps",
         ):
+            seen: list[str] = []
 
-            def fail_on(op: str, payload: Any, target: str = failing_op) -> Any:
+            def fail_on(
+                op: str,
+                payload: Any,
+                target: str = failing_op,
+                ops: list[str] = seen,
+            ) -> Any:
+                ops.append(op)
                 if op == target:
                     raise policy.PolicyReadError(f"{op} failed")
                 return real_eval(op, payload)
@@ -1040,6 +1047,7 @@ class CostDecision(unittest.TestCase):
                     agent_identity=IDENTITY,
                 )
                 self.assertIsNone(decision)
+                self.assertIn(failing_op, seen)
 
 
 class PulumiDirs(unittest.TestCase):

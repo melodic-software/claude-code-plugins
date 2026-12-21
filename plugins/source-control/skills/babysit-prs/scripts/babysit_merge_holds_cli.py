@@ -5,6 +5,7 @@ from __future__ import annotations
 import atexit
 import contextlib
 import json
+import queue
 import shutil
 import subprocess
 import threading
@@ -20,6 +21,7 @@ MERGE_HOLDS = Path(__file__).resolve().parents[3] / "lib" / "merge-holds.mjs"
 _REPLY_TIMEOUT_S = 30.0
 _worker_lock = threading.Lock()
 _worker: subprocess.Popen[str] | None = None
+_worker_replies: queue.Queue[str | Exception] | None = None
 
 
 def _terminate_worker(proc: subprocess.Popen[str], *, force: bool = False) -> None:
@@ -44,9 +46,10 @@ def _terminate_worker(proc: subprocess.Popen[str], *, force: bool = False) -> No
 
 
 def _close_merge_holds_worker(*, force: bool = False) -> None:
-    global _worker
+    global _worker, _worker_replies
     proc = _worker
     _worker = None
+    _worker_replies = None
     if proc is None:
         return
     _terminate_worker(proc, force=force)
@@ -55,17 +58,28 @@ def _close_merge_holds_worker(*, force: bool = False) -> None:
 atexit.register(_close_merge_holds_worker)
 
 
-def _ensure_worker() -> subprocess.Popen[str]:
-    global _worker
-    if _worker is not None and _worker.poll() is None:
-        return _worker
+def _pump_stdout(stream: Any, replies: queue.Queue[str | Exception]) -> None:
+    try:
+        while True:
+            line: str = stream.readline()
+            replies.put(line)
+            if not line:
+                return
+    except (OSError, ValueError) as exc:
+        replies.put(exc)
+
+
+def _ensure_worker() -> tuple[subprocess.Popen[str], queue.Queue[str | Exception]]:
+    global _worker, _worker_replies
+    if _worker is not None and _worker.poll() is None and _worker_replies is not None:
+        return _worker, _worker_replies
     _close_merge_holds_worker()
     node = shutil.which("node")
     if node is None:
         raise _types.PolicyReadError("node executable not found on PATH")
     if not MERGE_HOLDS.is_file():
         raise _types.PolicyReadError(f"{MERGE_HOLDS} is missing")
-    _worker = subprocess.Popen(  # noqa: S603 -- runs resolved node on bundled merge-holds.mjs
+    proc = subprocess.Popen(  # noqa: S603 -- runs resolved node on bundled merge-holds.mjs
         [node, str(MERGE_HOLDS), "eval", "--stream"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
@@ -74,50 +88,57 @@ def _ensure_worker() -> subprocess.Popen[str]:
         encoding="utf-8",
         bufsize=1,
     )
-    return _worker
+    if proc.stdin is None or proc.stdout is None:
+        _terminate_worker(proc, force=True)
+        raise _types.PolicyReadError("merge-holds.mjs eval pipes are unavailable")
+    replies: queue.Queue[str | Exception] = queue.Queue()
+    reader = threading.Thread(
+        target=_pump_stdout, args=(proc.stdout, replies), daemon=True
+    )
+    reader.start()
+    _worker = proc
+    _worker_replies = replies
+    return proc, replies
 
 
-def _read_line_with_timeout(stream: Any, timeout: float) -> str:
-    result: list[str] = []
-    errors: list[Exception] = []
-
-    def _reader() -> None:
-        try:
-            result.append(stream.readline())
-        except (OSError, ValueError) as exc:
-            errors.append(exc)
-
-    thread = threading.Thread(target=_reader, daemon=True)
-    thread.start()
-    thread.join(timeout)
-    if thread.is_alive():
-        raise TimeoutError(f"merge-holds.mjs eval timed out after {timeout:g}s")
-    if errors:
-        raise errors[0]
-    return result[0] if result else ""
-
-
-def _write_and_read(proc: subprocess.Popen[str], line: str) -> str:
+def _write_and_read(
+    proc: subprocess.Popen[str],
+    replies: queue.Queue[str | Exception],
+    line: str,
+) -> str:
     if proc.stdin is None or proc.stdout is None:
         raise _types.PolicyReadError("merge-holds.mjs eval pipes are unavailable")
     proc.stdin.write(line)
     proc.stdin.flush()
     try:
-        return _read_line_with_timeout(proc.stdout, _REPLY_TIMEOUT_S)
-    except TimeoutError as exc:
+        item = replies.get(timeout=_REPLY_TIMEOUT_S)
+    except queue.Empty as exc:
         if _worker is proc:
             _close_merge_holds_worker(force=True)
         else:
             _terminate_worker(proc, force=True)
-        raise _types.PolicyReadError(str(exc)) from exc
+        raise _types.PolicyReadError(
+            f"merge-holds.mjs eval timed out after {_REPLY_TIMEOUT_S:g}s"
+        ) from exc
+    if isinstance(item, Exception):
+        if _worker is proc:
+            _close_merge_holds_worker(force=True)
+        else:
+            _terminate_worker(proc, force=True)
+        raise _types.PolicyReadError(
+            f"merge-holds.mjs eval read failed: {item}"
+        ) from item
+    return item
 
 
 def _exchange(line: str) -> str:
-    reply = _write_and_read(_ensure_worker(), line)
+    proc, replies = _ensure_worker()
+    reply = _write_and_read(proc, replies, line)
     if reply:
         return reply
     _close_merge_holds_worker()
-    reply = _write_and_read(_ensure_worker(), line)
+    proc, replies = _ensure_worker()
+    reply = _write_and_read(proc, replies, line)
     if not reply:
         _close_merge_holds_worker()
         raise _types.PolicyReadError("merge-holds.mjs eval exited without a reply")

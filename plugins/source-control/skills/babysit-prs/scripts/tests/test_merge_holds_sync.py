@@ -852,11 +852,20 @@ class TheCliBoundaryDelegatesToMergeHolds(unittest.TestCase):
     def test_worker_spawns_with_stderr_devnull(self) -> None:
         merge_holds_cli._close_merge_holds_worker()
         try:
-            with mock.patch.object(
-                merge_holds_cli.subprocess, "Popen", wraps=subprocess.Popen
-            ) as popen:
+            with (
+                mock.patch.object(
+                    merge_holds_cli.subprocess, "Popen", wraps=subprocess.Popen
+                ) as popen,
+                mock.patch.object(
+                    merge_holds_cli.threading,
+                    "Thread",
+                    wraps=merge_holds_cli.threading.Thread,
+                ) as thread_cls,
+            ):
                 self.assertTrue(policy.names_pull("for #7", 7))
+                self.assertFalse(policy.names_pull("for #70", 7))
             self.assertEqual(popen.call_count, 1)
+            self.assertEqual(thread_cls.call_count, 1)
             self.assertEqual(popen.call_args.kwargs.get("stderr"), subprocess.DEVNULL)
         finally:
             merge_holds_cli._close_merge_holds_worker()
