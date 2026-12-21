@@ -34,7 +34,16 @@ test("validateCompareInputs checks PR, head SHA, target, cost cap, selection, an
   const ok = validateCompareInputs(base);
   assert.equal(ok.ok, true);
   assert.equal(ok.plugin, "testing");
+  assert.equal(ok.costCapUsd, "5");
   assert.match(ok.concurrencyGroup ?? "", /^eval-compare-21322-[0-9a-f]{64}$/u);
+
+  const fromMaxCost = validateCompareInputs({ ...base, COST_CAP: "", MAX_COST_USD: "8" });
+  assert.equal(fromMaxCost.ok, true);
+  assert.equal(fromMaxCost.costCapUsd, "8");
+
+  const capOverridesMax = validateCompareInputs({ ...base, COST_CAP: "9", MAX_COST_USD: "5" });
+  assert.equal(capOverridesMax.ok, true);
+  assert.equal(capOverridesMax.costCapUsd, "9");
 
   assert.equal(
     validateCompareInputs({ ...base, TARGET: "plugins/testing/" }).concurrencyGroup,
@@ -57,9 +66,12 @@ test("validateCompareInputs checks PR, head SHA, target, cost cap, selection, an
     ["bad pr", { PR: "0" }, /pr must be a pull request number/u],
     ["bad sha", { HEAD_SHA: "abc" }, /head-sha must be a full 40-character SHA/u],
     ["bad target", { TARGET: "other/testing" }, /target must be a plugin directory/u],
-    ["cost cap 0", { COST_CAP: "0" }, /cost-cap-usd is required/u],
-    ["cost cap 13", { COST_CAP: "13" }, /cost-cap-usd is required/u],
-    ["cost cap decimal", { COST_CAP: "2.5" }, /cost-cap-usd is required/u],
+    ["cost cap empty and no max cost", { COST_CAP: "", MAX_COST_USD: "" }, /cost-cap-usd or max-cost-usd is required/u],
+    ["cost cap 0 overrides valid max cost", { COST_CAP: "0", MAX_COST_USD: "5" }, /cost-cap-usd or max-cost-usd is required/u],
+    ["cost cap 13", { COST_CAP: "13" }, /cost-cap-usd or max-cost-usd is required/u],
+    ["cost cap decimal", { COST_CAP: "2.5" }, /cost-cap-usd or max-cost-usd is required/u],
+    ["max cost 0 when cost cap empty", { COST_CAP: "", MAX_COST_USD: "0" }, /cost-cap-usd or max-cost-usd is required/u],
+    ["max cost 13 when cost cap empty", { COST_CAP: "", MAX_COST_USD: "13" }, /cost-cap-usd or max-cost-usd is required/u],
     ["no selection", { CASE: "", CASES: "", TAGS: "" }, /set case, cases or tag/u],
     ["wildcard probes", { CASE: "* ?", CASES: "", TAGS: "", PROBES: "true" }, /probes compare needs/u],
     ["case and cases", { CASE: "a*", CASES: "c1" }, /case and cases cannot both be set/u],
@@ -74,10 +86,11 @@ test("validateCompareInputs checks PR, head SHA, target, cost cap, selection, an
   try {
     const outFile = path.join(dir, "gh-out");
     fs.writeFileSync(outFile, "", "utf8");
-    const written = runCheckCompareInputs({ ...base, GITHUB_OUTPUT: outFile });
+    const written = runCheckCompareInputs({ ...base, COST_CAP: "", MAX_COST_USD: "7", GITHUB_OUTPUT: outFile });
     assert.equal(written.ok, true);
     const content = fs.readFileSync(outFile, "utf8");
     assert.match(content, /^plugin=testing$/mu);
+    assert.match(content, /^cost-cap-usd=7$/mu);
     assert.match(content, /^concurrency-group=eval-compare-21322-[0-9a-f]{64}$/mu);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

@@ -15,7 +15,7 @@ on:
         default: ""
       tag: { description: "Optional --tag filter; space-separated tags, any of which selects a case.", required: false, type: string, default: "" }
       runs: { description: "Runs per case per arm.", required: true, type: number, default: 1 }
-      max-cost-usd: { description: "Per-run cost ceiling in whole US dollars, 1 to 12. Above 12 a run leaves too little of the job's 60-minute timeout for setup and upload.", required: false, type: number, default: 5 }
+      max-cost-usd: { description: "Per-run cost ceiling in whole US dollars, 1 to 12 (applies to suite, calibrate, and compare when cost-cap-usd is unset). Above 12 a run leaves too little of the job's 60-minute timeout for setup and upload.", required: false, type: number, default: 5 }
       deterministic-only: { description: "Run only the cases whose graders are all deterministic (no llm or baseline judge).", required: false, type: boolean, default: false }
       allow-tools:
         description: >-
@@ -51,7 +51,7 @@ on:
       pr: { description: "Compare mode only, the pull request number.", required: false, type: string, default: "" }
       head-sha: { description: "Compare mode only, the pull request head to measure; a head that moves stops the run before any record.", required: false, type: string, default: "" }
       cost-cap-usd:
-        description: Compare mode only, required, the per-run cost ceiling in whole US dollars, 1 to 12.
+        description: Compare mode optional override for max-cost-usd (backwards-compatible alias); whole US dollars, 1 to 12. When empty, max-cost-usd is used.
         required: false
         type: string
         default: ""
@@ -107,8 +107,7 @@ jobs:
       ${{ !cancelled() && needs.check-key-credit.result == 'success' && github.event_name == 'workflow_dispatch'
       && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
     cache-mode: read
-    permissions:
-      contents: read
+    permissions: { contents: read }
     uses: $/.github/workflows/pr-run-plugin-evals-leg.yml
     with:
       mode: suite
@@ -127,8 +126,7 @@ jobs:
       ${{ !cancelled() && vars.CLAUDE_EVALS_DISABLED == 'false' && inputs.mode != 'compare'
       && needs.run-eval.result == 'success' && needs.run-eval.outputs.next-leg == 'subscription' }}
     cache-mode: read
-    permissions:
-      contents: read
+    permissions: { contents: read }
     uses: $/.github/workflows/pr-run-plugin-evals-leg.yml
     with:
       mode: suite
@@ -157,6 +155,7 @@ jobs:
     outputs:
       base-sha: ${{ github.sha }}
       plugin: ${{ steps.inputs.outputs.plugin }}
+      cost-cap-usd: ${{ steps.inputs.outputs['cost-cap-usd'] }}
       merge-base: ${{ steps.arms.outputs.merge-base }}
       before-artifact-id: ${{ steps.before.outputs.artifact-id }}
       before-sha256: ${{ steps.arms.outputs.before-sha256 }}
@@ -204,6 +203,7 @@ jobs:
           HEAD_SHA: ${{ inputs.head-sha }}
           TARGET: ${{ inputs.target }}
           COST_CAP: ${{ inputs.cost-cap-usd }}
+          MAX_COST_USD: ${{ inputs.max-cost-usd }}
           CASE: ${{ inputs.case }}
           CASES: ${{ inputs.cases }}
           TAGS: ${{ inputs.tag }}
@@ -307,8 +307,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        with: { tokens: github-token }
 
   compare-before:
     name: Compare Before
@@ -326,7 +325,7 @@ jobs:
       pass: compare-before
       base-sha: ${{ needs.compare-prepare.outputs.base-sha }}
       lane: eval-compare
-      options-json: ${{ format('{{"plugin":{0},"tags":{1},"case":{2},"cases":{3},"allow-subscription":{4},"edit-artifact-id":{5},"edit-sha256":{6},"max-cost-usd":{7},"ablation":"none","probes":{8}}}', toJSON(needs.compare-prepare.outputs.plugin), toJSON(inputs.tag), toJSON(inputs.case), toJSON(inputs.cases), toJSON(needs.compare-prepare.outputs.subscription == 'true'), toJSON(needs.compare-prepare.outputs.before-artifact-id), toJSON(needs.compare-prepare.outputs.before-sha256), toJSON(inputs.cost-cap-usd), toJSON(inputs.probes == true)) }}
+      options-json: ${{ format('{{"plugin":{0},"tags":{1},"case":{2},"cases":{3},"allow-subscription":{4},"edit-artifact-id":{5},"edit-sha256":{6},"max-cost-usd":{7},"ablation":"none","probes":{8}}}', toJSON(needs.compare-prepare.outputs.plugin), toJSON(inputs.tag), toJSON(inputs.case), toJSON(inputs.cases), toJSON(needs.compare-prepare.outputs.subscription == 'true'), toJSON(needs.compare-prepare.outputs.before-artifact-id), toJSON(needs.compare-prepare.outputs.before-sha256), toJSON(needs.compare-prepare.outputs['cost-cap-usd']), toJSON(inputs.probes == true)) }}
     secrets:
       EVALS_CLAUDE_API_KEY: ${{ secrets.EVALS_CLAUDE_API_KEY }}
       EVALS_CLAUDE_CODE_OAUTH_TOKEN: ${{ needs.compare-prepare.outputs.subscription == 'true' && secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN || '' }}
@@ -347,7 +346,7 @@ jobs:
       pass: compare-after
       base-sha: ${{ needs.compare-prepare.outputs.base-sha }}
       lane: eval-compare
-      options-json: ${{ format('{{"plugin":{0},"tags":{1},"case":{2},"cases":{3},"allow-subscription":{4},"edit-artifact-id":{5},"edit-sha256":{6},"max-cost-usd":{7},"ablation":"none","probes":{8}}}', toJSON(needs.compare-prepare.outputs.plugin), toJSON(inputs.tag), toJSON(inputs.case), toJSON(inputs.cases), toJSON(needs.compare-prepare.outputs.subscription == 'true'), toJSON(needs.compare-prepare.outputs.after-artifact-id), toJSON(needs.compare-prepare.outputs.after-sha256), toJSON(inputs.cost-cap-usd), toJSON(inputs.probes == true)) }}
+      options-json: ${{ format('{{"plugin":{0},"tags":{1},"case":{2},"cases":{3},"allow-subscription":{4},"edit-artifact-id":{5},"edit-sha256":{6},"max-cost-usd":{7},"ablation":"none","probes":{8}}}', toJSON(needs.compare-prepare.outputs.plugin), toJSON(inputs.tag), toJSON(inputs.case), toJSON(inputs.cases), toJSON(needs.compare-prepare.outputs.subscription == 'true'), toJSON(needs.compare-prepare.outputs.after-artifact-id), toJSON(needs.compare-prepare.outputs.after-sha256), toJSON(needs.compare-prepare.outputs['cost-cap-usd']), toJSON(inputs.probes == true)) }}
     secrets:
       EVALS_CLAUDE_API_KEY: ${{ secrets.EVALS_CLAUDE_API_KEY }}
       EVALS_CLAUDE_CODE_OAUTH_TOKEN: ${{ needs.compare-prepare.outputs.subscription == 'true' && secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN || '' }}
@@ -475,5 +474,4 @@ jobs:
         continue-on-error: true
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        with: { tokens: github-token }

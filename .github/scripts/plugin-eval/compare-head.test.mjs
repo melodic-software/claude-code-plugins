@@ -14,7 +14,7 @@ const VECTORS = JSON.parse(readFileSync(new URL("../../actions/log-api-budget/ra
 const REPO = PULL.head.repo.full_name;
 const HEAD = PULL.head.sha;
 
-const STATUS_TEXT = { 200: "OK", 403: "Forbidden", 429: "Too Many Requests" };
+const STATUS_TEXT = { 200: "OK", 403: "Forbidden", 429: "Too Many Requests", 502: "Bad Gateway", 503: "Service Unavailable", 504: "Gateway Timeout" };
 
 /**
  * Formats an HTTP response from the captured `gh api -i` header block (`captured-pull-200.headers`),
@@ -330,6 +330,80 @@ test("with api-budget.bash active via RUNNER_TEMP, waiting past x-ratelimit-rese
     assert.equal(readFileSync(countFile, "utf8"), "2");
     assert.equal(readFileSync(sleepLog, "utf8").trim(), "13");
     assert.match(res.stdout, new RegExp(`pull request #7 stands at ${HEAD}`));
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("transient HTTP 502/503/504 head reads retry up to twice with backoff and succeed when GitHub recovers", () => {
+  const work = mkdtempSync(join(tmpdir(), "compare-head-504-ok-"));
+  try {
+    const clockFile = initClock(work);
+    const sleepLog = join(work, "sleep.log");
+    const { stub, countFile } = writeAttemptStub(work, [
+      { stdout: formatGhApiResponse({ status: 504, body: "<html>504</html>" }), stderr: "gh: 504 Gateway Timeout", exitCode: 1 },
+      { stdout: formatGhApiResponse({ status: 502, body: "<html>502</html>" }), stderr: "gh: 502 Bad Gateway", exitCode: 1 },
+      { stdout: formatGhApiResponse({ status: 200, body: PULL }), stderr: "", exitCode: 0 },
+    ]);
+    const res = runScript({ STUB_SCRIPT: stub, STUB_CLOCK_FILE: clockFile, STUB_SLEEP_LOG: sleepLog, MAX_WAIT_SECONDS: "60" });
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.equal(readFileSync(countFile, "utf8"), "3");
+    assert.deepEqual(readFileSync(sleepLog, "utf8").trim().split("\n"), ["5", "15"]);
+    assert.match(res.stdout, /transient HTTP 504; waiting 5s before retry 1\/2/);
+    assert.match(res.stdout, /transient HTTP 502; waiting 15s before retry 2\/2/);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("persistent HTTP 504 head reads stop after 2 retries and never retry beyond MAX_WAIT_SECONDS", () => {
+  const work = mkdtempSync(join(tmpdir(), "compare-head-504-fail-"));
+  try {
+    const clockFile = initClock(work);
+    const sleepLog = join(work, "sleep.log");
+    const fail504 = { stdout: formatGhApiResponse({ status: 504, body: "504" }), stderr: "gh: 504", exitCode: 1 };
+    const { stub, countFile } = writeAttemptStub(work, [fail504, fail504, fail504]);
+    const res = runScript({ STUB_SCRIPT: stub, STUB_CLOCK_FILE: clockFile, STUB_SLEEP_LOG: sleepLog, MAX_WAIT_SECONDS: "60" });
+    assert.equal(res.status, 1);
+    assert.equal(readFileSync(countFile, "utf8"), "3");
+    assert.match(res.stdout, /::error::pull request #7 did not read/);
+
+    const tightWork = mkdtempSync(join(tmpdir(), "compare-head-504-tight-"));
+    try {
+      const tightClock = initClock(tightWork);
+      const tightLog = join(tightWork, "tight-sleep.log");
+      const { stub: tightStub, countFile: tightCount } = writeAttemptStub(tightWork, [fail504, fail504]);
+      const tight = runScript({ STUB_SCRIPT: tightStub, STUB_CLOCK_FILE: tightClock, STUB_SLEEP_LOG: tightLog, MAX_WAIT_SECONDS: "3" });
+      assert.equal(tight.status, 1);
+      assert.equal(readFileSync(tightCount, "utf8"), "1");
+      assert.equal(existsSync(tightLog), false);
+    } finally {
+      rmSync(tightWork, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("transient 5xx sleep counts toward MAX_WAIT_SECONDS when followed by a rate-limited 429 response", () => {
+  const work = mkdtempSync(join(tmpdir(), "compare-head-504-429-"));
+  try {
+    const clockFile = initClock(work);
+    const sleepLog = join(work, "sleep.log");
+    const secondary = vectorByName("secondary 403 with retry-after stops every pool for retry-after seconds");
+    const { stub, countFile } = writeAttemptStub(work, [
+      { stdout: formatGhApiResponse({ status: 504, body: "504" }), stderr: "gh: 504", exitCode: 1 },
+      {
+        stdout: formatGhApiResponse({ status: 429, headers: { ...secondary.headers, "retry-after": "12" }, body: secondary.body }),
+        stderr: "gh: HTTP 429",
+        exitCode: 1,
+      },
+    ]);
+    const res = runScript({ STUB_SCRIPT: stub, STUB_CLOCK_FILE: clockFile, STUB_SLEEP_LOG: sleepLog, MAX_WAIT_SECONDS: "15" });
+    assert.equal(res.status, 1);
+    assert.equal(readFileSync(countFile, "utf8"), "2");
+    assert.equal(readFileSync(sleepLog, "utf8").trim(), "5");
+    assert.match(res.stdout, /exceeding the 15s wait budget/);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
