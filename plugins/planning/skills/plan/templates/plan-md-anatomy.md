@@ -105,7 +105,7 @@ Advance the phase tag (`[TODO]` → `[DOING]` → `[DONE]`) as implementation co
 ## Reader-depth renders
 
 The copy published to the work item or pasted into the pull request carries the depth
-`plan_reader` resolves ([`../SKILL.md`](../SKILL.md) "Reader depth"). `step-by-step` publishes
+`plan_reader` resolves ([`../context/handoff.md`](../context/handoff.md) "Reader depth"). `step-by-step` publishes
 PLAN.md itself. A reduced depth writes a derived file beside it, `PLAN.<depth>.md`, rebuilt from
 PLAN.md before every publish and never edited by hand; PLAN.md stays whole. The derived file holds,
 in order:
