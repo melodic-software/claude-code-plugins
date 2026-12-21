@@ -67,7 +67,7 @@ function headRef(key, value, repo) {
 
 function onBranch(key, value, repo, branch) {
   const match = /^(.*)\|([0-9a-f]{40})\.\.\.(.*)$/.exec(key);
-  return match !== null && match[1] === repo && match[3] === branch && value === true;
+  return match !== null && match[1] === repo && match[3] === branch && Object.is(value, true);
 }
 
 function laneRun(key, value, repo) {

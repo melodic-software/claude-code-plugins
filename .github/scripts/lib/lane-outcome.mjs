@@ -30,10 +30,10 @@ const shape = (fields, required = []) => (value) => {
       continue;
     }
     const result = check(value[key]);
-    if (result === false) {
+    if (Object.is(result, false)) {
       return false;
     }
-    kept[key] = result === true ? value[key] : result;
+    kept[key] = Object.is(result, true) ? value[key] : result;
   }
   return kept;
 };

@@ -279,10 +279,10 @@ export function commitPullsFromGraphQL(data) {
   const list = data?.repository?.object?.associatedPullRequests;
   if (
     !Array.isArray(list?.nodes) ||
-    list.pageInfo?.hasNextPage !== false ||
-    list.nodes.some((node) => !Array.isArray(node?.labels?.nodes) || node.labels.pageInfo?.hasNextPage !== false)
+    !Object.is(list.pageInfo?.hasNextPage, false) ||
+    list.nodes.some((node) => !Array.isArray(node?.labels?.nodes) || !Object.is(node.labels.pageInfo?.hasNextPage, false))
   ) {
-    const pastPage = list?.pageInfo?.hasNextPage === true || (Array.isArray(list?.nodes) && list.nodes.some((node) => node?.labels?.pageInfo?.hasNextPage === true));
+    const pastPage = Object.is(list?.pageInfo?.hasNextPage, true) || (Array.isArray(list?.nodes) && list.nodes.some((node) => Object.is(node?.labels?.pageInfo?.hasNextPage, true)));
     throw Object.assign(new Error("the commit's pull requests could not be read through GraphQL"), pastPage ? {} : { incomplete: true });
   }
   return list.nodes.map((node) => ({
@@ -324,7 +324,7 @@ export async function commitPulls({
     }
     throw new Error("the answer is not a list");
   } catch (error) {
-    if (error?.fallback === false) {
+    if (Object.is(error?.fallback, false)) {
       throw error;
     }
     log(`::warning::the REST read of ${sha}'s pull requests failed (${errorLabel(error)}${Number.isInteger(error?.status) ? ` ${error.status}` : ""}); reading them through GraphQL`);

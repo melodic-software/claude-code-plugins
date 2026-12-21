@@ -18,7 +18,7 @@ export async function loadSelect(pin) {
   return { HANDOFF_REASONS, handoffReason, leg, next, start };
 }
 
-const status = (context) => (context["cancelled()"] === true ? "cancelled" : "success");
+const status = (context) => (Object.is(context["cancelled()"], true) ? "cancelled" : "success");
 export const runs = (condition, context) => truthy(evaluate(condition, context, { status: status(context) }));
 
 export const value = (input, context) => {

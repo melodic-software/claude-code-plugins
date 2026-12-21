@@ -168,13 +168,13 @@ export function laneChecker({ pr, getPull, getRun, listArtifacts, download, work
   const readPull = () => (pull ??= getPull(Number(pr)));
   const loadRun = async (runId) => {
     const run = await getRun(runId);
-    const live = (await listArtifacts(runId)).filter((a) => String(a?.name ?? "").startsWith(RECORD_PREFIX) && a.expired !== true);
+    const live = (await listArtifacts(runId)).filter((a) => String(a?.name ?? "").startsWith(RECORD_PREFIX) && !Object.is(a.expired, true));
     const entries = [];
     const recorded = new Set();
     for (const artifact of live) {
       const record = recordEntries(zipEntry(await download(artifact.id), RECORD_FILE)?.toString("utf8"));
       entries.push(...record);
-      if (record.some((e) => e.complete === true)) recorded.add(artifact.name);
+      if (record.some((e) => Object.is(e.complete, true))) recorded.add(artifact.name);
     }
     const expiresAt = Math.min(...live.map((a) => Date.parse(a.expires_at ?? "")));
     const loaded = { run, entries, recorded, expiresAt };

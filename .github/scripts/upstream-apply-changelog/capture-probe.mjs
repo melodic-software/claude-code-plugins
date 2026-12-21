@@ -95,7 +95,7 @@ export function verdict({ ownHits, procScan, fileHits }) {
 function recordMessageBlocks(content, paths, errors) {
   for (const block of Array.isArray(content) ? content : []) {
     if (block?.type === "tool_use" && block.name === "Read") paths.set(block.id, block.input?.file_path);
-    if (block?.type === "tool_result") errors.set(block.tool_use_id, block.is_error === true);
+    if (block?.type === "tool_result") errors.set(block.tool_use_id, Object.is(block.is_error, true));
   }
 }
 
@@ -114,7 +114,7 @@ function collectReadEvents(messages) {
 
 function targetReachStatus(target, { paths, errors, denied }) {
   const ids = [...paths].filter(([, file]) => file === target).map(([id]) => id);
-  const each = ids.map((id) => (denied.has(id) || errors.get(id) === true ? "refused" : errors.has(id) ? "read" : "unknown"));
+  const each = ids.map((id) => (denied.has(id) || errors.get(id) ? "refused" : errors.has(id) ? "read" : "unknown"));
   const status = ids.length === 0 ? "not tried" : ["read", "unknown"].find((s) => each.includes(s)) ?? "refused";
   return { target, status };
 }

@@ -43,7 +43,7 @@ function emitGatingHooks(label, file, gating) {
     return;
   }
   for (const item of gating) {
-    if (item?.hasCatch !== false) continue;
+    if (!Object.is(item?.hasCatch, false)) continue;
     const where = typeof item.module === "string" ? `${item.module} ` : "";
     const hook = typeof item.hook === "string" ? item.hook : "(unnamed hook)";
     process.stdout.write(`${label}\t${file}\twarnings\t${where}gating hook without .catch: ${hook}\n`);
@@ -65,7 +65,7 @@ function emit(label, bucket) {
 
 const target = typeof report.target === "string" ? report.target : "";
 process.stdout.write(
-  `validate\ttarget\t${target}\tsuccess=${report.success}\tstrict=${report.strict === true}\n`,
+  `validate\ttarget\t${target}\tsuccess=${report.success}\tstrict=${Object.is(report.strict, true)}\n`,
 );
 emit("manifest", report.manifest);
 if (Array.isArray(report.contents)) {

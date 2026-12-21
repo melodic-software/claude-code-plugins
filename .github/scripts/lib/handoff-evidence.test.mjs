@@ -58,7 +58,7 @@ function run(answers, delays = "0 0 0", { calls = "fix-docs", draw, runnerTemp, 
       env: {
         ...process.env,
         PATH: `${bin}:${process.env.PATH}`,
-        RUNNER_TEMP: runnerTemp === true ? dir : "",
+        RUNNER_TEMP: Object.is(runnerTemp, true) ? dir : "",
         GH_TOKEN: "t",
         GITHUB_REPOSITORY: "o/r",
         GITHUB_RUN_ID: "7",

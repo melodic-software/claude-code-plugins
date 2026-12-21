@@ -33,7 +33,7 @@ export function effectiveLevel({ value, settings = levelSettings(), now = Date.n
           ? "expired"
           : "published";
   const published = reason === "published" ? clamp(parsed.level) : fallback;
-  return { level: settings.shadow ? fallback : published, published, reason, shadow: settings.shadow === true };
+  return { level: settings.shadow ? fallback : published, published, reason, shadow: Object.is(settings.shadow, true) };
 }
 
 export function variableOf(varsJson, settings = levelSettings()) {

@@ -50,7 +50,7 @@ function renderStepLines(kept, comments) {
   for (const step of kept) {
     const comment = comments?.[step.name] ?? comments?.[`#${step.id}`];
     const own = step.lead.filter((line) => STEP_COMMENT.test(line));
-    const written = comment === true ? own : comment === undefined ? [] : comment.split("\n").map((line) => `      # ${line}`.trimEnd());
+    const written = Object.is(comment, true) ? own : comment === undefined ? [] : comment.split("\n").map((line) => `      # ${line}`.trimEnd());
     lines.push(...step.lead.filter((line) => line === ""), ...written, ...step.body);
   }
   return lines;

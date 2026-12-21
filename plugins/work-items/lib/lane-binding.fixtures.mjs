@@ -75,7 +75,7 @@ export function fakeActions(runs, pull = { head: { ref: BRANCH, repo: { full_nam
   for (const run of Object.values(runs)) {
     for (const artifact of run.artifacts ?? []) {
       artifact.id = next++;
-      const lines = [...artifact.entries, ...(artifact.complete === false ? [] : [{ complete: true }])];
+      const lines = [...artifact.entries, ...(Object.is(artifact.complete, false) ? [] : [{ complete: true }])];
       blobs.set(artifact.id, zipOf({ [RECORD_FILE]: lines.map((e) => JSON.stringify(e)).join("\n") }));
     }
   }
@@ -103,7 +103,7 @@ export function fakeActions(runs, pull = { head: { ref: BRANCH, repo: { full_nam
     },
     listArtifacts: async (id) => {
       calls.push(["artifacts", id]);
-      return (runs[id]?.artifacts ?? []).map(({ id: artifactId, name, expired }) => ({ id: artifactId, name, expired: expired === true }));
+      return (runs[id]?.artifacts ?? []).map(({ id: artifactId, name, expired }) => ({ id: artifactId, name, expired: Object.is(expired, true) }));
     },
     download: async (id) => {
       calls.push(["download", id]);

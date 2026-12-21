@@ -83,7 +83,7 @@ export function transcriptMetrics(messages) {
   return {
     model: asString(init?.model),
     models: Object.keys(modelUsage).sort(),
-    outcome: result?.is_error === true ? "error" : (subtype ?? "no-result"),
+    outcome: Object.is(result?.is_error, true) ? "error" : (subtype ?? "no-result"),
     subtype,
     is_error: typeof result?.is_error === "boolean" ? result.is_error : null,
     api_error_status: count(result?.api_error_status),
@@ -304,7 +304,7 @@ export function prune(sink, now = Date.now(), { capBytes = CAP_BYTES } = {}) {
 }
 
 function hasOutcome(row, outcome) {
-  if (row.is_error !== true) return row.outcome === outcome;
+  if (!Object.is(row.is_error, true)) return row.outcome === outcome;
   return outcome === "error" || (outcome !== "success" && (row.subtype ?? row.outcome) === outcome);
 }
 
