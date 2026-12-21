@@ -3,6 +3,18 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.4.0] - 2026-12-21
+
+### Added
+
+- Added optional `--effort <level>` (`low|medium|high|xhigh|max`) passthrough and resolved `model`, `effort`, and `cli_version` recording (verdict files via `lib/worktree-verdicts.sh` and `{"type":"lane"}` run-log summary lines) to `scripts/worktree-review-lane.sh` without changing default behavior when `--effort` is omitted.
+
+### Changed
+
+- Shared `merge-readiness.sh` synced where this plugin carries it: derive `MG_VERIFY_APPROVAL_LIFT_DEFAULT` (and `babysit_merge_policy_types.HOLD_SWITCHES` in `source-control`) from `docs/conventions/pr-pipeline/pr-pipeline.schema.json` via `scripts/sync-hold-floor.py` with unchanged defaults (#22650).
+
+- Split `reference/config-resolution.md`, `skills/babysit-prs/reference/orchestration.md`, and `skills/babysit-prs/reference/safety.md` into single-Read-page companion spokes (`config-resolution-policy.md`, `orchestration-workers.md`, `safety-wrappers.md`, `safety-merge-lanes.md`, `safety-unattended.md`), updating caller links and contract tests.
+
 ## [21.3.1] - 2026-12-21
 
 ### Changed

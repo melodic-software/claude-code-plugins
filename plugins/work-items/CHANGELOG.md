@@ -3,6 +3,14 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [22.1.3] - 2026-12-21
+
+### Changed
+
+- Synced canonical shared `lib/` modules cleaned to zero canonical Ruff findings (`Refs: #22648`).
+
+- Move `/work-items:work` full-mode bug fix gate into `context/bug-path.md` and Step 5 execution/PR-lifecycle detail into `context/execute-and-pr.md`, bringing `skills/work/SKILL.md` under the 5,000-token router cap.
+
 ## [22.1.2] - 2026-12-21
 
 ### Changed

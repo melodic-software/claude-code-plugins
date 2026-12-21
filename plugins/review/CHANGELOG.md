@@ -3,6 +3,14 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.11.3] - 2026-12-21
+
+### Changed
+
+- Synced canonical shared `lib/` modules cleaned to zero canonical Ruff findings (`Refs: #22648`).
+
+- Move `/review:quality-gate` native-step procedures, native-surface boundaries, and detailed shared-inputs rules into on-demand spokes (`context/native-steps.md`, `context/shared-inputs.md`), bringing `SKILL.md` under the 5,000-token router cap.
+
 ## [13.11.2] - 2026-12-21
 
 ### Changed

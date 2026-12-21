@@ -3,6 +3,12 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.5.0] - 2026-12-21
+
+### Added
+
+- Added optional `--effort <level>` (`low|medium|high|xhigh|max`) passthrough and resolved `model`, `effort`, and `cli_version` recording (`raters/<rater>.meta.json`) to `skills/audit/evals/judge-calibration/raters.sh` without changing default behavior when `--effort` is omitted.
+
 ## [10.4.2] - 2026-12-21
 
 ### Changed

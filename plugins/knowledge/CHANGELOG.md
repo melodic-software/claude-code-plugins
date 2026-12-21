@@ -4,6 +4,13 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.9.3] - 2026-12-21
+
+### Changed
+
+- Replace `imghash` in `vendor/video-digestion/frames/dedup.js` with an
+  `ffmpeg` 9x8 grayscale dHash and prune `imghash` from extraction lockfiles.
+
 ## [3.9.2] - 2026-12-21
 
 ### Changed
