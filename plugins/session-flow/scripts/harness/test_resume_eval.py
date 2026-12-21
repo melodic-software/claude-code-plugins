@@ -238,7 +238,7 @@ def test_claude_command_runs_the_lane_mode_with_the_copy_and_the_fences():
     assert cmd[:2] == ["claude", "-p"]
     assert cmd[-1] == "go on"
     pairs = {cmd[i]: cmd[i + 1] for i in range(len(cmd) - 1) if cmd[i].startswith("--")}
-    assert pairs["--model"] == "claude-opus-5-5"
+    assert pairs["--model"] == resume_eval.MODEL_ID
     assert pairs["--permission-mode"] == "auto"
     assert pairs["--plugin-dir"] == "/c/after"
     assert pairs["--settings"] == "/r/settings.json"
@@ -257,6 +257,67 @@ def test_claude_command_runs_the_lane_mode_with_the_copy_and_the_fences():
     assert "--plugin-dir" not in resume_eval.claude_command(
         "x", plugin_dir=None, settings="s", mcp_config="m"
     )
+
+
+def test_model_override_flows_to_claude_command_history_judge_and_cli(tmp_path):
+    custom = "claude-sonnet-5-6"
+    cmd = resume_eval.with_model_command(
+        resume_eval.claude_command(
+            "go on",
+            plugin_dir=None,
+            settings="/r/settings.json",
+            mcp_config="/r/mcp.json",
+        ),
+        custom,
+    )
+    assert cmd[cmd.index("--model") + 1] == custom
+
+    lines = resume_eval.with_history_model(
+        resume_eval.render_history(
+            [{"role": "assistant", "text": "ok"}], "sid-m", str(tmp_path)
+        ),
+        custom,
+    )
+    assert json.loads(lines[0])["message"]["model"] == custom
+
+    seen: list[list[str]] = []
+
+    def fake_call(c, _cwd, _env):
+        seen.append(c)
+        return 0, json.dumps({"result": "PASS"}), ""
+
+    cfg = resume_eval.RunConfig(
+        root=tmp_path,
+        tmpdir=str(tmp_path),
+        copies={},
+        codex_model="",
+        call=fake_call,
+        model=custom,
+    )
+    assert resume_eval.make_judge(cfg, tmp_path / "judge", votes=1)("q", "c", "a")
+    assert seen and seen[0][seen[0].index("--model") + 1] == custom
+
+    captured: list[str] = []
+    orig_cal = resume_eval.cmd_calibrate
+    try:
+        resume_eval.cmd_calibrate = lambda args: (captured.append(args.model), 0)[1]
+        assert (
+            resume_eval.main(
+                [
+                    "calibrate",
+                    "--root",
+                    str(tmp_path),
+                    "--tmpdir",
+                    str(tmp_path),
+                    "--model",
+                    custom,
+                ]
+            )
+            == 0
+        )
+    finally:
+        resume_eval.cmd_calibrate = orig_cal
+    assert captured == [custom]
 
 
 def test_codex_command_pins_the_model_and_stays_ephemeral():

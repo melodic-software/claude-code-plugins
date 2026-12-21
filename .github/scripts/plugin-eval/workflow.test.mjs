@@ -770,7 +770,7 @@ test("a compare run starts only on a pull request the do-not-merge label holds, 
   assert.equal(record.env.REQUIRE_HOLD, undefined);
 });
 
-test("suite mode defaults ablation to none, wires ablation to both legs, and keeps EVAL_JUDGE_MODEL at claude-sonnet-5-5", () => {
+test("suite mode defaults ablation to none, wires ablation to both legs, and keeps EVAL_JUDGE_MODEL at claude-sonnet-5-6", () => {
   assert.match(text, /\n {6}ablation:\n(?: {8}[^\n]*\n)*? {8}type: choice\n {8}options: \[none, with-without\]\n {8}default: none\n/);
   const wf = workflowText(text);
   for (const id of ["run-eval", "run-eval-subscription"]) {
@@ -779,7 +779,7 @@ test("suite mode defaults ablation to none, wires ablation to both legs, and kee
   const leg = workflowText(legText);
   assert.equal(leg.step("run-eval", "opts").env.OPTIONS_JSON, "${{ inputs.options-json }}");
   assert.equal(leg.step("run-eval", "eval").env.ABLATION, "${{ steps.opts.outputs.ablation }}");
-  assert.match(legText, /\nenv:\n {2}EVAL_MODEL: claude-sonnet-5-5\n {2}EVAL_JUDGE_MODEL: claude-sonnet-5-5\n/);
+  assert.match(legText, /\nenv:\n {2}EVAL_MODEL: claude-sonnet-5-6\n {2}EVAL_JUDGE_MODEL: claude-sonnet-5-6\n/);
   assert.doesNotMatch(legText, /EVAL_JUDGE_MODEL:\s*.*haiku/i);
 });
 
