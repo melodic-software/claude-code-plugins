@@ -43,6 +43,34 @@ def effort_cli_args(effort: str | None) -> list[str]:
     return ["--effort", validated] if validated is not None else []
 
 
+def with_effort_env(env: dict[str, str], effort: str | None) -> dict[str, str]:
+    """Attach `CLAUDE_CODE_EFFORT_LEVEL` to `env` only when `effort` is set."""
+    if (validated := validate_effort(effort)) is not None:
+        env[EFFORT_ENV_VAR] = validated
+    return env
+
+
+def with_effort_settings(doc: dict[str, Any], effort: str | None) -> dict[str, Any]:
+    """Attach `env.CLAUDE_CODE_EFFORT_LEVEL` to a Claude settings dict only when set."""
+    if (validated := validate_effort(effort)) is not None:
+        doc["env"] = {**dict(doc.get("env") or {}), EFFORT_ENV_VAR: validated}
+    return doc
+
+
+def with_effort_command(cmd: list[str], effort: str | None) -> list[str]:
+    """Return a copy of `cmd` with `--effort <level>` inserted when `effort` is set."""
+    extra = effort_cli_args(effort)
+    out = list(cmd)
+    if not extra:
+        return out
+    if "--model" in out:
+        index = out.index("--model") + 2
+        out[index:index] = extra
+    else:
+        out[-1:-1] = extra
+    return out
+
+
 def resolve_effort(
     explicit: str | None,
     env: Mapping[str, str] | None = None,

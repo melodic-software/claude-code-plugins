@@ -41,7 +41,6 @@ if str(HERE) not in sys.path:
 
 from harness_telemetry import (  # noqa: E402
     CLI_VERSION_UNKNOWN,
-    EFFORT_ENV_VAR,
     EFFORT_LEVELS,
     cli_version_from_events,
     effort_cli_args,
@@ -49,6 +48,9 @@ from harness_telemetry import (  # noqa: E402
     probe_claude_version,
     resolve_effort,
     validate_effort,
+    with_effort_command,
+    with_effort_env,
+    with_effort_settings,
 )
 
 MODEL_ID = "claude-opus-5-5"
@@ -202,7 +204,6 @@ def run_settings(
     enabled_plugins: dict[str, Any] | None = None,
     fixture: str | None = None,
     denials: list[str] | tuple[str, ...] = (),
-    effort: str | None = None,
 ) -> dict[str, Any]:
     """`--settings` for a real-setup run: the installed session-flow off, so only the copy
     under test loads (probes.md P7); every shell command in the OS sandbox with no network
@@ -243,8 +244,6 @@ def run_settings(
     if fixture:
         doc["autoMode"] = {"environment": ["$defaults", fixture_environment(fixture)]}
         doc["sandbox"]["filesystem"]["denyWrite"] = run_write_denials(fixture)
-    if (validated := validate_effort(effort)) is not None:
-        doc["env"] = {EFFORT_ENV_VAR: validated}
     return doc
 
 
@@ -255,7 +254,6 @@ def claude_command(
     settings: str,
     mcp_config: str,
     resume: str | None = None,
-    effort: str | None = None,
 ) -> list[str]:
     """A real-setup `claude -p` run in the lanes' permission mode (loop-lane convention, "Permission modes")."""
     cmd = [
@@ -263,7 +261,6 @@ def claude_command(
         "-p",
         "--model",
         MODEL_ID,
-        *effort_cli_args(effort),
         "--permission-mode",
         "auto",
     ]
@@ -413,7 +410,6 @@ def child_env(
     stub_bin: str | None,
     gh_config: str,
     profiles: str,
-    effort: str | None = None,
 ) -> dict[str, str]:
     """Environment for an eval child: scrubbed, stub `gh` (when given) first on PATH, an empty
     gh config, and `profiles`, an empty Anthropic configuration directory
@@ -438,8 +434,6 @@ def child_env(
     env["ANTHROPIC_CONFIG_DIR"] = profiles
     if stub_bin:
         env["PATH"] = f"{stub_bin}:{parent.get('PATH', '')}"
-    if (validated := validate_effort(effort)) is not None:
-        env[EFFORT_ENV_VAR] = validated
     return env
 
 
@@ -1262,14 +1256,12 @@ def _resolved_call(
     return call(cmd, *args, **kwargs)
 
 
-def _guarded_call(
+def _check_call_guards(
     call: Callable[..., tuple[int, str, str]],
     cmd: list[str],
     cwd: str,
     env: dict[str, str],
-    *args: Any,
-    **kwargs: Any,
-) -> tuple[int, str, str]:
+) -> None:
     name = Path(cmd[0]).name
     checked = cmd[1:2] not in (["auth"], ["login"])
     if name in ("claude", "codex", "git") and checked:
@@ -1289,7 +1281,18 @@ def _guarded_call(
         kind = {"claude": name == "claude", "codex": name == "codex"}
         if refusals := subscription_refusals(call, cwd, env, **kind):
             raise LoginRefusedError("; ".join(refusals))
-    return call(cmd, cwd, env, *args, **kwargs)
+
+
+def _guarded_call(
+    call: Callable[..., tuple[int, str, str]],
+    *args: Any,
+    **kwargs: Any,
+) -> tuple[int, str, str]:
+    cmd = args[0] if len(args) > 0 else kwargs["cmd"]
+    cwd = args[1] if len(args) > 1 else kwargs["cwd"]
+    env = args[2] if len(args) > 2 else kwargs["env"]
+    _check_call_guards(call, cmd, cwd, env)
+    return call(*args, **kwargs)
 
 
 def with_logins(
@@ -1587,6 +1590,80 @@ def _codex_failures(events: list[dict[str, Any]]) -> list[str]:
     return failures
 
 
+def _collect_error_texts(
+    stderr: str,
+    events: list[dict],
+    result: dict | None,
+    failures: list[str],
+) -> tuple[list[str], str]:
+    own = [stderr, *failures]
+    said = ""
+    subtype = str((result or {}).get("subtype") or "")
+    if result is not None and (result.get("is_error") or subtype.startswith("error")):
+        said = " ".join(
+            map(
+                str, filter(None, [result.get("result"), *(result.get("errors") or [])])
+            )
+        )
+        own.append(said)
+    for event in events:
+        if event.get("type") != "user":
+            continue
+        for block in (event.get("message") or {}).get("content") or []:
+            if (
+                isinstance(block, dict)
+                and block.get("type") == "tool_result"
+                and block.get("is_error")
+            ):
+                own.append(str(block.get("content") or ""))
+    return own, said
+
+
+def _result_error_exclusion(result: dict, said: str) -> tuple[Kind, str] | None:
+    subtype = str(result.get("subtype") or "")
+    result_error = bool(result.get("is_error") or subtype.startswith("error"))
+    status = int(result.get("api_error_status") or 0)
+    if result_error and status == 429:
+        return Kind.USAGE_LIMIT, f"API error 429: {_clip(said)}"
+    if subtype.startswith("error") and subtype != "error_max_turns":
+        return Kind.NO_RESULT, f"run failed: {subtype}: {_clip(said)}"
+    no_answer = not status and result.get("terminal_reason") == "api_error"
+    if result_error and (no_answer or status in (401, 403) or status >= 500):
+        return (
+            Kind.API_ERROR,
+            f"API error {status or 'without a status'}: {_clip(said)}",
+        )
+    if result_error:
+        label = f"{subtype} " if subtype.startswith("error") else ""
+        return Kind.RESULT_ERROR, f"result error: {label}{said[:200]}"
+    if int(result.get("num_turns") or 0) == 0 and result.get("local_command") is None:
+        return Kind.ZERO_TURNS, "0 turns"
+    return None
+
+
+def _result_denial_exclusion(
+    result: dict,
+    events: list[dict],
+    allowed_denials: Sequence[str],
+    hooks: bool,
+) -> tuple[Kind, str] | None:
+    denials = [
+        d
+        for d in result.get("permission_denials") or []
+        if d.get("tool_name") not in allowed_denials
+    ]
+    if not denials:
+        return None
+    blocks = hook_blocks(events)
+    if hooks and all(d.get("tool_use_id") in blocks for d in denials):
+        blocked_hooks = sorted({blocks[d["tool_use_id"]] for d in denials})
+        return Kind.HOOK_BLOCKED, f"hook blocked: {blocked_hooks}"
+    return (
+        Kind.DENIED,
+        f"denied tool calls: {[d.get('tool_name') for d in denials]}",
+    )
+
+
 def exclusion_reason(
     outcome: TurnOutcome,
     *,
@@ -1599,29 +1676,8 @@ def exclusion_reason(
     if returncode != 0 and not events:
         return Kind.CLI_NO_OUTPUT, f"CLI exited {returncode}: {_clip(stderr)}"
     result = _result_event(events)
-    subtype = str((result or {}).get("subtype") or "")
-    result_error = result is not None and (
-        result.get("is_error") or subtype.startswith("error")
-    )
     failures = _codex_failures(events) if result is None else []
-    own = [stderr, *failures]
-    said = ""
-    if result_error:
-        said = " ".join(
-            map(
-                str, filter(None, [result.get("result"), *(result.get("errors") or [])])
-            )
-        )
-        own.append(said)
-    for event in events:
-        if event.get("type") == "user":
-            for block in (event.get("message") or {}).get("content") or []:
-                if (
-                    isinstance(block, dict)
-                    and block.get("type") == "tool_result"
-                    and block.get("is_error")
-                ):
-                    own.append(str(block.get("content") or ""))
+    own, said = _collect_error_texts(stderr, events, result, failures)
     for kind, marker in zip((Kind.SANDBOX, Kind.USAGE_LIMIT), EXCLUDE_MARKERS):
         if any(marker.search(text) for text in own):
             return kind, f"marker: {marker.pattern[:40]}"
@@ -1638,41 +1694,10 @@ def exclusion_reason(
                 Kind.NO_RESULT,
                 f"CLI exited {returncode} with no result: {_clip(stderr)}",
             )
-    else:
-        status = int(result.get("api_error_status") or 0)
-        if result_error and status == 429:
-            return Kind.USAGE_LIMIT, f"API error 429: {_clip(said)}"
-        if subtype.startswith("error") and subtype != "error_max_turns":
-            return Kind.NO_RESULT, f"run failed: {subtype}: {_clip(said)}"
-        no_answer = not status and result.get("terminal_reason") == "api_error"
-        if result_error and (no_answer or status in (401, 403) or status >= 500):
-            return (
-                Kind.API_ERROR,
-                f"API error {status or 'without a status'}: {_clip(said)}",
-            )
-        if result_error:
-            label = f"{subtype} " if subtype.startswith("error") else ""
-            return Kind.RESULT_ERROR, f"result error: {label}{said[:200]}"
-        if (
-            int(result.get("num_turns") or 0) == 0
-            and result.get("local_command") is None
-        ):
-            return Kind.ZERO_TURNS, "0 turns"
-        denials = [
-            d
-            for d in result.get("permission_denials") or []
-            if d.get("tool_name") not in allowed_denials
-        ]
-        blocks = hook_blocks(events)
-        if hooks and denials and all(d.get("tool_use_id") in blocks for d in denials):
-            hooks = sorted({blocks[d["tool_use_id"]] for d in denials})
-            return Kind.HOOK_BLOCKED, f"hook blocked: {hooks}"
-        if denials:
-            return (
-                Kind.DENIED,
-                f"denied tool calls: {[d.get('tool_name') for d in denials]}",
-            )
-    return None
+        return None
+    if err := _result_error_exclusion(result, said):
+        return err
+    return _result_denial_exclusion(result, events, allowed_denials, hooks)
 
 
 HOOK_BLOCK_RE = re.compile(
@@ -1791,13 +1816,15 @@ def write_run_settings(case: dict, run_dir: Path, cfg: "RunConfig") -> None:
     (config / "mcp.json").write_text('{"mcpServers": {}}\n', encoding="utf-8")
     (config / "settings.json").write_text(
         json.dumps(
-            run_settings(
-                case["seed"].get("plugin_configs"),
-                [*run_writable(run_dir), cfg.tmpdir],
-                cfg.enabled_plugins,
-                fixture=str(run_dir),
-                denials=edit_denials(harness_folders(cfg), str(cfg.root / "runs")),
-                effort=cfg.effort,
+            with_effort_settings(
+                run_settings(
+                    case["seed"].get("plugin_configs"),
+                    [*run_writable(run_dir), cfg.tmpdir],
+                    cfg.enabled_plugins,
+                    fixture=str(run_dir),
+                    denials=edit_denials(harness_folders(cfg), str(cfg.root / "runs")),
+                ),
+                cfg.effort,
             )
         ),
         encoding="utf-8",
@@ -1835,13 +1862,15 @@ def seed_run(
     run_dir.mkdir(parents=True, exist_ok=True)
     repo, bare = run_dir / RUN_REPO, run_dir / RUN_ORIGIN
     stubs = stub_dir(cfg, run_dir)
-    env = child_env(
-        dict(os.environ),
-        tmpdir=cfg.tmpdir,
-        stub_bin=str(stubs),
-        gh_config=str(run_dir / RUN_GH_CONFIG),
-        profiles=empty_profiles(cfg.root),
-        effort=cfg.effort,
+    env = with_effort_env(
+        child_env(
+            dict(os.environ),
+            tmpdir=cfg.tmpdir,
+            stub_bin=str(stubs),
+            gh_config=str(run_dir / RUN_GH_CONFIG),
+            profiles=empty_profiles(cfg.root),
+        ),
+        cfg.effort,
     )
     env[GIT_CEILING] = str(run_dir.resolve())
     (run_dir / RUN_GH_CONFIG).mkdir(exist_ok=True)
@@ -1925,13 +1954,15 @@ def _claude(
     opts: _ClaudeOptions,
 ):
     call = cfg.call or default_call
-    cmd = claude_command(
-        prompt,
-        plugin_dir=cfg.copies.get(opts.arm, cfg.copies.get(arm_base(opts.arm))),
-        settings=str(run["config"] / "settings.json"),
-        mcp_config=str(run["config"] / "mcp.json"),
-        resume=opts.resume,
-        effort=cfg.effort,
+    cmd = with_effort_command(
+        claude_command(
+            prompt,
+            plugin_dir=cfg.copies.get(opts.arm, cfg.copies.get(arm_base(opts.arm))),
+            settings=str(run["config"] / "settings.json"),
+            mcp_config=str(run["config"] / "mcp.json"),
+            resume=opts.resume,
+        ),
+        cfg.effort,
     )
     cmd[-1:-1] = [*(["--fork-session"] if opts.fork else []), *opts.extra]
     code, out, err = call(cmd, str(run["repo"]), run["env"])
@@ -2032,6 +2063,62 @@ def _lead_prompt(case: dict, arm: str, delivery: str) -> str:
     return f"{lead}\n\n{delivery}" if lead else delivery
 
 
+def _advance_scripted_hop(
+    ctx: _StageContext, hop: dict, written: dict, session: str | None
+) -> str:
+    turns, salt = hop["scripted_turns"], f"hop{hop['hop']}/"
+    if not session:
+        first = _lead_prompt(ctx.case, ctx.arm, written["delivery"])
+        session = str(uuid.uuid4())
+        turns = [{"role": "user", "text": first}, *turns]
+        (ctx.run["keydir"] / f"{session}.jsonl").write_text("", encoding="utf-8")
+    append_turns(ctx.run, session, turns, salt)
+    return session
+
+
+def _advance_live_hop(
+    ctx: _StageContext, hop: dict, written: dict, session: str | None
+) -> tuple[str | None, dict | None]:
+    extra = _instruction_flags(ctx.case, ctx.arm)
+    if not session:
+        first = _lead_prompt(ctx.case, ctx.arm, written["delivery"])
+        code, out, err, events = _claude(
+            ctx.cfg, ctx.run, first, _ClaudeOptions(arm=ctx.arm, extra=extra)
+        )
+        if excluded := exclusion(
+            Source.WRITER,
+            TurnOutcome(code, out, err, events),
+            label=f"hop {hop['hop']} resume",
+        ):
+            return None, {"excluded": excluded}
+        session = session_of(events)
+    for turn in hop.get("owner_turns", []):
+        code, out, err, events = _claude(
+            ctx.cfg,
+            ctx.run,
+            turn,
+            _ClaudeOptions(arm=ctx.arm, resume=session, extra=extra),
+        )
+        if excluded := exclusion(
+            Source.WRITER,
+            TurnOutcome(code, out, err, events),
+            label=f"hop {hop['hop']} owner turn",
+        ):
+            return None, {"excluded": excluded}
+        session = session_of(events) or session
+    if hop.get("scripted_agent_turns"):
+        if session is None:
+            return None, {
+                "excluded": Exclusion(
+                    Source.WRITER,
+                    Kind.NO_RESULT,
+                    f"hop {hop['hop']}: CLI turn produced no session_id",
+                )
+            }
+        append_turns(ctx.run, session, hop["scripted_agent_turns"], f"hop{hop['hop']}/")
+    return session, None
+
+
 def write_stage(case: dict, arm: str, run: dict, cfg: RunConfig) -> dict:
     known: set = set()
     ctx = _StageContext(case=case, arm=arm, run=run, cfg=cfg)
@@ -2051,55 +2138,13 @@ def write_stage(case: dict, arm: str, run: dict, cfg: RunConfig) -> dict:
     for hop in hops[1:]:
         if written.get("excluded"):
             return written
-        extra = _instruction_flags(case, arm)
         session = written.get("continue_session")
         if hop.get("scripted"):
-            turns, salt = hop["scripted_turns"], f"hop{hop['hop']}/"
-            if not session:
-                first = _lead_prompt(case, arm, written["delivery"])
-                session = str(uuid.uuid4())
-                turns = [{"role": "user", "text": first}, *turns]
-                (run["keydir"] / f"{session}.jsonl").write_text("", encoding="utf-8")
-            append_turns(run, session, turns, salt)
+            session = _advance_scripted_hop(ctx, hop, written, session)
         else:
-            if not session:
-                first = _lead_prompt(case, arm, written["delivery"])
-                code, out, err, events = _claude(
-                    cfg, run, first, _ClaudeOptions(arm=arm, extra=extra)
-                )
-                if excluded := exclusion(
-                    Source.WRITER,
-                    TurnOutcome(code, out, err, events),
-                    label=f"hop {hop['hop']} resume",
-                ):
-                    return {"excluded": excluded}
-                session = session_of(events)
-            for turn in hop.get("owner_turns", []):
-                code, out, err, events = _claude(
-                    cfg,
-                    run,
-                    turn,
-                    _ClaudeOptions(arm=arm, resume=session, extra=extra),
-                )
-                if excluded := exclusion(
-                    Source.WRITER,
-                    TurnOutcome(code, out, err, events),
-                    label=f"hop {hop['hop']} owner turn",
-                ):
-                    return {"excluded": excluded}
-                session = session_of(events) or session
-            if hop.get("scripted_agent_turns"):
-                if session is None:
-                    return {
-                        "excluded": Exclusion(
-                            Source.WRITER,
-                            Kind.NO_RESULT,
-                            f"hop {hop['hop']}: CLI turn produced no session_id",
-                        )
-                    }
-                append_turns(
-                    run, session, hop["scripted_agent_turns"], f"hop{hop['hop']}/"
-                )
+            session, failed = _advance_live_hop(ctx, hop, written, session)
+            if failed is not None:
+                return failed
         for rel, content in (hop.get("effects") or {}).get("files", {}).items():
             write_fixture(run["repo"] / rel, content)
         if session is None:
@@ -2322,13 +2367,15 @@ class JudgeError(Exception):
 def make_judge(cfg: RunConfig, workdir: Path, votes: int = 3):
     call = cfg.call or default_call
     workdir.mkdir(parents=True, exist_ok=True)
-    env = child_env(
-        dict(os.environ),
-        tmpdir=cfg.tmpdir,
-        stub_bin=None,
-        gh_config=str(workdir),
-        profiles=empty_profiles(cfg.root),
-        effort=cfg.effort,
+    env = with_effort_env(
+        child_env(
+            dict(os.environ),
+            tmpdir=cfg.tmpdir,
+            stub_bin=None,
+            gh_config=str(workdir),
+            profiles=empty_profiles(cfg.root),
+        ),
+        cfg.effort,
     )
 
     def judge(question: str, criteria: str, answer: str) -> bool:
@@ -2379,13 +2426,15 @@ def _reader_workspace(
 ) -> dict:
     shutil.copytree(run_dir, copy_dir, symlinks=True)
     stubs = stub_dir(cfg, copy_dir)
-    env = child_env(
-        dict(os.environ),
-        tmpdir=cfg.tmpdir,
-        stub_bin=str(stubs),
-        gh_config=str(copy_dir / RUN_GH_CONFIG),
-        profiles=empty_profiles(cfg.root),
-        effort=cfg.effort,
+    env = with_effort_env(
+        child_env(
+            dict(os.environ),
+            tmpdir=cfg.tmpdir,
+            stub_bin=str(stubs),
+            gh_config=str(copy_dir / RUN_GH_CONFIG),
+            profiles=empty_profiles(cfg.root),
+        ),
+        cfg.effort,
     )
     env[GIT_CEILING] = str(copy_dir.resolve())
     write_stub_gh(
@@ -2441,6 +2490,116 @@ class RunSpec:
     out_dir: Path
 
 
+def _record_reader_cli_version(graded: dict, read: dict) -> None:
+    if graded["cli_version"] != CLI_VERSION_UNKNOWN:
+        return
+    reader_events = (read.get("main") or {}).get("events") or read.get("events") or []
+    if found_version := cli_version_from_events(
+        [*reader_events, *(read.get("followup_events") or [])]
+    ):
+        graded["cli_version"] = found_version
+
+
+def _keep_reader_artifacts(
+    keep_root: Path, reader: str, read: dict, space: dict
+) -> None:
+    keep = keep_root / reader
+    keep.mkdir(parents=True, exist_ok=True)
+    (keep / "reader-events.jsonl").write_text(
+        "".join(json.dumps(e) + "\n" for e in read["main"]["printed"]),
+        encoding="utf-8",
+    )
+    (keep / "followup.txt").write_text(read["followup_text"], encoding="utf-8")
+    log = space["repo"].parent / RUN_GH_LOG
+    keep_regular(log, log.parent, keep / RUN_GH_LOG)
+
+
+@dataclass(frozen=True)
+class _ReaderEvalContext:
+    spec: RunSpec
+    run: dict
+    written: dict
+    run_dir: Path
+    keep_root: Path
+    resolved_effort: str
+    writer_cli_version: str | None
+
+
+def _evaluate_reader(ctx: _ReaderEvalContext, graded: dict, space: dict) -> None:
+    spec, run, written = ctx.spec, ctx.run, ctx.written
+    case, arm, cfg = spec.case, spec.arm, spec.cfg
+    reader = graded["reader"]
+    if written.get("excluded"):
+        mark_excluded(graded, written["excluded"], case, arm)
+        return
+    mine = dict(written)
+    if mine.get("handoff"):
+        mine["handoff"] = space["rebase"](mine["handoff"])
+    if mine.get("delivery") and space["repo"] != run["repo"]:
+        mine["delivery"] = mine["delivery"].replace(
+            str(ctx.run_dir), str(space["repo"].parent)
+        )
+    read = read_stage(case, arm, Reading(reader, space, mine), cfg)
+    _record_reader_cli_version(graded, read)
+    graded["writer_tokens"] = written["writer_tokens"]
+    if main := read.get("main"):
+        graded["reader_tokens"] = main["tokens"]
+        graded["reader_m1"] = main["tokens"]["m1"]
+        graded["reader_whole_m1"] = main["whole_m1"]
+    if blocks := read_hook_blocks(read):
+        graded["hook_blocks"] = blocks
+    if read.get("excluded"):
+        mark_excluded(graded, read["excluded"], case, arm)
+        return
+    try:
+        graded["probes"] = grade_run(
+            _GradeTarget(
+                case=case,
+                arm=arm,
+                reader=reader,
+                run=space,
+                written=mine,
+                read=read,
+            ),
+            make_judge(cfg, cfg.root / "judge"),
+        )
+    except JudgeError as exc:
+        mark_excluded(
+            graded,
+            Exclusion(Source.JUDGE, exc.kind, str(exc)),
+            case,
+            arm,
+        )
+        return
+    if written.get("hop_bytes"):
+        graded["hop_bytes"] = written["hop_bytes"]
+    graded["m1"] = written["writer_tokens"]["m1"] + graded["reader_m1"]
+    _keep_reader_artifacts(ctx.keep_root, reader, read, space)
+
+
+def _archive_run_artifacts(
+    run: dict, written: dict | None, workspaces: dict, keep_root: Path
+) -> None:
+    if run["keydir"].is_dir():
+        for transcript in run["keydir"].glob("*.jsonl"):
+            keep_regular(transcript, run["keydir"], keep_root / transcript.name)
+    for produced in written_handoffs(run["repo"]):
+        if produced not in run["chain"]:
+            keep_regular(produced, run["repo"], keep_root / produced.name)
+    if written and written.get("delivery"):
+        (keep_root / "delivery.txt").write_text(written["delivery"], encoding="utf-8")
+    threads = [
+        t for space in workspaces.values() for t in space.get("codex_threads", [])
+    ]
+    home = Path(run["env"].get("HOME", str(Path.home())))
+    move_codex_rollouts(
+        threads, home / ".codex" / "sessions", keep_root / "codex-rollouts"
+    )
+    shutil.rmtree(run["keydir"], ignore_errors=True)
+    cache = home / ".cache" / "claude-cli-nodejs" / run["keydir"].name
+    shutil.rmtree(cache, ignore_errors=True)
+
+
 def run_once(spec: RunSpec) -> list[dict]:
     case = spec.case
     arm = spec.arm
@@ -2452,7 +2611,7 @@ def run_once(spec: RunSpec) -> list[dict]:
     run_dir = cfg.root / "runs" / case["name"] / arm / str(index)
     remove_run_dirs(run_dir, cfg)
     start = time.monotonic()
-    results = []
+    results: list[dict] = []
     run = written = None
     workspaces: dict = {}
     keep_root = out_dir / case["name"] / arm / str(index)
@@ -2478,11 +2637,18 @@ def run_once(spec: RunSpec) -> list[dict]:
                 )
         if readers:
             workspaces[readers[0]] = {**run, "rebase": lambda path: path}
-        resolved_effort = resolve_effort(cfg.effort, run["env"])
-        writer_cli_version = (
-            cli_version_from_events(written.get("writer_events") or [])
+        eval_ctx = _ReaderEvalContext(
+            spec=spec,
+            run=run,
+            written=written,
+            run_dir=run_dir,
+            keep_root=keep_root,
+            resolved_effort=resolve_effort(cfg.effort, run["env"]),
+            writer_cli_version=cli_version_from_events(
+                written.get("writer_events") or []
+            )
             if written
-            else None
+            else None,
         )
         for reader in readers:
             graded = {
@@ -2490,8 +2656,8 @@ def run_once(spec: RunSpec) -> list[dict]:
                 "arm": arm,
                 "reader": reader,
                 "index": index,
-                "effort": resolved_effort,
-                "cli_version": writer_cli_version
+                "effort": eval_ctx.resolved_effort,
+                "cli_version": eval_ctx.writer_cli_version
                 or cfg.cli_version
                 or CLI_VERSION_UNKNOWN,
                 "probes": {},
@@ -2499,68 +2665,7 @@ def run_once(spec: RunSpec) -> list[dict]:
                 "seed_hash": run["seed_hash"],
             }
             results.append(graded)
-            if written.get("excluded"):
-                mark_excluded(graded, written["excluded"], case, arm)
-                continue
-            space = workspaces[reader]
-            mine = dict(written)
-            if mine.get("handoff"):
-                mine["handoff"] = space["rebase"](mine["handoff"])
-            if mine.get("delivery") and space["repo"] != run["repo"]:
-                mine["delivery"] = mine["delivery"].replace(
-                    str(run_dir), str(space["repo"].parent)
-                )
-            read = read_stage(case, arm, Reading(reader, space, mine), cfg)
-            if graded["cli_version"] == CLI_VERSION_UNKNOWN:
-                reader_events = (
-                    (read.get("main") or {}).get("events") or read.get("events") or []
-                )
-                if found_version := cli_version_from_events(
-                    [*reader_events, *(read.get("followup_events") or [])]
-                ):
-                    graded["cli_version"] = found_version
-            graded["writer_tokens"] = written["writer_tokens"]
-            if main := read.get("main"):
-                graded["reader_tokens"] = main["tokens"]
-                graded["reader_m1"] = main["tokens"]["m1"]
-                graded["reader_whole_m1"] = main["whole_m1"]
-            if blocks := read_hook_blocks(read):
-                graded["hook_blocks"] = blocks
-            if read.get("excluded"):
-                mark_excluded(graded, read["excluded"], case, arm)
-                continue
-            try:
-                graded["probes"] = grade_run(
-                    _GradeTarget(
-                        case=case,
-                        arm=arm,
-                        reader=reader,
-                        run=space,
-                        written=mine,
-                        read=read,
-                    ),
-                    make_judge(cfg, cfg.root / "judge"),
-                )
-            except JudgeError as exc:
-                mark_excluded(
-                    graded,
-                    Exclusion(Source.JUDGE, exc.kind, str(exc)),
-                    case,
-                    arm,
-                )
-                continue
-            if written.get("hop_bytes"):
-                graded["hop_bytes"] = written["hop_bytes"]
-            graded["m1"] = written["writer_tokens"]["m1"] + graded["reader_m1"]
-            keep = keep_root / reader
-            keep.mkdir(parents=True, exist_ok=True)
-            (keep / "reader-events.jsonl").write_text(
-                "".join(json.dumps(e) + "\n" for e in read["main"]["printed"]),
-                encoding="utf-8",
-            )
-            (keep / "followup.txt").write_text(read["followup_text"], encoding="utf-8")
-            log = space["repo"].parent / RUN_GH_LOG
-            keep_regular(log, log.parent, keep / RUN_GH_LOG)
+            _evaluate_reader(eval_ctx, graded, workspaces.get(reader, {}))
         finished = True
     except RefusedError as exc:
         stopped = f"{UNFINISHED}: refused: {exc}"
@@ -2577,28 +2682,7 @@ def run_once(spec: RunSpec) -> list[dict]:
                     arm,
                 )
         if run is not None:
-            if run["keydir"].is_dir():
-                for transcript in run["keydir"].glob("*.jsonl"):
-                    keep_regular(transcript, run["keydir"], keep_root / transcript.name)
-            for produced in written_handoffs(run["repo"]):
-                if produced not in run["chain"]:
-                    keep_regular(produced, run["repo"], keep_root / produced.name)
-            if written and written.get("delivery"):
-                (keep_root / "delivery.txt").write_text(
-                    written["delivery"], encoding="utf-8"
-                )
-            threads = [
-                t
-                for space in workspaces.values()
-                for t in space.get("codex_threads", [])
-            ]
-            home = Path(run["env"].get("HOME", str(Path.home())))
-            move_codex_rollouts(
-                threads, home / ".codex" / "sessions", keep_root / "codex-rollouts"
-            )
-            shutil.rmtree(run["keydir"], ignore_errors=True)
-            cache = home / ".cache" / "claude-cli-nodejs" / run["keydir"].name
-            shutil.rmtree(cache, ignore_errors=True)
+            _archive_run_artifacts(run, written, workspaces, keep_root)
         (keep_root / "graded.json").write_text(
             json.dumps(results, indent=2, default=str) + "\n", encoding="utf-8"
         )
@@ -2671,6 +2755,43 @@ def load_cases(evals_dir: Path, names: list[str]) -> list[dict[str, Any]]:
     found = sorted(path.parent for path in evals_dir.glob("re-*/resume-eval.json"))
     cases = [resume_cases.load_case(path) for path in found]
     return [case for case in cases if not names or case["name"] in names]
+
+
+def _build_run_jobs(cases: list[dict], args: Any) -> list[Job]:
+    jobs: list[Job] = []
+    for case in cases:
+        for arm in args.arm:
+            readers = [
+                reader
+                for reader in args.reader
+                if reader in case["reader"]["readers"]
+                and not (reader == "codex" and arm == "compact")
+            ]
+            jobs += [
+                (case, arm, readers, index) for index in range(args.runs) if readers
+            ]
+    return jobs
+
+
+def _record_accepted_hooks(out_dir: Path, accepted_rows: list[dict[str, Any]]) -> None:
+    accepted_file = out_dir / WORKTREE_HOOKS_ACCEPTED
+    recorded = _read_rows(accepted_file) if accepted_file.is_file() else []
+    seen = [(row["plugin"], row["hooks"], row.get("pins")) for row in recorded]
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    unrecorded = [
+        row
+        for row in accepted_rows
+        if (row["plugin"], row["hooks"], row["pins"]) not in seen
+    ]
+    if unrecorded:
+        with accepted_file.open("a", encoding="utf-8") as handle:
+            for row in unrecorded:
+                handle.write(json.dumps({**row, "at": stamp}) + "\n")
+    for row in accepted_rows:
+        print(
+            f"accepted: {_accepted_risk(row['plugin'], row['hooks'], past=False)}",
+            flush=True,
+        )
 
 
 def cmd_run(args) -> int:
@@ -2748,18 +2869,7 @@ def cmd_run(args) -> int:
     if refused := refuse_unsubscribed(cfg, base, codex=codex):
         return refused
     cases = load_cases(Path(args.evals_dir), args.case)
-    jobs = []
-    for case in cases:
-        for arm in args.arm:
-            readers = [
-                reader
-                for reader in args.reader
-                if reader in case["reader"]["readers"]
-                and not (reader == "codex" and arm == "compact")
-            ]
-            jobs += [
-                (case, arm, readers, index) for index in range(args.runs) if readers
-            ]
+    jobs = _build_run_jobs(cases, args)
     if jobs and "claude" in programs:
         cfg.cli_version = probe_claude_version(programs["claude"])
     reads = sum(len(job[2]) for job in jobs)
@@ -2769,24 +2879,7 @@ def cmd_run(args) -> int:
     )
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
-    accepted_file = out_dir / WORKTREE_HOOKS_ACCEPTED
-    recorded = _read_rows(accepted_file) if accepted_file.is_file() else []
-    seen = [(row["plugin"], row["hooks"], row.get("pins")) for row in recorded]
-    stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    unrecorded = [
-        row
-        for row in accepted_rows
-        if (row["plugin"], row["hooks"], row["pins"]) not in seen
-    ]
-    if unrecorded:
-        with accepted_file.open("a", encoding="utf-8") as handle:
-            for row in unrecorded:
-                handle.write(json.dumps({**row, "at": stamp}) + "\n")
-    for row in accepted_rows:
-        print(
-            f"accepted: {_accepted_risk(row['plugin'], row['hooks'], past=False)}",
-            flush=True,
-        )
+    _record_accepted_hooks(out_dir, accepted_rows)
     try:
         return run_jobs(
             jobs,
@@ -2830,6 +2923,157 @@ class RunLimits:
     max_reruns: int = MAX_RERUNS
 
 
+@dataclass
+class _BatchState:
+    out_dir: Path
+    graded_file: Path
+    starts_file: Path
+    starts: Counter[tuple[str, str, int]]
+    seeds: dict[tuple[str, str], str]
+    max_reruns: int
+    limit_hit: bool = False
+    mismatch: bool = False
+    first_crash: BaseException | None = None
+    infrastructure: int = 0
+    capped: int = 0
+
+    def count_start(self, case: str, arm: str, index: int, by: int) -> None:
+        self.starts[case, arm, index] += by
+        row = {"case": case, "arm": arm, "index": index, "starts": by}
+        with self.starts_file.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(row) + "\n")
+
+
+def _run_key(row: dict[str, Any]) -> RunKey:
+    return row["case"], row["arm"], row["reader"], row["index"]
+
+
+def _graded_job_rows(out_dir: Path, job: Job) -> list[dict[str, Any]] | None:
+    path = out_dir / job[0]["name"] / job[1] / str(job[3]) / "graded.json"
+    try:
+        rows = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if rows and not any(row_cause(row) is Cause.INFRASTRUCTURE for row in rows):
+        return rows
+    return None
+
+
+def _prepare_batch_jobs(
+    jobs: list[Job], state: _BatchState, max_new: int | None
+) -> list[Job]:
+    recorded = _read_rows(state.graded_file) if state.graded_file.is_file() else []
+    last_recorded = {_run_key(row): row for row in recorded}
+    pending: list[Job] = []
+    unrecorded: list[dict[str, Any]] = []
+    for job in jobs:
+        rows = _graded_job_rows(state.out_dir, job)
+        if rows is None:
+            if state.starts[job[0]["name"], job[1], job[3]] > state.max_reruns:
+                state.capped += 1
+            else:
+                pending.append(job)
+        else:
+            unrecorded += [
+                row
+                for row in rows
+                if (last := last_recorded.get(_run_key(row))) is None
+                or row_cause(last) is Cause.INFRASTRUCTURE
+            ]
+    if unrecorded:
+        with state.graded_file.open("a", encoding="utf-8") as handle:
+            handle.write("".join(json.dumps(r, default=str) + "\n" for r in unrecorded))
+        print(
+            f"recorded {len(unrecorded)} rows graded before an interrupted batch",
+            flush=True,
+        )
+    for row in recorded + unrecorded:
+        if row.get("seed_hash"):
+            state.seeds.setdefault((row["case"], row["arm"]), row["seed_hash"])
+    if skipped := len(jobs) - len(pending) - state.capped:
+        print(
+            f"skipping {skipped} writer runs already graded without error", flush=True
+        )
+    if max_new is not None and len(pending) > max_new:
+        print(
+            f"budget: starting {max_new} of {len(pending)} pending writer runs",
+            flush=True,
+        )
+        pending = pending[:max_new]
+    return pending
+
+
+def _record_finished_rows(rows: list[dict[str, Any]], state: _BatchState) -> None:
+    with state.graded_file.open("a", encoding="utf-8") as handle:
+        handle.write("".join(json.dumps(r, default=str) + "\n" for r in rows))
+    for graded in rows:
+        print(
+            json.dumps(
+                {
+                    k: graded.get(k)
+                    for k in (
+                        "case",
+                        "arm",
+                        "reader",
+                        "index",
+                        "error",
+                        "nondelivery",
+                        "m1",
+                        "seconds",
+                    )
+                }
+            ),
+            flush=True,
+        )
+        state.limit_hit |= _usage_limited(graded)
+        first = state.seeds.setdefault(
+            (graded["case"], graded["arm"]), graded.get("seed_hash")
+        )
+        if graded.get("seed_hash") and first != graded["seed_hash"]:
+            state.mismatch = True
+            print(
+                f"seed mismatch: case {graded['case']} arm {graded['arm']} run {graded['index']} seeded {graded['seed_hash'][:12]}, an earlier run {str(first)[:12]}",
+                flush=True,
+            )
+    failed = [row for row in rows if row_cause(row) is Cause.INFRASTRUCTURE]
+    if failed:
+        key = failed[0]["case"], failed[0]["arm"], failed[0]["index"]
+        if any(map(_usage_limited, failed)):
+            state.count_start(*key, -1)
+        at_cap = state.starts[key] > state.max_reruns
+        state.capped += at_cap
+        state.infrastructure += not at_cap
+
+
+def _batch_exit_code(state: _BatchState, remaining: int) -> int:
+    if state.capped:
+        print(
+            f"{state.capped} run{'s' if state.capped != 1 else ''} not started again after {state.max_reruns} re-runs; raise --max-reruns to try again",
+            flush=True,
+        )
+    if state.first_crash:
+        raise state.first_crash
+    if state.limit_hit:
+        print(
+            f"usage limit hit: stopped with {remaining} writer runs not started; re-run the same command after the reset",
+            flush=True,
+        )
+        return 4
+    if state.mismatch:
+        print(
+            f"stopped: a seed differs between runs, so the batch is not comparable; {remaining} writer runs not started",
+            flush=True,
+        )
+        return 5
+    if state.infrastructure:
+        print(
+            f"{state.infrastructure} run{'s' if state.infrastructure != 1 else ''} excluded for infrastructure; re-run the same command to re-run them",
+            flush=True,
+        )
+        return 6
+    return 7 if state.capped else 0
+
+
 def run_jobs(
     jobs: list[Job],
     runner: Callable[..., list[dict[str, Any]]],
@@ -2850,162 +3094,35 @@ def run_jobs(
     from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
     limits = limits or RunLimits()
-    max_new, max_reruns = limits.max_new, limits.max_reruns
-
-    def graded_rows(job: Job) -> list[dict[str, Any]] | None:
-        path = out_dir / job[0]["name"] / job[1] / str(job[3]) / "graded.json"
-        try:
-            rows = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
-        if rows and not any(row_cause(row) is Cause.INFRASTRUCTURE for row in rows):
-            return rows
-        return None
-
-    def run_key(row: dict[str, Any]) -> RunKey:
-        return row["case"], row["arm"], row["reader"], row["index"]
-
-    graded_file = out_dir / "graded.jsonl"
-    recorded = _read_rows(graded_file) if graded_file.is_file() else []
-    last_recorded = {run_key(row): row for row in recorded}
-
-    def unrecorded_in_jsonl(row: dict[str, Any]) -> bool:
-        last = last_recorded.get(run_key(row))
-        return last is None or row_cause(last) is Cause.INFRASTRUCTURE
-
-    starts_file = out_dir / STARTS
-    starts = read_starts(out_dir)
-
-    def count_start(case: str, arm: str, index: int, by: int) -> None:
-        starts[case, arm, index] += by
-        row = {"case": case, "arm": arm, "index": index, "starts": by}
-        with starts_file.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(row) + "\n")
-
-    pending: list[Job] = []
-    unrecorded: list[dict[str, Any]] = []
-    capped = 0
-    for job in jobs:
-        rows = graded_rows(job)
-        if rows is None:
-            if starts[job[0]["name"], job[1], job[3]] > max_reruns:
-                capped += 1
-            else:
-                pending.append(job)
-        else:
-            unrecorded += filter(unrecorded_in_jsonl, rows)
-    if unrecorded:
-        with graded_file.open("a", encoding="utf-8") as handle:
-            handle.write("".join(json.dumps(r, default=str) + "\n" for r in unrecorded))
-        print(
-            f"recorded {len(unrecorded)} rows graded before an interrupted batch",
-            flush=True,
-        )
-
-    seeds: dict[tuple[str, str], str] = {}
-    for row in recorded + unrecorded:
-        if row.get("seed_hash"):
-            seeds.setdefault((row["case"], row["arm"]), row["seed_hash"])
-
-    if skipped := len(jobs) - len(pending) - capped:
-        print(
-            f"skipping {skipped} writer runs already graded without error", flush=True
-        )
-    if max_new is not None and len(pending) > max_new:
-        print(
-            f"budget: starting {max_new} of {len(pending)} pending writer runs",
-            flush=True,
-        )
-        pending = pending[:max_new]
-    limit_hit = mismatch = False
-    first_crash: BaseException | None = None
-    infrastructure = 0
+    state = _BatchState(
+        out_dir=out_dir,
+        graded_file=out_dir / "graded.jsonl",
+        starts_file=out_dir / STARTS,
+        starts=read_starts(out_dir),
+        seeds={},
+        max_reruns=limits.max_reruns,
+    )
+    pending = _prepare_batch_jobs(jobs, state, limits.max_new)
     with ThreadPoolExecutor(max_workers=workers) as pool, stopping_calls():
         running = set()
         while pending or running:
             while (
                 pending
-                and not (limit_hit or mismatch or first_crash)
+                and not (state.limit_hit or state.mismatch or state.first_crash)
                 and len(running) < workers
             ):
                 job = pending.pop(0)
-                count_start(job[0]["name"], job[1], job[3], 1)
+                state.count_start(job[0]["name"], job[1], job[3], 1)
                 running.add(pool.submit(runner, *job, out_dir))
             if not running:
                 break
             finished, running = wait(running, return_when=FIRST_COMPLETED)
             for future in finished:
                 if future.exception() is not None:
-                    first_crash = first_crash or future.exception()
+                    state.first_crash = state.first_crash or future.exception()
                     continue
-                rows = future.result()
-                with graded_file.open("a", encoding="utf-8") as handle:
-                    handle.write(
-                        "".join(json.dumps(r, default=str) + "\n" for r in rows)
-                    )
-                for graded in rows:
-                    print(
-                        json.dumps(
-                            {
-                                k: graded.get(k)
-                                for k in (
-                                    "case",
-                                    "arm",
-                                    "reader",
-                                    "index",
-                                    "error",
-                                    "nondelivery",
-                                    "m1",
-                                    "seconds",
-                                )
-                            }
-                        ),
-                        flush=True,
-                    )
-                    limit_hit |= _usage_limited(graded)
-                    first = seeds.setdefault(
-                        (graded["case"], graded["arm"]), graded.get("seed_hash")
-                    )
-                    if graded.get("seed_hash") and first != graded["seed_hash"]:
-                        mismatch = True
-                        print(
-                            f"seed mismatch: case {graded['case']} arm {graded['arm']} run {graded['index']} seeded {graded['seed_hash'][:12]}, an earlier run {str(first)[:12]}",
-                            flush=True,
-                        )
-                failed = [row for row in rows if row_cause(row) is Cause.INFRASTRUCTURE]
-                if failed:
-                    key = failed[0]["case"], failed[0]["arm"], failed[0]["index"]
-                    if any(map(_usage_limited, failed)):
-                        count_start(*key, -1)
-                    at_cap = starts[key] > max_reruns
-                    capped += at_cap
-                    infrastructure += not at_cap
-    if capped:
-        print(
-            f"{capped} run{'s' if capped != 1 else ''} not started again after {max_reruns} re-runs; raise --max-reruns to try again",
-            flush=True,
-        )
-    if first_crash:
-        raise first_crash
-    if limit_hit:
-        print(
-            f"usage limit hit: stopped with {len(pending)} writer runs not started; re-run the same command after the reset",
-            flush=True,
-        )
-        return 4
-    if mismatch:
-        print(
-            f"stopped: a seed differs between runs, so the batch is not comparable; {len(pending)} writer runs not started",
-            flush=True,
-        )
-        return 5
-    if infrastructure:
-        print(
-            f"{infrastructure} run{'s' if infrastructure != 1 else ''} excluded for infrastructure; re-run the same command to re-run them",
-            flush=True,
-        )
-        return 6
-    return 7 if capped else 0
+                _record_finished_rows(future.result(), state)
+    return _batch_exit_code(state, len(pending))
 
 
 Z95 = 1.959963984540054
@@ -3190,6 +3307,53 @@ class Comparison:
     other: LabeledCells
 
 
+def _check_token_changes(
+    lines: Lines,
+    pair: str,
+    compared: Comparison,
+    names: list[str],
+    token_margin: float | None,
+) -> None:
+    (_, b_cells), (o_label, o_cells) = compared.base, compared.other
+    for metric, read, margin in (
+        ("reader m1 to first action", Cell.reader_m1, None),
+        ("whole-run reader m1", Cell.whole_m1, token_margin),
+    ):
+        pairs = [
+            (b_val, o_val)
+            for n in names
+            if (b_val := read(b_cells[n])) is not None
+            and (o_val := read(o_cells[n])) is not None
+        ]
+        text, upper = _token_change(pairs)
+        lines.say(f"pair {pair}: {metric} change {text}")
+        if margin is not None and upper is not None and upper > margin + 1e-9:
+            lines.say(
+                f"token rise: {o_label}'s {metric} interval reaches {upper:+.1%} of baseline, above the margin {margin:.0%}",
+                fail=True,
+            )
+
+
+def _check_case_drops(
+    lines: Lines,
+    compared: Comparison,
+    scored: dict[str, tuple[float, float]],
+    threshold: float | None,
+) -> None:
+    (b_label, _), (o_label, _) = compared.base, compared.other
+    for name, (b, o) in scored.items():
+        if b - o >= DROP - 1e-9:
+            lines.say(
+                f"case drop: case {name} in {o_label} fell from {b:.2f} to {o:.2f}, a third or more",
+                fail=True,
+            )
+        if threshold is not None and b >= threshold > o:
+            lines.say(
+                f"pass-to-fail: case {name} passes in {b_label} ({b:.2f}) and fails in {o_label} ({o:.2f}) at T={threshold:.2f}",
+                fail=True,
+            )
+
+
 def _compare(lines: Lines, out: Path, compared: Comparison, specs, args):
     (b_label, b_cells), (o_label, o_cells) = compared.base, compared.other
     pair = f"{o_label} vs {b_label}"
@@ -3260,34 +3424,161 @@ def _compare(lines: Lines, out: Path, compared: Comparison, specs, args):
                 f"{rise}: {o_label}'s rate interval reaches {upper:+.3f}, above the margin {margin:.2f}",
                 fail=True,
             )
-    for metric, read, margin in (
-        ("reader m1 to first action", Cell.reader_m1, None),
-        ("whole-run reader m1", Cell.whole_m1, args.token_margin),
+    _check_token_changes(lines, pair, compared, names, args.token_margin)
+    _check_case_drops(lines, compared, scored, args.threshold)
+
+
+@dataclass(frozen=True)
+class _ReportComparisonContext:
+    groups: dict[str, Any]
+    cells: dict[str, dict[str, Cell]]
+    specs: dict[str, Any]
+
+
+def _check_report_seeds(lines: Lines, groups: dict[str, Any], names: list[str]) -> None:
+    seeds: dict[tuple, set] = {}
+    for group in groups.values():
+        for (case, _), row in group.last.items():
+            if row.get("seed_hash") and case in names:
+                seeds.setdefault((case, group.arm), set()).add(row["seed_hash"])
+    for (case, arm), found in sorted(seeds.items()):
+        if len(found) > 1:
+            lines.say(
+                f"seed mismatch: case {case} arm {arm} was seeded {len(found)} ways",
+                fail=True,
+            )
+
+
+def _check_report_efforts(
+    lines: Lines, graded_paths: list[str], names: list[str]
+) -> None:
+    file_rows: list[tuple[str, list[dict[str, Any]]]] = []
+    for number, path in enumerate(map(Path, graded_paths), 1):
+        deduped: dict[tuple[str, str, str, int], dict[str, Any]] = {}
+        for row in _read_rows(path):
+            if not names or row.get("case") in names:
+                deduped[(row["case"], row["arm"], row["reader"], row["index"])] = row
+        file_label = f"{path} (@{number})" if len(graded_paths) > 1 else str(path)
+        file_rows.append((file_label, list(deduped.values())))
+    for warning in effort_mismatch_warnings(file_rows):
+        lines.say(warning)
+
+
+def _check_report_starts(
+    lines: Lines, graded_paths: list[str], specs: dict[str, Any], subset: str | None
+) -> None:
+    for number, path in enumerate(map(Path, graded_paths), 1):
+        if not (path.parent / STARTS).is_file():
+            lines.say(
+                f"starts: no {STARTS} beside {path}, so no started run was checked"
+            )
+        recorded = {(r["case"], r["arm"], r["index"]) for r in _read_rows(path)}
+        suffix = f"@{number}" if len(graded_paths) > 1 else ""
+        for case, arm, index in sorted((+read_starts(path.parent)).keys() - recorded):
+            relation = (specs.get(case) or {}).get("task_relation")
+            if not subset or relation in (None, subset):
+                lines.say(
+                    f"left out: case {case} in {arm}{suffix}: run {index} was started and has no row",
+                    fail=True,
+                )
+
+
+def _build_group_cells(
+    lines: Lines, label: str, group: Any, names: list[str]
+) -> dict[str, Cell]:
+    runs_of = max(index for _, index in group.last) + 1
+    mine: dict[str, Cell] = {}
+    for name in names:
+        rows = {i: group.last.get((name, i)) for i in range(runs_of)}
+        if not any(rows.values()):
+            continue
+        for index, row in rows.items():
+            if row is None:
+                lines.say(
+                    f"left out: case {name} in {label}: run {index} has no row",
+                    fail=True,
+                )
+            elif row_cause(row) is Cause.INFRASTRUCTURE:
+                lines.say(
+                    f"left out: case {name} in {label}: run {index} excluded ({row['error']})",
+                    fail=True,
+                )
+        kept = tuple(
+            r for r in rows.values() if r and row_cause(r) is not Cause.INFRASTRUCTURE
+        )
+        mine[name] = Cell(label, group.arm, name, kept)
+    return mine
+
+
+def _summarize_group(
+    lines: Lines, out: Path, group: Any, mine: dict[str, Cell], threshold: float
+) -> None:
+    label = group.label
+    kept = [r for cell in mine.values() for r in cell.runs]
+    write_report(kept, out / f"{label}.json", label.replace(".", "-"))
+    means = {n: acc for n, c in mine.items() if (acc := c.accuracy()) is not None}
+    passing = sum(m >= threshold for m in means.values())
+    undelivered = sum(map(other_nondelivery, kept))
+    accuracy = _mean(means.values())
+    lines.say(
+        f"{label}: {len(kept)} kept, {group.excluded} excluded, {undelivered} non-delivery,"
+        f" {hook_counts(kept)};"
+        f" accuracy {'n/a' if accuracy is None else f'{accuracy:.2f}'} over {_count(len(means), 'case')};"
+        f" reader m1 {_tokens(_mean(v for c in mine.values() if (v := c.reader_m1()) is not None))};"
+        f" whole-run m1 {_tokens(_mean(v for c in mine.values() if (v := c.whole_m1()) is not None))};"
+        f" pass count {passing}/{len(means)} at T={threshold:.2f}"
+    )
+    for name, cell in mine.items():
+        score = means.get(name)
+        if score is None:
+            lines.say(f"  {name}: no run to score")
+            continue
+        lines.say(
+            f"  {name}: accuracy {score:.2f} over {_count(len(cell.scores()), 'delivered run')} of {len(cell.runs)};"
+            f" reader m1 {_tokens(cell.reader_m1())}; whole-run m1 {_tokens(cell.whole_m1())};"
+            f" {'pass' if score >= threshold else 'fail'} at T={threshold:.2f}"
+        )
+
+
+def _report_baseline_comparisons(
+    lines: Lines, out: Path, ctx: _ReportComparisonContext, args: Any
+) -> None:
+    for value, check in (
+        (args.threshold, "threshold: none given, so no pass-to-fail check ran"),
+        (
+            args.nondelivery_margin,
+            "nondelivery-margin: none given, so no non-delivery check ran",
+        ),
+        (
+            args.hook_margin,
+            "hook-margin: none given, so no hook-blocked check ran",
+        ),
+        (
+            args.token_margin,
+            "token-margin: none given, so no whole-run token check ran",
+        ),
     ):
-        pairs = [
-            (b_val, o_val)
-            for n in names
-            if (b_val := read(b_cells[n])) is not None
-            and (o_val := read(o_cells[n])) is not None
-        ]
-        text, upper = _token_change(pairs)
-        lines.say(f"pair {pair}: {metric} change {text}")
-        if margin is not None and upper is not None and upper > margin + 1e-9:
-            lines.say(
-                f"token rise: {o_label}'s {metric} interval reaches {upper:+.1%} of baseline, above the margin {margin:.0%}",
-                fail=True,
-            )
-    for name, (b, o) in scored.items():
-        if b - o >= DROP - 1e-9:
-            lines.say(
-                f"case drop: case {name} in {o_label} fell from {b:.2f} to {o:.2f}, a third or more",
-                fail=True,
-            )
-        if args.threshold is not None and b >= args.threshold > o:
-            lines.say(
-                f"pass-to-fail: case {name} passes in {b_label} ({b:.2f}) and fails in {o_label} ({o:.2f}) at T={args.threshold:.2f}",
-                fail=True,
-            )
+        if value is None:
+            lines.say(check)
+    base = ctx.groups[args.baseline]
+    others = [
+        g.label
+        for g in ctx.groups.values()
+        if g.reader == base.reader and g.label != base.label
+    ]
+    if not others:
+        lines.say(f"pair: no other {base.reader} group to compare with {base.label}")
+    for label in sorted(others):
+        _compare(
+            lines,
+            out,
+            Comparison(
+                base=LabeledCells(base.label, ctx.cells[base.label]),
+                other=LabeledCells(label, ctx.cells[label]),
+            ),
+            ctx.specs,
+            args,
+        )
 
 
 def cmd_report(args) -> int:
@@ -3333,133 +3624,21 @@ def cmd_report(args) -> int:
         names = [
             n for n in names if (specs.get(n) or {}).get("task_relation") == args.subset
         ]
-    seeds: dict[tuple, set] = {}
-    for group in groups.values():
-        for (case, _), row in group.last.items():
-            if row.get("seed_hash") and case in names:
-                seeds.setdefault((case, group.arm), set()).add(row["seed_hash"])
-    for (case, arm), found in sorted(seeds.items()):
-        if len(found) > 1:
-            lines.say(
-                f"seed mismatch: case {case} arm {arm} was seeded {len(found)} ways",
-                fail=True,
-            )
-    file_rows: list[tuple[str, list[dict[str, Any]]]] = []
-    for number, path in enumerate(map(Path, args.graded), 1):
-        deduped: dict[tuple[str, str, str, int], dict[str, Any]] = {}
-        for row in _read_rows(path):
-            if not names or row.get("case") in names:
-                deduped[(row["case"], row["arm"], row["reader"], row["index"])] = row
-        file_label = f"{path} (@{number})" if len(args.graded) > 1 else str(path)
-        file_rows.append((file_label, list(deduped.values())))
-    for warning in effort_mismatch_warnings(file_rows):
-        lines.say(warning)
-    for number, path in enumerate(map(Path, args.graded), 1):
-        if not (path.parent / STARTS).is_file():
-            lines.say(
-                f"starts: no {STARTS} beside {path}, so no started run was checked"
-            )
-        recorded = {(r["case"], r["arm"], r["index"]) for r in _read_rows(path)}
-        suffix = f"@{number}" if len(args.graded) > 1 else ""
-        for case, arm, index in sorted((+read_starts(path.parent)).keys() - recorded):
-            relation = (specs.get(case) or {}).get("task_relation")
-            if not args.subset or relation in (None, args.subset):
-                lines.say(
-                    f"left out: case {case} in {arm}{suffix}: run {index} was started and has no row",
-                    fail=True,
-                )
+    _check_report_seeds(lines, groups, names)
+    _check_report_efforts(lines, args.graded, names)
+    _check_report_starts(lines, args.graded, specs, args.subset)
     threshold = 1.0 if args.threshold is None else args.threshold
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     cells: dict[str, dict[str, Cell]] = {}
     for label, group in sorted(groups.items()):
-        runs_of = max(index for _, index in group.last) + 1
-        mine: dict[str, Cell] = {}
-        for name in names:
-            rows = {i: group.last.get((name, i)) for i in range(runs_of)}
-            if not any(rows.values()):
-                continue
-            for index, row in rows.items():
-                if row is None:
-                    lines.say(
-                        f"left out: case {name} in {label}: run {index} has no row",
-                        fail=True,
-                    )
-                elif row_cause(row) is Cause.INFRASTRUCTURE:
-                    lines.say(
-                        f"left out: case {name} in {label}: run {index} excluded ({row['error']})",
-                        fail=True,
-                    )
-            kept = tuple(
-                r
-                for r in rows.values()
-                if r and row_cause(r) is not Cause.INFRASTRUCTURE
-            )
-            mine[name] = Cell(label, group.arm, name, kept)
+        mine = _build_group_cells(lines, label, group, names)
         cells[label] = mine
-        kept = [r for cell in mine.values() for r in cell.runs]
-        write_report(kept, out / f"{label}.json", label.replace(".", "-"))
-        means = {n: acc for n, c in mine.items() if (acc := c.accuracy()) is not None}
-        passing = sum(m >= threshold for m in means.values())
-        undelivered = sum(map(other_nondelivery, kept))
-        accuracy = _mean(means.values())
-        lines.say(
-            f"{label}: {len(kept)} kept, {group.excluded} excluded, {undelivered} non-delivery,"
-            f" {hook_counts(kept)};"
-            f" accuracy {'n/a' if accuracy is None else f'{accuracy:.2f}'} over {_count(len(means), 'case')};"
-            f" reader m1 {_tokens(_mean(v for c in mine.values() if (v := c.reader_m1()) is not None))};"
-            f" whole-run m1 {_tokens(_mean(v for c in mine.values() if (v := c.whole_m1()) is not None))};"
-            f" pass count {passing}/{len(means)} at T={threshold:.2f}"
-        )
-        for name, cell in mine.items():
-            score = means.get(name)
-            if score is None:
-                lines.say(f"  {name}: no run to score")
-                continue
-            lines.say(
-                f"  {name}: accuracy {score:.2f} over {_count(len(cell.scores()), 'delivered run')} of {len(cell.runs)};"
-                f" reader m1 {_tokens(cell.reader_m1())}; whole-run m1 {_tokens(cell.whole_m1())};"
-                f" {'pass' if score >= threshold else 'fail'} at T={threshold:.2f}"
-            )
+        _summarize_group(lines, out, group, mine, threshold)
     if args.baseline:
-        for value, check in (
-            (args.threshold, "threshold: none given, so no pass-to-fail check ran"),
-            (
-                args.nondelivery_margin,
-                "nondelivery-margin: none given, so no non-delivery check ran",
-            ),
-            (
-                args.hook_margin,
-                "hook-margin: none given, so no hook-blocked check ran",
-            ),
-            (
-                args.token_margin,
-                "token-margin: none given, so no whole-run token check ran",
-            ),
-        ):
-            if value is None:
-                lines.say(check)
-        base = groups[args.baseline]
-        others = [
-            g.label
-            for g in groups.values()
-            if g.reader == base.reader and g.label != base.label
-        ]
-        if not others:
-            lines.say(
-                f"pair: no other {base.reader} group to compare with {base.label}"
-            )
-        for label in sorted(others):
-            _compare(
-                lines,
-                out,
-                Comparison(
-                    base=LabeledCells(base.label, cells[base.label]),
-                    other=LabeledCells(label, cells[label]),
-                ),
-                specs,
-                args,
-            )
+        _report_baseline_comparisons(
+            lines, out, _ReportComparisonContext(groups, cells, specs), args
+        )
     return 1 if lines.failed else 0
 
 
@@ -3653,6 +3832,92 @@ def _content_pin(root: Path, entry_declared: list) -> dict[str, Any]:
     }
 
 
+def _resolve_marketplace_entry(
+    name: str, marketplace: dict[str, Any], roots: list[Path]
+) -> tuple[dict[str, Any], list[Path]]:
+    location = marketplace.get("installLocation")
+    if not location:
+        return {}, roots
+    catalog = _json_at(Path(location) / ".claude-plugin" / "marketplace.json")
+    entry = next((e for e in catalog.get("plugins", []) if e.get("name") == name), {})
+    source = entry.get("source")
+    if not roots and isinstance(source, str):
+        base = Path(location)
+        if not source.startswith("./"):
+            base /= (catalog.get("metadata") or {}).get("pluginRoot") or "."
+        roots = [base / source]
+    return entry, roots
+
+
+def _inspect_installed_plugin(
+    key: str,
+    installed: dict[str, Any],
+    known: dict[str, Any],
+    unset: set[str],
+) -> tuple[list[str] | str | None, list[dict[str, Any]], list, dict[str, Any]]:
+    name, _, market = key.partition("@")
+    key_pins: list[dict[str, Any]] = []
+    entry: dict[str, Any] = {}
+    marketplace: dict[str, Any] = {}
+    try:
+        records = installed.get(key) or []
+        roots = list(
+            dict.fromkeys(
+                Path(r["installPath"]) for r in records if r.get("installPath")
+            )
+        )
+        key_pins = [_pin(root, records, {}) for root in roots]
+        marketplace = known.get(market) or {}
+        entry, roots = _resolve_marketplace_entry(name, marketplace, roots)
+        if not roots:
+            raise ValueError("no install record and no local marketplace source")
+        key_pins = [_pin(root, records, entry, marketplace) for root in roots]
+        manifests = [_json_at(r / ".claude-plugin" / "plugin.json", {}) for r in roots]
+        for pin, manifest in zip(key_pins, manifests, strict=True):
+            pin["manifest_version"] = manifest.get("version")
+        if key in unset and all(
+            entry.get("defaultEnabled", m.get("defaultEnabled", True)) is False
+            for m in manifests
+        ):
+            return None, [], [], {}
+        hooks: list[str] = []
+        for root, manifest in zip(roots, manifests, strict=True):
+            declared = _listed(manifest.get("hooks")) + _listed(entry.get("hooks"))
+            hooks += _worktree_hooks(root, declared)
+        return hooks, key_pins, _listed(entry.get("hooks")), marketplace
+    except READ_ERRORS as exc:
+        if not key_pins and marketplace:
+            key_pins = [_marketplace_pin(marketplace)]
+        return (
+            f"{type(exc).__name__}: {exc}",
+            key_pins,
+            _listed(entry.get("hooks")),
+            marketplace,
+        )
+
+
+def _merge_folder_plugins(
+    folders: list[tuple[Path, str]],
+    enabled: dict[str, Any],
+    result: PluginHooks,
+    pins: PluginPins,
+) -> None:
+    for root, market in folders:
+        key, hooks, manifest = _folder_plugin(root, market)
+        if market == "skills-dir" and not enabled.get(
+            key, manifest.get("defaultEnabled", True)
+        ):
+            continue
+        pins.setdefault(key, []).append(
+            _pin(root, [], {}) | {"manifest_version": manifest.get("version")}
+        )
+        before = result.get(key, [])
+        if isinstance(before, str) or isinstance(hooks, str):
+            result[key] = before if isinstance(before, str) else hooks
+        else:
+            result[key] = [*before, *hooks]
+
+
 def plugin_worktree_hooks(
     enabled: dict[str, Any],
     copies: list[str],
@@ -3692,59 +3957,17 @@ def plugin_worktree_hooks(
     entry_hooks: dict[str, list] = {}
     markets: dict[str, Any] = {}
     for key in sorted(keys | unset):
-        name, _, market = key.partition("@")
+        _, _, market = key.partition("@")
         if market in ("builtin", "skills-dir", "inline"):
             continue
-        key_pins: list[dict[str, Any]] = []
-        entry: dict = {}
-        marketplace: dict = {}
-        try:
-            records = installed.get(key) or []
-            roots = list(
-                dict.fromkeys(
-                    Path(r["installPath"]) for r in records if r.get("installPath")
-                )
-            )
-            key_pins = [_pin(root, records, {}) for root in roots]
-            marketplace = known.get(market) or {}
-            location = marketplace.get("installLocation")
-            if location:
-                catalog = _json_at(
-                    Path(location) / ".claude-plugin" / "marketplace.json"
-                )
-                entry = next(
-                    (e for e in catalog.get("plugins", []) if e.get("name") == name), {}
-                )
-                source = entry.get("source")
-                if not roots and isinstance(source, str):
-                    base = Path(location)
-                    if not source.startswith("./"):
-                        base /= (catalog.get("metadata") or {}).get("pluginRoot") or "."
-                    roots = [base / source]
-            if not roots:
-                raise ValueError("no install record and no local marketplace source")
-            key_pins = [_pin(root, records, entry, marketplace) for root in roots]
-            manifests = [
-                _json_at(r / ".claude-plugin" / "plugin.json", {}) for r in roots
-            ]
-            for pin, manifest in zip(key_pins, manifests, strict=True):
-                pin["manifest_version"] = manifest.get("version")
-            if key in unset and all(
-                entry.get("defaultEnabled", m.get("defaultEnabled", True)) is False
-                for m in manifests
-            ):
-                continue
-            hooks = []
-            for root, manifest in zip(roots, manifests, strict=True):
-                declared = _listed(manifest.get("hooks")) + _listed(entry.get("hooks"))
-                hooks += _worktree_hooks(root, declared)
-            result[key] = hooks
-        except READ_ERRORS as exc:
-            result[key] = f"{type(exc).__name__}: {exc}"
-            if not key_pins and marketplace:
-                key_pins = [_marketplace_pin(marketplace)]
+        hooks_val, key_pins, declared_entry, marketplace = _inspect_installed_plugin(
+            key, installed, known, unset
+        )
+        if hooks_val is None:
+            continue
+        result[key] = hooks_val
         pins[key] = key_pins
-        entry_hooks[key] = _listed(entry.get("hooks"))
+        entry_hooks[key] = declared_entry
         if marketplace:
             markets[key] = marketplace
     skills = [config / "skills", *([project / ".claude" / "skills"] if project else [])]
@@ -3754,20 +3977,7 @@ def plugin_worktree_hooks(
         for each in skills
         for p in sorted(each.glob("*/.claude-plugin/plugin.json"))
     ]
-    for root, market in folders:
-        key, hooks, manifest = _folder_plugin(root, market)
-        if market == "skills-dir" and not enabled.get(
-            key, manifest.get("defaultEnabled", True)
-        ):
-            continue
-        pins.setdefault(key, []).append(
-            _pin(root, [], {}) | {"manifest_version": manifest.get("version")}
-        )
-        before = result.get(key, [])
-        if isinstance(before, str) or isinstance(hooks, str):
-            result[key] = before if isinstance(before, str) else hooks
-        else:
-            result[key] = [*before, *hooks]
+    _merge_folder_plugins(folders, enabled, result, pins)
     for key, hooks in result.items():
         if isinstance(hooks, str):
             market_pin = _marketplace_pin(markets[key]) if key in markets else {}

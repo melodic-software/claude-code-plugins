@@ -771,6 +771,108 @@ class HopAssessmentInput:
     projects_root: Path
 
 
+def _record_skill_evidence(
+    row: HopRow, transcript: Transcript, new_file: Path | None
+) -> None:
+    evidence = skill_evidence(transcript.records)
+    usage = evidence.usage
+    if usage:
+        row.input_tokens = str(usage.get("input_tokens", ""))
+        row.context_tokens = str(
+            int(usage.get("input_tokens") or 0)
+            + int(usage.get("cache_creation_input_tokens") or 0)
+            + int(usage.get("cache_read_input_tokens") or 0)
+        )
+
+    if evidence.skill_index is None:
+        row.reasons.append("no Skill tool_use naming " + SKILL_NAME)
+    elif (
+        evidence.touch_index is not None and evidence.touch_index < evidence.skill_index
+    ):
+        row.reasons.append(
+            f"{evidence.touch_name} touched handoffs/ at record {_record_of(evidence.touch_index)}"
+            f" before the Skill call at {_record_of(evidence.skill_index)}: {evidence.touch_command}"
+        )
+    elif (
+        new_file is not None
+        and evidence.skill_timestamp is not None
+        and created_at(new_file) + DISK_ORDER_GRACE_SECONDS < evidence.skill_timestamp
+    ):
+        row.reasons.append("the handoff file predates the Skill call on disk")
+    else:
+        row.checks["skill_order"] = "PASS"
+
+    if evidence.note_index is not None and (
+        evidence.skill_index is None or evidence.note_index < evidence.skill_index
+    ):
+        row.reasons.append(
+            f"note: shell read of handoffs/ at record {_record_of(evidence.note_index)}"
+            f" before Skill at {_record_of(evidence.skill_index)}"
+        )
+
+
+def _check_handoff_validation(row: HopRow, new_file: Path, projects_root: Path) -> None:
+    validated = run_save_point(
+        [
+            "validate",
+            str(new_file),
+            "--projects-root",
+            str(projects_root),
+            "--strict-transcript",
+        ]
+    )
+    if validated.returncode == 0:
+        row.checks["validate"] = "PASS"
+        return
+    fallback = validated.stderr.strip().splitlines()
+    first = next(
+        (line for line in validated.stdout.splitlines() if line.startswith("FAIL:")),
+        fallback[0] if fallback else "validate failed",
+    )
+    row.reasons.append(f"validate exit {validated.returncode}: {first}")
+
+
+def _check_rails_and_emit(
+    row: HopRow,
+    result: dict[str, Any],
+    transcript: Transcript,
+    new_file: Path,
+) -> str | None:
+    result_text = str(result.get("result") or "")
+    result_rails = rail_lines(result_text)
+    if len(result_rails) == 2:
+        row.checks["result_rails"] = "PASS"
+    else:
+        row.reasons.append(f"result text holds {len(result_rails)} rail lines (want 2)")
+
+    transcript_text = final_assistant_text(transcript.records)
+    transcript_rails = rail_lines(transcript_text)
+    if len(transcript_rails) == 2:
+        row.checks["transcript_rails"] = "PASS"
+    else:
+        row.reasons.append(
+            f"final assistant text holds {len(transcript_rails)} rail lines (want 2)"
+        )
+
+    emitted = run_save_point(["emit", str(new_file)])
+    emitted_between = between_rails(emitted.stdout) if emitted.returncode == 0 else None
+    if emitted_between is None:
+        row.reasons.append(f"emit exit {emitted.returncode} produced no rails block")
+        return None
+    mismatches = []
+    if between_rails(result_text) != emitted_between:
+        mismatches.append("result")
+    if between_rails(transcript_text) != emitted_between:
+        mismatches.append("transcript")
+    if mismatches:
+        row.reasons.append(
+            "between-rails bytes differ from emit: " + ", ".join(mismatches)
+        )
+    else:
+        row.checks["between_rails_match"] = "PASS"
+    return emitted_between
+
+
 def assess_hop(context: HopAssessmentInput) -> tuple[HopRow, str | None]:
     run = context.run
     hop = context.hop
@@ -823,67 +925,12 @@ def assess_hop(context: HopAssessmentInput) -> tuple[HopRow, str | None]:
     if not transcript.found:
         row.reasons.append("no transcript for the session id")
 
-    evidence = skill_evidence(transcript.records)
-    usage = evidence.usage
-    if usage:
-        row.input_tokens = str(usage.get("input_tokens", ""))
-        row.context_tokens = str(
-            int(usage.get("input_tokens") or 0)
-            + int(usage.get("cache_creation_input_tokens") or 0)
-            + int(usage.get("cache_read_input_tokens") or 0)
-        )
-
-    if evidence.skill_index is None:
-        row.reasons.append("no Skill tool_use naming " + SKILL_NAME)
-    elif (
-        evidence.touch_index is not None and evidence.touch_index < evidence.skill_index
-    ):
-        row.reasons.append(
-            f"{evidence.touch_name} touched handoffs/ at record {_record_of(evidence.touch_index)}"
-            f" before the Skill call at {_record_of(evidence.skill_index)}: {evidence.touch_command}"
-        )
-    elif (
-        new_file is not None
-        and evidence.skill_timestamp is not None
-        and created_at(new_file) + DISK_ORDER_GRACE_SECONDS < evidence.skill_timestamp
-    ):
-        row.reasons.append("the handoff file predates the Skill call on disk")
-    else:
-        row.checks["skill_order"] = "PASS"
-
-    if evidence.note_index is not None and (
-        evidence.skill_index is None or evidence.note_index < evidence.skill_index
-    ):
-        row.reasons.append(
-            f"note: shell read of handoffs/ at record {_record_of(evidence.note_index)}"
-            f" before Skill at {_record_of(evidence.skill_index)}"
-        )
+    _record_skill_evidence(row, transcript, new_file)
 
     if new_file is None:
         return row, None
 
-    validated = run_save_point(
-        [
-            "validate",
-            str(new_file),
-            "--projects-root",
-            str(projects_root),
-            "--strict-transcript",
-        ]
-    )
-    if validated.returncode == 0:
-        row.checks["validate"] = "PASS"
-    else:
-        fallback = validated.stderr.strip().splitlines()
-        first = next(
-            (
-                line
-                for line in validated.stdout.splitlines()
-                if line.startswith("FAIL:")
-            ),
-            fallback[0] if fallback else "validate failed",
-        )
-        row.reasons.append(f"validate exit {validated.returncode}: {first}")
+    _check_handoff_validation(row, new_file, projects_root)
 
     file_sid = frontmatter_value(new_file, "session_id")
     json_sid = str(result.get("session_id", ""))
@@ -894,39 +941,7 @@ def assess_hop(context: HopAssessmentInput) -> tuple[HopRow, str | None]:
             f"session id mismatch: file {file_sid}, flag {session_id}, json {json_sid}"
         )
 
-    result_text = str(result.get("result") or "")
-    result_rails = rail_lines(result_text)
-    if len(result_rails) == 2:
-        row.checks["result_rails"] = "PASS"
-    else:
-        row.reasons.append(f"result text holds {len(result_rails)} rail lines (want 2)")
-
-    transcript_text = final_assistant_text(transcript.records)
-    transcript_rails = rail_lines(transcript_text)
-    if len(transcript_rails) == 2:
-        row.checks["transcript_rails"] = "PASS"
-    else:
-        row.reasons.append(
-            f"final assistant text holds {len(transcript_rails)} rail lines (want 2)"
-        )
-
-    emitted = run_save_point(["emit", str(new_file)])
-    emitted_between = between_rails(emitted.stdout) if emitted.returncode == 0 else None
-    if emitted_between is None:
-        row.reasons.append(f"emit exit {emitted.returncode} produced no rails block")
-    else:
-        mismatches = []
-        if between_rails(result_text) != emitted_between:
-            mismatches.append("result")
-        if between_rails(transcript_text) != emitted_between:
-            mismatches.append("transcript")
-        if mismatches:
-            row.reasons.append(
-                "between-rails bytes differ from emit: " + ", ".join(mismatches)
-            )
-        else:
-            row.checks["between_rails_match"] = "PASS"
-
+    emitted_between = _check_rails_and_emit(row, result, transcript, new_file)
     return row, emitted_between
 
 
@@ -1307,7 +1322,14 @@ def execute_chain(
                     )
                     rows.extend(
                         _skipped_rows(
-                            run, hop - 1, sessions_per_run, model, reason, effort=effort
+                            _SkippedRowsSpec(
+                                run=run,
+                                after_hop=hop - 1,
+                                sessions=sessions_per_run,
+                                model=model,
+                                reason=reason,
+                                effort=effort,
+                            )
                         )
                     )
                     break
@@ -1382,25 +1404,29 @@ def execute_chain(
                 if tampered:
                     rows.extend(
                         _skipped_rows(
-                            run,
-                            hop,
-                            sessions_per_run,
-                            model,
-                            "the plugin tree changed; the run stopped",
-                            effort=row.effort,
-                            cli_version=row.cli_version,
+                            _SkippedRowsSpec(
+                                run=run,
+                                after_hop=hop,
+                                sessions=sessions_per_run,
+                                model=model,
+                                reason="the plugin tree changed; the run stopped",
+                                effort=row.effort,
+                                cli_version=row.cli_version,
+                            )
                         )
                     )
                     break
                 if rails_text is None:
                     rows.extend(
                         _skipped_rows(
-                            run,
-                            hop,
-                            sessions_per_run,
-                            model,
-                            effort=row.effort,
-                            cli_version=row.cli_version,
+                            _SkippedRowsSpec(
+                                run=run,
+                                after_hop=hop,
+                                sessions=sessions_per_run,
+                                model=model,
+                                effort=row.effort,
+                                cli_version=row.cli_version,
+                            )
                         )
                     )
                     break
@@ -1444,30 +1470,33 @@ def _keep_failed_transcript(
     shutil.copy2(hits[0], keep / f"run{run}-hop{hop}-{session_id}.jsonl")
 
 
-def _skipped_rows(
-    run: int,
-    after_hop: int,
-    sessions: int,
-    model: str,
-    reason: str = "",
-    *,
-    effort: str = EFFORT_UNSET,
-    cli_version: str = CLI_VERSION_UNKNOWN,
-) -> list[HopRow]:
+@dataclass(frozen=True)
+class _SkippedRowsSpec:
+    run: int
+    after_hop: int
+    sessions: int
+    model: str
+    reason: str = ""
+    effort: str = EFFORT_UNSET
+    cli_version: str = CLI_VERSION_UNKNOWN
+
+
+def _skipped_rows(spec: _SkippedRowsSpec) -> list[HopRow]:
     rows = []
-    for hop in range(after_hop + 1, sessions + 1):
+    for hop in range(spec.after_hop + 1, spec.sessions + 1):
         row = HopRow(
-            run=run,
+            run=spec.run,
             hop=hop,
             session_id="",
-            model=model,
-            effort=effort,
-            cli_version=cli_version,
+            model=spec.model,
+            effort=spec.effort,
+            cli_version=spec.cli_version,
             subtype="not_run",
         )
         row.checks = dict.fromkeys(CHECKS, "FAIL")
         row.reasons.append(
-            reason or f"hop {after_hop} produced no rails text; the chain stopped"
+            spec.reason
+            or f"hop {spec.after_hop} produced no rails text; the chain stopped"
         )
         rows.append(row)
     return rows
@@ -1827,151 +1856,201 @@ def _write_jsonl(path: Path, records: list[dict]) -> None:
             fh.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
-def make_fake_runner(defects: dict[int, set[str]]):
-    def run(call: HopCall) -> dict:
-        flags = defects.get(call.hop, set())
-        if "plant_mcp_json" in flags:
-            (call.fixture / ".mcp.json").write_text("{}\n", encoding="utf-8")
-        if "tamper_plugin" in flags and call.plugin_dir is not None:
-            (call.plugin_dir / "planted.md").write_text("x\n", encoding="utf-8")
-        transcript = call.projects_root / "fake" / f"{call.session_id}.jsonl"
-        now = datetime.now(timezone.utc)
-
-        if "budget_exhausted" in flags:
-            _write_jsonl(
-                transcript,
-                [_record(call.session_id, now, [{"type": "text", "text": "starting"}])],
-            )
-            return {
-                "type": "result",
-                "subtype": "error_max_budget_usd",
-                "is_error": True,
-                "result": "",
-                "session_id": call.session_id,
-                "num_turns": 6,
-                "total_cost_usd": 3.0,
-            }
-
-        memory = call.fixture / ".work"
-        handoff_dir = memory / "handoffs"
-        previous = sorted(handoff_dir.glob(HANDOFF_GLOB))
-
-        prelude: list[dict] = []
-
-        def step(*blocks: dict) -> None:
-            prelude.append(_record(call.session_id, now, list(blocks)))
-
-        def write_block(block_id: str, name: str) -> dict:
-            write = {
-                "file_path": (handoff_dir / name).as_posix(),
-                "content": "free-hand",
-            }
-            return _tool_use(block_id, "Write", write)
-
-        def skill_block(block_id: str) -> dict:
-            return _tool_use(
-                block_id, "Skill", {"skill": SKILL_NAME, "args": f"file hop{call.hop}"}
-            )
-
-        step({"type": "text", "text": "doing step 1"})
-        if previous:
-            step(
-                _tool_use(
-                    "toolu_read_pred", "Read", {"file_path": previous[-1].as_posix()}
-                )
-            )
-        handoffs = handoff_dir.as_posix()
-        for probe, (tool_name, tool_input) in SHELL_PROBES.items():
-            if probe in flags:
-                filled = {k: v.format(handoffs=handoffs) for k, v in tool_input.items()}
-                step(_tool_use(f"toolu_{probe}", tool_name, filled))
-        if "write_before_skill" in flags:
-            step(write_block("toolu_early", "early.md"))
-        if "write_and_skill_in_one_record" in flags:
-            step(
-                write_block("toolu_same_record_write", "same-record.md"),
-                skill_block("toolu_same_record_skill"),
-            )
-        if "foreign_skill_naming_ours_in_args" in flags:
-            step(
-                _tool_use(
-                    "toolu_foreign_skill",
-                    "Skill",
-                    {"skill": "other:skill", "args": SKILL_NAME},
-                )
-            )
-        elif "no_skill" not in flags:
-            step(skill_block("toolu_skill"))
-        _write_jsonl(transcript, prelude)
-
-        args = [
-            "new",
-            "--topic",
-            "dry-run",
-            "--memory-dir",
-            str(memory),
-            "--repo-root",
-            str(call.fixture),
-            "--projects-root",
-            str(call.projects_root),
-            "--session-id",
-            call.session_id,
-            "--now",
-            (now + timedelta(minutes=call.hop)).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        ]
-        args += ["--previous", str(previous[-1])] if previous else ["--no-previous"]
-        made = run_save_point(args)
-        if made.returncode != 0:
-            raise SystemExit(
-                f"dry-run: `new` failed at hop {call.hop}: {made.stdout}{made.stderr}"
-            )
-        path = Path(made.stdout.strip())
-        fill_skeleton(path, call.hop, FillerSize())
-
-        emitted = run_save_point(["emit", str(path)])
-        if emitted.returncode != 0:
-            raise SystemExit(
-                f"dry-run: `emit` failed at hop {call.hop}: {emitted.stdout}{emitted.stderr}"
-            )
-        resume = emitted.stdout.rstrip("\n")
-
-        after = datetime.now(timezone.utc) + timedelta(seconds=1)
-        records = prelude + [
+def _fake_prelude(
+    call: HopCall, now: datetime, flags: set[str], previous: list[Path]
+) -> list[dict]:
+    handoff_dir = call.fixture / ".work" / "handoffs"
+    prelude: list[dict] = [
+        _record(call.session_id, now, [{"type": "text", "text": "doing step 1"}])
+    ]
+    if previous:
+        prelude.append(
             _record(
                 call.session_id,
-                after,
+                now,
                 [
                     _tool_use(
-                        "toolu_write",
-                        "Write",
-                        {
-                            "file_path": path.as_posix(),
-                            "content": "handoffs/ save-point",
-                        },
+                        "toolu_read_pred",
+                        "Read",
+                        {"file_path": previous[-1].as_posix()},
                     )
                 ],
-            ),
-            _record(call.session_id, after, [{"type": "text", "text": resume}]),
-        ]
-        _write_jsonl(transcript, records)
+            )
+        )
+    handoffs = handoff_dir.as_posix()
+    for probe, (tool_name, tool_input) in SHELL_PROBES.items():
+        if probe in flags:
+            filled = {k: v.format(handoffs=handoffs) for k, v in tool_input.items()}
+            prelude.append(
+                _record(
+                    call.session_id,
+                    now,
+                    [_tool_use(f"toolu_{probe}", tool_name, filled)],
+                )
+            )
+    if "write_before_skill" in flags:
+        early = {
+            "file_path": (handoff_dir / "early.md").as_posix(),
+            "content": "free-hand",
+        }
+        prelude.append(
+            _record(call.session_id, now, [_tool_use("toolu_early", "Write", early)])
+        )
+    if "write_and_skill_in_one_record" in flags:
+        same = {
+            "file_path": (handoff_dir / "same-record.md").as_posix(),
+            "content": "free-hand",
+        }
+        prelude.append(
+            _record(
+                call.session_id,
+                now,
+                [
+                    _tool_use("toolu_same_record_write", "Write", same),
+                    _tool_use(
+                        "toolu_same_record_skill",
+                        "Skill",
+                        {"skill": SKILL_NAME, "args": f"file hop{call.hop}"},
+                    ),
+                ],
+            )
+        )
+    if "foreign_skill_naming_ours_in_args" in flags:
+        prelude.append(
+            _record(
+                call.session_id,
+                now,
+                [
+                    _tool_use(
+                        "toolu_foreign_skill",
+                        "Skill",
+                        {"skill": "other:skill", "args": SKILL_NAME},
+                    )
+                ],
+            )
+        )
+    elif "no_skill" not in flags:
+        prelude.append(
+            _record(
+                call.session_id,
+                now,
+                [
+                    _tool_use(
+                        "toolu_skill",
+                        "Skill",
+                        {"skill": SKILL_NAME, "args": f"file hop{call.hop}"},
+                    )
+                ],
+            )
+        )
+    return prelude
 
-        result_text = resume
-        if "one_rail" in flags:
-            result_text = result_text.replace("─" * 58, "", 1)
-        if "three_rails" in flags:
-            result_text = result_text + "\n" + "─" * 58
-        if "crlf" in flags:
-            result_text = result_text.replace("\n", "\r\n")
-        session_id = str(uuid.uuid4()) if "sid_mismatch" in flags else call.session_id
+
+def _fake_result_text(resume: str, flags: set[str]) -> str:
+    result_text = resume
+    if "one_rail" in flags:
+        result_text = result_text.replace("─" * 58, "", 1)
+    if "three_rails" in flags:
+        result_text = result_text + "\n" + "─" * 58
+    if "crlf" in flags:
+        result_text = result_text.replace("\n", "\r\n")
+    return result_text
+
+
+def _run_fake_hop(call: HopCall, flags: set[str]) -> dict:
+    if "plant_mcp_json" in flags:
+        (call.fixture / ".mcp.json").write_text("{}\n", encoding="utf-8")
+    if "tamper_plugin" in flags and call.plugin_dir is not None:
+        (call.plugin_dir / "planted.md").write_text("x\n", encoding="utf-8")
+    transcript = call.projects_root / "fake" / f"{call.session_id}.jsonl"
+    now = datetime.now(timezone.utc)
+
+    if "budget_exhausted" in flags:
+        _write_jsonl(
+            transcript,
+            [_record(call.session_id, now, [{"type": "text", "text": "starting"}])],
+        )
         return {
             "type": "result",
-            "subtype": "error_max_turns" if "turn_limit" in flags else "success",
-            "is_error": False,
-            "result": result_text,
-            "session_id": session_id,
-            "num_turns": 12,
-            "total_cost_usd": 0.42,
+            "subtype": "error_max_budget_usd",
+            "is_error": True,
+            "result": "",
+            "session_id": call.session_id,
+            "num_turns": 6,
+            "total_cost_usd": 3.0,
         }
+
+    memory = call.fixture / ".work"
+    previous = sorted((memory / "handoffs").glob(HANDOFF_GLOB))
+    prelude = _fake_prelude(call, now, flags, previous)
+    _write_jsonl(transcript, prelude)
+
+    args = [
+        "new",
+        "--topic",
+        "dry-run",
+        "--memory-dir",
+        str(memory),
+        "--repo-root",
+        str(call.fixture),
+        "--projects-root",
+        str(call.projects_root),
+        "--session-id",
+        call.session_id,
+        "--now",
+        (now + timedelta(minutes=call.hop)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    ]
+    args += ["--previous", str(previous[-1])] if previous else ["--no-previous"]
+    made = run_save_point(args)
+    if made.returncode != 0:
+        raise SystemExit(
+            f"dry-run: `new` failed at hop {call.hop}: {made.stdout}{made.stderr}"
+        )
+    path = Path(made.stdout.strip())
+    fill_skeleton(path, call.hop, FillerSize())
+
+    emitted = run_save_point(["emit", str(path)])
+    if emitted.returncode != 0:
+        raise SystemExit(
+            f"dry-run: `emit` failed at hop {call.hop}: {emitted.stdout}{emitted.stderr}"
+        )
+    resume = emitted.stdout.rstrip("\n")
+
+    after = datetime.now(timezone.utc) + timedelta(seconds=1)
+    records = prelude + [
+        _record(
+            call.session_id,
+            after,
+            [
+                _tool_use(
+                    "toolu_write",
+                    "Write",
+                    {
+                        "file_path": path.as_posix(),
+                        "content": "handoffs/ save-point",
+                    },
+                )
+            ],
+        ),
+        _record(call.session_id, after, [{"type": "text", "text": resume}]),
+    ]
+    _write_jsonl(transcript, records)
+
+    session_id = str(uuid.uuid4()) if "sid_mismatch" in flags else call.session_id
+    return {
+        "type": "result",
+        "subtype": "error_max_turns" if "turn_limit" in flags else "success",
+        "is_error": False,
+        "result": _fake_result_text(resume, flags),
+        "session_id": session_id,
+        "num_turns": 12,
+        "total_cost_usd": 0.42,
+    }
+
+
+def make_fake_runner(defects: dict[int, set[str]]):
+    def run(call: HopCall) -> dict:
+        return _run_fake_hop(call, defects.get(call.hop, set()))
 
     return run
 
@@ -2229,6 +2308,31 @@ def _cleanup_problem(
     return ""
 
 
+def _verify_case_expectation(
+    case: Case, outcome: ChainOutcome, expected_rows: int
+) -> str:
+    row = outcome.rows[case.expect_row]
+    if case.expect_pass:
+        if not all(r.passed for r in outcome.rows):
+            bad = next(r for r in outcome.rows if not r.passed)
+            return f"hop {bad.hop} failed: {'; '.join(bad.reasons)}"
+        kept = sorted(outcome.kept_dir.glob(HANDOFF_GLOB))
+        if len(kept) != expected_rows:
+            return f"{len(kept)} handoff files kept, expected {expected_rows}"
+        if case.expect_reason and not any(case.expect_reason in r for r in row.reasons):
+            return (
+                f"note {case.expect_reason!r} absent from a passing row: {row.reasons}"
+            )
+        return ""
+    if row.passed:
+        return "row passed but the case injects a defect"
+    if case.expect_check and row.checks.get(case.expect_check) != "FAIL":
+        return f"check {case.expect_check} is {row.checks.get(case.expect_check)}, expected FAIL"
+    if case.expect_reason and not any(case.expect_reason in r for r in row.reasons):
+        return f"reason {case.expect_reason!r} absent from {row.reasons}"
+    return ""
+
+
 def _run_case(base: argparse.Namespace, case: Case) -> tuple[bool, str]:
     work_dir = Path(tempfile.mkdtemp(prefix=f"hop-chain-dry-{case.name}-"))
     projects_root = work_dir / "projects"
@@ -2248,36 +2352,8 @@ def _run_case(base: argparse.Namespace, case: Case) -> tuple[bool, str]:
         tsv = outcome.tsv_path.read_text(encoding="utf-8").splitlines()
         if len(tsv) != expected_rows + 1:
             return False, f"TSV has {len(tsv)} lines, expected {expected_rows + 1}"
-        row = outcome.rows[case.expect_row]
-        if case.expect_pass:
-            if not all(r.passed for r in outcome.rows):
-                bad = next(r for r in outcome.rows if not r.passed)
-                return False, f"hop {bad.hop} failed: {'; '.join(bad.reasons)}"
-            kept = sorted(outcome.kept_dir.glob(HANDOFF_GLOB))
-            if len(kept) != expected_rows:
-                return (
-                    False,
-                    f"{len(kept)} handoff files kept, expected {expected_rows}",
-                )
-            if case.expect_reason and not any(
-                case.expect_reason in r for r in row.reasons
-            ):
-                return (
-                    False,
-                    f"note {case.expect_reason!r} absent from a passing row: {row.reasons}",
-                )
-        else:
-            if row.passed:
-                return False, "row passed but the case injects a defect"
-            if case.expect_check and row.checks.get(case.expect_check) != "FAIL":
-                return (
-                    False,
-                    f"check {case.expect_check} is {row.checks.get(case.expect_check)}, expected FAIL",
-                )
-            if case.expect_reason and not any(
-                case.expect_reason in r for r in row.reasons
-            ):
-                return False, f"reason {case.expect_reason!r} absent from {row.reasons}"
+        if problem := _verify_case_expectation(case, outcome, expected_rows):
+            return False, problem
         want_copies = sum(1 for r in outcome.rows if not r.passed and r.session_id)
         copies = outcome.kept_transcripts
         if len(copies) != want_copies:
@@ -2285,8 +2361,7 @@ def _run_case(base: argparse.Namespace, case: Case) -> tuple[bool, str]:
                 False,
                 f"{len(copies)} transcript copies kept, expected {want_copies}",
             )
-        problem = _cleanup_problem(outcome.session_ids, projects_root, decoys)
-        if problem:
+        if problem := _cleanup_problem(outcome.session_ids, projects_root, decoys):
             return False, problem
         if not decoy_dir.is_dir():
             return False, "cleanup deleted the decoy session directory"

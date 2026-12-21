@@ -411,39 +411,68 @@ class ResumeEvalEffortTests(unittest.TestCase):
                     self.assertEqual(ctx.exception.code, 2)
 
     def test_claude_command_settings_and_env_effort_passthrough(self) -> None:
-        cmd_default = resume_eval.claude_command(
-            "go", plugin_dir=None, settings="s.json", mcp_config="m.json"
-        )
-        self.assertNotIn("--effort", cmd_default)
-        self.assertNotIn("env", resume_eval.run_settings())
-        env_default = resume_eval.child_env(
-            {"PATH": "/usr/bin"},
-            tmpdir="/t",
-            stub_bin=None,
-            gh_config="/g",
-            profiles="/p",
-        )
-        self.assertNotIn("CLAUDE_CODE_EFFORT_LEVEL", env_default)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            seen_cmds: list[list[str]] = []
 
-        cmd_pinned = resume_eval.claude_command(
-            "go",
-            plugin_dir=None,
-            settings="s.json",
-            mcp_config="m.json",
-            effort="high",
-        )
-        self.assertEqual(cmd_pinned[cmd_pinned.index("--effort") + 1], "high")
-        settings_pinned = resume_eval.run_settings(effort="high")
-        self.assertEqual(settings_pinned["env"], {"CLAUDE_CODE_EFFORT_LEVEL": "high"})
-        env_pinned = resume_eval.child_env(
-            {"PATH": "/usr/bin"},
-            tmpdir="/t",
-            stub_bin=None,
-            gh_config="/g",
-            profiles="/p",
-            effort="high",
-        )
-        self.assertEqual(env_pinned["CLAUDE_CODE_EFFORT_LEVEL"], "high")
+            def capture_call(
+                cmd: list[str], _cwd: str, _env: dict[str, str]
+            ) -> tuple[int, str, str]:
+                seen_cmds.append(list(cmd))
+                return 0, "", ""
+
+            for label, effort in (("unset", None), ("high", "high")):
+                with self.subTest(effort=label):
+                    cfg_root = root / label / "root"
+                    run_dir = cfg_root / "runs" / "re-a" / "before" / "0"
+                    repo = run_dir / "repo"
+                    repo.mkdir(parents=True)
+                    cfg = resume_eval.RunConfig(
+                        root=cfg_root,
+                        tmpdir=str(root / label / "t"),
+                        copies={"before": str(root / label / "copy")},
+                        codex_model="",
+                        call=capture_call,
+                        effort=effort,
+                    )
+                    resume_eval.write_run_settings({"seed": {}}, run_dir, cfg)
+                    settings_doc = json.loads(
+                        (
+                            resume_eval.harness_dir(cfg, run_dir) / "settings.json"
+                        ).read_text(encoding="utf-8")
+                    )
+                    env = harness_telemetry.with_effort_env(
+                        resume_eval.child_env(
+                            {"PATH": "/usr/bin"},
+                            tmpdir="/t",
+                            stub_bin=None,
+                            gh_config="/g",
+                            profiles="/p",
+                        ),
+                        effort,
+                    )
+                    resume_eval._claude(
+                        cfg,
+                        {
+                            "config": resume_eval.harness_dir(cfg, run_dir),
+                            "repo": repo,
+                            "env": env,
+                        },
+                        "go",
+                        resume_eval._ClaudeOptions(arm="before"),
+                    )
+                    cmd = seen_cmds[-1]
+                    if effort is None:
+                        self.assertNotIn("--effort", cmd)
+                        self.assertNotIn("env", settings_doc)
+                        self.assertNotIn("CLAUDE_CODE_EFFORT_LEVEL", env)
+                    else:
+                        self.assertEqual(cmd[cmd.index("--effort") + 1], effort)
+                        self.assertEqual(
+                            settings_doc["env"],
+                            {"CLAUDE_CODE_EFFORT_LEVEL": effort},
+                        )
+                        self.assertEqual(env["CLAUDE_CODE_EFFORT_LEVEL"], effort)
 
     def test_judge_forwards_effort_only_when_set(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
