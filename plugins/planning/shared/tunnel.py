@@ -46,7 +46,7 @@ import time
 import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
@@ -364,7 +364,7 @@ class StartOptions:
 
 def _fail_start(
     proc: Any, hostname: str, log: Path, url: str | None, problem: str | None
-) -> None:
+) -> NoReturn:
     if proc.poll() is None:
         proc.kill()
         proc.wait()

@@ -905,8 +905,11 @@ class TestCodes(ShareCase):
         self.assertFalse(self.d.exists())
 
     def test_a_missing_cloudflared_exits_2_naming_it(self):
-        path = Path(shutil.which("curl") or "").parent
-        if not path or shutil.which("cloudflared", path=path):
+        curl = shutil.which("curl")
+        if curl is None:
+            self.skipTest("no curl, or cloudflared sits beside curl on this host")
+        path = str(Path(curl).parent)
+        if shutil.which("cloudflared", path=path):
             self.skipTest("no curl, or cloudflared sits beside curl on this host")
         code, _, err = share(
             self.d, "ensure-running", environ=env(SHARED_CLOUDFLARED=None, PATH=path)
