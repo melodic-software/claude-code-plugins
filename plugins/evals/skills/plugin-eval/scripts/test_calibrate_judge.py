@@ -23,6 +23,8 @@ The suite is executed by calibrate-judge.test.sh, which run-plugin-tests.sh
 discovers. Run it directly with: python3 test_calibrate_judge.py
 """
 
+from __future__ import annotations
+
 import copy
 import importlib.util
 import json
@@ -33,6 +35,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "calibrate-judge.py"
@@ -55,7 +58,9 @@ calibrate = load_module("calibrate_judge", SCRIPT)
 validate_cases = load_module("validate_cases", VALIDATOR)
 
 
-def run(*args, env=None):
+def run(
+    *args: object, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
     run_env = dict(os.environ if env is None else env)
     if env is None:
         run_env.pop("CLAUDE_CODE_EFFORT_LEVEL", None)
@@ -85,11 +90,13 @@ class Base(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.dir = Path(self.tmp.name)
 
-    def build(self, suite=SUITE, *extra, out_name="out"):
+    def build(
+        self, suite: Path = SUITE, *extra: object, out_name: str = "out"
+    ) -> tuple[subprocess.CompletedProcess[str], Path]:
         out = self.dir / out_name
         return run("build", "--suite", suite, "--out", out, *extra), out
 
-    def manifest(self, out):
+    def manifest(self, out: Path) -> dict[str, Any]:
         return json.loads((out / "manifest.json").read_text(encoding="utf-8"))
 
     def copy_suite(self):
@@ -410,7 +417,9 @@ class ScoreTest(Base):
         self.manifest_path = self.out / "manifest.json"
         self.result = json.loads(RESULT.read_text(encoding="utf-8"))
 
-    def score(self, result=None, manifest=None):
+    def score(
+        self, result: dict[str, Any] | None = None, manifest: Path | None = None
+    ) -> subprocess.CompletedProcess[str]:
         path = RESULT
         if result is not None:
             path = self.dir / "result.json"

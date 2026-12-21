@@ -65,6 +65,8 @@ Exit codes:
     2  usage error, unreadable input, or --out not empty
 """
 
+from __future__ import annotations
+
 import argparse
 import fnmatch
 import hashlib
@@ -75,6 +77,7 @@ import re
 import sys
 import unicodedata
 from pathlib import Path
+from typing import Any
 
 MIN_PYTHON = (3, 8)
 
@@ -135,12 +138,14 @@ def load_validator():
     return module
 
 
-def resolve_effort():
+def resolve_effort() -> str:
     value = os.environ.get("CLAUDE_CODE_EFFORT_LEVEL", "").strip()
     return value or "unset"
 
 
-def resolve_score_effort(result, manifest, base):
+def resolve_score_effort(
+    result: dict[str, Any], manifest: dict[str, Any], base: str
+) -> str:
     env_val = os.environ.get("CLAUDE_CODE_EFFORT_LEVEL", "").strip()
     if env_val:
         return env_val
@@ -152,7 +157,8 @@ def resolve_score_effort(result, manifest, base):
             raw = ""
         if raw and raw != "unset" and SAFE_NAME.fullmatch(raw):
             return raw
-    suite = result.get("suite") if isinstance(result.get("suite"), dict) else {}
+    raw_suite = result.get("suite")
+    suite: dict[str, Any] = raw_suite if isinstance(raw_suite, dict) else {}
     for candidate in (
         result.get("effort"),
         suite.get("effort"),

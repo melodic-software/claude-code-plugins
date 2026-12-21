@@ -272,16 +272,33 @@ function readRecordedEffort(base) {
   }
 }
 
+function resolveEffort(result, effort, base) {
+  for (const candidate of [effort, readRecordedEffort(base), result.effort, result.suite?.effort]) {
+    const clean = validEffort(candidate);
+    if (clean) return clean;
+  }
+  return null;
+}
+
+function formatSummaryMeta(result, effort, base) {
+  const costText = num(result.costUsd) === null ? "unknown" : `${result.costUsd.toFixed(2)} USD (list-price estimate)`;
+  const resolvedEffort = resolveEffort(result, effort, base);
+  const effortText = resolvedEffort ? `, effort ${cell(resolvedEffort)}` : "";
+  return `Claude Code ${cell(result.claudeVersion ?? "unknown")}, ablation ${cell(result.suite?.ablation ?? "with-without")}, threshold ${fixed(num(result.suite?.threshold) ?? 1)}${effortText}, cost ${costText}.`;
+}
+
+function resolveOverallVerdict(rows) {
+  if (rows.length === 0 || rows.some((r) => r.verdict === NOT_COMPARABLE)) return NOT_COMPARABLE;
+  return rows.some((r) => r.verdict === FAIL) ? FAIL : PASS;
+}
+
 export function summarize(result, { plugin, base, effort, redact = false, caseYaml = caseYamlReader(result, base) }) {
   const rows = verdicts(result, { redact, caseYaml });
   const owner = plugin || (typeof result.suite?.root === "string" ? basename(result.suite.root) : "");
-  const costText = num(result.costUsd) === null ? "unknown" : `${result.costUsd.toFixed(2)} USD (list-price estimate)`;
-  const resolvedEffort = validEffort(effort) ?? readRecordedEffort(base) ?? validEffort(result.effort) ?? validEffort(result.suite?.effort);
-  const effortText = resolvedEffort ? `, effort ${cell(resolvedEffort)}` : "";
   const lines = [
     `### Plugin eval: ${cell(owner || "unknown plugin")}`,
     "",
-    `Claude Code ${cell(result.claudeVersion ?? "unknown")}, ablation ${cell(result.suite?.ablation ?? "with-without")}, threshold ${fixed(num(result.suite?.threshold) ?? 1)}${effortText}, cost ${costText}.`,
+    formatSummaryMeta(result, effort, base),
     "",
     "| Case | With | Without | Delta | Verdict |",
     "|---|---|---|---|---|",
@@ -293,7 +310,7 @@ export function summarize(result, { plugin, base, effort, redact = false, caseYa
     "",
     ...probeRates(result, { base, redact }),
   ];
-  const overall = rows.length === 0 || rows.some((r) => r.verdict === NOT_COMPARABLE) ? NOT_COMPARABLE : rows.some((r) => r.verdict === FAIL) ? FAIL : PASS;
+  const overall = resolveOverallVerdict(rows);
   if (rows.length === 0) lines.push("The result holds no case.", "");
   lines.push(`Result: ${overall}`);
   const failing = rows.filter((r) => r.verdict !== PASS).map((r) => `${r.verdict}: ${r.name} (${r.reason})`);
