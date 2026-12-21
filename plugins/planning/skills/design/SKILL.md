@@ -129,7 +129,7 @@ mark each thread **resolved**, **directional**, or **deferred** (with rationale 
 Read [`context/design-threads.md`](context/design-threads.md) for the **two-candidate step**
 (optional `/prototype:explore-directions` (if enabled) or
 `/prototype:pressure-test observe` (if enabled)), **trigger-based threads** (round one names every triggered thread: **Shared-state**,
-**Tenancy posture**, **Refactoring posture**, and **Test-seam posture** — test-seam holds for any
+**Tenancy posture**, **Refactoring posture**, and **Test-seam posture**, where test-seam holds for any
 testable feature), the **variation-point pass** (always for `integration`/`module`/`system`;
 default contain for external integrations;
 [`${CLAUDE_PLUGIN_ROOT}/reference/variation-points.md`](${CLAUDE_PLUGIN_ROOT}/reference/variation-points.md)),
@@ -187,7 +187,7 @@ Each round:
    resolve when. Drop any question that re-opens or narrows a quality requirement the Brief records
    (Gates); state the reading you designed to instead.
 4. For each project-wide principle discussion surfaces, hand mechanism choice to
-   `/corrections:codify "<the principle>"` (if enabled) — never write a rules file directly. Full
+   `/corrections:codify "<the principle>"` (if enabled). Never write a rules file directly. Full
    rule and fallback when the `corrections` plugin is not enabled or codify stops:
    [`context/working-rules.md`](context/working-rules.md) "Codify rules when discovered".
 
