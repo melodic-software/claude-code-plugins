@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml scripts/ci-hold-merge-group.sh
+# test-scope: .github/workflows/pr-require-checks.yml scripts/ci-hold-merge-group.sh scripts/fixtures/ci-automation-verdict/merge-queue-entries.json
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -58,9 +58,21 @@ case "$*" in
   [[ "$(grep -c graphql "$STUB_LOG")" -gt "${STUB_FAILS:-0}" ]] || exit 1
   # The api-budget wrapper adds -i to a single read: the headers come first.
   [[ "$2" != -i ]] || printf 'HTTP/2.0 200 OK\r\nX-Ratelimit-Remaining: 4000\r\nX-Ratelimit-Resource: graphql\r\n\r\n'
-  person='{"data":{"repository":{"pullRequest":{"author":{"__typename":"User"}}}}}'
-  jq -c --arg labels "${STUB_LABELS:-}" 'if .data.repository.pullRequest | has("labels") then . else
-    .data.repository.pullRequest.labels = ($labels | split(",") | map(select(length > 0)) | {totalCount: length, nodes: map({name: .})}) end' <<<"${STUB_LINK:-$person}"
+  if [[ -n "${STUB_QUEUE:-}" ]]; then
+    printf '%s\n' "$STUB_QUEUE"
+  else
+    q_pr=6419
+    if [[ "${GITHUB_REF:-}" =~ /pr-([0-9]+)-[0-9a-f]{40}$ ]]; then
+      q_pr="${BASH_REMATCH[1]}"
+    fi
+    person='{"data":{"repository":{"pullRequest":{"author":{"__typename":"User"}}}}}'
+    jq -c --arg labels "${STUB_LABELS:-}" --argjson n "$q_pr" '
+      (if .data.repository.pullRequest | has("labels") then .data.repository.pullRequest else
+        .data.repository.pullRequest + {labels: ($labels | split(",") | map(select(length > 0)) | {totalCount: length, nodes: map({name: .})})} end)
+      | .number = $n
+      | {data: {repository: {mergeQueue: {entries: {totalCount: 1, nodes: [{position: 1, pullRequest: .}]}}}}}
+    ' <<<"${STUB_LINK:-$person}"
+  fi
   ;;
 */timeline*)
   [[ -z "${STUB_TIMELINE_FAIL:-}" ]] || exit 1
@@ -69,9 +81,16 @@ case "$*" in
 *issues/18/labels*)
   [[ -z "${STUB_ISSUE_LABELS:-}" ]] || tr ',' '\n' <<<"$STUB_ISSUE_LABELS"
   ;;
-*issues/6419/comments*)
+*issues/*/comments*)
   [[ -z "${STUB_COMMENTS_FAIL:-}" ]] || exit 1
-  [[ -z "${STUB_COMMENTS:-}" ]] || printf '%s\n' "$STUB_COMMENTS"
+  if [[ -n "${STUB_COMMENTS_BY_PR:-}" ]]; then
+    args="$*"
+    c_pr="${args#*issues/}"
+    c_pr="${c_pr%%/comments*}"
+    jq -r --arg p "$c_pr" '.[$p] // empty' <<<"$STUB_COMMENTS_BY_PR"
+  elif [[ -n "${STUB_COMMENTS:-}" ]]; then
+    printf '%s\n' "$STUB_COMMENTS"
+  fi
   ;;
 *pulls/6419/files*)
   [[ -n "${STUB_FILES:-}" ]] || exit 1
@@ -140,8 +159,20 @@ expect() {
     fail "$label: expected $want_calls labels call(s) got $calls"
   elif grep -q '/labels' < <(grep -vE 'issues/18/labels' "$TMP_ROOT/log"); then
     fail "$label: the pull request's labels were read over REST: '$(sort -u "$TMP_ROOT/log")'"
-  elif [[ "$want_pr" != - ]] && grep -vq -- "-F n=$want_pr\$" < <(grep graphql "$TMP_ROOT/log"); then
-    fail "$label: the GraphQL read is not for #$want_pr: '$(sort -u "$TMP_ROOT/log")'"
+  elif [[ "$want_pr" != - ]]; then
+    local want_branch="main"
+    if [[ "$5" =~ ^(refs/heads/)?gh-readonly-queue/(.+)/pr-[0-9]+-[0-9a-f]{40}$ ]]; then
+      want_branch="${BASH_REMATCH[2]}"
+    fi
+    if grep -vq -- "-F b=$want_branch\$" < <(grep graphql "$TMP_ROOT/log"); then
+      fail "$label: the GraphQL read is not for mergeQueue branch '$want_branch': '$(sort -u "$TMP_ROOT/log")'"
+    elif grep -q '/contents/' "$TMP_ROOT/log"; then
+      fail "$label: the tracker config was read through the API: '$(sort -u "$TMP_ROOT/log")'"
+    elif [[ -n "${8:-}" && "$out" != *"$8"* ]]; then
+      fail "$label: output lacks '$8': '$out'"
+    else
+      ok "$label"
+    fi
   elif grep -q '/contents/' "$TMP_ROOT/log"; then
     fail "$label: the tracker config was read through the API: '$(sort -u "$TMP_ROOT/log")'"
   elif [[ -n "${8:-}" && "$out" != *"$8"* ]]; then
@@ -379,5 +410,79 @@ STUB_AUTOMATION_LANES_ENABLED=false STUB_COMMENTS='' trust "lanes kill switch le
 STUB_LINK="$(link Bot "[$(issue 16 '[]')]" "" "$DEPENDABOT")"
 STUB_AUTOMATION_LANES_ENABLED=false STUB_COMMENTS="$PIN_COMMENT" trust "lanes kill switch holds a Bot PR armed by the lanes App via fromRest switchHold" 1 1 "the lanes kill switch is on"
 STUB_LINK=''
+
+MQ_FIXTURE="$ROOT/scripts/fixtures/ci-automation-verdict/merge-queue-entries.json"
+MQ_POS1=22824
+MQ_POS2=22825
+MQ_REF_POS2="refs/heads/gh-readonly-queue/main/pr-${MQ_POS2}-${SHA}"
+MQ_BASE="$(<"$MQ_FIXTURE")"
+
+export STUB_QUEUE='' STUB_COMMENTS_BY_PR=''
+
+STUB_QUEUE="$MQ_BASE"
+expect "HEADGREEN happy path: pos 1 & 2 clean with pos 3 held (do-not-merge) passes" 0 1 "$MQ_POS2" "$MQ_REF_POS2" "" 0 "#${MQ_POS2} carries neither"
+
+STUB_QUEUE="$(jq -c '.data.repository.mergeQueue.entries.nodes[0].pullRequest.labels = {totalCount: 1, nodes: [{name: "do-not-merge"}]}' <<<"$MQ_BASE")"
+expect "HEADGREEN: clean pos 2 fails closed when pos 1 carries do-not-merge" 1 1 "$MQ_POS2" "$MQ_REF_POS2" "" 0 "merge-queue position 1 (upstream PR #${MQ_POS1}, ahead of #${MQ_POS2} at position 2)"
+if [[ "$TRUST_OUT" == *"#${MQ_POS1} carries the 'do-not-merge' label"* ]]; then
+  ok "HEADGREEN: do-not-merge diagnostic names upstream PR #${MQ_POS1}"
+else
+  fail "HEADGREEN: missing upstream PR #${MQ_POS1} in '$TRUST_OUT'"
+fi
+
+STUB_QUEUE="$(jq -c '.data.repository.mergeQueue.entries.nodes[0].pullRequest.labels = {totalCount: 1, nodes: [{name: "needs-human"}]}' <<<"$MQ_BASE")"
+expect "HEADGREEN: clean pos 2 fails closed when pos 1 carries needs-human" 1 1 "$MQ_POS2" "$MQ_REF_POS2" "" 0 "merge-queue position 1 (upstream PR #${MQ_POS1}, ahead of #${MQ_POS2} at position 2)"
+
+STUB_QUEUE="$(jq -c --argjson iss "$(issue 16 "[\"agent-ready\",\"$UNTRUSTED\"]")" --argjson id "$DEPENDABOT" '
+  .data.repository.mergeQueue.entries.nodes[0].pullRequest |= (.author = {__typename: "Bot", databaseId: $id} | .closingIssuesReferences = {totalCount: 1, nodes: [$iss]})
+' <<<"$MQ_BASE")"
+expect "HEADGREEN: clean pos 2 fails closed when pos 1 links untrusted-provenance issue" 1 1 "$MQ_POS2" "$MQ_REF_POS2" "" 0 "merge-queue position 1 (upstream PR #${MQ_POS1}, ahead of #${MQ_POS2} at position 2)"
+if [[ "$TRUST_OUT" == *"(untrusted-provenance)"* ]]; then
+  ok "HEADGREEN: untrusted-provenance reason preserved for pos 1"
+else
+  fail "HEADGREEN: missing untrusted-provenance in '$TRUST_OUT'"
+fi
+
+STUB_QUEUE="$(jq -c --argjson iss "$(issue 16 '[]')" --argjson id "$DEPENDABOT" '
+  .data.repository.mergeQueue.entries.nodes[0].pullRequest |= (.author = {__typename: "Bot", databaseId: $id} | .closingIssuesReferences = {totalCount: 1, nodes: [$iss]})
+' <<<"$MQ_BASE")"
+STUB_TIMELINE="$(unlabeled "$UNTRUSTED" Bot 200)"
+expect "HEADGREEN: clean pos 2 fails closed when pos 1 untrusted label was removed by non-human" 1 1 "$MQ_POS2" "$MQ_REF_POS2" "" 0 "merge-queue position 1 (upstream PR #${MQ_POS1}, ahead of #${MQ_POS2} at position 2)"
+STUB_TIMELINE=''
+
+STUB_QUEUE="$(jq -c --argjson iss "$(issue 16 '[]')" --argjson id "$LANES" '
+  .data.repository.mergeQueue.entries.nodes[0].pullRequest |= (.author = {__typename: "Bot", databaseId: $id} | .closingIssuesReferences = {totalCount: 1, nodes: [$iss]})
+' <<<"$MQ_BASE")"
+STUB_AUTOMATION_LANES_ENABLED=false expect "HEADGREEN: clean pos 2 fails closed when pos 1 is lanes App PR under kill switch" 1 1 "$MQ_POS2" "$MQ_REF_POS2" "" 0 "merge-queue position 1 (upstream PR #${MQ_POS1}, ahead of #${MQ_POS2} at position 2)"
+if [[ "$TRUST_OUT" == *"#${MQ_POS1}: the lanes kill switch is on"* ]]; then
+  ok "HEADGREEN: kill-switch diagnostic names upstream PR #${MQ_POS1}"
+else
+  fail "HEADGREEN: missing kill-switch diagnostic in '$TRUST_OUT'"
+fi
+
+STUB_QUEUE="$(jq -c --argjson id "$LANES" '
+  .data.repository.mergeQueue.entries.nodes[0].pullRequest |= (.author = {__typename: "Bot", databaseId: $id} | .closingIssuesReferences = {totalCount: 0, nodes: []} | .body = "")
+' <<<"$MQ_BASE")"
+expect "HEADGREEN: clean pos 2 fails closed when pos 1 lanes App PR lacks issue linkage" 1 1 "$MQ_POS2" "$MQ_REF_POS2" "" 0 "merge-queue position 1 (upstream PR #${MQ_POS1}, ahead of #${MQ_POS2} at position 2)"
+
+STUB_QUEUE="$(jq -c '.data.repository.mergeQueue.entries.nodes[1].pullRequest.labels = {totalCount: 1, nodes: [{name: "do-not-merge"}]}' <<<"$MQ_BASE")"
+expect "HEADGREEN: pos 1 User PR passing does not short-circuit when pos 2 carries do-not-merge" 1 1 "$MQ_POS2" "$MQ_REF_POS2" "" 0 "::error::#${MQ_POS2} carries the 'do-not-merge' label"
+
+STUB_QUEUE="$(jq -c '.data.repository.mergeQueue.entries.nodes[0].pullRequest.labels = {totalCount: 1, nodes: [{name: "do-not-merge"}]} | .data.repository.mergeQueue.entries.nodes |= [.[1], .[2], .[0]]' <<<"$MQ_BASE")"
+expect "HEADGREEN: unordered queue nodes evaluate ascending (position, number) order" 1 1 "$MQ_POS2" "$MQ_REF_POS2" "" 0 "merge-queue position 1 (upstream PR #${MQ_POS1}, ahead of #${MQ_POS2} at position 2)"
+
+STUB_QUEUE="$(jq -c '.data.repository.mergeQueue.entries.totalCount = 4' <<<"$MQ_BASE")"
+expect "HEADGREEN: truncated mergeQueue (totalCount != nodes.length) fails closed" 1 1 "$MQ_POS2" "$MQ_REF_POS2" "" 0 "could not validate the merge queue"
+STUB_QUEUE="$(jq -c --argjson own "$MQ_POS2" '.data.repository.mergeQueue.entries.nodes |= map(select(.pullRequest.number != $own)) | .data.repository.mergeQueue.entries.totalCount = (.data.repository.mergeQueue.entries.nodes | length)' <<<"$MQ_BASE")"
+expect "HEADGREEN: mergeQueue missing own PR fails closed" 1 1 "$MQ_POS2" "$MQ_REF_POS2" "" 0 "could not validate the merge queue"
+STUB_QUEUE="$(jq -c '.data.repository.mergeQueue.entries.nodes += [.data.repository.mergeQueue.entries.nodes[1] | .position = 4] | .data.repository.mergeQueue.entries.totalCount = (.data.repository.mergeQueue.entries.nodes | length)' <<<"$MQ_BASE")"
+expect "HEADGREEN: mergeQueue with duplicate own PR fails closed" 1 1 "$MQ_POS2" "$MQ_REF_POS2" "" 0 "could not validate the merge queue"
+STUB_QUEUE="$(jq -c '.data.repository.mergeQueue.entries.nodes[0].position = 1.5' <<<"$MQ_BASE")"
+expect "HEADGREEN: mergeQueue with non-integer position fails closed" 1 1 "$MQ_POS2" "$MQ_REF_POS2" "" 0 "could not validate the merge queue"
+STUB_QUEUE='{"data":{"repository":{"mergeQueue":null}}}'
+expect "HEADGREEN: null mergeQueue fails closed" 1 1 "$MQ_POS2" "$MQ_REF_POS2" "" 0 "could not validate the merge queue"
+STUB_QUEUE="$(jq -c '. + {errors: [{message: "partial"}]}' <<<"$MQ_BASE")"
+expect "HEADGREEN: mergeQueue GraphQL errors fail closed" 1 1 "$MQ_POS2" "$MQ_REF_POS2" "" 0 "could not validate the merge queue"
+STUB_QUEUE=''
 
 test_harness::report
