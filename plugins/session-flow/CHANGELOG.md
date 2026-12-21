@@ -1,5 +1,16 @@
 # Changelog: session-flow plugin
 
+## [11.11.2] - 2026-12-21
+
+### Fixed
+
+- Allow a 0-byte regular file at `.git/objects/info/alternates` in
+  `scripts/harness/resume_eval.py`'s `git_tampering` guard so live Linux runs
+  under Claude Code `2.1.353`'s `bwrap` sandbox (which pre-creates a 0-byte
+  read-only mount placeholder there) are not falsely refused as tampered
+  repositories; non-empty files, symlinks, directories, and symlinked parents
+  remain refused.
+
 ## [11.11.1] - 2026-12-21
 
 ### Changed
