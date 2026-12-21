@@ -596,6 +596,23 @@ else
   fail "linkage::blocking_problems blocked an advisory-only body: ${LINKAGE_PROBLEMS[*]}"
 fi
 
+for bullet_ref in '- Refs: #1234' '* Relates to: #1234' '+ Refs: melodic-software/standards#5' '  - Refs: #1234'; do
+  if linkage::problems "${bullet_ref}${SECTIONS}"; then
+    ok "linkage::problems accepts bulleted marker '${bullet_ref}'"
+  else
+    fail "linkage::problems rejected bulleted marker '${bullet_ref}': ${LINKAGE_PROBLEMS[*]}"
+  fi
+done
+for bad_bullet_ref in '- Refs: #1234 extra prose' '* Relates to: #1234 trailing prose' '-Refs: #1234'; do
+  if linkage::problems "${bad_bullet_ref}${SECTIONS}"; then
+    fail "linkage::problems accepted invalid bulleted marker '${bad_bullet_ref}'"
+  elif [[ "${LINKAGE_PROBLEMS[*]}" == *"No closing line"* ]]; then
+    ok "linkage::problems rejects invalid bulleted marker '${bad_bullet_ref}'"
+  else
+    fail "linkage::problems gave unexpected error for '${bad_bullet_ref}': ${LINKAGE_PROBLEMS[*]}"
+  fi
+done
+
 {
   printf 'Closes #5\n\n'
   perf_i=0
