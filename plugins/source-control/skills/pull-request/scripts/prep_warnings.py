@@ -183,13 +183,7 @@ CORPUS_TRIGGER_PATTERNS: tuple[tuple[str, str], ...] = (
 
 
 def _match_corpus_trigger(path: str, pattern: str) -> bool:
-    if pattern.endswith("/**"):
-        return path.startswith(pattern[:-2])
-    if "/" in pattern:
-        return path.count("/") == pattern.count("/") and fnmatch.fnmatchcase(
-            path, pattern
-        )
-    return "/" not in path and fnmatch.fnmatchcase(path, pattern)
+    return fnmatch.fnmatchcase(path, pattern)
 
 
 def corpus_triggers(paths: list[str]) -> list[str]:

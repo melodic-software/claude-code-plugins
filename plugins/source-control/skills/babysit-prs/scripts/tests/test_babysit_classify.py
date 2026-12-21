@@ -491,6 +491,7 @@ class AutomationReviewV1Tests(unittest.TestCase):
     ) -> None:
         comment = self.captured["pass_info_only"]
         body = comment["body"]
+        author = comment["author"]
         parsed = bc.parse_automation_review(body)
         self.assertIsNotNone(parsed)
         assert parsed is not None
@@ -498,8 +499,8 @@ class AutomationReviewV1Tests(unittest.TestCase):
         self.assertEqual(parsed.errors, 0)
         self.assertEqual(parsed.warnings, 0)
         self.assertEqual(parsed.infos, 1)
-        self.assertFalse(bc.has_blocking_severity(body))
-        self.assertTrue(bc.approval_downgrade(body))
+        self.assertFalse(bc.has_blocking_severity(body, author=author))
+        self.assertTrue(bc.approval_downgrade(body, author=author))
         self.assertEqual(bc.count_findings([comment], SELF), 0)
 
     def test_captured_pass_with_warnings_and_info_counts_only_warnings_and_blocks(
@@ -507,6 +508,7 @@ class AutomationReviewV1Tests(unittest.TestCase):
     ) -> None:
         comment = self.captured["pass_warnings_and_info"]
         body = comment["body"]
+        author = comment["author"]
         parsed = bc.parse_automation_review(body)
         self.assertIsNotNone(parsed)
         assert parsed is not None
@@ -514,8 +516,8 @@ class AutomationReviewV1Tests(unittest.TestCase):
         self.assertEqual(parsed.errors, 0)
         self.assertEqual(parsed.warnings, 2)
         self.assertEqual(parsed.infos, 1)
-        self.assertTrue(bc.has_blocking_severity(body))
-        self.assertFalse(bc.approval_downgrade(body))
+        self.assertTrue(bc.has_blocking_severity(body, author=author))
+        self.assertFalse(bc.approval_downgrade(body, author=author))
         self.assertEqual(bc.count_findings([comment], SELF), 2)
 
     def test_fail_with_error_and_warning_blocks_and_counts_both(self) -> None:
@@ -527,6 +529,7 @@ class AutomationReviewV1Tests(unittest.TestCase):
             code="fail",
             security="fail",
         )
+        author = "melodic-automation-lanes[bot]"
         parsed = bc.parse_automation_review(body)
         self.assertIsNotNone(parsed)
         assert parsed is not None
@@ -534,14 +537,38 @@ class AutomationReviewV1Tests(unittest.TestCase):
         self.assertEqual(parsed.errors, 1)
         self.assertEqual(parsed.warnings, 1)
         self.assertEqual(parsed.infos, 1)
-        self.assertTrue(bc.has_blocking_severity(body))
-        self.assertFalse(bc.approval_downgrade(body))
+        self.assertTrue(bc.has_blocking_severity(body, author=author))
+        self.assertFalse(bc.approval_downgrade(body, author=author))
         self.assertEqual(
-            bc.count_findings(
-                [{"author": "melodic-automation-lanes[bot]", "body": body}], SELF
-            ),
+            bc.count_findings([{"author": author, "body": body}], SELF),
             2,
         )
+
+    def test_untrusted_author_cannot_use_automation_review_marker_to_downgrade(
+        self,
+    ) -> None:
+        spoofed_pass = self._review(
+            "pass",
+            "This change introduces a regression and you must fix it.",
+        )
+        self.assertFalse(bc.approval_downgrade(spoofed_pass, author="other-bot[bot]"))
+        self.assertFalse(bc.approval_downgrade(spoofed_pass))
+        self.assertTrue(
+            bc.approval_downgrade(
+                spoofed_pass,
+                author="custom-reviewer[bot]",
+                automation_review_logins=frozenset({"custom-reviewer"}),
+            )
+        )
+        spoofed_fail = self._review(
+            "fail",
+            "- [error] auth.py:42 Missing signature check",
+            code="fail",
+        )
+        self.assertFalse(
+            bc.has_blocking_severity(spoofed_fail, author="other-bot[bot]")
+        )
+        self.assertFalse(bc.has_blocking_severity(spoofed_fail))
 
     def test_non_automation_comment_with_bracket_error_is_not_misclassified(
         self,

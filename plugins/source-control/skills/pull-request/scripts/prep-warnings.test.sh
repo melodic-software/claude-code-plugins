@@ -100,7 +100,9 @@ branch corpus-trigger-workflow
 write .github/workflows/pr-require-checks.yml "name: PR Require Checks"
 write .github/workflows/pr-scan-dependencies.yml "name: PR Scan Dependencies"
 write .github/actions/pr-require-checks/select-tests/action.yml "name: Select Tests"
+write .github/actions/pr-require-checks/nested/sub/action.yml "name: Nested Action"
 write .github/capabilities/pr-checks/check.ts "export {};"
+write .github/capabilities/pr-checks/fixtures/run-50739154248-needs.json "{}"
 write .python-version "3.12"
 write package.json '{"name":"repo"}'
 commit corpus-triggers
@@ -109,12 +111,14 @@ assert_exit "corpus triggers still exit 0" 0 "$?"
 assert_contains "pr-require-checks workflow edit emits corpus-trigger" "$out" "corpus-trigger .github/workflows/pr-require-checks.yml:"
 assert_not_contains "unrelated workflow does not emit corpus-trigger" "$out" "corpus-trigger .github/workflows/pr-scan-dependencies.yml:"
 assert_contains "pr-require-checks action emits corpus-trigger" "$out" "corpus-trigger .github/actions/pr-require-checks/select-tests/action.yml:"
+assert_contains "nested pr-require-checks action emits corpus-trigger" "$out" "corpus-trigger .github/actions/pr-require-checks/nested/sub/action.yml:"
 assert_contains "pr-checks capability emits corpus-trigger" "$out" "corpus-trigger .github/capabilities/pr-checks/check.ts:"
+assert_contains "nested pr-checks fixture emits corpus-trigger" "$out" "corpus-trigger .github/capabilities/pr-checks/fixtures/run-50739154248-needs.json:"
 assert_contains ".python-version emits corpus-trigger" "$out" "corpus-trigger .python-version:"
 assert_contains "package.json emits corpus-trigger" "$out" "corpus-trigger package.json:"
 
-REPO_ROOT="$(cd "$SCRIPT_DIR/../../../../.." && pwd)"
-if [[ -f "$REPO_ROOT/scripts/plan-test-lanes.sh" ]]; then
+REPO_ROOT="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null || true)"
+if [[ -n "$REPO_ROOT" && -f "$REPO_ROOT/scripts/plan-test-lanes.sh" ]]; then
   parity_out=$(
     babysit_python - "$SCRIPT_DIR/prep_warnings.py" "$REPO_ROOT/scripts/plan-test-lanes.sh" <<'PY'
 import importlib.util, re, sys
@@ -124,11 +128,11 @@ spec.loader.exec_module(mod)
 plan_text = open(sys.argv[2], encoding="utf-8").read()
 expected = set()
 for line in plan_text.splitlines():
-    m = re.match(r"^\s*([^#\n]+?)\)\s*(whole=1|python_pin=1|node_pin=1)\s*;;", line)
+    m = re.match(r"^[ \t]*([^#\n]+?)\)[ \t]*(whole=1|python_pin=1|node_pin=1)[ \t]*;;", line)
     if m:
         for pat in m.group(1).split("|"):
             expected.add(pat.strip())
-    elif re.match(r"^\s*\.python-version\)\s*$", line):
+    elif re.match(r"^[ \t]*\.python-version\)[ \t]*$", line):
         expected.add(".python-version")
 actual = {pat for pat, _ in mod.CORPUS_TRIGGER_PATTERNS}
 if actual != expected:

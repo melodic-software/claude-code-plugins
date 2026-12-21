@@ -107,11 +107,13 @@ DEPENDENCY_MANAGER_LOGINS = frozenset(
         "renovate-bot",
     }
 )
+AUTOMATION_REVIEW_LOGINS = frozenset({"melodic-automation-lanes"})
 
 
 @dataclass(frozen=True)
 class FeedbackConfig:
-    """Caller-supplied identity configuration; every set ships empty.
+    """Caller-supplied identity configuration; opt-in sets ship empty and
+    `automation_review_logins` defaults to the built-in producer login set.
 
     `extra_bot_logins` supplements structural bot detection for accounts whose
     metadata misreports them as users. A clean approval (explicit approval
@@ -125,12 +127,17 @@ class FeedbackConfig:
     regardless, since neither reaches the downgrade branch.
     `skip_downgrade_logins` names the reviewer logins
     whose not-approving text may be downgraded to material when their review
-    provably could not run.
+    provably could not run. `automation_review_logins` names the trusted
+    producer logins allowed to interpret `automation-review-pull-request:v1`
+    markers in `has_blocking_severity` and `approval_downgrade`.
     """
 
     extra_bot_logins: frozenset[str] = field(default_factory=frozenset)
     approval_downgrade_logins: frozenset[str] = field(default_factory=frozenset)
     skip_downgrade_logins: frozenset[str] = field(default_factory=frozenset)
+    automation_review_logins: frozenset[str] = field(
+        default_factory=lambda: AUTOMATION_REVIEW_LOGINS
+    )
 
 
 DEFAULT_FEEDBACK_CONFIG = FeedbackConfig()
@@ -314,29 +321,51 @@ def parse_automation_review(text: str) -> AutomationReviewSummary | None:
     )
 
 
-def has_blocking_severity(text: str) -> bool:
+def is_automation_review_author(
+    author: Any,
+    automation_review_logins: Any = AUTOMATION_REVIEW_LOGINS,
+) -> bool:
+    """True when `author` matches a configured automation-review producer login."""
+    if not isinstance(author, str) or not author.strip():
+        return False
+    normalized = author.casefold().removeprefix("app/").removesuffix("[bot]")
+    return normalized in normalize_dependency_login_set(automation_review_logins)
+
+
+def has_blocking_severity(
+    text: str,
+    *,
+    author: str | None = None,
+    automation_review_logins: Any = AUTOMATION_REVIEW_LOGINS,
+) -> bool:
     """True when a CRITICAL/IMPORTANT severity marker survives negation redaction,
-    or when an `automation-review-pull-request:v1` comment reports `[error]`/`[warning]`
-    findings or a non-pass outcome.
+    or when an `automation-review-pull-request:v1` comment from a configured
+    producer login reports `[error]`/`[warning]` findings or a non-pass outcome.
 
     A companion to `has_blocking_text` for the structured severity vocabulary
     the readiness gate counts as findings. A bot review that raises a genuine
     high-severity finding is blocking even when its prose contains none of
     `BLOCKING_TEXT_RE`'s imperative terms.
     """
-    parsed = parse_automation_review(text)
-    if parsed is not None and (
-        parsed.errors > 0
-        or parsed.warnings > 0
-        or parsed.outcome not in ("", "pass")
-        or parsed.code == "fail"
-        or parsed.security == "fail"
-    ):
-        return True
+    if is_automation_review_author(author, automation_review_logins):
+        parsed = parse_automation_review(text)
+        if parsed is not None and (
+            parsed.errors > 0
+            or parsed.warnings > 0
+            or parsed.outcome not in ("", "pass")
+            or parsed.code == "fail"
+            or parsed.security == "fail"
+        ):
+            return True
     return bool(BLOCKING_SEVERITY_RE.search(_redact_negated_severity(text)))
 
 
-def approval_downgrade(text: str) -> bool:
+def approval_downgrade(
+    text: str,
+    *,
+    author: str | None = None,
+    automation_review_logins: Any = AUTOMATION_REVIEW_LOGINS,
+) -> bool:
     """True when a reviewer bot states an explicit approval verdict.
 
     Requires a clear approval/non-blocking conclusion, no negated approval
@@ -348,17 +377,18 @@ def approval_downgrade(text: str) -> bool:
     short-circuit should be severity-scanned first is tracked as a follow-up in
     issue #621.
     """
-    parsed = parse_automation_review(text)
-    if parsed is not None:
-        if (
-            parsed.outcome != "pass"
-            or parsed.code == "fail"
-            or parsed.security == "fail"
-            or parsed.errors > 0
-            or parsed.warnings > 0
-        ):
-            return False
-        return not BLOCKING_SEVERITY_RE.search(_redact_negated_severity(text))
+    if is_automation_review_author(author, automation_review_logins):
+        parsed = parse_automation_review(text)
+        if parsed is not None:
+            if (
+                parsed.outcome != "pass"
+                or parsed.code == "fail"
+                or parsed.security == "fail"
+                or parsed.errors > 0
+                or parsed.warnings > 0
+            ):
+                return False
+            return not BLOCKING_SEVERITY_RE.search(_redact_negated_severity(text))
     if NON_APPROVAL_RE.search(text):
         return False
     if not APPROVAL_VERDICT_RE.search(text):
