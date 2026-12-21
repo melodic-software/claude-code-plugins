@@ -23,7 +23,7 @@ plugins/harness-config/skills/audit/reference/audit-checklist.md 1 # justified: 
 plugins/harness-ops/skills/lanes/context/restart-consumer.md 1 # justified: the sentence says the skill resolves the variable freshly at run time; it names the token and runs nothing
 plugins/harness-ops/skills/plugins/context/gotchas.md 2 # justified: the sentences say what the variable substitutes into and when it resolves; they name the token and run nothing
 plugins/harness-ops/skills/plugins/context/scope-semantics.md 1 # justified: the sentence says the variable substitutes alongside a sibling key; it names the token and runs nothing
-plugins/harness-ops/skills/plugins/context/sync.md 1 # justified: the sentence says the variable keeps resolving to the version loaded at session start; it names the token and runs nothing
+plugins/harness-ops/skills/plugins/context/sync-install-and-report.md 1 # justified: the sentence says the variable keeps resolving to the version loaded at session start; it names the token and runs nothing
 plugins/code-tidying/skills/remove-comments/reference/safety.md 1 # justified: the sentence says where the token is substituted and where it is not; the literal text is the subject
 plugins/code-tidying/skills/remove-comments/reference/scope.md 1 # justified: the note says this file's paths are not written through the token; the literal text is the subject
 plugins/disk-hygiene/skills/clean/reference/safety-enforcement.md 7 # justified: the prose names the substitution Claude Code performs on a skill-frontmatter hook's args; the token is described, never run from here

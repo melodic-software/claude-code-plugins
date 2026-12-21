@@ -87,9 +87,6 @@ spoke plugins/app-control/reference/control-skill.md 21622
 spoke plugins/discovery/reference/parent-contract.md 24941
 spoke plugins/discovery/skills/research/context/discipline.md 20413
 spoke plugins/harness-config/skills/audit-instructions/reference/conflict-criteria.md 20273
-spoke plugins/harness-ops/skills/audit-performance/reference/known-performance-issues.md 21508
-spoke plugins/harness-ops/skills/inventory/reference/extraction.md 25732
-spoke plugins/harness-ops/skills/plugins/context/sync.md 31334
 spoke plugins/planning/skills/interview/context/loop.md 32476
 spoke plugins/planning/skills/interview/context/surface.md 32958
 spoke plugins/source-control/skills/pull-request/reference/create.md 30613

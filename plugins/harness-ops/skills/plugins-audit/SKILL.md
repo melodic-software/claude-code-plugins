@@ -24,8 +24,9 @@ step reports is removed when the call returns. It is its own skill so the model 
 
 Everything else about the run is the plugins skill's: in `${CLAUDE_PLUGIN_ROOT}/skills/plugins/SKILL.md`,
 target resolution under "Marketplace resolution" and the report rules under "Report"; and what
-each step does and why in `${CLAUDE_PLUGIN_ROOT}/skills/plugins/context/sync.md`, the step
-sequence this run executes. Read that file when the digest meets one of its triggers or the user
+each step does and why in `${CLAUDE_PLUGIN_ROOT}/skills/plugins/context/sync.md` (with
+`sync-update-sweep.md` for Steps 1–3 and `sync-install-and-report.md` for Steps 4–6), the step
+sequence this run executes. Read those files when the digest meets one of their triggers or the user
 asks why a step behaved as it did; in it `<skill-dir>` means `${CLAUDE_PLUGIN_ROOT}/skills/plugins`.
 
 ## Run it
