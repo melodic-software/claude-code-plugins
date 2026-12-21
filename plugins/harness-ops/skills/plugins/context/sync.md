@@ -15,7 +15,7 @@ marketplace refresh, in-repo update, other-paths update, user-scope sweep),
 [sync-install-and-report.md](sync-install-and-report.md) (Steps 4–6: install/enable gate, cache
 content check, report), and
 [stale-records-cache-content.md](stale-records-cache-content.md) (why absent-path records are
-kept separate and why non-HEAD installs are skipped as `not_checked` on the shallow clone).
+kept separate and why non-HEAD installs are skipped as `not_checked`).
 
 `sync` is the default action: bring the effective fleet current where you stand. Every step below
 mutates only within [SKILL.md § Scope](../SKILL.md#scope): never edit `installed_plugins.json`,
