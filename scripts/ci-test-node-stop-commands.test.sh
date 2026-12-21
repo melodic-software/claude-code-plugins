@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/select-tests/action.yml .github/actions/pr-require-checks/test-bash/action.yml .github/actions/pr-require-checks/test-python/action.yml .github/actions/pr-require-checks/test-node/action.yml .github/capabilities/pr-checks/run-outside-node-packages.ts .github/capabilities/pr-checks/resolve-leg-flags.ts .github/capabilities/pr-checks/install-leg-toolchains.ts
+# test-scope: .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/*/action.yml .github/capabilities/pr-checks/run-outside-node-packages.ts .github/capabilities/pr-checks/resolve-leg-flags.ts .github/capabilities/pr-checks/install-leg-toolchains.ts
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORKFLOW="$ROOT/.github/workflows/pr-require-checks.yml"
-SELECT_WF="$ROOT/.github/actions/pr-require-checks/select-tests/action.yml"
-BASH_WF="$ROOT/.github/actions/pr-require-checks/test-bash/action.yml"
-PYTHON_WF="$ROOT/.github/actions/pr-require-checks/test-python/action.yml"
-NODE_WF="$ROOT/.github/actions/pr-require-checks/test-node/action.yml"
+ACTIONS_DIR="$ROOT/.github/actions/pr-require-checks"
+SELECT_WF="$ACTIONS_DIR/select-tests/action.yml"
+BASH_WF="$ACTIONS_DIR/test-bash/action.yml"
+PYTHON_WF="$ACTIONS_DIR/test-python/action.yml"
+NODE_WF="$ACTIONS_DIR/test-node/action.yml"
+VERIFY_WF="$ACTIONS_DIR/verify-scope/action.yml"
 OUTSIDE_SCRIPT="$ROOT/.github/capabilities/pr-checks/run-outside-node-packages.ts"
 FLAGS_SCRIPT="$ROOT/.github/capabilities/pr-checks/resolve-leg-flags.ts"
 TOOLCHAINS_SCRIPT="$ROOT/.github/capabilities/pr-checks/install-leg-toolchains.ts"
@@ -113,6 +115,108 @@ JS
   ok "test-bash and test-python cache Chromium under one key, saved only on main after a download"
 else
   bad "test-bash and test-python cache Chromium under one key, saved only on main after a download" "$out"
+fi
+
+if out=$(
+  node - "$ACTIONS_DIR" "$BASH_WF" "$PYTHON_WF" "$VERIFY_WF" "$FLAGS_SCRIPT" <<'JS' 2>&1
+const fs = require("node:fs");
+const path = require("node:path");
+
+const [actionsDir, bashWf, pythonWf, verifyWf, flagsScript] = process.argv.slice(2);
+const errors = [];
+
+const actionNames = fs
+  .readdirSync(actionsDir, { withFileTypes: true })
+  .filter((d) => d.isDirectory())
+  .map((d) => d.name)
+  .sort();
+
+if (actionNames.length === 0) {
+  errors.push(`no actions found under ${actionsDir}`);
+}
+
+const stepsIn = (text) =>
+  text.split(/\n(?= {2}- (?:name|uses|id|if|run|env|with|shell|continue-on-error|timeout-minutes):)/).slice(1);
+
+const extractCacheKey = (text, cachePath) => {
+  for (const step of stepsIn(text)) {
+    if (!/uses: *actions\/cache\/restore@/.test(step)) continue;
+    if (!new RegExp(`path: *${cachePath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=[ \n]|$)`).test(step)) continue;
+    const keyMatch = /\n +key: *([^\n]+)/.exec(step);
+    if (keyMatch) return keyMatch[1].trim();
+  }
+  return null;
+};
+
+for (const name of actionNames) {
+  const file = path.join(actionsDir, name, "action.yml");
+  const text = fs.readFileSync(file, "utf8");
+  if (text.includes("cache_scope")) {
+    errors.push(`${name}/action.yml references dead matrix-exploding cache_scope`);
+  }
+  const steps = stepsIn(text);
+  const mainGatedStepIds = new Set();
+  for (const step of steps) {
+    const idMatch = /\n +id: *([A-Za-z0-9_-]+)/.exec(step);
+    const ifMatch = /\n +if: *([^\n]+)/.exec(step);
+    const cond = ifMatch ? ifMatch[1].trim() : "";
+    if (idMatch && cond.includes("github.ref == 'refs/heads/main'")) {
+      mainGatedStepIds.add(idMatch[1]);
+    }
+    if (/uses: *actions\/cache\/(?:restore|save)@/.test(step)) {
+      if (/\n +(?:key|restore-keys):[^]*leg_flags/.test(step)) {
+        errors.push(`${name}/action.yml embeds leg_flags in an actions/cache key or restore-keys`);
+      }
+    }
+    if (/uses: *actions\/cache\/save@/.test(step)) {
+      const directMain = cond.includes("github.ref == 'refs/heads/main'");
+      const viaMainStep = [...mainGatedStepIds].some((id) => cond.includes(`steps.${id}.outputs.`));
+      if (!directMain && !viaMainStep) {
+        errors.push(`${name}/action.yml saves a cache without gating on refs/heads/main: ${cond || "(no if)"}`);
+      }
+    }
+  }
+}
+
+const bashText = fs.readFileSync(bashWf, "utf8");
+const pyText = fs.readFileSync(pythonWf, "utf8");
+const verifyText = fs.readFileSync(verifyWf, "utf8");
+const flagsText = fs.readFileSync(flagsScript, "utf8");
+
+for (const cachePath of ["~/.npm", "~/.cache/pip", "~/.cache/ci-tools"]) {
+  const bashKey = extractCacheKey(bashText, cachePath);
+  const verifyKey = extractCacheKey(verifyText, cachePath);
+  if (!bashKey || !verifyKey) {
+    errors.push(`missing restore key for ${cachePath}: test-bash=${bashKey} verify-scope=${verifyKey}`);
+  } else if (bashKey !== verifyKey) {
+    errors.push(`test-bash and verify-scope disagree on ${cachePath} primary key: ${bashKey} !== ${verifyKey}`);
+  }
+}
+
+const bashPipKey = extractCacheKey(bashText, "~/.cache/pip");
+const pyPipKey = extractCacheKey(pyText, "~/.cache/pip");
+if (!pyPipKey || bashPipKey !== pyPipKey) {
+  errors.push(`test-python and test-bash disagree on ~/.cache/pip primary key: ${pyPipKey} !== ${bashPipKey}`);
+}
+
+const pyNpmKey = extractCacheKey(pyText, "~/.npm");
+if (!pyNpmKey || !/^npm-\$\{\{ *runner\.os *\}\}-\$\{\{ *hashFiles\(/.test(pyNpmKey)) {
+  errors.push(`test-python ~/.npm key is not canonical OS+hashFiles: ${pyNpmKey}`);
+}
+
+if (flagsText.includes("cacheScope") || flagsText.includes("cache_scope")) {
+  errors.push("resolve-leg-flags.ts still carries dead cacheScope/cache_scope logic");
+}
+
+if (errors.length > 0) {
+  console.error(errors.join("\n"));
+  process.exit(1);
+}
+JS
+); then
+  ok "pr-require-checks actions share canonical unscoped cache keys and save only on main"
+else
+  bad "pr-require-checks actions share canonical unscoped cache keys and save only on main" "$out"
 fi
 
 test_harness::report
