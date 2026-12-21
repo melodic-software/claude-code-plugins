@@ -1,0 +1,5 @@
+# Shrink-only skill size ratchet baseline for plugin `toolchain`.
+# Format: <router|spoke> <repo-relative-path> <ceiling-tokens>
+# Regenerate only to shrink (--tighten-baseline); never add rows or raise ceilings.
+router plugins/toolchain/skills/check/SKILL.md 7606
+router plugins/toolchain/skills/lint/SKILL.md 7836

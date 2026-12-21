@@ -1,0 +1,6 @@
+# Shrink-only skill size ratchet baseline for plugin `testing`.
+# Format: <router|spoke> <repo-relative-path> <ceiling-tokens>
+# Regenerate only to shrink (--tighten-baseline); never add rows or raise ceilings.
+router plugins/testing/skills/audit/SKILL.md 8910
+router plugins/testing/skills/cleanup/SKILL.md 6820
+router plugins/testing/skills/run-e2e/SKILL.md 7550

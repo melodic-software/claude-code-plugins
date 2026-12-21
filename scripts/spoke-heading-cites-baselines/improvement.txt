@@ -1,0 +1,7 @@
+# Shrink-only spoke heading-cite baseline for plugin `improvement`.
+# Format: <spoke-path> <count>
+# Regenerate only to shrink (--tighten-baseline); never add rows or raise counts.
+plugins/improvement/skills/find/context/ci-health.md 1
+plugins/improvement/skills/find/context/delegation-funnel.md 1
+plugins/improvement/skills/find/context/disconnected.md 1
+plugins/improvement/skills/find/context/hotspots.md 1
