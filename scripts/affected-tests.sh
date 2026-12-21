@@ -357,7 +357,7 @@ build_tree_index() {
   local blk_rc=0
   : >"$WORK_DIR/generated-blocks"
   git grep ${UNTRACKED[@]+"${UNTRACKED[@]}"} -n -E \
-    '^[[:blank:]]*(//|#)[[:blank:]]*(BEGIN|END)[[:blank:]]+(hold-floor|carry-refuses)\b' \
+    '^[[:blank:]]*(//|#)[[:blank:]]*(BEGIN|END)[[:blank:]]+(hold-floor|carry-refuses)([[:blank:]:]|$)' \
     -- "${CODE_SPECS[@]}" >"$WORK_DIR/block-markers" || blk_rc=$?
   if ((blk_rc > 1)); then
     echo "error: 'git grep' failed (exit $blk_rc) listing generated path-table markers." >&2
