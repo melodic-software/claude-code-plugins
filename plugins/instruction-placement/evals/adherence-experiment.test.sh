@@ -332,18 +332,18 @@ out="$(
   STUB_ARGS_LOG="$ARGS_LOG" run_with_plan 1 2 --keep compliant compliant
 )"
 kept="$(printf '%s\n' "$out" | sed -n 's/^Fixture kept at: //p')"
-assert_contains "default run prints META with effort=unset" "$out" $'META\tmodel=unset\teffort=unset\tcli_version=2.1.353 (Claude Code)'
-assert_lacks "default run does not pass --effort to claude" "$(tr '\0' ' ' <"$ARGS_LOG")" "--effort"
-assert_eq "default run records effort=unset in meta.json" "unset" "$(jq -r '.effort // "MISSING"' "$kept/meta.json" 2>/dev/null)"
+assert_contains "default run prints META with effort=medium" "$out" $'META\tmodel=unset\teffort=medium\tcli_version=2.1.353 (Claude Code)'
+assert_contains "default run passes --effort medium to claude" "$(tr '\0' '\n' <"$ARGS_LOG")" $'--effort\nmedium'
+assert_eq "default run records effort=medium in meta.json" "medium" "$(jq -r '.effort // "MISSING"' "$kept/meta.json" 2>/dev/null)"
 assert_eq "default run records cli_version in meta.json" "2.1.353 (Claude Code)" "$(jq -r '.cli_version // "MISSING"' "$kept/meta.json" 2>/dev/null)"
 rm -rf "$kept"
 
 : >"$ARGS_LOG"
-out="$(CLAUDE_CODE_EFFORT_LEVEL=medium ANTHROPIC_MODEL=claude-opus-5-5 STUB_ARGS_LOG="$ARGS_LOG" run_with_plan 1 2 --keep compliant compliant)"
+out="$(CLAUDE_CODE_EFFORT_LEVEL=high ANTHROPIC_MODEL=claude-opus-5-5 STUB_ARGS_LOG="$ARGS_LOG" run_with_plan 1 2 --keep compliant compliant)"
 kept="$(printf '%s\n' "$out" | sed -n 's/^Fixture kept at: //p')"
-assert_contains "env effort is recorded in META without passing --effort" "$out" $'META\tmodel=claude-opus-5-5\teffort=medium\tcli_version=2.1.353 (Claude Code)'
+assert_contains "env effort is recorded in META without passing --effort" "$out" $'META\tmodel=claude-opus-5-5\teffort=high\tcli_version=2.1.353 (Claude Code)'
 assert_lacks "env effort does not pass --effort to claude" "$(tr '\0' ' ' <"$ARGS_LOG")" "--effort"
-assert_eq "env effort records effort=medium in meta.json" "medium" "$(jq -r '.effort // "MISSING"' "$kept/meta.json" 2>/dev/null)"
+assert_eq "env effort records effort=high in meta.json" "high" "$(jq -r '.effort // "MISSING"' "$kept/meta.json" 2>/dev/null)"
 rm -rf "$kept"
 
 : >"$ARGS_LOG"

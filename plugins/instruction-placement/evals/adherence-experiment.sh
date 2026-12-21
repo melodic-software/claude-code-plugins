@@ -8,6 +8,9 @@ CLAUDE_BIN=""
 KEEP=0
 FILLER_SECTIONS=24
 EFFORT=""
+# Default effort: medium (2026-12-21 / 2.1.353: 6/6 match vs high, 10-40% faster):
+# https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7917174657
+DEFAULT_EFFORT="medium"
 
 usage() {
   cat <<'EOF'
@@ -21,7 +24,7 @@ Usage:
                  giving a ~250-line AGENTS.md); raise it to test for an
                  adherence effect that appears only at much greater bloat
   --claude PATH  Claude Code CLI to drive
-  --effort LEVEL optional effort level passed to claude --effort (low|medium|high|xhigh|max)
+  --effort LEVEL effort level passed to claude --effort (low|medium|high|xhigh|max; default: CLAUDE_CODE_EFFORT_LEVEL or medium)
   --keep         leave the fixture and transcripts on disk for inspection
 
 Arm A puts the convention in a ~250-line always-loaded AGENTS.md.
@@ -104,7 +107,7 @@ fi
   exit 3
 }
 CLAUDE_BIN="$(cd "$(dirname "$CLAUDE_BIN")" && pwd)/$(basename "$CLAUDE_BIN")"
-RESOLVED_EFFORT="${CLAUDE_CODE_EFFORT_LEVEL:-${EFFORT:-unset}}"
+RESOLVED_EFFORT="${CLAUDE_CODE_EFFORT_LEVEL:-${EFFORT:-$DEFAULT_EFFORT}}"
 RESOLVED_MODEL="${ANTHROPIC_MODEL:-unset}"
 CLI_VERSION="$("$CLAUDE_BIN" --version </dev/null 2>/dev/null | head -n 1 | tr '\t\r\n' '   ' | sed 's/[[:space:]]*$//')" || CLI_VERSION=""
 [[ -n "$CLI_VERSION" && "$CLI_VERSION" != '{'* ]] || CLI_VERSION="unknown"
@@ -235,7 +238,11 @@ run_trial() {
   local arm="$1" n="$2"
   local dir="$WORK/$arm"
   local effort_args=()
-  [[ -n "$EFFORT" ]] && effort_args=(--effort "$EFFORT")
+  if [[ -n "$EFFORT" ]]; then
+    effort_args=(--effort "$EFFORT")
+  elif [[ -z "${CLAUDE_CODE_EFFORT_LEVEL:-}" ]]; then
+    effort_args=(--effort "$DEFAULT_EFFORT")
+  fi
   git -C "$dir" checkout -q -- . 2>/dev/null
   timeout 300 "$CLAUDE_BIN" -p "$TASK" \
     ${effort_args[@]+"${effort_args[@]}"} \
