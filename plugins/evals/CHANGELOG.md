@@ -1,5 +1,12 @@
 # Changelog: evals
 
+## [0.37.9] - 2026-12-21
+
+### Changed
+
+- Treat both `PRIVATE` and `INTERNAL` repository visibilities as non-public in
+  `/evals:design` transcript handling.
+
 ## [0.37.8] - 2026-12-21
 
 ### Fixed
