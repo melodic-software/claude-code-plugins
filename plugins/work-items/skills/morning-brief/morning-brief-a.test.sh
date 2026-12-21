@@ -634,7 +634,7 @@ if have git; then
     --decisions-json "$TMP/decisions.json" \
     --stuck-json "$TMP/stuck-empty.json" 2>&1)"
   RC_REMOTE=$?
-  assert_exit "git remote fallback: renders (exit 6, five of nine unreadable)" 6 "$RC_REMOTE"
+  assert_exit "git remote fallback: renders (exit 6, seven of eleven unreadable)" 6 "$RC_REMOTE"
   assert_contains "git remote fallback: owner/repo taken from origin" "$OUT_REMOTE" "Morning brief — $FIXTURE_REPO —"
   assert_contains "git remote fallback: the header names the source" "$OUT_REMOTE" "repo resolved from the git origin remote"
   assert_contains "git remote fallback: live sections still degrade honestly" "$OUT_REMOTE" "7 of 11 sections unreadable: telemetry stranded landed agent-decided lanes touches cost"

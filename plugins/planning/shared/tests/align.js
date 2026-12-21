@@ -29,6 +29,8 @@ const q = (id, text, format = { kind: "text" }, extra = {}) => ({ id, text, alte
 
 async function seed(s, A) {
   const base = A.localUrl.replace(/\/$/, ""), owner = new URL(A.ownerUrl).hash.replace(/^#owner=/, "");
+  // main() sets SHARED_TEST_WRITE_INTERVAL=0 before the servers start, so this
+  // client-side pacing only applies when seed() is reused without main().
   const last = new Map();
   async function post(route, body, who) {
     if (process.env.SHARED_TEST_WRITE_INTERVAL !== "0") {

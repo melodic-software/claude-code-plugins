@@ -715,6 +715,7 @@ assert_contains "status rest: models.issue-status without labels still counts de
   "$(section "$OUT_REST_NOLABELS" "== Queues")" "needs-owner-decision     1"
 assert_not_contains "status rest: models.issue-status without labels is not UNREADABLE" \
   "$(section "$OUT_REST_NOLABELS" "== Queues")" "UNREADABLE"
+OUT_REST="$(run_stub rest)"
 assert_not_contains "status rest: with no model there is no Work status line" "$(section "$OUT_REST" "== Queues")" "Work status"
 
 LIVE_ST="$TMP/gql-status-live"
@@ -802,7 +803,6 @@ assert_contains "native status rest: live REST path surfaces In review" \
   "$(section "$OUT_REST_NATIVE" "== Queues")" "    In review              1"
 assert_contains "native status rest: live REST path surfaces unset for pre-preview null" \
   "$(section "$OUT_REST_NATIVE" "== Queues")" "    unset                  1"
-OUT_REST="$(run_stub rest)"
 assert_not_contains "native status rest: un-enrolled repo (no planning-statuses fixture) omits block" \
   "$(section "$OUT_REST" "== Queues")" "Native statuses (open):"
 assert_not_contains "native status rest: a 404 planning-statuses read is not UNREADABLE" \
