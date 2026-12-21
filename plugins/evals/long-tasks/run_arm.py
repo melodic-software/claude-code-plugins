@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the long-task set for one arm (or two, interleaved) and write results.jsonl.
 
-    run_arm.py --arm arms/opus-5-5-medium.json [--pair arms/opus-5-5-high.json]
+    run_arm.py --arm arms/opus-5-6-medium.json [--pair arms/opus-5-6-high.json]
                --out .work/long-tasks/<stamp> [--reps N] [--tasks id,id]
                [--order interleave|blocked] [--concurrency N]
                [--claude claude] [--keep-workspaces] [--no-usage-text] [--dry-run]

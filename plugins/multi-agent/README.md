@@ -17,7 +17,7 @@ answer.
 ## How a workflow uses it
 
 1. The calling skill runs `/multi-agent:route all session=<alias>`, where
-   `<alias>` is the family of its own model (`claude-opus-5-5` is `opus`).
+   `<alias>` is the family of its own model (`claude-opus-5-6` is `opus`).
 2. It passes the `roles` object of that JSON as `args.roles` to the Workflow
    tool.
 3. The script merges `args.roles` over its own built-in fallbacks. A generic

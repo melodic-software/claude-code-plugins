@@ -84,12 +84,12 @@ claude plugin eval plugins/multi-agent --case 'rt-*' --scaffold --ablation none 
 | --- | --- | --- | --- |
 | `haiku-high` | `claude-haiku-5-5` | `high` | none |
 | `haiku-xhigh` | `claude-haiku-5-5` | `xhigh` | none |
-| `haiku-opus-advisor` | `claude-haiku-5-5` | `high` | `claude-opus-5-5`, with Anthropic's Haiku coding prompt |
-| `sonnet-low` | `claude-sonnet-5-5` | `low` | none |
-| `sonnet-medium` | `claude-sonnet-5-5` | `medium` | none |
-| `sonnet-high` | `claude-sonnet-5-5` | `high` | none |
-| `opus-low` | `claude-opus-5-5` | `low` | none |
-| `opus-medium` | `claude-opus-5-5` | `medium` | none |
+| `haiku-opus-advisor` | `claude-haiku-5-5` | `high` | `claude-opus-5-6`, with Anthropic's Haiku coding prompt |
+| `sonnet-low` | `claude-sonnet-5-6` | `low` | none |
+| `sonnet-medium` | `claude-sonnet-5-6` | `medium` | none |
+| `sonnet-high` | `claude-sonnet-5-6` | `high` | none |
+| `opus-low` | `claude-opus-5-6` | `low` | none |
+| `opus-medium` | `claude-opus-5-6` | `medium` | none |
 
 The advisor arm uses `high` because the
 [routing rubric](../../../reference/routing-rubric.md#the-rule) runs a Haiku role at `high`. Its

@@ -170,13 +170,21 @@ def _field_mismatch_warnings(
     file_rows: Sequence[tuple[str, Sequence[Mapping[str, Any]]]],
     field: str,
     unrecorded: str,
+    *,
+    scope: str | None = None,
 ) -> list[str]:
+    qualifier = f" ({scope})" if scope else ""
     non_empty: list[tuple[str, list[str]]] = []
     for label, rows in file_rows:
         if not rows:
             continue
         values = sorted(
-            {str(row[field]).strip() if row.get(field) else unrecorded for row in rows}
+            {
+                (str(row[field]).strip() or unrecorded)
+                if row.get(field)
+                else unrecorded
+                for row in rows
+            }
         )
         non_empty.append((label, values))
     if len(non_empty) > 1:
@@ -185,11 +193,15 @@ def _field_mismatch_warnings(
             detail = ", ".join(
                 f"{label}={','.join(values)}" for label, values in non_empty
             )
-            return [f"WARNING: {field} mismatch across compared files: {detail}"]
+            return [
+                f"WARNING: {field} mismatch{qualifier} across compared files: {detail}"
+            ]
     elif len(non_empty) == 1:
         label, values = non_empty[0]
         if len(values) > 1:
-            return [f"WARNING: {field} mismatch within {label}: {', '.join(values)}"]
+            return [
+                f"WARNING: {field} mismatch{qualifier} within {label}: {', '.join(values)}"
+            ]
     return []
 
 
@@ -211,3 +223,50 @@ def model_mismatch_warnings(
     each other (`unrecorded`) and emit no warning.
     """
     return _field_mismatch_warnings(file_rows, "model", MODEL_UNRECORDED)
+
+
+def judge_model_mismatch_warnings(
+    file_rows: Sequence[tuple[str, Sequence[Mapping[str, Any]]]],
+) -> list[str]:
+    """Return warning lines when compared graded files (or runs within a file)
+    record differing judge models. Legacy files where every row omits
+    `judge_model` match each other (`unrecorded`) and emit no warning.
+    """
+    return _field_mismatch_warnings(file_rows, "judge_model", MODEL_UNRECORDED)
+
+
+def reader_model_mismatch_warnings(
+    file_rows: Sequence[tuple[str, Sequence[Mapping[str, Any]]]],
+) -> list[str]:
+    """Return warning lines when compared graded files (or runs within a file)
+    record differing reader models for the same reader. Rows are partitioned by
+    `reader` so mixed-reader runs (`claude-code` and `codex`) do not warn
+    falsely. Legacy files where every row omits `reader_model` match each other
+    (`unrecorded`) and emit no warning.
+    """
+    readers = sorted(
+        {
+            str(row.get("reader") or "").strip() or "unknown"
+            for _, rows in file_rows
+            for row in rows
+        }
+    )
+    warnings: list[str] = []
+    for reader in readers:
+        scoped = [
+            (
+                label,
+                [
+                    row
+                    for row in rows
+                    if (str(row.get("reader") or "").strip() or "unknown") == reader
+                ],
+            )
+            for label, rows in file_rows
+        ]
+        warnings.extend(
+            _field_mismatch_warnings(
+                scoped, "reader_model", MODEL_UNRECORDED, scope=reader
+            )
+        )
+    return warnings
