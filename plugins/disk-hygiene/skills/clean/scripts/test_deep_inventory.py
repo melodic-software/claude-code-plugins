@@ -202,10 +202,11 @@ class RunningPathsTest(TempTree):
     def test_open_descriptors_count_as_use(self) -> None:
         proc = self.mkdir("proc")
         fd = self.mkdir("proc/10/fd")
-        (fd / "3").symlink_to("/tmp/pytest-of-x/log")
+        (fd / "3").symlink_to("/tmp/pytest-of-x/log")  # noqa: S108
         (fd / "4").symlink_to("socket:[123]")
         self.assertEqual(
-            di.running_paths(proc), {"/tmp/pytest-of-x/log", "socket:[123]"}
+            di.running_paths(proc),
+            {"/tmp/pytest-of-x/log", "socket:[123]"},  # noqa: S108
         )
 
     def test_unreadable_proc_root_is_none_not_empty(self) -> None:
@@ -504,8 +505,8 @@ class TmpEntriesTest(TempTree):
 class TmpRootTest(unittest.TestCase):
     @unittest.skipUnless(os.name == "posix", "POSIX names /tmp, not $TMPDIR")
     def test_posix_covers_tmp_even_when_tmpdir_names_a_subdirectory(self) -> None:
-        with mock.patch.object(tempfile, "tempdir", "/tmp/some-subdirectory"):
-            self.assertEqual(di.tmp_root(), Path("/tmp").resolve())
+        with mock.patch.object(tempfile, "tempdir", "/tmp/some-subdirectory"):  # noqa: S108
+            self.assertEqual(di.tmp_root(), Path("/tmp").resolve())  # noqa: S108
 
 
 class ProjectTranscriptsTest(TempTree):
@@ -963,7 +964,7 @@ class DeepInventoryArchitectureTest(TempTree):
         self.write("scan-me/a/hello.txt", "hello")
         env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_")}
         before = sorted(str(p) for p in self.root.rglob("*"))
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603
             [
                 sys.executable,
                 str(SCRIPT_DIR / "deep_inventory.py"),
