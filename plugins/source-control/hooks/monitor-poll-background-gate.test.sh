@@ -39,6 +39,7 @@ assert_contains "the message names the Monitor tool" "$ERR" "Monitor tool"
 assert_contains "the message names the arming deadline" "$ERR" "timeout_ms: 1800000"
 assert_contains "the message says to re-arm on the deadline notice" "$ERR" "re-arm it on the deadline notice"
 assert_contains "the message cites monitor-auto-watch.md §3.0.1" "$ERR" "reference/monitor-auto-watch.md §3.0.1"
+assert_contains "the message recommends --until-settled" "$ERR" "--until-settled"
 assert_contains "the message names the --once escape" "$ERR" "add --once"
 
 MONITOR_MD="$SCRIPT_DIR/../skills/pull-request/reference/monitor-auto-watch.md"

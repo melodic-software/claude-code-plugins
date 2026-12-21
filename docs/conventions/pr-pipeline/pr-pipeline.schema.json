@@ -443,9 +443,9 @@
           "description": "Pacing cap for the merge authority: off merges nothing without a human; merge or merge-reviewed lets it merge, and on the local babysit lane merge-reviewed also needs AI review to be blocking. C2 and C3 are accepted aliases for merge and merge-reviewed. No work class is read; the only class-named check is the local babysit lane's untrusted-provenance hold (README.md, Merge authority)."
         },
         "authority": {
-          "enum": ["local-babysit", "pr-merge"],
+          "enum": ["local-babysit", "pr-merge", "merge-queue"],
           "default": "pr-merge",
-          "description": "The one lane that merges for this repository: the local babysit wrapper or the pr-merge lane. Absent means pr-merge, the meaning a rung had before this key existed; the babysit wrapper merges only when this names the authority it runs as (README.md, Merge authority)."
+          "description": "The one authority that merges for this repository: GitHub merge queue plus ci-status (merge-queue), the local babysit wrapper (local-babysit), or the legacy pr-merge lane (pr-merge). Absent means pr-merge, the meaning a rung had before this key existed; the babysit wrapper merges only when this names the authority it runs as (README.md, Merge authority)."
         },
         "report-only": {
           "type": "boolean",

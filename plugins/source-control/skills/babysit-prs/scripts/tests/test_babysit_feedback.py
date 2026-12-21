@@ -475,6 +475,64 @@ class DowngradeHeuristicTests(unittest.TestCase):
             )
         )
 
+    def test_automation_review_marker_is_gated_to_configured_producer_login(
+        self,
+    ) -> None:
+        review_with_blocking_prose = (
+            "<!-- automation-review-pull-request -->\n"
+            "<!-- automation-review-pull-request:v1 sha=deadbeef outcome=pass "
+            "code=pass security=pass -->\n"
+            "You must fix this before merge."
+        )
+        spoofed_pr = _pr(
+            [
+                {
+                    "id": 10,
+                    "author": {"login": "other-bot[bot]", "__typename": "Bot"},
+                    "body": review_with_blocking_prose,
+                }
+            ]
+        )
+        spoofed_buckets = fb.collect_feedback(spoofed_pr)
+        self.assertEqual(len(spoofed_buckets["blocking"]), 1)
+        self.assertEqual(len(spoofed_buckets["ignored"]), 0)
+
+        trusted_pr = _pr(
+            [
+                {
+                    "id": 11,
+                    "author": {
+                        "login": "melodic-automation-lanes[bot]",
+                        "__typename": "Bot",
+                    },
+                    "body": review_with_blocking_prose,
+                }
+            ]
+        )
+        trusted_buckets = fb.collect_feedback(trusted_pr)
+        self.assertEqual(len(trusted_buckets["blocking"]), 0)
+        self.assertEqual(len(trusted_buckets["ignored"]), 1)
+
+        warning_pr = _pr(
+            [
+                {
+                    "id": 12,
+                    "author": {
+                        "login": "melodic-automation-lanes[bot]",
+                        "__typename": "Bot",
+                    },
+                    "body": (
+                        "<!-- automation-review-pull-request:v1 sha=deadbeef "
+                        "outcome=pass code=pass security=pass -->\n"
+                        "- [warning] src/app.py:10 Handle edge case"
+                    ),
+                }
+            ]
+        )
+        warning_buckets = fb.collect_feedback(warning_pr)
+        self.assertEqual(len(warning_buckets["blocking"]), 1)
+        self.assertEqual(len(warning_buckets["ignored"]), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

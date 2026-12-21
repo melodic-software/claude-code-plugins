@@ -205,7 +205,11 @@ follows this cadence:
   and after each event ([pull-request/monitor.md](pull-request/monitor.md#poll-checks-over-rest)).
   A session waiting on several PRs of one repository runs one watch over all of them, since
   `monitor-poll.sh` takes several `--pr` values. Poll only where Event Streams is unavailable, at
-  90 s or longer: `gh run watch <id> --exit-status -i 90` for one run (the default is every 3 s),
+  90 s or longer: `monitor-poll.sh --until-settled --no-events` for a pull request (zero ANSI
+  redraws, conditional REST `304` reads), or for a single non-PR workflow run
+  `gh run watch <id> --compact --exit-status -i 90 >/dev/null` followed by
+  `gh run view <id> --json conclusion,jobs` (unredirected `gh run watch` reprints the full job tree
+  with ANSI escape codes on every tick; the default interval is 3 s),
   or REST reads of `repos/<owner>/<repo>/pulls/<n>` and `commits/<sha>/check-runs`. The one
   exception is a wait of two minutes or less that no event can end, such as `ready-wait.sh`'s
   waits around the ready flip for a CI run to register: it reads every 10 s over REST, where an

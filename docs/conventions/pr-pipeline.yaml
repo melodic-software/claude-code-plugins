@@ -128,7 +128,7 @@ merge-queue:
 
 merge:
   rung: merge
-  authority: pr-merge
+  authority: merge-queue
   agent-identity: melodic-automation-lanes[bot]
   untrusted-removal-bot-hold: false
   report-only: false
@@ -137,7 +137,6 @@ merge:
   synced-copy:
     apps: [300666570] # magic-id: allow melodic-standards-sync[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
     branch: chore/standards-sync
-  require-verifier-verdict: true
   max-in-flight: 11
   in-flight-sizing:
     measured: 2026-10-31

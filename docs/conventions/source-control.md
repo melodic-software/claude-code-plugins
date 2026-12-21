@@ -26,3 +26,65 @@ verification steps, is
 - **`/autofix-pr` sessions do not merge.** They fix and push only: never merge, arm auto-merge, or
   add the PR to a merge queue. Merging is decided outside that session, under the merge rules in
   [`AGENTS.md`](../../AGENTS.md).
+
+## Review-bot triage rubric
+
+| Pattern | Reviewer | Disposition | Confidence |
+|---|---|---|---|
+| `[error]` | any | fix | medium |
+| `[warning]` | any | fix | medium |
+| `round-2+ [info] on passing head` | any | dismiss | low |
+
+Severity triage policy for automated review comments (`automation-review-pull-request:v1`, Codex,
+and similar bot reviews), aligned with [`pr-pipeline.yaml`](pr-pipeline.yaml) (`loop.review-rounds: 3`,
+`loop.findings-after-first-review: blocking-only`) and incremental review:
+
+- **`[error]` / `CRITICAL` / `P0` / `P1` / security:** always `VALID (fix now)` after D3 verification
+  (or `INCORRECT` with verified counter-evidence). Never dismissed by a rubric row.
+- **`[warning]` (non-security):** fix in the single batched round per head (`D6`). If the finding is
+  PR-body-only (for example, a missing changed file mention), edit the PR body in place without pushing
+  a new commit.
+- **`[info]` / `SUGGESTION` / `Nit`:** fix valid round-1 cosmetic nits cleanly in the round-1 batch so
+  code stays tidy. On round 2+ when `outcome=pass` (`code=pass`, `security=pass`) and CI is green,
+  converge cleanly rather than pushing standalone cosmetic-only commits: fold valid `[info]` items into
+  a push only when a `[warning]`/`[error]`/CI failure already requires one; otherwise classify as
+  `INTENTIONAL` citing this rubric (or record substantive pre-existing advisories under `## Follow-ups`
+  per [`pr-ready-and-follow-ups.md`](pr-ready-and-follow-ups.md)).
+
+## PR-body changed-files list
+
+Every pull request body must list all changed files (paths) in the PR diff so automated review does
+not flag omitted files as `[warning]`. This overrides the generic omit-file-list default in
+`create-body-and-gate.md`.
+
+## Corpus-trigger bundling
+
+Keep whole-corpus CI triggers (`.github/workflows/pr-require-checks.yml`,
+`.github/actions/pr-require-checks/*/action.yml`, `.github/capabilities/pr-checks/*`, and
+Python/Node dependency pins in `scripts/plan-test-lanes.sh`) in minimal standalone PRs rather than
+bundling them with multi-file refactors, so review rounds do not repeatedly pay full-corpus CI.
+Check before opening a PR with `bash scripts/plan-test-lanes.sh --base origin/main` or
+`prep-warnings.sh --base origin/main`.
+
+## Low-token PR watching
+
+Watch open PRs with `scripts/watch-pr.sh <pr>` (wrapping `monitor-poll.sh --until-settled`) or
+`/source-control:pull-request monitor`. Do not run unredirected `gh run watch` (ANSI redraw bloat)
+or `gh pr checks --watch`. On `EVENTS-LIMIT` / `HTTP 422`, prune terminal (merged/closed)
+subscriptions via `plugins/source-control/skills/pull-request/scripts/terminal-pr-subscriptions.sh`.
+
+## Pre-PR local parity checklist
+
+Before pushing or opening a PR:
+
+1. Run `bash scripts/pre-pr-check.sh` and `bash scripts/check-affected.sh --no-fetch` (plus touched
+   unit test suites).
+2. Run `bash scripts/plan-test-lanes.sh --base origin/main` (or `prep-warnings.sh --base origin/main`)
+   before bundling whole-corpus triggers with unrelated changes.
+3. Verify the PR body contract (`scripts/check-pr-contract-local.sh` when present, or
+   `plugins/source-control/skills/pull-request/scripts/check-body-sections.sh --contract`): linkage
+   line, required sections (`Summary`, `Fix`, `Verification`, `Related`), `Basis:`, and full
+   changed-files list.
+4. Add `.changes/<plugin>/<name>.md` fragments for every touched fragment-mode plugin and verify
+   `bash scripts/check-changelog-fragments.sh --check-required origin/main`.
+5. Never place linter configs (`biome.json`, `biome.jsonc`, etc.) inside `.work/`.
