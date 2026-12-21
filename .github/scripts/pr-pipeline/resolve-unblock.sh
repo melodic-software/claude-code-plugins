@@ -57,6 +57,7 @@ load_trusted_id_sets() {
 
 check_review_pipeline_in_progress() {
   fp_active="false"
+  fp_latest_passed="false"
   local runs_json runs_rc
   set +e
   runs_json="$(gh api "repos/$repo/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=20" 2>/dev/null)"
@@ -66,16 +67,19 @@ check_review_pipeline_in_progress() {
     return 0
   fi
   # shellcheck disable=SC2016
-  fp_active="$(jq -r --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" '
-    any(.workflow_runs // [] | .[];
+  read -r fp_active fp_latest_passed < <(jq -r --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" '
+    [.workflow_runs // [] | .[] | select(
       .path == ".github/workflows/on-pull-request-review.yml"
       and .head_sha == $sha
       and .head_repository.full_name == $repo
       and (.event == "pull_request" or .event == "pull_request_target" or .event == "workflow_dispatch")
       and (((.pull_requests // []) | length == 0) or any(.pull_requests // [] | .[]; .number == $pr))
       and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main" and .ref == "refs/heads/main")
-      and (.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or .status == "requested"))
-  ' <<<"$runs_json")"
+    )] as $trusted
+    | (any($trusted[]; .status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or .status == "requested")) as $active
+    | ([$trusted[] | select(.status == "completed" and .conclusion != "skipped")] | sort_by(.id) | last) as $latest
+    | (($active | tostring) + " " + (((($active | not) and ($latest != null) and ($latest.conclusion == "success")) | tostring)))
+  ' <<<"$runs_json")
 }
 
 paginate_unresolved_threads() {
@@ -299,6 +303,8 @@ query='query($owner: String!, $repo: String!, $number: Int!) {
       state
       isDraft
       isCrossRepository
+      isInMergeQueue
+      mergeStateStatus
       headRefOid
       author { __typename login ... on User { databaseId } ... on Bot { databaseId } }
       headRepository { nameWithOwner }
@@ -347,7 +353,9 @@ readarray -t summary < <(jq -r --arg repo "$repo" --argjson aids "$trusted_actor
     ($pr.reviewThreads.pageInfo.hasNextPage // false | tostring),
     ($pr.reviewThreads.pageInfo.endCursor // ""),
     ([($pr.latestOpinionatedReviews.nodes // [])[] | select(.state == "CHANGES_REQUESTED" and ((.commit.oid // "") == ($pr.headRefOid // "")) and ((.body // "" | gsub("^[[:space:]]+|[[:space:]]+$"; "") | length) > 0) and ((.author.databaseId // 0) as $id | ($fids | index($id)) != null))] | length | tostring),
-    ($pr.latestOpinionatedReviews.pageInfo.hasNextPage // false | tostring)
+    ($pr.latestOpinionatedReviews.pageInfo.hasNextPage // false | tostring),
+    ($pr.isInMergeQueue // false | tostring),
+    ($pr.mergeStateStatus // "")
   ) end' <<<"$gql")
 
 [[ "${summary[0]:-MISSING}" != "MISSING" ]] || skip "PR #$pr_number not found"
@@ -364,6 +372,8 @@ threads_has_next="${summary[9]:-false}"
 threads_cursor="${summary[10]:-}"
 changes_requested_count="${summary[11]:-0}"
 reviews_has_next="${summary[12]:-false}"
+is_in_merge_queue="${summary[13]:-false}"
+merge_state_status="${summary[14]:-}"
 protected_files="$(jq -c '.data.repository.pullRequest.files.nodes // []' <<<"$gql" |
   node "${BASH_SOURCE[0]%/*}/dependabot-policy.mjs" --check-protected |
   jq -r '.count // 1')"
@@ -371,6 +381,7 @@ protected_files="$(jq -c '.data.repository.pullRequest.files.nodes // []' <<<"$g
 [[ "$pr_state" == "OPEN" ]] || skip "PR #$pr_number state is $pr_state"
 [[ "$is_fork" == "false" ]] || skip "PR #$pr_number is a fork"
 [[ "$is_draft" == "false" ]] || skip "PR #$pr_number is draft"
+[[ "$is_in_merge_queue" == "false" ]] || skip "PR #$pr_number is already in the merge queue"
 [[ "$files_trunc" == "false" ]] || skip "PR #$pr_number changed files list truncated"
 [[ "$protected_files" == "0" ]] || skip "PR #$pr_number touches protected workflow or automation files"
 [[ "$trusted_author" == "true" ]] || skip "PR #$pr_number author is not trusted for auto-unblock"
@@ -380,22 +391,50 @@ protected_files="$(jq -c '.data.repository.pullRequest.files.nodes // []' <<<"$g
 if [[ "$event" == "workflow_run" ]]; then
   [[ "$head_sha" == "$wr_head_sha" ]] || skip "workflow_run head $wr_head_sha is stale (PR head is $head_sha)"
   if [[ "$wr_run_path" == ".github/workflows/pr-require-checks.yml" && "$wr_conclusion" == "failure" && "$wr_run_id" =~ ^[1-9][0-9]*$ ]]; then
+    if [[ "$merge_state_status" == "CLEAN" ]]; then
+      paginate_unresolved_threads
+      if [[ "$unresolved_count" == "0" && "$threads_has_next" == "false" && "$changes_requested_count" == "0" && "$reviews_has_next" == "false" ]]; then
+        skip "PR #$pr_number is already CLEAN and mergeable with zero actionable review feedback"
+      fi
+    fi
     set +e
     prc_jobs="$(gh api "repos/$repo/actions/runs/$wr_run_id/jobs?per_page=100" 2>/dev/null)"
     prc_jobs_rc=$?
     set -e
     [[ "$prc_jobs_rc" -eq 0 && -n "$prc_jobs" ]] || prc_jobs='{}'
     # shellcheck disable=SC2016
-    only_ci_status="$(jq -r '
+    read -r only_ci_status has_passing_lane ci_attempt < <(jq -r '
       (.total_count // 999) as $total
       | (.jobs // []) as $jobs
       | [$jobs[] | select(.status != "completed" or (.conclusion != "success" and .conclusion != "skipped"))] as $failed
-      | ($total <= 100 and ($failed | length) > 0 and all($failed[]; .name == "CI Status"))
-    ' <<<"$prc_jobs")"
+      | (($total <= 100 and ($failed | length) > 0 and all($failed[]; .name == "CI Status")) | tostring)
+        + " "
+        + (any($jobs[]; .name != "CI Status" and .conclusion == "success") | tostring)
+        + " "
+        + (([$jobs[] | select(.name == "CI Status") | (.run_attempt // 1)] | max // 1) | tostring)
+    ' <<<"$prc_jobs")
     if [[ "$only_ci_status" == "true" ]]; then
+      if [[ "$has_passing_lane" != "true" && "$ci_attempt" -gt 1 ]]; then
+        set +e
+        att1_jobs="$(gh api "repos/$repo/actions/runs/$wr_run_id/attempts/1/jobs?per_page=100" 2>/dev/null)"
+        att1_jobs_rc=$?
+        set -e
+        [[ "$att1_jobs_rc" -eq 0 && -n "$att1_jobs" ]] || att1_jobs='{}'
+        # shellcheck disable=SC2016
+        has_passing_lane="$(jq -r '
+          (.total_count // 999) as $total
+          | ($total <= 100 and any(.jobs // [] | .[]; .name != "CI Status" and .conclusion == "success")) | tostring
+        ' <<<"$att1_jobs")"
+      fi
+      if [[ "$has_passing_lane" != "true" ]]; then
+        skip "PR Require Checks contract-only run failed only on CI Status (no test lane ran)"
+      fi
       check_review_pipeline_in_progress
       if [[ "$fp_active" == "true" ]]; then
         skip "PR Require Checks failed only on CI Status while Review Pull Request is still in progress"
+      fi
+      if [[ "$fp_latest_passed" == "true" && "$ci_attempt" -lt 2 ]]; then
+        skip "PR Require Checks failed only on CI Status on attempt $ci_attempt after Review Pull Request already succeeded"
       fi
     fi
   fi
