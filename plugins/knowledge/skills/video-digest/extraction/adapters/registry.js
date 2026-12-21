@@ -123,7 +123,7 @@ export async function acquireMedia(
   if (!claim) {
     throw new UnsupportedSourceError(url, supportedHosts());
   }
-  if (timeRange && adapter.capabilities.timeRange !== true) {
+  if (timeRange && !adapter.capabilities.timeRange) {
     throw new Error(`${adapter.id} acquisition does not support a time range`);
   }
   return adapter.acquire(claim.canonicalUrl, {

@@ -200,7 +200,7 @@ export function buildYtDlpArgs(
   }
 
   args.push(
-    ...resolveYtDlpAuthArgs(env, authOverride, source.allowBrowserCookieProfileFallback === true),
+    ...resolveYtDlpAuthArgs(env, authOverride, Boolean(source.allowBrowserCookieProfileFallback)),
   );
   args.push("--", url);
   return args;

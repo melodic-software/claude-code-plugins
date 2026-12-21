@@ -345,7 +345,7 @@ export function validateQualityAudit(doc) {
     if (typeof f.pass !== "boolean") {
       errors.push(`files[${i}].pass must be boolean`);
     }
-    if (f.pass === true && (typeof f.note !== "string" || isStubQualityAuditNote(f.note))) {
+    if (Object.is(f.pass, true) && (typeof f.note !== "string" || isStubQualityAuditNote(f.note))) {
       errors.push(`files[${i}].note must be substantive (min 20 chars, not stub token)`);
     }
   }

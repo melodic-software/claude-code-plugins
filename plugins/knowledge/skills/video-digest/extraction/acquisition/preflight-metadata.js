@@ -204,7 +204,7 @@ export function buildPreflightArgs(url, { env = process.env, authOverride = {}, 
     ...(source.ignoreNoFormatsError ? ["--ignore-no-formats-error"] : []),
     "--print",
     PREFLIGHT_PRINT_TEMPLATE,
-    ...resolveYtDlpAuthArgs(env, authOverride, source.allowBrowserCookieProfileFallback === true),
+    ...resolveYtDlpAuthArgs(env, authOverride, Boolean(source.allowBrowserCookieProfileFallback)),
     "--",
     url,
   ];
@@ -328,7 +328,7 @@ export async function preflightVideo(url, deps = {}, { timeRange = null } = {}) 
   if (!decision.ok) {
     return rejectInvalid(decision.note ?? "rejected by source adapter", decision.reason ?? "");
   }
-  if (timeRange && adapter.capabilities.timeRange !== true) {
+  if (timeRange && !adapter.capabilities.timeRange) {
     const message = `--from/--to are not supported for ${adapter.id} sources`;
     return rejectInvalid(message, message);
   }
@@ -350,7 +350,7 @@ export async function preflightVideo(url, deps = {}, { timeRange = null } = {}) 
     source: sourceDeclarations,
   });
 
-  const mediaOptional = adapter.capabilities.mediaOptional === true;
+  const mediaOptional = Boolean(adapter.capabilities.mediaOptional);
 
   if (result.success && mediaOptional && isEmptyPostShell(result.stdout)) {
     return preflightResult({

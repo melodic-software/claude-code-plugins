@@ -148,7 +148,7 @@ export function resolveCatalog(files) {
   for (const { level, name, path, def } of files) {
     const repository = level === "repository";
     const ignored = repository ? ["remove", "exclude"].flatMap((list) => def[list].filter((id) => guarded.has(id)).map((id) => ({ file: path, list, id }))) : [];
-    if (repository && def.alwaysOn === false) ignored.push({ file: path, key: "always_on", value: false });
+    if (repository && !(def.alwaysOn ?? true)) ignored.push({ file: path, key: "always_on", value: false });
     const kept = ignored.length
       ? { ...def, alwaysOn: def.alwaysOn || null, remove: def.remove.filter((id) => !guarded.has(id)), exclude: def.exclude.filter((id) => !guarded.has(id)) }
       : def;

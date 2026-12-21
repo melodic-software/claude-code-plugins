@@ -105,7 +105,7 @@ async function step($: EngineInterface, name: Stepped, way: 1 | -1): Promise<voi
 }
 
 async function togglePanel($: EngineInterface, panel: 'titles' | 'sounds'): Promise<void> {
-  await update($, card, was => ({ ...was, titles: panel === 'titles' && was.titles !== true, sounds: panel === 'sounds' && was.sounds !== true, seen: (was.seen ?? 0) + 1 }))
+  await update($, card, was => ({ ...was, titles: panel === 'titles' && !was.titles, sounds: panel === 'sounds' && !was.sounds, seen: (was.seen ?? 0) + 1 }))
 }
 
 async function pressChanging($: EngineInterface, words: string, keys: readonly Switch[]): Promise<void> {
@@ -146,14 +146,14 @@ async function closeCard($: EngineInterface): Promise<void> {
 /** At session start: whether a card placed before a reload is still up. */
 export async function readCard($: EngineInterface): Promise<void> {
   const shown = await read($, card)
-  isCardOpen = shown.row !== undefined && shown.isAway !== true
+  isCardOpen = shown.row !== undefined && !shown.isAway
 }
 
 /** The card's state when one is up in this row, or undefined. */
 export async function shownIn($: EngineInterface, id: string | undefined, isBand: boolean): Promise<BedroomCard | undefined> {
   const now = await read($, card)
-  if (now.isAway === true) return undefined
-  if (isBand ? now.inBand !== true : now.row !== id) return undefined
+  if (now.isAway) return undefined
+  if (isBand ? !now.inBand : now.row !== id) return undefined
   return now
 }
 
@@ -174,10 +174,10 @@ export function settingsCard($: EngineInterface, { Box, Text, Button, Input }: C
   const ctx = ctxOf($)
   const saved = ctx.saved
   const themeLabel = coveringPlugin() !== undefined ? 'theme: covered' : isThemeOn() ? 'theme: on' : 'theme: off'
-  const titlesLabel = now.titles === true ? 'titles: hide' : 'titles: show'
+  const titlesLabel = now.titles ? 'titles: hide' : 'titles: show'
   const soundLabel = `sound: ${ctx.setting('sound') ? 'on' : 'off'}`
-  const soundsLabel = now.sounds === true ? 'sounds: hide' : 'sounds: show'
-  const objectsLabel = `objects: ${saved.objects === false ? 'off' : 'on'}`
+  const soundsLabel = now.sounds ? 'sounds: hide' : 'sounds: show'
+  const objectsLabel = `objects: ${!(saved.objects ?? true) ? 'off' : 'on'}`
   const time = ctx.setting('time')
   const weather = ctx.setting('weather')
   const choice = (row: 'time' | 'weather', word: string, chosen: string) => {
@@ -258,7 +258,7 @@ export function settingsCard($: EngineInterface, { Box, Text, Button, Input }: C
           )
         })}
       </Box>
-      {now.titles === true
+      {now.titles
         ? TITLE_ROWS.map((keys, row) => (
             <Box key={`title-row-${row + 1}`} flexDirection="row" columnGap="sm">
               {keys.map(key => (
@@ -278,7 +278,7 @@ export function settingsCard($: EngineInterface, { Box, Text, Button, Input }: C
               ))}
             </Box>
           ))
-        : now.sounds === true
+        : now.sounds
           ? BANK_ROWS.map((kinds, row) => (
               <Box key={`bank-row-${row + 1}`} flexDirection="row" flexWrap="wrap" alignItems="center" columnGap="lg" rowGap="xs">
                 {kinds.map(kind => (
@@ -296,7 +296,7 @@ export function settingsCard($: EngineInterface, { Box, Text, Button, Input }: C
                 ))}
                 {row === BANK_ROWS.length - 1
                   ? [
-                      <Button key="toggle-objects" label={objectsLabel} onPress={() => press($, `sound objects ${saved.objects === false ? 'on' : 'off'}`)}>
+                      <Button key="toggle-objects" label={objectsLabel} onPress={() => press($, `sound objects ${!(saved.objects ?? true) ? 'on' : 'off'}`)}>
                         {objectsLabel}
                       </Button>,
                     ]

@@ -691,7 +691,7 @@ function shoot($: EngineInterface, file: string, factor: number, delayMs = 0, st
  */
 export const COMMAND_LAG_MS = { direction: 510, screen: 510 + ACCEPT.screen * 1000 } as const
 
-const objectsOn = (saved: Saved): boolean => saved.objects !== false
+const objectsOn = (saved: Saved): boolean => saved.objects ?? true
 
 export function engineSwitched($: EngineInterface, ctx: Ctx, name: Switch, isOn: boolean, by: 'click' | 'command'): void {
   if (!ctx.setting('sound')) return

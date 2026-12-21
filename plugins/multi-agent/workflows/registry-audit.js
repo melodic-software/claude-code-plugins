@@ -103,7 +103,7 @@ function sanitizeRows(raw) {
       task_set: r.task_set.trim().slice(0, 120),
       expect: r.expect.trim().slice(0, 120),
       freshness_seconds: Number.isInteger(r.freshness_seconds) && r.freshness_seconds >= 1 ? r.freshness_seconds : null,
-      enabled: r.enabled !== false,
+      enabled: !Object.is(r.enabled, false),
       source: r.source === 'team' ? 'team' : 'shipped',
     })
   }

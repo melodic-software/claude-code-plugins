@@ -153,7 +153,7 @@ test('fetch output with no docs-raw header leaves the row partial and proposes n
     reply: (p, o, d) => (o.label.startsWith('fetch:') ? { output: 'docs-raw: cannot read the manifest' } : d(p, o)),
   })
   assert.equal(by(calls, 'judge:').length, 0)
-  assert.ok(result.rows.every(r => r.partial === true))
+  for (const r of result.rows) assert.equal(r.partial, true)
   assert.deepEqual(result.proposedChanges, [])
 })
 
@@ -254,7 +254,7 @@ for (const stage of ['fetch:', 'judge:']) {
         return d(p, o)
       },
     })
-    assert.ok(result.rows.every(r => r.partial === true))
+    for (const r of result.rows) assert.equal(r.partial, true)
     assert.deepEqual(result.proposedChanges, [])
     assert.equal(result.diff, null)
   })

@@ -170,7 +170,7 @@ export async function runWatchCli(argv) {
     return 1;
   }
   const timeRange = rangeArg.range;
-  if (timeRange && adapter.capabilities.timeRange !== true) {
+  if (timeRange && !adapter.capabilities.timeRange) {
     writeStderr(`--from/--to are not supported for ${adapter.id} sources`);
     return 1;
   }

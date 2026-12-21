@@ -55,11 +55,11 @@ function resolveVendorAvailability(settings, modelsByVendor, notes) {
   const skippedSilentVendors = new Set()
   const unavailableInUseVendors = new Set()
   for (const [vName, cfg] of Object.entries(settings.vendors)) {
-    if (cfg.in_use === false) {
+    if (!(cfg.in_use ?? true)) {
       skippedSilentVendors.add(vName)
       continue
     }
-    if (cfg.in_use === true) {
+    if (cfg.in_use) {
       const vInfo = modelsByVendor.get(vName)
       if (!vInfo || vInfo.status !== 'ok' || vInfo.ids.length === 0) {
         unavailableInUseVendors.add(vName)
@@ -86,7 +86,7 @@ function filterActiveRows(mergedRows, settings, taskType) {
     const isEnabled =
       sourceOverride && typeof sourceOverride.enabled === 'boolean'
         ? sourceOverride.enabled
-        : row.enabled !== false
+        : (row.enabled ?? true)
     if (!isEnabled) {
       disabledRows.add(row.id)
       continue
@@ -140,7 +140,7 @@ function selectNonClaudeCapable({
     }
     const info = modelsByVendor.get(v)
     if (!info || info.status !== 'ok' || info.ids.length === 0) continue
-    if (requireImage && info.image !== true) continue
+    if (requireImage && !info.image) continue
 
     const candidateModels = []
     if (info.defaultModel && info.idSet.has(info.defaultModel.toLowerCase())) {
@@ -299,7 +299,7 @@ export function assembleDecision({ opts, defaults, settings, nowDate, pluginRoot
     }
   }
 
-  if (basis === 'default' && opts.taskType === 'image' && (!claudeModels || claudeModels.image !== true)) {
+  if (basis === 'default' && opts.taskType === 'image' && (!claudeModels || !claudeModels.image)) {
     const { chosen, anyFailed } = selectNonClaudeCapable({
       modelsByVendor,
       skippedSilentVendors,

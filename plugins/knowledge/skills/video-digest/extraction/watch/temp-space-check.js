@@ -58,7 +58,7 @@ export function buildSizeProbeArgs(url, { env = process.env, authOverride = {}, 
     YT_DLP_VIDEO_FORMAT,
     "--print",
     SIZE_PRINT_TEMPLATE,
-    ...resolveYtDlpAuthArgs(env, authOverride, source.allowBrowserCookieProfileFallback === true),
+    ...resolveYtDlpAuthArgs(env, authOverride, Boolean(source.allowBrowserCookieProfileFallback)),
     "--",
     url,
   ];

@@ -88,7 +88,7 @@ export function parseComments(rawComments) {
     if (!text) return null;
     return {
       text,
-      is_pinned: record.is_pinned === true,
+      is_pinned: Object.is(record.is_pinned, true),
     };
   });
 }

@@ -97,7 +97,7 @@ export function evaluateSources({
     const mEntry = manifestById.get(row.id)
     const readState = !mEntry || mEntry.state !== 'read'
       ? 'unread'
-      : mEntry.stale === true
+      : Object.is(mEntry.stale, true)
         ? 'cached-stale'
         : 'live'
     const pageDate =
@@ -179,7 +179,7 @@ export function evaluateSources({
         r.verdict = 'abstain'
         continue
       }
-      if (taskType === 'image' && vInfo.image !== true) {
+      if (taskType === 'image' && !vInfo.image) {
         r.verdict = 'abstain'
         continue
       }
@@ -232,10 +232,10 @@ export function evaluateSources({
       reason = 'abstains for claude (current model not tested)'
       notes.push(`${row.id}: abstains for claude (current model not tested)`)
     } else {
-      const leads = rawRecords.filter((r) => r.verdict === 'lead' && r.error_range === true)
-      const ties = rawRecords.filter((r) => r.verdict === 'tie' && r.error_range === true)
+      const leads = rawRecords.filter((r) => r.verdict === 'lead' && r.error_range)
+      const ties = rawRecords.filter((r) => r.verdict === 'tie' && r.error_range)
       const noErrLeadOrTie = rawRecords.filter(
-        (r) => (r.verdict === 'lead' || r.verdict === 'tie') && r.error_range === false,
+        (r) => (r.verdict === 'lead' || r.verdict === 'tie') && !r.error_range,
       )
       if (leads.length === 1) {
         role = 'leading'
