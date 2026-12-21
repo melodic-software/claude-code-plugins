@@ -8,7 +8,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
+from typing import ClassVar
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 SCRIPT = SCRIPT_DIR / "report.py"
@@ -18,7 +19,7 @@ DEFAULTS = SCRIPT_DIR / "config-defaults.json"
 def run(
     *args: str, stdin: str | None = None, cwd: str | None = None
 ) -> subprocess.CompletedProcess:
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
@@ -97,7 +98,7 @@ class AssembleTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             return json.loads(result.stdout)
 
-    THRESHOLD = {
+    THRESHOLD: ClassVar[dict[str, object]] = {
         "measure": "file_lines",
         "value_key": "lines_non_blank",
         "direction": "at_or_above",
@@ -931,7 +932,7 @@ class RenderTests(unittest.TestCase):
         self.assertNotIn("| zzz/join.py | empty |", result.stdout)
         self.assertNotIn("| zzz/c.py |", result.stdout)
 
-        doc["measures"] = files + [null_crap, top]
+        doc["measures"] = [*files, null_crap, top]
         result = run("render", stdin=json.dumps(doc))
         rows = [
             line for line in result.stdout.splitlines() if line.startswith("| zzz/")
@@ -1285,7 +1286,7 @@ def resummarized(doc: dict, *args: str) -> dict:
 
 
 class DuplicationRollupTests(unittest.TestCase):
-    ROWS = [
+    ROWS: ClassVar[list[dict[str, object]]] = [
         clone_row("bash", "a/x/u.sh", "b/x/u.sh", 20),
         clone_row("python", "a/y/v.py", "c/y/v.py", 7, 30),
         clone_row("bash", "a/x/w.sh", "d/x/w.sh", 5, 12),
@@ -1732,9 +1733,10 @@ class JoinedRenderTests(unittest.TestCase):
         doc = render_doc(rows)
         out = run("render", stdin=json.dumps(doc)).stdout
         self.assertIn("5 more rows; re-run with --json for the full document", out)
-        out = run("render", "--document", "/tmp/r.json", stdin=json.dumps(doc)).stdout
-        self.assertIn("5 more rows in the JSON document at /tmp/r.json", out)
-        self.assertIn("Full document: /tmp/r.json", out)
+        doc_path = "/var/reports/r.json"
+        out = run("render", "--document", doc_path, stdin=json.dumps(doc)).stdout
+        self.assertIn(f"5 more rows in the JSON document at {doc_path}", out)
+        self.assertIn(f"Full document: {doc_path}", out)
 
     def test_replicas_and_exclusions_are_stated(self) -> None:
         rows = [
@@ -2029,6 +2031,24 @@ class AnchorTests(unittest.TestCase):
     def test_an_unknown_kind_is_a_usage_error(self) -> None:
         result = run("anchor", "--root", "/r", "--kind", "scan", stdin="{}")
         self.assertEqual(result.returncode, 2)
+
+    def test_windows_relpath_compares_components_case_insensitively(self) -> None:
+        spec = importlib.util.spec_from_file_location(
+            "pathglob_case_test", SCRIPT_DIR / "pathglob.py"
+        )
+        assert spec is not None and spec.loader is not None
+        pathglob = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pathglob)
+        self.assertEqual(
+            pathglob._relpath(
+                PureWindowsPath("C:/repo/src/a.py"), PureWindowsPath("C:/Repo")
+            ),
+            "src/a.py",
+        )
+        self.assertEqual(
+            pathglob._relpath(PurePosixPath("/repo/src/a.py"), PurePosixPath("/Repo")),
+            "../repo/src/a.py",
+        )
 
 
 if __name__ == "__main__":

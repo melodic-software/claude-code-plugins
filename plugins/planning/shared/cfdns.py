@@ -52,10 +52,13 @@ RECORD_FIELDS = ("id", "type", "name", "content", "proxied")
 TUNNEL_ID = "--tunnel-id must be the tunnel's id, a UUID"
 
 
-class Refused(Exception):
+class RefusedError(Exception):
     def __init__(self, code, message):
         super().__init__(message)
         self.code = code
+
+
+Refused = RefusedError
 
 
 def api_token(path):
@@ -92,7 +95,7 @@ def request(token, method, path, query=None, body=None):
     """One API call; the parsed `result` and `result_info`. Any API message quoting the token prints it as [token]."""
     url = api_base() + path + ("?" + urllib.parse.urlencode(query) if query else "")
     data = json.dumps(body).encode("utf-8") if body is not None else None
-    req = urllib.request.Request(
+    req = urllib.request.Request(  # noqa: S310  # scheme validated by api_base() to https or loopback http
         url,
         data=data,
         method=method,
@@ -106,7 +109,7 @@ def request(token, method, path, query=None, body=None):
         return Refused(1, f"{method} {path}: {message}".replace(token, "[token]"))
 
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310  # scheme validated by api_base() to https or loopback http
             doc = json.loads(resp.read())
     except urllib.error.HTTPError as exc:
         try:
