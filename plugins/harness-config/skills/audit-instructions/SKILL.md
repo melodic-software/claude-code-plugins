@@ -13,7 +13,7 @@ metadata:
 
 ## Purpose
 
-Report-only audit of locally-owned Claude Code instruction surfaces against **current** model capability (scar tissue, over-prescription, bare prohibitions, reasoning-echo directives, cross-surface conflicts). Catalog `I1–I43` (tiers, authority, applicability, `OPINION` policy): [reference/criteria.md](reference/criteria.md); pairwise conflict catalog (Phase B2): [reference/conflict-criteria.md](reference/conflict-criteria.md); deterministic pre-scan: `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/instruction-scan.sh`.
+Report-only audit of locally-owned Claude Code instruction surfaces against **current** model capability (scar tissue, over-prescription, bare prohibitions, reasoning-echo directives, cross-surface conflicts). Catalog `I1–I43` (tiers, authority, applicability, `OPINION` policy): [criteria.md](reference/criteria.md); pairwise conflict catalog (Phase B2): [conflict-criteria.md](reference/conflict-criteria.md) and [conflict-gates-and-pass.md](reference/conflict-gates-and-pass.md); deterministic pre-scan: `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/instruction-scan.sh`.
 
 Relative `context/`, `reference/`, and `scripts/` paths live under `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/`. Open plugin files by exact `${CLAUDE_PLUGIN_ROOT}` path with one Read each (never `cat`/`sed`/`head`, never Glob/Grep on the plugin dir: sandboxes deny plugin-dir Globs and recursive greps pin Windows CPUs).
 
@@ -25,17 +25,17 @@ Report-only, no `--fix`; every diff is human-gated and a clean audit is valid. `
 
 - Missing posture guidance -> `harness-config:audit-prompting-postures` (additive lane; neither finds the other's defects).
 - Structural skill lint -> `skill-quality:check`; token brevity -> `docs-hygiene:compress`; config mechanics -> `harness-config:audit`; grant portability -> `harness-config:audit-permission-grants`; empirical bare-baseline experiment -> `harness-config:unhobble`.
-- **Memory-layer surfaces** (`CLAUDE.md`, natively read `AGENTS.md`, `CLAUDE.local.md`, `.claude/rules/`, user `rules/`): run only model-era checks `I6–I39` and `I43`. Never run or report `I1–I5` hygiene checks here; route to `harness-memory:audit` (if enabled), else emit a one-line pointer to official CLAUDE.md include/exclude guidance (in [reference/criteria.md](reference/criteria.md)). On **non-memory surfaces** (skills, agents, hooks, output styles), the catalog applies bounded by each row's own surface declaration (`I13`, `I14`, `I29`, `I31–I34`, `I40–I43` never widen; `I15` runs pairwise in Phase B2).
-- **`I15` conflict routing:** pairs where both halves sit in `harness-memory:audit` C6's `discover-instruction-surfaces` population (root project or user `CLAUDE.md`, `CLAUDE.local.md`, natively read `AGENTS.md`/`.claude/AGENTS.md`, rules, including user-vs-project pairs) route to `harness-memory:audit` C6; nested `CLAUDE.md`/`CLAUDE.local.md`, auto-memory, or any other instruction file stays here ([reference/conflict-criteria.md](reference/conflict-criteria.md)).
+- **Memory-layer surfaces** (`CLAUDE.md`, natively read `AGENTS.md`, `CLAUDE.local.md`, `.claude/rules/`, user `rules/`): run only model-era checks `I6–I39` and `I43`. Never run or report `I1–I5` hygiene checks here; route to `harness-memory:audit` (if enabled), else emit a one-line pointer to official CLAUDE.md include/exclude guidance (in [criteria.md](reference/criteria.md)). On **non-memory surfaces** (skills, agents, hooks, output styles), the catalog applies bounded by each row's own surface declaration (`I13`, `I14`, `I29`, `I31–I34`, `I40–I43` never widen; `I15` runs pairwise in Phase B2).
+- **`I15` conflict routing:** pairs where both halves sit in `harness-memory:audit` C6's `discover-instruction-surfaces` population (root project or user `CLAUDE.md`, `CLAUDE.local.md`, natively read `AGENTS.md`/`.claude/AGENTS.md`, rules, including user-vs-project pairs) route to `harness-memory:audit` C6; nested `CLAUDE.md`/`CLAUDE.local.md`, auto-memory, or any other instruction file stays here ([conflict-criteria.md](reference/conflict-criteria.md)).
 - **Upstream-owned surfaces** (installed plugin cache, managed materializations declared in a repo sync manifest): excluded from editable set; emit routing recommendations to the owning repo's tracker, never in-place diffs.
 
 ## Bundled `claude-api` and `doctor` boundaries
 
-- **`claude-api` (`prompt-audit`):** vendor audit including application-code prompts ([reference/bundled-claude-api.md](reference/bundled-claude-api.md)). When it resolves, prefer `/claude-api prompt-audit` for app prompts/model migrations and `/doctor prompt-audit` for Claude Code config; use this skill for standing catalog audits, conflicts, and stale harness claims. Never ask `prompt-audit` to apply diffs; never assume availability.
+- **`claude-api` (`prompt-audit`):** vendor audit including application-code prompts ([bundled-claude-api.md](reference/bundled-claude-api.md)). When it resolves, prefer `/claude-api prompt-audit` for app prompts/model migrations and `/doctor prompt-audit` for Claude Code config; use this skill for standing catalog audits, conflicts, and stale harness claims. Never ask `prompt-audit` to apply diffs; never assume availability.
 
 ## Boundary, the bundled `doctor` skill
 
-- **`doctor` (`prompt-audit`):** operator-run vendor audit ([reference/native-doctor.md](reference/native-doctor.md)); never chain into `/doctor` or ask it to apply proposals.
+- **`doctor` (`prompt-audit`):** operator-run vendor audit ([native-doctor.md](reference/native-doctor.md)); never chain into `/doctor` or ask it to apply proposals.
 
 **Native suggestions.** Resolve `native_suggestions` by walking these layers from highest to lowest and stopping at the first one that is set:
 
@@ -47,7 +47,7 @@ Report-only, no `--fix`; every diff is human-gated and a clean audit is valid. `
 `<home>` comes from `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"`; exit 1 or 4 -> `docs/conventions`; any other exit e.g. 5 -> read neither file. If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. **When the result is `off`, skip the offer below and write nothing in its place, not even a note that it was skipped or why.**
 
 **Routing.** At the end of the run, offer it to the person:
-If /doctor is available in your session (gate basis: the settings that can hide it, and our rule to offer it only when the bundled `claude-api` skill also resolves; records in [reference/native-doctor.md](reference/native-doctor.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run `/doctor prompt-audit` alongside this skill. An unattended run omits the offer, writes `Withheld suggestion (unattended): /doctor` in the output, and does not ask.
+If /doctor is available in your session (gate basis: the settings that can hide it, and our rule to offer it only when the bundled `claude-api` skill also resolves; records in [native-doctor.md](reference/native-doctor.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run `/doctor prompt-audit` alongside this skill. An unattended run omits the offer, writes `Withheld suggestion (unattended): /doctor` in the output, and does not ask.
 
 **Availability is never assumed.** Offer it only when `doctor` and the bundled `claude-api` skill both resolve in this session, else report the offer as skipped; never state that either is present.
 
@@ -55,13 +55,13 @@ If /doctor is available in your session (gate basis: the settings that can hide 
 
 `[scope] [--promote-deterministic] [--json] [--repo <repo> ...] [--target-model <version>] [--opinion] [--no-stopping-condition] [--persist-findings] [--unattended] [--resume]`
 
-- **`--promote-deterministic`:** read-only zero-judgment promotion mode; read [reference/deterministic-promotion.md](reference/deterministic-promotion.md) (`--json --unattended` emits `candidate-handoff/v1`, `human_gated: true`).
+- **`--promote-deterministic`:** read-only zero-judgment promotion mode; read [deterministic-promotion.md](reference/deterministic-promotion.md) (`--json --unattended` emits `candidate-handoff/v1`, `human_gated: true`).
 
 - **`scope`** (`claude-md|rules|skills|agents|hooks|output-styles|conflicts|all`, default `all`): narrows which surfaces **produce** findings, never which are read (Phase A inventories all for pairwise `I15`). `conflicts` runs Phase A + Phase B2 only.
 - **`--target-model <version>`:** model-scoped rows fire only on exact normalized equality (`opus-5-5`, `sonnet-5`, `fable-5-2`); non-matching rows report `skipped-for-target`. Resolution ladder: (1) explicit `--target-model`; (2) session effective model normalized against live model-config docs; (3) fail loud on ambiguity (unversioned alias like `opus`, absent setting, or unknown gateway ID aborts naming `--target-model <version>`; for family aliases, suggest current live target and stop). Report resolved target and method on the tier-transparency line.
 - **`--opinion`:** enables `OPINION`-tier finding rows (read dynamically from catalog, never restated here; off by default; capped at `info`, never applied).
 - **`--no-stopping-condition`:** disables the default-on `OPINION`-tier stopping condition that withholds I6/I8 proposals (makes trimming more aggressive).
-- **`--persist-findings`:** writes body-scoped `I28`, `I29`, `I30–I33` proposals as `type: review-findings` for `review:fanout` `fix` ([context/persist-findings.md](context/persist-findings.md)); off by default; report path + emitted/declined counts and state nothing was applied.
+- **`--persist-findings`:** writes body-scoped `I28`, `I29`, `I30–I33` proposals as `type: review-findings` for `review:fanout` `fix` ([persist-findings.md](context/persist-findings.md)); off by default; report path + emitted/declined counts and state nothing was applied.
 - **`--unattended`:** caller-declared only (never inferred); turns Phase B's ~20-dispatch confirmation into a Phase D cost-line disclosure.
 - **`--resume`:** continues latest run under project state key, re-running only incomplete or input-changed lanes.
 - **`--repo <repo>`** (`--repos-from`, `--owner`, `--fleet`, `--skip`): one pass per repo; read `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/context/multi-repository.md` first.
@@ -72,7 +72,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/context/phase-a-inventory.
 
 ## Phase B: Per-surface lanes
 
-Dispatch one **fresh read-only subagent per lane** with [reference/criteria.md](reference/criteria.md) sliced via `slice-catalog.py` ([context/deterministic-gates.md](context/deterministic-gates.md)). Records with unresolved residency still run and emit `RESIDENCY-UNRESOLVED` with the named condition rather than actionable proposals.
+Dispatch one **fresh read-only subagent per lane** with [criteria.md](reference/criteria.md) sliced via `slice-catalog.py` ([deterministic-gates.md](context/deterministic-gates.md)). Records with unresolved residency still run and emit `RESIDENCY-UNRESOLVED` with the named condition rather than actionable proposals.
 
 Seed lanes once via a **central pre-scan** (extended Bash timeout/background on large trees; lanes never re-scan; pass each lane only its own `file:` rows):
 
@@ -101,7 +101,7 @@ Plugins stay atomic unless over budget (split by skill; print `split=<plugin>:<n
 
 ## Phase B2: Cross-surface conflict pass
 
-Judges **pairs** of surfaces claiming authority over one behavior per [reference/conflict-criteria.md](reference/conflict-criteria.md). Reads full `all` inventory regardless of scope; reports pairs with >=1 in-scope anchor. Seed with:
+Judges **pairs** of surfaces claiming authority over one behavior per [conflict-criteria.md](reference/conflict-criteria.md) and [conflict-gates-and-pass.md](reference/conflict-gates-and-pass.md). Reads full `all` inventory regardless of scope; reports pairs with >=1 in-scope anchor. Seed with:
 
 ```shell
 bash "${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/conflict-scan.sh" <file>...
@@ -111,13 +111,13 @@ Emits `fileA:lineA|fileB:lineB|entity|flags` (`--count` for row count; always ex
 
 ## Phase C: Verify pass
 
-Resolve verification level via `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin harness-config --skill audit-instructions` and copy its line into the report header ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). Under `light`/`off`, dispatch no verifier and never re-judge inline: follow [context/no-dispatch.md](context/no-dispatch.md) with mode `skipped` and reason `verification: skipped (<level>)`.
+Resolve verification level via `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin harness-config --skill audit-instructions` and copy its line into the report header ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). Under `light`/`off`, dispatch no verifier and never re-judge inline: follow [no-dispatch.md](context/no-dispatch.md) with mode `skipped` and reason `verification: skipped (<level>)`.
 
 Under `standard`/`strict`, dispatch **fresh-context, non-fork** subagents ([How forks differ](https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents); prefer a configured cross-vendor advisor on high-stakes removals, else fresh same-vendor verifier per `docs/plugin-philosophy.md` "Fresh-eyes checkpoints") prompted to refute: *"would removing this instruction cause Claude to make mistakes? Argue that it is still load-bearing."* Slice cited checks and stamp verify markers per [context/deterministic-gates.md](context/deterministic-gates.md). Batch 1 verifier per lane with proposals (under the ~20-dispatch gate), 1 separate B2 conflict verifier, and **1 class-batched verifier for all `I33` findings** across lanes (excluding `I33` from per-lane batches; a lane with only `I33` gets no per-lane verifier). Defended proposals demote to `info` or drop.
 
 - **Out-of-catalog defects:** reproduce cited evidence and check whether the claim is false today; drop if unreproducible.
 - **Conflict pairs:** removal refutation defends both sides untested; refute instead on 3 gates: *same observable or merely shared keyword? does resident text already arbitrate? does a prompt fire both?* Drop if any gate fails, naming the reason.
-- **When dispatch is unavailable** (Agent blocked, depth limit, or `light`/`off`): read [context/no-dispatch.md](context/no-dispatch.md) before Phase B.
+- **When dispatch is unavailable** (Agent blocked, depth limit, or `light`/`off`): read [no-dispatch.md](context/no-dispatch.md) before Phase B.
 
 ## Phase D: Report
 
@@ -128,7 +128,7 @@ Read prior `${CLAUDE_PLUGIN_DATA}/audit-instructions/<state-key>/last-audit.md` 
 Then summarize in chat. **When native suggestions are off, neither the report nor the chat reply mentions `/doctor`: no offer, withheld line, status line, or reason for leaving it out.**
 
 - **Cost line (header):** checks run per surface, `skipped-for-target`, token delta vs prior version, `I6 raw=<n> surviving=<n>` (`instruction-scan.sh --i6-counts`), planned/actual dispatches + ~20-dispatch gate vs `--unattended`, lane budget, `split=`/`over_budget=`, `--resume` counts, and zero-new-interactive-gates confirmation.
-- **Findings table:** `(check, claim, sites)` identity and `finding_id/v1` from `scripts/finding-ids.sh` ([reference/finding-identity.md](reference/finding-identity.md); refused = `unidentified: <reason>`):
+- **Findings table:** `(check, claim, sites)` identity and `finding_id/v1` from `scripts/finding-ids.sh` ([finding-identity.md](reference/finding-identity.md); refused = `unidentified: <reason>`):
 
 | # | Finding ID | Check | Surface:Line | Severity | Tier | Authority | Finding | Proposed change |
 |---|------------|-------|--------------|----------|------|-----------|---------|-----------------|
