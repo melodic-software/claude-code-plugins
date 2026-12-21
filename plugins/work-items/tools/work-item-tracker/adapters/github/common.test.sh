@@ -22,6 +22,20 @@ assert_eq "lease marker constant" "<!-- work-item-lease v1 " "$WIT_LEASE_MARKER"
 assert_eq "404 → not-found (5)" "5" "$(wit_map_gh_error 'HTTP 404 Not Found')"
 assert_eq "rate limit → unavailable (8)" "8" "$(wit_map_gh_error 'API rate limit exceeded')"
 
+PAUSE_DEFAULT="$(
+  # shellcheck disable=SC2329  # invoked indirectly by wit_write_pause
+  sleep() { printf '%s\n' "$*"; }
+  unset WIT_WRITE_SPACING_S
+  wit_write_pause
+)"
+assert_eq "wit_write_pause defaults to 1s spacing when WIT_WRITE_SPACING_S is unset" "1" "$PAUSE_DEFAULT"
+PAUSE_ZERO="$(
+  # shellcheck disable=SC2329  # invoked indirectly by wit_write_pause
+  sleep() { printf '%s\n' "$*"; }
+  WIT_WRITE_SPACING_S=0 wit_write_pause
+)"
+assert_eq "wit_write_pause honors WIT_WRITE_SPACING_S=0 override" "0" "$PAUSE_ZERO"
+
 CONSUMER_ROOT="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
 mkdir -p "$CONSUMER_ROOT/tools/github-auth"
 CONSUMER_WRAPPER="$CONSUMER_ROOT/tools/github-auth/gh-bot.sh"
