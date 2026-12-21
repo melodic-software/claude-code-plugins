@@ -3,6 +3,14 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.8.0] - 2026-12-21
+
+### Added
+
+- Added optional `--effort <level>` (`low|medium|high|xhigh|max`) passthrough and best-effort `effort=<val>` / `cli_version=<val>` `USAGE` telemetry logging to `verify-load.sh`, `remove-shims.sh`, and `cutover-check.sh` while preserving default `claude -p` behavior when `--effort` is omitted.
+
+- Added optional `--effort <level>` (`low|medium|high|xhigh|max`) passthrough and resolved `model`, `effort`, and `cli_version` recording (`META` stdout line and `meta.json`) to `evals/adherence-experiment.sh` without changing default behavior when `--effort` is omitted.
+
 ## [3.7.1] - 2026-12-21
 
 ### Changed

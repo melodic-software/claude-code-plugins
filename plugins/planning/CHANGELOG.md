@@ -3,6 +3,18 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.9.3] - 2026-12-21
+
+### Changed
+
+- Synced canonical shared `lib/` modules cleaned to zero canonical Ruff findings (`Refs: #22648`).
+
+- `interview`: move Step 1 survey, settings resolution, ledger setup, `ask_when: stop-list` delegation, and Step 1.5 auto-detect/Auto-guard/unattended rules out of `SKILL.md` into focused on-demand spokes (`context/survey.md`, `context/stop-list.md`, `context/auto-detect.md`, and `context/confirm.md`), bringing `SKILL.md` under the 5,000-token router cap without growing `context/loop.md` or `context/surface.md`.
+
+- `prd`: move frontier-rounds Q&A, PRD persistence/section details, acceptance-criteria capture (coverage prompt and EARS tagging), and `review` mode into on-demand spokes under `skills/prd/context/`, bringing `skills/prd/SKILL.md` under the 5,000-token router cap.
+
+- Moved `/planning:design` detailed phase procedures, working rules, skill-composition table, and `handoff`/`terminology` action procedures into on-demand spokes under `actions/` and `context/`, bringing `SKILL.md` under the 5,000-token router cap.
+
 ## [8.9.2] - 2026-12-21
 
 ### Changed

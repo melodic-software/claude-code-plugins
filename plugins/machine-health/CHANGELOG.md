@@ -3,6 +3,12 @@
 All notable changes to the `machine-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.32.0] - 2026-12-21
+
+### Added
+
+- `setup`: added optional `-Effort` (`low|medium|high|xhigh|max`) parameter and status-file telemetry (`effort`, `model`, `cli_version`, `duration_ms`, `capped`) to `skills/setup/templates/monthly-run.ps1`, preserving the existing 5400 s timeout and unset effort defaults (#21381).
+
 ## [0.31.2] - 2026-12-21
 
 ### Changed

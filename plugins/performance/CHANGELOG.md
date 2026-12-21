@@ -3,6 +3,12 @@
 All notable changes to the `performance` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.18.3] - 2026-12-21
+
+### Changed
+
+- Split `reference/techniques.md` along the phase E/F boundary into `reference/techniques.md` (phases A-E) and `reference/techniques-optimize-and-ship.md` (phases F-J) so each reference file fits within a single Read page, and updated all skill, glossary, and README cross-references to phases F-J.
+
 ## [0.18.2] - 2026-12-21
 
 ### Changed
