@@ -80,7 +80,7 @@ function choose(facts, { requested, shown, delta }, config, triggersOf) {
   if (config.policy === "never") return out("skip", "policy-never");
   if (shown && shown === facts.headRefOid) return out("skip", "current");
   if (asked) return out("build", "requested");
-  if (facts.isCrossRepository !== false) return out("skip", "fork");
+  if (!Object.is(facts.isCrossRepository, false)) return out("skip", "fork");
   if (config.policy === "on-request") return out("skip", "not-requested");
   if (facts.isDraft) return out("skip", "draft");
   if (shown) {

@@ -97,7 +97,7 @@ function drawMasked(
   return <Box flexDirection="column" gap={1}>{split.map(drawBlock)}</Box>
 }
 
-const isDisabled = async ($: EngineInterface): Promise<boolean> => (await $.state.get(DISABLED)).value === true
+const isDisabled = async ($: EngineInterface): Promise<boolean> => Object.is((await $.state.get(DISABLED)).value, true)
 
 export const register: Register = (on, options) => {
   const gate = createModEnablement(options, {

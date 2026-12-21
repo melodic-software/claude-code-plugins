@@ -574,7 +574,7 @@ describe("team rows cannot repoint a route", () => {
       ),
     );
     assert.equal(routes.find((x) => x.job === "flows-ia" && x.id === id).present, true);
-    assert.ok(!routes.some((x) => x.job === "journeys" && x.id === id && x.present !== false), JSON.stringify(routes.filter((x) => x.id === id)));
+    assert.ok(!routes.some((x) => x.job === "journeys" && x.id === id && !Object.is(x.present, false)), JSON.stringify(routes.filter((x) => x.id === id)));
     assert.ok(team.warnings.some((w) => w.includes("routing.rows[1]") && w.includes("id-matches-bundled-or-installed")), team.warnings.join("\n"));
   });
 });

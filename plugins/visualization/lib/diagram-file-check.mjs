@@ -22,7 +22,7 @@ function elementProblems(element, at, ids) {
   if (!ELEMENT_TYPES.includes(element.type)) problems.push(`${name} has type ${JSON.stringify(element.type)}, outside ${ELEMENT_TYPES.join(", ")}`);
   for (const key of ["x", "y"]) if (!finite(element[key])) problems.push(`${name} has no finite ${key}`);
   if (element.link != null) problems.push(`${name} carries a link`);
-  if (element.isDeleted === true) problems.push(`${name} is marked deleted`);
+  if (Object.is(element.isDeleted, true)) problems.push(`${name} is marked deleted`);
   if (LINEAR.has(element.type)) {
     if (!Array.isArray(element.points) || element.points.length < 2 || !element.points.every(isPoint)) {
       problems.push(`${name} needs at least two [x, y] points`);

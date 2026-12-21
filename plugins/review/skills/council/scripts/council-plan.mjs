@@ -154,7 +154,7 @@ export function resolveConfig({ root, ref, userFile }) {
   const pick = (k, ok = () => true) => {
     for (const c of candidates[k]) {
       const why = ok(c.value);
-      if (why === true) return c;
+      if (Object.is(why, true)) return c;
       problems.push(`${c.layer}: ${k}: ${why}; layer dropped`);
     }
     return { value: DEFAULTS[k], layer: "default" };
@@ -169,7 +169,7 @@ export function resolveConfig({ root, ref, userFile }) {
   out.council_rules = pick("council_rules", (v) => {
     for (const r of v) {
       const why = unknown(r.members);
-      if (why !== true) return `rule ${r.name} ${why}`;
+      if (!Object.is(why, true)) return `rule ${r.name} ${why}`;
     }
     return true;
   });

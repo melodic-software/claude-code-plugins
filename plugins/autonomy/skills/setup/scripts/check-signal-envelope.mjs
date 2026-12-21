@@ -259,7 +259,7 @@ function checkEnvelope(envelope, where, { surfaces, sections, duplicates, routin
               `${where}: signal.source_surface ${JSON.stringify(sourceSurface)} is not the surface the binding's routines.enabled entry records for ${JSON.stringify(routine)} (${JSON.stringify(enabledEntry.source_surface)}) — the enablement record and the emitting surface must agree, or the claim is drift the binding review never saw`,
             );
           }
-          if (enabledEntry.enabled !== true) {
+          if (!Object.is(enabledEntry.enabled, true)) {
             findings.push(
               `${where}: signal.routine ${JSON.stringify(routine)} is not enabled in the binding's routines.enabled entry — a disabled routine emitting signals is a misconfiguration or a foreign claim, fail-closed`,
             );

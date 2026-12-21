@@ -122,12 +122,12 @@ export const parseConfig = (options: Record<string, unknown>): Config & { bad: s
     items = []
   }
   return {
-    enabled: options.context_usage_hooks_enabled !== false,
-    lines: options.model_notices === true,
+    enabled: !Object.is(options.context_usage_hooks_enabled, false),
+    lines: Object.is(options.model_notices, true),
     operator: options.zone_report_mode === 'operator',
     data: new Set(['zone', ...items]),
-    band: options.context_usage_band === true,
-    toast: options.context_usage_toast !== false,
+    band: Object.is(options.context_usage_band, true),
+    toast: !Object.is(options.context_usage_toast, false),
     bad,
   }
 }
@@ -393,7 +393,7 @@ async function refresh($: EngineInterface, st: State) {
   const b = c.breakdown
   const api = b?.apiUsage ?? null
   const { compactWindow, basis_source } = basisFrom(c.window, b)
-  const threshold = b?.isAutoCompactEnabled === false ? undefined : b?.autoCompactThreshold
+  const threshold = Object.is(b?.isAutoCompactEnabled, false) ? undefined : b?.autoCompactThreshold
   const percent = usedPercent(c.tokens, c.window, compactWindow)
   const body: Snapshot = {
     schema_version: SCHEMA_VERSION,
@@ -529,7 +529,7 @@ async function takeLines($: EngineInterface, st: State, cfg: Config, fire: Fire)
   }
   const holds = cfg.lines && (await operatorHolds($, st, cfg))
   const merged = mergeRestated(s.pending)
-  const seen = (e: Event) => e.kind === 'crossing' && e.shown === true
+  const seen = (e: Event) => e.kind === 'crossing' && Boolean(e.shown)
   const events = holds ? merged.filter(seen) : merged
   s.pending = holds ? merged.filter(e => !seen(e)) : []
   if (holds && events.length === 0) return []

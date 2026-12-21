@@ -28,7 +28,7 @@ export const HOLD_RULE = `Never add or remove a hold label on a pull request; ${
  * left out with a notice.
  */
 export function holdRuleFor(setting = {}, notices = []) {
-  if (setting.enabled === false) return null;
+  if (Object.is(setting.enabled, false)) return null;
   const labels = (setting.labels ?? []).filter((label) => {
     const plain = typeof label === "string" && PLAIN_LABEL.test(label);
     if (!plain) notices.push(`hold_rule.labels entry ${JSON.stringify(label)} is not a plain label name, so the hold rule leaves it out`);
@@ -380,7 +380,7 @@ export async function review(opts) {
     state = setup(opts);
     const { ctx, record } = state;
     if (!record.review) throw refuse(`${record.product} has no review form`);
-    if (opts.council && state.settings.council?.enabled === false) throw new Stop("skipped", `${record.product}.council.enabled is false`);
+    if (opts.council && Object.is(state.settings.council?.enabled, false)) throw new Stop("skipped", `${record.product}.council.enabled is false`);
     if (opts.base.startsWith("-")) throw refuse(`base ${JSON.stringify(opts.base)} starts with "-"`);
     if (git(ctx.cwd, ["rev-parse", "--verify", "--quiet", "--end-of-options", `${opts.base}^{commit}`]) === null) throw refuse(`base ${JSON.stringify(opts.base)} is not a commit in ${ctx.cwd}`);
     const mergeBase = git(ctx.cwd, ["merge-base", "--end-of-options", opts.base, "HEAD"])?.trim();

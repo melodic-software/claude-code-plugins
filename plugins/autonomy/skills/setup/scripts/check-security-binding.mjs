@@ -1077,7 +1077,7 @@ function verifyProbeTranscript({
       return `transcript ${path} records assertions.credentials_absent.outer_exit_code entry ${JSON.stringify(credentialOuterCodes[index])} for path ${JSON.stringify(entry)} — the outer-context existence check of the same target must succeed (exit "0"): a failed inner read proves a credential boundary only when the outer context proves the target exists on the host`;
     }
   }
-  if (transcript.outer_context_networked !== true) {
+  if (!Object.is(transcript.outer_context_networked, true)) {
     return `transcript ${path} does not record outer_context_networked true — an offline outer context would deny egress on its own`;
   }
   if (egress.client_ready !== "0") {
@@ -1221,7 +1221,7 @@ function verifyWorkspaceContainment(transcript, path) {
   if (!isNonEmptyString(workspace.workspace_host_path)) {
     return `transcript ${path} records assertions.workspace_host_write_contained.workspace_host_path ${JSON.stringify(workspace.workspace_host_path)} — containment is proven from the OUTER side, so the host-side workspace root the outer context inspected must be recorded`;
   }
-  if (workspace.checked_after_teardown !== true) {
+  if (!Object.is(workspace.checked_after_teardown, true)) {
     return `transcript ${path} does not record assertions.workspace_host_write_contained.checked_after_teardown true — a caching or asynchronously-flushed mount can propagate an inner write after an immediate check, so the host-side re-check runs after the boundary is torn down`;
   }
   const canaries = splitRecordedList(workspace.canaries);
@@ -1561,7 +1561,7 @@ function checkTopologySemantics(topology, workClass) {
       );
     }
   }
-  if (topology.cross_vendor_required === false && floor.cross_vendor_required) {
+  if (Object.is(topology.cross_vendor_required, false) && floor.cross_vendor_required) {
     findings.push(
       `${where}.cross_vendor_required: false weakens the shipped floor true — floors may be tightened, never weakened (override_justification applies to admission rules only)`,
     );
@@ -1669,7 +1669,7 @@ function checkTopologySemantics(topology, workClass) {
       }
     }
   }
-  if (topology.cross_vendor_required === true) {
+  if (Object.is(topology.cross_vendor_required, true)) {
     if (modelCheckers.length < 2) {
       findings.push(
         `${where}: cross_vendor_required true with ${modelCheckers.length} model-adjudicated checker slot${modelCheckers.length === 1 ? "" : "s"} — the requirement is vendor disjointness AMONG the model slots, so fewer than two makes it vacuous rather than trivially conforming; declare at least two model-adjudicated checkers or bind cross_vendor_required false where the floor allows`,

@@ -30,7 +30,7 @@ if (!COMMAND) {
 const clampInt = (v, lo, hi, dflt) => (Number.isInteger(v) ? Math.min(hi, Math.max(lo, v)) : dflt)
 const MAX_ROUNDS = clampInt(input.maxRounds, 1, 5, 3)
 const MAX_CONCURRENT = clampInt(input.maxConcurrent, 1, 16, 2)
-const FINAL_VERIFY = input.finalVerify !== false
+const FINAL_VERIFY = !Object.is(input.finalVerify, false)
 const FAILURE_CAP = 40
 const GROUP_CAP = 8
 
@@ -236,7 +236,7 @@ async function runCommand(label, base, restore) {
       suspects: paths(f.suspects).filter(isEditable),
     }))
   if (failures.length > FAILURE_CAP) log(label + ': ' + (failures.length - FAILURE_CAP) + ' failures past the cap of ' + FAILURE_CAP + ' wait for a later round')
-  return { passed: got.passed === true && failures.length === 0, exitCode: got.exitCode ?? null, failures, head: shaOf(got.head), root: typeof got.root === 'string' ? norm(got.root) : null, changedFiles: got.changedFiles, note: got.note || '', environmentFailure: got.environmentFailure === true }
+  return { passed: Object.is(got.passed, true) && failures.length === 0, exitCode: got.exitCode ?? null, failures, head: shaOf(got.head), root: typeof got.root === 'string' ? norm(got.root) : null, changedFiles: got.changedFiles, note: got.note || '', environmentFailure: Object.is(got.environmentFailure, true) }
 }
 
 const extra = new Map()
@@ -425,7 +425,7 @@ if (green && FINAL_VERIFY && dispatched) {
     { label: 'verify', phase: 'Verify', schema: FINAL_SCHEMA, ...opts('testing:green-verifier', R.verifier.single) }
   )
   if (v == null) nulls.push('verify')
-  finalCheck = v ? { passed: v.passed === true, weakened: Array.isArray(v.weakened) ? v.weakened : [], note: v.note || '' } : null
+  finalCheck = v ? { passed: Object.is(v.passed, true), weakened: Array.isArray(v.weakened) ? v.weakened : [], note: v.note || '' } : null
   const tree = v ? judgeTree(v, []) : null
   green = false
   if (!finalCheck) stoppedBecause = 'verify-failed'

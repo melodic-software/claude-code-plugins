@@ -52,7 +52,7 @@ const footed = (post, lane) => footer(lane).test(nonBlank(post.body).at(-1) ?? "
 export function isLanePost(post, lane) {
   if (!LANES.has(lane) || !isBot(post?.author) || typeof post.body !== "string") return false;
   if (post.lastEditedAt != null && !isBot(post.editor)) return false;
-  return (post.unbound !== true && footed(post, lane)) || marker(lane).test(nonBlank(post.body)[0] ?? "");
+  return (!Object.is(post.unbound, true) && footed(post, lane)) || marker(lane).test(nonBlank(post.body)[0] ?? "");
 }
 
 export async function bindPosts({ threads, reviews, comments, lane, check }) {
@@ -133,7 +133,7 @@ function judge(thread, posted, head, diff) {
   }
   const start = Number.isSafeInteger(thread.originalStartLine) ? thread.originalStartLine : end;
   const lines = `${start}-${end}`;
-  if (thread.isResolved !== false) return { lines, changed: "yes (the thread is resolved or its state is unknown)" };
+  if (!Object.is(thread.isResolved, false)) return { lines, changed: "yes (the thread is resolved or its state is unknown)" };
   if (!SHA.test(posted)) return { lines, changed: "yes (no posted head could be read)" };
   if (posted === head) return { lines, changed: "no" };
   try {
@@ -281,7 +281,7 @@ export async function main({ env = process.env, fetchImpl = fetch, git = execFil
     head: env.HEAD_SHA,
     diff,
   });
-  const more = [pr.reviewThreads, pr.reviews, pr.comments].some((c) => c.pageInfo?.hasNextPage === true);
+  const more = [pr.reviewThreads, pr.reviews, pr.comments].some((c) => Object.is(c.pageInfo?.hasNextPage, true));
   mkdirSync(dirname(env.OUTPUT_PATH), { recursive: true });
   writeFileSync(`${env.OUTPUT_PATH}.tmp`, render({ lane, findings, reviewed, more, afterFirstReview: afterFirstReviewOf(env.CAP_CONFIG) }));
   renameSync(`${env.OUTPUT_PATH}.tmp`, env.OUTPUT_PATH);

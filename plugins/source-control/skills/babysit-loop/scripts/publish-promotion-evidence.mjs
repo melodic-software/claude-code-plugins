@@ -91,7 +91,7 @@ function actorKey(actor) {
 }
 
 function onePage(connection, what) {
-  if (!Array.isArray(connection?.nodes) || connection.pageInfo?.hasNextPage !== false) {
+  if (!Array.isArray(connection?.nodes) || !Object.is(connection.pageInfo?.hasNextPage, false)) {
     throw new IncompleteError(`gh api graphql: ${what} unreadable or hasNextPage`);
   }
   return connection.nodes;
@@ -415,7 +415,7 @@ export function collect({ repo, since, through, laneLogins, gateChecks, aiReview
     const actors = queued.length > 0 ? [queued.at(-1).actor, queued.at(-1).enqueuer] : [g.mergedBy];
     const byIdentity = actors.some((actor) => actor && lane.has(actorKey(actor)));
     const who = actorKey(g.author);
-    const owned = byIdentity && lane.has(who) && actors.some((actor) => actor && actorKey(actor) === who) && g.isCrossRepository === false;
+    const owned = byIdentity && lane.has(who) && actors.some((actor) => actor && actorKey(actor) === who) && Object.is(g.isCrossRepository, false);
     if (owned && !Array.isArray(g.autoMerge?.nodes)) throw new PublishError(`refusing to publish: #${g.number} has no auto-merge events`);
     const armed = owned ? g.autoMerge.nodes.at(-1) : undefined;
     const native =

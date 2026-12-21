@@ -112,7 +112,7 @@ function graph(value, at) {
     keys(node, nodeAt, ["id", "label"], ["deep"]);
     if (!ID.test(node.id)) fail(`${nodeAt}.id`, "must match [a-z0-9-]{1,32}");
     if (node.deep !== undefined && typeof node.deep !== "boolean") fail(`${nodeAt}.deep`, "must be true or false");
-    return { id: node.id, label: label(node.label, `${nodeAt}.label`), deep: node.deep === true };
+    return { id: node.id, label: label(node.label, `${nodeAt}.label`), deep: node.deep ?? false };
   });
   const ids = nodes.map((node) => node.id);
   if (new Set(ids).size !== ids.length) fail(`${at}.nodes`, "repeats a node id");
@@ -124,8 +124,8 @@ function graph(value, at) {
       from: edge.from,
       to: edge.to,
       label: edge.label === undefined ? null : label(edge.label, `${edgeAt}.label`),
-      dashed: edge.dashed === true,
-      leak: edge.leak === true,
+      dashed: edge.dashed ?? false,
+      leak: edge.leak ?? false,
     };
   }, { min: 0 });
   return { pattern: "graph", direction: value.direction === undefined ? "LR" : oneOf(value.direction, `${at}.direction`, ["LR", "TB"]), nodes, edges };

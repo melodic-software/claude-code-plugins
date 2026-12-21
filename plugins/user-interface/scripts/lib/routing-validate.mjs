@@ -18,7 +18,7 @@ export function validate(s, value, at = "$") {
     for (const k of s.required ?? []) if (!(k in value)) fail(`missing ${k}`);
     for (const [k, v] of Object.entries(value)) {
       if (s.properties?.[k]) errors.push(...validate(s.properties[k], v, `${at}.${k}`));
-      else if (s.additionalProperties === false) fail(`unknown key ${k}`);
+      else if (Object.is(s.additionalProperties, false)) fail(`unknown key ${k}`);
     }
   }
   if (Array.isArray(value)) {

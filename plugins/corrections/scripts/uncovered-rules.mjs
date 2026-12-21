@@ -64,7 +64,7 @@ export function parseRows(text) {
       skipped += 1;
       continue;
     }
-    if (row?.truncated === true) truncated = true;
+    if (Object.is(row?.truncated, true)) truncated = true;
     else if (row && typeof row === "object" && !Array.isArray(row)) rows.push(row);
     else skipped += 1;
   }

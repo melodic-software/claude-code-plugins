@@ -128,7 +128,8 @@ export function toCheckupData(latest, remediations, report) {
     const listed = isObject(check.detail) && Array.isArray(check.detail.items) ? check.detail.items.filter(isObject) : [];
     const items = listed.map((item, i) => {
       const keyed = typeof item.key === "string" && FINDING_KEY.test(item.key);
-      const mutable = checkId !== null && keyed && item.muted !== true;
+      const muted = Object.is(item.muted, true);
+      const mutable = checkId !== null && keyed && !muted;
       const exclusion = keyed && item.key.startsWith("exclusion:");
       const title = exclusion ? [EXCLUSION_WITHHELD, text(item.exclusion_type), text(item.change)].filter(Boolean).join(" ") : text(item.title);
       if (mutable) {
@@ -137,7 +138,7 @@ export function toCheckupData(latest, remediations, report) {
       return {
         title,
         severity: severity(item.severity),
-        detail: item.muted === true ? "muted" : mutable ? "" : "cannot be muted",
+        detail: muted ? "muted" : mutable ? "" : "cannot be muted",
         evidence: itemEvidence(item, exclusion),
         mute: mutable ? [{ label: "Mute this item" }] : [],
       };
@@ -160,7 +161,7 @@ export function toCheckupData(latest, remediations, report) {
   const run = {
     host: text(latest.hostname),
     "ran-at": text(latest.run_id),
-    elevated: latest.elevated === true ? "elevated" : "not elevated",
+    elevated: Object.is(latest.elevated, true) ? "elevated" : "not elevated",
     report: text(report),
   };
   if (typeof latest.discovery_path === "string" && latest.discovery_path) {

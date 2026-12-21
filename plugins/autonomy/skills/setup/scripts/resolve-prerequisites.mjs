@@ -331,7 +331,7 @@ function probeEcosystems(repoRoot) {
   }
 
   const configured = teamFiles.filter(
-    (name) => readEnabledFlag(readFileSync(join(repoRoot, dirOf.get(name), name), "utf8")) !== false,
+    (name) => readEnabledFlag(readFileSync(join(repoRoot, dirOf.get(name), name), "utf8")) ?? true,
   ).length;
   const disabled = teamFiles.length - configured;
 
@@ -401,7 +401,7 @@ function probeMcp(repoRoot) {
   const settings = readJson(settingsPath);
   if (settings.ok) {
     const s = settings.value;
-    if (s.enableAllProjectMcpServers === true) {
+    if (Object.is(s.enableAllProjectMcpServers, true)) {
       enablement.result = "present";
       enablement.detail = "enableAllProjectMcpServers=true";
     } else if (Array.isArray(s.enabledMcpjsonServers)) {
@@ -441,7 +441,7 @@ function probeUpstreamChangelog(machineContext) {
 function probeMergePath(surface, binding) {
   const recorded = binding.surfaces[surface];
   const fields = { probe_class: "harness-context", path: binding.path };
-  if (recorded && (recorded.merge_policy_capable === true || recorded.class === "temporal")) {
+  if (recorded && (Object.is(recorded.merge_policy_capable, true) || recorded.class === "temporal")) {
     return probeOutcome("present", { ...fields, detail: `surface ${surface} recorded in binding` });
   }
   if (!binding.present) {

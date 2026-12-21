@@ -98,7 +98,7 @@ async page => {
     ok("at the bar's end the start cue shows, to scroll back", startCue);
     if (startCue) await page.locator('#bar [data-edge="start"]').click();
     await page.waitForTimeout(400);
-    ok("tapping the start cue brings Pick back into view", (await tools()).find((t) => t.id === "pick")?.hit === true);
+    ok("tapping the start cue brings Pick back into view", Boolean((await tools()).find((t) => t.id === "pick")?.hit));
 
     const focused = () => page.evaluate(() => {
       const b = document.activeElement, r = b.getBoundingClientRect();
@@ -116,9 +116,9 @@ async page => {
       return seen;
     };
     const forward = await walk("Tab", "pick"), back = await walk("Shift+Tab", "dock");
-    const bad = (seen) => all.filter((id) => seen.get(id) !== true && !(id === "vprev" || id === "vnext" || id === "view")).join();
-    ok("Tab from Pick reaches every later tool and scrolls each into view uncovered", bad(forward) === "" && forward.get("dock") === true, bad(forward));
-    ok("Shift+Tab from Notes reaches every earlier tool and scrolls each into view uncovered", all.every((id) => back.get(id) === true), all.filter((id) => back.get(id) !== true).join());
+    const bad = (seen) => all.filter((id) => !seen.get(id) && !(id === "vprev" || id === "vnext" || id === "view")).join();
+    ok("Tab from Pick reaches every later tool and scrolls each into view uncovered", bad(forward) === "" && Boolean(forward.get("dock")), bad(forward));
+    ok("Shift+Tab from Notes reaches every earlier tool and scrolls each into view uncovered", all.every((id) => Boolean(back.get(id))), all.filter((id) => !back.get(id)).join());
   } catch (err) {
     R.push("ERROR " + String(err && err.message || err).slice(0, 300));
   }

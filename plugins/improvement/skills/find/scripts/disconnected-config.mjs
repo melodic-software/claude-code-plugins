@@ -152,12 +152,12 @@ export function classifyFlagEntry(name, value, line, rawLines) {
   }
   if (value && typeof value === "object" && !Array.isArray(value)) {
     const objKillSwitch =
-      value.kill_switch === true ||
-      value.killSwitch === true ||
-      value.ops_kill_switch === true ||
-      value.opsKillSwitch === true ||
-      value.permanent === true ||
-      value.keep === true ||
+      Object.is(value.kill_switch, true) ||
+      Object.is(value.killSwitch, true) ||
+      Object.is(value.ops_kill_switch, true) ||
+      Object.is(value.opsKillSwitch, true) ||
+      Object.is(value.permanent, true) ||
+      Object.is(value.keep, true) ||
       /^(kill[-_]?switch|ops|operational|circuit[-_]?breaker|safety)$/i.test(String(value.type ?? "")) ||
       /^(ops|operational|safety)$/i.test(String(value.category ?? "")) ||
       KILL_SWITCH_COMMENT_RE.test(String(value.description ?? "")) ||
@@ -168,21 +168,24 @@ export function classifyFlagEntry(name, value, line, rawLines) {
     const rollout = value.rollout ?? value.rolloutPercentage ?? value.percentage;
     const status = typeof value.status === "string" ? value.status.toLowerCase() : "";
 
-    if (enabled === false || rollout === 0 || status === "off" || status === "disabled") {
+    const isDisabled = Object.is(enabled, false);
+    const isEnabled = Object.is(enabled, true);
+
+    if (isDisabled || rollout === 0 || status === "off" || status === "disabled") {
       return {
         name,
         state: "off",
         isKillSwitch,
-        detailState: enabled === false ? "enabled=false" : rollout === 0 ? "rollout=0%" : `status=${status}`,
+        detailState: isDisabled ? "enabled=false" : rollout === 0 ? "rollout=0%" : `status=${status}`,
         line,
       };
     }
-    if (enabled === true || rollout === 100 || status === "rolled_out" || status === "permanent") {
+    if (isEnabled || rollout === 100 || status === "rolled_out" || status === "permanent") {
       return {
         name,
         state: "on",
         isKillSwitch,
-        detailState: rollout === 100 ? "rollout=100%" : enabled === true ? "enabled=true" : `status=${status}`,
+        detailState: rollout === 100 ? "rollout=100%" : isEnabled ? "enabled=true" : `status=${status}`,
         line,
       };
     }

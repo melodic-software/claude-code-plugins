@@ -147,7 +147,7 @@ function footerLane(body) {
   return tag && LANES.includes(tag[1]) ? tag[1] : null;
 }
 
-const laneOf = (comment) => (comment.lane_bound === false ? null : footerLane(comment.body));
+const laneOf = (comment) => (Object.is(comment.lane_bound, false) ? null : footerLane(comment.body));
 
 export function normalizeFirstLine(body) {
   const first = String(body).split(/\r?\n/).find((line) => line.trim() !== "") ?? "";
@@ -199,7 +199,7 @@ function computePr(pr, until, repo, roundAuthor) {
     const lane = laneOf(root);
     if (!lane) continue;
     const replies = comments.slice(1).filter((c) => laneOf(c) === null);
-    findings.push({ lane, sha: root.commit ?? null, at: root.createdAt, key: root.id, id: String(root.id), path: thread.path ?? "", first: normalizeFirstLine(root.body), resolved: thread.resolved === true, answers: replies.map((c) => ({ body: c.body, kind: authorKind(c.author_type, c.body) })) });
+    findings.push({ lane, sha: root.commit ?? null, at: root.createdAt, key: root.id, id: String(root.id), path: thread.path ?? "", first: normalizeFirstLine(root.body), resolved: Object.is(thread.resolved, true), answers: replies.map((c) => ({ body: c.body, kind: authorKind(c.author_type, c.body) })) });
   }
 
   const comments = [...(pr.comments ?? [])].filter((c) => c.createdAt < until).map((c) => ({ ...c, at: c.createdAt, key: c.body })).sort(byTime);
@@ -475,7 +475,7 @@ async function fetchPrs(repo, since, until, truncated) {
             path: t.path,
             line: t.line ?? null,
             originalLine: t.originalLine ?? null,
-            resolved: t.isResolved === true,
+            resolved: Object.is(t.isResolved, true),
             comments: t.comments.nodes
               .filter((c) => c.createdAt < until)
               .map((c) => ({ id: c.databaseId, author: c.author?.login ?? null, author_type: c.author?.__typename ?? null, createdAt: c.createdAt, body: c.body, commit: c.originalCommit?.oid ?? null, replyTo: c.replyTo?.databaseId ?? null, ...(c.unbound ? { lane_bound: false } : {}) })),

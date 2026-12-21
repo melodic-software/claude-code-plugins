@@ -108,14 +108,14 @@ export const parseConfig = (options: Record<string, unknown>): Config => {
   if (url !== '' && switchUrl === undefined) reject('account_switch_url', 'not one http(s) URL', 'no link')
   return {
     bad,
-    writes: options.rate_limits_enabled !== false,
-    lines: options.model_notices === true,
+    writes: !Object.is(options.rate_limits_enabled, false),
+    lines: Object.is(options.model_notices, true),
     operator: options.rate_limit_report_mode === 'operator',
     threshold: number('rate_limit_line_threshold', PAUSE_EDGE),
     approach: number('rate_limit_approach_pct', 90),
     data,
-    band: options.rate_limits_band === true,
-    toast: options.rate_limits_toast !== false,
+    band: Object.is(options.rate_limits_band, true),
+    toast: !Object.is(options.rate_limits_toast, false),
     switchUrl,
   }
 }
@@ -330,8 +330,9 @@ async function refresh($: EngineInterface, st: State, cfg: Config, limits?: read
   st.appliedSeq = seq
   if (identity !== undefined) {
     const same = st.account === undefined ? undefined : sameAccount(st.account, identity)
-    if (same === false) switchAccount($, st)
-    st.account = same === false ? identity : { ...st.account, ...identity }
+    const switched = Object.is(same, false)
+    if (switched) switchAccount($, st)
+    st.account = switched ? identity : { ...st.account, ...identity }
   }
   const hasWindows = rateLimits.some(l => WINDOWS.some(w => w.kind === l.kind))
   if (hasWindows && st.staleSig !== undefined && windowSig(rateLimits) !== st.staleSig) st.staleSig = undefined

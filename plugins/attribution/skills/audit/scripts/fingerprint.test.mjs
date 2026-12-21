@@ -66,7 +66,7 @@ const SOURCE_TEXT = [
   );
   check(
     "inline_quote_fixture: separation rule does not fire on a cited quotation",
-    r.separation.fired === false,
+    Object.is(r.separation.fired, false),
     `containment=${r.containment}`,
   );
 
@@ -75,7 +75,7 @@ const SOURCE_TEXT = [
   const rc = compare(localCurly, SOURCE_TEXT);
   check(
     "inline_quote_fixture: curly inline quotes strip identically",
-    rc.matched_spans.length === 0 && rc.separation.fired === false,
+    rc.matched_spans.length === 0 && Object.is(rc.separation.fired, false),
     `got spans=${rc.matched_spans.length} fired=${rc.separation.fired}`,
   );
 }
@@ -108,7 +108,7 @@ const SOURCE_TEXT = [
   );
   check(
     "span_dilution_fixture: separation fires on the span, not the ratio",
-    r.separation.fired === true,
+    Object.is(r.separation.fired, true),
     `fired=${r.separation.fired} containment=${r.containment} span=${r.longest_span_words}`,
   );
   check(
@@ -127,7 +127,7 @@ const SOURCE_TEXT = [
     r.containment >= 0.9,
     `containment=${r.containment}`,
   );
-  check("verbatim_copy: separation fires", r.separation.fired === true);
+  check("verbatim_copy: separation fires", Object.is(r.separation.fired, true));
 }
 
 {
@@ -138,7 +138,7 @@ const SOURCE_TEXT = [
   );
   check(
     "unrelated_text: no matched spans and no firing",
-    r.matched_spans.length === 0 && r.separation.fired === false,
+    r.matched_spans.length === 0 && Object.is(r.separation.fired, false),
     `containment=${r.containment} spans=${r.matched_spans.length}`,
   );
 }
@@ -186,7 +186,7 @@ const SOURCE_TEXT = [
   );
   check(
     "wrapped_quote_fixture: separation does not fire on a wrapped cited quotation",
-    r.separation.fired === false && r.containment === 0,
+    Object.is(r.separation.fired, false) && r.containment === 0,
     `fired=${r.separation.fired} containment=${r.containment}`,
   );
 
@@ -194,7 +194,7 @@ const SOURCE_TEXT = [
   const rc = compare(localCurly, SOURCE_TEXT);
   check(
     "wrapped_quote_fixture: curly marks strip across the line break identically",
-    rc.matched_spans.length === 0 && rc.separation.fired === false,
+    rc.matched_spans.length === 0 && Object.is(rc.separation.fired, false),
     `spans=${rc.matched_spans.length} fired=${rc.separation.fired}`,
   );
 
@@ -408,7 +408,7 @@ const SOURCE_TEXT = [
   const r = compare(citation, `${SOURCE_TEXT}\n\n${citation}`);
   check(
     "url_tokens_count_zero_words: a URL shared with the source is no matched span",
-    r.matched_spans.length === 0 && r.local_shingles === 0 && r.separation.fired === false,
+    r.matched_spans.length === 0 && r.local_shingles === 0 && Object.is(r.separation.fired, false),
     JSON.stringify(r),
   );
 }
@@ -452,7 +452,7 @@ const lineOf = (text, needle) =>
   const r = compare(local, SOURCE_TEXT);
   check(
     "json_value_copy: a verbatim copy in a string value fires",
-    r.separation.fired === true && r.longest_span_words >= DEFAULTS.min_span_words,
+    Object.is(r.separation.fired, true) && r.longest_span_words >= DEFAULTS.min_span_words,
     `fired=${r.separation.fired} longest=${r.longest_span_words}`,
   );
   check(
@@ -466,7 +466,7 @@ const lineOf = (text, needle) =>
   const rb = compare(`\ufeff${local}`, SOURCE_TEXT);
   check(
     "json_value_copy: a byte-order mark does not send the file down the text path",
-    rb.separation.fired === true &&
+    Object.is(rb.separation.fired, true) &&
       JSON.stringify(rb.matched_spans) === JSON.stringify(r.matched_spans),
     `spans=${JSON.stringify(rb.matched_spans)}`,
   );
@@ -480,7 +480,7 @@ const lineOf = (text, needle) =>
   const ru = compare(unrelated, SOURCE_TEXT);
   check(
     "json_unrelated_and_keys: unrelated values do not fire",
-    ru.matched_spans.length === 0 && ru.separation.fired === false,
+    ru.matched_spans.length === 0 && Object.is(ru.separation.fired, false),
     `containment=${ru.containment} spans=${ru.matched_spans.length}`,
   );
 
@@ -488,7 +488,7 @@ const lineOf = (text, needle) =>
   const rk = compare(keyed, SOURCE_TEXT);
   check(
     "json_unrelated_and_keys: a key holding source text is not measured",
-    rk.local_shingles === 0 && rk.separation.fired === false,
+    rk.local_shingles === 0 && Object.is(rk.separation.fired, false),
     `local_shingles=${rk.local_shingles} fired=${rk.separation.fired}`,
   );
 }
@@ -502,7 +502,7 @@ const lineOf = (text, needle) =>
   const r = compare(local, SOURCE_TEXT);
   check(
     "json_values_strip_on_their_own: an unclosed fence does not blank the next value",
-    r.separation.fired === true &&
+    Object.is(r.separation.fired, true) &&
       r.matched_spans.length === 1 &&
       r.matched_spans[0].local_lines[0] === lineOf(local, "Flowlite reads"),
     `spans=${JSON.stringify(r.matched_spans)}`,
@@ -514,7 +514,7 @@ const lineOf = (text, needle) =>
   const rq = compare(quoted, SOURCE_TEXT);
   check(
     "json_values_strip_on_their_own: a quoted excerpt inside a value still strips",
-    rq.matched_spans.length === 0 && rq.separation.fired === false,
+    rq.matched_spans.length === 0 && Object.is(rq.separation.fired, false),
     `spans=${rq.matched_spans.length} containment=${rq.containment}`,
   );
 }
