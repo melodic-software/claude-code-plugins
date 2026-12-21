@@ -3,6 +3,13 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.6.6] - 2026-12-21
+
+### Changed
+
+- Lower example worker-lane (`work`, `work-2`) launch effort pins in
+  `lanes/context/config.md` from `high` to `medium` per `#21381` eval results.
+
 ## [13.6.5] - 2026-12-21
 
 ### Changed
