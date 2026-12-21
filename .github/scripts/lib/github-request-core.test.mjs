@@ -175,9 +175,9 @@ test("all three clients throw GitHubError with status and redacted detail, and i
     ],
     { encoding: "utf8", env: { ...process.env, RESOLVED_CONFIG: "", RUNNER_TEMP: "", API_BUDGET_HOLD: "" } },
   );
-  assert.equal(rest429.status, 1);
+  assert.equal(rest429.status, 1, "rate-guard sets exitCode=1 on HTTP 429");
+  assert.equal(rest429.stderr, "");
   assert.match(rest429.stdout, /\bOK_429\b/);
-  assert.doesNotMatch(rest429.stderr, /AssertionError|Uncaught|ghs_/);
 
   assert.equal(isFault(new RateLimitStop("GET /x", "core", 1800000000)), true);
   assert.equal(isFault(Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNRESET" } })), true);
