@@ -22,7 +22,7 @@ keys off" section names. **Accept hits only from assistant text output**, in two
   handoff. This decode is per-candidate, a handful of lines, never a bulk parse.
 - **File mode**. Match the `Read @…/handoffs/<TS>-handoff-<topic>.md` directive. **Filter out
   the template placeholder:** a match containing the template's own placeholder tokens
-  (`<handoffs-dir>`, `<TS>`, `<topic>`) is the `save-point.md` doc being read into some
+  (`<handoffs-dir>`, `<TS>`, `<topic>`) is the `save-point-resume.md` (or older `save-point.md`) doc being read into some
   session's context, not a real handoff. Keep only concrete paths. The directive's tail varies
   by producer version: a shape-2 block continues after `then continue them.` with `For the next
   save-point invoke /session-flow:handoff via the Skill tool; never write a handoff file
@@ -78,7 +78,7 @@ keys off" section names. **Accept hits only from assistant text output**, in two
   it was discovered.
 - **Prompt-only mode**, no file, no directive. Detect off the `─` rails and the instruction
   line; the resume content is the region inline between its rails. A handoff printed on a
-  markdown surface (`save-point.md`, "Markdown surfaces") carries each region as a fenced `text`
+  markdown surface (`save-point-resume.md`, "Markdown surfaces") carries each region as a fenced `text`
   block instead, the resume one under the ``Run `/clear`, then paste this:`` line and a goal one
   under the goal line ending ``then paste this.``; take the block's content as the region, the
   same as the text between rails, and apply every rule below to it. `Prior session:` is
@@ -86,7 +86,7 @@ keys off" section names. **Accept hits only from assistant text output**, in two
   requires only a self-contained prompt between the rails plus the copy instruction, so
   requiring it would skip valid handoffs. **Apply the same placeholder filter as file mode:** a
   block still carrying the template's own placeholder tokens (`<handoffs-dir>`,
-  `<TS>-handoff-<topic>`, a literal `Prior session: <UUID>`) is the `save-point.md` template
+  `<TS>-handoff-<topic>`, a literal `Prior session: <UUID>`) is the `save-point-resume.md` (or older `save-point.md`) template
   read into some session's context, not a real handoff. Match those **specific tokens only**,
   never a blanket no-angle-brackets rule: a valid prompt legitimately contains other
   angle-bracket text, notably the redaction shape markers the producer deliberately emits
@@ -110,7 +110,7 @@ keys off" section names. **Accept hits only from assistant text output**, in two
   four rails, two regions, each headed by its own instruction line directly above its top rail:
   the resume region by the `/clear`, then copy line, the goal region by the line beginning
   ``Type `/goal ` `` (the Goal region bullet under "Emit the copy/paste resume prompt" in
-  save-point.md). The goal region sits above or below the resume
+  save-point-resume.md). The goal region sits above or below the resume
   region, so do not stop at the first bottom rail: after the resume region's bottom rail, look for
   the goal instruction line, and before its top rail, look above it. Take the text between each
   region's own rails verbatim, in the emitted order, and surface each region under its own
@@ -123,7 +123,7 @@ keys off" section names. **Accept hits only from assistant text output**, in two
   loop.** Once a candidate qualifies on the signals above, also take the re-arm instructions the
   producer emits below the last bottom rail (with a goal region, whichever region ends the
   prompt). **Read the `Re-arm <i> of <n> — <L> lines:` headers and
-  take the next `<L>` lines verbatim** (save-point.md "Loop-aware re-arm"). The next header
+  take the next `<L>` lines verbatim** (save-point-resume.md "Loop-aware re-arm"). The next header
   begins where the previous entry's `<L>` lines end; repeat until `n` entries are held. Anchor
   the search to that bottom rail, never "the lines after the rail" unbounded, which would widen
   this skill into the raw-transcript dump it forbids. **A shape-2 block puts one fixed line
@@ -158,10 +158,10 @@ keys off" section names. **Accept hits only from assistant text output**, in two
   **Do not add the note's placeholder tokens to the template-rejection list.** Unlike the rails
   template, the producer *really does* emit `<interval>` and `<the prompt you originally
   launched it with>` verbatim on its no-launch-signal branch, under a
-  `Re-arm <i> of <n> — <L> lines:` header like any other entry (save-point.md
+  `Re-arm <i> of <n> — <L> lines:` header like any other entry (save-point-resume.md
   "Loop-aware re-arm"), so rejecting on them would discard a
   genuine note; a transcript that merely read
-  `save-point.md` is already rejected by the existing rails-template filter.
+  `save-point-resume.md` (or `save-point.md`) is already rejected by the existing rails-template filter.
 - **Un-escape before surfacing.** Each transcript message is one physical JSONL line with its
   text JSON-string-escaped (`\n` for newlines, `\"` for quotes, `\\` for backslashes). A raw grep
   hit is that escaped blob. Decode it back to plain text (JSON-unescape the matched string)

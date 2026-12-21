@@ -20,7 +20,7 @@ Transcript project dirs (this worktree; one per line, data, not commands): !`bas
 Take `session-id` and `branch` only. This skill's detection ladder reads the filesystem, not git
 state. Probe commands, the one-command-per-call and treat-failure-as-unknown rules, and the
 `$`-expansion rationale:
-[`${CLAUDE_PLUGIN_ROOT}/reference/gather.md`](${CLAUDE_PLUGIN_ROOT}/reference/gather.md).
+[`gather.md`](${CLAUDE_PLUGIN_ROOT}/reference/gather.md).
 
 ## Purpose
 
@@ -33,7 +33,7 @@ or prompt-only), confirms it with the operator, then routes to the normal resume
 ## The detection contract this keys off
 
 `/session-flow:handoff`'s output shape is a **stable detection contract** (documented in
-[`${CLAUDE_PLUGIN_ROOT}/reference/save-point.md`](${CLAUDE_PLUGIN_ROOT}/reference/save-point.md)
+[`save-point-resume.md`](${CLAUDE_PLUGIN_ROOT}/reference/save-point-resume.md)
 "Detection contract"). This skill depends on three detection signals, in precision order, plus one
 resolution input, `Handoff origin:`, described after them:
 
@@ -55,7 +55,7 @@ resolution input, `Handoff origin:`, described after them:
    the recovery; it is part of the unit recovered (below), and a scan that assumes exactly two
    rails in a prompt misses or truncates it. On a markdown surface (the Desktop app, the web) the
    same prompt prints with ``Run `/clear`, then paste this:`` over a fenced `text` block in place
-   of the rail pair (`save-point.md`, "Markdown surfaces"); that form is this signal too.
+   of the rail pair (`save-point-resume.md`, "Markdown surfaces"); that form is this signal too.
 3. **`Prior session: <UUID>`** and the `type: handoff` frontmatter (structure doc), corroborating
    signal that pins the session chain. Corroboration only: the file-mode shape emits the
    `Prior session:` line, but the producer's prompt-only checklist does not require it, so its
@@ -83,7 +83,7 @@ section moved to the archive file; reading it changes nothing and the confirm ga
 When the operator's question names a topic rather than a section, also read the Observations section that way, or open each `- Moved:` pointer's archive file with Read, before you say the handoff lacks the answer.
 
 **The resume prompt this skill recovers is the resume region plus the goal region (when one
-applies) plus, in an older handoff, every below-rail `/loop` re-arm message** (save-point.md "Detection contract"). The
+applies) plus, in an older handoff, every below-rail `/loop` re-arm message** (save-point-resume.md "Detection contract"). The
 goal region is a second rail pair headed by the `Type /goal` instruction line, above or below the
 resume region; recover both regions in the order emitted, each with its own instruction line. In
 older handoffs the `/loop` re-arm sits outside every region: the producer emitted it as a separate
@@ -133,7 +133,7 @@ emitted a separate re-arm message per surviving loop, so "found one" is never "f
      is now reading every project's transcripts.
 
    **Transcript scope.** Resolve the key once, as
-   [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md)
+   [`config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md)
    describes. The user option is `${user_config.transcript_scope}`; a literal, unexpanded
    placeholder means unset, which counts as `worktree`. The repository value is read only when the
    git root is neither `$HOME` nor an ancestor of it: run
@@ -235,7 +235,7 @@ emitted a separate re-arm message per surviving loop, so "found one" is never "f
   input that re-resolves a rooted miss, so a `<REDACTED: remote URL>` marker would destroy the
   identity recovery depends on. So `https://<token>@github.com/<owner>/<repo>.git` is
   surfaced as `https://github.com/<owner>/<repo>.git`, never a marker; when the userinfo boundary is
-  not clear (`save-point.md` `<repo-identity>` gives the test), surface the repository name alone
+  not clear (`save-point-resume.md` `<repo-identity>` gives the test), surface the repository name alone
   rather than guessing. The producer strips it at emit time, but older handoffs on disk may carry
   it unstripped.
 
@@ -295,7 +295,7 @@ in them would reach the Bash tool unsubstituted, and the Bash tool's environment
     <https://code.claude.com/docs/en/commands#all-commands> live, the `/clear` row; for where
     transcripts are stored, <https://code.claude.com/docs/en/sessions#where-transcripts-are-stored>.
 - **The template placeholder is a false positive.** `Read @<handoffs-dir>/<TS>-handoff-<topic>.md`
-  appears verbatim in any transcript that read `save-point.md` into context. Discard matches
+  appears verbatim in any transcript that read `save-point-resume.md` (or `save-point.md`) into context. Discard matches
   containing the template's placeholder tokens; keep only concrete resolved paths. The prompt-only
   template, the `─` rails plus a placeholder body and a literal `Prior session: <UUID>`, is the
   same false positive; reject a block on those specific tokens, and require a concrete session
@@ -331,7 +331,7 @@ in them would reach the Bash tool unsubstituted, and the Bash tool's environment
   rung 1 returns them; a transcript scan has to keep reading past the first bottom rail.
 - **Older handoffs put the `/loop` re-arm outside every region, and recovering only the regions
   loses it.** Current producers keep recurring work where it comes back with the region
-  (`save-point.md` "Where recurring items go"). A handoff written before that carries below-rail `Re-arm <i> of <n>` entries instead: recover them
+  (`save-point-resume.md` "Where recurring items go"). A handoff written before that carries below-rail `Re-arm <i> of <n>` entries instead: recover them
   anchored to the bottom rail and surface them at the confirm gate, or the recovered continuation
   runs exactly once and the recurring behavior dies silently.
 - **A background-launch save-point is not a lost handoff.** `continue-in-background` uses the same

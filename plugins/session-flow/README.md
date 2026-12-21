@@ -89,7 +89,7 @@ inline.
 ### handoff
 
 Writes a mid-session save-point for the `/clear`-and-resume pattern: a durable handoff file, whose
-body sections `reference/structure.md` defines, plus a copy-paste resume prompt, or prompt-only
+body sections `reference/handoff-body-sections.md` defines, plus a copy-paste resume prompt, or prompt-only
 when follow-ups are small. Handoff files chain via `session_id` / `previous_handoff` frontmatter so
 `retro` can analyze the whole session chain. The
 skill always STOPS after emitting the save-point. Continuing would defeat the purpose. The
@@ -186,7 +186,7 @@ current repo's `<memory_dir>/handoffs/`, then a bounded, recency-ranked scan of 
 project directories the `transcript_scope` option allows (this worktree first by default, asking
 before any other project; see "Option details") (excluding the current session's own file, since `/clear` opens a new transcript in the same project
 dir and the pre-clear content is a sibling) for the handoff directive and dashed-rail markers, which
-`reference/save-point.md` documents as a stable detection contract, then a confirm-before-resume
+`reference/save-point-resume.md` documents as a stable detection contract, then a confirm-before-resume
 gate. Handles both output modes (file-based and prompt-only, which writes no file). A shape-2 or
 shape-3 handoff file stores its own resume prompt as its final section, so the known-location
 rung hands
@@ -269,7 +269,7 @@ when that plugin is installed, which proposes checks only for a PR in the curren
 repository. The `observer` action labels one window of session-flow observer findings: it extracts
 them from the usage files and transcripts, samples them, has two labelers label each blind and a
 third settle their disagreements, and reports label agreement and weighted shares
-(`reference/observer.md`, "Measuring the observer").
+(`reference/observer-analysis.md`, "Measuring the observer").
 
 ```shell
 /session-flow:audit-sessions                                # collect, then sweep every session
@@ -327,7 +327,7 @@ receipt with only `6` Not relevant, `8` Details and `9` Dismiss, which clears it
 start an async (`"async": true`, background catch-up for ended sessions) SessionStart hook analyzes, with a headless `claude -p`, up to two ended sessions that got
 no live checks, such as headless lanes. The module needs Claude Code 2.1.331 or later and was tested with `claude plugin test`
 on 2.1.331; it runs no checks in `-p` sessions.
-Mechanism, cost and config: `reference/observer.md`; prerequisites: `/session-flow:setup`.
+Mechanism, cost and config: `reference/observer.md` and `reference/observer-analysis.md`; prerequisites: `/session-flow:setup`.
 
 ### orient
 
