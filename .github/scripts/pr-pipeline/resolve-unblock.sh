@@ -419,14 +419,23 @@ if [[ "$event" == "workflow_run" ]]; then
         att1_jobs="$(gh api "repos/$repo/actions/runs/$wr_run_id/attempts/1/jobs?per_page=100" 2>/dev/null)"
         att1_jobs_rc=$?
         set -e
-        [[ "$att1_jobs_rc" -eq 0 && -n "$att1_jobs" ]] || att1_jobs='{}'
-        # shellcheck disable=SC2016
-        has_passing_lane="$(jq -r '
-          (.total_count // 999) as $total
-          | ($total <= 100 and any(.jobs // [] | .[]; .name != "CI Status" and .conclusion == "success")) | tostring
-        ' <<<"$att1_jobs")"
-      fi
-      if [[ "$has_passing_lane" != "true" ]]; then
+        if [[ "$att1_jobs_rc" -ne 0 || -z "$att1_jobs" ]]; then
+          att1_class="ineligible"
+        else
+          # shellcheck disable=SC2016
+          att1_class="$(jq -r '
+            (.total_count // 999) as $total
+            | (.jobs // []) as $jobs
+            | any($jobs[]; .name != "CI Status" and .conclusion != "skipped") as $has_non_skipped_lane
+            | if $total > 100 or ($jobs | length) == 0 then "ineligible"
+              elif $has_non_skipped_lane then "full"
+              else "contract-only" end
+          ' <<<"$att1_jobs" 2>/dev/null || printf 'ineligible\n')"
+        fi
+        if [[ "$att1_class" == "contract-only" ]]; then
+          skip "PR Require Checks contract-only run failed only on CI Status (no test lane ran)"
+        fi
+      elif [[ "$has_passing_lane" != "true" ]]; then
         skip "PR Require Checks contract-only run failed only on CI Status (no test lane ran)"
       fi
       check_review_pipeline_in_progress

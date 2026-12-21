@@ -42,7 +42,9 @@ case "$endpoint" in
     echo '{}'
     ;;
   repos/*/actions/runs/*/attempts/1/jobs*)
-    if [[ -n "${MOCK_PRC_ATT1_JOBS_FILE:-}" && "$endpoint" == *"/runs/${MOCK_PRC_RUN_ID:-none}/"* ]]; then
+    if [[ -n "${MOCK_PRC_ATT1_JOBS_FAIL:-}" && "$endpoint" == *"/runs/${MOCK_PRC_RUN_ID:-none}/"* ]]; then
+      exit 1
+    elif [[ -n "${MOCK_PRC_ATT1_JOBS_FILE:-}" && "$endpoint" == *"/runs/${MOCK_PRC_RUN_ID:-none}/"* ]]; then
       cat "$MOCK_PRC_ATT1_JOBS_FILE"
     elif [[ -n "${MOCK_PRC_CONTRACT_JOBS_FILE:-}" && "$endpoint" == *"/runs/${MOCK_PRC_CONTRACT_RUN_ID:-none}/"* ]]; then
       cat "$MOCK_PRC_CONTRACT_JOBS_FILE"
@@ -305,5 +307,43 @@ res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
 assert_has "$res" "proceed=true" "merge still proceeds when pr-require-checks runs listing transiently fails"
 assert_has "$res" "pipeline-outcome=pass" "merge keeps passing verdict when pr-require-checks runs listing transiently fails"
+
+PRC_RUNS_ATT2_OVER_OLDER="$(jq --argjson newer_id "$PRC_RUN_ID" --argjson older_id "$PRC_OLDER_FULL_ID" '
+  .workflow_runs = [
+    (.workflow_runs[0] | .id = $newer_id | .name = "PR Require Checks" | .path = ".github/workflows/pr-require-checks.yml" | .event = "pull_request" | .status = "completed" | .conclusion = "failure" | .run_attempt = 2 | .pull_requests = []),
+    (.workflow_runs[0] | .id = $older_id | .name = "PR Require Checks" | .path = ".github/workflows/pr-require-checks.yml" | .event = "pull_request" | .status = "completed" | .conclusion = "failure" | .run_attempt = 1 | .pull_requests = [])
+  ]' "$FIX_DIR/workflow-runs-21065.json" | write_json prc-runs-att2-over-older.json)"
+PRC_RUN_ATT2_FAIL="$(jq '.workflow_runs[0]' "$PRC_RUNS_ATT2_OVER_OLDER" | write_json prc-run-att2-fail.json)"
+
+: >"$RERUN_LOG"
+run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
+  MOCK_PRC_RUNS_FILE="$PRC_RUNS_ATT2_OVER_OLDER" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ATT2_CI_ONLY" MOCK_PRC_ATT1_JOBS_FAIL=1 \
+  MOCK_PRC_CONTRACT_RUN_ID="$PRC_OLDER_FULL_ID" MOCK_PRC_CONTRACT_JOBS_FILE="$PRC_JOBS_ONLY_CI" MOCK_RERUN_LOG="$RERUN_LOG" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success >/dev/null
+if [[ ! -s "$RERUN_LOG" ]]; then
+  ok "merge fails closed as ineligible when attempt-1 jobs fetch fails on attempt-2 run instead of rerunning an older run"
+else
+  fail "unexpected rerun when attempt-1 jobs fetch failed on attempt-2 run: $(cat "$RERUN_LOG")"
+fi
+
+: >"$RERUN_LOG"
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$PRC_RUN_ATT2_FAIL" MOCK_RUNS_FILE="$RUNS_REVIEW_PASSED" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
+  MOCK_PRC_RUNS_FILE="$PRC_RUNS_ATT2_OVER_OLDER" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ATT2_CI_ONLY" MOCK_PRC_ATT1_JOBS_FAIL=1 \
+  MOCK_PRC_CONTRACT_RUN_ID="$PRC_OLDER_FULL_ID" MOCK_PRC_CONTRACT_JOBS_FILE="$PRC_JOBS_ONLY_CI" MOCK_RERUN_LOG="$RERUN_LOG" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$PRC_RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=failure)"
+assert_has "$res" "proceed=false" "failed attempt-2 PR Require Checks with unreadable attempt-1 jobs does not invoke merge directly"
+if [[ ! -s "$RERUN_LOG" ]]; then
+  ok "failed attempt-2 PR Require Checks fails closed as ineligible instead of falling back to older run when attempt-1 jobs fetch fails"
+else
+  fail "unexpected fallback rerun on failed attempt-2 PR Require Checks when attempt-1 jobs fetch failed: $(cat "$RERUN_LOG")"
+fi
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_JOBS_FILE="$PRC_JOBS_ATT2_CI_ONLY" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_ATT1_JOBS_FAIL=1 MOCK_RUNS_FILE="$RUNS_REVIEW_PASSED" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$PRC_RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=true" "unblock fails closed (proceeds instead of skipping as contract-only) when attempt-1 jobs fetch fails on attempt-2 run"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_JOBS_FILE="$PRC_JOBS_ATT2_CI_ONLY" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_ATT1_JOBS_FILE="$PRC_JOBS_CONTRACT_ONLY" MOCK_RUNS_FILE="$RUNS_REVIEW_PASSED" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$PRC_RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "unblock still skips attempt-2 run when attempt-1 jobs prove it was contract-only"
 
 test_harness::report
