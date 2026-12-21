@@ -125,7 +125,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         print(f"{NAME} not on PATH", file=sys.stderr)
         return 3
     workers = max(1, os.cpu_count() or 1)
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603 - resolved lizard binary argv
         [exe, "--csv", "-t", str(workers), *files],
         capture_output=True,
         text=True,

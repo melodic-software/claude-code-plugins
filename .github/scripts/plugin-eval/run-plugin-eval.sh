@@ -156,4 +156,5 @@ while IFS=$'\t' read -r dir eval_dir; do
   fi
   echo "exit $status" >"$out/exit-code"
   printf '%s\n' "$judge_model" >"$out/judge-model"
+  printf '%s\n' "${CLAUDE_CODE_EFFORT_LEVEL:-unset}" >"$out/effort"
 done <<<"$SUITES"

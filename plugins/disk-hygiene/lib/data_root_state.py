@@ -136,7 +136,7 @@ class CleanRunStore:
             written = self.marker_path(session_id).stat().st_mtime
         except FileNotFoundError:
             return False
-        except Exception:  # noqa: BLE001 - an unreadable marker holds the belt
+        except Exception:
             return True
         current = time.time() if now is None else now
         return current - written < self.idle_timeout_seconds
@@ -151,7 +151,7 @@ class CleanRunStore:
                 ]
                 is None
             )
-        except Exception:  # noqa: BLE001 - an unreadable marker keeps the run
+        except Exception:
             return True
 
     def record_step(
@@ -164,7 +164,7 @@ class CleanRunStore:
     ) -> None:
         if not session_id:
             return
-        try:
+        with suppress(Exception):
             marker = self.marker_path(session_id)
             if touch_only:
                 if self.is_open(session_id):
@@ -183,8 +183,6 @@ class CleanRunStore:
                     json.dumps({"version": 1, "ends_with": ends_with}),
                     encoding="utf-8",
                 )
-        except Exception:  # noqa: BLE001 - run bookkeeping never changes a verdict
-            pass
 
 
 class DataRoot:

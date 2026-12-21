@@ -3,6 +3,18 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.7.1] - 2026-12-21
+
+### Changed
+
+- Synced shared `lib/` `html2md.py` with canonical Ruff cleanups.
+
+- Synced shared helpers (`install.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
 ## [3.7.0] - 2026-12-20
 
 ### Added

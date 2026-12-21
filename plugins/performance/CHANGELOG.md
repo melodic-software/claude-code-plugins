@@ -3,6 +3,15 @@
 All notable changes to the `performance` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.18.2] - 2026-12-21
+
+### Changed
+
+- Synced shared `lib/` 6 shared Python helpers with canonical Ruff cleanups.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
 ## [0.18.1] - 2026-12-20
 
 ### Changed

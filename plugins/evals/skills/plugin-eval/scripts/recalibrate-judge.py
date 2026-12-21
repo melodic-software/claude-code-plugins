@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import sys
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass
@@ -75,6 +76,18 @@ class ConfusionCounts:
     @property
     def scored(self) -> int:
         return self.tp + self.fp + self.tn + self.fn
+
+
+def resolve_effort(defaults: dict[str, str] | None = None) -> str:
+    """Resolve effective effort level (env-first CLAUDE_CODE_EFFORT_LEVEL, else unset)."""
+    env_val = os.environ.get("CLAUDE_CODE_EFFORT_LEVEL", "").strip()
+    if env_val:
+        return env_val
+    if defaults:
+        default_effort = defaults.get("effort", "").strip()
+        if default_effort:
+            return default_effort
+    return "unset"
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -156,7 +169,7 @@ def _extract_raw_rows(text: str, path: Path) -> tuple[list[Any], dict[str, str]]
     stripped = text.strip()
     if not stripped:
         raise ValueError(f"holdout file is empty: {path}")
-    defaults = {"model": "", "rubric": ""}
+    defaults = {"model": "", "rubric": "", "effort": ""}
     if stripped.startswith(("{", "[")):
         try:
             payload = json.loads(stripped)
@@ -179,6 +192,7 @@ def _extract_raw_rows(text: str, path: Path) -> tuple[list[Any], dict[str, str]]
                 defaults["rubric"] = str(
                     obj.get("rubricHash") or obj.get("rubric_hash") or ""
                 )
+                defaults["effort"] = str(obj.get("effort") or "").strip()
                 return cast(list[Any], rows), defaults
             return [obj], defaults
         if isinstance(payload, list):
@@ -597,7 +611,7 @@ def _format_text(report: dict[str, Any]) -> str:
     meta = report["recalibration_metadata"]
     lines = [
         f"recalibrate-judge: {'PASS' if report['passed'] else 'FAIL'}",
-        f"modelSnapshot={meta['modelSnapshot']} rubricHash={meta['rubricHash']}",
+        f"modelSnapshot={meta['modelSnapshot']} rubricHash={meta['rubricHash']} effort={meta['effort']}",
         f"promotionDetected={meta['promotionDetected']} "
         f"promotedModels={','.join(meta['promotedModels']) or 'none'}",
     ]
@@ -846,6 +860,7 @@ def _run_holdout(
     meta = {
         "modelSnapshot": snapshot,
         "modelVerified": model_verified,
+        "effort": resolve_effort(defaults),
         "rubricHash": compute_rubric_hash(
             args.rubric, pairs, defaults, args.rubric_hash
         ),
@@ -884,6 +899,7 @@ def main(argv: list[str] | None = None) -> int:
                 "modelSnapshot": resolve_model_snapshot(
                     args.model_snapshot, args.after_model, catalog_diff, [], {}
                 ),
+                "effort": resolve_effort(),
                 "rubricHash": _static_rubric_hash(args.rubric, args.rubric_hash),
                 "promotionDetected": promoted,
                 "promotedModels": list(catalog_diff["promotedModels"])
@@ -907,6 +923,7 @@ def main(argv: list[str] | None = None) -> int:
                     "catalog_diff": catalog_diff,
                     "recalibration_metadata": {
                         "modelSnapshot": args.model_snapshot or "unchanged",
+                        "effort": resolve_effort(),
                         "rubricHash": _static_rubric_hash(
                             args.rubric, args.rubric_hash
                         ),
@@ -928,6 +945,7 @@ def main(argv: list[str] | None = None) -> int:
                         "modelSnapshot": resolve_model_snapshot(
                             args.model_snapshot, args.after_model, catalog_diff, [], {}
                         ),
+                        "effort": resolve_effort(),
                         "rubricHash": _static_rubric_hash(
                             args.rubric, args.rubric_hash
                         ),

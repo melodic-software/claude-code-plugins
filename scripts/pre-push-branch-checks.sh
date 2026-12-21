@@ -120,9 +120,12 @@ IDX_CATALOG=3
 IDX_CHEATSHEET=4
 IDX_RUFF_RATCHET=5
 IDX_BIOME_RATCHET=6
-declare -a need=(0 0 0 0 0 0 0)
+IDX_PIPEFAIL_GREP_Q=7
+declare -a need=(0 0 0 0 0 0 0 0)
 declare -a changed_py=()
 declare -a changed_js=()
+declare -a changed_sh=()
+pipefail_full=0
 mark_checks() {
   local p="$1"
   case "$p" in
@@ -136,6 +139,16 @@ mark_checks() {
       if [[ -f "$p" ]]; then
         changed_js+=("$p")
         need[IDX_BIOME_RATCHET]=1
+      fi
+      ;;
+    scripts/check-pipefail-grep-q.sh | scripts/pipefail-grep-q-baseline.txt)
+      need[IDX_PIPEFAIL_GREP_Q]=1
+      pipefail_full=1
+      ;;
+    *.sh)
+      if [[ -f "$p" && -r "$p" ]]; then
+        changed_sh+=("$p")
+        need[IDX_PIPEFAIL_GREP_Q]=1
       fi
       ;;
     *) ;;
@@ -197,7 +210,8 @@ if [[ -n "$diff_file" ]] && git diff --name-only -z --no-renames "$default"...HE
   done
 else
   [[ -z "$diff_file" ]] || rm -f "$diff_file"
-  need=(1 1 1 1 1 0 0)
+  need=(1 1 1 1 1 0 0 1)
+  pipefail_full=1
   need_any=1
 fi
 
@@ -225,6 +239,15 @@ parity() {
   return "$rc"
 }
 
+pipefail_grep_q() {
+  local p="$SCRIPT_DIR/check-pipefail-grep-q.sh"
+  if ((pipefail_full)) || ((${#changed_sh[@]} == 0)); then
+    bash "$p"
+  else
+    bash "$p" "${changed_sh[@]}"
+  fi
+}
+
 work="$(mktemp -d "${TMPDIR:-/tmp}/pre-push-checks.XXXXXX")" || {
   echo "$self: mktemp failed; the whole-branch checks are left to CI." >&2
   exit "$blocked"
@@ -247,8 +270,8 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 
-names=(changelog-parity plugin-options-docs marketplace catalog cheatsheet lint-ratchet-ruff lint-ratchet-biome)
-tools=(bash python3 node node node python3 python3)
+names=(changelog-parity plugin-options-docs marketplace catalog cheatsheet lint-ratchet-ruff lint-ratchet-biome pipefail-grep-q)
+tools=(bash python3 node node node python3 python3 bash)
 fixes=(
   "fix the CHANGELOG or version finding, then re-run scripts/check-changelog-parity.sh --check; CHANGELOG_PARITY_COLLISIONS=advisory scripts/check-changelog-parity.sh --check-bump $default; scripts/check-changelog-parity.sh --check-preserved $default; scripts/check-changelog-parity.sh --check-order"
   "python3 scripts/sync-plugin-options-docs.py"
@@ -257,6 +280,7 @@ fixes=(
   "node scripts/generate-cheatsheet.mjs --root ."
   "fix the Ruff violation(s) above (strict lint-ratchet preset), then re-run python3 scripts/lint-ratchet.py ruff --check-ratchet .github/lint-ratchets.json --files <paths>"
   "fix the Biome violation(s) above (strict lint-ratchet preset), then re-run python3 scripts/lint-ratchet.py biome --check-ratchet .github/lint-ratchets.json --files <paths>"
+  "rewrite each piped early-exit grep as grep ... <<<\"\$v\" or grep ... < <(producer), then re-run scripts/check-pipefail-grep-q.sh"
 )
 ((${#changed_py[@]} == 0)) || printf '%s\0' "${changed_py[@]}" >"$work/changed-py.z"
 ((${#changed_js[@]} == 0)) || printf '%s\0' "${changed_js[@]}" >"$work/changed-js.z"
@@ -281,6 +305,7 @@ for i in "${!names[@]}"; do
     lint-ratchet-biome)
       python3 "$SCRIPT_DIR/lint-ratchet.py" biome --root . --check-ratchet .github/lint-ratchets.json --files-from-null <"$work/changed-js.z"
       ;;
+    pipefail-grep-q) pipefail_grep_q ;;
     *) ;;
   esac </dev/null >"$work/${names[i]}" 2>&1 &
   pids[i]=$!

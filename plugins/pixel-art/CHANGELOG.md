@@ -3,6 +3,15 @@
 All notable changes to the `pixel-art` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.48] - 2026-12-21
+
+### Changed
+
+- Synced shared `lib/` `media_encode.py` with canonical Ruff cleanups.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
 ## [0.7.47] - 2026-12-20
 
 ### Changed

@@ -12,6 +12,7 @@ import tempfile
 import time
 import unittest
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 from unittest import mock
 
@@ -32,8 +33,8 @@ def _skill(name, source="plugin"):
 
 
 def _write_json(path, blob):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as handle:
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    with Path(path).open("w", encoding="utf-8") as handle:
         json.dump(blob, handle)
 
 
@@ -346,9 +347,9 @@ class ReachabilityTest(unittest.TestCase):
         run rather than answered `unknown` per row, and the Markdown carries
         that refusal exactly once."""
         with tempfile.TemporaryDirectory() as tmp:
-            skill = os.path.join(tmp, "p", "skills", "s")
-            os.makedirs(skill)
-            with open(os.path.join(skill, "SKILL.md"), "w", encoding="utf-8") as h:
+            skill = str(Path(tmp, "p", "skills", "s"))
+            Path(skill).mkdir(parents=True)
+            with Path(str(Path(skill, "SKILL.md"))).open("w", encoding="utf-8") as h:
                 h.write('---\ndescription: "d"\n---\n')
             model = self._classify_one(engine.collect_fleet(tmp)[0])
         reach = model["skills"][0]["reachability"]
@@ -389,44 +390,42 @@ class ReachabilityTest(unittest.TestCase):
         manifest = opts.pop("manifest", self._NO_KEY)
         if opts:
             raise TypeError(f"unexpected options: {sorted(opts)}")
-        config_root = os.path.join(tmp, "config")
-        project_root = os.path.join(tmp, "repo")
-        os.makedirs(config_root, exist_ok=True)
-        os.makedirs(project_root, exist_ok=True)
+        config_root = str(Path(tmp, "config"))
+        project_root = str(Path(tmp, "repo"))
+        Path(config_root).mkdir(parents=True, exist_ok=True)
+        Path(project_root).mkdir(parents=True, exist_ok=True)
         paths = {
-            "user": os.path.join(config_root, "settings.json"),
-            "project": os.path.join(project_root, ".claude", "settings.json"),
-            "local": os.path.join(project_root, ".claude", "settings.local.json"),
+            "user": str(Path(config_root, "settings.json")),
+            "project": str(Path(project_root, ".claude", "settings.json")),
+            "local": str(Path(project_root, ".claude", "settings.local.json")),
         }
         for scope, block in (("user", user), ("project", project), ("local", local)):
             if block is not None:
                 _write_json(paths[scope], {"enabledPlugins": block})
         for scope, text in (raw or {}).items():
-            os.makedirs(os.path.dirname(paths[scope]), exist_ok=True)
-            with open(paths[scope], "w", encoding="utf-8") as handle:
+            Path(paths[scope]).parent.mkdir(parents=True, exist_ok=True)
+            with Path(paths[scope]).open("w", encoding="utf-8") as handle:
                 handle.write(text)
-        cache = os.path.join(tmp, "cache", "alpha")
-        skill = os.path.join(cache, "skills", "one")
-        os.makedirs(skill, exist_ok=True)
-        with open(os.path.join(skill, "SKILL.md"), "w", encoding="utf-8") as handle:
+        cache = str(Path(tmp, "cache", "alpha"))
+        skill = str(Path(cache, "skills", "one"))
+        Path(skill).mkdir(parents=True, exist_ok=True)
+        with Path(str(Path(skill, "SKILL.md"))).open("w", encoding="utf-8") as handle:
             handle.write('---\nname: one\ndescription: "does a"\n---\n')
         plugin_manifest = {"name": "alpha", "version": "1.0.0"}
         if manifest is not self._NO_KEY:
             plugin_manifest["defaultEnabled"] = manifest
-        _write_json(
-            os.path.join(cache, ".claude-plugin", "plugin.json"), plugin_manifest
-        )
-        marketplace_root = os.path.join(tmp, "marketplaces", "mkt")
+        _write_json(str(Path(cache, ".claude-plugin", "plugin.json")), plugin_manifest)
+        marketplace_root = str(Path(tmp, "marketplaces", "mkt"))
         catalog_entry = {"name": "alpha", "source": "./plugins/alpha"}
         if catalog is not self._NO_KEY:
             catalog_entry["defaultEnabled"] = catalog
         _write_json(
-            os.path.join(marketplace_root, ".claude-plugin", "marketplace.json"),
+            str(Path(marketplace_root, ".claude-plugin", "marketplace.json")),
             {"name": "mkt", "plugins": [catalog_entry]},
         )
-        plugins_dir = os.path.join(tmp, "plugins-config")
+        plugins_dir = str(Path(tmp, "plugins-config"))
         _write_json(
-            os.path.join(plugins_dir, "known_marketplaces.json"),
+            str(Path(plugins_dir, "known_marketplaces.json")),
             {
                 "mkt": {
                     "source": {"source": "github", "repo": "example/mkt"},
@@ -435,7 +434,7 @@ class ReachabilityTest(unittest.TestCase):
             },
         )
         _write_json(
-            os.path.join(plugins_dir, "installed_plugins.json"),
+            str(Path(plugins_dir, "installed_plugins.json")),
             {
                 "version": 2,
                 "plugins": {
@@ -560,13 +559,13 @@ class ReachabilityTest(unittest.TestCase):
         base file enumerated and read (empty), the answer holds and only the
         flag scope is named as unread."""
         with tempfile.TemporaryDirectory() as tmp:
-            base = os.path.join(tmp, "managed", "managed-settings.json")
+            base = str(Path(tmp, "managed", "managed-settings.json"))
             _write_json(base, {})
             managed = {
                 "status": "read",
                 "lib": "n/a",
                 "base_file": base,
-                "dropin_dir": os.path.join(tmp, "managed", "managed-settings.d"),
+                "dropin_dir": str(Path(tmp, "managed", "managed-settings.d")),
                 "unread_surfaces": [],
             }
             reach, _ = self._installed_reach(tmp, managed=managed)
@@ -600,7 +599,7 @@ class ReachabilityTest(unittest.TestCase):
     @unittest.skipIf(shutil.which("bash") is None, "bash not on PATH")
     def test_managed_policy_false_outranks_local_true(self):
         with tempfile.TemporaryDirectory() as tmp:
-            base = os.path.join(tmp, "managed", "managed-settings.json")
+            base = str(Path(tmp, "managed", "managed-settings.json"))
             _write_json(base, {"enabledPlugins": {"alpha@mkt": False}})
             managed = engine.enumerate_managed_scope(
                 engine.managed_scope_lib_path(), override=base
@@ -770,18 +769,18 @@ class NeverEnabledDemandTest(unittest.TestCase):
 
     @staticmethod
     def _install(tmp, plugin, description):
-        root = os.path.join(tmp, "cache", plugin)
-        skill = os.path.join(root, "skills", "one")
-        os.makedirs(skill, exist_ok=True)
-        with open(os.path.join(skill, "SKILL.md"), "w", encoding="utf-8") as h:
+        root = str(Path(tmp, "cache", plugin))
+        skill = str(Path(root, "skills", "one"))
+        Path(skill).mkdir(parents=True, exist_ok=True)
+        with Path(str(Path(skill, "SKILL.md"))).open("w", encoding="utf-8") as h:
             h.write(f'---\nname: one\ndescription: "{description}"\n---\n')
         return {"scope": "user", "version": "1.0.0", "installPath": root}
 
     def test_demand_comes_from_the_enabled_plugin_only(self):
         with tempfile.TemporaryDirectory() as tmp:
-            plugins_dir = os.path.join(tmp, "cfg")
+            plugins_dir = str(Path(tmp, "cfg"))
             _write_json(
-                os.path.join(plugins_dir, "installed_plugins.json"),
+                str(Path(plugins_dir, "installed_plugins.json")),
                 {
                     "version": 2,
                     "plugins": {
@@ -838,7 +837,7 @@ class NeverEnabledDemandTest(unittest.TestCase):
         }
         cfg = engine.ListingConfig(context_window_tokens=200_000)
         base = engine.compute_listing(enabled, cfg, scores)
-        mixed = engine.compute_listing(enabled + [never], cfg, scores)
+        mixed = engine.compute_listing([*enabled, never], cfg, scores)
 
         def verdicts(listing):
             return {
@@ -915,17 +914,17 @@ class BudgetArithmeticTest(unittest.TestCase):
         return {"status": "unreadable", "lib": "n/a", "reason": "stubbed out"}
 
     def _scopes(self, tmp, user=None, project=None, local=None):
-        config_root = os.path.join(tmp, "config")
-        project_root = os.path.join(tmp, "repo")
-        os.makedirs(config_root)
-        os.makedirs(project_root)
+        config_root = str(Path(tmp, "config"))
+        project_root = str(Path(tmp, "repo"))
+        Path(config_root).mkdir(parents=True)
+        Path(project_root).mkdir(parents=True)
         if user is not None:
-            _write_json(os.path.join(config_root, "settings.json"), user)
+            _write_json(str(Path(config_root, "settings.json")), user)
         if project is not None:
-            _write_json(os.path.join(project_root, ".claude", "settings.json"), project)
+            _write_json(str(Path(project_root, ".claude", "settings.json")), project)
         if local is not None:
             _write_json(
-                os.path.join(project_root, ".claude", "settings.local.json"), local
+                str(Path(project_root, ".claude", "settings.local.json")), local
             )
         return project_root, config_root
 
@@ -944,7 +943,7 @@ class BudgetArithmeticTest(unittest.TestCase):
         self.assertEqual(row["value"], 0.05)
         self.assertEqual(
             row["provenance"],
-            "settings:" + os.path.join(project_root, ".claude", "settings.json"),
+            "settings:" + str(Path(project_root, ".claude", "settings.json")),
         )
 
     def test_local_setting_overrides_project_setting(self):
@@ -1039,24 +1038,24 @@ class BudgetArithmeticTest(unittest.TestCase):
         through its own base-file override seam, and its drop-ins merge on
         top of the base file in name order."""
         lib = engine.managed_scope_lib_path()
-        self.assertTrue(os.path.isfile(lib), lib)
+        self.assertTrue(Path(lib).is_file(), lib)
         with tempfile.TemporaryDirectory() as tmp:
             project_root, config_root = self._scopes(
                 tmp, local={"skillListingBudgetFraction": 0.03}
             )
-            base = os.path.join(tmp, "managed", "managed-settings.json")
+            base = str(Path(tmp, "managed", "managed-settings.json"))
             _write_json(base, {"skillListingBudgetFraction": 0.04})
-            dropin = os.path.join(tmp, "managed", "managed-settings.d")
+            dropin = str(Path(tmp, "managed", "managed-settings.d"))
             _write_json(
-                os.path.join(dropin, "10-first.json"),
+                str(Path(dropin, "10-first.json")),
                 {"skillListingBudgetFraction": 0.06},
             )
             _write_json(
-                os.path.join(dropin, "20-second.json"),
+                str(Path(dropin, "20-second.json")),
                 {"skillListingBudgetFraction": 0.07},
             )
             _write_json(
-                os.path.join(dropin, ".hidden.json"),
+                str(Path(dropin, ".hidden.json")),
                 {"skillListingBudgetFraction": 0.99},
             )
             managed = engine.enumerate_managed_scope(lib, override=base)
@@ -1068,7 +1067,7 @@ class BudgetArithmeticTest(unittest.TestCase):
         row = merged["skillListingBudgetFraction"]
         self.assertEqual(row["value"], 0.07)
         self.assertEqual(
-            row["provenance"], "settings:" + os.path.join(dropin, "20-second.json")
+            row["provenance"], "settings:" + str(Path(dropin, "20-second.json"))
         )
 
     def test_a_non_numeric_setting_is_left_out_and_named(self):
@@ -1139,7 +1138,7 @@ class BudgetArithmeticTest(unittest.TestCase):
             layers = self._project_fraction_layers(tmp, 0.05)
             cfg, axes = engine.build_listing_inputs(self._no_pins(), {}, layers)
             listing = engine.compute_listing_band(_fleet(), cfg, axes)
-            expected_path = os.path.join(tmp, "repo", ".claude", "settings.json")
+            expected_path = str(Path(tmp, "repo", ".claude", "settings.json"))
         row = next(r for r in listing["band"] if r["label"] == "1M/4")
         self.assertEqual(row["budget_chars"], 200_000)
         self.assertEqual(row["budget_basis"], f"settings:{expected_path}")
@@ -1263,11 +1262,11 @@ class BudgetArithmeticTest(unittest.TestCase):
                 project_root, config_root = self._scopes(
                     tmp, project={"skillListingBudgetFraction": 0.05}
                 )
-                plugins_root = os.path.join(tmp, "plugins")
-                skill_dir = os.path.join(plugins_root, "alpha", "skills", "one")
-                os.makedirs(skill_dir)
-                with open(
-                    os.path.join(skill_dir, "SKILL.md"), "w", encoding="utf-8"
+                plugins_root = str(Path(tmp, "plugins"))
+                skill_dir = str(Path(plugins_root, "alpha", "skills", "one"))
+                Path(skill_dir).mkdir(parents=True)
+                with Path(str(Path(skill_dir, "SKILL.md"))).open(
+                    "w", encoding="utf-8"
                 ) as handle:
                     handle.write('---\nname: one\ndescription: "does a thing"\n---\n')
                 for key in saved:
@@ -1281,14 +1280,14 @@ class BudgetArithmeticTest(unittest.TestCase):
                             "--plugins-root",
                             plugins_root,
                             "--claude-json",
-                            os.path.join(tmp, "absent.json"),
+                            str(Path(tmp, "absent.json")),
                             "--render",
                             "json",
                         ]
                     )
                 self.assertEqual(rc, 0)
                 listing = json.loads(out.getvalue())["listing"]
-                expected_path = os.path.join(project_root, ".claude", "settings.json")
+                expected_path = str(Path(project_root, ".claude", "settings.json"))
         finally:
             for key, value in saved.items():
                 if value is None:
@@ -1375,7 +1374,7 @@ class ExemptionTest(unittest.TestCase):
             "plugin_enabled": True,
         }
         listing = engine.compute_listing(
-            disabled + [enabled], engine.ListingConfig(context_window_tokens=200_000)
+            [*disabled, enabled], engine.ListingConfig(context_window_tokens=200_000)
         )
         self.assertEqual(listing["demand_chars"], 500)
         self.assertEqual(listing["overflow_chars"], 0)
@@ -1569,7 +1568,7 @@ class RenderTablesTest(unittest.TestCase):
             row["plugin_enabled"] = False
             row["plugin_enabled_evidence"] = engine.NEVER_ENABLED
         md = engine._render_markdown(
-            self._model(never + [self._described("a:one", 50)])
+            self._model([*never, self._described("a:one", 50)])
         )
         reach = self._section(md, "## Reachability", "## Listing budget")
         self.assertIn("not-enabled 2", reach)
@@ -2113,7 +2112,7 @@ class ChurnPassthroughTest(unittest.TestCase):
 
 def _clear_readonly(func, path, _error):
     """Retry a removal that failed because Windows marked the file read-only (git's object store)."""
-    os.chmod(path, stat.S_IWRITE)
+    Path(path).chmod(stat.S_IWRITE)
     func(path)
 
 
@@ -2138,7 +2137,7 @@ class ChurnGitReaderTest(unittest.TestCase):
             self.skipTest("git not available")
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(rmtree_force, self.tmp)
-        self.run = lambda *a: subprocess.run(
+        self.run = lambda *a: subprocess.run(  # noqa: S603 - test git commands in tmpdir
             a, cwd=self.tmp, check=True, capture_output=True, text=True
         )
         self.run("git", "init", "-q")
@@ -2673,7 +2672,7 @@ class ResolveInstalledTest(unittest.TestCase):
             }
         }
         out = engine.resolve_installed(manifest, marketplaces)
-        self.assertEqual(out["plugins"][0]["root"], os.path.normpath("/repo"))
+        self.assertEqual(out["plugins"][0]["root"], str(Path("/repo")))
 
     def test_a_scope_fork_is_flagged_ambiguous_never_silently_picked(self):
         manifest = self._manifest(
@@ -2734,7 +2733,7 @@ class ResolveInstalledTest(unittest.TestCase):
         out = engine.resolve_installed(manifest, marketplaces, current_project="/repo")
         row = out["plugins"][0]
         self.assertEqual(row["scope"], "marketplace-directory")
-        self.assertEqual(row["root"], os.path.normpath("/repo/plugins/alpha"))
+        self.assertEqual(row["root"], str(Path("/repo/plugins/alpha")))
         self.assertEqual(out["superseded"], [])
 
     def test_a_single_scope_install_is_certain(self):
@@ -2771,22 +2770,22 @@ class CollectInstalledTest(unittest.TestCase):
 
     @staticmethod
     def _skill(root, plugin, leaf, description):
-        d = os.path.join(root, plugin, "skills", leaf)
-        os.makedirs(d, exist_ok=True)
-        with open(os.path.join(d, "SKILL.md"), "w", encoding="utf-8") as handle:
+        d = str(Path(root, plugin, "skills", leaf))
+        Path(d).mkdir(parents=True, exist_ok=True)
+        with Path(str(Path(d, "SKILL.md"))).open("w", encoding="utf-8") as handle:
             handle.write(f'---\nname: {leaf}\ndescription: "{description}"\n---\n')
 
     def test_it_reads_a_real_tree_through_the_catalog_declared_path(self):
         with tempfile.TemporaryDirectory() as tmp:
-            checkout = os.path.join(tmp, "repo")
-            plugins_dir = os.path.join(tmp, "plugins-config")
-            self._skill(os.path.join(checkout, "plugins"), "alpha", "one", "does a")
+            checkout = str(Path(tmp, "repo"))
+            plugins_dir = str(Path(tmp, "plugins-config"))
+            self._skill(str(Path(checkout, "plugins")), "alpha", "one", "does a")
             _write_json(
-                os.path.join(checkout, ".claude-plugin", "marketplace.json"),
+                str(Path(checkout, ".claude-plugin", "marketplace.json")),
                 {"plugins": [{"name": "alpha", "source": "./plugins/alpha"}]},
             )
             _write_json(
-                os.path.join(plugins_dir, "known_marketplaces.json"),
+                str(Path(plugins_dir, "known_marketplaces.json")),
                 {
                     "mkt": {
                         "source": {"source": "directory", "path": checkout},
@@ -2795,7 +2794,7 @@ class CollectInstalledTest(unittest.TestCase):
                 },
             )
             _write_json(
-                os.path.join(plugins_dir, "installed_plugins.json"),
+                str(Path(plugins_dir, "installed_plugins.json")),
                 {
                     "version": 2,
                     "plugins": {
@@ -2837,11 +2836,11 @@ class CollectInstalledTest(unittest.TestCase):
 
     def test_another_projects_install_is_excluded_end_to_end(self):
         with tempfile.TemporaryDirectory() as tmp:
-            plugins_dir = os.path.join(tmp, "cfg")
-            cache = os.path.join(tmp, "cache")
+            plugins_dir = str(Path(tmp, "cfg"))
+            cache = str(Path(tmp, "cache"))
             self._skill(cache, "beta", "two", "does b")
             _write_json(
-                os.path.join(plugins_dir, "installed_plugins.json"),
+                str(Path(plugins_dir, "installed_plugins.json")),
                 {
                     "version": 2,
                     "plugins": {
@@ -2849,7 +2848,7 @@ class CollectInstalledTest(unittest.TestCase):
                             {
                                 "scope": "project",
                                 "version": "1.0.0",
-                                "installPath": os.path.join(cache, "beta"),
+                                "installPath": str(Path(cache, "beta")),
                                 "projectPath": "/some/other/repo",
                             }
                         ]
@@ -2858,7 +2857,7 @@ class CollectInstalledTest(unittest.TestCase):
             )
             denominator, resolution = engine.collect_installed(
                 plugins_dir,
-                os.path.join(tmp, "mine"),
+                str(Path(tmp, "mine")),
                 engine.merge_enabled_plugins([]),
             )
 
@@ -2890,7 +2889,7 @@ class CliInputErrorTest(unittest.TestCase):
 
     def test_unwritable_write_root(self):
         with tempfile.TemporaryDirectory() as tmp:
-            bundle = os.path.join(tmp, "bundle.json")
+            bundle = str(Path(tmp, "bundle.json"))
             _write_json(
                 bundle,
                 {
@@ -2898,15 +2897,15 @@ class CliInputErrorTest(unittest.TestCase):
                     "denominator": [_skill("p:one")],
                 },
             )
-            blocker = os.path.join(tmp, "file")
-            with open(blocker, "w", encoding="utf-8") as handle:
+            blocker = str(Path(tmp, "file"))
+            with Path(blocker).open("w", encoding="utf-8") as handle:
                 handle.write("x")
             rc, err = self._run(
                 [
                     "--fixture",
                     bundle,
                     "--write",
-                    os.path.join(blocker, "sub"),
+                    str(Path(blocker, "sub")),
                     "--state-key",
                     "k",
                 ]
@@ -2915,9 +2914,7 @@ class CliInputErrorTest(unittest.TestCase):
         self.assertIn("cannot write under --write", err)
 
 
-FIXTURES = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "..", "tests", "fixtures"
-)
+FIXTURES = str(Path(__file__).resolve().parent.parent / "tests" / "fixtures")
 
 
 def _competing(name, chars, **extra):
@@ -3000,7 +2997,7 @@ class ListingFloorVerdictTest(unittest.TestCase):
             rc = engine.main(
                 [
                     "--fixture",
-                    os.path.join(FIXTURES, "fleet-floor-overbudget.json"),
+                    str(Path(FIXTURES, "fleet-floor-overbudget.json")),
                     "--render",
                     "json",
                 ]
@@ -3050,14 +3047,14 @@ class NonPluginSkillTest(unittest.TestCase):
 
     def test_only_the_signed_in_accounts_synced_skills_are_enumerated(self):
         with tempfile.TemporaryDirectory() as tmp:
-            synced = os.path.join(tmp, "skills", "synced")
+            synced = str(Path(tmp, "skills", "synced"))
             self._skill_dir(
-                os.path.join(synced, "org1_acct1"), "pdf", 'description: "PDFs"'
+                str(Path(synced, "org1_acct1")), "pdf", 'description: "PDFs"'
             )
             self._skill_dir(
-                os.path.join(synced, "org2_acct2"), "other", 'description: "x"'
+                str(Path(synced, "org2_acct2")), "other", 'description: "x"'
             )
-            claude_json = os.path.join(tmp, ".claude.json")
+            claude_json = str(Path(tmp, ".claude.json"))
             _write_json(
                 claude_json,
                 {"oauthAccount": {"organizationUuid": "org1", "accountUuid": "acct1"}},
@@ -3095,23 +3092,20 @@ class NonPluginSkillTest(unittest.TestCase):
             self._skill_dir(tmp, "deploy-b", 'name: deploy\ndescription: "y"')
             entries = engine.collect_local_skills(tmp, "user", {})
         self.assertEqual(
-            [
-                (e["qualified_name"], os.path.basename(os.path.dirname(e["path"])))
-                for e in entries
-            ],
+            [(e["qualified_name"], Path(e["path"]).parent.name) for e in entries],
             [("deploy", "deploy-a")],
         )
 
     def test_a_personal_skill_shadows_a_project_skill_of_the_same_name(self):
         with tempfile.TemporaryDirectory() as tmp:
-            config_root = os.path.join(tmp, "config")
-            project = os.path.join(tmp, "repo")
-            os.makedirs(os.path.join(project, ".git"))
+            config_root = str(Path(tmp, "config"))
+            project = str(Path(tmp, "repo"))
+            Path(str(Path(project, ".git"))).mkdir(parents=True)
             self._skill_dir(
-                os.path.join(config_root, "skills"), "deploy", 'description: "u"'
+                str(Path(config_root, "skills")), "deploy", 'description: "u"'
             )
             self._skill_dir(
-                os.path.join(project, ".claude", "skills"),
+                str(Path(project, ".claude", "skills")),
                 "deploy",
                 'description: "p"',
             )
@@ -3123,20 +3117,20 @@ class NonPluginSkillTest(unittest.TestCase):
 
     def test_project_skills_load_from_every_parent_up_to_the_repository(self):
         with tempfile.TemporaryDirectory() as tmp:
-            repo = os.path.join(tmp, "repo")
-            start = os.path.join(repo, "packages", "web")
-            os.makedirs(os.path.join(repo, ".git"))
+            repo = str(Path(tmp, "repo"))
+            start = str(Path(repo, "packages", "web"))
+            Path(str(Path(repo, ".git"))).mkdir(parents=True)
             self._skill_dir(
-                os.path.join(repo, ".claude", "skills"), "deploy", 'description: "r"'
+                str(Path(repo, ".claude", "skills")), "deploy", 'description: "r"'
             )
             self._skill_dir(
-                os.path.join(start, ".claude", "skills"), "deploy", 'description: "n"'
+                str(Path(start, ".claude", "skills")), "deploy", 'description: "n"'
             )
             self._skill_dir(
-                os.path.join(start, ".claude", "skills"), "lint", 'description: "n"'
+                str(Path(start, ".claude", "skills")), "lint", 'description: "n"'
             )
             entries = engine.collect_user_and_project_skills(
-                os.path.join(tmp, "config"), start, {}
+                str(Path(tmp, "config")), start, {}
             )
         self.assertEqual(
             sorted(e["qualified_name"] for e in entries),
@@ -3171,21 +3165,21 @@ class NonPluginSkillTest(unittest.TestCase):
         saved = {k: os.environ.get(k) for k in keys}
         try:
             with tempfile.TemporaryDirectory() as tmp:
-                config_root = os.path.join(tmp, "config")
-                project_root = os.path.join(tmp, "repo")
-                checkout = os.path.join(tmp, "checkout")
-                plugins_dir = os.path.join(config_root, "plugins")
+                config_root = str(Path(tmp, "config"))
+                project_root = str(Path(tmp, "repo"))
+                checkout = str(Path(tmp, "checkout"))
+                plugins_dir = str(Path(config_root, "plugins"))
                 self._skill_dir(
-                    os.path.join(checkout, "plugins", "alpha", "skills"),
+                    str(Path(checkout, "plugins", "alpha", "skills")),
                     "one",
                     'description: "does a"',
                 )
                 _write_json(
-                    os.path.join(checkout, ".claude-plugin", "marketplace.json"),
+                    str(Path(checkout, ".claude-plugin", "marketplace.json")),
                     {"plugins": [{"name": "alpha", "source": "./plugins/alpha"}]},
                 )
                 _write_json(
-                    os.path.join(plugins_dir, "known_marketplaces.json"),
+                    str(Path(plugins_dir, "known_marketplaces.json")),
                     {
                         "mkt": {
                             "source": {"source": "directory", "path": checkout},
@@ -3194,7 +3188,7 @@ class NonPluginSkillTest(unittest.TestCase):
                     },
                 )
                 _write_json(
-                    os.path.join(plugins_dir, "installed_plugins.json"),
+                    str(Path(plugins_dir, "installed_plugins.json")),
                     {
                         "version": 2,
                         "plugins": {
@@ -3209,21 +3203,21 @@ class NonPluginSkillTest(unittest.TestCase):
                     },
                 )
                 _write_json(
-                    os.path.join(config_root, "settings.json"),
+                    str(Path(config_root, "settings.json")),
                     {
                         "enabledPlugins": {"alpha@mkt": True},
                         "skillOverrides": {"proj": "name-only"},
                     },
                 )
                 self._skill_dir(
-                    os.path.join(config_root, "skills"), "mine", 'description: "abc"'
+                    str(Path(config_root, "skills")), "mine", 'description: "abc"'
                 )
                 self._skill_dir(
-                    os.path.join(config_root, "skills", "synced", "org1_acct1"),
+                    str(Path(config_root, "skills", "synced", "org1_acct1")),
                     "pdf",
                     'description: "PDFs"',
                 )
-                claude_json = os.path.join(tmp, ".claude.json")
+                claude_json = str(Path(tmp, ".claude.json"))
                 _write_json(
                     claude_json,
                     {
@@ -3234,7 +3228,7 @@ class NonPluginSkillTest(unittest.TestCase):
                     },
                 )
                 self._skill_dir(
-                    os.path.join(project_root, ".claude", "skills"),
+                    str(Path(project_root, ".claude", "skills")),
                     "proj",
                     'description: "abcde"',
                 )
@@ -3323,9 +3317,9 @@ class NonPluginSkillTest(unittest.TestCase):
                     rc = engine.main(
                         [
                             "--plugins-root",
-                            os.path.join(tmp, "plugins"),
+                            str(Path(tmp, "plugins")),
                             "--claude-json",
-                            os.path.join(tmp, "absent.json"),
+                            str(Path(tmp, "absent.json")),
                         ]
                     )
             finally:
@@ -3412,9 +3406,7 @@ class ListingCaptureTest(unittest.TestCase):
     """A captured listing supplies the entries no disk walk can see."""
 
     def _capture(self):
-        return engine.read_listing_capture(
-            os.path.join(FIXTURES, "listing-capture.jsonl")
-        )
+        return engine.read_listing_capture(str(Path(FIXTURES, "listing-capture.jsonl")))
 
     def test_capture_is_parsed_into_rendered_entries(self):
         capture = self._capture()
@@ -3494,8 +3486,8 @@ class ListingCaptureTest(unittest.TestCase):
 
     def test_an_unrecognized_file_is_not_read(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "x.jsonl")
-            with open(path, "w", encoding="utf-8") as handle:
+            path = str(Path(tmp, "x.jsonl"))
+            with Path(path).open("w", encoding="utf-8") as handle:
                 handle.write('{"type":"user"}\n')
             capture = engine.read_listing_capture(path)
         self.assertEqual(capture["status"], "not-read")
@@ -3580,7 +3572,7 @@ class AliasedCaptureEntryTest(unittest.TestCase):
     Claude Code 2.1.333 transcript, `ship-local (ship)` among them.
     """
 
-    PATH = os.path.join(FIXTURES, "listing-capture-aliased.jsonl")
+    PATH = str(Path(FIXTURES, "listing-capture-aliased.jsonl"))
 
     def _capture(self):
         return engine.read_listing_capture(self.PATH)
@@ -3604,7 +3596,7 @@ class AliasedCaptureEntryTest(unittest.TestCase):
         self.assertFalse(aliased["name_only"])
 
     def test_a_captured_alias_counts_in_the_listing_not_as_a_longer_entry(self):
-        with open(self.PATH, encoding="utf-8") as handle:
+        with Path(self.PATH).open(encoding="utf-8") as handle:
             content = json.loads(handle.readline())["attachment"]["content"]
         denominator = []
         for line in content.split("\n"):
@@ -3734,15 +3726,15 @@ class StaleCaptureEntryTest(unittest.TestCase):
 
     def test_a_synced_folder_resolves_without_any_synced_skills(self):
         with tempfile.TemporaryDirectory() as tmp:
-            claude_json = os.path.join(tmp, ".claude.json")
-            with open(claude_json, "w", encoding="utf-8") as handle:
+            claude_json = str(Path(tmp, ".claude.json"))
+            with Path(claude_json).open("w", encoding="utf-8") as handle:
                 json.dump(
                     {"oauthAccount": {"organizationUuid": "o", "accountUuid": "u"}},
                     handle,
                 )
             self.assertEqual(
                 engine.synced_skills_folder(tmp, claude_json),
-                os.path.join(tmp, "skills", "synced", "o_u"),
+                str(Path(tmp, "skills", "synced", "o_u")),
             )
             self.assertEqual(engine.collect_synced_skills(tmp, claude_json, {}), [])
 
@@ -3752,9 +3744,9 @@ class CommandWithoutFrontmatterTest(unittest.TestCase):
 
     def _commands(self, text):
         with tempfile.TemporaryDirectory() as tmp:
-            os.makedirs(os.path.join(tmp, "commands"))
-            path = os.path.join(tmp, "commands", "plain.md")
-            with open(path, "w", encoding="utf-8") as handle:
+            Path(str(Path(tmp, "commands"))).mkdir(parents=True)
+            path = str(Path(tmp, "commands", "plain.md"))
+            with Path(path).open("w", encoding="utf-8") as handle:
                 handle.write(text)
             return engine._plugin_listing_files(tmp)
 
@@ -3774,8 +3766,8 @@ class CommandWithoutFrontmatterTest(unittest.TestCase):
 class CollectSkillEventsTest(unittest.TestCase):
     def test_reads_a_file(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "events.jsonl")
-            with open(path, "w", encoding="utf-8") as handle:
+            path = str(Path(tmp, "events.jsonl"))
+            with Path(path).open("w", encoding="utf-8") as handle:
                 handle.write(
                     '{"ts":"2026-02-01T00:00:00Z","skill":"a:new","source":"transcript"}\n'
                 )
