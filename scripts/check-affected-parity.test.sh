@@ -140,4 +140,18 @@ else
   fail "clean parity run unexpected (rc=$rc) out=$out err=$err"
 fi
 
+foreign_repo="$tmp/foreign-repo"
+git_test_config "$tmp" clone -q "$repo" "$foreign_repo"
+printf '#!/usr/bin/env bash\necho ok\n' >"$foreign_repo/scripts/extra.sh"
+chmod +x "$foreign_repo/scripts/extra.sh"
+git_test_config "$foreign_repo" add scripts/extra.sh
+git_test_config "$foreign_repo" commit -q -m "feat: foreign shell change"
+rc=0
+err="$(CHECK_DATA_ROOT="$foreign_repo" STANDARDS_DIR="$std" STUB_CHECK_DEAD_CODE_DIFF=1 STUB_CHECK_PIPEFAIL_GREP_Q=1 bash "$repo/scripts/check-affected.sh" --base origin/base --no-fetch 2>&1 >/dev/null)" || rc=$?
+if ((rc == 0)) && [[ "$err" == *"SKIP dead-code-diff (checker scans its own script tree; skipped in foreign mode)"* && "$err" == *"SKIP pipefail-grep-q (checker scans its own script tree; skipped in foreign mode)"* ]]; then
+  ok "foreign mode skips script-tree-rooted parity gates instead of scanning the tools checkout"
+else
+  fail "foreign mode should skip dead-code-diff and pipefail-grep-q (rc=$rc): $err"
+fi
+
 test_harness::report

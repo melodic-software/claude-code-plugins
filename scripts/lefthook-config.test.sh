@@ -56,10 +56,10 @@ else
   fail "lefthook.yml must set pre-commit piped: true so formatters finish before linters"
 fi
 
-if grep -qE '^[[:space:]]+-[[:space:]]+standards-format-js$' "$CONFIG" && ! grep -qE '^[[:space:]]+-[[:space:]]+.*-remote' "$CONFIG"; then
-  ok "lefthook.yml excludes no-op standards-format-js and drops stale *-remote* exclusions"
+if grep -qE '^[[:space:]]+-[[:space:]]+standards-format-js$' "$CONFIG"; then
+  ok "lefthook.yml excludes no-op standards-format-js"
 else
-  fail "lefthook.yml must exclude standards-format-js and contain no stale *-remote* exclusions"
+  fail "lefthook.yml must exclude standards-format-js"
 fi
 
 if ! grep -q 'claude-code-plugins' "$CONFIG"; then

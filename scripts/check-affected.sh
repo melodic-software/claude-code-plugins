@@ -163,6 +163,14 @@ parity_gate() {
   return 1
 }
 
+local_parity_gate() {
+  if ((foreign)); then
+    skip "$3" "checker scans its own script tree; skipped in foreign mode"
+    return 1
+  fi
+  parity_gate "$@"
+}
+
 std_cached_cli() {
   local rel="$1" dir=""
   if [[ -f "$tools/scripts/lib/standards-cache.sh" ]]; then
@@ -754,46 +762,46 @@ parity_gate "$((mfl_need && $(command -v node >/dev/null 2>&1 && echo 1 || echo 
 parity_gate "$((${#test_files[@]} > 0))" "$tools/scripts/check-cant-fail-scan.sh" cant-fail-scan "no changed test file or checker absent" &&
   run_check cant-fail-scan "scripts/check-cant-fail-scan.sh $merge_base" "$tools/scripts/check-cant-fail-scan.sh" "$merge_base"
 
-parity_gate "$((${#sh[@]} > 0))" "$tools/scripts/check-pipefail-grep-q.sh" pipefail-grep-q "no changed shell or checker absent" &&
+local_parity_gate "$((${#sh[@]} > 0))" "$tools/scripts/check-pipefail-grep-q.sh" pipefail-grep-q "no changed shell or checker absent" &&
   run_check pipefail-grep-q "scripts/check-pipefail-grep-q.sh ${sh[*]}" "$tools/scripts/check-pipefail-grep-q.sh" "${sh[@]}"
 
-parity_gate "$((ratchet_touched && ! foreign && $([[ -f .github/lint-ratchets.json ]] && echo 1 || echo 0)))" "$tools/lib/ratchet.py" lint-ratchets "no Python/JS/TS or ratchet config changed" &&
+local_parity_gate "$((ratchet_touched && $([[ -f .github/lint-ratchets.json ]] && echo 1 || echo 0)))" "$tools/lib/ratchet.py" lint-ratchets "no Python/JS/TS or ratchet config changed" &&
   run_check lint-ratchets "python3 lib/ratchet.py check --file .github/lint-ratchets.json" python3 "$tools/lib/ratchet.py" check --file .github/lint-ratchets.json
 
-parity_gate "$((${#code_files[@]} > 0))" "$tools/scripts/check-dead-code-diff.sh" dead-code-diff "no changed code file or checker absent" &&
+local_parity_gate "$((${#code_files[@]} > 0))" "$tools/scripts/check-dead-code-diff.sh" dead-code-diff "no changed code file or checker absent" &&
   run_check dead-code-diff "bash scripts/check-dead-code-diff.sh --base $merge_base" bash "$tools/scripts/check-dead-code-diff.sh" --base "$merge_base"
 
-parity_gate "$((${#md[@]} > 0))" "$tools/scripts/check-purged-em-dashes.sh" purged-em-dashes "no changed .md or checker absent" &&
+local_parity_gate "$((${#md[@]} > 0))" "$tools/scripts/check-purged-em-dashes.sh" purged-em-dashes "no changed .md or checker absent" &&
   run_check purged-em-dashes "scripts/check-purged-em-dashes.sh" "$tools/scripts/check-purged-em-dashes.sh"
 
-parity_gate "$skill_touched" "$tools/scripts/check-skill-portability.sh" portability-lint "no changed skill file or checker absent" &&
+local_parity_gate "$skill_touched" "$tools/scripts/check-skill-portability.sh" portability-lint "no changed skill file or checker absent" &&
   run_check portability-lint "scripts/check-skill-portability.sh $merge_base" "$tools/scripts/check-skill-portability.sh" "$merge_base"
 
-parity_gate "$skill_touched" "$tools/scripts/check-skill-leaf-names.sh" skill-leaf-names "no changed skill file or checker absent" &&
+local_parity_gate "$skill_touched" "$tools/scripts/check-skill-leaf-names.sh" skill-leaf-names "no changed skill file or checker absent" &&
   run_check skill-leaf-names "scripts/check-skill-leaf-names.sh --check" "$tools/scripts/check-skill-leaf-names.sh" --check
 
-parity_gate "$docs_touched" "$tools/scripts/check-docs-naming.sh" docs-naming "no changed docs or .md file, or checker absent" &&
+local_parity_gate "$docs_touched" "$tools/scripts/check-docs-naming.sh" docs-naming "no changed docs or .md file, or checker absent" &&
   run_check docs-naming "scripts/check-docs-naming.sh --check" "$tools/scripts/check-docs-naming.sh" --check
 
 parity_gate "$((rules_touched && $([[ -f AGENTS.md ]] && echo 1 || echo 0)))" "$tools/plugins/instruction-placement/scripts/render-index.sh" rules-index "no changed AGENTS.md/CLAUDE.md or checker absent" &&
   run_check rules-index "bash plugins/instruction-placement/scripts/render-index.sh check --file AGENTS.md" bash "$tools/plugins/instruction-placement/scripts/render-index.sh" check --file AGENTS.md
 
-parity_gate "$floor_touched" "$tools/scripts/check-loop-lane-floor-drift.sh" loop-lane-floor-drift "no changed loop-lane floor input or checker absent" &&
+local_parity_gate "$floor_touched" "$tools/scripts/check-loop-lane-floor-drift.sh" loop-lane-floor-drift "no changed loop-lane floor input or checker absent" &&
   run_check loop-lane-floor-drift "scripts/check-loop-lane-floor-drift.sh --check" "$tools/scripts/check-loop-lane-floor-drift.sh" --check
 
-parity_gate "$hooks_touched" "$tools/scripts/check-hook-exec-form.sh" hook-exec-form "no changed plugin hook or checker absent" &&
+local_parity_gate "$hooks_touched" "$tools/scripts/check-hook-exec-form.sh" hook-exec-form "no changed plugin hook or checker absent" &&
   run_check hook-exec-form "scripts/check-hook-exec-form.sh" "$tools/scripts/check-hook-exec-form.sh"
 
-parity_gate "$hooks_json_touched" "$tools/scripts/check-hooks-description.sh" hooks-description "no changed hooks.json or checker absent" &&
+local_parity_gate "$hooks_json_touched" "$tools/scripts/check-hooks-description.sh" hooks-description "no changed hooks.json or checker absent" &&
   run_check hooks-description "scripts/check-hooks-description.sh" "$tools/scripts/check-hooks-description.sh"
 
-parity_gate "$((${#test_files[@]} > 0))" "$tools/scripts/check-fixture-git-isolation.sh" fixture-git-isolation "no changed test file or checker absent" &&
+local_parity_gate "$((${#test_files[@]} > 0))" "$tools/scripts/check-fixture-git-isolation.sh" fixture-git-isolation "no changed test file or checker absent" &&
   run_check fixture-git-isolation "scripts/check-fixture-git-isolation.sh --check" "$tools/scripts/check-fixture-git-isolation.sh" --check
 
-parity_gate "$((${#test_files[@]} > 0))" "$tools/scripts/check-silent-skips.sh" silent-skips "no changed test file or checker absent" &&
+local_parity_gate "$((${#test_files[@]} > 0))" "$tools/scripts/check-silent-skips.sh" silent-skips "no changed test file or checker absent" &&
   run_check silent-skips "scripts/check-silent-skips.sh" "$tools/scripts/check-silent-skips.sh"
 
-parity_gate "$((${#test_files[@]} > 0))" "$tools/scripts/check-discriminating-test-skips.sh" discriminating-test-skips "no changed test file or checker absent" &&
+local_parity_gate "$((${#test_files[@]} > 0))" "$tools/scripts/check-discriminating-test-skips.sh" discriminating-test-skips "no changed test file or checker absent" &&
   run_check discriminating-test-skips "scripts/check-discriminating-test-skips.sh" "$tools/scripts/check-discriminating-test-skips.sh"
 
 bidi_cli="$(std_cached_cli components/bidi-unicode/check-bidi-unicode.mjs)"
