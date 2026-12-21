@@ -675,6 +675,18 @@ def _a_repository(git: Path) -> bool:
     )
 
 
+def _has_tampered_alternates(git: Path) -> bool:
+    """True when `.git/objects/info/alternates` is present and is NOT a 0-byte regular
+    placeholder file inside `git` (which Claude Code's Linux bwrap sandbox pre-creates
+    as a read-only mount target)."""
+    alternates = git / "objects" / "info" / "alternates"
+    if not (alternates.exists() or alternates.is_symlink()):
+        return False
+    return (git / "objects" / "info").is_symlink() or read_regular(
+        alternates, git
+    ) != b""
+
+
 def git_tampering(repo: Path) -> str | None:
     """What a run left in `repo` that would make git, run outside the sandbox, load
     configuration a sandboxed command wrote, or None. Claude Code runs git for its start-up
@@ -691,9 +703,11 @@ def git_tampering(repo: Path) -> str | None:
         return f"{git} is not a folder"
     if not _a_repository(git):
         return f"{git} is not a repository, so git would look for one above it"
-    for name in ("commondir", "modules", "objects/info/alternates"):
+    for name in ("commondir", "modules"):
         if (git / name).exists() or (git / name).is_symlink():
             return f"{git / name} exists"
+    if _has_tampered_alternates(git):
+        return f"{git / 'objects' / 'info' / 'alternates'} exists"
     unread: list[OSError] = []
     for folder, dirs, files in os.walk(repo, onerror=unread.append):
         if Path(folder) == repo:

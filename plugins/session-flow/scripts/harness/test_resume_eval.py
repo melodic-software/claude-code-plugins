@@ -4043,6 +4043,10 @@ def test_git_data_a_run_left_for_git_outside_the_sandbox_stops_the_batch(
     clean = repo("clean")
     assert resume_eval.git_tampering(clean) is None
     assert resume_eval.git_tampering(tmp_path / "no-repo") is None
+    sandbox_placeholder = repo("sandbox-empty-alternates")
+    (sandbox_placeholder / ".git" / "objects" / "info").mkdir()
+    (sandbox_placeholder / ".git" / "objects" / "info" / "alternates").write_bytes(b"")
+    assert resume_eval.git_tampering(sandbox_placeholder) is None
     left: dict[str, Callable[[Path], object]] = {
         "commondir": lambda r: (r / ".git" / "commondir").write_text(
             "x", encoding="utf-8"
@@ -4059,6 +4063,20 @@ def test_git_data_a_run_left_for_git_outside_the_sandbox_stops_the_batch(
             "gitdir: g", encoding="utf-8"
         ),
         "alternates": lambda r: _alternates(r),
+        "alternates-symlink": lambda r: (
+            (r / ".git" / "objects" / "info").mkdir(),
+            (r / ".git" / "objects" / "info" / "alternates").symlink_to(
+                r / ".git" / "HEAD"
+            ),
+        ),
+        "alternates-dir": lambda r: (
+            (r / ".git" / "objects" / "info" / "alternates").mkdir(parents=True),
+        ),
+        "alternates-symlink-parent": lambda r: (
+            (r / "src" / "alt").mkdir(),
+            (r / "src" / "alt" / "alternates").write_bytes(b""),
+            (r / ".git" / "objects" / "info").symlink_to(r / "src" / "alt"),
+        ),
         "refs": lambda r: (r / ".git" / "refs").rmdir(),
         "objects": lambda r: _relink(r / ".git" / "objects", r / "src"),
         "above-only": lambda r: (
