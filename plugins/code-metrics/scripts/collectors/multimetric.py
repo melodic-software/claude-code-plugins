@@ -88,7 +88,7 @@ def installed_version(exe: str) -> str | None:
     if not interpreter:
         return None
     try:
-        out = subprocess.run(
+        out = subprocess.run(  # noqa: S603 - interpreter from resolved tool shebang
             [
                 *interpreter,
                 "-c",
@@ -151,7 +151,9 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     if not exe:
         print(f"{NAME} not on PATH", file=sys.stderr)
         return 3
-    result = subprocess.run([exe, *files], capture_output=True, text=True, check=False)
+    result = subprocess.run(  # noqa: S603 - resolved multimetric binary argv
+        [exe, *files], capture_output=True, text=True, check=False
+    )
     try:
         rows = translate(result.stdout, language, measure, files)
     except (ValueError, TypeError) as exc:

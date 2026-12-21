@@ -43,7 +43,7 @@ The rule is unchanged and does not depend on which way the CLI resolves: **alway
 fully-qualified `<name>@<marketplace>` id**, exactly as `fleet-state.sh`'s `installed[]` and
 `catalog`-joined ids already are. A bare name is ambiguous the moment two marketplaces carry the
 same plugin name, and a form that happens to resolve on one CLI version is not a contract.
-`sync.md`'s Step 3 and `converge.md`'s CLI examples already use the fully-qualified form for this
+`sync-update-sweep.md`'s Step 3 and `converge.md`'s CLI examples already use the fully-qualified form for this
 reason. Never shorten an id to the bare name when constructing an actual
 `claude plugin update|install|uninstall|enable` command, even for readability in a report.
 
@@ -67,7 +67,7 @@ scope precedence, never from `list`/`details` text.
 `installed_plugins.json` stores `projectPath` in native Windows form (`D:\repos\{repo}`); a Bash-tool
 `$PWD` reads POSIX form (`/d/repos/{repo}`). A naive string-equality check between the two silently
 never matches on Windows: the in-repo detection this skill's primary value depends on (Step 2 of
-`sync.md`) would quietly no-op, and nobody would notice because the *rest* of sync (marketplace
+`sync-update-sweep.md`) would quietly no-op, and nobody would notice because the *rest* of sync (marketplace
 refresh, user-scope sweep) still runs and still produces *a* report. `fleet-state.sh` avoids this by
 routing both sides through `hook::normalize_path_to` (from the plugin's own `hooks/hook-path.sh`
 copy) before comparing, empirically verified to fold both representations to the identical
@@ -251,7 +251,7 @@ marketplace's `installLocation`. A root that resolves through none of the three 
 names `--marketplace`; the resolver never guesses.
 
 What is missing without a deliberate report row is any *statement* of it. That row is
-`self-update` in `scripts/render-report.jq`; [sync.md](sync.md) Step 6 says why it exists.
+`self-update` in `scripts/render-report.jq`; [sync-install-and-report.md](sync-install-and-report.md#step-6-report) says why it exists.
 
 ## `marketplace remove` is a bulk uninstall, not a declaration removal, and it deletes this skill's own run journal
 

@@ -7,6 +7,7 @@ import json
 import os
 import secrets
 import signal
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -60,10 +61,8 @@ def prune_inventory_reports(directory: Path) -> None:
     )
     for stem in stems[INVENTORY_REPORTS_KEPT:]:
         for suffix in (".jsonl", ".json"):
-            try:
+            with suppress(OSError):
                 (directory / f"{stem}{suffix}").unlink(missing_ok=True)
-            except OSError:
-                continue
 
 
 def _exit_on_sigterm(signum: int, _frame: object) -> None:

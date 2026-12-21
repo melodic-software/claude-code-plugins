@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import subprocess
 import sys
@@ -28,7 +27,7 @@ _PARSE_TIMEOUT_SECONDS = 300
 def read_usage(session_id: str, session_data_dir: str) -> dict | None:
     """The parser's `plugin_usage` for one session, or None when it has none."""
     try:
-        run = subprocess.run(
+        run = subprocess.run(  # noqa: S603 -- runs local parse_transcript.py with sys.executable
             [sys.executable, str(_PARSER), session_id, session_data_dir],
             capture_output=True,
             encoding="utf-8",
@@ -61,7 +60,7 @@ def stamp(ledger: Path, usage: dict) -> bool:
             "---\n" + "\n".join(lines) + "\n---\n" + text[match.end() :],
             encoding="utf-8",
         )
-        os.replace(fresh, ledger)
+        fresh.replace(ledger)
     except OSError:
         fresh.unlink(missing_ok=True)
         return False

@@ -1,6 +1,6 @@
 # Ownership investigation
 
-Run this procedure for every entry the [investigated catalog](safety-model.md#investigated-catalog)
+Run this procedure for every entry the [investigated catalog](safety-review-and-catalog.md#investigated-catalog)
 has to account for (hinted, suspicious, or listed under `uncataloged`) before classifying it. It
 answers section 2 question 1 (what created it) and question 2 (is the owner active) from evidence on
 this machine. Every command is read-only; none kills, pauses or modifies anything.

@@ -82,3 +82,16 @@ escalating. Then post the [report](#bug-report).
 
 A `not-reproduced` outcome then escalates, as step 2 says, citing the report. Then release the
 claim (seam `release`, which also clears this session's assignee) and end the run.
+
+## Fix gate (full mode)
+
+Read all 7 keys (6 conditions) under `bug_path.fix_gate` in `docs/conventions/work-items.yaml` from the default branch (`bash "<plugin-root>/skills/triage/scripts/parse-concern-value.sh" --ref origin/<default-branch> docs/conventions/work-items.yaml bug_path.fix_gate.<key>`, adding `--list` for `scope`). The 4 floor keys stay on regardless of file value (name and ignore any `false`):
+
+- `confirmed_repro` (floor): both step 2 runs above showed the broken state.
+- `no_fix_artifact` (floor): no commit, PR, or comment already claims a fix (otherwise go to step 3).
+- `no_human_claim` (floor): no person claims the fix ("I'm on it") and nobody else is assigned (bot diagnosis is not a claim; no wait window).
+- `root_cause_evidenced` (floor): run, log, or trace ties cause to symptom (else diagnose via root-cause gate first).
+- `before_after_runnable` (default `true`, overridable to `false`): step 2 command runs on baseline and patched build via `/app-control:drive` (if enabled).
+- `budget_minutes` (default 90) & `scope` (path prefixes, default root-cause paths): passed as dispatch brief limits; escalate rather than opening an out-of-bounds PR.
+
+On any failed condition: name key + evidence, write no fix / open no PR, escalate to `/work-items:attend-queue` with the runs, `release` the claim, and end. Report every condition's result and source (`file`/`default`), and name a set retired key (`bug_path.fix_gate.evidence_reviewed`, `verification`, `verification_skills`) as ignored. Investigate mode ends before this gate; CI mode skips it.

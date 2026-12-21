@@ -4,7 +4,8 @@ import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync 
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { apiLimits, apiLimitsOrBuiltIn, classify, createRateLimitLatch, DISPATCH_FLOOR_GRACE_MS, entryOf, FALLBACK_NOTE, headerStop, isContentWrite, limitWaitMs, poolOf, RateLimitStop, RESEND, serverErrorHold, WAIT_BUDGET_SECONDS, waitBudgetMs } from "./rate-guard.mjs";
-import { tempDir } from "../../../lib/test-tmp.mjs";
+import { REPO_ROOT } from "../../scripts/lib/github-repo-root.mjs";
+import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 import { workflowText } from "../../scripts/lib/workflow-text.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
@@ -669,7 +670,7 @@ test("one limit stops every helper in the process, and the process exits red unl
     console.log("sent=" + sent + " refused=" + refused);
     process.exitCode = 0;
   `;
-  const root = new URL("../../../", import.meta.url).pathname;
+  const root = REPO_ROOT;
   const run = (hold) => spawnSync(process.execPath, ["--input-type=module", "-e", script], { cwd: root, encoding: "utf8", env: { ...process.env, RESOLVED_CONFIG: "", RUNNER_TEMP: "", API_BUDGET_HOLD: hold } });
   const red = run("");
   assert.match(red.stdout, /sent=1 refused=RateLimitStop/);

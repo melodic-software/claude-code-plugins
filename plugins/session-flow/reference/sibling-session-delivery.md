@@ -66,7 +66,7 @@ checkout can read it.
   No `/clear` is needed; the user may archive this session or keep it for `/resume`.
 - **Side task**: this session keeps working its own task and never does the side task.
 - **This session ran under `/loop`**: nothing was cleared, so the loop stays armed here and the
-  new session does not re-arm it, as with a background launch (save-point.md, the `/loop` re-arm
+  new session does not re-arm it, as with a background launch (save-point-resume.md, the `/loop` re-arm
   note).
 - Follow-ups for the started session go to it as a message, not a new session.
 
@@ -80,7 +80,7 @@ gate still decides whether there is a request at all.
   same text a `claude --bg` agent would receive, plus the lines under "The brief is the rails
   prompt". Those lines become part of the `/goal` argument, so count the whole brief as that skill
   counts its payload (`wc -m`, less the 6 characters of `/goal` and its space) against the limit
-  [save-point.md](save-point.md) states; over it, start nothing and take the fallback below.
+  [save-point-resume.md](save-point-resume.md#emit-the-copypaste-resume-prompt) states; over it, start nothing and take the fallback below.
 - **Where**: this checkout, as for a full-path handoff. The session edits it in place, so the
   `claude --bg` dirty-tree gate does not apply; say in the report that the started session and
   the user may touch the same files.

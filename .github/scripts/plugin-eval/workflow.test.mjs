@@ -789,6 +789,7 @@ test("eval leg emits, scans, and uploads automation-otel-evals telemetry under a
   assert.match(emit, /LANE: \$\{\{ inputs\.lane \}\}\n/);
   assert.match(emit, /HANDOFF: \$\{\{ steps\.meta\.outputs\.handoff \}\}\n/);
   assert.match(emit, /HANDOFF_REASON: \$\{\{ steps\.meta\.outputs\.handoff-reason \}\}\n/);
+  assert.match(emit, /EFFORT: \$\{\{ steps\.meta\.outputs\.effort \}\}\n/);
   assert.match(emit, /OUT_FILE: \$\{\{ runner\.temp \}\}\/automation-otel-evals\/telemetry\.jsonl\n/);
   assert.match(emit, /\n {6}run: node \.base\/\.github\/scripts\/plugin-eval\/emit-eval-otel\.mjs$/m);
   assert.match(scan, /if: always\(\) && !cancelled\(\) && steps\.eval-otel\.outcome == 'success'\n/);

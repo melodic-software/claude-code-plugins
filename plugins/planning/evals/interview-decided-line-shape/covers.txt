@@ -14,3 +14,6 @@ skills/interview/SKILL.md#Spoke paths
 skills/interview/SKILL.md#Step 1. Survey before you ask
 skills/interview/context/question-shape.md#Per lane
 skills/interview/context/loop.md#Rounds
+skills/interview/context/survey.md
+skills/interview/context/auto-detect.md
+skills/interview/context/stop-list.md

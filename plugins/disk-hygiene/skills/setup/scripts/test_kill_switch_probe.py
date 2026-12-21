@@ -309,7 +309,7 @@ class LaunchDisclosureParityTests(unittest.TestCase):
         }
 
     def run_probe(self, plugin_root: Path) -> dict[str, object]:
-        completed = subprocess.run(
+        completed = subprocess.run(  # noqa: S603
             [sys.executable, os.fspath(plugin_root / PROBE_RELPATH)],
             capture_output=True,
             text=True,
@@ -321,7 +321,7 @@ class LaunchDisclosureParityTests(unittest.TestCase):
     def run_belt_denial(self, plugin_root: Path) -> str:
         """The belt's reason for denying the probe under a bare interpreter name."""
         command = f'python "{(plugin_root / PROBE_RELPATH).as_posix()}"'
-        completed = subprocess.run(
+        completed = subprocess.run(  # noqa: S603
             [
                 sys.executable,
                 os.fspath(plugin_root / GUARD_RELPATH),
@@ -352,7 +352,7 @@ class LaunchDisclosureParityTests(unittest.TestCase):
 
     def run_context(self, plugin_root: Path) -> str:
         """The guard-values note ``/disk-hygiene:clean`` expands with."""
-        completed = subprocess.run(
+        completed = subprocess.run(  # noqa: S603
             [
                 sys.executable,
                 os.fspath(plugin_root / CONTEXT_RELPATH),

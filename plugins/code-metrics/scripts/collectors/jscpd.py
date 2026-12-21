@@ -370,7 +370,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     output = tempfile.mkdtemp(prefix="code-metrics-jscpd-")
     try:
         config = write_paths_config(output, kept)
-        result = subprocess.run(
+        result = subprocess.run(  # noqa: S603 - resolved jscpd binary argv
             _command(exe, output, config, size_cap, line_cap),
             capture_output=True,
             text=True,

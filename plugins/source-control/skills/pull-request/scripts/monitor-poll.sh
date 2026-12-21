@@ -45,7 +45,7 @@ reference/providers/github/pull-request/monitor.md "Poll checks over REST" in th
   --once              exit 0 at the end of the first poll that printed a check, comment, thread or verdict line
   --until-settled     exit 0 with a SETTLED summary once every watched PR has checks and zero pending across
                       consecutive polls (default 2, MONITOR_POLL_SETTLE_POLLS), or immediately on any failure,
-                      cancel, actionable comment, review, thread change, verdict, outage, or merge/close
+                      cancel, merge conflict, actionable comment, review, thread increase, verdict, outage, or merge/close
   --verdict           read the pr-verify verdicts at the head once, print them, then exit
   --include-skipped   also print a line for each check that finishes skipped or neutral
 
@@ -170,7 +170,7 @@ load_baseline() {
   fi
 }
 
-PR_VARS="prev_checks baselined pv_seen pv_based last_comment_ts prev_threads state head_sha base_ref default_branch base_repo head_ref pv_base pv_on watch_start cache_dir held head_seen head_since outage_done"
+PR_VARS="prev_checks baselined pv_seen pv_based last_comment_ts prev_threads prev_mergeable_state state head_sha base_ref default_branch base_repo head_ref pv_base pv_on watch_start cache_dir held head_seen head_since outage_done"
 pr_load() {
   local v
   PR_NUMBER=${PRS[$1]}
@@ -587,7 +587,7 @@ ev_read_timed_out() {
 }
 
 ev_wait() {
-  local line rc drained rem t0 ev_pr
+  local line rc drained rem c_rem confirm_at t0 ev_pr
   ev_wake=""
   ev_review=""
   ev_safety=0
@@ -595,8 +595,14 @@ ev_wait() {
     sleep "$INTERVAL"
     return 0
   fi
+  confirm_at=0
+  ((settle_confirm == 1)) && confirm_at=$((SECONDS + INTERVAL))
   while true; do
     rem=$((ev_next_safety - SECONDS))
+    if ((settle_confirm == 1)); then
+      c_rem=$((confirm_at - SECONDS))
+      ((c_rem < rem)) && rem=$c_rem
+    fi
     if ((rem <= 0)); then
       ev_safety=1
       return 0
@@ -647,7 +653,7 @@ ev_wait() {
 for ((i = 0; i < npr; i++)); do
   pr_load "$i"
   load_baseline
-  last_comment_ts=$proc_start prev_threads="" pv_base="" pv_on=0
+  last_comment_ts=$proc_start prev_threads="" prev_mergeable_state="" pv_base="" pv_on=0
   cache_open
   pr_save "$i"
 done
@@ -659,9 +665,10 @@ fi
 poll_pr() {
   closed=0 threads_read=0
   errs=""
+  mergeable_state=""
   if cget "repos/$OWNER/$REPO/pulls/$PR_NUMBER" &&
-    pr=$(printf '%s' "$out" | jq -r '"\(if .merged then "MERGED" elif .state == "closed" then "CLOSED" else "OPEN" end) \(.head.sha) \(.base.ref) \(.base.repo.default_branch) \(.base.repo.full_name) \(.head.ref)"'); then
-    read -r state head_sha base_ref default_branch base_repo head_ref <<<"${pr//$'\r'/}"
+    pr=$(printf '%s' "$out" | jq -r '"\(if .merged then "MERGED" elif .state == "closed" then "CLOSED" else "OPEN" end) \(.head.sha) \(.base.ref) \(.base.repo.default_branch) \(.base.repo.full_name) \(.head.ref) \(.mergeable_state // "")"'); then
+    read -r state head_sha base_ref default_branch base_repo head_ref mergeable_state <<<"${pr//$'\r'/}"
   elif grep -qiE 'rate limit|HTTP 429' <<<"$errs"; then
     rate_limited
   fi
@@ -670,6 +677,14 @@ poll_pr() {
     echo "PR #$PR_NUMBER $state — watch complete"
     closed=1 emitted=1 urgent=1
     return 0
+  fi
+  if [[ -z "$SNAPSHOT_FILE" && "$VERDICT_ONLY" -eq 0 && -n "${mergeable_state:-}" && "$mergeable_state" != "unknown" ]]; then
+    if [[ "$poll" -gt 0 && "$mergeable_state" == "dirty" && "$prev_mergeable_state" != "dirty" ]]; then
+      echo "${pfx}MERGE-CONFLICT mergeable_state=dirty"
+      emitted=1
+      urgent=1
+    fi
+    prev_mergeable_state="$mergeable_state"
   fi
   if [[ "$VERDICT_ONLY" -eq 1 ]]; then
     if [[ -z "${head_sha:-}" ]] || ! verdict_read; then
@@ -758,7 +773,7 @@ poll_pr() {
     # shellcheck disable=SC2016 # $ts is a jq variable
     case "$surface" in
       issues/*)
-        row='select(.updated_at >= $ts) | (if ((.user.login // "") | startswith("chatgpt-codex-connector")) and ((.body // "") | (contains("codex-review-state:v1") and contains("\"has_any_findings\":false") and (contains("\"has_any_findings\":true") | not) and (contains("\"has_unresolved_findings\":true") | not))) then "0" else "1" end) + "\tCOMMENT \(.user.login) #\(.id)"'
+        row='select(.updated_at >= $ts) | (if (.user.login // "") == "chatgpt-codex-connector[bot]" and (.user.type // "Bot") == "Bot" and ((.body // "") | (contains("codex-review-state:v1") and (contains("\"has_any_findings\":false") or (contains("\"status\":\"running\"") and contains("\"has_any_findings\":null"))) and (contains("\"has_any_findings\":true") | not) and (contains("\"has_unresolved_findings\":true") | not))) then "0" else "1" end) + "\tCOMMENT \(.user.login) #\(.id)"'
         ;;
       */comments*) row='select(.updated_at >= $ts) | "INLINE-COMMENT \(.user.login) #\(.id)"' ;;
       *) row='select(.submitted_at > $ts) | "REVIEW \(.user.login) [\(.state)] #\(.id)"' ;;
@@ -784,7 +799,13 @@ poll_pr() {
       awk 'NR == 1 && /^THREADS_(OK|BLOCKED) unresolved=/ { sub(/.*unresolved=/, ""); sub(/[^0-9].*/, ""); print }')
     cur_threads=${cur_threads:-THREADS_UNPROVEN}
     if [[ "$cur_threads" != "$prev_threads" ]]; then
-      [[ "$poll" -gt 0 ]] && echo "${pfx}REVIEW-THREADS unresolved=$cur_threads" && emitted=1 && urgent=1
+      if [[ "$poll" -gt 0 ]]; then
+        echo "${pfx}REVIEW-THREADS unresolved=$cur_threads"
+        emitted=1
+        if ! [[ "$cur_threads" =~ ^[0-9]+$ && "$prev_threads" =~ ^[0-9]+$ && "$cur_threads" -lt "$prev_threads" ]]; then
+          urgent=1
+        fi
+      fi
       prev_threads="$cur_threads"
     fi
     threads_read=1
@@ -854,6 +875,16 @@ while true; do
     fi
   fi
   [[ "$ONCE" -eq 1 && "$emitted" -eq 1 ]] && exit 0
+  settle_confirm=0
+  if [[ "$UNTIL_SETTLED" -eq 1 ]]; then
+    for ((i = 0; i < npr; i++)); do
+      [[ "${pr_closed[i]:-0}" -eq 1 ]] && continue
+      if ((${pr_settled_streak[i]:-0} > 0 && ${pr_settled_streak[i]:-0} < SETTLE_POLLS)); then
+        settle_confirm=1
+        break
+      fi
+    done
+  fi
   poll=$((poll + 1))
 
   ev_wait

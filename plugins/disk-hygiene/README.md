@@ -37,7 +37,7 @@ only the entries captured in the snapshot, except the Git metadata contents `han
   hint, siblings whose modification times cluster, files of identical size in sibling directories).
   Each ranked entry's `review_rank` names the signals that placed it, and an entry no signal reached
   is `unranked`, not given a middle position. The rank orders review only: no eligibility, tick or
-  blocker decision reads it. Detail: [safety-model](skills/clean/reference/safety-model.md), "Review ranking".
+  blocker decision reads it. Detail: [safety-review-and-catalog.md](skills/clean/reference/safety-review-and-catalog.md#review-ranking).
 - Filesystem roots, mount targets (a non-root mount such as a tmpfs `/tmp` can only have its
   immediate children listed, read-only, with `--root-children`), OS-managed roots on every Windows
   volume (unless addressed only via `--root-children` with an explicit child selection), user
@@ -159,7 +159,7 @@ an hour passes with no engine call. A scan-only run leaves it off, but with the 
 the belt keeps denying on every lane, run or no run. A resumed session does not get it back: after `--resume` the belt is gone, so
 a `SessionStart` notice (`"async": true`, notify-only background hook) bars Bash and PowerShell removal, move or overwrite in audited directories until the user types
 `/disk-hygiene:clean` again (#9853); its exact scope is under "Treat a resumed process as one without the
-belt" in [`safety-model.md`](skills/clean/reference/safety-model.md). That notice keys on a marker written both when the typed command
+belt" in [`safety-enforcement.md`](skills/clean/reference/safety-enforcement.md). That notice keys on a marker written both when the typed command
 expands and when Claude loads `clean` through the Skill tool. The
 plugin-level engine gate still asks before every engine `apply` and `handoff-apply`, and it fires inside subagents. The
 skill-frontmatter belt does not, and a fanned-out worker's Bash lane is not belt-guarded, so
@@ -406,7 +406,7 @@ repository file) lets the skill offer an operator-approved elevated re-check for
 that are contested only for `needs-elevation`; the default `never` keeps every elevation off. A native
 replica of the lane's elevated re-check passed a Windows UAC pilot on 2026-10-01, but the skill's
 shipped lane has not run end to end on Windows; see the
-[safety model](skills/clean/reference/safety-model.md), "Opt-in elevation" for what was and was not
+[safety-review-and-catalog.md](skills/clean/reference/safety-review-and-catalog.md#opt-in-elevation) for what was and was not
 covered.
 
 Without `--policy`, standing policy files layer over the baseline when present, in this order:
@@ -628,7 +628,7 @@ installed. The measurements below carry the conditions they were taken under.
   form-agnostic so a form change cannot make an assertion vacuously green. The belt denies every
   call when nothing on the Python ladder resolves. A direct `hygiene.py` invocation outside that skill does
   not read the toggle and answers only to the engine's own preview/approval-token gate. The toggle
-  can only narrow the destructive surface, never widen it (see [the safety model](skills/clean/reference/safety-model.md)
+  can only narrow the destructive surface, never widen it (see [safety enforcement](skills/clean/reference/safety-enforcement.md)
   for the degraded-mode detail). The engine never reads or stores credentials; standalone-checkout
   evidence delegates one exact commit lookup per local head to the already-authenticated `gh` CLI.
   Policy comes from an explicit invocation

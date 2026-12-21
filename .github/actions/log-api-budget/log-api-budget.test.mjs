@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { readingLine, recordReading, routeOf } from "./api-budget.mjs";
 import { apiLimits, createRateLimitLatch, FALLBACK_NOTE, PLACEHOLDERS, poolOf, REST_PATH_WORDS, routeOk } from "./rate-guard.mjs";
-import { tempDir } from "../../../lib/test-tmp.mjs";
+import { repoUrl, tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 
@@ -1331,7 +1331,7 @@ test("each shell step in the file-demotion-issue job that calls gh wraps it firs
     ".github/scripts/post-merge-demotion-alert/file-demotion-issue.sh",
   ]) {
     assert.ok(block.includes(`\n        run: bash .base/${rel}\n`), `the file-demotion-issue job runs ${rel}`);
-    const script = readFileSync(new URL(`../../../${rel}`, import.meta.url), "utf8");
+    const script = readFileSync(repoUrl(rel), "utf8");
     const at = script.indexOf(selfWrap);
     assert.ok(at > 0 && at < script.search(/^[^#\n]*\bgh api\b/m), `${rel} wraps gh before its first call`);
   }

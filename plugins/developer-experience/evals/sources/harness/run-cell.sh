@@ -14,12 +14,14 @@ run-cell.sh: run one eval run in a fresh, isolated fixture copy.
 
 Usage:
   run-cell.sh --scenario ID --arm A0|A1|A2 --model opus|sonnet|haiku --run N
-              --budget CAP [--timeout SECONDS] [--replace] [--dry-run]
+              --budget CAP [--effort low|medium|high|xhigh|max]
+              [--timeout SECONDS] [--replace] [--dry-run]
   run-cell.sh --help
 
   --scenario  one of the ids in scenarios.sh (S1 ... NM-script, SENT-tarnquill, SENT-brackenfold)
   --arm       A0 no plugin (bare), A1 no plugin (conventions-only), A2 plugin (converged)
   --budget    value passed to claude --max-budget-usd for each turn (a ceiling, required)
+  --effort    optional effort level passed to claude --effort (low|medium|high|xhigh|max)
   --timeout   per-turn wall-clock limit in seconds (default 2700)
   --replace   delete an existing result and workspace for this run first
   --dry-run   build the workspace and print the claude commands; run nothing
@@ -46,14 +48,14 @@ die() {
   exit "$1"
 }
 
-SCENARIO="" ARM="" MODEL="" RUN="" BUDGET="" TIMEOUT=2700 REPLACE=0 DRY_RUN=0
+SCENARIO="" ARM="" MODEL="" RUN="" BUDGET="" EFFORT="" TIMEOUT=2700 REPLACE=0 DRY_RUN=0
 while (($#)); do
   case "$1" in
     -h | --help)
       usage
       exit 0
       ;;
-    --scenario | --arm | --model | --run | --budget | --timeout)
+    --scenario | --arm | --model | --run | --budget | --effort | --timeout)
       (($# >= 2)) || die 2 "$1 needs a value"
       case "$1" in
         --scenario) SCENARIO="$2" ;;
@@ -61,6 +63,7 @@ while (($#)); do
         --model) MODEL="$2" ;;
         --run) RUN="$2" ;;
         --budget) BUDGET="$2" ;;
+        --effort) EFFORT="$2" ;;
         *) TIMEOUT="$2" ;;
       esac
       shift 2
@@ -83,6 +86,8 @@ done
 [[ "$MODEL" =~ ^(opus|sonnet|haiku)$ ]] || die 2 "--model must be opus, sonnet or haiku"
 [[ "$RUN" =~ ^[1-9][0-9]*$ ]] || die 2 "--run must be a positive integer"
 [[ "$BUDGET" =~ ^[0-9]+(\.[0-9]+)?$ ]] || die 2 "--budget must be a number"
+[[ -z "$EFFORT" || "$EFFORT" =~ ^(low|medium|high|xhigh|max)$ ]] ||
+  die 2 "--effort must be low, medium, high, xhigh or max"
 [[ "$TIMEOUT" =~ ^[1-9][0-9]*$ ]] || die 2 "--timeout must be a positive integer"
 scenario_load "$SCENARIO" "$ARM"
 case $? in
@@ -156,8 +161,11 @@ while IFS= read -r name; do UNSET+=(-u "$name"); done < <(compgen -e | grep -E '
 CLAUDE_ENV=(env "${UNSET[@]}" CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 DISABLE_AUTOUPDATER=1)
 ALLOWED="$(allowed_tools_value "${TOOLS[@]}")" ||
   die 2 "no tool rules, or a rule holds a comma (check EVAL_RUNS_DIR): ${TOOLS[*]}"
+EFFORT_ARGS=()
+[[ -n "$EFFORT" ]] && EFFORT_ARGS=(--effort "$EFFORT")
+RESOLVED_EFFORT="${EFFORT:-unset}"
 COMMON=(--setting-sources project --strict-mcp-config --permission-mode dontAsk
-  --model "$MODEL" --output-format stream-json --verbose --max-budget-usd "$BUDGET"
+  --model "$MODEL" ${EFFORT_ARGS[@]+"${EFFORT_ARGS[@]}"} --output-format stream-json --verbose --max-budget-usd "$BUDGET"
   "${PLUGIN_ARGS[@]}" "${DISALLOW_ARGS[@]}" --allowedTools "$ALLOWED")
 
 if ((DRY_RUN)); then
@@ -244,6 +252,7 @@ jq -n \
   --arg scenario "$SCENARIO" --arg arm "$ARM" --arg model_alias "$MODEL" --argjson run "$RUN" \
   --arg fixture "$FIXTURE" --arg state "$STATE" --arg workspace "$WS" --arg started "$STARTED" \
   --arg finished "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg cli_version "$CLI_VERSION" \
+  --arg effort "$RESOLVED_EFFORT" \
   --arg budget_flag "$BUDGET" --arg session_id "$SESSION_ID" --arg scaffold_tree "$SCAFFOLD_TREE" \
   --arg final_tree "$FINAL_TREE" --arg home_before "$HOME_BEFORE" --arg home_after "$HOME_AFTER" \
   --argjson plugins "$PLUGINS" --argjson valid "$VALID" \
@@ -256,7 +265,8 @@ jq -n \
   done | jq -sc '.')" \
   '{scenario: $scenario, arm: $arm, model_alias: $model_alias, run: $run, fixture: $fixture,
     state: $state, workspace: $workspace, started: $started, finished: $finished,
-    cli_version: $cli_version, model_id: ($init[0].model // null), max_budget_usd_flag: $budget_flag,
+    cli_version: $cli_version, model_id: ($init[0].model // null),
+    effort: ($init[0].effort // $effort), max_budget_usd_flag: $budget_flag,
     session_id: $session_id, plugins: $plugins, allowed_tools: $tools,
     scaffold_tree: $scaffold_tree, final_tree: $final_tree,
     home_state_before: $home_before, home_state_after: $home_after,

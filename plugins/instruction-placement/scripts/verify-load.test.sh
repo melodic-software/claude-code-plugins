@@ -7,6 +7,8 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/verify-load.sh"
+CLAUDE_VERSION_FIXTURE="$SCRIPT_DIR/fixtures/claude-version.txt"
+CLAUDE_RESULT_FIXTURE="$SCRIPT_DIR/fixtures/claude-p-result.json"
 SCRATCH="$(mktemp -d)"
 trap 'rm -rf "$SCRATCH"' EXIT
 
@@ -47,6 +49,7 @@ build_fixture() {
 
 out="$(run --help)"
 assert_contains "--help prints usage" "$out" "verify-load.sh"
+assert_contains "--help documents --effort" "$out" "--effort"
 
 run >/dev/null 2>&1
 assert_eq "a missing --trigger is a usage error" "2" "$?"
@@ -56,6 +59,13 @@ assert_eq "an unreadable --trigger is a usage error" "2" "$?"
 
 run --trigger x --timeout abc >/dev/null 2>&1
 assert_eq "a non-integer --timeout is a usage error" "2" "$?"
+
+err="$(bash "$SCRIPT" --trigger x --effort bogus 2>&1 >/dev/null)"
+assert_eq "an invalid --effort exits 2" "2" "$?"
+assert_contains "an invalid --effort prints a clear stderr error" "$err" "--effort"
+
+bash "$SCRIPT" --trigger x --effort >/dev/null 2>&1
+assert_eq "a missing --effort value exits 2" "2" "$?"
 
 repo="$(build_fixture)"
 
@@ -144,6 +154,76 @@ if command -v jq >/dev/null 2>&1; then
   else
     pass "output that is not JSON prints no USAGE row"
   fi
+
+  effort_stub="$SCRATCH/effort-stub"
+  args_log="$SCRATCH/effort-args.log"
+  ver_log="$SCRATCH/effort-ver.log"
+  cat >"$effort_stub" <<STUB
+#!/usr/bin/env bash
+if [[ "\${1:-}" == "--version" ]]; then
+  printf 'version\n' >>"$ver_log"
+  if [[ "\${STUB_VERSION_RC:-0}" -ne 0 ]]; then
+    exit "\$STUB_VERSION_RC"
+  fi
+  cat "$CLAUDE_VERSION_FIXTURE"
+  exit 0
+fi
+printf '%s\n' "\$*" >>"$args_log"
+settings=""
+while [[ \$# -gt 0 ]]; do
+  [[ "\$1" == --settings ]] && settings="\$2"
+  shift
+done
+loaded="\$(jq -r '.hooks.InstructionsLoaded[0].hooks[0].command' "\$settings")"
+jq -cn --arg f "\$PWD/AGENTS.md" '{file_path: \$f, load_reason: "session_start"}' | bash -c "\$loaded"
+cat "$CLAUDE_RESULT_FIXTURE"
+STUB
+  chmod +x "$effort_stub"
+
+  : >"$args_log"
+  : >"$ver_log"
+  out="$(
+    unset CLAUDE_CODE_EFFORT_LEVEL
+    run --root "$repo" --trigger src/Invoice.cs --claude "$effort_stub" --expect AGENTS.md
+  )"
+  assert_eq "default invocation with versioned CLI exits 0" "0" "$?"
+  if [[ "$(cat "$args_log")" == *"--effort"* ]]; then
+    fail "default invocation omits --effort from claude -p argv" "no --effort flag" "$(cat "$args_log")"
+  else
+    pass "default invocation omits --effort from claude -p argv"
+  fi
+  assert_contains "default invocation logs effort=unset and cli_version" "$out" \
+    "$(printf 'USAGE\tclaude-haiku-5-5\t2\t98015\t0\t4\t1\t1855\teffort=unset\tcli_version=2.1.353')"
+  assert_eq "claude --version is captured once" "1" "$(wc -l <"$ver_log" | tr -d ' ')"
+
+  : >"$args_log"
+  out="$(CLAUDE_CODE_EFFORT_LEVEL=medium \
+    run --root "$repo" --trigger src/Invoice.cs --claude "$effort_stub" --expect AGENTS.md)"
+  assert_eq "env effort invocation exits 0" "0" "$?"
+  if [[ "$(cat "$args_log")" == *"--effort"* ]]; then
+    fail "env effort invocation does not force --effort on claude -p argv" "no --effort flag" "$(cat "$args_log")"
+  else
+    pass "env effort invocation does not force --effort on claude -p argv"
+  fi
+  assert_contains "env effort logs resolved CLAUDE_CODE_EFFORT_LEVEL" "$out" \
+    "$(printf 'effort=medium\tcli_version=2.1.353')"
+
+  : >"$args_log"
+  out="$(CLAUDE_CODE_EFFORT_LEVEL=high \
+    run --root "$repo" --trigger src/Invoice.cs --claude "$effort_stub" --effort low --expect AGENTS.md)"
+  assert_eq "--effort low invocation exits 0" "0" "$?"
+  assert_contains "--effort low passes --effort low to claude -p" "$(cat "$args_log")" "--effort low"
+  assert_contains "--effort low logs effort=low over env" "$out" \
+    "$(printf 'effort=low\tcli_version=2.1.353')"
+
+  out="$(
+    unset CLAUDE_CODE_EFFORT_LEVEL
+    STUB_VERSION_RC=1 \
+      run --root "$repo" --trigger src/Invoice.cs --claude "$effort_stub" --expect AGENTS.md
+  )"
+  assert_eq "failing --version still exits 0" "0" "$?"
+  assert_contains "failing --version falls back to cli_version=unknown" "$out" \
+    "$(printf 'effort=unset\tcli_version=unknown')"
 else
   skip "probe failure reasons and the Read check" "jq is not installed"
 fi
