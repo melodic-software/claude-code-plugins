@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Parity helper functions sourced by scripts/pre-pr-check.sh.
-# Keeps pre-pr-check.sh modular and well under the 1,000-line ceiling.
 
 pre_pr_parity::run_selection_audit() {
   local root="$1" mb="$2" jobs="$3" work_dir="$4"

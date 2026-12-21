@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Shared helper to resolve a cached melodic-software/standards checkout and parse
-# standards remote config entries from lefthook.yml.
 
 standards_cache::has_path() {
   local dir="$1" req="${2:-}"
@@ -8,9 +6,6 @@ standards_cache::has_path() {
   [[ -z "$req" || -e "$dir/$req" ]]
 }
 
-# Print the directory of a cached standards checkout, or return 1 if unavailable.
-# Honors STANDARDS_DIR strictly when set; otherwise checks lib/org-standards.sh --cached
-# and the git common dir's lefthook-remotes/standards-* cache.
 standards_cache::dir() {
   local root="$1" req="${2:-}" cand common_dir
   if [[ -n "${STANDARDS_DIR+x}" ]]; then
@@ -38,7 +33,6 @@ standards_cache::dir() {
   return 1
 }
 
-# Print each config path listed under remotes: for a standards remote in lefthook.yml.
 standards_cache::remote_configs() {
   local yml="$1"
   [[ -f "$yml" ]] || return 0
@@ -80,7 +74,6 @@ standards_cache::remote_configs() {
   ' "$yml"
 }
 
-# Convert a single doublestar/brace glob (e.g. "**/*.{sh,bash}") to an ERE.
 standards_cache::glob_to_ere() {
   awk -v g="$1" 'BEGIN {
     out = "^"
@@ -128,8 +121,6 @@ standards_cache::glob_to_ere() {
   }'
 }
 
-# Filter newline-delimited repo-relative paths on stdin by comma-separated globs and excludes.
-# Empty globs matches all paths (subject to excludes).
 standards_cache::filter_paths() {
   local globs_csv="${1:-}" excludes_csv="${2:-}" p g matched excluded
   local -a inc_res=() exc_res=() parts=()

@@ -143,7 +143,6 @@ fi
 failed=0
 checks_run=0
 
-# 1. Standards PR convention policy (zero-dep fast path on default bundled policy.json).
 checks_run=$((checks_run + 1))
 rc=0
 out="$(node "$std_dir/$policy_rel" --title "$title" --body "$body" 2>&1)" || rc=$?
@@ -154,7 +153,6 @@ elif ((rc != 0)); then
   failed=1
 fi
 
-# 2. Repo-configured PR body sections & linkage contract.
 sections_script="$ROOT/plugins/source-control/skills/pull-request/scripts/check-body-sections.sh"
 if [[ -f "$sections_script" ]]; then
   checks_run=$((checks_run + 1))
@@ -168,7 +166,6 @@ if [[ -f "$sections_script" ]]; then
   fi
 fi
 
-# 3. Squash header line guard (no 72-col wrapped line starting with 'committer ').
 squash_script="$ROOT/scripts/ci-squash-header-lines.sh"
 if [[ -f "$squash_script" ]]; then
   checks_run=$((checks_run + 1))
@@ -180,7 +177,6 @@ if [[ -f "$squash_script" ]]; then
   fi
 fi
 
-# 4. Follow-ups advisory marker guard.
 followups_script="$ROOT/scripts/ci-follow-ups-marker.sh"
 if [[ -f "$followups_script" ]]; then
   checks_run=$((checks_run + 1))
@@ -192,7 +188,6 @@ if [[ -f "$followups_script" ]]; then
   fi
 fi
 
-# 5. Optional changed-file-list completeness verification against <base>...HEAD.
 if ((check_files)); then
   checks_run=$((checks_run + 1))
   mb="$(git -C "$ROOT" merge-base "$base" HEAD 2>/dev/null)" ||

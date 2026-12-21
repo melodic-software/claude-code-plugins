@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: scripts/pre-pr-check.sh scripts/lib/pre-pr-parity.sh scripts/lib/standards-cache.sh
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG STANDARDS_DIR
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 SCRIPT="$SELF_DIR/pre-pr-check.sh"

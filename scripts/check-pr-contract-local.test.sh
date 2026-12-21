@@ -14,7 +14,6 @@ SCRIPT="$SELF_DIR/check-pr-contract-local.sh"
 TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
-# Build a zero-dep stub standards pr-convention-policy.mjs so tests never depend on external checkouts.
 STD="$TMP/std"
 mkdir -p "$STD/components/pr-convention-policy"
 cat >"$STD/components/pr-convention-policy/pr-convention-policy.mjs" <<'EOF'
@@ -31,11 +30,11 @@ if (!/^(feat|fix|chore|docs|refactor|perf|test|ci)(\([^)]+\))?!?: .+/.test(title
   findings.push(`title: conventional-commit: invalid title "${title}"`);
 }
 for (const sec of ["Summary", "Fix", "Verification", "Related"]) {
-  if (!new RegExp(`^##\\s+${sec}\\b`, "m").test(body)) {
+  if (!new RegExp(`^##[ \\t]+${sec}($|[ \\t])`, "m").test(body)) {
     findings.push(`body: missing-section: Missing required section "## ${sec}"`);
   }
 }
-if (!/(Closes|Fixes|Resolves)\s+#\d+|No related issue/i.test(body)) {
+if (!/(Closes|Fixes|Resolves)[ \t]+#[0-9]+|No related issue/i.test(body)) {
   findings.push("body: closing-keyword-missing: Missing closing keyword or No related issue");
 }
 if (findings.length > 0) {
@@ -144,7 +143,6 @@ else
   fail "--allow-unmarked-follow-ups unexpected (rc=$rc) out=[$out] err=[$(cat "$TMP/followup-allow.err")]"
 fi
 
-# --check-files against an isolated git repo.
 repo="$TMP/files-repo"
 mkdir -p "$repo/scripts"
 git_init_test_repo "$repo" || exit 2
