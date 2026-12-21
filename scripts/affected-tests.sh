@@ -354,6 +354,86 @@ build_tree_index() {
     echo "error: a wrapped Python import ran past $WRAP_LINES lines, or joining the wrapped imports failed." >&2
     exit 2
   fi
+  local blk_rc=0
+  : >"$WORK_DIR/generated-blocks"
+  git grep ${UNTRACKED[@]+"${UNTRACKED[@]}"} -n -E \
+    '^[[:blank:]]*(//|#)[[:blank:]]*(BEGIN|END)[[:blank:]]+(hold-floor|carry-refuses)\b' \
+    -- "${CODE_SPECS[@]}" >"$WORK_DIR/block-markers" || blk_rc=$?
+  if ((blk_rc > 1)); then
+    echo "error: 'git grep' failed (exit $blk_rc) listing generated path-table markers." >&2
+    exit 2
+  fi
+  if [[ -s "$WORK_DIR/block-markers" ]]; then
+    awk '
+      {
+        i = index($0, ":")
+        if (i == 0) next
+        p = substr($0, 1, i - 1)
+        rest = substr($0, i + 1)
+        j = index(rest, ":")
+        if (j == 0) next
+        ln = substr(rest, 1, j - 1) + 0
+        t = substr(rest, j + 1)
+        if (t ~ /^[ \t]*(\/\/|#)[ \t]*BEGIN[ \t]+(hold-floor|carry-refuses)([ \t:]|$)/) {
+          if (!(p in open_ln)) open_ln[p] = ln
+        } else if (t ~ /^[ \t]*(\/\/|#)[ \t]*END[ \t]+(hold-floor|carry-refuses)([ \t:]|$)/) {
+          if (p in open_ln) {
+            print p "\t" open_ln[p] "\t" ln
+            delete open_ln[p]
+          }
+        }
+      }' "$WORK_DIR/block-markers" >"$WORK_DIR/generated-blocks" || {
+      echo "error: parsing generated path-table markers failed." >&2
+      exit 2
+    }
+  fi
+  awk '
+    /\.py$/ {
+      b = $0; sub(/.*\//, "", b)
+      if (b ~ /^test_/) next
+      path = $0
+      ln = 0; in_doc = 0; expect = 1; in_hdr = 0; doc_start = 0; delim = ""
+      while ((getline line < path) > 0) {
+        ln++
+        sub(/\r$/, "", line)
+        if (in_doc) {
+          if (index(line, delim) > 0) {
+            print path "\t" doc_start "\t" ln
+            in_doc = 0; expect = 0
+          }
+          continue
+        }
+        if (line ~ /^[ \t]*$/ || line ~ /^[ \t]*#/) continue
+        if (expect && line ~ /^[ \t]*[rRuU]?[rRuU]?("""|'\'''\'''\'')/) {
+          s = line
+          sub(/^[ \t]*[rRuU]?[rRuU]?/, "", s)
+          delim = substr(s, 1, 3)
+          rest = substr(s, 4)
+          if (index(rest, delim) > 0) {
+            print path "\t" ln "\t" ln
+            expect = 0
+          } else {
+            in_doc = 1; doc_start = ln
+          }
+          continue
+        }
+        expect = 0
+        if (line ~ /^[ \t]*(async[ \t]+)?(def|class)[ \t]/) {
+          sub(/#.*/, "", line)
+          if (line ~ /:[ \t]*$/) { expect = 1; in_hdr = 0 }
+          else { in_hdr = 1 }
+          continue
+        }
+        if (in_hdr) {
+          sub(/#.*/, "", line)
+          if (line ~ /:[ \t]*$/) { expect = 1; in_hdr = 0 }
+        }
+      }
+      close(path)
+    }' "$WORK_DIR/all-files" >>"$WORK_DIR/generated-blocks" || {
+    echo "error: scanning Python docstrings failed." >&2
+    exit 2
+  }
   while IFS= read -r b; do
     AMBIGUOUS["$b"]=1
   done <"$WORK_DIR/ambiguous"
@@ -399,7 +479,7 @@ build_name_lines() {
       i = length($0); while (substr($0, i, 1) != ":") i--
       path[++n] = substr($0, 1, i - 1); end[n] = end[n - 1] + substr($0, i + 1); next
     }
-    { i = index($0, ":"); ln = substr($0, 1, i - 1) + 0; while (ln > end[f]) f++; print path[f] ":" substr($0, i + 1) }
+    { i = index($0, ":"); ln = substr($0, 1, i - 1) + 0; while (ln > end[f]) f++; print path[f] ":" (ln - end[f - 1]) ":" substr($0, i + 1) }
   ' "$WORK_DIR/code-counts" "$WORK_DIR/named" >"$WORK_DIR/name-lines"; then
     echo "error: reading the code lines of the tree failed." >&2
     exit 2
@@ -497,10 +577,24 @@ index_lines() {
 
 token_hits() {
   index_lines "$1" "$2" "$5" "$6" || return 1
-  awk -v plainf="$1" -v resf="$2" -v allf="$INDEX_ALL" -v impf="$INDEX_IMP" '
+  awk -v plainf="$1" -v resf="$2" -v allf="$INDEX_ALL" -v impf="$INDEX_IMP" -v blockf="$WORK_DIR/generated-blocks" '
     function dir_of(p) { sub(/[^\/]*$/, "", p); return p }
     function base_of(p) { sub(/.*\//, "", p); return p }
     function ends(s, t) { return length(s) >= length(t) && substr(s, length(s) - length(t) + 1) == t }
+    function in_gen_block(p, ln,   k) {
+      if (!(p in bn)) return 0
+      for (k = 1; k <= bn[p]; k++)
+        if (ln >= bs[p, k] && ln <= be[p, k]) return 1
+      return 0
+    }
+    FILENAME == blockf {
+      if ($0 == "") next
+      split($0, bf, "\t")
+      bn[bf[1]]++
+      bs[bf[1], bn[bf[1]]] = bf[2] + 0
+      be[bf[1], bn[bf[1]]] = bf[3] + 0
+      next
+    }
     # Plain names: a basename that is itself a path token gets the exact test;
     # anything else keeps the substring test rather than losing coverage.
     FILENAME == plainf {
@@ -710,7 +804,12 @@ token_hits() {
       # No separator means no path: git grep says "Binary file X matches" that way.
       if (i == 0) next
       path = substr($0, 1, i - 1)
-      text = substr($0, i + 1)
+      rest = substr($0, i + 1)
+      j = index(rest, ":")
+      if (j == 0) next
+      lineno = substr(rest, 1, j - 1) + 0
+      if (in_gen_block(path, lineno)) next
+      text = substr(rest, j + 1)
       if (comment_only(path, text)) next
       # A Python import keeps its comment: `import x  # scripts/x.py` is how a
       # module import, which never spells the file name, names the file.
@@ -758,7 +857,7 @@ token_hits() {
         print "p\t" kv[1] "\t" kv[2] "\t" kept[order[k]]
       }
     }
-  ' "$1" "$2" "$INDEX_ALL" "$INDEX_IMP" "$3" >"$4"
+  ' "$1" "$2" "$INDEX_ALL" "$INDEX_IMP" "$WORK_DIR/generated-blocks" "$3" >"$4"
 }
 
 package_scope_importers() {
@@ -978,7 +1077,7 @@ select_for() {
         if ((covered)); then
           LC_ALL=C grep -aF -f "$WORK_DIR/patterns" "$WORK_DIR/name-lines" >"$matched" || grep_rc=$?
         else
-          git grep ${UNTRACKED[@]+"${UNTRACKED[@]}"} -F -f "$WORK_DIR/patterns" -- "${CODE_SPECS[@]}" \
+          git grep ${UNTRACKED[@]+"${UNTRACKED[@]}"} -n -F -f "$WORK_DIR/patterns" -- "${CODE_SPECS[@]}" \
             >"$matched" || grep_rc=$?
           TREE_GREPS=$((TREE_GREPS + 1))
           ((TREE_GREPS == ${AFFECTED_TESTS_TREE_GREPS:-$TREE_GREP_LIMIT})) && build_name_lines
