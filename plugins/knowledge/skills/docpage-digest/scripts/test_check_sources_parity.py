@@ -45,7 +45,7 @@ FILES = ("01-intro.md", "02-first.md", "03-second.md")
 
 
 def run(slice_dir: str):
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
         [sys.executable, GATE, slice_dir],
         capture_output=True,
         encoding="utf-8",
@@ -181,7 +181,7 @@ class TestCounts(Slice):
         )
 
     def test_extra_digest_file_on_disk(self):
-        proc = self.build(files=FILES + ("04-extra.md",))
+        proc = self.build(files=(*FILES, "04-extra.md"))
         self.assert_fails(proc, "04-extra.md is in digests/ but not in digest map")
 
     def test_status_row_missing(self):
@@ -222,14 +222,14 @@ class TestUnparsed(Slice):
 
 class TestCliSurface(Slice):
     def test_help_exits_zero(self):
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
             [sys.executable, GATE, "--help"], capture_output=True, encoding="utf-8"
         )
         self.assertEqual(proc.returncode, 0)
         self.assertIn("exit codes:", proc.stdout)
 
     def test_missing_argument_is_usage_error(self):
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
             [sys.executable, GATE], capture_output=True, encoding="utf-8"
         )
         self.assertEqual(proc.returncode, 2)

@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from itertools import pairwise
 from pathlib import Path
 from unittest import mock
 
@@ -34,7 +35,7 @@ REQUIRE = "1" in (
 
 
 def run(*args):
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603
         [sys.executable, str(STILLS), *map(str, args)], capture_output=True, text=True
     )
 
@@ -66,9 +67,10 @@ def board_of(folder, ids, extra=()):
 
 
 def streams(video):
-    out = subprocess.run(
+    ffprobe_bin = shutil.which("ffprobe") or "ffprobe"
+    out = subprocess.run(  # noqa: S603
         [
-            "ffprobe",
+            ffprobe_bin,
             "-v",
             "error",
             "-show_entries",
@@ -100,9 +102,10 @@ def tone_narration(folder, script):
     (folder / "voice.json").write_text(
         json.dumps({"backend": "test-tone", "voice": "sine", "attempts": []})
     )
-    subprocess.run(
+    ffmpeg_bin = shutil.which("ffmpeg") or "ffmpeg"
+    subprocess.run(  # noqa: S603
         [
-            "ffmpeg",
+            ffmpeg_bin,
             "-v",
             "error",
             "-f",
@@ -427,10 +430,11 @@ class Renders(unittest.TestCase):
             "two": "Audit log\nNo entries yet\n",
         }
         moments = []
+        ffmpeg_bin = shutil.which("ffmpeg") or "ffmpeg"
         for name, text in texts.items():
-            subprocess.run(
+            subprocess.run(  # noqa: S603
                 [
-                    "ffmpeg",
+                    ffmpeg_bin,
                     "-v",
                     "error",
                     "-f",
@@ -563,7 +567,7 @@ class Renders(unittest.TestCase):
         self.assertEqual([row["part"] for row in rows], list(range(1, len(rows) + 1)))
         self.assertEqual(rows[0]["entries"][0], 0)
         self.assertEqual(rows[-1]["entries"][1], LONG_LIST)
-        for a, b in zip(rows, rows[1:], strict=False):
+        for a, b in pairwise(rows):
             self.assertEqual(
                 a["entries"][1], b["entries"][0], "an entry was skipped or shown twice"
             )
@@ -689,9 +693,10 @@ class Renders(unittest.TestCase):
         self.assertIn(r.returncode, (0, 1), r.stderr)
         m = self.manifest(out)
         self.assertEqual(m["encode"]["profile"], "stitcher")
-        pixel = subprocess.run(
+        ffmpeg_bin = shutil.which("ffmpeg") or "ffmpeg"
+        pixel = subprocess.run(  # noqa: S603
             [
-                "ffmpeg",
+                ffmpeg_bin,
                 "-v",
                 "error",
                 "-i",

@@ -62,6 +62,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable, Iterable, Mapping
@@ -163,9 +164,11 @@ def main_inputs(base: Path) -> dict[str, str]:
     `absent` for a path it lacks. Raises `RuntimeError` when the clone has
     no HEAD."""
 
+    git_bin = shutil.which("git") or "git"
+
     def rev(spec: str) -> str | None:
-        proc = subprocess.run(
-            ["git", "-C", str(base), "rev-parse", "--verify", "--quiet", spec],
+        proc = subprocess.run(  # noqa: S603 -- runs resolved git with fixed rev-parse args
+            [git_bin, "-C", str(base), "rev-parse", "--verify", "--quiet", spec],
             capture_output=True,
             text=True,
             check=False,
@@ -184,9 +187,10 @@ def standards_input(base: Path, head: str) -> str:
     """The digest of the standards trusted list the gate reads when the
     clone's team YAML opts in (`merge_policy.reads_standards`), else `unread`.
     Raises `RuntimeError` when either read fails."""
-    proc = subprocess.run(
+    git_bin = shutil.which("git") or "git"
+    proc = subprocess.run(  # noqa: S603 -- runs resolved git with fixed show args
         [
-            "git",
+            git_bin,
             "-C",
             str(base),
             "show",
@@ -234,8 +238,16 @@ def read_states(
         try:
             data = json_object(
                 (graphql or gh_json)(
-                    ["api", "graphql", "-f", f"query={state_query(chunk)}"]
-                    + ["-f", f"o={owner}", "-f", f"r={name}"]
+                    [
+                        "api",
+                        "graphql",
+                        "-f",
+                        f"query={state_query(chunk)}",
+                        "-f",
+                        f"o={owner}",
+                        "-f",
+                        f"r={name}",
+                    ]
                 )
             )
         except (RuntimeError, ValueError, OSError) as exc:
@@ -285,8 +297,10 @@ def pr_state(node: Mapping[str, Any]) -> dict[str, Any] | None:
         or not isinstance(node.get("baseRefOid"), str)
         or not isinstance(node.get("isInMergeQueue"), bool)
         or None in (labels, threads, issues, contexts)
-        or not issues
-        and verify_evidence.merge_policy.refs_issue(node.get("body"))[0] is not None
+        or (
+            not issues
+            and verify_evidence.merge_policy.refs_issue(node.get("body"))[0] is not None
+        )
         or not isinstance(comments.get("totalCount"), int)
         or not is_json_array(comments.get("nodes"))
         or not isinstance(reviews, int)

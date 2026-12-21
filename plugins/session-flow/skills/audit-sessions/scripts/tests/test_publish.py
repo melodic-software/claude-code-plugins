@@ -97,7 +97,7 @@ def test_an_invalid_hosts_block_names_no_host(tmp_path: Path) -> None:
 
 
 def run_cli(*args: str, text: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603 -- test invokes local publish.py with sys.executable
         [sys.executable, str(PLUGIN_SCRIPTS / "publish.py"), *args],
         input=text,
         capture_output=True,

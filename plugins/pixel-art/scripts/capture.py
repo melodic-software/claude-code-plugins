@@ -269,10 +269,13 @@ class DevTools:
 
 
 def _http_json(url, method="GET"):
-    request = urllib.request.Request(
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError(f"unsupported URL scheme: {parsed.scheme!r}")
+    request = urllib.request.Request(  # noqa: S310
         url, data=b"" if method != "GET" else None, method=method
     )
-    with urllib.request.urlopen(request, timeout=BROWSER_WAIT_SECONDS) as response:
+    with urllib.request.urlopen(request, timeout=BROWSER_WAIT_SECONDS) as response:  # noqa: S310
         return json.loads(response.read().decode())
 
 
@@ -306,7 +309,7 @@ def _serve(directory):
             super().__init__(*args, directory=str(directory), **kwargs)
 
         def log_message(self, fmt, *args):
-            return
+            del fmt, args
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -376,6 +379,75 @@ class CaptureOptions:
     scale: int = 3
 
 
+def _wait_for_scene(devtools: DevTools, page: str) -> None:
+    deadline = time.time() + BROWSER_WAIT_SECONDS
+    seen: dict[str, Any] = {}
+    reloads = 0
+    while time.time() < deadline:
+        try:
+            probed = devtools.call(
+                "Runtime.evaluate",
+                {"expression": SCENE_PROBE, "returnByValue": True},
+            )
+            seen = probed.get("result", {}).get("value") or {}
+        except RuntimeError as exc:
+            seen = {"error": str(exc)}
+        if seen.get("ready"):
+            return
+        if (
+            str(seen.get("href", "")).startswith("chrome-error:")
+            and reloads < SCENE_RELOADS
+        ):
+            reloads += 1
+            devtools.call("Page.navigate", {"url": page})
+            time.sleep(1)
+            continue
+        time.sleep(0.1)
+    raise RuntimeError(
+        "scene did not expose window.__pixelScene.seek "
+        f"(last probe {json.dumps(seen)}, {reloads} reloads)"
+    )
+
+
+def _write_capture_outputs(
+    payload: dict[str, Any], out_dir: Path, record: float, served: Path
+) -> tuple[list[dict[str, Any]], str | None, bool]:
+    shots: list[dict[str, Any]] = []
+    for index, shot in enumerate(payload.get("shots") or []):
+        name = f"shot-{index}.png"
+        (out_dir / name).write_bytes(_decode_data_url(shot["png"]))
+        shots.append({"t": shot["t"], "file": name})
+    if payload.get("error"):
+        raise RuntimeError(f"{payload['error']} ({len(shots)} shots written)")
+    video: str | None = None
+    audio = False
+    if payload.get("webm"):
+        webm = base64.b64decode(payload["webm"]["b64"])
+        audio = bool(payload["webm"].get("audio"))
+        if payload.get("wav") and not audio:
+            muxed = _mux_audio(webm, base64.b64decode(payload["wav"]), record, served)
+            webm, audio = (muxed, True) if muxed is not None else (webm, False)
+        (out_dir / "scene.webm").write_bytes(webm)
+        video = "scene.webm"
+    return shots, video, audio
+
+
+def _stop_browser(proc: subprocess.Popen[Any]) -> None:
+    # os.killpg is Unix-only; Windows has no process group to signal, so it falls back to terminate:
+    # https://docs.python.org/3/library/os.html#os.killpg
+    if hasattr(os, "killpg"):
+        os.killpg(proc.pid, signal.SIGTERM)
+    else:
+        proc.terminate()
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        if hasattr(os, "killpg"):
+            os.killpg(proc.pid, signal.SIGKILL)
+        else:
+            proc.kill()
+
+
 def capture_scene(
     scene: str | Path, out_dir: str | Path, options: CaptureOptions
 ) -> dict[str, Any]:
@@ -408,7 +480,7 @@ def capture_scene(
         port = server.server_address[1]
         page = f"http://127.0.0.1:{port}/{urllib.parse.quote(scene.name)}"
         log = log_path.open("w")
-        proc = subprocess.Popen(
+        proc = subprocess.Popen(  # noqa: S603
             [
                 browser,
                 "--headless=new",
@@ -436,34 +508,7 @@ def capture_scene(
         step = "connecting to the page"
         devtools = DevTools(_ws_connect(target["webSocketDebuggerUrl"]))
         step = "waiting for the scene"
-        deadline = time.time() + BROWSER_WAIT_SECONDS
-        seen = {}
-        reloads = 0
-        while time.time() < deadline:
-            try:
-                probed = devtools.call(
-                    "Runtime.evaluate",
-                    {"expression": SCENE_PROBE, "returnByValue": True},
-                )
-                seen = probed.get("result", {}).get("value") or {}
-            except RuntimeError as exc:
-                seen = {"error": str(exc)}
-            if seen.get("ready"):
-                break
-            if (
-                str(seen.get("href", "")).startswith("chrome-error:")
-                and reloads < SCENE_RELOADS
-            ):
-                reloads += 1
-                devtools.call("Page.navigate", {"url": page})
-                time.sleep(1)
-                continue
-            time.sleep(0.1)
-        else:
-            raise RuntimeError(
-                "scene did not expose window.__pixelScene.seek "
-                f"(last probe {json.dumps(seen)}, {reloads} reloads)"
-            )
+        _wait_for_scene(devtools, page)
         expression = (
             RECORD_JS.replace("__TIMES__", json.dumps(times))
             .replace("__RECORD__", json.dumps(record))
@@ -481,25 +526,7 @@ def capture_scene(
         payload = evaluated.get("result", {}).get("value")
         if not isinstance(payload, dict):
             raise RuntimeError("capture script returned nothing")
-        shots = []
-        for index, shot in enumerate(payload.get("shots") or []):
-            name = f"shot-{index}.png"
-            (out_dir / name).write_bytes(_decode_data_url(shot["png"]))
-            shots.append({"t": shot["t"], "file": name})
-        if payload.get("error"):
-            raise RuntimeError(f"{payload['error']} ({len(shots)} shots written)")
-        video = None
-        audio = False
-        if payload.get("webm"):
-            webm = base64.b64decode(payload["webm"]["b64"])
-            audio = bool(payload["webm"].get("audio"))
-            if payload.get("wav") and not audio:
-                muxed = _mux_audio(
-                    webm, base64.b64decode(payload["wav"]), record, served
-                )
-                webm, audio = (muxed, True) if muxed is not None else (webm, False)
-            (out_dir / "scene.webm").write_bytes(webm)
-            video = "scene.webm"
+        shots, video, audio = _write_capture_outputs(payload, out_dir, record, served)
         manifest = {
             "scene": scene.name,
             "browser": Path(browser).name,
@@ -520,19 +547,7 @@ def capture_scene(
             server.shutdown()
             server.server_close()
         if proc and proc.poll() is None:
-            # os.killpg is Unix-only; Windows has no process group to signal, so it falls back to terminate:
-            # https://docs.python.org/3/library/os.html#os.killpg
-            if hasattr(os, "killpg"):
-                os.killpg(proc.pid, signal.SIGTERM)
-            else:
-                proc.terminate()
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                if hasattr(os, "killpg"):
-                    os.killpg(proc.pid, signal.SIGKILL)
-                else:
-                    proc.kill()
+            _stop_browser(proc)
         shutil.rmtree(profile, ignore_errors=True)
         shutil.rmtree(served, ignore_errors=True)
 

@@ -130,7 +130,6 @@ questions' events; prefer `handle` with explicit seqs.
 
 import argparse
 import json
-import os
 import re
 import shlex
 import sys
@@ -147,7 +146,7 @@ from interview_server import (  # noqa: E402
     EMPTY_RESPONSES,
     LINE_CAP,
     NAME,
-    Settings,  # noqa: F401
+    Settings,
     chain_end,
     check_alt,
     derive_states,
@@ -155,51 +154,51 @@ from interview_server import (  # noqa: E402
     load_json,
     open_prereqs,
     proposal_answer,
-    rebuild_responses,  # noqa: F401
-    release_user_holds,  # noqa: F401
-    repo_root,  # noqa: F401
+    rebuild_responses,
+    release_user_holds,
+    repo_root,
     save_json,  # noqa: F401
     unchecked_constraints,
 )
 from question_shape import restates  # noqa: E402
 from round_citations import (  # noqa: E402
-    CITATION,  # noqa: F401
-    LINK_FORMATTERS,  # noqa: F401
+    CITATION,
+    LINK_FORMATTERS,
     LINK_FORMS,
-    LOOKUP,  # noqa: F401
-    ROUND_FILE,  # noqa: F401
+    LOOKUP,
+    ROUND_FILE,
     cmd_measures,
     cmd_show,
-    file_link,  # noqa: F401
-    link_citations,  # noqa: F401
-    link_path,  # noqa: F401
-    plain_link,  # noqa: F401
-    repo_top,  # noqa: F401
-    shown_rounds,  # noqa: F401
-    vscode_link,  # noqa: F401
+    file_link,
+    link_citations,
+    link_path,
+    plain_link,
+    repo_top,
+    shown_rounds,
+    vscode_link,
 )
 from round_fmt import (  # noqa: E402
-    BOLD,  # noqa: F401
-    CONNECTIVES,  # noqa: F401
-    EMPHASIS_SKIP,  # noqa: F401
-    ITALIC,  # noqa: F401
-    NAMED_AFTER,  # noqa: F401
-    ROUND_CHECK,  # noqa: F401
-    ROUND_FIX,  # noqa: F401
-    SCOPE_LINE,  # noqa: F401
+    BOLD,
+    CONNECTIVES,
+    EMPHASIS_SKIP,
+    ITALIC,
+    NAMED_AFTER,
+    ROUND_CHECK,
+    ROUND_FIX,
+    SCOPE_LINE,
     cmd_fmt,
-    is_named,  # noqa: F401
-    name_first_bare,  # noqa: F401
-    plain_emphasis,  # noqa: F401
-    round_codes,  # noqa: F401
+    is_named,
+    name_first_bare,
+    plain_emphasis,
+    round_codes,
 )
 from round_inspect import (  # noqa: E402
     cmd_status,
-    effective,  # noqa: F401
+    effective,
     newest_round,
-    percentile,  # noqa: F401
-    print_latency,  # noqa: F401
-    seconds,  # noqa: F401
+    percentile,
+    print_latency,
+    seconds,
     unhandled_events,
 )
 from round_ledger import (  # noqa: E402
@@ -212,161 +211,161 @@ from round_ledger import (  # noqa: E402
     cmd_resolve,
     cmd_supersede,
     cmd_sync_ledger,
-    edit_ledger,  # noqa: F401
-    last_recap_path,  # noqa: F401
-    read_last_recap,  # noqa: F401
-    record_ledger_sync,  # noqa: F401
+    edit_ledger,
+    last_recap_path,
+    read_last_recap,
+    record_ledger_sync,
     record_synced_ledger,
     report_notes,
     write_synced_ledger,
 )
 from round_ledger_init import (  # noqa: E402
-    OWNER_HEADING,  # noqa: F401
-    OWNER_LINE,  # noqa: F401
-    TEMPLATE,  # noqa: F401
-    claim_existing,  # noqa: F401
+    OWNER_HEADING,
+    OWNER_LINE,
+    TEMPLATE,
+    claim_existing,
     cmd_init,
-    create_exclusive,  # noqa: F401
-    create_whole,  # noqa: F401
-    ledger_skeleton,  # noqa: F401
-    owner_of,  # noqa: F401
-    with_owner,  # noqa: F401
+    create_exclusive,
+    create_whole,
+    ledger_skeleton,
+    owner_of,
+    with_owner,
 )
 from round_lint import (  # noqa: E402
-    ASKS_USER,  # noqa: F401
+    ASKS_USER,
     ASKS_USER_LEAD,
-    BARE_ISSUE_REF,  # noqa: F401
-    BASIS_LABEL,  # noqa: F401
-    BASIS_SENTENCES,  # noqa: F401
-    BRANCH_SOURCE_LINK,  # noqa: F401
-    CHECKED_AGAINST,  # noqa: F401
-    CODE_SPAN,  # noqa: F401
-    FACTS_REFERENCE,  # noqa: F401
-    FACTS_TABLE,  # noqa: F401
-    FIELD_INLINE_CONTENT,  # noqa: F401
-    FIELD_LINK,  # noqa: F401
-    ID_TOKEN,  # noqa: F401
-    LOCAL_FILE_REF,  # noqa: F401
-    MASS_SUPERSEDE,  # noqa: F401
-    REPO_SLUG,  # noqa: F401
-    SENTENCE_BREAK,  # noqa: F401
-    VISUAL_REF,  # noqa: F401
-    basis_label,  # noqa: F401
+    BARE_ISSUE_REF,
+    BASIS_LABEL,
+    BASIS_SENTENCES,
+    BRANCH_SOURCE_LINK,
+    CHECKED_AGAINST,
+    CODE_SPAN,
+    FACTS_REFERENCE,
+    FACTS_TABLE,
+    FIELD_INLINE_CONTENT,
+    FIELD_LINK,
+    ID_TOKEN,
+    LOCAL_FILE_REF,
+    MASS_SUPERSEDE,
+    REPO_SLUG,
+    SENTENCE_BREAK,
+    VISUAL_REF,
+    basis_label,
     lint_questions,
-    rec_asks_user,  # noqa: F401
+    rec_asks_user,
     sentence_count,
-    strings,  # noqa: F401
-    warn_bare_file_ref,  # noqa: F401
+    strings,
+    warn_bare_file_ref,
     warn_bare_issue_refs,
     warn_branch_source_links,
-    warn_mass_supersede,  # noqa: F401
+    warn_mass_supersede,
     warn_rec_asks,
     warn_rec_visual,
     warn_unreferenced_facts,
 )
 from round_register import (  # noqa: E402
-    DECIDED_HEAD,  # noqa: F401
-    DECIDED_LINE,  # noqa: F401
-    PART_LINE,  # noqa: F401
-    QUESTION_TOPIC,  # noqa: F401
-    RETIRED,  # noqa: F401
-    ROW_STATUSES,  # noqa: F401
-    cell_text,  # noqa: F401
+    DECIDED_HEAD,
+    DECIDED_LINE,
+    PART_LINE,
+    QUESTION_TOPIC,
+    RETIRED,
+    ROW_STATUSES,
+    cell_text,
     cmd_answer,
     cmd_next_id,
     cmd_register,
     cmd_scope_check,
-    round_entries,  # noqa: F401
-    scope_line,  # noqa: F401
-    scope_lines,  # noqa: F401
-    topic_text,  # noqa: F401
+    round_entries,
+    scope_line,
+    scope_lines,
+    topic_text,
 )
 from round_render import (  # noqa: E402
-    ALT_ITEM,  # noqa: F401
-    BOLD_ANSWER,  # noqa: F401
-    BULLET_LABEL,  # noqa: F401
-    BULLET_LABELS,  # noqa: F401
-    DROPPED,  # noqa: F401
-    HELD_WAITS,  # noqa: F401
+    ALT_ITEM,
+    BOLD_ANSWER,
+    BULLET_LABEL,
+    BULLET_LABELS,
+    DROPPED,
+    HELD_WAITS,
     LEVELS,
-    LIGHTNING_KEEP,  # noqa: F401
-    LIGHTNING_WARN,  # noqa: F401
-    LIST_ITEM,  # noqa: F401
-    MD_LINK,  # noqa: F401
-    PROTECTED,  # noqa: F401
-    QUESTION_LINE,  # noqa: F401
-    ROUND_FENCE,  # noqa: F401
-    ROUND_LABEL,  # noqa: F401
-    ROUND_LABELS,  # noqa: F401
-    alt_labels,  # noqa: F401
-    eol_of,  # noqa: F401
-    expand_held_back,  # noqa: F401
-    fence_step,  # noqa: F401
-    joined,  # noqa: F401
-    label_text,  # noqa: F401
+    LIGHTNING_KEEP,
+    LIGHTNING_WARN,
+    LIST_ITEM,
+    MD_LINK,
+    PROTECTED,
+    QUESTION_LINE,
+    ROUND_FENCE,
+    ROUND_LABEL,
+    ROUND_LABELS,
+    alt_labels,
+    eol_of,
+    expand_held_back,
+    fence_step,
+    joined,
+    label_text,
     level_arg,
-    lightning_entry,  # noqa: F401
-    question_id,  # noqa: F401
-    read_held_back,  # noqa: F401
-    read_round,  # noqa: F401
-    render_lightning,  # noqa: F401
-    render_round,  # noqa: F401
-    round_segments,  # noqa: F401
-    write_raw,  # noqa: F401
+    lightning_entry,
+    question_id,
+    read_held_back,
+    read_round,
+    render_lightning,
+    render_round,
+    round_segments,
+    write_raw,
 )
 from round_store import (  # noqa: E402
-    ACTIVITY_CAP,  # noqa: F401
+    ACTIVITY_CAP,
     CONTEXT_CAP,
-    EXIT_LEDGER_DIFFERS,  # noqa: F401
-    EXIT_MISSING_PREREQUISITE,  # noqa: F401
+    EXIT_LEDGER_DIFFERS,
+    EXIT_MISSING_PREREQUISITE,
     EXIT_REFUSED,
-    EXIT_SERVER_DID_NOT_START,  # noqa: F401
-    FINISH_SECONDS,  # noqa: F401
-    LOCK_NAME,  # noqa: F401
-    LOCK_SECONDS,  # noqa: F401
-    REC_BUDGET,  # noqa: F401
-    START_SECONDS,  # noqa: F401
+    EXIT_SERVER_DID_NOT_START,
+    FINISH_SECONDS,
+    LOCK_NAME,
+    LOCK_SECONDS,
+    REC_BUDGET,
+    START_SECONDS,
     TEXT_CAP,
-    _lock,  # noqa: F401
-    _unlock,  # noqa: F401
-    capped_text,  # noqa: F401
-    exit_with,  # noqa: F401
+    _lock,
+    _unlock,
+    capped_text,
+    exit_with,
     find,
-    ledger_lock,  # noqa: F401
+    ledger_lock,
     load,
-    lock_seconds,  # noqa: F401
+    lock_seconds,
     log_activity,
     now,
-    plugin_version,  # noqa: F401
+    plugin_version,
     prepare,
     read_input,
-    replace_text,  # noqa: F401
+    replace_text,
     save,
     sidecar_lock,
     warn,
     write_text,  # noqa: F401
 )
 from round_validate import (  # noqa: E402
-    LEDGER_VERSION,  # noqa: F401
+    LEDGER_VERSION,
     cmd_doctor,
     cmd_validate,
 )
 from server_lifecycle import (  # noqa: E402
-    clear_finished,  # noqa: F401
+    clear_finished,
     cmd_ensure_running,
     cmd_lease,
     cmd_stop,
-    emoji_flag,  # noqa: F401
-    end_server,  # noqa: F401
-    end_watcher,  # noqa: F401
-    finish_on_stop,  # noqa: F401
-    open_browser,  # noqa: F401
-    pacing_value,  # noqa: F401
-    read_user_settings,  # noqa: F401
-    record_emoji_markers,  # noqa: F401
-    record_question_pacing,  # noqa: F401
-    start_server,  # noqa: F401
-    write_private,  # noqa: F401
+    emoji_flag,
+    end_server,
+    end_watcher,
+    finish_on_stop,
+    open_browser,
+    pacing_value,
+    read_user_settings,
+    record_emoji_markers,
+    record_question_pacing,
+    start_server,
+    write_private,
 )
 
 __all__ = [
@@ -706,12 +705,7 @@ def checked_list(doc, ids):
     return list(dict.fromkeys(ids))
 
 
-def add_question(doc, q, repoint=False, latest=None, earlier=None):
-    q["checkedAgainst"] = (
-        [c["id"] for c in doc.get("constraints") or []]
-        if q.get("checkedAgainst") is None
-        else checked_list(doc, q["checkedAgainst"])
-    )
+def _validate_question_fields(q):
     for req, gloss in REQUIRED_FIELDS:
         if not q.get(req):
             name = q.get("id") or (
@@ -745,6 +739,9 @@ def add_question(doc, q, repoint=False, latest=None, earlier=None):
             capped(f"{q['id']} alternative {i} tradeoff", alt.get("tradeoff"), LINE_CAP)
     for i, c in enumerate(q.get("commits") or [], 1):
         capped(f"{q['id']} commitment {i}", c, LINE_CAP)
+
+
+def _validate_question_refs(doc, q, earlier):
     if any(x.get("id") == q["id"] for x in doc["questions"]):
         sys.exit(f"duplicate id: {q['id']} (refused; nothing was written)")
     known = {x["id"] for x in doc["questions"]}
@@ -764,6 +761,16 @@ def add_question(doc, q, repoint=False, latest=None, earlier=None):
             )
     if q.get("group") and q["group"] not in {g["id"] for g in doc["groups"]}:
         sys.exit(f"unknown group in {q['id']}: {q['group']} (add it with a group op)")
+
+
+def add_question(doc, q, repoint=False, latest=None, earlier=None):
+    q["checkedAgainst"] = (
+        [c["id"] for c in doc.get("constraints") or []]
+        if q.get("checkedAgainst") is None
+        else checked_list(doc, q["checkedAgainst"])
+    )
+    _validate_question_fields(q)
+    _validate_question_refs(doc, q, earlier)
     defaulted = "stage" not in q
     if defaulted:
         q["stage"] = newest_stage(doc)
@@ -991,13 +998,13 @@ def warn_stale_meta(doc, before):
         )
 
 
-def op_meta(d, doc, a):
+def op_meta(_d, doc, a):
     set_meta(doc, a.set)
     stamp_meta(doc)
     return [], f"meta set {', '.join(sorted(a.set))}"
 
 
-def op_set_style(d, doc, a):
+def op_set_style(_d, doc, a):
     doc["meta"]["style"] = a.style
     return [], f"style {a.style}"
 
@@ -1145,6 +1152,30 @@ def store_round_restate(doc, qs, restate, kind=None):
     doc["rounds"] = [*rounds, entry]
 
 
+def _apply_round_meta(doc, meta, replace_title):
+    old = doc["meta"].get("title")
+    if "title" in meta and old and meta["title"] != old and not replace_title:
+        warn(
+            f"meta.title {meta['title']!r} differs from the interview title {old!r}; "
+            "kept the existing title (pass --replace-title to replace it)"
+        )
+        meta = {k: v for k, v in meta.items() if k != "title"}
+    set_meta(doc, meta)
+
+
+def _add_round_visuals(doc, visuals):
+    known = {v.get("id") for v in doc["visuals"]}
+    for v in visuals or []:
+        if not v.get("id"):
+            sys.exit("a visual needs an id")
+        if v["id"] in known:
+            sys.exit(
+                f"refused: visual {v['id']} already exists; replace-visual swaps in a new version"
+            )
+        doc["visuals"].append(v)
+        known.add(v["id"])
+
+
 def op_add_round(d, doc, a):
     """{"meta": {...}, "groups": [...], "questions": [...], "visuals": [...], "restate": {...}}: meta, groups, then questions in file order; a round with questions needs its restate. `meta.kind` ("sweep") is stored on the round, not merged into meta."""
     restate = checked_round_restate(a.restate) if a.questions else None
@@ -1152,14 +1183,7 @@ def op_add_round(d, doc, a):
     before = newest_round(doc)
     meta, kind = round_kind(a.meta, a.questions)
     if meta is not None:
-        old = doc["meta"].get("title")
-        if "title" in meta and old and meta["title"] != old and not a.replaceTitle:
-            warn(
-                f"meta.title {meta['title']!r} differs from the interview title {old!r}; "
-                "kept the existing title (pass --replace-title to replace it)"
-            )
-            meta = {k: v for k, v in meta.items() if k != "title"}
-        set_meta(doc, meta)
+        _apply_round_meta(doc, meta, a.replaceTitle)
     for g in a.groups or []:
         if not g.get("id"):
             sys.exit("a group needs an id")
@@ -1184,16 +1208,7 @@ def op_add_round(d, doc, a):
     if meta is not None:
         stamp_meta(doc)
     warn_stale_meta(doc, before)
-    known = {v.get("id") for v in doc["visuals"]}
-    for v in a.visuals or []:
-        if not v.get("id"):
-            sys.exit("a visual needs an id")
-        if v["id"] in known:
-            sys.exit(
-                f"refused: visual {v['id']} already exists; replace-visual swaps in a new version"
-            )
-        doc["visuals"].append(v)
-        known.add(v["id"])
+    _add_round_visuals(doc, a.visuals)
     check_primaries(doc)
     ids = ", ".join(q["id"] for q in a.questions or [])
     if not ids:
@@ -1244,7 +1259,7 @@ def find_visual(doc, vid):
     sys.exit(f"unknown visual: {vid}")
 
 
-def op_replace_visual(d, doc, a):
+def op_replace_visual(_d, doc, a):
     """Swap in a full visual object for the top-level visual with the same id."""
     v = a.visual
     if not isinstance(v, dict) or not v.get("id"):
@@ -1254,7 +1269,7 @@ def op_replace_visual(d, doc, a):
     return [], f"replaced visual {v['id']}"
 
 
-def op_archive_visual(d, doc, a):
+def op_archive_visual(_d, doc, a):
     """Mark visuals archived with a reason; they stay in questions.json and the page hides them."""
     if not (a.why or "").strip():
         sys.exit("archive-visual needs a why")
@@ -1266,7 +1281,7 @@ def op_archive_visual(d, doc, a):
     return [], f"archived visuals {', '.join(a.ids)}"
 
 
-def op_group(d, doc, a):
+def op_group(_d, doc, a):
     put_group(
         doc,
         {"id": a.id, "title": a.title, "summary": a.summary, "dependsOn": a.dependsOn},
@@ -1274,7 +1289,7 @@ def op_group(d, doc, a):
     return [], f"group {a.id} saved"
 
 
-def op_group_order(d, doc, a):
+def op_group_order(_d, doc, a):
     """Reorder the groups to the full list of their ids; the rail lists groups in this order."""
     ids, known = list(a.ids or []), [g["id"] for g in doc["groups"]]
     repeated = sorted({i for i in ids if ids.count(i) > 1})
@@ -1414,8 +1429,7 @@ def checked_depends(doc, qid, deps):
 REVISED_WORDS = {"checkedAgainst": "constraints checked"}
 
 
-def op_revise(d, doc, a):
-    q = find(doc, a.id)
+def _validate_revise_inputs(d, doc, q, a):
     for field, val, cap in (
         ("title", a.title, LINE_CAP),
         ("rec", a.rec, LINE_CAP),
@@ -1451,11 +1465,11 @@ def op_revise(d, doc, a):
             q.get("alternatives") if alts is None else alts,
             "pass revised `alternatives` in the same revise op",
         )
-    snapshot = guard_revision(d, doc, a.id, a.seq, a.force)
-    warn_branch_source_links(a.id, a.facts)
-    warn_branch_source_links(a.id, a.context, "context")
-    warn_unreferenced_facts(a.id, a.facts)
-    warn_unreferenced_facts(a.id, a.context, "context")
+    return commits, affects, deps, alts
+
+
+def _apply_revise_content(d, doc, q, a, parsed):
+    commits, alts, snapshot = parsed["commits"], parsed["alts"], parsed["snapshot"]
     changed = []
     for field, val in (
         ("title", a.title),
@@ -1488,6 +1502,10 @@ def op_revise(d, doc, a):
         changed.append("commitments")
     if a.rec is not None or commits is not None:
         warn_rec_visual(doc, q, q.get("recommendation"), q.get("commits"))
+    return changed
+
+
+def _apply_revise_placement(doc, q, a, deps):
     moved = None
     if deps is not None and deps != (q.get("dependsOn") or []):
         moved = f"{', '.join(q.get('dependsOn') or []) or 'none'} -> {', '.join(deps) or 'none'}"
@@ -1506,8 +1524,12 @@ def op_revise(d, doc, a):
                     f"group {gid} summary predates moving {a.id}; refresh it with "
                     f'a group op: {{"op": "group", "id": "{gid}", "summary": ...}}'
                 )
-    if not changed and not moved and not regroup:
-        sys.exit("nothing to revise")
+    return moved, regroup
+
+
+def _record_revise_history(doc, q, a, rev_ctx):
+    changed, moved, regroup = rev_ctx["changed"], rev_ctx["moved"], rev_ctx["regroup"]
+    alts, affects, snapshot = rev_ctx["alts"], rev_ctx["affects"], rev_ctx["snapshot"]
     lines = []
     if changed:
         q["contentRev"] = (q.get("contentRev") or 0) + 1
@@ -1548,17 +1570,46 @@ def op_revise(d, doc, a):
     if a.seq is not None:
         lines[0]["replyTo"] = a.seq
     q.setdefault("history", []).extend(lines)
+
+
+def op_revise(d, doc, a):
+    q = find(doc, a.id)
+    commits, affects, deps, alts = _validate_revise_inputs(d, doc, q, a)
+    snapshot = guard_revision(d, doc, a.id, a.seq, a.force)
+    warn_branch_source_links(a.id, a.facts)
+    warn_branch_source_links(a.id, a.context, "context")
+    warn_unreferenced_facts(a.id, a.facts)
+    warn_unreferenced_facts(a.id, a.context, "context")
+    changed = _apply_revise_content(
+        d, doc, q, a, {"commits": commits, "alts": alts, "snapshot": snapshot}
+    )
+    moved, regroup = _apply_revise_placement(doc, q, a, deps)
+    if not changed and not moved and not regroup:
+        sys.exit("nothing to revise")
+    _record_revise_history(
+        doc,
+        q,
+        a,
+        {
+            "changed": changed,
+            "moved": moved,
+            "regroup": regroup,
+            "alts": alts,
+            "affects": affects,
+            "snapshot": snapshot,
+        },
+    )
     q.pop("claudeRevising", None)
     mark_handled(doc, [a.seq])
     return [q], f"revised {a.id}: {', '.join(changed)}"
 
 
-def op_handle(d, doc, a):
+def op_handle(_d, doc, a):
     mark_handled(doc, a.seq)
     return [], f"handled {', '.join(map(str, a.seq))}; handledSeq {doc['handledSeq']}"
 
 
-def op_note_reply(d, doc, a):
+def op_note_reply(_d, doc, a):
     capped("note-reply text", a.text, TEXT_CAP)
     line = {"at": now(), "by": "claude", "text": a.text}
     if a.seq is not None:
@@ -1618,7 +1669,7 @@ def op_record_terminal(d, doc, a):
     return [q], f"recorded terminal answer on {a.id}"
 
 
-def op_archive(d, doc, a):
+def op_archive(_d, doc, a):
     """Record why a question left the path; the server derives its archived state. Any hold on it
     is cleared, as `wait --clear` clears one (the setAside stamps stay), so an archived question
     carries no `waiting` hold (G6)."""
@@ -1678,11 +1729,11 @@ def op_reconfirm(d, doc, a):
     return qs, f"reconfirmed {', '.join(ids)}"
 
 
-def op_bump(d, doc, a):
+def op_bump(_d, doc, a):
     return ([find(doc, a.id)] if a.id else []), "bumped"
 
 
-def op_set_status(d, doc, a):
+def op_set_status(_d, doc, a):
     text = capped("set-status text", (a.text or "").strip(), LINE_CAP)
     if bool(text) == bool(a.clear):
         sys.exit("refused: set-status takes a non-empty text or clear, not both")
@@ -1697,7 +1748,7 @@ TERM_CAP = 60
 GLOSSARY_MAX = 100
 
 
-def op_glossary(d, doc, a):
+def op_glossary(_d, doc, a):
     """Define a coined session term (or redefine it), or remove one with clear. The page lists the
     terms in its Terms panel and shows the definition when the term appears in question text."""
     term = capped("glossary term", (a.term or "").strip(), TERM_CAP)
@@ -1729,7 +1780,7 @@ def op_glossary(d, doc, a):
     return [], f"term {term!r} defined"
 
 
-def op_revising_by_claude(d, doc, a):
+def op_revising_by_claude(_d, doc, a):
     """Declare that Claude is revising questions `ids`, with a reason, or clear the mark (on `ids`,
     else on every question). A `revise` or `reply` of a question clears its own mark. Not the
     server-derived `revising` flag, which marks the user's unhandled answer."""
@@ -1764,7 +1815,7 @@ def op_revising_by_claude(d, doc, a):
 ZONE_CAP = 40
 
 
-def op_context(d, doc, a):
+def op_context(_d, doc, a):
     handoff = capped("context handoff", (a.handoff or "").strip(), LINE_CAP)
     zone = capped("context zone", (a.zone or "").strip(), ZONE_CAP)
     pct = a.percent
@@ -1788,7 +1839,7 @@ def op_context(d, doc, a):
     return [], "context set"
 
 
-def op_finish(d, doc, a):
+def op_finish(_d, doc, a):
     """The closing event: the page shows it in a dismissible modal and keeps it once the server is gone."""
     done = {"at": now(), "by": "claude"}
     for key, val, cap in (
@@ -1844,7 +1895,7 @@ def op_wait(d, doc, a):
     return [q], msg
 
 
-def op_confirm_commitments(d, doc, a):
+def op_confirm_commitments(_d, doc, a):
     """Record commitments the user confirmed outside the page; an index keeps its first record."""
     q = find(doc, a.id)
     reason = capped("confirm-commitments reason", (a.reason or "").strip(), LINE_CAP)
@@ -1918,7 +1969,7 @@ def check_restated_lines(s):
         )
 
 
-def op_restate(d, doc, a):
+def op_restate(_d, doc, a):
     """Post a new shared-understanding restatement: it joins `restatements` and is mirrored as
     `restatement`, and its rev increments so an old confirm is stale."""
     s = a.sections
@@ -1941,7 +1992,7 @@ def op_restate(d, doc, a):
     return [], "restated the shared understanding"
 
 
-def op_constraint(d, doc, a):
+def op_constraint(_d, doc, a):
     """Record one constraint on the page's ledger: a new `C<N>`, or the text of an existing `id`."""
     text = capped("constraint text", (a.text or "").strip(), LINE_CAP)
     if not text or "\n" in text:
@@ -1961,7 +2012,7 @@ def op_constraint(d, doc, a):
     return [], f"recorded constraint {cid}"
 
 
-def op_activity(d, doc, a):
+def op_activity(_d, doc, a):
     text = capped("activity text", (a.text or "").strip(), LINE_CAP)
     if not text:
         sys.exit("refused: activity needs text")
@@ -2203,16 +2254,16 @@ def cmd_apply(d, a):
                 f"merge it into {a.file} or delete it, then re-run"
             )
         if claimed.exists():
-            os.replace(claimed, src)
+            Path(claimed).replace(src)
         if not src.exists():
             print(f"nothing to apply: no {a.file}")
             return
-        os.replace(src, claimed)
+        Path(src).replace(claimed)
         try:
             doc, lines = apply_ops_file(d, a.file, claimed)
         except BaseException:
             if not src.exists():
-                os.replace(claimed, src)
+                Path(claimed).replace(src)
             raise
         claimed.unlink(missing_ok=True)
     for line in lines:
@@ -2226,7 +2277,7 @@ def cmd_apply(d, a):
         )
 
 
-def apply_ops_file(d, name, claimed):
+def _load_and_validate_ops(name, claimed):
     try:
         spec = json.loads(claimed.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
@@ -2253,19 +2304,29 @@ def apply_ops_file(d, name, claimed):
         )
         if err:
             sys.exit(f"refused: {err}")
+    return spec["ops"]
+
+
+def _build_op_args(op):
+    fn, defaults = OP_ARGS[op["op"]]
+    args = argparse.Namespace(
+        **{**defaults, **{k: v for k, v in op.items() if k != "op"}}
+    )
+    if op["op"] in ("reply", "revise"):
+        args.alt = args.alternatives
+    if op["op"] == "revise":
+        args.commit = args.commits
+    if op["op"] == "handle":
+        args.seq = args.seqs
+    return fn, args
+
+
+def apply_ops_file(d, name, claimed):
+    ops = _load_and_validate_ops(name, claimed)
     doc = load(d)
     touched, lines, added, logged, asks = [], [], [], [], False
-    for op in spec["ops"]:
-        fn, defaults = OP_ARGS[op["op"]]
-        args = argparse.Namespace(
-            **{**defaults, **{k: v for k, v in op.items() if k != "op"}}
-        )
-        if op["op"] in ("reply", "revise"):
-            args.alt = args.alternatives
-        if op["op"] == "revise":
-            args.commit = args.commits
-        if op["op"] == "handle":
-            args.seq = args.seqs
+    for op in ops:
+        fn, args = _build_op_args(op)
         t, msg = fn(d, doc, args)
         touched += [q for q in t if q not in touched]
         if op["op"] == "add":
@@ -2278,7 +2339,7 @@ def apply_ops_file(d, name, claimed):
         asks = asks or (op["op"] in ("note-reply", "add-round") and args.needsAnswer)
     summarize(doc, logged, asks)
     lint_questions(doc, added)
-    for op in spec["ops"]:
+    for op in ops:
         if op["op"] not in ("add", "add-round", "meta"):
             warn_bare_issue_refs(doc, f"{op['op']} op", op)
     save(d, doc, touched)

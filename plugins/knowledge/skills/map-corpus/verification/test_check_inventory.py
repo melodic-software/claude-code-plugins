@@ -48,7 +48,7 @@ class GateHarness(unittest.TestCase):
         with Path(cls.snapshot).open("wb") as fh:
             fh.write(SNAPSHOT)
         cls.manifest_path = str(Path(cls.dir) / "manifest.json")
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, EXTRACTOR, cls.snapshot, "--out", cls.manifest_path],
             capture_output=True,
         )
@@ -91,7 +91,7 @@ class GateHarness(unittest.TestCase):
             fh.write(inventory_raw)
             inv_path = fh.name
         try:
-            proc = subprocess.run(
+            proc = subprocess.run(  # noqa: S603
                 [
                     sys.executable,
                     GATE,
@@ -164,7 +164,7 @@ class TestFailLoudUnparsable(GateHarness):
         self.assertIn(b"unknown top-level keys", proc.stderr)
 
     def test_missing_file(self):
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
             [
                 sys.executable,
                 GATE,
@@ -262,12 +262,12 @@ class TestEvidenceToken(GateHarness):
         self.assertIn(b"not integers", proc.stderr)
 
     def test_utf8_multibyte_quote(self):
-        data = "# Título\ncafé body — dash.\n".encode("utf-8")
+        data = "# Título\ncafé body — dash.\n".encode()
         snap = str(Path(self.dir) / "utf8.md")
         with Path(snap).open("wb") as fh:
             fh.write(data)
         mpath = str(Path(self.dir) / "utf8-manifest.json")
-        subprocess.run(
+        subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, EXTRACTOR, snap, "--out", mpath],
             capture_output=True,
             check=True,
@@ -297,7 +297,7 @@ class TestEvidenceToken(GateHarness):
         ipath = str(Path(self.dir) / "utf8-inventory.json")
         with Path(ipath).open("w", encoding="utf-8") as fh:
             json.dump(inv, fh)
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
             [
                 sys.executable,
                 GATE,
@@ -400,7 +400,7 @@ class TestStaleness(GateHarness):
         inv_path = str(Path(self.dir) / "inv-stale.json")
         with Path(inv_path).open("w", encoding="utf-8") as fh:
             json.dump(self.inventory, fh)
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
             [
                 sys.executable,
                 GATE,

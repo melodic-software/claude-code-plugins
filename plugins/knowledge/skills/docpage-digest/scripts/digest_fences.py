@@ -10,22 +10,15 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import os
+import pathlib
 import re
 import sys
-from typing import Callable, Iterator, List, NamedTuple, NoReturn, Optional, Tuple
+from collections.abc import Callable, Iterator
+from typing import NamedTuple, NoReturn
 
 sys.dont_write_bytecode = True
-sys.path.insert(
-    0,
-    os.path.join(
-        os.path.dirname(os.path.abspath(__file__)),
-        os.pardir,
-        os.pardir,
-        os.pardir,
-        "lib",
-    ),
-)
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "lib"))
+
 from gates import failures, headings  # noqa: E402  (the plugin's shared gate primitives)
 
 MIN_PYTHON = (3, 9)
@@ -57,7 +50,7 @@ class Fence(NamedTuple):
 class Claim(NamedTuple):
     number: int
     label_line: int
-    fence: Optional[Fence]
+    fence: Fence | None
     unfenced_blockquote: bool
     unfenced_inline_code: bool
 
@@ -86,7 +79,7 @@ def fail(prog: str, code: int, message: str) -> NoReturn:
 
 
 def parse_gate_args(
-    prog: str, description: str, argv: Optional[List[str]]
+    prog: str, description: str, argv: list[str] | None
 ) -> argparse.Namespace:
     """Both gates take one ``--source`` and repeatable ``--digest`` paths."""
     parser = argparse.ArgumentParser(
@@ -133,7 +126,7 @@ def run_gate(prog: str, main: Callable[[], int]) -> NoReturn:
 
 def read_text(path: str, prog: str, what: str) -> str:
     try:
-        with open(path, "rb") as fh:
+        with pathlib.Path(path).open("rb") as fh:
             raw = fh.read()
     except OSError as exc:
         fail(prog, 2, f"cannot read {what} {path!r}: {exc}")
@@ -145,18 +138,18 @@ def read_text(path: str, prog: str, what: str) -> str:
         fail(prog, 2, f"{what} {path!r} is not UTF-8: {exc}")
 
 
-def split_lines(text: str) -> List[str]:
+def split_lines(text: str) -> list[str]:
     return (text[:-1] if text.endswith("\n") else text).split("\n")
 
 
-def iter_h2_sections(text: str) -> Iterator[Tuple[str, str, int]]:
+def iter_h2_sections(text: str) -> Iterator[tuple[str, str, int]]:
     """Yield (heading-rest, section-body, heading-line-number) for each ``## ``.
 
     H2-looking lines inside a fence are payload, not section boundaries —
     a verbatim quote of a docs heading must not truncate Key claims.
     """
     lines = split_lines(text)
-    starts: List[Tuple[int, str]] = []
+    starts: list[tuple[int, str]] = []
     in_fence = False
     open_ticks = 0
     for idx, line in enumerate(lines):
@@ -178,7 +171,7 @@ def iter_h2_sections(text: str) -> Iterator[Tuple[str, str, int]]:
         yield title, body, idx + 1
 
 
-def find_section(text: str, prefix: str) -> Optional[Tuple[str, str, int]]:
+def find_section(text: str, prefix: str) -> tuple[str, str, int] | None:
     """First H2 whose title starts with ``prefix`` (case-insensitive)."""
     wanted = prefix.lower()
     for title, body, line in iter_h2_sections(text):
@@ -187,7 +180,7 @@ def find_section(text: str, prefix: str) -> Optional[Tuple[str, str, int]]:
     return None
 
 
-def _is_fence_opener(line: str) -> Tuple[bool, bool, int]:
+def _is_fence_opener(line: str) -> tuple[bool, bool, int]:
     match = FENCE.match(line)
     if not match:
         return False, False, 0
@@ -199,10 +192,10 @@ def _is_fence_closer(line: str, min_ticks: int) -> bool:
     return headings.closes_fence(FENCE.match(line), "`" * min_ticks, blank=" \t")
 
 
-def extract_fences(text: str, *, start_line: int = 1) -> List[Fence]:
+def extract_fences(text: str, *, start_line: int = 1) -> list[Fence]:
     """Column-aware fence walk. An indented opener is recorded, not repaired."""
     lines = split_lines(text)
-    fences: List[Fence] = []
+    fences: list[Fence] = []
     i = 0
     while i < len(lines):
         is_open, indented, ticks = _is_fence_opener(lines[i])
@@ -211,7 +204,7 @@ def extract_fences(text: str, *, start_line: int = 1) -> List[Fence]:
             continue
         opener_line = start_line + i
         i += 1
-        body_lines: List[str] = []
+        body_lines: list[str] = []
         closed = False
         while i < len(lines):
             if _is_fence_closer(lines[i], ticks):
@@ -226,15 +219,15 @@ def extract_fences(text: str, *, start_line: int = 1) -> List[Fence]:
     return fences
 
 
-def parse_claims(section_body: str, *, start_line: int = 1) -> List[Claim]:
+def parse_claims(section_body: str, *, start_line: int = 1) -> list[Claim]:
     """Parse ``**CN.**`` labels and the fence that must follow each one."""
     lines = split_lines(section_body)
-    labels: List[Tuple[int, "re.Match[str]"]] = []
+    labels: list[tuple[int, re.Match[str]]] = []
     for i, line in enumerate(lines):
         match = CLAIM_LABEL.match(line)
         if match:
             labels.append((i, match))
-    claims: List[Claim] = []
+    claims: list[Claim] = []
     for n, (idx, match) in enumerate(labels):
         end = labels[n + 1][0] if n + 1 < len(labels) else len(lines)
         block = "\n".join(lines[idx + 1 : end])

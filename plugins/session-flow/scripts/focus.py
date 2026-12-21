@@ -330,7 +330,7 @@ def cmd_print(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
-def goal_change(prompt: str) -> str | None | bool:
+def goal_change(prompt: str) -> str | bool | None:
     """The Goal text a typed prompt sets, None when it clears the goal, False when it is no
     `/goal <argument>` directive."""
     match = GOAL_DIRECTIVE.match(prompt)

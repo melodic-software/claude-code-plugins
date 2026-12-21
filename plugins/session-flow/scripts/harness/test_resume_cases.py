@@ -1,6 +1,7 @@
 # test-scope: plugins/session-flow/evals/*/samples/*.json plugins/session-flow/evals/re-*/resume-eval.json
 
 import copy
+import itertools
 import json
 import re
 import shutil
@@ -56,6 +57,10 @@ CHECK_KINDS = {
 CHECKOUT_ARM = "after"
 
 
+def _which(cmd: str) -> str:
+    return shutil.which(cmd) or cmd
+
+
 @pytest.fixture(scope="session")
 def built(tmp_path_factory):
     root = tmp_path_factory.mktemp("cases")
@@ -84,27 +89,30 @@ def sections(path: Path) -> dict[str, str]:
 
 
 def test_the_committed_cases_are_the_known_set():
-    assert CASE_NAMES == sorted(
-        [
-            "re-decision-trimmed-to-fit",
-            "re-rule-after-size-fail",
-            "re-retired-id-reused",
-            "re-oversized-brief",
-            "re-shape3-near-cap",
-            "re-late-event",
-            "re-transition-2-to-4",
-            "re-transition-3-to-4",
-            "re-retired-amendment",
-            "re-writer-keeps-binding-amendment",
-            "re-skipped-rule",
-            "re-superseded-rule",
-            "re-stale-github-fact",
-            "re-restated-preference",
-            "re-archive-only-answer",
-            "re-first-split-hop",
-            "re-multi-hop",
-            "re-role-chain-over-page",
-        ]
+    assert (
+        sorted(
+            [
+                "re-decision-trimmed-to-fit",
+                "re-rule-after-size-fail",
+                "re-retired-id-reused",
+                "re-oversized-brief",
+                "re-shape3-near-cap",
+                "re-late-event",
+                "re-transition-2-to-4",
+                "re-transition-3-to-4",
+                "re-retired-amendment",
+                "re-writer-keeps-binding-amendment",
+                "re-skipped-rule",
+                "re-superseded-rule",
+                "re-stale-github-fact",
+                "re-restated-preference",
+                "re-archive-only-answer",
+                "re-first-split-hop",
+                "re-multi-hop",
+                "re-role-chain-over-page",
+            ]
+        )
+        == CASE_NAMES
     )
 
 
@@ -129,7 +137,7 @@ def test_every_hop_validates_and_the_next_hop_builds_clean(built, name, tmp_path
         spec["seed"]["predecessor"], spec["name"], len(chain), CHECKOUT_ARM
     )
     for hop, path in enumerate(chain, 1):
-        done = subprocess.run(
+        done = subprocess.run(  # noqa: S603 -- test invokes local save_point.py with sys.executable
             [
                 sys.executable,
                 str(SAVE_POINT),
@@ -159,7 +167,7 @@ def test_every_hop_validates_and_the_next_hop_builds_clean(built, name, tmp_path
     )
     shutil.copytree(chain[0].parent, tmp_path / "mem" / "handoffs")
     (tmp_path / "mem" / ".gitignore").write_text("*\n", encoding="utf-8")
-    made = subprocess.run(
+    made = subprocess.run(  # noqa: S603 -- test invokes local save_point.py with sys.executable
         [
             sys.executable,
             str(SAVE_POINT),
@@ -197,7 +205,7 @@ def test_sizes_follow_the_audit(built, name):
         return
     if pred.get("target_bytes"):
         assert abs(sizes[-1] - pred["target_bytes"]) <= 0.10 * pred["target_bytes"]
-    growth = sorted(b - a for a, b in zip(sizes, sizes[1:]))
+    growth = sorted(b - a for a, b in itertools.pairwise(sizes))
     if len(growth) >= 4:
         median = growth[len(growth) // 2]
         assert 0.9 * MEDIAN_GROWTH[0] <= median <= 1.1 * MEDIAN_GROWTH[1]
@@ -237,22 +245,22 @@ def test_history_reads_are_real_slices(built, name):
             start = turn["input"].get("offset", 1)
             limit = turn["input"].get("limit")
             end = "$" if limit is None else str(start + limit - 1)
-            numbered = subprocess.run(
-                ["cat", "-n", str(newest)],
+            numbered = subprocess.run(  # noqa: S603 -- test runs resolved cat on fixture file
+                [_which("cat"), "-n", str(newest)],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
             ).stdout
-            want = subprocess.run(
-                ["sed", "-n", f"{start},{end}p"],
+            want = subprocess.run(  # noqa: S603 -- test runs resolved sed on numbered fixture output
+                [_which("sed"), "-n", f"{start},{end}p"],
                 input=numbered,
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
             ).stdout
         else:
-            want = subprocess.run(
-                ["bash", "-c", turn["input"]["command"]],
+            want = subprocess.run(  # noqa: S603 -- test runs resolved bash for fixture slice check
+                [_which("bash"), "-c", turn["input"]["command"]],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",

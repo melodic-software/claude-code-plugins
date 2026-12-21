@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from typing import List, Optional
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -102,7 +101,7 @@ def check_digest(path: str, source: str, failures: Failures) -> int:
     return exercised
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     args = parse_gate_args(
         PROG, "Gate Prompt-snippets fence payloads against the source.", argv
     )

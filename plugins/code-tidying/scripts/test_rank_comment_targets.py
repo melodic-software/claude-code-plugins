@@ -24,6 +24,7 @@ os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 del _leaked_git_var
 
 SCRIPT = Path(__file__).with_name("rank-comment-targets.py")
+GIT = shutil.which("git") or "git"
 
 
 def load_script():
@@ -58,8 +59,8 @@ def git(repo: Path, *args: str, env: dict | None = None) -> str:
     )
     if env:
         e.update(env)
-    return subprocess.run(
-        ["git", "-C", str(repo), *args],
+    return subprocess.run(  # noqa: S603
+        [GIT, "-C", str(repo), *args],
         capture_output=True,
         text=True,
         check=True,
@@ -146,7 +147,7 @@ class Ranking(unittest.TestCase):
     def run_rank(
         self, *args: str, cwd: Path | None = None
     ) -> subprocess.CompletedProcess:
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603
             [sys.executable, str(SCRIPT), "--json", "--drift-top", "2", *args],
             capture_output=True,
             text=True,
@@ -239,8 +240,8 @@ class Ranking(unittest.TestCase):
 
     def test_shallow_clone_degrades_with_notice(self):
         shallow = self.tmp / "shallow"
-        subprocess.run(
-            ["git", "clone", "-q", "--depth", "1", f"file://{self.repo}", str(shallow)],
+        subprocess.run(  # noqa: S603
+            [GIT, "clone", "-q", "--depth", "1", f"file://{self.repo}", str(shallow)],
             check=True,
             capture_output=True,
             env={
@@ -257,7 +258,7 @@ class Ranking(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr)
         rep = json.loads(p.stdout)
         self.assertTrue(rep["shallow_clone"])
-        text = subprocess.run(
+        text = subprocess.run(  # noqa: S603
             [sys.executable, str(SCRIPT), "--drift-top", "0"],
             capture_output=True,
             text=True,
@@ -290,7 +291,7 @@ class Ranking(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("scc"), "scc not installed")
     def test_defaults_to_scc_layer_when_scc_is_installed(self):
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603
             [
                 sys.executable,
                 str(SCRIPT),
@@ -344,7 +345,7 @@ class Ranking(unittest.TestCase):
         )
         env = dict(os.environ)
         env["PYTHONPATH"] = str(blocked) + os.pathsep + env.get("PYTHONPATH", "")
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603
             [sys.executable, str(SCRIPT)],
             capture_output=True,
             text=True,

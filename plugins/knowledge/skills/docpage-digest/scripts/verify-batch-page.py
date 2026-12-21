@@ -140,7 +140,7 @@ def read_pin(slice_dir: Path, started_at: float):
         return "missing", 0.0, set()
     if pinned_at < started_at:
         return "before-run", pinned_at, hashes
-    check = subprocess.run(
+    check = subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
         [
             sys.executable,
             "-I",
@@ -217,7 +217,7 @@ def failed_gates(slice_dir: Path) -> list:
     for gate, args in gate_commands(slice_dir).items():
         try:
             passed = (
-                subprocess.run(
+                subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
                     [sys.executable, "-I", "-B", str(SCRIPTS / f"{gate}.py"), *args],
                     capture_output=True,
                     check=False,

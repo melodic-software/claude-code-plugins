@@ -1,4 +1,4 @@
-// test-scope: plugins/source-control/skills/babysit-prs/scripts/*.py plugins/source-control/lib/yaml-subset.awk plugins/source-control/lib/parse-concern-value.sh
+// test-scope: docs/conventions/pr-pipeline/pr-pipeline.schema.json plugins/source-control/skills/babysit-prs/scripts/*.py plugins/source-control/lib/yaml-subset.awk plugins/source-control/lib/parse-concern-value.sh
 // test-scope: lib/merge-readiness.sh lib/parse-concern-value.sh .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/select-tests/action.yml .github/capabilities/pr-checks/read-queue-rules.ts scripts/ci-hold-merge-group.sh plugins/source-control/.claude-plugin/plugin.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -13,8 +13,59 @@ import { HOLD_SWITCHES } from "./merge-holds.mjs";
 
 const ROOT = REPO_ROOT;
 const MODULE = fileURLToPath(new URL("./merge-holds.mjs", import.meta.url));
+const SCHEMA_PATH = join(ROOT, "docs/conventions/pr-pipeline/pr-pipeline.schema.json");
+const MERGE_READINESS_PATH = join(ROOT, "lib/merge-readiness.sh");
 const POLICY_DIR = join(ROOT, "plugins/source-control/skills/babysit-prs/scripts");
 const UNREADABLE = "merge:\n  rung: [C2\n";
+
+const NON_HOLD_SWITCH_BOOLEANS = new Set(["merge.report-only", "merge.require-verifier-verdict"]);
+
+function collectSchemaBooleans(props, prefix, defaults) {
+  for (const [name, entry] of Object.entries(props)) {
+    if (!entry || typeof entry !== "object") {
+      continue;
+    }
+    const key = `${prefix}.${name}`;
+    if (entry.type === "boolean") {
+      if (entry.deprecated || NON_HOLD_SWITCH_BOOLEANS.has(key)) {
+        continue;
+      }
+      assert.equal(typeof entry.default, "boolean", `pr-pipeline.schema.json ${key} must declare a boolean default`);
+      defaults[key] = entry.default;
+    } else if (entry.type === "object" && entry.properties && typeof entry.properties === "object") {
+      collectSchemaBooleans(entry.properties, key, defaults);
+    }
+  }
+}
+
+function schemaHoldSwitchDefaults(schema) {
+  const mergeProps = schema?.$defs?.merge?.properties;
+  assert.ok(mergeProps && typeof mergeProps === "object", "pr-pipeline.schema.json must define $defs.merge.properties");
+  const defaults = {};
+  collectSchemaBooleans(mergeProps, "merge", defaults);
+  assert.ok(Object.keys(defaults).length > 0, "pr-pipeline.schema.json must define at least one merge.* hold switch");
+  return defaults;
+}
+
+const byName = (a, b) => a.localeCompare(b);
+
+function assertHoldSwitchParity(schemaDefaults, jsTable, pyTable, shVerifyApprovalLiftDefault) {
+  const schemaKeys = Object.keys(schemaDefaults).sort(byName);
+  assert.deepEqual(Object.keys(jsTable).sort(byName), schemaKeys, "HOLD_SWITCHES keys must match pr-pipeline.schema.json");
+  assert.deepEqual(Object.keys(pyTable).sort(byName), schemaKeys, "babysit_merge_policy.py HOLD_SWITCHES keys must match pr-pipeline.schema.json");
+  for (const [key, schemaDefault] of Object.entries(schemaDefaults)) {
+    assert.equal(jsTable[key], schemaDefault, `merge-holds.mjs HOLD_SWITCHES[${key}] differs from pr-pipeline.schema.json default`);
+    assert.equal(pyTable[key], schemaDefault, `babysit_merge_policy.py HOLD_SWITCHES[${key}] differs from pr-pipeline.schema.json default`);
+  }
+  assert.equal(
+    shVerifyApprovalLiftDefault,
+    schemaDefaults["merge.verify-approval-lift"],
+    "lib/merge-readiness.sh MG_VERIFY_APPROVAL_LIFT_DEFAULT differs from pr-pipeline.schema.json default for merge.verify-approval-lift",
+  );
+}
+
+const LIVE_SCHEMA = JSON.parse(readFileSync(SCHEMA_PATH, "utf8"));
+const SCHEMA_DEFAULTS = schemaHoldSwitchDefaults(LIVE_SCHEMA);
 
 const CASES = {
   true: "true",
@@ -41,17 +92,9 @@ const on = {
   'quoted "FALSE"': false,
 };
 const fallback = (value) => ({ absent: value, "a non-boolean string": value, 'quoted "tRuE"': value, "an unreadable file": value });
-const EXPECTED = {
-  "merge.untrusted-removal-bot-hold": { ...on, ...fallback(true) },
-  "merge.pin-hold": { ...on, ...fallback(false) },
-  "merge.verify-approval-lift": { ...on, ...fallback(false) },
-  "merge.diff-check.path-holds": { ...on, ...fallback(false) },
-  "merge.diff-check.high-path-floor": { ...on, ...fallback(false) },
-  "merge.lane-source-hold": { ...on, ...fallback(true) },
-  "merge.escalation-freeze-on-comment": { ...on, ...fallback(false) },
-  "merge.escalation-trusted-push": { ...on, ...fallback(false) },
-  "merge.vouch-provenance-hold": { ...on, ...fallback(false) },
-};
+const EXPECTED = Object.fromEntries(
+  Object.entries(SCHEMA_DEFAULTS).map(([key, defaultValue]) => [key, { ...on, ...fallback(defaultValue) }]),
+);
 
 function configText(key, value) {
   if (value === UNREADABLE) {
@@ -106,11 +149,17 @@ function pythonAnswers(texts) {
   return JSON.parse(run("python3", ["-c", PYTHON, POLICY_DIR, JSON.stringify(texts), JSON.stringify(PYTHON_FIELDS)]));
 }
 
-const SHELL = `. "$1" && jq -rn --arg c "$2" "$MG_SWITCH_JQ"' {c: $c} | switch("verify-approval-lift"; false)'`;
-const shellAnswer = (text) => JSON.parse(run("bash", ["-c", SHELL, "bash", join(ROOT, "lib/merge-readiness.sh"), text]).trim());
+const SHELL_DEFAULT = `. "$1" && printf '%s' "$MG_VERIFY_APPROVAL_LIFT_DEFAULT"`;
+const shellVerifyApprovalLiftDefault = () => JSON.parse(run("bash", ["-c", SHELL_DEFAULT, "bash", MERGE_READINESS_PATH]).trim());
+const SHELL = `. "$1" && jq -rn --arg c "$2" --argjson lift_default "$MG_VERIFY_APPROVAL_LIFT_DEFAULT" "$MG_SWITCH_JQ"' {c: $c} | switch("verify-approval-lift"; $lift_default)'`;
+const shellAnswer = (text) => JSON.parse(run("bash", ["-c", SHELL, "bash", MERGE_READINESS_PATH, text]).trim());
 
-test("the expected table names every merge.* hold switch merge-holds.mjs decides", () => {
-  assert.deepEqual(Object.keys(EXPECTED).sort(), Object.keys(HOLD_SWITCHES).sort());
+test("pr-pipeline.schema.json defaults match merge-holds.mjs, babysit_merge_policy_types.py, and lib/merge-readiness.sh", () => {
+  const python = pythonAnswers([]);
+  const shDefault = shellVerifyApprovalLiftDefault();
+  assertHoldSwitchParity(SCHEMA_DEFAULTS, HOLD_SWITCHES, python.table, shDefault);
+  const shSource = readFileSync(MERGE_READINESS_PATH, "utf8");
+  assert.match(shSource, /switch\("verify-approval-lift"; \$lift_default\)/, "lib/merge-readiness.sh must read verify-approval-lift default from MG_VERIFY_APPROVAL_LIFT_DEFAULT");
 });
 
 test("every gate reads each hold switch the same way for true, false, absent, a non-boolean string and an unreadable file", () => {

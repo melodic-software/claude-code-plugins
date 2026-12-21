@@ -15,6 +15,7 @@ the gray modes every measure reads.
 """
 
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -34,9 +35,12 @@ TOOLS = ["ffmpeg", "ffprobe", "ffmpeg-version"]
 
 def _ffprobe(video, entries):
     """ffprobe's csv output of one -show_entries selection over the first video stream."""
-    return subprocess.run(
+    ffprobe = shutil.which("ffprobe")
+    if ffprobe is None:
+        sys.exit("decode: ffprobe not found on PATH")
+    return subprocess.run(  # noqa: S603  # resolved ffprobe binary with fixed flags
         [
-            "ffprobe",
+            ffprobe,
             "-v",
             "error",
             "-select_streams",
@@ -75,7 +79,7 @@ def frames(film, fps):
         return
     film = Path(film)
     if workdir.src(film).is_dir():
-        with open(workdir.index(film), encoding="utf-8") as fh:
+        with workdir.index(film).open(encoding="utf-8") as fh:
             drawings = json.load(fh)["drawings"]
         for k, t, *_ in drawings:
             yield (
@@ -89,9 +93,12 @@ def frames(film, fps):
             yield cv2.cvtColor(cv2.imread(str(f)), cv2.COLOR_BGR2RGB), i / fps
     else:
         w, h, pts = probe(film)
-        p = subprocess.Popen(
+        ffmpeg = shutil.which("ffmpeg")
+        if ffmpeg is None:
+            sys.exit("decode: ffmpeg not found on PATH")
+        p = subprocess.Popen(  # noqa: S603  # resolved ffmpeg binary with fixed rawvideo flags
             [
-                "ffmpeg",
+                ffmpeg,
                 "-v",
                 "error",
                 "-i",

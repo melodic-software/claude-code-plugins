@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -27,12 +28,13 @@ os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 def init_branded_repo(
     root: Path, yaml_body: str, assets: dict[str, bytes] | None = None
 ) -> Path:
+    git = shutil.which("git") or "git"
     root.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["git", "-C", str(root), "init", "-q", "-b", "main"], check=True)
-    subprocess.run(
-        ["git", "-C", str(root), "config", "user.email", "test@example.com"], check=True
+    subprocess.run([git, "-C", str(root), "init", "-q", "-b", "main"], check=True)  # noqa: S603
+    subprocess.run(  # noqa: S603
+        [git, "-C", str(root), "config", "user.email", "test@example.com"], check=True
     )
-    subprocess.run(["git", "-C", str(root), "config", "user.name", "Test"], check=True)
+    subprocess.run([git, "-C", str(root), "config", "user.name", "Test"], check=True)  # noqa: S603
     conv = root / "docs" / "conventions"
     conv.mkdir(parents=True, exist_ok=True)
     (conv / "rendered-views.yaml").write_text(yaml_body, encoding="utf-8")
@@ -40,10 +42,10 @@ def init_branded_repo(
         dst = root / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_bytes(content)
-    subprocess.run(["git", "-C", str(root), "add", "."], check=True)
-    subprocess.run(
+    subprocess.run([git, "-C", str(root), "add", "."], check=True)  # noqa: S603
+    subprocess.run(  # noqa: S603
         [
-            "git",
+            git,
             "-C",
             str(root),
             "-c",

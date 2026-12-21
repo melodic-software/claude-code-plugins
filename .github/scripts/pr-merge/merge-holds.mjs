@@ -508,22 +508,20 @@ export const REVIEW_FLOOR = Object.freeze(HOLD_PATH_CLASSES.filter(([, kind]) =>
 
 export const pathHold = (files, holdPaths, on = true) => pathHoldKind(files, holdPaths, on)?.reason ?? null;
 
-/**
- * Every pr-pipeline.yaml merge.* hold switch, with the value it takes when it
- * is absent, unreadable or neither true nor false. babysit_merge_policy.py and
- * merge-readiness.sh mirror this; hold-switches.test.mjs holds them to it.
- */
+/** Hold-switch defaults generated from docs/conventions/pr-pipeline/pr-pipeline.schema.json by scripts/sync-hold-floor.py. */
+// #region hold-switches HOLD_SWITCHES
 export const HOLD_SWITCHES = Object.freeze({
-  "merge.untrusted-removal-bot-hold": true,
-  "merge.pin-hold": false,
-  "merge.verify-approval-lift": false,
-  "merge.diff-check.path-holds": false,
   "merge.diff-check.high-path-floor": false,
-  "merge.lane-source-hold": true,
+  "merge.diff-check.path-holds": false,
   "merge.escalation-freeze-on-comment": false,
   "merge.escalation-trusted-push": false,
+  "merge.lane-source-hold": true,
+  "merge.pin-hold": false,
+  "merge.untrusted-removal-bot-hold": true,
+  "merge.verify-approval-lift": false,
   "merge.vouch-provenance-hold": false,
 });
+// #endregion hold-switches HOLD_SWITCHES
 
 const YAML_TRUE = new Set(["true", "True", "TRUE"]);
 const YAML_FALSE = new Set(["false", "False", "FALSE"]);

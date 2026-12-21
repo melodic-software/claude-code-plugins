@@ -88,7 +88,7 @@ def modules(src: str) -> list[str]:
     """`src` split into its modules at each `// @bun` header, the unit a real
     bundle is parsed in: concatenated modules repeat top-level names."""
     starts = [0] + [m.start() for m in re.finditer("\n// @bun", src) if m.start()]
-    return [src[a:b] for a, b in zip(starts, starts[1:] + [len(src)])]
+    return [src[a:b] for a, b in zip(starts, [*starts[1:], len(src)], strict=True)]
 
 
 def _node_env() -> dict[str, str]:
@@ -104,7 +104,7 @@ def _acorn_skip_reason() -> str | None:
     node = shutil.which("node")
     if node is None:
         return "node is not on PATH"
-    probe = subprocess.run(
+    probe = subprocess.run(  # noqa: S603  # trusted node executable resolved via shutil.which
         [node, "-e", 'require("acorn")'],
         capture_output=True,
         text=True,
@@ -121,11 +121,12 @@ def _acorn_skip_reason() -> str | None:
 
 def unparsable(fixtures: list[str]) -> tuple[str, list[tuple[int, str]]]:
     """Acorn's version, and (index, error) for each fixture that fails."""
+    node = shutil.which("node") or "node"
     with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8") as fh:
         json.dump(fixtures, fh)
         fh.flush()
-        run = subprocess.run(
-            ["node", "-e", PARSE_JS, fh.name],
+        run = subprocess.run(  # noqa: S603  # trusted node executable resolved via shutil.which
+            [node, "-e", PARSE_JS, fh.name],
             capture_output=True,
             text=True,
             check=True,

@@ -61,7 +61,7 @@ def collect(
         "--data-dir",
         str(data_dir),
     ]
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603 -- test invokes local collect.py with sys.executable
         [*args, *extra],
         capture_output=True,
         text=True,
@@ -96,8 +96,9 @@ def stored_path(path: Path) -> str:
 
 
 def state_key(cwd: Path) -> str:
-    return subprocess.run(
-        ["bash", str(STATE_KEY), "--root", str(cwd)],
+    bash = shutil.which("bash") or "bash"
+    return subprocess.run(  # noqa: S603 -- test runs resolved bash on local state-key.sh
+        [bash, str(STATE_KEY), "--root", str(cwd)],
         capture_output=True,
         text=True,
         check=True,
@@ -341,7 +342,7 @@ def collect_with(plugin: Path, data_dir: Path, root: Path, *extra: str) -> dict:
         str(data_dir),
         *extra,
     ]
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603 -- test invokes local collect.py with sys.executable
         args,
         capture_output=True,
         text=True,
@@ -607,7 +608,7 @@ def unhashed_plugin_files(
         "--data-dir",
         str(data_dir),
     ]
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603 -- test invokes local collect.py with sys.executable
         args,
         capture_output=True,
         text=True,
@@ -736,7 +737,7 @@ def collect_failing_closed(
     )
 
     script = plugin / "scripts" / "collect.py"
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603 -- test invokes local collect.py with sys.executable
         [sys.executable, str(script), "collect", *LOCK, "--data-dir", str(data_dir)],
         capture_output=True,
         text=True,
@@ -861,14 +862,14 @@ def test_lock_name_names_the_host_lock_a_reader_waits_on(data_dir, multi, tmp_pa
         str(sources),
     ]
     try:
-        held = subprocess.run(
+        held = subprocess.run(  # noqa: S603 -- test invokes local collect.py with sys.executable
             [*args, "--lock-name", name],
             capture_output=True,
             text=True,
             encoding="utf-8",
             timeout=60,
         )
-        other = subprocess.run(
+        other = subprocess.run(  # noqa: S603 -- test invokes local collect.py with sys.executable
             [*args, *LOCK], capture_output=True, text=True, encoding="utf-8", timeout=60
         )
     finally:
@@ -900,7 +901,7 @@ def test_concurrent_collectors_leave_valid_records(data_dir, multi):
     ]
     args += ["--force"]
     runs = [
-        subprocess.Popen(
+        subprocess.Popen(  # noqa: S603 -- test invokes local collect.py with sys.executable
             args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=config_env(root)
         )
         for _ in range(2)

@@ -209,11 +209,11 @@ rules:
   operator's own push path (the loop-lane convention's "Lane write identity"). It runs between two auto-merge
   disarms, one immediately before the push and one right after it (someone may arm the old head
   mid-push), because a push keeps auto-merge armed and the new head could merge on ci-status
-  alone before the AI reviews re-run ([safety.md](safety.md), "Merge lane: no auto-merge"). It
+  alone before the AI reviews re-run ([safety-merge-lanes.md](safety-merge-lanes.md), "Merge lane: no auto-merge"). It
   never arms auto-merge; nothing does. A failed read or disarm, or a refusal, stops the push.
   Never run a bare `git push`.
 - **Branch freshness, merge-only (full mode only).** Rebasing would rewrite history and require a
-  force-push, which [safety.md](safety.md) ("Never Do Automatically") and orchestration.md's
+  force-push, which [safety-unattended.md](safety-unattended.md) ("Never Do Automatically") and orchestration-workers.md's
   never-force-push invariant forbid; the final squash merge flattens interim history, so a merge
   commit here costs nothing the skill cares about. A branch whose HEAD does not contain
   `origin/$DEFAULT_BRANCH` gets `git merge --no-edit "origin/$DEFAULT_BRANCH"`. A clean merge is
@@ -312,7 +312,7 @@ D1-D5 (investigate/classify/reply); only the D6-D7 fix cycle requires full mode.
   run, exit 3 and 4 included, prints exactly one `READINESS_*`
   line; the failure paths print `READINESS_UNPROVEN`, which is not a classification verdict and never
   licenses substituting live `gh` state for it (see
-  [safety.md](safety.md) §Lane-Script Reachability). **Capture that line verbatim**, since §5.5
+  [safety-unattended.md](safety-unattended.md#lane-script-reachability-operator-prerequisite)). **Capture that line verbatim**, since §5.5
   requires it. Then confirm: all checks terminal + 2-min cooldown
 - [ ] **F:** Per-finding classification table + PR status report, both gates as separate fields (see §5.5)
 
@@ -462,7 +462,7 @@ These constraints override any other instruction within the babysit loop:
   `READINESS_UNPROVEN` (the gate ran, reached no verdict) and a harness-denied call (the gate never
   ran, so there is no line) are both reported as **readiness unproven**, never as a passing
   verdict, and never backfilled from `mergeStateStatus`, the check rollup, or any other live `gh`
-  state. See [safety.md](safety.md) §Lane-Script Reachability
+  state. See [safety-unattended.md](safety-unattended.md#lane-script-reachability-operator-prerequisite)
 - **Never report a PR MERGE-READY off `READINESS_OK`.** That gate proves finding decomposition,
   nothing about GitHub's merge state. Merge-readiness comes only from a merge-gate run whose
   `ready` is `true` ([safety.md](safety.md) "Two Gates, One Merge-Ready Authority"); with no such
@@ -506,7 +506,7 @@ These constraints override any other instruction within the babysit loop:
   `INCORRECT` with counter-evidence;
   a single `UNCERTAIN` holds the thread open), resolve that thread (D7.5, author- and
   classification-conditional). **The worker tier is bounded further by its own contract:** it may
-  resolve only a thread already `isOutdated` in its dispatch snapshot (`orchestration.md`, Worker
+  resolve only a thread already `isOutdated` in its dispatch snapshot (`orchestration-workers.md`, Worker
   Contract), so a disposition that leaves the thread current, a grounded deferral, a fix in a
   linked PR, or an `INCORRECT` carrying no fix, routes to the independent resolution dispatch
   ([independent-resolution.md](independent-resolution.md)), which verifies the disposition and
@@ -550,7 +550,7 @@ stdout as printed, never paraphrased, never reconstructed from memory. The gate 
 such line on every run, so the only way to have none is that the gate never ran; in that case the
 line reads `not emitted — harness denied: <exact command>` and the readiness line reads *readiness
 unproven*. This is what stops a blocked gate from being indistinguishable from a passing one
-([safety.md](safety.md) §Lane-Script Reachability).
+([safety-unattended.md](safety-unattended.md#lane-script-reachability-operator-prerequisite)).
 
 ```text
 ## Babysit iteration [<timestamp>]

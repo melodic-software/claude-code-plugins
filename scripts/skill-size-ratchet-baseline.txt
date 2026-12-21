@@ -69,7 +69,6 @@ router plugins/review/skills/code-review/SKILL.md 7494
 router plugins/review/skills/council/SKILL.md 6282
 router plugins/review/skills/explain-change/SKILL.md 5319
 router plugins/review/skills/fanout/SKILL.md 7385
-router plugins/review/skills/quality-gate/SKILL.md 6529
 router plugins/review/skills/security-review/SKILL.md 9491
 router plugins/session-flow/skills/find-handoff/SKILL.md 6737
 router plugins/session-flow/skills/handoff/SKILL.md 8036
@@ -98,15 +97,11 @@ spoke plugins/harness-config/skills/audit-instructions/reference/conflict-criter
 spoke plugins/harness-ops/skills/audit-performance/reference/known-performance-issues.md 21508
 spoke plugins/harness-ops/skills/inventory/reference/extraction.md 25732
 spoke plugins/harness-ops/skills/plugins/context/sync.md 31334
-spoke plugins/performance/reference/techniques.md 24037
 spoke plugins/planning/skills/interview/context/loop.md 32476
 spoke plugins/planning/skills/interview/context/surface.md 32958
 spoke plugins/session-flow/reference/observer.md 25474
 spoke plugins/session-flow/reference/save-point.md 26839
 spoke plugins/session-flow/reference/structure.md 28249
-spoke plugins/source-control/reference/config-resolution.md 26665
-spoke plugins/source-control/skills/babysit-prs/reference/orchestration.md 30763
-spoke plugins/source-control/skills/babysit-prs/reference/safety.md 46577
 spoke plugins/source-control/skills/pull-request/reference/create.md 30613
 spoke plugins/source-control/skills/pull-request/reference/monitor.md 32468
 spoke plugins/source-control/skills/pull-request/reference/ready-for-review.md 21052
