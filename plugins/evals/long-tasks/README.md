@@ -30,7 +30,7 @@ scaffold's test files laid back over the agent's, so editing a test never passes
 
 ```bash
 python3 plugins/evals/long-tasks/run_arm.py \
-  --arm plugins/evals/long-tasks/arms/opus-5-5-medium.json \
+  --arm plugins/evals/long-tasks/arms/opus-5-6-medium.json \
   --reps 3 --out .work/long-tasks/<stamp>
 ```
 
@@ -43,7 +43,7 @@ tasks, `--concurrency N` runs N at once (above 2, shared rate limits inflate `la
 An arm file:
 
 ```json
-{"name": "opus-5-5-medium", "model": "claude-opus-5-5", "effort": "medium",
+{"name": "opus-5-6-medium", "model": "claude-opus-5-6", "effort": "medium",
  "setting_sources": "project", "strict_mcp_config": true,
  "settings": {},
  "append_system_prompt_file": null, "agents_md_append": null, "env": {}}
@@ -156,7 +156,7 @@ sum and `lead_wait_share` is `lead_wait_ms` over the run's wall time. Message fi
 
 ```bash
 python3 plugins/evals/long-tasks/compare.py \
-  .work/long-tasks/<stamp>/opus-5-5-medium .work/long-tasks/<stamp>/opus-5-5-high \
+  .work/long-tasks/<stamp>/opus-5-6-medium .work/long-tasks/<stamp>/opus-5-6-high \
   --min-effect output_tokens=0.15
 ```
 

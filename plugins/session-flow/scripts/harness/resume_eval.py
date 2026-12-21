@@ -44,8 +44,10 @@ from harness_telemetry import (  # noqa: E402
     cli_version_from_events,
     effort_cli_args,
     effort_mismatch_warnings,
+    judge_model_mismatch_warnings,
     model_mismatch_warnings,
     probe_claude_version,
+    reader_model_mismatch_warnings,
     resolve_effort,
     validate_effort,
     with_effort_command,
@@ -2676,6 +2678,8 @@ def run_once(spec: RunSpec) -> list[dict]:
                 "reader": reader,
                 "index": index,
                 "model": cfg.model,
+                "judge_model": cfg.judge_model,
+                "reader_model": cfg.codex_model if reader == "codex" else cfg.model,
                 "effort": resolved_effort,
                 "cli_version": writer_cli_version
                 or cfg.cli_version
@@ -3623,6 +3627,8 @@ def _check_report_efforts_and_models(
     for warning in (
         *effort_mismatch_warnings(file_rows),
         *model_mismatch_warnings(file_rows),
+        *judge_model_mismatch_warnings(file_rows),
+        *reader_model_mismatch_warnings(file_rows),
     ):
         lines.say(warning)
 

@@ -244,15 +244,15 @@ it), and fails when it answers with no findings or lists only unrelated nits. Ea
    itself on the `confirmed-by:` line (until then the case's scaffold refuses to run). Replace the
    starter regex in `graders/caught.md` with a `type: llm` grader naming the reverted problem, add
    `samples/caught.json`, and update `prompt.md`'s `description`, `expected_outcome`, and `runs: 3`.
-3. Run the cases on the code-review lane's model and effort (`claude-opus-5-5`,
+3. Run the cases on the code-review lane's model and effort (`claude-opus-5-6`,
    `CLAUDE_CODE_EFFORT_LEVEL=high`, 3 runs per arm), locally or by dispatching
    `.github/workflows/pr-run-plugin-evals.yml` with `target=plugins/review`, `case=revert-*`,
-   `runs=3`, `model=claude-opus-5-5`, and `effort=high`, then report caught or missed per case and
+   `runs=3`, `model=claude-opus-5-6`, and `effort=high`, then report caught or missed per case and
    the total:
 
    ```bash
    bash plugins/review/evals/revert-cases.sh materialize
-   CLAUDE_CODE_EFFORT_LEVEL=high claude plugin eval plugins/review --case 'revert-*' --model claude-opus-5-5 --judge-model claude-opus-5-5 --scaffold --runs 3 --keep-temp --json result.json --max-cost-usd <usd>
+   CLAUDE_CODE_EFFORT_LEVEL=high claude plugin eval plugins/review --case 'revert-*' --model claude-opus-5-6 --judge-model claude-opus-5-6 --scaffold --runs 3 --keep-temp --json result.json --max-cost-usd <usd>
    bash plugins/review/evals/revert-cases.sh report result.json
    ```
 

@@ -425,8 +425,9 @@ def test_run_once_records_model_in_graded_row(
         root=tmp_path / "root",
         tmpdir=str(tmp_path / "t"),
         copies={},
-        codex_model="",
+        codex_model="gpt-5-codex",
         model="claude-sonnet-5-6",
+        judge_model="claude-opus-5-6",
     )
     case_doc: dict[str, Any] = {
         "name": "re-model",
@@ -446,17 +447,33 @@ def test_run_once_records_model_in_graded_row(
     def fake_grade(*_a: Any, **_kw: Any) -> dict[str, bool]:
         return {"p1": True}
 
+    def fake_reader_workspace(*_a: Any, **_kw: Any) -> dict[str, Any]:
+        return {**seed_result, "rebase": lambda path: path}
+
     monkeypatch.setattr(resume_eval, "seed_run", fake_seed)
     monkeypatch.setattr(resume_eval, "write_stage", fake_write)
     monkeypatch.setattr(resume_eval, "read_stage", fake_read)
     monkeypatch.setattr(resume_eval, "grade_run", fake_grade)
+    monkeypatch.setattr(resume_eval, "_reader_workspace", fake_reader_workspace)
     rows = resume_eval.run_once(
         resume_eval.RunSpec(
-            case_doc, "before", ["claude-code"], 0, tmp_path, cfg, tmp_path / "out"
+            case_doc,
+            "before",
+            ["claude-code", "codex"],
+            0,
+            tmp_path,
+            cfg,
+            tmp_path / "out",
         )
     )
-    assert len(rows) == 1
-    assert rows[0]["model"] == "claude-sonnet-5-6"
+    assert len(rows) == 2
+    by_reader = {row["reader"]: row for row in rows}
+    assert by_reader["claude-code"]["model"] == "claude-sonnet-5-6"
+    assert by_reader["claude-code"]["judge_model"] == "claude-opus-5-6"
+    assert by_reader["claude-code"]["reader_model"] == "claude-sonnet-5-6"
+    assert by_reader["codex"]["model"] == "claude-sonnet-5-6"
+    assert by_reader["codex"]["judge_model"] == "claude-opus-5-6"
+    assert by_reader["codex"]["reader_model"] == "gpt-5-codex"
 
 
 def test_report_warns_on_mixed_models(
@@ -580,6 +597,227 @@ def test_report_warns_on_mixed_models(
     out = capsys.readouterr().out
     assert code == 0
     assert "model mismatch" not in out
+
+
+def _make_model_report_row(
+    *,
+    judge_model: str = "claude-opus-5-6",
+    reader_model: str = "claude-opus-5-6",
+    reader: str = "claude-code",
+    arm: str = "before",
+) -> dict[str, Any]:
+    return {
+        "case": "re-a",
+        "arm": arm,
+        "reader": reader,
+        "index": 0,
+        "model": "claude-opus-5-6",
+        "judge_model": judge_model,
+        "reader_model": reader_model,
+        "effort": "medium",
+        "probes": {"p1": True},
+        "error": None,
+        "seed_hash": "a" * 64,
+        "reader_tokens": {"m1": 100},
+        "writer_tokens": {"m1": 50},
+    }
+
+
+def _write_graded_rows(path: Path, rows: list[dict[str, Any]]) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    return path
+
+
+def test_report_warns_on_mixed_judge_model(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    f_j55 = _write_graded_rows(
+        tmp_path / "j55" / "graded.jsonl",
+        [_make_model_report_row(judge_model="claude-sonnet-5-5")],
+    )
+    f_j56 = _write_graded_rows(
+        tmp_path / "j56" / "graded.jsonl",
+        [_make_model_report_row(judge_model="claude-sonnet-5-6")],
+    )
+    code = resume_eval.main(
+        [
+            "report",
+            "--graded",
+            str(f_j55),
+            "--graded",
+            str(f_j56),
+            "--out",
+            str(tmp_path / "rep-judge-cross"),
+        ]
+    )
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "WARNING: judge_model mismatch across compared files" in out
+    assert "claude-sonnet-5-5" in out and "claude-sonnet-5-6" in out
+    assert "WARNING: model mismatch" not in out
+    assert "WARNING: reader_model mismatch" not in out
+
+    f_jmix = _write_graded_rows(
+        tmp_path / "jmix" / "graded.jsonl",
+        [
+            _make_model_report_row(judge_model="claude-sonnet-5-5", arm="before"),
+            _make_model_report_row(judge_model="claude-sonnet-5-6", arm="after"),
+        ],
+    )
+    code = resume_eval.main(
+        [
+            "report",
+            "--graded",
+            str(f_jmix),
+            "--out",
+            str(tmp_path / "rep-judge-within"),
+        ]
+    )
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "WARNING: judge_model mismatch within" in out
+    assert "claude-sonnet-5-5" in out and "claude-sonnet-5-6" in out
+
+
+def test_report_no_false_warning_on_consistent_mixed_readers(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    f_mixed_a = _write_graded_rows(
+        tmp_path / "mix-a" / "graded.jsonl",
+        [
+            _make_model_report_row(
+                reader="claude-code", reader_model="claude-opus-5-6"
+            ),
+            _make_model_report_row(reader="codex", reader_model="gpt-5-codex"),
+        ],
+    )
+    f_mixed_b = _write_graded_rows(
+        tmp_path / "mix-b" / "graded.jsonl",
+        [
+            _make_model_report_row(
+                reader="claude-code", reader_model="claude-opus-5-6"
+            ),
+            _make_model_report_row(reader="codex", reader_model="gpt-5-codex"),
+        ],
+    )
+    code = resume_eval.main(
+        [
+            "report",
+            "--graded",
+            str(f_mixed_a),
+            "--out",
+            str(tmp_path / "rep-mixed-single"),
+        ]
+    )
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "mismatch" not in out
+
+    code = resume_eval.main(
+        [
+            "report",
+            "--graded",
+            str(f_mixed_a),
+            "--graded",
+            str(f_mixed_b),
+            "--out",
+            str(tmp_path / "rep-mixed-cross"),
+        ]
+    )
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "mismatch" not in out
+
+
+def test_report_warns_on_mixed_reader_model_per_reader(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    f_mixed_a = _write_graded_rows(
+        tmp_path / "mix-a" / "graded.jsonl",
+        [
+            _make_model_report_row(
+                reader="claude-code", reader_model="claude-opus-5-6"
+            ),
+            _make_model_report_row(reader="codex", reader_model="gpt-5-codex"),
+        ],
+    )
+    f_mixed_c = _write_graded_rows(
+        tmp_path / "mix-c" / "graded.jsonl",
+        [
+            _make_model_report_row(
+                reader="claude-code", reader_model="claude-opus-5-6"
+            ),
+            _make_model_report_row(reader="codex", reader_model="gpt-5.1-codex"),
+        ],
+    )
+    code = resume_eval.main(
+        [
+            "report",
+            "--graded",
+            str(f_mixed_a),
+            "--graded",
+            str(f_mixed_c),
+            "--out",
+            str(tmp_path / "rep-codex-cross"),
+        ]
+    )
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "WARNING: reader_model mismatch (codex) across compared files" in out
+    assert "gpt-5-codex" in out and "gpt-5.1-codex" in out
+    assert "reader_model mismatch (claude-code)" not in out
+    assert "WARNING: model mismatch" not in out
+    assert "WARNING: judge_model mismatch" not in out
+
+    f_codex_within = _write_graded_rows(
+        tmp_path / "codex-within" / "graded.jsonl",
+        [
+            _make_model_report_row(
+                reader="codex", reader_model="gpt-5-codex", arm="before"
+            ),
+            _make_model_report_row(
+                reader="codex", reader_model="gpt-5.1-codex", arm="after"
+            ),
+        ],
+    )
+    code = resume_eval.main(
+        [
+            "report",
+            "--graded",
+            str(f_codex_within),
+            "--out",
+            str(tmp_path / "rep-codex-within"),
+        ]
+    )
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "WARNING: reader_model mismatch (codex) within" in out
+    assert "gpt-5-codex" in out and "gpt-5.1-codex" in out
+
+    f_cc_a = _write_graded_rows(
+        tmp_path / "cc-a" / "graded.jsonl",
+        [_make_model_report_row(reader="claude-code", reader_model="claude-opus-5-5")],
+    )
+    f_cc_b = _write_graded_rows(
+        tmp_path / "cc-b" / "graded.jsonl",
+        [_make_model_report_row(reader="claude-code", reader_model="claude-opus-5-6")],
+    )
+    code = resume_eval.main(
+        [
+            "report",
+            "--graded",
+            str(f_cc_a),
+            "--graded",
+            str(f_cc_b),
+            "--out",
+            str(tmp_path / "rep-cc-cross"),
+        ]
+    )
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "WARNING: reader_model mismatch (claude-code) across compared files" in out
+    assert "claude-opus-5-5" in out and "claude-opus-5-6" in out
 
 
 def test_codex_command_pins_the_model_and_stays_ephemeral():
