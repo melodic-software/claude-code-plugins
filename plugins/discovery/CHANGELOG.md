@@ -1,5 +1,11 @@
 # Changelog: discovery plugin
 
+## [4.4.5] - 2026-12-21
+
+### Changed
+
+- Sync shared copies after removing boolean-literal equality checks (#22648).
+
 ## [4.4.4] - 2026-12-21
 
 ### Changed

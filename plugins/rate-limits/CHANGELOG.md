@@ -3,6 +3,12 @@
 All notable changes to the `rate-limits` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.0.17] - 2026-12-21
+
+### Changed
+
+- Sync shared copies after removing boolean-literal equality checks (#22648).
+
 ## [5.0.16] - 2026-12-21
 
 ### Changed

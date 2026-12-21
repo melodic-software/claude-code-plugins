@@ -3,6 +3,12 @@
 All notable changes to the `themes` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.8.4] - 2026-12-21
+
+### Changed
+
+- Sync shared copies after removing boolean-literal equality checks (#22648).
+
 ## [0.8.3] - 2026-12-21
 
 ### Changed

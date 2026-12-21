@@ -3,6 +3,12 @@
 All notable changes to the `codebase-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.26] - 2026-12-21
+
+### Changed
+
+- Sync shared copies after removing boolean-literal equality checks (#22648).
+
 ## [2.0.25] - 2026-12-21
 
 ### Changed

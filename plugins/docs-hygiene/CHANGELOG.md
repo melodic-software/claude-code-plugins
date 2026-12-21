@@ -1,5 +1,11 @@
 # Changelog: docs-hygiene plugin
 
+## [5.2.4] - 2026-12-21
+
+### Changed
+
+- Sync shared copies after removing boolean-literal equality checks (#22648).
+
 ## [5.2.3] - 2026-12-21
 
 ### Changed

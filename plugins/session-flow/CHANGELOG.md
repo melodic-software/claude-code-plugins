@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [11.11.1] - 2026-12-21
+
+### Changed
+
+- Sync shared copies after removing boolean-literal equality checks (#22648).
+
 ## [11.11.0] - 2026-12-21
 
 ### Added
