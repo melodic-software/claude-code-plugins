@@ -46,6 +46,7 @@ import sys
 import tempfile
 import time
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -66,6 +67,7 @@ from claude_cli import (  # noqa: E402,F401  (claude_cli.py in the parent dir; r
 )
 from harness_telemetry import (  # noqa: E402
     CLI_VERSION_UNKNOWN,
+    EFFORT_ENV_VAR,
     EFFORT_LEVELS,
     EFFORT_UNSET,
     classify_hop_cap,
@@ -77,6 +79,29 @@ from harness_telemetry import (  # noqa: E402
 )
 from io_streams import utf8_streams  # noqa: E402  (io_streams.py in the parent dir)
 from transcript_reader import iter_records  # noqa: E402  (transcript_reader.py in the parent dir)
+
+# Default hop effort: medium (claude-opus-5-5 / 2.1.353, 2026-12-21: 12/12 PASS, -15.2% cost, -27.8% turns, -20.8% time):
+# https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7917174657
+DEFAULT_HOP_EFFORT = "medium"
+
+
+def resolve_hop_effort(
+    explicit: str | None, env: Mapping[str, str] | None = None
+) -> str:
+    """Resolve effective hop effort: explicit `--effort`, then
+    `CLAUDE_CODE_EFFORT_LEVEL`, else `DEFAULT_HOP_EFFORT` (`medium`).
+    """
+    validated = validate_effort(explicit)
+    if validated is not None:
+        return validated
+    source = os.environ if env is None else env
+    inherited = (source.get(EFFORT_ENV_VAR) or "").strip()
+    if inherited:
+        validated_env = validate_effort(inherited)
+        if validated_env is not None:
+            return validated_env
+    return DEFAULT_HOP_EFFORT
+
 
 RAIL_RE = re.compile("^─{10,}$")
 COPY_LINE = "`/clear`, then copy everything between the dashed lines:"
@@ -1181,7 +1206,7 @@ def live_runner(cfg: argparse.Namespace):
             "error: live hops need Claude Code 2.1.219 or later"
             " (sandbox.network.strictAllowlist)"
         )
-    effort = validate_effort(getattr(cfg, "effort", None))
+    effort = resolve_hop_effort(getattr(cfg, "effort", None))
     cli_version = probe_claude_version(claude)
     plugin_dir = Path(cfg.plugin_dir)
     sandbox_required = not NATIVE_WINDOWS
@@ -1281,7 +1306,7 @@ def live_runner(cfg: argparse.Namespace):
     def run(call: HopCall) -> dict:
         result = launch(call)
         result["hop_sandbox"] = "on" if sandbox_required else "off"
-        result.setdefault("hop_effort", effort or EFFORT_UNSET)
+        result.setdefault("hop_effort", effort)
         result.setdefault("hop_cli_version", cli_version)
         return result
 
@@ -1296,7 +1321,7 @@ def execute_chain(
     fixtures: list[Path] = []
     sessions_per_run = cfg.hops + 1
     model = cfg.model or ""
-    effort = validate_effort(getattr(cfg, "effort", None)) or EFFORT_UNSET
+    effort = resolve_hop_effort(getattr(cfg, "effort", None))
     plugin_dir = Path(cfg.plugin_dir)
     baseline = plugin_digest(plugin_dir)
     tampered = False
@@ -2432,7 +2457,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--effort",
         choices=EFFORT_LEVELS,
         default=None,
-        help="optional effort level forwarded to `claude -p` when set (default: unset)",
+        help=(
+            "effort level forwarded to `claude -p` "
+            f"(default: {EFFORT_ENV_VAR} if set, else {DEFAULT_HOP_EFFORT})"
+        ),
     )
     parser.add_argument(
         "--max-turns", type=int, default=40, help="per-hop turn cap (default 40)"
