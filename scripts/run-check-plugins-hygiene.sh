@@ -128,21 +128,93 @@ gate_vendor_version_bump() {
   fi
 }
 
+gate_hook_exec_form() {
+  mg_diff::check_gate '^scripts/(run-check-plugins-hygiene\.sh|check-hook-exec-form\.sh|lib/hook-configs\.sh)$|^plugins/[^/]+/(hooks/|\.claude-plugin/plugin\.json$|skills/[^/]+/SKILL\.md$|agents/.*\.md$)'
+  if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
+    echo "::notice::No plugin hook config, frontmatter, or checker changed since $DIFF_BASE; skipping hook-exec-form on merge_group."
+    return 0
+  fi
+  scripts/check-hook-exec-form.sh
+}
+
+gate_exec_form_windows_probe() {
+  mg_diff::check_gate '^scripts/(run-check-plugins-hygiene\.sh|check-exec-form-windows-probe\.sh|lib/hook-configs\.sh)$|^plugins/[^/]+/(hooks/|\.claude-plugin/plugin\.json$|skills/[^/]+/SKILL\.md$|agents/.*\.md$)'
+  if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
+    echo "::notice::No plugin hook config, frontmatter, or checker changed since $DIFF_BASE; skipping exec-form-windows-probe on merge_group."
+    return 0
+  fi
+  scripts/check-exec-form-windows-probe.sh
+}
+
+gate_hooks_description() {
+  mg_diff::check_gate '^scripts/(run-check-plugins-hygiene\.sh|check-hooks-description\.sh)$|^plugins/[^/]+/hooks/hooks\.json$'
+  if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
+    echo "::notice::No hooks.json or checker changed since $DIFF_BASE; skipping hooks-description on merge_group."
+    return 0
+  fi
+  scripts/check-hooks-description.sh
+}
+
+gate_summary_reader_parity() {
+  mg_diff::check_gate '^scripts/(run-check-plugins-hygiene\.sh|check-summary-reader-parity\.test\.sh|cheatsheet-config\.mjs)$|^plugins/skill-quality/scripts/(summary-contract-cases\.json|skill-frontmatter\.sh)$|^\.github/requirements-ci\.txt$|^plugins/[^/]+/skills/[^/]+/SKILL\.md$'
+  if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
+    echo "::notice::No SKILL.md, summary reader, or parity test changed since $DIFF_BASE; skipping summary-reader-parity on merge_group."
+    return 0
+  fi
+  bash scripts/check-summary-reader-parity.test.sh
+}
+
+gate_plugin_options_docs() {
+  mg_diff::check_gate '^scripts/(run-check-plugins-hygiene\.sh|sync-plugin-options-docs\.py)$|^plugins/[^/]+/(\.claude-plugin/plugin\.json|README\.md)$'
+  if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
+    echo "::notice::No plugin manifest, README, or options-docs sync script changed since $DIFF_BASE; skipping plugin-options-docs on merge_group."
+    return 0
+  fi
+  python3 scripts/sync-plugin-options-docs.py --check
+}
+
+gate_changelog_parity() {
+  mg_diff::check_gate '^scripts/(run-check-plugins-hygiene\.sh|check-changelog-parity\.sh)$|^\.claude-plugin/marketplace\.json$|^plugins/[^/]+/(\.claude-plugin/plugin\.json|CHANGELOG\.md)$'
+  if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
+    echo "::notice::No plugin manifest, CHANGELOG, or changelog-parity script changed since $DIFF_BASE; skipping changelog-parity on merge_group."
+    return 0
+  fi
+  scripts/check-changelog-parity.sh --check
+}
+
+gate_changelog_parity_order() {
+  mg_diff::check_gate '^scripts/(run-check-plugins-hygiene\.sh|check-changelog-parity\.sh)$|^(plugins|docs/conventions|docs/contracts)/[^/]+/CHANGELOG\.md$'
+  if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
+    echo "::notice::No plugin, convention, or contract CHANGELOG or changelog-parity script changed since $DIFF_BASE; skipping changelog-parity-order on merge_group."
+    return 0
+  fi
+  scripts/check-changelog-parity.sh --check-order
+}
+
+gate_changelog_fragments() {
+  mg_diff::check_gate '^scripts/(run-check-plugins-hygiene\.sh|check-changelog-fragments\.sh)$|^\.changes/|^\.claude-plugin/marketplace\.json$|^plugins/[^/]+/\.claude-plugin/plugin\.json$'
+  if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
+    echo "::notice::No changelog fragment, manifest, or validator changed since $DIFF_BASE; skipping changelog-fragments on merge_group."
+    return 0
+  fi
+  scripts/check-changelog-fragments.sh --check
+}
+
 # shellcheck disable=SC2329 # invoked by hygiene_runner::run
 run_one_gate() {
   local gate="$1"
   case "$gate" in
-    hook-exec-form) scripts/check-hook-exec-form.sh ;;
-    exec-form-windows-probe) scripts/check-exec-form-windows-probe.sh ;;
+    hook-exec-form) gate_hook_exec_form ;;
+    exec-form-windows-probe) gate_exec_form_windows_probe ;;
     cant-fail-scan) gate_cant_fail_scan ;;
-    hooks-description) scripts/check-hooks-description.sh ;;
-    summary-reader-parity) bash scripts/check-summary-reader-parity.test.sh ;;
-    plugin-options-docs) python3 scripts/sync-plugin-options-docs.py --check ;;
-    changelog-parity) scripts/check-changelog-parity.sh --check ;;
+    hooks-description) gate_hooks_description ;;
+    summary-reader-parity) gate_summary_reader_parity ;;
+    plugin-options-docs) gate_plugin_options_docs ;;
+    changelog-parity) gate_changelog_parity ;;
     changelog-parity-bump) gate_changelog_parity_bump ;;
     changelog-parity-preserved) gate_changelog_parity_preserved ;;
-    changelog-parity-order) scripts/check-changelog-parity.sh --check-order ;;
-    changelog-fragments) scripts/check-changelog-fragments.sh --check ;;
+    changelog-parity-order) gate_changelog_parity_order ;;
+    changelog-fragments) gate_changelog_fragments ;;
     changelog-fragments-required) gate_changelog_fragments_required ;;
     changelog-fragments-release) gate_changelog_fragments_release ;;
     vendor-version-bump) gate_vendor_version_bump ;;
@@ -154,6 +226,10 @@ run_one_gate() {
 }
 
 cd "$REPO_ROOT" || exit 2
+
+# shellcheck source=lib/merge-group-diff.sh
+. "$SCRIPT_DIR/lib/merge-group-diff.sh"
+mg_diff::load
 
 if [[ -n "${CHECK_PLUGINS_HYGIENE_ONLY:-}" ]]; then
   read -r -a gates <<<"$CHECK_PLUGINS_HYGIENE_ONLY"

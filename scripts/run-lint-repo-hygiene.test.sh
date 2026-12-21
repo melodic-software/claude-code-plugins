@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# test-scope: scripts/run-lint-repo-hygiene.sh scripts/lib/hygiene-runner.sh scripts/aggregate-hygiene-results.sh
+# test-scope: scripts/run-lint-repo-hygiene.sh scripts/lib/hygiene-runner.sh scripts/lib/merge-group-diff.sh scripts/aggregate-hygiene-results.sh
 set -uo pipefail
+
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT="$ROOT/scripts/run-lint-repo-hygiene.sh"
@@ -126,6 +129,92 @@ if [[ "$rc" -eq 2 ]]; then
   ok "unknown CLI flag exits 2"
 else
   bad "unknown CLI flag exits 2" "rc=$rc out=$out"
+fi
+
+mg_repo="$TMP_ROOT/mg-lint-repo"
+mkdir -p "$mg_repo/scripts/lib" "$mg_repo/lib" "$mg_repo/.github" "$mg_repo/docs" "$mg_repo/plugins/demo/evals"
+cp "$ROOT/scripts/run-lint-repo-hygiene.sh" "$mg_repo/scripts/"
+cp "$ROOT/scripts/lib/hygiene-runner.sh" "$mg_repo/scripts/lib/"
+cp "$ROOT/scripts/aggregate-hygiene-results.sh" "$mg_repo/scripts/"
+if [[ -f "$ROOT/scripts/lib/merge-group-diff.sh" ]]; then
+  cp "$ROOT/scripts/lib/merge-group-diff.sh" "$mg_repo/scripts/lib/"
+fi
+cat >"$mg_repo/scripts/check-eval-upload-scan.sh" <<'EOF'
+#!/usr/bin/env bash
+printf 'eval-upload-scan %s\n' "$*" >>"${GATE_LOG:?}"
+EOF
+chmod +x "$mg_repo/scripts/check-eval-upload-scan.sh"
+cat >"$mg_repo/lib/ratchet.py" <<'EOF'
+import os, sys
+with open(os.environ["GATE_LOG"], "a", encoding="utf-8") as fh:
+    fh.write("lint-ratchets " + " ".join(sys.argv[1:]) + "\n")
+EOF
+cat >"$mg_repo/scripts/check-vocabulary.py" <<'EOF'
+import os, sys
+with open(os.environ["GATE_LOG"], "a", encoding="utf-8") as fh:
+    fh.write("vocabulary " + " ".join(sys.argv[1:]) + "\n")
+EOF
+printf '{}\n' >"$mg_repo/.github/lint-ratchets.json"
+printf '{}\n' >"$mg_repo/scripts/vocabulary-senses.json"
+printf 'hello\n' >"$mg_repo/docs/readme.txt"
+git -C "$mg_repo" init -q -b main
+git -C "$mg_repo" add -A
+git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "base"
+mg_base="$(git -C "$mg_repo" rev-parse HEAD)"
+
+printf 'updated text\n' >"$mg_repo/docs/readme.txt"
+git -C "$mg_repo" add docs/readme.txt
+git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "docs txt only"
+
+mg_log="$TMP_ROOT/mg-lint-fast.log"
+: >"$mg_log"
+out="$(GATE_LOG="$mg_log" HYGIENE_JOBS=1 HYGIENE_OUTPUT_DIR="$TMP_ROOT/mg-lint-out1" \
+  GITHUB_STEP_SUMMARY="$TMP_ROOT/mg-lint-sum1.md" GITHUB_EVENT_NAME=merge_group DIFF_BASE="$mg_base" \
+  LINT_REPO_HYGIENE_ONLY="eval-upload-scan lint-ratchets vocabulary" \
+  bash "$mg_repo/scripts/run-lint-repo-hygiene.sh" 2>&1)" && rc=0 || rc=$?
+if [[ "$rc" -eq 0 ]] &&
+  ! grep -q '^eval-upload-scan' "$mg_log" &&
+  ! grep -q '^lint-ratchets' "$mg_log" &&
+  grep -qxF 'vocabulary docs/readme.txt' "$mg_log"; then
+  ok "merge_group diff-scopes lint-repo gates (skips eval-upload-scan/lint-ratchets, passes changed file to vocabulary)"
+else
+  bad "merge_group diff-scopes lint-repo gates (skips eval-upload-scan/lint-ratchets, passes changed file to vocabulary)" "rc=$rc log=$(cat "$mg_log") out=$out"
+fi
+
+pr_log="$TMP_ROOT/mg-lint-pr.log"
+: >"$pr_log"
+out="$(GATE_LOG="$pr_log" HYGIENE_JOBS=1 HYGIENE_OUTPUT_DIR="$TMP_ROOT/mg-lint-out-pr" \
+  GITHUB_STEP_SUMMARY="$TMP_ROOT/mg-lint-sum-pr.md" GITHUB_EVENT_NAME=pull_request DIFF_BASE="$mg_base" \
+  LINT_REPO_HYGIENE_ONLY="eval-upload-scan lint-ratchets vocabulary" \
+  bash "$mg_repo/scripts/run-lint-repo-hygiene.sh" 2>&1)" && rc=0 || rc=$?
+if [[ "$rc" -eq 0 ]] &&
+  grep -q '^eval-upload-scan' "$pr_log" &&
+  grep -q '^lint-ratchets' "$pr_log" &&
+  grep -qxF 'vocabulary ' "$pr_log"; then
+  ok "pull_request keeps whole-repo lint-repo scan"
+else
+  bad "pull_request keeps whole-repo lint-repo scan" "rc=$rc log=$(cat "$pr_log") out=$out"
+fi
+
+printf '{"updated":true}\n' >"$mg_repo/.github/lint-ratchets.json"
+printf '{"updated":true}\n' >"$mg_repo/scripts/vocabulary-senses.json"
+printf 'eval\n' >"$mg_repo/plugins/demo/evals/case.json"
+git -C "$mg_repo" add -A
+git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "global config and eval"
+
+fb_log="$TMP_ROOT/mg-lint-fallback.log"
+: >"$fb_log"
+out="$(GATE_LOG="$fb_log" HYGIENE_JOBS=1 HYGIENE_OUTPUT_DIR="$TMP_ROOT/mg-lint-out2" \
+  GITHUB_STEP_SUMMARY="$TMP_ROOT/mg-lint-sum2.md" GITHUB_EVENT_NAME=merge_group DIFF_BASE="$mg_base" \
+  LINT_REPO_HYGIENE_ONLY="eval-upload-scan lint-ratchets vocabulary" \
+  bash "$mg_repo/scripts/run-lint-repo-hygiene.sh" 2>&1)" && rc=0 || rc=$?
+if [[ "$rc" -eq 0 ]] &&
+  grep -q '^eval-upload-scan' "$fb_log" &&
+  grep -q '^lint-ratchets' "$fb_log" &&
+  grep -qxF 'vocabulary ' "$fb_log"; then
+  ok "merge_group falls back to whole-repo scan when global config or eval files change"
+else
+  bad "merge_group falls back to whole-repo scan when global config or eval files change" "rc=$rc log=$(cat "$fb_log") out=$out"
 fi
 
 test_harness::report
