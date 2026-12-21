@@ -4,6 +4,12 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.9.7] - 2026-12-21
+
+### Changed
+
+- Enqueue the Claude Opus 5.6 and Sonnet 5.6 release notes, migration guides, prompting guides, `structured-outputs/later-models`, and `thinking/titles` pages in `skills/docpage-digest/context/anthropic-docs-queue.md`.
+
 ## [3.9.6] - 2026-12-21
 
 ### Changed
