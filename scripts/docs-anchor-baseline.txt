@@ -106,8 +106,6 @@ plugins/source-control/skills/babysit-loop/reference/promotion-evidence-bootstra
 plugins/source-control/skills/babysit-loop/reference/telemetry-upsert.md 1
 plugins/source-control/skills/babysit-prs/reference/freshness.md 1
 plugins/source-control/skills/babysit-prs/reference/stuck-checks.md 1
-plugins/source-control/skills/pull-request/reference/create.md 1
-plugins/source-control/skills/pull-request/reference/monitor.md 1
 plugins/source-control/skills/pull-request/reference/native-surfaces.md 1
 plugins/source-control/skills/worktree/reference/native-worktree.md 3
 plugins/testing/skills/setup/SKILL.md 4

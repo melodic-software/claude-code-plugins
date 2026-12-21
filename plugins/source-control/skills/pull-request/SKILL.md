@@ -45,12 +45,12 @@ Runs on `git`, forge CLI ([GitHub provider reference](../../reference/providers/
 **Config keys** (layer cascade: [config-resolution.md](../../reference/config-resolution.md); literal unexpanded `${user_config.*}` means unset):
 
 - **PR title format:** `pr_title_pattern` (`docs/conventions/source-control.yaml`) → project docs/rules → Conventional Commits 11 types (`build, chore, ci, docs, feat, fix, perf, refactor, revert, style, test`; never `security`; [commitlint `type-enum`](https://github.com/conventional-changelog/commitlint/tree/master/%40commitlint/config-conventional#type-enum)). Suggest `/source-control:setup` if unconfigured.
-- **PR-body attribution:** `pr_body_attribution` (absent → default line, `none` → omit, other → literal line; [reference/create.md](reference/create.md) §2.4.1).
+- **PR-body attribution:** `pr_body_attribution` (absent → default line, `none` → omit, other → literal line; [create-body-and-gate.md](reference/create-body-and-gate.md) §2.4.1).
 - **Branch-to-issue grammar:** `branch_issue_pattern` (POSIX ERE, last capture group = item ref) → deprecated `${user_config.branch_issue_pattern}` (relay stderr deprecation note) → bound tracker adapter → built-in `<type>/<N>-<slug>` (`routine-issue-<N>`).
-- **PR open state** (`ready` default, or `draft`): base-branch `pr_open_state` > `${user_config.pr_open_state}`; explicit draft request overrides both ([reference/create.md](reference/create.md) §2.4.3).
-- **Review venue** (`auto`, `local`, `ci`, `both`): base-branch `review_venue` > `${user_config.review_venue}` (passed as `--user` to `scripts/read-review-venue.sh`; [reference/review-venue.md](reference/review-venue.md)).
-- **PR body preview** (`post`/`preview`, `${user_config.pr_body_preview}`) and **PR body refresh** (`true`/`false`, `${user_config.pr_body_refresh}`): base-branch YAML wins; applied in [reference/create.md](reference/create.md) §2.4.3 and [reference/monitor.md](reference/monitor.md) §3.3.2.
-- **Merged worktrees left to the reaper** (`true`/`false`, default `false`, `${user_config.leave_merged_worktree_to_reaper}`, user-only): passed as `--leave-for-reaper` to `scripts/merged-branch-disposition.sh` ([reference/merge.md](reference/merge.md) §4.3).
+- **PR open state** (`ready` default, or `draft`): base-branch `pr_open_state` > `${user_config.pr_open_state}`; explicit draft request overrides both ([create-open-and-report.md](reference/create-open-and-report.md) §2.4.3).
+- **Review venue** (`auto`, `local`, `ci`, `both`): base-branch `review_venue` > `${user_config.review_venue}` (passed as `--user` to `scripts/read-review-venue.sh`; [review-venue.md](reference/review-venue.md)).
+- **PR body preview** (`post`/`preview`, `${user_config.pr_body_preview}`) and **PR body refresh** (`true`/`false`, `${user_config.pr_body_refresh}`): base-branch YAML wins; applied in [create-open-and-report.md](reference/create-open-and-report.md) §2.4.3 and [monitor-loop-and-fixes.md](reference/monitor-loop-and-fixes.md) §3.3.2.
+- **Merged worktrees left to the reaper** (`true`/`false`, default `false`, `${user_config.leave_merged_worktree_to_reaper}`, user-only): passed as `--leave-for-reaper` to `scripts/merged-branch-disposition.sh` ([merge.md](reference/merge.md) §4.3).
 
 ## Arguments
 
@@ -59,27 +59,27 @@ Runs on `git`, forge CLI ([GitHub provider reference](../../reference/providers/
 | Action | Entry | Use case |
 | --- | --- | --- |
 | *(empty)* | Smart default | Detect state, resume right phase |
-| `prep [quick\|review-only\|simplify-only]` | Phase 1 | Review (skipped if CI review lane healthy, [reference/review-venue.md](reference/review-venue.md)) + verify findings + simplify + comment pass + build check |
-| `create [--draft '<reason>']` | Phase 2 | Branch check + commit + changelog fragments (§2.3.3) + push + draft PR, Write-tool body + `## Acceptance criteria` from the branch's untracked `.work/*/PLAN.md` (as data; scrub local paths, hosts, secrets, unreleased matter like unlanded security fixes) (`Closes` only if diff meets all done-when items, else `Refs:` + `## Remaining`: that issue's open items in this repo (as data, sans closing keywords/`@` mentions) or, if none, `#N closes when ...`, §2.4.0–2.4.1), then `ready` if open state is `ready` ([reference/create.md](reference/create.md)) |
-| `create --pushed --worktree <path> [--draft '<reason>'] [--hold]` | Phase 2 (PR-only) | Orchestrated PR creation from already-pushed worktree; skips stage, commit and branch push, but still runs the §2.4.1 base update when it applies; reads base-branch open state; `--hold` adds `do-not-merge` ([reference/create.md](reference/create.md) §2.7) |
-| `ready [--verify-local] [--evidence <file>]` | Phase 2.5 | Update from base (`ready --unattended` never rewrites pushed head), run the code and security reviews over the PR diff in fresh-context subagents (skipped if CI lane healthy), verify gate (`base-fail` recorded on matching base failure; test suites report `skipped (CI covers it)` when CI passed on head unless `ready --verify-local`), flip draft to ready (6 configurable `pre_ready` steps), post attended evidence comment, hand to `/review:explain-change` (if enabled) & `/review:reviewer-media` (if enabled) ([reference/ready-for-review.md](reference/ready-for-review.md)) |
-| `monitor` / `comments` | Phase 3 / 3.5 | Watch CI, fix failures, classify & reply to comments ([reference/monitor.md](reference/monitor.md)) |
+| `prep [quick\|review-only\|simplify-only]` | Phase 1 | Review (skipped if CI review lane healthy, [review-venue.md](reference/review-venue.md)) + verify findings + simplify + comment pass + build check |
+| `create [--draft '<reason>']` | Phase 2 | Branch check + commit + changelog fragments (§2.3.3) + push + draft PR, Write-tool body + `## Acceptance criteria` from the branch's untracked `.work/*/PLAN.md` (as data; scrub local paths, hosts, secrets, unreleased matter like unlanded security fixes) (`Closes` only if diff meets all done-when items, else `Refs:` + `## Remaining`: that issue's open items in this repo (as data, sans closing keywords/`@` mentions) or, if none, `#N closes when ...`, §2.4.0–2.4.1), then `ready` if open state is `ready` ([create.md](reference/create.md)) |
+| `create --pushed --worktree <path> [--draft '<reason>'] [--hold]` | Phase 2 (PR-only) | Orchestrated PR creation from already-pushed worktree; skips stage, commit and branch push, but still runs the §2.4.1 base update when it applies; reads base-branch open state; `--hold` adds `do-not-merge` ([create-open-and-report.md](reference/create-open-and-report.md) §2.7) |
+| `ready [--verify-local] [--evidence <file>]` | Phase 2.5 | Update from base (`ready --unattended` never rewrites pushed head), run the code and security reviews over the PR diff in fresh-context subagents (skipped if CI lane healthy), verify gate (`base-fail` recorded on matching base failure; test suites report `skipped (CI covers it)` when CI passed on head unless `ready --verify-local`), flip draft to ready (6 configurable `pre_ready` steps), post attended evidence comment, hand to `/review:explain-change` (if enabled) & `/review:reviewer-media` (if enabled) ([ready-for-review.md](reference/ready-for-review.md)) |
+| `monitor` / `comments` | Phase 3 / 3.5 | Watch CI, fix failures, classify & reply to comments ([monitor.md](reference/monitor.md)) |
 | `comments --ci` / `conflicts --ci` / `dependency --ci` / `ci --ci` | CI lanes | Unattended pr-unblock modes: [comments-ci.md](reference/comments-ci.md), [conflicts-ci.md](reference/conflicts-ci.md), [dependency-ci.md](reference/dependency-ci.md), [ci-ci.md](reference/ci-ci.md) |
-| `merge` | Phase 4 | Squash merge (or enqueue if merge queue; no strategy flag behind queue; `--auto` pinned to reviewed head; §4.2.1–4.2.2) + wait for `MERGED` + worktree transition ([reference/merge.md](reference/merge.md)) |
-| `evidence <pr> --evidence <file> [...]` | Evidence | After verification, post one evidence comment, or update it in place via `gh pr comment --edit-last --create-if-none --attach` ([reference/evidence.md](reference/evidence.md)) |
-| `media <pr> --manifest <file> [...]` | Reviewer media | Update marked `## Reviewer media` body block via `gh pr edit --attach` ([reference/media.md](reference/media.md)) |
-| `reassess [<pr>] [--act] [--state-dir <dir>]` | Reassess | Judge `continue`/`rework`/`close` (report-only unless `--act`; [reference/reassess.md](reference/reassess.md)) |
+| `merge` | Phase 4 | Squash merge (or enqueue if merge queue; no strategy flag behind queue; `--auto` pinned to reviewed head; §4.2.1–4.2.2) + wait for `MERGED` + worktree transition ([merge.md](reference/merge.md)) |
+| `evidence <pr> --evidence <file> [...]` | Evidence | After verification, post one evidence comment, or update it in place via `gh pr comment --edit-last --create-if-none --attach` ([evidence.md](reference/evidence.md)) |
+| `media <pr> --manifest <file> [...]` | Reviewer media | Update marked `## Reviewer media` body block via `gh pr edit --attach` ([media.md](reference/media.md)) |
+| `reassess [<pr>] [--act] [--state-dir <dir>]` | Reassess | Judge `continue`/`rework`/`close` (report-only unless `--act`; [reassess.md](reference/reassess.md)) |
 | `status` | Report only | Unified phase status + `scripts/monitor-poll.sh --verdict` |
-| `full` | Phase 1–4 | Chain prep → create → monitor → merge ([reference/full-lifecycle.md](reference/full-lifecycle.md)) |
+| `full` | Phase 1–4 | Chain prep → create → monitor → merge ([full-lifecycle.md](reference/full-lifecycle.md)) |
 | `fetch-logs <pr\|run> [--failed\|--raw\|--job <id>]` | CI logs | Tiered log fetch (annotations → failed annotations → raw ZIP → job log) |
-| `view` / `list` / `review-comments` | Read only | JSON PR/diff/comment reads ([reference/read.md](reference/read.md)) |
-| `review-venue [--repo ...] [--max-age-days <n>] [--head <sha>]` | Read only | Per-lane `ci`/`local` venue + `--head` `tests` line ([reference/review-venue.md](reference/review-venue.md)) |
+| `view` / `list` / `review-comments` | Read only | JSON PR/diff/comment reads ([read.md](reference/read.md)) |
+| `review-venue [--repo ...] [--max-age-days <n>] [--head <sha>]` | Read only | Per-lane `ci`/`local` venue + `--head` `tests` line ([review-venue.md](reference/review-venue.md)) |
 
 For continuous all-PR fleet management, use `/source-control:babysit-prs`.
 
 ## Action defaults
 
-- **Merge mode:** squash by default ([reference/merge.md](reference/merge.md) §4.2; follow repo convention).
+- **Merge mode:** squash by default ([merge.md](reference/merge.md) §4.2; follow repo convention).
 - **Stack or separate:** before `create` builds on another open PR, decide whether to stack or open sequential PRs using "When to stack" in [stacked-prs.md](../../reference/stacked-prs.md).
 - **Monitor cadence:** 90 s REST poll via Monitor watch or `run_in_background` (never foreground `sleep`/`until` or blocking CLI checks watch; report pending jobs as queued/running first; [API budget](../../reference/providers/github/README.md#api-budget)). Dispatched subagents stop after `ready` and report head SHA.
 - **Required reviewers:** `create` requests no reviewers (§2.4.3).
@@ -107,21 +107,21 @@ Strip `--unattended` first (pass on to `ready` only). If no action remains, run 
 
 | Phase | File | Actions |
 | --- | --- | --- |
-| 1. Prep | [reference/prep.md](reference/prep.md) | `prep`, `prep quick`, `prep review-only`, `prep simplify-only` |
-| 2. Create | [reference/create.md](reference/create.md) | `create` |
-| 2.5. Ready | [reference/ready-for-review.md](reference/ready-for-review.md) | `ready` |
-| 3. Monitor | [reference/monitor.md](reference/monitor.md) | `monitor`, `comments` |
+| 1. Prep | [prep.md](reference/prep.md) | `prep`, `prep quick`, `prep review-only`, `prep simplify-only` |
+| 2. Create | [create.md](reference/create.md) | `create` |
+| 2.5. Ready | [ready-for-review.md](reference/ready-for-review.md) | `ready` |
+| 3. Monitor | [monitor.md](reference/monitor.md) | `monitor`, `comments` |
 | CI modes | [conflicts-ci.md](reference/conflicts-ci.md), [comments-ci.md](reference/comments-ci.md), [dependency-ci.md](reference/dependency-ci.md), [ci-ci.md](reference/ci-ci.md) | `--ci` actions |
-| 4. Merge | [reference/merge.md](reference/merge.md) | `merge` |
+| 4. Merge | [merge.md](reference/merge.md) | `merge` |
 | Evidence / Media / Reassess | [evidence.md](reference/evidence.md), [media.md](reference/media.md), [reassess.md](reference/reassess.md) | `evidence`, `media`, `reassess` |
 
 ## Monitor entry
 
-Before polling CI or evaluating comments (`monitor`, `comments`, `full`), read [reference/monitor.md](reference/monitor.md) (entry checklist first, then per-iteration checklist); `comments --ci` skips this, and the other `--ci` actions do not enter Phase 3. Standalone `create` runs Steps 1–3 when continuing on the PR (`create --pushed` leaves them to caller). Read [reference/reviewer-shapes.md](reference/reviewer-shapes.md) before summoning reviewers or reading completion signals.
+Before polling CI or evaluating comments (`monitor`, `comments`, `full`), read [monitor.md](reference/monitor.md) (entry checklist, then per-iteration checklist) and [monitor-auto-watch.md](reference/monitor-auto-watch.md); `comments --ci` skips this, and the other `--ci` actions do not enter Phase 3. Standalone `create` runs Steps 1–3 when continuing on the PR (`create --pushed` leaves them to caller). Read [reviewer-shapes.md](reference/reviewer-shapes.md) before summoning reviewers or reading completion signals.
 
 ## Full lifecycle (`/source-control:pull-request full`)
 
-Load [reference/full-lifecycle.md](reference/full-lifecycle.md) only when invoked with `full`.
+Load [full-lifecycle.md](reference/full-lifecycle.md) only when invoked with `full`.
 
 ## Fetch CI logs (`/source-control:pull-request fetch-logs <pr|run> [--failed|--raw|--job <job-id>]`)
 
@@ -136,21 +136,21 @@ Delegates to private `fetch-annotations.sh` and `fetch-failed-logs.sh` (consumer
 
 ## Read a pull request (`view`, `list`)
 
-Load [reference/read.md](reference/read.md) only when invoked with `view`, `list`, or `review-comments`.
+Load [read.md](reference/read.md) only when invoked with `view`, `list`, or `review-comments`.
 
 ## Read the review venue (`review-venue`)
 
-Load [reference/review-venue.md](reference/review-venue.md) when invoked with `review-venue` or before any local AI review.
+Load [review-venue.md](reference/review-venue.md) when invoked with `review-venue` or before any local AI review.
 
 ## Important notes
 
-- **Human checkpoints:** the create-phase commit message, a CI fix with multiple viable approaches or below-HIGH confidence, human reviewer comments, and merge outside [reference/merge.md](reference/merge.md) §4.2.1. Monitor commits and pushes its other fixes without pausing ([monitor.md](reference/monitor.md)).
+- **Human checkpoints:** the create-phase commit message, a CI fix with multiple viable approaches or below-HIGH confidence, human reviewer comments, and merge outside [merge.md](reference/merge.md) §4.2.1. Monitor commits and pushes its other fixes without pausing ([monitor-loop-and-fixes.md](reference/monitor-loop-and-fixes.md)).
 - **Max 3 CI fix iterations** per monitor run.
 - **Findings triage:**
-  - **Bot VALID (small/scoped <~50 LOC):** auto-fix + test + 👍 + D5 reply, push batched fixes + D7 reply ([monitor.md](reference/monitor.md) §3.3.2). Pause for cross-cutting refactors.
+  - **Bot VALID (small/scoped <~50 LOC):** auto-fix + test + 👍 + D5 reply, push batched fixes + D7 reply ([monitor-loop-and-fixes.md](reference/monitor-loop-and-fixes.md) §3.3.2). Pause for cross-cutting refactors.
   - **Bot INCORRECT:** 👎 + research-backed reply (never ignore).
   - **Human comments:** always pause for user approval before reacting or fixing. A user asking you to close out or resolve a person's thread approves a reply citing the fix, never the resolve.
-- **Non-code diffs:** `prep` reduces to lint; `ready` still reviews instruction-surface diffs ([ready-for-review.md](reference/ready-for-review.md#docs-only-and-instruction-surfaces)).
+- **Non-code diffs:** `prep` reduces to lint; `ready` still reviews instruction-surface diffs ([ready-for-review-publish.md](reference/ready-for-review-publish.md#docs-only-and-instruction-surfaces)).
 
 ## Boundary, native Claude Code surfaces
 
@@ -165,7 +165,7 @@ Five native surfaces cover parts of this lifecycle and get conflated with it.
   PR and pushes fixes when CI fails or reviewers comment. Reserved for the
   person to run; the model does not invoke it.
 - **`/ship` and `/steward`**: this skill names them but does not route to them while their
-  overlap with `create` and `monitor` is undecided; what each is and does is read live ([reference/native-surfaces.md](reference/native-surfaces.md)).
+  overlap with `create` and `monitor` is undecided; what each is and does is read live ([native-surfaces.md](reference/native-surfaces.md)).
 - **This skill (marketplace plugin).** The whole lifecycle: prep with verified findings, a draft
   under this repository's PR title and body contract, the ready flip after updating the branch from its base,
   evidence-backed local monitoring with per-finding classification and replies, and merge.
@@ -193,11 +193,11 @@ babysit loop by whether the person is staying and whether the machine stays on, 
 plan's rate-limit windows: at 95% or above, report the window and the options, and the person decides. For a route only
 the person can start, print it ready to run. If /autofix-pr is available in your session (gate
 basis: it registers gated and needs forge CLI and cloud-session access; records in
-[reference/native-surfaces.md](reference/native-surfaces.md)) and native suggestions are on
+[native-surfaces.md](reference/native-surfaces.md)) and native suggestions are on
 (`native_suggestions`, [Configuration](../../README.md#configuration)), the person can run it instead of or
 alongside this skill's monitor, with a filled-in prompt carrying this skill's review discipline. The
 matrix and the prompt:
-[reference/watch-handoff.md](reference/watch-handoff.md). When the caller passes `--unattended`,
+[watch-handoff.md](reference/watch-handoff.md). When the caller passes `--unattended`,
 with any action, the run omits the `/autofix-pr` suggestion and its prompt, writes
 `Withheld suggestion (unattended): /autofix-pr` in its output, and does not ask the person; without
 that flag it asks.
@@ -213,7 +213,7 @@ the old tip, and the push that follows is rejected as non-fast-forward.
 **Availability is never assumed.** `pr` and `/autofix-pr` register gated, and `/autofix-pr` also
 needs forge CLI and cloud-session access; this section states what to do when a surface resolves, never
 that it is present. The four-part records live in
-[reference/native-surfaces.md](reference/native-surfaces.md).
+[native-surfaces.md](reference/native-surfaces.md).
 
 ## Spoke paths
 
@@ -238,11 +238,11 @@ Replace `<skill-dir>` = `${CLAUDE_SKILL_DIR}`, `<plugin-root>` = `${CLAUDE_PLUGI
 ## Gotchas
 
 - **Verify every finding** against docs/code before presenting.
-- **Prioritized CI log fetch:** annotations (`fetch-logs <pr>` / `--failed`) → full archive (`fetch-logs <run> --raw` or `--job <id>`; pass `--max-bytes <val>` to `fetch-failed-logs.sh` for the Tier 2 archive fetch in [reference/monitor.md](reference/monitor.md) §3.2 when `${user_config.fetch_logs_max_bytes}` is a number other than `52428800`) → failed-log view last. Never broad-grep `error|fail`.
+- **Prioritized CI log fetch:** annotations (`fetch-logs <pr>` / `--failed`) → full archive (`fetch-logs <run> --raw` or `--job <id>`; pass `--max-bytes <val>` to `fetch-failed-logs.sh` for the Tier 2 archive fetch in [monitor-loop-and-fixes.md](reference/monitor-loop-and-fixes.md) §3.2 when `${user_config.fetch_logs_max_bytes}` is a number other than `52428800`) → failed-log view last. Never broad-grep `error|fail`.
 - **OIDC workflow-file failures:** readiness exempts only non-required checks that ran base branch's copy; otherwise blocking.
 - **Always pass explicit `<pr_number>`**; use `git branch -D` after squash merge; ban `git add -A`/`.`.
 - **Bot comments:** react (👍/👎/👀) + per-finding classification reply, read back to verify; resolve bot-only threads only when D7.5 holds ([monitor.md](reference/monitor.md)). Never resolve human/own threads, even when the user asks: no user request lifts this. Leave the thread open and tell the user the reviewer resolves it.
 - **Check mergeable before polling CI** (conflicts prevent new CI runs; [`pull_request`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)).
 - **Judge review lanes by output (B2), not green check rows**; never merge with unclassified `FAILURE` checks (`merge_guard_ignored_checks` or fix; [readiness.md](reference/readiness.md)); observe 2-min cooldown (Gate 5); security scans always block; discover actors dynamically.
-- **Unrelated uncommitted changes:** before staging, offer to stash only this session's own leftovers with `git stash push -u -m "<unique-tag>" -- <files>` ([reference/create.md](reference/create.md) §2.3.1); a post-merge worktree transition stashes per [reference/merge.md](reference/merge.md) §4.3. Restore by SHA with `git stash apply <sha>`, never `pop`. Never stash another session's WIP.
+- **Unrelated uncommitted changes:** before staging, offer to stash only this session's own leftovers with `git stash push -u -m "<unique-tag>" -- <files>` ([create.md](reference/create.md) §2.3.1); a post-merge worktree transition stashes per [merge.md](reference/merge.md) §4.3. Restore by SHA with `git stash apply <sha>`, never `pop`. Never stash another session's WIP.
 - **Wait tiers:** local CLI checks (1) push channel (forge-events MCP), (2) `Monitor` tool with `timeout_ms` (`TaskStop` to cancel), (3) `run_in_background` poll ([conditional requests](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests)). Cloud (`CLAUDE_CODE_REMOTE=true`) polls every 90 s.

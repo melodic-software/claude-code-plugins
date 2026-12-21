@@ -3,6 +3,12 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.3.2] - 2026-12-21
+
+### Changed
+
+- Shared `merge-readiness.sh` synced where this plugin carries it: derive `MG_VERIFY_APPROVAL_LIFT_DEFAULT` (and `babysit_merge_policy_types.HOLD_SWITCHES` in `source-control`) from `docs/conventions/pr-pipeline/pr-pipeline.schema.json` via `scripts/sync-hold-floor.py` with unchanged defaults (#22650).
+
 ## [8.3.1] - 2026-12-21
 
 ### Changed

@@ -3,6 +3,12 @@
 All notable changes to the `developer-experience` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.0] - 2026-12-21
+
+### Added
+
+- Added optional `--effort <level>` (`low|medium|high|xhigh|max`) passthrough and resolved `effort` / `cli_version` metadata recording to `evals/sources/harness/run-cell.sh` (`meta.json`) and `evals/sources/judge/judge.py` (`labels.jsonl`, calibration, and score rows) without changing default behavior when `--effort` is omitted.
+
 ## [0.6.21] - 2026-12-21
 
 ### Changed

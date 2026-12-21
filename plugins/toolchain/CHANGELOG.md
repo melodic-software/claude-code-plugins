@@ -3,6 +3,12 @@
 All notable changes to the `toolchain` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.6.3] - 2026-12-21
+
+### Changed
+
+- Synced canonical shared `lib/` modules cleaned to zero canonical Ruff findings (`Refs: #22648`).
+
 ## [3.6.2] - 2026-12-21
 
 ### Changed

@@ -47,7 +47,7 @@ For reviewers: a narrated walkthrough of this change. Watch it before the diff.
   the start marker through the end marker; every byte outside them is written back as it was read.
   A first section goes in before `## Summary` with one blank line after it, and at the end of a
   body with no such heading.
-- No other step edits between the markers. A body refresh ([monitor.md](monitor.md) §3.3.2) or any
+- No other step edits between the markers. A body refresh ([monitor-loop-and-fixes.md](monitor-loop-and-fixes.md) §3.3.2) or any
   other body rewrite copies the block through unchanged.
 - The section holds one status line, set by the script:
 
@@ -150,9 +150,9 @@ python3 "<skill-dir>/scripts/media.py" stale <pr> --repo <owner>/<repo>
 - `scripts/push-branch.sh` runs it after a push on the operator path succeeds, for the commit it
   pushed, on the open PR whose head is that branch (`--pr`, else `gh pr list --head`), and never
   fails the push over it. A lane's push does not run it.
-- `monitor` runs it after the round's push ([monitor.md](monitor.md) §3.3.2), which covers a
+- `monitor` runs it after the round's push ([monitor-loop-and-fixes.md](monitor-loop-and-fixes.md) §3.3.2), which covers a
   lane's push and a push made outside `push-branch.sh`.
-- `ready` runs it before the hand-off ([ready-for-review.md](ready-for-review.md) 2.5.6).
+- `ready` runs it before the hand-off ([ready-for-review-publish.md](ready-for-review-publish.md) 2.5.6).
 
 Whether a stale section is rebuilt is the producer's decision, not this action's. A caller makes
 it from the commit the section shows, which only this script parses:

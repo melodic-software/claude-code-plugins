@@ -15,7 +15,7 @@ a fail another in-flight run of its workflow on the head will report again is la
 a NO-CHECK-RUNS line naming any open GitHub Actions or Webhooks incident when the head has no check
 run 10 minutes after the watch first saw it, each new comment on the three review surfaces, each
 change in the unresolved review-thread count, and each new pr-verify verdict at the PR's head
-where the base branch has .github/workflows/pr-verify.yml. Contract: reference/monitor.md 3.0.1
+where the base branch has .github/workflows/pr-verify.yml. Contract: reference/monitor-auto-watch.md 3.0.1
 of the pull-request skill; the GitHub facts behind each read:
 reference/providers/github/pull-request/monitor.md "Poll checks over REST" in this plugin.
 

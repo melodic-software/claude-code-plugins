@@ -38,11 +38,11 @@ assert_exit "a background watch with no --once blocks" 2 "$RC"
 assert_contains "the message names the Monitor tool" "$ERR" "Monitor tool"
 assert_contains "the message names the arming deadline" "$ERR" "timeout_ms: 1800000"
 assert_contains "the message says to re-arm on the deadline notice" "$ERR" "re-arm it on the deadline notice"
-assert_contains "the message cites monitor.md §3.0.1" "$ERR" "reference/monitor.md §3.0.1"
+assert_contains "the message cites monitor-auto-watch.md §3.0.1" "$ERR" "reference/monitor-auto-watch.md §3.0.1"
 assert_contains "the message names the --once escape" "$ERR" "add --once"
 
-MONITOR_MD="$SCRIPT_DIR/../skills/pull-request/reference/monitor.md"
-assert_contains "monitor.md arms the watch with the same deadline" "$(<"$MONITOR_MD")" "timeout_ms: 1800000"
+MONITOR_MD="$SCRIPT_DIR/../skills/pull-request/reference/monitor-auto-watch.md"
+assert_contains "monitor-auto-watch.md arms the watch with the same deadline" "$(<"$MONITOR_MD")" "timeout_ms: 1800000"
 
 run Bash "cd /w/repo && $WATCH --no-events" true
 assert_exit "a compound command running the watch in the background blocks" 2 "$RC"
