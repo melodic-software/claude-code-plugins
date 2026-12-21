@@ -2,7 +2,7 @@
 """Enforce shrink-only size ratchets for SKILL.md routers and spoke/reference files.
 
 Usage:
-    python3 -I scripts/check-skill-size-ratchets.py [--check | --write-baseline | --tighten-baseline]
+    python3 -I scripts/check-skill-size-ratchets.py [--check [--strict-stale] | --write-baseline | --tighten-baseline]
 
 Two caps are enforced:
   1. Router cap (tracked plugins/*/skills/*/SKILL.md): 5,000 tokens measured at 4 chars/token
@@ -19,6 +19,11 @@ Two caps are enforced:
 
 Pre-existing offenders sit in per-plugin files under
 scripts/skill-size-ratchet-baselines/<plugin>.txt and may only shrink.
+Default `--check` enforces `actual <= baseline` strictly (failing exit 1 on any
+unbaselined over-cap file or ceiling increase) while emitting non-blocking
+warnings on stale/improved rows so refactors are not forced to synchronously
+edit baseline files. Pass `--strict-stale` to fail on stale rows, or
+`--tighten-baseline` to lower ceilings and prune cleared entries.
 Explicit spoke lookup-catalog / vendored exemptions sit in
 scripts/spoke-size-exemptions.txt, each with a required reason.
 """
@@ -31,11 +36,24 @@ import re
 import shutil
 import subprocess
 import sys
-from collections import defaultdict
 from pathlib import Path
 from typing import Literal, NoReturn
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.lib.sharded_baseline import (  # noqa: E402
+    ShardedBaselineError,
+    ShardFormat,
+    guard_legacy_flat_baseline,
+    load_sharded_baseline,
+    shard_name_for_path,
+    write_sharded_baseline,
+)
+
 Kind = Literal["router", "spoke"]
+BaselineKey = tuple[Kind, str]
 
 ROUTER_TOKEN_CAP = 5000
 ROUTER_CHARS_PER_TOKEN = 4
@@ -58,17 +76,6 @@ def die(msg: str) -> NoReturn:
 
 def cap_for(kind: Kind) -> int:
     return ROUTER_TOKEN_CAP if kind == "router" else SPOKE_TOKEN_CAP
-
-
-def plugin_of(rel: str) -> str:
-    parts = rel.split("/")
-    if len(parts) < 3 or parts[0] != "plugins" or not parts[1]:
-        die(f"cannot determine plugin name for baseline path {rel!r}")
-    return parts[1]
-
-
-def is_single_file_mode(path: Path) -> bool:
-    return path.is_file() or (not path.exists() and path.suffix == ".txt")
 
 
 def measure_router_tokens(path: Path) -> int:
@@ -113,8 +120,8 @@ def _list_plugin_markdown(root: Path) -> list[Path]:
     return [root / rel for rel in sorted(raw.split("\0")) if rel.endswith(".md")]
 
 
-def scan_repo(root: Path) -> dict[tuple[Kind, str], int]:
-    measured: dict[tuple[Kind, str], int] = {}
+def scan_repo(root: Path) -> dict[BaselineKey, int]:
+    measured: dict[BaselineKey, int] = {}
     for md_path in _list_plugin_markdown(root):
         if not md_path.is_file():
             continue
@@ -142,61 +149,35 @@ def scan_repo(root: Path) -> dict[tuple[Kind, str], int]:
     return measured
 
 
-def load_baseline_file(
-    path: Path, expected_plugin: str | None = None
-) -> dict[tuple[Kind, str], int]:
-    entries: dict[tuple[Kind, str], int] = {}
-    for lineno, raw in enumerate(
-        path.read_text(encoding="utf-8").splitlines(), start=1
-    ):
-        line = re.sub(r"(?:^|\s+)#.*$", "", raw).strip()
-        if not line:
-            continue
-        match = BASELINE_ROW_RE.match(line)
-        if not match:
-            die(
-                f"{path}:{lineno}: malformed row {raw!r}; "
-                "expected '<router|spoke> <path> <positive-int>'"
-            )
-        kind: Kind = "router" if match.group(1) == "router" else "spoke"
-        rel = match.group(2)
-        ceiling = int(match.group(3))
-        if ceiling <= cap_for(kind):
-            die(
-                f"{path}:{lineno}: ceiling {ceiling} for {rel} is at or below "
-                f"the {kind} cap ({cap_for(kind)}); remove the row"
-            )
-        if expected_plugin is not None:
-            actual_plugin = plugin_of(rel)
-            if actual_plugin != expected_plugin:
-                die(
-                    f"{path}:{lineno}: row for {rel} belongs in "
-                    f"{actual_plugin}.txt, not {path.name}"
-                )
-        key = (kind, rel)
-        if key in entries:
-            die(f"{path}:{lineno}: duplicate baseline row for {kind} {rel}")
-        entries[key] = ceiling
-    return entries
+def _parse_baseline_row(line: str, path: Path, lineno: int) -> tuple[BaselineKey, int]:
+    match = BASELINE_ROW_RE.match(line)
+    if not match:
+        msg = (
+            f"{path}:{lineno}: malformed row {line!r}; "
+            "expected '<router|spoke> <path> <positive-int>'"
+        )
+        raise ShardedBaselineError(msg)
+    kind: Kind = "router" if match.group(1) == "router" else "spoke"
+    rel = match.group(2)
+    ceiling = int(match.group(3))
+    if ceiling <= cap_for(kind):
+        msg = (
+            f"{path}:{lineno}: ceiling {ceiling} for {rel} is at or below "
+            f"the {kind} cap ({cap_for(kind)}); remove the row"
+        )
+        raise ShardedBaselineError(msg)
+    return (kind, rel), ceiling
 
 
-def load_baseline(path: Path) -> tuple[dict[tuple[Kind, str], int], list[Path]]:
-    if not path.exists():
-        return {}, []
-    if is_single_file_mode(path):
-        return load_baseline_file(path), []
-    entries: dict[tuple[Kind, str], int] = {}
-    empty_files: list[Path] = []
-    for file_path in sorted(path.glob("*.txt")):
-        plugin_entries = load_baseline_file(file_path, expected_plugin=file_path.stem)
-        if not plugin_entries:
-            empty_files.append(file_path)
-            continue
-        for key, ceiling in plugin_entries.items():
-            if key in entries:
-                die(f"{file_path}: duplicate baseline row for {key[0]} {key[1]}")
-            entries[key] = ceiling
-    return entries, empty_files
+def load_baseline(path: Path) -> tuple[dict[BaselineKey, int], list[Path]]:
+    try:
+        return load_sharded_baseline(
+            path,
+            parse_row=_parse_baseline_row,
+            key_path=lambda k: k[1],
+        )
+    except ShardedBaselineError as err:
+        die(str(err))
 
 
 def load_exemptions(path: Path) -> dict[str, str]:
@@ -223,7 +204,7 @@ def load_exemptions(path: Path) -> dict[str, str]:
     return exemptions
 
 
-def format_baseline(entries: dict[tuple[Kind, str], int]) -> str:
+def format_baseline(entries: dict[BaselineKey, int]) -> str:
     header = (
         "# Shrink-only baseline of pre-existing skill routers (> 5,000 tokens at 4 chars/tok)\n"
         "# and skill/reference spokes (> 20,000 est tokens at 2.64 B/tok, calibrated on create.md).\n"
@@ -239,7 +220,7 @@ def format_baseline(entries: dict[tuple[Kind, str], int]) -> str:
     return header + ("\n".join(rows) + "\n" if rows else "")
 
 
-def format_plugin_baseline(plugin: str, entries: dict[tuple[Kind, str], int]) -> str:
+def format_plugin_baseline(plugin: str, entries: dict[BaselineKey, int]) -> str:
     header = (
         f"# Shrink-only skill size ratchet baseline for plugin `{plugin}`.\n"
         "# Format: <router|spoke> <repo-relative-path> <ceiling-tokens>\n"
@@ -252,47 +233,36 @@ def format_plugin_baseline(plugin: str, entries: dict[tuple[Kind, str], int]) ->
 
 
 def write_baseline(
-    baseline_path: Path, entries: dict[tuple[Kind, str], int]
+    baseline_path: Path,
+    entries: dict[BaselineKey, int],
+    *,
+    changed_shards: set[str] | None = None,
 ) -> int | None:
-    if is_single_file_mode(baseline_path):
-        baseline_path.parent.mkdir(parents=True, exist_ok=True)
-        content = format_baseline(entries)
-        if (
-            not baseline_path.exists()
-            or baseline_path.read_text(encoding="utf-8") != content
-        ):
-            baseline_path.write_text(content, encoding="utf-8")
-        return None
-
-    baseline_path.mkdir(parents=True, exist_ok=True)
-    grouped: dict[str, dict[tuple[Kind, str], int]] = defaultdict(dict)
-    for (kind, rel), ceiling in entries.items():
-        grouped[plugin_of(rel)][(kind, rel)] = ceiling
-
-    for plugin, plugin_entries in sorted(grouped.items()):
-        target = baseline_path / f"{plugin}.txt"
-        content = format_plugin_baseline(plugin, plugin_entries)
-        if not target.exists() or target.read_text(encoding="utf-8") != content:
-            target.write_text(content, encoding="utf-8")
-
-    for existing in sorted(baseline_path.glob("*.txt")):
-        if existing.stem not in grouped:
-            existing.unlink()
-
-    return len(grouped)
+    fmt: ShardFormat[BaselineKey, int] = ShardFormat(
+        key_path=lambda k: k[1],
+        format_single=format_baseline,
+        format_shard=format_plugin_baseline,
+    )
+    return write_sharded_baseline(
+        baseline_path,
+        entries,
+        fmt,
+        changed_shards=changed_shards,
+    )
 
 
 def _evaluate_measured(
-    measured: dict[tuple[Kind, str], int],
-    baseline: dict[tuple[Kind, str], int],
+    measured: dict[BaselineKey, int],
+    baseline: dict[BaselineKey, int],
     exemptions: dict[str, str],
-) -> list[str]:
-    offenders: list[str] = []
+) -> tuple[list[str], list[str]]:
+    regressions: list[str] = []
+    stale: list[str] = []
     for (kind, rel), tokens in sorted(measured.items()):
         cap = cap_for(kind)
         if kind == "spoke" and rel in exemptions:
             if (kind, rel) in baseline:
-                offenders.append(
+                regressions.append(
                     f"{rel}: listed in both baseline and spoke exemptions; remove from baseline"
                 )
             continue
@@ -300,59 +270,59 @@ def _evaluate_measured(
             continue
         ceiling = baseline.get((kind, rel))
         if ceiling is None:
-            offenders.append(
+            regressions.append(
                 f"{rel}: {kind} is {tokens} tokens (cap {cap}); trim or split under the cap"
             )
         elif tokens > ceiling:
-            offenders.append(
+            regressions.append(
                 f"{rel}: {kind} grew to {tokens} tokens (baseline allows {ceiling}, cap {cap}); "
                 "trim back to or below baseline"
             )
         elif tokens < ceiling:
-            offenders.append(
+            stale.append(
                 f"{rel}: {kind} shrank from {ceiling} to {tokens} tokens (cap {cap}); "
                 "run --tighten-baseline to lower ceiling"
             )
-    return offenders
+    return regressions, stale
 
 
 def _evaluate_stale_baseline(
-    measured: dict[tuple[Kind, str], int],
-    baseline: dict[tuple[Kind, str], int],
+    measured: dict[BaselineKey, int],
+    baseline: dict[BaselineKey, int],
     exemptions: dict[str, str],
 ) -> list[str]:
-    offenders: list[str] = []
+    stale: list[str] = []
     for (kind, rel), ceiling in sorted(baseline.items()):
         if kind == "spoke" and rel in exemptions:
             continue
         tokens = measured.get((kind, rel))
         cap = cap_for(kind)
         if tokens is None:
-            offenders.append(
+            stale.append(
                 f"{rel}: remove stale {kind} baseline entry (file no longer exists)"
             )
         elif tokens <= cap:
-            offenders.append(
+            stale.append(
                 f"{rel}: remove stale {kind} baseline entry (now {tokens} <= cap {cap}; was {ceiling})"
             )
-    return offenders
+    return stale
 
 
 def _evaluate_empty_baseline_files(empty_files: list[Path], root: Path) -> list[str]:
-    offenders: list[str] = []
+    stale: list[str] = []
     for file_path in empty_files:
         try:
             display = file_path.relative_to(root).as_posix()
         except ValueError:
             display = str(file_path)
-        offenders.append(
+        stale.append(
             f"{display}: remove empty baseline file (0 rows); run --tighten-baseline"
         )
-    return offenders
+    return stale
 
 
 def _evaluate_stale_exemptions(
-    measured: dict[tuple[Kind, str], int],
+    measured: dict[BaselineKey, int],
     exemptions: dict[str, str],
 ) -> list[str]:
     offenders: list[str] = []
@@ -370,17 +340,17 @@ def _evaluate_stale_exemptions(
 
 
 def evaluate(
-    measured: dict[tuple[Kind, str], int],
-    baseline: dict[tuple[Kind, str], int],
+    measured: dict[BaselineKey, int],
+    baseline: dict[BaselineKey, int],
     exemptions: dict[str, str],
     empty_files: list[Path],
     root: Path,
-) -> list[str]:
-    offenders = _evaluate_measured(measured, baseline, exemptions)
-    offenders.extend(_evaluate_stale_baseline(measured, baseline, exemptions))
-    offenders.extend(_evaluate_empty_baseline_files(empty_files, root))
-    offenders.extend(_evaluate_stale_exemptions(measured, exemptions))
-    return offenders
+) -> tuple[list[str], list[str]]:
+    regressions, stale = _evaluate_measured(measured, baseline, exemptions)
+    regressions.extend(_evaluate_stale_exemptions(measured, exemptions))
+    stale.extend(_evaluate_stale_baseline(measured, baseline, exemptions))
+    stale.extend(_evaluate_empty_baseline_files(empty_files, root))
+    return regressions, stale
 
 
 def resolve_path(root: Path, env_var: str, default_rel: str) -> Path:
@@ -389,17 +359,6 @@ def resolve_path(root: Path, env_var: str, default_rel: str) -> Path:
         return root / default_rel
     candidate = Path(env_val)
     return candidate if candidate.is_absolute() else root / candidate
-
-
-def guard_legacy_flat_baseline(root: Path) -> None:
-    if os.environ.get("SKILL_SIZE_BASELINE"):
-        return
-    legacy = root / LEGACY_BASELINE_FILE
-    if legacy.exists():
-        die(
-            f"legacy flat baseline {LEGACY_BASELINE_FILE} exists alongside per-plugin "
-            f"{DEFAULT_BASELINE_DIR}/; remove {LEGACY_BASELINE_FILE}"
-        )
 
 
 def _format_write_summary(
@@ -413,6 +372,53 @@ def _format_write_summary(
         f"check-skill-size-ratchets: {verb} {row_count} row(s) "
         f"across {plugin_count} plugin file(s) in {baseline_path}"
     )
+
+
+def _run_check(
+    measured: dict[BaselineKey, int],
+    baseline_path: Path,
+    exemptions: dict[str, str],
+    root: Path,
+    *,
+    strict_stale: bool,
+) -> int:
+    baseline, empty_files = load_baseline(baseline_path)
+    regressions, stale = evaluate(measured, baseline, exemptions, empty_files, root)
+    cap_note = (
+        f"(router cap {ROUTER_TOKEN_CAP} tok @ {ROUTER_CHARS_PER_TOKEN} chars/tok; "
+        f"spoke cap {SPOKE_TOKEN_CAP} est tok @ 2.64 B/tok)."
+    )
+
+    if strict_stale:
+        offenders = regressions + stale
+        if offenders:
+            for msg in offenders:
+                print(msg, file=sys.stderr)
+            print(
+                f"check-skill-size-ratchets: {len(offenders)} finding(s) {cap_note}",
+                file=sys.stderr,
+            )
+            return 1
+    else:
+        for msg in stale:
+            print(f"warning: {msg}", file=sys.stderr)
+        if regressions:
+            for msg in regressions:
+                print(msg, file=sys.stderr)
+            print(
+                f"check-skill-size-ratchets: {len(regressions)} regression(s) {cap_note}",
+                file=sys.stderr,
+            )
+            return 1
+
+    routers = sum(1 for k, _ in measured if k == "router")
+    spokes = sum(1 for k, _ in measured if k == "spoke")
+    stale_suffix = f", {len(stale)} stale warning(s)" if stale else ""
+    print(
+        f"check-skill-size-ratchets: {routers} router(s) and {spokes} spoke(s) checked; "
+        f"0 regressions ({len(baseline)} baselined, {len(exemptions)} exempt{stale_suffix})."
+    )
+    return 0
 
 
 def main() -> int:
@@ -433,11 +439,24 @@ def main() -> int:
         action="store_true",
         help="Lower existing baseline ceilings and remove compliant/missing entries without adding or raising.",
     )
+    parser.add_argument(
+        "--strict-stale",
+        action="store_true",
+        help="Fail --check (exit 1) on stale/improved baseline entries instead of warning.",
+    )
     args = parser.parse_args()
 
     script_root = Path(__file__).resolve().parent.parent
     root = Path(os.environ.get("CHECK_DATA_ROOT") or script_root).resolve()
-    guard_legacy_flat_baseline(root)
+    try:
+        guard_legacy_flat_baseline(
+            root,
+            LEGACY_BASELINE_FILE,
+            DEFAULT_BASELINE_DIR,
+            os.environ.get("SKILL_SIZE_BASELINE"),
+        )
+    except ShardedBaselineError as err:
+        die(str(err))
     baseline_path = resolve_path(root, "SKILL_SIZE_BASELINE", DEFAULT_BASELINE_DIR)
     exemptions_path = resolve_path(
         root, "SPOKE_SIZE_EXEMPTIONS", "scripts/spoke-size-exemptions.txt"
@@ -447,7 +466,7 @@ def main() -> int:
     exemptions = load_exemptions(exemptions_path)
 
     if args.write_baseline:
-        next_entries: dict[tuple[Kind, str], int] = {
+        next_entries: dict[BaselineKey, int] = {
             (kind, rel): tokens
             for (kind, rel), tokens in measured.items()
             if tokens > cap_for(kind) and not (kind == "spoke" and rel in exemptions)
@@ -460,18 +479,26 @@ def main() -> int:
         )
         return 0
 
-    baseline, empty_files = load_baseline(baseline_path)
-
     if args.tighten_baseline:
-        tightened: dict[tuple[Kind, str], int] = {}
+        baseline, _ = load_baseline(baseline_path)
+        tightened: dict[BaselineKey, int] = {}
+        changed_shards: set[str] = set()
         for (kind, rel), ceiling in baseline.items():
+            shard = shard_name_for_path(rel)
             if kind == "spoke" and rel in exemptions:
+                changed_shards.add(shard)
                 continue
             tokens = measured.get((kind, rel))
             if tokens is None or tokens <= cap_for(kind):
+                changed_shards.add(shard)
                 continue
-            tightened[(kind, rel)] = min(ceiling, tokens)
-        plugin_count = write_baseline(baseline_path, tightened)
+            next_ceiling = min(ceiling, tokens)
+            if next_ceiling < ceiling:
+                changed_shards.add(shard)
+            tightened[(kind, rel)] = next_ceiling
+        plugin_count = write_baseline(
+            baseline_path, tightened, changed_shards=changed_shards
+        )
         print(
             _format_write_summary(
                 "tightened baseline to", len(tightened), plugin_count, baseline_path
@@ -479,25 +506,9 @@ def main() -> int:
         )
         return 0
 
-    offenders = evaluate(measured, baseline, exemptions, empty_files, root)
-    if offenders:
-        for msg in offenders:
-            print(msg, file=sys.stderr)
-        print(
-            f"check-skill-size-ratchets: {len(offenders)} finding(s) "
-            f"(router cap {ROUTER_TOKEN_CAP} tok @ {ROUTER_CHARS_PER_TOKEN} chars/tok; "
-            f"spoke cap {SPOKE_TOKEN_CAP} est tok @ 2.64 B/tok).",
-            file=sys.stderr,
-        )
-        return 1
-
-    routers = sum(1 for k, _ in measured if k == "router")
-    spokes = sum(1 for k, _ in measured if k == "spoke")
-    print(
-        f"check-skill-size-ratchets: {routers} router(s) and {spokes} spoke(s) checked; "
-        f"0 regressions ({len(baseline)} baselined, {len(exemptions)} exempt)."
+    return _run_check(
+        measured, baseline_path, exemptions, root, strict_stale=args.strict_stale
     )
-    return 0
 
 
 if __name__ == "__main__":

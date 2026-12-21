@@ -1,0 +1,18 @@
+# Counted org-repo-token exceptions for plugin `planning` (scripts/check-org-repo-tokens.sh).
+# Format: <path><TAB><org>/<repo><TAB><count><TAB><reason>
+# Regenerate only to shrink (--tighten-baseline); never raise counts without a reason.
+plugins/planning/offers/offerable.json	melodic-software/claude-code-plugins	1	the offered plugin's install source: the offer installs domain-driven-design from this marketplace on yes
+plugins/planning/reference/config.md	melodic-software/claude-code-plugins	3	raw link to this marketplace's own published doc
+plugins/planning/schemas/planning.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
+plugins/planning/shared/schema/event.schema.json	melodic-software.github.io/claude-code-plugins	2	schema $id or $ref naming this marketplace's published schema
+plugins/planning/shared/schema/ops.schema.json	melodic-software.github.io/claude-code-plugins	32	schema $id or $ref naming this marketplace's published schema
+plugins/planning/shared/schema/question-shape.schema.json	melodic-software.github.io/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
+plugins/planning/shared/schema/state.schema.json	melodic-software.github.io/claude-code-plugins	12	schema $id or $ref naming this marketplace's published schema
+plugins/planning/shared/schema/wire.schema.json	melodic-software.github.io/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
+plugins/planning/skills/wayfind/context/tracker-mechanics.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
+plugins/planning/surface/round.py	melodic-software.github.io/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
+plugins/planning/surface/schema/event.schema.json	melodic-software.github.io/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
+plugins/planning/surface/schema/ops.schema.json	melodic-software.github.io/claude-code-plugins	6	schema $id or $ref naming this marketplace's published schema
+plugins/planning/surface/schema/questions.schema.json	melodic-software.github.io/claude-code-plugins	10	schema $id or $ref naming this marketplace's published schema
+plugins/planning/surface/schema/responses.schema.json	melodic-software.github.io/claude-code-plugins	2	schema $id or $ref naming this marketplace's published schema
+plugins/planning/surface/schema/visual.schema.json	melodic-software.github.io/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema

@@ -1,0 +1,8 @@
+# Counted org-repo-token exceptions for plugin `testing` (scripts/check-org-repo-tokens.sh).
+# Format: <path><TAB><org>/<repo><TAB><count><TAB><reason>
+# Regenerate only to shrink (--tighten-baseline); never raise counts without a reason.
+plugins/testing/reference/detector-findings.md	melodic-software/standards	2	names another repository of the publishing organization in prose or an example
+plugins/testing/schemas/testing.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
+plugins/testing/skills/audit/SKILL.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
+plugins/testing/skills/run-e2e/context/e2e-config.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
+plugins/testing/skills/run-e2e/context/own-driving.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc

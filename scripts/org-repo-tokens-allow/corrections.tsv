@@ -1,0 +1,7 @@
+# Counted org-repo-token exceptions for plugin `corrections` (scripts/check-org-repo-tokens.sh).
+# Format: <path><TAB><org>/<repo><TAB><count><TAB><reason>
+# Regenerate only to shrink (--tighten-baseline); never raise counts without a reason.
+plugins/corrections/schemas/corrections.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
+plugins/corrections/schemas/findings-buffer.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
+plugins/corrections/skills/codify/actions/findings.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
+plugins/corrections/skills/codify/reference/finding-classes.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc

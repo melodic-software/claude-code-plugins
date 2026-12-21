@@ -1,0 +1,5 @@
+# Shrink-only docs-anchor baseline for plugin `harness-memory`.
+# Format: <repo-relative path> <line count>
+# Regenerate only to shrink (--tighten-docs-anchor-baseline); never add rows or raise counts.
+plugins/harness-memory/skills/audit/context/update.md 2
+plugins/harness-memory/skills/stateless/reference/official-guidance.md 4

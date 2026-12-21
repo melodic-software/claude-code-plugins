@@ -2,10 +2,21 @@
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import process from "node:process";
 
+import {
+  guardLegacyFlatBaseline,
+  loadShardedBaseline,
+  shardNameForPath,
+  writeShardedBaseline,
+} from "./lib/sharded-baseline.mjs";
 import { main as checkSharedOptions, TITLE_LIMIT } from "./sync-shared-plugin-options.mjs";
+
+const cliArgs = new Set(process.argv.slice(2));
+const strictStale = cliArgs.has("--strict-stale");
+const tightenDocsAnchorBaseline =
+  cliArgs.has("--tighten-docs-anchor-baseline") || cliArgs.has("--tighten-baseline");
 
 const root = process.cwd();
 const failures = [];
@@ -1694,23 +1705,67 @@ for (const [rel, allowed] of skillDescriptionBaseline) {
 }
 
 const DOCS_ANCHOR_RULE = "docs/review/skills-and-agents.md";
-const DOCS_ANCHOR_BASELINE = "scripts/docs-anchor-baseline.txt";
+const DOCS_ANCHOR_BASELINE_DIR = "scripts/docs-anchor-baselines";
+const DOCS_ANCHOR_LEGACY_BASELINE = "scripts/docs-anchor-baseline.txt";
 const DOCS_ANCHOR_SKIPPED_DIRS = new Set(["evals", "fixtures", "vendor"]);
 const ANCHORLESS_DOCS_LINK =
   /(?<!`)https?:\/\/(?:docs\.(?!google\.com\/)[A-Za-z0-9.-]+|[A-Za-z0-9.-]+\/docs)\/[^\s<>()[\]{}"'`#|*]*[^\s<>()[\]{}"'`#|*.,;:!?](?=[.,;:!?]*(?:[\s)>\]"'`|*]|$))/g;
 const advisories = [];
 
-const docsAnchorBaseline = new Map();
-const docsAnchorBaselinePath = join(root, DOCS_ANCHOR_BASELINE);
-if (existsSync(docsAnchorBaselinePath)) {
-  for (const raw of read(docsAnchorBaselinePath).split(/\r?\n/)) {
-    const row = raw.replace(/(?:^|\s+)#.*$/, "").trim();
-    if (!row) continue;
-    const match = /^(\S+)\s+([1-9][0-9]*)$/.exec(row);
-    if (!match) failures.push(`${DOCS_ANCHOR_BASELINE}: malformed row, want \`<path> <count>\`: ${raw}`);
-    else docsAnchorBaseline.set(match[1], Number(match[2]));
-  }
+const docsAnchorEnv = process.env.DOCS_ANCHOR_BASELINE || "";
+const docsAnchorLegacyErr = guardLegacyFlatBaseline(
+  root,
+  DOCS_ANCHOR_LEGACY_BASELINE,
+  DOCS_ANCHOR_BASELINE_DIR,
+  docsAnchorEnv,
+);
+if (docsAnchorLegacyErr) failures.push(docsAnchorLegacyErr);
+
+const docsAnchorBaselinePath = docsAnchorEnv
+  ? isAbsolute(docsAnchorEnv)
+    ? docsAnchorEnv
+    : join(root, docsAnchorEnv)
+  : join(root, DOCS_ANCHOR_BASELINE_DIR);
+const docsAnchorLabel = docsAnchorEnv || DOCS_ANCHOR_BASELINE_DIR;
+
+function parseDocsAnchorRow(row) {
+  const match = /^(\S+)\s+([1-9][0-9]*)$/.exec(row);
+  if (!match) return null;
+  return { key: match[1], path: match[1], value: Number(match[2]) };
 }
+
+function formatDocsAnchorRows(header, entries) {
+  const rows = [...entries.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([rel, count]) => `${rel} ${count}`);
+  return header + (rows.length > 0 ? `${rows.join("\n")}\n` : "");
+}
+
+function formatDocsAnchorSingle(entries) {
+  return formatDocsAnchorRows(
+    "# Shrink-only docs-anchor baseline for validate-plugin-contracts.mjs.\n" +
+      "# Format: <repo-relative path> <line count>\n" +
+      "# Regenerate only to shrink (--tighten-docs-anchor-baseline); never add rows or raise counts.\n",
+    entries,
+  );
+}
+
+function formatDocsAnchorShard(plugin, entries) {
+  return formatDocsAnchorRows(
+    `# Shrink-only docs-anchor baseline for plugin \`${plugin}\`.\n` +
+      "# Format: <repo-relative path> <line count>\n" +
+      "# Regenerate only to shrink (--tighten-docs-anchor-baseline); never add rows or raise counts.\n",
+    entries,
+  );
+}
+
+const loadedDocsAnchor = loadShardedBaseline(docsAnchorBaselinePath, {
+  root,
+  parseRow: parseDocsAnchorRow,
+  formatHint: "`<path> <count>`",
+});
+const docsAnchorBaseline = loadedDocsAnchor.entries;
+for (const err of loadedDocsAnchor.errors) failures.push(err);
 
 const docsAnchorCounts = new Map();
 for (const path of pluginFiles) {
@@ -1738,15 +1793,58 @@ for (const path of pluginFiles) {
     );
   }
 }
+
+if (tightenDocsAnchorBaseline) {
+  if (docsAnchorLegacyErr || loadedDocsAnchor.errors.length > 0) {
+    console.error("Cannot tighten docs-anchor baseline with structural errors:");
+    if (docsAnchorLegacyErr) console.error(`- ${docsAnchorLegacyErr}`);
+    for (const err of loadedDocsAnchor.errors) console.error(`- ${err}`);
+    process.exit(1);
+  }
+  const tightened = new Map();
+  const changedShards = new Set();
+  for (const [rel, allowed] of docsAnchorBaseline) {
+    const shard = shardNameForPath(rel);
+    const count = docsAnchorCounts.get(rel) ?? 0;
+    if (count > 0) {
+      const nextCount = Math.min(allowed, count);
+      if (nextCount < allowed) changedShards.add(shard);
+      tightened.set(rel, nextCount);
+    } else {
+      changedShards.add(shard);
+    }
+  }
+  const shardCount = writeShardedBaseline(docsAnchorBaselinePath, tightened, {
+    keyPath: (k) => k,
+    formatSingle: formatDocsAnchorSingle,
+    formatShard: formatDocsAnchorShard,
+    changedShards,
+  });
+  const where =
+    shardCount === null
+      ? `in ${docsAnchorLabel}`
+      : `across ${shardCount} plugin file(s) in ${docsAnchorLabel}`;
+  console.log(`validate-plugin-contracts: tightened docs-anchor baseline to ${tightened.size} row(s) ${where}`);
+  process.exit(0);
+}
+
+const staleTarget = strictStale ? failures : advisories;
 for (const [rel, allowed] of docsAnchorBaseline) {
   const count = docsAnchorCounts.get(rel) ?? 0;
   if (count === 0) {
-    failures.push(`${DOCS_ANCHOR_BASELINE}: stale row for ${rel}: it has no anchorless docs-page link now; remove the row`);
+    staleTarget.push(
+      `${docsAnchorLabel}: stale row for ${rel}: it has no anchorless docs-page link now; remove the row (run --tighten-docs-anchor-baseline)`,
+    );
   } else if (count < allowed) {
-    failures.push(
-      `${DOCS_ANCHOR_BASELINE}: stale row for ${rel}: ${count} line(s) carry an anchorless docs-page link, not ${allowed}; lower the row to ${count}`,
+    staleTarget.push(
+      `${docsAnchorLabel}: stale row for ${rel}: ${count} line(s) carry an anchorless docs-page link, not ${allowed}; lower the row to ${count} (run --tighten-docs-anchor-baseline)`,
     );
   }
+}
+for (const emptyFile of loadedDocsAnchor.emptyFiles) {
+  staleTarget.push(
+    `${emptyFile}: empty baseline file (0 rows); run --tighten-docs-anchor-baseline to remove it`,
+  );
 }
 
 for (const warning of warnings) console.error(`warning: ${warning}`);

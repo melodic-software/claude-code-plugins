@@ -1,0 +1,15 @@
+# Shrink-only docs-anchor baseline for plugin `harness-ops`.
+# Format: <repo-relative path> <line count>
+# Regenerate only to shrink (--tighten-docs-anchor-baseline); never add rows or raise counts.
+plugins/harness-ops/skills/audit-native-overlap/SKILL.md 1
+plugins/harness-ops/skills/audit-performance/SKILL.md 1
+plugins/harness-ops/skills/audit-performance/reference/known-performance-issues.md 6
+plugins/harness-ops/skills/changelog/context/read-actions.md 1
+plugins/harness-ops/skills/lanes/SKILL.md 1
+plugins/harness-ops/skills/observability/SKILL.md 1
+plugins/harness-ops/skills/observability/context/otel-queries.md 1
+plugins/harness-ops/skills/observability/context/output-format.md 1
+plugins/harness-ops/skills/observability/context/read-routing.md 1
+plugins/harness-ops/skills/observability/reference/native-explain-usage.md 1
+plugins/harness-ops/skills/plugins/context/gotchas.md 2
+plugins/harness-ops/skills/plugins/context/scope-semantics.md 5

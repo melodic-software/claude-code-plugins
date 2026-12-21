@@ -1,0 +1,4 @@
+# Shrink-only docs-anchor baseline for plugin `x`.
+# Format: <repo-relative path> <line count>
+# Regenerate only to shrink (--tighten-docs-anchor-baseline); never add rows or raise counts.
+plugins/x/skills/read/context/sources.md 1

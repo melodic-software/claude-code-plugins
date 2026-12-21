@@ -1,0 +1,5 @@
+# Shrink-only docs-anchor baseline for plugin `discovery`.
+# Format: <repo-relative path> <line count>
+# Regenerate only to shrink (--tighten-docs-anchor-baseline); never add rows or raise counts.
+plugins/discovery/skills/research/context/artifact-shape.md 1
+plugins/discovery/skills/setup/SKILL.md 2

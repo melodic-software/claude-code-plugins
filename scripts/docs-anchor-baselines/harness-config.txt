@@ -1,0 +1,19 @@
+# Shrink-only docs-anchor baseline for plugin `harness-config`.
+# Format: <repo-relative path> <line count>
+# Regenerate only to shrink (--tighten-docs-anchor-baseline); never add rows or raise counts.
+plugins/harness-config/skills/audit-automation-gaps/SKILL.md 2
+plugins/harness-config/skills/audit-automation-gaps/context/hook-timing.md 1
+plugins/harness-config/skills/audit-instructions/reference/bundled-claude-api.md 1
+plugins/harness-config/skills/audit-instructions/reference/criteria.md 50
+plugins/harness-config/skills/audit-pass/reference/finding-identity.md 4
+plugins/harness-config/skills/audit-pass/reference/suppression.md 1
+plugins/harness-config/skills/audit-permission-grants/reference/criteria.md 1
+plugins/harness-config/skills/audit-permission-grants/reference/native-surfaces.md 1
+plugins/harness-config/skills/audit-permission-state/reference/criteria.md 2
+plugins/harness-config/skills/audit-permission-state/reference/native-surfaces.md 2
+plugins/harness-config/skills/audit-prompting-postures/reference/postures.md 8
+plugins/harness-config/skills/audit/SKILL.md 4
+plugins/harness-config/skills/audit/context/validation-categories.md 2
+plugins/harness-config/skills/audit/reference/audit-checklist.md 4
+plugins/harness-config/skills/audit/reference/required-permissions.md 8
+plugins/harness-config/skills/setup/reference/wsl-profile.md 2
