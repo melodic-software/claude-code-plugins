@@ -7,6 +7,11 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/restart-consumer.sh"
+UPSERT="$SCRIPT_DIR/telemetry-upsert.sh"
+CLAUDE_VERSION_FIXTURE="$SCRIPT_DIR/fixtures/claude-version.txt"
+WORK_LOOP_BODY_FIXTURE="$SCRIPT_DIR/fixtures/work-loop-telemetry-body.txt"
+EXPECTED_CLI_VERSION="$(tr -d '\r' <"$CLAUDE_VERSION_FIXTURE" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
+
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -23,7 +28,9 @@ mkdir -p "$STUBS"
 cat >"$STUBS/claude" <<'SH'
 #!/usr/bin/env bash
 if [[ "${1:-}" == --version ]]; then
-  [[ -n "${CLAUDE_STUB_VERSION:-}" ]] && echo "$CLAUDE_STUB_VERSION (Claude Code)"
+  if [[ -n "${CLAUDE_STUB_VERSION_FILE:-}" && -f "$CLAUDE_STUB_VERSION_FILE" ]]; then
+    cat "$CLAUDE_STUB_VERSION_FILE"
+  fi
   exit 0
 fi
 echo '[]'
@@ -31,18 +38,38 @@ SH
 cat >"$STUBS/gh" <<'SH'
 #!/usr/bin/env bash
 [[ -n "${GH_LOG:-}" ]] && printf '%s\n' "$*" >>"$GH_LOG"
-case "$*" in
-  *"/comments"*)
-    case "$*" in
-      *"--method POST"* | *"--method PATCH"*) printf '{"id":999,"html_url":"https://example.invalid/c/999"}\n' ;;
-      *) printf '[]\n' ;;
-    esac
-    ;;
-  "api user"*)
-    printf 'stub-user User\n'
-    ;;
-  *) printf '[]\n' ;;
-esac
+args=("$@")
+method=""
+url=""
+jq_query=""
+body_val=""
+seen_api=0
+for ((i = 0; i < ${#args[@]}; i++)); do
+  case "${args[$i]}" in
+    --method) method="${args[$((i + 1))]}" ;;
+    --jq) jq_query="${args[$((i + 1))]}" ;;
+    -f)
+      kv="${args[$((i + 1))]}"
+      [[ "$kv" == body=* ]] && body_val="${kv#body=}"
+      ;;
+    api) seen_api=1 ;;
+    repos/* | user | installation/*) ((seen_api)) && [[ -z "$url" ]] && url="${args[$i]}" ;;
+  esac
+done
+if [[ "$url" == "user" ]]; then
+  printf 'stub-user User\n'
+  exit 0
+fi
+if [[ -n "$method" && "$url" == */comments* ]]; then
+  [[ -n "${GH_CAPTURED_BODY:-}" ]] && printf '%s' "$body_val" >"$GH_CAPTURED_BODY"
+  printf '{"id":999,"html_url":"https://example.invalid/c/999"}\n'
+  exit 0
+fi
+if [[ "$url" == */issues/comments/* && "$jq_query" == ".body" ]]; then
+  [[ -n "${GH_CAPTURED_BODY:-}" && -f "$GH_CAPTURED_BODY" ]] && cat "$GH_CAPTURED_BODY"
+  exit 0
+fi
+printf '[]\n'
 SH
 chmod +x "$STUBS/claude" "$STUBS/gh"
 PATH="$STUBS:$PATH"
@@ -75,83 +102,91 @@ cat >"$CONFIG" <<'JSON'
 }
 JSON
 
+PRODUCED_BODY="$TMP/produced-work-loop-comment.md"
+RESTART_BODY="$TMP/work-loop-restart-body.md"
+awk '
+  /"schema":"work-items\/loop-state@2"/ {
+    sub(/"restart_request":null/, "\"restart_request\":{\"requested_at\":\"2026-07-23T15:05:00Z\",\"reason\":\"cycle-budget\",\"cycle\":12}")
+  }
+  { print }
+' "$WORK_LOOP_BODY_FIXTURE" >"$RESTART_BODY"
+GH_CAPTURED_BODY="$PRODUCED_BODY" bash "$UPSERT" \
+  --issue 42 --marker "work-items:work-loop" --body-file - --repo "owner/name" \
+  <"$RESTART_BODY" >/dev/null 2>&1
+assert_eq "telemetry-upsert.sh produces the work-loop fixture comment" "0" "$?"
+
 TEL="$TMP/tel.json"
-# shellcheck disable=SC2016  # backticks are the literal markdown fence of the telemetry fixture
-BODY='<!-- harness-ops:lane-telemetry marker=work-items:work-loop -->\nlane: x\n\n```json\n{"schema":"x@1","cycle":1,"restart_request":true}\n```\n'
-jq -n --arg w "$(printf '%b' "$BODY")" '{work: [{body: $w}]}' >"$TEL"
+jq -n --rawfile w "$PRODUCED_BODY" '{work: [{body: $w}]}' >"$TEL"
 
 AGENTS_NONE="$TMP/agents-none.json"
 printf '[]\n' >"$AGENTS_NONE"
 
 DATA="$TMP/data"
 
-# --- Default behavior (unset effort and model) ---
-
-OUT="$(CLAUDE_STUB_VERSION=2.1.259 bash "$SCRIPT" print-schedule --repo "$REPO" 2>&1)"
+OUT="$(CLAUDE_STUB_VERSION_FILE="$CLAUDE_VERSION_FIXTURE" bash "$SCRIPT" print-schedule --repo "$REPO" 2>&1)"
 RC=$?
 assert_eq "default print-schedule exits 0" "0" "$RC"
 assert_not_contains "default print-schedule does not emit --effort" "$OUT" "--effort"
 assert_not_contains "default print-schedule does not emit --model" "$OUT" "--model"
 assert_contains "default print-schedule records model=default effort=unset cli_version" \
-  "$OUT" "resolved: model=default effort=unset cli_version=2.1.259"
+  "$OUT" "resolved: model=default effort=unset cli_version=$EXPECTED_CLI_VERSION"
 
 OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" 2>&1)"
 assert_contains "unreadable claude --version records cli_version=unknown" \
   "$OUT" "resolved: model=default effort=unset cli_version=unknown"
 
-OUT="$(CLAUDE_STUB_VERSION=2.1.259 CLAUDE_CODE_EFFORT_LEVEL=high bash "$SCRIPT" print-schedule --repo "$REPO" 2>&1)"
+OUT="$(CLAUDE_STUB_VERSION_FILE="$CLAUDE_VERSION_FIXTURE" CLAUDE_CODE_EFFORT_LEVEL=high bash "$SCRIPT" print-schedule --repo "$REPO" 2>&1)"
 assert_not_contains "CLAUDE_CODE_EFFORT_LEVEL alone does not inject --effort into scheduled command" "$OUT" "--effort"
 assert_contains "CLAUDE_CODE_EFFORT_LEVEL is recorded when --effort is unset" \
-  "$OUT" "resolved: model=default effort=high cli_version=2.1.259"
+  "$OUT" "resolved: model=default effort=high cli_version=$EXPECTED_CLI_VERSION"
 
-OUT="$(CLAUDE_STUB_VERSION=2.1.259 bash "$SCRIPT" check --config "$CONFIG" --repo "$REPO" \
+OUT="$(CLAUDE_STUB_VERSION_FILE="$CLAUDE_VERSION_FIXTURE" bash "$SCRIPT" check --config "$CONFIG" --repo "$REPO" \
   --data-dir "$DATA" --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry \
   --now 1800000000 --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" 2>&1)"
 RC=$?
 assert_eq "default check tick exits 0" "0" "$RC"
+assert_contains "default check tick parses producer telemetry restart_request" "$OUT" "| work | would-restart | cycle-budget @ 2026-07-23T15:05:00Z |"
 assert_contains "default check tick logs model=default effort=unset cli_version" \
-  "$OUT" "(model=default effort=unset cli_version=2.1.259)"
+  "$OUT" "(model=default effort=unset cli_version=$EXPECTED_CLI_VERSION)"
 
-OUT="$(CLAUDE_STUB_VERSION=2.1.259 CLAUDE_CODE_EFFORT_LEVEL=high bash "$SCRIPT" check --config "$CONFIG" --repo "$REPO" \
+OUT="$(CLAUDE_STUB_VERSION_FILE="$CLAUDE_VERSION_FIXTURE" CLAUDE_CODE_EFFORT_LEVEL=high bash "$SCRIPT" check --config "$CONFIG" --repo "$REPO" \
   --data-dir "$DATA" --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry \
   --now 1800000000 --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" 2>&1)"
 assert_contains "check tick logs CLAUDE_CODE_EFFORT_LEVEL when --effort is unset" \
-  "$OUT" "(model=default effort=high cli_version=2.1.259)"
+  "$OUT" "(model=default effort=high cli_version=$EXPECTED_CLI_VERSION)"
 
-# --- Explicit --effort medium and --model passthrough ---
-
-OUT="$(CLAUDE_STUB_VERSION=2.1.259 CLAUDE_CODE_EFFORT_LEVEL=high bash "$SCRIPT" print-schedule --repo "$REPO" --effort medium 2>&1)"
+OUT="$(CLAUDE_STUB_VERSION_FILE="$CLAUDE_VERSION_FIXTURE" CLAUDE_CODE_EFFORT_LEVEL=high bash "$SCRIPT" print-schedule --repo "$REPO" --effort medium 2>&1)"
 RC=$?
-assert_eq "print-schedule --effort medium exits 0" "0" "$RC"
+assert_eq "print-schedule --effort medium with CLAUDE_CODE_EFFORT_LEVEL=high exits 0" "0" "$RC"
 assert_eq "all 4 headless claude -p forms carry --effort medium" "4" \
   "$(grep -c -- '--permission-mode auto --permission-prompts none --effort medium --output-format text' <<<"$OUT")"
-assert_contains "explicit --effort overrides CLAUDE_CODE_EFFORT_LEVEL in summary" \
-  "$OUT" "resolved: model=default effort=medium cli_version=2.1.259"
+assert_contains "CLAUDE_CODE_EFFORT_LEVEL takes precedence over --effort in summary" \
+  "$OUT" "resolved: model=default effort=high cli_version=$EXPECTED_CLI_VERSION"
 assert_not_contains "print-schedule --effort medium alone does not emit --model" "$OUT" "--model"
 
-OUT="$(CLAUDE_STUB_VERSION=2.1.259 bash "$SCRIPT" print-schedule --repo "$REPO" --model sonnet --effort medium 2>&1)"
+OUT="$(CLAUDE_STUB_VERSION_FILE="$CLAUDE_VERSION_FIXTURE" bash "$SCRIPT" print-schedule --repo "$REPO" --model sonnet --effort medium 2>&1)"
 RC=$?
 assert_eq "print-schedule --model sonnet --effort medium exits 0" "0" "$RC"
 assert_eq "all 4 headless claude -p forms carry --model sonnet --effort medium" "4" \
   "$(grep -c -- '--permission-mode auto --permission-prompts none --model sonnet --effort medium --output-format text' <<<"$OUT")"
-assert_contains "print-schedule records explicit model and effort" \
-  "$OUT" "resolved: model=sonnet effort=medium cli_version=2.1.259"
+assert_contains "print-schedule records explicit model and effort when env is unset" \
+  "$OUT" "resolved: model=sonnet effort=medium cli_version=$EXPECTED_CLI_VERSION"
 
 for lvl in low medium high xhigh max; do
-  OUT="$(CLAUDE_STUB_VERSION=2.1.259 bash "$SCRIPT" print-schedule --repo "$REPO" --effort "$lvl" 2>&1)"
+  OUT="$(CLAUDE_STUB_VERSION_FILE="$CLAUDE_VERSION_FIXTURE" bash "$SCRIPT" print-schedule --repo "$REPO" --effort "$lvl" 2>&1)"
   assert_eq "valid --effort $lvl exits 0" "0" "$?"
   assert_contains "valid --effort $lvl is logged" "$OUT" "effort=$lvl"
 done
 
-OUT="$(CLAUDE_STUB_VERSION=2.1.259 bash "$SCRIPT" print-schedule --repo "$REPO" --model=claude-sonnet-5-5 --effort=medium 2>&1)"
+OUT="$(CLAUDE_STUB_VERSION_FILE="$CLAUDE_VERSION_FIXTURE" bash "$SCRIPT" print-schedule --repo "$REPO" --model=claude-sonnet-5-5 --effort=medium 2>&1)"
 assert_eq "--model= and --effort= forms exit 0" "0" "$?"
 assert_contains "--model= and --effort= forms are recorded" \
-  "$OUT" "resolved: model=claude-sonnet-5-5 effort=medium cli_version=2.1.259"
+  "$OUT" "resolved: model=claude-sonnet-5-5 effort=medium cli_version=$EXPECTED_CLI_VERSION"
 
-OUT="$(CLAUDE_STUB_VERSION=2.1.259 bash "$SCRIPT" print-schedule --repo "$REPO" --model 'claude-opus-4-6[1m]' 2>&1)"
+OUT="$(CLAUDE_STUB_VERSION_FILE="$CLAUDE_VERSION_FIXTURE" bash "$SCRIPT" print-schedule --repo "$REPO" --model 'claude-opus-4-6[1m]' 2>&1)"
 assert_eq "model with context-window suffix [1m] exits 0" "0" "$?"
 assert_contains "model with [1m] suffix is recorded" \
-  "$OUT" "resolved: model=claude-opus-4-6[1m] effort=unset cli_version=2.1.259"
+  "$OUT" "resolved: model=claude-opus-4-6[1m] effort=unset cli_version=$EXPECTED_CLI_VERSION"
 
 OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" --data-dir "$DATA" --write-script --model sonnet --effort medium 2>&1)"
 assert_eq "print-schedule --write-script with --model/--effort exits 0" "0" "$?"
@@ -164,24 +199,32 @@ TICK="$(sed -n 's/^wrote //p' <<<"$OUT")"
 assert_not_contains "default tick script omits --model" "$(cat "$TICK")" "--model"
 assert_not_contains "default tick script omits --effort" "$(cat "$TICK")" "--effort"
 
-# --- Tick output, ledger, and telemetry recording ---
-
 DATA_RUN="$TMP/data-run"
-GH_LOG="$TMP/gh-tel.log"
-: >"$GH_LOG"
-OUT="$(CLAUDE_STUB_VERSION=2.1.259 GH_LOG="$GH_LOG" bash "$SCRIPT" run --config "$CONFIG" --repo "$REPO" \
+CONSUMER_BODY="$TMP/consumer-telemetry.md"
+OUT="$(CLAUDE_STUB_VERSION_FILE="$CLAUDE_VERSION_FIXTURE" GH_CAPTURED_BODY="$CONSUMER_BODY" bash "$SCRIPT" run --config "$CONFIG" --repo "$REPO" \
   --data-dir "$DATA_RUN" --target-repo "owner/name" --launcher "$LAUNCHER" --telemetry-issue 77 \
   --now 1800000000 --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" --model sonnet --effort medium 2>&1)"
 assert_contains "run tick summary logs explicit model, effort, and cli_version" \
-  "$OUT" "(model=sonnet effort=medium cli_version=2.1.259)"
+  "$OUT" "(model=sonnet effort=medium cli_version=$EXPECTED_CLI_VERSION)"
 LEDGER="$(find "$DATA_RUN" -name 'restart-consumer.jsonl' 2>/dev/null | head -n1)"
-assert_eq "ledger row records resolved model, effort, and cli_version" "sonnet|medium|2.1.259" \
+assert_eq "ledger row records resolved model, effort, and cli_version" "sonnet|medium|$EXPECTED_CLI_VERSION" \
   "$(jq -r '[.model, .effort, .cli_version] | join("|")' "$LEDGER" 2>/dev/null)"
-assert_contains "telemetry upsert records model" "$(cat "$GH_LOG")" "model: sonnet"
-assert_contains "telemetry upsert records effort" "$(cat "$GH_LOG")" "effort: medium"
-assert_contains "telemetry upsert records cli_version" "$(cat "$GH_LOG")" "cli_version: 2.1.259"
+assert_contains "telemetry upsert records model" "$(cat "$CONSUMER_BODY")" "model: sonnet"
+assert_contains "telemetry upsert records effort" "$(cat "$CONSUMER_BODY")" "effort: medium"
+assert_contains "telemetry upsert records cli_version" "$(cat "$CONSUMER_BODY")" "cli_version: $EXPECTED_CLI_VERSION"
 
-# --- Invalid --effort exits 2 ---
+DATA_ENV="$TMP/data-env"
+CONSUMER_ENV_BODY="$TMP/consumer-env-telemetry.md"
+OUT="$(CLAUDE_STUB_VERSION_FILE="$CLAUDE_VERSION_FIXTURE" CLAUDE_CODE_EFFORT_LEVEL=high GH_CAPTURED_BODY="$CONSUMER_ENV_BODY" bash "$SCRIPT" run --config "$CONFIG" --repo "$REPO" \
+  --data-dir "$DATA_ENV" --target-repo "owner/name" --launcher "$LAUNCHER" --telemetry-issue 77 \
+  --now 1800000000 --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" --model sonnet --effort medium 2>&1)"
+assert_contains "run tick summary prefers CLAUDE_CODE_EFFORT_LEVEL over --effort" \
+  "$OUT" "(model=sonnet effort=high cli_version=$EXPECTED_CLI_VERSION)"
+ENV_LEDGER="$(find "$DATA_ENV" -name 'restart-consumer.jsonl' 2>/dev/null | head -n1)"
+assert_eq "ledger row prefers CLAUDE_CODE_EFFORT_LEVEL over --effort" "sonnet|high|$EXPECTED_CLI_VERSION" \
+  "$(jq -r '[.model, .effort, .cli_version] | join("|")' "$ENV_LEDGER" 2>/dev/null)"
+assert_contains "telemetry upsert prefers CLAUDE_CODE_EFFORT_LEVEL over --effort" \
+  "$(cat "$CONSUMER_ENV_BODY")" "effort: high"
 
 for bad in bogus ultracode "" "HIGH"; do
   OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" --effort "$bad" 2>&1)"
@@ -202,8 +245,6 @@ assert_eq "missing value for --effort exits 2" "2" "$?"
 OUT="$(bash "$SCRIPT" run --repo "$REPO" --effort --dry-run 2>&1)"
 assert_eq "option token after --effort exits 2" "2" "$?"
 
-# --- Invalid --model exits 3 ---
-
 OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" --model 2>&1)"
 assert_eq "missing value for --model exits 3" "3" "$?"
 assert_contains "missing value for --model names --model" "$OUT" "option '--model' requires"
@@ -215,8 +256,6 @@ assert_contains "empty --model= names --model" "$OUT" "option '--model' requires
 OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" --model 'sonnet; evil' 2>&1)"
 assert_eq "shell metacharacters in --model exit 3" "3" "$?"
 assert_contains "invalid --model reports unexpected characters" "$OUT" "invalid --model"
-
-# --- Help surface ---
 
 OUT="$(bash "$SCRIPT" --help 2>&1)"
 assert_contains "--help documents --effort" "$OUT" "--effort"

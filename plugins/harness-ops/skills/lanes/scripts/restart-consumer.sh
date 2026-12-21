@@ -128,10 +128,12 @@ valid_model() {
 resolved_model() { printf '%s' "${MODEL:-default}"; }
 
 resolved_effort() {
-  if [[ -n "$EFFORT" ]]; then
+  if [[ -n "${CLAUDE_CODE_EFFORT_LEVEL:-}" ]]; then
+    printf '%s' "$CLAUDE_CODE_EFFORT_LEVEL"
+  elif [[ -n "$EFFORT" ]]; then
     printf '%s' "$EFFORT"
   else
-    printf '%s' "${CLAUDE_CODE_EFFORT_LEVEL:-unset}"
+    printf 'unset'
   fi
 }
 
