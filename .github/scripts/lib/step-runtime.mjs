@@ -14,7 +14,7 @@ function uniqueDelimiter(value) {
   return delimiter;
 }
 
-export function formatOutputs(entries) {
+function formatOutputs(entries) {
   const lines = [];
   for (const [key, rawValue] of Object.entries(entries)) {
     if (rawValue === undefined || rawValue === null) continue;

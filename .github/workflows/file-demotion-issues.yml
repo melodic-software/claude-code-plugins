@@ -1,5 +1,4 @@
 name: File Demotion Issues
-
 on:
   workflow_run:
     workflows: [PR Require Checks, Post Merge Detect Silent Revert]
@@ -22,9 +21,7 @@ on:
         required: false
         type: string
         default: ''
-
 permissions: {}
-
 env:
   BABYSIT_VERIFY_LEGACY_FAILS: ${{ github.workspace }}/.base/.github/verify-legacy-fails.json
 

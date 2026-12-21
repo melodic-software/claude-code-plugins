@@ -4,7 +4,7 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { tempDir } from "./github-test-helpers.mjs";
-import { appendSummary, formatOutputs, runScript, setOutputs } from "./step-runtime.mjs";
+import { appendSummary, runScript, setOutputs } from "./step-runtime.mjs";
 
 function parseGithubOutputs(raw) {
   const result = {};
@@ -91,10 +91,10 @@ test("setOutputs is a safe no-op when GITHUB_OUTPUT is unset or empty", () => {
   }
 });
 
-test("formatOutputs rejects invalid output key names", () => {
-  assert.throws(() => formatOutputs({ "bad key": "x" }), /Invalid GitHub output key/);
-  assert.throws(() => formatOutputs({ "bad=key": "x" }), /Invalid GitHub output key/);
-  assert.throws(() => formatOutputs({ "bad\nkey": "x" }), /Invalid GitHub output key/);
+test("setOutputs rejects invalid output key names", () => {
+  assert.throws(() => setOutputs({ "bad key": "x" }, ""), /Invalid GitHub output key/);
+  assert.throws(() => setOutputs({ "bad=key": "x" }, ""), /Invalid GitHub output key/);
+  assert.throws(() => setOutputs({ "bad\nkey": "x" }, ""), /Invalid GitHub output key/);
 });
 
 test("appendSummary appends markdown, ensures trailing newline, and tolerates unset path", () => {
