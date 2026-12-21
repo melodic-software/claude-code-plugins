@@ -414,6 +414,7 @@ class ResumeEvalEffortTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             seen_cmds: list[list[str]] = []
+            resume_eval_mod: Any = resume_eval
 
             def capture_call(
                 cmd: list[str], _cwd: str, _env: dict[str, str]
@@ -435,7 +436,7 @@ class ResumeEvalEffortTests(unittest.TestCase):
                         call=capture_call,
                         effort=effort,
                     )
-                    resume_eval.write_run_settings({"seed": {}}, run_dir, cfg)
+                    resume_eval_mod.write_run_settings({"seed": {}}, run_dir, cfg)
                     settings_doc = json.loads(
                         (
                             resume_eval.harness_dir(cfg, run_dir) / "settings.json"
@@ -451,7 +452,7 @@ class ResumeEvalEffortTests(unittest.TestCase):
                         ),
                         effort,
                     )
-                    resume_eval._claude(
+                    resume_eval_mod._claude(
                         cfg,
                         {
                             "config": resume_eval.harness_dir(cfg, run_dir),
@@ -459,7 +460,7 @@ class ResumeEvalEffortTests(unittest.TestCase):
                             "env": env,
                         },
                         "go",
-                        resume_eval._ClaudeOptions(arm="before"),
+                        resume_eval_mod._ClaudeOptions(arm="before"),
                     )
                     cmd = seen_cmds[-1]
                     if effort is None:
