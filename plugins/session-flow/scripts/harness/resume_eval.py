@@ -44,6 +44,7 @@ from harness_telemetry import (  # noqa: E402
     cli_version_from_events,
     effort_cli_args,
     effort_mismatch_warnings,
+    model_mismatch_warnings,
     probe_claude_version,
     resolve_effort,
     validate_effort,
@@ -1174,6 +1175,7 @@ class RunConfig:
     effort: str | None = None
     cli_version: str | None = None
     model: str = MODEL_ID
+    judge_model: str = MODEL_ID
 
 
 CALL_TIMEOUT_SECONDS = 900
@@ -2418,7 +2420,7 @@ def make_judge(cfg: RunConfig, workdir: Path, votes: int = 3):
                 "claude",
                 "-p",
                 "--model",
-                cfg.model,
+                cfg.judge_model,
                 *effort_cli_args(cfg.effort),
                 "--tools",
                 "",
@@ -2673,6 +2675,7 @@ def run_once(spec: RunSpec) -> list[dict]:
                 "arm": arm,
                 "reader": reader,
                 "index": index,
+                "model": cfg.model,
                 "effort": resolved_effort,
                 "cli_version": writer_cli_version
                 or cfg.cli_version
@@ -2843,6 +2846,7 @@ def cmd_run(args) -> int:
         python=sys.executable,
         effort=validate_effort(args.effort),
         model=args.model,
+        judge_model=args.judge_model,
     )
     for arm in args.arm:
         cfg.copies.setdefault(arm, cfg.copies.get(arm_base(arm)))
@@ -3605,7 +3609,7 @@ def _report_baseline_pairs(
         )
 
 
-def _check_report_efforts(
+def _check_report_efforts_and_models(
     lines: Lines, graded_paths: list[str], names: list[str]
 ) -> None:
     file_rows: list[tuple[str, list[dict[str, Any]]]] = []
@@ -3616,7 +3620,10 @@ def _check_report_efforts(
                 deduped[(row["case"], row["arm"], row["reader"], row["index"])] = row
         file_label = f"{path} (@{number})" if len(graded_paths) > 1 else str(path)
         file_rows.append((file_label, list(deduped.values())))
-    for warning in effort_mismatch_warnings(file_rows):
+    for warning in (
+        *effort_mismatch_warnings(file_rows),
+        *model_mismatch_warnings(file_rows),
+    ):
         lines.say(warning)
 
 
@@ -3664,7 +3671,7 @@ def cmd_report(args) -> int:
             n for n in names if (specs.get(n) or {}).get("task_relation") == args.subset
         ]
     _check_report_seeds_and_starts(lines, groups, names, specs, args)
-    _check_report_efforts(lines, args.graded, names)
+    _check_report_efforts_and_models(lines, args.graded, names)
     threshold = 1.0 if args.threshold is None else args.threshold
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -4261,7 +4268,7 @@ def cmd_calibrate(args) -> int:
         codex_model="",
         call=with_logins(with_programs(default_call, programs)),
         effort=validate_effort(args.effort),
-        model=args.model,
+        judge_model=args.judge_model,
     )
     workdir = cfg.root / "judge"
     workdir.mkdir(parents=True, exist_ok=True)
@@ -4320,9 +4327,9 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--evals-dir", default=str(HERE.parents[1] / "evals"))
         p.add_argument("--case", action="append", default=[])
         p.add_argument(
-            "--model",
+            "--judge-model",
             default=MODEL_ID,
-            help=f"Claude model ID forwarded to `claude -p` and synthetic transcripts (default: {MODEL_ID})",
+            help=f"Claude model ID for the text-probe judge (default: {MODEL_ID})",
         )
         p.add_argument(
             "--effort",
@@ -4331,6 +4338,11 @@ def main(argv: list[str] | None = None) -> int:
             help="optional effort level forwarded to `claude -p` and settings env when set (default: unset)",
         )
     run = sub.choices["run"]
+    run.add_argument(
+        "--model",
+        default=MODEL_ID,
+        help=f"Claude model ID for the writer/reader under test and synthetic transcripts (default: {MODEL_ID})",
+    )
     run.add_argument("--repo-root", default=str(HERE.parents[3]))
     run.add_argument("--arm", action="append", required=True, choices=ARMS)
     run.add_argument(

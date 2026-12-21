@@ -259,8 +259,11 @@ def test_claude_command_runs_the_lane_mode_with_the_copy_and_the_fences():
     )
 
 
-def test_model_override_flows_to_claude_command_history_judge_and_cli(tmp_path):
-    custom = "claude-sonnet-5-6"
+def test_model_and_judge_model_overrides_stay_independent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    custom_model = "claude-sonnet-5-6"
+    custom_judge = "claude-opus-5-5"
     cmd = resume_eval.with_model_command(
         resume_eval.claude_command(
             "go on",
@@ -268,56 +271,315 @@ def test_model_override_flows_to_claude_command_history_judge_and_cli(tmp_path):
             settings="/r/settings.json",
             mcp_config="/r/mcp.json",
         ),
-        custom,
+        custom_model,
     )
-    assert cmd[cmd.index("--model") + 1] == custom
+    assert cmd[cmd.index("--model") + 1] == custom_model
 
     lines = resume_eval.with_history_model(
         resume_eval.render_history(
             [{"role": "assistant", "text": "ok"}], "sid-m", str(tmp_path)
         ),
-        custom,
+        custom_model,
     )
-    assert json.loads(lines[0])["message"]["model"] == custom
+    assert json.loads(lines[0])["message"]["model"] == custom_model
 
     seen: list[list[str]] = []
 
-    def fake_call(c, _cwd, _env):
+    def fake_call(
+        c: list[str], _cwd: str, _env: dict[str, str]
+    ) -> tuple[int, str, str]:
         seen.append(c)
         return 0, json.dumps({"result": "PASS"}), ""
 
-    cfg = resume_eval.RunConfig(
+    cfg_default_judge = resume_eval.RunConfig(
         root=tmp_path,
         tmpdir=str(tmp_path),
         copies={},
         codex_model="",
         call=fake_call,
-        model=custom,
+        model=custom_model,
     )
-    assert resume_eval.make_judge(cfg, tmp_path / "judge", votes=1)("q", "c", "a")
-    assert seen and seen[0][seen[0].index("--model") + 1] == custom
+    assert resume_eval.make_judge(cfg_default_judge, tmp_path / "judge", votes=1)(
+        "q", "c", "a"
+    )
+    assert seen and seen[-1][seen[-1].index("--model") + 1] == resume_eval.MODEL_ID
 
-    captured: list[str] = []
-    orig_cal = resume_eval.cmd_calibrate
-    try:
-        resume_eval.cmd_calibrate = lambda args: (captured.append(args.model), 0)[1]
-        assert (
-            resume_eval.main(
-                [
-                    "calibrate",
-                    "--root",
-                    str(tmp_path),
-                    "--tmpdir",
-                    str(tmp_path),
-                    "--model",
-                    custom,
-                ]
-            )
-            == 0
+    cfg_custom_judge = resume_eval.RunConfig(
+        root=tmp_path,
+        tmpdir=str(tmp_path),
+        copies={},
+        codex_model="",
+        call=fake_call,
+        model=custom_model,
+        judge_model=custom_judge,
+    )
+    assert resume_eval.make_judge(cfg_custom_judge, tmp_path / "judge", votes=1)(
+        "q", "c", "a"
+    )
+    assert seen[-1][seen[-1].index("--model") + 1] == custom_judge
+
+    run_captured: list[tuple[str, str]] = []
+    cal_captured: list[str] = []
+
+    def fake_run(args: Any) -> int:
+        run_captured.append((str(args.model), str(args.judge_model)))
+        return 0
+
+    def fake_cal(args: Any) -> int:
+        cal_captured.append(str(args.judge_model))
+        return 0
+
+    monkeypatch.setattr(resume_eval, "cmd_run", fake_run)
+    monkeypatch.setattr(resume_eval, "cmd_calibrate", fake_cal)
+    assert (
+        resume_eval.main(
+            [
+                "run",
+                "--root",
+                str(tmp_path),
+                "--tmpdir",
+                str(tmp_path),
+                "--arm",
+                "before",
+                "--reader",
+                "claude-code",
+                "--out",
+                str(tmp_path / "out"),
+                "--model",
+                custom_model,
+            ]
         )
-    finally:
-        resume_eval.cmd_calibrate = orig_cal
-    assert captured == [custom]
+        == 0
+    )
+    assert (
+        resume_eval.main(
+            [
+                "run",
+                "--root",
+                str(tmp_path),
+                "--tmpdir",
+                str(tmp_path),
+                "--arm",
+                "before",
+                "--reader",
+                "claude-code",
+                "--out",
+                str(tmp_path / "out"),
+                "--model",
+                custom_model,
+                "--judge-model",
+                custom_judge,
+            ]
+        )
+        == 0
+    )
+    assert (
+        resume_eval.main(
+            [
+                "calibrate",
+                "--root",
+                str(tmp_path),
+                "--tmpdir",
+                str(tmp_path),
+                "--judge-model",
+                custom_judge,
+            ]
+        )
+        == 0
+    )
+    assert run_captured == [
+        (custom_model, resume_eval.MODEL_ID),
+        (custom_model, custom_judge),
+    ]
+    assert cal_captured == [custom_judge]
+
+
+def test_run_once_records_model_in_graded_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = tmp_path / "run" / "repo"
+    repo.mkdir(parents=True)
+    seed_result: dict[str, Any] = {
+        "repo": repo,
+        "seed_hash": "a" * 64,
+        "keydir": tmp_path / "keys",
+        "chain": [],
+        "env": {"HOME": str(tmp_path)},
+        "model": "claude-sonnet-5-6",
+    }
+    write_result: dict[str, Any] = {
+        "writer_tokens": {"m1": 10, "m3": 10},
+        "writer_events": [],
+    }
+    read_result: dict[str, Any] = {
+        "main": {
+            "events": [],
+            "printed": [],
+            "tokens": {"m1": 5},
+            "whole_m1": 5,
+        },
+        "followup_events": [],
+        "followup_text": "done",
+    }
+    cfg = resume_eval.RunConfig(
+        root=tmp_path / "root",
+        tmpdir=str(tmp_path / "t"),
+        copies={},
+        codex_model="",
+        model="claude-sonnet-5-6",
+    )
+    case_doc: dict[str, Any] = {
+        "name": "re-model",
+        "writer": {},
+        "probes": [{"id": "p1"}],
+    }
+
+    def fake_seed(*_a: Any, **_kw: Any) -> dict[str, Any]:
+        return seed_result
+
+    def fake_write(*_a: Any, **_kw: Any) -> dict[str, Any]:
+        return write_result
+
+    def fake_read(*_a: Any, **_kw: Any) -> dict[str, Any]:
+        return read_result
+
+    def fake_grade(*_a: Any, **_kw: Any) -> dict[str, bool]:
+        return {"p1": True}
+
+    monkeypatch.setattr(resume_eval, "seed_run", fake_seed)
+    monkeypatch.setattr(resume_eval, "write_stage", fake_write)
+    monkeypatch.setattr(resume_eval, "read_stage", fake_read)
+    monkeypatch.setattr(resume_eval, "grade_run", fake_grade)
+    rows = resume_eval.run_once(
+        resume_eval.RunSpec(
+            case_doc, "before", ["claude-code"], 0, tmp_path, cfg, tmp_path / "out"
+        )
+    )
+    assert len(rows) == 1
+    assert rows[0]["model"] == "claude-sonnet-5-6"
+
+
+def test_report_warns_on_mixed_models(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def make_row(
+        model: str | None, *, arm: str = "before", index: int = 0
+    ) -> dict[str, Any]:
+        row: dict[str, Any] = {
+            "case": "re-a",
+            "arm": arm,
+            "reader": "claude-code",
+            "index": index,
+            "effort": "medium",
+            "probes": {"p1": True},
+            "error": None,
+            "seed_hash": "a" * 64,
+            "reader_tokens": {"m1": 100},
+            "writer_tokens": {"m1": 50},
+        }
+        if model is not None:
+            row["model"] = model
+        return row
+
+    def write_graded(path: Path, rows: list[dict[str, Any]]) -> Path:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        return path
+
+    f_55 = write_graded(
+        tmp_path / "m55" / "graded.jsonl", [make_row("claude-opus-5-5")]
+    )
+    f_56 = write_graded(
+        tmp_path / "m56" / "graded.jsonl", [make_row("claude-opus-5-6")]
+    )
+    f_legacy = write_graded(tmp_path / "leg" / "graded.jsonl", [make_row(None)])
+    f_mixed = write_graded(
+        tmp_path / "mix" / "graded.jsonl",
+        [
+            make_row("claude-opus-5-5", arm="before"),
+            make_row("claude-opus-5-6", arm="after"),
+        ],
+    )
+
+    code = resume_eval.main(
+        [
+            "report",
+            "--graded",
+            str(f_55),
+            "--graded",
+            str(f_56),
+            "--out",
+            str(tmp_path / "rep-cross"),
+        ]
+    )
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "WARNING: model mismatch across compared files" in out
+    assert "claude-opus-5-5" in out and "claude-opus-5-6" in out
+
+    code = resume_eval.main(
+        [
+            "report",
+            "--graded",
+            str(f_legacy),
+            "--graded",
+            str(f_56),
+            "--out",
+            str(tmp_path / "rep-legacy"),
+        ]
+    )
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "WARNING: model mismatch across compared files" in out
+    assert "unrecorded" in out and "claude-opus-5-6" in out
+
+    code = resume_eval.main(
+        [
+            "report",
+            "--graded",
+            str(f_mixed),
+            "--out",
+            str(tmp_path / "rep-within"),
+        ]
+    )
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "WARNING: model mismatch within" in out
+    assert "claude-opus-5-5" in out and "claude-opus-5-6" in out
+
+    f_56_b = write_graded(
+        tmp_path / "m56b" / "graded.jsonl", [make_row("claude-opus-5-6")]
+    )
+    code = resume_eval.main(
+        [
+            "report",
+            "--graded",
+            str(f_56),
+            "--graded",
+            str(f_56_b),
+            "--out",
+            str(tmp_path / "rep-same"),
+        ]
+    )
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "model mismatch" not in out
+
+    f_leg_b = write_graded(tmp_path / "legb" / "graded.jsonl", [make_row(None)])
+    code = resume_eval.main(
+        [
+            "report",
+            "--graded",
+            str(f_legacy),
+            "--graded",
+            str(f_leg_b),
+            "--out",
+            str(tmp_path / "rep-both-legacy"),
+        ]
+    )
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "model mismatch" not in out
 
 
 def test_codex_command_pins_the_model_and_stays_ephemeral():
