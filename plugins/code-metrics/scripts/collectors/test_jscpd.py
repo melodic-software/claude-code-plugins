@@ -24,9 +24,9 @@ from pathlib import Path
 from typing import NamedTuple
 
 from harness.stub_harness import (
-    RunEnv,
     REPO_ROOT,
     TOOL_OUTPUT,
+    RunEnv,
     run_adapter,
     version_gate,
     write_stub,

@@ -149,7 +149,7 @@ def claude(
         ]
     )
     CWD.mkdir(parents=True, exist_ok=True)
-    proc = subprocess.run(
+    proc = subprocess.run(  # noqa: S603
         cmd,
         input=prompt,
         cwd=CWD,

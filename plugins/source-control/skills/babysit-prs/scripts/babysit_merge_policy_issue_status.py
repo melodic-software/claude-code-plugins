@@ -299,13 +299,16 @@ def status_bot_setters(
     if explicit is not None:
         bots = {(i, login) for i, login, kind in actors if kind == "bot"}
         return tuple(e for e in explicit if e == _models.ACTIONS_BOT or e in bots)
-    return (_models.ACTIONS_BOT,) + tuple(
-        (i, login)
-        for i, login, kind in actors
-        if kind == "bot"
-        and isinstance(login, str)
-        and login.startswith("melodic-")
-        and login != _models.STATUS_LANES_APP
+    return (
+        _models.ACTIONS_BOT,
+        *tuple(
+            (i, login)
+            for i, login, kind in actors
+            if kind == "bot"
+            and isinstance(login, str)
+            and login.startswith("melodic-")
+            and login != _models.STATUS_LANES_APP
+        ),
     )
 
 
@@ -368,7 +371,7 @@ def issue_status(
             else event.get("newValue" if kind == "IssueFieldChangedEvent" else "value")
         )
         if type(setter) is not int or not (
-            setter in people or setter in bots and state != config.ready_state
+            setter in people or (setter in bots and state != config.ready_state)
         ):
             continue
         if state is not None and state not in config.order:
@@ -513,28 +516,28 @@ def issue_status_reader(
 
 
 __all__ = (
+    "FIELD_API_VERSION",
+    "FIELD_EVENT_WINDOW",
+    "FIELD_VALUE_PAGE",
+    "ISSUE_STATUS_QUERY",
+    "UNTRUSTED",
+    "IssueStatusReader",
     "_label_names",
     "_label_provenance",
     "_timeline",
-    "UNTRUSTED",
     "_untrusted",
     "_untrusted_removed_by_non_human",
-    "trust_refusal",
     "hold_role_names",
     "issue_hold_labels",
-    "with_hold_roles",
-    "seam_unset_holds",
     "issue_hold_refusal",
-    "FIELD_VALUE_PAGE",
-    "ISSUE_STATUS_QUERY",
-    "FIELD_EVENT_WINDOW",
-    "status_bot_setters",
     "issue_status",
-    "status_label_names",
-    "FIELD_API_VERSION",
-    "issue_status_write",
     "issue_status_clear",
-    "issue_status_set_since",
-    "IssueStatusReader",
     "issue_status_reader",
+    "issue_status_set_since",
+    "issue_status_write",
+    "seam_unset_holds",
+    "status_bot_setters",
+    "status_label_names",
+    "trust_refusal",
+    "with_hold_roles",
 )

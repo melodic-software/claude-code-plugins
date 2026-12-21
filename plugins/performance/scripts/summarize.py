@@ -102,7 +102,7 @@ def load(path: str) -> tuple[list[int], list[int]]:
     if note:
         print(f"NOTE: {note}", file=sys.stderr)
     try:
-        with open(resolved, encoding="utf-8") as handle:
+        with resolved.open(encoding="utf-8") as handle:
             raw = handle.read()
     except OSError as error:
         fail(f"cannot read the sample file {path}: {error}")

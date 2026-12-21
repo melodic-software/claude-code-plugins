@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import sys
 from html.parser import HTMLParser
+from pathlib import Path
 
 VOID = {
     "area",
@@ -223,7 +224,7 @@ def main(argv=None) -> int:
     if len(args) not in (1, 2):
         print(__doc__.strip().splitlines()[2], file=sys.stderr)
         return 2
-    with open(args[0], encoding="utf-8") as fh:
+    with Path(args[0]).open(encoding="utf-8") as fh:
         src = fh.read()
     try:
         text = extract(src)
@@ -231,7 +232,7 @@ def main(argv=None) -> int:
         print(f"extract_blog_body: {err}", file=sys.stderr)
         return 1
     if len(args) == 2:
-        with open(args[1], "w", encoding="utf-8", newline="\n") as fh:
+        with Path(args[1]).open("w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
     else:
         sys.stdout.write(text)

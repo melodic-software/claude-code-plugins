@@ -18,11 +18,20 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from support import FAKE, FIXTURES, WINDOWS, outside_cloudflared, tmpdir
+_SHARED = str(Path(__file__).resolve().parents[1])
+if _SHARED not in sys.path:
+    sys.path.insert(0, _SHARED)
 
-import detached
-import liveserve
-import tunnel
+import detached  # noqa: E402
+import liveserve  # noqa: E402
+import tunnel  # noqa: E402
+from support import (  # noqa: E402
+    FAKE,
+    FIXTURES,
+    WINDOWS,
+    outside_cloudflared,
+    tmpdir,
+)
 
 ADDRESS = re.compile(r"^https://fake-[0-9a-f]{12}\.trycloudflare\.com$")
 
