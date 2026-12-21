@@ -9,8 +9,10 @@ jobs:
   clean-merge-group-zombies:
     name: Clean Merge Group Zombies
     if: github.event_name == 'merge_group'
+    continue-on-error: true
     runs-on: ubuntu-slim
     timeout-minutes: 3
+    cache-mode: none
     permissions: { actions: write, contents: read }
     steps:
       - name: Check out reaper script from default branch
@@ -218,6 +220,7 @@ jobs:
     if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_selection == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    cache-mode: read
     permissions: { contents: read }
     strategy:
       fail-fast: false
@@ -283,6 +286,7 @@ jobs:
     if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_check_tests == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    cache-mode: none
     permissions: { contents: read }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -335,6 +339,7 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    cache-mode: none
     env:
       GH_READ_JOB_SECONDS: 1200
       GH_READ_MARGIN_SECONDS: 435

@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "compute": {
     "agentRunner": "ubuntu-24.04",
-    "controlRunner": "ubuntu-24.04",
+    "controlRunner": "ubuntu-slim",
     "tokenBrokerRunner": "ubuntu-slim"
   },
   "checks": {
