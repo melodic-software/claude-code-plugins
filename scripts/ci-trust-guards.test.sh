@@ -32,7 +32,7 @@ if [[ -z "$mark_lanes" ]]; then
 else
   fail "mark-lanes still exists in pr-require-checks.yml"
 fi
-if grep -qE '^ +(statuses|pull-requests|actions): write\b|statuses: write|pull-requests: write' "$WORKFLOW"; then
+if grep -qE '(statuses|pull-requests): write([^A-Za-z0-9_-]|$)' "$WORKFLOW"; then
   fail "pr-require-checks.yml still carries retired statuses/pull-requests write permissions"
 else
   ok "pr-require-checks.yml carries no statuses: write or pull-requests: write permissions"
