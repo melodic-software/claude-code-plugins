@@ -427,7 +427,7 @@ export function createModEnablement(options: PluginOptions, spec: ModHookEnablem
   const usageError = validateSpec(spec)
   const raw = options[spec.key]
   let enabled = usageError !== null ? true : typeof raw === 'boolean' ? raw : spec.defaultValue
-  const disabledAtLoad = usageError === null && !spec.security && spec.defaultValue && raw === false
+  const disabledAtLoad = usageError === null && !spec.security && spec.defaultValue && Object.is(raw, false)
 
   return {
     options,

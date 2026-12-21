@@ -28,10 +28,10 @@ export async function relocate(page, input, decide) {
 
   const restoreScroll = async (frame, vp) => {
     if (!vp) return;
-    out.restored.scroll = await frame.evaluate((s) => {
+    out.restored.scroll = Boolean(await frame.evaluate((s) => {
       window.scrollTo(s.scrollX, s.scrollY);
       return Math.abs(window.scrollX - s.scrollX) < 1 && Math.abs(window.scrollY - s.scrollY) < 1;
-    }, { scrollX: vp.scrollX, scrollY: vp.scrollY }) === true;
+    }, { scrollX: vp.scrollX, scrollY: vp.scrollY }));
   };
 
   const restoreFrameState = async (frame, vp) => {

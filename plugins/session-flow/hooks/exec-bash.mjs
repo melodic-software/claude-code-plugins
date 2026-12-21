@@ -464,7 +464,7 @@ function launchSeen(base, ctx) {
 function ownedMarkerDir(p, ctx) {
   if (ctx.uid === undefined) return ctx.fs.isDir(p);
   const st = ctx.fs.lstat(p);
-  return st?.isDirectory() === true && st.uid === ctx.uid;
+  return Boolean(st?.isDirectory()) && st.uid === ctx.uid;
 }
 
 function pathCandidates(env, platform, name = "bash") {
@@ -564,7 +564,7 @@ const bpsStr = (v) => {
   bpsShape(typeof v === "string", "value");
   return v;
 };
-const jqAlt = (v, d) => (v === null || v === undefined || v === false ? d : v);
+const jqAlt = (v, d) => (v === null || v === undefined || Object.is(v, false) ? d : v);
 const bpsList = (v) => {
   const a = jqAlt(v, []);
   bpsShape(Array.isArray(a), "list");
