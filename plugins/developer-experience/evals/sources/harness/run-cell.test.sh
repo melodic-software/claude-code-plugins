@@ -80,31 +80,51 @@ assert_eq "--effort with no value exits 2" "2" "$?"
 run_cell --scenario S3 --arm A0 --model opus --run 1 --budget 1 --effort turbo >/dev/null 2>&1
 assert_eq "--effort with invalid level exits 2" "2" "$?"
 
-dry_default="$(run_cell --scenario S3 --arm A0 --model opus --run 1 --budget 1 --dry-run --replace 2>&1)"
-assert_eq "dry-run without --effort exits 0" "0" "$?"
-assert_not_contains "dry-run without --effort does not pass --effort to claude" "$dry_default" "--effort"
+dry_default="$(
+  unset CLAUDE_CODE_EFFORT_LEVEL
+  run_cell --scenario S3 --arm A0 --model opus --run 1 --budget 1 --dry-run --replace 2>&1
+)"
+assert_eq "dry-run without --effort or env exits 0" "0" "$?"
+assert_contains "dry-run without --effort or env defaults to --effort medium" "$dry_default" "--effort medium"
 
-dry_med="$(run_cell --scenario S3 --arm A0 --model opus --run 1 --budget 1 --effort medium --dry-run --replace 2>&1)"
-assert_eq "dry-run with --effort medium exits 0" "0" "$?"
-assert_contains "dry-run with --effort passes --effort medium" "$dry_med" "--effort medium"
+dry_med="$(
+  unset CLAUDE_CODE_EFFORT_LEVEL
+  run_cell --scenario S3 --arm A0 --model opus --run 1 --budget 1 --effort high --dry-run --replace 2>&1
+)"
+assert_eq "dry-run with --effort high exits 0" "0" "$?"
+assert_contains "dry-run with --effort passes --effort high" "$dry_med" "--effort high"
+
+CLAUDE_CODE_EFFORT_LEVEL=turbo run_cell --scenario S3 --arm A0 --model opus --run 1 --budget 1 --dry-run --replace >/dev/null 2>&1
+assert_eq "invalid CLAUDE_CODE_EFFORT_LEVEL exits 2" "2" "$?"
 
 rm -f "$STUB_ARGS" "$STUB_ENV"
-out="$(CLAUDE_CODE_EFFORT_LEVEL=high run_cell --scenario S3 --arm A0 --model opus --run 1 --budget 1 --replace 2>&1)"
+out="$(
+  unset CLAUDE_CODE_EFFORT_LEVEL
+  run_cell --scenario S3 --arm A0 --model opus --run 1 --budget 1 --replace 2>&1
+)"
 assert_eq "default run exits 0 (out: $out)" "0" "$?"
-assert_not_contains "default run does not pass --effort to claude" "$(cat "$STUB_ARGS")" "--effort"
-assert_eq "default run strips parent CLAUDE_CODE_EFFORT_LEVEL" "CLAUDE_CODE_EFFORT_LEVEL=<unset>" "$(cat "$STUB_ENV")"
+assert_contains "default run passes --effort medium to claude" "$(cat "$STUB_ARGS")" $'--effort\nmedium'
+assert_eq "default run leaves child CLAUDE_CODE_EFFORT_LEVEL unset" "CLAUDE_CODE_EFFORT_LEVEL=<unset>" "$(cat "$STUB_ENV")"
 meta_default="$SANDBOX/results/S3/A0/opus/run-1/meta.json"
-assert_eq "default run records effort=unset in meta.json" "unset" "$(jq -r '.effort // "MISSING"' "$meta_default")"
+assert_eq "default run records effort=medium in meta.json" "medium" "$(jq -r '.effort // "MISSING"' "$meta_default")"
 assert_eq "default run records cli_version in meta.json" "2.1.353 (Claude Code)" "$(jq -r '.cli_version // "MISSING"' "$meta_default")"
 assert_eq "default run records model_id in meta.json" "claude-opus-5-5" "$(jq -r '.model_id // "MISSING"' "$meta_default")"
 
 rm -f "$STUB_ARGS" "$STUB_ENV"
-out="$(run_cell --scenario S3 --arm A0 --model opus --run 2 --budget 1 --effort high --replace 2>&1)"
-assert_eq "explicit --effort run exits 0 (out: $out)" "0" "$?"
-assert_contains "explicit --effort passes --effort high to claude" "$(cat "$STUB_ARGS")" $'--effort\nhigh'
-meta_high="$SANDBOX/results/S3/A0/opus/run-2/meta.json"
-assert_eq "explicit --effort records effort=high in meta.json" "high" "$(jq -r '.effort // "MISSING"' "$meta_high")"
-assert_eq "explicit --effort records cli_version in meta.json" "2.1.353 (Claude Code)" "$(jq -r '.cli_version // "MISSING"' "$meta_high")"
+out="$(CLAUDE_CODE_EFFORT_LEVEL=high run_cell --scenario S3 --arm A0 --model opus --run 2 --budget 1 --replace 2>&1)"
+assert_eq "env override run exits 0 (out: $out)" "0" "$?"
+assert_contains "env override passes --effort high to claude" "$(cat "$STUB_ARGS")" $'--effort\nhigh'
+assert_eq "env override still strips parent CLAUDE_CODE_EFFORT_LEVEL from child env" "CLAUDE_CODE_EFFORT_LEVEL=<unset>" "$(cat "$STUB_ENV")"
+meta_env="$SANDBOX/results/S3/A0/opus/run-2/meta.json"
+assert_eq "env override records effort=high in meta.json" "high" "$(jq -r '.effort // "MISSING"' "$meta_env")"
+
+rm -f "$STUB_ARGS" "$STUB_ENV"
+out="$(CLAUDE_CODE_EFFORT_LEVEL=high run_cell --scenario S3 --arm A0 --model opus --run 3 --budget 1 --effort low --replace 2>&1)"
+assert_eq "explicit --effort over env exits 0 (out: $out)" "0" "$?"
+assert_contains "explicit --effort low overrides CLAUDE_CODE_EFFORT_LEVEL=high" "$(cat "$STUB_ARGS")" $'--effort\nlow'
+meta_flag="$SANDBOX/results/S3/A0/opus/run-3/meta.json"
+assert_eq "explicit --effort records effort=low in meta.json" "low" "$(jq -r '.effort // "MISSING"' "$meta_flag")"
+assert_eq "explicit --effort records cli_version in meta.json" "2.1.353 (Claude Code)" "$(jq -r '.cli_version // "MISSING"' "$meta_flag")"
 
 for lvl in low medium high xhigh max; do
   run_cell --scenario S3 --arm A0 --model opus --run 3 --budget 1 --effort "$lvl" --dry-run --replace >/dev/null 2>&1

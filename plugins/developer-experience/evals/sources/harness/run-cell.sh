@@ -21,7 +21,7 @@ Usage:
   --scenario  one of the ids in scenarios.sh (S1 ... NM-script, SENT-tarnquill, SENT-brackenfold)
   --arm       A0 no plugin (bare), A1 no plugin (conventions-only), A2 plugin (converged)
   --budget    value passed to claude --max-budget-usd for each turn (a ceiling, required)
-  --effort    optional effort level passed to claude --effort (low|medium|high|xhigh|max)
+  --effort    effort level passed to claude --effort (low|medium|high|xhigh|max; default: CLAUDE_CODE_EFFORT_LEVEL or medium)
   --timeout   per-turn wall-clock limit in seconds (default 2700)
   --replace   delete an existing result and workspace for this run first
   --dry-run   build the workspace and print the claude commands; run nothing
@@ -48,6 +48,9 @@ die() {
   exit "$1"
 }
 
+# Default effort: medium (2026-12-21 / 2.1.353: equal pass rate vs high, 10-40% faster):
+# https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7917174657
+DEFAULT_EFFORT="medium"
 SCENARIO="" ARM="" MODEL="" RUN="" BUDGET="" EFFORT="" TIMEOUT=2700 REPLACE=0 DRY_RUN=0
 while (($#)); do
   case "$1" in
@@ -88,6 +91,15 @@ done
 [[ "$BUDGET" =~ ^[0-9]+(\.[0-9]+)?$ ]] || die 2 "--budget must be a number"
 [[ -z "$EFFORT" || "$EFFORT" =~ ^(low|medium|high|xhigh|max)$ ]] ||
   die 2 "--effort must be low, medium, high, xhigh or max"
+if [[ -n "$EFFORT" ]]; then
+  RESOLVED_EFFORT="$EFFORT"
+elif [[ -n "${CLAUDE_CODE_EFFORT_LEVEL:-}" ]]; then
+  [[ "$CLAUDE_CODE_EFFORT_LEVEL" =~ ^(low|medium|high|xhigh|max)$ ]] ||
+    die 2 "CLAUDE_CODE_EFFORT_LEVEL must be low, medium, high, xhigh or max"
+  RESOLVED_EFFORT="$CLAUDE_CODE_EFFORT_LEVEL"
+else
+  RESOLVED_EFFORT="$DEFAULT_EFFORT"
+fi
 [[ "$TIMEOUT" =~ ^[1-9][0-9]*$ ]] || die 2 "--timeout must be a positive integer"
 scenario_load "$SCENARIO" "$ARM"
 case $? in
@@ -161,11 +173,9 @@ while IFS= read -r name; do UNSET+=(-u "$name"); done < <(compgen -e | grep -E '
 CLAUDE_ENV=(env "${UNSET[@]}" CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 DISABLE_AUTOUPDATER=1)
 ALLOWED="$(allowed_tools_value "${TOOLS[@]}")" ||
   die 2 "no tool rules, or a rule holds a comma (check EVAL_RUNS_DIR): ${TOOLS[*]}"
-EFFORT_ARGS=()
-[[ -n "$EFFORT" ]] && EFFORT_ARGS=(--effort "$EFFORT")
-RESOLVED_EFFORT="${EFFORT:-unset}"
+EFFORT_ARGS=(--effort "$RESOLVED_EFFORT")
 COMMON=(--setting-sources project --strict-mcp-config --permission-mode dontAsk
-  --model "$MODEL" ${EFFORT_ARGS[@]+"${EFFORT_ARGS[@]}"} --output-format stream-json --verbose --max-budget-usd "$BUDGET"
+  --model "$MODEL" "${EFFORT_ARGS[@]}" --output-format stream-json --verbose --max-budget-usd "$BUDGET"
   "${PLUGIN_ARGS[@]}" "${DISALLOW_ARGS[@]}" --allowedTools "$ALLOWED")
 
 if ((DRY_RUN)); then
