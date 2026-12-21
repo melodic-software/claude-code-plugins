@@ -62,7 +62,7 @@ from any workflow in the repository holding `actions: write`.
    the dispatched lane's `pr-unblock-<activity>.yml` created inside the dispatcher run's window: from its `run_started_at` to the
    earlier of its `updated_at` and ten minutes later. The PR author check still applies. Basis:
    [`rerun-verification.mjs` before #22464](https://github.com/melodic-software/claude-code-plugins/blob/56b5abd9c7f467507ae1681360bf9cef04094fc2/.github/actions/check-trusted-trigger/rerun-verification.mjs);
-   [README](../../.github/actions/check-trusted-trigger/README.md). The ten-minute cap is
+   [README](https://github.com/melodic-software/claude-code-plugins/blob/bc6c730e31f/.github/actions/check-trusted-trigger/README.md). The ten-minute cap is
    judgment ([`WINDOW_MS`](https://github.com/melodic-software/claude-code-plugins/blob/56b5abd9c7f467507ae1681360bf9cef04094fc2/.github/actions/check-trusted-trigger/rerun-verification.mjs#L7), before [#22464](https://github.com/melodic-software/claude-code-plugins/pull/22464)).
 4. **The broker repeats the check.** The request carries `dispatcher_run_id`; when the OIDC actor
    is `github-actions[bot]`, the broker mints only after the same dispatcher checks, a

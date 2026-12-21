@@ -1,10 +1,10 @@
 name: Test Node
 description: Run affected Node.js and TypeScript test suites.
 inputs:
-  legs:
-    description: Forwarded input `legs`.
+  partitions:
+    description: Forwarded input `partitions`.
     required: false
-    default: '[0]'
+    default: '["none"]'
   plan:
     description: Forwarded input `plan`.
     required: false
@@ -12,9 +12,9 @@ inputs:
 runs:
   using: composite
   steps:
-  - name: Read this leg's packages
+  - name: Read this partition's packages
     shell: bash
-    run: bash .github/scripts/pr-require-checks/read-node-leg-packages.sh
+    run: bash .github/scripts/pr-require-checks/read-node-partition-packages.sh
   - name: Set up Node
     uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
     with:
@@ -24,7 +24,8 @@ runs:
     uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
     with:
       path: ~/.npm
-      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'plugins/miro/server/package-lock.json', 'plugins/ai-briefing/skills/generate/output/build/package-lock.json', 'plugins/knowledge/skills/video-digest/extraction/package-lock.json', 'plugins/knowledge/skills/course-digest/extraction/package-lock.json', 'scripts/ci-deps/package-lock.json') }}
+      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json', 'plugins/miro/server/package-lock.json', 'plugins/ai-briefing/skills/generate/output/build/package-lock.json', 'plugins/knowledge/skills/video-digest/extraction/package-lock.json', 'plugins/knowledge/skills/course-digest/extraction/package-lock.json', 'scripts/ci-deps/package-lock.json') }}
+      restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
   - name: Restore the ci-workflows pin cache
     id: pin_cache
     uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -74,6 +75,9 @@ runs:
   - name: Test
     shell: bash
     run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/course-digest/extraction bash plugins/knowledge/skills/course-digest/scripts/run-tests.sh test
+  - name: Install root Node deps for capability tests
+    shell: bash
+    run: bash .github/scripts/pr-require-checks/run-node-package-step.sh .github/capabilities npm ci --ignore-scripts
   - name: Test the other Node packages
     shell: bash
     run: node .github/capabilities/pr-checks/run-outside-node-packages.ts

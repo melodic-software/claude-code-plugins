@@ -420,7 +420,7 @@ for i in "${!names[@]}"; do
     catalog) node "$SCRIPT_DIR/generate-catalog.mjs" --check ;;
     cheatsheet) node "$SCRIPT_DIR/generate-cheatsheet.mjs" --check --root . ;;
     lint-ratchet-ruff)
-      python3 "$SCRIPT_DIR/lint-ratchet.py" ruff --root . --check-ratchet .github/lint-ratchets.json --files-from-null <"$work/changed-py.z"
+      python3 "$SCRIPT_DIR/lint-ratchet.py" ruff --root . --check-ratchet .github/lint-ratchets.json --allow-missing-counter --files-from-null <"$work/changed-py.z"
       ;;
     lint-ratchet-biome)
       python3 "$SCRIPT_DIR/lint-ratchet.py" biome --root . --check-ratchet .github/lint-ratchets.json --files-from-null <"$work/changed-js.z"

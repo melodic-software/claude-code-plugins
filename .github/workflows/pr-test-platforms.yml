@@ -6,7 +6,14 @@ on:
     - cron: '17 9 * * *'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore: ['docs/**/*.md', '.changes/**', 'README.md', 'CLAUDE.md', 'AGENTS.md', 'CHANGELOG.md', 'LICENSE']
+    paths:
+      - '.github/workflows/pr-test-platforms.yml'
+      - '.github/actions/run-platform-lane/**'
+      - '.github/requirements-ci.txt'
+      - '.python-version'
+      - 'scripts/**'
+      - 'lib/**'
+      - 'plugins/**'
 
 permissions:
   contents: read
@@ -32,7 +39,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
+      - name: Fetch base
+        uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
       - name: Plan the platform lanes the change selects
         id: plan
         uses: $/.github/actions/run-platform-lane
@@ -43,9 +51,8 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }
 
   test-windows:
     name: Test Windows (${{ matrix.lane }})
@@ -71,9 +78,13 @@ jobs:
         with:
           python-version-file: .python-version
       - name: Install pinned shfmt
-        uses: $/.github/actions/setup-pinned-shfmt
+        uses: melodic-software/ci-workflows/.github/actions/shfmt@main
+        with:
+          install-only: 'true'
       - name: Install pinned gitleaks
-        uses: $/.github/actions/setup-pinned-gitleaks
+        uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
+        with:
+          install-only: 'true'
       - name: Run selected Windows lane steps
         uses: $/.github/actions/run-platform-lane
         with:
@@ -84,9 +95,8 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }
 
   test-macos-planning-shared:
     name: Test Macos Planning Shared
@@ -114,6 +124,5 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }

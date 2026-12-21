@@ -5,7 +5,6 @@ import test from "node:test";
 
 import { tempDir } from "./github-test-helpers.mjs";
 
-import { loadTrustedActors, loadTrustedList as triggerList } from "../../actions/check-trusted-trigger/check-trusted-trigger.mjs";
 import { LIST_FIXTURE, listCommits } from "./trusted-actors.fixtures.mjs";
 import { listBlob, listChangedAt, loadTrustedList, STANDARDS_LIST_PATH, trustedListPath } from "./trusted-actors.mjs";
 
@@ -16,10 +15,6 @@ test("the list is read from the standards checkout STANDARDS_DIR names, else the
   for (const [env, given] of [[{}, undefined], [{ STANDARDS_DIR: "" }, ""], [{ BASE_PATH: "/b" }, undefined]]) {
     assert.throws(() => trustedListPath(env, given), /STANDARDS_DIR is unset/, JSON.stringify(env));
   }
-});
-
-test("check-trusted-trigger hands out this module's validated list", () => {
-  assert.equal(triggerList, loadTrustedList);
 });
 
 const h = { id: 7, login: "Owner", kind: "human" };
@@ -52,32 +47,32 @@ const FIXTURES = {
   "no-bots": doc([h]),
 };
 
-const COLUMNS = ["loadTrustedList", "loadTrustedActors"];
+const COLUMNS = ["loadTrustedList"];
 const U = 2 ** 60;
 const RECORDED_ON_MAIN = {
-  missing: ["!Error", "!Error"],
-  "not-json": ["!SyntaxError", "!SyntaxError"],
-  null: ["!Error", "!Error"],
-  array: ["!Error", "!Error"],
-  "empty-object": ["!Error", "!Error"],
-  "no-actors": ["!Error", "!Error"],
-  "actors-object": ["!Error", "!Error"],
-  "no-version": ["!Error", "!Error"],
-  "version-2": ["!Error", "!Error"],
-  "extra-top-key": ["!Error", "!Error"],
-  empty: [{ ids: [], humans: [], logins: [] }, []],
-  "actor-extra-key": ["!Error", "!Error"],
-  "actor-null": ["!Error", "!Error"],
-  "id-zero": ["!Error", "!Error"],
-  "id-negative": ["!Error", "!Error"],
-  "id-string": ["!Error", "!Error"],
-  "id-float": ["!Error", "!Error"],
-  "id-unsafe": [{ ids: [U], humans: [U], logins: [["owner", U]] }, [U]],
-  "kind-unknown": ["!Error", "!Error"],
-  "login-number": ["!Error", "!Error"],
-  "login-case": [{ ids: [7, 10], humans: [7, 10], logins: [["owner", 10]] }, [7, 10]],
-  "bot-as-human": [{ ids: [8, 9], humans: [8, 9], logins: [["claude[bot]", 8], ["dependabot[bot]", 9]] }, [8, 9]],
-  "no-bots": [{ ids: [7], humans: [7], logins: [["owner", 7]] }, [7]],
+  missing: ["!Error"],
+  "not-json": ["!SyntaxError"],
+  null: ["!Error"],
+  array: ["!Error"],
+  "empty-object": ["!Error"],
+  "no-actors": ["!Error"],
+  "actors-object": ["!Error"],
+  "no-version": ["!Error"],
+  "version-2": ["!Error"],
+  "extra-top-key": ["!Error"],
+  empty: [{ ids: [], humans: [], logins: [] }],
+  "actor-extra-key": ["!Error"],
+  "actor-null": ["!Error"],
+  "id-zero": ["!Error"],
+  "id-negative": ["!Error"],
+  "id-string": ["!Error"],
+  "id-float": ["!Error"],
+  "id-unsafe": [{ ids: [U], humans: [U], logins: [["owner", U]] }],
+  "kind-unknown": ["!Error"],
+  "login-number": ["!Error"],
+  "login-case": [{ ids: [7, 10], humans: [7, 10], logins: [["owner", 10]] }],
+  "bot-as-human": [{ ids: [8, 9], humans: [8, 9], logins: [["claude[bot]", 8], ["dependabot[bot]", 9]] }],
+  "no-bots": [{ ids: [7], humans: [7], logins: [["owner", 7]] }],
 };
 
 const cell = (fn) => {
@@ -91,10 +86,7 @@ const cell = (fn) => {
 const view = (list) => ({ ids: [...list.ids], humans: [...list.humans], logins: [...list.logins] });
 
 function readers(path) {
-  return [
-    cell(() => view(loadTrustedList(path))),
-    cell(() => loadTrustedActors(path)),
-  ];
+  return [cell(() => view(loadTrustedList(path)))];
 }
 
 test("every reader returns what main returned on each malformed list", () => {
@@ -116,10 +108,7 @@ test("on the captured standards list every reader agrees with the validated view
   const list = loadTrustedList(path);
   const humans = [...list.humans];
   assert.ok(humans.length > 0, "the list names a person");
-  assert.deepEqual(readers(path), [
-    view(list),
-    [...list.ids],
-  ]);
+  assert.deepEqual(readers(path), [view(list)]);
 });
 
 test("listBlob is git's blob id of the bytes", () => {

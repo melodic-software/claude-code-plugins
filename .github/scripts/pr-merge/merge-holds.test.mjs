@@ -409,6 +409,7 @@ const FLOOR_FILES = [
   ".gitmodules",
   "vendor/sub/.gitmodules",
   ".github/scripts/pr-merge/merge-holds.mjs",
+  ".github/scripts/lib/default-branch-tip.mjs",
   ".github/scripts/pr-merge/head-ref-map.mjs",
   ".github/scripts/pr-merge/rotation.mjs",
   ".github/scripts/pr-require-checks/rate-stop.bash",

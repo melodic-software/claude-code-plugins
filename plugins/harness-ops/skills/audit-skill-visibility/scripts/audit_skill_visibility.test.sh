@@ -27,7 +27,9 @@ fi
   exit 0
 }
 
-(cd "$SCRIPT_DIR" && "$PYTHON" -m unittest -v test_audit_skill_visibility)
+if [[ "${CI_SKIP_PYTHON_UNIT:-}" != "1" ]]; then
+  (cd "$SCRIPT_DIR" && "$PYTHON" -m unittest -v test_audit_skill_visibility)
+fi
 
 FIXTURE="$SCRIPT_DIR/../tests/fixtures/fleet-basic.json"
 OUT="$("$PYTHON" "$ENGINE" --fixture "$FIXTURE" --render json)"

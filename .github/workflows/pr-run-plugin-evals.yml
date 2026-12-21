@@ -220,7 +220,7 @@ jobs:
         run: bash .base/.github/scripts/plugin-eval/compare-head.sh
       - name: Check the pull request author
         id: author
-        uses: $/.github/actions/check-trusted-trigger
+        uses: melodic-software/ci-workflows/.github/actions/check-trusted-trigger@main
         with:
           standards-path: ${{ steps.standards.outputs.path }}
           options-json: ${{ format('{{"pr-number":{0}}}', toJSON(inputs.pr)) }}
@@ -307,8 +307,8 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with: { tokens: github-token }
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }
 
   compare-before:
     name: Compare Before
@@ -476,5 +476,5 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with: { tokens: github-token }
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }

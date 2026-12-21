@@ -17,15 +17,16 @@ runs:
     uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
     with:
       path: ~/.cache/ci-tools
-      key: ci-tools-${{ runner.os }}-${{ runner.arch }}-shfmt-v3.14.1-gitleaks-v8.30.1-shellcheck-v0.11.0
+      key: ci-tools-${{ runner.os }}-${{ runner.arch }}-shellcheck-v0.11.0
+      restore-keys: ci-tools-${{ runner.os }}-${{ runner.arch }}-
   - name: Install pinned shfmt
-    uses: $/.github/actions/setup-pinned-shfmt
+    uses: melodic-software/ci-workflows/.github/actions/shfmt@main
     with:
-      cache-dir: ~/.cache/ci-tools
+      install-only: 'true'
   - name: Install pinned gitleaks
-    uses: $/.github/actions/setup-pinned-gitleaks
+    uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
     with:
-      cache-dir: ~/.cache/ci-tools
+      install-only: 'true'
   - name: Read the Go and goimports pins the Linux job uses
     id: go_pins
     shell: bash

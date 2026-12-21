@@ -1,8 +1,11 @@
+# test-scope: plugins/playwright/skills/demo-video/scripts/demo-video-run.sh plugins/playwright/skills/demo-video/scripts/test_*.py
 """The pure arithmetic behind an edit: frame seeking, even stepped frames, segment cuts, the crop box and the
 click ring. Standard library only."""
 
+import re
 import unittest
 from collections.abc import Sequence
+from pathlib import Path
 
 from crop_geometry import crop_box, crop_scale
 from frame_seek import check_frame, seek_time
@@ -243,6 +246,20 @@ class RippleGeometry(unittest.TestCase):
         ]
         self.assertEqual(strokes, sorted(strokes, reverse=True))
         self.assertGreater(strokes[-1], 3.0)
+
+
+class DemoVideoPartitionContract(unittest.TestCase):
+    """Every test_*.py module alongside demo-video-run.sh must belong to a declared part."""
+
+    def test_every_test_module_assigned_in_demo_video_run(self):
+        here = Path(__file__).resolve().parent
+        runner = (here / "demo-video-run.sh").read_text(encoding="utf-8")
+        assigned = set(
+            re.findall(r"\[(test_[A-Za-z0-9_]+)\]=(?:pipeline|steps)", runner)
+        )
+        modules = {p.stem for p in here.glob("test_*.py")}
+        self.assertEqual(modules - assigned, set())
+        self.assertTrue(modules)
 
 
 if __name__ == "__main__":

@@ -35,7 +35,7 @@ those gates a required check, an upper layer cannot go green, so use sequential 
 until the pipeline accepts layers. Read the consuming project's PR pipeline docs before stacking.
 In this marketplace the review and run lanes accept a native stack layer whose stack base is the
 default branch, and still fail any other non-default base
-([`check-trusted-trigger`](https://github.com/melodic-software/claude-code-plugins/blob/main/.github/actions/check-trusted-trigger/README.md#rules),
+([`check-trusted-trigger`](https://github.com/melodic-software/claude-code-plugins/blob/bc6c730e31f/.github/actions/check-trusted-trigger/README.md#rules),
 "Base"; [#15400](https://github.com/melodic-software/claude-code-plugins/pull/15400)). The
 merge lane sends only a stack's bottom layer to the async merge, once its `CI Status` is green, and
 never a layer above it

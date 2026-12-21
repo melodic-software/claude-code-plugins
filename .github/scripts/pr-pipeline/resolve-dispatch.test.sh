@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/pr-pipeline/resolve-merge.sh .github/scripts/pr-pipeline/lib-verdict.sh .github/scripts/pr-pipeline/resolve-dispatch.test.sh .github/scripts/pr-pipeline/fixtures/*.json .github/scripts/pr-pipeline/fixtures/*.jsonl docs/conventions/pr-pipeline.yaml .github/actions/check-trusted-trigger/fixtures/trusted-actors.json
+# test-scope: .github/scripts/pr-pipeline/resolve-merge.sh .github/scripts/pr-pipeline/lib-verdict.sh .github/scripts/pr-pipeline/resolve-dispatch.test.sh .github/scripts/pr-pipeline/fixtures/*.json .github/scripts/pr-pipeline/fixtures/*.jsonl docs/conventions/pr-pipeline.yaml .github/scripts/lib/fixtures/trusted-actors.json
 set -uo pipefail
 unset RUNNER_TEMP GITHUB_RUN_ID GITHUB_WORKFLOW_REF
 
@@ -118,7 +118,7 @@ assert_only() {
 }
 
 REPO="melodic-software/claude-code-plugins"
-TRUSTED_ACTORS_FIXTURE="$REPO_ROOT/.github/actions/check-trusted-trigger/fixtures/trusted-actors.json"
+TRUSTED_ACTORS_FIXTURE="$REPO_ROOT/.github/scripts/lib/fixtures/trusted-actors.json"
 PIPELINE_CFG="$REPO_ROOT/docs/conventions/pr-pipeline.yaml"
 
 CTX_CAPTURED="$FIX_DIR/partition-summary-50649600551.json"

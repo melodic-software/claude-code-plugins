@@ -15,28 +15,20 @@ jobs:
     cache-mode: none
     permissions: { actions: write, contents: read }
     steps:
-      - name: Check out reaper script from default branch
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.repository.default_branch || 'main' }}
-          persist-credentials: false
-          sparse-checkout: |
-            .github/scripts/pr-require-checks/reap-merge-group-zombies.sh
-            .github/actions/log-api-budget
       - name: Cancel superseded merge-group runs
-        env: { GH_TOKEN: '${{ github.token }}', BASE_BRANCH: '${{ github.event.merge_group.base_ref }}', CURRENT_HEAD_SHA: '${{ github.event.merge_group.head_sha }}', TARGET_WORKFLOW: pr-require-checks.yml }
-        run: 'if [[ -f .github/scripts/pr-require-checks/reap-merge-group-zombies.sh ]]; then bash .github/scripts/pr-require-checks/reap-merge-group-zombies.sh; else echo "::notice::reaper not on default branch yet"; fi'
+        uses: melodic-software/ci-workflows/.github/actions/clean-merge-group-zombies@main
+        with: { target-workflow: pr-require-checks.yml }
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with: { tokens: github-token }
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }
   select-tests:
     name: Select Tests
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 12
     permissions: { contents: read, pull-requests: read, statuses: read }
-    outputs: { run_full: '${{ steps.run.outputs.run_full }}', run_tests: '${{ steps.run.outputs.run_tests }}', run_bash: '${{ steps.run.outputs.run_bash }}', run_python: '${{ steps.run.outputs.run_python }}', run_node: '${{ steps.run.outputs.run_node }}', run_shell: '${{ steps.run.outputs.run_shell }}', run_check_tests: '${{ steps.run.outputs.run_check_tests }}', run_selection: '${{ steps.run.outputs.run_selection }}', run_workflows: '${{ steps.run.outputs.run_workflows }}', run_skill_checker: '${{ steps.run.outputs.run_skill_checker }}', run_manifests: '${{ steps.run.outputs.run_manifests }}', run_hook_budget_windows: '${{ steps.run.outputs.run_hook_budget_windows }}', lane_base: '${{ steps.run.outputs.lane_base }}', bash_legs: '${{ steps.run.outputs.bash_legs }}', bash_plan: '${{ steps.run.outputs.bash_plan }}', bash_needs: '${{ steps.run.outputs.bash_needs }}', python_legs: '${{ steps.run.outputs.python_legs }}', python_plan: '${{ steps.run.outputs.python_plan }}', python_needs: '${{ steps.run.outputs.python_needs }}', node_legs: '${{ steps.run.outputs.node_legs }}', node_plan: '${{ steps.run.outputs.node_plan }}', selection_suites: '${{ steps.run.outputs.selection_suites }}', selection_shards: '${{ steps.run.outputs.selection_shards }}', selection_needs: '${{ steps.run.outputs.selection_needs }}', playwright_cache_key: '${{ steps.run.outputs.playwright_cache_key }}', standards_sha: '${{ steps.run.outputs.standards_sha }}' }
+    outputs: { run_full: '${{ steps.run.outputs.run_full }}', run_tests: '${{ steps.run.outputs.run_tests }}', run_bash: '${{ steps.run.outputs.run_bash }}', run_python: '${{ steps.run.outputs.run_python }}', run_node: '${{ steps.run.outputs.run_node }}', run_shell: '${{ steps.run.outputs.run_shell }}', run_check_tests: '${{ steps.run.outputs.run_check_tests }}', run_selection: '${{ steps.run.outputs.run_selection }}', run_workflows: '${{ steps.run.outputs.run_workflows }}', run_skill_checker: '${{ steps.run.outputs.run_skill_checker }}', run_manifests: '${{ steps.run.outputs.run_manifests }}', run_hook_budget_windows: '${{ steps.run.outputs.run_hook_budget_windows }}', lane_base: '${{ steps.run.outputs.lane_base }}', bash_partitions: '${{ steps.run.outputs.bash_partitions }}', bash_plan: '${{ steps.run.outputs.bash_plan }}', bash_needs: '${{ steps.run.outputs.bash_needs }}', bash_hybrid_skip_py: '${{ steps.run.outputs.bash_hybrid_skip_py }}', python_partitions: '${{ steps.run.outputs.python_partitions }}', python_plan: '${{ steps.run.outputs.python_plan }}', python_needs: '${{ steps.run.outputs.python_needs }}', node_partitions: '${{ steps.run.outputs.node_partitions }}', node_plan: '${{ steps.run.outputs.node_plan }}', selection_suites: '${{ steps.run.outputs.selection_suites }}', selection_partitions: '${{ steps.run.outputs.selection_partitions }}', selection_needs: '${{ steps.run.outputs.selection_needs }}', playwright_cache_key: '${{ steps.run.outputs.playwright_cache_key }}', standards_sha: '${{ steps.run.outputs.standards_sha }}' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,8 +39,8 @@ jobs:
       - name: Log the API budget at the end
         if: always() && github.event_name != 'merge_group'
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with: { tokens: github-token, outside: "${{ github.event_name == 'pull_request' && 'detect-changes:pulls/files' || '' }}" }
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token, outside: "${{ github.event_name == 'pull_request' && 'detect-changes:pulls/files' || '' }}" }
   lint-repo:
     name: Lint Repo
     needs: [select-tests]
@@ -61,28 +53,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
       - uses: $/.github/actions/pr-require-checks/lint-repo
         with: { lane-base: '${{ needs.select-tests.outputs.lane_base }}', standards-sha: '${{ needs.select-tests.outputs.standards_sha }}', run-full: '${{ needs.select-tests.outputs.run_full }}', run-workflows: '${{ needs.select-tests.outputs.run_workflows }}' }
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }
   pr-run-checks:
     name: PR Run Checks
     if: ${{ github.event.pull_request.draft != true }}
     permissions: { contents: read, pull-requests: read }
     uses: $/.github/workflows/_pr-run-checks.yml
-  pr-audit-workflows:
-    name: PR Audit Workflows
-    needs: [select-tests]
-    if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_workflows == 'true' }}
-    cache-mode: none
-    permissions: { contents: read }
-    uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
-    with: { runner: ubuntu-24.04-arm, paths: ., fail-on-severity: low }
   lint-shell:
     name: Lint Shell
     needs: [select-tests]
@@ -103,9 +85,8 @@ jobs:
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }
   check-plugins:
     name: Check Plugins
     needs: [select-tests]
@@ -122,7 +103,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
       - name: Guard managed files
         uses: melodic-software/ci-workflows/.github/actions/check-managed-files@main
       - name: Return the tree to the checked-out commit
@@ -133,9 +113,8 @@ jobs:
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }
   check-catalog:
     name: Check Catalog
     needs: [select-tests]
@@ -157,11 +136,10 @@ jobs:
         if: needs.select-tests.outputs.run_tests == 'false'
         run: echo "The diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the plugin validation, the rendered-view HTML assets, the shared-library copies, the page token literals, the declared prerequisites and the plugin profiles cannot be affected — reporting success."
       - name: Log the API budget at the end
-        if: always() && hashFiles('.github/actions/log-api-budget/action.yml') != ''
+        if: always()
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }
   check-skills:
     name: Check Skills
     needs: [select-tests]
@@ -175,7 +153,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
       - name: Check skills
         if: needs.select-tests.outputs.run_tests == 'true'
         uses: $/.github/actions/pr-require-checks/check-skills
@@ -184,13 +161,12 @@ jobs:
         if: needs.select-tests.outputs.run_tests == 'false'
         run: echo "The diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the skill, eval, and portability checks cannot be affected — reporting success."
       - name: Log the API budget at the end
-        if: always() && hashFiles('.github/actions/log-api-budget/action.yml') != ''
+        if: always()
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }
   test-bash:
-    name: Test Bash
+    name: Test Bash (${{ matrix.partition }})
     needs: [select-tests]
     if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_bash == 'true' }}
     runs-on: ubuntu-24.04
@@ -199,11 +175,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        leg: ${{ fromJSON(needs.select-tests.outputs.bash_legs || '[0]') }}
+        partition: ${{ fromJSON(needs.select-tests.outputs.bash_partitions || '["none"]') }}
     env:
-      LEG: ${{ strategy.job-index }}
+      PARTITION: ${{ matrix.partition }}
       PLAN: ${{ needs.select-tests.outputs.bash_plan }}
-      LEG_PLAN: ${{ needs.select-tests.outputs.bash_needs }}
+      PARTITION_NEEDS: ${{ needs.select-tests.outputs.bash_needs }}
+      HYBRID_SKIP_PY: ${{ needs.select-tests.outputs.bash_hybrid_skip_py }}
       BROWSER_CACHE_KEY: ${{ needs.select-tests.outputs.playwright_cache_key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -213,10 +190,10 @@ jobs:
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with: { tokens: github-token }
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }
   verify-test-scope:
-    name: Verify Test Scope
+    name: Verify Test Scope (${{ matrix.partition }})
     needs: [select-tests]
     if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_selection == 'true' }}
     runs-on: ubuntu-24.04-arm
@@ -226,12 +203,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.select-tests.outputs.selection_shards || '[0]') }}
+        partition: ${{ fromJSON(needs.select-tests.outputs.selection_partitions || '["none"]') }}
     env:
-      SHARD: ${{ strategy.job-index }}
+      PARTITION: ${{ matrix.partition }}
+      SHARD_INDEX: ${{ strategy.job-index }}
       SUITES: ${{ needs.select-tests.outputs.selection_suites }}
-      TRACE_SHARDS: ${{ needs.select-tests.outputs.selection_shards }}
-      LEG_PLAN: ${{ needs.select-tests.outputs.selection_needs }}
+      TRACE_PARTITIONS: ${{ needs.select-tests.outputs.selection_partitions }}
+      PARTITION_NEEDS: ${{ needs.select-tests.outputs.selection_needs }}
       BROWSER_CACHE_KEY: ${{ needs.select-tests.outputs.playwright_cache_key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -241,10 +219,10 @@ jobs:
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with: { tokens: github-token }
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }
   test-python:
-    name: Test Python
+    name: Test Python (${{ matrix.partition }})
     needs: [select-tests]
     if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_python == 'true' }}
     runs-on: ubuntu-24.04-arm
@@ -253,11 +231,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        leg: ${{ fromJSON(needs.select-tests.outputs.python_legs || '[0]') }}
+        partition: ${{ fromJSON(needs.select-tests.outputs.python_partitions || '["none"]') }}
     env:
-      LEG: ${{ strategy.job-index }}
+      PARTITION: ${{ matrix.partition }}
       PLAN: ${{ needs.select-tests.outputs.python_plan }}
-      LEG_PLAN: ${{ needs.select-tests.outputs.python_needs }}
+      PARTITION_NEEDS: ${{ needs.select-tests.outputs.python_needs }}
       BROWSER_CACHE_KEY: ${{ needs.select-tests.outputs.playwright_cache_key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -265,7 +243,7 @@ jobs:
           persist-credentials: false
       - uses: $/.github/actions/pr-require-checks/test-python
   test-node:
-    name: Test Node
+    name: Test Node (${{ matrix.partition }})
     needs: [select-tests]
     if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_node == 'true' }}
     runs-on: ubuntu-24.04-arm
@@ -274,8 +252,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        leg: ${{ fromJSON(needs.select-tests.outputs.node_legs || '[0]') }}
-    env: { LEG: '${{ strategy.job-index }}', PLAN: '${{ needs.select-tests.outputs.node_plan }}' }
+        partition: ${{ fromJSON(needs.select-tests.outputs.node_partitions || '["none"]') }}
+    env: { PARTITION: '${{ matrix.partition }}', PLAN: '${{ needs.select-tests.outputs.node_plan }}' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -298,8 +276,8 @@ jobs:
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with: { tokens: github-token }
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }
   check-hook-budget-windows:
     name: Check Hook Budget Windows
     needs: [select-tests]
@@ -318,15 +296,14 @@ jobs:
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with: { tokens: github-token }
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }
   ci-status:
     name: CI Status
     needs:
       - select-tests
       - lint-repo
       - pr-run-checks
-      - pr-audit-workflows
       - lint-shell
       - check-plugins
       - check-catalog
@@ -443,23 +420,13 @@ jobs:
         run: |
           . "$RUNNER_TEMP/gh-read.sh"
           . "${BASE_DIR:?BASE_DIR is required}/scripts/ci-hold-merge-group.sh"
-      - name: Check each skipped lane against scope
-        id: lanes
-        if: ${{ !cancelled() }}
-        env:
-          LANES: ${{ toJSON(needs) }}
-        run: |
-          script="$GITHUB_WORKSPACE/.base/.github/capabilities/pr-checks/check-ordered-skips.ts"
-          if [ -f "$script" ]; then node "$script"; exit $?; fi
-          if results=$(jq -r '.["select-tests"] as $s | to_entries | map(.key as $l | .value.result as $r | (if $l == "pr-audit-workflows" then "workflows" elif $l == "verify-test-scope" then "selection" elif $l == "check-hook-budget-windows" then "hook_budget_windows" elif ($l | test("^(test-[a-z]+|lint-shell|check-tests)$")) then $l | sub("^(test|lint)-"; "") | gsub("-"; "_") else null end) as $row | if $r == "skipped" and $s.result == "success" and $row != null and $s.outputs["run_" + $row] == "false" then "success" else $r end) | join(" ")' <<<"$LANES") && [ -n "$results" ]; then echo "results=$results" >>"$GITHUB_OUTPUT"; else echo "::error::no lane results could be read."; exit 1; fi
       - name: Aggregate lane results
         id: report
         if: ${{ !cancelled() }}
         uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main
         with:
-          results: ${{ steps.lanes.outputs.results }}
           draft: allow
-          options-json: ${{ format('{{"treat-skipped-as":{0}}}', toJSON(github.event.pull_request.draft && 'pass' || 'fail')) }}
+          options-json: ${{ format('{{"treat-skipped-as":{0},"needs-status":{{"select-tests":{1},"lint-repo":{2},"pr-run-checks":{3},"lint-shell":{4},"check-plugins":{5},"check-catalog":{6},"check-skills":{7},"test-bash":{8},"verify-test-scope":{9},"test-python":{10},"test-node":{11},"check-tests":{12},"check-hook-budget-windows":{13}}},"scope-outputs":{{"run_shell":{14},"run_bash":{15},"run_python":{16},"run_node":{17},"run_check_tests":{18},"run_selection":{19},"run_hook_budget_windows":{20}}},"scope-map":{{"lint-shell":"run_shell","test-bash":"run_bash","test-python":"run_python","test-node":"run_node","check-tests":"run_check_tests","verify-test-scope":"run_selection","check-hook-budget-windows":"run_hook_budget_windows"}}}}', toJSON(github.event.pull_request.draft && 'pass' || 'fail'), toJSON(needs.select-tests.result), toJSON(needs.lint-repo.result), toJSON(needs.pr-run-checks.result), toJSON(needs.lint-shell.result), toJSON(needs.check-plugins.result), toJSON(needs.check-catalog.result), toJSON(needs.check-skills.result), toJSON(needs.test-bash.result), toJSON(needs.verify-test-scope.result), toJSON(needs.test-python.result), toJSON(needs.test-node.result), toJSON(needs.check-tests.result), toJSON(needs.check-hook-budget-windows.result), toJSON(needs.select-tests.outputs.run_shell), toJSON(needs.select-tests.outputs.run_bash), toJSON(needs.select-tests.outputs.run_python), toJSON(needs.select-tests.outputs.run_node), toJSON(needs.select-tests.outputs.run_check_tests), toJSON(needs.select-tests.outputs.run_selection), toJSON(needs.select-tests.outputs.run_hook_budget_windows)) }}
       - name: Require review pull request verdict on this head
         if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && github.event.pull_request.draft != true }}
         env:
@@ -479,5 +446,5 @@ jobs:
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1
-        run: |
-          [ ! -s "$GITHUB_WORKSPACE/.base/.github/actions/log-api-budget/api-budget.bash" ] || { . "$GITHUB_WORKSPACE/.base/.github/actions/log-api-budget/api-budget.bash"; api_budget_emit_stops; api_budget_emit github-token; api_budget_emit_calls github-token; api_budget_emit_content; api_budget_emit_routes github-token; }
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }

@@ -51,13 +51,13 @@ hooks-description run hooks-description
 fixture-git-isolation run fixture-git-isolation
 silent-skips run silent-skips
 discriminating-test-skips run discriminating-test-skips
-bidi-unicode run bidi-unicode
 context-budget run context-budget
 
 # Not run by scripts/check-affected.sh. The reason names where the gate comes from
 # or the command that runs it by hand.
 actionlint ci-only ci-workflows run-checks
 ast-grep ci-only ci-workflows run-checks
+# bidi-unicode runs inside policy-ratchets (ci-workflows run-checks)
 biome ci-only ci-workflows run-checks
 dependabot-schema ci-only ci-workflows run-checks: check-jsonschema
 editorconfig ci-only ci-workflows composite
@@ -72,6 +72,7 @@ marketplace-schema ci-only ci-workflows composite: check-jsonschema
 osv-scanner ci-only ci-workflows run-checks
 plugin-schema ci-only ci-workflows composite: check-jsonschema
 ruff ci-only ci-workflows run-checks
+run-zizmor ci-only ci-workflows run-checks
 vulture ci-only ci-workflows run-checks
 workflow-schema ci-only ci-workflows composite: check-jsonschema
 workflow-naming ci-only ci-workflows composite: standards' github-actions-conventions naming lint

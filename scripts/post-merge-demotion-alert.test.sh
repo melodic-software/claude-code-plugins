@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: .github/scripts/post-merge-demotion-alert/newer-green.bash
 # test-scope: .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh .github/scripts/post-merge-demotion-alert/read-failed-run.sh .github/scripts/post-merge-demotion-alert/close-cleared-records.sh
-# test-scope: .github/workflows/file-demotion-issues.yml .github/automation-lanes.json .github/capabilities/demotion-revert/run-revert-filer.ts .github/scripts/post-merge-demotion-alert/retry-undelivered.sh
+# test-scope: .github/workflows/file-demotion-issues.yml .github/automation-lanes.json .github/capabilities/package.json .github/capabilities/demotion-revert/run-revert-filer.ts .github/scripts/lib/step-runtime.mjs .github/scripts/post-merge-demotion-alert/retry-undelivered.sh
 # test-scope: .github/scripts/post-merge-demotion-alert/failing-checks.mjs .github/scripts/post-merge-demotion-alert/red-main.mjs .github/scripts/post-merge-demotion-alert/handoff.bash
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -74,7 +74,7 @@ want_dropin='        uses: melodic-software/ci-workflows/.github/actions/apply-c
           drop-in-file: .base/.github/source-control-settings.json
           drop-in-name: 50-source-control'
 # shellcheck disable=SC2016 # literal workflow expressions, not shell
-if [[ "$uses" == $'melodic-software/ci-workflows/.github/actions/resolve-branch-tip\nactions/checkout\nmelodic-software/ci-workflows/.github/actions/setup-pinned-node\nmelodic-software/ci-workflows/.github/actions/download-standards\nmelodic-software/ci-workflows/.github/actions/apply-claude-managed-settings\n$/.github/actions/log-api-budget' &&
+if [[ "$uses" == $'melodic-software/ci-workflows/.github/actions/resolve-branch-tip\nactions/checkout\nmelodic-software/ci-workflows/.github/actions/setup-pinned-node\nmelodic-software/ci-workflows/.github/actions/download-standards\nmelodic-software/ci-workflows/.github/actions/apply-claude-managed-settings\nmelodic-software/ci-workflows/.github/actions/setup-api-budget' &&
   "$dropin" =~ ^${want_dropin}$ &&
   "$first_step" == *"- name: Resolve main's tip"* && "$first_step" == *"id: tip"* && "$first_step" == *"branch: main"* &&
   "$checkout" == *'ref: ${{ steps.tip.outputs.sha }}'* && "$checkout" == *"persist-credentials: false"* ]]; then

@@ -104,7 +104,6 @@ export const NO_TRANSCRIPT_REUSABLES = [
   "maintenance-scan-codeql.yml",
   "merge-pull-request.yml",
   "post-merge-detect-silent-revert.yml",
-  "pr-audit-workflows.yml",
   "pr-scan-dependencies.yml",
   "run-checks.yml",
   "verify-trigger.yml",

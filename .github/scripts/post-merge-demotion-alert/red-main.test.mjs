@@ -83,7 +83,7 @@ test("each renamed job maps to its pr-require-checks.yml display name", () => {
     if (RETIRED_RENAMED_JOBS.has(id)) {
       continue;
     }
-    assert.match(yml, new RegExp(`\\n  ${id}:\\n(?: {4}#.*\\n)* {4}name: ${name}\\n`), id);
+    assert.match(yml, new RegExp(`\\n  ${id}:\\n(?: {4}#.*\\n)* {4}name: ${name}(?: \\(\\$\\{\\{ matrix\\.partition \\}\\}\\))?\\n`), id);
   }
 });
 

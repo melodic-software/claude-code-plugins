@@ -50,5 +50,10 @@ if [[ "${#modules[@]}" -eq 0 ]]; then
   exit 1
 fi
 
+if [[ "${CI_SKIP_PYTHON_UNIT:-}" == "1" ]]; then
+  echo "== unittest suite, part $part: ${#modules[@]} modules (covered by Test Python) =="
+  exit 0
+fi
+
 echo "== unittest suite, part $part: ${#modules[@]} modules =="
 "$PY" -m unittest "${modules[@]}"

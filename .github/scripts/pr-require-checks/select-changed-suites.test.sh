@@ -78,6 +78,7 @@ mg_repo="$TMP/mg-repo"
 mkdir -p "$mg_repo/scripts" "$mg_repo/plugins/demo" "$mg_repo/.github/workflows"
 cp "$TMP/repo/scripts/selection-audit.sh" "$mg_repo/scripts/selection-audit.sh"
 printf 'v1\n' >"$mg_repo/plugins/demo/code.sh"
+printf 'sel\n' >"$mg_repo/scripts/affected-tests.sh"
 printf 'plan\n' >"$mg_repo/scripts/plan-test-lanes.sh"
 git -C "$mg_repo" init -q -b main
 git -C "$mg_repo" add -A
@@ -130,7 +131,21 @@ fi
 
 printf 'plan v2\n' >"$mg_repo/scripts/plan-test-lanes.sh"
 git -C "$mg_repo" add scripts/plan-test-lanes.sh
-git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "infra change"
+git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "plan-only change"
+
+out="$(GITHUB_EVENT_NAME=merge_group STUB_SUITES=$'a.test.sh\n' DIFF_BASE="$mg_base" DOCS_ONLY="false" run_mg_case 2>&1)"
+rc=$?
+if [[ "$rc" -eq 0 && ! -s "$TMP/args" ]] &&
+  grep -qxF 'any=false' "$TMP/out" &&
+  grep -qxF 'list=[]' "$TMP/out"; then
+  ok "merge_group skips Verify Test Scope when only scripts/plan-test-lanes.sh changes"
+else
+  bad "merge_group skips Verify Test Scope when only scripts/plan-test-lanes.sh changes" "rc=$rc args=$(cat "$TMP/args") out=$(cat "$TMP/out") stdout=$out"
+fi
+
+printf 'sel v2\n' >"$mg_repo/scripts/affected-tests.sh"
+git -C "$mg_repo" add scripts/affected-tests.sh
+git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "affected-tests change"
 
 out="$(GITHUB_EVENT_NAME=merge_group STUB_SUITES=$'a.test.sh\n' DIFF_BASE="$mg_base" DOCS_ONLY="false" run_mg_case 2>&1)"
 rc=$?
@@ -138,9 +153,25 @@ if [[ "$rc" -eq 0 ]] &&
   grep -qxF "changed --base $mg_base" "$TMP/args" &&
   grep -qxF 'any=true' "$TMP/out" &&
   grep -qxF 'list=["a.test.sh"]' "$TMP/out"; then
-  ok "merge_group runs Verify Test Scope when test-selection infra (scripts/plan-test-lanes.sh) changes"
+  ok "merge_group runs Verify Test Scope when scripts/affected-tests.sh changes"
 else
-  bad "merge_group runs Verify Test Scope when test-selection infra (scripts/plan-test-lanes.sh) changes" "rc=$rc args=$(cat "$TMP/args") out=$(cat "$TMP/out") stdout=$out"
+  bad "merge_group runs Verify Test Scope when scripts/affected-tests.sh changes" "rc=$rc args=$(cat "$TMP/args") out=$(cat "$TMP/out") stdout=$out"
+fi
+
+mg_base2="$(git -C "$mg_repo" rev-parse HEAD)"
+mkdir -p "$mg_repo/scripts/lib"
+printf 'lib v1\n' >"$mg_repo/scripts/lib/changed-files.sh"
+git -C "$mg_repo" add scripts/lib/changed-files.sh
+git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "changed-files lib change"
+out="$(GITHUB_EVENT_NAME=merge_group STUB_SUITES=$'a.test.sh\n' DIFF_BASE="$mg_base2" DOCS_ONLY="false" run_mg_case 2>&1)"
+rc=$?
+if [[ "$rc" -eq 0 ]] &&
+  grep -qxF "changed --base $mg_base2" "$TMP/args" &&
+  grep -qxF 'any=true' "$TMP/out" &&
+  grep -qxF 'list=["a.test.sh"]' "$TMP/out"; then
+  ok "merge_group runs Verify Test Scope when sourced scripts/lib/changed-files.sh changes"
+else
+  bad "merge_group runs Verify Test Scope when sourced scripts/lib/changed-files.sh changes" "rc=$rc args=$(cat "$TMP/args") out=$(cat "$TMP/out") stdout=$out"
 fi
 
 test_harness::report

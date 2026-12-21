@@ -51,6 +51,8 @@ UNATTRIBUTABLE_GATES = frozenset({"gitleaks failed"})
 SUITE_STEPS = {
     "Run this leg's shell suites": "bash",
     "Run this leg's Python suites": "python",
+    "Run this partition's shell suites": "bash",
+    "Run this partition's Python suites": "python",
 }
 PLAN_SCRIPT = "scripts/plan-test-lanes.sh"
 SELECTOR_PATHS = (

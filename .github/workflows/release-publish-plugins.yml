@@ -124,8 +124,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        with: { tokens: github-token }
 
   build:
     name: Build
@@ -223,8 +222,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        with: { tokens: github-token }
 
   file-release-blocker:
     name: File Release Blocker
@@ -279,6 +277,5 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }

@@ -40,19 +40,19 @@ ln -s "$bash_bin" "$TMP/no-strace/bash"
 
 (
   cd "$TMP/repo" || exit 1
-  PATH="$TMP/with-strace" SHARD="1" LEG_PLAN="$bash_needs" bash "$SCRIPT"
+  PATH="$TMP/with-strace" PARTITION="media-and-harness" PARTITION_NEEDS="$bash_needs" bash "$SCRIPT"
 )
 rc=$?
-if [[ "$rc" -eq 0 && "$(cat "$TMP/toolchains.txt")" == "duckdb" ]]; then
-  ok "forwards shard toolchains when strace is already installed"
+if [[ "$rc" -eq 0 && "$(cat "$TMP/toolchains.txt")" == "animation duckdb" ]]; then
+  ok "forwards partition toolchains when strace is already installed"
 else
-  bad "forwards shard toolchains when strace is already installed" "rc=$rc tc=$(cat "$TMP/toolchains.txt" 2>/dev/null)"
+  bad "forwards partition toolchains when strace is already installed" "rc=$rc tc=$(cat "$TMP/toolchains.txt" 2>/dev/null)"
 fi
 
 (
   cd "$TMP/repo" || exit 1
   rm -f "$TMP/sudo.txt" "$TMP/toolchains.txt"
-  PATH="$TMP/no-strace" SHARD="0" LEG_PLAN="$bash_needs" bash "$SCRIPT"
+  PATH="$TMP/no-strace" PARTITION="repo-scripts" PARTITION_NEEDS="$bash_needs" bash "$SCRIPT"
 )
 rc=$?
 if [[ "$rc" -eq 0 && "$(cat "$TMP/sudo.txt")" == "apt-get install -y --no-install-recommends strace" && -e "$TMP/toolchains.txt" && -z "$(cat "$TMP/toolchains.txt")" ]]; then
@@ -63,7 +63,7 @@ fi
 
 out="$(
   cd "$TMP/repo" || exit 1
-  PATH="$TMP/no-strace" FAIL_APT=1 SHARD="0" LEG_PLAN="$bash_needs" bash "$SCRIPT" 2>&1
+  PATH="$TMP/no-strace" FAIL_APT=1 PARTITION="repo-scripts" PARTITION_NEEDS="$bash_needs" bash "$SCRIPT" 2>&1
 )"
 rc=$?
 if [[ "$rc" -ne 0 && "$out" == *"::error::strace is missing and could not be installed"* ]]; then
@@ -74,24 +74,24 @@ fi
 
 out="$(
   cd "$TMP/repo" || exit 1
-  PATH="$TMP/with-strace" SHARD="0" LEG_PLAN='not-json' bash "$SCRIPT" 2>&1
+  PATH="$TMP/with-strace" PARTITION="repo-scripts" PARTITION_NEEDS='not-json' bash "$SCRIPT" 2>&1
 )"
 rc=$?
-if [[ "$rc" -ne 0 && "$out" == *"::error::LEG_PLAN could not be parsed for shard 0"* ]]; then
-  ok "fails closed when LEG_PLAN cannot be parsed for shard"
+if [[ "$rc" -ne 0 && "$out" == *"::error::PARTITION_NEEDS could not be parsed for partition repo-scripts"* ]]; then
+  ok "fails closed when PARTITION_NEEDS cannot be parsed for partition"
 else
-  bad "fails closed when LEG_PLAN cannot be parsed for shard" "rc=$rc out=$out"
+  bad "fails closed when PARTITION_NEEDS cannot be parsed for partition" "rc=$rc out=$out"
 fi
 
 out="$(
   cd "$TMP/repo" || exit 1
-  PATH="$TMP/with-strace" SHARD="99" LEG_PLAN="$bash_needs" bash "$SCRIPT" 2>&1
+  PATH="$TMP/with-strace" PARTITION="unknown-partition" PARTITION_NEEDS="$bash_needs" bash "$SCRIPT" 2>&1
 )"
 rc=$?
-if [[ "$rc" -ne 0 && "$out" == *"::error::LEG_PLAN could not be parsed for shard 99"* ]]; then
-  ok "fails closed when SHARD is missing from LEG_PLAN"
+if [[ "$rc" -ne 0 && "$out" == *"::error::PARTITION_NEEDS could not be parsed for partition unknown-partition"* ]]; then
+  ok "fails closed when PARTITION is missing from PARTITION_NEEDS"
 else
-  bad "fails closed when SHARD is missing from LEG_PLAN" "rc=$rc out=$out"
+  bad "fails closed when PARTITION is missing from PARTITION_NEEDS" "rc=$rc out=$out"
 fi
 
 test_harness::report

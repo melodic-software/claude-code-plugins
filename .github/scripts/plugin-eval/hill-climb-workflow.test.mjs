@@ -1,4 +1,4 @@
-// test-scope: .github/scripts/lib/step-runtime.mjs
+// test-scope: .github/capabilities/package.json .github/capabilities/plugin-eval-leg/shared.ts .github/scripts/lib/step-runtime.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$HOOK_DIR/../../.." && pwd)"
 SUT="$HOOK_DIR/cloud-shfmt.sh"
 # shellcheck source=../lib/real-tool.sh
 source "$HOOK_DIR/../lib/real-tool.sh"
@@ -82,12 +81,29 @@ if ((RC == 0)) && [[ ! -e "$H/$NOTE_REL" ]]; then ok "an installed shfmt clears 
 
 pin=$(sed -n 's/^CLOUD_SHFMT_PIN="\(.*\)"$/\1/p' "$SUT")
 sha=$(sed -n 's/^CLOUD_SHFMT_SHA="\(.*\)"$/\1/p' "$SUT")
-installer="$REPO_ROOT/.github/actions/setup-pinned-shfmt/install-shfmt.sh"
-if [[ -f "$installer" ]]; then
-  if grep -q "^version=$pin$" "$installer" && grep -q "sum=$sha$" "$installer"; then
-    ok "the pin and hash match .github/actions/setup-pinned-shfmt/install-shfmt.sh"
+if command -v shfmt >/dev/null 2>&1; then
+  shfmt_path=$(command -v shfmt)
+  installed_ver=$(shfmt --version 2>/dev/null | head -n1 | tr -d '[:space:]')
+  pin_num=${pin#v}
+  inst_num=${installed_ver#v}
+  if [[ "${CI:-}" == "true" ]]; then
+    if [[ "$inst_num" == "$pin_num" ]]; then
+      ok "CLOUD_SHFMT_PIN ($pin) matches CI shfmt --version ($installed_ver)"
+    else
+      bad "CLOUD_SHFMT_PIN ($pin) differs from CI shfmt --version ($installed_ver)"
+    fi
+    if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
+      actual_sha=$(sha256sum "$shfmt_path" 2>/dev/null | awk '{print $1}')
+      if [[ "$actual_sha" == "$sha" ]]; then
+        ok "CLOUD_SHFMT_SHA matches CI linux/amd64 shfmt binary"
+      else
+        bad "CLOUD_SHFMT_SHA ($sha) differs from CI shfmt binary ($actual_sha)"
+      fi
+    fi
+  elif [[ "$inst_num" == 3.14.* ]]; then
+    ok "installed local shfmt ($installed_ver) is within the supported 3.14.x range for $pin"
   else
-    bad "the pin $pin / $sha differs from .github/actions/setup-pinned-shfmt/install-shfmt.sh"
+    bad "installed local shfmt ($installed_ver) is outside the supported 3.14.x range for $pin"
   fi
 fi
 

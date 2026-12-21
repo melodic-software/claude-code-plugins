@@ -490,7 +490,7 @@ build_name_lines() {
 
 scope_declarations() {
   awk '
-    { b = $0; sub(/.*\//, "", b); c = b ~ /\.test\.m?js$/ ? "//" : "#" }
+    { b = $0; sub(/.*\//, "", b); c = b ~ /\.test\.(m?js|ts)$/ ? "//" : "#" }
     !(c == "//" || /\.test\.sh$|\.Tests\.ps1$/ || b ~ /^test_.*\.py$/) { next }
     {
       n = 0
@@ -523,7 +523,7 @@ add_suite() {
 
 is_suite_path() {
   case "$1" in
-    *.test.sh | *.test.js | *.test.mjs | *.Tests.ps1) return 0 ;;
+    *.test.sh | *.test.js | *.test.mjs | *.test.ts | *.Tests.ps1) return 0 ;;
     *) ;;
   esac
   case "${1##*/}" in
@@ -537,7 +537,7 @@ LANG_FAMILY=""
 lang_family() {
   case "$1" in
     *.sh | *.bash) LANG_FAMILY='sh' ;;
-    *.js | *.mjs | *.cjs) LANG_FAMILY='node' ;;
+    *.js | *.mjs | *.cjs | *.ts | *.tsx) LANG_FAMILY='node' ;;
     *.py) LANG_FAMILY='py' ;;
     *.ps1 | *.psm1) LANG_FAMILY='ps' ;;
     *) LANG_FAMILY="ext:${1##*.}" ;;
@@ -887,7 +887,7 @@ package_scope_importers() {
   awk -v d="$dir/" -v has_subpaths="${subpaths:+1}" '
     FNR == NR { if ($0 ~ /(^|\/)package\.json$/) { p = $0; sub(/[^\/]*$/, "", p); pkg[p] = 1 }; next }
     /(^|\/)node_modules\// || !/\.(js|mjs|cjs)$/ { next }
-    !has_subpaths && /\.test\.(js|mjs|cjs)$/ { next }
+    !has_subpaths && /\.test\.(js|mjs|cjs|ts)$/ { next }
     d != "./" && index($0, d) != 1 { next }
     {
       n = split($0, part, "/"); up = ""
@@ -931,7 +931,7 @@ package_scope_importers() {
       return 0
     }
     {
-      file = $0; is_test = (file ~ /\.test\.(js|mjs|cjs)$/); found = 0
+      file = $0; is_test = (file ~ /\.test\.(js|mjs|cjs|ts)$/); found = 0
       while (!found && (getline line <file) > 0)
         while (match(line, /(from|import|require|import\.meta\.resolve)[ \t]*\(?[ \t]*["\047][^"\047]+["\047]/)) {
           spec = substr(line, RSTART, RLENGTH)
@@ -963,6 +963,7 @@ colocated_suites() {
     "$stem.test.sh"
     "$stem.test.js"
     "$stem.test.mjs"
+    "$stem.test.ts"
     "$stem.Tests.ps1"
     "$dir/test_$base.py"
     "$dir/tests/test_$base.py"
@@ -1426,7 +1427,7 @@ select_unmapped_corpus() {
   awk -v want=" $CORPUS_LANGS " '
     { b = $0; sub(/.*\//, "", b) }
     /\.test\.sh$/ { e = "sh" }
-    /\.test\.m?js$/ { e = "node" }
+    /\.test\.(m?js|ts)$/ { e = "node" }
     /\.Tests\.ps1$/ { e = "ps" }
     b ~ /^test_.*\.py$/ { e = "py" }
     e != "" && index(want, " " e " ") { print e "\t" $0 }
@@ -1461,7 +1462,7 @@ run_each() {
     if [[ ${#SUITES[@]} -gt 0 ]]; then
       for s in "${!SUITES[@]}"; do
         case "$s" in
-          *.test.js | *.test.mjs) add_suite "${s%.test.*}.test.sh" "wraps $s" || true ;;
+          *.test.js | *.test.mjs | *.test.ts) add_suite "${s%.test.*}.test.sh" "wraps $s" || true ;;
           *) ;;
         esac
       done
@@ -1535,7 +1536,7 @@ declare -a selected=()
 if [[ ${#SUITES[@]} -gt 0 ]]; then
   for s in "${!SUITES[@]}"; do
     case "$s" in
-      *.test.js | *.test.mjs) add_suite "${s%.test.*}.test.sh" "wraps $s" || true ;;
+      *.test.js | *.test.mjs | *.test.ts) add_suite "${s%.test.*}.test.sh" "wraps $s" || true ;;
       *) ;;
     esac
   done

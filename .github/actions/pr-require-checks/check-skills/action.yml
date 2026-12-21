@@ -16,6 +16,9 @@ inputs:
 runs:
   using: composite
   steps:
+  - name: Fetch base
+    if: inputs.run-tests == 'true'
+    uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
   - name: Set up Python
     if: inputs.run-tests == 'true'
     uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -33,6 +36,7 @@ runs:
     with:
       path: ~/.cache/pip
       key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt') }}
+      restore-keys: pip-${{ runner.os }}-${{ runner.arch }}-
   - name: Install the pinned YAML reader
     if: inputs.run-tests == 'true'
     shell: bash
@@ -43,24 +47,11 @@ runs:
     with:
       path: ~/.cache/pip
       key: ${{ steps.pip_cache.outputs.cache-primary-key }}
-  - name: Restore the pinned tool downloads
-    id: tools_cache
-    if: inputs.run-tests == 'true'
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-    with:
-      path: ~/.cache/ci-tools
-      key: ci-tools-${{ runner.os }}-${{ runner.arch }}-shfmt-v3.14.1
   - name: Install pinned shfmt
     if: inputs.run-tests == 'true'
-    uses: $/.github/actions/setup-pinned-shfmt
+    uses: melodic-software/ci-workflows/.github/actions/shfmt@main
     with:
-      cache-dir: ~/.cache/ci-tools
-  - name: Save the pinned tool downloads
-    if: github.ref == 'refs/heads/main' && steps.tools_cache.outcome == 'success' && steps.tools_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-    with:
-      path: ~/.cache/ci-tools
-      key: ${{ steps.tools_cache.outputs.cache-primary-key }}
+      install-only: 'true'
   - name: Check for unregistered cross-plugin skill leaf-name collisions
     id: skill_leaf_names
     if: inputs.run-tests == 'true'

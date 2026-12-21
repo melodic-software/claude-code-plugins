@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/demotion-revert/run-revert-filer.ts .github/scripts/post-merge-demotion-alert/revert.mjs
+// test-scope: .github/capabilities/package.json .github/capabilities/demotion-revert/run-revert-filer.ts .github/scripts/post-merge-demotion-alert/revert.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

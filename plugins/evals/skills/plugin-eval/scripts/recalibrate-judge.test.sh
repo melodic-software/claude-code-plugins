@@ -22,7 +22,9 @@ fail() {
   FAIL=$((FAIL + 1))
 }
 
-"$PYTHON" "$SUITE" || fail "unit suite failed"
+if [[ "${CI_SKIP_PYTHON_UNIT:-}" != "1" ]]; then
+  "$PYTHON" "$SUITE" || fail "unit suite failed"
+fi
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT

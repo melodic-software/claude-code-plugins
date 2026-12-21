@@ -1,7 +1,9 @@
+# test-scope: plugins/playwright/skills/demo-video/scripts/cursor_path.mjs plugins/playwright/skills/demo-video/scripts/demo_config.mjs
 """The recorder's JavaScript helpers: the ones it shares a rule with the edit for, and the clock, seek and
 stillness helpers against stand-ins for the page."""
 
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -12,13 +14,23 @@ from typing import Any
 import test_demo_video as pipeline
 
 HERE = Path(__file__).resolve().parent
+REQUIRE_NODE = (
+    os.environ.get("PLUGIN_TEST_REQUIRE_NODE") == "1" or pipeline.REQUIRE_DEPS
+)
 
 
 @unittest.skipUnless(
-    pipeline.HAVE_DEPS and shutil.which("node"), "needs numpy, Pillow and node"
+    (pipeline.HAVE_DEPS and shutil.which("node")) or pipeline.REQUIRE_DEPS,
+    "needs numpy, Pillow and node (set DEMO_VIDEO_REQUIRE_DEPS=1 to fail instead)",
 )
 class RecorderAgreement(unittest.TestCase):
     """The recorder is JavaScript and the edit is Python: both sides of each shared rule give the same answer."""
+
+    def setUp(self) -> None:
+        self.assertTrue(
+            pipeline.HAVE_DEPS and shutil.which("node"),
+            "numpy, Pillow, ffmpeg, ffprobe or node missing and DEMO_VIDEO_REQUIRE_DEPS=1",
+        )
 
     def node(self, module: str, code: str, *args: object) -> Any:
         source = f"import * as m from {json.dumps((HERE / module).as_uri())};\n{code}"
@@ -137,9 +149,15 @@ class RecorderAgreement(unittest.TestCase):
             self.assertIn("DEMO_ANIMATION_SLOW", r.stderr)
 
 
-@unittest.skipUnless(shutil.which("node"), "needs node")
+@unittest.skipUnless(shutil.which("node") or REQUIRE_NODE, "needs node")
 class PageMotion(unittest.TestCase):
     """The recorder's clock and seek helpers against stand-ins for the page."""
+
+    def setUp(self) -> None:
+        self.assertIsNotNone(
+            shutil.which("node"),
+            "node missing and PLUGIN_TEST_REQUIRE_NODE=1 or DEMO_VIDEO_REQUIRE_DEPS=1",
+        )
 
     def node(self, code: str) -> Any:
         source = f"import * as m from {json.dumps((HERE / 'page_motion.mjs').as_uri())};\n{code}"

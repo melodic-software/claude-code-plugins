@@ -16,6 +16,8 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
     with:
       runner: ubuntu-24.04-arm
+      run-zizmor: true
+      options-json: '{"zizmor-paths":".","zizmor-fail-on-severity":"low","zizmor-require-lockfile":"true"}'
       filters: |
         comment-lint:
           .github/**
@@ -39,14 +41,20 @@ jobs:
           **/.markdownlint*
         actionlint:
           .github/**
+        zizmor:
+          .github/**
+          automation.json
         check-jsonschema:
           .github/**
         policy-ratchets:
           .github/**
+          .claude/**
+          docs/**
           scripts/**
           lib/**
           plugins/**
           automation.json
+          **/*.json
           **/*.md
           **/*.sh
           **/*.bash

@@ -100,10 +100,11 @@ runs:
     - name: Request the lane token
       id: lane-token
       if: steps.config.outputs.mint-token == 'true' && steps.config.outcome == 'success' && steps.config.outputs.applies == 'true' && (steps.config.outputs.verify-file-1 == '' || steps.verify.outcome == 'success')
-      uses: $/.github/actions/request-lane-token
+      uses: melodic-software/ci-workflows/.github/actions/request-lane-token@main
       with:
         broker-url: ${{ steps.config.outputs.broker-url }}
-        audience: ${{ steps.config.outputs.broker-audience }}
+        broker-audience: ${{ steps.config.outputs.broker-audience }}
         lane: ${{ inputs.lane }}
         activity: ${{ inputs.activity }}
-        options-json: ${{ format('{{"release":{0},"effect":{1},"contents":{2},"pull-requests":{3},"issues":{4},"actions":{5},"actions-variables":{6},"kill-switch-ok":"true"}}', toJSON(steps.config.outputs.release), toJSON(steps.config.outputs.effect), toJSON(steps.config.outputs.contents), toJSON(steps.config.outputs.pull-requests), toJSON(steps.config.outputs.issues), toJSON(steps.config.outputs.actions), toJSON(steps.config.outputs.actions-variables)) }}
+        allow-kill-switch-skip: 'true'
+        options-json: ${{ format('{{"require-broker":"true","verify-grant":"true","require-mint-id":"true","release":{0},"effect":{1},"contents":{2},"pull-requests":{3},"issues":{4},"actions":{5},"actions-variables":{6},"kill-switch-ok":"true"}}', toJSON(steps.config.outputs.release), toJSON(steps.config.outputs.effect), toJSON(steps.config.outputs.contents), toJSON(steps.config.outputs.pull-requests), toJSON(steps.config.outputs.issues), toJSON(steps.config.outputs.actions), toJSON(steps.config.outputs.actions-variables)) }}

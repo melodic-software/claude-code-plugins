@@ -183,7 +183,15 @@
         "escalateOn": [
           "findings"
         ],
-        "maxTurns": 25
+        "maxTurns": 25,
+        "incremental": {
+          "enabled": true,
+          "partitionCache": true,
+          "carryForwardSecurityOnNonSensitiveDelta": true,
+          "allowTestOnlyDelta": true,
+          "followUpMode": "delta-focused",
+          "convergeAfterRound": 2
+        }
       },
       "security-review": {
         "enabled": true,
@@ -196,7 +204,15 @@
         "escalateOn": [
           "findings"
         ],
-        "maxTurns": 25
+        "maxTurns": 25,
+        "incremental": {
+          "enabled": true,
+          "partitionCache": true,
+          "carryForwardSecurityOnNonSensitiveDelta": true,
+          "allowTestOnlyDelta": false,
+          "followUpMode": "delta-focused",
+          "convergeAfterRound": 2
+        }
       },
       "pull-request-unblocking": {
         "enabled": true,

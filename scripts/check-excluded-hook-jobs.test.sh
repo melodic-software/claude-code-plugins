@@ -162,4 +162,29 @@ else
   fail "standards remote failing job should exit 1 (rc=$rc): $out"
 fi
 
+make_repo "$TMP/glob"
+printf '%s\n' 'pre-commit:' '  jobs:' \
+  '    - name: demo-remote-format' '      script: demo-format.sh' '      runner: sh' \
+  '      glob:' '        - "*.{py,pyi}"' '        - "**/*.{py,pyi}"' \
+  '    - name: demo-remote-lint' '      script: demo-lint.sh' '      runner: sh' >"$r/plugins/demo/git-hooks/lefthook-remote.yml"
+g "$r" add -A && g "$r" commit -q -m "add glob"
+g "$r" branch base
+change txt-only "UNFORMATTED line"
+if out="$(cd "$r" && bash "$SCRIPT" HEAD base 2>&1)" &&
+  [[ "$out" == *"demo-remote-format (skipped: no matching changed files)"* ]] &&
+  [[ "$out" == *"1 job(s) pass on the change (1 skipped by glob)"* ]]; then
+  ok "glob-gated job skips when changed files do not match its extensions"
+else
+  fail "glob-gated job should skip on non-matching extension: $out"
+fi
+printf 'UNFORMATTED\n' >"$r/demo.py"
+g "$r" add -A && g "$r" commit -q -m "add py"
+out="$(cd "$r" && bash "$SCRIPT" HEAD base 2>&1)"
+rc=$?
+if ((rc == 1)) && [[ "$out" == *"not formatted"*"demo.py"* ]]; then
+  ok "glob-gated job runs when a matching extension changes"
+else
+  fail "glob-gated job should run on matching .py file (exit $rc): $out"
+fi
+
 test_harness::report

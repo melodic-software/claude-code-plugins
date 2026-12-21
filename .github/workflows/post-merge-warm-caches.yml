@@ -1,0 +1,30 @@
+name: Post Merge Warm Caches
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: post-merge-warm-caches
+  cancel-in-progress: true
+
+jobs:
+  warm-caches:
+    name: Warm Canonical CI Caches (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Warm canonical CI caches
+        uses: $/.github/actions/post-merge-warm-caches

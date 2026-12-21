@@ -32,6 +32,7 @@ runs:
     with:
       path: ~/.npm
       key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json') }}
+      restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
   - name: Install the locked root toolchain
     if: inputs.run-tests == 'true'
     shell: bash

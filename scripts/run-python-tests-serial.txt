@@ -1,0 +1,19 @@
+# Python suites that run outside the parallel worker pool in
+# .github/scripts/pr-require-checks/run-python-partition.sh (either via
+# pytest-xdist across multiple workers or solo), so plan-test-lanes.sh models
+# their full wall-clock duration as occupying all partition workers.
+plugins/planning/shared/tests/test_share.py
+plugins/planning/shared/tests/test_server.py
+plugins/planning/shared/tests/test_tunnel.py
+plugins/planning/surface/test_exporters.py
+plugins/planning/surface/test_interview_server.py
+plugins/planning/surface/test_page_chrome.py
+plugins/planning/surface/test_question_shape.py
+plugins/planning/surface/test_round.py
+plugins/planning/surface/test_schema.py
+plugins/planning/surface/test_server_lifecycle.py
+plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_postmerge.py
+plugins/evals/skills/plugin-eval/scripts/test_run_validity.py
+plugins/evals/long-tasks/tests/test_long_tasks.py
+plugins/session-flow/scripts/tests/test_save_point.py
+plugins/session-flow/skills/audit-sessions/scripts/tests/test_collect.py

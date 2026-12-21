@@ -33,7 +33,7 @@ reaches a `run:` step; its permissions are `actions: write` and `contents: read`
 holds no App token or secret beyond `GITHUB_TOKEN`.
 
 The trusted-trigger gate
-([`check-trusted-trigger`](../../.github/actions/check-trusted-trigger/README.md)) and the lanes
+([`check-trusted-trigger`](https://github.com/melodic-software/claude-code-plugins/blob/bc6c730e31f/.github/actions/check-trusted-trigger/README.md)) and the lanes
 token broker check such a run as they check a push dispatcher run, except:
 
 1. **One caller.** The dispatched run must be `pr-refine.yml`.

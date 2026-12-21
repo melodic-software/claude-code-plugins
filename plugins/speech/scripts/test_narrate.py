@@ -27,6 +27,8 @@ try:
 except ImportError:
     np = None
 
+REQUIRED = os.environ.get("SPEECH_REQUIRE_DEPS") == "1"
+
 VOCAB = {
     c: i
     for i, c in enumerate(' ,.!?;:—…"()“”abcdefghijklmnopqrstuvwxyz\u02c8', start=1)
@@ -102,8 +104,14 @@ class FakeSession:
         return np.zeros((1, n * self.frames * 10), dtype=np.float32), durations
 
 
-@unittest.skipIf(np is None, "needs numpy")
+@unittest.skipUnless(
+    np is not None or REQUIRED,
+    "needs numpy (set SPEECH_REQUIRE_DEPS=1 to fail instead)",
+)
 class Synthesize(unittest.TestCase):
+    def setUp(self):
+        self.assertIsNotNone(np, "numpy missing and SPEECH_REQUIRE_DEPS=1")
+
     def test_word_spans_follow_the_token_durations(self):
         words = narrate.plan("ab, c", fake_phonemize, VOCAB)
         session = FakeSession()

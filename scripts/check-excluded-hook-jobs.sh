@@ -53,7 +53,9 @@ for x in "${excluded[@]}"; do want[$x]=1; done
 jobs=()
 for cfg in "$ROOT"/plugins/*/git-hooks/lefthook-remote.yml; do
   [[ -f "$cfg" ]] || continue
-  while IFS=$'\037' read -r name group script; do
+  plugin_dir="${cfg#"$ROOT"/}"
+  plugin_dir="${plugin_dir%/git-hooks/lefthook-remote.yml}"
+  while IFS=$'\037' read -r name group script globs; do
     [[ -n "${want[$name]:-}" || (-n "$group" && -n "${want[$group]:-}") ]] || continue
     # shellcheck disable=SC2016 # matches the shim's literal text
     target="$(sed -n 's#^exec sh "${src%/\*}/../remote-entry.sh" pre-commit [^ ]* "${src%/\*}/../../\(plugins/[^"]*\)".*#\1#p' "$ROOT/.lefthook/pre-commit/$script" 2>/dev/null)"
@@ -61,13 +63,37 @@ for cfg in "$ROOT"/plugins/*/git-hooks/lefthook-remote.yml; do
       echo "EXCLUDED HOOK JOBS: no .lefthook/pre-commit/$script shim names a plugin script for $name." >&2
       exit 2
     }
-    jobs+=("plugin"$'\037'"$name"$'\037'"$target"$'\037'"sh"$'\037'""$'\037'""$'\037'"")
+    jobs+=("plugin"$'\037'"$name"$'\037'"$target"$'\037'"sh"$'\037'"$plugin_dir"$'\037'"$globs"$'\037'"")
   done < <(awk '
-    /^[^ #]/ { ev = $0; sub(/:.*/, "", ev); next }
+    function flush() {
+      if (script != "") {
+        print name "\037" group "\037" script "\037" globs
+        script = ""; globs = ""
+      }
+    }
+    /^[^ #]/ { flush(); ev = $0; sub(/:.*/, "", ev); in_glob = 0; next }
     ev != "pre-commit" { next }
-    /^[ \t]+group:/ { group = name; next }
-    /^[ \t]*- name:/ { name = $0; sub(/^[^:]*:[ \t]*/, "", name); if (match($0, /^[ \t]*/) && RLENGTH <= 4) group = "" }
-    /^[ \t]+script:/ { s = $0; sub(/^[^:]*:[ \t]*/, "", s); print name "\037" group "\037" s }' "$cfg")
+    /^[ \t]+group:/ { flush(); group = name; in_glob = 0; next }
+    /^[ \t]*- name:/ {
+      flush(); in_glob = 0
+      name = $0; sub(/^[^:]*:[ \t]*/, "", name)
+      if (match($0, /^[ \t]*/) && RLENGTH <= 4) group = ""
+      next
+    }
+    /^[ \t]+script:/ { in_glob = 0; script = $0; sub(/^[^:]*:[ \t]*/, "", script); next }
+    /^[ \t]+glob:/ {
+      v = $0; sub(/^[^:]*:[ \t]*/, "", v); gsub(/["\047]/, "", v)
+      if (v != "" && v !~ /^#/) { globs = (globs == "" ? v : globs "," v); in_glob = 0 }
+      else { in_glob = 1 }
+      next
+    }
+    in_glob && /^[ \t]+-[ \t]+/ {
+      v = $0; sub(/^[ \t]+-[ \t]+/, "", v); gsub(/["\047]/, "", v)
+      globs = (globs == "" ? v : globs "," v)
+      next
+    }
+    in_glob && /^[ \t]+[^ \t#]/ { in_glob = 0 }
+    END { flush() }' "$cfg")
 done
 
 std_dir=""
@@ -155,12 +181,74 @@ if [[ -n "$std_dir" ]]; then
 fi
 
 mapfile -t staged_files < <(git -C "$wt" diff --cached --name-only --diff-filter=ACMR 2>/dev/null)
+mapfile -t changed_files < <(git -C "$wt" diff --cached --name-only)
+
+job_matches_change() {
+  local plugin_dir="$1" globs="$2" f g base ext_list ext
+  [[ -n "$globs" ]] || return 0
+  for f in "${changed_files[@]}"; do
+    case "$f" in
+      lefthook.yml | .lefthook/* | "$plugin_dir"/*) return 0 ;;
+      *) ;;
+    esac
+  done
+  local -a patterns=()
+  local cur="" depth=0 i ch
+  for ((i = 0; i < ${#globs}; i++)); do
+    ch="${globs:i:1}"
+    if [[ "$ch" == "{" ]]; then
+      ((depth++))
+      cur+="$ch"
+    elif [[ "$ch" == "}" ]]; then
+      ((depth > 0 && depth--))
+      cur+="$ch"
+    elif [[ "$ch" == "," && "$depth" -eq 0 ]]; then
+      [[ -n "$cur" ]] && patterns+=("$cur")
+      cur=""
+    else
+      cur+="$ch"
+    fi
+  done
+  [[ -n "$cur" ]] && patterns+=("$cur")
+  for g in "${patterns[@]}"; do
+    g="${g#\*\*/}"
+    if [[ "$g" == *"{"*"}"* ]]; then
+      local prefix="${g%%\{*}"
+      local rest="${g#*\{}"
+      ext_list="${rest%%\}*}"
+      local suffix="${rest#*\}}"
+      local -a alts=()
+      IFS=',' read -r -a alts <<<"$ext_list"
+      for ext in "${alts[@]}"; do
+        local pat="${prefix}${ext}${suffix}"
+        for f in "${changed_files[@]}"; do
+          base="${f##*/}"
+          # shellcheck disable=SC2053 # intentional glob pattern matching
+          if [[ "$f" == $pat || "$f" == */$pat || "$base" == $pat ]]; then
+            return 0
+          fi
+        done
+      done
+    else
+      for f in "${changed_files[@]}"; do
+        base="${f##*/}"
+        # shellcheck disable=SC2053 # intentional glob pattern matching
+        if [[ "$f" == $g || "$f" == */$g || "$base" == $g ]]; then
+          return 0
+        fi
+      done
+    fi
+  done
+  return 1
+}
 
 failed=0
+ran=0
+skipped=0
 for line in "${jobs[@]}"; do
   IFS=$'\037' read -r kind name target runner args globs excludes <<<"$line"
-  echo "== $name"
   if [[ "$kind" == remote ]]; then
+    echo "== $name"
     if [[ "$args" == *"{staged_files}"* ]]; then
       matched=()
       if ((${#staged_files[@]} > 0)); then
@@ -168,19 +256,29 @@ for line in "${jobs[@]}"; do
       fi
       if ((${#matched[@]} == 0)); then
         echo "  (no matching staged files)"
+        ((skipped++))
         continue
       fi
+      ((ran++))
       if ! (cd "$wt" && AI_AGENT=1 "$runner" "$std_link/.lefthook/pre-commit/$target" "${matched[@]}"); then
         echo "FAIL: $name exited non-zero on the change." >&2
         failed=1
       fi
     else
+      ((ran++))
       if ! (cd "$wt" && AI_AGENT=1 "$runner" "$std_link/.lefthook/pre-commit/$target"); then
         echo "FAIL: $name exited non-zero on the change." >&2
         failed=1
       fi
     fi
   else
+    if ! job_matches_change "$args" "$globs"; then
+      echo "== $name (skipped: no matching changed files)"
+      ((skipped++))
+      continue
+    fi
+    echo "== $name"
+    ((ran++))
     if ! (cd "$wt" && AI_AGENT=1 sh "$wt/$target"); then
       echo "FAIL: $name exited non-zero on the change." >&2
       failed=1
@@ -194,4 +292,4 @@ if [[ "$after" != "$before" ]]; then
   failed=1
 fi
 ((failed)) && exit 1
-echo "EXCLUDED HOOK JOBS: ${#jobs[@]} job(s) pass on the change."
+echo "EXCLUDED HOOK JOBS: $ran job(s) pass on the change ($skipped skipped by glob)."

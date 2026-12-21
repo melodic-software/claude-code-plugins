@@ -124,9 +124,8 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }
 
   measure-baseline:
     name: Measure Baseline
@@ -284,9 +283,8 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: lanes-app github-token
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: lanes-app github-token }
 
   publish:
     name: Publish
@@ -346,13 +344,14 @@ jobs:
       - name: Request the lane token
         id: lane-token
         if: steps.scan-text.outputs.clean == 'true'
-        uses: $/.github/actions/request-lane-token
+        uses: melodic-software/ci-workflows/.github/actions/request-lane-token@main
         with:
           broker-url: ${{ vars.LANES_BROKER_URL }}
-          audience: ${{ vars.LANES_BROKER_AUDIENCE }}
+          broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
           lane: measure-skill-edit
           activity: publish-skill-edit-pr
-          options-json: ${{ format('{{"effect":{0},"contents":{1},"pull-requests":{2},"issues":{3},"actions":{4},"actions-variables":{5},"kill-switch-ok":"true"}}', toJSON(steps.prepare.outputs.effect), toJSON(steps.prepare.outputs.contents), toJSON(steps.prepare.outputs.pull-requests), toJSON(steps.prepare.outputs.issues), toJSON(steps.prepare.outputs.actions), toJSON(steps.prepare.outputs.actions-variables)) }}
+          allow-kill-switch-skip: 'true'
+          options-json: ${{ format('{{"require-broker":"true","verify-grant":"true","require-mint-id":"true","effect":{0},"contents":{1},"pull-requests":{2},"issues":{3},"actions":{4},"actions-variables":{5},"kill-switch-ok":"true"}}', toJSON(steps.prepare.outputs.effect), toJSON(steps.prepare.outputs.contents), toJSON(steps.prepare.outputs.pull-requests), toJSON(steps.prepare.outputs.issues), toJSON(steps.prepare.outputs.actions), toJSON(steps.prepare.outputs.actions-variables)) }}
       - name: Open the draft pull request
         id: open
         if: steps.lane-token.outputs.token != ''
@@ -386,6 +385,5 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: lanes-app github-token
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: lanes-app github-token }

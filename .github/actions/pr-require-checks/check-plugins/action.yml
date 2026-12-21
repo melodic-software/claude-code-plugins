@@ -24,6 +24,9 @@ outputs:
 runs:
   using: composite
   steps:
+  - name: Fetch base
+    if: inputs.run-tests == 'true'
+    uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
   - name: Set up Python
     if: inputs.run-tests == 'true'
     uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -36,6 +39,7 @@ runs:
     with:
       path: ~/.cache/pip
       key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt') }}
+      restore-keys: pip-${{ runner.os }}-${{ runner.arch }}-
   - name: Install the pinned YAML reader
     if: inputs.run-tests == 'true'
     shell: bash
@@ -125,29 +129,16 @@ runs:
     if: inputs.run-tests == 'true'
     shell: bash
     run: scripts/check-plugin-imports.sh
-  - name: Restore the pinned tool downloads
-    id: tools_cache
-    if: inputs.run-tests == 'true'
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-    with:
-      path: ~/.cache/ci-tools
-      key: ci-tools-${{ runner.os }}-${{ runner.arch }}-shfmt-v3.14.1-gitleaks-v8.30.1
   - name: Install pinned shfmt
     if: inputs.run-tests == 'true'
-    uses: $/.github/actions/setup-pinned-shfmt
+    uses: melodic-software/ci-workflows/.github/actions/shfmt@main
     with:
-      cache-dir: ~/.cache/ci-tools
+      install-only: 'true'
   - name: Install pinned gitleaks
     if: inputs.run-tests == 'true'
-    uses: $/.github/actions/setup-pinned-gitleaks
+    uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
     with:
-      cache-dir: ~/.cache/ci-tools
-  - name: Save the pinned tool downloads
-    if: github.ref == 'refs/heads/main' && steps.tools_cache.outcome == 'success' && steps.tools_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-    with:
-      path: ~/.cache/ci-tools
-      key: ${{ steps.tools_cache.outputs.cache-primary-key }}
+      install-only: 'true'
   - name: Install pinned typos for the git hooks and their CI replay
     if: inputs.run-tests == 'true'
     uses: melodic-software/ci-workflows/.github/actions/typos@main
@@ -159,24 +150,26 @@ runs:
     with:
       path: ~/.npm
       key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json') }}
+      restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
   - name: Install the locked biome and markdownlint-cli2 for the git hooks and their CI replay
     if: inputs.run-tests == 'true'
     shell: bash
     run: bash .github/scripts/pr-require-checks/install-root-node-tools.sh --add-path
-  - name: Verify every git hook stays within its time budget
-    id: git_hook_time_budget
-    if: inputs.run-tests == 'true'
-    continue-on-error: true
-    env:
-      DIFF_BASE: ${{ inputs.lane-base }}
-    shell: bash scripts/run-hygiene-gate.sh git-hook-time-budget {0}
-    run: bash .github/scripts/pr-require-checks/run-hook-time-budget.sh
   - name: Check out the standards commit the hooks' tool configs come from
     if: inputs.run-tests == 'true'
     id: standards
     uses: melodic-software/ci-workflows/.github/actions/download-standards@main
     with:
       ref: ${{ env.STANDARDS_COMMIT || 'main' }}
+  - name: Verify every git hook stays within its time budget
+    id: git_hook_time_budget
+    if: inputs.run-tests == 'true'
+    continue-on-error: true
+    env:
+      DIFF_BASE: ${{ inputs.lane-base }}
+      STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+    shell: bash scripts/run-hygiene-gate.sh git-hook-time-budget {0}
+    run: bash .github/scripts/pr-require-checks/run-hook-time-budget.sh
   - name: Install the pinned actionlint for the CI replay
     if: inputs.run-tests == 'true'
     uses: melodic-software/ci-workflows/.github/actions/actionlint@main

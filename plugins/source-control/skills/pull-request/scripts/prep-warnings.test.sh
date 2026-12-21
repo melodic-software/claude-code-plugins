@@ -100,8 +100,8 @@ branch corpus-trigger-workflow
 write .github/workflows/pr-require-checks.yml "name: PR Require Checks"
 write .github/workflows/pr-scan-dependencies.yml "name: PR Scan Dependencies"
 write .github/actions/pr-require-checks/select-tests/action.yml "name: Select Tests"
-write .github/actions/pr-require-checks/nested/sub/action.yml "name: Nested Action"
-write .github/capabilities/pr-checks/check.ts "export {};"
+write .github/actions/pr-require-checks/lint-repo/action.yml "name: Lint Repo"
+write .github/capabilities/pr-checks/plan-test-lanes.ts "export {};"
 write .github/capabilities/pr-checks/fixtures/run-50739154248-needs.json "{}"
 write .python-version "3.12"
 write package.json '{"name":"repo"}'
@@ -110,10 +110,10 @@ out=$(run)
 assert_exit "corpus triggers still exit 0" 0 "$?"
 assert_contains "pr-require-checks workflow edit emits corpus-trigger" "$out" "corpus-trigger .github/workflows/pr-require-checks.yml:"
 assert_not_contains "unrelated workflow does not emit corpus-trigger" "$out" "corpus-trigger .github/workflows/pr-scan-dependencies.yml:"
-assert_contains "pr-require-checks action emits corpus-trigger" "$out" "corpus-trigger .github/actions/pr-require-checks/select-tests/action.yml:"
-assert_contains "nested pr-require-checks action emits corpus-trigger" "$out" "corpus-trigger .github/actions/pr-require-checks/nested/sub/action.yml:"
-assert_contains "pr-checks capability emits corpus-trigger" "$out" "corpus-trigger .github/capabilities/pr-checks/check.ts:"
-assert_contains "nested pr-checks fixture emits corpus-trigger" "$out" "corpus-trigger .github/capabilities/pr-checks/fixtures/run-50739154248-needs.json:"
+assert_contains "select-tests action emits corpus-trigger" "$out" "corpus-trigger .github/actions/pr-require-checks/select-tests/action.yml:"
+assert_not_contains "non-test pr-require-checks action does not emit corpus-trigger" "$out" "corpus-trigger .github/actions/pr-require-checks/lint-repo/action.yml:"
+assert_contains "plan-test-lanes capability emits corpus-trigger" "$out" "corpus-trigger .github/capabilities/pr-checks/plan-test-lanes.ts:"
+assert_not_contains "pr-checks fixture does not emit corpus-trigger" "$out" "corpus-trigger .github/capabilities/pr-checks/fixtures/run-50739154248-needs.json:"
 assert_contains ".python-version emits corpus-trigger" "$out" "corpus-trigger .python-version:"
 assert_contains "package.json emits corpus-trigger" "$out" "corpus-trigger package.json:"
 
@@ -127,13 +127,17 @@ mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 plan_text = open(sys.argv[2], encoding="utf-8").read()
 expected = set()
-for line in plan_text.splitlines():
-    m = re.match(r"^[ \t]*([^#\n]+?)\)[ \t]*(whole=1|python_pin=1|node_pin=1)[ \t]*;;", line)
+lines = plan_text.splitlines()
+for idx, line in enumerate(lines):
+    m = re.match(r"^[ \t]*([^#\n]+?)\)[ \t]*(whole(?:_bash|_python|_node)?=1|python_pin=1|node_pin=1)[ \t]*;;", line)
     if m:
         for pat in m.group(1).split("|"):
             expected.add(pat.strip())
-    elif re.match(r"^[ \t]*\.python-version\)[ \t]*$", line):
-        expected.add(".python-version")
+        continue
+    m_multi = re.match(r"^[ \t]*([^#\n]+?)\)[ \t]*$", line)
+    if m_multi and idx + 1 < len(lines) and re.match(r"^[ \t]*(whole(?:_bash|_python|_node)?=1|python_pin=1|node_pin=1)(?![A-Za-z0-9_])", lines[idx + 1]):
+        for pat in m_multi.group(1).split("|"):
+            expected.add(pat.strip())
 actual = {pat for pat, _ in mod.CORPUS_TRIGGER_PATTERNS}
 if actual != expected:
     print(f"MISMATCH actual={sorted(actual)} expected={sorted(expected)}")
@@ -142,7 +146,7 @@ print(f"OK {len(actual)}")
 PY
   )
   assert_exit "CORPUS_TRIGGER_PATTERNS matches scripts/plan-test-lanes.sh case arms" 0 "$?"
-  assert_contains "parity reports matching pattern count" "$parity_out" "OK 12"
+  assert_contains "parity reports matching pattern count" "$parity_out" "OK 24"
 fi
 
 branch skill-add

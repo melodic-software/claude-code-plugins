@@ -4,7 +4,7 @@ MG_DIFF_ACTIVE=0
 MG_DIFF_FILES=""
 # shellcheck disable=SC2034 # read by scripts sourcing this library
 MG_DIFF_MATCHED=1
-MG_DIFF_GLOBAL_WORKFLOW_RE='^(\.github/workflows/pr-require-checks\.yml|\.github/actions/pr-require-checks/|\.github/capabilities/pr-checks/|scripts/lib/hygiene-runner\.sh|scripts/lib/merge-group-diff\.sh)'
+MG_DIFF_GLOBAL_WORKFLOW_RE='^(\.github/workflows/pr-require-checks\.yml|\.github/actions/pr-require-checks/lint-repo/action\.yml|scripts/lib/hygiene-runner\.sh|scripts/lib/merge-group-diff\.sh)'
 
 mg_diff::load() {
   MG_DIFF_ACTIVE=0
