@@ -55,7 +55,7 @@ export function initThreadDiscussion(ctx) {
   const clBody = E("div", "vf-clbody"); clBody.id = "vf-clbody";
   clBody.append(thList, thEmpty, askForm);
   clSec.append(clHead, clBody);
-  const clIsOpen = () => !!ui.cur && ui.clOpen.get(ui.cur) === true;
+  const clIsOpen = () => !!ui.cur && Boolean(ui.clOpen.get(ui.cur));
   function paintCl() {
     const open = clIsOpen();
     clSec.dataset.open = String(open); clBody.hidden = !open;
@@ -165,7 +165,7 @@ export function initThreadDiscussion(ctx) {
       : x.kind === "ask" ? "Claude's answer" : kindLabel(x.kind);
     li.classList.toggle("vf-res-own", !!x.own);
     k.via.textContent = x.skill ? `via ${x.skill}` : ""; k.via.hidden = !x.skill; k.via.title = x.why || "";
-    const draft = x.published === false, owner = Core.me.isOwner, asker = isMe(x.byCid), who = disp(x.by || "the person who asked");
+    const draft = !(x.published ?? true), owner = Core.me.isOwner, asker = isMe(x.byCid), who = disp(x.by || "the person who asked");
     k.share.hidden = !(owner || (draft && asker));
     k.shareNote.textContent = owner
       ? (!draft ? (x.own ? `From ${who}'s own Claude. Everyone sees it.` : "Everyone sees this.")
@@ -314,7 +314,7 @@ export function initThreadDiscussion(ctx) {
   discBody.append(discList, discEmpty, discForm);
   discSec.append(discH, discBody);
   ui.discOpen = new Map(); ui.discFrom = new Map(); ui.discEdit = "";
-  const discIsOpen = () => !!ui.cur && ui.discOpen.get(ui.cur) === true;
+  const discIsOpen = () => !!ui.cur && Boolean(ui.discOpen.get(ui.cur));
   function setDisc(qid, open) { if (open && !ui.discOpen.get(qid)) ui.discFrom.set(qid, Core.state.discussionSeen?.[qid] || 0); ui.discOpen.set(qid, open); }
   discToggle.onclick = () => { const open = !discIsOpen(); setDisc(ui.cur, open); ctx.fn.render(); if (open) requestAnimationFrame(() => discSec.scrollIntoView({ block: "nearest", behavior: smooth() })); };
   discForm.onsubmit = e => {

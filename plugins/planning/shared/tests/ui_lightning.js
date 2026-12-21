@@ -39,7 +39,7 @@ async function main() {
     ok("standard style: no short card, the question's background shows", !!c && !c.shown && c.context, JSON.stringify(c));
 
     s.apply(A.dir, [{ op: "set-style", style: "lightning" }]);
-    ok("set-style lightning reaches the guest's page", await until(guest, () => window.Core.state.settings.lightning === true));
+    ok("set-style lightning reaches the guest's page", await until(guest, () => Object.is(window.Core.state.settings.lightning, true)));
     await until(guest, () => !!document.querySelector(".vf-lite-rec"));
     c = await guest.evaluate(card);
     ok("Answer first: the short card holds Claude's take until the guest answers or asks",
@@ -74,14 +74,14 @@ async function main() {
 
     const status = await guest.evaluate(() => window.Core.saveSettings({ lightning: false }).then(() => 200, e => e.status));
     ok("a guest cannot turn lightning off", status === 403, status);
-    ok("  and the session keeps it", (await guest.evaluate(() => window.Core.state.settings.lightning)) === true);
+    ok("  and the session keeps it", Object.is(await guest.evaluate(() => window.Core.state.settings.lightning), true));
 
     const owner = await rec.open(A.ownerUrl);
     await owner.click(".vf-gear");
     const sw = owner.locator(".vf-settings .vf-sw-row", { hasText: "Lightning cards" });
     ok("the owner's Settings show Lightning cards on", (await sw.getAttribute("aria-checked")) === "true");
     await sw.click();
-    ok("the owner turns it off for everyone", await until(guest, () => window.Core.state.settings.lightning === false));
+    ok("the owner turns it off for everyone", await until(guest, () => Object.is(window.Core.state.settings.lightning, false)));
     ok("  and the guest's page goes back to the full card", await until(guest, () => !document.querySelector(".vf-lite").checkVisibility()));
 
     const errs = rec.errors.filter(m => !/Failed to load resource|403/.test(m));

@@ -121,7 +121,7 @@ export function initInbox(ctx) {
   const placeOpt = q => { const o = E("option", null, q ? `${q.id}: ${clipWords(q.text, 70)}` : "About the whole session"); o.value = q ? q.id : Core.GENERAL; return o; };
   const ixWhere = i => (i.qid ? `on ${i.qid}` : "about the session");
   const genWhere = () => (Core.state.settings?.chat ? "in chat" : "in Ask Claude, About the whole session");
-  const ansLabel = x => (x.takenDown ? "Taken down by the host" : x.private ? (isMe(x.byCid) ? "Answered, just for you" : "Answered, just for the asker") : x.published === false ? (Core.me.isOwner ? "Answered, waiting for you to share" : "Answered, waiting for the host to share") : "Answered");
+  const ansLabel = x => (x.takenDown ? "Taken down by the host" : x.private ? (isMe(x.byCid) ? "Answered, just for you" : "Answered, just for the asker") : !(x.published ?? true) ? (Core.me.isOwner ? "Answered, waiting for you to share" : "Answered, waiting for the host to share") : "Answered");
   function genReq(S, rid) {
     const x = (S.research?.[Core.GENERAL] || []).find(r => r.requestId === rid);
     const r = (Core.me.isOwner ? S.requests || [] : []).concat(S.myRequests || []).find(r2 => r2.id === rid);
@@ -183,7 +183,7 @@ export function initInbox(ctx) {
     if (i.kind === "markready") return ctx.fn.showMode("host");
     if (!i.qid && i.scope) {
       const xid = i.result, x = xid && (Core.state.research?.[Core.GENERAL] || []).find(y => y.id === xid);
-      if (x?.msg && x.published !== false && st().chat) { ctx.fn.setChat(true); return ctx.fn.goMsg(x.msg, () => openGeneral("x:" + xid)); }
+      if (x?.msg && (x.published ?? true) && st().chat) { ctx.fn.setChat(true); return ctx.fn.goMsg(x.msg, () => openGeneral("x:" + xid)); }
       return openGeneral(xid ? "x:" + xid : "r:" + i.id);
     }
     if (!qById(i.qid)) return;

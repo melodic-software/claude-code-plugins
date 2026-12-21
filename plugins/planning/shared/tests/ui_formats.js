@@ -54,10 +54,10 @@ async function main() {
     const r1 = pia.locator(".vf-round:not(.vf-round-cur) .vf-rtoggle");
     const tapped = async loc => loc.tap({ timeout: 5000 }).then(() => true, e => String(e.message).split("\n").find(x => /intercepts|Timeout/.test(x)) || "tap failed");
     const t1 = await tapped(r1);
-    ok("phone, two rounds: the round 1 toggle takes the tap and opens the round", t1 === true && (await r1.getAttribute("aria-expanded")) === "true", t1);
+    ok("phone, two rounds: the round 1 toggle takes the tap and opens the round", Object.is(t1, true) && (await r1.getAttribute("aria-expanded")) === "true", t1);
     const t2 = await tapped(pia.locator(".vf-q", { hasText: "Which browsers do your customers use?" }));
     ok("phone, two rounds: a round 1 question in the list takes the tap and opens",
-      t2 === true && await until(pia, () => document.querySelector(".vf-qtext")?.textContent === "Which browsers do your customers use?"), t2);
+      Object.is(t2, true) && await until(pia, () => document.querySelector(".vf-qtext")?.textContent === "Which browsers do your customers use?"), t2);
     ok("phone, two rounds: a round 2 question opens from the Questions tab", await go(pia, "Q5", "Where should the order summary sit?"));
     const cardOf = async (page, qid, ref) => (await snap(page))?.cards?.[qid]?.find(c => c.ref === ref);
     const server = (fn, arg, t) => until(owner, fn, arg, t);
@@ -65,7 +65,7 @@ async function main() {
     const qs = (await snap(owner)).questions;
     const lastOpt = id => qs.find(x => x.id === id).format.options?.at(-1);
     ok("choice, multi and rank questions end with the server's Something else… option",
-      ["Q1", "Q2", "Q4"].every(id => lastOpt(id)?.other === true && lastOpt(id)?.label === "Something else…"), JSON.stringify(["Q1", "Q2", "Q4"].map(lastOpt)));
+      ["Q1", "Q2", "Q4"].every(id => Object.is(lastOpt(id)?.other, true) && lastOpt(id)?.label === "Something else…"), JSON.stringify(["Q1", "Q2", "Q4"].map(lastOpt)));
     ok("confirm, prototype and scale questions carry no Something else option",
       !qs.find(x => x.id === "Q7").format.options && qs.find(x => x.id === "Q8").format.variants.every(v => !v.other) && !qs.find(x => x.id === "Q3").format.options);
 

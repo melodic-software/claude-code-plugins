@@ -37,7 +37,7 @@ async function main() {
     s.apply(A.dir, [{ op: "open-round", questions: [q("Q1", "Where should the order summary sit?")] }]);
     const owner = await rec.open(A.ownerUrl, { context: DESK });
     await until(owner, () => window.Core.snapshot()?.me?.role === "owner");
-    ok("uploads are off in this session", (await snap(owner)).settings.uploads === false);
+    ok("uploads are off in this session", Object.is((await snap(owner)).settings.uploads, false));
 
     const pia = await rec.open(A.localUrl, { context: PHONE, init: { fn: fakeViewport } });
     await joinAs(pia, "Pia");

@@ -115,7 +115,7 @@ async page => {
   ok("undo offered", !!(await page.$("[data-undo]")));
   await page.click("[data-undo]"); await waitUndone();
   const ev2 = await events();
-  ok("undo within the window withdraws the decision", ev2[ev2.length - 1].kind === "undo" && ev2.find(e => e.seq === ev1[ev1.length - 1].seq).withdrawn === true);
+  ok("undo within the window withdraws the decision", ev2[ev2.length - 1].kind === "undo" && Object.is(ev2.find(e => e.seq === ev1[ev1.length - 1].seq).withdrawn, true));
   ok("N1 is open again after undo", /Open/.test(await page.textContent('.qbtn[data-q="N1"] .chip')));
   ok("note restored after undo", /hello/.test(await page.inputValue("#note")));
 

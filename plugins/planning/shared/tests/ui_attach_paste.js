@@ -67,8 +67,8 @@ async function main() {
 
     ok("Bo's Propose form opens", await opens.propose(bo));
     await owner.evaluate(() => window.Core.saveSettings({ uploads: true }));
-    await until(ann, () => window.Core.state.settings.uploads === true);
-    await until(bo, () => window.Core.state.settings.uploads === true);
+    await until(ann, () => Object.is(window.Core.state.settings.uploads, true));
+    await until(bo, () => Object.is(window.Core.state.settings.uploads, true));
     await paste(bo, FORMS.propose.field);
     ok("a picture pasted into a Propose form opened before Uploads was on still becomes a chip", await until(bo, () => document.querySelectorAll(".vf-proposepop .vf-attdraft .vf-ref").length === 1, null, 10000));
     const boPasted = await until(bo, () => (window.Core.snapshot().myUploads || []).length === 1) && (await snap(bo)).myUploads[0].id;

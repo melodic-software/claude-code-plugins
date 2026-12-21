@@ -185,7 +185,7 @@ async function main() {
     await owner.click(".vf-ibpops [data-k=merge]");
     await until(owner, () => ["upload", "merge"].every(k => (window.Core.state.me.prefs.popups || []).includes(k)), null, 8000);
     await owner.keyboard.press("Escape");
-    await until(ann, () => window.Core.state.settings.uploads === true);
+    await until(ann, () => Object.is(window.Core.state.settings.uploads, true));
     await ann.evaluate(() => window.Core.uploadOffer({ file: "plan.txt", size: 12, type: "text/plain" }));
     ok("with Files on, a file Ann offers pops up for the owner", await until(owner, () => window.__toasts.includes("Ann offered a file: plan.txt."), null, 10000), JSON.stringify(await owner.evaluate(() => window.__toasts)));
     await lee.evaluate(p => window.Core.mergeRequest(p), annPid);

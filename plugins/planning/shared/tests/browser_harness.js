@@ -128,7 +128,7 @@ async function settledIn({ theme, sel, styles, rects, ms }) {
       return styles.map(p => c[p]).join(" ") + (r ? ` ${r.x},${r.y},${r.width},${r.height}` : "");
     }).join("|");
   };
-  const themed = () => theme === false || document.getElementById("app")?.dataset.theme === want;
+  const themed = () => Object.is(theme, false) || document.getElementById("app")?.dataset.theme === want;
   await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, ms))]);
   while (performance.now() < end) {
     const run = moving();

@@ -211,7 +211,7 @@ export function initPeopleCard(ctx) {
       });
       parts.push(E("h3", "vf-pop-sub", "Your color"), colors);
       parts.push(E("h3", "vf-pop-sub", "Your picture"), avatarControls(pid, true, k));
-      const prefVal = claudePref(), sessWant = st().hideClaude !== false ? "answerFirst" : "always";
+      const prefVal = claudePref(), sessWant = (st().hideClaude ?? true) ? "answerFirst" : "always";
       const eff = prefVal === "session" ? sessWant : prefVal;
       const cseg = E("div", "vf-seg vf-seg-sm"); cseg.setAttribute("role", "group"); cseg.setAttribute("aria-label", "Claude's take");
       for (const [v, l] of [["answerFirst", "Answer first"], ["always", "Always show"]]) {
@@ -238,7 +238,7 @@ export function initPeopleCard(ctx) {
       if (SR) {
         const isOn = !!prefs().dictate, d = sw("dict", "vf-dictsw", isOn, "Dictate answers and comments", { dictate: !isOn });
         parts.push(d);
-        if (isOn && SPEECH.local !== true) {
+        if (isOn && !SPEECH.local) {
           const note = E("p", "vf-pop-note vf-dictnote", "Your browser may send what you say to its maker's speech service to turn it into text.");
           note.id = "vf-dictnote"; d.setAttribute("aria-describedby", note.id);
           parts.push(note);

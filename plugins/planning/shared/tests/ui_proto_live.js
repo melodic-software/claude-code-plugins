@@ -122,7 +122,7 @@ async function main() {
     const port = await oproto.evaluate(() => ({ local: document.querySelector(".vp-live-local")?.getAttribute("href") || "", disabled: document.querySelector(".vp-live-approve")?.disabled,
       attest: !!document.querySelector(".vp-live-attest input") }));
     ok("for a port the owner gets a look on this machine, and Approve waits for the attestation",
-      port.local === `http://127.0.0.1:${devPort}` && port.disabled === true && port.attest, JSON.stringify(port));
+      port.local === `http://127.0.0.1:${devPort}` && Object.is(port.disabled, true) && port.attest, JSON.stringify(port));
     await guest.close();
     guest = await rec.openIn(gctx, `${A.localUrl}proto/Q2`);
     await until(guest, () => !!document.querySelector(".vp-live-wait"));
@@ -135,20 +135,20 @@ async function main() {
     const failing = await rec.open(ownerAt("/proto/Q3"));
     await until(failing, () => !!document.querySelector(".vp-live-approve"));
     for (const n of [1, 2]) {
-      await until(failing, () => document.querySelector(".vp-live-approve")?.disabled === false, undefined, 5000);
+      await until(failing, () => Object.is(document.querySelector(".vp-live-approve")?.disabled, false), undefined, 5000);
       await Promise.all([failing.waitForResponse(r => new URL(r.url()).pathname === "/api/live/approve"), failing.locator(".vp-live-approve").click()]);
-      await until(failing, () => document.querySelector(".vp-live-approve")?.disabled === false && !!document.querySelector(".vp-live-err"), undefined, 3000);
+      await until(failing, () => Object.is(document.querySelector(".vp-live-approve")?.disabled, false) && !!document.querySelector(".vp-live-err"), undefined, 3000);
       const after = await failing.evaluate(() => ({ disabled: document.querySelector(".vp-live-approve")?.disabled, err: document.querySelector(".vp-live-err")?.textContent || "" }));
-      ok(`after failed Approve ${n} of 2 Approve is enabled again and the error shows`, after.disabled === false && !!after.err, JSON.stringify(after));
+      ok(`after failed Approve ${n} of 2 Approve is enabled again and the error shows`, Object.is(after.disabled, false) && !!after.err, JSON.stringify(after));
     }
     await failing.close();
 
     await owner.evaluate(() => window.Core.saveSettings({ prototypeTiers: ["screenshot", "snapshot"] }));
     await until(oproto, () => !!document.querySelector(".vp-live-ended"));
     ok("turning live prototypes off ends the running entry on the owner's page", await oproto.evaluate(() => (window.Core.snapshot().lives || []).every(e => e.status.kind === "ended")));
-    await until(guest, () => document.querySelector(".vp-livebox")?.hidden === true, undefined, 10000);
+    await until(guest, () => Object.is(document.querySelector(".vp-livebox")?.hidden, true), undefined, 10000);
     const off = await guest.evaluate(() => ({ box: document.querySelector(".vp-livebox")?.hidden, lives: (window.Core.snapshot().lives || []).length, stage: document.querySelector(".vp-off")?.textContent || "" }));
-    ok("guests then get no live view: no box, no entry, the live-only variant reads as off", off.box === true && off.lives === 0 && /off in this session/.test(off.stage), JSON.stringify(off));
+    ok("guests then get no live view: no box, no entry, the live-only variant reads as off", Object.is(off.box, true) && off.lives === 0 && /off in this session/.test(off.stage), JSON.stringify(off));
 
     const failed502 = rec.errors.filter(e => /status of 502/.test(e)), others = rec.errors.filter(e => !/status of 502/.test(e));
     ok("no page error or console error beyond the two expected 502s", others.length === 0 && failed502.length <= 2, rec.errors.join(" | "));

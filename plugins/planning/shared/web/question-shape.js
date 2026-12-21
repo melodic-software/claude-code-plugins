@@ -91,10 +91,10 @@
     const basis = String(q.basis ?? ""), rec = String(q.recommendation ?? ""), lines = [];
     for (const m of basis.matchAll(LABELED)) if (plain(m[2])) lines.push([m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(), plain(m[2])]);
     const reason = basis.replace(LABELED, "").replace(/^[ \t>*-]*(?:\*\*)?Checked against:.*$/gim, "");
-    const held = q.withheld === true || /^\s*Withheld:/.test(rec);
+    const held = Object.is(q.withheld, true) || /^\s*Withheld:/.test(rec);
     const status = held ? "withheld" : plain(rec) ? "rec" : "none";
     return {
-      status, major: q.major === true,
+      status, major: Object.is(q.major, true),
       rec: status === "rec" ? clip(firstSentence(rec), 10) : "",
       basis: status === "rec" ? clip(firstSentence(reason), 16) : status === "withheld" ? clip(rec.replace(/^\s*Withheld:\s*/, ""), 16) : "",
       alts: status === "rec" ? (q.alternatives || []).filter(a => !a.restates && a.key !== "was").map(a => ({ key: a.key, label: clip(firstSentence(a.text), 5) })) : [],

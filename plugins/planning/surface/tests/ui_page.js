@@ -199,7 +199,7 @@ async page => {
     ok("#7970: no button lacks an accessible name (text, aria-label or title)", unnamed.length === 0, JSON.stringify(unnamed));
     await page.click("#sumBtn"); await page.waitForTimeout(300);
     const fin = await page.$eval("[data-wrapup]", b => ({primary: b.classList.contains("primary"), disabled: b.disabled, open: (document.getElementById("wrapChip") || {}).textContent})).catch(e => ({error: String(e)}));
-    ok("#7970: with questions open, Finish is not the primary style and stays enabled", fin.primary === false && fin.disabled === false, JSON.stringify(fin));
+    ok("#7970: with questions open, Finish is not the primary style and stays enabled", Object.is(fin.primary, false) && Object.is(fin.disabled, false), JSON.stringify(fin));
     await page.setViewportSize({width: 1568, height: 744}); await page.waitForTimeout(300);
     await pick("Q1");
     const fit = await page.evaluate(() => {
@@ -462,7 +462,7 @@ async page => {
     await page.selectOption("#filter", "all"); await page.waitForTimeout(100);
     await pick("Q12"); await page.click("#choices .choice.rec"); await page.fill("#note", "Why does this wait on the rollout?"); await page.waitForTimeout(100);
     const ctl = await page.evaluate(() => { const on = s => { const e = document.querySelector(s); return e ? !e.disabled : null; }; return {save: on("[data-save]"), ask: on('#talkRow [data-act="ask"]'), rephrase: on('#talkRow [data-act="rephrase"]'), research: on('#talkRow [data-research="research"]'), hint: document.getElementById("saveHint").textContent}; });
-    ok("#9709: under hard, Save is disabled and names the lock while Ask, Rephrase and Research this stay enabled", ctl.save === false && ctl.ask === true && ctl.rephrase === true && ctl.research === true && ctl.hint === "Locked: answer Q11 first", JSON.stringify(ctl));
+    ok("#9709: under hard, Save is disabled and names the lock while Ask, Rephrase and Research this stay enabled", Object.is(ctl.save, false) && Object.is(ctl.ask, true) && Object.is(ctl.rephrase, true) && Object.is(ctl.research, true) && ctl.hint === "Locked: answer Q11 first", JSON.stringify(ctl));
     const n0 = (await events()).length;
     await page.click("#note"); await page.keyboard.press("Control+Enter"); await page.waitForSelector("#dlg[open]");
     const d2 = await dialog();
@@ -490,7 +490,7 @@ async page => {
     ok("#9714: its detail pane names the changed question and says Save stays locked", /^Upstream changed, not handled yet: the answer to Q11.* changed or was reopened, and Claude has not revised or reconfirmed Q13 yet\. Save stays locked until it does/.test(ban), ban);
     await page.click("#choices .choice.rec"); await page.fill("#note", "Does this still hold?"); await page.waitForTimeout(100);
     const ctl = await page.evaluate(() => { const on = s => { const e = document.querySelector(s); return e ? !e.disabled : null; }; return {save: on("[data-save]"), ask: on('#talkRow [data-act="ask"]'), rephrase: on('#talkRow [data-act="rephrase"]'), hint: document.getElementById("saveHint").textContent}; });
-    ok("#9714: under confirm, Save is disabled and names the change while Ask and Rephrase stay enabled", ctl.save === false && ctl.ask === true && ctl.rephrase === true && ctl.hint === "Locked: Claude reviews it after Q11 changed", JSON.stringify(ctl));
+    ok("#9714: under confirm, Save is disabled and names the change while Ask and Rephrase stay enabled", Object.is(ctl.save, false) && Object.is(ctl.ask, true) && Object.is(ctl.rephrase, true) && ctl.hint === "Locked: Claude reviews it after Q11 changed", JSON.stringify(ctl));
     const n0 = (await events()).length;
     await page.click("#note"); await page.keyboard.press("Control+Enter"); await until(() => /^Not saved:/.test(document.getElementById("toast")?.textContent || ""), null, 4000);
     const t = await text("#toast");

@@ -58,7 +58,7 @@ async function main() {
 
     ok("Cai shows Away and Bo Active on the owner's page", await until(owner, ([b, c]) => {
       const p = Object.fromEntries(window.Core.state.presence.map(x => [x.cid, x.away]));
-      return p[b] === false && p[c] === true;
+      return Object.is(p[b], false) && Object.is(p[c], true);
     }, [boPid, caiPid], 10000));
     const evRow = () => owner.evaluate(() => Object.fromEntries([...document.querySelectorAll(".vf-ev-here .core-avatar")].map(a => [a.dataset.pid, [a.dataset.presence, a.getAttribute("aria-label"), !!a.querySelector(".vf-pres")]])));
     ok("the empty view's row shows Bo active and Cai away, each with a dot and the state in its label", await until(owner, ([b, c]) => {

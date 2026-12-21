@@ -70,7 +70,7 @@ async function main() {
       await until(page, () => window.Core.snapshot().cards.Q1?.some(c => c.kind === "person" && c.pid === window.Core.snapshot().me.pid && !!c.pick));
     }
 
-    ok("Uploads is off by default", (await snap(owner)).settings.uploads === false);
+    ok("Uploads is off by default", Object.is((await snap(owner)).settings.uploads, false));
     ok("the comment row shows on both guests' picks", await until(ann, () => !!document.querySelector(".vf-composer .vf-sendbtn")?.offsetParent || !!document.querySelector(".vf-composer #vf-answer")?.offsetParent));
     ok("while Uploads is off, the phone guest sees no attach button on her answer", await attach(ann).isHidden());
     ok("nor any upload control on the page (phone and desktop)", (await visibleUploadControls(ann)).length === 0 && (await visibleUploadControls(bo)).length === 0,

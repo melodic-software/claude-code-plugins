@@ -38,7 +38,7 @@ async function main() {
     await owner.evaluate(() => window.Core.saveSettings({ uploads: true, names: "initials" }));
     let ann = await rec.open(A.localUrl, DESK);
     const annPid = await joinAs(ann, "Ann");
-    await until(ann, () => window.Core.state.settings.uploads === true);
+    await until(ann, () => Object.is(window.Core.state.settings.uploads, true));
 
     await paste(ann, "#vf-answer");
     const old = await pasted(ann, 0);

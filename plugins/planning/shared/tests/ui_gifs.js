@@ -57,7 +57,7 @@ async function main() {
     await joinAs(ann, "Ann");
     const bo = await rec.open(A.localUrl, { context: DESK });
     await joinAs(bo, "Bo");
-    await until(ann, () => window.Core.state.settings.uploads === true);
+    await until(ann, () => Object.is(window.Core.state.settings.uploads, true));
     ok("Ann's page asks for reduced motion and Bo's does not", (await ann.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches))
       && !(await bo.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)));
 

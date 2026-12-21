@@ -155,7 +155,7 @@ async function main() {
           await page.evaluate(t => { window.__expectToast = t; }, v.startsWith("toast"));
           const still = await settled(page, { rects: true });
           const tag = `${v} ${w}x${h} ${theme}`;
-          const f = ok === false ? [{ rule: "setup", msg: "could not open this view" }]
+          const f = Object.is(ok, false) ? [{ rule: "setup", msg: "could not open this view" }]
             : [...(still ? [] : [{ rule: "settle", msg: "the page did not hold still in this theme within 10 s" }]), ...await check(page, theme)];
           results.push({ v, size: `${w}x${h}`, theme, fails: f.length });
           if (f.length) {

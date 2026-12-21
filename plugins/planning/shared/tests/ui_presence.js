@@ -78,11 +78,11 @@ async function main() {
     const meanwhile = (async () => {
       await snooze.locator(`.vf-people .vf-person[data-pid="${snoozePid}"]`).click();
       await snooze.locator(".vf-away-btn").click();
-      ok("Away by hand shows on the owner's page", await until(owner, p => window.Core.state.presence.find(x => x.cid === p)?.away === true, snoozePid, 10000));
+      ok("Away by hand shows on the owner's page", await until(owner, p => Object.is(window.Core.state.presence.find(x => x.cid === p)?.away, true), snoozePid, 10000));
       ok("  and in the owner's people list", await until(owner, p => document.querySelector(`.vf-hperson:has([data-pid="${p}"])`)?.dataset.presence === "away", snoozePid, 10000));
       ok("  and the snoozed person's own menu says so", await until(snooze, () => document.querySelector(".vf-away-btn")?.getAttribute("aria-pressed") === "true"));
       await snooze.keyboard.press("Escape");
-      ok("the next key press ends Away by hand", await until(owner, p => window.Core.state.presence.find(x => x.cid === p)?.away === false, snoozePid, 10000));
+      ok("the next key press ends Away by hand", await until(owner, p => Object.is(window.Core.state.presence.find(x => x.cid === p)?.away, false), snoozePid, 10000));
 
       for (let i = 0; i < 6; i++) {
         for (const label of ["Where should", "Which default", "What worries"]) {
@@ -139,7 +139,7 @@ async function main() {
       `${offRows.length} samples after going offline; ${JSON.stringify(offRows.filter(x => x.goneRow !== "offline").slice(0, 3))}`);
 
     await hid.evaluate(() => window.__setHidden(false));
-    ok("shown again, the tab is Active", await until(owner, p => window.Core.state.presence.find(x => x.cid === p)?.away === false, hidPid, 10000));
+    ok("shown again, the tab is Active", await until(owner, p => Object.is(window.Core.state.presence.find(x => x.cid === p)?.away, false), hidPid, 10000));
 
     ok("no request was answered 429 (slow down)", rec.too.length === 0, rec.too.slice(0, 5).join(", "));
     const csp = await rec.cspViolations();
