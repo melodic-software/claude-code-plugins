@@ -3,6 +3,12 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.5.2] - 2026-12-21
+
+### Changed
+
+- Default `skills/audit/evals/judge-calibration/raters.sh` Opus rater effort to `medium` when neither `--effort` nor `CLAUDE_CODE_EFFORT_LEVEL` is set, preserving explicit `--effort` and `CLAUDE_CODE_EFFORT_LEVEL` override semantics (`claude-opus-5-5` / Claude Code `2.1.353`: 5/6 matching `high`, 34.8s vs 37.4s; Refs: #21381).
+
 ## [10.5.1] - 2026-12-21
 
 ### Changed

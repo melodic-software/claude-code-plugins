@@ -3,6 +3,12 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.6] - 2026-12-21
+
+### Fixed
+
+- Raise `AREA_CAP` in `workflows/drift-audit.js` from `40` to `60` so repo-mode audits no longer drop 13 of 53 repository areas before `CLAIM_CAP`, keeping cap logging and `CLAIM_CAP`/`VERIFY_CAP` unchanged; document the 2026-12-21 `docs-raw.sh` `MAX_BODY=28000` / `pickSections` `27000`-byte bound beside `DEFAULT_SLICE_CAP` in `workflows/registry-audit.js` (Refs: #21381).
+
 ## [7.2.5] - 2026-12-21
 
 ### Changed

@@ -3,6 +3,12 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.6.7] - 2026-12-21
+
+### Fixed
+
+- Route readers of `plugins/SKILL.md`, `context/sync.md`, `context/sync-install-and-report.md`, and `context/script-contracts.md` directly to `context/stale-records-cache-content.md#cache-content-reported-never-repaired` for the clone-behavior rationale behind skipping non-HEAD installs (`not_checked`), without duplicating volatile upstream behavior.
+
 ## [13.6.6] - 2026-12-21
 
 ### Changed
