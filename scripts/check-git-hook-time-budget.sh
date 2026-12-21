@@ -162,11 +162,13 @@ has_remotes=0
 std_dir=""
 mapfile -t remote_cfgs < <(standards_cache::remote_configs "$config")
 if ((${#remote_cfgs[@]} > 0)); then
-  has_remotes=1
   std_dir="$(standards_cache::dir "$ROOT" 2>/dev/null || true)"
   if [[ -n "$std_dir" ]]; then
     for c in "${remote_cfgs[@]}"; do
-      [[ -f "$std_dir/$c" ]] && configs+=("remote:$c")
+      if [[ -f "$std_dir/$c" ]]; then
+        configs+=("remote:$c")
+        has_remotes=1
+      fi
     done
   fi
 fi

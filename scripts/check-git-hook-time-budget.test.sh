@@ -740,4 +740,12 @@ else
   fail "cached standards remote timing unexpected (rc=$rc): $out"
 fi
 
+out="$(STANDARDS_DIR="" gate --root "$r" --force --runs 1 --budget-ms $((800 * x)) 2>&1)"
+rc=$?
+if ((rc == 0)) && [[ "$out" == *"commit-entry"* && "$out" != *"shipped plugin hook (not loaded by root lefthook.yml)"* && "$out" != *"no entry ran"* ]]; then
+  ok "when standards cache is absent, shipped plugin hooks stay in the budget total instead of timing zero entries"
+else
+  fail "absent standards cache should keep shipped plugin hooks in total (rc=$rc): $out"
+fi
+
 test_harness::report

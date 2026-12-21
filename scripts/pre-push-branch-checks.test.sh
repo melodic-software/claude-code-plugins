@@ -626,6 +626,15 @@ commit "$f" shared-copy-big-file
 run_hook
 expect "a generated copy listed in scripts/shared-copies.txt passes line-crossing" 0
 
+topic
+{
+  printf 'bin\0header\n'
+  awk 'BEGIN { for (i = 1; i <= 1020; i++) print "row " i }'
+} >"$f/docs/binary-big.dat"
+commit "$f" binary-nul-big-file
+run_hook
+expect "a NUL-containing binary file over 1,000 lines is excluded from line-crossing" 0
+
 unfetched_base_case
 
 test_harness::report

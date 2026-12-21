@@ -414,6 +414,22 @@ else
   fail "policy-ratchets pass unexpected (rc=$rc): $out"
 fi
 
+mkdir -p "$std_pr/components/max-file-lines"
+cat >"$std_pr/components/max-file-lines/check-max-file-lines.mjs" <<'EOF'
+import process from "node:process";
+process.stderr.write("big-doc.txt: max-file-lines: 1005 > 1000\n");
+process.exit(1);
+EOF
+awk 'BEGIN { for (i = 1; i <= 1005; i++) print "row " i }' >"$repo/big-doc.txt"
+rc=0
+out="$(cd "$repo" && STANDARDS_DIR="$std_pr" PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL  max-file-lines"* && "$out" == *"big-doc.txt: max-file-lines: 1005 > 1000"* ]]; then
+  ok "max-file-lines triggers on any changed file over 1,000 lines (including non-code .txt files)"
+else
+  fail "max-file-lines on non-code .txt unexpected (rc=$rc): $out"
+fi
+rm -f "$repo/big-doc.txt"
+
 repo="$TMP/shared-copies-bump"
 make_repo "$repo"
 mkdir -p "$repo/scripts" "$repo/lib" "$repo/plugins/carrier/lib"
