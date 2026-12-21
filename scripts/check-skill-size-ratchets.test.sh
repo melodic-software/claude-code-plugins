@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/check-skill-size-ratchets.sh scripts/check-skill-size-ratchets.py scripts/skill-size-ratchet-baselines/* scripts/spoke-size-exemptions.txt
+# test-scope: scripts/check-skill-size-ratchets.sh scripts/check-skill-size-ratchets.py scripts/lib/sharded_baseline.py scripts/skill-size-ratchet-baselines/* scripts/spoke-size-exemptions.txt
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
@@ -104,18 +104,30 @@ fi
 
 write_chars "$r2/plugins/demo/skills/alpha/SKILL.md" 19000
 out="$(run_check "$r2" --check)" && rc=0 || rc=$?
-if ((rc == 1)) && [[ "$out" == *"remove stale"* ]]; then
-  ok "baselined router brought under cap demands baseline removal"
+if ((rc == 0)) && [[ "$out" == *"warning:"* && "$out" == *"stale"* ]]; then
+  ok "baselined router brought under cap warns and passes default --check"
 else
-  bad "stale compliant router" "rc=$rc out=$out"
+  bad "stale compliant router default" "rc=$rc out=$out"
+fi
+out="$(run_check "$r2" --check --strict-stale)" && rc=0 || rc=$?
+if ((rc == 1)) && [[ "$out" == *"remove stale"* ]]; then
+  ok "baselined router brought under cap fails --check --strict-stale"
+else
+  bad "stale compliant router strict" "rc=$rc out=$out"
 fi
 
 rm -f "$r3/plugins/demo/skills/alpha/reference/over.md"
 out="$(run_check "$r3" --check)" && rc=0 || rc=$?
-if ((rc == 1)) && [[ "$out" == *"remove stale"* ]]; then
-  ok "deleted baselined spoke demands baseline removal"
+if ((rc == 0)) && [[ "$out" == *"warning:"* && "$out" == *"stale"* ]]; then
+  ok "deleted baselined spoke warns and passes default --check"
 else
-  bad "stale deleted spoke" "rc=$rc out=$out"
+  bad "stale deleted spoke default" "rc=$rc out=$out"
+fi
+out="$(run_check "$r3" --check --strict-stale)" && rc=0 || rc=$?
+if ((rc == 1)) && [[ "$out" == *"remove stale"* ]]; then
+  ok "deleted baselined spoke fails --check --strict-stale"
+else
+  bad "stale deleted spoke strict" "rc=$rc out=$out"
 fi
 
 r5="$TMP_ROOT/r5"
@@ -125,13 +137,22 @@ write_chars "$r5/plugins/demo/skills/alpha/reference/shrunk.md" 60000
 printf 'router plugins/demo/skills/alpha/SKILL.md 7000\nspoke plugins/demo/skills/alpha/reference/shrunk.md 25000\n' \
   >"$r5/scripts/skill-size-ratchet-baselines/demo.txt"
 out="$(run_check "$r5" --check)" && rc=0 || rc=$?
-if ((rc == 1)) &&
+if ((rc == 0)) &&
+  [[ "$out" == *"warning:"* ]] &&
   [[ "$out" == *"plugins/demo/skills/alpha/SKILL.md"* && "$out" == *"shrank from 7000 to 6000"* ]] &&
   [[ "$out" == *"plugins/demo/skills/alpha/reference/shrunk.md"* && "$out" == *"shrank from 25000 to 22728"* ]] &&
   [[ "$out" == *"--tighten-baseline"* ]]; then
-  ok "shrunk over-cap baselined files fail --check until baseline is tightened"
+  ok "shrunk over-cap baselined files warn and pass default --check without forcing a baseline edit"
 else
-  bad "shrunk baselined files check" "rc=$rc out=$out"
+  bad "shrunk baselined files default check" "rc=$rc out=$out"
+fi
+out="$(run_check "$r5" --check --strict-stale)" && rc=0 || rc=$?
+if ((rc == 1)) &&
+  [[ "$out" == *"plugins/demo/skills/alpha/SKILL.md"* && "$out" == *"shrank from 7000 to 6000"* ]] &&
+  [[ "$out" == *"plugins/demo/skills/alpha/reference/shrunk.md"* && "$out" == *"shrank from 25000 to 22728"* ]]; then
+  ok "shrunk over-cap baselined files fail --check --strict-stale until baseline is tightened"
+else
+  bad "shrunk baselined files strict check" "rc=$rc out=$out"
 fi
 out="$(run_check "$r5" --tighten-baseline)" && rc=0 || rc=$?
 if ((rc == 0)) && grep -qx 'router plugins/demo/skills/alpha/SKILL.md 6000' "$r5/scripts/skill-size-ratchet-baselines/demo.txt" &&
@@ -295,10 +316,16 @@ make_repo "$r12"
 write_chars "$r12/plugins/demo/skills/alpha/SKILL.md" 100
 printf '# empty\n' >"$r12/scripts/skill-size-ratchet-baselines/demo.txt"
 out="$(run_check "$r12" --check)" && rc=0 || rc=$?
-if ((rc == 1)) && [[ "$out" == *"empty baseline file"* ]]; then
-  ok "empty plugin baseline file fails --check"
+if ((rc == 0)) && [[ "$out" == *"warning:"* && "$out" == *"empty baseline file"* ]]; then
+  ok "empty plugin baseline file warns and passes default --check"
 else
-  bad "empty plugin baseline file" "rc=$rc out=$out"
+  bad "empty plugin baseline file default" "rc=$rc out=$out"
+fi
+out="$(run_check "$r12" --check --strict-stale)" && rc=0 || rc=$?
+if ((rc == 1)) && [[ "$out" == *"empty baseline file"* ]]; then
+  ok "empty plugin baseline file fails --check --strict-stale"
+else
+  bad "empty plugin baseline file strict" "rc=$rc out=$out"
 fi
 
 r13="$TMP_ROOT/r13"

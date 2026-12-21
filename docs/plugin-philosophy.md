@@ -90,7 +90,7 @@ site either reads it or is a documented narrowing/extension of it:
   `<org>.github.io/<repo>` URL in a tracked text file under `plugins/`, agent and schema content
   included, fails unless its line is a `Pointer:`, `Basis:` or `As of` citation, it links into this
   repository's own pages, it is the `marketplace add <org>/<own repo>` install command, or a counted
-  entry with a reason in `scripts/org-repo-tokens-allow.tsv` covers it
+  entry with a reason in `scripts/org-repo-tokens-allow/<plugin>.tsv` covers it
   (`scripts/check-org-repo-tokens.sh`). Not scanned: each plugin's `CHANGELOG.md` and
   `.claude-plugin/plugin.json`, `*.test.*` and `test_*.py` files, and anything under an `evals/`,
   `tests/`, `test/` or `fixtures/` directory.

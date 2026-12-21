@@ -26,9 +26,15 @@ preventing git and GitHub merge-queue conflicts.
 
 Row format: `<router|spoke> <repo-relative-path> <ceiling-tokens>`.
 
-- Validate: `bash scripts/check-skill-size-ratchets.sh --check`
+- Validate (`actual <= baseline`; stale/shrunk rows emit non-blocking warnings):
+  `bash scripts/check-skill-size-ratchets.sh --check`
+- Strict audit (fail on stale/shrunk rows or empty shard files):
+  `bash scripts/check-skill-size-ratchets.sh --check --strict-stale`
 - Tighten after shrinking or fixing files:
   `bash scripts/check-skill-size-ratchets.sh --tighten-baseline`
 
-Never add new rows or raise ceilings. When a plugin's last baselined file drops
-at or below the cap, `--tighten-baseline` deletes `<plugin>.txt` automatically.
+Never add new rows or raise ceilings. Default `--check` fails strictly on any
+unbaselined over-cap file or ceiling increase while allowing refactors that
+shrink or delete baselined files without forcing synchronous baseline edits.
+When a plugin's last baselined file drops at or below the cap,
+`--tighten-baseline` deletes `<plugin>.txt` automatically.

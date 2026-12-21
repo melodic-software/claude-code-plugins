@@ -1,0 +1,5 @@
+# Shrink-only docs-anchor baseline for plugin `firecrawl`.
+# Format: <repo-relative path> <line count>
+# Regenerate only to shrink (--tighten-docs-anchor-baseline); never add rows or raise counts.
+plugins/firecrawl/skills/firecrawl/SKILL.md 1
+plugins/firecrawl/skills/update/SKILL.md 1

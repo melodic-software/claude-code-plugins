@@ -1,0 +1,9 @@
+# Shrink-only docs-anchor baseline for plugin `source-control`.
+# Format: <repo-relative path> <line count>
+# Regenerate only to shrink (--tighten-docs-anchor-baseline); never add rows or raise counts.
+plugins/source-control/skills/babysit-loop/reference/promotion-evidence-bootstrap.md 2
+plugins/source-control/skills/babysit-loop/reference/telemetry-upsert.md 1
+plugins/source-control/skills/babysit-prs/reference/freshness.md 1
+plugins/source-control/skills/babysit-prs/reference/stuck-checks.md 1
+plugins/source-control/skills/pull-request/reference/native-surfaces.md 1
+plugins/source-control/skills/worktree/reference/native-worktree.md 3

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: .claude-plugin/marketplace.json
 # test-scope: plugins/*/retirements.yaml plugins/*/skills/*/evals/evals.json plugins/*/evals/*/case.yaml plugins/*/evals/*/prompt.md plugins/*/evals/*/graders/*.md plugins/*/reference/artifact-protocol.md
+# test-scope: scripts/docs-anchor-baselines/* scripts/lib/sharded-baseline.mjs
 # shellcheck disable=SC2016  # fixture rows are literal markdown; the backticks they carry are content, never expansion
 set -uo pipefail
 
@@ -2256,21 +2257,88 @@ else
   ok "an anchored docs link, an issue link, a code-span URL, a Google Docs document, a PDF and a fixture file draw no advisory"
 fi
 
-mkdir -p "$TMP/scripts"
+mkdir -p "$TMP/scripts/docs-anchor-baselines"
 printf '%s\n' '# fixture baseline' 'plugins/anchorfix/skills/pointer/SKILL.md 2' \
   'plugins/anchorfix/agents/helper.md 2 # one link anchored since' 'plugins/anchorfix/skills/clean/SKILL.md 1' \
-  'not-a-row' >"$TMP/scripts/docs-anchor-baseline.txt"
+  >"$TMP/scripts/docs-anchor-baselines/anchorfix.txt"
 out="$(run_fixture)"
 if ! grep -q 'advisory: plugins/anchorfix/' <<<"$out" &&
-  has_fail_line 'stale row for plugins/anchorfix/agents/helper.md: 1 line\(s\) carry an anchorless docs-page link, not 2; lower the row to 1' &&
-  has_fail_line 'stale row for plugins/anchorfix/skills/clean/SKILL.md: it has no anchorless docs-page link now; remove the row' &&
-  has_fail_line 'malformed row, want `<path> <count>`: not-a-row' &&
+  ! grep -qE '^- .*stale row for plugins/anchorfix/' <<<"$out" &&
+  grep -q 'advisory: .*stale row for plugins/anchorfix/agents/helper.md: 1 line(s) carry an anchorless docs-page link, not 2' <<<"$out" &&
+  grep -q 'advisory: .*stale row for plugins/anchorfix/skills/clean/SKILL.md: it has no anchorless docs-page link now' <<<"$out" &&
   ! grep -q 'stale row for plugins/anchorfix/skills/pointer/' <<<"$out"; then
-  ok "a baseline row holding a file's count silences it, and a row above the count or a malformed row fails"
+  ok "per-plugin docs-anchor baseline silences held counts and treats lowered/zero rows as non-blocking advisories by default"
 else
-  fail "the docs-anchor baseline should silence held counts and fail stale or malformed rows: $out"
+  fail "per-plugin docs-anchor baseline should silence held counts and emit non-blocking advisories for stale rows: $out"
 fi
-rm -f "$TMP/scripts/docs-anchor-baseline.txt"
+
+out="$(cd "$TMP" && node "$SUT" --strict-stale 2>&1 || true)"
+if has_fail_line 'stale row for plugins/anchorfix/agents/helper.md: 1 line\(s\) carry an anchorless docs-page link, not 2; lower the row to 1' &&
+  has_fail_line 'stale row for plugins/anchorfix/skills/clean/SKILL.md: it has no anchorless docs-page link now; remove the row' &&
+  ! grep -q 'stale row for plugins/anchorfix/skills/pointer/' <<<"$out"; then
+  ok "--strict-stale fails on lowered or zero docs-anchor baseline rows"
+else
+  fail "--strict-stale should fail on stale docs-anchor rows: $out"
+fi
+
+write_plugin_manifest sibling ''
+mkdir -p "$TMP/plugins/sibling/skills/other"
+printf '%s\n' '---' 'description: "Fixture."' '---' 'See https://code.claude.com/docs/en/hooks.' \
+  >"$TMP/plugins/sibling/skills/other/SKILL.md"
+printf '%s\n' '# sibling baseline' 'plugins/sibling/skills/other/SKILL.md 1' \
+  >"$TMP/scripts/docs-anchor-baselines/sibling.txt"
+sibling_before="$(cat "$TMP/scripts/docs-anchor-baselines/sibling.txt")"
+out="$(cd "$TMP" && node "$SUT" --tighten-docs-anchor-baseline 2>&1)"
+rc=$?
+if [[ "$rc" -eq 0 ]] &&
+  grep -qx 'plugins/anchorfix/skills/pointer/SKILL.md 2' "$TMP/scripts/docs-anchor-baselines/anchorfix.txt" &&
+  grep -qx 'plugins/anchorfix/agents/helper.md 1' "$TMP/scripts/docs-anchor-baselines/anchorfix.txt" &&
+  ! grep -q 'plugins/anchorfix/skills/clean/SKILL.md' "$TMP/scripts/docs-anchor-baselines/anchorfix.txt" &&
+  [[ "$(cat "$TMP/scripts/docs-anchor-baselines/sibling.txt")" == "$sibling_before" ]]; then
+  ok "--tighten-docs-anchor-baseline lowers counts and prunes zero rows without touching sibling plugin baseline"
+else
+  fail "--tighten-docs-anchor-baseline failed (rc=$rc): $out"
+fi
+
+printf '%s\n' 'not-a-row' 'plugins/sibling/skills/other/SKILL.md 1' \
+  >"$TMP/scripts/docs-anchor-baselines/anchorfix.txt"
+out="$(run_fixture)"
+if has_fail_line 'malformed row, want `<path> <count>`: not-a-row' &&
+  has_fail_line 'belongs in sibling\.txt, not anchorfix\.txt'; then
+  ok "malformed or misplaced docs-anchor baseline rows fail strictly"
+else
+  fail "malformed or misplaced docs-anchor rows should fail: $out"
+fi
+
+printf '# empty\n' >"$TMP/scripts/docs-anchor-baselines/anchorfix.txt"
+out="$(run_fixture)"
+if ! grep -qE '^- .*empty baseline file' <<<"$out" &&
+  grep -q 'advisory: .*empty baseline file' <<<"$out"; then
+  ok "empty per-plugin docs-anchor baseline file warns without failing default run"
+else
+  fail "empty docs-anchor file should emit advisory by default: $out"
+fi
+out="$(cd "$TMP" && node "$SUT" --strict-stale 2>&1 || true)"
+if has_fail_line 'empty baseline file'; then
+  ok "empty per-plugin docs-anchor baseline file fails --strict-stale"
+else
+  fail "empty docs-anchor file should fail --strict-stale: $out"
+fi
+
+printf 'plugins/anchorfix/skills/pointer/SKILL.md 2\n' >"$TMP/scripts/docs-anchor-baseline.txt"
+out="$(run_fixture)"
+if has_fail_line 'legacy flat baseline scripts/docs-anchor-baseline\.txt exists'; then
+  ok "coexisting legacy flat docs-anchor-baseline.txt fails strictly"
+else
+  fail "legacy flat docs-anchor-baseline.txt coexistence should fail: $out"
+fi
+out="$(cd "$TMP" && DOCS_ANCHOR_BASELINE="$TMP/scripts/docs-anchor-baseline.txt" node "$SUT" 2>&1 || true)"
+if ! grep -q 'legacy flat baseline' <<<"$out" && ! grep -q 'advisory: plugins/anchorfix/skills/pointer/' <<<"$out"; then
+  ok "explicit single-file DOCS_ANCHOR_BASELINE env override stays supported"
+else
+  fail "explicit DOCS_ANCHOR_BASELINE single-file override failed: $out"
+fi
+rm -rf "$TMP/scripts/docs-anchor-baselines" "$TMP/scripts/docs-anchor-baseline.txt"
 
 UNRENDERED='names option "alpha_lane", whose value reaches the model only where SKILL.md renders it'
 write_option_skill() {

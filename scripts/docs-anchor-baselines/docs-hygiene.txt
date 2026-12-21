@@ -1,0 +1,4 @@
+# Shrink-only docs-anchor baseline for plugin `docs-hygiene`.
+# Format: <repo-relative path> <line count>
+# Regenerate only to shrink (--tighten-docs-anchor-baseline); never add rows or raise counts.
+plugins/docs-hygiene/skills/audit-progressive-disclosure/SKILL.md 1

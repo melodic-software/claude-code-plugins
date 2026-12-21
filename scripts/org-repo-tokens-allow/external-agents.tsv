@@ -1,0 +1,4 @@
+# Counted org-repo-token exceptions for plugin `external-agents` (scripts/check-org-repo-tokens.sh).
+# Format: <path><TAB><org>/<repo><TAB><count><TAB><reason>
+# Regenerate only to shrink (--tighten-baseline); never raise counts without a reason.
+plugins/external-agents/schemas/external-agents.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema

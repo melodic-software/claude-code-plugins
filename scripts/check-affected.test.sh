@@ -254,11 +254,12 @@ run STUB_CHECK_ORG_REPO_TOKENS=1 -- --base base
 check "a changed plugin file runs org-repo-tokens, and its finding fails the check" \
   '[[ $RC == 1 && $ERR == *"check-org-repo-tokens ran: --check"* && $ERR == *"FAIL org-repo-tokens"* ]]'
 git_test_config "$repo" reset -q --hard "$pre_drift"
-printf '# fixture\n' >"$repo/scripts/org-repo-tokens-allow.tsv"
+mkdir -p "$repo/scripts/org-repo-tokens-allow"
+printf '# fixture\n' >"$repo/scripts/org-repo-tokens-allow/alpha.tsv"
 git_test_config "$repo" add -A
 git_test_config "$repo" commit -q -m allow-file
 run STUB_CHECK_ORG_REPO_TOKENS=1 -- --base base
-check "a changed allow file runs org-repo-tokens" \
+check "a changed per-plugin allow file runs org-repo-tokens" \
   '[[ $RC == 1 && $ERR == *"FAIL org-repo-tokens"* ]]'
 git_test_config "$repo" reset -q --hard "$pre_drift"
 
