@@ -11,13 +11,16 @@
 
 Launch every lane with an explicit `--effort`, chosen by matching the lane's
 work against each level's "When to use it" text in
-[Claude Code model config, "Choose an effort level"](https://code.claude.com/docs/en/model-config#choose-an-effort-level).
-A lane that renders a verdict, such as the worker lane's admission verdict or
-the attended queue's decisions, takes the level whose text names work where
-verification matters. A coordinating lane, such as the merge lane, whose root
-partitions the rungs and hands the fixing to workers, passes the launching
-model's default level explicitly, so it does not follow a later
-change to that default. Code and verification work never runs below `medium`.
+[Claude Code model config, "Choose an effort level"](https://code.claude.com/docs/en/model-config#choose-an-effort-level)
+and verifying against the lane eval suites (`#21381`).
+The attended queue renders interactive decisions where verification matters and
+pins `high`. The worker lane and merge lane pin `medium` explicitly, so they do
+not follow a later change to the launching model's default level: on the
+`work-loop` eval suite (`wl-*`, `claude-opus-5-5`, CI runs `50817265934` vs
+`50817272640`), `medium` matched `high` on pass rate (9/12, 3/4 cases, score
+0.833) at -27.3% cost per pass, -28.6% median turns, and -38.0% median latency,
+while the merge lane's root coordinates and partitions rungs for workers. Code
+and verification work never runs below `medium`.
 The lanes config sets the level per lane (`lanes[].effort`), and the launcher
 refuses a lane that names none.
 

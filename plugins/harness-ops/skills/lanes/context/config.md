@@ -35,20 +35,21 @@ itself. Move both into `.work/lanes/` to clear the warning.
 {
   "prompt_dir": ".work/lanes",
   "lanes": [
-    { "name": "work",    "prompt": "work.md",    "model": "opus",   "effort": "high",
+    { "name": "work",    "prompt": "work.md",    "model": "opus",   "effort": "medium",
       "settings": { "pluginConfigs": { "autonomy@<marketplace>": { "options": {
         "lane_stop_gate_enabled": true, "lane_stop_gate_marker": ".lane-complete" } } } } },
-    { "name": "work-2",  "prompt": "work-2.md",  "model": "opus",   "effort": "high" },
+    { "name": "work-2",  "prompt": "work-2.md",  "model": "opus",   "effort": "medium" },
     { "name": "babysit", "prompt": "babysit.md", "model": "opus",   "effort": "medium" },
     { "name": "decide",  "prompt": "decide.md",                    "effort": "high" }
   ]
 }
 ```
 
-Each example lane's level is our choice for the work the lane does. `work`, `work-2` and `decide`
-pin `high`: they render verdicts, the worker lanes' fail-closed admission verdict and `decide`'s
-decisions. `babysit` pins `medium`: the merge lane's root coordinates, partitioning the rungs and
-handing the fixing to workers, so it sits one level below the verdict lanes. A pinned lane does not follow a later change to its model's default level.
+Each example lane's level is our choice for the work the lane does. `decide` pins `high` for
+interactive decisions where verification matters. `work`, `work-2` and `babysit` pin `medium`:
+`work`/`work-2` matched `high` on the `work-loop` eval suite at lower cost and latency (`#21381`),
+and `babysit` coordinates and hands fixing to workers. A pinned lane does not follow a later change
+to its model's default level.
 
 - **Pointer**: for choosing a level, see
   [Choose an effort level](https://code.claude.com/docs/en/model-config#choose-an-effort-level).
