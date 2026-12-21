@@ -201,14 +201,15 @@ def _trusted_candidates(paths: list[Path]) -> list[Path]:
     return rooted + ([tmp] if _owned_dir(tmp.parent) else [])
 
 
+def _is_existing_file(path: Path) -> bool:
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
 def _already_warned(marker_paths: list[Path]) -> bool:
-    for path in _trusted_candidates(marker_paths):
-        try:
-            if path.is_file():
-                return True
-        except OSError:
-            continue
-    return False
+    return any(_is_existing_file(path) for path in _trusted_candidates(marker_paths))
 
 
 def _write_first(paths: list[Path], text: str) -> None:
@@ -261,7 +262,7 @@ def _read_launches(data_root: str | None, session_id: str) -> list[tuple[Path, b
         _marker_path_candidates(data_root, session_id, ".launched")
     ):
         try:
-            if not stat.S_ISREG(os.stat(path).st_mode):
+            if not stat.S_ISREG(path.stat().st_mode):
                 continue
             token = path.read_bytes()
         except OSError:
@@ -284,7 +285,7 @@ def _record_seen(launches: list[tuple[Path, bytes]]) -> None:
 
 
 def _read_new(transcript_path: str, cursor: int) -> tuple[bytes, int]:
-    with open(transcript_path, "rb") as handle:
+    with Path(transcript_path).open("rb") as handle:
         start = 0
         if cursor >= 2:
             handle.seek(cursor - 1)
@@ -369,7 +370,7 @@ def _run(
     if _already_warned(marker_paths):
         _record_seen(launches)
         return None, None, None, {}, {}
-    if not isinstance(transcript_path, str) or not os.path.isfile(transcript_path):
+    if not isinstance(transcript_path, str) or not Path(transcript_path).is_file():
         return None, None, None, {}, {}
     cursor_paths = _marker_path_candidates(data_root, session_id, ".cursor")
     data, resume_at = _read_new(
@@ -424,11 +425,10 @@ def main(argv: list[str] | None = None) -> int:
         if code in (0, None):
             raise
         sys.stderr.write(
-            "disk-hygiene guard-launch-monitor: did not run (status %s); fail-open\n"
-            % (code,)
+            f"disk-hygiene guard-launch-monitor: did not run (status {code}); fail-open\n"
         )
         return 0
-    except BaseException:  # noqa: BLE001 - detector must never fail loudly
+    except BaseException:
         sys.stderr.write("disk-hygiene guard-launch-monitor: did not run; fail-open\n")
         return 0
 
