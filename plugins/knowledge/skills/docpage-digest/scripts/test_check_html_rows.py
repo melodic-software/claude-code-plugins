@@ -10,20 +10,20 @@ Run: python test_check_html_rows.py
 
 from __future__ import annotations
 
-import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-GATE = os.path.join(HERE, "check-html-rows.py")
-FIXTURES = os.path.join(HERE, "fixtures", "html-rows")
-SOURCE = os.path.join(FIXTURES, "source.html")
+HERE = Path(__file__).resolve().parent
+GATE = str(HERE / "check-html-rows.py")
+FIXTURES = HERE / "fixtures" / "html-rows"
+SOURCE = str(FIXTURES / "source.html")
 
 
 def fixture(name: str) -> str:
-    return os.path.join(FIXTURES, name)
+    return str(FIXTURES / name)
 
 
 def run(*args: str):
@@ -41,10 +41,10 @@ class TempDigest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
 
     def digest(self, text: str) -> str:
-        path = os.path.join(self.tmp.name, "digest.md")
-        with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        path = Path(self.tmp.name) / "digest.md"
+        with path.open("w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
-        return path
+        return str(path)
 
 
 class TestGoodRows(unittest.TestCase):
@@ -183,22 +183,22 @@ class TestCliSurface(TempDigest):
         self.assertEqual(proc.stdout, "")
 
     def test_unreadable_source_exits_two_without_traceback(self):
-        proc = run(os.path.join(self.tmp.name, "absent.html"), fixture("good-rows.md"))
+        proc = run(str(Path(self.tmp.name) / "absent.html"), fixture("good-rows.md"))
         self.assertEqual(proc.returncode, 2)
         self.assertIn("cannot read", proc.stderr)
         self.assertNotIn("Traceback", proc.stderr)
 
     def test_unreadable_digest_exits_two_without_traceback(self):
-        proc = run(SOURCE, os.path.join(self.tmp.name, "absent.md"))
+        proc = run(SOURCE, str(Path(self.tmp.name) / "absent.md"))
         self.assertEqual(proc.returncode, 2)
         self.assertIn("cannot read", proc.stderr)
         self.assertNotIn("Traceback", proc.stderr)
 
     def test_non_utf8_digest_exits_two(self):
-        path = os.path.join(self.tmp.name, "latin1.md")
-        with open(path, "wb") as fh:
+        path = Path(self.tmp.name) / "latin1.md"
+        with path.open("wb") as fh:
             fh.write(b"**F1.** na\xefve\n")
-        proc = run(SOURCE, path)
+        proc = run(SOURCE, str(path))
         self.assertEqual(proc.returncode, 2)
         self.assertNotIn("Traceback", proc.stderr)
 

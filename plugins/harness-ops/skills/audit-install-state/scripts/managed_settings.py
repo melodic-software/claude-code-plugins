@@ -87,19 +87,18 @@ def enumerate_files(base: Path) -> list[Path]:
     return files
 
 
+def _load_one(path: Path) -> ManagedSettingsEntry:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8", errors="strict"))
+        return ManagedSettingsEntry(path=path, data=data, error=None)
+    except (OSError, ValueError) as exc:
+        return ManagedSettingsEntry(
+            path=path,
+            data=None,
+            error=f"{type(exc).__name__}: {exc}",
+        )
+
+
 def load_managed_settings(base: Path) -> list[ManagedSettingsEntry]:
     """Read and parse the base managed settings file and all ``managed-settings.d/*.json`` drop-ins."""
-    entries: list[ManagedSettingsEntry] = []
-    for path in enumerate_files(base):
-        try:
-            data = json.loads(path.read_text(encoding="utf-8", errors="strict"))
-            entries.append(ManagedSettingsEntry(path=path, data=data, error=None))
-        except (OSError, ValueError) as exc:
-            entries.append(
-                ManagedSettingsEntry(
-                    path=path,
-                    data=None,
-                    error=f"{type(exc).__name__}: {exc}",
-                )
-            )
-    return entries
+    return [_load_one(path) for path in enumerate_files(base)]

@@ -78,8 +78,13 @@ def branch_update_decision(repo: str, number: int, head_sha: str) -> dict[str, A
         if bash is None:
             raise RuntimeError("no usable bash found")
         proc = bm.run_command(
-            [bash, "-c", 'printf %s "$1" | "$BASH" "$0"']
-            + [str(bm.BRANCH_UPDATE_METHOD), json.dumps(signals)],
+            [
+                bash,
+                "-c",
+                'printf %s "$1" | "$BASH" "$0"',
+                str(bm.BRANCH_UPDATE_METHOD),
+                json.dumps(signals),
+            ],
             CommandOptions(allowed_executables=(bash,), check=False),
         )
         if proc.returncode != 0:

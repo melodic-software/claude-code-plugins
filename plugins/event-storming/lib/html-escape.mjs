@@ -244,6 +244,17 @@ export function stripValidatedMarkup(html) {
   return parts.join("");
 }
 
+function scanTagAttributes(attrSource, failures) {
+  for (const attr of parseAttributes(attrSource)) {
+    if (!ALLOWED_ATTRS.has(attr.name)) {
+      failures.push(`attr:${attr.name}`);
+    }
+    if (!ESCAPED_TEXT.test(attr.value)) {
+      failures.push("unescaped");
+    }
+  }
+}
+
 /**
  * @param {string} html
  * @param {string[]} failures
@@ -254,16 +265,8 @@ function scanStructure(html, failures) {
     if (!ALLOWED_TAGS.has(name)) {
       failures.push(`tag:${name}`);
     }
-    if (match[0].startsWith("</")) {
-      continue;
-    }
-    for (const attr of parseAttributes(match[2])) {
-      if (!ALLOWED_ATTRS.has(attr.name)) {
-        failures.push(`attr:${attr.name}`);
-      }
-      if (!ESCAPED_TEXT.test(attr.value)) {
-        failures.push("unescaped");
-      }
+    if (!match[0].startsWith("</")) {
+      scanTagAttributes(match[2], failures);
     }
   }
 

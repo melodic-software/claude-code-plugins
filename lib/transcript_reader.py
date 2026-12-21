@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """The one reader of Claude Code transcript JSONL for the session-flow scripts.
 
 Public interface:

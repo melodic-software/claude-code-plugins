@@ -19,7 +19,7 @@ import session_record
 from conftest import LOCK, PLUGIN_SCRIPTS, config_env, envelope
 
 sys.path.insert(0, str(PLUGIN_SCRIPTS))
-import collect  # noqa: E402
+import collect
 
 CLASSIFIER_TEXT = (
     "Error: Permission for this action was denied by the Claude Code auto mode classifier. "
@@ -238,7 +238,7 @@ def test_collect_writes_the_log_beside_the_record_and_not_inside_it(tmp_path):
             ),
         ],
     )
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
         [
             sys.executable,
             str(PLUGIN_SCRIPTS / "collect.py"),
@@ -276,7 +276,7 @@ def test_collect_writes_the_log_beside_the_record_and_not_inside_it(tmp_path):
 
 
 def collect_once(root: Path, data_dir: Path) -> dict:
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
         [
             sys.executable,
             str(PLUGIN_SCRIPTS / "collect.py"),

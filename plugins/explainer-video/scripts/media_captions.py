@@ -9,7 +9,7 @@ max_words words. The caller passes the limits (max_words, min_seconds, seconds_p
 import math
 
 SENTENCE_END = set(".!?…")
-CLOSERS = "\"'’”)]}»"
+CLOSERS = "\"'\u2019”)]}»"
 MARGIN_V = 0.13
 TWO_LINE_BOX = 2.4
 
@@ -21,7 +21,7 @@ def _sentences(run):
         if set(w["word"].rstrip(CLOSERS)[-1:]) & SENTENCE_END:
             out.append(current)
             current = []
-    return out + [current] if current else out
+    return [*out, current] if current else out
 
 
 def _balanced(sentence, limit):

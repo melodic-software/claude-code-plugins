@@ -56,6 +56,7 @@ import bisect
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -78,7 +79,10 @@ GIT_ENV = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"}
 
 
 def git(path: str, *args: str) -> tuple[int, str]:
-    r = subprocess.run(["git", "-C", path, *args], capture_output=True, env=GIT_ENV)
+    git_bin = shutil.which("git") or "git"
+    r = subprocess.run(  # noqa: S603  # fixed git CLI invocation over repo path
+        [git_bin, "-C", path, *args], capture_output=True, env=GIT_ENV
+    )
     return r.returncode, r.stdout.decode("utf-8", "replace")
 
 
@@ -110,7 +114,7 @@ def resolve_ref(path: str, ref: str | None) -> str | None:
 
 
 class Commit:
-    __slots__ = ("when", "who", "refs", "bump")
+    __slots__ = ("bump", "refs", "when", "who")
 
     def __init__(self, when: int, who: set[str], refs: set[str], bump: bool) -> None:
         self.when, self.who, self.refs, self.bump = when, who, refs, bump

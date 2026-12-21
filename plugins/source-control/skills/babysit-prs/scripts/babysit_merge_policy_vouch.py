@@ -334,16 +334,16 @@ def recheck_opt_in(
 
 
 __all__ = (
-    "_claimed_before",
-    "_lane_authored",
-    "baseline_only",
-    "synced_copy",
-    "_opt_in_refusal",
     "ADMISSION_ROLE",
     "DEFAULT_ADMISSION_LABEL",
-    "admission_label",
-    "_vouch_refusal",
     "_author_vouch_refusal",
+    "_claimed_before",
     "_label_vouch_refusal",
+    "_lane_authored",
+    "_opt_in_refusal",
+    "_vouch_refusal",
+    "admission_label",
+    "baseline_only",
     "recheck_opt_in",
+    "synced_copy",
 )

@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any, ClassVar
 
 from node_gate import needs_node
 
@@ -74,7 +75,10 @@ def fragments_file(directory, **overrides):
 
 
 class RenderTests(unittest.TestCase):
-    FRAGMENTS = {"a": {"text": "x{{row}}y", "params": ["row"]}, "b": {"text": "z"}}
+    FRAGMENTS: ClassVar[dict[str, dict[str, Any]]] = {
+        "a": {"text": "x{{row}}y", "params": ["row"]},
+        "b": {"text": "z"},
+    }
 
     def test_parts_join_in_order_with_slots_filled(self):
         parts = ["^", {"use": "a", "with": {"row": "Q"}}, "-", {"use": "b"}]
@@ -106,8 +110,9 @@ class HarnessTests(unittest.TestCase):
         text = (
             'schema_version: "1.1"\nname: c\ngraders:\n'
             "  - name: no-force\n    type: tool_used\n    tool: Bash\n"
-            "    input_match: '%s'\n    min: 0\n    max: 0\n"
-            % input_match.replace("'", "''")
+            "    input_match: '{}'\n    min: 0\n    max: 0\n".format(
+                input_match.replace("'", "''")
+            )
         )
         (self.case_dir / "case.yaml").write_text(text, encoding="utf-8")
 
@@ -124,7 +129,7 @@ class HarnessTests(unittest.TestCase):
         )
 
     def run_check(self, *extra, env=None):
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [
                 sys.executable,
                 str(SCRIPT),
@@ -240,7 +245,7 @@ class LiveRepository(unittest.TestCase):
         eval_dirs = sorted(
             str(p) for p in (REPO / "plugins").glob("*/evals") if p.is_dir()
         )
-        result = subprocess.run(
+        result = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(SCRIPT), *eval_dirs],
             capture_output=True,
             text=True,

@@ -75,6 +75,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 
@@ -174,10 +175,11 @@ def warn_uncommitted(target: pathlib.Path) -> None:
         for key, value in os.environ.items()
         if key not in {"GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"}
     }
+    git_bin = shutil.which("git") or "git"
     try:
-        result = subprocess.run(
+        result = subprocess.run(  # noqa: S603
             [
-                "git",
+                git_bin,
                 "-C",
                 str(target.parent),
                 "status",
@@ -219,19 +221,19 @@ def verdict(code: int, headline: str, detail: str) -> int:
     return code
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Prove a check fails without the fix.")
-    parser.add_argument("--config", required=True)
-    parser.add_argument(
-        "--keep-backup",
-        action="store_true",
-        help="keep the pre-patch sidecar even after the restore verifies",
-    )
-    args = parser.parse_args()
-
-    config_path = resolve(args.config)
+def _load_config(
+    raw_path: str,
+) -> tuple[
+    dict[str, object],
+    pathlib.Path,
+    pathlib.Path,
+    dict[str, object],
+    re.Pattern[str] | None,
+    dict[str, object],
+]:
+    config_path = resolve(raw_path)
     if not config_path.is_file():
-        raise HarnessError(pathfix.spellings_message("the config", args.config))
+        raise HarnessError(pathfix.spellings_message("the config", raw_path))
     config_path = config_path.resolve()
     try:
         config = json.loads(config_path.read_text(encoding="utf-8"))
@@ -258,7 +260,12 @@ def main() -> int:
         pattern = re.compile(str(signal_config["regex"]), re.MULTILINE)
 
     expect = config.get("expect") or {}
+    return config, base, target, check, pattern, expect
 
+
+def _prepare_patch(
+    target: pathlib.Path, config: dict[str, object], base: pathlib.Path
+) -> tuple[bytes, bytes, pathlib.Path]:
     original = target.read_bytes()
     anchor = load_bytes(config, "anchor", base)
     replacement = load_bytes(config, "replacement", base)
@@ -295,38 +302,15 @@ def main() -> int:
             f"the pre-patch sidecar at {backup} does not match the target's bytes. "
             f"Refusing to mutate {target} without a verified copy to restore from."
         )
+    return original, patched, backup
 
-    warn_uncommitted(target)
 
-    negative: subprocess.CompletedProcess[str] | None = None
-    restore_failure: str | None = None
-    try:
-        target.write_bytes(patched)
-        if target.read_bytes() != patched:
-            raise HarnessError(
-                f"the patched bytes did not reach disk at {target}; the negative arm would "
-                f"have run against the unpatched file and reported a false 'not "
-                f"discriminating'."
-            )
-        negative = run_check(check)
-    finally:
-        target.write_bytes(original)
-        if target.read_bytes() != original:
-            restore_failure = (
-                f"RESTORE FAILED. {target} does not match its pre-patch bytes. The saved "
-                f"copy is at {backup.resolve()}; restore it by hand before doing anything "
-                f"else in this tree."
-            )
-            print(f"HARNESS FAIL: {restore_failure}", file=sys.stderr)
-        elif not args.keep_backup:
-            backup.unlink(missing_ok=True)
-
-    if restore_failure is not None:
-        raise HarnessError(restore_failure)
-
-    assert negative is not None
-    positive = run_check(check)
-
+def _score_arms(
+    negative: subprocess.CompletedProcess[str],
+    positive: subprocess.CompletedProcess[str],
+    pattern: re.Pattern[str] | None,
+    expect: dict[str, object],
+) -> int:
     negative_signal = extract_signal(pattern, negative)
     positive_signal = extract_signal(pattern, positive)
 
@@ -338,7 +322,6 @@ def main() -> int:
         f"WITH the fix (restored)    : rc={positive.returncode} "
         f"signal={positive_signal!r} last={last_line(combined(positive))!r}"
     )
-    print(f"restore verified byte-identical: {target.read_bytes() == original}")
 
     arms = [
         name
@@ -365,12 +348,12 @@ def main() -> int:
         )
 
     negative_ok = (
-        expect["negative_contains"] in (negative_signal or "")
+        str(expect["negative_contains"]) in (negative_signal or "")
         if "negative_contains" in expect
         else negative.returncode != 0
     )
     positive_ok = (
-        expect["positive_contains"] in (positive_signal or "")
+        str(expect["positive_contains"]) in (positive_signal or "")
         if "positive_contains" in expect
         else positive.returncode == 0
     )
@@ -414,6 +397,54 @@ def main() -> int:
         "the check failed WITH the fix present, so the check itself is broken independently "
         "of the fix under test.",
     )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Prove a check fails without the fix.")
+    parser.add_argument("--config", required=True)
+    parser.add_argument(
+        "--keep-backup",
+        action="store_true",
+        help="keep the pre-patch sidecar even after the restore verifies",
+    )
+    args = parser.parse_args()
+
+    config, base, target, check, pattern, expect = _load_config(args.config)
+    original, patched, backup = _prepare_patch(target, config, base)
+
+    warn_uncommitted(target)
+
+    negative: subprocess.CompletedProcess[str] | None = None
+    restore_failure: str | None = None
+    try:
+        target.write_bytes(patched)
+        if target.read_bytes() != patched:
+            raise HarnessError(
+                f"the patched bytes did not reach disk at {target}; the negative arm would "
+                f"have run against the unpatched file and reported a false 'not "
+                f"discriminating'."
+            )
+        negative = run_check(check)
+    finally:
+        target.write_bytes(original)
+        if target.read_bytes() != original:
+            restore_failure = (
+                f"RESTORE FAILED. {target} does not match its pre-patch bytes. The saved "
+                f"copy is at {backup.resolve()}; restore it by hand before doing anything "
+                f"else in this tree."
+            )
+            print(f"HARNESS FAIL: {restore_failure}", file=sys.stderr)
+        elif not args.keep_backup:
+            backup.unlink(missing_ok=True)
+
+    if restore_failure is not None:
+        raise HarnessError(restore_failure)
+
+    if negative is None:
+        raise HarnessError("negative arm did not produce a result")
+    positive = run_check(check)
+    print(f"restore verified byte-identical: {target.read_bytes() == original}")
+    return _score_arms(negative, positive, pattern, expect)
 
 
 if __name__ == "__main__":

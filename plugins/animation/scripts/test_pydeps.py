@@ -18,8 +18,8 @@ import sys
 import tempfile
 import unittest
 import zipfile
-from unittest import mock
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 PLUGIN = HERE.parent

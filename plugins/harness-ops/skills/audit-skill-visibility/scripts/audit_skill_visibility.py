@@ -386,12 +386,34 @@ def parse_command_frontmatter(text: str) -> dict:
     }
 
 
+def _norm_path(path: Path) -> Path:
+    """Lexically normalize `..` and `.` segments without resolving symlinks."""
+    parts: list[str] = []
+    anchor = path.anchor
+    for part in path.parts[1:] if anchor else path.parts:
+        if part in ("", "."):
+            continue
+        if part == ".." and parts and parts[-1] != "..":
+            parts.pop()
+        elif part == ".." and anchor:
+            continue
+        else:
+            parts.append(part)
+    return Path(anchor, *parts) if anchor else Path(*parts)
+
+
+def _abs_path(path: str | Path) -> Path:
+    p = Path(path)
+    return _norm_path(p if p.is_absolute() else Path.cwd() / p)
+
+
 def collect_fleet(plugins_root: str) -> list[dict]:
     entries: list[dict] = []
-    if not os.path.isdir(plugins_root):
+    root = Path(plugins_root)
+    if not root.is_dir():
         return entries
-    for plugin in sorted(os.listdir(plugins_root)):
-        entries += collect_fleet_at(os.path.join(plugins_root, plugin), plugin)
+    for child in sorted(root.iterdir(), key=lambda p: p.name):
+        entries += collect_fleet_at(str(child), child.name)
     return entries
 
 
@@ -438,7 +460,7 @@ def collect_fleet_at(
 
 def _read_text(path: str) -> str | None:
     try:
-        with open(path, encoding="utf-8") as handle:
+        with Path(path).open(encoding="utf-8") as handle:
             return handle.read()
     except OSError:
         return None
@@ -457,28 +479,34 @@ def _plugin_listing_files(plugin_root: str) -> list[tuple[str, str, str, dict]]:
     beside its skills, each charged like a skill, so all three are counted.
     """
     found: list[tuple[str, str, str, dict]] = []
-    skills_dir = os.path.join(plugin_root, "skills")
-    if os.path.isdir(skills_dir):
-        for leaf in sorted(os.listdir(skills_dir)):
-            path = os.path.join(skills_dir, leaf, "SKILL.md")
-            if os.path.isfile(path):
-                found.append(("skill", leaf, path, _read_frontmatter(path)))
-    commands_dir = os.path.join(plugin_root, "commands")
-    if os.path.isdir(commands_dir):
-        for name in sorted(os.listdir(commands_dir)):
-            path = os.path.join(commands_dir, name)
-            if name.endswith(".md") and os.path.isfile(path):
-                frontmatter = _read_frontmatter(path, parse_command_frontmatter)
-                found.append(("command", name[: -len(".md")], path, frontmatter))
-    workflows_dir = os.path.join(plugin_root, "workflows")
-    if os.path.isdir(workflows_dir):
-        for name in sorted(os.listdir(workflows_dir)):
-            path = os.path.join(workflows_dir, name)
-            if name.endswith(".js") and os.path.isfile(path):
-                meta = parse_workflow_meta(_read_text(path) or "")
+    root = Path(plugin_root)
+    skills_dir = root / "skills"
+    if skills_dir.is_dir():
+        for child in sorted(skills_dir.iterdir(), key=lambda p: p.name):
+            path = child / "SKILL.md"
+            if path.is_file():
+                path_str = str(path)
+                found.append(
+                    ("skill", child.name, path_str, _read_frontmatter(path_str))
+                )
+    commands_dir = root / "commands"
+    if commands_dir.is_dir():
+        for path in sorted(commands_dir.iterdir(), key=lambda p: p.name):
+            if path.name.endswith(".md") and path.is_file():
+                path_str = str(path)
+                frontmatter = _read_frontmatter(path_str, parse_command_frontmatter)
+                found.append(
+                    ("command", path.name[: -len(".md")], path_str, frontmatter)
+                )
+    workflows_dir = root / "workflows"
+    if workflows_dir.is_dir():
+        for path in sorted(workflows_dir.iterdir(), key=lambda p: p.name):
+            if path.name.endswith(".js") and path.is_file():
+                path_str = str(path)
+                meta = parse_workflow_meta(_read_text(path_str) or "")
                 if meta is not None:
-                    leaf = meta.pop("name", "") or name[: -len(".js")]
-                    found.append(("workflow", leaf, path, meta))
+                    leaf = meta.pop("name", "") or path.name[: -len(".js")]
+                    found.append(("workflow", leaf, path_str, meta))
     return found
 
 
@@ -498,20 +526,22 @@ def collect_local_skills(
     else under its folder name.
     """
     entries: list[dict] = []
-    if not os.path.isdir(skills_dir):
+    root = Path(skills_dir)
+    if not root.is_dir():
         return entries
-    for leaf in sorted(os.listdir(skills_dir)):
-        path = os.path.join(skills_dir, leaf, "SKILL.md")
-        if not os.path.isfile(path):
+    for child in sorted(root.iterdir(), key=lambda p: p.name):
+        path = child / "SKILL.md"
+        if not path.is_file():
             continue
-        frontmatter = _read_frontmatter(path)
+        path_str = str(path)
+        frontmatter = _read_frontmatter(path_str)
         configured = frontmatter.get("name")
         name = (
             configured
             if source in ("user", "project")
             and isinstance(configured, str)
             and configured
-            else leaf
+            else child.name
         )
         if any(e["qualified_name"] == name for e in entries):
             continue
@@ -522,7 +552,7 @@ def collect_local_skills(
                 "kind": "skill",
                 "skill_override": overrides.get(name, "on"),
                 "frontmatter": frontmatter,
-                "path": path,
+                "path": path_str,
             }
         )
     return entries
@@ -536,18 +566,18 @@ def _project_skill_dirs(project: str) -> list[str]:
     starting one load only once the session works there, so no static walk
     can count them.
     """
-    chain = []
-    current = os.path.abspath(project)
+    chain: list[Path] = []
+    current = _abs_path(project)
     while True:
         chain.append(current)
-        if os.path.exists(os.path.join(current, ".git")):
+        if (current / ".git").exists():
             break
-        parent = os.path.dirname(current)
+        parent = current.parent
         if parent == current:
             chain = chain[:1]
             break
         current = parent
-    return [os.path.join(d, ".claude", "skills") for d in reversed(chain)]
+    return [str(d / ".claude" / "skills") for d in reversed(chain)]
 
 
 def collect_user_and_project_skills(
@@ -557,24 +587,24 @@ def collect_user_and_project_skills(
     a shared name: personal over project, and a nested project skill whose
     name a skill nearer the root already took listed as `<relative path>:<name>`.
     """
-    user_dir = os.path.join(config_root, "skills")
-    entries = collect_local_skills(user_dir, "user", overrides)
+    user_dir = Path(config_root) / "skills"
+    user_dir_abs = _abs_path(user_dir)
+    entries = collect_local_skills(str(user_dir), "user", overrides)
     taken = {e["qualified_name"] for e in entries}
     user_names = set(taken)
-    root = None
+    root: Path | None = None
     for skills_dir in _project_skill_dirs(project):
-        if os.path.normcase(os.path.abspath(skills_dir)) == os.path.normcase(
-            os.path.abspath(user_dir)
-        ):
+        skills_path = Path(skills_dir)
+        if _abs_path(skills_path) == user_dir_abs:
             continue
-        base = os.path.dirname(os.path.dirname(skills_dir))
+        base = skills_path.parent.parent
         root = root or base
         for entry in collect_local_skills(skills_dir, "project", overrides):
             name = entry["qualified_name"]
             if name in user_names:
                 continue
             if name in taken:
-                prefix = os.path.relpath(base, root).replace(os.sep, "/")
+                prefix = base.relative_to(root).as_posix()
                 name = f"{prefix}:{name}"
                 entry["qualified_name"] = name
                 entry["skill_override"] = overrides.get(name, "on")
@@ -588,14 +618,14 @@ SYNCED_PREFIX = "anthropic-skills:"
 
 def synced_skills_folder(config_root: str, claude_json_path: str) -> str | None:
     try:
-        with open(claude_json_path, encoding="utf-8") as handle:
+        with Path(claude_json_path).open(encoding="utf-8") as handle:
             account = (json.load(handle) or {}).get("oauthAccount") or {}
     except (OSError, ValueError, AttributeError):
         return None
     org, user = account.get("organizationUuid"), account.get("accountUuid")
     if not (isinstance(org, str) and isinstance(user, str) and org and user):
         return None
-    return os.path.join(config_root, "skills", "synced", f"{org}_{user}")
+    return str(Path(config_root) / "skills" / "synced" / f"{org}_{user}")
 
 
 def collect_synced_skills(
@@ -714,8 +744,8 @@ def _install_applies(entry: dict, current_project: str | None) -> bool:
         return True
     if not current_project:
         return False
-    return os.path.normpath(entry.get("projectPath") or "") == os.path.normpath(
-        current_project
+    return _norm_path(Path(entry.get("projectPath") or "")) == _norm_path(
+        Path(current_project)
     )
 
 
@@ -734,7 +764,7 @@ def _catalog_source(marketplace_entry: dict, plugin: str) -> str:
             if isinstance(source, str) and source:
                 return source
             break
-    return os.path.join("plugins", plugin)
+    return str(Path("plugins") / plugin)
 
 
 def resolve_installed(
@@ -823,7 +853,7 @@ def resolve_installed(
         version = winner.get("version", "")
         if from_directory:
             declared = _catalog_source(entry, name)
-            root = os.path.normpath(os.path.join(location, declared))
+            root = str(_norm_path(Path(location) / declared))
             scope, version = "marketplace-directory", ""
 
         resolved.append(
@@ -861,16 +891,16 @@ def collect_installed(
     the settings read would report every plugin off.
     """
 
-    def _load_json(path: str) -> dict:
+    def _load_json(path: Path) -> dict:
         try:
-            with open(path, encoding="utf-8") as handle:
+            with path.open(encoding="utf-8") as handle:
                 blob = json.load(handle)
         except (OSError, ValueError):
             return {}
         return blob if isinstance(blob, dict) else {}
 
     def _load(name: str) -> dict:
-        return _load_json(os.path.join(plugins_dir, name))
+        return _load_json(Path(plugins_dir) / name)
 
     marketplaces = _load("known_marketplaces.json")
     for entry in marketplaces.values():
@@ -878,9 +908,7 @@ def collect_installed(
             continue
         location = entry.get("installLocation")
         if location:
-            catalog = _load_json(
-                os.path.join(location, ".claude-plugin", "marketplace.json")
-            )
+            catalog = _load_json(Path(location) / ".claude-plugin" / "marketplace.json")
             plugins = catalog.get("plugins")
             entry["_catalog"] = plugins if isinstance(plugins, list) else []
 
@@ -899,7 +927,7 @@ def collect_installed(
 
 def collect_native(claude_json_path: str) -> tuple[list[dict], datetime | None]:
     try:
-        with open(claude_json_path, encoding="utf-8") as handle:
+        with Path(claude_json_path).open(encoding="utf-8") as handle:
             blob = json.load(handle)
     except (OSError, ValueError):
         return [], None
@@ -985,7 +1013,7 @@ def parse_listing_capture(lines: list[str]) -> dict:
 def read_listing_capture(path: str) -> dict:
     """Read an operator-supplied transcript; never launches Claude Code."""
     try:
-        with open(path, encoding="utf-8") as handle:
+        with Path(path).open(encoding="utf-8") as handle:
             capture = parse_listing_capture(handle.read().splitlines())
     except OSError as exc:
         capture = {"status": "not-read", "reason": str(exc)}
@@ -997,7 +1025,7 @@ def collect_skill_events(path: str) -> dict[str, tuple[list[dict], datetime | No
     if path == "-":
         return parse_skill_events(sys.stdin.read().splitlines())
     try:
-        with open(path, encoding="utf-8") as handle:
+        with Path(path).open(encoding="utf-8") as handle:
             return parse_skill_events(handle.read().splitlines())
     except OSError:
         return parse_skill_events([])
@@ -1044,7 +1072,7 @@ def report_path(data_root: str, state_key: str, stamp: str) -> str:
 
 
 def append_history(path: str, entry: dict) -> None:
-    with open(path, "a", encoding="utf-8") as handle:
+    with Path(path).open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(entry, sort_keys=True) + "\n")
 
 
@@ -1377,10 +1405,11 @@ def enablement_for(merged: dict, key: str) -> dict:
 
 
 def _read_settings_file(path: str) -> tuple[str, dict | None, str | None]:
-    if not os.path.isfile(path):
+    file_path = Path(path)
+    if not file_path.is_file():
         return "absent", None, None
     try:
-        with open(path, encoding="utf-8") as handle:
+        with file_path.open(encoding="utf-8") as handle:
             blob = json.load(handle)
     except OSError as exc:
         return "unreadable", None, f"cannot read: {exc.strerror or exc}"
@@ -1422,14 +1451,13 @@ def managed_scope_lib_path() -> str:
     checked for the file before it is trusted, because in a skill subprocess it
     has been observed pointing at a different plugin's root.
     """
-    here = os.path.dirname(os.path.abspath(__file__))
-    own_root = os.path.normpath(os.path.join(here, "..", "..", ".."))
+    own_root = _abs_path(__file__).parents[3]
     for root in (os.environ.get("CLAUDE_PLUGIN_ROOT"), own_root):
         if root:
-            candidate = os.path.join(root, "lib", "managed-scope.sh")
-            if os.path.isfile(candidate):
-                return candidate
-    return os.path.join(own_root, "lib", "managed-scope.sh")
+            candidate = Path(root) / "lib" / "managed-scope.sh"
+            if candidate.is_file():
+                return str(candidate)
+    return str(own_root / "lib" / "managed-scope.sh")
 
 
 def enumerate_managed_scope(
@@ -1447,9 +1475,9 @@ def enumerate_managed_scope(
     def _unreadable(reason: str) -> dict:
         return {"status": "unreadable", "lib": lib_path, "reason": reason}
 
-    if not os.path.isfile(lib_path):
+    if not Path(lib_path).is_file():
         return _unreadable("vendored lib/managed-scope.sh is missing")
-    if not os.path.dirname(bash):
+    if os.sep not in bash and (not os.altsep or os.altsep not in bash):
         resolved = shutil.which(bash)
         if resolved is None:
             return _unreadable(f"{bash} is not on PATH")
@@ -1498,14 +1526,12 @@ def settings_layers(project_root: str, config_root: str, managed: dict) -> list[
     drop-in directory is merged base file first and then every non-hidden
     `*.json` in name order, later files winning, which is the documented order.
     """
+    config_dir = Path(config_root)
+    project_dir = Path(project_root)
     layers = [
-        _settings_layer("user", os.path.join(config_root, "settings.json")),
-        _settings_layer(
-            "project", os.path.join(project_root, ".claude", "settings.json")
-        ),
-        _settings_layer(
-            "local", os.path.join(project_root, ".claude", "settings.local.json")
-        ),
+        _settings_layer("user", str(config_dir / "settings.json")),
+        _settings_layer("project", str(project_dir / ".claude" / "settings.json")),
+        _settings_layer("local", str(project_dir / ".claude" / "settings.local.json")),
         _stub_layer("flag", "--settings", "unread", FLAG_SCOPE_NOTE),
     ]
     if managed.get("status") != "read":
@@ -1520,16 +1546,18 @@ def settings_layers(project_root: str, config_root: str, managed: dict) -> list[
         return layers
     layers.append(_settings_layer("policy", managed["base_file"]))
     dropin = managed["dropin_dir"]
-    if os.path.isdir(dropin):
-        names = sorted(
-            n
-            for n in os.listdir(dropin)
-            if n.endswith(".json") and not n.startswith(".")
+    dropin_path = Path(dropin)
+    if dropin_path.is_dir():
+        children = sorted(
+            (
+                child
+                for child in dropin_path.iterdir()
+                if child.name.endswith(".json") and not child.name.startswith(".")
+            ),
+            key=lambda p: p.name,
         )
-        layers.extend(
-            _settings_layer("policy", os.path.join(dropin, name)) for name in names
-        )
-        if not names:
+        layers.extend(_settings_layer("policy", str(child)) for child in children)
+        if not children:
             layers.append(
                 _stub_layer(
                     "policy", dropin, "absent", "drop-in directory holds no *.json"
@@ -3246,7 +3274,7 @@ def _render_inputs(inputs: dict) -> list[str]:
 
 
 def _load_fixture(path: str) -> dict:
-    with open(path, encoding="utf-8") as handle:
+    with Path(path).open(encoding="utf-8") as handle:
         return json.load(handle)
 
 
@@ -3379,7 +3407,7 @@ def main(argv: list[str] | None = None) -> int:
         walked = None
     else:
         clock = _parse_ts(args.now) if args.now else datetime.now(tz=UTC)
-        current_project = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
+        current_project = os.environ.get("CLAUDE_PROJECT_DIR") or str(Path.cwd())
         try:
             lookup = transcript_sources.lookup_report(
                 args.sources_file,
@@ -3399,7 +3427,7 @@ def main(argv: list[str] | None = None) -> int:
             enumerate_managed_scope(managed_scope_lib_path()),
         )
         if args.installed is not None:
-            plugins_dir = args.installed or os.path.expanduser("~/.claude/plugins")
+            plugins_dir = args.installed or str(Path("~/.claude/plugins").expanduser())
             denominator, resolution = collect_installed(
                 plugins_dir, current_project, merge_enabled_plugins(layers)
             )
@@ -3415,16 +3443,16 @@ def main(argv: list[str] | None = None) -> int:
                 config_root, current_project, overrides
             )
             account_json = args.claude_json or (
-                os.path.join(os.environ["CLAUDE_CONFIG_DIR"], ".claude.json")
+                str(Path(os.environ["CLAUDE_CONFIG_DIR"]) / ".claude.json")
                 if os.environ.get("CLAUDE_CONFIG_DIR")
-                else os.path.expanduser("~/.claude.json")
+                else str(Path("~/.claude.json").expanduser())
             )
             denominator += collect_synced_skills(config_root, account_json, overrides)
             walked = Walked(
                 synced=synced_skills_folder(config_root, account_json) is not None
             )
         else:
-            plugins_root = args.plugins_root or os.path.join(os.getcwd(), "plugins")
+            plugins_root = args.plugins_root or str(Path.cwd() / "plugins")
             denominator = collect_fleet(plugins_root)
             if not denominator:
                 print(
@@ -3440,7 +3468,7 @@ def main(argv: list[str] | None = None) -> int:
             )
 
         events, horizons = [], {}
-        native_path = args.claude_json or os.path.expanduser("~/.claude.json")
+        native_path = args.claude_json or str(Path("~/.claude.json").expanduser())
         native_events, native_horizon = collect_native(native_path)
         if native_horizon:
             events += native_events
@@ -3509,11 +3537,12 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 2
         try:
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "w", encoding="utf-8") as handle:
+            out_path = Path(path)
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            with out_path.open("w", encoding="utf-8") as handle:
                 json.dump(model, handle, indent=2)
             append_history(
-                os.path.join(os.path.dirname(path), "history.jsonl"),
+                str(out_path.parent / "history.jsonl"),
                 {
                     "stamp": stamp,
                     "tier": model["tier"],

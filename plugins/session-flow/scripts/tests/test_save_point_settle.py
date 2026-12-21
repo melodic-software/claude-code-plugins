@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -38,8 +39,15 @@ REPO = SCRIPTS.parents[2]
 
 def base_validator(tmp_path: Path) -> Path:
     """save_point.py and the modules it imports, as they were at BASE."""
-    present = subprocess.run(
-        ["git", "-C", str(REPO), "cat-file", "-e", f"{BASE}^{{commit}}"],
+    present = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        [
+            shutil.which("git") or "git",
+            "-C",
+            str(REPO),
+            "cat-file",
+            "-e",
+            f"{BASE}^{{commit}}",
+        ],
         capture_output=True,
     )
     if present.returncode != 0:
@@ -47,9 +55,9 @@ def base_validator(tmp_path: Path) -> Path:
     dst = tmp_path / "base-scripts"
     dst.mkdir()
     for name in ("save_point.py", "io_streams.py", "plugin_paths.py"):
-        shown = subprocess.run(
+        shown = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
             [
-                "git",
+                shutil.which("git") or "git",
                 "-C",
                 str(REPO),
                 "show",
@@ -102,7 +110,7 @@ def hop2_past_a_failed_predecessor(tmp_path: Path, multi_line: bool = False) -> 
 
 def test_a_hop_carried_past_a_failed_predecessor_passes_the_base_validator(tmp_path):
     hop2 = hop2_past_a_failed_predecessor(tmp_path)
-    old = subprocess.run(
+    old = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
         [sys.executable, str(base_validator(tmp_path)), "validate", str(hop2)],
         capture_output=True,
         timeout=30,
@@ -146,7 +154,7 @@ def test_the_carried_marks_stay_settled_one_hop_later_on_both_validators(tmp_pat
     )
     head = run("validate", str(hop3))
     assert head.returncode == 0, out(head)
-    old = subprocess.run(
+    old = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
         [sys.executable, str(base_validator(tmp_path)), "validate", str(hop3)],
         capture_output=True,
         timeout=30,
@@ -162,7 +170,7 @@ def test_a_multi_line_carried_entry_passes_head_and_the_base_validator(tmp_path)
     )
     head = run("validate", str(hop2))
     assert head.returncode == 0, out(head)
-    old = subprocess.run(
+    old = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
         [sys.executable, str(base_validator(tmp_path)), "validate", str(hop2)],
         capture_output=True,
         timeout=30,

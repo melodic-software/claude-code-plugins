@@ -85,8 +85,11 @@ class CaptureError(RuntimeError):
     pass
 
 
-class ChromiumMissing(CaptureError):
+class ChromiumMissingError(CaptureError):
     pass
+
+
+ChromiumMissing = ChromiumMissingError
 
 
 async def _load(browser, html, width, height, scale):
@@ -198,7 +201,9 @@ def _run(work):
 
 def install(timeout):
     """Download Playwright's Chromium headless shell for this Python."""
-    subprocess.run([sys.executable, *INSTALL_ARGS], check=True, timeout=timeout)
+    subprocess.run(  # noqa: S603  # fixed playwright install arguments
+        [sys.executable, *INSTALL_ARGS], check=True, timeout=timeout
+    )
 
 
 def capture_checked(pages: Any, viewport: Viewport, concurrency: int = 4) -> Any:

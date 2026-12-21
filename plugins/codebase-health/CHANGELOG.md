@@ -3,6 +3,16 @@
 All notable changes to the `codebase-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.23] - 2026-12-20
+
+### Changed
+
+- Synced shared `lib/` helpers (`prerequisites.mjs`, `html-escape.mjs`, `view-builder.mjs`, `git-hooks/install.mjs`) with Windows `.bat`/`.cmd` invocation hardening, atomic skip-notice marker writes, linear HTML markup validation, and escaped git-hook job regexes.
+
+### Fixed
+
+- `audit`: carry the `rendered-views` no-read rule into Phase 0 (context gathering) so runs do not read, `cat`, or list `rendered-views` convention files before reaching Phase 3's resolver.
+
 ## [2.0.22] - 2026-12-20
 
 ### Changed

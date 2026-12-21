@@ -27,7 +27,7 @@ def run_cli(
     path = SCRIPTS / script if (SCRIPTS / script).is_file() else PLUGIN_SCRIPTS / script
     if script == "collect.py" and args[:1] in (("collect",), ("migrate",)):
         args = (args[0], *LOCK, *args[1:])
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
         [sys.executable, str(path), *args],
         capture_output=True,
         text=True,

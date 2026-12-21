@@ -33,7 +33,7 @@ STILL = {".png", ".jpg", ".jpeg", ".webp"}
 UPSCALE = "scale=iw*2:ih*2:flags=lanczos,format=gray"
 BOX_DRAWING = re.compile("[─-╿]")
 LINE_WRAP = re.compile(r"\s*\n\s*")
-SECRET_KEY = r"(?:token|secret|password|apikey|api_key)\w*[\"']?"
+SECRET_KEY = r"(?:token|secret|password|apikey|api_key)\w*[\"']?"  # noqa: S105 -- regex pattern, not a secret
 SECRET_STRICT = re.compile(SECRET_KEY + r"[=:][\"']?[^\s*•]{8,}", re.I)
 SECRET_LOOSE = re.compile(
     SECRET_KEY + r"[ \t]*[=:][ \t]*[\"']?(?=[^\s*•]*\d)[^\s*•]{8,}", re.I
@@ -90,7 +90,7 @@ def tool(name: str) -> str:
 def run(command: list[str], what: str) -> str:
     name = Path(command[0]).name
     try:
-        done = subprocess.run(
+        done = subprocess.run(  # noqa: S603 -- invokes resolved ffmpeg/tesseract binary with fixed argv
             command,
             capture_output=True,
             encoding="utf-8",
@@ -110,8 +110,19 @@ def frames(ffmpeg: str, capture: Path, into: Path, hi: int) -> list[Path]:
     pattern = str(into / "frame-%06d.png")
     filters = f"mpdecimate=hi={hi}"
     run(
-        [ffmpeg, "-v", "error", "-y", "-i", str(capture), "-vf", filters]
-        + ["-fps_mode", "vfr", pattern],
+        [
+            ffmpeg,
+            "-v",
+            "error",
+            "-y",
+            "-i",
+            str(capture),
+            "-vf",
+            filters,
+            "-fps_mode",
+            "vfr",
+            pattern,
+        ],
         capture.name,
     )
     return sorted(into.glob("frame-*.png"))
@@ -124,8 +135,21 @@ def read_text(
     for name, chain in (("plain", UPSCALE), ("inverted", f"{UPSCALE},negate")):
         variant = into / f"{image.stem}-{name}.png"
         run(
-            [ffmpeg, "-v", "error", "-y", "-i", str(image), "-vf", chain]
-            + ["-frames:v", "1", "-update", "1", str(variant)],
+            [
+                ffmpeg,
+                "-v",
+                "error",
+                "-y",
+                "-i",
+                str(image),
+                "-vf",
+                chain,
+                "-frames:v",
+                "1",
+                "-update",
+                "1",
+                str(variant),
+            ],
             what,
         )
         texts.append(run([tesseract, str(variant), "stdout", "--psm", "11"], what))

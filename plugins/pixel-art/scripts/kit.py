@@ -10,6 +10,7 @@ for props. It is a library, not a fixed character.
 
 import json
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 PRESETS = {
@@ -363,6 +364,6 @@ class Walker:
 
 
 def dump(spec, path):
-    with open(path, "w", encoding="utf-8") as fh:
+    with Path(path).open("w", encoding="utf-8") as fh:
         json.dump(spec, fh)
     return path

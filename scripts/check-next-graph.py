@@ -234,90 +234,76 @@ def declared(
     return any((a == ANY or a in source) and b in target for a, b in edges)
 
 
-def check(root: Path) -> list[str]:
-    stage_map = read_map(root)
+def _check_stage_entries(rel: str, section: str, stage_map: StageMap) -> list[str]:
     findings: list[str] = []
-
-    names = steps_names(root)
-    if names is not None and names != stage_map.titles:
-        findings.append(
-            f"map-drift: {STAGE_MAP} names the stages {stage_map.titles}, but {STEPS} numbers {names}"
+    for match in STAGE_TARGET.finditer(section):
+        word, target = match.group(1).lower(), match.group(2)
+        sid = stage_map.names.get(word) or stage_map.names.get(
+            stage_map.aliases.get(word, "")
         )
-
-    stages: dict[str, str | None] = {}
-    inbound: dict[str, int] = {}
-    for skill_md in sorted((root / "plugins").glob("*/skills/*/SKILL.md")):
-        name = f"{skill_md.parts[-4]}:{skill_md.parts[-2]}"
-        stages[name] = frontmatter_stage(skill_md.read_text(encoding="utf-8"))
-
-    for skill_md in sorted((root / "plugins").glob("*/skills/*/SKILL.md")):
-        text = skill_md.read_text(encoding="utf-8")
-        rel = skill_md.relative_to(root).as_posix()
-        name = f"{skill_md.parts[-4]}:{skill_md.parts[-2]}"
-        stage = stages[name]
-        section = next_section(text) or ""
-        targets = [f"{m.group(1)}:{m.group(2)}" for m in TOKEN.finditer(section)]
-
-        for target in dict.fromkeys(targets):
-            if target not in stages:
-                findings.append(
-                    f"unresolved: {rel} '## Next' names /{target}, which no skill provides"
-                )
-            elif target != name:
-                inbound[target] = inbound.get(target, 0) + 1
-
-        for match in STAGE_TARGET.finditer(section):
-            word, target = match.group(1).lower(), match.group(2)
-            sid = stage_map.names.get(word) or stage_map.names.get(
-                stage_map.aliases.get(word, "")
-            )
-            entry = stage_map.entries.get(sid or "")
-            if entry is None:
-                findings.append(
-                    f"stage-entry: {rel} '## Next' routes to 'the {match.group(1)} stage', "
-                    f"which {STAGE_MAP} gives no entry skill"
-                )
-            elif target != entry:
-                findings.append(
-                    f"stage-entry: {rel} '## Next' names /{target} for the {sid} stage, "
-                    f"whose entry skill is /{entry} (run --fix)"
-                )
-
-        if stage is None:
-            continue
-        if not stage_map.known(stage):
+        entry = stage_map.entries.get(sid or "")
+        if entry is None:
             findings.append(
-                f"unstaged: /{name} has workflow-stage '{stage}', which {STAGE_MAP} holds as "
-                f"neither a stage, an alias nor an off-ladder value"
+                f"stage-entry: {rel} '## Next' routes to 'the {match.group(1)} stage', "
+                f"which {STAGE_MAP} gives no entry skill"
             )
-            continue
-        here = stage_map.index(stage)
-        if here is None:
-            continue
-        for target in dict.fromkeys(targets):
-            there = stage_map.index(stages.get(target))
-            if there is None or target == name:
-                continue
-            source = (name, stage_map.ladder[here])
-            sink = (target, stage_map.ladder[there])
-            if there < here:
-                if not declared(stage_map.loop_backs, source, sink):
-                    findings.append(
-                        f"loop-back: /{name} ({source[1]}) routes back to /{target} ({sink[1]}), "
-                        f"and {STAGE_MAP} declares no loop-back for it"
-                    )
-                continue
-            skipped = [
-                s
-                for s in stage_map.ladder[here + 1 : there]
-                if s not in stage_map.flagged
-            ]
-            if skipped and not declared(stage_map.skips, source, sink):
-                findings.append(
-                    f"stage-skip: /{name} ({source[1]}) routes to /{target} ({sink[1]}), "
-                    f"skipping the {', '.join(skipped)} stage the ladder never skips"
-                )
+        elif target != entry:
+            findings.append(
+                f"stage-entry: {rel} '## Next' names /{target} for the {sid} stage, "
+                f"whose entry skill is /{entry} (run --fix)"
+            )
+    return findings
 
+
+def _check_stage_transitions(
+    name: str,
+    stage: str | None,
+    targets: list[str],
+    stages: dict[str, str | None],
+    stage_map: StageMap,
+) -> list[str]:
+    if stage is None:
+        return []
+    if not stage_map.known(stage):
+        return [
+            f"unstaged: /{name} has workflow-stage '{stage}', which {STAGE_MAP} holds as "
+            f"neither a stage, an alias nor an off-ladder value"
+        ]
+    here = stage_map.index(stage)
+    if here is None:
+        return []
+    findings: list[str] = []
+    for target in dict.fromkeys(targets):
+        there = stage_map.index(stages.get(target))
+        if there is None or target == name:
+            continue
+        source = (name, stage_map.ladder[here])
+        sink = (target, stage_map.ladder[there])
+        if there < here:
+            if not declared(stage_map.loop_backs, source, sink):
+                findings.append(
+                    f"loop-back: /{name} ({source[1]}) routes back to /{target} ({sink[1]}), "
+                    f"and {STAGE_MAP} declares no loop-back for it"
+                )
+            continue
+        skipped = [
+            s for s in stage_map.ladder[here + 1 : there] if s not in stage_map.flagged
+        ]
+        if skipped and not declared(stage_map.skips, source, sink):
+            findings.append(
+                f"stage-skip: /{name} ({source[1]}) routes to /{target} ({sink[1]}), "
+                f"skipping the {', '.join(skipped)} stage the ladder never skips"
+            )
+    return findings
+
+
+def _check_map_entries(
+    root: Path,
+    stage_map: StageMap,
+    stages: dict[str, str | None],
+    inbound: dict[str, int],
+) -> list[str]:
+    findings: list[str] = []
     for sid, entry in stage_map.entries.items():
         if entry not in stages:
             findings.append(
@@ -341,6 +327,46 @@ def check(root: Path) -> list[str]:
                 f"orphan: no skill's '## Next' names /{entry}, and {STAGE_MAP} gives the {sid} "
                 f"stage no inbound reason"
             )
+    return findings
+
+
+def check(root: Path) -> list[str]:
+    stage_map = read_map(root)
+    findings: list[str] = []
+
+    names = steps_names(root)
+    if names is not None and names != stage_map.titles:
+        findings.append(
+            f"map-drift: {STAGE_MAP} names the stages {stage_map.titles}, but {STEPS} numbers {names}"
+        )
+
+    stages: dict[str, str | None] = {}
+    inbound: dict[str, int] = {}
+    for skill_md in sorted((root / "plugins").glob("*/skills/*/SKILL.md")):
+        name = f"{skill_md.parts[-4]}:{skill_md.parts[-2]}"
+        stages[name] = frontmatter_stage(skill_md.read_text(encoding="utf-8"))
+
+    for skill_md in sorted((root / "plugins").glob("*/skills/*/SKILL.md")):
+        text = skill_md.read_text(encoding="utf-8")
+        rel = skill_md.relative_to(root).as_posix()
+        name = f"{skill_md.parts[-4]}:{skill_md.parts[-2]}"
+        section = next_section(text) or ""
+        targets = [f"{m.group(1)}:{m.group(2)}" for m in TOKEN.finditer(section)]
+
+        for target in dict.fromkeys(targets):
+            if target not in stages:
+                findings.append(
+                    f"unresolved: {rel} '## Next' names /{target}, which no skill provides"
+                )
+            elif target != name:
+                inbound[target] = inbound.get(target, 0) + 1
+
+        findings.extend(_check_stage_entries(rel, section, stage_map))
+        findings.extend(
+            _check_stage_transitions(name, stages[name], targets, stages, stage_map)
+        )
+
+    findings.extend(_check_map_entries(root, stage_map, stages, inbound))
 
     for key, edges in (
         ("loop-backs", stage_map.loop_backs),

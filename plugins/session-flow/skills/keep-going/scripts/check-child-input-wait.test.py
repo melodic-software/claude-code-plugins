@@ -4,6 +4,7 @@ import json
 import os
 import platform
 import pty
+import shutil
 import subprocess
 import sys
 import time
@@ -19,7 +20,7 @@ spec.loader.exec_module(mod)
 
 
 def run_checker(pid):
-    proc = subprocess.run(
+    proc = subprocess.run(  # noqa: S603 -- test runs trusted local checker script
         [sys.executable, str(SCRIPT), str(pid)], capture_output=True, text=True
     )
     return proc.returncode, proc.stdout, proc.stderr
@@ -27,7 +28,7 @@ def run_checker(pid):
 
 def _proc_syscall_readable():
     try:
-        with open("/proc/self/syscall", encoding="utf-8") as fh:
+        with Path("/proc/self/syscall").open(encoding="utf-8") as fh:
             return fh.read().split()[:1] not in ([], ["running"])
     except OSError:
         return False
@@ -54,8 +55,11 @@ class LinuxTreeTests(unittest.TestCase):
             raise unittest.SkipTest("this host hides /proc/<pid>/syscall")
 
     def spawn(self, script):
-        return subprocess.Popen(
-            ["bash", "-c", script],
+        bash = shutil.which("bash")
+        if bash is None:
+            self.fail("bash not found on PATH")
+        return subprocess.Popen(  # noqa: S603 -- test spawns controlled bash child
+            [bash, "-c", script],
             stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -83,7 +87,7 @@ class LinuxTreeTests(unittest.TestCase):
             root.wait()
 
     def wchan_only_verdict(self, root, needle):
-        real_open = open
+        real_open = Path.open
 
         def no_syscall(path, *a, **k):
             if str(path).endswith("/syscall"):
@@ -96,10 +100,10 @@ class LinuxTreeTests(unittest.TestCase):
             table = mod._linux_table()
             for pid, depth in mod.descendants(table, root.pid):
                 if depth > 0 and needle in table[pid][1]:
-                    with real_open(f"/proc/{pid}/stat") as fh:
+                    with Path(f"/proc/{pid}/stat").open(encoding="utf-8") as fh:
                         sleeping = fh.read().rsplit(")", 1)[1].split()[0] == "S"
                     if sleeping:
-                        with mock.patch("builtins.open", no_syscall):
+                        with mock.patch.object(Path, "open", no_syscall):
                             verdict = mod._linux_verdict(pid)
             if verdict is not None:
                 break
@@ -116,8 +120,11 @@ class LinuxTreeTests(unittest.TestCase):
 
     def test_wchan_fallback_on_a_tty_read_is_not_no(self):
         primary, secondary = pty.openpty()
-        root = subprocess.Popen(
-            ["bash", "-c", "bash -c 'read x'; true"],
+        bash = shutil.which("bash")
+        if bash is None:
+            self.fail("bash not found on PATH")
+        root = subprocess.Popen(  # noqa: S603 -- test spawns controlled bash child on pty
+            [bash, "-c", "bash -c 'read x'; true"],
             stdin=secondary,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -147,7 +154,7 @@ class LinuxTreeTests(unittest.TestCase):
                 )
                 time.sleep(0.2)
             self.assertIsNotNone(child)
-            probe = subprocess.run(
+            probe = subprocess.run(  # noqa: S603 -- test probes /proc/<child>/syscall readability
                 [sys.executable, "-c", f"open('/proc/{child}/syscall').read()"],
                 capture_output=True,
             )
@@ -171,21 +178,23 @@ class LinuxTreeTests(unittest.TestCase):
         try:
             self.assertEqual(self.verdict_of(root, "sleep 30", "no"), "no")
         finally:
-            subprocess.run(["pkill", "-P", str(root.pid)])
+            pkill = shutil.which("pkill")
+            if pkill:
+                subprocess.run([pkill, "-P", str(root.pid)])  # noqa: S603 -- test cleans up child process
             root.kill()
             root.wait()
 
 
 class VerdictTests(unittest.TestCase):
     def wchan_verdict(self, wchan):
-        def fake_open(path, *a, **k):
+        def fake_open(path, *_a, **_k):
             if str(path).endswith("/stat"):
                 return mock.mock_open(read_data=b"1 (x) S 0 0")()
             if str(path).endswith("/wchan"):
                 return mock.mock_open(read_data=wchan)()
             raise PermissionError
 
-        with mock.patch("builtins.open", fake_open):
+        with mock.patch.object(Path, "open", fake_open):
             return mod._linux_verdict(1)
 
     def test_wchan_tty_read_is_flagged(self):
@@ -200,7 +209,7 @@ class VerdictTests(unittest.TestCase):
                 self.assertEqual(self.wchan_verdict(wchan), "unknown")
 
     def test_linux_table_survives_exit_between_reads(self):
-        def fake_open(path, *a, **k):
+        def fake_open(path, *_a, **_k):
             if str(path).endswith("/stat"):
                 return mock.mock_open(read_data=b"4242 (x) Z 1 0")()
             if str(path).endswith("/cmdline"):
@@ -208,26 +217,23 @@ class VerdictTests(unittest.TestCase):
             raise FileNotFoundError
 
         with (
-            mock.patch("os.listdir", return_value=["4242"]),
-            mock.patch("builtins.open", fake_open),
+            mock.patch.object(Path, "iterdir", return_value=[Path("/proc/4242")]),
+            mock.patch.object(Path, "open", fake_open),
         ):
             self.assertEqual(mod._linux_table(), {})
 
     def test_uninspectable_process_is_unknown(self):
-        with mock.patch("builtins.open", side_effect=PermissionError):
+        with mock.patch.object(Path, "open", side_effect=PermissionError):
             self.assertEqual(mod._linux_verdict(1), "unknown")
 
     def test_unreadable_syscall_and_wchan_is_unknown(self):
-        real_open = open
-
-        def fake_open(path, *a, **k):
+        def fake_open(path, *_a, **_k):
             if str(path).endswith("/stat"):
                 return mock.mock_open(read_data=b"1 (x) S 0 0")()
             raise PermissionError
 
-        with mock.patch("builtins.open", fake_open):
+        with mock.patch.object(Path, "open", fake_open):
             self.assertEqual(mod._linux_verdict(1), "unknown")
-        del real_open
 
     def test_descendants_walks_tree(self):
         table = {1: (0, "a"), 2: (1, "b"), 3: (2, "c"), 4: (9, "d")}

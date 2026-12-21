@@ -5,6 +5,7 @@
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,7 +13,7 @@ import unittest
 from pathlib import Path
 from textwrap import dedent
 from types import ModuleType, SimpleNamespace
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any
 
 SCRIPT = Path(__file__).resolve().parent / "select-cases.py"
 
@@ -23,9 +24,10 @@ os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 
 def git(repo: Path, *args: str) -> None:
-    subprocess.run(
+    git_exe = shutil.which("git") or "git"
+    subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
         [
-            "git",
+            git_exe,
             "-C",
             str(repo),
             "-c",
@@ -83,7 +85,7 @@ Confirm before writing the Brief.
 With `--fast`, skip the closing probe.
 """
 
-CASES: Dict[str, Optional[str]] = {
+CASES: dict[str, str | None] = {
     "c-plain": None,
     "c-ask": "skills/demo/SKILL.md#Step 1. Ask\n",
     "c-answer": "skills/demo/SKILL.md#Step 2. Answer\n",
@@ -114,13 +116,13 @@ class SelectCasesCoversTest(unittest.TestCase):
         for name, covers in CASES.items():
             write(
                 self.repo,
-                "plugins/p/evals/%s/case.yaml" % name,
-                'schema_version: "1.1"\nname: %s\n'
+                f"plugins/p/evals/{name}/case.yaml",
+                f'schema_version: "1.1"\nname: {name}\n'
                 "execution:\n  prompt: '/p:demo go'\n"
-                "graders:\n  - name: done\n    type: regex\n    pattern: done\n" % name,
+                "graders:\n  - name: done\n    type: regex\n    pattern: done\n",
             )
             if covers is not None:
-                write(self.repo, "plugins/p/evals/%s/covers.txt" % name, covers)
+                write(self.repo, f"plugins/p/evals/{name}/covers.txt", covers)
         commit_all(self.repo, "base")
         git(self.repo, "branch", "base")
 
@@ -134,8 +136,8 @@ class SelectCasesCoversTest(unittest.TestCase):
         path.write_text(text.replace(old, new), encoding="utf-8")
         commit_all(self.repo, "edit")
 
-    def selection(self) -> Tuple[Set[str], Set[str]]:
-        done = subprocess.run(
+    def selection(self) -> tuple[set[str], set[str]]:
+        done = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(SCRIPT), "base", "--repo", str(self.repo), "--json"],
             capture_output=True,
             text=True,
@@ -143,8 +145,8 @@ class SelectCasesCoversTest(unittest.TestCase):
         )
         self.assertEqual(0, done.returncode, done.stderr)
         block = json.loads(done.stdout)["plugins/p"]
-        cases: Set[str] = set(block["cases"])
-        no_run: Set[str] = set(block["affected-no-run"])
+        cases: set[str] = set(block["cases"])
+        no_run: set[str] = set(block["affected-no-run"])
         return cases, no_run
 
     def test_a_cut_runs_only_cases_covering_its_section(self) -> None:
@@ -227,10 +229,10 @@ class SelectCasesCoversTest(unittest.TestCase):
         self.assertIn("c-ask", run)
 
     def narrow_unlisted_cases(self, *more: str) -> None:
-        for name in ("c-plain", "c-other") + more:
+        for name in ("c-plain", "c-other", *more):
             write(
                 self.repo,
-                "plugins/p/evals/%s/covers.txt" % name,
+                f"plugins/p/evals/{name}/covers.txt",
                 "skills/demo/SKILL.md#Step 1. Ask\n"
                 if more
                 else "skills/demo/SKILL.md#Step 2. Answer\n",
@@ -238,15 +240,15 @@ class SelectCasesCoversTest(unittest.TestCase):
         commit_all(self.repo, "annotate")
         git(self.repo, "branch", "-f", "base")
 
-    def block(self) -> Dict[str, List[str]]:
-        done = subprocess.run(
+    def block(self) -> dict[str, list[str]]:
+        done = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(SCRIPT), "base", "--repo", str(self.repo), "--json"],
             capture_output=True,
             text=True,
             check=False,
         )
         self.assertEqual(0, done.returncode, done.stderr)
-        block: Dict[str, List[str]] = json.loads(done.stdout)["plugins/p"]
+        block: dict[str, list[str]] = json.loads(done.stdout)["plugins/p"]
         return block
 
     def test_a_cut_no_case_covers_is_reported(self) -> None:
@@ -321,7 +323,7 @@ class SelectCasesCoversTest(unittest.TestCase):
             "With `--fast`, skip the closing probe.",
             "With `--fast`, skip it.",
         )
-        done = subprocess.run(
+        done = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(SCRIPT), "base", "--repo", str(self.repo), "--json"],
             capture_output=True,
             text=True,

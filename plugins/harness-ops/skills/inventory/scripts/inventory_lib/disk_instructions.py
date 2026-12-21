@@ -6,6 +6,7 @@ import hashlib
 import os
 import platform
 import re
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -42,9 +43,12 @@ def managed_policy_dir() -> Path | None:
 
 def git_toplevel(path: Path) -> Path:
     """Return the git repository root for `path`, or `path` outside git."""
+    git_exe = shutil.which("git")
+    if not git_exe:
+        return path
     try:
-        out = subprocess.run(
-            ["git", "-C", str(path), "rev-parse", "--show-toplevel"],
+        out = subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
+            [git_exe, "-C", str(path), "rev-parse", "--show-toplevel"],
             capture_output=True,
             text=True,
             check=True,
@@ -54,16 +58,26 @@ def git_toplevel(path: Path) -> Path:
     return Path(out) if out else path
 
 
+def _decode_utf8(raw: bytes) -> str | None:
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
 def _repo_instruction_paths(root: Path) -> list[str]:
     """Return repo-relative instruction file paths, skipping ignored trees."""
-    git = ["git", "-C", str(root), "ls-files", "-z", "--exclude-standard"]
+    git_exe = shutil.which("git")
+    git = [git_exe or "git", "-C", str(root), "ls-files", "-z", "--exclude-standard"]
     try:
-        out = subprocess.run(
+        if not git_exe:
+            raise OSError("git not found")
+        out = subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
             [*git, "--cached", "--others", "--", *_INSTRUCTION_GLOBS],
             capture_output=True,
             check=True,
         ).stdout
-        out += subprocess.run(
+        out += subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
             [*git, "--others", "--ignored", "--", ":(glob)**/CLAUDE.local.md"],
             capture_output=True,
             check=True,
@@ -74,12 +88,7 @@ def _repo_instruction_paths(root: Path) -> list[str]:
         if rules.is_dir():
             found.extend(p.relative_to(root).as_posix() for p in rules.rglob("*.md"))
         return sorted(p for p in found if (root / p).is_file())
-    paths: set[str] = set()
-    for raw in out.split(b"\0"):
-        try:
-            paths.add(raw.decode("utf-8"))
-        except UnicodeDecodeError:
-            continue
+    paths = {decoded for raw in out.split(b"\0") if (decoded := _decode_utf8(raw))}
     paths.discard("")
     return sorted(paths)
 

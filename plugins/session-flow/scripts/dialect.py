@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """American spelling for the prose a session-flow tool writes on the model's behalf.
 
 `americanize(text, cwd)` runs `typos --locale en-us` over the text and applies each finding
@@ -24,7 +23,7 @@ FENCE_RE = re.compile(r"^\s*(```|~~~)")
 BLOCKQUOTE_RE = re.compile(r"^\s*>")
 DIRECTIVE_RE = re.compile("spellchecker:", re.IGNORECASE)
 QUOTED_RE = re.compile(
-    r"(?P<ticks>`+)[^\n]*?(?P=ticks)|\"[^\"\n]*\"|“[^”\n]*”|(?<!\w)'[^'\n]*'(?!\w)|‘[^’\n]*’|[^\s\"“”`]*[/\\][^\s\"“”`]*|\S+\.\w{1,6}\b"
+    r"(?P<ticks>`+)[^\n]*?(?P=ticks)|\"[^\"\n]*\"|“[^”\n]*”|(?<!\w)'[^'\n]*'(?!\w)|\u2018[^\u2019\n]*\u2019|[^\s\"“”`]*[/\\][^\s\"“”`]*|\S+\.\w{1,6}\b"
     r"|\w*_\w*|\w*[a-z][A-Z]\w*|(?<!\S)-\S+"
 )
 
@@ -55,7 +54,7 @@ def _findings(masked: str, cwd: Path | None) -> list[dict]:
     if typos is None:
         return []
     try:
-        result = subprocess.run(
+        result = subprocess.run(  # noqa: S603 -- resolved typos binary with fixed flags
             [typos, "--locale", "en-us", "--format", "json", "-"],
             input=masked.encode("utf-8"),
             capture_output=True,

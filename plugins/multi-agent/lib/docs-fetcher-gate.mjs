@@ -11,24 +11,29 @@ import { pathToFileURL } from 'node:url'
 
 const require = createRequire(import.meta.url)
 
+const isNumericLabel = l => /^(0x[0-9a-f]*|\d+)$/.test(l)
+
+function isPublicDomainHost(host, labels) {
+  if (isNumericLabel(labels[labels.length - 1])) return false
+  if (/(^|\.)(nip\.io|sslip\.io|xip\.io|traefik\.me|localtest\.me|lvh\.me|vcap\.me|1u\.ms|rbndr\.us)$/.test(host)) return false
+  if (/(^|[.-])\d{1,3}[.-]\d{1,3}[.-]\d{1,3}[.-]\d{1,3}([.-]|$)/.test(host)) return false
+  return !labels.slice(0, -1).some(l => /^(0x)?[0-9a-f]{8}$/.test(l) && /\d/.test(l))
+}
+
+function isPublicIpv4(labels) {
+  if (labels.length !== 4 || !labels.every(l => /^(0|[1-9]\d{0,2})$/.test(l) && Number(l) <= 255)) return false
+  const [a, b] = labels.map(Number)
+  return !(a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127))
+}
+
 export function isPublicHost(host) {
   host = String(host).toLowerCase().replace(/\.$/, '')
   if (!/^[a-z0-9.-]+$/.test(host)) return false
   const labels = host.split('.')
   if (labels.length < 2 || labels.some(l => !l)) return false
   if (/(^|\.)(localhost|local|internal|localdomain|home|lan)$/.test(host)) return false
-  const numeric = l => /^(0x[0-9a-f]*|\d+)$/.test(l)
-  if (!labels.every(numeric)) {
-    if (numeric(labels[labels.length - 1])) return false
-    if (/(^|\.)(nip\.io|sslip\.io|xip\.io|traefik\.me|localtest\.me|lvh\.me|vcap\.me|1u\.ms|rbndr\.us)$/.test(host)) return false
-    if (/(^|[.-])\d{1,3}[.-]\d{1,3}[.-]\d{1,3}[.-]\d{1,3}([.-]|$)/.test(host)) return false
-    if (labels.slice(0, -1).some(l => /^(0x)?[0-9a-f]{8}$/.test(l) && /\d/.test(l))) return false
-    return true
-  }
-  if (labels.length !== 4 || !labels.every(l => /^(0|[1-9]\d{0,2})$/.test(l) && Number(l) <= 255)) return false
-  const [a, b] = labels.map(Number)
-  return !(a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127))
+  return labels.every(isNumericLabel) ? isPublicIpv4(labels) : isPublicDomainHost(host, labels)
 }
 
 // Claude Code substitutes plugin paths with forward slashes on Windows too:
@@ -36,57 +41,59 @@ export function isPublicHost(host) {
 const COMMAND = /^bash +"([^"$`\\\x00-\x1f\x7f]+)" +(--render +)?('[^'"\\\x00-\x20\x7f]+'|[A-Za-z0-9._~:/%=+#-]+)((?: +[1-9][0-9]{0,5}){0,20}) *$/
 
 const fold = s => (process.platform === 'win32' ? s.toLowerCase() : s)
-const scriptOf = root => fold(String(root).replace(/\\/g, '/').replace(/\/+$/, '') + '/scripts/docs-raw.sh')
+const scriptOf = root => fold(`${String(root).replace(/\\/g, '/').replace(/\/+$/, '')}/scripts/docs-raw.sh`)
 
 export const MAX_STDIN = 1 << 20
 
 export const RENDER_AGENTS = new Set(['multi-agent:registry-fetcher'])
 
-export function decide(payload, { agentType, root, hosts = [] } = {}) {
-  const agent = String((payload && payload.agent_type) || '')
-  if (!agentType || agent !== agentType) return null
-  const usage = agentType + ' may only run: bash "' + (root || '$CLAUDE_PLUGIN_ROOT') + '/scripts/docs-raw.sh" ' + (RENDER_AGENTS.has(agentType) ? '[--render] ' : '') + '\'<https URL>\' [<section id>...]'
-  if (payload.tool_name !== 'Bash') return usage
-  if (!root) return 'docs-fetcher denied: the hook received no plugin root. ' + usage
-  const m = COMMAND.exec(String((payload.tool_input && payload.tool_input.command) || ''))
-  if (!m) return 'docs-fetcher denied: not the one allowed command shape. ' + usage
-  if (fold(m[1]) !== scriptOf(root)) return 'docs-fetcher denied: not this plugin\'s docs-raw.sh. ' + usage
-  if (m[2] && !RENDER_AGENTS.has(agentType)) return 'docs-fetcher denied: only the registry fetcher may pass --render. ' + usage
+function denyFetchUrl(rawUrl, hosts) {
   let url
   try {
-    url = new URL(m[3].replace(/^'|'$/g, ''))
+    url = new URL(rawUrl.replace(/^'|'$/g, ''))
   } catch {
     return 'docs-fetcher denied: the URL does not parse'
   }
   if (url.protocol !== 'https:') return 'docs-fetcher denied: not an https URL'
   if (url.username || url.password) return 'docs-fetcher denied: the URL carries userinfo'
-  if (!isPublicHost(url.hostname)) return 'docs-fetcher denied: ' + url.hostname + ' is not a public host'
-  if (hosts.length) {
-    if (url.search) return 'docs-fetcher denied: the URL carries a query string'
-    if (!hosts.includes(url.hostname.toLowerCase())) return 'docs-fetcher denied: ' + url.hostname + ' is not one of ' + hosts.join(', ')
-  }
-  return null
+  if (!isPublicHost(url.hostname)) return `docs-fetcher denied: ${url.hostname} is not a public host`
+  if (!hosts.length) return null
+  if (url.search) return 'docs-fetcher denied: the URL carries a query string'
+  return hosts.includes(url.hostname.toLowerCase()) ? null : `docs-fetcher denied: ${url.hostname} is not one of ${hosts.join(', ')}`
+}
+
+export function decide(payload, { agentType, root, hosts = [] } = {}) {
+  const agent = String((payload && payload.agent_type) || '')
+  if (!agentType || agent !== agentType) return null
+  const usage = `${agentType} may only run: bash "${root || '$CLAUDE_PLUGIN_ROOT'}/scripts/docs-raw.sh" ${RENDER_AGENTS.has(agentType) ? '[--render] ' : ''}'<https URL>' [<section id>...]`
+  if (payload.tool_name !== 'Bash') return usage
+  if (!root) return `docs-fetcher denied: the hook received no plugin root. ${usage}`
+  const m = COMMAND.exec(String((payload.tool_input && payload.tool_input.command) || ''))
+  if (!m) return `docs-fetcher denied: not the one allowed command shape. ${usage}`
+  if (fold(m[1]) !== scriptOf(root)) return `docs-fetcher denied: not this plugin's docs-raw.sh. ${usage}`
+  if (m[2] && !RENDER_AGENTS.has(agentType)) return `docs-fetcher denied: only the registry fetcher may pass --render. ${usage}`
+  return denyFetchUrl(m[3], hosts)
 }
 
 function agentTypeIn(text) {
   const m = /"agent_type"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(text)
   if (!m) return ''
-  try { return JSON.parse('"' + m[1] + '"') } catch { return '' }
+  try { return JSON.parse(`"${m[1]}"`) } catch { return '' }
 }
 
 const UID = process.getuid?.()
 
 export function markerDir(env = process.env) {
   if (env.CLAUDE_PLUGIN_DATA) return join(env.CLAUDE_PLUGIN_DATA, 'docs-fetcher-gate')
-  return join(tmpdir(), 'claude-docs-fetcher-gate' + (UID === undefined ? '' : '-' + UID))
+  return join(tmpdir(), `claude-docs-fetcher-gate${UID === undefined ? '' : `-${UID}`}`)
 }
 
 export function privateDir(dir, uid = UID) {
   const { lstatSync, mkdirSync } = require('node:fs')
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   const s = lstatSync(dir)
-  if (!s.isDirectory()) throw new Error(dir + ' is not a directory')
-  if (uid !== undefined && (s.uid !== uid || s.mode & 0o077)) throw new Error(dir + ' is not private to this user')
+  if (!s.isDirectory()) throw new Error(`${dir} is not a directory`)
+  if (uid !== undefined && (s.uid !== uid || s.mode & 0o077)) throw new Error(`${dir} is not private to this user`)
   return dir
 }
 
@@ -108,16 +115,18 @@ export function claimOnce(id, dir = markerDir(), uid = UID) {
   }
 }
 
+function denyInvalidPayload(raw, agentType, cut) {
+  if (!agentType || agentTypeIn(raw) !== agentType) return null
+  if (cut === 'overflow') return `docs-fetcher denied: the hook input passed ${MAX_STDIN} bytes`
+  return cut ? 'docs-fetcher denied: the hook input could not be read' : 'docs-fetcher denied: the hook input is not JSON'
+}
+
 export function judge(raw, { agentType, root, hosts = [], cut = '', claim = claimOnce } = {}) {
   let payload = null
   if (!cut) {
     try { payload = JSON.parse(raw) } catch { payload = null }
   }
-  if (!payload) {
-    if (!agentType || agentTypeIn(raw) !== agentType) return null
-    if (cut === 'overflow') return 'docs-fetcher denied: the hook input passed ' + MAX_STDIN + ' bytes'
-    return cut ? 'docs-fetcher denied: the hook input could not be read' : 'docs-fetcher denied: the hook input is not JSON'
-  }
+  if (!payload) return denyInvalidPayload(raw, agentType, cut)
   const reason = decide(payload, { agentType, root, hosts })
   if (reason || String(payload.agent_type || '') !== agentType) return reason
   try {

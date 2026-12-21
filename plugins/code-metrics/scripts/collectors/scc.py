@@ -20,6 +20,7 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 from adapter_paths import (
     AdapterVerbs,
@@ -70,7 +71,7 @@ def _count_lines(path: str) -> dict[str, int | None]:
     file missing. Its total and blank lines are counted here, comment-agnostic
     like the bundled counter, and the row says so through its label."""
     total = blank = 0
-    with open(path, "rb") as handle:
+    with Path(path).open("rb") as handle:
         for raw in handle:
             total += 1
             if not raw.strip():

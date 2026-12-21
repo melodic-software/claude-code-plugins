@@ -40,6 +40,7 @@ import argparse
 import json
 import sys
 from itertools import zip_longest
+from pathlib import Path
 from typing import Any
 
 UNRESOLVED_SOURCES = frozenset({"partial", "unresolved"})
@@ -181,7 +182,7 @@ def compare(old: Any, new: Any, allow: list[dict] | None = None) -> dict:
 
 
 def _read_json(path: str) -> Any:
-    with open(path, encoding="utf-8") as fh:
+    with Path(path).open(encoding="utf-8") as fh:
         return json.load(fh)
 
 

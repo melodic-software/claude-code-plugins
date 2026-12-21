@@ -66,7 +66,7 @@ def _code_hunk(d):
     rows = []
     for ln in d.get("lines") or []:
         kind = LINE_KINDS.get(ln.get("kind", " "), "ctx")
-        mark = {"add": "+", "del": "−", "ctx": " "}[kind]
+        mark = {"add": "+", "del": "\u2212", "ctx": " "}[kind]
         rows.append(
             f'<tr class="{kind}"><td class="n">{esc(ln.get("n", ""))}</td><td class="m">{mark}</td>'
             f'<td class="t">{esc(ln.get("text", ""))}</td></tr>'
@@ -147,13 +147,13 @@ def _screenshot(d, base_dir):
 
 
 _BODIES = {
-    "title": lambda d, board_title, base: _title(d, board_title),
+    "title": lambda d, board_title, _base: _title(d, board_title),
     "code-hunk": lambda d, *_: _code_hunk(d),
     "diagram": lambda d, *_: _diagram(d),
     "before-after": lambda d, *_: _before_after(d),
     "risk-map": lambda d, *_: _risk_map(d),
     "also-changed": lambda d, *_: _also_changed(d),
-    "screenshot": lambda d, board_title, base: _screenshot(d, base),
+    "screenshot": lambda d, _board_title, base: _screenshot(d, base),
 }
 TEMPLATES = tuple(_BODIES)
 PAGED = {"also-changed": "files", "code-hunk": "lines", "risk-map": "rows"}

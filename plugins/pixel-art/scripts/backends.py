@@ -11,7 +11,6 @@ and does not leave a partial sheet behind.
 """
 
 import argparse
-from dataclasses import dataclass
 import json
 import os
 import pathlib
@@ -20,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from dataclasses import dataclass
 
 import aseprite_backend
 import image_pipeline

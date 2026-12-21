@@ -17,8 +17,7 @@
     "validate": "node validate.js"
   },
   "dependencies": {
-    "linkinator": "^8.1.0",
-    "node-pptx-parser": "^1.0.2",
+    "jszip": "^3.10.1",
     "playwright": "1.66.1",
     "pptxgenjs": "^4.0.1",
     "remark-gfm": "^4.0.1",
@@ -29,7 +28,6 @@
     "zod": "^4.6.7"
   },
   "overrides": {
-    "image-size": "^2.0.3",
-    "glob": "14.0.6"
+    "image-size": "^2.0.3"
   }
 }

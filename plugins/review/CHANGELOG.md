@@ -3,6 +3,26 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.11.1] - 2026-12-20
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 2/2).
+
+- Reword agent descriptions from dispatch-exclusivity claims to intent wording (`Written for ...`).
+
+- Refactor shared `setup-apply.mjs` helper to options object for `max-params` compliance.
+
+- Sync `session_bridge.py` with canonical Ruff `RET` return-statement cleanups.
+
+- Set the default `reviewer-media` `voice_chain` in `decide.mjs` to `["kokoro"]` now that `/speech:narrate` no longer carries an `edge-tts` backend.
+
+### Fixed
+
+- Align shared plugin-cache install-path parsing, convention-home scanner exports, Python CLAUDE_CONFIG_DIR tilde expansion, and yaml_subset parity across vendored lib copies.
+
+- Replace dynamic regex construction in `council-plan.mjs` `memberResult()` with prefix matching and a static status regex, and synced shared `html-escape.mjs`, `view-builder.mjs`, and `prerequisites.mjs`.
+
 ## [13.11.0] - 2026-12-20
 
 ### Changed

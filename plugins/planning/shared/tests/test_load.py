@@ -13,16 +13,21 @@ from __future__ import annotations
 
 import os
 import statistics
+import sys
 import threading
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
-from support import call, tmpdir
+_SHARED = str(Path(__file__).resolve().parents[1])
+if _SHARED not in sys.path:
+    sys.path.insert(0, _SHARED)
 
-import detached
-import server
-import session
+import detached  # noqa: E402
+import server  # noqa: E402
+import session  # noqa: E402
+from support import call, tmpdir  # noqa: E402
 
 PEOPLE = 20
 WRITE_EVERY = 1.05

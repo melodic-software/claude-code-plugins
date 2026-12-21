@@ -74,7 +74,9 @@ from capped_compare import docs_diff, modified_as
 from tests.node_gate import needs_node
 from test_floor_paths import LIFT_EXEMPT_ROWS
 
-BASH = policy.resolve_bash(os.environ, sys.platform, os.path.isfile)
+BASH = policy.resolve_bash(
+    os.environ, sys.platform, lambda p: pathlib.Path(p).is_file()
+)
 ROOT = pathlib.Path(__file__).resolve().parents[6]
 ROWS = policy.floor_paths_in(
     (ROOT / "docs/conventions/pr-pipeline.yaml").read_text(encoding="utf-8")

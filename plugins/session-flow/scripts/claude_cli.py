@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Claude Code CLI version gate and account read for the session-flow scripts.
 
 `harness/hop_chain.py` and the running-retro observer both start `claude -p`
@@ -14,7 +13,7 @@ import shutil
 import subprocess
 
 _PERMISSION_PROMPTS_FLOOR = (2, 1, 259)
-_CLAUDE_VERSION_CACHE: tuple[int, int, int] | None | bool = False
+_CLAUDE_VERSION_CACHE: tuple[int, int, int] | bool | None = False
 
 
 def parse_claude_version(text: str) -> tuple[int, int, int] | None:
@@ -28,7 +27,7 @@ def claude_version_at_least(claude: str, floor: tuple[int, int, int]) -> bool:
     global _CLAUDE_VERSION_CACHE
     if _CLAUDE_VERSION_CACHE is False:
         try:
-            proc = subprocess.run(
+            proc = subprocess.run(  # noqa: S603 -- runs trusted claude binary with fixed --version flag
                 [claude, "--version"],
                 capture_output=True,
                 text=True,
@@ -70,7 +69,7 @@ def auth_status_text(claude: str = "claude") -> tuple[str | None, str]:
     if resolved is None:
         return None, f"{claude} is not on PATH"
     try:
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603 -- runs resolved claude binary with fixed auth status args
             [resolved, "auth", "status", "--json"],
             capture_output=True,
             text=True,

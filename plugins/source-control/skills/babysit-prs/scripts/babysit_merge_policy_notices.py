@@ -113,7 +113,7 @@ HOLD_NOTICE = re.compile(
 BASE_BRANCH = re.compile(r"(?!-)(?!.*\.\.)[A-Za-z0-9._/-]{1,255}")
 
 
-ACTIONS_TOKEN_ENV = "BABYSIT_VERIFY_GH_TOKEN"
+ACTIONS_TOKEN_ENV = "BABYSIT_VERIFY_GH_TOKEN"  # noqa: S105 -- label/env-var name, not a secret
 
 
 _NEVER = datetime.min.replace(tzinfo=UTC)
@@ -416,28 +416,28 @@ def branch_activity(pages: Any) -> list[Any] | None:
 
 
 __all__ = (
+    "ACTIONS_TOKEN_ENV",
+    "ACTIVITY_PAGES",
+    "BASE_BRANCH",
+    "COMMENT_EDITED",
     "COST_DECISION_LINK",
     "DECISION_LINE",
-    "DECISION_ROW",
     "DECISION_QUOTE",
-    "decision_gaps",
-    "HTML_COMMENT",
-    "COMMENT_EDITED",
-    "names_pull",
-    "_after",
-    "REVIEW_LANES",
+    "DECISION_ROW",
     "HOLD_NOTICE",
-    "BASE_BRANCH",
-    "ACTIONS_TOKEN_ENV",
-    "_NEVER",
-    "lane_change",
+    "HTML_COMMENT",
+    "REVIEW_LANES",
     "_DIRECTORY_CAP",
-    "_workflow_shas",
+    "_NEVER",
+    "_after",
     "_lane_change_in",
+    "_noticed_head",
+    "_workflow_shas",
+    "branch_activity",
     "cost_notices",
     "decided_head",
+    "decision_gaps",
+    "lane_change",
+    "names_pull",
     "unran_head",
-    "_noticed_head",
-    "ACTIVITY_PAGES",
-    "branch_activity",
 )

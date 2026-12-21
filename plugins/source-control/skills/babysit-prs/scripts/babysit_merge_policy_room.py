@@ -352,12 +352,12 @@ FLIGHT_COUNTED = ("identity-entry-queued:", "unverified-auto-merge:")
 
 
 __all__ = (
+    "FLIGHT_COUNTED",
     "LaneRoom",
+    "_kept_unverified",
     "_moved",
     "_read_demotion_as",
-    "_kept_unverified",
     "_recompute_shared",
-    "settle_shared",
     "lane_room",
-    "FLIGHT_COUNTED",
+    "settle_shared",
 )
