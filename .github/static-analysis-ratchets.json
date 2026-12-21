@@ -1,12 +1,12 @@
 {
   "tools": {
     "ruff": {
-      "maxFindings": 550,
-      "mode": "auto"
+      "maxFindings": 0,
+      "mode": "enforcing"
     },
     "biome": {
-      "maxFindings": 183,
-      "mode": "auto"
+      "maxFindings": 0,
+      "mode": "enforcing"
     },
     "vulture": {
       "maxFindings": 0,
