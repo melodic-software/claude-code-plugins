@@ -56,7 +56,8 @@ EV_BANNER_FIXTURE="$EV_FIXTURES/gh-event-listen-attach.stderr.txt"
 EV_CHECK_SUITE_FIXTURE="$EV_FIXTURES/gh-event-listen-check-suite.jsonl"
 EV_LIMIT_FIXTURE="$EV_FIXTURES/gh-event-listen-subscription-limit.stderr.txt"
 CODEX_SUMMARY_FIXTURE="$EV_FIXTURES/codex-review-summary-comment.json"
-export EV_BANNER_FIXTURE EV_LIMIT_FIXTURE
+PR_RESPONSE_FIXTURE="$EV_FIXTURES/github-pull-response.json"
+export EV_BANNER_FIXTURE EV_LIMIT_FIXTURE PR_RESPONSE_FIXTURE
 
 ev_json() {
   jq -c --arg t "$1" '.type = $t' "$EV_CHECK_SUITE_FIXTURE"
@@ -212,7 +213,8 @@ case "$*" in
     ms=$STUB_MERGEABLE_STATE
   fi
   if [[ -n "$ms" ]]; then
-    reply '{"state":"open","merged":'"$merged"',"mergeable_state":"'"$ms"'","head":{"sha":"'"$head_sha"'"}}'
+    reply "$(jq -c --argjson merged "$merged" --arg sha "$head_sha" --arg ms "$ms" \
+      '.state = "open" | .merged = $merged | .head.sha = $sha | .mergeable_state = $ms' "$PR_RESPONSE_FIXTURE")"
   else
     reply '{"state":"open","merged":'"$merged"',"head":{"sha":"'"$head_sha"'"}}'
   fi
@@ -992,6 +994,39 @@ out=$(cat "$SETMC/out")
 assert_exit "--until-settled: merge conflict (dirty) wakes immediately" 0 "$rc"
 assert_contains "--until-settled: emits MERGE-CONFLICT line" "$out" "MERGE-CONFLICT mergeable_state=dirty"
 assert_not_contains "--until-settled: did not wait for SETTLED on merge conflict" "$out" "SETTLED "
+
+SETMC0="$TEST_TMPDIR/until-settled-conflict-baseline"
+mkdir -p "$SETMC0"
+echo dirty >"$SETMC0/ms"
+echo in_progress >"$SETMC0/c"
+(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
+  GH_STUB_COUNT="$SETMC0/count" \
+  STUB_THREADS_COUNT="$SETMC0/tcount" \
+  STUB_MERGEABLE_STATE_FILE="$SETMC0/ms" \
+  STUB_MERGE_AT=99 \
+  STUB_B=completed \
+  STUB_C_FILE="$SETMC0/c" \
+  timeout 15 bash "$POLL" --pr 5 --no-events --interval 1 --until-settled --checkout "$CHECKOUT" >"$SETMC0/out" 2>&1) &
+mp_pid=$!
+wait_count "$SETMC0/tcount" 1
+echo unknown >"$SETMC0/ms"
+wait_count "$SETMC0/count" 2
+echo dirty >"$SETMC0/ms"
+wait_count "$SETMC0/count" 3
+sleep 0.3
+if kill -0 "$mp_pid" 2>/dev/null; then
+  still_running=yes
+else
+  still_running=no
+fi
+assert_eq "--until-settled: pre-existing dirty across unknown->dirty does not wake early" "yes" "$still_running"
+echo completed >"$SETMC0/c"
+wait "$mp_pid"
+rc=$?
+out=$(cat "$SETMC0/out")
+assert_exit "--until-settled: exits 0 after pre-existing dirty once c settles" 0 "$rc"
+assert_not_contains "--until-settled: no spurious MERGE-CONFLICT on pre-existing dirty" "$out" "MERGE-CONFLICT"
+assert_contains "--until-settled: settles normally after pre-existing dirty" "$out" "SETTLED 1111111111111111111111111111111111111111 pass=3 fail=0"
 
 out=$(MONITOR_POLL_SETTLE_POLLS=1 STUB_MERGE_AT=99 STUB_B=completed STUB_C=completed run_poll --no-events --until-settled)
 assert_exit "--until-settled MONITOR_POLL_SETTLE_POLLS=1: exits 0" 0 "$?"

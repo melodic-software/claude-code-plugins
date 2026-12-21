@@ -678,8 +678,8 @@ poll_pr() {
     closed=1 emitted=1 urgent=1
     return 0
   fi
-  if [[ -z "$SNAPSHOT_FILE" && "$VERDICT_ONLY" -eq 0 && -n "${mergeable_state:-}" ]]; then
-    if [[ "$mergeable_state" == "dirty" && "$prev_mergeable_state" != "dirty" ]]; then
+  if [[ -z "$SNAPSHOT_FILE" && "$VERDICT_ONLY" -eq 0 && -n "${mergeable_state:-}" && "$mergeable_state" != "unknown" ]]; then
+    if [[ "$poll" -gt 0 && "$mergeable_state" == "dirty" && "$prev_mergeable_state" != "dirty" ]]; then
       echo "${pfx}MERGE-CONFLICT mergeable_state=dirty"
       emitted=1
       urgent=1
