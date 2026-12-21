@@ -23,7 +23,7 @@ def scan(text: str, ext: str) -> tuple[int, list, str]:
     with tempfile.TemporaryDirectory() as tmp:
         f = Path(tmp, f"t{ext}")
         f.write_text(text, encoding="utf-8")
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # invokes script under test with sys.executable
             [sys.executable, str(SCRIPT), "--json", str(f)],
             capture_output=True,
             text=True,
@@ -202,7 +202,7 @@ class Degradation(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             f = Path(tmp, "t.py")
             f.write_text("# x = 1\n", encoding="utf-8")
-            p = subprocess.run(
+            p = subprocess.run(  # noqa: S603  # invokes script under test with sys.executable
                 [sys.executable, "-S", str(SCRIPT), str(f)],
                 capture_output=True,
                 text=True,
@@ -213,7 +213,7 @@ class Degradation(unittest.TestCase):
         self.assertIn("UNAVAILABLE", p.stderr)
 
     def test_missing_file_is_usage_error(self):
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # invokes script under test with sys.executable
             [sys.executable, str(SCRIPT), "/no/such/file.py"],
             capture_output=True,
             text=True,

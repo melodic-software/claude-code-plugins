@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import ClassVar
 
 for _leaked_git_var in (
     "GIT_DIR",
@@ -86,9 +87,11 @@ def run_gate(files: dict, *args: str):
         for rel, body in files.items():
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
             (root / rel).write_text(body + "\n", encoding="utf-8")
-        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
-        subprocess.run(["git", "add", "-A"], cwd=root, check=True)
-        result = subprocess.run(
+        git = shutil.which("git")
+        assert git is not None
+        subprocess.run([git, "init", "-q"], cwd=root, check=True)  # noqa: S603  # temp test repo git init
+        subprocess.run([git, "add", "-A"], cwd=root, check=True)  # noqa: S603  # temp test repo git add
+        result = subprocess.run(  # noqa: S603  # invokes script under test with sys.executable
             [sys.executable, str(root / "scripts" / GATE.name), *args],
             cwd=root,
             capture_output=True,
@@ -302,7 +305,7 @@ class Paths(unittest.TestCase):
 
 
 class Senses(unittest.TestCase):
-    FILES = {
+    FILES: ClassVar[dict[str, str]] = {
         "docs/guide.md": "\n".join(
             [HITS["rung"], HITS["overlay"], HITS["contract-brief"]]
         )

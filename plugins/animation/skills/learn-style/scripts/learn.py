@@ -35,10 +35,10 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
-import controls  # noqa: E402
-import inkstats  # noqa: E402
-import render  # noqa: E402
-import workdir  # noqa: E402
+import controls
+import inkstats
+import render
+import workdir
 
 CHECK = [
     "straight_border",
@@ -66,7 +66,7 @@ def traces(work):
     fs = (
         [
             workdir.trace(work, k)
-            for k, *_ in json.load(open(workdir.index(work), encoding="utf-8"))[
+            for k, *_ in json.loads(workdir.index(work).read_text(encoding="utf-8"))[
                 "drawings"
             ]
         ]
@@ -77,7 +77,7 @@ def traces(work):
         sys.exit(
             f"learn: missing traces in {workdir.traces_dir(work)}; run the rotoscope extract.py first"
         )
-    ds = [json.load(open(f, encoding="utf-8")) for f in fs]
+    ds = [json.loads(f.read_text(encoding="utf-8")) for f in fs]
     tones, common = {}, mode(tuple(d["levels"]) for d in ds)
     for d in (d for d in ds if tuple(d["levels"]) == common):
         for t in d["tones"]:
@@ -160,7 +160,7 @@ def main(argv=None):
     )
     a = ap.parse_args(argv)
     f = a.pack / "style.json"
-    old = json.load(open(f, encoding="utf-8")) if f.exists() else {}
+    old = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
     tr, rows = traces(a.work), inkstats.measure(a.work)
     cuts = inkstats.nums(a.cuts)
     m = inkstats.summary(rows, cuts, a.seg, a.base_fps)
@@ -171,7 +171,7 @@ def main(argv=None):
             f"learn: only {len(ps)} excerpt splits of {len(parts)} parts; give more cuts or a shorter --seg"
         )
     calib, evals = ps[0::2], ps[1::2]
-    negs = {n.stem: json.load(open(n, encoding="utf-8")) for n in a.negative}
+    negs = {n.stem: json.loads(n.read_text(encoding="utf-8")) for n in a.negative}
 
     def vals(group, s):
         return [
