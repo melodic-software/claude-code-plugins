@@ -1,0 +1,57 @@
+{
+  "timePeriod": {
+    "year": 2026,
+    "month": 12
+  },
+  "enterprise": "Example Enterprise",
+  "usageItems": [
+    {
+      "product": "Actions",
+      "sku": "actions_linux",
+      "grossQuantity": 1198.0,
+      "discountQuantity": 1235.0,
+      "netQuantity": 0.0,
+      "grossAmount": 7.188,
+      "discountAmount": 7.41,
+      "netAmount": 0.0,
+      "pricePerUnit": 0.006,
+      "unitType": "minutes"
+    },
+    {
+      "product": "Actions",
+      "sku": "actions_linux_slim",
+      "grossQuantity": 199.0,
+      "discountQuantity": 209.0,
+      "netQuantity": 0.0,
+      "grossAmount": 0.398,
+      "discountAmount": 0.418,
+      "netAmount": 0.0,
+      "pricePerUnit": 0.002,
+      "unitType": "minutes"
+    },
+    {
+      "product": "Actions",
+      "sku": "actions_storage",
+      "grossQuantity": 0.876338759,
+      "discountQuantity": 0.876338759,
+      "netQuantity": 0.0,
+      "grossAmount": 0.000294458,
+      "discountAmount": 0.000294458,
+      "netAmount": 0.0,
+      "pricePerUnit": 0.00033602,
+      "unitType": "gigabyte-hours"
+    },
+    {
+      "product": "Actions",
+      "sku": "actions_windows",
+      "grossQuantity": 25.0,
+      "discountQuantity": 25.0,
+      "netQuantity": 0.0,
+      "grossAmount": 0.25,
+      "discountAmount": 0.25,
+      "netAmount": 0.0,
+      "pricePerUnit": 0.01,
+      "unitType": "minutes"
+    }
+  ]
+}

@@ -3250,46 +3250,83 @@ assert_eq "a live cool-down: gh is not called" "" "$(cat "$SEAM_LOG")"
 cost_brief --enterprise 'bad/slug' >/dev/null
 assert_exit "enterprise validation: invalid --enterprise slug exits 3" 3 "$?"
 
+ENT_USAGE_CAPTURE="$SCRIPT_DIR/fixtures/gh-enterprise-billing-usage-summary.json"
+ENT_BUDGETS_CAPTURE="$SCRIPT_DIR/fixtures/gh-enterprise-billing-budgets.json"
 COST_ENT_LIVE="$TMP/rest-cost-enterprise"
 mkdir -p "$COST_ENT_LIVE"
 cp "$COST_LIVE/"*.json "$COST_ENT_LIVE/"
 rm -f "$COST_ENT_LIVE/$(rest_key "orgs/example/settings/billing/usage?year=2026&month=7").json" \
   "$COST_ENT_LIVE/$(rest_key "orgs/example/settings/billing/budgets?per_page=100").json"
-cp "$TMP/billing-usage-alert.json" "$COST_ENT_LIVE/$(rest_key "enterprises/acme-ent/settings/billing/usage?year=2026&month=7").json"
-cp "$TMP/billing-budgets-alert.json" "$COST_ENT_LIVE/$(rest_key "enterprises/acme-ent/settings/billing/budgets?per_page=100").json"
+jq '.timePeriod = {year: 2026, month: 7}' "$ENT_USAGE_CAPTURE" \
+  >"$COST_ENT_LIVE/$(rest_key "enterprises/acme-ent/settings/billing/usage/summary?year=2026&month=7").json"
+cp "$ENT_BUDGETS_CAPTURE" \
+  "$COST_ENT_LIVE/$(rest_key "enterprises/acme-ent/settings/billing/budgets?per_page=100").json"
 
-COST_ARGS=(--enterprise acme-ent "${ALERT_CONFIG[@]}")
+ENT_POOL_CONFIG=(--actions-included-minutes 50000 --actions-included-storage-gb 50 --forecast-alert 50
+  --required-budgets "under-cap, missing-budget,ending-soon" --anomaly-alert anomaly-example)
+COST_ARGS=(--enterprise acme-ent "${ENT_POOL_CONFIG[@]}")
 OUT_ENT_FLAG="$(MB_GH_FIXTURES="$COST_ENT_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-alert.json" run_stub rest)"
 COST_ARGS=("${CLEAR_COST_ARGS[@]}")
 COST_ENT_FLAG="$(section "$OUT_ENT_FLAG" "== Cost")"
-assert_contains "enterprise flag: reads usage from enterprises/<slug>/settings/billing/usage" "$COST_ENT_FLAG" \
-  "ALERT      GitHub usage 2026-07 actions: net 3.46"
-assert_contains "enterprise flag: reads budgets from enterprises/<slug>/settings/billing/budgets" "$COST_ENT_FLAG" \
-  "ALERT      GitHub budget actions: amount 25, stop at limit on"
+assert_contains "enterprise flag: reads captured usage/summary (net 0 across Actions SKUs)" "$COST_ENT_FLAG" \
+  "OK         GitHub usage 2026-07 actions: net 0"
+assert_contains "enterprise flag: computes included minutes from captured enterprise usage/summary" "$COST_ENT_FLAG" \
+  "OK         GitHub Actions minutes 2026-07, private repos: 1422 of 50000 minutes included (3%); enterprise summary (includes cost centers; public repos not excluded)"
+assert_contains "enterprise flag: computes included storage GB-hours from captured enterprise usage/summary" "$COST_ENT_FLAG" \
+  "OK         GitHub Actions storage 2026-07, private repos: 0.88 of 37200 GB-hours included (0%); enterprise summary (includes cost centers; public repos not excluded)"
+assert_contains "enterprise flag: reads captured budgets from enterprises/<slug>/settings/billing/budgets" "$COST_ENT_FLAG" \
+  "OK         GitHub budget actions: amount 0, stop at limit on"
+assert_contains "enterprise flag: surfaces stop-off budget from captured enterprise budgets" "$COST_ENT_FLAG" \
+  "ALERT      GitHub budget ghas: amount 0, stop at limit off"
 assert_contains "enterprise flag: reports enterprise setting layer" "$COST_ENT_FLAG" \
   "enterprise=acme-ent (flag)"
 
-COST_ARGS=("${ALERT_CONFIG[@]}")
+COST_ARGS=("${ENT_POOL_CONFIG[@]}")
 OUT_ENT_ENV="$(COST_ENTERPRISE=acme-ent MB_GH_FIXTURES="$COST_ENT_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-alert.json" run_stub rest)"
 COST_ARGS=("${CLEAR_COST_ARGS[@]}")
 COST_ENT_ENV="$(section "$OUT_ENT_ENV" "== Cost")"
-assert_contains "enterprise env: COST_ENTERPRISE routes billing to enterprises/<slug>" "$COST_ENT_ENV" \
-  "ALERT      GitHub usage 2026-07 actions: net 3.46"
+assert_contains "enterprise env: COST_ENTERPRISE routes billing to enterprises/<slug>/settings/billing/usage/summary" "$COST_ENT_ENV" \
+  "OK         GitHub Actions minutes 2026-07, private repos: 1422 of 50000 minutes included (3%); enterprise summary (includes cost centers; public repos not excluded)"
 assert_contains "enterprise env: reports enterprise env layer" "$COST_ENT_ENV" \
   "enterprise=acme-ent (env)"
 
-COST_ARGS=(--enterprise acme-ent "${ALERT_CONFIG[@]}")
+COST_ARGS=(--enterprise acme-ent "${ENT_POOL_CONFIG[@]}")
 OUT_ENT_PREF="$(COST_ENTERPRISE=wrong-ent MB_GH_FIXTURES="$COST_ENT_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-alert.json" run_stub rest)"
 COST_ARGS=("${CLEAR_COST_ARGS[@]}")
 assert_contains "enterprise precedence: --enterprise flag beats COST_ENTERPRISE env" "$(section "$OUT_ENT_PREF" "== Cost")" \
-  "ALERT      GitHub usage 2026-07 actions: net 3.46"
+  "OK         GitHub Actions minutes 2026-07, private repos: 1422 of 50000 minutes included (3%)"
+
+jq '.timePeriod = {year: 2026, month: 7} | .usageItems[0].netAmount = 4.25' "$ENT_USAGE_CAPTURE" >"$TMP/ent-summary-charge.json"
+COST_ENT_CHARGE="$(section "$(cost_brief --enterprise acme-ent --billing-usage-json "$TMP/ent-summary-charge.json" \
+  --billing-budgets-json "$ENT_BUDGETS_CAPTURE" --org-scan-json "$TMP/org-scan-clear.json" --azure-json "$TMP/azure-clear.json" \
+  --actions-included-minutes 50000 --actions-included-storage-gb 50)" "== Cost")"
+assert_contains "enterprise summary charge: nonzero netAmount alerts" "$COST_ENT_CHARGE" \
+  "ALERT      GitHub usage 2026-07 actions: net 4.25"
+
+jq '.timePeriod = null' "$ENT_USAGE_CAPTURE" >"$TMP/ent-summary-bad-tp.json"
+COST_ENT_BAD_TP="$(section "$(cost_brief --enterprise acme-ent --billing-usage-json "$TMP/ent-summary-bad-tp.json" \
+  --billing-budgets-json "$ENT_BUDGETS_CAPTURE" --org-scan-json "$TMP/org-scan-clear.json" --azure-json "$TMP/azure-clear.json")" "== Cost")"
+assert_contains "enterprise summary fail closed: malformed timePeriod is UNREADABLE" "$COST_ENT_BAD_TP" \
+  "UNREADABLE GitHub usage 2026-07: could not parse the billing usage"
+
+jq -n '{usageItems: [
+  {date: "2026-07-01T00:00:00Z", product: "Actions", sku: "actions_linux", unitType: "minutes", quantity: 1422, repositoryName: "app-private", grossAmount: 7, discountAmount: 7, netAmount: 0},
+  {date: "2026-07-01T00:00:00Z", product: "Actions", sku: "actions_storage", unitType: "gigabyte-hours", quantity: 12.5, repositoryName: "app-private", grossAmount: 0.1, discountAmount: 0.1, netAmount: 0}
+]}' >"$TMP/billing-usage-ent-casing.json"
+COST_ENT_CASING="$(section "$(cost_brief --billing-usage-json "$TMP/billing-usage-ent-casing.json" \
+  --billing-budgets-json "$ENT_BUDGETS_CAPTURE" --org-scan-json "$TMP/org-scan-clear.json" --azure-json "$TMP/azure-clear.json" \
+  --actions-included-minutes 50000 --actions-included-storage-gb 50)" "== Cost")"
+assert_contains "case-insensitive units: capitalized Actions + lowercase minutes count toward included pool" "$COST_ENT_CASING" \
+  "OK         GitHub Actions minutes 2026-07, private repos: 1422 of 50000 minutes included (3%)"
+assert_contains "case-insensitive units: hyphenated gigabyte-hours count toward included storage" "$COST_ENT_CASING" \
+  "OK         GitHub Actions storage 2026-07, private repos: 12.5 of 37200 GB-hours included (0%)"
 
 printf '{"message": "Not Found", "documentation_url": "https://example.invalid/docs", "status": "404"}\n' >"$TMP/billing-404.json"
 printf '{"message": "Billing for this organization is managed by an enterprise.", "documentation_url": "https://example.invalid/docs", "status": "403"}\n' >"$TMP/billing-403-ent.json"
 COST_404_ORG="$(section "$(cost_brief --billing-usage-json "$TMP/billing-404.json" --billing-budgets-json "$TMP/billing-403-ent.json" \
   --org-scan-json "$TMP/org-scan-clear.json" --azure-json "$TMP/azure-clear.json")" "== Cost")"
-assert_contains "org billing 404: degrades with actionable enterprise diagnostic" "$COST_404_ORG" \
-  "UNREADABLE GitHub usage 2026-07: Not Found (org billing may be managed by an enterprise; pass --enterprise <slug> or set COST_ENTERPRISE)"
+assert_contains "org billing 404: degrades with actionable org/enterprise diagnostic" "$COST_404_ORG" \
+  "UNREADABLE GitHub usage 2026-07: Not Found (org billing endpoint not found: org may not exist, may be a personal account, or billing may be enterprise-managed; pass --enterprise <slug> or set COST_ENTERPRISE)"
 assert_contains "org billing 403 enterprise: degrades with actionable enterprise diagnostic" "$COST_404_ORG" \
   "UNREADABLE GitHub budgets: Billing for this organization is managed by an enterprise. (org billing may be managed by an enterprise; pass --enterprise <slug> or set COST_ENTERPRISE)"
 
@@ -3308,11 +3345,11 @@ COST_ARGS=("${ALERT_CONFIG[@]}")
 OUT_ORG_404_LIVE="$(MB_GH_FIXTURES="$COST_ORG_404_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-alert.json" run_stub rest)"
 COST_ARGS=("${CLEAR_COST_ARGS[@]}")
 COST_ORG_404_LIVE_SEC="$(section "$OUT_ORG_404_LIVE" "== Cost")"
-assert_contains "org billing 404 live: usage degrades with actionable enterprise diagnostic" "$COST_ORG_404_LIVE_SEC" \
+assert_contains "org billing 404 live: usage degrades with actionable diagnostic" "$COST_ORG_404_LIVE_SEC" \
   "UNREADABLE GitHub usage 2026-07: Not Found (HTTP 404)"
-assert_contains "org billing 404 live: usage diagnostic names --enterprise and COST_ENTERPRISE" "$COST_ORG_404_LIVE_SEC" \
-  "(org billing may be managed by an enterprise; pass --enterprise <slug> or set COST_ENTERPRISE)"
-assert_contains "org billing 404 live: budgets degrades with actionable enterprise diagnostic" "$COST_ORG_404_LIVE_SEC" \
+assert_contains "org billing 404 live: usage diagnostic names org/enterprise possibilities and flags" "$COST_ORG_404_LIVE_SEC" \
+  "(org billing endpoint not found: org may not exist, may be a personal account, or billing may be enterprise-managed; pass --enterprise <slug> or set COST_ENTERPRISE)"
+assert_contains "org billing 404 live: budgets degrades with actionable diagnostic" "$COST_ORG_404_LIVE_SEC" \
   "UNREADABLE GitHub budgets: Not Found (HTTP 404)"
 
 echo

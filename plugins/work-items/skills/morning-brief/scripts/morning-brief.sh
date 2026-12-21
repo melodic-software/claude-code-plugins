@@ -2740,24 +2740,38 @@ COST_DEFS='
   def list: if type == "array" then . else error("not a list") end;
   def str: if type == "string" then . else error("not a string") end;
   def bool: if type == "boolean" then . else error("not a boolean") end;
+  def norm_unit: str | ascii_downcase | gsub("[^a-z]"; "");
+  def usage_items($m):
+    if has("timePeriod") then
+      (.timePeriod | if type == "object" then . else error("bad timePeriod") end) as $tp
+      | ($tp.year | num) as $y | ($tp.month | num) as $mo
+      | .usageItems | list
+      | if ($y == ($m[0:4] | tonumber)) and ($mo == ($m[5:7] | tonumber)) then . else [] end
+    else
+      .usageItems | list | map(select(.date | str | startswith($m)))
+    end;
+  def item_qty($summary): if $summary then (.grossQuantity | num) else (.quantity | num) end;
 '
 # shellcheck disable=SC2016  # jq variables, as above
 USAGE_JQ='
-  .usageItems | list
-  | map(select(.date | str | startswith($month))) | group_by(.product)
+  usage_items($month)
+  | group_by(.product | str | ascii_downcase)
   | if length == 0 then ["OK", "GitHub", "usage \($month)", "no metered usage"]
     else .[] | (map(.netAmount | num) | add) as $net
-      | [(if $net > 0 then "ALERT" else "OK" end), "GitHub", "usage \($month) \(.[0].product)", "net \($net | money)"]
+      | [(if $net > 0 then "ALERT" else "OK" end), "GitHub", "usage \($month) \(.[0].product | str | ascii_downcase)", "net \($net | money)"]
     end'
 # shellcheck disable=SC2016  # jq variables, as above
 INCLUDED_JQ='
-  (if .repos == null then {} else (.repos | list | map({key: (.name | str), value: (.visibility | str)}) | from_entries) end) as $vis
-  | (if .repos == null then "; repo visibility unread, every repo counted as private" else "" end) as $note
-  | [.usage.usageItems | list | .[]
-      | select(.date | str | startswith($month)) | select((.product | str) == "actions")
-      | select(($vis[.repositoryName // ""] // "private") != "public")] as $private
-  | ($private | map(select((.unitType | str) == "Minutes") | .quantity | num) | add // 0) as $minutes
-  | ($private | map(select((.unitType | str) == "GigabyteHours") | .quantity | num) | add // 0) as $gb_hours
+  (.usage | has("timePeriod")) as $summary
+  | (if .repos == null then {} else (.repos | list | map({key: (.name | str), value: (.visibility | str)}) | from_entries) end) as $vis
+  | (if $summary then "; enterprise summary (includes cost centers; public repos not excluded)"
+     elif .repos == null then "; repo visibility unread, every repo counted as private"
+     else "" end) as $note
+  | [.usage | usage_items($month) | .[]
+      | select((.product | str | ascii_downcase) == "actions")
+      | select($summary or (($vis[.repositoryName // ""] // "private") != "public"))] as $private
+  | ($private | map(select((.unitType | norm_unit) == "minutes") | item_qty($summary)) | add // 0) as $minutes
+  | ($private | map(select((.unitType | norm_unit) == "gigabytehours") | item_qty($summary)) | add // 0) as $gb_hours
   | def against($used; $included; $unit; $label; $flag):
       if $included == null
       then ["INFO", "GitHub", $label, "\($used | money) \($unit) used; included amount not configured (pass \($flag))\($note)"]
@@ -3031,7 +3045,7 @@ cost_github() {
       cost_jq "$WORK/included.json" "$INCLUDED_JQ" "" ||
         cost_unreadable GitHub "could not parse the billing usage" "${USAGE_LABELS[@]:1}"
       ;;
-    1 | 2 | 4) cost_unreadable GitHub "$(billing_error_message "$rc" "$billing_scope" "$LAST_ERR")" "${USAGE_LABELS[@]}" ;;
+    1 | 2 | 4 | 5) cost_unreadable GitHub "$(billing_error_message "$rc" "$billing_scope" "$LAST_ERR")" "${USAGE_LABELS[@]}" ;;
     *) cost_unreadable GitHub "$(cost_gh_unread_reason)" "${USAGE_LABELS[@]}" ;;
   esac
   budgets_path="$(billing_api_path budgets "per_page=100" 2>/dev/null || true)"
@@ -3043,7 +3057,7 @@ cost_github() {
       jq -e '.has_next_page == true' "$budgets" >/dev/null 2>&1 &&
         COST_PARTIAL+=("GitHub budgets: more than one page; the rest were not read")
       ;;
-    1 | 2 | 4) cost_row UNREADABLE GitHub "budgets" "$(billing_error_message "$rc" "$billing_scope" "$LAST_ERR")" ;;
+    1 | 2 | 4 | 5) cost_row UNREADABLE GitHub "budgets" "$(billing_error_message "$rc" "$billing_scope" "$LAST_ERR")" ;;
     *) cost_row UNREADABLE GitHub "budgets" "$(cost_gh_unread_reason)" ;;
   esac
   if ! { ((scanned)) && cost_jq "$scan" "$SCAN_JQ" ""; }; then

@@ -65,14 +65,17 @@ COST_ENTERPRISE="acme-corp"
 COST_ORG="acme-org"
 COST_USER="octocat"
 assert_eq "resolved scope prefers enterprise over org and user" "enterprise" "$(billing_resolved_scope)"
-assert_eq "enterprise usage path with query" \
-  "enterprises/acme-corp/settings/billing/usage?year=2026&month=7" \
+assert_eq "enterprise usage path resolves to usage/summary to include cost centers" \
+  "enterprises/acme-corp/settings/billing/usage/summary?year=2026&month=7" \
   "$(billing_api_path usage "year=2026&month=7")"
+assert_eq "enterprise usage-detail path resolves to itemized usage" \
+  "enterprises/acme-corp/settings/billing/usage?year=2026&month=7" \
+  "$(billing_api_path usage-detail "year=2026&month=7")"
 assert_eq "enterprise budgets path with query" \
   "enterprises/acme-corp/settings/billing/budgets?per_page=100" \
   "$(billing_api_path budgets "per_page=100")"
-assert_eq "enterprise path without query" \
-  "enterprises/acme-corp/settings/billing/usage" \
+assert_eq "enterprise usage path without query" \
+  "enterprises/acme-corp/settings/billing/usage/summary" \
   "$(billing_api_path usage)"
 
 reset_scope
@@ -82,6 +85,9 @@ assert_eq "resolved scope falls back to org when enterprise unset" "org" "$(bill
 assert_eq "org usage path" \
   "orgs/acme-org/settings/billing/usage?year=2026&month=7" \
   "$(billing_api_path usage "year=2026&month=7")"
+assert_eq "org usage-summary path" \
+  "orgs/acme-org/settings/billing/usage/summary?year=2026&month=7" \
+  "$(billing_api_path usage-summary "year=2026&month=7")"
 assert_eq "org budgets path" \
   "orgs/acme-org/settings/billing/budgets?per_page=100" \
   "$(billing_api_path budgets "per_page=100")"
@@ -98,7 +104,7 @@ assert_eq "user budgets path" \
 
 reset_scope
 assert_eq "explicit enterprise override" \
-  "enterprises/my-ent/settings/billing/usage?year=2026&month=12" \
+  "enterprises/my-ent/settings/billing/usage/summary?year=2026&month=12" \
   "$(billing_api_path usage "year=2026&month=12" enterprise my-ent)"
 assert_eq "explicit org override" \
   "orgs/my-org/settings/billing/budgets?per_page=100" \
@@ -139,15 +145,16 @@ assert_eq "unknown scope prints nothing" "" "$out"
 
 rc=0
 billing_classify_error org "Not Found (HTTP 404)" "" || rc=$?
-assert_eq "org HTTP 404 classifies as enterprise-moved (4)" "4" "$rc"
+assert_eq "org HTTP 404 classifies as org-not-found (5)" "5" "$rc"
 msg="$(billing_error_message "$rc" org "Not Found (HTTP 404)")"
 assert_contains "org 404 diagnostic preserves original error" "$msg" "Not Found (HTTP 404)"
+assert_contains "org 404 diagnostic notes org/personal/enterprise possibilities" "$msg" "org may not exist, may be a personal account, or billing may be enterprise-managed"
 assert_contains "org 404 diagnostic mentions --enterprise" "$msg" "--enterprise"
 assert_contains "org 404 diagnostic mentions COST_ENTERPRISE" "$msg" "COST_ENTERPRISE"
 
 rc=0
 billing_classify_error org "Not Found" "404" || rc=$?
-assert_eq "org JSON status 404 classifies as enterprise-moved (4)" "4" "$rc"
+assert_eq "org JSON status 404 classifies as org-not-found (5)" "5" "$rc"
 
 rc=0
 billing_classify_error org "Billing for this organization is managed by an enterprise. (HTTP 403)" "403" || rc=$?

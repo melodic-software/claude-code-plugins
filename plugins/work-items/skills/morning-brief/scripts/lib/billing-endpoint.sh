@@ -22,9 +22,9 @@ billing_resolved_scope() {
 }
 
 billing_api_path() {
-  local resource="${1:-}" query="${2:-}" scope="${3:-}" target="${4:-}" prefix=""
+  local resource="${1:-}" query="${2:-}" scope="${3:-}" target="${4:-}" prefix="" endpoint=""
   case "$resource" in
-    usage | budgets) ;;
+    usage | usage-summary | usage-detail | budgets) ;;
     *) return 1 ;;
   esac
   if [[ -z "$scope" ]]; then
@@ -46,7 +46,20 @@ billing_api_path() {
     *) return 1 ;;
   esac
   is_billing_slug "$target" || return 1
-  printf '%s/%s/settings/billing/%s%s' "$prefix" "$target" "$resource" "${query:+?$query}"
+  case "$resource" in
+    usage)
+      if [[ "$scope" == "enterprise" ]]; then
+        endpoint="usage/summary"
+      else
+        endpoint="usage"
+      fi
+      ;;
+    usage-summary) endpoint="usage/summary" ;;
+    usage-detail) endpoint="usage" ;;
+    budgets) endpoint="budgets" ;;
+    *) return 1 ;;
+  esac
+  printf '%s/%s/settings/billing/%s%s' "$prefix" "$target" "$endpoint" "${query:+?$query}"
 }
 
 billing_http_status() {
@@ -70,8 +83,10 @@ billing_classify_error() {
   code="$(billing_http_status "$err" "$status" 2>/dev/null || true)"
   case "$scope" in
     org)
-      if [[ "$code" == "404" ]] ||
-        { [[ "$code" == "403" ]] && grep -qi 'enterprise' <<<"$err"; }; then
+      if [[ "$code" == "404" ]]; then
+        return 5
+      fi
+      if [[ "$code" == "403" ]] && grep -qi 'enterprise' <<<"$err"; then
         return 4
       fi
       if [[ "$code" == "403" ]] && grep -qiE 'admin|billing manager|organization owner' <<<"$err"; then
@@ -105,6 +120,9 @@ billing_error_message() {
       ;;
     4)
       printf '%s (org billing may be managed by an enterprise; pass --enterprise <slug> or set COST_ENTERPRISE)' "$err"
+      ;;
+    5)
+      printf '%s (org billing endpoint not found: org may not exist, may be a personal account, or billing may be enterprise-managed; pass --enterprise <slug> or set COST_ENTERPRISE)' "$err"
       ;;
     *)
       printf '%s' "$err"

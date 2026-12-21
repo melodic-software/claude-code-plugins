@@ -1,0 +1,166 @@
+{
+  "budgets": [
+    {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "budget_type": "ProductPricing",
+      "budget_product_sku": "spark",
+      "budget_scope": "enterprise",
+      "budget_amount": 0,
+      "prevent_further_usage": true,
+      "budget_entity_name": "acme-ent",
+      "budget_alerting": {
+        "will_alert": true,
+        "alert_recipients": [
+          "owner-example"
+        ]
+      },
+      "exclude_cost_center_usage": false
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000002",
+      "budget_type": "ProductPricing",
+      "budget_product_sku": "sandbox",
+      "budget_scope": "enterprise",
+      "budget_amount": 0,
+      "prevent_further_usage": true,
+      "budget_entity_name": "acme-ent",
+      "budget_alerting": {
+        "will_alert": true,
+        "alert_recipients": [
+          "owner-example"
+        ]
+      },
+      "exclude_cost_center_usage": false
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000003",
+      "budget_type": "ProductPricing",
+      "budget_product_sku": "packages",
+      "budget_scope": "enterprise",
+      "budget_amount": 0,
+      "prevent_further_usage": true,
+      "budget_entity_name": "acme-ent",
+      "budget_alerting": {
+        "will_alert": true,
+        "alert_recipients": [
+          "owner-example"
+        ]
+      },
+      "exclude_cost_center_usage": false
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000004",
+      "budget_type": "ProductPricing",
+      "budget_product_sku": "git_lfs",
+      "budget_scope": "enterprise",
+      "budget_amount": 0,
+      "prevent_further_usage": true,
+      "budget_entity_name": "acme-ent",
+      "budget_alerting": {
+        "will_alert": true,
+        "alert_recipients": [
+          "owner-example"
+        ]
+      },
+      "exclude_cost_center_usage": false
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000005",
+      "budget_type": "SkuPricing",
+      "budget_product_sku": "ghas_secret_protection_licenses",
+      "budget_scope": "enterprise",
+      "budget_amount": 0,
+      "prevent_further_usage": true,
+      "budget_entity_name": "acme-ent",
+      "budget_alerting": {
+        "will_alert": true,
+        "alert_recipients": [
+          "owner-example"
+        ]
+      },
+      "exclude_cost_center_usage": false
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000006",
+      "budget_type": "SkuPricing",
+      "budget_product_sku": "ghas_code_security_licenses",
+      "budget_scope": "enterprise",
+      "budget_amount": 0,
+      "prevent_further_usage": true,
+      "budget_entity_name": "acme-ent",
+      "budget_alerting": {
+        "will_alert": true,
+        "alert_recipients": [
+          "owner-example"
+        ]
+      },
+      "exclude_cost_center_usage": false
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000007",
+      "budget_type": "ProductPricing",
+      "budget_product_sku": "codespaces",
+      "budget_scope": "enterprise",
+      "budget_amount": 0,
+      "prevent_further_usage": true,
+      "budget_entity_name": "acme-ent",
+      "budget_alerting": {
+        "will_alert": true,
+        "alert_recipients": [
+          "owner-example"
+        ]
+      },
+      "exclude_cost_center_usage": false
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000008",
+      "budget_type": "ProductPricing",
+      "budget_product_sku": "ghas",
+      "budget_scope": "enterprise",
+      "budget_amount": 0,
+      "prevent_further_usage": false,
+      "budget_entity_name": "acme-ent",
+      "budget_alerting": {
+        "will_alert": true,
+        "alert_recipients": [
+          "owner-example"
+        ]
+      },
+      "exclude_cost_center_usage": false
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000009",
+      "budget_type": "ProductPricing",
+      "budget_product_sku": "actions",
+      "budget_scope": "enterprise",
+      "budget_amount": 0,
+      "prevent_further_usage": true,
+      "budget_entity_name": "acme-ent",
+      "budget_alerting": {
+        "will_alert": true,
+        "alert_recipients": [
+          "owner-example"
+        ]
+      },
+      "exclude_cost_center_usage": false
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000010",
+      "budget_type": "BundlePricing",
+      "budget_product_sku": "ai_credits",
+      "budget_scope": "enterprise",
+      "budget_amount": 0,
+      "prevent_further_usage": true,
+      "budget_entity_name": "acme-ent",
+      "budget_alerting": {
+        "will_alert": true,
+        "alert_recipients": [
+          "owner-example"
+        ]
+      },
+      "exclude_cost_center_usage": false
+    }
+  ],
+  "has_next_page": false,
+  "total_count": 10
+}
