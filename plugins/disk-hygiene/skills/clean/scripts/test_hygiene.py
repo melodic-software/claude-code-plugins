@@ -25,13 +25,13 @@ import unittest
 from collections.abc import Callable, Iterable
 from contextlib import (
     ExitStack,
-    chdir as chdir_context,
     nullcontext,
     redirect_stderr,
     redirect_stdout,
 )
+from contextlib import chdir as chdir_context
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 from unittest import mock
 
 for _leaked_git_var in (
@@ -49,6 +49,8 @@ os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 del _leaked_git_var
 
 SCRIPT_DIR = Path(__file__).resolve().parent
+GIT = shutil.which("git") or "git"
+BASH = shutil.which("bash") or "bash"
 
 
 def load_module(name: str, filename: str):
@@ -688,7 +690,7 @@ class HygieneTests(unittest.TestCase):
 
             def touching_scandir(path: Any) -> Any:
                 listing = real_scandir(path)
-                os.utime(path, ns=(time.time_ns(), os.stat(path).st_mtime_ns))
+                os.utime(path, ns=(time.time_ns(), path.stat().st_mtime_ns))
                 return listing
 
             with mock.patch.object(hygiene.os, "scandir", touching_scandir):
@@ -1259,7 +1261,10 @@ class HygieneTests(unittest.TestCase):
             self.assertTrue(all("in_flight_reason" not in e for e in entries.values()))
 
     def test_in_flight_refs_file_is_validated_strictly(self) -> None:
-        good = {"path": os.path.abspath("abs-path"), "reason": "referenced by PR #1"}
+        good = {
+            "path": str(Path("abs-path").resolve()),
+            "reason": "referenced by PR #1",
+        }
         cases = {
             "not an object": [good],
             "unknown top-level field": {"references": [good], "extra": 1},
@@ -2304,7 +2309,7 @@ class HygieneTests(unittest.TestCase):
             self.assertEqual(1, entry["nlink"])
             self.assertEqual([], entry["size_qualifiers"])
 
-            before = os.stat(candidate)
+            before = candidate.stat()
             self.assertTrue(hygiene.same_stat_identity(before, entry))
 
             try:
@@ -2312,7 +2317,7 @@ class HygieneTests(unittest.TestCase):
             except OSError as exc:
                 self.skipTest(f"hard links unavailable here: {exc}")
 
-            after = os.stat(candidate)
+            after = candidate.stat()
             self.assertEqual(before.st_size, after.st_size)
             self.assertEqual(before.st_mtime_ns, after.st_mtime_ns)
             self.assertEqual(before.st_ino, after.st_ino)
@@ -2432,7 +2437,7 @@ class HygieneTests(unittest.TestCase):
             mock.patch.object(hygiene, "is_linkish", return_value=False),
         ):
             with mock.patch.object(
-                hygiene, "mount_state", side_effect=lambda p, *a: (p == target, None)
+                hygiene, "mount_state", side_effect=lambda p, *_a: (p == target, None)
             ):
                 child_reasons = hygiene.hard_protection(child, target, set())
             self.assertNotIn("target-is-mount-point", child_reasons)
@@ -2441,7 +2446,7 @@ class HygieneTests(unittest.TestCase):
             with mock.patch.object(
                 hygiene,
                 "mount_state",
-                side_effect=lambda p, *a: (p in {target, nested}, None),
+                side_effect=lambda p, *_a: (p in {target, nested}, None),
             ):
                 nested_reasons = hygiene.hard_protection(nested, target, set())
             self.assertIn("nested-mount-point", nested_reasons)
@@ -2701,7 +2706,7 @@ class HygieneTests(unittest.TestCase):
             mock.patch.object(
                 hygiene,
                 "mount_state",
-                side_effect=lambda path, *args, **kwargs: (is_target(path), None),
+                side_effect=lambda path, *_args, **_kwargs: (is_target(path), None),
             ),
         ]
         if target is not None:
@@ -2807,7 +2812,7 @@ class HygieneTests(unittest.TestCase):
                 return False
 
         def mount_state(
-            path: Path, *args: object, **kwargs: object
+            path: Path, *_args: object, **_kwargs: object
         ) -> tuple[bool, None]:
             return (is_target(path), None)
 
@@ -2818,7 +2823,7 @@ class HygieneTests(unittest.TestCase):
             mock.patch.object(
                 hygiene,
                 "is_os_managed_target",
-                side_effect=lambda path, roots=None, markers=None: is_target(path),
+                side_effect=lambda path, *_args, **_kwargs: is_target(path),
             ),
             mock.patch.object(hygiene, "mount_state", side_effect=mount_state),
             mock.patch.object(hygiene, "system_roots", return_value=[]),
@@ -3308,7 +3313,7 @@ class HygieneTests(unittest.TestCase):
             mock.patch.object(
                 hygiene,
                 "is_os_managed_target",
-                side_effect=lambda path, roots=None, markers=None: is_target(path),
+                side_effect=lambda path, *_args, **_kwargs: is_target(path),
             )
         )
         snapshot = hygiene.scan_tree(
@@ -3385,12 +3390,12 @@ class HygieneTests(unittest.TestCase):
                 mock.patch.object(
                     hygiene,
                     "is_os_managed_target",
-                    side_effect=lambda path, roots=None, markers=None: is_target(path),
+                    side_effect=lambda path, *_args, **_kwargs: is_target(path),
                 ),
                 mock.patch.object(
                     hygiene,
                     "mount_state",
-                    side_effect=lambda path, *a, **k: (is_target(path), None),
+                    side_effect=lambda path, *_a, **_k: (is_target(path), None),
                 ),
                 mock.patch.object(hygiene, "system_roots", return_value=[]),
                 mock.patch.object(hygiene, "execution_blockers", return_value=[]),
@@ -4040,12 +4045,12 @@ class HygieneTests(unittest.TestCase):
                 mock.patch.object(
                     hygiene,
                     "is_os_managed_target",
-                    side_effect=lambda path, roots=None, markers=None: is_target(path),
+                    side_effect=lambda path, *_args, **_kwargs: is_target(path),
                 ),
                 mock.patch.object(
                     hygiene,
                     "mount_state",
-                    side_effect=lambda path, *a, **k: (is_target(path), None),
+                    side_effect=lambda path, *_a, **_k: (is_target(path), None),
                 ),
                 mock.patch.object(hygiene, "system_roots", return_value=[]),
                 mock.patch.object(hygiene, "execution_blockers", return_value=[]),
@@ -4092,7 +4097,7 @@ class HygieneTests(unittest.TestCase):
             mock.patch.object(
                 hygiene,
                 "mount_state",
-                side_effect=lambda path, *args: (
+                side_effect=lambda path, *_args: (
                     Path(path).resolve() in resolved,
                     None,
                 ),
@@ -4141,7 +4146,7 @@ class HygieneTests(unittest.TestCase):
         self,
     ) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(os.path.realpath(temporary)) / "target"
+            root = Path(temporary).resolve() / "target"
             deep = root / "a" / ".git" / "c"
             deep.mkdir(parents=True)
             for index in range(5):
@@ -4284,10 +4289,10 @@ class HygieneTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "repo"
             root.mkdir()
-            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            subprocess.run([GIT, "init", "-q", str(root)], check=True)  # noqa: S603  # trusted test subprocess
             tracked = root / "tracked.tmp"
             tracked.write_text("tracked", encoding="utf-8")
-            subprocess.run(["git", "-C", str(root), "add", "tracked.tmp"], check=True)
+            subprocess.run([GIT, "-C", str(root), "add", "tracked.tmp"], check=True)  # noqa: S603  # trusted test subprocess
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             plan = {
                 "version": 1,
@@ -4308,11 +4313,11 @@ class HygieneTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "repo"
             root.mkdir()
-            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            subprocess.run([GIT, "init", "-q", str(root)], check=True)  # noqa: S603  # trusted test subprocess
             tracked = root / "tracked.tmp"
             tracked.write_text("tracked", encoding="utf-8")
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
-            subprocess.run(["git", "-C", str(root), "add", "tracked.tmp"], check=True)
+            subprocess.run([GIT, "-C", str(root), "add", "tracked.tmp"], check=True)  # noqa: S603  # trusted test subprocess
             snapshot["repositories"] = []
             snapshot["repository_errors"] = []
             for entry in snapshot["entries"]:
@@ -4338,7 +4343,7 @@ class HygieneTests(unittest.TestCase):
             returncode = 0
             stdout = b""
 
-        def fake_run(cmd, **kwargs):
+        def fake_run(cmd, **_kwargs):
             captured["cmd"] = cmd
             return FakeCompletedProcess()
 
@@ -4671,6 +4676,7 @@ class HygieneTests(unittest.TestCase):
             def handles(
                 path: Path, open_paths: set[Path] | None = None
             ) -> tuple[str, str | None]:
+                del open_paths
                 outcome = handle_probe[path.name]
                 if isinstance(outcome, BaseException):
                     raise outcome
@@ -4969,7 +4975,7 @@ class HygieneTests(unittest.TestCase):
             root.mkdir(parents=True)
             (root / ".git").mkdir()
             with mock.patch.object(
-                hygiene, "hard_protection", side_effect=lambda *a, **k: []
+                hygiene, "hard_protection", side_effect=lambda *_a, **_k: []
             ):
                 snapshot = hygiene.scan_tree(
                     root.resolve(), hygiene.load_policy(None), max_depth=1
@@ -5622,7 +5628,7 @@ class InnerSymlinkCandidateTests(unittest.TestCase):
         self.assertEqual("completed", report["status"], report)
         removed = {item["path"] for item in report["removed"]}
         self.assertLessEqual({"stale/alias.txt", "stale/data-link"}, removed)
-        self.assertFalse(os.path.lexists(self.stale))
+        self.assertFalse(self.stale.exists() or self.stale.is_symlink())
 
     @unittest.skipUnless(hasattr(os, "O_DIRECTORY"), "O_DIRECTORY is POSIX-only")
     def test_anchored_remove_unlinks_a_link_without_touching_its_target(
@@ -5639,8 +5645,14 @@ class InnerSymlinkCandidateTests(unittest.TestCase):
                 hygiene.anchored_remove(target_fd, relative, entries, self.target)
         finally:
             os.close(target_fd)
-        self.assertFalse(os.path.lexists(self.stale / "alias.txt"))
-        self.assertFalse(os.path.lexists(self.stale / "data-link"))
+        self.assertFalse(
+            (self.stale / "alias.txt").exists()
+            or (self.stale / "alias.txt").is_symlink()
+        )
+        self.assertFalse(
+            (self.stale / "data-link").exists()
+            or (self.stale / "data-link").is_symlink()
+        )
         self.assertEqual("x", real.read_text(encoding="utf-8"))
 
     def test_inner_link_resolving_outside_the_candidate_still_blocks(self) -> None:
@@ -5671,14 +5683,14 @@ class InnerSymlinkCandidateTests(unittest.TestCase):
         self.link(alias, "data/real.txt")
         snapshot, plan, result = self.preview()
         ready: dict[str, Any] = {**result, "status": "ready-for-explicit-approval"}
-        os.unlink(alias)
+        Path(alias).unlink()
         self.link(alias, self.base)
         with (
             mock.patch.object(hygiene, "execution_blockers", return_value=[]),
             mock.patch.object(hygiene, "tracked_blocker", return_value=None),
         ):
             report = hygiene.apply_plan(snapshot, plan, ready)
-        self.assertTrue(os.path.lexists(alias))
+        self.assertTrue(alias.exists() or alias.is_symlink())
         skipped = {item["path"]: item for item in report["skipped"]}
         self.assertIn("stale/alias.txt", skipped)
 
@@ -5873,7 +5885,7 @@ class ChildrenRollupTests(unittest.TestCase):
             root.mkdir(parents=True)
             (root / ".git").mkdir()
             with mock.patch.object(
-                hygiene, "hard_protection", side_effect=lambda *a, **k: []
+                hygiene, "hard_protection", side_effect=lambda *_a, **_k: []
             ):
                 snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             rollup = self.rollup_by_name(snapshot)
@@ -6881,7 +6893,11 @@ class OsAutocleanAdvisoryTests(unittest.TestCase):
 
 
 class StorageSenseTempThresholdTests(unittest.TestCase):
-    WEEKLY_ON = {"enabled": True, "temporary_files_cleanup": True, "cadence_days": 7}
+    WEEKLY_ON: ClassVar[dict[str, object]] = {
+        "enabled": True,
+        "temporary_files_cleanup": True,
+        "cadence_days": 7,
+    }
 
     def windows_advisory(
         self,
@@ -7087,7 +7103,7 @@ class WindowsHandleProbeNativeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "held.tmp"
             path.write_bytes(b"held")
-            with open(path, "rb"):
+            with Path(path).open("rb"):
                 self.assertEqual("open", hygiene.windows_handle_state(path)[0])
             self.assertEqual("clear", hygiene.windows_handle_state(path)[0])
 
@@ -7191,7 +7207,7 @@ class LeastObservableEnginePathTests(unittest.TestCase):
     def posix_handle_probe(self, path: Path, result=None, side_effect=None):
         captured: dict[str, list[str]] = {}
 
-        def fake_run(command, **kwargs):
+        def fake_run(command, **_kwargs):
             captured["command"] = command
             if side_effect is not None:
                 raise side_effect
@@ -7293,12 +7309,12 @@ class LeastObservableEnginePathTests(unittest.TestCase):
             def __exit__(self, *_exc_info):
                 return False
 
-        def open_key(root, key_path):
+        def open_key(_root, _key_path):
             if open_error is not None:
                 raise open_error
             return FakeKey()
 
-        def query_value_ex(key, name):
+        def query_value_ex(_key, name):
             if values is not None and name in values:
                 return values[name], 4
             raise OSError(2, "value not found")
@@ -7686,23 +7702,23 @@ class HandoffVerifyTests(unittest.TestCase):
     @staticmethod
     def create_checkout(root: Path) -> Path:
         checkout = root / "checkout"
-        subprocess.run(["git", "init", "-q", str(checkout)], check=True)
-        subprocess.run(
-            ["git", "-C", str(checkout), "config", "user.email", "test@example.com"],
+        subprocess.run([GIT, "init", "-q", str(checkout)], check=True)  # noqa: S603  # trusted test subprocess
+        subprocess.run(  # noqa: S603  # trusted test subprocess
+            [GIT, "-C", str(checkout), "config", "user.email", "test@example.com"],
             check=True,
         )
-        subprocess.run(
-            ["git", "-C", str(checkout), "config", "user.name", "Test"],
+        subprocess.run(  # noqa: S603  # trusted test subprocess
+            [GIT, "-C", str(checkout), "config", "user.name", "Test"],
             check=True,
         )
         (checkout / "tracked.txt").write_text("tracked\n", encoding="utf-8")
-        subprocess.run(["git", "-C", str(checkout), "add", "tracked.txt"], check=True)
-        subprocess.run(
-            ["git", "-C", str(checkout), "commit", "-qm", "fixture"], check=True
+        subprocess.run([GIT, "-C", str(checkout), "add", "tracked.txt"], check=True)  # noqa: S603  # trusted test subprocess
+        subprocess.run(  # noqa: S603  # trusted test subprocess
+            [GIT, "-C", str(checkout), "commit", "-qm", "fixture"], check=True
         )
-        subprocess.run(
+        subprocess.run(  # noqa: S603  # trusted test subprocess
             [
-                "git",
+                GIT,
                 "-C",
                 str(checkout),
                 "remote",
@@ -7874,11 +7890,11 @@ class HandoffVerifyTests(unittest.TestCase):
             target.mkdir()
             checkout = self.create_checkout(target)
             (checkout / ".gitignore").write_text(".env\n", encoding="utf-8")
-            subprocess.run(
-                ["git", "-C", str(checkout), "add", ".gitignore"], check=True
+            subprocess.run(  # noqa: S603  # trusted test subprocess
+                [GIT, "-C", str(checkout), "add", ".gitignore"], check=True
             )
-            subprocess.run(
-                ["git", "-C", str(checkout), "commit", "-qm", "ignore env"],
+            subprocess.run(  # noqa: S603  # trusted test subprocess
+                [GIT, "-C", str(checkout), "commit", "-qm", "ignore env"],
                 check=True,
             )
             (checkout / ".env").write_text("SECRET=1\n", encoding="utf-8")
@@ -7955,22 +7971,22 @@ class HandoffVerifyTests(unittest.TestCase):
             target = Path(temporary) / "target"
             target.mkdir()
             checkout = self.create_checkout(target)
-            original = subprocess.run(
-                ["git", "-C", str(checkout), "branch", "--show-current"],
+            original = subprocess.run(  # noqa: S603  # trusted test subprocess
+                [GIT, "-C", str(checkout), "branch", "--show-current"],
                 capture_output=True,
                 text=True,
                 check=True,
             ).stdout.strip()
-            subprocess.run(
-                ["git", "-C", str(checkout), "checkout", "-qb", "side"], check=True
+            subprocess.run(  # noqa: S603  # trusted test subprocess
+                [GIT, "-C", str(checkout), "checkout", "-qb", "side"], check=True
             )
             (checkout / "side.txt").write_text("side\n", encoding="utf-8")
-            subprocess.run(["git", "-C", str(checkout), "add", "side.txt"], check=True)
-            subprocess.run(
-                ["git", "-C", str(checkout), "commit", "-qm", "side"], check=True
+            subprocess.run([GIT, "-C", str(checkout), "add", "side.txt"], check=True)  # noqa: S603  # trusted test subprocess
+            subprocess.run(  # noqa: S603  # trusted test subprocess
+                [GIT, "-C", str(checkout), "commit", "-qm", "side"], check=True
             )
-            subprocess.run(
-                ["git", "-C", str(checkout), "checkout", "-q", original], check=True
+            subprocess.run(  # noqa: S603  # trusted test subprocess
+                [GIT, "-C", str(checkout), "checkout", "-q", original], check=True
             )
             snapshot = hygiene.scan_tree(target.resolve(), hygiene.load_policy(None))
             names: list[str] = []
@@ -8006,8 +8022,8 @@ class HandoffVerifyTests(unittest.TestCase):
             target.mkdir()
             checkout = self.create_checkout(target)
             (checkout / "tracked.txt").write_text("stashed\n", encoding="utf-8")
-            subprocess.run(
-                ["git", "-C", str(checkout), "stash", "push", "-qm", "fixture"],
+            subprocess.run(  # noqa: S603  # trusted test subprocess
+                [GIT, "-C", str(checkout), "stash", "push", "-qm", "fixture"],
                 check=True,
             )
             snapshot = hygiene.scan_tree(target.resolve(), hygiene.load_policy(None))
@@ -8080,14 +8096,14 @@ class HandoffVerifyTests(unittest.TestCase):
             target.mkdir()
             checkout = self.create_checkout(target)
             (checkout / "tracked.txt").write_text("stashed\n", encoding="utf-8")
-            subprocess.run(
-                ["git", "-C", str(checkout), "stash", "push", "-qm", "fixture"],
+            subprocess.run(  # noqa: S603  # trusted test subprocess
+                [GIT, "-C", str(checkout), "stash", "push", "-qm", "fixture"],
                 check=True,
             )
             linked = Path(temporary) / "linked-wt"
-            subprocess.run(
+            subprocess.run(  # noqa: S603  # trusted test subprocess
                 [
-                    "git",
+                    GIT,
                     "-C",
                     str(checkout),
                     "worktree",
@@ -8131,16 +8147,16 @@ class HandoffVerifyTests(unittest.TestCase):
     def create_throwaway(root: Path, *, commit: bool, name: str = "checkout") -> Path:
         """A local repository with no remote and an untracked file (#4227)."""
         checkout = root / name
-        subprocess.run(["git", "init", "-q", str(checkout)], check=True)
+        subprocess.run([GIT, "init", "-q", str(checkout)], check=True)  # noqa: S603  # trusted test subprocess
         if commit:
             for key, value in (("user.email", "test@example.com"), ("user.name", "T")):
-                subprocess.run(
-                    ["git", "-C", str(checkout), "config", key, value], check=True
+                subprocess.run(  # noqa: S603  # trusted test subprocess
+                    [GIT, "-C", str(checkout), "config", key, value], check=True
                 )
             (checkout / "tracked.txt").write_text("tracked\n", encoding="utf-8")
-            subprocess.run(["git", "-C", str(checkout), "add", "."], check=True)
-            subprocess.run(
-                ["git", "-C", str(checkout), "commit", "-qm", "local"], check=True
+            subprocess.run([GIT, "-C", str(checkout), "add", "."], check=True)  # noqa: S603  # trusted test subprocess
+            subprocess.run(  # noqa: S603  # trusted test subprocess
+                [GIT, "-C", str(checkout), "commit", "-qm", "local"], check=True
             )
         (checkout / "untracked.txt").write_text("scratch\n", encoding="utf-8")
         return checkout
@@ -8240,8 +8256,8 @@ class HandoffVerifyTests(unittest.TestCase):
     def test_accept_unpublished_leaves_every_other_check_categorical(self) -> None:
         def stash(checkout: Path):
             (checkout / "tracked.txt").write_text("stashed\n", encoding="utf-8")
-            subprocess.run(
-                ["git", "-C", str(checkout), "stash", "push", "-qm", "wip"], check=True
+            subprocess.run(  # noqa: S603  # trusted test subprocess
+                [GIT, "-C", str(checkout), "stash", "push", "-qm", "wip"], check=True
             )
 
         def add_file(checkout: Path):
@@ -9528,7 +9544,7 @@ class HandoffVerifyTests(unittest.TestCase):
                 "kind": "directory",
                 "size_qualifiers": [],
             }
-        leaf = "/".join(parts + ["leaf.tmp"])
+        leaf = "/".join([*parts, "leaf.tmp"])
         entries[leaf] = {"path": leaf, "kind": "file", "size_qualifiers": []}
         ordered = hygiene.emptied_container_order([leaf], entries)
         self.assertEqual(60, len(ordered))
@@ -9550,7 +9566,7 @@ class HandoffApplyTests(unittest.TestCase):
     """handoff-apply on one approved checkout: verify it in-process, delete only on `clear`."""
 
     ACK_REASON = "throwaway test repo"
-    CHECKOUT_HINT = {
+    CHECKOUT_HINT: ClassVar[dict[str, object]] = {
         "id": "fixture-checkout",
         "os": ["all"],
         "kind": "name_glob",
@@ -9678,8 +9694,8 @@ class HandoffApplyTests(unittest.TestCase):
     def test_an_unduplicated_stash_still_blocks_an_acknowledged_checkout(self) -> None:
         checkout = self.checkout()
         (checkout / "tracked.txt").write_text("stashed\n", encoding="utf-8")
-        subprocess.run(
-            ["git", "-C", str(checkout), "stash", "push", "-qm", "wip"], check=True
+        subprocess.run(  # noqa: S603  # trusted test subprocess
+            [GIT, "-C", str(checkout), "stash", "push", "-qm", "wip"], check=True
         )
         report = self.apply(self.snapshot(), self.evidence())
         self.assert_nothing_removed(report, checkout)
@@ -10283,6 +10299,7 @@ class _ClosedPipeStderr(io.StringIO):
     """A stderr stand-in whose writes fail the way a lost hook-host pipe does."""
 
     def write(self, s: str) -> int:
+        del s
         raise BrokenPipeError(32, "Broken pipe")
 
 
@@ -10441,7 +10458,7 @@ class GuardTests(unittest.TestCase):
     ) -> dict[str, object] | None:
         """Drive a specific tool lane with the kill switch set via user settings.
 
-        Post-C′ the switch reaches the guard only by reading ``disk_hygiene_enabled``
+        Post-C' the switch reaches the guard only by reading ``disk_hygiene_enabled``
         out of the user ``settings.json`` (located from ``--plugin-root``); the old
         ``--disk-hygiene-enabled`` argv and ``CLAUDE_PLUGIN_OPTION_*`` env channels
         are gone. This exercises that one real channel per tool.
@@ -10774,9 +10791,9 @@ class GuardTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "posix", "exported Bash functions are POSIX-only")
     def test_absolute_python_bypasses_exported_same_name_function(self) -> None:
-        completed = subprocess.run(
+        completed = subprocess.run(  # noqa: S603  # trusted test subprocess
             [
-                "bash",
+                BASH,
                 "-c",
                 'python() { printf hijacked; }; export -f python; "$1" -c '
                 "'import sys; print(sys.executable)'",
@@ -11080,7 +11097,7 @@ class GuardTests(unittest.TestCase):
         ``--authorized-data-root`` substitution channels on argv, mirroring the
         shipped ``hooks/hooks.json`` exec-form registration. ``--plugin-root``
         points at the hermetic fake cache layout so the kill switch resolves from
-        the owned settings.json — the sole post-C′ channel — while the explicit
+        the owned settings.json — the sole post-C' channel — while the explicit
         ``--authorized-data-root`` still drives data-root authority. ``env`` is
         the guard's whole environment. Returns None when the guard deferred with
         no output.
@@ -11541,7 +11558,7 @@ class GuardTests(unittest.TestCase):
     def test_engine_gate_defers_consumer_owned_hygiene_scripts(self) -> None:
         """A different existing file named hygiene.py is not this engine (P2 review)."""
         with tempfile.TemporaryDirectory() as tmp:
-            consumer = Path(os.path.realpath(tmp)) / "hygiene.py"
+            consumer = Path(tmp).resolve() / "hygiene.py"
             consumer.write_text("print('consumer tool')\n", encoding="utf-8")
             self.assertIsNone(
                 self.run_guard_engine_gate(f'python3 "{consumer}" --help')
@@ -11586,7 +11603,7 @@ class GuardTests(unittest.TestCase):
         cached sibling whenever the clean skill was not the active work (#1805).
         """
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(os.path.realpath(tmp))
+            base = Path(tmp).resolve()
             engines = self._install_cached_versions(base, ("0.9.0", "0.10.2"))
             current = load_module(
                 "guard_cache_install",
@@ -11609,7 +11626,7 @@ class GuardTests(unittest.TestCase):
     def test_engine_gate_still_defers_a_consumer_tool_outside_the_cache(self) -> None:
         """The narrowing must not undo what #1640 and #1611 fixed."""
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(os.path.realpath(tmp))
+            base = Path(tmp).resolve()
             engines = self._install_cached_versions(base, ("0.10.2",))
             current = load_module(
                 "guard_cache_install_consumer",
@@ -11631,7 +11648,7 @@ class GuardTests(unittest.TestCase):
         self,
     ) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(os.path.realpath(tmp))
+            base = Path(tmp).resolve()
             engines = self._install_cached_versions(base, ("0.9.0", "0.10.2"))
             older = load_module(
                 "guard_cache_install_stale_belt",
@@ -11898,8 +11915,15 @@ class GuardTests(unittest.TestCase):
         output = self._run_file("refused-snapshot.json")
         with redirect_stdout(io.StringIO()):
             code = hygiene.main(
-                ["scan", "--target", os.fspath(target), "--output", os.fspath(output)]
-                + ["--data-root", os.fspath(self._data_root)]
+                [
+                    "scan",
+                    "--target",
+                    os.fspath(target),
+                    "--output",
+                    os.fspath(output),
+                    "--data-root",
+                    os.fspath(self._data_root),
+                ]
             )
         self.assertEqual(2, code)
         self.assertFalse(output.exists())
@@ -11991,8 +12015,8 @@ class GuardTests(unittest.TestCase):
         self._open_run_by_inline_preview()
         recorded = json.loads(self._run_marker().read_text("utf-8"))["ends_with"]
         self.assertEqual(
-            os.path.normcase(self._run_file("plan-high.json")),
-            os.path.normcase(Path(recorded).resolve()),
+            Path(self._run_file("plan-high.json")).resolve(),
+            Path(recorded).resolve(),
         )
         self.assertEqual("deny", self._belt("gh issue list"))
 
@@ -12266,7 +12290,7 @@ class GuardTests(unittest.TestCase):
                 f'"/usr/bin/other" "{script}" {tail}',
                 "/usr/bin/other",
             ),
-            "wrong script": (f'"{python}" "/tmp/other.py" {tail}', "/tmp/other.py"),
+            "wrong script": (f'"{python}" "/tmp/other.py" {tail}', "/tmp/other.py"),  # noqa: S108  # synthetic command string in guard test
             "unknown subcommand": (
                 f'"{python}" "{script}" bogus --data-root "{root}"',
                 "bogus",
@@ -12793,7 +12817,7 @@ class GuardTests(unittest.TestCase):
         cases = {
             "/usr/lib/cargo/bin/coreutils/ls": True,
             (Path.home() / ".cargo/bin/ls").as_posix(): False,
-            "/tmp/cargo/bin/coreutils/ls": False,
+            "/tmp/cargo/bin/coreutils/ls": False,  # noqa: S108  # synthetic path string in guard test
             "/usr/lib/cargo/bin/su": False,
         }
         for target, trusted in cases.items():
@@ -13074,7 +13098,7 @@ class GuardTests(unittest.TestCase):
         gate passes.
         """
         bare = "[ -d /tmp/example ]"
-        self.assertEqual(["-d", "/tmp/example"], guard._parse_bracket_test_words(bare))
+        self.assertEqual(["-d", "/tmp/example"], guard._parse_bracket_test_words(bare))  # noqa: S108  # synthetic bracket expression in guard test
         self.assertFalse(guard.is_exact_readonly_supporting_command(bare))
 
         absolute = "/usr/bin/[ -d /tmp/example ]"
@@ -13082,7 +13106,7 @@ class GuardTests(unittest.TestCase):
         self.assertIsNotNone(parsed)
         assert parsed is not None
         self.assertEqual("/usr/bin/[", parsed[0])
-        self.assertEqual(["-d", "/tmp/example"], parsed[1])
+        self.assertEqual(["-d", "/tmp/example"], parsed[1])  # noqa: S108  # synthetic bracket expression in guard test
         with mock.patch.object(
             guard, "_trusted_system_readonly_head", return_value=False
         ) as untrusted:
@@ -13281,7 +13305,7 @@ class GuardTests(unittest.TestCase):
                     result["hookSpecificOutput"]["permissionDecision"],
                     command,
                 )
-            os.unlink(alias)
+            Path(alias).unlink()
 
     def test_engine_gate_catches_wrapper_launchers_of_the_bundled_engine(self) -> None:
         """env / sh -c wrappers around the absolute engine path must gate (P1 review)."""
@@ -13312,7 +13336,7 @@ class GuardTests(unittest.TestCase):
             )
             assert result is not None
             self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
-            os.unlink(alias)
+            Path(alias).unlink()
 
     def test_engine_gate_catches_alias_beside_shell_operator(self) -> None:
         """A literal alias path gates even in an operator-carrying command (P1 r6)."""
@@ -13331,7 +13355,7 @@ class GuardTests(unittest.TestCase):
             )
             assert result is not None
             self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
-            os.unlink(alias)
+            Path(alias).unlink()
 
     @staticmethod
     def _old_marker_free_engine_gate(
@@ -13351,7 +13375,7 @@ class GuardTests(unittest.TestCase):
 
             def samefile(word: str) -> bool:
                 try:
-                    return os.path.samefile(word, bundled)
+                    return guard.os.path.samefile(word, bundled)
                 except (OSError, ValueError):
                     return False
 
@@ -13382,8 +13406,8 @@ class GuardTests(unittest.TestCase):
             return any(
                 samefile(candidate)
                 or (
-                    not os.path.isabs(candidate)
-                    and samefile(os.path.join(bundled.parent, candidate))
+                    not guard.os.path.isabs(candidate)
+                    and samefile(guard.os.path.join(bundled.parent, candidate))
                 )
                 for candidate in candidates
             )
@@ -13578,7 +13602,7 @@ class GuardTests(unittest.TestCase):
 
         def probes(predicate: Callable[[str, str], bool], command: str) -> list[str]:
             with mock.patch.object(
-                guard.os.path, "samefile", wraps=os.path.samefile
+                guard.os.path, "samefile", wraps=guard.os.path.samefile
             ) as counted:
                 self.assertFalse(predicate(command, "Bash"), command)
             return [os.fspath(call.args[0]) for call in counted.call_args_list]
@@ -13598,14 +13622,14 @@ class GuardTests(unittest.TestCase):
             expected = [
                 path
                 for word in dict.fromkeys(command.split())
-                for path in (word, os.path.join(engine_dir, word))
+                for path in (word, str(Path(engine_dir) / word))
             ]
             self.assertEqual(expected, probes(real, command), command)
         with mock.patch.object(guard.os.path, "splitdrive", ntpath.splitdrive):
             engine_drive = ntpath.splitdrive(engine_dir)[0].casefold()
             other = "Z:foo" if engine_drive == "d:" else "D:foo"
             self.assertEqual([other], probes(real, other))
-            self.assertIn(os.path.join(engine_dir, other), probes(old, other))
+            self.assertIn(str(Path(engine_dir) / other), probes(old, other))
 
     def test_engine_gate_reads_drive_less_and_same_drive_words_against_the_engine_dir(
         self,
@@ -13624,7 +13648,7 @@ class GuardTests(unittest.TestCase):
         link = "C:\\eng\\alias"
         probed: list[str] = []
 
-        def samefile(word: object, other: object) -> bool:
+        def samefile(word: object, _other: object) -> bool:
             probed.append(os.fspath(word))
             return os.fspath(word).casefold() == link.casefold()
 
@@ -13667,7 +13691,7 @@ class GuardTests(unittest.TestCase):
             spellings = [str(consumer)]
             backslashed = str(consumer).replace("/", "\\")
             try:
-                if os.path.samefile(backslashed, consumer):
+                if Path(backslashed).samefile(consumer):
                     spellings.append(backslashed)
             except (OSError, ValueError):
                 pass
@@ -13754,7 +13778,7 @@ class GuardTests(unittest.TestCase):
             with chdir_context(decoy):
                 for alias in ("hygiene.py.", "hygiene.py...", "hygiene.py::$DATA"):
                     try:
-                        equivalent = os.path.samefile(SCRIPT_DIR / alias, engine)
+                        equivalent = Path(SCRIPT_DIR / alias).samefile(engine)
                     except (OSError, ValueError):
                         equivalent = False
                     command = f"cd {scripts} && python {alias} apply --plan p --token t"
@@ -14706,7 +14730,7 @@ class GuardTests(unittest.TestCase):
     ) -> None:
         """Lock the engine-gate hook seam the kill-switch read now depends on.
 
-        Post-C′ the plugin-level gate resolves ``disk_hygiene_enabled`` by reading
+        Post-C' the plugin-level gate resolves ``disk_hygiene_enabled`` by reading
         user settings located from ``--plugin-root ${CLAUDE_PLUGIN_ROOT}`` — so that
         flag/token pair is load-bearing for the kill switch, not only the data root.
         And the bare ``${user_config.disk_hygiene_enabled}`` argument MUST stay
@@ -14752,7 +14776,7 @@ class GuardTests(unittest.TestCase):
             probe_script.write_text(
                 "import sys; print('%d.%d' % sys.version_info[:2])\n", encoding="utf-8"
             )
-            probe = subprocess.run(
+            probe = subprocess.run(  # noqa: S603  # trusted test subprocess
                 [bash, os.fspath(launcher), os.fspath(probe_script)],
                 capture_output=True,
                 text=True,
@@ -15320,7 +15344,7 @@ class GuardTests(unittest.TestCase):
     def test_kill_switch_blocks_every_lane_when_configured_false(self) -> None:
         """A configured ``disk_hygiene_enabled=false`` in user settings must block
         deletions on both the PowerShell and Bash lanes. This is the sole delivery
-        channel post-C′: the guard reads the toggle out of the user settings file
+        channel post-C': the guard reads the toggle out of the user settings file
         it locates from ``--plugin-root``; there is no argv or env channel."""
         script = SCRIPT_DIR / "hygiene.py"
         powershell = self.run_guard_tool(
@@ -15426,7 +15450,7 @@ class GuardTests(unittest.TestCase):
             },
             clear=False,
         ):
-            exit_code, stdout, stderr = self._invoke_guard_raw(
+            exit_code, stdout, _stderr = self._invoke_guard_raw(
                 "echo unrelated", argv_extra=["--mode", "engine-gate"]
             )
         self.assertEqual(0, exit_code)
@@ -15741,7 +15765,7 @@ class GuardTests(unittest.TestCase):
         read_fd, write_fd = os.pipe()
         os.close(read_fd)
         try:
-            proc = subprocess.Popen(
+            proc = subprocess.Popen(  # noqa: S603  # trusted test subprocess
                 [self.python_command(), str(SCRIPT_DIR / "destructive_guard.py")],
                 stdin=subprocess.PIPE,
                 stdout=write_fd,
@@ -15848,7 +15872,7 @@ class GuardTests(unittest.TestCase):
                 "runpy.run_path(sys.argv[0], run_name='__main__')",
             ]
         )
-        proc = subprocess.Popen(
+        proc = subprocess.Popen(  # noqa: S603  # trusted test subprocess
             [self.python_command(), "-c", child],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -15944,7 +15968,7 @@ class GuardTests(unittest.TestCase):
         """
         env = dict(os.environ)
         env[guard._WATCHDOG_ENV_VAR] = "1"
-        with subprocess.Popen(
+        with subprocess.Popen(  # noqa: S603  # trusted test subprocess
             [self.python_command(), str(SCRIPT_DIR / "destructive_guard.py")],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -15987,7 +16011,7 @@ class GuardTests(unittest.TestCase):
         be allowed to run in the test-runner process itself — a subprocess we
         spawned specifically for this is the only safe way to observe it.
         """
-        completed = subprocess.run(
+        completed = subprocess.run(  # noqa: S603  # trusted test subprocess
             [
                 self.python_command(),
                 "-c",
@@ -16078,7 +16102,7 @@ class GuardTests(unittest.TestCase):
         ]
         if mode is not None:
             argv += ["--mode", mode]
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603  # trusted test subprocess
             argv,
             capture_output=True,
             text=True,
@@ -16172,7 +16196,7 @@ class GuardTests(unittest.TestCase):
         )
         env = dict(os.environ)
         env[guard._WATCHDOG_ENV_VAR] = "1"
-        completed = subprocess.run(
+        completed = subprocess.run(  # noqa: S603  # trusted test subprocess
             [
                 self.python_command(),
                 "-c",
@@ -16207,7 +16231,7 @@ class GuardTests(unittest.TestCase):
         )
         env = dict(os.environ)
         env[guard._WATCHDOG_ENV_VAR] = "1"
-        completed = subprocess.run(
+        completed = subprocess.run(  # noqa: S603  # trusted test subprocess
             [self.python_command(), "-c", program, str(SCRIPT_DIR)],
             input=payload,
             capture_output=True,
@@ -16375,7 +16399,7 @@ class GuardTests(unittest.TestCase):
             "t.guard_invocation_token = token; "
             "t.start(); t.join()"
         )
-        completed = subprocess.run(
+        completed = subprocess.run(  # noqa: S603  # trusted test subprocess
             [
                 self.python_command(),
                 "-c",
@@ -16432,7 +16456,7 @@ class GuardTests(unittest.TestCase):
                     "t.guard_invocation_token = token; "
                     "t.start(); t.join()"
                 )
-                completed = subprocess.run(
+                completed = subprocess.run(  # noqa: S603  # trusted test subprocess
                     [self.python_command(), "-c", program, str(SCRIPT_DIR)],
                     capture_output=True,
                     text=True,
@@ -16456,7 +16480,7 @@ class GuardTests(unittest.TestCase):
             "t.guard_invocation_token = token; "
             "t.start(); t.join()"
         )
-        completed = subprocess.run(
+        completed = subprocess.run(  # noqa: S603  # trusted test subprocess
             [self.python_command(), "-c", program, str(SCRIPT_DIR)],
             capture_output=True,
             text=True,
@@ -16483,7 +16507,7 @@ class GuardTests(unittest.TestCase):
             "t.guard_invocation_token = token; "
             "t.start(); t.join()"
         )
-        completed = subprocess.run(
+        completed = subprocess.run(  # noqa: S603  # trusted test subprocess
             [self.python_command(), "-c", program, str(SCRIPT_DIR)],
             capture_output=True,
             text=True,
@@ -16508,7 +16532,7 @@ class TrustedManagedFileTests(unittest.TestCase):
             mock.patch.object(
                 guard.killswitch_config.os,
                 "access",
-                lambda path, mode, **kwargs: writable,
+                lambda *_args, **_kwargs: writable,
             ),
         ):
             return guard.killswitch_config._is_trusted_managed_file(
@@ -16540,7 +16564,7 @@ class TrustedManagedFileTests(unittest.TestCase):
 class DirectReadKillSwitchTests(unittest.TestCase):
     """The kill switch resolves by reading user-scope pluginConfigs directly.
 
-    Post-C′ the guard ignores the ``--disk-hygiene-enabled`` argv flag and the
+    Post-C' the guard ignores the ``--disk-hygiene-enabled`` argv flag and the
     ``CLAUDE_PLUGIN_OPTION_DISK_HYGIENE_ENABLED`` env var (both repo-tamperable
     or un-delivered) and instead reads ``disk_hygiene_enabled`` out of the
     ``settings.json`` ``pluginConfigs``. The user file is located **solely** from
@@ -16711,7 +16735,7 @@ class DirectReadKillSwitchTests(unittest.TestCase):
         with mock.patch.object(
             guard.killswitch_config,
             "_is_trusted_managed_file",
-            lambda path, file_stat: True,
+            lambda *_args, **_kwargs: True,
         ):
             self.assertTrue(self.resolve(self.plugin_root_argv(), {}))
 
@@ -16721,7 +16745,7 @@ class DirectReadKillSwitchTests(unittest.TestCase):
         with mock.patch.object(
             guard.killswitch_config,
             "_is_trusted_managed_file",
-            lambda path, file_stat: False,
+            lambda *_args, **_kwargs: False,
         ):
             self.assertFalse(self.resolve(self.plugin_root_argv(), {}))
 
@@ -16731,7 +16755,7 @@ class DirectReadKillSwitchTests(unittest.TestCase):
         with mock.patch.object(
             guard.killswitch_config,
             "_is_trusted_managed_file",
-            lambda path, file_stat: False,
+            lambda *_args, **_kwargs: False,
         ):
             self.assertFalse(self.resolve(self.plugin_root_argv(), {}))
 
@@ -16744,7 +16768,7 @@ class DirectReadKillSwitchTests(unittest.TestCase):
         with mock.patch.object(
             guard.killswitch_config,
             "_is_trusted_managed_file",
-            lambda path, file_stat: path != untrusted,
+            lambda path, *_args, **_kwargs: path != untrusted,
         ):
             self.assertTrue(self.resolve(self.plugin_root_argv(), {}))
             (dropin_dir / "10-trusted.json").unlink()
@@ -16756,10 +16780,10 @@ class DirectReadKillSwitchTests(unittest.TestCase):
     )
     def test_user_owned_managed_file_is_untrusted_on_linux(self) -> None:
         self.write_managed_toggle(True)
-        os.chmod(self.managed, 0o444)
+        Path(self.managed).chmod(0o444)
         self.assertFalse(
             guard.killswitch_config._is_trusted_managed_file(
-                self.managed, os.stat(self.managed)
+                self.managed, self.managed.stat()
             )
         )
         self.write_toggle(False)
@@ -16774,8 +16798,8 @@ class DirectReadKillSwitchTests(unittest.TestCase):
         self.write_managed_dropin("99.json", True)
         dropin_dir = self.config_dir / "managed-settings.d"
         link = dropin_dir / "99.json"
-        os.chmod(link, 0o444)
-        opened_ino = os.stat(link).st_ino
+        Path(link).chmod(0o444)
+        opened_ino = link.stat().st_ino
         real_fstat = os.fstat
         swapped = []
 
@@ -16786,8 +16810,8 @@ class DirectReadKillSwitchTests(unittest.TestCase):
             swapped.append(True)
             staging = dropin_dir / "99.json.tmp"
             staging.write_text(self._toggle_json(False), encoding="utf-8")
-            os.chmod(staging, 0o444)
-            os.replace(staging, link)
+            Path(staging).chmod(0o444)
+            Path(staging).replace(link)
             return os.stat_result(
                 (
                     0o100644,
@@ -16830,7 +16854,7 @@ class DirectReadKillSwitchTests(unittest.TestCase):
         with mock.patch.object(
             guard.killswitch_config,
             "_is_trusted_managed_file",
-            lambda path, file_stat: True,
+            lambda *_args, **_kwargs: True,
         ):
             self.assertFalse(self.resolve(self.plugin_root_argv(), {}))
 
@@ -16849,7 +16873,7 @@ class DirectReadKillSwitchTests(unittest.TestCase):
             mock.patch.object(
                 guard.killswitch_config,
                 "_is_trusted_managed_file",
-                lambda path, file_stat: True,
+                lambda *_args, **_kwargs: True,
             ),
             mock.patch.object(guard.killswitch_config.os, "open", deny_managed),
         ):
@@ -16862,7 +16886,7 @@ class DirectReadKillSwitchTests(unittest.TestCase):
         with mock.patch.object(
             guard.killswitch_config,
             "_is_trusted_managed_file",
-            lambda path, file_stat: path == self.managed,
+            lambda path, *_args, **_kwargs: path == self.managed,
         ):
             self.assertFalse(self.resolve(self.plugin_root_argv(), {}))
 
@@ -17004,7 +17028,7 @@ class DirectoryMarketplaceAuthorityTests(unittest.TestCase):
         ):
             return guard.resolve_disk_hygiene_enabled()
 
-    ENGINE_TAILS = {
+    ENGINE_TAILS: ClassVar[dict[str, str]] = {
         "scan": 'scan --target t --output "{root}/o.json"',
         "inventory": "inventory --target t --deep",
         "preview": 'preview --snapshot "{root}/s.json" --plan "{root}/p.json"',
@@ -17901,7 +17925,7 @@ class EngineGrammarTests(unittest.TestCase):
                 words = self.words(spec, optionals=False, chosen=flag)
                 if flag.name not in words:
                     words.extend(self.chunk(flag))
-                admit_all = {label: lambda value: True for label in labels}
+                admit_all = {label: lambda _value: True for label in labels}
                 missing = {
                     label: check
                     for label, check in admit_all.items()
@@ -18952,7 +18976,7 @@ class InventoryCommandTests(unittest.TestCase):
         runs = self.data_root / hygiene.engine_grammar.RUN_MARKER_DIRNAME
         runs.mkdir(parents=True, exist_ok=True)
         marker = runs / hygiene.engine_grammar.run_marker_filename("sess-inv-1")
-        marker.write_text(json.dumps({"ends_with": "/tmp/plan.json"}), encoding="utf-8")
+        marker.write_text(json.dumps({"ends_with": "/tmp/plan.json"}), encoding="utf-8")  # noqa: S108  # synthetic path string in marker test
         old_stamp = time.time() - hygiene.engine_grammar.RUN_IDLE_TIMEOUT_SECONDS - 60
         os.utime(marker, (old_stamp, old_stamp))
         with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "sess-inv-1"}):
@@ -19080,7 +19104,7 @@ class ApplyPerCandidateProbeTests(unittest.TestCase):
         """
         lsof_answers = iter(lsof_results)
 
-        def run(command, *args, **kwargs):
+        def run(command, *_args, **_kwargs):
             tool = Path(command[0]).name
             self.calls.append(tool)
             if tool == "lsof":
@@ -19180,7 +19204,7 @@ class ApplyPerCandidateProbeTests(unittest.TestCase):
             str(data_root),
         ]
 
-        def run(command, *args, **kwargs):
+        def run(command, *_args, **_kwargs):
             tool = Path(command[0]).name
             self.calls.append(tool)
             if tool == "lsof":
@@ -19241,7 +19265,7 @@ class ApplyPerCandidateProbeTests(unittest.TestCase):
 
         def preview_then_hold(*args: Any) -> dict[str, Any]:
             checked = real_preview(*args)
-            holder = subprocess.Popen(
+            holder = subprocess.Popen(  # noqa: S603  # trusted test subprocess
                 [
                     sys.executable,
                     "-c",
@@ -19350,7 +19374,7 @@ class HygieneFacadeDecompositionTests(unittest.TestCase):
                 encoding="utf-8",
             )
             snapshot_path = data_root / "snapshot.json"
-            scan_run = subprocess.run(
+            scan_run = subprocess.run(  # noqa: S603  # trusted test subprocess
                 [
                     sys.executable,
                     str(SCRIPT_DIR / "hygiene.py"),
@@ -19387,7 +19411,7 @@ class HygieneFacadeDecompositionTests(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
-            apply_run = subprocess.run(
+            apply_run = subprocess.run(  # noqa: S603  # trusted test subprocess
                 [
                     sys.executable,
                     str(SCRIPT_DIR / "hygiene.py"),

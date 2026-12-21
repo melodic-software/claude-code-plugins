@@ -7,6 +7,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -16,7 +17,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import registry_manager as rm  # noqa: E402
+import registry_manager as rm
 
 CHECK_ALL = Path(__file__).resolve().parent / "check-all.sh"
 GH_STUB = """#!/usr/bin/env bash
@@ -60,7 +61,10 @@ def check_all_results(
         "GHX_BIN": str(stub),
         "RUNNER_TEMP": tmp,
     }
-    subprocess.run(["bash", str(CHECK_ALL)], env=env, check=True, capture_output=True)
+    bash = shutil.which("bash") or "bash"
+    subprocess.run(  # noqa: S603  # trusted bash executable running local test script
+        [bash, str(CHECK_ALL)], env=env, check=True, capture_output=True
+    )
     return str(work / "check-all-results.tsv")
 
 

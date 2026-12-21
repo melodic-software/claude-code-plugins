@@ -44,6 +44,7 @@ Exit codes:
 import argparse
 import json
 import math
+import pathlib
 import sys
 
 MIN_PYTHON = (3, 8)
@@ -110,8 +111,7 @@ def run_score(run, defs, where, notes):
         return computed
     if computed is not None and abs(reported - computed) > 1e-6:
         notes.append(
-            "score check: %s reports %.2f, its graders give %.2f; the reported score is used"
-            % (where, reported, computed)
+            f"score check: {where} reports {reported:.2f}, its graders give {computed:.2f}; the reported score is used"
         )
     return float(reported)
 
@@ -128,9 +128,9 @@ def incomparable(case):
     for arm in ARMS:
         for index, run in enumerate(arm_runs(case, arm), 1):
             if run.get("error") is not None:
-                return "%s-arm run %d ended with an error" % (arm, index)
+                return f"{arm}-arm run {index} ended with an error"
             if run.get("skippedPaidGraders") is True:
-                return "%s-arm run %d skipped its paid graders" % (arm, index)
+                return f"{arm}-arm run {index} skipped its paid graders"
     aggregates = case.get("aggregates")
     if (
         arm_runs(case, "without")
@@ -145,9 +145,7 @@ def incomparable(case):
 def case_score(case, arm, notes):
     defs = definitions(case)
     scores = [
-        run_score(
-            run, defs, "case %s, %s-arm run %d" % (case.get("name"), arm, index), notes
-        )
+        run_score(run, defs, f"case {case.get('name')}, {arm}-arm run {index}", notes)
         for index, run in enumerate(arm_runs(case, arm), 1)
     ]
     if not scores or None in scores:
@@ -230,34 +228,16 @@ def pass_count_line(arm, scores, threshold, method):
     k = sum(1 for s in scores if s >= threshold - 1e-9)
     lo, hi = proportion_interval(k, len(scores), method)
     return (
-        "%s-arm pass count at threshold %.2f: %d of %d, 95%% interval %.2f to %.2f (%s)"
-        % (
-            arm,
-            threshold,
-            k,
-            len(scores),
-            lo,
-            hi,
-            method,
-        )
+        f"{arm}-arm pass count at threshold {threshold:.2f}: {k} of {len(scores)}, "
+        f"95% interval {lo:.2f} to {hi:.2f} ({method})"
     )
 
 
 def arm_line(arm, scores):
     if len(scores) < 2:
-        return "%s-arm mean: %.2f (%d case; an interval needs 2 or more)" % (
-            arm,
-            mean(scores),
-            len(scores),
-        )
+        return f"{arm}-arm mean: {mean(scores):.2f} ({len(scores)} case; an interval needs 2 or more)"
     m, lo, hi = normal_interval(scores, 0.0, 1.0)
-    return "%s-arm mean: %.2f, 95%% interval %.2f to %.2f (normal, %d cases)" % (
-        arm,
-        m,
-        lo,
-        hi,
-        len(scores),
-    )
+    return f"{arm}-arm mean: {m:.2f}, 95% interval {lo:.2f} to {hi:.2f} (normal, {len(scores)} cases)"
 
 
 def paired_delta(deltas):
@@ -266,25 +246,21 @@ def paired_delta(deltas):
     if n >= 2:
         m, lo, hi = normal_interval(deltas, -1.0, 1.0)
         lines.append(
-            "delta (with minus without), paired over %d cases: %+.2f, 95%% interval %+.2f to %+.2f"
-            % (n, m, lo, hi)
+            f"delta (with minus without), paired over {n} cases: {m:+.2f}, 95% interval {lo:+.2f} to {hi:+.2f}"
         )
     if n < MIN_CASES:
         lines.append(
-            "verdict: n too small to call (comparable cases: %d; %d or more are needed)"
-            % (n, MIN_CASES)
+            f"verdict: n too small to call (comparable cases: {n}; {MIN_CASES} or more are needed)"
         )
     elif len({round(d, 9) for d in deltas}) == 1:
         lines.append(
-            "verdict: n too small to call (every per-case delta is %+.2f, so the interval has zero width)"
-            % deltas[0]
+            f"verdict: n too small to call (every per-case delta is {deltas[0]:+.2f}, so the interval has zero width)"
         )
     elif lo <= 0 <= hi:
         lines.append("verdict: within noise (the interval contains 0)")
     else:
         lines.append(
-            "verdict: the interval excludes 0, so the difference is larger than the noise at %d cases"
-            % n
+            f"verdict: the interval excludes 0, so the difference is larger than the noise at {n} cases"
         )
     return lines
 
@@ -336,30 +312,23 @@ def agreement(cases):
             sum(1 for vote in votes if vote == (2 * sum(votes) >= len(votes)))
             for votes in runs
         )
+        total_votes = sum(len(v) for v in runs)
         lines.append(
-            "judge agreement: case %s, grader %s: unanimous in %d of %d runs"
-            " (%d of %d votes match their run's majority)"
-            % (
-                case_name,
-                name,
-                unanimous,
-                len(runs),
-                matching,
-                sum(len(v) for v in runs),
-            )
+            f"judge agreement: case {case_name}, grader {name}: unanimous in {unanimous} of {len(runs)} runs"
+            f" ({matching} of {total_votes} votes match their run's majority)"
         )
     return lines
 
 
 def load_result(path):
     try:
-        with open(path, encoding="utf-8") as handle:
+        with pathlib.Path(path).open(encoding="utf-8") as handle:
             result = json.load(handle)
     except (OSError, ValueError) as error:
-        sys.stderr.write("error: cannot read %s (%s)\n" % (path, error))
+        sys.stderr.write(f"error: cannot read {path} ({error})\n")
         return None
     if not isinstance(result, dict):
-        sys.stderr.write("error: %s is not a result document\n" % path)
+        sys.stderr.write(f"error: {path} is not a result document\n")
         return None
     return result
 
@@ -367,7 +336,7 @@ def load_result(path):
 def main(argv=None):
     if sys.version_info < MIN_PYTHON:
         sys.stderr.write(
-            "error: noise-report needs Python %d.%d or newer\n" % MIN_PYTHON
+            f"error: noise-report needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or newer\n"
         )
         return 2
     parser = argparse.ArgumentParser(
@@ -407,16 +376,15 @@ def main(argv=None):
         return 2
     if result.get("partial") is True:
         print(
-            "partial result (%s): the suite did not finish, so no noise line is computed;"
-            " keep this result out of any trend" % result.get("partialReason")
+            "partial result ({}): the suite did not finish, so no noise line is computed;"
+            " keep this result out of any trend".format(result.get("partialReason"))
         )
         return 0
     method = args.interval_method
     lines = []
     if method not in ("normal", "wilson", "jeffreys"):
         lines.append(
-            "interval method %r is not normal, wilson or jeffreys; using normal"
-            % method
+            f"interval method {method!r} is not normal, wilson or jeffreys; using normal"
         )
         method = "normal"
     lines += report(result, args.threshold, method)
@@ -431,8 +399,9 @@ def main(argv=None):
             return 2
         if baseline.get("partial") is True:
             lines.append(
-                "partial baseline (%s): it did not finish, so no comparison is computed"
-                % baseline.get("partialReason")
+                "partial baseline ({}): it did not finish, so no comparison is computed".format(
+                    baseline.get("partialReason")
+                )
             )
         else:
             lines += compare(result, baseline, args.margin)
@@ -456,7 +425,9 @@ def case_rows(result):
         if reason is None and arm_runs(case, "without") and row["without"] is None:
             reason = "a without-arm run has no score to read"
         if reason is not None:
-            lines.append("not comparable: case %s (%s)" % (case.get("name"), reason))
+            lines.append(
+                "not comparable: case {} ({})".format(case.get("name"), reason)
+            )
             continue
         rows[case.get("name")] = row
     return rows, lines + notes
@@ -474,15 +445,16 @@ def report(result, threshold, method):
             lines.append(arm_line(arm, scores[arm]))
     if is_number(result.get("costUsd")):
         lines.append(
-            "cost: %.2f USD for the whole suite (list-price estimate)"
-            % result["costUsd"]
+            "cost: {:.2f} USD for the whole suite (list-price estimate)".format(
+                result["costUsd"]
+            )
         )
     if scores["without"]:
         baseline = mean(scores["without"])
         if baseline >= CEILING:
             lines.append(
-                "near ceiling: without-arm mean %.2f is at or above %.2f;"
-                " the baseline leaves no headroom" % (baseline, CEILING)
+                f"near ceiling: without-arm mean {baseline:.2f} is at or above {CEILING:.2f};"
+                " the baseline leaves no headroom"
             )
         pairs = [row for row in rows if row["without"] is not None]
         lines.extend(paired_delta([row["with"] - row["without"] for row in pairs]))
@@ -497,8 +469,8 @@ def report(result, threshold, method):
 def change_line(arm, pairs):
     m, lo, hi = normal_interval([after - before for before, after in pairs], -1.0, 1.0)
     line = (
-        "%s-arm change (this minus baseline), paired over %d cases: %+.2f,"
-        " 95%% interval %+.2f to %+.2f" % (arm, len(pairs), m, lo, hi)
+        f"{arm}-arm change (this minus baseline), paired over {len(pairs)} cases: {m:+.2f},"
+        f" 95% interval {lo:+.2f} to {hi:+.2f}"
     )
     return line, lo
 
@@ -510,13 +482,13 @@ def compare(result, baseline, margin):
     for name in sorted(set(rows) ^ set(base), key=str):
         where = "the baseline" if name in rows else "this result"
         lines.append(
-            "compare: case %s left out (absent or not comparable in %s)" % (name, where)
+            f"compare: case {name} left out (absent or not comparable in {where})"
         )
     names = [name for name in rows if name in base]
     if len(names) < MIN_CASES:
         lines.append(
-            "compare verdict: n too small to call (cases scored in both results: %d;"
-            " %d or more are needed)" % (len(names), MIN_CASES)
+            f"compare verdict: n too small to call (cases scored in both results: {len(names)};"
+            f" {MIN_CASES} or more are needed)"
         )
         return lines
     low = None
@@ -534,19 +506,17 @@ def compare(result, baseline, margin):
     drops = [
         name for name in names if base[name]["with"] - rows[name]["with"] >= DROP - 1e-9
     ]
-    for name in drops:
-        lines.append(
-            "case drop: case %s with-arm fell from %.2f to %.2f, a third or more;"
-            " name its cause and prove it before shipping"
-            % (name, base[name]["with"], rows[name]["with"])
-        )
+    lines.extend(
+        f"case drop: case {name} with-arm fell from {base[name]['with']:.2f} to {rows[name]['with']:.2f}, a third or more;"
+        " name its cause and prove it before shipping"
+        for name in drops
+    )
     if low >= -margin - 1e-9:
-        verdict = "non-inferior at margin %.2f (the interval's lower end %+.2f is at or above %+.2f)"
+        verdict = f"non-inferior at margin {margin:.2f} (the interval's lower end {low:+.2f} is at or above {-margin:+.2f})"
     else:
-        verdict = "not shown non-inferior at margin %.2f (the interval's lower end %+.2f is below %+.2f)"
-    verdict = verdict % (margin, low, -margin)
+        verdict = f"not shown non-inferior at margin {margin:.2f} (the interval's lower end {low:+.2f} is below {-margin:+.2f})"
     if drops:
-        verdict += ", and %d case(s) dropped by a third or more" % len(drops)
+        verdict += f", and {len(drops)} case(s) dropped by a third or more"
     lines.append("compare verdict: " + verdict)
     return lines
 
