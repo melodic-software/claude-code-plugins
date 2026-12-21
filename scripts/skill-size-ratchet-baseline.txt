@@ -86,7 +86,6 @@ router plugins/visualization/skills/visualize/SKILL.md 6956
 router plugins/wizard/skills/generate/SKILL.md 5059
 router plugins/work-items/skills/triage/SKILL.md 7409
 router plugins/work-items/skills/work-loop/SKILL.md 6028
-router plugins/work-items/skills/work/SKILL.md 5617
 spoke plugins/app-control/reference/control-skill.md 21622
 spoke plugins/discovery/reference/parent-contract.md 24941
 spoke plugins/discovery/skills/research/context/discipline.md 20413
