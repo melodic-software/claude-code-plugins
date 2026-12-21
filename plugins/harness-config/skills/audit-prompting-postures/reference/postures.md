@@ -12,13 +12,18 @@ Rows cite the subpages of the current models first. A subpage name in a row mean
 
 - "Fable 5.2 subpage":
   <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2>
-- "Opus 5.5 subpage":
-  <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5>
-- "Sonnet 5.5 subpage":
-  <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5>
+- "Opus 5.6 subpage":
+  <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#where-to-start>
+- "Sonnet 5.6 subpage":
+  <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#where-to-start>
 - "Haiku 5.5 subpage":
   <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5>
   (P13 only; see that row).
+- "Opus 5.5 subpage" and "Sonnet 5.5 subpage" (fallback-retained models):
+  <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5>
+  and
+  <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5>
+  (kept while Claude Code can still put a session on either model by fallback).
 - "Fable 5 subpage":
   <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5>
   (P5 only; see that row).
@@ -77,6 +82,36 @@ as a steer on where the run ends.
 - **Recheck trigger**: that section starts recommending a steer on where the run ends, which
   extends P12's condition to Fable 5.2.
 
+The Opus 5.6 subpage backs P2 (non-coding search scope), P6 (check-in calibration and progress
+updates alongside tool calls), and P9 (compaction summary headroom). The Sonnet 5.6 subpage backs
+P2 (unrequested changes), P5 (final-report tool-result grounding), P6 (autonomy vs risky stops and
+progress updates), P9 (saving progress to memory and server compaction), and P13 (reporting
+failures and untested items). Neither 5.6 subpage changes the single-model conditions on P11
+(Opus 5.5), P12 (Sonnet 5.5), or P14 (Sonnet 5.5).
+
+- **Pointer**: Opus 5.6 subpage
+  [keep research focused](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#keep-research-focused),
+  [ask for progress updates](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#user-facing-progress-updates),
+  [reduce unnecessary check-ins](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#unnecessary-check-ins),
+  [leave room for compaction summaries](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#compaction-summaries),
+  [ask for more polished visual work](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#visual-quality),
+  and
+  [handle safeguard refusals](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#safeguard-refusals);
+  Sonnet 5.6 subpage
+  [limit questions and unrequested changes](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#questions-and-changes),
+  [limit long web research](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#long-web-research),
+  [ask for progress updates](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#user-facing-progress-updates),
+  [ask for complete final reports](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#final-reports),
+  [save progress to memory](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#save-progress-to-memory),
+  [use compaction on long tasks](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#compaction),
+  and
+  [handle safeguard refusals](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#safeguard-refusals).
+- **As of**: 2026-12-21 (raw `.md` reads: Opus 5.6 guide 20,771 bytes, MD5
+  `092f0038eaf3d808555f810c3c5bffe9`; Sonnet 5.6 guide 24,755 bytes, MD5
+  `18582ec663f2a7c9221a7f30d337d064`).
+- **Recheck trigger**: a cited heading disappears from either 5.6 subpage, or either adds guidance
+  for P11, P12, or P14.
+
 ## Purpose classification vocabulary
 
 Classify each component by what its body has the model DO (multiple or none):
@@ -123,6 +158,12 @@ Classify each component by what its body has the model DO (multiple or none):
   [Say who owns the code](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#say-who-owns-the-code)
   (where changes should stay minimal, and what a scope-limiting rule does beside an ownership
   sentence);
+  Sonnet 5.6 subpage,
+  [Limit questions and unrequested changes](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#questions-and-changes)
+  (unrequested edits or messages);
+  Opus 5.6 subpage,
+  [Keep research focused](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#keep-research-focused)
+  (bounding non-coding search and document scope; not recommended for coding);
   Sonnet 5.5 subpage,
   [Steer initiative and scope](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#steer-initiative-and-scope)
   (unrequested additions).
@@ -147,13 +188,19 @@ Classify each component by what its body has the model DO (multiple or none):
 - **Present when:** the component ties progress/status claims to tool-result evidence and requires
   naming unverified work as unverified.
 - **Pointer:** Fable 5 subpage,
-  [Ground progress claims during long runs](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5#ground-progress-claims-during-long-runs).
-  On 2026-10-01 that was the only docs section covering this check: we read the Fable 5.1, Opus 5.5
-  and Sonnet 5.5 subpages that day (raw markdown, no artifact stored) and none of them covers tying
-  progress claims to tool-result evidence; the Fable 5.2 subpage, read whole on 2026-11-09, does
-  not either.
-- **Model condition:** only the Fable 5 subpage states this, so the proposal carries its condition,
-  for example "when running on Fable 5".
+  [Ground progress claims during long runs](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5#ground-progress-claims-during-long-runs)
+  (in-run progress claims); Sonnet 5.6 subpage,
+  [Ask for complete final reports](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#final-reports)
+  (stating as fact only what tool results show and naming anything unread or untested in final
+  reports). On 2026-10-01 Fable 5 was the only docs section covering this check: we read the Fable
+  5.1, Opus 5.5 and Sonnet 5.5 subpages that day (raw markdown, no artifact stored) and none of
+  them covers tying progress claims to tool-result evidence; the Fable 5.2 subpage, read whole on
+  2026-11-09, and the Opus 5.6 subpage, read whole on 2026-12-21, do not either (Opus 5.6's
+  [Ask for progress updates](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#user-facing-progress-updates)
+  covers plan and milestone narration rather than tool-result grounding).
+- **Model condition:** only the Fable 5 subpage states this for in-run progress claims (Sonnet 5.6
+  backs the final-report half), so an in-run progress-claim proposal carries its condition, for
+  example "when running on Fable 5".
 
 ### P6: Autonomy or checkpoint posture
 
@@ -170,7 +217,17 @@ Classify each component by what its body has the model DO (multiple or none):
   worth stopping at.
 - **Pointer:** Fable 5.2 subpage,
   [Finish the whole task](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#finish-the-whole-task)
-  (autonomous); Sonnet 5.5 subpage,
+  (autonomous); Opus 5.6 subpage,
+  [Reduce unnecessary check-ins](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#unnecessary-check-ins)
+  (continuing past minor side effects while preserving hard approval stops) and
+  [Ask for progress updates](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#user-facing-progress-updates)
+  (progress updates alongside the next tool call); Sonnet 5.6 subpage,
+  [Limit questions and unrequested changes](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#questions-and-changes)
+  (finishing the whole task while stopping for risky unapproved steps),
+  [Limit long web research](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#long-web-research)
+  (bounding runaway research), and
+  [Ask for progress updates](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#user-facing-progress-updates);
+  Sonnet 5.5 subpage,
   [Steer initiative and scope](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#steer-initiative-and-scope)
   (carrying work through); Opus 5.5 subpage,
   [Unattended agentic runs](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5#unattended-agentic-runs);
@@ -224,7 +281,15 @@ Classify each component by what its body has the model DO (multiple or none):
   task list in a file, ticked as items finish and extended with new ones found, read instead of
   the scrollback. An existing ledger or state file that does this satisfies it.
 - **Pointer:** main page, "Workflows across multiple context windows" and "State management best
-  practices"; Opus 5.5 subpage, "Unattended agentic runs"; correlate: Opus 5.5 usage guide, "Keep
+  practices"; Opus 5.6 subpage,
+  [Leave room for compaction summaries](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#compaction-summaries);
+  Sonnet 5.6 subpage,
+  [Save progress to memory](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#save-progress-to-memory),
+  [Use compaction on long tasks](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#compaction),
+  [Keep file paths in summaries](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#keep-file-paths),
+  and
+  [Hide summaries from end users](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#hide-summaries);
+  Opus 5.5 subpage, "Unattended agentic runs"; correlate: Opus 5.5 usage guide, "Keep
   the task list in a file".
 
 ### P10: Parallel-tool-call steering
@@ -242,9 +307,14 @@ Classify each component by what its body has the model DO (multiple or none):
   headings "Needs you", "Waiting on me", "Done", "Found". An existing report shape that puts the human's
   items first satisfies it; adapt that shape rather than adding a second one.
 - **Pointer:** Opus 5.5 subpage, "Capabilities relevant to prompting" (communication); correlate:
-  Opus 5.5 usage guide, "Read what it needs from you first".
-- **Model condition:** only the Opus 5.5 subpage states this, so the proposal carries its condition,
-  for example "when running on Opus 5.5".
+  Opus 5.5 usage guide, "Read what it needs from you first". Related completeness pointers (which
+  do not set a human-owed-first order): Opus 5.6 subpage,
+  [Ask for full detail in written work](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#full-detail-in-written-work);
+  Sonnet 5.6 subpage,
+  [Ask for complete final reports](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#final-reports).
+- **Model condition:** only the Opus 5.5 subpage states the human-owed-first report order (verified
+  against both 5.6 subpages on 2026-12-21), so the proposal carries its condition, for example
+  "when running on Opus 5.5".
 
 ### P12: No self-started review rounds at xhigh or max effort
 
@@ -274,7 +344,12 @@ Classify each component by what its body has the model DO (multiple or none):
   fix targets. P5 binds long-running components and asks about progress claims in general. This
   row binds every code-changing component and asks one thing: that "done" rests on a check that
   ran, named in the report.
-- **Pointer:** Sonnet 5.5 subpage,
+- **Pointer:** Sonnet 5.6 subpage,
+  [Ask for complete final reports](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#final-reports)
+  (requiring reports to state failures and untested items; note that
+  [Speed up webpage edits](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#webpage-edits)
+  is a narrow publish-before-check carve-out for simple webpage edits only, never general code);
+  Sonnet 5.5 subpage,
   [Verification on coding tasks](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#verification-on-coding-tasks);
   Haiku 5.5 subpage,
   [Tell coding agents to verify their changes](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5#tell-coding-agents-to-verify-their-changes).
@@ -289,4 +364,7 @@ Classify each component by what its body has the model DO (multiple or none):
   "when running on Sonnet 5.5".
 - **Pointer:** Sonnet 5.5 subpage,
   [Steer initiative and scope](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#steer-initiative-and-scope)
-  (open-ended requests).
+  (open-ended requests). Related non-editing guard (questions without file edits, not ideation
+  waits, so P14's Sonnet 5.5 condition stands): Sonnet 5.6 subpage,
+  [Limit questions and unrequested changes](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#questions-and-changes).
+  Recheck trigger: that section adds an ideas-first wait on open-ended requests.

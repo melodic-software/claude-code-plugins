@@ -189,7 +189,6 @@ plugins/planning/skills/plan/SKILL.md 350
 plugins/planning/skills/prd/SKILL.md 350
 plugins/planning/skills/wayfind/SKILL.md 323
 plugins/playbooks/skills/boris/SKILL.md 349
-plugins/playbooks/skills/fable-5/SKILL.md 342
 plugins/playbooks/skills/repo-sweep/SKILL.md 320
 plugins/playbooks/skills/skill-authoring/SKILL.md 345
 plugins/playgrounds/skills/use/SKILL.md 393
