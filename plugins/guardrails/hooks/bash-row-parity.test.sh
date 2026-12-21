@@ -3,6 +3,19 @@
 # shellcheck disable=SC2016  # jq programs and the ${CLAUDE_PLUGIN_ROOT} placeholder are literal text
 # test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/run-guards.sh plugins/guardrails/hooks/exec-bash.mjs plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/block-pr-poller.sh
 # test-scope: plugins/guardrails/hooks/fixtures/bash-row-parity.expected.linux.jsonl plugins/guardrails/hooks/fixtures/bash-row-parity.expected.win32.jsonl
+# test-scope: plugins/guardrails/hooks/block-body-format-violation.sh plugins/guardrails/hooks/block-cd-prefix.sh plugins/guardrails/hooks/block-convention-violation.sh plugins/guardrails/hooks/block-credential-read.sh
+# test-scope: plugins/guardrails/hooks/block-cross-domain.sh plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/block-exported-msys-pathconv.sh plugins/guardrails/hooks/block-fix-request-post.sh
+# test-scope: plugins/guardrails/hooks/block-foreground-wait.sh plugins/guardrails/hooks/block-github-post-content.sh plugins/guardrails/hooks/block-lane-pr-disable-auto.sh plugins/guardrails/hooks/block-no-verify-install.sh
+# test-scope: plugins/guardrails/hooks/block-no-verify.sh plugins/guardrails/hooks/block-noncanonical-commit.sh plugins/guardrails/hooks/block-root-delete-target-bash-feeds.sh plugins/guardrails/hooks/block-root-delete-target-bash-segment.sh
+# test-scope: plugins/guardrails/hooks/block-root-delete-target-bash-subst.sh plugins/guardrails/hooks/block-root-delete-target-deleters.sh plugins/guardrails/hooks/block-root-delete-target-judge-tree.sh plugins/guardrails/hooks/block-root-delete-target-judge.sh
+# test-scope: plugins/guardrails/hooks/block-root-delete-target-launchers.sh plugins/guardrails/hooks/block-root-delete-target-messages.sh plugins/guardrails/hooks/block-root-delete-target-operands.sh plugins/guardrails/hooks/block-root-delete-target-paths.sh
+# test-scope: plugins/guardrails/hooks/block-root-delete-target-ps-cmdlets.sh plugins/guardrails/hooks/block-root-delete-target-ps-shells.sh plugins/guardrails/hooks/block-root-delete-target-ps-walk.sh plugins/guardrails/hooks/block-root-delete-target-resolve.sh
+# test-scope: plugins/guardrails/hooks/block-root-delete-target-state.sh plugins/guardrails/hooks/block-root-delete-target-win-cmd.sh plugins/guardrails/hooks/block-root-delete-target.sh plugins/guardrails/hooks/block-windows-drive-tmp.sh
+# test-scope: plugins/guardrails/hooks/dangerous-git-local-source.sh plugins/guardrails/hooks/flag-commit-pr-skill-bypass.sh plugins/guardrails/hooks/gh.sh plugins/guardrails/hooks/lefthook-content-skip.sh
+# test-scope: plugins/guardrails/hooks/merge-guard-holds.sh plugins/guardrails/hooks/merge-guard.sh plugins/guardrails/hooks/merge-hold-labels.json plugins/guardrails/hooks/merge-readiness-binding.sh
+# test-scope: plugins/guardrails/hooks/merge-readiness-target.sh plugins/guardrails/hooks/merge-readiness-threads.sh plugins/guardrails/hooks/merge-readiness.sh plugins/guardrails/hooks/refuse.sh
+# test-scope: plugins/guardrails/hooks/resolve-convention-pattern.sh plugins/guardrails/hooks/warn-plugin-cache-walk.sh plugins/guardrails/lib/github-post/github-post-body.sh plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh
+# test-scope: plugins/guardrails/lib/path-detection/machine-path-patterns.sh plugins/guardrails/lib/secret-detection/secret-patterns.sh
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
