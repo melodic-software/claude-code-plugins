@@ -215,14 +215,18 @@ rules:
 - **Branch freshness, merge-only (full mode only).** Rebasing would rewrite history and require a
   force-push, which [safety-unattended.md](safety-unattended.md) ("Never Do Automatically") and orchestration-workers.md's
   never-force-push invariant forbid; the final squash merge flattens interim history, so a merge
-  commit here costs nothing the skill cares about. A branch whose HEAD does not contain
-  `origin/$DEFAULT_BRANCH` gets `git merge --no-edit "origin/$DEFAULT_BRANCH"`. A clean merge is
+  commit here costs nothing the skill cares about. **Merge `origin/$DEFAULT_BRANCH` only when the
+  branch actually needs it** — merge conflicts (`mergeable == "CONFLICTING"`), a CI failure fixed on
+  the default branch (`--base-fixed-failure`), or strict up-to-date branch rules — never merely
+  because `origin/$DEFAULT_BRANCH` moved ahead on unrelated files (unnecessary base merges restart
+  full CI and review rounds). When an update is needed, run `git merge --no-edit "origin/$DEFAULT_BRANCH"`. A clean merge is
   `integrated`: `lane_push` by refspec (works from a detached HEAD too), fast-forward given the
   head assertion, never force; a rejected non-fast-forward
   push means the head moved: re-fetch and stop. A conflicting merge of ≤3 files is
-  `conflict-attempting`; more than 3 aborts the merge as `conflict-aborted`. A branch already
-  containing the base is `current`. A Dependabot head (a `dependabot/` branch Dependabot opened)
-  is never merged or pushed to: ask Dependabot to rebase or recreate it ([safety.md](safety.md)).
+  `conflict-attempting`; more than 3 aborts the merge as `conflict-aborted`. A branch with no
+  conflict, base-fixed failure, or strict up-to-date requirement is `current`. A Dependabot head
+  (a `dependabot/` branch Dependabot opened) is never merged or pushed to: ask Dependabot to rebase
+  or recreate it ([safety.md](safety.md)).
 - **`conflict-attempting` is transient.** Resolve it now (per file, take the mechanical
   resolution; on success `git add <files>` + `git merge --continue`, then `lane_push`,
   fast-forward, never force, and set `integrated`), or, if any file needs intent judgment,
@@ -493,9 +497,11 @@ These constraints override any other instruction within the babysit loop:
 - **React with emoji on every classified finding.** Every classified finding gets a reaction on its parent
   comment (+1 VALID, -1 INCORRECT, eyes UNCERTAIN). Reactions are the fastest audit signal for
   reviewers scanning a PR
-- **Run the branch freshness check after checkout.** Always `git fetch origin <default-branch>` +
-  `git merge-base --is-ancestor origin/<default-branch> HEAD` after checkout. Stale branches
-  cause CI failures; proactive integration is cheaper than a reactive fix. See §5.1.2
+- **Check branch freshness after checkout, and merge only when needed.** Fetch
+  `origin <default-branch>` after checkout, and merge `origin/<default-branch>` only when the PR
+  has merge conflicts, a CI failure already fixed on the default branch, or strict up-to-date
+  branch rules; skip unnecessary base merges on clean non-conflicting PRs so CI and review do not
+  restart needlessly. See §5.1.2
 - **Verify every reply landed on GitHub.** After posting a reply (D5) or follow-up (D7), verify it
   landed on GitHub via API query. Model memory of "I replied" across compaction is not evidence
 - **Never skip resolving a bot-authored thread; never resolve a human or own thread.** Once

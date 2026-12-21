@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../../plugins/source-control/schemas/source-control.schema.json
 pr_open_state: ready
 review_venue: auto
-sync_stale_base: true
+sync_stale_base: false
 pre_ready:
   - step: verify
     enabled: false

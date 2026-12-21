@@ -499,7 +499,7 @@ repo's owner.
 | `babysit_skip_downgrade_logins` | string (multiple) | downgrade heuristic dormant |
 | `babysit_max_quiet_recheck_seconds` | number | 14400 |
 | `babysit_stuck_check_age_seconds` | number | 1800 (min age before a pending non-required check under UNSTABLE reports stuck) |
-| `babysit_advisory_fix_round_cap` | number | 100 |
+| `babysit_advisory_fix_round_cap` | number | 3 |
 | `babysit_worker_concurrency_cap` | number | 10 |
 | `babysit_worktree_root` | directory | `worktrees/` under the plugin data dir |
 | `promotion_evidence_binding` | file | no promotion-evidence bootstrap; every promotable cell stays effective-unpromoted (absolute path to the security binding document, outside the target repository, read-only to the lane; contract: [promotion-evidence-bootstrap.md](skills/babysit-loop/reference/promotion-evidence-bootstrap.md)) |
@@ -693,7 +693,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `babysit_skip_downgrade_logins` | string (multiple) | *(none)* | AI reviewer logins whose skip or no-op review is not treated as an approval. Absent: the downgrade heuristic stays dormant. |
 | `babysit_max_quiet_recheck_seconds` | number | `14400` | Longest a quiet PR may go without a worker recheck, in seconds. Default 14400. |
 | `babysit_stuck_check_age_seconds` | number | `1800` | Minimum age before a pending non-required check under UNSTABLE is reported stuck (a stuck_queued or never_settling material finding). Default 1800. Orphaned status contexts with no backing run are detected structurally and ignore this threshold. |
-| `babysit_advisory_fix_round_cap` | number | `100` | Per-PR cap on advisory-only fix rounds; never caps blocking defects. Default 100. |
+| `babysit_advisory_fix_round_cap` | number | `3` | Per-PR cap on advisory-only fix rounds; never caps blocking defects. Default 3. |
 | `babysit_worker_concurrency_cap` | number | `10` | Maximum per-PR workers dispatched concurrently in one cycle. Default 10. |
 | `babysit_worktree_root` | directory | *(none)* | Root directory for babysit-managed ephemeral worktrees. Absent: the worktrees/ subdirectory of the plugin data dir. |
 | `lane_instance` | string | *(none)* | Writer identity for this machine's babysit-loop telemetry, the suffix of its telemetry marker, so concurrent lane instances never overwrite each other. Absent: a random id made once and kept in the plugin data dir. Must match ^\[a-z0-9\]\[a-z0-9-\]{0,31}\$. It appears verbatim in tracker comments. |

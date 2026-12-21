@@ -122,7 +122,10 @@ Record the PR's head commit as `HEAD_BEFORE` first
 ([GitHub](../../../reference/providers/github/pull-request/ready-for-review.md#record-the-head-before-the-refresh)),
 for the wait in 2.5.4.
 
-Then run [Decide and carry out the update](#decide-and-carry-out-the-update). On `hold` the rest of
+Then run [Decide and carry out the update](#decide-and-carry-out-the-update). When `sync_stale_base`
+is `false` and the base branch has no strict up-to-date requirement, the decision merges the base
+only on conflicts or a base-fixed CI failure (`--base-fixed-failure`), skipping unnecessary base
+merges that would restart full CI and review on a clean non-conflicting head. On `hold` the rest of
 `ready` still runs.
 
 Completion criterion: `git -C "<branch-checkout>" rev-parse HEAD` equals the PR's head commit
