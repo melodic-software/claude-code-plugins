@@ -156,7 +156,7 @@ def main() -> int:
         ]
         try:
             pid = spawn_detached(cmd, cwd=str(observer_py.parent))
-        except Exception as e:  # noqa: BLE001 -- any spawn-time failure must degrade gracefully
+        except Exception as e:
             print(f"observer: failed to spawn for {path.stem}: {e}")
             continue
         print(f"observer: catch-up for session {path.stem} (pid {pid})")

@@ -4,6 +4,8 @@ Standard library only. `render.py` resolves a spec's `palette` string through
 `prepare_spec` and exposes snapping as `render.py --snap`.
 """
 
+from __future__ import annotations
+
 import json
 import pathlib
 import struct
@@ -149,11 +151,9 @@ def _png_filter_4(left, up, up_left):
     return up_left
 
 
-def read_png(path):
-    """8-bit non-interlaced RGB or RGBA PNG. Returns (width, height, rgba rows)."""
-    data = pathlib.Path(path).read_bytes()
-    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
-        raise ValueError(f"{path} is not a PNG")
+def _parse_png_chunks(
+    data: bytes,
+) -> tuple[int, int, int, int, int, bytearray]:
     pos = 8
     width = height = bit_depth = color_type = interlace = None
     idat = bytearray()
@@ -187,8 +187,47 @@ def read_png(path):
             raise ValueError("PNG tRNS is not supported; use 8-bit RGBA")
         elif tag == b"IEND":
             break
-    if width is None:
+    if (
+        width is None
+        or height is None
+        or bit_depth is None
+        or color_type is None
+        or interlace is None
+    ):
         raise ValueError("PNG has no IHDR")
+    return width, height, bit_depth, color_type, interlace, idat
+
+
+def _unfilter_png_row(
+    filter_type: int, scan: bytes, previous: bytearray, bpp: int
+) -> bytearray:
+    if filter_type > 4:
+        raise ValueError(f"PNG filter type {filter_type} is not supported")
+    recon = bytearray(len(scan))
+    for i, sample in enumerate(scan):
+        left = recon[i - bpp] if i >= bpp else 0
+        up = previous[i]
+        up_left = previous[i - bpp] if i >= bpp else 0
+        if filter_type == 0:
+            value = sample
+        elif filter_type == 1:
+            value = sample + left
+        elif filter_type == 2:
+            value = sample + up
+        elif filter_type == 3:
+            value = sample + ((left + up) // 2)
+        else:
+            value = sample + _png_filter_4(left, up, up_left)
+        recon[i] = value & 255
+    return recon
+
+
+def read_png(path: str | pathlib.Path) -> tuple[int, int, list[list[tuple[int, ...]]]]:
+    """8-bit non-interlaced RGB or RGBA PNG. Returns (width, height, rgba rows)."""
+    data = pathlib.Path(path).read_bytes()
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError(f"{path} is not a PNG")
+    width, height, bit_depth, color_type, interlace, idat = _parse_png_chunks(data)
     if interlace != 0:
         raise ValueError(
             "PNG is interlaced; only non-interlaced 8-bit RGB or RGBA is supported"
@@ -208,31 +247,14 @@ def read_png(path):
     stride = 1 + width * bpp
     if len(raw) != stride * height:
         raise ValueError("PNG image data length does not match the header")
-    rows = []
+    rows: list[list[tuple[int, ...]]] = []
     previous = bytearray(width * bpp)
+    opaque: tuple[int, ...] = () if bpp == 4 else (255,)
     for y in range(height):
         filter_type = raw[y * stride]
         scan = raw[y * stride + 1 : (y + 1) * stride]
-        if filter_type > 4:
-            raise ValueError(f"PNG filter type {filter_type} is not supported")
-        recon = bytearray(width * bpp)
-        for i, sample in enumerate(scan):
-            left = recon[i - bpp] if i >= bpp else 0
-            up = previous[i]
-            up_left = previous[i - bpp] if i >= bpp else 0
-            if filter_type == 0:
-                value = sample
-            elif filter_type == 1:
-                value = sample + left
-            elif filter_type == 2:
-                value = sample + up
-            elif filter_type == 3:
-                value = sample + ((left + up) // 2)
-            else:
-                value = sample + _png_filter_4(left, up, up_left)
-            recon[i] = value & 255
+        recon = _unfilter_png_row(filter_type, scan, previous, bpp)
         previous = recon
-        opaque = () if bpp == 4 else (255,)
         rows.append(
             [tuple(recon[i : i + bpp]) + opaque for i in range(0, width * bpp, bpp)]
         )

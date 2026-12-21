@@ -598,9 +598,9 @@ def _scan_yaml(rel: str, tool: str, lines: list[str]) -> list[ExclusionRecord]:
 
 
 def _load_jsonc_parser() -> Any:
-    script_dir = os.path.dirname(os.path.abspath(__file__))
+    script_dir = Path(__file__).resolve().parent
     loader = importlib.machinery.SourceFileLoader(
-        "jsonc_parser", os.path.join(script_dir, "jsonc_parser.py")
+        "jsonc_parser", str(script_dir / "jsonc_parser.py")
     )
     spec = importlib.util.spec_from_loader(loader.name, loader)
     if spec is None:
@@ -750,13 +750,13 @@ def _git_discover_configs(
         if not entry or "\t" not in entry:
             continue
         meta, rel = entry.split("\t", 1)
-        if os.path.basename(rel) not in CONFIG_TOOL_BY_NAME:
+        if Path(rel).name not in CONFIG_TOOL_BY_NAME:
             continue
         paths.add(rel)
         if meta.split(" ", 1)[0] == "120000":
             symlinks.add(rel)
     for rel in others.decode("utf-8", "surrogateescape").split("\0"):
-        if rel and os.path.basename(rel) in CONFIG_TOOL_BY_NAME:
+        if rel and Path(rel).name in CONFIG_TOOL_BY_NAME:
             paths.add(rel)
     return sorted(paths), symlinks
 
@@ -772,9 +772,7 @@ def _discover_config_files(root: Path) -> tuple[list[str], set[str]]:
         dirs[:] = sorted(d for d in dirs if d not in PRUNE_DIRS)
         for name in sorted(names):
             if name in CONFIG_TOOL_BY_NAME:
-                rel = os.path.relpath(os.path.join(dirpath, name), root).replace(
-                    os.sep, "/"
-                )
+                rel = (Path(dirpath) / name).relative_to(root).as_posix()
                 found.append(rel)
     return sorted(found), set()
 
@@ -830,7 +828,7 @@ def scan_repo_configs(
     records: list[ExclusionRecord] = []
     gaps: list[dict[str, str]] = []
     for rel in discovered:
-        tool, fmt = CONFIG_TOOL_BY_NAME[os.path.basename(rel)]
+        tool, fmt = CONFIG_TOOL_BY_NAME[Path(rel).name]
         safe_path, path_gap = _resolve_safe_config(
             root, resolved_root, rel, git_symlinks
         )

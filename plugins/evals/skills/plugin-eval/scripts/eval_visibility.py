@@ -2,11 +2,14 @@
 Python 3.8+, standard library only.
 """
 
+from __future__ import annotations
+
 import importlib.util
 import os
 import re
 import sys
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 
@@ -83,7 +86,7 @@ def _code_lines(text):
 def _names_in_code(text, name_re=None):
     """Some code line of a shell `text` uses `$0` or `BASH_SOURCE` outside `$(dirname ...)`, a
     text tool's program and a print-only line, or matches `name_re` outside a print-only line."""
-    for raw, code in zip(text.splitlines(), _code_lines(text), strict=True):
+    for raw, code in zip(text.splitlines(), _code_lines(text)):  # noqa: B905  # Python 3.8 minimum
         if code is None or not raw.strip() or raw.strip().startswith("#"):
             continue
         if SELF_REF_RE.search(select_mapping.DIRNAME_INNER_RE.sub("", code).strip()):
@@ -116,9 +119,12 @@ def _covers(ref, target):
     folder prefix could match it."""
     if ref == target or target.startswith(ref + os.sep):
         return True
-    parts = ref.split(os.sep)
+    ref_path = Path(ref)
+    parts = ref_path.parts
     wild = next((i for i, part in enumerate(parts) if WILD_PATH_RE.search(part)), None)
-    prefix = os.sep.join(parts[:wild]) if wild else ""
+    if not wild or parts[:wild] == (ref_path.anchor,):
+        return False
+    prefix = str(Path(*parts[:wild]))
     return bool(prefix) and target.startswith(prefix + os.sep)
 
 
@@ -202,6 +208,43 @@ def _case_yaml_hidden(target, cases, eval_norm, deleted):
     )
 
 
+def _file_hides_target(
+    fpath: str,
+    text: str | None,
+    sites: list[Any],
+    target: str,
+    name_re: re.Pattern[str],
+) -> tuple[bool, bool]:
+    if fpath != target and _locates_itself(fpath, text or ""):
+        return False, False
+    run = False
+    run_lines: set[str | None] = set()
+    for line, refs, runs, rest, rest_refs, wide in sites:
+        if wide:
+            return False, False
+        if not any(_covers(ref, target) for ref in refs):
+            continue
+        if runs != target or any(_covers(ref, target) for ref in rest_refs):
+            return False, False
+        if name_re.search(rest):
+            return False, False
+        run = True
+        run_lines.add(line)
+    if Path(fpath).name == "case.yaml":
+        run_lines.update(
+            line
+            for line in (text or "").splitlines()
+            if line.strip().startswith("scaffold_script:")
+        )
+    for line in (text or "").splitlines():
+        stripped = line.strip()
+        if line in run_lines or not stripped or stripped.startswith("#"):
+            continue
+        if name_re.search(stripped):
+            return False, False
+    return True, run
+
+
 def hidden_from_agent(eval_abs, target_abs, cases, owning_case=None, deleted=()):
     """Whether the agent under test can never see `target_abs`. The owning case's `case.yaml`
     is hidden when no case file names its folder, the evals folder or one above, and no script
@@ -225,30 +268,8 @@ def hidden_from_agent(eval_abs, target_abs, cases, owning_case=None, deleted=())
     for case in cases:
         files = _case_files(case, eval_norm)
         for fpath, (text, sites) in files.items():
-            if fpath != target and _locates_itself(fpath, text or ""):
+            ok, ran = _file_hides_target(fpath, text, sites, target, name_re)
+            if not ok:
                 return False
-            run_lines = set()
-            for line, refs, runs, rest, rest_refs, wide in sites:
-                if wide:
-                    return False
-                if not any(_covers(ref, target) for ref in refs):
-                    continue
-                if runs != target or any(_covers(ref, target) for ref in rest_refs):
-                    return False
-                if name_re.search(rest):
-                    return False
-                run = True
-                run_lines.add(line)
-            if Path(fpath).name == "case.yaml":
-                run_lines.update(
-                    line
-                    for line in (text or "").splitlines()
-                    if line.strip().startswith("scaffold_script:")
-                )
-            for line in (text or "").splitlines():
-                stripped = line.strip()
-                if line in run_lines or not stripped or stripped.startswith("#"):
-                    continue
-                if name_re.search(line.strip()):
-                    return False
+            run = run or ran
     return run

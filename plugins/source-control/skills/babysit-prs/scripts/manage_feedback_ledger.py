@@ -18,17 +18,17 @@ from babysit_state import (
     FLAKE_RERUN_CAP,
     FlakeCapReachedError,
     RerunRecordOptions,
-    record_rerun as record_check_rerun,
     rerun_count,
     write_state,
 )
+from babysit_state import record_rerun as record_check_rerun
+from babysit_util import configure_stdio, is_json_object
 from guarded_mutation import (
     add_head_pin_arguments,
     add_worker_arguments,
     begin_guarded_mutation,
     run_under_state_lock,
 )
-from babysit_util import configure_stdio, is_json_object
 
 RERUN_ID_PATTERN = re.compile(f"[0-9a-f]{{{RERUN_ID_LENGTH}}}")
 EXIT_FLAKE_CAP = 4

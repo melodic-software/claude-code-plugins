@@ -10,6 +10,7 @@ for props. It is a library, not a fixed character.
 
 import json
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 PRESETS = {
@@ -59,7 +60,7 @@ FLAT = {"eye", "white"}
 
 
 def _px(size, frac):
-    return max(1, int(round(size * frac)))
+    return max(1, round(size * frac))
 
 
 class Canvas:
@@ -185,7 +186,7 @@ def _hair(canvas, box, style, direction):
             (cx, cy - ry * 0.15),
             (rx * 0.95, ry * 0.72),
             "hair",
-            clip=lambda x, y: y < cy,
+            clip=lambda _x, y: y < cy,
         )
         return
     if style == "swept":
@@ -298,8 +299,9 @@ class Walker:
         lay = layout(self.size, self.preset, step)
         canvas = Canvas(self.size)
         _body(canvas, lay, src, step)
-        if self.extra:
-            self.extra(canvas, lay, src, step)
+        extra_hook = self.extra
+        if extra_hook:
+            extra_hook(canvas, lay, src, step)
         _head(canvas, lay["head"], self.head)
         if src != "up":
             _face(canvas, lay["head"], src)
@@ -363,6 +365,6 @@ class Walker:
 
 
 def dump(spec, path):
-    with open(path, "w", encoding="utf-8") as fh:
+    with Path(path).open("w", encoding="utf-8") as fh:
         json.dump(spec, fh)
     return path

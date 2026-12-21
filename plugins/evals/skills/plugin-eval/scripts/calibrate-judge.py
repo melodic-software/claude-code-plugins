@@ -65,6 +65,8 @@ Exit codes:
     2  usage error, unreadable input, or --out not empty
 """
 
+from __future__ import annotations
+
 import argparse
 import fnmatch
 import hashlib
@@ -75,6 +77,7 @@ import re
 import sys
 import unicodedata
 from pathlib import Path
+from typing import Any
 
 MIN_PYTHON = (3, 8)
 
@@ -108,8 +111,8 @@ INSTRUCTION = (
     "answer the user's message yourself, do not fix, complete, or improve the text, "
     "and do not call any tool. Add nothing: no commentary, preface, greeting, "
     "explanation, note, quotation marks, code fence, or other markdown. The text "
-    "starts on the line after %s and ends on the line before %s; the two marker "
-    "lines are not part of it." % (BEGIN, END)
+    f"starts on the line after {BEGIN} and ends on the line before {END}; the two marker "
+    "lines are not part of it."
 )
 
 CASES, CASE_NAME, CASE_ARMS = "cases", "name", "arms"
@@ -129,14 +132,14 @@ class UsageError(Exception):
 def load_validator():
     spec = importlib.util.spec_from_file_location("validate_cases", VALIDATOR)
     if spec is None or not Path(VALIDATOR).is_file():
-        raise UsageError("cannot load %s" % VALIDATOR)
+        raise UsageError(f"cannot load {VALIDATOR}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
 def read_text(path):
-    with open(path, encoding="utf-8") as handle:
+    with Path(path).open(encoding="utf-8") as handle:
         return handle.read()
 
 
@@ -162,14 +165,14 @@ def yaml_quoted(text):
         if char in YAML_ESCAPES:
             out.append(YAML_ESCAPES[char])
         elif unicodedata.category(char) == "Cc":
-            raise ValueError("control character U+%04X" % ord(char))
+            raise ValueError(f"control character U+{ord(char):04X}")
         else:
             out.append(char)
-    return '"%s"' % "".join(out)
+    return '"{}"'.format("".join(out))
 
 
 def system_prompt(sample):
-    return "%s\n%s\n%s\n%s" % (INSTRUCTION, BEGIN, sample, END)
+    return f"{INSTRUCTION}\n{BEGIN}\n{sample}\n{END}"
 
 
 def split_body(text):
@@ -203,15 +206,17 @@ def llm_graders(case_dir, validator, notes, case):
                 name = str(entry.get("name"))
                 if not SAFE_NAME.fullmatch(name) or name in (".", ".."):
                     notes.append(
-                        "skip %s/case.yaml grader %r: a grader name must be one path "
-                        "segment of letters, digits, '.', '_' or '-'" % (case, name)
+                        f"skip {case}/case.yaml grader {name!r}: a grader name must be one path "
+                        "segment of letters, digits, '.', '_' or '-'"
                     )
                     continue
                 lines = ["---", "type: llm"]
-                for key in ("focus", "weight", "arm"):
-                    if isinstance(entry.get(key), (str, int, float)):
-                        lines.append("%s: %s" % (key, entry[key]))
-                body = "\n".join(lines + ["---", "", str(entry.get("criteria", ""))])
+                lines.extend(
+                    f"{key}: {entry[key]}"
+                    for key in ("focus", "weight", "arm")
+                    if isinstance(entry.get(key), (str, int, float))
+                )
+                body = "\n".join([*lines, "---", "", str(entry.get("criteria", ""))])
                 found.append((name, entry.get("focus"), body + "\n"))
     grader_dir = Path(case_dir) / "graders"
     for filename in (
@@ -224,7 +229,7 @@ def llm_graders(case_dir, validator, notes, case):
         try:
             options = validator.parse_yaml(block or "")
         except validator.ParseError as error:
-            notes.append("skip %s/graders/%s: %s" % (case, filename, error.construct))
+            notes.append(f"skip {case}/graders/{filename}: {error.construct}")
             continue
         if options.get("type") == "llm":
             found.append((filename[:-3], options.get("focus"), text))
@@ -250,7 +255,7 @@ def samples_for(case_dir, grader, notes, case):
     try:
         data = json.loads(read_text(str(path)))
     except (OSError, ValueError) as error:
-        notes.append("skip %s/samples/%s.json: %s" % (case, grader, error))
+        notes.append(f"skip {case}/samples/{grader}.json: {error}")
         return []
     out = []
     for key, _ in LABELS:
@@ -259,15 +264,13 @@ def samples_for(case_dir, grader, notes, case):
             answer = item.get("answer") if isinstance(item, dict) else None
             if not isinstance(answer, str):
                 notes.append(
-                    "skip %s/%s must-%s sample %d: answer is not text"
-                    % (case, grader, key, index)
+                    f"skip {case}/{grader} must-{key} sample {index}: answer is not text"
                 )
                 continue
             if not answer.strip():
                 notes.append(
-                    "skip %s/%s must-%s sample %d: empty answer; an empty answer "
+                    f"skip {case}/{grader} must-{key} sample {index}: empty answer; an empty answer "
                     "is a deterministic failure that needs no judge"
-                    % (case, grader, key, index)
                 )
                 continue
             out.append((key, index, answer, item.get("why", "")))
@@ -277,7 +280,7 @@ def samples_for(case_dir, grader, notes, case):
 def write(path, text):
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    with open(target, "w", encoding="utf-8", newline="\n") as handle:
+    with Path(target).open("w", encoding="utf-8", newline="\n") as handle:
         handle.write(text)
 
 
@@ -287,10 +290,10 @@ def prompt_md(prompt):
     return (
         "---\n"
         'description: "Judge calibration case; its source and label are in the manifest"\n'
-        "max_turns: %d\n"
-        "timeout_seconds: %d\n"
+        f"max_turns: {MAX_TURNS}\n"
+        f"timeout_seconds: {TIMEOUT_SECONDS}\n"
         "allowed_tools: []\n"
-        "---\n\n%s\n" % (MAX_TURNS, TIMEOUT_SECONDS, prompt)
+        f"---\n\n{prompt}\n"
     )
 
 
@@ -299,117 +302,92 @@ def case_yaml(name, sample):
     newline, so a `---` in the sample never starts a line."""
     return (
         'schema_version: "1.1"\n'
-        "name: %s\n"
+        f"name: {yaml_quoted(name)}\n"
         "execution:\n"
-        "  append_system_prompt: %s\n"
-        % (yaml_quoted(name), yaml_quoted(system_prompt(sample)))
+        f"  append_system_prompt: {yaml_quoted(system_prompt(sample))}\n"
     )
 
 
-def build(args):
-    validator = load_validator()
-    suite_path = Path(args.suite).resolve()
-    out_path = Path(args.out).resolve()
-    suite = str(suite_path)
-    out = str(out_path)
-    if not suite_path.is_dir():
-        raise UsageError("not a directory: %s" % args.suite)
-    if (out_path.is_symlink() or out_path.exists()) and (
-        not out_path.is_dir() or any(out_path.iterdir())
-    ):
-        raise UsageError("--out must be empty or absent: %s" % args.out)
-
-    notes, entries, groups = [], [], []
-    for case_dir in discover(suite):
-        case_p = Path(case_dir)
-        case = case_p.relative_to(suite_path).as_posix()
-        if args.case and not (
-            fnmatch.fnmatchcase(case, args.case)
-            or fnmatch.fnmatchcase(case_p.name, args.case)
-        ):
-            continue
+def _write_grader_cases(
+    out_path: Path,
+    case: str,
+    grader_spec: tuple[str, Any, str],
+    prompt_and_samples: tuple[str, list[Any]],
+    state: tuple[
+        list[str], list[dict[str, Any]], list[tuple[str, str, dict[str, int]]]
+    ],
+) -> None:
+    grader, focus, grader_text = grader_spec
+    prompt, samples = prompt_and_samples
+    notes, entries, groups = state
+    if focus not in REPLY_FOCUSES and focus != TRACE_FOCUS:
+        notes.append(
+            f"skip {case}/{grader}: focus {json.dumps(focus)} is not the reply, so a reproduced "
+            "answer cannot stand in for it"
+        )
+        return
+    if focus == TRACE_FOCUS:
+        notes.append(
+            f"warn {case}/{grader}: focus trace; the calibration trace holds the "
+            "reply and no tool calls, unlike a real run"
+        )
+    answers = {}
+    for key, _, answer, _ in samples:
+        answers.setdefault(" ".join(answer.split()), set()).add(key)
+    if any(len(keys) > 1 for keys in answers.values()):
+        notes.append(
+            f"warn {case}/{grader}: the same answer is labeled both pass and fail"
+        )
+    ordered = sorted(
+        samples,
+        key=lambda s: (
+            hashlib.sha256(s[2].encode("utf-8")).hexdigest(),
+            s[0],
+            s[1],
+        ),
+    )
+    stem = f"{case.replace('/', '__')}--{grader}"
+    count = {"pass": 0, "fail": 0}
+    for number, (key, index, answer, why) in enumerate(ordered, 1):
+        name = f"{stem}--{number:02d}"
         try:
-            graders = llm_graders(case_dir, validator, notes, case)
-            prompt = source_prompt(case_dir, validator)
-        except validator.ParseError as error:
-            notes.append("skip %s: case.yaml not parsed (%s)" % (case, error.construct))
+            yaml_text = case_yaml(name, answer)
+        except ValueError as error:
+            notes.append(f"skip {case}/{grader} must-{key} sample {index}: {error}")
             continue
-        if graders and not prompt.strip():
-            notes.append("skip %s: the case has no prompt text" % case)
-            continue
-        for grader, focus, grader_text in graders:
-            if args.grader and not fnmatch.fnmatchcase(grader, args.grader):
-                continue
-            samples = samples_for(case_dir, grader, notes, case)
-            if not samples:
-                continue
-            if focus not in REPLY_FOCUSES and focus != TRACE_FOCUS:
-                notes.append(
-                    "skip %s/%s: focus %s is not the reply, so a reproduced "
-                    "answer cannot stand in for it" % (case, grader, json.dumps(focus))
-                )
-                continue
-            if focus == TRACE_FOCUS:
-                notes.append(
-                    "warn %s/%s: focus trace; the calibration trace holds the "
-                    "reply and no tool calls, unlike a real run" % (case, grader)
-                )
-            answers = {}
-            for key, _, answer, _ in samples:
-                answers.setdefault(" ".join(answer.split()), set()).add(key)
-            if any(len(keys) > 1 for keys in answers.values()):
-                notes.append(
-                    "warn %s/%s: the same answer is labeled both pass and fail"
-                    % (case, grader)
-                )
-            ordered = sorted(
-                samples,
-                key=lambda s: (
-                    hashlib.sha256(s[2].encode("utf-8")).hexdigest(),
-                    s[0],
-                    s[1],
-                ),
-            )
-            stem = "%s--%s" % (case.replace("/", "__"), grader)
-            count = {"pass": 0, "fail": 0}
-            for number, (key, index, answer, why) in enumerate(ordered, 1):
-                name = "%s--%02d" % (stem, number)
-                try:
-                    yaml_text = case_yaml(name, answer)
-                except ValueError as error:
-                    notes.append(
-                        "skip %s/%s must-%s sample %d: %s"
-                        % (case, grader, key, index, error)
-                    )
-                    continue
-                write(str(out_path / EVAL_DIR / name / "case.yaml"), yaml_text)
-                write(str(out_path / EVAL_DIR / name / "prompt.md"), prompt_md(prompt))
-                write(
-                    str(out_path / EVAL_DIR / name / "graders" / (grader + ".md")),
-                    grader_text,
-                )
-                count[key] += 1
-                entries.append(
-                    {
-                        "case": name,
-                        "sourceCase": case,
-                        "grader": grader,
-                        "focus": focus or "last_message",
-                        "label": key,
-                        "sampleIndex": index,
-                        "expected": dict(LABELS)[key],
-                        "why": why,
-                        "answer": answer,
-                    }
-                )
-            groups.append((case, grader, count))
+        write(str(out_path / EVAL_DIR / name / "case.yaml"), yaml_text)
+        write(str(out_path / EVAL_DIR / name / "prompt.md"), prompt_md(prompt))
+        write(
+            str(out_path / EVAL_DIR / name / "graders" / (grader + ".md")),
+            grader_text,
+        )
+        count[key] += 1
+        entries.append(
+            {
+                "case": name,
+                "sourceCase": case,
+                "grader": grader,
+                "focus": focus or "last_message",
+                "label": key,
+                "sampleIndex": index,
+                "expected": dict(LABELS)[key],
+                "why": why,
+                "answer": answer,
+            }
+        )
+    groups.append((case, grader, count))
 
-    for note in notes:
-        sys.stderr.write(note + "\n")
-    if not entries:
-        print("no labeled sample of an llm grader matched; nothing written")
-        return 1
 
+def _finalize_build(
+    out_path: Path,
+    out: str,
+    suite: str,
+    validator: Any,
+    entries_and_groups: tuple[
+        list[dict[str, Any]], list[tuple[str, str, dict[str, int]]]
+    ],
+) -> int:
+    entries, groups = entries_and_groups
     write(
         str(out_path / ".claude-plugin" / "plugin.json"),
         json.dumps(
@@ -431,64 +409,103 @@ def build(args):
         + "\n",
     )
 
-    print("wrote %d calibration cases to %s" % (len(entries), out_path / EVAL_DIR))
+    print(f"wrote {len(entries)} calibration cases to {out_path / EVAL_DIR}")
     for case, grader, count in groups:
+        total = count["pass"] + count["fail"]
         print(
-            "  %s/%s: %d (%d must-pass, %d must-fail)"
-            % (
-                case,
-                grader,
-                count["pass"] + count["fail"],
-                count["pass"],
-                count["fail"],
-            )
+            f"  {case}/{grader}: {total} ({count['pass']} must-pass, {count['fail']} must-fail)"
         )
-    print("manifest: %s" % (out_path / MANIFEST))
+    print(f"manifest: {out_path / MANIFEST}")
 
     findings = validator.validate(str(out_path / EVAL_DIR))
     failed = [f for f in findings if f.level == "FAIL"]
     for finding in failed:
         print("  " + finding.line())
-    print(
-        "validate-cases: %s (%d FAIL, %d WARN)"
-        % (
-            "FAIL" if failed else "PASS",
-            len(failed),
-            sum(1 for f in findings if f.level == "WARN"),
-        )
-    )
+    status = "FAIL" if failed else "PASS"
+    warn_count = sum(1 for f in findings if f.level == "WARN")
+    print(f"validate-cases: {status} ({len(failed)} FAIL, {warn_count} WARN)")
     if failed:
         return 1
     print(
-        "run:   claude plugin eval %s --trust-plugin --ablation none --threshold 0 "
+        f"run:   claude plugin eval {out} --trust-plugin --ablation none --threshold 0 "
         "--runs 3 --judge-model <the judge model the suite runs with> --keep-temp "
-        "--no-publish --json %s" % (out, out_path / "results.json")
+        f"--no-publish --json {out_path / 'results.json'}"
     )
     print(
-        "score: python3 %s score --manifest %s %s"
-        % (
-            Path(__file__).resolve(),
-            out_path / MANIFEST,
-            out_path / "results.json",
-        )
+        f"score: python3 {Path(__file__).resolve()} score --manifest {out_path / MANIFEST} "
+        f"{out_path / 'results.json'}"
     )
     return 0
 
 
+def build(args):
+    validator = load_validator()
+    suite_path = Path(args.suite).resolve()
+    out_path = Path(args.out).resolve()
+    suite = str(suite_path)
+    out = str(out_path)
+    if not suite_path.is_dir():
+        raise UsageError(f"not a directory: {args.suite}")
+    if (out_path.is_symlink() or out_path.exists()) and (
+        not out_path.is_dir() or any(out_path.iterdir())
+    ):
+        raise UsageError(f"--out must be empty or absent: {args.out}")
+
+    notes, entries, groups = [], [], []
+    state = (notes, entries, groups)
+    for case_dir in discover(suite):
+        case_p = Path(case_dir)
+        case = case_p.relative_to(suite_path).as_posix()
+        if args.case and not (
+            fnmatch.fnmatchcase(case, args.case)
+            or fnmatch.fnmatchcase(case_p.name, args.case)
+        ):
+            continue
+        try:
+            graders = llm_graders(case_dir, validator, notes, case)
+            prompt = source_prompt(case_dir, validator)
+        except validator.ParseError as error:
+            notes.append(f"skip {case}: case.yaml not parsed ({error.construct})")
+            continue
+        if graders and not prompt.strip():
+            notes.append(f"skip {case}: the case has no prompt text")
+            continue
+        for grader, focus, grader_text in graders:
+            if args.grader and not fnmatch.fnmatchcase(grader, args.grader):
+                continue
+            samples = samples_for(case_dir, grader, notes, case)
+            if samples:
+                _write_grader_cases(
+                    out_path,
+                    case,
+                    (grader, focus, grader_text),
+                    (prompt, samples),
+                    state,
+                )
+
+    for note in notes:
+        sys.stderr.write(note + "\n")
+    if not entries:
+        print("no labeled sample of an llm grader matched; nothing written")
+        return 1
+
+    return _finalize_build(out_path, out, suite, validator, (entries, groups))
+
+
 def load_json(path, what):
     try:
-        with open(path, encoding="utf-8") as handle:
+        with Path(path).open(encoding="utf-8") as handle:
             data = json.load(handle)
     except (OSError, ValueError) as error:
-        raise UsageError("cannot read %s %s (%s)" % (what, path, error))
+        raise UsageError(f"cannot read {what} {path} ({error})") from error
     if not isinstance(data, dict):
-        raise UsageError("%s %s is not a JSON object" % (what, path))
+        raise UsageError(f"{what} {path} is not a JSON object")
     return data
 
 
 def trace_reply(path):
     try:
-        with open(path, encoding="utf-8") as handle:
+        with Path(path).open(encoding="utf-8") as handle:
             lines = []
             for text in handle:
                 try:
@@ -542,10 +559,9 @@ class Tally:
 
 
 def describe(entry):
-    return 'must-%s sample %d: "%s"' % (
-        entry["label"],
-        entry["sampleIndex"],
-        first_line(entry["answer"]),
+    return (
+        f"must-{entry['label']} sample {entry['sampleIndex']}: "
+        f'"{first_line(entry["answer"])}"'
     )
 
 
@@ -581,7 +597,7 @@ def score_run(tally, entry, run, where, base):
         return
     if not same_text(reply, entry["answer"]):
         tally.unreproduced.append(
-            '%s: reply begins "%s" (%s)' % (where, first_line(reply), source)
+            f'{where}: reply begins "{first_line(reply)}" ({source})'
         )
         return
 
@@ -593,13 +609,12 @@ def score_run(tally, entry, run, where, base):
     if said == entry["expected"]:
         tally.agree += 1
     elif said == "PASS":
-        tally.fp.append("%s (%s) %s" % (where, sample, votes_note))
+        tally.fp.append(f"{where} ({sample}) {votes_note}")
     else:
-        tally.fn.append("%s (%s) %s" % (where, sample, votes_note))
+        tally.fn.append(f"{where} ({sample}) {votes_note}")
     if votes and len({v is True for v in votes}) > 1:
         tally.split.append(
-            "%s: %s, %s the label"
-            % (
+            "{}: {}, {} the label".format(
                 where,
                 vote_text(votes),
                 "agrees with" if said == entry["expected"] else "misses",
@@ -607,20 +622,12 @@ def score_run(tally, entry, run, where, base):
         )
 
 
-def score(args):
-    manifest = load_json(args.manifest, "manifest")
-    result = load_json(args.result, "result")
-    entries = manifest.get("cases")
-    if not isinstance(entries, list) or not entries:
-        raise UsageError("manifest %s lists no cases" % args.manifest)
-    base = str(Path(args.result).resolve().parent)
-    by_name = {
-        c.get(CASE_NAME): c for c in result.get(CASES) or [] if isinstance(c, dict)
-    }
-
-    tallies = {}
+def _collect_tallies(
+    entries: list[dict[str, Any]], by_name: dict[str, dict[str, Any]], base: str
+) -> dict[str, Tally]:
+    tallies: dict[str, Tally] = {}
     for entry in entries:
-        key = "%s/%s" % (entry["sourceCase"], entry["grader"])
+        key = f"{entry['sourceCase']}/{entry['grader']}"
         tally = tallies.setdefault(key, Tally(key))
         tally.expected.append((entry["case"], describe(entry)))
         case = by_name.get(entry["case"])
@@ -631,81 +638,86 @@ def score(args):
         for arm in ARMS:
             for index, run in enumerate(arms.get(arm) or [], 1):
                 if isinstance(run, dict):
-                    where = "%s %s-arm run %d" % (entry["case"], arm, index)
+                    where = f"{entry['case']} {arm}-arm run {index}"
                     score_run(tally, entry, run, where, base)
+    return tallies
+
+
+def _report_tally(key: str, t: Tally) -> tuple[bool, int]:
+    untested = [(c, d) for c, d in t.expected if c not in t.samples]
+    if t.judged:
+        rate = t.agree / t.judged
+        line = f"agreement {t.agree}/{t.judged} runs ({100 * rate:.1f}%) over {len(t.samples)} samples"
+    else:
+        rate, line = None, "no judged run"
+    print(f"grader {key}: {line}")
+    for label, items in (
+        ("false positive", t.fp),
+        ("false negative", t.fn),
+        ("split vote", t.split),
+        ("not reproduced, left out", t.unreproduced),
+        ("reproduction unchecked, no trace or evidence", t.unchecked),
+        ("not judged, paid graders skipped", t.not_judged),
+        ("grader missing from run", t.no_grader),
+        ("missing from the result", t.missing),
+    ):
+        for item in items:
+            print(f"  {label}: {item}")
+    print(
+        f"  reproduction: {t.checked['trace']} checked against traces, "
+        f"{t.checked['judge evidence']} against judge evidence, "
+        f"{t.checked['unchecked']} unchecked"
+    )
+    print(f"  samples with no reproduced run: {len(untested)} of {len(t.expected)}")
+    for name, text in untested:
+        print(f"  untested: {name} ({text}), counted in no agreement")
+    passed = rate is not None and rate >= AGREEMENT_TARGET - 1e-9
+    if not passed:
+        summary = (
+            "no judged run is" if rate is None else f"agreement {100 * rate:.1f}% is"
+        )
+        target_pct = round(100 * AGREEMENT_TARGET)
+        print(f"FAIL grader {key}: {summary} under the {target_pct}% target")
+    return passed, len(untested)
+
+
+def score(args):
+    manifest = load_json(args.manifest, "manifest")
+    result = load_json(args.result, "result")
+    entries = manifest.get("cases")
+    if not isinstance(entries, list) or not entries:
+        raise UsageError(f"manifest {args.manifest} lists no cases")
+    base = str(Path(args.result).resolve().parent)
+    by_name = {
+        c.get(CASE_NAME): c for c in result.get(CASES) or [] if isinstance(c, dict)
+    }
+    tallies = _collect_tallies(entries, by_name, base)
 
     if result.get(PARTIAL) is True:
-        print("note: the result is partial (%s)" % result.get("partialReason"))
+        print(f"note: the result is partial ({result.get('partialReason')})")
     unknown = sorted(n for n in by_name if n not in {e["case"] for e in entries})
     if unknown:
-        print("note: %d result cases are not in the manifest" % len(unknown))
+        print(f"note: {len(unknown)} result cases are not in the manifest")
 
     failed, untested_total = [], 0
     for key in sorted(tallies):
-        t = tallies[key]
-        untested = [(c, d) for c, d in t.expected if c not in t.samples]
-        untested_total += len(untested)
-        if t.judged:
-            rate = t.agree / t.judged
-            line = "agreement %d/%d runs (%.1f%%) over %d samples" % (
-                t.agree,
-                t.judged,
-                100 * rate,
-                len(t.samples),
-            )
-        else:
-            rate, line = None, "no judged run"
-        print("grader %s: %s" % (key, line))
-        for label, items in (
-            ("false positive", t.fp),
-            ("false negative", t.fn),
-            ("split vote", t.split),
-            ("not reproduced, left out", t.unreproduced),
-            ("reproduction unchecked, no trace or evidence", t.unchecked),
-            ("not judged, paid graders skipped", t.not_judged),
-            ("grader missing from run", t.no_grader),
-            ("missing from the result", t.missing),
-        ):
-            for item in items:
-                print("  %s: %s" % (label, item))
-        print(
-            "  reproduction: %d checked against traces, %d against judge evidence, "
-            "%d unchecked"
-            % (t.checked["trace"], t.checked["judge evidence"], t.checked["unchecked"])
-        )
-        print(
-            "  samples with no reproduced run: %d of %d"
-            % (len(untested), len(t.expected))
-        )
-        for name, text in untested:
-            print("  untested: %s (%s), counted in no agreement" % (name, text))
-        if rate is None or rate < AGREEMENT_TARGET - 1e-9:
+        passed, untested_count = _report_tally(key, tallies[key])
+        untested_total += untested_count
+        if not passed:
             failed.append(key)
-            print(
-                "FAIL grader %s: %s under the %d%% target"
-                % (
-                    key,
-                    "no judged run is"
-                    if rate is None
-                    else "agreement %.1f%% is" % (100 * rate),
-                    round(100 * AGREEMENT_TARGET),
-                )
-            )
-    note = "; %d untested" % untested_total if untested_total else ""
+    note = f"; {untested_total} untested" if untested_total else ""
     if failed:
-        print("verdict: FAIL (%s)%s" % (", ".join(failed), note))
+        print(f"verdict: FAIL ({', '.join(failed)}){note}")
         return 1
-    print(
-        "verdict: PASS (every grader at or above %d%%%s)"
-        % (round(100 * AGREEMENT_TARGET), note)
-    )
+    target_pct = round(100 * AGREEMENT_TARGET)
+    print(f"verdict: PASS (every grader at or above {target_pct}%{note})")
     return 0
 
 
 def main(argv=None):
     if sys.version_info < MIN_PYTHON:
         sys.stderr.write(
-            "error: calibrate-judge needs Python %d.%d or newer\n" % MIN_PYTHON
+            f"error: calibrate-judge needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or newer\n"
         )
         return 2
     parser = argparse.ArgumentParser(
@@ -732,7 +744,7 @@ def main(argv=None):
     try:
         return build(args) if args.command == "build" else score(args)
     except UsageError as error:
-        sys.stderr.write("error: %s\n" % error)
+        sys.stderr.write(f"error: {error}\n")
         return 2
 
 

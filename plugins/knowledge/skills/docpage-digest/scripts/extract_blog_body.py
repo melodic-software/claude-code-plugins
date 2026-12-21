@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import sys
 from html.parser import HTMLParser
+from pathlib import Path
 
 VOID = {
     "area",
@@ -75,6 +76,35 @@ class BodyExtractor(HTMLParser):
         if "ch" in classes(a):
             self.fence_lang = ""
 
+    def _start_media_or_inline(
+        self, tag: str, a: dict[str, str | None], attrs: list[tuple[str, str | None]]
+    ) -> None:
+        if tag in INLINE_MARKS:
+            self.buf.append(INLINE_MARKS[tag])
+        if tag == "a":
+            self.href = a.get("href")
+            self.buf.append("[")
+        if tag == "table":
+            self.flush_item()
+            self.table = []
+        if tag == "tr":
+            self.cells = []
+        if tag in ("td", "th"):
+            self.buf = []
+        if tag == "img":
+            self.blocks.append(f"[IMG alt={a.get('alt')!r} src={a.get('src')!r}]")
+        if tag in ("video", "source"):
+            self.blocks.append(
+                f"[{tag.upper()} " + " ".join(f"{k}={v!r}" for k, v in attrs) + "]"
+            )
+        if tag == "svg":
+            kept = " ".join(
+                f"{k}={v!r}" for k, v in attrs if k in ("aria-label", "role", "viewBox")
+            )
+            self.blocks.append("[SVG " + kept + "]")
+        if tag == "br":
+            self.buf.append(" ")
+
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
         if self.skip:
@@ -107,52 +137,9 @@ class BodyExtractor(HTMLParser):
             self.flush()
             self.pre = []
             self.fence_lang = (a.get("data-lang") or self.fence_lang).lower()
-        if tag in INLINE_MARKS:
-            self.buf.append(INLINE_MARKS[tag])
-        if tag == "a":
-            self.href = a.get("href")
-            self.buf.append("[")
-        if tag == "table":
-            self.flush_item()
-            self.table = []
-        if tag == "tr":
-            self.cells = []
-        if tag in ("td", "th"):
-            self.buf = []
-        if tag == "img":
-            self.blocks.append(f"[IMG alt={a.get('alt')!r} src={a.get('src')!r}]")
-        if tag in ("video", "source"):
-            self.blocks.append(
-                f"[{tag.upper()} " + " ".join(f"{k}={v!r}" for k, v in attrs) + "]"
-            )
-        if tag == "svg":
-            kept = " ".join(
-                f"{k}={v!r}" for k, v in attrs if k in ("aria-label", "role", "viewBox")
-            )
-            self.blocks.append("[SVG " + kept + "]")
-        if tag == "br":
-            self.buf.append(" ")
+        self._start_media_or_inline(tag, a, attrs)
 
-    def handle_endtag(self, tag):
-        if tag in VOID:
-            return
-        if self.skip:
-            self.skip -= 1
-            self.lang_capture = False
-            return
-        if self.pre is not None:
-            if tag == "pre":
-                body = "".join(self.pre)
-                if body.startswith("\n"):
-                    body = body[1:]
-                self.blocks.append(f"```{self.fence_lang}\n{body.rstrip(chr(10))}\n```")
-                self.pre = None
-                self.fence_lang = ""
-            return
-        if tag == "a":
-            self.buf.append(f"]({self.href})")
-        if tag in INLINE_MARKS:
-            self.buf.append(INLINE_MARKS[tag])
+    def _end_table_tag(self, tag: str) -> None:
         if tag in ("td", "th") and self.cells is not None:
             self.cells.append(" ".join("".join(self.buf).split()))
             self.buf = []
@@ -176,6 +163,8 @@ class BodyExtractor(HTMLParser):
                     rows = self.table
                 self.blocks.append("\n".join(rows))
             self.table = None
+
+    def _end_block_tag(self, tag: str) -> None:
         if tag in HEADINGS:
             self.flush("#" * int(tag[1]) + " ")
         elif tag == "li" or (tag == "p" and self.lists):
@@ -189,6 +178,29 @@ class BodyExtractor(HTMLParser):
             self.lists.pop()
         if tag in ("section", "figure", "div"):
             self.flush()
+
+    def handle_endtag(self, tag):
+        if tag in VOID:
+            return
+        if self.skip:
+            self.skip -= 1
+            self.lang_capture = False
+            return
+        if self.pre is not None:
+            if tag == "pre":
+                body = "".join(self.pre)
+                if body.startswith("\n"):
+                    body = body[1:]
+                self.blocks.append(f"```{self.fence_lang}\n{body.rstrip(chr(10))}\n```")
+                self.pre = None
+                self.fence_lang = ""
+            return
+        if tag == "a":
+            self.buf.append(f"]({self.href})")
+        if tag in INLINE_MARKS:
+            self.buf.append(INLINE_MARKS[tag])
+        self._end_table_tag(tag)
+        self._end_block_tag(tag)
 
     def handle_data(self, data):
         if self.skip:
@@ -223,7 +235,7 @@ def main(argv=None) -> int:
     if len(args) not in (1, 2):
         print(__doc__.strip().splitlines()[2], file=sys.stderr)
         return 2
-    with open(args[0], encoding="utf-8") as fh:
+    with Path(args[0]).open(encoding="utf-8") as fh:
         src = fh.read()
     try:
         text = extract(src)
@@ -231,7 +243,7 @@ def main(argv=None) -> int:
         print(f"extract_blog_body: {err}", file=sys.stderr)
         return 1
     if len(args) == 2:
-        with open(args[1], "w", encoding="utf-8", newline="\n") as fh:
+        with Path(args[1]).open("w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
     else:
         sys.stdout.write(text)

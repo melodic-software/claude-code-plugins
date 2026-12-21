@@ -3,6 +3,16 @@
 All notable changes to the `plugin-diagnostics` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.1.0] - 2026-12-20
+
+### Added
+
+- Forward `CLAUDE_PLUGIN_OPTION_GIT_HOOKS_AUTO_REFRESH` from `prerequisites-fleet.mjs` to probed plugins when `git_hooks_auto_refresh` is enabled.
+
+### Changed
+
+- Synced shared `lib/` helpers (`prerequisites.mjs`, `html-escape.mjs`, `view-builder.mjs`, `git-hooks/install.mjs`) with Windows `.bat`/`.cmd` invocation hardening, atomic skip-notice marker writes, linear HTML markup validation, and escaped git-hook job regexes.
+
 ## [1.0.6] - 2026-12-20
 
 ### Changed

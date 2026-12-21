@@ -20,6 +20,11 @@
 
   /** The reference box notes are measured in: the whole scrollable page. */
   const box = () => ({ w: Math.max(root.scrollWidth, 1), h: Math.max(root.scrollHeight, 1) });
+  function siblingTagIndex(e, tag) {
+    let n = 1;
+    for (let s = e.previousElementSibling; s; s = s.previousElementSibling) if (s.localName === tag) n++;
+    return n;
+  }
   /** The element's path from the root, one step per level with its place among same-tag siblings. A step whose tag
    *  the server would refuse (an SVG camelCase name, say) ends the path there, so the note pins that ancestor. */
   function pathOf(el, top = null) {
@@ -29,9 +34,7 @@
     for (const e of chain.slice(0, MAX_DEPTH)) {
       const tag = e.localName;
       if (!TAG.test(tag)) break;
-      let n = 1;
-      for (let s = e.previousElementSibling; s; s = s.previousElementSibling) if (s.localName === tag) n++;
-      steps.push(e === root ? tag : `${tag}:nth-of-type(${n})`);
+      steps.push(e === root ? tag : `${tag}:nth-of-type(${siblingTagIndex(e, tag)})`);
     }
     return { path: steps.join(" > "), el: chain[steps.length - 1] || top || root };
   }
@@ -127,29 +130,32 @@
     return out;
   }
   const cp = s => [...s];
+  function appendBoundaryTextNode(d, s, e, chunks) {
+    chunks.before += ` ${d.slice(0, s ?? 0)}`;
+    chunks.exact += ` ${d.slice(s ?? 0, e ?? d.length)}`;
+    if (e !== null) chunks.after += ` ${d.slice(e)}`;
+  }
+  function appendTextNodeToQuote(t, range, chunks) {
+    const d = t.data;
+    const s = t === range.startContainer ? range.startOffset : null;
+    const e = t === range.endContainer ? range.endOffset : null;
+    if (s !== null || e !== null) { appendBoundaryTextNode(d, s, e, chunks); return; }
+    const c = range.comparePoint(t, 0);
+    if (c < 0 && range.comparePoint(t, d.length) < 0) chunks.before += ` ${d}`;
+    else if (c > 0) chunks.after += ` ${d}`;
+    else chunks.exact += ` ${d}`;
+  }
   /** A selection as a quote: its text with whitespace runs collapsed, cut to `lim.exact` code points, and up to
    *  `lim.context` code points of the scope's visible text either side. Never offsets: Seed and Clear move text. */
   function quoteOf(range, scope, lim) {
-    let before = "", exact = "", after = "";
-    for (const t of visibleText(scope)) {
-      const d = t.data, s = t === range.startContainer ? range.startOffset : null, e = t === range.endContainer ? range.endOffset : null;
-      if (s !== null || e !== null) {
-        before += ` ${d.slice(0, s ?? 0)}`;
-        exact += ` ${d.slice(s ?? 0, e ?? d.length)}`;
-        if (e !== null) after += ` ${d.slice(e)}`;
-      } else {
-        const c = range.comparePoint(t, 0);
-        if (c < 0 && range.comparePoint(t, d.length) < 0) before += ` ${d}`;
-        else if (c > 0) after += ` ${d}`;
-        else exact += ` ${d}`;
-      }
-    }
-    const full = cp(exact.replace(/\s+/g, " ").trim());
+    const chunks = { before: "", exact: "", after: "" };
+    for (const t of visibleText(scope)) appendTextNodeToQuote(t, range, chunks);
+    const full = cp(chunks.exact.replace(/\s+/g, " ").trim());
     if (!full.length) return null;
-    const rest = full.slice(lim.exact).join("") + after;
+    const rest = full.slice(lim.exact).join("") + chunks.after;
     return {
       exact: full.slice(0, lim.exact).join(""),
-      prefix: cp(before.replace(/\s+/g, " ")).slice(-lim.context).join(""),
+      prefix: cp(chunks.before.replace(/\s+/g, " ")).slice(-lim.context).join(""),
       suffix: cp(rest.replace(/\s+/g, " ")).slice(0, lim.context).join(""),
     };
   }
@@ -177,17 +183,29 @@
     }
     return found.length;
   }
+  function replayStepName(s) {
+    if (s?.n !== undefined) return `${s.op}:${s.n}`;
+    if (s?.name !== undefined) return `${s.op}:${s.name}`;
+    return String(s?.op);
+  }
+  function runReplayStep(s) {
+    if (s?.op === "content") {
+      document.dispatchEvent(new CustomEvent("vs:show", { detail: { content: s.name } }));
+      return true;
+    }
+    const want = replayStepName(s);
+    const hits = [...document.querySelectorAll("[data-data-control]")].filter(e => e.getAttribute("data-data-control") === want);
+    if (hits.length !== 1) return false;
+    hits[0].click();
+    return true;
+  }
   /** Press each data control a log names, in order, and show each content set it names; returns how many steps found
    *  no single control to press, or -1 when one did and the page marks no data control. */
   function replay(steps) {
     const marked = !!document.querySelector("[data-data-control]");
     let missed = 0;
     for (const s of Array.isArray(steps) ? steps : []) {
-      if (s?.op === "content") { document.dispatchEvent(new CustomEvent("vs:show", { detail: { content: s.name } })); continue; }
-      const want = s?.n !== undefined ? `${s.op}:${s.n}` : s?.name !== undefined ? `${s.op}:${s.name}` : String(s?.op);
-      const hits = [...document.querySelectorAll("[data-data-control]")].filter(e => e.getAttribute("data-data-control") === want);
-      if (hits.length === 1) hits[0].click();
-      else missed++;
+      if (!runReplayStep(s)) missed++;
     }
     return missed && !marked ? -1 : missed;
   }
@@ -236,15 +254,18 @@
     Object.assign(o.style, { position: "absolute", left: `${b.left + scrollX}px`, top: `${b.top + scrollY}px`, width: `${b.width}px`, height: `${b.height}px`, ...style });
     return o;
   }
+  function elementNoteBox(t) {
+    if (t.kind !== "element" || typeof t.cssPath !== "string") return null;
+    const scope = scopeOf(t.variant, t.state);
+    let el = null;
+    try { el = scope && (t.cssPath === "" ? scope : scope.querySelector(`:scope > ${t.cssPath}`)); } catch { el = null; }
+    return el?.getClientRects?.().length ? el.getBoundingClientRect() : null;
+  }
   /** A listed note's box now, in client pixels: an element note's element while its path still finds one shown in the
    *  note's scope, else the stored box; null when it has neither. */
   function noteBox(t) {
-    if (t.kind === "element" && typeof t.cssPath === "string") {
-      const scope = scopeOf(t.variant, t.state);
-      let el = null;
-      try { el = scope && (t.cssPath === "" ? scope : scope.querySelector(`:scope > ${t.cssPath}`)); } catch { el = null; }
-      if (el && el.getClientRects?.().length) return el.getBoundingClientRect();
-    }
+    const liveBox = elementNoteBox(t);
+    if (liveBox) return liveBox;
     const r = t.rect;
     if (!r || ![r.x, r.y, r.w, r.h].every(Number.isFinite)) return null;
     const page = box();
@@ -278,20 +299,20 @@
     svg.append(line, tip);
     return svg;
   }
-  function draw() {
-    const l = ensureLayer(), c = ink();
-    l.replaceChildren();
-    badges = [];
-    if (markers) for (const p of pins.filter(inView)) { const at = placeOf(p), b = badge(p.n, at.x, at.y, p.active); badges.push({ n: p.n, el: b }); l.append(b); }
-    for (const [t, which, style] of [[hovered, "hover", { outline: `2px dashed ${c.accent}`, outlineOffset: "1px", background: c.wash }],
-      [selected, "selected", { outline: `3px solid ${c.accent}`, outlineOffset: "1px", background: c.wash }]]) {
+  function drawNoteOutlines(l, c) {
+    const pairs = [
+      [hovered, "hover", { outline: `2px dashed ${c.accent}`, outlineOffset: "1px", background: c.wash }],
+      [selected, "selected", { outline: `3px solid ${c.accent}`, outlineOffset: "1px", background: c.wash }],
+    ];
+    for (const [t, which, style] of pairs) {
       const b = t && !mode && (which === "selected" || inView(t)) && noteBox(t);
       if (!b) continue;
       const o = outline(b, style);
       o.dataset.note = which;
       l.append(o);
     }
-    if (arrow) l.append(arrowShape(endOf(arrow.from), endOf(arrow.to)));
+  }
+  function drawModeOverlays(l, c) {
     if (hover && mode && kind !== "region") {
       l.append(outline(hover.getBoundingClientRect(), { outline: `2px dashed ${c.accent}`, outlineOffset: "1px", background: c.wash }));
     }
@@ -302,6 +323,21 @@
     if (region && mode && kind === "region") {
       l.append(outline({ left: region.x - scrollX, top: region.y - scrollY, width: region.w, height: region.h }, { outline: `2px dashed ${c.accent}`, background: c.wash }));
     }
+  }
+  function draw() {
+    const l = ensureLayer(), c = ink();
+    l.replaceChildren();
+    badges = [];
+    if (markers) {
+      for (const p of pins.filter(inView)) {
+        const at = placeOf(p), b = badge(p.n, at.x, at.y, p.active);
+        badges.push({ n: p.n, el: b });
+        l.append(b);
+      }
+    }
+    drawNoteOutlines(l, c);
+    if (arrow) l.append(arrowShape(endOf(arrow.from), endOf(arrow.to)));
+    drawModeOverlays(l, c);
     if (held && !mode) {
       const b = held.el ? held.el.getBoundingClientRect() : { left: held.left - scrollX, top: held.top - scrollY, width: held.width, height: held.height };
       l.append(outline(b, { outline: `2px solid ${c.accent}`, outlineOffset: "1px", background: c.wash }));
@@ -339,23 +375,35 @@
     draw();
   }
   const pageAt = e => ({ x: e.clientX + scrollX, y: e.clientY + scrollY });
+  function nearEdges(p, { x, y, w, h }, k) {
+    const dl = Math.abs(p.x - x), dr = Math.abs(p.x - x - w), dt = Math.abs(p.y - y), db = Math.abs(p.y - y - h);
+    const edges = { l: dl <= k && dl < dr, r: dr <= k && dr <= dl, t: dt <= k && dt < db, b: db <= k && db <= dt };
+    return edges.l || edges.r || edges.t || edges.b ? edges : null;
+  }
   /** What a press at page point `p` takes hold of: "move" inside the region, the edges it is within RESIZE_REACH_PX of
    *  ({l, r, t, b}, two for a corner), or null outside it, where a press draws a new region. */
   function grabAt(p) {
-    if (!region || !region.w || !region.h) return null;
+    if (!region?.w || !region?.h) return null;
     const { x, y, w, h } = region, k = RESIZE_REACH_PX;
     if (p.x < x - k || p.x > x + w + k || p.y < y - k || p.y > y + h + k) return null;
-    const dl = Math.abs(p.x - x), dr = Math.abs(p.x - x - w), dt = Math.abs(p.y - y), db = Math.abs(p.y - y - h);
-    const edges = { l: dl <= k && dl < dr, r: dr <= k && dr <= dl, t: dt <= k && dt < db, b: db <= k && db <= dt };
-    if (edges.l || edges.r || edges.t || edges.b) return edges;
+    const edges = nearEdges(p, region, k);
+    if (edges) return edges;
     return p.x > x && p.x < x + w && p.y > y && p.y < y + h ? "move" : null;
+  }
+  const EDGE_CURSORS = { nw: "nwse-resize", se: "nwse-resize", ne: "nesw-resize", sw: "nesw-resize", w: "ew-resize", e: "ew-resize", n: "ns-resize", s: "ns-resize" };
+  function edgeCursor(g) {
+    const key = (g.t ? "n" : g.b ? "s" : "") + (g.l ? "w" : g.r ? "e" : "");
+    return EDGE_CURSORS[key] || "ns-resize";
   }
   function cursorFor(g) {
     if (!g) return "crosshair";
-    if (g === "move") return "move";
-    if ((g.t && g.l) || (g.b && g.r)) return "nwse-resize";
-    if ((g.t && g.r) || (g.b && g.l)) return "nesw-resize";
-    return g.l || g.r ? "ew-resize" : "ns-resize";
+    return g === "move" ? "move" : edgeCursor(g);
+  }
+  const rectSpan = (x1, y1, x2, y2) => ({ x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) });
+  function draggedRegion(from, grab, b, page, p) {
+    if (!grab) return rectSpan(from.x, from.y, p.x, p.y);
+    if (grab === "move") return { ...b, x: Math.min(Math.max(0, b.x + p.x - from.x), page.w - b.w), y: Math.min(Math.max(0, b.y + p.y - from.y), page.h - b.h) };
+    return rectSpan(grab.l ? p.x : b.x, grab.t ? p.y : b.y, grab.r ? p.x : b.x + b.w, grab.b ? p.y : b.y + b.h);
   }
   /** The region with the drag's pointer at page point `at`, held inside the page as it was at the press: a new box
    *  from the press, the grabbed box moved by the pointer's travel, or the grabbed box with its grabbed edges at the
@@ -364,10 +412,7 @@
     const { from, grab, box: b, page } = drag;
     const p = { x: Math.min(Math.max(at.x, 0), page.w), y: Math.min(Math.max(at.y, 0), page.h) };
     drag.moved = drag.moved || p.x !== from.x || p.y !== from.y;
-    const span = (x1, y1, x2, y2) => ({ x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) });
-    if (!grab) region = span(from.x, from.y, p.x, p.y);
-    else if (grab === "move") region = { ...b, x: Math.min(Math.max(0, b.x + p.x - from.x), page.w - b.w), y: Math.min(Math.max(0, b.y + p.y - from.y), page.h - b.h) };
-    else region = span(grab.l ? p.x : b.x, grab.t ? p.y : b.y, grab.r ? p.x : b.x + b.w, grab.b ? p.y : b.y + b.h);
+    region = draggedRegion(from, grab, b, page, p);
     draw();
   }
   const nextFrame = window.requestAnimationFrame ? fn => window.requestAnimationFrame(fn) : fn => setTimeout(fn, 16);
@@ -402,14 +447,14 @@
   };
   const swallow = e => { e.preventDefault(); e.stopImmediatePropagation(); };
   const stop = e => { if (mode || held || markerAt(e) !== null) swallow(e); };
+  function pickOutsideMode(e) {
+    const n = markerAt(e);
+    if (n !== null) { swallow(e); post({ type: "marker", n }); return; }
+    if (selected && !held) { selected = null; draw(); post({ type: "unselected" }); }
+    stop(e);
+  }
   function pick(e) {
-    if (!mode) {
-      const n = markerAt(e);
-      if (n !== null) { swallow(e); post({ type: "marker", n }); return; }
-      if (selected && !held) { selected = null; draw(); post({ type: "unselected" }); }
-      stop(e);
-      return;
-    }
+    if (!mode) { pickOutsideMode(e); return; }
     stop(e);
     if (kind === "region" || skip(e.target)) return;
     const { path, el } = pathOf(e.target);
@@ -459,15 +504,15 @@
     addEventListener(t, () => { if (drag) { region = drag.box; drag = null; draw(); } }, true);
   }
   for (const t of ["pointerdown", "mousedown", "mouseup", "submit", "auxclick", "dblclick"]) addEventListener(t, stop, true);
+  function handleRegionKeydown(e) {
+    const a = ARROWS[e.key];
+    if (a) { stop(e); nudge(a[0] * NUDGE, a[1] * NUDGE, e.shiftKey); }
+    else if (e.key === "Enter") { stop(e); sendRegion(); }
+  }
   addEventListener("keydown", e => {
     if (e.key === "Escape") { post({ type: "escape" }); return; }
     if (held && !mode) { stop(e); return; }
-    if (mode && kind === "region") {
-      const a = ARROWS[e.key];
-      if (a) { stop(e); nudge(a[0] * NUDGE, a[1] * NUDGE, e.shiftKey); }
-      else if (e.key === "Enter") { stop(e); sendRegion(); }
-      return;
-    }
+    if (mode && kind === "region") { handleRegionKeydown(e); return; }
     if ((e.key === "t" || e.key === "T") && !inField(e) && !chorded(e) && !getSelection().isCollapsed) post({ type: "want-text" });
   }, true);
   addEventListener("keydown", e => {
@@ -528,15 +573,15 @@
     if (!scope || typeof cssPath !== "string") return null;
     try { return cssPath === "" ? scope : scope.querySelector(`:scope > ${cssPath}`); } catch { return null; }
   }
+  function nameForTarget(t) {
+    const el = elementAt(t.variant, t.state, t.cssPath), scope = scopeOf(t.variant, t.state);
+    const to = typeof t.toPath === "string" ? elementAt(t.variant, t.state, t.toPath) : null;
+    return { k: t.k, text: el ? ownText(el) : "", card: el ? cardOf(el, scope) : "", toText: to ? ownText(to) : "", toCard: to ? cardOf(to, scope) : "" };
+  }
   /** Each asked note's own visible text and its card's heading, by the key the host page asked with. */
   function names(targets) {
-    const out = [];
-    for (const t of Array.isArray(targets) ? targets.slice(0, 500) : []) {
-      if (!t || !Number.isInteger(t.k)) continue;
-      const el = elementAt(t.variant, t.state, t.cssPath), scope = scopeOf(t.variant, t.state);
-      const to = typeof t.toPath === "string" ? elementAt(t.variant, t.state, t.toPath) : null;
-      out.push({ k: t.k, text: el ? ownText(el) : "", card: el ? cardOf(el, scope) : "", toText: to ? ownText(to) : "", toCard: to ? cardOf(to, scope) : "" });
-    }
+    const list = Array.isArray(targets) ? targets.slice(0, 500) : [];
+    const out = list.filter(t => t && Number.isInteger(t.k)).map(nameForTarget);
     post({ type: "named", names: out });
   }
   let drawQueued = false;
@@ -549,77 +594,87 @@
   new MutationObserver(() => { if (pins.length || hovered || selected) queueDraw(); }).observe(root, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
   if (window.ResizeObserver) new ResizeObserver(() => { if (pins.length || mode || arrow) draw(); }).observe(root);
 
-  addEventListener("message", e => {
-    if (e.source !== window.parent || !e.data || typeof e.data !== "object") return;
-    const m = e.data;
-    if (m.type === "mode") {
-      mode = !!m.on;
-      holding = m.hold === true;
-      kind = KINDS.includes(m.kind) ? m.kind : "element";
-      maxElements = Number.isInteger(m.max) && m.max > 0 ? m.max : 0;
-      hover = null;
-      drag = null;
-      if (mode) hovered = selected = null;
-      moving = null;
-      if (mode) arrow = null;
-      const r = m.rect, page = box();
-      const seed = r && typeof r === "object" && [r.x, r.y, r.w, r.h].every(Number.isFinite) && r.w > 0 && r.h > 0;
-      region = !mode || kind !== "region" ? null
-        : seed ? { x: (r.x / 100) * page.w, y: (r.y / 100) * page.h, w: (r.w / 100) * page.w, h: (r.h / 100) * page.h }
-        : { x: scrollX + Math.max(0, innerWidth / 2 - 80), y: scrollY + Math.max(0, innerHeight / 2 - 50), w: 160, h: 100 };
-      if (region && seed) { reveal(region.y + region.h); reveal(region.y); }
-      root.style.cursor = mode ? "crosshair" : "";
-      draw();
-    } else if (m.type === "nudge" && mode && kind === "region") nudge(Math.sign(m.dx) * NUDGE, Math.sign(m.dy) * NUDGE, !!m.grow);
-    else if (m.type === "commit" && mode && kind === "region") sendRegion();
-    else if (m.type === "text") {
-      const sel = getSelection(), lim = { exact: m.exact, context: m.context };
-      const range = sel && sel.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0) : null;
-      let el = range ? range.commonAncestorContainer : null;
-      if (el && el.nodeType !== 1) el = el.parentElement;
-      const quote = el && !skip(el) && Number.isInteger(lim.exact) && Number.isInteger(lim.context) ? quoteOf(range, viewOf(el).scope, lim) : null;
-      if (!quote) post({ type: "selected", none: true });
-      else {
-        const r = range.getBoundingClientRect();
-        post({ type: "selected", rect: pct(r), anchor: anchorOf(el), quote, snapshot: snapshot(el) });
-        hold({ left: r.left + scrollX, top: r.top + scrollY, width: r.width, height: r.height });
-      }
-    }
-    else if (m.type === "release") { held = null; draw(); }
-    else if (m.type === "pins" && Array.isArray(m.pins)) { pins = m.pins.slice(0, 500); draw(); }
-    else if (m.type === "clear-arrow") { arrow = null; draw(); }
-    else if (m.type === "markers") { markers = m.on !== false; markerClicks = m.clicks === true; draw(); }
-    else if (m.type === "show") { hovered = m.target && typeof m.target === "object" ? m.target : null; draw(); }
-    else if (m.type === "select") {
-      selected = m.target && typeof m.target === "object" && !mode ? m.target : null;
-      if (selected) {
-        const detail = {};
-        for (const k of ["variant", "state", "content"]) if (typeof selected[k] === "string") detail[k] = selected[k];
-        document.dispatchEvent(new CustomEvent("vs:show", { detail }));
-        const b = noteBox(selected);
-        post({ type: "shown", n: selected.n, found: !!b });
-        const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-        if (b) scrollTo({ top: Math.max(0, b.top + scrollY - innerHeight / 3), behavior });
-      }
-      draw();
-    }
-    else if (m.type === "view") {
+  function isSeedRect(r) {
+    return Boolean(r && typeof r === "object" && [r.x, r.y, r.w, r.h].every(Number.isFinite) && r.w > 0 && r.h > 0);
+  }
+  function initialRegionForMode(r) {
+    if (!mode || kind !== "region") return { region: null, seed: false };
+    const page = box();
+    const seed = isSeedRect(r);
+    const next = seed
+      ? { x: (r.x / 100) * page.w, y: (r.y / 100) * page.h, w: (r.w / 100) * page.w, h: (r.h / 100) * page.h }
+      : { x: scrollX + Math.max(0, innerWidth / 2 - 80), y: scrollY + Math.max(0, innerHeight / 2 - 50), w: 160, h: 100 };
+    return { region: next, seed };
+  }
+  function onModeMessage(m) {
+    mode = !!m.on;
+    holding = m.hold === true;
+    kind = KINDS.includes(m.kind) ? m.kind : "element";
+    maxElements = Number.isInteger(m.max) && m.max > 0 ? m.max : 0;
+    hover = drag = moving = null;
+    if (mode) { hovered = selected = arrow = null; }
+    const init = initialRegionForMode(m.rect);
+    region = init.region;
+    if (region && init.seed) { reveal(region.y + region.h); reveal(region.y); }
+    root.style.cursor = mode ? "crosshair" : "";
+    draw();
+  }
+  function onTextMessage(m) {
+    const sel = getSelection(), lim = { exact: m.exact, context: m.context };
+    const range = sel && sel.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0) : null;
+    let el = range ? range.commonAncestorContainer : null;
+    if (el && el.nodeType !== 1) el = el.parentElement;
+    const quote = el && !skip(el) && Number.isInteger(lim.exact) && Number.isInteger(lim.context) ? quoteOf(range, viewOf(el).scope, lim) : null;
+    if (!quote) { post({ type: "selected", none: true }); return; }
+    const r = range.getBoundingClientRect();
+    post({ type: "selected", rect: pct(r), anchor: anchorOf(el), quote, snapshot: snapshot(el) });
+    hold({ left: r.left + scrollX, top: r.top + scrollY, width: r.width, height: r.height });
+  }
+  function onSelectMessage(m) {
+    selected = m.target && typeof m.target === "object" && !mode ? m.target : null;
+    if (!selected) { draw(); return; }
+    const detail = {};
+    for (const k of ["variant", "state", "content"]) if (typeof selected[k] === "string") detail[k] = selected[k];
+    document.dispatchEvent(new CustomEvent("vs:show", { detail }));
+    const b = noteBox(selected);
+    post({ type: "shown", n: selected.n, found: !!b });
+    const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    if (b) scrollTo({ top: Math.max(0, b.top + scrollY - innerHeight / 3), behavior });
+    draw();
+  }
+  function onFocusMessage(m) {
+    const p = pins.find(x => x.n === m.n);
+    if (!p) return;
+    const at = placeOf(p), behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    if (at.el) at.el.scrollIntoView({ block: "center", behavior });
+    else scrollTo({ top: Math.max(0, at.y - innerHeight / 3), behavior });
+  }
+  const MESSAGE_HANDLERS = {
+    mode: onModeMessage,
+    nudge: m => { if (mode && kind === "region") nudge(Math.sign(m.dx) * NUDGE, Math.sign(m.dy) * NUDGE, !!m.grow); },
+    commit: () => { if (mode && kind === "region") sendRegion(); },
+    text: onTextMessage,
+    release: () => { held = null; draw(); },
+    pins: m => { if (Array.isArray(m.pins)) { pins = m.pins.slice(0, 500); draw(); } },
+    "clear-arrow": () => { arrow = null; draw(); },
+    markers: m => { markers = m.on !== false; markerClicks = m.clicks === true; draw(); },
+    show: m => { hovered = m.target && typeof m.target === "object" ? m.target : null; draw(); },
+    select: onSelectMessage,
+    view: m => {
       const detail = {};
       for (const k of ["variant", "state"]) if (typeof m[k] === "string") detail[k] = m[k];
       document.dispatchEvent(new CustomEvent("vs:show", { detail }));
-    }
-    else if (m.type === "bar") root.setAttribute("data-ui-feedback-bar", "");
-    else if (m.type === "name") names(m.targets);
-    else if (m.type === "set") setControls(m.values);
-    else if (m.type === "press" && !mode) replay([m.step]);
-    else if (m.type === "copy-out") post({ type: "chosen", text: copyOut() });
-    else if (m.type === "focus") {
-      const p = pins.find(x => x.n === m.n);
-      if (!p) return;
-      const at = placeOf(p), behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-      if (at.el) at.el.scrollIntoView({ block: "center", behavior });
-      else scrollTo({ top: Math.max(0, at.y - innerHeight / 3), behavior });
-    }
+    },
+    bar: () => root.setAttribute("data-ui-feedback-bar", ""),
+    name: m => names(m.targets),
+    set: m => setControls(m.values),
+    press: m => { if (!mode) replay([m.step]); },
+    "copy-out": () => post({ type: "chosen", text: copyOut() }),
+    focus: onFocusMessage,
+  };
+  addEventListener("message", e => {
+    if (e.source !== window.parent || !e.data || typeof e.data !== "object") return;
+    if (Object.hasOwn(MESSAGE_HANDLERS, e.data.type)) MESSAGE_HANDLERS[e.data.type](e.data);
   });
   /** The page's copy-out terminator text, from the function its own terminator calls; null when it has none. */
   function copyOut() {

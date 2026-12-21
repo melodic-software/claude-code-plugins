@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """The audit-sessions store writer: `StoreWriter`, collect.py's consumer of `transcript_run.run`.
 
 - `StoreWriter(store, v1=None, *, purge=True)` writes each source's records, history prompts and
@@ -105,42 +104,7 @@ class StoreWriter:
             entry.name, self.hellos.get(entry.name, {}), entry.platform
         )
         if kind == "record":
-            target = (
-                self.store
-                / entry.name
-                / message["project"]
-                / f"{message['session_id']}.json"
-            )
-            log = _obj(message["record"].get("friction")).pop("permission_log", None)
-            record = session_record.stamp(message["record"], origin, "present")
-            if log:
-                payload = {
-                    "schema": PERMISSION_SCHEMA,
-                    "session_id": message["session_id"],
-                    "time": {
-                        k: _obj(record.get("time")).get(k) for k in ("start", "end")
-                    },
-                    "provenance": origin,
-                    "events": log,
-                }
-                if not self._write(
-                    self.store
-                    / entry.name
-                    / "permissions"
-                    / f"{message['session_id']}.json",
-                    json.dumps(payload, separators=(",", ":"), sort_keys=True) + "\n",
-                    message["session_id"],
-                ):
-                    return
-            if self._write(target, record, message["session_id"]):
-                self.held(entry.name)[target] = _summary(record)
-                self.ingested += 1
-                self.too_long += int(
-                    _obj(record.get("redaction")).get("skipped_too_long") or 0
-                )
-                self.unknown_types.update(
-                    _obj(_obj(record.get("unknown")).get("record_types"))
-                )
+            self._write_record(entry, message, origin)
         elif kind == "carried_over":
             self._carry_over(entry, message, origin)
         elif kind == "v1":
@@ -159,6 +123,42 @@ class StoreWriter:
                 if path in self.held(entry.name):
                     gone.add(path)
                     self._set_status(entry.name, path, "transcript-gone")
+
+    def _write_record(self, entry: SourceEntry, message: dict, origin: dict) -> None:
+        target = (
+            self.store
+            / entry.name
+            / message["project"]
+            / f"{message['session_id']}.json"
+        )
+        log = _obj(message["record"].get("friction")).pop("permission_log", None)
+        record = session_record.stamp(message["record"], origin, "present")
+        if log:
+            payload = {
+                "schema": PERMISSION_SCHEMA,
+                "session_id": message["session_id"],
+                "time": {k: _obj(record.get("time")).get(k) for k in ("start", "end")},
+                "provenance": origin,
+                "events": log,
+            }
+            if not self._write(
+                self.store
+                / entry.name
+                / "permissions"
+                / f"{message['session_id']}.json",
+                json.dumps(payload, separators=(",", ":"), sort_keys=True) + "\n",
+                message["session_id"],
+            ):
+                return
+        if self._write(target, record, message["session_id"]):
+            self.held(entry.name)[target] = _summary(record)
+            self.ingested += 1
+            self.too_long += int(
+                _obj(record.get("redaction")).get("skipped_too_long") or 0
+            )
+            self.unknown_types.update(
+                _obj(_obj(record.get("unknown")).get("record_types"))
+            )
 
     def _carry_over(self, entry: SourceEntry, message: dict, origin: dict) -> None:
         target = (

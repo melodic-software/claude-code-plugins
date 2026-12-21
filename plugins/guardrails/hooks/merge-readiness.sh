@@ -290,9 +290,11 @@ MG_PV_WF=.github/workflows/pr-verify.yml
 MG_PV_PP=docs/conventions/pr-pipeline.yaml
 MG_PV_TA=.github/standards/trusted-actors/trusted-actors.json
 MG_PV_SC=docs/conventions/source-control.yaml
+#region hold-switches MG_VERIFY_APPROVAL_LIFT_DEFAULT
+MG_VERIFY_APPROVAL_LIFT_DEFAULT=false
+#endregion hold-switches MG_VERIFY_APPROVAL_LIFT_DEFAULT
 # shellcheck disable=SC2016  # jq, not shell expansions
-MG_SWITCH_JQ='def setting($k): [.c | split("\n")[] | capture("^  " + $k + ": *(?<v>\"[^\"]*\"|\u0027[^\u0027]*\u0027|[^ #]*)").v
-    | ltrimstr("\"") | rtrimstr("\"") | ltrimstr("\u0027") | rtrimstr("\u0027")] | first // "";
+MG_SWITCH_JQ='def setting($k): [.c | split("\n")[] | capture("^  " + $k + ": *(?<v>\"[^\"]*\"|\u0027[^\u0027]*\u0027|[^ #]*)").v | ltrimstr("\"") | rtrimstr("\"") | ltrimstr("\u0027") | rtrimstr("\u0027")] | first // "";
   def switch($k; $default): setting($k) | if IN("true", "True", "TRUE") then true elif IN("false", "False", "FALSE") then false else $default end;'
 _mg_pv_wanted() {
   local skip
@@ -523,7 +525,7 @@ _mg_pv_fetch() {
     }
   fi
   # shellcheck disable=SC2016  # jq, not shell expansions
-  MG_OUT="$(jq -r --arg id "$uid" --arg login "$login" "$MG_SWITCH_JQ"'
+  MG_OUT="$(jq -r --arg id "$uid" --arg login "$login" --argjson lift_default "$MG_VERIFY_APPROVAL_LIFT_DEFAULT" "$MG_SWITCH_JQ"'
     def top($k): [.s | split("\n")[] | capture("^" + $k + ": *(?<v>\"[^\"]*\"|\u0027[^\u0027]*\u0027|[^ #]*)").v
       | ltrimstr("\"") | rtrimstr("\"") | ltrimstr("\u0027") | rtrimstr("\u0027")] | first // "";
     def loginkey: ascii_downcase | sub("\\[bot\\]$"; "");
@@ -531,7 +533,7 @@ _mg_pv_fetch() {
     | ((setting("agent-identity") | loginkey) as $lane | ($lane != "" and ($login | loginkey) == $lane)) as $am
     | [(.t | fromjson? // {}) | .actors[]? | .id | tostring] as $trusted
     | (if .w and ($mode == "any" or $am or ($mode == "lane-or-owner" and ($id | IN($trusted[])))) then "yes" else "no" end) as $lj
-    | "\(.w)\u001f\(top("trusted_actors_source"))\u001f\(top("standards_repository"))\u001f\($mode)\u001f\(if $am then "yes" else "no" end)\u001f\($lj)\u001f\(if switch("verify-approval-lift"; false) then "fail-lift" else "fail" end)\u001f\(.t // "" | @json)"' <<<"$conf")" || {
+    | "\(.w)\u001f\(top("trusted_actors_source"))\u001f\(top("standards_repository"))\u001f\($mode)\u001f\(if $am then "yes" else "no" end)\u001f\($lj)\u001f\(if switch("verify-approval-lift"; $lift_default) then "fail-lift" else "fail" end)\u001f\(.t // "" | @json)"' <<<"$conf")" || {
     MG_ERR="the pr-verify settings could not be judged"
     return 1
   }

@@ -316,7 +316,7 @@ class NextGraphTest(unittest.TestCase):
             related="- Ranking first: /p:old-plan.",
         )
         self.fx.write("renames.txt", "# old new\np:old-plan p:plan\n")
-        rc, out, err = self.fx.run(
+        rc, _out, err = self.fx.run(
             "--fix", "--renames", str(self.fx.root / "renames.txt")
         )
         self.assertEqual(rc, 0, err)

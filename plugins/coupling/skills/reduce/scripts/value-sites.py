@@ -83,12 +83,15 @@ import json
 import os
 import posixpath
 import re
+import shutil
 import stat
 import subprocess
 import sys
 import tempfile
 from collections import Counter
 from pathlib import Path
+
+_GIT = shutil.which("git") or "git"
 
 BOM = "\ufeff"
 DRIVE_PATH = re.compile(r"^([A-Za-z]):[\\/](.+)$")
@@ -210,14 +213,60 @@ PROTECTED_NAMES = (
     "*dprint.json*",
     "*vale.ini",
 )
+_TEXT_EXTS = (
+    "md",
+    "markdown",
+    "rst",
+    "txt",
+    "adoc",
+    "sh",
+    "bash",
+    "zsh",
+    "ps1",
+    "psm1",
+    "psd1",
+    "bat",
+    "cmd",
+    "py",
+    "js",
+    "mjs",
+    "cjs",
+    "ts",
+    "tsx",
+    "jsx",
+    "json",
+    "jsonc",
+    "yaml",
+    "yml",
+    "toml",
+    "ini",
+    "cfg",
+    "conf",
+    "xml",
+    "html",
+    "htm",
+    "css",
+    "scss",
+    "go",
+    "rs",
+    "cs",
+    "java",
+    "kt",
+    "rb",
+    "php",
+    "tf",
+    "hcl",
+    "sql",
+    "env",
+    "example",
+    "tmpl",
+    "template",
+    "j2",
+    "properties",
+    "gradle",
+)
 TEXT_ALLOW = (
-    *(
-        f"*.{ext}"
-        for ext in "md markdown rst txt adoc sh bash zsh ps1 psm1 psd1 bat cmd py js mjs"
-        " cjs ts tsx jsx json jsonc yaml yml toml ini cfg conf xml html htm css scss go"
-        " rs cs java kt rb php tf hcl sql env example tmpl template j2 properties"
-        " gradle".split()
-    ),
+    *(f"*.{ext}" for ext in _TEXT_EXTS),
     "readme",
     "makefile",
     "dockerfile",
@@ -444,8 +493,8 @@ def matches_prefixes(rel: str, wanted: list[str]) -> bool:
 
 
 def tracked(root: Path, prefixes: list[str]) -> list[str]:
-    proc = subprocess.run(
-        ["git", "-C", str(root), "ls-files", "-z"], capture_output=True
+    proc = subprocess.run(  # noqa: S603
+        [_GIT, "-C", str(root), "ls-files", "-z"], capture_output=True
     )
     if proc.returncode != 0:
         raise UsageError(f"not a git work tree: {root}")
@@ -490,15 +539,15 @@ def prefilter_candidates(
         + "|".join(pcre_escape(text) for _, text in spellings)
         + r")|\x00|\xff\xfe|\xfe\xff"
     )
-    p_ls = subprocess.Popen(
-        ["git", "-C", str(root), "ls-files", "-v", "-s", "-z"],
+    p_ls = subprocess.Popen(  # noqa: S603
+        [_GIT, "-C", str(root), "ls-files", "-v", "-s", "-z"],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         env=env,
     )
-    p_grep = subprocess.Popen(
+    p_grep = subprocess.Popen(  # noqa: S603
         [
-            "git",
+            _GIT,
             "-c",
             "color.ui=false",
             "-c",
@@ -604,6 +653,45 @@ def shown(line: str) -> str:
     return text.replace("\t", "\\t")
 
 
+def _emit_find_output(
+    fmt: str,
+    rows: list[tuple[str, str, int, int, str, str, str, str]],
+    skips: list[tuple[str, str]],
+) -> None:
+    if fmt == "summary":
+        per_file = Counter(row[1] for row in rows)
+        per_class = Counter(row[0] for row in rows)
+        for rel, n in per_file.items():
+            print(f"file\t{rel}\t{n}")
+        for cls in CLASSES:
+            print(f"class\t{cls}\t{per_class[cls]}")
+        print(f"sites: {len(rows)}")
+        print(f"skipped: {len(skips)}")
+        return
+    if fmt == "json":
+        payload = [
+            {"class": "skip", "path": rel, "reason": why} for rel, why in skips
+        ] + [
+            {
+                "class": row[0],
+                "path": row[1],
+                "line": row[2],
+                "col": row[3],
+                "form": row[4],
+                "reason": row[5],
+                "anchor": row[6],
+                "text": row[7],
+            }
+            for row in rows
+        ]
+        print(json.dumps(payload, indent=2))
+        return
+    for rel, why in skips:
+        print(f"skip\t{rel}\t{why}")
+    for row in rows:
+        print("\t".join(str(c) for c in row))
+
+
 def cmd_find(args: argparse.Namespace) -> int:
     root = Path(args.root)
     base = root.resolve()
@@ -614,10 +702,14 @@ def cmd_find(args: argparse.Namespace) -> int:
         candidates = prefilter_candidates(root, args.paths, spellings)
     if candidates is None:
         candidates = tracked(root, args.paths)
-    rows = []
-    skips = []
+    rows: list[tuple[str, str, int, int, str, str, str, str]] = []
+    skips: list[tuple[str, str]] = []
     for rel in candidates:
-        where = (root / rel).resolve()
+        try:
+            where = (root / rel).resolve()
+        except (OSError, RuntimeError):
+            skips.append((rel, "outside-root"))
+            continue
         if not where.is_relative_to(base):
             skips.append((rel, "outside-root"))
             continue
@@ -637,37 +729,7 @@ def cmd_find(args: argparse.Namespace) -> int:
                     (cls, rel, num, start + 1, tag, reason, mark, shown(line))
                     for start, _, tag in found
                 ]
-    if args.format == "summary":
-        per_file = Counter(row[1] for row in rows)
-        per_class = Counter(row[0] for row in rows)
-        for rel, n in per_file.items():
-            print(f"file\t{rel}\t{n}")
-        for cls in CLASSES:
-            print(f"class\t{cls}\t{per_class[cls]}")
-        print(f"sites: {len(rows)}")
-        print(f"skipped: {len(skips)}")
-    elif args.format == "json":
-        payload = [
-            {"class": "skip", "path": rel, "reason": why} for rel, why in skips
-        ] + [
-            {
-                "class": row[0],
-                "path": row[1],
-                "line": row[2],
-                "col": row[3],
-                "form": row[4],
-                "reason": row[5],
-                "anchor": row[6],
-                "text": row[7],
-            }
-            for row in rows
-        ]
-        print(json.dumps(payload, indent=2))
-    else:
-        for rel, why in skips:
-            print(f"skip\t{rel}\t{why}")
-        for row in rows:
-            print("\t".join(str(c) for c in row))
+    _emit_find_output(args.format, rows, skips)
     return 0 if rows else 1
 
 
@@ -692,7 +754,7 @@ def plan_file(
     why = unreadable(data)
     if why:
         return [f"{t}: {why} file is not editable" for t in tags], data, data, []
-    if os.stat(root / rel).st_nlink > 1:
+    if (root / rel).stat().st_nlink > 1:
         return [f"{t}: a hardlink is not editable" for t in tags], data, data, []
     bom, text = decode(data)
     cls, reason = classify(rel, text)
@@ -742,30 +804,33 @@ def plan_file(
     return refusals, data, new_data, rows
 
 
+def _restore_file(path: Path, old: bytes) -> bool:
+    try:
+        path.write_bytes(old)
+    except OSError:
+        return False
+    return True
+
+
 def write_all(writes: list[tuple[Path, bytes, bytes]]) -> None:
-    temps: list[str] = []
+    temps: list[Path] = []
     replaced: list[tuple[Path, bytes]] = []
     try:
         for path, old, new in writes:
             fd, tmp = tempfile.mkstemp(
                 dir=path.parent, prefix=f".{path.name}.", suffix=".tmp"
             )
-            temps.append(tmp)
+            tmp_path = Path(tmp)
+            temps.append(tmp_path)
             with os.fdopen(fd, "wb") as handle:
                 handle.write(new)
-            os.chmod(tmp, stat.S_IMODE(os.stat(path).st_mode))
-            os.replace(tmp, path)
+            tmp_path.chmod(stat.S_IMODE(path.stat().st_mode))
+            tmp_path.replace(path)
             replaced.append((path, old))
     except OSError as exc:
-        lost = []
-        for tmp in temps:
-            if os.path.lexists(tmp):
-                os.remove(tmp)
-        for path, old in replaced:
-            try:
-                path.write_bytes(old)
-            except OSError:
-                lost.append(str(path))
+        for tmp_path in temps:
+            tmp_path.unlink(missing_ok=True)
+        lost = [str(path) for path, old in replaced if not _restore_file(path, old)]
         if lost:
             raise UsageError(
                 f"write failed ({exc}); NOT restored: {', '.join(lost)}"
@@ -773,28 +838,40 @@ def write_all(writes: list[tuple[Path, bytes, bytes]]) -> None:
         raise UsageError(f"write failed, every file restored: {exc}") from exc
 
 
-def cmd_apply(args: argparse.Namespace) -> int:
-    root = Path(args.root)
-    base = root.resolve()
-    known = {os.path.normcase(str(base / t)): t for t in tracked(root, [])}
-    refusals = []
+def _group_apply_sites(
+    root: Path, base: Path, known: dict[Path, str], raw_sites: list[str]
+) -> tuple[dict[str, list[tuple[int, int, str]]], list[str]]:
+    refusals: list[str] = []
     by_file: dict[str, list[tuple[int, int, str]]] = {}
-    for site in args.sites:
+    for site in raw_sites:
         given, num, col, mark = parse_site(site)
         path = root / given
-        resolved = path.resolve()
-        rel = known.get(os.path.normcase(str(resolved)))
         where = f"{given}:{num}:{col}"
         if path.is_symlink():
             refusals.append(f"{where}: a symlink is not editable")
-        elif not resolved.is_relative_to(base):
+            continue
+        try:
+            resolved = path.resolve()
+        except (OSError, RuntimeError):
+            refusals.append(f"{where}: outside the root")
+            continue
+        rel = known.get(resolved)
+        if not resolved.is_relative_to(base):
             refusals.append(f"{where}: outside the root")
         elif rel is None:
             refusals.append(f"{where}: not a tracked file")
         elif (num, col, mark) not in by_file.setdefault(rel, []):
             by_file[rel].append((num, col, mark))
-    writes = []
-    printed = []
+    return by_file, refusals
+
+
+def cmd_apply(args: argparse.Namespace) -> int:
+    root = Path(args.root)
+    base = root.resolve()
+    known = {base / t: t for t in tracked(root, [])}
+    by_file, refusals = _group_apply_sites(root, base, known, args.sites)
+    writes: list[tuple[Path, bytes, bytes]] = []
+    printed: list[str] = []
     for rel, sites in by_file.items():
         file_refusals, old, new, rows = plan_file(root, rel, sites, args)
         refusals += file_refusals

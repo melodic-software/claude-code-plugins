@@ -3,6 +3,20 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [22.1.1] - 2026-12-20
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 2/2).
+
+- Sync `session_bridge.py` with canonical Ruff `RET` return-statement cleanups.
+
+### Fixed
+
+- Align shared plugin-cache install-path parsing, convention-home scanner exports, Python CLAUDE_CONFIG_DIR tilde expansion, and yaml_subset parity across vendored lib copies.
+
+- Eliminate exponential backtracking in `merge-risk-failures.mjs` agent-identity parsing and synced shared `html-escape.mjs`, `view-builder.mjs`, and `prerequisites.mjs`.
+
 ## [22.1.0] - 2026-12-20
 
 ### Added

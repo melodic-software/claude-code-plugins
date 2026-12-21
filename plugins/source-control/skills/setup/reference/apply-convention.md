@@ -230,7 +230,7 @@ With no argument in an interactive session, run the interview:
      to `trailer_policy`/`pr_body_attribution`). Omitting the section would inherit or fall through
      to the portable default instead.
      **Omitting this section does not always mean "use the portable default".** Per-key fallthrough
-     (config-resolution.md's "Merge semantics: per-key override") means an omitted section keeps whatever an *earlier*
+     (config-resolution-policy.md's "Merge semantics: per-key override") means an omitted section keeps whatever an *earlier*
      layer already resolves to. Check the effective merge from step 1 first: omit only when the layers
      *below* the one being written already resolve to the portable default (or the key is unset
      everywhere), since writing the explicit default there would just add redundant noise. When the intent

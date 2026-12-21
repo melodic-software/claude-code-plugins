@@ -8,16 +8,16 @@ loudly on unparsable and malformed input BEFORE it is made a required artifact.
 import copy
 import hashlib
 import json
-import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-GATE = os.path.join(HERE, "check_inventory.py")
-EXTRACTOR = os.path.join(HERE, "..", "extraction", "extract_nodes.py")
+HERE = Path(__file__).resolve().parent
+GATE = str(HERE / "check_inventory.py")
+EXTRACTOR = str(HERE.parent / "extraction" / "extract_nodes.py")
 
 SNAPSHOT = (
     b"Intro before headings.\n"
@@ -44,16 +44,16 @@ class GateHarness(unittest.TestCase):
     def setUpClass(cls):
         cls.dir = tempfile.mkdtemp()
         cls.addClassCleanup(shutil.rmtree, cls.dir, True)
-        cls.snapshot = os.path.join(cls.dir, "source.md")
-        with open(cls.snapshot, "wb") as fh:
+        cls.snapshot = str(Path(cls.dir) / "source.md")
+        with Path(cls.snapshot).open("wb") as fh:
             fh.write(SNAPSHOT)
-        cls.manifest_path = os.path.join(cls.dir, "manifest.json")
-        proc = subprocess.run(
+        cls.manifest_path = str(Path(cls.dir) / "manifest.json")
+        proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, EXTRACTOR, cls.snapshot, "--out", cls.manifest_path],
             capture_output=True,
         )
         assert proc.returncode == 0, proc.stderr
-        with open(cls.manifest_path, "rb") as fh:
+        with Path(cls.manifest_path).open("rb") as fh:
             cls.manifest = json.load(fh)
 
         rows = []
@@ -91,7 +91,7 @@ class GateHarness(unittest.TestCase):
             fh.write(inventory_raw)
             inv_path = fh.name
         try:
-            proc = subprocess.run(
+            proc = subprocess.run(  # noqa: S603
                 [
                     sys.executable,
                     GATE,
@@ -111,7 +111,7 @@ class GateHarness(unittest.TestCase):
                 )
             return proc
         finally:
-            os.unlink(inv_path)
+            Path(inv_path).unlink()
 
     def mutated(self, **kwargs):
         inv = copy.deepcopy(self.inventory)
@@ -149,8 +149,8 @@ class TestFailLoudUnparsable(GateHarness):
         self.assertIn(b"not parseable JSON", proc.stderr)
 
     def test_manifest_not_json(self):
-        bad = os.path.join(self.dir, "bad-manifest.json")
-        with open(bad, "wb") as fh:
+        bad = str(Path(self.dir) / "bad-manifest.json")
+        with Path(bad).open("wb") as fh:
             fh.write(b"not json either")
         proc = self.run_gate(manifest_path=bad, expect_code=2)
         self.assertIn(b"manifest", proc.stderr)
@@ -164,14 +164,14 @@ class TestFailLoudUnparsable(GateHarness):
         self.assertIn(b"unknown top-level keys", proc.stderr)
 
     def test_missing_file(self):
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
             [
                 sys.executable,
                 GATE,
                 "--manifest",
                 self.manifest_path,
                 "--inventory",
-                os.path.join(self.dir, "absent.json"),
+                str(Path(self.dir) / "absent.json"),
                 "--snapshot",
                 self.snapshot,
             ],
@@ -262,17 +262,17 @@ class TestEvidenceToken(GateHarness):
         self.assertIn(b"not integers", proc.stderr)
 
     def test_utf8_multibyte_quote(self):
-        data = "# Título\ncafé body — dash.\n".encode("utf-8")
-        snap = os.path.join(self.dir, "utf8.md")
-        with open(snap, "wb") as fh:
+        data = "# Título\ncafé body — dash.\n".encode()
+        snap = str(Path(self.dir) / "utf8.md")
+        with Path(snap).open("wb") as fh:
             fh.write(data)
-        mpath = os.path.join(self.dir, "utf8-manifest.json")
-        subprocess.run(
+        mpath = str(Path(self.dir) / "utf8-manifest.json")
+        subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, EXTRACTOR, snap, "--out", mpath],
             capture_output=True,
             check=True,
         )
-        with open(mpath, encoding="utf-8") as fh:
+        with Path(mpath).open(encoding="utf-8") as fh:
             manifest = json.load(fh)
         node = manifest["nodes"][0]
         quote = "café"
@@ -294,10 +294,10 @@ class TestEvidenceToken(GateHarness):
                 }
             ],
         }
-        ipath = os.path.join(self.dir, "utf8-inventory.json")
-        with open(ipath, "w", encoding="utf-8") as fh:
+        ipath = str(Path(self.dir) / "utf8-inventory.json")
+        with Path(ipath).open("w", encoding="utf-8") as fh:
             json.dump(inv, fh)
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
             [
                 sys.executable,
                 GATE,
@@ -340,11 +340,11 @@ class TestParserDifferential(GateHarness):
         self.assertIn(b"duplicate JSON key", proc.stderr)
 
     def test_duplicate_key_in_manifest_rejected(self):
-        with open(self.manifest_path, encoding="utf-8") as fh:
+        with Path(self.manifest_path).open(encoding="utf-8") as fh:
             raw = fh.read()
         bad = raw.replace('"schema":', '"schema": "node-manifest/v0", "schema":', 1)
-        bad_path = os.path.join(self.dir, "dup-manifest.json")
-        with open(bad_path, "w", encoding="utf-8") as fh:
+        bad_path = str(Path(self.dir) / "dup-manifest.json")
+        with Path(bad_path).open("w", encoding="utf-8") as fh:
             fh.write(bad)
         proc = self.run_gate(manifest_path=bad_path, expect_code=2)
         self.assertIn(b"duplicate JSON key", proc.stderr)
@@ -352,8 +352,8 @@ class TestParserDifferential(GateHarness):
 
 class TestCrashClasses(GateHarness):
     def test_manifest_root_array_named_exit2(self):
-        bad_path = os.path.join(self.dir, "array-manifest.json")
-        with open(bad_path, "w", encoding="utf-8") as fh:
+        bad_path = str(Path(self.dir) / "array-manifest.json")
+        with Path(bad_path).open("w", encoding="utf-8") as fh:
             fh.write("[1, 2, 3]")
         proc = self.run_gate(manifest_path=bad_path, expect_code=2)
         self.assertIn(b"not a JSON object", proc.stderr)
@@ -377,11 +377,11 @@ class TestCrashClasses(GateHarness):
         self.assertNotIn(b"Traceback", proc.stderr)
 
     def test_lying_node_count_rejected(self):
-        with open(self.manifest_path, encoding="utf-8") as fh:
+        with Path(self.manifest_path).open(encoding="utf-8") as fh:
             manifest = json.load(fh)
         manifest["node_count"] = 999
-        bad_path = os.path.join(self.dir, "lying-count-manifest.json")
-        with open(bad_path, "w", encoding="utf-8") as fh:
+        bad_path = str(Path(self.dir) / "lying-count-manifest.json")
+        with Path(bad_path).open("w", encoding="utf-8") as fh:
             json.dump(manifest, fh)
         proc = self.run_gate(manifest_path=bad_path, expect_code=2)
         self.assertIn(b"internally inconsistent", proc.stderr)
@@ -394,13 +394,13 @@ class TestStaleness(GateHarness):
 
     def test_stale_manifest_against_edited_snapshot(self):
         edited = SNAPSHOT.replace(b"quicksilver", b"QUICKSILVER")
-        snap2 = os.path.join(self.dir, "edited.md")
-        with open(snap2, "wb") as fh:
+        snap2 = str(Path(self.dir) / "edited.md")
+        with Path(snap2).open("wb") as fh:
             fh.write(edited)
-        inv_path = os.path.join(self.dir, "inv-stale.json")
-        with open(inv_path, "w", encoding="utf-8") as fh:
+        inv_path = str(Path(self.dir) / "inv-stale.json")
+        with Path(inv_path).open("w", encoding="utf-8") as fh:
             json.dump(self.inventory, fh)
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
             [
                 sys.executable,
                 GATE,

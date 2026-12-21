@@ -30,7 +30,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import babysit_gh as gh
-import babysit_gh_transport as gh_transport  # noqa: E402
+import babysit_gh_transport as gh_transport
 import babysit_postmerge as pm
 from test_babysit_postmerge import (
     IDENTITY,
@@ -103,7 +103,7 @@ class AttemptCase(unittest.TestCase):
                 is_human=human,
                 merged_since=SINCE,
                 now=NOW,
-                pinned_sha=lambda merge: None,
+                pinned_sha=lambda _merge: None,
             )
 
     def reads(self) -> int:

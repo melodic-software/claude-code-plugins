@@ -43,9 +43,11 @@ def run_gate(citing: str, citing_path: str = "notes/guide.md", extra=None):
         doc = root / citing_path
         doc.parent.mkdir(parents=True, exist_ok=True)
         doc.write_text(citing)
-        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
-        subprocess.run(["git", "add", "-A"], cwd=root, check=True)
-        result = subprocess.run(
+        git = shutil.which("git")
+        assert git is not None
+        subprocess.run([git, "init", "-q"], cwd=root, check=True)  # noqa: S603  # temp test repo git init
+        subprocess.run([git, "add", "-A"], cwd=root, check=True)  # noqa: S603  # temp test repo git add
+        result = subprocess.run(  # noqa: S603  # invokes script under test with sys.executable
             [sys.executable, str(root / "scripts" / GATE.name)],
             cwd=root,
             capture_output=True,

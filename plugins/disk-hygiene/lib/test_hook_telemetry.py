@@ -54,11 +54,13 @@ class HookTelemetryTests(unittest.TestCase):
 
     def test_unset_sink_is_noop(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": tmp}, clear=True):
-                with mock.patch.object(telemetry.subprocess, "Popen") as popen:
-                    result = telemetry.emit(
-                        "destructive-guard", "PreToolUse", "ok", time.perf_counter()
-                    )
+            with (
+                mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": tmp}, clear=True),
+                mock.patch.object(telemetry.subprocess, "Popen") as popen,
+            ):
+                result = telemetry.emit(
+                    "destructive-guard", "PreToolUse", "ok", time.perf_counter()
+                )
             self.assertIsNone(result)
             self.assertEqual(list(Path(tmp).iterdir()), [])
         popen.assert_not_called()

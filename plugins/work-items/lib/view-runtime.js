@@ -36,26 +36,27 @@
     return all.filter((el) => (el.parentElement?.closest("[data-rv-each]") ?? null) === eachRoot);
   };
 
-  const bindText = (root, scope, eachRoot) => {
+  const bindTextElements = (root, scope, eachRoot) => {
     for (const el of scoped(root, "[data-rv-text]", eachRoot)) {
-      if (UNBOUND.has(el.localName)) {
-        continue;
-      }
-      const text =
-        scope !== null && typeof scope === "object"
-          ? asText(own(scope, el.getAttribute("data-rv-text")))
-          : asText(scope);
-      if (text !== null) {
-        el.textContent = text;
-      }
+      if (UNBOUND.has(el.localName)) continue;
+      const text = scope !== null && typeof scope === "object"
+        ? asText(own(scope, el.getAttribute("data-rv-text")))
+        : asText(scope);
+      if (text !== null) el.textContent = text;
     }
+  };
+
+  const bindCountElements = (root, scope, eachRoot) => {
     for (const el of scoped(root, "[data-rv-count]", eachRoot)) {
-      if (UNBOUND.has(el.localName)) {
-        continue;
-      }
+      if (UNBOUND.has(el.localName)) continue;
       const list = own(scope, el.getAttribute("data-rv-count"));
       el.textContent = Array.isArray(list) ? String(list.length) : "0";
     }
+  };
+
+  const bindText = (root, scope, eachRoot) => {
+    bindTextElements(root, scope, eachRoot);
+    bindCountElements(root, scope, eachRoot);
   };
 
   const bindLists = (root, scope, eachRoot, rowId) => {

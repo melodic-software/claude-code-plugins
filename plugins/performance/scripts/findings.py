@@ -552,7 +552,7 @@ def write_json(path: Path, data: dict, exclusive: bool = False) -> bool:
             handle.write("\n")
         if not exclusive:
             with writing(path):
-                os.replace(tmp, path)
+                tmp.replace(path)
             return True
         try:
             os.link(tmp, path)
@@ -873,7 +873,9 @@ def parse_ts(value: object) -> float | None:
 
 SHOWN_MAX = 60
 VALUE = r"""("[^"]*"|'[^']*'|\S+)"""
-SECRET_WORD = r"(?:key|token|secret|passw(?:or)?d|cookie|auth\w{0,16}|credential)"
+SECRET_WORD = (  # regex fragment matching secret-like key names
+    r"(?:key|token|secret|passw(?:or)?d|cookie|auth\w{0,16}|credential)"  # noqa: S105
+)
 SECRETS = (
     (
         re.compile(rf"(?i)\b([\w-]{{0,32}}{SECRET_WORD}[\w-]{{0,32}}:\s*)[^\"'\n]*"),
@@ -1124,7 +1126,7 @@ def workflow_counts(tr, path: Path, cut_at: float | None) -> dict | None:
 def load_transcript_reader() -> ModuleType:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
     sys.dont_write_bytecode = True
-    import transcript_reader as tr  # noqa: PLC0415  (the generated shared copy in ../lib)
+    import transcript_reader as tr
 
     return tr
 
@@ -1439,8 +1441,9 @@ def cmd_status_timing(args: argparse.Namespace) -> int:
     """Time `git status` with no index refresh, from git's own trace2 perf stream (R6)."""
     repo_dir = resolve_repo_dir(args.repo_dir)
     base_env = git_env_for(repo_dir)
-    probe = subprocess.run(
-        ["git", "rev-parse", "--show-toplevel"],
+    git_bin = shutil.which("git") or "git"
+    probe = subprocess.run(  # noqa: S603  # fixed git rev-parse over repo_dir
+        [git_bin, "rev-parse", "--show-toplevel"],
         cwd=repo_dir,
         env=base_env,
         capture_output=True,
@@ -1458,8 +1461,8 @@ def cmd_status_timing(args: argparse.Namespace) -> int:
         "GIT_TRACE2_PERF_BRIEF": "0",
     }
     for _ in range(args.runs):
-        result = subprocess.run(
-            ["git", "--no-optional-locks", "status", "--porcelain"],
+        result = subprocess.run(  # noqa: S603  # fixed git status timing probe
+            [git_bin, "--no-optional-locks", "status", "--porcelain"],
             cwd=repo_dir,
             env=env,
             stdout=subprocess.DEVNULL,
@@ -1517,7 +1520,7 @@ def gh_list(args: list[str], cwd: Path | None = None) -> tuple[list[dict], str]:
     if exe is None:
         raise GhError(f"{line}: gh not found on PATH")
     try:
-        result = subprocess.run(
+        result = subprocess.run(  # noqa: S603  # invokes resolved gh executable with caller args
             [exe, *args],
             cwd=cwd,
             env=git_env_for(cwd),
@@ -1624,8 +1627,9 @@ def declared_timeouts(text: str) -> Declared:
 
 def workflow_timeouts(repo_dir: Path | None = None) -> dict[str, tuple[str, Declared]]:
     """Workflow name and path to (path, declared timeouts), from this checkout's workflow files."""
-    top = subprocess.run(
-        ["git", "rev-parse", "--show-toplevel"],
+    git_bin = shutil.which("git") or "git"
+    top = subprocess.run(  # noqa: S603  # fixed git rev-parse over repo_dir
+        [git_bin, "rev-parse", "--show-toplevel"],
         cwd=repo_dir,
         env=git_env_for(repo_dir),
         capture_output=True,
@@ -1689,8 +1693,20 @@ def ci_timing(
 ) -> dict:
     since = iso((opts.now - opts.window_hours * 3600) // 60 * 60)
     listed, list_line = gh_list(
-        ["run", "list", "--repo", repo, "--created", f">={since}"]
-        + ["--limit", str(opts.runs), "--status", "completed", "--json", RUN_FIELDS]
+        [
+            "run",
+            "list",
+            "--repo",
+            repo,
+            "--created",
+            f">={since}",
+            "--limit",
+            str(opts.runs),
+            "--status",
+            "completed",
+            "--json",
+            RUN_FIELDS,
+        ]
     )
     groups: dict[str, tuple[str, list[dict]]] = {}
     for run in listed:

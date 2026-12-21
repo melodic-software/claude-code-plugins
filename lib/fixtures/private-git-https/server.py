@@ -10,9 +10,11 @@ must ask its credential helper before it can read anything.
 import base64
 import http.server
 import os
+import shutil
 import ssl
 import subprocess
 import sys
+from pathlib import Path
 
 
 def main():
@@ -22,9 +24,9 @@ def main():
     class Handler(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.0"
 
-        def log_message(self, fmt, *args):
+        def log_message(self, _fmt, *_args):
             sys.stderr.write(
-                "private-git-https: %s %s\n" % (self.command, self.path.split("?")[0])
+                f"private-git-https: {self.command} {self.path.split('?')[0]}\n"
             )
 
         def challenge(self):
@@ -58,8 +60,9 @@ def main():
                 length = int(self.headers.get("Content-Length", "0"))
                 body = self.rfile.read(length)
                 env["CONTENT_LENGTH"] = str(length)
-            out = subprocess.run(
-                ["git", "http-backend"],
+            git_bin = shutil.which("git") or "git"
+            out = subprocess.run(  # noqa: S603  # fixed git http-backend CGI invocation
+                [git_bin, "http-backend"],
                 input=body,
                 env=env,
                 capture_output=True,
@@ -81,17 +84,17 @@ def main():
             self.end_headers()
             self.wfile.write(payload)
 
-        do_GET = backend
-        do_POST = backend
+        do_GET = backend  # noqa: N815  # BaseHTTPRequestHandler dispatch name
+        do_POST = backend  # noqa: N815  # BaseHTTPRequestHandler dispatch name
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(cert, key)
     server.socket = context.wrap_socket(server.socket, server_side=True)
-    with open(port_file + ".tmp", "w", encoding="ascii") as f:
-        f.write(str(server.server_address[1]))
-    os.replace(port_file + ".tmp", port_file)
+    tmp_path = Path(port_file + ".tmp")
+    tmp_path.write_text(str(server.server_address[1]), encoding="ascii")
+    tmp_path.replace(port_file)
     server.serve_forever()
 
 

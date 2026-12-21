@@ -388,7 +388,7 @@ def _save_recoveries(repo: str, proven: Mapping[str, str]) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
         staged = target.with_name(f"{target.name}.tmp")
         staged.write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
-        os.replace(staged, target)
+        staged.replace(target)
     except OSError as exc:
         print(f"demotion recoveries not written: {type(exc).__name__}", file=sys.stderr)
 
@@ -430,22 +430,22 @@ def _read_back_holds(
 
 
 __all__ = (
-    "RECOVERABLE_HOLDS",
-    "GREEN_RUNS",
-    "GREEN_EVENTS",
-    "GREEN_PAGES",
-    "GREEN_GRID",
     "GREEN_CELL_PAGES",
-    "RECOVERIES_ENV",
-    "RECOVERIES_WRITE_ENV",
-    "RECOVERIES_VERSION",
+    "GREEN_EVENTS",
+    "GREEN_GRID",
+    "GREEN_PAGES",
+    "GREEN_RUNS",
     "LISTED_MARGIN",
+    "RECOVERABLE_HOLDS",
+    "RECOVERIES_ENV",
+    "RECOVERIES_VERSION",
+    "RECOVERIES_WRITE_ENV",
     "_RECOVERY_KEY",
     "_GreenMain",
+    "_carried_recoveries",
+    "_read_back_holds",
     "_recovered_at",
     "_recovery_key",
-    "_carried_recoveries",
-    "_writes_recoveries",
     "_save_recoveries",
-    "_read_back_holds",
+    "_writes_recoveries",
 )

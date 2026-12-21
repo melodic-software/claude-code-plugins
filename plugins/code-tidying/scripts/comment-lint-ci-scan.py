@@ -47,6 +47,7 @@ import re
 import shlex
 import sys
 from pathlib import Path
+from typing import Any
 
 SCRIPT = "comment-lint-ci.sh"
 INTERFACE = f"{SCRIPT} <head> <base>"
@@ -251,59 +252,57 @@ def reaches(runner: str, names: set[str], default: str | None, text: str) -> boo
     return False
 
 
-def scan(root: Path) -> dict:
-    systems = [
-        {"system": s, "files": f}
-        for s, pats in SYSTEMS.items()
-        if (f := found(root, pats))
-    ]
-    runners = [
-        {"runner": r, "files": f}
-        for r, pats in RUNNERS.items()
-        if (f := found(root, pats))
-    ]
-    files = [f for group in systems + runners for f in group["files"]]
-    ci_files = [f for group in systems for f in group["files"]]
-    runner_of = {f: r["runner"] for r in runners for f in r["files"]}
-    tools: dict[str, list[str]] = {"python3": [], "pygments": []}
-    callers: list[dict] = []
-    for file in files:
-        text = (root / file).read_text(encoding="utf-8", errors="replace")
-        for tool in tools:
-            if tool in text or (tool == "python3" and re.search(r"\bpython\b", text)):
-                tools[tool].append(file)
-        for line, logical in logical_lines(text):
-            if COMMENT.match(logical):
-                continue
-            if form := uses_form(text.splitlines(), line, logical):
-                callers.append(
-                    {"file": file, "line": line, "text": logical.strip(), "form": form}
-                )
-                continue
-            if not (SCRIPT in logical or RECIPE.search(logical)):
-                continue
-            record = caller(file, line, logical)
-            if runner := runner_of.get(file):
-                record["runner"] = runner
-                record["target"] = target_at(runner, text.splitlines(), line)
-                record["reached_by"] = []
-                if record["target"]:
-                    names, default = targets_reaching(
-                        runner, text.splitlines(), record["target"]
+def _scan_file_callers(
+    root: Path,
+    file: str,
+    runner_of: dict[str, str],
+    ci_files: list[str],
+    tools: dict[str, list[str]],
+) -> list[dict[str, Any]]:
+    text = (root / file).read_text(encoding="utf-8", errors="replace")
+    for tool in tools:
+        if tool in text or (tool == "python3" and re.search(r"\bpython\b", text)):
+            tools[tool].append(file)
+    lines = text.splitlines()
+    found_callers: list[dict[str, Any]] = []
+    for line, logical in logical_lines(text):
+        if COMMENT.match(logical):
+            continue
+        if form := uses_form(lines, line, logical):
+            found_callers.append(
+                {"file": file, "line": line, "text": logical.strip(), "form": form}
+            )
+            continue
+        if not (SCRIPT in logical or RECIPE.search(logical)):
+            continue
+        record = caller(file, line, logical)
+        if runner := runner_of.get(file):
+            record["runner"] = runner
+            record["target"] = target_at(runner, lines, line)
+            record["reached_by"] = []
+            if record["target"]:
+                names, default = targets_reaching(runner, lines, record["target"])
+                record["reached_by"] = [
+                    ci
+                    for ci in ci_files
+                    if reaches(
+                        runner,
+                        names,
+                        default,
+                        (root / ci).read_text(encoding="utf-8", errors="replace"),
                     )
-                    record["reached_by"] = [
-                        ci
-                        for ci in ci_files
-                        if reaches(
-                            runner,
-                            names,
-                            default,
-                            (root / ci).read_text(encoding="utf-8", errors="replace"),
-                        )
-                    ]
-            callers.append(record)
+                ]
+        found_callers.append(record)
+    return found_callers
 
-    decisions: list[dict] = []
+
+def _build_decisions(
+    systems: list[dict[str, Any]],
+    runners: list[dict[str, Any]],
+    callers: list[dict[str, Any]],
+    ci_files: list[str],
+) -> list[dict[str, Any]]:
+    decisions: list[dict[str, Any]] = []
     if not systems:
         decisions.append(
             {"kind": "no-ci-system", "runners": [r["runner"] for r in runners]}
@@ -337,6 +336,28 @@ def scan(root: Path) -> dict:
             decisions.append(
                 {"kind": "drift", **where, "args": c["args"], "interface": INTERFACE}
             )
+    return decisions
+
+
+def scan(root: Path) -> dict:
+    systems = [
+        {"system": s, "files": f}
+        for s, pats in SYSTEMS.items()
+        if (f := found(root, pats))
+    ]
+    runners = [
+        {"runner": r, "files": f}
+        for r, pats in RUNNERS.items()
+        if (f := found(root, pats))
+    ]
+    files = [f for group in systems + runners for f in group["files"]]
+    ci_files = [f for group in systems for f in group["files"]]
+    runner_of = {f: r["runner"] for r in runners for f in r["files"]}
+    tools: dict[str, list[str]] = {"python3": [], "pygments": []}
+    callers: list[dict] = []
+    for file in files:
+        callers.extend(_scan_file_callers(root, file, runner_of, ci_files, tools))
+    decisions = _build_decisions(systems, runners, callers, ci_files)
     caller_files = {c["file"] for c in callers if c["form"] in ("script", "recipe")}
     for tool, named in tools.items():
         if caller_files and not caller_files & set(named):

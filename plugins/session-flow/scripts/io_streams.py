@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Shared stdout/stderr UTF-8 reconfiguration for the session-flow scripts.
 
 The entry-point scripts that call it do so before printing, so non-ASCII output

@@ -16,7 +16,7 @@ from typing import Any, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-import checklib  # noqa: E402
+import checklib
 
 Finding = tuple[str, int]
 
@@ -26,7 +26,7 @@ def seed_line(workspace: str, seed: dict[str, Any]) -> int:
     for number, line in enumerate(lines, 1):
         if seed["snippet"] in line:
             return number
-    raise ValueError("seed %s not found in %s" % (seed["id"], seed["file"]))
+    raise ValueError("seed {} not found in {}".format(seed["id"], seed["file"]))
 
 
 def normalize(path: object) -> str:

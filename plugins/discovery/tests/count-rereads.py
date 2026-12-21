@@ -22,10 +22,12 @@ Exit 0 = report printed; exit 2 = usage error or unreadable transcript.
 from __future__ import annotations
 
 import json
-import os
+import posixpath
 import re
 import shlex
 import sys
+from pathlib import Path
+from typing import Any
 
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 STATUS_LINE = re.compile(r"^\s*status:", re.MULTILINE)
@@ -33,7 +35,7 @@ SHELL_OPERATORS = re.compile(r"[|;&<>`$]")
 
 
 def norm(path: str, cwd: str) -> str:
-    return os.path.normpath(os.path.join(cwd, os.path.expanduser(path)))
+    return posixpath.normpath(str(Path(cwd) / Path(path).expanduser()))
 
 
 def operands(tokens: list[str], value_flags: tuple[str, ...] = ()) -> list[str]:
@@ -77,13 +79,37 @@ def bash_effect(command: str) -> tuple[str, str, list[str]] | None:
     return ("read", prog, files) if len(files) == 1 else None
 
 
+def _tool_use_events(
+    block: dict[str, Any], turn: int, cwd: str
+) -> tuple[bool, list[tuple[int, str, str, str]]]:
+    name, inp = block.get("name"), block.get("input")
+    inp = inp if isinstance(inp, dict) else {}
+    is_handback = name == "SubagentHandback"
+    target = inp.get("file_path") or inp.get("path") or inp.get("notebook_path")
+    has_target = isinstance(target, str)
+    if name == "Read" and has_target:
+        if "offset" not in inp and "limit" not in inp:
+            return is_handback, [(turn, "read", name, norm(target, cwd))]
+        return is_handback, []
+    if name in EDIT_TOOLS and has_target:
+        return is_handback, [(turn, "edit", name, norm(target, cwd))]
+    if name == "Grep" and has_target:
+        return is_handback, [(turn, "scan", name, norm(target, cwd))]
+    if name == "Bash" and isinstance(inp.get("command"), str):
+        effect = bash_effect(inp["command"])
+        if effect:
+            kind, prog, files = effect
+            return is_handback, [(turn, kind, prog, norm(f, cwd)) for f in files]
+    return is_handback, []
+
+
 def collect(path: str) -> tuple[list[tuple[int, str, str, str]], dict[int, str], int]:
     """Return (events, text per turn, turn count); an event is (turn, kind, tool, path)."""
     turn_of: dict[str, int] = {}
     text_of: dict[int, str] = {}
     events: list[tuple[int, str, str, str]] = []
     cwd = ""
-    with open(path, encoding="utf-8") as fh:
+    with Path(path).open(encoding="utf-8") as fh:
         for line in fh:
             try:
                 rec = json.loads(line)
@@ -107,26 +133,10 @@ def collect(path: str) -> tuple[list[tuple[int, str, str, str]], dict[int, str],
                     text_of[turn] = text_of.get(turn, "") + "\n" + block["text"]
                 if block.get("type") != "tool_use":
                     continue
-                name, inp = block.get("name"), block.get("input")
-                inp = inp if isinstance(inp, dict) else {}
-                if name == "SubagentHandback":
+                is_handback, new_events = _tool_use_events(block, turn, cwd)
+                if is_handback:
                     text_of[turn] = text_of.get(turn, "") + "\nstatus: handback"
-                target = (
-                    inp.get("file_path") or inp.get("path") or inp.get("notebook_path")
-                )
-                has_target = isinstance(target, str)
-                if name == "Read" and has_target:
-                    if "offset" not in inp and "limit" not in inp:
-                        events.append((turn, "read", name, norm(target, cwd)))
-                elif name in EDIT_TOOLS and has_target:
-                    events.append((turn, "edit", name, norm(target, cwd)))
-                elif name == "Grep" and has_target:
-                    events.append((turn, "scan", name, norm(target, cwd)))
-                elif name == "Bash" and isinstance(inp.get("command"), str):
-                    effect = bash_effect(inp["command"])
-                    if effect:
-                        kind, prog, files = effect
-                        events.extend((turn, kind, prog, norm(f, cwd)) for f in files)
+                events.extend(new_events)
     return events, text_of, len(turn_of)
 
 
@@ -145,7 +155,7 @@ def analyze(path: str) -> dict:
             if target in seen:
                 rereads.append(target)
             seen.add(target)
-            for key in (target, os.path.dirname(target)):
+            for key in (target, str(Path(target).parent)):
                 hit = scanned.get(key)
                 if hit and hit[0] < turn and (key == target or hit[1] == "ls"):
                     scan_reads.append(target)

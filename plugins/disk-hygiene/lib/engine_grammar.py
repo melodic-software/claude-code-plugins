@@ -57,9 +57,9 @@ run-marker lock is taken) and builds its tables once at import.
 
 from __future__ import annotations
 
-import os
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import data_root_state
@@ -88,7 +88,7 @@ is_engine_owned = data_root_state.is_engine_owned
 
 def inline_plan_path(snapshot: str, tier: str) -> str:
     """The fixed plan file an inline ``preview`` writes beside its snapshot."""
-    return os.path.join(os.path.dirname(snapshot), f"plan-{tier}.json")
+    return str(Path(snapshot).parent / f"plan-{tier}.json")
 
 
 @dataclass(slots=True)

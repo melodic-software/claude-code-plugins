@@ -13,10 +13,10 @@ Stdlib only. Python 3.9+.
 from __future__ import annotations
 
 import argparse
-import os
 import re
 import sys
 from html.parser import HTMLParser
+from pathlib import Path
 
 LABEL = re.compile(r"^\*\*F(\d+)\.\*\*")
 C_LABEL = re.compile(r"^\*\*C\d+\.\*\*")
@@ -35,6 +35,7 @@ class Pieces(HTMLParser):
         self.pieces.add(data)
 
     def handle_starttag(self, tag, attrs):
+        del tag
         for _, value in attrs:
             if value:
                 self.pieces.add(value)
@@ -66,7 +67,7 @@ def f_rows(text):
 
 def read(path):
     try:
-        with open(path, encoding="utf-8") as fh:
+        with Path(path).open(encoding="utf-8") as fh:
             return fh.read()
     except (OSError, UnicodeDecodeError) as exc:
         print(f"check-html-rows: cannot read {path!r}: {exc}", file=sys.stderr)
@@ -94,7 +95,7 @@ def main(argv=None):
     for path, text in texts:
         for num, line, payload in f_rows(text):
             total += 1
-            name = f"{os.path.basename(path)} F{num} (line {line})"
+            name = f"{Path(path).name} F{num} (line {line})"
             if payload is None:
                 print(f"FAIL {name}: no fence follows the label")
                 failures += 1

@@ -24,7 +24,6 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-
 from measure import paper, render, workdir
 
 LONG_EDGE = 2576
@@ -36,7 +35,7 @@ EDGE = 2
 
 def one(job):
     work, out, k = job
-    d = json.load(open(workdir.trace(work, k), encoding="utf-8"))
+    d = json.loads(Path(workdir.trace(work, k)).read_text(encoding="utf-8"))
     src, rep = (
         cv2.imread(str(workdir.source(work, k))),
         cv2.imread(str(workdir.drawing(out / "rep", k))),
@@ -124,7 +123,9 @@ def main(argv=None):
     k0, k1 = map(int, a.only.split("-")) if a.only else (0, 10**9)
     ks = [
         k
-        for k, *_ in json.load(open(workdir.index(work), encoding="utf-8"))["drawings"]
+        for k, *_ in json.loads(Path(workdir.index(work)).read_text(encoding="utf-8"))[
+            "drawings"
+        ]
         if k0 <= k <= k1 and workdir.drawing(out / "rep", k).exists()
     ]
     if not ks:
@@ -133,7 +134,7 @@ def main(argv=None):
             + (f" for {a.only}" if a.only else "")
         )
     with Pool(render.WORKERS) as p:
-        rows, flagged = zip(*p.map(one, [(work, out, k) for k in ks]))
+        rows, flagged = zip(*p.map(one, [(work, out, k) for k in ks]), strict=True)
     lines = [
         f"# review {a.tag} d{ks[0]:03d}-d{ks[-1]:03d}",
         "",

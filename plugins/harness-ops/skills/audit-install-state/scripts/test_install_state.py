@@ -18,7 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import install_state as engine  # noqa: E402
+import install_state as engine
 
 
 @contextlib.contextmanager
@@ -172,9 +172,11 @@ class TestSecretHandling(unittest.TestCase):
             root = Path(tmp)
             build_tree(root)
             for rel in (".credentials.json", "ide/22580.lock"):
-                with self.subTest(rel=rel):
-                    with self.assertRaises(engine.SecretReadRefused):
-                        engine.read_text_guarded(root, rel)
+                with (
+                    self.subTest(rel=rel),
+                    self.assertRaises(engine.SecretReadRefused),
+                ):
+                    engine.read_text_guarded(root, rel)
 
     def test_reader_refuses_anything_outside_the_content_allowlist(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -729,7 +731,8 @@ class TestCsvNoteAccuracy(unittest.TestCase):
 
 class TestRootResolution(unittest.TestCase):
     def test_explicit_root_wins(self) -> None:
-        self.assertEqual(engine.resolve_root("/tmp/x"), Path("/tmp/x"))
+        explicit = Path(tempfile.gettempdir()) / "x"
+        self.assertEqual(engine.resolve_root(str(explicit)), explicit)
 
 
 def build_plugin_cache(root: Path, pid: int, versions: int = 3) -> None:
@@ -982,7 +985,7 @@ class TestInUseScheme(unittest.TestCase):
             build_tree(root)
             build_plugin_cache(root, pid=4242, versions=3)
             report = _scan(
-                root, probe=lambda pid: (engine.ALIVE, "spy"), self_pids={4242}
+                root, probe=lambda _pid: (engine.ALIVE, "spy"), self_pids={4242}
             )
             rows = report["numeric_names"]["pid_typed"]
             marker = next(r for r in rows if r["pid"] == 4242)
@@ -1649,9 +1652,10 @@ class TestManagedSettingsDropins(unittest.TestCase):
                     k: v for k, v in os.environ.items() if k.upper() != "PROGRAMFILES"
                 }
                 env.update(extra_env)
-                proc = subprocess.run(
+                bash = shutil.which("bash") or "bash"
+                proc = subprocess.run(  # noqa: S603  # trusted bash executable with fixed test script
                     [
-                        "bash",
+                        bash,
                         "-c",
                         (
                             f'OSTYPE="{ostype}"; source "{scope_sh.as_posix()}"; '

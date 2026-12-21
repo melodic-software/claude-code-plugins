@@ -47,14 +47,93 @@ NEVER_FLAG_HEADINGS = frozenset(
 )
 
 STOPWORDS = frozenset(
-    """
-    a an the and or of to for in on at is it this that with as by from be are
-    was were not do does did its own than then also just only into over
-    after before about so if when where which who whom whose what
-    their there here such any all each every both few more most other some
-    no nor but yet can may must should would could will shall been being
-    has have had having use used using via per
-    """.split()
+    [
+        "a",
+        "an",
+        "the",
+        "and",
+        "or",
+        "of",
+        "to",
+        "for",
+        "in",
+        "on",
+        "at",
+        "is",
+        "it",
+        "this",
+        "that",
+        "with",
+        "as",
+        "by",
+        "from",
+        "be",
+        "are",
+        "was",
+        "were",
+        "not",
+        "do",
+        "does",
+        "did",
+        "its",
+        "own",
+        "than",
+        "then",
+        "also",
+        "just",
+        "only",
+        "into",
+        "over",
+        "after",
+        "before",
+        "about",
+        "so",
+        "if",
+        "when",
+        "where",
+        "which",
+        "who",
+        "whom",
+        "whose",
+        "what",
+        "their",
+        "there",
+        "here",
+        "such",
+        "any",
+        "all",
+        "each",
+        "every",
+        "both",
+        "few",
+        "more",
+        "most",
+        "other",
+        "some",
+        "no",
+        "nor",
+        "but",
+        "yet",
+        "can",
+        "may",
+        "must",
+        "should",
+        "would",
+        "could",
+        "will",
+        "shall",
+        "been",
+        "being",
+        "has",
+        "have",
+        "had",
+        "having",
+        "use",
+        "used",
+        "using",
+        "via",
+        "per",
+    ]
 )
 
 WORD_RE = re.compile(r"[a-z0-9]+(?:'[a-z]+)?")
@@ -129,6 +208,13 @@ def frontmatter_field(fm: list[str], key: str) -> str:
     return ""
 
 
+def _toggle_fence(fence: str | None, raw: str) -> str | None:
+    marker = "```" if "```" in raw else "~~~"
+    if fence is None:
+        return marker
+    return None if fence == marker else fence
+
+
 def split_units(body_lines: list[tuple[int, str]]) -> list[tuple[int, str]]:
     units: list[tuple[int, str]] = []
     fence: str | None = None
@@ -148,23 +234,16 @@ def split_units(body_lines: list[tuple[int, str]]) -> list[tuple[int, str]]:
     for lineno, raw in body_lines:
         if FENCE_RE.match(raw):
             flush()
-            marker = "```" if "```" in raw else "~~~"
-            if fence is None:
-                fence = marker
-            elif fence == marker:
-                fence = None
+            fence = _toggle_fence(fence, raw)
             continue
         if fence is not None:
             continue
-        if not raw.strip():
+        if not raw.strip() or HEADING_RE.match(raw):
             flush()
             continue
         if BULLET_RE.match(raw):
             flush()
             units.append((lineno, BULLET_RE.sub("", raw).strip()))
-            continue
-        if HEADING_RE.match(raw):
-            flush()
             continue
         buf.append((lineno, raw.rstrip()))
     flush()

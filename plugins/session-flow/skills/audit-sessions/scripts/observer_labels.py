@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """Sampling and agreement statistics for labeling observer findings.
 
     observer_labels.py sample --events FILE [--size N] [--seed N]
@@ -304,7 +303,11 @@ def weights(
 
 def run_sample(args: argparse.Namespace) -> tuple[str, Row]:
     units, population = units_of(read_jsonl(args.events), str(args.events))
-    sample, boosted = draw(units, args.size, random.Random(args.seed))
+    sample, boosted = draw(
+        units,
+        args.size,
+        random.Random(args.seed),  # noqa: S311 -- deterministic statistical sampling, non-cryptographic
+    )
     unit_weights, uncovered = weights(units, sample, boosted)
     rows = [{**u, "weight": w} for u, w in zip(sample, unit_weights, strict=True)]
     pop_stratum: Counter[str] = Counter(u["stratum"] for u in units)
@@ -494,7 +497,7 @@ def run_alpha(args: argparse.Namespace) -> tuple[str, Row]:
     fields = named or [
         f for f in FIELDS if any(f in row for coder in coders for row in coder.values())
     ]
-    rng = random.Random(args.seed)
+    rng = random.Random(args.seed)  # noqa: S311 -- deterministic bootstrap CI, non-cryptographic
     out = {f: field_alpha(f, coders, args.bootstrap, rng) for f in fields}
     data: Row = {
         "labelers": len(coders),

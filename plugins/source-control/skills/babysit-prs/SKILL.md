@@ -68,7 +68,7 @@ Own-authorship is the default safety boundary (widened only by explicit user ord
 | --- | --- | --- | --- |
 | Discover, snapshot, report | yes | yes | yes (**all authors**) |
 | Fix clear branch-owned CI/bot-review issues, commit, push | yes | yes | yes (research before giving up) |
-| Dispatch a dedicated conflict worker (`git merge`, never rebase; worker never pushes, the orchestrator re-verifies and pushes; [reference/orchestration.md](reference/orchestration.md)) | no, report (inline mechanical freshness merges per [reference/loop.md](reference/loop.md)) | mechanical/textual only, escalate ambiguity | mechanical/textual only, escalate ambiguity |
+| Dispatch a dedicated conflict worker (`git merge`, never rebase; worker never pushes, the orchestrator re-verifies and pushes; [orchestration-workers.md](reference/orchestration-workers.md)) | no, report (inline mechanical freshness merges per [reference/loop.md](reference/loop.md)) | mechanical/textual only, escalate ambiguity | mechanical/textual only, escalate ambiguity |
 | Resolve review threads | no, report | **pre-push-outdated bot threads only** | any **addressed** thread (bot/AI/human) |
 | Merge PR | no, report readiness | gate-proven 100% ready only | gate-proven 100% ready only |
 | Mark completed draft ready (`/source-control:pull-request ready --unattended`) | no, report | no, report | yes (after worker completeness check) |
@@ -90,14 +90,14 @@ A set-aside power-user tier (solo-owner opt-in, never default; unsuitable with a
 
 ## Autopilot merge tier
 
-This config-gated escalation is off by default and active only while the operator sets `babysit_autopilot_merge_tier`. When enabled, it runs a genuine review pass under a second bot account (author ≠ approver), approving only when clean, then invokes the pinned merge gate with `--autopilot-merge-tier` layered onto `--merge --expected-head <sha>` (fail-closed; never routes around the gate; all criteria in [reference/safety.md](reference/safety.md)). The gate's `--unattended` path activates only when target `pr-pipeline.yaml` sets `merge.authority: local-babysit` and `merge.agent-identity` (enqueues LOW eligible PRs at pinned head once rung cells are promoted; comments MED/HIGH reasons; dequeues on stop/hold; [reference/safety.md#unattended-merge-path](reference/safety.md#unattended-merge-path)).
+This config-gated escalation is off by default and active only while the operator sets `babysit_autopilot_merge_tier`. When enabled, it runs a genuine review pass under a second bot account (author ≠ approver), approving only when clean, then invokes the pinned merge gate with `--autopilot-merge-tier` layered onto `--merge --expected-head <sha>` (fail-closed; never routes around the gate; all criteria in [reference/safety.md](reference/safety.md)). The gate's `--unattended` path activates only when target `pr-pipeline.yaml` sets `merge.authority: local-babysit` and `merge.agent-identity` (enqueues LOW eligible PRs at pinned head once rung cells are promoted; comments MED/HIGH reasons; dequeues on stop/hold; [Unattended Merge Path](reference/safety-unattended.md#unattended-merge-path)).
 
 ## Guarded mutations: deterministic gates, agent judgment
 
-Invoke mutation gates **only** via their bundled `scripts/` wrappers (never bare command names or raw Python); both fail closed without `--allowed-owners`. **Read [reference/safety.md](reference/safety.md) ("Guarded Mutation Wrappers") before composing either command**; never reconstruct flags from memory.
+Invoke mutation gates **only** via their bundled `scripts/` wrappers (never bare command names or raw Python); both fail closed without `--allowed-owners`. **Read [safety-wrappers.md](reference/safety-wrappers.md) before composing either command**; never reconstruct flags from memory.
 
 - **Merge readiness** (`${CLAUDE_PLUGIN_ROOT}/scripts/source-control-babysit-merge`): safe runs read-only; worker/autopilot pass `--merge --expected-head <vetted-head-sha>` (preceded by `gh pr checks <N> -R owner/repo --required &&` for immediate merge, not arm/enqueue). If the expected-head pin is missing or no longer matches the live head, refuse and re-snapshot and reassess the new head instead of using `--allow-unpinned-head` (and never pass override flags unattended). This gate's `ready` field is the sole authority for calling a PR merge-ready, never the finding-classification gate's `READINESS_OK` (see [reference/safety.md](reference/safety.md) "Two Gates, One Merge-Ready Authority").
-- **Once ready, stop:** after proving readiness (safe) or human-deferred merge, report and end the PR's cycle without arming a background monitor ([reference/orchestration.md](reference/orchestration.md)).
+- **Once ready, stop:** after proving readiness (safe) or human-deferred merge, report and end the PR's cycle without arming a background monitor ([orchestration-workers.md](reference/orchestration-workers.md)).
 - **Thread resolution (`source-control-babysit-resolve-thread`):** safe lists only; worker resolves `--autonomous` limited to pre-push-outdated bot threads; autopilot widens to addressed threads including human. Always parse per-thread JSON `action` fields (exit 0 alone never proves resolution).
 - **Independent resolution (`--independent-resolver`):** fresh-context non-author/non-merger resolver for addressed threads that never become `isOutdated` (e.g. docs PRs). One pinned thread per call, machine-validated evidence; refuses multi-finding threads (`skipped-multi-finding-thread`) and escalates; bot-only + security/P1 rules hold ([reference/independent-resolution.md](reference/independent-resolution.md)).
 - **Agent judgment:** agent classifies severity and addressed status; **always escalate security/P1 threads with no exception** (even under `--resolve --thread-id` or `--include-human`, where the wrapper applies no severity screen).
@@ -142,7 +142,7 @@ Configuration selects targets and thresholds; it never widens tier authority or 
 | `babysit_worktree_root` | `${user_config.babysit_worktree_root}` | `--root` | `${CLAUDE_PLUGIN_DATA}/worktrees` |
 | state dir (fixed) | `${CLAUDE_PLUGIN_DATA}/state/babysit-prs` | `--state-dir` | n/a |
 
-Repository-policy keys (`babysit_merge_method`, `babysit_merge_block_labels`, `babysit_review_gate_context`, `babysit_ci_gateway_context`, `babysit_extra_dependency_manager_logins`, `babysit_approval_downgrade_logins`, `babysit_skip_downgrade_logins`) resolve from default-branch `docs/conventions/source-control.yaml` per [config-resolution.md](../../reference/config-resolution.md#babysit-prs-repository-policy-keys) (unreadable file fails closed). Review-settle pair and trigger phrase are `userConfig`-only. Configure via `/plugin` or `/source-control:setup`.
+Repository-policy keys (`babysit_merge_method`, `babysit_merge_block_labels`, `babysit_review_gate_context`, `babysit_ci_gateway_context`, `babysit_extra_dependency_manager_logins`, `babysit_approval_downgrade_logins`, `babysit_skip_downgrade_logins`) resolve from default-branch `docs/conventions/source-control.yaml` per [config-resolution-policy.md](../../reference/config-resolution-policy.md#babysit-prs-repository-policy-keys) (unreadable file fails closed). Review-settle pair and trigger phrase are `userConfig`-only. Configure via `/plugin` or `/source-control:setup`.
 
 ## Engine and degrade
 
@@ -177,7 +177,7 @@ Report only material changes (waiting-on-user PRs first); stay silent when nothi
 repo#number (@author) | checks | action | open items
 ```
 
-Material findings: pushed fixes, new failing/pending required checks, new blocking bot feedback, new human comments (1 notification per comment ID, no auto-reply), merged/enqueued (`action: enqueue`, `mergeQueue.position`)/dequeued/merge-pending/auto-merge PRs, approval-held checks, permission-deferred pinned commands ([reference/safety.md](reference/safety.md)), escalations, or suspicious state changes (conflicts, moved head SHA, changed protection). Recommend next interval per [reference/loop.md](reference/loop.md) §5.3.
+Material findings: pushed fixes, new failing/pending required checks, new blocking bot feedback, new human comments (1 notification per comment ID, no auto-reply), merged/enqueued (`action: enqueue`, `mergeQueue.position`)/dequeued/merge-pending/auto-merge PRs, approval-held checks, permission-deferred pinned commands ([safety-unattended.md](reference/safety-unattended.md)), escalations, or suspicious state changes (conflicts, moved head SHA, changed protection). Recommend next interval per [reference/loop.md](reference/loop.md) §5.3.
 
 ## Boundary, the built-in `/autofix-pr` command
 
@@ -235,17 +235,17 @@ Replace `<skill-dir>` with `${CLAUDE_SKILL_DIR}` and `<plugin-root>` with `${CLA
 
 | File | Load when |
 | --- | --- |
-| [reference/safety.md](reference/safety.md) | Before any mutation; guard map: [reference/guard-contract.md](reference/guard-contract.md) |
-| [reference/runbook-cycle.md](reference/runbook-cycle.md) | Engine-backed queue/worker cycle sequence |
-| [reference/loop.md](reference/loop.md) | Safe tier or Python-free degrade loop |
-| [reference/orchestration.md](reference/orchestration.md) | Worker dispatch, concurrency cap, leases, conflict resolution |
-| [reference/cadence.md](reference/cadence.md) | Next wake interval & `recommended_cadence` |
+| [reference/safety.md](reference/safety.md) | Core rules; [wrappers](reference/safety-wrappers.md), [lanes](reference/safety-merge-lanes.md), [unattended](reference/safety-unattended.md), [guards](reference/guard-contract.md) |
+| [reference/runbook-cycle.md](reference/runbook-cycle.md) | Engine-backed cycle sequence |
+| [reference/loop.md](reference/loop.md) | Safe/Python-free loop |
+| [reference/orchestration.md](reference/orchestration.md) | Fan-out/leases; [workers & conflicts](reference/orchestration-workers.md) |
+| [reference/cadence.md](reference/cadence.md) | Wake & `recommended_cadence` |
 | [reference/freshness.md](reference/freshness.md) | `branch_freshness.state == "behind"` |
-| [reference/stuck-checks.md](reference/stuck-checks.md) | Stuck/approval-held checks or short conflicting check list |
-| [reference/review-trigger.md](reference/review-trigger.md) | External AI reviewer summoning/gate |
+| [reference/stuck-checks.md](reference/stuck-checks.md) | Stuck/approval-held/short checks |
+| [reference/review-trigger.md](reference/review-trigger.md) | External AI reviewer gate |
 | [reference/autopilot.md](reference/autopilot.md) | Running `autopilot` tier |
 | [reference/worktrees.md](reference/worktrees.md) | Per-PR worktree lifecycle |
-| [reference/feedback.md](reference/feedback.md) | Review comment classification & bot taxonomy |
+| [reference/feedback.md](reference/feedback.md) | Review classification & bot taxonomy |
 | [reference/native-autofix-pr.md](reference/native-autofix-pr.md) | `/autofix-pr` verification records |
-| [reference/independent-resolution.md](reference/independent-resolution.md) | Resolving addressed non-outdated bot threads |
-| [`${CLAUDE_PLUGIN_ROOT}/reference/review-discipline.md`](../../reference/review-discipline.md) | Full per-PR finding verification discipline |
+| [reference/independent-resolution.md](reference/independent-resolution.md) | Non-outdated bot thread resolution |
+| [`${CLAUDE_PLUGIN_ROOT}/reference/review-discipline.md`](../../reference/review-discipline.md) | Finding verification discipline |

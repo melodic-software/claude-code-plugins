@@ -6,8 +6,8 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-import kit  # noqa: E402
-import render  # noqa: E402
+import kit
+import render
 
 WALKER = (
     pathlib.Path(__file__).resolve().parents[1]
@@ -36,7 +36,7 @@ def read_png_size(path):
 class KitTest(unittest.TestCase):
     def test_blacksmith_sheet_renders_four_directions(self):
         sys.path.insert(0, str(WALKER.parent))
-        import blacksmith  # noqa: E402
+        import blacksmith
 
         spec = blacksmith.build()
         self.assertEqual(spec["sheet"]["columns"], 3)
@@ -109,7 +109,7 @@ class KitTest(unittest.TestCase):
             self.assertTrue(any("cape" in row for row in grid), preset)
 
     def test_extra_material_without_a_ramp_is_a_clear_error(self):
-        def mail(canvas, lay, direction, step):
+        def mail(canvas, lay, _direction, _step):
             tx, ty, tw, th = lay["torso"]
             canvas.rect(tx, ty, tw, th, "chainmail")
 

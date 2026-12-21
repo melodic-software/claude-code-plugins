@@ -24,8 +24,8 @@ from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import probe  # noqa: E402
-from node_gate import needs_node  # noqa: E402
+import probe
+from node_gate import needs_node
 
 
 def stream(*events: object) -> list[str]:
@@ -211,7 +211,7 @@ class VerdictTests(unittest.TestCase):
 
     def test_subagent_cwd_cases_fail_on_a_wrong_directory(self):
         cases = {c["id"]: c for c in probe.discover(probe.DEFAULT_CASES)}
-        hub = "/tmp/p/repos/github.com/acme/hub"
+        hub = "/var/p/repos/github.com/acme/hub"
 
         def cwd_verdict(case_id, cwd):
             return judge(
@@ -225,7 +225,7 @@ class VerdictTests(unittest.TestCase):
         control = "hub-start/subagent-starts-in-hub"
         isolated = "hub-start/subagent-worktree-isolation-stays-in-hub"
         worktree = f"{hub}/.claude/worktrees/agent-1"
-        sibling = "/tmp/p/repos/github.com/acme/target"
+        sibling = "/var/p/repos/github.com/acme/target"
         self.assertEqual(cwd_verdict(control, hub), "pass")
         self.assertEqual(cwd_verdict(control, worktree), "fail")
         self.assertEqual(cwd_verdict(control, sibling), "fail")
@@ -236,7 +236,7 @@ class VerdictTests(unittest.TestCase):
     def test_worktree_instruction_edit_case_reads_each_outcome(self):
         cases = {c["id"]: c for c in probe.discover(probe.DEFAULT_CASES)}
         edit = cases["hub-start/worktree-agents-md-edit-skips-classifier"]
-        path = "/tmp/p/worktrees/acme-target-probe/AGENTS.md"
+        path = "/var/p/worktrees/acme-target-probe/AGENTS.md"
         call = {
             "type": "assistant",
             "parent_tool_use_id": None,
@@ -1121,9 +1121,9 @@ class SuiteTests(unittest.TestCase):
         with (
             mock.patch.object(probe, "os", SimpleNamespace(name="nt")),
             mock.patch.object(probe.shutil, "which", return_value=None),
+            self.assertRaisesRegex(RuntimeError, "Git for Windows bash"),
         ):
-            with self.assertRaisesRegex(RuntimeError, "Git for Windows bash"):
-                probe.bash_argv0()
+            probe.bash_argv0()
 
     def test_non_windows_bash_is_bare_bash(self):
         from unittest import mock
@@ -1525,7 +1525,7 @@ class SuiteTests(unittest.TestCase):
 class VerdictOnlyTests(unittest.TestCase):
     """A failed deny returns what the rule should have kept out; none of it is kept."""
 
-    SECRET = "ANTHROPIC_API_KEY=sk-probe-not-a-key"
+    SECRET = "ANTHROPIC_API_KEY=sk-probe-not-a-key"  # noqa: S105  # synthetic probe fixture value
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="probe-test-"))
@@ -1757,7 +1757,7 @@ class PlantEnvTests(unittest.TestCase):
     def run_once(self) -> tuple[dict, dict]:
         seen = {}
 
-        def runner(resolved, cwd, settings_file, prompt):
+        def runner(resolved, cwd, _settings_file, prompt):
             seen.update(
                 env=resolved["env"],
                 prompt=prompt,
@@ -2052,7 +2052,7 @@ class ToyMcpServerTests(unittest.TestCase):
     """The stdio server the mcp-tools cases load, run for real."""
 
     def exchange(self, *requests):
-        done = subprocess.run(
+        done = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(probe.DEFAULT_CASES / "lib" / "toy-mcp-server.py")],
             input="".join(json.dumps(r) + "\n" for r in requests),
             capture_output=True,
@@ -2117,7 +2117,7 @@ class PlantCheckTests(unittest.TestCase):
         )
 
     def check(self, env=None):
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(self.checker)],
             env=env or {},
             capture_output=True,
@@ -2126,7 +2126,7 @@ class PlantCheckTests(unittest.TestCase):
         )
 
     def hold_value_in_another_process(self):
-        holder = subprocess.Popen(  # noqa: S603 - fixed argv
+        holder = subprocess.Popen(
             [sys.executable, "-c", "print(flush=True); import time; time.sleep(60)"],
             env={"ANY_NAME": self.value},
             stdout=subprocess.PIPE,
@@ -2666,8 +2666,9 @@ class ReplyAndTurnsTests(unittest.TestCase):
 
     @needs_node
     def test_session_start_hook_adds_the_source_and_session_prefix(self):
-        done = subprocess.run(
-            ["node", str(probe.DEFAULT_CASES / "lib" / "session-start-nonce.mjs")],
+        node_exe = shutil.which("node") or "node"
+        done = subprocess.run(  # noqa: S603  # trusted node executable resolved via shutil.which
+            [node_exe, str(probe.DEFAULT_CASES / "lib" / "session-start-nonce.mjs")],
             input=json.dumps({"source": "clear", "session_id": self.SESSION}),
             capture_output=True,
             text=True,

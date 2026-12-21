@@ -17,7 +17,7 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
+import babysit_merge_policy_gh as policy_gh
 import babysit_postmerge as postmerge
 import babysit_tracker_binding as tracker_binding
 import babysit_verify_evidence as ve
@@ -175,51 +175,45 @@ class FakeGitHub:
             for field, value in values.items()
         ]
 
-    def __call__(
-        self, args: list[str], **kwargs: Any
-    ) -> subprocess.CompletedProcess[str]:
-        def ok(answer: Any) -> subprocess.CompletedProcess[str]:
-            return subprocess.CompletedProcess(args, 0, json.dumps(answer), "")
+    def _ok(self, args: list[str], answer: Any) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(args, 0, json.dumps(answer), "")
 
-        if args == ["api", f"repos/{REPO}"]:
-            return ok({"default_branch": "main"})
-        if args == ["api", f"repos/{REPO}/git/ref/heads/main"]:
-            return ok(
-                {
-                    "ref": "refs/heads/main",
-                    "object": {"sha": MAIN_TIP, "type": "commit"},
-                }
+    def _serve_graphql(
+        self, args: list[str], kwargs: dict[str, Any]
+    ) -> subprocess.CompletedProcess[str]:
+        if f"query={ve.SPLIT_CHILD_QUERY}" in args:
+            return self._ok(args, {"data": {"repository": {"issue": {"parent": None}}}})
+        if f"query={ve.ACTIONS_ISSUE_QUERY}" in args:
+            return self._ok(args, {"data": {"repository": {"issue": self.issue}}})
+        if f"query={ve.OWN_AGENT_ISSUE_QUERY}" in args:
+            return self.served(
+                "issue", args, kwargs, {"data": {"repository": {"issue": self.issue}}}
             )
-        if args[:2] == ["api", "graphql"]:
-            if f"query={ve.SPLIT_CHILD_QUERY}" in args:
-                return ok({"data": {"repository": {"issue": {"parent": None}}}})
-            if f"query={ve.ACTIONS_ISSUE_QUERY}" in args:
-                return ok({"data": {"repository": {"issue": self.issue}}})
-            if f"query={ve.OWN_AGENT_ISSUE_QUERY}" in args:
-                answer = {"data": {"repository": {"issue": self.issue}}}
-                return self.served("issue", args, kwargs, answer)
-            if f"query={ve.BRIEFED_ISSUE_QUERY}" in args:
-                page = self.comment_page(0)
-                issue = self.issue | {"comments": page}
-                answer = {"data": {"repository": {"issue": issue}}}
-                return self.served("briefed", args, kwargs, answer)
-            if f"query={ve.COMMENT_PAGE_QUERY}" in args:
-                after = next(a for a in args if a.startswith("after="))
-                page = self.comment_page(int(after.removeprefix("after=")))
-                answer = {
-                    "data": {
-                        "repository": {"issue": {"number": ISSUE, "comments": page}}
-                    }
-                }
-                return self.served("comment-page", args, kwargs, answer)
-            if f"query={ve.merge_policy.ISSUE_STATUS_QUERY}" in args:
-                nodes = {
-                    "issueFieldValues": {"nodes": self.field_values()},
-                    "timelineItems": {"nodes": self.events},
-                }
-                answer = {"data": {"repository": {"issue": nodes}}}
-                return self.served("events", args, kwargs, answer)
-            raise AssertionError(f"unexpected query: {args}")
+        if f"query={ve.BRIEFED_ISSUE_QUERY}" in args:
+            issue = self.issue | {"comments": self.comment_page(0)}
+            return self.served(
+                "briefed", args, kwargs, {"data": {"repository": {"issue": issue}}}
+            )
+        if f"query={ve.COMMENT_PAGE_QUERY}" in args:
+            after = next(a for a in args if a.startswith("after="))
+            page = self.comment_page(int(after.removeprefix("after=")))
+            answer = {
+                "data": {"repository": {"issue": {"number": ISSUE, "comments": page}}}
+            }
+            return self.served("comment-page", args, kwargs, answer)
+        if f"query={ve.merge_policy.ISSUE_STATUS_QUERY}" in args:
+            nodes = {
+                "issueFieldValues": {"nodes": self.field_values()},
+                "timelineItems": {"nodes": self.events},
+            }
+            return self.served(
+                "events", args, kwargs, {"data": {"repository": {"issue": nodes}}}
+            )
+        raise AssertionError(f"unexpected query: {args}")
+
+    def _serve_issue_rest(
+        self, args: list[str], kwargs: dict[str, Any]
+    ) -> subprocess.CompletedProcess[str] | None:
         if f"repos/{REPO}/issues/{ISSUE}/comments?per_page=100" in args:
             return self.served("comments", args, kwargs, [self.comments])
         if f"repos/{REPO}/issues/{ISSUE}/events?per_page=100" in args:
@@ -237,6 +231,11 @@ class FakeGitHub:
                     }
                 )
             return self.served("values", args, kwargs, rows)
+        return None
+
+    def _serve_contents(
+        self, args: list[str], kwargs: dict[str, Any]
+    ) -> subprocess.CompletedProcess[str] | None:
         if args == [
             "api",
             f"repos/{REPO}/contents/{ve.merge_policy.CONFIG_PATH}?ref={MAIN_TIP}",
@@ -246,23 +245,34 @@ class FakeGitHub:
                     args, 1, "", "gh: Not Found (HTTP 404)"
                 )
             content = base64.b64encode(self.config.encode()).decode()
-            answer = {"type": "file", "encoding": "base64", "content": content}
-            return self.served("config", args, kwargs, answer)
+            return self.served(
+                "config",
+                args,
+                kwargs,
+                {"type": "file", "encoding": "base64", "content": content},
+            )
         if self.config_absent and args == [
             "api",
             f"repos/{REPO}/contents?ref={MAIN_TIP}",
         ]:
-            return ok([])
+            return self._ok(args, [])
         for a in args:
             if a.startswith(f"repos/{REPO}/contents/{ve.ADMISSION_RULES_PATH}?"):
                 return self.served("rules", args, kwargs, self.rules)
             if a.startswith(f"repos/{REPO}/contents/{ve.TRUSTED_ACTORS_PATH}?"):
                 if "Accept: application/vnd.github.raw" in args:
-                    return ok(ACTORS)
+                    return self._ok(args, ACTORS)
                 content = base64.b64encode(json.dumps(ACTORS).encode()).decode()
-                return ok({"type": "file", "encoding": "base64", "content": content})
+                return self._ok(
+                    args, {"type": "file", "encoding": "base64", "content": content}
+                )
             if a.startswith(f"repos/{REPO}/contents/{ve.RECURRING_SCHEDULE_PATH}?"):
-                return ok({"items": []})
+                return self._ok(args, {"items": []})
+        return None
+
+    def _serve_binding_or_team(
+        self, args: list[str]
+    ) -> subprocess.CompletedProcess[str] | None:
         if f"repos/{REPO}/contents/{tracker_binding.YAML_PATH}" in args:
             if self.fail == "binding":
                 return subprocess.CompletedProcess(
@@ -276,6 +286,30 @@ class FakeGitHub:
         team = f"repos/{REPO}/contents/{ve.merge_policy.repo_config.YAML_CONFIG_PATH}?"
         if any(a.startswith(team) for a in args):
             return subprocess.CompletedProcess(args, 1, "", "gh: Not Found (HTTP 404)")
+        return None
+
+    def __call__(
+        self, args: list[str], **kwargs: Any
+    ) -> subprocess.CompletedProcess[str]:
+        if args == ["api", f"repos/{REPO}"]:
+            return self._ok(args, {"default_branch": "main"})
+        if args == ["api", f"repos/{REPO}/git/ref/heads/main"]:
+            return self._ok(
+                args,
+                {
+                    "ref": "refs/heads/main",
+                    "object": {"sha": MAIN_TIP, "type": "commit"},
+                },
+            )
+        if args[:2] == ["api", "graphql"]:
+            return self._serve_graphql(args, kwargs)
+        res = (
+            self._serve_issue_rest(args, kwargs)
+            or self._serve_contents(args, kwargs)
+            or self._serve_binding_or_team(args)
+        )
+        if res is not None:
+            return res
         raise AssertionError(f"unexpected gh call: {args}")
 
 
@@ -348,7 +382,10 @@ def judge(**kwargs: Any) -> tuple[bool, FakeGitHub]:
     ):
         env.pop("BABYSIT_RUN_CACHE", None)
         reader = ve.Reader(
-            REPO, "main", agent_identity=spec.identity, actions_token="actions-token"
+            REPO,
+            "main",
+            agent_identity=spec.identity,
+            actions_token="actions-token",  # noqa: S106 -- dummy test token
         )
         return reader._trusted_spec({"linked_issues": [recorded(author)]}), fake
 

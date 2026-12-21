@@ -4,6 +4,7 @@ timing rule, the cursor path, the page-change measure and the caption pill geome
 
 import json
 import math
+import shutil
 import subprocess
 from collections.abc import Mapping, Sequence
 from functools import lru_cache
@@ -87,15 +88,21 @@ def cursor_point(
     )
 
 
+def _try_truetype(candidate: str, size: int) -> Any | None:
+    try:
+        return ImageFont.truetype(candidate, size)
+    except OSError:
+        return None
+
+
 @lru_cache(maxsize=16)
 def font(size, path=None):
     """A TrueType font at `size`: the given path, the first common system font found, else Pillow's
     bundled default (Pillow >= 10.1), so rendering never depends on one machine's font set."""
     for candidate in (path, *FONT_CANDIDATES) if path else FONT_CANDIDATES:
-        try:
-            return ImageFont.truetype(candidate, size)
-        except OSError:
-            continue
+        loaded = _try_truetype(candidate, size)
+        if loaded is not None:
+            return loaded
     return ImageFont.load_default(size)
 
 
@@ -105,25 +112,25 @@ def pill_width(text: str, cfg: Any, font_path: str | None = None) -> int:
     return int(font(c["font_size"], font_path).getlength(text) + c["pill_h"] + 36)
 
 
-def anchor_box(name, w, W, H, cfg):
+def anchor_box(name, w, width, height, cfg):
     c = cfg["captions"]
-    x = W - c["margin"] - w if name.endswith("right") else c["margin"]
-    return (x, H - c["margin"] - c["pill_h"], w, c["pill_h"])
+    x = width - c["margin"] - w if name.endswith("right") else c["margin"]
+    return (x, height - c["margin"] - c["pill_h"], w, c["pill_h"])
 
 
 def move_duration(
     r0: Sequence[float],
     r1: Sequence[float],
     nominal: float,
-    W: float,
+    width: float,
     motion: Mapping[str, float],
 ) -> float:
     """Shortest duration >= nominal (and >= min_move_duration) for an eased move from rect r0 to r1
     that keeps zoom and pan rates and accelerations within the motion limits. Zoom is measured as
     d ln(scale)/dt; pan as content speed in frame widths per second."""
-    z0, z1 = W / r0[2], W / r1[2]
+    z0, z1 = width / r0[2], width / r1[2]
     dz = abs(math.log(z1 / z0))
-    dp = pan_travel(r0, r1, W)
+    dp = pan_travel(r0, r1, width)
     if dz < 1e-9 and dp < 1e-9:
         return 0.0
     zr, pr = motion["max_zoom_rate"], motion["max_pan_speed"]
@@ -142,17 +149,24 @@ def move_duration(
     return round(t * 1.02, 3)
 
 
-def pan_travel(r0: Sequence[float], r1: Sequence[float], W: float) -> float:
+def pan_travel(r0: Sequence[float], r1: Sequence[float], width: float) -> float:
     """Content travel of a move, in frame widths at the tighter of the two zooms."""
     c0 = (r0[0] + r0[2] / 2, r0[1] + r0[3] / 2)
     c1 = (r1[0] + r1[2] / 2, r1[1] + r1[3] / 2)
-    return math.hypot(c1[0] - c0[0], c1[1] - c0[1]) * max(W / r0[2], W / r1[2]) / W
+    return (
+        math.hypot(c1[0] - c0[0], c1[1] - c0[1])
+        * max(width / r0[2], width / r1[2])
+        / width
+    )
 
 
 def clip_duration(path: str | Path) -> float:
-    out = subprocess.run(
+    ffprobe = shutil.which("ffprobe")
+    if ffprobe is None:
+        raise FileNotFoundError("ffprobe executable not found on PATH")
+    out = subprocess.run(  # noqa: S603  # resolved ffprobe binary querying clip duration
         [
-            "ffprobe",
+            ffprobe,
             "-v",
             "error",
             "-show_entries",
@@ -174,9 +188,9 @@ class Ink:
     O(1) area counts. With content_box, only that box counts as content (an open modal over a
     dimmed page)."""
 
-    def __init__(self, path, W, H, word_gap, content_box=None):
+    def __init__(self, path, width, height, word_gap, content_box=None):
         g = np.asarray(
-            Image.open(path).convert("L").resize((W, H), Image.BOX), np.float32
+            Image.open(path).convert("L").resize((width, height), Image.BOX), np.float32
         )
         gx = np.zeros_like(g)
         gx[:, 1:] = np.abs(np.diff(g, axis=1))
@@ -186,17 +200,17 @@ class Ink:
             x, y, w, h = map(int, content_box)
             glyph[max(y, 0) : y + h, max(x, 0) : x + w] = 1
         c = np.pad(glyph.cumsum(1), ((0, 0), (1, 0)))
-        lo = np.clip(np.arange(W) - word_gap, 0, W)
-        hi = np.clip(np.arange(W) + word_gap + 1, 0, W)
+        lo = np.clip(np.arange(width) - word_gap, 0, width)
+        hi = np.clip(np.arange(width) + word_gap + 1, 0, width)
         self.mask = (c[:, hi] - c[:, lo]) > 0
         self.integ = np.pad(
             self.mask.astype(np.float64).cumsum(0).cumsum(1), ((1, 0), (1, 0))
         )
-        self.W, self.H = W, H
+        self.W, self.H = width, height
 
     def count(self, x0, y0, x1, y1):
-        x0, y0 = max(int(math.floor(x0)), 0), max(int(math.floor(y0)), 0)
-        x1, y1 = min(int(math.ceil(x1)), self.W), min(int(math.ceil(y1)), self.H)
+        x0, y0 = max(math.floor(x0), 0), max(math.floor(y0), 0)
+        x1, y1 = min(math.ceil(x1), self.W), min(math.ceil(y1), self.H)
         if x1 <= x0 or y1 <= y0:
             return 0.0
         integ = self.integ
@@ -227,16 +241,16 @@ def page_change(a: str | Path, b: str | Path) -> float:
 def edge_ink(ink, rect, band, size, tol=0.5):
     """Ink under each edge of rect that is not the page boundary: {edge: count}. A gutter-snapped
     rect has (near) zero on every such edge, so no text line or block is cut by the frame."""
-    W, H = size
+    width, height = size
     x0, y0, w, h = rect
     x1, y1 = x0 + w, y0 + h
     out = {}
     if x0 > tol:
         out["left"] = ink.count(x0 - band, y0, x0 + band, y1)
-    if x1 < W - tol:
+    if x1 < width - tol:
         out["right"] = ink.count(x1 - band, y0, x1 + band, y1)
     if y0 > tol:
         out["top"] = ink.count(x0, y0 - band, x1, y0 + band)
-    if y1 < H - tol:
+    if y1 < height - tol:
         out["bottom"] = ink.count(x0, y1 - band, x1, y1 + band)
     return out

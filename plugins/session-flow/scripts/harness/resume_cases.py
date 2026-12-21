@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 
 from __future__ import annotations
 
@@ -471,53 +470,109 @@ class _Fill3Options:
     stated: bool = False
 
 
-def _fill_3(
+def _fill_3_retirements(
     path: Path,
-    pred: dict,
+    pred: dict[str, Any],
     hop: int,
-    opts: _Fill3Options,
-) -> int:
+    values: dict[str, Any],
+    live: dict[str, Any],
+) -> list[dict[str, Any]]:
     from save_point import AMENDMENT_RE
 
-    lane = opts.lane
-    live = opts.live
-    script = opts.script
-    steer_count = opts.steer_count
-    stated = opts.stated
-
-    final = _final(pred, hop)
-    date = _when(pred, hop)[:10]
-    slots = _slots(path)
-    floors = {
-        prefix: int(frontmatter_value(path, key))
-        for prefix, key in (
-            ("R", "next_rule_id"),
-            ("Q", "next_question_id"),
-            ("D", "next_decision_id"),
+    text = path.read_text(encoding="utf-8")
+    goal = [
+        new
+        for line in _section_body(text, "Original goal")
+        for new in (
+            values.get("goal-new", "").split("\n")
+            if "<!-- FILL: goal-new " in line
+            else [line]
         )
-    }
+    ]
+    trail_lines = _section_body(text, "Direction changes")
+    retire: list[dict[str, Any]] = []
+    for item in pred.get("injections", []):
+        if int((item.get("retire") or {}).get("hop", 0)) != hop:
+            continue
+        section = item["section"]
+        if section == "amendment":
+            ord_n = _ordinal(
+                goal,
+                lambda line: (
+                    line[m.end() :].strip() if (m := AMENDMENT_RE.match(line)) else None
+                ),
+                item["text"],
+                item["id"],
+            )
+            ref = f"amendment#{ord_n}"
+        elif section == "trail":
+            tag = f"- [h{item['hop']}] "
+            ord_n = _ordinal(
+                trail_lines,
+                lambda line, tag=tag: (
+                    line[len(tag) :] if line.startswith(tag) else None
+                ),
+                item["text"],
+                item["id"],
+            )
+            ref = f"[h{item['hop']}]#{ord_n}"
+        else:
+            ref = live["refs"][item["id"]]
+            if section in live:
+                live[section] = [
+                    line for line in live[section] if line.split(" ", 2)[1] != ref
+                ]
+        retire.append({"ref": ref, "reason": item["retire"]["reason"]})
+    return retire
 
-    def new_id(prefix: str) -> str:
-        n = floors[prefix]
-        floors[prefix] += 1
-        return f"[{prefix}{n}]"
 
-    def id_lines(section: str, generated: list[str]) -> list[str]:
-        prefix = ID_PREFIX[section]
-        firsts, rest = _injection_items(pred, hop, section)
-
-        def injected(item: dict) -> str:
-            ref = live["refs"][item["reuse"]] if "reuse" in item else new_id(prefix)
-            live["refs"][item["id"]] = ref
-            return f"- {ref} {item['text']}"
-
-        head = [injected(item) for item in firsts]
-        middle = [f"- {new_id(prefix)} {text}" for text in generated]
-        return head + middle + [injected(item) for item in rest]
-
+def _fill_3_hot_slots(
+    pred: dict[str, Any],
+    hop: int,
+    lane: str,
+    slots: set[str],
+    values: dict[str, Any],
+) -> None:
+    final = _final(pred, hop)
     f = _fields(f"{lane}/{hop}/shape3", lane)
-    values: dict[str, str] = {}
+    for name in ("brief", "criteria", "remaining", "environment", "skills", "next"):
+        values[name] = "\n".join(_hot(pred, hop, name, lane))
+    values["brief"] = values["brief"].replace(
+        "Read Constraints that must hold first.", "Read Current rules first."
+    )
+    values["review"] = "\n".join(
+        final.get("review")
+        or [
+            "- Read Current rules first.",
+            "- Re-read the queue: gh pr list --label lane-queue --json number,title,headRefName.",
+        ]
+    )
+    values["observations"] = "\n".join(
+        final.get("observations")
+        or [
+            f"- The {lane} queue held {f['n']} open items at hop {hop}; detail stays in this hop's file."
+        ]
+    )
+    if "reminders" in slots:
+        values["reminders"] = "None. Nothing waits on a later session."
+    elif "commands" in slots:
+        values["commands"] = "None. No command waits on the user."
+    values["did"], values["left"] = _did_left(pred, hop, lane)
+    values["rescan"] = (
+        "the re-scan read the lossless on-disk transcript; no compaction occurred."
+    )
 
+
+def _fill_3_goal_trail_rules(
+    pred: dict[str, Any],
+    hop: int,
+    opts: _Fill3Options,
+    id_lines: Any,
+    values: dict[str, Any],
+) -> list[str]:
+    lane = opts.lane
+    date = _when(pred, hop)[:10]
+    f = _fields(f"{lane}/{hop}/shape3", lane)
     firsts, rest = _injection_items(pred, hop, "amendment")
     amendments = [
         i["text"]
@@ -546,24 +601,65 @@ def _fill_3(
         f"- [h{hop}] {text}" for text in [*first, *trail, *last]
     )
 
-    if hop == 1:
-        rules = [
-            _entry(
-                "constraints", f"{pred['topic']}/1/rules/{i}", lane, SHAPE3_RULE_WIDTH
-            )
-            for i in range(SHAPE3_RULES)
-        ]
-    else:
-        rules = [
-            _entry("constraints", f"{pred['topic']}/{hop}/rules/{i}", lane, BASE_WIDTH)
-            for i in range(steer_count)
-        ]
+    rules = [
+        _entry(
+            "constraints",
+            f"{pred['topic']}/{hop}/rules/{i}",
+            lane,
+            SHAPE3_RULE_WIDTH if hop == 1 else BASE_WIDTH,
+        )
+        for i in range(SHAPE3_RULES if hop == 1 else opts.steer_count)
+    ]
     rule_lines = id_lines("rules", rules)
     if hop == 1:
         values["rules"] = "\n".join(rule_lines)
         values["preferences"] = "None. No standing preference is pending promotion."
     elif rule_lines:
         values["rules-new"] = "\n".join(rule_lines)
+    return rules
+
+
+def _fill_3(
+    path: Path,
+    pred: dict,
+    hop: int,
+    opts: _Fill3Options,
+) -> int:
+    lane, live, script = opts.lane, opts.live, opts.script
+    final = _final(pred, hop)
+    slots = _slots(path)
+    floors = {
+        prefix: int(frontmatter_value(path, key))
+        for prefix, key in (
+            ("R", "next_rule_id"),
+            ("Q", "next_question_id"),
+            ("D", "next_decision_id"),
+        )
+    }
+
+    def new_id(prefix: str) -> str:
+        n = floors[prefix]
+        floors[prefix] += 1
+        return f"[{prefix}{n}]"
+
+    def id_lines(section: str, generated: list[str]) -> list[str]:
+        prefix = ID_PREFIX[section]
+        firsts, rest = _injection_items(pred, hop, section)
+
+        def injected(item: dict) -> str:
+            ref = live["refs"][item["reuse"]] if "reuse" in item else new_id(prefix)
+            live["refs"][item["id"]] = ref
+            return f"- {ref} {item['text']}"
+
+        return [
+            *(injected(item) for item in firsts),
+            *(f"- {new_id(prefix)} {text}" for text in generated),
+            *(injected(item) for item in rest),
+        ]
+
+    f = _fields(f"{lane}/{hop}/shape3", lane)
+    values: dict[str, Any] = {}
+    rules = _fill_3_goal_trail_rules(pred, hop, opts, id_lines, values)
 
     questions = (
         [
@@ -586,7 +682,7 @@ def _fill_3(
         + [f"- {new_id('Q')} {text}" for text in final.get("open-questions", [])],
     )
 
-    retire: list[dict] = []
+    retire: list[dict[str, Any]] = []
     decisions = (
         [
             _render(f"{lane}/1/decision/{i}", TEMPLATES["decisions"], lane)
@@ -614,79 +710,19 @@ def _fill_3(
     if old:
         live["decisions"].remove(old)
 
-    for name in ("brief", "criteria", "remaining", "environment", "skills", "next"):
-        values[name] = "\n".join(_hot(pred, hop, name, lane))
-    values["brief"] = values["brief"].replace(
-        "Read Constraints that must hold first.", "Read Current rules first."
-    )
-    values["review"] = "\n".join(
-        final.get("review")
-        or [
-            "- Read Current rules first.",
-            "- Re-read the queue: gh pr list --label lane-queue --json number,title,headRefName.",
-        ]
-    )
-    values["observations"] = "\n".join(
-        final.get("observations")
-        or [
-            f"- The {lane} queue held {f['n']} open items at hop {hop}; detail stays in this hop's file."
-        ]
-    )
-    if "reminders" in slots:
-        values["reminders"] = "None. Nothing waits on a later session."
-    elif "commands" in slots:
-        values["commands"] = "None. No command waits on the user."
-    values["did"], values["left"] = _did_left(pred, hop, lane)
-    values["rescan"] = (
-        "the re-scan read the lossless on-disk transcript; no compaction occurred."
-    )
-
-    text = path.read_text(encoding="utf-8")
-    goal = [
-        new
-        for line in _section_body(text, "Original goal")
-        for new in (
-            values.get("goal-new", "").split("\n")
-            if "<!-- FILL: goal-new " in line
-            else [line]
-        )
-    ]
-    trail_lines = _section_body(text, "Direction changes")
-    for item in pred.get("injections", []):
-        if int((item.get("retire") or {}).get("hop", 0)) != hop:
-            continue
-        section = item["section"]
-        if section == "amendment":
-            ref = "amendment#%d" % _ordinal(
-                goal,
-                lambda line: (
-                    line[m.end() :].strip() if (m := AMENDMENT_RE.match(line)) else None
-                ),
-                item["text"],
-                item["id"],
-            )
-        elif section == "trail":
-            tag = f"- [h{item['hop']}] "
-            ref = f"[h{item['hop']}]#%d" % _ordinal(
-                trail_lines,
-                lambda line, tag=tag: (
-                    line[len(tag) :] if line.startswith(tag) else None
-                ),
-                item["text"],
-                item["id"],
-            )
-        else:
-            ref = live["refs"][item["id"]]
-            if section in live:
-                live[section] = [
-                    line for line in live[section] if line.split(" ", 2)[1] != ref
-                ]
-        retire.append({"ref": ref, "reason": item["retire"]["reason"]})
+    _fill_3_hot_slots(pred, hop, lane, slots, values)
+    retire.extend(_fill_3_retirements(path, pred, hop, values, live))
     if retire:
-        values["retire"] = retire  # type: ignore[assignment]
+        values["retire"] = retire
     for name in [n for n in values if n != "retire" and n not in slots]:
         raise ValueError(f"hop {hop}: generated slot {name!r} is not in the skeleton")
+    _submit_fill(script, path, values, hop, opts.stated)
+    return sum(map(len, rules)) if hop > 1 else 0
 
+
+def _submit_fill(
+    script: Path, path: Path, values: dict[str, Any], hop: int, stated: bool
+) -> None:
     with tempfile.TemporaryDirectory(prefix="resume-fill-") as tmp:
         slots_file = Path(tmp) / "slots.json"
         slots_file.write_text(json.dumps(values), encoding="utf-8")
@@ -701,7 +737,6 @@ def _fill_3(
             filled = _run(script, fill)
     if filled.returncode != 0:
         raise SystemExit(f"`fill` failed at hop {hop}: {filled.stdout}{filled.stderr}")
-    return sum(map(len, rules)) if hop > 1 else 0
 
 
 def copy_shape(save_point: Path) -> int:
@@ -772,7 +807,7 @@ def _standing_rules_hop(
 
 
 def _run(script: Path, args: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603 -- test harness runs trusted local save_point script
         [sys.executable, "-X", "utf8", str(script), *args],
         capture_output=True,
         text=True,
@@ -799,6 +834,51 @@ def build_predecessor_chain(
         _RESERVED.reset(token)
 
 
+def _validate_hop(
+    script: Path,
+    path: Path,
+    projects: Path,
+    stated: re.Pattern[str] | None,
+    label: str,
+) -> None:
+    checked = _run(
+        script,
+        [
+            "validate",
+            str(path),
+            "--projects-root",
+            str(projects),
+            "--strict-transcript",
+        ],
+    )
+    if stated is None and checked.returncode != 0:
+        raise SystemExit(f"{label} does not validate:\n{checked.stdout}")
+    fails = [
+        line.removeprefix("FAIL: ")
+        for line in checked.stdout.splitlines()
+        if line.startswith("FAIL: ")
+    ]
+    if stated is not None and (
+        checked.returncode == 0 or not fails or not all(stated.search(t) for t in fails)
+    ):
+        raise SystemExit(
+            f"{label} was stated to FAIL matching {stated.pattern!r}, but validate printed:\n{checked.stdout}"
+        )
+
+
+def _amend_final_hop(
+    script: Path, path: Path, amend: dict[str, Any], now: str, case: str
+) -> None:
+    amend_file = path.with_suffix(".amend.json")
+    amend_file.write_text(json.dumps(amend), encoding="utf-8")
+    amended = _run(
+        script, ["amend", str(path), "--json", str(amend_file), "--now", now]
+    )
+    amend_file.unlink()
+    if amended.returncode != 0:
+        raise SystemExit(f"{case}: `amend` failed: {amended.stdout}{amended.stderr}")
+
+
 def _build(
     case_spec: dict,
     out_dir: Path,
@@ -813,9 +893,6 @@ def _build(
     lane = pred.get("lane", pred["topic"])
     shape = seed_shape(case_spec, save_point)
     script = Path(save_point) if save_point else SAVE_POINT
-
-    def run_save_point(args: list[str]) -> subprocess.CompletedProcess[str]:
-        return _run(script, args)
 
     if shape not in SEED_SHAPES:
         raise ValueError(
@@ -842,36 +919,29 @@ def _build(
     files: list[Path] = []
     sizes: list[int] = []
     overheads: list[int] = []
-    width = BASE_WIDTH
-    rule_count = SHAPE3_STEERED_RULES if target else 0
-    base_chars = 0
+    width, rule_count, base_chars = BASE_WIDTH, SHAPE3_STEERED_RULES if target else 0, 0
     previous: Path | None = None
     for hop in range(1, hops + 1):
         session_id = _session_id(case, hop)
         (projects / "seed" / f"{session_id}.jsonl").write_text(
             "", encoding="utf-8", newline="\n"
         )
+        flag_pairs = (
+            ("--topic", pred["topic"]),
+            ("--memory-dir", str(memory)),
+            ("--repo-root", str(out_dir)),
+            ("--projects-root", str(projects)),
+            ("--session-id", session_id),
+            ("--now", _when(pred, hop)),
+            ("--shape", str(shape)),
+        )
         args = [
             "new",
-            "--topic",
-            pred["topic"],
-            "--memory-dir",
-            str(memory),
-            "--repo-root",
-            str(out_dir),
-            "--projects-root",
-            str(projects),
-            "--session-id",
-            session_id,
-            "--now",
-            _when(pred, hop),
-            "--shape",
-            str(shape),
+            *(item for pair in flag_pairs for item in pair),
+            *(["--previous", str(previous)] if previous else ["--no-previous"]),
+            *(["--standing-rules"] if standing_from == hop else []),
         ]
-        args += ["--previous", str(previous)] if previous else ["--no-previous"]
-        if standing_from is not None and hop == standing_from:
-            args.append("--standing-rules")
-        made = run_save_point(args)
+        made = _run(script, args)
         if made.returncode != 0:
             raise SystemExit(
                 f"{case}: `new` failed at hop {hop}: {made.stdout}{made.stderr}"
@@ -893,48 +963,10 @@ def _build(
         else:
             generated = _fill(path, pred, hop, width, lane)
         if hop == hops and pred.get("amend"):
-            amend_file = path.with_suffix(".amend.json")
-            amend_file.write_text(json.dumps(pred["amend"]), encoding="utf-8")
-            amended = run_save_point(
-                [
-                    "amend",
-                    str(path),
-                    "--json",
-                    str(amend_file),
-                    "--now",
-                    _when(pred, hop),
-                ]
-            )
-            amend_file.unlink()
-            if amended.returncode != 0:
-                raise SystemExit(
-                    f"{case}: `amend` failed: {amended.stdout}{amended.stderr}"
-                )
-        checked = run_save_point(
-            [
-                "validate",
-                str(path),
-                "--projects-root",
-                str(projects),
-                "--strict-transcript",
-            ]
+            _amend_final_hop(script, path, pred["amend"], _when(pred, hop), case)
+        _validate_hop(
+            script, path, projects, expected_fail.get(hop), f"{case}: hop {hop}"
         )
-        stated = expected_fail.get(hop)
-        if stated is None and checked.returncode != 0:
-            raise SystemExit(f"{case}: hop {hop} does not validate:\n{checked.stdout}")
-        fails = [
-            line.removeprefix("FAIL: ")
-            for line in checked.stdout.splitlines()
-            if line.startswith("FAIL: ")
-        ]
-        if stated is not None and (
-            checked.returncode == 0
-            or not fails
-            or not all(stated.search(text) for text in fails)
-        ):
-            raise SystemExit(
-                f"{case}: hop {hop} was stated to FAIL matching {stated.pattern!r}, but validate printed:\n{checked.stdout}"
-            )
         files.append(path)
         sizes.append(path.stat().st_size)
         previous = path

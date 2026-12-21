@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+from pathlib import Path
 
 from adapter_paths import AdapterVerbs, dispatch, require_python
 
@@ -32,7 +33,7 @@ INSTALL_HINT = "bundled with the plugin; nothing to install"
 def count(path: str) -> dict[str, int]:
     total = 0
     blank = 0
-    with open(path, "rb") as handle:
+    with Path(path).open("rb") as handle:
         for raw in handle:
             total += 1
             if not raw.strip():

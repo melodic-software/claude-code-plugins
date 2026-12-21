@@ -22,20 +22,21 @@ import tempfile
 import unittest
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from typing import Any, ClassVar
 from unittest import mock
 from urllib.parse import unquote
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_merge_policy_config as policy_config  # noqa: E402
-import babysit_merge_policy_demotion as policy_demotion  # noqa: E402
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
-import babysit_merge_policy_history as policy_history  # noqa: E402
-import babysit_merge_policy_queue as policy_queue  # noqa: E402
-import babysit_merge_policy_shared as policy_shared  # noqa: E402
-import babysit_postmerge as pm  # noqa: E402
-import babysit_verify_evidence as ve  # noqa: E402
+import babysit_merge_policy as policy
+import babysit_merge_policy_config as policy_config
+import babysit_merge_policy_demotion as policy_demotion
+import babysit_merge_policy_gh as policy_gh
+import babysit_merge_policy_history as policy_history
+import babysit_merge_policy_queue as policy_queue
+import babysit_merge_policy_shared as policy_shared
+import babysit_postmerge as pm
+import babysit_verify_evidence as ve
 
 for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
     os.environ.pop(_leaked_git_var, None)
@@ -94,7 +95,7 @@ def shared(
             demoted, "record-open" if demoted else None, (7,) if demoted else ()
         ),
         floor=FLOOR,
-        gate=policy.PostMergeGate(refusal, report or {}, lambda merge: True),
+        gate=policy.PostMergeGate(refusal, report or {}, lambda _merge: True),
     )
 
 
@@ -166,6 +167,7 @@ class LaneRoom(unittest.TestCase):
         )
 
         def in_flight(repo: str, **flight_kwargs: object) -> policy.InFlight:
+            _ = repo
             seen.update(flight_kwargs)
             return spec.flight or policy.InFlight(True, None, frozenset({11}), 0, 2)
 
@@ -285,16 +287,19 @@ class LaneRoom(unittest.TestCase):
             (room.refusal, room.unreadable, room.count, room.cap), (None, None, 5, 5)
         )
 
-    UNUSABLE = {
+    UNUSABLE: ClassVar[dict[str, Any]] = {
         "stale": {"now": FLOOR + policy.SHARED_MAX_AGE + timedelta(seconds=1)},
         "future": {"now": FLOOR - timedelta(seconds=1)},
     }
-    DEMOTION_CHANGED = {"demotion_changed": True, "now": FLOOR + timedelta(minutes=1)}
+    DEMOTION_CHANGED: ClassVar[dict[str, Any]] = {
+        "demotion_changed": True,
+        "now": FLOOR + timedelta(minutes=1),
+    }
 
     def test_an_answer_the_gate_would_not_reuse_is_read_again(self) -> None:
         for name, kwargs in self.UNUSABLE.items():
             with self.subTest(name):
-                fresh = policy.PostMergeGate(None, {"readable": True}, lambda m: True)
+                fresh = policy.PostMergeGate(None, {"readable": True}, lambda _m: True)
                 recheck = Recheck(fresh)
                 room = self.room(
                     shared(report=PENDING),
@@ -413,6 +418,7 @@ class LaneRoom(unittest.TestCase):
         seen: list[dict[str, object]] = []
 
         def refusal(repo: str, answer: object, **kwargs: object) -> str:
+            _ = (repo, answer)
             seen.append(kwargs)
             return "new-merge:#7"
 
@@ -451,7 +457,7 @@ class LaneRoom(unittest.TestCase):
             "ok": True,
             "autoMerges": [{"number": 5, "verified": True}],
         }
-        fresh = policy.PostMergeGate(None, verified, lambda merge: True)
+        fresh = policy.PostMergeGate(None, verified, lambda _merge: True)
         recheck = Recheck(fresh)
         room = self.room(
             shared(report=PENDING),
@@ -486,7 +492,7 @@ class LaneRoom(unittest.TestCase):
     def test_a_demotion_record_filed_since_holds_a_recomputed_room_off(
         self,
     ) -> None:
-        recheck = Recheck(policy.PostMergeGate(None, PENDING, lambda merge: False))
+        recheck = Recheck(policy.PostMergeGate(None, PENDING, lambda _merge: False))
         room = self.room(
             shared(report=PENDING),
             now=STALE_NOW,
@@ -543,7 +549,9 @@ class LaneRoom(unittest.TestCase):
             return runs(answer, branch) if callable(runs) else bool(runs)
 
         recheck = Recheck(
-            kwargs.pop("gate", policy.PostMergeGate(None, PENDING, lambda merge: False))
+            kwargs.pop(
+                "gate", policy.PostMergeGate(None, PENDING, lambda _merge: False)
+            )
         )
         room = self.room(
             kwargs.pop("answer", shared(report=PENDING)),
@@ -599,6 +607,7 @@ class LaneRoom(unittest.TestCase):
             return room.report()["postMerge"]
 
         def unreadable(answer: object, branch: str) -> bool:
+            _ = (answer, branch)
             raise policy.PolicyReadError("runs 502")
 
         self.assertEqual(
@@ -742,6 +751,7 @@ class PendingRunsUnchanged(unittest.TestCase):
         calls: list[list[str]] = []
 
         def read(args: list[str], label: str) -> dict[str, object]:
+            _ = (args, label)
             calls.append(args)
             return {
                 "total_count": len(rows) if total is None else total,
@@ -824,6 +834,7 @@ class PendingRunsUnchanged(unittest.TestCase):
         answers when `file_present`, else 404 (#14059)."""
 
         def read(args: list[str], label: str) -> dict[str, object]:
+            _ = (args, label)
             if "post-merge-detect-silent-revert.yml" in args[1]:
                 raise pm.PostMergeReadError(f"{label}: {stderr}")
             return {"total_count": 0, "workflow_runs": []}
@@ -856,6 +867,7 @@ class PendingRunsUnchanged(unittest.TestCase):
 
     def test_a_full_run_404_moves_it(self) -> None:
         def read(args: list[str], label: str) -> dict[str, object]:
+            _ = (args, label)
             raise pm.PostMergeReadError(f"{label}: gh: Not Found (HTTP 404)")
 
         contents = subprocess.CompletedProcess(
@@ -893,7 +905,10 @@ class JudgedRuns(unittest.TestCase):
 
     CANARY = 41831560079
     FINISHED = FLOOR - timedelta(seconds=53)
-    RECORDED = {**PENDING, "judgedRuns": {str(CANARY): "2026-09-30T23:59:07Z"}}
+    RECORDED: ClassVar[dict[str, Any]] = {
+        **PENDING,
+        "judgedRuns": {str(CANARY): "2026-09-30T23:59:07Z"},
+    }
 
     unchanged = PendingRunsUnchanged.unchanged
 
@@ -934,7 +949,7 @@ class SettleShared(unittest.TestCase):
     two keeps are the room's (an unverified-stale answer nothing moved since,
     a demotion-changed one whose demotion reads the same)."""
 
-    VERIFIED = {
+    VERIFIED: ClassVar[dict[str, Any]] = {
         "readable": True,
         "ok": True,
         "autoMerges": [{"number": 5, "verified": True}],
@@ -1161,6 +1176,7 @@ class IdleRefusal(unittest.TestCase):
         self.calls: list[str] = []
 
         def read(args: list[str], label: str) -> object:
+            _ = label
             self.calls.append(args[1])
             if "/actions/workflows/" in args[1]:
                 floor = datetime.fromisoformat(
@@ -1372,9 +1388,19 @@ class CheckCodeUnchanged(unittest.TestCase):
             self.commits[name] = self.git("rev-parse", "HEAD").strip()
 
     def git(self, *args: str) -> str:
-        return subprocess.run(
-            ["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@t"]
-            + list(args),
+        git_bin = shutil.which("git")
+        assert git_bin is not None
+        return subprocess.run(  # noqa: S603 -- test fixture runs resolved git binary
+            [
+                git_bin,
+                "-C",
+                str(self.root),
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                *args,
+            ],
             check=True,
             capture_output=True,
             text=True,
@@ -1441,7 +1467,7 @@ class CheckCodeUnchanged(unittest.TestCase):
         kept = self.commit_config(body)
         for edited in (
             body.replace("secrets/**", "secrets/**\xa0"),
-            body.replace("30\n", "30 # x\n"),
+            body.replace("30\n", "30\u2028# x\n"),
             body.replace("autonomous", "autonomous\x0b"),
             body.replace("autonomous\n", "autonomous\r# c\n"),
             body + "\x0c# note\n",
@@ -1493,8 +1519,10 @@ class CheckCodeUnchanged(unittest.TestCase):
     def test_the_default_root_is_this_repository(self) -> None:
         for path in policy.CHECK_CODE_PATHS:
             self.assertTrue((policy.CHECK_CODE_ROOT / path).exists(), path)
-        here = subprocess.run(
-            ["git", "-C", str(policy.CHECK_CODE_ROOT), "rev-parse", "HEAD"],
+        git_bin = shutil.which("git")
+        assert git_bin is not None
+        here = subprocess.run(  # noqa: S603 -- test fixture runs resolved git binary
+            [git_bin, "-C", str(policy.CHECK_CODE_ROOT), "rev-parse", "HEAD"],
             check=True,
             capture_output=True,
             text=True,
@@ -1502,8 +1530,10 @@ class CheckCodeUnchanged(unittest.TestCase):
         self.assertTrue(policy.check_code_unchanged(here))
 
     def test_the_check_code_command_exits_0_only_for_unchanged_code(self) -> None:
-        here = subprocess.run(
-            ["git", "-C", str(policy.CHECK_CODE_ROOT), "rev-parse", "HEAD"],
+        git_bin = shutil.which("git")
+        assert git_bin is not None
+        here = subprocess.run(  # noqa: S603 -- test fixture runs resolved git binary
+            [git_bin, "-C", str(policy.CHECK_CODE_ROOT), "rev-parse", "HEAD"],
             check=True,
             capture_output=True,
             text=True,
@@ -1593,7 +1623,7 @@ class SettleCommand(unittest.TestCase):
                     "--repo",
                     REPO,
                     "--postmerge-result",
-                    "/tmp/x.json",
+                    "/tmp/x.json",  # noqa: S108 -- synthetic CLI flag path fixture
                     "--code-sha",
                     spec.code_sha,
                     *spec.extra,
@@ -1745,7 +1775,7 @@ class SettleCommand(unittest.TestCase):
                     "--repo",
                     REPO,
                     "--postmerge-result",
-                    "/tmp/x.json",
+                    "/tmp/x.json",  # noqa: S108 -- synthetic CLI flag path fixture
                     "--code-sha",
                     MAIN,
                 ]
@@ -1770,6 +1800,7 @@ class SettleCommand(unittest.TestCase):
         )
 
         def read(args: list[str], label: str) -> object:
+            _ = label
             if "/actions/workflows/" in args[1]:
                 floor = datetime.fromisoformat(
                     unquote(args[1].split("&created=")[1].split("&")[0])[2:]
@@ -1803,7 +1834,7 @@ class SettleCommand(unittest.TestCase):
                     "--repo",
                     REPO,
                     "--postmerge-result",
-                    "/tmp/x.json",
+                    "/tmp/x.json",  # noqa: S108 -- synthetic CLI flag path fixture
                     "--code-sha",
                     MAIN,
                 ]
@@ -1869,7 +1900,7 @@ class SettleCommand(unittest.TestCase):
                     "--repo",
                     REPO,
                     "--postmerge-result",
-                    "/tmp/x.json",
+                    "/tmp/x.json",  # noqa: S108 -- synthetic CLI flag path fixture
                     "--code-sha",
                     MAIN,
                 ]
@@ -1993,7 +2024,7 @@ class SettleCommand(unittest.TestCase):
                     "--repo",
                     REPO,
                     "--postmerge-result",
-                    "/tmp/x.json",
+                    "/tmp/x.json",  # noqa: S108 -- synthetic CLI flag path fixture
                     "--code-sha",
                     MAIN,
                 ]
@@ -2045,7 +2076,7 @@ class LaneRoomCommand(unittest.TestCase):
                     "--repo",
                     REPO,
                     "--postmerge-result",
-                    "/tmp/x.json",
+                    "/tmp/x.json",  # noqa: S108 -- synthetic CLI flag path fixture
                     "--rung-cap",
                     "",
                     "--code-sha",
@@ -2053,7 +2084,9 @@ class LaneRoomCommand(unittest.TestCase):
                 ]
             )
         self.assertEqual(code, 0)
-        read.assert_called_once_with("/tmp/x.json")
+        read.assert_called_once_with(
+            "/tmp/x.json"  # noqa: S108 -- synthetic CLI flag path fixture
+        )
         checked.assert_called_once_with(MAIN)
         self.assertIs(hooks["code_unchanged"], False)
         self.assertEqual(seen, [(REPO, "answer", "")])

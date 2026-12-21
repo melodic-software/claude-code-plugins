@@ -1,6 +1,5 @@
 # GENERATED from lib/transcript_sources.py by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
-# -*- coding: utf-8 -*-
 """Transcript sources: one Claude Code configuration directory on one host and platform.
 
 Public interface:
@@ -525,11 +524,7 @@ def write_diagnostics(
         cutoffs.append(("*.json", now - retention_days * 86400))
     for pattern, cutoff in cutoffs:
         for old in directory.glob(pattern):
-            try:
-                if old.stat().st_mtime < cutoff:
-                    old.unlink()
-            except OSError:
-                continue
+            _unlink_if_older(old, cutoff)
     run_id = secrets.token_hex(6)
     record = {**record, "run_id": run_id}
     path = (
@@ -538,8 +533,16 @@ def write_diagnostics(
     )
     staging = path.with_suffix(STAGING_SUFFIX)
     staging.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
-    os.replace(staging, path)
+    staging.replace(path)
     return path
+
+
+def _unlink_if_older(path: Path, cutoff: float) -> None:
+    try:
+        if path.stat().st_mtime < cutoff:
+            path.unlink()
+    except OSError:
+        return
 
 
 def read_diagnostics(diagnostics_dir: str | Path) -> Iterator[tuple[Path, dict]]:
@@ -553,20 +556,26 @@ def read_diagnostics(diagnostics_dir: str | Path) -> Iterator[tuple[Path, dict]]
             yield path, record
 
 
+def _probe_projects_dir(path: Path) -> str | None:
+    try:
+        with os.scandir(path):
+            return None
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        return type(error).__name__
+
+
 def lookup_gaps(sources: Sources, retry_argv: Sequence[str]) -> list[Gap]:
     gaps = []
     for entry in sources.local():
-        try:
-            with os.scandir(Path(entry.config_dir) / "projects"):
-                pass
-        except FileNotFoundError:
-            continue
-        except OSError as error:
+        error_name = _probe_projects_dir(Path(entry.config_dir) / "projects")
+        if error_name is not None:
             gaps.append(
                 Gap(
                     entry.name,
                     "unreadable",
-                    f"its projects directory could not be listed ({type(error).__name__})",
+                    f"its projects directory could not be listed ({error_name})",
                     None,
                     tuple(retry_argv),
                 )

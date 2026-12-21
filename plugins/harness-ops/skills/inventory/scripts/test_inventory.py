@@ -22,6 +22,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from typing import Any, ClassVar
 from unittest import mock
 
 import inventory as inv
@@ -439,11 +440,11 @@ class TestReadBundleRegionRule(unittest.TestCase):
     CONST = b'var kYe="simplify";' + b"a" * 300
 
     def _write(self, layout: bytes) -> pathlib.Path:
-        tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".bin")
-        self.addCleanup(lambda: pathlib.Path(tmp.name).unlink(missing_ok=True))
-        tmp.write(layout)
-        tmp.close()
-        return pathlib.Path(tmp.name)
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".bin") as tmp:
+            name = tmp.name
+            tmp.write(layout)
+        self.addCleanup(lambda: pathlib.Path(name).unlink(missing_ok=True))
+        return pathlib.Path(name)
 
     def _fragmented(self) -> bytes:
         return (
@@ -1044,7 +1045,7 @@ class TestCandidateBinaries(unittest.TestCase):
         return got
 
     def test_running_cli_comes_first(self) -> None:
-        exe = "/tmp/lane/node_modules/.bin-native/claude"
+        exe = "/var/lane/node_modules/.bin-native/claude"
         self.assertEqual(self._candidates(exe)[0], pathlib.Path(exe))
 
     def test_node_launcher_is_not_a_candidate(self) -> None:
@@ -1425,7 +1426,7 @@ class TestBuiltinAgents(unittest.TestCase):
             'var UU={agentType:qq9,whenToUse:"u",source:"built-in",'
             'getSystemPrompt:()=>""};'
         )
-        agents, notes = self._extract(src)
+        _agents, notes = self._extract(src)
         self.assertEqual(notes["unresolved_names"], ["qq9"])
         self.assertEqual(notes["resolved"], notes["definitions_seen"] - 1)
 
@@ -1640,7 +1641,7 @@ class TestBuiltinTools(unittest.TestCase):
         self.assertEqual((rec["user_invocable"], rec["model_invocable"]), (False, True))
 
     def test_an_unbound_name_is_unresolved_not_a_factory(self) -> None:
-        tools, notes = self._extract(TOOL_SRC + "$t({name:zzq,maxResultSizeChars:1});")
+        _tools, notes = self._extract(TOOL_SRC + "$t({name:zzq,maxResultSizeChars:1});")
         self.assertEqual(notes["unresolved_names"], ["zzq"])
 
     def test_resolve_tool_ident_honors_short_locality(self) -> None:
@@ -2418,7 +2419,7 @@ class TestAgentAndToolIntegrity(unittest.TestCase):
         self.assertTrue(any("Bash" in a for a in got["advisories"]))
 
     def test_an_empty_lane_is_broken(self) -> None:
-        agents, anotes, tools, tnotes = self._healthy()
+        _agents, anotes, tools, tnotes = self._healthy()
         got = self._check({}, anotes, tools, tnotes)
         self.assertEqual(got["lanes"][inv.AGENT_LANE]["status"], "broken")
 
@@ -2749,7 +2750,7 @@ class TestDocsCrosscheck(unittest.TestCase):
                 path.write_text("#!/bin/sh\n", encoding="utf-8")
                 path.chmod(0o755)
             path_env = os.pathsep.join(["", ".", "bin", str(trusted)])
-            cwd = os.getcwd()
+            cwd = pathlib.Path.cwd()
             os.chdir(checkout)
             try:
                 with mock.patch.dict(os.environ, {"PATH": path_env}):
@@ -3630,7 +3631,7 @@ class TestBuiltinPlugins(unittest.TestCase):
 
 
 class TestBuiltinPluginState(unittest.TestCase):
-    PLUGINS = {
+    PLUGINS: ClassVar[dict[str, dict[str, Any]]] = {
         "cc-plugin-diff": {
             "id": "cc-plugin-diff@builtin",
             "default_enabled": True,
@@ -3789,11 +3790,11 @@ class TestInstructionFiles(unittest.TestCase):
     user CLAUDE.md and rules, project CLAUDE.md and rules, CLAUDE.local.md,
     AGENTS.md, and the subdirectory files that load on demand."""
 
-    USER_FILES = {
+    USER_FILES: ClassVar[dict[str, str]] = {
         ".claude/CLAUDE.md": "Prefer short answers.\n",
         ".claude/rules/style.md": "Use plain words.\n",
     }
-    REPO_FILES = {
+    REPO_FILES: ClassVar[dict[str, str]] = {
         "CLAUDE.md": "@AGENTS.md\n",
         "AGENTS.md": "Run the tests before committing.\n",
         "CLAUDE.local.md": "My sandbox is at port 8081.\n",
@@ -3819,10 +3820,11 @@ class TestInstructionFiles(unittest.TestCase):
             path.write_text(text, encoding="utf-8")
 
     def make_repo(self, root: pathlib.Path, files: dict[str, str]) -> None:
-        import subprocess
-
         self.write(root, files)
-        subprocess.run(["git", "init", "-q", str(root)], check=True)
+        git_exe = shutil.which("git") or "git"
+        subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
+            [git_exe, "init", "-q", str(root)], check=True
+        )
 
     def make_home(self, name: str) -> pathlib.Path:
         home = self.base / name
@@ -3836,7 +3838,7 @@ class TestInstructionFiles(unittest.TestCase):
             inv.git_toplevel(cwd), home / ".claude", home, self.base / managed
         )
 
-    EXPECTED = [
+    EXPECTED: ClassVar[list[tuple[str, str, str, str, int, str]]] = [
         ("~/.claude/CLAUDE.md", "user", "claude-md", "launch", 22,
          "b68bf5a3bf6cd7ba582425bfa8d49cf8f22274c6ab92ce82a060860084744e06"),
         ("~/.claude/rules/style.md", "user", "rule", "launch", 17,
@@ -3858,7 +3860,9 @@ class TestInstructionFiles(unittest.TestCase):
 
     def test_every_documented_kind_is_listed_with_its_scope_and_loading(self) -> None:
         got = self.run_from(self.repo, self.make_home("home-a"))
-        self.assertEqual(got, [dict(zip(self.FIELDS, row)) for row in self.EXPECTED])
+        self.assertEqual(
+            got, [dict(zip(self.FIELDS, row, strict=True)) for row in self.EXPECTED]
+        )
 
     def test_an_ignored_tree_is_not_listed(self) -> None:
         self.write(
@@ -3888,12 +3892,12 @@ class TestInstructionFiles(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "posix", "needs a filesystem that takes raw bytes")
     def test_a_non_utf8_path_drops_only_itself(self) -> None:
-        odd = os.path.join(os.fsencode(self.repo), b"latin1-\xe9")
+        odd = self.repo / os.fsdecode(b"latin1-\xe9")
         try:
-            os.makedirs(odd)
+            odd.mkdir(parents=True)
         except OSError as exc:
             self.skipTest(f"filesystem refuses a non-UTF-8 name: {exc}")
-        with open(os.path.join(odd, b"CLAUDE.md"), "wb") as fh:
+        with (odd / "CLAUDE.md").open("wb") as fh:
             fh.write(b"Latin-1 folder.\n")
         paths = [e["path"] for e in self.run_from(self.repo, self.make_home("home-a"))]
         self.assertIn("billing/CLAUDE.md", paths)

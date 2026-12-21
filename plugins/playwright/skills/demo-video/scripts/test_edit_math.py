@@ -165,7 +165,8 @@ class RippleGeometry(unittest.TestCase):
         zoom: float | None = None,
     ) -> Ring:
         g = ring(box, grow, z, frame, zoom)
-        assert g is not None, (box, grow, z)
+        if g is None:
+            self.fail(f"ring returned None for {(box, grow, z)}")
         return g
 
     def test_a_near_edge_limits_only_its_own_side(self):

@@ -14,6 +14,7 @@ the tests use to aim at a fixture lock.
 """
 
 import argparse
+import contextlib
 import hashlib
 import os
 import re
@@ -32,7 +33,7 @@ PIP_TIMEOUT_S = 240
 STALE_PARTIAL_S = 2 * PIP_TIMEOUT_S
 
 
-class Broken(Exception):
+class BrokenError(Exception):
     pass
 
 
@@ -47,7 +48,7 @@ def data_dir(flag=None):
     config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
     found = sorted((config / "plugins" / "data").glob(f"{PLUGIN}-*"))
     if len(found) != 1:
-        raise Broken(
+        raise BrokenError(
             'cannot tell where the plugin data directory is; pass --data-dir "${CLAUDE_PLUGIN_DATA}"'
         )
     return found[0]
@@ -68,7 +69,7 @@ def _env(packages):
 
 def loads(packages, probe):
     """Readiness is a load probe: the packages must import, not merely be present."""
-    r = subprocess.run(
+    r = subprocess.run(  # noqa: S603  # invokes current sys.executable to probe locked modules
         [sys.executable, "-P", "-S", "-c", "import " + ", ".join(probe)],
         env=_env(packages),
         capture_output=True,
@@ -96,21 +97,19 @@ def _drop_stale_partials(target):
         return
     cutoff = time.time() - STALE_PARTIAL_S
     for path in target.parent.glob(f"{target.name}.partial-*"):
-        try:
+        with contextlib.suppress(OSError):
             if path.stat().st_mtime < cutoff:
                 shutil.rmtree(path, ignore_errors=True)
-        except OSError:
-            pass
 
 
 def install(data, requirements=REQUIREMENTS, probe=PROBE):
     """Install the hash-locked packages into env_dir unless it already loads. Returns 'ready' or 'installed';
-    raises Broken with the reason."""
+    raises BrokenError with the reason."""
     target = env_dir(data, requirements)
     if target.is_dir() and loads(target, probe):
         return "ready"
     if sys.version_info < MIN_PYTHON:
-        raise Broken(
+        raise BrokenError(
             f"Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later is required, this is "
             f"{sys.version_info[0]}.{sys.version_info[1]} ({sys.executable})"
         )
@@ -121,7 +120,7 @@ def install(data, requirements=REQUIREMENTS, probe=PROBE):
         if target.exists():
             shutil.rmtree(target)
         try:
-            r = subprocess.run(
+            r = subprocess.run(  # noqa: S603  # invokes sys.executable -m pip with hash-locked requirements
                 [
                     sys.executable,
                     "-P",
@@ -147,8 +146,10 @@ def install(data, requirements=REQUIREMENTS, probe=PROBE):
                 text=True,
                 timeout=PIP_TIMEOUT_S,
             )
-        except subprocess.TimeoutExpired:
-            raise Broken(f"pip install did not finish in {PIP_TIMEOUT_S} s")
+        except subprocess.TimeoutExpired as exc:
+            raise BrokenError(
+                f"pip install did not finish in {PIP_TIMEOUT_S} s"
+            ) from exc
         if r.returncode:
             tail = (r.stderr.strip().splitlines() or ["no output"])[-1]
             hint = (
@@ -156,14 +157,18 @@ def install(data, requirements=REQUIREMENTS, probe=PROBE):
                 if "No module named pip" in r.stderr
                 else ""
             )
-            raise Broken(f"pip install --require-hashes failed: {tail}{hint}")
+            raise BrokenError(f"pip install --require-hashes failed: {tail}{hint}")
         if not loads(partial, probe):
-            raise Broken(f"the installed packages do not import ({', '.join(probe)})")
+            raise BrokenError(
+                f"the installed packages do not import ({', '.join(probe)})"
+            )
         try:
-            os.replace(partial, target)
-        except OSError:
+            partial.replace(target)
+        except OSError as exc:
             if not (target.is_dir() and loads(target, probe)):
-                raise Broken(f"could not move the installed packages into {target}")
+                raise BrokenError(
+                    f"could not move the installed packages into {target}"
+                ) from exc
         return "installed"
     finally:
         shutil.rmtree(partial, ignore_errors=True)
@@ -178,7 +183,7 @@ def run(data, script_args, requirements=REQUIREMENTS):
             f"{sys.implementation.cache_tag}. Install them with: {repair_line(data)}\n"
         )
         return 2
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603  # invokes sys.executable with caller-supplied script args
         [sys.executable, "-S", *script_args], env=_env(target)
     ).returncode
 
@@ -193,7 +198,12 @@ def floor_interpreter():
         ):
             continue
         floor = f"import sys; raise SystemExit(sys.version_info < {MIN_PYTHON})"
-        if subprocess.run([found, "-c", floor], capture_output=True).returncode == 0:
+        if (
+            subprocess.run(  # noqa: S603  # probes resolved PATH python executable version
+                [found, "-c", floor], capture_output=True
+            ).returncode
+            == 0
+        ):
             return found
     return None
 
@@ -201,7 +211,9 @@ def floor_interpreter():
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if sys.version_info < MIN_PYTHON and (other := floor_interpreter()):
-        return subprocess.run([other, str(Path(__file__).resolve()), *argv]).returncode
+        return subprocess.run(  # noqa: S603  # hands over to resolved floor python interpreter
+            [other, str(Path(__file__).resolve()), *argv]
+        ).returncode
     split = argv.index("--") if "--" in argv else len(argv)
     rest = argv[split + 1 :]
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -214,7 +226,7 @@ def main(argv=None):
         ap.error("run needs a script after --")
     try:
         data = data_dir(a.data_dir)
-    except Broken as e:
+    except BrokenError as e:
         sys.stderr.write(f"{PLUGIN}: {e}\n")
         return 1 if a.action == "install" else 2
     if a.action == "run":
@@ -222,7 +234,7 @@ def main(argv=None):
     try:
         print(install(data, a.requirements, a.probe))
         return 0
-    except Broken as e:
+    except BrokenError as e:
         sys.stderr.write(f"{PLUGIN}: {e}\nRepair with: {repair_line(data)}\n")
         return 1
 

@@ -21,32 +21,28 @@ export function use(...schemas) {
   for (const s of schemas) docs.set(s.$id, s);
 }
 
-/** Why `value` does not fit `node` of `schema`, as a list of messages; empty when it fits. */
-export function problems(value, schema, node = schema, at = "note") {
-  for (const key of Object.keys(node)) if (!KNOWN.has(key)) throw new Error(`note-model: schema keyword ${key} is not honored`);
-  if (node.$ref) {
-    const m = /^([A-Za-z0-9_.-]*)#\/\$defs\/([A-Za-z0-9_-]+)$/.exec(node.$ref);
-    const doc = m && (m[1] ? docs.get(m[1]) : schema);
-    if (!doc || !isObject(doc.$defs?.[m[2]])) throw new Error(`note-model: unresolvable $ref ${node.$ref}`);
-    return problems(value, doc, doc.$defs[m[2]], at);
-  }
-  if (node.type && !fits[node.type]?.(value)) return [`${at}: expected ${node.type}`];
-  if (Array.isArray(node.enum) && !node.enum.includes(value)) return [`${at}: not one of ${node.enum.join(", ")}`];
-  if (typeof value === "string") {
-    const n = [...value].length;
-    if (typeof node.minLength === "number" && n < node.minLength) return [`${at}: shorter than ${node.minLength}`];
-    if (typeof node.maxLength === "number" && n > node.maxLength) return [`${at}: longer than ${node.maxLength}`];
-    if (typeof node.pattern === "string" && !new RegExp(node.pattern, "u").test(value)) return [`${at}: does not match its pattern`];
-  }
-  if (typeof value === "number") {
-    if (typeof node.minimum === "number" && value < node.minimum) return [`${at}: below ${node.minimum}`];
-    if (typeof node.maximum === "number" && value > node.maximum) return [`${at}: above ${node.maximum}`];
-  }
-  if (Array.isArray(value)) {
-    if (typeof node.maxItems === "number" && value.length > node.maxItems) return [`${at}: more than ${node.maxItems} items`];
-    return isObject(node.items) ? value.flatMap((v, i) => problems(v, schema, node.items, `${at}[${i}]`)) : [];
-  }
-  if (!isObject(value)) return [];
+function resolveSchemaRef(ref, schema) {
+  const m = /^([A-Za-z0-9_.-]*)#\/\$defs\/([A-Za-z0-9_-]+)$/.exec(ref);
+  const doc = m && (m[1] ? docs.get(m[1]) : schema);
+  if (!doc || !isObject(doc.$defs?.[m[2]])) throw new Error(`note-model: unresolvable $ref ${ref}`);
+  return { doc, target: doc.$defs[m[2]] };
+}
+
+function stringProblems(value, node, at) {
+  const n = [...value].length;
+  if (typeof node.minLength === "number" && n < node.minLength) return [`${at}: shorter than ${node.minLength}`];
+  if (typeof node.maxLength === "number" && n > node.maxLength) return [`${at}: longer than ${node.maxLength}`];
+  if (typeof node.pattern === "string" && !new RegExp(node.pattern, "u").test(value)) return [`${at}: does not match its pattern`];
+  return [];
+}
+
+function numberProblems(value, node, at) {
+  if (typeof node.minimum === "number" && value < node.minimum) return [`${at}: below ${node.minimum}`];
+  if (typeof node.maximum === "number" && value > node.maximum) return [`${at}: above ${node.maximum}`];
+  return [];
+}
+
+function objectProblems(value, schema, node, at) {
   if (typeof node.maxProperties === "number" && Object.keys(value).length > node.maxProperties) return [`${at}: more than ${node.maxProperties} fields`];
   const props = isObject(node.properties) ? node.properties : {};
   const out = (node.required || []).filter((k) => !Object.hasOwn(value, k)).map((k) => `${at}.${k}: required`);
@@ -57,6 +53,26 @@ export function problems(value, schema, node = schema, at = "note") {
     else if (isObject(node.additionalProperties)) out.push(...problems(v, schema, node.additionalProperties, `${at}.${k}`));
   }
   return out;
+}
+
+function arrayProblems(value, schema, node, at) {
+  if (typeof node.maxItems === "number" && value.length > node.maxItems) return [`${at}: more than ${node.maxItems} items`];
+  return isObject(node.items) ? value.flatMap((v, i) => problems(v, schema, node.items, `${at}[${i}]`)) : [];
+}
+
+/** Why `value` does not fit `node` of `schema`, as a list of messages; empty when it fits. */
+export function problems(value, schema, node = schema, at = "note") {
+  for (const key of Object.keys(node)) if (!KNOWN.has(key)) throw new Error(`note-model: schema keyword ${key} is not honored`);
+  if (node.$ref) {
+    const { doc, target } = resolveSchemaRef(node.$ref, schema);
+    return problems(value, doc, target, at);
+  }
+  if (node.type && !fits[node.type]?.(value)) return [`${at}: expected ${node.type}`];
+  if (Array.isArray(node.enum) && !node.enum.includes(value)) return [`${at}: not one of ${node.enum.join(", ")}`];
+  if (typeof value === "string") return stringProblems(value, node, at);
+  if (typeof value === "number") return numberProblems(value, node, at);
+  if (Array.isArray(value)) return arrayProblems(value, schema, node, at);
+  return isObject(value) ? objectProblems(value, schema, node, at) : [];
 }
 
 /** True when `value` is a note `schema` accepts. */

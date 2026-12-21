@@ -19,10 +19,11 @@ Exit 0 when the list was filtered, 2 on a usage error.
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 import os
+import pathlib
 import stat
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 MIN_PYTHON = (3, 9)
 SNIFF_BYTES = 8000
@@ -95,7 +96,7 @@ def normalize(path: str) -> str:
 
 def _check_text_file(path: str) -> tuple[bool, str | None]:
     try:
-        st = os.stat(path)
+        st = pathlib.Path(path).stat()
     except OSError:
         return False, None
     if not stat.S_ISREG(st.st_mode):
@@ -121,7 +122,7 @@ def is_text_file(path: str) -> bool:
 
 
 def _check_tracked_readable(path: str) -> tuple[bool, str | None]:
-    if not os.path.isfile(path):
+    if not pathlib.Path(path).is_file():
         return False, None
     if not os.access(path, os.R_OK):
         return (
@@ -158,7 +159,7 @@ def filter_paths(lines: list[str], tracked: set[str] | None = None) -> list[str]
     workers = min(8, max(2, os.cpu_count() or 4))
     kept = []
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        for path, (ok, err) in zip(unique, pool.map(_eval, unique)):
+        for path, (ok, err) in zip(unique, pool.map(_eval, unique)):  # noqa: B905  # Python 3.9 minimum (MIN_PYTHON)
             if err:
                 print(err, file=sys.stderr)
             elif ok:
@@ -190,7 +191,9 @@ def main(argv: list[str]) -> int:
         )
         return 2
     try:
-        with open(paths_file, encoding="utf-8", errors="surrogateescape") as handle:
+        with pathlib.Path(paths_file).open(
+            encoding="utf-8", errors="surrogateescape"
+        ) as handle:
             lines = handle.read().split("\n")
     except OSError as exc:
         print(f"scope-filter.py: {exc}", file=sys.stderr)
@@ -198,8 +201,8 @@ def main(argv: list[str]) -> int:
     tracked: set[str] | None = None
     if tracked_file:
         try:
-            with open(
-                tracked_file, encoding="utf-8", errors="surrogateescape"
+            with pathlib.Path(tracked_file).open(
+                encoding="utf-8", errors="surrogateescape"
             ) as handle:
                 tracked = {
                     normalize(line) for line in handle.read().split("\n") if line
@@ -216,7 +219,8 @@ def main(argv: list[str]) -> int:
 if __name__ == "__main__":
     if sys.version_info < MIN_PYTHON:
         print(
-            "scope-filter.py needs Python %d.%d or later" % MIN_PYTHON, file=sys.stderr
+            f"scope-filter.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later",
+            file=sys.stderr,
         )
         sys.exit(2)
     sys.exit(main(sys.argv[1:]))

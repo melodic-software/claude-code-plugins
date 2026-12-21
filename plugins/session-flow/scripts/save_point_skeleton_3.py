@@ -156,7 +156,8 @@ def _shape3_trail(spec: SkeletonSpec, state: Shape3BuildState) -> list[str]:
     trail_line = f"one line per change of direction, '- [h<k>] <change> (<cause>)', the cause owner-directed (quoting the owner) or agent-initiated; flag a remaining action that serves no recorded goal or detour as '- [h{state.hop}] DRIFT: <action>'"
     trail_retire = f"; a carried line that no longer bears on the work leaves only through the slots' 'retire' list as {{'ref': '[h<k>]#<i>', 'reason': ...}} (i counts the lines tagged [h<k>]), which lists it in {state.hop_rel} under '## {S3.retired_entry_sections['Direction changes']}'"
     if state.carried:
-        assert spec.pred is not None
+        if spec.pred is None:
+            raise ValueError("carried shape-3 trail requires a predecessor")
         pointer, kept, folded = None, [], False
         held = follow(
             spec.pred.section("Direction changes") or [],
@@ -209,7 +210,8 @@ def _shape3_id_body(
     elif id_spec is None or not _carries(spec.pred, id_spec):
         return [_fill(name, instruction)]
     else:
-        assert spec.pred is not None
+        if spec.pred is None:
+            raise ValueError("carried shape-3 section requires a predecessor")
         carried_lines = _section_lines(spec.pred, title)
     ref = f"[{id_spec.prefix}<n>]"
     entry_shape = {
@@ -233,7 +235,8 @@ def _shape3_rules_and_prefs(
     next_id = state.floors[RULES.floor_key]
     rule_line = f"one per line, '- [R<n>] <the rule's current text, verbatim>', new ids from R{next_id}; a rule binding beyond this chain's goal goes under Standing preferences"
     if state.carried:
-        assert spec.pred is not None
+        if spec.pred is None:
+            raise ValueError("carried shape-3 rules require a predecessor")
         rules = [
             *_section_lines(spec.pred, "Current rules"),
             "",
@@ -256,7 +259,8 @@ def _shape3_rules_and_prefs(
         ]
     pref_line = f"one per line, '- [R<n>] <the preference, verbatim> (pending promotion: <instruction file>)', ids shared with Current rules; a preference its instruction file already holds leaves only through the slots' 'retire' list as {{'ref': '[R<n>]', 'reason': 'promoted to <instruction file>'}}, which lists it in {state.hop_rel} under '## {RETIRED_RULES}'"
     if state.carried:
-        assert spec.pred is not None
+        if spec.pred is None:
+            raise ValueError("carried shape-3 preferences require a predecessor")
         prefs = [
             *_section_lines(spec.pred, "Standing preferences"),
             "",

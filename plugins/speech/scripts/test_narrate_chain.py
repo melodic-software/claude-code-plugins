@@ -50,7 +50,7 @@ class Fake:
     def __init__(self, fail=0):
         self.calls, self.scripts, self.fail = [], [], fail
 
-    def __call__(self, script, out_dir, voice, timeout):
+    def __call__(self, script, out_dir, voice, _timeout):
         self.calls.append(voice)
         self.scripts.append(script)
         if len(self.calls) <= self.fail:
@@ -72,7 +72,7 @@ class Chain(unittest.TestCase):
         self.slept = []
 
     def run_chain(self, chain, backends, **kw):
-        kw.setdefault("scan", lambda text: [])
+        kw.setdefault("scan", lambda _text: [])
         kw.setdefault("env", {})
         return narrate.run_chain(
             SCRIPT, self.out, chain, backends, sleep=self.slept.append, **kw
@@ -140,7 +140,7 @@ class Chain(unittest.TestCase):
     def test_an_in_process_backend_that_hangs_is_called_once_then_abandoned(self):
         calls = []
 
-        def hang(script, out_dir, voice, timeout):
+        def hang(_script, _out_dir, voice, _timeout):
             calls.append(voice)
             time.sleep(30)
 
@@ -176,7 +176,7 @@ class Chain(unittest.TestCase):
             backends,
             sleep=self.slept.append,
             env={},
-            scan=lambda text: [],
+            scan=lambda _text: [],
         )
         self.assertEqual((code, online.calls), (0, ["online-voice"]))
 
@@ -192,7 +192,7 @@ class Chain(unittest.TestCase):
         )
 
     def test_a_local_backend_runs_without_a_scan(self):
-        def boom(text):
+        def boom(_text):
             raise AssertionError("scanned for a local backend")
 
         self.assertEqual(
@@ -228,7 +228,7 @@ class Chain(unittest.TestCase):
         self.assertEqual(self.voice_json()["attempts"][0]["status"], "forbidden")
 
     def test_an_unavailable_backend_is_not_retried(self):
-        def missing(script, out_dir, voice, timeout):
+        def missing(_script, _out_dir, _voice, _timeout):
             raise narrate.Unavailable("espeak-ng was not found")
 
         backends = {"kokoro": backend("kokoro", missing), "b": backend("b", Fake())}
@@ -239,7 +239,7 @@ class Chain(unittest.TestCase):
         self.assertEqual(self.slept, [])
 
     def test_words_that_do_not_cover_the_script_fail_the_attempt(self):
-        def partial(script, out_dir, voice, timeout):
+        def partial(_script, out_dir, _voice, _timeout):
             return silent_wav(out_dir / "narration.wav"), narrate.estimate_words(
                 "First line", 1.0
             )
@@ -310,6 +310,32 @@ def captured_done(status):
     return events
 
 
+class _FakeSocket:
+    def __init__(self, fake, handshake_status, connect_error):
+        self._fake = fake
+        self._handshake_status = handshake_status
+        self._connect_error = connect_error
+
+    async def __aenter__(self):
+        if self._handshake_status:
+            raise self._fake.WSServerHandshakeError(self._handshake_status)
+        if self._connect_error:
+            raise self._fake.ClientConnectorError("connection refused")
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def send_json(self, event):
+        self._fake.sent.append(event)
+
+    async def __aiter__(self):
+        if self._fake.delay:
+            await asyncio.sleep(self._fake.delay)
+        for event in self._fake.reply:
+            yield types.SimpleNamespace(type="text", data=json.dumps(event))
+
+
 class FakeAiohttp(types.ModuleType):
     """Stands in for aiohttp: records the URL, headers and client events, and answers the given server events."""
 
@@ -332,26 +358,6 @@ class FakeAiohttp(types.ModuleType):
         self.WSMsgType = types.SimpleNamespace(TEXT="text", CLOSED="closed")
         fake = self
 
-        class Socket:
-            async def __aenter__(self):
-                if handshake_status:
-                    raise WSServerHandshakeError(handshake_status)
-                if connect_error:
-                    raise fake.ClientConnectorError("connection refused")
-                return self
-
-            async def __aexit__(self, *exc):
-                return False
-
-            async def send_json(self, event):
-                fake.sent.append(event)
-
-            async def __aiter__(self):
-                if fake.delay:
-                    await asyncio.sleep(fake.delay)
-                for event in fake.reply:
-                    yield types.SimpleNamespace(type="text", data=json.dumps(event))
-
         class ClientSession:
             async def __aenter__(self):
                 return self
@@ -362,7 +368,7 @@ class FakeAiohttp(types.ModuleType):
             def ws_connect(self, url, headers, **_kwargs):
                 fake.urls.append(url)
                 fake.headers.append(headers)
-                return Socket()
+                return _FakeSocket(fake, handshake_status, connect_error)
 
         self.ClientSession = ClientSession
 
@@ -378,7 +384,7 @@ class OpenAIRequest(unittest.TestCase):
         self.posts = []
         self.aiohttp = FakeAiohttp(realtime_reply(bytes(4800), "Hi there."))
 
-    def fake_urlopen(self, req, timeout):
+    def fake_urlopen(self, req, **_kw):
         self.posts.append(req)
         return io.BytesIO(bytes(4800))
 
@@ -388,11 +394,11 @@ class OpenAIRequest(unittest.TestCase):
         with (
             mock.patch.dict(os.environ, env, clear=True),
             mock.patch.dict(sys.modules, {"aiohttp": self.aiohttp}),
-            mock.patch.object(narrate, "scan_script", lambda text, extra=(): []),
+            mock.patch.object(narrate, "scan_script", lambda _text, _extra=(): []),
             mock.patch.object(
                 narrate,
                 "run_chain",
-                functools.partial(narrate.run_chain, sleep=lambda s: None),
+                functools.partial(narrate.run_chain, sleep=lambda _s: None),
             ),
             mock.patch("urllib.request.urlopen", self.fake_urlopen),
         ):
@@ -575,9 +581,11 @@ class OpenAIRequest(unittest.TestCase):
 
     def test_a_missing_key_is_unavailable_without_a_session(self):
         b = narrate.openai_backend({})
-        with mock.patch.dict(sys.modules, {"aiohttp": self.aiohttp}):
-            with self.assertRaises(narrate.Unavailable):
-                b.voice("Hi there.", self.dir, "marin", 5)
+        with (
+            mock.patch.dict(sys.modules, {"aiohttp": self.aiohttp}),
+            self.assertRaises(narrate.Unavailable),
+        ):
+            b.voice("Hi there.", self.dir, "marin", 5)
         self.assertEqual(self.aiohttp.urls, [])
 
     def test_a_silent_realtime_session_times_out_once_then_the_next_backend(self):
@@ -594,8 +602,8 @@ class OpenAIRequest(unittest.TestCase):
                 timeout=0.3,
                 allow_paid=True,
                 env={},
-                sleep=lambda s: None,
-                scan=lambda text: [],
+                sleep=lambda _s: None,
+                scan=lambda _text: [],
             )
         self.assertLess(time.monotonic() - start, 15)
         attempts = json.loads((self.dir / "out" / "voice.json").read_text("utf-8"))
@@ -609,7 +617,7 @@ class OpenAIRequest(unittest.TestCase):
 class Verbatim(unittest.TestCase):
     def test_case_and_punctuation_do_not_count(self) -> None:
         script = "Hello, world. It's twenty-one — done!"
-        said = "hello world it’s twenty one done"
+        said = "hello world it\u2019s twenty one done"
         words = openai_voice.spoken_words(script)
         self.assertEqual(
             words,
@@ -638,12 +646,12 @@ class Cli(unittest.TestCase):
         self.writer = self.dir / "writer.py"
         self.writer.write_text(WAV_WRITER, encoding="utf-8")
 
-    def main(self, *args, scan=lambda text, extra=(): []):
+    def main(self, *args, scan=lambda _text, _extra=(): []):
         with (
             mock.patch.object(
                 narrate,
                 "run_chain",
-                functools.partial(narrate.run_chain, sleep=lambda s: None),
+                functools.partial(narrate.run_chain, sleep=lambda _s: None),
             ),
             mock.patch.object(narrate, "scan_script", scan),
         ):
@@ -665,7 +673,7 @@ class Cli(unittest.TestCase):
             "A",
             "--scan-pattern",
             "B",
-            scan=lambda text, extra=(): seen.append(list(extra)) or [],
+            scan=lambda _text, extra=(): seen.append(list(extra)) or [],
         )
         self.assertEqual(seen, [["A", "B"]])
 
@@ -681,7 +689,7 @@ class Cli(unittest.TestCase):
             template,
             "--openai-instructions",
             "speak slowly",
-            scan=lambda text, extra=(): seen.append(text) or [],
+            scan=lambda text, _extra=(): seen.append(text) or [],
         )
         self.assertEqual(len(seen), 1)
         self.assertIn("speak slowly", seen[0])
@@ -701,7 +709,7 @@ class Cli(unittest.TestCase):
             template,
             "--openai-instructions-file",
             str(instructions),
-            scan=lambda text, extra=(): seen.append(text) or [],
+            scan=lambda text, _extra=(): seen.append(text) or [],
         )
         self.assertIn("Don't rush.", seen[0])
 
