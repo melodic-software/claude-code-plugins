@@ -96,7 +96,7 @@ Step 2 starts with "Ground in consumer standards": the binding's Resolution ladd
 
 Values that spoke uses, resolved here: `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`; `time_units` is `${user_config.time_units}`; `phase_order` is `${user_config.phase_order}`; `scaffold_stubs` is `${user_config.scaffold_stubs}`. An unexpanded value means that user layer is unset.
 
-## Plan Mode and Native Boundaries
+## Boundary, built-in `/plan` command and `Plan` agent
 
 Read [context/plan-mode-and-boundaries.md](context/plan-mode-and-boundaries.md) when operating inside built-in plan mode (scoping confirm vs substantive `/planning:interview` rounds outside plan mode), inspecting `native_suggestions` layer resolution, or deciding between this skill, built-in `/plan` ([reference/native-plan.md](reference/native-plan.md)), and the built-in `Plan` agent ([reference/native-plan-agent.md](reference/native-plan-agent.md)).
 
@@ -108,7 +108,7 @@ Make the Step 2 plan-mode suggestion and the `/plan` offer below only when that 
 
 ### Routing
 
-Where Step 2 suggests plan mode (Medium or Large, full planning or plan from a map, not `review`/`close-out`), offer `/plan` to the person when `native_suggestions` is `on`: if `/plan` is available in your session, you can run it alongside this skill (prefer this skill for the plan itself). When `--unattended` is passed, omit the offer, write `Withheld suggestion (unattended): /plan`, and do not ask. Mutation gate: this skill never enters or toggles plan mode on the person's behalf, and a dispatched `Plan` agent never writes PLAN.md.
+Where Step 2 suggests plan mode (Medium or Large, full planning or plan from a map, not `review`/`close-out`), offer `/plan` to the person when `native_suggestions` is `on`: If /plan is available in your session (gate basis: the records in [reference/native-plan.md](reference/native-plan.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it alongside this skill (other ways to switch modes: [Switch permission modes](https://code.claude.com/docs/en/permission-modes#switch-permission-modes)). Prefer this skill for the plan itself. When `--unattended` is passed, omit the offer, write `Withheld suggestion (unattended): /plan`, and do not ask. Mutation gate: this skill never enters or toggles plan mode on the person's behalf, and a dispatched `Plan` agent never writes PLAN.md.
 
 ## Plan Review Mode
 

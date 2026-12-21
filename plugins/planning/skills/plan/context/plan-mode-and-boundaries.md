@@ -1,6 +1,6 @@
 # Plan Mode Integration and Native Boundaries
 
-Read from SKILL.md "Plan Mode and Native Boundaries".
+Read from SKILL.md "Boundary, built-in `/plan` command and `Plan` agent".
 
 ## Plan Mode Integration
 
