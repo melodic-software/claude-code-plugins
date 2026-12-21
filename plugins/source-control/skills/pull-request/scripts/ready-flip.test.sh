@@ -13,7 +13,7 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=plugins/source-control/scripts/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
-REPORT_REF="$SKILL_DIR/reference/ready-for-review.md"
+REPORT_REF="$SKILL_DIR/reference/ready-for-review-publish.md"
 
 block() {
   # shellcheck disable=SC2016 # ${FLOW_CHECKOUT:-.} expands in the generated script

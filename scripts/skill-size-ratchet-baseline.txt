@@ -72,7 +72,7 @@ router plugins/session-flow/skills/workflow/SKILL.md 5671
 router plugins/skill-quality/skills/check/SKILL.md 7791
 router plugins/songwriting/skills/suno/SKILL.md 5466
 router plugins/source-control/skills/babysit-prs/SKILL.md 6559
-router plugins/source-control/skills/pull-request/SKILL.md 5600
+router plugins/source-control/skills/pull-request/SKILL.md 5587
 router plugins/testing/skills/audit/SKILL.md 8910
 router plugins/testing/skills/cleanup/SKILL.md 6820
 router plugins/testing/skills/run-e2e/SKILL.md 7550
@@ -87,6 +87,3 @@ spoke plugins/discovery/reference/parent-contract.md 24941
 spoke plugins/discovery/skills/research/context/discipline.md 20413
 spoke plugins/planning/skills/interview/context/loop.md 32476
 spoke plugins/planning/skills/interview/context/surface.md 32958
-spoke plugins/source-control/skills/pull-request/reference/create.md 30613
-spoke plugins/source-control/skills/pull-request/reference/monitor.md 32468
-spoke plugins/source-control/skills/pull-request/reference/ready-for-review.md 21052

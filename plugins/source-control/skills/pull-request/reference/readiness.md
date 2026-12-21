@@ -1,6 +1,6 @@
 # PR Merge Readiness Checklist
 
-Single source of truth for merge readiness. Both monitor.md (Phase 3.4) and merge.md (Phase 4.1) reference this file. **Every item must be satisfied before suggesting merge. No exceptions, regardless of PR type or `full` mode.**
+Single source of truth for merge readiness. Both [monitor-loop-and-fixes.md](monitor-loop-and-fixes.md) (Phase 3.4) and [merge.md](merge.md) (Phase 4.1) reference this file. **Every item must be satisfied before suggesting merge. No exceptions, regardless of PR type or `full` mode.**
 
 Ownership: the mechanical conditions (hold labels, unresolved review threads, changes-requested reviews, failed and pending checks, the pr-verify verdict) are decided by `scripts/merge-readiness.sh`, the script the guardrails merge guard also runs, which [merge.md](merge.md) §4.1 step 3 runs at the pinned head. The gates below own judgment and process: investigating failures, security triage, comments, the cooldown and reviewer waits. GitHub rulesets are the server-side backstop.
 
@@ -12,7 +12,7 @@ Monitor must discover and track every PR actor. Actors fall into three categorie
 
 | Category | How they report | How to discover | Timing |
 |----------|----------------|-----------------|--------|
-| **Check-run actors** | Status/conclusion fields on the PR's checks list | Poll with the [monitor.md](monitor.md) §3.0.1 REST read until all reach terminal state (the checks list is a one-off read only; [GitHub](../../../reference/providers/github/pull-request/readiness.md#discover-actors)) | Deterministic: GitHub triggers them on push |
+| **Check-run actors** | Status/conclusion fields on the PR's checks list | Poll with the [monitor-auto-watch.md](monitor-auto-watch.md) §3.0.1 REST read until all reach terminal state (the checks list is a one-off read only; [GitHub](../../../reference/providers/github/pull-request/readiness.md#discover-actors)) | Deterministic: GitHub triggers them on push |
 | **Check-run + comment actors** | Both a check run and a PR comment | Poll checks and comments | Check run arrives first, comment follows |
 | **Comment-only actors** | PR comments only, no check run | Poll the PR's conversation comments, paginated ([GitHub](../../../reference/providers/github/pull-request/readiness.md#discover-actors)) | Non-deterministic: arrives at an unpredictable time |
 
@@ -89,7 +89,7 @@ Pagination and the completeness assertion are required: see [Reading GitHub list
 For every check run with `bucket == "fail"`, listed from the PR's checks ([GitHub](../../../reference/providers/github/pull-request/readiness.md#gate-2-list-failing-checks)):
 
 - [ ] Each failure has been **investigated**: logs read via the monitor §3.1 tiered fetch chain (bundled `fetch-annotations.sh` → `fetch-failed-logs.sh` full untruncated ZIP; the CLI's failed-log view only as a last-resort eyeball, since it truncates at the CLI display layer; [GitHub](../../../reference/providers/github/pull-request/readiness.md#gate-2-list-failing-checks))
-- [ ] Each failure is **dispositioned**: fixed and re-run until it passes, or, when the check gates nothing for this repository, named in the guardrails `merge_guard_ignored_checks` setting by the person who owns that setting. No failure is judged informational here: the readiness script and the merge guard block every failed check the setting does not name, except one their workflow-file exemption passes ([monitor.md](monitor.md) §3.1, `Workflow validation failed`)
+- [ ] Each failure is **dispositioned**: fixed and re-run until it passes, or, when the check gates nothing for this repository, named in the guardrails `merge_guard_ignored_checks` setting by the person who owns that setting. No failure is judged informational here: the readiness script and the merge guard block every failed check the setting does not name, except one their workflow-file exemption passes ([monitor-loop-and-fixes.md](monitor-loop-and-fixes.md) §3.1, `Workflow validation failed`)
 - [ ] A check that setting names is listed in the monitoring report with its exact error message
 - [ ] A review lane that failed on a usage or rate limit is ABSENT: it reviewed nothing, so Gate 5's lane-substitution item applies to it
 - [ ] **No undispositioned failures**: every `FAILURE` state must be fixed, named in the setting, or passed by that exemption
@@ -111,7 +111,7 @@ Read all three comment surfaces, paginated, printing each item's author and the 
 
 - [ ] Every substantive comment from every reviewer (bot or human) has been:
   - Read and understood
-  - Classified per monitor.md 3.3 (VALID fix now / VALID defer / INCORRECT / UNCERTAIN)
+  - Classified per [monitor-loop-and-fixes.md](monitor-loop-and-fixes.md) §3.3 (VALID fix now / VALID defer / INCORRECT / UNCERTAIN)
   - Reacted to (thumbs up/down for bots, user approval for humans)
   - Replied to with evidence
 - [ ] No unprocessed comments exist

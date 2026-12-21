@@ -144,7 +144,7 @@ first failure, not by asking someone.
 
 This gate is orthogonal to, and does not replace, the existing closing-keyword / no-issue-marker
 check on the same body (`Closes #N` or `No related issue:`). That mechanism is unchanged by this
-convention and documented at its own site in `create.md` §2.4.0/§2.4.2.
+convention and documented at its own site in `create.md` §2.4.0 / `create-body-and-gate.md` §2.4.2.
 
 ## Deferred: richer per-section schema
 
@@ -162,4 +162,4 @@ deliberately deferred limitations, not oversights:
 
 UI evidence needs no conditional section: when a diff changes rendered output,
 `/source-control:pull-request create` drafts before/after media into the section that records
-verification (`create.md`, "Visual evidence").
+verification (`create-body-and-gate.md`, "Visual evidence").

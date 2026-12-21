@@ -53,7 +53,7 @@ the PR body or the rows lands in the comment, so step 5 scans it with the rest o
    `<owner>/<repo>`. Read the PR's number, URL, head commit, base branch and body
    (`gh pr view <pr> -R <owner>/<repo> --json number,url,headRefOid,baseRefName,body`). The acceptance
    criteria are the list items under the body's `## Acceptance criteria` heading, the section
-   [create.md](create.md) §2.4.1 writes; a body with no such heading, or none under it, has none.
+   [create-body-and-gate.md](create-body-and-gate.md) §2.4.1 writes; a body with no such heading, or none under it, has none.
    Read the layout settings at the base, the repository's default branch from
    `gh repo view <owner>/<repo> --json defaultBranchRef --jq .defaultBranchRef.name`:
 

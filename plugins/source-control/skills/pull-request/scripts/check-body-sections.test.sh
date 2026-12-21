@@ -4,7 +4,7 @@ export LC_ALL=C
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILL_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-CREATE_MD="$SKILL_DIR/reference/create.md"
+CREATE_MD="$SKILL_DIR/reference/create-body-and-gate.md"
 
 PASS=0
 FAIL=0
