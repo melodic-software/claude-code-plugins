@@ -3,6 +3,14 @@
 All notable changes to the `miro` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.6.79] - 2026-12-21
+
+### Changed
+
+- **bump the npm-platform group across 1 directory with 2 updates** (#22690).
+  - `@modelcontextprotocol/sdk` 1.32.2→1.32.3
+  - `typescript` 7.0.2→7.1.2
+
 ## [0.6.78] - 2026-12-21
 
 ### Changed
