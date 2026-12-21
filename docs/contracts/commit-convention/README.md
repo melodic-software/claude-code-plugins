@@ -62,7 +62,7 @@ to change: repo-relative, or absolute for a main checkout's personal file read f
       a `.git`; never for a bare repository. `pr_title_pattern` never reads it, a
       deferral included. `--layer` names it when it supplied the pattern. Drafting reads the same
       file as its personal override, where it wins over the team value per key
-      ([config-resolution.md](../../../plugins/source-control/reference/config-resolution.md#drafting-vs-enforcement)),
+      ([config-resolution-policy.md](../../../plugins/source-control/reference/config-resolution-policy.md#drafting-vs-enforcement)),
       so `/source-control:commit` drafts to its pattern even where enforcement checks a team
       `subject_pattern` instead.
 

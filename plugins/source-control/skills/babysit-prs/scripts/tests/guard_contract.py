@@ -1798,23 +1798,50 @@ ENTRY_POINTS: tuple[EntryPoint, ...] = (
 
 DOC_COMMAND_SOURCES: tuple[DocCommandSource, ...] = (
     DocCommandSource(
+        id="safety-wrappers.wrapper-commands",
+        claim=(
+            "reference/safety-wrappers.md specifies the canonical scripts/-path wrapper "
+            "invocation forms for the merge and resolve-thread wrappers. Every wrapper "
+            "path in it resolves, and every flag it names is one the backing CLI's "
+            "parser accepts."
+        ),
+        doc="skills/babysit-prs/reference/safety-wrappers.md",
+    ),
+    DocCommandSource(
+        id="safety-merge-lanes.autopilot-merge-command",
+        claim=(
+            "reference/safety-merge-lanes.md specifies the enabled-path autopilot merge "
+            "tier scripts/-path wrapper command. Every wrapper path in it resolves, and "
+            "every flag it names is one the backing CLI's parser accepts."
+        ),
+        doc="skills/babysit-prs/reference/safety-merge-lanes.md",
+    ),
+    DocCommandSource(
         id="safety.pinned-command-degradation",
         claim=(
-            "reference/safety.md hard-codes fully-argument-pinned scripts/-path wrapper "
-            "command lines for the operator to run when the runtime denies a mutation the "
-            "gate already proved ready. Every wrapper path in it resolves, and every flag "
-            "it names is one the backing CLI's parser accepts."
+            "reference/safety-unattended.md hard-codes fully-argument-pinned scripts/-path "
+            "wrapper command lines for the operator to run when the runtime denies a "
+            "mutation the gate already proved ready. Every wrapper path in it resolves, "
+            "and every flag it names is one the backing CLI's parser accepts."
         ),
-        doc="skills/babysit-prs/reference/safety.md",
+        doc="skills/babysit-prs/reference/safety-unattended.md",
+    ),
+    DocCommandSource(
+        id="orchestration.direct-gate-command",
+        claim=(
+            "reference/orchestration.md spells out the read-only scripts/-path merge "
+            "wrapper command for the direct merge-gate path."
+        ),
+        doc="skills/babysit-prs/reference/orchestration.md",
     ),
     DocCommandSource(
         id="orchestration.worker-dispatch-commands",
         claim=(
-            "reference/orchestration.md spells out the same scripts/-path wrapper commands "
-            "for the dispatched-worker and thread-resolve paths. It is a second copy of "
-            "the same argument shapes and drifts independently of safety.md."
+            "reference/orchestration-workers.md spells out the same scripts/-path wrapper "
+            "commands for the dispatched-worker and thread-resolve paths. It is a second "
+            "copy of the same argument shapes and drifts independently of safety-wrappers.md."
         ),
-        doc="skills/babysit-prs/reference/orchestration.md",
+        doc="skills/babysit-prs/reference/orchestration-workers.md",
     ),
     DocCommandSource(
         id="independent-resolution.dispatch-commands",
