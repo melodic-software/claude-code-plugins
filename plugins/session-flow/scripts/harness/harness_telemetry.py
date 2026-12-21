@@ -49,14 +49,17 @@ def resolve_effort(
     *,
     scrub_env: bool = False,
 ) -> str:
-    """Resolve the recorded effort value for a run (`explicit`, inherited env, or `unset`)."""
+    """Resolve the recorded effort value for a run (`CLAUDE_CODE_EFFORT_LEVEL`,
+    explicit `--effort`, or `unset`), matching Claude Code precedence where the
+    environment variable overrides `--effort` when not scrubbed.
+    """
     validated = validate_effort(explicit)
-    if validated is not None:
-        return validated
     if not scrub_env and env is not None:
         inherited = (env.get(EFFORT_ENV_VAR) or "").strip()
         if inherited:
             return inherited
+    if validated is not None:
+        return validated
     return EFFORT_UNSET
 
 
@@ -108,6 +111,7 @@ def classify_hop_cap(result: Mapping[str, Any]) -> str:
     if subtype == "error_max_turns" or terminal_reason == "max_turns":
         return "capped:max_turns"
     if subtype == "error_max_budget_usd" or terminal_reason in (
+        "budget_exhausted",
         "max_budget_usd",
         "budget",
     ):

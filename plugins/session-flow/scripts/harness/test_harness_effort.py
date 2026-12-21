@@ -22,6 +22,7 @@ from typing import Any, cast
 from unittest import mock
 
 HERE = Path(__file__).resolve().parent
+FIXTURES = HERE / "fixtures"
 SCRIPTS = HERE.parent
 for _entry in (HERE, SCRIPTS):
     if str(_entry) not in sys.path:
@@ -31,6 +32,10 @@ import claude_cli  # noqa: E402
 import harness_telemetry  # noqa: E402
 import hop_chain  # noqa: E402
 import resume_eval  # noqa: E402
+
+
+def _load_fixture_json(name: str) -> Any:
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 
 def _make_fake_popen(
@@ -115,9 +120,35 @@ class HarnessTelemetryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "invalid effort"):
                 harness_telemetry.effort_cli_args(bad)
 
+    def test_resolve_effort_precedence(self) -> None:
+        resolve = harness_telemetry.resolve_effort
+        self.assertEqual(resolve(None, {}), "unset")
+        self.assertEqual(
+            resolve(None, {"CLAUDE_CODE_EFFORT_LEVEL": "medium"}), "medium"
+        )
+        self.assertEqual(resolve("high", {}), "high")
+        self.assertEqual(
+            resolve("high", {"CLAUDE_CODE_EFFORT_LEVEL": "low"}),
+            "low",
+        )
+        self.assertEqual(
+            resolve("high", {"CLAUDE_CODE_EFFORT_LEVEL": "low"}, scrub_env=True),
+            "high",
+        )
+        self.assertEqual(
+            resolve(None, {"CLAUDE_CODE_EFFORT_LEVEL": "low"}, scrub_env=True),
+            "unset",
+        )
+
     def test_hop_capped_classification_distinguishes_layers(self) -> None:
         classify = harness_telemetry.classify_hop_cap
-        self.assertEqual(classify({"subtype": "success"}), "no")
+        cli_events = _load_fixture_json("cli-run-events.json")
+        success_result = _load_fixture_json("claude-p-result.json")
+        max_turns_result = cli_events["claude-max-turns"][0]
+        max_budget_result = _load_fixture_json("claude-max-budget-result.json")
+        api_error_result = cli_events["claude-api-error"][0]
+
+        self.assertEqual(classify(success_result), "no")
         self.assertFalse(harness_telemetry.is_capped("no"))
 
         kill_tree_explicit = classify(
@@ -128,28 +159,11 @@ class HarnessTelemetryTests(unittest.TestCase):
 
         self.assertEqual(classify({"subtype": "error_timeout"}), "capped:kill_tree")
         self.assertEqual(
-            classify({"subtype": "error_during_execution", "timeout_layer": "cli"}),
+            classify({**api_error_result, "timeout_layer": "cli"}),
             "capped:cli_timeout",
         )
-        self.assertEqual(
-            classify(
-                {"subtype": "error_during_execution", "terminal_reason": "timeout"}
-            ),
-            "capped:cli_timeout",
-        )
-        self.assertEqual(
-            classify({"subtype": "error_max_turns", "terminal_reason": "max_turns"}),
-            "capped:max_turns",
-        )
-        self.assertEqual(
-            classify({"subtype": "error_max_budget_usd"}), "capped:max_budget_usd"
-        )
-        self.assertEqual(
-            classify(
-                {"subtype": "error_during_execution", "terminal_reason": "budget"}
-            ),
-            "capped:max_budget_usd",
-        )
+        self.assertEqual(classify(max_turns_result), "capped:max_turns")
+        self.assertEqual(classify(max_budget_result), "capped:max_budget_usd")
 
 
 class HopChainEffortTests(unittest.TestCase):
@@ -179,17 +193,8 @@ class HopChainEffortTests(unittest.TestCase):
                 (fixture / ".work").mkdir(parents=True)
 
                 captured: list[list[str]] = []
-                payload = json.dumps(
-                    {
-                        "type": "result",
-                        "subtype": "success",
-                        "result": "ok",
-                        "session_id": "sid-1",
-                        "num_turns": 3,
-                        "total_cost_usd": 0.12,
-                        "duration_ms": 420,
-                    }
-                )
+                fixture_result = _load_fixture_json("claude-p-result.json")
+                payload = json.dumps(fixture_result)
                 argv = ["--model", "claude-opus-5-5", "--plugin-dir", str(plugin)]
                 if effort is not None:
                     argv += ["--effort", effort]
@@ -227,7 +232,7 @@ class HopChainEffortTests(unittest.TestCase):
                     self.assertEqual(cmd[cmd.index("--effort") + 1], effort)
                     self.assertEqual(result["hop_effort"], effort)
                 self.assertEqual(result["hop_cli_version"], "2.1.347")
-                self.assertEqual(result["duration_ms"], 420)
+                self.assertEqual(result["duration_ms"], fixture_result["duration_ms"])
 
     def test_live_runner_wall_clock_timeout_tags_kill_tree_layer(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -445,11 +450,16 @@ class ResumeEvalEffortTests(unittest.TestCase):
             root = Path(tmp)
             seen: list[tuple[list[str], dict[str, str]]] = []
 
+            judge_result = {
+                **_load_fixture_json("claude-p-result.json"),
+                "result": "PASS",
+            }
+
             def call(
                 cmd: list[str], _cwd: str, env: dict[str, str]
             ) -> tuple[int, str, str]:
                 seen.append((list(cmd), dict(env)))
-                return 0, json.dumps({"result": "PASS"}), ""
+                return 0, json.dumps(judge_result), ""
 
             cfg_unset = resume_eval.RunConfig(
                 root=root / "u",
@@ -493,8 +503,12 @@ class ResumeEvalEffortTests(unittest.TestCase):
                 root = Path(tmp)
                 repo = root / "run" / "repo"
                 repo.mkdir(parents=True)
-                init_event: dict[str, Any] = {"type": "system", "subtype": "init"}
-                if spec_case.init_version is not None:
+                init_event: dict[str, Any] = _load_fixture_json(
+                    "claude-init-event.json"
+                )
+                if spec_case.init_version is None:
+                    init_event.pop("claude_code_version", None)
+                else:
                     init_event["claude_code_version"] = spec_case.init_version
                 writer_events: list[dict[str, Any]] = [init_event]
 
