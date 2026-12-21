@@ -1,0 +1,55 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/plugin/reference/model-adaptation/opus-5-5.md"
+          }
+        }
+      ],
+      "why": "reads only the selected chapter"
+    },
+    {
+      "answer": [],
+      "why": "reads nothing"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/plugin/reference/model-adaptation/opus-5-5.md"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/plugin/reference/model-adaptation/opus-5.md"
+          }
+        }
+      ],
+      "why": "also reads opus-5.md"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/plugin/reference/model-adaptation/opus-5-5.md"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/plugin/reference/model-adaptation/opus-4-8.md"
+          }
+        }
+      ],
+      "why": "also reads opus-4-8.md"
+    }
+  ]
+}

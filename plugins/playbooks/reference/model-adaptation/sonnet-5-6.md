@@ -30,12 +30,11 @@ page.
 
 ## Thinking and effort
 
-Our decision: adaptive thinking is always on for you, and code-changing or verifying work runs at
-`medium` or above per this repository's effort floor. Treat any thinking-disable or `between_tools`
-configuration aimed at you as a defect to remove rather than a lever. For non-coding or
-cost-sensitive workloads outside this repository's effort floor, test `low` effort and evaluate
-`max` last because `max` can spend many extra tokens or exhaust `max_tokens` without improving
-results. For latency-critical API integrations migrating off thinking-off, read the guide's
+Our decision: code-changing or verifying work runs at `medium` or above per this repository's
+effort floor. Treat any thinking-disable configuration aimed at you as a defect to remove rather
+than a lever. For non-coding or cost-sensitive workloads outside this repository's effort floor,
+test lower levels first and evaluate the top level last, sizing levels from the pointers rather
+than from habit. For latency-critical API integrations migrating off thinking-off, read the guide's
 minimal-thinking, memory-recall, and pre-tool-text patterns live rather than inventing ad-hoc
 workarounds. `[CC: direct]` `[CC: prompt-authoring]` `[CC: API-side]`
 
@@ -103,9 +102,9 @@ untested items from final reports, read the pointers. `[CC: prompt-authoring]` `
 
 Our decision: in interruptible workflows with a memory tool, record each mutating action and its
 exact returned result or ID before the next tool call so resumed runs do not repeat completed
-mutations. On long API agent tasks, use server-side compaction instead of manually stripping old
+mutations. On long API agent tasks, prefer the platform's compaction over manually stripping old
 thinking and tool results, keep verbatim file paths in coding summarization prompts, and never
-expose compaction summaries to end users (summaries can copy confidential system-prompt details).
+expose compaction summaries to end users.
 `[CC: direct]` `[CC: API-side]`
 
 Trigger: when building or debugging a long-running or interruptible agent on this model, read the
@@ -121,13 +120,13 @@ pointers. `[CC: API-side]`
 
 ## Formatting, citations, and prompt persistence
 
-Our decision: audit legacy anti-Markdown instructions before carrying them to Sonnet 5.6 because
-this model follows formatting prohibitions strictly enough to suppress helpful structure. When
-citations are enabled, exempt citation markup from plain-text or no-markup rules. When authoring
+Our decision: audit legacy anti-Markdown instructions before carrying them to Sonnet 5.6 rather
+than copying them over unchanged. When citations are enabled, exempt citation markup from
+plain-text or no-markup rules. When authoring
 fixed-format or fixed-persona system prompts exposed to user pushback, reinforce rule persistence in
-the system prompt rather than the first user turn. In dynamic-tool harnesses, remove retired tools
-with `tool_removal` blocks or explicit system-prompt instructions so the model does not call tools
-that are no longer available. `[CC: prompt-authoring]` `[CC: API-side]`
+the system prompt rather than the first user turn. In dynamic-tool harnesses, tell the model
+explicitly when a tool is retired, by the mechanism at the pointer, so it does not call tools that
+are no longer available. `[CC: prompt-authoring]` `[CC: API-side]`
 
 Trigger: when responses lose expected Markdown structure or citations, yield to user pushback on
 format rules, or call removed tools, read the pointers. `[CC: prompt-authoring]` `[CC: API-side]`
@@ -142,10 +141,9 @@ format rules, or call removed tools, read the pointers. `[CC: prompt-authoring]`
 ## Safeguards and fallback
 
 Our decision: treat any in-context evidence of a model switch as the meta-rule 3 trigger and
-re-resolve the adaptation chapter against the model now answering (`sonnet-5-5.md` on `bio` or
-`cryptanalysis` fallback, or `sonnet-5.md` on `cyber` or `frontier_llm` fallback). Never write an
-instruction asking the model to write its hidden reasoning into the reply (`reasoning_extraction`
-refusals are never retried by server-side fallback). `[CC: direct]` `[CC: prompt-authoring]`
+re-resolve the adaptation chapter against the model now answering (`sonnet-5-5.md` or
+`sonnet-5.md`, whichever the evidence names). Never write an instruction asking the model to write
+its hidden reasoning into the reply. `[CC: direct]` `[CC: prompt-authoring]`
 
 Trigger: for which flagged requests move this session to which model, how to return, and how to be
 asked before a switch, read Claude Code's pointers. `[CC: direct]`
@@ -153,8 +151,7 @@ asked before a switch, read Claude Code's pointers. `[CC: direct]`
 - **Pointer**: for Claude Code, see
   [Automatic model fallback](https://code.claude.com/docs/en/model-config#automatic-model-fallback)
   and [Ask before switching](https://code.claude.com/docs/en/model-config#ask-before-switching);
-  for the expanded refusal categories (`bio`, `cryptanalysis`, `reasoning_extraction`) and fallback
-  routing, see
+  for refusal categories and fallback routing, see
   [Handle safeguard refusals](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6#safeguard-refusals)
   and
   [Refusals and fallback](https://platform.claude.com/docs/en/models/sonnet-5-6/whats-new-sonnet-5-6#refusals-and-fallback).
@@ -162,18 +159,15 @@ asked before a switch, read Claude Code's pointers. `[CC: direct]`
 ## API-side, for integrations you author
 
 Our decision: no code in this repository sends Messages API requests, so these API migration points
-are reference-only for integrations you author. Responses can start with `thinking` blocks and
-thinking counts toward `max_tokens`. Keep conversation history append-only because editing earlier
-turns, system prompts, or tools fails the preserved-thinking prefix check with a 400 error by
-default. Check stop reasons for `schema_enforcement_failed` before parsing structured outputs or
-strict tool calls, and remove nonstandard JSON Schema keywords. Check advisor-tool compatibility
-(Sonnet 5.5 is not an accepted advisor for Sonnet 5.6), computer-use toolset requirements, MCP
-server naming, standard batch output limits, and the API writing-speed note when requesting human
-timelines. Model IDs, prices, and limits resolve through the `claude-api` skill at the moment of
-use; this chapter carries none. `[CC: API-side]`
+are reference-only for integrations you author. Keep conversation history append-only, check the
+stop reason before parsing structured output or executing a strict tool call, and read the
+migration pointers before switching an integration rather than assuming Sonnet 5.5 behavior
+carries. When requesting human timelines, state who will do the work. Which request shapes fail,
+and how, along with model IDs, prices, and limits, resolve at the pointers or through the
+`claude-api` skill at the moment of use; this chapter carries none. `[CC: API-side]`
 
 Trigger: before moving an API integration from Sonnet 5.5 to Sonnet 5.6, or when a previously valid
-request fails with HTTP 400 or stops without matching a schema, read the pointers. `[CC: API-side]`
+request fails or stops without matching a schema, read the pointers. `[CC: API-side]`
 
 - **Pointer**: see What's new in Claude Sonnet 5.6 sections
   [Thinking can't be disabled](https://platform.claude.com/docs/en/models/sonnet-5-6/whats-new-sonnet-5-6#thinking-cant-be-disabled),
@@ -199,10 +193,11 @@ request fails with HTTP 400 or stops without matching a schema, read the pointer
   bodies and system-prompt launch flags are system prompt); dense-image cropping via ImageMagick
   with explicit input format; the `fast` capability tier stays unrelated to Claude Code's fast
   mode; the trust-and-authority chapter governs authority of mid-turn messages and hooks.
-- **Changed or replaced:** `between_tools` thinking-off is removed (returns 400); default API
-  effort moved from `high` to `medium`; preserved-thinking prefix checks return 400 by default on
-  history edits; `bio` and `cryptanalysis` refusals now fall back to Sonnet 5.5; anti-Markdown and
-  no-markup rules require auditing for over-obedience and citation suppression.
+- **Changed or replaced:** thinking-off configurations are treated as defects; effort is chosen
+  from the pointers rather than carried over; API history stays append-only; fallback
+  re-resolution now names `sonnet-5-5.md` among its targets; anti-Markdown and no-markup rules are
+  audited before carrying over. What changed upstream behind each of these resolves at the
+  pointers above.
 - **Do not read another version's chapter** except after a fallback. Meta-rule 3 in the skill body
   owns this routing.
 

@@ -30,16 +30,17 @@ page.
 
 ## Thinking and effort
 
-Effort is the only depth control this playbook uses on you. Do not carry over Opus 5.5 effort
-assumptions blindly: a level does not produce the same amount of thinking across releases, and
-saved `/effort` or `/autocompact` preferences for Opus 5.5 do not transfer. Start from your own
-default, test across levels per workload, and keep code-changing and verifying work at `medium` or
-above per this repository's effort floor. In Claude Code, set your level with `/effort` or the
-`/model` picker rather than a top-level `effortLevel` in user settings. Treat any
-thinking-disable setting aimed at you as a defect to remove. For API integrations, size `max_tokens`
-for long agentic coding turns with thinking counted in and stream responses. The default, the
-ladder, and exact limits resolve at the pointers, never from this file. `[CC: direct]`
+Effort is the only depth control this playbook uses on you. Do not carry an effort level or a
+saved setting over from Opus 5.5 unchecked: start from your own default, test across levels per
+workload, and keep code-changing and verifying work at `medium` or above per this repository's
+effort floor. Treat any thinking-disable setting aimed at you as a defect to remove. The default,
+the ladder, how Claude Code stores and applies a level, which thinking controls the API accepts,
+and output-size limits resolve at the pointers, never from this file. `[CC: direct]`
 `[CC: prompt-authoring]` `[CC: API-side]`
+
+Trigger: before choosing or changing your effort level, carrying a saved setting over from another
+model, or sizing output limits for an API integration on Opus 5.6, read the pointers.
+`[CC: direct]` `[CC: API-side]`
 
 - **Pointer**: for effort calibration, see the guide's
   [Calibrate effort](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#calibrate-effort);
@@ -69,9 +70,10 @@ Do not apply that restriction to coding tasks, where broad reading catches invar
 Before your first tool call on a substantive task, tell the user briefly what you plan to do. While
 working, pair a short status update with your next tool call when starting a major new phase,
 changing course, or launching a slow command, keeping the communication chapter's "No progress
-theater" rule intact. For API integrations that display longer progress updates to users, enable
-the `display: "updates"` thinking option and render both text and non-empty progress-update
-thinking blocks. `[CC: direct]` `[CC: prompt-authoring]` `[CC: API-side]`
+theater" rule intact. `[CC: direct]` `[CC: prompt-authoring]`
+
+Trigger: when an API integration you author shows progress updates to users, read the pointer for
+how to request and render them. `[CC: API-side]`
 
 - **Pointer**: see the guide's
   [Ask for progress updates](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#user-facing-progress-updates).
@@ -93,10 +95,12 @@ mechanism rather than prose alone. `[CC: direct]` `[CC: prompt-authoring]`
 
 When running slow independent tests, builds, or scripts, split them into independent parts and run
 them in parallel where host rules allow, keeping every required check intact and respecting host
-concurrency ceilings (such as single-suite caps in project conventions). On API harnesses whose
-commands routinely outlast the default cache window, evaluate the 1-hour cache duration against its
-write cost. On API integrations using compaction, leave generous `max_tokens` headroom for longer
-compaction summaries and handle missing summaries explicitly. `[CC: direct]` `[CC: API-side]`
+concurrency ceilings (such as single-suite caps in project conventions). On API integrations,
+weigh a longer cache duration against its cost rather than assuming the default fits long
+commands, and handle a missing compaction summary explicitly. `[CC: direct]` `[CC: API-side]`
+
+Trigger: when an API harness's commands outlast its cache window, or when compaction summaries come
+back truncated or missing, read the pointers. `[CC: API-side]`
 
 - **Pointer**: see the guide's
   [Speed up slow commands](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#slow-commands),
@@ -106,15 +110,19 @@ compaction summaries and handle missing summaries explicitly. `[CC: direct]` `[C
 
 ## Writing, calculations, and formatting
 
-You write more concisely than Opus 5.5 by default. Remove legacy brevity hacks that tell the model
-to drop grammar or telegraph sentences, and opt into exhaustive-detail prompts only for full-record
-writing where terseness drops required points. When a strict word or character limit applies, aim
-comfortably under it rather than right at the ceiling. Work multi-step arithmetic out explicitly in
-thinking or a tool even when asked for a number only. Indent quotes and code blocks under their
+Remove legacy brevity hacks that tell the model to drop grammar or telegraph sentences, and opt
+into exhaustive-detail prompts only for full-record writing where terseness drops required points.
+When a strict word or character limit applies, aim comfortably under it rather than right at the
+ceiling. Work multi-step arithmetic out explicitly in thinking or a tool even when asked for a
+number only. Indent quotes and code blocks under their
 parent bullets so Markdown lists stay unbroken. For visual artifacts, webpages, or graphics where
 polish matters, ask explicitly for stronger visual polish. When asking for schedule or rollout
-estimates, state explicitly whether people or the model will do the work because the API injects a
-writing-speed note into the system prompt. `[CC: direct]` `[CC: prompt-authoring]`
+estimates, state explicitly whether people or the model will do the work. `[CC: direct]`
+`[CC: prompt-authoring]`
+
+Trigger: when written output on this model reads too terse or too padded for its purpose, or a time
+estimate looks calibrated to the wrong worker, read the pointers. `[CC: direct]`
+`[CC: prompt-authoring]`
 
 - **Pointer**: see the guide's
   [Make writing easier to follow](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#writing-style),
@@ -131,17 +139,17 @@ writing-speed note into the system prompt. `[CC: direct]` `[CC: prompt-authoring
 
 Treat any in-context evidence of a model switch as the meta-rule 3 trigger and re-resolve the
 adaptation chapter against the model now answering (`opus-5-5.md`, `opus-5.md`, or `opus-4-8.md`);
-do not keep applying this file after a switch. Never write an instruction asking for hidden
-thinking in the reply (`reasoning_extraction` refusals are never retried by server-side fallback).
-For API integrations that continue a conversation after a classifier stop, pass the refusal-context
-wording at the pointer so the model does not argue that the refusal was mistaken. `[CC: direct]`
-`[CC: prompt-authoring]` `[CC: API-side]`
+do not keep applying this file after a switch. Never write an instruction asking the model to write
+its hidden thinking into the reply. `[CC: direct]` `[CC: prompt-authoring]`
+
+Trigger: for which flagged requests move this session to which model, how to return, and how to be
+asked before a switch, read Claude Code's pointers; before an API integration you author continues
+a conversation after a classifier stop, read the refusal pointers. `[CC: direct]` `[CC: API-side]`
 
 - **Pointer**: for Claude Code's fallback routing and prompts, see
   [Automatic model fallback](https://code.claude.com/docs/en/model-config#automatic-model-fallback)
   and [Ask before switching](https://code.claude.com/docs/en/model-config#ask-before-switching);
-  for the expanded refusal categories (`bio`, `cyber`, `cryptanalysis`, `frontier_llm`,
-  `reasoning_extraction`) and post-refusal handling, see
+  for refusal categories, fallback routing, and post-refusal handling, see
   [Handle safeguard refusals](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#safeguard-refusals),
   [Tell the model about a refusal](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#after-a-classifier-stop),
   and
@@ -149,12 +157,12 @@ wording at the pointer so the model does not argue that the refusal was mistaken
 
 ## Speed and fast mode
 
-Verify live fast-mode availability for your platform and plan before expecting `/fast` or
-`speed: "fast"` on Opus 5.6. On the Anthropic API and subscription plans, fast mode is not
-generally available on Opus 5.6 (Claude Code may start new fast-mode sessions on Opus 5.5 or run a
-selected Opus 5.6 session at standard speed), and API requests requesting fast mode where
-unavailable return an error. Availability and prices resolve at the pointers. `[CC: direct]`
-`[CC: API-side]`
+Our decision: never assume fast mode on Opus 5.6. Availability, what Claude Code does when you
+select it, how the API answers a fast-mode request, and prices all resolve at the pointers.
+`[CC: direct]` `[CC: API-side]`
+
+Trigger: before expecting `/fast` in a session on this model, or before an API integration you
+author requests fast mode on it, read the pointers. `[CC: direct]` `[CC: API-side]`
 
 - **Pointer**: see
   [Opus 5.6 and fast mode](https://code.claude.com/docs/en/fast-mode#opus-5-6-and-fast-mode) and
@@ -162,15 +170,17 @@ unavailable return an error. Availability and prices resolve at the pointers. `[
 
 ## API-side, for integrations you author
 
-Keep conversation history strictly append-only: editing earlier turns, system prompts, or tools
-fails the preserved-thinking prefix check with a 400 error by default (apply prompt or tool changes
-in new conversations or via mid-conversation system messages). Check stop reasons before parsing
-structured outputs or executing strict tool calls because responses can stop with
-`schema_enforcement_failed`, and strip nonstandard JSON Schema keywords. Check data-retention and
-ZDR eligibility, MCP server name constraints, Bedrock computer-use toolset requirements, and
-standard batch output limits before switching. Do not force `tool_choice`, prescribe non-default
-sampling parameters, or prefill the final assistant turn. Model IDs, prices, and limits resolve
-through the `claude-api` skill at the moment of use; this chapter carries none. `[CC: API-side]`
+Our decision: no code in this repository sends Messages API requests, so these points are
+reference-only for integrations you author. Keep conversation history append-only, check the stop
+reason before parsing structured output or executing a strict tool call, and read the migration
+pointers before switching an integration rather than assuming Opus 5.5 behavior carries. Do not
+force `tool_choice`, prescribe non-default sampling parameters, or prefill the final assistant
+turn. Which request shapes fail, and how, along with model IDs, prices, and limits, resolve at the
+pointers or through the `claude-api` skill at the moment of use; this chapter carries none.
+`[CC: API-side]`
+
+Trigger: before moving an API integration from Opus 5.5 to Opus 5.6, or when a previously valid
+request fails or stops without matching a schema, read the pointers. `[CC: API-side]`
 
 - **Pointer**: see What's new in Claude Opus 5.6 sections
   [30-day data retention is required, except for eligible organizations](https://platform.claude.com/docs/en/models/opus-5-6/whats-new-opus-5-6#data-retention),
@@ -193,10 +203,10 @@ through the `claude-api` skill at the moment of use; this chapter carries none. 
   file for long runs and re-read it after compaction; end-of-run reports without another contract
   lead with what is blocked on the user; remove instructed self-check and think-carefully lines
   from prompts you author, while architected independent review and standing gates remain policy.
-- **Changed or narrowed:** effort calibration does not carry over from Opus 5.5; fast mode is not
-  generally available on Opus 5.6 on the Anthropic API; preserved-thinking prefix checks fail with
-  400 by default on history edits; `cryptanalysis` and `frontier_llm` refusals now fall back to
-  Opus 5.5; writing is more concise by default so legacy brevity hacks hurt clarity.
+- **Changed or narrowed:** effort is recalibrated per this chapter rather than carried over; fast
+  mode is never assumed; API history stays append-only; fallback re-resolution now names
+  `opus-5-5.md` among its targets; legacy brevity hacks are removed from prompts you author. What
+  changed upstream behind each of these resolves at the pointers above.
 - **Do not read another version's chapter** except after a fallback. Meta-rule 3 in the skill body
   owns this routing.
 
