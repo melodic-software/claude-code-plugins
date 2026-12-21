@@ -135,7 +135,7 @@ resolved_effort() {
   elif [[ -n "$EFFORT" ]]; then
     printf '%s' "$EFFORT"
   else
-    printf '%s' "$DEFAULT_EFFORT"
+    printf 'unset'
   fi
 }
 

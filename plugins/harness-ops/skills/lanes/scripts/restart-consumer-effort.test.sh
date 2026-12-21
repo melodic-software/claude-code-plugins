@@ -128,8 +128,8 @@ RC=$?
 assert_eq "default print-schedule exits 0" "0" "$RC"
 assert_eq "default print-schedule emits --effort low on all 4 headless claude -p forms" "4" \
   "$(grep -c -- '--permission-mode auto --permission-prompts none --effort low --output-format text' <<<"$OUT")"
-assert_not_contains "default print-schedule omits redundant --effort inside the skill prompt" \
-  "$OUT" "consume-restarts run --effort"
+assert_eq "default print-schedule passes --effort low in all 4 headless skill prompts" "4" \
+  "$(grep -c -- 'consume-restarts run --effort low' <<<"$OUT")"
 assert_not_contains "default print-schedule does not emit --model" "$OUT" "--model"
 assert_contains "default print-schedule records model=default effort=low cli_version" \
   "$OUT" "resolved: model=default effort=low cli_version=$EXPECTED_CLI_VERSION"
@@ -151,8 +151,8 @@ OUT="$(CLAUDE_STUB_VERSION_FILE="$CLAUDE_VERSION_FIXTURE" bash "$SCRIPT" check -
 RC=$?
 assert_eq "default check tick exits 0" "0" "$RC"
 assert_contains "default check tick parses producer telemetry restart_request" "$OUT" "| work | would-restart | cycle-budget @ 2026-07-23T15:05:00Z |"
-assert_contains "default check tick logs model=default effort=low cli_version" \
-  "$OUT" "(model=default effort=low cli_version=$EXPECTED_CLI_VERSION)"
+assert_contains "bare check tick without --effort logs effort=unset" \
+  "$OUT" "(model=default effort=unset cli_version=$EXPECTED_CLI_VERSION)"
 
 OUT="$(CLAUDE_STUB_VERSION_FILE="$CLAUDE_VERSION_FIXTURE" CLAUDE_CODE_EFFORT_LEVEL=high bash "$SCRIPT" check --config "$CONFIG" --repo "$REPO" \
   --data-dir "$DATA" --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry \
@@ -204,17 +204,29 @@ TICK="$(sed -n 's/^wrote //p' <<<"$OUT")"
 assert_not_contains "default tick script omits --model" "$(cat "$TICK")" "--model"
 assert_not_contains "default tick script omits redundant --effort" "$(cat "$TICK")" "--effort"
 
-DATA_DEFAULT_RUN="$TMP/data-default-run"
-CONSUMER_DEFAULT_BODY="$TMP/consumer-default-telemetry.md"
-OUT="$(CLAUDE_STUB_VERSION_FILE="$CLAUDE_VERSION_FIXTURE" GH_CAPTURED_BODY="$CONSUMER_DEFAULT_BODY" bash "$SCRIPT" run --config "$CONFIG" --repo "$REPO" \
-  --data-dir "$DATA_DEFAULT_RUN" --target-repo "owner/name" --launcher "$LAUNCHER" --telemetry-issue 77 \
+DATA_BARE_RUN="$TMP/data-bare-run"
+CONSUMER_BARE_BODY="$TMP/consumer-bare-telemetry.md"
+OUT="$(CLAUDE_STUB_VERSION_FILE="$CLAUDE_VERSION_FIXTURE" GH_CAPTURED_BODY="$CONSUMER_BARE_BODY" bash "$SCRIPT" run --config "$CONFIG" --repo "$REPO" \
+  --data-dir "$DATA_BARE_RUN" --target-repo "owner/name" --launcher "$LAUNCHER" --telemetry-issue 77 \
   --now 1800000000 --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" 2>&1)"
-assert_contains "default run tick summary logs effort=low" \
+assert_contains "bare/tick-script run without --effort logs effort=unset" \
+  "$OUT" "(model=default effort=unset cli_version=$EXPECTED_CLI_VERSION)"
+BARE_LEDGER="$(find "$DATA_BARE_RUN" -name 'restart-consumer.jsonl' 2>/dev/null | head -n1)"
+assert_eq "bare/tick-script ledger row records effort=unset" "default|unset|$EXPECTED_CLI_VERSION" \
+  "$(jq -r '[.model, .effort, .cli_version] | join("|")' "$BARE_LEDGER" 2>/dev/null)"
+assert_contains "bare/tick-script telemetry upsert records effort: unset" "$(cat "$CONSUMER_BARE_BODY")" "effort: unset"
+
+DATA_LOW_RUN="$TMP/data-low-run"
+CONSUMER_LOW_BODY="$TMP/consumer-low-telemetry.md"
+OUT="$(CLAUDE_STUB_VERSION_FILE="$CLAUDE_VERSION_FIXTURE" GH_CAPTURED_BODY="$CONSUMER_LOW_BODY" bash "$SCRIPT" run --config "$CONFIG" --repo "$REPO" \
+  --data-dir "$DATA_LOW_RUN" --target-repo "owner/name" --launcher "$LAUNCHER" --telemetry-issue 77 \
+  --now 1800000000 --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" --effort low 2>&1)"
+assert_contains "headless run --effort low logs effort=low" \
   "$OUT" "(model=default effort=low cli_version=$EXPECTED_CLI_VERSION)"
-DEFAULT_LEDGER="$(find "$DATA_DEFAULT_RUN" -name 'restart-consumer.jsonl' 2>/dev/null | head -n1)"
-assert_eq "default ledger row records effort=low" "default|low|$EXPECTED_CLI_VERSION" \
-  "$(jq -r '[.model, .effort, .cli_version] | join("|")' "$DEFAULT_LEDGER" 2>/dev/null)"
-assert_contains "default telemetry upsert records effort: low" "$(cat "$CONSUMER_DEFAULT_BODY")" "effort: low"
+LOW_LEDGER="$(find "$DATA_LOW_RUN" -name 'restart-consumer.jsonl' 2>/dev/null | head -n1)"
+assert_eq "headless run --effort low ledger row records effort=low" "default|low|$EXPECTED_CLI_VERSION" \
+  "$(jq -r '[.model, .effort, .cli_version] | join("|")' "$LOW_LEDGER" 2>/dev/null)"
+assert_contains "headless run --effort low telemetry upsert records effort: low" "$(cat "$CONSUMER_LOW_BODY")" "effort: low"
 
 DATA_RUN="$TMP/data-run"
 CONSUMER_BODY="$TMP/consumer-telemetry.md"
