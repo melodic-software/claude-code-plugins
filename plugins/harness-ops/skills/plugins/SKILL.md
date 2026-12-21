@@ -316,7 +316,7 @@ the Bash tool's environment.
 | [context/sync-install-and-report.md](context/sync-install-and-report.md) | Steps 4–6 (install/enable, cache check, report). |
 | [context/sync-install-enable.md](context/sync-install-enable.md) | A digest block has a non-empty `install_gap` or `enable_gap`, or `install_enable_deferred: true`. |
 | [context/converge.md](context/converge.md) | Running `converge`. |
-| [context/stale-records-cache-content.md](context/stale-records-cache-content.md) | The digest's `stale_project_records.total` or `cache_content.stale_content` is above 0, or the user asks why either section reads as it does. |
+| [context/stale-records-cache-content.md](context/stale-records-cache-content.md) | `stale_project_records.total` or `cache_content` (`stale_content`/`not_checked`) is > 0, or why installs are not compared. |
 | [context/script-contracts.md](context/script-contracts.md) | A step misbehaves, `converge` needs an id list, or a caller other than `sync-run.sh` is about to invoke a script. |
 | [context/scope-semantics.md](context/scope-semantics.md) | A scope, version, or reload claim needs its verified source before you act on it; also the `userConfig` unset-key probe record. |
 | [context/refresh.md](context/refresh.md) | The user asks about refresh or clean, or about `reset-refresh.sh`'s output. |

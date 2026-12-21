@@ -11,9 +11,11 @@
 - [Projecting a step's id list: the shape every mutating step uses](#projecting-a-steps-id-list-the-shape-every-mutating-step-uses)
 
 Companion spokes for the per-step rules: [sync-update-sweep.md](sync-update-sweep.md) (Steps 1–3:
-marketplace refresh, in-repo update, other-paths update, user-scope sweep) and
+marketplace refresh, in-repo update, other-paths update, user-scope sweep),
 [sync-install-and-report.md](sync-install-and-report.md) (Steps 4–6: install/enable gate, cache
-content check, report).
+content check, report), and
+[stale-records-cache-content.md](stale-records-cache-content.md) (why absent-path records are
+kept separate and why non-HEAD installs are skipped as `not_checked` on the shallow clone).
 
 `sync` is the default action: bring the effective fleet current where you stand. Every step below
 mutates only within [SKILL.md § Scope](../SKILL.md#scope): never edit `installed_plugins.json`,
