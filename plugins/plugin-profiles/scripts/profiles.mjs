@@ -334,7 +334,7 @@ function prepare(opts, where, catalog, records) {
   const pending = {};
   if (opts.deferOff) {
     for (const id of new Set([...Object.keys(now), ...Object.keys(final.enabledPlugins)])) {
-      if (effective(loaded, id) === true && final.enabledPlugins[id] !== true) {
+      if (Object.is(effective(loaded, id), true) && !Object.is(final.enabledPlugins[id], true)) {
         pending[id] = final.enabledPlugins[id] ?? ABSENT;
         if (id in now) final.enabledPlugins[id] = now[id];
         else delete final.enabledPlugins[id];
@@ -559,7 +559,7 @@ async function apply(opts, where, env, io) {
       throw second;
     }
   }
-  if (claimed === false) {
+  if (Object.is(claimed, false)) {
     io.out(finishing.gone);
     return 0;
   }

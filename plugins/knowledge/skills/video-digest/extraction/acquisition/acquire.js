@@ -50,12 +50,12 @@ import { formatYtDlpFailureMessage } from "./yt-dlp-ejs.js";
  */
 export function adapterSourceDeclarations(adapter) {
   return {
-    writeComments: adapter.capabilities.comments === true,
+    writeComments: Boolean(adapter.capabilities.comments),
     extractorArgs: adapter.extractorArgs,
     allowedExtractors: adapter.allowedExtractors,
-    ignoreNoFormatsError: adapter.capabilities.mediaOptional === true,
+    ignoreNoFormatsError: Boolean(adapter.capabilities.mediaOptional),
     errorPatterns: adapter.errorPatterns,
-    allowBrowserCookieProfileFallback: adapter.capabilities.browserCookieFallback === true,
+    allowBrowserCookieProfileFallback: Boolean(adapter.capabilities.browserCookieFallback),
     captionClass: adapter.captionClass,
   };
 }

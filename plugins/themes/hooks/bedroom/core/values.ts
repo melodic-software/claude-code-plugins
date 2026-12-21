@@ -249,11 +249,11 @@ export async function ask($: EngineInterface, why: string): Promise<void> {
  */
 export function rebuild(fields: Fields, now: number, options: { hurry?: boolean; stalled?: boolean } = {}): { world?: number; screen?: number } {
   queueScreen({ field: 'hall', value: fields.hall })
-  let hurries = options.stalled === true
+  let hurries = Boolean(options.stalled)
   const code = encodeWorld(fields)
   if (code !== (worldWaiting ?? worldSent)) {
     const jumps = fields.sun !== sunSent && fields.sun !== (sunSent + 1) % WORLD.sun
-    hurries ||= options.hurry === true || jumps
+    hurries ||= Boolean(options.hurry) || jumps
     sunSent = fields.sun
   }
   if (hurries && !screenQueue.some(change => change.field === 'hurry') && now - hurryAt >= HURRY_GAP_MS) queueScreen({ field: 'hurry' })

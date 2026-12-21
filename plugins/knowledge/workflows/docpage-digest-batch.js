@@ -245,7 +245,7 @@ const parseSetup = plan => v => {
 }
 
 function parseDigest(v) {
-  if (!isObj(v) || own(v, 'written') !== true) return null
+  if (!isObj(v) || !Object.is(own(v, 'written'), true)) return null
   const model = own(v, 'model')
   return record({ model: line(model, 64, MODEL_NAME) ? model : 'unreported' })
 }
@@ -278,7 +278,7 @@ function parseVerdict(v) {
 }
 
 function parseClose(v) {
-  if (!isObj(v) || own(v, 'checklist') !== true || own(v, 'handoff') !== true) return null
+  if (!isObj(v) || !Object.is(own(v, 'checklist'), true) || !Object.is(own(v, 'handoff'), true)) return null
   return record({ closed: true })
 }
 
@@ -387,7 +387,7 @@ function scanReply(raw, saw) {
       if (under === 'verdict' && /^\W*fail/i.test(v)) saw.fail = true
       if ((key === 'severity' || under === 'findings') && /^\W*high\b/i.test(v)) saw.high = true
       if (under === 'gates' && gateResultKey(key) && /\b(false|fail|failed)\b/i.test(v)) saw.gateFalse = true
-    } else if (v === false || v === 0) {
+    } else if (Object.is(v, false) || v === 0) {
       if (under === 'gates' && (v === 0 ? /pass|ok/.test(key) : gateResultKey(key))) saw.gateFalse = true
     } else if (typeof v === 'number') {
       if (/^highs?$/.test(key) && v > 0) saw.high = true

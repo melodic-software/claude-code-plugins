@@ -106,7 +106,7 @@ export async function startRoom(
     return { value: undefined }
   })
   on('ui.place', (_, e) => ({ value: { isPlaced: true, requestId: e.id } }))
-  if (options.fakes !== false) {
+  if (options.fakes ?? true) {
     on('session.usage', () => ({ value: { startedAt: clock.now(), context: { window: 200_000, tokens: 20_000, percent: 10 }, rateLimits: [] } }))
     on('process.run', () => ({ value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
     on('audio.play', () => ({ value: undefined }))
@@ -119,10 +119,10 @@ export async function startRoom(
     on('process.close', () => ({ value: undefined }))
   }
   on('session.start', (_, e) => ({ cwd: e.cwd }))
-  const first = options.early === true ? await $.ui.mount({ ...BACKDROP }) : undefined
+  const first = options.early ? await $.ui.mount({ ...BACKDROP }) : undefined
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const ui = first ?? (await $.ui.mount({ ...BACKDROP }))
-  if (options.hold !== false) await clock.advance(7300)
+  if (options.hold ?? true) await clock.advance(7300)
   return {
     clock,
     store,

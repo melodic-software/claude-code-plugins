@@ -38,7 +38,7 @@ function fixtureSpawn(passes) {
       const text = typeof content === "string" ? content : JSON.stringify(content);
       await fs.writeFile(path.join(workDir, name), text, "utf8");
     }
-    const success = pass.success !== false;
+    const success = pass.success ?? true;
     return {
       success,
       code: success ? 0 : 1,

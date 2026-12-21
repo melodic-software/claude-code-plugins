@@ -108,7 +108,7 @@ export function isProvenEligible(
   if (!vInfo.idSet.has(model.toLowerCase())) return false
   const currentVersion = vInfo.versionByModel.get(model.toLowerCase()) || null
   if (!versionMatches(version, currentVersion)) return false
-  if (taskType === 'image' && vInfo.image !== true) return false
+  if (taskType === 'image' && !vInfo.image) return false
   if (effort && effort !== 'default') {
     const allowed = vInfo.effortsByModel.get(model.toLowerCase()) || vInfo.topEfforts
     if (!allowed || allowed.length === 0 || !allowed.includes(effort)) return false
@@ -190,7 +190,7 @@ export function selectActiveTrial({
     seen.add(vName)
     const vInfo = modelsByVendor.get(vName)
     if (!vInfo || vInfo.status !== 'ok' || vInfo.ids.length === 0) continue
-    if (taskType === 'image' && vInfo.image !== true) continue
+    if (taskType === 'image' && !vInfo.image) continue
     const model = vInfo.defaultModel || vInfo.ids[0]
     if (!vInfo.idSet.has(model.toLowerCase())) continue
     const cand = {

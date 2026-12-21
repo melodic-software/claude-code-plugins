@@ -688,7 +688,7 @@ function pushQualityAuditChecks(checks, slice) {
  * @param {WatchOutcomeSlice} slice
  */
 function pushResearchCheck(checks, slice) {
-  const skipped = slice.watch.skipResearch === true;
+  const skipped = Boolean(slice.watch.skipResearch);
   const failure = skipped
     ? null
     : (researchGateFailure(slice.sliceDir, { warn: () => {} })?.replaceAll(

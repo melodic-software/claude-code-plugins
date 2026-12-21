@@ -442,7 +442,7 @@ export function normalizeModels(doc) {
       ? entry.breaker
       : null
     const breaker = {
-      open: Boolean(rawBreaker && rawBreaker.open === true),
+      open: Boolean(rawBreaker && Object.is(rawBreaker.open, true)),
       reason:
         rawBreaker && typeof rawBreaker.reason === 'string' && rawBreaker.reason.trim()
           ? rawBreaker.reason.trim()
@@ -561,7 +561,7 @@ export function loadBoundRecords({
         continue
       }
       const stampedRead =
-        mEntry.state !== 'read' ? 'unread' : mEntry.stale === true ? 'cached-stale' : 'live'
+        mEntry.state !== 'read' ? 'unread' : Object.is(mEntry.stale, true) ? 'cached-stale' : 'live'
       const stampedDate =
         typeof mEntry.page_date === 'string' && DATE_RE.test(mEntry.page_date)
           ? mEntry.page_date

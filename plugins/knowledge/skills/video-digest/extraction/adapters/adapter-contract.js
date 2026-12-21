@@ -488,7 +488,7 @@ export function validateAdapter(spec) {
         violations.push(`capability "${key}" must be a boolean`);
       }
     }
-    if (capabilityRecord.contentClaim === true) {
+    if (Object.is(capabilityRecord.contentClaim, true)) {
       violations.push('capability "contentClaim" is reserved and unimplemented; it must not be declared true');
     }
   }

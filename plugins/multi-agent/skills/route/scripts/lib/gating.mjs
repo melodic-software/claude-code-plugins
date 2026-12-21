@@ -14,7 +14,7 @@ export function applyHarnessGating({
   for (const [vName, vInfo] of modelsByVendor.entries()) {
     if (skippedSilentVendors.has(vName) || unavailableInUseVendors.has(vName)) continue
 
-    if (vInfo.breaker && vInfo.breaker.open === true) {
+    if (vInfo.breaker && vInfo.breaker.open) {
       gatedVendors.add(vName)
       const reasonPart = vInfo.breaker.reason ? `, ${vInfo.breaker.reason}` : ''
       const resetPart = vInfo.breaker.reset_at ? `reset_at ${vInfo.breaker.reset_at}` : 'reset_at unknown'

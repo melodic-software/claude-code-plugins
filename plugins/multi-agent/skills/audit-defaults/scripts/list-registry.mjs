@@ -101,7 +101,7 @@ export function listRegistry({
 } = {}) {
   const shipped = validateRegistry(readJson(shippedPath, 'shipped registry'), 'shipped registry')
   const shippedIds = new Set(shipped.rows.map(r => r.id))
-  const rows = shipped.rows.map(r => ({ ...r, enabled: r.enabled !== false, source: 'shipped' }))
+  const rows = shipped.rows.map(r => ({ ...r, enabled: r.enabled ?? true, source: 'shipped' }))
   const notes = []
 
   const root = repoRoot === undefined ? detectRepoRoot(cwd) : repoRoot
@@ -114,7 +114,7 @@ export function listRegistry({
           notes.push(`team registry row '${r.id}' refused: duplicates shipped row id`)
           continue
         }
-        rows.push({ ...r, enabled: r.enabled !== false, source: 'team' })
+        rows.push({ ...r, enabled: r.enabled ?? true, source: 'team' })
       }
     }
   }

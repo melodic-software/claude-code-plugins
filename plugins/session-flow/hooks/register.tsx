@@ -221,7 +221,7 @@ const deliver = async ($: EngineInterface, fx: Extract<Effect, { kind: 'deliver'
 }
 
 const gate = async ($: EngineInterface, command: string, siblings: readonly Call[], holdMs: number) => {
-  const { effects } = await dispatch($, { kind: 'gate-requested', command, paused: (await $.store.get('paused')) === true })
+  const { effects } = await dispatch($, { kind: 'gate-requested', command, paused: Object.is(await $.store.get('paused'), true) })
   if (!effects.some(fx => fx.kind === 'gate-fork')) return undefined
   const runGate = async (holdLimitMs?: number) => {
     let sessionId = st.sid
@@ -250,7 +250,7 @@ const gate = async ($: EngineInterface, command: string, siblings: readonly Call
         started = waited
         const pending = siblings.filter(c => c.status === 'pending').length
         if (settled === 'timeout' || pending > 0) return await replied({ isAnswered: false, reason: 'timeout' }, { waitMs, pending })
-        if (!step(m, { kind: 'gate-requested', command, paused: (await $.store.get('paused')) === true }, opts).effects.some(fx => fx.kind === 'gate-fork')) return undefined
+        if (!step(m, { kind: 'gate-requested', command, paused: Object.is(await $.store.get('paused'), true) }, opts).effects.some(fx => fx.kind === 'gate-fork')) return undefined
       }
       const [seen, disputed, notRelevant, unclear] = [await list($, 'seen'), await list($, 'disputed'), await list($, 'notRelevant'), (await count($, 'unclear')) > 0]
       const prompt = buildPrompt(seen, disputed, undefined, notRelevant, unclear, {
@@ -303,7 +303,7 @@ const syncSession = async ($: EngineInterface) => {
 
 const checkState = async ($: EngineInterface) => {
   await syncSession($)
-  return { paused: (await $.store.get('paused')) === true, skip: await count($, 'skip') }
+  return { paused: Object.is(await $.store.get('paused'), true), skip: await count($, 'skip') }
 }
 
 const redacted = async ($: EngineInterface, f: Finding): Promise<Finding> => ({
@@ -335,7 +335,7 @@ const runCheck = async ($: EngineInterface, trigger: Trigger, turnId: string, st
     const r = await $.model.fork({ prompt: buildPrompt(seen, disputed, req.open?.finding.finding, notRelevant, (await count($, 'unclear')) > 0, extra) })
     if (r.isAnswered) usage = r.usage
     const reply = r.isAnswered ? { isAnswered: true as const, text: r.text } : { isAnswered: false as const, reason: String(r.reason) }
-    const done = await dispatch($, { kind: 'check-replied', req: carried ? req : unquoted, reply, paused: (await $.store.get('paused')) === true, seen, disputed })
+    const done = await dispatch($, { kind: 'check-replied', req: carried ? req : unquoted, reply, paused: Object.is(await $.store.get('paused'), true), seen, disputed })
     outcome = done.outcome ?? 'error'
     const fin = done.effects.find(fx => fx.kind === 'finish')
     if (fin?.kind === 'finish') detail = fin.detail
@@ -347,7 +347,7 @@ const runCheck = async ($: EngineInterface, trigger: Trigger, turnId: string, st
   } catch {
     outcome = 'error'
   } finally {
-    const paused = await $.store.get('paused').then(v => v === true, () => true)
+    const paused = await $.store.get('paused').then(v => Object.is(v, true), () => true)
     await dispatch($, { kind: 'check-finished', paused }).catch(() => undefined)
     const latencyMs = (await $.clock.now()) - started
     await record($, { at: await iso($), trigger, turnId, step: stepIndex, outcome, latencyMs, usage, ...(req.busyDropped ? { busyDropped: req.busyDropped } : {}), ...detail, ...shown, ...(stale ? { carried: carried !== undefined } : {}) }).catch(() => undefined)
@@ -364,7 +364,7 @@ const runHarness = async ($: EngineInterface, e: HarnessEvent) => {
 }
 
 const report = async ($: EngineInterface, found: readonly HarnessFinding[]) => {
-  if (found.length === 0 || !m.on || (await $.store.get('paused')) === true) return
+  if (found.length === 0 || !m.on || Object.is(await $.store.get('paused'), true)) return
   const [seen, disputed, notRelevant] = [await list($, 'seen'), await list($, 'disputed'), await list($, 'notRelevant')]
   for (const { check, finding } of found) {
     const perSession = check === 'context' || check === 'rate-limit' || check === 'loop' || check === 'collision'
@@ -393,7 +393,7 @@ const checkPeers = async ($: EngineInterface, tool: string, input: Readonly<Reco
     await $.store.set(peerKey(me.sessionId), me)
   }
   if (me.files.length + me.branches.length + me.prs.length + me.issues.length === 0) return
-  if (!m.on || (await $.store.get('paused')) === true) return
+  if (!m.on || Object.is(await $.store.get('paused'), true)) return
   const keys = (await $.store.keys()).filter(k => k.startsWith(PEER_PREFIX) && k !== peerKey(me!.sessionId))
   const records = await Promise.all(keys.map(async key => ({ key, value: await $.store.get(key) })))
   const r = collisions(me, records, now, notified)
@@ -411,7 +411,7 @@ const otherRules = async ($: EngineInterface) => {
 }
 
 const codifyCheck = async ($: EngineInterface, rule: CodifyRule) => {
-  if (!opts.harnessCheck || opts.codifyThreshold < 1 || !m.on || (await $.store.get('paused')) === true) return
+  if (!opts.harnessCheck || opts.codifyThreshold < 1 || !m.on || Object.is(await $.store.get('paused'), true)) return
   const done = await list($, 'codified')
   if (isCodified(done, rule.key, rule.rule)) return
   const rows = [...(await otherRules($)), ...st.rows.map(r => ({ ...(r as RuleRow), sid: st.sid }))]
@@ -454,7 +454,7 @@ export const register: Register = (on, options) => {
   rejoin = false
   notified = []
   newBatch()
-  if (options.observer_enabled !== true) return
+  if (!Object.is(options.observer_enabled, true)) return
   const read = readOptions(options)
   opts = read.options
 
@@ -499,7 +499,7 @@ export const register: Register = (on, options) => {
       return { text: 'Marked not relevant; later checks will not report it or faults like it.' }
     }
     if (arg !== '') return { text: USAGE }
-    const paused = (await $.store.get('paused')) === true
+    const paused = Object.is(await $.store.get('paused'), true)
     return {
       text: [
         `live checks: ${paused ? 'paused (/observer on)' : 'on'}; step ${opts.stepCheck ? 'on' : 'off'}, turn end ${opts.turnEndCheck ? 'on' : 'off'}, harness ${opts.harnessCheck ? 'on' : 'off'}`,
@@ -524,7 +524,7 @@ export const register: Register = (on, options) => {
   })
 
   on('turn.start', async ($, e, next) => {
-    await run($, { kind: 'turn-started', main: e.agentId === undefined, turnId: e.turnId, text: e.text ?? '', paused: (await $.store.get('paused')) === true, at: await $.clock.now() })
+    await run($, { kind: 'turn-started', main: e.agentId === undefined, turnId: e.turnId, text: e.text ?? '', paused: Object.is(await $.store.get('paused'), true), at: await $.clock.now() })
     if (e.agentId === undefined && opts.harnessCheck) await runHarness($, { kind: 'turn-started', at: await $.clock.now() })
     return next(e)
   })
@@ -550,7 +550,7 @@ export const register: Register = (on, options) => {
         }
       }
       const result = await next(e)
-      end('deny' in result || ('isError' in result && result.isError === true) ? 'failed' : 'ok')
+      end('deny' in result || ('isError' in result && Object.is(result.isError, true)) ? 'failed' : 'ok')
       return result
     } finally {
       if (own.status === 'pending') end('failed')
@@ -582,7 +582,7 @@ export const register: Register = (on, options) => {
       const result = await next(e)
       const command = (e as { command?: unknown }).command
       const key = commandKey(e.tool, typeof command === 'string' ? command : undefined)
-      const error = 'isError' in result && result.isError === true ? errorKey(typeof result.text === 'string' ? result.text : '') : undefined
+      const error = 'isError' in result && Object.is(result.isError, true) ? errorKey(typeof result.text === 'string' ? result.text : '') : undefined
       void $.clock
         .now()
         .then(end => runHarness($, { kind: 'tool-ran', key, ms: end - started, error }))
@@ -610,7 +610,7 @@ export const register: Register = (on, options) => {
       kind: 'prompt-submitted',
       byPerson: PERSON_ORIGINS.includes(e.origin.kind),
       ours,
-      paused: ours && (await $.store.get('paused')) === true,
+      paused: ours && Object.is(await $.store.get('paused'), true),
       typedPast: await count($, 'typedPast'),
     })
     const drop = effects.find(fx => fx.kind === 'drop')

@@ -60,7 +60,7 @@ export const harnessResume = (rows: readonly object[]): HarnessState => {
     if (r.harness === 'context' && typeof r.zone === 'number') s.zone = r.zone
     if (r.harness === 'context' && typeof r.heavy === 'boolean') s.heavy = r.heavy
     if (r.harness === 'rate-limit' && typeof r.window === 'string' && typeof r.resetsAt === 'string') rates[r.window] = r.resetsAt
-    if (r.harness === 'cache-miss' && r.finding === true && typeof r.cause === 'string' && !misses.includes(r.cause)) misses.push(r.cause)
+    if (r.harness === 'cache-miss' && Object.is(r.finding, true) && typeof r.cause === 'string' && !misses.includes(r.cause)) misses.push(r.cause)
   }
   return { ...s, rates, misses }
 }
@@ -361,7 +361,7 @@ export const accountFrom = (text: string) => {
     if (!line.includes('credential_org')) continue
     try {
       const e = JSON.parse(line) as { isSidechain?: unknown; attachment?: { type?: unknown; organizationUuid?: unknown } }
-      if (e.isSidechain !== true && e.attachment?.type === 'credential_org' && typeof e.attachment.organizationUuid === 'string') id = e.attachment.organizationUuid
+      if (!Object.is(e.isSidechain, true) && e.attachment?.type === 'credential_org' && typeof e.attachment.organizationUuid === 'string') id = e.attachment.organizationUuid
     } catch {}
   }
   return id
@@ -385,7 +385,7 @@ export const hookRunsFrom = (text: string): HookRun[] =>
     if (!line.includes('stop_hook_summary') && !line.includes('"hook_')) return []
     try {
       const r = JSON.parse(line) as HookRecord
-      if (r.isSidechain === true) return []
+      if (Object.is(r.isSidechain, true)) return []
       if (r.subtype === 'stop_hook_summary' && Array.isArray(r.hookInfos)) {
         return (r.hookInfos as { command?: unknown; durationMs?: unknown }[]).flatMap(h =>
           typeof h?.durationMs === 'number' ? [{ hook: `Stop: ${typeof h.command === 'string' ? h.command : '?'}`, ms: h.durationMs }] : [],

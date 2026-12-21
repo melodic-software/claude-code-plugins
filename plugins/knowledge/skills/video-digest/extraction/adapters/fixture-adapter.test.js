@@ -88,9 +88,9 @@ describe("capability skew (closed by default)", () => {
     const adapter = createSourceAdapter(fixtureSpec());
     expect(validateAdapter(adapter)).toEqual([]);
     expect(adapter.capabilities).toEqual({});
-    expect(adapter.capabilities.comments === true).toBe(false);
-    expect(adapter.capabilities.browserCookieFallback === true).toBe(false);
-    expect(adapter.capabilities.mediaOptional === true).toBe(false);
+    expect(adapter.capabilities.comments).not.toBe(true);
+    expect(adapter.capabilities.browserCookieFallback).not.toBe(true);
+    expect(adapter.capabilities.mediaOptional).not.toBe(true);
   });
 });
 

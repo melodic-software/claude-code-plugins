@@ -133,7 +133,7 @@ const spec = /** @satisfies {SourceAdapterSpec} */ ({
         videoId: extractVideoId(url) ?? undefined,
         captionWaitDeadline: context.captionWaitDeadline ?? null,
         downloadSection: context.timeRange ? downloadSectionSpec(context.timeRange) : null,
-        skipCaptionWait: context.skipCaptionWait === true,
+        skipCaptionWait: Boolean(context.skipCaptionWait),
       },
       context.deps ?? {},
     );

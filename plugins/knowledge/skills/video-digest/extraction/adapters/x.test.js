@@ -101,7 +101,7 @@ function createFixtureDeps(workDir, passes) {
     for (const [name, content] of Object.entries(pass.addFiles ?? {})) {
       files.set(path.join(workDir, name), content);
     }
-    return spawnResult({ success: pass.success !== false, stderr: pass.stderr });
+    return spawnResult({ success: pass.success ?? true, stderr: pass.stderr });
   });
   return {
     files,
