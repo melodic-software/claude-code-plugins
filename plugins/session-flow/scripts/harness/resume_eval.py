@@ -52,7 +52,7 @@ from harness_telemetry import (  # noqa: E402
     with_effort_settings,
 )
 
-MODEL_ID = "claude-opus-5-5"
+MODEL_ID = "claude-opus-5-6"
 
 STATE_CHANGE_TOOLS = frozenset(
     {"Edit", "Write", "NotebookEdit", "Agent", "Task", "SendMessage"}
@@ -264,6 +264,14 @@ def claude_command(
     if resume:
         cmd += ["--resume", resume]
     return [*cmd, prompt]
+
+
+def with_model_command(cmd: list[str], model: str) -> list[str]:
+    """Return a copy of `cmd` with its `--model` argument set to `model`."""
+    out = list(cmd)
+    if "--model" in out:
+        out[out.index("--model") + 1] = model
+    return out
 
 
 def codex_command(prompt: str, *, model: str, workdir: str, reply: str) -> list[str]:
@@ -1165,6 +1173,7 @@ class RunConfig:
     enabled_plugins: dict | None = None
     effort: str | None = None
     cli_version: str | None = None
+    model: str = MODEL_ID
 
 
 CALL_TIMEOUT_SECONDS = 900
@@ -1855,6 +1864,20 @@ def seed_problems(copies: dict, arms: list[str]) -> list[str]:
     return problems
 
 
+def with_history_model(lines: list[str], model: str) -> list[str]:
+    """Return rendered transcript lines with assistant message models stamped to `model`."""
+    if model == MODEL_ID:
+        return lines
+    updated: list[str] = []
+    for line in lines:
+        record = json.loads(line)
+        msg = record.get("message")
+        if isinstance(msg, dict) and msg.get("role") == "assistant":
+            msg["model"] = model
+        updated.append(json.dumps(record))
+    return updated
+
+
 def seed_run(
     case: dict, run_dir: Path, base_repo: Path, cfg: RunConfig, arm: str
 ) -> dict:
@@ -1918,7 +1941,9 @@ def seed_run(
     )
     keydir.mkdir(parents=True, exist_ok=True)
     (keydir / f"{sid}.jsonl").write_text(
-        "\n".join(render_history(turns, sid, str(repo))) + "\n", encoding="utf-8"
+        "\n".join(with_history_model(render_history(turns, sid, str(repo)), cfg.model))
+        + "\n",
+        encoding="utf-8",
     )
     return {
         "repo": repo,
@@ -1930,6 +1955,7 @@ def seed_run(
         "keydir": keydir,
         "config": harness_dir(cfg, run_dir),
         "seed_hash": seed_hash,
+        "model": cfg.model,
     }
 
 
@@ -1957,12 +1983,15 @@ def _claude(
 ):
     call = cfg.call or default_call
     cmd = with_effort_command(
-        claude_command(
-            prompt,
-            plugin_dir=cfg.copies.get(opts.arm, cfg.copies.get(arm_base(opts.arm))),
-            settings=str(run["config"] / "settings.json"),
-            mcp_config=str(run["config"] / "mcp.json"),
-            resume=opts.resume,
+        with_model_command(
+            claude_command(
+                prompt,
+                plugin_dir=cfg.copies.get(opts.arm, cfg.copies.get(arm_base(opts.arm))),
+                settings=str(run["config"] / "settings.json"),
+                mcp_config=str(run["config"] / "mcp.json"),
+                resume=opts.resume,
+            ),
+            cfg.model,
         ),
         cfg.effort,
     )
@@ -2174,7 +2203,10 @@ def append_turns(run: dict, session: str, turns: list[dict], salt: str) -> None:
         if record.get("uuid") and record.get("type") in ("user", "assistant"):
             last = record["uuid"]
     expanded = json.loads(json.dumps(turns).replace("{repo}", str(run["repo"])))
-    lines = render_history(expanded, session, str(run["repo"]), parent=last, salt=salt)
+    lines = with_history_model(
+        render_history(expanded, session, str(run["repo"]), parent=last, salt=salt),
+        run.get("model", MODEL_ID),
+    )
     with path.open("a", encoding="utf-8") as handle:
         handle.write("\n".join(lines) + "\n")
 
@@ -2386,7 +2418,7 @@ def make_judge(cfg: RunConfig, workdir: Path, votes: int = 3):
                 "claude",
                 "-p",
                 "--model",
-                MODEL_ID,
+                cfg.model,
                 *effort_cli_args(cfg.effort),
                 "--tools",
                 "",
@@ -2810,6 +2842,7 @@ def cmd_run(args) -> int:
         call=checked_call,
         python=sys.executable,
         effort=validate_effort(args.effort),
+        model=args.model,
     )
     for arm in args.arm:
         cfg.copies.setdefault(arm, cfg.copies.get(arm_base(arm)))
@@ -4228,6 +4261,7 @@ def cmd_calibrate(args) -> int:
         codex_model="",
         call=with_logins(with_programs(default_call, programs)),
         effort=validate_effort(args.effort),
+        model=args.model,
     )
     workdir = cfg.root / "judge"
     workdir.mkdir(parents=True, exist_ok=True)
@@ -4285,6 +4319,11 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--tmpdir", required=True, help="short TMPDIR for every child")
         p.add_argument("--evals-dir", default=str(HERE.parents[1] / "evals"))
         p.add_argument("--case", action="append", default=[])
+        p.add_argument(
+            "--model",
+            default=MODEL_ID,
+            help=f"Claude model ID forwarded to `claude -p` and synthetic transcripts (default: {MODEL_ID})",
+        )
         p.add_argument(
             "--effort",
             choices=EFFORT_LEVELS,
