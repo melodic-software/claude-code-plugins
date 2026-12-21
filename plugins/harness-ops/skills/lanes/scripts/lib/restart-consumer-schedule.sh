@@ -70,9 +70,10 @@ RESOLVE
 }
 
 action_print_schedule() {
-  local claude_bin bash_bin tick run_cmd win_repo win_claude win_bash win_tick opts perm_flags claude_flags
+  local claude_bin bash_bin tick run_cmd win_repo win_claude win_bash win_tick opts perm_flags claude_flags scheduled_effort
   opts=""
   claude_flags=""
+  scheduled_effort="${EFFORT:-$DEFAULT_EFFORT}"
   [[ -n "$CONFIG" ]] && opts+=" --config $CONFIG"
   [[ -n "$TARGET_REPO" ]] && opts+=" --target-repo $TARGET_REPO"
   [[ -n "$APP_SLUG" ]] && opts+=" --app-slug $APP_SLUG"
@@ -82,8 +83,8 @@ action_print_schedule() {
   fi
   if [[ -n "$EFFORT" ]]; then
     opts+=" --effort $EFFORT"
-    claude_flags+=" --effort $EFFORT"
   fi
+  claude_flags+=" --effort $scheduled_effort"
   if ((WRITE_SCRIPT)); then
     if [[ -z "$DATA_DIR_OVERRIDE" ]]; then
       err "--write-script needs --data-dir (the skill passes its resolved CLAUDE_PLUGIN_DATA); a second data directory would split the circuit-breaker ledger"
