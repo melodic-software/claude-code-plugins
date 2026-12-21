@@ -1,5 +1,5 @@
 ---
-description: "Plan/run/read claude plugin eval: preflight, cost, validity, noise-report, arm delta, aggregate-result.json, CI gate, headless claude -p, socat/bubblewrap, --allow-tools, worktree refusal, CLAUDE.md/rules. Load before planning or answering: 'run/launch plugin evals', 'eval my skill', 'is this gain real'. Not /evals:design or skill-creator JSON."
+description: "Load now before planning/answering claude plugin eval (never defer): preflight, cost, validity, noise-report, arm delta, aggregate-result.json, CI gate, headless claude -p, socat/bubblewrap, --allow-tools, worktree refusal, CLAUDE.md/rules. 'run/launch plugin evals', 'eval my skill', 'is this gain real'. Not /evals:design or skill-creator JSON."
 argument-hint: "[preflight|validate|run|read <json>|ci|init|long-tasks] [target]"
 user-invocable: true
 disable-model-invocation: false
