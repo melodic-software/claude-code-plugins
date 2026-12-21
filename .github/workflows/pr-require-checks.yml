@@ -87,7 +87,7 @@ jobs:
     name: Lint Shell
     needs: [select-tests]
     if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_shell == 'true' }}
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions: { contents: read, checks: read }
     env:
