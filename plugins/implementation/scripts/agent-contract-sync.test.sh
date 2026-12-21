@@ -70,12 +70,61 @@ check_pair() {
 
 IMPL="$AGENTS/implementer.md"
 SCOPED="$AGENTS/scoped-implementer.md"
+VERIFIER="$AGENTS/phase-verifier.md"
+
+check_effort_pin() {
+  local file="$1" expected="$2" got
+  got="$(frontmatter_key "$file" effort | sed 's/^effort:[[:space:]]*//')"
+  if [[ -z "$got" ]]; then
+    echo "missing effort: frontmatter in $file"
+    return 1
+  fi
+  if [[ "$got" == low ]]; then
+    echo "effort: low violates >= medium floor in $file"
+    return 1
+  fi
+  if [[ "$got" != "$expected" ]]; then
+    echo "expected effort: $expected, got effort: $got in $file"
+    return 1
+  fi
+}
 
 if out="$(check_pair "$IMPL" "$SCOPED")"; then
   ok "shipped implementer and scoped-implementer carry the same contract, skills and tools"
 else
   bad "shipped agents out of sync:"
   printf '%s\n' "$out" | sed 's/^/       /'
+fi
+
+for agent_file in "$IMPL" "$SCOPED" "$VERIFIER"; do
+  name="$(basename "$agent_file" .md)"
+  if out="$(check_effort_pin "$agent_file" medium)"; then
+    ok "shipped $name pins effort: medium (>= medium floor)"
+  else
+    bad "shipped $name effort pin failed: $out"
+  fi
+done
+
+if [[ -f "$VERIFIER" ]]; then
+  low_verifier="$TMP/verifier-low.md"
+  sed 's/^effort: .*/effort: low/' "$VERIFIER" >"$low_verifier"
+  if out="$(check_effort_pin "$low_verifier" medium)"; then
+    bad "verifier-floor-low: check passed effort: low"
+  elif [[ "$out" == *"violates >= medium floor"* ]]; then
+    ok "verifier-floor-low: check rejects effort: low"
+  else
+    bad "verifier-floor-low: unexpected message: $out"
+  fi
+
+  unset_verifier="$TMP/verifier-unset.md"
+  sed '/^effort:/d' "$VERIFIER" >"$unset_verifier"
+  if out="$(check_effort_pin "$unset_verifier" medium)"; then
+    bad "verifier-effort-unset: check passed missing effort"
+  elif [[ "$out" == *"missing effort: frontmatter"* ]]; then
+    ok "verifier-effort-unset: check rejects missing effort"
+  else
+    bad "verifier-effort-unset: unexpected message: $out"
+  fi
 fi
 
 perturb() {

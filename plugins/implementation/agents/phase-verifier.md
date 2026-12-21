@@ -6,7 +6,7 @@ skills:
   - testing:test-value
 tools: "Read, Grep, Glob, Bash, PowerShell"
 model: opus
-effort: high
+effort: medium
 ---
 
 # Phase verifier
@@ -104,17 +104,23 @@ work, or a session model above it), it passes this verifier a per-invocation `mo
 that tier (the marketplace's `docs/plugin-philosophy.md` "Capability tiers"); that override routes
 upward only. The same holds for a Workflow script this repository ships: an `agent()` call naming
 this verifier never passes `effort` or `model` below this binding, and omits both to keep it. An
-Agent tool spawn of this verifier likewise omits the per-call `effort` parameter to keep the `high`
+Agent tool spawn of this verifier likewise omits the per-call `effort` parameter to keep the `medium`
 binding below, and never passes one under it. In a
 concurrent wave under a frontier session every implementer runs at `opus`, so
 this binding already meets the rule there (see `/implementation:implement-dispatch` Dispatch
 cadence step 2).
 
 `effort` is bound alongside the model, and for the same reason: an orchestrator that lowered effort
-for its own bookkeeping must never lower it for the acceptance verdict too. The binding is `high`,
-the model-config row the pointer below names, above the implementer's `medium`.
+for its own bookkeeping must never lower it for the acceptance verdict too. The binding is `medium`,
+matching the implementer's `medium` and holding the verifier effort floor (`>= medium`, never below
+`medium`). Measured on `claude-opus-5-5` paired verification cases (`claude-code` `2.1.353`, CI runs
+50710772255 vs 50710774912; owner-approved in
+<https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7901382785>),
+`medium` matched `high` on run pass rate (15/18 = 83.3%), beat `high` on score (0.898 vs 0.833,
++6.5pp), cut cost/pass by 24.4% ($0.59 vs $0.78), cut p50 turns by 46.7% (8 vs 15), and cut p50
+latency by 32.8% (42.0s vs 62.5s).
 
-- **Pointer:** the `high` row of
+- **Pointer:** the `medium` row of
   [model config: choose an effort level](https://code.claude.com/docs/en/model-config#choose-an-effort-level);
   the advisor capability rule in
   [advisor tool: model compatibility](https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool#model-compatibility);
