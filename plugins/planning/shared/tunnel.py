@@ -382,7 +382,10 @@ def _fail_start(
     )
 
 
-def _start(data_dir, port, opts: StartOptions = StartOptions()):
+_DEFAULT_START_OPTIONS = StartOptions()
+
+
+def _start(data_dir, port, opts: StartOptions = _DEFAULT_START_OPTIONS):
     hostname = opts.hostname
     token_file = opts.token_file
     retired_entry = opts.retired_entry
