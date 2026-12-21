@@ -274,7 +274,7 @@
   /** The marker under a pointer event, outside a pick mode and a held pick; null elsewhere. Only its own box counts. */
   function markerAt(e) {
     if (!markerClicks || mode || held || !markers || typeof e.clientX !== "number") return null;
-    if (e.isTrusted === false || (e.detail === 0 && !e.pointerType)) return null;
+    if (Object.is(e.isTrusted, false) || (e.detail === 0 && !e.pointerType)) return null;
     const hit = badges.find(({ el }) => { const b = el.getBoundingClientRect(); return e.clientX >= b.left && e.clientX <= b.left + b.width && e.clientY >= b.top && e.clientY <= b.top + b.height; });
     return hit ? hit.n : null;
   }
@@ -608,7 +608,7 @@
   }
   function onModeMessage(m) {
     mode = !!m.on;
-    holding = m.hold === true;
+    holding = Object.is(m.hold, true);
     kind = KINDS.includes(m.kind) ? m.kind : "element";
     maxElements = Number.isInteger(m.max) && m.max > 0 ? m.max : 0;
     hover = drag = moving = null;
@@ -657,7 +657,7 @@
     release: () => { held = null; draw(); },
     pins: m => { if (Array.isArray(m.pins)) { pins = m.pins.slice(0, 500); draw(); } },
     "clear-arrow": () => { arrow = null; draw(); },
-    markers: m => { markers = m.on !== false; markerClicks = m.clicks === true; draw(); },
+    markers: m => { markers = !Object.is(m.on, false); markerClicks = Object.is(m.clicks, true); draw(); },
     show: m => { hovered = m.target && typeof m.target === "object" ? m.target : null; draw(); },
     select: onSelectMessage,
     view: m => {

@@ -195,7 +195,7 @@ function validateStringValue(s, v, p, out) {
   const length = [...v].length;
   if (length < (s.minLength ?? 0)) out.push(`${p} is shorter than ${s.minLength} character${s.minLength === 1 ? "" : "s"}`);
   if (s.maxLength !== undefined && length > s.maxLength) out.push(`${p} is longer than ${s.maxLength} characters`);
-  if (s.pattern !== undefined && patternOf(s)?.test(v) !== true) out.push(`${p}=${JSON.stringify(v)} does not match ${s.pattern}`);
+  if (s.pattern !== undefined && !patternOf(s)?.test(v)) out.push(`${p}=${JSON.stringify(v)} does not match ${s.pattern}`);
 }
 function validateNumberValue(s, v, p, out) {
   if (s.minimum !== undefined && v < s.minimum) out.push(`${p}=${v} is below ${s.minimum}`);
@@ -217,8 +217,8 @@ function validateObjectValue(s, v, p, out) {
   }
 }
 function walkData(s, v, p, out) {
-  if (s === true) return;
-  if (s === false) { out.push(`${p} is not in the schema`); return; }
+  if (Object.is(s, true)) return;
+  if (Object.is(s, false)) { out.push(`${p} is not in the schema`); return; }
   if (s.type !== undefined && !fitsType(s.type, v)) { out.push(`${p} is ${dataType(v)}; it takes ${TYPE_WORDS[s.type]}`); return; }
   if (Array.isArray(s.enum) && !s.enum.includes(v)) { out.push(`${p}=${JSON.stringify(v)} is not one of ${s.enum.join(", ")}`); return; }
   if (typeof v === "string") validateStringValue(s, v, p, out);
@@ -244,7 +244,7 @@ function allows(spec, raw, value) {
     return (
       length >= (spec.minLength ?? 0) &&
       (spec.maxLength === undefined || length <= spec.maxLength) &&
-      (spec.pattern === undefined || patternOf(spec)?.test(value) === true)
+      (spec.pattern === undefined || Boolean(patternOf(spec)?.test(value)))
     );
   }
   return false;
@@ -339,8 +339,8 @@ function checkObjectEntry(path, spec, k, child, ctx) {
     for (const msg of validateData(spec.propertyNames, k, `${path} key ${JSON.stringify(k)}`)) ctx.report(msg);
   }
   const sub = Object.hasOwn(spec.properties ?? {}, k) ? spec.properties[k] : (spec.additionalProperties ?? true);
-  if (sub === false) ctx.report(`${path}.${k} is not in the schema`);
-  else if (sub !== true) checkValue(`${path}.${k}`, sub, child, ctx);
+  if (Object.is(sub, false)) ctx.report(`${path}.${k} is not in the schema`);
+  else if (!Object.is(sub, true)) checkValue(`${path}.${k}`, sub, child, ctx);
 }
 
 function checkObjectNode(path, spec, node, values, ctx) {

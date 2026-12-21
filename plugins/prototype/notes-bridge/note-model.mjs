@@ -49,7 +49,7 @@ function objectProblems(value, schema, node, at) {
   for (const [k, v] of Object.entries(value)) {
     if (isObject(node.propertyNames)) out.push(...problems(k, schema, node.propertyNames, `${at} field name ${JSON.stringify(k)}`));
     if (Object.hasOwn(props, k)) out.push(...problems(v, schema, props[k], `${at}.${k}`));
-    else if (node.additionalProperties === false) out.push(`${at}.${k}: unknown field`);
+    else if (Object.is(node.additionalProperties, false)) out.push(`${at}.${k}: unknown field`);
     else if (isObject(node.additionalProperties)) out.push(...problems(v, schema, node.additionalProperties, `${at}.${k}`));
   }
   return out;

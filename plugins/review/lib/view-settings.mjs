@@ -582,7 +582,7 @@ function parseUserConfigBranding(raw, notices) {
         continue;
       }
       const sub = isMapping(node.properties) && Object.hasOwn(node.properties, key) ? node.properties[key] : false;
-      if (sub === false) {
+      if (Object.is(sub, false)) {
         notices.push({ kind: "invalid", text: `userConfig: ${JSON.stringify(dotted)}: unknown key; ignored` });
         continue;
       }
