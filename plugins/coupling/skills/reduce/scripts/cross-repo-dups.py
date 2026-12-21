@@ -51,9 +51,13 @@ import collections
 import difflib
 import json
 import re
+import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
+
+_GIT = shutil.which("git") or "git"
 
 SKIP_PATH = re.compile(
     r"(^|/)(evals?|fixtures?|tests?|__tests__|test-data|testdata|__snapshots__|snapshots|vendor|node_modules)/",
@@ -104,8 +108,8 @@ class BatchReader:
 
     def _ensure(self) -> subprocess.Popen[bytes]:
         if self._proc is None:
-            self._proc = subprocess.Popen(
-                ["git", "-C", self.path, "cat-file", "--batch"],
+            self._proc = subprocess.Popen(  # noqa: S603
+                [_GIT, "-C", self.path, "cat-file", "--batch"],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
@@ -174,7 +178,7 @@ class BatchReader:
 
 
 def git(path: str, *args: str) -> tuple[int, bytes]:
-    r = subprocess.run(["git", "-C", path, *args], capture_output=True)
+    r = subprocess.run([_GIT, "-C", path, *args], capture_output=True)  # noqa: S603
     return r.returncode, r.stdout
 
 
@@ -258,36 +262,25 @@ def emit_records(records: list[dict[str, object]], as_json: bool) -> None:
             print(f"excluded\t{rec['reason']}\t{rec['count']}")
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser(add_help=True)
-    ap.add_argument("--ref")
-    ap.add_argument("--managed", action="append", default=[])
-    ap.add_argument("--repos-from")
-    ap.add_argument(
-        "--min-similarity",
-        type=similarity_arg,
-        default=DEFAULT_MIN_SIMILARITY,
-    )
-    ap.add_argument("--json", action="store_true", dest="as_json")
-    ap.add_argument("repos", nargs="*")
-    a = ap.parse_args()
-
+def _read_repo_specs(a: argparse.Namespace) -> list[str]:
     specs = list(a.repos)
-    if a.repos_from:
-        if a.repos_from == "-":
-            specs += [
-                line.strip()
-                for line in sys.stdin
-                if line.strip() and not line.startswith("#")
-            ]
-        else:
-            with Path(a.repos_from).open(encoding="utf-8") as fh:
-                specs += [
-                    line.strip()
-                    for line in fh
-                    if line.strip() and not line.startswith("#")
-                ]
+    if not a.repos_from:
+        return specs
+    if a.repos_from == "-":
+        return specs + [
+            line.strip()
+            for line in sys.stdin
+            if line.strip() and not line.startswith("#")
+        ]
+    with Path(a.repos_from).open(encoding="utf-8") as fh:
+        return specs + [
+            line.strip() for line in fh if line.strip() and not line.startswith("#")
+        ]
 
+
+def _resolve_repos(
+    specs: list[str], ref: str | None
+) -> tuple[dict[str, tuple[str, str]], list[dict[str, object]]]:
     records: list[dict[str, object]] = []
     repos: dict[str, tuple[str, str]] = {}
     for spec in specs:
@@ -305,18 +298,157 @@ def main() -> int:
                 {"kind": "skip", "label": label, "reason": "duplicate label"}
             )
             continue
-        used, commit = resolve_ref(path, a.ref)
+        used, commit = resolve_ref(path, ref)
         if not commit or not used:
             records.append(
                 {
                     "kind": "skip",
                     "label": label,
-                    "reason": f"no {a.ref or 'origin/HEAD or HEAD'} commit",
+                    "reason": f"no {ref or 'origin/HEAD or HEAD'} commit",
                 }
             )
             continue
         repos[label] = (path, commit)
         records.append({"kind": "ref", "label": label, "ref": used})
+    return repos, records
+
+
+def _collect_rows(
+    repos: dict[str, tuple[str, str]],
+    managed_any: set[str],
+    managed_repo: set[tuple[str, str]],
+) -> tuple[list[tuple[str, str, str]], collections.Counter[str]]:
+    excluded: collections.Counter[str] = collections.Counter()
+    rows: list[tuple[str, str, str]] = []
+    for label, (path, commit) in repos.items():
+        for sha, name in blobs(path, commit):
+            if name in managed_any or (label, name) in managed_repo:
+                excluded["managed"] += 1
+            elif SKIP_PATH.search(name):
+                excluded["path"] += 1
+            elif sha in EMPTY_BLOBS:
+                excluded["empty"] += 1
+            else:
+                rows.append((sha, label, name))
+    return rows, excluded
+
+
+def _exact_records(
+    by_blob: dict[str, list[tuple[str, str]]],
+    is_generated: Callable[[str, str], bool],
+    counted_generated: set[tuple[str, str]],
+) -> list[dict[str, object]]:
+    exact: list[tuple[int, int, str]] = []
+    for sha, copies in by_blob.items():
+        if len({lab for lab, _ in copies}) < 2:
+            continue
+        if is_generated(sha, copies[0][0]):
+            counted_generated.update(copies)
+            continue
+        labels = {lab for lab, _ in copies}
+        exact.append(
+            (
+                len(labels),
+                len(copies),
+                " | ".join(f"{lab}:{p}" for lab, p in sorted(copies)),
+            )
+        )
+    return [
+        {"kind": "exact", "repos": n_repos, "copies": n_copies, "list": listing}
+        for n_repos, n_copies, listing in sorted(
+            exact, key=lambda r: (-r[0], -r[1], r[2])
+        )
+    ]
+
+
+def _min_variant_similarity(
+    shas: collections.Counter[str],
+    owner: dict[str, str],
+    readers: dict[str, BatchReader],
+) -> float | None:
+    mode = shas.most_common(1)[0][0]
+    base_text = readers[owner[mode]].read_blob(mode, limit=MAX_BYTES)
+    sims: list[float | None] = [None] if len(shas) > MAX_VARIANTS else []
+    for s, _ in shas.most_common(MAX_VARIANTS):
+        if s == mode:
+            continue
+        other = readers[owner[s]].read_blob(s, limit=MAX_BYTES)
+        if base_text is None or other is None:
+            sims.append(None)
+            continue
+        a_lines = base_text.decode("utf-8", "replace").splitlines()
+        b_lines = other.decode("utf-8", "replace").splitlines()
+        sims.append(
+            difflib.SequenceMatcher(None, a_lines, b_lines, autojunk=False).ratio()
+        )
+    known = [s for s in sims if s is not None]
+    if not sims or len(known) < len(sims):
+        return None
+    return min(known)
+
+
+def _diverged_records(
+    by_name: dict[str, list[tuple[str, str, str]]],
+    readers: dict[str, BatchReader],
+    is_generated: Callable[[str, str], bool],
+    counted_generated: set[tuple[str, str]],
+    min_similarity: float,
+) -> list[dict[str, object]]:
+    diverged: list[tuple[int, int, float | None, str, str]] = []
+    for base, copies in by_name.items():
+        if len({lab for _, lab, _ in copies}) < 2 or len({s for s, _, _ in copies}) < 2:
+            continue
+        counted_generated.update(
+            (lab, p) for s, lab, p in copies if is_generated(s, lab)
+        )
+        copies = [c for c in copies if not is_generated(c[0], c[1])]
+        labels = {lab for _, lab, _ in copies}
+        shas = collections.Counter(s for s, _, _ in copies)
+        if len(labels) < 2 or len(shas) < 2:
+            continue
+        owner = {s: lab for s, lab, _ in copies}
+        sim_val = _min_variant_similarity(shas, owner, readers)
+        if sim_val is not None and sim_val < min_similarity:
+            continue
+        listing = " | ".join(
+            f"{lab}:{p}" for _, lab, p in sorted(copies, key=lambda c: (c[1], c[2]))
+        )
+        diverged.append((len(labels), len(shas), sim_val, base, listing))
+    return [
+        {
+            "kind": "diverged",
+            "repos": n_repos,
+            "variants": n_var,
+            "similarity": round(sim_val, 2) if sim_val is not None else None,
+            "name": base,
+            "list": listing,
+        }
+        for n_repos, n_var, sim_val, base, listing in sorted(
+            diverged,
+            key=lambda r: (
+                -r[0],
+                -(round(r[2], 2) if r[2] is not None else -1.0),
+                r[3],
+            ),
+        )
+    ]
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(add_help=True)
+    ap.add_argument("--ref")
+    ap.add_argument("--managed", action="append", default=[])
+    ap.add_argument("--repos-from")
+    ap.add_argument(
+        "--min-similarity",
+        type=similarity_arg,
+        default=DEFAULT_MIN_SIMILARITY,
+    )
+    ap.add_argument("--json", action="store_true", dest="as_json")
+    ap.add_argument("repos", nargs="*")
+    a = ap.parse_args()
+
+    repos, records = _resolve_repos(_read_repo_specs(a), a.ref)
 
     try:
         managed_any, managed_repo = load_managed(a.managed, set(repos))
@@ -331,19 +463,7 @@ def main() -> int:
         )
         return 2
 
-    excluded: collections.Counter[str] = collections.Counter()
-    rows: list[tuple[str, str, str]] = []
-    for label, (path, commit) in repos.items():
-        for sha, name in blobs(path, commit):
-            if name in managed_any or (label, name) in managed_repo:
-                excluded["managed"] += 1
-            elif SKIP_PATH.search(name):
-                excluded["path"] += 1
-            elif sha in EMPTY_BLOBS:
-                excluded["empty"] += 1
-            else:
-                rows.append((sha, label, name))
-
+    rows, excluded = _collect_rows(repos, managed_any, managed_repo)
     readers = {label: BatchReader(path) for label, (path, _) in repos.items()}
     head_cache: dict[str, bool] = {}
 
@@ -364,97 +484,12 @@ def main() -> int:
                 by_name[base].append((sha, label, name))
 
         counted_generated: set[tuple[str, str]] = set()
-        exact: list[tuple[int, int, str]] = []
-        for sha, copies in by_blob.items():
-            if len({lab for lab, _ in copies}) < 2:
-                continue
-            if generated(sha, copies[0][0]):
-                counted_generated.update(copies)
-                continue
-            labels = {lab for lab, _ in copies}
-            exact.append(
-                (
-                    len(labels),
-                    len(copies),
-                    " | ".join(f"{lab}:{p}" for lab, p in sorted(copies)),
-                )
+        records.extend(_exact_records(by_blob, generated, counted_generated))
+        records.extend(
+            _diverged_records(
+                by_name, readers, generated, counted_generated, a.min_similarity
             )
-        for n_repos, n_copies, listing in sorted(
-            exact, key=lambda r: (-r[0], -r[1], r[2])
-        ):
-            records.append(
-                {
-                    "kind": "exact",
-                    "repos": n_repos,
-                    "copies": n_copies,
-                    "list": listing,
-                }
-            )
-
-        diverged: list[tuple[int, int, float | None, str, str]] = []
-        for base, copies in by_name.items():
-            if (
-                len({lab for _, lab, _ in copies}) < 2
-                or len({s for s, _, _ in copies}) < 2
-            ):
-                continue
-            counted_generated.update(
-                (lab, p) for s, lab, p in copies if generated(s, lab)
-            )
-            copies = [c for c in copies if not generated(c[0], c[1])]
-            labels = {lab for _, lab, _ in copies}
-            shas = collections.Counter(s for s, _, _ in copies)
-            if len(labels) < 2 or len(shas) < 2:
-                continue
-            owner = {s: lab for s, lab, _ in copies}
-            mode = shas.most_common(1)[0][0]
-            base_text = readers[owner[mode]].read_blob(mode, limit=MAX_BYTES)
-            sims: list[float | None] = [None] if len(shas) > MAX_VARIANTS else []
-            for s, _ in shas.most_common(MAX_VARIANTS):
-                if s == mode:
-                    continue
-                other = readers[owner[s]].read_blob(s, limit=MAX_BYTES)
-                if base_text is None or other is None:
-                    sims.append(None)
-                    continue
-                a_lines = base_text.decode("utf-8", "replace").splitlines()
-                b_lines = other.decode("utf-8", "replace").splitlines()
-                sims.append(
-                    difflib.SequenceMatcher(
-                        None, a_lines, b_lines, autojunk=False
-                    ).ratio()
-                )
-            known = [s for s in sims if s is not None]
-            if not sims or len(known) < len(sims):
-                sim_val: float | None = None
-            else:
-                sim_val = min(known)
-                if sim_val < a.min_similarity:
-                    continue
-            listing = " | ".join(
-                f"{lab}:{p}" for _, lab, p in sorted(copies, key=lambda c: (c[1], c[2]))
-            )
-            diverged.append((len(labels), len(shas), sim_val, base, listing))
-
-        for n_repos, n_var, sim_val, base, listing in sorted(
-            diverged,
-            key=lambda r: (
-                -r[0],
-                -(round(r[2], 2) if r[2] is not None else -1.0),
-                r[3],
-            ),
-        ):
-            records.append(
-                {
-                    "kind": "diverged",
-                    "repos": n_repos,
-                    "variants": n_var,
-                    "similarity": round(sim_val, 2) if sim_val is not None else None,
-                    "name": base,
-                    "list": listing,
-                }
-            )
-
+        )
         excluded["generated"] = len(counted_generated)
         records.extend(
             {"kind": "excluded", "reason": reason, "count": excluded[reason]}

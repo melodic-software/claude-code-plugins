@@ -20,10 +20,12 @@ import multiprocessing
 import os
 import posixpath
 import re
+import shutil
 import subprocess
 import sys
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 
@@ -462,8 +464,11 @@ def _strip_prefix(posix_path: str, prefixes: tuple[str, ...]) -> str | None:
 def _git_dir_prefix(dir_path: str) -> str | None:
     if not dir_path or not Path(dir_path).is_dir():
         return None
-    proc = subprocess.run(
-        ["git", "-C", dir_path, "rev-parse", "--show-prefix"],
+    git_exe = shutil.which("git")
+    if git_exe is None:
+        return None
+    proc = subprocess.run(  # noqa: S603
+        [git_exe, "-C", dir_path, "rev-parse", "--show-prefix"],
         capture_output=True,
         text=True,
         check=False,
@@ -492,7 +497,7 @@ def _repo_rel(
     if real_repo_root:
         try:
             real_p = _norm_posix(str(fs_p.resolve()))
-        except OSError:
+        except (OSError, RuntimeError):
             real_p = norm_fs
         stripped_real = _strip_prefix(real_p, (real_repo_root,))
         if stripped_real is not None:
@@ -579,6 +584,136 @@ def _audit_entry_worker(
     return display, findings, upstream
 
 
+def _read_stdin_inputs(
+    args: argparse.Namespace,
+) -> tuple[dict[str, set[int]] | None, list[tuple[str, str]]]:
+    raw_stdin = sys.stdin.buffer.read()
+    parts = raw_stdin.split(b"\0") if raw_stdin else []
+    if parts and raw_stdin.endswith(b"\0"):
+        parts.pop()
+    added_by_rel: dict[str, set[int]] | None = None
+    if args.has_added_rows:
+        added_raw = parts[0].decode("utf-8", errors="replace") if parts else ""
+        added_by_rel = _parse_added_rows(added_raw)
+        parts = parts[1:]
+
+    decoded = [p.decode("utf-8", errors="replace") for p in parts]
+    if args.paired_targets:
+        raw_targets = [
+            (decoded[i], decoded[i + 1] or decoded[i])
+            for i in range(0, len(decoded) - 1, 2)
+            if decoded[i]
+        ]
+    else:
+        raw_targets = [(p, p) for p in decoded if p]
+    return added_by_rel, raw_targets
+
+
+def _run_audits(
+    work_items: list[tuple[str, str, set[int] | None]],
+    trace_counter: list[int] | None,
+) -> list[tuple[str, list[dict[str, Any]], bool]]:
+    if len(work_items) > 256 and trace_counter is None and hasattr(os, "fork"):
+        _lexer_module()
+        _generated_marker_res()
+        workers = min(8, os.cpu_count() or 4)
+        try:
+            ctx = multiprocessing.get_context("fork")
+            with ctx.Pool(processes=workers) as pool:
+                return pool.map(_audit_entry_worker, work_items, chunksize=64)
+        except (OSError, PermissionError):
+            pass
+    return [
+        (display, *audit_file(display, fs_path, added, trace_counter))
+        for display, fs_path, added in work_items
+    ]
+
+
+def _print_text_file(
+    display: str,
+    findings: list[dict[str, Any]],
+    upstream: bool,
+    counts: tuple[int, int, int],
+) -> None:
+    t1, t2, t3 = counts
+    for f in findings:
+        print(
+            f"File: {f['file']}\n"
+            f"Finding tier: {f['tier']}\n"
+            f"Finding shape: {f['shape']}\n"
+            f"Finding line: {f['line']}\n"
+            f"Finding excerpt: {f['excerpt']}\n---"
+        )
+    if upstream:
+        print(f"Note: upstream (sync-managed or generated file) {display}")
+    print(f"Summary file: {display} | T1={t1} T2={t2} T3={t3}")
+
+
+def _emit_results(
+    args: argparse.Namespace,
+    results: list[tuple[str, list[dict[str, Any]], bool]],
+    excluded_count: int,
+    trace_counter: list[int] | None,
+) -> None:
+    all_findings: list[dict[str, Any]] = []
+    file_summaries: list[dict[str, Any]] = []
+    notes: list[str] = []
+    total_t1 = total_t2 = total_t3 = 0
+
+    for display, findings, upstream in results:
+        t1 = sum(1 for f in findings if f["tier"] == 1)
+        t2 = sum(1 for f in findings if f["tier"] == 2)
+        t3 = sum(1 for f in findings if f["tier"] == 3)
+        total_t1 += t1
+        total_t2 += t2
+        total_t3 += t3
+        all_findings.extend(findings)
+        file_summaries.append(
+            {"file": display, "t1": t1, "t2": t2, "t3": t3, "upstream": upstream}
+        )
+        if upstream:
+            notes.append(f"upstream (sync-managed or generated file) {display}")
+        if not args.as_json:
+            _print_text_file(display, findings, upstream, (t1, t2, t3))
+
+    if not file_summaries and args.empty_note:
+        notes.append(args.empty_note)
+    if args.exclude_from:
+        notes.append(f"excluded {excluded_count} file(s) by --exclude-from")
+
+    if trace_counter is not None:
+        print(f"detect-comments: shape_calls={trace_counter[0]}", file=sys.stderr)
+
+    if args.as_json:
+        payload = {
+            "findings": all_findings,
+            "files": file_summaries,
+            "totals": {
+                "files": len(file_summaries),
+                "t1": total_t1,
+                "t2": total_t2,
+                "t3": total_t3,
+            },
+            "notes": notes,
+        }
+        print(json.dumps(payload, indent=2))
+        return
+
+    if not file_summaries:
+        print("Summary total: files=0 T1=0 T2=0 T3=0")
+        if args.empty_note:
+            print(f"Note: {args.empty_note}")
+        if args.exclude_from:
+            print(f"Note: excluded {excluded_count} file(s) by --exclude-from")
+        return
+
+    if args.exclude_from:
+        print(f"Note: excluded {excluded_count} file(s) by --exclude-from")
+    print(
+        f"Summary total: files={len(file_summaries)} T1={total_t1} T2={total_t2} T3={total_t3}"
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", newline="\n")
@@ -594,26 +729,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--empty-note", default="")
     args = ap.parse_args(argv)
 
-    raw_stdin = sys.stdin.buffer.read()
-    parts = raw_stdin.split(b"\0") if raw_stdin else []
-    if parts and raw_stdin.endswith(b"\0"):
-        parts.pop()
-    added_by_rel: dict[str, set[int]] | None = None
-    if args.has_added_rows:
-        added_raw = parts[0].decode("utf-8", errors="replace") if parts else ""
-        added_by_rel = _parse_added_rows(added_raw)
-        parts = parts[1:]
-
-    decoded = [p.decode("utf-8", errors="replace") for p in parts]
-    raw_targets: list[tuple[str, str]] = []
-    if args.paired_targets:
-        raw_targets = [
-            (decoded[i], decoded[i + 1] or decoded[i])
-            for i in range(0, len(decoded) - 1, 2)
-            if decoded[i]
-        ]
-    else:
-        raw_targets = [(p, p) for p in decoded if p]
+    added_by_rel, raw_targets = _read_stdin_inputs(args)
 
     exclude_globs: list[str] = []
     if args.exclude_from:
@@ -641,7 +757,13 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     real_root_src = args.repo_root_fs or args.repo_root
-    real_repo_root = str(Path(real_root_src).resolve()) if real_root_src else ""
+    if real_root_src:
+        try:
+            real_repo_root = str(Path(real_root_src).resolve())
+        except (OSError, RuntimeError):
+            real_repo_root = real_root_src
+    else:
+        real_repo_root = ""
     if added_by_rel is not None:
         entries = [
             (rel, disp, fs_p)
@@ -653,12 +775,6 @@ def main(argv: list[str] | None = None) -> int:
         entries = [(disp, disp, fs_p) for disp, fs_p in expanded]
 
     trace_counter = [0] if os.environ.get("DETECT_TRACE_CALLS") == "1" else None
-
-    all_findings: list[dict] = []
-    file_summaries: list[dict] = []
-    notes: list[str] = []
-    total_t1 = total_t2 = total_t3 = 0
-
     work_items: list[tuple[str, str, set[int] | None]] = [
         (
             display,
@@ -668,89 +784,8 @@ def main(argv: list[str] | None = None) -> int:
         for rel, display, fs_path in entries
         if Path(fs_path).is_file()
     ]
-
-    results: list[tuple[str, list[dict], bool]]
-    if len(work_items) > 256 and trace_counter is None and hasattr(os, "fork"):
-        _lexer_module()
-        _generated_marker_res()
-        workers = min(8, os.cpu_count() or 4)
-        try:
-            ctx = multiprocessing.get_context("fork")
-            with ctx.Pool(processes=workers) as pool:
-                results = pool.map(_audit_entry_worker, work_items, chunksize=64)
-        except (OSError, PermissionError):
-            results = [
-                (display, *audit_file(display, fs_path, added, trace_counter))
-                for display, fs_path, added in work_items
-            ]
-    else:
-        results = [
-            (display, *audit_file(display, fs_path, added, trace_counter))
-            for display, fs_path, added in work_items
-        ]
-
-    for display, findings, upstream in results:
-        t1 = sum(1 for f in findings if f["tier"] == 1)
-        t2 = sum(1 for f in findings if f["tier"] == 2)
-        t3 = sum(1 for f in findings if f["tier"] == 3)
-        total_t1 += t1
-        total_t2 += t2
-        total_t3 += t3
-        all_findings.extend(findings)
-        file_summaries.append(
-            {"file": display, "t1": t1, "t2": t2, "t3": t3, "upstream": upstream}
-        )
-        if upstream:
-            notes.append(f"upstream (sync-managed or generated file) {display}")
-        if not args.as_json:
-            for f in findings:
-                print(
-                    f"File: {f['file']}\n"
-                    f"Finding tier: {f['tier']}\n"
-                    f"Finding shape: {f['shape']}\n"
-                    f"Finding line: {f['line']}\n"
-                    f"Finding excerpt: {f['excerpt']}\n---"
-                )
-            if upstream:
-                print(f"Note: upstream (sync-managed or generated file) {display}")
-            print(f"Summary file: {display} | T1={t1} T2={t2} T3={t3}")
-
-    if not file_summaries and args.empty_note:
-        notes.append(args.empty_note)
-    if args.exclude_from:
-        notes.append(f"excluded {excluded_count} file(s) by --exclude-from")
-
-    if trace_counter is not None:
-        print(f"detect-comments: shape_calls={trace_counter[0]}", file=sys.stderr)
-
-    if args.as_json:
-        payload = {
-            "findings": all_findings,
-            "files": file_summaries,
-            "totals": {
-                "files": len(file_summaries),
-                "t1": total_t1,
-                "t2": total_t2,
-                "t3": total_t3,
-            },
-            "notes": notes,
-        }
-        print(json.dumps(payload, indent=2))
-        return 0
-
-    if not file_summaries:
-        print("Summary total: files=0 T1=0 T2=0 T3=0")
-        if args.empty_note:
-            print(f"Note: {args.empty_note}")
-        if args.exclude_from:
-            print(f"Note: excluded {excluded_count} file(s) by --exclude-from")
-        return 0
-
-    if args.exclude_from:
-        print(f"Note: excluded {excluded_count} file(s) by --exclude-from")
-    print(
-        f"Summary total: files={len(file_summaries)} T1={total_t1} T2={total_t2} T3={total_t3}"
-    )
+    results = _run_audits(work_items, trace_counter)
+    _emit_results(args, results, excluded_count, trace_counter)
     return 0
 
 
