@@ -36,10 +36,7 @@ jobs:
       vars.AUTOMATION_LANES_ENABLED == 'true' &&
       vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
     cache-mode: none
-    permissions:
-      actions: read
-      contents: read
-      issues: read
+    permissions: { actions: read, contents: read, issues: read }
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
       runner: ubuntu-slim
@@ -54,10 +51,7 @@ jobs:
       (github.event_name == 'schedule' ||
       needs.verify-trigger.outputs.proceed == 'true')
     cache-mode: none
-    permissions:
-      contents: read
-      id-token: write
-      issues: write
+    permissions: { contents: read, id-token: write, issues: write }
     uses: melodic-software/ci-workflows/.github/workflows/run-mutation-tests.yml@main
     with:
       agent-runner: ubuntu-24.04

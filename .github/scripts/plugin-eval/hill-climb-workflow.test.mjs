@@ -353,7 +353,7 @@ test("the gate admits only a listed human's first attempt on the default branch"
   const trigger = jobs(main)["verify-trigger"];
   assert.match(trigger, /if: vars\.CLAUDE_EVALS_DISABLED == 'false' && github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\) && github\.run_attempt == '1'\n/);
   assert.match(trigger, /uses: melodic-software\/ci-workflows\/\.github\/workflows\/verify-trigger\.yml@main/);
-  assert.match(trigger, /runner: ubuntu-24\.04/);
+  assert.match(trigger, /runner: ubuntu-slim/);
   assert.match(trigger, /"switch-name":"CLAUDE_EVALS_DISABLED"/);
   const gate = jobs(main)["check-inputs"];
   assert.match(gate, /\n {4}needs: verify-trigger\n {4}if: needs\.verify-trigger\.outputs\.proceed == 'true'\n/);

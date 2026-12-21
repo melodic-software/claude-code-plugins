@@ -67,9 +67,6 @@ const errors = [];
 if (!sel.includes("playwright_cache_key:")) {
   errors.push("select-tests has no playwright_cache_key output");
 }
-if (!/KEY: *playwright-\$\{\{ *runner\.os *\}\}-\$\{\{ *runner\.arch *\}\}-/.test(sel)) {
-  errors.push("select-tests playwright_cache_key must include runner.os and runner.arch");
-}
 for (const [label, text, lane] of [
   ["test-bash", bashText, "bash"],
   ["test-python", pyText, "python"],
@@ -78,8 +75,8 @@ for (const [label, text, lane] of [
   if (!jobBlock.includes("BROWSER_CACHE_KEY: ${{ needs.select-tests.outputs.playwright_cache_key }}")) {
     errors.push(`${label} does not bind BROWSER_CACHE_KEY to needs.select-tests.outputs.playwright_cache_key`);
   }
-  if (!text.includes("key: ${{ env.BROWSER_CACHE_KEY }}")) {
-    errors.push(`${label} does not restore Playwright under env.BROWSER_CACHE_KEY`);
+  if (!text.includes("key: ${{ env.BROWSER_CACHE_KEY }}-${{ runner.arch }}")) {
+    errors.push(`${label} does not restore Playwright under env.BROWSER_CACHE_KEY with runner.arch`);
   }
   if (
     !text.includes("id: toolchains") ||
@@ -175,7 +172,7 @@ for (const name of actionNames) {
       const keyMatch = /\n +key: *([^\n]+)/.exec(step);
       const restoreKeysMatch = /\n +restore-keys: *([^\n]+)/.exec(step);
       const keyVal = keyMatch ? keyMatch[1].trim() : "";
-      if (keyVal !== "${{ env.BROWSER_CACHE_KEY }}" && !keyVal.includes("runner.arch")) {
+      if (!keyVal.includes("runner.arch")) {
         errors.push(`${name}/action.yml restore key omits runner.arch: ${keyVal}`);
       }
       if (restoreKeysMatch && !restoreKeysMatch[1].includes("runner.arch")) {

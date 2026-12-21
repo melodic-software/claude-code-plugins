@@ -3,6 +3,9 @@ name: On Pull Request Review
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened, unlabeled]
+
+  pull_request_target:
+    types: [opened, synchronize, ready_for_review, reopened, unlabeled]
   workflow_dispatch:
     inputs:
       pr-number:
@@ -88,7 +91,7 @@ jobs:
       !cancelled()
       && format('{0}:{1}', vars.AUTOMATION_LANES_ENABLED, vars.AUTOMATION_LANES_REPO_ENABLED) == 'true:true'
       && (needs.resolve-trigger.outputs.proceed == 'true'
-      || contains(',pull_request:false:true:false:false:false:false,', format(',{0}:{1}:{2}:{3}:{4}:{5}:{6},', github.event_name, github.event.pull_request.user.login == 'dependabot[bot]', github.event.pull_request.head.repo.id == github.repository_id, github.event.pull_request.draft, contains(github.event.pull_request.labels.*.name, 'do-not-merge'), contains(',unlabeled:false,', format(',{0}:{1},', github.event.action, github.event.label.name == 'do-not-merge')), format('{0}:{1}', github.event.pull_request.user.login, startsWith(github.event.pull_request.head.ref, 'release/')) == 'melodic-release[bot]:true')))
+      || contains(',pull_request:false:true:false:false:false:false,pull_request_target:true:true:false:false:false:false,', format(',{0}:{1}:{2}:{3}:{4}:{5}:{6},', github.event_name, github.event.pull_request.user.login == 'dependabot[bot]', github.event.pull_request.head.repo.id == github.repository_id, github.event.pull_request.draft, contains(github.event.pull_request.labels.*.name, 'do-not-merge'), contains(',unlabeled:false,', format(',{0}:{1},', github.event.action, github.event.label.name == 'do-not-merge')), format('{0}:{1}', github.event.pull_request.user.login, startsWith(github.event.pull_request.head.ref, 'release/')) == 'melodic-release[bot]:true')))
     cache-mode: none
     permissions:
       contents: read

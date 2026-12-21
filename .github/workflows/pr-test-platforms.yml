@@ -6,14 +6,7 @@ on:
     - cron: '17 9 * * *'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore:
-      - 'docs/**/*.md'
-      - '.changes/**'
-      - 'README.md'
-      - 'CLAUDE.md'
-      - 'AGENTS.md'
-      - 'CHANGELOG.md'
-      - 'LICENSE'
+    paths-ignore: ['docs/**/*.md', '.changes/**', 'README.md', 'CLAUDE.md', 'AGENTS.md', 'CHANGELOG.md', 'LICENSE']
 
 permissions:
   contents: read
