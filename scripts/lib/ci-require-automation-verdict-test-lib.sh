@@ -52,6 +52,18 @@ gh_read() {
   local endpoint="$1"
   printf '%s\n' "$*" >>"$STUB_LOG"
   case "$endpoint" in
+    graphql)
+      [[ "${STUB_FAIL:-}" != queue ]] || return 1
+      if [[ -n "${STUB_QUEUE:-}" ]]; then
+        printf '%s\n' "$STUB_QUEUE"
+      else
+        local q_pr="${PR_NUMBER:-42}"
+        if [[ "${EVENT_NAME:-}" == merge_group && "${GITHUB_REF:-}" =~ /pr-([0-9]+)-[0-9a-f]{40}$ ]]; then
+          q_pr="${BASH_REMATCH[1]}"
+        fi
+        jq -nc --argjson n "$q_pr" '{data:{repository:{mergeQueue:{entries:{totalCount:1,nodes:[{position:1,pullRequest:{number:$n}}]}}}}}'
+      fi
+      ;;
     repos/*/pulls/*/files*)
       [[ "${STUB_FAIL:-}" != files ]] || return 1
       printf '%s\n' "$STUB_FILES"
@@ -62,7 +74,11 @@ gh_read() {
       ;;
     repos/*/pulls/*)
       [[ "${STUB_FAIL:-}" != pull ]] || return 1
-      if [[ "${2:-}" == --jq ]]; then
+      local req_pr="${endpoint#*pulls/}"
+      req_pr="${req_pr%%/*}"
+      if [[ "${2:-}" == --jq && -n "${STUB_PULLS_BY_PR:-}" ]] && jq -e --arg p "$req_pr" 'has($p)' <<<"$STUB_PULLS_BY_PR" >/dev/null 2>&1; then
+        jq -c --arg p "$req_pr" '.[$p]' <<<"$STUB_PULLS_BY_PR" | jq -rc "$3"
+      elif [[ "${2:-}" == --jq ]]; then
         jq -c --arg sha "${STUB_PULL_SHA:-}" --arg repo "${STUB_PULL_REPO:-}" --arg author "${STUB_PULL_AUTHOR:-}" --argjson changed "${STUB_PULL_CHANGED:-1}" --arg base "${STUB_PULL_BASE#refs/heads/}" \
           '.head.sha = $sha | .head.repo.full_name = $repo | .user.login = $author | .changed_files = $changed | if $base == "" then del(.base.ref) else .base.ref = $base end' "$STUB_PULL" | jq -rc "$3"
       else
@@ -75,7 +91,15 @@ gh_read() {
         printf '%s\n' "${STUB_DISPATCH_RUNS:-$STUB_RUNS}"
       else
         [[ "${STUB_FAIL:-}" != runs ]] || return 1
-        printf '%s\n' "$STUB_RUNS"
+        local req_sha=""
+        if [[ "$endpoint" =~ head_sha=([0-9a-f]{40}) ]]; then
+          req_sha="${BASH_REMATCH[1]}"
+        fi
+        if [[ -n "$req_sha" && -n "${STUB_RUNS_BY_SHA:-}" ]] && jq -e --arg s "$req_sha" 'has($s)' <<<"$STUB_RUNS_BY_SHA" >/dev/null 2>&1; then
+          jq -c --arg s "$req_sha" '.[$s]' <<<"$STUB_RUNS_BY_SHA"
+        else
+          printf '%s\n' "$STUB_RUNS"
+        fi
       fi
       ;;
     repos/*/issues/*/comments*)
@@ -97,10 +121,19 @@ gh_read() {
       fi
       local d_runs="${STUB_DISPATCH_RUNS:-}"
       [[ -n "$d_runs" ]] || d_runs='{"workflow_runs":[]}'
-      jq -sc --argjson id "$run_id" --arg pr "${STUB_ARTIFACT_PR:-$pr}" '
+      local all_runs="$STUB_RUNS"$'\n'"$d_runs"
+      if [[ -n "${STUB_RUNS_BY_SHA:-}" ]]; then
+        all_runs+=$'\n'"$(jq -c '.[]' <<<"$STUB_RUNS_BY_SHA")"
+      fi
+      local art_pr="${STUB_ARTIFACT_PR:-}"
+      if [[ -z "$art_pr" && -n "${STUB_RUN_PR_MAP:-}" ]]; then
+        art_pr="$(jq -r --arg rid "$run_id" '.[$rid] // empty' <<<"$STUB_RUN_PR_MAP")"
+      fi
+      [[ -n "$art_pr" ]] || art_pr="$pr"
+      jq -sc --argjson id "$run_id" --arg pr "$art_pr" '
         {artifacts: [first(.[] | .workflow_runs // [] | .[] | select(.id == $id and .run_attempt != null))
           | {name: "automation-otel-review-\($pr)-\($id)-\(.run_attempt)", expired: false, workflow_run: {id: $id}}]}
-      ' <<<"${STUB_RUNS}"$'\n'"$d_runs"
+      ' <<<"$all_runs"
       ;;
     repos/*/check-suites/*/check-runs*)
       if [[ "$endpoint" == *"Verify%20Trigger"* ]]; then
@@ -158,6 +191,10 @@ case "$1" in
     [[ "${STUB_FAIL:-}" != artifacts ]] || exit 1
     run="${1#*actions/runs/}"
     run="${run%%/*}"
+    if [[ -n "${STUB_RUN_PR_MAP:-}" ]]; then
+      mapped="$(jq -r --arg r "$run" '.[$r] // empty' <<<"$STUB_RUN_PR_MAP")"
+      [[ -z "$mapped" ]] || pr="$mapped"
+    fi
     jq -nc --argjson run "$run" --arg pr "$pr" '{artifacts: [range(1; 6) as $a | {id: ($run * 10 + $a), name: "automation-otel-review-\($pr)-\($run)-\($a)", expired: false, workflow_run: {id: $run}}]}'
     ;;
   repos/*/actions/artifacts/*/zip)
@@ -166,6 +203,10 @@ case "$1" in
     id="${id%%/*}"
     run=$((id / 10))
     attempt=$((id % 10))
+    if [[ -n "${STUB_RUN_PR_MAP:-}" ]]; then
+      mapped="$(jq -r --arg r "$run" '.[$r] // empty' <<<"$STUB_RUN_PR_MAP")"
+      [[ -z "$mapped" ]] || pr="$mapped"
+    fi
     dir="$(mktemp -d)"
     bases="${STUB_RECORDED_BASE-main}"
     by_run="$(jq -r --arg run "$run" '.[$run] // empty' <<<"${STUB_BASE_BY_RUN:-{\}}")"
@@ -262,6 +303,8 @@ run_case() {
     STUB_COMMENTS="${CASE_COMMENTS:-[]}" LANES_APP_ID="${CASE_LANES_APP_ID:-}" \
     STUB_CTX_SUMMARY="${CASE_CTX_SUMMARY:-}" STUB_OTEL_TELEMETRY="${CASE_OTEL_TELEMETRY:-}" \
     STUB_OTEL_ROLLUP="${CASE_OTEL_ROLLUP:-}" STUB_FAIL_DOWNLOAD="${CASE_FAIL_DOWNLOAD:-}" \
+    STUB_QUEUE="${CASE_QUEUE:-}" STUB_PULLS_BY_PR="${CASE_PULLS_BY_PR:-}" \
+    STUB_RUNS_BY_SHA="${CASE_RUNS_BY_SHA:-}" STUB_RUN_PR_MAP="${CASE_RUN_PR_MAP:-}" \
     bash -e "$TMP_ROOT/body.sh" 2>&1)" && rc=0 || rc=$?
   if [[ "$rc" -ne "$want_rc" ]]; then
     fail "$label: expected rc=$want_rc got rc=$rc out='$out'"

@@ -1,0 +1,71 @@
+{
+  "data": {
+    "repository": {
+      "mergeQueue": {
+        "entries": {
+          "totalCount": 3,
+          "nodes": [
+            {
+              "position": 1,
+              "pullRequest": {
+                "number": 22824,
+                "labels": {
+                  "totalCount": 0,
+                  "nodes": []
+                },
+                "author": {
+                  "__typename": "User"
+                },
+                "body": "",
+                "closingIssuesReferences": {
+                  "totalCount": 0,
+                  "nodes": []
+                }
+              }
+            },
+            {
+              "position": 2,
+              "pullRequest": {
+                "number": 22825,
+                "labels": {
+                  "totalCount": 0,
+                  "nodes": []
+                },
+                "author": {
+                  "__typename": "User"
+                },
+                "body": "",
+                "closingIssuesReferences": {
+                  "totalCount": 0,
+                  "nodes": []
+                }
+              }
+            },
+            {
+              "position": 3,
+              "pullRequest": {
+                "number": 22826,
+                "labels": {
+                  "totalCount": 1,
+                  "nodes": [
+                    {
+                      "name": "do-not-merge"
+                    }
+                  ]
+                },
+                "author": {
+                  "__typename": "User"
+                },
+                "body": "",
+                "closingIssuesReferences": {
+                  "totalCount": 0,
+                  "nodes": []
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}
