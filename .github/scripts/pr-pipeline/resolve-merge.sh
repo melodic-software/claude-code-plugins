@@ -51,9 +51,21 @@ emit() {
   printf '%s=%s\n' "$1" "$2" >>"${GITHUB_OUTPUT:-/dev/null}"
 }
 
+emit_result() {
+  emit proceed true
+  emit pr-number "$pr_number"
+  emit head-sha "$head_sha"
+  emit base-ref "$base_ref"
+  emit pipeline-outcome "$1"
+  emit verify-hold "$2"
+  emit is-fork "$is_fork"
+  emit is-draft "$is_draft"
+  exit 0
+}
+
 load_hold_labels_json() {
   local labels_file="${MERGE_HOLD_LABELS_FILE:-}"
-  local builtin_json='["do-not-merge","pr-verify-failed","security: outside-actor","needs-human","needs-session","needs-owner-decision","wip"]'
+  local builtin_json='["do-not-merge","pr-verify-failed","security: outside-actor"]'
   if [[ -z "$labels_file" ]]; then
     local cfg_path="${AUTOMATION_CONFIG_FILE:-.base/automation.json}"
     local cfg_dir="${cfg_path%/*}"
@@ -73,46 +85,12 @@ load_hold_labels_json() {
   fi
 }
 
-verdict_has_explicit_failure() {
-  local repo="$1" run_id="$2" run_attempt="$3" pr_number="$4" telemetry_jsonl="" explicit="false"
+verdict_telemetry_present() {
+  local repo="$1" run_id="$2" run_attempt="$3" pr_number="$4" telemetry_jsonl=""
   [[ "$run_id" =~ ^[1-9][0-9]*$ && "$run_attempt" =~ ^[1-9][0-9]*$ ]] || return 1
-  # shellcheck disable=SC2311 # empty telemetry means no explicit failure verdict
+  # shellcheck disable=SC2311 # empty telemetry means artifact is unavailable
   telemetry_jsonl="$(verdict_telemetry "$repo" "$run_id" "$run_attempt" "$pr_number")"
-  [[ -n "$telemetry_jsonl" ]] || return 1
-  # shellcheck disable=SC2016
-  explicit="$(jq -rs \
-    --arg run_id "$run_id" \
-    --arg attempt "$run_attempt" \
-    --arg pr "$pr_number" \
-    --arg repo "$repo" '
-    (any(.[];
-      .schemaVersion == 1
-      and .stage == "review"
-      and (.repository // "") == $repo
-      and (.workItemRef == null or ((.workItemRef.id // "") | tostring) == $pr)
-      and ((.runRef.id // "") | tostring) == $run_id
-      and ((.runRef.attempt // "") | tostring) == $attempt
-      and .dispatchMetadata.capability == "pull-request-review"
-      and .dispatchMetadata.entityKind == "pr"
-      and ((.dispatchMetadata.entityId // "") | tostring) == $pr
-      and ((.dispatchMetadata.runId // "") | tostring) == $run_id
-      and ((.dispatchMetadata.runAttempt // "") | tostring) == $attempt
-      and (.eventType == "stage.failed" or .status == "failed" or .dispatchMetadata.outcome == "failure" or .dispatchMetadata.outcome == "hold"))
-    or any(.[];
-      (.resourceSpans[0].scopeSpans[0].spans[0].attributes // []) as $attrs
-      | (($attrs[] | select(.key == "automation.stage") | .value.stringValue) == "review")
-      and (($attrs[] | select(.key == "automation.capability") | .value.stringValue) == "pull-request-review")
-      and (($attrs[] | select(.key == "cicd.pipeline.run.id") | .value.stringValue) == $run_id)
-      and ([$attrs[] | select(.key == "automation.entity.kind") | .value.stringValue] as $ekinds
-        | ($ekinds | length) == 0 or (($ekinds | length) == 1 and $ekinds[0] == "pr"))
-      and ([$attrs[] | select(.key == "automation.entity.id") | .value.stringValue] as $eids
-        | ($eids | length) == 0 or (($eids | length) == 1 and $eids[0] == $pr))
-      and ([$attrs[] | select(.key == "automation.repository") | .value.stringValue] as $erepos
-        | ($erepos | length) == 0 or (($erepos | length) == 1 and $erepos[0] == $repo))
-      and ((($attrs[] | select(.key == "automation.status") | .value.stringValue) | . == "fail" or . == "hold")
-        or ((.resourceSpans[0].scopeSpans[0].spans[0].status.code // 0) == 2))))
-    | tostring' <<<"$telemetry_jsonl" 2>/dev/null || printf 'false\n')"
-  [[ "$explicit" == "true" ]]
+  [[ -n "$telemetry_jsonl" ]]
 }
 
 skip() {
@@ -472,25 +450,9 @@ if [[ "$event" == "pull_request_target" ]]; then
     skip "pull_request_target merge trigger applies only to verified dependabot[bot] PRs"
   fi
   if [[ "$has_hold_label" == "true" ]]; then
-    emit proceed true
-    emit pr-number "$pr_number"
-    emit head-sha "$head_sha"
-    emit base-ref "$base_ref"
-    emit pipeline-outcome hold
-    emit verify-hold true
-    emit is-fork "$is_fork"
-    emit is-draft "$is_draft"
-    exit 0
+    emit_result hold true
   fi
-  emit proceed true
-  emit pr-number "$pr_number"
-  emit head-sha "$head_sha"
-  emit base-ref "$base_ref"
-  emit pipeline-outcome pass
-  emit verify-hold false
-  emit is-fork "$is_fork"
-  emit is-draft "$is_draft"
-  exit 0
+  emit_result pass false
 fi
 
 if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-require-checks.yml" && "${WR_CONCLUSION:-}" == "failure" ]]; then
@@ -550,25 +512,9 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
     [[ -z "$missing_reviews" ]] || skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); reviews not confirmed in run $fp_run_id: $missing_reviews"
   fi
   if [[ "$has_hold_label" == "true" ]]; then
-    emit proceed true
-    emit pr-number "$pr_number"
-    emit head-sha "$head_sha"
-    emit base-ref "$base_ref"
-    emit pipeline-outcome hold
-    emit verify-hold true
-    emit is-fork "$is_fork"
-    emit is-draft "$is_draft"
-    exit 0
+    emit_result hold true
   fi
-  emit proceed true
-  emit pr-number "$pr_number"
-  emit head-sha "$head_sha"
-  emit base-ref "$base_ref"
-  emit pipeline-outcome pass
-  emit verify-hold false
-  emit is-fork "$is_fork"
-  emit is-draft "$is_draft"
-  exit 0
+  emit_result pass false
 fi
 
 dispatch_resolved_outcome=""
@@ -655,10 +601,10 @@ if [[ "$has_hold_label" == "true" ]]; then
 elif [[ "$pipeline_outcome" == "fail" ]]; then
   verify_hold="true"
 elif [[ "$pipeline_outcome" == "hold" ]]; then
-  if [[ "$auto_merge_armed" == "true" && "$explicit_review_block" != "true" ]]; then
-    # shellcheck disable=SC2310 # non-zero return means no explicit failure verdict
-    verdict_has_explicit_failure "$repo" "$wr_run_id" "$wr_run_attempt" "$pr_number" ||
-      skip "PR #$pr_number has Auto-Merge armed with no active hold label and no explicit failed verdict in review run ${wr_run_id:-none}"
+  if [[ "$auto_merge_armed" == "true" && "$explicit_review_block" != "true" && -n "$base_ref" ]]; then
+    # shellcheck disable=SC2310 # non-zero return means telemetry artifact is unavailable
+    verdict_telemetry_present "$repo" "$wr_run_id" "$wr_run_attempt" "$pr_number" ||
+      skip "PR #$pr_number has Auto-Merge armed with no active hold label and no readable telemetry artifact in review run ${wr_run_id:-none}"
   fi
   verify_hold="true"
 elif [[ "$pipeline_outcome" == "pass" ]]; then
@@ -669,11 +615,4 @@ else
   skip "PR #$pr_number resolved unrecognized pipeline outcome '${pipeline_outcome:-}'"
 fi
 
-emit proceed true
-emit pr-number "$pr_number"
-emit head-sha "$head_sha"
-emit base-ref "$base_ref"
-emit pipeline-outcome "$pipeline_outcome"
-emit verify-hold "$verify_hold"
-emit is-fork "$is_fork"
-emit is-draft "$is_draft"
+emit_result "$pipeline_outcome" "$verify_hold"
