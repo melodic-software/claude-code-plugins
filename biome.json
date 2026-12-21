@@ -132,8 +132,11 @@
       "lib/**/*.mjs",
       "lib/**/*.cjs",
       "lib/**/*.ts",
-      "!plugins",
-      "!**/node_modules"
+      "!!.git",
+      "!!.work",
+      "!!.claude/worktrees",
+      "!!**/node_modules",
+      "!!plugins"
     ]
   },
   "overrides": [
