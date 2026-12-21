@@ -183,9 +183,9 @@ gate_changelog_parity() {
 }
 
 gate_changelog_parity_order() {
-  mg_diff::check_gate '^scripts/(run-check-plugins-hygiene\.sh|check-changelog-parity\.sh)$|^plugins/[^/]+/CHANGELOG\.md$'
+  mg_diff::check_gate '^scripts/(run-check-plugins-hygiene\.sh|check-changelog-parity\.sh)$|^(plugins|docs/conventions|docs/contracts)/[^/]+/CHANGELOG\.md$'
   if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
-    echo "::notice::No plugin CHANGELOG or changelog-parity script changed since $DIFF_BASE; skipping changelog-parity-order on merge_group."
+    echo "::notice::No plugin, convention, or contract CHANGELOG or changelog-parity script changed since $DIFF_BASE; skipping changelog-parity-order on merge_group."
     return 0
   fi
   scripts/check-changelog-parity.sh --check-order

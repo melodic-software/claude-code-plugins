@@ -115,4 +115,23 @@ else
   bad "merge_group runs plugin hygiene gates when hook, manifest, or validator files change" "rc=$rc log=$(cat "$fb_log") out=$out"
 fi
 
+for doc_area in contracts conventions; do
+  area_base="$(git -C "$mg_repo" rev-parse HEAD)"
+  mkdir -p "$mg_repo/docs/$doc_area/sample"
+  printf '# Changelog\n' >"$mg_repo/docs/$doc_area/sample/CHANGELOG.md"
+  git -C "$mg_repo" add "docs/$doc_area/sample/CHANGELOG.md"
+  git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "touch $doc_area changelog"
+  area_log="$TMP_ROOT/mg-plugins-$doc_area.log"
+  : >"$area_log"
+  out="$(GATE_LOG="$area_log" HYGIENE_JOBS=1 HYGIENE_OUTPUT_DIR="$TMP_ROOT/mg-plugins-out-$doc_area" \
+    GITHUB_STEP_SUMMARY="$TMP_ROOT/mg-plugins-sum-$doc_area.md" GITHUB_EVENT_NAME=merge_group DIFF_BASE="$area_base" \
+    CHECK_PLUGINS_HYGIENE_ONLY="changelog-parity-order" \
+    bash "$mg_repo/scripts/run-check-plugins-hygiene.sh" 2>&1)" && rc=0 || rc=$?
+  if [[ "$rc" -eq 0 ]] && grep -qxF 'check-changelog-parity.sh --check-order' "$area_log"; then
+    ok "merge_group runs changelog-parity-order when docs/$doc_area/*/CHANGELOG.md changes"
+  else
+    bad "merge_group runs changelog-parity-order when docs/$doc_area/*/CHANGELOG.md changes" "rc=$rc log=$(cat "$area_log") out=$out"
+  fi
+done
+
 test_harness::report
