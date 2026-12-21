@@ -22,6 +22,10 @@ BeforeAll {
     $script:ShortReport = Join-Path $script:SkillRoot 'scripts\windows\Format-ShortReport.ps1'
     $script:Pwsh = (Get-Process -Id $PID).Path
     $script:OldRunId = '2020-01-01T00:00:00.0000000+00:00'
+    $script:ClaudeResultFixture = Join-Path $PSScriptRoot 'fixtures' 'claude-p-result.json'
+    $script:ClaudeVersionFixture = Join-Path $PSScriptRoot 'fixtures' 'claude-version.txt'
+    $script:FixtureModel = @((Get-Content -Raw -LiteralPath $script:ClaudeResultFixture | ConvertFrom-Json -AsHashtable)['modelUsage'].Keys | Sort-Object) -join ','
+    $script:FixtureCliVersion = (Get-Content -Raw -LiteralPath $script:ClaudeVersionFixture).Trim()
 
     $script:Shim = Join-Path $TestDrive 'claude-shim.ps1'
     Set-Content -LiteralPath $script:Shim -Encoding utf8 -Value @'
@@ -29,7 +33,7 @@ $ErrorActionPreference = 'Stop'
 if ($args[0] -eq 'plugin') { $env:MH_PLUGIN_LIST; exit 0 }
 if ($args[0] -eq '--version') {
     if ($env:MH_SHIM_VERSION_FAIL -eq '1') { exit 1 }
-    if ($env:MH_SHIM_VERSION) { $env:MH_SHIM_VERSION } else { '2.1.347 (Claude Code)' }
+    if ($env:MH_SHIM_VERSION) { $env:MH_SHIM_VERSION } else { (Get-Content -Raw -LiteralPath $env:MH_CLAUDE_VERSION_FIXTURE).Trim() }
     exit 0
 }
 $args | ConvertTo-Json | Set-Content -LiteralPath 'shim-args.json'
@@ -40,10 +44,16 @@ $fresh = { New-Item -ItemType Directory -Force -Path 'state' | Out-Null
 $short = { param($Latest = 'state/latest.json') (& $env:MH_SHORT_REPORT -LatestPath $Latest) -join "`n" }
 $reply = {
     param($IsError, $Text)
-    $obj = [ordered]@{ type = 'result'; is_error = $IsError; result = $Text }
-    if ($env:MH_SHIM_MODEL) { $obj['model'] = $env:MH_SHIM_MODEL }
-    if ($env:MH_SHIM_MODEL_USAGE) { $obj['modelUsage'] = $env:MH_SHIM_MODEL_USAGE | ConvertFrom-Json -AsHashtable }
-    $obj | ConvertTo-Json -Compress -Depth 6
+    $obj = Get-Content -Raw -LiteralPath $env:MH_CLAUDE_RESULT_FIXTURE | ConvertFrom-Json -AsHashtable
+    $obj['is_error'] = $IsError
+    $obj['result'] = $Text
+    if ($env:MH_SHIM_OMIT_MODEL_USAGE -eq '1') {
+        $obj.Remove('modelUsage')
+    } elseif ($env:MH_SHIM_EXTRA_MODEL) {
+        $sample = $obj['modelUsage'].Values | Select-Object -First 1
+        $obj['modelUsage'][$env:MH_SHIM_EXTRA_MODEL] = $sample
+    }
+    $obj | ConvertTo-Json -Compress -Depth 8
 }
 switch ($env:MH_SHIM_MODE) {
     'ok' { & $fresh; & $reply $false (& $short); exit 0 }
@@ -96,7 +106,7 @@ console.log(JSON.stringify(result));
 
     function Invoke-Wrapper([string] $Mode, [string[]] $Command, [int] $TimeoutSeconds = 120, [int] $StreamWaitSeconds = 30,
         [string] $Folder = 'scheduler', [string] $PluginProfile, [string] $PluginList = $script:PluginList, [string] $ProfilesRc = '0', [string] $ProfilesMachineHealth = 'on', [switch] $OmitSettings,
-        [string] $Effort, [string] $EnvEffort, [string] $EnvModel, [string] $ShimVersion, [string] $ShimVersionFail, [string] $ShimModel, [string] $ShimModelUsage) {
+        [string] $Effort, [string] $EnvEffort, [string] $EnvModel, [string] $ShimVersion, [string] $ShimVersionFail, [switch] $OmitModelUsage, [string] $ShimExtraModel) {
         $base = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
         New-Item -ItemType Directory -Path (Join-Path $base 'state') | Out-Null
         @{ run_id = $script:OldRunId; hostname = 'TESTHOST' } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $base 'state\latest.json')
@@ -111,7 +121,8 @@ console.log(JSON.stringify(result));
         if (-not $Command) { $Command = @($script:Pwsh, '-NoProfile', '-File', $script:Shim) }
 
         $saved = $env:MH_SHIM_MODE, $env:MH_SHORT_REPORT, $env:MH_PLUGIN_LIST, $env:MH_PROFILES_RC, $env:PLUGIN_PROFILES_SESSION, $env:PLUGIN_PROFILES_SESSION_FILE, $env:MH_PROFILES_MH,
-            $env:CLAUDE_CODE_EFFORT_LEVEL, $env:ANTHROPIC_MODEL, $env:MH_SHIM_VERSION, $env:MH_SHIM_VERSION_FAIL, $env:MH_SHIM_MODEL, $env:MH_SHIM_MODEL_USAGE
+            $env:CLAUDE_CODE_EFFORT_LEVEL, $env:ANTHROPIC_MODEL, $env:MH_SHIM_VERSION, $env:MH_SHIM_VERSION_FAIL, $env:MH_CLAUDE_RESULT_FIXTURE, $env:MH_CLAUDE_VERSION_FIXTURE,
+            $env:MH_SHIM_OMIT_MODEL_USAGE, $env:MH_SHIM_EXTRA_MODEL
         $env:MH_SHIM_MODE = $Mode
         $env:MH_SHORT_REPORT = $script:ShortReport
         $env:MH_PLUGIN_LIST = $PluginList
@@ -123,8 +134,10 @@ console.log(JSON.stringify(result));
         $env:ANTHROPIC_MODEL = $EnvModel
         $env:MH_SHIM_VERSION = $ShimVersion
         $env:MH_SHIM_VERSION_FAIL = $ShimVersionFail
-        $env:MH_SHIM_MODEL = $ShimModel
-        $env:MH_SHIM_MODEL_USAGE = $ShimModelUsage
+        $env:MH_CLAUDE_RESULT_FIXTURE = $script:ClaudeResultFixture
+        $env:MH_CLAUDE_VERSION_FIXTURE = $script:ClaudeVersionFixture
+        $env:MH_SHIM_OMIT_MODEL_USAGE = $OmitModelUsage ? '1' : ''
+        $env:MH_SHIM_EXTRA_MODEL = $ShimExtraModel
         $extraArgs = @{}
         if ($PluginProfile) { $extraArgs['PluginProfile'] = $PluginProfile }
         if ($PSBoundParameters.ContainsKey('Effort')) { $extraArgs['Effort'] = $Effort }
@@ -137,7 +150,8 @@ console.log(JSON.stringify(result));
         } finally {
             Pop-Location
             $env:MH_SHIM_MODE, $env:MH_SHORT_REPORT, $env:MH_PLUGIN_LIST, $env:MH_PROFILES_RC, $env:PLUGIN_PROFILES_SESSION, $env:PLUGIN_PROFILES_SESSION_FILE, $env:MH_PROFILES_MH,
-                $env:CLAUDE_CODE_EFFORT_LEVEL, $env:ANTHROPIC_MODEL, $env:MH_SHIM_VERSION, $env:MH_SHIM_VERSION_FAIL, $env:MH_SHIM_MODEL, $env:MH_SHIM_MODEL_USAGE = $saved
+                $env:CLAUDE_CODE_EFFORT_LEVEL, $env:ANTHROPIC_MODEL, $env:MH_SHIM_VERSION, $env:MH_SHIM_VERSION_FAIL, $env:MH_CLAUDE_RESULT_FIXTURE, $env:MH_CLAUDE_VERSION_FIXTURE,
+                $env:MH_SHIM_OMIT_MODEL_USAGE, $env:MH_SHIM_EXTRA_MODEL = $saved
         }
         $statusFiles = @(Get-ChildItem -LiteralPath (Join-Path $base 'logs') -Filter 'monthly-run-*.status.json' -ErrorAction SilentlyContinue)
         $stderrFile = Get-ChildItem -LiteralPath (Join-Path $base 'logs') -Filter 'monthly-run-*.stderr.log' -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -171,8 +185,8 @@ Describe 'monthly-run wrapper' -Tag 'lib' {
         $r.Status.streams_incomplete | Should -BeFalse
         $r.Status.duration_ms | Should -BeGreaterOrEqual 0
         $r.Status.effort | Should -Be 'unset'
-        $r.Status.model | Should -BeNullOrEmpty
-        $r.Status.cli_version | Should -Be '2.1.347 (Claude Code)'
+        $r.Status.model | Should -Be $script:FixtureModel
+        $r.Status.cli_version | Should -Be $script:FixtureCliVersion
         $r.ExitCode | Should -Be 0
     }
 
@@ -416,10 +430,10 @@ Describe 'monthly-run wrapper effort and telemetry' -Tag 'lib' {
             Should -Be (Get-ExpectedArgumentList $r.Base $Level)
     }
 
-    It 'prefers explicit -Effort over CLAUDE_CODE_EFFORT_LEVEL' {
+    It 'prefers CLAUDE_CODE_EFFORT_LEVEL over explicit -Effort in telemetry while still passing --effort' {
         $r = Invoke-Wrapper 'ok' -Effort 'high' -EnvEffort 'low'
         $r.Status.ok | Should -BeTrue
-        $r.Status.effort | Should -Be 'high'
+        $r.Status.effort | Should -Be 'low'
         @(Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-args.json') | ConvertFrom-Json) |
             Should -Be (Get-ExpectedArgumentList $r.Base 'high')
     }
@@ -444,22 +458,29 @@ Describe 'monthly-run wrapper effort and telemetry' -Tag 'lib' {
         { Invoke-Wrapper 'ok' -Effort 'turbo' } | Should -Throw -ExpectedMessage '*Cannot validate argument*Effort*'
     }
 
-    It 'records model from modelUsage in stdout JSON and prefers it over ANTHROPIC_MODEL' {
-        $r = Invoke-Wrapper 'ok' -EnvModel 'claude-sonnet-5-5' -ShimModelUsage '{"claude-opus-5-5":{"inputTokens":10}}'
+    It 'records model from captured claude -p modelUsage and prefers it over ANTHROPIC_MODEL' {
+        $r = Invoke-Wrapper 'ok' -EnvModel 'claude-sonnet-5-5'
+        $r.Status.ok | Should -BeTrue
+        $r.Status.model | Should -Be $script:FixtureModel
+    }
+
+    It 'records sorted comma-joined models when captured modelUsage carries multiple models' {
+        $r = Invoke-Wrapper 'ok' -ShimExtraModel 'claude-opus-5-5'
+        $r.Status.ok | Should -BeTrue
+        $expected = (@($script:FixtureModel, 'claude-opus-5-5') | Sort-Object) -join ','
+        $r.Status.model | Should -Be $expected
+    }
+
+    It 'falls back to ANTHROPIC_MODEL when stdout JSON omits modelUsage' {
+        $r = Invoke-Wrapper 'ok' -OmitModelUsage -EnvModel 'claude-opus-5-5'
         $r.Status.ok | Should -BeTrue
         $r.Status.model | Should -Be 'claude-opus-5-5'
     }
 
-    It 'records model from top-level model field in stdout JSON when present' {
-        $r = Invoke-Wrapper 'ok' -ShimModel 'claude-sonnet-5-5'
+    It 'records null model when stdout JSON omits modelUsage and ANTHROPIC_MODEL is unset' {
+        $r = Invoke-Wrapper 'ok' -OmitModelUsage
         $r.Status.ok | Should -BeTrue
-        $r.Status.model | Should -Be 'claude-sonnet-5-5'
-    }
-
-    It 'falls back to ANTHROPIC_MODEL when stdout JSON carries no model' {
-        $r = Invoke-Wrapper 'ok' -EnvModel 'claude-opus-5-5'
-        $r.Status.ok | Should -BeTrue
-        $r.Status.model | Should -Be 'claude-opus-5-5'
+        $r.Status.model | Should -BeNullOrEmpty
     }
 
     It 'treats cli_version capture as best-effort when claude --version fails' {

@@ -60,7 +60,9 @@ Without it the run starts as it always has.
 .PARAMETER Effort
 Optional effort level to pass to claude via --effort (low, medium, high, xhigh,
 or max). When omitted or empty, --effort is not passed and claude uses its
-default or CLAUDE_CODE_EFFORT_LEVEL.
+default or CLAUDE_CODE_EFFORT_LEVEL. When CLAUDE_CODE_EFFORT_LEVEL is set in
+the run environment, it takes precedence over --effort in claude and in
+status-file telemetry.
 #>
 [CmdletBinding()]
 param(
@@ -97,10 +99,10 @@ function Get-JsonString($Node) {
 }
 
 function Resolve-TelemetryEffort([string] $Explicit, [string[]] $UnsetNames) {
-    if (-not [string]::IsNullOrEmpty($Explicit)) { return $Explicit }
     if ($UnsetNames -notcontains 'CLAUDE_CODE_EFFORT_LEVEL' -and -not [string]::IsNullOrWhiteSpace($env:CLAUDE_CODE_EFFORT_LEVEL)) {
         return $env:CLAUDE_CODE_EFFORT_LEVEL.Trim()
     }
+    if (-not [string]::IsNullOrEmpty($Explicit)) { return $Explicit }
     return 'unset'
 }
 
@@ -280,10 +282,7 @@ try {
             $firstLine = ($result -split "`n", 2)[0].TrimEnd("`r")
             $status.marker_found = [regex]::IsMatch($firstLine, '^' + [regex]::Escape($marker) + '\S+ ' + [regex]::Escape($runId) + '\z')
         }
-        $replyModel = Get-JsonString $reply['model']
-        if (-not [string]::IsNullOrWhiteSpace($replyModel)) {
-            $status.model = $replyModel.Trim()
-        } elseif ($reply['modelUsage'] -is [System.Text.Json.Nodes.JsonObject]) {
+        if ($reply['modelUsage'] -is [System.Text.Json.Nodes.JsonObject]) {
             $modelKeys = @($reply['modelUsage'].GetEnumerator() | ForEach-Object { $_.Key } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Sort-Object)
             if ($modelKeys.Count -gt 0) {
                 $status.model = $modelKeys -join ','
