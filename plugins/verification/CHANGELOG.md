@@ -3,6 +3,12 @@
 All notable changes to the `verification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.32.5] - 2026-12-21
+
+### Changed
+
+- `/verification:confirm` lowers its inline frontmatter `effort` pin from `high` to `medium` based on measured Opus 5.5 eval runs (matching pass rate with higher score, lower cost/pass, and faster p50 latency).
+
 ## [0.32.4] - 2026-12-21
 
 ### Changed

@@ -3,6 +3,12 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.6.3] - 2026-12-21
+
+### Changed
+
+- `harness-ops`: default the headless `claude -p` lanes restart-consumer tick (`restart-consumer.sh print-schedule`) to `--effort low` (measured 6/6 on `claude-sonnet-5-5` / Claude Code `2.1.353`: 100% bash call, verbatim output, and `rc=0`) while preserving explicit `--effort` and `CLAUDE_CODE_EFFORT_LEVEL` overrides (`#21381`).
+
 ## [13.6.2] - 2026-12-21
 
 ### Changed
