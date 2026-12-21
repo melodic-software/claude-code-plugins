@@ -1,4 +1,4 @@
-name: On Triage Investigate
+name: On Triage Explore
 
 on:
   workflow_run:
