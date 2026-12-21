@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.4.5] - 2026-12-21
+
+### Changed
+
+- `babysit-prs` merge policy (`babysit_merge_policy_*.py`) delegates lifters, carry, cost-decision, net-change, exemption, and refs verdicts to the bundled `merge-holds.mjs` CLI (`eval` subcommand, synced from `.github/scripts/pr-merge/merge-holds.mjs`) instead of maintaining a parallel Python port (#22834).
+
 ## [21.4.4] - 2026-12-21
 
 ### Changed
