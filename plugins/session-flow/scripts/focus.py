@@ -225,7 +225,7 @@ def render(sections: Mapping[str, str]) -> str:
 
 def section_text(name: str, value: str) -> str:
     if name in PATH_SECTIONS:
-        value = os.path.abspath(value)
+        value = str(Path(value).resolve())
     return RENDER[name].format(_guard(value))
 
 
@@ -330,7 +330,7 @@ def cmd_print(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
-def goal_change(prompt: str) -> str | None | bool:
+def goal_change(prompt: str) -> str | bool | None:
     """The Goal text a typed prompt sets, None when it clears the goal, False when it is no
     `/goal <argument>` directive."""
     match = GOAL_DIRECTIVE.match(prompt)

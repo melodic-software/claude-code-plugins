@@ -35,7 +35,7 @@ import workdir  # noqa: E402
 from decode import MID  # noqa: E402
 
 FLOOR_GRAY, FLOOR_X, SSIM_MIN, SSIME_MIN = 4, 1.2, 0.980, 0.980
-BRUSH = json.load(open(HERE / "brush.json", encoding="utf-8"))
+BRUSH = json.loads((HERE / "brush.json").read_text(encoding="utf-8"))
 
 
 @dataclass(frozen=True)
@@ -63,23 +63,23 @@ def replicas(
     )
 
 
-def ssim_map(a, b):
+def ssim_map(a: Any, b: Any) -> Any:
     a, b = a.astype(np.float64), b.astype(np.float64)
 
-    def f(x):
+    def f(x: Any) -> Any:
         return cv2.GaussianBlur(x, (11, 11), 1.5)
 
-    C1, C2 = (0.01 * 255) ** 2, (0.03 * 255) ** 2
+    c1, c2 = (0.01 * 255) ** 2, (0.03 * 255) ** 2
     ma, mb = f(a), f(b)
     va, vb, cab = f(a * a) - ma**2, f(b * b) - mb**2, f(a * b) - ma * mb
-    return ((2 * ma * mb + C1) * (2 * cab + C2)) / (
-        (ma**2 + mb**2 + C1) * (va + vb + C2)
+    return ((2 * ma * mb + c1) * (2 * cab + c2)) / (
+        (ma**2 + mb**2 + c1) * (va + vb + c2)
     )
 
 
-def paper(src, rep, T):
+def paper(src: Any, rep: Any, threshold: float) -> tuple[float, Any]:
     """Mean abs and mean signed replica-source RGB over source paper (BGR images in)."""
-    pm = cv2.cvtColor(src, cv2.COLOR_BGR2GRAY) > T + MID
+    pm = cv2.cvtColor(src, cv2.COLOR_BGR2GRAY) > threshold + MID
     if not pm.any():
         return 0.0, np.zeros(3)
     pd = rep[pm].astype(float)[:, ::-1] - src[pm].astype(float)[:, ::-1]
@@ -87,7 +87,7 @@ def paper(src, rep, T):
 
 
 def measure(k, work, out, images=True):
-    d = json.load(open(workdir.trace(work, k), encoding="utf-8"))
+    d = json.loads(workdir.trace(work, k).read_text(encoding="utf-8"))
     src, rep = (
         cv2.imread(str(workdir.source(work, k))),
         cv2.imread(str(workdir.drawing(out / "rep", k))),
@@ -177,7 +177,9 @@ def main(argv=None):
     work = a.work.resolve()
     ks = [
         k
-        for k, *_ in json.load(open(workdir.index(work), encoding="utf-8"))["drawings"]
+        for k, *_ in json.loads(workdir.index(work).read_text(encoding="utf-8"))[
+            "drawings"
+        ]
     ]
     if a.only and "-" in a.only:
         k0, k1 = map(int, a.only.split("-"))
@@ -209,7 +211,7 @@ def main(argv=None):
     )
     print("\n".join(lines))
     worst = sorted(rows, key=lambda r: -xor_floor(r))[:3]
-    with open(workdir.learnings(work), "a", encoding="utf-8") as f:
+    with workdir.learnings(work).open("a", encoding="utf-8") as f:
         today = datetime.datetime.now(tz=datetime.timezone.utc).astimezone().date()
         f.write(
             f"- {today} measure {tag} d{ks[0]:03d}-d{ks[-1]:03d}: {sum(map(ok, rows))}/{len(rows)} pass; "

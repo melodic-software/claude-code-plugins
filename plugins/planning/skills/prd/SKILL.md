@@ -14,7 +14,7 @@ metadata:
 
 ## Variables
 
-Arguments: `$ARGUMENTS`
+Arguments: `$ARGUMENTS`. Values for spokes (the Read tool expands no variables; put these resolved values in place of their names in every spoke): `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`; `<project-root>` is `${CLAUDE_PROJECT_DIR}` (unexpanded or empty means unset); `<plugin-data>` is `${CLAUDE_PLUGIN_DATA}`; `use_ask_user_question` is `${user_config.use_ask_user_question}` (unexpanded or empty means off); `medium` is `${user_config.medium}` (unexpanded or empty means `""`; never put `${user_config.*}` in a shell command).
 
 ## Purpose
 
@@ -113,7 +113,7 @@ Full templates: [`context/templates.md`](context/templates.md). Read on demand.
 
 With `synthesize`, skip Step 4 Q&A and produce the PRD from existing conversation context: prior discussion, explored files, research findings, user statements already captured. Steps 1 and 2 still run.
 
-`synthesize` also skips the always-on coverage prompt and reports it unexamined, per "Acceptance-criteria capture" below.
+`synthesize` also skips the always-on coverage prompt and reports it unexamined; read [`context/acceptance-criteria.md`](context/acceptance-criteria.md) before writing `PRD.md` (it also defines how to resolve `acceptance_criteria_format` and emit EARS tags when selected).
 
 If after the survey a required section has no answerable content in the conversation, record it as an open question rather than forcing Q&A; `/planning:interview` or `/planning:plan` picks it up downstream.
 
@@ -121,74 +121,13 @@ If after the survey a required section has no answerable content in the conversa
 
 **Skipped when `synthesize` was invoked**. Go directly to Step 5.
 
-Ask in frontier rounds: each round surfaces every open question whose prerequisites are settled as one numbered set (grouped by PRD section), each with a recommendation; a question waiting on another open one joins the round after its prerequisite resolves. Render a round via `AskUserQuestion` only when the plugin's `use_ask_user_question` user config is on and the round is independent questions that fit one `AskUserQuestion` call (the per-call question limit: <https://code.claude.com/docs/en/agent-sdk/user-input#limitations>). Inline prose otherwise.
-
-Each recommendation carries a `Basis:` line: `verified` with the `file:line`, tool output, or URL it rests on, or `judgment` (non-consequential only). A consequential one (cross-repo, shared infrastructure, irreversible, or security) is grounded before it is presented, in the affected code plus its consumers and in external research that reads official docs first; route that work to the exploration or research capability, not here. One research cannot settle is withheld: ask the question open and name the evidence that would settle it, or record it under **Open questions**. A changed recommendation is restated as old → new → why. Contract: [`${CLAUDE_PLUGIN_ROOT}/context/recommendation-basis.md`](../../context/recommendation-basis.md).
-
-Each candidate question first passes the self-answer step, [`${CLAUDE_PLUGIN_ROOT}/context/self-answer.md`](../../context/self-answer.md): a fact it settles is stated with its basis and source tag, not asked.
-
-Question shapes that recur, in priority order:
-
-| Section | Highest-value surfacing question |
-|---------|----------------------------------|
-| Problem | "Whose problem is this, and what do they currently do instead?" |
-| Goals | "If we ignore implementation, what changes for the user when this ships?" Then, once for the feature: "Which shortcut in building this would cost users something, and do we take it or not?" And for the Vision line: "Past this release, where do you want this to head?" |
-| Non-goals | "What is explicitly out of scope so we don't drift?" Then: "For every new option, control or setting: what is it for?" Any that no one can explain lands in this section. |
-| Users | "Who is the primary user. One persona or many? Walk me through their day before and after." |
-| User stories | "Pick the one most-important journey: as a `<role>` I want to `<action>` so that `<outcome>`." |
-| Success metrics | "How will we know it worked? Name the metric and the threshold. Adoption %, conversion %, time saved, error rate." Then: "Which repeated task that brings users back does this improve, and does the metric measure that task?" And: "What result would make us stop or kill this feature?" |
-| Quality requirements | "Which of these does the feature touch, and where would a wrong guess change the design or a check grade it?", over Step 5's prompt list at the tier's depth. Ask for a measurable target only there. |
-| Acceptance-criteria coverage | Asked once, per "Acceptance-criteria capture" below. Never one question per criterion. |
-| Dependencies / risks | "What outside this team must exist or change for this to ship? What's the biggest risk?" |
-| Assumptions | "What are we taking as true without proof, and what would show it false?" |
-| Open questions | "What is genuinely undecided that `/planning:plan` needs an answer to?" |
-
-Stop asking once every required section has a resolved answer or an explicit "open question with recheck trigger".
+Before asking round 1, read [`context/qa-rounds.md`](context/qa-rounds.md) for frontier-rounds delivery (`AskUserQuestion` vs. prose), recommendation `Basis:` grounding ([`${CLAUDE_PLUGIN_ROOT}/context/recommendation-basis.md`](../../context/recommendation-basis.md)), the self-answer gate ([`${CLAUDE_PLUGIN_ROOT}/context/self-answer.md`](../../context/self-answer.md)), the section-by-section priority question table, and the stop condition.
 
 ### Step 5. Persist the PRD
 
-Derive `<topic-slug>` from the task description or current branch name (`git branch --show-current`; the task description alone when that fails), kebab-case, ≤40 chars: the slug `/planning:interview`, `/planning:design` and `/planning:plan` share for this topic. Write to `<memory_dir>/<topic-slug>/PRD.md` (default `.work/`), never committed; placement per the lifecycle artifact protocol [`${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md`](${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md). Once it locks, paste the PRD into the pull request body or the linked issue. PRD.md sits beside the topic's `PLAN.md` and design artifacts.
+Derive `<topic-slug>` from the task description or `git branch --show-current` (kebab-case, ≤40 chars) and write to `<memory_dir>/<topic-slug>/PRD.md` (default `.work/`), never committed ([`${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md`](${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md)). When a PRD.md already exists for the topic, never silently overwrite it: offer resume, revise, or start fresh as Step 2 defines them.
 
-When the task description carries a `Source map: #<n>` line (a `/planning:wayfind` map closed to this PRD), copy it verbatim on the line after the frontmatter: `/planning:plan` and `/work-items:decompose` (if enabled) read it from there.
-
-When a PRD.md already exists for the topic, never silently overwrite it: offer resume, revise, or start fresh as Step 2 defines them.
-
-Frontmatter:
-
-```yaml
----
-status: draft         # draft | locked | superseded
-tier: one-pager       # one-pager | consumer-feature | b2b-internal
-created: <ISO-8601 UTC, e.g. 2026-06-04T14:30:00Z>
-updated: <ISO-8601 UTC, e.g. 2026-06-04T14:30:00Z>
----
-```
-
-Required sections (every tier; verbosity varies):
-
-1. **Problem**. What is broken, missed, or unmet for users today
-2. **Goals**. Outcome-level, not implementation-level, plus one `Vision:` line on where the user wants this to head (`none stated` when they gave none)
-3. **Non-goals**. Explicit out-of-scope items, including any setting, control or option with no stated reason. Asking for a reason never cuts an option the consuming project keeps configurable on purpose: there the option stays and its reason is recorded
-4. **Users**. Primary persona(s) + 1-2 user stories in `as a <role>, I want <action>, so that <outcome>` form
-5. **Success metrics**. Named metric + threshold + measurement window, tied to the repeated task users come back for; when the metric does not measure that task, say so; plus one `Stop condition:` line, the result that would end or kill the feature
-6. **Quality requirements**. Non-functional requirements (NFRs): how well the product must do what it does, one line each in the `Quality requirement:` format of [`${CLAUDE_PLUGIN_ROOT}/skills/interview/context/nfr-prompts.md`](../interview/context/nfr-prompts.md), which owns the prompts and when a target is owed
-7. **Dependencies / risks**. Outside-team dependencies + top 1-3 risks with mitigations
-8. **Assumptions**. What the PRD takes as true without proof, each with what would show it false; `/planning:interview` carries them into the Brief's Captured assumptions
-9. **Open questions**. Anything genuinely undecided that `/planning:plan` needs answered
-
-Tier-3 (B2B) adds: **Stakeholders**, **Rollout**, **Compliance / integration**.
-
-Each tier's template in [`context/templates.md`](context/templates.md) sets which quality prompts it covers: one-pager, only where the feature moves the current bar; consumer-feature, every prompt it touches; B2B-internal, all. Under `synthesize` or an unattended run, an unstated target goes under **Assumptions** in the `target assumed` form, never the requirement line.
-
-**Durability over precision.** Describe the product through its interfaces, types, and behavior contracts, not file paths or line numbers, so the PRD stays accurate after a refactor.
-
-**Written for a product owner who scans.** Each section opens with its point and carries no more words than the meaning needs: invoke `/writing:be-concise` (if enabled) via the Skill tool, else apply it inline. The nine required sections, the tier's depth, and every metric, threshold and open question stay.
-
-**Non-goals graduation edge.** When the consuming repo keeps a rejected-concept ledger (`docs/out-of-scope/`, one file per concept), record there each non-goal the user confirms as permanently rejected (not a deferral), once the PRD locks: create `docs/out-of-scope/<concept>.md` on its first rejection, or re-read the existing concept file and append a line to its "Prior requests" log when it resurfaces, never rewriting the file, so the ledger answers later proposals instead of relitigating them. With no ledger, the plain Non-goals list suffices.
-
-Test seams (where, and at how few, the feature is tested) are not a PRD concern: `/planning:design` sketches them and `/planning:plan`'s Test strategy sets them.
-
-Optionally offer a self-contained HTML pitch view of the finalized PRD for stakeholders: static and generated, never an editor with real data; PRD.md stays the record. Write it under `${CLAUDE_PLUGIN_DATA}/views/` (keep newest 10), never beside `PRD.md`, per the artifact protocol. Resolve `medium` (option `${user_config.medium}`; `""` if unsubstituted, never in shell) first per [`${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md`](${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md) "Other optional views": `terminal` skips the offer.
+Before drafting, writing, or locking `PRD.md`, read [`context/persist.md`](context/persist.md) for exact frontmatter, the nine required sections + Tier-3 additions, `Source map: #<n>` passthrough, quality-prompt depth and `target assumed` rules, durability and conciseness rules, the `docs/out-of-scope/` rejected-concept ledger graduation edge (when the repo keeps one), and the optional HTML pitch view.
 
 ### Step 6. Hand off
 
@@ -205,56 +144,11 @@ Do not auto-clear or auto-invoke. Recommend; let the user pull the trigger.
 
 ## Acceptance-criteria capture
 
-Two behaviors apply to this PRD's verifiable statements (the Step 4 success-metrics and user-story rows and any acceptance criterion).
-
-### Coverage prompt. Always on, asked once
-
-While capturing them, ask one question: are they missing an **unwanted-behavior** case (an `IF <trigger>, THEN <response>` criterion) and a **state-driven** case (a `WHILE <state>, <response>` criterion)? One prompt covering both, never a per-criterion interrogation, and **"neither applies" is a valid answer** that closes it for the session. This runs whatever the acceptance-criteria format resolves to, and with no convention file present at all; it is a coverage check, not a format.
-
-### Non-interactive runs skip the ask and say so
-
-The **`synthesize` action skips it**, along with any run that has nobody to answer: a dispatched worker, a forked subagent, a headless invocation, or any caller that declared the run unattended. In every one of those the ask is skipped rather than blocking, and the returned summary states that **unwanted-behavior and state-driven coverage went unexamined**. Record the same line in the PRD's **Open questions** section so it outlives the summary.
-
-The unattended condition is **declared by the caller, never sniffed**: never read an environment variable to decide it; `synthesize` is an explicit argument, which is a declaration.
-
-### EARS tags, when the convention selects them
-
-Resolve `acceptance_criteria_format` per "Resolving `acceptance_criteria_format`" below. Under `free-text`, the default and every degrade, every section is emitted untagged, the same shape as a run with no convention file at all. Under `ears`, each acceptance criterion this run emits carries a bracketed pattern prefix on a plain bullet:
-
-| Tag | Pattern |
-|---|---|
-| `[ubiquitous]` | an always-true requirement, no trigger and no state |
-| `[event-driven]` | `WHEN <trigger>, <response>` |
-| `[state-driven]` | `WHILE <state>, <response>` |
-| `[unwanted-behavior]` | `IF <trigger>, THEN <response>` |
-| `[optional-feature]` | `WHERE <feature is included>, <response>` |
-
-```text
-- [event-driven] WHEN the upload completes, the manifest is rewritten
-- [unwanted-behavior] IF the upload fails, THEN the partial manifest is discarded
-```
-
-The five names are exactly `ubiquitous`, `event-driven`, `state-driven`, `unwanted-behavior`, and `optional-feature`. A downstream reader matches the literal name, so a variant spelling (`unwanted_behavior`, `unwanted`, `event`) is an untagged criterion that looks tagged and fails silently.
-
-**Scope.** The nine required sections carry no acceptance-criteria list of their own, and this skill adds none: the **Success metrics** table is a measurement with a threshold and a window, not an EARS pattern, and it stays a table under both formats. Tags attach to acceptance criteria this run writes as plain bullets; the durable home for tagged criteria is the Brief `/planning:interview` locks downstream. This skill owes the coverage question, the exact vocabulary, and the same resolution, so a PRD-then-interview pipeline does not change its answer halfway through.
-
-### Resolving `acceptance_criteria_format`
-
-Follow [`${CLAUDE_PLUGIN_ROOT}/context/authoring-formats.md`](../../context/authoring-formats.md) "Resolution ladder", where `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}` and `<project-root>` is `${CLAUDE_PROJECT_DIR}` (unexpanded or empty means unset). Default and every degrade: `free-text`, untagged criteria, exactly today's shape.
+Applies to every PRD's verifiable statements (success metrics, user stories, and any acceptance criterion), in both interactive and `synthesize`/unattended runs. While capturing them, ask one question covering unwanted-behavior and state-driven cases (skipped under `synthesize` and unattended runs, which report it unexamined in the summary and **Open questions**). Before capturing criteria or writing `PRD.md`, read [`context/acceptance-criteria.md`](context/acceptance-criteria.md) for the exact coverage prompt, non-interactive rules, and `acceptance_criteria_format` resolution via [`${CLAUDE_PLUGIN_ROOT}/context/authoring-formats.md`](../../context/authoring-formats.md) (including exact EARS pattern tags when selected).
 
 ## PRD review mode (`review`)
 
-When invoked with `review`:
-
-1. Locate the topic's `PRD.md` (slug derivation above)
-2. Evaluate against the nine required sections. Flag any missing or fuzzy
-3. Evaluate against skip-conditions. If engineering-internal, recommend supersession with a `/planning:interview` brief
-4. Check goals are *outcomes*, not implementations (the most common failure mode)
-5. Check success metrics have a *measurement window* and *threshold*, not vague language, and a `Stop condition:` line
-6. Check the quality requirements cover the prompts the tier's depth requires (Step 5), with a measurable target where the interview's prompt list says one is owed and no invented target elsewhere
-7. Present findings: what's strong, what's missing, what to revise
-
-Review checks structure and convention; `/planning:devils-advocate` (run later against `/planning:plan`'s plan, not the PRD) checks failure modes.
+When invoked with `review`, read [`context/review.md`](context/review.md) and evaluate the topic's `PRD.md` against the nine required sections, skip-conditions, outcome-vs-implementation goals, metrics, and quality requirements. Review checks structure and convention; `/planning:devils-advocate` checks failure modes on `/planning:plan`'s output.
 
 ## What this skill does not do
 

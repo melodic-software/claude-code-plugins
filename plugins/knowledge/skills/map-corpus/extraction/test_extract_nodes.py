@@ -4,18 +4,18 @@
 import contextlib
 import hashlib
 import json
-import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SCRIPT = os.path.join(HERE, "extract_nodes.py")
+HERE = Path(__file__).resolve().parent
+SCRIPT = str(HERE / "extract_nodes.py")
 
 
 def run_cli(args, expect_code=0):
-    proc = subprocess.run([sys.executable, SCRIPT] + args, capture_output=True)
+    proc = subprocess.run([sys.executable, SCRIPT, *args], capture_output=True)  # noqa: S603  # trusted local script via sys.executable
     if proc.returncode != expect_code:
         raise AssertionError(
             f"exit {proc.returncode}, expected {expect_code}; "
@@ -37,7 +37,7 @@ def temp_snapshot(data: bytes, suffix=".md"):
     try:
         yield path
     finally:
-        os.unlink(path)
+        Path(path).unlink()
 
 
 def extract(data: bytes, suffix=".md", extra_args=None):
@@ -234,7 +234,7 @@ class TestOpaqueAndErrors(unittest.TestCase):
             self.assertIn(b"not node-extractable", proc.stderr)
 
     def test_missing_file_fails_loudly(self):
-        proc = run_cli([os.path.join(HERE, "does-not-exist.md")], expect_code=2)
+        proc = run_cli([str(HERE / "does-not-exist.md")], expect_code=2)
         self.assertEqual(proc.returncode, 2)
         self.assertTrue(proc.stderr.strip())
 
@@ -295,11 +295,11 @@ class TestDeterminism(unittest.TestCase):
             try:
                 stdout = run_cli([spath]).stdout
                 run_cli([spath, "--out", opath])
-                with open(opath, "rb") as fh:
+                with Path(opath).open("rb") as fh:
                     self.assertEqual(fh.read(), stdout)
             finally:
-                if os.path.exists(opath):
-                    os.unlink(opath)
+                if Path(opath).exists():
+                    Path(opath).unlink()
 
     def test_id_shape(self):
         m = extract(MD_FULL)

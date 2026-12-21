@@ -4,6 +4,14 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.39.1] - 2026-12-20
+
+### Changed
+
+- `fable-5`: narrow the `Cost` ask-first category in `context/communication.md` to money spent or a new runtime dependency and `Scope` to changes outside the requested area that alter behavior, aligning with `execution.md` and `opus-5-5.md`.
+
+- Synced shared `lib/` helpers (`prerequisites.mjs`, `html-escape.mjs`, `view-builder.mjs`, `git-hooks/install.mjs`) with Windows `.bat`/`.cmd` invocation hardening, atomic skip-notice marker writes, linear HTML markup validation, and escaped git-hook job regexes.
+
 ## [0.39.0] - 2026-12-20
 
 ### Added

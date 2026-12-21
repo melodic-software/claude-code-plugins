@@ -52,6 +52,7 @@ import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
+from typing import Any, ClassVar
 
 CODE_EXT_FILE = Path(__file__).with_name("code-extensions.txt")
 SHEBANG_FILE = Path(__file__).with_name("code-shebang.ere")
@@ -107,8 +108,11 @@ def tracked_files(roots: list[Path], code_ext: set[str] | None = None) -> list[P
                 out.append(root)
             continue
         try:
-            listing = subprocess.run(
-                ["git", "ls-files", "-z", "--", "."],
+            git_exe = shutil.which("git")
+            if git_exe is None:
+                raise FileNotFoundError("git")
+            listing = subprocess.run(  # noqa: S603
+                [git_exe, "ls-files", "-z", "--", "."],
                 capture_output=True,
                 check=True,
                 cwd=str(root),
@@ -130,14 +134,14 @@ def tracked_files(roots: list[Path], code_ext: set[str] | None = None) -> list[P
 
 def argv_safe(path: Path) -> str:
     """A path spelling no flag parser can mistake for an option."""
-    return str(path) if path.is_absolute() else os.path.join(".", str(path))
+    return str(path) if path.is_absolute() else f".{os.sep}{path}"
 
 
-def scc_counts(files: list[Path]) -> dict[str, dict] | None:
+def scc_counts(files: list[Path]) -> dict[Path, dict] | None:
     exe = shutil.which("scc")
     if not exe or not files:
         return None
-    proc = subprocess.run(
+    proc = subprocess.run(  # noqa: S603
         [
             exe,
             "--by-file",
@@ -153,10 +157,10 @@ def scc_counts(files: list[Path]) -> dict[str, dict] | None:
     )
     if proc.returncode != 0:
         return None
-    by_path: dict[str, dict] = {}
+    by_path: dict[Path, dict] = {}
     for lang in json.loads(proc.stdout or "[]"):
         for f in lang.get("Files", []):
-            by_path[os.path.normpath(f["Location"])] = {
+            by_path[Path(f["Location"]).resolve()] = {
                 "language": lang.get("Name", f.get("Language", "?")),
                 "comment_lines": f.get("Comment", 0),
                 "code_lines": f.get("Code", 0),
@@ -178,7 +182,7 @@ def scc_available() -> bool:
     return shutil.which("scc") is not None
 
 
-def is_comment_token(tok) -> bool:
+def is_comment_token(tok: Any) -> bool:
     """True for pygments tokens the census counts as comment burden.
 
     Comment subtypes except Hashbang and Preproc, plus String.Doc (documentation
@@ -193,7 +197,7 @@ def is_comment_token(tok) -> bool:
     return tok in String.Doc
 
 
-def tokens(text: str, lexer) -> list:
+def tokens(text: str, lexer: Any) -> list[Any]:
     """(token type, text) pairs for <text>: pygments' own, except for its Bash lexer.
 
     pygments' BashLexer ends a here-document at the first place its delimiter
@@ -215,7 +219,7 @@ def tokens(text: str, lexer) -> list:
     return out + _lexed(blank[at:], lexer)
 
 
-def _lexed(text: str, lexer, ensurenl: bool = True) -> list:
+def _lexed(text: str, lexer: Any, ensurenl: bool = True) -> list[Any]:
     if lexer.name == "Bash":
         return _ShellComments(text).tokens()
     from pygments import lex
@@ -380,7 +384,19 @@ def shebang_lines(text: str, template: bool) -> list[tuple[int, str]]:
     return found
 
 
-def lexer_for(name: str, text: str):
+def _lexer_for_filename(
+    get_lexer: Any,
+    not_found: type[BaseException],
+    candidate: str,
+    options: dict[str, bool],
+) -> Any:
+    try:
+        return get_lexer(candidate, **options)
+    except not_found:
+        return None
+
+
+def lexer_for(name: str, text: str) -> Any:
     """The pygments lexer for a file: by its name, then its name in lower case, then the
     lexer NAME_LEXERS names for its suffix, then, for a name with no dot, its shebang
     (shebang_lexer); None when none applies. A .tmpl file is read as the file it renders
@@ -405,18 +421,32 @@ def lexer_for(name: str, text: str):
     if "modify_" in prefixes:
         script = shebang_lexer(first_line)
         return None if script is None else get_lexer_by_name(script, **options)
-    if template and _suffix(base) not in code_extensions() - {TEMPLATE_SUFFIX}:
-        if "." in base or shebang_lexer(first_line) is None:
-            return None
+    if (
+        template
+        and _suffix(base) not in code_extensions() - {TEMPLATE_SUFFIX}
+        and ("." in base or shebang_lexer(first_line) is None)
+    ):
+        return None
     for candidate in dict.fromkeys((name, name.lower())):
-        try:
-            return get_lexer_for_filename(candidate, **options)
-        except ClassNotFound:
-            pass
+        if (
+            lexer := _lexer_for_filename(
+                get_lexer_for_filename, ClassNotFound, candidate, options
+            )
+        ) is not None:
+            return lexer
     fallback = NAME_LEXERS.get(_suffix(base))
     if fallback is None and "." not in base:
         fallback = shebang_lexer(first_line)
     return None if fallback is None else get_lexer_by_name(fallback, **options)
+
+
+class _CmdState:
+    __slots__ = ("at_command", "cases", "cond", "depth", "in_word", "pattern_next")
+
+    def __init__(self) -> None:
+        self.in_word = self.cond = self.pattern_next = False
+        self.at_command = True
+        self.depth = self.cases = 0
 
 
 class _ShellComments:
@@ -466,7 +496,7 @@ class _ShellComments:
     ASSIGNMENT = re.compile(r"[A-Za-z_]\w*\+?=")
     DOUBLE_ESCAPE = re.compile(r'\\(["\\$`])')
     ANSI_ESCAPE = re.compile(r"\\(x[0-9A-Fa-f]{1,2}|[0-7]{1,3}|.)", re.DOTALL)
-    ANSI_CHAR = {
+    ANSI_CHAR: ClassVar[dict[str, str]] = {
         "a": "\a",
         "b": "\b",
         "e": "\x1b",
@@ -565,28 +595,75 @@ class _ShellComments:
     def _skip_escape(self) -> None:
         self.i = min(self.i + 2, self.n)
 
+    def _step_redirect_or_op(self, c: str, state: _CmdState) -> bool:
+        s = self.s
+        if s.startswith("<<<", self.i):
+            self.i, state.in_word = self.i + 3, False
+        elif s.startswith(("<(", ">("), self.i):
+            self.i += 2
+            self._command(")", self.i - 2)
+            state.in_word, state.at_command = True, False
+        elif s.startswith("<<", self.i) and not state.cond:
+            self._heredoc()
+            state.in_word = False
+        elif s.startswith("((", self.i) and state.at_command and not state.in_word:
+            self.i += 2
+            self._arithmetic(self.i - 2)
+            state.at_command = False
+        elif c in self.OPERATOR:
+            state.depth += (c == "(") - (c == ")" and state.depth > 0)
+            self.i, state.in_word = self.i + 1, False
+            state.at_command = state.at_command or c in self.COMMAND_BREAK
+        else:
+            return False
+        return True
+
+    def _step_word(self, close: str | None, state: _CmdState) -> None:
+        s = self.s
+        if not state.in_word:
+            matched = self.WORD.match(s, self.i)
+            end = matched.end() if matched is not None else self.i
+            word = (
+                s[self.i : end] if end >= self.n or s[end] in self.KEYWORD_END else None
+            )
+            if state.at_command and word == "[[":
+                state.cond = True
+            elif state.cond and word == "]]":
+                state.cond = False
+            elif state.cond and word == "=~":
+                self.i, state.pattern_next = end, True
+                return
+            elif state.at_command and close == ")" and word == "case":
+                state.cases += 1
+            elif state.at_command and state.cases and word == "esac":
+                state.cases -= 1
+            state.at_command = state.at_command and (
+                word in self.PRE_COMMAND or bool(self.ASSIGNMENT.match(s, self.i))
+            )
+        self._word_part(quoted=False)
+        state.in_word = True
+
     def _command(self, close: str | None, start: int) -> None:
-        s, in_word, at_command, cond, depth, cases = self.s, False, True, False, 0, 0
-        pattern_next = False
+        s, state = self.s, _CmdState()
         while self.i < self.n:
             c = s[self.i]
-            if pattern_next and c not in self.BLANK:
-                pattern_next = False
+            if state.pattern_next and c not in self.BLANK:
+                state.pattern_next = False
                 if c not in "\n#":
                     self._pattern(self.i)
-                    in_word = True
+                    state.in_word = True
                     continue
-            if c == close and (close == "`" or (depth == 0 and cases == 0)):
+            if c == close and (close == "`" or (state.depth == 0 and state.cases == 0)):
                 self.i += 1
                 return
             if c == "\n":
                 self.i += 1
-                in_word, at_command = False, True
+                state.in_word, state.at_command = False, True
                 self._bodies()
             elif c in self.BLANK:
                 self.i += 1
-                in_word = False
-            elif c == "#" and not in_word:
+                state.in_word = False
+            elif c == "#" and not state.in_word:
                 end = self._line_end(self.i)
                 if close == "`":
                     tick = s.find("`", self.i, end)
@@ -594,55 +671,10 @@ class _ShellComments:
                 self.spans.append(("comment", self.i, end))
                 self.i = end
             elif c == "\\":
-                in_word = in_word or s[self.i + 1 : self.i + 2] != "\n"
+                state.in_word = state.in_word or s[self.i + 1 : self.i + 2] != "\n"
                 self._skip_escape()
-            elif s.startswith("<<<", self.i):
-                self.i += 3
-                in_word = False
-            elif s.startswith(("<(", ">("), self.i):
-                self.i += 2
-                self._command(")", self.i - 2)
-                in_word, at_command = True, False
-            elif s.startswith("<<", self.i) and not cond:
-                self._heredoc()
-                in_word = False
-            elif s.startswith("((", self.i) and at_command and not in_word:
-                self.i += 2
-                self._arithmetic(self.i - 2)
-                at_command = False
-            elif c in self.OPERATOR:
-                if c == "(":
-                    depth += 1
-                elif c == ")" and depth:
-                    depth -= 1
-                self.i += 1
-                in_word = False
-                at_command = at_command or c in self.COMMAND_BREAK
-            else:
-                if not in_word:
-                    end = self.WORD.match(s, self.i).end()
-                    word = (
-                        s[self.i : end]
-                        if end >= self.n or s[end] in self.KEYWORD_END
-                        else None
-                    )
-                    if at_command and word == "[[":
-                        cond = True
-                    elif cond and word == "]]":
-                        cond = False
-                    elif cond and word == "=~":
-                        self.i, pattern_next = end, True
-                        continue
-                    elif at_command and close == ")" and word == "case":
-                        cases += 1
-                    elif at_command and cases and word == "esac":
-                        cases -= 1
-                    at_command = at_command and (
-                        word in self.PRE_COMMAND
-                        or bool(self.ASSIGNMENT.match(s, self.i))
-                    )
-                self._word_part(quoted=False)
-                in_word = True
+            elif not self._step_redirect_or_op(c, state):
+                self._step_word(close, state)
         if close is not None:
             self._lose(start)
 
@@ -817,7 +849,7 @@ def pygments_counts(path: Path) -> dict | None:
     comment_bytes = 0
     try:
         stream = tokens(src, lexer)
-    except Exception as err:  # noqa: BLE001 - one unreadable file must not stop the census
+    except Exception as err:
         print(
             f"comment-census: {path}: not counted, the comment reader failed: {err}",
             file=sys.stderr,
@@ -863,7 +895,7 @@ def census(files: list[Path], layer: str) -> tuple[list[dict], dict]:
     sources = {"lines": None, "bytes": None, "complexity": None}
     for p in files:
         rec = {"path": str(p), "sha256": sha256_of(p), "size": p.stat().st_size}
-        s = scc.get(os.path.normpath(str(p))) if scc else None
+        s = scc.get(p.resolve()) if scc else None
         g = pygments_counts(p) if use_pygments else None
         if g is None and layer == "pygments":
             return [], {"error": "pygments is not installed (pip install pygments)"}
@@ -1029,7 +1061,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--layer", choices=("auto", "scc", "pygments"), default="auto")
     args = ap.parse_args(argv)
 
-    roots = args.paths or [Path(".")]
+    roots = args.paths or [Path()]
     for r in roots:
         if not r.exists():
             print(f"comment-census: no such path {r}", file=sys.stderr)

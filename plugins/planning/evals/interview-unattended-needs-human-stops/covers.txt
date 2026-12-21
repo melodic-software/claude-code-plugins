@@ -13,3 +13,5 @@ skills/interview/SKILL.md#Emit checklist
 skills/interview/SKILL.md#What this skill does not do
 skills/interview/context/loop.md#Engineering defaults: standards, intent, quality requirements
 skills/interview/context/loop.md#Write at ask-time, not at answer-time
+skills/interview/context/survey.md
+skills/interview/context/auto-detect.md

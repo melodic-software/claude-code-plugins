@@ -9,7 +9,6 @@ Pygments is unavailable.
 from __future__ import annotations
 
 import importlib.util
-import os
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -242,6 +241,46 @@ def _extract_shell_comments(text: str, n_lines: int) -> tuple[dict[int, str], se
     return comment_text, comment_only
 
 
+def _scan_js_template_step(
+    text: str, pos: int, tpl_depths: list[int]
+) -> tuple[int | None, bool]:
+    m = _JS_TPL_RE.search(text, pos)
+    if m is None:
+        return None, True
+    next_pos = m.end()
+    if m.group("end") is not None:
+        return next_pos, False
+    if m.group("expr") is not None:
+        tpl_depths.append(1)
+        return next_pos, False
+    return next_pos, True
+
+
+def _handle_js_step_match(
+    m: re.Match[str], target: _SpanTarget, tpl_depths: list[int]
+) -> bool:
+    line_grp = m.group("line")
+    if line_grp is not None:
+        start, end = m.span("line")
+        open_len = 3 if line_grp.startswith(("///", "//!")) else 2
+        _add_comment_span(target, _CommentSpan(start, end, open_len))
+        return False
+    if m.group("block") is not None:
+        start, end = m.span("block")
+        _add_comment_span(target, _CommentSpan(start, end, 2, 2, True))
+        return False
+    if m.group("bt") is not None:
+        return True
+    if m.group("ob") is not None and tpl_depths:
+        tpl_depths[-1] += 1
+    elif m.group("cb") is not None and tpl_depths:
+        tpl_depths[-1] -= 1
+        if tpl_depths[-1] == 0:
+            tpl_depths.pop()
+            return True
+    return False
+
+
 def _extract_js_ts_comments(text: str, n_lines: int) -> tuple[dict[int, str], set[int]]:
     if "/" not in text:
         return {}, set()
@@ -258,40 +297,35 @@ def _extract_js_ts_comments(text: str, n_lines: int) -> tuple[dict[int, str], se
 
     while pos < n:
         if in_template:
-            m = _JS_TPL_RE.search(text, pos)
-            if m is None:
+            next_pos, in_template = _scan_js_template_step(text, pos, tpl_depths)
+            if next_pos is None:
                 break
-            pos = m.end()
-            if m.group("end") is not None:
-                in_template = False
-            elif m.group("expr") is not None:
-                tpl_depths.append(1)
-                in_template = False
+            pos = next_pos
             continue
 
         m = _JS_STEP_RE.search(text, pos)
         if m is None:
             break
         pos = m.end()
-        line_grp = m.group("line")
-        if line_grp is not None:
-            start, end = m.span("line")
-            open_len = 3 if line_grp.startswith(("///", "//!")) else 2
-            _add_comment_span(target, _CommentSpan(start, end, open_len))
-        elif m.group("block") is not None:
-            start, end = m.span("block")
-            _add_comment_span(target, _CommentSpan(start, end, 2, 2, True))
-        elif m.group("bt") is not None:
-            in_template = True
-        elif m.group("ob") is not None and tpl_depths:
-            tpl_depths[-1] += 1
-        elif m.group("cb") is not None and tpl_depths:
-            tpl_depths[-1] -= 1
-            if tpl_depths[-1] == 0:
-                tpl_depths.pop()
-                in_template = True
+        in_template = _handle_js_step_match(m, target, tpl_depths)
 
     return comment_text, comment_only
+
+
+def _pygments_comment_delimiters(body_raw: str) -> tuple[int, int, bool]:
+    if body_raw.startswith(("///", "//!")):
+        return 3, 0, False
+    if body_raw.startswith(("//", "--")):
+        return 2, 0, False
+    if body_raw.startswith("<!--"):
+        return 4, 3 if body_raw.endswith("-->") else 0, True
+    if body_raw.startswith("/*"):
+        return 2, 2 if body_raw.endswith("*/") else 0, True
+    if body_raw.startswith("<#"):
+        return 2, 2 if body_raw.endswith("#>") else 0, True
+    if body_raw.startswith(("#", ";")):
+        return 1, 0, False
+    return 0, 0, "\n" in body_raw
 
 
 def extract_pygments_comments(
@@ -323,32 +357,7 @@ def extract_pygments_comments(
             start = offset
             end = offset + tok_len - (1 if tok_text.endswith("\n") else 0)
             body_raw = tok_text[:-1] if tok_text.endswith("\n") else tok_text
-            if body_raw.startswith(("///", "//!")):
-                open_len, close_len, is_block = 3, 0, False
-            elif body_raw.startswith(("//", "--")):
-                open_len, close_len, is_block = 2, 0, False
-            elif body_raw.startswith("<!--"):
-                open_len, close_len, is_block = (
-                    4,
-                    3 if body_raw.endswith("-->") else 0,
-                    True,
-                )
-            elif body_raw.startswith("/*"):
-                open_len, close_len, is_block = (
-                    2,
-                    2 if body_raw.endswith("*/") else 0,
-                    True,
-                )
-            elif body_raw.startswith("<#"):
-                open_len, close_len, is_block = (
-                    2,
-                    2 if body_raw.endswith("#>") else 0,
-                    True,
-                )
-            elif body_raw.startswith(("#", ";")):
-                open_len, close_len, is_block = 1, 0, False
-            else:
-                open_len, close_len, is_block = 0, 0, "\n" in body_raw
+            open_len, close_len, is_block = _pygments_comment_delimiters(body_raw)
             if end > start:
                 _add_comment_span(
                     target, _CommentSpan(start, end, open_len, close_len, is_block)
@@ -358,7 +367,7 @@ def extract_pygments_comments(
 
 
 def _language_kind(path: str, first_line: str) -> str:
-    name = os.path.basename(path)
+    name = Path(path).name
     ext = "." + name.rsplit(".", 1)[1].lower() if "." in name else ""
     if ext in _EXT_KIND:
         return _EXT_KIND[ext]

@@ -132,7 +132,7 @@ def _verify_anchored_parent(
     key = "/".join(parent_parts)
     if key not in cache:
         cache[key] = target.joinpath(*parent_parts).resolve(strict=True)
-    actual_parent = Path(os.readlink(f"/proc/self/fd/{parent_fd}"))
+    actual_parent = Path(f"/proc/self/fd/{parent_fd}").readlink()
     if actual_parent != cache[key]:
         raise HygieneError("anchored parent is no longer at its expected path")
 

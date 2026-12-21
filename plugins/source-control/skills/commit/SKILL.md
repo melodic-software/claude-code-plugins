@@ -17,7 +17,7 @@ Exec-bit backstop: !`bash "${CLAUDE_PLUGIN_ROOT}/skills/commit/scripts/exec-bit-
 
 ## Repository context. Probe the config layers
 
-Classify config root first via `bash "${CLAUDE_PLUGIN_ROOT}/lib/config-root.sh" classify` (for `home`/`non-repo`, report team/personal layers N/A and skip repo probes; [config-resolution.md](../../reference/config-resolution.md)).
+Classify config root first via `bash "${CLAUDE_PLUGIN_ROOT}/lib/config-root.sh" classify` (for `home`/`non-repo`, report team/personal layers N/A and skip repo probes; [config-resolution-policy.md](../../reference/config-resolution-policy.md)).
 
 Read team keys (`subject_pattern`, `type_list`, `trailer_policy`) from tracked `docs/conventions/source-control.yaml` via `bash "${CLAUDE_PLUGIN_ROOT}/lib/convention-key.sh" layer "<repo-root>" <key>` (`value`/`list`), overridden per key by `docs/conventions/source-control.local.yaml` (`local-value`/`local-list`). Retired `.claude/source-control*.md` files are not read. Report supplying layer per value.
 
@@ -185,4 +185,5 @@ Replace `<skill-dir>` = `${CLAUDE_SKILL_DIR}` in `reference/` commands ([manifes
 | [reference/format-check.md](reference/format-check.md) | Step 3 scoped formatting |
 | [reference/exec-bit.md](reference/exec-bit.md) | Step 4 exec-bit check & Windows caveats |
 | [reference/pathspec-commits.md](reference/pathspec-commits.md) | Dirty shared index `--only` commits |
-| [`${CLAUDE_PLUGIN_ROOT}/reference/config-resolution.md`](../../reference/config-resolution.md) | Config layer merge & `none`-vs-absent rules |
+| [`${CLAUDE_PLUGIN_ROOT}/reference/config-resolution.md`](../../reference/config-resolution.md) | Config files, YAML keys, and `none`-vs-absent rules |
+| [`${CLAUDE_PLUGIN_ROOT}/reference/config-resolution-policy.md`](../../reference/config-resolution-policy.md) | Config layers, per-key merge semantics, and failure modes |

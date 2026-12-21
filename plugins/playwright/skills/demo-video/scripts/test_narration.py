@@ -1,6 +1,7 @@
 """Narration clips placed in an edit: trimmed, fitted to their steps and over before the caption they belong to."""
 
 import json
+import shutil
 import subprocess
 import unittest
 from pathlib import Path
@@ -15,9 +16,10 @@ class Narration(pipeline.PipelineCase):
         audio = self.tmp / "audio"
         clip = audio / "get-started"
         clip.mkdir(parents=True)
-        subprocess.run(
+        ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
+        subprocess.run(  # noqa: S603  # fixed ffmpeg test fixture command
             [
-                "ffmpeg",
+                ffmpeg,
                 "-v",
                 "error",
                 "-y",
@@ -66,9 +68,10 @@ class Narration(pipeline.PipelineCase):
         out = self.tmp / "narrated.mp4"
         r = pipeline.run("produce.py", edl_path, out, "--preset", "veryfast")
         self.assertEqual(r.returncode, 0, r.stderr)
-        streams = subprocess.run(
+        ffprobe = shutil.which("ffprobe") or "ffprobe"
+        streams = subprocess.run(  # noqa: S603  # fixed ffprobe test check
             [
-                "ffprobe",
+                ffprobe,
                 "-v",
                 "error",
                 "-show_entries",
@@ -96,10 +99,11 @@ class Narration(pipeline.PipelineCase):
         path.write_text(json.dumps(script))
         audio = self.tmp / f"audio-{name}"
         audio.mkdir()
+        ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
         for clip, seconds in clips.items():
-            subprocess.run(
+            subprocess.run(  # noqa: S603  # fixed ffmpeg test fixture command
                 [
-                    "ffmpeg",
+                    ffmpeg,
                     "-v",
                     "error",
                     "-y",

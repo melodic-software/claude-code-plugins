@@ -103,13 +103,13 @@ def _check_shape2_chain(
     if pred is not None:
         if pred.shape not in (None, 1):
             pred_soft = _pred_failed(doc, pred, previous, projects_root, f)
-            expected_chain = pred.chain + [doc.basename]
+            expected_chain = [*pred.chain, doc.basename]
             if doc.chain != expected_chain:
                 f.carry(pred_soft)(
                     f"frontmatter: chain must be the predecessor's chain plus this file ({expected_chain})"
                 )
         else:
-            walked = legacy_chain(pred) + [doc.basename]
+            walked = [*legacy_chain(pred), doc.basename]
             if doc.chain not in (walked, [previous, doc.basename]):
                 f.fail(
                     f"frontmatter: a shape-1 predecessor gives chain {walked} (its previous_handoff walk plus this file)"

@@ -4,16 +4,16 @@ Stdlib unittest; run: python test_discovery.py"""
 
 import copy
 import json
-import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-PARSER = os.path.join(HERE, "parse_discovery.py")
-GATE = os.path.join(HERE, "check_linkmap.py")
+HERE = Path(__file__).resolve().parent
+PARSER = str(HERE / "parse_discovery.py")
+GATE = str(HERE / "check_linkmap.py")
 
 LLMS_TXT = (
     b"# Agent Plugins\n"
@@ -41,21 +41,21 @@ SITEMAP_XML = (
 
 
 def write(dirpath, name, data):
-    path = os.path.join(dirpath, name)
+    path = Path(dirpath) / name
     if isinstance(data, bytes):
-        with open(path, "wb") as fh:
+        with path.open("wb") as fh:
             fh.write(data)
     elif isinstance(data, str):
-        with open(path, "w", encoding="utf-8") as fh:
+        with path.open("w", encoding="utf-8") as fh:
             fh.write(data)
     else:
-        with open(path, "w", encoding="utf-8") as fh:
+        with path.open("w", encoding="utf-8") as fh:
             json.dump(data, fh)
-    return path
+    return str(path)
 
 
 def read_json(path):
-    with open(path, encoding="utf-8") as fh:
+    with Path(path).open(encoding="utf-8") as fh:
         return json.load(fh)
 
 
@@ -66,7 +66,7 @@ class Base(unittest.TestCase):
         cls.addClassCleanup(shutil.rmtree, cls.dir, True)
 
     def run_parser_raw(self, snapshot_path, rung, base_url, expect_code):
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [
                 sys.executable,
                 PARSER,
@@ -93,7 +93,7 @@ class Base(unittest.TestCase):
         cmd = [sys.executable, GATE, "--linkmap", linkmap_path]
         for p in discovery_paths:
             cmd += ["--discovery", p]
-        proc = subprocess.run(cmd, capture_output=True)
+        proc = subprocess.run(cmd, capture_output=True)  # noqa: S603  # trusted local script via sys.executable
         if proc.returncode != expect_code:
             raise AssertionError(
                 f"exit {proc.returncode}, expected {expect_code}; "
@@ -125,7 +125,7 @@ class TestParserLlmsTxt(Base):
 
     def test_determinism(self):
         snap = write(self.dir, "llms2.txt", LLMS_TXT)
-        p1 = subprocess.run(
+        p1 = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [
                 sys.executable,
                 PARSER,
@@ -137,7 +137,7 @@ class TestParserLlmsTxt(Base):
             ],
             capture_output=True,
         )
-        p2 = subprocess.run(
+        p2 = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [
                 sys.executable,
                 PARSER,
@@ -226,7 +226,7 @@ class LinkMapHarness(Base):
             ("d-llms.json", cls.llms_snap, "llms-txt"),
             ("d-xml.json", cls.xml_snap, "sitemap-xml"),
         ):
-            proc = subprocess.run(
+            proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
                 [
                     sys.executable,
                     PARSER,
@@ -236,13 +236,13 @@ class LinkMapHarness(Base):
                     "--base-url",
                     "https://agent-plugins.org/",
                     "--out",
-                    os.path.join(cls.dir, name),
+                    str(Path(cls.dir) / name),
                 ],
                 capture_output=True,
             )
             assert proc.returncode == 0, proc.stderr
-        cls.d_llms = os.path.join(cls.dir, "d-llms.json")
-        cls.d_xml = os.path.join(cls.dir, "d-xml.json")
+        cls.d_llms = str(Path(cls.dir) / "d-llms.json")
+        cls.d_xml = str(Path(cls.dir) / "d-xml.json")
         llms_urls = set(read_json(cls.d_llms)["urls"])
         xml_urls = set(read_json(cls.d_xml)["urls"])
 
@@ -374,7 +374,7 @@ class TestLinkMapGate(LinkMapHarness):
         self.assertIn(b"internally inconsistent", proc.stderr)
 
     def test_normalize_url_mode(self):
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [
                 sys.executable,
                 PARSER,
@@ -387,7 +387,7 @@ class TestLinkMapGate(LinkMapHarness):
         self.assertEqual(proc.stdout.strip(), b"https://x.org/path?v=1")
 
     def test_normalize_url_mode_rejects_non_http(self):
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, PARSER, "--normalize-url", "ftp://x.org/a"],
             capture_output=True,
         )
@@ -436,7 +436,7 @@ class TestLinkMapGate(LinkMapHarness):
         self.assertIn(b"not_a_real_key", proc.stderr)
 
 
-TREE_FIXTURE = os.path.join(HERE, "fixtures", "github-tree-pstack.json")
+TREE_FIXTURE = str(HERE / "fixtures" / "github-tree-pstack.json")
 REF = "1" * 40
 PSTACK_GLOBS = [
     "--include",
@@ -466,8 +466,9 @@ class TestRepoTreeRung(Base):
             "plugins",
             "--ref",
             ref,
-        ] + list(extra)
-        proc = subprocess.run(cmd, capture_output=True)
+            *list(extra),
+        ]
+        proc = subprocess.run(cmd, capture_output=True)  # noqa: S603  # trusted local script via sys.executable
         if proc.returncode != expect_code:
             raise AssertionError(
                 f"exit {proc.returncode}, expected {expect_code}; stderr: {proc.stderr!r}"
@@ -475,8 +476,8 @@ class TestRepoTreeRung(Base):
         return proc
 
     def discovery(self):
-        out = os.path.join(self.dir, "d-tree.json")
-        self.run_tree(extra=PSTACK_GLOBS + ["--out", out])
+        out = str(Path(self.dir) / "d-tree.json")
+        self.run_tree(extra=[*PSTACK_GLOBS, "--out", out])
         return out, read_json(out)
 
     def test_blobs_filtered_by_globs(self):
@@ -515,7 +516,7 @@ class TestRepoTreeRung(Base):
         self.assertIn(b"matched", proc.stderr)
 
     def test_one_dead_include_fails(self):
-        extra = PSTACK_GLOBS + ["--include", "pstack/skill/**"]
+        extra = [*PSTACK_GLOBS, "--include", "pstack/skill/**"]
         proc = self.run_tree(extra=extra, expect_code=2)
         self.assertIn(b"'pstack/skill/**' matched no blob", proc.stderr)
 

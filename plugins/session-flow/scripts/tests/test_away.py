@@ -306,7 +306,7 @@ class Away:
         cwd: Path | None = None,
         env: dict[str, str] | None = None,
     ) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603 -- test fixture runs trusted away script
             [sys.executable, str(SCRIPT), *args],
             input=stdin,
             capture_output=True,
@@ -369,7 +369,11 @@ class Away:
 
 
 def git(*args: str) -> None:
-    subprocess.run(["git", *args], check=True, capture_output=True, timeout=30)
+    git_bin = shutil.which("git")
+    assert git_bin is not None
+    subprocess.run(  # noqa: S603 -- test fixture runs resolved git binary
+        [git_bin, *args], check=True, capture_output=True, timeout=30
+    )
 
 
 @pytest.fixture
@@ -972,7 +976,7 @@ def test_wrapper_relays_decision_and_fails_open(ctx):
     ctx.start()
 
     def run(env: dict[str, str]):
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603 -- test fixture runs trusted hook wrapper
             [
                 shutil.which("bash"),
                 str(wrapper),

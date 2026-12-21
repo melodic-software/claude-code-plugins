@@ -25,8 +25,10 @@ one path matches and 1 otherwise, printing nothing.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
+import pathlib
 import posixpath
 import re
 import sys
@@ -58,6 +60,49 @@ def _normalize(path: str) -> str:
     return path
 
 
+def _norm_abs_parts(path: pathlib.PurePath) -> tuple[str, list[str]]:
+    abs_path: pathlib.PurePath = (
+        path if path.is_absolute() else pathlib.Path.cwd() / path
+    )
+    parts: list[str] = []
+    for part in abs_path.parts[1:]:
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if parts:
+                parts.pop()
+        else:
+            parts.append(part)
+    return abs_path.anchor, parts
+
+
+def _relpath(target: pathlib.PurePath, start: pathlib.PurePath) -> str:
+    target_anchor, target_parts = _norm_abs_parts(target)
+    start_anchor, start_parts = _norm_abs_parts(start)
+    if target_anchor.lower() != start_anchor.lower():
+        raise ValueError(
+            f"path is on mount {target_anchor!r}, start on {start_anchor!r}"
+        )
+    fold = (
+        os.name == "nt"
+        or isinstance(target, pathlib.PureWindowsPath)
+        or isinstance(start, pathlib.PureWindowsPath)
+    )
+    common = 0
+    while (
+        common < len(target_parts)
+        and common < len(start_parts)
+        and (
+            target_parts[common].lower() == start_parts[common].lower()
+            if fold
+            else target_parts[common] == start_parts[common]
+        )
+    ):
+        common += 1
+    rel_parts = [".."] * (len(start_parts) - common) + target_parts[common:]
+    return "/".join(rel_parts) if rel_parts else "."
+
+
 def root_relative(path: str, root: str) -> str:
     """The path relative to `root` with forward slashes; unchanged without a root.
 
@@ -69,11 +114,13 @@ def root_relative(path: str, root: str) -> str:
     """
     path = (path or "").replace("\\", "/")
     if root:
-        absolute = path if os.path.isabs(path) else os.path.join(os.getcwd(), path)
-        try:
-            path = os.path.relpath(absolute, root)
-        except ValueError:
-            pass
+        absolute = (
+            pathlib.Path(path)
+            if pathlib.Path(path).is_absolute()
+            else pathlib.Path.cwd() / path
+        )
+        with contextlib.suppress(ValueError):
+            path = _relpath(absolute, pathlib.Path(root))
     return _normalize(path)
 
 
@@ -126,27 +173,36 @@ def matches(pattern: str, path: str) -> bool:
     return re.match(translate(pattern), _normalize(path)) is not None
 
 
+def _compile_pattern(pattern: str) -> re.Pattern[str] | None:
+    try:
+        return re.compile(translate(pattern))
+    except re.error as exc:
+        print(
+            f"pathglob.py: {pattern!r} is not a usable glob: {exc}",
+            file=sys.stderr,
+        )
+        return None
+
+
 def _run_batch_exclude(
     patterns_file: str, paths_file: str, kept_out: str, counts_out: str
 ) -> int:
     try:
-        with open(patterns_file, encoding="utf-8") as handle:
+        with pathlib.Path(patterns_file).open(encoding="utf-8") as handle:
             patterns = [line.rstrip("\r\n") for line in handle if line.strip()]
     except OSError as exc:
         print(f"pathglob.py: {exc}", file=sys.stderr)
         return 2
     compiled: list[tuple[str, re.Pattern[str]]] = []
     for pattern in patterns:
-        try:
-            compiled.append((pattern, re.compile(translate(pattern))))
-        except re.error as exc:
-            print(
-                f"pathglob.py: {pattern!r} is not a usable glob: {exc}",
-                file=sys.stderr,
-            )
+        regex = _compile_pattern(pattern)
+        if regex is None:
             return 2
+        compiled.append((pattern, regex))
     try:
-        with open(paths_file, encoding="utf-8", errors="surrogateescape") as handle:
+        with pathlib.Path(paths_file).open(
+            encoding="utf-8", errors="surrogateescape"
+        ) as handle:
             raw_lines = [line.rstrip("\r\n") for line in handle if line.strip()]
     except OSError as exc:
         print(f"pathglob.py: {exc}", file=sys.stderr)
@@ -171,14 +227,16 @@ def _run_batch_exclude(
             kept.append(cwd_rel)
     rows = [
         {"pattern": pattern, "files": count}
-        for (pattern, _), count in zip(compiled, counts, strict=True)
+        for (pattern, _), count in zip(compiled, counts)  # noqa: B905  # Python 3.9 minimum (MIN_PYTHON)
         if count > 0
     ]
     try:
-        with open(kept_out, "w", encoding="utf-8", errors="surrogateescape") as handle:
+        with pathlib.Path(kept_out).open(
+            "w", encoding="utf-8", errors="surrogateescape"
+        ) as handle:
             if kept:
                 handle.write("\n".join(kept) + "\n")
-        with open(counts_out, "w", encoding="utf-8") as handle:
+        with pathlib.Path(counts_out).open("w", encoding="utf-8") as handle:
             json.dump({"excluded": excluded, "rows": rows}, handle)
     except OSError as exc:
         print(f"pathglob.py: {exc}", file=sys.stderr)
@@ -205,12 +263,12 @@ def main(argv: list[str]) -> int:
         args = args[1:]
     if len(args) >= 3 and args[1] == "--paths-from":
         try:
-            with open(args[2], encoding="utf-8") as handle:
+            with pathlib.Path(args[2]).open(encoding="utf-8") as handle:
                 listed = [line.rstrip("\n") for line in handle if line.strip()]
         except OSError as exc:
             print(f"pathglob.py: {exc}", file=sys.stderr)
             return 2
-        args = [args[0]] + args[3:]
+        args = [args[0], *args[3:]]
     if not args or (len(args) < 2 and not listed):
         print(_USAGE, file=sys.stderr)
         return 2
@@ -230,6 +288,9 @@ def main(argv: list[str]) -> int:
 
 if __name__ == "__main__":
     if sys.version_info < MIN_PYTHON:
-        print("pathglob.py needs Python %d.%d or later" % MIN_PYTHON, file=sys.stderr)
+        print(
+            f"pathglob.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later",
+            file=sys.stderr,
+        )
         sys.exit(2)
     sys.exit(main(sys.argv[1:]))

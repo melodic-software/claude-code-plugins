@@ -11,8 +11,10 @@ Exit 0: the folder is the pinned one. Exit 1: refused; stderr carries the contra
 
 import os
 import re
+import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 APP = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*")
@@ -24,9 +26,20 @@ class RefusedError(Exception):
 
 
 def git(top, *args, stdin=None):
-    return subprocess.run(
-        ["git", "--no-replace-objects", "--literal-pathspecs", "-C", top]
-        + ["-c", "core.fsmonitor=false", *args],
+    git_bin = shutil.which("git")
+    if git_bin is None:
+        raise RefusedError("git executable not found on PATH")
+    return subprocess.run(  # noqa: S603  # resolved git binary with literal pathspecs
+        [
+            git_bin,
+            "--no-replace-objects",
+            "--literal-pathspecs",
+            "-C",
+            str(top),
+            "-c",
+            "core.fsmonitor=false",
+            *args,
+        ],
         input=stdin,
         capture_output=True,
         env=ENV,
@@ -66,23 +79,71 @@ def walk(root, rel):
                 yield sub, entry.path
 
 
-def check(checkout, app, sha):
-    if not APP.fullmatch(app):
-        raise RefusedError(f"app name {show(os.fsencode(app))} is not a folder name")
-    if not os.path.isdir(checkout):
-        raise RefusedError("the checkout is not a directory")
-    top = os.path.realpath(checkout)
-    shown = git_ok(
-        top, "rev-parse", "--show-toplevel", why="the checkout is not a git checkout"
-    )
-    if os.path.realpath(os.fsdecode(shown.rstrip(b"\n"))) != top:
-        raise RefusedError("the checkout is not the top of its repository")
-    rel_dir = os.fsencode(f".claude/skills/control-{app}")
-    abs_dir = os.path.join(os.fsencode(top), rel_dir)
-    if not os.path.isdir(abs_dir) or os.path.realpath(abs_dir) != abs_dir:
-        raise RefusedError(f"{show(rel_dir)} is missing or passes through a symlink")
-    pathspec = rel_dir.decode() + "/"
+def _verify_entry(
+    top: Path, abs_path: Path, rel: bytes, path: bytes, entry_meta: tuple[bytes, str]
+) -> None:
+    mode, oid = entry_meta
+    p = Path(os.fsdecode(path))
+    if mode == b"120000":
+        text = git_ok(top, "cat-file", "blob", oid, why="git cat-file failed")
+        if not p.is_symlink() or os.readlink(path) != text:  # noqa: PTH115  # raw bytes symlink target must preserve trailing slashes
+            raise RefusedError(f"symlink {show(rel)} does not match the pin")
+        try:
+            target = p.resolve(strict=True)
+        except (OSError, RuntimeError):
+            raise RefusedError(f"symlink {show(rel)} does not resolve") from None
+        if not target.is_relative_to(abs_path):
+            raise RefusedError(f"symlink {show(rel)} resolves outside the folder")
+        return
+    if p.is_symlink() or not p.is_file():
+        raise RefusedError(f"{show(rel)} is not a regular file")
+    with p.open("rb") as f:
+        data = f.read()
+    forms = [data] if b"\r\n" not in data else [data, data.replace(b"\r\n", b"\n")]
+    if not any(blob_id(top, d) == oid for d in forms):
+        raise RefusedError(f"{show(rel)} differs from the pin")
 
+
+def _load_pinned_tree(
+    top: Path, sha: str, pathspec: str
+) -> dict[bytes, tuple[bytes, str]]:
+    tree: dict[bytes, tuple[bytes, str]] = {}
+    for rec in records(
+        git_ok(
+            top,
+            "ls-tree",
+            "-r",
+            "-z",
+            "--end-of-options",
+            sha,
+            "--",
+            pathspec,
+            why="git ls-tree failed",
+        )
+    ):
+        meta, _, path = rec.partition(b"\t")
+        mode, _, oid = meta.split(b" ")
+        tree[path] = (mode, oid.decode())
+    return tree
+
+
+def _check_filters(top: Path, paths: list[bytes]) -> None:
+    out = git_ok(
+        top,
+        "check-attr",
+        "--stdin",
+        "-z",
+        "filter",
+        stdin=b"".join(p + b"\0" for p in paths),
+        why="git check-attr failed",
+    )
+    fields = records(out)
+    for i in range(0, len(fields) - 2, 3):
+        if fields[i + 2] != b"unspecified":
+            raise RefusedError(f"{show(fields[i])} has a filter attribute")
+
+
+def _check_git_pin(top: Path, sha: str, pathspec: str) -> None:
     git_ok(
         top,
         "cat-file",
@@ -118,70 +179,44 @@ def check(checkout, app, sha):
                 f"index flag {tag.decode(errors='replace')} on {show(path)}"
             )
 
-    tree = {}
-    for rec in records(
-        git_ok(
-            top,
-            "ls-tree",
-            "-r",
-            "-z",
-            "--end-of-options",
-            sha,
-            "--",
-            pathspec,
-            why="git ls-tree failed",
-        )
-    ):
-        meta, _, path = rec.partition(b"\t")
-        mode, _, oid = meta.split(b" ")
-        tree[path] = (mode, oid.decode())
 
+def check(checkout, app, sha):
+    if not APP.fullmatch(app):
+        raise RefusedError(f"app name {show(os.fsencode(app))} is not a folder name")
+    checkout_path = Path(checkout)
+    if not checkout_path.is_dir():
+        raise RefusedError("the checkout is not a directory")
+    top = checkout_path.resolve()
+    shown = git_ok(
+        top, "rev-parse", "--show-toplevel", why="the checkout is not a git checkout"
+    )
+    if Path(os.fsdecode(shown.rstrip(b"\n"))).resolve() != top:
+        raise RefusedError("the checkout is not the top of its repository")
+    rel_dir = os.fsencode(f".claude/skills/control-{app}")
+    abs_path = top / f".claude/skills/control-{app}"
+    abs_dir = os.fsencode(str(abs_path))
+    if not abs_path.is_dir() or abs_path.resolve() != abs_path:
+        raise RefusedError(f"{show(rel_dir)} is missing or passes through a symlink")
+    pathspec = rel_dir.decode() + "/"
+
+    _check_git_pin(top, sha, pathspec)
+
+    tree = _load_pinned_tree(top, sha, pathspec)
     local_json = rel_dir + b"/config/local.json"
-    walked = {}
+    walked: dict[bytes, bytes] = {}
     for rel, path in walk(abs_dir, rel_dir):
         walked[rel] = path
         if rel == local_json:
             continue
         if rel not in tree:
             raise RefusedError(f"untracked or ignored {show(rel)}")
-        mode, oid = tree[rel]
-        if mode == b"120000":
-            text = git_ok(top, "cat-file", "blob", oid, why="git cat-file failed")
-            if not os.path.islink(path) or os.readlink(path) != text:
-                raise RefusedError(f"symlink {show(rel)} does not match the pin")
-            try:
-                target = os.path.realpath(path, strict=True)
-            except OSError:
-                raise RefusedError(f"symlink {show(rel)} does not resolve") from None
-            if os.path.commonpath([target, abs_dir]) != abs_dir:
-                raise RefusedError(f"symlink {show(rel)} resolves outside the folder")
-            continue
-        if os.path.islink(path) or not os.path.isfile(path):
-            raise RefusedError(f"{show(rel)} is not a regular file")
-        with open(path, "rb") as f:
-            data = f.read()
-        forms = [data] if b"\r\n" not in data else [data, data.replace(b"\r\n", b"\n")]
-        if not any(blob_id(top, d) == oid for d in forms):
-            raise RefusedError(f"{show(rel)} differs from the pin")
+        _verify_entry(top, abs_path, rel, path, tree[rel])
 
     for path, (mode, _) in tree.items():
         if mode != b"160000" and path not in walked:
             raise RefusedError(f"missing {show(path)}")
 
-    paths = sorted(set(tree) | set(walked))
-    out = git_ok(
-        top,
-        "check-attr",
-        "--stdin",
-        "-z",
-        "filter",
-        stdin=b"".join(p + b"\0" for p in paths),
-        why="git check-attr failed",
-    )
-    fields = records(out)
-    for i in range(0, len(fields) - 2, 3):
-        if fields[i + 2] != b"unspecified":
-            raise RefusedError(f"{show(fields[i])} has a filter attribute")
+    _check_filters(top, sorted(set(tree) | set(walked)))
 
 
 def main(argv):

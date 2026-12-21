@@ -30,19 +30,19 @@ from babysit_review_trigger import (
     trigger_regex,
 )
 from babysit_state import write_state
-from guarded_mutation import (
-    add_head_pin_arguments,
-    add_worker_arguments,
-    begin_guarded_mutation,
-    require_worker_lease,
-    run_under_state_lock,
-)
 from babysit_util import (
     configure_stdio,
     is_json_object,
     json_object,
     parse_csv_set,
     parse_timestamp,
+)
+from guarded_mutation import (
+    add_head_pin_arguments,
+    add_worker_arguments,
+    begin_guarded_mutation,
+    require_worker_lease,
+    run_under_state_lock,
 )
 
 
@@ -276,29 +276,12 @@ def record_attempt_problem(
     write_state(state_path, state)
 
 
-def run_locked(
-    args: argparse.Namespace, state_dir: Path, state_path: Path
-) -> dict[str, object]:
-    target_repo, _ = parse_repo_number(args.pr)
-    config = build_trigger_config(args, target_repo)
-    recognizer = trigger_regex(config.trigger_phrase)
-    if recognizer is None:
-        raise RuntimeError("a non-empty review trigger phrase is required")
-    opened = begin_guarded_mutation(args, state_dir, state_path)
-    repo, number, key, state, pr_state, expected_head_sha = opened
-    mutation_policy = json_object(pr_state.get("mutation_policy"))
-    if not mutation_policy.get("review_trigger_allowed"):
-        raise RuntimeError(
-            "snapshot base repository is outside configured owners or archived"
-        )
-    if human_stop_blocks_automation(json_object(pr_state.get("human_stop"))):
-        raise RuntimeError("snapshot has an active human review stop")
-    allowed_owners = allowed_owners_from_policy(mutation_policy)
-
+def _validate_trigger_preconditions(
+    pr_state: dict[str, Any],
+    ledger_entry: dict[str, Any],
+    expected_head_sha: str,
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     review_trigger = json_object(pr_state.get("review_trigger"))
-    ledger_entry = cast(
-        dict[str, Any], state.setdefault("mutation_ledger", {}).setdefault(key, {})
-    )
     request_history = json_object(review_trigger.get("request_history"))
     request_history.update(json_object(ledger_entry.get("review_request_history")))
     attempt_history = json_object(review_trigger.get("request_attempt_history"))
@@ -344,7 +327,160 @@ def run_locked(
         or expected_head_sha in ledger_branch_history
     ):
         raise RuntimeError("current head has a branch-refresh attempt")
+    return review_trigger, request_history, attempt_history
 
+
+def _verify_post_trigger_state(
+    repo_number: tuple[str, int],
+    comment: dict[str, Any],
+    candidate_context: CandidateContext,
+    state_target: ReviewStateTarget,
+    known_comment_ids: set[str],
+) -> None:
+    repo, number = repo_number
+    expected_head_sha = state_target.head_sha
+    recognizer = trigger_regex(candidate_context.config.trigger_phrase)
+    assert_recognizer = recognizer
+    if assert_recognizer is None:
+        raise RuntimeError("a non-empty review trigger phrase is required")
+    try:
+        after = view_pr(repo, number)
+    except Exception as exc:
+        error = f"unable to verify PR head after posting: {exc}"
+        record_attempt_problem(state_target, error, created_comment=comment)
+        raise RuntimeError(error) from exc
+    after_head = str(after.get("headRefOid") or "")
+    after_state = str(after.get("state") or "").upper()
+    if after_head != expected_head_sha or after_state != "OPEN":
+        error = (
+            "PR changed while posting the review request: "
+            f"state={after_state or 'UNKNOWN'} head={after_head or 'UNKNOWN'}"
+        )
+        record_attempt_problem(state_target, error, created_comment=comment)
+        raise RuntimeError(error)
+    post_known_comment_ids = {*known_comment_ids, str(comment["id"])}
+    try:
+        concurrent_trigger = existing_trigger(
+            repo, number, assert_recognizer, post_known_comment_ids
+        )
+        post_reactions = fetch_reaction_signals(
+            repo, number, after, candidate_context.config
+        )
+    except Exception as exc:
+        error = f"unable to verify trigger uniqueness after posting: {exc}"
+        record_attempt_problem(state_target, error, created_comment=comment)
+        raise RuntimeError(error) from exc
+    unexpected_reactions = [
+        signal
+        for signal in resolve_associated_reactions(
+            post_reactions, expected_head_sha, candidate_context.review_trigger
+        )
+        if not (
+            signal.get("scope") == "trigger_comment"
+            and str(signal.get("comment_id") or "") == str(comment["id"])
+        )
+    ]
+    if concurrent_trigger or unexpected_reactions:
+        details: list[str] = []
+        if concurrent_trigger:
+            details.append(f"concurrent trigger comment {concurrent_trigger.get('id')}")
+        if unexpected_reactions:
+            details.append("unexpected reviewer reaction signal")
+        error = "trigger uniqueness became ambiguous after posting: " + ", ".join(
+            details
+        )
+        record_attempt_problem(
+            state_target,
+            error,
+            created_comment=comment,
+            found_trigger=concurrent_trigger,
+        )
+        raise RuntimeError(error)
+
+
+def _post_review_trigger_comment(
+    args: argparse.Namespace,
+    state_dir: Path,
+    repo_number: tuple[str, int],
+    candidate_context: CandidateContext,
+    state_target: ReviewStateTarget,
+) -> dict[str, Any]:
+    repo, number = repo_number
+    expected_head_sha = state_target.head_sha
+    review_trigger = candidate_context.review_trigger
+    request_history = json_object(review_trigger.get("request_history"))
+    attempt_history = json_object(review_trigger.get("request_attempt_history"))
+    known_comment_ids = {
+        str(entry.get("comment_id"))
+        for entry in (*request_history.values(), *attempt_history.values())
+        if is_json_object(entry) and entry.get("comment_id") is not None
+    }
+    if review_trigger.get("request_comment_id") is not None:
+        known_comment_ids.add(str(review_trigger["request_comment_id"]))
+    recognizer = trigger_regex(candidate_context.config.trigger_phrase)
+    if recognizer is None:
+        raise RuntimeError("a non-empty review trigger phrase is required")
+    try:
+        require_worker_lease(args, state_dir, repo, number)
+        validate_current_candidate(repo, number, expected_head_sha, candidate_context)
+        late_trigger = existing_trigger(repo, number, recognizer, known_comment_ids)
+    except Exception as exc:
+        record_attempt_problem(state_target, str(exc))
+        raise
+    if late_trigger:
+        error = "found a new unattributed review trigger immediately before posting"
+        record_attempt_problem(state_target, error, found_trigger=late_trigger)
+        raise RuntimeError(error)
+    try:
+        require_worker_lease(args, state_dir, repo, number, renew=True)
+        comment = gh_json(
+            [
+                "api",
+                f"repos/{repo}/issues/{number}/comments",
+                "--method",
+                "POST",
+                "-f",
+                f"body={candidate_context.config.trigger_phrase}",
+            ]
+        )
+    except Exception as exc:
+        record_attempt_problem(state_target, str(exc))
+        raise
+    if not is_json_object(comment) or not comment.get("id"):
+        error = "GitHub did not return the created trigger comment"
+        record_attempt_problem(state_target, error)
+        raise RuntimeError(error)
+    _verify_post_trigger_state(
+        repo_number, comment, candidate_context, state_target, known_comment_ids
+    )
+    return comment
+
+
+def run_locked(
+    args: argparse.Namespace, state_dir: Path, state_path: Path
+) -> dict[str, object]:
+    target_repo, _ = parse_repo_number(args.pr)
+    config = build_trigger_config(args, target_repo)
+    recognizer = trigger_regex(config.trigger_phrase)
+    if recognizer is None:
+        raise RuntimeError("a non-empty review trigger phrase is required")
+    opened = begin_guarded_mutation(args, state_dir, state_path)
+    repo, number, key, state, pr_state, expected_head_sha = opened
+    mutation_policy = json_object(pr_state.get("mutation_policy"))
+    if not mutation_policy.get("review_trigger_allowed"):
+        raise RuntimeError(
+            "snapshot base repository is outside configured owners or archived"
+        )
+    if human_stop_blocks_automation(json_object(pr_state.get("human_stop"))):
+        raise RuntimeError("snapshot has an active human review stop")
+    allowed_owners = allowed_owners_from_policy(mutation_policy)
+
+    ledger_entry = cast(
+        dict[str, Any], state.setdefault("mutation_ledger", {}).setdefault(key, {})
+    )
+    review_trigger, request_history, attempt_history = _validate_trigger_preconditions(
+        pr_state, ledger_entry, expected_head_sha
+    )
     candidate_context = CandidateContext(config, allowed_owners, review_trigger)
     state_target = ReviewStateTarget(
         state_path, state, key, pr_state, expected_head_sha
@@ -394,88 +530,9 @@ def run_locked(
     state["updated_at"] = attempted_at
     write_state(state_path, state)
 
-    def record_problem(error: str, **evidence: dict[str, Any] | None) -> None:
-        record_attempt_problem(state_target, error, **evidence)
-
-    try:
-        require_worker_lease(args, state_dir, repo, number)
-        validate_current_candidate(repo, number, expected_head_sha, candidate_context)
-        late_trigger = existing_trigger(repo, number, recognizer, known_comment_ids)
-    except Exception as exc:
-        record_problem(str(exc))
-        raise
-    if late_trigger:
-        error = "found a new unattributed review trigger immediately before posting"
-        record_problem(error, found_trigger=late_trigger)
-        raise RuntimeError(error)
-
-    try:
-        require_worker_lease(args, state_dir, repo, number, renew=True)
-        comment = gh_json(
-            [
-                "api",
-                f"repos/{repo}/issues/{number}/comments",
-                "--method",
-                "POST",
-                "-f",
-                f"body={config.trigger_phrase}",
-            ]
-        )
-    except Exception as exc:
-        record_problem(str(exc))
-        raise
-    if not is_json_object(comment) or not comment.get("id"):
-        error = "GitHub did not return the created trigger comment"
-        record_problem(error)
-        raise RuntimeError(error)
-
-    try:
-        after = view_pr(repo, number)
-    except Exception as exc:
-        error = f"unable to verify PR head after posting: {exc}"
-        record_problem(error, created_comment=comment)
-        raise RuntimeError(error) from exc
-    after_head = str(after.get("headRefOid") or "")
-    after_state = str(after.get("state") or "").upper()
-    if after_head != expected_head_sha or after_state != "OPEN":
-        error = (
-            "PR changed while posting the review request: "
-            f"state={after_state or 'UNKNOWN'} head={after_head or 'UNKNOWN'}"
-        )
-        record_problem(error, created_comment=comment)
-        raise RuntimeError(error)
-
-    post_known_comment_ids = {*known_comment_ids, str(comment["id"])}
-    try:
-        concurrent_trigger = existing_trigger(
-            repo, number, recognizer, post_known_comment_ids
-        )
-        post_reactions = fetch_reaction_signals(repo, number, after, config)
-    except Exception as exc:
-        error = f"unable to verify trigger uniqueness after posting: {exc}"
-        record_problem(error, created_comment=comment)
-        raise RuntimeError(error) from exc
-    unexpected_reactions = [
-        signal
-        for signal in resolve_associated_reactions(
-            post_reactions, expected_head_sha, review_trigger
-        )
-        if not (
-            signal.get("scope") == "trigger_comment"
-            and str(signal.get("comment_id") or "") == str(comment["id"])
-        )
-    ]
-    if concurrent_trigger or unexpected_reactions:
-        details: list[str] = []
-        if concurrent_trigger:
-            details.append(f"concurrent trigger comment {concurrent_trigger.get('id')}")
-        if unexpected_reactions:
-            details.append("unexpected reviewer reaction signal")
-        error = "trigger uniqueness became ambiguous after posting: " + ", ".join(
-            details
-        )
-        record_problem(error, created_comment=comment, found_trigger=concurrent_trigger)
-        raise RuntimeError(error)
+    comment = _post_review_trigger_comment(
+        args, state_dir, (repo, number), candidate_context, state_target
+    )
     record_request(state_target, comment)
     result.update(
         {

@@ -1,14 +1,17 @@
 """Shop web app."""
 
 import json
+import shutil
 import subprocess
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 PORT = 8080
 IDENTITY_SERVER = "https://id.dev.example.com"
 ROUTES = {"/": "catalog", "/cart": "cart", "/checkout": "checkout"}
-BUILD = subprocess.run(
-    ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True
+BUILD = subprocess.run(  # noqa: S603  # fixed git rev-parse over fixture checkout
+    [shutil.which("git") or "git", "rev-parse", "--short", "HEAD"],
+    capture_output=True,
+    text=True,
 ).stdout.strip()
 
 

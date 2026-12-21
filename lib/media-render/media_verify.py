@@ -46,7 +46,7 @@ def stream_defects(info, expected_s, fps, audio, subtitle):
     try:
         duration = float(info["format"]["duration"])
     except (KeyError, TypeError, ValueError):
-        return out + ["ffprobe reports no duration"]
+        return [*out, "ffprobe reports no duration"]
     if abs(duration - expected_s) > 1 / fps + 0.05:
         out.append(
             f"duration {duration:.3f} s differs from the timeline {expected_s:.3f} s"

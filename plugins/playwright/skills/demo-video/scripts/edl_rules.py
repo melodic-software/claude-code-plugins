@@ -1,5 +1,6 @@
 """The timing rules an edit plan must keep. Each function returns one sentence per broken rule."""
 
+import itertools
 from collections.abc import Iterable, Sequence
 from typing import Any
 
@@ -29,7 +30,7 @@ def camera_rules(
     still, cam_clear = motion["min_still_between_moves"], cfg["pacing"]["cam_clear"]
     moves = [
         (p["t"], q["t"], p["rect"], q["rect"])
-        for p, q in zip(cam, cam[1:], strict=False)
+        for p, q in itertools.pairwise(cam)
         if p["rect"] != q["rect"]
     ]
     errs = [
@@ -39,7 +40,7 @@ def camera_rules(
     ]
     errs += [
         f"camera rests only {b0 - a1:.2f}s between moves at {a1:.2f}s (min {still})"
-        for (_, a1, _, _), (b0, _, _, _) in zip(moves, moves[1:], strict=False)
+        for (_, a1, _, _), (b0, _, _, _) in itertools.pairwise(moves)
         if b0 - a1 < still - 1e-3
     ]
     errs += [

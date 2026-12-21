@@ -297,17 +297,20 @@ import os
 import posixpath
 import re
 import sys
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 MIN_PYTHON = (3, 8)
 if sys.version_info < MIN_PYTHON:
     if __name__ == "__main__":
         sys.stderr.write(
-            "error: run-validity needs Python %d.%d or newer\n" % MIN_PYTHON
+            f"error: run-validity needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or newer\n"
         )
         sys.exit(2)
-    raise RuntimeError("run-validity needs Python %d.%d or newer" % MIN_PYTHON)
+    raise RuntimeError(
+        f"run-validity needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or newer"
+    )
 
 _HERE = Path(__file__).resolve().parent
 _SIBLING_PREFIX = "_plugin_eval_run_validity_"
@@ -533,10 +536,27 @@ NOT_FOUND = re.compile(
     re.M,
 )
 RUN_SHELLS = frozenset(
-    "bash /bin/bash /usr/bin/bash zsh /bin/zsh /usr/bin/zsh (eval)".split()
+    ["bash", "/bin/bash", "/usr/bin/bash", "zsh", "/bin/zsh", "/usr/bin/zsh", "(eval)"]
 )
 INTERPRETERS = frozenset(
-    "node nodejs npx npm python python3 py uv uvx bun bunx deno ruby perl pwsh tsx".split()
+    [
+        "node",
+        "nodejs",
+        "npx",
+        "npm",
+        "python",
+        "python3",
+        "py",
+        "uv",
+        "uvx",
+        "bun",
+        "bunx",
+        "deno",
+        "ruby",
+        "perl",
+        "pwsh",
+        "tsx",
+    ]
 )
 ALLOWED_TOOLS_KEY = re.compile(r"^allowed_tools:(.*(?:\n[ \t]*-.*)*)", re.M)
 SANDBOX_FAILURE_TEXT = "Sandbox is required but failed to initialize"
@@ -552,24 +572,48 @@ ABORTED_LOAD_FAILED = (
 )
 _QUOTED = r"[\"'\u2018]([^\"'\u2019\n]+)[\"'\u2019]"
 READ_ONLY_TARGET = re.compile(
-    r"(?:%s|(?<![^\s:])(?!(?-i:E[A-Z0-9]+):|errno:|error:)([^\s:\"'\u2018\u2019]+))"
+    rf"(?:{_QUOTED}|(?<![^\s:])(?!(?-i:E[A-Z0-9]+):|errno:|error:)([^\s:\"'\u2018\u2019]+))"
     r":\s*read-only file system"
-    r"|read-only file system:\s*(?:%s|(\S+))"
-    r"|read-only file system,\s*\w+\s+%s" % (_QUOTED, _QUOTED, _QUOTED),
+    rf"|read-only file system:\s*(?:{_QUOTED}|(\S+))"
+    rf"|read-only file system,\s*\w+\s+{_QUOTED}",
     re.IGNORECASE,
 )
 SANDBOX_PROTECTED = tuple(
     tuple(p.split("/"))
-    for p in (
-        ".claude/settings.json .claude/settings.local.json .claude/skills"
-        " .claude/agents .claude/commands .claude/hooks .claude/workflows"
-        " .claude/scheduled_tasks.json .claude/.cc-writes .claude/launch.json"
-        " .claude/loop.md .claude/output-styles .claude/routines .mcp.json"
-        " .bashrc .bash_profile .profile .zshrc .zprofile .gitconfig .vscode"
-        " .idea .git/hooks .git/config .git/config.lock .git/config.worktree"
-        " .git/worktrees .git/remotes .git/branches .git/NOTES_MERGE_WORKTREE"
-        " .git/objects/info/alternates .git/glab-cli"
-    ).split()
+    for p in [
+        ".claude/settings.json",
+        ".claude/settings.local.json",
+        ".claude/skills",
+        ".claude/agents",
+        ".claude/commands",
+        ".claude/hooks",
+        ".claude/workflows",
+        ".claude/scheduled_tasks.json",
+        ".claude/.cc-writes",
+        ".claude/launch.json",
+        ".claude/loop.md",
+        ".claude/output-styles",
+        ".claude/routines",
+        ".mcp.json",
+        ".bashrc",
+        ".bash_profile",
+        ".profile",
+        ".zshrc",
+        ".zprofile",
+        ".gitconfig",
+        ".vscode",
+        ".idea",
+        ".git/hooks",
+        ".git/config",
+        ".git/config.lock",
+        ".git/config.worktree",
+        ".git/worktrees",
+        ".git/remotes",
+        ".git/branches",
+        ".git/NOTES_MERGE_WORKTREE",
+        ".git/objects/info/alternates",
+        ".git/glab-cli",
+    ]
 )
 MIN_BASH_CALLS = 2
 STARTED_CAUSES = ZERO_TURNS, READ_ONLY_FS, SANDBOX_START, ALL_BASH_FAILED = (
@@ -636,7 +680,7 @@ def resolve(path, base):
 
 
 def where(case, arm, index):
-    return "case %s, %s-arm run %d" % (case.get(CASE_NAME), arm, index)
+    return f"case {case.get(CASE_NAME)}, {arm}-arm run {index}"
 
 
 class Run:
@@ -649,7 +693,7 @@ class Run:
 
 def read_trace(path):
     try:
-        with open(path, encoding="utf-8") as handle:
+        with Path(path).open(encoding="utf-8") as handle:
             lines = []
             for text in handle:
                 try:
@@ -683,35 +727,16 @@ def scaffold_script(case, root):
     return context_value(case, root, SCAFFOLD_SCRIPT)
 
 
-def context_value(case, root, key):
-    case_dir = case.get(CASE_DIR)
-    if not root or not isinstance(case_dir, str) or not case_dir:
-        return None, (
-            "the result records no suite root or case dir, so its case.yaml"
-            " cannot be located"
-        )
-    path = Path(root) / case_dir / CASE_YAML
-    try:
-        with open(path, encoding="utf-8") as handle:
-            text = handle.read()
-    except FileNotFoundError:
-        if path.parent.is_dir():
-            return None, None
-        return None, "case dir %s does not exist" % path.parent
-    except (OSError, ValueError) as error:
-        return None, "cannot read %s (%s)" % (path, error)
-    if not re.search(r"^[^#\n]*" + key, text, re.MULTILINE):
-        return None, None
-    block_key = re.compile(r"\s+%s:\s*(.*?)\s*(?:#.*)?" % key)
-    flow_key = re.compile(r"\b%s:\s*([^,}]*)" % key)
-    lines = text.splitlines()
+def _extract_context_key(lines, key):
+    block_key = re.compile(rf"\s+{key}:\s*(.*?)\s*(?:#.*)?")
+    flow_key = re.compile(rf"\b{key}:\s*([^,}}]*)")
     in_context = False
     for index, line in enumerate(lines):
         flow = CONTEXT_FLOW.fullmatch(line)
         if flow:
             found = flow_key.search(flow.group(1))
             if found:
-                return script_value(found.group(1)), None
+                return True, script_value(found.group(1))
             in_context = False
         elif CONTEXT_BLOCK.fullmatch(line):
             in_context = True
@@ -723,8 +748,32 @@ def context_value(case, root, key):
                 value = script_value(found.group(1))
                 if value is None and continues(lines, index):
                     break
-                return value, None
-    return None, "%s names %s outside a context block this check reads" % (path, key)
+                return True, value
+    return False, None
+
+
+def context_value(case, root, key):
+    case_dir = case.get(CASE_DIR)
+    if not root or not isinstance(case_dir, str) or not case_dir:
+        return None, (
+            "the result records no suite root or case dir, so its case.yaml"
+            " cannot be located"
+        )
+    path = Path(root) / case_dir / CASE_YAML
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        if path.parent.is_dir():
+            return None, None
+        return None, f"case dir {path.parent} does not exist"
+    except (OSError, ValueError) as error:
+        return None, f"cannot read {path} ({error})"
+    if not re.search(r"^[^#\n]*" + key, text, re.MULTILINE):
+        return None, None
+    matched, value = _extract_context_key(text.splitlines(), key)
+    if matched:
+        return value, None
+    return None, f"{path} names {key} outside a context block this check reads"
 
 
 def check_scaffold(cases, root, scaffolded):
@@ -732,32 +781,33 @@ def check_scaffold(cases, root, scaffolded):
     for case in cases:
         script, problem = scaffold_script(case, root)
         if problem:
-            unread.append("case %s: %s" % (case.get(CASE_NAME), problem))
+            unread.append(f"case {case.get(CASE_NAME)}: {problem}")
         elif script:
             declared[str(case.get(CASE_NAME))] = script
     if declared and not scaffolded:
         return (
             FAIL,
-            "%s set context.scaffold_script and --scaffolded is not passed, so both"
+            "{} set context.scaffold_script and --scaffolded is not passed, so both"
             " arms ran in an empty workspace; rerun with --scaffold, or pass"
-            " --scaffolded if the eval had it" % plural(len(declared), "case"),
-            ["case %s: scaffold_script %s" % item for item in declared.items()]
+            " --scaffolded if the eval had it".format(plural(len(declared), "case")),
+            ["case {}: scaffold_script {}".format(*item) for item in declared.items()]
             + unread,
-            "case %s never scaffolded: the pass records no --scaffold"
-            % ", ".join(declared),
+            "case {} never scaffolded: the pass records no --scaffold".format(
+                ", ".join(declared)
+            ),
         )
     if unread:
         return (
             UNCHECKED,
-            "%s whose case.yaml could not be read" % plural(len(unread), "case"),
+            "{} whose case.yaml could not be read".format(plural(len(unread), "case")),
             unread,
-            "scaffold scripts unchecked in %s" % plural(len(unread), "case"),
+            "scaffold scripts unchecked in {}".format(plural(len(unread), "case")),
         )
     if declared:
         return (
             PASS,
-            "%s set context.scaffold_script, and --scaffolded records the pass ran"
-            " with --scaffold" % plural(len(declared), "case"),
+            "{} set context.scaffold_script, and --scaffolded records the pass ran"
+            " with --scaffold".format(plural(len(declared), "case")),
             [],
             None,
         )
@@ -775,10 +825,9 @@ def check_complete(result, runs):
     if result.get(PARTIAL) is True:
         return (
             FAIL,
-            "partial is true (%s): the suite did not finish"
-            % result.get(PARTIAL_REASON),
+            f"partial is true ({result.get(PARTIAL_REASON)}): the suite did not finish",
             [],
-            "the run is partial (%s)" % result.get(PARTIAL_REASON),
+            f"the run is partial ({result.get(PARTIAL_REASON)})",
         )
     return PASS, "partial is false", [], None
 
@@ -788,11 +837,12 @@ def check_paid(runs):
     if hits:
         return (
             FAIL,
-            "%s skipped paid graders" % plural(len(hits), "run"),
+            "{} skipped paid graders".format(plural(len(hits), "run")),
             hits,
             (
-                "%s skipped paid graders, which then score as failures"
-                % plural(len(hits), "run")
+                "{} skipped paid graders, which then score as failures".format(
+                    plural(len(hits), "run")
+                )
             ),
         )
     return PASS, "no run skipped its paid graders", [], None
@@ -849,23 +899,23 @@ def bash_state(run):
 
 
 def bash_line(runs, arms):
-    states = [(r.arm,) + bash_state(r) for r in runs if r.arm in arms]
+    states = [(r.arm, *bash_state(r)) for r in runs if r.arm in arms]
     absent = sum(n for _, _, n in states)
-    suffix = ", absent tool %d" % absent if absent else ""
+    suffix = f", absent tool {absent}" if absent else ""
     parts = []
     for arm in arms:
         got = [s for a, s, _ in states if a == arm]
         counted = [s for s in got if s != EXEMPT]
         if got and not counted:
-            parts.append("%s n/a" % arm)
+            parts.append(f"{arm} n/a")
         else:
-            parts.append("%s %d of %d" % (arm, counted.count(RAN), len(counted)))
+            parts.append(f"{arm} {counted.count(RAN)} of {len(counted)}")
     if all(p.endswith(" n/a") for p in parts):
         return "bash ran: n/a" + suffix
     unknown = sum(1 for _, s, _ in states if s == UNKNOWN)
-    return "bash ran: %s%s%s" % (
+    return "bash ran: {}{}{}".format(
         ", ".join(parts),
-        ", unknown %d" % unknown if unknown else "",
+        f", unknown {unknown}" if unknown else "",
         suffix,
     )
 
@@ -983,7 +1033,7 @@ def shell_failure(run):
                 if not has_output(block.get(CONTENT)):
                     failed_ids.add(block.get(RESULT_USE_ID))
     if len(bash_ids) >= MIN_BASH_CALLS and failed_ids == bash_ids:
-        return ALL_BASH_FAILED, "all %d Bash calls failed" % len(bash_ids)
+        return ALL_BASH_FAILED, f"all {len(bash_ids)} Bash calls failed"
     return None
 
 
@@ -1004,15 +1054,13 @@ def run_errors(r):
     errors = []
     if r.row.get(RUN_ERROR) is not None:
         text = str(r.row.get(RUN_ERROR))
-        errors.append(("%s: error %s" % (r.where, text), [text]))
+        errors.append((f"{r.where}: error {text}", [text]))
     if r.row.get(RUN_ABORTED):
-        errors.append(
-            ("%s: aborted %s" % (r.where, json.dumps(r.row.get(RUN_ABORTED))), [])
-        )
+        errors.append((f"{r.where}: aborted {json.dumps(r.row.get(RUN_ABORTED))}", []))
     if trace_errored(r):
         errors.append(
             (
-                "%s: its trace ends in an error (%s)" % (r.where, r.trace_path),
+                f"{r.where}: its trace ends in an error ({r.trace_path})",
                 trace_errors(r),
             )
         )
@@ -1053,8 +1101,9 @@ def check_errors(runs, root):
     if details:
         return (
             WARN,
-            "%s, each an invocation probe hitting its turn cap after the Skill call"
-            % plural(len(details), "run error"),
+            "{}, each an invocation probe hitting its turn cap after the Skill call".format(
+                plural(len(details), "run error")
+            ),
             details,
             "invocation probes capped at max turns after the Skill call",
         )
@@ -1141,7 +1190,7 @@ def check_loaded(runs, root, measured_fire=frozenset()):
         reason = load_failure(r)
         if not reason:
             continue
-        detail = "%s: %s (%s)" % (r.where, reason, r.trace_path)
+        detail = f"{r.where}: {reason} ({r.trace_path})"
         if reason == SKILL_CALL_LOAD_FAILED and (
             is_probe(r.case, root) or r.case.get(CASE_NAME) in measured_fire
         ):
@@ -1153,19 +1202,20 @@ def check_loaded(runs, root, measured_fire=frozenset()):
         count = plural(len(failed), "run")
         return (
             FAIL,
-            "the skill failed to load in %s" % count,
+            f"the skill failed to load in {count}",
             [d for _, d in failed] + measured,
-            "the skill failed to load in %s, its pre-computed command failed (case %s)"
-            % (count, cases),
+            f"the skill failed to load in {count}, its pre-computed command failed (case {cases})",
         )
     if measured:
         return (
             WARN,
-            "the skill failed to load in %s of invocation-probe or measured cases"
-            % plural(len(measured), "run"),
+            "the skill failed to load in {} of invocation-probe or measured cases".format(
+                plural(len(measured), "run")
+            ),
             measured,
-            "skill failed to load in %s whose call is the measure"
-            % plural(len(measured), "run"),
+            "skill failed to load in {} whose call is the measure".format(
+                plural(len(measured), "run")
+            ),
         )
     return PASS, "no trace shows a skill's pre-computed command failing", [], None
 
@@ -1190,33 +1240,34 @@ def check_started(runs):
             messages = assistant_messages(r)
             if messages:
                 forked.append(
-                    "%s: 0 turns, and its trace holds %s (%s)"
-                    % (r.where, plural(messages, "assistant message"), r.trace_path)
+                    "{}: 0 turns, and its trace holds {} ({})".format(
+                        r.where, plural(messages, "assistant message"), r.trace_path
+                    )
                 )
             else:
-                details.append("%s: 0 turns and no run error" % r.where)
+                details.append(f"{r.where}: 0 turns and no run error")
                 causes[r] = ZERO_TURNS
         shell = shell_failure(r)
         if shell:
-            details.append("%s: %s (%s)" % (r.where, shell[1], r.trace_path))
+            details.append(f"{r.where}: {shell[1]} ({r.trace_path})")
             causes.setdefault(r, shell[0])
     if details:
         count = plural(len(causes), "run")
         tally = ", ".join(
-            "%s %d" % (c, list(causes.values()).count(c)) for c in STARTED_CAUSES
+            f"{c} {list(causes.values()).count(c)}" for c in STARTED_CAUSES
         )
         return (
             FAIL,
-            "%s never started or had no sandbox" % count,
+            f"{count} never started or had no sandbox",
             details + forked,
-            "harness failure: %s never started or had no sandbox (%s), so the score"
-            " measures the harness, not the skill" % (count, tally),
+            f"harness failure: {count} never started or had no sandbox ({tally}), so the score"
+            " measures the harness, not the skill",
         )
     summary = "every run took a turn and no trace shows a sandbox failure"
     if forked:
         summary = (
-            "every run ran and no trace shows a sandbox failure; %s at 0 turns ran"
-            " in a forked session its trace holds" % plural(len(forked), "run")
+            "every run ran and no trace shows a sandbox failure; {} at 0 turns ran"
+            " in a forked session its trace holds".format(plural(len(forked), "run"))
         )
     return PASS, summary, forked, None
 
@@ -1229,9 +1280,7 @@ def suite_plugins(suite, base):
             continue
         path, name = _norm_path(path), None
         try:
-            with open(
-                Path(path).joinpath(*PLUGIN_MANIFEST), encoding="utf-8"
-            ) as handle:
+            with Path(path).joinpath(*PLUGIN_MANIFEST).open(encoding="utf-8") as handle:
                 name = as_dict(json.load(handle)).get(MANIFEST_NAME)
         except (OSError, ValueError):
             pass
@@ -1254,7 +1303,7 @@ def names_plugin(entry, name_key, path_key, plugin):
 
 
 def load_error(error):
-    return "%s: %s" % (
+    return "{}: {}".format(
         error.get(ERROR_TYPE) or "error",
         error.get(ERROR_MESSAGE) or "no message",
     )
@@ -1293,62 +1342,67 @@ def check_plugins_loaded(runs, plugins, root=None):
                 e for e in errors if names_plugin(e, ERROR_PLUGIN, ERROR_PATH, plugin)
             ]
             for error in own:
-                problems.append(
-                    "plugin %s failed to load: %s" % (name, load_error(error))
-                )
-                causes.add("%s (%s)" % (name, error.get(ERROR_TYPE) or "error"))
+                problems.append(f"plugin {name} failed to load: {load_error(error)}")
+                causes.add("{} ({})".format(name, error.get(ERROR_TYPE) or "error"))
             if not any(
                 names_plugin(p, LOADED_NAME, LOADED_PATH, plugin) for p in loaded
             ):
                 others = [e for e in errors if e not in own]
                 listed = "; ".join(
-                    "%s %s" % (e.get(ERROR_PLUGIN), load_error(e)) for e in others
+                    f"{e.get(ERROR_PLUGIN)} {load_error(e)}" for e in others
                 )
                 problems.append(
-                    "plugin %s is not among the loaded plugins%s"
-                    % (name, "; plugin_errors: " + listed if others else "")
+                    "plugin {} is not among the loaded plugins{}".format(
+                        name, "; plugin_errors: " + listed if others else ""
+                    )
                 )
                 if not own:
                     types = ", ".join(
-                        "%s %s" % (e.get(ERROR_PLUGIN), e.get(ERROR_TYPE) or "error")
+                        "{} {}".format(
+                            e.get(ERROR_PLUGIN), e.get(ERROR_TYPE) or "error"
+                        )
                         for e in others
                     )
                     causes.add(
-                        "%s (not loaded%s)"
-                        % (name, "; plugin_errors: " + types if others else "")
+                        "{} (not loaded{})".format(
+                            name, "; plugin_errors: " + types if others else ""
+                        )
                     )
         if problems:
             failed += 1
-            details += ["%s: %s (%s)" % (r.where, p, r.trace_path) for p in problems]
+            details += [f"{r.where}: {p} ({r.trace_path})" for p in problems]
     unread_details = [
-        "%s: no init plugins list (%s)" % (r.where, r.trace_path or "no trace")
+        "{}: no init plugins list ({})".format(r.where, r.trace_path or "no trace")
         for r in unread
     ]
     if failed:
         count = plural(failed, "with-arm run")
         unread_note = (
-            "; %s with no readable init plugins list"
-            % plural(len(unread), "with-arm run")
+            "; {} with no readable init plugins list".format(
+                plural(len(unread), "with-arm run")
+            )
             if unread
             else ""
         )
         return (
             FAIL,
-            "the plugin under test did not load in %s%s" % (count, unread_note),
+            f"the plugin under test did not load in {count}{unread_note}",
             details + unread_details,
-            "the plugin under test did not load in %s: %s"
-            % (count, ", ".join(sorted(causes))),
+            "the plugin under test did not load in {}: {}".format(
+                count, ", ".join(sorted(causes))
+            ),
         )
     if unread:
         return (
             WARN,
-            "%s with no readable init plugins list"
-            % plural(len(unread), "with-arm run"),
+            "{} with no readable init plugins list".format(
+                plural(len(unread), "with-arm run")
+            ),
             unread_details,
-            "plugins loaded unread in %s" % plural(len(unread), "run"),
+            "plugins loaded unread in {}".format(plural(len(unread), "run")),
         )
     names = ", ".join(dict.fromkeys(n for n, _, _ in plugins))
-    return PASS, "every with-arm run loaded %s" % names, [], None
+    return PASS, f"every with-arm run loaded {names}", [], None
 
 
 def single_arm(case, root):
@@ -1370,41 +1424,39 @@ def check_rows(cases, runs_wanted, arms, root):
             count = len(as_list(as_dict(case.get(CASE_ARMS)).get(arm)))
             if count != runs_wanted:
                 details.append(
-                    "case %s, %s-arm: %s, --runs asked for %d"
-                    % (case.get(CASE_NAME), arm, plural(count, "row"), runs_wanted)
+                    f"case {case.get(CASE_NAME)}, {arm}-arm: {plural(count, 'row')}, --runs asked for {runs_wanted}"
                 )
         per_case.add(case.get(CASE_RUNS_STATED))
     ignored = ""
     stated = [v for v in per_case if v is not None]
     if any(v != runs_wanted for v in stated):
-        ignored = "; runsPerCase reads %s and is not used" % ", ".join(
-            str(v) for v in sorted(stated, key=str)
+        ignored = "; runsPerCase reads {} and is not used".format(
+            ", ".join(str(v) for v in sorted(stated, key=str))
         )
     if one_arm:
         ignored += (
             "; single-arm by design (context.history_file, no without-arm recorded),"
-            " so no delta: %s" % ", ".join(one_arm)
+            " so no delta: {}".format(", ".join(one_arm))
         )
     if details:
         return (
             FAIL,
-            "%s off the requested count%s" % (plural(len(details), "arm"), ignored),
+            "{} off the requested count{}".format(plural(len(details), "arm"), ignored),
             details,
-            "%s hold a row count other than --runs %d"
-            % (plural(len(details), "arm"), runs_wanted),
+            f"{plural(len(details), 'arm')} hold a row count other than --runs {runs_wanted}",
         )
     if one_arm:
         return (
             WARN,
-            "%s per arm as --runs %d asked%s"
-            % (plural(runs_wanted, "row"), runs_wanted, ignored),
+            f"{plural(runs_wanted, 'row')} per arm as --runs {runs_wanted} asked{ignored}",
             [],
-            "%s single-arm by design, with no delta" % plural(len(one_arm), "case"),
+            "{} single-arm by design, with no delta".format(
+                plural(len(one_arm), "case")
+            ),
         )
     return (
         PASS,
-        "%s per arm in every case, as --runs %d asked%s"
-        % (plural(runs_wanted, "row"), runs_wanted, ignored),
+        f"{plural(runs_wanted, 'row')} per arm in every case, as --runs {runs_wanted} asked{ignored}",
         [],
         None,
     )
@@ -1450,7 +1502,7 @@ def start_failures(run):
 
 def case_skill_dirs(case, root):
     try:
-        names = sorted(os.listdir(Path(root) / "skills"))
+        names = sorted(entry.name for entry in (Path(root) / "skills").iterdir())
     except (OSError, TypeError):
         return None
     plugin = Path(_norm_path(root)).name
@@ -1468,10 +1520,7 @@ def case_skill_dirs(case, root):
             n
             for n in names
             if found is None
-            or any(
-                found.search(json.dumps({"skill": s}))
-                for s in (n, "%s:%s" % (plugin, n))
-            )
+            or any(found.search(json.dumps({"skill": s})) for s in (n, f"{plugin}:{n}"))
         ]
     dirs = [Path(root) / "skills" / n for n in dict.fromkeys(accepted)]
     return [str(d) for d in dirs if d.is_dir()] or None
@@ -1491,6 +1540,13 @@ def declared_tools(case, root):
     return "\n".join(values)
 
 
+def _read_text_lossy(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+
+
 def skill_named_text(case, root):
     dirs = case_skill_dirs(case, root)
     if dirs is None:
@@ -1499,13 +1555,9 @@ def skill_named_text(case, root):
     for top in dirs:
         for parent, _, files in os.walk(top):
             for name in files:
-                try:
-                    with open(
-                        Path(parent) / name, encoding="utf-8", errors="replace"
-                    ) as f:
-                        texts.append(f.read())
-                except OSError:
-                    continue
+                content = _read_text_lossy(Path(parent) / name)
+                if content is not None:
+                    texts.append(content)
     return "\n".join(texts)
 
 
@@ -1526,7 +1578,7 @@ def check_programs(runs, root=None):
                 and failure == "command not found"
                 and typed
                 and text is not None
-                and not re.search(r"(?<![\w.-])%s(?![\w-])" % re.escape(program), text)
+                and not re.search(rf"(?<![\w.-]){re.escape(program)}(?![\w-])", text)
             )
             pair = (program, failure)
             was_fatal, was_unnamed, call = firsts.get(pair, (False, True, call))
@@ -1536,11 +1588,10 @@ def check_programs(runs, root=None):
                 call,
             )
         fatal = any(f[0] for f in firsts.values())
-        detail = "%s: %s (%s)" % (
+        detail = "{}: {} ({})".format(
             r.where,
             "; ".join(
-                "%s %s, first in `%s`%s"
-                % (
+                "{} {}, first in `{}`{}".format(
                     program,
                     failure,
                     call,
@@ -1555,18 +1606,18 @@ def check_programs(runs, root=None):
         count = plural(len(failed), "run")
         return (
             FAIL,
-            "a program failed to start in %s" % count,
+            f"a program failed to start in {count}",
             failed + warned,
-            "a program the skill runs failed to start in %s, so the score measures"
-            " the missing program, not the skill" % count,
+            f"a program the skill runs failed to start in {count}, so the score measures"
+            " the missing program, not the skill",
         )
     if warned:
         count = plural(len(warned), "run")
         return (
             WARN,
-            "a command was not found in %s" % count,
+            f"a command was not found in {count}",
             warned,
-            "command not found in %s" % count,
+            f"command not found in {count}",
         )
     return PASS, "no trace shows a shim error or command not found", [], None
 
@@ -1641,8 +1692,8 @@ def targets_other_skill(
     return any(
         found.search(text)
         for name in names
-        if "%s:%s" % (plugin, name) != invoked
-        for text in skill_inputs("%s:%s" % (plugin, name), args)
+        if f"{plugin}:{name}" != invoked
+        for text in skill_inputs(f"{plugin}:{name}", args)
     )
 
 
@@ -1675,10 +1726,7 @@ def own_skills(root: str) -> list[str]:
     """The full name of every skill in the plugin's skills directory."""
     plugin = Path(root).name
     try:
-        return [
-            "%s:%s" % (plugin, entry.name)
-            for entry in (Path(root) / "skills").iterdir()
-        ]
+        return [f"{plugin}:{entry.name}" for entry in (Path(root) / "skills").iterdir()]
     except OSError:
         return []
 
@@ -1703,11 +1751,11 @@ def names_only_outside(pattern: str | None, own: list[str]) -> bool:
     if re.search(r"[|()]", re.sub(r"\(\?:[^()]*\)", "", found.group(1))):
         return False
     prefix = own[0].split(":", 1)[0]
-    if re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(prefix), found.group(1)):
+    if re.search(rf"(?<![\w-]){re.escape(prefix)}(?![\w-])", found.group(1)):
         return False
     try:
         re.compile(pattern)
-        value = re.compile("%s(?:%s)\\Z" % ("\\A" if keyed else "", found.group(1)))
+        value = re.compile("{}(?:{})\\Z".format("\\A" if keyed else "", found.group(1)))
     except re.error:
         return False
     return not any(value.search(name) for s in own for name in own_names(s))
@@ -1768,9 +1816,79 @@ def slash_fired(run: Run, skill: str) -> bool:
     return isinstance(skills, list) and skill in skills and load_failure(run) is None
 
 
+def _run_fire_verdicts(run, requiring, invoked, dispatch, own_outside):
+    own, outside = own_outside
+    results = {g.get(GRADER_NAME): g for g in as_list(run.row.get(RUN_GRADERS))}
+    slash = invoked is not None and slash_fired(run, invoked)
+    excused: set[str] = outside | dispatch if slash else set()
+    names = [n for n in requiring if n not in excused]
+    ungraded = any(
+        n in results and not isinstance(results[n].get(GRADER_PASSED), bool)
+        for n in excused
+    )
+    verdicts = [results[n].get(GRADER_PASSED) for n in names if n in results]
+    if not names and all(n in results for n in requiring):
+        verdicts = [True]
+    elif verdicts and outside and not slash:
+        verdicts.append(invoked is None and own_skill_ran(run, own))
+    if verdicts and ungraded:
+        verdicts.append(None)
+    return verdicts
+
+
+def _format_fire_result(tallies, notes, measured, measured_fire):
+    unfired, unread, checked, unknown = tallies
+    fired = sum(f for f, _ in measured.values())
+    probed = sum(n for _, n in measured.values())
+    label = "measured cases" if set(measured) & measured_fire else "invocation probes"
+    if measured:
+        notes.append(
+            f"{label} fired in {fired} of {plural(probed, 'with-arm run')}, the measured rate, not gated"
+        )
+    rates = [
+        f"measured: case {name} fired in {f} of {plural(n, 'with-arm run')}"
+        for name, (f, n) in measured.items()
+        if f < n
+    ]
+    tail = ("; " + "; ".join(notes)) if notes else ""
+    fired_in = f"fired in {plural(checked, 'with-arm run')}"
+    if measured and not checked:
+        fired_in = f"no should-trigger case outside the {label}"
+    if unfired:
+        return (
+            FAIL,
+            f"{len(unfired)} of {len(unfired) + checked + len(unread)} with-arm runs of should-trigger cases did not fire{tail}",
+            ["unfired: " + u for u in unfired] + unread + rates,
+            f"the skill did not fire in {plural(len(unfired), 'with-arm run')} of a should-trigger case",
+        )
+    if unread:
+        return (
+            UNCHECKED,
+            f"{plural(len(unread), 'run')} carry no skill-fired result{tail}",
+            unread,
+            f"skill firing unchecked in {plural(len(unread), 'run')}",
+        )
+    if unknown or rates:
+        return (
+            WARN,
+            fired_in + tail,
+            rates,
+            f"{label} fired in {fired} of {plural(probed, 'run')}" if rates else None,
+        )
+    if measured and not checked:
+        return PASS, fired_in + tail, [], None
+    return (
+        PASS,
+        f"fired in all {plural(checked, 'with-arm run')} of should-trigger cases{tail}",
+        [],
+        None,
+    )
+
+
 def check_fired(cases, runs, root, measured_fire=frozenset()):
     unfired, unread, controls, unknown, checked, unloaded = [], [], [], [], 0, 0
     measured = {}
+    own = own_skills(root) if root else []
     for case in cases:
         requiring, _ = skill_graders(case, root)
         if is_control(case, root):
@@ -1781,28 +1899,15 @@ def check_fired(cases, runs, root, measured_fire=frozenset()):
             continue
         probe = is_probe(case, root) or case.get(CASE_NAME) in measured_fire
         invoked, dispatch = dispatch_graders(case, requiring, root)
-        own = own_skills(root) if root else []
         outside = outside_graders(case, requiring, own, root)
         for r in runs:
             if r.case is not case or r.arm != "with":
                 continue
-            results = {g.get(GRADER_NAME): g for g in as_list(r.row.get(RUN_GRADERS))}
-            slash = invoked is not None and slash_fired(r, invoked)
-            excused: set[str] = outside | dispatch if slash else set()
-            names = [n for n in requiring if n not in excused]
-            ungraded = any(
-                n in results and not isinstance(results[n].get(GRADER_PASSED), bool)
-                for n in excused
+            verdicts = _run_fire_verdicts(
+                r, requiring, invoked, dispatch, (own, outside)
             )
-            verdicts = [results[n].get(GRADER_PASSED) for n in names if n in results]
-            if not names and all(n in results for n in requiring):
-                verdicts = [True]
-            elif verdicts and outside and not slash:
-                verdicts.append(invoked is None and own_skill_ran(r, own))
-            if verdicts and ungraded:
-                verdicts.append(None)
             if not verdicts:
-                unread.append("%s: no skill-fired grader result" % r.where)
+                unread.append(f"{r.where}: no skill-fired grader result")
             elif probe:
                 tally = measured.setdefault(case.get(CASE_NAME), [0, 0])
                 tally[0] += all(v is True for v in verdicts)
@@ -1811,71 +1916,20 @@ def check_fired(cases, runs, root, measured_fire=frozenset()):
                 checked += 1
                 unloaded += bool(load_failure(r))
             else:
-                unfired.append("%s (%s)" % (r.where, r.trace_path or "no trace"))
+                unfired.append(f"{r.where} ({r.trace_path or 'no trace'})")
     notes = []
     if unloaded:
         notes.append(
-            "%d of the fired runs failed to load the skill (check skill loaded)"
-            % unloaded
+            f"{unloaded} of the fired runs failed to load the skill (check skill loaded)"
         )
     if controls:
-        notes.append("exempt as no-trigger controls: %s" % ", ".join(controls))
+        notes.append("exempt as no-trigger controls: {}".format(", ".join(controls)))
     if unknown:
-        notes.append("no skill-fired grader, so not checked: %s" % ", ".join(unknown))
-    fired = sum(f for f, _ in measured.values())
-    probed = sum(n for _, n in measured.values())
-    label = "measured cases" if set(measured) & measured_fire else "invocation probes"
-    if measured:
         notes.append(
-            "%s fired in %d of %s, the measured rate, not gated"
-            % (label, fired, plural(probed, "with-arm run"))
+            "no skill-fired grader, so not checked: {}".format(", ".join(unknown))
         )
-    rates = [
-        "measured: case %s fired in %d of %s" % (name, f, plural(n, "with-arm run"))
-        for name, (f, n) in measured.items()
-        if f < n
-    ]
-    tail = ("; " + "; ".join(notes)) if notes else ""
-    fired_in = "fired in %s" % plural(checked, "with-arm run")
-    if measured and not checked:
-        fired_in = "no should-trigger case outside the %s" % label
-    if unfired:
-        return (
-            FAIL,
-            "%d of %d with-arm runs of should-trigger cases did not fire%s"
-            % (len(unfired), len(unfired) + checked + len(unread), tail),
-            ["unfired: " + u for u in unfired] + unread + rates,
-            (
-                "the skill did not fire in %s of a should-trigger case"
-                % plural(len(unfired), "with-arm run")
-            ),
-        )
-    if unread:
-        return (
-            UNCHECKED,
-            "%s carry no skill-fired result%s" % (plural(len(unread), "run"), tail),
-            unread,
-            "skill firing unchecked in %s" % plural(len(unread), "run"),
-        )
-    if unknown or rates:
-        return (
-            WARN,
-            fired_in + tail,
-            rates,
-            (
-                "%s fired in %d of %s" % (label, fired, plural(probed, "run"))
-                if rates
-                else None
-            ),
-        )
-    if measured and not checked:
-        return PASS, fired_in + tail, [], None
-    return (
-        PASS,
-        "fired in all %s of should-trigger cases%s"
-        % (plural(checked, "with-arm run"), tail),
-        [],
-        None,
+    return _format_fire_result(
+        (unfired, unread, checked, unknown), notes, measured, measured_fire
     )
 
 
@@ -1902,7 +1956,7 @@ def check_probe_tools(runs, root):
     if not probes:
         return PASS, "no invocation-probe case", [], None
     unread_details = [
-        "%s: no init tools list (%s)" % (r.where, r.trace_path or "no trace")
+        "{}: no init tools list ({})".format(r.where, r.trace_path or "no trace")
         for r in unread
     ]
     if len(unread) == probes:
@@ -1910,16 +1964,16 @@ def check_probe_tools(runs, root):
             UNCHECKED,
             "no invocation-probe run's init tools list could be read",
             unread_details,
-            "probe tools unchecked in %s with no readable init tools list"
-            % plural(len(unread), "run"),
+            "probe tools unchecked in {} with no readable init tools list".format(
+                plural(len(unread), "run")
+            ),
         )
     summary, reasons = [], []
     if found:
         summary.append(
-            "%s of invocation-probe cases could call %s; run the emitted README's"
+            "{} of invocation-probe cases could call {}; run the emitted README's"
             " line, --disallow-tools Read Glob Grep Agent, so a probe run cannot be"
-            " denied a search or outlive its timeout in a subagent"
-            % (
+            " denied a search or outlive its timeout in a subagent".format(
                 plural(sum(len(rs) for rs in found.values()), "run"),
                 "/".join(PROBE_REMOVED_TOOLS),
             )
@@ -1929,15 +1983,17 @@ def check_probe_tools(runs, root):
         )
     if unread:
         summary.append(
-            "%s with no readable init tools list" % plural(len(unread), "probe run")
+            "{} with no readable init tools list".format(
+                plural(len(unread), "probe run")
+            )
         )
-        reasons.append("probe tools unread in %s" % plural(len(unread), "run"))
+        reasons.append("probe tools unread in {}".format(plural(len(unread), "run")))
     if summary:
         return (
             WARN,
             "; ".join(summary),
             [
-                "%s: %s, first %s" % (tools, plural(len(rs), "run"), rs[0].where)
+                "{}: {}, first {}".format(tools, plural(len(rs), "run"), rs[0].where)
                 for tools, rs in found.items()
             ]
             + unread_details,
@@ -1975,26 +2031,25 @@ def check_models(result, runs):
     judge = recorded(result, JUDGE_MODEL_KEYS)
     version = result.get(CLAUDE_VERSION) or "not recorded"
     judge_text = (
-        "judge model %s" % judge
+        f"judge model {judge}"
         if judge
         else "judge model not recorded in the result or the traces; record the --judge-model the run used"
     )
     if len(models) > 1:
         details = [
-            "%s: %s" % (model, ", ".join(r.where for r in rs) or "the result file")
+            "{}: {}".format(model, ", ".join(r.where for r in rs) or "the result file")
             for model, rs in sorted(models.items())
         ]
         return (
             FAIL,
-            "runs used %d different models; %s" % (len(models), judge_text),
+            f"runs used {len(models)} different models; {judge_text}",
             details,
-            ("runs used different models (%s)" % ", ".join(sorted(models))),
+            ("runs used different models ({})".format(", ".join(sorted(models)))),
         )
     if not models:
         return (
             WARN,
-            "model not recorded in the result or the traces; Claude Code %s; %s"
-            % (version, judge_text),
+            f"model not recorded in the result or the traces; Claude Code {version}; {judge_text}",
             [],
             None,
         )
@@ -2002,8 +2057,7 @@ def check_models(result, runs):
     status = PASS if judge else WARN
     return (
         status,
-        "model %s in %d of %d traces; Claude Code %s; %s"
-        % (model, len(rs), len(runs), version, judge_text),
+        f"model {model} in {len(rs)} of {len(runs)} traces; Claude Code {version}; {judge_text}",
         [],
         None,
     )
@@ -2016,8 +2070,7 @@ def check_votes(runs):
             votes = grader.get(GRADER_VOTES)
             if isinstance(votes, list) and len(set(map(bool, votes))) > 1:
                 details.append(
-                    "%s, grader %s: %s"
-                    % (
+                    "{}, grader {}: {}".format(
                         r.where,
                         grader.get(GRADER_NAME),
                         " ".join("PASS" if v else "FAIL" for v in votes),
@@ -2026,8 +2079,9 @@ def check_votes(runs):
     if details:
         return (
             WARN,
-            "%s; read its explanation and evidence before trusting it"
-            % plural(len(details), "split vote"),
+            "{}; read its explanation and evidence before trusting it".format(
+                plural(len(details), "split vote")
+            ),
             details,
             None,
         )
@@ -2056,15 +2110,17 @@ def check_ceiling(cases, arms):
     if not at_ceiling:
         return PASS, "no case has its without-arm at 1.00", [], None
     rest = (
-        "the delta over the other %s is %+.2f"
-        % (plural(len(deltas), "case"), sum(deltas) / len(deltas))
+        "the delta over the other {} is {:+.2f}".format(
+            plural(len(deltas), "case"), sum(deltas) / len(deltas)
+        )
         if deltas
         else "no case is left for a delta"
     )
     return (
         WARN,
-        "without-arm already at 1.00 in %s; excluded from the delta, and %s"
-        % (", ".join(at_ceiling), rest),
+        "without-arm already at 1.00 in {}; excluded from the delta, and {}".format(
+            ", ".join(at_ceiling), rest
+        ),
         [],
         None,
     )
@@ -2091,13 +2147,13 @@ def case_scope(
         )
     ):
         return ""
-    return " case-scoped: %s" % " ".join(denied_cases)
+    return " case-scoped: {}".format(" ".join(denied_cases))
 
 
 def main(argv=None):
     if sys.version_info < MIN_PYTHON:
         sys.stderr.write(
-            "error: run-validity needs Python %d.%d or newer\n" % MIN_PYTHON
+            f"error: run-validity needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or newer\n"
         )
         return 2
     parser = argparse.ArgumentParser(
@@ -2141,13 +2197,13 @@ def main(argv=None):
         sys.stderr.write("error: --runs must be 1 or more\n")
         return 2
     try:
-        with open(args.result, encoding="utf-8") as handle:
+        with Path(args.result).open(encoding="utf-8") as handle:
             result = json.load(handle)
     except (OSError, ValueError) as error:
-        sys.stderr.write("error: cannot read %s (%s)\n" % (args.result, error))
+        sys.stderr.write(f"error: cannot read {args.result} ({error})\n")
         return 2
     if not isinstance(result, dict):
-        sys.stderr.write("error: %s is not a result document\n" % args.result)
+        sys.stderr.write(f"error: {args.result} is not a result document\n")
         return 2
 
     base = str(_resolve_safe(args.result).parent)
@@ -2182,20 +2238,22 @@ def main(argv=None):
     ]
     lines = []
     for name, (status, summary, details, _) in checks:
-        lines.append("check %s: %s (%s)" % (name, status, summary))
+        lines.append(f"check {name}: {status} ({summary})")
         lines += ["  " + d for d in details]
     if unresolved:
         lines.append(
-            "traces: %d of %d tracePaths do not resolve (the run needs --keep-temp, and its"
+            f"traces: {len(unresolved)} of {len(runs)} tracePaths do not resolve"
+            " (the run needs --keep-temp, and its"
             " directories must still exist); permission denials, probe tools and the"
             " trace model are unchecked for those runs, and plugins loaded warns for"
-            " each with-arm run among them" % (len(unresolved), len(runs))
+            " each with-arm run among them"
         )
         lines += [
-            "  %s: %s" % (r.where, r.trace_path or "no tracePath") for r in unresolved
+            "  {}: {}".format(r.where, r.trace_path or "no tracePath")
+            for r in unresolved
         ]
     else:
-        lines.append("traces: %d of %d tracePaths resolve" % (len(runs), len(runs)))
+        lines.append(f"traces: {len(runs)} of {len(runs)} tracePaths resolve")
     later = [
         ("session started", check_started(runs)),
         ("skill loaded", check_loaded(runs, root, frozenset(args.measured_fire))),
@@ -2231,7 +2289,7 @@ def main(argv=None):
         ("ceiling", check_ceiling(cases, arms)),
     ]
     for name, (status, summary, details, _) in later:
-        lines.append("check %s: %s (%s)" % (name, status, summary))
+        lines.append(f"check {name}: {status} ({summary})")
         lines += ["  " + d for d in details]
     checks += later
 
@@ -2246,11 +2304,15 @@ def main(argv=None):
     print(bash_line(runs, arms))
     if reasons:
         print(
-            "verdict: INVALID (%s)%s"
-            % ("; ".join(reasons), case_scope(checks, cases, denied_cases))
+            "verdict: INVALID ({}){}".format(
+                "; ".join(reasons), case_scope(checks, cases, denied_cases)
+            )
         )
         return 1
-    print("verdict: VALID" + (" (warnings: %s)" % ", ".join(warned) if warned else ""))
+    print(
+        "verdict: VALID"
+        + (" (warnings: {})".format(", ".join(warned)) if warned else "")
+    )
     return 0
 
 

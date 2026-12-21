@@ -15,14 +15,37 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent))
-import presets  # noqa: E402
-import tone  # noqa: E402
-import wav  # noqa: E402
+import presets
+import tone
+import wav
 
 
-def render_sfx(params, rate=44100):
+def _sfx_frequency(local: float, params: dict[str, Any]) -> float:
+    freq = float(params.get("freq", 440))
+    slide = float(params.get("freq_slide", 0))
+    limit = params.get("freq_limit")
+    arp_time = float(params.get("arp_time", 0))
+    arp_ratio = float(params.get("arp_ratio", 1))
+    vib_depth = float(params.get("vibrato_depth", 0))
+    vib_rate = float(params.get("vibrato_rate", 0))
+    current = freq + slide * local
+    if limit is not None and slide > 0:
+        current = min(current, float(limit))
+    elif limit is not None and slide < 0:
+        current = max(current, float(limit))
+    if arp_time > 0 and local >= arp_time:
+        current *= arp_ratio
+    current = max(1.0, current)
+    if vib_depth and vib_rate:
+        lfo_phase = (local * vib_rate) % 1
+        current += vib_depth * (4 * abs(lfo_phase - 0.5) - 1)
+    return current
+
+
+def render_sfx(params: dict[str, Any], rate: int = 44100) -> list[float]:
     if not isinstance(params, dict):
         raise ValueError("params must be a JSON object")
     wave_name = params.get("wave", "square")
@@ -38,17 +61,11 @@ def render_sfx(params, rate=44100):
     if duration <= 0:
         raise ValueError("attack + sustain + decay must be positive")
     total = int(rate * duration)
-    slide = float(params.get("freq_slide", 0))
-    limit = params.get("freq_limit")
     duty = float(params.get("duty", 0.5))
     duty_slide = float(params.get("duty_slide", 0))
-    vib_depth = float(params.get("vibrato_depth", 0))
-    vib_rate = float(params.get("vibrato_rate", 0))
     punch = float(params.get("punch", 0))
     volume = float(params.get("volume", 0.5))
     repeat = float(params.get("repeat", 0))
-    arp_time = float(params.get("arp_time", 0))
-    arp_ratio = float(params.get("arp_ratio", 1))
     lpf = float(params.get("lpf", 0))
     hpf = float(params.get("hpf", 0))
     noise = tone.Noise()
@@ -60,17 +77,7 @@ def render_sfx(params, rate=44100):
     for index in range(total):
         time = index / rate
         local = time % repeat if repeat > 0 else time
-        current = freq + slide * local
-        if limit is not None and slide > 0:
-            current = min(current, float(limit))
-        elif limit is not None and slide < 0:
-            current = max(current, float(limit))
-        if arp_time > 0 and local >= arp_time:
-            current *= arp_ratio
-        current = max(1.0, current)
-        if vib_depth and vib_rate:
-            lfo_phase = (local * vib_rate) % 1
-            current += vib_depth * (4 * abs(lfo_phase - 0.5) - 1)
+        current = _sfx_frequency(local, params)
         current_duty = min(0.95, max(0.05, duty + duty_slide * local))
         if wave_name == "noise":
             if index % max(1, int(rate / current)) == 0:

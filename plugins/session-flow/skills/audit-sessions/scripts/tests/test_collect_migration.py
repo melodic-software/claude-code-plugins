@@ -164,7 +164,7 @@ def test_migration_is_refused_while_another_reader_holds_the_lock(
 def test_another_hosts_old_store_is_read_and_left_untouched(
     data_dir, fleet, old_record
 ):
-    sources, env, root, other = fleet
+    sources, env, _root, other = fleet
     remote_data = other / "plugins" / "data" / data_dir.name
     write_v1(remote_data, old_record, "proj-b", "old-0002")
     before = {
@@ -205,7 +205,7 @@ def test_migrate_dry_run_reports_and_changes_nothing(data_dir, multi, old_record
         "--data-dir",
         str(data_dir),
     ]
-    dry = subprocess.run(
+    dry = subprocess.run(  # noqa: S603 -- test fixture runs trusted collect script
         [*args, "--dry-run"],
         capture_output=True,
         text=True,
@@ -226,7 +226,7 @@ def test_migrate_dry_run_reports_and_changes_nothing(data_dir, multi, old_record
     assert {
         str(p): p.stat().st_mtime_ns for p in [data_dir, *data_dir.rglob("*")]
     } == before, "a dry run changes nothing"
-    real = subprocess.run(
+    real = subprocess.run(  # noqa: S603 -- test fixture runs trusted collect script
         args,
         capture_output=True,
         text=True,
@@ -302,7 +302,7 @@ def migrate(
         str(data_dir),
         *extra,
     ]
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603 -- test fixture runs trusted collect script
         args,
         capture_output=True,
         text=True,
@@ -397,7 +397,7 @@ def test_an_unset_retention_option_passes_no_flag_so_the_floor_applies(
         "--data-dir",
         str(data_dir),
     ]
-    unset = subprocess.run(
+    unset = subprocess.run(  # noqa: S603 -- test fixture runs trusted collect script
         args,
         capture_output=True,
         text=True,

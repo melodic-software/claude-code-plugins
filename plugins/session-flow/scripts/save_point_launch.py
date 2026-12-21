@@ -41,7 +41,7 @@ class RelayRequest:
 
 
 def _ps_quote(value: str) -> str:
-    return "'" + re.sub("['‘’‚‛]", lambda m: m[0] * 2, value) + "'"
+    return "'" + re.sub("['\u2018\u2019\u201a\u201b]", lambda m: m[0] * 2, value) + "'"
 
 
 def _ps_invoke(command: str) -> str:

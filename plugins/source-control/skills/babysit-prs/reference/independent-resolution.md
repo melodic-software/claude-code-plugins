@@ -9,7 +9,7 @@ when they dispatch and what bounds their own tier adds, and point here for how t
 `babysit_resolve_thread.py --autonomous` resolves only a thread GitHub reports `isOutdated`,
 because that is the one deterministic "addressed" signal it can check. Otherwise the actor is, in
 the script's own words, "signing its own permission slip" on the merge gate's zero-unresolved-threads
-predicate. The Worker Contract (`orchestration.md`) is tighter still: pre-push outdatedness only.
+predicate. The Worker Contract (`orchestration-workers.md`) is tighter still: pre-push outdatedness only.
 
 Three eligible D7.5 dispositions (`reference/review-discipline.md`) leave a thread **current** by
 construction, so none can ever satisfy either guard:
@@ -29,7 +29,7 @@ authored the evidence is not the context that acts on it**, and `isOutdated` was
 cheapest available proxy for it. This dispatch keeps the property and drops the proxy: a fresh
 context that authored neither the fix nor the counter-evidence, and is not the context trying to
 merge, adjudicates the disposition and resolves through the guarded wrapper's
-`--independent-resolver` mode (`safety.md`).
+`--independent-resolver` mode (`safety-wrappers.md`).
 
 ## Who may dispatch
 
@@ -106,7 +106,7 @@ The pins the worker was dispatched with are **pre-reply**. The worker's own mand
 classification reply moves both `commentCount` and `lastCommentUpdatedAt`, so forwarding them
 produces `refused-stale-pin` deterministically. List the thread first, take
 `commentCount` and `lastCommentUpdatedAt` from that output, then resolve on those values, the same
-thread-pin pair rule `safety.md` states for every pinned resolve.
+thread-pin pair rule `safety-wrappers.md` states for every pinned resolve.
 
 List mode validates the evidence too, so the list call proves the evidence rather than predicting
 the resolve:
@@ -142,7 +142,7 @@ to self-resolve, and never a reason to reach past the wrapper to raw `resolveRev
   bracketed `[P0]`/`[P1]`, not prose mentions of P1 in a P2 thread's body. Vetted
   `--resolve --thread-id` (with TOCTOU pins) applies **no** severity screen; it trusts the calling
   agent's vetting. That asymmetry is deliberate. Every caller escalates such a thread, `babysit-loop`'s
-  widening included ([safety.md](safety.md), "Security/P1 escalation has no exception").
+  widening included ([safety-merge-lanes.md](safety-merge-lanes.md), "Security/P1 escalation has no exception").
 - **Multi-finding threads.** Refused outright (`skipped-multi-finding-thread`): one disposition is a
   claim about one finding, while resolution clears the whole thread. An unknown count, where a
   truncated comment page could hide another finding, refuses the same way.
@@ -165,7 +165,7 @@ comment state, not concurrency ownership, so the lease is the only thing keeping
 the PR. Which context holds it differs by caller, and the two are not interchangeable:
 
 - **`babysit-prs`'s orchestrator already holds the lease** for the whole of that PR's cycle, and
-  `orchestration.md`'s Cleanup releases it at the end of integration. The dispatch fires **inside**
+  `orchestration-workers.md`'s Cleanup releases it at the end of integration. The dispatch fires **inside**
   that held lease, before Cleanup. The dispatched subagent operates under it and acquires nothing
   of its own. Attempting an acquire here would refuse against the lease its own dispatcher holds.
 - **`babysit-loop`'s pre-escalation dispatch holds no lease** when it fires, so it acquires and

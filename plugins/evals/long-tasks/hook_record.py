@@ -2,6 +2,7 @@
 """InstructionsLoaded hook: append the hook's stdin JSON as one line to argv[1]."""
 
 import json
+import pathlib
 import sys
 from typing import cast
 
@@ -13,7 +14,7 @@ def main() -> int:
     except ValueError:
         parsed = None
     if not isinstance(parsed, dict):
-        with open(sys.argv[1], "a", encoding="utf-8") as out:
+        with pathlib.Path(sys.argv[1]).open("a", encoding="utf-8") as out:
             out.write(json.dumps({"unparsed": payload[:2000]}) + "\n")
         return 0
     record = cast("dict[str, object]", parsed)
@@ -24,7 +25,7 @@ def main() -> int:
         "load_reason",
         "parent_file_path",
     )
-    with open(sys.argv[1], "a", encoding="utf-8") as out:
+    with pathlib.Path(sys.argv[1]).open("a", encoding="utf-8") as out:
         out.write(json.dumps({k: record.get(k) for k in keep}, sort_keys=True) + "\n")
     return 0
 

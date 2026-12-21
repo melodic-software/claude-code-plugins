@@ -58,6 +58,43 @@ def is_separator(line: str) -> bool:
     return re.sub(r"[ \t|:\-]", "", line) == ""
 
 
+def _grade_row(
+    row_cells: list[str],
+    header: list[str],
+    done_col: int,
+    row_num: int,
+    line: str,
+) -> int:
+    """Return 0 for marked, 1 for unmarked, or 2 on a malformed row."""
+    if len(row_cells) != len(header):
+        print(
+            f"error: row {row_num} has {len(row_cells)} column(s), "
+            f"header has {len(header)}: {line}",
+            file=sys.stderr,
+        )
+        return 2
+    for i, cell in enumerate(row_cells, start=1):
+        if i != done_col and cell == "":
+            print(
+                f"error: row {row_num} has an empty {header[i - 1]} cell — "
+                f"a marked row must say what covering it meant: {line}",
+                file=sys.stderr,
+            )
+            return 2
+    box = row_cells[done_col - 1]
+    if MARKED.match(box):
+        return 0
+    if UNMARKED.match(box):
+        item = row_cells[1] if done_col != 2 else row_cells[0]
+        print(f"unmarked: row {row_num} — {item}", file=sys.stderr)
+        return 1
+    label = "<empty>" if box == "" else box
+    print(
+        f"error: row {row_num} has an ungradeable Done cell: {label}", file=sys.stderr
+    )
+    return 2
+
+
 def grade(ledger_path: Path) -> int:
     if not ledger_path.is_file():
         print(f"error: ledger not found: {ledger_path}", file=sys.stderr)
@@ -77,54 +114,22 @@ def grade(ledger_path: Path) -> int:
     unmarked = 0
 
     for line in text.splitlines():
-        if not line.lstrip().startswith("|"):
-            continue
-        if is_separator(line):
+        if not line.lstrip().startswith("|") or is_separator(line):
             continue
         row_cells = cells(line)
         if not row_cells:
             continue
-
         if not header:
             heads = [cell.lower() for cell in row_cells]
             if all(heads.count(req) == 1 for req in REQUIRED):
                 header = row_cells
                 done_col = heads.index("done") + 1
             continue
-
-        if len(row_cells) != len(header):
-            print(
-                f"error: row {rows + 1} has {len(row_cells)} column(s), "
-                f"header has {len(header)}: {line}",
-                file=sys.stderr,
-            )
-            return 2
-
         rows += 1
-        for i, cell in enumerate(row_cells, start=1):
-            if i == done_col:
-                continue
-            if cell == "":
-                print(
-                    f"error: row {rows} has an empty {header[i - 1]} cell — "
-                    f"a marked row must say what covering it meant: {line}",
-                    file=sys.stderr,
-                )
-                return 2
-
-        box = row_cells[done_col - 1]
-        if MARKED.match(box):
-            continue
-        if UNMARKED.match(box):
-            unmarked += 1
-            item = row_cells[1] if done_col != 2 else row_cells[0]
-            print(f"unmarked: row {rows} — {item}", file=sys.stderr)
-            continue
-        label = "<empty>" if box == "" else box
-        print(
-            f"error: row {rows} has an ungradeable Done cell: {label}", file=sys.stderr
-        )
-        return 2
+        outcome = _grade_row(row_cells, header, done_col, rows, line)
+        if outcome == 2:
+            return 2
+        unmarked += outcome
 
     if not header:
         print("error: no coverage table with a Done column found", file=sys.stderr)

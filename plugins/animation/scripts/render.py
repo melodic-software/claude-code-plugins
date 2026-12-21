@@ -27,6 +27,7 @@ import functools
 import http.server
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -56,9 +57,10 @@ class Roots(http.server.SimpleHTTPRequestHandler):
         for r in self.roots:
             self.directory = r
             candidates.append(super().translate_path(path))
-        return next((p for p in candidates if os.path.exists(p)), candidates[-1])
+        return next((p for p in candidates if Path(p).exists()), candidates[-1])
 
     def list_directory(self, path):
+        del path
         self.send_error(403)
 
     def log_message(self, *a):
@@ -108,9 +110,12 @@ def render(scene, out, options=None):
             else [",".join(map(str, drawings))]
         )
         pw = ["--playwright-core", opts.playwright_core] if opts.playwright_core else []
-        r = subprocess.run(
+        node = shutil.which("node")
+        if node is None:
+            sys.exit("render: node not found on PATH")
+        r = subprocess.run(  # noqa: S603  # resolved node binary running bundled capture.mjs
             [
-                "node",
+                node,
                 str(HERE / "capture.mjs"),
                 *pw,
                 url,
@@ -128,8 +133,8 @@ def render(scene, out, options=None):
         sys.stderr.write(f"render: {scene.name} failed\n")
         sys.exit(r.returncode if r.returncode == 2 else 1)
     cap = json.loads(r.stdout.strip().splitlines()[-1])
-    plugin = json.load(
-        open(HERE.parent / ".claude-plugin/plugin.json", encoding="utf-8")
+    plugin = json.loads(
+        (HERE.parent / ".claude-plugin/plugin.json").read_text(encoding="utf-8")
     )
     meta: dict[str, Any] = {
         "scene": str(scene),
@@ -163,9 +168,12 @@ def encode(frames, fmt, fps, out):
     frames = iter(frames)
     first = next(frames)
     h, w = first.shape[:2]
-    p = subprocess.Popen(
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        sys.exit("render: ffmpeg not found on PATH")
+    p = subprocess.Popen(  # noqa: S603  # resolved ffmpeg binary with profile encoding args
         [
-            "ffmpeg",
+            ffmpeg,
             "-v",
             "error",
             "-y",
@@ -185,7 +193,8 @@ def encode(frames, fmt, fps, out):
         stdin=subprocess.PIPE,
     )
     pipe = p.stdin
-    assert pipe is not None
+    if pipe is None:
+        raise RuntimeError("ffmpeg stdin pipe unavailable")
     try:
         pipe.write(first.tobytes())
         for img in frames:

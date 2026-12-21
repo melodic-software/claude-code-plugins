@@ -22,7 +22,7 @@ reads.
 Every other record is skipped, so an MC/DC tracefile parses without special
 handling and a `BRDA` whose `taken` field is the literal `-` is never coerced
 to a count. The skipped set: TN, VER, FNF, FNH, BRDA, BRF, BRH, LF, LH, and
-the three MC/DC records MCDC, MCF and MCH.  # spellchecker:disable-line
+the three MC/DC records (MCDC/MCF/MCH).
 
 Why both function forms: LCOV 2.2 replaced the `FN`/`FNDA` name pairing with
 the index-based `FNL`/`FNA` pair, so a parser written against the older shape
@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 from typing import Any
 
 from parser_paths import norm as _norm
@@ -105,7 +106,7 @@ def parse(path: str) -> dict[str, dict]:
     leaders: dict[str, list] = {}
     declared: dict[str, list[tuple]] = {}
     counted: dict[str, int] = {}
-    with open(path, encoding="utf-8", errors="replace") as handle:
+    with Path(path).open(encoding="utf-8", errors="replace") as handle:
         for raw in handle:
             line = raw.strip()
             if not line:

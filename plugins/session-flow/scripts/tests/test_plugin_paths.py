@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -112,8 +113,16 @@ def test_git_toplevel_and_default_memory_dir(tmp_path):
     repo = tmp_path / "repo"
     sub = repo / "a" / "b"
     sub.mkdir(parents=True)
-    subprocess.run(
-        ["git", "-c", "init.defaultBranch=main", "init", "-q", str(repo)], check=True
+    subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        [
+            shutil.which("git") or "git",
+            "-c",
+            "init.defaultBranch=main",
+            "init",
+            "-q",
+            str(repo),
+        ],
+        check=True,
     )
     assert plugin_paths.git_toplevel(sub) == repo.resolve()
     assert plugin_paths.git_toplevel(sub / "nonexistent" / "leaf") == repo.resolve()
@@ -147,8 +156,16 @@ def test_validate_memory_root_rejects_repo_root_and_unguarded_outside_root(tmp_p
 
     repo = tmp_path / "repo"
     repo.mkdir()
-    subprocess.run(
-        ["git", "-c", "init.defaultBranch=main", "init", "-q", str(repo)], check=True
+    subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        [
+            shutil.which("git") or "git",
+            "-c",
+            "init.defaultBranch=main",
+            "init",
+            "-q",
+            str(repo),
+        ],
+        check=True,
     )
     with pytest.raises(ValueError, match="repository root"):
         plugin_paths.validate_memory_root(repo, repo)

@@ -148,7 +148,7 @@ def vendor(config: dict) -> tuple[list[dict], list[dict]]:
 
 def read_source(source: str) -> bytes:
     if source.startswith("https://"):
-        with urllib.request.urlopen(source, timeout=30) as response:
+        with urllib.request.urlopen(source, timeout=30) as response:  # noqa: S310  # scheme restricted to https:// above
             return response.read()
     return Path(source).read_bytes()
 
@@ -159,7 +159,7 @@ def write_atomic(path: Path, text: str) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
-        os.replace(tmp, path)
+        Path(tmp).replace(path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise

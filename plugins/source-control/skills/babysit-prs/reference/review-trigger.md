@@ -10,7 +10,7 @@ renders every key's `userConfig` value and its unset fallback; a target reposito
 `docs/conventions/source-control.yaml` can
 declare `<review-gate-context>` and `<ci-gateway-context>` itself,
 and the snapshot reads that value first (see
-[config-resolution.md](../../../reference/config-resolution.md#babysit-prs-repository-policy-keys)).
+[config-resolution-policy.md](../../../reference/config-resolution-policy.md#babysit-prs-repository-policy-keys)).
 `<review-trigger-phrase>` and `<review-bot-logins>` are `userConfig`-only: a repository's
 declaration of either is ignored, so the posted comment text is never repository-chosen.
 `<state-dir>` is the `state/babysit-prs` subdirectory of the plugin data directory.

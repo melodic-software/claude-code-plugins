@@ -9,14 +9,14 @@ Run: python test_check_sources_parity.py
 
 from __future__ import annotations
 
-import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-GATE = os.path.join(HERE, "check-sources-parity.py")
+HERE = Path(__file__).resolve().parent
+GATE = str(HERE / "check-sources-parity.py")
 
 SOURCE = (
     "# Title\n"
@@ -45,7 +45,7 @@ FILES = ("01-intro.md", "02-first.md", "03-second.md")
 
 
 def run(slice_dir: str):
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
         [sys.executable, GATE, slice_dir],
         capture_output=True,
         encoding="utf-8",
@@ -60,9 +60,9 @@ class Slice(unittest.TestCase):
         self.dir = self.tmp.name
 
     def write(self, rel: str, text: str):
-        path = os.path.join(self.dir, rel)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        path = Path(self.dir) / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
 
     def build(
@@ -71,7 +71,7 @@ class Slice(unittest.TestCase):
         self.write("source.md", source)
         self.write("SOURCES.md", "---\nabstract: x\n---\n\n" + headings + map_ + status)
         for name in files:
-            self.write(os.path.join("digests", name), "# digest\n")
+            self.write(str(Path("digests") / name), "# digest\n")
         return run(self.dir)
 
     def assert_fails(self, proc, fragment):
@@ -181,7 +181,7 @@ class TestCounts(Slice):
         )
 
     def test_extra_digest_file_on_disk(self):
-        proc = self.build(files=FILES + ("04-extra.md",))
+        proc = self.build(files=(*FILES, "04-extra.md"))
         self.assert_fails(proc, "04-extra.md is in digests/ but not in digest map")
 
     def test_status_row_missing(self):
@@ -201,7 +201,7 @@ class TestUnparsed(Slice):
     def test_missing_sections_fail(self):
         self.write("source.md", SOURCE)
         self.write("SOURCES.md", "# nothing here\n")
-        os.makedirs(os.path.join(self.dir, "digests"))
+        (Path(self.dir) / "digests").mkdir(parents=True)
         proc = run(self.dir)
         self.assert_fails(proc, "SOURCES.md has no '## Headings' section")
         self.assertIn("SOURCES.md has no '## Digest map' section", proc.stdout)
@@ -222,20 +222,20 @@ class TestUnparsed(Slice):
 
 class TestCliSurface(Slice):
     def test_help_exits_zero(self):
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
             [sys.executable, GATE, "--help"], capture_output=True, encoding="utf-8"
         )
         self.assertEqual(proc.returncode, 0)
         self.assertIn("exit codes:", proc.stdout)
 
     def test_missing_argument_is_usage_error(self):
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
             [sys.executable, GATE], capture_output=True, encoding="utf-8"
         )
         self.assertEqual(proc.returncode, 2)
 
     def test_missing_source_exits_two_without_traceback(self):
-        os.makedirs(os.path.join(self.dir, "digests"))
+        (Path(self.dir) / "digests").mkdir(parents=True)
         proc = run(self.dir)
         self.assertEqual(proc.returncode, 2)
         self.assertIn("no source.md or source.txt", proc.stderr)

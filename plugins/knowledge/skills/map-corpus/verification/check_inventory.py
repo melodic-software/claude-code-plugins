@@ -23,14 +23,12 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 import sys
-from typing import NoReturn
+from pathlib import Path
+from typing import Any, NoReturn
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "lib")
-)
-from gate_common import Failures, is_int, reject_duplicate_keys  # noqa: E402  (shared gate primitives)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from gate_common import Failures, is_int, reject_duplicate_keys
 
 MANIFEST_SCHEMA = "node-manifest/v1"
 INVENTORY_SCHEMA = "node-inventory/v1"
@@ -52,7 +50,7 @@ def sha256_hex(data: bytes) -> str:
 
 def load_json(path: str, what: str):
     try:
-        with open(path, "rb") as fh:
+        with Path(path).open("rb") as fh:
             raw = fh.read()
     except OSError as exc:
         fail(2, f"cannot read {what} {path!r}: {exc}")
@@ -64,6 +62,52 @@ def load_json(path: str, what: str):
             f"{what} {path!r} is not parseable JSON: {exc}. "
             f"An unparsable {what} is a failed run, not a clean one.",
         )
+
+
+def _verify_manifest_nodes(
+    nodes: list[Any], data: bytes, failures: Failures
+) -> dict[str, dict[str, Any]] | None:
+    cursor = 0
+    by_id: dict[str, dict[str, Any]] = {}
+    for node in nodes:
+        if not isinstance(node, dict):
+            fail(2, f"manifest node at partition offset {cursor} is not an object.")
+        try:
+            nid = node["id"]
+            start = node["start_byte"]
+            end = node["end_byte"]
+            digest = node["content_sha256"]
+        except KeyError as exc:
+            fail(2, f"manifest node missing key {exc}; regenerate the manifest.")
+        if not isinstance(nid, str) or not nid:
+            fail(2, f"manifest node id {nid!r} is not a non-empty string.")
+        if not (is_int(start) and is_int(end)):
+            fail(2, f"manifest node {nid!r} has non-integer byte range.")
+        if start != cursor:
+            failures.add(
+                f"manifest partition gap/overlap at node {nid}: "
+                f"expected start {cursor}, got {start}."
+            )
+            return None
+        if end <= start or end > len(data):
+            failures.add(f"manifest node {nid} has invalid span [{start}:{end}].")
+            return None
+        if sha256_hex(data[start:end]) != digest:
+            failures.add(
+                f"manifest node {nid} content_sha256 does not match "
+                f"snapshot bytes [{start}:{end}]; stale manifest."
+            )
+            return None
+        if nid in by_id:
+            fail(2, f"manifest contains duplicate node id {nid!r}.")
+        by_id[nid] = node
+        cursor = end
+    if cursor != len(data):
+        failures.add(
+            f"manifest partition ends at {cursor}, snapshot is {len(data)} bytes."
+        )
+        return None
+    return by_id
 
 
 def check_manifest(manifest, data: bytes, failures: Failures):
@@ -108,48 +152,7 @@ def check_manifest(manifest, data: bytes, failures: Failures):
             f"actual {len(data)}."
         )
         return None
-
-    cursor = 0
-    by_id = {}
-    for node in nodes:
-        if not isinstance(node, dict):
-            fail(2, f"manifest node at partition offset {cursor} is not an object.")
-        try:
-            nid = node["id"]
-            start = node["start_byte"]
-            end = node["end_byte"]
-            digest = node["content_sha256"]
-        except KeyError as exc:
-            fail(2, f"manifest node missing key {exc}; regenerate the manifest.")
-        if not isinstance(nid, str) or not nid:
-            fail(2, f"manifest node id {nid!r} is not a non-empty string.")
-        if not (is_int(start) and is_int(end)):
-            fail(2, f"manifest node {nid!r} has non-integer byte range.")
-        if start != cursor:
-            failures.add(
-                f"manifest partition gap/overlap at node {nid}: "
-                f"expected start {cursor}, got {start}."
-            )
-            return None
-        if end <= start or end > len(data):
-            failures.add(f"manifest node {nid} has invalid span [{start}:{end}].")
-            return None
-        if sha256_hex(data[start:end]) != digest:
-            failures.add(
-                f"manifest node {nid} content_sha256 does not match "
-                f"snapshot bytes [{start}:{end}]; stale manifest."
-            )
-            return None
-        if nid in by_id:
-            fail(2, f"manifest contains duplicate node id {nid!r}.")
-        by_id[nid] = node
-        cursor = end
-    if cursor != len(data):
-        failures.add(
-            f"manifest partition ends at {cursor}, snapshot is {len(data)} bytes."
-        )
-        return None
-    return by_id
+    return _verify_manifest_nodes(nodes, data, failures)
 
 
 def check_inventory_shape(inventory) -> list:
@@ -178,34 +181,9 @@ def check_inventory_shape(inventory) -> list:
     return rows
 
 
-def check_row(index: int, row, node, data: bytes, failures: Failures) -> bool:
-    label = f"row[{index}]" + (
-        f" (node_id {row.get('node_id')!r})"
-        if isinstance(row, dict) and "node_id" in row
-        else ""
-    )
-    if not isinstance(row, dict):
-        failures.add(f"{label}: not a JSON object.")
-        return False
-    unknown = set(row) - ROW_KEYS
-    if unknown:
-        failures.add(f"{label}: unknown keys {sorted(unknown)}.")
-        return False
-    missing = ROW_KEYS - set(row)
-    if missing:
-        failures.add(f"{label}: missing keys {sorted(missing)}.")
-        return False
-    ok = True
-    if row["verdict"] not in VERDICTS:
-        failures.add(
-            f"{label}: verdict {row['verdict']!r} is not one of {list(VERDICTS)}."
-        )
-        ok = False
-    if not (isinstance(row["rationale"], str) and row["rationale"].strip()):
-        failures.add(f"{label}: rationale is empty or not a string.")
-        ok = False
-
-    ev = row["evidence"]
+def _check_evidence(
+    label: str, ev: Any, node: dict[str, Any], data: bytes, failures: Failures
+) -> bool:
     if not isinstance(ev, dict):
         failures.add(f"{label}: evidence is not an object.")
         return False
@@ -246,49 +224,47 @@ def check_row(index: int, row, node, data: bytes, failures: Failures) -> bool:
             f"[{start}:{end}]; quoted {quote!r}, snapshot has {shown!r}."
         )
         return False
+    return True
+
+
+def check_row(index: int, row, node, data: bytes, failures: Failures) -> bool:
+    label = f"row[{index}]" + (
+        f" (node_id {row.get('node_id')!r})"
+        if isinstance(row, dict) and "node_id" in row
+        else ""
+    )
+    if not isinstance(row, dict):
+        failures.add(f"{label}: not a JSON object.")
+        return False
+    unknown = set(row) - ROW_KEYS
+    if unknown:
+        failures.add(f"{label}: unknown keys {sorted(unknown)}.")
+        return False
+    missing = ROW_KEYS - set(row)
+    if missing:
+        failures.add(f"{label}: missing keys {sorted(missing)}.")
+        return False
+    ok = True
+    if row["verdict"] not in VERDICTS:
+        failures.add(
+            f"{label}: verdict {row['verdict']!r} is not one of {list(VERDICTS)}."
+        )
+        ok = False
+    if not (isinstance(row["rationale"], str) and row["rationale"].strip()):
+        failures.add(f"{label}: rationale is empty or not a string.")
+        ok = False
+    if not _check_evidence(label, row["evidence"], node, data, failures):
+        return False
     return ok
 
 
-def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        prog="check_inventory.py",
-        description="Gate a node inventory against its manifest and snapshot.",
-    )
-    parser.add_argument("--manifest", required=True)
-    parser.add_argument("--inventory", required=True)
-    parser.add_argument("--snapshot", required=True)
-    args = parser.parse_args(argv)
-
-    try:
-        with open(args.snapshot, "rb") as fh:
-            data = fh.read()
-    except OSError as exc:
-        fail(2, f"cannot read snapshot {args.snapshot!r}: {exc}")
-    if not data:
-        fail(2, f"snapshot {args.snapshot!r} is empty (0 bytes).")
-
-    manifest = load_json(args.manifest, "manifest")
-    inventory = load_json(args.inventory, "inventory")
-
-    failures = Failures("check_inventory")
-    nodes_by_id = check_manifest(manifest, data, failures)
-    rows = check_inventory_shape(inventory)
-
-    if nodes_by_id is None:
-        print(
-            f"check_inventory: FAILED -- {len(failures.items)} failure(s); "
-            f"manifest did not verify, rows not checked."
-        )
-        return 1
-
-    if inventory["snapshot_sha256"] != sha256_hex(data):
-        failures.add(
-            f"inventory snapshot_sha256 {inventory['snapshot_sha256']!r} does "
-            f"not match the snapshot file; these verdicts were formed against "
-            f"different bytes."
-        )
-
-    seen = {}
+def _check_inventory_rows(
+    rows: list[Any],
+    nodes_by_id: dict[str, dict[str, Any]],
+    data: bytes,
+    failures: Failures,
+) -> dict[str, int]:
+    seen: dict[str, int] = {}
     verdict_counts = dict.fromkeys(VERDICTS, 0)
     for index, row in enumerate(rows):
         nid = row.get("node_id") if isinstance(row, dict) else None
@@ -318,6 +294,49 @@ def main(argv=None) -> int:
             f"{len(unrepresented)} manifest node(s) have no inventory row "
             f"(unrepresented content): {', '.join(sorted(unrepresented))}."
         )
+    return verdict_counts
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="check_inventory.py",
+        description="Gate a node inventory against its manifest and snapshot.",
+    )
+    parser.add_argument("--manifest", required=True)
+    parser.add_argument("--inventory", required=True)
+    parser.add_argument("--snapshot", required=True)
+    args = parser.parse_args(argv)
+
+    try:
+        with Path(args.snapshot).open("rb") as fh:
+            data = fh.read()
+    except OSError as exc:
+        fail(2, f"cannot read snapshot {args.snapshot!r}: {exc}")
+    if not data:
+        fail(2, f"snapshot {args.snapshot!r} is empty (0 bytes).")
+
+    manifest = load_json(args.manifest, "manifest")
+    inventory = load_json(args.inventory, "inventory")
+
+    failures = Failures("check_inventory")
+    nodes_by_id = check_manifest(manifest, data, failures)
+    rows = check_inventory_shape(inventory)
+
+    if nodes_by_id is None:
+        print(
+            f"check_inventory: FAILED -- {len(failures.items)} failure(s); "
+            f"manifest did not verify, rows not checked."
+        )
+        return 1
+
+    if inventory["snapshot_sha256"] != sha256_hex(data):
+        failures.add(
+            f"inventory snapshot_sha256 {inventory['snapshot_sha256']!r} does "
+            f"not match the snapshot file; these verdicts were formed against "
+            f"different bytes."
+        )
+
+    verdict_counts = _check_inventory_rows(rows, nodes_by_id, data, failures)
 
     if failures.items:
         print(

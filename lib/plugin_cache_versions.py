@@ -48,7 +48,7 @@ SWEPT = "product-managed-swept"
 KEPT = "product-managed-kept"
 SESSION_SCOPED = "product-managed-session-scoped"
 AUTHORED = "authored"
-SECRET = "secret"
+SECRET = "secret"  # noqa: S105  # surface classification label, not a credential
 UNCLASSIFIED = "unclassified"
 
 NEVER_READ_GLOBS: tuple[str, ...] = (
@@ -144,8 +144,11 @@ SURFACE_TABLE: dict[str, tuple[str, str]] = {
 }
 
 
-class SecretReadRefused(RuntimeError):
+class SecretReadRefusedError(RuntimeError):
     """Raised when a guarded reader is asked to read a secret or unallowlisted file."""
+
+
+SecretReadRefused = SecretReadRefusedError
 
 
 def _normalize_relpath(relpath: str) -> str:

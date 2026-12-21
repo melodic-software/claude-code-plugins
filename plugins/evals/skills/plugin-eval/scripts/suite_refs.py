@@ -2,6 +2,8 @@
 agent-visibility check. Python 3.8+, standard library only.
 """
 
+from __future__ import annotations
+
 import collections
 import importlib.util
 import os
@@ -98,7 +100,7 @@ def _parse_case_yaml_text(text):
 
 def _read_text_safe(path):
     try:
-        with open(path, "r", encoding="utf-8", errors="ignore") as handle:
+        with Path(path).open("r", encoding="utf-8", errors="ignore") as handle:
             return handle.read()
     except OSError:
         return ""
@@ -343,6 +345,64 @@ def _plain_cd_run(shape, base_dir, var_dirs, eval_norm):
     return top is not None and not re.search(r"[;&|()]", top)
 
 
+def _case_yaml_context_sites(
+    text: str, base_dir: str, eval_norm: str
+) -> list[tuple[str | None, set[str], str | None, str, set[str], bool]]:
+    try:
+        doc = _parse_case_yaml_text(text)
+    except validate_cases.ParseError:
+        return []
+    context = doc.get("context") if isinstance(doc, dict) else None
+    if not isinstance(context, dict):
+        return []
+    sites: list[tuple[str | None, set[str], str | None, str, set[str], bool]] = []
+    for field in ("scaffold_script", "history_file", "add_dirs"):
+        value = context.get(field)
+        entries = value if isinstance(value, list) else [value]
+        for entry in entries:
+            if isinstance(entry, str) and entry:
+                resolved = _norm_path(str(Path(base_dir) / entry))
+                if _in_eval_suite(resolved, eval_norm):
+                    runs = resolved if field == "scaffold_script" else None
+                    sites.append((None, {resolved}, runs, "", set(), False))
+                elif _holds_suite(resolved, eval_norm):
+                    sites.append((None, set(), None, "", set(), True))
+    return sites
+
+
+def _apply_own_plugin_refs(
+    line: str, base_dir: str, eval_norm: str, refs: set[str], wide: set[str]
+) -> set[str]:
+    entries = [
+        _norm_path(str(Path(base_dir) / entry))
+        for entry in re.findall(r"""["']([^"']+)["']""", line)
+    ]
+    if all(
+        e == str(Path(eval_norm).parent) or not _holds_suite(e, eval_norm)
+        for e in entries
+    ):
+        wide = set()
+    refs.update(e for e in entries if _in_eval_suite(e, eval_norm))
+    return wide
+
+
+def _shell_run_parts(
+    stripped: str, base_dir: str, var_dirs: dict[str, str], eval_norm: str
+) -> tuple[str, str, set[str]] | None:
+    shape = SCRIPT_RUN_RE.match(stripped)
+    if not shape:
+        return None
+    path_refs = _line_refs(shape.group("path"), base_dir, var_dirs, eval_norm)
+    if len(path_refs) == 1 and _plain_cd_run(shape, base_dir, var_dirs, eval_norm):
+        rest = shape.group("rest")
+        return (
+            next(iter(path_refs)),
+            rest,
+            _line_refs(rest, base_dir, var_dirs, eval_norm),
+        )
+    return None
+
+
 def _suite_ref_sites(fpath, text, eval_norm, visibility=False):
     """Each reference `fpath` makes into the suite: (line, refs, runs, rest, rest_refs, wide),
     where `runs` is the one script a shell line or a `scaffold_script` value executes, `rest` the
@@ -365,52 +425,22 @@ def _suite_ref_sites(fpath, text, eval_norm, visibility=False):
         wide = set()
         refs = _line_refs(line, base_dir, var_dirs, eval_norm, wide)
         if own_plugin and PLUGINS_FIELD_RE.match(line):
-            entries = [
-                _norm_path(str(Path(base_dir) / entry))
-                for entry in re.findall(r"""["']([^"']+)["']""", line)
-            ]
-            if all(
-                e == str(Path(eval_norm).parent) or not _holds_suite(e, eval_norm)
-                for e in entries
-            ):
-                wide = set()
-            refs.update(e for e in entries if _in_eval_suite(e, eval_norm))
+            wide = _apply_own_plugin_refs(line, base_dir, eval_norm, refs, wide)
         if not refs and not wide:
             continue
         runs, rest, rest_refs = None, line, refs
-        shape = SCRIPT_RUN_RE.match(stripped) if is_shell else None
-        if shape:
-            path_refs = _line_refs(shape.group("path"), base_dir, var_dirs, eval_norm)
-            if len(path_refs) == 1 and _plain_cd_run(
-                shape, base_dir, var_dirs, eval_norm
-            ):
-                runs = next(iter(path_refs))
-                rest = shape.group("rest")
-                rest_refs = _line_refs(rest, base_dir, var_dirs, eval_norm)
-        if visibility and is_shell and runs is None:
-            top = _top_level_text(stripped)
-            if CD_WORD_RE.search(stripped if top is None else top):
-                wide = wide or refs
+        if is_shell:
+            run_parts = _shell_run_parts(stripped, base_dir, var_dirs, eval_norm)
+            if run_parts is not None:
+                runs, rest, rest_refs = run_parts
+            elif visibility and runs is None:
+                top = _top_level_text(stripped)
+                if CD_WORD_RE.search(stripped if top is None else top):
+                    wide = wide or refs
         sites.append((line, refs, runs, rest, rest_refs, bool(wide)))
 
     if fpath_obj.name == "case.yaml":
-        try:
-            doc = _parse_case_yaml_text(text)
-        except validate_cases.ParseError:
-            doc = None
-        context = doc.get("context") if isinstance(doc, dict) else None
-        if isinstance(context, dict):
-            for field in ("scaffold_script", "history_file", "add_dirs"):
-                value = context.get(field)
-                entries = value if isinstance(value, list) else [value]
-                for entry in entries:
-                    if isinstance(entry, str) and entry:
-                        resolved = _norm_path(str(Path(base_dir) / entry))
-                        if _in_eval_suite(resolved, eval_norm):
-                            runs = resolved if field == "scaffold_script" else None
-                            sites.append((None, {resolved}, runs, "", set(), False))
-                        elif _holds_suite(resolved, eval_norm):
-                            sites.append((None, set(), None, "", set(), True))
+        sites.extend(_case_yaml_context_sites(text, base_dir, eval_norm))
     return sites
 
 

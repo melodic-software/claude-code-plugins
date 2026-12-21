@@ -29,15 +29,16 @@ import json
 import sys
 from multiprocessing import Pool
 from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
-import decode  # noqa: E402
-import inkstats  # noqa: E402
-import render  # noqa: E402
-import workdir  # noqa: E402
+import decode
+import inkstats
+import render
+import workdir
 
 FPS = inkstats.BASE_FPS
 GAME = "blur0.9+stripes12"
@@ -109,6 +110,52 @@ def poly(w=1762, h=982, seconds=30.0, seed=7):
             fi += 1
 
 
+def _build_static_filter(kind: str, shape: tuple[int, int], v: float, rng: Any) -> Any:
+    h, w = shape
+    if kind == "warp":
+        f = [
+            cv2.GaussianBlur(rng.normal(0, 1, (h, w)).astype(np.float32), (0, 0), 6)
+            for _ in "xy"
+        ]
+        gx, gy = np.meshgrid(
+            np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32)
+        )
+        return (
+            gx + f[0] * v / f[0].std(),
+            gy + f[1] * v / f[1].std(),
+        )
+    if kind == "patch":
+        m = rng.normal(0, v, (h // 8 + 1, w // 8 + 1)).astype(np.float32)
+        return np.kron(m, np.ones((8, 8), np.float32))[:h, :w]
+    if kind == "rows":
+        f = np.fft.rfft(rng.normal(0, 1, h))
+        f[(np.fft.rfftfreq(h) < 1 / 40) | (np.fft.rfftfreq(h) > 1 / 20)] = 0
+        r = np.fft.irfft(f, h).astype(np.float32)
+        return np.repeat((v * r / r.std())[:, None], w, 1)
+    if kind == "stripes":
+        m = np.zeros((h, w), bool)
+        m[:, : w // 2 : 3] = True
+        return m
+    m = np.zeros((h, w), np.float32)
+    for _ in range(int(9000 * w * h / 1762 / 982)):
+        x, y, length, a = (
+            rng.uniform(0, w),
+            rng.uniform(0, h),
+            rng.uniform(30, 110),
+            rng.normal(0, 0.15),
+        )
+        cv2.line(
+            m,
+            (int(x), int(y)),
+            (int(x + length * np.cos(a)), int(y + length * np.sin(a))),
+            1.0,
+            2,
+        )
+    if kind == "dryhalf":
+        m[:, w // 2 :] = 0
+    return m.astype(bool)
+
+
 def post(spec, frames):
     """Frames through the '+'-joined filter spec, in order."""
     steps = [
@@ -120,52 +167,7 @@ def post(spec, frames):
 
     def static(kind, shape, v):
         if (kind, shape, v) not in cache:
-            h, w = shape
-            if kind == "warp":
-                f = [
-                    cv2.GaussianBlur(
-                        rng.normal(0, 1, (h, w)).astype(np.float32), (0, 0), 6
-                    )
-                    for _ in "xy"
-                ]
-                gx, gy = np.meshgrid(
-                    np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32)
-                )
-                cache[kind, shape, v] = (
-                    gx + f[0] * v / f[0].std(),
-                    gy + f[1] * v / f[1].std(),
-                )
-            elif kind == "patch":
-                m = rng.normal(0, v, (h // 8 + 1, w // 8 + 1)).astype(np.float32)
-                cache[kind, shape, v] = np.kron(m, np.ones((8, 8), np.float32))[:h, :w]
-            elif kind == "rows":
-                f = np.fft.rfft(rng.normal(0, 1, h))
-                f[(np.fft.rfftfreq(h) < 1 / 40) | (np.fft.rfftfreq(h) > 1 / 20)] = 0
-                r = np.fft.irfft(f, h).astype(np.float32)
-                cache[kind, shape, v] = np.repeat((v * r / r.std())[:, None], w, 1)
-            elif kind == "stripes":
-                m = np.zeros((h, w), bool)
-                m[:, : w // 2 : 3] = True
-                cache[kind, shape, v] = m
-            else:
-                m = np.zeros((h, w), np.float32)
-                for _ in range(int(9000 * w * h / 1762 / 982)):
-                    x, y, L, a = (
-                        rng.uniform(0, w),
-                        rng.uniform(0, h),
-                        rng.uniform(30, 110),
-                        rng.normal(0, 0.15),
-                    )
-                    cv2.line(
-                        m,
-                        (int(x), int(y)),
-                        (int(x + L * np.cos(a)), int(y + L * np.sin(a))),
-                        1.0,
-                        2,
-                    )
-                if kind == "dryhalf":
-                    m[:, w // 2 :] = 0
-                cache[kind, shape, v] = m.astype(bool)
+            cache[kind, shape, v] = _build_static_filter(kind, shape, v, rng)
         return cache[kind, shape, v]
 
     retime, late = int(dict(steps).get("retime", 0)), 0
@@ -200,9 +202,9 @@ def post(spec, frames):
 def held(work, folder):
     """A work dir's drawings in folder (its src, or a run's rep) as FPS frames, each repeated for its hold from
     d/index.json."""
-    ds = json.load(open(workdir.index(work), encoding="utf-8"))["drawings"]
+    ds = json.loads(workdir.index(work).read_text(encoding="utf-8"))["drawings"]
     fi = 0
-    for (k, *_), nxt in zip(ds, [*ds[1:], [None, ds[-1][2]]]):
+    for (k, *_), nxt in zip(ds, [*ds[1:], [None, ds[-1][2]]], strict=True):
         img = cv2.imread(str(workdir.drawing(folder, k)))
         while fi / FPS < nxt[1] - 1e-6:
             yield img
@@ -255,7 +257,7 @@ def measure(a):
 def check(a):
     pack, bad, table = inkstats.load_pack(a.pack), [], []
     for f in sorted(Path(a.out).glob("*/*.json")):
-        m = json.load(open(f, encoding="utf-8"))
+        m = json.loads(f.read_text(encoding="utf-8"))
         ds = [(s, d) for s, _, _, d in inkstats.check(m, pack) if d is not None]
         worst, top = max(ds, key=lambda r: r[1]) if ds else ("-", None)
         margin = None if top is None else top - 1

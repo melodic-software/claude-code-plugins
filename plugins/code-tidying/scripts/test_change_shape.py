@@ -31,7 +31,7 @@ def run_bytes(
         a = Path(tmp, f"after{ext}")
         b.write_bytes(before)
         a.write_bytes(after)
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # invokes script under test with sys.executable
             [sys.executable, str(SCRIPT), *extra, str(b), str(a)],
             capture_output=True,
             text=True,
@@ -764,7 +764,7 @@ class Degradation(unittest.TestCase):
             a = Path(tmp, "b.py")
             b.write_text("x = 1\n", encoding="utf-8")
             a.write_text("x = 1\n", encoding="utf-8")
-            proc = subprocess.run(
+            proc = subprocess.run(  # noqa: S603  # invokes script under test with sys.executable
                 [sys.executable, "-S", str(SCRIPT), str(b), str(a)],
                 capture_output=True,
                 text=True,
@@ -786,7 +786,7 @@ class Degradation(unittest.TestCase):
             a = Path(tmp, "b.ps1")
             b.write_text("$x = 1\n", encoding="utf-8")
             a.write_text("$x = 1\n", encoding="utf-8")
-            proc = subprocess.run(
+            proc = subprocess.run(  # noqa: S603  # invokes script under test with sys.executable
                 [sys.executable, str(SCRIPT), str(b), str(a)],
                 capture_output=True,
                 text=True,

@@ -114,7 +114,7 @@ class SkillContractTests(unittest.TestCase):
         self.assertIn("exact pushed commit", paragraph)
         self.assertIn("Never reuse the pre-worker snapshot pin", paragraph)
         self.assertIn("--autopilot-merge-tier", paragraph)
-        self.assertIn("safety.md", paragraph)
+        self.assertIn("safety-merge-lanes.md", paragraph)
         self.assertNotIn("<snapshotted-head-sha>", paragraph)
 
     def test_skill_body_routes_autopilot_detail_to_its_spoke(self) -> None:
@@ -226,7 +226,7 @@ class SkillContractTests(unittest.TestCase):
                 self.assertIn(marker, para)
 
     def test_conflict_resolution_splits_resolve_from_push(self) -> None:
-        sections = _sections(_reference("orchestration.md"))
+        sections = _sections(_reference("orchestration-workers.md"))
 
         for header in (
             "Why The Push Stays With The Orchestrator",
@@ -270,7 +270,7 @@ class SkillContractTests(unittest.TestCase):
         self.assertIn("https://code.claude.com/docs/en/sub-agents", rationale)
 
     def test_conflict_worker_is_bound_by_the_worker_rules(self) -> None:
-        orchestration = _reference("orchestration.md")
+        orchestration = _reference("orchestration-workers.md")
 
         self.assertIn("**A conflict worker is a worker.**", orchestration)
         self.assertIn("and it does not push", orchestration)
@@ -323,9 +323,10 @@ class SkillContractTests(unittest.TestCase):
                 self.assertIn(marker, spoke)
 
     def test_safety_md_codifies_the_tier_criteria(self) -> None:
-        safety = _reference("safety.md")
-        self.assertIn("The tier is off by default", safety)
-        self.assertIn("babysit_autopilot_merge_tier", safety)
+        safety_lanes = _reference("safety-merge-lanes.md")
+        safety_unattended = _reference("safety-unattended.md")
+        self.assertIn("The tier is off by default", safety_lanes)
+        self.assertIn("babysit_autopilot_merge_tier", safety_lanes)
         for criterion in (
             "issue-linked",
             "pipeline lane",
@@ -336,10 +337,10 @@ class SkillContractTests(unittest.TestCase):
             "Decision defaulted",
         ):
             with self.subTest(criterion=criterion):
-                self.assertIn(criterion, safety)
+                self.assertIn(criterion, safety_unattended)
 
     def test_safety_md_specifies_the_enabled_path_mechanics(self) -> None:
-        safety = _reference("safety.md")
+        safety = _reference("safety-merge-lanes.md")
 
         for header in (
             "Enabled-path merge command",
@@ -368,7 +369,7 @@ class SkillContractTests(unittest.TestCase):
         self.assertIn("do not enable the tier", safety)
 
     def test_unproven_readiness_contract_is_stated_on_both_sides(self) -> None:
-        safety = _reference("safety.md")
+        safety = _reference("safety-unattended.md")
         loop = _reference("loop.md")
 
         self.assertIn(
@@ -381,7 +382,7 @@ class SkillContractTests(unittest.TestCase):
             "cannot report its own non-invocation",
             "NOT a substitute verdict",
         ):
-            with self.subTest(file="safety.md", marker=marker):
+            with self.subTest(file="safety-unattended.md", marker=marker):
                 self.assertIn(marker, safety)
 
         for marker in (
@@ -393,7 +394,7 @@ class SkillContractTests(unittest.TestCase):
                 self.assertIn(marker, loop)
 
     def test_lane_script_prerequisite_names_its_actual_evidence(self) -> None:
-        safety = _reference("safety.md")
+        safety = _reference("safety-unattended.md")
 
         self.assertIn("says nothing about the sanctioned form", safety)
         self.assertIn(

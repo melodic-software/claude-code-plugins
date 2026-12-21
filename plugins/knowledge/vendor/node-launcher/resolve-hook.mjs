@@ -2,7 +2,7 @@
  * ESM resolve hook: fall back to `${CLAUDE_PLUGIN_DATA}/node_modules` for bare
  * specifiers the pipeline can't find inside the cache-isolated plugin directory.
  *
- * The extraction dependencies (`@melodic/*`, `imghash`) are installed into the
+ * The extraction dependencies (`@melodic/*`) are installed into the
  * persistent plugin data directory, not into the plugin itself (setup-deps.mjs).
  * NODE_PATH, the CommonJS mechanism for this, is ignored by the ESM loader, so
  * a resolve hook is the ESM-native equivalent. When node's default resolution

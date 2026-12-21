@@ -17,6 +17,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any, ClassVar
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
@@ -109,7 +110,7 @@ class SessionCase(unittest.TestCase):
         )
 
     def rp(self, *args, d=None):
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(ROUND), "--dir", str(d or self.dir), *args],
             capture_output=True,
             text=True,
@@ -125,7 +126,7 @@ class SessionCase(unittest.TestCase):
 
     def check(self, *args):
         self.assertIsNotNone(BASH, "bash not on PATH")
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # trusted bash executable resolved via shutil.which
             [BASH, str(CHECK), *[str(a) for a in args]],
             capture_output=True,
             text=True,
@@ -154,7 +155,7 @@ class SessionCase(unittest.TestCase):
 def with_records(path):
     """The ledger at `path` with the glossary-lookup and ADR-outcome records the procedure
     check needs under --brief appended."""
-    with open(path, "a", encoding="utf-8") as f:
+    with Path(path).open("a", encoding="utf-8") as f:
         f.write(
             "\n## Glossary lookup\n\noff (domain_docs)\n\n## ADR outcomes\n\n"
             "- every other decision | declined: easy to reverse\n"
@@ -473,7 +474,7 @@ class TestExportLedger(SessionCase):
         self.assertIn("refused: malformed gap line '- gap | Q2 | no range'", text)
         self.assertEqual(ledger.read_bytes(), self.MALFORMED_GAP.encode("utf-8"))
 
-    GATE_GAP_LINES = {
+    GATE_GAP_LINES: ClassVar[dict[str, tuple[int, int] | None]] = {
         "- gap | Q2-Q4 | the shared session's ids ran ahead": (2, 4),
         "- gap | Q2-Q3 | dropped before the page": (2, 3),
         "- gap | Q2-Q2 | an example": (2, 2),
@@ -787,9 +788,10 @@ class TestExportBrief(SessionCase):
                 "markdownlint-cli2 not installed; `npm ci` at the repository root"
             )
         _, plan = self.merged_plan(self.PLAN_HEAD + self.STALE + self.PLAN_TAIL)
-        org = subprocess.run(
+        bash_exe = BASH or "bash"
+        org = subprocess.run(  # noqa: S603  # trusted bash executable resolved via shutil.which
             [
-                "bash",
+                bash_exe,
                 str(REPO / "lib" / "org-standards.sh"),
                 "dir",
                 "--root",
@@ -811,7 +813,7 @@ class TestExportBrief(SessionCase):
                 "the standards org layer's .markdownlint-cli2.jsonc could not be read"
             )
         shutil.copy(config, self.tmp)
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # trusted markdownlint executable resolved via shutil.which
             [MARKDOWNLINT, plan.name],
             cwd=self.tmp,
             capture_output=True,
@@ -1767,18 +1769,18 @@ class TestChangedRowsRecap(SessionCase):
         "## Reopened answers\n\n"
         "- Q8 | round 3 | was: accepted: once | fact: ci.md:4 says retries are cheap\n"
     )
-    EYE = [
+    EYE: ClassVar[list[str]] = [
         "Q3 Keep the lock file: keep it; your condition: if the build stays under ten "
         "minutes",
         "Q4 Who pays for storage: left for you to decide later",
         "Q8 Runners: twice (changed from once after a new finding)",
     ]
-    DECIDED = [
+    DECIDED: ClassVar[list[str]] = [
         "Caching: share it; Cache size cap: 5 GB; evict after a week (Q1)",
         "Runners: the slim image (Q2)",
         "Publish the report: weekly (Q9)",
     ]
-    TERMS = [
+    TERMS: ClassVar[list[str]] = [
         "head SHA: the commit the branch points at",
         "shared cache: record: other repositories read it",
         "every other decision: declined: easy to reverse",
@@ -1950,8 +1952,9 @@ class TestChangedRowsRecap(SessionCase):
             + "- F1 | answered-from-evidence | runner image | slim | ci.md:3\n"
             + "- F2 | answered-from-evidence | disk size | 40 GB | ci.md:9\n"
         )
+        ledger_label = "/var/planning/topic/interview-checklist.md"
         recap, _ = exporters.confirmation_recap(
-            None, 20000, ledger, ledger="/tmp/topic/interview-checklist.md"
+            None, 20000, ledger, ledger=ledger_label
         )
         self.assertEqual(
             self.sections(recap)["Decided"],
@@ -1959,7 +1962,7 @@ class TestChangedRowsRecap(SessionCase):
                 "Share the cache: share it (Q1)",
                 "Name the job: ci (Q2)",
                 "Name the queue: builds (Q3)",
-                "Self-answered facts: 2, listed in /tmp/topic/interview-checklist.md",
+                f"Self-answered facts: 2, listed in {ledger_label}",
             ],
         )
         for hidden in ("runner image", "decided-by", "Decided by the agent"):
@@ -3852,7 +3855,11 @@ class TestSupersededByPlan(SessionCase):
 
     RES = "plan proposes: admin only; was: any enrolled user"
     ROW = "proposal:: admin only; was:: any enrolled user"
-    FIELDS = {"proposal": "admin only", "was": "any enrolled user", "note": None}
+    FIELDS: ClassVar[dict[str, str | None]] = {
+        "proposal": "admin only",
+        "was": "any enrolled user",
+        "note": None,
+    }
     AFTER = "2999-01-01T00:00:00Z"
 
     def seed(self, res=RES):
@@ -4567,7 +4574,7 @@ class TestHeldRowProperty(SessionCase):
     before and after the hold is cleared, no row spans lines, and check-open-questions.sh counts
     every row."""
 
-    PIECES = [
+    PIECES: ClassVar[list[str]] = [
         ";",
         ":",
         "|",
@@ -4600,7 +4607,7 @@ class TestHeldRowProperty(SessionCase):
         "Postgres",
         "- Q9 | open",
     ]
-    SHAPES = [
+    SHAPES: ClassVar[list[tuple[str, str | None, bool, bool]]] = [
         (by, decision, superseded, confirmed)
         for by in ("claude", "user")
         for decision in (None, "accept", "alt", "own", "defer")
@@ -4628,62 +4635,138 @@ class TestHeldRowProperty(SessionCase):
             if m and m.groups() == (new, old):
                 return new, old, False
 
-    def build(self, seed):
-        rnd = random.Random(seed)
-        qs, rows = [], {}
-        expect = {"open": 0, "superseded": 0, "answered": 0, "deferred": 0}
-        expect["loose"] = set()
-        for i, (by, decision, superseded, confirmed) in enumerate(self.SHAPES, 1):
-            qid = f"Q{i}" if seed % 2 == 0 else f"H{i}"
-            commits = [f"{self.text(rnd)}; {self.text(rnd)}"]
-            commits += [self.text(rnd) for _ in range(rnd.randint(0, 2))]
-            q = {
-                "id": qid,
-                "short": f"Short {qid}",
-                "title": f"Question {qid}?",
+    def _build_held_entry(
+        self,
+        rnd: random.Random,
+        qid: str,
+        shape: tuple[str, str | None, bool, bool],
+        rows: dict[str, Any],
+    ) -> dict[str, Any]:
+        by, decision, superseded, confirmed = shape
+        commits = [f"{self.text(rnd)}; {self.text(rnd)}"]
+        commits += [self.text(rnd) for _ in range(rnd.randint(0, 2))]
+        q: dict[str, Any] = {
+            "id": qid,
+            "short": f"Short {qid}",
+            "title": f"Question {qid}?",
+            "round": 1,
+            "recommendation": self.text(rnd, 1),
+            "commits": commits,
+            "alternatives": [
+                {"key": "a", "text": self.text(rnd)},
+                {"key": "b", "text": self.text(rnd)},
+            ],
+            "waiting": True,
+            "waitsOn": self.text(rnd, 1),
+            "history": [],
+        }
+        if confirmed:
+            picks = rnd.sample(range(len(commits)), rnd.randint(1, len(commits)))
+            q["commitsConfirmed"] = [
+                {"index": k, "reason": "chat", "at": AT} for k in sorted(picks)
+            ]
+        if superseded:
+            new, old, structured = self.proposal(rnd)
+            q["recommendation"] = new
+            q["alternatives"] = [{"key": "was", "text": old}]
+            rows[qid] = {
+                "status": "superseded-by-plan",
                 "round": 1,
-                "recommendation": self.text(rnd, 1),
-                "commits": commits,
-                "alternatives": [
-                    {"key": "a", "text": self.text(rnd)},
-                    {"key": "b", "text": self.text(rnd)},
-                ],
-                "waiting": True,
-                "waitsOn": self.text(rnd, 1),
-                "history": [],
+                "resolution": f"plan proposes: {new}; was: {old}",
             }
-            if confirmed:
-                picks = rnd.sample(range(len(commits)), rnd.randint(1, len(commits)))
-                q["commitsConfirmed"] = [
-                    {"index": k, "reason": "chat", "at": AT} for k in sorted(picks)
-                ]
+            if structured:
+                rows[qid]["proposal"] = [new, old]
+        if decision:
+            alt = rnd.choice(q["alternatives"])["key"] if decision == "alt" else None
+            q["terminal"] = {
+                "decision": decision,
+                "alt": alt,
+                "text": self.text(rnd),
+                "updatedAt": AT,
+            }
+        if by == "user":
+            q["waitingBy"] = "user"
+            if rnd.random() < 0.6:
+                q["setAsideAt"] = rnd.choice([self.EARLIER, self.LATER])
+        return q
+
+    def _build_unheld_entry(
+        self,
+        rnd: random.Random,
+        qid: str,
+        shape: tuple[str | None, bool, bool],
+        state: tuple[dict[str, Any], dict[str, Any]],
+    ) -> dict[str, Any]:
+        decision, superseded, confirmed = shape
+        rows, expect = state
+        q: dict[str, Any] = {
+            "id": qid,
+            "short": f"Short {qid}",
+            "title": f"Question {qid}?",
+            "round": 1,
+            "recommendation": self.text(rnd, 1),
+            "commits": [],
+            "alternatives": [],
+            "history": [],
+        }
+        if confirmed:
+            q["commits"] = [f"{self.text(rnd)}; {self.text(rnd)}"]
+            q["commits"] += [self.text(rnd) for _ in range(rnd.randint(0, 2))]
+            picks = rnd.sample(
+                range(len(q["commits"])), rnd.randint(1, len(q["commits"]))
+            )
+            q["commitsConfirmed"] = [
+                {"index": k, "reason": "chat", "at": AT} for k in sorted(picks)
+            ]
+        if decision:
+            q["alternatives"] = [
+                {"key": "a", "text": self.text(rnd)},
+                {"key": "b", "text": self.text(rnd)},
+            ]
+            q["terminal"] = {
+                "decision": decision,
+                "alt": "a" if decision == "alt" else None,
+                "text": self.text(rnd),
+                "updatedAt": AT,
+            }
             if superseded:
-                new, old, structured = self.proposal(rnd)
-                q["recommendation"] = new
-                q["alternatives"] = [{"key": "was", "text": old}]
-                rows[qid] = {
-                    "status": "superseded-by-plan",
-                    "round": 1,
-                    "resolution": f"plan proposes: {new}; was: {old}",
-                }
-                if structured:
-                    rows[qid]["proposal"] = [new, old]
-            if decision:
-                alt = (
-                    rnd.choice(q["alternatives"])["key"] if decision == "alt" else None
-                )
-                q["terminal"] = {
-                    "decision": decision,
-                    "alt": alt,
-                    "text": self.text(rnd),
-                    "updatedAt": AT,
-                }
-            if by == "user":
-                q["waitingBy"] = "user"
-                if rnd.random() < 0.6:
-                    q["setAsideAt"] = rnd.choice([self.EARLIER, self.LATER])
+                expect["loose"].add(qid)
+        if superseded:
+            new, old, structured = self.proposal(rnd)
+            q["recommendation"] = new
+            q["alternatives"] = [{"key": "was", "text": old}]
+            rows[qid] = {
+                "status": "superseded-by-plan",
+                "round": 1,
+                "resolution": f"plan proposes: {new}; was: {old}",
+            }
+            if structured:
+                rows[qid]["proposal"] = [new, old]
+        unticked = len(q.get("commitsConfirmed", [])) < len(q["commits"])
+        if decision == "accept" and unticked:
+            expect["open"] += 1
+        elif decision in ("accept", "alt", "own"):
+            expect["answered"] += 1
+        elif decision == "defer" and not superseded:
+            expect["deferred"] += 1
+        else:
             expect["superseded" if superseded else "open"] += 1
-            qs.append(q)
+        return q
+
+    def build(self, seed):
+        rnd = random.Random(seed)  # noqa: S311  # deterministic seeded PRNG for property test
+        qs, rows = [], {}
+        expect: dict[str, Any] = {
+            "open": 0,
+            "superseded": 0,
+            "answered": 0,
+            "deferred": 0,
+            "loose": set(),
+        }
+        for i, shape in enumerate(self.SHAPES, 1):
+            qid = f"Q{i}" if seed % 2 == 0 else f"H{i}"
+            qs.append(self._build_held_entry(rnd, qid, shape, rows))
+            expect["superseded" if shape[2] else "open"] += 1
         n = len(self.SHAPES)
         unheld = [
             (None, False, True),
@@ -4696,61 +4779,9 @@ class TestHeldRowProperty(SessionCase):
             ("accept", True, True),
             ("defer", True, True),
         ]
-        for i, (decision, superseded, confirmed) in enumerate(unheld, n + 1):
+        for i, shape in enumerate(unheld, n + 1):
             qid = f"Q{i}" if seed % 2 == 0 else f"H{i}"
-            q = {
-                "id": qid,
-                "short": f"Short {qid}",
-                "title": f"Question {qid}?",
-                "round": 1,
-                "recommendation": self.text(rnd, 1),
-                "commits": [],
-                "alternatives": [],
-                "history": [],
-            }
-            if confirmed:
-                q["commits"] = [f"{self.text(rnd)}; {self.text(rnd)}"]
-                q["commits"] += [self.text(rnd) for _ in range(rnd.randint(0, 2))]
-                picks = rnd.sample(
-                    range(len(q["commits"])), rnd.randint(1, len(q["commits"]))
-                )
-                q["commitsConfirmed"] = [
-                    {"index": k, "reason": "chat", "at": AT} for k in sorted(picks)
-                ]
-            if decision:
-                q["alternatives"] = [
-                    {"key": "a", "text": self.text(rnd)},
-                    {"key": "b", "text": self.text(rnd)},
-                ]
-                q["terminal"] = {
-                    "decision": decision,
-                    "alt": "a" if decision == "alt" else None,
-                    "text": self.text(rnd),
-                    "updatedAt": AT,
-                }
-                if superseded:
-                    expect["loose"].add(qid)
-            if superseded:
-                new, old, structured = self.proposal(rnd)
-                q["recommendation"] = new
-                q["alternatives"] = [{"key": "was", "text": old}]
-                rows[qid] = {
-                    "status": "superseded-by-plan",
-                    "round": 1,
-                    "resolution": f"plan proposes: {new}; was: {old}",
-                }
-                if structured:
-                    rows[qid]["proposal"] = [new, old]
-            unticked = len(q.get("commitsConfirmed", [])) < len(q["commits"])
-            if decision == "accept" and unticked:
-                expect["open"] += 1
-            elif decision in ("accept", "alt", "own"):
-                expect["answered"] += 1
-            elif decision == "defer" and not superseded:
-                expect["deferred"] += 1
-            else:
-                expect["superseded" if superseded else "open"] += 1
-            qs.append(q)
+            qs.append(self._build_unheld_entry(rnd, qid, shape, (rows, expect)))
         for mark in ("", "", "; confirmed::", "; confirmed:: x"):
             qid = f"Q{len(qs) + 1}" if seed % 2 == 0 else f"H{len(qs) + 1}"
             commits = [self.text(rnd) for _ in range(rnd.randint(0, 3))]
@@ -5006,7 +5037,7 @@ class TestLegacyLedgerFixtures(SessionCase):
         self.assertEqual(exported, [[page_row], [page_row]])
 
     def test_a_plain_alt_answer_keeps_its_text_and_adds_no_alternative(self):
-        legacy, named = self.round_trip("answered-plain")
+        _legacy, named = self.round_trip("answered-plain")
         self.assertEqual(
             named["rows"][1].split(" | ")[-1], "answer:: alt a; note:: only admins"
         )
@@ -5197,7 +5228,7 @@ class TestResumedState(SessionCase):
         self.assertIn("- Q1 confirmed so far: One writer\n", brief)
         self.assertIn("- risk: No network (unconfirmed); from Q1\n", brief)
 
-    SEEDS = {
+    SEEDS: ClassVar[dict[str | None, dict[str, Any] | None]] = {
         None: None,
         "proposal": {
             "status": "superseded-by-plan",
@@ -5228,9 +5259,14 @@ class TestResumedState(SessionCase):
         ("withdraw", "archived"),
         ("withdraw", "superseded"),
     )
-    COMMITS = ["One | writer; only", "No\tnetwork", "a\\;b"]
-    TICKS = {"none": (), "all": (0, 1, 2), "unconfirmed": (), "mixed": (0, 2)}
-    TEXTS = {
+    COMMITS: ClassVar[list[str]] = ["One | writer; only", "No\tnetwork", "a\\;b"]
+    TICKS: ClassVar[dict[str, tuple[int, ...]]] = {
+        "none": (),
+        "all": (0, 1, 2),
+        "unconfirmed": (),
+        "mixed": (0, 2),
+    }
+    TEXTS: ClassVar[dict[str, str]] = {
         "accept": "only v1; revisit",
         "alt": "with a | note",
         "unlisted-alt": "kept; note",
@@ -5272,49 +5308,54 @@ class TestResumedState(SessionCase):
             and decision[1] in ("accept", "alt", "unlisted-alt")
         )
 
+    def _apply_combo_decision(
+        self,
+        q: dict[str, Any],
+        qid: str,
+        decision: tuple[str, str] | None,
+        events: list[dict[str, Any]],
+    ) -> None:
+        src, kind = decision or (None, None)
+        if src == "withdraw" and kind == "archived":
+            q["archived"] = {"why": "Off; the | path", "at": AT}
+        elif src == "withdraw":
+            q["supersededBy"] = "Q1"
+        elif kind:
+            alt = {"alt": q["alternatives"][0]["key"], "unlisted-alt": "z"}.get(kind)
+            if src == "page":
+                events.append(
+                    event(len(events) + 1, qid, kind, alt=alt, text=self.TEXTS[kind])
+                )
+            else:
+                q["terminal"] = {
+                    "decision": "alt" if alt else kind,
+                    "alt": alt,
+                    "text": self.TEXTS[kind],
+                    "updatedAt": AT,
+                }
+
     def build(self):
         qs, events, rows = [], [], {}
         for i, (seed, hold, decision, commits) in enumerate(self.combinations(), 1):
             qid = f"Q{i}"
             q = question(qid, commits=[] if commits == "none" else list(self.COMMITS))
-            if seed:
-                rows[qid] = dict(self.SEEDS[seed], round=1)
+            seed_row = self.SEEDS[seed] if seed else None
+            if seed_row is not None:
+                rows[qid] = dict(seed_row, round=1)
             if seed == "proposal":
                 q["recommendation"] = "Post | gres"
                 q["alternatives"] = [{"key": "was", "text": "SQL; ite"}]
-            if seed in ("deferred", "reserved", "blocked"):
-                text = self.SEEDS[seed]["resolution"]
+            if seed in ("deferred", "reserved", "blocked") and seed_row is not None:
                 q["terminal"] = {
                     "decision": "defer",
                     "alt": None,
-                    "text": text,
+                    "text": seed_row["resolution"],
                     "updatedAt": self.EARLIER,
                     "seeded": True,
                 }
             for k in self.TICKS[commits]:
                 events.append(event(len(events) + 1, qid, "confirm", alt=str(k)))
-            src, kind = decision or (None, None)
-            if src == "withdraw" and kind == "archived":
-                q["archived"] = {"why": "Off; the | path", "at": AT}
-            elif src == "withdraw":
-                q["supersededBy"] = "Q1"
-            elif kind:
-                alt = {"alt": q["alternatives"][0]["key"], "unlisted-alt": "z"}.get(
-                    kind
-                )
-                if src == "page":
-                    events.append(
-                        event(
-                            len(events) + 1, qid, kind, alt=alt, text=self.TEXTS[kind]
-                        )
-                    )
-                else:
-                    q["terminal"] = {
-                        "decision": "alt" if alt else kind,
-                        "alt": alt,
-                        "text": self.TEXTS[kind],
-                        "updatedAt": AT,
-                    }
+            self._apply_combo_decision(q, qid, decision, events)
             if hold:
                 q.update(waiting=True, waitsOn="vendor; answer: x | y")
             if hold in ("user", "user-aside"):
@@ -5399,7 +5440,7 @@ class TestUntickedCommitmentGate(SessionCase):
     """An accepted or hedged row with an unconfirmed commitment exports open, so the `lock` gate
     does not pass until each commitment is confirmed."""
 
-    COMMITS = ["One writer only", "No network"]
+    COMMITS: ClassVar[list[str]] = ["One writer only", "No network"]
 
     def one(self, events):
         self.session([question("Q1", commits=self.COMMITS)], events)
@@ -5745,7 +5786,7 @@ class TestLedgerRoundCellsAndMerge(SessionCase):
         ledger.write_bytes(self.export("ledger").read_bytes())
         fact = self.tmp / "fact.txt"
         fact.write_text("the tracker says otherwise (user, round 2)", encoding="utf-8")
-        rc, out = self.rp(
+        _rc, out = self.rp(
             "reopen",
             "--ledger",
             str(ledger),
@@ -5858,7 +5899,7 @@ class TestRegisterTags(SessionCase):
     """The five register tags form a tail after the answer that import keeps and export writes
     back unchanged, so a page session never drops one."""
 
-    ROWS = [
+    ROWS: ClassVar[list[str]] = [
         "- Q1 | answered | round 1 | Who writes? | free-text: staff; then contractors; "
         "kind:: discovery; problem:: P1",
         "- Q2 | answered | round 1 | Which store? | answer:: accepted: Postgres; "
@@ -5877,7 +5918,7 @@ class TestRegisterTags(SessionCase):
         "- Q3 | round 3 | was: accepted: Redis | fact: the host has no Redis (ops.md:12)\n"
     )
 
-    NAMED = {
+    NAMED: ClassVar[dict[str, str]] = {
         ROWS[
             0
         ]: "- Q1 | answered | round 1 | Who writes? | answer:: free-text: staff\\; then "
@@ -5920,7 +5961,7 @@ class TestRegisterTags(SessionCase):
         stale = exporters.drop_stale("accepted: x; depends:: Q1; stale:: C2")
         self.assertEqual(exporters.split_tags(stale), ("accepted: x", "depends:: Q1"))
 
-    PARITY = [
+    PARITY: ClassVar[list[str]] = [
         "accepted: x; kind:: discovery",
         "accepted: x; recheck:: Q1",
         "recheck:: Q1",
@@ -6010,7 +6051,7 @@ class TestRegisterTags(SessionCase):
         _, fresh = self.imported()
         rows = register_rows(self.export("ledger", d=fresh))
         self.assertEqual(rows, [self.NAMED.get(r, r) for r in self.ROWS])
-        again, fresh = self.imported(
+        _again, fresh = self.imported(
             "\n".join(["## Open-question register", *rows]), "again"
         )
         self.assertEqual(register_rows(self.export("ledger", d=fresh)), rows)
@@ -6222,7 +6263,7 @@ class TestTopicTag(SessionCase):
     """`topic:: <plain words>` is a register tag like the rest: split off the answer, read by
     the gate as a tag, and written back byte for byte through an import and an export."""
 
-    ROWS = [
+    ROWS: ClassVar[list[str]] = [
         "- Q1 | answered | round 1 | Which store? | answer:: accepted: Postgres; "
         "topic:: Data and storage",
         "- Q2 | open | round 1 | Which cache? | depends:: Q1; topic:: Data and storage",
@@ -6291,7 +6332,7 @@ class TestLedgerSectionsCarry(SessionCase):
     counts, self-answered facts and assumption sweep, as it keeps its problems and reopened
     answers."""
 
-    SECTIONS = {
+    SECTIONS: ClassVar[dict[str, str]] = {
         "owner session": "## Owner session\n\n- desk | s-one | 2026-12-01T10:00:00Z\n",
         "glossary lookup": "## Glossary lookup\n\noff (domain_docs)\n",
         "adr outcomes": "## ADR outcomes\n\n- every other decision | declined: easy to reverse\n",

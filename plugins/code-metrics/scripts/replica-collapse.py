@@ -37,8 +37,8 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
+from pathlib import Path
 from typing import Any
 
 MIN_PYTHON = (3, 9)
@@ -47,7 +47,7 @@ LABEL = "replicated"
 
 def read_registry(path: str) -> list[tuple[int, str]]:
     entries: list[tuple[int, str]] = []
-    with open(path, encoding="utf-8") as handle:
+    with Path(path).open(encoding="utf-8") as handle:
         for number, raw in enumerate(handle, 1):
             line = raw.strip()
             if not line or line.startswith("#"):
@@ -162,7 +162,7 @@ def main(argv: list[str]) -> int:
 
     registries: list[tuple[str, list[tuple[int, str]]]] = []
     for path in args.registry:
-        if not os.path.isfile(path):
+        if not Path(path).is_file():
             print(f"replica-collapse.py: registry not found: {path}", file=sys.stderr)
             return 2
         registries.append((path, read_registry(path)))

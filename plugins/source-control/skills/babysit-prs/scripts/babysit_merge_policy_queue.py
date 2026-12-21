@@ -244,7 +244,8 @@ def _count_unverified_merges(
 ) -> tuple[int, int, InFlight | None]:
     queued, count = state
     unverified = 0
-    assert opts.agent_identity is not None
+    if opts.agent_identity is None:
+        raise ValueError("agent_identity is required to count unverified merges")
     for pr in merges:
         merge = derive_auto_merge(
             pr,
@@ -453,19 +454,19 @@ def entry_hold(repo: str, number: int, identity: str, **kwargs: Any) -> str | No
 
 
 __all__ = (
+    "ENTRY_HOLD_QUERY",
     "MERGE_QUEUE",
     "RECENT_MERGES_QUERY",
-    "_merged_since",
-    "_merged_page",
     "AutoMerge",
-    "actor_key",
-    "derive_auto_merge",
     "InFlight",
-    "in_flight",
-    "ENTRY_HOLD_QUERY",
-    "_member_discussion",
     "_discussion_login",
     "_human_blockers",
+    "_member_discussion",
+    "_merged_page",
+    "_merged_since",
     "_opt_in_hold",
+    "actor_key",
+    "derive_auto_merge",
     "entry_hold",
+    "in_flight",
 )
