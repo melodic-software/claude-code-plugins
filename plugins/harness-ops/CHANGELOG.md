@@ -3,6 +3,28 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.5.2] - 2026-12-21
+
+### Changed
+
+- Synced shared `lib/` 4 shared Python helpers with canonical Ruff cleanups.
+
+- Synced shared helpers (`enabled-plugin-roots.mjs`, `publish-gate.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helpers (`plugin-options.mjs`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
+- Synced shared helpers (`config-cascade.mjs`, `html-escape.mjs`,
+  `yaml-subset.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`view-settings.mjs`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
 ## [13.5.1] - 2026-12-20
 
 ### Changed

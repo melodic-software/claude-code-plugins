@@ -3,6 +3,18 @@
 All notable changes to the `improvement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.5.2] - 2026-12-21
+
+### Changed
+
+- Synced shared `lib/` `html2md.py` with canonical Ruff cleanups.
+
+- Synced shared helpers (`hook-enabled.mjs`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
+- Synced shared helpers (`config-cascade.mjs`, `yaml-subset.mjs`)
+  decomposed for Biome complexity limits.
+
 ## [1.5.1] - 2026-12-20
 
 ### Fixed

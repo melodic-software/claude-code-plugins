@@ -59,4 +59,5 @@ fi
 status=0
 claude plugin eval "$target" --eval-dir "$suite" --output-dir "$OUT/run" --json "$OUT/results.json" "${args[@]}" \
   >"$RUNNER_TEMP/console.log" 2>&1 || status=$?
+printf '%s\n' "${CLAUDE_CODE_EFFORT_LEVEL:-unset}" >"$OUT/effort"
 echo "claude plugin eval exited $status"

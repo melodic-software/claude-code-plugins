@@ -16,7 +16,7 @@ import threading
 import unicodedata
 import unittest
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 from unittest import mock
 
 HERE = Path(__file__).resolve().parent
@@ -612,14 +612,14 @@ class TestIdentity(SessionCase):
     def test_owner_token_resolves_to_host_and_a_wrong_one_is_refused(self):
         self.assertEqual(self.s.resolve(owner_token=self.owner_token), HOST)
         with self.assertRaises(session.DomainError) as ctx:
-            self.s.resolve(owner_token="forged")
+            self.s.resolve(owner_token="forged")  # noqa: S106 - synthetic test credential
         self.assertEqual(
             (ctx.exception.http, ctx.exception.code), (401, "unknown-session")
         )
 
     def test_an_unknown_secret_is_refused(self):
         with self.assertRaises(session.DomainError) as ctx:
-            self.s.resolve(secret="made-up")
+            self.s.resolve(secret="made-up")  # noqa: S106 - synthetic test credential
         self.assertEqual(ctx.exception.code, "unknown-session")
 
     def test_a_pid_from_the_snapshot_sent_as_the_secret_is_refused(self):
@@ -691,7 +691,7 @@ class TestIdentity(SessionCase):
         self.assertEqual(seen, [(new, self.clock.t, session.sha256(self.owner_token))])
 
     def test_a_keeper_that_fails_leaves_the_old_token_in_force(self):
-        def fail(token, at):
+        def fail(_token, _at):
             raise OSError("disk full")
 
         self.s.on_owner_token = fail
@@ -713,7 +713,10 @@ class TestIdentity(SessionCase):
         )
         self.assertEqual(self.disk()["credentials"]["owner"], rotated)
         self.assertTrue(self.s.reset_owner_token("tok-newer", rotated["rotatedAt"] + 1))
-        self.assertEqual(self.s.resolve(owner_token="tok-newer"), HOST)
+        self.assertEqual(
+            self.s.resolve(owner_token="tok-newer"),  # noqa: S106 - synthetic test credential
+            HOST,
+        )
 
     def test_rotating_the_guest_link_never_returns_the_key_to_empty(self):
         first = self.act("rotate_guest_link", HOST, {})["guestKey"]
@@ -765,7 +768,7 @@ class TestRolesAndPeople(SessionCase):
         self.refused("bad-field", "set_removed", HOST, {"pid": HOST, "on": True})
 
     def test_rename_is_one_write_and_keeps_names_unique(self):
-        ann, bo = self.people("Ann", "Bo")
+        _ann, bo = self.people("Ann", "Bo")
         self.assertEqual(self.act("rename", bo, {"name": "ann"})["name"], "ann 2")
         self.refused("empty", "rename", bo, {"name": "  "})
         self.refused("too-long", "rename", bo, {"name": "z" * 41})
@@ -1012,7 +1015,9 @@ class TestOwnerMerge(SessionCase):
         )
         self.assertNotIn(HOST, self.s.state["credentials"]["secrets"].values())
         with self.assertRaises(session.DomainError) as ctx:
-            self.s.resolve(secret="a secret nobody was given")
+            self.s.resolve(
+                secret="a secret nobody was given"  # noqa: S106 - synthetic test credential
+            )
         self.assertEqual(ctx.exception.code, "unknown-session")
 
     def test_a_request_resolved_just_before_a_merge_into_the_owner_is_told_so_too(self):
@@ -2665,7 +2670,8 @@ class TestProposals(SessionCase):
     def test_a_person_with_ten_proposals_waiting_is_refused_an_eleventh_until_one_is_handled(
         self,
     ):
-        first = [self.propose(self.bo, f"Idea {i}") for i in range(10)][0]
+        proposals = [self.propose(self.bo, f"Idea {i}") for i in range(10)]
+        first = proposals[0]
         self.refused(
             "too-many-pending", "propose", self.bo, {"text": "Eleventh"}, http=429
         )
@@ -2813,6 +2819,7 @@ class TestProposals(SessionCase):
                 for t, pid in zip(
                     ("Ask about refunds", "Ask about delivery", "Ask about gift cards"),
                     counted,
+                    strict=True,
                 )
             ],
         )
@@ -3178,7 +3185,9 @@ class TestChatAndNotifications(SessionCase):
 
     def test_notifications_cap_at_500_and_the_wire_shows_the_newest_100(self):
         for i in range(session.NOTIFY_CAP + 5):
-            self.s._mutate(lambda st, i=i: self.s._notify(self.ann, "mention", f"n{i}"))
+            self.s._mutate(
+                lambda _st, i=i: self.s._notify(self.ann, "mention", f"n{i}")
+            )
         lst = self.s.state["notifications"][self.ann]
         self.assertEqual(len(lst), 500)
         self.assertEqual(lst[0]["title"], "n5")
@@ -4249,7 +4258,7 @@ class TestInbox(TestRequests):
         for text in ("resolved", "seen", "asked"):
             self.clock.tick(10)
             fids.append(self.act("report", self.bo, {"text": text, **report})["id"])
-        for fid, action in zip(fids, ("resolved", "seen", "ask")):
+        for fid, action in zip(fids, ("resolved", "seen", "ask"), strict=True):
             self.act("act_on_report", HOST, {"action": action, "id": fid})
         waiting = self.inbox(HOST, "waiting")
         self.assertEqual(sorted(waiting), [f"fail:{failed}"])
@@ -7386,13 +7395,15 @@ class TestPresenceStates(SessionCase):
         self.beat(self.bo, tab="x" * 32)
 
     def test_new_tab_ids_cannot_raise_one_persons_beat_rate_past_eight_a_second(self):
-        accepted = 0
-        for i in range(20):
+        def try_beat(tab: str) -> bool:
             try:
-                self.s.heartbeat(self.bo, {"tab": f"t{i}"})
-                accepted += 1
+                self.s.heartbeat(self.bo, {"tab": tab})
             except session.DomainError as exc:
                 self.assertEqual(exc.http, 429)
+                return False
+            return True
+
+        accepted = sum(try_beat(f"t{i}") for i in range(20))
         self.assertEqual(accepted, 8)
         self.clock.tick(session.HEARTBEAT_INTERVAL)
         self.s.heartbeat(self.bo, {"tab": "t99"})
@@ -8101,7 +8112,7 @@ class TestAnnotations(SessionCase):
     an element path the pin helper writes, never script; a person pins a bounded number of notes per question."""
 
     BUTTON = "html > body:nth-of-type(1) > main:nth-of-type(1) > button:nth-of-type(2)"
-    AREA = {"x": 10, "y": 40, "w": 30, "h": 5}
+    AREA: ClassVar[dict[str, int]] = {"x": 10, "y": 40, "w": 30, "h": 5}
 
     def setUp(self):
         super().setUp()
@@ -8408,7 +8419,7 @@ class TestPrototypeVersions(SessionCase):
     was pinned to. `previous` names a variant of an earlier prototype question, and each variant has one next version."""
 
     BUTTON = "html > body:nth-of-type(1) > main:nth-of-type(1) > button:nth-of-type(1)"
-    AREA = {"x": 10, "y": 40, "w": 30, "h": 5}
+    AREA: ClassVar[dict[str, int]] = {"x": 10, "y": 40, "w": 30, "h": 5}
 
     def setUp(self):
         super().setUp()
@@ -8968,7 +8979,7 @@ class TestLiveEntries(SessionCase):
     variant links an entry with `live: {id, path}`. Only the owner's view of an entry carries its url before it runs, or
     its target; nobody's carries one once it ended."""
 
-    PORTS = {"guest": 41001, "control": 41002}
+    PORTS: ClassVar[dict[str, int]] = {"guest": 41001, "control": 41002}
     FOLDER_FILES = ("index.html", "app.js")
 
     def setUp(self):
@@ -10091,7 +10102,7 @@ class TestStateFrom6579f21(StateFixtureCase):
     percent rule refuses only new rects. state-written-6579f21.json holds a pixel-sized confirm rect
     (x 40, y 700, w 300, h 60) and image reference rect, written by that build's session.py."""
 
-    PIXEL = {"x": 40, "y": 700, "w": 300, "h": 60}
+    PIXEL: ClassVar[dict[str, int]] = {"x": 40, "y": 700, "w": 300, "h": 60}
 
     def test_the_earlier_fixtures_load_unchanged(self):
         for name in (
@@ -11565,7 +11576,7 @@ class TestUploadRecovery(UploadCase):
         b = self.offered_and_accepted(self.ann, name="other.pdf")
         self.chunk(self.ann, b, 0)
         pend = self.tmp / "uploads" / "pending"
-        with open(pend / self.upload(a)["status"]["tmp"], "ab") as f:
+        with (pend / self.upload(a)["status"]["tmp"]).open("ab") as f:
             f.write(b"half of chunk 1 a crash left")
         (pend / self.upload(b)["status"]["tmp"]).write_bytes(b"short")
         (pend / ("f" * 32)).write_bytes(b"orphan")
@@ -13058,10 +13069,10 @@ class TestUploadHardening(UploadCase):
             ),
             **{
                 f"device {n}": (
-                    lambda n: (
-                        lambda u: u["status"].update(stored=f"uploads/accepted/{n}")
+                    lambda u, name=n: u["status"].update(
+                        stored=f"uploads/accepted/{name}"
                     )
-                )(n)
+                )
                 for n in ("CON", "nul.txt", "Com1.pdf", "lpt9", "aux.tar.gz", "PRN")
             },
         }
@@ -13934,7 +13945,7 @@ class TestTakingPart(SessionCase):
             "react", HOST, {"qid": "Q1", "card": f"p:{self.bo}", "reaction": "idea"}
         )
         self.act("pass_", self.cy, {"qid": "Q1", "reason": "Ask finance"})
-        by_id, d = self.digest()
+        by_id, _d = self.digest()
         q = by_id["Q1"]
         self.assertEqual(q["outcome"]["answers"][0]["endorsedBy"], ["Ann"])
         self.assertEqual(
@@ -14190,7 +14201,7 @@ class TestMentionPointers(SessionCase):
         )
 
     def test_masked_names_never_reach_a_guest_through_mention_text(self):
-        for names, shown in (("initials", "P"), ("someone", "Someone")):
+        for names, _shown in (("initials", "P"), ("someone", "Someone")):
             with self.subTest(names=names):
                 self.act("update_settings", HOST, {"names": names})
                 self.act("chat", HOST, {"text": "@Philippa see this"})

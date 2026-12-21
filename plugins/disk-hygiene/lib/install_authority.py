@@ -183,7 +183,7 @@ def trusted_config_dir(
 ) -> Path | None:
     try:
         home = (account_home_fn or account_home)()
-    except Exception:  # noqa: BLE001 - any failure means no trusted anchor
+    except Exception:
         return None
     if not home.is_absolute():
         return None
@@ -226,18 +226,9 @@ def _marketplace_entry_root(
     return resolved
 
 
-def directory_marketplace_install(
-    plugin_root: str, *, config_dir: Path | None
-) -> DirectoryInstall | None:
-    """Prove ``plugin_root`` is loaded in place from a local-directory marketplace."""
-    root = _strict_resolve(Path(plugin_root))
-    if config_dir is None or root is None:
-        return None
-    known = _read_json_object(
-        config_dir / _PLUGINS_DIRNAME / _KNOWN_MARKETPLACES_FILENAME
-    )
-    if known is None:
-        return None
+def _matching_directory_marketplaces(
+    known: dict[str, object], root: Path
+) -> list[tuple[str, Path]]:
     candidates: list[tuple[str, Path]] = []
     for key, entry in known.items():
         if not isinstance(entry, dict):
@@ -254,6 +245,22 @@ def directory_marketplace_install(
         resolved = _strict_resolve(Path(location))
         if resolved is not None and _same_or_within(root, resolved):
             candidates.append((key, resolved))
+    return candidates
+
+
+def directory_marketplace_install(
+    plugin_root: str, *, config_dir: Path | None
+) -> DirectoryInstall | None:
+    """Prove ``plugin_root`` is loaded in place from a local-directory marketplace."""
+    root = _strict_resolve(Path(plugin_root))
+    if config_dir is None or root is None:
+        return None
+    known = _read_json_object(
+        config_dir / _PLUGINS_DIRNAME / _KNOWN_MARKETPLACES_FILENAME
+    )
+    if known is None:
+        return None
+    candidates = _matching_directory_marketplaces(known, root)
     if len(candidates) != 1:
         return None
     marketplace, location = candidates[0]
@@ -265,13 +272,12 @@ def directory_marketplace_install(
         return None
     metadata = manifest.get("metadata")
     plugin_base = metadata.get("pluginRoot") if isinstance(metadata, dict) else None
-    names = []
-    for entry in plugins:
-        if not isinstance(entry, dict):
-            continue
-        entry_root = _marketplace_entry_root(entry.get("source"), location, plugin_base)
-        if entry_root and entry_root == root:
-            names.append(entry.get("name"))
+    names = [
+        entry.get("name")
+        for entry in plugins
+        if isinstance(entry, dict)
+        and _marketplace_entry_root(entry.get("source"), location, plugin_base) == root
+    ]
     if names != [PLUGIN_NAME]:
         return None
     own = _read_json_object(root / _MANIFEST_DIRNAME / "plugin.json")

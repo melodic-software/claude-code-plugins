@@ -3,6 +3,13 @@
 All notable changes to the `themes` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.8.3] - 2026-12-21
+
+### Changed
+
+- Synced shared helpers (`mod-hook-enabled.ts`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
 ## [0.8.2] - 2026-12-20
 
 ### Fixed

@@ -121,7 +121,7 @@ class Flag:
 class Subcommand:
     """One engine subcommand: its parser help and its flags in declaration order."""
 
-    __slots__ = ("name", "help", "flags", "required", "optional", "one_of", "_by_name")
+    __slots__ = ("_by_name", "flags", "help", "name", "one_of", "optional", "required")
 
     def __init__(
         self,
@@ -440,6 +440,69 @@ def _order_rule(spec: Subcommand) -> str:
     )
 
 
+def _value_problem(flag: Flag, value: str, checks: dict[str, object]) -> str | None:
+    if not is_argument(value):
+        rule = "must be a literal, not empty or starting with '-'"
+    elif flag.choices is not None and value not in flag.choices:
+        rule = f"must be one of: {', '.join(sorted(flag.choices))}"
+    elif flag.pattern is not None and flag.pattern.fullmatch(value) is None:
+        rule = f"must match {flag.pattern.pattern}"
+    elif flag.external_check is not None:
+        check = checks.get(flag.external_check)
+        if not (callable(check) and bool(check(value))):
+            rule = f"is not the {flag.external_check}"
+        else:
+            return None
+    else:
+        return None
+    return f"{flag.name} value {clip_token(value)} {rule}."
+
+
+def _read_flag_value(
+    flag: Flag, words: list[str], index: int, checks: dict[str, object]
+) -> tuple[int, str | None]:
+    if not flag.takes_value:
+        return index, None
+    if index >= len(words):
+        return index, f"{flag.name} needs a value."
+    return index + 1, _value_problem(flag, words[index], checks)
+
+
+def _check_required_head(
+    spec: Subcommand, words: list[str], checks: dict[str, object]
+) -> tuple[int, str | None]:
+    index = 0
+    for flag in spec.required:
+        if index >= len(words):
+            return index, f"required flag {flag.name} is missing; {_order_rule(spec)}."
+        if words[index] != flag.name:
+            return (
+                index,
+                f"{clip_token(words[index])} is where required flag {flag.name} "
+                f"belongs; {_order_rule(spec)}.",
+            )
+        index, problem = _read_flag_value(flag, words, index + 1, checks)
+        if problem:
+            return index, problem
+    return index, None
+
+
+def _check_optional_constraints(spec: Subcommand, seen: set[str]) -> str | None:
+    for flag in spec.optional:
+        if (
+            flag.requires is not None
+            and flag.name in seen
+            and flag.requires not in seen
+        ):
+            return f"{flag.name} requires {flag.requires}."
+    for group in spec.one_of:
+        given = sorted(seen.intersection(group))
+        if len(given) != 1:
+            count = "none was" if not given else f"{len(given)} were"
+            return f"give exactly one of {', '.join(group)}; {count} given."
+    return None
+
+
 def explain_mismatch(
     name: str,
     words: list[str],
@@ -454,46 +517,9 @@ def explain_mismatch(
     if spec is None:
         return f"{clip_token(name)} is not an engine subcommand."
     checks = external_checks or {}
-
-    def external_ok(flag: Flag, value: str) -> bool:
-        if flag.external_check is None:
-            return True
-        check = checks.get(flag.external_check)
-        return callable(check) and bool(check(value))
-
-    def value_problem(flag: Flag, value: str) -> str | None:
-        if not is_argument(value):
-            rule = "must be a literal, not empty or starting with '-'"
-        elif flag.choices is not None and value not in flag.choices:
-            rule = f"must be one of: {', '.join(sorted(flag.choices))}"
-        elif flag.pattern is not None and flag.pattern.fullmatch(value) is None:
-            rule = f"must match {flag.pattern.pattern}"
-        elif not external_ok(flag, value):
-            rule = f"is not the {flag.external_check}"
-        else:
-            return None
-        return f"{flag.name} value {clip_token(value)} {rule}."
-
-    def read_value(flag: Flag, index: int) -> tuple[int, str | None]:
-        if not flag.takes_value:
-            return index, None
-        if index >= len(words):
-            return index, f"{flag.name} needs a value."
-        return index + 1, value_problem(flag, words[index])
-
-    index = 0
-    for flag in spec.required:
-        if index >= len(words):
-            return f"required flag {flag.name} is missing; {_order_rule(spec)}."
-        if words[index] != flag.name:
-            return (
-                f"{clip_token(words[index])} is where required flag {flag.name} "
-                f"belongs; {_order_rule(spec)}."
-            )
-        index, problem = read_value(flag, index + 1)
-        if problem:
-            return problem
-
+    index, problem = _check_required_head(spec, words, checks)
+    if problem:
+        return problem
     seen: set[str] = set()
     while index < len(words):
         word = words[index]
@@ -508,20 +534,7 @@ def explain_mismatch(
         if flag.name in seen and not flag.repeatable:
             return f"{flag.name} is not repeatable but is given twice."
         seen.add(flag.name)
-        index, problem = read_value(flag, index + 1)
+        index, problem = _read_flag_value(flag, words, index + 1, checks)
         if problem:
             return problem
-
-    for flag in spec.optional:
-        if (
-            flag.requires is not None
-            and flag.name in seen
-            and flag.requires not in seen
-        ):
-            return f"{flag.name} requires {flag.requires}."
-    for group in spec.one_of:
-        given = sorted(seen.intersection(group))
-        if len(given) != 1:
-            count = "none was" if not given else f"{len(given)} were"
-            return f"give exactly one of {', '.join(group)}; {count} given."
-    return None
+    return _check_optional_constraints(spec, seen)

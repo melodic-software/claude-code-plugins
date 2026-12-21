@@ -10,7 +10,7 @@ import { applyVerifiedEdit } from "./apply-edit.ts";
 import { evaluateSubscriptionGuard } from "./check-subscription-guard.ts";
 import { evaluateTrustedDispatcher } from "./check-trusted-dispatcher.ts";
 import { buildFinalizationPlan } from "./plan-finalization.ts";
-import { resolveTelemetryFields } from "./prepare-telemetry.ts";
+import { resolveTelemetryFields, runPrepareTelemetry } from "./prepare-telemetry.ts";
 import {
   evaluateKeyStop,
   evaluateSubscriptionStop,
@@ -326,6 +326,7 @@ test("buildFinalizationPlan and resolveTelemetryFields produce exact routing and
     ADVISORY: "true",
     RUNS: "2",
     MODEL: "claude-opus-5-5",
+    EFFORT: "high",
   });
   const plan = buildFinalizationPlan(
     {
@@ -376,6 +377,33 @@ test("buildFinalizationPlan and resolveTelemetryFields produce exact routing and
   assert.equal(meta.writeCreditMarker, true);
   assert.equal(meta.outcome, "failure");
   assert.equal(meta.credential, "EVALS_CLAUDE_API_KEY");
+  assert.equal(meta.effort, "high");
+
+  const envFirstMeta = resolveTelemetryFields({
+    env: {
+      MODE: "suite",
+      LEG: "key",
+      JOB_STATUS: "success",
+      CLAUDE_CODE_EFFORT_LEVEL: "medium",
+      RUNNER_TEMP: "/tmp/test",
+    },
+    options: opts,
+    verdict: null,
+  });
+  assert.equal(envFirstMeta.effort, "medium");
+
+  const prOpts = resolveLegOptions({
+    MODE: "suite",
+    LEG: "key",
+    EVENT_NAME: "workflow_run",
+    EFFORT: "high",
+  });
+  const prMeta = resolveTelemetryFields({
+    env: { MODE: "suite", LEG: "key", JOB_STATUS: "success", RUNNER_TEMP: "/tmp/test" },
+    options: prOpts,
+    verdict: null,
+  });
+  assert.equal(prMeta.effort, "unset");
 
   const noJudgeMeta = resolveTelemetryFields({
     env: {
@@ -392,6 +420,35 @@ test("buildFinalizationPlan and resolveTelemetryFields produce exact routing and
   assert.equal(noJudgeMeta.outcome, "skipped");
   assert.equal(noJudgeMeta.fallbackReason, "credit-stop");
   assert.equal(noJudgeMeta.credential, "EVALS_CLAUDE_CODE_OAUTH_TOKEN");
+  assert.equal(noJudgeMeta.effort, "unset");
+
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "prepare-telemetry-"));
+  try {
+    const ghOut = path.join(work, "github-output");
+    fs.writeFileSync(ghOut, "", "utf8");
+    runResolveOptions({
+      OPTIONS_JSON: JSON.stringify({ effort: "xhigh", model: "claude-opus-5-5" }),
+      MODE: "suite",
+      LEG: "key",
+      EVENT_NAME: "workflow_dispatch",
+      RUNNER_TEMP: work,
+      GITHUB_OUTPUT: ghOut,
+    });
+    const teleOut = path.join(work, "telemetry-output");
+    fs.writeFileSync(teleOut, "", "utf8");
+    const prepared = runPrepareTelemetry({
+      MODE: "suite",
+      LEG: "key",
+      JOB_STATUS: "success",
+      EVAL_OUTCOME: "success",
+      RUNNER_TEMP: work,
+      GITHUB_OUTPUT: teleOut,
+    });
+    assert.equal(prepared.effort, "xhigh");
+    assert.match(fs.readFileSync(teleOut, "utf8"), /^effort=xhigh$/m);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
 });
 
 test("evaluateKeyStop and evaluateSubscriptionStop match all handoff and refusal states", () => {

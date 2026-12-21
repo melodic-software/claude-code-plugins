@@ -308,17 +308,23 @@ read_list::into optout_entries "$STEP_OPT_OUTS" --comments leading || exit 2
 
 step_optouts=""
 step_optout_reasons=""
+job_optouts=""
+job_optout_reasons=""
 TAB=$'\t'
 for optout_line in ${optout_entries[@]+"${optout_entries[@]}"}; do
   entry="${optout_line%%[[:blank:]]*}"
-  if [[ ! "$entry" =~ ^[A-Za-z_][A-Za-z0-9_-]*/[A-Za-z_][A-Za-z0-9_-]*$ ]]; then
-    echo "check-lane-coverage: malformed entry in $STEP_OPT_OUTS: '$optout_line' (expected '<job-id>/<step-id>  <reason>')" >&2
-    exit 2
-  fi
   entry_reason="${optout_line#"$entry"}"
   entry_reason="${entry_reason#"${entry_reason%%[![:blank:]]*}"}"
-  step_optouts+="$entry"$'\n'
-  step_optout_reasons+="${entry}${TAB}${entry_reason}"$'\n'
+  if [[ "$entry" =~ ^[A-Za-z_][A-Za-z0-9_-]*/[A-Za-z_][A-Za-z0-9_-]*$ ]]; then
+    step_optouts+="$entry"$'\n'
+    step_optout_reasons+="${entry}${TAB}${entry_reason}"$'\n'
+  elif [[ "$entry" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]]; then
+    job_optouts+="$entry"$'\n'
+    job_optout_reasons+="${entry}${TAB}${entry_reason}"$'\n'
+  else
+    echo "check-lane-coverage: malformed entry in $STEP_OPT_OUTS: '$optout_line' (expected '<job-id>/<step-id>  <reason>' or '<job-id>  <reason>')" >&2
+    exit 2
+  fi
 done
 
 has_line() { case $'\n'"$1" in *$'\n'"$2"$'\n'*) return 0 ;; *) return 1 ;; esac }
@@ -347,10 +353,27 @@ while read -r _ job flag reason; do
     continue
   fi
 
+  if has_line "$job_optouts" "$job"; then
+    annotated_jobs+="$job"$'\n'
+    continue
+  fi
+
   if [[ "$in_needs" -eq 0 ]]; then
-    report "UNGATED LANE: job '$job' is defined in $WORKFLOW but absent from ${AGGREGATE}.needs, so it cannot gate a merge. Add it to needs, or annotate the job with '# lane-coverage-ok: <reason>'."
+    report "UNGATED LANE: job '$job' is defined in $WORKFLOW but absent from ${AGGREGATE}.needs, so it cannot gate a merge. Add it to needs, or list '$job  <reason>' in $STEP_OPT_OUTS."
   fi
 done <<<"$(records JOB)"
+
+while IFS="$TAB" read -r jentry jreason; do
+  [[ -n "$jentry" ]] || continue
+  if [[ -z "$jreason" ]]; then
+    report "BARE JOB OPT-OUT: $STEP_OPT_OUTS lists '$jentry' with nothing after it. Write the reason on the entry line: '$jentry  <reason>'. An opt-out without a written reason is not a documented opt-out."
+  fi
+  if ! grep -Fxq "$jentry" <<<"$jobs_all"; then
+    report "STALE JOB OPT-OUT: $STEP_OPT_OUTS lists '$jentry', which is not a job defined in $WORKFLOW. Drop the entry."
+  elif grep -Fxq "$jentry" <<<"$needs_all"; then
+    report "STALE JOB OPT-OUT: $STEP_OPT_OUTS lists '$jentry', but it IS in ${AGGREGATE}.needs. Drop the entry."
+  fi
+done <<<"$job_optout_reasons"
 
 while IFS= read -r need; do
   [[ -n "$need" ]] || continue

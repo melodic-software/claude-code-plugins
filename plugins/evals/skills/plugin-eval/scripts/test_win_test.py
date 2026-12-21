@@ -21,7 +21,7 @@ A = (0.5, 0.6, 0.4, 0.7, 0.5)
 
 
 def shifted(deltas, base=A):
-    return [round(b + d, 4) for b, d in zip(base, deltas)]
+    return [round(b + d, 4) for b, d in zip(base, deltas)]  # noqa: B905
 
 
 def result(scores, names=NAMES, cost=1.0, partial=False):
@@ -39,7 +39,7 @@ def result(scores, names=NAMES, cost=1.0, partial=False):
                 "arms": {"with": [run(s)] * 3, "without": [run(0.2)] * 3},
                 "aggregates": {},
             }
-            for name, s in zip(names, scores)
+            for name, s in zip(names, scores)  # noqa: B905
         ],
     }
 
@@ -70,16 +70,16 @@ class WinTest(unittest.TestCase):
         args += ["--a2", self.write("a2.json", result(a2, names))]
         if b is not None:
             args += ["--edit", self.write("b.json", result(b, names))]
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603 - invoking local script under test
             [sys.executable, str(SCRIPT), *args, *extra],
             capture_output=True,
             text=True,
             check=False,
         )
 
-    def assertGate(self, proc, gate):
+    def assert_gate(self, proc, gate):
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-        self.assertIn("gate: %s:" % gate, proc.stdout.splitlines()[-1])
+        self.assertIn(f"gate: {gate}:", proc.stdout.splitlines()[-1])
 
     def test_win(self):
         proc = self.run_test(QUIET, WIN)
@@ -99,27 +99,27 @@ class WinTest(unittest.TestCase):
 
     def test_no_win_below_the_margin(self):
         proc = self.run_test(QUIET, shifted((0.05, -0.05, 0.1, 0.0, 0.02)))
-        self.assertGate(proc, "margin")
+        self.assert_gate(proc, "margin")
 
     def test_a_gain_inside_the_aa_interval_does_not_win(self):
         noisy = shifted((0.20, 0.15, -0.20, 0.18, 0.12))
         proc = self.run_test(noisy, shifted((0.12, 0.10, 0.11, 0.13, 0.12)))
-        self.assertGate(proc, "margin")
+        self.assert_gate(proc, "margin")
         self.assertIn("above the a/a upper end", proc.stdout)
 
     def test_aa_too_noisy_stops_before_the_edit(self):
         proc = self.run_test(shifted((0.2, 0.25, 0.22, 0.18, 0.21)), WIN)
-        self.assertGate(proc, "aa-noise")
+        self.assert_gate(proc, "aa-noise")
         self.assertNotIn("edit with-arm change", proc.stdout)
 
     def test_aa_case_drop_stops(self):
         proc = self.run_test(shifted((0.05, 0.04, 0.03, -0.4, 0.06)))
-        self.assertGate(proc, "aa-drop")
+        self.assert_gate(proc, "aa-drop")
         self.assertIn("case c4 fell from 0.70 to 0.30", proc.stdout)
 
     def test_edit_case_drop_stops_a_gain(self):
         proc = self.run_test(QUIET, shifted((0.45, 0.4, 0.5, -0.4, 0.45)))
-        self.assertGate(proc, "edit-drop")
+        self.assert_gate(proc, "edit-drop")
         self.assertIn("case c4 fell from 0.70 to 0.30", proc.stdout)
 
     def test_an_invalid_pass_stops(self):
@@ -130,7 +130,7 @@ class WinTest(unittest.TestCase):
         proc = self.run_test(
             QUIET, WIN, extra=["--validity", valid, "--validity", invalid]
         )
-        self.assertGate(proc, "validity")
+        self.assert_gate(proc, "validity")
         self.assertIn("invalid.txt", proc.stdout)
         ok = self.run_test(QUIET, WIN, extra=["--validity", valid])
         self.assertEqual(ok.returncode, 0, ok.stdout)
@@ -161,16 +161,16 @@ class WinTest(unittest.TestCase):
         proc = self.run_test(
             QUIET[:4], WIN[:4], a=A[:4], names=names, extra=["--health", summary]
         )
-        self.assertGate(proc, "cases")
+        self.assert_gate(proc, "cases")
 
     def test_no_headroom(self):
         high = (0.96, 0.97, 0.95, 1.0, 0.98)
         proc = self.run_test(high, a=high)
-        self.assertGate(proc, "headroom")
+        self.assert_gate(proc, "headroom")
 
     def test_a_pass_over_the_ceiling_stops(self):
         proc = self.run_test(QUIET, a_cost=5.5)
-        self.assertGate(proc, "cost")
+        self.assert_gate(proc, "cost")
 
     def test_a_partial_pass_stops(self):
         args = [
@@ -179,16 +179,16 @@ class WinTest(unittest.TestCase):
             "--a2",
             self.write("p.json", result(QUIET, partial=True)),
         ]
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603 - invoking local script under test
             [sys.executable, str(SCRIPT), *args],
             capture_output=True,
             text=True,
             check=False,
         )
-        self.assertGate(proc, "partial")
+        self.assert_gate(proc, "partial")
 
     def test_an_unreadable_file_is_a_usage_error(self):
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603 - invoking local script under test
             [
                 sys.executable,
                 str(SCRIPT),

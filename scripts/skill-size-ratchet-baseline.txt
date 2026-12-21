@@ -24,7 +24,7 @@ router plugins/coupling/skills/reduce/SKILL.md 5762
 router plugins/debugging/skills/debug/SKILL.md 9345
 router plugins/discovery/skills/explore/SKILL.md 7490
 router plugins/discovery/skills/research/SKILL.md 11969
-router plugins/disk-hygiene/skills/clean/SKILL.md 11017
+router plugins/disk-hygiene/skills/clean/SKILL.md 10982
 router plugins/docs-hygiene/skills/audit-derivability/SKILL.md 6371
 router plugins/docs-hygiene/skills/audit-noise/SKILL.md 6939
 router plugins/education/skills/teach/SKILL.md 6928
@@ -55,7 +55,6 @@ router plugins/mutation-testing/skills/audit/SKILL.md 8497
 router plugins/mutation-testing/skills/setup/SKILL.md 5639
 router plugins/overengineering/skills/audit/SKILL.md 5089
 router plugins/planning/skills/draft-goal-condition/SKILL.md 6576
-router plugins/planning/skills/plan/SKILL.md 9943
 router plugins/playbooks/skills/fable-5/SKILL.md 6957
 router plugins/plugin-quality/skills/audit/SKILL.md 9788
 router plugins/prototype/skills/explore-directions/SKILL.md 9073
@@ -67,8 +66,8 @@ router plugins/review/skills/council/SKILL.md 6282
 router plugins/review/skills/explain-change/SKILL.md 5319
 router plugins/review/skills/fanout/SKILL.md 7385
 router plugins/review/skills/security-review/SKILL.md 9491
-router plugins/session-flow/skills/find-handoff/SKILL.md 6737
-router plugins/session-flow/skills/handoff/SKILL.md 8036
+router plugins/session-flow/skills/find-handoff/SKILL.md 6730
+router plugins/session-flow/skills/handoff/SKILL.md 8035
 router plugins/session-flow/skills/workflow/SKILL.md 5671
 router plugins/skill-quality/skills/check/SKILL.md 7791
 router plugins/songwriting/skills/suno/SKILL.md 5466
@@ -80,7 +79,6 @@ router plugins/testing/skills/run-e2e/SKILL.md 7550
 router plugins/toolchain/skills/check/SKILL.md 7606
 router plugins/toolchain/skills/lint/SKILL.md 7836
 router plugins/user-interface/skills/audit/SKILL.md 5020
-router plugins/verification/skills/confirm/SKILL.md 5513
 router plugins/visualization/skills/visualize/SKILL.md 6956
 router plugins/wizard/skills/generate/SKILL.md 5059
 router plugins/work-items/skills/triage/SKILL.md 7409
@@ -88,15 +86,11 @@ router plugins/work-items/skills/work-loop/SKILL.md 6028
 spoke plugins/app-control/reference/control-skill.md 21622
 spoke plugins/discovery/reference/parent-contract.md 24941
 spoke plugins/discovery/skills/research/context/discipline.md 20413
-spoke plugins/disk-hygiene/skills/clean/reference/safety-model.md 32796
 spoke plugins/harness-ops/skills/audit-performance/reference/known-performance-issues.md 21508
 spoke plugins/harness-ops/skills/inventory/reference/extraction.md 25732
 spoke plugins/harness-ops/skills/plugins/context/sync.md 31334
 spoke plugins/planning/skills/interview/context/loop.md 32476
 spoke plugins/planning/skills/interview/context/surface.md 32958
-spoke plugins/session-flow/reference/observer.md 25474
-spoke plugins/session-flow/reference/save-point.md 26839
-spoke plugins/session-flow/reference/structure.md 28249
 spoke plugins/source-control/skills/pull-request/reference/create.md 30613
 spoke plugins/source-control/skills/pull-request/reference/monitor.md 32468
 spoke plugins/source-control/skills/pull-request/reference/ready-for-review.md 21052

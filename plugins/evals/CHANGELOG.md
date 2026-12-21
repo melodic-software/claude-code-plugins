@@ -1,5 +1,14 @@
 # Changelog: evals
 
+## [0.37.3] - 2026-12-21
+
+### Changed
+
+- Synced shared `lib/` `redact.py` with canonical Ruff cleanups.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
 ## [0.37.2] - 2026-12-20
 
 ### Fixed

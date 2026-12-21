@@ -95,104 +95,131 @@ def _finish(
     )
 
 
+class _SectionState:
+    def __init__(self, section: dict[str, Any]) -> None:
+        self.section = section
+        self.starts: dict[tuple[Any, ...], int | None] = {}
+        self.ends: dict[tuple[Any, ...], int | None] = {}
+        self.hits: dict[tuple[Any, ...], int] = {}
+        self.order: list[tuple[Any, ...]] = []
+        self.leaders: dict[str, list[int | None]] = {}
+        self.declared: dict[str, list[tuple[Any, ...]]] = {}
+        self.counted: dict[str, int] = {}
+
+    def finish(self) -> None:
+        _finish(self.section, self.starts, self.ends, self.hits, self.order)
+
+
+def _apply_da(section: dict[str, Any], rest: str) -> None:
+    fields = rest.split(",")
+    if len(fields) < 2:
+        return
+    number, count = _int(fields[0]), _int(fields[1])
+    if number is not None and count is not None:
+        previous = section["lines"].get(number, 0)
+        section["lines"][number] = max(previous, count)
+
+
+def _apply_fn(state: _SectionState, rest: str) -> None:
+    fields = rest.split(",")
+    if len(fields) < 2:
+        return
+    start = _int(fields[0])
+    end = _int(fields[1]) if len(fields) >= 3 else None
+    name = ",".join(fields[1 if end is None else 2 :]).strip()
+    if not name:
+        return
+    key = (name, start)
+    _declare(key, state.order, state.declared)
+    state.starts[key] = start
+    state.ends[key] = end
+
+
+def _apply_fnda(state: _SectionState, rest: str) -> None:
+    count, _, name = rest.partition(",")
+    name = name.strip()
+    value = _int(count)
+    if not name or value is None:
+        return
+    seen = state.declared.get(name)
+    if seen:
+        index = min(state.counted.get(name, 0), len(seen) - 1)
+        state.counted[name] = state.counted.get(name, 0) + 1
+        key = seen[index]
+    else:
+        key = (name, None)
+        _declare(key, state.order, state.declared)
+    state.hits[key] = max(state.hits.get(key, 0), value)
+
+
+def _apply_fnl(state: _SectionState, rest: str) -> None:
+    fields = rest.split(",")
+    if len(fields) < 2:
+        return
+    index = fields[0].strip()
+    state.leaders[index] = [
+        _int(fields[1]),
+        _int(fields[2]) if len(fields) >= 3 else None,
+    ]
+
+
+def _apply_fna(state: _SectionState, rest: str) -> None:
+    fields = rest.split(",", 2)
+    if len(fields) < 3:
+        return
+    index, count, name = fields[0].strip(), _int(fields[1]), fields[2].strip()
+    if not name:
+        return
+    leader = state.leaders.get(index)
+    key = (name, leader[0] if leader else None)
+    _declare(key, state.order, state.declared)
+    if count is not None:
+        state.hits[key] = max(state.hits.get(key, 0), count)
+    if leader:
+        state.starts[key] = leader[0]
+        state.ends[key] = leader[1]
+
+
+def _apply_record(state: _SectionState, record: str, rest: str) -> None:
+    if record == "DA":
+        _apply_da(state.section, rest)
+    elif record == "FN":
+        _apply_fn(state, rest)
+    elif record == "FNDA":
+        _apply_fnda(state, rest)
+    elif record == "FNL":
+        _apply_fnl(state, rest)
+    elif record == "FNA":
+        _apply_fna(state, rest)
+
+
 def parse(path: str) -> dict[str, dict]:
     """Read `path` and return the per-file coverage mapping."""
     files: dict[str, dict] = {}
-    section: dict[str, Any] | None = None
-    starts: dict[tuple, int | None] = {}
-    ends: dict[tuple, int | None] = {}
-    hits: dict[tuple, int] = {}
-    order: list[tuple] = []
-    leaders: dict[str, list] = {}
-    declared: dict[str, list[tuple]] = {}
-    counted: dict[str, int] = {}
+    state: _SectionState | None = None
     with Path(path).open(encoding="utf-8", errors="replace") as handle:
         for raw in handle:
             line = raw.strip()
             if not line:
                 continue
             if line == "end_of_record":
-                if section is not None:
-                    _finish(section, starts, ends, hits, order)
-                section = None
+                if state is not None:
+                    state.finish()
+                state = None
                 continue
             record, _, rest = line.partition(":")
             if record == "SF":
-                if section is not None:
-                    _finish(section, starts, ends, hits, order)
+                if state is not None:
+                    state.finish()
                 section = files.setdefault(
                     _norm(rest), {"lines": {}, "functions": None}
                 )
-                starts, ends, hits, order, leaders = {}, {}, {}, [], {}
-                declared, counted = {}, {}
+                state = _SectionState(section)
                 continue
-            if section is None:
-                continue
-            if record == "DA":
-                fields = rest.split(",")
-                if len(fields) < 2:
-                    continue
-                number, count = _int(fields[0]), _int(fields[1])
-                if number is not None and count is not None:
-                    previous = section["lines"].get(number, 0)
-                    section["lines"][number] = max(previous, count)
-            elif record == "FN":
-                fields = rest.split(",")
-                if len(fields) < 2:
-                    continue
-                start = _int(fields[0])
-                end = _int(fields[1]) if len(fields) >= 3 else None
-                name = ",".join(fields[1 if end is None else 2 :]).strip()
-                if not name:
-                    continue
-                key = (name, start)
-                _declare(key, order, declared)
-                starts[key] = start
-                ends[key] = end
-            elif record == "FNDA":
-                count, _, name = rest.partition(",")
-                name = name.strip()
-                value = _int(count)
-                if name and value is not None:
-                    seen = declared.get(name)
-                    if seen:
-                        index = min(counted.get(name, 0), len(seen) - 1)
-                        counted[name] = counted.get(name, 0) + 1
-                        key = seen[index]
-                    else:
-                        key = (name, None)
-                        _declare(key, order, declared)
-                    hits[key] = max(hits.get(key, 0), value)
-            elif record == "FNL":
-                fields = rest.split(",")
-                if len(fields) < 2:
-                    continue
-                index = fields[0].strip()
-                leaders[index] = [
-                    _int(fields[1]),
-                    _int(fields[2]) if len(fields) >= 3 else None,
-                ]
-            elif record == "FNA":
-                fields = rest.split(",", 2)
-                if len(fields) < 3:
-                    continue
-                index, count, name = (
-                    fields[0].strip(),
-                    _int(fields[1]),
-                    fields[2].strip(),
-                )
-                if not name:
-                    continue
-                leader = leaders.get(index)
-                key = (name, leader[0] if leader else None)
-                _declare(key, order, declared)
-                if count is not None:
-                    hits[key] = max(hits.get(key, 0), count)
-                if leader:
-                    starts[key] = leader[0]
-                    ends[key] = leader[1]
-    if section is not None:
-        _finish(section, starts, ends, hits, order)
+            if state is not None:
+                _apply_record(state, record, rest)
+    if state is not None:
+        state.finish()
     return files
 
 

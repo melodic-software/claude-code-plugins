@@ -12,6 +12,8 @@ FLOOR_HARNESS_MEMORY="0.12.9"
 ROOT=""
 CONFIRM=0
 CLAUDE_BIN="claude"
+EFFORT=""
+EFFORT_ARGS=()
 INSTALLED_PLUGINS="${HOME:-}/.claude/plugins/installed_plugins.json"
 CHECK_ARGS=()
 
@@ -26,6 +28,8 @@ Usage: remove-shims.sh --root <dir> --confirm [options]
   --confirm                 remove. Without it the script reports what it
                             would do, and what that costs, and stops
   --claude-bin <path>       the CLI the post-removal canary runs (default: claude)
+  --effort <level>          optional reasoning effort passed to claude -p
+                            (low|medium|high|xhigh|max); default omits --effort
   --installed-plugins <f>   the installed-plugin manifest to read the doctrine
                             floors from (default: ~/.claude/plugins/installed_plugins.json)
   --check-arg <arg>         one argument passed through to cutover-check.sh;
@@ -67,6 +71,17 @@ while [[ $# -gt 0 ]]; do
       CLAUDE_BIN="$2"
       shift 2
       ;;
+    --effort)
+      need_arg "$1" $#
+      case "$2" in
+        low | medium | high | xhigh | max) EFFORT="$2" ;;
+        *)
+          echo "remove-shims: --effort must be one of: low, medium, high, xhigh, max (got: $2)" >&2
+          exit 2
+          ;;
+      esac
+      shift 2
+      ;;
     --installed-plugins)
       need_arg "$1" $#
       INSTALLED_PLUGINS="$2"
@@ -83,6 +98,25 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+if [[ -n "$EFFORT" ]]; then
+  EFFORT_ARGS=(--effort "$EFFORT")
+fi
+RESOLVED_EFFORT="${EFFORT:-${CLAUDE_CODE_EFFORT_LEVEL:-unset}}"
+
+detect_cli_version() {
+  local bin="$CLAUDE_BIN" raw="" ver=""
+  if [[ "$bin" == */* && "$bin" != /* && "$bin" != [A-Za-z]:/* ]]; then
+    bin="$PWD/$bin"
+  fi
+  if raw="$(cd / && "$bin" --version </dev/null 2>/dev/null)"; then
+    raw="$(printf '%s\n' "$raw" | head -n 1 | tr -d '\r')"
+    if [[ "$raw" =~ ([0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9._-]+)?) ]]; then
+      ver="${BASH_REMATCH[1]}"
+    fi
+  fi
+  printf '%s' "${ver:-unknown}"
+}
 
 [[ -n "$ROOT" ]] || {
   echo "remove-shims: --root is required" >&2
@@ -191,6 +225,7 @@ CHECK_OUT="$(mktemp)"
 trap 'rm -f "$CHECK_OUT"' EXIT
 trap 'exit 1' INT TERM HUP
 bash "$CUTOVER_CHECK" --repo "$REPO" ${PROBE_ARGS[@]+"${PROBE_ARGS[@]}"} \
+  ${EFFORT_ARGS[@]+"${EFFORT_ARGS[@]}"} \
   "${CHECK_ARGS[@]+"${CHECK_ARGS[@]}"}" | tee "$CHECK_OUT"
 CHECK_RC=${PIPESTATUS[0]}
 PROBE_RESULT="$(sed -n 's/^=== Nested write trigger (not graded): \([A-Z-]*\)\..*/\1/p' "$CHECK_OUT")"
@@ -357,7 +392,9 @@ for dir in "${SHIM_DIRS[@]}"; do
 done
 echo
 
+CLI_VERSION="$(detect_cli_version)"
 echo "Canaries (the repository's own text, no token written, no tools available):"
+printf '  USAGE model=sonnet effort=%s cli_version=%s\n' "$RESOLVED_EFFORT" "$CLI_VERSION"
 MISS=0
 for dir in "${SHIM_DIRS[@]}"; do
   line="${CANARY_LINE[$dir]}"
@@ -365,7 +402,7 @@ for dir in "${SHIM_DIRS[@]}"; do
   rc=0
   reply="$({ cd "$(dir_path "$dir")" && "$CLAUDE_BIN" -p \
     "Quote back, verbatim, every line of your project instructions that contains \"$probe\". If there are none, say NONE." \
-    --model sonnet --tools "" </dev/null; } 2>"$CANARY_ERR")" || rc=$?
+    --model sonnet --tools "" ${EFFORT_ARGS[@]+"${EFFORT_ARGS[@]}"} </dev/null; } 2>"$CANARY_ERR")" || rc=$?
   if ((rc != 0)); then
     cause="$(head -c 200 "$CANARY_ERR" | tr '\n' ' ')"
     (($(wc -c <"$CANARY_ERR") > 200)) && cause+=" [stderr cut at 200 bytes]"

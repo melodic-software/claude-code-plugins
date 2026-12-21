@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.25.11] - 2026-12-21
+
+### Changed
+
+- Synced shared `lib/` `html2md.py` with canonical Ruff cleanups.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
 ## [0.25.10] - 2026-12-20
 
 ### Changed

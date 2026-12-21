@@ -3,6 +3,16 @@
 All notable changes to the `javascript-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.2.1] - 2026-12-21
+
+### Changed
+
+- Synced shared helpers (`exec-bash.mjs`, `install.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
 ## [5.2.0] - 2026-12-20
 
 ### Added
