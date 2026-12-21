@@ -5,11 +5,11 @@
 # `continue-on-error` absorbs the failure, so a gate step nothing reads turns
 # nothing red.
 #
-# Format: one `<job-id>/<step-id>  <reason>` per line, matched against
-# .github/workflows/pr-require-checks.yml. The reason is the rest of the line, and an entry with
-# nothing after it FAILS, the same way a bare `# lane-coverage-ok:` annotation on
-# a job does. Whole-line `#` comments and blanks are ignored; the file is parsed
-# by scripts/lib/read-list.sh in `leading` mode, like every other list here.
+# Format: one `<job-id>/<step-id>  <reason>` (step opt-out) or `<job-id>  <reason>`
+# (ungated job opt-out) per line, matched against .github/workflows/pr-require-checks.yml.
+# The reason is the rest of the line, and an entry with nothing after it FAILS.
+# Whole-line `#` comments and blanks are ignored; the file is parsed by
+# scripts/lib/read-list.sh in `leading` mode, like every other list here.
 #
 # Checked in BOTH directions: an entry naming a step that does not carry
 # `continue-on-error: true`, or one the feed reads anyway, fails as stale. The
@@ -26,3 +26,4 @@ select-tests/hook_budget_scope  the resolver's own Windows hook-budget scope ste
 select-tests/mq_scope  the merge-group scope dark launch only logs what a narrower run would skip: nothing reads its outcome, so a failure must change no lane, and scripts/merge-group-scope.test.sh holds that no output or condition reads it
 select-tests/standards  the resolver's one resolve of the run's standards commit (download-standards, checkout false): a failure leaves standards_sha empty, and each later job's standards checkout then reads standards main, so feeding it to the aggregator would red the run for a fallback that still reads standards
 lint-repo/standards  the lint job's standards checkout: a failure leaves STANDARDS_DIR empty, so check-changed-links-online.sh reads standards' config from standards_repository main through the API and the gitleaks, lychee and editorconfig composites take the run's standards commit, else main, as standards-ref, and the runner-policy install fails without the checkout; each of those steps is fed and fails on its own
+clean-merge-group-zombies  best-effort merge_group zombie reaper (https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#merge_group)
