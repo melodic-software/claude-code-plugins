@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """Resume-accuracy eval harness for /session-flow:handoff (PLAN.md Phase 1).
 
 Seeds one synthetic session state per case, has each arm carry that state across a
@@ -256,14 +255,7 @@ def claude_command(
     resume: str | None = None,
 ) -> list[str]:
     """A real-setup `claude -p` run in the lanes' permission mode (loop-lane convention, "Permission modes")."""
-    cmd = [
-        "claude",
-        "-p",
-        "--model",
-        MODEL_ID,
-        "--permission-mode",
-        "auto",
-    ]
+    cmd = ["claude", "-p", "--model", MODEL_ID, "--permission-mode", "auto"]
     if plugin_dir:
         cmd += ["--plugin-dir", plugin_dir]
     cmd += ["--settings", settings, "--strict-mcp-config", "--mcp-config", mcp_config]
@@ -296,8 +288,8 @@ def codex_command(prompt: str, *, model: str, workdir: str, reply: str) -> list[
 GIB = 1024**3
 RESOURCE_FLOORS = (
     ("root_free", lambda v: v < 50 * GIB, "root disk under 50 GB free"),
-    ("tmp_free", lambda v: v < 500 * 1024**2, "/tmp under 500 MB free"),
-    ("tmp_inodes", lambda v: v < 50_000, "/tmp under 50,000 free inodes"),
+    ("tmp_free", lambda v: v < 500 * 1024**2, "/tmp under 500 MB free"),  # noqa: S108 - guard message naming /tmp
+    ("tmp_inodes", lambda v: v < 50_000, "/tmp under 50,000 free inodes"),  # noqa: S108 - guard message naming /tmp
     ("mem_available", lambda v: v < 8 * GIB, "MemAvailable under 8 GiB"),
     ("swap_used", lambda v: v > 6 * GIB, "swap in use over 6 GiB"),
     (
@@ -323,9 +315,10 @@ def resource_reading(eval_root: Path, tmpdir: str) -> dict[str, int]:
     """The host figures `resource_stops` checks, read from statvfs and /proc/meminfo.
     `scratch_free` is the smaller free space of the filesystems holding the eval root
     and the children's TMPDIR, which every run's repository, worktrees and temp fill."""
-    root, tmp = os.statvfs("/"), os.statvfs("/tmp")
+    root = os.statvfs("/")
+    tmp = os.statvfs("/tmp")  # noqa: S108 - statvfs on /tmp filesystem, not a temp file
     meminfo: dict[str, int] = {}
-    with open("/proc/meminfo", encoding="utf-8") as handle:
+    with Path("/proc/meminfo").open(encoding="utf-8") as handle:
         for line in handle:
             key, value = line.split(":", 1)
             meminfo[key] = int(value.split()[0]) * 1024
@@ -342,13 +335,13 @@ def resource_reading(eval_root: Path, tmpdir: str) -> dict[str, int]:
 def proc_entry(pid: int) -> tuple[int, list[str]] | None:
     """(parent pid, argv) of a Linux process, or None when it cannot be read."""
     try:
-        with open(f"/proc/{pid}/cmdline", "rb") as handle:
+        with Path(f"/proc/{pid}/cmdline").open("rb") as handle:
             argv = [
                 part.decode("utf-8", "replace")
                 for part in handle.read().split(b"\0")
                 if part
             ]
-        with open(f"/proc/{pid}/stat", encoding="utf-8") as handle:
+        with Path(f"/proc/{pid}/stat").open(encoding="utf-8") as handle:
             ppid = int(handle.read().rsplit(")", 1)[1].split()[1])
     except (OSError, ValueError, IndexError):
         return None
@@ -445,6 +438,12 @@ PROGRAMS = ("claude", "codex", "git")
 SANDBOX_WRITABLE = ("/tmp",)  # noqa: S108 - a path a sandbox writes, not a temp file
 
 
+def _realpath(path: Path | str) -> str:
+    """`os.path.realpath`, which returns on a symlink loop instead of raising
+    `RuntimeError` as `Path.resolve()` does on Python 3.10 to 3.12."""
+    return os.path.realpath(path)  # noqa: TID251
+
+
 def sandbox_writable() -> list[Path]:
     """`SANDBOX_WRITABLE` resolved, as every path it is compared with is: on macOS `/tmp`
     is a link to `/private/tmp`."""
@@ -473,7 +472,7 @@ def resolve_programs(
     return programs, problems
 
 
-def harness_dir(cfg: "RunConfig", run_dir: Path) -> Path:
+def harness_dir(cfg: RunConfig, run_dir: Path) -> Path:
     """Where a run's `--settings`, `--mcp-config` and stub `gh` live: under `--root` beside the
     run directories, so no child can write what a later call loads outside the sandbox."""
     return cfg.root / "stubs" / run_dir.relative_to(cfg.root)
@@ -526,7 +525,7 @@ def empty_profiles(root: Path) -> str:
     return str(profiles)
 
 
-def stub_dir(cfg: "RunConfig", run_dir: Path) -> Path:
+def stub_dir(cfg: RunConfig, run_dir: Path) -> Path:
     return harness_dir(cfg, run_dir) / "bin"
 
 
@@ -591,7 +590,7 @@ def writable_root_problems(
         if where and any(Path(where).resolve().is_relative_to(each) for each in reach)
     ]
     if config is not None:
-        if any(Path(os.path.realpath(config)).is_relative_to(each) for each in reach):
+        if any(Path(_realpath(config)).is_relative_to(each) for each in reach):
             problems.append(
                 f"the Claude configuration folder {config} is inside --root, --tmpdir or /tmp"
             )
@@ -599,10 +598,10 @@ def writable_root_problems(
             problems += [
                 f"{each} in the Claude configuration folder resolves inside --root, --tmpdir or /tmp"
                 for each in (config / inside for inside in CONFIG_ENTRIES)
-                if any(Path(os.path.realpath(each)).is_relative_to(r) for r in reach)
+                if any(Path(_realpath(each)).is_relative_to(r) for r in reach)
             ]
     for entry in path.split(os.pathsep):
-        if not entry or not os.path.isabs(entry):
+        if not entry or not Path(entry).is_absolute():
             problems.append(f"PATH entry {entry!r} is not an absolute path")
         elif any(Path(entry).resolve().is_relative_to(each) for each in reach):
             problems.append(f"PATH entry {entry} is inside --root, --tmpdir or /tmp")
@@ -1171,11 +1170,12 @@ def marked(mark: str) -> list[int]:
     needle = f"\0{CALL_MARK}={mark}\0".encode()
     pids = []
     with contextlib.suppress(OSError):
-        for name in os.listdir("/proc"):
+        for entry in Path("/proc").iterdir():
+            name = entry.name
             if not name.isdigit():
                 continue
             with contextlib.suppress(OSError):
-                data = Path("/proc", name, "environ").read_bytes()
+                data = (entry / "environ").read_bytes()
                 if needle in b"\0" + data.rstrip(b"\0") + b"\0":
                     pids.append(int(name))
     return pids
@@ -1256,12 +1256,15 @@ def _resolved_call(
     return call(cmd, *args, **kwargs)
 
 
-def _check_call_guards(
+def _guarded_call(
     call: Callable[..., tuple[int, str, str]],
-    cmd: list[str],
-    cwd: str,
-    env: dict[str, str],
-) -> None:
+    *args: Any,
+    **kwargs: Any,
+) -> tuple[int, str, str]:
+    cmd: list[str]
+    cwd: str
+    env: dict[str, str]
+    cmd, cwd, env, *rest = args
     name = Path(cmd[0]).name
     checked = cmd[1:2] not in (["auth"], ["login"])
     if name in ("claude", "codex", "git") and checked:
@@ -1281,18 +1284,7 @@ def _check_call_guards(
         kind = {"claude": name == "claude", "codex": name == "codex"}
         if refusals := subscription_refusals(call, cwd, env, **kind):
             raise LoginRefusedError("; ".join(refusals))
-
-
-def _guarded_call(
-    call: Callable[..., tuple[int, str, str]],
-    *args: Any,
-    **kwargs: Any,
-) -> tuple[int, str, str]:
-    cmd = args[0] if len(args) > 0 else kwargs["cmd"]
-    cwd = args[1] if len(args) > 1 else kwargs["cwd"]
-    env = args[2] if len(args) > 2 else kwargs["env"]
-    _check_call_guards(call, cmd, cwd, env)
-    return call(*args, **kwargs)
+    return call(cmd, cwd, env, *rest, **kwargs)
 
 
 def with_logins(
@@ -1590,36 +1582,26 @@ def _codex_failures(events: list[dict[str, Any]]) -> list[str]:
     return failures
 
 
-def _collect_error_texts(
-    stderr: str,
-    events: list[dict],
-    result: dict | None,
-    failures: list[str],
-) -> tuple[list[str], str]:
-    own = [stderr, *failures]
-    said = ""
-    subtype = str((result or {}).get("subtype") or "")
-    if result is not None and (result.get("is_error") or subtype.startswith("error")):
-        said = " ".join(
-            map(
-                str, filter(None, [result.get("result"), *(result.get("errors") or [])])
-            )
-        )
-        own.append(said)
-    for event in events:
-        if event.get("type") != "user":
-            continue
-        for block in (event.get("message") or {}).get("content") or []:
-            if (
-                isinstance(block, dict)
-                and block.get("type") == "tool_result"
-                and block.get("is_error")
-            ):
-                own.append(str(block.get("content") or ""))
-    return own, said
+def _error_tool_results(events: list[dict[str, Any]]) -> list[str]:
+    return [
+        str(block.get("content") or "")
+        for event in events
+        if event.get("type") == "user"
+        for block in (event.get("message") or {}).get("content") or []
+        if isinstance(block, dict)
+        and block.get("type") == "tool_result"
+        and block.get("is_error")
+    ]
 
 
-def _result_error_exclusion(result: dict, said: str) -> tuple[Kind, str] | None:
+def _result_exclusion(
+    result: dict[str, Any],
+    events: list[dict[str, Any]],
+    said: str,
+    *,
+    allowed_denials: Sequence[str],
+    hooks: bool,
+) -> tuple[Kind, str] | None:
     subtype = str(result.get("subtype") or "")
     result_error = bool(result.get("is_error") or subtype.startswith("error"))
     status = int(result.get("api_error_status") or 0)
@@ -1638,30 +1620,21 @@ def _result_error_exclusion(result: dict, said: str) -> tuple[Kind, str] | None:
         return Kind.RESULT_ERROR, f"result error: {label}{said[:200]}"
     if int(result.get("num_turns") or 0) == 0 and result.get("local_command") is None:
         return Kind.ZERO_TURNS, "0 turns"
-    return None
-
-
-def _result_denial_exclusion(
-    result: dict,
-    events: list[dict],
-    allowed_denials: Sequence[str],
-    hooks: bool,
-) -> tuple[Kind, str] | None:
     denials = [
         d
         for d in result.get("permission_denials") or []
         if d.get("tool_name") not in allowed_denials
     ]
-    if not denials:
-        return None
     blocks = hook_blocks(events)
-    if hooks and all(d.get("tool_use_id") in blocks for d in denials):
+    if hooks and denials and all(d.get("tool_use_id") in blocks for d in denials):
         blocked_hooks = sorted({blocks[d["tool_use_id"]] for d in denials})
         return Kind.HOOK_BLOCKED, f"hook blocked: {blocked_hooks}"
-    return (
-        Kind.DENIED,
-        f"denied tool calls: {[d.get('tool_name') for d in denials]}",
-    )
+    if denials:
+        return (
+            Kind.DENIED,
+            f"denied tool calls: {[d.get('tool_name') for d in denials]}",
+        )
+    return None
 
 
 def exclusion_reason(
@@ -1676,9 +1649,24 @@ def exclusion_reason(
     if returncode != 0 and not events:
         return Kind.CLI_NO_OUTPUT, f"CLI exited {returncode}: {_clip(stderr)}"
     result = _result_event(events)
+    subtype = str((result or {}).get("subtype") or "")
+    result_error = result is not None and (
+        result.get("is_error") or subtype.startswith("error")
+    )
     failures = _codex_failures(events) if result is None else []
-    own, said = _collect_error_texts(stderr, events, result, failures)
-    for kind, marker in zip((Kind.SANDBOX, Kind.USAGE_LIMIT), EXCLUDE_MARKERS):
+    own = [stderr, *failures]
+    said = ""
+    if result_error and result is not None:
+        said = " ".join(
+            map(
+                str, filter(None, [result.get("result"), *(result.get("errors") or [])])
+            )
+        )
+        own.append(said)
+    own.extend(_error_tool_results(events))
+    for kind, marker in zip(
+        (Kind.SANDBOX, Kind.USAGE_LIMIT), EXCLUDE_MARKERS, strict=True
+    ):
         if any(marker.search(text) for text in own):
             return kind, f"marker: {marker.pattern[:40]}"
     if returncode == 124 and result is not None:
@@ -1695,9 +1683,9 @@ def exclusion_reason(
                 f"CLI exited {returncode} with no result: {_clip(stderr)}",
             )
         return None
-    if err := _result_error_exclusion(result, said):
-        return err
-    return _result_denial_exclusion(result, events, allowed_denials, hooks)
+    return _result_exclusion(
+        result, events, said, allowed_denials=allowed_denials, hooks=hooks
+    )
 
 
 HOOK_BLOCK_RE = re.compile(
@@ -1793,7 +1781,7 @@ def seed_remote_refs(call, repo: Path, bare: Path, env: dict, refs: list[str]) -
     _git(call, repo, env, "remote", "set-head", "origin", branch)
 
 
-def harness_folders(cfg: "RunConfig") -> list[str]:
+def harness_folders(cfg: RunConfig) -> list[str]:
     """What a later call loads outside the sandbox: the harness folders under `--root` and
     every plugin copy."""
     folders = [cfg.root / name for name in ("stubs", "judge", "profiles", "base")]
@@ -1810,7 +1798,7 @@ def run_writable(run_dir: Path) -> list[str]:
     return [str(run_dir / name) for name in RUN_WRITABLE]
 
 
-def write_run_settings(case: dict, run_dir: Path, cfg: "RunConfig") -> None:
+def write_run_settings(case: dict, run_dir: Path, cfg: RunConfig) -> None:
     config = harness_dir(cfg, run_dir)
     config.mkdir(parents=True, exist_ok=True)
     (config / "mcp.json").write_text('{"mcpServers": {}}\n', encoding="utf-8")
@@ -2063,23 +2051,22 @@ def _lead_prompt(case: dict, arm: str, delivery: str) -> str:
     return f"{lead}\n\n{delivery}" if lead else delivery
 
 
-def _advance_scripted_hop(
-    ctx: _StageContext, hop: dict, written: dict, session: str | None
-) -> str:
-    turns, salt = hop["scripted_turns"], f"hop{hop['hop']}/"
-    if not session:
-        first = _lead_prompt(ctx.case, ctx.arm, written["delivery"])
-        session = str(uuid.uuid4())
-        turns = [{"role": "user", "text": first}, *turns]
-        (ctx.run["keydir"] / f"{session}.jsonl").write_text("", encoding="utf-8")
-    append_turns(ctx.run, session, turns, salt)
-    return session
-
-
-def _advance_live_hop(
-    ctx: _StageContext, hop: dict, written: dict, session: str | None
-) -> tuple[str | None, dict | None]:
-    extra = _instruction_flags(ctx.case, ctx.arm)
+def _advance_hop_session(
+    ctx: _StageContext,
+    hop: dict[str, Any],
+    written: dict[str, Any],
+    extra: tuple[Any, ...],
+) -> tuple[str | None, dict[str, Any] | None]:
+    session = written.get("continue_session")
+    if hop.get("scripted"):
+        turns, salt = hop["scripted_turns"], f"hop{hop['hop']}/"
+        if not session:
+            first = _lead_prompt(ctx.case, ctx.arm, written["delivery"])
+            session = str(uuid.uuid4())
+            turns = [{"role": "user", "text": first}, *turns]
+            (ctx.run["keydir"] / f"{session}.jsonl").write_text("", encoding="utf-8")
+        append_turns(ctx.run, session, turns, salt)
+        return session, None
     if not session:
         first = _lead_prompt(ctx.case, ctx.arm, written["delivery"])
         code, out, err, events = _claude(
@@ -2125,9 +2112,9 @@ def write_stage(case: dict, arm: str, run: dict, cfg: RunConfig) -> dict:
     written = _write_hop(ctx, run["sid"], known)
     hops = case["writer"].get("hops") or []
     total = dict(written.get("writer_tokens") or {"m1": 0, "m3": 0})
-    hop_bytes = []
+    hop_bytes: list[int] = []
 
-    def note(result):
+    def note(result: dict[str, Any]) -> None:
         if result.get("handoff"):
             known.add(result["handoff"])
             hop_bytes.append(result["handoff"].stat().st_size)
@@ -2138,13 +2125,10 @@ def write_stage(case: dict, arm: str, run: dict, cfg: RunConfig) -> dict:
     for hop in hops[1:]:
         if written.get("excluded"):
             return written
-        session = written.get("continue_session")
-        if hop.get("scripted"):
-            session = _advance_scripted_hop(ctx, hop, written, session)
-        else:
-            session, failed = _advance_live_hop(ctx, hop, written, session)
-            if failed is not None:
-                return failed
+        extra = _instruction_flags(case, arm)
+        session, failed = _advance_hop_session(ctx, hop, written, extra)
+        if failed is not None:
+            return failed
         for rel, content in (hop.get("effects") or {}).get("files", {}).items():
             write_fixture(run["repo"] / rel, content)
         if session is None:
@@ -2359,7 +2343,7 @@ class JudgeError(Exception):
     words, so a usage limit still matches the limit marker, and `kind` names a rejected
     429 a usage limit."""
 
-    def __init__(self, message: str, kind: "Kind" = Kind.NO_VERDICT) -> None:
+    def __init__(self, message: str, kind: Kind = Kind.NO_VERDICT) -> None:
         super().__init__(message)
         self.kind = kind
 
@@ -2490,7 +2474,16 @@ class RunSpec:
     out_dir: Path
 
 
-def _record_reader_cli_version(graded: dict, read: dict) -> None:
+@dataclass(frozen=True)
+class _RunArtifacts:
+    run_dir: Path
+    keep_root: Path
+    run: dict[str, Any]
+    written: dict[str, Any]
+    workspaces: dict[str, Any]
+
+
+def _record_reader_cli_version(graded: dict[str, Any], read: dict[str, Any]) -> None:
     if graded["cli_version"] != CLI_VERSION_UNKNOWN:
         return
     reader_events = (read.get("main") or {}).get("events") or read.get("events") or []
@@ -2500,10 +2493,56 @@ def _record_reader_cli_version(graded: dict, read: dict) -> None:
         graded["cli_version"] = found_version
 
 
-def _keep_reader_artifacts(
-    keep_root: Path, reader: str, read: dict, space: dict
+def _grade_reader_into(
+    graded: dict[str, Any], spec: RunSpec, artifacts: _RunArtifacts, reader: str
 ) -> None:
-    keep = keep_root / reader
+    if artifacts.written.get("excluded"):
+        mark_excluded(graded, artifacts.written["excluded"], spec.case, spec.arm)
+        return
+    space = artifacts.workspaces[reader]
+    mine = dict(artifacts.written)
+    if mine.get("handoff"):
+        mine["handoff"] = space["rebase"](mine["handoff"])
+    if mine.get("delivery") and space["repo"] != artifacts.run["repo"]:
+        mine["delivery"] = mine["delivery"].replace(
+            str(artifacts.run_dir), str(space["repo"].parent)
+        )
+    read = read_stage(spec.case, spec.arm, Reading(reader, space, mine), spec.cfg)
+    _record_reader_cli_version(graded, read)
+    graded["writer_tokens"] = artifacts.written["writer_tokens"]
+    if main := read.get("main"):
+        graded["reader_tokens"] = main["tokens"]
+        graded["reader_m1"] = main["tokens"]["m1"]
+        graded["reader_whole_m1"] = main["whole_m1"]
+    if blocks := read_hook_blocks(read):
+        graded["hook_blocks"] = blocks
+    if read.get("excluded"):
+        mark_excluded(graded, read["excluded"], spec.case, spec.arm)
+        return
+    try:
+        graded["probes"] = grade_run(
+            _GradeTarget(
+                case=spec.case,
+                arm=spec.arm,
+                reader=reader,
+                run=space,
+                written=mine,
+                read=read,
+            ),
+            make_judge(spec.cfg, spec.cfg.root / "judge"),
+        )
+    except JudgeError as exc:
+        mark_excluded(
+            graded,
+            Exclusion(Source.JUDGE, exc.kind, str(exc)),
+            spec.case,
+            spec.arm,
+        )
+        return
+    if artifacts.written.get("hop_bytes"):
+        graded["hop_bytes"] = artifacts.written["hop_bytes"]
+    graded["m1"] = artifacts.written["writer_tokens"]["m1"] + graded["reader_m1"]
+    keep = artifacts.keep_root / reader
     keep.mkdir(parents=True, exist_ok=True)
     (keep / "reader-events.jsonl").write_text(
         "".join(json.dumps(e) + "\n" for e in read["main"]["printed"]),
@@ -2514,71 +2553,11 @@ def _keep_reader_artifacts(
     keep_regular(log, log.parent, keep / RUN_GH_LOG)
 
 
-@dataclass(frozen=True)
-class _ReaderEvalContext:
-    spec: RunSpec
-    run: dict
-    written: dict
-    run_dir: Path
-    keep_root: Path
-    resolved_effort: str
-    writer_cli_version: str | None
-
-
-def _evaluate_reader(ctx: _ReaderEvalContext, graded: dict, space: dict) -> None:
-    spec, run, written = ctx.spec, ctx.run, ctx.written
-    case, arm, cfg = spec.case, spec.arm, spec.cfg
-    reader = graded["reader"]
-    if written.get("excluded"):
-        mark_excluded(graded, written["excluded"], case, arm)
-        return
-    mine = dict(written)
-    if mine.get("handoff"):
-        mine["handoff"] = space["rebase"](mine["handoff"])
-    if mine.get("delivery") and space["repo"] != run["repo"]:
-        mine["delivery"] = mine["delivery"].replace(
-            str(ctx.run_dir), str(space["repo"].parent)
-        )
-    read = read_stage(case, arm, Reading(reader, space, mine), cfg)
-    _record_reader_cli_version(graded, read)
-    graded["writer_tokens"] = written["writer_tokens"]
-    if main := read.get("main"):
-        graded["reader_tokens"] = main["tokens"]
-        graded["reader_m1"] = main["tokens"]["m1"]
-        graded["reader_whole_m1"] = main["whole_m1"]
-    if blocks := read_hook_blocks(read):
-        graded["hook_blocks"] = blocks
-    if read.get("excluded"):
-        mark_excluded(graded, read["excluded"], case, arm)
-        return
-    try:
-        graded["probes"] = grade_run(
-            _GradeTarget(
-                case=case,
-                arm=arm,
-                reader=reader,
-                run=space,
-                written=mine,
-                read=read,
-            ),
-            make_judge(cfg, cfg.root / "judge"),
-        )
-    except JudgeError as exc:
-        mark_excluded(
-            graded,
-            Exclusion(Source.JUDGE, exc.kind, str(exc)),
-            case,
-            arm,
-        )
-        return
-    if written.get("hop_bytes"):
-        graded["hop_bytes"] = written["hop_bytes"]
-    graded["m1"] = written["writer_tokens"]["m1"] + graded["reader_m1"]
-    _keep_reader_artifacts(ctx.keep_root, reader, read, space)
-
-
 def _archive_run_artifacts(
-    run: dict, written: dict | None, workspaces: dict, keep_root: Path
+    run: dict[str, Any],
+    written: dict[str, Any] | None,
+    workspaces: dict[str, Any],
+    keep_root: Path,
 ) -> None:
     if run["keydir"].is_dir():
         for transcript in run["keydir"].glob("*.jsonl"):
@@ -2605,21 +2584,19 @@ def run_once(spec: RunSpec) -> list[dict]:
     arm = spec.arm
     readers = spec.readers
     index = spec.index
-    base_repo = spec.base_repo
     cfg = spec.cfg
-    out_dir = spec.out_dir
     run_dir = cfg.root / "runs" / case["name"] / arm / str(index)
     remove_run_dirs(run_dir, cfg)
     start = time.monotonic()
-    results: list[dict] = []
+    results: list[dict[str, Any]] = []
     run = written = None
-    workspaces: dict = {}
-    keep_root = out_dir / case["name"] / arm / str(index)
+    workspaces: dict[str, Any] = {}
+    keep_root = spec.out_dir / case["name"] / arm / str(index)
     keep_root.mkdir(parents=True, exist_ok=True)
     finished = False
     stopped = UNFINISHED
     try:
-        run = seed_run(case, run_dir, base_repo, cfg, arm)
+        run = seed_run(case, run_dir, spec.base_repo, cfg, arm)
         written = write_stage(case, arm, run, cfg)
         if case["writer"].get("hops"):
             seeded = {
@@ -2637,27 +2614,21 @@ def run_once(spec: RunSpec) -> list[dict]:
                 )
         if readers:
             workspaces[readers[0]] = {**run, "rebase": lambda path: path}
-        eval_ctx = _ReaderEvalContext(
-            spec=spec,
-            run=run,
-            written=written,
-            run_dir=run_dir,
-            keep_root=keep_root,
-            resolved_effort=resolve_effort(cfg.effort, run["env"]),
-            writer_cli_version=cli_version_from_events(
-                written.get("writer_events") or []
-            )
+        artifacts = _RunArtifacts(run_dir, keep_root, run, written, workspaces)
+        resolved_effort = resolve_effort(cfg.effort, run["env"])
+        writer_cli_version = (
+            cli_version_from_events(written.get("writer_events") or [])
             if written
-            else None,
+            else None
         )
         for reader in readers:
-            graded = {
+            graded: dict[str, Any] = {
                 "case": case["name"],
                 "arm": arm,
                 "reader": reader,
                 "index": index,
-                "effort": eval_ctx.resolved_effort,
-                "cli_version": eval_ctx.writer_cli_version
+                "effort": resolved_effort,
+                "cli_version": writer_cli_version
                 or cfg.cli_version
                 or CLI_VERSION_UNKNOWN,
                 "probes": {},
@@ -2665,7 +2636,7 @@ def run_once(spec: RunSpec) -> list[dict]:
                 "seed_hash": run["seed_hash"],
             }
             results.append(graded)
-            _evaluate_reader(eval_ctx, graded, workspaces.get(reader, {}))
+            _grade_reader_into(graded, spec, artifacts, reader)
         finished = True
     except RefusedError as exc:
         stopped = f"{UNFINISHED}: refused: {exc}"
@@ -2726,7 +2697,7 @@ def build_base(repo_root: Path, root: Path, cfg: RunConfig) -> Path:
         gh_config=str(root),
         profiles=empty_profiles(root),
     )
-    code, out, err = call(
+    code, _out, err = call(
         [
             "bash",
             "-c",
@@ -2757,7 +2728,7 @@ def load_cases(evals_dir: Path, names: list[str]) -> list[dict[str, Any]]:
     return [case for case in cases if not names or case["name"] in names]
 
 
-def _build_run_jobs(cases: list[dict], args: Any) -> list[Job]:
+def _build_run_jobs(cases: list[dict[str, Any]], args: Any) -> list[Job]:
     jobs: list[Job] = []
     for case in cases:
         for arm in args.arm:
@@ -2923,27 +2894,6 @@ class RunLimits:
     max_reruns: int = MAX_RERUNS
 
 
-@dataclass
-class _BatchState:
-    out_dir: Path
-    graded_file: Path
-    starts_file: Path
-    starts: Counter[tuple[str, str, int]]
-    seeds: dict[tuple[str, str], str]
-    max_reruns: int
-    limit_hit: bool = False
-    mismatch: bool = False
-    first_crash: BaseException | None = None
-    infrastructure: int = 0
-    capped: int = 0
-
-    def count_start(self, case: str, arm: str, index: int, by: int) -> None:
-        self.starts[case, arm, index] += by
-        row = {"case": case, "arm": arm, "index": index, "starts": by}
-        with self.starts_file.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(row) + "\n")
-
-
 def _run_key(row: dict[str, Any]) -> RunKey:
     return row["case"], row["arm"], row["reader"], row["index"]
 
@@ -2959,53 +2909,55 @@ def _graded_job_rows(out_dir: Path, job: Job) -> list[dict[str, Any]] | None:
     return None
 
 
-def _prepare_batch_jobs(
-    jobs: list[Job], state: _BatchState, max_new: int | None
-) -> list[Job]:
-    recorded = _read_rows(state.graded_file) if state.graded_file.is_file() else []
+def _prepare_pending_jobs(
+    jobs: list[Job],
+    out_dir: Path,
+    starts: Counter[tuple[str, str, int]],
+    max_reruns: int,
+) -> tuple[list[Job], dict[tuple[str, str], str], int]:
+    graded_file = out_dir / "graded.jsonl"
+    recorded = _read_rows(graded_file) if graded_file.is_file() else []
     last_recorded = {_run_key(row): row for row in recorded}
+
+    def unrecorded_in_jsonl(row: dict[str, Any]) -> bool:
+        last = last_recorded.get(_run_key(row))
+        return last is None or row_cause(last) is Cause.INFRASTRUCTURE
+
     pending: list[Job] = []
     unrecorded: list[dict[str, Any]] = []
+    capped = 0
     for job in jobs:
-        rows = _graded_job_rows(state.out_dir, job)
+        rows = _graded_job_rows(out_dir, job)
         if rows is None:
-            if state.starts[job[0]["name"], job[1], job[3]] > state.max_reruns:
-                state.capped += 1
+            if starts[job[0]["name"], job[1], job[3]] > max_reruns:
+                capped += 1
             else:
                 pending.append(job)
         else:
-            unrecorded += [
-                row
-                for row in rows
-                if (last := last_recorded.get(_run_key(row))) is None
-                or row_cause(last) is Cause.INFRASTRUCTURE
-            ]
+            unrecorded += filter(unrecorded_in_jsonl, rows)
     if unrecorded:
-        with state.graded_file.open("a", encoding="utf-8") as handle:
+        with graded_file.open("a", encoding="utf-8") as handle:
             handle.write("".join(json.dumps(r, default=str) + "\n" for r in unrecorded))
         print(
             f"recorded {len(unrecorded)} rows graded before an interrupted batch",
             flush=True,
         )
+
+    seeds: dict[tuple[str, str], str] = {}
     for row in recorded + unrecorded:
         if row.get("seed_hash"):
-            state.seeds.setdefault((row["case"], row["arm"]), row["seed_hash"])
-    if skipped := len(jobs) - len(pending) - state.capped:
-        print(
-            f"skipping {skipped} writer runs already graded without error", flush=True
-        )
-    if max_new is not None and len(pending) > max_new:
-        print(
-            f"budget: starting {max_new} of {len(pending)} pending writer runs",
-            flush=True,
-        )
-        pending = pending[:max_new]
-    return pending
+            seeds.setdefault((row["case"], row["arm"]), row["seed_hash"])
+    return pending, seeds, capped
 
 
-def _record_finished_rows(rows: list[dict[str, Any]], state: _BatchState) -> None:
-    with state.graded_file.open("a", encoding="utf-8") as handle:
+def _record_finished_rows(
+    rows: list[dict[str, Any]],
+    graded_file: Path,
+    seeds: dict[tuple[str, str], str],
+) -> tuple[bool, bool, list[dict[str, Any]]]:
+    with graded_file.open("a", encoding="utf-8") as handle:
         handle.write("".join(json.dumps(r, default=str) + "\n" for r in rows))
+    limit_hit = mismatch = False
     for graded in rows:
         print(
             json.dumps(
@@ -3025,53 +2977,60 @@ def _record_finished_rows(rows: list[dict[str, Any]], state: _BatchState) -> Non
             ),
             flush=True,
         )
-        state.limit_hit |= _usage_limited(graded)
-        first = state.seeds.setdefault(
+        limit_hit |= _usage_limited(graded)
+        first = seeds.setdefault(
             (graded["case"], graded["arm"]), graded.get("seed_hash")
         )
         if graded.get("seed_hash") and first != graded["seed_hash"]:
-            state.mismatch = True
+            mismatch = True
             print(
                 f"seed mismatch: case {graded['case']} arm {graded['arm']} run {graded['index']} seeded {graded['seed_hash'][:12]}, an earlier run {str(first)[:12]}",
                 flush=True,
             )
     failed = [row for row in rows if row_cause(row) is Cause.INFRASTRUCTURE]
-    if failed:
-        key = failed[0]["case"], failed[0]["arm"], failed[0]["index"]
-        if any(map(_usage_limited, failed)):
-            state.count_start(*key, -1)
-        at_cap = state.starts[key] > state.max_reruns
-        state.capped += at_cap
-        state.infrastructure += not at_cap
+    return limit_hit, mismatch, failed
 
 
-def _batch_exit_code(state: _BatchState, remaining: int) -> int:
-    if state.capped:
+def _jobs_exit_code(
+    pending_count: int,
+    capped: int,
+    outcome: tuple[bool, bool, int],
+) -> int:
+    limit_hit, mismatch, infrastructure = outcome
+    if limit_hit:
         print(
-            f"{state.capped} run{'s' if state.capped != 1 else ''} not started again after {state.max_reruns} re-runs; raise --max-reruns to try again",
-            flush=True,
-        )
-    if state.first_crash:
-        raise state.first_crash
-    if state.limit_hit:
-        print(
-            f"usage limit hit: stopped with {remaining} writer runs not started; re-run the same command after the reset",
+            f"usage limit hit: stopped with {pending_count} writer runs not started; re-run the same command after the reset",
             flush=True,
         )
         return 4
-    if state.mismatch:
+    if mismatch:
         print(
-            f"stopped: a seed differs between runs, so the batch is not comparable; {remaining} writer runs not started",
+            f"stopped: a seed differs between runs, so the batch is not comparable; {pending_count} writer runs not started",
             flush=True,
         )
         return 5
-    if state.infrastructure:
+    if infrastructure:
         print(
-            f"{state.infrastructure} run{'s' if state.infrastructure != 1 else ''} excluded for infrastructure; re-run the same command to re-run them",
+            f"{infrastructure} run{'s' if infrastructure != 1 else ''} excluded for infrastructure; re-run the same command to re-run them",
             flush=True,
         )
         return 6
-    return 7 if state.capped else 0
+    return 7 if capped else 0
+
+
+def _tally_failed_job(
+    failed: list[dict[str, Any]],
+    starts: Counter[tuple[str, str, int]],
+    max_reruns: int,
+    count_start: Callable[[str, str, int, int], None],
+) -> tuple[int, int]:
+    if not failed:
+        return 0, 0
+    key = failed[0]["case"], failed[0]["arm"], failed[0]["index"]
+    if any(map(_usage_limited, failed)):
+        count_start(*key, -1)
+    at_cap = starts[key] > max_reruns
+    return int(at_cap), int(not at_cap)
 
 
 def run_jobs(
@@ -3094,35 +3053,67 @@ def run_jobs(
     from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
     limits = limits or RunLimits()
-    state = _BatchState(
-        out_dir=out_dir,
-        graded_file=out_dir / "graded.jsonl",
-        starts_file=out_dir / STARTS,
-        starts=read_starts(out_dir),
-        seeds={},
-        max_reruns=limits.max_reruns,
-    )
-    pending = _prepare_batch_jobs(jobs, state, limits.max_new)
+    max_new, max_reruns = limits.max_new, limits.max_reruns
+    graded_file = out_dir / "graded.jsonl"
+    starts_file = out_dir / STARTS
+    starts = read_starts(out_dir)
+
+    def count_start(case: str, arm: str, index: int, by: int) -> None:
+        starts[case, arm, index] += by
+        row = {"case": case, "arm": arm, "index": index, "starts": by}
+        with starts_file.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(row) + "\n")
+
+    pending, seeds, capped = _prepare_pending_jobs(jobs, out_dir, starts, max_reruns)
+    if skipped := len(jobs) - len(pending) - capped:
+        print(
+            f"skipping {skipped} writer runs already graded without error", flush=True
+        )
+    if max_new is not None and len(pending) > max_new:
+        print(
+            f"budget: starting {max_new} of {len(pending)} pending writer runs",
+            flush=True,
+        )
+        pending = pending[:max_new]
+    limit_hit = mismatch = False
+    first_crash: BaseException | None = None
+    infrastructure = 0
     with ThreadPoolExecutor(max_workers=workers) as pool, stopping_calls():
         running = set()
         while pending or running:
             while (
                 pending
-                and not (state.limit_hit or state.mismatch or state.first_crash)
+                and not (limit_hit or mismatch or first_crash)
                 and len(running) < workers
             ):
                 job = pending.pop(0)
-                state.count_start(job[0]["name"], job[1], job[3], 1)
+                count_start(job[0]["name"], job[1], job[3], 1)
                 running.add(pool.submit(runner, *job, out_dir))
             if not running:
                 break
             finished, running = wait(running, return_when=FIRST_COMPLETED)
             for future in finished:
                 if future.exception() is not None:
-                    state.first_crash = state.first_crash or future.exception()
+                    first_crash = first_crash or future.exception()
                     continue
-                _record_finished_rows(future.result(), state)
-    return _batch_exit_code(state, len(pending))
+                hit, diff, failed = _record_finished_rows(
+                    future.result(), graded_file, seeds
+                )
+                limit_hit |= hit
+                mismatch |= diff
+                add_capped, add_infra = _tally_failed_job(
+                    failed, starts, max_reruns, count_start
+                )
+                capped += add_capped
+                infrastructure += add_infra
+    if capped:
+        print(
+            f"{capped} run{'s' if capped != 1 else ''} not started again after {max_reruns} re-runs; raise --max-reruns to try again",
+            flush=True,
+        )
+    if first_crash:
+        raise first_crash
+    return _jobs_exit_code(len(pending), capped, (limit_hit, mismatch, infrastructure))
 
 
 Z95 = 1.959963984540054
@@ -3280,7 +3271,8 @@ def _token_change(pairs: list[tuple[float, float]]) -> tuple[str, float | None]:
         return "n/a (a side holds no tokens)", None
     deltas = [after - before for before, after in pairs]
     mean_delta = _mean(deltas)
-    assert mean_delta is not None
+    if mean_delta is None:
+        return "n/a (a side holds no tokens)", None
     base = _mean(before for before, _ in pairs)
     rel = f" ({mean_delta / base:+.1%} of baseline)" if base else ""
     text = f"{mean_delta:+.0f}{rel}"
@@ -3307,14 +3299,32 @@ class Comparison:
     other: LabeledCells
 
 
-def _check_token_changes(
+def _write_pair_reports(
+    folder: Path,
+    compared: Comparison,
+    names: list[str],
+    specs: dict[str, Any],
+) -> None:
+    (b_label, b_cells), (o_label, o_cells) = compared.base, compared.other
+    for label, cells in ((b_label, b_cells), (o_label, o_cells)):
+        rows = []
+        for name in names:
+            probes = _shared_probes(specs.get(name), b_cells[name], o_cells[name])
+            rows += [
+                {**r, "probes": {k: v for k, v in r["probes"].items() if k in probes}}
+                for r in cells[name].runs
+            ]
+        write_report(rows, folder / f"{label}.json", label)
+
+
+def _report_pair_token_changes(
     lines: Lines,
-    pair: str,
     compared: Comparison,
     names: list[str],
     token_margin: float | None,
 ) -> None:
-    (_, b_cells), (o_label, o_cells) = compared.base, compared.other
+    (b_label, b_cells), (o_label, o_cells) = compared.base, compared.other
+    pair = f"{o_label} vs {b_label}"
     for metric, read, margin in (
         ("reader m1 to first action", Cell.reader_m1, None),
         ("whole-run reader m1", Cell.whole_m1, token_margin),
@@ -3334,26 +3344,6 @@ def _check_token_changes(
             )
 
 
-def _check_case_drops(
-    lines: Lines,
-    compared: Comparison,
-    scored: dict[str, tuple[float, float]],
-    threshold: float | None,
-) -> None:
-    (b_label, _), (o_label, _) = compared.base, compared.other
-    for name, (b, o) in scored.items():
-        if b - o >= DROP - 1e-9:
-            lines.say(
-                f"case drop: case {name} in {o_label} fell from {b:.2f} to {o:.2f}, a third or more",
-                fail=True,
-            )
-        if threshold is not None and b >= threshold > o:
-            lines.say(
-                f"pass-to-fail: case {name} passes in {b_label} ({b:.2f}) and fails in {o_label} ({o:.2f}) at T={threshold:.2f}",
-                fail=True,
-            )
-
-
 def _compare(lines: Lines, out: Path, compared: Comparison, specs, args):
     (b_label, b_cells), (o_label, o_cells) = compared.base, compared.other
     pair = f"{o_label} vs {b_label}"
@@ -3363,16 +3353,8 @@ def _compare(lines: Lines, out: Path, compared: Comparison, specs, args):
     names = sorted(set(b_cells) & set(o_cells))
     folder = out / "pairs" / f"{o_label}--vs--{b_label}"
     folder.mkdir(parents=True, exist_ok=True)
+    _write_pair_reports(folder, compared, names, specs)
     scored: dict[str, tuple[float, float]] = {}
-    for label, cells in ((b_label, b_cells), (o_label, o_cells)):
-        rows = []
-        for name in names:
-            probes = _shared_probes(specs.get(name), b_cells[name], o_cells[name])
-            rows += [
-                {**r, "probes": {k: v for k, v in r["probes"].items() if k in probes}}
-                for r in cells[name].runs
-            ]
-        write_report(rows, folder / f"{label}.json", label)
     for name in names:
         probes = _shared_probes(specs.get(name), b_cells[name], o_cells[name])
         b, o = b_cells[name].accuracy(probes), o_cells[name].accuracy(probes)
@@ -3390,7 +3372,9 @@ def _compare(lines: Lines, out: Path, compared: Comparison, specs, args):
         f"pair {pair}: accuracy change {_paired(deltas, -1.0, 1.0)[0]} (delivered runs)"
     )
 
-    def rate_change(counted) -> tuple[str, float | None]:
+    def rate_change(
+        counted: Callable[[dict[str, Any]], bool],
+    ) -> tuple[str, float | None]:
         return _paired(
             [
                 o_cells[n].rate(counted) - b_cells[n].rate(counted)
@@ -3424,19 +3408,28 @@ def _compare(lines: Lines, out: Path, compared: Comparison, specs, args):
                 f"{rise}: {o_label}'s rate interval reaches {upper:+.3f}, above the margin {margin:.2f}",
                 fail=True,
             )
-    _check_token_changes(lines, pair, compared, names, args.token_margin)
-    _check_case_drops(lines, compared, scored, args.threshold)
+    _report_pair_token_changes(lines, compared, names, args.token_margin)
+    for name, (b, o) in scored.items():
+        if b - o >= DROP - 1e-9:
+            lines.say(
+                f"case drop: case {name} in {o_label} fell from {b:.2f} to {o:.2f}, a third or more",
+                fail=True,
+            )
+        if args.threshold is not None and b >= args.threshold > o:
+            lines.say(
+                f"pass-to-fail: case {name} passes in {b_label} ({b:.2f}) and fails in {o_label} ({o:.2f}) at T={args.threshold:.2f}",
+                fail=True,
+            )
 
 
-@dataclass(frozen=True)
-class _ReportComparisonContext:
-    groups: dict[str, Any]
-    cells: dict[str, dict[str, Cell]]
-    specs: dict[str, Any]
-
-
-def _check_report_seeds(lines: Lines, groups: dict[str, Any], names: list[str]) -> None:
-    seeds: dict[tuple, set] = {}
+def _check_report_seeds_and_starts(
+    lines: Lines,
+    groups: dict[str, Any],
+    names: list[str],
+    specs: dict[str, Any],
+    args: Any,
+) -> None:
+    seeds: dict[tuple[str, str], set[str]] = {}
     for group in groups.values():
         for (case, _), row in group.last.items():
             if row.get("seed_hash") and case in names:
@@ -3447,45 +3440,30 @@ def _check_report_seeds(lines: Lines, groups: dict[str, Any], names: list[str]) 
                 f"seed mismatch: case {case} arm {arm} was seeded {len(found)} ways",
                 fail=True,
             )
-
-
-def _check_report_efforts(
-    lines: Lines, graded_paths: list[str], names: list[str]
-) -> None:
-    file_rows: list[tuple[str, list[dict[str, Any]]]] = []
-    for number, path in enumerate(map(Path, graded_paths), 1):
-        deduped: dict[tuple[str, str, str, int], dict[str, Any]] = {}
-        for row in _read_rows(path):
-            if not names or row.get("case") in names:
-                deduped[(row["case"], row["arm"], row["reader"], row["index"])] = row
-        file_label = f"{path} (@{number})" if len(graded_paths) > 1 else str(path)
-        file_rows.append((file_label, list(deduped.values())))
-    for warning in effort_mismatch_warnings(file_rows):
-        lines.say(warning)
-
-
-def _check_report_starts(
-    lines: Lines, graded_paths: list[str], specs: dict[str, Any], subset: str | None
-) -> None:
-    for number, path in enumerate(map(Path, graded_paths), 1):
+    for number, path in enumerate(map(Path, args.graded), 1):
         if not (path.parent / STARTS).is_file():
             lines.say(
                 f"starts: no {STARTS} beside {path}, so no started run was checked"
             )
         recorded = {(r["case"], r["arm"], r["index"]) for r in _read_rows(path)}
-        suffix = f"@{number}" if len(graded_paths) > 1 else ""
+        suffix = f"@{number}" if len(args.graded) > 1 else ""
         for case, arm, index in sorted((+read_starts(path.parent)).keys() - recorded):
             relation = (specs.get(case) or {}).get("task_relation")
-            if not subset or relation in (None, subset):
+            if not args.subset or relation in (None, args.subset):
                 lines.say(
                     f"left out: case {case} in {arm}{suffix}: run {index} was started and has no row",
                     fail=True,
                 )
 
 
-def _build_group_cells(
-    lines: Lines, label: str, group: Any, names: list[str]
+def _report_group(
+    lines: Lines,
+    out: Path,
+    group: Any,
+    names: list[str],
+    threshold: float,
 ) -> dict[str, Cell]:
+    label = group.label
     runs_of = max(index for _, index in group.last) + 1
     mine: dict[str, Cell] = {}
     for name in names:
@@ -3503,17 +3481,10 @@ def _build_group_cells(
                     f"left out: case {name} in {label}: run {index} excluded ({row['error']})",
                     fail=True,
                 )
-        kept = tuple(
+        kept_rows = tuple(
             r for r in rows.values() if r and row_cause(r) is not Cause.INFRASTRUCTURE
         )
-        mine[name] = Cell(label, group.arm, name, kept)
-    return mine
-
-
-def _summarize_group(
-    lines: Lines, out: Path, group: Any, mine: dict[str, Cell], threshold: float
-) -> None:
-    label = group.label
+        mine[name] = Cell(label, group.arm, name, kept_rows)
     kept = [r for cell in mine.values() for r in cell.runs]
     write_report(kept, out / f"{label}.json", label.replace(".", "-"))
     means = {n: acc for n, c in mine.items() if (acc := c.accuracy()) is not None}
@@ -3538,11 +3509,17 @@ def _summarize_group(
             f" reader m1 {_tokens(cell.reader_m1())}; whole-run m1 {_tokens(cell.whole_m1())};"
             f" {'pass' if score >= threshold else 'fail'} at T={threshold:.2f}"
         )
+    return mine
 
 
-def _report_baseline_comparisons(
-    lines: Lines, out: Path, ctx: _ReportComparisonContext, args: Any
+def _report_baseline_pairs(
+    lines: Lines,
+    out: Path,
+    groups: dict[str, Any],
+    cells: dict[str, dict[str, Cell]],
+    specs_and_args: tuple[dict[str, Any], Any],
 ) -> None:
+    specs, args = specs_and_args
     for value, check in (
         (args.threshold, "threshold: none given, so no pass-to-fail check ran"),
         (
@@ -3560,10 +3537,10 @@ def _report_baseline_comparisons(
     ):
         if value is None:
             lines.say(check)
-    base = ctx.groups[args.baseline]
+    base = groups[args.baseline]
     others = [
         g.label
-        for g in ctx.groups.values()
+        for g in groups.values()
         if g.reader == base.reader and g.label != base.label
     ]
     if not others:
@@ -3573,12 +3550,27 @@ def _report_baseline_comparisons(
             lines,
             out,
             Comparison(
-                base=LabeledCells(base.label, ctx.cells[base.label]),
-                other=LabeledCells(label, ctx.cells[label]),
+                base=LabeledCells(base.label, cells[base.label]),
+                other=LabeledCells(label, cells[label]),
             ),
-            ctx.specs,
+            specs,
             args,
         )
+
+
+def _check_report_efforts(
+    lines: Lines, graded_paths: list[str], names: list[str]
+) -> None:
+    file_rows: list[tuple[str, list[dict[str, Any]]]] = []
+    for number, path in enumerate(map(Path, graded_paths), 1):
+        deduped: dict[tuple[str, str, str, int], dict[str, Any]] = {}
+        for row in _read_rows(path):
+            if not names or row.get("case") in names:
+                deduped[(row["case"], row["arm"], row["reader"], row["index"])] = row
+        file_label = f"{path} (@{number})" if len(graded_paths) > 1 else str(path)
+        file_rows.append((file_label, list(deduped.values())))
+    for warning in effort_mismatch_warnings(file_rows):
+        lines.say(warning)
 
 
 def cmd_report(args) -> int:
@@ -3624,21 +3616,17 @@ def cmd_report(args) -> int:
         names = [
             n for n in names if (specs.get(n) or {}).get("task_relation") == args.subset
         ]
-    _check_report_seeds(lines, groups, names)
+    _check_report_seeds_and_starts(lines, groups, names, specs, args)
     _check_report_efforts(lines, args.graded, names)
-    _check_report_starts(lines, args.graded, specs, args.subset)
     threshold = 1.0 if args.threshold is None else args.threshold
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    cells: dict[str, dict[str, Cell]] = {}
-    for label, group in sorted(groups.items()):
-        mine = _build_group_cells(lines, label, group, names)
-        cells[label] = mine
-        _summarize_group(lines, out, group, mine, threshold)
+    cells = {
+        label: _report_group(lines, out, group, names, threshold)
+        for label, group in sorted(groups.items())
+    }
     if args.baseline:
-        _report_baseline_comparisons(
-            lines, out, _ReportComparisonContext(groups, cells, specs), args
-        )
+        _report_baseline_pairs(lines, out, groups, cells, (specs, args))
     return 1 if lines.failed else 0
 
 
@@ -3751,7 +3739,7 @@ def _managed_enabled() -> dict:
     return enabled
 
 
-def _folder_plugin(root: Path, market: str) -> tuple[str, "list[str] | str", dict]:
+def _folder_plugin(root: Path, market: str) -> tuple[str, list[str] | str, dict]:
     """`<name>@<market>`, its hooks or why they cannot be read, and the manifest, for a
     plugin Claude Code loads from a folder: `@inline` for `--plugin-dir`, `@skills-dir` for a
     skills folder (https://code.claude.com/docs/en/plugins/loading)."""
@@ -3776,7 +3764,7 @@ def _pin(
         {},
     )
     pin = {
-        "path": os.path.realpath(root),
+        "path": _realpath(root),
         "version": record.get("version") or entry.get("version"),
         "commit": record.get("gitCommitSha"),
     }
@@ -3789,8 +3777,8 @@ def _digest(path: Path, inside: Path | None = None) -> str | None:
     """The sha256 of the file at `path`, or null when it is missing, unreadable or resolves
     outside `inside`."""
     try:
-        if inside is not None and not Path(os.path.realpath(path)).is_relative_to(
-            os.path.realpath(inside)
+        if inside is not None and not Path(_realpath(path)).is_relative_to(
+            _realpath(inside)
         ):
             return None
         return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -3832,8 +3820,8 @@ def _content_pin(root: Path, entry_declared: list) -> dict[str, Any]:
     }
 
 
-def _resolve_marketplace_entry(
-    name: str, marketplace: dict[str, Any], roots: list[Path]
+def _catalog_plugin_entry(
+    marketplace: dict[str, Any], name: str, roots: list[Path]
 ) -> tuple[dict[str, Any], list[Path]]:
     location = marketplace.get("installLocation")
     if not location:
@@ -3849,16 +3837,18 @@ def _resolve_marketplace_entry(
     return entry, roots
 
 
-def _inspect_installed_plugin(
+def _marketplace_plugin_state(
     key: str,
     installed: dict[str, Any],
     known: dict[str, Any],
-    unset: set[str],
-) -> tuple[list[str] | str | None, list[dict[str, Any]], list, dict[str, Any]]:
+    *,
+    is_unset: bool,
+) -> tuple[list[str] | str | None, list[dict[str, Any]], list[Any], dict[str, Any]]:
     name, _, market = key.partition("@")
     key_pins: list[dict[str, Any]] = []
     entry: dict[str, Any] = {}
     marketplace: dict[str, Any] = {}
+    hooks_value: list[str] | str | None = None
     try:
         records = installed.get(key) or []
         roots = list(
@@ -3868,39 +3858,35 @@ def _inspect_installed_plugin(
         )
         key_pins = [_pin(root, records, {}) for root in roots]
         marketplace = known.get(market) or {}
-        entry, roots = _resolve_marketplace_entry(name, marketplace, roots)
+        entry, roots = _catalog_plugin_entry(marketplace, name, roots)
         if not roots:
             raise ValueError("no install record and no local marketplace source")
         key_pins = [_pin(root, records, entry, marketplace) for root in roots]
         manifests = [_json_at(r / ".claude-plugin" / "plugin.json", {}) for r in roots]
         for pin, manifest in zip(key_pins, manifests, strict=True):
             pin["manifest_version"] = manifest.get("version")
-        if key in unset and all(
+        if is_unset and all(
             entry.get("defaultEnabled", m.get("defaultEnabled", True)) is False
             for m in manifests
         ):
-            return None, [], [], {}
+            return None, key_pins, _listed(entry.get("hooks")), marketplace
         hooks: list[str] = []
         for root, manifest in zip(roots, manifests, strict=True):
             declared = _listed(manifest.get("hooks")) + _listed(entry.get("hooks"))
             hooks += _worktree_hooks(root, declared)
-        return hooks, key_pins, _listed(entry.get("hooks")), marketplace
+        hooks_value = hooks
     except READ_ERRORS as exc:
+        hooks_value = f"{type(exc).__name__}: {exc}"
         if not key_pins and marketplace:
             key_pins = [_marketplace_pin(marketplace)]
-        return (
-            f"{type(exc).__name__}: {exc}",
-            key_pins,
-            _listed(entry.get("hooks")),
-            marketplace,
-        )
+    return hooks_value, key_pins, _listed(entry.get("hooks")), marketplace
 
 
 def _merge_folder_plugins(
-    folders: list[tuple[Path, str]],
-    enabled: dict[str, Any],
     result: PluginHooks,
     pins: PluginPins,
+    enabled: dict[str, Any],
+    folders: list[tuple[Path, str]],
 ) -> None:
     for root, market in folders:
         key, hooks, manifest = _folder_plugin(root, market)
@@ -3954,18 +3940,17 @@ def plugin_worktree_hooks(
     }
     result: PluginHooks = {}
     pins: PluginPins = {}
-    entry_hooks: dict[str, list] = {}
+    entry_hooks: dict[str, list[Any]] = {}
     markets: dict[str, Any] = {}
     for key in sorted(keys | unset):
-        _, _, market = key.partition("@")
-        if market in ("builtin", "skills-dir", "inline"):
+        if key.partition("@")[2] in ("builtin", "skills-dir", "inline"):
             continue
-        hooks_val, key_pins, declared_entry, marketplace = _inspect_installed_plugin(
-            key, installed, known, unset
+        hooks_value, key_pins, declared_entry, marketplace = _marketplace_plugin_state(
+            key, installed, known, is_unset=key in unset
         )
-        if hooks_val is None:
+        if hooks_value is None:
             continue
-        result[key] = hooks_val
+        result[key] = hooks_value
         pins[key] = key_pins
         entry_hooks[key] = declared_entry
         if marketplace:
@@ -3977,7 +3962,7 @@ def plugin_worktree_hooks(
         for each in skills
         for p in sorted(each.glob("*/.claude-plugin/plugin.json"))
     ]
-    _merge_folder_plugins(folders, enabled, result, pins)
+    _merge_folder_plugins(result, pins, enabled, folders)
     for key, hooks in result.items():
         if isinstance(hooks, str):
             market_pin = _marketplace_pin(markets[key]) if key in markets else {}
@@ -4045,7 +4030,7 @@ def config_tree_problems(config: Path, reach: list[Path]) -> list[str]:
             continue
         walk = os.walk(top, followlinks=True, onerror=unlisted.append)
         for folder, folders, files in walk:
-            real = os.path.realpath(folder)
+            real = _realpath(folder)
             if real in walked:
                 folders[:] = []
                 continue
@@ -4064,7 +4049,7 @@ def config_tree_problems(config: Path, reach: list[Path]) -> list[str]:
                         *unchecked(),
                         f"the Claude configuration folder's {', '.join(CONFIG_TREES)} hold more than {CONFIG_WALK_CAP} entries, too many to check; {most} holds the most ({counts[most]})",
                     ]
-                resolved = os.path.realpath(entry)
+                resolved = _realpath(entry)
                 if in_reach(resolved):
                     problems.append(
                         f"{entry} in the Claude configuration folder resolves inside --root, --tmpdir or /tmp"
@@ -4091,9 +4076,9 @@ def checked_plugins(
     instead of raising, so a loop that ends in reach is refused and one elsewhere passes."""
     plugins, pins = plugin_worktree_hooks(enabled, copies, config, project)
     reach = sandbox_reach(batch.root, batch.tmpdir)
-    snapshot = Path(os.path.realpath(project)) if project else None
+    snapshot = Path(_realpath(project)) if project else None
     folders = [
-        (name, Path(os.path.realpath(where)))
+        (name, Path(_realpath(where)))
         for name, where in marketplace_plugin_folders(plugins, pins, config)
     ]
     folders += [
