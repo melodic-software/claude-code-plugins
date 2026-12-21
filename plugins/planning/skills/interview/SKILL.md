@@ -62,7 +62,7 @@ Five gates halt this skill.
 
 - **The user's decisions are never synthesized.** A decision that is genuinely the user's is asked, never folded into the Brief or captured as an assumption. Under `ask_when: stop-list`, read [`context/stop-list.md`](context/stop-list.md) now, before any round or synthesis. Unattended (declared by the caller), record `blocked` with arbiter `USER-RESERVED`.
 - **A gap during `lock` synthesis halts the run.** Stop and surface the gap; never guess. `lock` confirms the problem with one question and takes its invocation as confirmation of the rest; neither exempts it from this halt. Unattended, an Intent or Vision conflict or critical security issue writes this topic's Brief and ends `Stopped: needs a human: <reason>` ([`context/loop.md`](context/loop.md) "Unattended path").
-- **The register gate runs before the contract locks.** Before persisting or handing off, run `check-open-questions.sh --ledger <ledger>`; exit 1 and exit 2 both halt. Only a run that asked no question skips it ([`context/coverage-prompt.md`](context/coverage-prompt.md)). Full command and rule: [`context/confirm.md`](context/confirm.md) "Register gate".
+- **The register gate runs before the contract locks.** Before persisting or handing off, run `check-open-questions.sh --ledger <ledger>`; exit 1 and exit 2 both halt. Only a run that asked no question skips it ([`context/coverage-prompt.md`](context/coverage-prompt.md)). Full rule: [`context/confirm.md`](context/confirm.md) "Register gate".
 - **The confirmation gate holds the contract until the user confirms.** In `auto`, the interview ends only on the user's explicit confirmation: before persisting the contract or handing off, restate the shared understanding, opening with the one-line problem, and wait for that confirmation. Read [`context/confirm.md`](context/confirm.md) "Confirmation gate" now, before any restatement.
 - **The Brief is cross-checked once it exists.** Immediately after writing the Brief, run `check-open-questions.sh --ledger <ledger> --procedure --brief <PLAN.md>`, plus any flag the resolved lane's spoke adds; a non-zero exit halts. Runs writing no Brief skip it. Full command and rule: [`context/confirm.md`](context/confirm.md) "Cross-check the Brief once it exists".
 
@@ -105,7 +105,7 @@ Step 1 runs every action; Step 1.5 on `auto` only; Step 2 on `auto` routed to Q&
 
 ### Step 1. Survey before you ask
 
-Read [`context/survey.md`](context/survey.md) now, before routing or asking (index reads, quick-change entry gate, repo survey, domain classification, and setup). Then route per action. **Every action reads as Step 2 says before its first question (`lock`'s problem question and the Mixed residue round too), numbered reads included:** a question's shape is only in those files.
+Read [`context/survey.md`](context/survey.md) now, before routing or asking (index reads, quick-change entry gate, repo survey, domain classification, and setup). For an engineering session, also read [`context/loop.md`](context/loop.md) "Engineering defaults" now. Then route per action. **Every action reads as Step 2 says before its first question (`lock`'s problem question and the Mixed residue round too), numbered reads included:** a question's shape is only in those files.
 
 ### Step 1.5. Auto-detect (default action only)
 
