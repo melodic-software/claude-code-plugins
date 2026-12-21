@@ -86,5 +86,27 @@ check_configured "configured heading with ? present" PASS $'## What changed?\nwr
 check_configured "configured heading with ( ) present" PASS $'## Fix (details)\nwritten' 'Fix (details)'
 check_configured "? does not make a letter optional" FAIL $'## What change\nwritten' 'What changed?'
 
+check_contract() {
+  local name="$1" want="$2" body="$3" got
+  if printf '%s' "$body" | bash "$SCRIPT_DIR/check-body-sections.sh" --contract >/dev/null 2>&1; then
+    got=PASS
+  else
+    got=FAIL
+  fi
+  if [[ "$got" == "$want" ]]; then
+    echo "PASS: --contract $name ($want)"
+    PASS=$((PASS + 1))
+  else
+    echo "FAIL: --contract $name: want $want, got $got"
+    FAIL=$((FAIL + 1))
+  fi
+}
+
+check_contract "valid body with Closes #1" PASS "$(mk 'Real prose.')"
+check_contract "valid body with No related issue" PASS $'No related issue: maintenance.\n\n## Summary\nx\n\n## Fix\nx\n\n## Verification\nx\n\n## Related\nN/A'
+check_contract "missing ## Fix fails" FAIL $'Closes #1\n\n## Summary\nx\n\n## Verification\nx\n\n## Related\nN/A'
+check_contract "missing issue linkage fails" FAIL $'## Summary\nx\n\n## Fix\nx\n\n## Verification\nx\n\n## Related\nN/A'
+check_contract "negated closing keyword fails" FAIL $'Does not fix #1\n\n## Summary\nx\n\n## Fix\nx\n\n## Verification\nx\n\n## Related\nN/A'
+
 echo "check-body-sections: $PASS passed, $FAIL failed"
 ((FAIL == 0))

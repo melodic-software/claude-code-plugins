@@ -314,7 +314,7 @@ def windows_disk_image_mounts(path: Path) -> list[str] | None:
     if not powershell:
         raise OSError("powershell not found")
     encoded = base64.b64encode(WINDOWS_DISK_IMAGE_PROBE.encode("utf-16-le")).decode()
-    run = subprocess.run(
+    run = subprocess.run(  # noqa: S603  # trusted powershell executable resolved via shutil.which
         [powershell, "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
         capture_output=True,
         text=True,

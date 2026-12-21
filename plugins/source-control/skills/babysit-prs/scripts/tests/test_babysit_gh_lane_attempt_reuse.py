@@ -12,13 +12,13 @@ import json
 import pathlib
 import sys
 import unittest
-from typing import Any
+from typing import Any, ClassVar
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_gh as gh
-import babysit_gh_transport as gh_transport  # noqa: E402
+import babysit_gh_transport as gh_transport
 
 FIXTURE = (
     pathlib.Path(__file__).resolve().parent
@@ -31,7 +31,7 @@ BIND_FIELDS = gh.LANE_ATTEMPT_FIELDS
 
 class LaneAttemptReuseTests(unittest.TestCase):
     REPO = "melodic-software/claude-code-plugins"
-    LANES = [
+    LANES: ClassVar[list[Any]] = [
         (
             ".github/workflows/pr-review-hosted.yml",
             ("PR Review / review-status", "pr-review / claude-review-status"),

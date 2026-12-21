@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { tempDir } from "../../../lib/test-tmp.mjs";
+import { tempDir } from "../lib/github-test-helpers.mjs";
 import { CREDENTIAL_NAMES, credentialFiles, envHits, fileReach, probedNames, scanFiles, scanProc, verdict } from "./capture-probe.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./capture-probe.mjs", import.meta.url));

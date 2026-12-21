@@ -118,25 +118,29 @@ IDX_OPTIONS_DOCS=1
 IDX_MARKETPLACE=2
 IDX_CATALOG=3
 IDX_CHEATSHEET=4
-IDX_PIPEFAIL_GREP_Q=5
-declare -a need=(0 0 0 0 0 0)
+IDX_RUFF_RATCHET=5
+IDX_BIOME_RATCHET=6
+IDX_PIPEFAIL_GREP_Q=7
+declare -a need=(0 0 0 0 0 0 0 0)
+declare -a changed_py=()
+declare -a changed_js=()
 declare -a changed_sh=()
 pipefail_full=0
 mark_checks() {
   local p="$1"
   case "$p" in
-    plugins/*/.claude-plugin/plugin.json)
-      need=(1 1 1 1 1 "${need[IDX_PIPEFAIL_GREP_Q]}")
-      return
+    *.py)
+      if [[ -f "$p" ]]; then
+        changed_py+=("$p")
+        need[IDX_RUFF_RATCHET]=1
+      fi
       ;;
-    scripts/pre-push-branch-checks.sh)
-      need=(1 1 1 1 1 1)
-      [[ -f "$p" && -r "$p" ]] && changed_sh+=("$p")
-      return
+    *.js | *.mjs | *.cjs | *.ts | *.tsx | *.jsx)
+      if [[ -f "$p" ]]; then
+        changed_js+=("$p")
+        need[IDX_BIOME_RATCHET]=1
+      fi
       ;;
-    *) ;;
-  esac
-  case "$p" in
     scripts/check-pipefail-grep-q.sh | scripts/pipefail-grep-q-baseline.txt)
       need[IDX_PIPEFAIL_GREP_Q]=1
       pipefail_full=1
@@ -146,6 +150,17 @@ mark_checks() {
         changed_sh+=("$p")
         need[IDX_PIPEFAIL_GREP_Q]=1
       fi
+      ;;
+    *) ;;
+  esac
+  case "$p" in
+    plugins/*/.claude-plugin/plugin.json | scripts/pre-push-branch-checks.sh)
+      need[IDX_PARITY]=1
+      need[IDX_OPTIONS_DOCS]=1
+      need[IDX_MARKETPLACE]=1
+      need[IDX_CATALOG]=1
+      need[IDX_CHEATSHEET]=1
+      return
       ;;
     *) ;;
   esac
@@ -195,7 +210,7 @@ if [[ -n "$diff_file" ]] && git diff --name-only -z --no-renames "$default"...HE
   done
 else
   [[ -z "$diff_file" ]] || rm -f "$diff_file"
-  need=(1 1 1 1 1 1)
+  need=(1 1 1 1 1 0 0 1)
   pipefail_full=1
   need_any=1
 fi
@@ -255,16 +270,20 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 
-names=(changelog-parity plugin-options-docs marketplace catalog cheatsheet pipefail-grep-q)
-tools=(bash python3 node node node bash)
+names=(changelog-parity plugin-options-docs marketplace catalog cheatsheet lint-ratchet-ruff lint-ratchet-biome pipefail-grep-q)
+tools=(bash python3 node node node python3 python3 bash)
 fixes=(
   "fix the CHANGELOG or version finding, then re-run scripts/check-changelog-parity.sh --check; CHANGELOG_PARITY_COLLISIONS=advisory scripts/check-changelog-parity.sh --check-bump $default; scripts/check-changelog-parity.sh --check-preserved $default; scripts/check-changelog-parity.sh --check-order"
   "python3 scripts/sync-plugin-options-docs.py"
   "node scripts/generate-marketplace.mjs"
   "node scripts/generate-catalog.mjs"
   "node scripts/generate-cheatsheet.mjs --root ."
+  "fix the Ruff violation(s) above (strict lint-ratchet preset), then re-run python3 scripts/lint-ratchet.py ruff --check-ratchet .github/lint-ratchets.json --files <paths>"
+  "fix the Biome violation(s) above (strict lint-ratchet preset), then re-run python3 scripts/lint-ratchet.py biome --check-ratchet .github/lint-ratchets.json --files <paths>"
   "rewrite each piped early-exit grep as grep ... <<<\"\$v\" or grep ... < <(producer), then re-run scripts/check-pipefail-grep-q.sh"
 )
+((${#changed_py[@]} == 0)) || printf '%s\0' "${changed_py[@]}" >"$work/changed-py.z"
+((${#changed_js[@]} == 0)) || printf '%s\0' "${changed_js[@]}" >"$work/changed-js.z"
 parallel_started="${EPOCHREALTIME:-}"
 set -m
 for i in "${!names[@]}"; do
@@ -280,6 +299,12 @@ for i in "${!names[@]}"; do
     marketplace) node "$SCRIPT_DIR/generate-marketplace.mjs" --check ;;
     catalog) node "$SCRIPT_DIR/generate-catalog.mjs" --check ;;
     cheatsheet) node "$SCRIPT_DIR/generate-cheatsheet.mjs" --check --root . ;;
+    lint-ratchet-ruff)
+      python3 "$SCRIPT_DIR/lint-ratchet.py" ruff --root . --check-ratchet .github/lint-ratchets.json --files-from-null <"$work/changed-py.z"
+      ;;
+    lint-ratchet-biome)
+      python3 "$SCRIPT_DIR/lint-ratchet.py" biome --root . --check-ratchet .github/lint-ratchets.json --files-from-null <"$work/changed-js.z"
+      ;;
     pipefail-grep-q) pipefail_grep_q ;;
     *) ;;
   esac </dev/null >"$work/${names[i]}" 2>&1 &

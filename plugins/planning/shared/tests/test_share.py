@@ -401,7 +401,7 @@ class TestLogs(unittest.TestCase):
 
     def setUp(self):
         self.d = tmpdir(self)
-        now = datetime.datetime.now()
+        now = datetime.datetime.now().astimezone()
 
         def stamp(minutes):
             return (now - datetime.timedelta(minutes=minutes)).strftime(
@@ -539,9 +539,9 @@ class TestLogsSummary(unittest.TestCase):
 
     def setUp(self):
         self.d = tmpdir(self)
-        self.base = datetime.datetime.now().replace(microsecond=0) - datetime.timedelta(
-            minutes=5
-        )
+        self.base = datetime.datetime.now().astimezone().replace(
+            microsecond=0
+        ) - datetime.timedelta(minutes=5)
         (self.d / "server.log").write_text(
             "".join(f"{self.at(i)},000 {line}\n" for i, line in enumerate(self.LINES)),
             encoding="utf-8",

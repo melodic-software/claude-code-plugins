@@ -387,8 +387,11 @@ def bind_corpus() -> list[review_evidence.BindRequest]:
         return real(request)
 
     tests = unittest.defaultTestLoader.loadTestsFromModule(suite)
-    with mock.patch.object(review_evidence, "bind", side_effect=record):
-        unittest.TextTestRunner(stream=open(os.devnull, "w")).run(tests)  # noqa: SIM115
+    with (
+        mock.patch.object(review_evidence, "bind", side_effect=record),
+        open(os.devnull, "w", encoding="utf-8") as devnull,
+    ):
+        unittest.TextTestRunner(stream=devnull).run(tests)
     return calls
 
 

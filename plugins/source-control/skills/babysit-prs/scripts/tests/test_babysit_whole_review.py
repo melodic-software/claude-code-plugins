@@ -355,7 +355,7 @@ class Limits(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.spent = os.path.join(tmp.name, "spent")
+        self.spent = str(pathlib.Path(tmp.name) / "spent")
         self.lane_left = self.job_left = 5000
         self.lane_limit = self.job_limit = 5000
         self.runs: list[dict[str, Any]] = [{"id": 1}, {"id": 2}]

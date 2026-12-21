@@ -169,7 +169,7 @@ class MergeModeTests(unittest.TestCase):
             "babysit_review_gate_context: ci-status\n"
             "babysit_ci_gateway_context: gateway\n"
         )
-        fallback: dict[str, str | None] = {key: "mine" for key in rc.OVERRIDE_KEYS}
+        fallback: dict[str, str | None] = dict.fromkeys(rc.OVERRIDE_KEYS, "mine")
         eff = rc.merge_repo_config(repo, fallback)
         self.assertEqual(
             (eff.merge_method, eff.review_gate_context, eff.ci_gateway_context),
@@ -201,7 +201,7 @@ class MergeModeTests(unittest.TestCase):
         self.assertFalse(eff.fallback_keys_used)
 
     def test_blank_userconfig_values_are_unset(self) -> None:
-        eff = rc.merge_repo_config({}, {key: "" for key in rc.KEYS})
+        eff = rc.merge_repo_config({}, dict.fromkeys(rc.KEYS, ""))
         self.assertIsNone(eff.merge_method)
         self.assertIsNone(eff.review_bot_logins)
         self.assertEqual(eff.fallback_keys_used, frozenset())
@@ -229,7 +229,7 @@ class ResolveTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             local = pathlib.Path(tmp, rc.YAML_CONFIG_PATH)
             local.parent.mkdir(parents=True)
-            local.write_text("babysit_merge_method: merge\n")
+            local.write_text("babysit_merge_method: merge\n", encoding="utf-8")
             cwd = os.getcwd()
             os.chdir(tmp)
             try:

@@ -129,7 +129,7 @@ def fetch_all(
 ) -> dict[str, tuple[int, object]]:
     wanted = sorted({ep for r in rows if r["repo"] for ep in endpoints_for(r).values()})
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        return dict(zip(wanted, pool.map(api, wanted)))
+        return dict(zip(wanted, pool.map(api, wanted), strict=True))
 
 
 def evaluate(row: dict, fetched: dict[str, tuple[int, object]], today: date) -> dict:

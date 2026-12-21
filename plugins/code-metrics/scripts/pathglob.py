@@ -171,7 +171,7 @@ def _run_batch_exclude(
             kept.append(cwd_rel)
     rows = [
         {"pattern": pattern, "files": count}
-        for (pattern, _), count in zip(compiled, counts)
+        for (pattern, _), count in zip(compiled, counts, strict=True)
         if count > 0
     ]
     try:

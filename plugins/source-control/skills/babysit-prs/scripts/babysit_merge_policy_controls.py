@@ -196,17 +196,17 @@ def credential_refusal(identity: str) -> str | None:
 
 
 __all__ = (
-    "KillSwitch",
-    "_variables_readable",
-    "_variable",
-    "read_kill_switch",
     "LANE_KILL_SWITCH_PROCEED",
-    "kill_switch",
-    "RungCap",
-    "read_rung_cap",
-    "rung_cap",
     "Identity",
-    "resolve_identity",
-    "read_acting_login",
+    "KillSwitch",
+    "RungCap",
+    "_variable",
+    "_variables_readable",
     "credential_refusal",
+    "kill_switch",
+    "read_acting_login",
+    "read_kill_switch",
+    "read_rung_cap",
+    "resolve_identity",
+    "rung_cap",
 )

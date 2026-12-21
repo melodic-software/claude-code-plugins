@@ -7,7 +7,7 @@ source "${SCRIPT_DIR%/*/*/*}/lib/gh.sh"
 
 usage() {
   cat >&2 <<'EOF'
-usage: monitor-poll.sh --pr <n>[,<n>...] [--pr <n> ...] (--checkout <dir> | --repo <owner>/<repo>) [--interval <seconds>] [--safety-interval <seconds>] [--no-events] [--baseline <file>] [--snapshot <file>] [--cache-dir <dir>] [--once] [--verdict] [--include-skipped]
+usage: monitor-poll.sh --pr <n>[,<n>...] [--pr <n> ...] (--checkout <dir> | --repo <owner>/<repo>) [--interval <seconds>] [--safety-interval <seconds>] [--no-events] [--baseline <file>] [--snapshot <file>] [--cache-dir <dir>] [--once] [--until-settled] [--verdict] [--include-skipped]
 
 The pull-request monitor's Monitor watch: polls one or more PRs of one repository over REST and
 prints a line for each check that finishes (a skipped or neutral one only with --include-skipped;
@@ -43,11 +43,14 @@ reference/providers/github/pull-request/monitor.md "Poll checks over REST" in th
                       requests from its first poll; a PR's files go once the watch sees it merged or
                       closed, and files older than 7 days go at start. Without it the cache lives in memory
   --once              exit 0 at the end of the first poll that printed a check, comment, thread or verdict line
+  --until-settled     exit 0 with a SETTLED summary once every watched PR has checks and zero pending across
+                      consecutive polls (default 2, MONITOR_POLL_SETTLE_POLLS), or immediately on any failure,
+                      cancel, actionable comment, review, thread change, verdict, outage, or merge/close
   --verdict           read the pr-verify verdicts at the head once, print them, then exit
   --include-skipped   also print a line for each check that finishes skipped or neutral
 
 Exit 0: every watched PR is merged or closed, the snapshots were written, a --once poll printed
-        a line, or a --verdict run read the verdicts.
+        a line, a --until-settled watch settled or saw an urgent event, or a --verdict run read the verdicts.
 Exit 1: the repository did not resolve, a snapshot run's checks read failed, or a --verdict
         run's read failed, for any of the PRs.
 Exit 2: a rate limit stopped the watch.
@@ -68,14 +71,22 @@ BASELINE_FILE=""
 SNAPSHOT_FILE=""
 CACHE_ROOT=""
 ONCE=0
+UNTIL_SETTLED=0
 VERDICT_ONLY=0
 CHECK_RE=': (pass|fail|cancel)$'
 OUTAGE_AFTER=${MONITOR_POLL_OUTAGE_AFTER:-600}
 [[ "$OUTAGE_AFTER" =~ ^[0-9]+$ ]] || OUTAGE_AFTER=600
+SETTLE_POLLS=${MONITOR_POLL_SETTLE_POLLS:-2}
+[[ "$SETTLE_POLLS" =~ ^[1-9][0-9]*$ ]] || SETTLE_POLLS=2
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --once)
       ONCE=1
+      shift
+      continue
+      ;;
+    --until-settled)
+      UNTIL_SETTLED=1
       shift
       continue
       ;;
@@ -196,6 +207,7 @@ cache_open() {
 }
 poll=0
 emitted=0
+urgent=0
 errs=""
 read_into() {
   local all rest
@@ -373,6 +385,16 @@ emit_lines() {
     [[ -n "$line" ]] || continue
     printf '%s%s\n' "$pfx" "$line"
     emitted=1
+    urgent=1
+  done
+}
+emit_comment_lines() {
+  local flag line
+  while IFS=$'\t' read -r flag line || [[ -n "$line" ]]; do
+    [[ -n "$line" ]] || continue
+    printf '%s%s\n' "$pfx" "$line"
+    emitted=1
+    [[ "$flag" == "1" ]] && urgent=1
   done
 }
 superseder() {
@@ -400,6 +422,8 @@ emit_checks() {
       held_now+="$line"$'\t'"$sup_run"$'\n'
       grep -qxF -- "$line"$'\t'"$sup_run" <<<"$held" && continue
       line="$line (superseded). $sup_wf run $sup_run on this head is still in progress; its own result for this check follows"
+    elif [[ "$line" == *": fail" || "$line" == *": cancel" ]]; then
+      urgent=1
     fi
     printf '%s%s\n' "$pfx" "$line"
     emitted=1
@@ -427,6 +451,7 @@ outage_check() {
   fi
   echo "${pfx}NO-CHECK-RUNS $head_sha after ${mins}m — ${found:-githubstatus.com lists no open Actions or Webhooks incident}"
   emitted=1
+  urgent=1
 }
 rate_limited() {
   echo "${pfx}RATE-LIMITED — watch stopped: $(grep -iE -m1 'rate limit|HTTP 429' <<<"$errs")"
@@ -643,7 +668,7 @@ poll_pr() {
   if [[ "$state" == "MERGED" || "$state" == "CLOSED" ]]; then
     [[ -z "$cache_dir" ]] || find "$cache_dir" -delete 2>/dev/null
     echo "PR #$PR_NUMBER $state — watch complete"
-    closed=1 emitted=1
+    closed=1 emitted=1 urgent=1
     return 0
   fi
   if [[ "$VERDICT_ONLY" -eq 1 ]]; then
@@ -691,6 +716,11 @@ poll_pr() {
       mv "$snap.tmp" "$snap"
     return $?
   fi
+  settled_pass=0
+  settled_fail=0
+  if [[ "$head_seen" != "$head_sha" ]]; then
+    settled_streak=0
+  fi
   if [[ "$checks_ok" -eq 1 ]]; then
     if [[ "$baselined" -eq 1 && "$cur_checks" != "$prev_checks" ]]; then
       emit_checks < <(comm -13 <(echo "$prev_checks") <(echo "$cur_checks") | grep -E "$CHECK_RE")
@@ -698,6 +728,15 @@ poll_pr() {
     prev_checks=$(grep -vxF -f <(cut -f1 <<<"$held" | grep .) <<<"$cur_checks")
     baselined=1
     outage_check
+    if [[ -n "$rows" && -z "$held" ]] && ! grep -q ': pending$' < <(cut -f2 <<<"$rows"); then
+      settled_streak=$((${settled_streak:-0} + 1))
+      settled_pass=$(grep -c ': pass$' < <(cut -f2 <<<"$rows") || true)
+      settled_fail=$(grep -cE ': (fail|cancel)$' < <(cut -f2 <<<"$rows") || true)
+    else
+      settled_streak=0
+    fi
+  else
+    settled_streak=0
   fi
   if [[ -n "${head_sha:-}" ]] && pv_wanted && verdict_read; then
     while IFS= read -r key; do
@@ -707,6 +746,7 @@ poll_pr() {
       [[ "$pv_based" -eq 1 ]] || continue
       pv_print "$key"
       emitted=1
+      urgent=1
     done <<<"$pv_now"
     pv_based=1
   fi
@@ -717,7 +757,9 @@ poll_pr() {
     "pulls/$PR_NUMBER/reviews?"; do
     # shellcheck disable=SC2016 # $ts is a jq variable
     case "$surface" in
-      issues/*) row='select(.updated_at >= $ts) | "COMMENT \(.user.login) #\(.id)"' ;;
+      issues/*)
+        row='select(.updated_at >= $ts) | (if ((.user.login // "") | startswith("chatgpt-codex-connector")) and ((.body // "") | (contains("codex-review-state:v1") and contains("\"has_any_findings\":false") and (contains("\"has_any_findings\":true") | not) and (contains("\"has_unresolved_findings\":true") | not))) then "0" else "1" end) + "\tCOMMENT \(.user.login) #\(.id)"'
+        ;;
       */comments*) row='select(.updated_at >= $ts) | "INLINE-COMMENT \(.user.login) #\(.id)"' ;;
       *) row='select(.submitted_at > $ts) | "REVIEW \(.user.login) [\(.state)] #\(.id)"' ;;
     esac
@@ -727,7 +769,11 @@ poll_pr() {
       :
     elif new=$(printf '%s' "$out" | jq -r --arg ts "$last_comment_ts" ".[] | $row"); then
       cache_commit
-      emit_lines <<<"${new//$'\r'/}"
+      if [[ "$surface" == issues/* ]]; then
+        emit_comment_lines <<<"${new//$'\r'/}"
+      else
+        emit_lines <<<"${new//$'\r'/}"
+      fi
     else fetch_ok=0; fi
   done
   [[ "$fetch_ok" -eq 1 ]] && last_comment_ts="$now"
@@ -738,7 +784,7 @@ poll_pr() {
       awk 'NR == 1 && /^THREADS_(OK|BLOCKED) unresolved=/ { sub(/.*unresolved=/, ""); sub(/[^0-9].*/, ""); print }')
     cur_threads=${cur_threads:-THREADS_UNPROVEN}
     if [[ "$cur_threads" != "$prev_threads" ]]; then
-      [[ "$poll" -gt 0 ]] && echo "${pfx}REVIEW-THREADS unresolved=$cur_threads" && emitted=1
+      [[ "$poll" -gt 0 ]] && echo "${pfx}REVIEW-THREADS unresolved=$cur_threads" && emitted=1 && urgent=1
       prev_threads="$cur_threads"
     fi
     threads_read=1
@@ -760,16 +806,24 @@ fi
 
 open_prs=$npr
 pr_closed=()
+pr_settled_streak=()
+pr_settled_pass=()
+pr_settled_fail=()
 while true; do
   round_full=1
+  urgent=0
   for ((i = 0; i < npr; i++)); do
     [[ "${pr_closed[i]:-0}" -eq 1 ]] && continue
     pr_load "$i"
+    settled_streak=${pr_settled_streak[i]:-0}
     if ! ev_due "$PR_NUMBER"; then
       round_full=0
       continue
     fi
     poll_pr
+    pr_settled_streak[i]=$settled_streak
+    pr_settled_pass[i]=$settled_pass
+    pr_settled_fail[i]=$settled_fail
     [[ "$threads_read" -eq 1 || "$closed" -eq 1 ]] || round_full=0
     pr_save "$i"
     if [[ "$closed" -eq 1 ]]; then
@@ -780,6 +834,25 @@ while true; do
   done
   ((round_full == 1)) && ev_next_safety=$((SECONDS + SAFETY_INTERVAL))
   ((open_prs > 0)) || exit 0
+  if [[ "$UNTIL_SETTLED" -eq 1 ]]; then
+    [[ "$urgent" -eq 1 ]] && exit 0
+    all_settled=1
+    for ((i = 0; i < npr; i++)); do
+      [[ "${pr_closed[i]:-0}" -eq 1 ]] && continue
+      ((${pr_settled_streak[i]:-0} >= SETTLE_POLLS)) || {
+        all_settled=0
+        break
+      }
+    done
+    if [[ "$all_settled" -eq 1 ]]; then
+      for ((i = 0; i < npr; i++)); do
+        [[ "${pr_closed[i]:-0}" -eq 1 ]] && continue
+        pr_load "$i"
+        echo "${pfx}SETTLED $head_sha pass=${pr_settled_pass[i]:-0} fail=${pr_settled_fail[i]:-0}"
+      done
+      exit 0
+    fi
+  fi
   [[ "$ONCE" -eq 1 && "$emitted" -eq 1 ]] && exit 0
   poll=$((poll + 1))
 

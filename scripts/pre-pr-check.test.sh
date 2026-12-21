@@ -365,4 +365,76 @@ else
   fail "clean test-gate run should pass (rc=$rc): $out"
 fi
 
+repo="$TMP/shared-copies-bump"
+make_repo "$repo"
+mkdir -p "$repo/scripts" "$repo/lib" "$repo/plugins/carrier/lib"
+printf 'lib/shared.sh plugins/carrier/lib/shared.sh\n' >"$repo/scripts/shared-copies.txt"
+printf '#!/usr/bin/env bash\necho "STALE VERSION: carrier missing bump: patch fragment"\nexit 1\n' >"$repo/scripts/sync-shared-copies.sh"
+chmod +x "$repo/scripts/sync-shared-copies.sh"
+printf '#!/usr/bin/env bash\necho v1\n' >"$repo/lib/shared.sh"
+printf '#!/usr/bin/env bash\necho v1\n' >"$repo/plugins/carrier/lib/shared.sh"
+chmod +x "$repo/lib/shared.sh" "$repo/plugins/carrier/lib/shared.sh"
+git_test_config "$repo" add scripts lib plugins
+git_test_config "$repo" commit -q -m "chore: seed shared copy registry"
+git_test_config "$repo" update-ref refs/remotes/origin/main HEAD
+
+printf 'unrelated\n' >"$repo/notes.txt"
+list_out="$(cd "$repo" && bash "$SCRIPT" --base origin/main --list 2>&1)"
+if [[ "$list_out" != *"shared-copies-bump"* ]]; then
+  ok "--list skips shared-copies-bump for unrelated changes"
+else
+  fail "--list should not select shared-copies-bump for unrelated changes: $list_out"
+fi
+rm -f "$repo/notes.txt"
+
+printf '#!/usr/bin/env bash\necho v2\n' >"$repo/lib/shared.sh"
+list_out="$(cd "$repo" && bash "$SCRIPT" --base origin/main --list 2>&1)"
+if [[ "$list_out" == *"shared-copies-bump"* ]]; then
+  ok "--list selects shared-copies-bump when a canonical shared source changes"
+else
+  fail "--list should select shared-copies-bump for canonical change: $list_out"
+fi
+
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL  shared-copies-bump"* && "$out" == *"STALE VERSION: carrier missing bump: patch fragment"* ]]; then
+  ok "shared-copies-bump fails locally when carrier bump is missing"
+else
+  fail "shared-copies-bump failure unexpected (rc=$rc): $out"
+fi
+
+printf '#!/usr/bin/env bash\nexit 0\n' >"$repo/scripts/sync-shared-copies.sh"
+chmod +x "$repo/scripts/sync-shared-copies.sh"
+git_test_config "$repo" checkout -- lib/shared.sh
+printf '#!/usr/bin/env bash\necho v2\n' >"$repo/plugins/carrier/lib/shared.sh"
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"PASS  shared-copies-bump"* ]]; then
+  ok "shared-copies-bump selects registered copy changes and passes when carrier bumps exist"
+else
+  fail "shared-copies-bump copy pass unexpected (rc=$rc): $out"
+fi
+
+repo="$TMP/typos-layering"
+make_repo "$repo"
+mkdir -p "$TMP/std-typos"
+printf '# repo typos\n' >"$repo/_typos.toml"
+printf '# org typos\n' >"$TMP/std-typos/_typos.toml"
+git_test_config "$repo" add _typos.toml
+git_test_config "$repo" commit -q -m "chore: seed repo _typos.toml"
+git_test_config "$repo" update-ref refs/remotes/origin/main HEAD
+stub_typos="$TMP/stub-typos"
+make_stub_bin "$stub_typos"
+printf '#!/bin/sh\necho "TYPOS_ARGS=$*" >"%s/typos-args.txt"\nexit 0\n' "$TMP" >"$stub_typos/typos"
+chmod +x "$stub_typos/typos"
+printf 'hello\n' >"$repo/sample.txt"
+rc=0
+out="$(cd "$repo" && STANDARDS_DIR="$TMP/std-typos" PATH="$stub_typos:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+typos_args="$(cat "$TMP/typos-args.txt" 2>/dev/null || true)"
+if ((rc == 0)) && [[ "$typos_args" == *"--config $TMP/std-typos/_typos.toml"* ]]; then
+  ok "typos prefers STANDARDS_DIR/_typos.toml so org and repo configs layer like CI"
+else
+  fail "typos should prefer org _typos.toml when STANDARDS_DIR is set (rc=$rc args=$typos_args): $out"
+fi
+
 test_harness::report

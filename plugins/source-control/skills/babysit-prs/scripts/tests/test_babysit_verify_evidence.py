@@ -509,7 +509,7 @@ class FakeGitHub:
             if name not in self.records:
                 return missing()
             pathlib.Path(target, "verdict.json").write_text(
-                json.dumps(self.records[name])
+                json.dumps(self.records[name]), encoding="utf-8"
             )
             return ok("")
         path = next(a for a in args if a.startswith("repos/"))
@@ -3960,7 +3960,9 @@ class TheListingIsReadOncePerRun(unittest.TestCase):
         return passing(artifact(named(HEAD, "fail"), 2), runs={2: run(2)})
 
     def test_a_saved_listing_without_its_time_is_not_used_for_a_hold(self) -> None:
-        pathlib.Path(self.path).write_text(json.dumps(passing().artifacts))
+        pathlib.Path(self.path).write_text(
+            json.dumps(passing().artifacts), encoding="utf-8"
+        )
         fake = self.failed_since()
         self.assertEqual(self.hold(fake), "verify:fail")
         self.assertEqual(listings(fake), 1)
@@ -4108,7 +4110,7 @@ class TheListingIsReadOncePerRun(unittest.TestCase):
             json.dumps({"fetchedAt": recent}),
         ):
             with self.subTest(text):
-                pathlib.Path(self.path).write_text(text)
+                pathlib.Path(self.path).write_text(text, encoding="utf-8")
                 fake = passing()
                 reader, evidence = self.gate(fake)
                 self.assertIsNone(evidence.refusal)
@@ -4255,7 +4257,9 @@ class OneRunSharesItsFailRunReads(unittest.TestCase):
         fake.runs[2] = run(2, repository=fat, head_repository=dict(fat))
         self.assertIsNone(read(fake).refusal)
         path = pathlib.Path(os.environ["BABYSIT_RUN_CACHE"])
-        stored = json.loads(path.read_text())["run-record"][f"{REPO}|2"]["value"]
+        stored = json.loads(path.read_text(encoding="utf-8"))["run-record"][
+            f"{REPO}|2"
+        ]["value"]
         self.assertEqual(stored["repository"], {"full_name": REPO})
         self.assertEqual(stored["head_repository"], {"full_name": REPO})
         self.assertIsNone(read(fake).refusal)
@@ -5131,10 +5135,9 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
     def fake(self, *extra: dict[str, Any], base: list[Any] | None = None) -> FakeGitHub:
         """GitHub now: the base's artifacts (or `base`) and `extra`."""
         artifacts = [*(self.base if base is None else base), *extra]
-        fake = FakeGitHub(
+        return FakeGitHub(
             artifacts, {1: run(1), 2: run(2)}, {named(HEAD, "pass"): record()}
         )
-        return fake
 
     def judge(self, fake: FakeGitHub) -> tuple[ve.Reader, ve.Evidence]:
         def page(args: list[str], **kwargs: Any) -> Any:
@@ -7440,8 +7443,7 @@ class AnUnreadableRecordIsSharedForTheRun(unittest.TestCase):
     @staticmethod
     def foreign() -> FakeGitHub:
         """A pass at the head and PR 98's FAIL (run 3) whose record is gone."""
-        fake = passing(artifact(named(UNRELATED, "fail", 98), 3), runs={3: run(3)})
-        return fake
+        return passing(artifact(named(UNRELATED, "fail", 98), 3), runs={3: run(3)})
 
     def test_a_later_candidate_refuses_without_downloading_again(self) -> None:
         fake = self.foreign()
@@ -7595,7 +7597,7 @@ def head_ref_map(
         "repo": repo,
         "head_refs": {str(k): v for k, v in refs.items()},
     }
-    path.write_text(json.dumps(payload))
+    path.write_text(json.dumps(payload), encoding="utf-8")
     return str(path)
 
 

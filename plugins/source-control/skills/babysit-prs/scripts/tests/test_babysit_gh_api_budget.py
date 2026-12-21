@@ -13,6 +13,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -24,7 +25,7 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_gh as gh
-import babysit_gh_transport as gh_transport  # noqa: E402
+import babysit_gh_transport as gh_transport
 
 HEAD = (
     "HTTP/2.0 {status} OK\n"
@@ -52,7 +53,7 @@ class ApiBudgetTests(unittest.TestCase):
         gh.reset_rate_guard()
         self.addCleanup(gh.reset_rate_guard)
         self.dir = tempfile.mkdtemp()
-        self.addCleanup(lambda: subprocess.run(["rm", "-rf", self.dir], check=False))
+        self.addCleanup(shutil.rmtree, self.dir, True)
         self.calls: list[list[str]] = []
 
     def run_gh(

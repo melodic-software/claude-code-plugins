@@ -447,8 +447,15 @@ class CloseLifted(unittest.TestCase):
             with self.subTest(pin_hold=held):
                 seen: list[bool] = []
 
-                def lifted(record: Any, human: Any, green: Any, identity: Any) -> None:
-                    seen.append(green.holds_pins())
+                def lifted(
+                    record: Any,
+                    human: Any,
+                    green: Any,
+                    identity: Any,
+                    *,
+                    _seen: list[bool] = seen,
+                ) -> None:
+                    _seen.append(green.holds_pins())
 
                 with (
                     mock.patch.object(policy_config, "pin_holds", return_value=held),

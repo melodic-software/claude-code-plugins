@@ -7,17 +7,18 @@ from __future__ import annotations
 
 import re
 import shlex
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import List, Literal, Optional, Sequence, Tuple, Union
+from typing import List, Literal, Optional, Tuple, Union  # noqa: UP035  # Python 3.8 runtime type aliases
 
-WordPart = Tuple[str, Optional[str]]
-OpToken = Tuple[Literal["op"], str]
-WordToken = Tuple[Literal["word"], List[WordPart]]
-Token = Union[OpToken, WordToken]
-ShellWord = Tuple[str, bool, Optional[int]]
-InlineItem = Tuple[str, str]
-SegmentWord = Union[str, Tuple[WordPart, ...], None]
-CommandSegment = Tuple[Tuple[SegmentWord, ...], bool, bool]
+WordPart = Tuple[str, Optional[str]]  # noqa: UP006, UP045  # Python 3.8 runtime type alias
+OpToken = Tuple[Literal["op"], str]  # noqa: UP006  # Python 3.8 runtime type alias
+WordToken = Tuple[Literal["word"], List[WordPart]]  # noqa: UP006  # Python 3.8 runtime type alias
+Token = Union[OpToken, WordToken]  # noqa: UP007  # Python 3.8 runtime type alias
+ShellWord = Tuple[str, bool, Optional[int]]  # noqa: UP006, UP045  # Python 3.8 runtime type alias
+InlineItem = Tuple[str, str]  # noqa: UP006  # Python 3.8 runtime type alias
+SegmentWord = Union[str, Tuple[WordPart, ...], None]  # noqa: UP006, UP007  # Python 3.8 runtime type alias
+CommandSegment = Tuple[Tuple[SegmentWord, ...], bool, bool]  # noqa: UP006  # Python 3.8 runtime type alias
 
 BASH_READERS: dict[str, tuple[str, str, bool]] = {
     "cat": ("nbsvetAET", "", False),
@@ -36,10 +37,10 @@ UNQUOTED_EXPANSION = re.compile(r"[{*?\[$\\]")
 QUOTED_EXPANSION = re.compile(r"[$`]")
 
 SHELL_NAME = r"[A-Za-z_][A-Za-z0-9_]*"
-ASSIGNMENT = re.compile(r"(%s)=" % SHELL_NAME)
-EXPANSION = re.compile(r"\$(?:(%s)|\{(%s)\})" % (SHELL_NAME, SHELL_NAME))
-UNRECORDED_VALUE = re.compile(r"\A\Z|[\s$`*?\[{<>]|\A~|:~|\A%s\Z" % SHELL_NAME)
-BARE_NAME = re.compile(r"\A%s\Z" % SHELL_NAME)
+ASSIGNMENT = re.compile(rf"({SHELL_NAME})=")
+EXPANSION = re.compile(rf"\$(?:({SHELL_NAME})|\{{({SHELL_NAME})\}})")
+UNRECORDED_VALUE = re.compile(rf"\A\Z|[\s$`*?\[{{<>]|\A~|:~|\A{SHELL_NAME}\Z")
+BARE_NAME = re.compile(rf"\A{SHELL_NAME}\Z")
 NO_RESOLVE = ("`", "<<", "IFS")
 SHELL_SET = frozenset(
     {"_", "PWD", "OLDPWD", "RANDOM", "SRANDOM", "SECONDS", "LINENO", "REPLY"}
@@ -205,7 +206,7 @@ def _apply_assignment(
     name = match.group(1)
     raw = "".join(text for text, _ in parts)
     _drop_mentioned(state.names, raw[match.end() :])
-    expanded = expand([(parts[0][0][match.end() :], None)] + parts[1:], state.names)
+    expanded = expand([(parts[0][0][match.end() :], None), *parts[1:]], state.names)
     state.words.append((name + "=" + expanded, True, number))
     state.names.pop(name, None)
     if (

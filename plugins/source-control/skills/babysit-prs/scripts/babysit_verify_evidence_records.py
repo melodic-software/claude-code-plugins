@@ -232,8 +232,17 @@ class _ReaderRecordsMixin:
                 else:
                     with tempfile.TemporaryDirectory() as tmp:
                         proc = pm.gh_capture(
-                            ["run", "download", str(run_id), "-R", self.repo]
-                            + ["-n", name, "-D", tmp],
+                            [
+                                "run",
+                                "download",
+                                str(run_id),
+                                "-R",
+                                self.repo,
+                                "-n",
+                                name,
+                                "-D",
+                                tmp,
+                            ],
                             env_overrides=self._env(),
                         )
                         path = Path(tmp) / "verdict.json"
@@ -310,15 +319,16 @@ class _ReaderRecordsMixin:
         created = self._fresh_created(run_id)
         if created is None:
             raise _UnreadableError(f"run {run_id}'s creation time could not be read")
-        before: list[Any] = []
-        for checks in map(json_object, runs):
-            try:
-                if pm._time(checks.get("created_at")) < created:
-                    before.append(checks.get("id"))
-            except pm.PostMergeReadError as exc:
-                raise _UnreadableError(
-                    f"a checks run at {sha[:12]} has no readable creation time"
-                ) from exc
+        try:
+            before = [
+                checks.get("id")
+                for checks in map(json_object, runs)
+                if pm._time(checks.get("created_at")) < created
+            ]
+        except pm.PostMergeReadError as exc:
+            raise _UnreadableError(
+                f"a checks run at {sha[:12]} has no readable creation time"
+            ) from exc
         return bool(before) and all(self._draft_run(i) for i in before)
 
     def _draft_run(self, run_id: Any) -> bool:

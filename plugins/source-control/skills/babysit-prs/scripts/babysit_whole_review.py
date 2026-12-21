@@ -260,7 +260,7 @@ def limits(repo: str) -> str | None:
     if running >= MAX_RUNNING_JOBS:
         return f"running-jobs:{running}"
     try:
-        with path.open("x"):
+        with path.open("xb"):
             pass
     except FileExistsError:
         return "sweep-limit"
@@ -494,7 +494,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         print(json.dumps(result))
         return 0 if result["toggled"] else 1
-    drafts = json.loads(Path(args.drafts).read_text())
+    drafts = json.loads(Path(args.drafts).read_text(encoding="utf-8"))
     result = recover(args.repo, args.identity, drafts)
     print(json.dumps(result))
     return 1 if any(not r.get("ready", False) for r in result) else 0

@@ -31,7 +31,7 @@ SOURCE = pathlib.Path("docs/conventions/gather-block/block.md")
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
-class Fail(Exception):
+class SyncFailError(Exception):
     def __init__(self, code: int, *lines: str):
         super().__init__("\n".join(lines))
         self.code = code
@@ -40,14 +40,16 @@ class Fail(Exception):
 def render(text: str) -> str:
     body = text.strip()
     if not body:
-        raise Fail(2, f"{SOURCE} is empty")
+        raise SyncFailError(2, f"{SOURCE} is empty")
     return "\n".join([BEGIN, body, END])
 
 
 def splice(text: str, block: str) -> str:
     start, end = text.find(BEGIN), text.find(END)
     if text.count(BEGIN) != 1 or text.count(END) != 1 or start > end:
-        raise Fail(2, "expected one BEGIN and one END generated marker, BEGIN first")
+        raise SyncFailError(
+            2, "expected one BEGIN and one END generated marker, BEGIN first"
+        )
     return text[:start] + block + text[end + len(END) :]
 
 
@@ -64,7 +66,7 @@ def main() -> int:
     except OSError as exc:
         print(f"cannot read {SOURCE}: {exc}", file=sys.stderr)
         return 2
-    except Fail as exc:
+    except SyncFailError as exc:
         print(exc, file=sys.stderr)
         return exc.code
 
@@ -85,7 +87,7 @@ def main() -> int:
         consumers += 1
         try:
             updated = splice(current, block)
-        except Fail as exc:
+        except SyncFailError as exc:
             print(f"{rel}: {exc}", file=sys.stderr)
             return exc.code
         if updated != current:

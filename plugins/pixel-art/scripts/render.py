@@ -26,12 +26,12 @@ Outputs in --out:
 import argparse
 import json
 import pathlib
-from dataclasses import dataclass
-from typing import Any
 import re
 import struct
 import sys
 import zlib
+from dataclasses import dataclass
+from typing import Any
 
 import palette as palette_mod
 

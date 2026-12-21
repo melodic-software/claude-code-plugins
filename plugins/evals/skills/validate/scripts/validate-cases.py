@@ -1759,7 +1759,9 @@ def run_node_probe(jobs, engine="node"):
         return None, str(error) or type(error).__name__
     if not isinstance(results, list) or len(results) != len(jobs):
         return None, "unexpected output"
-    if not all(_probe_result_ok(job, result) for job, result in zip(jobs, results)):
+    if not all(
+        _probe_result_ok(job, result) for job, result in zip(jobs, results, strict=True)
+    ):
         return None, "unexpected output"
     return results, None
 
@@ -1871,7 +1873,7 @@ def js_passed(job, seen):
 
 
 def judge_js_jobs(jobs, results, findings):
-    for job, result in zip(jobs, results):
+    for job, result in zip(jobs, results, strict=True):
         case, name = job["case"], job["name"]
         if "error" in result:
             findings.append(
@@ -1884,7 +1886,9 @@ def judge_js_jobs(jobs, results, findings):
                 )
             )
             continue
-        for (key, number, item, _), seen in zip(job["entries"], result["answers"]):
+        for (key, number, item, _), seen in zip(
+            job["entries"], result["answers"], strict=True
+        ):
             if js_passed(job, seen) == (key == "pass"):
                 continue
             findings.append(
@@ -2000,7 +2004,7 @@ def js_regex(pattern, flags=""):
     try:
         return re.compile(source, compiled_flags)
     except re.error as error:
-        raise Unmirrored("pattern does not compile offline (%s)" % error)
+        raise Unmirrored("pattern does not compile offline (%s)" % error) from error
 
 
 def grade_regex(options, text):

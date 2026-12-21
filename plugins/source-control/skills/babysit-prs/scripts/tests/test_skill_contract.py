@@ -23,7 +23,7 @@ def _sections(text: str) -> dict[str, str]:
     heading: str | None = None
     body: list[str] = []
     for line in text.replace("\r\n", "\n").split("\n"):
-        if line.startswith("### ") or line.startswith("## "):
+        if line.startswith(("### ", "## ")):
             if heading is not None:
                 sections[heading] = "\n".join(body)
             heading = line.removeprefix("### ") if line.startswith("### ") else None

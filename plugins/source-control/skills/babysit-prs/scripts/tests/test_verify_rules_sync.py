@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import shutil
 import subprocess
 import sys
 import unittest
@@ -24,6 +25,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_postmerge as postmerge
 import babysit_verify_evidence as ve
 import test_babysit_verify_evidence as gate
+
 from tests.node_gate import needs_node
 
 RUNS = {
@@ -53,9 +55,9 @@ def queue_allows(records: list[list[dict[str, Any]]]) -> list[bool]:
         " const { records, repo } = JSON.parse(process.argv[1]);"
         " console.log(JSON.stringify(records.map((r) => verdictHold(r, repo) === null)));"
     )
-    proc = subprocess.run(
+    proc = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
         [
-            "node",
+            shutil.which("node") or "node",
             "--input-type=module",
             "-e",
             script,

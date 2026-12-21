@@ -424,12 +424,10 @@ class DeterministicTest(ConverterTestCase):
 
     def test_a_skill_that_must_not_fire_is_a_max_zero_skill_tool_used(self):
         (self.plugin / "skills" / "beta").mkdir(parents=True)
-        for number, wording in enumerate(
-            (
-                "Does not invoke /sample:beta",
-                "No Skill call reaches sample:beta",
-                "The beta skill is NOT invoked",
-            )
+        for wording in (
+            "Does not invoke /sample:beta",
+            "No Skill call reaches sample:beta",
+            "The beta skill is NOT invoked",
         ):
             with self.subTest(wording=wording):
                 shutil.rmtree(self.plugin / "evals", ignore_errors=True)

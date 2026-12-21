@@ -290,7 +290,7 @@ class TestFailClosed(unittest.TestCase):
 
     def test_no_npm_is_broken_with_the_command(self) -> None:
         with mock.patch.object(pr.shutil, "which", return_value=None):
-            with self.assertRaises(pr.ReaderBroken) as ctx:
+            with self.assertRaises(pr.ReaderBrokenError) as ctx:
                 pr.ensure_installed(self.target)
         self.assertIn("npm is not on PATH", ctx.exception.reason)
         self.assertEqual(ctx.exception.command, pr.install_command(self.target))
@@ -302,7 +302,7 @@ class TestFailClosed(unittest.TestCase):
         npm.write_text("#!/bin/sh\necho 'network unreachable' >&2\nexit 7\n")
         npm.chmod(npm.stat().st_mode | stat.S_IEXEC)
         with mock.patch.object(pr.shutil, "which", return_value=str(npm)):
-            with self.assertRaises(pr.ReaderBroken) as ctx:
+            with self.assertRaises(pr.ReaderBrokenError) as ctx:
                 pr.ensure_installed(self.target)
         self.assertIn(
             "npm ci failed (exit 7): network unreachable", ctx.exception.reason
@@ -320,7 +320,7 @@ class TestFailClosed(unittest.TestCase):
 
     def test_no_node_is_broken_with_the_command(self) -> None:
         with mock.patch.object(pr.shutil, "which", return_value=None):
-            with self.assertRaises(pr.ReaderBroken) as ctx:
+            with self.assertRaises(pr.ReaderBrokenError) as ctx:
                 pr.ParserReader(self.target)
         self.assertIn("node is not on PATH: install Node.js", ctx.exception.reason)
         self.assertIsNone(ctx.exception.command)
@@ -336,7 +336,7 @@ class TestFailClosed(unittest.TestCase):
         os.utime(stale, (old, old))
         os.utime(other, (old, old))
         with mock.patch.object(pr.shutil, "which", return_value=None):
-            with self.assertRaises(pr.ReaderBroken):
+            with self.assertRaises(pr.ReaderBrokenError):
                 pr.ensure_installed(self.target)
         self.assertFalse(stale.exists())
         self.assertTrue(fresh.exists())
@@ -402,7 +402,7 @@ class TestFailClosed(unittest.TestCase):
         self.target.mkdir(parents=True)
         reader = pr.ParserReader(self.target)
         self.addCleanup(reader.close)
-        with self.assertRaises(pr.ReaderBroken) as ctx:
+        with self.assertRaises(pr.ReaderBrokenError) as ctx:
             reader.ping()
         self.assertIn("the parser helper exited", ctx.exception.reason)
         self.assertIn("acorn", ctx.exception.reason)
@@ -438,7 +438,7 @@ class TestLiveHelper(unittest.TestCase):
     def test_an_unknown_op_is_broken(self) -> None:
         target = _require_live(self)
         with pr.ParserReader(target) as reader:
-            with self.assertRaises(pr.ReaderBroken) as ctx:
+            with self.assertRaises(pr.ReaderBrokenError) as ctx:
                 reader.request("no_such_op")
         self.assertIn("unknown op", ctx.exception.reason)
 
@@ -1391,7 +1391,7 @@ class TestInventoryReaderFlag(unittest.TestCase):
         self.assertEqual(stub.parsed, 1)
 
     def test_a_broken_parser_reader_fails_closed_with_the_command(self) -> None:
-        broken = pr.ReaderBroken(
+        broken = pr.ReaderBrokenError(
             "npm ci failed (exit 1): offline", "npm ci --prefix /t"
         )
         with mock.patch.object(pr, "open_reader", side_effect=broken):

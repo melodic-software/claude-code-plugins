@@ -2786,17 +2786,17 @@ class TestDecisionEventsNameTheirContentRev(OpsCase):
         self.assertEqual(self.events()[-1]["contentRev"], 3)
 
     def test_2_every_decision_kind_carries_it_and_a_stale_one_is_refused(self):
-        rev = 0
-        for kind, extra in (
-            ("own", {"text": "mine"}),
-            ("alt", {"alt": "a"}),
-            ("defer", {}),
-            ("hedged", {"text": "if"}),
-            ("reopen", {}),
+        for rev, (kind, extra) in enumerate(
+            (
+                ("own", {"text": "mine"}),
+                ("alt", {"alt": "a"}),
+                ("defer", {}),
+                ("hedged", {"text": "if"}),
+                ("reopen", {}),
+            )
         ):
             self.decide("B", kind, contentRev=rev, **extra)
-            rev += 1
-            self.assertEqual(self.events()[-1]["contentRev"], rev - 1, kind)
+            self.assertEqual(self.events()[-1]["contentRev"], rev, kind)
         n = len(self.events())
         code, data = self.post({"id": "B", "kind": "accept", "contentRev": 0})
         self.assertEqual((code, data["error"]), (409, "changed"))
@@ -4290,13 +4290,15 @@ class TestSettleBurstCap(unittest.TestCase):
 
     def settle_with(self, seqs_seen, deadline=float("inf")):
         feed = iter(seqs_seen)
-        with unittest.mock.patch.object(
-            self.server, "load_json", side_effect=lambda *_: {"seq": next(feed)}
+        with (
+            unittest.mock.patch.object(
+                self.server, "load_json", side_effect=lambda *_: {"seq": next(feed)}
+            ),
+            self.hub.cond,
         ):
-            with self.hub.cond:
-                start = time.monotonic()
-                r = self.hub.settle({"seq": 0}, deadline)
-                return r, time.monotonic() - start
+            start = time.monotonic()
+            r = self.hub.settle({"seq": 0}, deadline)
+            return r, time.monotonic() - start
 
     def test_a_quiet_log_returns_after_one_quiet_window(self):
         r, took = self.settle_with([0] * 5)

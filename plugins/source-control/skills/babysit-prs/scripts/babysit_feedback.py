@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import dataclass
 from typing import Any
 
 from babysit_classify import (
@@ -55,9 +56,9 @@ __all__ = [
     "body_text",
     "collect_feedback",
     "fetch_current_human_stop",
-    "human_stop_blocks_automation",
     "has_blocking_severity",
     "has_blocking_text",
+    "human_stop_blocks_automation",
     "human_stop_from_feedback",
     "human_stop_state",
     "is_bot",
@@ -135,21 +136,80 @@ def latest_reviews_by_author(
     return [entry[1] for entry in latest.values()] + anonymous
 
 
+@dataclass(frozen=True)
+class _BotFeedbackContext:
+    current_head: str
+    dispositions: dict[str, Any]
+    approval_downgrade_logins: frozenset[str]
+    skip_downgrade_logins: frozenset[str]
+
+
+def _human_feedback_bucket(state: str, prefix: str, text: str) -> str:
+    if state in {"APPROVED", "DISMISSED"}:
+        return "ignored"
+    if (
+        prefix == "inlineReview"
+        or state == "CHANGES_REQUESTED"
+        or has_blocking_text(text)
+    ):
+        return "human_blocking"
+    return "human"
+
+
+def _bot_feedback_bucket(
+    item: dict[str, Any],
+    record: dict[str, str],
+    text: str,
+    ctx: _BotFeedbackContext,
+) -> str:
+    state = record["state"]
+    if state == "CHANGES_REQUESTED":
+        return "blocking"
+    if state in {"APPROVED", "DISMISSED"}:
+        return "ignored"
+    if has_blocking_text(text) or has_blocking_severity(text):
+        disposition = json_object(ctx.dispositions.get(record["id"]))
+        disposition_applies = (
+            bool(ctx.current_head) and disposition.get("head_sha") == ctx.current_head
+        )
+        if disposition_applies:
+            record["disposed_reason"] = str(disposition.get("reason") or "")
+            return "material"
+        if approval_downgrade(text):
+            record["downgrade"] = "approval_verdict"
+            if normalized_bot_login(item) in ctx.approval_downgrade_logins:
+                return "material"
+            return "ignored"
+        if normalized_bot_login(item) in ctx.skip_downgrade_logins and skip_downgrade(
+            text
+        ):
+            record["downgrade"] = "review_skip"
+            return "material"
+        return "blocking"
+    if BOT_ERROR_RE.search(text):
+        return "material"
+    return "ignored"
+
+
 def collect_feedback(
     pr: dict[str, Any],
     inline_comments: list[dict[str, Any]] | None = None,
     dispositions: dict[str, Any] | None = None,
     config: FeedbackConfig = DEFAULT_FEEDBACK_CONFIG,
 ) -> dict[str, list[dict[str, str]]]:
-    approval_downgrade_logins = normalize_login_set(config.approval_downgrade_logins)
-    skip_downgrade_logins = normalize_login_set(config.skip_downgrade_logins)
-    dispositions = dispositions or {}
-    current_head = str(pr.get("headRefOid") or "")
-    blocking: list[dict[str, str]] = []
-    material: list[dict[str, str]] = []
-    human_blocking: list[dict[str, str]] = []
-    human: list[dict[str, str]] = []
-    ignored: list[dict[str, str]] = []
+    bot_ctx = _BotFeedbackContext(
+        current_head=str(pr.get("headRefOid") or ""),
+        dispositions=dispositions or {},
+        approval_downgrade_logins=normalize_login_set(config.approval_downgrade_logins),
+        skip_downgrade_logins=normalize_login_set(config.skip_downgrade_logins),
+    )
+    buckets: dict[str, list[dict[str, str]]] = {
+        "blocking": [],
+        "material": [],
+        "human_blocking": [],
+        "human": [],
+        "ignored": [],
+    }
 
     sources: list[tuple[str, dict[str, Any]]] = [
         ("comment", comment)
@@ -187,54 +247,13 @@ def collect_feedback(
             "state": state,
             "preview": preview,
         }
-        if kind != "bot":
-            if state in {"APPROVED", "DISMISSED"}:
-                ignored.append(record)
-            elif (
-                prefix == "inlineReview"
-                or state == "CHANGES_REQUESTED"
-                or has_blocking_text(text)
-            ):
-                human_blocking.append(record)
-            else:
-                human.append(record)
-            continue
-        if state == "CHANGES_REQUESTED":
-            blocking.append(record)
-        elif state in {"APPROVED", "DISMISSED"}:
-            ignored.append(record)
-        elif has_blocking_text(text) or has_blocking_severity(text):
-            disposition = json_object(dispositions.get(fid))
-            disposition_applies = (
-                bool(current_head) and disposition.get("head_sha") == current_head
-            )
-            if disposition_applies:
-                record["disposed_reason"] = str(disposition.get("reason") or "")
-                material.append(record)
-            elif approval_downgrade(text):
-                record["downgrade"] = "approval_verdict"
-                if normalized_bot_login(item) in approval_downgrade_logins:
-                    material.append(record)
-                else:
-                    ignored.append(record)
-            elif normalized_bot_login(item) in skip_downgrade_logins and skip_downgrade(
-                text
-            ):
-                record["downgrade"] = "review_skip"
-                material.append(record)
-            else:
-                blocking.append(record)
-        elif BOT_ERROR_RE.search(text):
-            material.append(record)
-        else:
-            ignored.append(record)
-    return {
-        "blocking": blocking,
-        "material": material,
-        "human_blocking": human_blocking,
-        "human": human,
-        "ignored": ignored,
-    }
+        bucket = (
+            _human_feedback_bucket(state, prefix, text)
+            if kind != "bot"
+            else _bot_feedback_bucket(item, record, text, bot_ctx)
+        )
+        buckets[bucket].append(record)
+    return buckets
 
 
 def human_stop_from_feedback(

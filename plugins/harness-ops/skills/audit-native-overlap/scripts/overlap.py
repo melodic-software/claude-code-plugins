@@ -2086,7 +2086,9 @@ def cmd_dismiss(args: argparse.Namespace) -> int:
         "component": component,
         "reason": reason,
         "as_of": as_of,
-        "date": (args.date or datetime.date.today().isoformat()).strip(),
+        "date": (
+            args.date or datetime.datetime.now().astimezone().date().isoformat()
+        ).strip(),
         "fingerprint": {
             "native": fingerprint(
                 discover.scored_text(registrations_of(seen["entry"]))

@@ -669,7 +669,9 @@ def _fill_3(
             tag = f"- [h{item['hop']}] "
             ref = f"[h{item['hop']}]#%d" % _ordinal(
                 trail_lines,
-                lambda line: line[len(tag) :] if line.startswith(tag) else None,
+                lambda line, tag=tag: (
+                    line[len(tag) :] if line.startswith(tag) else None
+                ),
                 item["text"],
                 item["id"],
             )

@@ -35,7 +35,6 @@ class Backend:
     online: bool = True
     paid: bool = False
     timed: bool = False
-    per_paragraph: bool = False
     retry_delays_s: tuple[int, ...] = RETRY_DELAYS_S
     model: str | None = None
 

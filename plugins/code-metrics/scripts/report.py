@@ -54,8 +54,8 @@ from __future__ import annotations
 import argparse
 import datetime as _dt
 import json
-import os
 import sys
+from pathlib import Path
 from typing import Any, NamedTuple
 
 from pathglob import root_relative
@@ -70,7 +70,7 @@ NO_ARTIFACT = "no coverage artifact found"
 
 
 def _read_json(path: str) -> Any:
-    with open(path, encoding="utf-8") as handle:
+    with Path(path).open(encoding="utf-8") as handle:
         return json.load(handle)
 
 
@@ -78,7 +78,7 @@ def _read_jsonl(path: str | None) -> list[dict[str, Any]]:
     if not path:
         return []
     rows: list[dict[str, Any]] = []
-    with open(path, encoding="utf-8") as handle:
+    with Path(path).open(encoding="utf-8") as handle:
         for line_number, line in enumerate(handle, 1):
             line = line.strip()
             if not line:
@@ -86,7 +86,7 @@ def _read_jsonl(path: str | None) -> list[dict[str, Any]]:
             try:
                 rows.append(json.loads(line))
             except json.JSONDecodeError as exc:
-                raise SystemExit(f"{path}:{line_number}: not JSON: {exc}")
+                raise SystemExit(f"{path}:{line_number}: not JSON: {exc}") from exc
     return rows
 
 
@@ -143,6 +143,26 @@ def _tally(buckets: dict[str, dict[str, int]], key: str, lines: int) -> None:
     bucket["duplicated_lines"] += lines
 
 
+def _record_clone_group(
+    row: dict[str, Any],
+    root: str,
+    files: set[str],
+    by_language: dict[str, dict[str, int]],
+    by_directory: dict[str, dict[str, int]],
+) -> int:
+    instances = row["instances"]
+    lines = (row.get("values") or {}).get("lines")
+    counted = int(lines) if _is_number(lines) else 0
+    for instance in instances:
+        if instance.get("file"):
+            files.add(instance["file"])
+    _tally(by_language, str(row.get("language") or "*"), counted)
+    first = root_relative(str(instances[0].get("file") or ""), root)
+    for directory in _ancestors(first):
+        _tally(by_directory, directory, counted)
+    return counted
+
+
 def summarize(measures: list[dict[str, Any]], root: str = "") -> dict[str, Any]:
     """The `summary` block, derived from `measures[]` alone so a skill that
     drops rows after assembly (a duplication registry exclusion) can recompute
@@ -179,19 +199,11 @@ def summarize(measures: list[dict[str, Any]], root: str = "") -> dict[str, Any]:
                 starts.add(start)
         for measure in row.get("over_reference", []):
             over_counts[measure] = over_counts.get(measure, 0) + 1
-        instances = row.get("instances")
-        if instances:
+        if row.get("instances"):
             clone_groups += 1
-            lines = (row.get("values") or {}).get("lines")
-            counted = int(lines) if _is_number(lines) else 0
-            duplicated_lines += counted
-            for instance in instances:
-                if instance.get("file"):
-                    files.add(instance["file"])
-            _tally(by_language, str(row.get("language") or "*"), counted)
-            first = root_relative(str(instances[0].get("file") or ""), root)
-            for directory in _ancestors(first):
-                _tally(by_directory, directory, counted)
+            duplicated_lines += _record_clone_group(
+                row, root, files, by_language, by_directory
+            )
     summary: dict[str, Any] = {
         "files": len(files),
         "functions": sum(max(1, len(starts)) for starts in functions.values()),
@@ -258,6 +270,48 @@ def _missing_note(paths: list[str]) -> str:
     return f"; missing: {shown}"
 
 
+def _anchor_path(path: Any, root_text: str) -> Any:
+    return root_relative(path, root_text) if isinstance(path, str) and path else path
+
+
+def _rebase_instances(rows: Any, root_text: str) -> None:
+    for instance in rows or []:
+        if isinstance(instance, dict):
+            instance["file"] = _anchor_path(instance.get("file"), root_text)
+
+
+def _anchor_measures_and_excluded(doc: dict[str, Any], root_text: str) -> None:
+    for row in doc.get("measures") or []:
+        if "file" in row:
+            row["file"] = _anchor_path(row["file"], root_text)
+        _rebase_instances(row.get("instances"), root_text)
+        replicas = row.get("replicas")
+        if isinstance(replicas, dict):
+            replicas["files"] = [
+                _anchor_path(item, root_text) for item in replicas.get("files") or []
+            ]
+    for group in doc.get("excluded") or []:
+        _rebase_instances(group.get("instances"), root_text)
+
+
+def _anchor_run_rows(doc: dict[str, Any], root_text: str) -> None:
+    notes: list[tuple[str, str]] = []
+    for row in doc.get("run") or []:
+        missing = row.get("missing")
+        if isinstance(missing, list):
+            anchored = sorted(_anchor_path(item, root_text) for item in missing)
+            notes.append((_missing_note(missing), _missing_note(anchored)))
+            row["missing"] = anchored
+    for row in doc.get("run") or []:
+        reason = row.get("reason")
+        if isinstance(reason, str):
+            for old, new in notes:
+                if old and reason.endswith(old):
+                    reason = reason[: -len(old)] + new
+                    break
+            row["reason"] = reason
+
+
 def anchor_document(doc: dict[str, Any], root: str, kind: str) -> dict[str, Any]:
     """Make measured paths relative to `root` and record that root.
 
@@ -280,42 +334,10 @@ def anchor_document(doc: dict[str, Any], root: str, kind: str) -> dict[str, Any]
     if not root_text or root_text.endswith(":"):
         root_text += "/"
 
-    def one(path: Any) -> Any:
-        return (
-            root_relative(path, root_text) if isinstance(path, str) and path else path
-        )
-
-    def rebase_instances(rows: Any) -> None:
-        for instance in rows or []:
-            if isinstance(instance, dict):
-                instance["file"] = one(instance.get("file"))
-
-    for row in doc.get("measures") or []:
-        if "file" in row:
-            row["file"] = one(row["file"])
-        rebase_instances(row.get("instances"))
-        replicas = row.get("replicas")
-        if isinstance(replicas, dict):
-            replicas["files"] = [one(item) for item in replicas.get("files") or []]
-    for group in doc.get("excluded") or []:
-        rebase_instances(group.get("instances"))
-    notes: list[tuple[str, str]] = []
-    for row in doc.get("run") or []:
-        missing = row.get("missing")
-        if isinstance(missing, list):
-            anchored = sorted(one(item) for item in missing)
-            notes.append((_missing_note(missing), _missing_note(anchored)))
-            row["missing"] = anchored
-    for row in doc.get("run") or []:
-        reason = row.get("reason")
-        if isinstance(reason, str):
-            for old, new in notes:
-                if old and reason.endswith(old):
-                    reason = reason[: -len(old)] + new
-                    break
-            row["reason"] = reason
+    _anchor_measures_and_excluded(doc, root_text)
+    _anchor_run_rows(doc, root_text)
     doc["root"] = {"kind": kind, "path": root_text}
-    doc["scan_root"] = root_relative(os.getcwd(), root_text)
+    doc["scan_root"] = root_relative(str(Path.cwd()), root_text)
     previous = doc.get("summary") or {}
     measures = doc.get("measures") or []
     summary = _summary(measures, doc.get("excluded") or [])
@@ -406,10 +428,7 @@ def _coverage_rank(row: dict[str, Any]) -> tuple:
         return (0, 0, False, 0)
     crap = values.get("crap")
     coverage = values.get("coverage_pct")
-    if row.get("function"):
-        group = 0 if _is_number(crap) else 1
-    else:
-        group = 2
+    group = (0 if _is_number(crap) else 1) if row.get("function") else 2
     return (
         group,
         -crap if _is_number(crap) else 0,
@@ -554,14 +573,11 @@ def _over_distance(row: dict[str, Any], references: dict[str, Any]) -> float:
     return worst
 
 
-def render(
-    doc: dict[str, Any], document_path: str | None = None, rollup_depth: int = 2
-) -> str:
+def _render_header_and_coverage(doc: dict[str, Any], duplication: bool) -> list[str]:
     lines: list[str] = []
     status = doc.get("status", "empty")
     headline = "Measured nothing" if status == "empty" else f"Status: {status}"
     scope = doc.get("scope", {})
-    duplication = _is_duplication(doc)
     lines.append(f"# code-metrics: {doc.get('skill', '?')}")
     lines.append("")
     detector_rows = [
@@ -605,143 +621,227 @@ def render(
         lines.append(
             f"Paths are relative to the {root_info.get('kind')} root `{root_info['path']}`."
         )
-    lines.append("")
-    lines.append("## Coverage of this run")
-    lines.append("")
-    lines.append("| Language | Measure | Collector | Status | Reason |")
-    lines.append("|---|---|---|---|---|")
     lines.extend(
-        f"| {row.get('language', '*')} | {row.get('measure', '*')} | "
-        f"{row.get('collector') or ''} | {row.get('status')} | {row.get('reason') or ''} |"
-        for row in doc.get("run", [])
+        [
+            "",
+            "## Coverage of this run",
+            "",
+            "| Language | Measure | Collector | Status | Reason |",
+            "|---|---|---|---|---|",
+            *(
+                f"| {row.get('language', '*')} | {row.get('measure', '*')} | "
+                f"{row.get('collector') or ''} | {row.get('status')} | {row.get('reason') or ''} |"
+                for row in doc.get("run", [])
+            ),
+        ]
     )
     thresholds_ = doc.get("thresholds", [])
     if thresholds_:
-        lines.append("")
-        lines.append("## References")
-        lines.append("")
-        lines.append("| Measure | Reference | Provenance | Layer |")
-        lines.append("|---|---|---|---|")
         lines.extend(
-            f"| {entry['measure']} | {_fmt(entry.get('reference'))} | "
-            f"{entry.get('provenance', '')} | {entry.get('layer', '')} |"
-            for entry in thresholds_
-        )
-        lines.append("")
-        lines.append(
-            "A reference is a value to count against, never a bar: no finding, severity, or exit "
-            "code follows from it."
-        )
-    measures = join_rows(doc.get("measures", []))
-    references = {entry.get("measure"): entry.get("reference") for entry in thresholds_}
-    halstead_zero = False
-    if measures:
-        keys: list[str] = []
-        for row in measures:
-            for key in row.get("values", {}):
-                if key not in keys:
-                    keys.append(key)
-        lines.append("")
-        lines.append("## Measures")
-        lines.append("")
-        header = (
-            "| File | Function | Language | Labels | "
-            + " | ".join(keys)
-            + " | Over reference |"
-        )
-        lines.append(header)
-        lines.append("|" + "---|" * (5 + len(keys)))
-        primary = _primary_threshold(thresholds_, keys)
-        if duplication:
-            ordered = sorted(measures, key=_clone_sort_key)
-        else:
-            ordered = sorted(
-                measures,
-                key=lambda r: (
-                    0 if "language-total" in (r.get("labels") or []) else 1,
-                    -len(r.get("over_reference", [])),
-                    -_over_distance(r, references),
-                    _coverage_rank(r),
-                    _primary_rank(primary, r),
-                    r.get("file") or "",
-                    r.get("start_line") or 0,
+            [
+                "",
+                "## References",
+                "",
+                "| Measure | Reference | Provenance | Layer |",
+                "|---|---|---|---|",
+                *(
+                    f"| {entry['measure']} | {_fmt(entry.get('reference'))} | "
+                    f"{entry.get('provenance', '')} | {entry.get('layer', '')} |"
+                    for entry in thresholds_
                 ),
+                "",
+                "A reference is a value to count against, never a bar: no finding, severity, or exit "
+                "code follows from it.",
+            ]
+        )
+    return lines
+
+
+def _format_measure_where(row: dict[str, Any]) -> str:
+    where = row.get("file") or ""
+    if row.get("instances"):
+        where = ", ".join(
+            f"{i.get('file', '')}:{i.get('start_line', '?')}-{i.get('end_line', '?')}"
+            for i in row["instances"]
+        )
+    replicas = row.get("replicas") or {}
+    if _is_number(replicas.get("count")) and replicas["count"] > 1:
+        where += f" (+{int(replicas['count']) - 1} replicas)"
+    return where
+
+
+def _render_measures_section(
+    doc: dict[str, Any],
+    measures: list[dict[str, Any]],
+    duplication: bool,
+    document_path: str | None,
+) -> list[str]:
+    if not measures:
+        return []
+    thresholds_ = doc.get("thresholds", [])
+    references = {entry.get("measure"): entry.get("reference") for entry in thresholds_}
+    keys = list(dict.fromkeys(k for row in measures for k in row.get("values", {})))
+    lines = [
+        "",
+        "## Measures",
+        "",
+        "| File | Function | Language | Labels | "
+        + " | ".join(keys)
+        + " | Over reference |",
+        "|" + "---|" * (5 + len(keys)),
+    ]
+    primary = _primary_threshold(thresholds_, keys)
+    ordered = (
+        sorted(measures, key=_clone_sort_key)
+        if duplication
+        else sorted(
+            measures,
+            key=lambda r: (
+                0 if "language-total" in (r.get("labels") or []) else 1,
+                -len(r.get("over_reference", [])),
+                -_over_distance(r, references),
+                _coverage_rank(r),
+                _primary_rank(primary, r),
+                r.get("file") or "",
+                r.get("start_line") or 0,
+            ),
+        )
+    )
+    halstead_zero = False
+    for shown, row in enumerate(ordered):
+        if shown >= MAX_RENDERED_ROWS:
+            remaining = len(measures) - shown
+            where_full = (
+                f"{remaining} more rows in the JSON document at {document_path}"
+                if document_path
+                else f"{remaining} more rows; re-run with --json for the full document"
             )
-        for shown, row in enumerate(ordered):
-            if shown >= MAX_RENDERED_ROWS:
-                remaining = len(measures) - shown
-                where_full = (
-                    f"{remaining} more rows in the JSON document at {document_path}"
-                    if document_path
-                    else f"{remaining} more rows; re-run with --json for the full document"
+            if primary:
+                where_full += (
+                    f"; the {MAX_RENDERED_ROWS} shown are those over a reference "
+                    f"first, then the top by {primary['value_key']}"
                 )
-                if primary:
-                    where_full += (
-                        f"; the {MAX_RENDERED_ROWS} shown are those over a reference "
-                        f"first, then the top by {primary['value_key']}"
-                    )
-                lines.append(
-                    f"| ... | | | | {' | '.join('' for _ in keys)} | {where_full} |"
-                )
-                break
-            values = row.get("values", {})
-            where = row.get("file") or ""
-            if row.get("instances"):
-                where = ", ".join(
-                    f"{i.get('file', '')}:{i.get('start_line', '?')}-{i.get('end_line', '?')}"
-                    for i in row["instances"]
-                )
-            replicas = row.get("replicas") or {}
-            if _is_number(replicas.get("count")) and replicas["count"] > 1:
-                where += f" (+{int(replicas['count']) - 1} replicas)"
-            for key in keys:
-                if key.startswith("halstead") and values.get(key) == 0:
-                    halstead_zero = True
             lines.append(
-                f"| {where} | {row.get('function') or ''} | {row.get('language', '')} | "
-                f"{', '.join(row.get('labels') or [])} | "
-                + " | ".join(_fmt(values.get(k)) for k in keys)
-                + f" | {', '.join(row.get('over_reference', []))} |"
+                f"| ... | | | | {' | '.join('' for _ in keys)} | {where_full} |"
             )
-        if halstead_zero:
-            lines.append("")
-            lines.append(
+            break
+        values = row.get("values", {})
+        if any(k.startswith("halstead") and values.get(k) == 0 for k in keys):
+            halstead_zero = True
+        lines.append(
+            f"| {_format_measure_where(row)} | {row.get('function') or ''} | {row.get('language', '')} | "
+            f"{', '.join(row.get('labels') or [])} | "
+            + " | ".join(_fmt(values.get(k)) for k in keys)
+            + f" | {', '.join(row.get('over_reference', []))} |"
+        )
+    if halstead_zero:
+        lines.extend(
+            [
+                "",
                 "A Halstead value of 0 is a measurement, not a missing one: the collector "
-                "found no operators or operands in that function."
-            )
+                "found no operators or operands in that function.",
+            ]
+        )
+    return lines
+
+
+def _render_rollup_section(doc: dict[str, Any], rollup_depth: int) -> list[str]:
     summary = doc.get("summary", {})
     by_language = summary.get("by_language") or {}
     by_directory = summary.get("by_directory") or {}
-    if duplication and (by_language or by_directory):
-        lines.append("")
-        lines.append("## Rollup")
-        lines.append("")
-        lines.append("| Language | Clone groups | Duplicated lines |")
-        lines.append("|---|---|---|")
-        for language, bucket in sorted(by_language.items()):
-            lines.append(
-                f"| {language} | {bucket.get('groups', 0)} | {bucket.get('duplicated_lines', 0)} |"
+    if not (by_language or by_directory):
+        return []
+    return [
+        "",
+        "## Rollup",
+        "",
+        "| Language | Clone groups | Duplicated lines |",
+        "|---|---|---|",
+        *(
+            f"| {language} | {bucket.get('groups', 0)} | {bucket.get('duplicated_lines', 0)} |"
+            for language, bucket in sorted(by_language.items())
+        ),
+        "",
+        f"| Directory (to depth {rollup_depth}) | Clone groups | Duplicated lines |",
+        "|---|---|---|",
+        *(
+            f"| {directory} | {bucket.get('groups', 0)} | {bucket.get('duplicated_lines', 0)} |"
+            for directory, bucket in sorted(by_directory.items())
+            if _depth(directory) <= rollup_depth
+        ),
+        "",
+        "A group is attributed to every directory above its first instance, so a parent "
+        "includes its children and the directory rows cannot be summed; `.` restates the "
+        "totals. The JSON carries every directory.",
+    ]
+
+
+def _render_summary_notes(
+    doc: dict[str, Any],
+    measures: list[dict[str, Any]],
+    duplication: bool,
+    document_path: str | None,
+) -> list[str]:
+    lines: list[str] = []
+    scope = doc.get("scope", {})
+    replicated_rows = [r for r in measures if (r.get("replicas") or {}).get("count")]
+    if replicated_rows:
+        standing_for = sum(int(r["replicas"]["count"]) for r in replicated_rows)
+        lines.append(
+            f"Replicated files collapsed by a sanctioned-replication registry: "
+            f"{len(replicated_rows)} row(s) standing for {standing_for} files."
+        )
+    exclusions = scope.get("exclusions") or []
+    if exclusions:
+        lines.append(
+            "Excluded by scope.exclude: "
+            + ", ".join(
+                f"`{e.get('pattern', '')}` {e.get('files', 0)}" for e in exclusions
             )
-        lines.append("")
-        lines.append(
-            f"| Directory (to depth {rollup_depth}) | Clone groups | Duplicated lines |"
+            + "."
         )
-        lines.append("|---|---|---|")
-        for directory, bucket in sorted(by_directory.items()):
-            if _depth(directory) <= rollup_depth:
-                lines.append(
-                    f"| {directory} | {bucket.get('groups', 0)} | "
-                    f"{bucket.get('duplicated_lines', 0)} |"
-                )
-        lines.append("")
+    if doc.get("unavailable"):
+        lines.append("Unavailable: " + ", ".join(doc["unavailable"]) + ".")
+    failed = [
+        row for row in doc.get("run", []) if COLLECT_FAILED in (row.get("reason") or "")
+    ]
+    if failed:
+        named = [
+            f"{_language_measure(row)} ({row.get('collector') or (row.get('reason') or '').split(':', 1)[0]})"
+            for row in failed
+        ]
         lines.append(
-            "A group is attributed to every directory above its first instance, so a parent "
-            "includes its children and the directory rows cannot be summed; `.` restates the "
-            "totals. The JSON carries every directory."
+            "Exit 3: a collector ran and produced nothing parseable: "
+            + "; ".join(named)
+            + ". The run table carries its output."
         )
-    lines.append("")
-    lines.append("## Summary")
-    lines.append("")
+    partial = [
+        _language_measure(row)
+        for row in doc.get("run", [])
+        if row.get("status") == "partial"
+    ]
+    if duplication and partial:
+        lines.append("Partial: " + ", ".join(partial) + ".")
+    if document_path:
+        lines.append(f"Full document: {document_path}")
+    if any(NO_ARTIFACT in (row.get("reason") or "") for row in doc.get("run", [])):
+        lines.append(
+            "No coverage artifact was found, so no line was measured. The "
+            '"Getting a first artifact" table in the code-metrics plugin README '
+            "names, per language, the producer that writes one and the command shape; "
+            "this skill runs none of them."
+        )
+    return lines
+
+
+def _render_summary_section(
+    doc: dict[str, Any],
+    measures: list[dict[str, Any]],
+    duplication: bool,
+    document_path: str | None,
+) -> list[str]:
+    summary = doc.get("summary", {})
+    lines = ["", "## Summary", ""]
     if duplication:
         lines.append(f"Files with clones: {summary.get('files', 0)}.")
     else:
@@ -784,54 +884,20 @@ def render(
             "Excluded by a sanctioned-replication registry: 0 (no registry configured, or "
             "none matched)."
         )
-    replicated_rows = [r for r in measures if (r.get("replicas") or {}).get("count")]
-    if replicated_rows:
-        standing_for = sum(int(r["replicas"]["count"]) for r in replicated_rows)
-        lines.append(
-            f"Replicated files collapsed by a sanctioned-replication registry: "
-            f"{len(replicated_rows)} row(s) standing for {standing_for} files."
-        )
-    exclusions = scope.get("exclusions") or []
-    if exclusions:
-        lines.append(
-            "Excluded by scope.exclude: "
-            + ", ".join(
-                f"`{e.get('pattern', '')}` {e.get('files', 0)}" for e in exclusions
-            )
-            + "."
-        )
-    if doc.get("unavailable"):
-        lines.append("Unavailable: " + ", ".join(doc["unavailable"]) + ".")
-    failed = [
-        row for row in doc.get("run", []) if COLLECT_FAILED in (row.get("reason") or "")
-    ]
-    if failed:
-        named = []
-        for row in failed:
-            reason = row.get("reason") or ""
-            label = row.get("collector") or reason.split(":", 1)[0]
-            named.append(f"{_language_measure(row)} ({label})")
-        lines.append(
-            "Exit 3: a collector ran and produced nothing parseable: "
-            + "; ".join(named)
-            + ". The run table carries its output."
-        )
-    partial = [
-        _language_measure(row)
-        for row in doc.get("run", [])
-        if row.get("status") == "partial"
-    ]
-    if duplication and partial:
-        lines.append("Partial: " + ", ".join(partial) + ".")
-    if document_path:
-        lines.append(f"Full document: {document_path}")
-    if any(NO_ARTIFACT in (row.get("reason") or "") for row in doc.get("run", [])):
-        lines.append(
-            "No coverage artifact was found, so no line was measured. The "
-            '"Getting a first artifact" table in the code-metrics plugin README '
-            "names, per language, the producer that writes one and the command shape; "
-            "this skill runs none of them."
-        )
+    lines.extend(_render_summary_notes(doc, measures, duplication, document_path))
+    return lines
+
+
+def render(
+    doc: dict[str, Any], document_path: str | None = None, rollup_depth: int = 2
+) -> str:
+    duplication = _is_duplication(doc)
+    measures = join_rows(doc.get("measures", []))
+    lines = _render_header_and_coverage(doc, duplication)
+    lines.extend(_render_measures_section(doc, measures, duplication, document_path))
+    if duplication:
+        lines.extend(_render_rollup_section(doc, rollup_depth))
+    lines.extend(_render_summary_section(doc, measures, duplication, document_path))
     return "\n".join(lines) + "\n"
 
 
@@ -892,7 +958,10 @@ def main(argv: list[str]) -> int:
 
 if __name__ == "__main__":
     if sys.version_info < MIN_PYTHON:
-        print("report.py needs Python %d.%d or later" % MIN_PYTHON, file=sys.stderr)
+        print(
+            f"report.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later",
+            file=sys.stderr,
+        )
         sys.exit(2)
     try:
         sys.exit(main(sys.argv[1:]))

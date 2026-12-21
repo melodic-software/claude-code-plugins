@@ -269,15 +269,17 @@ class CaptureTest(unittest.TestCase):
             stale = ["shot-0.png", "shot-7.png", "scene.webm", "manifest.json"]
             for name in stale:
                 (out / name).write_bytes(b"old")
-            with fake_browser(setup_error=RuntimeError("no devtools")) as seen:
-                with self.assertRaisesRegex(RuntimeError, "no devtools"):
-                    capture.capture_scene(
-                        scene,
-                        out,
-                        capture.CaptureOptions(
-                            times=[0], record=0, scale=1, browser="chrome"
-                        ),
-                    )
+            with (
+                fake_browser(setup_error=RuntimeError("no devtools")) as seen,
+                self.assertRaisesRegex(RuntimeError, "no devtools"),
+            ):
+                capture.capture_scene(
+                    scene,
+                    out,
+                    capture.CaptureOptions(
+                        times=[0], record=0, scale=1, browser="chrome"
+                    ),
+                )
             for name in stale:
                 self.assertFalse((out / name).exists(), name)
             self.assertFalse((out / ".chrome-profile").exists())
@@ -410,17 +412,19 @@ class CaptureTest(unittest.TestCase):
             mock.patch.object(capture.time, "sleep", sleep),
         ):
             scene, out = self.scene_and_out(tmp)
-            with fake_browser({"shots": []}, probes=[error_page] * 1000) as seen:
-                with self.assertRaisesRegex(
+            with (
+                fake_browser({"shots": []}, probes=[error_page] * 1000) as seen,
+                self.assertRaisesRegex(
                     RuntimeError, r"chrome-error://chromewebdata/.*2 reloads"
-                ):
-                    capture.capture_scene(
-                        scene,
-                        out,
-                        capture.CaptureOptions(
-                            times=[0], record=0, scale=1, browser="chrome"
-                        ),
-                    )
+                ),
+            ):
+                capture.capture_scene(
+                    scene,
+                    out,
+                    capture.CaptureOptions(
+                        times=[0], record=0, scale=1, browser="chrome"
+                    ),
+                )
             methods = [method for method, _ in seen["devtools"].calls]
             self.assertEqual(methods.count("Page.navigate"), capture.SCENE_RELOADS)
 

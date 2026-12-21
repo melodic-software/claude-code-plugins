@@ -1,9 +1,9 @@
 // test-scope: plugins/sql-server/.claude-plugin/plugin.json
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { discoveryOperations } from '../../../src/features/discovery/tools.mjs';
-import { DriverError } from '../../../src/kernel/session/driver-error.mjs';
-import { CallCancelled } from '../../../src/kernel/session/pool-registry.mjs';
+import { discoveryOperations } from '#src/features/discovery/tools.mjs';
+import { DriverError } from '#src/kernel/session/driver-error.mjs';
+import { CallCancelled } from '#src/kernel/session/pool-registry.mjs';
 import { bind, harness, requests } from '../../kernel/session/harness.mjs';
 
 const BOX_EDITION = 3;

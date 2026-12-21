@@ -85,7 +85,7 @@ class RunRefusesBeforeOpeningState(unittest.TestCase):
         opener.assert_not_called()
 
 
-class _Reached(Exception):
+class _ReachedError(Exception):
     """Raised by the opener stub to prove the run got past the phrase check."""
 
 
@@ -114,7 +114,7 @@ class PhraseComesOnlyFromUserConfig(unittest.TestCase):
 
     def test_repo_phrase_without_the_flag_refuses_before_opening_state(self) -> None:
         RepoConfigFake({"owner/repo": REPO_FILE}).install(self)
-        opener = mock.Mock(side_effect=_Reached)
+        opener = mock.Mock(side_effect=_ReachedError)
         with (
             tempfile.TemporaryDirectory() as tmp,
             mock.patch.object(request_review, "begin_guarded_mutation", opener),
@@ -131,12 +131,12 @@ class PhraseComesOnlyFromUserConfig(unittest.TestCase):
 
     def test_flag_phrase_reaches_the_guarded_mutation(self) -> None:
         RepoConfigFake({"owner/repo": REPO_FILE}).install(self)
-        opener = mock.Mock(side_effect=_Reached)
+        opener = mock.Mock(side_effect=_ReachedError)
         with (
             tempfile.TemporaryDirectory() as tmp,
             mock.patch.object(request_review, "begin_guarded_mutation", opener),
             _quiet_stderr(),
-            self.assertRaises(_Reached),
+            self.assertRaises(_ReachedError),
         ):
             state_dir = pathlib.Path(tmp)
             request_review.run_locked(

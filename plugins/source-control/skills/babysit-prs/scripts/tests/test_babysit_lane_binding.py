@@ -99,7 +99,7 @@ class FakeActions:
                 text = "\n".join(json.dumps(e) for e in [*artifact["entries"], *closed])
                 self.blobs[artifact["id"]] = zip_of({lb.RECORD_FILE: text})
 
-    def get_pull(self, pr: int | None) -> dict[str, Any]:
+    def get_pull(self, _pr: int | None) -> dict[str, Any]:
         self.calls.append(("pull", 0))
         return {"head": {"ref": BRANCH, "repo": {"full_name": REPOSITORY}}}
 

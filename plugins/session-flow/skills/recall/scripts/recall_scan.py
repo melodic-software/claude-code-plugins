@@ -272,7 +272,12 @@ def scan(
                 role, text = found
                 lowered = text.lower()
                 term = next(
-                    (t for t, lt in zip(terms, lowered_terms) if lt in lowered), None
+                    (
+                        t
+                        for t, lt in zip(terms, lowered_terms, strict=True)
+                        if lt in lowered
+                    ),
+                    None,
                 )
                 if term is None:
                     continue

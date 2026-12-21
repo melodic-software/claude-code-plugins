@@ -24,6 +24,7 @@ import unittest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_merge_settings as ms
+
 from tests import REPO_SETTINGS, REPO_SETTINGS_FILE
 
 SCRIPTS = pathlib.Path(__file__).resolve().parent.parent
@@ -140,7 +141,7 @@ class ReadsOnlyTheOperatorsSettings(unittest.TestCase):
     def test_an_unreadable_source_leaves_every_setting_unset(self) -> None:
         (self.config / "settings.json").write_text("{not json", encoding="utf-8")
         managed = ms.managed_settings_files
-        ms.managed_settings_files = lambda platform=sys.platform: []
+        ms.managed_settings_files = lambda _platform=sys.platform: []
         try:
             got = ms.load(self.cache_root)
         finally:
@@ -227,7 +228,7 @@ class ReadsTheCiDropIn(unittest.TestCase):
             f"import sys; sys.path.insert(0, {str(SCRIPTS)!r})\n"
             "import babysit_merge_settings as s; s._files = s.managed_settings_files\n"
         )
-        out = subprocess.run(
+        out = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
             [sys.executable, "-I", "-c", prelude + code],
             cwd=work,
             env=env,
@@ -267,7 +268,7 @@ class APullRequestCannotWidenASetting(unittest.TestCase):
                 CLAUDE_CONFIG_DIR=str(root / ".claude"),
                 HOME=str(root),
             )
-            out = subprocess.run(
+            out = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
                 [
                     sys.executable,
                     "-I",
@@ -297,7 +298,7 @@ class EveryConsumerFailsClosedWhenUnset(unittest.TestCase):
             " 'hint': k._decision_record_hint()}))\n"
         )
         env = dict(os.environ, BABYSIT_VERIFY_LEGACY_FAILS="")
-        out = subprocess.run(
+        out = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
             [sys.executable, "-c", code],
             cwd=SCRIPTS,
             env=env,

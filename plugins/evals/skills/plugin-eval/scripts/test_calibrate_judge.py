@@ -55,7 +55,7 @@ validate_cases = load_module("validate_cases", VALIDATOR)
 
 
 def run(*args):
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
         [sys.executable, str(SCRIPT), *map(str, args)],
         capture_output=True,
         text=True,
@@ -130,7 +130,7 @@ class BuildTest(Base):
 
     def test_generated_suite_passes_validate_cases(self):
         _, out = self.build()
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(VALIDATOR), str(out / "evals")],
             capture_output=True,
             text=True,
@@ -150,7 +150,7 @@ class BuildTest(Base):
             system = system_prompt_of(case)
             self.assertEqual(system, calibrate.system_prompt(entry["answer"]))
             self.assertIn(
-                "\nBEGIN-REFERENCE\n%s\nEND-REFERENCE" % entry["answer"], system
+                "\nBEGIN-REFERENCE\n{}\nEND-REFERENCE".format(entry["answer"]), system
             )
             self.assertEqual(
                 (case / "graders" / "names-paris.md").read_text(),
@@ -322,11 +322,11 @@ class BuildTest(Base):
             'schema_version: "1.1"\n'
             "name: capital-yaml\n"
             "execution:\n"
-            '  prompt: "%s"\n'
+            f'  prompt: "{PROMPT}"\n'
             "graders:\n"
             "  - name: names-paris\n"
             "    type: llm\n"
-            '    criteria: "PASS if the answer names Paris."\n' % PROMPT
+            '    criteria: "PASS if the answer names Paris."\n'
         )
         shutil.copy(
             SUITE / "capital-city" / "samples" / "names-paris.json",
@@ -335,7 +335,9 @@ class BuildTest(Base):
         proc, out = self.build(suite)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         entry = self.manifest(out)["cases"][0]
-        fields, body = frontmatter_and_body(out / "evals" / entry["case"] / "prompt.md")
+        _fields, body = frontmatter_and_body(
+            out / "evals" / entry["case"] / "prompt.md"
+        )
         self.assertEqual(body.strip(), PROMPT)
         grader = (
             out / "evals" / entry["case"] / "graders" / "names-paris.md"
@@ -351,8 +353,9 @@ class BuildTest(Base):
         (case / "case.yaml").write_text(
             'schema_version: "1.1"\nname: capital-yaml\ngraders:\n'
             + "".join(
-                '  - name: "%s"\n    type: llm\n    criteria: "PASS."\n'
-                % name.replace("\\", "\\\\")
+                '  - name: "{}"\n    type: llm\n    criteria: "PASS."\n'.format(
+                    name.replace("\\", "\\\\")
+                )
                 for name in names
             )
         )
@@ -376,7 +379,7 @@ class YamlQuotingTest(unittest.TestCase):
             'a "quote" and C:\\path',
             "two\nlines\ttab\r\n",
             "",
-            "caf\u00e9 \u2192",  # spellchecker:disable-line
+            "café \u2192",  # spellchecker:disable-line
         ):
             parsed = validate_cases.parse_yaml("k: " + calibrate.yaml_quoted(text))
             self.assertEqual(parsed["k"], text)
@@ -406,7 +409,7 @@ class ScoreTest(Base):
         return run("score", "--manifest", manifest or self.manifest_path, path)
 
     def rows(self, result, case_number):
-        name = "capital-city--names-paris--%02d" % case_number
+        name = f"capital-city--names-paris--{case_number:02d}"
         return next(c for c in result["cases"] if c["name"] == name)["arms"]["with"]
 
     def test_fixture_meets_the_target_at_exactly_ninety_percent(self):

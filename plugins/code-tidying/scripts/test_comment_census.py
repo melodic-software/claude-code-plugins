@@ -438,11 +438,50 @@ class Degradation(unittest.TestCase):
         self.assertEqual(p.returncode, 2)
 
 
-UNION = (
-    "cs ts tsx mts cts js jsx mjs cjs py pyi sh bash ps1 psm1 go rs java rb lua "
-    "sql c h cpp hpp yaml yml toml awk css scss html htm xml jsonc psd1 kt cc "
-    "csproj props targets tmpl"
-).split()
+UNION = [
+    "cs",
+    "ts",
+    "tsx",
+    "mts",
+    "cts",
+    "js",
+    "jsx",
+    "mjs",
+    "cjs",
+    "py",
+    "pyi",
+    "sh",
+    "bash",
+    "ps1",
+    "psm1",
+    "go",
+    "rs",
+    "java",
+    "rb",
+    "lua",
+    "sql",
+    "c",
+    "h",
+    "cpp",
+    "hpp",
+    "yaml",
+    "yml",
+    "toml",
+    "awk",
+    "css",
+    "scss",
+    "html",
+    "htm",
+    "xml",
+    "jsonc",
+    "psd1",
+    "kt",
+    "cc",
+    "csproj",
+    "props",
+    "targets",
+    "tmpl",
+]
 
 
 def load_census():

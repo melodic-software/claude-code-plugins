@@ -489,7 +489,10 @@ def _comment_line_mask(lines, style):
             mask.append(False)
     if in_block:
         mask[opened:] = [False] * (len(mask) - opened)
-    return [m and not DIRECTIVE_RE.match(line.strip()) for m, line in zip(mask, lines)]
+    return [
+        m and not DIRECTIVE_RE.match(line.strip())
+        for m, line in zip(mask, lines, strict=True)
+    ]
 
 
 def _hunk_is_no_run(old_lines, new_lines, pairs, style, old_start=1):
@@ -501,10 +504,12 @@ def _hunk_is_no_run(old_lines, new_lines, pairs, style, old_start=1):
         mask = _comment_line_mask(old_lines, kind)
         kept = [
             (line, trailing.get(number))
-            for number, (line, comment) in enumerate(zip(old_lines, mask), old_start)
+            for number, (line, comment) in enumerate(
+                zip(old_lines, mask, strict=True), old_start
+            )
             if not comment or number in inside
         ]
-        pairs_kept = list(zip(kept, new_lines))
+        pairs_kept = list(zip(kept, new_lines, strict=False))
         if (
             len(kept) == len(new_lines)
             and all(new in (line, code) for (line, code), new in pairs_kept)
@@ -545,7 +550,7 @@ def _is_routing_heading_rename(old_lines, new_lines):
     heading or to Next or Related."""
     if not old_lines or len(old_lines) != len(new_lines):
         return False
-    for old, new in zip(old_lines, new_lines):
+    for old, new in zip(old_lines, new_lines, strict=True):
         old_level, old_name = _heading_name(old)
         new_level, new_name = _heading_name(new)
         if (

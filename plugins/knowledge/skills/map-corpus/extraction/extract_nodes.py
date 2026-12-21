@@ -25,22 +25,13 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 import re
 import sys
+from pathlib import Path
 from typing import NoReturn
 
 sys.dont_write_bytecode = True
-sys.path.insert(
-    0,
-    os.path.join(
-        os.path.dirname(os.path.abspath(__file__)),
-        os.pardir,
-        os.pardir,
-        os.pardir,
-        "lib",
-    ),
-)
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
 from gates import headings  # noqa: E402  (the plugin's shared gate primitives)
 
 SCHEMA = "node-manifest/v1"
@@ -320,7 +311,7 @@ EXTENSION_FORMATS = {
 def resolve_format(path: str, override: str) -> str:
     if override != "auto":
         return override
-    ext = os.path.splitext(path)[1].lower()
+    ext = Path(path).suffix.lower()
     if ext not in EXTENSION_FORMATS:
         fail(
             2,
@@ -356,7 +347,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        with open(args.snapshot, "rb") as fh:
+        with Path(args.snapshot).open("rb") as fh:
             data = fh.read()
     except OSError as exc:
         fail(2, f"cannot read snapshot {args.snapshot!r}: {exc}")
@@ -387,7 +378,7 @@ def main(argv=None) -> int:
         "schema": SCHEMA,
         "extractor": {"name": EXTRACTOR_NAME, "version": EXTRACTOR_VERSION},
         "snapshot": {
-            "basename": os.path.basename(args.snapshot),
+            "basename": Path(args.snapshot).name,
             "format": fmt,
             "byte_length": len(data),
             "sha256": sha256_hex(data),
@@ -401,7 +392,7 @@ def main(argv=None) -> int:
         sys.stdout.buffer.write(payload)
     else:
         try:
-            with open(args.out, "wb") as fh:
+            with Path(args.out).open("wb") as fh:
                 fh.write(payload)
         except OSError as exc:
             fail(2, f"cannot write manifest {args.out!r}: {exc}")

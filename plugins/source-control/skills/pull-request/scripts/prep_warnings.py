@@ -56,7 +56,7 @@ def changes(base: str) -> dict[str, tuple[str, int]]:
     names = git("diff", "-z", "--no-renames", "--name-status", merge_base, "--").split(
         "\0"
     )
-    for status, path in zip(names[0::2], names[1::2]):
+    for status, path in zip(names[0::2], names[1::2], strict=False):
         found[path] = (status[:1], 0)
     for record in git(
         "diff", "-z", "--no-renames", "--numstat", merge_base, "--"

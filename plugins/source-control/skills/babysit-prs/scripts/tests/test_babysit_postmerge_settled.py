@@ -28,8 +28,8 @@ from typing import Any
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-import babysit_postmerge as pm  # noqa: E402
-from test_babysit_postmerge import (  # noqa: E402
+import babysit_postmerge as pm
+from test_babysit_postmerge import (
     APP_ACTOR,
     HEAD_SHA,
     HUMAN,
@@ -52,7 +52,7 @@ from test_babysit_postmerge import (  # noqa: E402
     setUpModule,  # noqa: F401  (run by unittest)
     tearDownModule,  # noqa: F401  (run by unittest)
 )
-from test_babysit_postmerge import pin as pin_comment  # noqa: E402
+from test_babysit_postmerge import pin as pin_comment
 
 LATE = datetime(2026, 11, 21, 10, 0, tzinfo=UTC)
 SOON = datetime(2026, 10, 12, 11, 0, tzinfo=UTC)

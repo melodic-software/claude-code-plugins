@@ -267,9 +267,7 @@ test("every ci-workflows reusable this repository calls is in the puller's list,
     });
   }
   const listed = Object.keys(TRANSCRIPT_JOB_IDS).filter((key) => key.startsWith("ci-workflows/")).map((key) => key.slice("ci-workflows/".length));
-  const pendingSyncReusables = new Set(["maintenance-scan-codeql.yml"]);
-  const required = [...listed, ...NO_TRANSCRIPT_REUSABLES].filter((reusable) => called.has(reusable) || !pendingSyncReusables.has(reusable));
-  assert.deepEqual(required.sort(), [...called].sort(), "every listed reusable is still called");
+  assert.deepEqual([...listed, ...NO_TRANSCRIPT_REUSABLES].sort(), [...called].sort(), "every listed reusable is still called");
   for (const reusable of listed) assert.equal(NO_TRANSCRIPT_REUSABLES.includes(reusable), false, reusable);
 });
 

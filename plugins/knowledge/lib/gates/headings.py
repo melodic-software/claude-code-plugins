@@ -12,7 +12,8 @@ Stdlib only. Python 3.9+.
 from __future__ import annotations
 
 import re
-from typing import AnyStr, Match, Optional, Pattern, Union
+from re import Match, Pattern
+from typing import AnyStr
 
 INDENT_ANY = "any"
 INDENT_SPACES_TABS = "spaces-tabs"
@@ -41,7 +42,7 @@ def _compile(pattern: str, binary: bool, flags: int = 0) -> Pattern:
 
 def atx_heading(
     *,
-    level: Optional[int] = None,
+    level: int | None = None,
     max_indent: int = 3,
     title_required: bool = False,
     trail: str = TRAIL_BLANK,
@@ -99,10 +100,10 @@ def fence(
 
 
 def closes_fence(
-    match: Optional[Match[AnyStr]],
+    match: Match[AnyStr] | None,
     opener: AnyStr,
     *,
-    blank: Union[str, bytes, None] = None,
+    blank: str | bytes | None = None,
 ) -> bool:
     """True when ``match`` (a ``fence`` match, or None) closes a fence opened by
     the run ``opener``: the same character, a run at least as long, and nothing

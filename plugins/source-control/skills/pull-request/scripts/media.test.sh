@@ -176,7 +176,7 @@ media_dir() {
     video: {path: "video.mp4", bytes: 1, duration_s: 90, captions: "burned", sha256: $vsum},
     chapters: [{title: "Intro", start_s: 0}, {title: $title, start_s: 65}],
     contact_sheet: [{path: "sheet-1.png", bytes: 1, sha256: $ssum}], screenshots: [],
-    voice: {backend: "edge-tts", voice: "en-US-AndrewNeural"},
+    voice: {backend: "kokoro", voice: "af_heart"},
     scan: {status: "pass", floor_rules: 1}, encode: {profile: "reviewer-stills", steps: []}}' >"$1/manifest.json"
 }
 

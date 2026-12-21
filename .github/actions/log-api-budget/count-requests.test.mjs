@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { createGitHub } from "../../scripts/lib/github-client.mjs";
 import { createGitHubApi } from "../../scripts/lib/github-git-api.mjs";
 import { countRequests, createRateLimitLatch } from "./rate-guard.mjs";
-import { tempDir } from "../../../lib/test-tmp.mjs";
+import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 
 const API = "https://api.github.com";
 const READING = { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "4990", "x-ratelimit-used": "10", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core" };

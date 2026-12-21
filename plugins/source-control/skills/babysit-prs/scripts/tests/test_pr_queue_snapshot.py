@@ -7,6 +7,7 @@ import pathlib
 import sys
 import tempfile
 import unittest
+from typing import Any, ClassVar
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -15,9 +16,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_delta as delta
 import babysit_feedback as feedback
 import babysit_gh as gh
-from repo_config_fake import RepoConfigFake
+import babysit_gh_reviews as gh_reviews
 import pr_queue_snapshot as snapshot
-import babysit_gh_reviews as gh_reviews  # noqa: E402
+from repo_config_fake import RepoConfigFake
 
 
 def _advisory_error(key="owner/repo#1"):
@@ -493,7 +494,7 @@ class PerRepoPolicyTests(unittest.TestCase):
     only that repository's PRs unclassified.
     """
 
-    APPROVAL = {
+    APPROVAL: ClassVar[dict[str, Any]] = {
         "id": 21,
         "author": {"login": "claude", "__typename": "Bot"},
         "body": (

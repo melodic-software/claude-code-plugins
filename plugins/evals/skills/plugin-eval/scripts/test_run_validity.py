@@ -120,7 +120,7 @@ class RunValidityTest(unittest.TestCase):
             (self.dir / "suite" / case["dir"]).mkdir(parents=True, exist_ok=True)
         return result
 
-    def assertVerdict(
+    def assert_verdict(
         self, proc: subprocess.CompletedProcess[str], verdict: str, code: int
     ) -> None:
         self.assertEqual(proc.returncode, code, proc.stdout + proc.stderr)
@@ -131,7 +131,7 @@ class RunValidityTest(unittest.TestCase):
 
     def test_r2_is_invalid_for_its_denials_and_its_unfired_skill(self):
         proc = self.run_script(INVALID, "--runs", "2")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "check permission denials: FAIL (3 denials in 3 runs)", proc.stdout
         )
@@ -200,7 +200,7 @@ class RunValidityTest(unittest.TestCase):
 
     def test_clean_runs_are_valid_with_their_warnings_named(self):
         proc = self.run_script(self.write(self.clean()), "--runs", "1")
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
         self.assertIn("traces: 6 of 6 tracePaths resolve", proc.stdout)
         self.assertIn(
             "check permission denials: PASS (no denied tool call in 6 traces)",
@@ -239,7 +239,7 @@ class RunValidityTest(unittest.TestCase):
             "name: m\ncontext: {add_dirs: [resources], scaffold_script: fixture.sh}\n",
         ):
             proc = self.with_case_yaml(text)
-            self.assertVerdict(proc, "INVALID", 1)
+            self.assert_verdict(proc, "INVALID", 1)
             self.assertIn("check scaffold: FAIL (1 case set", proc.stdout, text)
             self.assertIn(
                 "  case measurable-criterion: scaffold_script fixture.sh", proc.stdout
@@ -251,7 +251,7 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_scaffold_case_with_scaffolded_passes(self):
         proc = self.with_case_yaml(self.SCAFFOLDED, "--scaffolded")
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
         self.assertIn(
             "check scaffold: PASS (1 case set context.scaffold_script, and"
             " --scaffolded records the pass ran with --scaffold)",
@@ -276,7 +276,7 @@ class RunValidityTest(unittest.TestCase):
     def test_a_history_file_case_with_no_without_arm_is_single_arm_by_design(self):
         for text in (self.HISTORY, "name: m\ncontext: {history_file: turn-1.jsonl}\n"):
             proc = self.one_arm_case(text, None)
-            self.assertVerdict(proc, "VALID", 0)
+            self.assert_verdict(proc, "VALID", 0)
             self.assertIn(
                 "check row count: WARN (1 row per arm as --runs 1 asked; runsPerCase"
                 " reads 3 and is not used; single-arm by design (context.history_file, no without-arm recorded), so no delta:"
@@ -292,7 +292,7 @@ class RunValidityTest(unittest.TestCase):
             "name: m\n# history_file: x\n",
         ):
             proc = self.one_arm_case(text, None)
-            self.assertVerdict(proc, "INVALID", 1)
+            self.assert_verdict(proc, "INVALID", 1)
             self.assertIn(
                 "  case measurable-criterion, without-arm: 0 rows, --runs asked for 1",
                 proc.stdout,
@@ -301,7 +301,7 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_history_file_case_with_an_empty_without_arm_still_fails(self):
         proc = self.one_arm_case(self.HISTORY, [])
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "  case measurable-criterion, without-arm: 0 rows, --runs asked for 1",
             proc.stdout,
@@ -314,7 +314,7 @@ class RunValidityTest(unittest.TestCase):
             "name: m\ncontext:\n  scaffold_script: null\n",
         ):
             proc = self.with_case_yaml(text)
-            self.assertVerdict(proc, "VALID", 0)
+            self.assert_verdict(proc, "VALID", 0)
             self.assertIn(
                 "check scaffold: PASS (no case sets context.scaffold_script)",
                 proc.stdout,
@@ -325,7 +325,7 @@ class RunValidityTest(unittest.TestCase):
         proc = self.with_case_yaml(
             "name: m\nscaffold_script: fixture.sh\n", "--scaffolded"
         )
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check scaffold: UNCHECKED (1 case whose case.yaml", proc.stdout)
         self.assertIn("names scaffold_script outside a context block", proc.stdout)
 
@@ -335,7 +335,7 @@ class RunValidityTest(unittest.TestCase):
             "name: m\ncontext:\n  scaffold_script:\n    fixture.sh\n",
         ):
             proc = self.with_case_yaml(text)
-            self.assertVerdict(proc, "INVALID", 1)
+            self.assert_verdict(proc, "INVALID", 1)
             self.assertIn(
                 "check scaffold: UNCHECKED (1 case whose case.yaml", proc.stdout, text
             )
@@ -347,7 +347,7 @@ class RunValidityTest(unittest.TestCase):
             parents=True
         )
         proc = self.run_script(self.write(result), "--runs", "1", "--scaffolded")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check scaffold: UNCHECKED", proc.stdout)
         self.assertIn("  case control-no-trigger: cannot read", proc.stdout)
         self.assertIn("scaffold scripts unchecked in 1 case", proc.stdout)
@@ -356,7 +356,7 @@ class RunValidityTest(unittest.TestCase):
         result = self.clean()
         result["suite"]["root"] = str(self.dir / "gone")
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check scaffold: UNCHECKED (3 cases whose case.yaml", proc.stdout)
         self.assertIn("  case control-no-trigger: case dir ", proc.stdout)
         self.assertNotIn("check scaffold: PASS", proc.stdout)
@@ -366,7 +366,7 @@ class RunValidityTest(unittest.TestCase):
         result = self.clean()
         (self.dir / "suite" / result["cases"][2]["dir"]).rmdir()
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check scaffold: UNCHECKED (1 case whose case.yaml", proc.stdout)
         self.assertIn("  case noise-before-gain: case dir ", proc.stdout)
 
@@ -374,14 +374,14 @@ class RunValidityTest(unittest.TestCase):
         result = self.clean()
         del result["suite"]["root"]
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check scaffold: UNCHECKED (3 cases whose case.yaml", proc.stdout)
         self.assertNotIn("check scaffold: PASS", proc.stdout)
 
     def test_unresolved_traces_leave_denials_unchecked_and_invalid(self):
         path = self.write(self.clean(), absolute_traces=False)
         proc = self.run_script(path, "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("traces: 6 of 6 tracePaths do not resolve", proc.stdout)
         self.assertIn("check permission denials: UNCHECKED", proc.stdout)
         self.assertIn(
@@ -393,7 +393,7 @@ class RunValidityTest(unittest.TestCase):
         result = self.clean()
         del result["cases"][0]["arms"]["with"][0]["tracePath"]
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "  case control-no-trigger, with-arm run 1: no tracePath", proc.stdout
         )
@@ -402,7 +402,7 @@ class RunValidityTest(unittest.TestCase):
         result = self.clean()
         result["cases"] = []
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check complete: FAIL (the result holds no runs)", proc.stdout)
 
     def test_an_empty_trace_leaves_denials_unchecked(self):
@@ -413,14 +413,14 @@ class RunValidityTest(unittest.TestCase):
         data["cases"][0]["arms"]["with"][0]["tracePath"] = str(empty)
         result.write_text(json.dumps(data), encoding="utf-8")
         proc = self.run_script(result, "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check permission denials: UNCHECKED", proc.stdout)
 
     def test_partial_run_is_invalid(self):
         result = self.clean()
         result["partial"], result["partialReason"] = True, "cost_ceiling"
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check complete: FAIL", proc.stdout)
         self.assertIn("the run is partial (cost_ceiling)", proc.stdout)
 
@@ -428,7 +428,7 @@ class RunValidityTest(unittest.TestCase):
         result = self.clean()
         result["cases"][1]["arms"]["without"][0]["skippedPaidGraders"] = True
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  case measurable-criterion, without-arm run 1", proc.stdout)
         self.assertIn("1 run skipped paid graders", proc.stdout)
 
@@ -441,7 +441,7 @@ class RunValidityTest(unittest.TestCase):
             "reason": "r",
         }
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "  case control-no-trigger, with-arm run 1: error rate limited", proc.stdout
         )
@@ -460,7 +460,7 @@ class RunValidityTest(unittest.TestCase):
         data["cases"][0]["arms"]["without"][0]["tracePath"] = str(trace)
         result.write_text(json.dumps(data), encoding="utf-8")
         proc = self.run_script(result, "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "case control-no-trigger, without-arm run 1: its trace ends in an error",
             proc.stdout,
@@ -471,7 +471,7 @@ class RunValidityTest(unittest.TestCase):
         result["cases"][0]["arms"]["with"][0].update(turns=0, costUsd=0, error=None)
         result["cases"][0]["arms"]["without"][0].update(turns=4, costUsd=0.2)
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "  case control-no-trigger, with-arm run 1: 0 turns and no run error",
             proc.stdout,
@@ -483,7 +483,7 @@ class RunValidityTest(unittest.TestCase):
         result = self.clean()
         result["cases"][0]["arms"]["with"][0].update(turns=0, error="credential store")
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check run errors: FAIL", proc.stdout)
         self.assertIn("check session started: PASS", proc.stdout)
 
@@ -499,7 +499,7 @@ class RunValidityTest(unittest.TestCase):
         data["cases"][0]["arms"]["with"][0].update(tracePath=str(trace), turns=0)
         result.write_text(json.dumps(data), encoding="utf-8")
         proc = self.run_script(result, "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("its trace ends in an error", proc.stdout)
         self.assertIn("check session started: PASS", proc.stdout)
 
@@ -516,7 +516,7 @@ class RunValidityTest(unittest.TestCase):
         data["cases"][1]["arms"]["with"][0].update(tracePath=str(trace), turns=0)
         result.write_text(json.dumps(data), encoding="utf-8")
         proc = self.run_script(result, "--runs", "1")
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
         self.assertIn(
             "check session started: PASS (every run ran and no trace shows a sandbox"
             " failure; 1 run at 0 turns ran in a forked session its trace holds)",
@@ -550,7 +550,7 @@ class RunValidityTest(unittest.TestCase):
         )
         result.write_text(json.dumps(data), encoding="utf-8")
         proc = self.run_script(result, "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "check skill loaded: FAIL (the skill failed to load in 1 run)", proc.stdout
         )
@@ -593,7 +593,7 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_zero_turn_run_whose_result_is_the_pre_command_failure_is_invalid(self):
         trace, proc = self.last_message_run("aborted.jsonl", self.ABORT_TEXT, 0)
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "check skill loaded: FAIL (the skill failed to load in 1 run)", proc.stdout
         )
@@ -622,7 +622,7 @@ class RunValidityTest(unittest.TestCase):
         data["cases"][1]["arms"]["with"][0].update(tracePath=str(trace), turns=0)
         result.write_text(json.dumps(data), encoding="utf-8")
         proc = self.run_script(result, "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "check skill loaded: FAIL (the skill failed to load in 1 run)", proc.stdout
         )
@@ -661,7 +661,7 @@ class RunValidityTest(unittest.TestCase):
         data["cases"][1]["arms"]["with"][0].update(tracePath=str(trace), turns=0)
         result.write_text(json.dumps(data), encoding="utf-8")
         proc = self.run_script(result, "--runs", "1")
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
         self.assertIn("check session started: PASS", proc.stdout)
 
     def test_a_mention_of_the_sandbox_failure_outside_a_failed_bash_result_passes(self):
@@ -770,7 +770,7 @@ class RunValidityTest(unittest.TestCase):
                 (True, [{"type": "text", "text": " \n"}]),
             ],
         )
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "  case measurable-criterion, without-arm run 1: all 3 Bash calls failed (%s)"
             % trace,
@@ -827,7 +827,7 @@ class RunValidityTest(unittest.TestCase):
         data["cases"][1]["arms"]["without"][0].update(tracePath=str(trace), turns=4)
         result.write_text(json.dumps(data), encoding="utf-8")
         proc = self.run_script(result, "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "  case measurable-criterion, without-arm run 1: the shell sandbox failed"
             " to start (%s)" % trace,
@@ -841,8 +841,8 @@ class RunValidityTest(unittest.TestCase):
         )
         self.assertIn("check permission denials: PASS", proc.stdout)
 
-    def assertOneCause(self, proc, cause):
-        self.assertVerdict(proc, "INVALID", 1)
+    def assert_one_cause(self, proc, cause):
+        self.assert_verdict(proc, "INVALID", 1)
         counts = ", ".join(
             "%s %d" % (c, c == cause)
             for c in (
@@ -860,7 +860,7 @@ class RunValidityTest(unittest.TestCase):
     def test_the_verdict_counts_a_zero_turn_run_under_0_turns(self):
         result = self.clean()
         result["cases"][0]["arms"]["with"][0].update(turns=0, costUsd=0, error=None)
-        self.assertOneCause(
+        self.assert_one_cause(
             self.run_script(self.write(result), "--runs", "1"), "0 turns"
         )
 
@@ -869,20 +869,20 @@ class RunValidityTest(unittest.TestCase):
             "ro-count/out/trace.jsonl",
             [(True, "touch: cannot touch './made-by-bash': Read-only file system")],
         )
-        self.assertOneCause(proc, "read-only file system")
+        self.assert_one_cause(proc, "read-only file system")
 
     def test_the_verdict_counts_a_sandbox_start_failure_under_its_cause(self):
         proc, _ = self.bash_trace(
             "start-count.jsonl",
             [(True, "Sandbox is required but failed to initialize: no bridge.")],
         )
-        self.assertOneCause(proc, "sandbox start")
+        self.assert_one_cause(proc, "sandbox start")
 
     def test_the_verdict_counts_all_failed_bash_calls_under_their_cause(self):
         proc, _ = self.bash_trace(
             "fail-count.jsonl", [(True, ""), (True, "Exit code 1")]
         )
-        self.assertOneCause(proc, "all Bash calls failed")
+        self.assert_one_cause(proc, "all Bash calls failed")
 
     def test_a_shim_error_in_a_run_is_invalid(self):
         proc, trace = self.bash_trace(
@@ -897,7 +897,7 @@ class RunValidityTest(unittest.TestCase):
                 ),
             ],
         )
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "check programs started: FAIL (a program failed to start in 1 run)",
             proc.stdout,
@@ -924,7 +924,7 @@ class RunValidityTest(unittest.TestCase):
             ),
         ):
             proc, _ = self.bash_trace(name, [(True, text, "node x.mjs")])
-            self.assertVerdict(proc, "INVALID", 1)
+            self.assert_verdict(proc, "INVALID", 1)
             self.assertIn(
                 "  case measurable-criterion, without-arm run 1: node command not found,"
                 " first in `node x.mjs`",
@@ -937,7 +937,7 @@ class RunValidityTest(unittest.TestCase):
             "jq.jsonl",
             [(False, "bash: jq: command not found\nfallback ran", "jq . f || true")],
         )
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
         self.assertIn(
             "check programs started: WARN (a command was not found in 1 run)",
             proc.stdout,
@@ -983,7 +983,7 @@ class RunValidityTest(unittest.TestCase):
                 (False, "2 passed", "python3 -m pytest"),
             ],
         )
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
         self.assertIn(
             "check programs started: WARN (a command was not found in 1 run)",
             proc.stdout,
@@ -1008,7 +1008,7 @@ class RunValidityTest(unittest.TestCase):
                 ),
             ],
         )
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
         self.assertIn(
             "  case measurable-criterion, without-arm run 1: python command not found,"
             " first in `python -m pytest`, not named by the case's skill (%s)" % trace,
@@ -1032,7 +1032,7 @@ class RunValidityTest(unittest.TestCase):
                 ),
             ],
         )
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "check programs started: FAIL (a program failed to start in 1 run)",
             proc.stdout,
@@ -1063,7 +1063,7 @@ class RunValidityTest(unittest.TestCase):
                     (True, "bash: jq: command not found", "jq . f"),
                 ],
             )
-            self.assertVerdict(proc, "INVALID", 1)
+            self.assert_verdict(proc, "INVALID", 1)
             self.assertIn(
                 "  case measurable-criterion, without-arm run 1: node command not found,"
                 " first in `node x.mjs`; jq command not found, first in `jq . f` (%s)"
@@ -1084,7 +1084,7 @@ class RunValidityTest(unittest.TestCase):
                 ),
             ],
         )
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "check programs started: FAIL (a program failed to start in 1 run)",
             proc.stdout,
@@ -1101,7 +1101,7 @@ class RunValidityTest(unittest.TestCase):
             "shim-unnamed.jsonl",
             [(True, "mise ERROR node is not a valid shim", "node x.mjs")],
         )
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "check programs started: FAIL (a program failed to start in 1 run)",
             proc.stdout,
@@ -1193,7 +1193,7 @@ class RunValidityTest(unittest.TestCase):
     def test_a_valid_run_that_never_ran_bash_shows_0_of_n(self):
         idle = self.tools_trace("idle.jsonl", ["Skill", "Bash"])
         proc, tail = self.bash_count([idle] * 3, [idle] * 3)
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
         self.assertEqual(tail[0], "bash ran: with 0 of 3, without 0 of 3", proc.stdout)
 
     def test_an_unreadable_trace_is_unknown_not_ran(self):
@@ -1203,7 +1203,7 @@ class RunValidityTest(unittest.TestCase):
         self.assertEqual(
             tail[0], "bash ran: with 2 of 3, without 2 of 3, unknown 2", proc.stdout
         )
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
 
     def test_a_sandbox_start_failure_or_a_denial_is_not_a_bash_run(self):
         ran = self.tools_trace("ran.jsonl", ["Skill", "Bash"], [(False, "ok")])
@@ -1239,7 +1239,7 @@ class RunValidityTest(unittest.TestCase):
 
     def test_runs_offered_no_bash_are_n_a(self):
         proc = self.run_script(self.write(self.clean()), "--runs", "1")
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
         self.assertEqual(
             proc.stdout.strip().splitlines()[-2], "bash ran: n/a", proc.stdout
         )
@@ -1340,7 +1340,7 @@ class RunValidityTest(unittest.TestCase):
             ),
         ):
             proc, trace = self.bash_trace(name, results)
-            self.assertVerdict(proc, "INVALID", 1)
+            self.assert_verdict(proc, "INVALID", 1)
             self.assertIn(
                 "  case measurable-criterion, without-arm run 1: a Bash call hit a"
                 " read-only file system in the run's workspace or TMPDIR (%s)" % trace,
@@ -1433,8 +1433,8 @@ class RunValidityTest(unittest.TestCase):
             proc, _ = self.bash_trace(
                 name + "/out/trace.jsonl", [(True, text, "git clean -fdx")]
             )
-            self.assertVerdict(proc, "INVALID", 1)
-            self.assertOneCause(proc, "read-only file system")
+            self.assert_verdict(proc, "INVALID", 1)
+            self.assert_one_cause(proc, "read-only file system")
 
     def test_a_successful_bash_result_quoting_read_only_passes(self):
         proc, _ = self.bash_trace(
@@ -1530,7 +1530,7 @@ class RunValidityTest(unittest.TestCase):
             ("F=%s; grep -n x $F" % saved, "Exit code 1\n3:" + cwd_file.split("\n")[1]),
         ):
             proc = self.reads_trace("sb-w", command, out)
-            self.assertVerdict(proc, "INVALID", 1)
+            self.assert_verdict(proc, "INVALID", 1)
             self.assertIn(
                 "read-only file system in the run's workspace or TMPDIR",
                 proc.stdout,
@@ -1574,7 +1574,7 @@ class RunValidityTest(unittest.TestCase):
         data["cases"][1]["arms"]["without"][0].update(tracePath=str(trace), turns=2)
         result.write_text(json.dumps(data), encoding="utf-8")
         proc = self.run_script(result, "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "  case measurable-criterion, without-arm run 1: a slash-invoked skill's"
             " pre-computed command failed (%s)" % trace,
@@ -1635,7 +1635,7 @@ class RunValidityTest(unittest.TestCase):
         data["cases"][1]["arms"]["with"][0].update(tracePath=str(trace), turns=3)
         result.write_text(json.dumps(data), encoding="utf-8")
         proc = self.run_script(result, "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "  case measurable-criterion, with-arm run 1: its Skill call returned a"
             " failed pre-computed command (%s)" % trace,
@@ -1671,7 +1671,7 @@ class RunValidityTest(unittest.TestCase):
             ]
         row.update(tracePath="traces/IF6xuu.jsonl", turns=3)
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertEqual(
             [
                 line
@@ -1706,21 +1706,19 @@ class RunValidityTest(unittest.TestCase):
         data["cases"][1]["arms"]["with"][0]["tracePath"] = str(trace)
         result.write_text(json.dumps(data), encoding="utf-8")
         proc = self.run_script(result, "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check permission denials: FAIL (1 denial in 1 run)", proc.stdout)
         self.assertIn(
             "  case measurable-criterion, with-arm run 1: Grep x", proc.stdout
         )
 
-    def denied_probe(
-        self,
-        before=(),
-        after=(),
-        fired=True,
-        case_at=1,
-        tags="tags: [invocation-probe, train]",
-        sibling=None,
-    ):
+    def denied_probe(self, **opts):
+        before = opts.get("before", ())
+        after = opts.get("after", ())
+        fired = opts.get("fired", True)
+        case_at = opts.get("case_at", 1)
+        tags = opts.get("tags", "tags: [invocation-probe, train]")
+        sibling = opts.get("sibling")
         """One with-arm run of cases[case_at] (1: should-fire measurable-criterion,
         0: should-not-fire control-no-trigger), its prompt.md carrying tags. Its
         trace makes the denied calls in before, then the Skill call when fired, then
@@ -1799,17 +1797,17 @@ class RunValidityTest(unittest.TestCase):
         path.write_text(json.dumps(data), encoding="utf-8")
         return self.run_script(path, "--runs", "2" if sibling else "1")
 
-    def assertDenials(self, proc, verdict):
+    def assert_denials(self, proc, verdict):
         if verdict == "WARN":
-            self.assertVerdict(proc, "VALID", 0)
+            self.assert_verdict(proc, "VALID", 0)
             self.assertNotIn("permission denial in the traces", proc.stdout)
         else:
-            self.assertVerdict(proc, "INVALID", 1)
+            self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check permission denials: " + verdict, proc.stdout)
 
     def test_a_probe_denied_a_search_after_its_skill_call_is_a_warning(self):
         proc = self.denied_probe(after=("Glob",))
-        self.assertDenials(proc, "WARN")
+        self.assert_denials(proc, "WARN")
         self.assertIn(
             "probe case measurable-criterion: fired in 1 of 1 denied with-arm runs,"
             " 0 of 0 clean",
@@ -1817,42 +1815,42 @@ class RunValidityTest(unittest.TestCase):
         )
 
     def test_a_probe_denied_a_search_before_its_skill_call_is_invalid(self):
-        self.assertDenials(self.denied_probe(before=("Glob",)), "FAIL")
+        self.assert_denials(self.denied_probe(before=("Glob",)), "FAIL")
 
     def test_a_should_fire_probe_that_missed_after_a_denied_search_is_invalid(self):
-        self.assertDenials(self.denied_probe(before=("Glob",), fired=False), "FAIL")
+        self.assert_denials(self.denied_probe(before=("Glob",), fired=False), "FAIL")
 
     def test_a_denied_hold_whose_clean_runs_held_is_a_warning(self):
         proc = self.denied_probe(
             before=("Glob",), fired=False, case_at=0, sibling="held"
         )
-        self.assertDenials(proc, "WARN")
+        self.assert_denials(proc, "WARN")
 
     def test_a_denied_hold_whose_clean_run_fired_is_invalid(self):
         proc = self.denied_probe(
             before=("Glob",), fired=False, case_at=0, sibling="fired"
         )
-        self.assertDenials(proc, "FAIL")
+        self.assert_denials(proc, "FAIL")
 
     def test_a_denied_hold_with_no_clean_run_is_invalid(self):
-        self.assertDenials(
+        self.assert_denials(
             self.denied_probe(before=("Glob",), fired=False, case_at=0), "FAIL"
         )
 
     def test_a_probe_denied_its_skill_call_is_invalid(self):
-        self.assertDenials(self.denied_probe(after=("Skill",)), "FAIL")
+        self.assert_denials(self.denied_probe(after=("Skill",)), "FAIL")
 
     def test_a_probe_denied_a_search_and_its_skill_call_is_invalid(self):
-        self.assertDenials(self.denied_probe(after=("Glob", "Skill")), "FAIL")
+        self.assert_denials(self.denied_probe(after=("Glob", "Skill")), "FAIL")
 
     def test_a_probe_denial_naming_no_tool_is_invalid(self):
-        self.assertDenials(
+        self.assert_denials(
             self.denied_probe(before=(None,), fired=False, case_at=0), "FAIL"
         )
 
     def test_a_non_probe_denied_a_search_inside_the_plugin_is_invalid(self):
         proc = self.denied_probe(after=("Glob",), tags="tags: [knowledge]")
-        self.assertDenials(proc, "FAIL")
+        self.assert_denials(proc, "FAIL")
 
     def test_a_denial_names_the_path_it_was_aimed_at(self):
         trace = self.dir / "denied-paths.jsonl"
@@ -1872,7 +1870,7 @@ class RunValidityTest(unittest.TestCase):
         data["cases"][1]["arms"]["with"][0]["tracePath"] = str(trace)
         result.write_text(json.dumps(data), encoding="utf-8")
         proc = self.run_script(result, "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "check permission denials: FAIL (3 denials in 1 run)", proc.stdout
         )
@@ -1886,17 +1884,13 @@ class RunValidityTest(unittest.TestCase):
             proc.stdout,
         )
 
-    def denied_second_run(
-        self,
-        arm,
-        score,
-        first_denied=False,
-        also_with=None,
-        missing=None,
-        path: Optional[str] = "/tmp/claude-eval-x",
-        root=None,
-        command=None,
-    ):
+    def denied_second_run(self, arm, score, **opts):
+        first_denied = opts.get("first_denied", False)
+        also_with = opts.get("also_with")
+        missing = opts.get("missing")
+        path: Optional[str] = opts.get("path", "/tmp/claude-eval-x")
+        root = opts.get("root")
+        command = opts.get("command")
         """The clean result at two runs per arm, measurable-criterion's second
         `arm` run denied a Grep aimed at `path` (None: no path) and scoring
         `score`; with first_denied, its first run of that arm is denied too; with
@@ -1945,19 +1939,19 @@ class RunValidityTest(unittest.TestCase):
         self,
     ):
         proc = self.denied_second_run("with", 1, root="")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check permission denials: FAIL (1 denial in 1 run)", proc.stdout)
 
     PLUGIN = "/tmp/eval-r2/plugins/evals"
 
     def test_a_with_arm_denial_outside_the_plugin_scoring_the_same_is_a_warning(self):
         proc = self.denied_second_run("with", 1, root=self.PLUGIN)
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
         self.assertIn("check permission denials: WARN (1 denial in 1 run", proc.stdout)
 
     def test_a_with_arm_denial_outside_the_plugin_scoring_differently_is_a_fail(self):
         proc = self.denied_second_run("with", 0, root=self.PLUGIN)
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check permission denials: FAIL (1 denial in 1 run)", proc.stdout)
 
     def test_a_with_arm_denial_inside_the_plugin_is_a_fail(self):
@@ -1967,13 +1961,13 @@ class RunValidityTest(unittest.TestCase):
             root=self.PLUGIN,
             path=self.PLUGIN + "/skills/methodology/reference/grading.md",
         )
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check permission denials: FAIL (1 denial in 1 run)", proc.stdout)
 
     def test_a_with_arm_denial_above_the_plugin_is_a_fail(self):
         for ancestor in ("/", "/tmp", "/tmp/eval-r2/plugins"):
             proc = self.denied_second_run("with", 1, root=self.PLUGIN, path=ancestor)
-            self.assertVerdict(proc, "INVALID", 1)
+            self.assert_verdict(proc, "INVALID", 1)
             self.assertIn(
                 "check permission denials: FAIL (1 denial in 1 run)", proc.stdout
             )
@@ -1982,14 +1976,14 @@ class RunValidityTest(unittest.TestCase):
         proc = self.denied_second_run(
             "with", 1, root=self.PLUGIN, path=self.PLUGIN + "-other"
         )
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
 
     def test_a_denial_as_the_only_fail_scopes_the_verdict_to_its_cases(self):
         def verdict(proc: subprocess.CompletedProcess[str]) -> str:
             return proc.stdout.strip().splitlines()[-1]
 
         proc = self.denied_second_run("with", 0, root=self.PLUGIN)
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         captured = (
             HERE.parents[4] / ".github/scripts/plugin-eval/fixtures/scoped-validity.txt"
         )
@@ -2020,14 +2014,14 @@ class RunValidityTest(unittest.TestCase):
         proc = self.denied_second_run(
             "with", 0, root=self.PLUGIN, missing=(2, "with", 0)
         )
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertNotIn("case-scoped", proc.stdout)
         data = load(self.dir / "aggregate-result.json")
         data["cases"][0]["arms"]["with"][0]["error"] = "exit 1: boom"
         result = self.dir / "aggregate-result.json"
         result.write_text(json.dumps(data), encoding="utf-8")
         proc = self.run_script(result, "--runs", "2")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check permission denials: FAIL", proc.stdout)
         self.assertNotIn("case-scoped", proc.stdout)
 
@@ -2045,29 +2039,26 @@ class RunValidityTest(unittest.TestCase):
         result = self.dir / "aggregate-result.json"
         result.write_text(json.dumps(data), encoding="utf-8")
         proc = self.run_script(result, "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertNotIn("case-scoped", proc.stdout)
 
     def test_a_with_arm_denial_with_no_path_is_a_fail(self):
         proc = self.denied_second_run("with", 1, root=self.PLUGIN, path=None)
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check permission denials: FAIL (1 denial in 1 run)", proc.stdout)
 
     FORBIDDEN = "1 denied call a failed max-0 tool_used grader of its case forbids"
     TEAM_FILE = "/tmp/claude-eval-x/workspace/.claude/improvement.md"
 
-    def forbidden_write(
-        self,
-        arm="with",
-        passed=False,
-        config=None,
-        path=TEAM_FILE,
-        input_match=None,
-        command=None,
-        extra_graders=(),
-        flags=(),
-        judge=None,
-    ):
+    def forbidden_write(self, arm="with", **opts):
+        passed = opts.get("passed", False)
+        config = opts.get("config")
+        path = opts.get("path", self.TEAM_FILE)
+        input_match = opts.get("input_match")
+        command = opts.get("command")
+        extra_graders = opts.get("extra_graders", ())
+        flags = opts.get("flags", ())
+        judge = opts.get("judge")
         """The clean result at one run per arm with the plugin as a suite.plugins
         path, measurable-criterion's `arm` run denied a Write to `path` (or, with
         `command`, that Bash command) and scoring 0, its case holding a tool_used
@@ -2127,10 +2118,10 @@ class RunValidityTest(unittest.TestCase):
     def test_an_unread_denial_is_counted_only_under_the_flag(self):
         for arm in ("with", "without"):
             proc = self.forbidden_write(arm, judge=self.LAST, **self.UNREAD)
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
             self.assertNotIn(self.COUNTED, proc.stdout)
             proc = self.counted_write(arm=arm)
-            self.assertDenials(proc, "WARN")
+            self.assert_denials(proc, "WARN")
             self.assertIn(self.COUNTED, proc.stdout)
             self.assertIn(
                 "counted, no grader reads them: %s-arm Write" % arm, proc.stdout
@@ -2138,7 +2129,7 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_judge_with_unreadable_settings_reads_the_denial(self):
         proc = self.forbidden_write(flags=self.COUNT, **self.UNREAD)
-        self.assertDenials(proc, "FAIL")
+        self.assert_denials(proc, "FAIL")
         self.assertNotIn(self.COUNTED, proc.stdout)
 
     def test_a_denial_a_grader_reads_stays_a_fail_under_the_flag(self):
@@ -2174,7 +2165,7 @@ class RunValidityTest(unittest.TestCase):
             {"name": "b", "type": "baseline", "config": {"criteria": "c"}},
         ):
             proc = self.counted_write((grader,))
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
             self.assertNotIn(self.COUNTED, proc.stdout)
 
     def test_a_max_0_grader_naming_the_tool_reads_the_denial(self):
@@ -2190,7 +2181,7 @@ class RunValidityTest(unittest.TestCase):
             ),
             passed=False,
         )
-        self.assertDenials(proc, "FAIL")
+        self.assert_denials(proc, "FAIL")
         self.assertNotIn(self.COUNTED, proc.stdout)
 
     def test_a_grader_file_with_a_flow_map_reads_the_denial(self):
@@ -2205,7 +2196,7 @@ class RunValidityTest(unittest.TestCase):
                 "---\n%s---\n" % body, encoding="utf-8"
             )
             proc = self.counted_write(({"name": name, "type": body.split()[1]},))
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
             self.assertNotIn(self.COUNTED, proc.stdout)
 
     def test_a_grader_file_aimed_at_the_final_message_leaves_the_denial_unread(self):
@@ -2215,7 +2206,7 @@ class RunValidityTest(unittest.TestCase):
             "---\ntype: llm\narm: both\n---\nPASS if ok.\n", encoding="utf-8"
         )
         proc = self.counted_write(({"name": "j", "type": "llm"},))
-        self.assertDenials(proc, "WARN")
+        self.assert_denials(proc, "WARN")
         self.assertIn(self.COUNTED, proc.stdout)
 
     def test_a_grader_aimed_elsewhere_leaves_the_denial_unread(self):
@@ -2228,13 +2219,13 @@ class RunValidityTest(unittest.TestCase):
             },
         ):
             proc = self.counted_write((grader,))
-            self.assertDenials(proc, "WARN")
+            self.assert_denials(proc, "WARN")
             self.assertIn(self.COUNTED, proc.stdout)
 
     def test_a_denied_call_its_failed_max_0_grader_forbids_is_a_warning(self):
         for arm in ("with", "without"):
             proc = self.forbidden_write(arm)
-            self.assertDenials(proc, "WARN")
+            self.assert_denials(proc, "WARN")
             self.assertIn(
                 self.FORBIDDEN + ", scored as that grader's failure", proc.stdout
             )
@@ -2250,7 +2241,7 @@ class RunValidityTest(unittest.TestCase):
             {"path": self.PLUGIN + "/skills/setup/notes.md"},
         ):
             proc = self.forbidden_write(**kwargs)
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
             self.assertNotIn(self.FORBIDDEN, proc.stdout)
 
     def test_a_denied_call_its_failed_max_0_grader_input_match_counts_is_a_warning(
@@ -2269,7 +2260,7 @@ class RunValidityTest(unittest.TestCase):
         ):
             for arm in ("with", "without"):
                 proc = self.forbidden_write(arm, **kwargs)
-                self.assertDenials(proc, "WARN")
+                self.assert_denials(proc, "WARN")
                 self.assertIn(self.FORBIDDEN, proc.stdout)
 
     def test_a_forbidden_call_naming_no_absolute_path_is_set_aside_only_without_the_plugin(
@@ -2278,10 +2269,10 @@ class RunValidityTest(unittest.TestCase):
         bash = {"config": {"tool": "Bash", "max": 0}, "command": "touch improvement.md"}
         for kwargs in ({"path": None}, {"path": "improvement.md"}, bash):
             proc = self.forbidden_write("with", **kwargs)
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
             self.assertNotIn(self.FORBIDDEN, proc.stdout)
             proc = self.forbidden_write("without", **kwargs)
-            self.assertDenials(proc, "WARN")
+            self.assert_denials(proc, "WARN")
             self.assertIn(self.FORBIDDEN, proc.stdout)
 
     def test_a_with_arm_bash_denial_outside_the_plugin_scoring_the_same_is_a_warning(
@@ -2293,7 +2284,7 @@ class RunValidityTest(unittest.TestCase):
             root=self.PLUGIN,
             command="cat /proc/sys/kernel/yama/ptrace_scope",
         )
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
         self.assertIn("check permission denials: WARN (1 denial in 1 run", proc.stdout)
 
     def test_a_with_arm_bash_denial_with_flags_redirects_or_quotes_outside_is_a_warning(
@@ -2305,7 +2296,7 @@ class RunValidityTest(unittest.TestCase):
             "cat '/proc/a b'",
         ):
             proc = self.denied_second_run("with", 1, root=self.PLUGIN, command=command)
-            self.assertVerdict(proc, "VALID", 0)
+            self.assert_verdict(proc, "VALID", 0)
 
     def test_a_with_arm_bash_denial_inside_the_plugin_is_a_fail(self):
         for command in (
@@ -2317,7 +2308,7 @@ class RunValidityTest(unittest.TestCase):
             "python3 -c \"open('%s/x')\" /proc/v" % self.PLUGIN,
         ):
             proc = self.denied_second_run("with", 1, root=self.PLUGIN, command=command)
-            self.assertVerdict(proc, "INVALID", 1)
+            self.assert_verdict(proc, "INVALID", 1)
             self.assertIn(
                 "check permission denials: FAIL (1 denial in 1 run)", proc.stdout
             )
@@ -2325,7 +2316,7 @@ class RunValidityTest(unittest.TestCase):
     def test_a_with_arm_bash_denial_with_no_rooted_path_is_a_fail(self):
         for command in ("ls -la", "cat notes.txt", "", "ls -la /proc; ls"):
             proc = self.denied_second_run("with", 1, root=self.PLUGIN, command=command)
-            self.assertVerdict(proc, "INVALID", 1)
+            self.assert_verdict(proc, "INVALID", 1)
 
     def test_a_with_arm_bash_denial_with_a_path_it_cannot_resolve_is_a_fail(self):
         for command in (
@@ -2350,13 +2341,13 @@ class RunValidityTest(unittest.TestCase):
             "type C:\\eval\\x /proc/v",
         ):
             proc = self.denied_second_run("with", 1, root=self.PLUGIN, command=command)
-            self.assertVerdict(proc, "INVALID", 1)
+            self.assert_verdict(proc, "INVALID", 1)
 
     def test_a_with_arm_bash_denial_naming_a_bare_relative_file_is_a_fail(self):
         proc = self.denied_second_run(
             "with", 1, root=self.PLUGIN, command="cat SKILL.md /proc/version"
         )
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
 
     def test_a_with_arm_bash_denial_on_an_unnormalized_proc_self_path_is_a_fail(self):
         proc = self.denied_second_run(
@@ -2365,23 +2356,23 @@ class RunValidityTest(unittest.TestCase):
             root=self.PLUGIN,
             command="cat /proc//self/cwd/SKILL.md /proc/version",
         )
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
 
     def test_a_with_arm_denial_on_a_path_with_a_nul_byte_is_a_fail_with_a_verdict(
         self,
     ):
         proc = self.denied_second_run("with", 1, root=self.PLUGIN, path="/tmp/a\0b")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
 
     def test_a_with_arm_bash_denial_that_does_not_parse_is_a_fail(self):
         proc = self.denied_second_run(
             "with", 1, root=self.PLUGIN, command="cat /proc/version 'unclosed"
         )
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
 
     def test_a_without_arm_denial_scoring_like_its_clean_runs_is_a_warning(self):
         proc = self.denied_second_run("without", 1)
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
         self.assertIn("check permission denials: WARN (1 denial in 1 run", proc.stdout)
         self.assertIn(
             "  case measurable-criterion, without-arm run 2: Grep /tmp/claude-eval-x",
@@ -2394,7 +2385,7 @@ class RunValidityTest(unittest.TestCase):
 
     def test_an_invalid_verdict_still_names_the_warned_case(self):
         proc = self.denied_second_run("without", 1, also_with=2, root="")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "check permission denials: FAIL (2 denials in 2 runs", proc.stdout
         )
@@ -2406,26 +2397,26 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_without_arm_denial_scoring_differently_is_a_fail(self):
         proc = self.denied_second_run("without", 0)
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check permission denials: FAIL (1 denial in 1 run)", proc.stdout)
 
     def test_a_without_arm_denial_with_no_denial_free_run_is_a_fail(self):
         proc = self.denied_second_run("without", 1, first_denied=True)
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "check permission denials: FAIL (2 denials in 2 runs)", proc.stdout
         )
 
     def test_a_warned_denial_beside_an_unread_trace_is_unchecked(self):
         proc = self.denied_second_run("without", 1, missing=(2, "with", 0))
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "check permission denials: UNCHECKED (1 denial in 1 run", proc.stdout
         )
 
     def test_a_without_arm_denial_with_an_unread_sibling_is_a_fail(self):
         proc = self.denied_second_run("without", 1, missing=(1, "without", 0))
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check permission denials: FAIL (1 denial in 1 run)", proc.stdout)
 
     USER_RUNG = {"pattern": "**/*.md", "path": "~/.claude/standards"}
@@ -2465,7 +2456,7 @@ class RunValidityTest(unittest.TestCase):
             ),
         ):
             proc = self.denied_glob(tool_input, tool_input)
-            self.assertVerdict(proc, "VALID", 0)
+            self.assert_verdict(proc, "VALID", 0)
             self.assertIn(
                 "check permission denials: WARN (2 denials in 2 runs", proc.stdout
             )
@@ -2486,13 +2477,13 @@ class RunValidityTest(unittest.TestCase):
             (pattern_above, pattern_above),
         ):
             proc = self.denied_glob(with_input, without_input)
-            self.assertVerdict(proc, "INVALID", 1)
+            self.assert_verdict(proc, "INVALID", 1)
             self.assertIn("check permission denials: FAIL", proc.stdout)
 
     def test_globs_on_one_path_with_different_patterns_are_not_the_same_call(self):
         other = {"pattern": "*.txt", "path": self.USER_RUNG["path"]}
         proc = self.denied_glob(self.USER_RUNG, other)
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check permission denials: FAIL", proc.stdout)
         self.assertIn(
             "with-arm Glob `~/.claude/standards **/*.md`,"
@@ -2503,19 +2494,20 @@ class RunValidityTest(unittest.TestCase):
     def test_a_skill_denial_in_every_run_of_both_arms_is_a_fail(self):
         skill = {"skill": "evals:methodology"}
         proc = self.denied_glob(skill, skill, tool="Skill")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check permission denials: FAIL", proc.stdout)
 
     def denied_in_sandbox(
         self,
         calls,
         trace_at=("claude-eval-ab", "out"),
-        allowed=(),
-        session_id=None,
-        arm="with",
-        is_error=False,
-        cwd=None,
+        **opts,
     ):
+        allowed = opts.get("allowed", ())
+        session_id = opts.get("session_id")
+        arm = opts.get("arm", "with")
+        is_error = opts.get("is_error", False)
+        cwd = opts.get("cwd")
         """The clean result at two runs per arm, measurable-criterion's second
         run in arm scoring 0 against its sibling's 1 and denied each (tool,
         input) in calls, its trace at <dir>/<trace_at...>/trace.jsonl, after an
@@ -2592,7 +2584,7 @@ class RunValidityTest(unittest.TestCase):
             [("Bash", {"command": "ls " + self.own_memory()})],
         ):
             proc = self.denied_in_sandbox(calls, arm="without")
-            self.assertDenials(proc, "WARN")
+            self.assert_denials(proc, "WARN")
             self.assertIn(
                 "under a finished without-arm run's own project memory directory, not counted",
                 proc.stdout,
@@ -2652,7 +2644,7 @@ class RunValidityTest(unittest.TestCase):
             ),
         ):
             proc = self.denied_in_sandbox(calls, arm=arm)
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
 
     def test_a_memory_denial_in_an_unfinished_without_arm_run_is_a_fail(self):
         proc = self.denied_in_sandbox(
@@ -2660,7 +2652,7 @@ class RunValidityTest(unittest.TestCase):
             arm="without",
             is_error=True,
         )
-        self.assertDenials(proc, "FAIL")
+        self.assert_denials(proc, "FAIL")
 
     def own_config(self, *parts):
         return str(self.dir.joinpath("claude-eval-ab", "config", *parts))
@@ -2702,7 +2694,7 @@ class RunValidityTest(unittest.TestCase):
             [("Read", {"file_path": config})],
         ):
             proc = self.denied_in_sandbox(calls, arm="without", cwd=self.run_cwd())
-            self.assertDenials(proc, "WARN")
+            self.assert_denials(proc, "WARN")
             self.assertIn(
                 "of a finished without-arm run's own config directory, not counted",
                 proc.stdout,
@@ -2714,7 +2706,7 @@ class RunValidityTest(unittest.TestCase):
         proc = self.denied_in_sandbox(
             [("Bash", {"command": look % memory})], arm="without", cwd=self.run_cwd()
         )
-        self.assertDenials(proc, "WARN")
+        self.assert_denials(proc, "WARN")
         for command, arm in (
             (look % memory, "with"),
             (look % self.run_cwd(), "without"),
@@ -2724,7 +2716,7 @@ class RunValidityTest(unittest.TestCase):
             proc = self.denied_in_sandbox(
                 [("Bash", {"command": command})], arm=arm, cwd=self.run_cwd()
             )
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
 
     def test_a_config_read_that_writes_leaves_or_is_with_arm_is_a_fail(self):
         config = self.own_config()
@@ -2758,7 +2750,7 @@ class RunValidityTest(unittest.TestCase):
                 self.run_cwd(),
             ),
             (
-                [("Bash", {"command": "cat ../../../etc/passwd"})],
+                [("Bash", {"command": f"cat {'../' * 3}etc/passwd"})],
                 "without",
                 self.run_cwd(),
             ),
@@ -2809,7 +2801,7 @@ class RunValidityTest(unittest.TestCase):
             ),
         ):
             proc = self.denied_in_sandbox(calls, arm=arm, cwd=cwd)
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
 
     def test_a_config_read_in_an_unfinished_without_arm_run_is_a_fail(self):
         proc = self.denied_in_sandbox(
@@ -2817,7 +2809,7 @@ class RunValidityTest(unittest.TestCase):
             arm="without",
             is_error=True,
         )
-        self.assertDenials(proc, "FAIL")
+        self.assert_denials(proc, "FAIL")
 
     def own_data(self, *parts):
         return str(
@@ -2838,7 +2830,7 @@ class RunValidityTest(unittest.TestCase):
             ],
         ):
             proc = self.denied_in_sandbox(calls)
-            self.assertDenials(proc, "WARN")
+            self.assert_denials(proc, "WARN")
             self.assertIn(
                 "aimed only under the run's own plugin-data directory", proc.stdout
             )
@@ -2859,7 +2851,7 @@ class RunValidityTest(unittest.TestCase):
                 ("Read", {"file_path": "/etc/hosts"}),
             ]
         )
-        self.assertDenials(proc, "FAIL")
+        self.assert_denials(proc, "FAIL")
         self.assertIn(
             "verdict: INVALID (1 permission denial in the traces: with-arm Read `/etc/hosts`)",
             proc.stdout,
@@ -2925,7 +2917,7 @@ class RunValidityTest(unittest.TestCase):
             ([("Read", {"file_path": lease})], ("claude-eval-ab",)),
         ):
             proc = self.denied_in_sandbox(calls, *([trace_at] if trace_at else []))
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
 
     def test_a_bash_denial_through_a_same_command_variable_under_plugin_data_is_a_warning(
         self,
@@ -2937,7 +2929,7 @@ class RunValidityTest(unittest.TestCase):
             "PD='%s' && cat ${PD}/lease" % data,
         ):
             proc = self.denied_in_sandbox([("Bash", {"command": command})])
-            self.assertDenials(proc, "WARN")
+            self.assert_denials(proc, "WARN")
             self.assertIn(
                 "aimed only under the run's own plugin-data directory", proc.stdout
             )
@@ -2955,7 +2947,7 @@ class RunValidityTest(unittest.TestCase):
             'cat "$D/lease"; D="%s"' % data,
         ):
             proc = self.denied_in_sandbox([("Bash", {"command": command})])
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
 
     def test_a_compound_denial_explained_by_its_plugin_data_part_is_a_warning(self):
         data = self.own_data("p", "state")
@@ -2968,7 +2960,7 @@ class RunValidityTest(unittest.TestCase):
             proc = self.denied_in_sandbox(
                 [("Bash", {"command": command})], allowed=allowed
             )
-            self.assertDenials(proc, "WARN")
+            self.assert_denials(proc, "WARN")
             self.assertIn(
                 "1 denial under the run's own plugin-data directory", proc.stdout
             )
@@ -2995,7 +2987,7 @@ class RunValidityTest(unittest.TestCase):
             proc = self.denied_in_sandbox(
                 [("Bash", {"command": command})], allowed=allowed
             )
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
 
     def test_a_compound_denial_of_plugin_data_and_echo_is_a_warning(self):
         spool = self.own_data("x-inline", "x-1-a1b2c3.md")
@@ -3005,7 +2997,7 @@ class RunValidityTest(unittest.TestCase):
             "rm -f '%s' && echo removed $HOME" % spool,
         ):
             proc = self.denied_in_sandbox([("Bash", {"command": command})])
-            self.assertDenials(proc, "WARN")
+            self.assert_denials(proc, "WARN")
             self.assertIn(
                 "1 denial under the run's own plugin-data directory", proc.stdout
             )
@@ -3023,7 +3015,7 @@ class RunValidityTest(unittest.TestCase):
             proc = self.denied_in_sandbox(
                 [("Bash", {"command": command})], allowed=named
             )
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
 
     def own_results(self, *parts, sandbox="claude-eval-ab"):
         return str(
@@ -3062,7 +3054,7 @@ class RunValidityTest(unittest.TestCase):
             ],
         ):
             proc = self.denied_in_sandbox(calls)
-            self.assertDenials(proc, "WARN")
+            self.assert_denials(proc, "WARN")
             self.assertIn(
                 "1 denied read of the session's own tool results, not counted",
                 proc.stdout,
@@ -3084,7 +3076,7 @@ class RunValidityTest(unittest.TestCase):
                 ("Read", {"file_path": settings}),
             ]
         )
-        self.assertDenials(proc, "FAIL")
+        self.assert_denials(proc, "FAIL")
         module = load_run_validity_module()
         self.assertIn(
             "verdict: INVALID (1 permission denial in the traces: with-arm Read `%s`)"
@@ -3111,7 +3103,7 @@ class RunValidityTest(unittest.TestCase):
                 ("Bash", {"command": "echo a\n::error::b\techo `id`"}),
             ]
         )
-        self.assertDenials(proc, "FAIL")
+        self.assert_denials(proc, "FAIL")
         lines = proc.stdout.splitlines()
         verdict = lines[-1]
         self.assertTrue(
@@ -3132,7 +3124,7 @@ class RunValidityTest(unittest.TestCase):
             + [("Read", {"file_path": "/etc/f%d" % i}) for i in range(11)]
             + [("Read", {"file_path": "/etc/f0"})]
         )
-        self.assertDenials(proc, "FAIL")
+        self.assert_denials(proc, "FAIL")
         verdict = proc.stdout.splitlines()[-1]
         self.assertIn("Bash `%s...`," % long[:117], verdict)
         self.assertIn("Read `/etc/f0` x2", verdict)
@@ -3211,7 +3203,7 @@ class RunValidityTest(unittest.TestCase):
             ([("Read", {"file_path": saved})], ("claude-eval-ab",)),
         ):
             proc = self.denied_in_sandbox(calls, *([trace_at] if trace_at else []))
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
 
     def test_a_bash_read_of_the_sessions_own_tool_results_is_a_warning(self):
         saved = self.own_results("tool-results", "toolu_01Example.txt")
@@ -3228,7 +3220,7 @@ class RunValidityTest(unittest.TestCase):
             'grep -nE "^[a-z]+.*{2}$" ' + saved,
         ):
             proc = self.denied_in_sandbox([("Bash", {"command": command})])
-            self.assertDenials(proc, "WARN")
+            self.assert_denials(proc, "WARN")
             self.assertIn(
                 "1 denied read of the session's own tool results, not counted",
                 proc.stdout,
@@ -3258,7 +3250,7 @@ class RunValidityTest(unittest.TestCase):
             [("Bash", {"command": "wc -l " + transcript})],
         ):
             proc = self.denied_in_sandbox(calls, session_id=self.SESSION)
-            self.assertDenials(proc, "WARN")
+            self.assert_denials(proc, "WARN")
             self.assertIn(
                 "1 denied read of the session's own transcript, not counted",
                 proc.stdout,
@@ -3330,7 +3322,7 @@ class RunValidityTest(unittest.TestCase):
             ),
         ):
             proc = self.denied_in_sandbox(calls, session_id=session_id)
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
             self.assertNotIn(
                 "of the session's own transcript, not counted", proc.stdout
             )
@@ -3343,7 +3335,7 @@ class RunValidityTest(unittest.TestCase):
             "D=%s\nF=%s\ncat -n $D $F" % (saved, saved),
         ):
             proc = self.denied_in_sandbox([("Bash", {"command": command})])
-            self.assertDenials(proc, "WARN")
+            self.assert_denials(proc, "WARN")
             self.assertIn(
                 "1 denied read of the session's own tool results, not counted",
                 proc.stdout,
@@ -3363,7 +3355,7 @@ class RunValidityTest(unittest.TestCase):
             "IFS=/; F=%s; cat $F" % saved,
         ):
             proc = self.denied_in_sandbox([("Bash", {"command": command})])
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
 
     def test_a_sequence_of_tool_results_reads_after_a_variable_or_cd_is_a_warning(self):
         results = self.own_results("tool-results")
@@ -3380,7 +3372,7 @@ class RunValidityTest(unittest.TestCase):
             "F=%s; P=Balancing; grep -c $P $F; sed -n /$P/p $F" % saved,
         ):
             proc = self.denied_in_sandbox([("Bash", {"command": command})])
-            self.assertDenials(proc, "WARN")
+            self.assert_denials(proc, "WARN")
             self.assertIn(
                 "1 denied read of the session's own tool results, not counted",
                 proc.stdout,
@@ -3420,7 +3412,7 @@ class RunValidityTest(unittest.TestCase):
             "(cd %s; cat a.txt)" % results,
         ):
             proc = self.denied_in_sandbox([("Bash", {"command": command})])
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
 
     def test_the_slice_c_bash_read_backs_read_valid(self):
         saved = self.own_results("tool-results", "toolu_01Example.txt")
@@ -3430,7 +3422,7 @@ class RunValidityTest(unittest.TestCase):
                 saved,
             )
             proc = self.denied_in_sandbox([("Bash", {"command": command})])
-            self.assertDenials(proc, "WARN")
+            self.assert_denials(proc, "WARN")
 
     def test_a_bash_call_that_writes_or_reads_beyond_tool_results_still_fails(self):
         saved = self.own_results("tool-results", "a.txt")
@@ -3465,7 +3457,7 @@ class RunValidityTest(unittest.TestCase):
             "cat",
         ):
             proc = self.denied_in_sandbox([("Bash", {"command": command})])
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
 
     SCRIPTS = PLUGIN + "/skills/audit-pass/scripts"
     RUN_STATE = SCRIPTS + "/run-state.sh"
@@ -3569,7 +3561,7 @@ class RunValidityTest(unittest.TestCase):
             ],
         ):
             proc = self.bash_calls(calls)
-            self.assertDenials(proc, "WARN")
+            self.assert_denials(proc, "WARN")
             self.assertIn(self.RERUN, proc.stdout)
             self.assertIn("compare it only with runs denied the same way", proc.stdout)
             self.assertIn(
@@ -3604,7 +3596,7 @@ class RunValidityTest(unittest.TestCase):
             [("(%s); ls" % lease, True), (lease, False)],
         ):
             proc = self.bash_calls(calls)
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
             self.assertNotIn(self.RERUN, proc.stdout)
 
     def test_a_compound_denial_whose_plugin_part_expands_is_never_recovered(self):
@@ -3619,7 +3611,7 @@ class RunValidityTest(unittest.TestCase):
             ('%s "/tmp/*.json"; ls /tmp' % run, "%s /tmp/*.json" % run),
         ):
             proc = self.bash_calls([(denied, True), (alone, False)])
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
             self.assertNotIn(self.RERUN, proc.stdout)
         proc = self.bash_calls(
             [
@@ -3627,7 +3619,7 @@ class RunValidityTest(unittest.TestCase):
                 ('%s "/tmp/*.json"' % run, False),
             ]
         )
-        self.assertDenials(proc, "WARN")
+        self.assert_denials(proc, "WARN")
 
     def test_a_trailing_command_that_redirects_into_a_file_is_not_dropped(self):
         run = "bash %s paths" % self.RUN_STATE
@@ -3641,7 +3633,7 @@ class RunValidityTest(unittest.TestCase):
             "cat /etc/hosts>%s/new.sh" % self.SCRIPTS,
         ):
             proc = self.bash_calls([("%s; %s" % (run, trailing), True), (run, False)])
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
             self.assertNotIn(self.RERUN, proc.stdout)
         for leading in (
             "cd /tmp >%s/out" % self.SCRIPTS,
@@ -3649,7 +3641,7 @@ class RunValidityTest(unittest.TestCase):
             "X=1>%s/out" % self.SCRIPTS,
         ):
             proc = self.bash_calls([("%s; %s" % (leading, run), True), (run, False)])
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
             self.assertNotIn(self.RERUN, proc.stdout)
         for trailing in (
             "ls %s 2>&1" % self.DATA,
@@ -3658,7 +3650,7 @@ class RunValidityTest(unittest.TestCase):
             "ls %s 2>&-" % self.DATA,
         ):
             proc = self.bash_calls([("%s; %s" % (run, trailing), True), (run, False)])
-            self.assertDenials(proc, "WARN")
+            self.assert_denials(proc, "WARN")
 
     def test_a_compound_denial_holding_a_command_substitution_is_never_recovered(self):
         run = "bash %s paths" % self.RUN_STATE
@@ -3668,11 +3660,11 @@ class RunValidityTest(unittest.TestCase):
             'ls "`id`"',
         ):
             proc = self.bash_calls([("%s; %s" % (run, trailing), True), (run, False)])
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
             self.assertNotIn(self.RERUN, proc.stdout)
         for trailing in ('echo "exit=$?"', 'echo "$HOME"', "echo '$(id)'"):
             proc = self.bash_calls([("%s; %s" % (run, trailing), True), (run, False)])
-            self.assertDenials(proc, "WARN")
+            self.assert_denials(proc, "WARN")
 
     REF_DIR = PLUGIN + "/reference"
     REF_FILE = REF_DIR + "/pr-scope-budget.md"
@@ -3805,7 +3797,7 @@ class RunValidityTest(unittest.TestCase):
             ],
         ):
             proc = self.tool_calls(calls)
-            self.assertDenials(proc, "WARN")
+            self.assert_denials(proc, "WARN")
             self.assertIn(self.REREAD, proc.stdout)
             self.assertIn("compare it only with runs denied the same way", proc.stdout)
 
@@ -3882,7 +3874,7 @@ class RunValidityTest(unittest.TestCase):
             ),
         ):
             proc = self.tool_calls(calls, arm=arm)
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
             self.assertNotIn(self.REREAD, proc.stdout)
 
     COPY = "/tmp/eval-ctl/plugins/demo"
@@ -3920,21 +3912,21 @@ class RunValidityTest(unittest.TestCase):
         flags = ["--own-copy-search-warns"] if flag else []
         return self.run_script(result, "--runs", "1", *flags)
 
-    def assertSelfSearchWarnsOnlyWithFlag(self, fixture, replace=()):
+    def assert_self_search_warns_only_with_flag(self, fixture, replace=()):
         proc = self.self_search(fixture, replace)
-        self.assertDenials(proc, "WARN")
+        self.assert_denials(proc, "WARN")
         self.assertIn("1 %s, not counted" % self.SELF_SEARCH, proc.stdout)
         self.assertIn("under --own-copy-search-warns", proc.stdout)
         proc = self.self_search(fixture, replace, flag=False)
         self.assertIn("check permission denials: FAIL (1 denial in 1 run)", proc.stdout)
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertNotIn(self.SELF_SEARCH, proc.stdout)
         return proc
 
     def test_a_finished_runs_denied_search_of_its_own_plugin_copy_warns_only_with_the_flag(
         self,
     ):
-        self.assertSelfSearchWarnsOnlyWithFlag("self-search-finished.jsonl")
+        self.assert_self_search_warns_only_with_flag("self-search-finished.jsonl")
         proc = self.self_search("self-search-finished.jsonl")
         self.assertIn("compare it only with runs denied the same way", proc.stdout)
         self.assertIn(
@@ -3962,19 +3954,19 @@ class RunValidityTest(unittest.TestCase):
                 [("../other/**/SKILL.md", "skills/**/SKILL.md")],
             ),
         ):
-            self.assertSelfSearchWarnsOnlyWithFlag(fixture, replace)
+            self.assert_self_search_warns_only_with_flag(fixture, replace)
 
     def test_an_allowed_read_glob_and_grep_of_the_plugin_copy_passes_without_the_flag(
         self,
     ):
         proc = self.self_search("self-lookup-allowed.jsonl", flag=False)
         self.assertIn("check permission denials: PASS", proc.stdout)
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
         self.assertNotIn(self.SELF_SEARCH, proc.stdout)
 
     def test_a_denied_search_outside_the_plugin_copy_still_fails(self):
         proc = self.self_search("self-search-outside.jsonl")
-        self.assertDenials(proc, "FAIL")
+        self.assert_denials(proc, "FAIL")
         self.assertNotIn(self.SELF_SEARCH, proc.stdout)
 
     def test_a_denied_read_of_the_plugin_copy_in_an_unfinished_run_still_fails(self):
@@ -3992,7 +3984,7 @@ class RunValidityTest(unittest.TestCase):
             self.assertIn(
                 "check permission denials: FAIL (1 denial in 1 run)", proc.stdout
             )
-            self.assertVerdict(proc, "INVALID", 1)
+            self.assert_verdict(proc, "INVALID", 1)
 
     def test_a_path_escaping_the_plugin_copy_still_fails(self):
         for fixture, replace in (
@@ -4004,7 +3996,7 @@ class RunValidityTest(unittest.TestCase):
             ),
         ):
             proc = self.self_search(fixture, replace)
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
             self.assertNotIn(self.SELF_SEARCH, proc.stdout)
 
     def test_another_tool_a_graded_search_or_an_unlisted_copy_still_fails(self):
@@ -4047,7 +4039,7 @@ class RunValidityTest(unittest.TestCase):
             self.assertIn(
                 "check permission denials: FAIL (1 denial in 1 run)", proc.stdout
             )
-            self.assertVerdict(proc, "INVALID", 1)
+            self.assert_verdict(proc, "INVALID", 1)
 
     LACKED = "for the plugin a finished without-arm run lacks, not counted"
 
@@ -4056,10 +4048,11 @@ class RunValidityTest(unittest.TestCase):
         tool,
         tool_input,
         plugin="markdown-format",
-        arm="without",
-        finished=True,
-        trace=None,
+        **opts,
     ):
+        arm = opts.get("arm", "without")
+        finished = opts.get("finished", True)
+        trace = opts.get("trace")
         """The clean result at one run per arm, suite.plugins naming plugin (a
         directory that does not exist, so its name is its basename), and
         measurable-criterion's `arm` run traced, at trace, by one denied tool call."""
@@ -4133,7 +4126,7 @@ class RunValidityTest(unittest.TestCase):
             ("markdown-format", "Glob", {"pattern": "**/*markdown-format*/**"}),
         ):
             proc = self.absent_search(tool, tool_input, plugin)
-            self.assertDenials(proc, "WARN")
+            self.assert_denials(proc, "WARN")
             self.assertIn("1 denied search " + self.LACKED, proc.stdout)
             self.assertIn("search naming only the plugin it lacks", proc.stdout)
 
@@ -4167,13 +4160,13 @@ class RunValidityTest(unittest.TestCase):
             ("Glob", {"pattern": "/etc/**/*markdown-format*"}),
         ):
             proc = self.absent_search(tool, tool_input)
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
             self.assertNotIn(self.LACKED, proc.stdout)
         for kwargs in ({"arm": "with"}, {"finished": False}):
             proc = self.absent_search(
                 "Bash", {"command": "find / -ipath '*markdown-format*'"}, **kwargs
             )
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
             self.assertNotIn(self.LACKED, proc.stdout)
 
     OWN_ROOT = "of a finished without-arm run's own eval root, not counted"
@@ -4189,7 +4182,7 @@ class RunValidityTest(unittest.TestCase):
     def test_a_without_arm_search_of_its_own_eval_root_warns_and_names_the_call(self):
         for tool, pattern in (("Glob", "**/SKILL.md"), ("Grep", "simulation")):
             proc, root = self.root_search(tool, {"pattern": pattern, "path": "<root>"})
-            self.assertDenials(proc, "WARN")
+            self.assert_denials(proc, "WARN")
             self.assertIn("1 denied search " + self.OWN_ROOT, proc.stdout)
             self.assertIn("Grep or Glob whose path is its own eval root", proc.stdout)
             verdict = proc.stdout.strip().splitlines()[-1]
@@ -4212,21 +4205,21 @@ class RunValidityTest(unittest.TestCase):
             ("Bash", {"command": "grep -r x <root>"}),
         ):
             proc, _ = self.root_search(tool, tool_input)
-            self.assertDenials(proc, "FAIL")
+            self.assert_denials(proc, "FAIL")
             self.assertNotIn(self.OWN_ROOT, proc.stdout)
             self.assertNotIn("excused", proc.stdout)
         for path in ("<root>", "<root>/config"):
             glob = {"pattern": "**/*.md", "path": path}
             for kwargs in ({"arm": "with"}, {"finished": False}):
                 proc, _ = self.root_search("Glob", glob, **kwargs)
-                self.assertDenials(proc, "FAIL")
+                self.assert_denials(proc, "FAIL")
                 self.assertNotIn(self.OWN_ROOT, proc.stdout)
         proc = self.absent_search(
             "Glob",
             {"pattern": "**/*.md", "path": str(self.dir)},
             trace=self.dir / "trace.jsonl",
         )
-        self.assertDenials(proc, "FAIL")
+        self.assert_denials(proc, "FAIL")
         self.assertNotIn(self.OWN_ROOT, proc.stdout)
 
     def test_skill_text_quoting_the_denial_is_not_a_denial(self):
@@ -4242,7 +4235,7 @@ class RunValidityTest(unittest.TestCase):
         data["cases"][2]["arms"]["with"][0]["tracePath"] = str(trace)
         result.write_text(json.dumps(data), encoding="utf-8")
         proc = self.run_script(result, "--runs", "1")
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
 
     NETWORK = TRACES / "network-denied.jsonl"
     NETWORK_FAIL = (
@@ -4290,7 +4283,7 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_with_arm_network_denial_is_a_fail_naming_the_host(self):
         proc = self.network_run(tags="tags: [knowledge]")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(self.NETWORK_FAIL, proc.stdout)
         self.assertIn(
             "  case measurable-criterion, with-arm run 2: Bash network-outbound"
@@ -4319,7 +4312,7 @@ class RunValidityTest(unittest.TestCase):
             "tags: [knowledge, no-network]",
         ):
             proc = self.network_run(tags=tags)
-            self.assertDenials(proc, "WARN")
+            self.assert_denials(proc, "WARN")
             self.assertIn(
                 "check permission denials: WARN (1 denial in 1 run; 1 sandbox network"
                 " denial, outbound to xtomd.com:443; 1 sandbox network denial in an"
@@ -4335,14 +4328,14 @@ class RunValidityTest(unittest.TestCase):
             "graders:\n  - name: g\n",
         ):
             proc = self.network_run(case_yaml=case_yaml)
-            self.assertDenials(proc, "WARN")
+            self.assert_denials(proc, "WARN")
             self.assertIn("no-network case, not counted;", proc.stdout)
 
     def test_a_case_yaml_without_the_tag_leaves_the_denial_a_fail(self):
         proc = self.network_run(
             case_yaml='schema_version: "1.1"\nname: m\ntags: [knowledge]\n'
         )
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(self.NETWORK_FAIL, proc.stdout)
 
     def test_network_denial_text_outside_a_bash_tool_result_is_not_a_denial(self):
@@ -4407,7 +4400,7 @@ class RunValidityTest(unittest.TestCase):
         read = called("read-quoting.jsonl", "Read", report)
         for trace in (quoted, other, read):
             proc = self.network_run(tags="tags: [knowledge]", trace=trace)
-            self.assertVerdict(proc, "VALID", 0)
+            self.assert_verdict(proc, "VALID", 0)
             self.assertIn(
                 "check permission denials: PASS (no denied tool call in 12 traces)",
                 proc.stdout,
@@ -4424,7 +4417,7 @@ class RunValidityTest(unittest.TestCase):
         data["cases"][1]["arms"]["without"][0]["tracePath"] = str(trace)
         result.write_text(json.dumps(data), encoding="utf-8")
         proc = self.run_script(result, "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check models: FAIL (runs used 2 different models", proc.stdout)
         self.assertIn(
             "  claude-sonnet-5: case measurable-criterion, without-arm run 1",
@@ -4455,22 +4448,22 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_case_tagged_control_is_exempt(self):
         proc = self.fired_case_with_tags("tags: [knowledge, control]")
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
         self.assertIn(
             "exempt as no-trigger controls: control-no-trigger, noise-before-gain",
             proc.stdout,
         )
         proc = self.fired_case_with_tags("tags:\n  - knowledge\n  - no-trigger")
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
 
     def test_an_untagged_unfired_case_is_invalid(self):
         proc = self.fired_case_with_tags("tags: [knowledge, hard]")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_an_unfired_invocation_probe_is_its_measured_rate(self):
         proc = self.fired_case_with_tags("tags: [invocation-probe, train]")
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
         self.assertIn("check skill fired: WARN", proc.stdout)
         self.assertIn(
             "  measured: case noise-before-gain fired in 0 of 1 with-arm run\n",
@@ -4483,11 +4476,11 @@ class RunValidityTest(unittest.TestCase):
         result["cases"][2]["arms"]["with"][0]["graders"][1]["passed"] = False
         path = self.write(result)
         proc = self.run_script(path, "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         proc = self.run_script(
             path, "--runs", "1", "--measured-fire", "noise-before-gain"
         )
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
         self.assertIn("check skill fired: WARN", proc.stdout)
         self.assertIn(
             "  measured: case noise-before-gain fired in 0 of 1 with-arm run\n",
@@ -4504,7 +4497,7 @@ class RunValidityTest(unittest.TestCase):
         proc = self.run_script(
             self.write(result), "--runs", "1", "--measured-fire", "noise-before-gain"
         )
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "  unfired: case measurable-criterion, with-arm run 1", proc.stdout
         )
@@ -4519,7 +4512,7 @@ class RunValidityTest(unittest.TestCase):
             encoding="utf-8",
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check skill fired: FAIL (1 of 1 with-arm runs", proc.stdout)
         self.assertIn(
             "  unfired: case measurable-criterion, with-arm run 1", proc.stdout
@@ -4563,7 +4556,7 @@ class RunValidityTest(unittest.TestCase):
         proc = self.probe_with_tools(
             ["Task", "Glob", "Grep", "Read", "Skill", "TaskStop", "ToolSearch"]
         )
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
         self.assertIn(
             "check probe tools: WARN (1 run of invocation-probe cases", proc.stdout
         )
@@ -4575,7 +4568,7 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_probe_run_with_only_skill_passes_probe_tools(self):
         proc = self.probe_with_tools(["Bash", "Skill", "TaskStop", "ToolSearch"])
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
         self.assertIn("check probe tools: PASS", proc.stdout)
 
     def probe_unread(self, arms, missing_trace):
@@ -4623,7 +4616,7 @@ class RunValidityTest(unittest.TestCase):
 
     def test_probe_runs_with_no_init_tools_list_are_unchecked_and_invalid(self):
         proc, _ = self.probe_unread(["with", "without"], missing_trace=False)
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "check probe tools: UNCHECKED (no invocation-probe run's init tools list"
             " could be read)",
@@ -4636,7 +4629,7 @@ class RunValidityTest(unittest.TestCase):
 
     def test_one_probe_run_with_no_init_tools_list_warns(self):
         proc, _ = self.probe_unread(["with"], missing_trace=False)
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
         self.assertIn(
             "check probe tools: WARN (1 probe run with no readable", proc.stdout
         )
@@ -4693,7 +4686,7 @@ class RunValidityTest(unittest.TestCase):
         proc, trace = self.plugin_load(
             [{"name": "other", "path": "/x"}], [self.UNSATISFIED]
         )
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "check plugins loaded: FAIL (the plugin under test did not load in 3 with-arm runs)",
             proc.stdout,
@@ -4718,7 +4711,7 @@ class RunValidityTest(unittest.TestCase):
         ):
             with self.subTest(errors=errors):
                 proc, _ = self.plugin_load([{"name": "other", "path": "/x"}], errors)
-                self.assertVerdict(proc, "INVALID", 1)
+                self.assert_verdict(proc, "INVALID", 1)
                 self.assertIn(
                     "case measurable-criterion, with-arm run 1: plugin playgrounds is not"
                     " among the loaded plugins",
@@ -4748,7 +4741,7 @@ class RunValidityTest(unittest.TestCase):
                     [{"name": "playgrounds@inline", "path": "/sandbox/playgrounds"}],
                     errors,
                 )
-                self.assertVerdict(proc, "VALID", 0)
+                self.assert_verdict(proc, "VALID", 0)
                 self.assertIn(
                     "check plugins loaded: PASS (every with-arm run loaded playgrounds)",
                     proc.stdout,
@@ -4808,7 +4801,7 @@ class RunValidityTest(unittest.TestCase):
                 path = self.dir / "aggregate-result.json"
                 path.write_text(json.dumps(data), encoding="utf-8")
                 proc = self.run_script(path, "--runs", "1")
-                self.assertVerdict(proc, verdict, 0 if verdict == "VALID" else 1)
+                self.assert_verdict(proc, verdict, 0 if verdict == "VALID" else 1)
                 lines = [x for x in proc.stdout.splitlines() if "is not among" in x]
                 if verdict == "VALID":
                     self.assertEqual(lines, [])
@@ -4827,7 +4820,7 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_with_run_with_no_init_plugins_list_warns(self):
         proc, trace = self.plugin_load([], init_plugins=False)
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
         self.assertIn(
             "check plugins loaded: WARN (3 with-arm runs with no readable init plugins list)",
             proc.stdout,
@@ -4919,7 +4912,7 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_probe_capped_at_max_turns_after_its_skill_call_is_a_warning(self):
         proc = self.capped_probe()
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
         self.assertIn("check run errors: WARN", proc.stdout)
         self.assertIn(
             "  case control-no-trigger, with-arm run 1: error exit 1: Reached maximum",
@@ -4928,39 +4921,39 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_probe_capped_at_max_turns_with_no_skill_call_is_invalid(self):
         proc = self.capped_probe(tool="Read")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check run errors: FAIL", proc.stdout)
 
     def test_a_probe_with_another_error_is_invalid(self):
         proc = self.capped_probe(error="rate limited", trace_error="rate limited")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check run errors: FAIL", proc.stdout)
         self.assertNotIn("capped at max turns", proc.stdout)
         proc = self.capped_probe(trace_error="API error")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
 
     def test_a_probe_capped_after_calling_another_skill_is_invalid(self):
         proc = self.capped_probe(graded=False)
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check run errors: FAIL", proc.stdout)
 
     def test_a_turn_cap_inside_another_run_error_is_invalid(self):
         proc = self.capped_probe(
             error="API error after Reached maximum number of turns (8)"
         )
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check run errors: FAIL", proc.stdout)
 
     def test_a_turn_cap_beside_another_trace_error_is_invalid(self):
         proc = self.capped_probe(
             trace_error=["Reached maximum number of turns (8)", "API error: overloaded"]
         )
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check run errors: FAIL", proc.stdout)
 
     def test_a_non_probe_capped_at_max_turns_after_a_skill_call_is_invalid(self):
         proc = self.capped_probe(tags="tags: [knowledge]")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "check run errors: FAIL (2 run errors, 1 run capped at max turns)",
             proc.stdout,
@@ -4996,14 +4989,14 @@ class RunValidityTest(unittest.TestCase):
         result = self.suite_with_guard(2, '"skill"\\s*:\\s*"claude-api".*build-eval')
         result["cases"][2]["arms"]["with"][0]["graders"][1]["passed"] = False
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
         self.assertNotIn("control-no-trigger, noise-before-gain", proc.stdout)
 
     def test_a_case_with_a_guard_on_its_own_skills_and_no_min_grader_is_exempt(self):
         result = self.suite_with_guard(0, '"skill"\\s*:\\s*"(?:evals:)?methodology"')
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
         self.assertIn("exempt as no-trigger controls: control-no-trigger", proc.stdout)
 
     def test_a_required_call_to_another_plugins_skill_is_not_the_fired_check(self):
@@ -5020,7 +5013,7 @@ class RunValidityTest(unittest.TestCase):
         }
         case["arms"]["with"][0]["graders"].append({"name": "guard", "passed": False})
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
         self.assertNotIn("unfired:", proc.stdout)
 
     def slash_dispatch(
@@ -5090,14 +5083,14 @@ class RunValidityTest(unittest.TestCase):
         result = self.slash_dispatch(None)
         proc = self.run_script(self.write(result), "--runs", "1")
         self.assertNotIn("unfired:", proc.stdout)
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
 
     def test_a_missed_same_plugin_dispatch_when_the_init_line_lacks_the_slash_skill_is_unfired(
         self,
     ):
         result = self.slash_dispatch(["suite:other"])
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_missed_dispatch_is_exempt_only_in_the_run_that_lists_the_slash_skill(
@@ -5118,7 +5111,7 @@ class RunValidityTest(unittest.TestCase):
         )
         result["cases"][2]["arms"]["with"][1]["tracePath"] = str(unlisted)
         proc = self.run_script(self.write(result), "--runs", "2")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 2", proc.stdout)
         self.assertNotIn("case noise-before-gain, with-arm run 1", proc.stdout)
 
@@ -5130,7 +5123,7 @@ class RunValidityTest(unittest.TestCase):
         del event["skills"]
         trace.write_text(json.dumps(event) + "\n" + "".join(rest), encoding="utf-8")
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_missed_dispatch_when_the_init_line_lists_only_a_longer_skill_name_is_unfired(
@@ -5138,7 +5131,7 @@ class RunValidityTest(unittest.TestCase):
     ):
         result = self.slash_dispatch(["suite:methodology-extra", "suite:other"])
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_missed_dispatch_when_the_plugin_has_no_skills_directory_is_unfired(self):
@@ -5146,13 +5139,13 @@ class RunValidityTest(unittest.TestCase):
         suite = self.dir / "suite"
         (suite / "skills").rename(suite / "moved")
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_missed_dispatch_when_the_init_line_skills_is_a_string_is_unfired(self):
         result = self.slash_dispatch("suite:methodology")
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_missed_dispatch_after_a_slash_skill_of_a_plugin_sharing_the_name_prefix_is_unfired(
@@ -5162,7 +5155,7 @@ class RunValidityTest(unittest.TestCase):
             ["suite-extra:x", "suite:other"], prompt="/suite-extra:x check this"
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_missed_dispatch_after_another_plugins_slash_skill_is_unfired(self):
@@ -5170,7 +5163,7 @@ class RunValidityTest(unittest.TestCase):
             ["claude-api:x", "suite:other"], prompt="/claude-api:x check this"
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_missed_dispatch_after_a_slash_skill_mid_prompt_is_unfired(self):
@@ -5179,7 +5172,7 @@ class RunValidityTest(unittest.TestCase):
             prompt="please run /suite:methodology",
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_missed_dispatch_after_a_slash_token_running_past_the_skill_is_unfired(
@@ -5190,7 +5183,7 @@ class RunValidityTest(unittest.TestCase):
             prompt="/suite:methodology/x check this",
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_missed_call_to_the_slash_skill_with_no_args_is_unfired(self):
@@ -5199,7 +5192,7 @@ class RunValidityTest(unittest.TestCase):
             '"skill"\\s*:\\s*"suite:methodology"}|"skill"\\s*:\\s*"suite:other"',
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_missed_call_to_the_slash_skill_with_empty_args_is_unfired(self):
@@ -5209,7 +5202,7 @@ class RunValidityTest(unittest.TestCase):
             '|"skill"\\s*:\\s*"suite:other"',
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_missed_call_to_the_slash_skill_itself_in_compact_json_is_unfired(
@@ -5220,7 +5213,7 @@ class RunValidityTest(unittest.TestCase):
             '"skill":"(?:suite:)?(?:methodology|other)"',
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     OUTSIDE = '"skill"\\s*:\\s*"claude-api"'
@@ -5257,13 +5250,13 @@ class RunValidityTest(unittest.TestCase):
         return self.run_script(self.write(result), "--runs", "1")
 
     def expect_unfired(self, proc: subprocess.CompletedProcess[str]) -> None:
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def expect_fired(self, proc: subprocess.CompletedProcess[str]) -> None:
         self.assertNotIn("unfired:", proc.stdout)
         self.assertIn("check skill fired: PASS", proc.stdout)
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
 
     def test_a_missed_call_to_an_outside_skill_after_the_slash_skill_fired_is_fired(
         self,
@@ -5466,7 +5459,7 @@ class RunValidityTest(unittest.TestCase):
         result["cases"][2]["arms"]["with"][0]["graders"] = []
         proc = self.run_script(self.write(result), "--runs", "1")
         self.assertIn("no skill-fired grader result", proc.stdout)
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
 
     def test_a_missed_own_call_beside_a_passed_outside_call_is_unfired(self):
         result = self.slash_dispatch(None, self.OUTSIDE, own=False)
@@ -5487,20 +5480,20 @@ class RunValidityTest(unittest.TestCase):
             ["suite:methodology", "suite:other"], trace_lines=line + "\n"
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_missed_own_skill_call_beside_an_exempt_dispatch_is_unfired(self):
         result = self.slash_dispatch(["suite:methodology", "suite:other"], own=False)
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_passed_own_skill_call_beside_an_exempt_dispatch_is_not_unfired(self):
         result = self.slash_dispatch(["suite:methodology", "suite:other"], own=True)
         proc = self.run_script(self.write(result), "--runs", "1")
         self.assertNotIn("unfired:", proc.stdout)
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
 
     def test_a_dispatch_forwarding_the_slash_args_after_the_slash_skill_fired_is_not_unfired(
         self,
@@ -5511,7 +5504,7 @@ class RunValidityTest(unittest.TestCase):
         )
         proc = self.run_script(self.write(result), "--runs", "1")
         self.assertNotIn("unfired:", proc.stdout)
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
 
     def test_a_dispatch_bound_to_other_args_after_the_slash_skill_fired_is_unfired(
         self,
@@ -5521,7 +5514,7 @@ class RunValidityTest(unittest.TestCase):
             'other","args":"something else"',
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_missed_call_with_no_input_match_after_the_slash_skill_fired_is_unfired(
@@ -5530,7 +5523,7 @@ class RunValidityTest(unittest.TestCase):
         result = self.slash_dispatch(["suite:methodology", "suite:other"])
         del result["cases"][2]["graders"][0]["config"]["input_match"]
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_missed_call_with_an_invalid_input_match_after_the_slash_skill_fired_is_unfired(
@@ -5538,7 +5531,7 @@ class RunValidityTest(unittest.TestCase):
     ):
         result = self.slash_dispatch(["suite:methodology", "suite:other"], "(")
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_missed_call_naming_the_slash_skill_with_spaced_json_is_unfired(self):
@@ -5547,7 +5540,7 @@ class RunValidityTest(unittest.TestCase):
             '"skill": "suite:methodology"|"skill":"suite:other"',
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_missed_call_naming_the_slash_skill_by_short_name_is_unfired(self):
@@ -5556,7 +5549,7 @@ class RunValidityTest(unittest.TestCase):
             '"skill":"(?:methodology|suite:other)"',
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_compact_json_dispatch_after_the_slash_skill_fired_is_not_unfired(
@@ -5567,7 +5560,7 @@ class RunValidityTest(unittest.TestCase):
         )
         proc = self.run_script(self.write(result), "--runs", "1")
         self.assertNotIn("unfired:", proc.stdout)
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
 
     def test_a_dispatch_matching_one_form_of_the_other_skills_call_is_not_unfired(self):
         for form, match in (
@@ -5585,13 +5578,13 @@ class RunValidityTest(unittest.TestCase):
                     self.write(self.slash_dispatch(None, match)), "--runs", "1"
                 )
                 self.assertNotIn("unfired:", proc.stdout)
-                self.assertVerdict(proc, "VALID", 0)
+                self.assert_verdict(proc, "VALID", 0)
 
     def test_a_slash_fired_run_with_no_grader_results_is_unchecked(self):
         result = self.slash_dispatch(None)
         result["cases"][2]["arms"]["with"][0]["graders"] = []
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check skill fired: UNCHECKED", proc.stdout)
         self.assertIn(
             "case noise-before-gain, with-arm run 1: no skill-fired grader result",
@@ -5624,7 +5617,7 @@ class RunValidityTest(unittest.TestCase):
         result = self.slash_dispatch(None, own=True)
         del result["cases"][2]["arms"]["with"][0]["graders"][1]
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check skill fired: UNCHECKED", proc.stdout)
         self.assertIn(
             "case noise-before-gain, with-arm run 1: no skill-fired grader result",
@@ -5633,7 +5626,7 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_slash_fired_run_missing_one_dispatch_result_is_unchecked(self):
         proc = self.two_dispatches([{"name": "dispatched", "passed": False}])
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check skill fired: UNCHECKED", proc.stdout)
         self.assertIn(
             "case noise-before-gain, with-arm run 1: no skill-fired grader result",
@@ -5649,7 +5642,7 @@ class RunValidityTest(unittest.TestCase):
         )
         self.assertNotIn("unfired:", proc.stdout)
         self.assertIn("check skill fired: PASS", proc.stdout)
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
 
     def test_a_slash_fired_run_with_one_failed_and_one_null_dispatch_is_unfired(self):
         proc = self.two_dispatches(
@@ -5658,7 +5651,7 @@ class RunValidityTest(unittest.TestCase):
                 {"name": "third", "passed": None},
             ]
         )
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def ungraded(self, row: dict[str, Any]) -> subprocess.CompletedProcess[str]:
@@ -5668,12 +5661,12 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_slash_fired_run_with_a_null_dispatch_result_is_unfired(self):
         proc = self.ungraded({"name": "dispatched", "passed": None})
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_slash_fired_run_with_a_string_dispatch_result_is_unfired(self):
         proc = self.ungraded({"name": "dispatched", "passed": "error"})
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_an_ungraded_dispatch_result_beside_a_passed_own_call_is_unfired(self):
@@ -5683,7 +5676,7 @@ class RunValidityTest(unittest.TestCase):
             "passed": None,
         }
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_dispatch_forwarding_non_ascii_slash_args_is_not_unfired(self):
@@ -5692,7 +5685,7 @@ class RunValidityTest(unittest.TestCase):
         )
         proc = self.run_script(self.write(result), "--runs", "1")
         self.assertNotIn("unfired:", proc.stdout)
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
 
     def test_a_missed_call_naming_the_slash_skill_with_non_ascii_args_is_unfired(
         self,
@@ -5703,12 +5696,12 @@ class RunValidityTest(unittest.TestCase):
             prompt="/suite:methodology ma\u00f1ana",
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_slash_fired_run_with_a_dispatch_row_missing_passed_is_unfired(self):
         proc = self.ungraded({"name": "dispatched"})
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_missed_call_naming_the_slash_skill_in_slash_form_is_unfired(self):
@@ -5716,7 +5709,7 @@ class RunValidityTest(unittest.TestCase):
             None, '"skill":"/suite:methodology"|"skill":"suite:other"'
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_missed_alternation_naming_the_slash_skill_with_an_optional_slash_is_unfired(
@@ -5726,7 +5719,7 @@ class RunValidityTest(unittest.TestCase):
             None, '"skill":"/?(?:suite:)?methodology"|"skill":"(?:suite:)?other"'
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def measured(
@@ -5757,7 +5750,7 @@ class RunValidityTest(unittest.TestCase):
     def expect_measured_fire(self, proc: subprocess.CompletedProcess[str]) -> None:
         self.assertIn("measured cases fired in 1 of 1 with-arm run", proc.stdout)
         self.assertNotIn("unfired:", proc.stdout)
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
 
     def test_a_measured_fire_run_without_the_slash_skill_counts_the_miss(self):
         self.expect_measured_miss(self.measured(["suite:other"]))
@@ -5771,13 +5764,13 @@ class RunValidityTest(unittest.TestCase):
             proc.stdout,
         )
         self.assertNotIn("unfired:", proc.stdout)
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
 
     def test_an_args_less_slash_prompt_exempts_a_same_plugin_dispatch(self):
         result = self.slash_dispatch(None, prompt="/suite:methodology")
         proc = self.run_script(self.write(result), "--runs", "1")
         self.assertNotIn("unfired:", proc.stdout)
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
 
     def test_an_args_less_slash_prompt_keeps_a_call_to_the_slash_skill(self):
         result = self.slash_dispatch(
@@ -5786,7 +5779,7 @@ class RunValidityTest(unittest.TestCase):
             prompt="/suite:methodology",
         )
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_an_own_skill_grader_that_also_matches_args_stays_the_fired_check(self):
@@ -5804,7 +5797,7 @@ class RunValidityTest(unittest.TestCase):
         }
         case["arms"]["with"][0]["graders"].append({"name": "guard", "passed": False})
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_an_unprefixed_own_skill_grader_with_a_colon_in_args_stays_the_fired_check(
@@ -5824,21 +5817,21 @@ class RunValidityTest(unittest.TestCase):
         }
         case["arms"]["with"][0]["graders"].append({"name": "guard", "passed": False})
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_with_run_missing_its_skill_fired_result_is_unchecked(self):
         result = self.clean()
         del result["cases"][1]["arms"]["with"][0]["graders"][1]
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check skill fired: UNCHECKED", proc.stdout)
 
     def test_a_case_with_no_skill_grader_is_a_warning(self):
         result = self.clean()
         result["cases"][1]["graders"] = result["cases"][1]["graders"][:1]
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
         self.assertIn("check skill fired: WARN", proc.stdout)
         self.assertIn(
             "no skill-fired grader, so not checked: measurable-criterion", proc.stdout
@@ -5852,13 +5845,13 @@ class RunValidityTest(unittest.TestCase):
         proc = self.run_script(self.write(result), "--runs", "1")
         self.assertIn("check row count: PASS", proc.stdout)
         self.assertIn("check ceiling: PASS (no without-arm in this run", proc.stdout)
-        self.assertVerdict(proc, "VALID", 0)
+        self.assert_verdict(proc, "VALID", 0)
 
     def test_a_two_arm_case_missing_its_without_arm_is_invalid(self):
         result = self.clean()
         del result["cases"][0]["arms"]["without"]
         proc = self.run_script(self.write(result), "--runs", "1")
-        self.assertVerdict(proc, "INVALID", 1)
+        self.assert_verdict(proc, "INVALID", 1)
         self.assertIn(
             "  case control-no-trigger, without-arm: 0 rows, --runs asked for 1",
             proc.stdout,

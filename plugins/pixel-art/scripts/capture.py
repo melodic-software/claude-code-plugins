@@ -114,7 +114,7 @@ RECORD_JS = r"""
 def find_browser():
     override = os.environ.get("CAPTURE_BROWSER")
     if override:
-        return override if os.path.isfile(override) else shutil.which(override)
+        return override if Path(override).is_file() else shutil.which(override)
     for name in BROWSERS:
         found = shutil.which(name)
         if found:

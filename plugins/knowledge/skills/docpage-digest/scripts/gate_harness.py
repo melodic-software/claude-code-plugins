@@ -10,27 +10,27 @@ Stdlib only. Python 3.9+.
 
 from __future__ import annotations
 
-import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = Path(__file__).resolve().parent
 
 KEEP = "keep me "
 
 
 def gate_path(name: str) -> str:
-    return os.path.join(HERE, name)
+    return str(HERE / name)
 
 
 def write(dirpath: str, name: str, text: str) -> str:
-    path = os.path.join(dirpath, name)
-    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+    path = Path(dirpath) / name
+    with path.open("w", encoding="utf-8", newline="\n") as fh:
         fh.write(text)
-    return path
+    return str(path)
 
 
 class GateTestCase(unittest.TestCase):

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -30,9 +31,10 @@ class CheckSpec(NamedTuple):
 
 
 def git(root: Path, *args: str) -> str:
-    return subprocess.run(
+    git_exe = shutil.which("git") or "git"
+    return subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
         [
-            "git",
+            git_exe,
             "-C",
             str(root),
             "-c",
@@ -108,7 +110,7 @@ class SizeCheckTests(unittest.TestCase):
             self.addCleanup(pairs.unlink)
             registry_args += ["--manifest", str(pairs)]
         try:
-            result = subprocess.run(
+            result = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
                 [
                     sys.executable,
                     str(SCRIPT),
@@ -123,7 +125,7 @@ class SizeCheckTests(unittest.TestCase):
                 check=False,
             )
             block = json.loads(report.read_text(encoding="utf-8"))["size_check"]
-            rendered = subprocess.run(
+            rendered = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
                 [sys.executable, str(SCRIPT), "render", str(report)],
                 capture_output=True,
                 text=True,

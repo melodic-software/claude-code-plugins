@@ -22,7 +22,7 @@ SCRIPT = Path(__file__).with_name("commented-out-code.py")
 def scan(text: str, ext: str) -> tuple[int, list, str]:
     with tempfile.TemporaryDirectory() as tmp:
         f = Path(tmp, f"t{ext}")
-        f.write_text(text)
+        f.write_text(text, encoding="utf-8")
         p = subprocess.run(
             [sys.executable, str(SCRIPT), "--json", str(f)],
             capture_output=True,
@@ -201,7 +201,7 @@ class Degradation(unittest.TestCase):
     def test_missing_tree_sitter_exits_3(self):
         with tempfile.TemporaryDirectory() as tmp:
             f = Path(tmp, "t.py")
-            f.write_text("# x = 1\n")
+            f.write_text("# x = 1\n", encoding="utf-8")
             p = subprocess.run(
                 [sys.executable, "-S", str(SCRIPT), str(f)],
                 capture_output=True,

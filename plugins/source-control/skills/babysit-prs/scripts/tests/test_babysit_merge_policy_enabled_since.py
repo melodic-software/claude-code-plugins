@@ -6,6 +6,7 @@ from __future__ import annotations
 import dataclasses
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -209,8 +210,8 @@ class LocalEnabledSince(_EnabledSinceMixin, unittest.TestCase):
 
     def git(self, root: pathlib.Path, *args: str, date: str = "") -> str:
         env = {"GIT_COMMITTER_DATE": date, "GIT_AUTHOR_DATE": date} if date else {}
-        return subprocess.run(
-            ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t",
+        return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+            [shutil.which("git") or "git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t",
              "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
             check=True, capture_output=True, text=True, env={**os.environ, **env},
         ).stdout.strip()  # fmt: skip

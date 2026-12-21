@@ -759,17 +759,19 @@ class ABriefedFilingNoOneHoldsIsTrusted(unittest.TestCase):
 
     def test_a_comment_list_that_stays_short_is_unreadable(self) -> None:
         fake_short = [record_comment()] * 2
-        with mock.patch.object(
-            FakeGitHub,
-            "comment_page",
-            lambda self, start: {
-                "totalCount": 5,
-                "pageInfo": {"hasNextPage": False},
-                "nodes": fake_short,
-            },
+        with (
+            mock.patch.object(
+                FakeGitHub,
+                "comment_page",
+                lambda self, start: {
+                    "totalCount": 5,
+                    "pageInfo": {"hasNextPage": False},
+                    "nodes": fake_short,
+                },
+            ),
+            self.assertRaises(_UnreadableError),
         ):
-            with self.assertRaises(_UnreadableError):
-                brief()
+            brief()
 
     def test_a_malformed_app_record_refuses(self) -> None:
         bad = record_comment() | {"body": f"{ve.ADMISSION_RECORD_MARKER}\n{{}}"}

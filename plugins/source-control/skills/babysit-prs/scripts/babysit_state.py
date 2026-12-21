@@ -296,7 +296,7 @@ def _check_rerun_key(check: dict[str, Any]) -> str:
     return json.dumps(list(babysit_checks.check_identity_key(check)))
 
 
-class FlakeCapReached(RuntimeError):
+class FlakeCapReachedError(RuntimeError):
     """The check already had its capped reruns at this head."""
 
 
@@ -333,7 +333,7 @@ def record_rerun(
     cap = options.cap
     count = rerun_count(ledger, key, head_sha, check)
     if count >= cap:
-        raise FlakeCapReached(
+        raise FlakeCapReachedError(
             f"flake cap reached for {key}: this check was already rerun {count} "
             "time(s) at this head; treat the failure as real"
         )

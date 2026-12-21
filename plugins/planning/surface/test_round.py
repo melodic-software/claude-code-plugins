@@ -1997,7 +1997,9 @@ class TestApply(DirCase):
         self.file("ops.json", {"ops": [{"op": "reply", "id": "Q1", "text": "New."}]})
         out = self.assert_refused("apply", "--file", path)
         self.assertIn("ops.json.applying", out)
-        self.assertEqual(json.loads(Path(path + ".applying").read_text()), old)
+        self.assertEqual(
+            json.loads(Path(path + ".applying").read_text(encoding="utf-8")), old
+        )
         self.assertTrue(Path(path).exists())
 
     def test_a_refused_apply_keeps_the_ops_file(self):

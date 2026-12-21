@@ -14,7 +14,7 @@ SCRIPT = SCRIPT_DIR / "replica-collapse.py"
 
 
 def run(*args: str, stdin: str) -> subprocess.CompletedProcess:
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
@@ -63,7 +63,9 @@ class ReplicaCollapseTests(unittest.TestCase):
         self.registry = Path(self.tmp.name) / "registry.txt"
         self.registry.write_text("# shared\n\nhooks/hook-utils.sh\n", encoding="utf-8")
 
-    def test_copies_under_distinct_carriers_collapse_to_one_labelled_row(self) -> None:  # identifier, not prose # spellchecker:disable-line
+    def test_copies_under_distinct_carriers_collapse_to_one_labeled_row(
+        self,
+    ) -> None:  # identifier, not prose # spellchecker:disable-line
         rows = [
             row("plugins/b/hooks/hook-utils.sh"),
             row("plugins/a/hooks/hook-utils.sh"),

@@ -43,7 +43,7 @@ run builds on it again.
 |---|---|---|
 | `policy` | `on-request` | above |
 | `labels.requested`, `labels.posted`, `labels.failed` | `reviewer-media: requested`, `reviewer-media: posted`, `reviewer-media: failed` | passed to the `media` action; `false` turns one off. Labels are created by the repository's label configuration, never by a skill |
-| `voice_chain` | `[edge-tts, kokoro]` | `/speech:narrate --backend-chain` |
+| `voice_chain` | `[kokoro]` | `/speech:narrate --backend-chain` |
 | `voices` | none | `--voice <backend>:<voice>` per entry |
 | `voice_command` | none | team-only: the `command` backend's template, `{script}` in and `{out}` WAV out |
 | `allow_unattended_paid_voice` | `false` | team-only: lets an unattended run use `openai` or `elevenlabs` |

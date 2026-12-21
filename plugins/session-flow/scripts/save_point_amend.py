@@ -173,7 +173,7 @@ def _stage_and_commit_amend(
         return _not_tip(target.path, successor, json_arg)
     for index, (dest, tmp) in enumerate(staged):
         try:
-            os.replace(tmp, dest)
+            Path(tmp).replace(dest)
         except OSError as exc:
             for written, _ in staged[:index]:
                 original = originals[written]

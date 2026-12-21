@@ -81,7 +81,7 @@ class Doc:
         return self.path.name
 
     @property
-    def shape(self) -> int | None | _UnparsableShape:
+    def shape(self) -> int | _UnparsableShape | None:
         """None when absent (shape 1); int otherwise; UNPARSABLE_SHAPE if invalid."""
         raw = self.frontmatter.get("handoff_shape")
         if raw is None:

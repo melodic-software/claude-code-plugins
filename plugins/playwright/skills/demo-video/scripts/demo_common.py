@@ -34,7 +34,9 @@ def load_config(override: str | Path | None = None) -> Any:
     """defaults.json, with any keys of the override file (same shape) replacing the defaults."""
     cfg = json.loads(DEFAULTS.read_text())
     if override:
-        for section, values in json.loads(Path(override).read_text()).items():
+        for section, values in json.loads(
+            Path(override).read_text(encoding="utf-8")
+        ).items():
             if section not in cfg:
                 raise SystemExit(f"config: unknown section {section!r} in {override}")
             unknown = set(values) - set(cfg[section])

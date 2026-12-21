@@ -286,7 +286,7 @@ def main() -> int:
 
     dimensions = sorted(matrix)
     combinations = [
-        dict(zip(dimensions, combo))
+        dict(zip(dimensions, combo, strict=True))
         for combo in itertools.product(*(matrix[name] for name in dimensions))
     ]
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/*.sh
 # test-scope: plugins/guardrails/hooks/*.mjs plugins/guardrails/lib/powershell/*
+# test-scope: plugins/guardrails/lib/github-post/github-post-body.sh plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh plugins/guardrails/lib/path-detection/machine-path-patterns.sh plugins/guardrails/lib/secret-detection/secret-patterns.sh
 # test-scope: plugins/guardrails/hooks/fixtures/pre-skill-shell-command-payload.json
 set -uo pipefail
 export CLAUDE_CODE_SESSION_ATTENDED=0
@@ -122,7 +123,7 @@ done
 REWRITE_EVENT_READ_RE="/(block-foreground-wait|block-pr-poller)\\.sh:[0-9]+:[[:space:]]*hook::jq_fields \"\\\$INPUT\" '\\.hook_event_name'"
 assert_eq "each rewriting guard reads the event once" "2" \
   "$(event_identity_reads "$HOOK_DIR/block-foreground-wait.sh" "$HOOK_DIR/block-pr-poller.sh" | grep -cE "$REWRITE_EVENT_READ_RE")"
-REWRITE_EVENT_DECL_RE='/guard-requires\.sh:[0-9]+:[[:space:]]*\["(block-foreground-wait|block-pr-poller)\.sh"\]='
+REWRITE_EVENT_DECL_RE='/guard-requires\.sh:[0-9]+:[[:space:]]*\["(block-foreground-wait|block-pr-poller)"\]='
 assert_silent "no other hook script or library reads the event or skill identity fields" \
   "$(event_identity_reads "${loaded[@]}" | grep -vE "$REWRITE_EVENT_READ_RE" | grep -vE "$REWRITE_EVENT_DECL_RE")"
 

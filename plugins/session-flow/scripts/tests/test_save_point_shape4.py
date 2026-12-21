@@ -201,10 +201,7 @@ SETTLED = UNSETTLED + " (settle: sqlite3 cache.db 'select count(*) from rows')"
 @pytest.mark.parametrize("shape4", [True, False], ids=["shape-4", "shape-3"])
 def test_an_unverified_mark_must_name_what_settles_it(tmp_path, shape4):
     repo = make_repo(tmp_path)
-    if shape4:
-        hot = s4_chain(repo, tmp_path, 1, moves=())[0]
-    else:
-        hot = s3_hop(repo, tmp_path)
+    hot = s4_chain(repo, tmp_path, 1, moves=())[0] if shape4 else s3_hop(repo, tmp_path)
     edit(hot, "## Observations\n\n", f"## Observations\n\n{UNSETTLED}\n")
     result = validate(hot)
     assert result.returncode == 1, out(result)

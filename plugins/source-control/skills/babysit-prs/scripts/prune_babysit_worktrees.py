@@ -17,6 +17,7 @@ import babysit_lease as leases
 from babysit_gh import parse_repo_number
 from babysit_state import resolve_state_dir, state_lock
 from babysit_util import CommandOptions, configure_stdio, run_command
+import contextlib
 
 WORKTREE_RE = re.compile(r"^(?P<owner>.+?)__(?P<repo>.+?)__pr-(?P<number>\d+)$")
 ALLOWED_EXECUTABLES = ("git", "gh")
@@ -210,10 +211,8 @@ def attempt_directory_removal(path: Path) -> bool:
     """
     if not path.exists():
         return True
-    try:
+    with contextlib.suppress(OSError):
         shutil.rmtree(path)
-    except OSError:
-        pass
     return not path.exists()
 
 

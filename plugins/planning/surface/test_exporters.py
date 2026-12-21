@@ -6139,7 +6139,7 @@ class TestNeverAssigned(SessionCase):
         lines = [
             x
             for x in self.export("ledger").read_text(encoding="utf-8").splitlines()
-            if x.startswith("- Q") or x.startswith("- gap")
+            if x.startswith(("- Q", "- gap"))
         ]
         self.assertEqual(
             [x.split(" | ")[0] for x in lines if " | " in x],

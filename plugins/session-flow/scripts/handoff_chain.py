@@ -125,7 +125,7 @@ class ShapeSpec:
         return next(spec for spec in self.id_specs if spec.prefix == prefix)
 
 
-_RULES = dict(id_prefix="R", retire_heading="Retired rules")
+_RULES = {"id_prefix": "R", "retire_heading": "Retired rules"}
 REMINDERS = SectionSpec(
     "Reminders", binding=True, id_prefix="M", retire_heading="Retired reminders"
 )

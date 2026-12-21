@@ -91,7 +91,7 @@ def write_atomic(path: Path, payload: dict | str) -> bool:
                 handle.write("\n")
         for _ in range(20):
             try:
-                os.replace(tmp, path)
+                Path(tmp).replace(path)
                 return True
             except PermissionError:
                 time.sleep(0.05)

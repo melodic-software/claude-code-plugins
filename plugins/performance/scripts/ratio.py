@@ -165,7 +165,7 @@ def main() -> int:
             f"report a ratio over a sample set nobody chose."
         )
 
-    pairs = [(o, n) for o, n in zip(old, new) if n > 0]
+    pairs = [(o, n) for o, n in zip(old, new, strict=True) if n > 0]
     dropped = len(old) - len(pairs)
     if not pairs:
         fail(

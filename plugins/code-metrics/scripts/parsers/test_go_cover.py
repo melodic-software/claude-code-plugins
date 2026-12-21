@@ -141,7 +141,7 @@ class JoinTests(unittest.TestCase):
                     }
                 ),
             )
-            result = subprocess.run(
+            result = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
                 [
                     sys.executable,
                     str(JOIN),

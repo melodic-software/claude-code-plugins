@@ -711,7 +711,7 @@ class AutoMergeDerivation(CheckCase):
             REPO,
             agent_identity=IDENTITY,
             is_human=human,
-            merged_since=datetime(2026, 10, 12),
+            merged_since=datetime(2026, 10, 12, tzinfo=UTC).replace(tzinfo=None),
         )
         self.assertFalse(verdict.ok)
         self.assertEqual(verdict.reason, "merged-since-not-timezone-aware")

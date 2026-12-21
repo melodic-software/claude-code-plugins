@@ -274,7 +274,7 @@ class _ReaderCore:
         tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
         with contextlib.suppress(OSError):
             tmp.write_text(text, encoding="utf-8")
-            os.replace(tmp, path)
+            tmp.replace(path)
 
     def _graphql(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
         """The query's `repository`, read under `env`'s token when given,

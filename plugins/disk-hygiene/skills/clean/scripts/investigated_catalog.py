@@ -382,6 +382,46 @@ def _well_formed(record: Any) -> bool:
     )
 
 
+def _refresh_catalog_records(
+    ctx: _TargetIndex,
+    by_path: dict[str, dict[str, Any]],
+    records: dict[tuple[str, str], dict[str, Any]],
+    run_id: str,
+) -> tuple[dict[str, str], dict[str, dict[str, Any]]]:
+    state: dict[str, str] = {}
+    reused: dict[str, dict[str, Any]] = {}
+    for path, entry in by_path.items():
+        previous = records.get((ctx.target, path))
+        holds = previous is not None and identity_holds(
+            previous, entry, ctx.entries, descendant_index=ctx.descendant_index
+        )
+        if answer := _other_target_answer(ctx, entry, previous if holds else None):
+            records.pop((ctx.target, path), None)
+            reused[path] = answer
+        elif holds:
+            stored = previous["descendant_set"]
+            records[(ctx.target, path)] = {
+                **previous,
+                "descendant_set": (
+                    descendants_of(
+                        entry, ctx.entries, descendant_index=ctx.descendant_index
+                    )
+                    if stored is None
+                    else stored
+                ),
+                "size": _size(entry),
+                "last_seen_run": run_id,
+                "last_verified": run_id,
+            }
+            state[path] = "unchanged"
+        elif previous is not None:
+            records[(ctx.target, path)] = _unresolved_record(
+                ctx, entry, run_id, previous
+            )
+            state[path] = "changed"
+    return state, reused
+
+
 def sync_catalog(
     snapshot: dict[str, Any],
     existing: dict[str, Any] | None,
@@ -403,33 +443,7 @@ def sync_catalog(
     answers_elsewhere = _human_by_identity(records)
     ctx = _TargetIndex(answers_elsewhere, target, entries, descendant_index)
     run_id = inputs.run_id
-    state: dict[str, str] = {}
-    reused: dict[str, dict[str, Any]] = {}
-    for path, entry in by_path.items():
-        previous = records.get((target, path))
-        holds = previous is not None and identity_holds(
-            previous, entry, entries, descendant_index=descendant_index
-        )
-        if answer := _other_target_answer(ctx, entry, previous if holds else None):
-            records.pop((target, path), None)
-            reused[path] = answer
-        elif holds:
-            stored = previous["descendant_set"]
-            records[(target, path)] = {
-                **previous,
-                "descendant_set": (
-                    descendants_of(entry, entries, descendant_index=descendant_index)
-                    if stored is None
-                    else stored
-                ),
-                "size": _size(entry),
-                "last_seen_run": run_id,
-                "last_verified": run_id,
-            }
-            state[path] = "unchanged"
-        elif previous is not None:
-            records[(target, path)] = _unresolved_record(ctx, entry, run_id, previous)
-            state[path] = "changed"
+    state, reused = _refresh_catalog_records(ctx, by_path, records, run_id)
     unmatched: list[str] = []
     for source, conclusions in (("engine", inputs.findings), ("human", inputs.answers)):
         for conclusion in conclusions:

@@ -336,7 +336,7 @@ def test_fleet_collect_reports_every_host_with_no_unread_source(data_dir, tmp_pa
         ),
         encoding="utf-8",
     )
-    collected = collect_sources(data_dir, sources, dict())
+    collected = collect_sources(data_dir, sources, {})
     assert collected.returncode == 0, collected.stdout + collected.stderr
 
     res = run_dispatches(

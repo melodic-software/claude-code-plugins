@@ -228,6 +228,96 @@ class LaneBindingApi:
     download: Callable[[Any], bytes]
 
 
+def _load_run_records(
+    api: LaneBindingApi, run_id: str
+) -> tuple[Mapping[str, Any], list[dict[str, Any]], set[str]]:
+    run = api.get_run(run_id)
+    live = [
+        a
+        for a in api.list_artifacts(run_id)
+        if str((a or {}).get("name") or "").startswith(RECORD_PREFIX)
+        and a.get("expired") is not True
+    ]
+    entries: list[dict[str, Any]] = []
+    recorded: set[str] = set()
+    for artifact in live:
+        data = zip_entry(api.download(artifact.get("id")), RECORD_FILE)
+        lines = record_entries(None if data is None else data.decode("utf-8"))
+        entries.extend(lines)
+        if any(e.get("complete") is True for e in lines):
+            recorded.add(str(artifact.get("name")))
+    return run, entries, recorded
+
+
+def _run_matches_binding(
+    run: Any,
+    run_id: str,
+    workflow_path: str | None,
+    sha: str,
+    pull_head: Mapping[str, Any],
+) -> bool:
+    if (
+        not isinstance(run, Mapping)
+        or str(run.get("id")) != run_id
+        or run.get("path") != workflow_path
+        or run.get("head_sha") != sha
+    ):
+        return False
+    repo = pull_head.get("repo") if isinstance(pull_head.get("repo"), Mapping) else {}
+    run_repo = (
+        run.get("head_repository")
+        if isinstance(run.get("head_repository"), Mapping)
+        else {}
+    )
+    return (
+        isinstance(run.get("head_branch"), str)
+        and run.get("head_branch") == pull_head.get("ref")
+        and run_repo.get("full_name") == repo.get("full_name")
+    )
+
+
+def _comment_listed_in_entries(
+    entries: list[dict[str, Any]],
+    comment: Mapping[str, Any],
+    lane: str,
+    number: int | None,
+    sha: str,
+) -> bool:
+    digest = body_digest(comment.get("body"))
+    comment_id = _int(comment.get("id"))
+    return any(
+        e.get("lane") == lane
+        and _same_int(e.get("pr"), number)
+        and e.get("head") == sha
+        and e.get("kind") == comment.get("kind")
+        and _same_int(e.get("id"), comment_id)
+        and e.get("sha256") == digest
+        for e in entries
+    )
+
+
+def _comment_in_unrecorded_window(
+    run: Mapping[str, Any],
+    run_id: str,
+    lane: str,
+    recorded: set[str],
+    comment: Mapping[str, Any],
+) -> bool:
+    if run.get("status") != "completed":
+        raise RuntimeError(
+            f"lane run {run_id} is still running, so its comment record may not be uploaded yet"
+        )
+    attempt = run.get("run_attempt")
+    attempts = attempt if _is_int(attempt) and attempt > 0 else 1
+    if all(f"{RECORD_PREFIX}{lane}-{n}" in recorded for n in range(1, attempts + 1)):
+        return False
+    at = _time(comment.get("createdAt"))
+    start, end = _time(run.get("created_at")), _time(run.get("updated_at"))
+    if at is None or start is None or end is None:
+        return False
+    return start <= at <= end and not was_edited(comment)
+
+
 def lane_checker(
     *,
     pr: int,
@@ -246,42 +336,21 @@ def lane_checker(
     run takes its workflow from the head, so a run of another branch could
     have written any record. The pull request is read once, and only for a
     comment that carries a binding."""
-    get_pull = api.get_pull
-    get_run = api.get_run
-    list_artifacts = api.list_artifacts
-    download = api.download
     runs: dict[str, tuple[Any, BaseException | None]] = {}
     pulls: list[Mapping[str, Any]] = []
     number = _int(pr)
 
     def head() -> Mapping[str, Any]:
         if not pulls:
-            pulls.append(get_pull(number))
+            pulls.append(api.get_pull(number))
         found = pulls[0].get("head") if isinstance(pulls[0], Mapping) else None
         return found if isinstance(found, Mapping) else {}
 
     def read_run(run_id: str) -> Any:
         if run_id not in runs:
             try:
-                run = get_run(run_id)
-                live = [
-                    a
-                    for a in list_artifacts(run_id)
-                    if str((a or {}).get("name") or "").startswith(RECORD_PREFIX)
-                    and a.get("expired") is not True
-                ]
-                entries: list[dict[str, Any]] = []
-                recorded: set[str] = set()
-                for artifact in live:
-                    data = zip_entry(download(artifact.get("id")), RECORD_FILE)
-                    lines = record_entries(
-                        None if data is None else data.decode("utf-8")
-                    )
-                    entries.extend(lines)
-                    if any(e.get("complete") is True for e in lines):
-                        recorded.add(str(artifact.get("name")))
-                runs[run_id] = ((run, entries, recorded), None)
-            except Exception as exc:  # noqa: BLE001 - kept and raised on each check
+                runs[run_id] = (_load_run_records(api, run_id), None)
+            except Exception as exc:
                 runs[run_id] = (None, exc)
         found, failure = runs[run_id]
         if failure is not None:
@@ -298,55 +367,10 @@ def lane_checker(
             return legacy_counts(comment, cutoff)
         run_id, sha = binding
         run, entries, recorded = read_run(run_id)
-        if (
-            not isinstance(run, Mapping)
-            or str(run.get("id")) != run_id
-            or run.get("path") != workflows.get(lane)
-            or run.get("head_sha") != sha
-        ):
+        if not _run_matches_binding(run, run_id, workflows.get(lane), sha, head()):
             return False
-        pull_head = head()
-        repo = (
-            pull_head.get("repo") if isinstance(pull_head.get("repo"), Mapping) else {}
-        )
-        run_repo = (
-            run.get("head_repository")
-            if isinstance(run.get("head_repository"), Mapping)
-            else {}
-        )
-        if (
-            not isinstance(run.get("head_branch"), str)
-            or run.get("head_branch") != pull_head.get("ref")
-            or run_repo.get("full_name") != repo.get("full_name")
-        ):
-            return False
-        digest = body_digest(body)
-        comment_id = _int(comment.get("id"))
-        listed = any(
-            e.get("lane") == lane
-            and _same_int(e.get("pr"), number)
-            and e.get("head") == sha
-            and e.get("kind") == comment.get("kind")
-            and _same_int(e.get("id"), comment_id)
-            and e.get("sha256") == digest
-            for e in entries
-        )
-        if listed:
+        if _comment_listed_in_entries(entries, comment, lane, number, sha):
             return True
-        if run.get("status") != "completed":
-            raise RuntimeError(
-                f"lane run {run_id} is still running, so its comment record may not be uploaded yet"
-            )
-        attempt = run.get("run_attempt")
-        attempts = attempt if _is_int(attempt) and attempt > 0 else 1
-        if all(
-            f"{RECORD_PREFIX}{lane}-{n}" in recorded for n in range(1, attempts + 1)
-        ):
-            return False
-        at = _time(comment.get("createdAt"))
-        start, end = _time(run.get("created_at")), _time(run.get("updated_at"))
-        if at is None or start is None or end is None:
-            return False
-        return start <= at <= end and not was_edited(comment)
+        return _comment_in_unrecorded_window(run, run_id, lane, recorded, comment)
 
     return check

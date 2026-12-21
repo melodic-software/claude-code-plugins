@@ -326,7 +326,7 @@ def grade(slice_dir: Path, expected: str | None) -> tuple[int, str]:
         )
     mode = "publish" if "publish" in (recorded, expected) else "internal"
 
-    today = datetime.date.today()
+    today = datetime.datetime.now(tz=datetime.timezone.utc).date()
     n_claims = n_sources = n_historical = 0
     for sidecar in sidecars:
         claims = parse_claims(sidecar, front_matter(sidecar, required=True))

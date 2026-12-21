@@ -85,13 +85,12 @@ class NoiseReportTest(unittest.TestCase):
     def report(self, result, *args):
         path = Path(self.tmp.name) / "aggregate-result.json"
         path.write_text(json.dumps(result), encoding="utf-8")
-        proc = subprocess.run(
+        return subprocess.run(
             [sys.executable, str(SCRIPT), str(path), *args],
             capture_output=True,
             text=True,
             check=False,
         )
-        return proc
 
     def test_every_delta_plus_one_is_too_small_to_call(self):
         cases = [make_case("c%d" % i, [1, 1, 1], [0, 0, 0]) for i in range(4)]

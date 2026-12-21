@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createTokenStore, scriptDigest } from '../../../src/features/scripts/token-store.mjs';
+import { createTokenStore, scriptDigest } from '#src/features/scripts/token-store.mjs';
 
 const LIFETIME_MS = 1000;
 

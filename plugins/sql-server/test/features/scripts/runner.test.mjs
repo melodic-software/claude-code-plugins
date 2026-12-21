@@ -8,8 +8,8 @@ import {
   VIEW_DEFINITION_REFUSAL,
   precheckBatch,
   scriptOperations,
-} from '../../../src/features/scripts/runner.mjs';
-import { DriverError } from '../../../src/kernel/session/driver-error.mjs';
+} from '#src/features/scripts/runner.mjs';
+import { DriverError } from '#src/kernel/session/driver-error.mjs';
 
 const LIMITS = { batchTimeoutMs: 1000, totalMs: 5000, lockTimeoutMs: 300 };
 const CLOCK = { monotonic: () => 0 };

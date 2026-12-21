@@ -12,16 +12,16 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from tests import test_babysit_lane_binding as lb_tests
-from tests import test_babysit_review_evidence as ev_tests
-from tests.test_babysit_review_evidence import S, UNEDITED, Base, thread, whole
-
 import babysit_lane_binding as lb
 import babysit_merge as merge
 import babysit_merge_evidence as merge_ev
 import babysit_merge_evidence_edits as merge_ev_edits
 import babysit_review_evidence as ev
 import babysit_verify_evidence_constants as ve_const
+
+from tests import test_babysit_lane_binding as lb_tests
+from tests import test_babysit_review_evidence as ev_tests
+from tests.test_babysit_review_evidence import UNEDITED, Base, S, thread, whole
 
 SEC = "claude-security-review"
 ACTIONS = {"__typename": "Bot", "login": "github-actions"}
@@ -216,7 +216,7 @@ class LaneEvidenceReadTests(unittest.TestCase):
             "commits": 0,
         }
 
-        def paginated(endpoint: str, label: str, **_: Any) -> list[dict[str, Any]]:
+        def paginated(endpoint: str, _label: str, **_: Any) -> list[dict[str, Any]]:
             return comments if "/comments?" in endpoint else []
 
         def _write_permission(_login: str) -> str:

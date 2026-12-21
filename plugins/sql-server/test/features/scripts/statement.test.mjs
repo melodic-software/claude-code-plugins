@@ -11,7 +11,7 @@ import {
   SERVER_TRIGGER_EVENTS,
   splitScript,
   validateServerTriggerEvents,
-} from '../../../src/features/scripts/statement.mjs';
+} from '#src/features/scripts/statement.mjs';
 
 
 const MAX = 4096;
@@ -24,12 +24,12 @@ const batchesOf = (text) => {
   return result.batches;
 };
 const texts = (text) => batchesOf(text).map((batch) => batch.text);
-const splitRefusal = (text, rule) => {
+function splitRefusal(text, rule) {
   const result = split(text);
   assert.equal(result.ok, false, `expected a refusal: ${JSON.stringify(text)}`);
   assert.equal(result.rule, rule, JSON.stringify(text));
   return result;
-};
+}
 
 describe('splitScript separates batches on GO lines', () => {
   it('splits on a GO line with LF line ends (GO page: GO ends a batch; sqlcmd utility: GO on a line by itself)', () =>

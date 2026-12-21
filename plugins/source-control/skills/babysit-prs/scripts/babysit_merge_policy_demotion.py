@@ -354,18 +354,18 @@ def read_demotion(
 
 
 __all__ = (
-    "ISSUES_BY_AUTHOR",
+    "DEMOTION_BATCH",
     "DEMOTION_FIELDS",
     "DEMOTION_RECORD",
-    "DEMOTION_BATCH",
-    "record_marker",
-    "parse_record_marker",
-    "red_main_record",
-    "liftable_record",
+    "ISSUES_BY_AUTHOR",
     "Demotion",
     "_candidate_issues",
     "_demotion_records",
-    "_record_hold",
     "_edits_refusal",
+    "_record_hold",
+    "liftable_record",
+    "parse_record_marker",
     "read_demotion",
+    "record_marker",
+    "red_main_record",
 )

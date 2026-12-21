@@ -302,7 +302,8 @@ function blockTree(text) {
   return root;
 }
 
-function checkValue(path, spec, node, valueAt, dataAt, report) {
+function checkValue(path, spec, node, ctx) {
+  const { valueAt, dataAt, report } = ctx;
   if (spec.type === "array" && checksData(spec)) {
     const value = dataAt(path);
     if (value === undefined) report(`${path} could not be read as typed data; check its quoting and indentation`);
@@ -328,7 +329,7 @@ function checkValue(path, spec, node, valueAt, dataAt, report) {
         if (spec.propertyNames !== undefined) for (const msg of validateData(spec.propertyNames, k, `${path} key ${JSON.stringify(k)}`)) report(msg);
         const sub = Object.hasOwn(spec.properties ?? {}, k) ? spec.properties[k] : (spec.additionalProperties ?? true);
         if (sub === false) report(`${path}.${k} is not in the schema`);
-        else if (sub !== true) checkValue(`${path}.${k}`, sub, child, valueAt, dataAt, report);
+        else if (sub !== true) checkValue(`${path}.${k}`, sub, child, ctx);
       }
     }
     return;
@@ -529,7 +530,7 @@ function validate(text, { keys, exactKeyNames = false, schemaKey = false, record
   for (const [k, spec] of Object.entries(keys)) {
     const node = tree.keys.get(k);
     if (!node) continue;
-    checkValue(k, spec, node, valueAt, dataAt, (msg, fixable = false) => add("value", msg, k, fixable && !isCollection(spec)));
+    checkValue(k, spec, node, { valueAt, dataAt, report: (msg, fixable = false) => add("value", msg, k, fixable && !isCollection(spec)) });
   }
   const scalarKind = recording ? "file" : "unknown";
   const against = tops.find((t) => t.key === AGAINST);

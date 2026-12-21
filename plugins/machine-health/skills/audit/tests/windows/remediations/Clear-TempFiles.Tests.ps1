@@ -70,10 +70,11 @@ Describe 'Clear-TempFiles -- core delete loop' -Tag 'remediation' {
             -LastWriteTime (Get-Date).AddDays(-1) -Length 5000
         Mock Get-ChildItem { @($new) }.GetNewClosure()
 
-        Invoke-ClearTempFilesAsObject | Out-Null
+        $result = Invoke-ClearTempFilesAsObject
         Should -Invoke Remove-Item -Times 0 -ParameterFilter {
             $LiteralPath -eq 'C:\temp\recent.log'
         }
+        $result.bytes_freed | Should -Be 0
     }
 }
 

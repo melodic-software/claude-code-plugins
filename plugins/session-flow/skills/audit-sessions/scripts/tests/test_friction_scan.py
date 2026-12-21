@@ -337,7 +337,7 @@ def test_event_key_skips_empty_parts():
 
 
 def test_block_redacts_tool_agent_source_and_reason_type_and_keeps_plain_values():
-    secret = "dev@example.com"
+    secret = "dev@example.com"  # noqa: S105 -- dummy redaction fixture
     scan = friction_scan.FrictionScan("/w/repo")
     scan.start_file("sub", secret)
     for use_id, name, source, reason_type in (

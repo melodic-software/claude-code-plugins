@@ -246,7 +246,7 @@ def _ghx_bin(cwd: str | None = None) -> str:
     Windows resolves it as Windows does (drive-less, drive-relative and UNC forms),
     and keeps a Git Bash `/c/...` value as given, as lib/gh-run.mjs does."""
     name = os.environ.get("GHX_BIN") or "gh"
-    cwd = cwd or os.getcwd()
+    cwd = cwd or str(Path.cwd())
     if not _WINDOWS:
         return f"{cwd}/{name}" if "/" in name and not name.startswith("/") else name
     if not re.search(r"[\\/]", name) or name.startswith("/"):

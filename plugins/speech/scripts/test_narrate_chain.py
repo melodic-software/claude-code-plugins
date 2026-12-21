@@ -152,12 +152,12 @@ class Chain(unittest.TestCase):
 
     def test_a_planted_secret_reaches_no_online_backend(self):
         online = Fake()
-        backends = {"edge-tts": backend("edge-tts", online, online=True)}
+        backends = {"online": backend("online", online, online=True)}
         token = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
         code = narrate.run_chain(
             f"Read this {token} aloud.",
             self.out,
-            ["edge-tts"],
+            ["online"],
             backends,
             sleep=self.slept.append,
             env={},
@@ -168,17 +168,17 @@ class Chain(unittest.TestCase):
 
     def test_a_clean_script_does_reach_the_online_backend(self):
         online = Fake()
-        backends = {"edge-tts": backend("edge-tts", online, online=True)}
+        backends = {"online": backend("online", online, online=True)}
         code = narrate.run_chain(
             "The cache is warm now.",
             self.out,
-            ["edge-tts"],
+            ["online"],
             backends,
             sleep=self.slept.append,
             env={},
             scan=lambda text: [],
         )
-        self.assertEqual((code, online.calls), (0, ["edge-tts-voice"]))
+        self.assertEqual((code, online.calls), (0, ["online-voice"]))
 
     def test_the_real_scan_passes_plain_narration(self):
         self.assertEqual(
@@ -218,11 +218,11 @@ class Chain(unittest.TestCase):
     def test_the_egress_floor_skips_online_backends_for_local_ones(self):
         online, local = Fake(), Fake()
         backends = {
-            "edge-tts": backend("edge-tts", online, online=True),
+            "online": backend("online", online, online=True),
             "kokoro": backend("kokoro", local),
         }
         code = self.run_chain(
-            ["edge-tts", "kokoro"], backends, env={"SPEECH_EGRESS_FLOOR": "local"}
+            ["online", "kokoro"], backends, env={"SPEECH_EGRESS_FLOOR": "local"}
         )
         self.assertEqual((code, online.calls, local.calls), (0, [], ["kokoro-voice"]))
         self.assertEqual(self.voice_json()["attempts"][0]["status"], "forbidden")
@@ -629,161 +629,6 @@ class Verbatim(unittest.TestCase):
                 openai_voice.check_verbatim("Hello world.", said)
 
 
-LONG = "One two three.\n\nFour five.\n\n\nSix seven eight nine.\n\nTen."
-LONG_PARAGRAPHS = ["One two three.", "Four five.", "Six seven eight nine.", "Ten."]
-WORD_S, SPOKEN_S = 0.25, 0.2
-FAKE_FFMPEG = (
-    "import shutil, sys\n"
-    'shutil.copyfile(sys.argv[sys.argv.index("-i") + 1], sys.argv[-1])\n'
-)
-
-
-@unittest.skipUnless(os.name == "posix", "the fake ffmpeg is a shebang script")
-class EdgePerParagraph(unittest.TestCase):
-    """The real edge-tts backend over a fake edge_tts package and a fake ffmpeg; nothing reaches the network."""
-
-    def setUp(self):
-        self.out = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.out, True)
-        tools = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, tools, True)
-        self.ffmpeg = tools / "ffmpeg"
-        self.ffmpeg.write_text(f"#!{sys.executable}\n{FAKE_FFMPEG}", encoding="utf-8")
-        self.ffmpeg.chmod(0o755)
-        self.requests, self.slept = [], []
-
-    def fake_edge_tts(self, fail_text=None, seconds=0.0):
-        requests = self.requests
-
-        class Communicate:
-            def __init__(self, text, _voice, **_kwargs):
-                requests.append(text)
-                self.text = text
-
-            async def stream(self):
-                await asyncio.sleep(seconds)
-                if self.text == fail_text:
-                    raise ConnectionResetError("the service closed the connection")
-                words = self.text.split()
-                buf = io.BytesIO()
-                silent_wav(buf, WORD_S * len(words))
-                yield {"type": "audio", "data": buf.getvalue()}
-                for i, word in enumerate(words):
-                    yield {
-                        "type": "WordBoundary",
-                        "text": word.strip("."),
-                        "offset": round(i * WORD_S * 1e7),
-                        "duration": round(SPOKEN_S * 1e7),
-                    }
-
-        return types.SimpleNamespace(Communicate=Communicate)
-
-    def chain(self, fake, timeout=narrate.DEFAULT_TIMEOUT_S, nxt=None):
-        which = shutil.which
-        backends = {
-            "edge-tts": narrate.edge_backend(),
-            "kokoro": backend("kokoro", nxt or Fake()),
-        }
-        with (
-            mock.patch.dict(sys.modules, {"edge_tts": fake}),
-            mock.patch.object(
-                narrate.shutil,
-                "which",
-                lambda n: str(self.ffmpeg) if n == "ffmpeg" else which(n),
-            ),
-        ):
-            return narrate.run_chain(
-                LONG,
-                self.out,
-                ["edge-tts", "kokoro"],
-                backends,
-                timeout=timeout,
-                env={},
-                sleep=self.slept.append,
-                scan=lambda text: [],
-            )
-
-    def test_a_long_script_is_voiced_one_paragraph_per_request_on_one_timeline(self):
-        self.assertEqual(self.chain(self.fake_edge_tts(seconds=0.2), timeout=0.5), 0)
-        self.assertEqual(self.requests, LONG_PARAGRAPHS)
-        record = json.loads((self.out / "words.json").read_text(encoding="utf-8"))
-        self.assertEqual(
-            (record["backend"], record["sample_rate"], record["duration"]),
-            ("edge-tts", 24000, 2.5),
-        )
-        starts = [0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25]
-        self.assertEqual(
-            record["words"],
-            [
-                {"word": t, "start": s, "end": round(s + SPOKEN_S, 3)}
-                for t, s in zip(LONG.split(), starts)
-            ],
-        )
-        with wave.open(str(self.out / "narration.wav"), "rb") as w:
-            self.assertEqual(
-                (w.getnchannels(), w.getframerate(), w.getnframes()), (1, 24000, 60000)
-            )
-        v = json.loads((self.out / "voice.json").read_text(encoding="utf-8"))
-        self.assertEqual(
-            [(a["backend"], a["status"], a["paragraph"]) for a in v["attempts"]],
-            [("edge-tts", "ok", n) for n in (1, 2, 3, 4)],
-        )
-        self.assertEqual(
-            [p.name for p in self.out.iterdir() if p.name.startswith(".voice-")], []
-        )
-
-    def test_one_paragraph_that_keeps_failing_hands_the_whole_script_to_the_next_backend(
-        self,
-    ):
-        nxt = Fake()
-        self.assertEqual(
-            self.chain(self.fake_edge_tts(fail_text="Six seven eight nine."), nxt=nxt),
-            0,
-        )
-        self.assertEqual(
-            self.requests,
-            LONG_PARAGRAPHS[:2] + LONG_PARAGRAPHS[2:3] * 4,
-            "the failing paragraph is retried, and nothing after it is sent",
-        )
-        self.assertEqual(
-            self.slept, [5, 20, 60], "edge-tts retries wait 5, 20 and 60 seconds"
-        )
-        self.assertEqual(
-            nxt.scripts,
-            [LONG],
-            "the next backend voices the whole script, not the rest of it",
-        )
-        record = json.loads((self.out / "words.json").read_text(encoding="utf-8"))
-        self.assertEqual(
-            (record["backend"], record["duration"]),
-            ("kokoro", 1.0),
-            "narration.wav is the next backend's one second, with no edge-tts audio in it",
-        )
-        self.assertEqual([w["word"] for w in record["words"]], LONG.split())
-        v = json.loads((self.out / "voice.json").read_text(encoding="utf-8"))
-        self.assertEqual(v["backend"], "kokoro")
-        self.assertEqual(
-            [(a["backend"], a["status"], a.get("paragraph")) for a in v["attempts"]],
-            [("edge-tts", "ok", 1), ("edge-tts", "ok", 2)]
-            + [("edge-tts", "failed", 3)] * 4
-            + [("kokoro", "ok", None)],
-        )
-        self.assertEqual(
-            [p.name for p in self.out.iterdir() if p.name.startswith(".voice-")], []
-        )
-
-    def test_a_paragraph_past_its_timeout_hands_the_whole_script_on_without_a_retry(
-        self,
-    ):
-        nxt = Fake()
-        self.assertEqual(
-            self.chain(self.fake_edge_tts(seconds=2.0), timeout=0.3, nxt=nxt), 0
-        )
-        self.assertEqual(
-            (self.requests, self.slept, nxt.scripts), (LONG_PARAGRAPHS[:1], [], [LONG])
-        )
-
-
 class Cli(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
@@ -883,12 +728,17 @@ class Cli(unittest.TestCase):
             self.main("--backend-chain", "command", "--command", "false"), 5
         )
 
+    def test_registry_lists_supported_backends(self):
+        self.assertEqual(
+            list(narrate.registry()), ["kokoro", "openai", "elevenlabs", "command"]
+        )
+
     def test_an_unknown_backend_exits_1(self):
-        self.assertEqual(self.main("--backend-chain", "edge-tts,piper"), 1)
+        self.assertEqual(self.main("--backend-chain", "kokoro,piper"), 1)
 
     def test_a_voice_without_its_backend_exits_1_in_chain_mode(self):
         self.assertEqual(
-            self.main("--backend-chain", "edge-tts", "--voice", "en-US-AndrewNeural"), 1
+            self.main("--backend-chain", "kokoro", "--voice", "af_heart"), 1
         )
 
 
@@ -901,28 +751,6 @@ class Words(unittest.TestCase):
                 {"word": "cdef", "start": 0.375, "end": 1.0},
             ],
         )
-
-    def test_boundaries_map_onto_every_script_token(self):
-        marks = [
-            ("Hello", 0.1, 0.5),
-            ("world", 0.6, 1.0),
-            ("A", 1.2, 1.3),
-            ("42", 1.5, 2.0),
-        ]
-        self.assertEqual(
-            narrate.align_boundaries("Hello, world. A — 42!", marks),
-            [
-                {"word": "Hello,", "start": 0.1, "end": 0.5},
-                {"word": "world.", "start": 0.6, "end": 1.0},
-                {"word": "A", "start": 1.2, "end": 1.3},
-                {"word": "—", "start": 1.3, "end": 1.3},
-                {"word": "42!", "start": 1.5, "end": 2.0},
-            ],
-        )
-
-    def test_no_boundary_matching_the_script_is_an_error(self):
-        with self.assertRaises(RuntimeError):
-            narrate.align_boundaries("Hello world", [("Bonjour", 0.0, 1.0)])
 
 
 if __name__ == "__main__":

@@ -83,7 +83,8 @@ def _fold_pointed(doc: Doc) -> bool:
 def _check_section_retirements(
     doc: Doc, title: str, heading: str, ctx: ArchiveCheckContext
 ) -> None:
-    assert ctx.pred is not None
+    if ctx.pred is None:
+        raise ValueError("predecessor required for retirement check")
     hop = _fm_int(doc, "hop") or 0
     folded = _fold_pointed(doc)
     pred_units, pred_plain = _entry_units(ctx.pred, title)
@@ -130,7 +131,8 @@ def _check_section_retirements(
 def _check_codified_and_backrefs(
     doc: Doc, f: Findings, ctx: ArchiveCheckContext
 ) -> None:
-    assert ctx.pred is not None
+    if ctx.pred is None:
+        raise ValueError("predecessor required for backref check")
     text = ctx.archived or ""
     rules = {rid for rid, _, _ in _id_entries(doc, RULES) if rid is not None}
     for reason in _retire_reasons(text):
@@ -162,7 +164,8 @@ def _check_codified_and_backrefs(
 
 
 def _check_retired_entries(doc: Doc, f: Findings, ctx: ArchiveCheckContext) -> None:
-    assert ctx.pred is not None
+    if ctx.pred is None:
+        raise ValueError("predecessor required for retired entries check")
     if _fold_pointed(ctx.pred) and not _fold_pointed(doc):
         ctx.report(
             f"Direction changes: the predecessor's '{FOLD_PREFIX.strip()}' pointer line is missing; keep the line `new` wrote, so the folded lines stay reachable"
@@ -191,8 +194,8 @@ def _check_id_reuse(
 
 
 def _check_carry_spec(doc: Doc, spec, arch: str, ctx: ArchiveCheckContext) -> None:
-    assert ctx.pred is not None
-    assert ctx.archived is not None
+    if ctx.pred is None or ctx.archived is None:
+        raise ValueError("predecessor and archive required for carry spec check")
     hop = _fm_int(doc, "hop")
     own = {n: e for n, e, _ in _id_entries(doc, spec) if n is not None}
     retired = _retired_ids(ctx.archived, spec)
@@ -228,7 +231,8 @@ def _check_carry_spec(doc: Doc, spec, arch: str, ctx: ArchiveCheckContext) -> No
 
 
 def _check_carry_legacy(doc: Doc, f: Findings, ctx: ArchiveCheckContext) -> None:
-    assert ctx.pred is not None
+    if ctx.pred is None:
+        raise ValueError("predecessor required for legacy carry check")
     if ctx.first_split:
         lines = _section_lines(doc, "Original goal")
         pointer = next((line for line in lines if line.startswith(ASK_POINTER)), None)
@@ -259,7 +263,8 @@ def _check_carry_legacy(doc: Doc, f: Findings, ctx: ArchiveCheckContext) -> None
 
 
 def _check_carry_3(doc: Doc, f: Findings, ctx: ArchiveCheckContext) -> None:
-    assert ctx.pred is not None
+    if ctx.pred is None:
+        raise ValueError("predecessor required for shape-3 carry check")
     if ctx.pred.shape in HOP_FILE_SHAPES:
         _check_retired_entries(doc, f, ctx)
         if ctx.archived is None:
@@ -335,7 +340,8 @@ def _check_hop_path(f: Findings, pred: Doc, start: int) -> None:
 def _check_prior_rows_against_pred(
     rows: list[str], previous: str, ctx: ArchiveCheckContext
 ) -> None:
-    assert ctx.pred is not None
+    if ctx.pred is None:
+        raise ValueError("predecessor required for prior rows check")
     pred_rows = _parse_prior_rows(ctx.pred.section("Prior sessions"))
     if rows[:-1] != pred_rows[max(0, len(pred_rows) - (PRIOR_ROWS_KEPT - 1)) :]:
         ctx.report(

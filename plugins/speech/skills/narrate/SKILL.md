@@ -57,10 +57,8 @@ Keep the `--model-dir` argument exactly as shown, in single quotes: it carries t
 ## Run a backend chain
 
 A producer that must not stop for want of one voice (explainer-video, reviewer media) passes
-`--backend-chain`, a comma-separated order such as `edge-tts,kokoro`. One backend voices the whole
-script; on failure the whole script goes to the next one, so voices never mix. edge-tts sends one
-request per paragraph, so separate paragraphs with a blank line; if one paragraph fails, the whole
-script still goes to the next backend.
+`--backend-chain`, a comma-separated order such as `openai,kokoro`. One backend voices the whole
+script; on failure the whole script goes to the next one, so voices never mix.
 
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/pydeps.py" run --data-dir "${CLAUDE_PLUGIN_DATA}" -- \
@@ -163,14 +161,14 @@ live ElevenLabs specifics (models, script-writing guidance, voice cloning, prici
 - `narration.wav`: 24 kHz mono, 16-bit PCM.
 - `words.json`: `audio`, `sample_rate`, `duration`, `backend`, `voice`, `speed` (kokoro) or `model`,
   `voice_settings`, `request_id`, `character_cost` and `cached` (elevenlabs), `timing` (`measured`
-  for `kokoro`, `edge-tts`, and `elevenlabs`; `estimated` for `openai` and `command` in a backend
+  for `kokoro` and `elevenlabs`; `estimated` for `openai` and `command` in a backend
   chain), and `words`, a list with one `{word, start, end}` per whitespace-separated token of the
   script, in script order. A kokoro token with only punctuation, such as a dash, spans its pause.
   An elevenlabs word spans its first to its last character's time; what the API returns is behind
   the with-timestamps pointer in
   [reference/elevenlabs.md](../../reference/elevenlabs.md#the-api-the-script-calls). Consumers that
-  depend on exact word onset times for captions should use a `measured` backend (`kokoro`,
-  `edge-tts`, or `elevenlabs`) rather than `openai`.
+  depend on exact word onset times for captions should use a `measured` backend (`kokoro`
+  or `elevenlabs`) rather than `openai`.
 
 ## Next
 

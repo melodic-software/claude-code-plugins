@@ -85,9 +85,11 @@ class PolicyCascadeTests(unittest.TestCase):
         self.assertEqual([], policy["policy_warnings"])
 
         team_file.write_text("version: 2\nelevation: uac-prompt\n", encoding="utf-8")
-        with mock.patch.object(Path, "home", return_value=home):
-            with self.assertRaises(policy_cascade.PolicyError):
-                policy_cascade.load_policy(None, project, None)
+        with (
+            mock.patch.object(Path, "home", return_value=home),
+            self.assertRaises(policy_cascade.PolicyError),
+        ):
+            policy_cascade.load_policy(None, project, None)
 
     def test_team_layer_extends_inventory_bounded_stores_and_bad_entries_fail(
         self,
@@ -112,11 +114,13 @@ class PolicyCascadeTests(unittest.TestCase):
             "version: 1\nadditional_inventory_bounded_stores:\n  - glob: x\n    size: 1\n",
             encoding="utf-8",
         )
-        with mock.patch.object(Path, "home", return_value=self.base / "home"):
-            with self.assertRaisesRegex(
+        with (
+            mock.patch.object(Path, "home", return_value=self.base / "home"),
+            self.assertRaisesRegex(
                 policy_cascade.PolicyError, "inventory bounded store objects"
-            ):
-                policy_cascade.load_policy(None, project, None)
+            ),
+        ):
+            policy_cascade.load_policy(None, project, None)
 
     def test_retired_claude_policy_files_are_not_read_and_warn(self) -> None:
         home = self.base / "home"
