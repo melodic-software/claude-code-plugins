@@ -425,8 +425,6 @@ merge:
         class: gate
       - glob: ".github/workflows/on-triage-explore.yml"
         class: gate
-      - glob: ".github/workflows/on-triage-research.yml"
-        class: gate
       - glob: ".github/workflows/on-work-admission.yml"
         class: gate
       - glob: ".github/workflows/on-work-implement.yml"

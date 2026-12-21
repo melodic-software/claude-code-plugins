@@ -116,14 +116,23 @@ const files = readdirSync(path.join(root, ".github/workflows"))
   .filter((name) => /\.ya?ml$/.test(name))
   .map((name) => ({ file: `.github/workflows/${name}`, kind: "workflow" }));
 const actionsDir = path.join(root, ".github/actions");
-if (existsSync(actionsDir)) {
-  for (const name of readdirSync(actionsDir).sort()) {
+function collectActions(dir, relPrefix) {
+  for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  )) {
+    if (!entry.isDirectory()) continue;
+    const subDir = path.join(dir, entry.name);
+    const rel = `${relPrefix}/${entry.name}`;
     for (const leaf of ["action.yml", "action.yaml"]) {
-      if (existsSync(path.join(actionsDir, name, leaf))) {
-        files.push({ file: `.github/actions/${name}/${leaf}`, kind: "action" });
+      if (existsSync(path.join(subDir, leaf))) {
+        files.push({ file: `${rel}/${leaf}`, kind: "action" });
       }
     }
+    collectActions(subDir, rel);
   }
+}
+if (existsSync(actionsDir)) {
+  collectActions(actionsDir, ".github/actions");
 }
 
 for (const { file, kind } of files) {

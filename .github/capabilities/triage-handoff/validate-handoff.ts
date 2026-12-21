@@ -4,6 +4,7 @@ import process from "node:process";
 export interface TriageHandoffEnv {
   readonly EVENT_NAME?: string | undefined;
   readonly EXPECTED_LABEL?: string | undefined;
+  readonly EXPECTED_LABELS?: string | undefined;
   readonly INPUT_ISSUE?: string | undefined;
   readonly INPUT_LABEL?: string | undefined;
   readonly HANDOFF_OK?: string | undefined;
@@ -23,10 +24,17 @@ export interface TriageHandoffDecision {
 
 const POSITIVE_INT_RE = /^[1-9][0-9]*$/u;
 
+function parseExpectedLabels(env: TriageHandoffEnv): string[] {
+  return (env.EXPECTED_LABELS || env.EXPECTED_LABEL || "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+}
+
 export function resolveTriageHandoff(
   env: TriageHandoffEnv,
 ): TriageHandoffDecision {
-  const expectedLabel = (env.EXPECTED_LABEL || "").trim();
+  const expectedLabels = parseExpectedLabels(env);
   const gateTrace = (env.GATE_TRACE || "").trim();
 
   if (env.EVENT_NAME === "workflow_run") {
@@ -34,7 +42,7 @@ export function resolveTriageHandoff(
     const label = (env.HANDOFF_LABEL || "").trim();
     if (
       env.HANDOFF_OK !== "true" ||
-      label !== expectedLabel ||
+      !expectedLabels.includes(label) ||
       !POSITIVE_INT_RE.test(issue)
     ) {
       return { shouldInvoke: false };
@@ -48,13 +56,17 @@ export function resolveTriageHandoff(
   }
 
   const inputIssue = (env.INPUT_ISSUE || "").trim();
-  if (!POSITIVE_INT_RE.test(inputIssue)) {
+  const inputLabel = (env.INPUT_LABEL || "").trim() || expectedLabels[0] || "";
+  if (
+    !POSITIVE_INT_RE.test(inputIssue) ||
+    (expectedLabels.length > 0 && !expectedLabels.includes(inputLabel))
+  ) {
     return { shouldInvoke: false };
   }
   return {
     shouldInvoke: true,
     issueNumber: inputIssue,
-    commandLabel: (env.INPUT_LABEL || "").trim() || expectedLabel,
+    commandLabel: inputLabel,
     traceparent: gateTrace,
   };
 }

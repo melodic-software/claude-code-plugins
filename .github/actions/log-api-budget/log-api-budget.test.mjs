@@ -1343,13 +1343,17 @@ test("each job that holds the job token and calls no guarded client ends with th
     "pr-test-platforms.yml": Object.fromEntries(windows.map((job) => [job, "$/"])),
     "release-publish-plugins.yml": { merge: "$/", build: "$/" },
     "release-generate-dependabot-changelog-fragments.yml": { "generate-changelog-fragments": "$/" },
-    "_pr-lint-repo.yml": { "lint-repo": "$/" },
-    "_pr-lint-shell.yml": { "lint-shell": "$/" },
-    "_pr-check-plugins.yml": { "check-plugins": "$/" },
+    "pr-require-checks.yml": {
+      "lint-repo": "$/",
+      "lint-shell": "$/",
+      "check-plugins": "$/",
+    },
   };
   const docsOnlyGuardedJobs = {
-    "_pr-check-catalog.yml": { "check-catalog": "$/" },
-    "_pr-check-skills.yml": { "check-skills": "$/" },
+    "pr-require-checks.yml": {
+      "check-catalog": "$/",
+      "check-skills": "$/",
+    },
   };
   for (const [file, byJob] of Object.entries(jobs)) {
     const text = readFileSync(new URL(`../../workflows/${file}`, import.meta.url), "utf8");

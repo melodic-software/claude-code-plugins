@@ -91,17 +91,112 @@ report() {
 PARSE_WORKFLOW="$WORKFLOW"
 EXPANDED_TMP=""
 trap '[[ -z "$EXPANDED_TMP" ]] || rm -f "$EXPANDED_TMP"' EXIT
-if grep -qE '^    uses:[[:space:]]*(\$/|\./)\.github/workflows/_[A-Za-z0-9_.-]+\.ya?ml[[:space:]]*$' "$WORKFLOW"; then
+if grep -qE '^    uses:[[:space:]]*(\$/|\./)\.github/workflows/_[A-Za-z0-9_.-]+\.ya?ml[[:space:]]*$|^      (- |  )uses:[[:space:]]*(\$/|\./)\.github/actions/pr-require-checks/[A-Za-z0-9_.-]+[[:space:]]*$' "$WORKFLOW"; then
   EXPANDED_TMP="$(mktemp)" || exit 2
   node - "$WORKFLOW" "$EXPANDED_TMP" <<'JS' || {
 const fs = require("node:fs");
 const path = require("node:path");
 const [wfPath, outPath] = process.argv.slice(2);
 const wfDir = path.dirname(wfPath);
+const repoRoot = path.resolve(wfDir, "..", "..");
 const lines = fs.readFileSync(wfPath, "utf8").split(/\r?\n/);
 const out = [];
 let inJobs = false;
 let i = 0;
+
+function expandCompositeSteps(jobLines) {
+  const result = [];
+  let inOutputs = false;
+  const actionOutputs = new Map();
+  // First pass: collect composite actions called inside this job to map `steps.<id>.outputs.<k>` in job outputs
+  for (let j = 0; j < jobLines.length; j += 1) {
+    if (!/^      - /.test(jobLines[j])) continue;
+    let end = j + 1;
+    while (end < jobLines.length && !/^      - /.test(jobLines[end]) && !/^    [A-Za-z_][A-Za-z0-9_-]*:/.test(jobLines[end])) end += 1;
+    const block = jobLines.slice(j, end);
+    let stepId = null, actionRel = null;
+    for (const bl of block) {
+      const idm = /^      (?:- |  )id:[ \t]*([A-Za-z0-9_-]+)[ \t]*$/.exec(bl);
+      if (idm) stepId = idm[1];
+      const um = /^      (?:- |  )uses:[ \t]*(?:\$\/|\.\/)(\.github\/actions\/pr-require-checks\/[A-Za-z0-9_.-]+)[ \t]*$/.exec(bl);
+      if (um) actionRel = um[1];
+    }
+    const actionPath = actionRel && stepId ? path.join(repoRoot, actionRel, "action.yml") : null;
+    if (actionPath && fs.existsSync(actionPath)) {
+      let inActOut = false, curOut = null;
+      for (const al of fs.readFileSync(actionPath, "utf8").split(/\r?\n/)) {
+        if (/^outputs:[ \t]*$/.test(al)) { inActOut = true; continue; }
+        if (inActOut && /^[^ \t#]/.test(al)) { inActOut = false; curOut = null; }
+        if (!inActOut) continue;
+        const om = /^  ([A-Za-z0-9_-]+):[ \t]*$/.exec(al);
+        if (om) { curOut = om[1]; continue; }
+        const vm = /^    value:[ \t]*(.+)$/.exec(al);
+        if (vm && curOut) actionOutputs.set(`${stepId}:${curOut}`, vm[1].trim());
+      }
+    }
+    j = end - 1;
+  }
+  for (let j = 0; j < jobLines.length; j += 1) {
+    const jl = jobLines[j];
+    const flowOut = /^    outputs:[ \t]*\{(.*)\}[ \t]*$/.exec(jl);
+    if (flowOut) {
+      result.push("    outputs:");
+      for (const fm of flowOut[1].matchAll(/([A-Za-z0-9_-]+):[ \t]*['"]?(\$\{\{[^}]+\}\})['"]?/g)) {
+        const sm = /^\$\{\{[ \t]*steps\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)[ \t]*\}\}$/.exec(fm[2]);
+        result.push(`      ${fm[1]}: ${sm && actionOutputs.has(`${sm[1]}:${sm[2]}`) ? actionOutputs.get(`${sm[1]}:${sm[2]}`) : fm[2]}`);
+      }
+      continue;
+    }
+    if (/^    outputs:[ \t]*$/.test(jl)) { inOutputs = true; result.push(jl); continue; }
+    if (inOutputs && /^    [^ \t]/.test(jl)) inOutputs = false;
+    if (inOutputs) {
+      const om = /^(      ([A-Za-z0-9_-]+):[ \t]*)\$\{\{[ \t]*steps\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)[ \t]*\}\}[ \t]*$/.exec(jl);
+      result.push(om && actionOutputs.has(`${om[3]}:${om[4]}`) ? `${om[1]}${actionOutputs.get(`${om[3]}:${om[4]}`)}` : jl);
+      continue;
+    }
+    if (/^      - /.test(jl)) {
+      let end = j + 1;
+      while (end < jobLines.length && !/^      - /.test(jobLines[end]) && !/^    [A-Za-z_][A-Za-z0-9_-]*:/.test(jobLines[end])) end += 1;
+      const block = jobLines.slice(j, end);
+      let actionRel = null;
+      for (const bl of block) {
+        const um = /^      (?:- |  )uses:[ \t]*(?:\$\/|\.\/)(\.github\/actions\/pr-require-checks\/[A-Za-z0-9_.-]+)[ \t]*$/.exec(bl);
+        if (um) actionRel = um[1];
+      }
+      const actionPath = actionRel ? path.join(repoRoot, actionRel, "action.yml") : null;
+      if (actionPath && fs.existsSync(actionPath)) {
+        const inputMap = new Map();
+        let inWith = false;
+        for (const bl of block) {
+          const flowWith = /^        with:[ \t]*\{(.*)\}[ \t]*$/.exec(bl);
+          if (flowWith) {
+            for (const fm of flowWith[1].matchAll(/([A-Za-z0-9_-]+):[ \t]*['"]?\$\{\{[ \t]*([^}]+?)[ \t]*\}\}['"]?/g)) inputMap.set(fm[1], fm[2]);
+            continue;
+          }
+          if (/^        with:[ \t]*$/.test(bl)) { inWith = true; continue; }
+          if (inWith) {
+            if (/^        [^ \t]/.test(bl)) { inWith = false; continue; }
+            const wm = /^          ([A-Za-z0-9_-]+):[ \t]*['"]?\$\{\{[ \t]*([^}]+?)[ \t]*\}\}['"]?[ \t]*$/.exec(bl);
+            if (wm) inputMap.set(wm[1], wm[2]);
+          }
+        }
+        let inSteps = false;
+        for (const al of fs.readFileSync(actionPath, "utf8").split(/\r?\n/)) {
+          if (!inSteps) { if (/^  steps:[ \t]*$/.test(al)) inSteps = true; continue; }
+          if (/^[^ \t#]/.test(al)) break;
+          let rewritten = al === "" ? "" : `    ${al}`;
+          for (const [k, expr] of inputMap.entries()) rewritten = rewritten.replaceAll(`inputs.${k}`, expr);
+          result.push(rewritten);
+        }
+        j = end - 1;
+        continue;
+      }
+    }
+    result.push(jl);
+  }
+  return result;
+}
+
 while (i < lines.length) {
   const line = lines[i];
   if (!inJobs) {
@@ -137,7 +232,7 @@ while (i < lines.length) {
     }
   }
   if (!localChild) {
-    out.push(...jobLines);
+    out.push(...expandCompositeSteps(jobLines));
     continue;
   }
   const inputMap = new Map();

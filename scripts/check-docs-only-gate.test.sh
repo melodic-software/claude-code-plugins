@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml .github/workflows/_pr-*.yml
+# test-scope: .github/workflows/pr-require-checks.yml .github/workflows/_pr-run-checks.yml .github/actions/pr-require-checks/*/action.yml
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -633,18 +633,22 @@ else
 fi
 
 live_workflows=("$ROOT/.github/workflows/pr-require-checks.yml")
-for child in "$ROOT"/.github/workflows/_pr-*.yml; do
+for child in "$ROOT"/.github/actions/pr-require-checks/*/action.yml; do
   [[ -f "$child" ]] && live_workflows+=("$child")
 done
 suite_steps="$(
   awk '
-    FNR == 1 { job = "" }
-    /^  [A-Za-z_][A-Za-z0-9_-]*:[[:blank:]]*(#.*)?$/ {
+    FNR == 1 {
+      job = ""
+      if (FILENAME ~ /\/select-tests\/action\.yml$/) job = "select-tests"
+      else if (FILENAME ~ /\/action\.yml$/) job = FILENAME
+    }
+    FILENAME !~ /\/action\.yml$/ && /^  [A-Za-z_][A-Za-z0-9_-]*:[[:blank:]]*(#.*)?$/ {
       job = $0; sub(/:.*$/, "", job); sub(/^  /, "", job)
     }
     job == "" || job == "select-tests" { next }
-    /^      - / { ident = 0 }
-    /^        id:/ { ident = 1 }
+    /^ {4,6}- / { ident = 0 }
+    /^ {6,8}id:/ { ident = 1 }
     /^[[:blank:]]+(run: )?bash (scripts|lib)\/[^ ]*\.test\.sh[[:blank:]]*$/ {
       line = $0; sub(/^[[:blank:]]*(run: )?bash /, "", line)
       if (!ident && line != "scripts/hook-census.test.sh") print job ": " line

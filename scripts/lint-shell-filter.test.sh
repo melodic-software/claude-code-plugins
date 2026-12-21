@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml .github/workflows/_pr-select-tests.yml .github/workflows/_pr-lint-shell.yml
+# test-scope: .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/select-tests/action.yml .github/actions/pr-require-checks/lint-shell/action.yml
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORKFLOW="$ROOT/.github/workflows/pr-require-checks.yml"
-SELECT_WORKFLOW="$ROOT/.github/workflows/_pr-select-tests.yml"
-LINT_SHELL_WORKFLOW="$ROOT/.github/workflows/_pr-lint-shell.yml"
+SELECT_WORKFLOW="$ROOT/.github/actions/pr-require-checks/select-tests/action.yml"
+LINT_SHELL_WORKFLOW="$ROOT/.github/actions/pr-require-checks/lint-shell/action.yml"
 # shellcheck source=test-git-helpers.sh
 . "$ROOT/scripts/test-git-helpers.sh"
 # shellcheck source=lib/test-harness.sh
@@ -14,8 +14,8 @@ LINT_SHELL_WORKFLOW="$ROOT/.github/workflows/_pr-lint-shell.yml"
 TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
-awk '/^            lint_shell:$/ { on = 1; next }
-  on && /^              [^ ]/ { sub(/^ +/, ""); print; next }
+awk '/^ {8,12}lint_shell:$/ { on = 1; next }
+  on && /^ {10,14}[^ ]/ { sub(/^ +/, ""); print; next }
   on { exit }' "$SELECT_WORKFLOW" >"$TMP_ROOT/patterns"
 if [[ ! -s "$TMP_ROOT/patterns" ]]; then
   fail "no lint_shell filter group in $SELECT_WORKFLOW"
@@ -61,11 +61,7 @@ lint_shell_caller="$(awk '
   on && /^  [A-Za-z0-9_-]+:$/ { exit }
   on { print }
 ' "$WORKFLOW")"
-lint_shell_job="$(awk '
-  /^  lint-shell:$/ { on = 1; print; next }
-  on && /^  [A-Za-z0-9_-]+:$/ { exit }
-  on { print }
-' "$LINT_SHELL_WORKFLOW")"
+lint_shell_job="$(cat "$LINT_SHELL_WORKFLOW")"
 # shellcheck disable=SC2016 # workflow expressions are literal text, not shell expansions
 if [[ "$lint_shell_caller" == *'standards-sha: ${{ needs.select-tests.outputs.standards_sha }}'* ]]; then
   ok "lint-shell caller forwards standards_sha"
@@ -74,11 +70,11 @@ else
 fi
 # shellcheck disable=SC2016 # workflow expressions are literal text, not shell expansions
 for want in \
-  'STANDARDS_COMMIT: ${{ inputs.standards-sha }}' \
+  'STANDARDS_COMMIT: ${{ needs.select-tests.outputs.standards_sha }}' \
   'uses: melodic-software/ci-workflows/.github/actions/download-standards@main' \
   '"standards-ref":{1}}}'\'', toJSON(steps.changed_shell.outputs.files), toJSON(steps.standards.outputs.sha || env.STANDARDS_COMMIT || '\''main'\'')' \
   'STANDARDS_DIR: ${{ steps.standards.outputs.path }}'; do
-  if [[ "$lint_shell_job" == *"$want"* ]]; then
+  if [[ "$lint_shell_caller" == *"$want"* || "$lint_shell_job" == *"$want"* ]]; then
     ok "lint-shell carries: $want"
   else
     fail "lint-shell missing: $want"
@@ -86,8 +82,8 @@ for want in \
 done
 
 lint_full_step="$(awk '
-  /^      - name: Lint changed shell scripts over 2,000 lines with dataflow analysis$/ { on = 1; print; next }
-  on && /^      - name: / { exit }
+  /^  - name: Lint changed shell scripts over 2,000 lines with dataflow analysis$/ { on = 1; print; next }
+  on && /^  - name: / { exit }
   on { print }
 ' <<<"$lint_shell_job")"
 # shellcheck disable=SC2016 # workflow expressions are literal text, not shell expansions

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/check-affected.sh scripts/check-affected-gates.txt .github/workflows/_pr-lint-repo.yml
+# test-scope: scripts/check-affected.sh scripts/check-affected-gates.txt .github/actions/pr-require-checks/lint-repo/action.yml
 # shellcheck disable=SC2016
 set -uo pipefail
 
@@ -142,8 +142,9 @@ check "a missing workflow fails typos closed" \
   '[[ $RC == 1 && $ERR == *"FAIL typos"* && $ERR == *"pr-require-checks.yml"* && $ERR != *"typos ran"* ]]'
 git_test_config "$repo" reset -q --hard "$pre_typos"
 
-cp "$SELF_DIR/../.github/workflows/_pr-lint-repo.yml" "${workflow%/*}/"
-git_test_config "$repo" add .github/workflows/_pr-lint-repo.yml
+mkdir -p "$repo/.github/actions/pr-require-checks/lint-repo"
+cp "$SELF_DIR/../.github/actions/pr-require-checks/lint-repo/action.yml" "$repo/.github/actions/pr-require-checks/lint-repo/"
+git_test_config "$repo" add .github/actions/pr-require-checks/lint-repo/action.yml
 git_test_config "$repo" commit -q -m own-lint-workflow
 run STUB_TYPOS=1 -- --base base
 check "this repository's own lint workflow gives the typos check exclude globs" \

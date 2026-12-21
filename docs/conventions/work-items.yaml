@@ -18,7 +18,6 @@ morning_brief:
   lane_workflows:
     - on-issue-triage.yml
     - on-triage-explore.yml
-    - on-triage-research.yml
     - on-work-implement.yml
     - on-pull-request-review.yml
     - on-pull-request-unblock.yml

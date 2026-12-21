@@ -1,5 +1,5 @@
 // test-scope: docs/conventions/pr-pipeline/pr-pipeline.schema.json plugins/source-control/skills/babysit-prs/scripts/*.py plugins/source-control/lib/yaml-subset.awk plugins/source-control/lib/parse-concern-value.sh
-// test-scope: lib/merge-readiness.sh lib/parse-concern-value.sh .github/workflows/pr-require-checks.yml .github/workflows/_pr-select-tests.yml .github/capabilities/pr-checks/read-queue-rules.ts scripts/ci-hold-merge-group.sh plugins/source-control/.claude-plugin/plugin.json
+// test-scope: lib/merge-readiness.sh lib/parse-concern-value.sh .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/select-tests/action.yml .github/capabilities/pr-checks/read-queue-rules.ts scripts/ci-hold-merge-group.sh plugins/source-control/.claude-plugin/plugin.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -191,7 +191,7 @@ test("every gate reads each hold switch the same way for true, false, absent, a 
 test("pr-require-checks.yml, read-queue-rules.ts, and ci-hold-merge-group.sh read hold switches only through merge-holds.mjs switches, by keys HOLD_SWITCHES has", () => {
   const files = [
     ".github/workflows/pr-require-checks.yml",
-    ".github/workflows/_pr-select-tests.yml",
+    ".github/actions/pr-require-checks/select-tests/action.yml",
     ".github/capabilities/pr-checks/read-queue-rules.ts",
     "scripts/ci-hold-merge-group.sh",
   ];

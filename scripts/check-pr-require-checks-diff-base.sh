@@ -51,7 +51,7 @@ fi
 findings=0
 
 wf_files=("$WORKFLOW")
-for child in "$ROOT"/.github/workflows/_pr-*.yml; do
+for child in "$ROOT"/.github/actions/pr-require-checks/*/action.yml; do
   [[ -f "$child" ]] && wf_files+=("$child")
 done
 

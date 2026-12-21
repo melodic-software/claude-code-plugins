@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml .github/workflows/_pr-select-tests.yml .github/scripts/pr-require-checks/check-early-queue-holds.sh
+# test-scope: .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/select-tests/action.yml .github/scripts/pr-require-checks/check-early-queue-holds.sh
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORKFLOW="$ROOT/.github/workflows/pr-require-checks.yml"
-SELECT_WORKFLOW="$ROOT/.github/workflows/_pr-select-tests.yml"
+SELECT_WORKFLOW="$ROOT/.github/actions/pr-require-checks/select-tests/action.yml"
 
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
@@ -21,9 +21,9 @@ if [[ "$step" == *"if: github.event_name == 'merge_group'"* && "$step" != *"cont
 else
   fail "step lost its merge_group condition or continues on error"
 fi
-order="$(grep -nE "^  select-tests:$|^      - name: ($NAME|Fetch base)$" "$SELECT_WORKFLOW" | cut -d: -f1 | head -3 | paste -sd' ')"
-read -r job_line hold_line fetch_line <<<"$order"
-if [[ -n "${fetch_line:-}" && "$job_line" -lt "$hold_line" && "$hold_line" -lt "$fetch_line" ]]; then
+order="$(grep -nE "^  - name: ($NAME|Fetch base)$" "$SELECT_WORKFLOW" | cut -d: -f1 | head -2 | paste -sd' ')"
+read -r hold_line fetch_line <<<"$order"
+if [[ -n "${fetch_line:-}" && "$hold_line" -lt "$fetch_line" ]]; then
   ok "step sits in select-tests before the history fetch"
 else
   fail "step is not in select-tests before the history fetch (lines: $order)"

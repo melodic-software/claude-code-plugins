@@ -316,7 +316,7 @@ test("verified github-actions non-privileged workflow and actions.lock bumps rea
     updateType: "version-update:semver-patch",
     headRef: "dependabot/github_actions/platform-actions-1234",
     files: [
-      { filename: ".github/workflows/_pr-lint-repo.yml" },
+      { filename: ".github/workflows/pr-check-contract.yml" },
       { filename: ".github/workflows/actions.lock" },
       { filename: ".github/actions/setup-pinned-shfmt/action.yml" },
     ],
@@ -333,7 +333,7 @@ test("verified github-actions non-privileged workflow and actions.lock bumps rea
     updateType: "version-update:semver-minor",
     headRef: "dependabot/github_actions/ecosystem-actions-5678",
     files: [
-      { filename: ".github/workflows/_pr-test-python.yml" },
+      { filename: ".github/workflows/pr-test-platforms.yml" },
       { filename: ".github/workflows/actions.lock" },
     ],
   });
@@ -345,7 +345,7 @@ test("verified github-actions non-privileged workflow and actions.lock bumps rea
     to: "1.0.1",
     updateType: "version-update:semver-patch",
     headRef: "dependabot/github_actions/third-party-1.0.1",
-    files: [{ filename: ".github/workflows/_pr-lint-repo.yml" }],
+    files: [{ filename: ".github/workflows/pr-check-contract.yml" }],
   });
   const communityRes = classifyDependabotPolicy(communityBump);
   assert.equal(communityRes.tier, "review");
@@ -387,7 +387,7 @@ test("40-hex SHA-pin github-actions bumps depend on commit YAML update-type", ()
     to: toSha,
     updateType: "version-update:semver-patch",
     headRef: "dependabot/github_actions/actions-checkout-sha",
-    files: [{ filename: ".github/workflows/_pr-lint-repo.yml" }],
+    files: [{ filename: ".github/workflows/pr-check-contract.yml" }],
   });
   const withTypeRes = classifyDependabotPolicy(withType);
   assert.equal(withTypeRes.tier, "auto");
@@ -399,7 +399,7 @@ test("40-hex SHA-pin github-actions bumps depend on commit YAML update-type", ()
     to: toSha,
     updateType: "version-update:semver-patch",
     headRef: "dependabot/github_actions/actions-checkout-sha",
-    files: [{ filename: ".github/workflows/_pr-lint-repo.yml" }],
+    files: [{ filename: ".github/workflows/pr-check-contract.yml" }],
   });
   withoutType.commits[0].commit.message = withoutType.commits[0].commit.message.replace(
     "  update-type: version-update:semver-patch\n",
