@@ -27,7 +27,7 @@ test("the shipped .github/automation-lanes.json holds valid issueStatus, postMer
   assert.equal(redMain.redMain["confirm-wait-minutes"], 55);
   assert.deepEqual(readModelRoute(REPO, "resolve-issue"), { profile: "code-fix", model: "opus", effort: "medium", "max-turns": "75" });
   assert.throws(() => readModelRoute(REPO, "verify-pr"), /has no modelRoutes\.verify-pr block/);
-  assert.deepEqual(readModelRoute(REPO, "apply-changelog"), { profile: "apply-changelog", model: "opus", effort: "medium", "max-turns": "90" });
+  assert.deepEqual(readModelRoute(REPO, "apply-changelog"), { profile: "apply-changelog", model: "opus", effort: "high", "max-turns": "90" });
   assert.deepEqual(readModelRoute(REPO, "verify-env-scrub"), { profile: "summary", model: "sonnet", effort: "medium", "max-turns": "6" });
   assert.deepEqual(Object.keys(config.modelRoutes).sort((a, b) => a.localeCompare(b)), ["apply-changelog", "resolve-issue", "verify-env-scrub"]);
   for (const lane of ["measure-skill-edit", "pr-run-plugin-evals", "upstream-apply-changelog"]) {
