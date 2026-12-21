@@ -263,8 +263,7 @@ a committed `mocks/.replay/` so agent mocks replay without a model call.
    model under test to the model `opus` names, replace `opus` with a different `--judge-model`
    that has passed step 2's calibration, whatever `same_model_warning` says: a decision never rests
    on a same-model judge, and when either model resolves `unknown` the run is exploratory. Run it in
-   the foreground with a tool timeout
-   that covers the estimate (a three-case pass took about six minutes here) and wait. **Stay
+   the foreground with a timeout for wall time (~3m 3x3 1-arm, [2026-12-21](reference/records.md#timing-anchors)) and wait. **Stay
    attached until every run exits:** the results come back in the same tool call, so a headless
    (`-p`) session runs suites one after another (`-j` adds concurrency inside one) and answers only
    after all exit. A CLI backgrounded with a shell `&` gets no wait: the session answers before the
