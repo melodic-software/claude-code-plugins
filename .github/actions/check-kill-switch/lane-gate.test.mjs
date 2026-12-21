@@ -1,10 +1,10 @@
 // test-scope: .github/automation-lanes.json scripts/ci-deps/package.json .github/workflows/*.yml
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { main } from "./check-kill-switch.mjs";
 import { readOutputs } from "./fixtures/read-outputs.mjs";
@@ -144,19 +144,61 @@ test("a gate with no lane reads no block and writes no lane outputs", async () =
 
 const workflow = (file) => parse(readFileSync(path.join(WORKFLOWS, file), "utf8"));
 
-const LANE_PATHS = [".github/automation-lanes.json", ".github/scripts/lib/lane-config.mjs", ".github/scripts/lib/step-runtime.mjs", ".github/scripts/lib/github-client.mjs", ".github/scripts/lib/github-request-core.mjs"];
+const KILL_SWITCH_PATHS = [".github/scripts/lib/github-request-core.mjs", ".github/scripts/lib/retry-core.mjs"];
+const LANE_PATHS = [".github/automation-lanes.json", ".github/scripts/lib/lane-config.mjs", ".github/scripts/lib/step-runtime.mjs", ".github/scripts/lib/github-client.mjs", ...KILL_SWITCH_PATHS];
 const REST_CLIENT_PATHS = [".github/scripts/lib/github-rest.mjs", ".github/actions/log-api-budget/rate-guard.mjs"];
 
-function assertSparseCheckoutForLane({ file, id, steps, at, expanded }) {
+function sparseCheckoutEntries(steps, at) {
   const before = steps.slice(0, at);
   const sparse = before.find((step) => /actions\/checkout@/.test(step.uses ?? ""))?.with?.["sparse-checkout"];
-  if (sparse === undefined) return;
-  const entries = sparse.split("\n").map((entry) => entry.trim().replace(/^\//, "")).filter(Boolean);
+  if (sparse === undefined) return null;
+  return sparse.split("\n").map((entry) => entry.trim().replace(/^\//, "")).filter(Boolean);
+}
+
+function assertSparseCheckoutForLane({ file, id, steps, at, expanded }) {
+  const entries = sparseCheckoutEntries(steps, at);
+  if (entries === null) return;
   const reads = expanded["done-job"] || CONFIG.lanes[expanded.lane]?.["max-open"] !== undefined;
   for (const needed of [...LANE_PATHS, ...(reads ? REST_CLIENT_PATHS : [])]) {
     assert.ok(entries.some((entry) => needed.startsWith(entry)), `${file} ${id}: its sparse checkout lists ${needed}`);
   }
 }
+
+test("every job that calls actions/check-kill-switch checks out its request-core helpers", () => {
+  let jobsSeen = 0;
+  for (const file of readdirSync(WORKFLOWS).filter((name) => name.endsWith(".yml"))) {
+    for (const [id, job] of Object.entries(workflow(file).jobs ?? {})) {
+      const steps = job.steps ?? [];
+      const at = steps.findIndex((step) => /actions\/check-kill-switch$/.test(step.uses ?? ""));
+      if (at === -1) continue;
+      jobsSeen += 1;
+      const entries = sparseCheckoutEntries(steps, at);
+      if (entries === null) continue;
+      for (const needed of KILL_SWITCH_PATHS) {
+        assert.ok(entries.some((entry) => needed.startsWith(entry)), `${file} ${id}: its sparse checkout lists ${needed}`);
+      }
+    }
+  }
+  assert.ok(jobsSeen > 0, "expected at least one workflow job invoking actions/check-kill-switch");
+});
+
+test("checkBudget rejects loudly when github-request-core.mjs is missing instead of failing open", async () => {
+  const dir = tempDir("kill-switch-missing-core-");
+  try {
+    const actionDir = path.join(dir, ".github/actions/check-kill-switch");
+    mkdirSync(actionDir, { recursive: true });
+    for (const file of ["check-kill-switch.mjs", "budget-policy.mjs", "projection.mjs", "stop-record.mjs"]) {
+      copyFileSync(fileURLToPath(new URL(`./${file}`, import.meta.url)), path.join(actionDir, file));
+    }
+    const isolated = await import(pathToFileURL(path.join(actionDir, "check-kill-switch.mjs")).href);
+    await assert.rejects(
+      () => isolated.checkBudget({ token: "t", share: 0.1 }),
+      (err) => err?.code === "ERR_MODULE_NOT_FOUND" && /github-request-core\.mjs/.test(String(err.message)),
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("every job whose gate reads a lane block checks out what it reads", () => {
   const gates = {};

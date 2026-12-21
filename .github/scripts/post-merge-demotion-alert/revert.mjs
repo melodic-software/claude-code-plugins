@@ -351,6 +351,13 @@ async function runEscalate(env) {
   console.log(`red-main revert escalated on #${env.LOG_NUMBER}`);
 }
 
+export function formatCliError(error) {
+  const msg = String(error?.message ?? error).replace(/[\r\n]+/g, " ");
+  const detail = typeof error?.detail === "string" ? error.detail.replace(/[\r\n]+/g, " ") : "";
+  const suffix = detail && !msg.includes(detail) ? detailSuffix({ detail }) : "";
+  return `::error::${msg}${suffix}`;
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const commands = { push: runPush, publish: runPublish, escalate: runEscalate };
   const fn = commands[process.argv[2]];
@@ -361,8 +368,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   Promise.resolve()
     .then(() => fn(process.env))
     .catch((error) => {
-      const msg = String(error.message ?? error).replace(/[\r\n]+/g, " ");
-      console.log(`::error::${msg}${detailSuffix(error)}`);
+      console.log(formatCliError(error));
       process.exitCode = 1;
     });
 }

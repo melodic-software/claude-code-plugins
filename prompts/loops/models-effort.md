@@ -15,12 +15,15 @@ work against each level's "When to use it" text in
 and verifying against the lane eval suites (`#21381`).
 The attended queue renders interactive decisions where verification matters and
 pins `high`. The worker lane and merge lane pin `medium` explicitly, so they do
-not follow a later change to the launching model's default level: on the
-`work-loop` eval suite (`wl-*`, `claude-opus-5-5`, CI runs `50817265934` vs
+not follow a later change to the launching model's default level: although the
+worker lane renders a fail-closed admission verdict, on the `work-loop` eval
+suite (`wl-*`, `claude-opus-5-5`, 4 cases × 3 runs, CI runs `50817265934` vs
 `50817272640`), `medium` matched `high` on pass rate (9/12, 3/4 cases, score
 0.833) at -27.3% cost per pass, -28.6% median turns, and -38.0% median latency,
-while the merge lane's root coordinates and partitions rungs for workers. Code
-and verification work never runs below `medium`.
+recorded as a measured exception overriding the default verdict-lane rule in
+`docs/plugin-philosophy.md`, while the merge lane's root coordinates and
+partitions rungs for workers. Code and verification work never runs below
+`medium`.
 The lanes config sets the level per lane (`lanes[].effort`), and the launcher
 refuses a lane that names none.
 
@@ -44,7 +47,8 @@ work-loop and babysit-loop state blocks records the level that ran. For the
 caps, the fallback and the resolution order, see
 [model config, "Adjust effort level"](https://code.claude.com/docs/en/model-config#adjust-effort-level).
 
-**As of:** 2026-11-01. **Recheck trigger:** the "Choose an effort level"
+**As of:** 2026-12-21. **Recheck trigger:** the "Choose an effort level"
 section is renamed or its rows change, the "Adjust effort level" section
-changes the resolution order, the fallback or the caps, or the default effort
-of a model a lane launches on changes.
+changes the resolution order, the fallback or the caps, the default effort
+of a model a lane launches on changes, or the `work-loop` suite's cases or the
+worker lane's model change.

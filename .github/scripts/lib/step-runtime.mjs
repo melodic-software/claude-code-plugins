@@ -1,7 +1,9 @@
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, realpathSync } from "node:fs";
+import path from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 
 const OUTPUT_KEY_PATTERN = /^[A-Za-z0-9_-]+$/u;
 const DEFAULT_MAX_BUFFER = 32 * 1024 * 1024;
@@ -32,7 +34,32 @@ function formatOutputs(entries) {
   return lines.length > 0 ? `${lines.join("\n")}\n` : "";
 }
 
-export function setOutputs(entries, outputPath = process.env.GITHUB_OUTPUT) {
+function canonicalPath(filePath) {
+  try {
+    return realpathSync(filePath);
+  } catch {
+    return path.resolve(filePath);
+  }
+}
+
+export function isMainModule(metaUrl, argv1 = process.argv[1]) {
+  if (!argv1) return false;
+  return canonicalPath(fileURLToPath(metaUrl)) === canonicalPath(argv1);
+}
+
+export function parseKeyValueLines(text) {
+  const entries = {};
+  for (const line of String(text ?? "").split(/\r?\n/u)) {
+    const idx = line.indexOf("=");
+    if (idx > 0) {
+      entries[line.slice(0, idx)] = line.slice(idx + 1);
+    }
+  }
+  return entries;
+}
+
+export function setOutputs(entries, ...rest) {
+  const outputPath = rest.length > 0 ? rest[0] : process.env.GITHUB_OUTPUT;
   const payload = formatOutputs(entries);
   if (payload && outputPath) {
     appendFileSync(outputPath, payload, "utf8");
@@ -40,7 +67,8 @@ export function setOutputs(entries, outputPath = process.env.GITHUB_OUTPUT) {
   return payload;
 }
 
-export function appendSummary(markdown, summaryPath = process.env.GITHUB_STEP_SUMMARY) {
+export function appendSummary(markdown, ...rest) {
+  const summaryPath = rest.length > 0 ? rest[0] : process.env.GITHUB_STEP_SUMMARY;
   if (!summaryPath || !markdown) return;
   const text = markdown.endsWith("\n") ? markdown : `${markdown}\n`;
   appendFileSync(summaryPath, text, "utf8");

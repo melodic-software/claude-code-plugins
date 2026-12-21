@@ -1,7 +1,6 @@
 import process from "node:process";
-import { pathToFileURL } from "node:url";
 
-import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
+import { isMainModule, setOutputs } from "../../scripts/lib/step-runtime.mjs";
 
 export interface LegFlags {
   readonly needsFfmpeg: boolean;
@@ -47,13 +46,17 @@ export function computeLegFlags(legPlanJson: string, legKey: string): LegFlags {
   };
 }
 
+function legFlagsOutputs(flags: LegFlags): Record<string, string> {
+  return {
+    needs_ffmpeg: flags.needsFfmpeg ? "true" : "false",
+    needs_playwright: flags.needsPlaywright ? "true" : "false",
+    needs_lefthook: flags.needsLefthook ? "true" : "false",
+    cache_scope: flags.cacheScope,
+  };
+}
+
 export function formatLegFlagsOutput(flags: LegFlags): string {
-  return `${[
-    `needs_ffmpeg=${flags.needsFfmpeg ? "true" : "false"}`,
-    `needs_playwright=${flags.needsPlaywright ? "true" : "false"}`,
-    `needs_lefthook=${flags.needsLefthook ? "true" : "false"}`,
-    `cache_scope=${flags.cacheScope}`,
-  ].join("\n")}\n`;
+  return setOutputs(legFlagsOutputs(flags), "");
 }
 
 export function main(): number {
@@ -63,15 +66,7 @@ export function main(): number {
 
   try {
     const flags = computeLegFlags(legPlanJson, legKey);
-    const out = setOutputs(
-      {
-        needs_ffmpeg: flags.needsFfmpeg ? "true" : "false",
-        needs_playwright: flags.needsPlaywright ? "true" : "false",
-        needs_lefthook: flags.needsLefthook ? "true" : "false",
-        cache_scope: flags.cacheScope,
-      },
-      githubOutput,
-    );
+    const out = setOutputs(legFlagsOutputs(flags), githubOutput);
     if (!githubOutput) {
       process.stdout.write(out);
     }
@@ -83,6 +78,6 @@ export function main(): number {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainModule(import.meta.url)) {
   process.exit(main());
 }

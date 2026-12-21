@@ -1,6 +1,6 @@
 import process from "node:process";
-import { pathToFileURL } from "node:url";
 
+import { isMainModule } from "../../scripts/lib/step-runtime.mjs";
 import { hasEffectiveCaseFilter } from "./shared.ts";
 
 export interface SubscriptionGuardEnv {
@@ -41,7 +41,7 @@ export function evaluateSubscriptionGuard(env: SubscriptionGuardEnv): GuardResul
   return { ok: true };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainModule(import.meta.url)) {
   const result = evaluateSubscriptionGuard(process.env);
   if (!result.ok) {
     process.stdout.write(`${result.message}\n`);

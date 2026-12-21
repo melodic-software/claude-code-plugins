@@ -1627,7 +1627,9 @@ stuck (the upstream pointers are under the [effort floor](#effort-floor)). A pin
 
 **Per-pin rows.** Each pinned agent outside `plugins/implementation` follows one row of model
 config's effort-level table, read for the model its `model` alias resolves to. Review, verification
-and verdict lanes follow the `high` row; well-specified mechanical work follows the `medium` row.
+and verdict lanes follow the `high` row unless a recorded measurement overrides it (for example,
+the worker lane's measured `medium` pin in `prompts/loops/models-effort.md`); well-specified
+mechanical work follows the `medium` row.
 
 | Agent | Model | Pin | Row | Why that row |
 |---|---|---|---|---|
