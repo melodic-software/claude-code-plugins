@@ -113,7 +113,7 @@ const PR_QUEUE_FIELDS = `
     nodes { name }
   }
   files(first: 100) {
-    pageInfo { hasNextPage }
+    pageInfo { hasNextPage endCursor }
     nodes { path }
   }
   timelineItems(last: 25, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT, ADDED_TO_MERGE_QUEUE_EVENT]) {
@@ -185,6 +185,22 @@ const PULL_REQUEST_QUEUE_STATE_QUERY = `query($owner: String!, $repo: String!, $
   }
 }`;
 
+const PULL_REQUEST_FILES_PAGE_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $after: String!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      files(first: 100, after: $after) {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        nodes {
+          path
+        }
+      }
+    }
+  }
+}`;
+
 const LIST_OPEN_PRS_QUEUE_STATE_QUERY = `query($owner: String!, $repo: String!, $headRefName: String, $baseRefName: String, $first: Int!, $after: String) {
   repository(owner: $owner, name: $repo) {
     pullRequests(states: [OPEN], headRefName: $headRefName, baseRefName: $baseRefName, first: $first, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
@@ -201,6 +217,7 @@ const LIST_OPEN_PRS_QUEUE_STATE_QUERY = `query($owner: String!, $repo: String!, 
 
 const LIST_PAGE_SIZE = 20;
 const MAX_LIST_PAGES = 10;
+const MAX_PR_FILE_PAGES = 30;
 
 const FAILURE_JOB_CONCLUSIONS = new Set([
   "failure",
@@ -236,7 +253,10 @@ interface RawGraphQlPrNode {
     readonly nodes?: readonly ({ readonly name?: string } | null)[];
   } | null;
   readonly files?: {
-    readonly pageInfo?: { readonly hasNextPage?: boolean };
+    readonly pageInfo?: {
+      readonly hasNextPage?: boolean;
+      readonly endCursor?: string | null;
+    } | null;
     readonly nodes?: readonly ({ readonly path?: string } | null)[];
   } | null;
   readonly timelineItems?: {
@@ -353,7 +373,19 @@ function extractNodeStrings<T>(
   );
 }
 
-function normalizePullRequestNode(node: RawGraphQlPrNode): PullRequestQueueRecord {
+interface PullRequestFilesResult {
+  readonly files: readonly string[];
+  readonly filesTruncated: boolean;
+}
+
+function normalizeCursor(rawCursor: string | null | undefined): string | null {
+  return typeof rawCursor === "string" && rawCursor.length > 0 ? rawCursor : null;
+}
+
+function normalizePullRequestNode(
+  node: RawGraphQlPrNode,
+  filesOverride?: PullRequestFilesResult,
+): PullRequestQueueRecord {
   const { removalEvents, addedEvents } = extractTimelineQueueEvents(node.timelineItems?.nodes);
   return Object.freeze({
     id: String(node.id ?? ""),
@@ -375,8 +407,10 @@ function normalizePullRequestNode(node: RawGraphQlPrNode): PullRequestQueueRecor
     author: normalizePullRequestAuthor(node.author),
     labels: extractNodeStrings(node.labels?.nodes, (entry) => entry?.name),
     labelsTruncated: Boolean(node.labels?.pageInfo?.hasNextPage),
-    files: extractNodeStrings(node.files?.nodes, (entry) => entry?.path),
-    filesTruncated: Boolean(node.files?.pageInfo?.hasNextPage),
+    files:
+      filesOverride?.files ?? extractNodeStrings(node.files?.nodes, (entry) => entry?.path),
+    filesTruncated:
+      filesOverride?.filesTruncated ?? Boolean(node.files?.pageInfo?.hasNextPage),
     removalEvents,
     addedEvents,
   });
@@ -463,12 +497,95 @@ async function fetchOpenPullRequestsPage(
     .filter((node): node is RawGraphQlPrNode => node !== null && node !== undefined)
     .slice(0, variables.first)
     .map(normalizePullRequestNode);
-  const rawCursor = connection?.pageInfo?.endCursor;
-  const endCursor = typeof rawCursor === "string" && rawCursor.length > 0 ? rawCursor : null;
+  const endCursor = normalizeCursor(connection?.pageInfo?.endCursor);
   return {
     records,
     hasNextPage: Boolean(connection?.pageInfo?.hasNextPage),
     endCursor,
+  };
+}
+
+interface PullRequestFilesPage {
+  readonly nodes: readonly ({ readonly path?: string } | null)[];
+  readonly hasNextPage: boolean;
+  readonly endCursor: string | null;
+}
+
+async function fetchPullRequestFilesPage(
+  queryGraphQL: ReturnType<typeof graphQLReader>,
+  variables: {
+    readonly owner: string;
+    readonly repo: string;
+    readonly number: number;
+    readonly after: string;
+  },
+): Promise<PullRequestFilesPage | null> {
+  const data = (await queryGraphQL(PULL_REQUEST_FILES_PAGE_QUERY, variables)) as {
+    readonly repository?: {
+      readonly pullRequest?: {
+        readonly files?: RawGraphQlPrNode["files"];
+      } | null;
+    } | null;
+  } | null;
+  const connection = data?.repository?.pullRequest?.files;
+  if (!connection) {
+    return null;
+  }
+  return {
+    nodes: Array.isArray(connection.nodes) ? connection.nodes : [],
+    hasNextPage: Boolean(connection.pageInfo?.hasNextPage),
+    endCursor: normalizeCursor(connection.pageInfo?.endCursor),
+  };
+}
+
+function appendUniquePaths(
+  target: string[],
+  seenPaths: Set<string>,
+  nodes: readonly ({ readonly path?: string } | null)[] | undefined,
+): void {
+  for (const path of extractNodeStrings(nodes, (entry) => entry?.path)) {
+    if (!seenPaths.has(path)) {
+      seenPaths.add(path);
+      target.push(path);
+    }
+  }
+}
+
+async function paginatePullRequestFiles(
+  queryGraphQL: ReturnType<typeof graphQLReader>,
+  target: { readonly owner: string; readonly repo: string; readonly number: number },
+  initialConnection: RawGraphQlPrNode["files"],
+): Promise<PullRequestFilesResult> {
+  const files: string[] = [];
+  const seenPaths = new Set<string>();
+  appendUniquePaths(files, seenPaths, initialConnection?.nodes);
+
+  let hasNextPage = Boolean(initialConnection?.pageInfo?.hasNextPage);
+  let cursor = normalizeCursor(initialConnection?.pageInfo?.endCursor);
+  const seenCursors = new Set<string>();
+
+  for (let page = 2; hasNextPage && page <= MAX_PR_FILE_PAGES; page += 1) {
+    if (cursor === null || seenCursors.has(cursor)) {
+      return { files: Object.freeze(files), filesTruncated: true };
+    }
+    seenCursors.add(cursor);
+    const nextPage = await fetchPullRequestFilesPage(queryGraphQL, {
+      owner: target.owner,
+      repo: target.repo,
+      number: target.number,
+      after: cursor,
+    });
+    if (nextPage === null) {
+      return { files: Object.freeze(files), filesTruncated: true };
+    }
+    appendUniquePaths(files, seenPaths, nextPage.nodes);
+    hasNextPage = nextPage.hasNextPage;
+    cursor = nextPage.endCursor;
+  }
+
+  return {
+    files: Object.freeze(files),
+    filesTruncated: hasNextPage,
   };
 }
 
@@ -507,7 +624,15 @@ export function createGitHubQueueReader(config: GitHubAdapterConfig): MergeQueue
         readonly repository?: { readonly pullRequest?: RawGraphQlPrNode | null } | null;
       } | null;
       const node = data?.repository?.pullRequest;
-      return node ? normalizePullRequestNode(node) : null;
+      if (!node) {
+        return null;
+      }
+      const filesResult = await paginatePullRequestFiles(
+        queryGraphQL,
+        { owner, repo, number: prNumber },
+        node.files,
+      );
+      return normalizePullRequestNode(node, filesResult);
     },
 
     async readWorkflowRunJobs(runId: number, attempt?: number): Promise<WorkflowRunJobsResult> {

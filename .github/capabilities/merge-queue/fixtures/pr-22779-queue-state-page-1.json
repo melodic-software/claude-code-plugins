@@ -1,0 +1,391 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "id": "PR_kwDOTCGFQM8AAAABYjwtdw",
+        "number": 22779,
+        "state": "MERGED",
+        "isDraft": false,
+        "isCrossRepository": false,
+        "isInMergeQueue": false,
+        "headRefName": "chore/biome-wave3b-prerequisites-b",
+        "headRefOid": "2fc4864509a115c17ad9f5c0567b52a120b8a386",
+        "baseRefName": "main",
+        "baseRefOid": "9d1de5306ee80dc957d075dcfe3d7be20756cd49",
+        "mergeable": "UNKNOWN",
+        "mergeStateStatus": "UNKNOWN",
+        "createdAt": "2026-12-21T01:06:21Z",
+        "updatedAt": "2026-12-21T03:00:05Z",
+        "headRepository": {
+          "nameWithOwner": "melodic-software/claude-code-plugins"
+        },
+        "baseRepository": {
+          "nameWithOwner": "melodic-software/claude-code-plugins"
+        },
+        "author": {
+          "__typename": "User",
+          "login": "kyle-sexton",
+          "databaseId": 153232337
+        },
+        "labels": {
+          "pageInfo": {
+            "hasNextPage": false
+          },
+          "nodes": []
+        },
+        "files": {
+          "pageInfo": {
+            "hasNextPage": true,
+            "endCursor": "MTAw"
+          },
+          "nodes": [
+            {
+              "path": ".changes/actionlint/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/adhd/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/ai-briefing/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/ai-slop/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/animation/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/app-control/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/architecture/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/attribution/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/autonomy/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/bash-format/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/code-metrics/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/code-tidying/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/codebase-health/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/context-budget/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/context-usage/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/context7/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/corrections/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/coupling/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/debugging/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/desktop-notification/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/discipline/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/discovery/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/disk-hygiene/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/display-redaction/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/docs-hygiene/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/docs-naming/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/domain-driven-design/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/education/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/engineering-guidance/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/eol-normalizer/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/evals/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/explainer-video/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/external-agents/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/firecrawl/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/formal-verification/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/gaming/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/go-format/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/guardrails/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/harness-config/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/harness-memory/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/harness-ops/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/instruction-placement/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/javascript-format/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/kindle-dedrm/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/knowledge/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/machine-health/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/markdown-format/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/mcp-tools/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/miro/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/multi-agent/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/performance/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/pixel-art/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/planning/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/playbooks/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/playwright/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/plugin-diagnostics/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/plugin-profiles/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/plugin-quality/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/powershell-format/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/prototype/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/python-format/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/rate-limits/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/repo-fleet-hygiene/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/repo-hygiene/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/retro-audio/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/review/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/session-flow/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/skill-quality/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/songwriting/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/source-control/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/speech/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/spelling/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/sql-server/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/testing-hooks/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/testing/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/toolchain/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/user-experience/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/user-interface/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/verification/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/visualization/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/wizard/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/work-items/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": ".changes/x/chore-biome-wave3b-prerequisites-b-a1b2c3d4.md"
+            },
+            {
+              "path": "lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/actionlint/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/adhd/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/ai-briefing/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/ai-slop/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/animation/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/app-control/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/architecture/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/attribution/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/autonomy/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/bash-format/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/code-metrics/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/code-tidying/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/codebase-health/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/context-budget/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/context-usage/lib/prerequisites.mjs"
+            },
+            {
+              "path": "plugins/context7/lib/prerequisites.mjs"
+            }
+          ]
+        },
+        "timelineItems": {
+          "nodes": [
+            {
+              "__typename": "AddedToMergeQueueEvent",
+              "createdAt": "2026-12-21T01:14:35Z",
+              "actor": {
+                "__typename": "User",
+                "login": "kyle-sexton"
+              },
+              "enqueuer": {
+                "__typename": "User",
+                "login": "kyle-sexton"
+              }
+            },
+            {
+              "__typename": "RemovedFromMergeQueueEvent",
+              "reason": "failed_checks",
+              "createdAt": "2026-12-21T02:21:58Z",
+              "beforeCommit": {
+                "oid": "cab8a125f6ddbd64a1161a157529ec5aa9713f81"
+              }
+            },
+            {
+              "__typename": "AddedToMergeQueueEvent",
+              "createdAt": "2026-12-21T02:25:47Z",
+              "actor": {
+                "__typename": "User",
+                "login": "kyle-sexton"
+              },
+              "enqueuer": {
+                "__typename": "User",
+                "login": "kyle-sexton"
+              }
+            },
+            {
+              "__typename": "RemovedFromMergeQueueEvent",
+              "reason": "merged",
+              "createdAt": "2026-12-21T03:00:03Z",
+              "beforeCommit": {
+                "oid": "892091742d1bead20ea14d9e27709c3144b045aa"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}
