@@ -1,8 +1,9 @@
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { gzipSync, gunzipSync } from "node:zlib";
 
 import { api } from "./upstream-apply-changelog.mjs";
 import { runAsScript } from "../lib/run-main.mjs";
+import { appendSummary, setOutputs } from "../lib/step-runtime.mjs";
 
 export const BASELINE = "docs/upstream/claude-code-native-surfaces.min.json";
 const SHA = /^[0-9a-f]{40}$/;
@@ -27,7 +28,7 @@ function summaryOf(content, release) {
 }
 
 function output(env, key, value) {
-  appendFileSync(env.GITHUB_OUTPUT, `${key}=${value}\n`);
+  setOutputs({ [key]: value }, env.GITHUB_OUTPUT);
 }
 
 function encode(value) {
@@ -163,7 +164,7 @@ runAsScript(import.meta.url, "native baseline", async () => {
     case "report": {
       const notice = skippedNotice(env.NATIVE_DIR, release);
       if (notice !== null) {
-        appendFileSync(env.GITHUB_STEP_SUMMARY, notice);
+        appendSummary(notice, env.GITHUB_STEP_SUMMARY);
         break;
       }
       const summary = summaryOf(readFileSync(`${env.NATIVE_DIR}/summary.json`, "utf8"), release);
@@ -171,7 +172,7 @@ runAsScript(import.meta.url, "native baseline", async () => {
       const diff = JSON.parse(readFileSync(`${env.NATIVE_DIR}/diff.json`, "utf8"));
       const previous = readFileSync(`.base/${BASELINE}`, "utf8");
       const report = reportOf(JSON.parse(previous), summary, diff);
-      appendFileSync(env.GITHUB_STEP_SUMMARY, report);
+      appendSummary(report, env.GITHUB_STEP_SUMMARY);
       if (previous === content) break;
       output(env, "summary", encode(content));
       output(env, "report", encode(report));

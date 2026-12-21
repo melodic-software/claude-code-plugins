@@ -1,8 +1,9 @@
-import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+
+import { runScript } from "../../scripts/lib/step-runtime.mjs";
 
 export interface RunBashLegOptions {
   readonly leg: string;
@@ -51,11 +52,11 @@ export function runBashLeg(options: RunBashLegOptions): number {
   const suitesFile = join(runnerTemp, "leg-suites.txt");
   writeFileSync(suitesFile, `${suites.join("\n")}\n`);
 
-  const res = spawnSync("bash", [runnerScript, "--jobs", String(jobs), "--suites-from", suitesFile], {
+  const res = runScript(runnerScript, ["--jobs", String(jobs), "--suites-from", suitesFile], {
     cwd,
     stdio: "inherit",
   });
-  return res.status ?? 1;
+  return res.status;
 }
 
 export function main(): number {

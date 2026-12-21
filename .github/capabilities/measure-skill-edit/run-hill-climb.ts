@@ -3,13 +3,12 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
+
+import { appendSummary, setOutputs } from "../../scripts/lib/step-runtime.mjs";
 
 const KEBAB_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/u;
 const SHA256_RE = /^[0-9a-f]{64}$/u;
-
-function appendFile(filePath: string | undefined, text: string): void {
-  if (filePath) fs.appendFileSync(filePath, text, "utf8");
-}
 
 function sha256File(filePath: string): string {
   return crypto
@@ -39,7 +38,7 @@ function verifyManifest(
 
 export function checkSpend(env: NodeJS.ProcessEnv): number {
   const stop = (gate: string, msg: string): number => {
-    appendFile(env.GITHUB_STEP_SUMMARY, `gate: ${gate}: ${msg}\n`);
+    appendSummary(`gate: ${gate}: ${msg}\n`, env.GITHUB_STEP_SUMMARY);
     process.stdout.write(`::error::${gate}: ${msg}\n`);
     return 1;
   };
@@ -60,7 +59,7 @@ export function checkSpend(env: NodeJS.ProcessEnv): number {
 
 export function checkInputs(env: NodeJS.ProcessEnv): number {
   const stop = (msg: string): number => {
-    appendFile(env.GITHUB_STEP_SUMMARY, `gate: inputs: ${msg}\n`);
+    appendSummary(`gate: inputs: ${msg}\n`, env.GITHUB_STEP_SUMMARY);
     process.stdout.write(`::error::${msg}\n`);
     return 1;
   };
@@ -84,9 +83,9 @@ export function checkInputs(env: NodeJS.ProcessEnv): number {
     if (val.startsWith("-")) return stop("a case or tag must not start with -");
     if (val.includes("\n")) return stop("a case or tag must be one line");
   }
-  appendFile(
+  setOutputs(
+    { plugin, skill, tags: words.join(" "), case: caseGlob },
     env.GITHUB_OUTPUT,
-    `plugin=${plugin}\nskill=${skill}\ntags=${words.join(" ")}\ncase=${caseGlob}\n`,
   );
   return 0;
 }
@@ -111,9 +110,9 @@ export function checkSuite(env: NodeJS.ProcessEnv): number {
     fs.existsSync(evalPath) &&
     spawnSync("python3", [validateScript, evalPath], { stdio: "inherit" }).status === 0;
   if (!valid) {
-    appendFile(
-      env.GITHUB_STEP_SUMMARY,
+    appendSummary(
       "gate: suite: the plugin has no eval suite that passes validate-cases.py\n",
+      env.GITHUB_STEP_SUMMARY,
     );
     return 1;
   }
@@ -131,9 +130,9 @@ export function checkSuite(env: NodeJS.ProcessEnv): number {
   if (sibRes.status !== 0) return sibRes.status ?? 1;
   const siblings = (sibRes.stdout ?? "").trim();
   if (siblings) {
-    appendFile(
-      env.GITHUB_STEP_SUMMARY,
+    appendSummary(
       `gate: suite: a case loads the sibling plugin ${siblings}, and the scan job's select-plugins.mjs refuses an edit to a plugin whose case loads another plugin\n`,
+      env.GITHUB_STEP_SUMMARY,
     );
     return 1;
   }
@@ -145,13 +144,13 @@ export function checkSuite(env: NodeJS.ProcessEnv): number {
   );
   const kept = ((JSON.parse(detRaw) as { kept?: unknown[] }).kept ?? []).length;
   if (kept < 3) {
-    appendFile(
-      env.GITHUB_STEP_SUMMARY,
+    appendSummary(
       `gate: cases: ${String(kept)} cases have deterministic graders only; 3 or more are needed\n`,
+      env.GITHUB_STEP_SUMMARY,
     );
     return 1;
   }
-  appendFile(env.GITHUB_OUTPUT, "go=true\n");
+  setOutputs({ go: "true" }, env.GITHUB_OUTPUT);
   return 0;
 }
 
@@ -188,11 +187,11 @@ export function checkBaseline(env: NodeJS.ProcessEnv): number {
     { stdio: "inherit" },
   );
   if (winRes.status === 0) {
-    appendFile(env.GITHUB_OUTPUT, "proceed=true\n");
+    setOutputs({ proceed: "true" }, env.GITHUB_OUTPUT);
     return 0;
   }
   if (winRes.status === 1) {
-    appendFile(env.GITHUB_OUTPUT, "proceed=false\n");
+    setOutputs({ proceed: "false" }, env.GITHUB_OUTPUT);
     return 0;
   }
   return 1;
@@ -214,13 +213,13 @@ export function collectProposal(env: NodeJS.ProcessEnv): number {
   const propPath = path.join(propDir, "proposal.json");
   fs.writeFileSync(propPath, `${JSON.stringify(parsed, null, 2)}\n`, "utf8");
   if ((parsed as { file?: unknown }).file === "none") {
-    appendFile(env.GITHUB_OUTPUT, "declined=true\n");
-    appendFile(
-      env.GITHUB_STEP_SUMMARY,
+    setOutputs({ declined: "true" }, env.GITHUB_OUTPUT);
+    appendSummary(
       `gate: proposal: the model proposed no edit; its reason is in the eval-hill-climb-proposal-${env.GITHUB_RUN_ID ?? ""} artifact unless the credential scan held it back\n`,
+      env.GITHUB_STEP_SUMMARY,
     );
   }
-  appendFile(env.GITHUB_OUTPUT, `sha256=${sha256File(propPath)}\n`);
+  setOutputs({ sha256: sha256File(propPath) }, env.GITHUB_OUTPUT);
   return 0;
 }
 
@@ -255,7 +254,7 @@ export function stageWin(env: NodeJS.ProcessEnv): number {
   );
   const manifestPath = path.join(outDir, "manifest.sha256");
   fs.writeFileSync(manifestPath, `${manifestLines.join("\n")}\n`, "utf8");
-  appendFile(env.GITHUB_OUTPUT, `manifest-sha256=${sha256File(manifestPath)}\n`);
+  setOutputs({ "manifest-sha256": sha256File(manifestPath) }, env.GITHUB_OUTPUT);
   return 0;
 }
 
@@ -288,25 +287,27 @@ export function unpackPublishInputs(env: NodeJS.ProcessEnv): number {
   >;
   const out = (job: string, key: string): string =>
     needs[job]?.outputs?.[key] ?? "";
-  const lines = [
-    `a-id=${out("measure-baseline", "artifact-id")}`,
-    `a-sum=${out("measure-baseline", "manifest-sha256")}`,
-    `a2-id=${out("measure-baseline-again", "artifact-id")}`,
-    `a2-sum=${out("measure-baseline-again", "manifest-sha256")}`,
-    `b-id=${out("measure-edit", "artifact-id")}`,
-    `b-sum=${out("measure-edit", "manifest-sha256")}`,
-    `propose-result=${needs["generate-edit"]?.result ?? ""}`,
-    `proceed=${out("generate-edit", "proceed")}`,
-    `proposal-id=${out("generate-edit", "artifact-id")}`,
-    `scan-result=${needs.scan?.result ?? ""}`,
-    `edit-id=${out("scan", "artifact-id")}`,
-    `edit-sha256=${out("scan", "sha256")}`,
-  ];
-  appendFile(env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
+  setOutputs(
+    {
+      "a-id": out("measure-baseline", "artifact-id"),
+      "a-sum": out("measure-baseline", "manifest-sha256"),
+      "a2-id": out("measure-baseline-again", "artifact-id"),
+      "a2-sum": out("measure-baseline-again", "manifest-sha256"),
+      "b-id": out("measure-edit", "artifact-id"),
+      "b-sum": out("measure-edit", "manifest-sha256"),
+      "propose-result": needs["generate-edit"]?.result ?? "",
+      proceed: out("generate-edit", "proceed"),
+      "proposal-id": out("generate-edit", "artifact-id"),
+      "scan-result": needs.scan?.result ?? "",
+      "edit-id": out("scan", "artifact-id"),
+      "edit-sha256": out("scan", "sha256"),
+    },
+    env.GITHUB_OUTPUT,
+  );
   return 0;
 }
 
-if (process.argv[1]?.endsWith("run-hill-climb.ts")) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const cmd = process.argv[2] ?? "";
   if (cmd === "check-spend") process.exitCode = checkSpend(process.env);
   else if (cmd === "check-inputs") process.exitCode = checkInputs(process.env);

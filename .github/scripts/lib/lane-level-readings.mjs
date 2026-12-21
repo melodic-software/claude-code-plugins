@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-import { appendFileSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+
+import { setOutputs } from "./step-runtime.mjs";
 
 const POOL_OF_RESOURCE = Object.freeze({ core: "lanes-app", graphql: "graphql" });
 const NUMBER = /^\d+$/;
@@ -50,5 +52,5 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   } catch {
   }
   const readings = readingsOf(text, { at: Math.floor(Date.now() / 1000) });
-  appendFileSync(process.env.GITHUB_OUTPUT, `readings=${readings === null ? "" : JSON.stringify(readings)}\n`);
+  setOutputs({ readings: readings === null ? "" : JSON.stringify(readings) });
 }

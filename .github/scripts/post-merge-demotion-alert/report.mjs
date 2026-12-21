@@ -1,5 +1,4 @@
 import { execFileSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
 import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
@@ -23,6 +22,7 @@ import {
 import { budgetedClient, pages } from "../lib/github-rest.mjs";
 import { readRedMain } from "../lib/lane-config.mjs";
 import { ACTIONS_BOT_ID as BOT_ID } from "../lib/lane-vocabulary.mjs";
+import { appendSummary, setOutputs } from "../lib/step-runtime.mjs";
 import { KINDS, parseRecordMarker, recordPrefix } from "./demotion-record.mjs";
 
 const DAY_MS = 86_400_000;
@@ -328,10 +328,10 @@ export function writeReportOutputs(result, env = process.env) {
     pairs["verdict-reason"] = plan.verdictReason;
     pairs["record-number"] = plan.recordNumber;
   }
-  const lines = Object.entries(pairs)
-    .map(([key, value]) => `${key}=${String(value ?? "").replace(/[\r\n]+/g, " ")}\n`)
-    .join("");
-  appendFileSync(env.GITHUB_OUTPUT, lines);
+  const clean = Object.fromEntries(
+    Object.entries(pairs).map(([key, value]) => [key, String(value ?? "").replace(/[\r\n]+/g, " ")]),
+  );
+  setOutputs(clean, env.GITHUB_OUTPUT);
 }
 
 async function main(env = process.env) {
@@ -344,7 +344,7 @@ async function main(env = process.env) {
   });
   writeReportOutputs(result, env);
   console.log(result.posted ? `reported on #${result.target}` : result.summary);
-  if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${result.summary}\n`);
+  appendSummary(result.summary, env.GITHUB_STEP_SUMMARY);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

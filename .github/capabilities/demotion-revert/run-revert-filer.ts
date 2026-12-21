@@ -1,6 +1,8 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import fs from "node:fs";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
+
+import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
 
 export const BOT_LOGIN_PATTERN = /^[A-Za-z0-9]+(-[A-Za-z0-9]+)*\[bot\]$/u;
 const SHA40_PATTERN = /^[0-9a-f]{40}$/u;
@@ -129,9 +131,7 @@ export function checkExistingRevertRecords(env: NodeJS.ProcessEnv): number {
     process.stdout.write(
       `every revert commit at ${runSha.slice(0, 12)} is already listed on a revert record: nothing to file\n`,
     );
-    if (env.GITHUB_OUTPUT) {
-      fs.appendFileSync(env.GITHUB_OUTPUT, "already-listed=true\n", "utf8");
-    }
+    setOutputs({ "already-listed": "true" }, env.GITHUB_OUTPUT);
   }
   return 0;
 }
@@ -224,17 +224,11 @@ function writeRedMainReportOutput(env: NodeJS.ProcessEnv): number {
     senderId: env.SENDER_ID ?? "",
     appSenderId: env.APP_SENDER_ID ?? "",
   });
-  if (env.GITHUB_OUTPUT) {
-    fs.appendFileSync(
-      env.GITHUB_OUTPUT,
-      `should-report-red-main=${verdict ? "true" : "false"}\n`,
-      "utf8",
-    );
-  }
+  setOutputs({ "should-report-red-main": verdict ? "true" : "false" }, env.GITHUB_OUTPUT);
   return 0;
 }
 
-if (process.argv[1]?.endsWith("run-revert-filer.ts")) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const cmd = process.argv[2] ?? "";
   if (cmd === "validate") {
     process.exitCode = validateRevertHandoff(process.env);

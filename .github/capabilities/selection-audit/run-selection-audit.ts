@@ -1,7 +1,10 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
+
+import { runScript } from "../../scripts/lib/step-runtime.mjs";
 
 const DUCKDB_VERSION = "v1.5.5";
 const DUCKDB_SHA256 =
@@ -67,10 +70,7 @@ export function runRedReplay(
   runner: (script: string, args: readonly string[]) => number = (
     script,
     args,
-  ) =>
-    spawnSync("bash", [script, ...args], {
-      stdio: "inherit",
-    }).status ?? 1,
+  ) => runScript(script, args, { stdio: "inherit" }).status,
 ): number {
   const outDir = path.join(runnerTemp, "red-replay");
   const rc = runner("scripts/selection-audit.sh", [
@@ -90,7 +90,7 @@ export function runRedReplay(
   return rc;
 }
 
-if (process.argv[1]?.endsWith("run-selection-audit.ts")) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const cmd = process.argv[2] ?? "";
   const runnerTemp = process.env.RUNNER_TEMP || "/tmp";
   if (cmd === "install-toolchains") {

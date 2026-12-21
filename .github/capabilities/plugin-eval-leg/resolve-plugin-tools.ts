@@ -1,4 +1,5 @@
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 
 import { writeGithubOutputs } from "./shared.ts";
 
@@ -54,6 +55,6 @@ export function emitPluginToolOutputs(
   return tools;
 }
 
-if (process.argv[1]?.endsWith("resolve-plugin-tools.ts")) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   emitPluginToolOutputs();
 }

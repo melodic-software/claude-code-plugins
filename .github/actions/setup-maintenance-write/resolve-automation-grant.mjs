@@ -1,7 +1,9 @@
-import { appendFileSync, readFileSync, realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { join, sep } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+
+import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
 
 export const DEFAULT_CONFIG_PATH = "automation.json";
 
@@ -398,12 +400,7 @@ export function main(env = process.env) {
         "mint-token": options["mint-token"],
       }
     : grantOutputs;
-  if (env.GITHUB_OUTPUT) {
-    const lines = Object.entries(outputs)
-      .map(([key, value]) => `${key}=${value}\n`)
-      .join("");
-    appendFileSync(env.GITHUB_OUTPUT, lines);
-  }
+  setOutputs(outputs, env.GITHUB_OUTPUT);
   console.log(
     `automation-grant: lane=${lane} activity=${activity} applies=${outputs.applies} effect=${outputs.effect || "none"}`,
   );

@@ -1,8 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+
+import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
 
 const SHA40_RE = /^[0-9a-f]{40}$/u;
 
@@ -115,9 +117,7 @@ export function readQueueRules(options: ReadQueueRulesOptions): ReadQueueRulesRe
     writePipelineSwitches(dir, pipelineYaml);
   }
 
-  if (githubOutput) {
-    appendFileSync(githubOutput, "ok=true\n");
-  }
+  setOutputs({ ok: "true" }, githubOutput);
   return { ok: true, dir };
 }
 

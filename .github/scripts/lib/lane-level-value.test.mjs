@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { effectiveLevel, encodeLevel, LEVEL_VARIABLE, levelSettings, parseLevel, variableOf } from "./lane-level-value.mjs";
+
+const SCRIPT = fileURLToPath(new URL("./lane-level-value.mjs", import.meta.url));
 
 const NOW_S = 1794351600;
 const NOW = NOW_S * 1000;
@@ -66,4 +70,13 @@ test("only a *_LANE_LEVEL name is a level variable; neither lanes kill switch is
   for (const name of ["AUTOMATION_LANES_ENABLED", "AUTOMATION_LANES_REPO_ENABLED", "LANES_BROKER_URL", "CLAUDE_LANE_LEVEL_X", "claude_lane_level", "_LANE_LEVEL"]) {
     assert.ok(!LEVEL_VARIABLE.test(name), name);
   }
+});
+
+test("CLI slots exits 0 without throwing when GITHUB_OUTPUT is unset", () => {
+  const res = spawnSync(process.execPath, [SCRIPT, "slots"], {
+    env: { PATH: process.env.PATH },
+    encoding: "utf8",
+  });
+  assert.equal(res.status, 0, res.stderr);
+  assert.match(res.stdout, /^::notice title=lane-level::lane level 3/u);
 });

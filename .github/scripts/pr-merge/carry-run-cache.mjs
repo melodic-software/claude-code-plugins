@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-import { appendFileSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { createGitHub } from "../lib/github-client.mjs";
+import { setOutputs } from "../lib/step-runtime.mjs";
 import { onMain, writeAtomic } from "./head-ref-map.mjs";
 import { escapeCommand, ghDownload, newestTrustedRun, sharedReads } from "./rotation.mjs";
 
@@ -127,7 +128,7 @@ export function main(env = process.env, now = Date.now()) {
     const kept = carry(JSON.parse(readFileSync(from, "utf8")), { repo, branch, now });
     writeAtomic(to, JSON.stringify(kept));
     const any = Object.values(kept).some((entries) => Object.keys(entries).length > 0);
-    if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `carried=true\n${any ? "kept=true\n" : ""}`);
+    setOutputs(any ? { carried: "true", kept: "true" } : { carried: "true" }, env.GITHUB_OUTPUT);
     console.log(Object.entries(kept).map(([section, entries]) => `${section}=${Object.keys(entries).length}`).join(" "));
   } catch (error) {
     warn("the run cache was not carried", error);

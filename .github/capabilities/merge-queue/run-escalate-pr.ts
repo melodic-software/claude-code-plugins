@@ -1,4 +1,5 @@
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 
 import type { EscalateReason } from "./classify-ejection.ts";
 import type { MergeQueuePolicy } from "./config.ts";
@@ -127,7 +128,7 @@ export async function runEscalatePrCli(
   return result;
 }
 
-if (process.argv[1]?.endsWith("run-escalate-pr.ts")) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   runEscalatePrCli()
     .then(() => {
       process.exitCode = 0;

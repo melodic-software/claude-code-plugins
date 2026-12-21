@@ -33,7 +33,7 @@ const body = fs.readFileSync(scriptPath, "utf8");
 const token = body.indexOf('randomBytes(16).toString("hex")');
 const stop = body.indexOf("::stop-commands::${token}");
 const call = body.indexOf(command);
-const spawn = body.indexOf('spawnSync("bash", [runnerScript');
+const spawn = body.indexOf("runScript(runnerScript");
 const resume = body.indexOf("::${token}::");
 if (!(token >= 0 && stop >= 0 && call >= 0 && spawn >= 0 && resume >= 0 && stop < spawn && spawn < resume)) {
   console.error(`missing stop-commands guard in ${scriptPath}: ${token} ${stop} ${call} ${spawn} ${resume}`);
@@ -93,7 +93,7 @@ for (const [label, text, lane] of [
     errors.push(`${label} save does not reuse restore's primary key`);
   }
 }
-if (!toolchainsText.includes('browser_downloaded=true')) {
+if (!toolchainsText.includes('browser_downloaded: "true"')) {
   errors.push("install-leg-toolchains.ts does not write browser_downloaded=true");
 }
 if (!bashText.includes("if: steps.leg_flags.outputs.needs_playwright == 'true'")) {

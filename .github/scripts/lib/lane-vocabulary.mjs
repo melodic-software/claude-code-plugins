@@ -1,8 +1,8 @@
-import { appendFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { DO_NOT_MERGE, LANES_APP_LOGIN, MERGE_HOLD_LABELS, OUTSIDE_ACTOR_LABEL, PR_VERIFY_FAILED_LABEL } from "../pr-merge/merge-holds.mjs";
+import { setOutputs } from "./step-runtime.mjs";
 
 export { DO_NOT_MERGE, LANES_APP_LOGIN, OUTSIDE_ACTOR_LABEL, PR_VERIFY_FAILED_LABEL };
 
@@ -23,7 +23,6 @@ export const ARM_HOLDS = MERGE_HOLD_LABELS;
 export const WIP_CAP_HOLDS = new Set([NEEDS_HUMAN, DO_NOT_MERGE]);
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url) && process.argv.includes("--emit-actions-bot-id")) {
-  const line = `bot-sender-ids=${ACTIONS_BOT_ID}\n`;
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, line);
-  else process.stdout.write(line);
+  const payload = setOutputs({ "bot-sender-ids": ACTIONS_BOT_ID });
+  if (!process.env.GITHUB_OUTPUT) process.stdout.write(payload);
 }

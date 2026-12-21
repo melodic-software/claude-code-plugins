@@ -1,7 +1,7 @@
-import { spawnSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+
+import { runScript, setOutputs } from "../../scripts/lib/step-runtime.mjs";
 
 export type ToolchainLane = "bash" | "python";
 
@@ -66,16 +66,16 @@ export function installLegToolchains(options: InstallLegToolchainsOptions): numb
     return 1;
   }
 
-  const res = spawnSync("bash", [setupScript, legNeeds], {
+  const res = runScript(setupScript, [legNeeds], {
     cwd,
     stdio: "inherit",
   });
   if (res.status !== 0) {
-    return res.status ?? 1;
+    return res.status;
   }
 
-  if (shouldMarkBrowserDownloaded(lane, legNeeds, playwrightCacheHit) && githubOutput) {
-    appendFileSync(githubOutput, "browser_downloaded=true\n");
+  if (shouldMarkBrowserDownloaded(lane, legNeeds, playwrightCacheHit)) {
+    setOutputs({ browser_downloaded: "true" }, githubOutput);
   }
   return 0;
 }

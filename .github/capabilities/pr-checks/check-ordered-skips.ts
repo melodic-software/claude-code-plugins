@@ -1,6 +1,7 @@
-import { appendFileSync } from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+
+import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
 
 export interface LaneEntry {
   readonly result?: string;
@@ -94,9 +95,7 @@ export function main(): number {
       console.log(line);
     }
     console.log(`Results after the ordered-skip check: ${results}`);
-    if (githubOutput) {
-      appendFileSync(githubOutput, `results=${results}\n`);
-    }
+    setOutputs({ results }, githubOutput);
     return 0;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

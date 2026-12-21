@@ -1,7 +1,9 @@
-import { appendFileSync, readFileSync, realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { join, sep } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+
+import { setOutputs } from "./step-runtime.mjs";
 
 export const CONFIG_PATH = ".github/automation-lanes.json";
 const MODEL_NAME = /^[a-z][a-z0-9._-]*$/;
@@ -87,10 +89,7 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     throw new Error("usage: lane-config.mjs model-route <route>");
   }
   const outputs = readModelRoute(basePath, arg);
-  if (env.GITHUB_OUTPUT) {
-    const lines = Object.entries(outputs).map(([key, value]) => `${key}=${value}\n`).join("");
-    appendFileSync(env.GITHUB_OUTPUT, lines);
-  }
+  setOutputs(outputs, env.GITHUB_OUTPUT);
   console.log(`lane-config: route=${arg} profile=${outputs.profile} model=${outputs.model} effort=${outputs.effort} max-turns=${outputs["max-turns"]}`);
   return 0;
 }

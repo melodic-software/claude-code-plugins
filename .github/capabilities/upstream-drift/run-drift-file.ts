@@ -1,7 +1,9 @@
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
+
+import { runScript } from "../../scripts/lib/step-runtime.mjs";
 
 export interface DriftFileEnv {
   readonly RUNNER_TEMP?: string | undefined;
@@ -10,9 +12,9 @@ export interface DriftFileEnv {
 export function fileCombinedDriftIssues(
   env: DriftFileEnv = process.env,
   runCommand: (reportPath: string) => number = (reportPath) =>
-    spawnSync("bash", ["scripts/upstream-drift-issues.sh", reportPath], {
+    runScript("scripts/upstream-drift-issues.sh", [reportPath], {
       stdio: "inherit",
-    }).status ?? 1,
+    }).status,
 ): number {
   const driftDir = path.join(env.RUNNER_TEMP || "/tmp", "drift");
   const records = fs.readFileSync(path.join(driftDir, "records.txt"), "utf8");
@@ -65,19 +67,21 @@ export function checkBrokenContracts(
   return { ok: true };
 }
 
-const mode = process.argv[2];
-if (mode === "file") {
-  process.exitCode = fileCombinedDriftIssues();
-} else if (mode === "check-unreachable") {
-  const result = checkUnreachableUpstreams();
-  if (!result.ok) {
-    process.stdout.write(`${result.message}\n`);
-    process.exitCode = 1;
-  }
-} else if (mode === "check-contracts") {
-  const result = checkBrokenContracts();
-  if (!result.ok) {
-    process.stdout.write(`${result.message}\n`);
-    process.exitCode = 1;
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const mode = process.argv[2];
+  if (mode === "file") {
+    process.exitCode = fileCombinedDriftIssues();
+  } else if (mode === "check-unreachable") {
+    const result = checkUnreachableUpstreams();
+    if (!result.ok) {
+      process.stdout.write(`${result.message}\n`);
+      process.exitCode = 1;
+    }
+  } else if (mode === "check-contracts") {
+    const result = checkBrokenContracts();
+    if (!result.ok) {
+      process.stdout.write(`${result.message}\n`);
+      process.exitCode = 1;
+    }
   }
 }

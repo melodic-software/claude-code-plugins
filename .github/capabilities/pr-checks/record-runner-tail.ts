@@ -1,8 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+
+import { appendSummary } from "../../scripts/lib/step-runtime.mjs";
 
 export interface JobStepRecord {
   readonly completed_at?: string | null;
@@ -129,9 +130,7 @@ export function main(): number {
   }
 
   const table = formatTailTable(rows);
-  if (summaryPath) {
-    appendFileSync(summaryPath, table);
-  }
+  appendSummary(table, summaryPath);
   for (const notice of formatStuckNotices(rows)) {
     process.stdout.write(`${notice}\n`);
   }

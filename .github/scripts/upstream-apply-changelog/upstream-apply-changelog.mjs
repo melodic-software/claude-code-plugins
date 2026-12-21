@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 import { rateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
 import { createGitHubApi } from "../lib/github-git-api.mjs";
+import { appendSummary, setOutputs } from "../lib/step-runtime.mjs";
 import { HOLD_PATH_CLASSES, LANES_APP_LOGIN, matchesHoldPath } from "../pr-merge/merge-holds.mjs";
 
 export const RELEASE = /^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,5})$/;
@@ -483,7 +484,7 @@ export async function fileHandoffs({ repo, release, handoffs: planned, stop = nu
 }
 
 function output(name, value) {
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
+  setOutputs({ [name]: value });
 }
 
 const guardedFetch = rateLimitLatch.guard(globalThis.fetch);
@@ -772,7 +773,7 @@ async function isTrippedByCircuitBreaker(repo, candidate, stepSummary) {
   const detail = breaker.reason === "max-turns" ? "hit max-turns (1-strike stop)" : `failed ${breaker.strikes} times (limit ${FAILURE_STRIKE_LIMIT})`;
   const line = `Claude Code ${candidate} skipped by circuit breaker: ${detail}; run manual workflow_dispatch to override`;
   console.log(`::notice::${line}`);
-  if (stepSummary) appendFileSync(stepSummary, `- ${line}\n`);
+  appendSummary(`- ${line}`, stepSummary);
   return true;
 }
 
@@ -911,7 +912,7 @@ async function publish(env) {
     opened++;
   }
   console.log(`opened ${opened} pull requests`);
-  const summary = (line) => env.GITHUB_STEP_SUMMARY && appendFileSync(env.GITHUB_STEP_SUMMARY, `- ${line}\n`);
+  const summary = (line) => appendSummary(`- ${line}`, env.GITHUB_STEP_SUMMARY);
   for (const text of plan.broken) {
     console.log(`::warning::${brokenLine(text)}`);
     summary(brokenLine(text));

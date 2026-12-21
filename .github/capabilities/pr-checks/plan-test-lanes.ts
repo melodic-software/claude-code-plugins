@@ -1,8 +1,9 @@
-import { spawnSync } from "node:child_process";
-import { appendFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+
+import { appendSummary, runScript, setOutputs } from "../../scripts/lib/step-runtime.mjs";
 
 export interface PlanTestLanesOptions {
   readonly diffBase?: string | undefined;
@@ -29,6 +30,17 @@ export function extractUnmapped(planText: string): string {
   return "0";
 }
 
+function parsePlanOutputs(planText: string): Record<string, string> {
+  const entries: Record<string, string> = {};
+  for (const line of planText.split(/\r?\n/u)) {
+    const idx = line.indexOf("=");
+    if (idx > 0) {
+      entries[line.slice(0, idx)] = line.slice(idx + 1);
+    }
+  }
+  return entries;
+}
+
 export function planTestLanes(options: PlanTestLanesOptions): PlanTestLanesResult {
   const {
     diffBase = "",
@@ -42,9 +54,8 @@ export function planTestLanes(options: PlanTestLanesOptions): PlanTestLanesResul
   const planPath = join(runnerTemp, "plan.txt");
   const args = diffBase ? ["--base", diffBase] : [];
 
-  const res = spawnSync("bash", [plannerScript, ...args], {
+  const res = runScript(plannerScript, args, {
     cwd,
-    encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,
     stdio: ["ignore", "pipe", "inherit"],
   });
@@ -55,18 +66,14 @@ export function planTestLanes(options: PlanTestLanesOptions): PlanTestLanesResul
   }
 
   writeFileSync(planPath, res.stdout);
-  if (githubOutput) {
-    appendFileSync(githubOutput, res.stdout);
-  }
+  setOutputs(parsePlanOutputs(res.stdout), githubOutput);
 
   const unmapped = extractUnmapped(res.stdout);
   if (unmapped !== "0") {
     log(
       `::warning::${unmapped} changed file(s) map to no suite; the plan runs the whole corpus of each one's language.`,
     );
-    if (githubStepSummary) {
-      appendFileSync(githubStepSummary, `affected-tests fallback: ${unmapped} unmapped file(s)\n`);
-    }
+    appendSummary(`affected-tests fallback: ${unmapped} unmapped file(s)\n`, githubStepSummary);
   }
 
   return { ok: true, unmapped, planPath };

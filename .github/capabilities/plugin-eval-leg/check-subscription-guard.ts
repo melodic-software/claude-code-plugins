@@ -1,4 +1,5 @@
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 
 import { hasEffectiveCaseFilter } from "./shared.ts";
 
@@ -40,7 +41,7 @@ export function evaluateSubscriptionGuard(env: SubscriptionGuardEnv): GuardResul
   return { ok: true };
 }
 
-if (process.argv[1]?.endsWith("check-subscription-guard.ts")) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const result = evaluateSubscriptionGuard(process.env);
   if (!result.ok) {
     process.stdout.write(`${result.message}\n`);

@@ -1,5 +1,7 @@
-import fs from "node:fs";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
+
+import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
 
 export interface TriageHandoffEnv {
   readonly EVENT_NAME?: string | undefined;
@@ -75,21 +77,21 @@ export function emitTriageHandoffOutputs(
   env: TriageHandoffEnv = process.env,
 ): TriageHandoffDecision {
   const decision = resolveTriageHandoff(env);
-  const lines = [`should-invoke=${decision.shouldInvoke ? "true" : "false"}`];
+  const outputs: Record<string, string> = {
+    "should-invoke": decision.shouldInvoke ? "true" : "false",
+  };
   if (decision.shouldInvoke) {
-    lines.push(`issue-number=${decision.issueNumber ?? ""}`);
-    lines.push(`command-label=${decision.commandLabel ?? ""}`);
-    lines.push(`traceparent=${decision.traceparent ?? ""}`);
+    outputs["issue-number"] = decision.issueNumber ?? "";
+    outputs["command-label"] = decision.commandLabel ?? "";
+    outputs.traceparent = decision.traceparent ?? "";
   }
-  const payload = `${lines.join("\n")}\n`;
-  if (env.GITHUB_OUTPUT) {
-    fs.appendFileSync(env.GITHUB_OUTPUT, payload, "utf8");
-  } else {
+  const payload = setOutputs(outputs, env.GITHUB_OUTPUT);
+  if (!env.GITHUB_OUTPUT) {
     process.stdout.write(payload);
   }
   return decision;
 }
 
-if (process.argv[1]?.endsWith("validate-handoff.ts")) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   emitTriageHandoffOutputs();
 }

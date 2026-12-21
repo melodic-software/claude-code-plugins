@@ -1,5 +1,6 @@
 import path from "node:path";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 
 import {
   type EvalLegOptions,
@@ -261,7 +262,7 @@ export function runResolveOptions(
   return options;
 }
 
-if (process.argv[1]?.endsWith("resolve-options.ts")) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     runResolveOptions();
   } catch (error) {

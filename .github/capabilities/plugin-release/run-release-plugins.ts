@@ -1,7 +1,9 @@
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
+
+import { runScript, setOutputs } from "../../scripts/lib/step-runtime.mjs";
 
 export interface ReleasePluginsEnv {
   readonly RUNNER_TEMP?: string | undefined;
@@ -15,15 +17,7 @@ export interface ReleaseCommandResult {
 }
 
 function defaultRunRelease(): ReleaseCommandResult {
-  const res = spawnSync("bash", ["scripts/release-plugins.sh"], {
-    encoding: "utf8",
-    maxBuffer: 32 * 1024 * 1024,
-  });
-  return {
-    status: res.status ?? 1,
-    stdout: res.stdout ?? "",
-    stderr: res.stderr ?? "",
-  };
+  return runScript("scripts/release-plugins.sh");
 }
 
 export function runReleasePlugins(
@@ -66,13 +60,14 @@ export function runReleasePlugins(
     .filter((line) => line.includes(" -> ")).length;
   const skippedJoined = skippedNames.join(" ");
 
-  if (env.GITHUB_OUTPUT) {
-    fs.appendFileSync(
-      env.GITHUB_OUTPUT,
-      `released=${String(releasedCount)}\nreport=${reportFile}\nskipped=${skippedJoined}\n`,
-      "utf8",
-    );
-  }
+  setOutputs(
+    {
+      released: releasedCount,
+      report: reportFile,
+      skipped: skippedJoined,
+    },
+    env.GITHUB_OUTPUT,
+  );
 
   if (releasedCount === 0 && skippedJoined === "") {
     writeOut(
@@ -83,6 +78,6 @@ export function runReleasePlugins(
   return 0;
 }
 
-if (process.argv[1]?.endsWith("run-release-plugins.ts")) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   process.exitCode = runReleasePlugins();
 }

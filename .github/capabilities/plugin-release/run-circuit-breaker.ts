@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 
 import { paginate } from "../../scripts/lib/github-client.mjs";
 import { blockerDedupeMarker } from "../merge-queue/blocker-issue-publisher.ts";
@@ -453,7 +454,7 @@ async function runCircuitBreakerCommand(
   throw new Error(`Unknown run-circuit-breaker mode "${mode}": expected evaluate or check-queue-head`);
 }
 
-if (process.argv[1]?.endsWith("run-circuit-breaker.ts")) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const mode = process.argv[2] ?? "evaluate";
   const stdinText = readFileSync(0, "utf8");
   runCircuitBreakerCommand(mode, stdinText)

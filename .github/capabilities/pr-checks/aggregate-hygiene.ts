@@ -1,6 +1,7 @@
-import { spawnSync } from "node:child_process";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+
+import { runScript } from "../../scripts/lib/step-runtime.mjs";
 
 const PREFIX = "HYGIENE_OUTCOME_";
 
@@ -32,12 +33,12 @@ export function aggregateHygiene(options: AggregateHygieneOptions = {}): number 
     aggregatorScript = "scripts/aggregate-hygiene-results.sh",
   } = options;
   const checkResults = buildCheckResults(env);
-  const res = spawnSync("bash", [aggregatorScript], {
+  const res = runScript(aggregatorScript, [], {
     cwd,
     env: { ...env, CHECK_RESULTS: checkResults },
     stdio: "inherit",
   });
-  return res.status ?? 1;
+  return res.status;
 }
 
 export function main(): number {
