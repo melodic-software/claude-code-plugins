@@ -3,6 +3,13 @@
 All notable changes to the `app-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.34.7] - 2026-12-21
+
+### Changed
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
 ## [0.34.6] - 2026-12-20
 
 ### Changed

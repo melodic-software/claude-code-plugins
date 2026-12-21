@@ -1,5 +1,25 @@
 # Changelog: session-flow plugin
 
+## [11.10.2] - 2026-12-21
+
+### Changed
+
+- Sync `transcript_run.py` and sort imports per Ruff `I001`.
+
+- Synced shared `lib/` 7 shared Python helpers with canonical Ruff cleanups.
+
+- Synced shared helpers (`hook-enabled.mjs`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
+- Synced shared helpers (`exec-bash.mjs`, `yaml-subset.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`setup-apply.mjs`)
+  decomposed for Biome complexity limits.
+
 ## [11.10.1] - 2026-12-20
 
 ### Changed
