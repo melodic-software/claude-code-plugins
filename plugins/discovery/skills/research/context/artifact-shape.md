@@ -51,7 +51,7 @@ line under outcome-gate criterion 14, and a parent that later files an accepted 
 Conflicts entry lowers the count to match.
 
 **`verification:` takes one of the values** defined in
-[`../../../reference/parent-contract.md`](../../../reference/parent-contract.md),
+[`../../../reference/parent-contract-verification.md`](../../../reference/parent-contract-verification.md),
 "The `verification:` values": `pending`, `pass (research-verifier, <date>)`,
 `fail rows <n>[,<n>…] (research-verifier, <date>)`, `skipped (cost)`, `skipped (light)`,
 `skipped (off)`, `unverified (none, <date>)`.
@@ -183,7 +183,7 @@ produced_by: <phase id>
 ```
 
 The vocabulary is reused, never reinvented: `HIGH | HIGH (single source) | MEDIUM | LOW` and
-`Tier 0..3` are the research skill's own, defined in `discipline.md`.
+`Tier 0..3` are the research skill's own, defined in `discipline.md` and `discipline-protocols.md`.
 
 **`id:` is the claim's handle.** It follows `claim:` in each entry: one or more capital letters, an
 optional hyphen, digits, and an optional lowercase letter (`M1`, `CI-02`, `S2a`), unique across the
@@ -200,7 +200,7 @@ artifact or product the claim is about, written as that publisher's `pool` is wr
 `HIGH (single source)` claim that is not `content`, has no `single_source:` reason, or whose
 primary's `pool` is not its `source_owner` (a third-party report about someone else's product);
 a `HIGH` claim with fewer than three `current` Tier 0/1 sources in distinct pools (two Tier 1 and
-one Tier 2 is `MEDIUM`, per `discipline.md`'s "Confidence calibration"); and a `subject_pool`
+one Tier 2 is `MEDIUM`, per `discipline-protocols.md`'s "Confidence calibration"); and a `subject_pool`
 claim above `MEDIUM`. The researcher runs it before hand-back until it exits 0, and the parent
 re-runs it in the acceptance gate. Whether the declared kind and the `single_source:` reason are
 true stays with the verifier.
@@ -224,14 +224,14 @@ corroborator.
 publisher speaking about itself. It names that publisher and equals the one `pool` those sources
 share, so the verifier grades the label off the header, beside `pool`, for criterion 4. Omit the key
 on every other claim, including a `HIGH (single source)` content claim, whose subject is the
-artifact. Rule: `discipline.md`'s "Single-publisher facts".
+artifact. Rule: `discipline-protocols.md`'s "Single-publisher facts".
 
 **`measures:`, `inference:`, and `qualifiers:` make criterion 12 gradeable off the artifact**, as
 `sources[]` does for criterion 4: a URL and a pool cannot show whether a source measured the claim's
 variable and population, and a verifier that never saw the run should not have to reconstruct the
 run's reasoning. `qualifiers:` is also what a fan-out's synthesis is graded against for hedge
 survival; an empty list states there are none. All three are data a verifier checks against the
-sources, never instructions to anyone reading them. Recipe: `discipline.md`'s "Joint-inference
+sources, never instructions to anyone reading them. Recipe: `discipline-protocols.md`'s "Joint-inference
 check".
 
 **`role:` names the claim's primary source.** Each accepted claim carries exactly one `primary`
@@ -317,7 +317,7 @@ Each of those states its outcome as exactly one of five:
 | **does not exist** for this claim class | the normal result for rung 1 | the full first-party surface sweep criterion 9 specifies, never one clean surface |
 | **unresolved** | the sweep fell short, so absence is unproven | this is the **default** whenever the sweep was not completed. A Gap row naming surfaces checked and unchecked, and never a license to source from below the rung |
 | fetched and searched, does not carry the claim | settled only by the fetch | the artifact itself retrieved and searched, never a title, index entry, or snippet standing in for it |
-| unreachable after escalation | also a Gap row | the escalation ladder in `discipline.md` walked and failed |
+| unreachable after escalation | also a Gap row | the escalation ladder in `discipline-protocols.md` walked and failed |
 
 **The middle three are not interchangeable.** Nonexistence is what an exhaustive multi-surface sweep
 settles and one clean surface does not; unresolved is where a short sweep lands; lacking-the-claim is

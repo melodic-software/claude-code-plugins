@@ -22,8 +22,8 @@ router plugins/context-budget/skills/audit/SKILL.md 6605
 router plugins/context-usage/skills/setup/SKILL.md 5915
 router plugins/coupling/skills/reduce/SKILL.md 5762
 router plugins/debugging/skills/debug/SKILL.md 9345
-router plugins/discovery/skills/explore/SKILL.md 7490
-router plugins/discovery/skills/research/SKILL.md 11969
+router plugins/discovery/skills/explore/SKILL.md 7476
+router plugins/discovery/skills/research/SKILL.md 11950
 router plugins/disk-hygiene/skills/clean/SKILL.md 10982
 router plugins/docs-hygiene/skills/audit-derivability/SKILL.md 6371
 router plugins/docs-hygiene/skills/audit-noise/SKILL.md 6939
@@ -83,7 +83,5 @@ router plugins/visualization/skills/visualize/SKILL.md 6956
 router plugins/wizard/skills/generate/SKILL.md 5059
 router plugins/work-items/skills/triage/SKILL.md 7409
 router plugins/work-items/skills/work-loop/SKILL.md 6028
-spoke plugins/discovery/reference/parent-contract.md 24941
-spoke plugins/discovery/skills/research/context/discipline.md 20413
 spoke plugins/planning/skills/interview/context/loop.md 32476
 spoke plugins/planning/skills/interview/context/surface.md 32958

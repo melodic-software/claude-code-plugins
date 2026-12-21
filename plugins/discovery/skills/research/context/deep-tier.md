@@ -38,7 +38,7 @@ its agents do at a usage limit is upstream's rule, read live at
 session in the dispatch envelope, never chosen by the worker (two workers choosing independently
 can choose the same one). **Do not name a sub-slice `git`**; use a longer slug such as `git-perf`.
 The plain-command gate rule, and the probe it rests on, live in
-[`parent-contract.md`](../../../reference/parent-contract.md) ("How to invoke"). The memory root
+[`parent-contract-verification.md`](../../../reference/parent-contract-verification.md) ("How to invoke"). The memory root
 travels as its own envelope field, since a worker handed a nested sub-slice path cannot tell from
 that path alone which ancestor is the configured root. Each writes the normal `RESEARCH.md` index,
 its sidecars, and its own `research-checklist.md` inside that sub-slice; those filenames are fixed,
