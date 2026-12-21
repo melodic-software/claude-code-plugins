@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from functools import partial
@@ -10,9 +9,9 @@ from typing import Any
 
 import babysit_dependabot as dependabot
 import babysit_merge_policy_cost as _cost
+import babysit_merge_policy_diff as _diff
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_issue_status as _issue_status
-import babysit_merge_policy_notices as _notices
 import babysit_merge_policy_types as _types
 import babysit_merge_policy_vouch as _vouch
 from babysit_util import is_json_object, json_array, json_object
@@ -131,18 +130,6 @@ def no_issue_here(refusal: str | None) -> bool:
     ) or str(refusal).startswith(REFS_SEVERAL)
 
 
-REFS_LINE = re.compile(r"[Rr][Ee][Ff][Ss]:")
-
-
-REFS_PLAIN = re.compile(r"Refs:[ \t]*#([1-9][0-9]{0,8})[ \t]*")
-
-
-FENCE = re.compile(r" {0,3}(`{3,}|~{3,})")
-
-
-LINE_BREAK = re.compile(r"\r\n|\r|\n")
-
-
 REFS_NOT_PLAIN = "refs-line-not-plain"
 
 
@@ -155,39 +142,15 @@ REFS_NOT_AN_ISSUE = "refs-not-an-issue"
 def refs_issue(body: Any) -> tuple[int | None, str | None]:
     """(the issue number, None) when the visible `Refs:` lines of a pull
     request body name one issue, each as a plain `Refs: #<n>`, else (None,
-    the refusal). A line counts only from its first column, outside an HTML
-    comment and a fenced code block, which a reader does not see as a link.
-    No such line is `linked-issues:0`; a `Refs:` line in any other form
-    (another repository's issue, a URL, two issues on one line, any other
-    case) is `refs-line-not-plain`; two or more numbers are
-    `refs-issues:<count>`."""
-    numbers: set[int] = set()
-    fence = ""
-    for line in LINE_BREAK.split(_notices.HTML_COMMENT.sub("", str(body or ""))):
-        marker = FENCE.match(line)
-        if fence:
-            if (
-                marker
-                and marker[1][0] == fence[0]
-                and len(marker[1]) >= len(fence)
-                and not line[marker.end() :].strip(" \t")
-            ):
-                fence = ""
-            continue
-        if marker:
-            fence = marker[1]
-            continue
-        if not REFS_LINE.match(line):
-            continue
-        plain = REFS_PLAIN.fullmatch(line)
-        if not plain:
-            return None, REFS_NOT_PLAIN
-        numbers.add(int(plain[1]))
+    the refusal) (merge-holds.mjs `refsNumbers`)."""
+    numbers = _diff.merge_holds_eval("refs-numbers", {"body": body})
+    if numbers is None:
+        return None, REFS_NOT_PLAIN
     if not numbers:
         return None, "linked-issues:0"
     if len(numbers) > 1:
         return None, f"{REFS_SEVERAL}{len(numbers)}"
-    return numbers.pop(), None
+    return int(numbers[0]), None
 
 
 REFS_ISSUE = (
@@ -247,13 +210,9 @@ def _closing_issue(pr: dict[str, Any], repo: str) -> tuple[dict[str, Any], str |
 
 __all__ = (
     "ELIGIBILITY",
-    "FENCE",
-    "LINE_BREAK",
     "REFS_ISSUE",
-    "REFS_LINE",
     "REFS_NOT_AN_ISSUE",
     "REFS_NOT_PLAIN",
-    "REFS_PLAIN",
     "REFS_SEVERAL",
     "Eligibility",
     "_closing_issue",

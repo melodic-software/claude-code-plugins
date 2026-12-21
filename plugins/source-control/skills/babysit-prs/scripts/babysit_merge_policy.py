@@ -49,7 +49,6 @@ from babysit_merge_policy_carry import _BASE_TIPS as _BASE_TIPS
 from babysit_merge_policy_carry import MAIN_TIP_ENV as MAIN_TIP_ENV
 from babysit_merge_policy_carry import _cap_diffs as _cap_diffs
 from babysit_merge_policy_carry import _compare as _compare
-from babysit_merge_policy_carry import _review_key as _review_key
 from babysit_merge_policy_carry import _whole_commits as _whole_commits
 from babysit_merge_policy_carry import approval_carry as approval_carry
 from babysit_merge_policy_carry import auto_dismissed as auto_dismissed
@@ -174,28 +173,21 @@ from babysit_merge_policy_dependabot_files import gate_entries as gate_entries
 from babysit_merge_policy_dependabot_files import (
     is_dependabot_pull_request as is_dependabot_pull_request,
 )
-from babysit_merge_policy_diff import _DIFF_HEADER as _DIFF_HEADER
 from babysit_merge_policy_diff import COMPARE_FILES as COMPARE_FILES
-from babysit_merge_policy_diff import _listed_commits as _listed_commits
-from babysit_merge_policy_diff import _new_commits as _new_commits
-from babysit_merge_policy_diff import _parent_shas as _parent_shas
-from babysit_merge_policy_diff import _same_modes as _same_modes
+from babysit_merge_policy_diff import MERGE_HOLDS as MERGE_HOLDS
 from babysit_merge_policy_diff import base_merge_carry as base_merge_carry
 from babysit_merge_policy_diff import base_merges_only as base_merges_only
 from babysit_merge_policy_diff import diff_covers as diff_covers
 from babysit_merge_policy_diff import diff_files as diff_files
 from babysit_merge_policy_diff import exact_base_carry as exact_base_carry
+from babysit_merge_policy_diff import merge_holds_eval as merge_holds_eval
 from babysit_merge_policy_diff import merged_parents as merged_parents
 from babysit_merge_policy_diff import needs_diff as needs_diff
 from babysit_merge_policy_diff import same_net_change as same_net_change
 from babysit_merge_policy_eligibility import ELIGIBILITY as ELIGIBILITY
-from babysit_merge_policy_eligibility import FENCE as FENCE
-from babysit_merge_policy_eligibility import LINE_BREAK as LINE_BREAK
 from babysit_merge_policy_eligibility import REFS_ISSUE as REFS_ISSUE
-from babysit_merge_policy_eligibility import REFS_LINE as REFS_LINE
 from babysit_merge_policy_eligibility import REFS_NOT_AN_ISSUE as REFS_NOT_AN_ISSUE
 from babysit_merge_policy_eligibility import REFS_NOT_PLAIN as REFS_NOT_PLAIN
-from babysit_merge_policy_eligibility import REFS_PLAIN as REFS_PLAIN
 from babysit_merge_policy_eligibility import REFS_SEVERAL as REFS_SEVERAL
 from babysit_merge_policy_eligibility import Eligibility as Eligibility
 from babysit_merge_policy_eligibility import _closing_issue as _closing_issue
@@ -409,23 +401,15 @@ from babysit_merge_policy_models import VERIFY_CAP_ATTEMPTS as VERIFY_CAP_ATTEMP
 from babysit_merge_policy_models import IssueStatusConfig as IssueStatusConfig
 from babysit_merge_policy_models import PipelineConfig as PipelineConfig
 from babysit_merge_policy_models import enabled_authority as enabled_authority
-from babysit_merge_policy_notices import _DIRECTORY_CAP as _DIRECTORY_CAP
-from babysit_merge_policy_notices import _NEVER as _NEVER
 from babysit_merge_policy_notices import ACTIONS_TOKEN_ENV as ACTIONS_TOKEN_ENV
 from babysit_merge_policy_notices import ACTIVITY_PAGES as ACTIVITY_PAGES
 from babysit_merge_policy_notices import BASE_BRANCH as BASE_BRANCH
 from babysit_merge_policy_notices import COMMENT_EDITED as COMMENT_EDITED
-from babysit_merge_policy_notices import COST_DECISION_LINK as COST_DECISION_LINK
-from babysit_merge_policy_notices import DECISION_LINE as DECISION_LINE
-from babysit_merge_policy_notices import DECISION_QUOTE as DECISION_QUOTE
 from babysit_merge_policy_notices import DECISION_ROW as DECISION_ROW
-from babysit_merge_policy_notices import HOLD_NOTICE as HOLD_NOTICE
 from babysit_merge_policy_notices import HTML_COMMENT as HTML_COMMENT
 from babysit_merge_policy_notices import REVIEW_LANES as REVIEW_LANES
-from babysit_merge_policy_notices import _after as _after
 from babysit_merge_policy_notices import _lane_change_in as _lane_change_in
 from babysit_merge_policy_notices import _noticed_head as _noticed_head
-from babysit_merge_policy_notices import _workflow_shas as _workflow_shas
 from babysit_merge_policy_notices import branch_activity as branch_activity
 from babysit_merge_policy_notices import cost_notices as cost_notices
 from babysit_merge_policy_notices import decided_head as decided_head

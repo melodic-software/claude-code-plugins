@@ -13,7 +13,7 @@ import babysit_merge_policy_diff as _diff
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_types as _types
 from babysit_util import CommandOptions, is_json_array, json_array, json_object
-from diff_risk import Floor, glob_match
+from diff_risk import Floor
 
 
 def ungated_since(
@@ -24,37 +24,18 @@ def ungated_since(
     diff: Any = None,
 ) -> bool:
     """Whether the compare start...H' `merges` touches no hold path and no
-    file a hold path loads, old paths of renames included (merge-holds.mjs
-    `ungatedSince`): `hold_paths`, the effective `floor` and CARRY_REFUSES.
-    H' ahead with nothing behind, its commit list read whole, each file
-    named; a listing at the compare API's 300 files is judged on the files of
-    its `diff`, which must name every file the listing does."""
-    compare = json_object(merges)
-    listed = compare.get("files")
-    if (
-        hold_paths is None
-        or compare.get("status") != "ahead"
-        or compare.get("behind_by") != 0
-        or _diff._listed_commits(compare) is None
-        or not is_json_array(listed)
-    ):
-        return False
-    files = _diff.diff_files(diff) if len(listed) >= _diff.COMPARE_FILES else listed
-    if files is not listed and not _diff.diff_covers(compare, files):
-        return False
-    paths: list[str] = []
-    for f in files:
-        name = json_object(f).get("filename")
-        if not isinstance(name, str):
-            return False
-        paths.append(name)
-        previous = json_object(f).get("previous_filename")
-        if isinstance(previous, str):
-            paths.append(previous)
-    import babysit_merge_policy as _policy
-
-    globs = (*floor.all, *hold_paths, *_policy.CARRY_REFUSES)
-    return not any(glob_match(g, p) for g in globs for p in paths)
+    file a hold path loads (merge-holds.mjs `ungatedSince`)."""
+    return bool(
+        _diff.merge_holds_eval(
+            "ungated-since",
+            {
+                "merges": merges,
+                "holdPaths": None if hold_paths is None else list(hold_paths),
+                "diff": diff,
+                "floor": list(floor.all),
+            },
+        )
+    )
 
 
 @dataclass(frozen=True)
@@ -75,92 +56,35 @@ class _ApprovalCarryRequest:
 
 def approval_carry(*args: Any, **kwargs: Any) -> bool:
     """Whether an approval of `start` carries to the head `now` was read at
-    (merge-holds.mjs `approvalCarry`), by either of two paths: every commit
-    since is a merge of the base (`base_merges_only`), and the net change is
-    the same (`same_net_change`, with `diffs` when a listing caps) or the
-    merges brought exactly the base's changes (`exact_base_carry` over
-    `merges`, `based` and `trees`, None when not read); or, the owner's
-    decision Q10 of 2026-10-28, `merges` (the compare start...H') touches no
-    hold path (`ungated_since`; None `hold_paths` skips this path). An
-    approval GitHub dismissed as stale (`auto_dismissed`) passes its
-    `dismissal` commit, which must be one of the commits pushed since
-    `start`."""
+    (merge-holds.mjs `approvalCarry`)."""
     req = _ApprovalCarryRequest(*args, **kwargs)
-
-    def pushed(commits: Any) -> bool:
-        return req.dismissal is None or any(
-            json_object(c).get("sha") == req.dismissal for c in commits or ()
-        )
-
-    merged = (
-        _diff.base_merges_only(req.then, req.now, req.start, req.in_base)
-        and pushed(_diff._new_commits(req.then, req.now))
-        and (
-            _diff.same_net_change(req.then, req.now, req.diffs)
-            or _diff.exact_base_carry(req.merges, req.based, req.trees, req.merge_diffs)
+    return bool(
+        _diff.merge_holds_eval(
+            "approval-carry",
+            {
+                "then": req.then,
+                "now": req.now,
+                "start": req.start,
+                "inBase": list(req.in_base),
+                "merges": req.merges,
+                "based": req.based,
+                "dismissal": req.dismissal,
+                "trees": req.trees,
+                "holdPaths": None if req.hold_paths is None else list(req.hold_paths),
+                "diffs": req.diffs if is_json_array(req.diffs) else None,
+                "mergeDiffs": (
+                    req.merge_diffs if is_json_array(req.merge_diffs) else None
+                ),
+                "floor": list(req.floor.all),
+            },
         )
     )
-    return merged or (
-        req.hold_paths is not None
-        and ungated_since(
-            req.merges,
-            req.hold_paths,
-            floor=req.floor,
-            diff=req.merge_diffs[0] if req.merge_diffs else None,
-        )
-        and pushed(_diff._listed_commits(json_object(req.merges)))
-    )
-
-
-def _review_key(value: Any) -> str | None:
-    """A review id as text, from a string or a safe integer (as JSON may
-    give either), else None (merge-holds.mjs `reviewKey`)."""
-    if isinstance(value, str):
-        return value
-    if isinstance(value, float) and value.is_integer():
-        value = int(value)
-    if isinstance(value, int) and not isinstance(value, bool) and abs(value) < 2**53:
-        return str(value)
-    return None
 
 
 def auto_dismissed(events: Any) -> dict[str, str]:
-    """The reviews GitHub dismissed as stale, from the pull request's issue
-    timeline `events`, as review id (a string) to dismissal commit
-    (merge-holds.mjs `autoDismissed`): a review_dismissed event of an
-    approval with a null message, by a Bot (the account whose push dismissed
-    it), naming a commit SHA. A dismissal whose actor is a User revokes: a
-    person's own dismissal, or the stale dismissal a person's push caused.
-    That a Bot's deliberate dismissal always carries a message is UNVERIFIED,
-    so the null message is a second filter, not the one that tells GitHub's
-    dismissal from an App's. A review with any other dismissal event is left
-    out."""
-    found: dict[str, str] = {}
-    revoked: set[str] = set()
-    for event in events if is_json_array(events) else ():
-        event = json_object(event)
-        if event.get("event") != "review_dismissed":
-            continue
-        d = json_object(event.get("dismissed_review"))
-        key = _review_key(d.get("review_id"))
-        if key is None:
-            continue
-        commit = d.get("dismissal_commit_id")
-        stale = (
-            d.get("state") == "approved"
-            and "dismissal_message" in d
-            and d["dismissal_message"] is None
-            and json_object(event.get("actor")).get("type") == "Bot"
-            and isinstance(commit, str)
-            and _types.SHA_RE.fullmatch(commit) is not None
-        )
-        if stale and key not in found:
-            found[key] = commit
-        else:
-            revoked.add(key)
-    for key in revoked:
-        found.pop(key, None)
-    return found
+    """The reviews GitHub dismissed as stale from the issue timeline `events`
+    (merge-holds.mjs `autoDismissed`)."""
+    return dict(_diff.merge_holds_eval("auto-dismissed", {"events": events}))
 
 
 def base_parents(
@@ -352,7 +276,6 @@ __all__ = (
     "_BASE_TIPS",
     "_cap_diffs",
     "_compare",
-    "_review_key",
     "_whole_commits",
     "approval_carry",
     "auto_dismissed",

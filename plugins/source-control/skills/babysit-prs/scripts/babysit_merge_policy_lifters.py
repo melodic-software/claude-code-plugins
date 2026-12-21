@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
 from typing import Any
 
 import babysit_merge_policy_carry as _carry
@@ -12,7 +11,7 @@ import babysit_merge_policy_diff as _diff
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_notices as _notices
 import babysit_merge_policy_types as _types
-from babysit_util import is_json_array, json_object, parse_timestamp
+from babysit_util import is_json_array, json_object
 from diff_risk import Floor
 
 
@@ -21,41 +20,17 @@ def lifts_of(
     humans: Collection[int],
     dismissed: Mapping[str, str] | None = None,
 ) -> list[tuple[str, str, str | None]]:
-    """Each trusted person's standing approval, as (login, sha, dismissal):
-    their newest REST review that approves, requests changes or was
-    dismissed, when it approves a commit, with dismissal None; or when it is
-    an approval GitHub dismissed as stale (`dismissed`, `auto_dismissed`'s
-    map), with its dismissal commit, which lifts only through the carry
-    (merge-holds.mjs `liftsOf`). Any other dismissed approval does not
-    count."""
-    dismissed = dismissed or {}
-    newest: dict[int, tuple[datetime, dict[str, Any]]] = {}
-    for row in reviews:
-        row = json_object(row)
-        user = json_object(row.get("user"))
-        uid, state = user.get("id"), row.get("state")
-        if user.get("type") != "User" or type(uid) is not int or uid not in humans:
-            continue
-        if state not in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
-            continue
-        at = row.get("submitted_at")
-        made = parse_timestamp(row.get("created_at") if at is None else at)
-        if made is not None and (uid not in newest or made >= newest[uid][0]):
-            newest[uid] = (made, row)
-    lifts: list[tuple[str, str, str | None]] = []
-    for _, row in newest.values():
-        sha = row.get("commit_id")
-        review = row.get("id")
-        key = _carry._review_key(review)
-        restored = (
-            dismissed.get(key) if row.get("state") == "DISMISSED" and key else None
-        )
-        if not isinstance(sha, str) or not _types.SHA_RE.fullmatch(sha):
-            continue
-        if row.get("state") == "APPROVED" or restored is not None:
-            login = str(json_object(row.get("user")).get("login") or "")
-            lifts.append((login, sha, restored))
-    return lifts
+    """Each trusted person's standing approval, as (login, sha, dismissal)
+    (merge-holds.mjs `liftsOf`)."""
+    rows = _diff.merge_holds_eval(
+        "lifts-of",
+        {
+            "reviews": list(reviews),
+            "humans": [h for h in humans if type(h) is int],
+            "dismissed": dict(dismissed) if dismissed else {},
+        },
+    )
+    return [(str(login), str(sha), dismissal) for login, sha, dismissal in rows]
 
 
 @dataclass(frozen=True)

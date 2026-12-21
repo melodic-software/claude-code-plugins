@@ -9,16 +9,22 @@ const isSha = (value) => /^[0-9a-f]{40}$/.test(String(value));
 const isRepo = (value) => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(String(value));
 
 export const LANES_APP_LOGIN = "melodic-automation-lanes[bot]";
-export const baselineOnly = (author, files, appId, baselineFile) =>
+const isSingleBaselineFile = (author, files, baselineFile) =>
   typeof baselineFile === "string" &&
   baselineFile !== "" &&
   author?.type === "Bot" &&
-  String(author.login).toLowerCase() === LANES_APP_LOGIN &&
-  /^[1-9][0-9]*$/.test(String(appId)) &&
-  String(author.id) === String(appId) &&
   Array.isArray(files) &&
   files.length === 1 &&
   files[0] === baselineFile;
+export const baselineOnly = (author, files, appId, baselineFile) =>
+  isSingleBaselineFile(author, files, baselineFile) &&
+  String(author.login).toLowerCase() === LANES_APP_LOGIN &&
+  /^[1-9][0-9]*$/.test(String(appId)) &&
+  String(author.id) === String(appId);
+export const baselineOnlyFor = (author, files, login, baselineFile) =>
+  isSingleBaselineFile(author, files, baselineFile) &&
+  loginKey(login) !== "" &&
+  loginKey(author.login) === loginKey(login);
 /**
  * A pull request `merge.synced-copy` exempts: a Bot `apps` lists, from its
  * `branch` in this repository. Check Plugins' managed-files guard runs its
@@ -1021,32 +1027,44 @@ export function approvalCarry(then, now, from, inBase, ...rest) {
   let holdPaths;
   let diffs = null;
   let mergeDiffs = null;
+  let floor = null;
   if (
     rest.length === 1 &&
     rest[0] &&
     typeof rest[0] === "object" &&
-    ("merges" in rest[0] || "based" in rest[0] || "holdPaths" in rest[0] || "diffs" in rest[0])
+    ("merges" in rest[0] || "based" in rest[0] || "holdPaths" in rest[0] || "diffs" in rest[0] || "floor" in rest[0])
   ) {
-    ({ merges, based, dismissal = null, trees = null, holdPaths, diffs = null, mergeDiffs = null } = rest[0]);
+    ({ merges, based, dismissal = null, trees = null, holdPaths, diffs = null, mergeDiffs = null, floor = null } = rest[0]);
   } else {
-    [merges, based, dismissal = null, trees = null, holdPaths, diffs = null, mergeDiffs = null] = rest;
+    [merges, based, dismissal = null, trees = null, holdPaths, diffs = null, mergeDiffs = null, floor = null] = rest;
   }
   const pushed = (commits) => dismissal === null || (commits ?? []).some((c) => c?.sha === dismissal);
   const merged = baseMergesOnly(then, now, from, new Set(inBase)) && pushed(newCommits(then, now)) && (sameNetChange(then, now, diffs) || exactBaseCarry(merges, based, trees, mergeDiffs));
-  return merged || (holdPaths !== undefined && ungatedSince(merges, holdPaths, mergeDiffs?.[0] ?? null) && pushed(listedCommits(merges)));
+  return merged || (holdPaths !== undefined && ungatedSince(merges, holdPaths, mergeDiffs?.[0] ?? null, floor) && pushed(listedCommits(merges)));
 }
 
 // BEGIN carry-refuses CARRY_REFUSES: https://github.com/melodic-software/claude-code-plugins/blob/main/lib/carry-refuses.json
 export const CARRY_REFUSES = Object.freeze([".github/workflows/**", ".github/actions/**", ".github/scripts/**", ".github/standards/**", "docs/conventions/pr-pipeline/**", "scripts/**", "lib/**", "plugins/source-control/skills/babysit-prs/scripts/**", "plugins/performance/scripts/**", "plugins/harness-ops/skills/inventory/scripts/**", "plugins/ai-briefing/skills/generate/scripts/**", "plugins/harness-config/skills/audit-permission-state/scripts/**", "plugins/knowledge/skills/course-digest/scripts/**", "plugins/knowledge/skills/video-digest/scripts/**", "plugins/skill-quality/scripts/**", "plugins/source-control/scripts/**", "plugins/testing/skills/check-visual-parity/scripts/**", "plugins/testing/skills/run-e2e/scripts/**", "plugins/testing/scripts/**", ".github/recurring-schedule.json", "docs/upstream/**", "plugins/evals/skills/validate/scripts/**", "plugins/evals/skills/plugin-eval/scripts/**", "plugins/testing/evals/browser-probe/**", "plugins/work-items/scripts/**", "plugins/work-items/tools/work-item-tracker/**", "plugins/harness-ops/skills/changelog/scripts/**", "plugins/instruction-placement/scripts/**", "plugins/app-control/scripts/**", "plugins/formal-verification/scripts/**", "plugins/formal-verification/lib/**", "plugins/formal-verification/defaults.json", "plugins/formal-verification/schemas/**", "plugins/code-metrics/scripts/**", "plugins/code-metrics/skills/audit/scripts/**", "plugins/work-items/skills/triage/scripts/**", "plugins/work-items/skills/triage/schemas/**", "plugins/guardrails/git-hooks/reference-verify.sh", "plugins/bash-format/git-hooks/lint-full.sh", "plugins/code-tidying/git-hooks/comment-lint-ci.sh"]);
 // END carry-refuses CARRY_REFUSES: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/sync-hold-floor.py
 
-export function ungatedSince(merges, holdPaths, diff = null) {
+const matchesHoldGlob = (path, glob) => {
+  const trimmed = String(glob).endsWith("/") ? String(glob).slice(0, -1) : String(glob);
+  const candidates = [trimmed, `${trimmed}/**`, ...(trimmed.endsWith("/**") ? [trimmed.slice(0, -3)] : [])];
+  return candidates.some((each) => matchesHoldPath(path, each));
+};
+
+export function ungatedSince(merges, holdPaths, diff = null, floor = null) {
   const listed = merges?.files;
   if (merges?.status !== "ahead" || merges.behind_by !== 0 || listedCommits(merges) === null || !Array.isArray(listed)) return false;
   const files = listed.length >= COMPARE_FILES ? diffFiles(diff) : listed;
   if (files !== listed && !diffCovers(merges, files)) return false;
   if (!files.every((f) => typeof f?.filename === "string")) return false;
   const paths = files.flatMap((f) => [f.filename, ...(typeof f.previous_filename === "string" ? [f.previous_filename] : [])]);
+  if (Array.isArray(floor)) {
+    if (!Array.isArray(holdPaths)) return false;
+    const globs = [...floor, ...holdPaths, ...CARRY_REFUSES];
+    return !paths.some((path) => globs.some((glob) => matchesHoldGlob(path, glob)));
+  }
   const loaded = [...REVIEW_FLOOR, ...CARRY_REFUSES];
   return Array.isArray(holdPaths) && pathHold(paths, holdPaths) === null && !paths.some((path) => loaded.some((glob) => matchesHoldPath(path, glob)));
 }
@@ -1233,17 +1251,26 @@ function linkedIssueOf(pull, body, repo) {
   return { issue: sole, refs: null, checked: true };
 }
 
-function isValidDecisionComment(comment, { target, number, opened, humans }) {
+export function extractDecisionLinks(body, repo) {
+  return [...String(body ?? "").replaceAll(HTML_COMMENT, "").matchAll(DECISION_LINK)]
+    .filter((link) => `${link[1]}/${link[2]}`.toLowerCase() === String(repo).toLowerCase())
+    .map((link) => ({ link: link[0], target: Number(link[3]), commentId: link[4] }));
+}
+
+export function isDecisionCommentShape(comment, { target, number, opened }) {
   if (
     !String(comment?.issue_url ?? "").endsWith(`/issues/${target}`) ||
     comment.user?.type !== "User" ||
     comment.performed_via_github_app != null ||
-    !humans.has(comment.user.id) ||
     !DECISION_LINE.test(String(comment.body ?? "").trimStart())
   ) {
     return false;
   }
   return target === number || (Date.parse(comment.created_at) > opened && namesPull(comment.body, number));
+}
+
+function isValidDecisionComment(comment, { target, number, opened, humans }) {
+  return isDecisionCommentShape(comment, { target, number, opened }) && humans.has(comment.user.id);
 }
 
 async function readValidDecisionComment({ github, repo, target, commentId, number, opened, humans }) {
@@ -1279,8 +1306,7 @@ async function collectDecisions({ github, repo, links, number, pull, body, human
   const opened = Date.parse(pull?.createdAt);
   let { issue, refs, checked } = linkedIssueOf(pull, body, repo);
   const decisions = [];
-  for (const link of links) {
-    const target = Number(link[3]);
+  for (const { link, target, commentId } of links) {
     if (target !== number && target !== issue) continue;
     if (target !== number && !checked) {
       const verified = await verifyRefsIssue(github, repo, refs);
@@ -1289,17 +1315,15 @@ async function collectDecisions({ github, repo, links, number, pull, body, human
       checked = true;
       if (issue === null) continue;
     }
-    const comment = await readValidDecisionComment({ github, repo, target, commentId: link[4], number, opened, humans });
-    if (comment) decisions.push({ link: link[0], comment, own: target === number });
+    const comment = await readValidDecisionComment({ github, repo, target, commentId, number, opened, humans });
+    if (comment) decisions.push({ link, comment, own: target === number });
   }
   return decisions;
 }
 
 export async function costDecision(github, repo, number, body, ...rest) {
   const { humans, head, actions, missing } = parseCostDecisionOptions(rest, github);
-  const links = [...String(body ?? "").replaceAll(HTML_COMMENT, "").matchAll(DECISION_LINK)].filter(
-    (link) => `${link[1]}/${link[2]}`.toLowerCase() === String(repo).toLowerCase(),
-  );
+  const links = extractDecisionLinks(body, repo);
   if (!links.length) return null;
   const [owner, name] = repo.split("/");
   let pull;
@@ -1788,10 +1812,114 @@ async function evaluatePinHold({ github, items, head, approved, pinHolds, number
   return { unpinned, pinHeld };
 }
 
+const asArray = (value) => (Array.isArray(value) ? value : []);
+
+const EVAL_OPS = Object.freeze({
+  "path-lifters": ({ reviews, humans, head }) => pathLifters(asArray(reviews).map(fromRest), new Set(asArray(humans)), head),
+  "auto-dismissed": ({ events }) => Object.fromEntries(autoDismissed(events)),
+  "lifts-of": ({ reviews, humans, dismissed }) =>
+    liftsOf(asArray(reviews).map(fromRest), new Set(asArray(humans)), new Map(Object.entries(dismissed ?? {}))).map(({ login, sha, dismissal }) => [login, sha, dismissal]),
+  "diff-files": ({ text }) => diffFiles(text),
+  "diff-covers": ({ compare, files }) => diffCovers(compare, files),
+  "needs-diff": ({ compare }) => needsDiff(compare),
+  "same-net-change": ({ decided, current, diffs = null }) => sameNetChange(decided, current, diffs),
+  "merged-parents": ({ then, now }) => mergedParents(then, now),
+  "base-merges-only": ({ then, now, start, inBase = [] }) => baseMergesOnly(then, now, start, new Set(asArray(inBase))),
+  "base-merge-carry": ({ then, now, start, inBase = [], diffs = null, changed }) =>
+    baseMergeCarry(then, now, start, { inBase: asArray(inBase), diffs, changed: changed === null ? undefined : changed }),
+  "exact-base-carry": ({ merges, based, trees = null, diffs = null }) => exactBaseCarry(merges, based, trees, diffs),
+  "ungated-since": ({ merges, holdPaths, diff = null, floor = null }) => ungatedSince(merges, holdPaths, diff, floor),
+  "approval-carry": ({ then, now, start, inBase = [], merges, based, dismissal = null, trees = null, holdPaths, diffs = null, mergeDiffs = null, floor = null }) =>
+    approvalCarry(then, now, start, asArray(inBase), {
+      merges,
+      based,
+      dismissal,
+      trees,
+      holdPaths: holdPaths === null ? undefined : holdPaths,
+      diffs,
+      mergeDiffs,
+      floor,
+    }),
+  "names-pull": ({ text, number }) => namesPull(text, number),
+  "decision-gaps": ({ body }) => decisionGaps(body),
+  "decision-links": ({ body, repo }) => extractDecisionLinks(body, repo),
+  "decision-comment-shape": ({ comment, target, number, opened }) =>
+    isDecisionCommentShape(comment, { target, number, opened: Date.parse(opened) }),
+  "pick-decision": ({ decisions }) => pickNewestDecision(asArray(decisions)) ?? null,
+  "lane-change": ({ compare }) => laneChange(compare),
+  "lane-change-listed": ({ compare, from, to }) => laneChangeListed(compare, from, to),
+  "cost-notices": ({ annotations, head, at }) => costNotices(annotations, head, at),
+  "decided-head": ({ notices, at }) => decidedHead(asArray(notices), at),
+  "unran-head": ({ activity, ran, decided, at }) => unranHead(activity, ran, decided, at),
+  "synced-copy": ({ pull, config }) => syncedCopy(pull, config),
+  "baseline-only": ({ author, files, login, appId, baselineFile }) =>
+    appId !== undefined ? baselineOnly(author, files, appId, baselineFile) : baselineOnlyFor(author, files, login, baselineFile),
+  "refs-numbers": ({ body }) => {
+    const numbers = refsNumbers(body);
+    return numbers === null ? null : [...numbers];
+  },
+});
+
+export function runEvalOp(op, args) {
+  if (!Object.hasOwn(EVAL_OPS, op)) {
+    throw new Error(`unknown eval operation: ${String(op)}`);
+  }
+  return EVAL_OPS[op](args ?? {});
+}
+
+function evalStreamLine(line) {
+  try {
+    const { op, args } = JSON.parse(line);
+    return JSON.stringify({ ok: true, result: runEvalOp(op, args) });
+  } catch (error) {
+    return JSON.stringify({ ok: false, error: String(error?.message ?? error) });
+  }
+}
+
+async function evalStreamCli() {
+  let buffer = "";
+  process.stdin.setEncoding("utf8");
+  for await (const chunk of process.stdin) {
+    buffer += chunk;
+    let idx = buffer.indexOf("\n");
+    while (idx !== -1) {
+      const line = buffer.slice(0, idx).trim();
+      buffer = buffer.slice(idx + 1);
+      if (line) process.stdout.write(`${evalStreamLine(line)}\n`);
+      idx = buffer.indexOf("\n");
+    }
+  }
+  if (buffer.trim()) process.stdout.write(`${evalStreamLine(buffer.trim())}\n`);
+  return 0;
+}
+
+export async function evalCli([op] = []) {
+  try {
+    if (!op) {
+      throw new Error("usage: merge-holds.mjs eval (<op> | --stream)");
+    }
+    if (op === "--stream") {
+      return await evalStreamCli();
+    }
+    let text = "";
+    process.stdin.setEncoding("utf8");
+    for await (const chunk of process.stdin) {
+      text += chunk;
+    }
+    const args = text.trim() ? JSON.parse(text) : {};
+    console.log(JSON.stringify(runEvalOp(op, args)));
+    return 0;
+  } catch (error) {
+    console.error(`merge-holds eval: ${String(error?.message ?? error)}`);
+    return 2;
+  }
+}
+
 function dispatchSubcommand(argv) {
   if (argv[0] === "lifters") return liftersCli(argv.slice(1));
   if (argv[0] === "verify-state") return verifyStateCli(argv.slice(1));
   if (argv[0] === "switches") return switchesCli(argv.slice(1));
+  if (argv[0] === "eval") return evalCli(argv.slice(1));
   return undefined;
 }
 
