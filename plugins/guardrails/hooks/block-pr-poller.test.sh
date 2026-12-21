@@ -17,7 +17,7 @@ unset CLAUDE_PLUGIN_OPTION_BLOCK_PR_POLLER_ENABLED
 REASON='BLOCKED: This loop polls a pull request and sleeps between reads, which spends the GitHub API budget. Watch a pull request with /source-control:pull-request monitor'
 STALE_EVENT_REASON='an event older than the listener can arrive first, so skip events whose `time` is before it started'
 EVENT_SET_REASON='pass the same `--event` list on every wait: each different event set opens another subscription, and each account has a limited number.'
-NO_PREVIEW_REASON='If `gh event listen` fails with "not enabled for this account" (it needs the GitHub Event Streams preview), run `gh run watch <run-id> -i 90 --exit-status` in the background instead and read the checks, labels and review threads once when it ends.'
+NO_PREVIEW_REASON='If `gh event listen` fails with "not enabled for this account" (it needs the GitHub Event Streams preview), use `monitor-poll.sh --until-settled --no-events` (or for a single non-PR run, `gh run watch <run-id> --compact --exit-status -i 90 >/dev/null` followed by `gh run view <run-id> --json conclusion,jobs`).'
 NL=$'\n'
 
 bg() {
@@ -254,6 +254,7 @@ deny_watch_in() {
       assert_contains "$label ($via): reason" "$GUARD_ERR" "$reason"
       assert_contains "$label ($via): names the monitor or event listen" "$GUARD_ERR" "/source-control:pull-request monitor"
       assert_contains "$label ($via): names the full event set" "$GUARD_ERR" "com.github.pull_request.check_suite.status.changed.v1"
+      assert_contains "$label ($via): recommends compact redirected run watch or monitor-poll" "$GUARD_ERR" "--compact --exit-status -i 90 >/dev/null"
     done
   done
 }

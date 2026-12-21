@@ -30,7 +30,8 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GH_REPO SOURCE_CONTROL_PR_EVENT_TYPES
 
 PLUGIN="$TEST_TMPDIR/plugin"
 mkdir -p "$PLUGIN/skills/pull-request/scripts" "$PLUGIN/scripts" "$PLUGIN/lib"
-cp -p "$SCRIPT_DIR/monitor-poll.sh" "$SCRIPT_DIR/target-repo.sh" "$PLUGIN/skills/pull-request/scripts/"
+cp -p "$SCRIPT_DIR/monitor-poll.sh" "$SCRIPT_DIR/target-repo.sh" "$SCRIPT_DIR/terminal-pr-subscriptions.sh" "$PLUGIN/skills/pull-request/scripts/"
+mkdir -p "$PLUGIN/.claude-plugin"
 cp -p "${SCRIPT_DIR%/*/*/*}/lib/github-remote.sh" "${SCRIPT_DIR%/*/*/*}/lib/gh.sh" \
   "${SCRIPT_DIR%/*/*/*}/lib/gh-reads-checks.sh" "${SCRIPT_DIR%/*/*/*}/lib/check-rollup.jq" "$PLUGIN/lib/"
 cat >"$PLUGIN/scripts/source-control-review-threads" <<'THREADS_EOF'
@@ -96,6 +97,21 @@ if [[ "$1 $2" == "event listen" ]]; then
     cat "$EV_LIMIT_FIXTURE" >&2
     exit 1
     ;;
+  limit422)
+    echo "HTTP 422: Subscription limit exceeded" >&2
+    exit 1
+    ;;
+  limit-then-silent)
+    n_att=$(cat "$STUB_EV_ATTEMPTS" 2>/dev/null || echo 0)
+    n_att=$((n_att + 1))
+    echo "$n_att" >"$STUB_EV_ATTEMPTS"
+    if [[ "$n_att" -eq 1 ]]; then
+      echo "HTTP 422: Subscription limit exceeded" >&2
+      exit 1
+    fi
+    cat "$EV_BANNER_FIXTURE" >&2
+    exec sleep 60
+    ;;
   hang)
     exec sleep 60
     ;;
@@ -103,6 +119,21 @@ if [[ "$1 $2" == "event listen" ]]; then
     exit 1
     ;;
   esac
+fi
+if [[ "$1 $2 $3" == "event subscription list" ]]; then
+  if [[ -n "${STUB_SUBS_LIST:-}" ]]; then
+    printf '%s\n' "$STUB_SUBS_LIST"
+    exit 0
+  fi
+  exit 1
+fi
+if [[ "$1 $2 $3" == "event subscription delete" ]]; then
+  [[ -n "${STUB_SUBS_DELETED:-}" ]] && printf '%s\n' "$4" >>"$STUB_SUBS_DELETED"
+  exit 0
+fi
+if [[ "$1 $2" == "api graphql" && -n "${STUB_SUBS_GQL:-}" ]]; then
+  printf '%s\n' "$STUB_SUBS_GQL"
+  exit 0
 fi
 if [[ "$1 $2" == "repo set-default" ]]; then
   echo "No default remote repository has been set." >&2

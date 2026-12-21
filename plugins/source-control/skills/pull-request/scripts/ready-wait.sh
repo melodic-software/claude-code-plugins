@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # portability-scope: the GitHub implementation of the pull-request skill's waits; every read is a gh call.
 set -uo pipefail
-_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/source-control/lib/gh.sh
-source "${_sd%/*/*/*}/lib/gh.sh"
-unset _sd
+source "${SCRIPT_DIR%/*/*/*}/lib/gh.sh"
 
 usage() {
   cat <<'EOF'
@@ -103,8 +102,17 @@ stop_listener() {
 }
 trap stop_listener EXIT
 
+prune_terminal_subscriptions() {
+  local prune_script="$SCRIPT_DIR/terminal-pr-subscriptions.sh" id
+  [[ -f "$prune_script" ]] || return 0
+  while IFS= read -r id; do
+    [[ -n "$id" ]] || continue
+    gh event subscription delete "$id" >/dev/null 2>&1 || true
+  done < <(bash "$prune_script" 2>/dev/null)
+}
+
 wait_events() {
-  local line rc=1 limit=$ATTACH_TIMEOUT
+  local line rc=1 limit=$ATTACH_TIMEOUT limit_seen=0
   exec 3< <(
     (
       # shellcheck disable=SC2016 # $PPID expands inside sh
@@ -123,8 +131,12 @@ wait_events() {
         "$2" && rc=0 && break
         ;;
       # https://github.com/cli/cli/blob/v2.107.0/pkg/cmd/event/client/client.go#L34 (ErrSubscriptionLimit since gh 2.105.0)
-      *"subscription limit may have been reached"*)
-        printf "ready-wait: EVENTS-LIMIT — gh rejected the event stream, possibly for the account's subscription limit; reading on a timer instead\n" >&2
+      *"subscription limit may have been reached"* | *"Subscription limit exceeded"* | *"HTTP 422"*)
+        if ((limit_seen == 0)); then
+          limit_seen=1
+          prune_terminal_subscriptions
+          printf "ready-wait: EVENTS-LIMIT — gh rejected the event stream, possibly for the account's subscription limit; reading on a timer instead\n" >&2
+        fi
         ;;
       *) ;;
     esac

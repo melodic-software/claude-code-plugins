@@ -522,40 +522,71 @@ ev_split() {
   line=${line%$'\r'}
 }
 
+ev_is_limit_line() {
+  [[ "$1" == *"subscription limit may have been reached"* ||
+    "$1" == *"Subscription limit exceeded"* ||
+    "$1" == *"HTTP 422"* ]]
+}
+
+ev_prune_terminal_subscriptions() {
+  local prune_script="$SCRIPT_DIR/terminal-pr-subscriptions.sh" id pruned=0
+  [[ -f "$prune_script" ]] || return 1
+  while IFS= read -r id; do
+    [[ -n "$id" ]] || continue
+    gh event subscription delete "$id" >/dev/null 2>&1 && pruned=$((pruned + 1))
+  done < <(bash "$prune_script" 2>/dev/null)
+  ((pruned > 0))
+}
+
 ev_start() {
-  local deadline rem line ev_pr attached=" " n_attached=0 pr
-  exec 3< <(
-    for pr in "${PRS[@]}"; do
-      ev_listen "$pr" &
-    done
-    wait
-  ) || return 0
-  ev_fd_open=1
-  deadline=$((SECONDS + EV_ATTACH_TIMEOUT))
-  while true; do
-    rem=$((deadline - SECONDS))
-    ((rem > 0)) || break
-    IFS= read -r -t "$rem" line <&3 || break
-    ev_split "$line"
-    if [[ "$line" == __PID__:* ]]; then
-      ev_note_pid "${line#__PID__:}"
-    elif [[ "$line" == __END__ ]]; then
-      break
-    # ErrSubscriptionLimit: https://github.com/cli/cli/blob/v2.107.0/pkg/cmd/event/client/client.go#L34
-    elif [[ "$line" == *"subscription limit may have been reached"* ]]; then
-      [[ "$multi" -eq 0 ]] || printf 'PR #%s ' "$ev_pr"
-      echo "EVENTS-LIMIT — gh rejected an event stream, possibly for the account's subscription limit; the watch polls every ${INTERVAL}s"
-      break
-    elif [[ "$line" == *"Listening for events."* && "$attached" != *" $ev_pr "* ]]; then
-      attached+="$ev_pr "
-      n_attached=$((n_attached + 1))
-      if ((n_attached == npr)); then
-        ev_active=1
-        return 0
+  local attempt=0 deadline rem line ev_pr attached n_attached pr hit_limit limit_pr
+  while ((attempt < 2)); do
+    attempt=$((attempt + 1))
+    attached=" "
+    n_attached=0
+    hit_limit=0
+    limit_pr=""
+    exec 3< <(
+      for pr in "${PRS[@]}"; do
+        ev_listen "$pr" &
+      done
+      wait
+    ) || return 0
+    ev_fd_open=1
+    deadline=$((SECONDS + EV_ATTACH_TIMEOUT))
+    while true; do
+      rem=$((deadline - SECONDS))
+      ((rem > 0)) || break
+      IFS= read -r -t "$rem" line <&3 || break
+      ev_split "$line"
+      if [[ "$line" == __PID__:* ]]; then
+        ev_note_pid "${line#__PID__:}"
+      elif [[ "$line" == __END__ ]]; then
+        break
+      # ErrSubscriptionLimit: https://github.com/cli/cli/blob/v2.107.0/pkg/cmd/event/client/client.go#L34
+      elif ev_is_limit_line "$line"; then
+        hit_limit=1
+        limit_pr="$ev_pr"
+        break
+      elif [[ "$line" == *"Listening for events."* && "$attached" != *" $ev_pr "* ]]; then
+        attached+="$ev_pr "
+        n_attached=$((n_attached + 1))
+        if ((n_attached == npr)); then
+          ev_active=1
+          return 0
+        fi
       fi
+    done
+    ev_stop
+    if ((hit_limit == 1)); then
+      if ((attempt == 1)) && ev_prune_terminal_subscriptions; then
+        continue
+      fi
+      [[ "$multi" -eq 0 ]] || printf 'PR #%s ' "$limit_pr"
+      echo "EVENTS-LIMIT — gh rejected an event stream, possibly for the account's subscription limit; the watch polls every ${INTERVAL}s"
     fi
+    return 0
   done
-  ev_stop
 }
 
 ev_is_finished_pr_end() {

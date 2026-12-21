@@ -248,6 +248,30 @@ assert_eq "subscription limit: one line reports it, without gh's own text" \
   "EVENTS-LIMIT — gh rejected an event stream, possibly for the account's subscription limit; the watch polls every 0s" \
   "$(grep -E 'EVENTS-LIMIT|HTTP 422|free a slot' <<<"$out")"
 
+out=$(STUB_EV_MODE=limit422 run_poll --safety-interval 60)
+assert_exit "bare HTTP 422 Subscription limit exceeded: falls back and exits 0" 0 "$?"
+assert_eq "bare HTTP 422 Subscription limit exceeded: reports EVENTS-LIMIT" \
+  "EVENTS-LIMIT — gh rejected an event stream, possibly for the account's subscription limit; the watch polls every 0s" \
+  "$(grep -E 'EVENTS-LIMIT|HTTP 422|free a slot' <<<"$out")"
+
+EV_PRUNE="$TEST_TMPDIR/ev-prune"
+mkdir -p "$EV_PRUNE"
+out=$(
+  STUB_EV_MODE=limit-then-silent \
+    STUB_EV_ATTEMPTS="$EV_PRUNE/attempts" \
+    STUB_SUBS_LIST='[{"id":"sub_dead_1","resourceUrl":"https://github.com/acme/app/pull/1"}]' \
+    STUB_SUBS_GQL='{"data":{"s0":{"state":"MERGED"}}}' \
+    STUB_SUBS_DELETED="$EV_PRUNE/deleted" \
+    STUB_EV_PID="$EV_PRUNE/pid" \
+    run_poll --safety-interval 1
+)
+assert_exit "subscription limit auto-prune: prunes terminal slot, retries attach, exits 0" 0 "$?"
+assert_eq "subscription limit auto-prune: deleted terminal subscription id" "sub_dead_1" "$(cat "$EV_PRUNE/deleted" 2>/dev/null || true)"
+assert_eq "subscription limit auto-prune: retried event attach once" "2" "$(cat "$EV_PRUNE/attempts" 2>/dev/null || echo 0)"
+assert_not_contains "subscription limit auto-prune: retry succeeded without EVENTS-LIMIT fallback" "$out" "EVENTS-LIMIT"
+sleep 0.2
+assert_eq "subscription limit auto-prune: retried listener cleaned up on exit" "gone" "$(all_gone "$EV_PRUNE/pid")"
+
 EV_HANG="$TEST_TMPDIR/ev-hang"
 mkdir -p "$EV_HANG"
 out=$(MONITOR_POLL_ATTACH_TIMEOUT=1 STUB_EV_MODE=hang STUB_EV_PID="$EV_HANG/pid" run_poll --safety-interval 60)
