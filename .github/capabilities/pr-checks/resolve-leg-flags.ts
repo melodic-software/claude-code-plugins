@@ -6,20 +6,7 @@ export interface LegFlags {
   readonly needsFfmpeg: boolean;
   readonly needsPlaywright: boolean;
   readonly needsLefthook: boolean;
-  readonly cacheScope: string;
   readonly needsRaw: string;
-}
-
-export function computeCacheScope(needsRaw: string): string {
-  const tokens = [
-    ...new Set(
-      needsRaw
-        .split(/[,\s]+/u)
-        .map((token) => token.trim().toLowerCase())
-        .filter((token) => token.length > 0 && token !== "none"),
-    ),
-  ].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-  return tokens.length > 0 ? tokens.join("-") : "base";
 }
 
 export function computeLegFlags(legPlanJson: string, legKey: string): LegFlags {
@@ -41,7 +28,6 @@ export function computeLegFlags(legPlanJson: string, legKey: string): LegFlags {
       needsRaw.includes("browser") ||
       needsRaw.includes("mediarender"),
     needsLefthook: needsRaw.includes("lefthook"),
-    cacheScope: computeCacheScope(needsRaw),
     needsRaw,
   };
 }
@@ -51,7 +37,6 @@ function legFlagsOutputs(flags: LegFlags): Record<string, string> {
     needs_ffmpeg: flags.needsFfmpeg ? "true" : "false",
     needs_playwright: flags.needsPlaywright ? "true" : "false",
     needs_lefthook: flags.needsLefthook ? "true" : "false",
-    cache_scope: flags.cacheScope,
   };
 }
 
