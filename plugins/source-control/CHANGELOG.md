@@ -3,6 +3,16 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.4.8] - 2026-12-21
+
+### Fixed
+
+- Harden the `babysit_merge_holds_cli.py` worker lifecycle (bounded reply
+  timeout, `stderr=DEVNULL`), catch `PolicyReadError` in `cost_decision`,
+  register `plugins/source-control/lib/merge-holds.mjs` in the hold floor and
+  `carry-refuses.json`, and add the `review-lanes` eval contract check
+  (Refs `#22834`).
+
 ## [21.4.7] - 2026-12-21
 
 ### Changed
