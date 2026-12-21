@@ -178,6 +178,8 @@ merge:
         class: trust
       - glob: ".github/scripts/lib/github-client.mjs"
         class: trust
+      - glob: ".github/scripts/lib/github-request-core.mjs"
+        class: trust
       - glob: ".github/scripts/lib/retry-core.mjs"
         class: trust
       - glob: ".github/scripts/lib/trusted-actors.mjs"

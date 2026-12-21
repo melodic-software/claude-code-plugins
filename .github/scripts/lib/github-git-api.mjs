@@ -1,66 +1,28 @@
+import { CREDENTIAL_SHAPES, failedAnswer, requestGitHub } from "./github-request-core.mjs";
 import { retryFetch } from "./retry-fetch.mjs";
 
-export const CREDENTIAL_SHAPES = Object.freeze([
-  ["GitHub token", /\b(?:ghs_[A-Za-z0-9._-]{36,}|gh[pousr]_[0-9A-Za-z]{36,}|github_pat_[0-9A-Za-z_]{22,})/],
-  ["Anthropic key", /sk-ant-[A-Za-z0-9_-]{20,}/],
-]);
-
-const MAX_ANSWER = 500;
-
-function stripControlRuns(text) {
-  let out = "";
-  let inControl = false;
-  for (const ch of text) {
-    const code = ch.charCodeAt(0);
-    if (code < 0x20 || code === 0x7f) {
-      if (!inControl) {
-        out += " ";
-        inControl = true;
-      }
-    } else {
-      out += ch;
-      inControl = false;
-    }
-  }
-  return out;
-}
-
-export async function failedAnswer(response, token) {
-  let text = await response.text().catch(() => "");
-  try {
-    const body = JSON.parse(text);
-    if (body !== null && typeof body === "object") {
-      text = JSON.stringify({ message: body.message, errors: body.errors });
-    }
-  } catch {
-  }
-  if (token) {
-    text = text.split(token).join("[redacted]");
-  }
-  for (const [, pattern] of CREDENTIAL_SHAPES) {
-    text = text.replace(new RegExp(pattern.source, "g"), "[redacted]");
-  }
-  return stripControlRuns(text).trim().slice(0, MAX_ANSWER);
-}
+export { CREDENTIAL_SHAPES, failedAnswer };
 
 export function createGitHubApi({ token, repository, apiUrl, fetch: rawFetch, sleep }) {
   if (typeof rawFetch !== "function") {
     throw new TypeError("createGitHubApi needs a fetch: an importer run from a checkout passes the rate guard's");
   }
-  const fetch = retryFetch(rawFetch, { sleep });
+  const send = retryFetch(rawFetch, { sleep });
   const repo = `${apiUrl}/repos/${repository}`;
-  const headers = { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "X-GitHub-Api-Version": "2022-11-28" };
   async function request(path, method = "GET", body, safeToResend = false) {
-    const response = await fetch(`${repo}/${path}`, {
+    const response = await requestGitHub({
+      send,
+      url: `${repo}/${path}`,
       method,
-      safeToResend,
-      headers: body === undefined ? headers : { ...headers, "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      token,
+      body,
+      initExtra: { safeToResend },
+      errorLabel: `${method} ${path}`,
+      formatErrorMessage: async (res, { what }) => {
+        const answer = await failedAnswer(res, token);
+        return `${what} returned ${res.status}${answer ? `: ${answer}` : ""}`;
+      },
     });
-    if (!response.ok) {
-      const answer = await failedAnswer(response, token);
-      throw Object.assign(new Error(`${method} ${path} returned ${response.status}${answer ? `: ${answer}` : ""}`), { status: response.status });
-    }
     return { data: await response.json(), link: response.headers.get("link") ?? "" };
   }
   const refPath = (ref) => ref.split("/").map(encodeURIComponent).join("/");

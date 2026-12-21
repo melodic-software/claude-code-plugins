@@ -1,4 +1,5 @@
 import { rateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
+import { GITHUB_API_URL, paginate, requestGitHub } from "./github-request-core.mjs";
 
 const guardedFetch = (url, init) => rateLimitLatch.guard(globalThis.fetch)(url, init);
 
@@ -19,22 +20,19 @@ export function budgetedClient(env, { budget = Number.POSITIVE_INFINITY, pace = 
     if (used >= budget) throw new BudgetSpent(`call budget of ${budget} spent`);
     used += 1;
     await pace();
-    const hasBody = body !== undefined;
-    const response = await guardedFetch(`${env.GITHUB_API_URL ?? "https://api.github.com"}${path}`, {
+    const cleanPath = path.split("?")[0];
+    const response = await requestGitHub({
+      send: guardedFetch,
+      url: `${env.GITHUB_API_URL ?? GITHUB_API_URL}${path}`,
       method,
-      headers: {
-        accept: "application/vnd.github+json",
-        authorization: `Bearer ${env.GITHUB_TOKEN}`,
-        "x-github-api-version": "2022-11-28",
-        ...(hasBody && { "content-type": "application/json" }),
-      },
-      ...(hasBody && { body: JSON.stringify(body) }),
+      token: env.GITHUB_TOKEN,
+      body,
+      lowercaseHeaders: true,
+      allow404: true,
+      errorLabel: `${method} ${cleanPath}`,
+      formatErrorMessage: (res, { what }) => `${what}: HTTP ${res.status}`,
     });
-    if (response.status === 404 && method === "GET") return null;
-    if (!response.ok) {
-      throw Object.assign(new Error(`${method} ${path.split("?")[0]}: HTTP ${response.status}`), { status: response.status });
-    }
-    if (response.status === 204) return null;
+    if (response === null || response.status === 204) return null;
     return path.endsWith("/zip") ? Buffer.from(await response.arrayBuffer()) : response.json();
   };
   call.used = () => used;
@@ -42,13 +40,6 @@ export function budgetedClient(env, { budget = Number.POSITIVE_INFINITY, pace = 
   return call;
 }
 
-export async function pages(call, path, { key, max = 20 } = {}) {
-  const items = [];
-  for (let page = 1; page <= max; page += 1) {
-    const answer = await call("GET", `${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`);
-    const batch = (key ? answer?.[key] : answer) ?? [];
-    items.push(...batch);
-    if (batch.length < 100) return items;
-  }
-  throw new Error(`${path.split("?")[0]}: more than ${max} pages`);
+export function pages(call, path, { key, max = 20 } = {}) {
+  return paginate(call, path, { key, max });
 }
