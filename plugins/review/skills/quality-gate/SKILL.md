@@ -102,9 +102,13 @@ noise, not a verdict. Two modes add a gate of their own on top of this one: an e
 is an explicitly passed `--container` ref that does not resolve
 ([context/close-out.md](context/close-out.md) "Step 1").
 
-## Native steps
+## Native step: code-review (bundled skill)
 
-In `self` and `code` modes (when bundled `code-review` resolves) and `security` mode (when plugin-backed `security-review` resolves), read [context/native-steps.md](context/native-steps.md) ("Native step: code-review" / "Native step: security-review") and [reference/native-surfaces.md](reference/native-surfaces.md) before invoking. Always keep the mode's own standards-grounded reviewer, never pass mutating flags (`--fix`, `--comment`, `--post`) or `max`/`ultra`, skip under `--unattended` or phase-boundary inputs (`--worktree`, `--base`, `--report-only`), and open Step 3 with the Native step result block.
+In `self` and `code` modes, when bundled `code-review` resolves in this session, Step 2 runs it as a first pass before the mode's own standards-grounded reviewer and folds its findings into the report. Never pass mutating flags (`--fix`, `--comment`, `--post`) or `max`/`ultra`; skip under `--unattended` or phase-boundary inputs (`--worktree`, `--base`, `--report-only`), and open Step 3 with the Native step result block. Read [context/native-steps.md](context/native-steps.md) ("Native step: code-review (bundled skill)") and [reference/native-surfaces.md](reference/native-surfaces.md) before invoking.
+
+## Native step: security-review (plugin-backed built-in)
+
+In `security` mode, when plugin-backed `security-review` resolves in this session, Step 2 dispatches `security-reviewer` first, then runs `security-review` with no arguments over the session's branch and folds both into Step 3. Skip under `--unattended` or phase-boundary inputs; read [context/native-steps.md](context/native-steps.md) ("Native step: security-review (plugin-backed built-in)") and [reference/native-surfaces.md](reference/native-surfaces.md) before invoking.
 
 ## Step 1: Gather context
 
@@ -170,7 +174,9 @@ in them would reach the Bash tool unsubstituted, and the Bash tool's environment
 
 ## Boundary, native review surfaces
 
-Native surfaces (`code-review`, `security-review`, `/ultrareview`, `ReportFindings`) and `/claude-security:claude-security` (if enabled) overlap `self`, `code`, `security`, and `pr` modes; availability is never assumed. This skill stays report-only and never starts `/code-review ultra`, `/ultrareview`, or a Claude Security job. The user option for `native_suggestions` is `${user_config.native_suggestions}` (a literal unexpanded token means unset; default `on`). Read [context/native-steps.md](context/native-steps.md) ("Boundary, the bundled `code-review` skill and the plugin-backed `security-review` command" and "Boundary, `/ultrareview`, `ReportFindings` and `claude-security`") and [reference/native-surfaces.md](reference/native-surfaces.md) for full routing, `native_suggestions` layer resolution, the `pr`-mode `/ultrareview` suggestion line, and mutation gates.
+Native surfaces (`code-review`, `security-review`, `/ultrareview`, `ReportFindings`) and `/claude-security:claude-security` (if enabled) overlap `self`, `code`, `security`, and `pr` modes; availability is never assumed. This skill stays report-only and never starts `/code-review ultra`, `/ultrareview`, or a Claude Security job. The user option for `native_suggestions` is `${user_config.native_suggestions}` (a literal unexpanded token means unset; default `on`). Read [context/native-steps.md](context/native-steps.md) ("Boundary, the bundled `code-review` skill and the plugin-backed `security-review` command" and "Boundary, `/ultrareview`, `ReportFindings` and `claude-security`") and [reference/native-surfaces.md](reference/native-surfaces.md) for full routing, `native_suggestions` layer resolution, and mutation gates.
+
+**Routing (`pr` mode, when `native_suggestions` resolves `on`).** If /ultrareview is available in your session (gate basis: account and provider requirements in [reference/native-surfaces.md](reference/native-surfaces.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run `/code-review ultra` for a deeper bug review of this branch; it draws on the plan's limited ultra runs ([ultrareview: pricing and free runs](https://code.claude.com/docs/en/ultrareview#pricing-and-free-runs)). Under `--unattended`, write `Withheld suggestion (unattended): /ultrareview` instead and do not ask.
 
 ## Next
 
