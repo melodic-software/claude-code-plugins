@@ -3,6 +3,12 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.11.6] - 2026-12-21
+
+### Changed
+
+- `/review:council` selects Claude member default effort per model via `effort_default_by_model` in `adapters/claude.yaml` (`opus` -> `medium`, `sonnet` -> `high`, preserving `effort_default: high` fallback for unmapped models).
+
 ## [13.11.5] - 2026-12-21
 
 ### Changed
