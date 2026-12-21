@@ -52,6 +52,7 @@ jobs:
       && needs.verify-trigger.outputs.proceed == 'true'
     runs-on: ubuntu-slim
     timeout-minutes: 5
+    cache-mode: none
     permissions:
       contents: read
       pull-requests: read

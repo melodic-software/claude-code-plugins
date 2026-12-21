@@ -75,8 +75,8 @@ for (const [label, text, lane] of [
   if (!jobBlock.includes("BROWSER_CACHE_KEY: ${{ needs.select-tests.outputs.playwright_cache_key }}")) {
     errors.push(`${label} does not bind BROWSER_CACHE_KEY to needs.select-tests.outputs.playwright_cache_key`);
   }
-  if (!text.includes("key: ${{ env.BROWSER_CACHE_KEY }}")) {
-    errors.push(`${label} does not restore Playwright under env.BROWSER_CACHE_KEY`);
+  if (!text.includes("key: ${{ env.BROWSER_CACHE_KEY }}-${{ runner.arch }}")) {
+    errors.push(`${label} does not restore Playwright under env.BROWSER_CACHE_KEY with runner.arch`);
   }
   if (
     !text.includes("id: toolchains") ||
@@ -168,6 +168,17 @@ for (const name of actionNames) {
         errors.push(`${name}/action.yml embeds leg_flags in an actions/cache key or restore-keys`);
       }
     }
+    if (/uses: *actions\/cache\/restore@/.test(step)) {
+      const keyMatch = /\n +key: *([^\n]+)/.exec(step);
+      const restoreKeysMatch = /\n +restore-keys: *([^\n]+)/.exec(step);
+      const keyVal = keyMatch ? keyMatch[1].trim() : "";
+      if (!keyVal.includes("runner.arch")) {
+        errors.push(`${name}/action.yml restore key omits runner.arch: ${keyVal}`);
+      }
+      if (restoreKeysMatch && !restoreKeysMatch[1].includes("runner.arch")) {
+        errors.push(`${name}/action.yml restore-keys omits runner.arch: ${restoreKeysMatch[1].trim()}`);
+      }
+    }
     if (/uses: *actions\/cache\/save@/.test(step)) {
       const directMain = cond.includes("github.ref == 'refs/heads/main'");
       const viaMainStep = [...mainGatedStepIds].some((id) => cond.includes(`steps.${id}.outputs.`));
@@ -200,8 +211,8 @@ if (!pyPipKey || bashPipKey !== pyPipKey) {
 }
 
 const pyNpmKey = extractCacheKey(pyText, "~/.npm");
-if (!pyNpmKey || !/^npm-\$\{\{ *runner\.os *\}\}-\$\{\{ *hashFiles\(/.test(pyNpmKey)) {
-  errors.push(`test-python ~/.npm key is not canonical OS+hashFiles: ${pyNpmKey}`);
+if (!pyNpmKey || !/^npm-\$\{\{ *runner\.os *\}\}-\$\{\{ *runner\.arch *\}\}-\$\{\{ *hashFiles\(/.test(pyNpmKey)) {
+  errors.push(`test-python ~/.npm key is not canonical OS+arch+hashFiles: ${pyNpmKey}`);
 }
 
 if (flagsText.includes("cacheScope") || flagsText.includes("cache_scope")) {

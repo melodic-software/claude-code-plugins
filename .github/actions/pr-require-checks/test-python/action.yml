@@ -35,8 +35,8 @@ runs:
     uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
     with:
       path: ~/.npm
-      key: npm-${{ runner.os }}-${{ hashFiles('.node-version', 'package-lock.json', 'plugins/harness-ops/skills/inventory/scripts/js/package-lock.json') }}
-      restore-keys: npm-${{ runner.os }}-
+      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json', 'plugins/harness-ops/skills/inventory/scripts/js/package-lock.json') }}
+      restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
   - name: Set up Python
     uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
     with:
@@ -46,15 +46,15 @@ runs:
     uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
     with:
       path: ~/.cache/pip
-      key: pip-${{ runner.os }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'plugins/animation/requirements.txt') }}
-      restore-keys: pip-${{ runner.os }}-
+      key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'plugins/animation/requirements.txt') }}
+      restore-keys: pip-${{ runner.os }}-${{ runner.arch }}-
   - name: Restore the Playwright browser
     id: playwright_cache
     if: steps.leg_flags.outputs.needs_playwright == 'true'
     uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
     with:
       path: ~/.cache/ms-playwright
-      key: ${{ env.BROWSER_CACHE_KEY }}
+      key: ${{ env.BROWSER_CACHE_KEY }}-${{ runner.arch }}
   - name: Install locked plugin test toolchains
     id: toolchains
     env:

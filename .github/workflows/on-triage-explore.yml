@@ -44,6 +44,7 @@ jobs:
     if: ${{ !cancelled() && needs.verify-trigger.outputs.proceed == 'true' }}
     runs-on: ubuntu-slim
     timeout-minutes: 5
+    cache-mode: none
     permissions:
       actions: read
       contents: read

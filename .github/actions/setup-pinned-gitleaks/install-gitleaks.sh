@@ -2,24 +2,30 @@
 set -euo pipefail
 
 RUNNER_OS="${RUNNER_OS:-}"
+RUNNER_ARCH="${RUNNER_ARCH:-$(uname -m)}"
 BIN_DIR="${BIN_DIR:-}"
 CACHE_DIR="${CACHE_DIR:-}"
 GITHUB_PATH="${GITHUB_PATH:-}"
 
 version=8.30.1
-case "$RUNNER_OS" in
-  Linux)
+case "$RUNNER_OS/$RUNNER_ARCH" in
+  Linux/X64 | Linux/x86_64 | Linux/amd64)
     asset="gitleaks_${version}_linux_x64.tar.gz"
     name=gitleaks
     sum=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
     ;;
-  Windows)
+  Linux/ARM64 | Linux/aarch64 | Linux/arm64)
+    asset="gitleaks_${version}_linux_arm64.tar.gz"
+    name=gitleaks
+    sum=e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080
+    ;;
+  Windows/X64 | Windows/x86_64 | Windows/amd64)
     asset="gitleaks_${version}_windows_x64.zip"
     name=gitleaks.exe
     sum=d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e
     ;;
   *)
-    echo "::error::setup-pinned-gitleaks supports Linux and Windows runners, not $RUNNER_OS"
+    echo "::error::setup-pinned-gitleaks supports Linux (X64/ARM64) and Windows (X64) runners, not $RUNNER_OS/$RUNNER_ARCH"
     exit 1
     ;;
 esac

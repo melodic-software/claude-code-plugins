@@ -59,9 +59,10 @@ EOF
 chmod +x "$TMP/bin/"*
 
 mkdir -p "$TMP/home/.cache/ci-tools"
-printf 'gz\n' >"$TMP/home/.cache/ci-tools/duckdb-v1.5.5.gz"
+printf 'gz\n' >"$TMP/home/.cache/ci-tools/duckdb-v1.5.5-amd64.gz"
+printf 'gz\n' >"$TMP/home/.cache/ci-tools/duckdb-v1.5.5-arm64.gz"
 
-PATH="$TMP/bin:$PATH" HOME="$TMP/home" RUNNER_TEMP="$TMP/rt" GITHUB_WORKSPACE="$TMP/repo" \
+PATH="$TMP/bin:$PATH" HOME="$TMP/home" RUNNER_TEMP="$TMP/rt" RUNNER_ARCH=X64 GITHUB_WORKSPACE="$TMP/repo" \
   GITHUB_PATH="$TMP/ghpath" PLAYWRIGHT_CACHE_HIT=false \
   bash -c 'cd "$1" && bash "$2" "$3"' _ "$TMP/repo" "$SCRIPT" "animation inventory duckdb visualcheck browser lefthook demovideo mediarender" >/dev/null
 rc=$?
@@ -73,9 +74,21 @@ if [[ "$rc" -eq 0 ]] &&
   grep -qF 'install-lefthook' "$TMP/calls.log" &&
   grep -qF 'install-visualcheck install --deps-dir .work' "$TMP/calls.log" &&
   grep -qF "$TMP/rt/duckdb" "$TMP/ghpath"; then
-  ok "installs every requested toolchain and updates GITHUB_PATH"
+  ok "installs every requested toolchain and updates GITHUB_PATH (X64)"
 else
-  bad "installs every requested toolchain and updates GITHUB_PATH" "rc=$rc log=$(tr '\n' '|' <"$TMP/calls.log")"
+  bad "installs every requested toolchain and updates GITHUB_PATH (X64)" "rc=$rc log=$(tr '\n' '|' <"$TMP/calls.log")"
+fi
+
+: >"$TMP/calls.log"
+: >"$TMP/ghpath"
+PATH="$TMP/bin:$PATH" HOME="$TMP/home" RUNNER_TEMP="$TMP/rt" RUNNER_ARCH=ARM64 GITHUB_WORKSPACE="$TMP/repo" \
+  GITHUB_PATH="$TMP/ghpath" PLAYWRIGHT_CACHE_HIT=true \
+  bash -c 'cd "$1" && bash "$2" "$3"' _ "$TMP/repo" "$SCRIPT" "duckdb" >/dev/null
+rc=$?
+if [[ "$rc" -eq 0 ]] && grep -qF "$TMP/rt/duckdb" "$TMP/ghpath"; then
+  ok "installs ARM64 cached DuckDB and updates GITHUB_PATH"
+else
+  bad "installs ARM64 cached DuckDB and updates GITHUB_PATH" "rc=$rc log=$(tr '\n' '|' <"$TMP/calls.log")"
 fi
 
 : >"$TMP/calls.log"

@@ -61,11 +61,25 @@ fi
 
 if [[ "$leg_needs" == *duckdb* ]]; then
   DUCKDB_VERSION="${DUCKDB_VERSION:-v1.5.5}"
-  DUCKDB_SHA256="${DUCKDB_SHA256:-c61f21485e6e41d3a0c28ce9904ea18346309cf427b4cf9479bc3564348dc885}"
+  case "${RUNNER_ARCH:-$(uname -m)}" in
+    X64 | x86_64 | amd64)
+      duckdb_arch=amd64
+      duckdb_default_sha256=c61f21485e6e41d3a0c28ce9904ea18346309cf427b4cf9479bc3564348dc885
+      ;;
+    ARM64 | aarch64 | arm64)
+      duckdb_arch=arm64
+      duckdb_default_sha256=50c719e603a4e599d435e5321542458edc1cfc5f7eed65979fe9bc5ae4e3ba23
+      ;;
+    *)
+      echo "::error::unsupported DuckDB runner architecture: ${RUNNER_ARCH:-$(uname -m)}"
+      exit 1
+      ;;
+  esac
+  DUCKDB_SHA256="${DUCKDB_SHA256:-$duckdb_default_sha256}"
   mkdir -p "${RUNNER_TEMP:-/tmp}/duckdb" "$HOME/.cache/ci-tools"
-  cached="$HOME/.cache/ci-tools/duckdb-$DUCKDB_VERSION.gz"
+  cached="$HOME/.cache/ci-tools/duckdb-$DUCKDB_VERSION-$duckdb_arch.gz"
   [[ -f "$cached" ]] || curl -fSL --no-progress-meter --retry 7 --retry-all-errors -o "$cached" \
-    "https://github.com/duckdb/duckdb/releases/download/$DUCKDB_VERSION/duckdb_cli-linux-amd64.gz"
+    "https://github.com/duckdb/duckdb/releases/download/$DUCKDB_VERSION/duckdb_cli-linux-$duckdb_arch.gz"
   cp "$cached" "${RUNNER_TEMP:-/tmp}/duckdb/duckdb.gz"
   echo "$DUCKDB_SHA256  ${RUNNER_TEMP:-/tmp}/duckdb/duckdb.gz" | sha256sum -c -
   gunzip -f "${RUNNER_TEMP:-/tmp}/duckdb/duckdb.gz"

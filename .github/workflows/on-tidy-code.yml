@@ -31,13 +31,10 @@ jobs:
       vars.AUTOMATION_LANES_ENABLED == 'true' &&
       vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
     cache-mode: none
-    permissions:
-      actions: read
-      contents: read
-      issues: read
+    permissions: { actions: read, contents: read, issues: read }
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
-      runner: ubuntu-24.04
+      runner: ubuntu-slim
 
   tidy-code:
     name: Tidy Code
@@ -49,13 +46,11 @@ jobs:
       (github.event_name == 'schedule' ||
       needs.verify-trigger.outputs.proceed == 'true')
     cache-mode: none
-    permissions:
-      contents: read
-      id-token: write
+    permissions: { contents: read, id-token: write }
     uses: melodic-software/ci-workflows/.github/workflows/tidy-code.yml@main
     with:
       agent-runner: ubuntu-24.04
-      control-runner: ubuntu-24.04
+      control-runner: ubuntu-slim
       options-json: ${{ format('{{"scope":{0},"targets":{1},"role":"automations","config-path":"automation.json","broker-url":{2},"broker-audience":{3},"traceparent":{4}}}', toJSON(inputs.scope || ''), toJSON(inputs.targets || ''), toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}

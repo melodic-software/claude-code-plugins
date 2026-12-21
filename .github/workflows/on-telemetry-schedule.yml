@@ -26,13 +26,10 @@ jobs:
       vars.AUTOMATION_LANES_ENABLED == 'true' &&
       vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
     cache-mode: none
-    permissions:
-      actions: read
-      contents: read
-      issues: read
+    permissions: { actions: read, contents: read, issues: read }
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
-      runner: ubuntu-24.04
+      runner: ubuntu-slim
 
   analyze-telemetry:
     name: Analyze Telemetry
@@ -44,14 +41,10 @@ jobs:
       (github.event_name == 'schedule' ||
       needs.verify-trigger.outputs.proceed == 'true')
     cache-mode: none
-    permissions:
-      actions: read
-      contents: read
-      id-token: write
-      issues: write
+    permissions: { actions: read, contents: read, id-token: write, issues: write }
     uses: melodic-software/ci-workflows/.github/workflows/analyze-telemetry.yml@main
     with:
-      runner: ubuntu-24.04
+      runner: ubuntu-slim
       lookback-days: ${{ inputs['lookback-days'] || '7' }}
       config-path: automation.json
       broker-url: ${{ vars.LANES_BROKER_URL }}

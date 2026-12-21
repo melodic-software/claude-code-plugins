@@ -33,8 +33,8 @@ runs:
     uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
     with:
       path: ~/.npm
-      key: npm-${{ runner.os }}-${{ hashFiles('.node-version', 'package-lock.json', 'scripts/ci-deps/package-lock.json') }}
-      restore-keys: npm-${{ runner.os }}-
+      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json', 'scripts/ci-deps/package-lock.json') }}
+      restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
   - name: Restore the pip and pyright cache
     id: pip_cache
     uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -42,8 +42,8 @@ runs:
       path: |
         ~/.cache/pip
         ~/.cache/pyright-python
-      key: pip-pyright-${{ runner.os }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'scripts/lint-ratchet.py') }}
-      restore-keys: pip-${{ runner.os }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt') }}
+      key: pip-pyright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'scripts/lint-ratchet.py') }}
+      restore-keys: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt') }}
   - name: Install pinned Python tools and Pyright
     shell: bash
     run: bash .github/scripts/pr-require-checks/install-ci-requirements.sh --with-pyright

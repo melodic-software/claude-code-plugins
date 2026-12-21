@@ -225,8 +225,13 @@ trace_one() {
     *.test.mjs | *.test.ts) runner=(node --test "$suite") ;;
     *) runner=(bash "$suite") ;;
   esac
+  local trace_syscalls="open,openat"
+  case "$(uname -m)" in
+    aarch64 | arm64) trace_syscalls="openat" ;;
+    *) ;;
+  esac
   start="$(date +%s)"
-  timeout -k 10 600 strace -f -y -z -qq --seccomp-bpf -e trace=open,openat -e signal=none \
+  timeout -k 10 600 strace -f -y -z -qq --seccomp-bpf -e "trace=$trace_syscalls" -e signal=none \
     -o "$out/strace.$key" "${runner[@]}" >"$out/logs/$key.log" 2>&1 || rc=$?
   reads "$out/strace.$key" "$ROOT" | grep -vxF -e "$suite" -e package.json -e .node-version -e .github/npm-fetch.npmrc |
     grep -vE '(^|/)\.git(ignore|attributes)$' |

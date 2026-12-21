@@ -2,9 +2,10 @@ name: Setup Pinned Shfmt
 description: >
   Put the pinned shfmt release on PATH, checked against its SHA-256. The
   release publishes no checksums asset, so each value is GitHub's SHA-256
-  digest of that exact binary. Linux and Windows amd64 runners only. With
-  cache-dir set, the download is reused from there when present (a calling
-  job restores that directory with actions/cache, keyed on the version).
+  digest of that exact binary. Supports Linux (amd64/arm64) and Windows (amd64)
+  runners. With cache-dir set, the download is reused from there when present
+  (a calling job restores that directory with actions/cache, keyed on OS, arch,
+  and version).
 
 inputs:
   bin-dir:
@@ -13,7 +14,7 @@ inputs:
   cache-dir:
     description: >
       Optional download cache directory; the binary is kept there as
-      shfmt-<version> and fetched only when that file is missing.
+      shfmt_<version>_<os>_<arch> and fetched only when that file is missing.
     default: ""
 
 runs:

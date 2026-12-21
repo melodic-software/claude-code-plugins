@@ -32,13 +32,14 @@ jobs:
   verify-trigger:
     name: Verify Trigger
     if: vars.CLAUDE_EVALS_DISABLED == 'false' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.run_attempt == '1'
+    cache-mode: none
     permissions:
       actions: read
       contents: read
       issues: read
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
-      runner: ubuntu-24.04
+      runner: ubuntu-slim
       options-json: '{"switch-name":"CLAUDE_EVALS_DISABLED","switch-expected-value":"false"}'
 
   check-inputs:

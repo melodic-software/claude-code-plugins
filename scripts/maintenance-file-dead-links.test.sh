@@ -76,10 +76,10 @@ else
   fail "the caller does not guard workflow_run head_branch and head_repository"
 fi
 
-if grep -q 'runner: ubuntu-24\.04$' "$WORKFLOW"; then
+if grep -q 'runner: ubuntu-slim$' "$WORKFLOW"; then
   ok "the caller passes an explicit scalar runner"
 else
-  fail "the caller does not pass runner: ubuntu-24.04"
+  fail "the caller does not pass runner: ubuntu-slim"
 fi
 
 if grep -q 'demotion-doc-url: .*/docs/contracts/link-dispositions/README\.md#the-demotion-path-when-a-pointer-later-dies$' "$WORKFLOW" && [[ -f "$ROOT/docs/contracts/link-dispositions/README.md" ]]; then

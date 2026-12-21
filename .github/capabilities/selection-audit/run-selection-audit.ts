@@ -7,8 +7,16 @@ import { pathToFileURL } from "node:url";
 import { runScript } from "../../scripts/lib/step-runtime.mjs";
 
 const DUCKDB_VERSION = "v1.5.5";
-const DUCKDB_SHA256 =
-  "c61f21485e6e41d3a0c28ce9904ea18346309cf427b4cf9479bc3564348dc885";
+const DUCKDB_ASSETS: Record<string, { asset: string; sha256: string }> = {
+  x64: {
+    asset: "duckdb_cli-linux-amd64.gz",
+    sha256: "c61f21485e6e41d3a0c28ce9904ea18346309cf427b4cf9479bc3564348dc885",
+  },
+  arm64: {
+    asset: "duckdb_cli-linux-arm64.gz",
+    sha256: "50c719e603a4e599d435e5321542458edc1cfc5f7eed65979fe9bc5ae4e3ba23",
+  },
+};
 
 function run(cmd: string, args: readonly string[]): void {
   execFileSync(cmd, [...args], { stdio: "inherit" });
@@ -42,6 +50,11 @@ export function installToolchains(): void {
 }
 
 export function installDuckdb(runnerTemp: string): string {
+  const archKey = (process.env.RUNNER_ARCH || process.arch).toLowerCase();
+  const entry = DUCKDB_ASSETS[archKey === "aarch64" ? "arm64" : archKey];
+  if (!entry) {
+    throw new Error(`Unsupported DuckDB runner architecture '${archKey}'`);
+  }
   const duckdbDir = path.join(runnerTemp, "duckdb");
   fs.mkdirSync(duckdbDir, { recursive: true });
   const archive = path.join(duckdbDir, "duckdb.gz");
@@ -53,10 +66,10 @@ export function installDuckdb(runnerTemp: string): string {
     "--retry-all-errors",
     "-o",
     archive,
-    `https://github.com/duckdb/duckdb/releases/download/${DUCKDB_VERSION}/duckdb_cli-linux-amd64.gz`,
+    `https://github.com/duckdb/duckdb/releases/download/${DUCKDB_VERSION}/${entry.asset}`,
   ]);
   execFileSync("sha256sum", ["-c", "-"], {
-    input: `${DUCKDB_SHA256}  ${archive}\n`,
+    input: `${entry.sha256}  ${archive}\n`,
     stdio: ["pipe", "inherit", "inherit"],
   });
   run("gunzip", [archive]);
