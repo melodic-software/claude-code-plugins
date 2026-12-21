@@ -5,6 +5,7 @@
 # test-scope: plugins/guardrails/hooks/secret-pattern-detection.sh plugins/guardrails/hooks/hardcoded-path-check.sh plugins/guardrails/hooks/block-windows-drive-tmp.sh
 # test-scope: plugins/guardrails/hooks/block-main-checkout-edit.sh plugins/guardrails/hooks/settings-write-ask.mjs plugins/guardrails/lib/secret-detection/secret-patterns.sh
 # test-scope: plugins/guardrails/hooks/fixtures/write-row-parity.cases.jsonl plugins/guardrails/hooks/fixtures/write-row-parity.expected.linux.jsonl plugins/guardrails/hooks/fixtures/write-row-parity.expected.win32.jsonl
+# test-scope: plugins/guardrails/hooks/block-lefthook-content-skip.sh plugins/guardrails/hooks/lefthook-content-skip.sh plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh plugins/guardrails/lib/path-detection/machine-path-patterns.sh
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

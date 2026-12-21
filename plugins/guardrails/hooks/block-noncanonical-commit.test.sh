@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/block-no-verify-install.sh plugins/guardrails/hooks/block-no-verify.sh plugins/guardrails/hooks/dangerous-git-local-source.sh plugins/guardrails/hooks/lefthook-content-skip.sh plugins/guardrails/hooks/refuse.sh
 
 set -uo pipefail
 
