@@ -3,6 +3,20 @@
 All notable changes to the `performance` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.18.1] - 2026-12-20
+
+### Changed
+
+- Reword agent descriptions from dispatch-exclusivity claims to intent wording (`Written for ...`).
+
+- Synced shared `lib/` helpers (`prerequisites.mjs`, `html-escape.mjs`, `view-builder.mjs`, `git-hooks/install.mjs`) with Windows `.bat`/`.cmd` invocation hardening, atomic skip-notice marker writes, linear HTML markup validation, and escaped git-hook job regexes.
+
+- Sync shared library modules and satisfy Ruff `PERF` rules.
+
+### Fixed
+
+- Align shared plugin-cache install-path parsing, convention-home scanner exports, Python CLAUDE_CONFIG_DIR tilde expansion, and yaml_subset parity across vendored lib copies.
+
 ## [0.18.0] - 2026-12-20
 
 ### Added

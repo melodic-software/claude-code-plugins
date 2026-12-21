@@ -109,7 +109,7 @@ def run(
     cwd: Path | None = None,
     script: Path = SCRIPT,
 ) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603 -- test fixture runs trusted save_point script
         [sys.executable, str(script), *args],
         capture_output=True,
         env=env if env is not None else _base_env(),
@@ -127,7 +127,7 @@ def err(result: subprocess.CompletedProcess[bytes]) -> str:
 
 
 def real_posix(path: Path) -> str:
-    return Path(os.path.realpath(path)).as_posix()
+    return path.resolve().as_posix()
 
 
 def materialize(tmp_path: Path, case: str) -> Path:
@@ -591,7 +591,7 @@ def _blank_section(path: Path, title: str) -> None:
         len(lines),
     )
     path.write_text(
-        "\n".join(lines[: start + 1] + ["", ""] + lines[end:]),
+        "\n".join([*lines[: start + 1], "", "", *lines[end:]]),
         encoding="utf-8",
         newline="\n",
     )
@@ -862,18 +862,20 @@ def make_repo(
 ) -> Path:
     repo = tmp_path / "repo"
     repo.mkdir(parents=True)
-    subprocess.run(
-        ["git", "-c", "init.defaultBranch=main", "init", "-q", str(repo)], check=True
+    git_bin = shutil.which("git")
+    assert git_bin is not None
+    subprocess.run(  # noqa: S603 -- test fixture initializes temp git repo
+        [git_bin, "-c", "init.defaultBranch=main", "init", "-q", str(repo)], check=True
     )
-    subprocess.run(
-        ["git", "-C", str(repo), "config", "commit.gpgsign", "false"], check=True
+    subprocess.run(  # noqa: S603 -- test fixture configures temp git repo
+        [git_bin, "-C", str(repo), "config", "commit.gpgsign", "false"], check=True
     )
-    subprocess.run(
-        ["git", "-C", str(repo), "config", "core.autocrlf", "false"], check=True
+    subprocess.run(  # noqa: S603 -- test fixture configures temp git repo
+        [git_bin, "-C", str(repo), "config", "core.autocrlf", "false"], check=True
     )
     if remote:
-        subprocess.run(
-            ["git", "-C", str(repo), "remote", "add", "origin", remote], check=True
+        subprocess.run(  # noqa: S603 -- test fixture adds origin remote
+            [git_bin, "-C", str(repo), "remote", "add", "origin", remote], check=True
         )
     (repo / ".work").mkdir()
     (repo / ".work" / ".gitignore").write_text("*\n", encoding="utf-8")
@@ -1073,7 +1075,14 @@ def test_new_without_settings_file_prints_a_bare_resume_line(tmp_path):
     assert "--settings" not in text
 
 
-@pytest.mark.parametrize("bad", ['/tmp/a"b.json', "/tmp/a`b.json", "/tmp/a\nb.json"])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        '/tmp/a"b.json',  # noqa: S108 -- synthetic invalid path for escaping test
+        "/tmp/a`b.json",  # noqa: S108 -- synthetic invalid path for escaping test
+        "/tmp/a\nb.json",  # noqa: S108 -- synthetic invalid path for escaping test
+    ],
+)
 def test_new_refuses_a_settings_file_that_breaks_the_line(tmp_path, bad):
     repo = make_repo(tmp_path)
     result = run(*new_args(repo, tmp_path, "--no-previous", "--settings-file", bad))
@@ -1548,8 +1557,10 @@ def _outside_git(tmp_path: Path) -> Path:
     shutil.copytree(FIXTURES / "projects", tmp_path / "projects", dirs_exist_ok=True)
     cwd = tmp_path / "home-dir"
     cwd.mkdir()
-    probe = subprocess.run(
-        ["git", "-C", str(cwd), "rev-parse", "--show-toplevel"],
+    git_bin = shutil.which("git")
+    assert git_bin is not None
+    probe = subprocess.run(  # noqa: S603 -- test fixture probes git toplevel
+        [git_bin, "-C", str(cwd), "rev-parse", "--show-toplevel"],
         capture_output=True,
         check=False,
     )
@@ -2105,7 +2116,7 @@ def test_fill_multi_line_value_into_crlf_stays_all_crlf(tmp_path):
         "fill", str(target), "--slots", slots_file(tmp_path, payload)
     ).check_returncode()
     data = target.read_bytes()
-    assert "Next:\r\nFirst headline\r\nSecond headline\r\n─".encode("utf-8") in data
+    assert "Next:\r\nFirst headline\r\nSecond headline\r\n─".encode() in data
     assert b"\n" not in data.replace(b"\r\n", b"")
 
 
@@ -2117,7 +2128,7 @@ def test_fill_normalizes_a_crlf_value_to_one_break_per_line(tmp_path):
     payload["next"] = "a\r\nb"
     run("fill", str(lf), "--slots", slots_file(lf_root, payload)).check_returncode()
     lf_data = lf.read_bytes()
-    assert "\nNext:\na\nb\n─".encode("utf-8") in lf_data
+    assert "\nNext:\na\nb\n─".encode() in lf_data
     assert b"\r" not in lf_data
 
     crlf_root = tmp_path / "crlf"
@@ -2128,7 +2139,7 @@ def test_fill_normalizes_a_crlf_value_to_one_break_per_line(tmp_path):
     payload["next"] = "a\r\nb"
     run("fill", str(crlf), "--slots", slots_file(crlf_root, payload)).check_returncode()
     crlf_data = crlf.read_bytes()
-    assert "\r\nNext:\r\na\r\nb\r\n─".encode("utf-8") in crlf_data
+    assert "\r\nNext:\r\na\r\nb\r\n─".encode() in crlf_data
     assert b"\n" not in crlf_data.replace(b"\r\n", b"")
 
 
@@ -2521,7 +2532,7 @@ def test_fill_closing_value_into_crlf_keeps_crlf(tmp_path):
         "fill", str(target), "--slots", slots_file(tmp_path, payload)
     ).check_returncode()
     data = target.read_bytes()
-    assert f"\r\n{NEXT_CLOSED}\r\n─".encode("utf-8") in data
+    assert f"\r\n{NEXT_CLOSED}\r\n─".encode() in data
     assert b"\r\r" not in data
     assert b"\n" not in data.replace(b"\r\n", b"")
     validated = run("validate", str(target), "--strict-transcript")
@@ -3025,7 +3036,7 @@ def test_shape3_crlf_predecessor_goal_compares_by_line_content(tmp_path):
 
 def test_shape3_a_dropped_rule_fails_until_listed_as_retired_with_a_reason(tmp_path):
     repo = make_repo(tmp_path)
-    hop1, hop2 = s3_chain(repo, tmp_path, [SID_A, SID_B])
+    _hop1, hop2 = s3_chain(repo, tmp_path, [SID_A, SID_B])
     archived = hop_file(repo / ".work" / "handoffs", HOP1, 2, SID_B)
     edit(hop2, "- [R2] Never push to main.\n", "")
     dropped = strict(hop2)
@@ -3047,7 +3058,7 @@ def test_shape3_a_dropped_rule_fails_until_listed_as_retired_with_a_reason(tmp_p
 
 def test_shape3_a_retired_listing_elsewhere_in_the_hop_file_does_not_count(tmp_path):
     repo = make_repo(tmp_path)
-    hop1, hop2 = s3_chain(repo, tmp_path, [SID_A, SID_B])
+    _hop1, hop2 = s3_chain(repo, tmp_path, [SID_A, SID_B])
     archived = hop_file(repo / ".work" / "handoffs", HOP1, 2, SID_B)
     edit(hop2, "- [R2] Never push to main.\n", "")
     with archived.open("a", encoding="utf-8", newline="\n") as fh:
@@ -3076,7 +3087,7 @@ def test_shape3_rule_without_an_id_fails(tmp_path):
 
 def test_shape3_changed_rule_needs_its_prior_text_in_the_hop_file(tmp_path):
     repo = make_repo(tmp_path)
-    hop1, hop2 = s3_chain(repo, tmp_path, [SID_A, SID_B])
+    _hop1, hop2 = s3_chain(repo, tmp_path, [SID_A, SID_B])
     rule = "- [R1] The thing must stay green.\n"
     edit(hop2, rule, "- [R1] The thing must stay green and fast.\n")
     rewritten = strict(hop2)
@@ -3090,7 +3101,7 @@ def test_shape3_changed_rule_needs_its_prior_text_in_the_hop_file(tmp_path):
 def test_shape3_missing_hop_file_on_the_chain_path_fails(tmp_path):
     repo = make_repo(tmp_path)
     handoffs = repo / ".work" / "handoffs"
-    hop1, hop2, hop3 = s3_chain(repo, tmp_path, [SID_A, SID_B, SID_C])
+    _hop1, _hop2, hop3 = s3_chain(repo, tmp_path, [SID_A, SID_B, SID_C])
     assert strict(hop3).returncode == 0, out(strict(hop3))
     own = hop_file(handoffs, HOP1, 3, SID_C)
     kept = own.read_bytes()

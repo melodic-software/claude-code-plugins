@@ -42,6 +42,7 @@ import json
 import os
 import sys
 import xml.etree.ElementTree as ElementTree
+from pathlib import Path
 
 from parser_paths import norm as _norm
 from parser_paths import require_python, to_int
@@ -96,7 +97,7 @@ def _probe(path: str, prefix: str, reported: set[str]) -> bool:
     total. stdout carries the parsed document and is never written here.
     """
     try:
-        os.stat(path)
+        Path(path).stat()
     except (FileNotFoundError, NotADirectoryError):
         return False
     except (OSError, ValueError) as exc:
@@ -143,7 +144,7 @@ def _resolve(key: str, prefixes: list[str], scan_root: str, reported: set[str]) 
         return key
     if len(prefixes) > 1:
         for prefix in prefixes:
-            if _probe(os.path.join(scan_root, prefix, key), prefix, reported):
+            if _probe(str(Path(scan_root) / prefix / key), prefix, reported):
                 return prefix + "/" + key
     return prefixes[0] + "/" + key
 

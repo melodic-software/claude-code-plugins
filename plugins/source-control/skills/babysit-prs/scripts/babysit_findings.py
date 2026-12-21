@@ -38,6 +38,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 from typing import Any
 
 from babysit_classify import (
@@ -74,7 +75,7 @@ def _comment(
 
 
 def load_comments_json(path: str) -> list[dict[str, Any]]:
-    with open(path, encoding="utf-8") as handle:
+    with Path(path).open(encoding="utf-8") as handle:
         data = json.load(handle)
     if not is_json_array(data):
         raise ValueError("comments JSON must be an array")

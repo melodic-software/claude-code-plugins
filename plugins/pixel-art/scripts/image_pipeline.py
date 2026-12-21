@@ -46,6 +46,6 @@ def frame_from_rgba(rows, palette, target_w, target_h, dither=False):
 
 def palette_violations(rows, palette):
     """Pixels that are neither a palette color nor fully transparent."""
-    allowed = {palette_mod.hex_rgb(color) + (255,) for color in palette.values()}
+    allowed = {(*palette_mod.hex_rgb(color), 255) for color in palette.values()}
     allowed.add((0, 0, 0, 0))
     return sum(pixel not in allowed for row in rows for pixel in row)

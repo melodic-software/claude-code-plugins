@@ -550,7 +550,7 @@ def keys_for(
 def _write(path: Path, data: Any) -> None:
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     tmp.write_text(json.dumps(data), encoding="utf-8")
-    os.replace(tmp, path)
+    tmp.replace(path)
 
 
 def _load(path: Path | None) -> Any:

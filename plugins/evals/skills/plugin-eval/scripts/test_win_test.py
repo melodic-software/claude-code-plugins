@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 SCRIPT = Path(__file__).resolve().parent / "win-test.py"
 NAMES = ("c1", "c2", "c3", "c4", "x@y")
@@ -58,7 +59,13 @@ class WinTest(unittest.TestCase):
         )
         return str(path)
 
-    def run_test(self, a2, b=None, a=A, extra=(), names=NAMES, a_cost=1.0):
+    def run_test(self, a2, b=None, **opts: Any):
+        a = opts.pop("a", A)
+        extra = opts.pop("extra", ())
+        names = opts.pop("names", NAMES)
+        a_cost = opts.pop("a_cost", 1.0)
+        if opts:
+            raise TypeError(f"unexpected options: {sorted(opts)}")
         args = ["--a", self.write("a.json", result(a, names, a_cost))]
         args += ["--a2", self.write("a2.json", result(a2, names))]
         if b is not None:

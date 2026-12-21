@@ -27,6 +27,13 @@ const QUOTE = () => schema.$defs.anchor.properties.textQuote;
 
 const C = window.uiFeedbackControls;
 let controls = [], values = {}, builtins = [], steps = [], content = null;
+function controlsStatusText(m, found, refused) {
+  if (found.length) return `The mockup's controls manifest is outside the controls contract (${found[0]}), so only its built-in controls are here.`;
+  if (refused) return `The mockup's controls manifest is refused (${refused}), so only its built-in controls are here.`;
+  if (m.controls === false) return "The mockup's controls manifest is not JSON, so only its built-in controls are here.";
+  if (m.controls == null) return "The mockup has no controls manifest.";
+  return `${controls.length} control(s) from the mockup's manifest.`;
+}
 function takeControls(m) {
   const P = schema.properties;
   const found = m.controls == null || m.controls === false ? [] : problems(m.controls, cschema, cschema, "manifest");
@@ -41,10 +48,7 @@ function takeControls(m) {
     content = m.content;
     builtins.push({ id: "@content", label: "Worst content", group: "content", type: "toggle", options: P.content.enum, default: m.content, content: true });
   }
-  $("controls-status").textContent = found.length ? `The mockup's controls manifest is outside the controls contract (${found[0]}), so only its built-in controls are here.`
-    : refused ? `The mockup's controls manifest is refused (${refused}), so only its built-in controls are here.`
-    : m.controls === false ? "The mockup's controls manifest is not JSON, so only its built-in controls are here."
-    : m.controls == null ? "The mockup has no controls manifest." : `${controls.length} control(s) from the mockup's manifest.`;
+  $("controls-status").textContent = controlsStatusText(m, found, refused);
   for (const b of [$("copy-config"), $("reset-controls"), $("copy-values")]) b.disabled = !controls.length;
   $("copy-chosen").disabled = m.copyOut !== true;
   renderControls();
@@ -182,12 +186,8 @@ function anchorFrom(a) {
   if (!("testid" in out)) delete out.testidIndex;
   return fits(out, schema.$defs.anchor) ? out : null;
 }
-/** The note a message becomes: only the fields note.schema.json admits, never the helper's label. */
-function noteFrom(m, kind) {
-  const anchor = anchorFrom(m.anchor);
-  if (!anchor) return null;
-  const P = schema.properties, s = m.snapshot && typeof m.snapshot === "object" ? m.snapshot : {};
-  const note = { kind, anchor };
+function applySnapshotFields(note, m, P) {
+  const s = m.snapshot && typeof m.snapshot === "object" ? m.snapshot : {};
   for (const k of ["variant", "state"]) if (fits({ key: s[k] }, P[k])) note[k] = { key: s[k] };
   if (fits(s.content, P.content)) note.content = s.content;
   if (fits(m.rect, P.rect)) note.rect = { x: m.rect.x, y: m.rect.y, w: m.rect.w, h: m.rect.h };
@@ -195,21 +195,38 @@ function noteFrom(m, kind) {
   if (fits(s.viewport, P.viewport)) note.viewport = { ...s.viewport };
   const kept = Object.fromEntries(controls.filter((c) => typeof s.controls?.[c.id] === "string").map((c) => [c.id, s.controls[c.id]]));
   if (Object.keys(kept).length && fits(kept, P.controls)) note.controls = kept;
-  if (kind === "text") {
-    if (!fits(m.quote, QUOTE())) return null;
-    anchor.textQuote = { exact: m.quote.exact };
-    for (const k of ["prefix", "suffix"]) if (m.quote[k] !== undefined) anchor.textQuote[k] = m.quote[k];
-  }
+}
+function applyTextKind(note, m) {
+  if (!fits(m.quote, QUOTE())) return false;
+  note.anchor.textQuote = { exact: m.quote.exact };
+  for (const k of ["prefix", "suffix"]) if (m.quote[k] !== undefined) note.anchor.textQuote[k] = m.quote[k];
+  return true;
+}
+function applyMoveKind(note, m, P) {
+  const to = m.to && typeof m.to === "object" ? m.to : {};
+  if (!fits(to.point, P.to.properties.point)) return false;
+  note.to = { point: { x: to.point.x, y: to.point.y } };
+  const end = anchorFrom(to.anchor);
+  if (end) note.to.anchor = end;
+  return true;
+}
+function applyKindFields(note, m, kind, P) {
+  if (kind === "text") return applyTextKind(note, m);
   if (kind === "region") {
     note.elements = (Array.isArray(m.elements) ? m.elements : []).map(anchorFrom).filter(Boolean).slice(0, schema.$defs.elements.maxItems);
+    return true;
   }
-  if (kind === "move") {
-    const to = m.to && typeof m.to === "object" ? m.to : {};
-    if (!fits(to.point, P.to.properties.point)) return null;
-    note.to = { point: { x: to.point.x, y: to.point.y } };
-    const end = anchorFrom(to.anchor);
-    if (end) note.to.anchor = end;
-  }
+  if (kind === "move") return applyMoveKind(note, m, P);
+  return true;
+}
+/** The note a message becomes: only the fields note.schema.json admits, never the helper's label. */
+function noteFrom(m, kind) {
+  const anchor = anchorFrom(m.anchor);
+  if (!anchor) return null;
+  const P = schema.properties;
+  const note = { kind, anchor };
+  applySnapshotFields(note, m, P);
+  if (!applyKindFields(note, m, kind, P)) return null;
   return problems({ ...note, text: "x" }, schema).length ? null : note;
 }
 
@@ -615,6 +632,89 @@ addEventListener("pointerup", () => setTimeout(release));
 addEventListener("pointercancel", release);
 addEventListener("contextmenu", release);
 addEventListener("blur", release);
+const statusOf = (st) => (st.withdrawn ? "Withdrawn" : st.handled ? "Handled" : st.delivered ? "Claude has it" : "Sent") + (st.reply ? ", with a reply" : "");
+const makeButton = (label, key, run, cls = "line") => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = `btn ${cls}`;
+  b.textContent = label;
+  b.dataset.key = key;
+  b.addEventListener("click", run);
+  return b;
+};
+const makeEl = (tag, className, textContent) => Object.assign(document.createElement(tag), { className, textContent });
+const reshapeActions = (m) => (m?.note.kind === "region" ? [makeButton("Move or resize", `reshape-${m.id}`, () => reshape(m))] : []);
+function attachRowInteractions(li, entry) {
+  li.tabIndex = 0;
+  li.dataset.key = `row-${entry.id}`;
+  if (chosen === entry) li.setAttribute("aria-current", "true");
+  const peek = (on) => () => toFrame({ type: "show", target: on ? noteTarget(entry) : null });
+  li.addEventListener("mouseenter", peek(true));
+  li.addEventListener("mouseleave", peek(false));
+  li.addEventListener("focus", peek(true));
+  li.addEventListener("blur", peek(false));
+  li.addEventListener("click", (e) => { if (!e.target.closest("button")) choose(entry); });
+  li.addEventListener("keydown", (e) => {
+    if (e.target === li && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); choose(entry); }
+  });
+}
+function buildNoteItem({ num, name, words, status, on, reply, actions = [], entry = null }) {
+  const li = makeEl("li", `note${entry?.draft ? " draft" : ""}`, "");
+  if (entry) attachRowInteractions(li, entry);
+  const head = makeEl("div", "head", "");
+  if (num !== null) head.append(makeEl("span", "num", String(num)));
+  head.append(makeEl("span", "name", name));
+  const st = makeEl("div", "st", "");
+  st.append(makeEl("span", `state ${status[1]}`, status[0]));
+  if (on) st.append(makeEl("span", "view", on));
+  li.append(head, makeEl("p", "text", words), st);
+  if (reply) li.append(makeEl("p", "reply", reply));
+  if (actions.length) {
+    const row = makeEl("div", "acts", "");
+    row.append(...actions);
+    li.append(row);
+  }
+  return li;
+}
+function announceStatusChanges(ours, byseq) {
+  const changed = [];
+  for (const seq of ours.keys()) {
+    const st = byseq.get(seq);
+    if (!st) continue;
+    const now = statusOf({ ...st, withdrawn: gone(ours.get(seq)) });
+    if (shown.has(seq) && shown.get(seq) !== now) changed.push(`Note ${seq}: ${now}`);
+    shown.set(seq, now);
+  }
+  if (changed.length) $("changes").textContent = `${changed.join("; ")}.`;
+}
+function buildSentRow(seq, ours, byseq) {
+  const m = ours.get(seq);
+  const st = { ...byseq.get(seq), ...(gone(m) && { withdrawn: true }) };
+  const status = [statusOf(st), st.withdrawn ? "s-withdrawn" : st.handled ? "s-handled" : ""];
+  const actions = !m || st.withdrawn ? [] : [
+    makeButton("Edit", `edit-${m.id}`, () => openComposer(m.note, control(`edit-${m.id}`), m)),
+    makeButton("Withdraw", `withdraw-${m.id}`, () => withdraw(m)),
+    ...reshapeActions(m),
+  ];
+  const li = buildNoteItem({ num: seq, name: m ? readerName(m.note, m.parts) : "Sent earlier", words: m ? m.note.text : "", status, on: m ? viewWords(m.note) : "", reply: st.reply, actions, entry: m });
+  li.classList.toggle("withdrawn", Boolean(st.withdrawn));
+  return li;
+}
+function buildUnsentRow(m) {
+  if (m.draft) {
+    return buildNoteItem({
+      num: numberOf(m), name: readerName(m.note, m.parts), words: m.note.text, status: ["Draft, not sent", "s-draft"], on: viewWords(m.note), reply: null,
+      actions: [
+        makeButton("Edit", `edit-${m.id}`, () => openComposer(m.note, control(`edit-${m.id}`), m)),
+        makeButton("Delete", `delete-${m.id}`, () => remove(m)),
+        makeButton("Send", `send-${m.id}`, () => sendDrafts([m]), "primary"),
+        ...reshapeActions(m),
+      ],
+      entry: m,
+    });
+  }
+  return buildNoteItem({ num: null, name: readerName(m.note, m.parts), words: m.note.text, status: ["Not sent: use Copy all notes", "s-draft"], on: viewWords(m.note), reply: null, actions: reshapeActions(m), entry: m });
+}
 function render() {
   if (pressed) { stale = true; return; }
   const listening = noSession
@@ -625,84 +725,14 @@ function render() {
   const byseq = new Map(last.notes.map((n) => [n.seq, n]));
   const ours = new Map(mine.filter((m) => m.seq !== null).map((m) => [m.seq, m]));
   const seqs = [...new Set([...ours.keys(), ...byseq.keys()])].sort((a, b) => a - b);
-  const statusOf = (st) => (st.withdrawn ? "Withdrawn" : st.handled ? "Handled" : st.delivered ? "Claude has it" : "Sent") + (st.reply ? ", with a reply" : "");
-  const changed = [];
-  for (const seq of ours.keys()) {
-    const st = byseq.get(seq);
-    if (!st) continue;
-    const now = statusOf({ ...st, withdrawn: gone(ours.get(seq)) });
-    if (shown.has(seq) && shown.get(seq) !== now) changed.push(`Note ${seq}: ${now}`);
-    shown.set(seq, now);
-  }
-  if (changed.length) $("changes").textContent = `${changed.join("; ")}.`;
+  announceStatusChanges(ours, byseq);
   const focused = document.activeElement?.dataset?.key;
-  const button = (label, key, run, cls = "line") => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = `btn ${cls}`;
-    b.textContent = label;
-    b.dataset.key = key;
-    b.addEventListener("click", run);
-    return b;
-  };
-  const el = (tag, className, textContent) => Object.assign(document.createElement(tag), { className, textContent });
-  const item = (num, name, words, status, on, reply, actions = [], entry = null) => {
-    const li = el("li", `note${entry?.draft ? " draft" : ""}`, "");
-    if (entry) {
-      li.tabIndex = 0;
-      li.dataset.key = `row-${entry.id}`;
-      if (chosen === entry) li.setAttribute("aria-current", "true");
-      const peek = (on) => () => toFrame({ type: "show", target: on ? noteTarget(entry) : null });
-      li.addEventListener("mouseenter", peek(true));
-      li.addEventListener("mouseleave", peek(false));
-      li.addEventListener("focus", peek(true));
-      li.addEventListener("blur", peek(false));
-      li.addEventListener("click", (e) => { if (!e.target.closest("button")) choose(entry); });
-      li.addEventListener("keydown", (e) => {
-        if (e.target === li && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); choose(entry); }
-      });
-    }
-    const head = el("div", "head", "");
-    if (num !== null) head.append(el("span", "num", String(num)));
-    head.append(el("span", "name", name));
-    const st = el("div", "st", "");
-    st.append(el("span", `state ${status[1]}`, status[0]));
-    if (on) st.append(el("span", "view", on));
-    li.append(head, el("p", "text", words), st);
-    if (reply) li.append(el("p", "reply", reply));
-    if (actions.length) {
-      const row = el("div", "acts", "");
-      row.append(...actions);
-      li.append(row);
-    }
-    return li;
-  };
-  const reshapes = (m) => (m?.note.kind === "region" ? [button("Move or resize", `reshape-${m.id}`, () => reshape(m))] : []);
   const drafts = mine.filter((m) => m.draft);
   draftsKept?.save(drafts.map((m) => m.note));
   toFrame({ type: "pins", pins: [...mine.filter((m) => m.seq !== null && !gone(m)), ...drafts].map(noteTarget) });
   askNames();
-  const sentRows = seqs.map((seq) => {
-    const m = ours.get(seq);
-    const st = { ...byseq.get(seq), ...(gone(m) && { withdrawn: true }) };
-    const status = [statusOf(st), st.withdrawn ? "s-withdrawn" : st.handled ? "s-handled" : ""];
-    const acts = !m || st.withdrawn ? [] : [
-      button("Edit", `edit-${m.id}`, () => openComposer(m.note, control(`edit-${m.id}`), m)),
-      button("Withdraw", `withdraw-${m.id}`, () => withdraw(m)),
-      ...reshapes(m),
-    ];
-    const li = item(seq, m ? readerName(m.note, m.parts) : "Sent earlier", m ? m.note.text : "", status, m ? viewWords(m.note) : "", st.reply, acts, m);
-    li.classList.toggle("withdrawn", Boolean(st.withdrawn));
-    return li;
-  });
-  const unsent = mine.filter((m) => m.seq === null).map((m) => (m.draft
-    ? item(numberOf(m), readerName(m.note, m.parts), m.note.text, ["Draft, not sent", "s-draft"], viewWords(m.note), null, [
-      button("Edit", `edit-${m.id}`, () => openComposer(m.note, control(`edit-${m.id}`), m)),
-      button("Delete", `delete-${m.id}`, () => remove(m)),
-      button("Send", `send-${m.id}`, () => sendDrafts([m]), "primary"),
-      ...reshapes(m),
-    ], m)
-    : item(null, readerName(m.note, m.parts), m.note.text, ["Not sent: use Copy all notes", "s-draft"], viewWords(m.note), null, reshapes(m), m)));
+  const sentRows = seqs.map((seq) => buildSentRow(seq, ours, byseq));
+  const unsent = mine.filter((m) => m.seq === null).map(buildUnsentRow);
   const draftRows = unsent.filter((li) => li.classList.contains("draft"));
   const counts = { all: sentRows.length + unsent.length, draft: drafts.length, sent: sentRows.length };
   for (const b of document.querySelectorAll("[data-filter]")) {
@@ -720,6 +750,70 @@ function render() {
 }
 
 const FRAME_KEYS = new Set(["p", "r", "a", "m", "n"]);
+function handleReadyMessage(m) {
+  for (const b of [...Object.values(buttons), $("quote")]) b.disabled = false;
+  toFrame({ type: "bar" });
+  takeControls(m);
+  setMarkers(markersShown);
+  render();
+  say("");
+}
+function handleMarkerMessage(m) {
+  const entry = mine.find((x) => (x.seq !== null || x.draft) && numberOf(x) === m.n);
+  if (!entry) return;
+  if ($("panel").hidden) setPanel(true);
+  selectTab(tabs[0], false);
+  filter = "all";
+  render();
+  choose(entry);
+  const row = document.querySelector(`[data-key="row-${entry.id}"]`);
+  row?.scrollIntoView({ block: "nearest" });
+  row?.focus();
+}
+function handleRegionMessage(m) {
+  if (picking !== "region") return;
+  const note = noteFrom(m, "region");
+  if (reshaping) reshaped(note);
+  else if (note) openComposer(note, () => buttons.region);
+  else { toFrame({ type: "release" }); say("That region cannot carry a note: the element around it is outside the note contract."); }
+}
+function handlePinnedMessage(m) {
+  if (picking !== "element") return;
+  const note = noteFrom(m, "element");
+  if (note) openComposer(note, () => buttons.element);
+  else { toFrame({ type: "release" }); say("That element cannot carry a note: its tag or path is outside the note contract. Pick its parent."); }
+}
+function handleMoveMessage(m) {
+  if (picking !== "move") return;
+  const note = noteFrom(m, "move");
+  if (note) openComposer(note, () => buttons.move);
+  else { toFrame({ type: "clear-arrow" }); say("That arrow cannot carry a note: the element to move is outside the note contract. Pick its parent."); }
+}
+function handleSelectedMessage(m) {
+  if (!wantText) return;
+  wantText = false;
+  const note = m.none ? null : noteFrom(m, "text");
+  if (note) openComposer(note, () => $("quote"));
+  else { toFrame({ type: "release" }); say("Select some text in the mockup first, then press Text (T)."); }
+}
+const FRAME_HANDLERS = {
+  escape: () => setPick(null),
+  view: (m) => { view = viewFrom(m, schema.$defs.key.pattern); renderView(); render(); },
+  named: (m) => {
+    for (const [k, parts] of namesFrom(m)) { const entry = mine.find((x) => x.id === k); if (entry) entry.parts = parts; }
+    render();
+  },
+  marker: handleMarkerMessage,
+  unselected: () => unchoose(false),
+  shown: (m) => { if (m.found === false && chosen) say("That note's place is not on the mockup now, so no box is drawn."); },
+  content: (m) => { if (fits(m.name, schema.properties.content)) { content = m.name; renderControls(); } },
+  "want-text": () => askText(),
+  chosen: (m) => { if (wantChosen) copyChosen(m); },
+  pinned: handlePinnedMessage,
+  region: handleRegionMessage,
+  move: handleMoveMessage,
+  selected: handleSelectedMessage,
+};
 addEventListener("message", (e) => {
   if (!fromFrame(e, frame.contentWindow, devOrigin) || loads > 1) return;
   const m = e.data;
@@ -728,56 +822,9 @@ addEventListener("message", (e) => {
     if (ready) return;
     ready = true;
     heard();
-    for (const b of [...Object.values(buttons), $("quote")]) b.disabled = false;
-    toFrame({ type: "bar" });
-    takeControls(m);
-    setMarkers(markersShown);
-    render();
-    say("");
-  } else if (m.type === "escape") setPick(null);
-  else if (m.type === "view") { view = viewFrom(m, schema.$defs.key.pattern); renderView(); render(); }
-  else if (m.type === "named") {
-    for (const [k, parts] of namesFrom(m)) { const entry = mine.find((x) => x.id === k); if (entry) entry.parts = parts; }
-    render();
-  } else if (m.type === "marker") {
-    const entry = mine.find((x) => (x.seq !== null || x.draft) && numberOf(x) === m.n);
-    if (!entry) return;
-    if ($("panel").hidden) setPanel(true);
-    selectTab(tabs[0], false);
-    filter = "all";
-    render();
-    choose(entry);
-    const row = document.querySelector(`[data-key="row-${entry.id}"]`);
-    row?.scrollIntoView({ block: "nearest" });
-    row?.focus();
-  } else if (m.type === "unselected") unchoose(false);
-  else if (m.type === "shown" && m.found === false && chosen) say("That note's place is not on the mockup now, so no box is drawn.");
-  else if (m.type === "content" && fits(m.name, schema.properties.content)) { content = m.name; renderControls(); }
-  else if (m.type === "want-text") askText();
-  else if (m.type === "chosen" && wantChosen) copyChosen(m);
-  else if (m.type === "key" && FRAME_KEYS.has(m.key)) shortcut(m.key);
-  else if (m.type === "pinned" && picking === "element") {
-    const note = noteFrom(m, "element");
-    if (note) openComposer(note, () => buttons.element);
-    else { toFrame({ type: "release" }); say("That element cannot carry a note: its tag or path is outside the note contract. Pick its parent."); }
-  } else if (m.type === "region" && picking === "region") {
-    const note = noteFrom(m, "region");
-    if (reshaping) reshaped(note);
-    else if (note) openComposer(note, () => buttons.region);
-    else { toFrame({ type: "release" }); say("That region cannot carry a note: the element around it is outside the note contract."); }
-  } else if (m.type === "move" && picking === "move") {
-    const note = noteFrom(m, "move");
-    if (note) openComposer(note, () => buttons.move);
-    else {
-      toFrame({ type: "clear-arrow" });
-      say("That arrow cannot carry a note: the element to move is outside the note contract. Pick its parent.");
-    }
-  } else if (m.type === "selected" && wantText) {
-    wantText = false;
-    const note = m.none ? null : noteFrom(m, "text");
-    if (note) openComposer(note, () => $("quote"));
-    else { toFrame({ type: "release" }); say("Select some text in the mockup first, then press Text (T)."); }
-  }
+    handleReadyMessage(m);
+  } else if (m.type === "key" && FRAME_KEYS.has(m.key)) shortcut(m.key);
+  else if (Object.hasOwn(FRAME_HANDLERS, m.type)) FRAME_HANDLERS[m.type](m);
 });
 
 buttons.element.addEventListener("click", () => setPick(picking === "element" ? null : "element"));
@@ -830,15 +877,19 @@ function shortcut(key) {
   else return false;
   return true;
 }
+function handleEscapeKey() {
+  const open = openMenu();
+  if (open) { closeMenus(); open[0].focus(); return; }
+  if (draft && !reshaping) closeComposer();
+  else if (picking || $("panel").hidden) setPick(null);
+  else setPanel(false);
+}
+function isTypingTarget(target) {
+  return target instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable);
+}
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") {
-    const open = openMenu();
-    if (open) { closeMenus(); open[0].focus(); return; }
-    if (draft && !reshaping) closeComposer(); else if (picking || $("panel").hidden) setPick(null); else setPanel(false);
-    return;
-  }
-  if (e.target instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable)) return;
-  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "Escape") { handleEscapeKey(); return; }
+  if (isTypingTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
   if (picking === "region" && (ARROWS[e.key] || e.key === "Enter")) {
     e.preventDefault();
     if (e.key === "Enter") toFrame({ type: "commit" });

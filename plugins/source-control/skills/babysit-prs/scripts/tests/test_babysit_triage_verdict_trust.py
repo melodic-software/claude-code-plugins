@@ -38,6 +38,7 @@ from test_babysit_own_agent_spec_trust import (
     record_comment,
     ve,
 )
+
 from tests.node_gate import needs_node
 
 MOVED = (

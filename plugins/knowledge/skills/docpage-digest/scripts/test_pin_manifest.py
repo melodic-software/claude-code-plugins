@@ -8,16 +8,16 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SCRIPT = os.path.join(HERE, "pin-manifest.py")
+HERE = Path(__file__).resolve().parent
+SCRIPT = str(HERE / "pin-manifest.py")
 
 
 class PinManifestCase(unittest.TestCase):
@@ -32,10 +32,10 @@ class PinManifestCase(unittest.TestCase):
         self.put("digests/notes.txt", "not frozen\n")
         self.put("checklist.md", "not frozen\n")
 
-    def put(self, rel, text):
-        path = os.path.join(self.root, rel)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8", newline="\n") as fh:
+    def put(self, rel: str, text: str) -> None:
+        path = Path(self.root) / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
 
     def run_script(self, *extra):
@@ -47,8 +47,7 @@ class PinManifestCase(unittest.TestCase):
         )
 
     def manifest(self):
-        with open(
-            os.path.join(self.root, "verification", "pin-manifest.json"),
+        with (Path(self.root) / "verification" / "pin-manifest.json").open(
             encoding="utf-8",
         ) as fh:
             return json.load(fh)
@@ -90,16 +89,16 @@ class TestWrite(PinManifestCase):
         )
 
     def test_refuses_slice_without_digests(self):
-        shutil.rmtree(os.path.join(self.root, "digests"))
+        shutil.rmtree(Path(self.root) / "digests")
         proc = self.run_script()
         self.assertEqual(proc.returncode, 2)
         self.assertIn("digests/*.md", proc.stderr)
-        self.assertFalse(os.path.exists(os.path.join(self.root, "verification")))
+        self.assertFalse((Path(self.root) / "verification").exists())
 
     def test_refuses_missing_inventory_and_source(self):
-        os.remove(os.path.join(self.root, "SOURCES.md"))
-        os.remove(os.path.join(self.root, "source.md"))
-        os.remove(os.path.join(self.root, "source.html"))
+        (Path(self.root) / "SOURCES.md").unlink()
+        (Path(self.root) / "source.md").unlink()
+        (Path(self.root) / "source.html").unlink()
         proc = self.run_script()
         self.assertEqual(proc.returncode, 2)
         self.assertIn("source.*", proc.stderr)
@@ -108,7 +107,7 @@ class TestWrite(PinManifestCase):
     def test_usage_errors(self):
         self.assertEqual(self.run_script("--bogus").returncode, 2)
         missing = subprocess.run(
-            [sys.executable, SCRIPT, os.path.join(self.root, "absent")],
+            [sys.executable, SCRIPT, str(Path(self.root) / "absent")],
             capture_output=True,
             text=True,
             check=False,
@@ -127,7 +126,7 @@ class TestCheck(PinManifestCase):
         self.run_script()
         self.put("digests/01-intro.md", "# Intro, edited mid-audit\n")
         self.put("digests/03-late.md", "# Late\n")
-        os.remove(os.path.join(self.root, "source.html"))
+        (Path(self.root) / "source.html").unlink()
         proc = self.run_script("--check")
         self.assertEqual(proc.returncode, 1)
         self.assertIn("BLOCKED: changed digests/01-intro.md", proc.stdout)
@@ -136,7 +135,7 @@ class TestCheck(PinManifestCase):
 
     def test_blocks_when_a_whole_category_is_deleted(self):
         self.run_script()
-        shutil.rmtree(os.path.join(self.root, "digests"))
+        shutil.rmtree(Path(self.root) / "digests")
         proc = self.run_script("--check")
         self.assertEqual(proc.returncode, 1, proc.stderr)
         self.assertIn("BLOCKED: missing digests/01-intro.md", proc.stdout)

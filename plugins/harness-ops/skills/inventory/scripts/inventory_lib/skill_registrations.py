@@ -74,10 +74,10 @@ def read_invocation_fields(body: str) -> dict[str, Any]:
         )
         if not m:
             continue
-        token = m.group(1)
-        if token == "!0":
+        flag_lit = m.group(1)
+        if flag_lit == "!0":
             out[key] = True
-        elif token == "!1":
+        elif flag_lit == "!1":
             out[key] = False
         else:
             out[key] = True

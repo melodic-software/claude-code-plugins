@@ -83,7 +83,7 @@ def _which(name: str) -> str | None:
     if sys.platform == "win32":
         exts = os.environ.get("PATHEXT", ".EXE").lower().split(os.pathsep)
     for entry in os.environ.get("PATH", "").split(os.pathsep):
-        if not entry or not os.path.isabs(entry):
+        if not entry or not Path(entry).is_absolute():
             continue
         for ext in exts:
             candidate = Path(entry) / f"{name}{ext}"

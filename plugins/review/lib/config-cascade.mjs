@@ -143,34 +143,50 @@ function check(value, node, at = "") {
   });
 }
 
+function walkBranchLeaf(value, sub, path, dotted, { out, fail, walk }) {
+  if (isMapping(value)) {
+    if (Object.keys(value).length === 0 && typesOf(sub)?.includes("null")) out.push([path, {}]);
+    else walk(value, sub, path);
+    return;
+  }
+  if (value === null) {
+    if (typesOf(sub)?.includes("null")) out.push([path, null]);
+    return;
+  }
+  fail(`${quote(dotted)}: expected a mapping, got ${show(value)}`, dotted, true);
+}
+
+function rejectInvalidKey(key, dotted, sub, { teamOnly, allowTeamOnly, fail }) {
+  if (RESERVED.has(key)) { fail(`${quote(dotted)}: a reserved name, never a config key`, dotted); return true; }
+  if (key.includes(".")) { fail(`${quote(dotted)}: a key may not contain "."; nest it instead`, dotted); return true; }
+  if (sub === false) { fail(`${quote(dotted)}: unknown key`, dotted); return true; }
+  if (teamOnly.has(dotted) && !allowTeamOnly) { fail(`${quote(dotted)}: accepted only in the team layer`, dotted); return true; }
+  return false;
+}
+
+function walkObjectLeaf(key, object, node, parts, ctx) {
+  if (isWriterKey(parts, key)) return;
+  const path = [...parts, key];
+  const dotted = path.join(".");
+  const sub = child(node, key);
+  if (rejectInvalidKey(key, dotted, sub, ctx)) return;
+  const value = object[key];
+  if (sub && isBranch(sub, dotted, ctx.teamOnly)) {
+    walkBranchLeaf(value, sub, path, dotted, ctx);
+    return;
+  }
+  const problems = check(value, sub ?? {});
+  if (problems.length) ctx.fail(`${quote(dotted)}: ${problems.join("; ")}`, dotted, true);
+  else ctx.out.push([path, value]);
+}
+
 /** The accepted leaves of one layer's mapping, as [parts, value] pairs; rejections go to `fail`
  * with the dotted key, and `true` third when the value itself was the problem. */
 function leaves(data, schema, { teamOnly, allowTeamOnly, fail }) {
   const out = [];
   const walk = (object, node, parts) => {
-    for (const key of Object.keys(object)) {
-      if (isWriterKey(parts, key)) continue;
-      const path = [...parts, key];
-      const dotted = path.join(".");
-      const sub = child(node, key);
-      const value = object[key];
-      if (RESERVED.has(key)) fail(`${quote(dotted)}: a reserved name, never a config key`, dotted);
-      else if (key.includes(".")) fail(`${quote(dotted)}: a key may not contain "."; nest it instead`, dotted);
-      else if (sub === false) fail(`${quote(dotted)}: unknown key`, dotted);
-      else if (teamOnly.has(dotted) && !allowTeamOnly) fail(`${quote(dotted)}: accepted only in the team layer`, dotted);
-      else if (sub && isBranch(sub, dotted, teamOnly)) {
-        if (isMapping(value)) {
-          if (Object.keys(value).length === 0 && typesOf(sub)?.includes("null")) out.push([path, {}]);
-          else walk(value, sub, path);
-        } else if (value === null) {
-          if (typesOf(sub)?.includes("null")) out.push([path, null]);
-        } else fail(`${quote(dotted)}: expected a mapping, got ${show(value)}`, dotted, true);
-      } else {
-        const problems = check(value, sub ?? {});
-        if (problems.length) fail(`${quote(dotted)}: ${problems.join("; ")}`, dotted, true);
-        else out.push([path, value]);
-      }
-    }
+    const ctx = { teamOnly, allowTeamOnly, fail, out, walk };
+    for (const key of Object.keys(object)) walkObjectLeaf(key, object, node, parts, ctx);
   };
   walk(data, schema, []);
   return out;
@@ -206,21 +222,25 @@ function coerce(raw, node) {
   return raw;
 }
 
+const isUnsetUserConfigRaw = (raw) =>
+  raw === undefined || raw === null || raw === "" || (typeof raw === "string" && raw.startsWith("${user_config."));
+
+function applyUserConfigEntry(raw, leaf, teamOnly, fail, out) {
+  const types = typesOf(leaf.node);
+  if (teamOnly.has(leaf.dotted)) { fail(`${quote(leaf.dotted)}: accepted only in the team layer`, leaf.dotted); return; }
+  if (types && !types.every((t) => SCALARS.includes(t))) { fail(`${quote(leaf.dotted)}: lists and mappings are set only in files`, leaf.dotted); return; }
+  const value = coerce(raw, leaf.node);
+  const problems = check(value, leaf.node);
+  if (problems.length) fail(`${quote(leaf.dotted)}: ${problems.join("; ")}`, leaf.dotted, true);
+  else out.push([leaf.path, value]);
+}
+
 function userConfigLeaves(userConfig, names, teamOnly, fail) {
   const out = [];
   for (const [name, raw] of Object.entries(userConfig)) {
-    if (raw === undefined || raw === null || raw === "" || (typeof raw === "string" && raw.startsWith("${user_config."))) continue;
+    if (isUnsetUserConfigRaw(raw)) continue;
     const leaf = names.get(name);
-    if (!leaf) continue;
-    const types = typesOf(leaf.node);
-    if (teamOnly.has(leaf.dotted)) fail(`${quote(leaf.dotted)}: accepted only in the team layer`, leaf.dotted);
-    else if (types && !types.every((t) => SCALARS.includes(t))) fail(`${quote(leaf.dotted)}: lists and mappings are set only in files`, leaf.dotted);
-    else {
-      const value = coerce(raw, leaf.node);
-      const problems = check(value, leaf.node);
-      if (problems.length) fail(`${quote(leaf.dotted)}: ${problems.join("; ")}`, leaf.dotted, true);
-      else out.push([leaf.path, value]);
-    }
+    if (leaf) applyUserConfigEntry(raw, leaf, teamOnly, fail, out);
   }
   return out;
 }
@@ -404,6 +424,69 @@ function looser(floor, personal, team, node) {
   }
 }
 
+const withinKey = (dotted, key) => dotted === key || dotted.startsWith(`${key}.`);
+
+function shapedLayer(name, given) {
+  if (given === undefined || given === null) return { layer: newLayer(name, null, "absent"), ok: false };
+  if (isMapping(given)) return { layer: newLayer(name, null, "loaded"), ok: true };
+  return { layer: newLayer(name, null, "invalid", [`${name}: expected a mapping, got ${show(given)}`]), ok: false };
+}
+
+function restoreInvalidKeys(merged, base, invalid) {
+  for (const key of invalid) {
+    for (const dotted of [...merged.keys()]) if (withinKey(dotted, key)) merged.delete(dotted);
+    for (const [dotted, entry] of base) if (withinKey(dotted, key)) merged.set(dotted, entry);
+  }
+}
+
+function mergeUnionEntry(merged, { dotted, parts, value, name, prior }) {
+  const items = Array.isArray(prior?.value) ? [...prior.value] : [];
+  const seen = new Set(items.map((i) => JSON.stringify(i)));
+  for (const item of value) {
+    const key = JSON.stringify(item);
+    if (!seen.has(key)) items.push(item);
+    seen.add(key);
+  }
+  const from = Array.isArray(prior?.from) ? prior.from : [];
+  merged.set(dotted, { parts, value: items, from: value.length > 0 || !prior ? [...from, name] : from });
+}
+
+function applyContributionPair(merged, { name, layer, parts, value, floorMap, schema }) {
+  const dotted = parts.join(".");
+  const prior = merged.get(dotted);
+  const floor = floorMap.get(dotted);
+  const union = (parts.at(-1) === "disable" || parts.at(-1) === "do_not_merge") && Array.isArray(value);
+  if (name === "local" && floor && floor.direction !== "no-floor" && !union && prior && [prior.from].flat().includes("team")) {
+    const why = looser(floor, value, prior.value, nodeAt(schema, parts));
+    if (why) {
+      record(layer, `local (${layer.path}): ${quote(dotted)}: loosens the ${floor.direction} policy floor: ${why}`, dotted);
+      return;
+    }
+  }
+  if (union) {
+    mergeUnionEntry(merged, { dotted, parts, value, name, prior });
+    return;
+  }
+  for (const existing of [...merged.keys()]) {
+    if (existing !== dotted && (withinKey(existing, dotted) || withinKey(dotted, existing))) merged.delete(existing);
+  }
+  merged.set(dotted, { parts, value, from: name });
+}
+
+function mergeContributions(contributions, layers, floorMap, schema) {
+  const merged = new Map();
+  let base = new Map();
+  for (const [name, pairs, invalid] of contributions) {
+    if (name !== "local") restoreInvalidKeys(merged, base, invalid);
+    const layer = layers.find((l) => l.name === name);
+    for (const [parts, value] of pairs) {
+      applyContributionPair(merged, { name, layer, parts, value, floorMap, schema });
+    }
+    if (name === "defaults") base = new Map(merged);
+  }
+  return merged;
+}
+
 export function resolve({ plugin, projectRoot, home = "docs/conventions", schema, defaults, userConfig, teamOnly = [], floors = {}, userHome = homedir() }) {
   checkPlugin(plugin);
   const only = new Set(teamOnly);
@@ -426,14 +509,9 @@ export function resolve({ plugin, projectRoot, home = "docs/conventions", schema
   };
   const fileLeaves = (data, allowTeamOnly) => data && ((fail) => leaves(data, schema, { teamOnly: only, allowTeamOnly, fail }));
 
-  const shaped = (name, given) => {
-    if (given === undefined || given === null) return { layer: newLayer(name, null, "absent"), ok: false };
-    if (isMapping(given)) return { layer: newLayer(name, null, "loaded"), ok: true };
-    return { layer: newLayer(name, null, "invalid", [`${name}: expected a mapping, got ${show(given)}`]), ok: false };
-  };
-  const d = shaped("defaults", defaults);
+  const d = shapedLayer("defaults", defaults);
   take(d.layer, d.ok && fileLeaves(defaults, true));
-  const u = shaped("userConfig", userConfig);
+  const u = shapedLayer("userConfig", userConfig);
   take(u.layer, u.ok && ((fail) => userConfigLeaves(userConfig, names, only, fail)));
   for (const [name, stem, outside] of stems) {
     if (outside) {
@@ -448,48 +526,7 @@ export function resolve({ plugin, projectRoot, home = "docs/conventions", schema
     }
   }
 
-  const merged = new Map();
-  let base = new Map();
-  const within = (dotted, key) => dotted === key || dotted.startsWith(`${key}.`);
-  for (const [name, pairs, invalid] of contributions) {
-    if (name !== "local") {
-      for (const key of invalid) {
-        for (const dotted of [...merged.keys()]) if (within(dotted, key)) merged.delete(dotted);
-        for (const [dotted, entry] of base) if (within(dotted, key)) merged.set(dotted, entry);
-      }
-    }
-    const layer = layers.find((l) => l.name === name);
-    for (const [parts, value] of pairs) {
-      const dotted = parts.join(".");
-      const prior = merged.get(dotted);
-      const floor = floorMap.get(dotted);
-      const union = (parts.at(-1) === "disable" || parts.at(-1) === "do_not_merge") && Array.isArray(value);
-      if (name === "local" && floor && floor.direction !== "no-floor" && !union && prior && [prior.from].flat().includes("team")) {
-        const why = looser(floor, value, prior.value, nodeAt(schema, parts));
-        if (why) {
-          record(layer, `local (${layer.path}): ${quote(dotted)}: loosens the ${floor.direction} policy floor: ${why}`, dotted);
-          continue;
-        }
-      }
-      if (union) {
-        const items = Array.isArray(prior?.value) ? [...prior.value] : [];
-        const seen = new Set(items.map((i) => JSON.stringify(i)));
-        for (const item of value) {
-          const key = JSON.stringify(item);
-          if (!seen.has(key)) items.push(item);
-          seen.add(key);
-        }
-        const from = Array.isArray(prior?.from) ? prior.from : [];
-        merged.set(dotted, { parts, value: items, from: value.length > 0 || !prior ? [...from, name] : from });
-      } else {
-        for (const existing of [...merged.keys()]) {
-          if (existing !== dotted && (within(existing, dotted) || within(dotted, existing))) merged.delete(existing);
-        }
-        merged.set(dotted, { parts, value, from: name });
-      }
-    }
-    if (name === "defaults") base = new Map(merged);
-  }
+  const merged = mergeContributions(contributions, layers, floorMap, schema);
   const values = {};
   const provenance = {};
   for (const [dotted, { parts, value, from }] of merged) {

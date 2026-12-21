@@ -22,8 +22,9 @@ class RecorderAgreement(unittest.TestCase):
 
     def node(self, module: str, code: str, *args: object) -> Any:
         source = f"import * as m from {json.dumps((HERE / module).as_uri())};\n{code}"
-        return subprocess.run(
-            ["node", "--input-type=module", "-e", source, *map(str, args)],
+        node_bin = shutil.which("node") or "node"
+        return subprocess.run(  # noqa: S603  # test invokes node on local .mjs helper
+            [node_bin, "--input-type=module", "-e", source, *map(str, args)],
             capture_output=True,
             text=True,
         )
@@ -142,8 +143,9 @@ class PageMotion(unittest.TestCase):
 
     def node(self, code: str) -> Any:
         source = f"import * as m from {json.dumps((HERE / 'page_motion.mjs').as_uri())};\n{code}"
-        r = subprocess.run(
-            ["node", "--input-type=module", "-e", source],
+        node_bin = shutil.which("node") or "node"
+        r = subprocess.run(  # noqa: S603  # test invokes node on local .mjs helper
+            [node_bin, "--input-type=module", "-e", source],
             capture_output=True,
             text=True,
         )

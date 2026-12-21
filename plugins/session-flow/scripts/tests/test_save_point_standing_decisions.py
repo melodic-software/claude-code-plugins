@@ -286,7 +286,7 @@ def test_the_index_never_repeats_a_pointer(tmp_path):
 
 
 def test_a_lost_earlier_pointer_fails_validation(tmp_path):
-    first, second, third = three_hops(tmp_path)
+    first, _second, third = three_hops(tmp_path)
     index = index_file(third, first)
     text = index.read_text(encoding="utf-8")
     lost = pointer_lines(text)[0]

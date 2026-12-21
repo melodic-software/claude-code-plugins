@@ -22,10 +22,11 @@ Exit 0 = report printed; exit 2 = usage error or unreadable transcript.
 from __future__ import annotations
 
 import json
-import os
+import posixpath
 import re
 import shlex
 import sys
+from pathlib import Path
 
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 STATUS_LINE = re.compile(r"^\s*status:", re.MULTILINE)
@@ -33,7 +34,7 @@ SHELL_OPERATORS = re.compile(r"[|;&<>`$]")
 
 
 def norm(path: str, cwd: str) -> str:
-    return os.path.normpath(os.path.join(cwd, os.path.expanduser(path)))
+    return posixpath.normpath(str(Path(cwd) / Path(path).expanduser()))
 
 
 def operands(tokens: list[str], value_flags: tuple[str, ...] = ()) -> list[str]:
@@ -83,7 +84,7 @@ def collect(path: str) -> tuple[list[tuple[int, str, str, str]], dict[int, str],
     text_of: dict[int, str] = {}
     events: list[tuple[int, str, str, str]] = []
     cwd = ""
-    with open(path, encoding="utf-8") as fh:
+    with Path(path).open(encoding="utf-8") as fh:
         for line in fh:
             try:
                 rec = json.loads(line)
@@ -145,7 +146,7 @@ def analyze(path: str) -> dict:
             if target in seen:
                 rereads.append(target)
             seen.add(target)
-            for key in (target, os.path.dirname(target)):
+            for key in (target, str(Path(target).parent)):
                 hit = scanned.get(key)
                 if hit and hit[0] < turn and (key == target or hit[1] == "ls"):
                     scan_reads.append(target)

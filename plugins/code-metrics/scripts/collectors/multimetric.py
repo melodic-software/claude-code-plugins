@@ -30,10 +30,10 @@ fails too; either way it exits 0, because the tool itself resolved.
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 from adapter_paths import (
     AdapterVerbs,
@@ -76,14 +76,14 @@ def installed_version(exe: str) -> str | None:
     be importable here, which need not be the one on PATH.
     """
     try:
-        with open(exe, "rb") as handle:
+        with Path(exe).open("rb") as handle:
             first = handle.readline().decode("utf-8", "replace").strip()
     except OSError:
         return None
     if not first.startswith("#!") or "python" not in first:
         return None
     interpreter = first[2:].split()
-    if interpreter and os.path.basename(interpreter[0]) == "env":
+    if interpreter and Path(interpreter[0]).name == "env":
         interpreter = interpreter[1:]
     if not interpreter:
         return None

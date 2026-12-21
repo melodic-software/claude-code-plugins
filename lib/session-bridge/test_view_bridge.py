@@ -289,8 +289,9 @@ class TestLoop(unittest.TestCase):
         self.addCleanup(self.control, "stop")
 
     def control(self, *args):
-        return subprocess.run(
-            ["bash", str(self.bin / "view-bridge.sh"), "--dir", str(self.dir), *args],
+        bash = shutil.which("bash") or "bash"
+        return subprocess.run(  # noqa: S603  # test invokes local view-bridge.sh
+            [bash, str(self.bin / "view-bridge.sh"), "--dir", str(self.dir), *args],
             capture_output=True,
             text=True,
             timeout=TIMEOUT,
@@ -318,11 +319,17 @@ class TestLoop(unittest.TestCase):
             '#!/bin/sh\ncase "$2" in *"version_info[0] >= 3"*) exit 1;; esac\nexit 0\n',
             encoding="utf-8",
         )
-        os.chmod(stubs / "python3", 0o755)
-        os.symlink(shutil.which("dirname"), stubs / "dirname")
-        r = subprocess.run(
+        (stubs / "python3").chmod(0o700)
+        dirname_bin = shutil.which("dirname")
+        if dirname_bin is None:
+            self.fail("dirname not found on PATH")
+        (stubs / "dirname").symlink_to(dirname_bin)
+        bash_bin = shutil.which("bash")
+        if bash_bin is None:
+            self.fail("bash not found on PATH")
+        r = subprocess.run(  # noqa: S603  # test invokes local view-bridge.sh with stubbed PATH
             [
-                shutil.which("bash"),
+                bash_bin,
                 str(self.bin / "view-bridge.sh"),
                 "--dir",
                 str(self.dir),
@@ -339,12 +346,12 @@ class TestLoop(unittest.TestCase):
     @unittest.skipUnless(os.name == "posix", "mode bits are POSIX")
     def test_a_data_dir_open_to_others_is_refused(self):
         self.dir.mkdir()
-        os.chmod(self.dir, 0o777)
+        self.dir.chmod(0o777)
         r = self.control("ensure-running")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("refusing data dir", r.stderr)
         self.assertFalse((self.dir / ".view-session.json").exists())
-        os.chmod(self.dir, 0o700)
+        self.dir.chmod(0o700)
         self.assertEqual(self.control("ensure-running").returncode, 0)
 
     def test_an_instruction_shaped_payload_is_carried_as_data_and_never_executed(self):
@@ -368,8 +375,9 @@ class TestLoop(unittest.TestCase):
         )
         self.assertEqual(status, 200)
 
-        watch = subprocess.run(
-            ["bash", str(self.bin / "watch.sh"), str(self.dir)],
+        bash = shutil.which("bash") or "bash"
+        watch = subprocess.run(  # noqa: S603  # test invokes local watch.sh
+            [bash, str(self.bin / "watch.sh"), str(self.dir)],
             capture_output=True,
             text=True,
             timeout=TIMEOUT + 15,
@@ -491,8 +499,9 @@ class TestLoop(unittest.TestCase):
         session = json.loads(
             (self.dir / ".view-session.json").read_text(encoding="utf-8")
         )
-        watch = subprocess.Popen(
-            ["bash", str(self.bin / "watch.sh"), str(self.dir)],
+        bash = shutil.which("bash") or "bash"
+        watch = subprocess.Popen(  # noqa: S603  # test invokes local watch.sh
+            [bash, str(self.bin / "watch.sh"), str(self.dir)],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,

@@ -35,7 +35,7 @@ def _ejected_enqueue(pr: dict[str, Any]) -> dict[str, Any] | None:
         return None
     newest = [json_object(node) for node in reversed(nodes)]
     requeued = bool(newest) and newest[0].get("__typename") == ADDED
-    removal, enqueue = (newest[requeued:] + [{}, {}])[:2]
+    removal, enqueue = ([*newest[requeued:], {}, {}])[:2]
     if (
         removal.get("__typename") != REMOVED
         or removal.get("reason") != "failed_checks"
@@ -194,8 +194,18 @@ def _identity_queue_entries(
     owner, name = repo.split("/", 1)
     try:
         data = bm.gh_json(
-            ["api", "graphql", "-f", f"query={UNATTENDED_QUEUE_QUERY}"]
-            + ["-f", f"o={owner}", "-f", f"r={name}", "-f", f"b={branch}"]
+            [
+                "api",
+                "graphql",
+                "-f",
+                f"query={UNATTENDED_QUEUE_QUERY}",
+                "-f",
+                f"o={owner}",
+                "-f",
+                f"r={name}",
+                "-f",
+                f"b={branch}",
+            ]
         )
     except (RuntimeError, json.JSONDecodeError):
         return None

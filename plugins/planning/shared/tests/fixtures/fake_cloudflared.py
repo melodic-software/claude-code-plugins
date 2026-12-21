@@ -2,13 +2,14 @@
 arguments (the quick and the named form), same output, same knobs (FAKE_CF_DELAY, FAKE_CF_NOURL, FAKE_CF_ARGS, FAKE_CF_CONNECTOR)."""
 
 import os
+import pathlib
 import secrets
 import sys
 import time
 
 args = sys.argv[1:]
 if os.environ.get("FAKE_CF_ARGS"):
-    with open(os.environ["FAKE_CF_ARGS"], "a", encoding="utf-8") as f:
+    with pathlib.Path(os.environ["FAKE_CF_ARGS"]).open("a", encoding="utf-8") as f:
         f.write(" ".join(args) + "\n")
 if any(
     os.environ.get(k)
@@ -23,7 +24,7 @@ if any(
 ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 if args[:4] == ["tunnel", "--no-autoupdate", "run", "--token-file"] and len(args) > 4:
     try:
-        with open(args[4], "rb") as f:
+        with pathlib.Path(args[4]).open("rb") as f:
             ok = bool(f.read(1))
     except OSError:
         ok = False

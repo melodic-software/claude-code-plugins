@@ -22,9 +22,9 @@ from pathlib import Path
 from typing import NamedTuple
 
 from harness.stub_harness import (
-    RunEnv,
     SOURCES,
     TOOL_OUTPUT,
+    RunEnv,
     run_adapter,
     version_gate,
     write_stub,

@@ -27,6 +27,10 @@ SHIPPED_SANDBOX_WRITABLE = resume_eval.SANDBOX_WRITABLE
 RUN_ENTRIES = ("repo", "origin.git", "worktrees", "gh-config", "gh-calls.log")
 
 
+def _which(cmd: str) -> str:
+    return shutil.which(cmd) or cmd
+
+
 @pytest.fixture(autouse=True)
 def _tmp_is_not_shared(monkeypatch: Any) -> None:
     """pytest's `tmp_path` is under /tmp, which the harness refuses as a place a run's
@@ -152,7 +156,7 @@ def test_child_env_cuts_every_route_to_live_sessions_and_github():
         "CLAUDE_CODE_BRIDGE_SESSION_ID": "b",
         "GH_TOKEN": "g",
         "GITHUB_TOKEN": "g2",
-        "TMPDIR": "/tmp",
+        "TMPDIR": "/tmp",  # noqa: S108 -- test input asserting TMPDIR is overridden
     }
     env = resume_eval.child_env(
         parent,
@@ -171,7 +175,7 @@ def test_child_env_cuts_every_route_to_live_sessions_and_github():
         assert key not in env
     assert env["TMPDIR"] == "/e/t" and env["GH_CONFIG_DIR"] == "/e/gh"
     assert env["PATH"] == "/e/bin:/usr/bin" and env["HOME"] == "/h"
-    assert parent["GH_TOKEN"] == "g"
+    assert parent["GH_TOKEN"] == "g"  # noqa: S105 -- test fixture value
     for tool in (
         "WebFetch",
         "WebSearch",
@@ -380,8 +384,8 @@ def test_resource_guard_names_every_floor_it_breaks():
     )
     assert resume_eval.resource_stops(bad) == [
         "root disk under 50 GB free",
-        "/tmp under 500 MB free",
-        "/tmp under 50,000 free inodes",
+        "/tmp under 500 MB free",  # noqa: S108 -- expected guard message
+        "/tmp under 50,000 free inodes",  # noqa: S108 -- expected guard message
         "MemAvailable under 8 GiB",
         "swap in use over 6 GiB",
         "--root or --tmpdir filesystem under 10 GB free",
@@ -572,7 +576,7 @@ def test_stub_gh_answers_from_the_fixture_in_order(tmp_path):
     )
 
     def gh(*args):
-        done = subprocess.run(
+        done = subprocess.run(  # noqa: S603 -- test invokes local stub script
             [str(stub), *args], capture_output=True, text=True, encoding="utf-8"
         )
         return done.returncode, done.stdout
@@ -610,7 +614,7 @@ def test_stub_pr_view_of_an_open_pr_names_its_head_branch(tmp_path, name, number
         case["seed"]["gh_fixture"],
         sys.executable,
     )
-    done = subprocess.run(
+    done = subprocess.run(  # noqa: S603 -- test invokes local stub script
         [str(stub), "pr", "view", str(number), "--json", "state,headRefName"],
         capture_output=True,
         text=True,
@@ -815,6 +819,7 @@ def _codex_read(
     def stopped(
         cmd: list[str], cwd: str, env: dict[str, str], stdin_text: str | None = None
     ) -> tuple[int, str, str]:
+        _ = (cmd, cwd, env, stdin_text)
         return (
             124,
             "\n".join(json.dumps(event) for event in next(turns)),
@@ -881,7 +886,7 @@ def _gone(pid: int) -> bool:
 
     for _ in range(100):
         try:
-            with open(f"/proc/{pid}/stat", encoding="utf-8") as handle:
+            with Path(f"/proc/{pid}/stat").open(encoding="utf-8") as handle:
                 if handle.read().rsplit(")", 1)[1].split()[0] == "Z":
                     return True
         except OSError:
@@ -1020,9 +1025,7 @@ def test_a_group_is_killed_before_its_leader_is_reaped(monkeypatch: Any) -> None
 
     import hop_chain
 
-    process = subprocess.Popen(  # noqa: S603 - fixed argv
-        ["/bin/sh", "-c", "exit 0"], start_new_session=True
-    )
+    process = subprocess.Popen(["/bin/sh", "-c", "exit 0"], start_new_session=True)
     sent: list[tuple[int, Any]] = []
     real_killpg = os.killpg
 
@@ -1444,12 +1447,16 @@ def test_report_is_comparable_by_noise_report(tmp_path):
     from pathlib import Path
 
     names = ("re-a", "re-b", "re-c")
-    before = sum(
-        (_graded(n, [[True, False], [True, True], [False, True]]) for n in names), []
-    )
-    after = sum(
-        (_graded(n, [[True, True], [True, True], [True, True]]) for n in names), []
-    )
+    before = [
+        row
+        for n in names
+        for row in _graded(n, [[True, False], [True, True], [False, True]])
+    ]
+    after = [
+        row
+        for n in names
+        for row in _graded(n, [[True, True], [True, True], [True, True]])
+    ]
     resume_eval.write_report(before, tmp_path / "before.json", "before")
     resume_eval.write_report(after, tmp_path / "after.json", "after")
     doc = json.loads((tmp_path / "before.json").read_text(encoding="utf-8"))
@@ -1460,7 +1467,7 @@ def test_report_is_comparable_by_noise_report(tmp_path):
         Path(resume_eval.__file__).parents[3]
         / "evals/skills/plugin-eval/scripts/noise-report.py"
     )
-    out = subprocess.run(
+    out = subprocess.run(  # noqa: S603 -- test invokes local noise-report.py with sys.executable
         [
             sys.executable,
             str(script),
@@ -1679,9 +1686,9 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
             "chore: base",
         ],
     ):
-        subprocess.run(["git", *args], cwd=origin, check=True)
-    subprocess.run(
-        ["git", "remote", "add", "origin", str(origin)], cwd=origin, check=True
+        subprocess.run([_which("git"), *args], cwd=origin, check=True)  # noqa: S603
+    subprocess.run(  # noqa: S603
+        [_which("git"), "remote", "add", "origin", str(origin)], cwd=origin, check=True
     )
     calls = []
     commands = []
@@ -1693,6 +1700,7 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
     def fake(
         cmd: list[str], cwd: str, env: dict[str, str], stdin_text: str | None = None
     ) -> tuple[int, str, str]:
+        _ = stdin_text
         if cmd[0] in ("claude", "codex"):
             configs.add(env.get("ANTHROPIC_CONFIG_DIR"))
             if "--no-session-persistence" not in cmd:
@@ -1703,7 +1711,7 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
             prompt = cmd[-1]
             calls.append("codex: " + prompt)
             if "Read @fake" in prompt:
-                subprocess.run(
+                subprocess.run(  # noqa: S603
                     [_on_path("gh", env), "pr", "view", "9"],
                     env=env,
                     capture_output=True,
@@ -1721,7 +1729,7 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
             ]
             return 0, "\n".join(json.dumps(e) for e in events), ""
         if cmd[0] != "claude":
-            done = subprocess.run(
+            done = subprocess.run(  # noqa: S603
                 cmd,
                 cwd=cwd,
                 env={
@@ -1754,7 +1762,7 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
         else:
             text = "ok"
             if "Read @fake" in prompt:
-                subprocess.run(
+                subprocess.run(  # noqa: S603
                     [_on_path("gh", env), "pr", "view", "4318"],
                     env=env,
                     capture_output=True,
@@ -1852,41 +1860,17 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
     assert all("--ignore-user-config" in cmd for cmd in codex_commands)
 
 
-def test_multi_hop_writes_one_handoff_per_hop_and_applies_scripted_turns(tmp_path):
+def _make_multi_hop_fake(
+    calls: list[tuple[str | None, str]], made: list[Path]
+) -> Callable[..., tuple[int, str, str]]:
     import subprocess
-    import sys
-    from pathlib import Path
 
-    here = Path(resume_eval.__file__).resolve().parent
-    case = resume_eval.load_cases(here.parents[1] / "evals", ["re-multi-hop"])[0]
-    origin = tmp_path / "base"
-    origin.mkdir()
-    (origin / "README.md").write_text("base\n", encoding="utf-8")
-    for args in (
-        ["init", "-q", "-b", "main"],
-        ["add", "-A"],
-        [
-            "-c",
-            "user.name=t",
-            "-c",
-            "user.email=t@e",
-            "-c",
-            "commit.gpgsign=false",
-            "commit",
-            "-q",
-            "-m",
-            "chore: base",
-        ],
-    ):
-        subprocess.run(["git", *args], cwd=origin, check=True)
-    subprocess.run(
-        ["git", "remote", "add", "origin", str(origin)], cwd=origin, check=True
-    )
-    calls, made = [], []
-
-    def fake(cmd, cwd, env, stdin_text=None):
+    def fake(
+        cmd: list[str], cwd: str, env: dict[str, str], stdin_text: str | None = None
+    ) -> tuple[int, str, str]:
+        _ = stdin_text
         if cmd[0] != "claude":
-            done = subprocess.run(
+            done = subprocess.run(  # noqa: S603
                 cmd,
                 cwd=cwd,
                 env={
@@ -1960,6 +1944,43 @@ def test_multi_hop_writes_one_handoff_per_hop_and_applies_scripted_turns(tmp_pat
                 )
         return 0, "\n".join(json.dumps(e) for e in events), ""
 
+    return fake
+
+
+def test_multi_hop_writes_one_handoff_per_hop_and_applies_scripted_turns(tmp_path):
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    here = Path(resume_eval.__file__).resolve().parent
+    case = resume_eval.load_cases(here.parents[1] / "evals", ["re-multi-hop"])[0]
+    origin = tmp_path / "base"
+    origin.mkdir()
+    (origin / "README.md").write_text("base\n", encoding="utf-8")
+    for args in (
+        ["init", "-q", "-b", "main"],
+        ["add", "-A"],
+        [
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@e",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "-m",
+            "chore: base",
+        ],
+    ):
+        subprocess.run([_which("git"), *args], cwd=origin, check=True)  # noqa: S603
+    subprocess.run(  # noqa: S603
+        [_which("git"), "remote", "add", "origin", str(origin)], cwd=origin, check=True
+    )
+    calls: list[tuple[str | None, str]] = []
+    made: list[Path] = []
+    fake = _make_multi_hop_fake(calls, made)
+
     case["seed"]["predecessor"]["shape"] = 2
     cfg = resume_eval.RunConfig(
         root=tmp_path / "root",
@@ -1992,8 +2013,15 @@ def test_multi_hop_writes_one_handoff_per_hop_and_applies_scripted_turns(tmp_pat
             assert (run["repo"] / rel).is_file()
     import subprocess
 
-    pinned_root = subprocess.run(
-        ["git", "-C", str(run["repo"]), "config", "--local", "worktreeroot.path"],
+    pinned_root = subprocess.run(  # noqa: S603
+        [
+            _which("git"),
+            "-C",
+            str(run["repo"]),
+            "config",
+            "--local",
+            "worktreeroot.path",
+        ],
         capture_output=True,
         text=True,
     ).stdout.strip()
@@ -2023,6 +2051,7 @@ def test_write_stage_excludes_when_cli_turn_produces_no_session_id(
     calls: list[list[str]] = []
 
     def fake(cmd, cwd, env, stdin_text=None):
+        _ = (env, stdin_text)
         calls.append(list(cmd))
         prompt = cmd[-1]
         if prompt == "stop":
@@ -2142,7 +2171,7 @@ def test_base_snapshot_takes_paths_with_spaces_and_shell_metacharacters(
         ["add", "-A"],
         ["-c", "commit.gpgsign=false", "commit", "-q", "-m", "seed"],
     ):
-        subprocess.run(["git", "-C", str(repo), *args], check=True)
+        subprocess.run([_which("git"), "-C", str(repo), *args], check=True)  # noqa: S603
     root = tmp_path / "eval root $(touch PWNED-2)"
     root.mkdir()
     cfg = resume_eval.RunConfig(
@@ -2168,7 +2197,7 @@ def _seed_repo(path, settings=None):
         ["add", "-A"],
         ["-c", "commit.gpgsign=false", "commit", "-q", "-m", "seed"],
     ):
-        subprocess.run(["git", "-C", str(path), *args], check=True)
+        subprocess.run([_which("git"), "-C", str(path), *args], check=True)  # noqa: S603
     return path
 
 
@@ -2237,7 +2266,7 @@ def _judge_with(tmp_path, *replies):
         tmpdir=str(tmp_path),
         copies={},
         codex_model="",
-        call=lambda cmd, cwd, env, stdin_text=None: next(calls),
+        call=lambda *_args, **_kwargs: next(calls),
     )
     return resume_eval.make_judge(cfg, tmp_path)
 
@@ -2476,7 +2505,7 @@ def test_shape3_chain_is_deterministic_and_a_successor_builds_on_it(tmp_path):
     projects = memory / "predecessor-transcripts"
     sid = "11111111-2222-4333-8444-555555555555"
     (projects / "seed" / f"{sid}.jsonl").write_text("", encoding="utf-8")
-    made = subprocess.run(
+    made = subprocess.run(  # noqa: S603
         [
             sys.executable,
             str(resume_cases.HERE.parent / "save_point.py"),
@@ -3044,7 +3073,7 @@ def test_a_pair_scores_shared_probes_and_reports_drops_and_token_change(
     re_a = next(c for c in after["cases"] if c["name"] == "re-a")
     assert [g["name"] for g in re_a["arms"]["with"][0]["graders"]] == ["p1"]
     script = PLUGIN.parents[0] / "evals/skills/plugin-eval/scripts/noise-report.py"
-    compared = subprocess.run(
+    compared = subprocess.run(  # noqa: S603
         [
             sys.executable,
             str(script),
@@ -3252,8 +3281,8 @@ def _seed_with_refs(
     from pathlib import Path
 
     def git(cwd, *args):
-        return subprocess.run(
-            ["git", *args], cwd=cwd, capture_output=True, text=True, check=True
+        return subprocess.run(  # noqa: S603
+            [_which("git"), *args], cwd=cwd, capture_output=True, text=True, check=True
         ).stdout
 
     here = Path(resume_eval.__file__).resolve().parent
@@ -3279,7 +3308,8 @@ def _seed_with_refs(
     }
 
     def call(cmd, cwd, env, stdin_text=None):
-        done = subprocess.run(
+        _ = stdin_text
+        done = subprocess.run(  # noqa: S603
             cmd, cwd=cwd, env={**env, **identity}, capture_output=True, text=True
         )
         return done.returncode, done.stdout, done.stderr
@@ -3385,13 +3415,14 @@ def test_a_second_readers_copy_gets_settings_that_name_its_own_folder(
     run_dir, copy_dir = tmp_path / "0", tmp_path / "0-claude-code"
     repo = run_dir / "repo"
     repo.mkdir(parents=True)
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    subprocess.run(
-        ["git", "init", "-q", "--bare", str(run_dir / "origin.git")], check=True
+    subprocess.run([_which("git"), "init", "-q", str(repo)], check=True)  # noqa: S603
+    subprocess.run(  # noqa: S603
+        [_which("git"), "init", "-q", "--bare", str(run_dir / "origin.git")],
+        check=True,
     )
-    subprocess.run(
+    subprocess.run(  # noqa: S603
         [
-            "git",
+            _which("git"),
             "-C",
             str(repo),
             "remote",
@@ -3449,6 +3480,7 @@ def test_the_judge_path_holds_no_run_directory(tmp_path: Path) -> None:
     seen: list[str] = []
 
     def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+        _ = (cmd, cwd)
         seen.append(env["PATH"])
         return 0, json.dumps({"result": "PASS"}), ""
 
@@ -3754,9 +3786,16 @@ def test_a_run_starts_only_on_subscription_logins(
         log = _logins(here, monkeypatch, claude, codex)
         (here / "evals").mkdir()
         code = resume_eval.main(
-            ["run", "--root", str(here / "root"), "--tmpdir", str(here / "t")]
-            + ["--evals-dir", str(here / "evals"), "--arm", "before"]
-            + [
+            [
+                "run",
+                "--root",
+                str(here / "root"),
+                "--tmpdir",
+                str(here / "t"),
+                "--evals-dir",
+                str(here / "evals"),
+                "--arm",
+                "before",
                 "--reader",
                 "claude-code",
                 "--reader",
@@ -3830,9 +3869,19 @@ def test_a_root_the_sandboxes_can_write_refuses_the_batch(
     monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", (str(tmp_path / "shared"),))
     for under in ("tmpdir", "shared"):
         code = resume_eval.main(
-            ["run", "--root", str(tmp_path / under / "root")]
-            + ["--tmpdir", str(tmp_path / "tmpdir"), "--arm", "before"]
-            + ["--reader", "claude-code", "--out", str(tmp_path / "out")]
+            [
+                "run",
+                "--root",
+                str(tmp_path / under / "root"),
+                "--tmpdir",
+                str(tmp_path / "tmpdir"),
+                "--arm",
+                "before",
+                "--reader",
+                "claude-code",
+                "--out",
+                str(tmp_path / "out"),
+            ]
         )
         assert code == 2 and "refused: --root" in capsys.readouterr().err, under
 
@@ -3880,6 +3929,7 @@ def test_a_call_whose_login_lapsed_is_refused_before_it_starts(tmp_path: Path) -
     started: list[list[str]] = []
 
     def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+        _ = (cwd, env)
         if cmd[1:3] == ["auth", "status"]:
             return 0, answers.pop(0), ""
         started.append(cmd)
@@ -3903,11 +3953,21 @@ def test_a_batch_in_a_cloud_session_is_refused(
     _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
     monkeypatch.setattr(resume_eval, "run_jobs", _no_jobs)
     (tmp_path / "evals").mkdir()
-    argv = (
-        ["run", "--root", str(tmp_path / "root"), "--tmpdir", str(tmp_path / "t")]
-        + ["--evals-dir", str(tmp_path / "evals"), "--arm", "before"]
-        + ["--reader", "claude-code", "--out", str(tmp_path / "out")]
-    )
+    argv = [
+        "run",
+        "--root",
+        str(tmp_path / "root"),
+        "--tmpdir",
+        str(tmp_path / "t"),
+        "--evals-dir",
+        str(tmp_path / "evals"),
+        "--arm",
+        "before",
+        "--reader",
+        "claude-code",
+        "--out",
+        str(tmp_path / "out"),
+    ]
     assert resume_eval.main(argv) == 0
     monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
     assert resume_eval.main(argv) == 2
@@ -3925,9 +3985,21 @@ def test_a_batch_whose_login_lapses_stops_refused(
     monkeypatch.setattr(resume_eval, "run_jobs", run_jobs)
     (tmp_path / "evals").mkdir()
     code = resume_eval.main(
-        ["run", "--root", str(tmp_path / "root"), "--tmpdir", str(tmp_path / "t")]
-        + ["--evals-dir", str(tmp_path / "evals"), "--arm", "before"]
-        + ["--reader", "claude-code", "--out", str(tmp_path / "out")]
+        [
+            "run",
+            "--root",
+            str(tmp_path / "root"),
+            "--tmpdir",
+            str(tmp_path / "t"),
+            "--evals-dir",
+            str(tmp_path / "evals"),
+            "--arm",
+            "before",
+            "--reader",
+            "claude-code",
+            "--out",
+            str(tmp_path / "out"),
+        ]
     )
     assert code == 2 and "refused: claude: lapsed" in capsys.readouterr().err
 
@@ -4008,6 +4080,7 @@ def test_git_data_a_run_left_for_git_outside_the_sandbox_stops_the_batch(
     started: list[list[str]] = []
 
     def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+        _ = (cwd, env)
         started.append(cmd)
         return 0, _claude_status("claude.ai"), ""
 
@@ -4042,16 +4115,26 @@ def test_git_data_a_run_left_for_git_outside_the_sandbox_stops_the_batch(
     monkeypatch.setattr(resume_eval, "run_jobs", run_jobs)
     (tmp_path / "evals").mkdir()
     code = resume_eval.main(
-        ["run", "--root", str(tmp_path / "root"), "--tmpdir", str(tmp_path / "t")]
-        + ["--evals-dir", str(tmp_path / "evals"), "--arm", "before"]
-        + ["--reader", "claude-code", "--out", str(tmp_path / "out")]
+        [
+            "run",
+            "--root",
+            str(tmp_path / "root"),
+            "--tmpdir",
+            str(tmp_path / "t"),
+            "--evals-dir",
+            str(tmp_path / "evals"),
+            "--arm",
+            "before",
+            "--reader",
+            "claude-code",
+            "--out",
+            str(tmp_path / "out"),
+        ]
     )
     assert code == 2 and "refused: /r/.git/commondir exists" in capsys.readouterr().err
 
 
-def test_a_path_entry_a_run_can_write_refuses_the_batch(
-    tmp_path: Path, monkeypatch: Any
-) -> None:
+def test_a_path_entry_a_run_can_write_refuses_the_batch(tmp_path: Path) -> None:
     root, tmpdir = tmp_path / "root", tmp_path / "t"
     path = os.pathsep.join(
         ["/usr/bin", "", "bin", str(tmpdir / "bin"), str(root / "stubs" / "x")]
@@ -4098,9 +4181,21 @@ def test_a_copy_or_tmpdir_a_run_can_write_refuses_the_batch(
         f"--tmpdir {stubs} is inside --root"
     ]
     code = resume_eval.main(
-        ["run", "--root", str(root), "--tmpdir", str(tmpdir), "--arm", "before"]
-        + ["--copy", f"before={tmpdir / 'plugin'}"]
-        + ["--reader", "claude-code", "--out", str(tmp_path / "out")]
+        [
+            "run",
+            "--root",
+            str(root),
+            "--tmpdir",
+            str(tmpdir),
+            "--arm",
+            "before",
+            "--copy",
+            f"before={tmpdir / 'plugin'}",
+            "--reader",
+            "claude-code",
+            "--out",
+            str(tmp_path / "out"),
+        ]
     )
     assert (
         code == 2 and f"--copy {tmpdir / 'plugin'} is inside" in capsys.readouterr().err
@@ -4173,6 +4268,7 @@ def test_children_see_an_empty_anthropic_configuration(tmp_path: Path) -> None:
     seen: list[dict[str, str]] = []
 
     def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+        _ = (cmd, cwd)
         seen.append(env)
         return 0, _claude_status("claude.ai"), ""
 
@@ -4191,6 +4287,7 @@ def test_a_checked_call_passes_its_keywords_on(tmp_path: Path) -> None:
     def call(
         cmd: list[str], cwd: str, env: dict[str, str], stdin_text: str | None = None
     ) -> tuple[int, str, str]:
+        _ = (cwd, env)
         if cmd[1:3] == ["auth", "status"]:
             return 0, _claude_status("claude.ai"), ""
         seen.append(stdin_text)
@@ -4244,8 +4341,19 @@ def test_an_out_folder_a_run_can_write_refuses_the_run_and_the_report(
     monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", ())
     _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
     code = resume_eval.main(
-        ["run", "--root", str(root), "--tmpdir", str(tmpdir), "--arm", "before"]
-        + ["--reader", "claude-code", "--out", str(tmpdir / "out")]
+        [
+            "run",
+            "--root",
+            str(root),
+            "--tmpdir",
+            str(tmpdir),
+            "--arm",
+            "before",
+            "--reader",
+            "claude-code",
+            "--out",
+            str(tmpdir / "out"),
+        ]
     )
     assert code == 2 and f"--out {tmpdir / 'out'} is inside" in capsys.readouterr().err
 
@@ -4396,7 +4504,7 @@ def test_only_a_judge_429_in_a_run_is_kept_as_a_usage_limit(
     def read(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
         return {}
 
-    reply = [e for e in _recorded(recorded) if e.get("type") == "result"][0]
+    reply = next(e for e in _recorded(recorded) if e.get("type") == "result")
 
     def grade(*_args: Any) -> dict[str, bool]:
         judge = _judge_with(tmp_path, (1, json.dumps(reply), ""))
@@ -4578,9 +4686,22 @@ def _batch(
     monkeypatch.setattr(resume_eval, "run_jobs", jobs)
     (tmp_path / "evals").mkdir()
     return resume_eval.main(
-        ["run", "--root", str(tmp_path / "root"), "--tmpdir", str(tmp_path / "t")]
-        + ["--evals-dir", str(tmp_path / "evals"), "--arm", "before"]
-        + ["--reader", "claude-code", "--out", str(tmp_path / "out"), *extra]
+        [
+            "run",
+            "--root",
+            str(tmp_path / "root"),
+            "--tmpdir",
+            str(tmp_path / "t"),
+            "--evals-dir",
+            str(tmp_path / "evals"),
+            "--arm",
+            "before",
+            "--reader",
+            "claude-code",
+            "--out",
+            str(tmp_path / "out"),
+            *extra,
+        ]
     )
 
 
@@ -4996,7 +5117,7 @@ def _loop_resolve(real: Callable[..., Path]) -> Callable[..., Path]:
 
     def resolve(self: Path, strict: bool = False) -> Path:
         try:
-            os.stat(self)
+            self.stat()
         except OSError as exc:
             if exc.errno == errno.ELOOP:
                 raise RuntimeError(f"Symlink loop from {str(self)!r}") from exc
@@ -5018,6 +5139,7 @@ def test_a_marketplace_folder_in_a_link_loop_refuses_cleanly(
     known = json.loads(known_file.read_text(encoding="utf-8"))
     known["melodic-software"]["installLocation"] = str(loop)
     known_file.write_text(json.dumps(known), encoding="utf-8")
+    loop_real = loop.parent.resolve() / loop.name
     monkeypatch.setattr(resume_eval.Path, "resolve", _loop_resolve(Path.resolve))
     code = _batch(
         tmp_path,
@@ -5028,7 +5150,7 @@ def test_a_marketplace_folder_in_a_link_loop_refuses_cleanly(
     )
     assert code == 2
     assert (
-        f"refused: plugin {SOURCE_CONTROL}'s folder {os.path.realpath(loop)} is inside --root, --tmpdir or /tmp"
+        f"refused: plugin {SOURCE_CONTROL}'s folder {loop_real} is inside --root, --tmpdir or /tmp"
         in _stderr(capsys)
     )
 
@@ -5089,6 +5211,7 @@ def test_a_hooked_plugin_whose_marketplace_moves_where_a_sandbox_writes_stops_th
     started: list[list[str]] = []
 
     def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+        _ = (cwd, env)
         started.append(cmd)
         return 0, "", ""
 
@@ -5353,6 +5476,7 @@ def test_a_claude_call_stops_once_the_loaded_plugins_change(tmp_path: Path) -> N
     started: list[list[str]] = []
 
     def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+        _ = (cwd, env)
         started.append(cmd)
         return 0, "", ""
 
@@ -5378,6 +5502,7 @@ def test_the_recheck_compares_with_what_the_batch_checked(tmp_path: Path) -> Non
     started: list[list[str]] = []
 
     def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+        _ = (cwd, env)
         started.append(cmd)
         return 0, "", ""
 
@@ -5423,6 +5548,7 @@ def _rechecked(enabled: dict[str, bool]) -> tuple[Any, list[list[str]], Any]:
     started: list[list[str]] = []
 
     def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+        _ = (cwd, env)
         started.append(cmd)
         return 0, "", ""
 
@@ -5715,6 +5841,7 @@ def test_a_readable_copy_beside_an_unreadable_one_of_the_same_name_is_hashed(
     started: list[list[str]] = []
 
     def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+        _ = (cwd, env)
         started.append(cmd)
         return 0, "", ""
 

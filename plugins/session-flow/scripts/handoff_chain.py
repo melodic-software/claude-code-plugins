@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -604,8 +603,11 @@ def _resolve(cursor: Path, previous: str, strict: bool) -> Path | None:
         if not HANDOFF_NAME_RE.match(previous):
             return None
         path = cursor.parent / previous
-        here = os.path.normcase(os.path.realpath(cursor.parent))
-        there = os.path.normcase(os.path.dirname(os.path.realpath(path)))
+        try:
+            here = cursor.parent.resolve()
+            there = path.resolve().parent
+        except (OSError, RuntimeError):
+            return None
         return path if there == here else None
     for candidate in (
         cursor.parent / previous,
@@ -738,9 +740,13 @@ def _row_sessions(body: list[str] | None) -> dict[str, tuple[str, str]]:
     found: dict[str, tuple[str, str]] = {}
     for line in body or []:
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if line.lstrip().startswith("|") and len(cells) == 5 and cells[0] != "date":
-            if HANDOFF_NAME_RE.match(cells[4]):
-                found.setdefault(cells[4], (cells[1], cells[0]))
+        if (
+            line.lstrip().startswith("|")
+            and len(cells) == 5
+            and cells[0] != "date"
+            and HANDOFF_NAME_RE.match(cells[4])
+        ):
+            found.setdefault(cells[4], (cells[1], cells[0]))
     return found
 
 

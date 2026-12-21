@@ -1,6 +1,5 @@
 # GENERATED from lib/transcript_values.py by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
-# -*- coding: utf-8 -*-
 """Values every transcript reader shares: entrypoint classes, timestamps, version order, and census helpers.
 
 - `AUTOMATED_ENTRYPOINTS`: the `entrypoint` values of headless and Agent SDK runs;
@@ -155,7 +154,7 @@ def _percentile(values: list[float], fraction: float) -> float | None:
     if not values:
         return None
     ordered = sorted(values)
-    return ordered[min(len(ordered) - 1, int(round(fraction * (len(ordered) - 1))))]
+    return ordered[min(len(ordered) - 1, round(fraction * (len(ordered) - 1)))]
 
 
 def _relpath(path: str, cwd: str | None) -> str:

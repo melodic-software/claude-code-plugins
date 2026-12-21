@@ -1061,6 +1061,24 @@ const issueApi = (items = []) => {
 const CAPTURED_ORG_FIELDS = JSON.parse(readFileSync(new URL("./fixtures/org-issue-fields.json", import.meta.url), "utf8"));
 const WORK_STATUS_ID = CAPTURED_ORG_FIELDS.find((f) => f.name === WORK_STATUS_FIELD_NAME).id;
 
+function trackerSearchResponse(path, issues) {
+  const q = decodeURIComponent(path.match(/q=([^&]+)/)[1]);
+  const phrase = q.match(/"([^"]+)"/)[1];
+  const page = Number(path.match(/[?&]page=(\d+)/)?.[1] ?? 1);
+  const hits = issues.filter((i) => i.body.includes(phrase) && (!q.includes("is:open") || i.state === "open"));
+  return { items: hits.slice((page - 1) * 100, page * 100) };
+}
+
+function trackerFieldValuesResponse(method, num, body, fieldValues) {
+  if (method === "GET") return fieldValues.get(num) ?? [];
+  if (method === "POST") {
+    const rows = (body?.issue_field_values ?? []).map((v) => ({ issue_field_id: v.field_id, single_select_option: { name: v.value } }));
+    fieldValues.set(num, rows);
+    return rows;
+  }
+  return {};
+}
+
 const trackerApi = (issues = [], orgFields = CAPTURED_ORG_FIELDS) => {
   const calls = [];
   const fieldValues = new Map();
@@ -1070,16 +1088,8 @@ const trackerApi = (issues = [], orgFields = CAPTURED_ORG_FIELDS) => {
   const api = async (path, opts = {}) => {
     const method = opts.method ?? "GET";
     calls.push({ path, method, body: opts.body, apiVersion: opts.apiVersion });
-    if (path.startsWith("/orgs/") && path.endsWith("/issue-fields")) {
-      return orgFields;
-    }
-    if (path.startsWith("/search/issues")) {
-      const q = decodeURIComponent(path.match(/q=([^&]+)/)[1]);
-      const phrase = q.match(/"([^"]+)"/)[1];
-      const page = Number(path.match(/[?&]page=(\d+)/)?.[1] ?? 1);
-      const hits = issues.filter((i) => i.body.includes(phrase) && (!q.includes("is:open") || i.state === "open"));
-      return { items: hits.slice((page - 1) * 100, page * 100) };
-    }
+    if (path.startsWith("/orgs/") && path.endsWith("/issue-fields")) return orgFields;
+    if (path.startsWith("/search/issues")) return trackerSearchResponse(path, issues);
     if (method === "POST" && path === `/repos/${REPO}/issues`) {
       const { title, body, labels = [], type } = opts.body;
       const filed = { number: 100 + issues.length, user: APP, state: "open", title, body, labels: labels.map((name) => ({ name })), type: { name: type } };
@@ -1087,15 +1097,7 @@ const trackerApi = (issues = [], orgFields = CAPTURED_ORG_FIELDS) => {
       return filed;
     }
     const fvMatch = /^\/repos\/[^/]+\/[^/]+\/issues\/(\d+)\/issue-field-values$/.exec(path);
-    if (fvMatch) {
-      const num = Number(fvMatch[1]);
-      if (method === "GET") return fieldValues.get(num) ?? [];
-      if (method === "POST") {
-        const rows = (opts.body?.issue_field_values ?? []).map((v) => ({ issue_field_id: v.field_id, single_select_option: { name: v.value } }));
-        fieldValues.set(num, rows);
-        return rows;
-      }
-    }
+    if (fvMatch) return trackerFieldValuesResponse(method, Number(fvMatch[1]), opts.body, fieldValues);
     return method === "GET" ? [] : {};
   };
   return {

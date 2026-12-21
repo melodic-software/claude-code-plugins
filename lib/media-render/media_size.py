@@ -26,7 +26,7 @@ def limit_bytes(mb):
 def plan_split(starts, duration_s, size_bytes, limit):
     """starts: chapter start times in seconds, the first 0."""
     rate = size_bytes / duration_s
-    bounds = list(starts) + [duration_s]
+    bounds = [*starts, duration_s]
     parts, a = [], bounds[0]
     for i in range(1, len(bounds)):
         if (bounds[i] - bounds[i - 1]) * rate > limit:

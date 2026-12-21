@@ -28,9 +28,9 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-import babysit_merge as merge  # noqa: E402
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_verify_evidence as ve  # noqa: E402
+import babysit_merge as merge
+import babysit_merge_policy as policy
+import babysit_verify_evidence as ve
 
 REPO = "example-org/example-repo"
 NUMBER = 41
@@ -194,7 +194,7 @@ class EveryPathAsksOneExemption(unittest.TestCase):
         """Each dependency manager's Bot gets the `DEP` row on every path; a
         User with its login gets the `ORDINARY` one."""
         files = ((mock.Mock(path=BASELINE, previous_path=None),), True)
-        for login in DEPENDENCY_MANAGERS + ("renovate",):
+        for login in (*DEPENDENCY_MANAGERS, "renovate"):
             for kind, user_type in ((DEP, "Bot"), (ORDINARY, "User")):
                 pr = pull({"login": login, "type": user_type, "id": 9})
                 for path in PATHS:
@@ -253,7 +253,7 @@ class TheExemptionReadsItsSettings(unittest.TestCase):
                 self.assertEqual(ve.verdict_exemption(REPO, bot, reader), want)
 
     def test_a_user_named_like_a_dependency_manager_is_not_exempt(self) -> None:
-        for login in DEPENDENCY_MANAGERS + ("renovate",):
+        for login in (*DEPENDENCY_MANAGERS, "renovate"):
             person = pull({"login": login, "type": "User", "id": 9})
             with self.subTest(login=login):
                 self.assertIsNone(ve.verdict_exemption(REPO, person, CONFIG))

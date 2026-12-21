@@ -90,9 +90,10 @@ class PixelArtWebmTest(unittest.TestCase):
             self.skipTest("ffmpeg/ffprobe not installed")
         with tempfile.TemporaryDirectory() as tmp:
             webm, wav, out = (Path(tmp) / n for n in ("in.webm", "a.wav", "out.webm"))
-            subprocess.run(
+            ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
+            subprocess.run(  # noqa: S603  # fixed ffmpeg test fixture command
                 [
-                    "ffmpeg",
+                    ffmpeg,
                     "-v",
                     "error",
                     "-f",
@@ -105,9 +106,9 @@ class PixelArtWebmTest(unittest.TestCase):
                 ],
                 check=True,
             )
-            subprocess.run(
+            subprocess.run(  # noqa: S603  # fixed ffmpeg test fixture command
                 [
-                    "ffmpeg",
+                    ffmpeg,
                     "-v",
                     "error",
                     "-f",

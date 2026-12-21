@@ -67,9 +67,9 @@ class FetchLiveCommentsTruncationTests(unittest.TestCase):
                 "fetch_review_threads",
                 return_value=[_thread([_comment()], truncated=True, total=150)],
             ),
+            self.assertRaises(RuntimeError),
         ):
-            with self.assertRaises(RuntimeError):
-                bf.fetch_live_comments("owner/repo", 1)
+            bf.fetch_live_comments("owner/repo", 1)
 
     def test_untruncated_thread_collects_comments(self) -> None:
         with (
@@ -144,9 +144,9 @@ class Main642FailOpenTests(unittest.TestCase):
                     _thread([_comment(body="[CRITICAL] fresh unclassified finding")])
                 ],
             ),
+            redirect_stdout(buffer),
         ):
-            with redirect_stdout(buffer):
-                code = bf.main(["--pr", "1", "--self", "me[bot]"])
+            code = bf.main(["--pr", "1", "--self", "me[bot]"])
         self.assertEqual(code, 0)
         self.assertIn("findings=1 classified=0", buffer.getvalue())
 
@@ -166,9 +166,9 @@ class MainTruncationContractTests(unittest.TestCase):
                 "fetch_review_threads",
                 return_value=[_thread([_comment()], truncated=True, total=150)],
             ),
+            redirect_stdout(buffer),
         ):
-            with redirect_stdout(buffer):
-                code = bf.main(["--pr", "1", "--self", "me[bot]"])
+            code = bf.main(["--pr", "1", "--self", "me[bot]"])
         self.assertEqual(code, 2)
         self.assertNotIn("findings=", buffer.getvalue())
 

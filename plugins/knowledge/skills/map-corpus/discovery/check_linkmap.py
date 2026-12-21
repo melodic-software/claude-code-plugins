@@ -20,13 +20,13 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
+from pathlib import Path
 from typing import NoReturn
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(HERE, os.pardir, "lib"))
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "lib"))
 from gate_common import Failures, is_int, reject_duplicate_keys  # noqa: E402  (shared gate primitives)
 from parse_discovery import normalize_url  # noqa: E402  (URL identity has ONE owner)
 
@@ -58,7 +58,7 @@ def is_nonempty_string_list(value) -> bool:
 
 def load_json(path: str, what: str):
     try:
-        with open(path, "rb") as fh:
+        with Path(path).open("rb") as fh:
             raw = fh.read()
     except OSError as exc:
         fail(2, f"cannot read {what} {path!r}: {exc}")

@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import importlib
 import json
-import os
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -87,7 +86,7 @@ class _PerRunBuild:
     def save(self) -> None:
         tmp = self.checkpoint_path.with_name(self.checkpoint_path.name + ".tmp")
         tmp.write_text(json.dumps(self.state), encoding="utf-8")
-        os.replace(tmp, self.checkpoint_path)
+        tmp.replace(self.checkpoint_path)
 
     def _window_page(self, created: str, page: int) -> tuple[list[Any], int]:
         body = json_object(

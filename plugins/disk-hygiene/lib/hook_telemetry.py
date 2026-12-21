@@ -13,6 +13,7 @@ import os
 import subprocess
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Mapping, NamedTuple
 
 _SCHEMA_VERSION = "1.0"
@@ -31,7 +32,7 @@ def _resolve_sink(sink: str, repo_root: str | None) -> str | None:
     root = repo_root or os.environ.get(_PROJECT_DIR_ENV, "")
     if not root:
         return None
-    return os.path.join(root, sink)
+    return str(Path(root) / sink)
 
 
 def _utc_timestamp() -> str:

@@ -23,7 +23,7 @@ import sys
 import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -234,7 +234,7 @@ class OneRunSharesTheBaseReads(unittest.TestCase):
     branch are read once per run within `run_cache.MAX_AGE`; a failed read
     is never shared, and `shared=False` reads the rules fresh."""
 
-    RULES = [_status_checks_rule(CI_GATE)]
+    RULES: ClassVar[list[Any]] = [_status_checks_rule(CI_GATE)]
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
@@ -289,7 +289,7 @@ class AnAttendedGateReadsTheBaseFresh(unittest.TestCase):
     """Without `--unattended`, a gate run never takes the base's rules or the
     default branch from the run cache, whatever the cache holds."""
 
-    QUEUE = {"type": "merge_queue", "parameters": {}}
+    QUEUE: ClassVar[dict[str, Any]] = {"type": "merge_queue", "parameters": {}}
 
     def test_the_rules_and_the_default_branch_are_read_fresh(self) -> None:
         RepoConfigFake().install(self)

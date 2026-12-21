@@ -526,7 +526,7 @@ def record_migration(
     staging = path.with_suffix(transcript_sources.STAGING_SUFFIX)
     try:
         staging.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
-        os.replace(staging, path)
+        staging.replace(path)
     except OSError as exc:
         return f"the diagnostics record could not take the old store's migration state ({type(exc).__name__}: {exc})"
     return None

@@ -152,7 +152,7 @@ def _same_dir(a: str, b: Path | None) -> bool:
     if not a or b is None:
         return False
     try:
-        return os.path.realpath(os.path.expanduser(a)) == os.path.realpath(b)
+        return Path(a).expanduser().resolve() == Path(b).resolve()
     except OSError:
         return False
 
@@ -187,9 +187,9 @@ def _managed_settings_files() -> list[Path]:
     dropin = managed_dir / "managed-settings.d"
     try:
         names = sorted(
-            n
-            for n in os.listdir(dropin)
-            if n.endswith(".json") and not n.startswith(".")
+            p.name
+            for p in Path(dropin).iterdir()
+            if p.name.endswith(".json") and not p.name.startswith(".")
         )
     except OSError:
         names = []
