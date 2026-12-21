@@ -124,7 +124,7 @@ def fetch_text(profile: str, url: str) -> tuple[str | None, str | None, dict[str
         cmd.append(url)
         detail = ""
         try:
-            run = subprocess.run(
+            run = subprocess.run(  # noqa: S603
                 cmd,
                 env=env,
                 capture_output=True,
@@ -431,6 +431,71 @@ def _binary_index(
     return names, alias_owner
 
 
+def _classify_status(
+    row: dict[str, Any] | None,
+    reg: dict[str, Any] | None,
+    bin_alias_of: str | None,
+    docs_alias: bool,
+) -> str:
+    if row and row["removed"]:
+        registered = reg is not None or bin_alias_of is not None
+        return "removed_in_docs_but_registered" if registered else "removed_in_docs"
+    if docs_alias:
+        if reg is not None:
+            return "docs_alias_but_registered"
+        if bin_alias_of is not None:
+            return "alias"
+        return "docs_only"
+    if row is not None:
+        return "documented" if reg is not None or bin_alias_of else "docs_only"
+    return "undocumented"
+
+
+def _classify_entry(
+    name: str,
+    row: dict[str, Any] | None,
+    reg: dict[str, Any] | None,
+    bin_alias_of: str | None,
+    docs_aliases: dict[str, str],
+) -> dict[str, Any]:
+    docs_alias_of = docs_aliases.get(name) if row is None or row["is_alias"] else None
+    docs_alias = row["is_alias"] if row else name in docs_aliases
+    status = _classify_status(row, reg, bin_alias_of, docs_alias)
+    entry: dict[str, Any] = {
+        "status": status,
+        "binary_kind": reg["kind"] if reg else ("alias" if bin_alias_of else None),
+        "binary_alias_of": bin_alias_of,
+        "docs_kind": "alias" if docs_alias else (row["kind"] if row else None),
+        "docs_args": row["args"] if row else None,
+        "docs_alias_of": docs_alias_of,
+        "docs_summary": row["summary"] if row else None,
+    }
+    if row and row["removed_version"]:
+        entry["docs_removed_version"] = row["removed_version"]
+    if reg and reg.get("plugin_backed"):
+        entry["plugin_backed"] = True
+    entry["kind_mismatch"] = bool(
+        row and reg and not row["is_alias"] and row["kind"] != reg["kind"]
+    )
+    if reg and row:
+        documented_aliases = set(row["aliases"]) | {
+            a for a, owner in docs_aliases.items() if owner == name
+        }
+        only_docs = sorted(documented_aliases - set(reg["aliases"]))
+        only_binary = sorted(set(reg["aliases"]) - documented_aliases)
+        if only_docs or only_binary:
+            entry["alias_disagreement"] = {
+                "docs_only": only_docs,
+                "binary_only": only_binary,
+            }
+    if docs_alias_of and bin_alias_of and docs_alias_of != bin_alias_of:
+        entry["alias_target_disagreement"] = {
+            "docs": docs_alias_of,
+            "binary": bin_alias_of,
+        }
+    return entry
+
+
 def classify(
     report: dict[str, Any],
     rows: dict[str, dict[str, Any]],
@@ -455,59 +520,7 @@ def classify(
         reg = binary.get(name)
         if reg and reg["internal"] and row is None and name not in docs_aliases:
             continue
-        bin_alias_of = alias_owner.get(name)
-        docs_alias_of = (
-            docs_aliases.get(name) if row is None or row["is_alias"] else None
-        )
-        docs_alias = row["is_alias"] if row else name in docs_aliases
-        if row and row["removed"]:
-            registered = reg is not None or bin_alias_of is not None
-            status = (
-                "removed_in_docs_but_registered" if registered else "removed_in_docs"
-            )
-        elif docs_alias:
-            if reg is not None:
-                status = "docs_alias_but_registered"
-            elif bin_alias_of is not None:
-                status = "alias"
-            else:
-                status = "docs_only"
-        elif row is not None:
-            status = "documented" if reg is not None or bin_alias_of else "docs_only"
-        else:
-            status = "undocumented"
-        entry: dict[str, Any] = {
-            "status": status,
-            "binary_kind": reg["kind"] if reg else ("alias" if bin_alias_of else None),
-            "binary_alias_of": bin_alias_of,
-            "docs_kind": "alias" if docs_alias else (row["kind"] if row else None),
-            "docs_args": row["args"] if row else None,
-            "docs_alias_of": docs_alias_of,
-            "docs_summary": row["summary"] if row else None,
-        }
-        if row and row["removed_version"]:
-            entry["docs_removed_version"] = row["removed_version"]
-        if reg and reg.get("plugin_backed"):
-            entry["plugin_backed"] = True
-        entry["kind_mismatch"] = bool(
-            row and reg and not row["is_alias"] and row["kind"] != reg["kind"]
-        )
-        if reg and row:
-            documented_aliases = set(row["aliases"]) | {
-                a for a, owner in docs_aliases.items() if owner == name
-            }
-            only_docs = sorted(documented_aliases - set(reg["aliases"]))
-            only_binary = sorted(set(reg["aliases"]) - documented_aliases)
-            if only_docs or only_binary:
-                entry["alias_disagreement"] = {
-                    "docs_only": only_docs,
-                    "binary_only": only_binary,
-                }
-        if docs_alias_of and bin_alias_of and docs_alias_of != bin_alias_of:
-            entry["alias_target_disagreement"] = {
-                "docs": docs_alias_of,
-                "binary": bin_alias_of,
-            }
+        entry = _classify_entry(name, row, reg, alias_owner.get(name), docs_aliases)
         entry["changelog"] = changelog.get(name) if changelog is not None else None
         out[name] = entry
     return out

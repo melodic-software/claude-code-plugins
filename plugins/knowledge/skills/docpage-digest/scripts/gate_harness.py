@@ -49,7 +49,7 @@ class GateTestCase(unittest.TestCase):
         self.source = write(self.dir, "source.md", self.source_text)
 
     def invoke_argv(self, *args: str):
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
             [sys.executable, self.gate, *args],
             capture_output=True,
         )

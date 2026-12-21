@@ -14,11 +14,11 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import audit_performance as engine  # noqa: E402
+import audit_performance as engine
 
 
 def write_settings(root: Path, payload: dict) -> None:
@@ -544,7 +544,7 @@ class TestPerToolCallEventSet(unittest.TestCase):
 class TestFanOutProjection(unittest.TestCase):
     """A registered-row count cannot say what one tool call actually spawns."""
 
-    ENTRIES = [
+    ENTRIES: ClassVar[list[dict[str, Any]]] = [
         {
             "event": "PostToolUse",
             "matcher": "Write|Edit|NotebookEdit",
@@ -806,7 +806,7 @@ class TestFanOutProjection(unittest.TestCase):
             "if": "Edit(*.go)",
             "source": "formatter",
         }
-        projection = engine.project_fan_out(self.ENTRIES + [go_gate])
+        projection = engine.project_fan_out([*self.ENTRIES, go_gate])
         self.assertNotIn(".go", engine.PROJECTION_FILE_KINDS)
         self.assertEqual(projection["discovered_file_kinds"], [".go"])
         self.assertEqual(
@@ -839,7 +839,7 @@ class TestFanOutProjection(unittest.TestCase):
             "if": None,
             "source": "odd",
         }
-        projection = engine.project_fan_out(self.ENTRIES + [odd])
+        projection = engine.project_fan_out([*self.ENTRIES, odd])
         rows = self.rows(projection)
         self.assertEqual(rows[("PostToolUse", "Bash", None)]["fires"], 1)
         self.assertEqual(
@@ -1125,9 +1125,8 @@ class TestProcLinkRead(unittest.TestCase):
         self.assertEqual(set(engine.PROC_LINK_READS), {"exe"})
 
     def test_reading_a_non_allowlisted_link_raises(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            with self.assertRaises(AssertionError):
-                engine.read_proc_link(1, "cwd", Path(tmp))
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(AssertionError):
+            engine.read_proc_link(1, "cwd", Path(tmp))
 
     @unittest.skipIf(sys.platform == "win32", "/proc links exist only on Linux")
     def test_the_executable_link_target_is_returned_without_the_deleted_marker(self):
@@ -1726,13 +1725,14 @@ class TestDeadParentCensusNeedsCreatorParentPids(unittest.TestCase):
 
     def test_off_windows_the_verdict_says_it_cannot_see_an_adopted_orphan(self):
         def with_adopted_shell(init_name: str) -> list[dict]:
-            return self.adopted_table(init_name) + [
+            return [
+                *self.adopted_table(init_name),
                 {
                     "pid": 505,
                     "ppid": 1,
                     "name": "bash",
                     "started_epoch": self.NOW - 2 * 86400,
-                }
+                },
             ]
 
         for platform, init_name in (
@@ -1791,7 +1791,7 @@ class TestPopulationTrend(unittest.TestCase):
 
     def test_a_rising_count_with_nothing_exiting_is_accumulation(self):
         first = [{"pid": 1, "name": "conhost.exe"}, {"pid": 2, "name": "conhost.exe"}]
-        second = first + [{"pid": 3, "name": "conhost.exe"}]
+        second = [*first, {"pid": 3, "name": "conhost.exe"}]
         result = engine.population_trend(
             first, second, 3.0, engine.KernelFilterOptions(platform="darwin")
         )
@@ -1821,7 +1821,7 @@ class TestPopulationTrend(unittest.TestCase):
     def test_a_name_absent_from_the_first_sample_appeared_rather_than_accumulated(self):
         """One arrival of a name nothing was running seconds ago is not a leak."""
         first = [{"pid": 1, "name": "bash"}]
-        second = first + [{"pid": 9, "name": "kworker/u64:3"}]
+        second = [*first, {"pid": 9, "name": "kworker/u64:3"}]
         rows = engine.population_trend(
             first, second, 3.0, engine.KernelFilterOptions(platform="darwin")
         )["most_active"]
@@ -1831,7 +1831,7 @@ class TestPopulationTrend(unittest.TestCase):
 
     def test_accumulation_still_requires_a_nonzero_first_sample(self):
         first = [{"pid": 1, "name": "conhost.exe"}, {"pid": 2, "name": "conhost.exe"}]
-        second = first + [{"pid": 3, "name": "conhost.exe"}]
+        second = [*first, {"pid": 3, "name": "conhost.exe"}]
         row = engine.population_trend(
             first, second, 3.0, engine.KernelFilterOptions(platform="darwin")
         )["most_active"][0]
@@ -1851,7 +1851,8 @@ class TestKernelThreadExclusion(unittest.TestCase):
 
     def samples(self):
         first = [{"pid": 10, "name": "node"}]
-        second = first + [
+        second = [
+            *first,
             {"pid": 101, "name": "kworker/0:2"},
             {"pid": 102, "name": "kworker/0:2"},
         ]
@@ -1865,7 +1866,7 @@ class TestKernelThreadExclusion(unittest.TestCase):
             3.0,
             engine.KernelFilterOptions(
                 platform="linux",
-                classify=lambda pid, proc_root=None: pid >= 100,
+                classify=lambda pid, _proc_root=None: pid >= 100,
             ),
         )
         self.assertNotIn("kworker/0:2", [r["name"] for r in result["most_active"]])
@@ -1880,7 +1881,7 @@ class TestKernelThreadExclusion(unittest.TestCase):
             3.0,
             engine.KernelFilterOptions(
                 platform="linux",
-                classify=lambda pid, proc_root=None: False,
+                classify=lambda _pid, _proc_root=None: False,
             ),
         )
         self.assertIn("node", [r["name"] for r in result["most_active"]])
@@ -1895,7 +1896,7 @@ class TestKernelThreadExclusion(unittest.TestCase):
             3.0,
             engine.KernelFilterOptions(
                 platform="linux",
-                classify=lambda pid, proc_root=None: True if pid == 101 else None,
+                classify=lambda pid, _proc_root=None: True if pid == 101 else None,
             ),
         )
         self.assertIn("kworker/0:2", [r["name"] for r in result["most_active"]])
@@ -1906,7 +1907,7 @@ class TestKernelThreadExclusion(unittest.TestCase):
         pids = {"kworker/0:2": {1, 2, 3}, "kworker/1:0": {4, 5}}
         seen: list[int] = []
 
-        def classify(pid, proc_root=None):
+        def classify(pid, _proc_root=None):
             seen.append(pid)
             return True
 
@@ -1928,7 +1929,7 @@ class TestKernelThreadExclusion(unittest.TestCase):
             pids,
             engine.KernelFilterOptions(
                 platform="linux",
-                classify=lambda pid, proc_root=None: True,
+                classify=lambda _pid, _proc_root=None: True,
                 classify_cap=2,
             ),
         )
@@ -1944,7 +1945,7 @@ class TestKernelThreadExclusion(unittest.TestCase):
             pids,
             engine.KernelFilterOptions(
                 platform="linux",
-                classify=lambda pid, proc_root=None: True,
+                classify=lambda _pid, _proc_root=None: True,
                 classify_cap=2,
             ),
         )
@@ -1962,7 +1963,7 @@ class TestKernelThreadExclusion(unittest.TestCase):
             pids,
             engine.KernelFilterOptions(
                 platform="linux",
-                classify=lambda pid, proc_root=None: pid < 3,
+                classify=lambda pid, _proc_root=None: pid < 3,
                 classify_cap=50,
                 keep=10,
             ),
@@ -2728,7 +2729,7 @@ class CollectionHeaderTest(unittest.TestCase):
         ]
 
     def run_engine(self, *args: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603
             [
                 sys.executable,
                 engine.__file__,

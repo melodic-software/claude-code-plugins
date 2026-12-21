@@ -29,7 +29,7 @@ SEPARATOR = re.compile(r"^\|( *:?-{3,}:? *\|)+$")
 def extract() -> str:
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "source.md"
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, EXTRACTOR, FIXTURE, str(out)],
             capture_output=True,
             check=False,

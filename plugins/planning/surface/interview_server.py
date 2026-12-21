@@ -13,6 +13,7 @@ under a one-watcher lease; responses.json is the event log it delivers.
 """
 
 import argparse
+import contextlib
 import hashlib
 import heapq
 import html
@@ -26,13 +27,14 @@ import sys
 import tempfile
 import time
 from pathlib import Path, PureWindowsPath
+from typing import Any
 from urllib.parse import quote
 
 from question_shape import restates, withheld
 from session_bridge import (
-    MAX_STREAMS,  # noqa: F401  # the stream limits, read through this module by its tests
+    MAX_STREAMS,
     NO_WINDOW,
-    PING_SECONDS,  # noqa: F401
+    PING_SECONDS,
     READING_WINDOW,
     Conflict,
     LoopbackHandler,
@@ -206,7 +208,7 @@ def repo_root(data_dir):
 
 def run_quiet(cmd):
     try:
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603
             cmd,
             capture_output=True,
             text=True,
@@ -339,57 +341,43 @@ class Settings:
         if seen.get(key) == digest:
             return
         self.note(message)
-        try:
+        with contextlib.suppress(OSError):
             record.write_text(
                 json.dumps({**seen, key: digest}) + "\n", encoding="utf-8"
             )
-        except OSError:
-            pass
 
-    def resolve(self, data_dir, user_file=None):
-        """({key: {value, layer}}, {}); retired themeTokens and theme.json emit a one-time notice."""
-        out = {k: {"value": v, "layer": "default"} for k, v in DEFAULT_SETTINGS.items()}
-        team = yaml_section(self.team_file, "team", self.note)
-        personal = yaml_section(self.personal_file, "personal", self.note)
-        user = self.read(user_file, "user settings")
-        layers = (
-            ("team", team, TEAM_KEYS | {"themeTokens"}),
-            ("personal", personal, set(DEFAULT_SETTINGS) | {"themeTokens"}),
-            ("user", user, set(DEFAULT_SETTINGS) | USER_ONLY | {"themeTokens"}),
-            (
-                "session",
-                self.read(Path(data_dir) / "settings.json", "session settings"),
-                None,
-            ),
-        )
-        for layer, data, allowed in layers:
-            for k, v in data.items():
-                if allowed is not None and k not in allowed:
-                    why = (
-                        "not allowed in this layer"
-                        if k in DEFAULT_SETTINGS
-                        else "unknown key"
-                    )
-                    self.note(f"{layer} layer: {k} ignored ({why})")
-                    continue
-                if k not in DEFAULT_SETTINGS:
-                    continue
-                err = setting_error(k, v)
-                if err:
-                    if layer in ("team", "personal"):
-                        self.note(f"{layer} layer: {err}; the default applies")
-                        out[k] = {"value": DEFAULT_SETTINGS[k], "layer": "default"}
-                    else:
-                        self.note(f"{layer} layer: {err}; the layer below applies")
-                    continue
-                out[k] = {"value": v, "layer": layer}
-        if out["settleQuiet"]["value"] > out["settleBurst"]["value"]:
-            self.note(
-                "settleQuiet is greater than settleBurst; the defaults apply to both"
-            )
-            for k in ("settleQuiet", "settleBurst"):
-                out[k] = {"value": DEFAULT_SETTINGS[k], "layer": "default"}
-        for layer, data in (("team", team), ("personal", personal), ("user", user)):
+    def _apply_layer(
+        self,
+        layer: str,
+        data: dict[str, Any],
+        allowed: set[str] | None,
+        out: dict[str, Any],
+    ) -> None:
+        for k, v in data.items():
+            if allowed is not None and k not in allowed:
+                why = (
+                    "not allowed in this layer"
+                    if k in DEFAULT_SETTINGS
+                    else "unknown key"
+                )
+                self.note(f"{layer} layer: {k} ignored ({why})")
+                continue
+            if k not in DEFAULT_SETTINGS:
+                continue
+            err = setting_error(k, v)
+            if err:
+                if layer in ("team", "personal"):
+                    self.note(f"{layer} layer: {err}; the default applies")
+                    out[k] = {"value": DEFAULT_SETTINGS[k], "layer": "default"}
+                else:
+                    self.note(f"{layer} layer: {err}; the layer below applies")
+                continue
+            out[k] = {"value": v, "layer": layer}
+
+    def _note_retired_theme(
+        self, data_dir: Any, named_layers: tuple[tuple[str, dict[str, Any]], ...]
+    ) -> None:
+        for layer, data in named_layers:
             if "themeTokens" not in data:
                 continue
             digest = hashlib.sha256(
@@ -423,6 +411,34 @@ class Settings:
                 "move overrides to branding in docs/conventions/rendered-views.yaml "
                 "(or rendered-views.local.yaml)",
             )
+
+    def resolve(self, data_dir, user_file=None):
+        """({key: {value, layer}}, {}); retired themeTokens and theme.json emit a one-time notice."""
+        out = {k: {"value": v, "layer": "default"} for k, v in DEFAULT_SETTINGS.items()}
+        team = yaml_section(self.team_file, "team", self.note)
+        personal = yaml_section(self.personal_file, "personal", self.note)
+        user = self.read(user_file, "user settings")
+        layers = (
+            ("team", team, TEAM_KEYS | {"themeTokens"}),
+            ("personal", personal, set(DEFAULT_SETTINGS) | {"themeTokens"}),
+            ("user", user, set(DEFAULT_SETTINGS) | USER_ONLY | {"themeTokens"}),
+            (
+                "session",
+                self.read(Path(data_dir) / "settings.json", "session settings"),
+                None,
+            ),
+        )
+        for layer, data, allowed in layers:
+            self._apply_layer(layer, data, allowed, out)
+        if out["settleQuiet"]["value"] > out["settleBurst"]["value"]:
+            self.note(
+                "settleQuiet is greater than settleBurst; the defaults apply to both"
+            )
+            for k in ("settleQuiet", "settleBurst"):
+                out[k] = {"value": DEFAULT_SETTINGS[k], "layer": "default"}
+        self._note_retired_theme(
+            data_dir, (("team", team), ("personal", personal), ("user", user))
+        )
         return out, {}
 
     def retired_destination(self, key):
@@ -474,12 +490,10 @@ class Settings:
             data = {}
         for k in data:
             self.note(f"  {k} goes to {self.retired_destination(k)}")
-        try:
+        with contextlib.suppress(OSError):
             record.write_text(
                 json.dumps({**seen, shown: digest}) + "\n", encoding="utf-8"
             )
-        except OSError:
-            pass
 
 
 def question_states(doc, r):
@@ -588,6 +602,156 @@ def answer_order(questions, threshold):
     return order
 
 
+def _build_replay(
+    qs: list[dict[str, Any]],
+    events: list[dict[str, Any]],
+    children: dict[str, list[str]],
+) -> list[tuple[Any, ...]]:
+    terminal = [
+        {
+            "id": q["id"],
+            "kind": t["decision"],
+            "alt": t.get("alt"),
+            "text": t.get("text") or "",
+            "at": t["updatedAt"],
+            "rev": t.get("rev") or 0,
+        }
+        for q in qs
+        if isinstance(t := q.get("terminal"), dict)
+        and t.get("decision")
+        and isinstance(t.get("updatedAt"), str)
+    ]
+
+    def slot(at: str) -> int:
+        return next(
+            (i for i, e in enumerate(events) if (e.get("at") or "") >= at),
+            len(events),
+        )
+
+    changes = [
+        {
+            "id": q["id"],
+            "kind": "rec",
+            "at": h.get("at") or "",
+            "seq": h["pageSeq"],
+            "rev": h.get("rev") or 0,
+            "hit": [*(h.get("affects") or []), *children.get(q["id"], [])],
+        }
+        for q in qs
+        for h in q.get("history") or []
+        if isinstance(h, dict) and isinstance(h.get("pageSeq"), int)
+    ]
+
+    def after(seq: int) -> int:
+        return next(
+            (i for i, e in enumerate(events) if e.get("seq", 0) > seq), len(events)
+        )
+
+    reviews: list[tuple[Any, ...]] = [
+        (
+            after(h["reviewSeq"])
+            if isinstance(h.get("reviewSeq"), int)
+            else slot(h.get("at") or ""),
+            0,
+            h.get("at") or "",
+            h.get("rev") or 0,
+            {"id": q["id"], "kind": "review"},
+        )
+        for q in qs
+        for h in q.get("history") or []
+        if isinstance(h, dict)
+        and (
+            isinstance(h.get("reviewSeq"), int)
+            or h.get("kind") in ("revise", "depends", "group")
+        )
+    ]
+    replay: list[tuple[Any, ...]] = [(i, 1, "", 0, e) for i, e in enumerate(events)]
+    replay += [(slot(t["at"]), 0, t["at"], t["rev"], t) for t in terminal]
+    replay += [(after(c["seq"]), 0, c["at"], c["rev"], c) for c in changes]
+    replay += reviews
+    return sorted(replay, key=lambda x: x[:4])
+
+
+def _apply_decision_replay(
+    e: dict[str, Any], state: dict[str, Any], children: dict[str, list[str]]
+) -> None:
+    qid = e["id"]
+    live, stale, changed, ahead, value, pending, recs = (
+        state["live"],
+        state["stale"],
+        state["changed"],
+        state["ahead"],
+        state["value"],
+        state["pending"],
+        state["recs"],
+    )
+    stale.discard(qid)
+    changed.pop(qid, None)
+    before = value.get(qid)
+    live[qid] = e["kind"] != "reopen"
+    value[qid] = decision_value(e, recs.get(qid, 0)) if live[qid] else None
+    ahead[qid] = set(e.get("outOfOrder") or []) if live[qid] else set()
+    if live[qid]:
+        pending.pop(qid, None)
+    if before is not None and value[qid] != before:
+        for c in children.get(qid, []):
+            if c == qid:
+                continue
+            if live.get(c):
+                stale.add(c)
+            elif qid not in pending.setdefault(c, []):
+                pending[c].append(qid)
+    elif live[qid] and before is None:
+        stale.update(c for c in children.get(qid, []) if live.get(c))
+    if live[qid]:
+        for c, waited in ahead.items():
+            if qid in waited and c != qid:
+                waited.discard(qid)
+                if live.get(c):
+                    stale.add(c)
+
+
+def _replay_derived(
+    replay: list[tuple[Any, ...]], children: dict[str, list[str]]
+) -> tuple[set[str], dict[str, list[str]], dict[str, list[str]]]:
+    state: dict[str, Any] = {
+        "live": {},
+        "stale": set(),
+        "changed": {},
+        "ahead": {},
+        "value": {},
+        "pending": {},
+        "recs": {},
+    }
+    for *_, e in replay:
+        qid = e["id"]
+        if e["kind"] in ("rec", "review"):
+            state["pending"].pop(qid, None)
+        if e["kind"] == "review":
+            continue
+        if e["kind"] == "rec":
+            state["recs"][qid] = state["recs"].get(qid, 0) + 1
+            hit = {c for c in e["hit"] if c != qid and state["live"].get(c)}
+            state["stale"].update(hit)
+            for c in hit:
+                state["changed"].setdefault(c, [])
+                if qid not in state["changed"][c]:
+                    state["changed"][c].append(qid)
+            continue
+        _apply_decision_replay(e, state, children)
+    return state["stale"], state["changed"], state["pending"]
+
+
+def _upstream_stale(qid: str, deps: dict[str, list[str]], stale: set[str]) -> list[str]:
+    seen, level, found = {qid}, list(deps.get(qid, [])), []
+    while level:
+        level = sorted(set(level) - seen)
+        seen.update(level)
+        found += [p for p in level if p in stale]
+        level = [g for p in level for g in deps.get(p, [])]
+    return found
+
+
 def derive_states(doc, r):
     """(states, upstream_changed, upstream_stale, changed_by). states maps each question id to
     (state, revising); none of the four is written to questions.json.
@@ -638,110 +802,8 @@ def derive_states(doc, r):
         ),
         key=lambda e: e.get("seq", 0),
     )
-    terminal = [
-        {
-            "id": q["id"],
-            "kind": t["decision"],
-            "alt": t.get("alt"),
-            "text": t.get("text") or "",
-            "at": t["updatedAt"],
-            "rev": t.get("rev") or 0,
-        }
-        for q in qs
-        if isinstance(t := q.get("terminal"), dict)
-        and t.get("decision")
-        and isinstance(t.get("updatedAt"), str)
-    ]
-
-    def slot(at):
-        return next(
-            (i for i, e in enumerate(events) if (e.get("at") or "") >= at),
-            len(events),
-        )
-
-    changes = [
-        {
-            "id": q["id"],
-            "kind": "rec",
-            "at": h.get("at") or "",
-            "seq": h["pageSeq"],
-            "rev": h.get("rev") or 0,
-            "hit": [*(h.get("affects") or []), *children.get(q["id"], [])],
-        }
-        for q in qs
-        for h in q.get("history") or []
-        if isinstance(h, dict) and isinstance(h.get("pageSeq"), int)
-    ]
-
-    def after(seq):
-        return next(
-            (i for i, e in enumerate(events) if e.get("seq", 0) > seq), len(events)
-        )
-
-    reviews = [
-        (
-            after(h["reviewSeq"])
-            if isinstance(h.get("reviewSeq"), int)
-            else slot(h.get("at") or ""),
-            0,
-            h.get("at") or "",
-            h.get("rev") or 0,
-            {"id": q["id"], "kind": "review"},
-        )
-        for q in qs
-        for h in q.get("history") or []
-        if isinstance(h, dict)
-        and (
-            isinstance(h.get("reviewSeq"), int)
-            or h.get("kind") in ("revise", "depends", "group")
-        )
-    ]
-
-    replay = [(i, 1, "", 0, e) for i, e in enumerate(events)]
-    replay += [(slot(t["at"]), 0, t["at"], t["rev"], t) for t in terminal]
-    replay += [(after(c["seq"]), 0, c["at"], c["rev"], c) for c in changes]
-    replay += reviews
-    live, stale, changed, ahead = {}, set(), {}, {}
-    value, pending, recs = {}, {}, {}
-    for *_, e in sorted(replay, key=lambda x: x[:4]):
-        qid = e["id"]
-        if e["kind"] in ("rec", "review"):
-            pending.pop(qid, None)
-        if e["kind"] == "review":
-            continue
-        if e["kind"] == "rec":
-            recs[qid] = recs.get(qid, 0) + 1
-            hit = {c for c in e["hit"] if c != qid and live.get(c)}
-            stale.update(hit)
-            for c in hit:
-                changed.setdefault(c, [])
-                if qid not in changed[c]:
-                    changed[c].append(qid)
-            continue
-        stale.discard(qid)
-        changed.pop(qid, None)
-        before = value.get(qid)
-        live[qid] = e["kind"] != "reopen"
-        value[qid] = decision_value(e, recs.get(qid, 0)) if live[qid] else None
-        ahead[qid] = set(e.get("outOfOrder") or []) if live[qid] else set()
-        if live[qid]:
-            pending.pop(qid, None)
-        if before is not None and value[qid] != before:
-            for c in children.get(qid, []):
-                if c == qid:
-                    continue
-                if live.get(c):
-                    stale.add(c)
-                elif qid not in pending.setdefault(c, []):
-                    pending[c].append(qid)
-        elif live[qid] and before is None:
-            stale.update(c for c in children.get(qid, []) if live.get(c))
-        if live[qid]:
-            for c, waited in ahead.items():
-                if qid in waited and c != qid:
-                    waited.discard(qid)
-                    if live.get(c):
-                        stale.add(c)
+    replay = _build_replay(qs, events, children)
+    stale, changed, pending = _replay_derived(replay, children)
     answers = {q["id"]: proposal_answer(q, r.get("events")) for q in qs}
     archived = {
         q["id"] for q in qs if q.get("archived") or answers[q["id"]] == "decline"
@@ -754,16 +816,6 @@ def derive_states(doc, r):
             continue
         pending[qid] = [*pending.get(qid, []), *missing]
         stale.discard(qid)
-
-    def upstream(qid):
-        seen, level, found = {qid}, list(deps.get(qid, [])), []
-        while level:
-            level = sorted(set(level) - seen)
-            seen.update(level)
-            found += [p for p in level if p in stale]
-            level = [g for p in level for g in deps.get(p, [])]
-        return found
-
     revising = {
         e["id"]
         for e in events
@@ -781,7 +833,7 @@ def derive_states(doc, r):
             state = "stale"
         elif qid in pending:
             state = "upstream-changed"
-        elif up.setdefault(qid, upstream(qid)):
+        elif up.setdefault(qid, _upstream_stale(qid, deps, stale)):
             state = "upstream-pending"
         else:
             state = "open"
@@ -794,16 +846,23 @@ def derive_states(doc, r):
     )
 
 
+def _read_json_once(path: Any, default: Any) -> tuple[bool, Any]:
+    try:
+        with Path(path).open("r", encoding="utf-8") as f:
+            return True, json.loads(f.read())
+    except FileNotFoundError:
+        return True, json.loads(json.dumps(default))
+    except (json.JSONDecodeError, PermissionError):
+        return False, None
+
+
 def load_json(path, default):
     """Read a JSON file; retry briefly when a writer is mid-replace. Missing file gives default."""
     for _ in range(10):
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                return json.loads(f.read())
-        except FileNotFoundError:
-            return json.loads(json.dumps(default))
-        except (json.JSONDecodeError, PermissionError):
-            time.sleep(0.05)
+        ok, data = _read_json_once(path, default)
+        if ok:
+            return data
+        time.sleep(0.05)
     raise RuntimeError(f"could not read {path}")
 
 
@@ -853,7 +912,7 @@ def open_body(data_dir, v):
     elif f == "image" and str(c).lower().startswith(
         ("data:image/", "http://", "https://")
     ):
-        return 200, f'<img alt="" src="{html.escape(c)}">'.encode("utf-8"), "text/html"
+        return 200, f'<img alt="" src="{html.escape(c)}">'.encode(), "text/html"
     if not isinstance(c, bytes):
         c = c if isinstance(c, str) else json.dumps(c, ensure_ascii=False)
         c = c.encode("utf-8")
@@ -882,7 +941,7 @@ def read_visual_file(data_dir, file):
         path = (root / file).resolve()
         if not path.is_file() or runtime_path(path.relative_to(root)):
             return None
-        with open(path, "rb") as f:
+        with Path(path).open("rb") as f:
             if os.fstat(f.fileno()).st_nlink > 1:
                 return None
             return f.read(MAX_VISUAL_FILE + 1)
@@ -1359,6 +1418,40 @@ class Hub(LoopbackWatcher):
     def state(self):
         return self.read_state()[0]
 
+    @staticmethod
+    def _annotate_questions(
+        q: dict[str, Any],
+        r: dict[str, Any],
+        derived_info: tuple[Any, Any, Any, Any],
+        chains: dict[str, Any],
+    ) -> None:
+        from exporters import latest_decision
+
+        derived, changed, waits, changed_by = derived_info
+        for x in q.get("questions") or []:
+            if not isinstance(x, dict):
+                continue
+            qid = x.get("id")
+            if qid in chains:
+                x["supersedesChain"] = chains[qid]
+            if qid in derived:
+                x["state"], x["revising"] = derived[qid]
+                if qid in changed:
+                    x["upstreamChanged"] = changed[qid]
+                if qid in waits:
+                    x["upstreamStale"] = waits[qid]
+                if qid in changed_by:
+                    x["changedBy"] = changed_by[qid]
+                x["answered"] = bool(
+                    (latest_decision(x, r.get("responses", {})) or {}).get("decision")
+                )
+            rec = x.get("recommendation")
+            if withheld(rec):
+                x["withheld"] = True
+            for a in x.get("alternatives") or []:
+                if isinstance(a, dict) and restates(a.get("text"), rec):
+                    a["restates"] = True
+
     def read_state(self):
         """(state, stale); stale means the read failed and the last good state was reused."""
         stale = False
@@ -1367,33 +1460,9 @@ class Hub(LoopbackWatcher):
             r = load_json(self.responses, EMPTY_RESPONSES)
             settings, theme = self.layers.resolve(self.dir, self.user_settings())
             release_user_holds(q, r)
-            derived, changed, waits, changed_by = derive_states(q, r)
+            derived_info = derive_states(q, r)
             chains = supersede_chains(q)
-            from exporters import latest_decision
-
-            for x in q.get("questions") or []:
-                if isinstance(x, dict) and x.get("id") in chains:
-                    x["supersedesChain"] = chains[x["id"]]
-                if isinstance(x, dict) and x.get("id") in derived:
-                    x["state"], x["revising"] = derived[x["id"]]
-                    if x["id"] in changed:
-                        x["upstreamChanged"] = changed[x["id"]]
-                    if x["id"] in waits:
-                        x["upstreamStale"] = waits[x["id"]]
-                    if x["id"] in changed_by:
-                        x["changedBy"] = changed_by[x["id"]]
-                    x["answered"] = bool(
-                        (latest_decision(x, r.get("responses", {})) or {}).get(
-                            "decision"
-                        )
-                    )
-                if isinstance(x, dict):
-                    rec = x.get("recommendation")
-                    if withheld(rec):
-                        x["withheld"] = True
-                    for a in x.get("alternatives") or []:
-                        if isinstance(a, dict) and restates(a.get("text"), rec):
-                            a["restates"] = True
+            self._annotate_questions(q, r, derived_info, chains)
             order = answer_order(
                 q.get("questions") or [], settings["orderThreshold"]["value"]
             )
@@ -1421,10 +1490,7 @@ class Hub(LoopbackWatcher):
             **self.build,
         }, stale
 
-    def record(self, msg):
-        """Append one page event. Returns (seq, contentRev or None, extra), where extra is the
-        `accepted` and `skipped` an accept-audit adds to its response and {} for any other kind.
-        Raises ValueError (400) or Conflict (409)."""
+    def _parse_record_msg(self, msg: dict[str, Any]) -> dict[str, Any]:
         qid, kind = msg.get("id"), msg.get("kind")
         if not isinstance(kind, str) or not isinstance(qid, (str, type(None))):
             raise ValueError("id and kind must be strings")
@@ -1452,109 +1518,203 @@ class Hub(LoopbackWatcher):
             )
         if kind == "hedged" and len(text) > LINE_CAP:
             raise ValueError(f"text too long: at most {LINE_CAP} characters")
-        items = check_accept_audit(msg) if kind == "accept-audit" else None
-        ahead = check_out_of_order(msg)
-        now = now_iso()
-        extra = {}
-        with self.cond:
-            if kind == "confirm-understanding":
-                check_understanding(
-                    load_json(self.questions, {}), alt, text, msg.get("contentRev")
+        return {
+            "msg": msg,
+            "qid": qid,
+            "kind": kind,
+            "text": text,
+            "alt": alt,
+            "doc": doc,
+            "qs": qs,
+            "items": check_accept_audit(msg) if kind == "accept-audit" else None,
+            "ahead": check_out_of_order(msg),
+        }
+
+    def _validate_record_preconditions(
+        self, r: dict[str, Any], parsed: dict[str, Any]
+    ) -> None:
+        qs, qid, kind, alt, text, msg = (
+            parsed["qs"],
+            parsed["qid"],
+            parsed["kind"],
+            parsed["alt"],
+            parsed["text"],
+            parsed["msg"],
+        )
+        if kind == "confirm-understanding":
+            check_understanding(
+                load_json(self.questions, {}), alt, text, msg.get("contentRev")
+            )
+        if kind == "proposal":
+            check_proposal(qs[qid], alt, text, r["events"])
+        elif kind in DECISIONS and proposal_answer(qs[qid], r["events"]) in (
+            "pending",
+            "decline",
+        ):
+            raise ValueError(
+                "a proposed question takes no decision: accept or edit the proposal first"
+            )
+        elif (
+            kind in ("accept", "hedged")
+            and qs[qid].get("proposed")
+            and not qs[qid].get("recommendation")
+        ):
+            raise ValueError(
+                "no recommendation to accept yet: Claude writes it after the proposal's "
+                "accept or edit"
+            )
+        if kind in DECISIONS:
+            check_retired(qs, qs[qid])
+
+    def _prepare_record_event(
+        self, r: dict[str, Any], event: dict[str, Any], parsed: dict[str, Any]
+    ) -> dict[str, Any]:
+        doc, qs, qid, kind, msg = (
+            parsed["doc"],
+            parsed["qs"],
+            parsed["qid"],
+            parsed["kind"],
+            parsed["msg"],
+        )
+        extra: dict[str, Any] = {}
+        if kind == "undo":
+            self._undo(r, doc, msg, event)
+            parsed["qid"] = qid = event["id"]
+        elif kind == "confirm-understanding":
+            event["contentRev"] = msg["contentRev"]
+        elif kind == "confirm-reading":
+            check_reading(
+                qs[qid],
+                r["responses"].get(qid),
+                msg.get("answerSeq"),
+                msg.get("readRev"),
+            )
+            event["answerSeq"], event["readRev"] = msg["answerSeq"], msg["readRev"]
+        elif kind == "accept-audit":
+            accepted, skipped = split_accept_audit(doc, r, parsed["items"])
+            if not accepted:
+                raise Conflict({"error": "nothing accepted", "skipped": skipped})
+            event["items"] = accepted
+            extra = {"accepted": [i["id"] for i in accepted], "skipped": skipped}
+        elif (
+            kind == "confirm"
+            and qid in qs
+            and msg.get("contentRev") is not None
+            and msg["contentRev"] != (qs[qid].get("contentRev") or 0)
+        ):
+            raise Conflict(
+                {"error": "stale", "contentRev": qs[qid].get("contentRev") or 0}
+            )
+        elif kind in DECISIONS and msg.get("contentRev") is not None:
+            current = content_rev(qs[qid], r["events"])
+            event["contentRev"] = current
+            if msg.get("contentRev") != current:
+                q = qs[qid]
+                raise Conflict(
+                    {
+                        "error": "changed",
+                        "id": qid,
+                        "contentRev": current,
+                        "current": {
+                            k: q.get(k)
+                            for k in (
+                                "title",
+                                "short",
+                                "recommendation",
+                                "alternatives",
+                            )
+                        },
+                        "decision": r["responses"].get(qid),
+                    }
                 )
+        return extra
+
+    def _apply_decision_guards(
+        self, r: dict[str, Any], event: dict[str, Any], parsed: dict[str, Any]
+    ) -> None:
+        doc, qs, qid, kind = (
+            parsed["doc"],
+            parsed["qs"],
+            parsed["qid"],
+            parsed["kind"],
+        )
+        if kind in WITH_ALT and qid and kind != "proposal":
+            check_alt(qs[qid], kind, parsed["alt"])
+        if kind in DECISIONS - {"reopen"}:
+            release_user_holds(doc, r)
+            waits, lock = open_prereqs(doc, r, qs[qid]), self.frontier_lock()
+            if waits and lock == "hard":
+                raise Conflict({"error": "blocked", "waitsOn": waits})
+            by = derive_states(doc, r)[3].get(qid) if lock != "off" else None
+            if by:
+                raise Conflict({"error": "upstream-changed", "changedBy": by})
+            ahead = [p for p in waits if p in (parsed["ahead"] or [])]
+            if ahead:
+                event["outOfOrder"] = ahead
+
+    def _commit_record_event(
+        self, r: dict[str, Any], event: dict[str, Any], parsed: dict[str, Any], now: str
+    ) -> tuple[Any, Any]:
+        doc, qs, qid, kind, text = (
+            parsed["doc"],
+            parsed["qs"],
+            parsed["qid"],
+            parsed["kind"],
+            parsed["text"],
+        )
+        r["seq"] = seq = event["seq"]
+        prev = r["responses"].get(qid, {}) if qid else {}
+        if kind in DECISIONS:
+            r["responses"][qid] = decision_view(event, prev.get("text", ""))
+        if not text.strip() and (
+            kind == "confirm" or (kind == "accept" and not round_complete(doc, r, qid))
+        ):
+            event["autoHandled"] = True
+        r["events"].append(event)
+        if qid:
+            r["history"].setdefault(qid, []).append(history_line(event))
+        for it in event["items"] if kind == "accept-audit" else []:
+            r["seq"] += 1
+            accept = {
+                "seq": r["seq"],
+                "id": it["id"],
+                "kind": "accept",
+                "alt": None,
+                "text": "",
+                "at": now,
+                "auditSeq": seq,
+                "contentRev": it["contentRev"],
+            }
+            r["events"].append(accept)
+            r["responses"][it["id"]] = decision_view(accept)
+            r["history"].setdefault(it["id"], []).append(history_line(accept))
+        save_json(self.responses, r)
+        self.cond.notify_all()
+        return seq, content_rev(qs[qid], r["events"]) if qid in qs else None
+
+    def record(self, msg):
+        """Append one page event. Returns (seq, contentRev or None, extra), where extra is the
+        `accepted` and `skipped` an accept-audit adds to its response and {} for any other kind.
+        Raises ValueError (400) or Conflict (409)."""
+        parsed = self._parse_record_msg(msg)
+        now = now_iso()
+        with self.cond:
             r = load_json(self.responses, EMPTY_RESPONSES)
             for k, v in EMPTY_RESPONSES.items():
                 r.setdefault(k, json.loads(json.dumps(v)))
-            if kind == "proposal":
-                check_proposal(qs[qid], alt, text, r["events"])
-            elif kind in DECISIONS and proposal_answer(qs[qid], r["events"]) in (
-                "pending",
-                "decline",
-            ):
-                raise ValueError(
-                    "a proposed question takes no decision: accept or edit the proposal first"
-                )
-            elif (
-                kind in ("accept", "hedged")
-                and qs[qid].get("proposed")
-                and not qs[qid].get("recommendation")
-            ):
-                raise ValueError(
-                    "no recommendation to accept yet: Claude writes it after the proposal's "
-                    "accept or edit"
-                )
-            if kind in DECISIONS:
-                check_retired(qs, qs[qid])
+            self._validate_record_preconditions(r, parsed)
+            kind = parsed["kind"]
             event = {
                 "seq": r["seq"] + 1,
-                "id": qid,
+                "id": parsed["qid"],
                 "kind": kind,
-                "alt": alt if kind in WITH_ALT else None,
-                "text": text,
+                "alt": parsed["alt"] if kind in WITH_ALT else None,
+                "text": parsed["text"],
                 "at": now,
             }
-            if kind == "undo":
-                self._undo(r, doc, msg, event)
-                qid = event["id"]
-            elif kind == "confirm-understanding":
-                event["contentRev"] = msg["contentRev"]
-            elif kind == "confirm-reading":
-                check_reading(
-                    qs[qid],
-                    r["responses"].get(qid),
-                    msg.get("answerSeq"),
-                    msg.get("readRev"),
-                )
-                event["answerSeq"], event["readRev"] = msg["answerSeq"], msg["readRev"]
-            elif kind == "accept-audit":
-                accepted, skipped = split_accept_audit(doc, r, items)
-                if not accepted:
-                    raise Conflict({"error": "nothing accepted", "skipped": skipped})
-                event["items"] = accepted
-                extra = {"accepted": [i["id"] for i in accepted], "skipped": skipped}
-            elif (
-                kind == "confirm"
-                and qid in qs
-                and msg.get("contentRev") is not None
-                and msg["contentRev"] != (qs[qid].get("contentRev") or 0)
-            ):
-                raise Conflict(
-                    {"error": "stale", "contentRev": qs[qid].get("contentRev") or 0}
-                )
-            elif kind in DECISIONS and msg.get("contentRev") is not None:
-                current = content_rev(qs[qid], r["events"])
-                event["contentRev"] = current
-                if msg.get("contentRev") != current:
-                    q = qs[qid]
-                    raise Conflict(
-                        {
-                            "error": "changed",
-                            "id": qid,
-                            "contentRev": current,
-                            "current": {
-                                k: q.get(k)
-                                for k in (
-                                    "title",
-                                    "short",
-                                    "recommendation",
-                                    "alternatives",
-                                )
-                            },
-                            "decision": r["responses"].get(qid),
-                        }
-                    )
-            if kind in WITH_ALT and qid and kind != "proposal":
-                check_alt(qs[qid], kind, alt)
-            if kind in DECISIONS - {"reopen"}:
-                release_user_holds(doc, r)
-                waits, lock = open_prereqs(doc, r, qs[qid]), self.frontier_lock()
-                if waits and lock == "hard":
-                    raise Conflict({"error": "blocked", "waitsOn": waits})
-                by = derive_states(doc, r)[3].get(qid) if lock != "off" else None
-                if by:
-                    raise Conflict({"error": "upstream-changed", "changedBy": by})
-                ahead = [p for p in waits if p in (ahead or [])]
-                if ahead:
-                    event["outOfOrder"] = ahead
+            extra = self._prepare_record_event(r, event, parsed)
+            self._apply_decision_guards(r, event, parsed)
+            qid, qs = parsed["qid"], parsed["qs"]
             dup = repeat_of(
                 r["events"], event, (qs.get(qid) or {}).get("commitsSinceSeq")
             )
@@ -1564,36 +1724,7 @@ class Hub(LoopbackWatcher):
                     content_rev(qs[qid], r["events"]) if qid else None,
                     {},
                 )
-            r["seq"] = seq = event["seq"]
-            prev = r["responses"].get(qid, {}) if qid else {}
-            if kind in DECISIONS:
-                r["responses"][qid] = decision_view(event, prev.get("text", ""))
-            if not text.strip() and (
-                kind == "confirm"
-                or (kind == "accept" and not round_complete(doc, r, qid))
-            ):
-                event["autoHandled"] = True
-            r["events"].append(event)
-            if qid:
-                r["history"].setdefault(qid, []).append(history_line(event))
-            for it in event["items"] if kind == "accept-audit" else []:
-                r["seq"] += 1
-                accept = {
-                    "seq": r["seq"],
-                    "id": it["id"],
-                    "kind": "accept",
-                    "alt": None,
-                    "text": "",
-                    "at": now,
-                    "auditSeq": seq,
-                    "contentRev": it["contentRev"],
-                }
-                r["events"].append(accept)
-                r["responses"][it["id"]] = decision_view(accept)
-                r["history"].setdefault(it["id"], []).append(history_line(accept))
-            save_json(self.responses, r)
-            self.cond.notify_all()
-            crev = content_rev(qs[qid], r["events"]) if qid in qs else None
+            seq, crev = self._commit_record_event(r, event, parsed, now)
         return seq, crev, extra
 
     def _undo(self, r, doc, msg, event):
@@ -1601,7 +1732,7 @@ class Hub(LoopbackWatcher):
         try:
             target_seq = int(msg.get("undoSeq"))
         except (TypeError, ValueError):
-            raise ValueError("undo needs undoSeq")
+            raise ValueError("undo needs undoSeq") from None
         target = next((e for e in r["events"] if e.get("seq") == target_seq), None)
         if not target or target.get("kind") not in DECISIONS:
             raise ValueError("undoSeq is not a decision")
@@ -1653,6 +1784,35 @@ class Handler(LoopbackHandler):
     max_body = MAX_BODY
     page_csp = PAGE_CSP
 
+    def _serve_visual_file(self, query: dict[str, list[str]]) -> Any:
+        hub = self.hub
+        if not self.token_ok():
+            return self.send(403, {"error": "token required"})
+        v = find_visual(load_json(hub.questions, {}), (query.get("id") or [""])[0])
+        raw = read_visual_file(hub.dir, v.get("file")) if v else None
+        if raw is None:
+            return self.send(404, {"error": "not found"})
+        if len(raw) > MAX_VISUAL_FILE:
+            return self.send(
+                413,
+                {"error": f"file is over the {MAX_VISUAL_FILE // 2**20} MB limit"},
+            )
+        return self.send(200, raw, OCTET)
+
+    def _serve_visual_open(self, query: dict[str, list[str]]) -> Any:
+        hub = self.hub
+        vid = (query.get("id") or [""])[0]
+        if not hub.take_open((query.get("t") or [""])[0], vid):
+            return self.send(403, {"error": "open link expired or already used"})
+        v = find_visual(load_json(hub.questions, {}), vid)
+        if not v or v.get("archived"):
+            return self.send(404, {"error": "not found"})
+        code, body, ctype = open_body(hub.dir, v)
+        if code != 200:
+            return self.send(code, body)
+        flags = " allow-scripts" if visual_format(v) == "html" else ""
+        return self.send(200, body, ctype, f"sandbox{flags}; {PAGE_CSP}")
+
     def route_get(self, url, query):
         hub = self.hub
         if url.path in ("/", "/index.html"):
@@ -1678,30 +1838,9 @@ class Handler(LoopbackHandler):
         if url.path == "/api/state":
             return self.send(200, hub.state())
         if url.path == "/api/visual-file":
-            if not self.token_ok():
-                return self.send(403, {"error": "token required"})
-            v = find_visual(load_json(hub.questions, {}), (query.get("id") or [""])[0])
-            raw = read_visual_file(hub.dir, v.get("file")) if v else None
-            if raw is None:
-                return self.send(404, {"error": "not found"})
-            if len(raw) > MAX_VISUAL_FILE:
-                return self.send(
-                    413,
-                    {"error": f"file is over the {MAX_VISUAL_FILE // 2**20} MB limit"},
-                )
-            return self.send(200, raw, OCTET)
+            return self._serve_visual_file(query)
         if url.path == "/api/visual-open":
-            vid = (query.get("id") or [""])[0]
-            if not hub.take_open((query.get("t") or [""])[0], vid):
-                return self.send(403, {"error": "open link expired or already used"})
-            v = find_visual(load_json(hub.questions, {}), vid)
-            if not v or v.get("archived"):
-                return self.send(404, {"error": "not found"})
-            code, body, ctype = open_body(hub.dir, v)
-            if code != 200:
-                return self.send(code, body)
-            flags = " allow-scripts" if visual_format(v) == "html" else ""
-            return self.send(200, body, ctype, f"sandbox{flags}; {PAGE_CSP}")
+            return self._serve_visual_open(query)
         return self.send(404, {"error": "not found"})
 
     def route_post(self, path, msg):

@@ -57,7 +57,7 @@ def sha256_hex(data: bytes) -> str:
 
 
 class Line:
-    __slots__ = ("start", "end", "text")
+    __slots__ = ("end", "start", "text")
 
     def __init__(self, start: int, end: int, raw: bytes):
         self.start = start
@@ -286,7 +286,7 @@ def handle_html(data: bytes):
     return 0, html_boundaries(data), "document"
 
 
-def handle_opaque(data: bytes):
+def handle_opaque(_data: bytes):
     return 0, [], "document"
 
 
@@ -338,7 +338,7 @@ def main(argv=None) -> int:
     parser.add_argument(
         "--format",
         default="auto",
-        choices=["auto"] + sorted(FORMAT_HANDLERS),
+        choices=["auto", *sorted(FORMAT_HANDLERS)],
         help="snapshot format (default: by extension)",
     )
     parser.add_argument(

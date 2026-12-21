@@ -691,13 +691,18 @@ class MypyReportTableTests(unittest.TestCase):
         self.assertEqual(module._summed([(0, 0, None)]), (0, 0, None))
 
 
+def _normcase_resolved(path: str | Path) -> str:
+    resolved = str(Path(path).resolve())
+    return resolved.lower() if os.name == "nt" else resolved
+
+
 class MypyReportModuleNameTests(unittest.TestCase):
     """`module_name` re-derives mypy's crawl with the cwd as the only base."""
 
     def test_names_follow_mypy_under_explicit_package_bases(self) -> None:
         module = load_module()
         with tempfile.TemporaryDirectory() as tmp:
-            base = os.path.normcase(os.path.realpath(tmp))
+            base = _normcase_resolved(tmp)
             for rel in (
                 "plugins/perf/lib/x.py",
                 "harness-ops/lib/x.py",
@@ -722,7 +727,7 @@ class MypyReportModuleNameTests(unittest.TestCase):
             for rel, expected in cases.items():
                 with self.subTest(rel=rel):
                     self.assertEqual(
-                        module.module_name(os.path.join(base, rel), base), expected
+                        module.module_name(str(Path(base) / rel), base), expected
                     )
 
     def test_a_file_outside_the_base_is_its_stem(self) -> None:
@@ -731,7 +736,7 @@ class MypyReportModuleNameTests(unittest.TestCase):
             outside = Path(tmp) / "somewhere" / "else" / "mod.py"
             outside.parent.mkdir(parents=True)
             outside.touch()
-            base = os.path.normcase(os.path.realpath(Path(tmp) / "base"))
+            base = _normcase_resolved(Path(tmp) / "base")
             self.assertEqual(module.module_name(str(outside), base), "mod")
 
 
@@ -739,7 +744,7 @@ class MypyReportCollisionTests(unittest.TestCase):
     def test_the_first_file_of_each_derived_name_is_kept_in_scope_order(self) -> None:
         module = load_module()
         with tempfile.TemporaryDirectory() as tmp:
-            cwd = os.getcwd()
+            cwd = Path.cwd()
             os.chdir(tmp)
             try:
                 scope, held_out = module.split_collisions(
