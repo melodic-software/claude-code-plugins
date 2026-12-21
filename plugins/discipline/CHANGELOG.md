@@ -5,6 +5,12 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.33.4] - 2026-12-21
+
+### Changed
+
+- Sync shared copies after removing boolean-literal equality checks (#22648).
+
 ## [0.33.3] - 2026-12-21
 
 ### Changed

@@ -3,6 +3,14 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.11.5] - 2026-12-21
+
+### Changed
+
+- Sync `lane-binding` copies after boolean-literal equality cleanup (#22648).
+
+- Sync shared copies after removing boolean-literal equality checks (#22648).
+
 ## [13.11.4] - 2026-12-21
 
 ### Changed
