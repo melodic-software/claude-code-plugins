@@ -2299,6 +2299,11 @@ class TestCardsAndVotes(SessionCase):
         self.assertEqual((ctx.exception.http, ctx.exception.code), (429, "slow-down"))
         self.s.chat(self.ann, {"text": "Other route is fine"})
 
+    def test_shared_test_write_interval_overrides_throttle(self):
+        with mock.patch.dict(os.environ, {"SHARED_TEST_WRITE_INTERVAL": "0"}):
+            self.s.answer(self.ann, {"qid": "Q1", "text": "One", "view": "focus"})
+            self.s.answer(self.ann, {"qid": "Q1", "text": "Two", "view": "focus"})
+
     def test_a_removed_persons_vote_no_longer_counts(self):
         self.act("vote", self.ann, {"qid": "Q1", "card": "c:a", "on": True})
         self.act("set_removed", HOST, {"pid": self.ann, "on": True})

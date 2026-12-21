@@ -7,6 +7,7 @@ import contextlib
 import copy
 import hmac
 import json
+import os
 import threading
 import time
 from pathlib import Path
@@ -370,8 +371,14 @@ class SessionCoreMixin:
         p = self.state["people"].get(pid)
         return p is not None and p["status"]["kind"] == "active"
 
+    def _write_interval(self):
+        raw = os.environ.get("SHARED_TEST_WRITE_INTERVAL")
+        if raw is not None and raw != "":
+            return float(raw)
+        return facade.WRITE_INTERVAL
+
     def _throttle(self, pid, route, now, interval=None):
-        limit = facade.WRITE_INTERVAL if interval is None else interval
+        limit = self._write_interval() if interval is None else interval
         if now - self._last_write.get((pid, route), float("-inf")) < limit:
             raise DomainError(429, "slow-down", "Wait a moment before sending again.")
 
