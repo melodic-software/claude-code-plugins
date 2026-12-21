@@ -62,7 +62,7 @@ def fire(
         "hook_event_name": "UserPromptSubmit",
         "prompt": prompt,
     }
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
         [sys.executable, "-I", str(SCRIPT), "hook", "UserPromptSubmit"],
         input=json.dumps(payload),
         capture_output=True,
@@ -184,7 +184,7 @@ def test_invalid_user_value_is_named_and_dropped(env, handoff):
 
 
 def test_malformed_payload_exit0(env):
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
         [sys.executable, "-I", str(SCRIPT), "hook", "UserPromptSubmit"],
         input="{not json",
         capture_output=True,

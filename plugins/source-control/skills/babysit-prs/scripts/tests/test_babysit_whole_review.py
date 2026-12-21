@@ -15,8 +15,8 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-import diff_risk as risk
 import babysit_whole_review as wr
+import diff_risk as risk
 
 HEAD = "a" * 40
 MED = risk.Reason("findings:claude-review", risk.Risk.MED, "1 open")
@@ -355,7 +355,7 @@ class Limits(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.spent = os.path.join(tmp.name, "spent")
+        self.spent = str(pathlib.Path(tmp.name) / "spent")
         self.lane_left = self.job_left = 5000
         self.lane_limit = self.job_limit = 5000
         self.runs: list[dict[str, Any]] = [{"id": 1}, {"id": 2}]
@@ -534,7 +534,7 @@ class Toggle(unittest.TestCase):
 
         with mock.patch.object(wr, "gh_capture", side_effect=capture):
             out = wr.toggle(
-                "PR_1", human_gated=human_gated, holds=holds, sleep=lambda s: None
+                "PR_1", human_gated=human_gated, holds=holds, sleep=lambda _s: None
             )
         return out, [step for step in seen if step != "read"]
 
@@ -567,7 +567,7 @@ class Toggle(unittest.TestCase):
             return done(pr_state() if "labels(" in args[3] else {})
 
         with mock.patch.object(wr, "gh_capture", side_effect=capture):
-            wr.toggle("PR_1", human_gated="needs-human", sleep=lambda s: None)
+            wr.toggle("PR_1", human_gated="needs-human", sleep=lambda _s: None)
         self.assertEqual(seen, ["read", "write", "write"])
 
     def test_a_draft_or_a_hold_set_since_the_listing_is_never_undone(self) -> None:
@@ -721,7 +721,7 @@ class Recover(unittest.TestCase):
 
     def test_a_head_moved_mid_toggle_still_recovers(self) -> None:
         moved = self.draft(head="b" * 40)
-        out, writes = self.recover([moved], [self.comment(self.reasons(HEAD))])
+        _out, writes = self.recover([moved], [self.comment(self.reasons(HEAD))])
         self.assertEqual(writes, ["id=PR_7"])
 
     def test_a_later_lane_comment_does_not_hide_the_record(self) -> None:
@@ -729,7 +729,7 @@ class Recover(unittest.TestCase):
             self.comment(self.reasons(), at="T1"),
             self.comment("<!-- babysit-merge-pin -->\nother", at="T2"),
         ]
-        out, writes = self.recover([self.draft()], comments)
+        _out, writes = self.recover([self.draft()], comments)
         self.assertEqual(writes, ["id=PR_7"])
 
     def test_leaves_other_drafts(self) -> None:

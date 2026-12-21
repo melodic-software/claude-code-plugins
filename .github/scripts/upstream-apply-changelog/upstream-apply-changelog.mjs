@@ -317,13 +317,20 @@ const ownOpen = (i) => i?.user?.login === LANES_APP_LOGIN && i.state === "open" 
 
 const COMMENT_PAGES = 10;
 
+function recordCommentKeys(batch, number, open) {
+  for (const c of batch) {
+    if (c?.user?.login !== LANES_APP_LOGIN || typeof c.body !== "string") continue;
+    for (const k of keysIn(c.body)) {
+      if (!open.has(k)) open.set(k, number);
+    }
+  }
+}
+
 async function commentKeys(api, repo, number, open) {
   for (let page = 1; page <= COMMENT_PAGES; page++) {
     const batch = await api(`/repos/${repo}/issues/${number}/comments?per_page=100&page=${page}`);
     if (!Array.isArray(batch)) throw new Error(`the comments on #${number} did not come back as a list`);
-    for (const c of batch) {
-      if (c?.user?.login === LANES_APP_LOGIN && typeof c.body === "string") for (const k of keysIn(c.body)) if (!open.has(k)) open.set(k, number);
-    }
+    recordCommentKeys(batch, number, open);
     if (batch.length < 100) return;
   }
   throw new Error(`#${number} has more comments than ${COMMENT_PAGES} pages hold`);
@@ -422,6 +429,36 @@ async function fileStopNotice(api, repo, release, stop, getFieldId) {
 
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+function partitionOpenHandoffs(kept, open) {
+  const toFile = [];
+  const openIssueStatuses = new Map();
+  for (const h of kept) {
+    if (!open.has(h.key)) {
+      toFile.push(h);
+      continue;
+    }
+    const existingNumber = open.get(h.key);
+    if (Number.isInteger(existingNumber)) {
+      const nextStatus = routeOf(h) === "nomination" ? OWNER_DECISION_WORK_STATUS : DEFAULT_WORK_STATUS;
+      if (openIssueStatuses.get(existingNumber) !== OWNER_DECISION_WORK_STATUS) {
+        openIssueStatuses.set(existingNumber, nextStatus);
+      }
+    }
+    console.log(`${h.key}: already open in #${existingNumber}; not filed again`);
+  }
+  return { toFile, openIssueStatuses };
+}
+
+async function fileBatchIssueIfNeeded({ api, repo, release, toFile, broken, getFieldId }) {
+  if (!toFile.length) return "filed 0 handoff issues";
+  const created = await api(`/repos/${repo}/issues`, { method: "POST", body: batchIssue(release, toFile, broken) });
+  checkFiled(created);
+  const statusSet = Number.isInteger(created?.number)
+    ? await setWorkStatus(api, repo, created.number, batchWorkStatus(toFile), await getFieldId())
+    : false;
+  return `filed 1 batched handoff issue (${count(toFile.length, "row")}${statusSet ? "" : "; work status not set"})`;
+}
+
 export async function fileHandoffs({ repo, release, handoffs: planned, stop = null, api, summary = () => {}, broken = [] }) {
   if (!planned.length && !stop) return "no handoffs; nothing filed";
   let fieldIdPromise = null;
@@ -434,38 +471,11 @@ export async function fileHandoffs({ repo, release, handoffs: planned, stop = nu
   }
   const { kept, skipped } = await withoutOpenDrift(api, repo, planned.filter((h) => routeOf(h) !== "log"));
   const open = kept.length ? await openKeys(api, repo, release) : new Map();
-  const toFile = [];
-  const openIssueStatuses = new Map();
-  for (const h of kept) {
-    if (open.has(h.key)) {
-      const existingNumber = open.get(h.key);
-      if (Number.isInteger(existingNumber)) {
-        const nextStatus = routeOf(h) === "nomination" ? OWNER_DECISION_WORK_STATUS : DEFAULT_WORK_STATUS;
-        if (openIssueStatuses.get(existingNumber) !== OWNER_DECISION_WORK_STATUS) {
-          openIssueStatuses.set(existingNumber, nextStatus);
-        }
-      }
-      console.log(`${h.key}: already open in #${existingNumber}; not filed again`);
-      continue;
-    }
-    toFile.push(h);
-  }
+  const { toFile, openIssueStatuses } = partitionOpenHandoffs(kept, open);
   for (const [existingNumber, status] of openIssueStatuses) {
     await ensureWorkStatus(api, repo, existingNumber, status, await getFieldId());
   }
-  let filed = 0;
-  let statusSet = true;
-  if (toFile.length) {
-    const created = await api(`/repos/${repo}/issues`, { method: "POST", body: batchIssue(release, toFile, broken) });
-    checkFiled(created);
-    statusSet = Number.isInteger(created?.number) ? await setWorkStatus(api, repo, created.number, batchWorkStatus(toFile), await getFieldId()) : false;
-    filed = 1;
-  }
-  said.push(
-    filed
-      ? `filed 1 batched handoff issue (${count(toFile.length, "row")}${statusSet ? "" : "; work status not set"})`
-      : "filed 0 handoff issues",
-  );
+  said.push(await fileBatchIssueIfNeeded({ api, repo, release, toFile, broken, getFieldId }));
   if (kept.length > toFile.length) said.push(`${kept.length - toFile.length} already open`);
   if (skipped) said.push(`${count(skipped, "drift key")} already open`);
   if (logged.length) said.push(`${count(logged.length, "docs-lag row")} logged`);
@@ -579,6 +589,22 @@ export function boundBody(h) {
   return h.body.split(/\r?\n/).filter(keep).join("\n").trim();
 }
 
+function validatePlannedBranch(b, i, { release, baseSha, seen, fail }) {
+  const at = `branches[${i}]`;
+  const badPlugin = pluginProblem(b?.plugin);
+  if (badPlugin) fail(`${at}.plugin ${badPlugin}`);
+  if (seen.has(b.plugin)) fail(`${at}.plugin repeats an earlier branch's plugin`);
+  seen.add(b.plugin);
+  if (b.branch !== branchFor(b.plugin, release)) fail(`${at}.branch is not changelog/<plugin>/v<release>`);
+  if (b.base_sha !== baseSha) fail(`${at}.base_sha is not the run's base`);
+  if (!SHA.test(b.head_sha ?? "") || b.head_sha === baseSha) fail(`${at}.head_sha is not a commit after the base`);
+  const title = b.pr?.title;
+  if (typeof title !== "string" || !title.startsWith(`chore(${b.plugin}): `) || title.length > 200 || /[\r\n]/.test(title)) {
+    fail(`${at}.pr.title is not chore(<plugin>): ... on one line of at most 200 characters`);
+  }
+  if (typeof b.pr?.body !== "string" || b.pr.body.length > 60000) fail(`${at}.pr.body is missing or too long`);
+}
+
 export function validatePlan(plan, { release, baseSha }) {
   const fail = (why) => {
     throw new Error(`ci-plan.json: ${why}`);
@@ -593,21 +619,7 @@ export function validatePlan(plan, { release, baseSha }) {
   const branches = stopped ? [] : Array.isArray(plan.branches) ? plan.branches : fail("branches is not a list");
   const handoffs = Array.isArray(plan.handoffs) ? plan.handoffs : fail("handoffs is not a list");
   const seen = new Set();
-  branches.forEach((b, i) => {
-    const at = `branches[${i}]`;
-    const badPlugin = pluginProblem(b?.plugin);
-    if (badPlugin) fail(`${at}.plugin ${badPlugin}`);
-    if (seen.has(b.plugin)) fail(`${at}.plugin repeats an earlier branch's plugin`);
-    seen.add(b.plugin);
-    if (b.branch !== branchFor(b.plugin, release)) fail(`${at}.branch is not changelog/<plugin>/v<release>`);
-    if (b.base_sha !== baseSha) fail(`${at}.base_sha is not the run's base`);
-    if (!SHA.test(b.head_sha ?? "") || b.head_sha === baseSha) fail(`${at}.head_sha is not a commit after the base`);
-    const title = b.pr?.title;
-    if (typeof title !== "string" || !title.startsWith(`chore(${b.plugin}): `) || title.length > 200 || /[\r\n]/.test(title)) {
-      fail(`${at}.pr.title is not chore(<plugin>): ... on one line of at most 200 characters`);
-    }
-    if (typeof b.pr?.body !== "string" || b.pr.body.length > 60000) fail(`${at}.pr.body is missing or too long`);
-  });
+  branches.forEach((b, i) => validatePlannedBranch(b, i, { release, baseSha, seen, fail }));
   const keys = new Set();
   handoffs.forEach((h, i) => {
     const at = `handoffs[${i}]`;
@@ -750,40 +762,39 @@ export function fetchSynthetic(repoDir, bundleFile, baseSha, { commit, tree }, .
   return commit;
 }
 
-async function gate(env) {
-  const repo = env.GITHUB_REPOSITORY;
-  let candidates;
-  if (env.EVENT_NAME === "workflow_dispatch") {
-    if (!RELEASE.test(env.RELEASE_INPUT ?? "")) throw new Error("the release input is not one MAJOR.MINOR.PATCH");
-    candidates = [env.RELEASE_INPUT];
-  } else {
-    candidates = scheduledCandidates(readFileSync(env.STATUS_FILE, "utf8"));
-  }
-  let release = "";
-  const isManual = env.EVENT_NAME === "workflow_dispatch";
+async function isTrippedByCircuitBreaker(repo, candidate, stepSummary) {
+  const [maxTurnsArtifacts, failedArtifacts] = await Promise.all([
+    api(`/repos/${repo}/actions/artifacts?per_page=100&name=${maxTurnsArtifact(candidate)}`),
+    api(`/repos/${repo}/actions/artifacts?per_page=100&name=${failedArtifact(candidate)}`),
+  ]);
+  const breaker = circuitBreakerReason({ failedArtifacts, maxTurnsArtifacts });
+  if (!breaker.tripped) return false;
+  const detail = breaker.reason === "max-turns" ? "hit max-turns (1-strike stop)" : `failed ${breaker.strikes} times (limit ${FAILURE_STRIKE_LIMIT})`;
+  const line = `Claude Code ${candidate} skipped by circuit breaker: ${detail}; run manual workflow_dispatch to override`;
+  console.log(`::notice::${line}`);
+  if (stepSummary) appendFileSync(stepSummary, `- ${line}\n`);
+  return true;
+}
+
+async function selectGateCandidate(repo, candidates, { isManual, stepSummary }) {
   for (const candidate of candidates) {
     const done = await api(`/repos/${repo}/actions/artifacts?per_page=1&name=${doneArtifact(candidate)}`);
     if (alreadyProcessed(done)) {
       console.log(`Claude Code ${candidate} was already processed`);
       continue;
     }
-    if (!isManual) {
-      const [maxTurnsArtifacts, failedArtifacts] = await Promise.all([
-        api(`/repos/${repo}/actions/artifacts?per_page=100&name=${maxTurnsArtifact(candidate)}`),
-        api(`/repos/${repo}/actions/artifacts?per_page=100&name=${failedArtifact(candidate)}`),
-      ]);
-      const breaker = circuitBreakerReason({ failedArtifacts, maxTurnsArtifacts });
-      if (breaker.tripped) {
-        const detail = breaker.reason === "max-turns" ? "hit max-turns (1-strike stop)" : `failed ${breaker.strikes} times (limit ${FAILURE_STRIKE_LIMIT})`;
-        const line = `Claude Code ${candidate} skipped by circuit breaker: ${detail}; run manual workflow_dispatch to override`;
-        console.log(`::notice::${line}`);
-        if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `- ${line}\n`);
-        continue;
-      }
-    }
-    release = candidate;
-    break;
+    if (!isManual && (await isTrippedByCircuitBreaker(repo, candidate, stepSummary))) continue;
+    return candidate;
   }
+  return "";
+}
+
+async function gate(env) {
+  const repo = env.GITHUB_REPOSITORY;
+  const isManual = env.EVENT_NAME === "workflow_dispatch";
+  if (isManual && !RELEASE.test(env.RELEASE_INPUT ?? "")) throw new Error("the release input is not one MAJOR.MINOR.PATCH");
+  const candidates = isManual ? [env.RELEASE_INPUT] : scheduledCandidates(readFileSync(env.STATUS_FILE, "utf8"));
+  const release = await selectGateCandidate(repo, candidates, { isManual, stepSummary: env.GITHUB_STEP_SUMMARY });
   if (!release) {
     console.log("no unprocessed Claude Code release; nothing to do");
     output("proceed", "false");
@@ -800,6 +811,19 @@ async function gate(env) {
     return;
   }
   output("proceed", "true");
+}
+
+async function reuseExistingBranch(repo, b, i, headTree, existing) {
+  const tip = existing.object?.sha;
+  const tipCommit = SHA.test(tip ?? "") ? await api(`/repos/${repo}/git/commits/${tip}`) : null;
+  if (tipCommit?.tree?.sha === headTree) {
+    console.log(`${b.branch} already exists at the planned tree; not pushed`);
+    return tip;
+  }
+  const prs = await pullsFor(repo, b.branch);
+  if (!prs?.length) throw new Error(`branches[${i}] already exists with another tree and no pull request; open one for it or delete it, then dispatch again`);
+  console.log(`${b.branch} already has pull request #${prs[0].number} with another tree; not pushed`);
+  return null;
 }
 
 async function push(env) {
@@ -819,16 +843,8 @@ async function push(env) {
     const headTree = synthetic[i].tree;
     const existing = await api(`/repos/${repo}/git/ref/heads/${b.branch}`, { allow404: true });
     if (existing) {
-      const tip = existing.object?.sha;
-      const tipCommit = SHA.test(tip ?? "") ? await api(`/repos/${repo}/git/commits/${tip}`) : null;
-      if (tipCommit?.tree?.sha === headTree) {
-        heads[b.branch] = tip;
-        console.log(`${b.branch} already exists at the planned tree; not pushed`);
-        continue;
-      }
-      const prs = await pullsFor(repo, b.branch);
-      if (!prs?.length) throw new Error(`branches[${i}] already exists with another tree and no pull request; open one for it or delete it, then dispatch again`);
-      console.log(`${b.branch} already has pull request #${prs[0].number} with another tree; not pushed`);
+      const tip = await reuseExistingBranch(repo, b, i, headTree, existing);
+      if (tip !== null) heads[b.branch] = tip;
       continue;
     }
     const head = await commitNetTree(readNetChanges(repoDir, baseSha, commit), {

@@ -3,9 +3,10 @@
 Why the plugin's module is its capture source, which other channels were checked and rejected, and
 how a consumer tells a *structurally absent* instrument from a *broken* one.
 
-`reference/reader-contract.md` remains the authoritative reader-side contract: snapshot path
-pattern, staleness rule, zone bands, combination rule. This file is the **writer-side channel
-inventory**: where a snapshot can come from, and what to expect where none can.
+`reference/reader-contract.md` (with companion `reference/reader-contract-semantics.md`) remains
+the authoritative reader-side contract: snapshot path pattern, staleness rule, zone bands,
+combination rule. This file is the **writer-side channel inventory**: where a snapshot can come
+from, and what to expect where none can.
 
 ## Verdict
 

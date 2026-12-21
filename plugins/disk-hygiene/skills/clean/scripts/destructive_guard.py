@@ -264,7 +264,7 @@ def _engine_gate_relevant(command: str, tool_name: str = "Bash") -> bool:
     options = guard_shell_rules.RelevanceOptions(
         engine_script=_engine_script_path(),
         within_cache_family=_within_plugin_cache_family,
-        path_ops=os.path,
+        path_ops=os.path,  # noqa: TID251  # seam patched by test_hygiene.py via guard.os.path
     )
     return guard_shell_rules.engine_gate_relevant(command, tool_name, options=options)
 
@@ -288,7 +288,7 @@ def _guard_context(
         cache_family_root=_plugin_cache_family_root(),
         code_anchor=Path(__file__).resolve(),
         run_idle_timeout_seconds=_RUN_IDLE_TIMEOUT_SECONDS,
-        path_ops=os.path,
+        path_ops=os.path,  # noqa: TID251  # seam patched by test_hygiene.py via guard.os.path
         readonly_head_options=_readonly_head_options(include_trusted_head=True),
         hooks=destructive_guard_core.EvaluationHooks(
             engine_gate_relevant_fn=_engine_gate_relevant,
@@ -315,7 +315,7 @@ def _decide_context(
         cache_family_root=_plugin_cache_family_root(),
         code_anchor=Path(__file__).resolve(),
         run_idle_timeout_seconds=_RUN_IDLE_TIMEOUT_SECONDS,
-        path_ops=os.path,
+        path_ops=os.path,  # noqa: TID251  # seam patched by test_hygiene.py via guard.os.path
         readonly_head_options=_readonly_head_options(include_trusted_head=True),
         hooks=destructive_guard_core.EvaluationHooks(
             engine_gate_relevant_fn=_engine_gate_relevant,
@@ -488,7 +488,7 @@ def _manual_lane_open(marker: Path, authority: str, session_id: str) -> bool:
         return False
     try:
         return json.loads(marker.read_text(encoding="utf-8"))["ends_with"] is None
-    except Exception:  # noqa: BLE001 - an unreadable marker keeps the run
+    except Exception:
         return True
 
 
@@ -567,7 +567,7 @@ def _write_diagnostic(message: str) -> None:
     """Write a deny diagnostic to stderr without ever preempting exit 2."""
     try:
         print(message, file=sys.stderr, flush=True)
-    except BaseException:  # noqa: BLE001 -- deny must outrank the diagnostic
+    except BaseException:
         _discard_stream(sys.stderr)
 
 
@@ -587,7 +587,7 @@ def _watchdog_marker_present(command: str | None) -> bool:
         return True
     try:
         return any(_carries_marker(token) for token in _marker_tokens(command))
-    except BaseException:  # noqa: BLE001 -- an unclassifiable command is not safe
+    except BaseException:
         return True
 
 
@@ -602,7 +602,7 @@ def _watchdog_fire(deadline: float) -> None:
 
     if not _EMIT_LOCK.acquire(timeout=_EMIT_LOCK_WAIT_SECONDS):
         _write_diagnostic(deny_diagnostic)
-        os._exit(2)  # noqa: SLF001 -- hard exit is the point; see docstring
+        os._exit(2)
         return
 
     global _DECISION_EMITTED
@@ -613,9 +613,7 @@ def _watchdog_fire(deadline: float) -> None:
         if token is not _INVOCATION_TOKEN:
             with contextlib.suppress(BaseException):
                 sys.stdout.flush()
-            os._exit(  # noqa: SLF001 -- hard exit is the point; see docstring
-                _MAIN_RESULT if _MAIN_RESULT is not None else 2
-            )
+            os._exit(_MAIN_RESULT if _MAIN_RESULT is not None else 2)
             return
 
         command = _COMMAND_UNDER_DECISION
@@ -623,7 +621,7 @@ def _watchdog_fire(deadline: float) -> None:
         if _DECISION_EMITTED:
             with contextlib.suppress(BaseException):
                 sys.stdout.flush()
-            os._exit(0)  # noqa: SLF001 -- hard exit is the point; see docstring
+            os._exit(0)
             return
 
         if (
@@ -632,7 +630,7 @@ def _watchdog_fire(deadline: float) -> None:
             or _watchdog_marker_present(command)
         ):
             _write_diagnostic(deny_diagnostic)
-            os._exit(2)  # noqa: SLF001 -- hard exit is the point; see docstring
+            os._exit(2)
             return
 
         _DECISION_EMITTED = True
@@ -650,7 +648,7 @@ def _watchdog_fire(deadline: float) -> None:
                 )
             )
             sys.stdout.flush()
-        os._exit(0)  # noqa: SLF001 -- hard exit is the point; see docstring
+        os._exit(0)
         return
     finally:
         _EMIT_LOCK.release()
@@ -794,4 +792,4 @@ if __name__ == "__main__":
     with contextlib.suppress(BaseException):
         sys.stderr.flush()
     # os._exit, not SystemExit: a failed shutdown flush would turn a blocking 2 into 120.
-    os._exit(_exit_code)  # noqa: SLF001
+    os._exit(_exit_code)

@@ -11,13 +11,14 @@ from __future__ import annotations
 
 import copy
 import importlib.util
+import itertools
 import json
 import pathlib
 import re
 import sys
 import unittest
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, ClassVar
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -259,6 +260,7 @@ def thread(
 
 
 def fixed_head(path: str, original: str) -> str | None:
+    _ = (path, original)
     """The file at the pinned head with the flagged line rewritten."""
     return "context\nrun(clean(user_input))\n"
 
@@ -373,7 +375,7 @@ class Base(unittest.TestCase):
             )
         )
 
-    def assertUnbound(self, item: Any, reason: str) -> None:
+    def assert_unbound(self, item: Any, reason: str) -> None:
         self.assertFalse(item.bound)
         self.assertEqual(item.unbound_reason, reason)
         self.assertIsNone(item.open_findings)
@@ -407,7 +409,7 @@ class StatusJobNameTests(Base):
         ):
             with self.subTest(job=name):
                 result = self.bind([named(whole("claude-review", S), name)])
-                self.assertUnbound(result["claude-review"], "no-lane-job")
+                self.assert_unbound(result["claude-review"], "no-lane-job")
 
     def test_a_job_name_maps_to_its_own_lane(self) -> None:
         for name, lane in {
@@ -460,7 +462,7 @@ class LostEvidenceTests(Base):
     def test_a_review_from_before_the_retarget_binds_no_lane(self) -> None:
         result = self.retarget_bind([whole(lane, S) for lane in LANES])
         for lane in LANES:
-            self.assertUnbound(result[lane], "base-retargeted")
+            self.assert_unbound(result[lane], "base-retargeted")
 
     def test_a_whole_review_after_the_retarget_binds_beside_older_runs(
         self,
@@ -474,8 +476,8 @@ class LostEvidenceTests(Base):
 
     def test_a_run_created_at_the_retarget_second_does_not_bind(self) -> None:
         runs = [{**whole(lane, S), "created_at": RETARGET} for lane in LANES]
-        for lane, item in self.retarget_bind(runs).items():
-            self.assertUnbound(item, "base-retargeted")
+        for item in self.retarget_bind(runs).values():
+            self.assert_unbound(item, "base-retargeted")
 
     def test_an_incremental_review_on_a_pre_retarget_whole_one(self) -> None:
         """The chain's root predates the retarget: the lane reports the
@@ -490,7 +492,7 @@ class LostEvidenceTests(Base):
         comments = [*both_markers(S1), *both_markers()]
         result = self.retarget_bind(runs, comments)
         for lane in LANES:
-            self.assertUnbound(result[lane], "base-retargeted")
+            self.assert_unbound(result[lane], "base-retargeted")
 
     def test_an_earlier_heads_marker_from_before_the_retarget(self) -> None:
         runs = [whole(lane, S1) for lane in LANES]
@@ -505,7 +507,7 @@ class LostEvidenceTests(Base):
             with self.subTest(value=value):
                 result = self.retarget_bind(runs, at=value)
                 for lane in LANES:
-                    self.assertUnbound(result[lane], "evidence-error")
+                    self.assert_unbound(result[lane], "evidence-error")
 
     def retarget_bind(
         self,
@@ -532,7 +534,7 @@ class LostEvidenceTests(Base):
         runs = [whole(lane, S) for lane in LANES]
         comments = [marker("claude-review", S0), *both_markers()]
         result = self.bind(runs, comments)
-        self.assertUnbound(result["claude-review"], "run-missing")
+        self.assert_unbound(result["claude-review"], "run-missing")
         self.assertTrue(result["claude-security-review"].bound)
 
     def test_every_marked_head_listed_still_binds(self) -> None:
@@ -554,7 +556,7 @@ class LaneSourceTests(Base):
     def test_a_change_to_the_security_lane_caller_binds_no_lane(self) -> None:
         result = self.bound("app.py", ".github/workflows/pr-review-security-hosted.yml")
         for lane in LANES:
-            self.assertUnbound(result[lane], "lane-source-changed")
+            self.assert_unbound(result[lane], "lane-source-changed")
 
     def test_a_change_to_a_file_the_review_reads_from_the_checkout(self) -> None:
         for path in (
@@ -592,7 +594,7 @@ class LaneSourceTests(Base):
             with self.subTest(path):
                 result = self.bound(path)
                 for lane in LANES:
-                    self.assertUnbound(result[lane], "lane-source-changed")
+                    self.assert_unbound(result[lane], "lane-source-changed")
 
     def test_a_review_plugin_change_binds_both_lanes(self) -> None:
         for path in (
@@ -618,17 +620,17 @@ class LaneSourceTests(Base):
             with self.subTest(other):
                 result = self.bound("plugins/review/skills/code-review/SKILL.md", other)
                 for lane in LANES:
-                    self.assertUnbound(result[lane], "lane-source-changed")
+                    self.assert_unbound(result[lane], "lane-source-changed")
 
     def test_a_path_that_is_not_a_string_binds_no_lane(self) -> None:
         result = self.bound("app.py", None)  # type: ignore[arg-type]
         for lane in LANES:
-            self.assertUnbound(result[lane], "lane-source-changed")
+            self.assert_unbound(result[lane], "lane-source-changed")
 
     def test_lane_source_is_checked_before_any_lane_binds(self) -> None:
         result = self.bind([], changed_paths=(".mcp.json",))
         for lane in LANES:
-            self.assertUnbound(result[lane], "lane-source-changed")
+            self.assert_unbound(result[lane], "lane-source-changed")
 
     def test_github_files_the_review_takes_from_main_bind(self) -> None:
         for path in (
@@ -665,7 +667,7 @@ class LaneSourceTests(Base):
     def test_unread_changed_files_bind_no_lane(self) -> None:
         result = self.bind([whole(lane, S) for lane in LANES], changed_paths=None)
         for lane in LANES:
-            self.assertUnbound(result[lane], "changed-files-unread")
+            self.assert_unbound(result[lane], "changed-files-unread")
 
 
 BASE = "b0" * 20
@@ -733,19 +735,19 @@ class ReadOnlyWorkflowTests(Base):
             )
         )
 
-    def assertBinds(self, result: dict[str, Any]) -> None:
+    def assert_binds(self, result: dict[str, Any]) -> None:
         for lane in LANES:
             self.assertTrue(result[lane].bound, lane)
             self.assertIsNone(result[lane].unbound_reason, lane)
             self.assertEqual(result[lane].open_findings, 0, lane)
 
-    def assertHeld(self, result: dict[str, Any]) -> None:
+    def assert_held(self, result: dict[str, Any]) -> None:
         for lane in LANES:
-            self.assertUnbound(result[lane], "lane-source-changed")
+            self.assert_unbound(result[lane], "lane-source-changed")
 
     @NEEDS_YAML
     def test_a_read_only_workflow_edit_binds(self) -> None:
-        self.assertBinds(self.bound({WORKFLOW: READ_ONLY}))
+        self.assert_binds(self.bound({WORKFLOW: READ_ONLY}))
 
     @NEEDS_YAML
     def test_a_clean_review_clears_a_read_only_workflow_edit_end_to_end(self) -> None:
@@ -797,7 +799,7 @@ class ReadOnlyWorkflowTests(Base):
                 )
             )
         )
-        self.assertBinds(lanes)
+        self.assert_binds(lanes)
         result = scored(lanes)
         self.assertFalse(risk.holds(result), [r.code for r in result.reasons])
         critical = by_lane(
@@ -831,14 +833,14 @@ class ReadOnlyWorkflowTests(Base):
     @NEEDS_YAML
     def test_a_workflow_named_by_its_stem_still_binds(self) -> None:
         text = READ_ONLY.replace("name: Lint Docs", "name: lint-docs", 1)
-        self.assertBinds(self.bound({WORKFLOW: text}))
+        self.assert_binds(self.bound({WORKFLOW: text}))
 
     @NEEDS_YAML
     def test_read_all_and_empty_permissions_bind(self) -> None:
         for perms in ("permissions: read-all", "permissions: {}"):
             with self.subTest(perms):
                 text = READ_ONLY.replace("permissions:\n  contents: read", perms, 1)
-                self.assertBinds(self.bound({WORKFLOW: text}))
+                self.assert_binds(self.bound({WORKFLOW: text}))
 
     def test_a_deleted_workflow_stays_a_lane_source(self) -> None:
         for path in (
@@ -848,7 +850,7 @@ class ReadOnlyWorkflowTests(Base):
             WORKFLOW,
         ):
             with self.subTest(path):
-                self.assertHeld(self.bound({path: None}))
+                self.assert_held(self.bound({path: None}))
 
     @NEEDS_YAML
     def test_a_read_only_rewrite_of_a_floor_workflow_stays_a_lane_source(
@@ -867,7 +869,7 @@ class ReadOnlyWorkflowTests(Base):
                 "name: Lint Docs", f"name: {ev.workflow_display_name(stem)}", 1
             )
             with self.subTest(path):
-                self.assertHeld(self.bound({path: text}))
+                self.assert_held(self.bound({path: text}))
 
     def test_workflow_name_words_equal_the_standards_display_words(self) -> None:
         vocabulary = json.loads(
@@ -956,10 +958,10 @@ class ReadOnlyWorkflowTests(Base):
         never = re.compile(r"(?!)")
         for backstop in (ev.WORKFLOW_DENIED_TEXT_RE, never):
             with mock.patch.object(ev, "WORKFLOW_DENIED_TEXT_RE", backstop):
-                self.assertBinds(self.bound({WORKFLOW: READ_ONLY}))
+                self.assert_binds(self.bound({WORKFLOW: READ_ONLY}))
                 for name, text in cases.items():
                     with self.subTest(name, backstop=backstop.pattern):
-                        self.assertHeld(self.bound({WORKFLOW: text}))
+                        self.assert_held(self.bound({WORKFLOW: text}))
 
     def test_a_review_caller_with_read_only_content_stays_a_lane_source(self) -> None:
         for lane in LANES:
@@ -969,8 +971,8 @@ class ReadOnlyWorkflowTests(Base):
                 "name: Lint Docs", f"name: {ev.workflow_display_name(stem)}"
             )
             with self.subTest(path):
-                self.assertHeld(self.bound({path: text}))
-                self.assertHeld(self.bound({path: None}))
+                self.assert_held(self.bound({path: text}))
+                self.assert_held(self.bound({path: None}))
 
     def test_other_workflow_paths_stay_lane_sources(self) -> None:
         for path in (
@@ -981,15 +983,15 @@ class ReadOnlyWorkflowTests(Base):
             ".github/workflows",
         ):
             with self.subTest(path):
-                self.assertHeld(self.bound({path: READ_ONLY}))
+                self.assert_held(self.bound({path: READ_ONLY}))
 
     def test_doubt_about_the_read_stays_a_lane_source(self) -> None:
-        self.assertHeld(self.bound({}, WORKFLOW))
+        self.assert_held(self.bound({}, WORKFLOW))
         with mock.patch.dict(sys.modules, {"yaml": None}):
-            self.assertHeld(self.bound({WORKFLOW: READ_ONLY}))
+            self.assert_held(self.bound({WORKFLOW: READ_ONLY}))
         for base in (None, "main"):
             with self.subTest(base):
-                self.assertHeld(self.bound({WORKFLOW: READ_ONLY}, base=base))
+                self.assert_held(self.bound({WORKFLOW: READ_ONLY}, base=base))
         result = by_lane(
             ev.bind(
                 ev.BindRequest(
@@ -1004,12 +1006,13 @@ class ReadOnlyWorkflowTests(Base):
                 )
             )
         )
-        self.assertHeld(result)
+        self.assert_held(result)
 
     def test_a_read_only_workflow_beside_another_lane_source_is_not_read(self) -> None:
         reads: list[str] = []
 
         def read(path: str, original: str) -> str | None:
+            _ = original
             reads.append(path)
             return READ_ONLY
 
@@ -1028,7 +1031,7 @@ class ReadOnlyWorkflowTests(Base):
                 )
             )
         )
-        self.assertHeld(result)
+        self.assert_held(result)
         self.assertEqual(reads, [])
 
     def test_a_forged_marker_workflow_stays_unbound(self) -> None:
@@ -1059,7 +1062,7 @@ jobs:
                 )
             )
         )
-        self.assertHeld(result)
+        self.assert_held(result)
         scored = risk.score(
             risk.RiskInput(
                 files=(),
@@ -1244,7 +1247,7 @@ class MainRunReviewTests(Base):
                     reviews, context=dict(CONTEXT, head_records=records)
                 )
                 for lane in LANES:
-                    self.assertUnbound(result[lane], "lane-source-changed")
+                    self.assert_unbound(result[lane], "lane-source-changed")
         matched = self.main_bind(
             reviews,
             context=dict(CONTEXT, head_records={lane: [[1, 1]] for lane in LANES}),
@@ -1261,7 +1264,7 @@ class MainRunReviewTests(Base):
         )
         result = self.main_bind(None, context=context)
         for lane in LANES:
-            self.assertUnbound(result[lane], "main-review-stop:too-large")
+            self.assert_unbound(result[lane], "main-review-stop:too-large")
         self.assertEqual(result["claude-security-review"].blocking_findings, 2)
         scored = risk.score(
             risk.RiskInput(
@@ -1315,28 +1318,28 @@ class MainRunReviewTests(Base):
         self.assertTrue(risk.holds(scored))
         return result, [r.code for r in risk.person_reasons(risk.holding(scored))]
 
-    def assertWaits(self, result: dict[str, Any], person: list[str]) -> None:
+    def assert_waits(self, result: dict[str, Any], person: list[str]) -> None:
         for lane in LANES:
-            self.assertUnbound(result[lane], ev.MAIN_REVIEW_PENDING)
+            self.assert_unbound(result[lane], ev.MAIN_REVIEW_PENDING)
         self.assertIsNone(result["claude-security-review"].blocking_findings)
         self.assertEqual(person, [])
 
-    def assertEscalates(self, result: dict[str, Any], person: list[str]) -> None:
+    def assert_escalates(self, result: dict[str, Any], person: list[str]) -> None:
         for lane in LANES:
-            self.assertUnbound(result[lane], "lane-source-changed")
+            self.assert_unbound(result[lane], "lane-source-changed")
         self.assertEqual(result["claude-security-review"].blocking_findings, 2)
         self.assertEqual(person, ["security-finding"])
 
     def test_a_main_review_still_running_on_the_head_waits_for_it(self) -> None:
         for status in ("queued", "in_progress", "pending", "waiting"):
             with self.subTest(status=status):
-                self.assertWaits(*self.pending_bind([main_run(status)]))
+                self.assert_waits(*self.pending_bind([main_run(status)]))
 
     def test_once_the_heads_main_review_completes_unbound_it_goes_to_a_person(
         self,
     ) -> None:
-        self.assertEscalates(*self.pending_bind([main_run("completed")]))
-        self.assertEscalates(*self.pending_bind())
+        self.assert_escalates(*self.pending_bind([main_run("completed")]))
+        self.assert_escalates(*self.pending_bind())
 
     def test_a_running_main_review_of_another_pull_request_or_head_does_not_wait(
         self,
@@ -1350,17 +1353,17 @@ class MainRunReviewTests(Base):
             "no title": main_run("in_progress", display_title=None),
         }.items():
             with self.subTest(label):
-                self.assertEscalates(*self.pending_bind([run]))
+                self.assert_escalates(*self.pending_bind([run]))
 
     def test_the_heads_newest_require_checks_run_still_going_waits(self) -> None:
         older = require_run("completed", "2026-11-29T16:21:34Z")
         newer = require_run("in_progress", "2026-11-29T16:48:00Z")
-        self.assertWaits(*self.pending_bind(require_runs=[older, newer]))
+        self.assert_waits(*self.pending_bind(require_runs=[older, newer]))
         done = require_run("completed", "2026-11-29T16:48:00Z")
         stale = require_run("in_progress", "2026-11-29T16:21:34Z")
-        self.assertEscalates(*self.pending_bind(require_runs=[stale, done]))
+        self.assert_escalates(*self.pending_bind(require_runs=[stale, done]))
         other = require_run("in_progress", "2026-11-29T16:48:00Z", head_sha="ab" * 20)
-        self.assertEscalates(*self.pending_bind(require_runs=[other]))
+        self.assert_escalates(*self.pending_bind(require_runs=[other]))
 
     def test_the_captured_listings_as_github_returned_them(self) -> None:
         recorded = json.loads((FIXTURES / "require_checks_runs.json").read_text())
@@ -1402,7 +1405,7 @@ class MainRunReviewTests(Base):
         )
         result = self.main_bind(None, context=context)
         for lane in LANES:
-            self.assertUnbound(result[lane], "lane-source-changed")
+            self.assert_unbound(result[lane], "lane-source-changed")
 
     def test_a_verdict_on_the_head_binds_over_a_stop_beside_it(self) -> None:
         reviews = [main_review(lane, findings=1, critical=0) for lane in LANES]
@@ -1462,19 +1465,19 @@ class MainRunReviewTests(Base):
                     [main_review(lane, max_line_bytes=longest) for lane in LANES]
                 )
                 for lane in LANES:
-                    self.assertUnbound(result[lane], "lane-source-changed")
+                    self.assert_unbound(result[lane], "lane-source-changed")
 
     def test_a_forged_marker_on_pull_request_runs_still_unbinds(self) -> None:
         forged = [*both_markers(), marker("claude-security-review", S)]
         result = self.main_bind(None, comments=forged)
         for lane in LANES:
-            self.assertUnbound(result[lane], "lane-source-changed")
+            self.assert_unbound(result[lane], "lane-source-changed")
         self.assertEqual(self.main_bind([]), self.main_bind(None))
 
     def test_one_lane_reviewed_from_main_binds_only_that_lane(self) -> None:
         result = self.main_bind([main_review("claude-review")])
         self.assertTrue(result["claude-review"].bound)
-        self.assertUnbound(result["claude-security-review"], "lane-source-changed")
+        self.assert_unbound(result["claude-security-review"], "lane-source-changed")
 
     def test_a_review_of_another_head_or_tree_does_not_bind(self) -> None:
         for review in (
@@ -1483,7 +1486,7 @@ class MainRunReviewTests(Base):
         ):
             with self.subTest(review["verdict"]):
                 result = self.main_bind([review])
-                self.assertUnbound(result["claude-review"], "lane-source-changed")
+                self.assert_unbound(result["claude-review"], "lane-source-changed")
 
     def test_a_run_not_from_mains_definition_does_not_bind(self) -> None:
         for fields in (
@@ -1496,7 +1499,7 @@ class MainRunReviewTests(Base):
         ):
             with self.subTest(fields):
                 result = self.main_bind([main_review("claude-review", **fields)])
-                self.assertUnbound(result["claude-review"], "lane-source-changed")
+                self.assert_unbound(result["claude-review"], "lane-source-changed")
 
     def test_an_artifact_or_verdict_that_does_not_match_its_run_does_not_bind(
         self,
@@ -1534,7 +1537,7 @@ class MainRunReviewTests(Base):
         ):
             with self.subTest(name):
                 result = self.main_bind([changed(edit)])
-                self.assertUnbound(result["claude-review"], "lane-source-changed")
+                self.assert_unbound(result["claude-review"], "lane-source-changed")
 
     def test_no_context_binds_nothing(self) -> None:
         reviews = [main_review(lane) for lane in LANES]
@@ -1542,7 +1545,7 @@ class MainRunReviewTests(Base):
             with self.subTest(context):
                 result = self.main_bind(reviews, context=context)
                 for lane in LANES:
-                    self.assertUnbound(result[lane], "lane-source-changed")
+                    self.assert_unbound(result[lane], "lane-source-changed")
 
     def test_a_clean_verdict_from_a_run_that_did_not_succeed_does_not_bind(
         self,
@@ -1550,7 +1553,7 @@ class MainRunReviewTests(Base):
         for fields in ({"status": "in_progress"}, {"conclusion": "failure"}):
             with self.subTest(fields):
                 result = self.main_bind([main_review("claude-review", **fields)])
-                self.assertUnbound(result["claude-review"], "lane-source-changed")
+                self.assert_unbound(result["claude-review"], "lane-source-changed")
 
     def test_a_finding_from_a_failed_run_still_counts(self) -> None:
         result = self.main_bind(
@@ -1717,7 +1720,7 @@ class MainRunReviewTests(Base):
                 if carried is not None:
                     context["carried_critical"] = carried
                 result = self.main_bind(reviews, context=context)
-                self.assertUnbound(
+                self.assert_unbound(
                     result["claude-security-review"], "lane-source-changed"
                 )
 
@@ -1752,7 +1755,7 @@ class MainRunReviewTests(Base):
                     [main_review(lane, **created) for lane in LANES]
                 )
                 for lane in LANES:
-                    self.assertUnbound(result[lane], "lane-source-changed")
+                    self.assert_unbound(result[lane], "lane-source-changed")
 
     def test_a_main_run_review_after_the_retarget_binds(self) -> None:
         result = self.retarget_bind(
@@ -1841,7 +1844,7 @@ class RunSelectionTests(Base):
 
     def test_no_run_on_the_pinned_head(self) -> None:
         result = self.bind([whole("claude-review", S0)])
-        self.assertUnbound(result["claude-review"], "no-run")
+        self.assert_unbound(result["claude-review"], "no-run")
 
     def test_newest_run_failed_after_an_older_success(self) -> None:
         older = whole("claude-review", S)
@@ -1852,7 +1855,7 @@ class RunSelectionTests(Base):
             created="2026-01-02T00:00:00Z",
         )
         result = self.bind([older, newer])
-        self.assertUnbound(result["claude-review"], "run-not-success")
+        self.assert_unbound(result["claude-review"], "run-not-success")
 
     def test_newest_run_wins_whatever_the_listing_order(self) -> None:
         older = run(
@@ -1873,13 +1876,13 @@ class RunSelectionTests(Base):
         other = whole("claude-review", S)
         other["event"] = "pull_request_target"
         result = self.bind([other])
-        self.assertUnbound(result["claude-review"], "no-run")
+        self.assert_unbound(result["claude-review"], "no-run")
 
     def test_run_of_another_workflow_file_is_ignored(self) -> None:
         other = whole("claude-review", S)
         other["path"] = ".github/workflows/something-else.yml"
         result = self.bind([other])
-        self.assertUnbound(result["claude-review"], "no-run")
+        self.assert_unbound(result["claude-review"], "no-run")
 
     def test_listing_and_latest_attempt_must_both_say_success(self) -> None:
         listing_red = whole("claude-review", S)
@@ -1887,7 +1890,7 @@ class RunSelectionTests(Base):
         attempt_red = whole("claude-review", S)
         attempt_red["attempts"][0]["conclusion"] = "failure"
         for item in (listing_red, attempt_red):
-            self.assertUnbound(self.bind([item])["claude-review"], "run-not-success")
+            self.assert_unbound(self.bind([item])["claude-review"], "run-not-success")
 
     def test_older_run_still_in_progress_does_not_unbind(self) -> None:
         older = whole("claude-review", S0)
@@ -1904,7 +1907,7 @@ class RunSelectionTests(Base):
         item["attempts"][0]["status"] = "in_progress"
         item["attempts"][0]["conclusion"] = None
         result = self.bind([item])
-        self.assertUnbound(result["claude-review"], "run-not-success")
+        self.assert_unbound(result["claude-review"], "run-not-success")
 
 
 class AttemptRuleTests(Base):
@@ -1922,7 +1925,7 @@ class AttemptRuleTests(Base):
     def test_second_attempt_after_another_failure_class(self) -> None:
         first = attempt("claude-review", S, 1, [OTHER_FAILURE], "failure")
         result = self.bind([self.lane_run(first, self.ok(2))])
-        self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_second_attempt_after_a_rate_limit_failure(self) -> None:
         first = attempt("claude-review", S, 1, [RATE_LIMIT], "failure")
@@ -1940,7 +1943,7 @@ class AttemptRuleTests(Base):
         )
         first = attempt("claude-review", S, 1, [legacy], "failure")
         result = self.bind([self.lane_run(first, self.ok(2))])
-        self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_record_class_reads_only_the_first_v1_record(self) -> None:
         self.assertEqual(ev.record_class(RATE_LIMIT_RECORD["message"]), "rate-limit")
@@ -1976,7 +1979,7 @@ class AttemptRuleTests(Base):
                 )
                 first = attempt("claude-review", S, 1, [warning, timeout], "failure")
                 result = self.bind([self.lane_run(first, self.ok(2))])
-                self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+                self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_an_auth_lookalike_does_not_bind(self) -> None:
         for message in (
@@ -1994,7 +1997,7 @@ class AttemptRuleTests(Base):
                     "failure",
                 )
                 result = self.bind([self.lane_run(first, self.ok(2))])
-                self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+                self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_a_credential_failure_is_not_a_rate_limit(self) -> None:
         self.assertEqual(
@@ -2024,13 +2027,13 @@ class AttemptRuleTests(Base):
                     "failure",
                 )
                 result = self.bind([self.lane_run(first, self.ok(2))])
-                self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+                self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_a_third_attempt_after_an_install_failure_is_not_allowed(self) -> None:
         first = attempt("claude-review", S, 1, [INSTALL_FAILURE], "failure")
         second = attempt("claude-review", S, 2, [INSTALL_FAILURE], "failure")
         result = self.bind([self.lane_run(first, second, self.ok(3))])
-        self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_second_attempt_after_a_publish_rate_limit_failure(self) -> None:
         first = attempt("claude-review", S, 1, [PUBLISH_RATE_LIMIT], "failure")
@@ -2057,7 +2060,7 @@ class AttemptRuleTests(Base):
                     "claude-review", S, 1, [publish_failed(detail)], "failure"
                 )
                 result = self.bind([self.lane_run(first, self.ok(2))])
-                self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+                self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_publish_rate_limit_line_below_the_first_line(self) -> None:
         quoted = dict(
@@ -2067,7 +2070,7 @@ class AttemptRuleTests(Base):
         )
         first = attempt("claude-review", S, 1, [quoted], "failure")
         result = self.bind([self.lane_run(first, self.ok(2))])
-        self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_publish_rate_limit_line_of_another_lane(self) -> None:
         other_lane = dict(
@@ -2078,7 +2081,7 @@ class AttemptRuleTests(Base):
         )
         first = attempt("claude-review", S, 1, [other_lane], "failure")
         result = self.bind([self.lane_run(first, self.ok(2))])
-        self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_rate_limit_text_outside_a_publish_failure_line(self) -> None:
         other = dict(
@@ -2087,23 +2090,23 @@ class AttemptRuleTests(Base):
         )
         first = attempt("claude-review", S, 1, [other], "failure")
         result = self.bind([self.lane_run(first, self.ok(2))])
-        self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_rate_limit_annotation_on_a_successful_first_attempt(self) -> None:
         first = attempt("claude-review", S, 1, [RATE_LIMIT], "success")
         result = self.bind([self.lane_run(first, self.ok(2))])
-        self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_third_attempt_is_never_allowed(self) -> None:
         first = attempt("claude-review", S, 1, [RATE_LIMIT], "failure")
         second = attempt("claude-review", S, 2, [RATE_LIMIT], "failure")
         result = self.bind([self.lane_run(first, second, self.ok(3))])
-        self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_missing_first_attempt_data(self) -> None:
         item = self.lane_run(self.ok(2))
         result = self.bind([item])
-        self.assertUnbound(result["claude-review"], "evidence-missing")
+        self.assert_unbound(result["claude-review"], "evidence-missing")
 
     def test_attempt_newer_than_the_listing_is_an_evidence_error(self) -> None:
         rerun = attempt("claude-review", S, 2, [], "failure")
@@ -2111,7 +2114,7 @@ class AttemptRuleTests(Base):
         item = self.lane_run(self.ok(1), rerun)
         item.update(status="completed", conclusion="success", run_attempt=1)
         result = self.bind([item])
-        self.assertUnbound(result["claude-review"], "evidence-error")
+        self.assert_unbound(result["claude-review"], "evidence-error")
 
     def test_stale_listing_on_an_earlier_link_is_an_evidence_error(self) -> None:
         base = run(
@@ -2132,7 +2135,7 @@ class AttemptRuleTests(Base):
             "claude-review", S, f"findings=0 inline=0 scope=incremental since={S0}"
         )
         result = self.bind([base, head])
-        self.assertUnbound(result["claude-review"], "evidence-error")
+        self.assert_unbound(result["claude-review"], "evidence-error")
 
     def test_every_rerun_the_gate_starts_binds(self) -> None:
         self.assertLessEqual(ev.GATE_RERUN_CLASSES, {*ev.RERUN_CLASSES, ev.LOST})
@@ -2205,7 +2208,7 @@ class LostRerunTests(Base):
         done = record("claude-review", S, "findings=0 inline=0 scope=whole")
         first = lost(annotations=[done])
         result = self.bind([self.lane_run(first, rerun_ok())])
-        self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_a_lost_first_whose_lane_job_ended_on_its_own_does_not_bind(self) -> None:
         for conclusion, notes in (("failure", [OTHER_FAILURE]), ("success", [])):
@@ -2213,7 +2216,7 @@ class LostRerunTests(Base):
                 first = lost(annotations=notes)
                 first["jobs"][0]["conclusion"] = conclusion
                 result = self.bind([self.lane_run(first, rerun_ok())])
-                self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+                self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_a_lost_first_whose_lane_posted_does_not_bind(self) -> None:
         mark = dict(marker("claude-review", S), created_at="2026-01-01T00:40:00Z")
@@ -2230,7 +2233,7 @@ class LostRerunTests(Base):
                 result = self.bind(
                     [self.lane_run(lost(), rerun_ok())], comments, threads
                 )
-                self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+                self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_what_the_lane_posted_outside_attempt_one_does_not_hold(self) -> None:
         late = self.comment(
@@ -2250,7 +2253,7 @@ class LostRerunTests(Base):
                 first = lost()
                 first["run_started_at"] = first_start
                 result = self.bind([self.lane_run(first, rerun_ok())])
-                self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+                self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_a_third_attempt_after_a_lost_first_is_not_allowed(self) -> None:
         second = lost()
@@ -2260,7 +2263,7 @@ class LostRerunTests(Base):
         third["run_attempt"] = 3
         third["jobs"][0]["run_attempt"] = 3
         result = self.bind([self.lane_run(lost(), second, third)])
-        self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_a_lost_run_that_never_reached_its_lane_job_counts_nothing(self) -> None:
         older = run("claude-review", S0, attempts=[lost(lane_job=False)])
@@ -2294,7 +2297,7 @@ class LostRerunTests(Base):
             with self.subTest(edits=edits):
                 comments = edited_markers(*((at, S) for at in edits))
                 result = self.bind([self.lane_run(lost(), rerun_ok())], comments, [])
-                self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+                self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_marker_edits_outside_attempt_one_do_not_hold(self) -> None:
         comments = edited_markers(
@@ -2443,7 +2446,7 @@ class NoOutcomeRerunTests(Base):
             with self.subTest(comments=len(comments), threads=len(threads)):
                 item = run("claude-review", S, attempts=[no_outcome(), rerun_ok()])
                 result = self.bind([item], comments, threads)
-                self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+                self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_a_no_outcome_whose_lane_rewrote_its_marker_does_not_bind(self) -> None:
         comments = edited_markers(
@@ -2451,24 +2454,24 @@ class NoOutcomeRerunTests(Base):
         )
         item = run("claude-review", S, attempts=[no_outcome(), rerun_ok()])
         result = self.bind([item], comments, [])
-        self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_a_no_outcome_that_recorded_a_review_does_not_bind(self) -> None:
         done = record("claude-review", S, "findings=0 inline=0 scope=whole")
         first = no_outcome(annotations=[no_outcome_line("claude-review"), done])
         result = self.bind([run("claude-review", S, attempts=[first, rerun_ok()])])
-        self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_another_lanes_no_outcome_line_does_not_count(self) -> None:
         first = no_outcome(annotations=[no_outcome_line("claude-security-review")])
         result = self.bind([run("claude-review", S, attempts=[first, rerun_ok()])])
-        self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_an_unreadable_start_does_not_bind(self) -> None:
         first = no_outcome()
         first["run_started_at"] = None
         result = self.bind([run("claude-review", S, attempts=[first, rerun_ok()])])
-        self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_a_third_attempt_after_a_no_outcome_is_not_allowed(self) -> None:
         second = no_outcome()
@@ -2479,7 +2482,7 @@ class NoOutcomeRerunTests(Base):
         third["jobs"][0]["run_attempt"] = 3
         item = run("claude-review", S, attempts=[no_outcome(), second, third])
         result = self.bind([item])
-        self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_the_gate_does_not_rerun_a_no_outcome(self) -> None:
         job = no_outcome()["jobs"][0]
@@ -2523,7 +2526,7 @@ class TimeoutRerunTests(Base):
         mark = dict(marker("claude-review", S), created_at="2026-01-01T00:40:00Z")
         item = run("claude-review", S, attempts=[timeout_first(), rerun_ok()])
         result = self.bind([item], [*both_markers(), mark], [])
-        self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_the_gate_does_not_rerun_a_timeout(self) -> None:
         job = timeout_first()["jobs"][0]
@@ -2640,7 +2643,7 @@ class KillSwitchRerunTests(Base):
             with self.subTest(lane=lane):
                 first = kill_switched(lane, message=KILL_NOTICE[other])
                 result = self.bind([self.lane_run(lane, first, self.ok(lane))])
-                self.assertUnbound(result[lane], "rerun-not-allowed")
+                self.assert_unbound(result[lane], "rerun-not-allowed")
 
     def test_a_lookalike_notice_does_not_bind(self) -> None:
         for message in (
@@ -2653,7 +2656,7 @@ class KillSwitchRerunTests(Base):
                 result = self.bind(
                     [self.lane_run("claude-review", first, self.ok("claude-review"))]
                 )
-                self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+                self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_a_notice_at_another_level_does_not_bind(self) -> None:
         for level in ("warning", "failure"):
@@ -2662,14 +2665,14 @@ class KillSwitchRerunTests(Base):
                 result = self.bind(
                     [self.lane_run("claude-review", first, self.ok("claude-review"))]
                 )
-                self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+                self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_the_notice_on_another_job_does_not_bind(self) -> None:
         first = kill_switched("claude-review", kill_name="Resolve Model")
         result = self.bind(
             [self.lane_run("claude-review", first, self.ok("claude-review"))]
         )
-        self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_a_kill_switch_job_that_did_not_succeed_does_not_bind(self) -> None:
         for conclusion in ("failure", "cancelled", "skipped"):
@@ -2678,7 +2681,7 @@ class KillSwitchRerunTests(Base):
                 result = self.bind(
                     [self.lane_run("claude-review", first, self.ok("claude-review"))]
                 )
-                self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+                self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_two_kill_switch_jobs_do_not_bind(self) -> None:
         first = kill_switched("claude-review")
@@ -2687,7 +2690,7 @@ class KillSwitchRerunTests(Base):
         result = self.bind(
             [self.lane_run("claude-review", first, self.ok("claude-review"))]
         )
-        self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_a_first_attempt_that_reviewed_never_rebinds(self) -> None:
         reviewed = self.ok("claude-review", 1)
@@ -2700,7 +2703,7 @@ class KillSwitchRerunTests(Base):
                 result = self.bind(
                     [self.lane_run("claude-review", trial, self.ok("claude-review"))]
                 )
-                self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+                self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_a_failed_first_attempt_with_the_notice_does_not_bind(self) -> None:
         first = kill_switched("claude-review")
@@ -2708,7 +2711,7 @@ class KillSwitchRerunTests(Base):
         result = self.bind(
             [self.lane_run("claude-review", first, self.ok("claude-review"))]
         )
-        self.assertUnbound(result["claude-review"], "no-lane-job")
+        self.assert_unbound(result["claude-review"], "no-lane-job")
 
     def test_third_attempt_after_a_kill_switch_stop_is_never_allowed(self) -> None:
         stopped_again = kill_switched("claude-review")
@@ -2725,7 +2728,7 @@ class KillSwitchRerunTests(Base):
                 )
             ]
         )
-        self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_a_kill_switched_run_on_an_earlier_head_does_not_unbind(self) -> None:
         stopped = run(
@@ -2738,7 +2741,7 @@ class KillSwitchRerunTests(Base):
         result = self.bind(
             [self.lane_run("claude-review", kill_switched("claude-review"))]
         )
-        self.assertUnbound(result["claude-review"], "no-lane-job")
+        self.assert_unbound(result["claude-review"], "no-lane-job")
 
     def test_unread_kill_switch_annotations_are_missing_evidence(self) -> None:
         first = kill_switched("claude-review")
@@ -2746,7 +2749,7 @@ class KillSwitchRerunTests(Base):
         result = self.bind(
             [self.lane_run("claude-review", first, self.ok("claude-review"))]
         )
-        self.assertUnbound(result["claude-review"], "evidence-missing")
+        self.assert_unbound(result["claude-review"], "evidence-missing")
 
     def test_a_changed_caller_workflow_still_binds_no_lane(self) -> None:
         runs = [
@@ -2754,7 +2757,7 @@ class KillSwitchRerunTests(Base):
         ]
         result = self.bind(runs, changed_paths=[FILES["claude-review"]])
         for lane in LANES:
-            self.assertUnbound(result[lane], "lane-source-changed")
+            self.assert_unbound(result[lane], "lane-source-changed")
 
 
 # Recorded from https://github.com/melodic-software/claude-code-plugins/actions/runs/44114943906 (check run 134151640257).
@@ -2829,7 +2832,7 @@ class RateHeldRerunTests(Base):
         result = self.bind(
             [self.lane_run("claude-review", reviewed, self.ok("claude-review"))]
         )
-        self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_a_hold_with_no_rate_limit_refusal_or_with_a_record_does_not_bind(
         self,
@@ -2851,7 +2854,7 @@ class RateHeldRerunTests(Base):
                 result = self.bind(
                     [self.lane_run("claude-review", first, self.ok("claude-review"))]
                 )
-                self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+                self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
 
 def superseded(
@@ -2930,7 +2933,7 @@ class SupersededRunTests(Base):
                     first["conclusion"] = run_conclusion
                     stopped = run(lane, S0, attempts=[first])
                     result = self.bind([stopped, whole(lane, S)])
-                    self.assertUnbound(result[lane], "no-lane-job")
+                    self.assert_unbound(result[lane], "no-lane-job")
 
     def test_a_superseded_run_at_the_pinned_head_does_not_bind(self) -> None:
         for lane in LANES:
@@ -2946,7 +2949,7 @@ class SupersededRunTests(Base):
                         ),
                     ]
                 )
-                self.assertUnbound(result[lane], "no-lane-job")
+                self.assert_unbound(result[lane], "no-lane-job")
 
     def test_a_skipped_caller_beside_a_status_job_is_read_as_a_review(self) -> None:
         first = superseded("claude-review", S0)
@@ -2959,7 +2962,7 @@ class SupersededRunTests(Base):
         first["jobs"].append(reviewed["jobs"][0])
         stopped = run("claude-review", S0, attempts=[first])
         result = self.bind([stopped, whole("claude-review", S)])
-        self.assertUnbound(result["claude-review"], "count-inconsistent")
+        self.assert_unbound(result["claude-review"], "count-inconsistent")
 
 
 UPSTREAM_STOP = {
@@ -3026,7 +3029,7 @@ class UpstreamDegradedRerunTests(Base):
                 result = self.bind(
                     [self.lane_run("claude-review", first, self.ok("claude-review"))]
                 )
-                self.assertUnbound(result["claude-review"], "no-lane-job")
+                self.assert_unbound(result["claude-review"], "no-lane-job")
 
     def test_the_error_at_another_level_does_not_bind(self) -> None:
         for level in ("notice", "warning"):
@@ -3035,14 +3038,14 @@ class UpstreamDegradedRerunTests(Base):
                 result = self.bind(
                     [self.lane_run("claude-review", first, self.ok("claude-review"))]
                 )
-                self.assertUnbound(result["claude-review"], "no-lane-job")
+                self.assert_unbound(result["claude-review"], "no-lane-job")
 
     def test_the_error_on_a_kill_switch_job_that_succeeded_does_not_bind(self) -> None:
         first = upstream_stopped("claude-review", kill_conclusion="success")
         result = self.bind(
             [self.lane_run("claude-review", first, self.ok("claude-review"))]
         )
-        self.assertUnbound(result["claude-review"], "no-lane-job")
+        self.assert_unbound(result["claude-review"], "no-lane-job")
 
     def test_a_lane_job_failure_of_another_class_does_not_bind(self) -> None:
         failed = attempt("claude-review", S, 1, [])
@@ -3059,7 +3062,7 @@ class UpstreamDegradedRerunTests(Base):
         result = self.bind(
             [self.lane_run("claude-review", failed, self.ok("claude-review"))]
         )
-        self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_a_kill_switch_failure_on_an_earlier_head_does_not_unbind(self) -> None:
         setup = (
@@ -3078,7 +3081,7 @@ class UpstreamDegradedRerunTests(Base):
         result = self.bind(
             [run("claude-review", S0, attempts=[failed]), whole("claude-review", S)]
         )
-        self.assertUnbound(result["claude-review"], "no-lane-job")
+        self.assert_unbound(result["claude-review"], "no-lane-job")
 
     def test_the_error_beside_a_lane_job_does_not_bind(self) -> None:
         first = upstream_stopped("claude-review")
@@ -3086,7 +3089,7 @@ class UpstreamDegradedRerunTests(Base):
         result = self.bind(
             [self.lane_run("claude-review", first, self.ok("claude-review"))]
         )
-        self.assertUnbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_unread_kill_switch_annotations_are_missing_evidence(self) -> None:
         first = upstream_stopped("claude-review")
@@ -3094,13 +3097,13 @@ class UpstreamDegradedRerunTests(Base):
         result = self.bind(
             [self.lane_run("claude-review", first, self.ok("claude-review"))]
         )
-        self.assertUnbound(result["claude-review"], "evidence-missing")
+        self.assert_unbound(result["claude-review"], "evidence-missing")
 
     def test_an_upstream_stopped_head_alone_does_not_bind(self) -> None:
         result = self.bind(
             [self.lane_run("claude-review", upstream_stopped("claude-review"))]
         )
-        self.assertUnbound(result["claude-review"], "run-not-success")
+        self.assert_unbound(result["claude-review"], "run-not-success")
 
     def test_a_changed_caller_workflow_still_binds_no_lane(self) -> None:
         runs = [
@@ -3108,13 +3111,13 @@ class UpstreamDegradedRerunTests(Base):
         ]
         result = self.bind(runs, changed_paths=[FILES["claude-review"]])
         for lane in LANES:
-            self.assertUnbound(result[lane], "lane-source-changed")
+            self.assert_unbound(result[lane], "lane-source-changed")
 
 
 class RecordTests(Base):
     def test_no_completion_record(self) -> None:
         result = self.bind([run("claude-review", S)])
-        self.assertUnbound(result["claude-review"], "no-record")
+        self.assert_unbound(result["claude-review"], "no-record")
 
     def test_a_subscription_leg_record_binds(self) -> None:
         for lane, other in (LANES, LANES[::-1]):
@@ -3132,7 +3135,7 @@ class RecordTests(Base):
         ):
             with self.subTest(tail=tail):
                 result = self.bind([run("claude-review", S, tail)])
-                self.assertUnbound(result["claude-review"], "record-malformed")
+                self.assert_unbound(result["claude-review"], "record-malformed")
 
     def test_record_for_another_lane(self) -> None:
         item = run(
@@ -3154,7 +3157,7 @@ class RecordTests(Base):
             ],
         )
         result = self.bind([item])
-        self.assertUnbound(result["claude-review"], "record-malformed")
+        self.assert_unbound(result["claude-review"], "record-malformed")
 
     def test_record_for_another_head(self) -> None:
         item = run(
@@ -3170,13 +3173,13 @@ class RecordTests(Base):
             ],
         )
         result = self.bind([item])
-        self.assertUnbound(result["claude-review"], "record-malformed")
+        self.assert_unbound(result["claude-review"], "record-malformed")
 
     def test_record_with_a_non_numeric_count(self) -> None:
         result = self.bind(
             [run("claude-review", S, "findings=lots inline=0 scope=whole")]
         )
-        self.assertUnbound(result["claude-review"], "record-malformed")
+        self.assert_unbound(result["claude-review"], "record-malformed")
 
     def test_two_records_in_one_job(self) -> None:
         tail = "findings=0 inline=0 scope=whole"
@@ -3196,31 +3199,31 @@ class RecordTests(Base):
             ],
         )
         result = self.bind([item])
-        self.assertUnbound(result["claude-review"], "record-malformed")
+        self.assert_unbound(result["claude-review"], "record-malformed")
 
     def test_record_on_a_job_of_another_name(self) -> None:
         item = whole("claude-review", S)
         item["attempts"][0]["jobs"][0]["name"] = "PR Review / something-else"
         result = self.bind([item])
-        self.assertUnbound(result["claude-review"], "no-lane-job")
+        self.assert_unbound(result["claude-review"], "no-lane-job")
 
 
 class MarkerTests(Base):
     def test_marker_by_another_author(self) -> None:
         comments = [marker("claude-review", S, login="octo-maintainer")]
         result = self.bind([whole("claude-review", S)], comments)
-        self.assertUnbound(result["claude-review"], "no-marker")
+        self.assert_unbound(result["claude-review"], "no-marker")
 
     def test_newest_marker_names_another_head(self) -> None:
         comments = [marker("claude-review", S), marker("claude-review", S0)]
         result = self.bind([whole("claude-review", S)], comments)
-        self.assertUnbound(result["claude-review"], "no-marker")
+        self.assert_unbound(result["claude-review"], "no-marker")
 
     def test_marker_not_on_the_first_line(self) -> None:
         comment = marker("claude-review", S)
         comment["body"] = "quoted:\n" + comment["body"]
         result = self.bind([whole("claude-review", S)], [comment])
-        self.assertUnbound(result["claude-review"], "no-marker")
+        self.assert_unbound(result["claude-review"], "no-marker")
 
 
 class SkipTests(Base):
@@ -3262,7 +3265,7 @@ class SkipTests(Base):
         runs = [run("claude-review", shas[-1], "findings=0 inline=0 scope=whole")]
         runs += [
             run("claude-review", sha, f"skip=no-change through={nxt}")
-            for sha, nxt in zip(shas, shas[1:])
+            for sha, nxt in itertools.pairwise(shas)
         ]
         return [*runs, run("claude-review", S, f"skip=no-change through={shas[0]}")]
 
@@ -3271,7 +3274,7 @@ class SkipTests(Base):
         self.assertTrue(self.bind(self.skip_chain(10))["claude-review"].bound)
 
     def test_skip_chain_past_the_hop_cap_is_unbound(self) -> None:
-        self.assertUnbound(
+        self.assert_unbound(
             self.bind(self.skip_chain(11))["claude-review"], "incremental-gap"
         )
 
@@ -3300,7 +3303,7 @@ class SkipTests(Base):
             failed,
             run("claude-review", S, f"skip=no-change through={S0}"),
         ]
-        self.assertUnbound(self.bind(runs)["claude-review"], "incremental-gap")
+        self.assert_unbound(self.bind(runs)["claude-review"], "incremental-gap")
 
     def test_skip_chain_ending_in_a_docs_only_skip_is_unbound(self) -> None:
         runs = [
@@ -3308,22 +3311,22 @@ class SkipTests(Base):
             run("claude-review", S0, f"skip=no-change through={S1}"),
             run("claude-review", S, f"skip=no-change through={S0}"),
         ]
-        self.assertUnbound(self.bind(runs)["claude-review"], "skip-not-no-change")
+        self.assert_unbound(self.bind(runs)["claude-review"], "skip-not-no-change")
 
     def test_skip_chain_cycle_is_unbound(self) -> None:
         runs = [
             run("claude-review", S0, f"skip=no-change through={S}"),
             run("claude-review", S, f"skip=no-change through={S0}"),
         ]
-        self.assertUnbound(self.bind(runs)["claude-review"], "incremental-gap")
+        self.assert_unbound(self.bind(runs)["claude-review"], "incremental-gap")
 
     def test_no_change_skip_to_an_unreviewed_head(self) -> None:
         result = self.bind([run("claude-review", S, f"skip=no-change through={S0}")])
-        self.assertUnbound(result["claude-review"], "incremental-gap")
+        self.assert_unbound(result["claude-review"], "incremental-gap")
 
     def test_docs_only_skip_never_binds(self) -> None:
         result = self.bind([run("claude-review", S, "skip=docs-only")])
-        self.assertUnbound(result["claude-review"], "skip-not-no-change")
+        self.assert_unbound(result["claude-review"], "skip-not-no-change")
 
 
 class IncrementalTests(Base):
@@ -3343,7 +3346,7 @@ class IncrementalTests(Base):
         runs = [
             run("claude-review", S, f"findings=0 inline=0 scope=incremental since={S0}")
         ]
-        self.assertUnbound(self.bind(runs)["claude-review"], "incremental-gap")
+        self.assert_unbound(self.bind(runs)["claude-review"], "incremental-gap")
 
     def test_incremental_behind_a_failed_run(self) -> None:
         failed = run(
@@ -3357,7 +3360,7 @@ class IncrementalTests(Base):
                 "claude-review", S, f"findings=0 inline=0 scope=incremental since={S0}"
             ),
         ]
-        self.assertUnbound(self.bind(runs)["claude-review"], "incremental-gap")
+        self.assert_unbound(self.bind(runs)["claude-review"], "incremental-gap")
 
     def test_incremental_since_a_docs_only_skip(self) -> None:
         runs = [
@@ -3366,7 +3369,7 @@ class IncrementalTests(Base):
                 "claude-review", S, f"findings=0 inline=0 scope=incremental since={S0}"
             ),
         ]
-        self.assertUnbound(self.bind(runs)["claude-review"], "incremental-gap")
+        self.assert_unbound(self.bind(runs)["claude-review"], "incremental-gap")
 
     def test_incremental_cycle(self) -> None:
         runs = [
@@ -3377,7 +3380,7 @@ class IncrementalTests(Base):
                 "claude-review", S, f"findings=0 inline=0 scope=incremental since={S0}"
             ),
         ]
-        self.assertUnbound(self.bind(runs)["claude-review"], "incremental-gap")
+        self.assert_unbound(self.bind(runs)["claude-review"], "incremental-gap")
 
     def test_incremental_through_a_no_change_skip(self) -> None:
         runs = [
@@ -3406,7 +3409,7 @@ class CountTests(Base):
     def test_findings_below_inline_is_count_inconsistent(self) -> None:
         runs = [whole("claude-review", S, n=1, k=2)]
         result = self.bind(runs, threads=[thread(), thread()])
-        self.assertUnbound(result["claude-review"], "count-inconsistent")
+        self.assert_unbound(result["claude-review"], "count-inconsistent")
 
     def test_an_earlier_inconsistent_run_also_unbinds(self) -> None:
         runs = [
@@ -3414,7 +3417,7 @@ class CountTests(Base):
             whole("claude-review", S),
         ]
         result = self.bind(runs, threads=[thread()])
-        self.assertUnbound(result["claude-review"], "count-inconsistent")
+        self.assert_unbound(result["claude-review"], "count-inconsistent")
 
     def test_open_inline_thread_counts(self) -> None:
         result = self.bind([whole("claude-review", S, n=1, k=1)], threads=[thread()])
@@ -3557,16 +3560,17 @@ class CountTests(Base):
 
     def test_insert_above_the_unchanged_line_keeps_the_human_test(self) -> None:
         shifted = "context\n# unrelated\nrun(user_input)\n"
-        self.assertEqual(self.outdated_pusher_resolved(lambda p, o: shifted), 2)
+        self.assertEqual(self.outdated_pusher_resolved(lambda _p, _o: shifted), 2)
 
     def test_changed_line_is_closed(self) -> None:
         self.assertEqual(self.outdated_pusher_resolved(fixed_head), 0)
 
     def test_deleted_file_is_closed(self) -> None:
-        self.assertEqual(self.outdated_pusher_resolved(lambda p, o: None), 0)
+        self.assertEqual(self.outdated_pusher_resolved(lambda _p, _o: None), 0)
 
     def test_unreadable_file_or_hunk_keeps_the_human_test(self) -> None:
         def unreadable(path: str, original: str) -> str | None:
+            _ = (path, original)
             raise RuntimeError("head-file-unread")
 
         cases = (
@@ -3589,13 +3593,13 @@ class CountTests(Base):
     def test_range_with_only_its_boundary_line_edited_stays_open(self) -> None:
         head = "context\nquery(user_input)\nreturn rows()\n"
         self.assertEqual(
-            self.outdated_pusher_resolved(lambda p, o: head, self.RANGE, (2, 3)), 2
+            self.outdated_pusher_resolved(lambda _p, _o: head, self.RANGE, (2, 3)), 2
         )
 
     def test_range_with_every_line_changed_is_closed(self) -> None:
         head = "context\nquery(clean(user_input))\nreturn rows()\n"
         self.assertEqual(
-            self.outdated_pusher_resolved(lambda p, o: head, self.RANGE, (2, 3)), 0
+            self.outdated_pusher_resolved(lambda _p, _o: head, self.RANGE, (2, 3)), 0
         )
 
     def test_range_the_hunk_does_not_end_on_stays_open(self) -> None:
@@ -3607,7 +3611,9 @@ class CountTests(Base):
         ):
             with self.subTest(name):
                 self.assertEqual(
-                    self.outdated_pusher_resolved(lambda p, o: head, self.RANGE, lines),
+                    self.outdated_pusher_resolved(
+                        lambda _p, _o: head, self.RANGE, lines
+                    ),
                     2,
                 )
 
@@ -3700,13 +3706,13 @@ class CountTests(Base):
 
     def test_unread_threads_unbind(self) -> None:
         result = self.bind([whole("claude-review", S)], threads=None)
-        self.assertUnbound(result["claude-review"], "threads-unread")
+        self.assert_unbound(result["claude-review"], "threads-unread")
 
     def test_completed_attempt_without_job_data_unbinds(self) -> None:
         earlier = whole("claude-review", S0)
         earlier["attempts"][0]["jobs"] = []
         result = self.bind([earlier, whole("claude-review", S)])
-        self.assertUnbound(result["claude-review"], "evidence-missing")
+        self.assert_unbound(result["claude-review"], "evidence-missing")
 
     def test_draft_skipped_run_is_ignored(self) -> None:
         skipped = attempt("claude-review", S0, 1, [], conclusion="skipped")
@@ -3722,7 +3728,7 @@ class CoveringReviewTests(Base):
     head no longer reports it (owner decision 2026-10-18): the reviewer
     clears findings, not the agent that resolved a thread."""
 
-    PUSHER = {"__typename": "User", "login": "pusher"}
+    PUSHER: ClassVar[dict[str, Any]] = {"__typename": "User", "login": "pusher"}
 
     def two_reviews(
         self,
@@ -3958,7 +3964,7 @@ class CoveringReviewTests(Base):
                 )
                 runs[1]["head_commit"] = commit
                 result = self.bind(runs, threads=self.agent_resolved())
-                self.assertUnbound(result["claude-review"], "tree-unread")
+                self.assert_unbound(result["claude-review"], "tree-unread")
 
     def test_two_trees_for_one_head_unbind(self) -> None:
         runs = self.two_reviews(
@@ -3968,7 +3974,7 @@ class CoveringReviewTests(Base):
         )
         runs[1]["head_commit"] = {"id": S, "tree_id": "7e" * 20}
         result = self.bind(runs, threads=self.agent_resolved())
-        self.assertUnbound(result["claude-review"], "evidence-error")
+        self.assert_unbound(result["claude-review"], "evidence-error")
 
     def test_summary_findings_the_covering_review_reports_still_count(
         self,
@@ -4152,7 +4158,10 @@ class CleanWholeReviewTests(Base):
     changed, so it never closes an unchanged thread (owner decision
     2026-10-19, narrowed to whole reviews)."""
 
-    LANES_BOT = {"__typename": "Bot", "login": "melodic-lanes"}
+    LANES_BOT: ClassVar[dict[str, Any]] = {
+        "__typename": "Bot",
+        "login": "melodic-lanes",
+    }
     SECURITY = "finding\n\n`claude-lane: claude-security-review`"
     CLEAN_WHOLE = "findings=0 inline=0 scope=whole"
     CLEAN_INCREMENTAL = f"findings=0 inline=0 scope=incremental since={S0}"
@@ -4342,6 +4351,7 @@ class FailClosedTests(Base):
 
     def test_raising_human_test_fails_closed(self) -> None:
         def boom(actor: Any) -> bool:
+            _ = actor
             raise RuntimeError("no permission read")
 
         threads = [thread(resolved=True, resolved_by=MAINTAINER)]
@@ -4413,7 +4423,7 @@ class CarriedBlockingTests(Base):
                 )
             )
         )
-        self.assertUnbound(lanes[self.SEC], "base-retargeted")
+        self.assert_unbound(lanes[self.SEC], "base-retargeted")
         self.assertEqual(lanes[self.SEC].blocking_findings, 1)
         self.assertEqual(self.person(lanes), ["security-finding"])
 
@@ -4471,7 +4481,7 @@ class CarriedBlockingTests(Base):
                 )
             )
         )
-        self.assertUnbound(lanes[self.SEC], "no-lane-job")
+        self.assert_unbound(lanes[self.SEC], "no-lane-job")
         self.assertEqual(lanes[self.SEC].blocking_findings, 1)
         self.assertEqual(self.person(lanes), ["security-finding"])
 
@@ -4561,7 +4571,7 @@ class SeverityTests(Base):
                             risk.ChangedFile(
                                 "plugins/foo/a.md", None, "added", 1, 0, True, "100644"
                             ),
-                        ),  # fmt: skip
+                        ),
                         files_complete=True,
                         max_changed_lines=200,
                         high_paths=(),
@@ -4647,7 +4657,10 @@ class SeverityTests(Base):
                 self.assertEqual(result.open_findings, 2)
                 self.assertEqual(result.blocking_findings, blocking)
 
-    ACTIONS = {"__typename": "Bot", "login": "github-actions"}
+    ACTIONS: ClassVar[dict[str, Any]] = {
+        "__typename": "Bot",
+        "login": "github-actions",
+    }
 
     def test_a_github_actions_finding_with_the_lane_footer_is_the_lanes(self) -> None:
         for severity, blocking in (("IMPORTANT", 0), ("CRITICAL", 1), (None, 1)):
@@ -4717,7 +4730,10 @@ class SeverityTests(Base):
         ]
         self.assertEqual(result.blocking_findings, 1)
 
-    ACTIONS_BOT = {"__typename": "Bot", "login": "github-actions"}
+    ACTIONS_BOT: ClassVar[dict[str, Any]] = {
+        "__typename": "Bot",
+        "login": "github-actions",
+    }
 
     def earlier_link(self) -> list[dict[str, Any]]:
         early = attempt(
@@ -4844,7 +4860,10 @@ class CodeLaneOnCliTests(Base):
     """The code lane on ci-workflows pr-review-cli.yml posts as
     github-actions[bot], each comment footed `claude-lane: claude-review`."""
 
-    ACTIONS = {"__typename": "Bot", "login": "github-actions"}
+    ACTIONS: ClassVar[dict[str, Any]] = {
+        "__typename": "Bot",
+        "login": "github-actions",
+    }
     FOOTED = "finding\n\nclaude-lane: claude-review"
 
     def test_its_thread_stands_for_the_recorded_finding(self) -> None:
@@ -4884,15 +4903,15 @@ class EditedCommentTests(Base):
     proves nothing and unbinds. The producer's own marker edits bind."""
 
     SEC = "claude-security-review"
-    HUMAN_EDIT = {
+    HUMAN_EDIT: ClassVar[dict[str, Any]] = {
         "lastEditedAt": "2026-01-02T00:00:00Z",
         "editor": {"__typename": "User", "login": "pusher"},
     }
-    APP_EDIT = {
+    APP_EDIT: ClassVar[dict[str, Any]] = {
         "lastEditedAt": "2026-01-02T00:00:00Z",
         "editor": {"__typename": "Bot", "login": "melodic-lanes"},
     }
-    OWN_EDIT = {
+    OWN_EDIT: ClassVar[dict[str, Any]] = {
         "lastEditedAt": "2026-01-02T00:00:00Z",
         "editor": {"__typename": "Bot", "login": "github-actions"},
     }
@@ -4921,7 +4940,7 @@ class EditedCommentTests(Base):
             with self.subTest(name):
                 result = self.bind(self.runs(), self.markers(edit))
                 for lane in LANES:
-                    self.assertUnbound(result[lane], "comment-edited")
+                    self.assert_unbound(result[lane], "comment-edited")
 
     def test_a_marker_the_producer_edited_still_binds(self) -> None:
         result = self.bind(self.runs(), self.markers(self.OWN_EDIT))
@@ -4938,7 +4957,7 @@ class EditedCommentTests(Base):
         }
         runs = [whole("claude-review", S), whole(self.SEC, S, n=1)]
         result = self.bind(runs, [*both_markers(), summary])
-        self.assertUnbound(result[self.SEC], "comment-edited")
+        self.assert_unbound(result[self.SEC], "comment-edited")
 
     def test_an_edited_thread_finding_fails_closed(self) -> None:
         runs = [whole("claude-review", S), whole(self.SEC, S, n=1, k=1)]
@@ -4954,7 +4973,7 @@ class EditedCommentTests(Base):
                     "login": "pusher",
                 }
                 result = self.bind(runs, threads=[item])
-                self.assertUnbound(result[self.SEC], "comment-edited")
+                self.assert_unbound(result[self.SEC], "comment-edited")
 
     def test_a_finding_whose_footer_a_person_deleted_fails_closed(self) -> None:
         runs = [whole("claude-review", S), whole(self.SEC, S, n=1, k=1)]
@@ -4973,7 +4992,7 @@ class EditedCommentTests(Base):
                     "login": "pusher",
                 }
                 result = self.bind(runs, threads=[item])
-                self.assertUnbound(result[self.SEC], "comment-edited")
+                self.assert_unbound(result[self.SEC], "comment-edited")
 
     def test_a_summary_whose_footer_a_person_deleted_unbinds(self) -> None:
         summary = {
@@ -4985,14 +5004,14 @@ class EditedCommentTests(Base):
         }
         runs = [whole("claude-review", S), whole(self.SEC, S, n=1)]
         result = self.bind(runs, [*both_markers(), summary])
-        self.assertUnbound(result[self.SEC], "comment-edited")
+        self.assert_unbound(result[self.SEC], "comment-edited")
 
     def test_a_thread_whose_edit_fields_were_not_read_fails_closed(self) -> None:
         runs = [whole("claude-review", S), whole(self.SEC, S, n=1, k=1)]
         item = thread(f"x\n\nseverity: SUGGESTION\n`claude-lane: {self.SEC}`")
         del item["comments"][0]["lastEditedAt"]
         result = self.bind(runs, threads=[item])
-        self.assertUnbound(result[self.SEC], "comment-edited")
+        self.assert_unbound(result[self.SEC], "comment-edited")
 
     def test_a_thread_its_author_edited_still_counts(self) -> None:
         runs = [whole("claude-review", S), whole(self.SEC, S, n=1, k=1)]

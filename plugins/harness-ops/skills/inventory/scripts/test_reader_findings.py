@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import pathlib
 import unittest
+from typing import ClassVar
 
 import inventory as inv
 import parser_reader as pr
@@ -1481,7 +1482,7 @@ class TestToolAliasesAcrossModules(unittest.TestCase):
     partial."""
 
     reader: pr.ParserReader | None = None
-    NAMES = ["KillShell", "KillBash"]
+    NAMES: ClassVar[list[str]] = ["KillShell", "KillBash"]
 
     @classmethod
     def tearDownClass(cls) -> None:

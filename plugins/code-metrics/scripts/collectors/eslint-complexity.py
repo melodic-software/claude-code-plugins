@@ -43,6 +43,7 @@ import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 from adapter_paths import (
     AdapterVerbs,
@@ -70,9 +71,9 @@ def resolve_eslint() -> str | None:
     exe = shutil.which("eslint")
     if exe:
         return exe
-    local = os.path.join("node_modules", ".bin", "eslint")
-    if os.path.isfile(local) and os.access(local, os.X_OK):
-        return os.path.abspath(local)
+    local = Path("node_modules") / ".bin" / "eslint"
+    if local.is_file() and os.access(local, os.X_OK):
+        return str(local.resolve())
     return None
 
 

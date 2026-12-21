@@ -13,7 +13,7 @@ import subprocess
 import sys
 import unittest
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, ClassVar
 from unittest import mock
 
 _TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
@@ -888,7 +888,7 @@ class DependabotFixturesMixin:
     ACTIVITY = f"repos/{REPO}/activity?ref=refs%2Fheads%2Fdependabot%2Fnpm_and_yarn%2Fx-1.3.0&per_page=100"
     CI = f"repos/{REPO}/commits/{'e' * 40}/check-runs?check_name=ci-status&app_id=15368&filter=latest&per_page=100"
     GATE = f"repos/{REPO}/commits/{'e' * 40}/check-runs?check_name=CI%20Status&app_id=15368&filter=latest&per_page=100"
-    FOREIGN_PUSH = [
+    FOREIGN_PUSH: ClassVar[list[Any]] = [
         {
             "activity_type": "push",
             "after": "e" * 40,
@@ -924,7 +924,7 @@ class DependabotFixturesMixin:
         )
         self.registry_calls = []
 
-        def read(url: str, accept: str) -> Any:
+        def read(url: str, _accept: str) -> Any:
             self.registry_calls.append(url)
             if url not in pages:
                 raise OSError(f"HTTP 404 {url}")

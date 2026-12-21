@@ -16,6 +16,7 @@ import contextlib
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -62,8 +63,10 @@ class Fixture:
         self.git("config", "commit.gpgsign", "false")
 
     def git(self, *args: str) -> str:
-        return subprocess.run(
-            ["git", "-C", self.dir, *args], check=True, capture_output=True, text=True
+        git_bin = shutil.which("git")
+        assert git_bin is not None
+        return subprocess.run(  # noqa: S603 -- test fixture runs resolved git binary
+            [git_bin, "-C", self.dir, *args], check=True, capture_output=True, text=True
         ).stdout.strip()
 
     def commit(self, message: str, files: dict[str, str | None]) -> str:
@@ -184,7 +187,8 @@ class DeletedLines(unittest.TestCase):
         repo.commit("feat: add (#5)", {"f.txt": "one\ntwo\nthree\nfour\n"})
         silent = repo.commit("feat: other (#6)", {"f.txt": "one\n"})
         self.with_canary(repo)
-        parent, base = os.path.split(repo.dir)
+        repo_path = pathlib.Path(repo.dir)
+        parent, base = str(repo_path.parent), repo_path.name
         with (
             mock.patch.dict(os.environ, {"SILENT_REVERT_THRESHOLD": "3"}),
             contextlib.chdir(parent),
@@ -219,7 +223,7 @@ class DeletedLines(unittest.TestCase):
         repo = Fixture(self)
         repo.commit("base", {"f.py": "a\nb\n"})
         revert = repo.commit("revert: drop b", {"f.py": "a\n"})
-        out = subprocess.run(
+        out = subprocess.run(  # noqa: S603 -- test fixture runs trusted babysit_lift script
             [
                 sys.executable,
                 str(pathlib.Path(lift.__file__)),
@@ -236,7 +240,7 @@ class DeletedLines(unittest.TestCase):
         self.assertEqual(
             policy.read_lift_block(out.stdout), {"f.py": {policy.line_hash(b"b"): 1}}
         )
-        bad = subprocess.run(
+        bad = subprocess.run(  # noqa: S603 -- test fixture runs trusted babysit_lift script
             [
                 sys.executable,
                 str(pathlib.Path(lift.__file__)),
@@ -448,10 +452,10 @@ class CloseLifted(unittest.TestCase):
                 seen: list[bool] = []
 
                 def lifted(
-                    record: Any,
-                    human: Any,
+                    _record: Any,
+                    _human: Any,
                     green: Any,
-                    identity: Any,
+                    _identity: Any,
                     *,
                     _seen: list[bool] = seen,
                 ) -> None:

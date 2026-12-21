@@ -104,12 +104,18 @@ def _amend_payload_strings(raw: dict) -> list[str]:
     ]
 
 
+def _utf8_error(value: str) -> str | None:
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        return f"a value is not encodable as UTF-8 ({exc})"
+    return None
+
+
 def _check_amend_utf8(raw: dict) -> str | None:
     for value in _amend_payload_strings(raw):
-        try:
-            value.encode("utf-8")
-        except UnicodeEncodeError as exc:
-            return f"a value is not encodable as UTF-8 ({exc})"
+        if err := _utf8_error(value):
+            return err
     return None
 
 

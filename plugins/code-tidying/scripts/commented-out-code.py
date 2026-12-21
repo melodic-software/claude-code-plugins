@@ -187,7 +187,7 @@ def run_ps_tokens(*args: str) -> list[dict]:
     cmd = [host, "-NoProfile", "-NonInteractive"]
     if os.name == "nt":
         cmd += ["-ExecutionPolicy", "Bypass"]
-    proc = subprocess.run(
+    proc = subprocess.run(  # noqa: S603
         # With no policy set, Windows clients default to Restricted, which blocks script files.
         # https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies
         [*cmd, "-File", str(PS_SCRIPT), *args],
@@ -336,7 +336,7 @@ def scan(path: Path):
                 return False
 
             findings_for(path, blocks, collect)
-            table = dict(zip(bodies, powershell_code_like(bodies)))
+            table = dict(zip(bodies, powershell_code_like(bodies), strict=True))
         except PowerShellUnavailableError as exc:
             return None, str(exc)
         return findings_for(path, blocks, table.__getitem__), "pwsh"
@@ -351,7 +351,7 @@ def scan(path: Path):
 
 def findings_for(path: Path, blocks, is_code):
     findings = []
-    for start, end, text in blocks:
+    for start, _end, text in blocks:
         stripped_lines = strip_markers(text).split("\n")
         raw_lines = text.split("\n")
         hits: list[int] = []

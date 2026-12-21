@@ -48,13 +48,14 @@ import signal
 import socket
 import ssl
 import sys
-from dataclasses import dataclass
 import threading
 import time
 import traceback
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 HERE = Path(__file__).resolve().parent
@@ -611,80 +612,88 @@ class QuickTunnelStarter:
         except OSError:
             return False
 
-    def watch(self):
+    def _handle_restart_failure(
+        self, lid: str, entry: dict[str, Any], fails: int, exc: Exception
+    ) -> None:
         app = self.app
         with app._live_lock:
-            begun = dict(app._live_begun)
-        for lid, entry in begun.items():
-            rec = tunnel.read_live(self.path(lid)) or {}
-            if rec.get("reason") == "stopped":
-                self.forget(lid, entry, "stopped")
-                continue
-            if entry["target"]["kind"] == "port" and not self.listening(
-                entry["target"]["port"]
-            ):
-                self.forget(lid, entry, "failed", record=False)
-                app.log.info(
-                    "live %s: nothing listens on port %d any more, so it ended",
-                    lid,
-                    entry["target"]["port"],
-                )
-                if app.session.live_ended(lid, "failed"):
-                    app.changed()
-                continue
-            server_ok = entry["target"]["kind"] == "port" or tunnel.server_running(rec)
-            if "endedAt" not in rec and server_ok and tunnel.tunnel_running(rec):
-                self.retry.pop(lid, None)
-                continue
-            when, fails = self.retry.get(lid, (0.0, 0))
-            if (
-                time.monotonic() < when
-                or app.session.live_status(lid) != "running"
-                or app._stop.is_set()
-            ):
-                continue
-            try:
-                url = self.restart(entry, rec, server_ok)
-            except (DomainError, tunnel.TunnelDown, TimeoutError, OSError) as exc:
-                with app._live_lock:
-                    gone = (
-                        lid not in app._live_begun
-                        or app.session.live_status(lid) != "running"
-                    )
-                if gone:
-                    self.retry.pop(lid, None)
-                    self.end(entry, "stopped")
-                    continue
-                fails += 1
-                app.log.warning(
-                    "live %s: restart %d of %d failed: %s",
-                    lid,
-                    fails,
-                    LIVE_RESTARTS,
-                    loggable(str(exc), 300),
-                )
-                if fails < LIVE_RESTARTS:
-                    self.retry[lid] = (
-                        time.monotonic()
-                        + min(LIVE_BACKOFF_MAX, LIVE_BACKOFF * 2 ** (fails - 1)),
-                        fails,
-                    )
-                    continue
-                self.retry.pop(lid, None)
-                self.forget(lid, entry, "failed")
-                continue
+            gone = (
+                lid not in app._live_begun or app.session.live_status(lid) != "running"
+            )
+        if gone:
             self.retry.pop(lid, None)
-            try:
-                moved = app.session.live_moved(lid, url)
-            except DomainError:
-                moved = None
-            if moved is None:
-                self.forget(lid, entry, "failed")
-            elif moved:
-                app.log.info("live %s: restarted at a new address", lid)
+            self.end(entry, "stopped")
+            return
+        fails += 1
+        app.log.warning(
+            "live %s: restart %d of %d failed: %s",
+            lid,
+            fails,
+            LIVE_RESTARTS,
+            loggable(str(exc), 300),
+        )
+        if fails < LIVE_RESTARTS:
+            self.retry[lid] = (
+                time.monotonic()
+                + min(LIVE_BACKOFF_MAX, LIVE_BACKOFF * 2 ** (fails - 1)),
+                fails,
+            )
+            return
+        self.retry.pop(lid, None)
+        self.forget(lid, entry, "failed")
+
+    def _watch_one(self, lid: str, entry: dict[str, Any]) -> None:
+        app = self.app
+        rec = tunnel.read_live(self.path(lid)) or {}
+        if rec.get("reason") == "stopped":
+            self.forget(lid, entry, "stopped")
+            return
+        if entry["target"]["kind"] == "port" and not self.listening(
+            entry["target"]["port"]
+        ):
+            self.forget(lid, entry, "failed", record=False)
+            app.log.info(
+                "live %s: nothing listens on port %d any more, so it ended",
+                lid,
+                entry["target"]["port"],
+            )
+            if app.session.live_ended(lid, "failed"):
                 app.changed()
-            else:
-                self.forget(lid, entry, "stopped", record=False)
+            return
+        server_ok = entry["target"]["kind"] == "port" or tunnel.server_running(rec)
+        if "endedAt" not in rec and server_ok and tunnel.tunnel_running(rec):
+            self.retry.pop(lid, None)
+            return
+        when, fails = self.retry.get(lid, (0.0, 0))
+        if (
+            time.monotonic() < when
+            or app.session.live_status(lid) != "running"
+            or app._stop.is_set()
+        ):
+            return
+        try:
+            url = self.restart(entry, rec, server_ok)
+        except (DomainError, tunnel.TunnelDown, TimeoutError, OSError) as exc:
+            self._handle_restart_failure(lid, entry, fails, exc)
+            return
+        self.retry.pop(lid, None)
+        try:
+            moved = app.session.live_moved(lid, url)
+        except DomainError:
+            moved = None
+        if moved is None:
+            self.forget(lid, entry, "failed")
+        elif moved:
+            app.log.info("live %s: restarted at a new address", lid)
+            app.changed()
+        else:
+            self.forget(lid, entry, "stopped", record=False)
+
+    def watch(self):
+        with self.app._live_lock:
+            begun = dict(self.app._live_begun)
+        for lid, entry in begun.items():
+            self._watch_one(lid, entry)
 
     def resume(self):
         app = self.app
@@ -718,8 +727,11 @@ class QuickTunnelStarter:
 LIVE_STARTER = None
 
 
-class StartRefused(Exception):
+class StartRefusedError(Exception):
     """The session cannot start: a newer schema, a failed migration, an invalid file (exit 1)."""
+
+
+StartRefused = StartRefusedError
 
 
 def plugin_version():
@@ -879,7 +891,7 @@ class PrivateRotatingHandler(RotatingFileHandler):
 
     def _open(self):
         fd = os.open(self.baseFilename, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-        return open(fd, self.mode, encoding=self.encoding)  # noqa: SIM115  (the handler owns and closes it)
+        return os.fdopen(fd, self.mode, encoding=self.encoding)
 
 
 def make_logger(d):
@@ -977,6 +989,7 @@ class ControlHandler(session_bridge.LoopbackHandler):
     max_body = session.OPS_MAX
 
     def route_get(self, url, query):
+        del query
         if url.path != "/api/status":
             return self.send(404, {"error": "not found"})
         if not self.token_ok():
@@ -1208,7 +1221,7 @@ class GuestHandler(BaseHTTPRequestHandler):
     def app(self):
         return self.server.app
 
-    def log_message(self, format, *args):  # noqa: A002  # matches the base signature
+    def log_message(self, format, *args):
         pass
 
     def send(self, code, body, ctype="application/json", extra=None):
@@ -1395,6 +1408,52 @@ class GuestHandler(BaseHTTPRequestHandler):
             raise DomainError(401, "unknown-session", "Join the session first.")
         return pid
 
+    def _dispatch_static_get(self, url: Any) -> tuple[bool, Any]:
+        if url.path == "/html-tokens.css":
+            return True, self.send(
+                200,
+                TOKENS_FILE.read_bytes() if TOKENS_FILE.is_file() else b"",
+                "text/css",
+            )
+        if url.path == "/branding.css":
+            return True, self.send(
+                200, self.app.branding()["css"].encode("utf-8"), "text/css"
+            )
+        font = self.app.branding().get("fonts", {}).get(url.path)
+        if font is not None:
+            ctype, raw = font
+            return True, self.send(200, raw, ctype)
+        if url.path in STATIC:
+            return True, self.static(*STATIC[url.path])
+        m = ASSET.fullmatch(url.path)
+        if m:
+            return True, self.asset(m.group(1), m.group(2), pin=url.query == "pin=1")
+        m = PROTO.fullmatch(url.path)
+        if m and self.app.session.is_prototype(m.group(1)):
+            return True, self.static("proto.html", "text/html")
+        return False, None
+
+    def _dispatch_api_get(self, url: Any) -> tuple[bool, Any]:
+        if url.path == "/api/state":
+            return True, self.state()
+        if url.path == HEALTH:
+            self.authorize("owner")
+            return True, self.send(200, {"ok": True, **self.app.health()})
+        if url.path in GET_ROUTES:
+            auth, method = GET_ROUTES[url.path]
+            pid = self.authorize(auth)
+            if url.path == UPLOAD_IMAGE and not self.app.image_bucket.take(pid):
+                raise DomainError(
+                    429,
+                    "slow-down",
+                    f"At most {IMAGE_PER_MINUTE} pictures a minute.",
+                )
+            query = {k: v[0] for k, v in parse_qs(url.query).items()}
+            return True, self.send(
+                200, {"ok": True, **getattr(self.app.session, method)(pid, query)}
+            )
+        return False, None
+
     def do_GET(self):
         probe = PROBE_PATH.fullmatch(urlparse(self.path).path)
         if probe:
@@ -1414,46 +1473,12 @@ class GuestHandler(BaseHTTPRequestHandler):
                     "unknown-session",
                     "A watcher key works only on /api/mine/requests.",
                 )
-            if url.path == "/html-tokens.css":
-                return self.send(
-                    200,
-                    TOKENS_FILE.read_bytes() if TOKENS_FILE.is_file() else b"",
-                    "text/css",
-                )
-            if url.path == "/branding.css":
-                return self.send(
-                    200, self.app.branding()["css"].encode("utf-8"), "text/css"
-                )
-            font = self.app.branding().get("fonts", {}).get(url.path)
-            if font is not None:
-                ctype, raw = font
-                return self.send(200, raw, ctype)
-            if url.path in STATIC:
-                return self.static(*STATIC[url.path])
-            m = ASSET.fullmatch(url.path)
-            if m:
-                return self.asset(m.group(1), m.group(2), pin=url.query == "pin=1")
-            m = PROTO.fullmatch(url.path)
-            if m and self.app.session.is_prototype(m.group(1)):
-                return self.static("proto.html", "text/html")
-            if url.path == "/api/state":
-                return self.state()
-            if url.path == HEALTH:
-                self.authorize("owner")
-                return self.send(200, {"ok": True, **self.app.health()})
-            if url.path in GET_ROUTES:
-                auth, method = GET_ROUTES[url.path]
-                pid = self.authorize(auth)
-                if url.path == UPLOAD_IMAGE and not self.app.image_bucket.take(pid):
-                    raise DomainError(
-                        429,
-                        "slow-down",
-                        f"At most {IMAGE_PER_MINUTE} pictures a minute.",
-                    )
-                query = {k: v[0] for k, v in parse_qs(url.query).items()}
-                return self.send(
-                    200, {"ok": True, **getattr(self.app.session, method)(pid, query)}
-                )
+            handled, result = self._dispatch_static_get(url)
+            if handled:
+                return result
+            handled, result = self._dispatch_api_get(url)
+            if handled:
+                return result
         except DomainError as exc:
             return self.fail(exc)
         except Exception:
@@ -1563,48 +1588,29 @@ class GuestHandler(BaseHTTPRequestHandler):
             snap["share"] = share
         return self.send(200, snap, extra=extra)
 
-    def do_POST(self):
-        if self.refused():
-            return None
-        path = urlparse(self.path).path
-        if self.watcher_misplaced():
-            return self.fail(
-                DomainError(
-                    401,
-                    "unknown-session",
-                    "A watcher key works only on /api/mine/requests.",
-                )
-            )
-        if path == UPLOAD_CHUNK:
-            return self.upload_chunk()
-        if path not in ROUTES and path != CLIENT_LOG:
-            return self.fail(DomainError(404, "not-found", "Nothing here."))
-        if path != CLIENT_LOG:
-            auth, method = ROUTES[path]
-            try:
-                pid = self.authorize(auth)
-            except DomainError as exc:
-                return self.fail(exc)
+    def _read_json_post_body(self, path: str) -> dict[str, Any] | None:
         if (
             not self.headers.get("Content-Type", "")
             .lower()
             .startswith("application/json")
         ):
-            return self.fail(
+            self.fail(
                 DomainError(
                     415,
                     "json-required",
                     "Send JSON with Content-Type: application/json.",
                 )
             )
+            return None
         cap = BODY_CAPS.get(path, session.BODY_MAX)
         length = self.content_length()
         if length < 0:
-            return self.fail(
+            self.fail(
                 DomainError(400, "bad-json", "The request needs a Content-Length.")
             )
+            return None
         if length > cap:
-            return self.fail(
+            self.fail(
                 DomainError(
                     413,
                     "body-too-large",
@@ -1612,29 +1618,32 @@ class GuestHandler(BaseHTTPRequestHandler):
                     max=cap,
                 )
             )
+            return None
         seconds = (
             session.REPORT_SECONDS if path == "/api/report" else session.BODY_SECONDS
         )
         try:
             raw = self.read_body(length, seconds)
         except TimeoutError:
-            return self.fail(
+            self.fail(
                 DomainError(
                     408, "body-timeout", f"The body must arrive within {seconds:.0f} s."
                 )
             )
+            return None
         if raw is None:
             return None
         try:
             body = json.loads(raw or b"{}")
         except (ValueError, RecursionError):
-            return self.fail(DomainError(400, "bad-json", "The body is not JSON."))
+            self.fail(DomainError(400, "bad-json", "The body is not JSON."))
+            return None
         if not isinstance(body, dict):
-            return self.fail(
-                DomainError(400, "bad-json", "The body must be a JSON object.")
-            )
-        if path == CLIENT_LOG:
-            return self.client_log(body)
+            self.fail(DomainError(400, "bad-json", "The body must be a JSON object."))
+            return None
+        return body
+
+    def _invoke_post_route(self, method: str, pid: Any, body: dict[str, Any]) -> Any:
         app = self.app
         try:
             fn = getattr(app.session, method)
@@ -1662,6 +1671,37 @@ class GuestHandler(BaseHTTPRequestHandler):
             app.stop_ended_lives()
         app.changed()
         return self.send(200, {"ok": True, **out})
+
+    def do_POST(self):
+        if self.refused():
+            return None
+        path = urlparse(self.path).path
+        if self.watcher_misplaced():
+            return self.fail(
+                DomainError(
+                    401,
+                    "unknown-session",
+                    "A watcher key works only on /api/mine/requests.",
+                )
+            )
+        if path == UPLOAD_CHUNK:
+            return self.upload_chunk()
+        if path not in ROUTES and path != CLIENT_LOG:
+            return self.fail(DomainError(404, "not-found", "Nothing here."))
+        method = ""
+        pid = None
+        if path != CLIENT_LOG:
+            auth, method = ROUTES[path]
+            try:
+                pid = self.authorize(auth)
+            except DomainError as exc:
+                return self.fail(exc)
+        body = self._read_json_post_body(path)
+        if body is None:
+            return None
+        if path == CLIENT_LOG:
+            return self.client_log(body)
+        return self._invoke_post_route(method, pid, body)
 
     def upload_chunk(self):
         """POST /api/upload/chunk: raw bytes of one chunk (application/octet-stream) with its X-Upload-Id,
@@ -1771,7 +1811,20 @@ class GuestHandler(BaseHTTPRequestHandler):
         if not self.refused():
             self.fail(DomainError(404, "not-found", "Nothing here."))
 
-    do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_HEAD = refuse_method
+    def do_PUT(self) -> None:
+        self.refuse_method()
+
+    def do_DELETE(self) -> None:
+        self.refuse_method()
+
+    def do_PATCH(self) -> None:
+        self.refuse_method()
+
+    def do_OPTIONS(self) -> None:
+        self.refuse_method()
+
+    def do_HEAD(self) -> None:
+        self.refuse_method()
 
 
 @dataclass(frozen=True)

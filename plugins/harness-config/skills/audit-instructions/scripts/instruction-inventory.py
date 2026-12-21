@@ -202,7 +202,7 @@ def _classify_instruction_file(rel: str, declared: set[str]) -> str | None:
     return None
 
 
-def _discover_checks(root: Path, files: list[str]) -> dict[str, list[str]]:
+def _discover_checks(_root: Path, files: list[str]) -> dict[str, list[str]]:
     checks: dict[str, list[str]] = {
         "ecosystem_records": [],
         "linter_formatter_configs": [],
@@ -220,8 +220,7 @@ def _discover_checks(root: Path, files: list[str]) -> dict[str, list[str]]:
         if base in GIT_HOOK_MARKERS or ".husky" in parts or ".githooks" in parts:
             checks["git_hooks"].append(rel)
         if (
-            rel.startswith(".github/workflows/")
-            and rel.endswith((".yml", ".yaml"))
+            (rel.startswith(".github/workflows/") and rel.endswith((".yml", ".yaml")))
             or base in CI_CONFIG_FILES
             or rel.startswith(".circleci/")
         ):
@@ -496,7 +495,7 @@ def main(argv: list[str]) -> int:
 if __name__ == "__main__":
     if sys.version_info < MIN_PYTHON:
         print(
-            "instruction-inventory.py needs Python %d.%d or later" % MIN_PYTHON,
+            f"instruction-inventory.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later",
             file=sys.stderr,
         )
         sys.exit(2)

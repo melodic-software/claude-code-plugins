@@ -83,7 +83,7 @@ class NewPredState:
     standing: bool
 
 
-def cmd_memory_root(args: argparse.Namespace) -> int:
+def cmd_memory_root(_args: argparse.Namespace) -> int:
     root = _default_memory_dir()
     if root is None:
         return _die(1, NO_MEMORY_ROOT)
@@ -235,7 +235,7 @@ def _inspect_predecessor(
     return shape, pred_failed, pred_transcript
 
 
-def _hydrate_predecessor_refs(pred: Doc | None) -> Doc | None | int:
+def _hydrate_predecessor_refs(pred: Doc | None) -> Doc | int | None:
     if pred is None:
         return None
     if _standing_pointed(pred):

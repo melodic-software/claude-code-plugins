@@ -10,12 +10,12 @@ Run: python test_check_fences_exact.py
 
 from __future__ import annotations
 
-import os
 import sys
 import unittest
+from pathlib import Path
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gate_harness import KEEP, GateTestCase, gate_path, write  # noqa: E402
 
 GATE = gate_path("check-fences-exact.py")
@@ -110,9 +110,7 @@ class TestFailLoudZeroParse(GateHarness):
         self.assertIn(b"no '## Key claims'", proc.stderr)
 
     def test_zero_claims_is_failure_not_pass(self):
-        proc = self.run_gate(
-            "## Key claims (verbatim)\n\nNo labeled claims here.\n", 1
-        )
+        proc = self.run_gate("## Key claims (verbatim)\n\nNo labeled claims here.\n", 1)
         self.assertIn(b"parsed ZERO claims", proc.stderr)
         self.assertNotIn(b"PASS", proc.stdout)
 
@@ -160,7 +158,9 @@ this was never in the source
         proc = self.run_gate(text, 1)
         self.assertIn(b"not an exact contiguous substring", proc.stderr)
 
-    def test_unlabelled_fence_is_unparsed_surface(self):  # identifier, not prose # spellchecker:disable-line
+    def test_unlabeled_fence_is_unparsed_surface(
+        self,
+    ):  # identifier, not prose # spellchecker:disable-line
         text = CLEAN.replace(
             "## Prompt snippets", "```\nIntro line.\n```\n\n## Prompt snippets"
         )

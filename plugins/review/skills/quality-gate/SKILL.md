@@ -40,16 +40,13 @@ Review is the quality checkpoint between "code works" and "code is ready." This 
   the reviewer's brief are in [context/phase-boundary.md](context/phase-boundary.md); read it
   whenever any of them is passed. **A base SHA overrides the ladder below: with `--base`, no
   pull-request lookup, fetch or remote read runs.**
-- **Review diff base**. **mode-scoped override first:** `close-out` does not use this base at all.
-  A spec container is not a branch, so that mode derives a container-scoped basis of its own, per
-  execution shape ([context/close-out.md](context/close-out.md) "Why it needs its own diff basis").
-  Every other mode uses the base below. When an open PR exists for the branch, its `baseRefName` is the base: dispatched reviewers diff `git merge-base origin/<baseRefName> HEAD`. Find it with `/source-control:pull-request list --head <current-branch>` (if enabled), invoked via the Skill tool, or the forge's own list of open PRs by head branch otherwise. One row gives the base; an empty array means no open PR. A failed read is not "no PR": the base is unresolved, so stop and report it rather than substitute another base. With no PR, `git merge-base origin/HEAD HEAD` (falling back to the remote's resolved default branch via `git ls-remote --symref`, then `origin/main`; when none yields a merge-base the base is unresolved, never `HEAD`) so committed-clean branches still show their changes; untracked files come from `git ls-files --others --exclude-standard`.
+- **Review diff base**. `close-out` derives its own container-scoped basis ([context/close-out.md](context/close-out.md) "Why it needs its own diff basis"). Every other mode (unless `--base` is given) diffs `git merge-base origin/<baseRefName> HEAD` when an open PR exists (failed lookup = unresolved base, stop), else `git merge-base origin/HEAD HEAD` (fallback: `git ls-remote --symref`, then `origin/main`; none = unresolved, never `HEAD`), plus untracked files from `git ls-files --others --exclude-standard`. Full PR-lookup ladder: [context/shared-inputs.md](context/shared-inputs.md) ("Review diff base").
 - **Severity vocabulary**, the project's own review docs when present; else `${CLAUDE_PLUGIN_ROOT}/context/severity.md`.
 - **Criteria resolution**. Review criteria resolve through the standards index per the plugin binding [`${CLAUDE_PLUGIN_ROOT}/reference/standards-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/standards-contract.md) (its "Resolution ladder" section owns the procedure), detailed in [context/criteria.md](context/criteria.md).
-- **Loosened checks**. Every mode that reviews a diff (`self`, `code`, `code-design`, `pr`, `slice`, and `criteria` given `--base` or `--worktree`) applies the bundled criterion [context/loosened-check.md](context/loosened-check.md). It always applies; consumer criteria apply in addition. Before the first dispatch, resolve its settings with `node "${CLAUDE_PLUGIN_ROOT}/scripts/loosened-check-settings.mjs" --root <repository root> --ref origin/<default> --verdict-option '${user_config.loosened_check_verdict}' --patterns-file <memory_dir>/reviews/<branch-slug>/loosened-check-patterns.json --spec-issue <number of the issue the change resolves>` (first write that file, in the "Findings location" below, with the Write tool, its content exactly `${user_config.loosened_check_patterns}`, so the free-form value never passes through a shell; omit `--spec-issue` when no issue is known; when the run fails and the patterns option is not empty, run it once more without `--patterns-file` so the repository's entries still apply, and say the user's entries were dropped), the default branch checked and fetched as for `downstream_probe` ([context/downstream.md](context/downstream.md)), and put its three value lines in every brief. The `code-reviewer` agent reads the criterion on its own; a `review:brief-reviewer` brief lists it as a file to read. Every brief hands the reviewer the two texts that can give a loosening its reason, each quoted as data: the text of the issue the change resolves as the spec, only when the run's `loosened_check_spec:` line says `counts` (a trusted person wrote the issue), otherwise no spec; and, when the change has a pull request, the `## Loosened checks` section of its body (`gh pr view <number> --json body`), which gives a reason for an ordinary check only. Never the rest of the body, and never a plan the change's author wrote.
+- **Loosened checks**. Every mode that reviews a diff (`self`, `code`, `code-design`, `pr`, `slice`, and `criteria` given `--base` or `--worktree`) applies the bundled criterion [context/loosened-check.md](context/loosened-check.md) in addition to consumer criteria. User options: `${user_config.loosened_check_verdict}` and `${user_config.loosened_check_patterns}` (a literal, unexpanded placeholder means unset). Before the first dispatch, follow [context/shared-inputs.md](context/shared-inputs.md) ("Loosened checks") to resolve its settings with `loosened-check-settings.mjs`, put its three value lines in every brief, and quote any qualifying spec or PR `## Loosened checks` section as data.
 - **Finding class**. Every reviewer brief this skill writes names the class of finding it wants (for example correctness gaps) and what to leave out (for example style). Pointer: [best practices: review against your spec](https://code.claude.com/docs/en/best-practices#review-against-your-spec).
-- **Findings location**. `<memory_dir>/reviews/<branch-slug>/`, never committed. `<memory_dir>` is `.work/` unless the project's instructions declare another memory root. `<branch-slug>` is the branch name lowercased, with `/` and every other non-`[a-z0-9._-]` character replaced by `-`. `<UTC-timestamp>` is `date -u +%Y%m%dT%H%M%SZ`. The session's first write verifies the memory root contains a `.gitignore` with `*`, creating it (announced) when absent; never edit the consumer's root `.gitignore`. Durable findings are `<UTC-timestamp>-<mode>.md` in that directory. Write repo-relative paths only, never absolute machine paths. Under `--report-only` no artifact is written.
-- **Reviewer handback**. Every dispatch of `review:code-reviewer` or `review:security-reviewer` follows [`${CLAUDE_PLUGIN_ROOT}/reference/reviewer-handback.md`](${CLAUDE_PLUGIN_ROOT}/reference/reviewer-handback.md): pass a findings path under the findings location, then read the report from that file, not from the reply. Under `--report-only` pass no path. That path is the reviewer's own file, not the gate's artifact: name it `<UTC-timestamp>-<agent>.md` (`code-reviewer` or `security-reviewer`, never the mode; `<UTC-timestamp>-<agent>-<n>.md` when that name is taken) and pass it absolute in the dispatch prompt, as that file says; the reviewer refuses a file name of any other shape.
+- **Findings location**. `<memory_dir>/reviews/<branch-slug>/`, never committed (default `<memory_dir>` is `.work/`; repo-relative paths only; under `--report-only` no artifact is written). Durable findings are `<UTC-timestamp>-<mode>.md` in that directory. Slug, timestamp, and `.gitignore` bootstrap rules: [context/shared-inputs.md](context/shared-inputs.md) ("Findings location").
+- **Reviewer handback**. Every `review:code-reviewer` or `review:security-reviewer` dispatch follows [`${CLAUDE_PLUGIN_ROOT}/reference/reviewer-handback.md`](${CLAUDE_PLUGIN_ROOT}/reference/reviewer-handback.md): pass an absolute `<UTC-timestamp>-<agent>.md` path (never the mode; none under `--report-only`) under the findings location and read the report from that file. Naming and collision rules: [context/shared-inputs.md](context/shared-inputs.md) ("Reviewer handback").
 
 ## Step 0: Detect review mode
 
@@ -97,13 +94,7 @@ SHA as [context/phase-boundary.md](context/phase-boundary.md) "Pre-flight with a
 - **Nothing to review**. No tracked diff against the base and no untracked files → say so and
   stop; never stage files to manufacture a diff.
 
-**Untracked-only is reviewable here, and this is a deliberate divergence from `fanout`.** This
-skill's Shared inputs hand untracked files to the dispatched reviewer directly ("Shared inputs";
-the `self` and `slice` worker templates both read them), so a branch whose whole change is new
-files has a real change set. Stopping on it would make a new-module or new-test review report
-"nothing to review" about work that is plainly there. `fanout` stops on that case because its
-surfaces receive only the merge-base diff, which cannot show an unstaged file. Review the untracked
-files in place; still never `git add` them.
+**Untracked-only is reviewable here** (review untracked files in place; never `git add` them; rationale for the divergence from `fanout`: [context/shared-inputs.md](context/shared-inputs.md) "Untracked-only change sets").
 
 Either outcome dispatches zero reviewers: a lens run against an empty or wrong change set produces
 noise, not a verdict. Two modes add a gate of their own on top of this one: an explicitly passed
@@ -113,57 +104,11 @@ is an explicitly passed `--container` ref that does not resolve
 
 ## Native step: code-review (bundled skill)
 
-In `self` and `code` modes, when the bundled `code-review` skill resolves in this session, Step 2
-invokes it as a first pass before the mode's own reviewer runs, then folds its findings into the
-same report. We never let it replace that reviewer, which grounds in the project's standards, and
-this skill's report-only contract and severity vocabulary still apply. One call per run, with an
-explicit effort level (`high`), never `max` or `ultra`, and never `--fix`, `--comment` or `--post`.
-Target: on a clean tree, the revision range `<review diff base>..HEAD`; with uncommitted changes,
-no target, and the result block says so. Before invoking, read the pointers in
-[reference/native-surfaces.md](reference/native-surfaces.md) for what the skill reviews, which
-arguments edit or post, and how a target and an effort level are read.
-
-**Identity check.** The name is in the skill listing; the description is advisory. A description
-that reads as a different surface is a likely user or project shadow: skip with a warning. A name
-listed with no description is invoked with the warning "identity confirmed by name alone".
-
-**Findings.** The native pass may finish in the background; wait for its findings before Step 3.
-Verify each against the diff like any delegated finding, merge duplicates with the reviewer's, and
-mark the survivors `native` in the Category column. A finding the reviewer also raised keeps the
-reviewer's severity.
-
-**Skip report.** When the step does not run, the state names why: `did not resolve in this
-session`, invocation refused (the reason, never retried), identity mismatch, or a phase-boundary
-input (`--worktree`, `--base`, `--report-only`): we run the native pass only on the session's own
-branch.
-
-**Result block.** The Step 3 report opens with this block, whichever state the step ended in:
-
-```text
-Native step: code-review
-State: ran | did not resolve in this session | invocation refused (<reason>) | identity mismatch | skipped (phase-boundary input | unattended | mode)
-Target: <range> | default scope (uncommitted changes) | none
-Findings kept: <n> of <m>
-```
-
-**`--unattended`:** never invoke `code-review`; the mode's reviewer runs alone, and the result block
-records `State: skipped (unattended)`.
+In `self` and `code` modes, when bundled `code-review` resolves in this session, Step 2 runs it as a first pass before the mode's own standards-grounded reviewer and folds its findings into the report. Never pass mutating flags (`--fix`, `--comment`, `--post`) or `max`/`ultra`; skip under `--unattended` or phase-boundary inputs (`--worktree`, `--base`, `--report-only`), and open Step 3 with the Native step result block. Read [context/native-steps.md](context/native-steps.md) ("Native step: code-review (bundled skill)") and [reference/native-surfaces.md](reference/native-surfaces.md) before invoking.
 
 ## Native step: security-review (plugin-backed built-in)
 
-In `security` mode, when the plugin-backed `security-review` command resolves in this session,
-Step 2 dispatches the `security-reviewer` agent as [context/security.md](context/security.md) says,
-then runs the command over the session's own branch, and folds both into one report. Dispatch the
-agent before invoking the command: the command's instructions ask for a report of its own, and
-that report is only input to Step 3, never the final reply. We pass it no argument, and the step
-is skipped under any phase-boundary input; before
-invoking, read its pointer in [reference/native-surfaces.md](reference/native-surfaces.md) for
-what it reviews.
-The identity check, the findings handling, the skip report and `--unattended` are those of the
-`code-review` step above; the result block reads `Native step: security-review`, with
-`Target: current branch` or `none`. A whole-repository or threat-model-depth scan is not this
-step's job: [context/security.md](context/security.md) "Deep-scan escalation" routes it to
-`/claude-security:claude-security` (if enabled).
+In `security` mode, when plugin-backed `security-review` resolves in this session, Step 2 dispatches `security-reviewer` first, then runs `security-review` with no arguments over the session's branch and folds both into Step 3. Skip under `--unattended` or phase-boundary inputs; read [context/native-steps.md](context/native-steps.md) ("Native step: security-review (plugin-backed built-in)") and [reference/native-surfaces.md](reference/native-surfaces.md) before invoking.
 
 ## Step 1: Gather context
 
@@ -173,9 +118,9 @@ step's job: [context/security.md](context/security.md) "Deep-scan escalation" ro
 
 ## Step 2: Execute the review
 
-In `self` and `code` modes, start the matching Native step above first, then follow the selected
+In `self` and `code` modes, start the matching Native step ([context/native-steps.md](context/native-steps.md)) first, then follow the selected
 context file; in `security` mode, dispatch the `security-reviewer` agent as the selected context
-file says, then run the Native step. Two hard rules:
+file says, then run the Native step ([context/native-steps.md](context/native-steps.md)). Two hard rules:
 
 - **Self mode never runs the checklist on the producing thread.** Dispatch a fresh-context read-only subagent; the thread that wrote the code rubber-stamps its own recap.
 - **Delegated modes synthesize, never substitute.** After the delegated reviewer returns, verify each finding against the actual diff (a subagent's report is synthesis, not evidence) before presenting.
@@ -209,7 +154,7 @@ above stays the record; never call it under `--unattended` or in CI.
 - **All clear**. Suggest the project's next verification step (build/test, outcome verification, PR creation)
 - **Fixes needed**. List specific actions; after fixes, suggest a quick re-run of `self` mode. In a review-fix round, change exactly the lines each finding names (a finding that names a class names every instance of it in the diff); any other edit needs its own finding first. Unscoped edits made while fixing are where later rounds' defects come from, so the round stays bounded by its findings
 - **Design fundamentally flawed**. Suggest revisiting the plan/design before more code lands
-- **`pr` mode**. End with the `/ultrareview` line in the second Boundary section below
+- **`pr` mode**. End with the `/ultrareview` line in [context/native-steps.md](context/native-steps.md) ("Boundary, `/ultrareview`, `ReportFindings` and `claude-security`"), resolving `native_suggestions` per "Boundary, native review surfaces" below
 
 ## What this skill does NOT do
 
@@ -227,57 +172,11 @@ in them would reach the Bash tool unsubstituted, and the Bash tool's environment
 <https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>, verified
 2026-10-07; recheck when that table adds supporting files to where a `${…}` reference resolves.
 
-## Boundary, the bundled `code-review` skill and the plugin-backed `security-review` command
+## Boundary, native review surfaces
 
-Two native Claude Code surfaces review the same change as `code`, `self` and `security` modes:
+Native surfaces (`code-review`, `security-review`, `/ultrareview`, `ReportFindings`) and `/claude-security:claude-security` (if enabled) overlap `self`, `code`, `security`, and `pr` modes; availability is never assumed. This skill stays report-only and never starts `/code-review ultra`, `/ultrareview`, or a Claude Security job. The user option for `native_suggestions` is `${user_config.native_suggestions}` (a literal unexpanded token means unset; default `on`). Read [context/native-steps.md](context/native-steps.md) ("Boundary, the bundled `code-review` skill and the plugin-backed `security-review` command" and "Boundary, `/ultrareview`, `ReportFindings` and `claude-security`") and [reference/native-surfaces.md](reference/native-surfaces.md) for full routing, `native_suggestions` layer resolution, and mutation gates.
 
-- **`code-review` (bundled skill)**: a native review of a diff; what it reads and which arguments
-  edit or post are in the pointer records.
-- **`security-review` (plugin-backed built-in)**: a native security review; what it reviews is in
-  the pointer records.
-- **This skill (marketplace plugin).** One lens per run, grounded in the project's standards, the
-  organization's `REVIEW.md` and subscribed standards layers, report-only, with verified findings
-  in one severity vocabulary.
-
-**Routing.** When either native surface resolves in this session, the matching Native step runs
-and this skill's reviewer still runs: `code-review` before the reviewer, `security-review` after
-the `security-reviewer` dispatch. A request for a review with no project grounding
-and no gate report can go to `/code-review` or `/security-review` directly. A whole-repository
-security scan goes to `/claude-security:claude-security` (if enabled).
-
-**Mutation gate.** We pass `code-review` an effort level and a target only, never `--fix`,
-`--comment` or `--post`, and `security-review` nothing; before invoking, read the pointer records
-for which arguments edit or post. A person who wants an edit or a posted review runs `/code-review`
-themselves.
-
-**Availability is never assumed.** This section states what to do when a native surface resolves,
-never that it is present. The pointer records live in
-[reference/native-surfaces.md](reference/native-surfaces.md).
-
-## Boundary, `/ultrareview`, `ReportFindings` and `claude-security`
-
-- **`/ultrareview` (built-in command)**: a deeper bug review of the branch, run by the person as
-  `/code-review ultra`; records in [reference/native-surfaces.md](reference/native-surfaces.md).
-- **`ReportFindings` (built-in tool)**: renders a typed findings list in the host UI; Step 3 says
-  when the gate calls it.
-- **`claude-security` (marketplace plugin)**: its attack surface analysis proposes changes that
-  shrink what an attacker can reach; [context/security.md](context/security.md) names it.
-
-**Native suggestions.** Resolve `native_suggestions` by walking these layers from highest to lowest and stopping at the first one that is set:
-
-1. The team `docs/conventions/review.yaml` value, read by `${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/setup-apply.mjs --check` as [config.md](../../reference/config.md) "Resolution" says.
-2. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
-3. None set: `on`.
-
-If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, skip the sentence below and write nothing in its place, not even a note that it was skipped or why.
-
-**Routing.** In `pr` mode: If /ultrareview is available in your session (gate basis: account and
-provider requirements in [reference/native-surfaces.md](reference/native-surfaces.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run `/code-review ultra` for a deeper bug review of this branch; it draws on the
-plan's limited ultra runs ([ultrareview: pricing and free runs](https://code.claude.com/docs/en/ultrareview#pricing-and-free-runs)).
-Under `--unattended`, write `Withheld suggestion (unattended): /ultrareview` instead and do not ask.
-
-**Mutation gate.** This skill never starts `/code-review ultra`, `/ultrareview` or a Claude
-Security job; only the person's own run does.
+**Routing (`pr` mode, when `native_suggestions` resolves `on`).** If /ultrareview is available in your session (gate basis: account and provider requirements in [reference/native-surfaces.md](reference/native-surfaces.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run `/code-review ultra` for a deeper bug review of this branch; it draws on the plan's limited ultra runs ([ultrareview: pricing and free runs](https://code.claude.com/docs/en/ultrareview#pricing-and-free-runs)). Under `--unattended`, write `Withheld suggestion (unattended): /ultrareview` instead and do not ask.
 
 ## Next
 

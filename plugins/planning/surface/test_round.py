@@ -17,6 +17,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from typing import Any, ClassVar
 
 for _var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
     os.environ.pop(_var, None)
@@ -33,7 +34,7 @@ SCHEMA_ID = "https://melodic-software.github.io/claude-code-plugins/planning/sur
 
 
 def run_round(d, *args, env=None, timeout=60):
-    p = subprocess.run(
+    p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
         [sys.executable, str(ROUND), "--dir", str(d), *args],
         capture_output=True,
         text=True,
@@ -1036,8 +1037,14 @@ class TestRecReviewsAlternatives(DirCase):
     """R-I: a recommendation change carries revised alternatives or states the current ones were
     checked against it (keepAlternatives); the history line records which."""
 
-    REC = {"id": "Q1", "rec": "Ship it now.", "affects": "none"}
-    ALTS = {"alternatives": ["a:Wait a week", "b:Never"]}
+    REC: ClassVar[dict[str, str]] = {
+        "id": "Q1",
+        "rec": "Ship it now.",
+        "affects": "none",
+    }
+    ALTS: ClassVar[dict[str, list[str]]] = {
+        "alternatives": ["a:Wait a week", "b:Never"]
+    }
 
     def apply(self, *ops):
         return self.rp("apply", "--file", self.file("ops.json", {"ops": list(ops)}))
@@ -1877,7 +1884,7 @@ class TestStatusLive(DirCase):
 
 class TestDirRequired(unittest.TestCase):
     def test_no_dir_is_refused(self):
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(ROUND), "status"],
             capture_output=True,
             text=True,
@@ -2066,7 +2073,7 @@ class TestApply(DirCase):
         self.assertEqual(rc, 0, out + err)
         self.assertEqual(self.q("Q2").get("history", []), before)
         doc = self.doc()
-        self.assertTrue(2 <= doc.get("handledSeq", 0) or 2 in doc.get("handled", []))
+        self.assertTrue(doc.get("handledSeq", 0) >= 2 or 2 in doc.get("handled", []))
 
     def test_every_op_kind_in_one_write(self):
         rev = self.doc()["rev"]
@@ -2265,7 +2272,7 @@ class TestClaudeActivity(DirCase):
         ops = self.file(
             "ops.json", {"ops": [{"op": "wait", "id": "Q3", "waitsOn": waits}]}
         )
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [
                 sys.executable,
                 str(ROUND),
@@ -2513,7 +2520,7 @@ class TestClaudeActivity(DirCase):
                 },
             ]
         )
-        rc, out, err = self.rp("status")
+        _rc, out, _err = self.rp("status")
         self.assertIn(
             "First group: 1 of 2 live answered; open: Q2 Short Q2", out.splitlines()
         )
@@ -2536,13 +2543,13 @@ class TestClaudeActivity(DirCase):
             "updatedAt": "2026-09-25T10:00:00Z",
         }
         self.write_doc(doc)
-        rc, out, err = self.rp("status")
+        _rc, out, _err = self.rp("status")
         self.assertIn(
             "First group: 1 of 2 live answered; open: Q1 Short Q1", out.splitlines()
         )
         doc["questions"][0]["terminal"]["updatedAt"] = "2026-09-25T10:00:01Z"
         self.write_doc(doc)
-        rc, out, err = self.rp("status")
+        _rc, out, _err = self.rp("status")
         self.assertIn("First group: 2 of 2 live answered", out.splitlines())
 
     def test_a_page_decision_is_set_aside_by_its_seq(self):
@@ -2559,14 +2566,14 @@ class TestClaudeActivity(DirCase):
         self.apply({"op": "wait", "id": "Q1", "clear": True})
         q = self.q("Q1")
         self.assertEqual(q["setAsideSeq"], 1)
-        rc, out, err = self.rp("status")
+        _rc, out, _err = self.rp("status")
         self.assertIn(
             "First group: 0 of 2 live answered; open: Q1 Short Q1, Q2 Short Q2",
             out.splitlines(),
         )
         same_second = {**own, "seq": 2, "kind": "accept", "at": q["setAsideAt"]}
         self.write_events([own, same_second])
-        rc, out, err = self.rp("status")
+        _rc, out, _err = self.rp("status")
         self.assertIn(
             "First group: 1 of 2 live answered; open: Q2 Short Q2", out.splitlines()
         )
@@ -2580,7 +2587,7 @@ class TestClaudeActivity(DirCase):
         self.assertLess(q["setAsideRev"], q["terminal"]["rev"])
         q["terminal"]["updatedAt"] = q["setAsideAt"]
         self.write_doc(doc)
-        rc, out, err = self.rp("status")
+        _rc, out, _err = self.rp("status")
         self.assertIn(
             "First group: 1 of 2 live answered; open: Q2 Short Q2", out.splitlines()
         )
@@ -2592,7 +2599,7 @@ class TestClaudeActivity(DirCase):
         q = self.q("Q3")
         self.assertNotIn("waitingBy", q)
         self.assertEqual(q["setAsideAt"], stamp)
-        rc, out, err = self.rp("status")
+        _rc, out, _err = self.rp("status")
         self.assertIn('  Q3 Short Q3 waits on: "research"', out.splitlines())
 
     def test_wait_refusals(self):
@@ -2678,7 +2685,7 @@ class TestClaudeActivity(DirCase):
             {"op": "wait", "id": "Q1", "clear": True},
             {"op": "record-terminal", "id": "Q1", "decision": "accept"},
         )
-        rc, out, err = self.rp("status")
+        _rc, out, _err = self.rp("status")
         self.assertIn(
             "First group: 1 of 2 live answered; open: Q2 Short Q2", out.splitlines()
         )
@@ -2687,7 +2694,7 @@ class TestClaudeActivity(DirCase):
             {"op": "wait", "id": "Q2", "by": "user", "waitsOn": "y"},
             {"op": "wait", "id": "Q2", "clear": True},
         )
-        rc, out, err = self.rp("status")
+        _rc, out, _err = self.rp("status")
         self.assertIn(
             "First group: 1 of 2 live answered; open: Q2 Short Q2", out.splitlines()
         )
@@ -3162,7 +3169,11 @@ class TestReplyResolution(DirCase):
 class TestReviseSetsAsideOwn(DirCase):
     """A recommendation revision sets aside the counted own answer; other decisions stay."""
 
-    REC = {"rec": "Use the lock.", "affects": "none", "keepAlternatives": True}
+    REC: ClassVar[dict[str, Any]] = {
+        "rec": "Use the lock.",
+        "affects": "none",
+        "keepAlternatives": True,
+    }
     CLOSED = "First group: 1 of 2 live answered; open: Q2 Short Q2"
     OPEN = "First group: 0 of 2 live answered; open: Q1 Short Q1, Q2 Short Q2"
 
@@ -3376,7 +3387,7 @@ class TestArchive(DirCase):
 class TestPropose(DirCase):
     """#9694: propose adds a question the user approves before it carries a recommendation."""
 
-    PROPOSE = {
+    PROPOSE: ClassVar[dict[str, Any]] = {
         "op": "propose",
         "id": "Q4",
         "group": "g1",
@@ -3543,6 +3554,7 @@ class TestLatency(DirCase):
 LOCK_HOLDER = """
 import sys, time
 from pathlib import Path
+from typing import Any, ClassVar
 sys.path.insert(0, sys.argv[1])
 import round_store as r
 with r.sidecar_lock(Path(sys.argv[2])):
@@ -3554,6 +3566,7 @@ with r.sidecar_lock(Path(sys.argv[2])):
 LEDGER_LOCK_HOLDER = """
 import sys, time
 from pathlib import Path
+from typing import Any, ClassVar
 sys.path.insert(0, sys.argv[1])
 import round_store as r
 with r.ledger_lock(Path(sys.argv[2])):
@@ -3566,7 +3579,7 @@ class TestLock(DirCase):
     """The sidecar lock around every read-modify-write."""
 
     def hold(self, seconds):
-        p = subprocess.Popen(
+        p = subprocess.Popen(  # noqa: S603  # trusted test lock holder via sys.executable
             [sys.executable, "-c", LOCK_HOLDER, str(HERE), str(self.dir), str(seconds)],
             stdout=subprocess.PIPE,
             text=True,
@@ -3595,7 +3608,7 @@ class TestLock(DirCase):
         self.assertEqual(self.raw(), before)
 
     def apply_later(self, path):
-        p = subprocess.Popen(
+        p = subprocess.Popen(  # noqa: S603  # trusted local script via sys.executable
             [
                 sys.executable,
                 str(ROUND),
@@ -3650,7 +3663,7 @@ class TestRebuild(unittest.TestCase):
             json.dumps(base_doc()), encoding="utf-8"
         )
         cls.addClassCleanup(run_round, cls.dir, "stop")
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [
                 sys.executable,
                 str(ROUND),
@@ -3762,7 +3775,7 @@ class TestRestartsAnOldServer(unittest.TestCase):
             '{"name": "planning", "version": "0.0.0-old"}', encoding="utf-8"
         )
         self.addCleanup(run_round, self.dir, "stop")
-        self.old = subprocess.Popen(
+        self.old = subprocess.Popen(  # noqa: S603  # trusted test server via sys.executable
             [
                 sys.executable,
                 str(old / "interview_server.py"),
@@ -4272,7 +4285,7 @@ class TestDoctor(DirCase):
 @unittest.skipUnless(os.name == "posix", "stop signals a watcher on POSIX only")
 class TestEndWatcher(DirCase):
     def spawn(self, argv):
-        proc = subprocess.Popen(argv)
+        proc = subprocess.Popen(argv)  # noqa: S603  # trusted test helper argv
         self.addCleanup(proc.wait)
         self.addCleanup(proc.kill)
         time.sleep(0.3)
@@ -4627,7 +4640,7 @@ class TestNextId(DirCase):
         return str(path)
 
     def next_id(self, *args):
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(ROUND), "next-id", *args],
             capture_output=True,
             text=True,
@@ -4729,7 +4742,10 @@ class TestSupersedeResolve(DirCase):
         self.ledger = self.tmp / "ledger.md"
         self.ledger.write_bytes(self.LEDGER.encode("utf-8"))
 
-    TEXT_FLAGS = {"--proposes": "--proposes-file", "--note": "--note-file"}
+    TEXT_FLAGS: ClassVar[dict[str, str]] = {
+        "--proposes": "--proposes-file",
+        "--note": "--note-file",
+    }
 
     def cmd(self, *args):
         """Run round.py; a `--proposes X` or `--note X` pair is written to a file and passed as
@@ -4742,7 +4758,7 @@ class TestSupersedeResolve(DirCase):
                 argv += [self.TEXT_FLAGS[arg], str(path)]
             else:
                 argv.append(arg)
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(ROUND), *argv],
             capture_output=True,
             text=True,
@@ -5023,7 +5039,7 @@ class TestSupersedeResolve(DirCase):
             ("supersede", "Q1", "--proposes", "x"),
             ("resolve", "Q1", "reconfirm", "--note", "n"),
         ):
-            p = subprocess.run(
+            p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
                 [sys.executable, str(ROUND), *args, "--ledger", str(self.ledger)],
                 capture_output=True,
                 text=True,
@@ -5048,7 +5064,7 @@ class TestReopen(DirCase):
     fact to `## Reopened answers`, and flags every row built on it; --rechecked clears the flag."""
 
     HEAD = "# Interview ledger\n\n## Open-question register\n\n"
-    ROWS = [
+    ROWS: ClassVar[list[str]] = [
         "- Q1 | answered | round 1 | Which store? | accepted: Postgres; kind:: discovery",
         "- Q2 | answered | round 1 | Which schema? | answer:: accepted: one table; "
         "depends:: Q1, Q4",
@@ -5068,7 +5084,7 @@ class TestReopen(DirCase):
         self.ledger.write_bytes(text.replace("\n", eol).encode("utf-8"))
 
     def cmd(self, *args):
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(ROUND), "reopen", "--ledger", str(self.ledger), *args],
             capture_output=True,
             text=True,
@@ -5163,7 +5179,7 @@ class TestReopen(DirCase):
         self.assertEqual(self.text(), before)
 
     def gate(self):
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # trusted bash executable from shutil.which
             [
                 shutil.which("bash"),
                 str(HERE.parent / "scripts" / "check-open-questions.sh"),
@@ -5278,8 +5294,9 @@ class TestLedgerCheck(DirCase):
         (scripts / "watch.sh").write_text("exit 0\n", encoding="utf-8")
         if ops:
             (self.dir / "ops.json").write_text(json.dumps(ops), encoding="utf-8")
-        return subprocess.run(
-            ["bash", str(scripts / "wake.sh"), str(self.dir)],
+        bash = shutil.which("bash") or "bash"
+        return subprocess.run(  # noqa: S603  # trusted bash executable running local wake.sh
+            [bash, str(scripts / "wake.sh"), str(self.dir)],
             capture_output=True,
             text=True,
             timeout=60,
@@ -5435,7 +5452,7 @@ class TestRecapFromTheLedger(unittest.TestCase):
     they go under Decided, each named by its title (no topic:: tag) and its Q<N>; withdrawn Q4 is
     left out."""
 
-    FULL = [
+    FULL: ClassVar[list[str]] = [
         "**Needs your eye**",
         "- Q2 Which runner image: no answer yet",
         "",
@@ -5444,7 +5461,7 @@ class TestRecapFromTheLedger(unittest.TestCase):
         "- Keep the lock file: keep it (Q3)",
     ]
 
-    ROWS = [
+    ROWS: ClassVar[list[str]] = [
         "- Q1 | answered | round 1 | Share the cache? | answer:: accepted: share it",
         "- Q2 | open | round 1 | Which runner image? |",
         "- Q3 | answered | round 2 | Keep the lock file? | keep it",
@@ -5468,7 +5485,7 @@ class TestRecapFromTheLedger(unittest.TestCase):
 
     def recap(self, *extra):
         out_path = self.tmp / "recap.md"
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [
                 sys.executable,
                 str(ROUND),
@@ -5541,7 +5558,7 @@ class TestRecapFromTheLedger(unittest.TestCase):
     def test_a_recap_over_the_restate_cap_is_refused_and_saves_nothing(self):
         long = "x" * 21000
         self.write_ledger([f"- Q1 | answered | round 1 | Share the cache? | {long}"])
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [
                 sys.executable,
                 str(ROUND),
@@ -5573,7 +5590,7 @@ class TestRecapFromTheLedger(unittest.TestCase):
             "# Interview ledger\n\nNo register here.\n", encoding="utf-8"
         )
         out_path = self.tmp / "recap.md"
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [
                 sys.executable,
                 str(ROUND),
@@ -5608,7 +5625,7 @@ class TestCliHygiene(DirCase):
     """DX-4, DX-6, DX-8, DX-10, DX-14: --dir after any subcommand, --json, Python 3 probe, --open, help."""
 
     def run_bare(self, *args, env=None):
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(ROUND), *args],
             capture_output=True,
             text=True,
@@ -5721,7 +5738,7 @@ class TestCliHygiene(DirCase):
             )
             stub.chmod(0o755)
         env = {**os.environ, "PATH": f"{fake}{os.pathsep}{os.environ['PATH']}"}
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # trusted bash executable running local round.sh
             [bash, str(HERE / "round.sh"), "--dir", str(self.dir), "status"],
             capture_output=True,
             text=True,
@@ -5752,7 +5769,7 @@ class TestCliHygiene(DirCase):
         import server_lifecycle as sl
 
         original = sl.webbrowser.open
-        sl.webbrowser.open = lambda url: False
+        sl.webbrowser.open = lambda _url: False
         try:
             import contextlib
             import io
@@ -5789,7 +5806,7 @@ class TestExitCodes(DirCase):
         bash = shutil.which("bash")
         if not bash:
             self.skipTest("bash is not on PATH")
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # trusted bash executable running local round.sh
             [bash, str(HERE / "round.sh"), "--help"],
             capture_output=True,
             text=True,
@@ -5827,7 +5844,7 @@ class TestExitCodes(DirCase):
         bash = shutil.which("bash")
         if not bash:
             self.skipTest("bash is not on PATH")
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # trusted bash executable running local watch.sh
             [bash, str(HERE / "watch.sh"), str(self.dir)],
             capture_output=True,
             text=True,
@@ -5850,9 +5867,12 @@ class TestExitCodes(DirCase):
         dead = subprocess.Popen([sys.executable, "-c", "pass"])
         self.addCleanup(dead.wait)
         err = io.StringIO()
-        with mock.patch.object(sl, "start_server", return_value=dead):
-            with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as cm:
-                r.main(["--dir", str(self.dir), "ensure-running", "--port", "0"])
+        with (
+            mock.patch.object(sl, "start_server", return_value=dead),
+            contextlib.redirect_stderr(err),
+            self.assertRaises(SystemExit) as cm,
+        ):
+            r.main(["--dir", str(self.dir), "ensure-running", "--port", "0"])
         self.assertEqual(cm.exception.code, 5)
         self.assertIn("the server did not start", err.getvalue())
 
@@ -5869,7 +5889,7 @@ class TestRoundRestate(DirCase):
         body.update(restate)
         return {"questions": [question("Q4", round=2)], "restate": body}
 
-    def post(self, spec, *extra):
+    def post(self, spec, *_extra):
         path = self.tmp / "restate-round.json"
         path.write_text(json.dumps(spec), encoding="utf-8")
         return str(path)
@@ -6188,7 +6208,7 @@ ROUND_FULL = FIXTURES / "round-file" / "round-full.md"
 
 
 def run_bytes(*args):
-    p = subprocess.run(
+    p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
         [sys.executable, str(ROUND), *args], capture_output=True, timeout=60
     )
     return p.returncode, p.stdout, p.stderr.decode("utf-8", "replace")
@@ -6585,8 +6605,9 @@ class TestRoundShowLightning(unittest.TestCase):
         out = self.show_edited(ROUND_FULL.read_text(encoding="utf-8"), text)
         hint = out.index('say "more Q<N>" for the full block.')
         shown = [x.strip() for x in out[:hint]]
-        for line in protected + [
-            "Withheld: the queue lookup has not returned, so no store can be recommended yet."
+        for line in [
+            *protected,
+            "Withheld: the queue lookup has not returned, so no store can be recommended yet.",
         ]:
             self.assertIn(line, shown)
 
@@ -6724,8 +6745,9 @@ class TestHeldBackHeader(unittest.TestCase):
 
 
 def git_repo(path):
-    subprocess.run(
-        ["git", "init", "-q", str(path)], check=True, capture_output=True, timeout=60
+    git = shutil.which("git") or "git"
+    subprocess.run(  # noqa: S603  # trusted git executable in test repo setup
+        [git, "init", "-q", str(path)], check=True, capture_output=True, timeout=60
     )
     return path
 
@@ -6767,7 +6789,7 @@ class TestCitationLinks(unittest.TestCase):
         return path
 
     def show(self, path, *links, env=None):
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(ROUND), "show", "--level", "full", *links, str(path)],
             capture_output=True,
             timeout=60,
@@ -6843,7 +6865,7 @@ class TestCitationLinks(unittest.TestCase):
 
     def test_an_unknown_link_form_is_refused(self):
         path = self.write_round(self.tmp / "loose")
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [
                 sys.executable,
                 str(ROUND),
@@ -6944,7 +6966,7 @@ class TestMeasures(unittest.TestCase):
     """measures prints rounds, median lines per shown round, reopened rows and those reopened
     after a lookup."""
 
-    FACTS = {
+    FACTS: ClassVar[dict[str, str]] = {
         "Q1": "/discovery:research found the queue already persists jobs",
         "Q2": "two lookups found the host has no Redis",
         "Q3": "we looked up the vendor page: batches flush every five seconds",
@@ -6969,7 +6991,7 @@ class TestMeasures(unittest.TestCase):
         for qid, fact in cls.FACTS.items():
             fact_file = cls.base / f"fact-{qid}.txt"
             fact_file.write_bytes(fact.encode("utf-8"))
-            rc, out, err = run_bytes(
+            rc, _out, err = run_bytes(
                 "reopen",
                 "--ledger",
                 str(ledger),
@@ -7062,7 +7084,7 @@ class LedgerCase(unittest.TestCase):
         return str(path)
 
     def run_cmd(self, *args):
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(ROUND), *args],
             capture_output=True,
             text=True,
@@ -7145,7 +7167,7 @@ class TestInit(LedgerCase):
     def test_claiming_an_existing_ledger_waits_on_its_lock(self):
         self.ledger.write_text("# Interview ledger\n\n## Steps\n", encoding="utf-8")
         before = self.ledger.read_bytes()
-        holder = subprocess.Popen(
+        holder = subprocess.Popen(  # noqa: S603  # trusted test lock holder via sys.executable
             [sys.executable, "-c", LEDGER_LOCK_HOLDER, str(HERE), str(self.ledger)],
             stdout=subprocess.PIPE,
             text=True,
@@ -7154,7 +7176,7 @@ class TestInit(LedgerCase):
         self.addCleanup(holder.wait, 30)
         self.addCleanup(holder.stdout.close)
         self.assertEqual(holder.stdout.readline().strip(), "locked")
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [
                 sys.executable,
                 str(ROUND),
@@ -7200,7 +7222,7 @@ class TestInit(LedgerCase):
 
         import round_ledger_init as li
 
-        holder = subprocess.Popen(
+        holder = subprocess.Popen(  # noqa: S603  # trusted test lock holder via sys.executable
             [sys.executable, "-c", LEDGER_LOCK_HOLDER, str(HERE), str(self.ledger)],
             stdout=subprocess.PIPE,
             text=True,
@@ -7282,7 +7304,7 @@ class TestInit(LedgerCase):
     def test_another_session_is_refused_and_the_file_is_unchanged(self):
         self.init("s-one")
         before = self.ledger.read_bytes()
-        rc, out, err = self.init("s-two")
+        rc, out, _err = self.init("s-two")
         self.assertEqual(rc, 1)
         self.assertRegex(out, r"^owner=\S.*\|s-one\|\S+ same-host=yes age-min=0$")
         self.assertEqual(self.ledger.read_bytes(), before)
@@ -7294,7 +7316,7 @@ class TestInit(LedgerCase):
             "# Interview ledger\n\n## Owner session\n\n- far-host | s-far | 2026-12-01T10:00:00Z\n",
         )
         self.ledger.write_text(text, encoding="utf-8")
-        rc, out, err = self.init("s-two")
+        rc, out, _err = self.init("s-two")
         self.assertEqual(rc, 1)
         self.assertIn("owner=far-host|s-far|2026-12-01T10:00:00Z same-host=no", out)
 
@@ -7321,7 +7343,7 @@ class TestInit(LedgerCase):
 
     def test_two_racing_inits_leave_one_owner(self):
         procs = [
-            subprocess.Popen(
+            subprocess.Popen(  # noqa: S603  # trusted local script via sys.executable
                 [
                     sys.executable,
                     str(ROUND),
@@ -7441,7 +7463,7 @@ class TestRegister(LedgerCase):
             ]
         )
         before = self.text()
-        rc, out, err = self.register()
+        rc, _out, err = self.register()
         self.assertNotEqual(rc, 0)
         self.assertIn("Q2", err)
         self.assertEqual(self.text(), before)
@@ -7449,7 +7471,7 @@ class TestRegister(LedgerCase):
     def test_ids_above_an_empty_register_name_the_gap_line(self):
         self.write([])
         before = self.text()
-        rc, out, err = self.register()
+        rc, _out, err = self.register()
         self.assertNotEqual(rc, 0)
         self.assertIn("- gap | Q1-Q2 |", err)
         self.assertEqual(self.text(), before)
@@ -7460,7 +7482,7 @@ class TestRegister(LedgerCase):
 
     def test_a_question_without_a_topic_is_refused(self):
         self.file("round-2.md", ROUND_TWO.replace("Q5 (users):", "Q5:"))
-        rc, out, err = self.register()
+        rc, _out, err = self.register()
         self.assertNotEqual(rc, 0)
         self.assertIn("Q5", err)
         self.assertIn("topic", err)
@@ -7534,7 +7556,7 @@ class TestAnswer(LedgerCase):
             [{"q": "Q1", "status": "answered", "answer": "  "}],
             [{"q": "Q1", "status": "answered", "answer": "two\nlines"}],
         ):
-            rc, out, err = self.answer(rows)
+            rc, _out, _err = self.answer(rows)
             self.assertNotEqual(rc, 0, rows)
             self.assertEqual(self.text(), before, rows)
 
@@ -7558,7 +7580,7 @@ class TestFmt(LedgerCase):
         return self.run_cmd("fmt", "--ledger", str(self.ledger), "--round", "2", path)
 
     def check(self, path):
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # trusted bash executable from shutil.which
             [
                 shutil.which("bash") or "bash",
                 str(self.CHECK),
@@ -7699,7 +7721,7 @@ class TestFmt(LedgerCase):
             lines[1], "You asked about retries; this round asks one question."
         )
         self.assertTrue(lines[2].startswith("Scope check: "), lines[:4])
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # trusted bash executable from shutil.which
             [
                 shutil.which("bash") or "bash",
                 str(self.CHECK),

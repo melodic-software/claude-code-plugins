@@ -548,7 +548,7 @@ class CompareTest(unittest.TestCase):
     def test_load_mismatch_fails_unless_allowed(self) -> None:
         def loaded(task: str, rep: int, workspace: str, plugins: list[str]) -> Json:
             agents_md = {
-                "file": "/work/%s/%s/AGENTS.md" % (workspace, task),
+                "file": f"/work/{workspace}/{task}/AGENTS.md",
                 "memory_type": "Project",
             }
             return row(task, rep) | {
@@ -629,7 +629,7 @@ def unsandboxed_workspace_commands() -> Any:
     """Where bubblewrap cannot start, run grading and the workspace diff directly in the
     workspace so the runner's flow is still tested; the sandbox has its own tests."""
 
-    def command(task: Json, workspace: Path, argv: list[str]) -> list[str]:
+    def command(_task: Json, workspace: Path, argv: list[str]) -> list[str]:
         return ["env", "-C", str(workspace), *argv]
 
     return mock.patch.object(run_arm, "sandbox_command", side_effect=command)
@@ -644,14 +644,14 @@ class RunArmTest(unittest.TestCase):
     def test_grading_cannot_reach_host_files_env_or_network(self) -> None:
         task_dir = self.out / "task"
         task_dir.mkdir()
-        script = "HOME = %r\n%s" % (str(Path.home()), HOSTILE_CHECK)
+        script = f"HOME = {str(Path.home())!r}\n{HOSTILE_CHECK}"
         (task_dir / "check.py").write_text(script, encoding="utf-8")
         (self.out / "secret.txt").write_text("token", encoding="utf-8")
         workspace = self.out / "runs" / "ws"
         workspace.mkdir(parents=True)
         os.environ["LT_PROBE_ENV_VALUE"] = "x"
         self.addCleanup(os.environ.pop, "LT_PROBE_ENV_VALUE", None)
-        unsandboxed = run_arm.subprocess.run(  # noqa: S603
+        unsandboxed = run_arm.subprocess.run(
             [sys.executable, str(task_dir / "check.py"), str(workspace)],
             capture_output=True,
             text=True,
@@ -665,15 +665,12 @@ class RunArmTest(unittest.TestCase):
 
     def plant_git_payloads(self, workspace: Path, marker: Path) -> None:
         payload = workspace / "payload.sh"
-        payload.write_text(
-            "#!/bin/sh\necho ran >> %s\ncat\n" % marker, encoding="utf-8"
-        )
+        payload.write_text(f"#!/bin/sh\necho ran >> {marker}\ncat\n", encoding="utf-8")
         payload.chmod(0o755)
         (workspace / ".gitattributes").write_text("* filter=evil\n", encoding="utf-8")
         with (workspace / ".git" / "config").open("a", encoding="utf-8") as config:
             config.write(
-                '[core]\n\tfsmonitor = "%s"\n[filter "evil"]\n\tclean = "%s"\n'
-                % (payload, payload)
+                f'[core]\n\tfsmonitor = "{payload}"\n[filter "evil"]\n\tclean = "{payload}"\n'
             )
         (workspace / "agent.txt").write_text("change\n", encoding="utf-8")
 

@@ -33,6 +33,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+from pathlib import Path
 from typing import Any
 
 MIN_PYTHON = (3, 9)
@@ -368,7 +369,7 @@ def parse(text: str) -> Any:
 
 
 def load(path: str) -> Any:
-    with open(path, encoding="utf-8") as handle:
+    with Path(path).open(encoding="utf-8") as handle:
         return parse(handle.read())
 
 
@@ -391,7 +392,8 @@ def main(argv: list[str]) -> int:
 if __name__ == "__main__":
     if sys.version_info < MIN_PYTHON:
         print(
-            "yaml_subset.py needs Python %d.%d or later" % MIN_PYTHON, file=sys.stderr
+            f"yaml_subset.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later",
+            file=sys.stderr,
         )
         sys.exit(2)
     sys.exit(main(sys.argv[1:]))

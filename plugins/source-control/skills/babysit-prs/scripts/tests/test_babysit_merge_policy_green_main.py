@@ -12,7 +12,7 @@ import subprocess
 import sys
 import unittest
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, ClassVar
 from unittest import mock
 from urllib.parse import quote, unquote
 
@@ -117,7 +117,7 @@ class ReadDemotionBatched(unittest.TestCase):
             if per_issue:
                 stack.enter_context(
                     mock.patch.object(
-                        policy_demotion, "_demotion_records", lambda *a: {}
+                        policy_demotion, "_demotion_records", lambda *_a: {}
                     )
                 )
             return read_demotion()
@@ -179,7 +179,7 @@ class ReadDemotionBatched(unittest.TestCase):
         reason = self.read(RecordsFake(records)).reason
         self.assertEqual(reason, "demotion-unreadable: issue #30 returned nothing")
 
-    OPEN = {"state": "OPEN", "timelineItems": {"nodes": []}}
+    OPEN: ClassVar[dict[str, Any]] = {"state": "OPEN", "timelineItems": {"nodes": []}}
 
     def test_a_hold_keeps_the_newest_clear_as_the_floor(self) -> None:
         opened_later = self.OPEN | {"createdAt": "2026-10-12T13:00:00Z"}

@@ -9,7 +9,7 @@ import pathlib
 import sys
 import unittest
 from datetime import datetime
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -537,7 +537,7 @@ class LostReviewRerun(unittest.TestCase):
 
 
 class RerunScope(unittest.TestCase):
-    RESULT = {
+    RESULT: ClassVar[dict[str, Any]] = {
         "headRefOid": HEAD,
         "headMatches": True,
         "state": "OPEN",

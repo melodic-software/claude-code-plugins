@@ -56,7 +56,7 @@ else:
 def interpreter():
     """The real Python: on Windows outside a venv, the base one behind a launcher such as a uv trampoline."""
     base = getattr(sys, "_base_executable", "")
-    if WINDOWS and sys.prefix == sys.base_prefix and os.path.isfile(base):
+    if WINDOWS and sys.prefix == sys.base_prefix and Path(base).is_file():
         return base
     return sys.executable
 
@@ -72,15 +72,21 @@ def open_private(path, mode="ab"):
     return os.fdopen(os.open(path, flags | getattr(os, "O_BINARY", 0), 0o600), mode)
 
 
+def _try_replace(tmp: str | Path, path: str | Path) -> bool:
+    try:
+        Path(tmp).replace(path)
+        return True
+    except PermissionError:
+        return False
+
+
 def replace_into(tmp, path):
     """os.replace with retry: Windows refuses while a reader holds the target open."""
     for _ in range(20):
-        try:
-            os.replace(tmp, path)
+        if _try_replace(tmp, path):
             return
-        except PermissionError:
-            time.sleep(0.05)
-    os.unlink(tmp)
+        time.sleep(0.05)
+    Path(tmp).unlink()
     raise OSError(f"could not replace {path}")
 
 
@@ -99,7 +105,7 @@ def write_private(path, text):
         replace_into(tmp, path)
     except BaseException:
         with contextlib.suppress(OSError):
-            os.unlink(tmp)
+            Path(tmp).unlink()
         raise
 
 
@@ -108,7 +114,7 @@ def make_private_dir(path):
     path = Path(path)
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     if not WINDOWS:
-        os.chmod(path, 0o700)
+        Path(path).chmod(0o700)
     return path
 
 
@@ -169,7 +175,7 @@ def data_dir_problem(path):
         return None
     if not _is_wsl():
         return None
-    where = os.path.realpath(path)
+    where = str(Path(path).resolve())
     mounts = [
         m
         for m in _mount_table()
@@ -197,14 +203,14 @@ def spawn(cmd, log=None, env=None, cwd=None):
     }
     try:
         if not WINDOWS:
-            return subprocess.Popen(cmd, start_new_session=True, **kw)
+            return subprocess.Popen(cmd, start_new_session=True, **kw)  # noqa: S603  # trusted caller argv
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
         try:
-            return subprocess.Popen(
+            return subprocess.Popen(  # noqa: S603  # trusted caller argv
                 cmd, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, **kw
             )
         except OSError:
-            return subprocess.Popen(cmd, creationflags=flags, **kw)
+            return subprocess.Popen(cmd, creationflags=flags, **kw)  # noqa: S603  # trusted caller argv
     finally:
         if log:
             out.close()
@@ -223,7 +229,7 @@ def _pid_ok(pid):
 
 def _output(cmd, timeout=5, env=None):
     try:
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603  # trusted internal OS probe argv
             cmd, capture_output=True, text=True, timeout=timeout, env=env
         ).stdout
     except (OSError, subprocess.SubprocessError):
@@ -277,16 +283,12 @@ def exe_name(pid):
         seen = describe(pid)
         return ntpath.basename(seen) if seen else None
     try:
-        return os.path.basename(os.readlink(f"/proc/{pid}/exe")).removesuffix(
-            " (deleted)"
-        )
+        return Path(f"/proc/{pid}/exe").readlink().name.removesuffix(" (deleted)")
     except OSError:
         if Path("/proc/self/exe").exists():
             return None
-    return (
-        os.path.basename((_output(["ps", "-o", "comm=", "-p", str(pid)]) or "").strip())
-        or None
-    )
+    comm = (_output(["ps", "-o", "comm=", "-p", str(pid)]) or "").strip()
+    return Path(comm).name if comm else None
 
 
 def command_line(pid):

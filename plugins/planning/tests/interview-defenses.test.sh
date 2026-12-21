@@ -14,6 +14,9 @@ SWEEP="$PLUGIN_DIR/skills/interview/context/assumption-sweep.md"
 COVERAGE="$PLUGIN_DIR/skills/interview/context/coverage-prompt.md"
 EARS="$PLUGIN_DIR/skills/interview/context/ears.md"
 LANE_PAGE="$PLUGIN_DIR/skills/interview/context/lane-page.md"
+AUTO_DETECT="$PLUGIN_DIR/skills/interview/context/auto-detect.md"
+STOP_LIST="$PLUGIN_DIR/skills/interview/context/stop-list.md"
+SURVEY="$PLUGIN_DIR/skills/interview/context/survey.md"
 AUDIT="$PLUGIN_DIR/skills/audit-answers/SKILL.md"
 EVALS="$PLUGIN_DIR/skills/interview/evals/evals.json"
 FIXTURES="$PLUGIN_DIR/skills/interview/evals/fixtures"
@@ -39,7 +42,7 @@ if ! command -v node >/dev/null 2>&1; then
   exit 1
 fi
 
-for f in "$SKILL" "$LOOP" "$QSHAPE" "$LANE_TERMINAL" "$REPLIES" "$CONFIRM" "$SWEEP" "$COVERAGE" "$EARS" "$AUDIT" "$EVALS"; do
+for f in "$SKILL" "$LOOP" "$QSHAPE" "$LANE_TERMINAL" "$REPLIES" "$CONFIRM" "$SWEEP" "$COVERAGE" "$EARS" "$AUTO_DETECT" "$STOP_LIST" "$SURVEY" "$AUDIT" "$EVALS"; do
   if [[ ! -f "$f" ]]; then
     echo "FAIL: missing required file: $f" >&2
     exit 1
@@ -473,37 +476,46 @@ case "$argument_hint" in
     ;;
 esac
 
-pin_once "auto-guard is declared once, by name" "$SKILL" \
-  "**Auto-guard. Never decide an interactive choice for the user.**"
-within "the auto-guard sits inside Step 1.5" "$SKILL" \
-  "**Auto-guard. Never decide an interactive choice for the user.**" \
+within "Step 1.5 routes auto to context/auto-detect.md" "$SKILL" \
+  "read [\`context/auto-detect.md\`](context/auto-detect.md) now" \
   "### Step 1.5. Auto-detect (default action only)" \
   "### Step 2. Drive the rounds of ready questions"
 
-pin "the guard licenses only facts and unambiguous conventional defaults" "$SKILL" \
+pin_once "auto-guard is declared once, by name" "$AUTO_DETECT" \
+  "**Auto-guard. Never decide an interactive choice for the user.**"
+within "the auto-guard sits inside auto-detect.md Auto-guard" "$AUTO_DETECT" \
+  "**Auto-guard. Never decide an interactive choice for the user.**" \
+  "## Auto-guard" \
+  "## Unattended path"
+
+pin "the guard licenses only facts and unambiguous conventional defaults" "$AUTO_DETECT" \
   "applies only to decisions with a verifiable answer (codebase-resolvable) or an unambiguous conventional default"
-pin "the guard forbids folding a user decision into the Brief" "$SKILL" \
+pin "the guard forbids folding a user decision into the Brief" "$AUTO_DETECT" \
   "stays out of the Brief, because the user owns decisions"
-pin "the guard names the ask-or-switch remedy" "$SKILL" \
+pin "the guard names the ask-or-switch remedy" "$AUTO_DETECT" \
   "stop and either ask it inline (a residue round) or offer to switch"
-pin "the guard names the silent capture as the failure it prevents" "$SKILL" \
+pin "the guard names the silent capture as the failure it prevents" "$AUTO_DETECT" \
   "Silently capturing such a choice as an assumption is the failure mode this guard prevents."
 
-pin "unattended condition is declared by the caller, never sniffed" "$SKILL" \
+pin "unattended condition is declared by the caller, never sniffed" "$AUTO_DETECT" \
   "The condition is **declared by the caller, never sniffed**"
-pin "unattended user decisions become a \`blocked\` row + USER-RESERVED deferred question" "$SKILL" \
+pin "unattended user decisions become a \`blocked\` row + USER-RESERVED deferred question" "$AUTO_DETECT" \
   "recorded \`blocked\` in the register, written to the Brief's \`### Deferred questions\` with **arbiter: USER-RESERVED**"
-pin "the unattended path extends the guard rather than excepting it" "$SKILL" \
+pin "the unattended path extends the guard rather than excepting it" "$AUTO_DETECT" \
   "That extends the auto-guard rather than excepting it"
-pin "silence is never confirmation" "$SKILL" \
+pin "silence is never confirmation" "$AUTO_DETECT" \
   "never read absence of objection as confirmation"
 
 pin "the guard holds inside rounds (no silent resolve-to-recommendation)" "$REPLIES" \
   "Never silently resolve an unanswered question to its recommendation; the auto-guard applies inside rounds too"
 
-pin "ask_when: stop-list keeps the stop list's choices the user's" "$SKILL" \
+within "Gate 1 routes ask_when: stop-list to context/stop-list.md" "$SKILL" \
+  "Under \`ask_when: stop-list\`, read [\`context/stop-list.md\`](context/stop-list.md) now" \
+  "## Gates" \
+  "## Action Router"
+pin "ask_when: stop-list keeps the stop list's choices the user's" "$STOP_LIST" \
   "a decision is the user's only when it is on the stop list: an intent or foundational-design change; a requirement that cannot be met as written; a secret, permission or trust-boundary change; a concrete secret, account or charge exposure"
-pin "a decided line can be reopened by its id" "$SKILL" \
+pin "a decided line can be reopened by its id" "$STOP_LIST" \
   "a reply naming a decided \`Q<N>\` reopens its row, asked in full in the next round"
 
 pin "loop.md restates the auto-guard's licensed territory" "$LOOP" \
@@ -519,10 +531,10 @@ pin "loop.md's ladder refuses to read silence as confirmation" "$LOOP" \
 pin "loop.md binds the unattended blocker into the register" "$LOOP" \
   "a genuine user decision reached with nobody to answer is registered \`blocked\`"
 
-pin_exact "the auto-guard paragraph is byte-identical to the pinned defense" "$SKILL" \
+pin_exact "the auto-guard paragraph is byte-identical to the pinned defense" "$AUTO_DETECT" \
   '**Auto-guard. Never decide an interactive choice for the user.** Synthesize-directly (and the Mixed path'"'"'s "synthesize the rest") applies only to decisions with a verifiable answer (codebase-resolvable) or an unambiguous conventional default. A remaining decision that is genuinely the user'"'"'s, a design choice with real tradeoffs and no codebase answer, stays out of the Brief, because the user owns decisions: stop and either ask it inline (a residue round) or offer to switch: *"This is a real design decision, not mine to pick. Answer it, or want me to switch to the full interview and drive every open branch to a decision?"* Silently capturing such a choice as an assumption is the failure mode this guard prevents. Under `ask_when: stop-list`, a choice off the stop list is not the user'"'"'s to answer here: it is decided and shown as the first Gate says, never captured silently.'
-pin_exact "the unattended-path paragraph is byte-identical to the pinned defense" "$SKILL" \
-  '**Unattended path: the guard holds, the run does not idle.** `/planning:interview` can be reached with no human to answer (a loop, a spawned worker, another skill'"'"'s chain). The condition is **declared by the caller, never sniffed**: the caller knows whether a person is there to answer, and the skill would only be guessing. Unattended, codebase-resolvable and unambiguous-conventional decisions resolve as usual and are recorded `auto-resolved (unattended)`; a decision genuinely the user'"'"'s is recorded `blocked` in the register, written to the Brief'"'"'s `### Deferred questions` with **arbiter: USER-RESERVED**, and named as a blocker in the output. That extends the auto-guard rather than excepting it. The guard forbids the choice *disappearing*, and a named blocker is the choice made maximally visible. Stop on blockers; never wait indefinitely, and never read absence of objection as confirmation. Full ladder: [`context/loop.md`](context/loop.md) "Unattended path".'
+pin_exact "the unattended-path paragraph is byte-identical to the pinned defense" "$AUTO_DETECT" \
+  '**Unattended path: the guard holds, the run does not idle.** `/planning:interview` can be reached with no human to answer (a loop, a spawned worker, another skill'"'"'s chain). The condition is **declared by the caller, never sniffed**: the caller knows whether a person is there to answer, and the skill would only be guessing. Unattended, codebase-resolvable and unambiguous-conventional decisions resolve as usual and are recorded `auto-resolved (unattended)`; a decision genuinely the user'"'"'s is recorded `blocked` in the register, written to the Brief'"'"'s `### Deferred questions` with **arbiter: USER-RESERVED**, and named as a blocker in the output. That extends the auto-guard rather than excepting it. The guard forbids the choice *disappearing*, and a named blocker is the choice made maximally visible. Stop on blockers; never wait indefinitely, and never read absence of objection as confirmation. Full ladder: [`loop.md`](loop.md) "Unattended path".'
 pin_exact "loop.md's auto-guard line is byte-identical to the pinned defense" "$LOOP" \
   '**Auto-guard:** synthesize-directly applies only to codebase-resolvable answers or unambiguous conventional defaults. A decision with a live alternative and no environment answer goes to the user, because the user owns decisions. Ask it inline or offer the full interview. Under `ask_when: stop-list`, which choices are the user'"'"'s is the first SKILL.md Gate'"'"'s stop list. See SKILL.md Step 1.5 "Auto-guard".'
 pin_exact "loop.md's unattended ladder rung 3 is byte-identical to the pinned defense" "$LOOP" \

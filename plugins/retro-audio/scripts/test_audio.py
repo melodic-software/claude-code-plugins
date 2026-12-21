@@ -1,16 +1,17 @@
 import contextlib
 import io
+import itertools
 import pathlib
 import sys
 import tempfile
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-import mml  # noqa: E402
-import presets  # noqa: E402
-import sfx  # noqa: E402
-import tone  # noqa: E402
-import wav  # noqa: E402
+import mml
+import presets
+import sfx
+import tone
+import wav
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -41,7 +42,7 @@ class AudioTest(unittest.TestCase):
             rate=44100,
         )
         edges = 0
-        for previous, current in zip(samples, samples[1:], strict=False):
+        for previous, current in itertools.pairwise(samples):
             if previous < 0 <= current:
                 edges += 1
         self.assertAlmostEqual(edges, 44, delta=2)

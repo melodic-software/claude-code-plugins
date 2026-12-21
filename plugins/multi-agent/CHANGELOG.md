@@ -3,6 +3,18 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.1] - 2026-12-20
+
+### Changed
+
+- Reword agent descriptions from dispatch-exclusivity claims to intent wording (`Written for ...`).
+
+### Fixed
+
+- Strip nested comments, `<script>`, and `<style>` blocks iteratively in `board-parser.mjs` including closing tags with trailing whitespace, and synced shared `prerequisites.mjs`.
+
+- Replace regex comment, `<script>`, and `<style>` stripping in `board-parser.mjs` `extractHtmlTables` with an ASCII linear scanner to satisfy CodeQL `js/incomplete-multi-character-sanitization`.
+
 ## [7.2.0] - 2026-12-20
 
 ### Added

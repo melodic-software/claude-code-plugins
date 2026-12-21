@@ -10,12 +10,12 @@ Run: python test_headings.py
 
 from __future__ import annotations
 
-import os
 import sys
 import unittest
+from pathlib import Path
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from gates import headings  # noqa: E402
 
 

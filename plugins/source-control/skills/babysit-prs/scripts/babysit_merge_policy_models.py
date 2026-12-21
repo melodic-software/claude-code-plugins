@@ -28,7 +28,7 @@ MAX_VERIFY_FAILS = 3
 VERIFY_CAP_ATTEMPTS = 1
 
 
-LATEST_PASS = "latest-pass"
+LATEST_PASS = "latest-pass"  # noqa: S105 -- label/env-var name, not a secret
 
 
 SAME_CHANGE_CARRIES = "same-change-carries"
@@ -190,34 +190,34 @@ def enabled_authority(config: PipelineConfig) -> str | None:
 
 
 __all__ = (
-    "RISK_ESCALATION_MINUTES",
-    "QUARANTINE_DAYS",
-    "MAX_QUARANTINE_DAYS",
-    "CONFIRM_WAIT_MINUTES",
-    "MAX_CONFIRM_WAIT_MINUTES",
-    "MAX_VERIFY_FAILS",
-    "VERIFY_CAP_ATTEMPTS",
-    "LATEST_PASS",
-    "SAME_CHANGE_CARRIES",
-    "EARLIER_FAIL_SUPERSEDE_MODES",
-    "QUEUE_EJECTION_INFRA_CAUSES",
-    "PipelineConfig",
-    "HOLD_STATES",
-    "SEAM_HOLD_LABELS",
-    "DEFAULT_HUMAN_GATED_LABEL",
-    "READY_STATE",
-    "IssueStatusConfig",
-    "ISSUE_STATUS_KEY",
     "ACTIONS_BOT",
-    "STATUS_LANES_APP",
+    "CONFIRM_WAIT_MINUTES",
+    "DEFAULT_HUMAN_GATED_LABEL",
+    "DEPENDABOT_MAJORS",
+    "DEPENDABOT_MODES",
+    "EARLIER_FAIL_SUPERSEDE_MODES",
+    "HOLD_STATES",
+    "ISSUE_HOLDS_KEY",
+    "ISSUE_STATUS_KEY",
     "LANES_APP_LOGIN",
     "LANE_PRS_MODES",
-    "ISSUE_HOLDS_KEY",
-    "MAX_QUEUE_EJECTIONS_LIMIT",
+    "LATEST_PASS",
     "LOCAL_BABYSIT",
-    "PR_MERGE",
-    "DEPENDABOT_MODES",
-    "DEPENDABOT_MAJORS",
     "MAJOR_HELD",
+    "MAX_CONFIRM_WAIT_MINUTES",
+    "MAX_QUARANTINE_DAYS",
+    "MAX_QUEUE_EJECTIONS_LIMIT",
+    "MAX_VERIFY_FAILS",
+    "PR_MERGE",
+    "QUARANTINE_DAYS",
+    "QUEUE_EJECTION_INFRA_CAUSES",
+    "READY_STATE",
+    "RISK_ESCALATION_MINUTES",
+    "SAME_CHANGE_CARRIES",
+    "SEAM_HOLD_LABELS",
+    "STATUS_LANES_APP",
+    "VERIFY_CAP_ATTEMPTS",
+    "IssueStatusConfig",
+    "PipelineConfig",
     "enabled_authority",
 )

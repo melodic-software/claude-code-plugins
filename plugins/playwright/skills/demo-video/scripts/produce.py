@@ -14,8 +14,10 @@ uses it only to know which capture a frame samples; it measures everything else 
 
 import argparse
 import bisect
+import itertools
 import json
 import os
+import shutil
 import subprocess
 from collections.abc import Iterator
 from functools import lru_cache
@@ -23,10 +25,9 @@ from multiprocessing import Pool
 from pathlib import Path
 from typing import Any
 
-from PIL import Image, ImageDraw
-
 import media_encode
 from demo_common import cursor_point, font, smooth
+from PIL import Image, ImageDraw
 from ripple_geometry import HALO, ring
 
 ACCENT = (45, 140, 255)
@@ -101,18 +102,18 @@ class Renderer:
     def sources(self, t_out):
         """[(source, weight)]: 'title', 'ink' (flat color) or a source time. Cuts between page
         states are hard; the only blends are the title dipping to ink and ink fading up."""
-        B = self.segs[0]["out0"]
+        body_start = self.segs[0]["out0"]
         tr = self.segs[0]["transition_in"] or {}
         d = tr.get("duration", 0.0) if tr.get("from") == "title" else 0.0
-        if d and t_out < B - d:
+        if d and t_out < body_start - d:
             return [("title", 1.0)]
-        if d and t_out < B - d / 2:
-            w = smooth((t_out - (B - d)) / (d / 2))
+        if d and t_out < body_start - d / 2:
+            w = smooth((t_out - (body_start - d)) / (d / 2))
             return [("title", 1 - w), ("ink", w)]
-        if d and t_out < B:
-            w = smooth((t_out - (B - d / 2)) / (d / 2))
-            return [("ink", 1 - w), (self.src_in(0, B), w)]
-        if t_out < B:
+        if d and t_out < body_start:
+            w = smooth((t_out - (body_start - d / 2)) / (d / 2))
+            return [("ink", 1 - w), (self.src_in(0, body_start), w)]
+        if t_out < body_start:
             return [("title", 1.0)]
         return [(self.src_in(self.seg_index(t_out), t_out), 1.0)]
 
@@ -120,7 +121,7 @@ class Renderer:
         if not self.layers.get("camera"):
             return self.base
         cam = self.cam
-        for p, q in zip(cam, cam[1:]):
+        for p, q in itertools.pairwise(cam):
             if p["t"] <= t_out <= q["t"]:
                 u = (
                     0.0
@@ -197,8 +198,8 @@ class Renderer:
     @lru_cache(maxsize=64)
     def cursor_sprite(q, kind="arrow"):
         """(image, (x, y) of its hotspot in the image) for a sprite of size q."""
-        S = 4
-        k = q / 20.0 * S
+        scale = 4
+        k = q / 20.0 * scale
         img = Image.new("RGBA", (int(SPRITE_W * k), int(SPRITE_H * k)), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
         off = 2 * k
@@ -237,8 +238,8 @@ class Renderer:
                 )
         hx, hy = HOTSPOT[kind]
         return (
-            img.resize((img.width // S, img.height // S), Image.LANCZOS),
-            ((off + hx * k) / S, (off + hy * k) / S),
+            img.resize((img.width // scale, img.height // scale), Image.LANCZOS),
+            ((off + hx * k) / scale, (off + hy * k) / scale),
         )
 
     def ripple(self, img: Any, box: Any, age: float, z: float) -> Any:
@@ -252,26 +253,26 @@ class Renderer:
             return None
         stroke, (x0, y0, x1, y1), (ox0, oy0, ox1, oy1) = g.stroke, g.line, g.outer
         alpha = int(230 * (1 - u) ** 0.8)
-        S = 3
+        scale = 3
         w, h = int(ox1 - ox0) + 2, int(oy1 - oy0) + 2
         ox0, oy0 = int(ox0), int(oy0)
-        layer = Image.new("RGBA", (w * S, h * S), (0, 0, 0, 0))
+        layer = Image.new("RGBA", (w * scale, h * scale), (0, 0, 0, 0))
         d = ImageDraw.Draw(layer)
-        rad = (min(box[3], box[2]) / 2 + min(g.gaps)) * S
+        rad = (min(box[3], box[2]) / 2 + min(g.gaps)) * scale
         rect = [
-            (x0 - ox0 - stroke / 2) * S,
-            (y0 - oy0 - stroke / 2) * S,
-            (x1 - ox0 + stroke / 2) * S,
-            (y1 - oy0 + stroke / 2) * S,
+            (x0 - ox0 - stroke / 2) * scale,
+            (y0 - oy0 - stroke / 2) * scale,
+            (x1 - ox0 + stroke / 2) * scale,
+            (y1 - oy0 + stroke / 2) * scale,
         ]
         d.rounded_rectangle(
             rect,
             radius=rad,
             outline=(255, 255, 255, alpha),
-            width=int(stroke * HALO * S),
+            width=int(stroke * HALO * scale),
         )
         d.rounded_rectangle(
-            rect, radius=rad, outline=ACCENT + (alpha,), width=int(stroke * S)
+            rect, radius=rad, outline=(*ACCENT, alpha), width=int(stroke * scale)
         )
         layer = layer.resize((w, h), Image.LANCZOS)
         img.paste(layer, (int(ox0), int(oy0)), layer)
@@ -283,24 +284,24 @@ class Renderer:
             return self.cap_layers[ci]
         c = self.e["captions"][ci]
         w, h = (round(v * self.ui) for v in c["box"][2:])
-        S, ui = 4, self.ui
-        layer = Image.new("RGBA", (w * S, h * S), (0, 0, 0, 0))
+        scale, ui = 4, self.ui
+        layer = Image.new("RGBA", (w * scale, h * scale), (0, 0, 0, 0))
         ImageDraw.Draw(layer).rounded_rectangle(
-            [0, 0, w * S - 1, h * S - 1],
-            radius=h * S // 2,
-            fill=tuple(self.e["caption_style"]["background"]) + (255,),
+            [0, 0, w * scale - 1, h * scale - 1],
+            radius=h * scale // 2,
+            fill=(*self.e["caption_style"]["background"], 255),
         )
         layer = layer.resize((w, h), Image.LANCZOS)
         cy, r = h // 2, round(19 * ui)
-        badge = Image.new("RGBA", (2 * r * S, 2 * r * S), (0, 0, 0, 0))
+        badge = Image.new("RGBA", (2 * r * scale, 2 * r * scale), (0, 0, 0, 0))
         d = ImageDraw.Draw(badge)
         outcome = c["kind"] == "outcome"
         d.ellipse(
-            [0, 0, 2 * r * S - 1, 2 * r * S - 1],
-            fill=(OK_GREEN if outcome else ACCENT) + (255,),
+            [0, 0, 2 * r * scale - 1, 2 * r * scale - 1],
+            fill=(*(OK_GREEN if outcome else ACCENT), 255),
         )
         if outcome:
-            k = r * S / 21
+            k = r * scale / 21
             d.line(
                 [(11 * k, 21.5 * k), (18 * k, 28.5 * k), (31 * k, 14 * k)],
                 fill=(255, 255, 255, 255),
@@ -311,7 +312,7 @@ class Renderer:
         x0 = (h - 2 * r) // 2 + round(2 * ui)
         layer.alpha_composite(badge, (x0, cy - r))
         d = ImageDraw.Draw(layer)
-        fg = tuple(self.e["caption_style"]["text"]) + (255,)
+        fg = (*self.e["caption_style"]["text"], 255)
         if not outcome:
             d.text(
                 (x0 + r, cy + 1), c["badge"], font=self.f_badge, fill=fg, anchor="mm"
@@ -334,6 +335,65 @@ class Renderer:
         if not c.get("hold_through_end"):
             k = min(k, smooth((b - 1 / self.fps - t_out) / f))
         return 0.0 if k < 0.02 else k
+
+    def _draw_ripples(
+        self, img: Any, log: dict[str, Any], state: tuple[Any, ...]
+    ) -> None:
+        t_out, st, rect, used, z = state
+        for c, oc in zip(self.cur["clicks"], self.click_out, strict=True):
+            if oc is None or not (0 <= t_out - oc <= RIPPLE):
+                continue
+            if (
+                used
+                and self.digests[self.capture_index(c["t"])]
+                != self.digests[self.capture_index(st)]
+            ):
+                continue
+            b = c["box"]
+            drawn = self.ripple(
+                img,
+                (
+                    (b[0] - rect[0]) * z,
+                    (b[1] - rect[1]) * z,
+                    b[2] * z,
+                    b[3] * z,
+                ),
+                t_out - oc,
+                z,
+            )
+            if drawn:
+                log["ripple"] = drawn
+
+    def _draw_cursor(
+        self, img: Any, log: dict[str, Any], state: tuple[Any, ...]
+    ) -> None:
+        t_out, st, rect, z = state
+        cx, cy = self.cursor_at(st)
+        px, py = (cx - rect[0]) * z, (cy - rect[1]) * z
+        press = any(oc is not None and 0 <= t_out - oc <= 0.1 for oc in self.click_out)
+        kind = self.sprite_at(st)
+        spr, (hx, hy) = self.cursor_sprite(
+            round(20 * 1.3 * z * (0.85 if press else 1.0)), kind
+        )
+        img.paste(spr, (round(px - hx), round(py - hy)), spr)
+        log["cursor"] = [round(px, 1), round(py, 1)]
+        log["sprite"] = kind
+
+    def _draw_captions(self, img: Any, log: dict[str, Any], t_out: float) -> None:
+        for ci, c in enumerate(self.e["captions"]):
+            if c["span"][0] <= t_out <= c["span"][1]:
+                k = self.caption_alpha(t_out, c)
+                if k <= 0:
+                    continue
+                layer = self.caption_layer(ci)
+                if k < 1:
+                    layer = layer.copy()
+                    layer.putalpha(
+                        layer.getchannel("A").point(lambda v, k=k: int(v * k))
+                    )
+                at = tuple(round(v * self.ui) for v in c["box"][:2])
+                img.paste(layer, at, layer)
+                log["caption"] = [*at, *layer.size]
 
     def frame(self, fi):
         t_out = fi / self.fps
@@ -358,7 +418,7 @@ class Renderer:
                 part = self.view(self.frames[i][1], rect_key).copy()
                 used.append(round(self.frames[i][0], 4))
             img = part if img is None else Image.blend(img, part, w)
-        log = {
+        log: dict[str, Any] = {
             "t_out": round(t_out, 4),
             "src": [s if isinstance(s, str) else round(s, 4) for s, _ in srcs],
             "w": [round(w, 3) for _, w in srcs],
@@ -371,61 +431,15 @@ class Renderer:
         if page_srcs and title_w < 0.5:
             st = page_srcs[-1]
             if self.layers.get("ripple"):
-                for c, oc in zip(self.cur["clicks"], self.click_out):
-                    if oc is None or not (0 <= t_out - oc <= RIPPLE):
-                        continue
-                    if (
-                        used
-                        and self.digests[self.capture_index(c["t"])]
-                        != self.digests[self.capture_index(st)]
-                    ):
-                        continue
-                    b = c["box"]
-                    drawn = self.ripple(
-                        img,
-                        (
-                            (b[0] - rect[0]) * z,
-                            (b[1] - rect[1]) * z,
-                            b[2] * z,
-                            b[3] * z,
-                        ),
-                        t_out - oc,
-                        z,
-                    )
-                    if drawn:
-                        log["ripple"] = drawn
+                self._draw_ripples(img, log, (t_out, st, rect, used, z))
             hidden = (
                 self.cur.get("hidden_from") is not None
                 and t_out >= self.cur["hidden_from"]
             )
             if self.layers.get("cursor") and not hidden:
-                cx, cy = self.cursor_at(st)
-                px, py = (cx - rect[0]) * z, (cy - rect[1]) * z
-                press = any(
-                    oc is not None and 0 <= t_out - oc <= 0.1 for oc in self.click_out
-                )
-                kind = self.sprite_at(st)
-                spr, (hx, hy) = self.cursor_sprite(
-                    int(round(20 * 1.3 * z * (0.85 if press else 1.0))), kind
-                )
-                img.paste(spr, (int(round(px - hx)), int(round(py - hy))), spr)
-                log["cursor"] = [round(px, 1), round(py, 1)]
-                log["sprite"] = kind
+                self._draw_cursor(img, log, (t_out, st, rect, z))
         if self.layers.get("captions"):
-            for ci, c in enumerate(self.e["captions"]):
-                if c["span"][0] <= t_out <= c["span"][1]:
-                    k = self.caption_alpha(t_out, c)
-                    if k <= 0:
-                        continue
-                    layer = self.caption_layer(ci)
-                    if k < 1:
-                        layer = layer.copy()
-                        layer.putalpha(
-                            layer.getchannel("A").point(lambda v, k=k: int(v * k))
-                        )
-                    at = tuple(round(v * self.ui) for v in c["box"][:2])
-                    img.paste(layer, at, layer)
-                    log["caption"] = [*at, *layer.size]
+            self._draw_captions(img, log, t_out)
         return img, log
 
 
@@ -467,15 +481,18 @@ def main(argv=None):
     a = ap.parse_args(argv)
     edl = json.loads(Path(a.edl).read_text(encoding="utf-8"))
     off = set(filter(None, a.off.split(",")))
-    W, H, fps = edl["width"], edl["height"], edl["fps"]
-    nframes = int(round(edl["total"] * fps))
+    width, height, fps = edl["width"], edl["height"], edl["fps"]
+    nframes = round(edl["total"] * fps)
     video_args = list(media_encode.PROFILES["demo-video"]["video"])
     if a.preset:
         video_args[video_args.index("-preset") + 1] = a.preset
     out = Path(a.out)
     video_only = out.with_suffix(".video.mp4")
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        raise SystemExit("ffmpeg not found on PATH")
     cmd = [
-        "ffmpeg",
+        ffmpeg,
         "-hide_banner",
         "-loglevel",
         "error",
@@ -485,7 +502,7 @@ def main(argv=None):
         "-pix_fmt",
         "rgb24",
         "-s",
-        f"{W}x{H}",
+        f"{width}x{height}",
         "-r",
         str(fps),
         "-i",
@@ -493,7 +510,9 @@ def main(argv=None):
         *video_args,
         str(video_only),
     ]
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    proc = subprocess.Popen(  # noqa: S603  # resolved ffmpeg binary with demo-video encode profile
+        cmd, stdin=subprocess.PIPE
+    )
     logs = []
     with Pool(a.jobs, initializer=_init, initargs=(edl, off)) as pool:
         for buf, log in draw_in_windows(pool, nframes, a.jobs):

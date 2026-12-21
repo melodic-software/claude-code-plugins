@@ -23,6 +23,7 @@ first-party ``tzdata`` package. This script extracts a bundled
 from __future__ import annotations
 
 import argparse
+import contextlib
 import getpass
 import hashlib
 import os
@@ -110,7 +111,7 @@ def _cache_is_trusted(cache_root: Path) -> bool:
     try:
         if cache_root.is_symlink():
             return False
-        stat_result = os.stat(cache_root)
+        stat_result = cache_root.stat()
     except OSError:
         return False
     getuid = getattr(os, "getuid", None)
@@ -119,10 +120,8 @@ def _cache_is_trusted(cache_root: Path) -> bool:
 
 _ensure_bundled_tzdata()
 
-try:
+with contextlib.suppress(ImportError):
     import tzdata  # noqa: F401 — IANA DB fallback for zoneinfo
-except ImportError:
-    pass
 
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError  # noqa: E402 -- grouped with the bootstrap
 
@@ -257,7 +256,7 @@ def main(argv: list[str] | None = None) -> int:
     except TimezoneUnavailableError as exc:
         print(f"timezone-unavailable: {exc}", file=sys.stderr)
         return 3
-    except Exception as exc:  # noqa: BLE001 — CLI boundary
+    except Exception as exc:
         print(f"unparsed: {exc}", file=sys.stderr)
         return 2
     current = (

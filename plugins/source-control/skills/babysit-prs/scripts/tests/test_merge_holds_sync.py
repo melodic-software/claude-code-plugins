@@ -1,4 +1,4 @@
-# test-scope: scripts/sync-hold-floor.py docs/conventions/pr-pipeline.yaml .github/actions/* .github/scripts/* .github/workflows/* .github/recurring-schedule.json
+# test-scope: scripts/sync-hold-floor.py docs/conventions/pr-pipeline.yaml docs/conventions/pr-pipeline/pr-pipeline.schema.json lib/merge-readiness.sh .github/actions/* .github/scripts/* .github/workflows/* .github/recurring-schedule.json
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/babysit_*.py plugins/source-control/skills/babysit-prs/scripts/diff_risk.py lib/prerequisites.mjs lib/publish-gate.mjs plugins/evals/skills/plugin-eval/scripts/noise-report.py plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/win-test.py plugins/evals/skills/validate/scripts/validate-cases.py plugins/harness-ops/skills/inventory/scripts/parser_reader.py plugins/performance/scripts/ratchet.py plugins/work-items/scripts/charge-words.json scripts/check-declared-prerequisites.mjs scripts/validate-plugin-contracts.mjs plugins/evals/scripts/case_covers.py
 # test-scope: lib/merge-hold-labels.json lib/carry-refuses.json plugins/source-control/.claude-plugin/plugin.json lib/cli-version-check.mjs plugins/formal-verification/lib/config-cascade.mjs plugins/formal-verification/lib/yaml-subset.mjs plugins/formal-verification/scripts/check.mjs plugins/formal-verification/scripts/settings.mjs scripts/credential-legs/*.mjs scripts/sync-credential-legs.mjs plugins/work-items/skills/triage/schemas/ci-verdict.schema.json plugins/work-items/skills/triage/scripts/check-ci-verdict.mjs
 """The native auto-merge holds (`.github/scripts/pr-merge/merge-holds.mjs`,
@@ -74,7 +74,9 @@ from capped_compare import docs_diff, modified_as
 from tests.node_gate import needs_node
 from test_floor_paths import LIFT_EXEMPT_ROWS
 
-BASH = policy.resolve_bash(os.environ, sys.platform, os.path.isfile)
+BASH = policy.resolve_bash(
+    os.environ, sys.platform, lambda p: pathlib.Path(p).is_file()
+)
 ROOT = pathlib.Path(__file__).resolve().parents[6]
 ROWS = policy.floor_paths_in(
     (ROOT / "docs/conventions/pr-pipeline.yaml").read_text(encoding="utf-8")
@@ -514,6 +516,43 @@ class TheCopiesAreGenerated(unittest.TestCase):
             text=True,
         )
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+    def test_mutating_any_schema_hold_switch_default_fails_check_naming_switch(
+        self,
+    ) -> None:
+        sync = _sync_hold_floor()
+        live = sync.hold_switches()
+        self.assertEqual(len(live), 9)
+        schema_path = ROOT / sync.PIPELINE_SCHEMA
+        merge_holds_text = (ROOT / sync.MERGE_HOLDS).read_text(encoding="utf-8")
+        babysit_text = (ROOT / sync.BABYSIT_TYPES).read_text(encoding="utf-8")
+        readiness_text = (ROOT / sync.MERGE_READINESS).read_text(encoding="utf-8")
+        for key, value in live.items():
+            with self.subTest(switch=key):
+                mutated = json.loads(schema_path.read_text(encoding="utf-8"))
+                node = mutated["$defs"]["merge"]["properties"]
+                parts = key.split(".")[1:]
+                for part in parts[:-1]:
+                    node = node[part]["properties"]
+                node[parts[-1]]["default"] = not value
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_schema = pathlib.Path(tmp) / "pr-pipeline.schema.json"
+                    tmp_schema.write_text(json.dumps(mutated), encoding="utf-8")
+                    with mock.patch.object(
+                        sync,
+                        "hold_switches",
+                        side_effect=lambda p=tmp_schema, orig=sync.hold_switches: orig(
+                            p
+                        ),
+                    ):
+                        js_out = sync.generate(sync.MERGE_HOLDS, merge_holds_text)
+                        py_out = sync.generate(sync.BABYSIT_TYPES, babysit_text)
+                        sh_out = sync.generate(sync.MERGE_READINESS, readiness_text)
+                self.assertNotEqual(js_out, merge_holds_text, key)
+                self.assertNotEqual(py_out, babysit_text, key)
+                self.assertIn(key, js_out)
+                if key == "merge.verify-approval-lift":
+                    self.assertNotEqual(sh_out, readiness_text, key)
 
 
 def _sync_hold_floor() -> Any:

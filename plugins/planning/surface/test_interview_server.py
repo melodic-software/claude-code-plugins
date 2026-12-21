@@ -41,7 +41,7 @@ WAKE_SECONDS = FAST_QUIET + 1.0
 
 
 def run_round(d, *args, timeout=30, env=None):
-    p = subprocess.run(
+    p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
         [sys.executable, str(ROUND), "--dir", str(d), *args],
         capture_output=True,
         text=True,
@@ -52,7 +52,7 @@ def run_round(d, *args, timeout=30, env=None):
 
 
 def ensure_running(d, *extra, env=None):
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
         [
             sys.executable,
             str(ROUND),
@@ -92,9 +92,7 @@ def request(
 
 
 def same_dir(a, b):
-    return os.path.normcase(str(Path(a).resolve())) == os.path.normcase(
-        str(Path(b).resolve())
-    )
+    return Path(a).resolve() == Path(b).resolve()
 
 
 class ServerCase(unittest.TestCase):
@@ -621,7 +619,7 @@ class TestFinishAndPort(unittest.TestCase):
         self.assertEqual((last["text"], last["finished"]), ("Interview finished", True))
 
     def test_finish_op_over_the_cap_is_refused_and_writes_nothing(self):
-        rc, out = self.ops({"op": "finish", "text": "x" * 501})
+        rc, _out = self.ops({"op": "finish", "text": "x" * 501})
         self.assertNotEqual(rc, 0)
         self.assertNotIn("finished", self.doc())
 
@@ -714,9 +712,16 @@ class TestNoConsoleWindow(unittest.TestCase):
         d = Path(tempfile.mkdtemp(prefix="iv-console-"))
         self.addCleanup(shutil.rmtree, d, ignore_errors=True)
         self.addCleanup(run_round, d, "stop")
-        p = subprocess.run(
-            [round_sh_python(), str(ROUND), "ensure-running", "--dir", str(d)]
-            + ["--port", "0"],
+        p = subprocess.run(  # noqa: S603  # trusted local script via round_sh_python
+            [
+                round_sh_python(),
+                str(ROUND),
+                "ensure-running",
+                "--dir",
+                str(d),
+                "--port",
+                "0",
+            ],
             capture_output=True,
             text=True,
             timeout=TIMEOUT,
@@ -745,14 +750,21 @@ class TestStop(unittest.TestCase):
         sa, sb = session(self.a), session(self.b)
         rc, out = run_round(self.a, "stop")
         self.assertEqual(rc, 0, out)
+
+        def _ping_stopped() -> bool:
+            try:
+                request(sa["port"], "GET", "/api/ping", timeout=1)
+                return False
+            except OSError:
+                return True
+
         deadline = time.monotonic() + 3
         gone = False
         while time.monotonic() < deadline and not gone:
-            try:
-                request(sa["port"], "GET", "/api/ping", timeout=1)
-                time.sleep(0.1)
-            except OSError:
+            if _ping_stopped():
                 gone = True
+            else:
+                time.sleep(0.1)
         self.assertTrue(gone, "stopped server still answers")
         self.assertEqual(
             json.loads(
@@ -781,7 +793,7 @@ class TestStop(unittest.TestCase):
             f"PID={sleeper.pid}\nPORT={sb['port']}\nTOKEN={sb['token']}\n",
             encoding="utf-8",
         )
-        rc, out = run_round(self.c, "stop")
+        _rc, out = run_round(self.c, "stop")
         self.assertIn("not running", out)
         time.sleep(0.3)
         self.assertIsNone(sleeper.poll(), "stop killed a process it did not start")
@@ -1570,7 +1582,7 @@ class TestEventStreamPush(ServerCase):
             tmp = path.with_name("questions.json.swap")
             tmp.write_text(json.dumps(doc), encoding="utf-8")
             os.utime(tmp, ns=(old, old))
-            os.replace(tmp, path)
+            Path(tmp).replace(path)
             self.assertEqual(path.stat().st_mtime_ns, old)
             self.assertEqual(
                 self.frame(resp)["questions"][0]["recommendation"],
@@ -1941,7 +1953,7 @@ class TestQuestionState(WaitCase):
             q["id"]: q.get("revising") for q in self.state()["questions"]["questions"]
         }
         self.assertFalse(before["A"], "revising before delivery")
-        code, body, _ = self.wait("after=handled&replayed=0&timeout=5")
+        _code, body, _ = self.wait("after=handled&replayed=0&timeout=5")
         self.assertFalse(body["timedOut"])
         rev = {
             q["id"]: q.get("revising") for q in self.state()["questions"]["questions"]
@@ -2118,7 +2130,7 @@ class TestConfirm(WaitCase):
         self.assertEqual(r["responses"]["A"]["decision"], "accept")
         line = r["history"]["A"][-1]
         self.assertEqual((line["kind"], line["alt"]), ("confirm", "1"))
-        code, body, _ = self.wait("after=handled&replayed=0&timeout=5")
+        _code, body, _ = self.wait("after=handled&replayed=0&timeout=5")
         self.assertNotIn(data["seq"], seqs(body["events"]))
         rc, out = self.rp("validate")
         self.assertEqual(rc, 0, out)
@@ -2282,7 +2294,7 @@ class TestConfirmUnderstanding(WaitCase):
             (None, "confirm-understanding", "confirm", 2),
         )
         self.assertNotIn("A", self.state()["responses"]["responses"])
-        code, body, _ = self.wait("after=handled&replayed=0&timeout=5")
+        _code, body, _ = self.wait("after=handled&replayed=0&timeout=5")
         self.assertIn(data["seq"], seqs(body["events"]))
         rc, out = self.rp("validate")
         self.assertEqual(rc, 0, out)
@@ -3259,7 +3271,10 @@ def settings_env(**extra):
 
 def git_repo(path):
     path.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["git", "init", "-q", str(path)], check=True, timeout=TIMEOUT)
+    git = shutil.which("git") or "git"
+    subprocess.run(  # noqa: S603  # trusted git executable in test repo setup
+        [git, "init", "-q", str(path)], check=True, timeout=TIMEOUT
+    )
     (path / "docs" / "conventions").mkdir(parents=True, exist_ok=True)
     return path
 
@@ -3479,7 +3494,10 @@ class TestSettingsResolver(unittest.TestCase):
         )
         repo = self.tmp / "r"
         repo.mkdir()
-        subprocess.run(["git", "init", "-q", str(repo)], check=True, timeout=TIMEOUT)
+        git = shutil.which("git") or "git"
+        subprocess.run(  # noqa: S603  # trusted git executable in test repo setup
+            [git, "init", "-q", str(repo)], check=True, timeout=TIMEOUT
+        )
         (repo / "docs").symlink_to(outside.parent)
         first, text = self.resolved(repo)
         self.assertEqual(first["undoSeconds"], {"value": 5, "layer": "default"})
@@ -3907,7 +3925,7 @@ class TestEnsureRunningSettings(unittest.TestCase):
         return self.ensure_run(*extra).stdout.strip().splitlines()[-1]
 
     def ensure_run(self, *extra):
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [
                 sys.executable,
                 str(ROUND),

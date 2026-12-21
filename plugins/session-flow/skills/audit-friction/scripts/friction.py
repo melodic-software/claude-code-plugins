@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """Deterministic steps of /session-flow:audit-friction, over the audit-sessions store.
 
     friction.py mine --data-dir D [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--days N] [--by-start] [--project TEXT]
@@ -104,7 +103,7 @@ class SelectionWindow(NamedTuple):
     by_start: bool = False
 
 
-def unpublished(text: str) -> str:
+def unpublished(_text: str) -> str:
     raise RuntimeError("markdown reached output without the publish redactor")
 
 
@@ -742,10 +741,11 @@ def cmd_estimate(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
             "probe_cases": probes,
             "tokens": [
                 agents * a + fixed + probes * p
-                for a, p in zip(AGENT_TOKENS, PROBE_TOKENS)
+                for a, p in zip(AGENT_TOKENS, PROBE_TOKENS, strict=True)
             ],
             "minutes": [
-                max(steps * s, probes * p) for s, p in zip(STEP_MINUTES, PROBE_MINUTES)
+                max(steps * s, probes * p)
+                for s, p in zip(STEP_MINUTES, PROBE_MINUTES, strict=True)
             ],
         }
 

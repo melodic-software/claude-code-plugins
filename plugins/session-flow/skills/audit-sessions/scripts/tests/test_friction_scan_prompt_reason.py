@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_friction_scan import call  # noqa: E402
+from test_friction_scan import call
 
 _TESTS_DIR = Path(__file__).resolve().parent
 _FIXTURES = _TESTS_DIR / "fixtures"

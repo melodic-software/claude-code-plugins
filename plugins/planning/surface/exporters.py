@@ -123,6 +123,8 @@ a `; confirmed:: ...` tail; and the unescaped `waits on: ...`, `confirmed: ...` 
 `; confirmed: ...` rows.
 """
 
+from __future__ import annotations
+
 import base64
 import html
 import json
@@ -131,6 +133,7 @@ import sys
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from interview_server import (
     EMPTY_RESPONSES,
@@ -629,13 +632,47 @@ def commitments(q, events):
     return [c for ok, c in marked if ok], [c for ok, c in marked if not ok]
 
 
+def _settle_waiting(
+    q: dict[str, Any],
+    responses: dict[str, Any],
+    seed: dict[str, Any],
+    rec: dict[str, Any] | None,
+    fields: dict[str, Any],
+) -> tuple[str, dict[str, Any], str, bool]:
+    status = seed.get("status")
+    who = "user" if q.get("waitingBy") == "user" else "claude"
+    fields["hold"] = f"{who} {q.get('waitsOn') or 'a lookup'}"
+    kind = "answer" if rec else "aside"
+    rec = rec or newest_decision(q, responses, aside=True)
+    said = (rec or {}).get("decision")
+    if (
+        kind == "answer"
+        and rec is not None
+        and rec.get("seeded")
+        and status == "deferred"
+    ):
+        fields.update(answer="deferred", note=rec.get("text") or "")
+    elif said:
+        fields[kind], note = decision_fields(
+            q, rec, kind == "answer" and status != "superseded-by-plan"
+        )
+        fields["note"] = note or None
+    if (
+        said not in ("accept", "hedged", "alt")
+        and fields.get("note") is None
+        and (kind == "aside" or status == "superseded-by-plan")
+    ):
+        fields["note"] = seed_text(seed)
+    return status if status == "superseded-by-plan" else "open", fields, "", False
+
+
 def settle(q, responses, events, seed_rows):
     """(status, fields, note, user_deferred) for one question: its row's named fields, from the
     question's state alone; a seeded row adds only its proposal, its status when blocked or
     deferred and the text of a row nothing decided since."""
     seed = seed_rows.get(q["id"]) or {}
     proposal = seed_proposal(seed)
-    fields = dict(zip(("proposal", "was"), proposal)) if proposal else {}
+    fields = dict(zip(("proposal", "was"), proposal, strict=True)) if proposal else {}
     if proposal and seed.get("wasForm"):
         fields["wasForm"] = seed["wasForm"]
     rec = latest_decision(q, responses)
@@ -648,22 +685,7 @@ def settle(q, responses, events, seed_rows):
         fields["answer"] = f"superseded by {q['supersededBy']}"
         return "withdrawn", fields, "", False
     if q.get("waiting"):
-        who = "user" if q.get("waitingBy") == "user" else "claude"
-        fields["hold"] = f"{who} {q.get('waitsOn') or 'a lookup'}"
-        kind = "answer" if rec else "aside"
-        rec = rec or newest_decision(q, responses, aside=True)
-        said = (rec or {}).get("decision")
-        if kind == "answer" and rec.get("seeded") and status == "deferred":
-            fields.update(answer="deferred", note=rec.get("text") or "")
-        elif said:
-            fields[kind], note = decision_fields(
-                q, rec, kind == "answer" and status != "superseded-by-plan"
-            )
-            fields["note"] = note or None
-        if said not in ("accept", "hedged", "alt") and fields.get("note") is None:
-            if kind == "aside" or status == "superseded-by-plan":
-                fields["note"] = seed_text(seed)
-        return status if status == "superseded-by-plan" else "open", fields, "", False
+        return _settle_waiting(q, responses, seed, rec, fields)
     if decision == "defer" and rec.get("seeded") and status in ("deferred", "blocked"):
         text = rec.get("text") or ""
         fields.update(answer="deferred", note=text)
@@ -822,6 +844,48 @@ def ledger_numbers(text):
     return {row_id(n, res): n for n, _, _, _, res, _ in parse_register(text or "")}
 
 
+def _merge_notes(
+    rows: list[dict[str, Any]], old: dict[str, Any], text: str | None
+) -> list[tuple[str, str]]:
+    notes: list[tuple[str, str]] = []
+    if text is None:
+        return notes
+    if list(old) != [r["id"] for r in rows if r["id"] in old]:
+        notes.append(("change", "register: rows rewritten in id order"))
+    for r in rows:
+        n, was, page = r["n"], old.get(r["id"]), r.get("page")
+        if not page:
+            notes.append(("kept", f"{n}: only in the ledger; kept"))
+        elif not was:
+            notes.append(("change", f"{n}: new row from the page"))
+        if not (page and was):
+            continue
+        for col, before in zip(COLUMNS, was, strict=True):
+            if before != r[col]:
+                notes.append(("change", f"{n} {col}: {before!r} -> {r[col]!r}"))
+            elif before != page[col] and col == "status" and r.get("reopen"):
+                notes.append(
+                    (
+                        "kept",
+                        f"{n} status: kept the ledger's reopened {before!r} (page: "
+                        f"{page[col]!r}, the answer it reopened)",
+                    )
+                )
+            elif before != page[col] and col == "status":
+                notes.append(
+                    (
+                        "conflict",
+                        f"{n} status: conflict, kept the ledger's {before!r} and its "
+                        f"resolution (page: {page[col]!r})",
+                    )
+                )
+            elif before != page[col] and col in ("round", "title"):
+                notes.append(
+                    ("kept", f"{n} {col}: kept {before!r} (page: {page[col]!r})")
+                )
+    return notes
+
+
 COLUMNS = ("status", "round", "title", "resolution")
 
 
@@ -918,39 +982,7 @@ def merged_register(d, text=None):
             }
         )
     rows.sort(key=lambda r: int(r["n"][1:]))
-    notes = []
-    if text is not None and list(old) != [r["id"] for r in rows if r["id"] in old]:
-        notes.append(("change", "register: rows rewritten in id order"))
-    for r in rows if text is not None else ():
-        n, was, page = r["n"], old.get(r["id"]), r.get("page")
-        if not page:
-            notes.append(("kept", f"{n}: only in the ledger; kept"))
-        elif not was:
-            notes.append(("change", f"{n}: new row from the page"))
-        for col, before in zip(COLUMNS, was if page and was else ()):
-            if before != r[col]:
-                notes.append(("change", f"{n} {col}: {before!r} -> {r[col]!r}"))
-            elif before != page[col] and col == "status" and r.get("reopen"):
-                notes.append(
-                    (
-                        "kept",
-                        f"{n} status: kept the ledger's reopened {before!r} (page: "
-                        f"{page[col]!r}, the answer it reopened)",
-                    )
-                )
-            elif before != page[col] and col == "status":
-                notes.append(
-                    (
-                        "conflict",
-                        f"{n} status: conflict, kept the ledger's {before!r} and its "
-                        f"resolution (page: {page[col]!r})",
-                    )
-                )
-            elif before != page[col] and col in ("round", "title"):
-                notes.append(
-                    ("kept", f"{n} {col}: kept {before!r} (page: {page[col]!r})")
-                )
-    return doc, rows, notes
+    return doc, rows, _merge_notes(rows, old, text)
 
 
 def register_lines(rows, gaps):
@@ -1030,7 +1062,7 @@ def export_ledger(d, text=None, where="the ledger"):
     retired = [r for r in rows if r["status"] in ("deferred", "blocked")]
     out += [f"- {r['n']}: {r['title']}" for r in retired] or ["- none"]
     tail = [line for name in CARRIED for line in carried_section(text, name)]
-    return "\n".join(out + ([""] + tail[:-1] if tail else [])) + "\n"
+    return "\n".join(out + (["", *tail[:-1]] if tail else [])) + "\n"
 
 
 CARRIED = (
@@ -2413,6 +2445,7 @@ def displaced_answer(old, qid, where):
     itself and `plain` for a plain resolution, the `answer` field and `answer` for a row of that
     field alone, `old` whole and `named` for a row carrying more (a note, an earlier
     reconfirm's proposal and `was`)."""
+    del qid
     named = parse_named(old, where)
     if not named:
         return old, "plain"
@@ -2469,6 +2502,26 @@ def supersede_row(text, qid, proposes, where):
     return edit_row(text, qid, where, change)
 
 
+def _parse_superseded_pair(
+    rest: str, qid: str, where: str
+) -> tuple[str, str, str | None]:
+    named = parse_named(rest, where)
+    if named:
+        fields = named[0]
+        form = fields.pop("wasForm", None)
+        if set(fields) != {"proposal", "was"} or named[1]:
+            refuse(
+                f"{qid} carries more than a plan proposal and the answer it "
+                "displaced; edit it by hand",
+                where,
+            )
+        return fields["proposal"], fields["was"], form
+    older = PROPOSES.match(rest)
+    if older is None:
+        refuse(f"unreadable plan proposal {rest!r}", where)
+    return older.group(1), older.group(2), None
+
+
 def resolve_row(text, qid, how, note, where):
     """`text` with the superseded-by-plan row `qid` cleared: `reconfirm` writes the answered
     `proposal:: ...; was:: ...; answer:: accepted: ...` row, `restore` the resolution the row had
@@ -2488,23 +2541,7 @@ def resolve_row(text, qid, how, note, where):
                 f"refused: {qid} is {status or 'blank'}, not superseded-by-plan, in {where}"
             )
         lead, rest = split_lead(res)
-        named = parse_named(rest, where)
-        form = None
-        if named:
-            fields = named[0]
-            form = fields.pop("wasForm", None)
-            if set(fields) != {"proposal", "was"} or named[1]:
-                refuse(
-                    f"{qid} carries more than a plan proposal and the answer it "
-                    "displaced; edit it by hand",
-                    where,
-                )
-            new, old = fields["proposal"], fields["was"]
-        else:
-            older = PROPOSES.match(rest)
-            if not older:
-                refuse(f"unreadable plan proposal {rest!r}", where)
-            new, old = older.groups()
+        new, old, form = _parse_superseded_pair(rest, qid, where)
         if how == "restore":
             if form is None:
                 guessed = decision_shaped(old) and len(
@@ -2601,6 +2638,24 @@ def add_reopened(lines, entry):
     lines[last + 1 : last + 1] = new
 
 
+def _reachable_dependents(rows: list[Any], root_id: str, where: str) -> set[str]:
+    dependents: dict[str, set[str]] = {}
+    for _, m in rows:
+        cells = m.group(2).split("|", 3)
+        row = f"Q{int(m.group(1))}"
+        tail = split_tags(drop_stale(cells[3]).strip())[1] if len(cells) == 4 else ""
+        for dep in (parse_tags(tail, row, where).get("depends") or "").split(", "):
+            dependents.setdefault(dep, set()).add(row)
+    marked: set[str] = set()
+    todo = [root_id]
+    while todo:
+        for dep in dependents.get(todo.pop(), ()):
+            if dep != root_id and dep not in marked:
+                marked.add(dep)
+                todo.append(dep)
+    return marked
+
+
 def reopen_row(text, qid, rnd, fact, where):
     """(text, marked): the answered row `qid` set back to open with `reopened:: round <rnd>`, its
     answer and `fact` added to `## Reopened answers` as `- Q<N> | round <rnd> | was: <answer> |
@@ -2629,19 +2684,8 @@ def reopen_row(text, qid, rnd, fact, where):
         return format_tags({**parse_tags(tail, n, where), "reopened": f"round {rnd}"})
 
     rewrite_row(lines, i, len(prefix), change, reopened)
-    rows, dependents = scan_register(bare)[1], {}
-    for _, m in rows:
-        cells = m.group(2).split("|", 3)
-        row = f"Q{int(m.group(1))}"
-        tail = split_tags(drop_stale(cells[3]).strip())[1] if len(cells) == 4 else ""
-        for dep in (parse_tags(tail, row, where).get("depends") or "").split(", "):
-            dependents.setdefault(dep, set()).add(row)
-    marked, todo = set(), [n]
-    while todo:
-        for dep in dependents.get(todo.pop(), ()):
-            if dep != n and dep not in marked:
-                marked.add(dep)
-                todo.append(dep)
+    rows = scan_register(bare)[1]
+    marked = _reachable_dependents(rows, n, where)
 
     def recheck(row):
         def add(tail):
@@ -2831,24 +2875,18 @@ def answer_kind(answer, where):
     return refuse(f"unreadable field 'answer' {answer!r}", where)
 
 
-def import_named(row: LedgerRow, fields, marked, ctx: ImportContext):
-    """The question a named-field row restores (module docstring); a set-aside decision is
-    stamped set aside as of `at` and `rev`, the rev the import writes."""
-    qid, title, rnd, status = row.qid, row.title, row.rnd, row.status
-    seeded, at, rev, where = ctx.seeded, ctx.at, ctx.rev, ctx.where
-
-    def clash(a, b):
-        refuse(f"contradictory fields {a!r} and {b!r}", where)
-
-    hold, answer, note = fields.get("hold"), fields.get("answer"), fields.get("note")
-    decided = answer if answer is not None else fields.get("aside")
+def _validate_named_shape(
+    row: LedgerRow, fields: dict[str, Any], marked: list[Any], where: str
+) -> tuple[str | None, bool, str, str]:
+    status = row.status
+    hold, answer = fields.get("hold"), fields.get("answer")
     kind = answer_kind(answer, where)
     if answer is not None and "aside" in fields:
-        clash("answer", "aside")
+        refuse("contradictory fields 'answer' and 'aside'", where)
     if ("proposal" in fields) != ("was" in fields):
-        clash("proposal", "was")
+        refuse("contradictory fields 'proposal' and 'was'", where)
     if hold is not None and status not in UNSETTLED:
-        clash("hold", f"status {status}")
+        refuse(f"contradictory fields 'hold' and 'status {status}'", where)
     revised_aside = (
         "aside" in fields
         and hold is None
@@ -2856,19 +2894,20 @@ def import_named(row: LedgerRow, fields, marked, ctx: ImportContext):
         and fields["aside"].startswith(("accepted: ", "hedged: "))
     )
     if "aside" in fields and hold is None and not revised_aside:
-        clash("aside", "hold")
+        refuse("contradictory fields 'aside' and 'hold'", where)
     who, sep, waits = (hold or "").partition(" ")
     if hold is not None and (who not in ("claude", "user") or not sep):
         refuse(f"unreadable field 'hold' {hold!r}", where)
     if "proposal" in fields and (
         status in ("deferred", "blocked") or (status == "open" and kind != "decide")
     ):
-        clash("proposal", f"status {status}")
+        refuse(f"contradictory fields 'proposal' and 'status {status}'", where)
     fits = {
         "open": kind is None
         or (hold is not None and kind != "withdraw")
         or (
             kind == "decide"
+            and answer is not None
             and answer.startswith(("accepted: ", "hedged: "))
             and any(not ok for ok, _ in marked)
         ),
@@ -2880,7 +2919,15 @@ def import_named(row: LedgerRow, fields, marked, ctx: ImportContext):
         "withdrawn": kind == "withdraw",
     }
     if not fits[status]:
-        clash("answer", f"status {status}")
+        refuse(f"contradictory fields 'answer' and 'status {status}'", where)
+    return kind, revised_aside, who, waits
+
+
+def _validate_named_note(
+    status: str, fields: dict[str, Any], where: str
+) -> tuple[bool, bool, bool]:
+    answer, note = fields.get("answer"), fields.get("note")
+    decided = answer if answer is not None else fields.get("aside")
     seeded_defer = answer == "deferred" and (
         status == "blocked" or (note is not None and status in ("deferred", "open"))
     )
@@ -2899,7 +2946,72 @@ def import_named(row: LedgerRow, fields, marked, ctx: ImportContext):
         and (answer is None or status == "superseded-by-plan")
     )
     if note is not None and not (noted or seeded_defer or residual):
-        clash("answer" if answer is not None else "hold", "note")
+        refuse(
+            f"contradictory fields '{'answer' if answer is not None else 'hold'}' and 'note'",
+            where,
+        )
+    return seeded_defer, noted, residual
+
+
+def _apply_named_decision(
+    q: dict[str, Any],
+    row: LedgerRow,
+    fields: dict[str, Any],
+    ctx: ImportContext,
+    flags: tuple[str | None, bool, bool, bool],
+) -> None:
+    kind, revised_aside, seeded_defer, noted = flags
+    answer, note = fields.get("answer"), fields.get("note")
+    decided = answer if answer is not None else fields.get("aside")
+    if kind == "withdraw" and answer is not None and answer.startswith("archived: "):
+        q["archived"] = {
+            "why": answer[len("archived: ") :],
+            "at": ctx.at,
+            "seeded": True,
+        }
+    elif kind == "withdraw" and answer is not None:
+        q["supersededBy"] = answer[len("superseded by ") :]
+    elif seeded_defer:
+        q["terminal"] = {
+            "decision": "defer",
+            "alt": None,
+            "text": note or "",
+            "updatedAt": ctx.at,
+            "seeded": True,
+        }
+        ctx.seeded[row.qid] = {
+            "status": "deferred" if row.status == "open" else row.status,
+            "round": row.rnd,
+            "resolution": note or "",
+        }
+    elif decided is not None:
+        bare = ALT.match(decided)
+        if bare and bare.group(2) is None:
+            q["terminal"] = {
+                "decision": "alt",
+                "alt": bare.group(1),
+                "text": note or "",
+                "updatedAt": ctx.at,
+            }
+        else:
+            q["terminal"] = held_terminal(q, decided, (noted and note) or "", ctx.at)
+        if "aside" in fields:
+            q.update(setAsideAt=ctx.at, setAsideSeq=0, setAsideRev=ctx.rev)
+        if revised_aside:
+            q["asideRecommendation"] = {
+                "text": q["recommendation"],
+                "decidedAt": ctx.at,
+            }
+
+
+def import_named(row: LedgerRow, fields, marked, ctx: ImportContext):
+    """The question a named-field row restores (module docstring); a set-aside decision is
+    stamped set aside as of `at` and `rev`, the rev the import writes."""
+    qid, title, rnd, status = row.qid, row.title, row.rnd, row.status
+    seeded, at, where = ctx.seeded, ctx.at, ctx.where
+    hold, note = fields.get("hold"), fields.get("note")
+    kind, revised_aside, who, waits = _validate_named_shape(row, fields, marked, where)
+    seeded_defer, noted, residual = _validate_named_note(status, fields, where)
     q = seeded_question(qid, title, rnd, [c for _, c in marked])
     ticked = [i for i, (ok, _) in enumerate(marked) if ok]
     if ticked:
@@ -2918,44 +3030,141 @@ def import_named(row: LedgerRow, fields, marked, ctx: ImportContext):
             "round": rnd,
             "resolution": "" if noted else note or "",
         }
-    if kind == "withdraw" and answer.startswith("archived: "):
-        q["archived"] = {"why": answer[len("archived: ") :], "at": at, "seeded": True}
-    elif kind == "withdraw":
-        q["supersededBy"] = answer[len("superseded by ") :]
-    elif seeded_defer:
-        q["terminal"] = {
-            "decision": "defer",
-            "alt": None,
-            "text": note or "",
-            "updatedAt": at,
-            "seeded": True,
-        }
-        seeded[qid] = {
-            "status": "deferred" if status == "open" else status,
-            "round": rnd,
-            "resolution": note or "",
-        }
-    elif decided is not None:
-        bare = ALT.match(decided)
-        if bare and bare.group(2) is None:
-            q["terminal"] = {
-                "decision": "alt",
-                "alt": bare.group(1),
-                "text": note or "",
-                "updatedAt": at,
-            }
-        else:
-            q["terminal"] = held_terminal(q, decided, (noted and note) or "", at)
-        if "aside" in fields:
-            q.update(setAsideAt=at, setAsideSeq=0, setAsideRev=rev)
-        if revised_aside:
-            q["asideRecommendation"] = {"text": q["recommendation"], "decidedAt": at}
+    _apply_named_decision(
+        q, row, fields, ctx, (kind, revised_aside, seeded_defer, noted)
+    )
     by = "claude" if status in UNSETTLED else "user-terminal"
     line = f"{SEED_NOTE}: {status}" + (", held." if hold is not None else ".")
     if hold is None and status == "superseded-by-plan" and seeded[qid]["resolution"]:
         line += " " + seeded[qid]["resolution"]
     q["history"] = [{"at": at, "by": by, "kind": "seed", "text": line}]
     return q
+
+
+def _apply_plain_decision(
+    q: dict[str, Any],
+    status: str,
+    res: str,
+    answer: Any,
+    ctx: ImportContext,
+) -> None:
+    if answer:
+        q["terminal"] = held_terminal(q, *answer, ctx.at)
+        if (q["terminal"]["decision"] == "defer") != (status == "deferred"):
+            refuse(f"{status} row with answer {res!r}", ctx.where)
+    elif status in ("answered", "deferred", "blocked"):
+        decision, alt, dtext, recommendation = plain_decision(status, res)
+        if recommendation:
+            q["recommendation"] = recommendation
+        q["terminal"] = {
+            "decision": decision,
+            "alt": alt,
+            "text": dtext,
+            "updatedAt": ctx.at,
+            "seeded": True,
+        }
+    elif status == "withdrawn":
+        why = res[len("archived:") :].strip() if res.startswith("archived:") else res
+        q["archived"] = {"why": why or "withdrawn", "at": ctx.at, "seeded": True}
+
+
+def _resolve_plain_commits(
+    q: dict[str, Any], listed: re.Match[str] | None, commits: list[str] | None, at: str
+) -> None:
+    if listed:
+        body = listed.group(2)
+        commits = (
+            [unesc_field(c) for c in split_fields(body)]
+            if listed.group(1)
+            else body.split("; ")
+        )
+    if commits:
+        q["commits"] = commits
+        q["commitsConfirmed"] = seed_confirms(range(len(commits)), at)
+
+
+def _import_plain_row(row: LedgerRow, res: str, ctx: ImportContext) -> dict[str, Any]:
+    qid, title, rnd, status = row.qid, row.title, row.rnd, row.status
+    held = HELD.match(res) if status == "open" else None
+    commits = held.group(4).split("; ") if held and held.group(4) else None
+    if held:
+        if held.group(3):
+            status, res = "answered", held.group(3)
+        else:
+            res = f"confirmed: {held.group(4)}" if held.group(4) else ""
+    elif status not in UNSETTLED or (
+        status == "superseded-by-plan"
+        and not (PROPOSAL_MARK.match(res) or PROPOSES.match(res))
+    ):
+        res, commits = split_tail(res)
+    answer = parse_answer(status, res, ctx.where)
+    listed = CONFIRMED.match(res) if status == "open" and not held else None
+    proposal = (
+        parse_proposal(res, ctx.where) if status == "superseded-by-plan" else None
+    )
+    if not (listed and listed.group(1)) and not answer:
+        ctx.seeded[qid] = {"status": status, "round": rnd, "resolution": res}
+    if proposal:
+        new, old, commits = proposal
+        ctx.seeded[qid].update(
+            resolution=f"plan proposes: {new}; was: {old}", proposal=[new, old]
+        )
+    pair = seed_proposal(ctx.seeded.get(qid))
+    q = seeded_question(qid, title, rnd, [])
+    if answer or status in ("answered", "deferred", "blocked", "withdrawn"):
+        _apply_plain_decision(q, status, res, answer, ctx)
+    elif status == "superseded-by-plan" and pair:
+        q["recommendation"] = pair[0]
+        q["alternatives"] = [{"key": "was", "text": pair[1]}]
+    _resolve_plain_commits(q, listed, commits, ctx.at)
+    if held:
+        q.update(waiting=True, waitsOn=held.group(2), waitingSince=ctx.at)
+        if held.group(1) == "awaiting user":
+            q["waitingBy"] = "user"
+    by = "claude" if status in UNSETTLED else "user-terminal"
+    note = f"{SEED_NOTE}: {status}."
+    if status == "superseded-by-plan" and res:
+        note += f" {res}"
+    q["history"] = [{"at": ctx.at, "by": by, "kind": "seed", "text": note}]
+    return q
+
+
+def _import_register_row(
+    row: LedgerRow,
+    res: str,
+    ctx: ImportContext,
+) -> dict[str, Any]:
+    if row.status not in (*UNSETTLED, *SETTLED):
+        refuse(f"unknown status {row.status!r} for {row.qid}", ctx.where)
+    named = parse_named(res, ctx.where)
+    if named:
+        return import_named(row, named[0], named[1], ctx)
+    hold = parse_hold(res, ctx.where) if row.status in UNSETTLED else None
+    if hold:
+        return import_hold(row, hold, ctx)
+    return _import_plain_row(row, res, ctx)
+
+
+def _finalize_seeded_meta(
+    doc: dict[str, Any],
+    ledger: str,
+    at: str,
+    seeded: dict[str, Any],
+    extras: tuple[dict[str, str], dict[str, str], dict[str, int], dict[str, int]],
+) -> None:
+    cells, tags, numbers, added_in = extras
+    for q in doc["questions"]:
+        if q["id"] in added_in:
+            q["addedInRound"] = added_in[q["id"]]
+    meta = doc.setdefault("meta", {})
+    meta.setdefault("title", f"Seeded from {Path(ledger).name}")
+    meta["seededFrom"] = {"ledger": ledger, "at": at, "rows": seeded}
+    if cells:
+        meta["seededFrom"]["roundCells"] = cells
+    if tags:
+        meta["seededFrom"]["tags"] = tags
+    if numbers:
+        meta["seededFrom"]["numbers"] = numbers
 
 
 def import_ledger(doc, text, ledger, at):
@@ -2988,108 +3197,9 @@ def import_ledger(doc, text, ledger, at):
             added_in[qid] = int(added.group(1))
         if status not in (*UNSETTLED, *SETTLED):
             refuse(f"unknown status {status!r} for Q{n}", ledger)
-        named = parse_named(res, ledger)
-        if named:
-            rev = doc.get("rev", 0) + 1
-            q = import_named(
-                LedgerRow(qid, title, rnd, status),
-                named[0],
-                named[1],
-                ImportContext(seeded, at, rev, ledger),
-            )
-            doc["questions"].append(q)
-            continue
-        hold = parse_hold(res, ledger) if status in UNSETTLED else None
-        if hold:
-            rev = doc.get("rev", 0) + 1
-            doc["questions"].append(
-                import_hold(
-                    LedgerRow(qid, title, rnd, status),
-                    hold,
-                    ImportContext(seeded, at, rev, ledger),
-                )
-            )
-            continue
-        held = HELD.match(res) if status == "open" else None
-        commits = held.group(4).split("; ") if held and held.group(4) else None
-        if held:
-            if held.group(3):
-                status, res = "answered", held.group(3)
-            else:
-                res = f"confirmed: {held.group(4)}" if held.group(4) else ""
-        elif status not in UNSETTLED:
-            res, commits = split_tail(res)
-        elif status == "superseded-by-plan" and not (
-            PROPOSAL_MARK.match(res) or PROPOSES.match(res)
-        ):
-            res, commits = split_tail(res)
-        answer = parse_answer(status, res, ledger)
-        listed = CONFIRMED.match(res) if status == "open" and not held else None
-        proposal = (
-            parse_proposal(res, ledger) if status == "superseded-by-plan" else None
+        ctx = ImportContext(seeded, at, doc.get("rev", 0) + 1, ledger)
+        doc["questions"].append(
+            _import_register_row(LedgerRow(qid, title, rnd, status), res, ctx)
         )
-        if not (listed and listed.group(1)) and not answer:
-            seeded[qid] = {"status": status, "round": rnd, "resolution": res}
-        if proposal:
-            new, old, commits = proposal
-            seeded[qid].update(
-                resolution=f"plan proposes: {new}; was: {old}", proposal=[new, old]
-            )
-        pair = seed_proposal(seeded.get(qid))
-        q = seeded_question(qid, title, rnd, [])
-        if answer:
-            q["terminal"] = held_terminal(q, *answer, at)
-            if (q["terminal"]["decision"] == "defer") != (status == "deferred"):
-                refuse(f"{status} row with answer {res!r}", ledger)
-        elif status in ("answered", "deferred", "blocked"):
-            decision, alt, dtext, recommendation = plain_decision(status, res)
-            if recommendation:
-                q["recommendation"] = recommendation
-            q["terminal"] = {
-                "decision": decision,
-                "alt": alt,
-                "text": dtext,
-                "updatedAt": at,
-                "seeded": True,
-            }
-        elif status == "withdrawn":
-            why = (
-                res[len("archived:") :].strip() if res.startswith("archived:") else res
-            )
-            q["archived"] = {"why": why or "withdrawn", "at": at, "seeded": True}
-        elif status == "superseded-by-plan" and pair:
-            q["recommendation"] = pair[0]
-            q["alternatives"] = [{"key": "was", "text": pair[1]}]
-        if listed:
-            body = listed.group(2)
-            commits = (
-                [unesc_field(c) for c in split_fields(body)]
-                if listed.group(1)
-                else body.split("; ")
-            )
-        if commits:
-            q["commits"] = commits
-            q["commitsConfirmed"] = seed_confirms(range(len(commits)), at)
-        if held:
-            q.update(waiting=True, waitsOn=held.group(2), waitingSince=at)
-            if held.group(1) == "awaiting user":
-                q["waitingBy"] = "user"
-        by = "claude" if status in UNSETTLED else "user-terminal"
-        note = f"{SEED_NOTE}: {status}."
-        if status == "superseded-by-plan" and res:
-            note += f" {res}"
-        q["history"] = [{"at": at, "by": by, "kind": "seed", "text": note}]
-        doc["questions"].append(q)
-    for q in doc["questions"]:
-        if q["id"] in added_in:
-            q["addedInRound"] = added_in[q["id"]]
-    meta = doc.setdefault("meta", {})
-    meta.setdefault("title", f"Seeded from {Path(ledger).name}")
-    meta["seededFrom"] = {"ledger": ledger, "at": at, "rows": seeded}
-    if cells:
-        meta["seededFrom"]["roundCells"] = cells
-    if tags:
-        meta["seededFrom"]["tags"] = tags
-    if numbers:
-        meta["seededFrom"]["numbers"] = numbers
+    _finalize_seeded_meta(doc, ledger, at, seeded, (cells, tags, numbers, added_in))
     return doc

@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import transcript_reader  # noqa: E402
+import transcript_reader
 
 LEG = Path(__file__).resolve().parent / "lane-legs" / "leg.json"
 
@@ -123,7 +123,7 @@ def test_a_top_level_value_that_is_not_an_array_is_a_bad_line(tmp_path):
     assert stats["bad_lines"] == 1
 
 
-def test_stream_only_message_types_are_known(tmp_path):
+def test_stream_only_message_types_are_known():
     for kind in (
         "rate_limit_event",
         "stream_event",

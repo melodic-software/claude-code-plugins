@@ -28,7 +28,7 @@ import sys
 import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, ClassVar
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -36,24 +36,30 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_dependabot as dependabot
 import babysit_gh as gh
+import babysit_gh_transport as gh_transport
 import babysit_merge as merge
-import test_babysit_review_evidence as evidence_tests
-import babysit_merge_prefilter as prefilter
 import babysit_merge_policy as policy
+import babysit_merge_policy_carry as policy_carry
+import babysit_merge_policy_config_read as policy_config_read
+import babysit_merge_policy_controls as policy_controls
+import babysit_merge_policy_cost as policy_cost
+import babysit_merge_policy_demotion as policy_demotion
+import babysit_merge_policy_dependabot as policy_dependabot
+import babysit_merge_policy_eligibility as policy_eligibility
+import babysit_merge_policy_files as policy_files
+import babysit_merge_policy_gh as policy_gh
+import babysit_merge_policy_history as policy_history
+import babysit_merge_policy_lane as policy_lane
+import babysit_merge_policy_queue as policy_queue
+import babysit_merge_policy_shared as policy_shared
+import babysit_merge_policy_standards as policy_standards
+import babysit_merge_prefilter as prefilter
 import babysit_postmerge as postmerge
 import babysit_run_cache as run_cache
 import babysit_util as util
 import test_babysit_merge as fixtures
-from test_babysit_merge import (
-    DEPENDABOT_COMMIT,
-    EDITED_MERGE,
-    FIX_COMMIT,
-    STRAY_MERGE,
-    STRAY_MERGE_COMPARES,
-)
 import test_babysit_merge_async as async_fixtures
-from diff_risk import ChangedFile, LaneEvidence
-from repo_config_fake import RepoConfigFake
+import test_babysit_review_evidence as evidence_tests
 from babysit_merge_constants import (
     HOLD_LABELS_SECTION,
     HOLD_ROLES_SECTION,
@@ -67,21 +73,15 @@ from babysit_merge_primitives import (
     human_gated_label,
 )
 from babysit_postmerge_models import PostMergeReadError
-import babysit_merge_policy_carry as policy_carry  # noqa: E402
-import babysit_merge_policy_config_read as policy_config_read  # noqa: E402
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
-import babysit_merge_policy_history as policy_history  # noqa: E402
-import babysit_merge_policy_controls as policy_controls  # noqa: E402
-import babysit_merge_policy_demotion as policy_demotion  # noqa: E402
-import babysit_merge_policy_eligibility as policy_eligibility  # noqa: E402
-import babysit_merge_policy_files as policy_files  # noqa: E402
-import babysit_merge_policy_lane as policy_lane  # noqa: E402
-import babysit_merge_policy_queue as policy_queue  # noqa: E402
-import babysit_merge_policy_shared as policy_shared  # noqa: E402
-import babysit_merge_policy_standards as policy_standards  # noqa: E402
-import babysit_merge_policy_cost as policy_cost  # noqa: E402
-import babysit_merge_policy_dependabot as policy_dependabot  # noqa: E402
-import babysit_gh_transport as gh_transport  # noqa: E402
+from diff_risk import ChangedFile, LaneEvidence
+from repo_config_fake import RepoConfigFake
+from test_babysit_merge import (
+    DEPENDABOT_COMMIT,
+    EDITED_MERGE,
+    FIX_COMMIT,
+    STRAY_MERGE,
+    STRAY_MERGE_COMPARES,
+)
 
 HEAD = fixtures.HEAD
 BASE = "c" * 40
@@ -298,6 +298,7 @@ class HoldRoleLabels(unittest.TestCase):
         role: str = "human-gated",
         default: str = "",
     ) -> str:
+        _ = (owner, name, strict, default)
         return {"human-gated": "awaiting", "owner-decision": "decide"}[role]
 
     def test_both_roles_hold_by_both_names_and_are_shared(self) -> None:
@@ -321,6 +322,7 @@ class HoldRoleLabels(unittest.TestCase):
             role: str = "human-gated",
             default: str = "",
         ) -> str:
+            _ = (owner, name, strict, role)
             return default
 
         with mock.patch.object(postmerge, "_role_label", side_effect=unmapped):
@@ -338,6 +340,7 @@ class HoldRoleLabels(unittest.TestCase):
             role: str = "human-gated",
             default: str = "",
         ) -> str:
+            _ = (owner, name, strict, default)
             if role == "owner-decision":
                 raise PostMergeReadError("tracker: HTTP 502")
             return "awaiting"
@@ -816,8 +819,8 @@ class Unattended(unittest.TestCase):
         self.holds: dict[int, str] = {}
         self.hold_reads: list[int] = []
         self.dequeue_error: Exception | None = None
-        self.permission_reader: Any = lambda repo: lambda login: "write"
-        self.hold_hook: Any = lambda kwargs: None
+        self.permission_reader: Any = lambda _repo: lambda _login: "write"
+        self.hold_hook: Any = lambda _kwargs: None
         self.prior: dict[str, Any] | None = None
         self.log: list[str] = []
         self.pin_lines: list[str] = []
@@ -850,6 +853,7 @@ class Unattended(unittest.TestCase):
         self.real_enabled_since = False
 
     def _dependabot_eligibility(self, *args: Any, **kwargs: Any) -> Any:
+        _ = args
         self.dependabot_kwargs.append(kwargs)
         if not self.dependabot_reads:
             raise AssertionError("the Dependabot class was read for this pull request")
@@ -869,6 +873,7 @@ class Unattended(unittest.TestCase):
         self.tips["main"] = sha
 
     def _base_tip(self, owner: str, name: str, base: str) -> str:
+        _ = (owner, name)
         if base not in self.tips:
             raise policy.PolicyReadError(f"the base branch {base} did not resolve")
         return self.tips[base]
@@ -899,11 +904,13 @@ class Unattended(unittest.TestCase):
         return self._real_paginated(endpoint, label, **kwargs)
 
     def _default_branch(self, repo: str, *, shared: bool = False) -> str:
+        _ = (repo, shared)
         if self.default_branch is None:
             raise policy.PolicyReadError("the default branch could not be read")
         return self.default_branch
 
     def _read_config_at(self, repo: str, sha: str, *args: Any) -> Any:
+        _ = (repo, args)
         if sha != self.main_head or sha == BASE or not self.head_configs:
             return self.config
         read = self.head_configs.pop(0)
@@ -919,6 +926,7 @@ class Unattended(unittest.TestCase):
         return self._outer_get(endpoint)
 
     def _dispatch(self, repo: str, ref: str) -> None:
+        _ = (repo, ref)
         self.log.append("dispatch")
         if self.dispatch_error is not None:
             raise self.dispatch_error
@@ -951,6 +959,7 @@ class Unattended(unittest.TestCase):
         self.read_cap = mock.Mock(return_value=self.cap)
 
         def gh_json(args: list[str], env: Any = None) -> Any:
+            _ = env
             if args[:2] == ["pr", "view"]:
                 return self.pr_view
             if args[:2] == ["api", "graphql"]:
@@ -1013,7 +1022,7 @@ class Unattended(unittest.TestCase):
             mock.patch.object(
                 policy_controls,
                 "read_kill_switch",
-                side_effect=lambda repo: kills.pop(0),
+                side_effect=lambda _repo: kills.pop(0),
             ),
             mock.patch.object(
                 policy_gh, "permission_reader", side_effect=self.permission_reader
@@ -1054,7 +1063,7 @@ class Unattended(unittest.TestCase):
             mock.patch.object(
                 policy_cost,
                 "_base_refusal",
-                side_effect=lambda *a, **k: self.base_reads.append(a) or self.base_now,
+                side_effect=lambda *a, **_k: self.base_reads.append(a) or self.base_now,
             ),
             *(
                 []
@@ -1063,7 +1072,7 @@ class Unattended(unittest.TestCase):
                     mock.patch.object(
                         policy,
                         "recheck_lane_issue",
-                        side_effect=lambda *a, **k: (
+                        side_effect=lambda *_a, **k: (
                             self.lane_recheck_kwargs.append(k) or self.lane_recheck
                         ),
                     )
@@ -1084,7 +1093,7 @@ class Unattended(unittest.TestCase):
             mock.patch.object(
                 policy,
                 "entry_hold",
-                side_effect=lambda r, n, i, **kw: (
+                side_effect=lambda _r, n, _i, **kw: (
                     self.hold_reads.append(n) or self.hold_hook(kw) or self.holds.get(n)
                 ),
             ),
@@ -1092,14 +1101,14 @@ class Unattended(unittest.TestCase):
             mock.patch.object(
                 policy_standards,
                 "trusted_actors",
-                side_effect=lambda repo, ref, exclude=(): (
+                side_effect=lambda _repo, ref, **_kw: (
                     self.trusted_refs.append(ref) or ((), self.trusted_humans)
                 ),
             ),
             mock.patch.object(
                 policy,
                 "trusted_actors",
-                side_effect=lambda repo, ref, exclude=(): (
+                side_effect=lambda _repo, ref, **_kw: (
                     self.trusted_refs.append(ref) or ((), self.trusted_humans)
                 ),
             ),
@@ -1112,7 +1121,7 @@ class Unattended(unittest.TestCase):
             mock.patch.object(
                 policy,
                 "recheck_opt_in",
-                side_effect=lambda *a, **k: self.opt_in_recheck,
+                side_effect=lambda *_a, **_k: self.opt_in_recheck,
             ),
             mock.patch.object(
                 merge, "_checkout", return_value=pathlib.Path("/checkout")
@@ -1133,7 +1142,7 @@ class Unattended(unittest.TestCase):
             mock.patch.object(
                 merge,
                 "repository_default_branch",
-                side_effect=lambda repo: self.repo_default,
+                side_effect=lambda _repo: self.repo_default,
             ),
             mock.patch.object(policy, "base_tip", side_effect=self._base_tip),
             mock.patch.object(policy_carry, "base_tip", side_effect=self._base_tip),
@@ -1175,10 +1184,12 @@ class Unattended(unittest.TestCase):
         return subprocess.CompletedProcess(args, 0, "{}", "")
 
     def _async_merge(self, repo: str, number: int, **kwargs: Any) -> dict[str, Any]:
+        _ = (repo, number)
         self.log.append(f"enqueue:{kwargs['sha']}:{kwargs['merge_action']}")
         return dict(ENQUEUED)
 
     def _dequeue(self, repo: str, branch: str, identity: str, **kwargs: Any) -> int:
+        _ = (repo, branch, identity)
         numbers = kwargs.get("numbers")
         self.log.append(f"dequeue:{sorted(numbers) if numbers is not None else 'all'}")
         if self.dequeue_error is not None:
@@ -1448,7 +1459,7 @@ class LaneMode(Unattended):
 
     def test_the_lane_neither_pins_nor_enqueues_a_native_stack_layer(self) -> None:
         self.pr_stack = {"number": 401, "base": {"ref": "main"}}
-        code, out = self.lane()
+        code, _out = self.lane()
         self.assert_no_merge(code)
         self.capture.assert_not_called()
         self.assertEqual(self.log, [])
@@ -1735,8 +1746,13 @@ class LaneMode(Unattended):
     def test_a_lane_kill_switch_outside_the_lane_is_a_usage_error(self) -> None:
         for flags in (
             ["--unattended", "--lane-kill-switch", "proceed"],
-            ["--unattended", "--authority", "local-babysit"]
-            + ["--lane-kill-switch", "proceed"],
+            [
+                "--unattended",
+                "--authority",
+                "local-babysit",
+                "--lane-kill-switch",
+                "proceed",
+            ],
             ["--lane-kill-switch", "proceed"],
             ["--unattended", "--lane-rung-cap", ""],
             ["--unattended", "--authority", "local-babysit", "--lane-rung-cap", "C2"],
@@ -1765,7 +1781,7 @@ class LaneMode(Unattended):
     def test_a_read_past_the_candidate_deadline_stops_before_any_write(self) -> None:
         read_on: list[float] = []
 
-        def slow_read(*args: Any) -> Any:
+        def slow_read(*_args: Any) -> Any:
             self._command_at(241.0)
             read_on.append(self.now)
             return self.lanes, self.comments
@@ -1781,7 +1797,7 @@ class LaneMode(Unattended):
         self.dequeue.assert_not_called()
 
     def test_the_same_slow_read_without_a_deadline_still_enqueues(self) -> None:
-        def slow_read(*args: Any) -> Any:
+        def slow_read(*_args: Any) -> Any:
             self._command_at(10_000.0)
             return self.lanes, self.comments
 
@@ -1792,6 +1808,7 @@ class LaneMode(Unattended):
 
     def test_a_deadline_passing_during_the_enqueue_never_stops_it(self) -> None:
         def slow_enqueue(repo: str, number: int, **kwargs: Any) -> dict[str, Any]:
+            _ = (repo, number)
             self._command_at(10_000.0)
             self.log.append(f"enqueue:{kwargs['sha']}:{kwargs['merge_action']}")
             return dict(ENQUEUED)
@@ -2053,9 +2070,9 @@ class DependabotLane(Unattended):
 
                 def evidence(
                     reader: Any,
-                    *args: Any,
+                    *_args: Any,
                     _seen: list[str] = seen,
-                    **kwargs: Any,
+                    **_kwargs: Any,
                 ) -> Any:
                     _seen.append(reader.earlier_fail_supersede)
                     return passing
@@ -2715,7 +2732,7 @@ class EachRefusalMakesNoMergeCall(Unattended):
 
     def test_unreadable_ejections_refuse_the_enqueue(self) -> None:
         self.queue = fixtures._queue_read(required=True, failed_ejections=None)
-        code, out = self.run_main()
+        code, _out = self.run_main()
         self.assert_no_merge(code)
         self.assertEqual(self.log, [])
 
@@ -2807,6 +2824,7 @@ class BaseConfigParseError(Unattended):
         self.main_read: Any = dataclasses.replace(self.config, base_sha=self.main_head)
 
     def _read_config_at(self, repo: str, sha: str, *args: Any) -> Any:
+        _ = (repo, args)
         read = self.base_read if sha == BASE else self.main_read
         if isinstance(read, Exception):
             raise read
@@ -2978,6 +2996,7 @@ class CheckInputsChangedOnTheBase(Unattended):
 
     def test_the_standards_sync_label_comes_from_the_tracker_config(self) -> None:
         def read(owner: str, name: str, **kwargs: Any) -> str:
+            _ = (owner, name)
             if kwargs.get("role") == "standards-sync":
                 return "sync-managed"
             return "needs-human"
@@ -2993,6 +3012,7 @@ class CheckInputsChangedOnTheBase(Unattended):
 
     def test_an_unreadable_standards_sync_label_holds(self) -> None:
         def read(owner: str, name: str, **kwargs: Any) -> str:
+            _ = (owner, name)
             if kwargs.get("role") == "standards-sync":
                 raise postmerge.PostMergeReadError("tracker: HTTP 502")
             return "needs-human"
@@ -3156,7 +3176,7 @@ class CheckInputsChangedOnTheBase(Unattended):
                     self.log = []
                     self.dependabot_head(DEPENDABOT_COMMIT, STRAY_MERGE)
                     self.comments = [{"id": 7, "body": body, **poster}]
-                    code, out = self.run_main()
+                    code, _out = self.run_main()
                     self.assert_no_merge(code)
                     self.assertEqual(self.log, [])
 
@@ -3383,7 +3403,7 @@ class OneUnattendedMergeInFlight(Unattended):
                 head = dataclasses.replace(self.config, max_in_flight=head_cap)
                 self.head_configs = [head, head, head]
                 self.entries = [*earlier, entry(PR, "2026-10-12T10:00:00Z", "PR_self")]
-                code, out = self.run_main()
+                _code, out = self.run_main()
                 self.assertEqual(out["unattended"]["inFlight"]["cap"], head_cap)
                 self.assertIs(out["enqueued"], kept)
                 self.assertEqual(
@@ -3688,7 +3708,9 @@ class FloorReadsCapabilityText(Unattended):
         policy._TEXT_AT.clear()
         self.addCleanup(policy._TEXT_AT.clear)
         with mock.patch.object(
-            policy_config_read, "_file_at", side_effect=lambda o, n, p, sha: texts[sha]
+            policy_config_read,
+            "_file_at",
+            side_effect=lambda _o, _n, _p, sha: texts[sha],
         ):
             code, out = self.run_main(merge_flag=False)
         self.assertEqual(code, 0, out["blockers"])
@@ -3723,7 +3745,7 @@ class CostHold(Unattended):
     def test_a_cited_owner_decision_clears_it(self) -> None:
         self.files = ((LOW_FILE, self.PULUMI), True)
         link = "https://github.com/owner/repo/issues/40#issuecomment-7"
-        read, out = self.run_with_decision(link)
+        _read, out = self.run_with_decision(link)
         self.assertEqual(out["risk"]["score"], "LOW")
         self.assertEqual(out["costDecision"], link)
 
@@ -3756,7 +3778,7 @@ class CostHold(Unattended):
                     "_file_at",
                     side_effect=lambda *_, sides=sides: next(sides, None),
                 ):
-                    read, out = self.run_with_decision(None)
+                    _read, out = self.run_with_decision(None)
                 codes = [r["code"] for r in out["risk"]["reasons"]]
                 self.assertEqual("cost-review-required" in codes, held)
 
@@ -3779,9 +3801,9 @@ class CostHold(Unattended):
         with mock.patch.object(
             policy_config_read,
             "_file_at",
-            side_effect=lambda o, n, p, sha: head if sha == HEAD else "jobs:\n",
+            side_effect=lambda _o, _n, _p, sha: head if sha == HEAD else "jobs:\n",
         ):
-            read, out = self.run_with_decision(None)
+            _read, out = self.run_with_decision(None)
         codes = [r["code"] for r in out["risk"]["reasons"]]
         self.assertIn("cost-review-required", codes)
 
@@ -3928,7 +3950,7 @@ class ReasonsComment(Unattended):
                 runs=[running],
                 comments=[],
                 threads=[],
-                is_human=lambda actor: False,
+                is_human=lambda _actor: False,
                 changed_paths=(),
                 floor=merge.diff_risk.floor_for(),
             )
@@ -4187,7 +4209,7 @@ class ReasonsComment(Unattended):
 
     def test_a_trusted_person_with_triage_access_is_no_lift(self) -> None:
         self.escalated_earlier()
-        self.permission_reader = lambda repo: (
+        self.permission_reader = lambda _repo: (
             lambda who: "triage" if who == "owner-person" else "write"
         )
         self.timeline = [
@@ -4239,7 +4261,7 @@ class ReasonsComment(Unattended):
         ):
             with self.subTest(login):
                 self.escalated_earlier()
-                self.permission_reader = lambda repo: (
+                self.permission_reader = lambda _repo: (
                     lambda who: "read" if who == "reader-person" else "write"
                 )
                 self.timeline = [self.unlabeled(login, kind, later)]
@@ -4590,6 +4612,7 @@ class WholeReviewRequest(Unattended):
         self.lane_toggles: int | None = 0
 
     def _toggle(self, node_id: str, **kwargs: Any) -> dict[str, Any]:
+        _ = kwargs
         self.log.append("toggle")
         self.toggles.append(node_id)
         return {"toggled": True}
@@ -5032,6 +5055,7 @@ class HeadPushers(unittest.TestCase):
         }
 
         def paginated(endpoint: str, label: str, **_: Any) -> list[dict[str, Any]]:
+            _ = label
             return commits if endpoint.endswith("/commits?per_page=100") else []
 
         with (
@@ -5045,7 +5069,7 @@ class HeadPushers(unittest.TestCase):
                 pr,
                 IDENTITY,
                 frozenset(),
-                lambda login: "write",
+                lambda _login: "write",
                 (),
                 merge.diff_risk.floor_for(),
             )
@@ -5140,7 +5164,7 @@ class LaneEvidenceReadToken(unittest.TestCase):
                 pr,
                 IDENTITY,
                 frozenset(),
-                lambda login: "write",
+                lambda _login: "write",
                 (),
                 merge.diff_risk.floor_for(),
             )
@@ -5287,7 +5311,7 @@ class LaneEvidenceReadTokenOutage(unittest.TestCase):
         ) -> subprocess.CompletedProcess[str]:
             token = (env_overrides or {}).get("GH_TOKEN", "lane-tok")
             calls.append((args[1], token))
-            if token == "read-tok" and self.refusal:
+            if token == "read-tok" and self.refusal:  # noqa: S105 -- dummy test token name
                 if check:
                     raise RuntimeError(f"gh {' '.join(args)} failed: {self.refusal}")
                 return subprocess.CompletedProcess(args, 1, "", self.refusal)
@@ -5321,7 +5345,7 @@ class LaneEvidenceReadTokenOutage(unittest.TestCase):
                     pr,
                     IDENTITY,
                     frozenset(),
-                    lambda login: "write",
+                    lambda _login: "write",
                     (),
                     merge.diff_risk.floor_for(),
                 )
@@ -5347,7 +5371,7 @@ class LaneEvidenceReadTokenOutage(unittest.TestCase):
         self.assertEqual([lane.bound for lane in lanes], [True, True])
         self.assertEqual([lane.open_findings for lane in lanes], [0, 0])
         self.assertEqual(len(comments), 2)
-        lane = [e for e, token in calls if token == "lane-tok"]
+        lane = [e for e, token in calls if token == "lane-tok"]  # noqa: S105 -- dummy test token name
         self.assertEqual(lane, [f"repos/owner/repo/pulls/{PR}/commits?per_page=100"])
         self.assertNotIn("rate_limit", [e for e, _ in calls])
 
@@ -5402,7 +5426,7 @@ class CandidateReadsOnce(unittest.TestCase):
                 pr,
                 IDENTITY,
                 frozenset(),
-                lambda login: "write",
+                lambda _login: "write",
                 (),
                 merge.diff_risk.floor_for(),
             )
@@ -5571,14 +5595,24 @@ class UnattendedCheckOnly(MainHarness):
         with mock.patch.object(
             merge.postmerge, "read_shared", return_value=shared
         ) as read:
-            self._main(*lane, "--postmerge-result", "/tmp/post-merge.json")
-        read.assert_called_once_with("/tmp/post-merge.json")
+            self._main(
+                *lane,
+                "--postmerge-result",
+                "/tmp/post-merge.json",  # noqa: S108 -- synthetic path passed to mocked reader
+            )
+        read.assert_called_once_with(
+            "/tmp/post-merge.json"  # noqa: S108 -- synthetic path passed to mocked reader
+        )
         self.assertIs(self.assess.call_args.kwargs["shared"], shared)
 
     def test_an_unreadable_postmerge_result_is_read_fresh_and_reported(self) -> None:
         lane = ("--unattended", "--authority", "pr-merge")
         with mock.patch.object(merge.postmerge, "read_shared", return_value=None):
-            self._main(*lane, "--postmerge-result", "/tmp/post-merge.json")
+            self._main(
+                *lane,
+                "--postmerge-result",
+                "/tmp/post-merge.json",  # noqa: S108 -- synthetic path passed to mocked reader
+            )
         self.assertIsNone(self.assess.call_args.kwargs["shared"])
         unattended = self.evaluate.call_args.kwargs["unattended"]
         self.assertEqual(unattended.details["postMergeShared"], "unused:unreadable")
@@ -5589,12 +5623,19 @@ class UnattendedCheckOnly(MainHarness):
             mock.patch.object(merge.postmerge, "read_shared", return_value=None),
             mock.patch.object(merge.postmerge, "write_shared") as write,
         ):
-            code, _ = self._main(*lane, "--postmerge-result", "/tmp/post-merge.json")
+            code, _ = self._main(
+                *lane,
+                "--postmerge-result",
+                "/tmp/post-merge.json",  # noqa: S108 -- synthetic path passed to mocked writer
+            )
             share = self.assess.call_args.kwargs["share"]
             share(mock.sentinel.answer)
         self.assertEqual(code, 0)
         self.assertIsNotNone(share)
-        write.assert_called_once_with("/tmp/post-merge.json", mock.sentinel.answer)
+        write.assert_called_once_with(
+            "/tmp/post-merge.json",  # noqa: S108 -- synthetic path passed to mocked writer
+            mock.sentinel.answer,
+        )
 
     def test_without_a_postmerge_result_the_policy_reads_its_own(self) -> None:
         self._main("--unattended", "--authority", "pr-merge")
@@ -5604,7 +5645,11 @@ class UnattendedCheckOnly(MainHarness):
         self.assertNotIn("postMergeShared", unattended.details or {})
 
     def test_a_postmerge_result_outside_the_lane_is_refused(self) -> None:
-        code, out = self._main("--unattended", "--postmerge-result", "/tmp/x.json")
+        code, out = self._main(
+            "--unattended",
+            "--postmerge-result",
+            "/tmp/x.json",  # noqa: S108 -- synthetic CLI flag fixture
+        )
         self.assertEqual(code, 2)
         self.assertIn("--postmerge-result", out["error"])
         self.assess.assert_not_called()
@@ -5821,11 +5866,11 @@ class AnUnreadableVerdictKeepsAQueuedEntry(unittest.TestCase):
             mock.patch.object(
                 postmerge,
                 "dequeue_identity_entries",
-                side_effect=lambda *a, numbers, **k: dequeued.append(numbers) or 0,
+                side_effect=lambda *_a, numbers, **_k: dequeued.append(numbers) or 0,
             ),
             mock.patch.object(policy, "entry_hold", return_value=None),
             mock.patch.object(
-                run_cache, "put", side_effect=lambda ns, key, at: kept.append(key)
+                run_cache, "put", side_effect=lambda _ns, key, _at: kept.append(key)
             ),
         ):
             out = merge.unattended_writes(
@@ -5918,8 +5963,12 @@ class DependabotMajorEscalation(unittest.TestCase):
         self.assertIn("`(disagree)`", body)
         self.assertEqual(
             label[-4:],
-            ["POST", f"repos/{self.REPO}/issues/{self.PR}/labels"]
-            + ["-f", "labels[]=needs-owner-decision"],
+            [
+                "POST",
+                f"repos/{self.REPO}/issues/{self.PR}/labels",
+                "-f",
+                "labels[]=needs-owner-decision",
+            ],
         )
         self.assertNotIn("do-not-merge", " ".join(" ".join(c) for c in self.calls))
         self.assertEqual(
@@ -5972,7 +6021,7 @@ class DependabotMajorEscalation(unittest.TestCase):
             out["majorEscalation"], {"label": "lifted", "comment": "unchanged"}
         )
 
-    REMOVED = {
+    REMOVED: ClassVar[dict[str, Any]] = {
         "event": "unlabeled",
         "actor": {"login": "owner-person", "type": "User", "id": PERSON_ID},
         "label": {"name": "needs-owner-decision"},

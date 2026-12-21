@@ -61,8 +61,12 @@ in a stage and prints its summary in [`docs/skill-cheat-sheet.md`](../../docs/sk
 
 ## Reference
 
-- [`reference/techniques.md`](reference/techniques.md): the technique catalog, by loop phase. Each
-  skill step points at the section it uses.
+- [`reference/techniques.md`](reference/techniques.md): the technique catalog for phases A through E
+  (target selection, goals, lab rigs, proxy proof, and diagnosis). Each skill step points at the
+  section it uses.
+- [`reference/techniques-optimize-and-ship.md`](reference/techniques-optimize-and-ship.md): the
+  technique catalog for phases F through J (optimization patterns, protecting wins, shipping and
+  field reads, steering, and write-ups).
 - [`reference/glossary.md`](reference/glossary.md): the terms the skills and the catalog use.
 - [`reference/harness-integrity.md`](reference/harness-integrity.md): the rules a harness must
   satisfy before any number it produces is reported.

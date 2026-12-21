@@ -81,9 +81,25 @@ def clean_tree(value):
     return clean(value)
 
 
+_INSERT_SQL = {
+    "meta": "INSERT INTO meta VALUES (?, ?)",
+    "events": "INSERT INTO events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "frames": "INSERT INTO frames VALUES (?, ?, ?, ?, ?, ?, ?)",
+    "samples": "INSERT INTO samples VALUES (?, ?, ?, ?, ?)",
+    "nodes": "INSERT INTO nodes VALUES (?, ?, ?, ?, ?, ?)",
+    "edges": "INSERT INTO edges VALUES (?, ?, ?, ?, ?)",
+}
+_COUNT_SQL = {
+    "events": "SELECT COUNT(*) FROM events",
+    "frames": "SELECT COUNT(*) FROM frames",
+    "samples": "SELECT COUNT(*) FROM samples",
+    "nodes": "SELECT COUNT(*) FROM nodes",
+    "edges": "SELECT COUNT(*) FROM edges",
+}
+
+
 def insert(con, table, *values):
-    marks = ", ".join("?" * len(values))
-    con.execute(f"INSERT INTO {table} VALUES ({marks})", [clean(v) for v in values])
+    con.execute(_INSERT_SQL[table], [clean(v) for v in values])
 
 
 def one_based(value):
@@ -300,14 +316,14 @@ def convert(src, out, fmt):
             LOADERS[found](con, data)
             con.commit()
             counts = {
-                table: con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-                for table in ("events", "frames", "samples", "nodes", "edges")
+                table: con.execute(sql).fetchone()[0]
+                for table, sql in _COUNT_SQL.items()
             }
         finally:
             con.close()
         if out.exists():
             raise InputError(f"{out.name} appeared during the run; not overwriting it")
-        os.replace(partial, out)
+        os.replace(partial, out)  # noqa: PTH105  # test_trace_to_sqlite patches module.os.replace
     except OverflowError as exc:
         raise InputError(f"{src.name} holds a number SQLite cannot store") from exc
     except RecursionError as exc:

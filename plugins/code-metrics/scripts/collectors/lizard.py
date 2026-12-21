@@ -32,6 +32,7 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 from adapter_paths import (
     AdapterVerbs,
@@ -53,7 +54,7 @@ def probe() -> int:
 def _source_lines(path: str, cache: dict[str, list[str]]) -> list[str]:
     if path not in cache:
         try:
-            with open(path, encoding="utf-8", errors="replace") as handle:
+            with Path(path).open(encoding="utf-8", errors="replace") as handle:
                 cache[path] = handle.read().splitlines()
         except OSError:
             cache[path] = []

@@ -89,7 +89,7 @@ def drop_unused_pins(root: Path) -> None:
             if _last_used(path) >= cutoff:
                 continue
             retired = path.with_name(f"{path.name}.retired-{os.getpid()}")
-            os.rename(path, retired)
+            path.rename(retired)
         except OSError:
             continue
         shutil.rmtree(retired, ignore_errors=True)
@@ -135,8 +135,8 @@ def fetch(
         digest = hashlib.sha256()
         try:
             with (
-                urllib.request.urlopen(url, timeout=60) as response,
-                open(partial, "wb") as out,
+                urllib.request.urlopen(url, timeout=60) as response,  # noqa: S310  # HTTPS manifest URL from pinned assets.json
+                partial.open("wb") as out,
             ):
                 while block := response.read(CHUNK):
                     digest.update(block)
@@ -145,7 +145,7 @@ def fetch(
                 raise RuntimeError(
                     f"{rel}: sha256 {digest.hexdigest()} does not match the pinned {meta['sha256']}"
                 )
-            os.replace(partial, target)
+            partial.replace(target)
         except OSError as e:
             raise RuntimeError(f"{rel}: download from {url} failed: {e}") from e
         finally:

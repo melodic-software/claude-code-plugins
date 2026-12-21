@@ -42,6 +42,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[3]
 for _beside in (PLUGIN_ROOT / "scripts", PLUGIN_ROOT / "lib"):
@@ -241,8 +242,50 @@ def main(argv: list[str]) -> int:
             lock.release()
 
 
+def _scan_transcript_file(
+    path: Path,
+    search: tuple[list[str], list[str], set[str]],
+    publisher: Any,
+    remaining: int,
+) -> tuple[int, bool, bool]:
+    terms, lowered_terms, skip = search
+    per_session = 0
+    for record in transcript_reader.iter_records(path):
+        session = record.get("sessionId")
+        session = session if isinstance(session, str) and session else path.stem
+        if session in skip:
+            continue
+        found = record_text(record)
+        if found is None:
+            continue
+        role, text = found
+        lowered = text.lower()
+        term = next(
+            (t for t, lt in zip(terms, lowered_terms, strict=True) if lt in lowered),
+            None,
+        )
+        if term is None:
+            continue
+        if per_session >= remaining:
+            return per_session, True, False
+        if per_session >= PER_SESSION:
+            return per_session, False, True
+        stamp = record.get("timestamp")
+        line = {
+            "session": session,
+            "file": publisher.redact(str(path)),
+            "time": stamp if isinstance(stamp, str) else "",
+            "role": role,
+            "term": term,
+            "snippet": snippet(publisher.redact(text), term),
+        }
+        print(json.dumps(line, ensure_ascii=False))
+        per_session += 1
+    return per_session, False, False
+
+
 def scan(
-    args: argparse.Namespace, publisher, sources: transcript_sources.Sources
+    args: argparse.Namespace, publisher: Any, sources: transcript_sources.Sources
 ) -> int:
     for line in header_lines(args, sources, []):
         print(line, file=sys.stderr)
@@ -255,50 +298,17 @@ def scan(
 
     printed = read = unreadable = capped_sessions = 0
     stopped_early = False
+    search = (terms, lowered_terms, skip)
     for path in newest_first:
         if path.stem in skip:
             continue
         read += 1
-        per_session = 0
         try:
-            for record in transcript_reader.iter_records(path):
-                session = record.get("sessionId")
-                session = session if isinstance(session, str) and session else path.stem
-                if session in skip:
-                    continue
-                found = record_text(record)
-                if found is None:
-                    continue
-                role, text = found
-                lowered = text.lower()
-                term = next(
-                    (
-                        t
-                        for t, lt in zip(terms, lowered_terms, strict=True)
-                        if lt in lowered
-                    ),
-                    None,
-                )
-                if term is None:
-                    continue
-                if printed >= MAX_MATCHES:
-                    stopped_early = True
-                    break
-                if per_session >= PER_SESSION:
-                    capped_sessions += 1
-                    break
-                stamp = record.get("timestamp")
-                line = {
-                    "session": session,
-                    "file": publisher.redact(str(path)),
-                    "time": stamp if isinstance(stamp, str) else "",
-                    "role": role,
-                    "term": term,
-                    "snippet": snippet(publisher.redact(text), term),
-                }
-                print(json.dumps(line, ensure_ascii=False))
-                per_session += 1
-                printed += 1
+            added, stopped_early, capped = _scan_transcript_file(
+                path, search, publisher, MAX_MATCHES - printed
+            )
+            printed += added
+            capped_sessions += int(capped)
         except OSError:
             unreadable += 1
         if stopped_early:

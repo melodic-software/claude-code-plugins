@@ -192,7 +192,7 @@ def make_capture(out: Path, modal: bool = False) -> None:
                 "file": f,
                 "t": round(t, 4),
                 "t0": round(t - 0.05, 4),
-                "digest": hashlib.md5(cache[key]).hexdigest(),
+                "digest": hashlib.md5(cache[key], usedforsecurity=False).hexdigest(),
             }
         )
         n += 1
@@ -317,15 +317,16 @@ SCRIPT = {
 
 
 def run(*args: object) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603  # test invokes local demo-video script via sys.executable
         [sys.executable, *map(str, args)], capture_output=True, text=True, cwd=HERE
     )
 
 
 def rewrite(src: Path, dst: Path, fn: Any) -> None:
-    dec = subprocess.Popen(
+    ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
+    dec = subprocess.Popen(  # noqa: S603  # fixed ffmpeg decoder over test video
         [
-            "ffmpeg",
+            ffmpeg,
             "-v",
             "error",
             "-i",
@@ -338,9 +339,9 @@ def rewrite(src: Path, dst: Path, fn: Any) -> None:
         ],
         stdout=subprocess.PIPE,
     )
-    enc = subprocess.Popen(
+    enc = subprocess.Popen(  # noqa: S603  # fixed ffmpeg encoder for test video
         [
-            "ffmpeg",
+            ffmpeg,
             "-v",
             "error",
             "-y",
@@ -405,7 +406,8 @@ def base_plan() -> Path:
         r = run(
             "build_edl.py", base / "capture", base / "script.json", base / "edl.json"
         )
-        assert r.returncode == 0, r.stdout + r.stderr
+        if r.returncode != 0:
+            raise RuntimeError(r.stdout + r.stderr)
         _BASE.append(base)
     return _BASE[0]
 
@@ -477,9 +479,10 @@ class PipelineCase(unittest.TestCase):
         return out, json.loads(out.with_suffix(".render.json").read_text())["frames"]
 
     def frame_size(self, video: Path) -> list[int]:
-        out = subprocess.run(
+        ffprobe = shutil.which("ffprobe") or "ffprobe"
+        out = subprocess.run(  # noqa: S603  # fixed ffprobe check on test video
             [
-                "ffprobe",
+                ffprobe,
                 "-v",
                 "error",
                 "-select_streams",
@@ -510,7 +513,8 @@ class RenderedVideo(PipelineCase):
         super().setUpClass()
         cls.video = cls.tmp / "demo.mp4"
         r = run("produce.py", cls.edl, cls.video, "--preset", "veryfast")
-        assert r.returncode == 0, r.stdout + r.stderr
+        if r.returncode != 0:
+            raise RuntimeError(r.stdout + r.stderr)
         cls.fps = 30
 
     def test_produced_video_passes_quality_control(self):
@@ -555,11 +559,11 @@ class RenderedVideo(PipelineCase):
         )
 
     def test_larger_output_renders_every_layer_at_its_size(self):
-        capture = self.variant_capture("capture-dsf4", lambda ev: None, dsf=4)
+        capture = self.variant_capture("capture-dsf4", lambda _ev: None, dsf=4)
         big = {}
         for f in sorted((capture / "frames").iterdir()):
             data = f.read_bytes()
-            key = hashlib.md5(data).hexdigest()
+            key = hashlib.md5(data, usedforsecurity=False).hexdigest()
             if key not in big:
                 buf = io.BytesIO()
                 Image.open(io.BytesIO(data)).resize((W * 4, H * 4), Image.NEAREST).save(
@@ -620,7 +624,7 @@ class RenderedVideo(PipelineCase):
                 {"name": "cursor", "t": 1013.0, "kind": "grab"},
             ]
 
-        r, edl = self.build(
+        r, _edl = self.build(
             self.variant_capture("capture-kinds", edit), "kinds", "--style", "plain"
         )
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -736,10 +740,10 @@ class RenderedVideo(PipelineCase):
 
     def test_crossfade_across_the_cut_fails(self):
         edl = json.loads(self.edl.read_text())
-        c = int(round(edl["nav_cuts"][0] * self.fps))
+        c = round(edl["nav_cuts"][0] * self.fps)
         frames = {}
 
-        def keep(i, prev, cur, nxt):
+        def keep(i, _prev, cur, _nxt):
             if i in (c - 3, c + 3):
                 frames[i] = cur
             return cur
@@ -747,7 +751,7 @@ class RenderedVideo(PipelineCase):
         rewrite(self.video, self.tmp / "probe.mp4", keep)
         a, b = frames[c - 3], frames[c + 3]
 
-        def fade(i, prev, cur, nxt):
+        def fade(i, _prev, cur, _nxt):
             if c - 2 <= i <= c + 2:
                 w = (i - (c - 3)) / 6
                 return a * (1 - w) + b * w
@@ -761,11 +765,11 @@ class RenderedVideo(PipelineCase):
         self.assertIn("crossfade", self.failed(report))
 
     def test_white_frame_fails(self):
-        k = int(round(5.0 * self.fps))
+        k = round(5.0 * self.fps)
         rewrite(
             self.video,
             self.tmp / "white.mp4",
-            lambda i, p, cur, n: np.full_like(cur, 255) if i == k else cur,
+            lambda i, _p, cur, _n: np.full_like(cur, 255) if i == k else cur,
         )
         r, report = self.quality_control(
             self.tmp / "white.mp4", name="quality-control-white"
@@ -774,10 +778,10 @@ class RenderedVideo(PipelineCase):
         self.assertIn("blank", self.failed(report))
 
     def test_frozen_stretch_fails(self):
-        start = int(round(6.0 * self.fps))
+        start = round(6.0 * self.fps)
         held = {}
 
-        def freeze(i, prev, cur, nxt):
+        def freeze(i, _prev, cur, _nxt):
             if i == start:
                 held["f"] = cur
             return held["f"] if start <= i < start + 60 else cur
@@ -851,9 +855,10 @@ class FrameSeekVideo(unittest.TestCase):
         cls.tmp = Path(tempfile.mkdtemp(prefix="frame-seek-"))
         cls.addClassCleanup(shutil.rmtree, cls.tmp, ignore_errors=True)
         cls.video = cls.tmp / "testsrc.mp4"
-        subprocess.run(
+        ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
+        subprocess.run(  # noqa: S603  # fixed ffmpeg test fixture command
             [
-                "ffmpeg",
+                ffmpeg,
                 "-v",
                 "error",
                 "-y",
@@ -873,9 +878,10 @@ class FrameSeekVideo(unittest.TestCase):
         )
 
     def selected(self, fi):
-        return subprocess.run(
+        ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
+        return subprocess.run(  # noqa: S603  # fixed ffmpeg frame-select check
             [
-                "ffmpeg",
+                ffmpeg,
                 "-v",
                 "error",
                 "-i",
@@ -895,9 +901,10 @@ class FrameSeekVideo(unittest.TestCase):
         ).stdout
 
     def test_the_fixture_has_339_frames(self):
-        r = subprocess.run(
+        ffprobe = shutil.which("ffprobe") or "ffprobe"
+        r = subprocess.run(  # noqa: S603  # fixed ffprobe frame-count check
             [
-                "ffprobe",
+                ffprobe,
                 "-v",
                 "error",
                 "-select_streams",

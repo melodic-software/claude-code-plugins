@@ -2,6 +2,7 @@
 """Normalize a Markdown file: trailing spaces, blank-line runs, and long paragraphs."""
 
 import argparse
+import pathlib
 import sys
 import textwrap
 
@@ -41,7 +42,7 @@ def tidy(text, width):
 
 def rewrap(lines, width):
     result, paragraph = [], []
-    for line in lines + [""]:
+    for line in [*lines, ""]:
         plain = line and not line.startswith(("#", "-", "*", "|", "`", ">", " "))
         if plain:
             paragraph.append(line)
@@ -55,12 +56,12 @@ def rewrap(lines, width):
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
-    with open(args.input, encoding="utf-8") as handle:
+    with pathlib.Path(args.input).open(encoding="utf-8") as handle:
         tidied = tidy(handle.read(), args.width)
     if args.dry_run:
         sys.stdout.write(tidied)
         return 0
-    with open(args.output or args.input, "w", encoding="utf-8") as handle:
+    with pathlib.Path(args.output or args.input).open("w", encoding="utf-8") as handle:
         handle.write(tidied)
     if not args.silent:
         print("tidied %s" % (args.output or args.input))

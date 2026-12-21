@@ -138,6 +138,25 @@ def newest_transcript(project_dir: Path) -> Path | None:
     return newest_path
 
 
+def _cwd_from_json_line(stripped: str) -> str | None:
+    try:
+        parsed = json.loads(stripped)
+    except ValueError:
+        return None
+    if isinstance(parsed, list):
+        for item in parsed:
+            if isinstance(item, dict):
+                cwd = item.get("cwd")
+                if isinstance(cwd, str) and cwd:
+                    return cwd
+        return None
+    if isinstance(parsed, dict):
+        cwd = parsed.get("cwd")
+        if isinstance(cwd, str) and cwd:
+            return cwd
+    return None
+
+
 def first_cwd_from_jsonl(path: Path) -> str | None:
     """Return the ``cwd`` of the first JSON object carrying a non-empty string one."""
     try:
@@ -150,26 +169,9 @@ def first_cwd_from_jsonl(path: Path) -> str | None:
                 stripped = line.strip()
                 if not stripped:
                     continue
-                if stripped.startswith("["):
-                    try:
-                        arr = json.loads(stripped)
-                    except ValueError:
-                        continue
-                    if isinstance(arr, list):
-                        for item in arr:
-                            if isinstance(item, dict):
-                                cwd = item.get("cwd")
-                                if isinstance(cwd, str) and cwd:
-                                    return cwd
-                    continue
-                try:
-                    record = json.loads(stripped)
-                except ValueError:
-                    continue
-                if isinstance(record, dict):
-                    cwd = record.get("cwd")
-                    if isinstance(cwd, str) and cwd:
-                        return cwd
+                cwd = _cwd_from_json_line(stripped)
+                if cwd is not None:
+                    return cwd
     except (OSError, zlib.error, EOFError):
         return None
     return None
@@ -205,6 +207,7 @@ class NullTranscriptCwdAdapter:
     """Stat-only adapter that never opens any transcript file."""
 
     def read_cwd(self, project_dir: Path) -> str | None:
+        del project_dir
         return None
 
 
@@ -504,6 +507,26 @@ class ProjectSlugResolver:
             return []
         return [self.resolve_dir(child) for child in children]
 
+    def _match_prefix_dirs(
+        self,
+        root: str,
+        enc: str,
+        store_dirs: Sequence[tuple[str, Path]],
+        seen: set[str],
+    ) -> list[Path]:
+        long_prefix = enc[:PROJECT_NAME_CAP] if len(enc) >= PROJECT_NAME_CAP else ""
+        matches: list[Path] = []
+        for name, path in store_dirs:
+            if name == enc or str(path) in seen:
+                continue
+            if name.startswith(enc + "-") or (
+                long_prefix and name.startswith(long_prefix)
+            ):
+                cwd = self.cwd_port.read_cwd(path)
+                if cwd and _path_is_root_or_child(cwd, root):
+                    matches.append(path)
+        return matches
+
     def match_roots(
         self,
         projects_dir: Path,
@@ -547,16 +570,8 @@ class ProjectSlugResolver:
             exact = by_name.get(enc)
             if exact is not None:
                 add(exact)
-            long_prefix = enc[:PROJECT_NAME_CAP] if len(enc) >= PROJECT_NAME_CAP else ""
-            for name, path in store_dirs:
-                if name == enc or str(path) in seen:
-                    continue
-                if name.startswith(enc + "-") or (
-                    long_prefix and name.startswith(long_prefix)
-                ):
-                    cwd = self.cwd_port.read_cwd(path)
-                    if cwd and _path_is_root_or_child(cwd, root):
-                        add(path)
+            for path in self._match_prefix_dirs(root, enc, store_dirs, seen):
+                add(path)
         return matched
 
 
@@ -605,7 +620,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif args.root:
             roots = list(args.root)
         else:
-            roots = [os.getcwd()]
+            roots = [str(Path.cwd())]
 
         resolver = ProjectSlugResolver(cwd_port=TranscriptReaderCwdAdapter())
         for path in resolver.match_roots(projects_dir, roots, scope=args.scope):

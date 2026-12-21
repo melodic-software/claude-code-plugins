@@ -1,15 +1,105 @@
+import { spawn } from "node:child_process";
 import { basename } from "node:path";
 
 import { createLogger } from "../shared/logger.js";
+import { resolveSpawnInputPath } from "../shared/process.js";
 
 /** @typedef {import('./models.js').FrameCandidate} FrameCandidate */
 /** @typedef {import('./models.js').FrameSet} FrameSet */
 
 export const DEFAULT_MAX_HAMMING_DISTANCE = 8;
 
-async function hashImageFile(path) {
-  const { default: imghash } = await import("imghash");
-  return imghash.hash(path);
+const DHASH_WIDTH = 9;
+const DHASH_HEIGHT = 8;
+const DHASH_BYTES = DHASH_WIDTH * DHASH_HEIGHT;
+const DEFAULT_FFMPEG_TIMEOUT_MS = 15_000;
+
+/**
+ * Compute a 64-bit horizontal difference hash (16 lowercase hex chars) from a 9x8 grayscale buffer.
+ * @param {Buffer|Uint8Array} buffer
+ * @returns {string}
+ */
+export function computeDHashFromGray9x8(buffer) {
+  if (!buffer || buffer.length !== DHASH_BYTES) {
+    throw new Error(
+      `dHash requires exactly ${DHASH_BYTES} grayscale bytes (9x8), got ${buffer ? buffer.length : 0}`,
+    );
+  }
+  let hex = "";
+  for (let row = 0; row < DHASH_HEIGHT; row++) {
+    const offset = row * DHASH_WIDTH;
+    let byte = 0;
+    for (let col = 0; col < 8; col++) {
+      byte = (byte << 1) | (buffer[offset + col] > buffer[offset + col + 1] ? 1 : 0);
+    }
+    hex += byte.toString(16).padStart(2, "0");
+  }
+  return hex;
+}
+
+function readFfmpegGray9x8(filePath, { ffmpegBin = "ffmpeg", timeoutMs = DEFAULT_FFMPEG_TIMEOUT_MS } = {}) {
+  const input = resolveSpawnInputPath(filePath);
+  const args = [
+    "-v",
+    "error",
+    "-i",
+    input,
+    "-vf",
+    `scale=${DHASH_WIDTH}:${DHASH_HEIGHT}:flags=area,format=gray`,
+    "-frames:v",
+    "1",
+    "-f",
+    "rawvideo",
+    "pipe:1",
+  ];
+  return new Promise((resolve, reject) => {
+    const child = spawn(ffmpegBin, args, { stdio: ["ignore", "pipe", "pipe"] });
+    const chunks = [];
+    let stderr = "";
+    let timedOut = false;
+    const timer =
+      timeoutMs > 0
+        ? setTimeout(() => {
+            timedOut = true;
+            child.kill("SIGTERM");
+          }, timeoutMs)
+        : null;
+
+    child.stdout.on("data", (chunk) => chunks.push(chunk));
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk.toString();
+    });
+    child.on("error", (err) => {
+      if (timer) clearTimeout(timer);
+      reject(new Error(`ffmpeg dHash spawn failed: ${err.message}`));
+    });
+    child.on("close", (code, signal) => {
+      if (timer) clearTimeout(timer);
+      if (timedOut) {
+        reject(new Error(`ffmpeg dHash timed out after ${timeoutMs}ms for ${filePath}`));
+        return;
+      }
+      if (code !== 0 || signal) {
+        const detail = stderr.trim() || `exit=${code ?? signal}`;
+        reject(new Error(`ffmpeg dHash failed for ${filePath}: ${detail}`));
+        return;
+      }
+      resolve(Buffer.concat(chunks));
+    });
+  });
+}
+
+/**
+ * Compute a 64-bit perceptual dHash for an image file using ffmpeg 9x8 grayscale scaling.
+ * @param {string} filePath
+ * @param {object} [options]
+ * @param {string} [options.ffmpegBin='ffmpeg']
+ * @param {number} [options.timeoutMs=15000]
+ * @returns {Promise<string>}
+ */
+export async function hashImageFile(filePath, options = {}) {
+  const raw = await readFfmpegGray9x8(filePath, options);
+  return computeDHashFromGray9x8(raw);
 }
 
 function hexToBinary(hex) {

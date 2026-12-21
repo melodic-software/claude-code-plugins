@@ -22,12 +22,14 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Callable
+from typing import Any
 from urllib.parse import quote
 
 MIN_PYTHON = (3, 11)
@@ -39,9 +41,10 @@ Api = Callable[[str], tuple[int, object]]
 
 def gh_api(endpoint: str) -> tuple[int, object]:
     """One read-only ``gh api`` GET. Status 0 means the call could not be made."""
+    gh_exe = shutil.which("gh") or "gh"
     try:
-        proc = subprocess.run(
-            ["gh", "api", endpoint], capture_output=True, text=True, timeout=60
+        proc = subprocess.run(  # noqa: S603  # trusted gh executable resolved via shutil.which
+            [gh_exe, "api", endpoint], capture_output=True, text=True, timeout=60
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         return 0, str(exc)
@@ -132,8 +135,34 @@ def fetch_all(
         return dict(zip(wanted, pool.map(api, wanted), strict=True))
 
 
+def _apply_commit_status(
+    out: dict[str, Any], status: int, body: object, today: date
+) -> None:
+    if status == 200 and isinstance(body, list) and body:
+        stamp = body[0].get("commit", {}).get("committer", {}).get("date", "")
+        try:
+            last = (
+                datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+                .astimezone(timezone.utc)
+                .date()
+            )
+        except ValueError:
+            out["unknown"] = out["unknown"] or "unreadable commit date"
+        else:
+            out["last_commit"] = last.isoformat()
+            age_days = (today - last).days
+            out["age_days"] = age_days
+            if age_days >= STALE_DAYS:
+                out["flags"].append("stale")
+    elif status == 200:
+        if "path-missing" not in out["flags"]:
+            out["flags"].append("path-missing")
+    elif status != 404:
+        out["unknown"] = out["unknown"] or f"commit lookup failed (status {status})"
+
+
 def evaluate(row: dict, fetched: dict[str, tuple[int, object]], today: date) -> dict:
-    out = {
+    out: dict[str, Any] = {
         "kind": row["kind"],
         "id": row["id"],
         "repo": row["repo"],
@@ -169,26 +198,7 @@ def evaluate(row: dict, fetched: dict[str, tuple[int, object]], today: date) -> 
         elif status != 200:
             out["unknown"] = f"path lookup failed (status {status})"
     status, body = fetched[eps["commits"]]
-    if status == 200 and isinstance(body, list) and body:
-        stamp = body[0].get("commit", {}).get("committer", {}).get("date", "")
-        try:
-            last = (
-                datetime.fromisoformat(stamp.replace("Z", "+00:00"))
-                .astimezone(timezone.utc)
-                .date()
-            )
-        except ValueError:
-            out["unknown"] = out["unknown"] or "unreadable commit date"
-        else:
-            out["last_commit"] = last.isoformat()
-            out["age_days"] = (today - last).days
-            if out["age_days"] >= STALE_DAYS:
-                out["flags"].append("stale")
-    elif status == 200:
-        if "path-missing" not in out["flags"]:
-            out["flags"].append("path-missing")
-    elif status != 404:
-        out["unknown"] = out["unknown"] or f"commit lookup failed (status {status})"
+    _apply_commit_status(out, status, body, today)
     return out
 
 

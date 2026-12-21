@@ -80,7 +80,7 @@ def posix_handle_state(
         ["+D", str(path)] if path.is_dir() else ["--", str(path)]
     )
     try:
-        run = subprocess.run(
+        run = subprocess.run(  # noqa: S603  # trusted lsof executable resolved via shutil.which
             command,
             capture_output=True,
             text=True,

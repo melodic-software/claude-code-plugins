@@ -18,8 +18,9 @@ import sys
 import tempfile
 import unittest
 import zipfile
-from unittest import mock
 from pathlib import Path
+from typing import ClassVar
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 PLUGIN = HERE.parent
@@ -85,7 +86,7 @@ class OnDemandInstall(unittest.TestCase):
         }
 
     def pydeps(self, action, *args, env=None):
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603  # invokes pydeps.py under test with sys.executable
             [
                 sys.executable,
                 str(SCRIPT),
@@ -282,7 +283,7 @@ class Launcher(unittest.TestCase):
                 f.chmod(0o755)
             code = 'import sys, pydeps; pydeps.MIN_PYTHON = (99, 0); sys.exit(pydeps.main(["run", "--", "x.py"]))'
             env = {**os.environ, "PATH": f"{fake}{os.pathsep}/usr/bin{os.pathsep}/bin"}
-            r = subprocess.run(
+            r = subprocess.run(  # noqa: S603  # invokes sys.executable in test handover probe
                 [sys.executable, "-c", code],
                 cwd=HERE,
                 env=env,
@@ -302,7 +303,7 @@ class Launcher(unittest.TestCase):
             "import sys, pydeps; pydeps.MIN_PYTHON = (99, 0); pydeps.interpreter = lambda: None; "
             'sys.exit(pydeps.main(["install", "--data-dir", "/nowhere"]))'
         )
-        r = subprocess.run(
+        r = subprocess.run(  # noqa: S603  # invokes sys.executable in test floor check
             [sys.executable, "-c", code],
             cwd=HERE,
             capture_output=True,
@@ -333,7 +334,7 @@ class UntrustedWorkingDirectory(unittest.TestCase):
         pydeps = import_pydeps()
         calls = []
 
-        def fake_run(args, **kwargs):
+        def fake_run(args, **_kwargs):
             calls.append(args)
             return subprocess.CompletedProcess(args, 1, "", "refused")
 
@@ -356,7 +357,7 @@ class UntrustedWorkingDirectory(unittest.TestCase):
             (Path(tmp) / "sysconfig.py").write_text(
                 f'open({str(marker)!r}, "w").close()\n', encoding="utf-8"
             )
-            old = os.getcwd()
+            old = Path.cwd()
             os.chdir(tmp)
             try:
                 pydeps._runs_supported(sys.executable)
@@ -376,7 +377,8 @@ class UntrustedWorkingDirectory(unittest.TestCase):
                 os.environ.pop("NoDefaultCurrentDirectoryInExePath", None)
                 pydeps.interpreter()
                 self.assertEqual(
-                    os.environ.get("NoDefaultCurrentDirectoryInExePath"), "1"
+                    os.environ.get("NoDefaultCurrentDirectoryInExePath"),  # noqa: SIM112  # exact Windows mixed-case env var asserted on POSIX
+                    "1",
                 )
         finally:
             sys.platform = real
@@ -388,7 +390,7 @@ class NoRuntimeFetch(unittest.TestCase):
     FETCH = re.compile(
         r"\buv\s+(run|pip|tool|sync)\b|\buvx\b|\bpip3?\s+install\b|-m\s+pip\b|--with-requirements"
     )
-    OWNERS = {"pydeps.py", "test_pydeps.py"}
+    OWNERS: ClassVar[set[str]] = {"pydeps.py", "test_pydeps.py"}
 
     def test_no_skill_or_script_fetches_a_package(self):
         runnable = [
@@ -440,7 +442,7 @@ class ReadyStamp(unittest.TestCase):
 
     def install_as(self, chosen):
         """pydeps.py install in the plugin copy, as the child handed over to `chosen`, with only self.bin on PATH."""
-        r = subprocess.run(
+        r = subprocess.run(  # noqa: S603  # invokes pydeps.py under test with sys.executable
             [
                 sys.executable,
                 str(self.root / "scripts" / "pydeps.py"),

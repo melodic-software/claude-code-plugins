@@ -121,26 +121,42 @@ def _present(directory: Path, names: list[str], field: str) -> str | None:
     return None
 
 
+def _unmet_zero_bytes(entry: dict[str, Any], facts: _Facts) -> str | None:
+    if entry["kind"] == "file":
+        return "zero_bytes: file holds bytes" if entry.get("stat_size") != 0 else None
+    if entry["kind"] == "directory":
+        if (
+            entry["path"] in facts.unwalked
+            or "not-walked" in entry.get("size_qualifiers", [])
+            or entry["path"] in facts.content_dirs()
+        ):
+            return "zero_bytes: directory tree holds a file or an unwalked path"
+        return None
+    return f"zero_bytes: {entry['kind']} entry is neither a file nor a directory"
+
+
+def _unmet_unreferenced(spec: dict[str, Any], facts: _Facts) -> str | None:
+    if facts.home is None:
+        return "unreferenced: home directory unknown"
+    needle = spec["text"].encode("utf-8")
+    for relative in spec["home_files"]:
+        text = facts.file_bytes(facts.home.joinpath(*PurePosixPath(relative).parts))
+        if text is None:
+            return f"unreferenced: cannot read ~/{relative}"
+        if needle in text:
+            return f"unreferenced: ~/{relative} names {spec['text']}"
+    return None
+
+
 def _unmet(
     requires: dict[str, Any], entry: dict[str, Any], facts: _Facts
 ) -> str | None:
     """The first unmet requirement as 'name: detail', or None when all hold."""
     path = facts.target.joinpath(*PurePosixPath(entry["path"]).parts)
     if requires.get("zero_bytes"):
-        if entry["kind"] == "file":
-            if entry.get("stat_size") != 0:
-                return "zero_bytes: file holds bytes"
-        elif entry["kind"] == "directory":
-            if (
-                entry["path"] in facts.unwalked
-                or "not-walked" in entry.get("size_qualifiers", [])
-                or entry["path"] in facts.content_dirs()
-            ):
-                return "zero_bytes: directory tree holds a file or an unwalked path"
-        else:
-            return (
-                f"zero_bytes: {entry['kind']} entry is neither a file nor a directory"
-            )
+        detail = _unmet_zero_bytes(entry, facts)
+        if detail:
+            return detail
     if "absent_siblings" in requires:
         found = _present(path.parent, requires["absent_siblings"], "absent_siblings")
         if found:
@@ -152,17 +168,7 @@ def _unmet(
         if found:
             return found
     spec = requires.get("unreferenced")
-    if spec:
-        if facts.home is None:
-            return "unreferenced: home directory unknown"
-        needle = spec["text"].encode("utf-8")
-        for relative in spec["home_files"]:
-            text = facts.file_bytes(facts.home.joinpath(*PurePosixPath(relative).parts))
-            if text is None:
-                return f"unreferenced: cannot read ~/{relative}"
-            if needle in text:
-                return f"unreferenced: ~/{relative} names {spec['text']}"
-    return None
+    return _unmet_unreferenced(spec, facts) if spec else None
 
 
 def apply(

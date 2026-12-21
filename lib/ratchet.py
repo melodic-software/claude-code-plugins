@@ -63,7 +63,7 @@ import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, NoReturn, Union, cast
+from typing import Any, NoReturn, cast
 
 if sys.platform == "win32":
     import ctypes
@@ -94,7 +94,7 @@ NUMBER = r"(\d+(?:\.\d+)?)"
 MARKER = re.compile(r"ratchet-break-glass\(([^)]*)\):(.*)")
 EXCEPTION_FIELDS = ("reason", "expires", "approved-by")
 
-Number = Union[int, float]
+Number = int | float
 PerFileCounts = dict[str, Number]
 CounterEntry = dict[str, Any]
 RatchetData = dict[str, Any]
@@ -116,7 +116,7 @@ def is_number(value: object) -> bool:
 
 def load(path: str) -> RatchetData:
     try:
-        with open(path, encoding="utf-8") as handle:
+        with Path(path).open(encoding="utf-8") as handle:
             data = json.load(handle)
     except OSError as error:
         fail(f"cannot read the ceilings file {path}: {error}")
@@ -187,7 +187,7 @@ def validate(path: str, data: object) -> None:
 def save(path: str, data: RatchetData) -> None:
     try:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "w", encoding="utf-8") as handle:
+        with Path(path).open("w", encoding="utf-8") as handle:
             json.dump(data, handle, indent=2, ensure_ascii=False)
             handle.write("\n")
     except OSError as error:
@@ -200,7 +200,7 @@ def start(command: str) -> tuple[subprocess.Popen[str], int]:
     That is its session on POSIX and a job object on Windows, which the process
     joins while suspended, so nothing can start outside the job.
     """
-    process = subprocess.Popen(
+    process = subprocess.Popen(  # noqa: S602  # counter command is an explicit shell command from the ratchet file
         command,
         shell=True,
         stdout=subprocess.PIPE,
@@ -271,6 +271,13 @@ def stop(process: subprocess.Popen[str], holder: int) -> None:
     process.wait()
 
 
+def _communicate_step(process: subprocess.Popen[str]) -> tuple[str, str] | None:
+    try:
+        return process.communicate(timeout=SIGNAL_CHECK_SECONDS)
+    except subprocess.TimeoutExpired:
+        return None
+
+
 def run(name: str, command: str) -> str:
     """Return the command's output, or stop all it started at the limit or on a signal.
 
@@ -289,9 +296,10 @@ def run(name: str, command: str) -> str:
         process, holder = start(command)
         deadline = time.monotonic() + TIMEOUT_SECONDS
         while process.returncode is None:
-            try:
-                stdout, stderr = process.communicate(timeout=SIGNAL_CHECK_SECONDS)
-            except subprocess.TimeoutExpired:
+            result = _communicate_step(process)
+            if result is not None:
+                stdout, stderr = result
+            else:
                 timed_out = time.monotonic() >= deadline
                 if timed_out or caught:
                     stop(process, holder)
@@ -372,7 +380,7 @@ def exception_problem(text: str, today: datetime.date) -> str | None:
 def exceptions(name: str, path: str) -> tuple[int, list[str]]:
     """Count the valid break-glass exceptions for counter `name` in `path`."""
     try:
-        with open(path, encoding="utf-8", errors="replace") as handle:
+        with Path(path).open(encoding="utf-8", errors="replace") as handle:
             lines = handle.read().splitlines()
     except OSError:
         return 0, []

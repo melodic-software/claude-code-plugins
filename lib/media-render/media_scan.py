@@ -57,6 +57,15 @@ def _alone(word):
     return re.compile(rf"(?<![\w-]){re.escape(word)}(?![\w-])", re.I)
 
 
+def _compile_extra(pattern: object) -> re.Pattern[str] | None:
+    if not isinstance(pattern, str):
+        return None
+    try:
+        return re.compile(pattern)
+    except re.error:
+        return None
+
+
 def scan(texts, rules=None, host=None, user=None, extra=()):
     redactor = (
         redact.load_redactor(rules) if rules is not None else redact.load_redactor()
@@ -78,9 +87,10 @@ def scan(texts, rules=None, host=None, user=None, extra=()):
         fail_closed=redactor.fail_closed, rule_count=redactor.rule_count
     )
     for index, pattern in enumerate(extra):
-        try:
-            machine.append(("config-pattern", re.compile(pattern)))
-        except (re.error, TypeError):
+        compiled = _compile_extra(pattern)
+        if compiled is not None:
+            machine.append(("config-pattern", compiled))
+        else:
             result.findings.append(
                 {"source": f"scan.extra_patterns[{index}]", "kind": "invalid-pattern"}
             )

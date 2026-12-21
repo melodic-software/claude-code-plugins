@@ -11,7 +11,6 @@ and does not leave a partial sheet behind.
 """
 
 import argparse
-from dataclasses import dataclass
 import json
 import os
 import pathlib
@@ -20,6 +19,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from dataclasses import dataclass
+from typing import Any
 
 import aseprite_backend
 import image_pipeline
@@ -50,7 +51,7 @@ def find_aseprite(env):
     if not candidate:
         return None
     try:
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603
             [candidate, "--version"],
             capture_output=True,
             text=True,
@@ -126,6 +127,45 @@ def _normalize_sheet_json(data_path, plan):
     return None
 
 
+def _run_aseprite_commands(
+    commands: list[list[str]], env: dict[str, str]
+) -> str | None:
+    for argv in commands:
+        try:
+            proc = subprocess.run(  # noqa: S603
+                argv,
+                capture_output=True,
+                text=True,
+                timeout=120,
+                env=env,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return f"Aseprite failed ({exc})"
+        if proc.returncode != 0:
+            detail = (
+                (proc.stderr or proc.stdout or "export failed").strip().splitlines()
+            )
+            tail = detail[-1] if detail else "export failed"
+            return f"Aseprite failed ({tail})"
+    return None
+
+
+def _prune_stale_gifs(out_dir: pathlib.Path, prepared: dict[str, Any]) -> None:
+    previous = out_dir / "sheet.json"
+    if not previous.is_file():
+        return
+    try:
+        old_tags = json.loads(previous.read_text()).get("meta", {}).get("frameTags", [])
+    except (ValueError, OSError):
+        old_tags = []
+    live = set(prepared.get("animations") or {"all": None})
+    for tag in old_tags:
+        name = tag.get("name", "") if isinstance(tag, dict) else ""
+        if name not in live and re.fullmatch(r"[\w-]+", name):
+            (out_dir / f"{name}.gif").unlink(missing_ok=True)
+
+
 def _run_aseprite(spec, out_dir, scale, spec_path, env):
     executable = find_aseprite(env)
     if executable is None:
@@ -163,24 +203,9 @@ def _run_aseprite(spec, out_dir, scale, spec_path, env):
                 executable, ase_path, sheet_path, data_path, plan["columns"]
             ),
         ]
-        for argv in commands:
-            try:
-                proc = subprocess.run(
-                    argv,
-                    capture_output=True,
-                    text=True,
-                    timeout=120,
-                    env=env,
-                    check=False,
-                )
-            except (OSError, subprocess.TimeoutExpired) as exc:
-                return fallback(f"Aseprite failed ({exc})")
-            if proc.returncode != 0:
-                detail = (
-                    (proc.stderr or proc.stdout or "export failed").strip().splitlines()
-                )
-                tail = detail[-1] if detail else "export failed"
-                return fallback(f"Aseprite failed ({tail})")
+        failure = _run_aseprite_commands(commands, env)
+        if failure:
+            return fallback(failure)
         if not sheet_path.is_file() or not data_path.is_file():
             return fallback("Aseprite produced no sheet")
         try:
@@ -191,21 +216,7 @@ def _run_aseprite(spec, out_dir, scale, spec_path, env):
         if problem:
             return fallback(f"Aseprite sheet rejected ({problem})")
         gif_dir = work / "gif"
-        previous = out_dir / "sheet.json"
-        if previous.is_file():
-            try:
-                old_tags = (
-                    json.loads(previous.read_text())
-                    .get("meta", {})
-                    .get("frameTags", [])
-                )
-            except (ValueError, OSError):
-                old_tags = []
-            live = set(prepared.get("animations") or {"all": None})
-            for tag in old_tags:
-                name = tag.get("name", "") if isinstance(tag, dict) else ""
-                if name not in live and re.fullmatch(r"[\w-]+", name):
-                    (out_dir / f"{name}.gif").unlink(missing_ok=True)
+        _prune_stale_gifs(out_dir, prepared)
         render.render(prepared, gif_dir, scale, spec_path)
         for name in ("sheet.png", "sheet.json"):
             shutil.copyfile(work / name, out_dir / name)

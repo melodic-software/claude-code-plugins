@@ -15,11 +15,47 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-import capture  # noqa: E402
-import embed  # noqa: E402
+import capture
+import embed
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CAMPFIRE = ROOT / "examples" / "campfire"
+
+
+def _predict_filter4(left: int, up: int, up_left: int) -> int:
+    estimate = left + up - up_left
+    if abs(estimate - left) <= abs(estimate - up) and abs(estimate - left) <= abs(
+        estimate - up_left
+    ):
+        return left
+    if abs(estimate - up) <= abs(estimate - up_left):
+        return up
+    return up_left
+
+
+def _unfilter_png_row(
+    filt: int, row: bytearray, prev: bytearray, channels: int
+) -> None:
+    for x in range(len(row)):
+        left = row[x - channels] if x >= channels else 0
+        up = prev[x]
+        up_left = prev[x - channels] if x >= channels else 0
+        if filt == 1:
+            row[x] = (row[x] + left) & 255
+        elif filt == 2:
+            row[x] = (row[x] + up) & 255
+        elif filt == 3:
+            row[x] = (row[x] + ((left + up) // 2)) & 255
+        elif filt == 4:
+            row[x] = (row[x] + _predict_filter4(left, up, up_left)) & 255
+
+
+def _expand_rgb_row(row: bytearray) -> bytearray:
+    expanded = bytearray()
+    for x in range(0, len(row), 3):
+        expanded.extend(row[x : x + 3])
+        expanded.append(255)
+    return expanded
 
 
 def png_rgba(path):
@@ -48,42 +84,14 @@ def png_rgba(path):
     rows = []
     index = 0
     prev = bytearray(stride)
-
-    def predict_filter4(left, up, up_left):
-        estimate = left + up - up_left
-        if abs(estimate - left) <= abs(estimate - up) and abs(estimate - left) <= abs(
-            estimate - up_left
-        ):
-            return left
-        if abs(estimate - up) <= abs(estimate - up_left):
-            return up
-        return up_left
-
     for _ in range(height):
         filt = raw[index]
         index += 1
         row = bytearray(raw[index : index + stride])
         index += stride
-        for x in range(stride):
-            left = row[x - channels] if x >= channels else 0
-            up = prev[x]
-            up_left = prev[x - channels] if x >= channels else 0
-            if filt == 1:
-                row[x] = (row[x] + left) & 255
-            elif filt == 2:
-                row[x] = (row[x] + up) & 255
-            elif filt == 3:
-                row[x] = (row[x] + ((left + up) // 2)) & 255
-            elif filt == 4:
-                row[x] = (row[x] + predict_filter4(left, up, up_left)) & 255
+        _unfilter_png_row(filt, row, prev, channels)
         prev = row
-        if channels == 3:
-            expanded = bytearray()
-            for x in range(0, stride, 3):
-                expanded.extend(row[x : x + 3])
-                expanded.append(255)
-            row = expanded
-        rows.append(row)
+        rows.append(_expand_rgb_row(row) if channels == 3 else row)
     return width, height, rows
 
 
@@ -111,6 +119,7 @@ class FakeDevTools:
         self.ws = SimpleNamespace(sock=SimpleNamespace(close=lambda: None))
 
     def call(self, method, params=None, timeout=None):
+        del timeout
         self.calls.append((method, params))
         if method == "Page.navigate":
             return {"frameId": "f"}
@@ -139,6 +148,7 @@ def fake_browser(payload=None, setup_error=None, probes=()):
         )
 
     def devtools_port(profile, proc):
+        del profile, proc
         if setup_error:
             raise setup_error
         return 1
@@ -153,7 +163,7 @@ def fake_browser(payload=None, setup_error=None, probes=()):
             capture, "_open_page", return_value={"webSocketDebuggerUrl": "ws://x"}
         ),
         mock.patch.object(capture, "_ws_connect", return_value=None),
-        mock.patch.object(capture, "DevTools", lambda ws: devtools),
+        mock.patch.object(capture, "DevTools", lambda _ws: devtools),
     ):
         yield seen
 
@@ -488,7 +498,9 @@ class CaptureTest(unittest.TestCase):
             shutil.copy(CAMPFIRE / "hero_mz.py", work / "hero_mz.py")
             shutil.copy(CAMPFIRE / "scene.html", work / "scene.html")
             shutil.copy(CAMPFIRE / "campfire.wav", work / "campfire.wav")
-            subprocess.check_call([sys.executable, str(work / "hero_mz.py")], cwd=work)
+            subprocess.check_call(  # noqa: S603  # runs example generator under test with sys.executable
+                [sys.executable, str(work / "hero_mz.py")], cwd=work
+            )
             embed.embed(work / "scene.html", work / "campfire.html")
             out = work / "capture"
             err = io.StringIO()
@@ -516,13 +528,15 @@ class CaptureTest(unittest.TestCase):
             self.assertGreater(later, 20)
             webm = out / "scene.webm"
             self.assertGreater(webm.stat().st_size, 1000)
-            if not (shutil.which("ffprobe") and shutil.which("ffmpeg")):
+            ffprobe = shutil.which("ffprobe")
+            ffmpeg = shutil.which("ffmpeg")
+            if not (ffprobe and ffmpeg):
                 self.skipTest(
                     "shots checked; ffprobe/ffmpeg absent, so video timing is unchecked"
                 )
-            kinds = subprocess.run(
+            kinds = subprocess.run(  # noqa: S603  # resolved ffprobe checking test webm streams
                 [
-                    "ffprobe",
+                    ffprobe,
                     "-v",
                     "error",
                     "-show_entries",
@@ -537,9 +551,9 @@ class CaptureTest(unittest.TestCase):
             ).stdout.split()
             self.assertEqual(kinds.count("audio"), 1)
             self.assertTrue(json.loads((out / "manifest.json").read_text())["audio"])
-            probe = subprocess.run(
+            probe = subprocess.run(  # noqa: S603  # resolved ffprobe checking test webm timestamps
                 [
-                    "ffprobe",
+                    ffprobe,
                     "-v",
                     "error",
                     "-select_streams",
@@ -558,9 +572,9 @@ class CaptureTest(unittest.TestCase):
             self.assertGreater(len(stamps), 30)
             self.assertGreater(stamps[-1], 3.0)
             self.assertLess(stamps[-1], 5.5)
-            audio_packets = subprocess.run(
+            audio_packets = subprocess.run(  # noqa: S603  # resolved ffprobe checking test webm audio packets
                 [
-                    "ffprobe",
+                    ffprobe,
                     "-v",
                     "error",
                     "-select_streams",
@@ -585,9 +599,9 @@ class CaptureTest(unittest.TestCase):
                 (0, "frame-first.png"),
                 (len(stamps) - 1, "frame-last.png"),
             ):
-                subprocess.check_call(
+                subprocess.check_call(  # noqa: S603  # resolved ffmpeg extracting test webm frames
                     [
-                        "ffmpeg",
+                        ffmpeg,
                         "-y",
                         "-i",
                         str(webm),
