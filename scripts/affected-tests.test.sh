@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/affected-tests* .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/test-bash/action.yml .github/capabilities/pr-checks/run-bash-leg.ts
+# test-scope: scripts/affected-tests* .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/test-bash/action.yml .github/capabilities/pr-checks/run-bash-partition.ts
 set -uo pipefail
 
 TMP_ROOT="$(mktemp -d)"
@@ -1242,7 +1242,7 @@ fi
 rm -rf "$repo3"
 
 live_ci="$REPO_ROOT/.github/actions/pr-require-checks/test-bash/action.yml"
-bash_leg_script="$REPO_ROOT/.github/capabilities/pr-checks/run-bash-leg.ts"
+bash_partition_script="$REPO_ROOT/.github/capabilities/pr-checks/run-bash-partition.ts"
 test_bash_block="$(awk '
   /^  [A-Za-z_][A-Za-z0-9_-]*:[[:blank:]]*(#.*)?$/ {
     job = $0; sub(/:.*$/, "", job); sub(/^  /, "", job)
@@ -1250,14 +1250,14 @@ test_bash_block="$(awk '
   job == "test-bash"
 ' "$REPO_ROOT/.github/workflows/pr-require-checks.yml")"
 # shellcheck disable=SC2016 # deliberate: these are workflow literals to match, not shell expansions.
-if grep -q 'node .github/capabilities/pr-checks/run-bash-leg\.ts' "$live_ci" &&
-  grep -q 'run-plugin-tests\.sh' "$bash_leg_script" &&
-  grep -q '"--jobs"' "$bash_leg_script" &&
-  grep -q 'jobs = 3' "$bash_leg_script" &&
-  grep -q "leg: \${{ fromJSON(needs\.select-tests\.outputs\.bash_legs || '\[0\]') }}" <<<"$test_bash_block" &&
-  grep -q 'LEG: \${{ strategy\.job-index }}' <<<"$test_bash_block" &&
+if grep -q 'node .github/capabilities/pr-checks/run-bash-partition\.ts' "$live_ci" &&
+  grep -q 'run-plugin-tests\.sh' "$bash_partition_script" &&
+  grep -q '"--jobs"' "$bash_partition_script" &&
+  grep -q 'jobs = 3' "$bash_partition_script" &&
+  grep -q 'partition: \${{ fromJSON(needs\.select-tests\.outputs\.bash_partitions || '\''\["none"\]'\'') }}' <<<"$test_bash_block" &&
+  grep -q 'PARTITION: \${{ matrix\.partition }}' <<<"$test_bash_block" &&
   grep -q 'PLAN: \${{ needs\.select-tests\.outputs\.bash_plan }}' <<<"$test_bash_block"; then
-  ok "pr-require-checks.yml test-bash sizes its matrix from the plan and runs each leg's suites three at a time"
+  ok "pr-require-checks.yml test-bash sizes its matrix from the plan and runs each partition's suites three at a time"
 else
   fail "pr-require-checks.yml test-bash no longer fans the planned selection across a matrix at --jobs 3"
 fi

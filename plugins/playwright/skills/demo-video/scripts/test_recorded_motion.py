@@ -19,7 +19,7 @@ SAMPLE = Path(__file__).resolve().parent / "fixture/motion/capture"
 NEEDS = "needs numpy, Pillow, ffmpeg and ffprobe"
 
 
-@unittest.skipUnless(pipeline.HAVE_DEPS, NEEDS)
+@unittest.skipUnless(pipeline.HAVE_DEPS or pipeline.REQUIRE_DEPS, NEEDS)
 class HoverStep(pipeline.PipelineCase):
     def hover_capture(self, name: str, hold: float | None) -> Path:
         def edit(ev: Any) -> None:
@@ -73,12 +73,16 @@ class HoverStep(pipeline.PipelineCase):
         self.assertEqual(self.failed(report), set(), r.stdout)
 
 
-@unittest.skipUnless(pipeline.HAVE_DEPS, NEEDS)
+@unittest.skipUnless(pipeline.HAVE_DEPS or pipeline.REQUIRE_DEPS, NEEDS)
 class SteppedStep(pipeline.PipelineCase):
     """The sample's `slide` step was captured one frame at a time; each test starts from a copy of the sample."""
 
     @classmethod
     def setUpClass(cls) -> None:
+        if not pipeline.HAVE_DEPS:
+            raise AssertionError(
+                "numpy, Pillow, ffmpeg or ffprobe missing and DEMO_VIDEO_REQUIRE_DEPS=1"
+            )
         cls.tmp = Path(tempfile.mkdtemp(prefix="demo-video-"))
         script = {
             "title": "Motion sample",

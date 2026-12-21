@@ -44,26 +44,26 @@ printf '%s\n' \
   "plugins/architecture/scripts/deepening-report-browser.test.sh 3" \
   >"$TMP/seconds.txt"
 
-run_case "empty suites produces empty shards and needs" '[]' 8 12 '[]' '{}'
+run_case "empty suites produces non-empty none sentinel partition and empty needs" '[]' 8 12 '["none"]' '{}'
 
-run_case "single shard combines all matching toolchains in canonical order" \
+run_case "single partition combines all matching toolchains in canonical order" \
   '["plugins/harness-ops/skills/inventory/inv.test.sh","plugins/animation/anim.test.sh"]' \
-  8 12 '[0]' '{"0":"animation inventory duckdb"}'
+  8 12 '["scope-1"]' '{"scope-1":"animation inventory duckdb"}'
 
-run_case "multi-shard balances toolchains by suite-seconds using LPT bin-packing" \
+run_case "multi-partition balances toolchains by suite-seconds using LPT bin-packing" \
   '["lib/media-render/media-render.test.sh","plugins/animation/anim.test.sh","plugins/harness-ops/skills/inventory/inv.test.sh","plugins/guardrails/git-hooks/lefthook-remote.test.sh"]' \
-  2 12 '[0,1]' '{"0":"animation","1":"inventory duckdb lefthook mediarender"}'
+  2 12 '["scope-1","scope-2"]' '{"scope-1":"animation","scope-2":"inventory duckdb lefthook mediarender"}'
 
-run_case "unlisted suites use positive default weight instead of stacking on one shard" \
+run_case "unlisted suites use positive default weight instead of stacking on one partition" \
   '["plugins/testing/skills/check-visual-parity/v.test.sh","suites/unlisted-1.test.sh","plugins/unlisted/git-hooks/lefthook-remote.test.sh","suites/unlisted-3.test.sh","plugins/planning/shared/tests/ui-a.test.sh"]' \
-  3 12 '[0,1]' '{"0":"visualcheck browser","1":"lefthook"}'
+  3 12 '["scope-1","scope-2"]' '{"scope-1":"visualcheck browser","scope-2":"lefthook"}'
 
 run_case "python stills suite and browser suite map to mediarender and browser" \
   '["plugins/explainer-video/scripts/test_explainer_video_stills.py","plugins/architecture/scripts/deepening-report-browser.test.sh"]' \
-  1 12 '[0,1]' '{"0":"mediarender","1":"browser"}'
+  1 12 '["scope-1","scope-2"]' '{"scope-1":"mediarender","scope-2":"browser"}'
 
 run_case "demovideo and visualcheck suites map cleanly" \
   '["plugins/playwright/skills/demo-video/scripts/demo-video.test.sh","plugins/testing/skills/check-visual-parity/v.test.sh"]' \
-  8 12 '[0]' '{"0":"visualcheck demovideo"}'
+  8 12 '["scope-1"]' '{"scope-1":"visualcheck demovideo"}'
 
 test_harness::report

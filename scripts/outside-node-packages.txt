@@ -2,11 +2,9 @@
 # (scripts/node-subprojects.txt). The runner executes each directory's own `npm test`. It does not guess
 # `node --test` versus vitest. #3703
 .github/actions/check-kill-switch
-.github/actions/check-trusted-trigger
 .github/actions/log-api-budget
 .github/actions/report-lane-otel
-.github/actions/request-lane-token
-.github/actions/setup-runner-isolation
+.github/capabilities
 .github/scripts/branch-cleanup
 .github/scripts/lib
 .github/scripts/maintenance-reconcile-lost-runs

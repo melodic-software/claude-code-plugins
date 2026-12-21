@@ -2,6 +2,7 @@
 """The woodcut residuals that are authoring, not a retuned check."""
 
 import json
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -18,14 +19,23 @@ else:
     MISSING = None
 
 PACK = HERE.parent / "styles" / "woodcut-ink" / "style.json"
+REQUIRED = os.environ.get("ANIMATION_REQUIRE_DEPS") == "1"
 
 
 def band(name):
     return json.loads(PACK.read_text(encoding="utf-8"))["bands"][name]
 
 
-@unittest.skipUnless(not MISSING, f"numpy/opencv missing: {MISSING}")
+@unittest.skipUnless(
+    not MISSING or REQUIRED,
+    f"numpy/opencv missing: {MISSING} (set ANIMATION_REQUIRE_DEPS=1 to fail instead)",
+)
 class WoodcutMarks(unittest.TestCase):
+    def setUp(self):
+        self.assertIsNone(
+            MISSING, f"numpy/opencv missing and ANIMATION_REQUIRE_DEPS=1: {MISSING}"
+        )
+
     def test_short_slits_sit_between_the_chunky_cut_and_the_cream_strip(self):
         lo, hi = band("sliver_caption")
         got = inkstats.one(woodcut_marks.caption_panel())["sliver_caption"]

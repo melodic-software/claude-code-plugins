@@ -1,3 +1,4 @@
+# test-scope: plugins/playwright/skills/demo-video/scripts/frame_seek.py plugins/playwright/skills/demo-video/scripts/quality_control.py plugins/playwright/skills/demo-video/scripts/stepped_frames.py
 """Narration clips placed in an edit: trimmed, fitted to their steps and over before the caption they belong to."""
 
 import json
@@ -10,7 +11,10 @@ from typing import Any
 import test_demo_video as pipeline
 
 
-@unittest.skipUnless(pipeline.HAVE_DEPS, "needs numpy, Pillow, ffmpeg and ffprobe")
+@unittest.skipUnless(
+    pipeline.HAVE_DEPS or pipeline.REQUIRE_DEPS,
+    "needs numpy, Pillow, ffmpeg and ffprobe (set DEMO_VIDEO_REQUIRE_DEPS=1 to fail instead)",
+)
 class Narration(pipeline.PipelineCase):
     def test_narration_trims_leading_silence_and_fits_the_edit(self):
         audio = self.tmp / "audio"

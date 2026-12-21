@@ -86,4 +86,35 @@ else
   bad "mg_diff fails closed when DIFF_BASE is empty on merge_group"
 fi
 
+mkdir -p "$repo/.github/actions/pr-require-checks/test-bash" "$repo/.github/actions/pr-require-checks/lint-repo"
+printf 'name: Test Bash\n' >"$repo/.github/actions/pr-require-checks/test-bash/action.yml"
+git -C "$repo" add .github/actions/pr-require-checks/test-bash/action.yml
+git -C "$repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "test-bash only"
+tb_base="$(git -C "$repo" rev-parse HEAD~1)"
+if (
+  cd "$repo" || exit 1
+  GITHUB_EVENT_NAME=merge_group DIFF_BASE="$tb_base" mg_diff::load
+  mg_diff::check_gate '^docs/adr/'
+  [[ "$MG_DIFF_ACTIVE" -eq 1 && "$MG_DIFF_MATCHED" -eq 0 ]]
+); then
+  ok "non-hygiene pr-require-checks action change does not trip global MG_DIFF_GLOBAL_WORKFLOW_RE"
+else
+  bad "non-hygiene pr-require-checks action change does not trip global MG_DIFF_GLOBAL_WORKFLOW_RE"
+fi
+
+printf 'name: Lint Repo\n' >"$repo/.github/actions/pr-require-checks/lint-repo/action.yml"
+git -C "$repo" add .github/actions/pr-require-checks/lint-repo/action.yml
+git -C "$repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "lint-repo action"
+lr_base="$(git -C "$repo" rev-parse HEAD~1)"
+if (
+  cd "$repo" || exit 1
+  GITHUB_EVENT_NAME=merge_group DIFF_BASE="$lr_base" mg_diff::load
+  mg_diff::check_gate '^docs/adr/'
+  [[ "$MG_DIFF_ACTIVE" -eq 1 && "$MG_DIFF_MATCHED" -eq 1 ]]
+); then
+  ok "lint-repo action change still trips global MG_DIFF_GLOBAL_WORKFLOW_RE"
+else
+  bad "lint-repo action change still trips global MG_DIFF_GLOBAL_WORKFLOW_RE"
+fi
+
 test_harness::report

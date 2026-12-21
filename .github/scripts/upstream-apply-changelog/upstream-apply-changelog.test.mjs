@@ -1,4 +1,4 @@
-// test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/* .github/actions/check-trusted-trigger/fixtures/api-run-dispatcher-artifacts.json .github/capabilities/upstream-changelog/run-write.ts plugins/harness-ops/skills/changelog/scripts/changelog-status.sh plugins/harness-ops/lib/opt-value.sh plugins/harness-ops/skills/changelog/evals/fixtures/*
+// test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/* .github/scripts/upstream-apply-changelog/fixtures/api-run-dispatcher-artifacts.json .github/capabilities/package.json .github/capabilities/upstream-changelog/run-write.ts plugins/harness-ops/skills/changelog/scripts/changelog-status.sh plugins/harness-ops/lib/opt-value.sh plugins/harness-ops/skills/changelog/evals/fixtures/*
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -394,7 +394,7 @@ test("native surfaces compare read-only and the two writers mint separately", ()
   assert.doesNotMatch(check, /request-lane-token|secrets\.|upload-artifact/);
   const prepareAction = readFileSync(new URL("../../actions/setup-maintenance-write/action.yml", import.meta.url), "utf8");
   assert.match(prepareAction, /ACTIVITY: \$\{\{ inputs\.activity \}\}[^]*?node \.base\/\.github\/actions\/setup-maintenance-write\/resolve-automation-grant\.mjs\n/);
-  assert.match(prepareAction, /uses: \$\/\.github\/actions\/request-lane-token[^]*?\n {8}activity: \$\{\{ inputs\.activity \}\}\n/);
+  assert.match(prepareAction, /uses: melodic-software\/ci-workflows\/\.github\/actions\/request-lane-token@main[^]*?\n {8}activity: \$\{\{ inputs\.activity \}\}\n/);
   const writeAction = readFileSync(new URL("../../actions/run-upstream-write/action.yml", import.meta.url), "utf8");
   const writeRunner = readFileSync(new URL("../../capabilities/upstream-changelog/run-write.ts", import.meta.url), "utf8");
   assert.match(writeAction, /node \.base\/\.github\/capabilities\/upstream-changelog\/run-write\.ts$/m);
@@ -472,7 +472,9 @@ test("the key reaches the probe's run-claude-cli step alone, and that step runs 
   }
   assert.match(probe, /,\s*runner\.temp\)/);
   const isolate = scrubWf.stepNamed(PROBE_JOB, "Isolate the runner").text;
-  assert.match(isolate, /^ {10}install-subprocess-isolation: "true"$/m);
+  assert.match(isolate, /^ {8}uses: melodic-software\/ci-workflows\/\.github\/actions\/install-subprocess-isolation@main$/m);
+  assert.match(isolate, /^ {10}install-bwrap: "true"$/m);
+  assert.match(isolate, /^ {10}remove-sudo: "true"$/m);
   const scrubIndex = (name) => scrubWf.steps(PROBE_JOB).findIndex((s) => s.name === name);
   const at = ["Check the kill switch", "Apply the Claude managed settings", "Isolate the runner", PROBE_STEP, CHECK_STEP].map(scrubIndex);
   assert.deepEqual([...at].sort((a, b) => a - b), at);
@@ -1546,7 +1548,7 @@ test("a drift key outside the searchable shape is not searched, and its handoff 
 });
 
 const CAPTURED_ARTIFACTS = JSON.parse(
-  readFileSync(new URL("../../actions/check-trusted-trigger/fixtures/api-run-dispatcher-artifacts.json", import.meta.url), "utf8"),
+  readFileSync(new URL("./fixtures/api-run-dispatcher-artifacts.json", import.meta.url), "utf8"),
 );
 const CHANGELOG_STATUS_SCRIPT = repoPath("plugins/harness-ops/skills/changelog/scripts/changelog-status.sh");
 const CHANGELOG_FIXTURE = repoPath("plugins/harness-ops/skills/changelog/evals/fixtures/changelog-sample.md");

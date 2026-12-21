@@ -451,7 +451,7 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/scripts/lib/stop-reason.mjs", "enforcement"],
   [".github/scripts/lib/admission-comment.mjs", "enforcement"],
   [".github/scripts/lib/admission-record.mjs", "enforcement"],
-  [".github/scripts/lib/done-evidence.mjs", "trust"],
+  [".github/scripts/lib/default-branch-tip.mjs", "trust"],
   ["automation.json", "trust"],
   ["docs/conventions/instruction-exception-register/**", "gate"],
   ["docs/conventions/untrusted-content/**", "gate"],

@@ -82,15 +82,15 @@ answer "$f"
 EOF
 chmod +x "$TMP/stub-selector.sh"
 
-out="$(cd "$repo" && TRACE_SHARDS='[]' SUITES='["a.test.sh"]' SHARD=0 RUNNER_TEMP="$TMP/rt" bash "$SCRIPT" 2>&1)"
+out="$(cd "$repo" && TRACE_PARTITIONS='[]' SUITES='["a.test.sh"]' SHARD_INDEX=0 RUNNER_TEMP="$TMP/rt" bash "$SCRIPT" 2>&1)"
 rc=$?
-if [[ "$rc" -eq 1 && "$out" == *"::error::select-tests lists suites to trace but gave no trace shard."* ]]; then
-  ok "empty TRACE_SHARDS fails with explicit error"
+if [[ "$rc" -eq 1 && "$out" == *"::error::select-tests lists suites to trace but gave no trace partition."* ]]; then
+  ok "empty TRACE_PARTITIONS fails with explicit error"
 else
-  bad "empty TRACE_SHARDS fails with explicit error" "rc=$rc out=$out"
+  bad "empty TRACE_PARTITIONS fails with explicit error" "rc=$rc out=$out"
 fi
 
-out="$(cd "$repo" && TRACE_SHARDS='[0]' SUITES='[]' SHARD=0 RUNNER_TEMP="$TMP/rt" bash "$SCRIPT" 2>&1)"
+out="$(cd "$repo" && TRACE_PARTITIONS='["scope-1"]' SUITES='[]' SHARD_INDEX=0 RUNNER_TEMP="$TMP/rt" bash "$SCRIPT" 2>&1)"
 rc=$?
 if [[ "$rc" -eq 1 && "$out" == *"::error::select-tests gave this job no suites"* ]]; then
   ok "empty SUITES fails with explicit error"
@@ -101,18 +101,18 @@ fi
 rm -rf "$TMP/rt/selection-audit"
 out="$(cd "$repo" && PATH="$TMP/bin:$PATH" STUB_REPO="$real_repo" STUB_OPEN_FILES="ok.sh" \
   SELECTION_AUDIT_SELECTOR="$TMP/stub-selector.sh" \
-  TRACE_SHARDS='[0,1]' SUITES='["b.test.sh","a.test.sh"]' SHARD=1 RUNNER_TEMP="$TMP/rt" bash "$SCRIPT" 2>&1)"
+  TRACE_PARTITIONS='["scope-1","scope-2"]' SUITES='["b.test.sh","a.test.sh"]' SHARD_INDEX=1 RUNNER_TEMP="$TMP/rt" bash "$SCRIPT" 2>&1)"
 rc=$?
 if [[ "$rc" -eq 0 && "$out" == *"shard 1/2, 1 suite(s): 1 traced"* && "$out" == *"No gap: every file a traced suite read selects that suite."* ]]; then
-  ok "runs real selection-audit.sh on the requested shard and succeeds when all reads are selected"
+  ok "runs real selection-audit.sh on the requested partition shard and succeeds when all reads are selected"
 else
-  bad "runs real selection-audit.sh on the requested shard and succeeds when all reads are selected" "rc=$rc out=$out"
+  bad "runs real selection-audit.sh on the requested partition shard and succeeds when all reads are selected" "rc=$rc out=$out"
 fi
 
 rm -rf "$TMP/rt/selection-audit"
 out="$(cd "$repo" && PATH="$TMP/bin:$PATH" STUB_REPO="$real_repo" STUB_OPEN_FILES="foo.sh,bar.sh,broken.sh" \
   SELECTION_AUDIT_SELECTOR="$TMP/stub-selector.sh" \
-  TRACE_SHARDS='[0]' SUITES='["a.test.sh"]' SHARD=0 RUNNER_TEMP="$TMP/rt" bash "$SCRIPT" 2>&1)"
+  TRACE_PARTITIONS='["scope-1"]' SUITES='["a.test.sh"]' SHARD_INDEX=0 RUNNER_TEMP="$TMP/rt" bash "$SCRIPT" 2>&1)"
 rc=$?
 if [[ "$rc" -eq 1 ]] &&
   [[ "$out" == *"::error file=a.test.sh,title=Undeclared suite reads::a.test.sh reads 2 file(s) whose change does not select it: bar.sh (selects no suite), foo.sh (selects no suite)."* ]] &&
@@ -145,7 +145,7 @@ chmod +x "$TMP/date-bin/date"
 rm -rf "$TMP/rt/selection-audit" "$TMP/date-count"
 out="$(cd "$repo" && PATH="$TMP/date-bin:$PATH" STUB_DATE_STATE="$TMP/date-count" STUB_REPO="$real_repo" \
   SELECTION_AUDIT_SELECTOR="$TMP/stub-selector.sh" \
-  TRACE_SHARDS='[0]' SUITES='["b.test.sh"]' SHARD=0 RUNNER_TEMP="$TMP/rt" bash "$SCRIPT" 2>&1)"
+  TRACE_PARTITIONS='["scope-1"]' SUITES='["b.test.sh"]' SHARD_INDEX=0 RUNNER_TEMP="$TMP/rt" bash "$SCRIPT" 2>&1)"
 rc=$?
 if [[ "$rc" -eq 1 ]] &&
   [[ "$out" == *"::error file=b.test.sh,title=Suite not traced::b.test.sh was not traced inside the budget, so it is not checked."* ]]; then
@@ -157,7 +157,7 @@ fi
 rm -rf "$TMP/rt/selection-audit"
 out="$(cd "$repo" && PATH="$TMP/bin:$PATH" STUB_REPO="$real_repo" \
   SELECTION_AUDIT_SELECTOR="$TMP/stub-selector.sh" \
-  TRACE_SHARDS='[0]' SUITES='["a.test.sh"]' SHARD=9 RUNNER_TEMP="$TMP/rt" bash "$SCRIPT" 2>&1)"
+  TRACE_PARTITIONS='["scope-1"]' SUITES='["a.test.sh"]' SHARD_INDEX=9 RUNNER_TEMP="$TMP/rt" bash "$SCRIPT" 2>&1)"
 rc=$?
 if [[ "$rc" -eq 2 && "$out" == *"::error::scripts/selection-audit.sh could not run the trace (exit 2); see the log above."* ]]; then
   ok "propagates non-1 selection-audit.sh errors with diagnostic"

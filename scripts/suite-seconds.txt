@@ -519,7 +519,10 @@ plugins/playbooks/skills/repo-sweep/scripts/tick.test.sh 1
 plugins/playbooks/skills/skill-authoring/scripts/update.test.sh 1
 plugins/playwright/skills/demo-video/scripts/demo-video-steps.test.sh 115
 plugins/playwright/skills/demo-video/scripts/demo-video.test.sh 186
-plugins/playwright/skills/demo-video/scripts/test_demo_video.py 1
+plugins/playwright/skills/demo-video/scripts/test_demo_video.py 180
+plugins/playwright/skills/demo-video/scripts/test_edit_plan.py 35
+plugins/playwright/skills/demo-video/scripts/test_narration.py 20
+plugins/playwright/skills/demo-video/scripts/test_recorded_motion.py 60
 plugins/playwright/skills/playwright/scripts/update.test.sh 1
 plugins/plugin-profiles/scripts/profiles.test.sh 80
 plugins/plugin-quality/scripts/citation-contract-drift.test.sh 1
@@ -620,10 +623,10 @@ plugins/source-control/skills/babysit-loop/scripts/resolve-promotion-evidence.te
 # median by each part's share of the test-python medians below (an unlisted
 # module counted 1 s): 56 s for part b, 67 s for c, 50 s for d and 24 s for
 # engine.test.sh, part a.
-plugins/source-control/skills/babysit-prs/scripts/engine-b.test.sh 69
-plugins/source-control/skills/babysit-prs/scripts/engine-c.test.sh 9
-plugins/source-control/skills/babysit-prs/scripts/engine-d.test.sh 61
-plugins/source-control/skills/babysit-prs/scripts/engine.test.sh 29
+plugins/source-control/skills/babysit-prs/scripts/engine-b.test.sh 1
+plugins/source-control/skills/babysit-prs/scripts/engine-c.test.sh 1
+plugins/source-control/skills/babysit-prs/scripts/engine-d.test.sh 1
+plugins/source-control/skills/babysit-prs/scripts/engine.test.sh 2
 plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_check_inputs.py 2
 plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_checks.py 1
 plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_classify.py 1
@@ -881,10 +884,7 @@ scripts/vendor-gitleaks-rules.test.sh 2
 # (attempt 1), 2026-11-20; a package a cancelled attempt had not finished
 # counts the runs that did. A package not listed counts the mean of these rows.
 .github/actions/check-kill-switch 1
-.github/actions/check-trusted-trigger 4
 .github/actions/log-api-budget 6
-.github/actions/request-lane-token 4
-.github/actions/setup-runner-isolation 5
 .github/scripts/branch-cleanup 6
 .github/scripts/lib 8
 .github/scripts/maintenance-reconcile-lost-runs 1

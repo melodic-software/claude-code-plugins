@@ -2211,7 +2211,7 @@ TMPDIR="$PRUNE_TMP" REPO_FLEET_TEST_FAST_TIMEOUTS=1 bash "$SCRIPT" --repo "$TMP/
 prune_left="$(compgen -G "$PRUNE_TMP/repo-fleet-hygiene-plan.*.json" | wc -l | tr -d ' ')"
 if [[ "$prune_left" == "10" && ! -e "$PRUNE_TMP/repo-fleet-hygiene-plan.old00.json" &&
   ! -e "$PRUNE_TMP/repo-fleet-hygiene-plan.old01.json" && -e "$PRUNE_TMP/repo-fleet-hygiene-plan.old02.json" &&
-  -e "$PRUNE_TMP/unrelated.json" ]] && compgen -G "$PRUNE_TMP/repo-fleet-hygiene-plan.[!o]*.json" >/dev/null; then
+  -e "$PRUNE_TMP/unrelated.json" ]] && grep -qvE '/repo-fleet-hygiene-plan\.old[0-9]+\.json$' < <(compgen -G "$PRUNE_TMP/repo-fleet-hygiene-plan.*.json"); then
   printf 'PASS: a default plan keeps the newest 10 plans (this run plus 9 older) and removes the 2 oldest\n'
 else
   printf 'FAIL: default plan retention left %s plans: %s\n' "$prune_left" "$(ls "$PRUNE_TMP")" >&2

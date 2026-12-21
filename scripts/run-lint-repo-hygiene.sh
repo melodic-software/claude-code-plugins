@@ -42,7 +42,6 @@ UNCONDITIONAL_GATES=(
   eval-raw-transcripts
   eval-upload-scan
   lifecycle-map
-  bidi-unicode
   context-budget
 )
 
@@ -161,10 +160,15 @@ gate_lifecycle_map() {
   scripts/check-lifecycle-map.sh --check
 }
 
-gate_bidi_unicode() {
-  local -a bidi_files=()
-  mapfile -d '' -t bidi_files < <(git ls-files -z -- .github/workflows .github/actions .claude scripts/skills AGENTS.md CLAUDE.md docs)
-  node "${STANDARDS_DIR:-}/components/bidi-unicode/check-bidi-unicode.mjs" --root . "${bidi_files[@]}"
+mg_gate() {
+  local gate="$1" pattern="$2"
+  shift 2
+  mg_diff::check_gate "$pattern"
+  if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
+    echo "::notice::No ${gate} input changed since $DIFF_BASE; skipping ${gate} on merge_group."
+    return 0
+  fi
+  "$@"
 }
 
 gate_dead_code_diff() {
@@ -180,20 +184,26 @@ gate_dead_code_diff() {
 }
 
 gate_test_plan_corpus() {
-  mg_diff::check_gate '^scripts/(run-lint-repo-hygiene\.sh|plan-test-lanes|affected-tests|run-plugin-tests|suite-|outside-node-|node-subprojects|test-windows-|lib/suite-|lib/changed-files|lib/read-list)|^\.github/workflows/pr-test-platforms\.yml$|(^|/)package\.json$|(^|/)([^/]+\.test\.(sh|js|mjs|cjs|ts)|test_[^/]+\.py)$'
+  mg_diff::check_gate '^scripts/(run-lint-repo-hygiene\.sh|plan-test-lanes|affected-tests|run-plugin-tests|suite-|outside-node-|node-subprojects|test-windows-|python-in-bash-wrappers|run-python-tests-serial|lib/suite-|lib/changed-files|lib/read-list)|^\.github/workflows/pr-test-platforms\.yml$|(^|/)package\.json$|(^|/)([^/]+\.test\.(sh|js|mjs|cjs|ts)|test_[^/]+\.py)$'
   if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
     echo "::notice::No test suite, planner, or workflow infra changed since $DIFF_BASE; skipping test-plan-corpus on merge_group."
     return 0
   fi
-  local rc=0 plan bash_plan python_plan
-  plan="$(bash scripts/plan-test-lanes.sh 2>/dev/null)" || {
+  local rc=0 plan bash_plan bash_skipped python_plan
+  plan="$(bash scripts/plan-test-lanes.sh --skip-covered-python-wrappers 2>/dev/null)" || {
     echo "::error::the whole-tree plan failed"
     return 1
   }
   bash_plan="$(sed -n 's/^bash_plan=//p' <<<"$plan")"
+  bash_skipped="$(sed -n 's/^bash_skipped_wrappers=//p' <<<"$plan")"
   python_plan="$(sed -n 's/^python_plan=//p' <<<"$plan")"
-  diff <(jq -r '.[][]' <<<"$bash_plan" | LC_ALL=C sort) <(bash scripts/run-plugin-tests.sh --list | LC_ALL=C sort) || {
-    echo "::error::the whole-tree bash plan is not the bash runner's corpus, each suite once"
+  diff <(
+    {
+      jq -r '.[][]' <<<"$bash_plan"
+      jq -r '.[]' <<<"${bash_skipped:-[]}"
+    } | LC_ALL=C sort
+  ) <(bash scripts/run-plugin-tests.sh --list | LC_ALL=C sort) || {
+    echo "::error::the whole-tree bash plan union skipped_wrappers is not the bash runner's corpus, each suite once"
     rc=1
   }
   diff <(jq -r '.[][]' <<<"$python_plan" | LC_ALL=C sort) <(git ls-files --cached --others --exclude-standard |
@@ -202,7 +212,7 @@ gate_test_plan_corpus() {
     rc=1
   }
   [[ "$(jq '[.[] | length > 0] | all' <<<"$bash_plan")" == true && "$(jq '[.[] | length > 0] | all' <<<"$python_plan")" == true ]] || {
-    echo "::error::a leg of the whole-tree plan is empty"
+    echo "::error::a partition of the whole-tree plan is empty"
     rc=1
   }
   local -a node_suites=()
@@ -313,39 +323,94 @@ gate_lane_coverage() {
 run_one_gate() {
   local gate="$1"
   case "$gate" in
-    loop-lane-floor-drift) scripts/check-loop-lane-floor-drift.sh --check ;;
-    org-repo-tokens) scripts/check-org-repo-tokens.sh --check ;;
-    conformance-registry) scripts/check-conformance-registry.sh --check ;;
-    docs-naming) scripts/check-docs-naming.sh --check ;;
-    adr-numbers) scripts/check-adr-numbers.sh --check ;;
-    rules-index) bash plugins/instruction-placement/scripts/render-index.sh check --file AGENTS.md ;;
+    loop-lane-floor-drift)
+      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-loop-lane-floor-drift|sync-hold-floor)|\.md$' \
+        scripts/check-loop-lane-floor-drift.sh --check
+      ;;
+    org-repo-tokens)
+      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-org-repo-tokens)|\.(sh|bash|py|js|mjs|cjs|ts|ya?ml|json|md)$' \
+        scripts/check-org-repo-tokens.sh --check
+      ;;
+    conformance-registry)
+      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-conformance-registry)|^docs/|^scripts/|^\.github/|^plugins/[^/]+/(\.claude-plugin/plugin\.json|README\.md|skills/)' \
+        scripts/check-conformance-registry.sh --check
+      ;;
+    docs-naming)
+      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-docs-naming)|^docs/|\.[mM][dD]$' \
+        scripts/check-docs-naming.sh --check
+      ;;
+    adr-numbers)
+      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-adr-numbers)|^docs/adr/' \
+        scripts/check-adr-numbers.sh --check
+      ;;
+    rules-index)
+      mg_gate "$gate" '^scripts/run-lint-repo-hygiene\.sh$|^AGENTS\.md$|^CLAUDE\.md$|^\.claude/rules/|^plugins/instruction-placement/|(^|/)(AGENTS|CLAUDE)\.md$' \
+        bash plugins/instruction-placement/scripts/render-index.sh check --file AGENTS.md
+      ;;
     rule-globs) gate_rule_globs ;;
-    as-of-recheck) scripts/check-as-of-recheck.sh --check ;;
+    as-of-recheck)
+      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-as-of-recheck|as-of-recheck-baseline\.txt|shared-copies\.txt)|\.(md|ya?ml|json)$' \
+        scripts/check-as-of-recheck.sh --check
+      ;;
     reference-verify) gate_reference_verify ;;
-    cost-figures) scripts/check-cost-figures.sh --check ;;
-    no-bypass-mode) scripts/check-no-bypass-mode.sh --check ;;
-    gh-seam-coverage) scripts/check-gh-seam-coverage.sh --check ;;
+    cost-figures)
+      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-cost-figures|cost-figures-(baseline|exempt)\.txt|shared-copies\.txt)|^docs/|^prompts/|^plugins/[^/]+/(README\.md|skills/|agents/|reference/)' \
+        scripts/check-cost-figures.sh --check
+      ;;
+    no-bypass-mode)
+      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-no-bypass-mode|ci-[^/]*\.sh)|^\.github/(workflows|actions|scripts|prompts)/|^\.github/[^/]+\.json$|^prompts/|^plugins/' \
+        scripts/check-no-bypass-mode.sh --check
+      ;;
+    gh-seam-coverage)
+      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-gh-seam-coverage|gh-seam-coverage-baseline\.txt|shared-copies\.txt)|^\.github/(workflows|actions|scripts|capabilities)/|^plugins/' \
+        scripts/check-gh-seam-coverage.sh --check
+      ;;
     convention-yaml-schema) gate_convention_yaml_schema ;;
-    config-cascade-semantics) python3 scripts/sync-config-cascade-semantics.py --check ;;
-    gather-block) python3 scripts/sync-gather-block.py --check ;;
-    code-metrics-config-reference) python3 scripts/check-code-metrics-config-reference.py ;;
-    line-citations) python3 scripts/check-line-citations.py ;;
+    config-cascade-semantics)
+      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|sync-config-cascade-semantics)|^docs/|^plugins/.*\.(md|sh|py|mjs|ts|yaml|json)$' \
+        python3 scripts/sync-config-cascade-semantics.py --check
+      ;;
+    gather-block)
+      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|sync-gather-block)|^docs/conventions/gather-block/|^plugins/.*/skills/.*/SKILL\.md$' \
+        python3 scripts/sync-gather-block.py --check
+      ;;
+    code-metrics-config-reference)
+      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-code-metrics-config-reference)|^plugins/code-metrics/|^docs/conventions/code-metrics' \
+        python3 scripts/check-code-metrics-config-reference.py
+      ;;
+    line-citations)
+      python3 scripts/check-line-citations.py
+      ;;
     stale-base-overlap) gate_stale_base_overlap ;;
     size-check) gate_size_check ;;
     docs-only-contract) gate_docs_only_contract ;;
     lane-coverage) gate_lane_coverage ;;
     lychee-online-changed) gate_lychee_online_changed ;;
-    next-graph) python3 scripts/check-next-graph.py ;;
-    skill-prose-rules) scripts/check-skill-prose-rules.sh --check ;;
+    next-graph)
+      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-next-graph)|^plugins/session-flow/skills/workflow/(reference/stages\.yaml|context/steps\.md)$|^plugins/.*/skills/.*/SKILL\.md$' \
+        python3 scripts/check-next-graph.py
+      ;;
+    skill-prose-rules)
+      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-skill-prose-rules)|^plugins/.*/skills/.*\.md$' \
+        scripts/check-skill-prose-rules.sh --check
+      ;;
     eval-raw-transcripts) gate_eval_raw_transcripts ;;
     eval-upload-scan) gate_eval_upload_scan ;;
     skill-count-claims) gate_skill_count_claims ;;
     lifecycle-map) gate_lifecycle_map ;;
     lint-ratchets) gate_lint_ratchets ;;
-    bidi-unicode) gate_bidi_unicode ;;
-    context-budget) node "${STANDARDS_DIR:-}/components/context-budget/check-context-budget.mjs" --root . ;;
-    no-magic-ids) node "${STANDARDS_DIR:-}/components/no-magic-ids/check-no-magic-ids.mjs" --root . ;;
-    literal-ban-policy) node "${STANDARDS_DIR:-}/components/literal-ban-policy/check-literal-bans.mjs" --root . ;;
+    context-budget)
+      mg_gate "$gate" '^scripts/run-lint-repo-hygiene\.sh$|^(AGENTS|CLAUDE)\.md$|^prompts/|^plugins/.*/(AGENTS|CLAUDE|SKILL)\.md$|^docs/|^automation\.json$' \
+        node "${STANDARDS_DIR:-}/components/context-budget/check-context-budget.mjs" --root .
+      ;;
+    no-magic-ids)
+      mg_gate "$gate" '^scripts/run-lint-repo-hygiene\.sh$|^\.github/|^scripts/|^docs/conventions/|^plugins/' \
+        node "${STANDARDS_DIR:-}/components/no-magic-ids/check-no-magic-ids.mjs" --root .
+      ;;
+    literal-ban-policy)
+      mg_gate "$gate" '^scripts/run-lint-repo-hygiene\.sh$|^docs/|^plugins/|^scripts/|^\.github/' \
+        node "${STANDARDS_DIR:-}/components/literal-ban-policy/check-literal-bans.mjs" --root .
+      ;;
     dead-code-diff) gate_dead_code_diff ;;
     contract-clause-coverage) gate_contract_clause_coverage ;;
     test-plan-corpus) gate_test_plan_corpus ;;

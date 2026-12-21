@@ -46,7 +46,7 @@ export function planTestLanes(options: PlanTestLanesOptions): PlanTestLanesResul
     log = console.log,
   } = options;
   const planPath = join(runnerTemp, "plan.txt");
-  const args = diffBase ? ["--base", diffBase] : [];
+  const args = ["--skip-covered-python-wrappers", ...(diffBase ? ["--base", diffBase] : [])];
 
   const res = runScript(plannerScript, args, {
     cwd,

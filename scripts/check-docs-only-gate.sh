@@ -41,28 +41,29 @@ run_hook_budget_windows${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != '
 DATA_TABLE="\
 lane_base${TAB}\${{ steps.base.outputs.ref }}
 standards_sha${TAB}\${{ steps.standards.outputs.sha }}
-bash_legs${TAB}\${{ steps.plan.outputs.bash_legs }}
+bash_partitions${TAB}\${{ steps.plan.outputs.bash_partitions }}
 bash_plan${TAB}\${{ steps.plan.outputs.bash_plan }}
 bash_needs${TAB}\${{ steps.plan.outputs.bash_needs }}
-python_legs${TAB}\${{ steps.plan.outputs.python_legs }}
+bash_hybrid_skip_py${TAB}\${{ steps.plan.outputs.bash_hybrid_skip_py }}
+python_partitions${TAB}\${{ steps.plan.outputs.python_partitions }}
 python_plan${TAB}\${{ steps.plan.outputs.python_plan }}
 python_needs${TAB}\${{ steps.plan.outputs.python_needs }}
-node_legs${TAB}\${{ steps.plan.outputs.node_legs }}
+node_partitions${TAB}\${{ steps.plan.outputs.node_partitions }}
 node_plan${TAB}\${{ steps.plan.outputs.node_plan }}
 selection_suites${TAB}\${{ steps.suites.outputs.list }}
-selection_shards${TAB}\${{ steps.shards.outputs.list }}
+selection_partitions${TAB}\${{ steps.shards.outputs.list }}
 selection_needs${TAB}\${{ steps.shards.outputs.needs }}
 playwright_cache_key${TAB}\${{ steps.playwright_key.outputs.key }}"
 MATRIX_READS="\
-leg: \${{ fromJSON(needs.${RESOLVER_JOB}.outputs.bash_legs || '[0]') }}
-leg: \${{ fromJSON(needs.${RESOLVER_JOB}.outputs.python_legs || '[0]') }}
-leg: \${{ fromJSON(needs.${RESOLVER_JOB}.outputs.node_legs || '[0]') }}
-shard: \${{ fromJSON(needs.${RESOLVER_JOB}.outputs.selection_shards || '[0]') }}"
+partition: \${{ fromJSON(needs.${RESOLVER_JOB}.outputs.bash_partitions || '[\"none\"]') }}
+partition: \${{ fromJSON(needs.${RESOLVER_JOB}.outputs.python_partitions || '[\"none\"]') }}
+partition: \${{ fromJSON(needs.${RESOLVER_JOB}.outputs.node_partitions || '[\"none\"]') }}
+partition: \${{ fromJSON(needs.${RESOLVER_JOB}.outputs.selection_partitions || '[\"none\"]') }}"
 AGGREGATE_JOB="ci-status"
 LANE_OPT_OUT="lane-coverage-ok:"
 JOB_GATE_DRAFT="\${{ github.event.pull_request.draft != true }}"
 job_gate_skip() { printf '%s' "\${{ github.event.pull_request.draft != true && needs.${RESOLVER_JOB}.outputs.run_$1 == 'true' }}"; }
-REUSABLE_LANES="pr-audit-workflows${TAB}workflows"
+REUSABLE_LANES=""
 reusable_row() { awk -F '\t' -v j="$1" '$1 == j { print $2 }' <<<"$REUSABLE_LANES"; }
 SKIP_CHECK_STEP_ID="lanes"
 SKIP_CHECKED_RESULTS="\${{ steps.${SKIP_CHECK_STEP_ID}.outputs.results }}"
@@ -530,6 +531,9 @@ parsed="$(
         } else {
           print "SKIPAS\t" job "\t" oj
         }
+        if (index(oj, "\"needs-status\"") > 0 && index(oj, "\"scope-outputs\"") > 0 && index(oj, "\"scope-map\"") > 0) {
+          print "SCOPEREPORT\t" job "\t" oj
+        }
       }
       if ($0 ~ /^[[:blank:]]+results:/) {
         rv = $0
@@ -556,41 +560,19 @@ parsed="$(
   exit 2
 }
 
-REC_ERR=""
-REC_JOB=""
-REC_USES=""
-REC_NEEDSFLOW=""
-REC_NEEDSITEM=""
-REC_OUTPUT=""
-REC_INVOKE=""
-REC_SELFTEST=""
-REC_COE=""
-REC_STEPID=""
-REC_REF=""
-REC_STEPOUT=""
-REC_JOBIF=""
-REC_LANEOK=""
-REC_SKIPAS=""
-REC_RESULTSIN=""
+REC_ERR="" REC_JOB="" REC_USES="" REC_NEEDSFLOW="" REC_NEEDSITEM="" REC_OUTPUT="" REC_INVOKE="" REC_SELFTEST="" REC_COE="" REC_STEPID="" REC_REF="" REC_STEPOUT="" REC_JOBIF="" REC_LANEOK="" REC_SKIPAS="" REC_RESULTSIN="" REC_SCOPEREPORT=""
 while IFS= read -r line; do
   [[ -n "$line" ]] || continue
   case "$line" in
-    "ERR$TAB"*) REC_ERR+="${line#*"$TAB"}"$'\n' ;;
-    "JOB$TAB"*) REC_JOB+="${line#*"$TAB"}"$'\n' ;;
-    "USES$TAB"*) REC_USES+="${line#*"$TAB"}"$'\n' ;;
-    "NEEDSFLOW$TAB"*) REC_NEEDSFLOW+="${line#*"$TAB"}"$'\n' ;;
-    "NEEDSITEM$TAB"*) REC_NEEDSITEM+="${line#*"$TAB"}"$'\n' ;;
-    "OUTPUT$TAB"*) REC_OUTPUT+="${line#*"$TAB"}"$'\n' ;;
-    "INVOKE$TAB"*) REC_INVOKE+="${line#*"$TAB"}"$'\n' ;;
-    "SELFTEST$TAB"*) REC_SELFTEST+="${line#*"$TAB"}"$'\n' ;;
-    "COE$TAB"*) REC_COE+="${line#*"$TAB"}"$'\n' ;;
-    "STEPID$TAB"*) REC_STEPID+="${line#*"$TAB"}"$'\n' ;;
-    "REF$TAB"*) REC_REF+="${line#*"$TAB"}"$'\n' ;;
-    "STEPOUT$TAB"*) REC_STEPOUT+="${line#*"$TAB"}"$'\n' ;;
-    "JOBIF$TAB"*) REC_JOBIF+="${line#*"$TAB"}"$'\n' ;;
-    "LANEOK$TAB"*) REC_LANEOK+="${line#*"$TAB"}"$'\n' ;;
-    "SKIPAS$TAB"*) REC_SKIPAS+="${line#*"$TAB"}"$'\n' ;;
-    "RESULTSIN$TAB"*) REC_RESULTSIN+="${line#*"$TAB"}"$'\n' ;;
+    "ERR$TAB"*) REC_ERR+="${line#*"$TAB"}"$'\n' ;; "JOB$TAB"*) REC_JOB+="${line#*"$TAB"}"$'\n' ;;
+    "USES$TAB"*) REC_USES+="${line#*"$TAB"}"$'\n' ;; "NEEDSFLOW$TAB"*) REC_NEEDSFLOW+="${line#*"$TAB"}"$'\n' ;;
+    "NEEDSITEM$TAB"*) REC_NEEDSITEM+="${line#*"$TAB"}"$'\n' ;; "OUTPUT$TAB"*) REC_OUTPUT+="${line#*"$TAB"}"$'\n' ;;
+    "INVOKE$TAB"*) REC_INVOKE+="${line#*"$TAB"}"$'\n' ;; "SELFTEST$TAB"*) REC_SELFTEST+="${line#*"$TAB"}"$'\n' ;;
+    "COE$TAB"*) REC_COE+="${line#*"$TAB"}"$'\n' ;; "STEPID$TAB"*) REC_STEPID+="${line#*"$TAB"}"$'\n' ;;
+    "REF$TAB"*) REC_REF+="${line#*"$TAB"}"$'\n' ;; "STEPOUT$TAB"*) REC_STEPOUT+="${line#*"$TAB"}"$'\n' ;;
+    "JOBIF$TAB"*) REC_JOBIF+="${line#*"$TAB"}"$'\n' ;; "LANEOK$TAB"*) REC_LANEOK+="${line#*"$TAB"}"$'\n' ;;
+    "SKIPAS$TAB"*) REC_SKIPAS+="${line#*"$TAB"}"$'\n' ;; "RESULTSIN$TAB"*) REC_RESULTSIN+="${line#*"$TAB"}"$'\n' ;;
+    "SCOPEREPORT$TAB"*) REC_SCOPEREPORT+="${line#*"$TAB"}"$'\n' ;;
     *)
       echo "check-docs-only-gate: unrecognized internal record: $line" >&2
       exit 2
@@ -793,7 +775,7 @@ while IFS="$TAB" read -r refjob reford kind text; do
   if [[ "$refjob" != "$RESOLVER_JOB" ]] && ! has_line "$refjobs" "$refjob"; then
     refjobs+="$refjob"$'\n'
   fi
-  if [[ "$refjob" != "$RESOLVER_JOB" ]] && ! is_value_read "$kind" "$text" && ! has_line "$gate_refjobs" "$refjob"; then
+  if [[ "$refjob" != "$RESOLVER_JOB" && "$refjob" != "$AGGREGATE_JOB" ]] && ! is_value_read "$kind" "$text" && ! has_line "$gate_refjobs" "$refjob"; then
     gate_refjobs+="$refjob"$'\n'
   fi
 
@@ -825,6 +807,9 @@ while IFS="$TAB" read -r refjob reford kind text; do
       ;;
     *)
       if is_value_read "$kind" "$text"; then
+        continue
+      fi
+      if [[ "$refjob" == "$AGGREGATE_JOB" && "$text" == options-json:* && "$text" == *'"needs-status"'* && "$text" == *'"scope-outputs"'* && "$text" == *'"scope-map"'* ]]; then
         continue
       fi
       ok_feed=0
@@ -910,6 +895,14 @@ done
 
 is_required() { [[ "$required_closure" == *$'\n'"$1"$'\n'* ]]; }
 
+lane_to_row() {
+  case "$1" in
+    lint-shell) printf 'shell' ;; check-tests) printf 'check_tests' ;;
+    verify-test-scope) printf 'selection' ;; check-hook-budget-windows) printf 'hook_budget_windows' ;;
+    *) printf '%s' "${1#test-}" ;;
+  esac
+}
+
 skip_lanes=""
 while IFS= read -r refjob; do
   [[ -n "$refjob" ]] || continue
@@ -917,11 +910,7 @@ while IFS= read -r refjob; do
   while IFS="$TAB" read -r cjob ctext; do
     [[ "$cjob" == "$refjob" ]] || continue
     [[ "$ctext" == "$JOB_GATE_DRAFT" ]] && continue
-    lane="${refjob#test-}"
-    [[ "$refjob" == lint-shell ]] && lane=shell
-    [[ "$refjob" == check-tests ]] && lane=check_tests
-    [[ "$refjob" == verify-test-scope ]] && lane=selection
-    [[ "$refjob" == check-hook-budget-windows ]] && lane=hook_budget_windows
+    lane="$(lane_to_row "$refjob")"
     row="$(reusable_row "$refjob")"
     [[ -n "$row" ]] && lane="$row"
     if [[ -n "$row" || "$refjob" == test-* || "$refjob" == lint-shell || "$refjob" == check-tests || "$refjob" == verify-test-scope || "$refjob" == check-hook-budget-windows ]] && table_has "run_$lane" &&
@@ -934,12 +923,23 @@ while IFS= read -r refjob; do
 done <<<"$gate_refjobs"
 
 if [[ -n "$skip_lanes" ]]; then
-  agg_results="$(awk -F '\t' -v j="$AGGREGATE_JOB" '$1 == j { print $2 }' <<<"$REC_RESULTSIN")"
-  if [[ "$agg_results" != "$SKIP_CHECKED_RESULTS" ]]; then
-    report "A SKIP IS CHECKED: lane(s) [$(uniq_list "$skip_lanes")] skip on their own row, but job '$AGGREGATE_JOB' aggregates results: ${agg_results:-<none>}. It must read exactly $SKIP_CHECKED_RESULTS, the step that passes a skip only where '$RESOLVER_JOB' said the lane had no work."
-  fi
-  if ! awk -F '\t' -v j="$AGGREGATE_JOB" -v id="$SKIP_CHECK_STEP_ID" '$1 == j && $3 == id { f = 1 } END { exit !f }' <<<"$REC_STEPID"; then
-    report "A SKIP IS CHECKED: lane(s) [$(uniq_list "$skip_lanes")] skip on their own row, but job '$AGGREGATE_JOB' has no step 'id: $SKIP_CHECK_STEP_ID' to check those skips against '$RESOLVER_JOB'."
+  agg_scope_report="$(awk -F '\t' -v j="$AGGREGATE_JOB" '$1 == j { print $2 }' <<<"$REC_SCOPEREPORT")"
+  if [[ -n "$agg_scope_report" ]]; then
+    while IFS= read -r slane; do
+      [[ -n "$slane" ]] || continue
+      srow="$(lane_to_row "$slane")"
+      if [[ "$agg_scope_report" != *"\"$slane\":\"run_$srow\""* || "$agg_scope_report" != *"needs.${RESOLVER_JOB}.outputs.run_${srow}"* ]]; then
+        report "A SKIP IS CHECKED: lane '$slane' skips on run_$srow, but job '$AGGREGATE_JOB' report-ci-status options-json does not map '$slane' to 'run_$srow' and pass needs.${RESOLVER_JOB}.outputs.run_${srow}."
+      fi
+    done <<<"$skip_lanes"
+  else
+    agg_results="$(awk -F '\t' -v j="$AGGREGATE_JOB" '$1 == j { print $2 }' <<<"$REC_RESULTSIN")"
+    if [[ "$agg_results" != "$SKIP_CHECKED_RESULTS" ]]; then
+      report "A SKIP IS CHECKED: lane(s) [$(uniq_list "$skip_lanes")] skip on their own row, but job '$AGGREGATE_JOB' aggregates results: ${agg_results:-<none>}. It must read exactly $SKIP_CHECKED_RESULTS, the step that passes a skip only where '$RESOLVER_JOB' said the lane had no work."
+    fi
+    if ! awk -F '\t' -v j="$AGGREGATE_JOB" -v id="$SKIP_CHECK_STEP_ID" '$1 == j && $3 == id { f = 1 } END { exit !f }' <<<"$REC_STEPID"; then
+      report "A SKIP IS CHECKED: lane(s) [$(uniq_list "$skip_lanes")] skip on their own row, but job '$AGGREGATE_JOB' has no step 'id: $SKIP_CHECK_STEP_ID' to check those skips against '$RESOLVER_JOB'."
+    fi
   fi
 fi
 

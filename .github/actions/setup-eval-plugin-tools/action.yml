@@ -19,10 +19,15 @@ runs:
       run: bash .base/.github/scripts/lib/install-pinned-ffmpeg.sh /opt/tools/bin
     - name: Install pinned shfmt for shell-reading plugins
       if: steps.tools.outputs.shfmt == 'true'
+      uses: melodic-software/ci-workflows/.github/actions/shfmt@main
+      with:
+        install-only: 'true'
+    - name: Put shfmt where eval runs can read it
+      if: steps.tools.outputs.shfmt == 'true'
       shell: bash
-      env:
-        BIN_DIR: /opt/tools/bin
-      run: bash .base/.github/actions/setup-pinned-shfmt/install-shfmt.sh
+      run: |
+        install -D -m 0755 "$(command -v shfmt)" /opt/tools/bin/shfmt
+        echo /opt/tools/bin >>"$GITHUB_PATH"
     - name: Install pinned goimports for go-format
       if: steps.tools.outputs.goimports == 'true'
       shell: bash

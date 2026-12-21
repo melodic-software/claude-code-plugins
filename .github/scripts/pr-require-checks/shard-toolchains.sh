@@ -15,12 +15,12 @@ OUT="${GITHUB_OUTPUT:-}"
 
 count=$(jq length <<<"$SUITES")
 if ((count == 0)); then
-  list="[]"
+  list='["none"]'
   needs="{}"
 else
   shards=$(((count + PER_SHARD - 1) / PER_SHARD))
   ((shards <= MAX_SHARDS)) || shards=$MAX_SHARDS
-  list=$(jq -nc --argjson n "$shards" '[range($n)]')
+  list=$(jq -nc --argjson n "$shards" '[range(1; $n + 1) | "scope-\(.)"]')
 
   assignments=$(jq -r '.[]' <<<"$SUITES" | suite_shards::assign "$shards" "$SECONDS_LIST")
 
@@ -37,7 +37,7 @@ else
       for (s = 0; s < shards; s++) {
         t = ""
         for (i = 1; i <= nt; i++) if ((s, tc[i]) in has) t = t (t == "" ? "" : " ") tc[i]
-        out = out (s ? "," : "") "\"" s "\":\"" t "\""
+        out = out (s ? "," : "") "\"scope-" (s + 1) "\":\"" t "\""
       }
       printf "%s}\n", out
     }

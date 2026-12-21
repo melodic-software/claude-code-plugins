@@ -45,7 +45,7 @@ No workflow holds the App key. A write activity gets its token from a broker:
 2. `pr-run-activity-write.yml`'s run job holds `id-token: write`. After the kill switch, the trigger
    gate, the base check and `resolve-config`, and before `select-trusted-text` and any head
    checkout, it runs
-   [`request-lane-token`](../../.github/actions/request-lane-token/README.md): it requests an OIDC
+   [`request-lane-token`](https://github.com/melodic-software/claude-code-plugins/blob/bc6c730e31f/.github/actions/request-lane-token/README.md): it requests an OIDC
    token for the audience in `LANES_BROKER_AUDIENCE` and sends it once to `LANES_BROKER_URL` with
    the lane, the activity and the PR number. It never retries. Either variable empty fails red.
 3. The broker verifies the token and mints only when every check passes: owner and repository
@@ -68,7 +68,7 @@ No workflow holds the App key. A write activity gets its token from a broker:
    structural, so it stays. (Amended 2026-10-11 below: a separate job now calls the broker.)
 
 The contract, including every deny reason, is in
-[`request-lane-token`](../../.github/actions/request-lane-token/README.md#the-broker).
+[`request-lane-token`](https://github.com/melodic-software/claude-code-plugins/blob/bc6c730e31f/.github/actions/request-lane-token/README.md#the-broker).
 github-iac
 [ADR 0015](https://github.com/melodic-software/github-iac/blob/main/docs/adr/0015-oidc-token-broker-for-pr-pipeline-lane-app-tokens.md)
 records the GitHub-side trust and declares the variables.
@@ -173,4 +173,4 @@ each red only on this step.
 A green lane check is therefore no proof the token was revoked. Annotations report only failure
 or uncertainty: a DELETE other than 204 is a warning, and a 204 whose read-back is not 401 is a
 notice. A confirmed revoke, 204 then 401, raises no annotation and is recorded in the step log.
-The contract is in [`request-lane-token`, "Revoking the token"](../../.github/actions/request-lane-token/README.md#revoking-the-token).
+The contract is in [`request-lane-token`, "Revoking the token"](https://github.com/melodic-software/claude-code-plugins/blob/bc6c730e31f/.github/actions/request-lane-token/README.md#revoking-the-token).

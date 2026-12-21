@@ -1,10 +1,10 @@
 name: Test Python
 description: Run affected Python test suites.
 inputs:
-  legs:
-    description: Forwarded input `legs`.
+  partitions:
+    description: Forwarded input `partitions`.
     required: false
-    default: '[0]'
+    default: '["none"]'
   plan:
     description: Forwarded input `plan`.
     required: false
@@ -26,10 +26,10 @@ runs:
     uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
     with:
       node-version-file: .node-version
-  - name: Resolve this leg's toolchain flags
-    id: leg_flags
+  - name: Resolve this partition's toolchain flags
+    id: partition_flags
     shell: bash
-    run: node .github/capabilities/pr-checks/resolve-leg-flags.ts
+    run: node .github/capabilities/pr-checks/resolve-partition-flags.ts
   - name: Restore the npm cache
     id: npm_cache
     uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -48,9 +48,16 @@ runs:
       path: ~/.cache/pip
       key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'plugins/animation/requirements.txt') }}
       restore-keys: pip-${{ runner.os }}-${{ runner.arch }}-
+  - name: Restore the pinned ffmpeg download
+    id: ffmpeg_cache
+    if: steps.partition_flags.outputs.needs_ffmpeg == 'true'
+    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    with:
+      path: ~/.cache/ci-tools-ffmpeg
+      key: ci-tools-ffmpeg-${{ runner.os }}-${{ runner.arch }}-n8.1.3-9-g29e619e767
   - name: Restore the Playwright browser
     id: playwright_cache
-    if: steps.leg_flags.outputs.needs_playwright == 'true'
+    if: steps.partition_flags.outputs.needs_playwright == 'true'
     uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
     with:
       path: ~/.cache/ms-playwright
@@ -60,7 +67,13 @@ runs:
     env:
       PLAYWRIGHT_CACHE_HIT: ${{ steps.playwright_cache.outputs.cache-hit }}
     shell: bash
-    run: node .github/capabilities/pr-checks/install-leg-toolchains.ts python
+    run: node .github/capabilities/pr-checks/install-partition-toolchains.ts python
+  - name: Save the pinned ffmpeg download
+    if: github.ref == 'refs/heads/main' && steps.partition_flags.outputs.needs_ffmpeg == 'true' && steps.ffmpeg_cache.outputs.cache-hit != 'true'
+    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    with:
+      path: ~/.cache/ci-tools-ffmpeg
+      key: ${{ steps.ffmpeg_cache.outputs.cache-primary-key }}
   - name: Save the npm cache
     if: github.ref == 'refs/heads/main' && steps.npm_cache.outputs.cache-hit != 'true'
     uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -79,11 +92,15 @@ runs:
     with:
       path: ~/.cache/ms-playwright
       key: ${{ steps.playwright_cache.outputs.cache-primary-key }}
-  - name: Run this leg's Python suites
+  - name: Run this partition's Python suites
     env:
       ANIMATION_REQUIRE_DEPS: '1'
+      MEDIA_RENDER_REQUIRE_DEPS: '1'
+      EXPLAINER_VIDEO_REQUIRE_DEPS: '1'
+      SPEECH_REQUIRE_DEPS: '1'
+      DEMO_VIDEO_REQUIRE_DEPS: '1'
       INVENTORY_REQUIRE_ACORN: '1'
       CODE_TIDYING_REQUIRE_TREE_SITTER: '1'
       PLUGIN_TEST_REQUIRE_NODE: '1'
     shell: bash
-    run: bash .github/scripts/pr-require-checks/run-python-leg.sh
+    run: bash .github/scripts/pr-require-checks/run-python-partition.sh

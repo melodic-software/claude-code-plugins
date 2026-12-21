@@ -256,9 +256,10 @@ jobs:
 
       - name: Isolate the runner
         if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
-        uses: $/.github/actions/setup-runner-isolation
+        uses: melodic-software/ci-workflows/.github/actions/install-subprocess-isolation@main
         with:
-          install-subprocess-isolation: "true"
+          install-bwrap: "true"
+          remove-sudo: "true"
 
       - name: Install the locked root toolchain
         timeout-minutes: 5

@@ -29,7 +29,9 @@ if [[ -z "$FLOOR_MET" ]]; then
   exit 0
 fi
 
-(cd "$SCRIPT_DIR" && "$PYTHON" -m unittest -v test_audit_performance)
+if [[ "${CI_SKIP_PYTHON_UNIT:-}" != "1" ]]; then
+  (cd "$SCRIPT_DIR" && "$PYTHON" -m unittest -v test_audit_performance)
+fi
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT

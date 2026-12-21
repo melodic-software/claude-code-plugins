@@ -157,12 +157,52 @@ CORPUS_TRIGGER_PATTERNS: tuple[tuple[str, str], ...] = (
         "pr-require-checks workflow triggers whole-corpus CI",
     ),
     (
-        ".github/actions/pr-require-checks/*/action.yml",
-        "pr-require-checks action triggers whole-corpus CI",
+        ".github/actions/pr-require-checks/select-tests/action.yml",
+        "select-tests action triggers whole-corpus CI",
     ),
     (
-        ".github/capabilities/pr-checks/*",
-        "pr-checks capability triggers whole-corpus CI",
+        ".github/capabilities/pr-checks/plan-test-lanes.ts",
+        "plan-test-lanes capability triggers whole-corpus CI",
+    ),
+    (
+        ".github/actions/pr-require-checks/test-bash/action.yml",
+        "test-bash action triggers the full Bash corpus",
+    ),
+    (
+        ".github/capabilities/pr-checks/run-bash-partition.ts",
+        "run-bash-partition capability triggers the full Bash corpus",
+    ),
+    (
+        ".github/capabilities/pr-checks/run-bash-leg.ts",
+        "run-bash-leg capability triggers the full Bash corpus",
+    ),
+    (
+        ".github/actions/pr-require-checks/test-python/action.yml",
+        "test-python action triggers the full Python corpus",
+    ),
+    (
+        ".github/actions/pr-require-checks/test-node/action.yml",
+        "test-node action triggers the full Node corpus",
+    ),
+    (
+        ".github/capabilities/pr-checks/run-outside-node-packages.ts",
+        "run-outside-node-packages capability triggers the full Node corpus",
+    ),
+    (
+        ".github/capabilities/pr-checks/install-partition-toolchains.ts",
+        "install-partition-toolchains triggers full Bash and Python corpora",
+    ),
+    (
+        ".github/capabilities/pr-checks/install-leg-toolchains.ts",
+        "install-leg-toolchains triggers full Bash and Python corpora",
+    ),
+    (
+        ".github/capabilities/pr-checks/resolve-partition-flags.ts",
+        "resolve-partition-flags triggers full Bash and Python corpora",
+    ),
+    (
+        ".github/capabilities/pr-checks/resolve-leg-flags.ts",
+        "resolve-leg-flags triggers full Bash and Python corpora",
     ),
     (".python-version", "Python version pin triggers the full Python corpus"),
     ("pyproject.toml", "Python project config triggers the full Python corpus"),
@@ -175,6 +215,14 @@ CORPUS_TRIGGER_PATTERNS: tuple[tuple[str, str], ...] = (
     (
         "plugins/animation/requirements.txt",
         "animation Python requirements pin triggers the full Python corpus",
+    ),
+    (
+        "plugins/playwright/skills/demo-video/requirements.txt",
+        "demo-video Python requirements pin triggers the full Python corpus",
+    ),
+    (
+        "lib/media-render/requirements.txt",
+        "media-render Python requirements pin triggers the full Python corpus",
     ),
     (".node-version", "Node version pin triggers the full Node corpus"),
     ("package.json", "root Node manifest triggers the full Node corpus"),

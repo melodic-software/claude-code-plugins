@@ -162,9 +162,10 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
       - name: Isolate the runner
         if: steps.prompt.outcome == 'success'
-        uses: $/.github/actions/setup-runner-isolation
+        uses: melodic-software/ci-workflows/.github/actions/install-subprocess-isolation@main
         with:
-          install-subprocess-isolation: "true"
+          install-bwrap: "true"
+          remove-sudo: "true"
       - name: Propose the edit on the API key
         id: run-key
         if: steps.prompt.outcome == 'success' && steps.key.outputs.present == 'true'
@@ -259,6 +260,5 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }

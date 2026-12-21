@@ -1,3 +1,4 @@
+import os
 import shutil
 import subprocess
 import tempfile
@@ -7,6 +8,7 @@ from pathlib import Path
 import media_captions as mc
 
 LIMITS = {"max_words": 8, "min_seconds": 0.834, "seconds_per_word": 0.3}
+REQUIRE = os.environ.get("MEDIA_RENDER_REQUIRE_DEPS") == "1"
 
 
 def words(*spec):
@@ -53,8 +55,14 @@ class CaptionsTest(unittest.TestCase):
         margin_v = int(text.split("Style: Default,")[1].split(",")[20])
         self.assertGreaterEqual(margin_v, 2160 // 8)
 
-    @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is not on PATH")
+    @unittest.skipUnless(
+        shutil.which("ffmpeg") or REQUIRE,
+        "ffmpeg is not on PATH (set MEDIA_RENDER_REQUIRE_DEPS=1 to fail instead)",
+    )
     def test_two_line_cue_box_stays_inside_the_caption_band(self):
+        self.assertIsNotNone(
+            shutil.which("ffmpeg"), "ffmpeg missing and MEDIA_RENDER_REQUIRE_DEPS=1"
+        )
         w, h, band = 3840, 2160, 0.24
         cue = "a caption long enough that libass has to wrap it onto a second line of words at this font size, even on a 4K frame"
         with tempfile.TemporaryDirectory() as d:

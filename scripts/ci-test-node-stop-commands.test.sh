@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/*/action.yml .github/capabilities/pr-checks/run-outside-node-packages.ts .github/capabilities/pr-checks/resolve-leg-flags.ts .github/capabilities/pr-checks/install-leg-toolchains.ts
+# test-scope: .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/*/action.yml .github/capabilities/pr-checks/run-outside-node-packages.ts .github/capabilities/pr-checks/resolve-partition-flags.ts .github/capabilities/pr-checks/install-partition-toolchains.ts
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -11,8 +11,8 @@ PYTHON_WF="$ACTIONS_DIR/test-python/action.yml"
 NODE_WF="$ACTIONS_DIR/test-node/action.yml"
 VERIFY_WF="$ACTIONS_DIR/verify-scope/action.yml"
 OUTSIDE_SCRIPT="$ROOT/.github/capabilities/pr-checks/run-outside-node-packages.ts"
-FLAGS_SCRIPT="$ROOT/.github/capabilities/pr-checks/resolve-leg-flags.ts"
-TOOLCHAINS_SCRIPT="$ROOT/.github/capabilities/pr-checks/install-leg-toolchains.ts"
+FLAGS_SCRIPT="$ROOT/.github/capabilities/pr-checks/resolve-partition-flags.ts"
+TOOLCHAINS_SCRIPT="$ROOT/.github/capabilities/pr-checks/install-partition-toolchains.ts"
 
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
@@ -80,9 +80,9 @@ for (const [label, text, lane] of [
   }
   if (
     !text.includes("id: toolchains") ||
-    !text.includes(`node .github/capabilities/pr-checks/install-leg-toolchains.ts ${lane}`)
+    !text.includes(`node .github/capabilities/pr-checks/install-partition-toolchains.ts ${lane}`)
   ) {
-    errors.push(`${label} install step does not run install-leg-toolchains.ts ${lane}`);
+    errors.push(`${label} install step does not run install-partition-toolchains.ts ${lane}`);
   }
   if (
     !text.includes(
@@ -96,14 +96,14 @@ for (const [label, text, lane] of [
   }
 }
 if (!toolchainsText.includes('browser_downloaded: "true"')) {
-  errors.push('install-leg-toolchains.ts does not set browser_downloaded: "true" via setOutputs');
+  errors.push('install-partition-toolchains.ts does not set browser_downloaded: "true" via setOutputs');
 }
-if (!bashText.includes("if: steps.leg_flags.outputs.needs_playwright == 'true'")) {
-  errors.push("test-bash restore does not gate on steps.leg_flags.outputs.needs_playwright == 'true'");
+if (!bashText.includes("if: steps.partition_flags.outputs.needs_playwright == 'true'")) {
+  errors.push("test-bash restore does not gate on steps.partition_flags.outputs.needs_playwright == 'true'");
 }
 for (const need of ["browser", "animation"]) {
   if (!flagsText.includes(`"${need}"`)) {
-    errors.push(`resolve-leg-flags.ts does not check ${need} for needs_playwright`);
+    errors.push(`resolve-partition-flags.ts does not check ${need} for needs_playwright`);
   }
 }
 if (errors.length > 0) {
@@ -164,8 +164,8 @@ for (const name of actionNames) {
       mainGatedStepIds.add(idMatch[1]);
     }
     if (/uses: *actions\/cache\/(?:restore|save)@/.test(step)) {
-      if (/\n +(?:key|restore-keys):[^]*leg_flags/.test(step)) {
-        errors.push(`${name}/action.yml embeds leg_flags in an actions/cache key or restore-keys`);
+      if (/\n +(?:key|restore-keys):[^]*(?:leg_flags|partition_flags)/.test(step)) {
+        errors.push(`${name}/action.yml embeds partition_flags in an actions/cache key or restore-keys`);
       }
     }
     if (/uses: *actions\/cache\/restore@/.test(step)) {

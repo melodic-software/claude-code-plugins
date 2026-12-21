@@ -43,9 +43,9 @@ each result to be `success`, failing closed through execution
 (`!cancelled()`, never a success-guard, so a skipped lane cannot report
 success to branch protection). The one exception is an ordered skip: a lane the change gives
 no work skips as a job, and `ci-status` counts that skip as `success` only when
-`select-tests` succeeded and the `run_<row>` output that its `Check each skipped lane against
-scope` step maps to that lane is `false`; any other skip stays red. The selection trace (`scripts/selection-audit.sh trace`) runs
-in `verify-test-scope`, sharded by `selection_shards` (`shard k` of `N`).
+`select-tests` succeeded and the `run_<row>` output that its `Aggregate lane results`
+step's `scope-map` in `options-json` maps to that lane is `false`; any other skip stays red. The selection trace (`scripts/selection-audit.sh trace`) runs
+in `verify-test-scope`, partitioned by `selection_partitions` (`scope-1..scope-N`).
 On a draft pull request every lane but
 `select-tests` carries a draft gate, so a draft run lints and tests nothing, and its
 `ci-status` passes those skips with the notice `draft: lanes not run; the
@@ -57,10 +57,10 @@ aggregate, as an informational platform lane; `pr-test-platforms.yml` says so at
 top of the file and warns against wiring it into any required check. It runs in
 its own workflow because nothing gates on it and, inside `pr-require-checks.yml`, it was the
 longest job in the run: time-to-green is measured to the run's completion, so an
-advisory lane was setting the number. Its `on.paths` filters repeat the `shell`,
-`python` and `powershell` groups of `pr-require-checks.yml`'s detect-changes table, so a diff
-that touches none of them starts no Windows run; the two are kept in step by
-hand. Inside a run, its `select-tests-windows` job runs the same planner over the same
+advisory lane was setting the number. Its `on.paths` filter lists the platform-test
+workflow, its `.github/actions/run-platform-lane/**` action, `.python-version`, and the
+top-level `scripts/**`, `lib/**`, and `plugins/**` trees, so a diff outside those paths
+starts no Windows or macOS run. Inside a run, its `select-tests-windows` job runs the same planner over the same
 diff, and a Windows step runs only when the change selects its suite
 (`scripts/test-windows-plan.txt`), counting no changed path that
 `scripts/test-windows-inert-paths.txt` lists; a schedule run (09:17 and 16:17 UTC), a

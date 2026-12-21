@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: .github/scripts/lib/install-pinned-duckdb.sh
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -29,6 +30,7 @@ printf 'playwright==1.50.0\n' >"$TMP/repo/plugins/explainer-video/requirements.i
 printf 'echo relock-check >>"%s/calls.log"\n' "$TMP" >"$TMP/repo/.github/scripts/pr-require-checks/dependency-relock.mjs"
 printf 'echo install-lefthook >>"%s/calls.log"\n' "$TMP" >"$TMP/repo/.github/scripts/pr-require-checks/install-lefthook.sh"
 printf 'echo install-ffmpeg >>"%s/calls.log"\n' "$TMP" >"$TMP/repo/.github/scripts/lib/install-pinned-ffmpeg.sh"
+cp "$ROOT/.github/scripts/lib/install-pinned-duckdb.sh" "$TMP/repo/.github/scripts/lib/install-pinned-duckdb.sh"
 printf 'echo install-inventory >>"%s/calls.log"\n' "$TMP" >"$TMP/repo/plugins/harness-ops/skills/inventory/scripts/parser_reader.py"
 printf 'echo install-visualcheck $* >>"%s/calls.log"\n' "$TMP" >"$TMP/repo/plugins/testing/skills/check-visual-parity/scripts/visual-compare.sh"
 printf 'echo node-playwright $* >>"%s/calls.log"\n' "$TMP" >"$TMP/repo/node_modules/playwright/cli.js"
@@ -73,8 +75,9 @@ if [[ "$rc" -eq 0 ]] &&
   grep -qF 'install-ffmpeg' "$TMP/calls.log" &&
   grep -qF 'install-lefthook' "$TMP/calls.log" &&
   grep -qF 'install-visualcheck install --deps-dir .work' "$TMP/calls.log" &&
-  grep -qF "$TMP/rt/duckdb" "$TMP/ghpath"; then
-  ok "installs every requested toolchain and updates GITHUB_PATH (X64)"
+  grep -qF "$TMP/rt/duckdb" "$TMP/ghpath" &&
+  grep -qF "$TMP/home/.local/bin" "$TMP/ghpath"; then
+  ok "installs every requested toolchain and updates GITHUB_PATH"
 else
   bad "installs every requested toolchain and updates GITHUB_PATH (X64)" "rc=$rc log=$(tr '\n' '|' <"$TMP/calls.log")"
 fi
@@ -109,14 +112,14 @@ fi
 : >"$TMP/ghpath"
 PATH="$TMP/bin:$PATH" HOME="$TMP/home" RUNNER_TEMP="$TMP/rt" GITHUB_WORKSPACE="$TMP/repo" \
   GITHUB_PATH="$TMP/ghpath" PLAYWRIGHT_CACHE_HIT=true \
-  bash -c 'cd "$1" && bash "$2" "browser mediarender"' _ "$TMP/repo" "$SCRIPT" >/dev/null
+  bash -c 'cd "$1" && bash "$2" "$3"' _ "$TMP/repo" "$SCRIPT" "browser mediarender" >/dev/null
 rc=$?
 if [[ "$rc" -eq 0 ]] &&
   grep -qF 'python -m playwright install --only-shell chromium' "$TMP/calls.log" &&
-  ! grep -qF 'node_modules/playwright/cli.js' "$TMP/calls.log"; then
-  ok "mediarender still ensures Python Chromium on Node Playwright cache hit"
+  grep -qF 'node node_modules/playwright/cli.js install --only-shell chromium' "$TMP/calls.log"; then
+  ok "mediarender and browser run idempotent Playwright installs even on cache hit"
 else
-  bad "mediarender still ensures Python Chromium on Node Playwright cache hit" "rc=$rc log=$(tr '\n' '|' <"$TMP/calls.log")"
+  bad "mediarender and browser run idempotent Playwright installs even on cache hit" "rc=$rc log=$(tr '\n' '|' <"$TMP/calls.log")"
 fi
 
 test_harness::report

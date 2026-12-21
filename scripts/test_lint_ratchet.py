@@ -497,6 +497,32 @@ class CheckRatchetTest(unittest.TestCase):
             self.assertEqual(rc, 2)
             self.assertIn("lint-ratchet:", err)
 
+    def test_allow_missing_counter_defaults_to_zero_ceiling(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._setup_ruff_workspace(root)
+            ratchet_path = root / ".github" / "lint-ratchets.json"
+            ratchet_path.parent.mkdir(parents=True, exist_ok=True)
+            ratchet_path.write_text('{"counters": []}\n', encoding="utf-8")
+            (root / "scripts" / "dirty.py").write_text("import os\n", encoding="utf-8")
+            rc, _, err = self._run_main(
+                [
+                    "ruff",
+                    "--root",
+                    str(root),
+                    "--check-ratchet",
+                    str(ratchet_path),
+                    "--allow-missing-counter",
+                    "--files",
+                    "scripts/dirty.py",
+                ]
+            )
+            self.assertEqual(rc, 1)
+            self.assertIn(
+                "ABOVE  ruff-violations: scripts/dirty.py violations=1 > ceiling 0",
+                err,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

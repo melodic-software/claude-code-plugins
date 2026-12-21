@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SHARD="${SHARD:?SHARD is required}"
+SHARD="${SHARD_INDEX:?SHARD_INDEX is required}"
 RUNNER_TEMP="${RUNNER_TEMP:?RUNNER_TEMP is required}"
 
-shards=$(jq length <<<"${TRACE_SHARDS:-[]}")
+shards=$(jq length <<<"${TRACE_PARTITIONS:-[]}")
 ((shards > 0)) || {
-  echo "::error::select-tests lists suites to trace but gave no trace shard."
+  echo "::error::select-tests lists suites to trace but gave no trace partition."
   exit 1
 }
 

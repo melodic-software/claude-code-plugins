@@ -53,35 +53,38 @@ outputs:
   lane_base:
     description: Forwarded output `lane_base`.
     value: ${{ steps.base.outputs.ref }}
-  bash_legs:
-    description: Forwarded output `bash_legs`.
-    value: ${{ steps.plan.outputs.bash_legs }}
+  bash_partitions:
+    description: Forwarded output `bash_partitions`.
+    value: ${{ steps.plan.outputs.bash_partitions }}
   bash_plan:
     description: Forwarded output `bash_plan`.
     value: ${{ steps.plan.outputs.bash_plan }}
   bash_needs:
     description: Forwarded output `bash_needs`.
     value: ${{ steps.plan.outputs.bash_needs }}
-  python_legs:
-    description: Forwarded output `python_legs`.
-    value: ${{ steps.plan.outputs.python_legs }}
+  bash_hybrid_skip_py:
+    description: Forwarded output `bash_hybrid_skip_py`.
+    value: ${{ steps.plan.outputs.bash_hybrid_skip_py }}
+  python_partitions:
+    description: Forwarded output `python_partitions`.
+    value: ${{ steps.plan.outputs.python_partitions }}
   python_plan:
     description: Forwarded output `python_plan`.
     value: ${{ steps.plan.outputs.python_plan }}
   python_needs:
     description: Forwarded output `python_needs`.
     value: ${{ steps.plan.outputs.python_needs }}
-  node_legs:
-    description: Forwarded output `node_legs`.
-    value: ${{ steps.plan.outputs.node_legs }}
+  node_partitions:
+    description: Forwarded output `node_partitions`.
+    value: ${{ steps.plan.outputs.node_partitions }}
   node_plan:
     description: Forwarded output `node_plan`.
     value: ${{ steps.plan.outputs.node_plan }}
   selection_suites:
     description: Forwarded output `selection_suites`.
     value: ${{ steps.suites.outputs.list }}
-  selection_shards:
-    description: Forwarded output `selection_shards`.
+  selection_partitions:
+    description: Forwarded output `selection_partitions`.
     value: ${{ steps.shards.outputs.list }}
   selection_needs:
     description: Forwarded output `selection_needs`.
@@ -134,11 +137,7 @@ runs:
     uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
   - name: Resolve the diff base
     id: base
-    env:
-      BASE_REF: ${{ github.base_ref }}
-      MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
-    shell: bash
-    run: scripts/resolve-diff-base.sh
+    uses: melodic-software/ci-workflows/.github/actions/resolve-diff-base@main
   - name: Test the docs-only detector
     shell: bash
     run: bash scripts/check-docs-only.test.sh
@@ -233,24 +232,18 @@ runs:
     uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
     with:
       python-version-file: .python-version
-  - name: Restore the tree-sitter pip cache
-    id: tree_sitter_pip_cache
+  - name: Restore the pip cache for tree-sitter
+    id: pip_cache
     if: steps.base.outputs.ref != '' && github.event.pull_request.draft != true && steps.detect.outputs.docs_only != 'true'
     uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
     with:
       path: ~/.cache/pip
-      key: pip-tree-sitter-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt') }}
-      restore-keys: pip-tree-sitter-${{ runner.os }}-${{ runner.arch }}-
+      key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'plugins/animation/requirements.txt') }}
+      restore-keys: pip-${{ runner.os }}-${{ runner.arch }}-
   - name: Install tree-sitter for the comment-only check
     if: steps.base.outputs.ref != '' && github.event.pull_request.draft != true && steps.detect.outputs.docs_only != 'true'
     shell: bash
     run: bash .github/scripts/pr-require-checks/install-ci-requirements.sh --tree-sitter
-  - name: Save the tree-sitter pip cache
-    if: github.ref == 'refs/heads/main' && steps.tree_sitter_pip_cache.outcome == 'success' && steps.tree_sitter_pip_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-    with:
-      path: ~/.cache/pip
-      key: ${{ steps.tree_sitter_pip_cache.outputs.cache-primary-key }}
   - name: List the suites the change adds or changes
     id: suites
     if: steps.base.outputs.ref != '' && github.event.pull_request.draft != true
@@ -259,7 +252,7 @@ runs:
       DOCS_ONLY: ${{ steps.detect.outputs.docs_only }}
     shell: bash
     run: bash .github/scripts/pr-require-checks/select-changed-suites.sh
-  - name: Shard the listed suites
+  - name: Partition the listed suites
     id: shards
     if: steps.suites.outputs.any == 'true'
     env:

@@ -60,7 +60,11 @@ if [[ "${1:-}" == "--worker" ]]; then
   # Concurrent pwsh starts sharing one MultiCoreJit profile can crash: https://github.com/dotnet/runtime/issues/121977
   export DOTNET_MultiCoreJitMinNumCpus=65535
   start=$SECONDS
-  bash "$suite" >"$log.out" 2>&1 || rc=$?
+  if [[ -n "${CI_SKIP_PYTHON_UNIT_SUITES:-}" && ":${CI_SKIP_PYTHON_UNIT_SUITES}:" == *":${suite}:"* ]]; then
+    CI_SKIP_PYTHON_UNIT=1 bash "$suite" >"$log.out" 2>&1 || rc=$?
+  else
+    bash "$suite" >"$log.out" 2>&1 || rc=$?
+  fi
   secs=$((SECONDS - start))
   require_log_dir
   printf '%s\n' "$secs" >"$log.secs"

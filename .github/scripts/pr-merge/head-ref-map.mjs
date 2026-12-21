@@ -4,7 +4,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { createGitHub } from "../lib/github-client.mjs";
-import { readDefaultBranchTip, requireBehindTip } from "../../actions/check-trusted-trigger/check-trusted-trigger.mjs";
+import { readDefaultBranchTip, requireBehindTip } from "../lib/default-branch-tip.mjs";
 import { escapeCommand, ghDownload, newestTrustedRun, sharedReads } from "./rotation.mjs";
 
 export const MAP_ARTIFACT = "pr-merge-head-refs";

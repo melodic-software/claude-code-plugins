@@ -64,16 +64,17 @@ jobs:
       run_hook_budget_windows: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.hook_budget_scope.outputs.applies != 'false' }}
       lane_base: ${{ steps.base.outputs.ref }}
       standards_sha: ${{ steps.standards.outputs.sha }}
-      bash_legs: ${{ steps.plan.outputs.bash_legs }}
+      bash_partitions: ${{ steps.plan.outputs.bash_partitions }}
       bash_plan: ${{ steps.plan.outputs.bash_plan }}
       bash_needs: ${{ steps.plan.outputs.bash_needs }}
-      python_legs: ${{ steps.plan.outputs.python_legs }}
+      bash_hybrid_skip_py: ${{ steps.plan.outputs.bash_hybrid_skip_py }}
+      python_partitions: ${{ steps.plan.outputs.python_partitions }}
       python_plan: ${{ steps.plan.outputs.python_plan }}
       python_needs: ${{ steps.plan.outputs.python_needs }}
-      node_legs: ${{ steps.plan.outputs.node_legs }}
+      node_partitions: ${{ steps.plan.outputs.node_partitions }}
       node_plan: ${{ steps.plan.outputs.node_plan }}
       selection_suites: ${{ steps.suites.outputs.list }}
-      selection_shards: ${{ steps.shards.outputs.list }}
+      selection_partitions: ${{ steps.shards.outputs.list }}
       selection_needs: ${{ steps.shards.outputs.needs }}
       playwright_cache_key: ${{ steps.playwright_key.outputs.key }}
     # A comment INSIDE the job body, between two mapping keys.
@@ -448,34 +449,39 @@ f="$scratch/ordered-skip-no-check-step.yml"
 xform_delete "$ordered" "        id: lanes" "$f"
 expect "an ordered skip with no checking step is rejected" 1 "has no step 'id: lanes'" --check "$f"
 
+f_opt="$scratch/ordered-skip-options-json.yml"
+awk '
+  /^      - name: Check each skipped lane against scope/ { skip = 1; next }
+  skip && /^      - name:/ { skip = 0 }
+  skip { next }
+  /^          treat-skipped-as: fail$/ { next }
+  /^          results: \$\{\{ steps\.lanes\.outputs\.results \}\}$/ {
+    print "          options-json: ${{ format(\x27{{\"treat-skipped-as\":{0},\"needs-status\":{{\"select-tests\":{1},\"alpha\":{2},\"beta\":{3},\"delta\":{4},\"test-python\":{5}}},\"scope-outputs\":{{\"run_python\":{6}}},\"scope-map\":{{\"test-python\":\"run_python\"}}}}\x27, toJSON(github.event.pull_request.draft && \x27pass\x27 || \x27fail\x27), toJSON(needs.select-tests.result), toJSON(needs.alpha.result), toJSON(needs.beta.result), toJSON(needs.delta.result), toJSON(needs.test-python.result), toJSON(needs.select-tests.outputs.run_python)) }}"
+    next
+  }
+  { print }
+' "$ordered" >"$f_opt"
+expect "an ordered skip verified by options-json report-ci-status scope-map is allowed" 0 "scope resolved once" --check "$f_opt"
+
+f_opt_missing_map="$scratch/ordered-skip-options-json-missing-map.yml"
+sed '/options-json:/s/"test-python":"run_python"//g' "$f_opt" >"$f_opt_missing_map"
+expect "options-json report-ci-status missing a skipping lane in scope-map is rejected" 1 "A SKIP IS CHECKED" --check "$f_opt_missing_map"
+
+f_opt_missing_out="$scratch/ordered-skip-options-json-missing-out.yml"
+sed '/options-json:/s/needs\.select-tests\.outputs\.run_python/needs.select-tests.outputs.run_bash/g' "$f_opt" >"$f_opt_missing_out"
+expect "options-json report-ci-status missing needs.select-tests.outputs.run_python is rejected" 1 "A SKIP IS CHECKED" --check "$f_opt_missing_out"
+
 audit_form="${skip_form/run_python/run_workflows}"
 audit="$scratch/reusable-lane.yml"
-xform_insert_after "$ordered" "      - test-python" "      - pr-audit-workflows" "$scratch/ra1.yml"
+xform_insert_after "$ordered" "      - test-python" "      - pr-audit-other" "$scratch/ra1.yml"
 xform_append "$scratch/ra1.yml" "
-  pr-audit-workflows:
+  pr-audit-other:
     needs: [select-tests]
     if: $audit_form
     uses: some-org/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
     with:
       paths: ." "$audit"
-expect "the sanctioned reusable lane skipping on its run_workflows row is allowed" 0 "scope resolved once" --check "$audit"
-
-f="$scratch/reusable-lane-with-read.yml"
-xform_insert_after "$audit" "      paths: ." "      runner: \${{ needs.select-tests.outputs.run_workflows }}" "$f"
-expect "the sanctioned reusable lane reading an output in with: is rejected" 1 "delegates to a reusable workflow" --check "$f"
-
-f="$scratch/reusable-lane-other-job.yml"
-xform_replace_line "$audit" "  pr-audit-workflows:" "  pr-audit-other:" "$scratch/ro1.yml"
-xform_replace_line "$scratch/ro1.yml" "      - pr-audit-workflows" "      - pr-audit-other" "$f"
-expect "another reusable job with the sanctioned condition is rejected" 1 "delegates to a reusable workflow" --check "$f"
-
-f="$scratch/reusable-lane-flipped.yml"
-xform_replace_line "$audit" "    if: $audit_form" "    if: ${audit_form/"run_workflows == 'true'"/"run_workflows == 'false'"}" "$f"
-expect "the reusable lane with its polarity flipped is rejected" 1 "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER" --check "$f"
-
-f="$scratch/reusable-lane-other-row.yml"
-xform_replace_line "$audit" "    if: $audit_form" "    if: ${audit_form/run_workflows/run_full}" "$f"
-expect "the reusable lane skipping on another row is rejected" 1 "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER" --check "$f"
+expect "an unsanctioned reusable job reading run_workflows is rejected" 1 "delegates to a reusable workflow" --check "$audit"
 
 f="$scratch/missing-edge.yml"
 xform_delete "$base" "needs: [select-tests]" "$f"
@@ -537,19 +543,23 @@ xform_insert_after "$base" "  gamma:" "    if: \${{ !cancelled() }}\n    env:\n 
 expect "a data read does not excuse a gated consumer carrying !cancelled()" 1 "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER: job 'gamma'" --check "$f"
 
 f="$scratch/data-matrix.yml"
-xform_replace_line "$sharded" "      matrix: \${{" "      matrix:\n        leg: \${{ fromJSON(needs.select-tests.outputs.bash_legs || '[0]') }}" "$f"
-expect "the matrix sized from bash_legs with its one-leg default is allowed" 0 "scope resolved once" --check "$f"
+# shellcheck disable=SC2016 # literal GitHub Actions expressions in workflow fixture
+xform_replace_line "$sharded" "      matrix: \${{" '      matrix:\n        partition: ${{ fromJSON(needs.select-tests.outputs.bash_partitions || '\''["none"]'\'') }}' "$f"
+expect "the matrix sized from bash_partitions with its none sentinel default is allowed" 0 "scope resolved once" --check "$f"
 
 f="$scratch/data-matrix-python.yml"
-xform_replace_line "$sharded" "      matrix: \${{" "      matrix:\n        leg: \${{ fromJSON(needs.select-tests.outputs.python_legs || '[0]') }}" "$f"
-expect "the matrix sized from python_legs with its one-leg default is allowed" 0 "scope resolved once" --check "$f"
+# shellcheck disable=SC2016 # literal GitHub Actions expressions in workflow fixture
+xform_replace_line "$sharded" "      matrix: \${{" '      matrix:\n        partition: ${{ fromJSON(needs.select-tests.outputs.python_partitions || '\''["none"]'\'') }}' "$f"
+expect "the matrix sized from python_partitions with its none sentinel default is allowed" 0 "scope resolved once" --check "$f"
 
 f="$scratch/data-matrix-shards.yml"
-xform_replace_line "$sharded" "      matrix: \${{" "      matrix:\n        shard: \${{ fromJSON(needs.select-tests.outputs.selection_shards || '[0]') }}" "$f"
-expect "the matrix sized from selection_shards with its one-shard default is allowed" 0 "scope resolved once" --check "$f"
+# shellcheck disable=SC2016 # literal GitHub Actions expressions in workflow fixture
+xform_replace_line "$sharded" "      matrix: \${{" '      matrix:\n        partition: ${{ fromJSON(needs.select-tests.outputs.selection_partitions || '\''["none"]'\'') }}' "$f"
+expect "the matrix sized from selection_partitions with its none sentinel default is allowed" 0 "scope resolved once" --check "$f"
 
 f="$scratch/data-matrix-no-default.yml"
-xform_replace_line "$sharded" "      matrix: \${{" "      matrix:\n        leg: \${{ fromJSON(needs.select-tests.outputs.bash_legs) }}" "$f"
+# shellcheck disable=SC2016 # literal GitHub Actions expressions in workflow fixture
+xform_replace_line "$sharded" "      matrix: \${{" '      matrix:\n        partition: ${{ fromJSON(needs.select-tests.outputs.bash_partitions) }}' "$f"
 expect "the matrix read without its default is rejected" 1 "outside the aggregator feed template" --check "$f"
 
 f="$scratch/data-in-job-if.yml"

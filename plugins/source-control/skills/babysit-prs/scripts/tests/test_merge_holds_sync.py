@@ -1,6 +1,7 @@
 # test-scope: scripts/sync-hold-floor.py docs/conventions/pr-pipeline.yaml docs/conventions/pr-pipeline/pr-pipeline.schema.json lib/merge-readiness.sh .github/actions/* .github/scripts/* .github/workflows/* .github/recurring-schedule.json
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/babysit_*.py plugins/source-control/skills/babysit-prs/scripts/diff_risk.py plugins/source-control/lib/merge-holds.mjs lib/prerequisites.mjs lib/publish-gate.mjs plugins/evals/skills/plugin-eval/scripts/noise-report.py plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/win-test.py plugins/evals/skills/validate/scripts/validate-cases.py plugins/harness-ops/skills/inventory/scripts/parser_reader.py plugins/performance/scripts/ratchet.py plugins/work-items/scripts/charge-words.json scripts/check-declared-prerequisites.mjs scripts/validate-plugin-contracts.mjs plugins/evals/scripts/case_covers.py
 # test-scope: lib/merge-hold-labels.json lib/carry-refuses.json plugins/source-control/.claude-plugin/plugin.json lib/cli-version-check.mjs plugins/formal-verification/lib/config-cascade.mjs plugins/formal-verification/lib/yaml-subset.mjs plugins/formal-verification/scripts/check.mjs plugins/formal-verification/scripts/settings.mjs scripts/credential-legs/*.mjs scripts/sync-credential-legs.mjs plugins/work-items/skills/triage/schemas/ci-verdict.schema.json plugins/work-items/skills/triage/scripts/check-ci-verdict.mjs
+# test-scope: plugins/architecture/lib/config-cascade.mjs plugins/architecture/lib/yaml-subset.mjs plugins/architecture/skills/improve/scripts/improve-settings.mjs plugins/improvement/scripts/filing-plan.mjs
 """Floor, closure, generated-copy, and CLI-boundary contracts for `merge-holds.mjs`.
 
 - The copies: `scripts/sync-hold-floor.py --check` verifies the generated glob
@@ -60,7 +61,10 @@ ROWS = policy.floor_paths_in(
 FLOOR = risk.floor_for(ROWS)
 MODULE = ROOT / ".github/scripts/pr-merge/merge-holds.mjs"
 FLOOR_ENTRIES = (
-    ".github/actions/check-trusted-trigger/check-trusted-trigger.mjs",
+    ".github/actions/check-kill-switch/check-kill-switch.mjs",
+    ".github/scripts/lib/default-branch-tip.mjs",
+    ".github/scripts/lib/github-client.mjs",
+    ".github/scripts/lib/trusted-actors.mjs",
     ".github/scripts/pr-merge/merge-holds.mjs",
 )
 ROUTE_ENTRIES = (".github/scripts/lib/github-git-api.mjs",)

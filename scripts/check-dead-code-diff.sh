@@ -112,27 +112,31 @@ fi
 rc=0
 
 if ((${#py_files[@]} > 0)); then
-  vulture_bin="${VULTURE_BIN:-}"
-  if [[ -n "$vulture_bin" ]]; then
-    [[ -x "$vulture_bin" ]] || vulture_bin=""
+  if [[ "${CI:-}" == "true" ]]; then
+    echo "dead-code-diff (vulture): skipped in CI (PR Run Checks enforces repo-wide vulture)."
   else
-    vulture_bin="$(command -v vulture 2>/dev/null || true)"
-  fi
-  if [[ -z "$vulture_bin" ]]; then
-    if ((require_tools)); then
-      echo "check-dead-code-diff: vulture is required but not installed (changed Python files: ${#py_files[@]})." >&2
-      exit 2
-    fi
-    echo "::notice::vulture not installed; skipping diff-scoped Python dead-code check for ${#py_files[@]} file(s)."
-  else
-    vulture_out=""
-    vulture_rc=0
-    vulture_out="$(cd "$root" && "$vulture_bin" --min-confidence 80 "${py_files[@]}" 2>&1)" || vulture_rc=$?
-    if ((vulture_rc != 0)); then
-      printf '%s\n' "$vulture_out" >&2
-      rc=1
+    vulture_bin="${VULTURE_BIN:-}"
+    if [[ -n "$vulture_bin" ]]; then
+      [[ -x "$vulture_bin" ]] || vulture_bin=""
     else
-      echo "dead-code-diff (vulture): ${#py_files[@]} Python file(s) checked, 0 findings."
+      vulture_bin="$(command -v vulture 2>/dev/null || true)"
+    fi
+    if [[ -z "$vulture_bin" ]]; then
+      if ((require_tools)); then
+        echo "check-dead-code-diff: vulture is required but not installed (changed Python files: ${#py_files[@]})." >&2
+        exit 2
+      fi
+      echo "::notice::vulture not installed; skipping diff-scoped Python dead-code check for ${#py_files[@]} file(s)."
+    else
+      vulture_out=""
+      vulture_rc=0
+      vulture_out="$(cd "$root" && "$vulture_bin" --min-confidence 80 "${py_files[@]}" 2>&1)" || vulture_rc=$?
+      if ((vulture_rc != 0)); then
+        printf '%s\n' "$vulture_out" >&2
+        rc=1
+      else
+        echo "dead-code-diff (vulture): ${#py_files[@]} Python file(s) checked, 0 findings."
+      fi
     fi
   fi
 fi

@@ -194,9 +194,8 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }
 
   label-paths:
     name: Label The Merge Paths
@@ -222,8 +221,8 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with: { tokens: github-token }
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }
 
   file-revert:
     name: File The Revert Demotion Issue
@@ -324,9 +323,8 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }
 
   push-red-main-revert:
     name: Push Red-Main Revert Branch
@@ -368,9 +366,8 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: lanes-app github-token
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: lanes-app github-token }
 
   open-red-main-revert-pr:
     name: Open Red-Main Revert Pull Request
@@ -412,9 +409,8 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: lanes-app github-token
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: lanes-app github-token }
 
   report-red-main-revert-failure:
     name: Report Failed Red-Main Revert
@@ -441,9 +437,8 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }
 
   close-cleared:
     name: Close The Records Main Cleared

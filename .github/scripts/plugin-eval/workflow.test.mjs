@@ -1,5 +1,5 @@
 // test-scope: .github/scripts/plugin-eval/last-messages.mjs .github/scripts/plugin-eval/summarize.mjs .github/scripts/plugin-eval/compare-verdict.mjs .github/scripts/plugin-eval/judge-compare.sh plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/bash_paths.py plugins/evals/skills/plugin-eval/scripts/bash_reads.py plugins/evals/skills/plugin-eval/scripts/denial_extract.py plugins/evals/skills/plugin-eval/scripts/denial_matchers.py plugins/evals/skills/plugin-eval/scripts/denial_report.py plugins/evals/skills/plugin-eval/scripts/denial_sandbox.py plugins/evals/skills/plugin-eval/scripts/shell_words.py plugins/evals/skills/plugin-eval/scripts/validity_case.py plugins/evals/skills/plugin-eval/scripts/validity_denials.py
-// test-scope: plugins/evals/vendor/gitleaks/gitleaks-rules.json plugins/evals/scripts/redact.py .github/actions/log-api-budget/api-budget.bash lib/publish-gate.mjs .github/scripts/plugin-eval/run-stage-hook.sh
+// test-scope: plugins/evals/vendor/gitleaks/gitleaks-rules.json plugins/evals/scripts/redact.py .github/actions/log-api-budget/api-budget.bash lib/publish-gate.mjs .github/scripts/plugin-eval/run-stage-hook.sh .github/scripts/lib/step-runtime.mjs .github/capabilities/package.json .github/capabilities/plugin-eval-leg/shared.ts
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -479,7 +479,7 @@ test("a compare moves to the subscription token only when its pull request's aut
   const { step, steps, outputs } = workflowText(text);
   const gate = step("compare-prepare", "author");
   const human = step("compare-prepare", "human");
-  assert.match(gate.text, /uses: \$\/\.github\/actions\/check-trusted-trigger\n/);
+  assert.match(gate.text, /uses: melodic-software\/ci-workflows\/\.github\/actions\/check-trusted-trigger@main\n/);
   assert.equal(gate.if, "", "the author check runs on every compare");
   assert.equal(gate.inputs["pr-number"], "${{ inputs.pr }}");
   assert.equal(gate.inputs["standards-path"], "${{ steps.standards.outputs.path }}");
@@ -497,32 +497,6 @@ test("a compare moves to the subscription token only when its pull request's aut
     assert.equal(evaluate(human.if, ctx), proceed === "true", `proceed=${proceed}: the human check runs`);
     assert.equal(evaluate(subscription, ctx), moves, `proceed=${proceed} human=${humanOutcome}`);
   }
-
-  const { evaluateTrigger, loadTrustedList } = await import("../../actions/check-trusted-trigger/check-trusted-trigger.mjs");
-  const list = loadTrustedList(fileURLToPath(new URL("../../scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json", import.meta.url)));
-  const owner = 153232337;
-  const repository = "melodic-software/claude-code-plugins";
-  const head = "a".repeat(40);
-  const verdict = async (authorId) => {
-    const pull = { number: 7, user: { id: authorId }, head: { ref: "feat/x", sha: head, repo: { full_name: repository } }, base: { ref: "main", sha: "b".repeat(40) } };
-    const routes = {
-      [`GET /repos/${repository}/pulls/7`]: pull,
-      [`GET /repos/${repository}/git/ref/heads/feat/x`]: { object: { sha: head } },
-      [`GET /repos/${repository}/actions/runs/99`]: { id: 99, run_attempt: 1, triggering_actor: { id: owner } },
-    };
-    const github = async (method, path) => {
-      assert.ok(Object.hasOwn(routes, `${method} ${path}`), `${method} ${path}`);
-      return routes[`${method} ${path}`];
-    };
-    try {
-      return await evaluateTrigger({ eventName: "workflow_dispatch", event: { sender: { id: owner }, repository: { default_branch: "main" } }, repository, list, prNumber: "7", runId: "99", runAttempt: "1", github, sleep: async () => {} });
-    } catch (error) {
-      return { proceed: "false", reason: error.reason };
-    }
-  };
-  assert.equal((await verdict(owner)).proceed, "true", "our own login's pull request");
-  assert.equal((await verdict(337595936)).proceed, "true", "our lanes bot's pull request");
-  assert.deepEqual(await verdict(12345), { proceed: "false", reason: "untrusted-author" }, "anyone else's pull request");
 });
 
 test("a compare on a pull request a bot wrote stays on the key", () => {

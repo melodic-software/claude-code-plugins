@@ -293,7 +293,7 @@ merge:
         class: enforcement
       - glob: ".github/scripts/lib/admission-record.mjs"
         class: enforcement
-      - glob: ".github/scripts/lib/done-evidence.mjs"
+      - glob: ".github/scripts/lib/default-branch-tip.mjs"
         class: trust
       - glob: "automation.json"
         class: trust

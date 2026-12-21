@@ -23,10 +23,10 @@ model" criteria read one. The owner's words, verbatim with date and source, are 
 - Takeover set: a hold or hold path on these paths is never a friction hold. They guard a token, a
   secret, the lane trigger, the kill switch, who is trusted, or what untrusted text reaches a
   credentialed lane:
-  [`check-trusted-trigger`](../../.github/actions/check-trusted-trigger/),
+  [`check-trusted-trigger`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/check-trusted-trigger/action.yml),
   [`check-kill-switch`](../../.github/actions/check-kill-switch/),
-  [`request-lane-token`](../../.github/actions/request-lane-token/) and
-  [`setup-runner-isolation`](../../.github/actions/setup-runner-isolation/) under
+  [`request-lane-token`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/request-lane-token/action.yml) and
+  [`install-subprocess-isolation`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/install-subprocess-isolation/action.yml) (formerly `setup-runner-isolation`) under
   `.github/actions/`;
   [`stage-output.sh`](../../.github/scripts/upstream-apply-changelog/stage-output.sh) and
   [`verify-staged.sh`](../../.github/scripts/upstream-apply-changelog/verify-staged.sh) under

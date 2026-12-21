@@ -2,7 +2,7 @@
 // test-scope: plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { readingLine, recordReading, routeOf } from "./api-budget.mjs";
@@ -472,33 +472,20 @@ test("the action writes the api-stop notice first, and to the summary", () =>
     assert.equal(readFileSync(join(dir, "summary"), "utf8").split("\n")[0], "api-stop core 1795045611 limit");
   }));
 
-function ciStatusWorkspace(dir) {
-  const ws = join(dir, "workspace");
-  const target = join(ws, ".base", ".github", "actions", "log-api-budget");
-  mkdirSync(target, { recursive: true });
-  copyFileSync(LIB, join(target, "api-budget.bash"));
-  return ws;
-}
-
-function ciStatusLogScript() {
+function ciStatusLogStep() {
   const start = CI.indexOf("\n  ci-status:\n");
   const next = CI.slice(start + 1).search(/\n {2}[a-z][a-z0-9-]*:/);
   const job = CI.slice(start, next < 0 ? undefined : start + 1 + next);
   const last = job.split(/\n {6}- name: /).at(-1).replace(/(\n *(#[^\n]*)?)+$/, "");
   assert.match(last, /^Log the API budget at the end\n {8}if: always\(\)\n/, "ci-status ends with the log step");
-  const run = /\n {8}run: \|\n((?: {10}[^\n]*\n?)+)$/.exec(last);
-  assert.ok(run, "the log step has a run block");
-  return { job, script: run[1].replace(/^ {10}/gm, "") };
+  return { job, last };
 }
 
-test("ci-status's log step writes the api-stop notice first", () =>
-  withDir((dir) => {
-    stopFiles(dir, { stop: "core 1795045611\n", cause: "core 1795045611 limit\n" });
-    const ws = ciStatusWorkspace(dir);
-    const env = { PATH: process.env.PATH, ...RUNNER, RUNNER_TEMP: dir, TMPDIR: dir, GITHUB_WORKSPACE: ws };
-    const { script } = ciStatusLogScript();
-    assert.equal(execFileSync("bash", ["-c", script], { encoding: "utf8", env }).split("\n")[0], `${STOP}core 1795045611 limit`);
-  }));
+test("ci-status delegates end-of-job API budget reporting to setup-api-budget in report mode", () => {
+  const { last } = ciStatusLogStep();
+  assert.match(last, /uses: melodic-software\/ci-workflows\/\.github\/actions\/setup-api-budget@main\n/);
+  assert.match(last, /with: \{ mode: report, tokens: github-token \}/);
+});
 
 test("outside names the job-token steps no counted client sees in an api-uncounted notice after api-calls, skipping a bad name", () =>
   withDir((dir) => {
@@ -527,34 +514,6 @@ test("outside names the job-token steps no counted client sees in an api-uncount
         "::notice title=api-routes::github-token rest=0\n",
     );
     assert.match(readFileSync(join(dir, "summary"), "utf8"), /^api-uncounted github-token detect-changes:pulls\/files check-managed-files$/m);
-  }));
-
-test("ci-status ends with the same api-budget and api-calls notices the action writes", () =>
-  withDir((dir) => {
-    readEach(dir, "github-token", head({ used: 13 }), head({ used: 41 }), head({ status: 304, used: 41 }));
-    const { job, script } = ciStatusLogScript();
-    assert.equal(job.match(/api_budget_emit github-token;/g)?.length, 1, "ci-status emits its notices once");
-    const ws = ciStatusWorkspace(dir);
-    const out = execFileSync("bash", ["-c", script], {
-      encoding: "utf8",
-      env: { PATH: process.env.PATH, ...RUNNER, RUNNER_TEMP: dir, TMPDIR: dir, GITHUB_WORKSPACE: ws },
-    });
-    assert.equal(
-      out,
-      `${NOTICE}token=github-token ${WHERE} limit=5000 remaining=4959 used=41 reset=1792748042 resource=core cost=28\n` +
-        "::notice title=api-calls::github-token=2 not-modified=1 graphql=0 core-by-reset=1792748042:2 core-unread=0\n" +
-        "::notice title=api-routes::github-token other=2 rest=0\n",
-    );
-    rmSync(join(dir, "api-budget"), { recursive: true });
-    assert.equal(
-      execFileSync("bash", ["-c", script], { encoding: "utf8", env: { PATH: process.env.PATH, RUNNER_TEMP: dir, TMPDIR: dir, GITHUB_WORKSPACE: ws } }),
-      "::notice title=api-calls::github-token=0 not-modified=0 graphql=0\n::notice title=api-routes::github-token rest=0\n",
-    );
-    assert.equal(
-      execFileSync("bash", ["-c", script], { encoding: "utf8", env: { PATH: process.env.PATH, RUNNER_TEMP: dir, TMPDIR: dir, GITHUB_WORKSPACE: join(dir, "empty") } }),
-      "",
-      "absent base checkout exits cleanly with no output",
-    );
   }));
 
 test("api_budget_classify decides every rate-guard vector", () => {
@@ -1294,18 +1253,15 @@ test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-b
       const steps = block.split(/\n {6}- name: /).filter((s) => !s.startsWith("Fail without a verdict\n"));
       const last = steps.at(-1).replace(/(\n *(#[^\n]*)?)+$/, "");
       assert.match(last, new RegExp(`^Log the API budget[^\\n]*\\n {8}if: always\\(\\)\\n`), `${file} ${job} ends with the log step`);
-      const selfForm =
-        file === "upstream-apply-changelog.yml" ||
-        file === "_upstream-apply-changelog-select.yml" ||
-        file === "_upstream-apply-changelog-scan.yml" ||
-        file === "measure-skill-edit.yml" ||
-        file === "_measure-skill-edit-propose.yml" ||
-        file === "file-demotion-issues.yml";
       assert.match(
         last,
-        selfForm ? /uses: \$\/\.github\/actions\/log-api-budget\n/ : /uses: \.\/\.base\/\.github\/actions\/log-api-budget # zizmor: ignore\[self-repository\]/,
+        /uses: melodic-software\/ci-workflows\/\.github\/actions\/setup-api-budget@main\n/,
       );
-      assert.match(last, new RegExp(`\\n {10}tokens: ${logged}\\n?\\s*$`), `${file} ${job} logs ${logged}`);
+      assert.match(
+        last,
+        new RegExp(`\\n {8}with:(?: \\{ mode: report, tokens: ${logged} \\}|\\n {10}mode: report\\n {10}tokens: ${logged})\\n?\\s*$`),
+        `${file} ${job} logs ${logged} in report mode`,
+      );
     }
   }
 });
@@ -1334,48 +1290,35 @@ test("each shell step in the file-demotion-issue job that calls gh wraps it firs
 });
 
 test("each job that holds the job token and calls no guarded client ends with the log-api-budget step", () => {
-  const windows = ["select-tests-windows", "test-windows", "test-macos-planning-shared"];
   const jobs = {
-    "pr-test-platforms.yml": Object.fromEntries(windows.map((job) => [job, "$/"])),
-    "release-publish-plugins.yml": { merge: "$/", build: "$/" },
-    "release-generate-dependabot-changelog-fragments.yml": { "generate-changelog-fragments": "$/" },
-    "pr-require-checks.yml": {
-      "lint-repo": "$/",
-      "lint-shell": "$/",
-      "check-plugins": "$/",
-    },
+    "pr-test-platforms.yml": ["select-tests-windows", "test-windows", "test-macos-planning-shared"],
+    "release-generate-dependabot-changelog-fragments.yml": ["generate-changelog-fragments"],
+    "pr-require-checks.yml": ["lint-repo", "lint-shell", "check-plugins", "check-catalog", "check-skills"],
   };
-  const docsOnlyGuardedJobs = {
-    "pr-require-checks.yml": {
-      "check-catalog": "$/",
-      "check-skills": "$/",
-    },
-  };
-  for (const [file, byJob] of Object.entries(jobs)) {
+  for (const [file, jobNames] of Object.entries(jobs)) {
     const text = readFileSync(new URL(`../../workflows/${file}`, import.meta.url), "utf8");
     const isPrChecks = file === "pr-require-checks.yml" || file.startsWith("_pr-");
-    for (const [job, root] of Object.entries(byJob)) {
+    for (const job of jobNames) {
       const block = new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:\\n|$)`).exec(text)?.[1] ?? "";
       const last = block.split(/\n {6}- name: /).at(-1).replace(/(\n *(#[^\n]*)?)+$/, "");
-      assert.equal(
+      assert.match(
         last,
-        `Log the API budget at the end\n        if: always()\n${isPrChecks ? "" : "        continue-on-error: true\n"}        timeout-minutes: 1\n` +
-          `        uses: ${root}.github/actions/log-api-budget${root === "./" ? " # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores" : ""}\n        with:\n          tokens: github-token`,
+        new RegExp(
+          `^Log the API budget at the end\\n {8}if: always\\(\\)\\n${isPrChecks ? "" : "(?: {8}continue-on-error: true\\n)?"} {8}timeout-minutes: 1\\n {8}uses: melodic-software\\/ci-workflows\\/\\.github\\/actions\\/setup-api-budget@main\\n {8}with:(?: \\{ mode: report, tokens: github-token \\}|\\n {10}mode: report\\n {10}tokens: github-token)$`,
+        ),
         `${file} ${job}`,
       );
     }
   }
-  for (const [file, byJob] of Object.entries(docsOnlyGuardedJobs)) {
-    const text = readFileSync(new URL(`../../workflows/${file}`, import.meta.url), "utf8");
-    for (const [job, root] of Object.entries(byJob)) {
-      const block = new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:\\n|$)`).exec(text)?.[1] ?? "";
-      const last = block.split(/\n {6}- name: /).at(-1).replace(/(\n *(#[^\n]*)?)+$/, "");
-      assert.equal(
-        last,
-        `Log the API budget at the end\n        if: always() && hashFiles('.github/actions/log-api-budget/action.yml') != ''\n        timeout-minutes: 1\n        uses: ${root}.github/actions/log-api-budget\n        with:\n          tokens: github-token`,
-        `${file} ${job}`,
-      );
-    }
+  const releaseText = readFileSync(new URL("../../workflows/release-publish-plugins.yml", import.meta.url), "utf8");
+  for (const job of ["merge", "build"]) {
+    const block = new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:\\n|$)`).exec(releaseText)?.[1] ?? "";
+    const last = block.split(/\n {6}- name: /).at(-1).replace(/(\n *(#[^\n]*)?)+$/, "");
+    assert.match(
+      last,
+      /^Log the API budget at the end\n {8}if: always\(\)\n {8}continue-on-error: true\n {8}timeout-minutes: 1\n {8}uses: \$\/\.github\/actions\/log-api-budget\n {8}with:(?: \{ tokens: github-token \}|\n {10}tokens: github-token)$/,
+      `release-publish-plugins.yml ${job}`,
+    );
   }
 });
 
@@ -1423,10 +1366,6 @@ test("ci-status sources api-budget.bash instead of carrying inline API_BUDGET_SH
   const ciStatus = CI.slice(CI.indexOf("\n  ci-status:\n"));
   assert.match(ciStatus, /\n {12}\/\.github\/actions\/log-api-budget\/api-budget\.bash\n/, "ci-status checks out api-budget.bash into .base");
   assert.match(ciStatus, /\n {12}\/\.github\/scripts\/pr-require-checks\/ci-gh-read\.sh\n/, "ci-status checks out ci-gh-read.sh into .base");
-});
-
-test("ci-status emits the api-calls notice beside its api-budget notice", () => {
-  assert.match(CI, /api_budget_emit github-token; api_budget_emit_calls github-token; /);
 });
 
 test("the gh wrapper routes each traced request by its URL", () =>

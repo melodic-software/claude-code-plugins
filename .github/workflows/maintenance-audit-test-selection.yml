@@ -66,9 +66,13 @@ jobs:
         with:
           options-json: '{"paths":"plugins/bash-format","rcfile":".shellcheckrc"}'
       - name: Install pinned shfmt
-        uses: $/.github/actions/setup-pinned-shfmt
+        uses: melodic-software/ci-workflows/.github/actions/shfmt@main
+        with:
+          install-only: 'true'
       - name: Install pinned gitleaks
-        uses: $/.github/actions/setup-pinned-gitleaks
+        uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
+        with:
+          install-only: 'true'
       - name: Install locked test toolchains
         timeout-minutes: 5
         run: node .github/capabilities/selection-audit/run-selection-audit.ts install-toolchains
@@ -137,9 +141,8 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }
 
   audit-failed-suite-selection:
     name: Audit Failed Suite Selection
@@ -182,6 +185,5 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }

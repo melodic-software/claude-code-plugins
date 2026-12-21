@@ -16,10 +16,10 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 
 gates="$(bash "$SCRIPT" --list-gates)"
 count="$(printf '%s\n' "$gates" | grep -c '[^[:space:]]')"
-if [[ "$count" -eq 45 ]]; then
-  ok "--list-gates prints all 45 consolidated lint-repo hygiene gates"
+if [[ "$count" -eq 44 ]]; then
+  ok "--list-gates prints all 44 consolidated lint-repo hygiene gates"
 else
-  bad "--list-gates prints all 45 consolidated lint-repo hygiene gates" "got count=$count"
+  bad "--list-gates prints all 44 consolidated lint-repo hygiene gates" "got count=$count"
 fi
 
 if grep -qx 'adr-numbers' <<<"$gates" && grep -qx 'runner-policy' <<<"$gates" && grep -qx 'concurrency-policy' <<<"$gates" && grep -qx 'literal-ban-policy' <<<"$gates" && grep -qx 'dead-code-diff' <<<"$gates" && grep -qx 'lint-ratchets' <<<"$gates" && grep -qx 'vocabulary' <<<"$gates" && grep -qx 'test-plan-corpus' <<<"$gates" && grep -qx 'skill-prose-rules' <<<"$gates" && grep -qx 'eval-raw-transcripts' <<<"$gates" && grep -qx 'eval-upload-scan' <<<"$gates"; then
@@ -215,6 +215,53 @@ if [[ "$rc" -eq 0 ]] &&
   ok "merge_group falls back to whole-repo scan when global config or eval files change"
 else
   bad "merge_group falls back to whole-repo scan when global config or eval files change" "rc=$rc log=$(cat "$fb_log") out=$out"
+fi
+
+mkdir -p "$mg_repo/plugins/rate-limits/reference"
+cat >"$mg_repo/scripts/check-loop-lane-floor-drift.sh" <<'EOF'
+#!/usr/bin/env bash
+printf 'loop-lane-floor-drift %s\n' "$*" >>"${GATE_LOG:?}"
+EOF
+chmod +x "$mg_repo/scripts/check-loop-lane-floor-drift.sh"
+git -C "$mg_repo" add scripts/check-loop-lane-floor-drift.sh
+git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "seed floor-drift stub"
+mg_base2="$(git -C "$mg_repo" rev-parse HEAD)"
+printf 'updated contract\n' >"$mg_repo/plugins/rate-limits/reference/reader-contract.md"
+git -C "$mg_repo" add plugins/rate-limits/reference/reader-contract.md
+git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "edit reader-contract.md"
+fd_log="$TMP_ROOT/mg-floor-drift.log"
+: >"$fd_log"
+out="$(GATE_LOG="$fd_log" HYGIENE_JOBS=1 HYGIENE_OUTPUT_DIR="$TMP_ROOT/mg-floor-drift-out" \
+  GITHUB_STEP_SUMMARY="$TMP_ROOT/mg-floor-drift-sum.md" GITHUB_EVENT_NAME=merge_group DIFF_BASE="$mg_base2" \
+  LINT_REPO_HYGIENE_ONLY="loop-lane-floor-drift" \
+  bash "$mg_repo/scripts/run-lint-repo-hygiene.sh" 2>&1)" && rc=0 || rc=$?
+if [[ "$rc" -eq 0 ]] && grep -q '^loop-lane-floor-drift --check$' "$fd_log"; then
+  ok "merge_group runs loop-lane-floor-drift when plugins/rate-limits/reference/reader-contract.md changes"
+else
+  bad "merge_group runs loop-lane-floor-drift when plugins/rate-limits/reference/reader-contract.md changes" "rc=$rc log=$(cat "$fd_log") out=$out"
+fi
+
+cat >"$mg_repo/scripts/check-line-citations.py" <<'EOF'
+import os
+with open(os.environ["GATE_LOG"], "a", encoding="utf-8") as fh:
+    fh.write("line-citations\n")
+EOF
+git -C "$mg_repo" add scripts/check-line-citations.py
+git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "seed line-citations stub"
+mg_base3="$(git -C "$mg_repo" rev-parse HEAD)"
+printf 'echo updated\n' >"$mg_repo/lib/cited.sh"
+git -C "$mg_repo" add lib/cited.sh
+git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "edit cited non-markdown target"
+lc_log="$TMP_ROOT/mg-line-citations.log"
+: >"$lc_log"
+out="$(GATE_LOG="$lc_log" HYGIENE_JOBS=1 HYGIENE_OUTPUT_DIR="$TMP_ROOT/mg-line-citations-out" \
+  GITHUB_STEP_SUMMARY="$TMP_ROOT/mg-line-citations-sum.md" GITHUB_EVENT_NAME=merge_group DIFF_BASE="$mg_base3" \
+  LINT_REPO_HYGIENE_ONLY="line-citations" \
+  bash "$mg_repo/scripts/run-lint-repo-hygiene.sh" 2>&1)" && rc=0 || rc=$?
+if [[ "$rc" -eq 0 ]] && grep -qxF 'line-citations' "$lc_log"; then
+  ok "merge_group runs line-citations unconditionally when only a cited non-Markdown file changes"
+else
+  bad "merge_group runs line-citations unconditionally when only a cited non-Markdown file changes" "rc=$rc log=$(cat "$lc_log") out=$out"
 fi
 
 test_harness::report

@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/pr-checks/plan-test-lanes.ts
+// test-scope: .github/capabilities/pr-checks/plan-test-lanes.ts .github/scripts/lib/step-runtime.mjs
 import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -47,7 +47,7 @@ test("planTestLanes writes plan.txt, appends GITHUB_OUTPUT, and warns on unmappe
 
     assert.equal(res.ok, true);
     assert.equal(res.unmapped, "2");
-    assert.match(readFileSync(res.planPath, "utf8"), /args=--base origin\/main/);
+    assert.match(readFileSync(res.planPath, "utf8"), /args=--skip-covered-python-wrappers --base origin\/main/);
     assert.equal(readFileSync(outFile, "utf8"), readFileSync(res.planPath, "utf8"));
     assert.equal(readFileSync(summaryFile, "utf8"), "affected-tests fallback: 2 unmapped file(s)\n");
     assert.equal(logs.length, 1);

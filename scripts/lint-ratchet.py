@@ -398,7 +398,9 @@ def _parse_ceilings_map(raw_ceilings: object, label: str) -> dict[str, int | flo
     return ceilings
 
 
-def load_ceilings(ratchet_path: Path, counter_name: str) -> dict[str, int | float]:
+def load_ceilings(
+    ratchet_path: Path, counter_name: str, *, allow_missing: bool = False
+) -> dict[str, int | float]:
     try:
         raw = ratchet_path.read_text(encoding="utf-8")
     except OSError as error:
@@ -417,6 +419,8 @@ def load_ceilings(ratchet_path: Path, counter_name: str) -> dict[str, int | floa
             return _parse_ceilings_map(
                 counter.get("ceilings"), f"{ratchet_path} ({counter_name})"
             )
+    if allow_missing:
+        return {}
     fail(f"{ratchet_path} missing counter {counter_name!r}")
 
 
@@ -432,6 +436,8 @@ def check_ratchet(
     root: Path,
     ratchet_path: Path,
     raw_paths: list[str],
+    *,
+    allow_missing_counter: bool = False,
 ) -> int:
     if linter not in RATCHET_COUNTER_NAMES:
         supported = ", ".join(sorted(RATCHET_COUNTER_NAMES))
@@ -443,7 +449,9 @@ def check_ratchet(
         ratchet_path if ratchet_path.is_absolute() else root / ratchet_path
     )
     counter_name = RATCHET_COUNTER_NAMES[linter]
-    ceilings = load_ceilings(resolved_ratchet, counter_name)
+    ceilings = load_ceilings(
+        resolved_ratchet, counter_name, allow_missing=allow_missing_counter
+    )
     diagnostics = COLLECTORS[linter](root, targets)
     target_set = set(targets)
     by_file: dict[str, list[Diagnostic]] = {}
@@ -482,17 +490,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check-ratchet", type=Path, default=None)
     parser.add_argument("--files", nargs="*", default=[])
     parser.add_argument("--files-from-null", action="store_true")
+    parser.add_argument("--allow-missing-counter", action="store_true")
     args = parser.parse_args(argv)
     linter = cast(str, args.linter)
     root = cast(Path, args.root).resolve()
     ratchet_path = cast(Path | None, args.check_ratchet)
     file_args = cast(list[str], args.files)
     from_null = cast(bool, args.files_from_null)
+    allow_missing = cast(bool, args.allow_missing_counter)
     if ratchet_path is not None:
         raw_paths = list(file_args)
         if from_null:
             raw_paths.extend(_read_null_paths())
-        return check_ratchet(linter, root, ratchet_path, raw_paths)
+        return check_ratchet(
+            linter,
+            root,
+            ratchet_path,
+            raw_paths,
+            allow_missing_counter=allow_missing,
+        )
     if file_args or from_null:
         fail("--files and --files-from-null require --check-ratchet")
     counts = MEASURERS[linter](root)

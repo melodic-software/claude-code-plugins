@@ -104,11 +104,19 @@ else
 fi
 
 rc=0
-out="$(CI="true" VULTURE_BIN="$tmp/bin/missing-vulture" bash "$CHECK" --root "$repo" --base "$base_sha" 2>&1)" || rc=$?
+out="$(CI="" VULTURE_BIN="$tmp/bin/missing-vulture" bash "$CHECK" --root "$repo" --base "$base_sha" --require-tools 2>&1)" || rc=$?
 if ((rc == 2)) && [[ "$out" == *"vulture is required"* ]]; then
-  ok "missing vulture fails closed (exit 2) when CI=true"
+  ok "missing vulture fails closed (exit 2) with --require-tools locally"
 else
-  bad "missing vulture fails closed (exit 2) when CI=true" "rc=$rc out=$out"
+  bad "missing vulture fails closed (exit 2) with --require-tools locally" "rc=$rc out=$out"
+fi
+
+rc=0
+out="$(CI="true" VULTURE_BIN="$tmp/bin/missing-vulture" bash "$CHECK" --root "$repo" --base "$base_sha" 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"vulture): skipped in CI"* ]]; then
+  ok "CI=true skips duplicate vulture pass (PR Run Checks enforces repo-wide vulture)"
+else
+  bad "CI=true skips duplicate vulture pass (PR Run Checks enforces repo-wide vulture)" "rc=$rc out=$out"
 fi
 
 printf 'export const unusedExport = 2;\n' >>"$repo/src/app.mjs"

@@ -7,6 +7,7 @@ missing, when numpy or opencv is absent.
 
 import itertools
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -26,6 +27,7 @@ else:
     MISSING = None
 
 FPS = 24
+REQUIRED = os.environ.get("ANIMATION_REQUIRE_DEPS") == "1"
 
 
 def holds_of(film, fps=FPS):
@@ -53,8 +55,16 @@ def write_work(root, starts, duration, grays):
     return root
 
 
-@unittest.skipUnless(not MISSING, f"numpy/opencv missing: {MISSING}")
+@unittest.skipUnless(
+    not MISSING or REQUIRED,
+    f"numpy/opencv missing: {MISSING} (set ANIMATION_REQUIRE_DEPS=1 to fail instead)",
+)
 class WorkDirFinalHold(unittest.TestCase):
+    def setUp(self):
+        self.assertIsNone(
+            MISSING, f"numpy/opencv missing and ANIMATION_REQUIRE_DEPS=1: {MISSING}"
+        )
+
     def test_last_drawing_uses_index_t1_not_one_frame(self):
         starts = [0.0, 3 / FPS, 5 / FPS]
         duration = 9 / FPS

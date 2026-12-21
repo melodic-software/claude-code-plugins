@@ -171,7 +171,7 @@ A lane job that uses this gate:
   ([ADR 0148](../../../docs/adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0085;
   [`model-job-permissions.test.mjs`](../../scripts/lib/model-job-permissions.test.mjs) fails one
   that does). Every write runs in a separate job with no model, under the lane's App token.
-- Runs this gate and [`check-trusted-trigger`](../check-trusted-trigger/README.md) with no
+- Runs this gate and [`check-trusted-trigger`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/check-trusted-trigger/action.yml) with no
   `continue-on-error`.
 - Gives the model step this condition:
 

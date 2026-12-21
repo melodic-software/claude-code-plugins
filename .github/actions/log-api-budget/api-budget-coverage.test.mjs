@@ -43,7 +43,7 @@ const ALLOWED = new Map([
 
 const GH_CALL =
   /(?:^|[\s;&|({`$])gh (?:api|issue|pr|run|workflow|release|label|search|repo)\b|handoff-evidence\.sh|dispatcher-current\.sh/m;
-const GH_ACTION = /\/actions\/check-trusted-trigger$/;
+const GH_ACTION = /\/actions\/check-trusted-trigger(?:@|$)/;
 const SCRIPT =
   /(?:^|[\s"'])(?:\.base\/)?((?:\.github\/)?scripts\/[\w./-]+\.(?:sh|bash))\b/g;
 const WRAP = /\bapi_budget_wrap_gh\b/;
@@ -144,7 +144,7 @@ const detector = ({ read, exists }) => {
     const { steps } = job;
     const logs = steps.some(
       (s) =>
-        (/\/actions\/(?:log|report)-api-budget(?:@|$)/u.test(
+        (/\/actions\/(?:log|report|setup)-api-budget(?:@|$)/u.test(
           s.uses?.split(" ")[0] ?? "",
         ) &&
           /always\(\)/.test(s.if ?? "")) ||

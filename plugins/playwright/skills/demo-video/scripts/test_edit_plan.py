@@ -8,7 +8,10 @@ from typing import Any
 import test_demo_video as pipeline
 
 
-@unittest.skipUnless(pipeline.HAVE_DEPS, "needs numpy, Pillow, ffmpeg and ffprobe")
+@unittest.skipUnless(
+    pipeline.HAVE_DEPS or pipeline.REQUIRE_DEPS,
+    "needs numpy, Pillow, ffmpeg and ffprobe (set DEMO_VIDEO_REQUIRE_DEPS=1 to fail instead)",
+)
 class EditPlan(pipeline.PipelineCase):
     def test_plain_style_drops_camera_title_and_captions(self):
         edl_path = self.tmp / "edl-plain.json"

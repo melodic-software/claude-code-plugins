@@ -25,6 +25,8 @@ try:
 except ImportError:
     HAVE_DEPS = False
 
+REQUIRE_DEPS = os.environ.get("DEMO_VIDEO_REQUIRE_DEPS") == "1"
+
 W, H = 960, 540
 T0 = 1000.0
 
@@ -420,6 +422,10 @@ class PipelineCase(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
+        if not HAVE_DEPS:
+            raise AssertionError(
+                "numpy, Pillow, ffmpeg or ffprobe missing and DEMO_VIDEO_REQUIRE_DEPS=1"
+            )
         cls.tmp = Path(tempfile.mkdtemp(prefix="demo-video-"))
         base = base_plan()
         shutil.copytree(base / "capture", cls.tmp / "capture")
@@ -506,7 +512,10 @@ class PipelineCase(unittest.TestCase):
                 e["url"] = "file:///docs.html"
 
 
-@unittest.skipUnless(HAVE_DEPS, "needs numpy, Pillow, ffmpeg and ffprobe")
+@unittest.skipUnless(
+    HAVE_DEPS or REQUIRE_DEPS,
+    "needs numpy, Pillow, ffmpeg and ffprobe (set DEMO_VIDEO_REQUIRE_DEPS=1 to fail instead)",
+)
 class RenderedVideo(PipelineCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -843,7 +852,10 @@ class RenderedVideo(PipelineCase):
         self.assertNotIn("nav-cuts", self.failed(report), r.stdout)
 
 
-@unittest.skipUnless(HAVE_DEPS, "needs numpy, Pillow, ffmpeg and ffprobe")
+@unittest.skipUnless(
+    HAVE_DEPS or REQUIRE_DEPS,
+    "needs numpy, Pillow, ffmpeg and ffprobe (set DEMO_VIDEO_REQUIRE_DEPS=1 to fail instead)",
+)
 class FrameSeekVideo(unittest.TestCase):
     """quality_control.py's frame grab on a real 339-frame, 30 fps H.264 video, whose last frame, 338, is one the
     old fi / fps seek missed: each grabbed frame is byte-identical to the frame ffmpeg selects by index."""
@@ -852,6 +864,10 @@ class FrameSeekVideo(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        if not HAVE_DEPS:
+            raise AssertionError(
+                "numpy, Pillow, ffmpeg or ffprobe missing and DEMO_VIDEO_REQUIRE_DEPS=1"
+            )
         cls.tmp = Path(tempfile.mkdtemp(prefix="frame-seek-"))
         cls.addClassCleanup(shutil.rmtree, cls.tmp, ignore_errors=True)
         cls.video = cls.tmp / "testsrc.mp4"
