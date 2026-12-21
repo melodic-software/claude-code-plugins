@@ -125,7 +125,42 @@ class TestJudgeEffortAndVersion(unittest.TestCase):
                 with self.subTest(argv=argv):
                     self.assertEqual(mod.main(argv), 2)
 
-    def test_label_default_omits_effort_and_records_unset_and_cli_version(self) -> None:
+    def test_label_default_uses_medium_and_strips_child_env(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            calls_file = tmp_path / "calls.jsonl"
+            bin_dir = tmp_path / "bin"
+            _make_stub_claude(bin_dir, calls_file)
+            clean_env = {
+                k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_EFFORT_LEVEL"
+            }
+            clean_env["PATH"] = f"{bin_dir}:{os.environ.get('PATH', '')}"
+            with mock.patch.dict(os.environ, clean_env, clear=True):
+                mod: Any = _load_judge(tmp_path / "scratch")
+                _setup_workspace(tmp_path, mod)
+                self.assertEqual(mod.main(["judge.py", "label", "S3/7"]), 0)
+
+            calls = [
+                json.loads(line)
+                for line in calls_file.read_text(encoding="utf-8").splitlines()
+            ]
+            self.assertEqual(len(calls), 1)
+            idx = calls[0]["argv"].index("--effort")
+            self.assertEqual(calls[0]["argv"][idx + 1], "medium")
+            self.assertIsNone(calls[0]["effort_env"])
+
+            rows = [
+                json.loads(line)
+                for line in (tmp_path / "labels/S3/7/labels.jsonl")
+                .read_text(encoding="utf-8")
+                .splitlines()
+            ]
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["effort"], "medium")
+            self.assertEqual(rows[0]["cli_version"], "2.1.353 (Claude Code)")
+            self.assertEqual(rows[0]["model_ids"], ["claude-haiku-5-5"])
+
+    def test_env_effort_overrides_default_while_child_env_stays_isolated(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             calls_file = tmp_path / "calls.jsonl"
@@ -145,7 +180,8 @@ class TestJudgeEffortAndVersion(unittest.TestCase):
                 for line in calls_file.read_text(encoding="utf-8").splitlines()
             ]
             self.assertEqual(len(calls), 1)
-            self.assertNotIn("--effort", calls[0]["argv"])
+            idx = calls[0]["argv"].index("--effort")
+            self.assertEqual(calls[0]["argv"][idx + 1], "high")
             self.assertIsNone(calls[0]["effort_env"])
 
             rows = [
@@ -154,12 +190,17 @@ class TestJudgeEffortAndVersion(unittest.TestCase):
                 .read_text(encoding="utf-8")
                 .splitlines()
             ]
-            self.assertEqual(len(rows), 1)
-            self.assertEqual(rows[0]["effort"], "unset")
-            self.assertEqual(rows[0]["cli_version"], "2.1.353 (Claude Code)")
-            self.assertEqual(rows[0]["model_ids"], ["claude-haiku-5-5"])
+            self.assertEqual(rows[0]["effort"], "high")
 
-    def test_label_calibrate_score_pass_explicit_effort_and_record_metadata(
+    def test_invalid_env_effort_returns_usage_error(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.dict(os.environ, {"CLAUDE_CODE_EFFORT_LEVEL": "turbo"}),
+        ):
+            mod: Any = _load_judge(Path(tmp) / "scratch")
+            self.assertEqual(mod.main(["judge.py", "label", "S3/7"]), 2)
+
+    def test_label_calibrate_score_pass_explicit_effort_over_env_and_record_metadata(
         self,
     ) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -167,7 +208,10 @@ class TestJudgeEffortAndVersion(unittest.TestCase):
             calls_file = tmp_path / "calls.jsonl"
             bin_dir = tmp_path / "bin"
             _make_stub_claude(bin_dir, calls_file)
-            env_patch = {"PATH": f"{bin_dir}:{os.environ.get('PATH', '')}"}
+            env_patch = {
+                "PATH": f"{bin_dir}:{os.environ.get('PATH', '')}",
+                "CLAUDE_CODE_EFFORT_LEVEL": "xhigh",
+            }
             with mock.patch.dict(os.environ, env_patch):
                 mod: Any = _load_judge(tmp_path / "scratch")
                 _setup_workspace(tmp_path, mod)

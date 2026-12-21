@@ -14,7 +14,7 @@ Usage:
                                                  (status.json version) into judge/scores/
   python3 -I judge.py --help
 
---effort LEVEL is optional (low|medium|high|xhigh|max); passed to `claude` only when set.
+--effort LEVEL is optional (low|medium|high|xhigh|max); defaults to CLAUDE_CODE_EFFORT_LEVEL if set, else medium.
 ITEM is <scenario>/<item>, for example S3/7. Labels: labels/<scenario>/<item>/labels.jsonl.
 Judge rounds: judge/calibration/<model>-v<VER>/<scenario>/<item>.jsonl. Instructions of version
 VER > 1 come from items.json "instructions_v<VER>" when present, else the latest earlier one.
@@ -31,7 +31,7 @@ import re
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, cast
@@ -49,6 +49,28 @@ CWD = (
 )
 WORKERS = int(os.environ.get("JUDGE_WORKERS", "6"))
 VALID_EFFORTS = frozenset({"low", "medium", "high", "xhigh", "max"})
+# Default judge effort: medium (2026-12-21 / 2.1.353: sonnet 24/24, opus 22/24 match high, 13-16% faster):
+# https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7917174657
+DEFAULT_EFFORT = "medium"
+
+
+def resolve_effort(explicit: str | None, env: Mapping[str, str] | None = None) -> str:
+    if explicit is not None:
+        if explicit not in VALID_EFFORTS:
+            allowed = ", ".join(sorted(VALID_EFFORTS))
+            raise ValueError(f"--effort must be one of {allowed} (got: {explicit})")
+        return explicit
+    source = os.environ if env is None else env
+    inherited = (source.get("CLAUDE_CODE_EFFORT_LEVEL") or "").strip()
+    if inherited:
+        if inherited not in VALID_EFFORTS:
+            allowed = ", ".join(sorted(VALID_EFFORTS))
+            raise ValueError(
+                f"CLAUDE_CODE_EFFORT_LEVEL must be one of {allowed} (got: {inherited})"
+            )
+        return inherited
+    return DEFAULT_EFFORT
+
 
 FRAME = """You are grading one output of a coding agent against one rubric item.
 
@@ -230,7 +252,7 @@ def run_pool(jobs: Sequence[Callable[[], bool]]) -> int:
 
 def cmd_label(keys: list[str], effort: str | None = None) -> int:
     its = items()
-    resolved_effort = effort or "unset"
+    resolved_effort = resolve_effort(effort)
     cli_ver = claude_version()
     jobs: list[Callable[[], bool]] = []
     for key in keys or list(its):
@@ -251,7 +273,7 @@ def cmd_label(keys: list[str], effort: str | None = None) -> int:
                 prompt = prompt.replace(
                     "You are grading", "You are producing a reference label for", 1
                 )
-                text, ids, err = claude(prompt, "opus", effort=effort)
+                text, ids, err = claude(prompt, "opus", effort=resolved_effort)
                 lab = verdict(text, "LABEL")
                 if err or not lab:
                     print(
@@ -282,7 +304,7 @@ def cmd_calibrate(
     model: str, ver: int, keys: list[str], effort: str | None = None
 ) -> int:
     its = items()
-    resolved_effort = effort or "unset"
+    resolved_effort = resolve_effort(effort)
     cli_ver = claude_version()
     jobs: list[Callable[[], bool]] = []
     for key in keys or list(its):
@@ -309,7 +331,7 @@ def cmd_calibrate(
                     .strip(),
                     tag="VERDICT",
                 )
-                text, ids, err = claude(prompt, model, effort=effort)
+                text, ids, err = claude(prompt, model, effort=resolved_effort)
                 v = verdict(text, "VERDICT")
                 if err or not v:
                     print(
@@ -345,7 +367,7 @@ def cmd_score(model: str, keys: list[str], effort: str | None = None) -> int:
     status: dict[str, dict[str, Any]] = json.loads(
         (HERE / "status.json").read_text(encoding="utf-8")
     )
-    resolved_effort = effort or "unset"
+    resolved_effort = resolve_effort(effort)
     cli_ver = claude_version()
     jobs: list[Callable[[], bool]] = []
     for key in keys or [k for k in its if k in status]:
@@ -374,7 +396,7 @@ def cmd_score(model: str, keys: list[str], effort: str | None = None) -> int:
                     sample=src.read_text(encoding="utf-8").strip(),
                     tag="VERDICT",
                 )
-                text, ids, err = claude(prompt, model, effort=effort)
+                text, ids, err = claude(prompt, model, effort=resolved_effort)
                 v = verdict(text, "VERDICT")
                 if err or not v:
                     print(
@@ -473,6 +495,12 @@ def main(argv: list[str]) -> int:
         print(__doc__)
         return 2
     cmd, rest = pos[0], pos[1:]
+    if cmd in ("label", "score", "calibrate"):
+        try:
+            resolve_effort(effort)
+        except ValueError as exc:
+            print(f"judge.py: {exc}", file=sys.stderr)
+            return 2
     if cmd == "seed":
         return cmd_seed()
     if cmd == "label":
