@@ -22,7 +22,7 @@ cat >"$STUB" <<'STUB_EOF'
 #!/usr/bin/env bash
 set -uo pipefail
 if [[ "${1:-}" == "--version" ]]; then
-  printf '2.1.260 (Claude Code)\n'
+  printf '2.1.353 (Claude Code)\n'
   exit 0
 fi
 if [[ -n "${STUB_ARGS_LOG:-}" ]]; then
@@ -332,26 +332,37 @@ out="$(
   STUB_ARGS_LOG="$ARGS_LOG" run_with_plan 1 2 --keep compliant compliant
 )"
 kept="$(printf '%s\n' "$out" | sed -n 's/^Fixture kept at: //p')"
-assert_contains "default run prints META with effort=unset" "$out" $'META\tmodel=unset\teffort=unset\tcli_version=2.1.260 (Claude Code)'
+assert_contains "default run prints META with effort=unset" "$out" $'META\tmodel=unset\teffort=unset\tcli_version=2.1.353 (Claude Code)'
 assert_lacks "default run does not pass --effort to claude" "$(tr '\0' ' ' <"$ARGS_LOG")" "--effort"
 assert_eq "default run records effort=unset in meta.json" "unset" "$(jq -r '.effort // "MISSING"' "$kept/meta.json" 2>/dev/null)"
-assert_eq "default run records cli_version in meta.json" "2.1.260 (Claude Code)" "$(jq -r '.cli_version // "MISSING"' "$kept/meta.json" 2>/dev/null)"
+assert_eq "default run records cli_version in meta.json" "2.1.353 (Claude Code)" "$(jq -r '.cli_version // "MISSING"' "$kept/meta.json" 2>/dev/null)"
 rm -rf "$kept"
 
 : >"$ARGS_LOG"
 out="$(CLAUDE_CODE_EFFORT_LEVEL=medium ANTHROPIC_MODEL=claude-opus-5-5 STUB_ARGS_LOG="$ARGS_LOG" run_with_plan 1 2 --keep compliant compliant)"
 kept="$(printf '%s\n' "$out" | sed -n 's/^Fixture kept at: //p')"
-assert_contains "env effort is recorded in META without passing --effort" "$out" $'META\tmodel=claude-opus-5-5\teffort=medium\tcli_version=2.1.260 (Claude Code)'
+assert_contains "env effort is recorded in META without passing --effort" "$out" $'META\tmodel=claude-opus-5-5\teffort=medium\tcli_version=2.1.353 (Claude Code)'
 assert_lacks "env effort does not pass --effort to claude" "$(tr '\0' ' ' <"$ARGS_LOG")" "--effort"
 assert_eq "env effort records effort=medium in meta.json" "medium" "$(jq -r '.effort // "MISSING"' "$kept/meta.json" 2>/dev/null)"
 rm -rf "$kept"
 
 : >"$ARGS_LOG"
-out="$(CLAUDE_CODE_EFFORT_LEVEL=low STUB_ARGS_LOG="$ARGS_LOG" run_with_plan 1 2 --effort high --keep compliant compliant)"
+out="$(
+  unset CLAUDE_CODE_EFFORT_LEVEL
+  STUB_ARGS_LOG="$ARGS_LOG" run_with_plan 1 2 --effort high --keep compliant compliant
+)"
 kept="$(printf '%s\n' "$out" | sed -n 's/^Fixture kept at: //p')"
-assert_contains "explicit --effort overrides env in META" "$out" $'effort=high\tcli_version=2.1.260 (Claude Code)'
+assert_contains "explicit --effort is recorded in META when env unset" "$out" $'effort=high\tcli_version=2.1.353 (Claude Code)'
 assert_contains "explicit --effort is passed to claude" "$(tr '\0' '\n' <"$ARGS_LOG")" $'--effort\nhigh'
 assert_eq "explicit --effort records effort=high in meta.json" "high" "$(jq -r '.effort // "MISSING"' "$kept/meta.json" 2>/dev/null)"
+rm -rf "$kept"
+
+: >"$ARGS_LOG"
+out="$(CLAUDE_CODE_EFFORT_LEVEL=low STUB_ARGS_LOG="$ARGS_LOG" run_with_plan 1 2 --effort high --keep compliant compliant)"
+kept="$(printf '%s\n' "$out" | sed -n 's/^Fixture kept at: //p')"
+assert_contains "env effort outranks --effort in META" "$out" $'effort=low\tcli_version=2.1.353 (Claude Code)'
+assert_contains "explicit --effort is still passed to claude alongside env" "$(tr '\0' '\n' <"$ARGS_LOG")" $'--effort\nhigh'
+assert_eq "env effort outranks --effort in meta.json" "low" "$(jq -r '.effort // "MISSING"' "$kept/meta.json" 2>/dev/null)"
 rm -rf "$kept"
 
 printf '\n%d case(s), %d failure(s)\n' "$CASE_NUM" "$FAILED"

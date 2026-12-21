@@ -16,7 +16,7 @@ JUDGE_RESULT="$SCRIPT_DIR/fixtures/worktree-review-lane/judge-result-release.jso
 cat >"$JUDGE" <<EOF
 #!/usr/bin/env bash
 if [[ "\${1:-}" == "--version" ]]; then
-  printf '2.1.260 (Claude Code)\n'
+  printf '2.1.353 (Claude Code)\n'
   exit 0
 fi
 n=\$((\$(cat "$STUB/count" 2>/dev/null || printf 0) + 1))
@@ -608,7 +608,6 @@ assert_eq "lane: a release with no evidence is recorded as keep uncited" "keep u
 
 assert_contains "lane: the reap report shows the lane status line" "$(bash "$REAP" --report "$RUN" 2>&1)" "review lane: judged 1 (release 0, keep 1"
 
-# --effort passthrough and resolved effort/model/cli_version recording
 assert_contains "lane: --help documents --effort" "$(bash "$LANE" --help 2>&1)" "--effort"
 bash "$LANE" --effort >/dev/null 2>&1
 assert_exit "lane: --effort without value exits 2" 2 "$?"
@@ -624,10 +623,10 @@ reset_stub keep
 assert_exit "lane: default run exits 0" 0 "$?"
 assert_not_contains "lane: default run does not pass --effort to judge" "$(cat "$STUB/argv.1")" "--effort"
 assert_eq "lane: default verdict records model, effort=unset, and cli_version" \
-  "claude-opus-5-5|unset|2.1.260 (Claude Code)" \
+  "claude-opus-5-5|unset|2.1.353 (Claude Code)" \
   "$(verdict_of st-old '"\(.model // "MISSING")|\(.effort // "MISSING")|\(.cli_version // "MISSING")"')"
 assert_eq "lane: default status line records model, effort=unset, and cli_version" \
-  "claude-opus-5-5|unset|2.1.260 (Claude Code)" \
+  "claude-opus-5-5|unset|2.1.353 (Claude Code)" \
   "$(lane_line '"\(.model // "MISSING")|\(.effort // "MISSING")|\(.cli_version // "MISSING")"' | tr -d '"')"
 
 write_run st-old
@@ -640,12 +639,25 @@ assert_eq "lane: env effort records effort=medium in status line" '"medium"' "$(
 
 write_run st-old
 reset_stub keep
-CLAUDE_CODE_EFFORT_LEVEL=low lane --cap 1 --effort high
+(
+  unset CLAUDE_CODE_EFFORT_LEVEL
+  lane --cap 1 --effort high
+)
 assert_exit "lane: --effort high run exits 0" 0 "$?"
 assert_contains "lane: --effort high passes --effort high to judge" "$(cat "$STUB/argv.1")" $'--effort\nhigh'
 assert_eq "lane: --effort high records effort=high in verdict" "high" "$(verdict_of st-old '.effort // "MISSING"')"
 assert_eq "lane: --effort high records effort=high and cli_version in status line" \
-  'high|2.1.260 (Claude Code)' \
+  'high|2.1.353 (Claude Code)' \
+  "$(lane_line '"\(.effort // "MISSING")|\(.cli_version // "MISSING")"' | tr -d '"')"
+
+write_run st-old
+reset_stub keep
+CLAUDE_CODE_EFFORT_LEVEL=low lane --cap 1 --effort high
+assert_exit "lane: env+flag run exits 0" 0 "$?"
+assert_contains "lane: env+flag still passes --effort high to judge" "$(cat "$STUB/argv.1")" $'--effort\nhigh'
+assert_eq "lane: env effort outranks --effort in verdict" "low" "$(verdict_of st-old '.effort // "MISSING"')"
+assert_eq "lane: env effort outranks --effort in status line" \
+  'low|2.1.353 (Claude Code)' \
   "$(lane_line '"\(.effort // "MISSING")|\(.cli_version // "MISSING")"' | tr -d '"')"
 
 [[ $FAILED -eq 0 ]] || exit 1

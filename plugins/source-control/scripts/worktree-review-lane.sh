@@ -149,7 +149,7 @@ if [[ -n "$effort" ]]; then
       ;;
   esac
 fi
-resolved_effort="${effort:-${CLAUDE_CODE_EFFORT_LEVEL:-unset}}"
+resolved_effort="${CLAUDE_CODE_EFFORT_LEVEL:-${effort:-unset}}"
 effort_args=()
 [[ -n "$effort" ]] && effort_args=(--effort "$effort")
 recheck_days="$(resolve_option worktree_review_recheck_days 14)"

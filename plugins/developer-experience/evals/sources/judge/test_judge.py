@@ -16,6 +16,9 @@ from typing import Any
 from unittest import mock
 
 JUDGE_PATH = Path(__file__).resolve().parent / "judge.py"
+RESULT_FIXTURE = (
+    Path(__file__).resolve().parent / "test-fixtures" / "claude-p-result.json"
+)
 
 
 def _load_judge(scratch: Path) -> ModuleType:
@@ -36,10 +39,11 @@ def _make_stub_claude(
     stub.write_text(
         f"""#!/usr/bin/env python3
 import json, os, sys
+from pathlib import Path
 if sys.argv[1:] == ["--version"]:
     if {fail_version!r}:
         sys.exit(1)
-    print("2.1.260 (Claude Code)")
+    print("2.1.353 (Claude Code)")
     sys.exit(0)
 prompt = sys.stdin.read()
 tag = "LABEL" if "LABEL: PASS" in prompt else "VERDICT"
@@ -48,11 +52,9 @@ with open({str(calls_file)!r}, "a", encoding="utf-8") as fh:
         "argv": sys.argv[1:],
         "effort_env": os.environ.get("CLAUDE_CODE_EFFORT_LEVEL"),
     }}) + "\\n")
-print(json.dumps({{
-    "result": f"Looks good.\\n{{tag}}: PASS",
-    "modelUsage": {{"claude-opus-5-5": {{"inputTokens": 10}}}},
-    "is_error": False,
-}}))
+payload = json.loads(Path({str(RESULT_FIXTURE)!r}).read_text(encoding="utf-8"))
+payload["result"] = f"Looks good.\\n{{tag}}: PASS"
+print(json.dumps(payload))
 """,
         encoding="utf-8",
     )
@@ -154,8 +156,8 @@ class TestJudgeEffortAndVersion(unittest.TestCase):
             ]
             self.assertEqual(len(rows), 1)
             self.assertEqual(rows[0]["effort"], "unset")
-            self.assertEqual(rows[0]["cli_version"], "2.1.260 (Claude Code)")
-            self.assertEqual(rows[0]["model_ids"], ["claude-opus-5-5"])
+            self.assertEqual(rows[0]["cli_version"], "2.1.353 (Claude Code)")
+            self.assertEqual(rows[0]["model_ids"], ["claude-haiku-5-5"])
 
     def test_label_calibrate_score_pass_explicit_effort_and_record_metadata(
         self,
@@ -219,11 +221,11 @@ class TestJudgeEffortAndVersion(unittest.TestCase):
             )
 
             self.assertEqual(label_row["effort"], "medium")
-            self.assertEqual(label_row["cli_version"], "2.1.260 (Claude Code)")
+            self.assertEqual(label_row["cli_version"], "2.1.353 (Claude Code)")
             self.assertEqual(cal_row["effort"], "high")
-            self.assertEqual(cal_row["cli_version"], "2.1.260 (Claude Code)")
+            self.assertEqual(cal_row["cli_version"], "2.1.353 (Claude Code)")
             self.assertEqual(score_row["effort"], "low")
-            self.assertEqual(score_row["cli_version"], "2.1.260 (Claude Code)")
+            self.assertEqual(score_row["cli_version"], "2.1.353 (Claude Code)")
 
     def test_cli_version_falls_back_to_unknown_when_version_fails(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

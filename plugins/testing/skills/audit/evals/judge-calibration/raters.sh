@@ -141,7 +141,7 @@ run() {
     echo "raters.sh: no FLAG, PASS and UNKNOWN definitions in $PROMPT" >&2
     return 2
   }
-  resolved_effort="${effort:-${CLAUDE_CODE_EFFORT_LEVEL:-unset}}"
+  resolved_effort="${CLAUDE_CODE_EFFORT_LEVEL:-${effort:-unset}}"
   opus_cli_version="$("$CLAUDE" --version </dev/null 2>/dev/null | head -n 1 | tr -d '\r')" || opus_cli_version=""
   [[ -n "$opus_cli_version" && "$opus_cli_version" != '{'* ]] || opus_cli_version="unknown"
   codex_cli_version="unknown"

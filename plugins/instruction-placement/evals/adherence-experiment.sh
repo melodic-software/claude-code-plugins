@@ -104,7 +104,7 @@ fi
   exit 3
 }
 CLAUDE_BIN="$(cd "$(dirname "$CLAUDE_BIN")" && pwd)/$(basename "$CLAUDE_BIN")"
-RESOLVED_EFFORT="${EFFORT:-${CLAUDE_CODE_EFFORT_LEVEL:-unset}}"
+RESOLVED_EFFORT="${CLAUDE_CODE_EFFORT_LEVEL:-${EFFORT:-unset}}"
 RESOLVED_MODEL="${ANTHROPIC_MODEL:-unset}"
 CLI_VERSION="$("$CLAUDE_BIN" --version </dev/null 2>/dev/null | head -n 1 | tr '\t\r\n' '   ' | sed 's/[[:space:]]*$//')" || CLI_VERSION=""
 [[ -n "$CLI_VERSION" && "$CLI_VERSION" != '{'* ]] || CLI_VERSION="unknown"
