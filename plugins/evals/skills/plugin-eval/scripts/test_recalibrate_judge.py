@@ -8,6 +8,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -713,6 +714,149 @@ class RecalibrateJudgeTests(unittest.TestCase):
             ok_payload = json.loads(ok_out)
             self.assertTrue(ok_payload["passed"])
             self.assertTrue(ok_payload["recalibration_metadata"]["modelVerified"])
+
+    def test_effort_recording_env_first_holdout_fallback_and_unset_default(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp_str:
+            tmp = Path(tmp_str)
+            cat_a, cat_b, _, _, holdout, _ = _write_promotion_fixtures(tmp)
+            holdout_with_effort = tmp / "holdout-effort.json"
+            holdout_with_effort.write_text(
+                json.dumps(
+                    {
+                        "modelSnapshot": "judge-v2",
+                        "effort": "medium",
+                        "pairs": _make_pairs(tp=19, fp=1, tn=19, fn=1),
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            clean_env = {
+                k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_EFFORT_LEVEL"
+            }
+            with mock.patch.dict(os.environ, clean_env, clear=True):
+                code, out_default, err = _run_cli(
+                    [
+                        "--before-catalog",
+                        str(cat_a),
+                        "--after-catalog",
+                        str(cat_b),
+                        "--holdout",
+                        str(holdout),
+                        "--json",
+                    ]
+                )
+                self.assertEqual(code, 0, err)
+                self.assertEqual(
+                    json.loads(out_default)["recalibration_metadata"]["effort"],
+                    "unset",
+                )
+
+                code_text, text_out, _ = _run_cli(
+                    [
+                        "--before-catalog",
+                        str(cat_a),
+                        "--after-catalog",
+                        str(cat_b),
+                        "--holdout",
+                        str(holdout),
+                    ]
+                )
+                self.assertEqual(code_text, 0)
+                self.assertIn("effort=unset", text_out)
+
+                code_h, out_h, err_h = _run_cli(
+                    [
+                        "--before-catalog",
+                        str(cat_a),
+                        "--after-catalog",
+                        str(cat_b),
+                        "--holdout",
+                        str(holdout_with_effort),
+                        "--json",
+                    ]
+                )
+                self.assertEqual(code_h, 0, err_h)
+                self.assertEqual(
+                    json.loads(out_h)["recalibration_metadata"]["effort"], "medium"
+                )
+
+                for mode_argv, want_code in (
+                    (
+                        [
+                            "--before-catalog",
+                            str(cat_a),
+                            "--after-catalog",
+                            str(cat_b),
+                            "--detect-only",
+                            "--json",
+                        ],
+                        0,
+                    ),
+                    (
+                        [
+                            "--before-catalog",
+                            str(cat_a),
+                            "--after-catalog",
+                            str(cat_a),
+                            "--json",
+                        ],
+                        0,
+                    ),
+                    (
+                        [
+                            "--before-catalog",
+                            str(cat_a),
+                            "--after-catalog",
+                            str(cat_b),
+                            "--json",
+                        ],
+                        1,
+                    ),
+                ):
+                    mc, mout, merr = _run_cli(mode_argv)
+                    self.assertEqual(mc, want_code, merr)
+                    self.assertEqual(
+                        json.loads(mout)["recalibration_metadata"]["effort"], "unset"
+                    )
+
+            with mock.patch.dict(
+                os.environ,
+                {**clean_env, "CLAUDE_CODE_EFFORT_LEVEL": "high"},
+                clear=True,
+            ):
+                code_env, out_env, err_env = _run_cli(
+                    [
+                        "--before-catalog",
+                        str(cat_a),
+                        "--after-catalog",
+                        str(cat_b),
+                        "--holdout",
+                        str(holdout_with_effort),
+                        "--json",
+                    ]
+                )
+                self.assertEqual(code_env, 0, err_env)
+                self.assertEqual(
+                    json.loads(out_env)["recalibration_metadata"]["effort"], "high"
+                )
+
+                code_det, out_det, err_det = _run_cli(
+                    [
+                        "--before-catalog",
+                        str(cat_a),
+                        "--after-catalog",
+                        str(cat_b),
+                        "--detect-only",
+                        "--json",
+                    ]
+                )
+                self.assertEqual(code_det, 0, err_det)
+                self.assertEqual(
+                    json.loads(out_det)["recalibration_metadata"]["effort"], "high"
+                )
 
 
 if __name__ == "__main__":

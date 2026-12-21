@@ -6,6 +6,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 const OUTCOMES = new Set(["success", "failure", "timeout", "skip", "cancellation"]);
+const EFFORT_LEVELS = new Set(["low", "medium", "high", "xhigh", "max", "unset", "default"]);
 const CLOSED_TOKEN_PATTERN = /^[a-z0-9][a-z0-9_:-]{0,63}$/iu;
 
 function nonNegNumber(value) {
@@ -34,6 +35,30 @@ function sanitizeClosedToken(raw) {
   if (typeof raw !== "string") return "";
   const trimmed = raw.trim();
   return CLOSED_TOKEN_PATTERN.test(trimmed) ? trimmed : "";
+}
+
+function sanitizeEffort(raw) {
+  if (typeof raw !== "string") return "";
+  const trimmed = raw.trim();
+  return EFFORT_LEVELS.has(trimmed) ? trimmed : "";
+}
+
+function readEffortFromResults(resultPaths) {
+  for (const filePath of resultPaths) {
+    try {
+      const value = sanitizeEffort(readFileSync(join(dirname(filePath), "effort"), "utf8"));
+      if (value && value !== "unset") return value;
+    } catch {}
+  }
+  return "";
+}
+
+function resolveEffort(env, resultPaths) {
+  const fromEnv = sanitizeEffort(env.CLAUDE_CODE_EFFORT_LEVEL);
+  if (fromEnv && fromEnv !== "unset") return fromEnv;
+  const fromOption = sanitizeEffort(env.EFFORT);
+  if (fromOption && fromOption !== "unset") return fromOption;
+  return readEffortFromResults(resultPaths) || "unset";
 }
 
 function sha256Hex(input, length) {
@@ -308,17 +333,15 @@ export function buildEvalSpanRecord(record, now = new Date()) {
     ["cicd.pipeline.stage", record.stage],
     ["gen_ai.system", "anthropic"],
   ];
-  if (Array.isArray(record.models) && record.models.length > 0) {
-    attrs.push(["gen_ai.request.model", record.models[0]]);
-  }
-  if (record.credential?.secret) {
-    attrs.push(["automation.credential.name", record.credential.secret]);
-  }
-  if (record.stopReason) {
-    attrs.push(["gen_ai.response.finish_reason", record.stopReason]);
-  }
-  if (record.fallbackReason) {
-    attrs.push(["automation.fallback.reason", record.fallbackReason]);
+  const optionalAttrs = [
+    ["gen_ai.request.model", Array.isArray(record.models) ? record.models[0] : ""],
+    ["gen_ai.request.effort", record.effort],
+    ["automation.credential.name", record.credential?.secret],
+    ["gen_ai.response.finish_reason", record.stopReason],
+    ["automation.fallback.reason", record.fallbackReason],
+  ];
+  for (const [key, value] of optionalAttrs) {
+    if (value) attrs.push([key, value]);
   }
   if (record.usage) {
     attrs.push(["gen_ai.usage.input_tokens", record.usage.input]);
@@ -354,13 +377,13 @@ export function buildEvalSpanRecord(record, now = new Date()) {
   };
 }
 
-function aggregateEvalResultFiles(env, usage, modelSet) {
+function aggregateEvalResultFiles(resultPaths, usage, modelSet) {
   let totalCostUsd = 0;
   let totalDurationMs = 0;
   let totalTurns = null;
   const collectedMaxTurns = [];
   let detectedStopReason = "";
-  for (const filePath of resolveResultPaths(env)) {
+  for (const filePath of resultPaths) {
     const summary = summarizeResultFile(filePath, usage, modelSet);
     totalCostUsd += summary.costUsd;
     totalDurationMs += summary.durationMs;
@@ -412,8 +435,10 @@ export function buildEvalTelemetryRecord(env, now = new Date()) {
   addTrimmedModel(modelSet, (env.MODEL ?? "").trim() || (env.EVAL_MODEL ?? "").trim());
   addTrimmedModel(modelSet, env.EVAL_JUDGE_MODEL);
 
-  const totals = aggregateEvalResultFiles(env, usage, modelSet);
+  const resultPaths = resolveResultPaths(env);
+  const totals = aggregateEvalResultFiles(resultPaths, usage, modelSet);
   const optional = optionalTelemetryFields(env, totals);
+  const effort = resolveEffort(env, resultPaths);
   const repository = (env.REPOSITORY ?? "").trim();
 
   return {
@@ -424,6 +449,7 @@ export function buildEvalTelemetryRecord(env, now = new Date()) {
     stage: "evals",
     legId,
     outcome: normalizeOutcome(env.OUTCOME),
+    effort,
     ...optional,
     traceId,
     spanId,

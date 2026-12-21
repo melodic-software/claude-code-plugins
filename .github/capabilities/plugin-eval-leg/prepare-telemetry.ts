@@ -18,6 +18,7 @@ export interface PrepareTelemetryEnv {
   readonly JOB_STATUS?: string | undefined;
   readonly EVAL_OUTCOME?: string | undefined;
   readonly FALLBACK_REASON?: string | undefined;
+  readonly CLAUDE_CODE_EFFORT_LEVEL?: string | undefined;
   readonly RUNNER_TEMP?: string | undefined;
   readonly GITHUB_OUTPUT?: string | undefined;
 }
@@ -34,6 +35,7 @@ export interface PreparedTelemetry {
   readonly jobId: string;
   readonly pass: string;
   readonly model: string;
+  readonly effort: string;
   readonly suites: string;
   readonly outDir: string;
   readonly artifactTag: string;
@@ -76,6 +78,16 @@ function resolveCoreFields(
   };
 }
 
+function resolveEffortField(
+  env: PrepareTelemetryEnv,
+  options: EvalLegOptions | null,
+): string {
+  const fromEnv = (env.CLAUDE_CODE_EFFORT_LEVEL ?? "").trim();
+  if (fromEnv) return fromEnv;
+  if (options?.eventName === "workflow_run") return "unset";
+  return (options?.effort ?? "").trim() || "unset";
+}
+
 export function resolveTelemetryFields(params: {
   readonly env: PrepareTelemetryEnv;
   readonly options: EvalLegOptions | null;
@@ -103,6 +115,7 @@ export function resolveTelemetryFields(params: {
     jobId: options?.jobId || defaultJobId,
     pass: core.pass,
     model: options?.model ?? "",
+    effort: resolveEffortField(env, options),
     suites: verdict?.suites ?? "",
     outDir: path.join(core.runnerTemp, core.mode === "pass" ? "pass" : "eval-results"),
     artifactTag: env.ARTIFACT_TAG || core.pass || core.mode,
@@ -132,6 +145,7 @@ export function runPrepareTelemetry(
       "job-id": meta.jobId,
       pass: meta.pass,
       model: meta.model,
+      effort: meta.effort,
       suites: meta.suites,
       "out-dir": meta.outDir,
       "artifact-tag": meta.artifactTag,

@@ -26,6 +26,7 @@ discovers. Run it directly with: python3 test_calibrate_judge.py
 import copy
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -54,12 +55,16 @@ calibrate = load_module("calibrate_judge", SCRIPT)
 validate_cases = load_module("validate_cases", VALIDATOR)
 
 
-def run(*args):
+def run(*args, env=None):
+    run_env = dict(os.environ if env is None else env)
+    if env is None:
+        run_env.pop("CLAUDE_CODE_EFFORT_LEVEL", None)
     return subprocess.run(
         [sys.executable, str(SCRIPT), *map(str, args)],
         capture_output=True,
         text=True,
         check=False,
+        env=run_env,
     )
 
 
@@ -368,6 +373,17 @@ class BuildTest(Base):
         self.assertRegex(proc.stdout, r"validate-cases: PASS \(0 FAIL")
         self.assertTrue(self.manifest(out)["cases"])
 
+    def test_build_records_resolved_effort_in_manifest(self):
+        proc, out = self.build()
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(self.manifest(out)["effort"], "unset")
+
+        out_high = self.dir / "out-high"
+        env_high = {**os.environ, "CLAUDE_CODE_EFFORT_LEVEL": "high"}
+        proc_high = run("build", "--suite", SUITE, "--out", out_high, env=env_high)
+        self.assertEqual(proc_high.returncode, 0, proc_high.stderr)
+        self.assertEqual(self.manifest(out_high)["effort"], "high")
+
 
 class YamlQuotingTest(unittest.TestCase):
     def test_round_trip_through_the_validator_parser(self):
@@ -601,6 +617,44 @@ class ScoreTest(Base):
         proc = run("score", "--manifest", empty, RESULT)
         self.assertEqual(proc.returncode, 2)
         self.assertIn("lists no cases", proc.stderr)
+
+    def test_score_records_effort_with_env_first_then_effort_file_then_manifest(self):
+        default_proc = self.score()
+        self.assertEqual(default_proc.returncode, 0, default_proc.stdout)
+        self.assertIn("effort: unset", default_proc.stdout)
+
+        env_high = {**os.environ, "CLAUDE_CODE_EFFORT_LEVEL": "high"}
+        env_proc = run("score", "--manifest", self.manifest_path, RESULT, env=env_high)
+        self.assertEqual(env_proc.returncode, 0, env_proc.stdout)
+        self.assertIn("effort: high", env_proc.stdout)
+
+        manifest_med = self.manifest(self.out)
+        manifest_med["effort"] = "medium"
+        med_manifest_path = self.dir / "med-manifest.json"
+        med_manifest_path.write_text(json.dumps(manifest_med), encoding="utf-8")
+        med_proc = self.score(manifest=med_manifest_path)
+        self.assertEqual(med_proc.returncode, 0, med_proc.stdout)
+        self.assertIn("effort: medium", med_proc.stdout)
+
+        run_dir = self.dir / "run-out"
+        run_dir.mkdir()
+        copied_result = copy.deepcopy(self.result)
+        for case in copied_result["cases"]:
+            for row in case["arms"]["with"]:
+                if "tracePath" in row:
+                    row["tracePath"] = str(FIXTURES / row["tracePath"])
+        res_path = run_dir / "results.json"
+        res_path.write_text(json.dumps(copied_result), encoding="utf-8")
+        (run_dir / "effort").write_text("xhigh\n", encoding="utf-8")
+        file_proc = run("score", "--manifest", med_manifest_path, res_path)
+        self.assertEqual(file_proc.returncode, 0, file_proc.stdout)
+        self.assertIn("effort: xhigh", file_proc.stdout)
+
+        override_proc = run(
+            "score", "--manifest", med_manifest_path, res_path, env=env_high
+        )
+        self.assertEqual(override_proc.returncode, 0, override_proc.stdout)
+        self.assertIn("effort: high", override_proc.stdout)
 
 
 if __name__ == "__main__":

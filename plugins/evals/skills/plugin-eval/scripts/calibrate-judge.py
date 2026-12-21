@@ -135,6 +135,38 @@ def load_validator():
     return module
 
 
+def resolve_effort():
+    value = os.environ.get("CLAUDE_CODE_EFFORT_LEVEL", "").strip()
+    return value or "unset"
+
+
+def resolve_score_effort(result, manifest, base):
+    env_val = os.environ.get("CLAUDE_CODE_EFFORT_LEVEL", "").strip()
+    if env_val:
+        return env_val
+    effort_file = Path(base) / "effort"
+    if effort_file.is_file():
+        try:
+            raw = read_text(str(effort_file)).strip()
+        except OSError:
+            raw = ""
+        if raw and raw != "unset" and SAFE_NAME.fullmatch(raw):
+            return raw
+    suite = result.get("suite") if isinstance(result.get("suite"), dict) else {}
+    for candidate in (
+        result.get("effort"),
+        suite.get("effort"),
+        manifest.get("effort"),
+    ):
+        if (
+            isinstance(candidate, str)
+            and candidate.strip()
+            and candidate.strip() != "unset"
+        ):
+            return candidate.strip()
+    return "unset"
+
+
 def read_text(path):
     with open(path, encoding="utf-8") as handle:
         return handle.read()
@@ -424,7 +456,13 @@ def build(args):
     write(
         str(out_path / MANIFEST),
         json.dumps(
-            {"schemaVersion": 1, "suite": suite, "evalDir": EVAL_DIR, "cases": entries},
+            {
+                "schemaVersion": 1,
+                "suite": suite,
+                "evalDir": EVAL_DIR,
+                "effort": resolve_effort(),
+                "cases": entries,
+            },
             indent=2,
             ensure_ascii=False,
         )
@@ -634,6 +672,7 @@ def score(args):
                     where = "%s %s-arm run %d" % (entry["case"], arm, index)
                     score_run(tally, entry, run, where, base)
 
+    print("effort: %s" % resolve_score_effort(result, manifest, base))
     if result.get(PARTIAL) is True:
         print("note: the result is partial (%s)" % result.get("partialReason"))
     unknown = sorted(n for n in by_name if n not in {e["case"] for e in entries})
