@@ -5,6 +5,7 @@ Standard library only at module level so collection works without numpy; the tes
 missing, when numpy or opencv is absent.
 """
 
+import itertools
 import json
 import sys
 import tempfile
@@ -29,7 +30,7 @@ FPS = 24
 
 def holds_of(film, fps=FPS):
     times = [t for _, t in inkstats.drawings(film, fps)]
-    return [b - a for a, b in zip(times, times[1:])]
+    return [b - a for a, b in itertools.pairwise(times)]
 
 
 def write_png(path, gray):
@@ -39,15 +40,15 @@ def write_png(path, gray):
 
 def write_work(root, starts, duration, grays):
     """A work dir whose drawings start at `starts` and whose last t1 is `duration`."""
-    t1s = list(starts[1:]) + [duration]
+    t1s = [*starts[1:], duration]
     drawings = []
-    for k, (t, t1, g) in enumerate(zip(starts, t1s, grays)):
+    for k, (t, t1, g) in enumerate(zip(starts, t1s, grays, strict=True)):
         write_png(workdir.source(root, k), g)
         drawings.append([k, t, t1])
     workdir.traces_dir(root).mkdir(parents=True, exist_ok=True)
-    json.dump(
-        {"w": 64, "h": 48, "duration": duration, "drawings": drawings},
-        open(workdir.index(root), "w", encoding="utf-8"),
+    workdir.index(root).write_text(
+        json.dumps({"w": 64, "h": 48, "duration": duration, "drawings": drawings}),
+        encoding="utf-8",
     )
     return root
 
@@ -62,7 +63,7 @@ class WorkDirFinalHold(unittest.TestCase):
             work = write_work(Path(tmp) / "work", starts, duration, (16, 200, 80))
             got = holds_of(work)
             self.assertEqual(len(got), 3)
-            for h, w in zip(got, want):
+            for h, w in zip(got, want, strict=True):
                 self.assertAlmostEqual(h, w, places=6)
             self.assertNotAlmostEqual(got[-1], 1 / FPS, places=6)
             self.assertEqual(

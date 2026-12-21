@@ -53,6 +53,32 @@ def splice(text: str, block: str) -> str:
     return text[:start] + block + text[end + len(END) :]
 
 
+def _scan_skills(
+    root: pathlib.Path, block: str
+) -> tuple[int, dict[pathlib.Path, tuple[str, str]], list[str]]:
+    stale: dict[pathlib.Path, tuple[str, str]] = {}
+    unmarked: list[str] = []
+    consumers = 0
+    for skill in sorted(root.glob("plugins/*/skills/*/SKILL.md")):
+        rel = skill.relative_to(root).as_posix()
+        try:
+            current = skill.read_text(encoding="utf-8")
+        except OSError as exc:
+            raise SyncFailError(2, f"cannot read {rel}: {exc}") from exc
+        if BEGIN not in current and END not in current:
+            if HEADING in current.splitlines():
+                unmarked.append(rel)
+            continue
+        consumers += 1
+        try:
+            updated = splice(current, block)
+        except SyncFailError as exc:
+            raise SyncFailError(exc.code, f"{rel}: {exc}") from exc
+        if updated != current:
+            stale[skill] = (current, updated)
+    return consumers, stale, unmarked
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("root", nargs="?", type=pathlib.Path, default=ROOT)
@@ -63,35 +89,13 @@ def main() -> int:
 
     try:
         block = render((args.root / SOURCE).read_text(encoding="utf-8"))
+        consumers, stale, unmarked = _scan_skills(args.root, block)
     except OSError as exc:
         print(f"cannot read {SOURCE}: {exc}", file=sys.stderr)
         return 2
     except SyncFailError as exc:
         print(exc, file=sys.stderr)
         return exc.code
-
-    stale: dict[pathlib.Path, tuple[str, str]] = {}
-    unmarked: list[str] = []
-    consumers = 0
-    for skill in sorted(args.root.glob("plugins/*/skills/*/SKILL.md")):
-        rel = skill.relative_to(args.root).as_posix()
-        try:
-            current = skill.read_text(encoding="utf-8")
-        except OSError as exc:
-            print(f"cannot read {rel}: {exc}", file=sys.stderr)
-            return 2
-        if BEGIN not in current and END not in current:
-            if HEADING in current.splitlines():
-                unmarked.append(rel)
-            continue
-        consumers += 1
-        try:
-            updated = splice(current, block)
-        except SyncFailError as exc:
-            print(f"{rel}: {exc}", file=sys.stderr)
-            return exc.code
-        if updated != current:
-            stale[skill] = (current, updated)
 
     if not consumers:
         print("gather-block: no skill carries the generated markers", file=sys.stderr)

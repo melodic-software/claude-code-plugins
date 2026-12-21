@@ -36,7 +36,7 @@ def export_plan(spec):
     order = sheet_order(spec)
     durations = {}
     for anim in spec.get("animations", {}).values():
-        durations.update(zip(anim["frames"], render.frame_durations(anim)))
+        durations.update(zip(anim["frames"], render.frame_durations(anim), strict=True))
     frames = []
     index = {}
     for slot, name in enumerate(order, start=1):

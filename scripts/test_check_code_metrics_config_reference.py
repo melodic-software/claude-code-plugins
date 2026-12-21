@@ -26,7 +26,7 @@ _spec.loader.exec_module(gate)
 
 
 def run(defaults: Path, doc: Path) -> subprocess.CompletedProcess:
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603
         [sys.executable, str(GATE), "--defaults", str(defaults), "--doc", str(doc)],
         capture_output=True,
         text=True,

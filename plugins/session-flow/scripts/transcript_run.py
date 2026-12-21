@@ -1,6 +1,5 @@
 # GENERATED from lib/transcript_run.py by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
-# -*- coding: utf-8 -*-
 """Read one transcript source in a child process, on this host or on another one through its via.
 
 The remote-run protocol. The caller starts `via + [shlex.join(["python3", "-I", "-c", LOADER])]`,
@@ -298,6 +297,13 @@ def _data_entries() -> list[tuple[str, Path]]:
     ]
 
 
+def _read_bytes_or_none(path: Path) -> bytes | None:
+    try:
+        return path.read_bytes()
+    except OSError:
+        return None
+
+
 def manifest(args: dict) -> bytes:
     """The header and entry bytes; a data file this copy cannot read is left out, and the child fails closed."""
     here = Path(__file__).resolve().parent
@@ -305,10 +311,9 @@ def manifest(args: dict) -> bytes:
         (name, "module", (here / f"{name}.py").read_bytes()) for name in MODULES
     ]
     for name, path in _data_entries():
-        try:
-            entries.append((name, "data", path.read_bytes()))
-        except OSError:
-            continue
+        data = _read_bytes_or_none(path)
+        if data is not None:
+            entries.append((name, "data", data))
     header = json.dumps(
         {
             "protocol": PROTOCOL,
@@ -357,12 +362,12 @@ def read_remote(
     payload += b"".join(json.dumps(fp).encode("utf-8") + b"\n" for fp in fingerprints)
     result = RemoteRead()
     try:
-        child = subprocess.Popen(
+        child = subprocess.Popen(  # noqa: S603  # runs configured local or remote transcript reader command
             command(entry.via),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
-            cwd=os.path.abspath(os.sep),
+            cwd=Path(os.sep).resolve(),
             start_new_session=os.name == "posix",
         )
     except OSError as exc:
@@ -492,9 +497,114 @@ def _feed(stdin, payload: bytes) -> None:
         pass
 
 
+def _parse_session_msg(
+    kind: str,
+    message: dict[str, Any],
+    result: RemoteRead,
+    on_message: Callable[[dict], None] | None,
+) -> str | None:
+    if not (
+        _safe_session_id(message.get("session_id"))
+        and _safe_segment(message.get("project"))
+    ):
+        return f"a {kind} whose session_id is not a plain name or whose project is not a segment"
+    if not isinstance(message.get("record"), dict):
+        return f"a {kind} message without its record"
+    if kind == "record" and on_message is None:
+        result.records.append(message)
+    return None
+
+
+def _parse_listing_msg(message: dict[str, Any], result: RemoteRead) -> str | None:
+    gone, unlisted = message.get("gone"), message.get("unlisted")
+    if not isinstance(gone, list) or not all(
+        isinstance(s, list)
+        and len(s) == 2
+        and _safe_segment(s[0])
+        and _safe_session_id(s[1])
+        for s in gone
+    ):
+        return "a listing whose gone sessions are not (segment, session_id) pairs"
+    if not isinstance(unlisted, list) or not all(_safe_segment(s) for s in unlisted):
+        return "a listing whose unlisted projects are not segments"
+    result.gone.extend(tuple(s) for s in gone)
+    return None
+
+
+def _parse_v1_msg(message: dict[str, Any], result: RemoteRead) -> str | None:
+    keys, entries = message.get("rebuild_keys"), message.get("entries")
+    if (
+        not all(_is_count(message.get(name)) for name in V1_TALLY)
+        or not isinstance(keys, list)
+        or not all(
+            isinstance(k, list)
+            and len(k) == 2
+            and _safe_segment(k[0])
+            and _safe_session_id(k[1])
+            for k in keys
+        )
+    ):
+        return "a v1 tally whose counts are not counts or whose rebuild keys are not (segment, session_id) pairs"
+    if not isinstance(entries, list) or not all(
+        isinstance(e, list) and len(e) == 2 and all(isinstance(part, str) for part in e)
+        for e in entries
+    ):
+        return "a v1 tally whose entries are not (path, type) pairs"
+    result.v1 = message
+    return None
+
+
+def _dispatch_message(
+    entry: SourceEntry,
+    kind: str,
+    message: dict[str, Any],
+    result: RemoteRead,
+    on_message: Callable[[dict], None] | None,
+) -> str | None:
+    if result.hello is None:
+        if kind != "hello" or message.get("protocol") != PROTOCOL:
+            return f"expected hello for protocol {PROTOCOL}, got {kind} protocol {message.get('protocol')!r}"
+        result.hello = message
+        return None
+    if kind in SESSION_KINDS:
+        return _parse_session_msg(kind, message, result, on_message)
+    if kind == "history_prompt":
+        prompt = message.get("prompt")
+        if not (
+            isinstance(prompt, dict)
+            and isinstance(prompt.get("key"), str)
+            and HISTORY_KEY.fullmatch(prompt["key"])
+        ):
+            return "a history prompt without a plain key"
+        return None
+    if kind == "listing":
+        return _parse_listing_msg(message, result)
+    if kind == "v1":
+        return _parse_v1_msg(message, result)
+    if kind == "gap":
+        gap_kind = message.get("gap")
+        pid = message.get("holder_pid")
+        result.gaps.append(
+            Gap(
+                entry.name,
+                gap_kind if gap_kind in GAP_KINDS else "protocol",
+                str(message.get("detail", "")),
+                holder_pid=pid
+                if isinstance(pid, int) and not isinstance(pid, bool)
+                else None,
+            )
+        )
+        return None
+    if kind == "diag":
+        result.diags.append(message)
+        if message.get("event") == "end":
+            result.end = message
+    return None
+
+
 def _parse(
     entry: SourceEntry,
-    stdout,
+    stdout: Any,
     result: RemoteRead,
     on_message: Callable[[dict], None] | None,
 ) -> str | None:
@@ -509,86 +619,11 @@ def _parse(
         except ValueError:
             return "a line that is not JSON"
         kind = message.get("kind") if isinstance(message, dict) else None
-        if kind not in MESSAGE_KINDS:
+        if not isinstance(kind, str) or kind not in MESSAGE_KINDS:
             return f"unknown message kind {kind!r}"
-        if result.hello is None:
-            if kind != "hello" or message.get("protocol") != PROTOCOL:
-                return f"expected hello for protocol {PROTOCOL}, got {kind} protocol {message.get('protocol')!r}"
-            result.hello = message
-        elif kind in SESSION_KINDS:
-            if not (
-                _safe_session_id(message.get("session_id"))
-                and _safe_segment(message.get("project"))
-            ):
-                return f"a {kind} whose session_id is not a plain name or whose project is not a segment"
-            if not isinstance(message.get("record"), dict):
-                return f"a {kind} message without its record"
-            if kind == "record" and on_message is None:
-                result.records.append(message)
-        elif kind == "history_prompt":
-            prompt = message.get("prompt")
-            if not (
-                isinstance(prompt, dict)
-                and isinstance(prompt.get("key"), str)
-                and HISTORY_KEY.fullmatch(prompt["key"])
-            ):
-                return "a history prompt without a plain key"
-        elif kind == "listing":
-            gone, unlisted = message.get("gone"), message.get("unlisted")
-            if not isinstance(gone, list) or not all(
-                isinstance(s, list)
-                and len(s) == 2
-                and _safe_segment(s[0])
-                and _safe_session_id(s[1])
-                for s in gone
-            ):
-                return (
-                    "a listing whose gone sessions are not (segment, session_id) pairs"
-                )
-            if not isinstance(unlisted, list) or not all(
-                _safe_segment(s) for s in unlisted
-            ):
-                return "a listing whose unlisted projects are not segments"
-            result.gone.extend(tuple(s) for s in gone)
-        elif kind == "v1":
-            keys, entries = message.get("rebuild_keys"), message.get("entries")
-            if (
-                not all(_is_count(message.get(name)) for name in V1_TALLY)
-                or not isinstance(keys, list)
-                or not all(
-                    isinstance(k, list)
-                    and len(k) == 2
-                    and _safe_segment(k[0])
-                    and _safe_session_id(k[1])
-                    for k in keys
-                )
-            ):
-                return "a v1 tally whose counts are not counts or whose rebuild keys are not (segment, session_id) pairs"
-            if not isinstance(entries, list) or not all(
-                isinstance(e, list)
-                and len(e) == 2
-                and all(isinstance(part, str) for part in e)
-                for e in entries
-            ):
-                return "a v1 tally whose entries are not (path, type) pairs"
-            result.v1 = message
-        elif kind == "gap":
-            gap_kind = message.get("gap")
-            pid = message.get("holder_pid")
-            result.gaps.append(
-                Gap(
-                    entry.name,
-                    gap_kind if gap_kind in GAP_KINDS else "protocol",
-                    str(message.get("detail", "")),
-                    holder_pid=pid
-                    if isinstance(pid, int) and not isinstance(pid, bool)
-                    else None,
-                )
-            )
-        elif kind == "diag":
-            result.diags.append(message)
-            if message.get("event") == "end":
-                result.end = message
+        fault = _dispatch_message(entry, kind, message, result, on_message)
+        if fault is not None:
+            return fault
         if kind in DATA_KINDS and on_message is not None:
             on_message(message)
     return None
@@ -599,7 +634,7 @@ def cc_version() -> str | None:
     if exe is None:
         return None
     try:
-        done = subprocess.run(
+        done = subprocess.run(  # noqa: S603  # resolved claude binary queried for --version
             [exe, "--version"],
             stdin=subprocess.DEVNULL,
             capture_output=True,

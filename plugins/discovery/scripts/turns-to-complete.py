@@ -54,6 +54,7 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 from datetime import date
@@ -161,18 +162,20 @@ def _project_dir() -> Path | None:
     env_dir = os.environ.get("CLAUDE_PROJECT_DIR", "").strip()
     if env_dir:
         return Path(env_dir).expanduser()
-    try:
-        done = subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            timeout=5,
-        )
-        if done.returncode == 0 and done.stdout.strip():
-            return Path(done.stdout.strip())
-    except (OSError, subprocess.SubprocessError):
-        pass
+    git = shutil.which("git")
+    if git is not None:
+        try:
+            done = subprocess.run(  # noqa: S603
+                [git, "rev-parse", "--show-toplevel"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=5,
+            )
+            if done.returncode == 0 and done.stdout.strip():
+                return Path(done.stdout.strip())
+        except (OSError, subprocess.SubprocessError):
+            pass
     try:
         return Path.cwd()
     except OSError:
@@ -228,6 +231,29 @@ def _enabled_plugins(
     return found, state
 
 
+def _best_session_flow_script(raw_entries: object, project: Path | None) -> Path | None:
+    entries = raw_entries if isinstance(raw_entries, list) else [raw_entries]
+    best_rank = -1
+    best_script: Path | None = None
+    for entry in entries:
+        if not isinstance(entry, dict) or not isinstance(entry.get("installPath"), str):
+            continue
+        scope = entry.get("scope", "user")
+        if scope not in _SCOPE_RANK:
+            continue
+        if scope in ("project", "local") and not _same_dir(
+            str(entry.get("projectPath") or ""), project
+        ):
+            continue
+        script = Path(entry["installPath"]).expanduser() / "scripts" / "dispatches.py"
+        if not script.is_file():
+            continue
+        if _SCOPE_RANK[scope] >= best_rank:
+            best_rank = _SCOPE_RANK[scope]
+            best_script = script
+    return best_script
+
+
 def find_session_flow(
     config_dir: Path,
     *,
@@ -261,30 +287,7 @@ def find_session_flow(
             continue
         if has_enabled and enabled.get(plugin_id) is not True:
             continue
-        raw_entries = plugins[plugin_id]
-        entries = raw_entries if isinstance(raw_entries, list) else [raw_entries]
-        best_rank = -1
-        best_script: Path | None = None
-        for entry in entries:
-            if not isinstance(entry, dict) or not isinstance(
-                entry.get("installPath"), str
-            ):
-                continue
-            scope = entry.get("scope", "user")
-            if scope not in _SCOPE_RANK:
-                continue
-            if scope in ("project", "local") and not _same_dir(
-                str(entry.get("projectPath") or ""), project
-            ):
-                continue
-            script = (
-                Path(entry["installPath"]).expanduser() / "scripts" / "dispatches.py"
-            )
-            if not script.is_file():
-                continue
-            if _SCOPE_RANK[scope] >= best_rank:
-                best_rank = _SCOPE_RANK[scope]
-                best_script = script
+        best_script = _best_session_flow_script(plugins[plugin_id], project)
         if best_script is not None:
             data_dir = (
                 Path(data_dir_override).expanduser()
@@ -327,7 +330,7 @@ def read_store(
     if query.since:
         argv += ["--since", query.since]
     try:
-        done = subprocess.run(
+        done = subprocess.run(  # noqa: S603
             argv, capture_output=True, text=True, encoding="utf-8", timeout=120
         )
     except (OSError, subprocess.SubprocessError) as exc:

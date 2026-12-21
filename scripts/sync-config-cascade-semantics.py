@@ -54,7 +54,7 @@ def cells(line: str) -> list[str]:
     return [c.strip() for c in UNESCAPED_PIPE.split(line.strip()[1:-1])]
 
 
-def implementers(text: str) -> list[list[str]]:
+def _extract_implementers_table(text: str) -> list[str]:
     lines = text.splitlines()
     if "## Implementers" not in lines:
         raise SyncFailError(2, "no '## Implementers' heading")
@@ -68,6 +68,11 @@ def implementers(text: str) -> list[list[str]]:
             break
     if len(table) < 3:
         raise SyncFailError(2, "no table under '## Implementers'")
+    return table
+
+
+def implementers(text: str) -> list[list[str]]:
+    table = _extract_implementers_table(text)
     header = cells(table[0])
     missing = [c for c in COLUMNS if c not in header]
     if missing:
@@ -92,7 +97,7 @@ def implementers(text: str) -> list[list[str]]:
         surface = picked[0] or "(no surface)"
         problems += [
             f"{surface}: empty {name} cell"
-            for name, cell in zip(COLUMNS, picked)
+            for name, cell in zip(COLUMNS, picked, strict=True)
             if not cell
         ]
         if picked[0] in seen:
