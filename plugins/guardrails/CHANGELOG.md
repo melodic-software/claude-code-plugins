@@ -3,6 +3,13 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.3.7] - 2026-12-21
+
+### Changed
+
+- Optimize `rdt_scan_substitutions` in `block-root-delete-target-bash-subst.sh` with bounded-chunk fast-skip across all four quoting states, eliminating timeout flakes without O(N²) slicing on dense metacharacters.
+- Build the JSON payload once per `expect_both` call in `guardrails-test-helpers.sh`.
+
 ## [8.3.6] - 2026-12-21
 
 ### Fixed

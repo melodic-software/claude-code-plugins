@@ -3,6 +3,13 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.9.7] - 2026-12-21
+
+### Changed
+
+- Support optional `SHARED_TEST_WRITE_INTERVAL` in `shared/session_lib/core.py` (defaulting to `WRITE_INTERVAL = 1.0`), scoped exclusively to `tests/align.js` so `ui_*.js` keep the production 1.0s throttle.
+- Split `align-b.test.sh` viewports into `align-b.test.sh` (`1024x768`) and `align-d.test.sh` (`1440x900`).
+
 ## [8.9.6] - 2026-12-21
 
 ### Changed

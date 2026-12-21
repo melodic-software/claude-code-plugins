@@ -3,6 +3,12 @@
 All notable changes to the `formal-verification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.4.18] - 2026-12-21
+
+### Changed
+
+- Split `skills/chart/scripts/test/cli.test.ts` into `cli.test.ts`, `cli-signals.test.ts`, and `cli-reports.test.ts` with shared `cli-helpers.ts` to run synchronous CLI tests in parallel under `node --test`.
+
 ## [0.4.17] - 2026-12-21
 
 ### Fixed
