@@ -479,6 +479,39 @@ F=$(mkjson conv-intentional '[
 ]')
 converge "intentional-disposition" "$F"
 
+F=$(mkjson auto-review-pass-info '[
+  {author:"melodic-automation-lanes[bot]", body:"<!-- automation-review-pull-request:v1 sha=abc1234 outcome=pass code=pass security=pass -->\n<details>\n- [info] foo.sh:10 minor nit\n</details>"}
+]')
+r=$(run_gate "$F")
+assert_contains "automation-review v1 pass with [info] only -> findings=0" "$r" "findings=0"
+assert_contains "automation-review v1 pass with [info] only -> READINESS_OK" "$r" "READINESS_OK"
+converge "automation-review-v1-pass-info" "$F"
+
+F=$(mkjson auto-review-pass-warn '[
+  {author:"melodic-automation-lanes[bot]", body:"<!-- automation-review-pull-request:v1 sha=abc1234 outcome=pass code=pass security=pass -->\n<details>\n- [warning] a.sh:10 real warning\n- [info] b.sh:20 cosmetic nit\n</details>"},
+  {author:"me[bot]", body:"| 1 | a.sh:10 | VALID | fixed |"}
+]')
+r=$(run_gate "$F")
+assert_contains "automation-review v1 pass with [warning]+[info] -> findings=1" "$r" "findings=1"
+assert_contains "automation-review v1 pass with [warning]+[info] classified -> READINESS_OK" "$r" "READINESS_OK"
+converge "automation-review-v1-pass-warn" "$F"
+
+F=$(mkjson auto-review-fail-error '[
+  {author:"melodic-automation-lanes[bot]", body:"<!-- automation-review-pull-request:v1 sha=abc1234 outcome=fail code=fail security=pass -->\n<details>\n- [error] a.py:42 bug\n- [warning] b.py:12 warn\n- [info] c.py:5 nit\n</details>"},
+  {author:"me[bot]", body:"| 1 | a.py:42 | VALID | fixed |"}
+]')
+r=$(run_gate "$F")
+assert_contains "automation-review v1 fail with [error]+[warning]+[info] -> findings=2" "$r" "findings=2"
+assert_contains "automation-review v1 fail under-decomposed -> BLOCKED" "$r" "READINESS_BLOCKED reason=under-decomposed"
+converge "automation-review-v1-fail-error" "$F"
+
+F=$(mkjson non-auto-bracket-error '[
+  {author:"human", body:"CI log:\n- [error] transient flake\n- [warning] retry"}
+]')
+r=$(run_gate "$F")
+assert_contains "non-automation comment with [error]/[warning] -> findings=0" "$r" "findings=0"
+converge "non-auto-bracket-error" "$F"
+
 NOREPO_BIN="$TEST_TMPDIR/bin-norepo"
 mkdir -p "$NOREPO_BIN"
 cat >"$NOREPO_BIN/gh" <<'STUB'

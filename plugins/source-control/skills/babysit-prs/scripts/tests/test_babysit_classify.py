@@ -455,5 +455,106 @@ class ApprovalVerdictTests(unittest.TestCase):
         self.assertTrue(bc.has_blocking_severity(body))
 
 
+class AutomationReviewV1Tests(unittest.TestCase):
+    """Parse `automation-review-pull-request:v1` comments (`[error]`/`[warning]`/`[info]` + `outcome=pass`)."""
+
+    @staticmethod
+    def _review(
+        outcome: str,
+        details: str,
+        *,
+        code: str = "pass",
+        security: str = "pass",
+    ) -> str:
+        return (
+            "<!-- automation-review-pull-request -->\n"
+            f"<!-- automation-review-pull-request:v1 sha=83c47796 outcome={outcome} "
+            f"code={code} security={security} -->\n"
+            "### Pull Request Review\n\n"
+            "<details>\n<summary>Details</summary>\n\n"
+            f"{details}\n\n"
+            "</details>"
+        )
+
+    def test_pass_with_info_only_is_non_blocking_and_counts_zero(self) -> None:
+        body = self._review(
+            "pass",
+            "- High-risk file: scripts/x.sh\n"
+            "- [info] scripts/x.sh:12 Prefer consistent entry guard; *Fix:* use helper.",
+        )
+        parsed = bc.parse_automation_review(body)
+        self.assertIsNotNone(parsed)
+        assert parsed is not None
+        self.assertEqual(parsed.outcome, "pass")
+        self.assertEqual(parsed.errors, 0)
+        self.assertEqual(parsed.warnings, 0)
+        self.assertEqual(parsed.infos, 1)
+        self.assertFalse(bc.has_blocking_severity(body))
+        self.assertTrue(bc.approval_downgrade(body))
+        self.assertEqual(
+            bc.count_findings(
+                [{"author": "melodic-automation-lanes[bot]", "body": body}], SELF
+            ),
+            0,
+        )
+
+    def test_pass_with_warnings_and_info_counts_only_warnings_and_blocks(self) -> None:
+        body = self._review(
+            "pass",
+            "- [warning] a.md:10 Widens visibility\n"
+            "- [warning] b.sh:20 Unreachable branch\n"
+            "- [info] b.sh:30 Cosmetic fallback ordering",
+        )
+        parsed = bc.parse_automation_review(body)
+        self.assertIsNotNone(parsed)
+        assert parsed is not None
+        self.assertEqual(parsed.warnings, 2)
+        self.assertEqual(parsed.infos, 1)
+        self.assertTrue(bc.has_blocking_severity(body))
+        self.assertFalse(bc.approval_downgrade(body))
+        self.assertEqual(
+            bc.count_findings(
+                [{"author": "melodic-automation-lanes[bot]", "body": body}], SELF
+            ),
+            2,
+        )
+
+    def test_fail_with_error_and_warning_blocks_and_counts_both(self) -> None:
+        body = self._review(
+            "fail",
+            "- [error] auth.py:42 Missing signature check\n"
+            "- [warning] auth.py:70 Broad catch\n"
+            "- [info] auth.py:90 Minor wording",
+            code="fail",
+            security="fail",
+        )
+        parsed = bc.parse_automation_review(body)
+        self.assertIsNotNone(parsed)
+        assert parsed is not None
+        self.assertEqual(parsed.outcome, "fail")
+        self.assertEqual(parsed.errors, 1)
+        self.assertEqual(parsed.warnings, 1)
+        self.assertEqual(parsed.infos, 1)
+        self.assertTrue(bc.has_blocking_severity(body))
+        self.assertFalse(bc.approval_downgrade(body))
+        self.assertEqual(
+            bc.count_findings(
+                [{"author": "melodic-automation-lanes[bot]", "body": body}], SELF
+            ),
+            2,
+        )
+
+    def test_non_automation_comment_with_bracket_error_is_not_misclassified(
+        self,
+    ) -> None:
+        body = "Log excerpt:\n- [error] transient network blip\n- [warning] retry"
+        self.assertIsNone(bc.parse_automation_review(body))
+        self.assertFalse(bc.has_blocking_severity(body))
+        self.assertEqual(
+            bc.count_findings([{"author": "human", "body": body}], SELF),
+            0,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

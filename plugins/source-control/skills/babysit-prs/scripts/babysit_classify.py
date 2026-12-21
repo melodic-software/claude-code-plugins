@@ -84,6 +84,13 @@ REQUIRED_FIX_RE = re.compile(
     re.I,
 )
 BLOCKING_SEVERITY_RE = re.compile(r"\b(?:CRITICAL|IMPORTANT)\b")
+AUTOMATION_REVIEW_HEADER_RE = re.compile(
+    r"<!--\s*automation-review-pull-request:v1\b([^>]*)-->"
+)
+_AUTOMATION_KV_RE = re.compile(r"\b([a-z_]+)=([^\s>]+)")
+AUTOMATION_FINDING_RE = re.compile(
+    r"^[ \t]*[-*][ \t]+\[(error|warning|info)\](?:[ \t]|$)", re.I
+)
 REVIEW_SKIP_RE = re.compile(
     r"\bbugbot\b[^\n.]{0,80}?\b(?:skipped|did(?:n't| not) run|"
     + r"could(?:n't| not) run|was not run|unable to run|usage limit)\b"
@@ -267,14 +274,65 @@ def has_blocking_text(text: str) -> bool:
     return bool(BLOCKING_TEXT_RE.search(redacted))
 
 
+@dataclass(frozen=True)
+class AutomationReviewSummary:
+    """Parsed metadata and finding counts from `automation-review-pull-request:v1`."""
+
+    outcome: str
+    code: str
+    security: str
+    errors: int
+    warnings: int
+    infos: int
+
+
+def parse_automation_review(text: str) -> AutomationReviewSummary | None:
+    """Parse an `automation-review-pull-request:v1` comment body, or return None."""
+    match = AUTOMATION_REVIEW_HEADER_RE.search(text)
+    if not match:
+        return None
+    fields = dict(_AUTOMATION_KV_RE.findall(match.group(1)))
+    errors = warnings = infos = 0
+    for line in text.splitlines():
+        finding = AUTOMATION_FINDING_RE.match(line)
+        if not finding:
+            continue
+        level = finding.group(1).lower()
+        if level == "error":
+            errors += 1
+        elif level == "warning":
+            warnings += 1
+        elif level == "info":
+            infos += 1
+    return AutomationReviewSummary(
+        outcome=fields.get("outcome", "").lower(),
+        code=fields.get("code", "").lower(),
+        security=fields.get("security", "").lower(),
+        errors=errors,
+        warnings=warnings,
+        infos=infos,
+    )
+
+
 def has_blocking_severity(text: str) -> bool:
-    """True when a CRITICAL/IMPORTANT severity marker survives negation redaction.
+    """True when a CRITICAL/IMPORTANT severity marker survives negation redaction,
+    or when an `automation-review-pull-request:v1` comment reports `[error]`/`[warning]`
+    findings or a non-pass outcome.
 
     A companion to `has_blocking_text` for the structured severity vocabulary
     the readiness gate counts as findings. A bot review that raises a genuine
     high-severity finding is blocking even when its prose contains none of
     `BLOCKING_TEXT_RE`'s imperative terms.
     """
+    parsed = parse_automation_review(text)
+    if parsed is not None and (
+        parsed.errors > 0
+        or parsed.warnings > 0
+        or parsed.outcome not in ("", "pass")
+        or parsed.code == "fail"
+        or parsed.security == "fail"
+    ):
+        return True
     return bool(BLOCKING_SEVERITY_RE.search(_redact_negated_severity(text)))
 
 
@@ -290,6 +348,17 @@ def approval_downgrade(text: str) -> bool:
     short-circuit should be severity-scanned first is tracked as a follow-up in
     issue #621.
     """
+    parsed = parse_automation_review(text)
+    if parsed is not None:
+        if (
+            parsed.outcome != "pass"
+            or parsed.code == "fail"
+            or parsed.security == "fail"
+            or parsed.errors > 0
+            or parsed.warnings > 0
+        ):
+            return False
+        return not BLOCKING_SEVERITY_RE.search(_redact_negated_severity(text))
     if NON_APPROVAL_RE.search(text):
         return False
     if not APPROVAL_VERDICT_RE.search(text):
@@ -413,6 +482,11 @@ def severity_occurrences(text: str) -> int:
     )
 
 
+def _is_countable_automation_finding(line: str) -> bool:
+    finding = AUTOMATION_FINDING_RE.match(line)
+    return finding is not None and finding.group(1).lower() in ("error", "warning")
+
+
 def finding_lines(text: str) -> int:
     """Count the lines of one body that carry a live severity marker.
 
@@ -421,14 +495,19 @@ def finding_lines(text: str) -> int:
     unmarked continuation lines is still one. Negated or zero-tally mentions
     (`No CRITICAL or IMPORTANT issues`, `0 SUGGESTION`, `CRITICAL: 0`) are
     removed before the scan, so a review summary counts only the severities it
-    reports as present. A residual over-count (a summary line restating a
-    tally, a continuation line repeating a severity word) is resolved by a
-    classification row for that line, never by editing the reviewer's text.
+    reports as present. On `automation-review-pull-request:v1` summaries,
+    `[error]` and `[warning]` bullets count as findings while `[info]` bullets
+    stay non-blocking advisories. A residual over-count (a summary line
+    restating a tally, a continuation line repeating a severity word) is
+    resolved by a classification row for that line, never by editing the
+    reviewer's text.
     """
+    is_auto_review = AUTOMATION_REVIEW_HEADER_RE.search(text) is not None
     return sum(
         1
         for line in text.splitlines()
         if severity_occurrences(NEGATED_SEVERITY_RE.sub("", line))
+        or (is_auto_review and _is_countable_automation_finding(line))
     )
 
 

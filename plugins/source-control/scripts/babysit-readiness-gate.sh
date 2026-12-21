@@ -195,6 +195,8 @@ SELF_JSON="$(printf '%s\n' "${SELF_LOGINS[@]}" | jq -nR '[inputs]')"
 SEVERITY_WORDS_RE='CRITICAL|IMPORTANT|SUGGESTION'
 SEVERITY_BADGE_RE='/badge/P[0-3]-'
 SEVERITY_PLAIN_RE='\[P[0-3]\]'
+AUTO_FINDING_RE='^[[:space:]]*[-*][[:space:]]+\[([Ee][Rr][Rr][Oo][Rr]|[Ww][Aa][Rr][Nn][Ii][Nn][Gg])\]([[:space:]]|$)'
+AUTO_MARKER_JQ='<!--\s*automation-review-pull-request:v1\b'
 NB='[^A-Za-z0-9_]'
 NEG_SEV="(CRITICAL|IMPORTANT|SUGGESTION)"
 NEG_LEAD="(^|$NB)([Nn][Oo]|[Zz][Ee][Rr][Oo]|0|[Ww][Ii][Tt][Hh][Oo][Uu][Tt])[[:space:]]+$NEG_SEV"
@@ -219,22 +221,36 @@ bodies_unreadable() {
   unproven comments-unreadable 4
 }
 bodies_where() {
-  printf '%s' "$COMMENTS" | jq -r --argjson self "$SELF_JSON" \
-    '.[] | select((.author as $a | $self | index($a)) '"$1"') | .body // ""'
+  printf '%s' "$COMMENTS" | jq -r \
+    --argjson self "$SELF_JSON" \
+    --arg auto "$AUTO_MARKER_JQ" \
+    --arg mode "${2:-all}" \
+    '.[] | select(((.author as $a | $self | index($a)) '"$1"') and ($mode == "all" or (($mode == "auto") == ((.body // "") | test($auto))))) | .body // ""'
 }
-non_self_bodies="$(bodies_where '| not')" || bodies_unreadable
+non_self_auto_bodies="$(bodies_where '| not' auto)" || bodies_unreadable
+non_self_other_bodies="$(bodies_where '| not' other)" || bodies_unreadable
+self_auto_bodies="$(bodies_where '' auto)" || bodies_unreadable
+self_other_bodies="$(bodies_where '' other)" || bodies_unreadable
 self_bodies="$(bodies_where '')" || bodies_unreadable
 
-self_source_bodies="$(printf '%s\n' "$self_bodies" | classify_rows strip)"
-all_bodies="$non_self_bodies
-$self_source_bodies"
+self_auto_source="$(printf '%s\n' "$self_auto_bodies" | classify_rows strip)"
+self_other_source="$(printf '%s\n' "$self_other_bodies" | classify_rows strip)"
+auto_bodies="$non_self_auto_bodies
+$self_auto_source"
+other_bodies="$non_self_other_bodies
+$self_other_source"
 
-findings=$(printf '%s\n' "$all_bodies" |
+BASE_FINDING_RE="(^|$NB)($SEVERITY_WORDS_RE)($NB|\$)|$SEVERITY_BADGE_RE|$SEVERITY_PLAIN_RE"
+auto_findings=$(printf '%s\n' "$auto_bodies" |
   sed -E -e "s#$NEG_LEAD$NEG_CHAIN#\\1#g" -e "s#$NEG_TALLY#\\2#g" |
-  grep -cE "(^|$NB)($SEVERITY_WORDS_RE)($NB|\$)|$SEVERITY_BADGE_RE|$SEVERITY_PLAIN_RE" || true)
+  grep -cE "$BASE_FINDING_RE|$AUTO_FINDING_RE" || true)
+other_findings=$(printf '%s\n' "$other_bodies" |
+  sed -E -e "s#$NEG_LEAD$NEG_CHAIN#\\1#g" -e "s#$NEG_TALLY#\\2#g" |
+  grep -cE "$BASE_FINDING_RE" || true)
+auto_findings=${auto_findings//[^0-9]/}
+other_findings=${other_findings//[^0-9]/}
+findings=$((${auto_findings:-0} + ${other_findings:-0}))
 classified=$(printf '%s\n' "$self_bodies" | classify_rows count)
-findings=${findings//[^0-9]/}
-findings=${findings:-0}
 classified=${classified//[^0-9]/}
 classified=${classified:-0}
 
