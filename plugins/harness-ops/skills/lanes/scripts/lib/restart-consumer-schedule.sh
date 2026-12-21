@@ -81,9 +81,7 @@ action_print_schedule() {
     opts+=" --model $MODEL"
     claude_flags+=" --model $MODEL"
   fi
-  if [[ -n "$EFFORT" ]]; then
-    opts+=" --effort $EFFORT"
-  fi
+  opts+=" --effort $scheduled_effort"
   claude_flags+=" --effort $scheduled_effort"
   if ((WRITE_SCRIPT)); then
     if [[ -z "$DATA_DIR_OVERRIDE" ]]; then
@@ -147,7 +145,7 @@ schtasks /Create /TN "$TASK_NAME (logon)" /SC ONLOGON /F /RU "%USERNAME%" /IT /R
   status, not the reader's.
 
 claude: $claude_bin
-resolved: model=$(resolved_model) effort=$(resolved_effort) cli_version=$CLI_VERSION_CACHE
+resolved: model=$(resolved_model) effort=${CLAUDE_CODE_EFFORT_LEVEL:-$scheduled_effort} cli_version=$CLI_VERSION_CACHE
 Reader: $run_cmd
 
 == Windows — Task Scheduler (current user, no elevation, no stored password) ==

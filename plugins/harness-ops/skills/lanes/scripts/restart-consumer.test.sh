@@ -346,14 +346,14 @@ assert_contains "print-schedule honors --interval-minutes" "$OUT" "/SC MINUTE /M
 assert_contains "print-schedule avoids elevation and stored passwords" "$OUT" "/IT /RL LIMITED"
 assert_contains "print-schedule emits the removal command" "$OUT" "schtasks /Delete"
 assert_contains "print-schedule covers cold start after reboot" "$OUT" "/SC ONLOGON"
-assert_contains "print-schedule names the headless reader" "$OUT" "-p \"/harness-ops:lanes consume-restarts run\""
+assert_contains "print-schedule names the headless reader" "$OUT" "-p \"/harness-ops:lanes consume-restarts run --effort low\""
 assert_not_contains "the scheduled command never defaults to read-only check" "$OUT" "consume-restarts\" --output-format"
 assert_contains "print-schedule offers the non-Windows form" "$OUT" "cron form"
 assert_contains "print-schedule states that registering is the operator's" "$OUT" "OPERATOR action"
 
 OUT="$(CLAUDE_STUB_VERSION=2.1.259 bash "$SCRIPT" print-schedule --repo "$REPO" 2>&1)"
 assert_eq "every scheduled claude -p passes explicit auto, no prompts, and default effort low" "4" \
-  "$(grep -c -- 'run.\{0,2\} --permission-mode auto --permission-prompts none --effort low --output-format text' <<<"$OUT")"
+  "$(grep -c -- 'run --effort low.\{0,2\} --permission-mode auto --permission-prompts none --effort low --output-format text' <<<"$OUT")"
 for v in 2.2.0 10.0.0; do
   OUT="$(CLAUDE_STUB_VERSION=$v bash "$SCRIPT" print-schedule --repo "$REPO" 2>&1)"
   assert_contains "CLI $v gets --permission-prompts none" "$OUT" "--permission-prompts none"
@@ -361,7 +361,7 @@ done
 OUT="$(CLAUDE_STUB_VERSION=2.0.999 bash "$SCRIPT" print-schedule --repo "$REPO" 2>&1)"
 assert_not_contains "CLI 2.0.999 never gets --permission-prompts" "$OUT" "--permission-prompts"
 OUT="$(CLAUDE_STUB_VERSION=2.1.258 bash "$SCRIPT" print-schedule --repo "$REPO" 2>&1)"
-assert_contains "a CLI below the floor still gets explicit auto and default effort low" "$OUT" 'run" --permission-mode auto --effort low --output-format text'
+assert_contains "a CLI below the floor still gets explicit auto and default effort low" "$OUT" 'run --effort low" --permission-mode auto --effort low --output-format text'
 assert_not_contains "a CLI below the floor never gets --permission-prompts" "$OUT" "--permission-prompts"
 OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" 2>&1)"
 assert_not_contains "an unreadable CLI version omits --permission-prompts" "$OUT" "--permission-prompts"
