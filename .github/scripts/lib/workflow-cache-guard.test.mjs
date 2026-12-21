@@ -132,7 +132,7 @@ test("a token grant is found at any indentation", () => {
 
 const checksConcurrency = () => {
   const checks = readFileSync(new URL("pr-require-checks.yml", workflowsDir), "utf8");
-  const block = /\nconcurrency:\n {2}group: (?:\>-\n {4})?([^\n]+)\n {2}cancel-in-progress: (.*)\n(?=\S|\n)/.exec(checks);
+  const block = /\nconcurrency:\n {2}group: (?:>-\n {4})?([^\n]+)\n {2}cancel-in-progress: (.*)\n(?=\S|\n)/.exec(checks);
   assert.ok(block, "a workflow-level concurrency block");
   const evalTemplate = (tpl, github) =>
     tpl.trim().replace(/\$\{\{([\s\S]*?)\}\}/g, (_, expr) => String(evaluate(`\${{${expr}}}`, { github })));

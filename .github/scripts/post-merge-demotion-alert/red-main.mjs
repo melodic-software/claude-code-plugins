@@ -25,7 +25,6 @@ const AGGREGATOR_STEP = "Aggregate hygiene results";
 const BRANCH_WIDE_GATES = new Set(["gitleaks failed"]);
 
 export const RENAMED_JOBS = Object.freeze({
-  "mark-lanes": "Mark Lanes",
   "select-tests": "Select Tests",
   "lint-repo": "Lint Repo",
   "lint-repo-tree": "Lint Repo Tree",
