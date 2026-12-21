@@ -3,6 +3,14 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.6.8] - 2026-12-21
+
+### Changed
+
+- Document that the `work`/`work-2` `medium` effort pin in
+  `skills/lanes/context/config.md` is a measured exception (`#21381`, 4 cases x
+  3 runs on `work-loop`) overriding the default verdict-lane rule.
+
 ## [13.6.7] - 2026-12-21
 
 ### Fixed
