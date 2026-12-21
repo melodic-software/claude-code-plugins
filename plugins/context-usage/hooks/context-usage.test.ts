@@ -137,7 +137,7 @@ const world = (stub: any, init: Partial<World> = {}, env: Record<string, string>
             : {
                 breakdown: {
                   rawMaxTokens: w.compactWindow ?? w.window,
-                  isAutoCompactEnabled: w.autoCompactOff !== true,
+                  isAutoCompactEnabled: !w.autoCompactOff,
                   ...(w.threshold === undefined ? {} : { autoCompactThreshold: w.threshold }),
                   ...(w.autoCompactSource === undefined ? {} : { autocompactSource: w.autoCompactSource }),
                   apiUsage: known ? { input_tokens: 5, output_tokens: w.output, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } : null,

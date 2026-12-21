@@ -15,7 +15,7 @@ export function readChecks({ configFile, config }: { configFile: string; config:
   return {
     invariants: config.invariants,
     properties: config.properties,
-    deadlock: config.checkDeadlock !== false,
+    deadlock: config.checkDeadlock ?? true,
     written,
   };
 }

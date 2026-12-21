@@ -335,7 +335,7 @@ result = runIn(`${work}/sub`, {}, "apply", "--now", NOW, "boards/inside.md", ops
 check("apply rewrites a board inside the root from a subfolder", result.status === 0 && readFileSync(`${work}/sub/boards/inside.md`, "utf8").includes("phase: wrapping-up"), result.stderr);
 symlinkSync(`${work}/sub/boards/inside.md`, `${work}/inside-link.md`);
 result = runIn(work, {}, "apply", "--now", NOW, "inside-link.md", opsFile);
-check("apply through a symlink that stays inside the root keeps the link", result.status === 0 && readdirSync(work, { withFileTypes: true }).find((e) => e.name === "inside-link.md")?.isSymbolicLink() === true, result.stderr);
+check("apply through a symlink that stays inside the root keeps the link", result.status === 0 && Boolean(readdirSync(work, { withFileTypes: true }).find((e) => e.name === "inside-link.md")?.isSymbolicLink()), result.stderr);
 check("check still reads a board outside the root", runIn(outside, {}, "check", `${outside}/board.md`).status === 0);
 check("parse still reads a board outside the root", JSON.parse(runIn(outside, {}, "parse", `${outside}/board.md`).stdout).meta.format === "big-picture");
 

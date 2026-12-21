@@ -55,7 +55,7 @@ function listAll(connection, label) {
   if (
     !conns.length ||
     !conns.every((c) => Array.isArray(c?.nodes) && Number.isInteger(c.totalCount)) ||
-    conns.at(-1).pageInfo?.hasNextPage !== false
+    !Object.is(conns.at(-1).pageInfo?.hasNextPage, false)
   ) {
     fail(3, `${label} returned an unexpected page shape`);
   }
@@ -108,7 +108,7 @@ if (!read) fail(4, "an open pull-request or issue list was incomplete on two rea
 const prs = read.pulls.map((pr) => ({
   number: pr.number,
   title: pr.title,
-  isDraft: pr.isDraft === true,
+  isDraft: Object.is(pr.isDraft, true),
   labels: labels(pr),
   headRefOid: pr.headRefOid ?? null,
   updatedAt: pr.updatedAt ?? null,

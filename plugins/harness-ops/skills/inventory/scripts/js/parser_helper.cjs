@@ -672,7 +672,7 @@ class Flow {
   }
 
   variableValues(v, seen) {
-    if (seen.has(v)) return seen.get(v) === false ? [] : ["undefined"];
+    if (seen.has(v)) return Object.is(seen.get(v), false) ? [] : ["undefined"];
     seen.set(v, null);
     const values = this.declaredValues(v, seen);
     seen.set(v, mayBeUndefined(values));
@@ -784,7 +784,7 @@ function flow(req) {
   const start = req.start;
   try {
     if (start.var) {
-      const v = lookup(entry, { ...start, top: start.top === true });
+      const v = lookup(entry, { ...start, top: Object.is(start.top, true) });
       if (!v) throw new Unresolved(`\`${start.name}\` is not declared`, null);
       const def = v.defs.length === 1 ? v.defs[0] : null;
       const init = def?.type === "Variable" && def.node.id === def.name ? def.node.init : null;

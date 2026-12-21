@@ -64,7 +64,7 @@ export function percentile(values, p) {
 export function resolveReadyAt(pr) {
   if (pr.readyAt !== undefined) return pr.readyAt;
   if (!pr.timelineItems) return null;
-  if (pr.timelineItems.pageInfo?.hasPreviousPage === true) return null;
+  if (Object.is(pr.timelineItems.pageInfo?.hasPreviousPage, true)) return null;
   const nodes = pr.timelineItems.nodes ?? [];
   const mergedMs = Date.parse(pr.mergedAt);
   const events = nodes

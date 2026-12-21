@@ -78,7 +78,7 @@ async function main() {
   );
   const message = `toolchain: the recorded result for this tree (${short}) is not a pass. ${named.join("; ")}`;
   const block =
-    gate === "enforce" && notPassing.some((entry) => entry.verdict === "FAIL") && payload.stop_hook_active !== true;
+    gate === "enforce" && notPassing.some((entry) => entry.verdict === "FAIL") && !Object.is(payload.stop_hook_active, true);
   emit({
     systemMessage: message,
     ...(block && {

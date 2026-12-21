@@ -25,7 +25,7 @@ function clock(epochSeconds) {
 function cacheLine(payload, color) {
   const pc = payload?.prompt_cache;
   if (!pc || typeof pc !== "object" || Array.isArray(pc)) return "";
-  if (pc.caching_observed === false) return paint("2", "cache not reported", color);
+  if (Object.is(pc.caching_observed, false)) return paint("2", "cache not reported", color);
   if (typeof pc.warm !== "boolean") return "";
 
   const parts = [];

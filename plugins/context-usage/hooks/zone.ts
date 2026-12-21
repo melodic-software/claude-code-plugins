@@ -17,7 +17,7 @@ const ZONES: Zone[] = ['light', 'moderate', 'heavy']
 type Json = Record<string, unknown>
 const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
-const orNull = (v: unknown) => (v === undefined || v === null || v === false ? null : v)
+const orNull = (v: unknown) => (v === undefined || v === null || Object.is(v, false) ? null : v)
 
 const parse = (text: string): { ok: true; value: unknown } | { ok: false } => {
   try {
@@ -151,7 +151,7 @@ export const basisFrom = (
   window: number,
   breakdown: { rawMaxTokens?: unknown; isAutoCompactEnabled?: unknown } | undefined,
 ): { compactWindow: number | undefined; basis_source: BasisSource } => {
-  if (breakdown?.isAutoCompactEnabled === false) return { compactWindow: compactWindowOf(window, window), basis_source: 'full_window' }
+  if (Object.is(breakdown?.isAutoCompactEnabled, false)) return { compactWindow: compactWindowOf(window, window), basis_source: 'full_window' }
   const raw = compactWindowOf(window, breakdown?.rawMaxTokens as number | undefined)
   return raw === undefined ? { compactWindow: undefined, basis_source: 'fallback' } : { compactWindow: raw, basis_source: 'auto_compact' }
 }

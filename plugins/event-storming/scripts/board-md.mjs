@@ -466,7 +466,7 @@ export function checkBoard(board) {
     else if (ids.get(id) !== "sticky") err(`${where} points at group ${id}`);
   }
   for (const section of board.sections) {
-    if (section.known === false) continue;
+    if (Object.is(section.known, false)) continue;
     for (const node of section.nodes ?? []) {
       if (node.type === "zone" && node.id) note(node.id, "zone");
     }
