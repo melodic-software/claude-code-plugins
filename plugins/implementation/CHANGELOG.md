@@ -3,6 +3,16 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.4.3] - 2026-12-21
+
+### Fixed
+
+- Surface `/implementation:implement`'s `read-verification.sh` resolution and
+  `verification: skipped (<level>)` reporting contract directly in `SKILL.md`
+  Step 5 (and repeat it in the completion reply alongside `phase-boundary.md`),
+  fixing single-phase runs under `verification: light` or `off` that skipped
+  reading `context/phase-boundary.md` and omitted the skip token.
+
 ## [1.4.2] - 2026-12-21
 
 ### Changed
