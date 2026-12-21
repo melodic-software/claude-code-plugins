@@ -390,13 +390,13 @@ protected_files="$(jq -c '.data.repository.pullRequest.files.nodes // []' <<<"$g
 
 if [[ "$event" == "workflow_run" ]]; then
   [[ "$head_sha" == "$wr_head_sha" ]] || skip "workflow_run head $wr_head_sha is stale (PR head is $head_sha)"
-  if [[ "$merge_state_status" == "CLEAN" ]]; then
-    paginate_unresolved_threads
-    if [[ "$unresolved_count" == "0" && "$threads_has_next" == "false" && "$changes_requested_count" == "0" && "$reviews_has_next" == "false" ]]; then
-      skip "PR #$pr_number is already CLEAN and mergeable with zero actionable review feedback"
-    fi
-  fi
   if [[ "$wr_run_path" == ".github/workflows/pr-require-checks.yml" && "$wr_conclusion" == "failure" && "$wr_run_id" =~ ^[1-9][0-9]*$ ]]; then
+    if [[ "$merge_state_status" == "CLEAN" ]]; then
+      paginate_unresolved_threads
+      if [[ "$unresolved_count" == "0" && "$threads_has_next" == "false" && "$changes_requested_count" == "0" && "$reviews_has_next" == "false" ]]; then
+        skip "PR #$pr_number is already CLEAN and mergeable with zero actionable review feedback"
+      fi
+    fi
     set +e
     prc_jobs="$(gh api "repos/$repo/actions/runs/$wr_run_id/jobs?per_page=100" 2>/dev/null)"
     prc_jobs_rc=$?
@@ -414,6 +414,18 @@ if [[ "$event" == "workflow_run" ]]; then
         + (([$jobs[] | select(.name == "CI Status") | (.run_attempt // 1)] | max // 1) | tostring)
     ' <<<"$prc_jobs")
     if [[ "$only_ci_status" == "true" ]]; then
+      if [[ "$has_passing_lane" != "true" && "$ci_attempt" -gt 1 ]]; then
+        set +e
+        att1_jobs="$(gh api "repos/$repo/actions/runs/$wr_run_id/attempts/1/jobs?per_page=100" 2>/dev/null)"
+        att1_jobs_rc=$?
+        set -e
+        [[ "$att1_jobs_rc" -eq 0 && -n "$att1_jobs" ]] || att1_jobs='{}'
+        # shellcheck disable=SC2016
+        has_passing_lane="$(jq -r '
+          (.total_count // 999) as $total
+          | ($total <= 100 and any(.jobs // [] | .[]; .name != "CI Status" and .conclusion == "success")) | tostring
+        ' <<<"$att1_jobs")"
+      fi
       if [[ "$has_passing_lane" != "true" ]]; then
         skip "PR Require Checks contract-only run failed only on CI Status (no test lane ran)"
       fi

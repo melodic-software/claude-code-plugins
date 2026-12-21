@@ -300,7 +300,7 @@ resolve_latest_pipeline_verdict() {
 # shellcheck disable=SC2310 # the non-zero return IS the handled case
 maybe_rerun_ci_status() {
   local target_repo="$1" target_run_id="$2" target_attempt="$3"
-  local prc_jobs prc_jobs_rc job_class rerun_rc
+  local prc_jobs prc_jobs_rc job_class att1_jobs att1_rc att1_class rerun_rc
   [[ "$target_run_id" =~ ^[1-9][0-9]*$ ]] || return 1
   prc_jobs_rc=0
   prc_jobs="$(gh api "repos/$target_repo/actions/runs/$target_run_id/attempts/$target_attempt/jobs?per_page=100" 2>/dev/null)" || prc_jobs_rc=$?
@@ -317,6 +317,23 @@ maybe_rerun_ci_status() {
       elif $only_ci and ($has_non_skipped_lane | not) then "contract-only"
       else "ineligible" end
   ' <<<"$prc_jobs")" || return 1
+  if [[ "$job_class" == "contract-only" && "$target_attempt" -gt 1 ]]; then
+    att1_rc=0
+    att1_jobs="$(gh api "repos/$target_repo/actions/runs/$target_run_id/attempts/1/jobs?per_page=100" 2>/dev/null)" || att1_rc=$?
+    [[ "$att1_rc" -eq 0 && -n "$att1_jobs" ]] || att1_jobs='{}'
+    # shellcheck disable=SC2016
+    att1_class="$(jq -r '
+      (.total_count // 999) as $total
+      | (.jobs // []) as $jobs
+      | any($jobs[]; .name != "CI Status" and .conclusion != "skipped") as $has_non_skipped_lane
+      | any($jobs[]; .name != "CI Status" and .conclusion == "success") as $has_passing_lane
+      | all($jobs[] | select(.name != "CI Status"); .status == "completed" and (.conclusion == "success" or .conclusion == "skipped")) as $other_ok
+      | if $total <= 100 and $has_passing_lane and $other_ok then "eligible"
+        elif $has_non_skipped_lane then "ineligible"
+        else "contract-only" end
+    ' <<<"$att1_jobs")" || return 1
+    job_class="$att1_class"
+  fi
   if [[ "$job_class" == "contract-only" ]]; then
     return 2
   fi
@@ -409,11 +426,13 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
     jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" "select($CHECKS_FAIL_FILTER) // {}")"
   [[ "$checks_run" != "{}" && -n "$checks_run" ]] || skip "workflow_run $wr_run_id failed trusted failed pr-require-checks verification"
   prc_attempt="$(jq -r '.run_attempt // 1' <<<"$checks_run")"
-  if [[ "$prc_attempt" -lt 3 ]]; then
-    resolve_latest_pipeline_verdict "$repo" "$head_sha" "$pr_number"
-    if [[ "$fp_outcome" == "pass" ]]; then
-      # shellcheck disable=SC2310 # a rerun that did not start never changes the merge decision
-      maybe_rerun_ci_status "$repo" "$wr_run_id" "$prc_attempt" || true
+  resolve_latest_pipeline_verdict "$repo" "$head_sha" "$pr_number"
+  if [[ "$fp_outcome" == "pass" ]]; then
+    prc_rc=0
+    # shellcheck disable=SC2310 # return code distinguishes rerun, ineligible full run, and contract-only skip
+    maybe_rerun_ci_status "$repo" "$wr_run_id" "$prc_attempt" || prc_rc=$?
+    if [[ "$prc_rc" -eq 2 ]]; then
+      reconcile_ci_status_rerun "$repo" "$head_sha" "$pr_number"
     fi
   fi
   skip "PR Require Checks failed; reconciled CI Status rerun eligibility and awaiting green CI Status"
