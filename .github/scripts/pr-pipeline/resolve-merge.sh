@@ -368,19 +368,23 @@ maybe_rerun_ci_status() {
   if [[ "$job_class" == "contract-only" && "$target_attempt" -gt 1 ]]; then
     att1_rc=0
     att1_jobs="$(gh api "repos/$target_repo/actions/runs/$target_run_id/attempts/1/jobs?per_page=100" 2>/dev/null)" || att1_rc=$?
-    [[ "$att1_rc" -eq 0 && -n "$att1_jobs" ]] || att1_jobs='{}'
-    # shellcheck disable=SC2016
-    att1_class="$(jq -r '
-      (.total_count // 999) as $total
-      | (.jobs // []) as $jobs
-      | any($jobs[]; .name != "CI Status" and .conclusion != "skipped") as $has_non_skipped_lane
-      | any($jobs[]; .name != "CI Status" and .conclusion == "success") as $has_passing_lane
-      | all($jobs[] | select(.name != "CI Status"); .status == "completed" and (.conclusion == "success" or .conclusion == "skipped")) as $other_ok
-      | if $total <= 100 and $has_passing_lane and $other_ok then "eligible"
-        elif $has_non_skipped_lane then "ineligible"
-        else "contract-only" end
-    ' <<<"$att1_jobs")" || return 1
-    job_class="$att1_class"
+    if [[ "$att1_rc" -ne 0 || -z "$att1_jobs" ]]; then
+      job_class="ineligible"
+    else
+      # shellcheck disable=SC2016
+      att1_class="$(jq -r '
+        (.total_count // 999) as $total
+        | (.jobs // []) as $jobs
+        | any($jobs[]; .name != "CI Status" and .conclusion != "skipped") as $has_non_skipped_lane
+        | any($jobs[]; .name != "CI Status" and .conclusion == "success") as $has_passing_lane
+        | all($jobs[] | select(.name != "CI Status"); .status == "completed" and (.conclusion == "success" or .conclusion == "skipped")) as $other_ok
+        | if $total > 100 or ($jobs | length) == 0 then "ineligible"
+          elif $has_passing_lane and $other_ok then "eligible"
+          elif $has_non_skipped_lane then "ineligible"
+          else "contract-only" end
+      ' <<<"$att1_jobs" 2>/dev/null)" || return 1
+      job_class="$att1_class"
+    fi
   fi
   if [[ "$job_class" == "contract-only" ]]; then
     return 2
