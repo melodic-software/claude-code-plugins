@@ -1176,23 +1176,26 @@ def read_plist():
     return d if isinstance(d, dict) else UNREADABLE
 
 
+_MISSING = object()
+
+
 def _read_registry_winreg() -> object:
     import winreg
 
     try:
         key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, REGISTRY_KEY)
     except FileNotFoundError:
-        return None
+        return _MISSING
     except OSError:
         return UNREADABLE
     try:
         with key:
             raw, kind = winreg.QueryValueEx(key, "Settings")
     except FileNotFoundError:
-        return None
+        return _MISSING
     except OSError:
         return UNREADABLE
-    if kind == winreg.REG_EXPAND_SZ:
+    if kind == winreg.REG_EXPAND_SZ and isinstance(raw, str):
         return os.path.expandvars(raw)  # noqa: TID251  # pathlib has no expandvars for REG_EXPAND_SZ
     return raw
 
@@ -1208,11 +1211,15 @@ def _read_registry_wsl(hive: str) -> object:
             stdin=subprocess.DEVNULL,
         )
     except OSError:
-        return None
+        return _MISSING
     except subprocess.SubprocessError:
         return UNREADABLE
     if r.returncode != 0:
-        return None if "unable to find" in (r.stdout + r.stderr).lower() else UNREADABLE
+        return (
+            _MISSING
+            if "unable to find" in (r.stdout + r.stderr).lower()
+            else UNREADABLE
+        )
     m = re.search(r"^\s*Settings\s+REG_(?:EXPAND_)?SZ\s+(.*)$", r.stdout, re.M)
     if not m:
         return UNREADABLE
@@ -1229,8 +1236,10 @@ def read_registry(hive):
         raw = _read_registry_wsl(hive)
     else:
         return None
-    if raw is None or raw is UNREADABLE:
-        return raw
+    if raw is _MISSING:
+        return None
+    if raw is UNREADABLE:
+        return UNREADABLE
     try:
         d = json.loads(raw) if isinstance(raw, str) else None
     except (TypeError, ValueError):
