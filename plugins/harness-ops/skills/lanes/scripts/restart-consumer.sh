@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Exit codes:
 #   0  ok (including "nothing asked for a restart", and a skipped locked tick)
+#   2  invalid --effort value (want: low|medium|high|xhigh|max)
 #   3  invalid argument / malformed config
 #   4  prerequisite missing (jq, gh, claude), or repo / config / write identity
 #      unresolved, or the lock store is unusable (a held lock is not that: it
@@ -12,6 +13,8 @@ set -uo pipefail
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/harness-ops/lib/gh.sh
 . "${_sd%/*/*/*}/lib/gh.sh"
+# shellcheck source=plugins/harness-ops/skills/lanes/scripts/lib/restart-consumer-schedule.sh
+. "$_sd/lib/restart-consumer-schedule.sh"
 unset _sd
 
 jq() { command jq "$@" | tr -d '\r'; }
@@ -26,6 +29,9 @@ AGENTS_JSON_FILE=""
 TELEMETRY_JSON_FILE=""
 TELEMETRY_ISSUE=""
 APP_SLUG=""
+EFFORT=""
+MODEL=""
+CLI_VERSION_CACHE=""
 WRITE_IDENTITY=""
 NO_TELEMETRY=0
 DRY_RUN=0
@@ -72,6 +78,8 @@ A leading `consume-restarts` token is accepted and ignored.
   --launcher PATH         lane-launcher.sh to relaunch through (default: the sibling script)
   --agents-json FILE      session list instead of `claude agents --json` (tests)
   --app-slug SLUG         GitHub App whose installation token gh runs under
+  --effort LEVEL          effort level for the headless claude -p tick (low|medium|high|xhigh|max)
+  --model MODEL           model for the headless claude -p tick (default: CLI default)
   --telemetry-json FILE   lane telemetry instead of `gh` (tests)
   --now EPOCH             treat EPOCH as the current time (tests)
   --dry-run               with `run`: decide and report; relaunch and write nothing
@@ -80,6 +88,7 @@ A leading `consume-restarts` token is accepted and ignored.
 
 Exit codes:
   0  ok (including "nothing asked for a restart", and a skipped locked tick)
+  2  invalid --effort value (want: low|medium|high|xhigh|max)
   3  invalid argument / malformed config
   4  prerequisite missing (jq, gh, claude), or repo / config / write identity
      unresolved, or the lock store is unusable
@@ -97,6 +106,45 @@ check_uint() {
   [[ "$2" =~ ^[0-9]+$ ]] && return 0
   err "option '$1' requires a non-negative integer, got: $2"
   return 1
+}
+
+check_effort() {
+  case "$1" in
+    low | medium | high | xhigh | max) return 0 ;;
+    *)
+      err "invalid --effort '$1' (want: low|medium|high|xhigh|max)"
+      return 1
+      ;;
+  esac
+}
+
+valid_model() {
+  case "$1" in
+    "" | *[!][A-Za-z0-9._:@/-]*) return 1 ;;
+    *) return 0 ;;
+  esac
+}
+
+resolved_model() { printf '%s' "${MODEL:-default}"; }
+
+resolved_effort() {
+  if [[ -n "${CLAUDE_CODE_EFFORT_LEVEL:-}" ]]; then
+    printf '%s' "$CLAUDE_CODE_EFFORT_LEVEL"
+  elif [[ -n "$EFFORT" ]]; then
+    printf '%s' "$EFFORT"
+  else
+    printf 'unset'
+  fi
+}
+
+detect_cli_version() {
+  [[ -n "$CLI_VERSION_CACHE" ]] && return 0
+  local claude_bin ver=""
+  claude_bin="$(command -v claude 2>/dev/null)" || claude_bin=""
+  if [[ -n "$claude_bin" ]]; then
+    ver="$("$claude_bin" --version 2>/dev/null | tr -d '\r' | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)" || ver=""
+  fi
+  CLI_VERSION_CACHE="${ver:-unknown}"
 }
 
 set_opt() {
@@ -156,6 +204,31 @@ parse_args() {
         shift
         ;;
       --app-slug=*) APP_SLUG="${1#*=}" ;;
+      --effort)
+        if (($# < 2)) || [[ -z "$2" || "$2" == -* ]]; then
+          err "option '$1' requires a valid effort level (want: low|medium|high|xhigh|max)"
+          exit 2
+        fi
+        check_effort "$2" || exit 2
+        EFFORT="$2"
+        shift
+        ;;
+      --effort=*)
+        EFFORT="${1#*=}"
+        check_effort "$EFFORT" || exit 2
+        ;;
+      --model)
+        check_optarg "$1" "${2:-}" || exit 3
+        MODEL="$2"
+        shift
+        ;;
+      --model=*)
+        MODEL="${1#*=}"
+        if [[ -z "$MODEL" ]]; then
+          err "option '--model' requires a non-option argument"
+          exit 3
+        fi
+        ;;
       --no-telemetry) NO_TELEMETRY=1 ;;
       --dry-run) DRY_RUN=1 ;;
       --write-script) WRITE_SCRIPT=1 ;;
@@ -177,6 +250,10 @@ parse_args() {
   [[ "$APP_SLUG" == "\${user_config."* ]] && APP_SLUG=""
   if [[ -n "$APP_SLUG" && ! "$APP_SLUG" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
     err "--app-slug must be a GitHub App slug, got: $APP_SLUG"
+    exit 3
+  fi
+  if [[ -n "$MODEL" ]] && ! valid_model "$MODEL"; then
+    err "invalid --model (unexpected characters): $MODEL"
     exit 3
   fi
   if ((INTERVAL_MINUTES < 1 || INTERVAL_MINUTES > 999)); then
@@ -636,10 +713,12 @@ record() {
   local lane="$1" decision="$2" detail="$3" request="$4" now="$5"
   REPORT_ROWS+=("| $lane | $decision | $detail |")
   ledger_decision "$decision" || return 0
+  detect_cli_version
   append_ledger "$(jq -c -n \
     --arg ts "$(iso_utc "$now")" --argjson epoch "$now" --arg lane "$lane" \
     --arg decision "$decision" --arg detail "$detail" --argjson request "$request" \
-    '{ts:$ts,epoch:$epoch,lane:$lane,decision:$decision,detail:$detail,request:$request}')" || return 1
+    --arg model "$(resolved_model)" --arg effort "$(resolved_effort)" --arg cli_version "$CLI_VERSION_CACHE" \
+    '{ts:$ts,epoch:$epoch,lane:$lane,decision:$decision,detail:$detail,request:$request,model:$model,effort:$effort,cli_version:$cli_version}')" || return 1
 }
 
 fail_lane() {
@@ -823,9 +902,13 @@ upsert_own_telemetry() {
     flagstr="${flagstr%, }"
   fi
 
+  detect_cli_version
   body="lane: $CONSUMER_LANE
 last-cycle: $(iso_utc "$now")
 flags: $flagstr
+model: $(resolved_model)
+effort: $(resolved_effort)
+cli_version: $CLI_VERSION_CACHE
 
 | lane | decision | detail |
 |---|---|---|"
@@ -847,174 +930,10 @@ Run ledger: \`<data-dir>/$(ledger_relpath)\` on the machine running this consume
 }
 
 print_report_header() {
-  info "restart-consumer: $ACTION on ${TARGET_REPO:-<fixtures>} at $(iso_utc "$1")"
+  detect_cli_version
+  info "restart-consumer: $ACTION on ${TARGET_REPO:-<fixtures>} at $(iso_utc "$1") (model=$(resolved_model) effort=$(resolved_effort) cli_version=$CLI_VERSION_CACHE)"
   info "| lane | decision | detail |"
   info "|---|---|---|"
-}
-
-tick_script_path() { printf '%s/%s/restart-consumer-tick.sh' "$(resolve_data_dir)" "$(repo_marker_key)"; }
-
-write_tick_script() {
-  local script="$1" tmp
-  local -a args=(run --repo "$REPO" --data-dir "$DATA_DIR_OVERRIDE")
-  [[ -n "$CONFIG" ]] && args+=(--config "$CONFIG")
-  [[ -n "$TARGET_REPO" ]] && args+=(--target-repo "$TARGET_REPO")
-  [[ -n "$APP_SLUG" ]] && args+=(--app-slug "$APP_SLUG")
-  if ! mkdir -p "$(dirname "$script")" 2>/dev/null; then
-    err "cannot create $(dirname "$script")"
-    return 1
-  fi
-  local frozen_path="" entry candidate
-  local -a path_entries bound=()
-  IFS=: read -r -a path_entries <<<"$PATH"
-  for entry in "${path_entries[@]}"; do
-    [[ "$entry" == /* ]] && frozen_path+="${frozen_path:+:}$entry"
-  done
-  for candidate in timeout gtimeout; do
-    if command -v "$candidate" >/dev/null 2>&1 &&
-      grep -Fq -- '--kill-after' < <("$candidate" --help 2>&1); then
-      bound=("$candidate" --signal=TERM --kill-after=2s "${TICK_PROBE_TIMEOUT_S}s")
-      break
-    fi
-  done
-  tmp="$script.tmp.$$"
-  if {
-    printf '#!/usr/bin/env bash\n'
-    printf '# Written by restart-consumer.sh print-schedule --write-script. Write it\n'
-    printf '# again the same way after the lane config, telemetry repo or App slug changes.\n'
-    printf 'export PATH=%q\n' "$frozen_path"
-    printf 'repo=%q\n' "$REPO"
-    printf 'probe_timeout_s=%q\n' "$TICK_PROBE_TIMEOUT_S"
-    printf 'bound=('
-    ((${#bound[@]})) && printf '%q ' "${bound[@]}"
-    printf ')\n'
-    cat <<'RESOLVE'
-list="$(cd "$repo" && "${bound[@]}" claude plugin list --json 2>/dev/null)"
-rc=$?
-if ((rc == 124 || rc == 137)); then
-  printf 'restart-consumer tick: claude plugin list --json gave no answer within %s s for %s\n' "$probe_timeout_s" "$repo" >&2
-  exit 4
-fi
-root="$(printf '%s' "$list" | tr -d '\r' |
-  jq -r 'first(.[]? | select(type == "object" and (.id // "" | startswith("harness-ops@")) and .enabled == true) | .installPath // empty) // empty' 2>/dev/null | tr -d '\r')"
-script="$root/skills/lanes/scripts/restart-consumer.sh"
-if [[ -z "$root" || ! -f "$script" ]]; then
-  printf 'restart-consumer tick: claude plugin list --json names no enabled harness-ops install for %s\n' "$repo" >&2
-  exit 4
-fi
-cd "$repo" || exit 4
-RESOLVE
-    # shellcheck disable=SC2016 # "$script" expands when the tick script runs
-    printf 'exec bash "$script"'
-    printf ' %q' "${args[@]}"
-    printf '\n'
-  } >"$tmp" 2>/dev/null && chmod +x "$tmp" 2>/dev/null && mv -f "$tmp" "$script" 2>/dev/null; then
-    info "wrote $script"
-    return 0
-  fi
-  rm -f "$tmp" 2>/dev/null
-  err "cannot write $script"
-  return 1
-}
-
-action_print_schedule() {
-  local claude_bin bash_bin tick run_cmd win_repo win_claude win_bash win_tick opts perm_flags cli_ver
-  opts=""
-  [[ -n "$CONFIG" ]] && opts+=" --config $CONFIG"
-  [[ -n "$TARGET_REPO" ]] && opts+=" --target-repo $TARGET_REPO"
-  [[ -n "$APP_SLUG" ]] && opts+=" --app-slug $APP_SLUG"
-  if ((WRITE_SCRIPT)); then
-    if [[ -z "$DATA_DIR_OVERRIDE" ]]; then
-      err "--write-script needs --data-dir (the skill passes its resolved CLAUDE_PLUGIN_DATA); a second data directory would split the circuit-breaker ledger"
-      exit 3
-    fi
-    write_tick_script "$(tick_script_path)" || exit 4
-  fi
-  tick="$(tick_script_path)"
-  [[ -f "$tick" ]] || warn "no tick script at $tick yet; write it with --write-script"
-  claude_bin="$(command -v claude 2>/dev/null)" || claude_bin="claude"
-  bash_bin="$(command -v bash 2>/dev/null)" || bash_bin="bash"
-  win_repo="$(cygpath -w "$REPO" 2>/dev/null)" || win_repo="$REPO"
-  win_claude="$(cygpath -w "$claude_bin" 2>/dev/null)" || win_claude="$claude_bin"
-  win_bash="$(cygpath -w "$bash_bin" 2>/dev/null)" || win_bash="$bash_bin"
-  win_tick="$(cygpath -w "$tick" 2>/dev/null)" || win_tick="$tick"
-  perm_flags="--permission-mode auto"
-  cli_ver="$("$claude_bin" --version 2>/dev/null | tr -d '\r' | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)" || cli_ver=""
-  if [[ -n "$cli_ver" ]] && awk -v a="$cli_ver" -v b="$PERMISSION_PROMPTS_MIN_VERSION" 'BEGIN {
-    split(a, x, "."); split(b, y, ".")
-    for (i = 1; i <= 3; i++) { if (x[i] + 0 != y[i] + 0) exit !(x[i] + 0 > y[i] + 0) }
-  }'; then
-    perm_flags+=" --permission-prompts none"
-  fi
-  run_cmd="claude -p \"/harness-ops:lanes consume-restarts run${opts}\" ${perm_flags} --output-format text"
-
-  cat <<EOF
-Registering the schedule is an OPERATOR action — this script never performs it.
-Run one of the commands below yourself.
-
-The reader is driven by an OS-level scheduler on purpose: it exists to survive
-exactly the cases nothing inside the harness can — a crashed lane, a harness
-restart, a reboot. Poll interval: every ${INTERVAL_MINUTES} minutes.
-
-Repo:   $REPO
-
-== Tick script (no model turn) ==
-
-  The reader is a deterministic script, so the tick script runs it with no
-  model turn and the scheduler records the reader's own exit code. The tick
-  finds the installed harness-ops with 'claude plugin list --json' at each
-  run, so a plugin update needs no re-registration. Write it with
-  'consume-restarts print-schedule --write-script' through the skill, which
-  passes the data directory; write it again after the lane config, telemetry
-  repo or App slug changes.
-
-Tick:   $tick
-
-  Windows, from cmd.exe (remove with the schtasks /Delete lines below):
-
-schtasks /Create /TN "$TASK_NAME" /SC MINUTE /MO ${INTERVAL_MINUTES} /F /RU "%USERNAME%" /IT /RL LIMITED /TR "\"$win_bash\" \"$win_tick\""
-schtasks /Create /TN "$TASK_NAME (logon)" /SC ONLOGON /F /RU "%USERNAME%" /IT /RL LIMITED /TR "\"$win_bash\" \"$win_tick\""
-
-  cron:
-
-*/${INTERVAL_MINUTES} * * * * '$bash_bin' '$tick'
-
-== Headless skill form (a paid model turn every tick) ==
-
-  Each tick is a model turn, and the scheduler records claude's own exit
-  status, not the reader's.
-
-claude: $claude_bin
-Reader: $run_cmd
-
-== Windows — Task Scheduler (current user, no elevation, no stored password) ==
-
-  Run each schtasks line below from cmd.exe, on one line as printed (the
-  ClaudeCodeOtelPrune precedent's form; %USERNAME% and the \\" escaping are
-  cmd.exe syntax). NOT from Git Bash: MSYS path conversion rewrites /-style
-  options — 'schtasks /Query' becomes an invalid 'C:/Program Files/Git/Query'.
-
-schtasks /Create /TN "$TASK_NAME" /SC MINUTE /MO ${INTERVAL_MINUTES} /F /RU "%USERNAME%" /IT /RL LIMITED /TR "cmd /c cd /d \"$win_repo\" && \"$win_claude\" -p \"/harness-ops:lanes consume-restarts run${opts}\" ${perm_flags} --output-format text"
-
-  /IT runs the task only while that user is logged on, so the CLI reads the
-  credentials already in the user profile: no stored password, no elevation.
-  schtasks has no working-directory flag, hence the 'cmd /c cd /d' wrapper.
-
-  Cold start after a reboot — add a logon trigger alongside the poll:
-
-schtasks /Create /TN "$TASK_NAME (logon)" /SC ONLOGON /F /RU "%USERNAME%" /IT /RL LIMITED /TR "cmd /c cd /d \"$win_repo\" && \"$win_claude\" -p \"/harness-ops:lanes consume-restarts run${opts}\" ${perm_flags} --output-format text"
-
-  Remove both (also from cmd.exe):
-
-schtasks /Delete /TN "$TASK_NAME" /F
-schtasks /Delete /TN "$TASK_NAME (logon)" /F
-
-== macOS (launchd user agent) / Linux (systemd --user timer, or cron) ==
-
-  Same command on the same interval. cron form:
-
-*/${INTERVAL_MINUTES} * * * * cd '$REPO' && '$claude_bin' -p '/harness-ops:lanes consume-restarts run${opts}' ${perm_flags} --output-format text
-EOF
 }
 
 main() {

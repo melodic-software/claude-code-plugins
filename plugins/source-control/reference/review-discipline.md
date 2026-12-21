@@ -379,7 +379,7 @@ flow the PR's base repository takes `<owner>/<repo>`'s place, named explicitly.
   thread drops every comment it carries out of the readiness denominator
   (`babysit_classify.py::thread_is_open`), so a still-unaddressed finding inside it disappears
   from the classification gate and the PR can merge over it. This is what
-  `${CLAUDE_PLUGIN_ROOT}/skills/babysit-prs/reference/safety.md`'s Never Do Automatically entry
+  `${CLAUDE_PLUGIN_ROOT}/skills/babysit-prs/reference/safety-unattended.md`'s Never Do Automatically entry
   "Resolve any thread over a live, unaddressed finding" means operationally: *addressed* is one of
   those five records for every finding present, never the absence of one.
   <!-- contract-restatement-end: D7.5-thread-eligibility -->
@@ -400,7 +400,7 @@ flow the PR's base repository takes `<owner>/<repo>`'s place, named explicitly.
   raw-GraphQL form below. Each tier sets its own resolve author-scope: the worker tier matches this
   bot-only rule; the autopilot tier deliberately extends to addressed human threads
   (`--include-human`), as documented in
-  `${CLAUDE_PLUGIN_ROOT}/skills/babysit-prs/reference/safety.md`.)
+  `${CLAUDE_PLUGIN_ROOT}/skills/babysit-prs/reference/safety-wrappers.md`.)
   **Bot detection is API-surface-specific:** resolution runs via GraphQL (the threadId fetch),
   where bot authors have `author.__typename == "Bot"` and `login` omits the `[bot]` suffix;
   REST surfaces show the suffix. When fetching the threadId, also select
