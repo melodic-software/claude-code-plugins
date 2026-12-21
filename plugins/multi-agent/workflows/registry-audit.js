@@ -15,7 +15,10 @@ if (typeof input === 'string') {
 if (!input || typeof input !== 'object' || Array.isArray(input)) input = {}
 
 const ROW_CAP = 40
-const SLICE_CAP = 120000
+const DEFAULT_SLICE_CAP = 120000
+const SLICE_CAP = Number.isInteger(input.sliceCap) && input.sliceCap >= 1
+  ? Math.min(DEFAULT_SLICE_CAP, input.sliceCap)
+  : DEFAULT_SLICE_CAP
 const STALE_DAYS = 183
 const DEFAULT_FRESHNESS = 86400
 const SLOW_FRESHNESS = 604800
