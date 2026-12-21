@@ -21,7 +21,7 @@ export const baselineOnly = (author, files, appId, baselineFile) =>
   String(author.login).toLowerCase() === LANES_APP_LOGIN &&
   /^[1-9][0-9]*$/.test(String(appId)) &&
   String(author.id) === String(appId);
-export const baselineOnlyFor = (author, files, login, baselineFile) =>
+const baselineOnlyFor = (author, files, login, baselineFile) =>
   isSingleBaselineFile(author, files, baselineFile) &&
   loginKey(login) !== "" &&
   loginKey(author.login) === loginKey(login);
@@ -1251,13 +1251,13 @@ function linkedIssueOf(pull, body, repo) {
   return { issue: sole, refs: null, checked: true };
 }
 
-export function extractDecisionLinks(body, repo) {
+function extractDecisionLinks(body, repo) {
   return [...String(body ?? "").replaceAll(HTML_COMMENT, "").matchAll(DECISION_LINK)]
     .filter((link) => `${link[1]}/${link[2]}`.toLowerCase() === String(repo).toLowerCase())
     .map((link) => ({ link: link[0], target: Number(link[3]), commentId: link[4] }));
 }
 
-export function isDecisionCommentShape(comment, { target, number, opened }) {
+function isDecisionCommentShape(comment, { target, number, opened }) {
   if (
     !String(comment?.issue_url ?? "").endsWith(`/issues/${target}`) ||
     comment.user?.type !== "User" ||
@@ -1860,7 +1860,7 @@ const EVAL_OPS = Object.freeze({
   },
 });
 
-export function runEvalOp(op, args) {
+function runEvalOp(op, args) {
   if (!Object.hasOwn(EVAL_OPS, op)) {
     throw new Error(`unknown eval operation: ${String(op)}`);
   }
@@ -1893,7 +1893,7 @@ async function evalStreamCli() {
   return 0;
 }
 
-export async function evalCli([op] = []) {
+async function evalCli([op] = []) {
   try {
     if (!op) {
       throw new Error("usage: merge-holds.mjs eval (<op> | --stream)");

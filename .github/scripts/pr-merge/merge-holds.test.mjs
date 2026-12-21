@@ -2273,9 +2273,24 @@ test("this repository's tracker binding lists declared live merge hold labels an
 test("eval CLI evaluates policy ops in one-shot and --stream modes and fails closed on unknown ops", () => {
   const head = "a".repeat(40);
   const modulePath = repoPath(".github/scripts/pr-merge/merge-holds.mjs");
-  assert.equal(holdsModule.runEvalOp("names-pull", { text: "see #7", number: 7 }), true);
-  assert.equal(holdsModule.runEvalOp("names-pull", { text: "see #70", number: 7 }), false);
-  assert.throws(() => holdsModule.runEvalOp("no-such-op", {}), /unknown eval operation/);
+  const namesTrue = spawnSync(process.execPath, [modulePath, "eval", "names-pull"], {
+    input: JSON.stringify({ text: "see #7", number: 7 }),
+    encoding: "utf8",
+  });
+  assert.equal(namesTrue.status, 0, namesTrue.stderr);
+  assert.equal(JSON.parse(namesTrue.stdout), true);
+  const namesFalse = spawnSync(process.execPath, [modulePath, "eval", "names-pull"], {
+    input: JSON.stringify({ text: "see #70", number: 7 }),
+    encoding: "utf8",
+  });
+  assert.equal(namesFalse.status, 0, namesFalse.stderr);
+  assert.equal(JSON.parse(namesFalse.stdout), false);
+  const badOneShot = spawnSync(process.execPath, [modulePath, "eval", "no-such-op"], {
+    input: "{}",
+    encoding: "utf8",
+  });
+  assert.notEqual(badOneShot.status, 0);
+  assert.match(badOneShot.stderr, /unknown eval operation/);
 
   const single = spawnSync(process.execPath, [modulePath, "eval", "path-lifters"], {
     input: JSON.stringify({
