@@ -86,12 +86,14 @@ directory whose version number has not moved. So both actions report the ids and
 and stop. The render's `cache content:` row carries them, and is absent when the
 check found nothing.
 
-The check compares only installs recorded at the marketplace clone's HEAD. It never fetches a
-commit, since that would be a network mutation and would repair the very condition being reported,
-so an install recorded at any other commit is reported as `not-at-head` and counted in
-`not_checked`, never as a pass and never as unverifiable. The rendered row says `N not checked
-(recorded at an older commit)`. A report in which most installs are not checked has established
-very little; say so rather than leading with the match count.
+The check compares only installs recorded at the marketplace clone's HEAD; load
+[stale-records-cache-content.md](stale-records-cache-content.md#cache-content-reported-never-repaired)
+for the clone-behavior rationale behind why non-HEAD installs are skipped (`not_checked`). It
+never fetches a commit, since that would be a network mutation and would repair the very
+condition being reported, so an install recorded at any other commit is reported as `not-at-head`
+and counted in `not_checked`, never as a pass and never as unverifiable. The rendered row says
+`N not checked (recorded at an older commit)`. A report in which most installs are not checked
+has established very little; say so rather than leading with the match count.
 
 ## Step 6: Report
 
