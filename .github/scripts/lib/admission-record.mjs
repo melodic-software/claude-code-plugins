@@ -53,7 +53,7 @@ export function personAdmissions(fieldEvents, { fieldId, state = "agent-ready", 
   return (fieldEvents ?? [])
     .filter(
       (event) =>
-        event?.field === String(fieldId) && event.removed === false && event.to === state && event.actorType === "User" && humans.has(event.actorId),
+        event?.field === String(fieldId) && Object.is(event.removed, false) && event.to === state && event.actorType === "User" && humans.has(event.actorId),
     )
     .map((event) => ({ at: timeOf(event.at), actorId: event.actorId }))
     .filter((one) => Number.isFinite(one.at))

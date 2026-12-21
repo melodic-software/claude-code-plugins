@@ -18,7 +18,7 @@ const titleOf = (release) => `chore(upstream): refresh native surfaces for Claud
 
 function summaryOf(content, release) {
   const summary = JSON.parse(content);
-  if (summary?.schema !== 1 || summary.cli_version !== release || summary.native_build !== true ||
+  if (summary?.schema !== 1 || summary.cli_version !== release || !Object.is(summary.native_build, true) ||
       !["ok", "degraded"].includes(summary.integrity?.status) ||
       !summary.surfaces || !summary.detect) {
     throw new Error("expected a passing native-surface summary for the selected release");
@@ -150,7 +150,7 @@ export function skippedNotice(nativeDir, release) {
   const skipFile = `${nativeDir}/skipped.json`;
   if (!existsSync(skipFile) || existsSync(`${nativeDir}/summary.json`)) return null;
   const skip = JSON.parse(readFileSync(skipFile, "utf8"));
-  if (skip?.skipped !== true || typeof skip.reason !== "string" || !skip.reason) {
+  if (!Object.is(skip?.skipped, true) || typeof skip.reason !== "string" || !skip.reason) {
     throw new Error("invalid native-surface skipped marker");
   }
   return `Native surface extraction skipped for ${release}: binary uses unsupported format (${skip.reason}).\n`;

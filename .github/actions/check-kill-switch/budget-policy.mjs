@@ -45,7 +45,7 @@ export function projectionStops(reading, { share, minutes, labels = START_LABELS
 export function gateDecision({ share = null, projection = null, title = "start-gate" }, { header, core, ...reading }, now) {
   const low = share !== null && budgetStops(reading, share, now);
   const ahead = !low && projection ? projectionStops(reading, projection, now) : null;
-  const stop = low || ahead?.stop === true;
+  const stop = low || Boolean(ahead?.stop);
   const coreFields = core && { limit: core.limit, remaining: core.remaining, reset: core.reset, used: core.used };
   return {
     stop,

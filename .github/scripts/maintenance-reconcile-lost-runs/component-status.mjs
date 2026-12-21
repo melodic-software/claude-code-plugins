@@ -12,7 +12,7 @@ export async function fetchStatus(url) {
 }
 
 export const componentStatus = (page, name) =>
-  Array.isArray(page?.components) ? page.components.find((c) => c?.name === name && c.group !== true)?.status : undefined;
+  Array.isArray(page?.components) ? page.components.find((c) => c?.name === name && !Object.is(c.group, true))?.status : undefined;
 
 export const verdictOf = (status) => {
   if (typeof status !== "string") {

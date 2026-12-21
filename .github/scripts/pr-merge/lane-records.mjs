@@ -54,7 +54,7 @@ export function nextRecords({ records, listing, now }) {
     listing &&
     new Map(
       (Array.isArray(listing.artifacts) ? listing.artifacts : [])
-        .filter((a) => a?.expired === false && Number.isSafeInteger(a.id))
+        .filter((a) => Object.is(a?.expired, false) && Number.isSafeInteger(a.id))
         .map((a) => [a.id, a]),
     );
   return Object.fromEntries(

@@ -95,7 +95,7 @@ export function health(runs, { plugin, base, invoked = null }) {
     kept += 1;
     if (loadFailed(trace, run.turns)) failed += 1;
     const skills = trace.find((line) => line.type === "system" && line.subtype === "init")?.skills;
-    if (Array.isArray(skills)) loaded = loaded === true || skills.some(own);
+    if (Array.isArray(skills)) loaded = Boolean(loaded) || skills.some(own);
     if (traceFiredOwnSkill(trace, skills, own, invoked)) fired += 1;
   }
   return { kept, loaded, fired, failed };
@@ -228,10 +228,10 @@ function verdictForCase({ c, index, result, twoArm, threshold, redact, caseYaml,
   const nonComparable = caseNotComparableReason({ result, c, row, runs, twoArm, singleArm, said });
   if (nonComparable !== null) return { ...row, verdict: NOT_COMPARABLE, reason: nonComparable, score: null, without: null, delta: null };
   const scored = `score ${fixed(row.score)} against threshold ${fixed(threshold)}`;
-  const indicators = list(c?.arms?.with).flatMap((run) => list(run?.graders).filter((g) => g?.scored === false));
-  const shown = indicators.length ? indicators.filter((g) => g?.passed === true).length / indicators.length : 1;
+  const indicators = list(c?.arms?.with).flatMap((run) => list(run?.graders).filter((g) => Object.is(g?.scored, false)));
+  const shown = indicators.length ? indicators.filter((g) => Object.is(g?.passed, true)).length / indicators.length : 1;
   if (row.score >= threshold && shown < threshold) {
-    const missed = [...new Set(indicators.filter((g) => g?.passed !== true).map((g) => String(g?.name)))].join(", ");
+    const missed = [...new Set(indicators.filter((g) => !Object.is(g?.passed, true)).map((g) => String(g?.name)))].join(", ");
     return { ...row, verdict: FAIL, reason: `${scored}, but its unscored with-arm graders passed ${fixed(shown)} (${said(missed)})` };
   }
   return { ...row, verdict: row.score >= threshold ? PASS : FAIL, reason: singleArm ? `ran single-arm by design (context.history_file), so no delta: ${scored}` : scored };

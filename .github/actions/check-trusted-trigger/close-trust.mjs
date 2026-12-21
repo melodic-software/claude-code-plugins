@@ -56,7 +56,7 @@ export async function isTrustedClose(github, repo, closedIssue, humans, ...rest)
   });
   const by = answer?.data?.repository?.issue?.timelineItems?.nodes?.at(-1)?.closer;
   const here = String(by?.repository?.nameWithOwner ?? "").toLowerCase() === repo.toLowerCase();
-  if (here && (by.__typename === "Commit" || (by.__typename === "PullRequest" && by.merged === true))) {
+  if (here && (by.__typename === "Commit" || (by.__typename === "PullRequest" && Object.is(by.merged, true)))) {
     return true;
   }
   return isApp(closer) && appMarkedClose({ github, repo, number: Number(closedIssue.number), humans, isApp, blocker });
@@ -68,10 +68,10 @@ async function appMarkedClose({ github, repo, number, humans, isApp, blocker }) 
     const { doneEvidence, lastReopened, parentDone } = await import(new URL("../../scripts/lib/done-evidence.mjs", import.meta.url).href);
     if (close?.stop === "verified-done") {
       const trusted = async (child) => isTrustedClose(github, repo, await github("GET", `/repos/${repo}/issues/${child}`), humans, { isApp });
-      return (await parentDone(github, `/repos/${repo}`, number, trusted)) === true;
+      return Object.is(await parentDone(github, `/repos/${repo}`, number, trusted), true);
     }
     if (close?.stop === "already-done") {
-      return (await doneEvidence(github, `/repos/${repo}`, close.reason, number)) === true;
+      return Object.is(await doneEvidence(github, `/repos/${repo}`, close.reason, number), true);
     }
     return blocker && Boolean(close) && Date.parse(close.at) > (await lastReopened(github, `/repos/${repo}`, number));
   } catch {

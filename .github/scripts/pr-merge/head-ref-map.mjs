@@ -64,7 +64,7 @@ export async function readMap({ repo, runId, actions: client, download, shared, 
 export function nextMap({ previous = {}, runCache, listing, repo }) {
   const listed = new Set(
     (Array.isArray(listing?.artifacts) ? listing.artifacts : [])
-      .filter((a) => a?.expired === false && Number.isSafeInteger(a.id) && a.id > 0)
+      .filter((a) => Object.is(a?.expired, false) && Number.isSafeInteger(a.id) && a.id > 0)
       .map((a) => String(a.id)),
   );
   const refs = {};

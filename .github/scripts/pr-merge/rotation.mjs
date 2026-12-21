@@ -70,7 +70,7 @@ function listedArtifactId({ repo, runId, name, shared }) {
   if (!Array.isArray(all?.artifacts) || !Number.isInteger(all.total_count) || all.total_count > all.artifacts.length) {
     return undefined;
   }
-  const ids = all.artifacts.filter((a) => a?.name === name && a.expired === false && Number.isSafeInteger(a.id)).map((a) => a.id);
+  const ids = all.artifacts.filter((a) => a?.name === name && Object.is(a.expired, false) && Number.isSafeInteger(a.id)).map((a) => a.id);
   return ids.length > 0 ? Math.max(...ids) : undefined;
 }
 
@@ -138,7 +138,7 @@ export async function newestTrustedRun(options) {
 }
 
 async function newestLiveArtifactForRun({ repo, actions, run, name, accept }) {
-  const live = (await artifactsNamed({ repo, actions, runId: run.id, name })).filter((a) => a?.expired === false);
+  const live = (await artifactsNamed({ repo, actions, runId: run.id, name })).filter((a) => Object.is(a?.expired, false));
   if (live.length === 0 || !(await accept(run))) {
     return undefined;
   }

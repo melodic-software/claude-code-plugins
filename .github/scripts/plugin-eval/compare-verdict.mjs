@@ -32,10 +32,10 @@ const weight = (grader) => (Number(grader?.weight) > 0 ? Number(grader.weight) :
 
 const rescore = (graders, voided) => {
   const kept = graders.filter((grader) => !voided.includes(grader?.name));
-  const scored = kept.filter((grader) => grader?.scored !== false);
+  const scored = kept.filter((grader) => !Object.is(grader?.scored, false));
   const counted = scored.length > 0 ? scored : kept;
   const total = counted.reduce((sum, grader) => sum + weight(grader), 0);
-  return total > 0 ? counted.reduce((sum, grader) => sum + (grader?.passed === true ? weight(grader) : 0), 0) / total : 0;
+  return total > 0 ? counted.reduce((sum, grader) => sum + (Object.is(grader?.passed, true) ? weight(grader) : 0), 0) / total : 0;
 };
 
 export const recordLines = (head, runId) => [`<!-- eval-pair verdict=no-loss validity=VALID head=${head} -->`, `<!-- eval-pair-run id=${runId} -->`];
@@ -71,7 +71,7 @@ function countGraderPasses(rows) {
   const passes = new Map();
   for (const row of rows) {
     for (const grader of row?.graders ?? []) {
-      passes.set(grader.name, (passes.get(grader.name) ?? 0) + (grader.passed === true ? 1 : 0));
+      passes.set(grader.name, (passes.get(grader.name) ?? 0) + (Object.is(grader.passed, true) ? 1 : 0));
     }
   }
   return passes;

@@ -761,7 +761,7 @@ export function createRateLimitLatch(options = {}) {
       }
     },
     serverStatus,
-    belowFloor: (url) => low.get(poolOf(url)) === true,
+    belowFloor: (url) => Boolean(low.get(poolOf(url))),
     waitOut,
     guard: (fetchImpl, { token, sleep: wait, floorGraceMs = 0 } = {}) => {
       const send = countRequests(fetchImpl, { token });
@@ -774,7 +774,7 @@ export function createRateLimitLatch(options = {}) {
             recordContentWrite({ at: Math.floor(now() / 1000) });
           }
           const response = await send(url, init);
-          await observe(url, response, init.method, { token, resend: init[RESEND] === true || again, floorGraceMs });
+          await observe(url, response, init.method, { token, resend: Object.is(init[RESEND], true) || again, floorGraceMs });
           if (!(await shouldResendGuarded(again, url, response))) {
             return response;
           }

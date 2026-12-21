@@ -532,10 +532,10 @@ const YAML_FALSE = new Set(["false", "False", "FALSE"]);
  * babysit and merge-guard readers see the same unquoted text.
  */
 export const switchOn = (value, fallback = false) => {
-  if (value === true || YAML_TRUE.has(value)) {
+  if (Object.is(value, true) || YAML_TRUE.has(value)) {
     return true;
   }
-  return value === false || YAML_FALSE.has(value) ? false : fallback;
+  return Object.is(value, false) || YAML_FALSE.has(value) ? false : fallback;
 };
 
 /** Each HOLD_SWITCHES key's decided boolean in a parsed pr-pipeline.yaml. */
@@ -565,7 +565,7 @@ export function switchesCli([configFile] = []) {
 }
 
 export function pathHoldKind(files, holdPaths, on = true) {
-  if (on === false) {
+  if (Object.is(on, false)) {
     return null;
   }
   if (!Array.isArray(holdPaths)) {
@@ -997,7 +997,7 @@ export function exactBaseCarry(merges, based, trees = null, diffs = null) {
 
 function sameModes(merges, trees) {
   const modes = (tree) => {
-    if (tree?.truncated !== false || !Array.isArray(tree.tree)) return null;
+    if (!Object.is(tree?.truncated, false) || !Array.isArray(tree.tree)) return null;
     const byPath = new Map();
     for (const entry of tree.tree) {
       if (typeof entry?.path === "string" && typeof entry.mode === "string" && entry.type !== "tree") byPath.set(entry.path, entry.mode);

@@ -123,7 +123,7 @@ export const isDependabotCommit = (item) => item?.commit?.author?.name === DEPEN
 export function commitRefusal(item) {
   const commit = item?.commit ?? {};
   const sha = String(item?.sha || "?").slice(0, 12);
-  if (commit.verification?.verified !== true) {
+  if (!Object.is(commit.verification?.verified, true)) {
     return `commit-unverified:${sha}`;
   }
   if (commit.committer?.email !== GITHUB_COMMITTER_EMAIL) {
@@ -303,7 +303,7 @@ export const isDependabotSigned = (item) =>
   isDependabotCommit(item) &&
   item?.author?.id === DEPENDABOT_ID &&
   item?.committer?.id === WEB_FLOW_ID &&
-  item?.commit?.verification?.verified === true &&
+  Object.is(item?.commit?.verification?.verified, true) &&
   item.commit.verification.reason === "valid";
 
 const PUSH_TYPES = Object.freeze(["push", "force_push", "branch_creation"]);
@@ -378,7 +378,7 @@ function cdnSyncCommitHeaderRefusal(detail, appId, headRef) {
     !Number.isInteger(appId) ||
     detail?.author?.id !== appId ||
     detail?.committer?.id !== WEB_FLOW_ID ||
-    verification?.verified !== true ||
+    !Object.is(verification?.verified, true) ||
     verification.reason !== "valid"
   ) {
     return "cdn-sync-author";
@@ -549,7 +549,7 @@ export function lockRefusal(before, after) {
   }
   if (hasForeignResolvedUrl(now)) return "lock-resolved";
   for (const name of keys) {
-    if ((old.packages[name]?.hasInstallScript === true) !== (now.packages[name]?.hasInstallScript === true)) return `lock-install-script:${name}`;
+    if (Object.is(old.packages[name]?.hasInstallScript, true) !== Object.is(now.packages[name]?.hasInstallScript, true)) return `lock-install-script:${name}`;
   }
   return null;
 }
@@ -823,7 +823,7 @@ export function classify(pr) {
   let updates = resolveUpdates(metadata, titled, reasons);
   const own = allOwn(updates, ownGlobs(pr.policy));
   if (own) {
-    updates = updates.map((u) => (u.major && u.firstMajor === false ? { ...u, major: false } : u));
+    updates = updates.map((u) => (u.major && Object.is(u.firstMajor, false) ? { ...u, major: false } : u));
   }
   appendUpdateReasons(updates, ecosystem, own, reasons);
   if (RED.has(pr.ciStatus)) reasons.push("ci-status-red");

@@ -77,7 +77,7 @@ async function run({ pages = [[]], cursors = {}, fail } = {}) {
     console.log = log;
   }
   const written = JSON.parse(readFileSync(candidates, "utf8"));
-  return { order: numbers(written), deferred: numbers(written.filter((c) => c.deferred === true)), calls, downloads, lines };
+  return { order: numbers(written), deferred: numbers(written.filter((c) => Object.is(c.deferred, true))), calls, downloads, lines };
 }
 
 const wf = (id, event, branch = "main", path = TEST_WORKFLOW) => ({ id, event, head_branch: branch, path });

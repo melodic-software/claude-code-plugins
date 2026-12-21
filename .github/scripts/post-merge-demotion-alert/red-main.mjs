@@ -157,7 +157,7 @@ export function decide({ culprit, agentIdentity, config, now, revertsToday, culp
     reasons.push(`${revertsToday} auto-reverts in the last 24 h reach daily-cap (${config["daily-cap"]})`);
   }
   if (platformFault) reasons.push(`a platform fault is suspected: ${platformFault}`);
-  if (revertApplies === false) reasons.push("the revert does not apply cleanly to main's tip");
+  if (Object.is(revertApplies, false)) reasons.push("the revert does not apply cleanly to main's tip");
   if (revertApplies === null) reasons.push("whether the revert applies to main's tip could not be read");
   return { decision: reasons.length === 0 ? "auto-revert" : "fix-forward", reasons };
 }
