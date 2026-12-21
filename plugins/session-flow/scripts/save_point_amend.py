@@ -172,9 +172,8 @@ def _stage_and_commit_amend(
         _unstage(staged)
         return _not_tip(target.path, successor, json_arg)
     for index, (dest, tmp) in enumerate(staged):
-        try:
-            Path(tmp).replace(dest)
-        except OSError as exc:
+        exc = _replace_staged(tmp, dest)
+        if exc is not None:
             for written, _ in staged[:index]:
                 original = originals[written]
                 if original is not None:
@@ -183,6 +182,14 @@ def _stage_and_commit_amend(
                     written.unlink(missing_ok=True)
             _unstage(staged[index:])
             return _die(2, f"cannot write {dest} ({exc}); nothing written")
+    return None
+
+
+def _replace_staged(tmp: str, dest: Path) -> OSError | None:
+    try:
+        Path(tmp).replace(dest)
+    except OSError as exc:
+        return exc
     return None
 
 

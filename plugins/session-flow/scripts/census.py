@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Census aggregate and drift classifier over the audit-sessions store.
 
 Reads stored `session-record/v2` files only, never a transcript, so `collect.py` (the `census`
@@ -36,6 +35,7 @@ import tempfile
 import time
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 from transcript_values import AUTOMATED_ENTRYPOINTS, UNKNOWN_ENTRYPOINT, version_key
 from transcript_values import epoch as epoch
@@ -89,17 +89,24 @@ def write_atomic(path: Path, payload: dict | str) -> bool:
             else:
                 json.dump(payload, handle, indent=2, sort_keys=True)
                 handle.write("\n")
+        tmp_path = Path(tmp)
         for _ in range(20):
-            try:
-                Path(tmp).replace(path)
+            if _try_replace(tmp_path, path):
                 return True
-            except PermissionError:
-                time.sleep(0.05)
+            time.sleep(0.05)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
     Path(tmp).unlink(missing_ok=True)
     return False
+
+
+def _try_replace(tmp: Path, path: Path) -> bool:
+    try:
+        tmp.replace(path)
+    except PermissionError:
+        return False
+    return True
 
 
 def load_records(data_dir: Path) -> tuple[list[dict], int]:
@@ -214,15 +221,119 @@ def aggregate(
     return out
 
 
+def _drift_series_changes(
+    by_version: dict[str, dict[str, dict[str, Any]]],
+    ordered: list[str],
+    window: list[str],
+    min_count: int,
+    versions: int,
+) -> list[dict[str, Any]]:
+    def count(version: str, model: str, key: str) -> int:
+        return by_version[version].get(model, {}).get("keys", {}).get(key, 0)
+
+    def model_records(version: str, model: str) -> int:
+        return by_version[version].get(model, {}).get("records", 0)
+
+    newest = window[-1]
+    earlier = ordered[: ordered.index(newest)]
+    series = sorted(
+        {
+            (m, k)
+            for v in ordered
+            for m, row in by_version[v].items()
+            for k in row["keys"]
+            if not k.startswith("invariant:")
+        }
+    )
+    changes: list[dict[str, Any]] = []
+    for model, key in series:
+        newest_count = count(newest, model, key)
+        if (
+            newest_count >= min_count
+            and any(model in by_version[v] for v in earlier)
+            and not any(count(v, model, key) for v in earlier)
+        ):
+            changes.append(
+                {
+                    "class": "new",
+                    "key": key,
+                    "model": model,
+                    "count": newest_count,
+                    "first_seen_version": newest,
+                }
+            )
+    for model, key in series:
+        model_window = [v for v in window if model_records(v, model) >= min_count]
+        model_recent, model_baseline = (
+            model_window[-versions:],
+            model_window[:-versions],
+        )
+        if not model_baseline:
+            continue
+        seen = sum(count(v, model, key) for v in model_baseline)
+        since_window = ordered[ordered.index(model_recent[0]) :]
+        if seen >= min_count and not any(count(v, model, key) for v in since_window):
+            last = max((v for v in ordered if count(v, model, key)), key=version_key)
+            changes.append(
+                {
+                    "class": "vanished",
+                    "key": key,
+                    "model": model,
+                    "count": seen,
+                    "last_seen_version": last,
+                }
+            )
+    return changes
+
+
+def _drift_canary_changes(
+    records: list[dict[str, Any]],
+    by_version_newest: dict[str, dict[str, Any]],
+    newest: str,
+    canaries: list[dict[str, Any]],
+    thresholds: tuple[int, int],
+) -> list[dict[str, Any]]:
+    min_count, session_floor = thresholds
+    changes: list[dict[str, Any]] = []
+    for canary in canaries:
+        population = canary.get("population") or f"record_type:{canary['record_type']}"
+        pool = sum(row["keys"].get(population, 0) for row in by_version_newest.values())
+        sessions = sum(
+            1
+            for r in records
+            if any(
+                b.partition("|")[0] == newest and _counts(keys).get(population)
+                for b, keys in _rows(r).items()
+            )
+        )
+        if pool < min_count or sessions < session_floor:
+            continue
+        found = sum(
+            row["keys"].get(canary["key"], 0) for row in by_version_newest.values()
+        )
+        absent_expected = canary.get("expect", "present") == "absent"
+        if (found >= min_count) if absent_expected else (found == 0):
+            changes.append(
+                {
+                    "class": "canary-lost",
+                    "key": canary["key"],
+                    "model": None,
+                    "count": found,
+                    "feeds": list(canary["feeds"]),
+                }
+            )
+    return changes
+
+
 def drift(
-    records: list[dict],
-    canaries: list[dict],
+    records: list[dict[str, Any]],
+    canaries: list[dict[str, Any]],
     *,
     min_count: int,
     versions: int,
     session_floor: int,
-) -> dict:
-    by_version: dict[str, dict[str, dict]] = {}
+) -> dict[str, Any]:
+    by_version: dict[str, dict[str, dict[str, Any]]] = {}
     for bucket, row in aggregate(records).items():
         version, _, model = bucket.partition("|")
         if version != UNKNOWN_VERSION:
@@ -239,93 +350,20 @@ def drift(
     def count(version: str, model: str, key: str) -> int:
         return by_version[version].get(model, {}).get("keys", {}).get(key, 0)
 
-    def model_records(version: str, model: str) -> int:
-        return by_version[version].get(model, {}).get("records", 0)
-
     changes: list[dict] = []
-    series = sorted(
-        {
-            (m, k)
-            for v in ordered
-            for m, row in by_version[v].items()
-            for k in row["keys"]
-            if not k.startswith("invariant:")
-        }
-    )
     if newest is not None:
-        earlier = ordered[: ordered.index(newest)]
-        for model, key in series:
-            newest_count = count(newest, model, key)
-            if (
-                newest_count >= min_count
-                and any(model in by_version[v] for v in earlier)
-                and not any(count(v, model, key) for v in earlier)
-            ):
-                changes.append(
-                    {
-                        "class": "new",
-                        "key": key,
-                        "model": model,
-                        "count": newest_count,
-                        "first_seen_version": newest,
-                    }
-                )
-        for model, key in series:
-            model_window = [v for v in window if model_records(v, model) >= min_count]
-            model_recent, model_baseline = (
-                model_window[-versions:],
-                model_window[:-versions],
+        changes.extend(
+            _drift_series_changes(by_version, ordered, window, min_count, versions)
+        )
+        changes.extend(
+            _drift_canary_changes(
+                records,
+                by_version[newest],
+                newest,
+                canaries,
+                (min_count, session_floor),
             )
-            if not model_baseline:
-                continue
-            seen = sum(count(v, model, key) for v in model_baseline)
-            since_window = ordered[ordered.index(model_recent[0]) :]
-            if seen >= min_count and not any(
-                count(v, model, key) for v in since_window
-            ):
-                last = max(
-                    (v for v in ordered if count(v, model, key)), key=version_key
-                )
-                changes.append(
-                    {
-                        "class": "vanished",
-                        "key": key,
-                        "model": model,
-                        "count": seen,
-                        "last_seen_version": last,
-                    }
-                )
-        for canary in canaries:
-            population = (
-                canary.get("population") or f"record_type:{canary['record_type']}"
-            )
-            pool = sum(
-                row["keys"].get(population, 0) for row in by_version[newest].values()
-            )
-            sessions = sum(
-                1
-                for r in records
-                if any(
-                    b.partition("|")[0] == newest and _counts(keys).get(population)
-                    for b, keys in _rows(r).items()
-                )
-            )
-            if pool < min_count or sessions < session_floor:
-                continue
-            found = sum(
-                row["keys"].get(canary["key"], 0) for row in by_version[newest].values()
-            )
-            absent_expected = canary.get("expect", "present") == "absent"
-            if (found >= min_count) if absent_expected else (found == 0):
-                changes.append(
-                    {
-                        "class": "canary-lost",
-                        "key": canary["key"],
-                        "model": None,
-                        "count": found,
-                        "feeds": list(canary["feeds"]),
-                    }
-                )
+        )
     unknown: Counter = Counter()
     for record in records:
         unknown_block = record.get("unknown")
