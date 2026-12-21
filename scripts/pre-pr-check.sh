@@ -569,38 +569,46 @@ run_js_lint() {
     PATH="$run_path" sh "$ROOT/plugins/javascript-format/git-hooks/lint.sh" || rc=$?
     return "$rc"
   fi
-  if [[ -n "$mb" && "$(git rev-parse HEAD 2>/dev/null || true)" != "$mb" ]]; then
-    local scratch="" tree="" p="" cfg_path="" branch_rc=0
-    scratch="$(mktemp -d "${TMPDIR:-/tmp}/pre-pr-js-lint.XXXXXX")" || return 2
-    tree="$scratch/head"
-    if git -C "$ROOT" worktree add --quiet --no-checkout --detach "$tree" HEAD 2>/dev/null; then
-      git -C "$tree" read-tree HEAD &&
-        git -C "$tree" reset --quiet --soft "$mb" || branch_rc=$?
-      if ((branch_rc == 0)); then
-        while IFS= read -r -d '' cfg_path; do
-          git -C "$tree" checkout-index -f -q -- "$cfg_path" 2>/dev/null || true
-        done < <(git -C "$tree" ls-files -z -- ':(glob)**/biome.json' ':(glob)**/biome.jsonc' 2>/dev/null)
-        while IFS= read -r -d '' p; do
-          case "$p" in
-            *.ts | *.tsx | *.js | *.jsx | *.mjs | *.cjs | *.mts | *.cts | *.json | *.jsonc)
-              git -C "$tree" checkout-index -f -q -- "$p" 2>/dev/null || true
-              ;;
-            *) ;;
-          esac
-        done < <(git -C "$tree" diff --cached --name-only --diff-filter=ACMR -z 2>/dev/null)
-        (cd "$tree" && PATH="$run_path" sh "$ROOT/plugins/javascript-format/git-hooks/lint.sh") || branch_rc=$?
-      fi
-      git -C "$ROOT" worktree remove --force "$tree" 2>/dev/null || true
-      git -C "$ROOT" worktree prune 2>/dev/null || true
-    else
-      branch_rc=2
-    fi
-    rm -rf "${scratch:?}"
-    ((branch_rc == 0)) || rc=$branch_rc
-  fi
-  if ((rc == 0)); then
+  if [[ -z "$mb" || "$(git rev-parse HEAD 2>/dev/null || true)" == "$mb" ]]; then
     PATH="$run_path" sh "$ROOT/plugins/javascript-format/git-hooks/lint.sh" --worktree || rc=$?
+    return "$rc"
   fi
+  local scratch="" tree="" p="" cfg_path=""
+  scratch="$(mktemp -d "${TMPDIR:-/tmp}/pre-pr-js-lint.XXXXXX")" || return 2
+  tree="$scratch/head"
+  if git -C "$ROOT" worktree add --quiet --no-checkout --detach "$tree" "$mb" 2>/dev/null; then
+    while IFS= read -r -d '' cfg_path; do
+      if [[ -f "$ROOT/$cfg_path" && ! -L "$ROOT/$cfg_path" ]]; then
+        [[ "$cfg_path" != */* ]] || mkdir -p "$tree/${cfg_path%/*}"
+        cp -- "$ROOT/$cfg_path" "$tree/$cfg_path"
+        git -C "$tree" add -f -- "$cfg_path"
+      else
+        rm -f "$tree/$cfg_path"
+        git -C "$tree" rm -q --cached --ignore-unmatch -- "$cfg_path"
+      fi
+    done < <(git -C "$tree" ls-files -z -- ':(glob)**/biome.json' ':(glob)**/biome.jsonc' 2>/dev/null)
+    for p in "${all_paths[@]}"; do
+      case "$p" in
+        *.ts | *.tsx | *.js | *.jsx | *.mjs | *.cjs | *.mts | *.cts | *.json | *.jsonc)
+          if [[ -f "$ROOT/$p" && ! -L "$ROOT/$p" ]]; then
+            [[ "$p" != */* ]] || mkdir -p "$tree/${p%/*}"
+            cp -- "$ROOT/$p" "$tree/$p"
+            git -C "$tree" add -f -- "$p"
+          else
+            rm -f "$tree/$p"
+            git -C "$tree" rm -q --cached --ignore-unmatch -- "$p"
+          fi
+          ;;
+        *) ;;
+      esac
+    done
+    (cd "$tree" && PATH="$run_path" sh "$ROOT/plugins/javascript-format/git-hooks/lint.sh") || rc=$?
+    git -C "$ROOT" worktree remove --force "$tree" 2>/dev/null || true
+    git -C "$ROOT" worktree prune 2>/dev/null || true
+  else
+    rc=2
+  fi
+  rm -rf "${scratch:?}"
   return "$rc"
 }
 

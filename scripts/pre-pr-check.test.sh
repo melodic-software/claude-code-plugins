@@ -481,6 +481,14 @@ else
 fi
 
 printf 'export const msg = "clean";\n' >"$repo/app.mjs"
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"PASS  js-lint"* ]]; then
+  ok "js-lint passes when a committed JS warning is fixed by an uncommitted working-tree edit"
+else
+  fail "js-lint should pass when uncommitted edit fixes committed JS warning (rc=$rc): $out"
+fi
+
 git_test_config "$repo" add app.mjs
 git_test_config "$repo" commit -q -m "fix: clean app"
 rc=0
