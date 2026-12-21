@@ -12,7 +12,7 @@ Stop per [owner stops](docs/contracts/loop-lane/README.md#when-work-stops-for-th
 
 ## Local tests and standards
 
-<=1 `.github` Node suite/host; `Basis:`; bulk counts; no provenance. Rules: `standards`, [`docs/review/`](docs/review/README.md), `docs/contracts/`, [`automation.json`](automation.json). Formal verification: `scripts/skills/`.
+<=1 `.github` Node suite/host; `Basis:`; bulk counts; no provenance. Rules: `standards`, [`docs/review/`](docs/review/README.md), `docs/contracts/`, [`automation.json`](automation.json). Formal: `scripts/skills/`. Pre-PR: `scripts/pre-pr-check.sh`; PR/watch: `docs/conventions/source-control.md`.
 
 <!-- BEGIN GENERATED: convention-home -->
 Team conventions live in `docs/conventions`: its `<concern>.yaml` and `.md` files hold this repository's plugin settings (ADR 0064).

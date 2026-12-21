@@ -152,17 +152,19 @@ The poll keeps its 90s cadence: readiness needs every check terminal, the curren
      read but not in the snapshot, and nothing else. A `--baseline` file that is unreadable or lacks
      the snapshot marker emits `BASELINE-UNREADABLE <path>` and records only; run a full checks scan when it wakes you. A poll
      whose check read fails (any call in the read errors) keeps the baseline and emits no check lines.
-   - Emits `PR-VERIFY <pass|pass-notes|fail> <head-sha>` once for each pr-verify verdict that lands at
-     the PR's current head, a `fail` line followed by a pointer to the `pr-verify-failed` label and the
-     review threads that open with `<!-- pr-verify:fail-note -->`. A verdict is an artifact, not a
-     check run, so the checks read never sees it. The script reads it only where the PR's base
-     branch holds `.github/workflows/pr-verify.yml`, the test `scripts/merge-readiness.sh` applies
-     before it holds a merge for a verdict; elsewhere it makes one read of that path per base
-     branch and no artifact read. Each lookup is by exact artifact name, never a listing: a pass
-     and pass-notes under `pr-verify-<N>-<head-sha>-<verdict>` and that name followed by the
-     head-ref digest, and a FAIL as one run holding both its index artifacts,
-     `pr-verify-index-pr-<N>` and `pr-verify-index-sha-<head-sha>`, since its own name ends in
-     issue numbers the script does not read. An artifact counts only when the run behind it passes
+   - Emits `PR-VERIFY <pass|pass-notes|fail> <head-sha>` once for each legacy `pr-verify` verdict
+     that lands at the PR's current head (a `fail` line followed by a pointer to the
+     `pr-verify-failed` label and the review threads that open with `<!-- pr-verify:fail-note -->`).
+     A verdict is an artifact, not a check run, so the checks read never sees it. This check runs
+     **only** in consumer repositories whose base branch still carries the legacy
+     `.github/workflows/pr-verify.yml` workflow (repositories migrated to `review-pull-request.yml` /
+     `automation.json` `spec-verify` have retired `.github/workflows/pr-verify.yml`, so the script
+     makes one check for that path per base branch, performs no artifact reads, and reports
+     `PR-VERIFY off` under `--verdict`). Where present, each lookup is by exact artifact name, never
+     a listing: a pass and pass-notes under `pr-verify-<N>-<head-sha>-<verdict>` and that name
+     followed by the head-ref digest, and a FAIL as one run holding both its index artifacts,
+     `pr-verify-index-pr-<N>` and `pr-verify-index-sha-<head-sha>`, since its own name ends in issue
+     numbers the script does not read. An artifact counts only when the run behind it passes
      `scripts/pr-verify-run.jq`, the check `scripts/merge-readiness.sh` applies: a completed,
      successful `workflow_run` run of `.github/workflows/pr-verify.yml` on the default branch, in
      the base repository and from it, so an artifact another workflow or a fork uploaded never

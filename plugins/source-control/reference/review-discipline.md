@@ -70,7 +70,7 @@ multi-paragraph analyses. Each finding is a separate work item requiring its own
 
 **Finding identification signals:**
 
-- Numbered items with severity labels (CRITICAL, IMPORTANT, SUGGESTION, P1/P2/P3)
+- Numbered or bulleted items with severity labels (CRITICAL, IMPORTANT, SUGGESTION, P0/P1/P2/P3, and `[error]`/`[warning]`/`[info]` in `automation-review-pull-request:v1` summaries)
 - Markdown table rows with file/line/description columns
 - Bullet lists where each bullet describes a distinct code concern
 - Multiple `###` sub-headings each addressing different files or concerns
@@ -162,7 +162,7 @@ Return a single markdown ledger with this exact shape (one row per finding):
 | 3 | SUGGESTION | path/to/file.md:12 | <one-line summary> | UNCERTAIN: behavior depends on Y | <what's missing> | UNCERTAIN |
 
 Ledger constraints:
-- Severity column must match the parent comment's severity labels verbatim (CRITICAL / IMPORTANT / SUGGESTION / P1 / P2 / P3)
+- Severity column must match the parent comment's severity labels verbatim (CRITICAL / IMPORTANT / SUGGESTION / P0 / P1 / P2 / P3 / `[error]` / `[warning]` / `[info]`)
 - Validation status must come from your own code reading, not a paraphrase of the bot claim
 - Evidence must cite line numbers + verbatim snippets (≤3 lines) or direct command output
 - Suggested classification must be one of: VALID (fix now) | VALID (defer) | INCORRECT | UNCERTAIN | INTENTIONAL. VALID (defer) only for a structural, urgent-but-cannot-land, or fix-blocked-on-research finding; a small or medium one is VALID (fix now), placed per D4.6's scope test
@@ -202,7 +202,9 @@ gate's `ready` field alone
 
 **What the gate counts:** totals, not comment by comment, and only findings that carry a
 severity marker. It counts one finding per marked line, not per marker, and skips negated or
-zero-tally mentions (`No CRITICAL or IMPORTANT issues`, `0 SUGGESTION`, `CRITICAL: 0`). Findings
+zero-tally mentions (`No CRITICAL or IMPORTANT issues`, `0 SUGGESTION`, `CRITICAL: 0`). On
+`automation-review-pull-request:v1` summaries, `[error]` and `[warning]` lines count as findings
+while `[info]` lines on `outcome=pass` stay non-blocking advisories. Findings
 with no marker (plain bullets, table rows or sub-headings) escape both the gate and a grep for
 markers, so for those, step 1 above counts findings by reading the comment. Two findings on one
 marked line count once, so decompose them by reading, not by the gate's number.
@@ -288,6 +290,14 @@ flow the PR's base repository takes `<owner>/<repo>`'s place, named explicitly.
     the base branch. Provenance decides this, never severity: a self-introduced regression
     wearing a low-severity badge is still a regression this change is shipping
     <!-- contract-restatement-end: D4.6-deferral-provenance -->
+  - [ ] **Repository convergence policy for `[info]`-only items on passing heads.** When a
+    repository's `docs/conventions/source-control.md` (`## Review-bot triage rubric`) declares a
+    no-push convergence rule for `[info]`-only cosmetic suggestions on passing heads (for example,
+    fixing valid round-1 cosmetic nits cleanly while converging on round 2+ without standalone
+    `[info]`-only pushes when `outcome=pass` and CI is green), honor that policy: fold valid
+    `[info]` items into a push only when a `[warning]`/`[error]`/CI failure already requires one,
+    and otherwise classify them `INTENTIONAL` citing the rubric (never applying this carve-out to
+    security findings, `[error]`/`[warning]` defects, or regressions this change introduced).
   - [ ] **Give each summary advisory a disposition, as a thread gets one.** An advisory line in a
     review summary comment (a pre-existing defect on an unchanged line that a changed line calls)
     opens no thread and never holds the merge, so on an auto-merging PR nothing else catches it.

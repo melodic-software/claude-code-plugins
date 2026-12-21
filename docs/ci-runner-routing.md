@@ -83,8 +83,11 @@ A Dependabot pull request that the Dependabot policy classifies as auto-tier and
 pull request need no review, but their newest finished one still counts.
 
 Workflow, job and step names follow the org naming lint
-([github-actions-conventions](https://github.com/melodic-software/standards/blob/main/components/github-actions-conventions/README.md)),
-which `lint-repo` runs. The gate job `ci-status` shows as
+([github-actions-conventions](https://github.com/melodic-software/standards/blob/main/components/github-actions-conventions/README.md))
+and the org-wide CI/CD vocabulary (`Stage` / `Lane` / `Partition` / `Leg` / `Suite` / `Shard`,
+where `Partition` names a domain- and toolchain-coherent matrix slice, `Leg` is reserved strictly
+for credential/execution fallback attempts, and `Shard` is reserved strictly for mechanical `I/N`
+index slicing), which `lint-repo` runs. The gate job `ci-status` shows as
 `CI Status`, the check the ci-gate ruleset requires. `lint-repo` lints the repository as a whole (text
 hygiene, the CI configuration, the docs conventions); `lint-shell` runs
 ShellCheck and the gates that read shell source; `check-plugins` holds the
@@ -143,18 +146,21 @@ skipped or narrowed scan landed on a whole-tree success.
 
 `select-tests` also plans the test lanes, once, with `scripts/plan-test-lanes.sh`:
 each selected suite goes to the lane of its ecosystem (a Node suite with a
-sibling `.test.sh` runs through it in `test-bash`), `test-bash` gets one to six
-legs of about 120 suite-seconds each and `test-python` one to four of about
-180, packed longest first from the measured seconds in
-`scripts/suite-seconds.txt`, and each leg installs only the optional toolchains
-(the animation wheels, the inventory's parser packages, the DuckDB CLI) its
-suites need. `test-node` runs the Node packages the change reaches on one to
-eight legs of about 140 package-seconds each, packed the same way. An
-UNMAPPED code file adds the whole corpus of its language; unmapped data adds
+sibling `.test.sh` runs through it in `test-bash`), `test-bash` gets one to
+twelve partitions of about 120 suite-seconds each and `test-python` one to four
+partitions of about 180, packed longest first from the measured seconds in
+`scripts/suite-seconds.txt`, and each partition installs only the optional
+toolchains (the animation wheels, the inventory's parser packages, the DuckDB
+CLI) its suites need. `test-node` runs the Node packages the change reaches on
+one to eight partitions of about 140 package-seconds each, packed the same way.
+An UNMAPPED code file adds the whole corpus of its language; unmapped data adds
 nothing, since no suite reads it, and is still counted. A Python pin runs every
 Python suite, a Node pin every Node package, and a change to
-`pr-require-checks.yml` or `.github/actions/download-full-history/` every suite
-of every lane. `lint-shell` skips when the change touches none of its inputs
+`.github/workflows/pr-require-checks.yml`, `.github/actions/pr-require-checks/*/action.yml`,
+or `.github/capabilities/pr-checks/*` runs every suite of every lane. Keep
+whole-corpus triggers in minimal standalone PRs rather than bundling them with
+multi-file refactors so review rounds do not repeatedly pay full-corpus CI.
+`lint-shell` skips when the change touches none of its inputs
 (the `lint_shell` filter group: shell and Python source, hook and bin
 directories, skill and agent markdown, its gates and their baselines).
 
@@ -309,9 +315,10 @@ A contract-only run yields to a full run in flight on its SHA:
    ones (`rerun-contract-only-siblings`, `actions: write`). The re-run keeps its
    event, reads `success` and replaces the red check run within seconds.
 
-A contract-only run does not hold, in progress, for the full run: a full run
-takes 21 to 39 minutes, so a held run still ended red at any ceiling that fits
-its job and only kept a runner busy. On `merge_group` nothing is contract-only.
+A contract-only run does not hold, in progress, for the full run: a full-corpus
+run takes roughly 12 minutes (against the p50 under 5 minutes / p95 under 12
+minutes target in [Time-to-green](#time-to-green)), so a held run would only
+keep a runner busy. On `merge_group` nothing is contract-only.
 
 **Operator remedy.** When a contract-only `ci-status` is still red after the
 full run finished:

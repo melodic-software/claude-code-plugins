@@ -110,8 +110,34 @@ rc=0
 bash "$SCRIPT" >/dev/null 2>&1 || rc=$?
 assert_exit "no args exits 2" 2 "$rc"
 
-EX="$SCRIPT_DIR/../docs/conventions/pr-pipeline/examples/claude-code-plugins.yaml"
-assert_eq 'nested key merge.rung (example :201)' "merge" "$(bash "$SCRIPT" "$EX" merge.rung)"
+EX="$TEST_TMPDIR/example-pipeline.yaml"
+cat >"$EX" <<'YAML'
+version: 2
+activities:
+  fix-docs:
+    applies-when:
+      paths: ["**/*.md"]
+  resolve-conflicts:
+    inputs: [pr, base-sha, head-sha]
+lanes:
+  pr-run-checks:
+    slots:
+      - activity: run-tests
+      - activity: measure-coverage
+        needs: [run-tests]
+  pr-explain:
+    slots:
+      - activity: explain
+        enabled: false
+  pr-merge:
+    slots:
+      - activity: merge
+merge:
+  rung: merge
+  diff-check:
+    denied-paths: [".github/**", ".claude/**", "docs/conventions/pr-pipeline.yaml"]
+YAML
+assert_eq 'nested key merge.rung' "merge" "$(bash "$SCRIPT" "$EX" merge.rung)"
 assert_eq '--list prints a flow list one item per line, quotes removed (example :207)' \
   $'.github/**\n.claude/**\ndocs/conventions/pr-pipeline.yaml' \
   "$(bash "$SCRIPT" "$EX" merge.diff-check.denied-paths --list)"

@@ -84,6 +84,13 @@ REQUIRED_FIX_RE = re.compile(
     re.I,
 )
 BLOCKING_SEVERITY_RE = re.compile(r"\b(?:CRITICAL|IMPORTANT)\b")
+AUTOMATION_REVIEW_HEADER_RE = re.compile(
+    r"<!--\s*automation-review-pull-request:v1\b([^>]*)-->"
+)
+_AUTOMATION_KV_RE = re.compile(r"\b([a-z_]+)=([^\s>]+)")
+AUTOMATION_FINDING_RE = re.compile(
+    r"^[ \t]*[-*][ \t]+\[(error|warning|info)\](?:[ \t]|$)", re.I
+)
 REVIEW_SKIP_RE = re.compile(
     r"\bbugbot\b[^\n.]{0,80}?\b(?:skipped|did(?:n't| not) run|"
     + r"could(?:n't| not) run|was not run|unable to run|usage limit)\b"
@@ -100,11 +107,13 @@ DEPENDENCY_MANAGER_LOGINS = frozenset(
         "renovate-bot",
     }
 )
+AUTOMATION_REVIEW_LOGINS = frozenset({"melodic-automation-lanes"})
 
 
 @dataclass(frozen=True)
 class FeedbackConfig:
-    """Caller-supplied identity configuration; every set ships empty.
+    """Caller-supplied identity configuration; opt-in sets ship empty and
+    `automation_review_logins` defaults to the built-in producer login set.
 
     `extra_bot_logins` supplements structural bot detection for accounts whose
     metadata misreports them as users. A clean approval (explicit approval
@@ -118,12 +127,17 @@ class FeedbackConfig:
     regardless, since neither reaches the downgrade branch.
     `skip_downgrade_logins` names the reviewer logins
     whose not-approving text may be downgraded to material when their review
-    provably could not run.
+    provably could not run. `automation_review_logins` names the trusted
+    producer logins allowed to interpret `automation-review-pull-request:v1`
+    markers in `has_blocking_severity` and `approval_downgrade`.
     """
 
     extra_bot_logins: frozenset[str] = field(default_factory=frozenset)
     approval_downgrade_logins: frozenset[str] = field(default_factory=frozenset)
     skip_downgrade_logins: frozenset[str] = field(default_factory=frozenset)
+    automation_review_logins: frozenset[str] = field(
+        default_factory=lambda: AUTOMATION_REVIEW_LOGINS
+    )
 
 
 DEFAULT_FEEDBACK_CONFIG = FeedbackConfig()
@@ -267,18 +281,91 @@ def has_blocking_text(text: str) -> bool:
     return bool(BLOCKING_TEXT_RE.search(redacted))
 
 
-def has_blocking_severity(text: str) -> bool:
-    """True when a CRITICAL/IMPORTANT severity marker survives negation redaction.
+@dataclass(frozen=True)
+class AutomationReviewSummary:
+    """Parsed metadata and finding counts from `automation-review-pull-request:v1`."""
+
+    outcome: str
+    code: str
+    security: str
+    errors: int
+    warnings: int
+    infos: int
+
+
+def parse_automation_review(text: str) -> AutomationReviewSummary | None:
+    """Parse an `automation-review-pull-request:v1` comment body, or return None."""
+    match = AUTOMATION_REVIEW_HEADER_RE.search(text)
+    if not match:
+        return None
+    fields = dict(_AUTOMATION_KV_RE.findall(match.group(1)))
+    errors = warnings = infos = 0
+    for line in text.splitlines():
+        finding = AUTOMATION_FINDING_RE.match(line)
+        if not finding:
+            continue
+        level = finding.group(1).lower()
+        if level == "error":
+            errors += 1
+        elif level == "warning":
+            warnings += 1
+        elif level == "info":
+            infos += 1
+    return AutomationReviewSummary(
+        outcome=fields.get("outcome", "").lower(),
+        code=fields.get("code", "").lower(),
+        security=fields.get("security", "").lower(),
+        errors=errors,
+        warnings=warnings,
+        infos=infos,
+    )
+
+
+def is_automation_review_author(
+    author: Any,
+    automation_review_logins: Any = AUTOMATION_REVIEW_LOGINS,
+) -> bool:
+    """True when `author` matches a configured automation-review producer login."""
+    if not isinstance(author, str) or not author.strip():
+        return False
+    normalized = author.casefold().removeprefix("app/").removesuffix("[bot]")
+    return normalized in normalize_dependency_login_set(automation_review_logins)
+
+
+def has_blocking_severity(
+    text: str,
+    *,
+    author: str | None = None,
+    automation_review_logins: Any = AUTOMATION_REVIEW_LOGINS,
+) -> bool:
+    """True when a CRITICAL/IMPORTANT severity marker survives negation redaction,
+    or when an `automation-review-pull-request:v1` comment from a configured
+    producer login reports `[error]`/`[warning]` findings or a non-pass outcome.
 
     A companion to `has_blocking_text` for the structured severity vocabulary
     the readiness gate counts as findings. A bot review that raises a genuine
     high-severity finding is blocking even when its prose contains none of
     `BLOCKING_TEXT_RE`'s imperative terms.
     """
+    if is_automation_review_author(author, automation_review_logins):
+        parsed = parse_automation_review(text)
+        if parsed is not None and (
+            parsed.errors > 0
+            or parsed.warnings > 0
+            or parsed.outcome not in ("", "pass")
+            or parsed.code == "fail"
+            or parsed.security == "fail"
+        ):
+            return True
     return bool(BLOCKING_SEVERITY_RE.search(_redact_negated_severity(text)))
 
 
-def approval_downgrade(text: str) -> bool:
+def approval_downgrade(
+    text: str,
+    *,
+    author: str | None = None,
+    automation_review_logins: Any = AUTOMATION_REVIEW_LOGINS,
+) -> bool:
     """True when a reviewer bot states an explicit approval verdict.
 
     Requires a clear approval/non-blocking conclusion, no negated approval
@@ -290,6 +377,18 @@ def approval_downgrade(text: str) -> bool:
     short-circuit should be severity-scanned first is tracked as a follow-up in
     issue #621.
     """
+    if is_automation_review_author(author, automation_review_logins):
+        parsed = parse_automation_review(text)
+        if parsed is not None:
+            if (
+                parsed.outcome != "pass"
+                or parsed.code == "fail"
+                or parsed.security == "fail"
+                or parsed.errors > 0
+                or parsed.warnings > 0
+            ):
+                return False
+            return not BLOCKING_SEVERITY_RE.search(_redact_negated_severity(text))
     if NON_APPROVAL_RE.search(text):
         return False
     if not APPROVAL_VERDICT_RE.search(text):
@@ -413,6 +512,11 @@ def severity_occurrences(text: str) -> int:
     )
 
 
+def _is_countable_automation_finding(line: str) -> bool:
+    finding = AUTOMATION_FINDING_RE.match(line)
+    return finding is not None and finding.group(1).lower() in ("error", "warning")
+
+
 def finding_lines(text: str) -> int:
     """Count the lines of one body that carry a live severity marker.
 
@@ -421,14 +525,19 @@ def finding_lines(text: str) -> int:
     unmarked continuation lines is still one. Negated or zero-tally mentions
     (`No CRITICAL or IMPORTANT issues`, `0 SUGGESTION`, `CRITICAL: 0`) are
     removed before the scan, so a review summary counts only the severities it
-    reports as present. A residual over-count (a summary line restating a
-    tally, a continuation line repeating a severity word) is resolved by a
-    classification row for that line, never by editing the reviewer's text.
+    reports as present. On `automation-review-pull-request:v1` summaries,
+    `[error]` and `[warning]` bullets count as findings while `[info]` bullets
+    stay non-blocking advisories. A residual over-count (a summary line
+    restating a tally, a continuation line repeating a severity word) is
+    resolved by a classification row for that line, never by editing the
+    reviewer's text.
     """
+    is_auto_review = AUTOMATION_REVIEW_HEADER_RE.search(text) is not None
     return sum(
         1
         for line in text.splitlines()
         if severity_occurrences(NEGATED_SEVERITY_RE.sub("", line))
+        or (is_auto_review and _is_countable_automation_finding(line))
     )
 
 
