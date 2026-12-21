@@ -47,7 +47,7 @@ job-name shape this relies on is not documented upstream; the shape assumed is t
 of the probe below:
 
 - **Pointer**: probe: the case "rest: the activity comes from the caller job of the job that
-  carries the record" in [`morning-brief.test.sh`](../morning-brief.test.sh), checked against a live
+  carries the record" in [`morning-brief-a.test.sh`](../morning-brief-a.test.sh), checked against a live
   pipeline run's jobs read.
 - **As of**: 2026-10-17
 - **Recheck trigger**: a pipeline lane's model-usage rows show only the lane name, or GitHub

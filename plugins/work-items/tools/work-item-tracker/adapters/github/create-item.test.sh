@@ -168,7 +168,7 @@ EOF
   chmod +x "$STUB/gh"
   run_create() {
     : >"$STUB/calls.log"
-    (cd "$PROJECT" && CLAUDE_PROJECT_DIR="$PROJECT" GH_STUB_DIR="$STUB" PATH="$STUB:$PATH" bash "$S" "$@")
+    (cd "$PROJECT" && CLAUDE_PROJECT_DIR="$PROJECT" GH_STUB_DIR="$STUB" WIT_WRITE_SPACING_S="${WIT_WRITE_SPACING_S:-0}" PATH="$STUB:$PATH" bash "$S" "$@")
   }
 
   OUT="$(GH_STUB_VERSION=2.45.0 run_create --title t --body b --labels a,b --repo o/r)"
@@ -244,7 +244,7 @@ EOF
   git -C "$TMP_ROOT/elsewhere" remote add origin https://github.com/o/other
   OUT="$(
     : >"$STUB/calls.log"
-    cd "$TMP_ROOT/elsewhere" && CLAUDE_PROJECT_DIR="$PROJECT" GH_STUB_DIR="$STUB" PATH="$STUB:$PATH" WIT_OWNER_DECISION_LABEL=awaiting-owner GH_STUB_OPTIONS=needs-owner-decision bash "$S" --title t --body b --labels a,awaiting-owner
+    cd "$TMP_ROOT/elsewhere" && CLAUDE_PROJECT_DIR="$PROJECT" GH_STUB_DIR="$STUB" WIT_WRITE_SPACING_S=0 PATH="$STUB:$PATH" WIT_OWNER_DECISION_LABEL=awaiting-owner GH_STUB_OPTIONS=needs-owner-decision bash "$S" --title t --body b --labels a,awaiting-owner
   )"
   assert_contains "create-item run from another checkout holds its owner-decision item with no remapped label" "$(<"$STUB/calls.log")" \
     "api --method POST repos/o/other/issues -f title=t -f body=b -f labels[]=a -f labels[]=needs-human --jq .number"

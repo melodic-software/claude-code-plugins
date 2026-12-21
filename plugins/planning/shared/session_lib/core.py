@@ -7,6 +7,8 @@ import contextlib
 import copy
 import hmac
 import json
+import math
+import os
 import threading
 import time
 from pathlib import Path
@@ -85,6 +87,7 @@ class SessionCoreMixin:
         self._merged_into_owner = set()
         self._merged_pids = set()
         self._last_write = collections.OrderedDict()
+        self._write_override = self._resolve_write_interval()
         self._joins = collections.OrderedDict()
         self._key_joins = {}
         self._reported = {}
@@ -370,8 +373,32 @@ class SessionCoreMixin:
         p = self.state["people"].get(pid)
         return p is not None and p["status"]["kind"] == "active"
 
+    @staticmethod
+    def _resolve_write_interval():
+        """Read the test-only SHARED_TEST_WRITE_INTERVAL once, at construction.
+
+        A value that is not a finite, non-negative number falls back to
+        facade.WRITE_INTERVAL, so a stray or malformed variable cannot turn
+        writes into errors.
+        """
+        raw = os.environ.get("SHARED_TEST_WRITE_INTERVAL", "")
+        if raw == "":
+            return None
+        try:
+            value = float(raw)
+        except ValueError:
+            return None
+        if not math.isfinite(value) or value < 0:
+            return None
+        return value
+
+    def _write_interval(self):
+        if self._write_override is not None:
+            return self._write_override
+        return facade.WRITE_INTERVAL
+
     def _throttle(self, pid, route, now, interval=None):
-        limit = facade.WRITE_INTERVAL if interval is None else interval
+        limit = self._write_interval() if interval is None else interval
         if now - self._last_write.get((pid, route), float("-inf")) < limit:
             raise DomainError(429, "slow-down", "Wait a moment before sending again.")
 

@@ -2299,6 +2299,31 @@ class TestCardsAndVotes(SessionCase):
         self.assertEqual((ctx.exception.http, ctx.exception.code), (429, "slow-down"))
         self.s.chat(self.ann, {"text": "Other route is fine"})
 
+    def test_shared_test_write_interval_overrides_throttle(self) -> None:
+        ann: str = str(self.ann)
+        load: Any = session.Session.load
+        with mock.patch.dict(os.environ, {"SHARED_TEST_WRITE_INTERVAL": "0"}):
+            fast: Any = load(self.path, clock=self.clock, ids=self.ids)
+        fast.answer(ann, {"qid": "Q1", "text": "One", "view": "focus"})
+        fast.answer(ann, {"qid": "Q1", "text": "Two", "view": "focus"})
+        cards: list[dict[str, Any]] = fast.snapshot(HOST)["cards"]["Q1"]
+        (shown,) = [c for c in cards if c["ref"] == f"p:{ann}"]
+        self.assertEqual(shown["text"], "Two")
+
+    def test_a_malformed_or_negative_write_interval_keeps_the_throttle(self) -> None:
+        ann: str = str(self.ann)
+        load: Any = session.Session.load
+        for raw in ("fast", "-1", "nan", "inf"):
+            with self.subTest(raw=raw):
+                with mock.patch.dict(os.environ, {"SHARED_TEST_WRITE_INTERVAL": raw}):
+                    s: Any = load(self.path, clock=self.clock, ids=self.ids)
+                self.clock.tick()
+                s.chat(ann, {"text": f"first {raw}"})
+                with self.assertRaises(session.DomainError) as ctx:
+                    s.chat(ann, {"text": f"second {raw}"})
+                err: Any = ctx.exception
+                self.assertEqual((err.http, err.code), (429, "slow-down"))
+
     def test_a_removed_persons_vote_no_longer_counts(self):
         self.act("vote", self.ann, {"qid": "Q1", "card": "c:a", "on": True})
         self.act("set_removed", HOST, {"pid": self.ann, "on": True})

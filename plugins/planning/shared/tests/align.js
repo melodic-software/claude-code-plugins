@@ -6,7 +6,7 @@ const path = require("node:path");
 const zlib = require("node:zlib");
 const { loadPlaywright, suite, settled } = require("./browser_harness");
 
-const PARTS = { a: [[390, 844], [768, 1024]], b: [[1024, 768], [1440, 900]], c: [[2560, 1440]] };
+const PARTS = { a: [[390, 844], [768, 1024]], b: [[1024, 768]], c: [[2560, 1440]], d: [[1440, 900]] };
 const SIZES = Object.values(PARTS).flat();
 const THEMES = ["dark", "light"];
 const MAX_DETAIL = 6;
@@ -29,12 +29,8 @@ const q = (id, text, format = { kind: "text" }, extra = {}) => ({ id, text, alte
 
 async function seed(s, A) {
   const base = A.localUrl.replace(/\/$/, ""), owner = new URL(A.ownerUrl).hash.replace(/^#owner=/, "");
-  const last = new Map();
   async function post(route, body, who) {
-    const key = `${who.id}|${route}`, wait = (last.get(key) || 0) + 1100 - Date.now();
-    if (wait > 0) await new Promise(r => setTimeout(r, wait));
     const r = await fetch(base + route, { method: "POST", headers: { "Content-Type": "application/json", ...who.h }, body: JSON.stringify(body) });
-    last.set(key, Date.now());
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(`${route} ${JSON.stringify(body).slice(0, 80)} -> ${r.status} ${JSON.stringify(j)}`);
     return j;
@@ -127,6 +123,7 @@ async function main() {
   let browser;
   try { browser = await pw.chromium.launch(); } catch (e) { console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`); return 0; }
   const t0 = Date.now();
+  process.env.SHARED_TEST_WRITE_INTERVAL = "0";
   const s = suite("align"), shots = fs.mkdtempSync(path.join(os.tmpdir(), "align-shots-"));
   const sizes = list(process.env.ALIGN_SIZES).map(x => x.split("x").map(Number));
   const CFG = { sizes: sizes.length ? sizes : part ? PARTS[part] : SIZES, views: list(process.env.ALIGN_VIEWS) };
