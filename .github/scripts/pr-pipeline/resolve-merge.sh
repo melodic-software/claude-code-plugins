@@ -51,6 +51,70 @@ emit() {
   printf '%s=%s\n' "$1" "$2" >>"${GITHUB_OUTPUT:-/dev/null}"
 }
 
+load_hold_labels_json() {
+  local labels_file="${MERGE_HOLD_LABELS_FILE:-}"
+  local builtin_json='["do-not-merge","pr-verify-failed","security: outside-actor","needs-human","needs-session","needs-owner-decision","needs-issue-linkage","wip"]'
+  if [[ -z "$labels_file" ]]; then
+    local cfg_path="${AUTOMATION_CONFIG_FILE:-.base/automation.json}"
+    local cfg_dir="${cfg_path%/*}"
+    if [[ "$cfg_dir" != "$cfg_path" && -r "$cfg_dir/lib/merge-hold-labels.json" ]]; then
+      labels_file="$cfg_dir/lib/merge-hold-labels.json"
+    elif [[ -r ".base/lib/merge-hold-labels.json" ]]; then
+      labels_file=".base/lib/merge-hold-labels.json"
+    fi
+  fi
+  if [[ -n "$labels_file" && -r "$labels_file" ]]; then
+    jq -cn --argjson builtin "$builtin_json" --slurpfile extra "$labels_file" '
+      ($builtin + (if ($extra[0] | type) == "array" then [$extra[0][] | select(type == "string")] else [] end))
+      | map(ascii_downcase) | unique
+    ' 2>/dev/null || printf '%s\n' "$builtin_json"
+  else
+    printf '%s\n' "$builtin_json"
+  fi
+}
+
+verdict_has_explicit_failure() {
+  local repo="$1" run_id="$2" run_attempt="$3" pr_number="$4" telemetry_jsonl="" explicit="false"
+  [[ "$run_id" =~ ^[1-9][0-9]*$ && "$run_attempt" =~ ^[1-9][0-9]*$ ]] || return 1
+  # shellcheck disable=SC2311 # empty telemetry means no explicit failure verdict
+  telemetry_jsonl="$(verdict_telemetry "$repo" "$run_id" "$run_attempt" "$pr_number")"
+  [[ -n "$telemetry_jsonl" ]] || return 1
+  # shellcheck disable=SC2016
+  explicit="$(jq -rs \
+    --arg run_id "$run_id" \
+    --arg attempt "$run_attempt" \
+    --arg pr "$pr_number" \
+    --arg repo "$repo" '
+    (any(.[];
+      .schemaVersion == 1
+      and .stage == "review"
+      and (.repository // "") == $repo
+      and (.workItemRef == null or ((.workItemRef.id // "") | tostring) == $pr)
+      and ((.runRef.id // "") | tostring) == $run_id
+      and ((.runRef.attempt // "") | tostring) == $attempt
+      and .dispatchMetadata.capability == "pull-request-review"
+      and .dispatchMetadata.entityKind == "pr"
+      and ((.dispatchMetadata.entityId // "") | tostring) == $pr
+      and ((.dispatchMetadata.runId // "") | tostring) == $run_id
+      and ((.dispatchMetadata.runAttempt // "") | tostring) == $attempt
+      and (.eventType == "stage.failed" or .status == "failed" or .dispatchMetadata.outcome == "failure" or .dispatchMetadata.outcome == "hold"))
+    or any(.[];
+      (.resourceSpans[0].scopeSpans[0].spans[0].attributes // []) as $attrs
+      | (($attrs[] | select(.key == "automation.stage") | .value.stringValue) == "review")
+      and (($attrs[] | select(.key == "automation.capability") | .value.stringValue) == "pull-request-review")
+      and (($attrs[] | select(.key == "cicd.pipeline.run.id") | .value.stringValue) == $run_id)
+      and ([$attrs[] | select(.key == "automation.entity.kind") | .value.stringValue] as $ekinds
+        | ($ekinds | length) == 0 or (($ekinds | length) == 1 and $ekinds[0] == "pr"))
+      and ([$attrs[] | select(.key == "automation.entity.id") | .value.stringValue] as $eids
+        | ($eids | length) == 0 or (($eids | length) == 1 and $eids[0] == $pr))
+      and ([$attrs[] | select(.key == "automation.repository") | .value.stringValue] as $erepos
+        | ($erepos | length) == 0 or (($erepos | length) == 1 and $erepos[0] == $repo))
+      and ((($attrs[] | select(.key == "automation.status") | .value.stringValue) | . == "fail" or . == "hold")
+        or ((.resourceSpans[0].scopeSpans[0].spans[0].status.code // 0) == 2))))
+    | tostring' <<<"$telemetry_jsonl" 2>/dev/null || printf 'false\n')"
+  [[ "$explicit" == "true" ]]
+}
+
 skip() {
   local reason="$1"
   emit proceed false
@@ -205,7 +269,9 @@ else
   skip "unsupported event $event"
 fi
 
+hold_labels_json="$(load_hold_labels_json)"
 pr_json="$(gh api "repos/$repo/pulls/$pr_number")"
+# shellcheck disable=SC2016
 readarray -t pr_fields < <(jq -r '
   .state // "",
   .head.sha // "",
@@ -213,8 +279,10 @@ readarray -t pr_fields < <(jq -r '
   (.draft // false | tostring),
   (((.head.repo.full_name // "") != $repo or (.base.repo.full_name // "") != $repo) | tostring),
   (.user.login // ""),
-  (.user.id // 0 | tostring)
-' --arg repo "$repo" <<<"$pr_json")
+  (.user.id // 0 | tostring),
+  (.auto_merge != null | tostring),
+  (any(.labels // [] | .[]; ((.name // "") | ascii_downcase) as $n | any($holds[]; . == $n)) | tostring)
+' --arg repo "$repo" --argjson holds "$hold_labels_json" <<<"$pr_json")
 pr_state="${pr_fields[0]:-}"
 head_sha="${pr_fields[1]:-}"
 base_ref="${pr_fields[2]:-}"
@@ -222,6 +290,8 @@ is_draft="${pr_fields[3]:-true}"
 is_fork="${pr_fields[4]:-true}"
 pr_author="${pr_fields[5]:-}"
 pr_author_id="${pr_fields[6]:-0}"
+auto_merge_armed="${pr_fields[7]:-false}"
+has_hold_label="${pr_fields[8]:-false}"
 
 [[ "$pr_state" == "open" ]] || skip "PR #$pr_number is $pr_state"
 [[ "$is_fork" == "false" ]] || skip "PR #$pr_number is from a fork"
@@ -401,6 +471,17 @@ if [[ "$event" == "pull_request_target" ]]; then
   else
     skip "pull_request_target merge trigger applies only to verified dependabot[bot] PRs"
   fi
+  if [[ "$has_hold_label" == "true" ]]; then
+    emit proceed true
+    emit pr-number "$pr_number"
+    emit head-sha "$head_sha"
+    emit base-ref "$base_ref"
+    emit pipeline-outcome hold
+    emit verify-hold true
+    emit is-fork "$is_fork"
+    emit is-draft "$is_draft"
+    exit 0
+  fi
   emit proceed true
   emit pr-number "$pr_number"
   emit head-sha "$head_sha"
@@ -468,6 +549,17 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
     missing_reviews="$(list_missing_reviews "$repo" "$fp_run_id")"
     [[ -z "$missing_reviews" ]] || skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); reviews not confirmed in run $fp_run_id: $missing_reviews"
   fi
+  if [[ "$has_hold_label" == "true" ]]; then
+    emit proceed true
+    emit pr-number "$pr_number"
+    emit head-sha "$head_sha"
+    emit base-ref "$base_ref"
+    emit pipeline-outcome hold
+    emit verify-hold true
+    emit is-fork "$is_fork"
+    emit is-draft "$is_draft"
+    exit 0
+  fi
   emit proceed true
   emit pr-number "$pr_number"
   emit head-sha "$head_sha"
@@ -498,24 +590,34 @@ else
   dispatch_resolved_outcome="$fp_outcome"
 fi
 
+explicit_review_block="false"
 if [[ "$event" == "workflow_dispatch" && -z "$wr_run_id" && "$pr_author" == "dependabot[bot]" && "$pr_author_id" == "$DEPENDABOT_BOT_ID" ]]; then
   tier_json="$(classify_dependabot_pr "$repo" "$pr_number" "$head_sha" "$pr_json")"
   tier="$(jq -r '.tier // "review"' <<<"$tier_json")"
-  if [[ "$tier" == "auto" ]]; then
+  if [[ "$has_hold_label" == "true" ]]; then
+    pipeline_outcome="hold"
+  elif [[ "$tier" == "auto" ]]; then
     ci_conclusion="$(gh api "repos/$repo/commits/$head_sha/check-runs?check_name=CI%20Status&filter=latest&per_page=20" |
       jq -r '[.check_runs // [] | .[] | select(.app.slug == "github-actions" and .status == "completed")] | sort_by(.id) | last | .conclusion // "missing"')"
     if [[ "$ci_conclusion" == "success" ]]; then
       pipeline_outcome="pass"
+    elif [[ "$ci_conclusion" == "missing" ]]; then
+      skip "Dependabot auto-tier PR #$pr_number awaiting CI Status completion on $head_sha"
     else
       pipeline_outcome="hold"
+      explicit_review_block="true"
     fi
   else
-    pipeline_outcome="fail"
+    skip "Dependabot review-tier PR #$pr_number awaiting Review Pull Request verdict on $head_sha"
   fi
 else
   if [[ -n "$dispatch_resolved_outcome" ]]; then
     if [[ "$dispatch_resolved_outcome" == "missing" ]]; then
-      pipeline_outcome="fail"
+      if [[ "$has_hold_label" == "true" ]]; then
+        pipeline_outcome="hold"
+      else
+        skip "PR #$pr_number has no completed Review Pull Request verdict yet for $head_sha and no active hold label"
+      fi
     else
       pipeline_outcome="$dispatch_resolved_outcome"
     fi
@@ -538,17 +640,33 @@ else
       if [[ -n "$missing_reviews" ]]; then
         echo "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); reviews not confirmed in run $wr_run_id: $missing_reviews"
         pipeline_outcome="hold"
+        explicit_review_block="true"
       fi
     fi
   fi
 fi
 
-verify_hold="true"
-if [[ "$pipeline_outcome" == "pass" ]]; then
-  verify_hold="false"
+verify_hold="false"
+if [[ "$has_hold_label" == "true" ]]; then
+  verify_hold="true"
+  if [[ "$pipeline_outcome" != "fail" ]]; then
+    pipeline_outcome="hold"
+  fi
+elif [[ "$pipeline_outcome" == "fail" ]]; then
+  verify_hold="true"
+elif [[ "$pipeline_outcome" == "hold" ]]; then
+  if [[ "$auto_merge_armed" == "true" && "$explicit_review_block" != "true" ]]; then
+    # shellcheck disable=SC2310 # non-zero return means no explicit failure verdict
+    verdict_has_explicit_failure "$repo" "$wr_run_id" "$wr_run_attempt" "$pr_number" ||
+      skip "PR #$pr_number has Auto-Merge armed with no active hold label and no explicit failed verdict in review run ${wr_run_id:-none}"
+  fi
+  verify_hold="true"
+elif [[ "$pipeline_outcome" == "pass" ]]; then
   if [[ "$event" == "workflow_dispatch" || ("$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/on-pull-request-review.yml") ]]; then
     reconcile_ci_status_rerun "$repo" "$head_sha" "$pr_number"
   fi
+else
+  skip "PR #$pr_number resolved unrecognized pipeline outcome '${pipeline_outcome:-}'"
 fi
 
 emit proceed true
