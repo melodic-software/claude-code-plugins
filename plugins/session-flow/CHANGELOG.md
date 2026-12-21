@@ -1,5 +1,20 @@
 # Changelog: session-flow plugin
 
+## [11.10.3] - 2026-12-21
+
+### Added
+
+- Record resolved `model`, `effort`, and `capped` timeout status (`true` on `TimeoutExpired`, `false` otherwise) in `observer.py` `analysis_runs` entries and usage log records for post-session running-retro analysis telemetry (#21381).
+
+### Changed
+
+- Synced shared `lib/` `session_record.py` with canonical Ruff cleanups.
+
+- Synced canonical shared `lib/` modules cleaned to zero canonical Ruff findings (`Refs: #22648`).
+
+- Sync `lib/transcript_run.py` Ruff parity cleanup into
+  `plugins/session-flow/scripts/transcript_run.py`.
+
 ## [11.10.2] - 2026-12-21
 
 ### Changed

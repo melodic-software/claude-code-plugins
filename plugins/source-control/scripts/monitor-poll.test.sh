@@ -722,7 +722,7 @@ assert_eq "cache, comments, run 2: a comment landing on its first poll is printe
   "$(grep -c '^COMMENT bot #2$' <<<"$outr2")"
 assert_not_contains "cache, comments, run 2: run 1's comment, replayed from the cache, is not printed again" "$outr2" "COMMENT bot #1"
 
-SKILL_DOC="$SCRIPT_DIR/../skills/pull-request/reference/monitor.md"
+SKILL_DOC="$SCRIPT_DIR/../skills/pull-request/reference/monitor-auto-watch.md"
 PROVIDER_DOC="$SCRIPT_DIR/../reference/providers/github/pull-request/monitor.md"
 skill_cmd=$(sed -n 's/^[[:space:]]*command: //p' "$SKILL_DOC")
 provider_cmd=$(awk '/^## Poll checks over REST$/ { s = 1; next } s && /^## / { exit } s && /^```bash$/ { f = 1; next } f && /^```$/ { exit } f { print }' "$PROVIDER_DOC")

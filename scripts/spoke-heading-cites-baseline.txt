@@ -30,9 +30,7 @@ plugins/prototype/skills/build-generator/reference/visual-research.md 1
 plugins/prototype/skills/explore-directions/reference/data-controls.md 1
 plugins/review/skills/fanout/context/run-everything-mode.md 1
 plugins/session-flow/skills/audit-sessions/actions/trends.md 3
-plugins/source-control/skills/pull-request/reference/create.md 1
 plugins/source-control/skills/pull-request/reference/merge.md 1
-plugins/source-control/skills/pull-request/reference/monitor.md 1
 plugins/source-control/skills/pull-request/reference/review-venue.md 1
 plugins/visualization/skills/visualize/context/diagram-target.md 1
 plugins/work-items/skills/setup/reference/autonomous-apply.md 1

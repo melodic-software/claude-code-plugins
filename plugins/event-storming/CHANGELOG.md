@@ -3,6 +3,12 @@
 All notable changes to the `event-storming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.11.21] - 2026-12-21
+
+### Changed
+
+- Split `skills/simulation/reference/agentic-simulation.md` into three focused reference files under the single-Read-page cap (`agentic-simulation.md`, `board-orchestration.md`, and `simulation-formats-and-modes.md`) and updated cross-references across the simulation skill and Miro backend docs.
+
 ## [0.11.20] - 2026-12-21
 
 ### Changed

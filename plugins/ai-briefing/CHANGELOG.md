@@ -3,6 +3,14 @@
 All notable changes to the `ai-briefing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.29] - 2026-12-21
+
+### Changed
+
+- Replace `node-pptx-parser` with `jszip` (`ppt/slides/slide*.xml` count) and
+  `linkinator` with Node 24 native `fetch()` + `AbortSignal.timeout(8000)` in
+  `skills/generate/output/build/validate.js`.
+
 ## [2.0.28] - 2026-12-21
 
 ### Changed

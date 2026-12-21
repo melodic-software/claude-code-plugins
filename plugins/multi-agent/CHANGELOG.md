@@ -3,6 +3,12 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.3] - 2026-12-21
+
+### Added
+
+- Log explicit cap-binding lines when silent caps (`FETCH_CAP`, `SLICE_CAP`, `REQUEST_CAP`, `CLAIM_CAP` in `drift-audit.js` and `SLICE_CAP` in `registry-audit.js`) truncate items or characters, reporting the cap value and kept vs. cut counts without changing any cap limits.
+
 ## [7.2.2] - 2026-12-21
 
 ### Changed

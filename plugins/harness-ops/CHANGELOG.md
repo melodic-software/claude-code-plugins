@@ -3,6 +3,16 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.6.0] - 2026-12-21
+
+### Added
+
+- `harness-ops`: add optional `--effort` (`low|medium|high|xhigh|max`) and `--model` passthrough to `restart-consumer.sh` headless `claude -p` schedules and tick scripts, and log resolved `model`, `effort`, and `cli_version` in tick summaries, ledger rows, and telemetry comments (`#21381`).
+
+### Changed
+
+- Synced canonical shared `lib/` modules cleaned to zero canonical Ruff findings (`Refs: #22648`).
+
 ## [13.5.2] - 2026-12-21
 
 ### Changed

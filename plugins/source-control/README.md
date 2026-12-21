@@ -293,7 +293,7 @@ runs the pull-request skill's `monitor-poll.sh` without `--once`. A background B
 notifies the session only when it exits, and a PR watch runs until the PR merges or closes, so
 the lines it prints sit unread. The block message points at the Monitor tool, with the arming
 call's `timeout_ms: 1800000` and the re-arm on the deadline notice, per §3.0.1 of the skill's
-`reference/monitor.md`. A foreground call, a call with `--once`, and a `--snapshot` or
+`reference/monitor-auto-watch.md`. A foreground call, a call with `--once`, and a `--snapshot` or
 `--verdict` run, which exit on their own, pass. The `if` filter `Bash(*monitor-poll.sh*)` spawns
 the hook only for a command whose text names the script. Set `monitor_poll_background_gate_enabled`
 to `false` to turn it off.
