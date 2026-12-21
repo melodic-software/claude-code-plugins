@@ -3,6 +3,15 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.9.4] - 2026-12-21
+
+### Changed
+
+- Trimmed `/planning:plan` `SKILL.md` under the 5,000-token router cap by moving Step 4.7 outcome-gate criteria, Step 5 approval presentation and branch-name check, plan-mode integration and native boundaries, and final handoff persistence rules into focused on-demand files under `skills/plan/context/`.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
 ## [8.9.3] - 2026-12-21
 
 ### Changed

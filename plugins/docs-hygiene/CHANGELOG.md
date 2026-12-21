@@ -1,5 +1,12 @@
 # Changelog: docs-hygiene plugin
 
+## [5.2.3] - 2026-12-21
+
+### Changed
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
 ## [5.2.2] - 2026-12-21
 
 ### Changed

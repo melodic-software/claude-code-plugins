@@ -1,5 +1,12 @@
 # Changelog: discovery plugin
 
+## [4.4.3] - 2026-12-21
+
+### Changed
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
 ## [4.4.2] - 2026-12-21
 
 ### Changed

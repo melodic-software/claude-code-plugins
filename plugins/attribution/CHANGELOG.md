@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.12] - 2026-12-21
+
+### Changed
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
 ## [0.25.11] - 2026-12-21
 
 ### Changed
