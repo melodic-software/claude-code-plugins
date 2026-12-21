@@ -3,6 +3,12 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.9.1] - 2026-12-21
+
+### Changed
+
+- Default `evals/adherence-experiment.sh` effort to `medium` when neither `--effort` nor `CLAUDE_CODE_EFFORT_LEVEL` is set, preserving explicit `--effort` and `CLAUDE_CODE_EFFORT_LEVEL` override semantics (6/6 matching `high` at 10–40% faster wall time on Claude Code `2.1.353`; Refs: #21381).
+
 ## [3.9.0] - 2026-12-21
 
 ### Changed

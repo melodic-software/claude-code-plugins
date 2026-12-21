@@ -3,6 +3,13 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.4.6] - 2026-12-21
+
+### Changed
+
+- Sync `plugins/source-control/lib/merge-holds.mjs` hold-floor list with
+  `.github/scripts/lib/step-runtime.mjs` (Refs `#22835`).
+
 ## [21.4.5] - 2026-12-21
 
 ### Changed
