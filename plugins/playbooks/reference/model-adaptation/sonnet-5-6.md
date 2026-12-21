@@ -189,7 +189,9 @@ request fails or stops without matching a schema, read the pointers. `[CC: API-s
   calibration chapter's identifier rule and check/skip decision govern unchanged; system-prompt
   placement rules (`CLAUDE.md`, rules, and skill bodies are conversation content; only subagent
   bodies and system-prompt launch flags are system prompt); dense-image cropping via ImageMagick
-  with explicit input format; the `fast` capability tier stays unrelated to Claude Code's fast
+  with explicit input format (see
+  [reading-dense-images.md](../../skills/fable-5/context/reading-dense-images.md)); the `fast`
+  capability tier stays unrelated to Claude Code's fast
   mode; the trust-and-authority chapter governs authority of mid-turn messages and hooks.
 - **Changed or replaced:** thinking-off configurations are treated as defects; effort is chosen
   from the pointers rather than carried over; API history stays append-only; fallback

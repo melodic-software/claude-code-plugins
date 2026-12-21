@@ -1538,10 +1538,10 @@ since each prescribes a request the model refuses.
   `alwaysThinkingEnabled` and `MAX_THINKING_TOKENS=0` as having no effect rather than as errors.
   **For the Mythos models the harness pages state nothing**, so this row makes no claim about their
   harness surfaces in either direction; the API reject is the whole of what is stated for them.
-  Pointer: for the per-model accepted values, see [thinking: configuring
-  thinking](https://platform.claude.com/docs/en/build-with-claude/thinking#configuring-thinking),
-  the [troubleshooting
-  table](https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting#supported-models),
+  Pointer: for the per-model accepted values, see [thinking configuration: thinking types by
+  model](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration#thinking-types-by-model),
+  [turn off thinking: check which value a model
+  accepts](https://platform.claude.com/docs/en/build-with-claude/thinking/turn-off#check-which-value-a-model-accepts),
   [Opus 5.6 migration guide, thinking can't be
   disabled](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide#thinking-cant-be-disabled),
   [Opus 5.6 migration guide, `between_tools` returns an
@@ -1569,8 +1569,8 @@ since each prescribes a request the model refuses.
   `between_tools` refuses, see the [Sonnet 5.5
   guide, running without up-front
   thinking](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#running-without-up-front-thinking),
-  [thinking: configuring
-  thinking](https://platform.claude.com/docs/en/build-with-claude/thinking#configuring-thinking), and
+  [thinking configuration: thinking types by
+  model](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration#thinking-types-by-model), and
   [What's new in Claude Sonnet 5.6, thinking can't be
   disabled](https://platform.claude.com/docs/en/models/sonnet-5-6/whats-new-sonnet-5-6#thinking-cant-be-disabled).
   As of: 2026-12-21. Recheck trigger: either page changes which effort levels `between_tools`
@@ -2091,11 +2091,7 @@ not a `Model scope` annotation**, for the reason I17 states.
   and [What's new in Claude Sonnet 5.6, behavior
   differences](https://platform.claude.com/docs/en/models/sonnet-5-6/whats-new-sonnet-5-6#behavior-changes).
   As of: 2026-12-21 (re-verified on Claude 5.6: Opus 5.6 and Sonnet 5.6 both default to `medium`,
-  ignore user-settings top-level `effortLevel`, and do not carry over 5.5 effort calibrations; note
-  also that forced tool use remains unsupported on both models per
-  [Opus 5.6 migration guide, forced tool use](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide#forced-tool-use)
-  and
-  [Sonnet 5.6 migration guide, forced tool use](https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide#forced-tool-use)).
+  ignore user-settings top-level `effortLevel`, and do not carry over 5.5 effort calibrations).
   Recheck trigger: those sections change which sources set a model's level, per-model defaults, or
   the user-settings exemption for Opus 5.5 and newer models.
 - **Remediate:** attach the re-derivation to the pin, naming the model the level was measured
@@ -2156,12 +2152,12 @@ not a `Model scope` annotation**, for the reason I17 states.
   to omitting the parameter. Subagents, "Choose a model" and "Choose an effort level", supply the
   order that decides which model a subagent runs on and the `effort` field that overrides the
   session's level (read 2026-10-17 as raw markdown).
-- **As of 2026-09-28** (our probe: both pages read as raw markdown, model configuration 109,848
-  bytes; effort 39,458 bytes). **Recheck trigger:** the subagent model order gaining a source or
-  `effort` ceasing to override the session's level, the calibration property being restated as
-  cross-model-stable, a first-run effort hold returning to the model-config page, the resolution
-  order or the `effortLevel` user-settings exemption for Opus 5.5 changing, or `high` ceasing to be
-  the general default.
+- **As of 2026-12-21** (our probe: both pages re-read as raw markdown on the Claude 5.6 release,
+  model configuration 145,331 bytes; effort 43,467 bytes). **Recheck trigger:** the subagent model
+  order gaining a source or `effort` ceasing to override the session's level, the calibration
+  property being restated as cross-model-stable, a first-run effort hold returning to the
+  model-config page, the resolution order or the `effortLevel` user-settings exemption for
+  Opus 5.5 and newer models changing, or `high` ceasing to be the general default.
 
 ### I22: Model-routing doctrine with no baseline named
 
@@ -2421,8 +2417,8 @@ states.
   Fire on those models whether or not the surface also sets thinking, and even where the
   instruction would type-check against an SDK. A model outside the set is outside this row,
   whatever it does with thinking on.
-  Pointer: for the set, see [thinking: sampling
-  parameters](https://platform.claude.com/docs/en/build-with-claude/thinking#sampling-parameters),
+  Pointer: for the set, see [thinking configuration: sampling
+  parameters](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration#sampling-parameters),
   [Opus 5.6 migration guide, sampling parameters return an
   error](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide#opus-46-breaking-changes)
   (the rendered page gives this heading the id `opus-46-breaking-changes`),
