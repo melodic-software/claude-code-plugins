@@ -1,10 +1,10 @@
 // test-scope: .github/automation-lanes.json scripts/ci-deps/package.json .github/workflows/*.yml
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { main } from "./check-kill-switch.mjs";
 import { readOutputs } from "./fixtures/read-outputs.mjs";
@@ -164,18 +164,39 @@ function assertSparseCheckoutForLane({ file, id, steps, at, expanded }) {
   }
 }
 
-test("every sparse-checkout job that calls actions/check-kill-switch checks out its request-core helpers", () => {
+test("every job that calls actions/check-kill-switch checks out its request-core helpers", () => {
+  let jobsSeen = 0;
   for (const file of readdirSync(WORKFLOWS).filter((name) => name.endsWith(".yml"))) {
     for (const [id, job] of Object.entries(workflow(file).jobs ?? {})) {
       const steps = job.steps ?? [];
       const at = steps.findIndex((step) => /actions\/check-kill-switch$/.test(step.uses ?? ""));
       if (at === -1) continue;
+      jobsSeen += 1;
       const entries = sparseCheckoutEntries(steps, at);
       if (entries === null) continue;
       for (const needed of KILL_SWITCH_PATHS) {
         assert.ok(entries.some((entry) => needed.startsWith(entry)), `${file} ${id}: its sparse checkout lists ${needed}`);
       }
     }
+  }
+  assert.ok(jobsSeen > 0, "expected at least one workflow job invoking actions/check-kill-switch");
+});
+
+test("checkBudget rejects loudly when github-request-core.mjs is missing instead of failing open", async () => {
+  const dir = tempDir("kill-switch-missing-core-");
+  try {
+    const actionDir = path.join(dir, ".github/actions/check-kill-switch");
+    mkdirSync(actionDir, { recursive: true });
+    for (const file of ["check-kill-switch.mjs", "budget-policy.mjs", "projection.mjs", "stop-record.mjs"]) {
+      copyFileSync(fileURLToPath(new URL(`./${file}`, import.meta.url)), path.join(actionDir, file));
+    }
+    const isolated = await import(pathToFileURL(path.join(actionDir, "check-kill-switch.mjs")).href);
+    await assert.rejects(
+      () => isolated.checkBudget({ token: "t", share: 0.1 }),
+      (err) => err?.code === "ERR_MODULE_NOT_FOUND" && /github-request-core\.mjs/.test(String(err.message)),
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

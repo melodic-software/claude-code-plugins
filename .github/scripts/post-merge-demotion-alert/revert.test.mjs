@@ -11,6 +11,7 @@ import {
   computeRevertTree,
   escalateRevertFailure,
   findExistingRevertPr,
+  formatCliError,
   openRevertPr,
   pushRevertBranch,
 } from "./revert.mjs";
@@ -455,4 +456,25 @@ test("escalateRevertFailure posts a structured escalation comment on the log iss
   assert.equal(writes[0].path, `/repos/${REPO}/issues/77/comments`);
   assert.match(writes[0].body.body, new RegExp(`<!-- red-main-revert-failed culprit=${SHA_A} stage=publish -->`));
   assert.match(writes[0].body.body, /HTTP 403 forbidden/);
+});
+
+test("formatCliError appends detail once when absent from message and avoids duplicating it", () => {
+  const withDupDetail = Object.assign(
+    new Error("POST /repos/o/r/pulls failed [status=422 validation failed]"),
+    { detail: "status=422 validation failed" },
+  );
+  assert.equal(
+    formatCliError(withDupDetail),
+    "::error::POST /repos/o/r/pulls failed [status=422 validation failed]",
+  );
+
+  const withSeparateDetail = Object.assign(new Error("POST /repos/o/r/pulls failed"), {
+    detail: "status=502 bad gateway",
+  });
+  assert.equal(
+    formatCliError(withSeparateDetail),
+    "::error::POST /repos/o/r/pulls failed [status=502 bad gateway]",
+  );
+
+  assert.equal(formatCliError(new Error("line 1\nline 2")), "::error::line 1 line 2");
 });
