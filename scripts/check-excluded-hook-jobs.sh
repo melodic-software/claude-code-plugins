@@ -23,8 +23,11 @@ EOF
 
 [[ $# -eq 2 && "$1" != -* && "$2" != -* ]] || usage
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || usage
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 # shellcheck source=lib/gate-entry.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib/gate-entry.sh" || exit 2
+. "$SCRIPT_DIR/lib/gate-entry.sh" || exit 2
+# shellcheck source=lib/standards-cache.sh
+. "$SCRIPT_DIR/lib/standards-cache.sh" || exit 2
 gate_entry::require_base "$1" "EXCLUDED HOOK JOBS: $1 is not a commit in this clone."
 head=$1
 mb="$(git -C "$ROOT" merge-base "$head" "$2" 2>/dev/null)" || usage
@@ -49,6 +52,7 @@ for x in "${excluded[@]}"; do want[$x]=1; done
 
 jobs=()
 for cfg in "$ROOT"/plugins/*/git-hooks/lefthook-remote.yml; do
+  [[ -f "$cfg" ]] || continue
   while IFS=$'\037' read -r name group script; do
     [[ -n "${want[$name]:-}" || (-n "$group" && -n "${want[$group]:-}") ]] || continue
     # shellcheck disable=SC2016 # matches the shim's literal text
@@ -57,7 +61,7 @@ for cfg in "$ROOT"/plugins/*/git-hooks/lefthook-remote.yml; do
       echo "EXCLUDED HOOK JOBS: no .lefthook/pre-commit/$script shim names a plugin script for $name." >&2
       exit 2
     }
-    jobs+=("$name"$'\t'"$target")
+    jobs+=("plugin"$'\037'"$name"$'\037'"$target"$'\037'"sh"$'\037'""$'\037'""$'\037'"")
   done < <(awk '
     /^[^ #]/ { ev = $0; sub(/:.*/, "", ev); next }
     ev != "pre-commit" { next }
@@ -66,19 +70,121 @@ for cfg in "$ROOT"/plugins/*/git-hooks/lefthook-remote.yml; do
     /^[ \t]+script:/ { s = $0; sub(/^[^:]*:[ \t]*/, "", s); print name "\037" group "\037" s }' "$cfg")
 done
 
-wt="$(mktemp -d)" || exit 2
-trap 'git -C "$ROOT" worktree remove --force "$wt" >/dev/null 2>&1; rm -rf "${wt:?}"' EXIT
+std_dir=""
+mapfile -t remote_cfgs < <(standards_cache::remote_configs "$ROOT/lefthook.yml")
+if ((${#remote_cfgs[@]} > 0)); then
+  std_dir="$(standards_cache::dir "$ROOT" 2>/dev/null || true)"
+  if [[ -n "$std_dir" ]]; then
+    for rcfg in "${remote_cfgs[@]}"; do
+      [[ -f "$std_dir/$rcfg" ]] || continue
+      while IFS=$'\037' read -r name group script runner args globs excludes; do
+        [[ -n "${want[$name]:-}" || (-n "$group" && -n "${want[$group]:-}") ]] || continue
+        [[ -f "$std_dir/.lefthook/pre-commit/$script" ]] || {
+          echo "EXCLUDED HOOK JOBS: standards remote script .lefthook/pre-commit/$script not found for $name." >&2
+          exit 2
+        }
+        jobs+=("remote"$'\037'"$name"$'\037'"$script"$'\037'"${runner:-sh}"$'\037'"$args"$'\037'"$globs"$'\037'"$excludes")
+      done < <(awk '
+        function val(line) {
+          sub(/^[^:]*:[ \t]*/, "", line)
+          sub(/[ \t]+#.*/, "", line)
+          gsub(/^["\047]|["\047][ \t]*$/, "", line)
+          return line
+        }
+        function flush() {
+          if (script != "") printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\n", name, group, script, runner, args, globs, excludes
+          name = ""; script = ""; runner = ""; args = ""; globs = ""; excludes = ""
+        }
+        BEGIN { gind = -1; in_list = "" }
+        /^[^ #]/ { flush(); ev = $0; sub(/:.*/, "", ev); gind = -1; group = ""; in_list = ""; next }
+        ev != "pre-commit" { next }
+        /^[ \t]*(#|$)/ { next }
+        in_list != "" {
+          match($0, /^[ \t]*/)
+          if (RLENGTH >= list_ind && $0 ~ /^[ \t]*-[ \t]+/) {
+            item = $0
+            sub(/^[ \t]*-[ \t]+/, "", item)
+            sub(/[ \t]+#.*/, "", item)
+            gsub(/^["\047]|["\047][ \t]*$/, "", item)
+            if (in_list == "glob" && item != "") globs = (globs == "" ? item : globs "\036" item)
+            else if (in_list == "exclude" && item != "") excludes = (excludes == "" ? item : excludes "\036" item)
+            next
+          }
+          in_list = ""
+        }
+        /^[ \t]*-[ \t]/ {
+          flush()
+          match($0, /^[ \t]*/)
+          item_ind = RLENGTH
+          if (gind >= 0 && item_ind <= gind) { gind = -1; group = "" }
+          sub(/-/, " ")
+        }
+        /^[ \t]+group:/ { group = name; gind = item_ind; name = ""; next }
+        /^[ \t]+(tags|glob|exclude|skip):/ {
+          match($0, /^[ \t]*/)
+          list_ind = RLENGTH
+          k = $0; sub(/^[ \t]+/, "", k); sub(/:.*/, "", k)
+          v = val($0)
+          if (v == "") { in_list = k }
+          else if (k == "glob") { globs = (globs == "" ? v : globs "\036" v) }
+          else if (k == "exclude") { excludes = (excludes == "" ? v : excludes "\036" v) }
+          next
+        }
+        /^[ \t]+name:/ { name = val($0); next }
+        /^[ \t]+script:/ { script = val($0); next }
+        /^[ \t]+runner:/ { runner = val($0); next }
+        /^[ \t]+args:/ { args = val($0); next }
+        END { flush() }
+      ' "$std_dir/$rcfg")
+    done
+  fi
+fi
+
+wt_root="$(mktemp -d)" || exit 2
+wt="$wt_root/work"
+trap 'git -C "$ROOT" worktree remove --force "$wt" >/dev/null 2>&1; rm -rf "${wt_root:?}"' EXIT
 git -C "$ROOT" worktree add -q --detach "$wt" "$head" || exit 2
 git -C "$wt" reset -q --soft "$mb" || exit 2
 before="$(git -C "$wt" write-tree)" || exit 2
 
+std_link=""
+if [[ -n "$std_dir" ]]; then
+  mkdir -p "$wt_root/info/lefthook-remotes" || exit 2
+  std_link="$wt_root/info/lefthook-remotes/standards"
+  ln -s "$std_dir" "$std_link" || exit 2
+fi
+
+mapfile -t staged_files < <(git -C "$wt" diff --cached --name-only --diff-filter=ACMR 2>/dev/null)
+
 failed=0
 for line in "${jobs[@]}"; do
-  IFS=$'\t' read -r name target <<<"$line"
+  IFS=$'\037' read -r kind name target runner args globs excludes <<<"$line"
   echo "== $name"
-  if ! (cd "$wt" && AI_AGENT=1 sh "$wt/$target"); then
-    echo "FAIL: $name exited non-zero on the change." >&2
-    failed=1
+  if [[ "$kind" == remote ]]; then
+    if [[ "$args" == *"{staged_files}"* ]]; then
+      matched=()
+      if ((${#staged_files[@]} > 0)); then
+        mapfile -t matched < <(printf '%s\n' "${staged_files[@]}" | standards_cache::filter_paths "$globs" "$excludes")
+      fi
+      if ((${#matched[@]} == 0)); then
+        echo "  (no matching staged files)"
+        continue
+      fi
+      if ! (cd "$wt" && AI_AGENT=1 "$runner" "$std_link/.lefthook/pre-commit/$target" "${matched[@]}"); then
+        echo "FAIL: $name exited non-zero on the change." >&2
+        failed=1
+      fi
+    else
+      if ! (cd "$wt" && AI_AGENT=1 "$runner" "$std_link/.lefthook/pre-commit/$target"); then
+        echo "FAIL: $name exited non-zero on the change." >&2
+        failed=1
+      fi
+    fi
+  else
+    if ! (cd "$wt" && AI_AGENT=1 sh "$wt/$target"); then
+      echo "FAIL: $name exited non-zero on the change." >&2
+      failed=1
+    fi
   fi
 done
 after="$(git -C "$wt" write-tree)" || exit 2

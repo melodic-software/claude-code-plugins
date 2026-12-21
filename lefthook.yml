@@ -9,14 +9,14 @@ remotes:
     refetch_frequency: 24h
     configs:
       - components/lefthook/security.yaml
-      - components/lefthook/format.yaml
-      - components/lefthook/lint.yaml
+      - components/lefthook/format-grouped.yaml
+      - components/lefthook/lint-grouped.yaml
       - components/lefthook/comment-lint.yaml
       - components/lefthook/guardrails.yaml
       - components/lefthook/instruction-placement.yaml
 
 pre-commit:
-  parallel: true
+  piped: true
   skip:
     - merge
     - rebase
@@ -34,6 +34,7 @@ pre-commit:
     - powershell-format-remote-format
     - python-format-remote
     - spelling-remote-lint
+    - standards-format-js
     - standards-comment-lint
     - standards-instruction-glob-check
     - standards-instruction-index-check

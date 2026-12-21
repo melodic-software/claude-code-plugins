@@ -6,6 +6,10 @@ SCRIPT_DIR=.
 SCRIPT_DIR="$(cd "$SCRIPT_DIR" && pwd)" || exit 2
 # shellcheck source=lib/gate-entry.sh
 . "$SCRIPT_DIR/lib/gate-entry.sh" || exit 2
+# shellcheck source=lib/standards-cache.sh
+. "$SCRIPT_DIR/lib/standards-cache.sh" || exit 2
+# shellcheck source=lib/pre-pr-parity.sh
+. "$SCRIPT_DIR/lib/pre-pr-parity.sh" || exit 2
 
 usage() {
   cat >&2 <<'EOF'
@@ -216,6 +220,11 @@ need_marketplace=0
 need_catalog=0
 need_cheatsheet=0
 need_ratchet=0
+need_skills=0
+need_hooks=0
+need_bidi=0
+need_ctx_budget=0
+need_max_lines=0
 
 for p in "${existing_files[@]}"; do
   case "$p" in
@@ -270,7 +279,18 @@ done
 
 for p in "${all_paths[@]}"; do
   case "$p" in
-    AGENTS.md | */AGENTS.md | */CLAUDE.md) need_rules_index=1 ;;
+    AGENTS.md | */AGENTS.md | */CLAUDE.md)
+      need_rules_index=1
+      need_bidi=1
+      need_ctx_budget=1
+      ;;
+    .github/workflows/* | .github/actions/* | .claude/* | scripts/skills/* | docs/*)
+      need_bidi=1
+      ;;
+    .github/context-budget.json) need_ctx_budget=1 ;;
+    .github/max-file-lines.json) need_max_lines=1 ;;
+    plugins/*/hooks/*) need_hooks=1 ;;
+    plugins/*/skills/*) need_skills=1 ;;
     *) ;;
   esac
   case "$p" in
@@ -356,12 +376,7 @@ if ((! staged)) && [[ -f "$ROOT/scripts/sync-shared-copies.sh" && -f "$ROOT/scri
   fi
 fi
 
-std_dir=""
-if [[ -n "${STANDARDS_DIR:-}" && -d "${STANDARDS_DIR}" ]]; then
-  std_dir="$STANDARDS_DIR"
-elif [[ -f "$ROOT/lib/org-standards.sh" ]]; then
-  std_dir="$(bash "$ROOT/lib/org-standards.sh" dir --cached --root "$ROOT" 2>/dev/null || true)"
-fi
+std_dir="$(standards_cache::dir "$ROOT" 2>/dev/null || true)"
 
 resolve_cfg() {
   local name="$1"
@@ -406,14 +421,48 @@ fi
 ((${#go_files[@]})) && register_check "goimports" "goimports -w ${go_files[*]}"
 ((${#wf_files[@]})) && register_check "actionlint" "actionlint ${wf_files[*]}"
 ((${#existing_files[@]})) && register_check "typos" "typos -w ${existing_files[*]}"
+if ((${#sh_files[@]})) && [[ -f "$ROOT/scripts/check-pipefail-grep-q.sh" ]]; then
+  register_check "pipefail-grep-q" "bash scripts/check-pipefail-grep-q.sh ${sh_files[*]}"
+fi
 if ((${#code_files[@]} && ! staged)); then
   register_check "size-check" "bash plugins/code-metrics/skills/audit/scripts/audit-size.sh --check --base $mb"
+  if [[ -f "$ROOT/scripts/check-dead-code-diff.sh" ]]; then
+    register_check "dead-code-diff" "bash scripts/check-dead-code-diff.sh --base $mb"
+  fi
+fi
+if ((${#existing_files[@]} && ! staged)) && standards_cache::dir "$ROOT" "components/policy-ratchets/check-policy-ratchets.mjs" >/dev/null 2>&1; then
+  register_check "policy-ratchets" "node <standards>/components/policy-ratchets/check-policy-ratchets.mjs --root . --base-ref $mb --files ..."
+fi
+if ((! staged)) && ((need_max_lines || (${#existing_files[@]} > 0 && $(pre_pr_parity::any_file_at_least_lines 1000 "${existing_files[@]}" && echo 1 || echo 0)))) && standards_cache::dir "$ROOT" "components/max-file-lines/check-max-file-lines.mjs" >/dev/null 2>&1; then
+  register_check "max-file-lines" "node <standards>/components/max-file-lines/check-max-file-lines.mjs --root . --base-ref $mb"
+fi
+if ((${#md_files[@]})) && [[ -f "$ROOT/scripts/check-purged-em-dashes.sh" ]]; then
+  register_check "purged-em-dashes" "bash scripts/check-purged-em-dashes.sh"
 fi
 if ((${#test_files[@]} && ! staged)) && [[ -f "$ROOT/scripts/check-cant-fail-scan.sh" ]]; then
   register_check "cant-fail-scan" "bash scripts/check-cant-fail-scan.sh $mb"
 fi
 if ((${#test_files[@]} && ! staged)) && [[ -f "$ROOT/scripts/selection-audit.sh" && -n "$mb" && "$(git rev-parse HEAD 2>/dev/null)" != "$mb" ]]; then
-  register_check "selection-audit" "bash scripts/selection-audit.sh changed --base $mb"
+  register_check "selection-audit" "bash scripts/selection-audit.sh trace --strict <changed-suites>"
+fi
+if ((${#test_files[@]})); then
+  [[ -f "$ROOT/scripts/check-fixture-git-isolation.sh" ]] && register_check "fixture-git-isolation" "bash scripts/check-fixture-git-isolation.sh --check"
+  [[ -f "$ROOT/scripts/check-silent-skips.sh" ]] && register_check "silent-skips" "bash scripts/check-silent-skips.sh"
+  [[ -f "$ROOT/scripts/check-discriminating-test-skips.sh" ]] && register_check "discriminating-test-skips" "bash scripts/check-discriminating-test-skips.sh"
+fi
+if ((need_skills)); then
+  ((! staged)) && [[ -f "$ROOT/scripts/check-skill-portability.sh" ]] && register_check "portability-lint" "bash scripts/check-skill-portability.sh $mb"
+  [[ -f "$ROOT/scripts/check-skill-leaf-names.sh" ]] && register_check "skill-leaf-names" "bash scripts/check-skill-leaf-names.sh --check"
+fi
+if ((need_hooks)); then
+  [[ -f "$ROOT/scripts/check-hook-exec-form.sh" ]] && register_check "hook-exec-form" "bash scripts/check-hook-exec-form.sh"
+  [[ -f "$ROOT/scripts/check-hooks-description.sh" ]] && register_check "hooks-description" "bash scripts/check-hooks-description.sh"
+fi
+if ((need_bidi)) && standards_cache::dir "$ROOT" "components/bidi-unicode/check-bidi-unicode.mjs" >/dev/null 2>&1; then
+  register_check "bidi-unicode" "node <standards>/components/bidi-unicode/check-bidi-unicode.mjs --root ."
+fi
+if ((need_ctx_budget)) && standards_cache::dir "$ROOT" "components/context-budget/check-context-budget.mjs" >/dev/null 2>&1; then
+  register_check "context-budget" "node <standards>/components/context-budget/check-context-budget.mjs --root ."
 fi
 if ((need_code_comment)) && [[ -f "$ROOT/plugins/code-tidying/git-hooks/comment-lint.sh" ]]; then
   register_check "comment-lint" "sh plugins/code-tidying/git-hooks/comment-lint.sh --worktree"
@@ -645,8 +694,14 @@ run_one() {
     cant-fail-scan)
       run_cant_fail_scan >"$out" 2>&1 || rc=$?
       ;;
-    selection-audit)
-      bash "$ROOT/scripts/selection-audit.sh" changed --base "$mb" >"$out" 2>&1 || rc=$?
+    policy-ratchets)
+      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "$jobs" "$work" "${existing_files[@]}" >"$out" 2>&1 || rc=$?
+      ;;
+    pipefail-grep-q)
+      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "$jobs" "$work" "${sh_files[@]}" >"$out" 2>&1 || rc=$?
+      ;;
+    selection-audit | max-file-lines | dead-code-diff | purged-em-dashes | fixture-git-isolation | silent-skips | discriminating-test-skips | portability-lint | skill-leaf-names | hook-exec-form | hooks-description | bidi-unicode | context-budget)
+      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "$jobs" "$work" >"$out" 2>&1 || rc=$?
       ;;
     shfmt)
       if ! command -v shfmt >/dev/null 2>&1; then
