@@ -28,7 +28,7 @@ if [[ -n "${fetch_line:-}" && "$hold_line" -lt "$fetch_line" ]]; then
 else
   fail "step is not in select-tests before the history fetch (lines: $order)"
 fi
-if grep -qE "^      - (select-tests|mark-lanes)$" <<<"$(awk '/^  ci-status:$/ { on = 1 } on && /^    if:/ { exit } on' "$WORKFLOW")"; then
+if grep -qE "^      - select-tests$" <<<"$(awk '/^  ci-status:$/ { on = 1 } on && /^    if:/ { exit } on' "$WORKFLOW")"; then
   ok "ci-status still needs select-tests, so a held group's aggregate fails"
 else
   fail "ci-status no longer needs select-tests"

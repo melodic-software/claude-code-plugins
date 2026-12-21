@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/*.yml .github/capabilities/pr-checks/mark-lanes.sh
+// test-scope: .github/workflows/*.yml
 // test-scope: plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -20,7 +20,6 @@ const actionRunScript = () => {
   return ACTION_SCRIPT;
 };
 const CI = readFileSync(new URL("../../workflows/pr-require-checks.yml", import.meta.url), "utf8");
-const MARK_LANES_SCRIPT = readFileSync(new URL("../../capabilities/pr-checks/mark-lanes.sh", import.meta.url), "utf8");
 
 const RUNNER = {
   GITHUB_WORKFLOW_REF: "melodic-software/claude-code-plugins/.github/workflows/pr-require-checks.yml@refs/pull/9/merge",
@@ -492,16 +491,13 @@ function ciStatusLogScript() {
   return { job, script: run[1].replace(/^ {10}/gm, "") };
 }
 
-test("ci-status's log step and mark-lanes' exit trap write the api-stop notice first", () =>
+test("ci-status's log step writes the api-stop notice first", () =>
   withDir((dir) => {
     stopFiles(dir, { stop: "core 1795045611\n", cause: "core 1795045611 limit\n" });
     const ws = ciStatusWorkspace(dir);
     const env = { PATH: process.env.PATH, ...RUNNER, RUNNER_TEMP: dir, TMPDIR: dir, GITHUB_WORKSPACE: ws };
     const { script } = ciStatusLogScript();
     assert.equal(execFileSync("bash", ["-c", script], { encoding: "utf8", env }).split("\n")[0], `${STOP}core 1795045611 limit`);
-    const trap = /\n +trap '([^'\n]*api_budget_emit_routes github-token)[^']*' EXIT\n/.exec(MARK_LANES_SCRIPT);
-    assert.ok(trap, "mark-lanes emits from its exit trap");
-    assert.equal(execFileSync("bash", ["-c", `. "${LIB}"\n${trap[1]}`], { encoding: "utf8", env }).split("\n")[0], `${STOP}core 1795045611 limit`);
   }));
 
 test("outside names the job-token steps no counted client sees in an api-uncounted notice after api-calls, skipping a bad name", () =>
@@ -1422,98 +1418,12 @@ test("every path list naming rate-guard.mjs also names rate-limits.json", () => 
   assert.ok(lists >= 1, `found ${lists} lists naming rate-guard.mjs`);
 });
 
-test("ci-status and mark-lanes source api-budget.bash instead of carrying inline API_BUDGET_SH copies", () => {
+test("ci-status sources api-budget.bash instead of carrying inline API_BUDGET_SH copies", () => {
   assert.equal([...CI.matchAll(/API_BUDGET_SH/g)].length, 0, "pr-require-checks.yml carries no inline API_BUDGET_SH copies");
   const ciStatus = CI.slice(CI.indexOf("\n  ci-status:\n"));
   assert.match(ciStatus, /\n {12}\/\.github\/actions\/log-api-budget\/api-budget\.bash\n/, "ci-status checks out api-budget.bash into .base");
   assert.match(ciStatus, /\n {12}\/\.github\/scripts\/pr-require-checks\/ci-gh-read\.sh\n/, "ci-status checks out ci-gh-read.sh into .base");
 });
-
-function makeBareOrigin(dir) {
-  const gitEnv = {
-    PATH: process.env.PATH,
-    HOME: dir,
-    GIT_CONFIG_GLOBAL: "/dev/null",
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_AUTHOR_NAME: "t",
-    GIT_AUTHOR_EMAIL: "t@t",
-    GIT_COMMITTER_NAME: "t",
-    GIT_COMMITTER_EMAIL: "t@t",
-  };
-  const work = join(dir, "work");
-  const bare = join(dir, "srv", "o", "r.git");
-  mkdirSync(join(work, ".github", "actions", "log-api-budget"), { recursive: true });
-  mkdirSync(join(work, ".github", "capabilities", "pr-checks"), { recursive: true });
-  mkdirSync(join(dir, "srv", "o"), { recursive: true });
-  copyFileSync(LIB, join(work, ".github", "actions", "log-api-budget", "api-budget.bash"));
-  writeFileSync(
-    join(work, ".github", "capabilities", "pr-checks", "mark-lanes.sh"),
-    MARK_LANES_SCRIPT.replace(/sleep "\$\(\(attempt \* 5\)\)"/, ":"),
-  );
-  execFileSync("git", ["init", "-q", "-b", "main", work], { env: gitEnv });
-  execFileSync("git", ["-C", work, "add", ".github/actions/log-api-budget/api-budget.bash", ".github/capabilities/pr-checks/mark-lanes.sh"], { env: gitEnv });
-  execFileSync("git", ["-C", work, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "api-budget"], { env: gitEnv });
-  execFileSync("git", ["clone", "-q", "--bare", work, bare], { env: gitEnv });
-  execFileSync("git", ["-C", bare, "config", "uploadpack.allowFilter", "true"], { env: gitEnv });
-  return `file://${join(dir, "srv")}`;
-}
-
-function markLanes(dir, fails, { serverUrl } = {}) {
-  const job = CI.slice(CI.indexOf("\n  mark-lanes:\n"), CI.indexOf("\n  select-tests:\n"));
-  const body = /\n {8}run: \|\n((?: {10}[^\n]*\n)+)/.exec(job)[1].replace(/^ {10}/gm, "").replace(/sleep \$\(\(attempt \* 5\)\)/, ":");
-  const origin = serverUrl ?? makeBareOrigin(dir);
-  const answer = head({ used: 12 }).replace(/\r/g, "\\r").replace(/\n/g, "\\n");
-  writeFileSync(
-    join(dir, "gh"),
-    `#!/usr/bin/env bash\nn=$(($(cat "${dir}/n" 2>/dev/null || echo 0) + 1)); echo "$n" >"${dir}/n"\n` +
-      `if [[ $1 == api && $2 == -i ]]; then\n  [ -z "\${GH_DEBUG:-}" ] || echo "* Request to https://api.github.com/x" >&2\n  printf '${answer}{}'\n` +
-      `elif [[ $1 == api ]]; then\n  printf '{}'\nelse\n  exit 9\nfi\n((n > ${fails}))\n`,
-  );
-  chmodSync(join(dir, "gh"), 0o755);
-  return spawnSync("bash", ["-e", "-c", body], {
-    encoding: "utf8",
-    env: {
-      PATH: `${dir}:${process.env.PATH}`,
-      ...RUNNER,
-      RUNNER_TEMP: dir,
-      TMPDIR: dir,
-      GIT_CONFIG_GLOBAL: "/dev/null",
-      GIT_CONFIG_NOSYSTEM: "1",
-      HEAD_SHA: "a",
-      DEFAULT_BRANCH: "main",
-      GITHUB_REPOSITORY: "o/r",
-      GITHUB_SERVER_URL: origin,
-      GH_TOKEN: "t",
-    },
-  });
-}
-
-test("mark-lanes counts its status write, and each retry of it", () =>
-  withDir((dir) => {
-    const origin = makeBareOrigin(dir);
-    const once = markLanes(dir, 0, { serverUrl: origin });
-    assert.equal(once.status, 0, once.stderr);
-    assert.match(once.stdout, /^Marked ci-lanes pending on a\.$/m);
-    assert.match(once.stdout, /used=12 reset=1792748042 resource=core cost=na\n/);
-    assert.match(once.stdout, /^::notice title=api-calls::github-token=1 not-modified=0 graphql=0 core-by-reset=1792748042:1 core-unread=0$/m);
-    rmSync(join(dir, "api-budget"), { recursive: true });
-    rmSync(join(dir, "n"));
-    const retried = markLanes(dir, 1, { serverUrl: origin });
-    assert.equal(retried.status, 0, retried.stderr);
-    assert.match(retried.stdout, /^::notice title=api-calls::github-token=2 not-modified=0 graphql=0 core-by-reset=1792748042:2 core-unread=0$/m);
-    rmSync(join(dir, "n"));
-    const offline = markLanes(dir, 0, { serverUrl: `file://${join(dir, "missing")}` });
-    assert.equal(offline.status, 0, offline.stderr);
-    assert.match(offline.stdout, /^Marked ci-lanes pending on a\.$/m);
-  }));
-
-test("mark-lanes still fails, and still reports its calls, when every attempt fails", () =>
-  withDir((dir) => {
-    const out = markLanes(dir, 3);
-    assert.equal(out.status, 1);
-    assert.match(out.stdout, /^::error::could not mark ci-lanes pending on a;/m);
-    assert.match(out.stdout, /^::notice title=api-calls::github-token=3 not-modified=0 graphql=0 core-by-reset=1792748042:3 core-unread=0$/m);
-  }));
 
 test("ci-status emits the api-calls notice beside its api-budget notice", () => {
   assert.match(CI, /api_budget_emit github-token; api_budget_emit_calls github-token; /);

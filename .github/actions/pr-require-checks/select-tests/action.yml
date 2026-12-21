@@ -276,14 +276,3 @@ runs:
       DIFF_BASE: ${{ steps.base.outputs.ref }}
     shell: bash
     run: node .github/capabilities/pr-checks/plan-test-lanes.ts
-  - name: Log what a narrower merge-group run would skip
-    id: mq_scope
-    if: github.event_name == 'merge_group'
-    continue-on-error: true
-    env:
-      GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
-    shell: bash
-    run: |
-      scripts/merge-group-scope.sh --pull "$RUNNER_TEMP/queued-pull.json" \
-        --statuses "$RUNNER_TEMP/queued-head-statuses.json" --group-base "$GROUP_BASE_SHA" \
-        --pr-plan "$RUNNER_TEMP/plan.txt" --summary "$GITHUB_STEP_SUMMARY"

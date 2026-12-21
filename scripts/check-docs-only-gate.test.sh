@@ -340,27 +340,17 @@ f="$scratch/consumer-not-cancelled.yml"
 xform_insert_after "$base" "  gamma:" "    if: \${{ !cancelled() }}" "$f"
 expect "a consumer carrying !cancelled() is rejected" 1 "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER" --check "$f"
 
-contract_gate="\${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) }}"
-
-f="$scratch/consumer-contract-gate.yml"
-xform_insert_after "$base" "  gamma:" "    if: $contract_gate" "$f"
-expect "a consumer carrying exactly the contract-only gate is allowed" 0 "scope resolved once" --check "$f"
-
-f="$scratch/consumer-contract-gate-always.yml"
-xform_insert_after "$base" "  gamma:" "    if: \${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) || always() }}" "$f"
-expect "the contract-only gate widened with always() is rejected" 1 "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER" --check "$f"
-
-f="$scratch/consumer-contract-gate-drifted.yml"
-xform_insert_after "$base" "  gamma:" "    if: \${{ !(contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) }}" "$f"
-expect "a drifted copy of the contract-only predicate is rejected" 1 "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER" --check "$f"
-
-draft_gate="\${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true }}"
+draft_gate="\${{ github.event.pull_request.draft != true }}"
 skip_as_fail="$scratch/skip-as-fail.yml"
 xform_insert_after "$base" "      - name: Aggregate lane results" "        with:\n          treat-skipped-as: fail" "$skip_as_fail"
 
 f="$scratch/consumer-draft-gate.yml"
 xform_insert_after "$skip_as_fail" "  gamma:" "    if: $draft_gate" "$f"
 expect "a consumer carrying exactly the draft form of the gate is allowed" 0 "scope resolved once" --check "$f"
+
+f="$scratch/consumer-draft-gate-always.yml"
+xform_insert_after "$skip_as_fail" "  gamma:" "    if: \${{ github.event.pull_request.draft != true || always() }}" "$f"
+expect "the draft gate widened with always() is rejected" 1 "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER" --check "$f"
 
 f="$scratch/consumer-draft-gate-flipped.yml"
 xform_insert_after "$skip_as_fail" "  gamma:" "    if: ${draft_gate/draft != true/draft == true}" "$f"
@@ -647,8 +637,8 @@ suite_steps="$(
       job = $0; sub(/:.*$/, "", job); sub(/^  /, "", job)
     }
     job == "" || job == "select-tests" { next }
-    /^ {4,6}- / { ident = 0 }
-    /^ {6,8}id:/ { ident = 1 }
+    /^ {2,6}- / { ident = 0 }
+    /^ {4,8}id:/ { ident = 1 }
     /^[[:blank:]]+(run: )?bash (scripts|lib)\/[^ ]*\.test\.sh[[:blank:]]*$/ {
       line = $0; sub(/^[[:blank:]]*(run: )?bash /, "", line)
       if (!ident && line != "scripts/hook-census.test.sh") print job ": " line

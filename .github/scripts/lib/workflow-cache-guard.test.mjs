@@ -132,9 +132,11 @@ test("a token grant is found at any indentation", () => {
 
 const checksConcurrency = () => {
   const checks = readFileSync(new URL("pr-require-checks.yml", workflowsDir), "utf8");
-  const block = /\nconcurrency:\n {2}group: >-\n([\s\S]*?)\n {2}cancel-in-progress: (.*)\n(?=\S|\n)/.exec(checks);
+  const block = /\nconcurrency:\n {2}group: (?:\>-\n {4})?([^\n]+)\n {2}cancel-in-progress: (.*)\n(?=\S|\n)/.exec(checks);
   assert.ok(block, "a workflow-level concurrency block");
-  return { checks, block, group: (github) => evaluate(block[1], { github }), cancel: (github) => evaluate(block[2], { github }) };
+  const evalTemplate = (tpl, github) =>
+    tpl.trim().replace(/\$\{\{([\s\S]*?)\}\}/g, (_, expr) => String(evaluate(`\${{${expr}}}`, { github })));
+  return { checks, block, group: (github) => evalTemplate(block[1], github), cancel: (github) => evaluate(block[2], { github }) };
 };
 
 const prEvent = (action, number = 5) => ({
@@ -179,6 +181,5 @@ test("pr-require-checks.yml keeps every other run's group and cancel", () => {
     assert.equal(cancel(github), true, github.event_name);
   }
   assert.equal(group(prEvent("synchronize")), "PR Require Checks-5");
-  assert.equal(group(prEvent("labeled")), "ci-contract-5-905");
   assert.equal(cancel(prEvent("synchronize")), true);
 });
