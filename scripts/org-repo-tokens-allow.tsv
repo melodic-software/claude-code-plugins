@@ -142,8 +142,6 @@ plugins/source-control/skills/babysit-prs/reference/safety.md	melodic-software/c
 plugins/source-control/skills/babysit-prs/reference/safety.md	melodic-software/claude-code-plugins	2	raw link to this marketplace's own published doc
 plugins/source-control/skills/pull-request/reference/create-body-and-gate.md	melodic-software/claude-code-plugins	3	raw link to this marketplace's own published doc
 plugins/source-control/skills/pull-request/reference/create.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
-||||||| 09c24bfe63f5
-plugins/source-control/skills/pull-request/reference/create.md	melodic-software/claude-code-plugins	4	raw link to this marketplace's own published doc
 plugins/source-control/skills/babysit-prs/reference/orchestration-workers.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
 plugins/source-control/skills/babysit-prs/reference/safety-merge-lanes.md	melodic-software/ci-workflows	4	link to another repository of the publishing organization, cited for a reader
 plugins/source-control/skills/babysit-prs/reference/safety-unattended.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
