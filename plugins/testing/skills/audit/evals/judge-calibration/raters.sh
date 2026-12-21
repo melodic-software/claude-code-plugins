@@ -7,7 +7,7 @@
 #                                   opus, and codex when the Codex CLI is on
 #                                   PATH and `codex login status` succeeds.
 #                                   --effort LEVEL (low|medium|high|xhigh|max) is
-#                                   optional and passed to `claude` only when set.
+#                                   optional (default: CLAUDE_CODE_EFFORT_LEVEL or medium).
 #                                   Writes raters/<rater>.tsv (id, label, reason;
 #                                   no header) and raters/<rater>.meta.json beside
 #                                   the labels once every rater has finished. Refuses
@@ -36,6 +36,9 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 PROMPT="${HERE%/*/*/*/*}/hooks/test-judge-prompt.md"
 CLAUDE="${RATER_CLAUDE_CMD:-claude}"
 CODEX="${RATER_CODEX_CMD:-codex}"
+# Default opus rater effort: medium (claude-opus-5-5 / 2.1.353, 2026-12-21: 5/6 match vs high, 34.8s vs 37.4s):
+# https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7917174657
+DEFAULT_EFFORT="medium"
 
 merge() {
   local labels="$1" dir files
@@ -97,7 +100,11 @@ $DEFS
 Reply with one JSON object and nothing else: {\"label\": \"FLAG\", \"reason\": \"<one sentence>\"}"
   if [[ "$r" == opus ]]; then
     local effort_args=() mid=""
-    [[ -n "$effort" ]] && effort_args=(--effort "$effort")
+    if [[ -n "$effort" ]]; then
+      effort_args=(--effort "$effort")
+    elif [[ -z "${CLAUDE_CODE_EFFORT_LEVEL:-}" ]]; then
+      effort_args=(--effort "$DEFAULT_EFFORT")
+    fi
     (cd "$t" && "$CLAUDE" -p --model opus ${effort_args[@]+"${effort_args[@]}"} --tools Read,Grep,Glob \
       --allowedTools "Read(/$t/**),Grep(/$t/**),Glob(/$t/**)" \
       --settings '{"disableAllHooks":true}' --setting-sources "" --strict-mcp-config \
@@ -141,7 +148,7 @@ run() {
     echo "raters.sh: no FLAG, PASS and UNKNOWN definitions in $PROMPT" >&2
     return 2
   }
-  resolved_effort="${CLAUDE_CODE_EFFORT_LEVEL:-${effort:-unset}}"
+  resolved_effort="${CLAUDE_CODE_EFFORT_LEVEL:-${effort:-$DEFAULT_EFFORT}}"
   opus_cli_version="$("$CLAUDE" --version </dev/null 2>/dev/null | head -n 1 | tr -d '\r')" || opus_cli_version=""
   [[ -n "$opus_cli_version" && "$opus_cli_version" != '{'* ]] || opus_cli_version="unknown"
   codex_cli_version="unknown"
