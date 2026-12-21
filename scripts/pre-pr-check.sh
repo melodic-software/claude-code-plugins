@@ -573,10 +573,22 @@ run_js_lint() {
     PATH="$run_path" sh "$ROOT/plugins/javascript-format/git-hooks/lint.sh" --worktree || rc=$?
     return "$rc"
   fi
-  local scratch="" tree="" p="" cfg_path=""
-  scratch="$(mktemp -d "${TMPDIR:-/tmp}/pre-pr-js-lint.XXXXXX")" || return 2
-  tree="$scratch/head"
-  if git -C "$ROOT" worktree add --quiet --no-checkout --detach "$tree" "$mb" 2>/dev/null; then
+  (
+    scratch="$(mktemp -d "${TMPDIR:-/tmp}/pre-pr-js-lint.XXXXXX")" || exit 2
+    tree="$scratch/head"
+    # shellcheck disable=SC2329 # invoked via trap on EXIT
+    cleanup_js_lint() {
+      git -C "$ROOT" worktree remove --force "$tree" 2>/dev/null || true
+      git -C "$ROOT" worktree prune 2>/dev/null || true
+      rm -rf "${scratch:?}"
+    }
+    trap cleanup_js_lint EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+
+    git -C "$ROOT" worktree add --quiet --no-checkout --detach "$tree" "$mb" 2>/dev/null || exit 2
+    git -C "$tree" read-tree "$mb" || exit 2
+
     while IFS= read -r -d '' cfg_path; do
       if [[ -f "$ROOT/$cfg_path" && ! -L "$ROOT/$cfg_path" ]]; then
         [[ "$cfg_path" != */* ]] || mkdir -p "$tree/${cfg_path%/*}"
@@ -587,6 +599,7 @@ run_js_lint() {
         git -C "$tree" rm -q --cached --ignore-unmatch -- "$cfg_path"
       fi
     done < <(git -C "$tree" ls-files -z -- ':(glob)**/biome.json' ':(glob)**/biome.jsonc' 2>/dev/null)
+
     for p in "${all_paths[@]}"; do
       case "$p" in
         *.ts | *.tsx | *.js | *.jsx | *.mjs | *.cjs | *.mts | *.cts | *.json | *.jsonc)
@@ -602,13 +615,9 @@ run_js_lint() {
         *) ;;
       esac
     done
-    (cd "$tree" && PATH="$run_path" sh "$ROOT/plugins/javascript-format/git-hooks/lint.sh") || rc=$?
-    git -C "$ROOT" worktree remove --force "$tree" 2>/dev/null || true
-    git -C "$ROOT" worktree prune 2>/dev/null || true
-  else
-    rc=2
-  fi
-  rm -rf "${scratch:?}"
+
+    cd "$tree" && PATH="$run_path" sh "$ROOT/plugins/javascript-format/git-hooks/lint.sh"
+  ) || rc=$?
   return "$rc"
 }
 

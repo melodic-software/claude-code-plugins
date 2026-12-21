@@ -440,9 +440,20 @@ fi
 repo="$TMP/js-lint-parity"
 make_repo "$repo"
 mkdir -p "$repo/plugins/javascript-format/git-hooks"
+printf '{}\n' >"$repo/biome.json"
 cat >"$repo/plugins/javascript-format/git-hooks/lint.sh" <<'EOF'
 #!/bin/sh
 echo "JS_LINT_MODE=${1:-staged} PWD=$PWD"
+if [ ! -f biome.json ]; then
+  echo "MISSING biome.json in $PWD" >&2
+  exit 1
+fi
+if [ "${1:-}" != "--worktree" ]; then
+  if ! git diff --cached --name-only --diff-filter=ACMR | grep -qx 'app.mjs'; then
+    echo "MISSING staged app.mjs against merge-base" >&2
+    exit 1
+  fi
+fi
 if grep -q 'USE_TEMPLATE_WARN' app.mjs 2>/dev/null; then
   echo "app.mjs:1:1: lint/style/useTemplate" >&2
   exit 1
@@ -450,7 +461,7 @@ fi
 exit 0
 EOF
 chmod +x "$repo/plugins/javascript-format/git-hooks/lint.sh"
-git_test_config "$repo" add plugins/javascript-format/git-hooks/lint.sh
+git_test_config "$repo" add biome.json plugins/javascript-format/git-hooks/lint.sh
 git_test_config "$repo" commit -q -m "chore: seed js lint hook stub"
 git_test_config "$repo" update-ref refs/remotes/origin/main HEAD
 
