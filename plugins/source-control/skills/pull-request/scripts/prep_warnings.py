@@ -17,6 +17,12 @@ staged, unstaged and untracked changes alike) and prints one line per finding:
     merge holds for a person, or a plugin or marketplace manifest
     (`diff_risk.is_manifest_path`), which it compares base against head.
     The path rules are imported from diff_risk, never restated.
+  corpus-trigger <path>: a changed path matches a whole-corpus CI trigger
+    (`.github/workflows/**`, `.github/actions/pr-require-checks/**`,
+    `.github/capabilities/pr-checks/**`, `scripts/plan-test-lanes.sh`,
+    `scripts/affected-tests*`, or Python/Node dependency pins). Keeping
+    whole-corpus triggers in standalone PRs avoids repeating full-corpus CI on
+    every review round of a broader refactor.
   note: a configured denied-path set the merge cannot read, so it matches only
     the floor; or `floor-paths` rows the merge refuses, so only the built-in
     floor matches.
@@ -143,6 +149,50 @@ def protected_paths(
     return lines
 
 
+CORPUS_TRIGGER_PATTERNS: tuple[tuple[str, str], ...] = (
+    (".github/workflows/**", "workflow definition triggers broad CI fan-out"),
+    (
+        ".github/actions/pr-require-checks/**",
+        "pr-require-checks action triggers whole-corpus CI",
+    ),
+    (
+        ".github/capabilities/pr-checks/**",
+        "pr-checks capability triggers whole-corpus CI",
+    ),
+    ("scripts/plan-test-lanes.sh", "lane planner triggers whole-corpus CI"),
+    ("scripts/affected-tests*", "affected-test selector triggers whole-corpus CI"),
+    (".python-version", "Python version pin triggers the full Python corpus"),
+    ("pyproject.toml", "Python project config triggers the full Python corpus"),
+    ("uv.lock", "Python lockfile triggers the full Python corpus"),
+    ("requirements*.txt", "Python requirements file triggers the full Python corpus"),
+    (
+        ".github/requirements-ci*.txt",
+        "CI Python requirements pin triggers the full Python corpus",
+    ),
+    (
+        "plugins/animation/requirements.txt",
+        "animation Python requirements pin triggers the full Python corpus",
+    ),
+    (".node-version", "Node version pin triggers the full Node corpus"),
+    ("package.json", "root Node manifest triggers the full Node corpus"),
+    ("package-lock.json", "root Node lockfile triggers the full Node corpus"),
+)
+
+
+def corpus_triggers(paths: list[str]) -> list[str]:
+    lines: list[str] = []
+    for path in sorted(paths):
+        normalized, _safe = risk.normalize_path(path)
+        for pattern, reason in CORPUS_TRIGGER_PATTERNS:
+            if risk.glob_match(pattern, normalized):
+                lines.append(
+                    f"corpus-trigger {path}: {reason}; prefer a minimal standalone PR"
+                    " when possible so review rounds do not repeatedly pay full-corpus CI"
+                )
+                break
+    return lines
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Prep's advisory warnings.")
     parser.add_argument("--base", required=True)
@@ -158,6 +208,7 @@ def main(argv: list[str] | None = None) -> int:
         *notes,
         *skill_cuts(found),
         *protected_paths(list(found), args.denied_path, floor),
+        *corpus_triggers(list(found)),
     ]:
         print(line)
     return 0

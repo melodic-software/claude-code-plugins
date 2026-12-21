@@ -96,6 +96,25 @@ out=$(run)
 assert_exit "a branch touching neither exits 0" 0 "$?"
 assert_silent "a branch touching neither prints nothing" "$out"
 
+branch corpus-trigger-workflow
+write .github/workflows/pr-require-checks.yml "name: PR Require Checks"
+write scripts/plan-test-lanes.sh "#!/usr/bin/env bash"
+write scripts/affected-tests.sh "#!/usr/bin/env bash"
+write .github/actions/pr-require-checks/select-tests/action.yml "name: Select Tests"
+write .github/capabilities/pr-checks/check.ts "export {};"
+write .python-version "3.12"
+write package.json '{"name":"repo"}'
+commit corpus-triggers
+out=$(run)
+assert_exit "corpus triggers still exit 0" 0 "$?"
+assert_contains "workflow edit emits corpus-trigger" "$out" "corpus-trigger .github/workflows/pr-require-checks.yml:"
+assert_contains "plan-test-lanes.sh emits corpus-trigger" "$out" "corpus-trigger scripts/plan-test-lanes.sh:"
+assert_contains "affected-tests.sh emits corpus-trigger" "$out" "corpus-trigger scripts/affected-tests.sh:"
+assert_contains "pr-require-checks action emits corpus-trigger" "$out" "corpus-trigger .github/actions/pr-require-checks/select-tests/action.yml:"
+assert_contains "pr-checks capability emits corpus-trigger" "$out" "corpus-trigger .github/capabilities/pr-checks/check.ts:"
+assert_contains ".python-version emits corpus-trigger" "$out" "corpus-trigger .python-version:"
+assert_contains "package.json emits corpus-trigger" "$out" "corpus-trigger package.json:"
+
 branch skill-add
 write plugins/p/skills/t/SKILL.md "# t"
 write plugins/p/skills/s/SKILL.md "# s" "one" "two" "three"
