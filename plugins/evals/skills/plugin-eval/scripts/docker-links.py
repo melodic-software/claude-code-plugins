@@ -40,6 +40,8 @@ under a link target, a live holder for
 the manifest is kept and names what is left.
 """
 
+from __future__ import annotations
+
 import fcntl
 import json
 import os
@@ -238,7 +240,7 @@ def restore_links(state):
         try:
             remove(path.with_name(path.name + TMP_SUFFIX))
             if path.is_symlink():
-                current = str(path.readlink())
+                current = os.readlink(path)  # noqa: PTH115  # preserve literal symlink spelling and Python 3.8 compat
                 if current != target:
                     say(f"left {path}: it is now a link to {current}")
                 continue
@@ -288,7 +290,11 @@ def acquire(me):
         return 2
     state = {
         "links": [
-            {"path": str(p), "target": str(p.readlink()), "dangling": not p.exists()}
+            {
+                "path": str(p),
+                "target": os.readlink(p),  # noqa: PTH115  # preserve literal symlink spelling (trailing /) and Python 3.8 compat
+                "dangling": not p.exists(),
+            }
             for p in links
         ],
         "holders": [me],

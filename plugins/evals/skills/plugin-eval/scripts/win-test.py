@@ -37,6 +37,8 @@ Exit codes:
     2  usage error, or a file is missing or unreadable
 """
 
+from __future__ import annotations
+
 import argparse
 import importlib.util
 import re

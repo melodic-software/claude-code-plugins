@@ -65,6 +65,8 @@ Exit codes:
     2  usage error, unreadable input, or --out not empty
 """
 
+from __future__ import annotations
+
 import argparse
 import fnmatch
 import hashlib

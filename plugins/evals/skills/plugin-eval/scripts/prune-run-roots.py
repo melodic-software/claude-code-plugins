@@ -103,7 +103,7 @@ def held_roots(roots):
             links.extend(fd_dir.iterdir())
         for link in links:
             try:
-                target = str(Path(link).readlink())
+                target = os.readlink(link)  # noqa: PTH115  # Python 3.8 minimum (MIN_PYTHON)
             except OSError:
                 continue
             held.update(r for r in roots if is_under(target, r))

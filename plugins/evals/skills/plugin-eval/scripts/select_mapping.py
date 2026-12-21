@@ -6,6 +6,8 @@ fixtures to the skills and eval cases that depend on them. Python 3.8+,
 standard library only.
 """
 
+from __future__ import annotations
+
 import functools
 import importlib.util
 import json
@@ -15,13 +17,13 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 MIN_PYTHON = (3, 8)
 
-CutGroups = list[tuple[str, frozenset[str]]] | None
+if TYPE_CHECKING:
+    CutGroups = list[tuple[str, frozenset[str]]] | None
 
 DESC_TOKEN_RE = re.compile(r"\w+|[^\w\s]")
 YAML_TOP_KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_.\-]*)[ \t]*:(?:[ \t]+(.*))?$")
@@ -271,13 +273,15 @@ def cut_hunks_flags(base_text, head_text, hunks):
     return frozenset(found) or None
 
 
-@dataclass(frozen=True)
-class CutHunkOptions:
+class CutHunkOptions(NamedTuple):
     skip_old_lines_upto: int = 0
     skip_old_ranges: Sequence[tuple[int, int]] = ()
     allow_heading_renames: bool = False
     pairs: Sequence[tuple[str, str]] = ()
     comment_style: str | None = None
+
+
+_DEFAULT_CUT_HUNK_OPTIONS = CutHunkOptions()
 
 
 def _hunk_words_cut(old, new_lines):
@@ -298,7 +302,7 @@ def _hunk_words_cut(old, new_lines):
     return index != len(old)
 
 
-def _cut_hunks(diff_text, options: CutHunkOptions = CutHunkOptions()):
+def _cut_hunks(diff_text, options: CutHunkOptions = _DEFAULT_CUT_HUNK_OPTIONS):
     """`(old_start, old_count, new_start, new_count)` of each cut hunk, or None for a binary diff.
 
     A hunk that edits an existing line is a cut unless every old word survives, in order, in
@@ -346,7 +350,7 @@ def _cut_hunks(diff_text, options: CutHunkOptions = CutHunkOptions()):
     return [hunk[6] for hunk in hunks if hunk[0] and _hunk_words_cut(hunk[1], hunk[2])]
 
 
-def _diff_has_cut_hunks(diff_text, options: CutHunkOptions = CutHunkOptions()):
+def _diff_has_cut_hunks(diff_text, options: CutHunkOptions = _DEFAULT_CUT_HUNK_OPTIONS):
     cuts = _cut_hunks(diff_text, options)
     return cuts is None or bool(cuts)
 
@@ -355,7 +359,7 @@ def diff_cut_hunks(
     repo_root,
     diff_base,
     rel_path,
-    options: CutHunkOptions = CutHunkOptions(),
+    options: CutHunkOptions = _DEFAULT_CUT_HUNK_OPTIONS,
 ):
     """The `-U0` hunks that modify or remove an existing line past the skipped prefix and outside
     the skipped ranges, as `_cut_hunks` returns them; None when git fails or the diff is binary."""
@@ -374,8 +378,7 @@ def diff_cut_hunks(
     base = git_show(repo_root, merge_base, rel_path) or ""
     return _cut_hunks(
         done.stdout,
-        replace(
-            options,
+        options._replace(
             pairs=decided_term_pairs(repo_root, merge_base),
             comment_style=no_run_text.comment_style(rel_path, base),
         ),
@@ -482,7 +485,7 @@ def _is_subsequence(old_tokens, new_tokens):
     return all(token in it for token in old_tokens)
 
 
-@functools.cache
+@functools.lru_cache(maxsize=None)  # noqa: UP033  # Python 3.8 minimum (MIN_PYTHON)
 def decided_term_pairs(repo_root, rev):
     """The glossary's rejected-to-decided term pairs at `rev`, empty when no glossary exists."""
     for path in GLOSSARY_PATHS:
@@ -742,8 +745,7 @@ def _build_file_citation_patterns(plugin, rel_in_plugin):
     return plugin_root_re, repo_path_re, bare_re
 
 
-@dataclass(frozen=True)
-class _PluginFileTarget:
+class _PluginFileTarget(NamedTuple):
     plugin: str
     rel_in_plugin: str
     target_abs: str
@@ -887,8 +889,8 @@ def skill_md_cut_groups(
     head_text: str | None = git_show(repo_root, "HEAD", rel_path)
     if base_text is None or head_text is None:
         return None
-    base = cast(tuple[str, str], _split_frontmatter_loose(base_text))
-    head = cast(tuple[str, str], _split_frontmatter_loose(head_text))
+    base = cast("tuple[str, str]", _split_frontmatter_loose(base_text))
+    head = cast("tuple[str, str]", _split_frontmatter_loose(head_text))
     base_fm = cast(Any, _parse_frontmatter_loose(base[0]))
     head_fm = cast(Any, _parse_frontmatter_loose(head[0]))
     pairs: Any = decided_term_pairs(repo_root, merge_base)
@@ -1007,8 +1009,7 @@ def _agent_token_re(plugin, agent_name):
     )
 
 
-@dataclass(frozen=True)
-class AgentRenameCandidates:
+class AgentRenameCandidates(NamedTuple):
     deleted: Sequence[Any]
     added: Sequence[Any]
     dispatchers: Sequence[str]

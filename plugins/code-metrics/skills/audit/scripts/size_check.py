@@ -316,7 +316,7 @@ def main(argv: list[str]) -> int:
         ):
             with Path(argv[2]).open(encoding="utf-8") as handle:
                 config = json.load(handle)
-            given = list(zip(flags, pairs[1::2], strict=True))
+            given = list(zip(flags, pairs[1::2]))  # noqa: B905  # Python 3.9 minimum; even-length check above guarantees equal lengths
             clusters = read_clusters([v for f, v in given if f == "--registry"])
             manifest = read_manifest(
                 next((v for f, v in given if f == "--manifest"), None)
