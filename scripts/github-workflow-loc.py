@@ -13,6 +13,7 @@ YAML in scope, because a zero-file count would pass any ceiling.
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -58,9 +59,10 @@ def count_lines(path: Path) -> int:
 
 def measure_root(root: Path) -> tuple[int, int]:
     """Return `(workflow_loc, action_loc)` across tracked files under `root`."""
-    listed = subprocess.run(
+    git_bin = shutil.which("git") or "git"
+    listed = subprocess.run(  # noqa: S603  # fixed git ls-files over workflow and action paths
         [
-            "git",
+            git_bin,
             "-C",
             str(root),
             "ls-files",

@@ -10,7 +10,7 @@ SCRIPT = HERE / "produce.py"
 
 
 def run(args):
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603  # test invokes local produce.py via sys.executable
         [sys.executable, str(SCRIPT), *args], capture_output=True, text=True
     )
 

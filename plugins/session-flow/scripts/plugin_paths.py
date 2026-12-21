@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Paths and file writes the session-flow scripts share.
 
 - `data_root(env, plugin_root)` is the plugin data directory: `CLAUDE_PLUGIN_DATA` when its last
@@ -25,6 +24,7 @@ from __future__ import annotations
 import contextlib
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -86,6 +86,14 @@ def data_root(
     return cache_dir.parent / "data" / plugin_id
 
 
+def _try_replace(tmp: Path, path: Path) -> bool:
+    try:
+        tmp.replace(path)
+    except PermissionError:
+        return False
+    return True
+
+
 def write_atomic(path: Path, text: str) -> bool:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
@@ -94,12 +102,11 @@ def write_atomic(path: Path, text: str) -> bool:
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
+        tmp_path = Path(tmp)
         for _ in range(REPLACE_RETRIES):
-            try:
-                os.replace(tmp, path)
+            if _try_replace(tmp_path, path):
                 return True
-            except PermissionError:
-                time.sleep(REPLACE_RETRY_SECONDS)
+            time.sleep(REPLACE_RETRY_SECONDS)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
@@ -132,9 +139,10 @@ def file_lock(path: Path, wait: float) -> Iterator[bool]:
 def run_git(
     directory: str | os.PathLike, *args: str, timeout: float | None = None
 ) -> subprocess.CompletedProcess | None:
+    git_bin = shutil.which("git") or "git"
     try:
-        return subprocess.run(
-            ["git", "-C", str(directory), *args],
+        return subprocess.run(  # noqa: S603 -- runs resolved git with explicit args
+            [git_bin, "-C", str(directory), *args],
             capture_output=True,
             text=True,
             check=False,
@@ -269,6 +277,30 @@ def _valid_convention_relpath(token: str) -> Path | None:
     return Path(*parts)
 
 
+def _resolve_dir_within(target: Path, top: Path) -> Path | None:
+    if not target.is_dir() or target.is_symlink():
+        return None
+    try:
+        resolved = target.resolve()
+    except (OSError, RuntimeError):
+        return None
+    return resolved if resolved.is_relative_to(top) else None
+
+
+def _convention_binding_in_doc(top: Path, candidate_name: str) -> str | None:
+    doc = top / candidate_name
+    if not doc.is_file() or doc.is_symlink():
+        return None
+    try:
+        text = doc.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    non_blank = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    if candidate_name == "CLAUDE.md" and non_blank == ["@AGENTS.md"]:
+        return None
+    return _parse_convention_home_region(text)
+
+
 def resolve_convention_home(
     repo_top: Path | None, home: Path | None = None
 ) -> Path | None:
@@ -281,42 +313,14 @@ def resolve_convention_home(
         return None
 
     for candidate_name in ("AGENTS.md", "CLAUDE.md"):
-        doc = top / candidate_name
-        if not doc.is_file() or doc.is_symlink():
-            continue
-        try:
-            text = doc.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            continue
-        non_blank = [ln.strip() for ln in text.splitlines() if ln.strip()]
-        if candidate_name == "CLAUDE.md" and non_blank == ["@AGENTS.md"]:
-            continue
-        token = _parse_convention_home_region(text)
-        if token == "declined":
+        binding = _convention_binding_in_doc(top, candidate_name)
+        if binding == "declined":
             return None
-        if token is not None:
-            rel = _valid_convention_relpath(token)
-            if rel is None:
-                return None
-            target = top / rel
-            if target.is_dir() and not target.is_symlink():
-                try:
-                    resolved = target.resolve()
-                except OSError:
-                    return None
-                if resolved.is_relative_to(top):
-                    return resolved
-            return None
+        if binding is not None:
+            rel = _valid_convention_relpath(binding)
+            return _resolve_dir_within(top / rel, top) if rel is not None else None
 
-    default_dir = top / "docs" / "conventions"
-    if default_dir.is_dir() and not default_dir.is_symlink():
-        try:
-            resolved = default_dir.resolve()
-        except OSError:
-            return None
-        if resolved.is_relative_to(top):
-            return resolved
-    return None
+    return _resolve_dir_within(top / "docs" / "conventions", top)
 
 
 def _strip_yaml_comment(raw: str) -> str:
@@ -344,6 +348,43 @@ def _unquote_yaml_scalar(value: str) -> str:
     return s
 
 
+def _parse_yaml_value(val: str) -> object:
+    if val.startswith("[") and val.endswith("]"):
+        inner = val[1:-1].strip()
+        if not inner:
+            return []
+        return [_unquote_yaml_scalar(part) for part in inner.split(",") if part.strip()]
+    return _unquote_yaml_scalar(val)
+
+
+def _parse_session_flow_yaml_lines(lines: list[str]) -> dict[str, object]:
+    parsed: dict[str, object] = {}
+    current_list_key: str | None = None
+    for raw in lines:
+        stripped = _strip_yaml_comment(raw.rstrip("\r"))
+        if not stripped.strip():
+            continue
+        if stripped[0].isspace():
+            item_text = stripped.lstrip()
+            if current_list_key is not None and item_text.startswith("-"):
+                rest = item_text[1:].strip()
+                lst = parsed.setdefault(current_list_key, [])
+                if rest and isinstance(lst, list):
+                    lst.append(_unquote_yaml_scalar(rest))
+            continue
+        current_list_key = None
+        match = _YAML_KEY_RE.match(stripped)
+        if not match:
+            continue
+        key, val = match.group(1), match.group(2).strip()
+        if not val:
+            parsed[key] = []
+            current_list_key = key
+        else:
+            parsed[key] = _parse_yaml_value(val)
+    return parsed
+
+
 def read_session_flow_yaml(
     repo_top: Path | None, home: Path | None = None
 ) -> dict[str, object]:
@@ -358,40 +399,4 @@ def read_session_flow_yaml(
         lines = cfg_path.read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeDecodeError):
         return {}
-
-    parsed: dict[str, object] = {}
-    current_list_key: str | None = None
-    for raw in lines:
-        stripped = _strip_yaml_comment(raw.rstrip("\r"))
-        if not stripped.strip():
-            continue
-        if stripped[0].isspace():
-            item_text = stripped.lstrip()
-            if current_list_key is not None and item_text.startswith("-"):
-                rest = item_text[1:].strip()
-                if rest:
-                    lst = parsed.setdefault(current_list_key, [])
-                    if isinstance(lst, list):
-                        lst.append(_unquote_yaml_scalar(rest))
-            continue
-        current_list_key = None
-        match = _YAML_KEY_RE.match(stripped)
-        if not match:
-            continue
-        key, val = match.group(1), match.group(2).strip()
-        if not val:
-            parsed[key] = []
-            current_list_key = key
-        elif val.startswith("[") and val.endswith("]"):
-            inner = val[1:-1].strip()
-            if not inner:
-                parsed[key] = []
-            else:
-                parsed[key] = [
-                    _unquote_yaml_scalar(part)
-                    for part in inner.split(",")
-                    if part.strip()
-                ]
-        else:
-            parsed[key] = _unquote_yaml_scalar(val)
-    return parsed
+    return _parse_session_flow_yaml_lines(lines)

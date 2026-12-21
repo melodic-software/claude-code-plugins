@@ -500,6 +500,19 @@ if [[ "$out" != *"plugin-contracts"* ]]; then
 else
   fail "a plugin.json branch ran or named the contract validator: $out"
 fi
+git_test_config "$f" reset --hard "$stub_base" >/dev/null
+printf '#!/usr/bin/env bash\nset -euo pipefail\necho hi | grep -q hi\n' >"$f/scripts/bad-pipefail.sh"
+chmod +x "$f/scripts/bad-pipefail.sh"
+commit "$f" bad-pipefail-shell-script
+run_hook
+expect "a branch adding piped grep -q in a .sh file stops push via pipefail-grep-q" 1 \
+  "PIPED EARLY-EXIT GREP" "pipefail-grep-q failed"
+git_test_config "$f" reset --hard "$stub_base" >/dev/null
+printf '#!/usr/bin/env bash\nset -euo pipefail\ngrep -q hi <<<"hi"\n' >"$f/scripts/good-pipefail.sh"
+chmod +x "$f/scripts/good-pipefail.sh"
+commit "$f" good-pipefail-shell-script
+run_hook
+expect "a branch adding a clean .sh file passes pipefail-grep-q" 0
 git_test_config "$f" update-ref refs/remotes/origin/main "$orig_origin_main"
 
 topic

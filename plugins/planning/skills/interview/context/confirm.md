@@ -166,13 +166,14 @@ until the user confirms; a hand-written Brief carries no stamp. When the context
 ([`routing.md`](routing.md) "Bigger than you thought?"), or the user or harness asks, recommend `/session-flow:workflow` (if enabled) for the next
 step, never on your own context estimate. Keep the Brief terse (scope, schema, code surface).
 
-**Cross-check the Brief once it exists.** SKILL.md's fifth Gate. This run proves every `deferred` and
-`blocked` row reached `### Deferred questions` (matched on the `Q<N>` id each entry leads with) and
-that the Brief carries all nine template headings (TLDR, Problem, Goal, Work size, Constraints,
-Acceptance criteria, Captured assumptions, Out-of-scope, Deferred questions). Fix the Brief, never by
-retiring a row. Exit 1 with `brief=unconfirmed` clears when the user confirms the latest `restate`
-and the Brief is exported again. The gate reads only the stamp, so after any edit to a confirmed
-Brief, post a new `restate`, get a fresh Confirm and export again.
+**Cross-check the Brief once it exists.** SKILL.md's fifth Gate. Immediately after writing the Brief, run:
+
+```bash
+bash "<plugin-root>/scripts/check-open-questions.sh" \
+  --ledger <memory_dir>/<topic-slug>/interview-checklist.md --procedure --brief <memory_dir>/<topic-slug>/PLAN.md
+```
+
+plus any flag the resolved lane's spoke adds to it (re-read that spoke if it is no longer in context); a non-zero exit halts. A run that writes no Brief (a general session, `scope`, an unattended run that exits without the lock) skips it. This run proves every `deferred` and `blocked` row reached `### Deferred questions` (matched on the `Q<N>` id each entry leads with) and that the Brief carries all nine template headings (TLDR, Problem, Goal, Work size, Constraints, Acceptance criteria, Captured assumptions, Out-of-scope, Deferred questions). Fix the Brief, never by retiring a row. Exit 1 with `brief=unconfirmed` clears when the user confirms the latest `restate` and the Brief is exported again. The gate reads only the stamp, so after any edit to a confirmed Brief, post a new `restate`, get a fresh Confirm and export again.
 
 **Revise or start fresh.** On **revise**, edit the Brief in place; on **start fresh**, put a dated
 scope-change note atop it saying why before rewriting. Never silently overwrite.

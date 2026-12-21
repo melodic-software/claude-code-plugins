@@ -77,8 +77,8 @@ def write(path, text):
 
 
 def run_validator(*args):
-    return subprocess.run(
-        [sys.executable, str(SCRIPT)] + list(args),
+    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
     )
@@ -124,7 +124,7 @@ class ValidatorTestCase(unittest.TestCase):
 
     def validate_without_node(self) -> "subprocess.CompletedProcess[str]":
         """Run with an empty PATH, so only the offline Python check grades."""
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(SCRIPT), str(self.eval_dir)],
             capture_output=True,
             text=True,
@@ -135,8 +135,7 @@ class ValidatorTestCase(unittest.TestCase):
         self.case(
             "two-plugins",
             prompt=CLEAN_PROMPT,
-            case_yaml='schema_version: "1.1"\nname: two-plugins\nplugins: %s\n'
-            % plugins,
+            case_yaml=f'schema_version: "1.1"\nname: two-plugins\nplugins: {plugins}\n',
             graders={"names-conftest": REGEX_GRADER},
         )
         return self.validate_without_node()
@@ -152,8 +151,8 @@ class ValidatorTestCase(unittest.TestCase):
 
     def validate_on_path(self, directory, *args):
         """Run with `directory` as the whole PATH, so only its engines run."""
-        return subprocess.run(
-            [sys.executable, str(SCRIPT), str(self.eval_dir)] + list(args),
+        return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+            [sys.executable, str(SCRIPT), str(self.eval_dir), *args],
             capture_output=True,
             text=True,
             env=dict(os.environ, PATH=str(directory)),
@@ -215,8 +214,8 @@ class UnknownKeyFixture(ValidatorTestCase):
         self.assertNotIn("FAIL", result.stdout)
         for key in ("artifact_publish", "growthbook_overrides"):
             self.assertIn(
-                'WARN undocumented-keys/prompt.md: frontmatter key "%s" loads but '
-                "is undocumented" % key,
+                f'WARN undocumented-keys/prompt.md: frontmatter key "{key}" loads but '
+                "is undocumented",
                 result.stdout,
             )
 
@@ -1155,8 +1154,7 @@ class SkillBashGrant(ValidatorTestCase):
     def bash_case(self, tools, prompt_line="/sample:setup check", tags="[other]"):
         self.case(
             "setup-check",
-            prompt="---\ntags: %s\nallowed_tools: [%s]\n---\n\n%s\n"
-            % (tags, tools, prompt_line),
+            prompt=f"---\ntags: {tags}\nallowed_tools: [{tools}]\n---\n\n{prompt_line}\n",
             graders={"names-conftest": REGEX_GRADER},
         )
         return self.validate_without_node()
@@ -1394,7 +1392,8 @@ class SiblingPlugins(ValidatorTestCase):
 
     def sibling_paths(self) -> "list[str]":
         spec = importlib.util.spec_from_file_location("validate_cases", SCRIPT)
-        assert spec is not None and spec.loader is not None
+        if spec is None or spec.loader is None:
+            raise AssertionError("failed to load validate-cases spec")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         return module.sibling_plugins(str(self.eval_dir))
@@ -1477,7 +1476,7 @@ class SiblingPlugins(ValidatorTestCase):
 
     @unittest.skipIf(os.name == "nt", "a directory symlink needs a privilege")
     def test_sibling_reached_through_a_symlink_fails(self):
-        os.symlink("partner", str(self.plugins / "alias"), target_is_directory=True)
+        (self.plugins / "alias").symlink_to("partner", target_is_directory=True)
         self.assert_fail(
             self.plugins_case(f'["../..", "{_UP3}alias"]'),
             f'plugins entry "{_UP3}alias" is not loadable: it resolves outside',
@@ -1487,8 +1486,8 @@ class SiblingPlugins(ValidatorTestCase):
     def test_absolute_sibling_entry_fails(self):
         entry = (self.plugins / "partner").as_posix()
         self.assert_fail(
-            self.plugins_case('["../..", "%s"]' % entry),
-            'plugins entry "%s" is not loadable: it resolves outside' % entry,
+            self.plugins_case(f'["../..", "{entry}"]'),
+            f'plugins entry "{entry}" is not loadable: it resolves outside',
         )
         self.assertEqual([], self.siblings())
 
@@ -1497,9 +1496,8 @@ class SiblingPlugins(ValidatorTestCase):
             with self.subTest(target=target.name):
                 entry = target.as_posix()
                 self.assert_fail(
-                    self.plugins_case('["%s"]' % entry),
-                    'plugins entry "%s" is not loadable: it is an absolute path'
-                    % entry,
+                    self.plugins_case(f'["{entry}"]'),
+                    f'plugins entry "{entry}" is not loadable: it is an absolute path',
                 )
 
     def test_climb_through_the_parent_s_own_name_fails(self):
@@ -1534,10 +1532,8 @@ class SiblingPlugins(ValidatorTestCase):
     @unittest.skipIf(os.name == "nt", "a directory symlink needs a privilege")
     def test_sibling_whose_manifest_directory_is_a_symlink_fails(self):
         (self.plugins / "linked").mkdir()
-        os.symlink(
-            str(Path("..") / "partner" / ".claude-plugin"),
-            str(self.plugins / "linked" / ".claude-plugin"),
-            target_is_directory=True,
+        (self.plugins / "linked" / ".claude-plugin").symlink_to(
+            Path("..") / "partner" / ".claude-plugin", target_is_directory=True
         )
         self.assert_fail(
             self.plugins_case(f'["../..", "{_UP3}linked"]'),
@@ -1548,9 +1544,8 @@ class SiblingPlugins(ValidatorTestCase):
     @unittest.skipIf(os.name == "nt", "a symlink needs a privilege")
     def test_sibling_whose_manifest_is_a_symlink_fails(self):
         (self.plugins / "linked" / ".claude-plugin").mkdir(parents=True)
-        os.symlink(
-            str(Path(self._tmp) / "outside" / ".claude-plugin" / "plugin.json"),
-            str(self.plugins / "linked" / ".claude-plugin" / "plugin.json"),
+        (self.plugins / "linked" / ".claude-plugin" / "plugin.json").symlink_to(
+            Path(self._tmp) / "outside" / ".claude-plugin" / "plugin.json"
         )
         self.assert_fail(
             self.plugins_case(f'["../..", "{_UP3}linked"]'),
@@ -1561,15 +1556,13 @@ class SiblingPlugins(ValidatorTestCase):
     @unittest.skipIf(os.name == "nt", "a directory symlink needs a privilege")
     def test_entry_through_a_symlink_that_lands_elsewhere_fails(self):
         (self.eval_dir / "two-plugins").mkdir()
-        os.symlink(
-            str(self.plugins),
-            str(self.eval_dir / "two-plugins" / "hop"),
-            target_is_directory=True,
+        (self.eval_dir / "two-plugins" / "hop").symlink_to(
+            self.plugins, target_is_directory=True
         )
         entry = f"hop/{_UP4}partner"
         self.assert_fail(
-            self.plugins_case('["../..", "%s"]' % entry),
-            'plugins entry "%s" is not loadable: it resolves outside' % entry,
+            self.plugins_case(f'["../..", "{entry}"]'),
+            f'plugins entry "{entry}" is not loadable: it resolves outside',
         )
         self.assertEqual([], self.siblings())
 
@@ -1577,11 +1570,11 @@ class SiblingPlugins(ValidatorTestCase):
     def test_entry_through_a_symlink_that_lands_on_the_sibling_fails(self):
         deep = self.eval_dir / "two-plugins" / "deep"
         deep.mkdir(parents=True)
-        os.symlink(str(deep), str(deep.parent / "hop"), target_is_directory=True)
+        (deep.parent / "hop").symlink_to(deep, target_is_directory=True)
         entry = f"hop/{_UP4}partner"
         self.assert_fail(
-            self.plugins_case('["../..", "%s"]' % entry),
-            'plugins entry "%s" is not loadable: it resolves outside' % entry,
+            self.plugins_case(f'["../..", "{entry}"]'),
+            f'plugins entry "{entry}" is not loadable: it resolves outside',
         )
         self.assertEqual([], self.siblings())
 
@@ -1630,7 +1623,7 @@ class OutputContract(ValidatorTestCase):
 
 
 def regex_grader(pattern, extra=""):
-    return '---\ntype: regex\npattern: "%s"\n%s---\n' % (pattern, extra)
+    return f'---\ntype: regex\npattern: "{pattern}"\n{extra}---\n'
 
 
 class SampleAnswers(ValidatorTestCase):
@@ -1929,8 +1922,8 @@ class R2Regression(ValidatorTestCase):
 
 
 HAS_NODE = shutil.which("node") is not None
-REAL_NODE = 'PATH=%s\nexport PATH\nexec node "$@"\n' % shlex.quote(
-    os.environ.get("PATH", "")
+REAL_NODE = 'PATH={}\nexport PATH\nexec node "$@"\n'.format(
+    shlex.quote(os.environ.get("PATH", ""))
 )
 
 
@@ -2011,7 +2004,7 @@ class JavaScriptSyntax(ValidatorTestCase):
             self.case(
                 "c",
                 prompt=CLEAN_PROMPT,
-                graders={"g": regex_grader("[\\\\A]x", "flags: %s\n" % flag)},
+                graders={"g": regex_grader("[\\\\A]x", f"flags: {flag}\n")},
             )
             self.assertIn("Python-only", self.validate().stdout)
 
@@ -2104,10 +2097,10 @@ class JavaScriptSyntax(ValidatorTestCase):
 
 def probe_stub(output, status=0, stderr=""):
     """A stand-in engine that drains stdin, prints `output` and exits `status`."""
-    body = "while read -r _; do :; done\nprintf '%%s' '%s'\n" % output
+    body = f"while read -r _; do :; done\nprintf '%s' '{output}'\n"
     if stderr:
-        body += "printf '%%s\\n' '%s' >&2\n" % stderr
-    return body + "exit %d\n" % status
+        body += f"printf '%s\\n' '{stderr}' >&2\n"
+    return f"{body}exit {status}\n"
 
 
 SORTED = '[{"answers":[{"found":true,"count":1},{"found":false,"count":0}]}]'
@@ -2190,7 +2183,7 @@ def history_records(*links):
             record["uuid"] = uuid
         if parent is not Ellipsis:
             record["parentUuid"] = parent
-        record["message"] = {"role": record["type"], "content": "turn %d" % number}
+        record["message"] = {"role": record["type"], "content": f"turn {number}"}
         records.append(json.dumps(record))
     return "\n".join(records) + "\n"
 
@@ -2301,18 +2294,14 @@ class StaleReferences(ValidatorTestCase):
     ):
         return self.case(
             "refs",
-            case_yaml='schema_version: "1.1"\nname: refs\ntags: %s\n%s'
-            "execution:\n  prompt: '%s'\n  allowed_tools: [Read, Skill, Agent]\n"
-            "graders:\n  - name: says-done\n    type: regex\n    pattern: done\n%s"
-            % (tags, context, prompt_line, graders),
+            case_yaml=f'schema_version: "1.1"\nname: refs\ntags: {tags}\n{context}'
+            f"execution:\n  prompt: '{prompt_line}'\n  allowed_tools: [Read, Skill, Agent]\n"
+            f"graders:\n  - name: says-done\n    type: regex\n    pattern: done\n{graders}",
         )
 
     @staticmethod
     def tool_grader(name, tool, input_match):
-        return (
-            "  - name: %s\n    type: tool_used\n    tool: %s\n    input_match: '%s'\n"
-            % (name, tool, input_match)
-        )
+        return f"  - name: {name}\n    type: tool_used\n    tool: {tool}\n    input_match: '{input_match}'\n"
 
     def test_a_leading_slash_skill_that_resolves_to_no_skill_fails(self):
         self.ref_case(prompt_line="/demo:gone go")
@@ -2335,8 +2324,8 @@ class StaleReferences(ValidatorTestCase):
         ):
             self.assert_fail(
                 result,
-                'FAIL refs/case.yaml: context.%s "%s" names no file or directory '
-                "in the case directory" % (field, value),
+                f'FAIL refs/case.yaml: context.{field} "{value}" names no file or directory '
+                "in the case directory",
             )
 
     def test_a_skill_or_agent_input_match_naming_nothing_fails(self):
@@ -2377,8 +2366,8 @@ class StaleReferences(ValidatorTestCase):
         for grader in ("non-capturing", "capturing", "alternative"):
             self.assert_fail(
                 result,
-                'FAIL refs/case.yaml: grader "%s" input_match names demo:gone, but '
-                "plugins/demo/skills/gone/SKILL.md does not exist" % grader,
+                f'FAIL refs/case.yaml: grader "{grader}" input_match names demo:gone, but '
+                "plugins/demo/skills/gone/SKILL.md does not exist",
             )
         self.assertNotIn('"open-group" input_match', result.stdout)
 
@@ -2457,7 +2446,7 @@ class CoversFile(unittest.TestCase):
 
     def covers(self, text: str) -> "subprocess.CompletedProcess[str]":
         (self.case_dir / "covers.txt").write_text(text, encoding="utf-8")
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(SCRIPT), str(self.eval_dir)],
             capture_output=True,
             text=True,

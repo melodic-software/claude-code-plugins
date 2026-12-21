@@ -14,9 +14,7 @@ capture stands in for both majors and the stub only varies the version line.
 
 from __future__ import annotations
 
-import glob
 import json
-import os
 import subprocess
 import tempfile
 import unittest
@@ -24,9 +22,9 @@ from pathlib import Path
 from typing import NamedTuple
 
 from harness.stub_harness import (
-    RunEnv,
     REPO_ROOT,
     TOOL_OUTPUT,
+    RunEnv,
     run_adapter,
     version_gate,
     write_stub,
@@ -238,12 +236,12 @@ class JscpdAdapterTests(unittest.TestCase):
             self.assertIn("unsupported format", result.stderr)
 
     def test_the_temporary_output_directory_is_removed(self) -> None:
-        pattern = os.path.join(tempfile.gettempdir(), "code-metrics-jscpd-*")
-        before = set(glob.glob(pattern))
+        tmp_root = Path(tempfile.gettempdir())
+        before = set(tmp_root.glob("code-metrics-jscpd-*"))
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp))
             run("collect", "bash", "duplication", ALPHA, BETA, path_prefix=Path(tmp))
-        self.assertEqual(set(glob.glob(pattern)) - before, set())
+        self.assertEqual(set(tmp_root.glob("code-metrics-jscpd-*")) - before, set())
 
     def test_explicit_caps_reach_the_command_line_on_both_majors(self) -> None:
         for version in ("jscpd 4.3.0", "jscpd 5.2.0"):

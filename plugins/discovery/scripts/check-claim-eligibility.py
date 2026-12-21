@@ -46,6 +46,7 @@ import fnmatch
 import importlib.util
 import sys
 from pathlib import Path
+from typing import Any
 
 USAGE = (
     __doc__
@@ -79,6 +80,27 @@ def norm(value: str | None) -> str:
     return (value or "").strip().casefold()
 
 
+def _check_flag_claim(
+    claim: dict[str, Any], kind: object, owner: str, has_reason: bool
+) -> list[str]:
+    problems: list[str] = []
+    if kind != "content":
+        problems.append(
+            f"{FLAG} needs claim_kind: content; a {kind} claim gets no flag"
+        )
+    if not has_reason:
+        problems.append(f"{FLAG} needs a single_source: reason")
+    if owner and not any(
+        s.get("role") == "primary" and norm(s.get("pool")) == owner
+        for s in claim["sources"]
+    ):
+        problems.append(
+            f"{FLAG} needs a primary whose pool is the source_owner "
+            f"({claim.get('source_owner')}); a third-party report is not eligible"
+        )
+    return problems
+
+
 def check_claim(claim: dict) -> list[str]:
     problems: list[str] = []
     kind = claim.get("claim_kind")
@@ -98,19 +120,7 @@ def check_claim(claim: dict) -> list[str]:
 
     has_reason = bool(norm(claim.get("single_source")))
     if confidence == FLAG:
-        if kind != "content":
-            problems.append(
-                f"{FLAG} needs claim_kind: content; a {kind} claim gets no flag"
-            )
-        if not has_reason:
-            problems.append(f"{FLAG} needs a single_source: reason")
-        if owner and not any(
-            s.get("role") == "primary" and norm(s.get("pool")) == owner for s in sources
-        ):
-            problems.append(
-                f"{FLAG} needs a primary whose pool is the source_owner "
-                f"({claim.get('source_owner')}); a third-party report is not eligible"
-            )
+        problems.extend(_check_flag_claim(claim, kind, owner, has_reason))
     elif has_reason:
         problems.append(f"single_source: is only for {FLAG}, not {confidence}")
 

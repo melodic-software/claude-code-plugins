@@ -3,6 +3,28 @@
 All notable changes to the `event-storming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.11.20] - 2026-12-21
+
+### Changed
+
+- Synced shared helpers (`plugin-options.mjs`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
+- Synced shared helpers (`config-cascade.mjs`, `html-escape.mjs`,
+  `yaml-subset.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`view-settings.mjs`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
+## [0.11.19] - 2026-12-20
+
+### Changed
+
+- Replaced the `vault-exec` mention in `reference/board-backends/miro.md` with generic secret-wrapper wording matching the `miro` README.
+
+- Synced shared `lib/` helpers (`prerequisites.mjs`, `html-escape.mjs`, `view-builder.mjs`, `git-hooks/install.mjs`) with Windows `.bat`/`.cmd` invocation hardening, atomic skip-notice marker writes, linear HTML markup validation, and escaped git-hook job regexes.
+
 ## [0.11.18] - 2026-12-20
 
 ### Changed

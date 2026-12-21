@@ -372,9 +372,9 @@ def _build_shape2_frontmatter(spec: SkeletonSpec) -> tuple[list[str], list[str]]
     if spec.pred is None:
         chain = [*([spec.gone[0]] if spec.gone else []), spec.target.name]
     elif spec.pred.shape in (None, 1):
-        chain = legacy_chain(spec.pred) + [spec.target.name]
+        chain = [*legacy_chain(spec.pred), spec.target.name]
     else:
-        chain = spec.pred.chain + [spec.target.name]
+        chain = [*spec.pred.chain, spec.target.name]
     fm = [
         "---",
         "type: handoff",

@@ -153,9 +153,9 @@ def test_local_read_does_not_need_python3_on_path(host, tmp_path):
 
 def test_remote_repo_identity(host, tmp_path):
     config, work = host
-    subprocess.run(["git", "init", "-q", str(work)], check=True)
-    local = subprocess.run(
-        ["bash", str(STATE_KEY), "--root", str(work)],
+    subprocess.run([shutil.which("git") or "git", "init", "-q", str(work)], check=True)  # noqa: S603 -- test fixture runs trusted subprocess argv
+    local = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        [shutil.which("bash") or "bash", str(STATE_KEY), "--root", str(work)],
         capture_output=True,
         text=True,
         check=True,
@@ -294,7 +294,7 @@ def test_two_remote_readers(host, tmp_path):
     )
     (gate / "bash").chmod(0o755)
     env = {**os.environ, "PATH": f"{gate}{os.pathsep}{os.environ['PATH']}"}
-    first = subprocess.Popen(
+    first = subprocess.Popen(  # noqa: S603 -- test fixture runs trusted subprocess argv
         transcript_run.command(None),
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
@@ -318,7 +318,7 @@ def test_two_remote_readers(host, tmp_path):
 def test_stalled_caller_holds_no_lock(host, tmp_path):
     config, _ = host
     options = lock_options(tmp_path)
-    stalled = subprocess.Popen(
+    stalled = subprocess.Popen(  # noqa: S603 -- test fixture runs trusted subprocess argv
         transcript_run.command(None), stdin=subprocess.PIPE, stdout=subprocess.PIPE
     )
     stalled.stdin.write(transcript_run.manifest({"config_dir": str(config), **options}))
@@ -465,7 +465,7 @@ def test_imports_without_fcntl_resource(tmp_path):
         f"lock = transcript_run.local_lock({lock_options(tmp_path)['lock_name']!r}, platform='win32')\n"
         "print(lock.mechanism, lock.acquired, transcript_run.peak_rss_bytes())\n"
     )
-    done = subprocess.run(
+    done = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
         [sys.executable, "-c", probe], capture_output=True, text=True, timeout=60
     )
     assert done.returncode == 0, done.stderr
@@ -608,11 +608,14 @@ def test_local_readers_share_the_data_dir_lock_across_socket_names(host, tmp_pat
 
 
 def _unshare_net_works() -> bool:
-    if shutil.which("unshare") is None:
+    unshare = shutil.which("unshare")
+    if unshare is None:
         return False
     return (
-        subprocess.run(
-            ["unshare", "-rn", "true"], capture_output=True, timeout=30
+        subprocess.run(  # noqa: S603 -- test fixture checks resolved unshare binary
+            [unshare, "-rn", "true"],
+            capture_output=True,
+            timeout=30,
         ).returncode
         == 0
     )
@@ -636,8 +639,12 @@ def test_local_reader_in_another_network_namespace_sees_the_file_lock(host, tmp_
         "data_lock": str(Path(data) / transcript_run.DATA_LOCK_FILE),
     }
     try:
-        done = subprocess.run(
-            ["unshare", "-rn", *transcript_run.command(None)],
+        done = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+            [
+                shutil.which("unshare") or "unshare",
+                "-rn",
+                *transcript_run.command(None),
+            ],
             input=transcript_run.manifest(args),
             capture_output=True,
             timeout=60,

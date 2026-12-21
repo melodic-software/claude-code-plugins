@@ -34,6 +34,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import Any
 
 WATCHED = ("Skill", "Task", "TaskStop", "ToolSearch")
 ALIASES = {"Agent": "Task"}
@@ -47,8 +48,8 @@ def fail(message: str) -> int:
     return 1
 
 
-def read_lines(path: Path) -> list[dict]:
-    lines = []
+def read_lines(path: Path) -> list[dict[str, Any]]:
+    lines: list[dict[str, Any]] = []
     for text in path.read_text(encoding="utf-8").splitlines():
         try:
             line = json.loads(text)
@@ -59,16 +60,58 @@ def read_lines(path: Path) -> list[dict]:
     return lines
 
 
-def text_of(content) -> str:
+def text_of(content: Any) -> str:
     if isinstance(content, list):
         return " ".join(str(p.get("text", "")) for p in content if isinstance(p, dict))
     return "" if content is None else str(content)
 
 
-def states(trace: list[dict]) -> tuple[str, list[str], dict[str, str]]:
-    version, offered = "unknown", []
-    calls: dict[str, str] = {}
-    results: dict[str, tuple[bool, str]] = {}
+def _collect_trace_blocks(
+    line: dict[str, Any], calls: dict[str, Any], results: dict[Any, tuple[bool, str]]
+) -> None:
+    content = (line.get("message") or {}).get("content")
+    for block in content if isinstance(content, list) else []:
+        if not isinstance(block, dict):
+            continue
+        if block.get("type") == "tool_use":
+            raw_name = block.get("name")
+            name = (
+                ALIASES.get(raw_name, raw_name) if isinstance(raw_name, str) else None
+            )
+            if name in WATCHED and name not in calls:
+                calls[name] = block.get("id")
+        elif block.get("type") == "tool_result":
+            results[block.get("tool_use_id")] = (
+                bool(block.get("is_error")),
+                text_of(block.get("content")),
+            )
+
+
+def _classify_tool_state(
+    name: str,
+    offered_names: set[str],
+    calls: dict[str, Any],
+    denied: set[str],
+    results: dict[Any, tuple[bool, str]],
+) -> str:
+    use_id = calls.get(name)
+    if use_id is None:
+        return "not-called" if name in offered_names else "absent"
+    if use_id in denied:
+        return "denied"
+    if use_id not in results:
+        return "no-result"
+    is_error, text = results[use_id]
+    if not is_error:
+        return "ran"
+    return "denied" if DENIAL_TEXT in text.lower() else "refused"
+
+
+def states(trace: list[dict[str, Any]]) -> tuple[str, list[str], dict[str, str]]:
+    version: str = "unknown"
+    offered: list[str] = []
+    calls: dict[str, Any] = {}
+    results: dict[Any, tuple[bool, str]] = {}
     denied: set[str] = set()
     for line in trace:
         kind = (line.get("type"), line.get("subtype"))
@@ -81,35 +124,12 @@ def states(trace: list[dict]) -> tuple[str, list[str], dict[str, str]]:
             for entry in line.get("permission_denials") or []:
                 if isinstance(entry, dict) and entry.get("tool_use_id"):
                     denied.add(entry["tool_use_id"])
-        content = (line.get("message") or {}).get("content")
-        for block in content if isinstance(content, list) else []:
-            if not isinstance(block, dict):
-                continue
-            if block.get("type") == "tool_use":
-                name = ALIASES.get(block.get("name"), block.get("name"))
-                if name in WATCHED and name not in calls:
-                    calls[name] = block.get("id")
-            elif block.get("type") == "tool_result":
-                results[block.get("tool_use_id")] = (
-                    bool(block.get("is_error")),
-                    text_of(block.get("content")),
-                )
+        _collect_trace_blocks(line, calls, results)
     offered_names = {ALIASES.get(t, t) for t in offered}
-    found = {}
-    for name in WATCHED:
-        use_id = calls.get(name)
-        if use_id is None:
-            found[name] = "not-called" if name in offered_names else "absent"
-        elif use_id in denied:
-            found[name] = "denied"
-        elif use_id not in results:
-            found[name] = "no-result"
-        else:
-            is_error, text = results[use_id]
-            if not is_error:
-                found[name] = "ran"
-            else:
-                found[name] = "denied" if DENIAL_TEXT in text.lower() else "refused"
+    found = {
+        name: _classify_tool_state(name, offered_names, calls, denied, results)
+        for name in WATCHED
+    }
     return version, offered, found
 
 
@@ -136,11 +156,11 @@ def remove_tree(path: Path) -> None:
     rmtree cannot enter."""
     for top, dirs, _ in os.walk(path):
         for name in dirs:
-            child = os.path.join(top, name)
-            if os.path.islink(child):
+            child = Path(top) / name
+            if child.is_symlink():
                 continue
             with contextlib.suppress(OSError):
-                os.chmod(child, 0o700)
+                child.chmod(0o700)
     shutil.rmtree(path, ignore_errors=True)
 
 
@@ -192,7 +212,7 @@ def report(plugin: Path, out: Path, tmp: Path) -> int:
         trace_path = run["tracePath"]
     except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
         return fail(f"no run with a tracePath in {out.name}: {exc!r}")
-    if not os.path.isabs(trace_path):
+    if not Path(trace_path).is_absolute():
         trace_path = str(out.parent / trace_path)
     try:
         trace = read_lines(Path(trace_path))

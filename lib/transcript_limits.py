@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """The per-host reader locks and the resource limits a reading child enforces on itself.
 
 `transcript_run` re-exports every name here and documents them; the reading child loads this
@@ -7,6 +6,7 @@ module before it (`transcript_run.MODULES`). Stdlib only; Python 3.10+.
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import os
 import shutil
@@ -21,7 +21,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from transcript_sources import PLATFORMS, HostLimits
-import contextlib
 
 try:
     import fcntl
@@ -337,15 +336,15 @@ class AppliedLimits:
     ceiling: int | None
 
 
-class _Unavailable(Exception):
+class _UnavailableError(Exception):
     """A limit this process cannot enforce; the message says why."""
 
 
 def _rss_check(limits: HostLimits, ceiling: int | None, basis: str) -> dict:
     if ceiling is None:
-        raise _Unavailable(f"no memory figure to set the ceiling from ({basis})")
+        raise _UnavailableError(f"no memory figure to set the ceiling from ({basis})")
     if current_rss() is None:
-        raise _Unavailable("this host reports no resident memory for the reader")
+        raise _UnavailableError("this host reports no resident memory for the reader")
     return {
         "memory_bytes": ceiling,
         "memory_basis": basis,
@@ -355,10 +354,10 @@ def _rss_check(limits: HostLimits, ceiling: int | None, basis: str) -> dict:
 
 def _rlimit_as(limits: HostLimits, ceiling: int | None, _basis: str) -> dict:
     if resource is None:
-        raise _Unavailable("the resource module is missing")
+        raise _UnavailableError("the resource module is missing")
     size = _proc_bytes("/proc/self/status", "VmSize")
     if ceiling is None or size is None:
-        raise _Unavailable("no ceiling, or no address-space size, to set it from")
+        raise _UnavailableError("no ceiling, or no address-space size, to set it from")
     cap = size + int(ceiling * limits.backstop_ratio)
     _soft, hard = resource.getrlimit(resource.RLIMIT_AS)
     if hard != resource.RLIM_INFINITY:
@@ -366,7 +365,7 @@ def _rlimit_as(limits: HostLimits, ceiling: int | None, _basis: str) -> dict:
     try:
         resource.setrlimit(resource.RLIMIT_AS, (cap, hard))
     except (OSError, ValueError) as exc:
-        raise _Unavailable(
+        raise _UnavailableError(
             f"RLIMIT_AS could not be set ({type(exc).__name__})"
         ) from None
     return {"backstop_bytes": cap}
@@ -374,29 +373,29 @@ def _rlimit_as(limits: HostLimits, ceiling: int | None, _basis: str) -> dict:
 
 def _nice(limits: HostLimits, _ceiling: int | None, _basis: str) -> dict:
     if not hasattr(os, "nice"):
-        raise _Unavailable("os.nice is missing")
+        raise _UnavailableError("os.nice is missing")
     try:
         os.nice(limits.nice)
     except OSError as exc:
-        raise _Unavailable(f"nice failed ({type(exc).__name__})") from None
+        raise _UnavailableError(f"nice failed ({type(exc).__name__})") from None
     return {"nice": limits.nice}
 
 
 def _ionice(_limits: HostLimits, _ceiling: int | None, _basis: str) -> dict:
     exe = shutil.which("ionice")
     if exe is None:
-        raise _Unavailable("ionice is not installed")
+        raise _UnavailableError("ionice is not installed")
     try:
-        done = subprocess.run(
+        done = subprocess.run(  # noqa: S603  # fixed ionice argv with resolved executable
             [exe, "-c", "2", "-n", "7", "-p", str(os.getpid())],
             stdin=subprocess.DEVNULL,
             capture_output=True,
             timeout=IONICE_TIMEOUT_S,
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        raise _Unavailable(f"ionice failed ({type(exc).__name__})") from None
+        raise _UnavailableError(f"ionice failed ({type(exc).__name__})") from None
     if done.returncode != 0:
-        raise _Unavailable(f"ionice exited {done.returncode}")
+        raise _UnavailableError(f"ionice exited {done.returncode}")
     return {"ionice": "best-effort 7"}
 
 
@@ -425,21 +424,27 @@ def apply_limits(
             continue
         try:
             applied.update(ENFORCERS[mechanism](limits, ceiling, basis))
-        except _Unavailable as why:
+        except _UnavailableError as why:
             missing[limit] = str(why)
     return AppliedLimits(
         applied, missing, None if "memory_ceiling" in missing else ceiling
     )
 
 
-class CeilingReached(Exception):
+class CeilingReachedError(Exception):
     def __init__(self, rss: int) -> None:
         super().__init__(rss)
         self.rss = rss
 
 
-class DeadlineReached(Exception):
+CeilingReached = CeilingReachedError
+
+
+class DeadlineReachedError(Exception):
     pass
+
+
+DeadlineReached = DeadlineReachedError
 
 
 class _Meter:

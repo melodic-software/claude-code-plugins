@@ -3,6 +3,27 @@
 All notable changes to the `code-metrics` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.3.2] - 2026-12-21
+
+### Changed
+
+- Synced shared `lib/` `yaml_subset.py` with canonical Ruff cleanups.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
+## [3.3.1] - 2026-12-20
+
+### Changed
+
+- Rename local `ccn` variable to `complexity` in `collectors/lizard.py` (preserving the `cyclomatic` output key) and synced shared `prerequisites.mjs`.
+
+- Sync Ruff SIM (flake8-simplify) fixes from lib/suppression-scan.py.
+
+### Fixed
+
+- Align shared plugin-cache install-path parsing, convention-home scanner exports, Python CLAUDE_CONFIG_DIR tilde expansion, and yaml_subset parity across vendored lib copies.
+
 ## [3.3.0] - 2026-12-20
 
 ### Added

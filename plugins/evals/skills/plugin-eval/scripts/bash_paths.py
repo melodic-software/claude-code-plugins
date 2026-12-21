@@ -6,7 +6,7 @@ Python 3.8+, standard library only.
 from __future__ import annotations
 
 import posixpath
-from typing import Sequence
+from collections.abc import Sequence
 
 from bash_reads import (
     END_OF_FLAGS,

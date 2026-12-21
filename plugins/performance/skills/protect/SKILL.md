@@ -24,7 +24,7 @@ a flag, run it only after the field read that verify's Next routes to shows the 
 shows no gain, turn the flag off instead. It proposes files; a human approves them. It never
 merges, and no model runs in CI: the check is a script and a number.
 
-Read [`${CLAUDE_PLUGIN_ROOT}/reference/techniques.md#g-protect-the-win`](${CLAUDE_PLUGIN_ROOT}/reference/techniques.md#g-protect-the-win)
+Read [`${CLAUDE_PLUGIN_ROOT}/reference/techniques-optimize-and-ship.md#g-protect-the-win`](${CLAUDE_PLUGIN_ROOT}/reference/techniques-optimize-and-ship.md#g-protect-the-win)
 for the technique entries this skill applies.
 
 ## 1. Choose the counter

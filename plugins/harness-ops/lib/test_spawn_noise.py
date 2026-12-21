@@ -6,6 +6,7 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from typing import ClassVar
 
 LIB_DIR = Path(__file__).resolve().parent
 if str(LIB_DIR) not in sys.path:
@@ -32,7 +33,7 @@ class TestModuleStandsAlone(unittest.TestCase):
             "assert callable(spawn_noise.spawn_probe)\n"
             "print('stands-alone')\n"
         )
-        result = subprocess.run(
+        result = subprocess.run(  # noqa: S603  # trusted inline probe via sys.executable
             [sys.executable, "-I", "-c", probe],
             capture_output=True,
             text=True,
@@ -49,8 +50,8 @@ class TestModuleStandsAlone(unittest.TestCase):
 class TestBimodalPredicateIsTwoPart(unittest.TestCase):
     """A wide ratio alone is not the contention signature; the slow mode must be slow too."""
 
-    FAST_WIDE_SPREAD = [18.0, 120.0, 140.0]
-    SLOW_WIDE_SPREAD = [180.0, 1200.0, 1400.0]
+    FAST_WIDE_SPREAD: ClassVar[list[float]] = [18.0, 120.0, 140.0]
+    SLOW_WIDE_SPREAD: ClassVar[list[float]] = [180.0, 1200.0, 1400.0]
 
     def _findings(self, durations):
         return spawn_noise.summarize_spawn_samples(durations, 0, 300)["findings"]
@@ -81,8 +82,8 @@ class TestBimodalPredicateIsTwoPart(unittest.TestCase):
 class TestMeasurabilityVerdict(unittest.TestCase):
     """The refusal must discriminate, and must never be a dead end."""
 
-    QUIET = [120.0, 130.0, 125.0]
-    CONTENDED = [180.0, 1200.0, 1400.0]
+    QUIET: ClassVar[list[float]] = [120.0, 130.0, 125.0]
+    CONTENDED: ClassVar[list[float]] = [180.0, 1200.0, 1400.0]
 
     def test_a_quiet_host_is_measurable_and_a_contended_one_is_not(self):
         # discriminating-skip-required: a refusal that fires on every host refuses nothing.

@@ -1,5 +1,45 @@
 # Changelog: session-flow plugin
 
+## [11.10.2] - 2026-12-21
+
+### Changed
+
+- Sync `transcript_run.py` and sort imports per Ruff `I001`.
+
+- Synced shared `lib/` 7 shared Python helpers with canonical Ruff cleanups.
+
+- Synced shared helpers (`hook-enabled.mjs`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
+- Synced shared helpers (`exec-bash.mjs`, `yaml-subset.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`setup-apply.mjs`)
+  decomposed for Biome complexity limits.
+
+## [11.10.1] - 2026-12-20
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 2/2).
+
+- Sync shared library modules and satisfy Ruff `PERF` rules.
+
+- Refactor shared `setup-apply.mjs` helper to options object for `max-params` compliance.
+
+- Sync Ruff B (flake8-bugbear) fixes from `lib/session_record.py` and plugin scripts.
+
+- Sync Ruff SIM (flake8-simplify) fixes from lib/claude_projects.py and lib/transcript_limits.py.
+
+### Fixed
+
+- Align shared plugin-cache install-path parsing, convention-home scanner exports, Python CLAUDE_CONFIG_DIR tilde expansion, and yaml_subset parity across vendored lib copies.
+
+- Replace nested `Remove-Item` regex matching in `save_point_launch.py` with linear iterative prefix scanning and synced shared `prerequisites.mjs`.
+
 ## [11.10.0] - 2026-12-20
 
 ### Added

@@ -85,7 +85,7 @@ def test_an_authored_line_comes_back_american(stub_path, monkeypatch):
 
 def test_a_single_quoted_phrase_keeps_its_spelling(stub_path, monkeypatch):
     monkeypatch.setenv("PATH", stub_path)
-    quoted = f"He said 'keep the {UK_COLOR}' and ‘the {UK_COLOR}’."
+    quoted = f"He said 'keep the {UK_COLOR}' and \u2018the {UK_COLOR}\u2019."
     assert dialect.americanize(quoted) == (quoted, [])
 
 

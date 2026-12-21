@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -37,8 +38,8 @@ ALLOWLIST = "scripts/docs-only-paths.txt"
 
 
 def git(root: pathlib.Path, *args: str) -> str:
-    return subprocess.run(
-        ["git", "-C", str(root), *args],
+    return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        [shutil.which("git") or "git", "-C", str(root), *args],
         check=True,
         capture_output=True,
         text=True,

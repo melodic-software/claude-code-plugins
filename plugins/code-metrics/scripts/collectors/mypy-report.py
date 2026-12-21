@@ -97,6 +97,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 from typing import Optional
 
 from adapter_paths import (
@@ -168,23 +169,20 @@ def parse_total(table: str) -> Counts:
     return parse_table(table)[1]
 
 
-def _has_init(directory: str) -> bool:
-    return any(
-        os.path.isfile(os.path.join(directory, "__init__" + ext))
-        for ext in PY_EXTENSIONS
-    )
+def _has_init(directory: Path) -> bool:
+    return any((directory / ("__init__" + ext)).is_file() for ext in PY_EXTENSIONS)
 
 
 def _join(prefix: str, name: str) -> str:
     return f"{prefix}.{name}" if prefix else name
 
 
-def _crawl_dir(directory: str, base: str) -> str | None:
+def _crawl_dir(directory: Path, base: Path) -> str | None:
     """The module prefix a directory contributes, or None when the walk
     reaches neither the base nor a package (mypy's `_crawl_up_helper`)."""
-    if os.path.normcase(directory) == base:
+    if directory == base:
         return ""
-    parent, name = os.path.split(directory)
+    parent, name = directory.parent, directory.name
     if not name or parent == directory:
         return None
     if name.endswith("-stubs"):
@@ -198,19 +196,20 @@ def _crawl_dir(directory: str, base: str) -> str | None:
 
 
 def _cwd_base() -> str:
-    return os.path.normcase(os.path.abspath(os.getcwd()))
+    return str(Path.cwd().absolute())
 
 
 def module_name(path: str, base: str) -> str:
     """The module mypy names `path` under `--explicit-package-bases` with
-    `base` (an absolute, normcased directory) as the only base."""
-    parent, filename = os.path.split(os.path.abspath(path))
+    `base` (an absolute directory) as the only base."""
+    resolved = Path(path).absolute()
+    parent, filename = resolved.parent, resolved.name
     stem = filename
     for ext in PY_EXTENSIONS:
         if filename.endswith(ext):
             stem = filename[: -len(ext)]
             break
-    prefix = _crawl_dir(parent, base) or ""
+    prefix = _crawl_dir(parent, Path(base).absolute()) or ""
     return prefix if stem == "__init__" else _join(prefix, stem)
 
 
@@ -287,9 +286,9 @@ def collect(language: str, measure: str, files: list[str]) -> int:
                 file=sys.stderr,
             )
             return 4
-        report = os.path.join(report_dir, "any-exprs.txt")
+        report = Path(report_dir) / "any-exprs.txt"
         try:
-            with open(report, encoding="utf-8") as handle:
+            with report.open(encoding="utf-8") as handle:
                 table = handle.read()
         except OSError:
             print(
@@ -357,7 +356,7 @@ def split_collisions(files: list[str]) -> tuple[list[str], list[tuple[str, str]]
     for path in files:
         name = module_name(path, base)
         kept = first.setdefault(name, path)
-        if kept != path and os.path.abspath(kept) != os.path.abspath(path):
+        if kept != path and Path(kept).absolute() != Path(path).absolute():
             held_out.append((path, name))
         else:
             scope.append(path)
@@ -367,9 +366,9 @@ def split_collisions(files: list[str]) -> tuple[list[str], list[tuple[str, str]]
 def _match_scope_path(reported: str, scope: list[str]) -> str | None:
     if reported in scope:
         return reported
-    norm = os.path.normpath(reported).replace("\\", "/")
+    norm = Path(reported).as_posix()
     for path in scope:
-        if os.path.normpath(path).replace("\\", "/") == norm:
+        if Path(path).as_posix() == norm:
             return path
     return None
 
@@ -401,7 +400,7 @@ def _report_partial(reason: str) -> None:
     target = os.environ.get("CODE_METRICS_PARTIAL_REASON_FILE")
     if target:
         try:
-            with open(target, "w", encoding="utf-8") as handle:
+            with Path(target).open("w", encoding="utf-8") as handle:
                 handle.write(reason + "\n")
             return
         except OSError as exc:

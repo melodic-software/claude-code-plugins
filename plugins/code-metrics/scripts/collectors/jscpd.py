@@ -87,6 +87,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 from adapter_paths import (
     AdapterVerbs,
@@ -113,9 +114,9 @@ def _resolve() -> str | None:
     exe = shutil.which(NAME)
     if exe:
         return exe
-    local = os.path.join(".", "node_modules", ".bin", NAME)
-    if os.path.isfile(local) and os.access(local, os.X_OK):
-        return local
+    local = Path("node_modules") / ".bin" / NAME
+    if local.is_file() and os.access(local, os.X_OK):
+        return str(local)
     return None
 
 
@@ -161,7 +162,7 @@ def parse_lines(text: str) -> int | None:
 def count_lines(path: str) -> int:
     lines = 0
     last = b"\n"
-    with open(path, "rb") as handle:
+    with Path(path).open("rb") as handle:
         for chunk in iter(lambda: handle.read(1 << 16), b""):
             lines += chunk.count(b"\n")
             last = chunk[-1:]
@@ -184,7 +185,7 @@ def prefilter(
     skipped: list[tuple[str, int, int | None]] = []
     for path in files:
         try:
-            size = os.stat(path).st_size
+            size = Path(path).stat().st_size
         except OSError:
             kept.append(path)
             continue
@@ -257,7 +258,7 @@ def report_skips(
     target = os.environ.get("CODE_METRICS_PARTIAL_REASON_FILE")
     if target:
         try:
-            with open(target, "w", encoding="utf-8") as handle:
+            with Path(target).open("w", encoding="utf-8") as handle:
                 handle.write(reason + "\n")
             return
         except OSError as exc:
@@ -307,10 +308,10 @@ def write_paths_config(directory: str, files: list[str]) -> str:
     Absolute, so the list means the same files whichever directory jscpd
     resolves a config file's relative paths against.
     """
-    config = os.path.join(directory, PATHS_CONFIG_BASENAME)
-    with open(config, "w", encoding="utf-8") as handle:
-        json.dump({"path": [os.path.abspath(path) for path in files]}, handle)
-    return config
+    config = Path(directory) / PATHS_CONFIG_BASENAME
+    with config.open("w", encoding="utf-8") as handle:
+        json.dump({"path": [str(Path(path).resolve()) for path in files]}, handle)
+    return str(config)
 
 
 def _command(
@@ -375,9 +376,9 @@ def collect(language: str, measure: str, files: list[str]) -> int:
             text=True,
             check=False,
         )
-        report = os.path.join(output, REPORT_BASENAME)
+        report = Path(output) / REPORT_BASENAME
         try:
-            with open(report, encoding="utf-8") as handle:
+            with report.open(encoding="utf-8") as handle:
                 rows = translate(handle.read(), language)
         except (OSError, ValueError, TypeError) as exc:
             print(

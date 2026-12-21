@@ -197,15 +197,19 @@ export function handoffReason(
 
 export const LOCAL_CLASSIFIER = { linesToMessages, judgeLeg, isCreditStop, handoffReason };
 
+function pushErroredArmTraces(runs, base, traces) {
+  for (const run of Array.isArray(runs) ? runs : []) {
+    if (run?.error === null || run?.error === undefined) continue;
+    const path = run.tracePath;
+    if (typeof path === "string" && path !== "") traces.push(isAbsolute(path) ? path : join(base, path));
+  }
+}
+
 export function erroredTraces(result, base) {
   const traces = [];
   for (const kase of Array.isArray(result?.cases) ? result.cases : []) {
     for (const runs of Object.values(kase?.arms ?? {})) {
-      for (const run of Array.isArray(runs) ? runs : []) {
-        if (run?.error === null || run?.error === undefined) continue;
-        const path = run.tracePath;
-        if (typeof path === "string" && path !== "") traces.push(isAbsolute(path) ? path : join(base, path));
-      }
+      pushErroredArmTraces(runs, base, traces);
     }
   }
   return traces;
@@ -353,23 +357,20 @@ function readJson(path) {
   }
 }
 
-function main(env) {
-  const leg = LEGS[env.LEG];
-  if (!leg) throw new Error(`LEG must be key, subscription or fallback, not ${JSON.stringify(env.LEG)}`);
-  const streams = [];
-  const legUsage = {};
-  const seenTraces = new Set();
-  if (env.PROBE && existsSync(env.PROBE)) {
-    const exitCode = Number.parseInt(env.PROBE_EXIT ?? "", 10);
-    const probeText = readFileSync(env.PROBE, "utf8");
-    streams.push({ text: probeText, exitCode: Number.isInteger(exitCode) ? exitCode : 1 });
-    mergeUsage(legUsage, extractMessagesUsage(linesToMessages(probeText)));
-  }
+function collectProbeStream(env, streams, legUsage) {
+  if (!env.PROBE || !existsSync(env.PROBE)) return;
+  const exitCode = Number.parseInt(env.PROBE_EXIT ?? "", 10);
+  const probeText = readFileSync(env.PROBE, "utf8");
+  streams.push({ text: probeText, exitCode: Number.isInteger(exitCode) ? exitCode : 1 });
+  mergeUsage(legUsage, extractMessagesUsage(linesToMessages(probeText)));
+}
+
+function collectResultStreams(resultFiles, streams, legUsage, seenTraces) {
   let seconds = null;
   let cost = null;
   const results = [];
   const add = (sum, value) => (typeof value === "number" && value >= 0 ? (sum ?? 0) + value : sum);
-  for (const file of (env.RESULTS ?? "").split("\n").filter(Boolean)) {
+  for (const file of resultFiles) {
     const result = readJson(file);
     results.push(result);
     seconds = add(seconds, result?.durationSeconds);
@@ -379,20 +380,35 @@ function main(env) {
       if (existsSync(trace)) streams.push({ text: readFileSync(trace, "utf8"), exitCode: 1 });
     }
   }
+  return { results, seconds, cost };
+}
+
+function writeLegResultFile(path, verdict, { seconds, cost, legUsage }) {
+  if (!path) return;
+  const resultUsage = toResultUsage(legUsage);
+  const message = {
+    type: "result",
+    subtype: verdict.laneClass === "" ? "success" : "error_during_execution",
+    is_error: verdict.laneClass !== "",
+    ...(seconds === null ? {} : { duration_ms: Math.round(seconds * 1000) }),
+    ...(cost === null ? {} : { total_cost_usd: cost }),
+    ...(resultUsage === null ? {} : { usage: resultUsage }),
+  };
+  writeFileSync(path, `${JSON.stringify([message])}\n`);
+}
+
+function main(env) {
+  const leg = LEGS[env.LEG];
+  if (!leg) throw new Error(`LEG must be key, subscription or fallback, not ${JSON.stringify(env.LEG)}`);
+  const streams = [];
+  const legUsage = {};
+  const seenTraces = new Set();
+  collectProbeStream(env, streams, legUsage);
+  const resultFiles = (env.RESULTS ?? "").split("\n").filter(Boolean);
+  const { results, seconds, cost } = collectResultStreams(resultFiles, streams, legUsage, seenTraces);
   const options = { leg, fallbackReady: env.FALLBACK_READY === "true" };
   const verdict = withPartials(judgeLegStreams(streams, options, LOCAL_CLASSIFIER), results, options, LOCAL_CLASSIFIER);
-  if (env.LEG_RESULT) {
-    const resultUsage = toResultUsage(legUsage);
-    const message = {
-      type: "result",
-      subtype: verdict.laneClass === "" ? "success" : "error_during_execution",
-      is_error: verdict.laneClass !== "",
-      ...(seconds === null ? {} : { duration_ms: Math.round(seconds * 1000) }),
-      ...(cost === null ? {} : { total_cost_usd: cost }),
-      ...(resultUsage === null ? {} : { usage: resultUsage }),
-    };
-    writeFileSync(env.LEG_RESULT, `${JSON.stringify([message])}\n`);
-  }
+  writeLegResultFile(env.LEG_RESULT, verdict, { seconds, cost, legUsage });
   return [
     `handoff=${verdict.handoff}`,
     `handoff-reason=${verdict.reason}`,

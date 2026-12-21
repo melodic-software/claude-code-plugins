@@ -12,6 +12,7 @@ import re
 import sys
 import unittest
 from pathlib import Path
+from typing import ClassVar
 
 HERE = Path(__file__).resolve().parent
 SHARED = HERE.parent
@@ -100,7 +101,7 @@ class TestOptionCounts(unittest.TestCase):
     stored bounds state one option count per format: stored adds Something else, and on a multi
     question None of these."""
 
-    WORDS = {
+    WORDS: ClassVar[dict[str, int]] = {
         "two": 2,
         "three": 3,
         "four": 4,

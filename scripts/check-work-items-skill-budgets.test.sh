@@ -39,7 +39,7 @@ check_contains() {
 }
 
 check_budget "plugins/work-items/skills/triage/SKILL.md" 31000
-check_budget "plugins/work-items/skills/work/SKILL.md" 22500
+check_budget "plugins/work-items/skills/work/SKILL.md" 20000
 check_budget "plugins/work-items/skills/work-loop/SKILL.md" 24150
 check_budget "plugins/work-items/skills/decompose/SKILL.md" 18000
 check_budget "plugins/work-items/skills/morning-brief/SKILL.md" 15500

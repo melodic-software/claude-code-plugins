@@ -19,6 +19,8 @@ usage: produce.py init <dir>
 Every path in a board or shot is relative to the production directory and must stay inside it.
 """
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json
@@ -26,6 +28,7 @@ import re
 import shlex
 import sys
 from pathlib import Path
+from typing import Any
 
 HEX = set("0123456789abcdefABCDEF")
 BOARD_FILES = (
@@ -290,9 +293,62 @@ def brief_packs(prod):
     return split_packs(labeled(text, "Packs") or "")
 
 
-def shot_problems(prod):
+def _shot_audio_problems(prod: Path, i: int, audio: object) -> list[str]:
+    if audio is None:
+        return []
+    if (
+        not isinstance(audio, dict)
+        or not isinstance(audio.get("path"), str)
+        or not audio["path"]
+    ):
+        return [f"shots[{i}].audio needs a path"]
+    if not isinstance(audio.get("start"), (int, float)):
+        return [f"shots[{i}].audio.start must be a number"]
+    wav, why = rel(prod, audio["path"], f"shots[{i}].audio.path")
+    if why:
+        return [why]
+    if not wav.is_file():
+        return [f"shots[{i}].audio.path does not exist"]
+    return []
+
+
+def _shot_entry_problems(
+    prod: Path, i: int, shot: object, state: dict[str, Any]
+) -> list[str]:
+    if not isinstance(shot, dict):
+        return [f"shots[{i}] must be an object"]
+    problems: list[str] = []
+    sid = shot.get("id")
+    if not isinstance(sid, str) or not sid.strip() or sid in state["ids"]:
+        problems.append(f"shots[{i}].id must be a new non-empty string")
+    else:
+        state["ids"].add(sid)
+    t0, t1 = shot.get("t0"), shot.get("t1")
+    if not isinstance(t0, (int, float)) or not isinstance(t1, (int, float)) or t1 <= t0:
+        problems.append(f"shots[{i}] needs t0 < t1")
+    elif state["prev"] is not None and abs(t0 - state["prev"]) > 1e-4:
+        problems.append(f"shots[{i}].t0 must meet the previous t1 ({state['prev']})")
+    elif i == 0 and t0 != 0:
+        problems.append("shots[0].t0 must be 0")
+    if isinstance(t1, (int, float)):
+        state["prev"] = t1
+    scene, why = rel(prod, shot.get("scene"), f"shots[{i}].scene")
+    if why:
+        problems.append(why)
+    elif not scene.is_file():
+        problems.append(f"shots[{i}].scene does not exist")
+    pack = shot.get("pack")
+    if not isinstance(pack, str) or not pack.strip():
+        problems.append(f"shots[{i}].pack must be a non-empty string")
+    elif state["packs"] and pack not in state["packs"]:
+        problems.append(f"shots[{i}].pack {pack} is not in the brief Packs")
+    problems.extend(_shot_audio_problems(prod, i, shot.get("audio")))
+    return problems
+
+
+def shot_problems(prod: Path) -> list[str]:
     """Problems with shots.json. Gate failures are separate (exit 2)."""
-    problems = []
+    problems: list[str] = []
     path = prod / "shots.json"
     data, err = load_json(path) if path.is_file() else (None, "missing shots.json")
     if err or not isinstance(data, dict):
@@ -310,57 +366,13 @@ def shot_problems(prod):
     if not isinstance(shots, list) or not shots:
         problems.append("shots.json shots must be a non-empty list")
         return problems
-    packs = set(brief_packs(prod))
-    prev = None
-    ids = set()
+    state: dict[str, Any] = {
+        "packs": set(brief_packs(prod)),
+        "prev": None,
+        "ids": set(),
+    }
     for i, shot in enumerate(shots):
-        if not isinstance(shot, dict):
-            problems.append(f"shots[{i}] must be an object")
-            continue
-        sid = shot.get("id")
-        if not isinstance(sid, str) or not sid.strip() or sid in ids:
-            problems.append(f"shots[{i}].id must be a new non-empty string")
-        else:
-            ids.add(sid)
-        t0, t1 = shot.get("t0"), shot.get("t1")
-        if (
-            not isinstance(t0, (int, float))
-            or not isinstance(t1, (int, float))
-            or t1 <= t0
-        ):
-            problems.append(f"shots[{i}] needs t0 < t1")
-        elif prev is not None and abs(t0 - prev) > 1e-4:
-            problems.append(f"shots[{i}].t0 must meet the previous t1 ({prev})")
-        elif i == 0 and t0 != 0:
-            problems.append("shots[0].t0 must be 0")
-        if isinstance(t1, (int, float)):
-            prev = t1
-        scene, why = rel(prod, shot.get("scene"), f"shots[{i}].scene")
-        if why:
-            problems.append(why)
-        elif not scene.is_file():
-            problems.append(f"shots[{i}].scene does not exist")
-        pack = shot.get("pack")
-        if not isinstance(pack, str) or not pack.strip():
-            problems.append(f"shots[{i}].pack must be a non-empty string")
-        elif packs and pack not in packs:
-            problems.append(f"shots[{i}].pack {pack} is not in the brief Packs")
-        audio = shot.get("audio")
-        if audio is not None:
-            if (
-                not isinstance(audio, dict)
-                or not isinstance(audio.get("path"), str)
-                or not audio["path"]
-            ):
-                problems.append(f"shots[{i}].audio needs a path")
-            elif not isinstance(audio.get("start"), (int, float)):
-                problems.append(f"shots[{i}].audio.start must be a number")
-            else:
-                wav, why = rel(prod, audio["path"], f"shots[{i}].audio.path")
-                if why:
-                    problems.append(why)
-                elif not wav.is_file():
-                    problems.append(f"shots[{i}].audio.path does not exist")
+        problems.extend(_shot_entry_problems(prod, i, shot, state))
     return problems
 
 

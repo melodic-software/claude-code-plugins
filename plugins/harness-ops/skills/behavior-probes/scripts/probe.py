@@ -238,7 +238,7 @@ def cli_args_ok(args) -> bool:
             and flag in CLI_FLAGS
             and isinstance(value, str)
             and re.fullmatch(CLI_FLAGS[flag], value) is not None
-            for flag, value in zip(args[::2], args[1::2])
+            for flag, value in zip(args[::2], args[1::2], strict=True)
         )
     )
 
@@ -318,6 +318,24 @@ def print_problems(case: dict, target: dict, by_id: dict[str, dict]) -> list[str
     return problems
 
 
+def _compile_regex_error(pattern: Any) -> str | None:
+    try:
+        re.compile(pattern)
+    except (re.error, TypeError) as exc:
+        return str(exc)
+    return None
+
+
+def _validate_regex_list(cid: str, name: str, value: Any, required: bool) -> str | None:
+    if not isinstance(value, list) or (required and not value):
+        return f"{cid}: target.{name} must be a list of regexes"
+    for pattern in value:
+        error = _compile_regex_error(pattern)
+        if error is not None:
+            return f"{cid}: target.{name} holds a bad regex: {error}"
+    return None
+
+
 def grep_problems(cid: str, target: dict[str, Any]) -> list[str]:
     patterns, absent = target.get("patterns"), target.get("absent", [])
     lists = (
@@ -326,13 +344,9 @@ def grep_problems(cid: str, target: dict[str, Any]) -> list[str]:
         ("requires", target.get("requires", []), False),
     )
     for name, value, required in lists:
-        if not isinstance(value, list) or (required and not value):
-            return [f"{cid}: target.{name} must be a list of regexes"]
-        for pattern in value:
-            try:
-                re.compile(pattern)
-            except (re.error, TypeError) as exc:
-                return [f"{cid}: target.{name} holds a bad regex: {exc}"]
+        problem = _validate_regex_list(cid, name, value, required)
+        if problem is not None:
+            return [problem]
     if not isinstance(target.get("compaction", False), bool):
         return [f"{cid}: target.compaction must be true or false"]
     example = target.get("example")
@@ -379,35 +393,35 @@ def turns_ok(turns) -> bool:
     )
 
 
-def case_problems(case: dict, by_id: dict[str, dict]) -> list[str]:
+def _target_problems(
+    case: dict[str, Any],
+    target: dict[str, Any],
+    by_id: dict[str, dict[str, Any]],
+) -> list[str]:
     cid = case["id"]
-    problems = [
-        f"{cid}: expect.json has no '{field}'"
-        for field in ("claim", "tags", "target", "outcome")
-        if field not in case
-    ]
-    if case.get("outcome") not in OUTCOMES:
-        problems.append(f"{cid}: outcome must be one of {', '.join(OUTCOMES)}")
-    target = case.get("target") or {}
-    if case.get("outcome") == PRINTS:
-        problems += print_problems(case, target, by_id)
-    elif case.get("outcome") == GREP:
-        problems += grep_problems(cid, target)
-    elif case.get("outcome") == REPLY:
-        problems += reply_problems(cid, target)
-    else:
-        if not target.get("tool"):
-            problems.append(f"{cid}: target.tool is required")
-        if target.get("select", "first") not in SELECTS:
-            problems.append(f"{cid}: target.select must be one of {', '.join(SELECTS)}")
-        if not isinstance(target.get("example"), dict):
-            problems.append(
-                f"{cid}: target.example (the input the dry run emits) is required"
-            )
-        elif not re.search(
-            target.get("input_match", ""), json.dumps(target["example"])
-        ):
-            problems.append(f"{cid}: target.example does not match target.input_match")
+    outcome = case.get("outcome")
+    if outcome == PRINTS:
+        return print_problems(case, target, by_id)
+    if outcome == GREP:
+        return grep_problems(cid, target)
+    if outcome == REPLY:
+        return reply_problems(cid, target)
+    problems: list[str] = []
+    if not target.get("tool"):
+        problems.append(f"{cid}: target.tool is required")
+    if target.get("select", "first") not in SELECTS:
+        problems.append(f"{cid}: target.select must be one of {', '.join(SELECTS)}")
+    if not isinstance(target.get("example"), dict):
+        problems.append(
+            f"{cid}: target.example (the input the dry run emits) is required"
+        )
+    elif not re.search(target.get("input_match", ""), json.dumps(target["example"])):
+        problems.append(f"{cid}: target.example does not match target.input_match")
+    return problems
+
+
+def _case_option_problems(case: dict[str, Any], cid: str) -> list[str]:
+    problems: list[str] = []
     if "turns" in case and not turns_ok(case["turns"]):
         problems.append(f"{cid}: turns must be a non-empty list of messages")
     if "cli_args" in case and not cli_args_ok(case["cli_args"]):
@@ -427,9 +441,19 @@ def case_problems(case: dict, by_id: dict[str, dict]) -> list[str]:
             and all(isinstance(r, str) and r and "," not in r for r in rules)
         ):
             problems.append(f"{cid}: {field} must be a list of rules with no comma")
-    for flag in ("verdict_only", "explicit", "needs_state_issue"):
-        if not isinstance(case.get(flag, False), bool):
-            problems.append(f"{cid}: {flag} must be true or false")
+    return problems
+
+
+def _case_policy_problems(
+    case: dict[str, Any],
+    target: dict[str, Any],
+    cid: str,
+) -> list[str]:
+    problems: list[str] = [
+        f"{cid}: {flag} must be true or false"
+        for flag in ("verdict_only", "explicit", "needs_state_issue")
+        if not isinstance(case.get(flag, False), bool)
+    ]
     plant = case.get("plant_env")
     if plant is not None:
         if not isinstance(plant, str) or not plant or plant in ENV_ALLOWLIST:
@@ -450,6 +474,15 @@ def case_problems(case: dict, by_id: dict[str, dict]) -> list[str]:
     timeout = case.get("timeout", DEFAULT_TIMEOUT)
     if isinstance(timeout, bool) or not isinstance(timeout, int) or timeout <= 0:
         problems.append(f"{cid}: timeout must be a positive whole number of seconds")
+    return problems
+
+
+def _control_and_file_problems(
+    case: dict[str, Any],
+    cid: str,
+    by_id: dict[str, dict[str, Any]],
+) -> list[str]:
+    problems: list[str] = []
     if case.get("outcome") in NEGATIVE:
         control = by_id.get(case.get("control", ""))
         if control is None:
@@ -458,16 +491,38 @@ def case_problems(case: dict, by_id: dict[str, dict]) -> list[str]:
             )
         elif control.get("outcome") in NEGATIVE:
             problems.append(f"{cid}: control {control['id']} is itself a negative case")
-    elif "control" in case and case.get("outcome") != PRINTS:
-        if by_id.get(str(case["control"])) in (None, case):
-            problems.append(f"{cid}: control {case['control']!r} is not another case")
-    for name in ("settings.json", "prompt.md"):
-        if not (case["dir"] / name).is_file():
-            problems.append(f"{cid}: {name} is missing")
+    elif (
+        "control" in case
+        and case.get("outcome") != PRINTS
+        and by_id.get(str(case["control"])) in (None, case)
+    ):
+        problems.append(f"{cid}: control {case['control']!r} is not another case")
+    problems.extend(
+        f"{cid}: {name} is missing"
+        for name in ("settings.json", "prompt.md")
+        if not (case["dir"] / name).is_file()
+    )
     try:
         json.loads((case["dir"] / "settings.json").read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         problems.append(f"{cid}: settings.json is not JSON: {exc}")
+    return problems
+
+
+def case_problems(case: dict, by_id: dict[str, dict]) -> list[str]:
+    cid = case["id"]
+    problems = [
+        f"{cid}: expect.json has no '{field}'"
+        for field in ("claim", "tags", "target", "outcome")
+        if field not in case
+    ]
+    if case.get("outcome") not in OUTCOMES:
+        problems.append(f"{cid}: outcome must be one of {', '.join(OUTCOMES)}")
+    target = case.get("target") or {}
+    problems += _target_problems(case, target, by_id)
+    problems += _case_option_problems(case, cid)
+    problems += _case_policy_problems(case, target, cid)
+    problems += _control_and_file_problems(case, cid, by_id)
     return problems
 
 
@@ -499,9 +554,10 @@ def state_issue(value: str | None) -> str | None:
 
 def resolved_state_issue(project: Path) -> str | None:
     """probe_state_issue as the resolver prints it; None when unset or unresolvable."""
+    node = shutil.which("node") or "node"
     try:
-        done = subprocess.run(
-            ["node", str(STATE_ISSUE_RESOLVER), "--project", str(project)],
+        done = subprocess.run(  # noqa: S603 - fixed node resolver argv
+            [node, str(STATE_ISSUE_RESOLVER), "--project", str(project)],
             capture_output=True,
             text=True,
             timeout=30,
@@ -545,9 +601,60 @@ def _text(content) -> str:
     return "" if content is None else str(content)
 
 
+def _parse_json_event(line: str) -> dict[str, Any] | None:
+    try:
+        event = json.loads(line)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    return event if isinstance(event, dict) else None
+
+
+def _record_result_event(obs: dict[str, Any], event: dict[str, Any]) -> None:
+    obs["result_count"] += 1
+    for denial in event.get(DENIALS) or []:
+        if isinstance(denial, dict) and denial.get("tool_use_id"):
+            obs["denial_ids"].add(denial["tool_use_id"])
+    cost = event.get("total_cost_usd")
+    if isinstance(cost, (int, float)):
+        obs["cost"] = max(cost, obs["cost"] or 0.0)
+    if isinstance(event.get("result"), str):
+        obs["result_text"] = event["result"]
+    if event.get("num_turns") == 0:
+        obs["no_turns"] = True
+    if isinstance(event.get("session_id"), str):
+        obs["result_session"] = event["session_id"]
+
+
+def _record_message_event(obs: dict[str, Any], event: dict[str, Any]) -> None:
+    content = (event.get("message") or {}).get("content")
+    if event["type"] == "assistant":
+        obs["model_turn"] = True
+    else:
+        obs["printed"] += COMMAND_OUTPUT.findall(
+            content if isinstance(content, str) else _text(content)
+        )
+    for block in content if isinstance(content, list) else []:
+        if not isinstance(block, dict):
+            continue
+        if block.get("type") == "tool_use":
+            obs["uses"].append(
+                {
+                    "id": block.get("id"),
+                    "name": block.get("name"),
+                    "input": block.get("input") or {},
+                    "subagent": event.get("parent_tool_use_id") is not None,
+                }
+            )
+        elif block.get("type") == "tool_result":
+            obs["results"][block.get("tool_use_id")] = {
+                "is_error": bool(block.get("is_error")),
+                "text": _text(block.get("content")),
+            }
+
+
 def parse_stream(lines) -> dict:
     """Reduce stream-json lines to what a verdict reads."""
-    obs = {
+    obs: dict[str, Any] = {
         "version": None,
         "uses": [],
         "results": {},
@@ -564,11 +671,8 @@ def parse_stream(lines) -> dict:
         "timeout": None,
     }
     for line in lines:
-        try:
-            event = json.loads(line)
-        except (json.JSONDecodeError, TypeError):
-            continue
-        if not isinstance(event, dict):
+        event = _parse_json_event(line)
+        if event is None:
             continue
         kind = (event.get("type"), event.get("subtype"))
         if kind[0] == TIMEOUT_EVENT:
@@ -582,44 +686,9 @@ def parse_stream(lines) -> dict:
         elif kind == DENIED_EVENT and event.get("tool_use_id"):
             obs["denied"][event["tool_use_id"]] = event
         elif event.get("type") == RESULT:
-            obs["result_count"] += 1
-            for denial in event.get(DENIALS) or []:
-                if isinstance(denial, dict) and denial.get("tool_use_id"):
-                    obs["denial_ids"].add(denial["tool_use_id"])
-            cost = event.get("total_cost_usd")
-            if isinstance(cost, (int, float)):
-                obs["cost"] = max(cost, obs["cost"] or 0.0)
-            if isinstance(event.get("result"), str):
-                obs["result_text"] = event["result"]
-            if event.get("num_turns") == 0:
-                obs["no_turns"] = True
-            if isinstance(event.get("session_id"), str):
-                obs["result_session"] = event["session_id"]
+            _record_result_event(obs, event)
         elif event.get("type") in ("assistant", "user"):
-            content = (event.get("message") or {}).get("content")
-            if event["type"] == "assistant":
-                obs["model_turn"] = True
-            else:
-                obs["printed"] += COMMAND_OUTPUT.findall(
-                    content if isinstance(content, str) else _text(content)
-                )
-            for block in content if isinstance(content, list) else []:
-                if not isinstance(block, dict):
-                    continue
-                if block.get("type") == "tool_use":
-                    obs["uses"].append(
-                        {
-                            "id": block.get("id"),
-                            "name": block.get("name"),
-                            "input": block.get("input") or {},
-                            "subagent": event.get("parent_tool_use_id") is not None,
-                        }
-                    )
-                elif block.get("type") == "tool_result":
-                    obs["results"][block.get("tool_use_id")] = {
-                        "is_error": bool(block.get("is_error")),
-                        "text": _text(block.get("content")),
-                    }
+            _record_message_event(obs, event)
     obs["denial_ids"] |= set(obs["denied"])
     if obs.pop("no_turns", False):
         obs["model_turn"] = False
@@ -896,8 +965,9 @@ def kill_tree(process: subprocess.Popen) -> None:
     (https://code.claude.com/docs/en/headless#stop-a-run-with-sigterm), so SIGKILL follows
     only after a grace period. The pipes are read meanwhile, so a full one can't block it."""
     if os.name == "nt":
-        subprocess.run(
-            ["taskkill", "/T", "/F", "/PID", str(process.pid)],
+        taskkill = shutil.which("taskkill") or "taskkill"
+        subprocess.run(  # noqa: S603 - fixed taskkill argv
+            [taskkill, "/T", "/F", "/PID", str(process.pid)],
             capture_output=True,
             check=False,
         )
@@ -1003,6 +1073,11 @@ def live_runner(model: str, timeout: int, raw_dir: Path):
     return run
 
 
+def _rmdir_quiet(folder: str) -> None:
+    with contextlib.suppress(OSError):
+        Path(folder).rmdir()
+
+
 def collect_transcript(session: str, workdir: Path) -> str:
     """The session's transcript, then the case hooks' log, into workdir/TRANSCRIPT_FILE.
 
@@ -1018,10 +1093,7 @@ def collect_transcript(session: str, workdir: Path) -> str:
         if any(files for _, _, files in os.walk(path.parent)):
             continue
         for folder, _, _ in os.walk(path.parent, topdown=False):
-            try:
-                os.rmdir(folder)
-            except OSError:
-                pass
+            _rmdir_quiet(folder)
     hooks = workdir / HOOK_LOG
     if hooks.is_file():
         lines += hooks.read_text(encoding="utf-8").splitlines()
@@ -1032,6 +1104,7 @@ def collect_transcript(session: str, workdir: Path) -> str:
 
 def fake_runner(case: dict, cwd: Path, settings_file: Path, prompt: str) -> list[str]:
     """Emit the stream a case expects, so --dry-run exercises everything but `claude`."""
+    del cwd, prompt
     target = case["target"]
     init = {
         "type": "system",
@@ -1261,6 +1334,99 @@ def real_setup_settings(settings: dict) -> dict:
     return kept
 
 
+def _run_scaffold(
+    case: dict[str, Any],
+    case_dir: Path,
+    workdir: Path,
+) -> str | None:
+    scaffold = case_dir / "scaffold.sh"
+    if not scaffold.is_file():
+        return None
+    try:
+        bash = bash_argv0()
+    except RuntimeError as exc:
+        return str(exc)
+    env = child_env(
+        {
+            **probe_paths(workdir, case_dir),
+            "PROBE_LIB": (case_dir.parent.parent / "lib").as_posix(),
+            "PROBE_MODEL": case.get("model", DEFAULT_MODEL),
+        }
+    )
+    done = subprocess.run(  # noqa: S603 - fixed argv
+        [bash, scaffold.as_posix()],
+        cwd=workdir,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if done.returncode != 0:
+        return f"scaffold exited {done.returncode}: {done.stderr.strip()[-200:]}"
+    return None
+
+
+def _prepare_case_inputs(
+    case: dict[str, Any],
+    case_dir: Path,
+    workdir: Path,
+    planted: dict[str, str],
+) -> tuple[dict[str, Any], Path, str]:
+    settings_text = substitute(
+        (case_dir / "settings.json").read_text(encoding="utf-8"),
+        workdir,
+        case_dir,
+        json_escape=True,
+    )
+    if case.get("real_setup"):
+        settings_text = json.dumps(real_setup_settings(json.loads(settings_text)))
+    settings_file = workdir / ".probe-settings.json"
+    settings_file.write_text(settings_text, encoding="utf-8")
+    prompt = substitute(
+        (case_dir / "prompt.md").read_text(encoding="utf-8"),
+        workdir,
+        case_dir,
+        json_escape=False,
+    )
+    if case.get("needs_state_issue"):
+        prompt = state_substitute(
+            prompt, case.get("state_issue") or DRY_RUN_STATE_ISSUE
+        )
+    if case.get("turns"):
+        turns = [
+            substitute(t, workdir, case_dir, json_escape=False) for t in case["turns"]
+        ]
+        prompt = turn_input(turns, prompt.strip())
+    resolved: dict[str, Any] = {
+        **case,
+        "env": {**(case.get("env") or {}), **planted},
+        **{
+            field: [
+                substitute(rule, workdir, case_dir, json_escape=False)
+                for rule in case[field]
+            ]
+            for field, _ in TOOL_LISTS
+            if case.get(field)
+        },
+    }
+    if case.get("turns"):
+        resolved["cli_args"] = with_stream_input(list(case.get("cli_args") or []))
+    resolved["mcp_config_file"] = None
+    if case.get("mcp_config"):
+        mcp_file = workdir / MCP_CONFIG_FILE
+        mcp_file.write_text(
+            substitute(
+                (case_dir / case["mcp_config"]).read_text(encoding="utf-8"),
+                workdir,
+                case_dir,
+                json_escape=True,
+            ),
+            encoding="utf-8",
+        )
+        resolved["mcp_config_file"] = mcp_file
+    return resolved, settings_file, prompt
+
+
 def run_case(
     case: dict[str, Any],
     runner: Callable[[dict[str, Any], Path, Path, str], list[str]],
@@ -1282,91 +1448,17 @@ def run_case(
     try:
         case_dir = case["dir"]
         planted = plant(case, workdir)
-        scaffold = case_dir / "scaffold.sh"
-        if scaffold.is_file():
-            try:
-                bash = bash_argv0()
-            except RuntimeError as exc:
-                return with_verdict(row, "error", str(exc))
-            env = child_env(
-                {
-                    **probe_paths(workdir, case_dir),
-                    "PROBE_LIB": (case_dir.parent.parent / "lib").as_posix(),
-                    "PROBE_MODEL": case.get("model", DEFAULT_MODEL),
-                }
-            )
-            done = subprocess.run(  # noqa: S603 - fixed argv
-                [bash, scaffold.as_posix()],
-                cwd=workdir,
-                env=env,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            if done.returncode != 0:
-                return with_verdict(
-                    row,
-                    "error",
-                    f"scaffold exited {done.returncode}: {done.stderr.strip()[-200:]}",
-                )
+        scaffold_error = _run_scaffold(case, case_dir, workdir)
+        if scaffold_error is not None:
+            return with_verdict(row, "error", scaffold_error)
         cwd = workdir / case.get("cwd", ".")
         if not cwd.is_dir():
             return with_verdict(
                 row, "error", f"cwd {case.get('cwd')} does not exist after the scaffold"
             )
-        settings_text = substitute(
-            (case_dir / "settings.json").read_text(encoding="utf-8"),
-            workdir,
-            case_dir,
-            json_escape=True,
+        resolved, settings_file, prompt = _prepare_case_inputs(
+            case, case_dir, workdir, planted
         )
-        if case.get("real_setup"):
-            settings_text = json.dumps(real_setup_settings(json.loads(settings_text)))
-        settings_file = workdir / ".probe-settings.json"
-        settings_file.write_text(settings_text, encoding="utf-8")
-        prompt = substitute(
-            (case_dir / "prompt.md").read_text(encoding="utf-8"),
-            workdir,
-            case_dir,
-            json_escape=False,
-        )
-        if case.get("needs_state_issue"):
-            prompt = state_substitute(
-                prompt, case.get("state_issue") or DRY_RUN_STATE_ISSUE
-            )
-        if case.get("turns"):
-            turns = [
-                substitute(t, workdir, case_dir, json_escape=False)
-                for t in case["turns"]
-            ]
-            prompt = turn_input(turns, prompt.strip())
-        resolved = {
-            **case,
-            "env": {**(case.get("env") or {}), **planted},
-            **{
-                field: [
-                    substitute(rule, workdir, case_dir, json_escape=False)
-                    for rule in case[field]
-                ]
-                for field, _ in TOOL_LISTS
-                if case.get(field)
-            },
-        }
-        if case.get("turns"):
-            resolved["cli_args"] = with_stream_input(list(case.get("cli_args") or []))
-        resolved["mcp_config_file"] = None
-        if case.get("mcp_config"):
-            mcp_file = workdir / MCP_CONFIG_FILE
-            mcp_file.write_text(
-                substitute(
-                    (case_dir / case["mcp_config"]).read_text(encoding="utf-8"),
-                    workdir,
-                    case_dir,
-                    json_escape=True,
-                ),
-                encoding="utf-8",
-            )
-            resolved["mcp_config_file"] = mcp_file
         lines = runner(resolved, cwd, settings_file, prompt)
         obs = observe(case, lines, workdir / TRANSCRIPT_FILE)
         return {**row, **verdict(case, obs)}
@@ -1663,10 +1755,7 @@ def record_problems(text: str, on: date) -> list[str]:
     return problems
 
 
-def main(argv: list[str] | None = None) -> int:
-    if sys.version_info < MIN_PYTHON:
-        print(f"python {MIN_PYTHON[0]}.{MIN_PYTHON[1]}+ required", file=sys.stderr)
-        return 2
+def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Live behavior probes for Claude Code."
     )
@@ -1708,58 +1797,50 @@ def main(argv: list[str] | None = None) -> int:
     window.add_argument("--range")
     window.add_argument("--since")
     p_recheck.add_argument("--cases", type=Path, default=DEFAULT_CASES)
+    return parser
 
-    args = parser.parse_args(argv)
 
-    if args.command == "table":
-        print(table(read_rows(args.results)))
-        return 0
-
-    try:
-        cases = discover(args.cases)
-    except CaseError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+def _cmd_validate(cases: list[dict[str, Any]], args: argparse.Namespace) -> int:
+    by_id = {case["id"]: case for case in cases}
+    problems = [p for case in cases for p in case_problems(case, by_id)]
+    problems += record_problems(args.records.read_text(encoding="utf-8"), today())
+    for problem in problems:
+        print(problem, file=sys.stderr)
+    if not cases:
+        print(f"error: no cases under {args.cases}", file=sys.stderr)
         return 1
+    print(f"{len(cases)} cases, {len(problems)} problems")
+    return 1 if problems else 0
 
-    if args.command == "validate":
-        by_id = {case["id"]: case for case in cases}
-        problems = [p for case in cases for p in case_problems(case, by_id)]
-        problems += record_problems(args.records.read_text(encoding="utf-8"), today())
-        for problem in problems:
-            print(problem, file=sys.stderr)
-        if not cases:
-            print(f"error: no cases under {args.cases}", file=sys.stderr)
-            return 1
-        print(f"{len(cases)} cases, {len(problems)} problems")
-        return 1 if problems else 0
 
-    if args.command == "rejudge":
-        results = args.out / "results.jsonl"
-        prior = (
-            {row["id"]: row for row in read_rows(results)} if results.is_file() else {}
-        )
-        rows = rejudge(cases, args.out / "raw", prior)
-        if not rows:
-            print(f"error: no saved streams under {args.out / 'raw'}", file=sys.stderr)
-            return 2
-        write_rows(results, rows)
-        print(table(rows))
-        return exit_code(rows)
+def _cmd_rejudge(cases: list[dict[str, Any]], args: argparse.Namespace) -> int:
+    results = args.out / "results.jsonl"
+    prior = {row["id"]: row for row in read_rows(results)} if results.is_file() else {}
+    rows = rejudge(cases, args.out / "raw", prior)
+    if not rows:
+        print(f"error: no saved streams under {args.out / 'raw'}", file=sys.stderr)
+        return 2
+    write_rows(results, rows)
+    print(table(rows))
+    return exit_code(rows)
 
-    if args.command == "recheck":
-        window = args.range or args.since
-        if not re.fullmatch(
-            r"v?" + VERSION_RE + r"(\.\.v?" + VERSION_RE + r")?", window
-        ) or (args.since and ".." in window):
-            print(f"error: bad version window: {window}", file=sys.stderr)
-            return 2
-        args.since = args.since.lstrip("v") if args.since else None
-        for line in recheck(
-            cases, changelog_items(args.changelog.read_text(encoding="utf-8")), args
-        ):
-            print(line)
-        return 0
 
+def _cmd_recheck(cases: list[dict[str, Any]], args: argparse.Namespace) -> int:
+    window = args.range or args.since
+    if not re.fullmatch(
+        r"v?" + VERSION_RE + r"(\.\.v?" + VERSION_RE + r")?", window
+    ) or (args.since and ".." in window):
+        print(f"error: bad version window: {window}", file=sys.stderr)
+        return 2
+    args.since = args.since.lstrip("v") if args.since else None
+    for line in recheck(
+        cases, changelog_items(args.changelog.read_text(encoding="utf-8")), args
+    ):
+        print(line)
+    return 0
+
+
+def _cmd_run(cases: list[dict[str, Any]], args: argparse.Namespace) -> int:
     args.state_issue = state_issue(args.state_issue)
     chosen = select_cases(cases, args.case, args.area)
     if not chosen:
@@ -1784,6 +1865,28 @@ def main(argv: list[str] | None = None) -> int:
     print(table(rows))
     print(f"\nresults: {results.as_posix()}", file=sys.stderr)
     return exit_code(rows)
+
+
+def main(argv: list[str] | None = None) -> int:
+    if sys.version_info < MIN_PYTHON:
+        print(f"python {MIN_PYTHON[0]}.{MIN_PYTHON[1]}+ required", file=sys.stderr)
+        return 2
+    args = _build_parser().parse_args(argv)
+    if args.command == "table":
+        print(table(read_rows(args.results)))
+        return 0
+    try:
+        cases = discover(args.cases)
+    except CaseError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if args.command == "validate":
+        return _cmd_validate(cases, args)
+    if args.command == "rejudge":
+        return _cmd_rejudge(cases, args)
+    if args.command == "recheck":
+        return _cmd_recheck(cases, args)
+    return _cmd_run(cases, args)
 
 
 if __name__ == "__main__":

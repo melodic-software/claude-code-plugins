@@ -124,7 +124,8 @@ plugins/session-flow/skills/step-away/SKILL.md	melodic-software/claude-code-plug
 plugins/skill-quality/reference/evals.schema.json	melodic-software.github.io/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
 plugins/skill-quality/schemas/skill-quality.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
 plugins/songwriting/schemas/songwriting.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
-plugins/source-control/reference/config-resolution.md	melodic-software/claude-code-plugins	11	raw link to this marketplace's own published doc
+plugins/source-control/reference/config-resolution.md	melodic-software/claude-code-plugins	6	raw link to this marketplace's own published doc
+plugins/source-control/reference/config-resolution-policy.md	melodic-software/claude-code-plugins	5	raw link to this marketplace's own published doc
 plugins/source-control/reference/providers/github/babysit-prs/safety.md	melodic-software/claude-code-plugins	1	names this marketplace's own repository (install, issue target or example)
 plugins/source-control/reference/providers/github/pull-request/merge.md	melodic-software/claude-code-plugins	2	names this marketplace's own repository (install, issue target or example)
 plugins/source-control/reference/providers/github/pull-request/merge.md	melodic-software/github-iac	2	link to another repository of the publishing organization, cited for a reader
@@ -141,6 +142,12 @@ plugins/source-control/skills/babysit-prs/reference/safety.md	melodic-software/c
 plugins/source-control/skills/babysit-prs/reference/safety.md	melodic-software/claude-code-plugins	2	raw link to this marketplace's own published doc
 plugins/source-control/skills/pull-request/reference/create-body-and-gate.md	melodic-software/claude-code-plugins	3	raw link to this marketplace's own published doc
 plugins/source-control/skills/pull-request/reference/create.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
+||||||| 09c24bfe63f5
+plugins/source-control/skills/pull-request/reference/create.md	melodic-software/claude-code-plugins	4	raw link to this marketplace's own published doc
+plugins/source-control/skills/babysit-prs/reference/orchestration-workers.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
+plugins/source-control/skills/babysit-prs/reference/safety-merge-lanes.md	melodic-software/ci-workflows	4	link to another repository of the publishing organization, cited for a reader
+plugins/source-control/skills/babysit-prs/reference/safety-unattended.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
+plugins/source-control/skills/babysit-prs/reference/safety-wrappers.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
 plugins/source-control/skills/pull-request/reference/merge.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
 plugins/source-control/skills/pull-request/reference/ready-for-review-publish.md	melodic-software/claude-code-plugins	2	raw link to this marketplace's own published doc
 plugins/source-control/skills/pull-request/reference/reviewer-shapes.md	melodic-software/claude-code-plugins	1	names this marketplace's own repository (install, issue target or example)

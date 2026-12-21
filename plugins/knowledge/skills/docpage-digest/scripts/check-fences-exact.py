@@ -20,12 +20,12 @@ Stdlib only. Python 3.9+.
 
 from __future__ import annotations
 
-import os
 import sys
-from typing import List, Optional
+from pathlib import Path
+from typing import Any
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from digest_fences import (  # noqa: E402
     Failures,
     extract_fences,
@@ -39,6 +39,60 @@ from digest_fences import (  # noqa: E402
 )
 
 PROG = "check-fences-exact"
+
+
+def _check_claim(
+    path: str, claim: Any, source: str, seen: dict[int, int], failures: Failures
+) -> bool:
+    label = f"{path}: C{claim.number} (line {claim.label_line})"
+    if claim.number in seen:
+        failures.add(
+            f"{label}: duplicate **C{claim.number}.** (first at line {seen[claim.number]})."
+        )
+        return False
+    seen[claim.number] = claim.label_line
+    if claim.unfenced_blockquote:
+        failures.add(
+            f"{label}: quote is a blockquote, not a fence. The "
+            f"markdownlint PostToolUse hook rewrites list markers and "
+            f"renumbers lists inside blockquoted verbatim quotes."
+        )
+        return False
+    if claim.unfenced_inline_code:
+        failures.add(
+            f"{label}: quote is an inline code span, not a fence. A "
+            f"bare code span cannot hold a trailing space through the "
+            f"hook."
+        )
+        return False
+    if claim.fence is None:
+        failures.add(
+            f"{label}: no fenced container follows the label. Every "
+            f"verbatim quote is a column-0 fence under **CN.**."
+        )
+        return False
+    if claim.fence.indented:
+        failures.add(
+            f"{label}: fence opener at line {claim.fence.start_line} is "
+            f"indented. Indented-fence corruption is a defect; this gate "
+            f"does not strip indent to make it pass."
+        )
+        return False
+    if claim.fence.payload == "":
+        failures.add(
+            f"{label}: fence payload is empty. An unfinished "
+            f"placeholder is not a quote."
+        )
+        return False
+    if not payload_in_source(claim.fence.payload, source):
+        shown = preview_payload(claim.fence.payload)
+        failures.add(
+            f"{label}: fence payload is not an exact contiguous "
+            f"substring of the source (no strip applied). Payload "
+            f"starts {shown!r}."
+        )
+        return False
+    return True
 
 
 def check_digest(path: str, source: str, failures: Failures) -> int:
@@ -64,59 +118,10 @@ def check_digest(path: str, source: str, failures: Failures) -> int:
         )
         return 0
 
-    seen = {}
-    exercised = 0
-    for claim in claims:
-        label = f"{path}: C{claim.number} (line {claim.label_line})"
-        if claim.number in seen:
-            failures.add(
-                f"{label}: duplicate **C{claim.number}.** "
-                f"(first at line {seen[claim.number]})."
-            )
-            continue
-        seen[claim.number] = claim.label_line
-        if claim.unfenced_blockquote:
-            failures.add(
-                f"{label}: quote is a blockquote, not a fence. The "
-                f"markdownlint PostToolUse hook rewrites list markers and "
-                f"renumbers lists inside blockquoted verbatim quotes."
-            )
-            continue
-        if claim.unfenced_inline_code:
-            failures.add(
-                f"{label}: quote is an inline code span, not a fence. A "
-                f"bare code span cannot hold a trailing space through the "
-                f"hook."
-            )
-            continue
-        if claim.fence is None:
-            failures.add(
-                f"{label}: no fenced container follows the label. Every "
-                f"verbatim quote is a column-0 fence under **CN.**."
-            )
-            continue
-        if claim.fence.indented:
-            failures.add(
-                f"{label}: fence opener at line {claim.fence.start_line} is "
-                f"indented. Indented-fence corruption is a defect; this gate "
-                f"does not strip indent to make it pass."
-            )
-            continue
-        if claim.fence.payload == "":
-            failures.add(
-                f"{label}: fence payload is empty. An unfinished "
-                f"placeholder is not a quote."
-            )
-            continue
-        if not payload_in_source(claim.fence.payload, source):
-            shown = preview_payload(claim.fence.payload)
-            failures.add(
-                f"{label}: fence payload is not an exact contiguous "
-                f"substring of the source (no strip applied). Payload "
-                f"starts {shown!r}."
-            )
-            continue
-        exercised += 1
+    seen: dict[int, int] = {}
+    exercised = sum(
+        1 for claim in claims if _check_claim(path, claim, source, seen, failures)
+    )
 
     try:
         section_fences = extract_fences(body, start_line=heading_line + 1)
@@ -135,7 +140,7 @@ def check_digest(path: str, source: str, failures: Failures) -> int:
     return exercised
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     args = parse_gate_args(
         PROG,
         "Gate Key-claims fence payloads against the source, without stripping.",

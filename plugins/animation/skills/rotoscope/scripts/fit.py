@@ -67,13 +67,15 @@ def main(argv=None):
     k0, k1 = map(int, a.only.split("-")) if a.only else (0, 10**9)
     ks = [
         k
-        for k, *_ in json.load(open(workdir.index(work), encoding="utf-8"))["drawings"]
+        for k, *_ in json.loads(Path(workdir.index(work)).read_text(encoding="utf-8"))[
+            "drawings"
+        ]
         if k0 <= k <= k1
     ]
     start = {
         k: a.start
         if a.start is not None
-        else json.load(open(workdir.trace(work, k), encoding="utf-8"))
+        else json.loads(Path(workdir.trace(work, k)).read_text(encoding="utf-8"))
         .get("brush", {})
         .get("bias", BRUSH["bias"])
         for k in ks
@@ -123,12 +125,14 @@ def main(argv=None):
         "\n".join(lines) + "\n", encoding="utf-8"
     )
     print("\n".join(lines))
-    path = a.out or workdir.overrides(work)
+    path = Path(a.out or workdir.overrides(work))
     doc = (
-        json.load(open(path, encoding="utf-8")) if path.exists() else {"overrides": []}
+        json.loads(path.read_text(encoding="utf-8"))
+        if path.exists()
+        else {"overrides": []}
     )
     run = [ks[0]]
-    for k in ks[1:] + [None]:
+    for k in [*ks[1:], None]:
         if k is not None and fit[k] == fit[run[0]] and k == run[-1] + 1:
             run.append(k)
             continue

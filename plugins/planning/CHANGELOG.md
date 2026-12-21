@@ -3,6 +3,54 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.9.2] - 2026-12-21
+
+### Changed
+
+- Synced shared `lib/` `html2md.py`, `view_bridge.py`, `yaml_subset.py` with canonical Ruff cleanups.
+
+- Synced shared helpers (`proto-pin.js`, `publish-gate.mjs`,
+  `view-builder.mjs`, `view-runtime.js`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helpers (`hook-enabled.mjs`, `plugin-options.mjs`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
+- Synced shared helpers (`config-cascade.mjs`, `html-escape.mjs`,
+  `yaml-subset.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`setup-apply.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`view-settings.mjs`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
+## [8.9.1] - 2026-12-20
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 2/2).
+
+- Synced shared `lib/` helpers (`prerequisites.mjs`, `html-escape.mjs`, `view-builder.mjs`, `git-hooks/install.mjs`) with Windows `.bat`/`.cmd` invocation hardening, atomic skip-notice marker writes, linear HTML markup validation, and escaped git-hook job regexes.
+
+- Refactor shared `setup-apply.mjs` helper to options object for `max-params` compliance.
+
+- Sync `session_bridge.py` with canonical Ruff `RET` return-statement cleanups
+  and satisfy Ruff `PIE`, `RET`, and `DTZ` rules across planning scripts and
+  tests.
+
+### Fixed
+
+- Align shared plugin-cache install-path parsing, convention-home scanner exports, Python CLAUDE_CONFIG_DIR tilde expansion, and yaml_subset parity across vendored lib copies.
+
+- `interview`: except attended `ask_when: stop-list` Decided rows from the `Q<N>` ask-only rules in `context/loop.md` and state the closing `"something else"` probe phrasing alongside the Decided block in `SKILL.md`.
+- `draft-goal-condition`: gate `SetGoal` proposals and `## Next` bullets on `native_suggestions`, tighten the off-setting silence wording, and widen the `no-goal-offer` and `goal-offer` eval graders with labeled samples.
+- Reword agent definitions (`panel-worker`, `plan-reviewer`, `upload-reader`) from dispatch-exclusivity claims to intent wording (`Written for ...`).
+
 ## [8.9.0] - 2026-12-20
 
 ### Changed

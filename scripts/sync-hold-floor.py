@@ -24,6 +24,9 @@ never edited by hand: change its source, then run this script. test_merge_holds_
   (ci-status, sparse checkouts). The guards' copies of the JSON are shared copies.
 - the globs whose change stops an approval carrying, `lib/carry-refuses.json`, as
   merge-holds.mjs's and babysit_merge_policy.py's `CARRY_REFUSES`: literals, for the same reason.
+- the `merge.*` hold-switch defaults, `docs/conventions/pr-pipeline/pr-pipeline.schema.json`, as
+  merge-holds.mjs's and babysit_merge_policy_types.py's `HOLD_SWITCHES` and lib/merge-readiness.sh's
+  `MG_VERIFY_APPROVAL_LIFT_DEFAULT`: literals, for the same reason.
 """
 
 from __future__ import annotations
@@ -34,6 +37,7 @@ import os
 import pathlib
 import subprocess
 import sys
+from typing import cast
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "plugins/source-control/skills/babysit-prs/scripts"))
@@ -120,9 +124,15 @@ def path_holds() -> bool:
     bash = babysit_merge_policy.resolve_bash(os.environ, sys.platform, _is_file)
     if bash is None:
         raise SystemExit("sync-hold-floor: no usable bash found")
-    found = subprocess.run(
-        [bash, str(ROOT / "lib/parse-concern-value.sh"), "--strict"]
-        + [str(ROOT / PIPELINE), "merge.diff-check.path-holds", "false"],
+    found = subprocess.run(  # noqa: S603  # resolved bash running repo-owned parse-concern-value.sh
+        [
+            bash,
+            str(ROOT / "lib/parse-concern-value.sh"),
+            "--strict",
+            str(ROOT / PIPELINE),
+            "merge.diff-check.path-holds",
+            "false",
+        ],
         capture_output=True,
         text=True,
         check=False,
@@ -222,12 +232,102 @@ def py_carry_refuses(indent: str) -> list[str]:
     ]
 
 
+PIPELINE_SCHEMA = "docs/conventions/pr-pipeline/pr-pipeline.schema.json"
+NON_HOLD_SWITCH_BOOLEANS = frozenset(
+    {"merge.report-only", "merge.require-verifier-verdict"}
+)
+
+
+def _str_dict(value: object) -> dict[str, object] | None:
+    if not isinstance(value, dict):
+        return None
+    mapping = cast(dict[object, object], value)
+    return (
+        {k: v for k, v in mapping.items() if isinstance(k, str)}
+        if all(isinstance(k, str) for k in mapping)
+        else None
+    )
+
+
+def _collect_schema_hold_switches(
+    props: dict[str, object], prefix: str, found: dict[str, bool]
+) -> None:
+    for name, raw_entry in props.items():
+        entry = _str_dict(raw_entry)
+        if entry is None:
+            continue
+        key = f"{prefix}.{name}"
+        if entry.get("type") == "boolean":
+            if entry.get("deprecated") is True or key in NON_HOLD_SWITCH_BOOLEANS:
+                continue
+            default = entry.get("default")
+            if not isinstance(default, bool):
+                raise SystemExit(
+                    f"sync-hold-floor: {PIPELINE_SCHEMA} {key} must declare a boolean default"
+                )
+            found[key] = default
+        elif (
+            entry.get("type") == "object"
+            and (nested := _str_dict(entry.get("properties"))) is not None
+        ):
+            _collect_schema_hold_switches(nested, key, found)
+
+
+def hold_switches(schema_path: pathlib.Path | None = None) -> dict[str, bool]:
+    raw = json.loads(
+        (schema_path or (ROOT / PIPELINE_SCHEMA)).read_text(encoding="utf-8")
+    )
+    schema = _str_dict(raw)
+    defs = _str_dict(schema.get("$defs")) if schema else None
+    merge_def = _str_dict(defs.get("merge")) if defs else None
+    merge_props = _str_dict(merge_def.get("properties")) if merge_def else None
+    if merge_props is None:
+        raise SystemExit(
+            f"sync-hold-floor: {PIPELINE_SCHEMA} missing $defs.merge.properties"
+        )
+    found: dict[str, bool] = {}
+    _collect_schema_hold_switches(merge_props, "merge", found)
+    if not found:
+        raise SystemExit(
+            f"sync-hold-floor: {PIPELINE_SCHEMA} has no merge.* hold switches"
+        )
+    return dict(sorted(found.items()))
+
+
+def js_hold_switches(indent: str) -> list[str]:
+    rows = [
+        f"{indent}  {json.dumps(k)}: {json.dumps(v)},"
+        for k, v in hold_switches().items()
+    ]
+    return [
+        f"{indent}export const HOLD_SWITCHES = Object.freeze({{",
+        *rows,
+        f"{indent}}});",
+    ]
+
+
+def py_hold_switches(indent: str) -> list[str]:
+    rows = [f"{indent}    {json.dumps(k)}: {v!r}," for k, v in hold_switches().items()]
+    return [f"{indent}HOLD_SWITCHES: dict[str, bool] = {{", *rows, f"{indent}}}"]
+
+
+def sh_verify_approval_lift_default(indent: str) -> list[str]:
+    return [
+        f"{indent}MG_VERIFY_APPROVAL_LIFT_DEFAULT={'true' if hold_switches()['merge.verify-approval-lift'] else 'false'}"
+    ]
+
+
 MERGE_HOLDS = ".github/scripts/pr-merge/merge-holds.mjs"
+BABYSIT_TYPES = (
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_types.py"
+)
+MERGE_READINESS = "lib/merge-readiness.sh"
 BLOCKS = {
     PIPELINE: {"hold-floor GATE_WORKFLOWS": gate_workflow_rows},
     MERGE_HOLDS: {
         "hold-floor COST_PATHS": cost_rows,
         "hold-floor HOLD_PATH_CLASSES": class_rows,
+        "hold-switches HOLD_SWITCHES": js_hold_switches,
         "merge-hold-labels MERGE_HOLD_LABELS": js_hold_labels,
         "carry-refuses CARRY_REFUSES": js_carry_refuses,
     },
@@ -235,14 +335,24 @@ BLOCKS = {
         "merge-hold-labels MERGE_HOLD_LABELS": py_hold_labels,
         "carry-refuses CARRY_REFUSES": py_carry_refuses,
     },
+    BABYSIT_TYPES: {
+        "hold-switches HOLD_SWITCHES": py_hold_switches,
+    },
+    MERGE_READINESS: {
+        "hold-switches MG_VERIFY_APPROVAL_LIFT_DEFAULT": sh_verify_approval_lift_default,
+    },
 }
 
 
-def marker(lines: list[str], text: str, path: str) -> int:
-    found = [i for i, line in enumerate(lines) if line.lstrip("/# ").startswith(text)]
+def marker(lines: list[str], texts: tuple[str, ...], path: str) -> int:
+    found = [
+        i
+        for i, line in enumerate(lines)
+        if any(line.lstrip("/# ").startswith(text) for text in texts)
+    ]
     if len(found) != 1:
         raise SystemExit(
-            f"sync-hold-floor: {path} has {len(found)} '{text}' lines, not 1"
+            f"sync-hold-floor: {path} has {len(found)} '{texts[0]}' lines, not 1"
         )
     return found[0]
 
@@ -250,8 +360,8 @@ def marker(lines: list[str], text: str, path: str) -> int:
 def generate(path: str, text: str) -> str:
     lines = text.split("\n")
     for label, render in BLOCKS[path].items():
-        begin = marker(lines, f"BEGIN {label}", path)
-        end = marker(lines, f"END {label}", path)
+        begin = marker(lines, (f"BEGIN {label}", f"region {label}"), path)
+        end = marker(lines, (f"END {label}", f"endregion {label}"), path)
         if end < begin:
             raise SystemExit(f"sync-hold-floor: {path} ends {label} before it begins")
         indent = lines[begin][: len(lines[begin]) - len(lines[begin].lstrip())]
@@ -267,7 +377,7 @@ def main(argv: list[str]) -> int:
     stale = 0
     for path in BLOCKS:
         file = ROOT / path
-        with open(file, encoding="utf-8", newline="") as handle:
+        with file.open(encoding="utf-8", newline="") as handle:
             text = handle.read()
         want = generate(path, text)
         if want == text:
@@ -283,7 +393,7 @@ def main(argv: list[str]) -> int:
                 )
             )
         else:
-            with open(file, "w", encoding="utf-8", newline="") as handle:
+            with file.open("w", encoding="utf-8", newline="") as handle:
                 handle.write(want)
             print(f"sync-hold-floor: rewrote {path}")
     if check and stale:

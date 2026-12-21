@@ -74,41 +74,39 @@ export function legacyCounts(comment, cutoff = LEGACY_CUTOFF) {
   return cutoff === null || (Date.parse(comment.createdAt ?? "") <= Date.parse(cutoff) && !wasEdited(comment));
 }
 
+function findZipEocd(buf) {
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65_557); i -= 1) {
+    if (buf.readUInt32LE(i) === 0x06054b50) return i;
+  }
+  throw new Error("not a zip archive");
+}
+
+function readZipEntryData(buf, at, name) {
+  const method = buf.readUInt16LE(at + 10);
+  const size = buf.readUInt32LE(at + 20);
+  const local = buf.readUInt32LE(at + 42);
+  const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+  const data = buf.subarray(start, start + size);
+  if (buf.readUInt32LE(at + 24) > MAX_RECORD_BYTES) {
+    throw new Error(`${name} is over ${MAX_RECORD_BYTES} bytes`);
+  }
+  if (method === 0) return data;
+  if (method === 8) return inflateRawSync(data, { maxOutputLength: MAX_RECORD_BYTES });
+  throw new Error(`zip method ${method} is not read`);
+}
+
 export function zipEntry(zip, name) {
   const buf = Buffer.from(zip);
-  let end = -1;
-  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65_557); i -= 1) {
-    if (buf.readUInt32LE(i) === 0x06054b50) {
-      end = i;
-      break;
-    }
-  }
-  if (end < 0) {
-    throw new Error("not a zip archive");
-  }
+  const end = findZipEocd(buf);
   let at = buf.readUInt32LE(end + 16);
   for (let n = buf.readUInt16LE(end + 10); n > 0; n -= 1) {
     if (buf.readUInt32LE(at) !== 0x02014b50) {
       throw new Error("a malformed zip directory");
     }
-    const method = buf.readUInt16LE(at + 10);
-    const size = buf.readUInt32LE(at + 20);
     const nameLength = buf.readUInt16LE(at + 28);
     const skip = nameLength + buf.readUInt16LE(at + 30) + buf.readUInt16LE(at + 32);
-    const local = buf.readUInt32LE(at + 42);
     if (buf.toString("utf8", at + 46, at + 46 + nameLength) === name) {
-      const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
-      const data = buf.subarray(start, start + size);
-      if (buf.readUInt32LE(at + 24) > MAX_RECORD_BYTES) {
-        throw new Error(`${name} is over ${MAX_RECORD_BYTES} bytes`);
-      }
-      if (method === 0) {
-        return data;
-      }
-      if (method === 8) {
-        return inflateRawSync(data, { maxOutputLength: MAX_RECORD_BYTES });
-      }
-      throw new Error(`zip method ${method} is not read`);
+      return readZipEntryData(buf, at, name);
     }
     at += 46 + skip;
   }
@@ -138,6 +136,34 @@ export function settledRun({ run, recorded }, workflows = LANE_WORKFLOWS) {
   return lane !== undefined && run.status === "completed" && attemptRecords(run, lane).every((name) => recorded.has(name));
 }
 
+function runMatchesHead(run, { binding, lane, workflows, head }) {
+  return (
+    String(run?.id) === binding.runId &&
+    run?.path === workflows[lane] &&
+    run?.head_sha === binding.sha &&
+    typeof run?.head_branch === "string" &&
+    run.head_branch === head?.ref &&
+    run.head_repository?.full_name === head?.repo?.full_name
+  );
+}
+
+function entriesListComment(entries, { lane, pr, binding, comment, digest }) {
+  return entries.some(
+    (e) =>
+      e.lane === lane &&
+      e.pr === Number(pr) &&
+      e.head === binding.sha &&
+      e.kind === comment.kind &&
+      e.id === Number(comment.id) &&
+      e.sha256 === digest,
+  );
+}
+
+function commentWithinRunWindow(run, comment) {
+  const at = Date.parse(comment.createdAt ?? "");
+  return Date.parse(run.created_at) <= at && at <= Date.parse(run.updated_at) && !wasEdited(comment);
+}
+
 export function laneChecker({ pr, getPull, getRun, listArtifacts, download, workflows = LANE_WORKFLOWS, cutoff = LEGACY_CUTOFF, store }) {
   const runs = new Map();
   let pull;
@@ -150,15 +176,11 @@ export function laneChecker({ pr, getPull, getRun, listArtifacts, download, work
     for (const artifact of live) {
       const record = recordEntries(zipEntry(await download(artifact.id), RECORD_FILE)?.toString("utf8"));
       entries.push(...record);
-      if (record.some((e) => e.complete === true)) {
-        recorded.add(artifact.name);
-      }
+      if (record.some((e) => e.complete === true)) recorded.add(artifact.name);
     }
     const expiresAt = Math.min(...live.map((a) => Date.parse(a.expires_at ?? "")));
     const loaded = { run, entries, recorded, expiresAt };
-    if (store && settledRun(loaded, workflows)) {
-      await store.put(runId, loaded);
-    }
+    if (store && settledRun(loaded, workflows)) await store.put(runId, loaded);
     return loaded;
   };
   const readRun = (runId) => {
@@ -175,51 +197,25 @@ export function laneChecker({ pr, getPull, getRun, listArtifacts, download, work
   };
   return async function check(comment) {
     const lane = laneFooter(comment.body);
-    if (lane === null) {
-      return false;
-    }
+    if (lane === null) return false;
     const binding = bindingOf(comment.body);
-    if (binding === null) {
-      return legacyCounts(comment, cutoff);
-    }
+    if (binding === null) return legacyCounts(comment, cutoff);
     let loaded = await readRun(binding.runId);
     const head = (await readPull())?.head;
     const digest = bodyDigest(comment.body);
-    const ranOnHead = ({ run }) =>
-      String(run?.id) === binding.runId &&
-      run?.path === workflows[lane] &&
-      run?.head_sha === binding.sha &&
-      typeof run?.head_branch === "string" &&
-      run.head_branch === head?.ref &&
-      run.head_repository?.full_name === head?.repo?.full_name;
-    const lists = ({ entries }) =>
-      entries.some(
-        (e) =>
-          e.lane === lane &&
-          e.pr === Number(pr) &&
-          e.head === binding.sha &&
-          e.kind === comment.kind &&
-          e.id === Number(comment.id) &&
-          e.sha256 === digest,
-      );
-    if (loaded.stored && ranOnHead(loaded) && !lists(loaded)) {
+    const onHead = (item) => runMatchesHead(item.run, { binding, lane, workflows, head });
+    const lists = (item) => entriesListComment(item.entries, { lane, pr, binding, comment, digest });
+    if (loaded.stored && onHead(loaded) && !lists(loaded)) {
       runs.set(binding.runId, loadRun(binding.runId));
       loaded = await runs.get(binding.runId);
     }
+    if (!onHead(loaded)) return false;
+    if (lists(loaded)) return true;
     const { run, recorded } = loaded;
-    if (!ranOnHead(loaded)) {
-      return false;
-    }
-    if (lists(loaded)) {
-      return true;
-    }
     if (run.status !== "completed") {
       throw new LaneRunPending(`lane run ${binding.runId} is still running, so its comment record may not be uploaded yet`);
     }
-    if (attemptRecords(run, lane).every((name) => recorded.has(name))) {
-      return false;
-    }
-    const at = Date.parse(comment.createdAt ?? "");
-    return Date.parse(run.created_at) <= at && at <= Date.parse(run.updated_at) && !wasEdited(comment);
+    if (attemptRecords(run, lane).every((name) => recorded.has(name))) return false;
+    return commentWithinRunWindow(run, comment);
   };
 }

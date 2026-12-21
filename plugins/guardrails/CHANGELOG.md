@@ -3,6 +3,33 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.3.1] - 2026-12-21
+
+### Changed
+
+- Synced shared helpers (`exec-bash.mjs`, `install.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
+## [8.3.0] - 2026-12-20
+
+### Added
+
+- Added machine-wide `scope=machine` git-hook installer with opt-in repo-hook chaining and uninstall restore, named `SKIP_PLUGIN_GIT_HOOKS` bypass with stderr skip report (honoring `unskippable: true`), and opt-in `git_hooks_auto_refresh` session-start stale refresh.
+- Marked `pre-commit-content` and `pre-push-content` as `unskippable: true` and extended `block-no-verify.sh` to block POSIX and PowerShell commands setting or exporting `SKIP_PLUGIN_GIT_HOOKS`.
+
+### Changed
+
+- Synced shared `lib/` helpers (`prerequisites.mjs`, `html-escape.mjs`, `view-builder.mjs`, `git-hooks/install.mjs`) with Windows `.bat`/`.cmd` invocation hardening, atomic skip-notice marker writes, linear HTML markup validation, and escaped git-hook job regexes.
+
+### Fixed
+
+- Align shared plugin-cache install-path parsing, convention-home scanner exports, Python CLAUDE_CONFIG_DIR tilde expansion, and yaml_subset parity across vendored lib copies.
+
+- `block-pr-poller`: note in `PRP_EVENTS_HINT` that an event older than the listener can arrive first and provide a concrete `gh event listen` wait command that skips events whose `time` is before the listener started.
+
 ## [8.2.0] - 2026-12-20
 
 ### Added

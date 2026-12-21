@@ -37,7 +37,9 @@ def candidate_binaries() -> list[Path]:
     pid = os.environ.get("CLAUDE_PID", "")
     if pid.isdigit():
         try:
-            exe = Path(os.readlink(f"/proc/{pid}/exe"))
+            exe = Path(
+                os.readlink(f"/proc/{pid}/exe")  # noqa: PTH115  # test_inventory mocks os.readlink with str arg
+            )
         except OSError:
             exe = None
         if exe and not _LAUNCHER_RUNTIME_RE.match(exe.name):
@@ -71,6 +73,20 @@ def candidate_binaries() -> list[Path]:
     return uniq
 
 
+def _safe_file_size(path: Path) -> int | None:
+    try:
+        return path.stat().st_size if path.is_file() else None
+    except OSError:
+        return None
+
+
+def _safe_is_file(path: Path) -> bool:
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
 def pick_binary(explicit: str | None) -> tuple[Path | None, str]:
     """Return the executable to read, plus a note on how it was chosen.
 
@@ -86,23 +102,15 @@ def pick_binary(explicit: str | None) -> tuple[Path | None, str]:
 
     candidates = candidate_binaries()
     for path in candidates:
-        try:
-            if not path.is_file():
-                continue
-            size = path.stat().st_size
-        except OSError:
-            continue
-        if size > NATIVE_BINARY_MIN_BYTES:
+        size = _safe_file_size(path)
+        if size is not None and size > NATIVE_BINARY_MIN_BYTES:
             return path, "auto-detected native build"
     for path in candidates:
-        try:
-            if path.is_file():
-                return (
-                    path,
-                    "auto-detected (small file - likely an npm launcher, not a native build)",
-                )
-        except OSError:
-            continue
+        if _safe_is_file(path):
+            return (
+                path,
+                "auto-detected (small file - likely an npm launcher, not a native build)",
+            )
     return None, "no claude executable found on PATH or in the usual install roots"
 
 

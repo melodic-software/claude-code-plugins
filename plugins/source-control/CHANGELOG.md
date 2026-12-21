@@ -3,6 +3,55 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.3.1] - 2026-12-21
+
+### Changed
+
+- Synced shared `lib/` `media_scan.py`, `redact.py` with canonical Ruff cleanups.
+
+- Synced shared helpers (`publish-gate.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helpers (`hook-enabled.mjs`, `operator-options.mjs`,
+  `plugin-options.mjs`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
+- Synced shared helpers (`config-cascade.mjs`, `exec-bash.mjs`,
+  `yaml-subset.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`view-settings.mjs`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
+### Fixed
+
+- Hardened `pull-request/scripts/monitor-poll.sh --until-settled` to require consecutive settled polls (`MONITOR_POLL_SETTLE_POLLS`, default 2), emit a `SETTLED <sha> pass=N fail=M` summary line on settle exit, and treat zero-finding `chatgpt-codex-connector` summary comments as non-urgent so background watches do not wake prematurely mid-CI.
+
+## [21.3.0] - 2026-12-20
+
+### Added
+
+- Added `--until-settled` to `pull-request/scripts/monitor-poll.sh` (and allowed it in `monitor-poll-background-gate.sh`) so background watches wait until all pending checks settle in one wakeup while failing fast on check failures, cancellations, new review comments, unresolved thread changes, `PR-VERIFY` verdicts, or outages.
+- Added `--contract` to `pull-request/scripts/check-body-sections.sh` to validate both the default required PR body sections (`Summary`, `Fix`, `Verification`, `Related`) and issue linkage before `gh pr create`.
+
+### Changed
+
+- Synced shared `lib/` helpers (`prerequisites.mjs`, `html-escape.mjs`, `view-builder.mjs`, `git-hooks/install.mjs`) with Windows `.bat`/`.cmd` invocation hardening, atomic skip-notice marker writes, linear HTML markup validation, and escaped git-hook job regexes.
+
+### Fixed
+
+- Align shared plugin-cache install-path parsing, convention-home scanner exports, Python CLAUDE_CONFIG_DIR tilde expansion, and yaml_subset parity across vendored lib copies.
+
+- The babysit readiness gate now counts one finding per line that carries a severity marker, not one per marker. It also skips negated and zero-tally mentions, so `No CRITICAL or IMPORTANT issues found; 1 SUGGESTION` counts as one finding, not three. The Python counter and the bash fallback count the same way. The gate's help and `review-discipline.md` say what to do when a summary line is still counted: add a classification row for it.
+- `babysit-prs` `loop.md` no longer caps CI fixes at three per pass. It now matches `orchestration.md` and `SKILL.md`: fixes for blocking CI failures are uncapped and only reruns are capped. It also notes that the escalation guard in `monitor.md` §3.2 applies to the interactive single-PR flow only.
+
+- Handle `/proc/<pid>` vanishing between `stat`, `environ`, and `cmdline` reads in `lib/worktree-holders.sh` so exiting peer processes on busy Linux hosts do not void live holder snapshots.
+
+- **`babysit-prs`**: the time of the last base change also includes the change GitHub makes when the base branch of a stacked pull request is deleted.
+
 ## [21.2.1] - 2026-12-20
 
 ### Changed

@@ -13,6 +13,8 @@ The -fps_mode minimum: FFmpeg 5.1.
   Recheck trigger: decode.py passes a new ffmpeg option, or a row reports a build that fails -fps_mode.
 """
 
+from __future__ import annotations
+
 import argparse
 import functools
 import importlib.metadata
@@ -55,26 +57,21 @@ def pins():
 
 
 @functools.cache
-def _run(*cmd):
+def _run(*cmd: str) -> subprocess.CompletedProcess[str] | None:
     try:
-        return subprocess.run(cmd, capture_output=True, text=True)
+        return subprocess.run(  # noqa: S603  # fixed tool probe commands (ffmpeg/node)
+            cmd, capture_output=True, text=True
+        )
     except OSError:
         return None
 
 
-def _tool(name, remedy):
+def _tool(name: str, remedy: str) -> tuple[str, str, str, str]:
     path = shutil.which(name)
     return (name, "PASS", path, "") if path else (name, "FAIL", "not on PATH", remedy)
 
 
-def _row(name, playwright_core):
-    if name in ("ffmpeg", "ffprobe", "node"):
-        remedy = (
-            f"install ffmpeg ({FFMPEG_URL}); it ships ffprobe"
-            if name != "node"
-            else "install Node.js (https://nodejs.org)"
-        )
-        return _tool(name, remedy)
+def _ffmpeg_row(name: str) -> tuple[str, str, str, str]:
     if name == "libx264":
         r = shutil.which("ffmpeg") and _run("ffmpeg", "-hide_banner", "-encoders")
         if not r:
@@ -90,34 +87,36 @@ def _row(name, playwright_core):
                 f"install an ffmpeg build with libx264 ({FFMPEG_URL})",
             )
         )
-    if name == "ffmpeg-version":
-        r = shutil.which("ffmpeg") and _run("ffmpeg", "-version")
-        if not r:
-            return name, "FAIL", "ffmpeg missing", f"install ffmpeg ({FFMPEG_URL})"
-        first = r.stdout.splitlines()[0] if r.stdout else ""
-        need = f"{FFMPEG_MIN[0]}.{FFMPEG_MIN[1]}"
-        m = re.match(r"ffmpeg version n?(\d+)\.(\d+)", first)
-        if not m:
-            return (
-                name,
-                "INFO",
-                f"{first!r}: version not parsed; -fps_mode needs {need}",
-                "",
-            )
-        v = (int(m[1]), int(m[2]))
-        have = f"{v[0]}.{v[1]}"
+    r = shutil.which("ffmpeg") and _run("ffmpeg", "-version")
+    if not r:
+        return name, "FAIL", "ffmpeg missing", f"install ffmpeg ({FFMPEG_URL})"
+    first = r.stdout.splitlines()[0] if r.stdout else ""
+    need = f"{FFMPEG_MIN[0]}.{FFMPEG_MIN[1]}"
+    m = re.match(r"ffmpeg version n?(\d+)\.(\d+)", first)
+    if not m:
         return (
-            (name, "PASS", have, "")
-            if v >= FFMPEG_MIN
-            else (
-                name,
-                "FAIL",
-                f"{have} is older than {need} (-fps_mode)",
-                f"install ffmpeg {need} or later ({FFMPEG_URL})",
-            )
+            name,
+            "INFO",
+            f"{first!r}: version not parsed; -fps_mode needs {need}",
+            "",
         )
+    v = (int(m[1]), int(m[2]))
+    have = f"{v[0]}.{v[1]}"
+    return (
+        (name, "PASS", have, "")
+        if v >= FFMPEG_MIN
+        else (
+            name,
+            "FAIL",
+            f"{have} is older than {need} (-fps_mode)",
+            f"install ffmpeg {need} or later ({FFMPEG_URL})",
+        )
+    )
+
+
+def _browser_row(name: str, playwright_core: str | None) -> tuple[str, str, str, str]:
     if name == "playwright_core":
-        d = Path(playwright_core)
+        d = Path(playwright_core or "")
         pkgs = [d / "package.json", d / "node_modules/playwright-core/package.json"]
         ok = any(
             p.is_file()
@@ -136,29 +135,42 @@ def _row(name, playwright_core):
                 "package directory or a folder holding node_modules/playwright-core, or clear it",
             )
         )
-    if name == "chromium":
-        if not shutil.which("node"):
-            return name, "FAIL", "node missing", "install Node.js (https://nodejs.org)"
-        pw = ["--playwright-core", str(playwright_core)] if playwright_core else []
-        r = _run("node", str(HERE / "capture.mjs"), *pw, "--probe")
-        if r and r.returncode == 0:
-            return (
-                name,
-                "PASS",
-                f"playwright-core with Chromium {json.loads(r.stdout)['browser_build']}",
-                "",
-            )
-        msg = (
-            (r.stderr.strip().splitlines() or ["capture.mjs --probe failed"])[-1]
-            if r
-            else "node failed"
-        )
+    if not shutil.which("node"):
+        return name, "FAIL", "node missing", "install Node.js (https://nodejs.org)"
+    pw = ["--playwright-core", str(playwright_core)] if playwright_core else []
+    r = _run("node", str(HERE / "capture.mjs"), *pw, "--probe")
+    if r and r.returncode == 0:
         return (
             name,
-            "FAIL",
-            "playwright-core or Chromium not found",
-            msg.removeprefix("capture.mjs: "),
+            "PASS",
+            f"playwright-core with Chromium {json.loads(r.stdout)['browser_build']}",
+            "",
         )
+    msg = (
+        (r.stderr.strip().splitlines() or ["capture.mjs --probe failed"])[-1]
+        if r
+        else "node failed"
+    )
+    return (
+        name,
+        "FAIL",
+        "playwright-core or Chromium not found",
+        msg.removeprefix("capture.mjs: "),
+    )
+
+
+def _row(name: str, playwright_core: str | None) -> tuple[str, str, str, str]:
+    if name in ("ffmpeg", "ffprobe", "node"):
+        remedy = (
+            f"install ffmpeg ({FFMPEG_URL}); it ships ffprobe"
+            if name != "node"
+            else "install Node.js (https://nodejs.org)"
+        )
+        return _tool(name, remedy)
+    if name in ("libx264", "ffmpeg-version"):
+        return _ffmpeg_row(name)
+    if name in ("playwright_core", "chromium"):
+        return _browser_row(name, playwright_core)
     pinned, *alts = PACKAGES[name]
     want = pins()[pinned]
     for dist in (pinned, *alts):

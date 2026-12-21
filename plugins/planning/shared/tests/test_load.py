@@ -13,16 +13,22 @@ from __future__ import annotations
 
 import os
 import statistics
+import sys
 import threading
 import time
 import unittest
+from pathlib import Path
+from typing import Any
 from unittest import mock
 
-from support import call, tmpdir
+_SHARED = str(Path(__file__).resolve().parents[1])
+if _SHARED not in sys.path:
+    sys.path.insert(0, _SHARED)
 
-import detached
-import server
-import session
+import detached  # noqa: E402
+import server  # noqa: E402
+import session  # noqa: E402
+from support import call, tmpdir  # noqa: E402
 
 PEOPLE = 20
 WRITE_EVERY = 1.05
@@ -33,13 +39,110 @@ STALL = 0.1
 JOIN_TIMEOUT = 30
 
 
+def _local_write(path: Path, text: str) -> None:
+    t = threading.Thread(target=detached.write_private, args=(path, text))
+    t.start()
+    t.join()
+
+
+class _LoadRunner:
+    def __init__(self, app: Any, d: Path, seconds: float) -> None:
+        self.app: Any = app
+        self.d: Path = d
+        self.port: int = app.guest_port
+        self.seconds: float = seconds
+        self.latencies: list[float] = []
+        self.references: list[float] = []
+        self.locals_: list[float] = []
+        self.failures: list[tuple[Any, ...]] = []
+        self.lock = threading.Lock()
+        self.joined = threading.Barrier(PEOPLE + 1, timeout=JOIN_TIMEOUT)
+        self.go = threading.Event()
+
+    def _run_write_cycle(
+        self, i: int, n: int, me: dict[str, str], reference: Path
+    ) -> None:
+        text = self.app.session.path.read_text(encoding="utf-8")
+        t0 = time.perf_counter()
+        call(self.port, "GET", "/branding.css")
+        t1 = time.perf_counter()
+        _local_write(reference, text)
+        local = time.perf_counter() - t1
+        ref = time.perf_counter() - t0
+        t0 = time.perf_counter()
+        code, _, out = call(
+            self.port,
+            "POST",
+            "/api/answer",
+            {
+                "qid": "Q1",
+                "text": f"Answer {n} from {i}",
+                "device": "phone",
+                "view": "focus",
+            },
+            me,
+        )
+        took = time.perf_counter() - t0
+        with self.lock:
+            if code == 200:
+                self.latencies.append(took)
+                self.references.append(ref)
+                self.locals_.append(local)
+            else:
+                self.failures.append(("answer", code, out))
+
+    def run_person(self, i: int) -> None:
+        try:
+            self._run(i)
+        except Exception as e:
+            self.failures.append(("person", i, repr(e)))
+            self.joined.abort()
+
+    def _run(self, i: int) -> None:
+        code, _, out = call(
+            self.port,
+            "POST",
+            "/api/join",
+            {
+                "name": f"Person {i}",
+                "device": "phone",
+                "key": self.app.session.state["session"]["guestKey"],
+            },
+            {"CF-Connecting-IP": f"198.51.100.{i}"},
+        )
+        self.joined.wait()
+        if not self.go.wait(JOIN_TIMEOUT):
+            raise TimeoutError("start signal never came")
+        if code != 200:
+            self.failures.append(("join", code, out))
+            return
+        me = {
+            "X-Session-Secret": out["secret"],
+            "CF-Connecting-IP": f"198.51.100.{i}",
+        }
+        reference = self.d / f"reference-{i}.json"
+        end = time.monotonic() + self.seconds
+        next_write = time.monotonic() + (i % 10) / 10
+        next_poll = time.monotonic()
+        n = 0
+        while time.monotonic() < end:
+            now = time.monotonic()
+            if now >= next_poll:
+                call(self.port, "GET", "/api/state", headers=me)
+                next_poll += POLL_EVERY
+            if now >= next_write:
+                n += 1
+                self._run_write_cycle(i, n, me, reference)
+                next_write = time.monotonic() + WRITE_EVERY
+            time.sleep(0.01)
+
+
 class TestLoad(unittest.TestCase):
     def test_twenty_people_writing_once_a_second(self):
         d = tmpdir(self)
         app = server.App(d, watch_tunnel=False)
         app.serve()
         self.addCleanup(app.shutdown)
-        port = app.guest_port
         q = {
             "id": "Q1",
             "text": "Which payment step?",
@@ -50,8 +153,7 @@ class TestLoad(unittest.TestCase):
         }
         app.session.apply({"ops": [{"op": "open-round", "questions": [q]}]})
         seconds = float(os.environ.get("SHARED_LOAD_SECONDS") or 10)
-        latencies, references, locals_, failures = [], [], [], []
-        lock = threading.Lock()
+        runner = _LoadRunner(app, d, seconds)
         state_writes = []
         real_write = session.write_private
 
@@ -60,115 +162,37 @@ class TestLoad(unittest.TestCase):
                 state_writes.append(len(text))
             real_write(path, text)
 
-        def local_write(path, text):
-            t = threading.Thread(target=detached.write_private, args=(path, text))
-            t.start()
-            t.join()
-
-        def person(i):
-            try:
-                run(i)
-            except Exception as e:
-                failures.append(("person", i, repr(e)))
-                joined.abort()
-
-        def run(i):
-            code, _, out = call(
-                port,
-                "POST",
-                "/api/join",
-                {
-                    "name": f"Person {i}",
-                    "device": "phone",
-                    "key": app.session.state["session"]["guestKey"],
-                },
-                {"CF-Connecting-IP": f"198.51.100.{i}"},
-            )
-            joined.wait()
-            if not go.wait(JOIN_TIMEOUT):
-                raise TimeoutError("start signal never came")
-            if code != 200:
-                failures.append(("join", code, out))
-                return
-            me = {
-                "X-Session-Secret": out["secret"],
-                "CF-Connecting-IP": f"198.51.100.{i}",
-            }
-            reference = d / f"reference-{i}.json"
-            end = time.monotonic() + seconds
-            next_write = time.monotonic() + (i % 10) / 10
-            next_poll = time.monotonic()
-            n = 0
-            while time.monotonic() < end:
-                now = time.monotonic()
-                if now >= next_poll:
-                    call(port, "GET", "/api/state", headers=me)
-                    next_poll += POLL_EVERY
-                if now >= next_write:
-                    n += 1
-                    text = app.session.path.read_text(encoding="utf-8")
-                    t0 = time.perf_counter()
-                    call(port, "GET", "/branding.css")
-                    t1 = time.perf_counter()
-                    local_write(reference, text)
-                    local = time.perf_counter() - t1
-                    ref = time.perf_counter() - t0
-                    t0 = time.perf_counter()
-                    code, _, out = call(
-                        port,
-                        "POST",
-                        "/api/answer",
-                        {
-                            "qid": "Q1",
-                            "text": f"Answer {n} from {i}",
-                            "device": "phone",
-                            "view": "focus",
-                        },
-                        me,
-                    )
-                    took = time.perf_counter() - t0
-                    with lock:
-                        if code == 200:
-                            latencies.append(took)
-                            references.append(ref)
-                            locals_.append(local)
-                        else:
-                            failures.append(("answer", code, out))
-                    next_write = time.monotonic() + WRITE_EVERY
-                time.sleep(0.01)
-
-        joined = threading.Barrier(PEOPLE + 1, timeout=JOIN_TIMEOUT)
-        go = threading.Event()
         threads = [
-            threading.Thread(target=person, args=(i,), daemon=True)
+            threading.Thread(target=runner.run_person, args=(i,), daemon=True)
             for i in range(1, PEOPLE + 1)
         ]
         for t in threads:
             t.start()
         try:
-            joined.wait()
+            runner.joined.wait()
         except threading.BrokenBarrierError:
-            self.fail(f"not every person joined: {failures}")
+            self.fail(f"not every person joined: {runner.failures}")
         with mock.patch.object(session, "write_private", counted_write):
-            go.set()
+            runner.go.set()
             for t in threads:
                 t.join(seconds + 60)
         self.assertEqual([t.name for t in threads if t.is_alive()], [])
-        self.assertEqual(failures, [])
-        p95 = statistics.quantiles(latencies, n=20)[-1]
-        ref95 = statistics.quantiles(references, n=20)[-1]
-        local95 = statistics.quantiles(locals_, n=20)[-1]
+        self.assertEqual(runner.failures, [])
+        p95 = statistics.quantiles(runner.latencies, n=20)[-1]
+        ref95 = statistics.quantiles(runner.references, n=20)[-1]
+        local95 = statistics.quantiles(runner.locals_, n=20)[-1]
         print(
-            f"\nload: {PEOPLE} people, {len(latencies)} writes in {seconds:.0f} s, p50 {statistics.median(latencies) * 1000:.1f} ms, p95 {p95 * 1000:.1f} ms; "
+            f"\nload: {PEOPLE} people, {len(runner.latencies)} writes in {seconds:.0f} s, p50 {statistics.median(runner.latencies) * 1000:.1f} ms, p95 {p95 * 1000:.1f} ms; "
             f"reference p95 {ref95 * 1000:.1f} ms (local {local95 * 1000:.1f} ms), ratio {p95 / ref95:.1f}"
         )
         self.assertEqual(
             len(state_writes),
-            len(latencies),
+            len(runner.latencies),
             "each answer writes the state once and each poll writes nothing",
         )
         self.assertGreaterEqual(
-            len(latencies), PEOPLE * int(seconds / (WRITE_EVERY + p95 + ref95)) * 0.9
+            len(runner.latencies),
+            PEOPLE * int(seconds / (WRITE_EVERY + p95 + ref95)) * 0.9,
         )
         self.assertLess(
             p95,

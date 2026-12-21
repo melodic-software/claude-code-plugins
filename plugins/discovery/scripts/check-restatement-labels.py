@@ -230,10 +230,27 @@ def abstract_violations(csa, index: Path, ctx: AbstractCheckContext) -> list[str
     return violations
 
 
-def grade(
-    csa, slice_dir: Path, sub_slices: list[Path] | None = None
-) -> tuple[int, str]:
-    sub_slices = sub_slices or []
+class _ClaimsIndex(NamedTuple):
+    declared: dict[str, Path]
+    texts: dict[str, str]
+    labeled: dict[str, str]
+    keys_of: dict[str, list[str]]
+    skip: dict[Path, range]
+    headers: dict[Path, list[str]]
+
+
+class _LineContext(NamedTuple):
+    path: Path
+    lineno: int
+    is_index: bool
+    outside: str
+    matched: set[str]
+    mismatched: set[str]
+
+
+def _collect_declaring(
+    csa, slice_dir: Path, sub_slices: list[Path]
+) -> tuple[Path, list[Path], list[Path], dict[Path, str]]:
     if not slice_dir.is_dir():
         raise csa.Ungradeable(f"slice directory not found: {slice_dir}")
     index = slice_dir / "RESEARCH.md"
@@ -259,148 +276,217 @@ def grade(
         names.add(name)
         declaring.extend(found)
         namespace.update(dict.fromkeys(found, name))
+    return index, sidecars, declaring, namespace
 
-    declared: dict[str, Path] = {}
-    texts: dict[str, str] = {}
-    labeled: dict[str, str] = {}
-    keys_of: dict[str, list[str]] = {}
-    skip: dict[Path, range] = {}
-    headers: dict[Path, list[str]] = {}
+
+def _register_claim(
+    csa,
+    sidecar: Path,
+    name: str,
+    claim_entry: tuple[int, dict[str, str | None]],
+    idx: _ClaimsIndex,
+) -> None:
+    c_no, claim = claim_entry
+    if "id" not in claim:
+        return
+    cid = claim["id"]
+    if cid is None or not CLAIM_ID.match(cid):
+        raise csa.Ungradeable(f"{sidecar}: claim {c_no}: id is not a claim ID: {cid}")
+    key = f"{name}/{cid}" if name else cid
+    clash = key if key in idx.declared else None
+    if clash is None:
+        owners = idx.keys_of.get(cid, [])
+        clash = next((k for k in owners if not name or "/" not in k), None)
+    if clash is not None:
+        raise csa.Ungradeable(
+            f"{sidecar}: claim {c_no}: id {cid} is already declared in {idx.declared[clash]}"
+        )
+    claim_text = claim.get("claim")
+    if not claim_text:
+        raise csa.Ungradeable(f"{sidecar}: claim {c_no}: id {cid} has no claim: text")
+    idx.declared[key] = sidecar
+    idx.texts[key] = claim_text
+    confidence = claim.get("confidence")
+    if confidence in LABELS and confidence is not None:
+        idx.labeled[key] = confidence
+    idx.keys_of.setdefault(cid, []).append(key)
+    if name:
+        idx.keys_of[key] = [key]
+
+
+def _index_claims(
+    csa, declaring: list[Path], namespace: dict[Path, str]
+) -> _ClaimsIndex:
+    idx = _ClaimsIndex({}, {}, {}, {}, {}, {})
     for sidecar in declaring:
         header = csa.front_matter(sidecar, required=True)
-        headers[sidecar] = header
+        idx.headers[sidecar] = header
         claims = csa.parse_claims(sidecar, header)
-        skip[sidecar] = claims_block(csa, header)
+        idx.skip[sidecar] = claims_block(csa, header)
+        name = namespace[sidecar]
         for c_no, claim in enumerate(claims, start=1):
-            if "id" not in claim:
+            _register_claim(csa, sidecar, name, (c_no, claim), idx)
+    return idx
+
+
+def _update_section_state(
+    line: str, fence: str | None, fetch_level: int
+) -> tuple[str | None, int]:
+    fence_mark = FENCE.match(line)
+    heading = HEADING.match(line) if fence is None else None
+    if fence_mark:
+        if fence is None:
+            return fence_mark.group(1), fetch_level
+        if line.strip().startswith(fence):
+            return None, fetch_level
+    elif heading:
+        level = len(heading.group(1))
+        if fetch_level and level <= fetch_level:
+            fetch_level = 0
+        if not fetch_level and FETCH_LOG.search(heading.group(2)):
+            fetch_level = level
+    return fence, fetch_level
+
+
+def _check_line_quotes(
+    path: Path,
+    lineno: int,
+    text: str,
+    opener: re.Pattern[str],
+    idx: _ClaimsIndex,
+) -> tuple[str, set[str], set[str], int, list[str]]:
+    outside = text
+    matched: set[str] = set()
+    mismatched: set[str] = set()
+    quoted = 0
+    violations: list[str] = []
+    for found in opener.finditer(text):
+        token = found.group(1)
+        wants = (idx.texts[key] + '"' for key in idx.keys_of[token])
+        want = next((w for w in wants if text.startswith(w, found.end())), None)
+        if want is not None:
+            matched.add(token)
+            quoted += 1
+            end = found.end() + len(want) - 1
+            outside = outside[: found.end()] + " " * (end - found.end()) + outside[end:]
+        elif token not in mismatched:
+            mismatched.add(token)
+            violations.append(
+                f"{path}:{lineno}: {token} quote does not match its claim"
+            )
+    return outside, matched, mismatched, quoted, violations
+
+
+def _check_line_citations(
+    ctx: _LineContext, pattern: re.Pattern[str], idx: _ClaimsIndex
+) -> tuple[int, list[str]]:
+    violations: list[str] = []
+    cited = sorted({m.group(1) for m in pattern.finditer(ctx.outside)})
+    tokens_blanked = pattern.sub(lambda m: " " * len(m.group(0)), ctx.outside)
+    sweep = SWEEP.search(tokens_blanked) if ctx.is_index and cited else None
+    if sweep:
+        violations.append(
+            f"{ctx.path}:{ctx.lineno}: {', '.join(cited)} cited beside the sweep word "
+            f'"{sweep.group(0)}"'
+        )
+    mentions = 0
+    checked: set[str] = set()
+    for token in cited:
+        if (
+            not ctx.is_index
+            and token not in ctx.matched
+            and token not in ctx.mismatched
+        ):
+            violations.append(
+                f"{ctx.path}:{ctx.lineno}: {token} cited without its claim quoted verbatim"
+            )
+        keys = idx.keys_of[token]
+        for key in keys:
+            if key in checked or key not in idx.labeled:
                 continue
-            cid = claim["id"]
-            if cid is None or not CLAIM_ID.match(cid):
-                raise csa.Ungradeable(
-                    f"{sidecar}: claim {c_no}: id is not a claim ID: {cid}"
+            checked.add(key)
+            mentions += 1
+            label = idx.labeled[key]
+            if not LABEL_ON_LINE[label].search(ctx.outside):
+                shown = token if len(keys) == 1 else key
+                violations.append(
+                    f"{ctx.path}:{ctx.lineno}: {shown} ({label}) appears without its label"
                 )
-            name = namespace[sidecar]
-            key = f"{name}/{cid}" if name else cid
-            clash = key if key in declared else None
-            if clash is None:
-                owners = keys_of.get(cid, [])
-                clash = next((k for k in owners if not name or "/" not in k), None)
-            if clash is not None:
-                raise csa.Ungradeable(
-                    f"{sidecar}: claim {c_no}: id {cid} is already declared in {declared[clash]}"
-                )
-            if not claim.get("claim"):
-                raise csa.Ungradeable(
-                    f"{sidecar}: claim {c_no}: id {cid} has no claim: text"
-                )
-            declared[key] = sidecar
-            texts[key] = claim["claim"]
-            if claim.get("confidence") in LABELS:
-                labeled[key] = claim["confidence"]
-            keys_of.setdefault(cid, []).append(key)
-            if name:
-                keys_of[key] = [key]
+    return mentions, violations
+
+
+def _scan_file_citations(
+    csa,
+    path: Path,
+    is_index: bool,
+    patterns: tuple[re.Pattern[str], re.Pattern[str]],
+    idx: _ClaimsIndex,
+) -> tuple[int, int, list[str]]:
+    pattern, opener = patterns
+    lines = csa.read_text(path).splitlines()
+    block = idx.skip.get(path, range(0))
+    start = body_start(lines)
+    fence: str | None = None
+    fetch_level = 0
+    mentions = quoted = 0
+    violations: list[str] = []
+    for i, line in enumerate(lines):
+        if i - 1 in block:
+            continue
+        if i >= start:
+            fence, fetch_level = _update_section_state(line, fence, fetch_level)
+        if fetch_level:
+            continue
+        text = header_value(csa, line) if i < start else line
+        outside, matched, mismatched, line_quoted, quote_viols = _check_line_quotes(
+            path, i + 1, text, opener, idx
+        )
+        quoted += line_quoted
+        violations.extend(quote_viols)
+        line_mentions, cite_viols = _check_line_citations(
+            _LineContext(path, i + 1, is_index, outside, matched, mismatched),
+            pattern,
+            idx,
+        )
+        mentions += line_mentions
+        violations.extend(cite_viols)
+    return mentions, quoted, violations
+
+
+def grade(
+    csa, slice_dir: Path, sub_slices: list[Path] | None = None
+) -> tuple[int, str]:
+    index, sidecars, declaring, namespace = _collect_declaring(
+        csa, slice_dir, sub_slices or []
+    )
+    idx = _index_claims(csa, declaring, namespace)
 
     violations: list[str] = []
     mentions = quoted = 0
-    if declared:
-        pattern = id_pattern(keys_of)
-        opener = quote_pattern(keys_of)
+    if idx.declared:
+        pattern = id_pattern(idx.keys_of)
+        opener = quote_pattern(idx.keys_of)
         for path in [index, *sidecars]:
-            lines = csa.read_text(path).splitlines()
-            block = skip.get(path, range(0))
-            start = body_start(lines)
-            fence: str | None = None
-            fetch_level = 0
-            for i, line in enumerate(lines):
-                if i - 1 in block:
-                    continue
-                if i >= start:
-                    fence_mark = FENCE.match(line)
-                    heading = HEADING.match(line) if fence is None else None
-                    if fence_mark:
-                        if fence is None:
-                            fence = fence_mark.group(1)
-                        elif line.strip().startswith(fence):
-                            fence = None
-                    elif heading:
-                        level = len(heading.group(1))
-                        if fetch_level and level <= fetch_level:
-                            fetch_level = 0
-                        if not fetch_level and FETCH_LOG.search(heading.group(2)):
-                            fetch_level = level
-                if fetch_level:
-                    continue
-                text = header_value(csa, line) if i < start else line
-                outside = text
-                matched: set[str] = set()
-                mismatched: set[str] = set()
-                for found in opener.finditer(text):
-                    token = found.group(1)
-                    wants = (texts[key] + '"' for key in keys_of[token])
-                    want = next(
-                        (w for w in wants if text.startswith(w, found.end())), None
-                    )
-                    if want is not None:
-                        matched.add(token)
-                        quoted += 1
-                        end = found.end() + len(want) - 1
-                        outside = (
-                            outside[: found.end()]
-                            + " " * (end - found.end())
-                            + outside[end:]
-                        )
-                    elif token not in mismatched:
-                        mismatched.add(token)
-                        violations.append(
-                            f"{path}:{i + 1}: {token} quote does not match its claim"
-                        )
-                cited = sorted({m.group(1) for m in pattern.finditer(outside)})
-                tokens_blanked = pattern.sub(lambda m: " " * len(m.group(0)), outside)
-                sweep = (
-                    SWEEP.search(tokens_blanked) if path == index and cited else None
-                )
-                if sweep:
-                    violations.append(
-                        f"{path}:{i + 1}: {', '.join(cited)} cited beside the sweep word "
-                        f'"{sweep.group(0)}"'
-                    )
-                checked: set[str] = set()
-                for token in cited:
-                    if (
-                        path != index
-                        and token not in matched
-                        and token not in mismatched
-                    ):
-                        violations.append(
-                            f"{path}:{i + 1}: {token} cited without its claim quoted verbatim"
-                        )
-                    keys = keys_of[token]
-                    for key in keys:
-                        if key in checked or key not in labeled:
-                            continue
-                        checked.add(key)
-                        mentions += 1
-                        label = labeled[key]
-                        if not LABEL_ON_LINE[label].search(outside):
-                            shown = token if len(keys) == 1 else key
-                            violations.append(
-                                f"{path}:{i + 1}: {shown} ({label}) appears without its label"
-                            )
+            file_mentions, file_quoted, file_viols = _scan_file_citations(
+                csa, path, path == index, (pattern, opener), idx
+            )
+            mentions += file_mentions
+            quoted += file_quoted
+            violations.extend(file_viols)
         violations.extend(
             abstract_violations(
                 csa,
                 index,
                 AbstractCheckContext(
                     sidecars=sidecars,
-                    headers=headers,
-                    declared=declared,
+                    headers=idx.headers,
+                    declared=idx.declared,
                     opener=opener,
                 ),
             )
         )
 
-    counts = f"ids={len(declared)} labeled={len(labeled)} mentions={mentions} quoted={quoted}"
+    counts = f"ids={len(idx.declared)} labeled={len(idx.labeled)} mentions={mentions} quoted={quoted}"
     for line in violations:
         print(line, file=sys.stderr)
     if violations:

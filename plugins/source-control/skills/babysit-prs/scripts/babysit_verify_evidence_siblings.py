@@ -54,15 +54,15 @@ class _ReaderSiblingsMixin:
             )
         return self._counted[other]
 
-    def _stamp_after_floor(self, stamps: Iterable[Any], floor: datetime | None) -> bool:
+    def _is_stamp_after_floor(self, stamp: Any, floor: datetime | None) -> bool:
         pm = _ve().postmerge
-        for stamp in stamps:
-            try:
-                if floor is None or pm._time(stamp) > floor:
-                    return True
-            except pm.PostMergeReadError:
-                return True
-        return False
+        try:
+            return floor is None or pm._time(stamp) > floor
+        except pm.PostMergeReadError:
+            return True
+
+    def _stamp_after_floor(self, stamps: Iterable[Any], floor: datetime | None) -> bool:
+        return any(self._is_stamp_after_floor(stamp, floor) for stamp in stamps)
 
     def _is_drafted_fail(self, pr_n: int, sha: str) -> bool:
         run_ids = self._fail_runs.get((pr_n, sha), [])
@@ -153,16 +153,21 @@ class _ReaderSiblingsMixin:
             and type(node.get("number")) is int
         }
 
+    def _parse_stamp(self, stamp: Any) -> datetime | None:
+        pm = _ve().postmerge
+        try:
+            return pm._time(stamp)
+        except pm.PostMergeReadError:
+            return None
+
     def _attempt_floor(self, issue: Any) -> datetime | None:
         """The newest capped-close record on `issue` the lanes App wrote and
         nobody else edited (`_capped_records`)."""
-        pm = _ve().postmerge
-        times = []
-        for stamp in _capped_records(issue, self.agent_identity):
-            try:
-                times.append(pm._time(stamp))
-            except pm.PostMergeReadError:
-                continue
+        times = [
+            parsed
+            for stamp in _capped_records(issue, self.agent_identity)
+            if (parsed := self._parse_stamp(stamp)) is not None
+        ]
         return max(times, default=None)
 
     def _newest(self, passes: list[tuple[int, str, Any]]) -> list[tuple[int, str, Any]]:

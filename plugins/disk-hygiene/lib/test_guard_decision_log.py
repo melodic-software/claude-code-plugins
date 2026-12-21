@@ -301,21 +301,21 @@ class GuardDecisionLogTests(unittest.TestCase):
                 self.assertNotIn("FAKE", record["command"])
 
     def test_none_and_deny_by_default_persist_length_not_command_text(self) -> None:
-        secret = "$env:AZURE_CLIENT_SECRET='s3cretvalue'; Get-Process"
+        cmd_text = "$env:AZURE_CLIENT_SECRET='s3cretvalue'; Get-Process"
         self.write_one(
             decision=decision_log.DECISION_NONE,
             rule="powershell-no-flagged-spelling",
-            command=secret,
+            command=cmd_text,
         )
         self.write_one(
             decision="deny",
             rule="not-exact-engine-command",
-            command=secret,
+            command=cmd_text,
         )
         none_entry, deny_entry = self.read_records()
         for entry in (none_entry, deny_entry):
             self.assertNotIn("command", entry)
-            self.assertEqual(len(secret), entry["command_chars"])
+            self.assertEqual(len(cmd_text), entry["command_chars"])
             self.assertNotIn("s3cretvalue", json.dumps(entry))
 
     def test_new_log_dir_and_file_are_owner_only(self) -> None:

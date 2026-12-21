@@ -209,7 +209,7 @@ class ViewHandler(bridge.LoopbackHandler):
     hub: ViewHub
     page_csp = "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
-    def route_get(self, url, query):
+    def route_get(self, url, _query):
         if url.path in ("/", "/index.html"):
             try:
                 raw = self.hub.page.read_bytes()
@@ -393,7 +393,7 @@ def cmd_ensure_running(d, a):
     )
 
 
-def cmd_stop(d, a):
+def cmd_stop(d: Path, _a: object) -> None:
     s = bridge.read_session(d, NAME) if d.is_dir() else None
     if not (s and bridge.running(d, s)):
         if d.is_dir():

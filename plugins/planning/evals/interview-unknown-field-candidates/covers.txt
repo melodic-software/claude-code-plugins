@@ -8,3 +8,5 @@ skills/interview/context/loop.md#Step 1.5. Auto-detect: gap analysis without ask
 skills/interview/SKILL.md#Step 4. Persist the Brief
 skills/interview/context/confirm.md#Confirmation gate
 skills/interview/context/question-shape.md#Facts, constraints and evidence
+skills/interview/context/survey.md
+skills/interview/context/auto-detect.md

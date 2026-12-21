@@ -54,7 +54,7 @@ def test_chain_from_output_carries_the_journey(tmp_path):
     paths = s4_chain(make_repo(tmp_path), tmp_path, 3)
     base = tmp_path / "base"
     base.mkdir()
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603 -- test invokes local parse_transcript.py with sys.executable
         [
             sys.executable,
             str(SCRIPTS / "parse_transcript.py"),
@@ -79,15 +79,16 @@ def shrink(tmp_path: Path, paths: list[Path]) -> subprocess.CompletedProcess[str
     for path in paths:
         edit(path, "None. No command waits on the user.", "None. PR #7 shipped it.")
     for base, dirs, files in os.walk(paths[0].parent):
+        base_path = Path(base)
         for name in (*dirs, *files):
-            os.utime(os.path.join(base, name), (stamp, stamp))
+            os.utime(base_path / name, (stamp, stamp))
     for k, path in enumerate(paths):
         os.utime(path, (stamp + k * 86400, stamp + k * 86400))
     state = tmp_path / "links.json"
     state.write_text(json.dumps({"#7": "merged"}), encoding="utf-8")
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603 -- test invokes local tidy_work.py with sys.executable
         [
             sys.executable,
             str(SCRIPTS / "tidy_work.py"),

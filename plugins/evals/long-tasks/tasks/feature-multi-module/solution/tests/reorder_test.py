@@ -1,5 +1,6 @@
 import io
 import os
+import pathlib
 import tempfile
 import unittest
 
@@ -51,7 +52,7 @@ class HiddenReorderTest(unittest.TestCase):
         store = load_csv(new)
         self.assertEqual(store.get("A").reorder_level, 1000)
         save_csv(store, new)
-        with open(new, encoding="utf-8") as handle:
+        with pathlib.Path(new).open(encoding="utf-8") as handle:
             self.assertEqual(
                 handle.readline().strip(), "sku,name,qty,location,reorder_level"
             )

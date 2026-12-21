@@ -9,7 +9,7 @@ import unittest
 import zlib
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-import render  # noqa: E402
+import render
 
 SPEC = {
     "palette": {"k": "#000000", "r": "#ff0000", "g": "#00ff00"},
@@ -116,7 +116,7 @@ class RenderTest(unittest.TestCase):
             self.assertEqual(meta["meta"]["frameTags"][0]["durations_ms"], [250, 250])
 
     def test_lzw_survives_table_reset(self):
-        rng = random.Random(1)
+        rng = random.Random(1)  # noqa: S311  # deterministic PRNG for LZW table-reset test
         indices = [rng.randrange(16) for _ in range(40000)]
         body = render.lzw_encode(indices, 4)
         self.assertEqual(lzw_decode(body, 4), indices)
@@ -156,7 +156,7 @@ class RenderTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             spec = pathlib.Path(tmp) / "s.json"
             spec.write_text(json.dumps({"palette": {}, "frames": {}}))
-            result = subprocess.run(
+            result = subprocess.run(  # noqa: S603  # test invokes local render.py via sys.executable
                 [
                     sys.executable,
                     str(pathlib.Path(__file__).parent / "render.py"),

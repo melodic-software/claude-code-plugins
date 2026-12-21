@@ -57,8 +57,10 @@ class _ReaderPassCheckMixin:
         issues = {json_object(i).get("number"): json_object(i) for i in recorded}
         started = pm._time(self._started.get(req.run_id))
         if set(req.live) != set(issues) or any(
-            (edited := node.get("lastEditedAt")) is not None
-            and pm._time(edited) > started
+            (
+                (edited := node.get("lastEditedAt")) is not None
+                and pm._time(edited) > started
+            )
             or self._spec_comments(
                 json_array(json_object(node.get("comments")).get("nodes"))
             )

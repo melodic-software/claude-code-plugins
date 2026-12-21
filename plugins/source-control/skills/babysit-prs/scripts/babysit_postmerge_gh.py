@@ -194,7 +194,7 @@ def native_auto_merge(
 
 def _immediate_enqueue(
     pr: dict[str, Any],
-    merge: AutoMerge,
+    _merge: AutoMerge,
     identity: str,
     lane_prs_at: Callable[[str], str | None] | None,
 ) -> bool:

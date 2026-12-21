@@ -13,9 +13,9 @@ import sys
 import tempfile
 import time
 import unittest
-from unittest import mock
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 
@@ -94,7 +94,7 @@ class OnDemandInstall(unittest.TestCase):
     def pydeps(
         self, action: str, *args: str, env: dict[str, str] | None = None
     ) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603
             [
                 sys.executable,
                 str(SCRIPT),
@@ -362,7 +362,7 @@ class Launcher(unittest.TestCase):
                 f.chmod(0o755)
             code = 'import sys, pydeps; pydeps.MIN_PYTHON = (99, 0); sys.exit(pydeps.main(["run", "--", "x.py"]))'
             env = {**os.environ, "PATH": f"{fake}{os.pathsep}/usr/bin{os.pathsep}/bin"}
-            r = subprocess.run(
+            r = subprocess.run(  # noqa: S603
                 [sys.executable, "-c", code],
                 cwd=HERE,
                 env=env,
@@ -382,7 +382,7 @@ class NoRuntimeFetch(unittest.TestCase):
     FETCH = re.compile(
         r"\buv\s+(run|pip|tool|sync)\b|\buvx\b|\bpip3?\s+install\b|-m\s+pip\b|--with-requirements"
     )
-    OWNERS = {"pydeps.py", "test_speech_pydeps.py"}
+    OWNERS = frozenset({"pydeps.py", "test_speech_pydeps.py"})
 
     def test_no_skill_or_script_fetches_a_package(self):
         runnable = [
@@ -434,7 +434,7 @@ class ReadyStamp(unittest.TestCase):
 
     def install_as(self, chosen):
         """pydeps.py install in the plugin copy, as the child handed over to `chosen`, with only self.bin on PATH."""
-        r = subprocess.run(
+        r = subprocess.run(  # noqa: S603
             [
                 sys.executable,
                 str(self.root / "scripts" / "pydeps.py"),

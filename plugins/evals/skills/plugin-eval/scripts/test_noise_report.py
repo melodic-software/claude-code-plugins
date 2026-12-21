@@ -85,7 +85,7 @@ class NoiseReportTest(unittest.TestCase):
     def report(self, result, *args):
         path = Path(self.tmp.name) / "aggregate-result.json"
         path.write_text(json.dumps(result), encoding="utf-8")
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(SCRIPT), str(path), *args],
             capture_output=True,
             text=True,
@@ -93,7 +93,7 @@ class NoiseReportTest(unittest.TestCase):
         )
 
     def test_every_delta_plus_one_is_too_small_to_call(self):
-        cases = [make_case("c%d" % i, [1, 1, 1], [0, 0, 0]) for i in range(4)]
+        cases = [make_case(f"c{i}", [1, 1, 1], [0, 0, 0]) for i in range(4)]
         proc = self.report(make_result(cases))
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("n too small to call", proc.stdout)
@@ -339,7 +339,7 @@ class NoiseReportTest(unittest.TestCase):
     def test_unreadable_result_file_exits_2(self):
         path = Path(self.tmp.name) / "broken.json"
         path.write_text("{not json", encoding="utf-8")
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(SCRIPT), str(path)],
             capture_output=True,
             text=True,
@@ -347,7 +347,7 @@ class NoiseReportTest(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 2)
         self.assertIn("error:", proc.stderr)
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(SCRIPT), str(Path(self.tmp.name) / "missing.json")],
             capture_output=True,
             text=True,
@@ -357,7 +357,7 @@ class NoiseReportTest(unittest.TestCase):
 
     def voted_case(self, votes):
         case = self.weighted_case()
-        for run, run_votes in zip(case["arms"]["with"], votes):
+        for run, run_votes in zip(case["arms"]["with"], votes, strict=True):
             run["graders"][0]["judgeVotes"] = run_votes
         return case
 

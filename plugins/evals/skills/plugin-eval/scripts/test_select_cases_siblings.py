@@ -10,7 +10,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Dict, List
 
 SCRIPT = Path(__file__).resolve().parent / "select-cases.py"
 FIXTURE = SCRIPT.parent / "fixtures" / "select-siblings"
@@ -67,7 +66,7 @@ class SiblingSelection(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    def guest_block(self, old: str, new: str) -> Dict[str, List[str]]:
+    def guest_block(self, old: str, new: str) -> dict[str, list[str]]:
         path = self.repo / "plugins/host/skills/lyric/SKILL.md"
         text = path.read_text(encoding="utf-8")
         path.write_text(text.replace(old, new), encoding="utf-8")
@@ -78,10 +77,10 @@ class SiblingSelection(unittest.TestCase):
             text=True,
         )
         self.assertEqual(done.returncode, 0, done.stderr)
-        result: Dict[str, Dict[str, List[str]]] = json.loads(done.stdout)
+        result: dict[str, dict[str, list[str]]] = json.loads(done.stdout)
         return result.get("plugins/guest", {})
 
-    def guest_cases(self, old: str, new: str) -> List[str]:
+    def guest_cases(self, old: str, new: str) -> list[str]:
         return self.guest_block(old, new).get("cases", [])
 
     def test_body_cut_runs_a_sibling_case_whose_bare_tag_names_the_skill(self) -> None:

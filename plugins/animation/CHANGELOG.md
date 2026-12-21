@@ -3,6 +3,32 @@
 All notable changes to the `animation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.10] - 2026-12-21
+
+### Changed
+
+- Synced shared `lib/` `media_encode.py`, `pydeps.py` with canonical Ruff cleanups.
+
+- Synced shared helpers (`exec-bash.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
+## [3.0.9] - 2026-12-20
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 2/2).
+
+- Shared `media_encode.py` and `pydeps.py` synced (removed unused `explainer-manim` profile/`mux()` helper and preserved versioned Python executable discovery under `python_min`); no other change to this plugin.
+
+### Fixed
+
+- Align shared plugin-cache install-path parsing, convention-home scanner exports, Python CLAUDE_CONFIG_DIR tilde expansion, and yaml_subset parity across vendored lib copies.
+
+- Validate `dir` and `brushes` query parameters in `roto.js` as safe relative paths before calling `fetch()`, and synced shared `prerequisites.mjs`.
+
 ## [3.0.8] - 2026-12-20
 
 ### Changed

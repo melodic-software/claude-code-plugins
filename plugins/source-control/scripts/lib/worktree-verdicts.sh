@@ -195,6 +195,18 @@ lane_verdict_put() {
     json_str "${12}"
     line+=",\"pr\":$REPLY"
   fi
+  if [[ -n "${13:-}" ]]; then
+    json_str "${13}"
+    line+=",\"model\":$REPLY"
+  fi
+  if [[ -n "${14:-}" ]]; then
+    json_str "${14}"
+    line+=",\"effort\":$REPLY"
+  fi
+  if [[ -n "${15:-}" ]]; then
+    json_str "${15}"
+    line+=",\"cli_version\":$REPLY"
+  fi
   line+="}"
   mkdir -p -- "${file%/*}" || return 1
   if ! printf '%s\n' "$line" >"$tmp" || ! mv -f -- "$tmp" "$file"; then

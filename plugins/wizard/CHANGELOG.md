@@ -3,6 +3,23 @@
 All notable changes to the `wizard` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.10.29] - 2026-12-21
+
+### Changed
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
+## [0.10.28] - 2026-12-20
+
+### Changed
+
+- Synced shared `lib/` helpers (`prerequisites.mjs`, `html-escape.mjs`, `view-builder.mjs`, `git-hooks/install.mjs`) with Windows `.bat`/`.cmd` invocation hardening, atomic skip-notice marker writes, linear HTML markup validation, and escaped git-hook job regexes.
+
+### Fixed
+
+- `/wizard:generate`'s template no longer replaces a saved `.env` value it cannot decode (a double-quoted value holding a backslash, `$`, `"` or a backtick) with an empty one when Enter is pressed at its `ask` or `ask_secret` prompt. It warns and asks again until a value is typed. Ported from upstream `mattpocock/skills` [#1500](https://github.com/mattpocock/skills/issues/1500).
+
 ## [0.10.27] - 2026-12-20
 
 ### Changed

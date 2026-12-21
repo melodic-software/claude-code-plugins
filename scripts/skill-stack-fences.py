@@ -38,8 +38,10 @@ scope, because a count of nothing would pass any ceiling.
 from __future__ import annotations
 
 import re
+import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 MIN_PYTHON = (3, 9)
 AGENT_SHELLS = "bash sh shell zsh console powershell pwsh ps1 batch bat cmd"
@@ -123,8 +125,9 @@ def count_fences(text: str) -> int:
 
 
 def main() -> int:
-    listed = subprocess.run(
-        ["git", "ls-files", "-z", "--", "plugins/"],
+    git_bin = shutil.which("git") or "git"
+    listed = subprocess.run(  # noqa: S603  # fixed git ls-files over plugins/
+        [git_bin, "ls-files", "-z", "--", "plugins/"],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -136,7 +139,7 @@ def main() -> int:
     if not paths:
         return fail("no skill or agent markdown in scope")
     for path in paths:
-        with open(path, encoding="utf-8", errors="replace") as handle:
+        with Path(path).open(encoding="utf-8", errors="replace") as handle:
             count = count_fences(handle.read())
         if count:
             print(f"{path} fences={count}")

@@ -21,12 +21,11 @@ Stdlib only. Python 3.9+.
 
 from __future__ import annotations
 
-import os
 import sys
-from typing import List, Optional
+from pathlib import Path
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from digest_fences import (  # noqa: E402
     Failures,
     extract_fences,
@@ -102,7 +101,7 @@ def check_digest(path: str, source: str, failures: Failures) -> int:
     return exercised
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     args = parse_gate_args(
         PROG, "Gate Prompt-snippets fence payloads against the source.", argv
     )

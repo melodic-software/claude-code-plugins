@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 SCRIPT = SCRIPT_DIR / "join.py"
@@ -26,7 +27,7 @@ _spec.loader.exec_module(join)
 
 
 def run(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
@@ -56,7 +57,7 @@ class JoinCase:
         self.dir = Path(tmp)
         self.artifacts: list[str] = []
 
-    def complexity(self, rows: list[dict]) -> "JoinCase":
+    def complexity(self, rows: list[dict]) -> JoinCase:
         (self.dir / "complexity.json").write_text(
             json.dumps({"measures": rows}), encoding="utf-8"
         )
@@ -67,7 +68,7 @@ class JoinCase:
         (self.dir / "scope.txt").write_text("\n".join(scope) + "\n", encoding="utf-8")
         return self
 
-    def scope(self, paths: list[str]) -> "JoinCase":
+    def scope(self, paths: list[str]) -> JoinCase:
         """The scope on its own, for a case with no complexity rows at all."""
         (self.dir / "scope.txt").write_text("\n".join(paths) + "\n", encoding="utf-8")
         document = self.dir / "complexity.json"
@@ -77,13 +78,13 @@ class JoinCase:
             )
         return self
 
-    def artifact(self, fmt: str, payload: dict) -> "JoinCase":
+    def artifact(self, fmt: str, payload: dict) -> JoinCase:
         path = self.dir / f"parsed-{len(self.artifacts)}.json"
         path.write_text(json.dumps(payload), encoding="utf-8")
         self.artifacts.append(f"{fmt}:{path}")
         return self
 
-    def join(self, *extra: str) -> dict:
+    def join(self, *extra: str) -> dict[str, Any]:
         args = [
             "--complexity",
             str(self.dir / "complexity.json"),
@@ -792,7 +793,7 @@ class RunRowTests(unittest.TestCase):
             document = case.artifact(
                 "lcov", {"src/a.ts": {"lines": {"1": 1}, "functions": None}}
             ).join()
-        row = [r for r in document["run"] if r["measure"] == "coverage"][0]
+        row = next(r for r in document["run"] if r["measure"] == "coverage")
         self.assertEqual(row["status"], "partial")
         self.assertIn(
             "partial, 1 of 2 scope files present in the artifacts", row["reason"]
@@ -840,7 +841,7 @@ class RunRowTests(unittest.TestCase):
                 .join("--searched", "coverage/lcov.info")
             )
         for document in (ok, none):
-            row = [r for r in document["run"] if r["measure"] == "coverage"][0]
+            row = next(r for r in document["run"] if r["measure"] == "coverage")
             self.assertNotIn("missing", row)
 
     def test_a_language_matched_by_nothing_is_unavailable_with_its_count(self) -> None:
@@ -855,7 +856,7 @@ class RunRowTests(unittest.TestCase):
                 )
                 .join()
             )
-        row = [r for r in document["run"] if r["measure"] == "coverage"][0]
+        row = next(r for r in document["run"] if r["measure"] == "coverage")
         self.assertEqual(row["status"], "unavailable")
         self.assertIn(
             "partial, 0 of 1 scope files present in the artifacts", row["reason"]
@@ -894,7 +895,7 @@ class RunRowTests(unittest.TestCase):
                 )
                 .join("--searched", "coverage/lcov.info", "--searched", "coverage.xml")
             )
-        row = [r for r in document["run"] if r["measure"] == "coverage"][0]
+        row = next(r for r in document["run"] if r["measure"] == "coverage")
         self.assertEqual(row["status"], "unavailable")
         self.assertIn("coverage/lcov.info, coverage.xml", row["reason"])
         self.assertEqual(document["measures"], [])
@@ -1031,7 +1032,7 @@ class FunctionRowTests(unittest.TestCase):
                 )
                 .join()
             )
-        row = [r for r in document["measures"] if r["function"] == "classify"][0]
+        row = next(r for r in document["measures"] if r["function"] == "classify")
         self.assertEqual(row["cov_source"], "artifact-region")
         self.assertEqual(row["values"]["coverage_pct"], 50.0)
         self.assertEqual(row["values"]["crap"], 4.125)
@@ -1058,10 +1059,10 @@ class FunctionRowTests(unittest.TestCase):
                 )
                 .join()
             )
-        outer = [r for r in document["measures"] if r["function"] == "classify"][0]
-        inner = [r for r in document["measures"] if r["function"] == "classify.inner"][
-            0
-        ]
+        outer = next(r for r in document["measures"] if r["function"] == "classify")
+        inner = next(
+            r for r in document["measures"] if r["function"] == "classify.inner"
+        )
         self.assertEqual(outer["cov_source"], "line-range")
         self.assertEqual(outer["values"]["lines_executable"], 3)
         self.assertEqual(outer["values"]["lines_hit"], 1)
@@ -1093,7 +1094,7 @@ class FunctionRowTests(unittest.TestCase):
                 )
                 .join()
             )
-        row = [r for r in document["measures"] if r["function"] == "classify"][0]
+        row = next(r for r in document["measures"] if r["function"] == "classify")
         self.assertEqual(row["values"]["coverage_pct"], 0)
         self.assertEqual(row["values"]["crap"], 12)
         self.assertEqual(row["hit"], 0)
@@ -1108,7 +1109,7 @@ class FunctionRowTests(unittest.TestCase):
                 .artifact("lcov", {"a.ts": {"lines": {"1": 1}, "functions": None}})
                 .join()
             )
-        row = [r for r in document["measures"] if r["function"] == "classify"][0]
+        row = next(r for r in document["measures"] if r["function"] == "classify")
         self.assertIsNone(row["values"]["coverage_pct"])
         self.assertIsNone(row["values"]["crap"])
 
@@ -1148,7 +1149,7 @@ class ShortNameJoinTests(unittest.TestCase):
     PATHS = ("src/dispatch.py", "src/handler.py", "src/router.py", "src/relay.py")
 
     def _document(self) -> dict:
-        parsed = subprocess.run(
+        parsed = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(LCOV_PARSER), str(SHORT_NAME_FIXTURE)],
             capture_output=True,
             text=True,

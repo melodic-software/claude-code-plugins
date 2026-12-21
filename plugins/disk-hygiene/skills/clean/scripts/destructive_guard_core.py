@@ -106,7 +106,7 @@ class GuardContext:
     engine_script: Path | None = None
     probe_script: Path | None = None
     python_executable: str | None = None
-    cache_family_root: str | None | _UnsetType = _UNSET_CACHE_FAMILY
+    cache_family_root: str | _UnsetType | None = _UNSET_CACHE_FAMILY
     code_anchor: Path | None = None
     run_idle_timeout_seconds: float = RUN_IDLE_TIMEOUT_SECONDS
     path_ops: guard_shell_rules.PathOps = guard_shell_rules.DEFAULT_PATH_OPS
@@ -546,7 +546,7 @@ def _read_json_file(path: str, limit: int) -> object:
         with file_path.open("rb") as handle:
             data = handle.read(limit + 1)
         return None if len(data) > limit else json.loads(data)
-    except Exception:  # noqa: BLE001 -- text only; the verdict stays "deny"
+    except Exception:
         return None
 
 
@@ -597,7 +597,7 @@ def apply_reason(command: str) -> str:
             + "\nOnly the owner runs it, after checking it matches the tier "
             "and paths the preview just showed."
         )
-    except Exception:  # noqa: BLE001 -- text only; the verdict stays "deny"
+    except Exception:
         return APPLY_GENERIC_REASON
 
 
@@ -634,7 +634,7 @@ def handoff_reason(command: str) -> str:
             "Only the owner runs it, after checking it matches the tier and "
             "paths the report just showed."
         )
-    except Exception:  # noqa: BLE001 -- text only; the verdict stays "deny"
+    except Exception:
         return HANDOFF_APPLY_GENERIC_REASON
 
 
@@ -844,10 +844,10 @@ def evaluate_command(
         )
 
     command_kind = _classify_engine(command, ctx)
-    if command_kind in READONLY_ENGINE_SUBCOMMANDS or (
-        command_kind in MUTATING_ENGINE_SUBCOMMANDS
+    if command_kind is not None and (
+        command_kind in READONLY_ENGINE_SUBCOMMANDS
+        or command_kind in MUTATING_ENGINE_SUBCOMMANDS
     ):
-        assert command_kind is not None
         return _evaluate_engine_subcommand(command, command_kind, ctx)
 
     if _belt_released(command, ctx, is_relevant):

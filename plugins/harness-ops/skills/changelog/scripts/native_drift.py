@@ -108,97 +108,118 @@ def _record_ok(rec: Any) -> bool:
     )
 
 
+def _inventory_shape_bad(data: dict[str, Any]) -> list[str]:
+    bad = [
+        k
+        for k in (*LANE_CLASS, "integrity", "docs_crosscheck")
+        if not _opt(data.get(k), dict)
+    ]
+    lanes = (data.get("integrity") or {}).get("lanes")
+    if not _opt(lanes, dict) or not all(_opt(v, dict) for v in (lanes or {}).values()):
+        bad.append("integrity.lanes")
+    for lane in ("builtin_commands", "bundled_skills", "bundled_workflows"):
+        entries = data.get(lane) if isinstance(data.get(lane), dict) else {}
+        if not all(
+            _strs(r.get("aliases")) for e in entries.values() for r in registrations(e)
+        ):
+            bad.append(f"{lane} registrations")
+    return bad
+
+
+def _summary_shape_error(data: dict[str, Any]) -> tuple[str | None, list[str]]:
+    if data.get("schema") != SCHEMA:
+        return f"not a schema-{SCHEMA} native_drift summary", []
+    bad: list[str] = []
+    integrity, surfaces, docs = (
+        data.get("integrity"),
+        data.get("surfaces"),
+        data.get("docs"),
+    )
+    if not isinstance(integrity, dict) or not _opt(integrity.get("lanes"), dict):
+        bad.append("integrity")
+    elif not _opt(integrity.get("advisories"), list) or not all(
+        isinstance(a, str) for a in integrity.get("advisories") or []
+    ):
+        bad.append("integrity.advisories")
+    elif not _strs(integrity.get("problems")):
+        bad.append("integrity.problems")
+    if not isinstance(surfaces, dict) or not all(
+        isinstance(names, dict) and all(_record_ok(r) for r in names.values())
+        for names in surfaces.values()
+    ):
+        bad.append("surfaces")
+    if not _opt(docs, dict) or not _opt((docs or {}).get("names"), dict):
+        bad.append("docs")
+    if not _opt(data.get("detect"), dict):
+        bad.append("detect")
+    if not _strs(data.get("candidates")):
+        bad.append("candidates")
+    if not _strs(data.get("unresolved_descriptions")):
+        bad.append("unresolved_descriptions")
+    if not _opt(data.get("native_build"), bool):
+        bad.append("native_build")
+    return None, bad
+
+
+def _detect_shape_error(data: dict[str, Any]) -> tuple[str | None, list[str]]:
+    if data.get("schema") != 1:
+        return "not a schema-1 overlap.py detect report", []
+    bad = [k for k in ("discovery", "integrity") if not isinstance(data.get(k), dict)]
+    candidates = data.get("candidates")
+    if not _objects(candidates) or not all(
+        isinstance(c.get("native"), dict)
+        and isinstance(c["native"].get("name"), str)
+        and isinstance(c.get("component"), dict)
+        and isinstance(c["component"].get("plugin"), str)
+        and isinstance(c["component"].get("skill"), str)
+        and _opt(c.get("evidence"), list)
+        for c in candidates
+    ):
+        bad.append("candidates")
+    return None, bad
+
+
+def _store_shape_error(data: dict[str, Any]) -> tuple[str | None, list[str]]:
+    if data.get("schema") != 1:
+        return "not a schema-1 overlap store", []
+    bad: list[str] = []
+    rows = data.get("rows")
+    if not _objects(rows) or not all(
+        _opt(r.get(k), dict)
+        for r in rows
+        for k in ("native", "component", "observation", "recheck")
+    ):
+        bad.append("rows")
+    elif not all(
+        _opt(n.get("name"), str)
+        and _opt(n.get("class"), str)
+        and _strs(n.get("markers"))
+        and _strs(n.get("docs_markers"))
+        for n in (r.get("native") or {} for r in rows)
+    ):
+        bad.append("rows[].native")
+    return None, bad
+
+
 def shape_error(kind: str, data: Any) -> str | None:
     """Why a parsed input lacks the shape its kind needs, or None. Checks
     containers and the leaf types the code below reads without a type guard."""
     if not isinstance(data, dict):
         return f"top level is {type(data).__name__}, not an object"
-    bad: list[str] = []
     if kind == "inventory":
-        bad = [
-            k
-            for k in (*LANE_CLASS, "integrity", "docs_crosscheck")
-            if not _opt(data.get(k), dict)
-        ]
-        lanes = (data.get("integrity") or {}).get("lanes")
-        if not _opt(lanes, dict) or not all(
-            _opt(v, dict) for v in (lanes or {}).values()
-        ):
-            bad.append("integrity.lanes")
-        for lane in ("builtin_commands", "bundled_skills", "bundled_workflows"):
-            entries = data.get(lane) if isinstance(data.get(lane), dict) else {}
-            if not all(
-                _strs(r.get("aliases"))
-                for e in entries.values()
-                for r in registrations(e)
-            ):
-                bad.append(f"{lane} registrations")
-    elif kind == "summary":
-        if data.get("schema") != SCHEMA:
-            return f"not a schema-{SCHEMA} native_drift summary"
-        integrity, surfaces, docs = (
-            data.get("integrity"),
-            data.get("surfaces"),
-            data.get("docs"),
-        )
-        if not isinstance(integrity, dict) or not _opt(integrity.get("lanes"), dict):
-            bad.append("integrity")
-        elif not _opt(integrity.get("advisories"), list) or not all(
-            isinstance(a, str) for a in integrity.get("advisories") or []
-        ):
-            bad.append("integrity.advisories")
-        elif not _strs(integrity.get("problems")):
-            bad.append("integrity.problems")
-        if not isinstance(surfaces, dict) or not all(
-            isinstance(names, dict) and all(_record_ok(r) for r in names.values())
-            for names in surfaces.values()
-        ):
-            bad.append("surfaces")
-        if not _opt(docs, dict) or not _opt((docs or {}).get("names"), dict):
-            bad.append("docs")
-        if not _opt(data.get("detect"), dict):
-            bad.append("detect")
-        if not _strs(data.get("candidates")):
-            bad.append("candidates")
-        if not _strs(data.get("unresolved_descriptions")):
-            bad.append("unresolved_descriptions")
-        if not _opt(data.get("native_build"), bool):
-            bad.append("native_build")
-    elif kind == "detect":
-        if data.get("schema") != 1:
-            return "not a schema-1 overlap.py detect report"
-        bad = [
-            k for k in ("discovery", "integrity") if not isinstance(data.get(k), dict)
-        ]
-        candidates = data.get("candidates")
-        if not _objects(candidates) or not all(
-            isinstance(c.get("native"), dict)
-            and isinstance(c["native"].get("name"), str)
-            and isinstance(c.get("component"), dict)
-            and isinstance(c["component"].get("plugin"), str)
-            and isinstance(c["component"].get("skill"), str)
-            and _opt(c.get("evidence"), list)
-            for c in candidates
-        ):
-            bad.append("candidates")
-    elif kind == "store":
-        if data.get("schema") != 1:
-            return "not a schema-1 overlap store"
-        rows = data.get("rows")
-        if not _objects(rows) or not all(
-            _opt(r.get(k), dict)
-            for r in rows
-            for k in ("native", "component", "observation", "recheck")
-        ):
-            bad.append("rows")
-        elif not all(
-            _opt(n.get("name"), str)
-            and _opt(n.get("class"), str)
-            and _strs(n.get("markers"))
-            and _strs(n.get("docs_markers"))
-            for n in (r.get("native") or {} for r in rows)
-        ):
-            bad.append("rows[].native")
+        bad = _inventory_shape_bad(data)
+        return f"wrong shape: {', '.join(bad)}" if bad else None
+    handlers = {
+        "summary": _summary_shape_error,
+        "detect": _detect_shape_error,
+        "store": _store_shape_error,
+    }
+    handler = handlers.get(kind)
+    if handler is None:
+        return None
+    direct, bad = handler(data)
+    if direct is not None:
+        return direct
     return f"wrong shape: {', '.join(bad)}" if bad else None
 
 
@@ -444,6 +465,27 @@ def similarity(a: str, b: str) -> float:
     return len(left & right) / len(left | right) if left and right else 0.0
 
 
+def _best_rename_match(
+    old: str,
+    lane: str,
+    rec: dict[str, Any],
+    added: dict[str, tuple[str, dict[str, Any]]],
+) -> tuple[str | None, float]:
+    best, best_score = None, 0.0
+    for new in sorted(added):
+        new_lane, new_rec = added[new]
+        if new_lane != lane:
+            continue
+        score = (
+            1.0
+            if old in new_rec.get("aliases", [])
+            else similarity(rec.get("description", ""), new_rec.get("description", ""))
+        )
+        if score > best_score:
+            best, best_score = new, score
+    return best, best_score
+
+
 def diff_surfaces(
     prev: dict[str, Any], cur: dict[str, Any]
 ) -> dict[str, list[dict[str, Any]]]:
@@ -487,20 +529,7 @@ def diff_surfaces(
     added = {n: after[n] for n in after.keys() - before.keys()}
     for old in sorted(removed):
         lane, rec = removed[old]
-        best, best_score = None, 0.0
-        for new in sorted(added):
-            new_lane, new_rec = added[new]
-            if new_lane != lane:
-                continue
-            score = (
-                1.0
-                if old in new_rec.get("aliases", [])
-                else similarity(
-                    rec.get("description", ""), new_rec.get("description", "")
-                )
-            )
-            if score > best_score:
-                best, best_score = new, score
+        best, best_score = _best_rename_match(old, lane, rec, added)
         if best is not None and best_score >= RENAME_MIN_SIMILARITY:
             changes["renamed"].append(
                 {
@@ -663,25 +692,17 @@ class DiffInputs(NamedTuple):
     self_check_exit: int
 
 
-def diff(
-    inputs: DiffInputs,
-    max_items: int = MAX_ITEMS,
-    *,
-    report_only: bool,
-    ci: bool = False,
-) -> dict[str, Any]:
-    cur, prev, store, detect, self_check_exit = inputs
-    surface = diff_surfaces(prev, cur) if prev else None
-    renames = {r["from"]: r["to"] for r in (surface or {}).get("renamed", [])}
-    items: list[dict[str, Any]] = []
-
+def _collect_candidate_items(
+    prev: dict[str, Any] | None, detect: Any
+) -> tuple[list[str], bool, list[dict[str, Any]]]:
     threshold = ((detect or {}).get("discovery") or {}).get("threshold")
     known = (prev or {}).get("candidates")
     knows_candidates = isinstance((prev or {}).get("detect"), dict) and isinstance(
         known, list
     )
     prev_candidates = set(known) if knows_candidates else set()
-    new_candidates = []
+    new_candidates: list[str] = []
+    items: list[dict[str, Any]] = []
     for c in (detect or {}).get("candidates") or []:
         key = candidate_key(c)
         new = knows_candidates and key not in prev_candidates
@@ -707,15 +728,26 @@ def diff(
                     "class": native.get("class"),
                     "component": component_id(c.get("component") or {}),
                     "facts": [
-                        f"origin {c.get('origin')}, score {score} (threshold {threshold})"
-                    ]
-                    + [e for e in c.get("evidence") or [] if isinstance(e, str)],
+                        f"origin {c.get('origin')}, score {score} (threshold {threshold})",
+                        *(e for e in c.get("evidence") or [] if isinstance(e, str)),
+                    ],
                 }
             )
+    return new_candidates, knows_candidates, items
 
-    fired, not_evaluable = [], 0
+
+def _collect_recheck_items(
+    store: Any,
+    cur: dict[str, Any],
+    prev: dict[str, Any] | None,
+    renames: dict[str, str],
+) -> tuple[list[dict[str, Any]], int, bool, list[dict[str, Any]]]:
+    fired: list[dict[str, Any]] = []
+    items: list[dict[str, Any]] = []
+    not_evaluable = 0
     rows = store.get("rows") if isinstance(store, dict) else None
-    for row in rows if isinstance(rows, list) else []:
+    store_present = isinstance(rows, list)
+    for row in rows if store_present else []:
         if (
             not isinstance(row, dict)
             or (row.get("observation") or {}).get("class") != "extraction"
@@ -745,10 +777,30 @@ def diff(
                 "native": native.get("name"),
                 "class": native.get("class"),
                 "component": component,
-                "facts": reasons
-                + [f"row trigger: {(row.get('recheck') or {}).get('trigger')}"],
+                "facts": [
+                    *reasons,
+                    f"row trigger: {(row.get('recheck') or {}).get('trigger')}",
+                ],
             }
         )
+    return fired, not_evaluable, store_present, items
+
+
+def diff(
+    inputs: DiffInputs,
+    max_items: int = MAX_ITEMS,
+    *,
+    report_only: bool,
+    ci: bool = False,
+) -> dict[str, Any]:
+    cur, prev, store, detect, self_check_exit = inputs
+    surface = diff_surfaces(prev, cur) if prev else None
+    renames = {r["from"]: r["to"] for r in (surface or {}).get("renamed", [])}
+    new_candidates, knows_candidates, items = _collect_candidate_items(prev, detect)
+    fired, not_evaluable, store_present, recheck_items = _collect_recheck_items(
+        store, cur, prev, renames
+    )
+    items.extend(recheck_items)
 
     unresolved = cur.get("unresolved_descriptions")
     known_unresolved = (prev or {}).get("unresolved_descriptions")
@@ -844,7 +896,7 @@ def diff(
         else {"current": unresolved, "new": new_unresolved},
         "fired_triggers": fired,
         "rows_not_evaluable": not_evaluable,
-        "store_present": isinstance(rows, list),
+        "store_present": store_present,
         "report_only": report_only,
         "unfiled": unfiled,
         "inventory": inventory,

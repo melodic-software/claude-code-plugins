@@ -7,6 +7,7 @@ import json
 import os
 import secrets
 import signal
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -60,10 +61,8 @@ def prune_inventory_reports(directory: Path) -> None:
     )
     for stem in stems[INVENTORY_REPORTS_KEPT:]:
         for suffix in (".jsonl", ".json"):
-            try:
+            with suppress(OSError):
                 (directory / f"{stem}{suffix}").unlink(missing_ok=True)
-            except OSError:
-                continue
 
 
 def _exit_on_sigterm(signum: int, _frame: object) -> None:
@@ -152,7 +151,7 @@ def run_inventory(
                 elif row.get("category") == "not-walked":
                     not_walked += 1
                 failures.extend(deep_inventory.validate_report([row]))
-        os.replace(partial, rows_path)
+        partial.replace(rows_path)
     finally:
         partial.unlink(missing_ok=True)
         if previous_sigterm is not None:

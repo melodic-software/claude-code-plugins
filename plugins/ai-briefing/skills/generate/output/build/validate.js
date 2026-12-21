@@ -5,6 +5,8 @@ import { pathToFileURL } from "node:url";
 import { validateDeck } from "./lib/schema.js";
 import { formatUrlDisplay } from "./lib/url-display.js";
 import { shouldSkipLinkCheck } from "./lib/url-policy.js";
+import { checkHtmlLinks } from "./lib/link-check.js";
+import { countPptxSlides } from "./lib/validate-pptx.js";
 import { deckPath, loadSlidesData, shotsDir } from "./lib/paths.js";
 
 let slidesData;
@@ -133,28 +135,21 @@ console.log(`  Sections w/ horizontal overflow: ${pageData.sectionOverflows.leng
 pageData.sectionOverflows.forEach((s) => console.log(`    #${s.id}  scrollWidth=${s.sw} clientWidth=${s.cw}`));
 if (pageData.sectionOverflows.length) issues.warnings.push(`Section h-overflow: ${pageData.sectionOverflows.map((s) => s.id).join(", ")}`);
 
-console.log(`\n[4/7] URL reachability (linkinator) ...`);
+console.log(`\n[4/7] URL reachability (fetch) ...`);
 const linkResults = { broken: [] };
 try {
-  const { LinkChecker } = await import("linkinator");
-  const checker = new LinkChecker();
-  const result = await checker.check({
-    path: HTML,
-    recurse: false,
-    timeout: 8000,
-    retry: false,
-    linksToSkip: shouldSkipLinkCheck,
+  const result = await checkHtmlLinks(HTML, {
+    timeoutMs: 8000,
+    shouldSkip: shouldSkipLinkCheck,
   });
-  linkResults.broken = result.links
-    .filter((link) => link.state === "BROKEN")
-    .map((link) => `${link.url} [${link.status}]`);
+  linkResults.broken = result.broken;
   console.log(`  Checked ${result.links.length} links`);
   console.log(`  Broken:    ${linkResults.broken.length}`);
   console.log("  X URLs:     skipped by collection policy");
   if (linkResults.broken.length) issues.warnings.push(`Broken links: ${linkResults.broken.length}`);
 } catch (e) {
-  console.log(`  ⚠ linkinator skipped: ${e.message}`);
-  issues.warnings.push(`linkinator skipped: ${e.message}`);
+  console.log(`  ⚠ link check skipped: ${e.message}`);
+  issues.warnings.push(`link check skipped: ${e.message}`);
 }
 
 console.log(`\n[5/7] PDF text coverage (unpdf) ...`);
@@ -177,19 +172,15 @@ try {
   issues.warnings.push(`unpdf skipped: ${e.message}`);
 }
 
-console.log(`\n[6/7] PPTX slide count (node-pptx-parser) ...`);
+console.log(`\n[6/7] PPTX slide count (jszip) ...`);
 const pptxResult = { slideCount: 0 };
 try {
-  const mod = await import("node-pptx-parser");
-  const PPTXParser = mod.default || mod.PPTXParser || mod;
-  const parser = new PPTXParser(PPTX);
-  const parsed = await parser.parse();
-  pptxResult.slideCount = parsed?.slides?.length || 0;
+  pptxResult.slideCount = await countPptxSlides(PPTX);
   console.log(`  PPTX slides:  ${pptxResult.slideCount} (expected: ${total})`);
   if (pptxResult.slideCount !== total) issues.warnings.push(`PPTX slide count ${pptxResult.slideCount} ≠ ${total}`);
 } catch (e) {
-  console.log(`  ⚠ node-pptx-parser check skipped: ${e.message}`);
-  issues.warnings.push(`pptx-parser skipped: ${e.message}`);
+  console.log(`  ⚠ PPTX slide count skipped: ${e.message}`);
+  issues.warnings.push(`pptx-slide-count skipped: ${e.message}`);
 }
 
 console.log(`\n[7/7] Responsive matrix (viewport × zoom) ...`);

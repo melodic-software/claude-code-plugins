@@ -10,17 +10,17 @@ Run: python test_extract_blog_body.py
 from __future__ import annotations
 
 import importlib.util
-import os
 import re
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 sys.dont_write_bytecode = True
-HERE = os.path.dirname(os.path.abspath(__file__))
-EXTRACTOR = os.path.join(HERE, "extract_blog_body.py")
-FIXTURE = os.path.join(HERE, "fixtures", "blog-body.html")
+HERE = Path(__file__).resolve().parent
+EXTRACTOR = str(HERE / "extract_blog_body.py")
+FIXTURE = str(HERE / "fixtures" / "blog-body.html")
 
 WIDGET_LABELS = ("Copy", "CODE", "Play video", "Pause")
 SEPARATOR = re.compile(r"^\|( *:?-{3,}:? *\|)+$")
@@ -28,9 +28,9 @@ SEPARATOR = re.compile(r"^\|( *:?-{3,}:? *\|)+$")
 
 def extract() -> str:
     with tempfile.TemporaryDirectory() as tmp:
-        out = os.path.join(tmp, "source.md")
-        proc = subprocess.run(
-            [sys.executable, EXTRACTOR, FIXTURE, out],
+        out = Path(tmp) / "source.md"
+        proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+            [sys.executable, EXTRACTOR, FIXTURE, str(out)],
             capture_output=True,
             check=False,
         )
@@ -38,7 +38,7 @@ def extract() -> str:
             raise AssertionError(
                 f"extractor exited {proc.returncode}: {proc.stderr.decode()}"
             )
-        with open(out, encoding="utf-8") as fh:
+        with out.open(encoding="utf-8") as fh:
             return fh.read()
 
 

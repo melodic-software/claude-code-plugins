@@ -184,7 +184,7 @@ def resolve_branding(
     else:
         env.pop("CLAUDE_PROJECT_DIR", None)
     try:
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # trusted node + repo-bundled VIEW_SETTINGS script
             cmd,
             cwd=cwd,
             capture_output=True,

@@ -3,6 +3,43 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [22.1.2] - 2026-12-21
+
+### Changed
+
+- Synced shared `lib/` `view_bridge.py` with canonical Ruff cleanups.
+
+- Synced shared helpers (`lane-binding.mjs`, `publish-gate.mjs`,
+  `view-builder.mjs`, `view-runtime.js`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helpers (`plugin-options.mjs`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
+- Synced shared helpers (`config-cascade.mjs`, `html-escape.mjs`,
+  `yaml-subset.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
+- Synced shared helper (`view-settings.mjs`)
+  decomposed for Biome complexity and non-blocking fd reads.
+
+## [22.1.1] - 2026-12-20
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 2/2).
+
+- Sync `session_bridge.py` with canonical Ruff `RET` return-statement cleanups.
+
+### Fixed
+
+- Align shared plugin-cache install-path parsing, convention-home scanner exports, Python CLAUDE_CONFIG_DIR tilde expansion, and yaml_subset parity across vendored lib copies.
+
+- Eliminate exponential backtracking in `merge-risk-failures.mjs` agent-identity parsing and synced shared `html-escape.mjs`, `view-builder.mjs`, and `prerequisites.mjs`.
+
 ## [22.1.0] - 2026-12-20
 
 ### Added

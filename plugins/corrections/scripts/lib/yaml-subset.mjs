@@ -16,6 +16,13 @@ const isItem = (content) => content === "-" || content.startsWith("- ");
 const isQuote = (ch) => ch === "'" || ch === '"';
 const put = (object, key, value) => Object.defineProperty(object, key, { value, enumerable: true, writable: true, configurable: true });
 
+function stepQuoteChar(text, i, q) {
+  const ch = text[i];
+  if (q === '"' && ch === "\\") return { next: i + 1, q };
+  if (q === "'" && ch === "'" && text[i + 1] === "'") return { next: i + 1, q };
+  return { next: i, q: ch === q ? null : q };
+}
+
 /** The text before `#` as a comment ends it. A quote opens only where a value starts (line start,
  * after `: `, `- `, `[` or `,`), so an apostrophe inside a plain value is just a character. */
 function stripComment(text) {
@@ -24,9 +31,7 @@ function stripComment(text) {
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
     if (q) {
-      if (q === '"' && ch === "\\") i++;
-      else if (q === "'" && ch === "'" && text[i + 1] === "'") i++;
-      else if (ch === q) q = null;
+      ({ next: i, q } = stepQuoteChar(text, i, q));
     } else if (isQuote(ch) && valueStarts(text, last, i)) {
       q = ch;
     } else if (ch === "#" && (i === 0 || text[i - 1] === " " || text[i - 1] === "\t")) {
@@ -68,6 +73,26 @@ function unquote(text, line, source) {
   return out;
 }
 
+const BLOCK_SCALAR_MARKERS = new Set(["|", ">", "|-", ">-", "|+", ">+"]);
+const YAML_NULLS = new Set(["null", "Null", "NULL", "~"]);
+const YAML_TRUES = new Set(["true", "True", "TRUE"]);
+const YAML_FALSES = new Set(["false", "False", "FALSE"]);
+
+function checkUnsupportedScalarPrefix(text, line) {
+  if (text[0] === "{") throw new YamlSubsetError(line, "flow mapping ({...}) is outside the subset; use block style");
+  if (text[0] === "&" || text[0] === "*") throw new YamlSubsetError(line, "anchors and aliases are outside the subset");
+  if (text[0] === "!") throw new YamlSubsetError(line, "tags are outside the subset");
+  if (BLOCK_SCALAR_MARKERS.has(text)) throw new YamlSubsetError(line, "block scalars (| and >) are outside the subset");
+}
+
+function parsePlainScalar(text) {
+  if (YAML_NULLS.has(text)) return null;
+  if (YAML_TRUES.has(text)) return true;
+  if (YAML_FALSES.has(text)) return false;
+  if (INT.test(text) || FLOAT.test(text)) return Number(text);
+  return text;
+}
+
 function scalar(raw, line, source) {
   const text = raw.trim();
   if (text === "") return null;
@@ -76,24 +101,13 @@ function scalar(raw, line, source) {
     if (close !== -1 && close !== text.length - 1) throw new YamlSubsetError(line, "unexpected text after a value");
     return unquote(text, line, source);
   }
-  if (text[0] === "{") throw new YamlSubsetError(line, "flow mapping ({...}) is outside the subset; use block style");
-  if (text[0] === "&" || text[0] === "*") throw new YamlSubsetError(line, "anchors and aliases are outside the subset");
-  if (text[0] === "!") throw new YamlSubsetError(line, "tags are outside the subset");
-  if (["|", ">", "|-", ">-", "|+", ">+"].includes(text)) throw new YamlSubsetError(line, "block scalars (| and >) are outside the subset");
+  checkUnsupportedScalarPrefix(text, line);
   if (text[0] === "[") return flowSequence(text, line, source);
   if (/:[ \t]/.test(text)) throw new YamlSubsetError(line, "a plain value may not hold `: `; quote it");
-  if (source) return text;
-  if (["null", "Null", "NULL", "~"].includes(text)) return null;
-  if (["true", "True", "TRUE"].includes(text)) return true;
-  if (["false", "False", "FALSE"].includes(text)) return false;
-  if (INT.test(text) || FLOAT.test(text)) return Number(text);
-  return text;
+  return source ? text : parsePlainScalar(text);
 }
 
-function flowSequence(text, line, source) {
-  if (!text.endsWith("]")) throw new YamlSubsetError(line, "unterminated flow sequence");
-  const body = text.slice(1, -1).trim();
-  if (body === "") return [];
+function splitFlowItems(body) {
   const items = [];
   let current = "";
   let q = null;
@@ -101,23 +115,31 @@ function flowSequence(text, line, source) {
   for (let i = 0; i < body.length; i++) {
     const ch = body[i];
     if (q) {
-      current += ch;
-      if ((q === '"' && ch === "\\") || (q === "'" && ch === "'" && body[i + 1] === "'")) current += body[++i] ?? "";
-      else if (ch === q) q = null;
+      const stepped = stepQuoteChar(body, i, q);
+      current += body.slice(i, stepped.next + 1);
+      i = stepped.next;
+      q = stepped.q;
+      continue;
+    }
+    if (ch === "," && depth === 0) {
+      items.push(current);
+      current = "";
       continue;
     }
     if (isQuote(ch)) q = ch;
     else if (ch === "[") depth++;
     else if (ch === "]") depth--;
-    else if (ch === "," && depth === 0) {
-      items.push(current);
-      current = "";
-      continue;
-    }
     current += ch;
   }
   items.push(current);
-  return items.map((raw) => {
+  return items;
+}
+
+function flowSequence(text, line, source) {
+  if (!text.endsWith("]")) throw new YamlSubsetError(line, "unterminated flow sequence");
+  const body = text.slice(1, -1).trim();
+  if (body === "") return [];
+  return splitFlowItems(body).map((raw) => {
     const item = raw.trim();
     if (item.startsWith("[")) throw new YamlSubsetError(line, "nested flow sequences are outside the subset");
     return scalar(item, line, source);
@@ -138,17 +160,19 @@ function closingQuote(text) {
   return -1;
 }
 
+function splitQuotedKey(content, line, source) {
+  const close = closingQuote(content);
+  if (close === -1) throw new YamlSubsetError(line, "unterminated quoted key");
+  const key = unquote(content.slice(0, close + 1), line, source);
+  const rest = source ? content.slice(close + 1).replace(/^[ \t]+/, "") : content.slice(close + 1);
+  if (!rest.startsWith(":") || (rest.length > 1 && rest[1] !== " " && rest[1] !== "\t")) return null;
+  if (source && (key === "" || /[.\t]/.test(key))) throw new YamlSubsetError(line, "a key may not be empty or hold `.` or a tab");
+  return [key, rest.slice(1).trim()];
+}
+
 /** [key, rest] when the content is a mapping entry, else null. */
 function splitKey(content, line, source) {
-  if (isQuote(content[0])) {
-    const close = closingQuote(content);
-    if (close === -1) throw new YamlSubsetError(line, "unterminated quoted key");
-    const key = unquote(content.slice(0, close + 1), line, source);
-    const rest = source ? content.slice(close + 1).replace(/^[ \t]+/, "") : content.slice(close + 1);
-    if (!rest.startsWith(":") || (rest.length > 1 && rest[1] !== " " && rest[1] !== "\t")) return null;
-    if (source && (key === "" || /[.\t]/.test(key))) throw new YamlSubsetError(line, "a key may not be empty or hold `.` or a tab");
-    return [key, rest.slice(1).trim()];
-  }
+  if (isQuote(content[0])) return splitQuotedKey(content, line, source);
   const split = plainKey(content) ?? (content.endsWith(":") ? [content.slice(0, -1).trim(), ""] : null);
   if (split && source && !/^[A-Za-z0-9_-]+$/.test(split[0])) return null;
   if (split && /[\s$.]/.test(split[0])) throw new YamlSubsetError(line, `a plain key may not hold a space, \`$\` or \`.\`; quote it: ${quote(split[0])}`);
@@ -239,6 +263,20 @@ class Parser {
     }
   }
 
+  sequenceItem(indent, number, item) {
+    if (item === "") {
+      const next = this.lines[this.pos];
+      return next && next[0] > indent ? this.nested(indent) : null;
+    }
+    const split = isQuote(item[0]) && closingQuote(item) === -1 ? null : splitKey(item, number, this.source);
+    if (split === null) return scalar(item, number, this.source);
+    const itemIndent = indent + 2;
+    const [key, rest] = split;
+    const mapping = this.set(this.map(), key, rest === "" ? this.nested(itemIndent) : scalar(rest, number, this.source));
+    if (this.pos < this.lines.length && this.lines[this.pos][0] === itemIndent) this.mapping(itemIndent, mapping);
+    return mapping;
+  }
+
   sequence(indent) {
     const result = [];
     while (this.pos < this.lines.length) {
@@ -248,21 +286,7 @@ class Parser {
       const item = content.slice(1).trim();
       if (this.source && isItem(item)) throw new YamlSubsetError(number, "a sequence nested on one line is not part of the subset");
       this.pos++;
-      if (item === "") {
-        const next = this.lines[this.pos];
-        result.push(next && next[0] > indent ? this.nested(indent) : null);
-        continue;
-      }
-      const split = isQuote(item[0]) && closingQuote(item) === -1 ? null : splitKey(item, number, this.source);
-      if (split === null) {
-        result.push(scalar(item, number, this.source));
-        continue;
-      }
-      const itemIndent = indent + 2;
-      const [key, rest] = split;
-      const mapping = this.set(this.map(), key, rest === "" ? this.nested(itemIndent) : scalar(rest, number, this.source));
-      if (this.pos < this.lines.length && this.lines[this.pos][0] === itemIndent) this.mapping(itemIndent, mapping);
-      result.push(mapping);
+      result.push(this.sequenceItem(indent, number, item));
     }
     return result;
   }
