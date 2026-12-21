@@ -3,6 +3,13 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.6.5] - 2026-12-21
+
+### Changed
+
+- **bump @microsoft/tui-test from 0.1.1 to 0.1.2 in /plugins/harness-ops/skills/control-claude-code/driver in the npm-minor-patch group across 1 directory** (#22691).
+  - `@microsoft/tui-test` 0.1.1→0.1.2
+
 ## [13.6.4] - 2026-12-21
 
 ### Fixed
