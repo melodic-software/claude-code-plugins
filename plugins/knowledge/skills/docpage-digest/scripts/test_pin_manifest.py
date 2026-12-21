@@ -39,7 +39,7 @@ class PinManifestCase(unittest.TestCase):
             fh.write(text)
 
     def run_script(self, *extra):
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, SCRIPT, self.root, *extra],
             capture_output=True,
             text=True,
@@ -106,7 +106,7 @@ class TestWrite(PinManifestCase):
 
     def test_usage_errors(self):
         self.assertEqual(self.run_script("--bogus").returncode, 2)
-        missing = subprocess.run(
+        missing = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, SCRIPT, str(Path(self.root) / "absent")],
             capture_output=True,
             text=True,

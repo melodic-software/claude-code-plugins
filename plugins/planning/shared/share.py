@@ -89,10 +89,13 @@ OPEN_SECONDS = 30.0
 FORGET_PAGE = "import contextlib, os, sys, time\ntime.sleep(float(sys.argv[2]))\nwith contextlib.suppress(OSError):\n    os.unlink(sys.argv[1])\n"
 
 
-class Refused(Exception):
+class RefusedError(Exception):
     def __init__(self, code, message, payload=None):
         super().__init__(message)
         self.code, self.message, self.payload = code, message, payload
+
+
+Refused = RefusedError
 
 
 def _digits(v):
@@ -282,7 +285,7 @@ def open_link(d, url):
     try:
         if opener:
             return (
-                subprocess.run(
+                subprocess.run(  # noqa: S603
                     [opener, page.as_uri()],
                     check=False,
                     timeout=30,
@@ -371,7 +374,7 @@ def named_config(d, a):
     if api_file.startswith("${user_config."):
         api_file = ""
     token_file, api_file = (
-        os.path.normpath(os.path.expanduser(f)) if f.startswith("~") else f
+        str(Path(f).expanduser()) if f.startswith("~") else f
         for f in (token_file, api_file)
     )
     why = tunnel.token_file_problem(token_file) or (
@@ -702,6 +705,119 @@ def end_lives(d, s, lid=None):
     return sorted(set(ended)), ports
 
 
+def _resolve_tunnel_plan(d, a):
+    hostname, token_file, api_file, fallback = named_config(d, a)
+    before = tunnel.read(d) if hostname else None
+    before = before if before and tunnel.config(before)[0] == hostname else None
+    own = tunnel.alive(d) if before else None
+    settled = bool(own and fallback)
+    if settled:
+        print(
+            f"named tunnel {hostname}: {fallback}; its running tunnel keeps serving this session",
+            file=sys.stderr,
+        )
+        hostname, token_file = tunnel.config(own)
+        api_file, fallback = own.get("apiTokenFile") or "", None
+    if hostname and not fallback and not own:
+        fallback = link_holder(hostname)[0]
+    requested = hostname
+    if fallback:
+        hostname, token_file, api_file = "", "", ""
+    nt = NamedTunnel(hostname, token_file, api_file)
+    return nt, fallback, requested, (settled, own, before)
+
+
+def _start_missing_server(d, ports, wanted, fixed):
+    over = ended_session(d)
+    for rec in tunnel.sweep_live(
+        d, every=over, reason="session-ended" if over else "failed"
+    ):
+        print(
+            f"live prototype {rec['id']}: nothing of it was running any more, so it has ended",
+            file=sys.stderr,
+        )
+    if wanted is not None and not bridge.port_free(wanted):
+        raise Refused(
+            2, f"port {wanted} is busy: the guest listener cannot start there"
+        )
+    guest = wanted if wanted is not None else ports.get("guest") or 0
+    if wanted is None and guest and not bridge.port_free(guest):
+        if fixed:
+            raise Refused(
+                2,
+                f"port {guest} is busy: the named tunnel's ingress rule points there, so the guest listener cannot move",
+            )
+        print(
+            f"port {guest} is busy: the guest link moves to a new port", file=sys.stderr
+        )
+        guest = 0
+    control = ports.get("control") or bridge.kept_port(d, NAME) or 0
+    return guest, 0 if (control and not bridge.port_free(control)) else control
+
+
+def _ensure_bring_up_server(d, a, resumed, fixed):
+    wanted, adopt = creation(d, a, resumed)
+    ports = read_json(d / PORTS) or {}
+    if fixed and wanted is None and not ports.get("guest"):
+        wanted = NAMED_PORT
+    if wanted is not None and resumed and ports.get("guest") not in (None, wanted):
+        raise Refused(
+            1,
+            f"this session's guest port is {ports['guest']}; --guest-port applies only when a session is created",
+        )
+    s = live(d)
+    stale = s and bridge.stale_build(s)
+    if stale:
+        stop_server(d, s)
+        s = start_server(d, ports.get("guest", 0), ports.get("control", s["port"]))
+        print(f"restarted the {NAME} server: {stale}", file=sys.stderr)
+    if s is None:
+        guest, control = _start_missing_server(d, ports, wanted, fixed)
+        if adopt:
+            try:
+                tunnel.adopt(d, adopt[0], adopt[1], guest)
+            except tunnel.TunnelDown as exc:
+                raise Refused(1, f"--adopt-tunnel: {exc}") from exc
+        try:
+            s = start_server(d, guest, control, defaults_file=a.defaults_file)
+        except BaseException:
+            if adopt:
+                (d / tunnel.RECORD).unlink(missing_ok=True)
+            raise
+    return s
+
+
+def _ensure_bring_up_tunnel(d, s, port, plan):
+    nt, fallback, _req, (settled, own, before) = plan
+    hostname, token_file, api_file = nt.hostname, nt.token_file, nt.api_file
+    if api_file and not settled and not (own and own.get("port") == port):
+        fallback = route(nt, port, own, before)[0]
+        if fallback:
+            hostname, token_file = "", ""
+    rec, down, kept = None, None, None
+    try:
+        rec = tunnel.ensure(
+            d,
+            port,
+            (hostname, token_file),
+            verify=lambda url: tunnel_check(s, url),
+            fields={"apiTokenFile": api_file} if hostname else None,
+        )
+        if (
+            hostname
+            and api_file
+            and not settled
+            and not (own and own.get("pid") == rec["pid"])
+        ):
+            fallback = confirm(nt, port, rec, before)[0]
+            if fallback:
+                hostname, rec = "", tunnel.fall_back(d, port)
+    except (tunnel.TunnelDown, TimeoutError) as exc:
+        down, rec = str(exc), tunnel.alive(d)
+        kept = rec
+    return rec, down, kept, fallback, hostname
+
+
 def bring_up(d, a):
     problem = detached.data_dir_problem(d)
     if problem:
@@ -713,113 +829,16 @@ def bring_up(d, a):
     d.mkdir(parents=True, exist_ok=True)
     with detached.locked(d / LOCK):
         resumed = (d / "state.json").exists()
-        hostname, token_file, api_file, fallback = named_config(d, a)
-        before = tunnel.read(d) if hostname else None
-        before = before if before and tunnel.config(before)[0] == hostname else None
-        own = tunnel.alive(d) if before else None
-        settled = bool(own and fallback)
-        if settled:
-            print(
-                f"named tunnel {hostname}: {fallback}; its running tunnel keeps serving this session",
-                file=sys.stderr,
-            )
-            hostname, token_file = tunnel.config(own)
-            api_file, fallback = own.get("apiTokenFile") or "", None
-        if hostname and not fallback and not own:
-            fallback = link_holder(hostname)[0]
-        requested = hostname
-        if fallback:
-            hostname, token_file, api_file = "", "", ""
-        fixed = hostname and not api_file
-        wanted, adopt = creation(d, a, resumed)
-        ports = read_json(d / PORTS) or {}
-        if fixed and wanted is None and not ports.get("guest"):
-            wanted = NAMED_PORT
-        if wanted is not None and resumed and ports.get("guest") not in (None, wanted):
-            raise Refused(
-                1,
-                f"this session's guest port is {ports['guest']}; --guest-port applies only when a session is created",
-            )
-        s = live(d)
-        stale = s and bridge.stale_build(s)
-        if stale:
-            stop_server(d, s)
-            s = start_server(d, ports.get("guest", 0), ports.get("control", s["port"]))
-            print(f"restarted the {NAME} server: {stale}", file=sys.stderr)
-        if s is None:
-            over = ended_session(d)
-            for rec in tunnel.sweep_live(
-                d, every=over, reason="session-ended" if over else "failed"
-            ):
-                print(
-                    f"live prototype {rec['id']}: nothing of it was running any more, so it has ended",
-                    file=sys.stderr,
-                )
-            if wanted is not None and not bridge.port_free(wanted):
-                raise Refused(
-                    2, f"port {wanted} is busy: the guest listener cannot start there"
-                )
-            guest = wanted if wanted is not None else ports.get("guest") or 0
-            if wanted is None and guest and not bridge.port_free(guest):
-                if fixed:
-                    raise Refused(
-                        2,
-                        f"port {guest} is busy: the named tunnel's ingress rule points there, so the guest listener cannot move",
-                    )
-                print(
-                    f"port {guest} is busy: the guest link moves to a new port",
-                    file=sys.stderr,
-                )
-                guest = 0
-            control = ports.get("control") or bridge.kept_port(d, NAME) or 0
-            if control and not bridge.port_free(control):
-                control = 0
-            if adopt:
-                try:
-                    tunnel.adopt(d, adopt[0], adopt[1], guest)
-                except tunnel.TunnelDown as exc:
-                    raise Refused(1, f"--adopt-tunnel: {exc}") from exc
-            try:
-                s = start_server(d, guest, control, defaults_file=a.defaults_file)
-            except BaseException:
-                if adopt:
-                    (d / tunnel.RECORD).unlink(missing_ok=True)
-                raise
+        plan = _resolve_tunnel_plan(d, a)
+        nt, _, requested, _ = plan
+        fixed = bool(nt.hostname and not nt.api_file)
+        s = _ensure_bring_up_server(d, a, resumed, fixed)
         port = (bridge.ping(s["port"]) or {}).get("guestPort")
         if type(port) is not int:
             raise Refused(
                 2, "the server did not name its guest port; run ensure-running again"
             )
-        if api_file and not settled and not (own and own.get("port") == port):
-            fallback = route(
-                NamedTunnel(hostname, token_file, api_file), port, own, before
-            )[0]
-            if fallback:
-                hostname, token_file = "", ""
-        rec, down, kept = None, None, None
-        try:
-            rec = tunnel.ensure(
-                d,
-                port,
-                (hostname, token_file),
-                verify=lambda url: tunnel_check(s, url),
-                fields={"apiTokenFile": api_file} if hostname else None,
-            )
-            if (
-                hostname
-                and api_file
-                and not settled
-                and not (own and own.get("pid") == rec["pid"])
-            ):
-                fallback = confirm(
-                    NamedTunnel(hostname, token_file, api_file), port, rec, before
-                )[0]
-                if fallback:
-                    hostname = ""
-                    rec = tunnel.fall_back(d, port)
-        except (tunnel.TunnelDown, TimeoutError) as exc:
-            down = str(exc)
-            rec = kept = tunnel.alive(d)
+        rec, down, kept, fallback, hostname = _ensure_bring_up_tunnel(d, s, port, plan)
         if fallback:
             print(
                 f"named tunnel {requested}: {fallback}; a quick tunnel serves this session instead",
@@ -833,10 +852,11 @@ def bring_up(d, a):
         if rec:
             wait_public(s, rec["url"])
         bridge.set_wait_timeout(d, NAME, bridge.WAIT_DEFAULT)
-        opened = None
-        if a.open:
-            link = (d / OWNER_LINK).read_text(encoding="utf-8").strip()
-            opened = open_link(d, link)
+        opened = (
+            open_link(d, (d / OWNER_LINK).read_text(encoding="utf-8").strip())
+            if a.open
+            else None
+        )
         out = report(d, s, rec, resumed, opened=opened)
         if fallback:
             out["tunnelFallback"] = fallback
@@ -897,7 +917,7 @@ def session_live_id(v):
     return bool(re.fullmatch(r"L[1-9][0-9]{0,5}", v or ""))
 
 
-def cmd_restart(d, a):
+def cmd_restart(d, _a):
     """Restart the server only, on its ports, keeping the tunnel, the state and the control token."""
     with detached.locked(d / LOCK):
         s = live(d)
@@ -916,7 +936,7 @@ def cmd_restart(d, a):
     return out
 
 
-def cmd_status(d, a):
+def cmd_status(d, _a):
     s = live(d)
     rec = tunnel.alive(d)
     if s is None:
@@ -978,7 +998,7 @@ def cmd_url(d, a):
     return {"guestUrl": cmd_status(d, a)["guestUrl"]}
 
 
-def cmd_list(root, a):
+def cmd_list(root, _a):
     out = []
     for state in sorted(Path(root).rglob("state.json")):
         if state.parent.parent.name != "shared":
