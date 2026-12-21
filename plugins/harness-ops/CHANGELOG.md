@@ -3,6 +3,12 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.6.9] - 2026-12-21
+
+### Changed
+
+- Remove redundant hardcoded `"model": "claude-sonnet-5-5"` pins from 13 `behavior-probes` cases (`hooks/*` and `session-start/*`) so they inherit `probe.py`'s default `"sonnet"`, bump the 4 `autocompact/*` control-chain cases to `claude-sonnet-5-6`, and bump `rule-matching/agent-model-sonnet-id-allowed` from retired `claude-sonnet-4-5` to `claude-sonnet-5-6`.
+
 ## [13.6.8] - 2026-12-21
 
 ### Changed
