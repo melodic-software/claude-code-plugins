@@ -416,10 +416,10 @@ assert_contains "the guard names its cause" "$(cat "$RW/raters/opus.tsv" 2>/dev/
 assert_contains "codex rates every row" "$(cut -f1,2 "$RW/raters/codex.tsv" 2>/dev/null)" $'c1\tUNKNOWN\nc2\tUNKNOWN\nc3\tUNKNOWN\nc4\tUNKNOWN'
 rargs="$(for f in "$STUB_DIR"/rater-*.args; do tr '\0' '\n' <"$f"; done)"
 assert_contains "opus runs as opus" "$rargs" $'-p\n--model\nopus'
-assert_not_contains "opus default run does not pass --effort" "$rargs" "--effort"
+assert_contains "opus default run passes --effort medium" "$rargs" $'--effort\nmedium'
 meta_default="$(jq -r '"\(.model // "MISSING")|\(.model_id // "MISSING")|\(.effort // "MISSING")|\(.cli_version // "MISSING")"' "$RW/raters/opus.meta.json" 2>/dev/null || true)"
-assert_contains "opus default run records model, model_id, effort=unset, cli_version in raters/opus.meta.json" \
-  "$meta_default" 'opus|claude-haiku-5-5|unset|2.1.353 (Claude Code)'
+assert_contains "opus default run records model, model_id, effort=medium, cli_version in raters/opus.meta.json" \
+  "$meta_default" 'opus|claude-haiku-5-5|medium|2.1.353 (Claude Code)'
 assert_contains "opus has read-only tools" "$rargs" $'--tools\nRead,Grep,Glob'
 check "opus reads only inside its case repository, as one absolute allow list" "grep -qE '^Read\\(//[^,]+/\\*\\*\\),Grep\\(//[^,]+/\\*\\*\\),Glob\\(//[^,]+/\\*\\*\\)\$' <<<\"\$rargs\""
 assert_contains "no hooks" "$rargs" '{"disableAllHooks":true}'
@@ -474,11 +474,11 @@ bash "$RATERS" --effort turbo "$RW/labels.tsv" >/dev/null 2>&1
 check "raters.sh --effort with invalid level exits 2" "[[ $? -eq 2 ]]"
 
 rm -rf "$RW/raters" "$STUB_DIR"/rater-*
-STUB_CODEX_LOGIN=fail CLAUDE_CODE_EFFORT_LEVEL=medium bash "$RATERS" "$RW/labels.tsv" >/dev/null 2>&1
+STUB_CODEX_LOGIN=fail CLAUDE_CODE_EFFORT_LEVEL=high bash "$RATERS" "$RW/labels.tsv" >/dev/null 2>&1
 rargs_env="$(for f in "$STUB_DIR"/rater-*.args; do [[ -f "$f" ]] && tr '\0' '\n' <"$f"; done)"
 assert_not_contains "raters.sh env effort does not pass --effort to claude" "$rargs_env" "--effort"
-assert_contains "raters.sh env effort records effort=medium in opus.meta.json" \
-  "$(jq -r '.effort // "MISSING"' "$RW/raters/opus.meta.json" 2>/dev/null || true)" "medium"
+assert_contains "raters.sh env effort records effort=high in opus.meta.json" \
+  "$(jq -r '.effort // "MISSING"' "$RW/raters/opus.meta.json" 2>/dev/null || true)" "high"
 
 rm -rf "$RW/raters" "$STUB_DIR"/rater-*
 env -u CLAUDE_CODE_EFFORT_LEVEL STUB_CODEX_LOGIN=fail bash "$RATERS" --effort high "$RW/labels.tsv" >/dev/null 2>&1
