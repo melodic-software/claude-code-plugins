@@ -330,11 +330,66 @@ describe("select", () => {
     const now = selectPanel({ ...base, claudeVersion: "2.1.292", config: cfg });
     assert.equal(statusOf(now, "a"), "planned");
     assert.equal(statusOf(now, "b"), "planned");
-    assert.equal(now.members.find((x) => x.id === "c").effort, "high");
+    assert.equal(now.members.find((x) => x.id === "c").effort, "medium");
   });
 
-  test("claude effort defaults to high", () => {
-    assert.equal(selectPanel({ ...base, config: configWith(two) }).members[0].effort, "high");
+  test("claude effort defaults per model: opus uses medium, sonnet uses high, and unmapped models fall back to effort_default (high)", () => {
+    const cfg = configWith({
+      default_model: { provider: "claude" },
+      opus_member: { provider: "claude", model: "opus" },
+      sonnet_member: { provider: "claude", model: "sonnet" },
+      fable_member: { provider: "claude", model: "fable" },
+      flagship_member: { provider: "claude", model: "claude/flagship" },
+      opus_override: { provider: "claude", model: "opus", effort: "high" },
+      sonnet_override: { provider: "claude", model: "sonnet", effort: "medium" },
+    });
+    const out = selectPanel({ ...base, config: cfg });
+    const effortOf = (id) => out.members.find((m) => m.id === id).effort;
+    assert.equal(effortOf("default_model"), "medium");
+    assert.equal(effortOf("opus_member"), "medium");
+    assert.equal(effortOf("sonnet_member"), "high");
+    assert.equal(effortOf("fable_member"), "high");
+    assert.equal(effortOf("flagship_member"), "high");
+    assert.equal(effortOf("opus_override"), "high");
+    assert.equal(effortOf("sonnet_override"), "medium");
+  });
+
+  test("adapter effort_default_by_model falls back to effort_default for unknown models and honors provider setting", () => {
+    const dir = join(TMP, "adapters-effort");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, "custom.yaml"),
+      [
+        "kind: agent",
+        "run: review:brief-reviewer",
+        "sets: [model, effort, brief, limit-to-fix]",
+        "sees: work-tree",
+        "briefs: any",
+        "models: any",
+        "model_default: alpha",
+        "effort_default: high",
+        "effort_default_by_model:",
+        "  alpha: medium",
+        "  beta: provider",
+        "effort_min_version: 2.1.292",
+        "frontier: []",
+        "",
+      ].join("\n"),
+    );
+    const cfg = configWith({
+      a: { provider: "custom", model: "alpha" },
+      b: { provider: "custom", model: "beta" },
+      u: { provider: "custom", model: "unknown-model" },
+      p: { provider: "custom", model: "toString" },
+    });
+    const out = selectPanel({ ...base, adaptersDir: dir, config: cfg });
+    const effortOf = (id) => out.members.find((m) => m.id === id).effort;
+    assert.equal(effortOf("a"), "medium");
+    assert.equal(effortOf("b"), "provider setting");
+    assert.equal(effortOf("u"), "high");
+    assert.equal(effortOf("p"), "high");
+    const preMin = selectPanel({ ...base, adaptersDir: dir, claudeVersion: "2.1.291", config: cfg });
+    assert.equal(preMin.members.find((m) => m.id === "a").effort, "provider setting");
   });
 });
 
@@ -448,11 +503,15 @@ describe("cli", () => {
 
   test("select reads its config and changed-paths files", () => {
     const cfg = join(TMP, "cfg.json");
-    writeFileSync(cfg, JSON.stringify(configWith({ a: { provider: "claude", model: "opus" } })));
+    writeFileSync(cfg, JSON.stringify(configWith({ a: { provider: "claude", model: "opus" }, b: { provider: "claude", model: "sonnet" } })));
     const changed = join(TMP, "changed.txt");
     writeFileSync(changed, "src/a.js\n");
-    const out = spawnSync("node", [SCRIPT, "select", "--config", cfg, "--changed", changed, "--tier", "small", "--tier-reason", "1 file", "--risk", "unrated", "--risk-reason", "no PR", "--round", "1", "--dirty", "false"], { encoding: "utf8" });
+    const out = spawnSync("node", [SCRIPT, "select", "--config", cfg, "--changed", changed, "--tier", "small", "--tier-reason", "1 file", "--risk", "unrated", "--risk-reason", "no PR", "--round", "1", "--dirty", "false", "--claude-version", "2.1.353"], { encoding: "utf8" });
     assert.equal(out.status, 0, out.stderr);
-    assert.equal(JSON.parse(out.stdout).members[0].status, "planned");
+    const parsed = JSON.parse(out.stdout);
+    assert.equal(parsed.members[0].status, "planned");
+    assert.equal(parsed.members[0].effort, "medium");
+    assert.equal(parsed.members[1].status, "planned");
+    assert.equal(parsed.members[1].effort, "high");
   });
 });

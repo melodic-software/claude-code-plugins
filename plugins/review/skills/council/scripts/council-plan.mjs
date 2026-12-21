@@ -246,7 +246,8 @@ export function selectPanel({ config, changed, tier, tierReason, risk, riskReaso
       row.model = a.model_default === "provider" ? "provider setting" : a.model_default;
       row.model_from = a.model_default === "provider" ? "provider" : "adapter default";
     }
-    row.frontier = (a.frontier ?? []).includes(model ?? a.model_default);
+    const resolvedModel = model ?? a.model_default;
+    row.frontier = (a.frontier ?? []).includes(resolvedModel);
     if (m.brief !== undefined) {
       if (!sets.has("brief")) return skip(`a brief cannot be set on ${m.provider}`);
       if (!briefs.has(m.brief)) return skip(`no shipped brief named ${m.brief}`);
@@ -259,7 +260,14 @@ export function selectPanel({ config, changed, tier, tierReason, risk, riskReaso
         return skip(`effort cannot be set on this Claude Code version (needs ${a.effort_min_version})`);
       }
       row.effort = m.effort;
-    } else row.effort = a.effort_default === "provider" || !effortSettable ? "provider setting" : a.effort_default;
+    } else {
+      const byModel = a.effort_default_by_model;
+      const defaultEffort =
+        byModel && typeof byModel === "object" && !Array.isArray(byModel) && Object.hasOwn(byModel, resolvedModel) && typeof byModel[resolvedModel] === "string"
+          ? byModel[resolvedModel]
+          : a.effort_default;
+      row.effort = defaultEffort === "provider" || !effortSettable ? "provider setting" : defaultEffort;
+    }
     if (a.sees === "committed" && dirty) return skip("reviews committed changes only; the tree has uncommitted changes");
     if (round > 1 && !sets.has("limit-to-fix")) return skip("cannot be limited to the fix's changes");
     return row;
