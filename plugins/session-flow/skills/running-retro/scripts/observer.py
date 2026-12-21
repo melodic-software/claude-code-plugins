@@ -629,6 +629,7 @@ class Observer:
                 {
                     "failed": type(e).__name__,
                     "timeout_secs": self.analysis_timeout_secs,
+                    "capped": isinstance(e, subprocess.TimeoutExpired),
                 }
             )
             return False
@@ -659,13 +660,24 @@ class Observer:
                 record[key] = data[key]
         if not record:
             return
+        record["model"] = self.model
+        record["effort"] = self.effort
+        record["capped"] = False
         self._add_analysis_run(record)
         self.log(f"analysis usage: {json.dumps(record, separators=(',', ':'))}")
 
     def _add_analysis_run(self, record: dict) -> None:
         """Append one run or skip to `analysis_runs`, which every later status
         write carries, so no run's record is lost to a later run's status write."""
-        self.analysis_runs.append({"at": now_iso(), **record})
+        self.analysis_runs.append(
+            {
+                "at": now_iso(),
+                "model": self.model,
+                "effort": self.effort,
+                "capped": False,
+                **record,
+            }
+        )
         self._write_status({"target_session": self.session_id}, merge=True)
 
     def _append_ledger(self, findings: str) -> bool:
