@@ -3,7 +3,7 @@ description: "Run build, test, and lint checks (stopping if broken), then confir
 user-invocable: true
 argument-hint: "[outcome|fix|refactor] [--unattended] [ecosystem|all]"
 disable-model-invocation: false
-effort: high
+effort: medium
 metadata:
   workflow-stage: verify
   summary: Prove the change achieved its intended outcome with evidence
