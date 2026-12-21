@@ -3,6 +3,7 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 # shellcheck source=plugins/source-control/skills/pull-request/scripts/monitor-poll-test-helpers.sh
 source "$SCRIPT_DIR/monitor-poll-test-helpers.sh"
 

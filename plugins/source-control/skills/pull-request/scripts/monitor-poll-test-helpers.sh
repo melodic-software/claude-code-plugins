@@ -26,7 +26,7 @@ git init -q "$CHECKOUT"
 git -C "$CHECKOUT" remote add origin https://github.com/acme/app.git
 mkdir -p "$OUTSIDE"
 export GIT_CEILING_DIRECTORIES="$TEST_TMPDIR"
-unset GH_REPO SOURCE_CONTROL_PR_EVENT_TYPES
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GH_REPO SOURCE_CONTROL_PR_EVENT_TYPES
 
 PLUGIN="$TEST_TMPDIR/plugin"
 mkdir -p "$PLUGIN/skills/pull-request/scripts" "$PLUGIN/scripts" "$PLUGIN/lib"
