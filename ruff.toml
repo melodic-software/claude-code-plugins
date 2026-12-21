@@ -1,22 +1,42 @@
 line-length = 88
+target-version = "py310"
 # reader: an eval reads this snippet as written, and its calls to undefined names fail F821:
 # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/code-tidying/skills/remove-comments/evals/evals.json
 extend-exclude = ["plugins/code-tidying/skills/remove-comments/evals/fixtures/residue-snippet.py"]
 
 [lint]
+# PLW1514 is a preview rule; explicit-preview-rules keeps other preview rules off:
+# https://docs.astral.sh/ruff/rules/unspecified-encoding/
+preview = true
+explicit-preview-rules = true
+
 select = [
   "F",
   "E", "W",
+  "I",
+  "N",
+  "UP",
+  "B",
+  "C4",
+  "SIM",
+  "PTH",
+  "S",
   "ASYNC",
   "DTZ",
+  "ARG",
   "RET",
   "TID",
   "PIE",
+  "PERF",
   "LOG",
   "G",
   "PLE",
+  "PLW1514",
   "FIX",
   "ERA",
+  "RUF",
+  "C901",
+  "PLR0913",
 ]
 
 ignore = [
@@ -32,28 +52,6 @@ max-complexity = 12
 max-args = 5
 
 [lint.per-file-ignores]
-"plugins/animation/**" = ["TID"]
-"plugins/app-control/**" = ["TID"]
-"plugins/code-metrics/**" = ["TID"]
-"plugins/code-tidying/**" = ["TID"]
-"plugins/coupling/**" = ["TID"]
-"plugins/developer-experience/**" = ["TID"]
-"plugins/discovery/**" = ["TID"]
-"plugins/disk-hygiene/**" = ["TID"]
-"plugins/harness-ops/**" = ["TID"]
-"plugins/knowledge/**" = ["TID"]
-"plugins/pixel-art/**" = ["TID"]
-"plugins/planning/**" = ["TID"]
-"plugins/prototype/**" = ["TID"]
-"plugins/review/**" = ["TID"]
-"plugins/session-flow/**" = ["TID"]
-"plugins/source-control/**" = ["TID"]
-"plugins/toolchain/**" = ["TID"]
-"plugins/work-items/**" = ["TID"]
-"lib/session-bridge/session_bridge.py" = ["TID"]
-"lib/session_record.py" = ["TID"]
-"lib/suppression-scan.py" = ["TID"]
-"lib/transcript_run.py" = ["TID"]
 # pytest asserts with plain `assert`, which S101 flags:
 # https://docs.astral.sh/ruff/rules/assert/
 "**/tests/**" = ["S101"]

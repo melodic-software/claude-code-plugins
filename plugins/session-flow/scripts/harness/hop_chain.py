@@ -886,9 +886,7 @@ def assess_hop(context: HopAssessmentInput) -> tuple[HopRow, str | None]:
     row.subtype = str(result.get("subtype", ""))
     row.capped = classify_hop_cap(result)
     duration = result.get("duration_ms")
-    row.duration_ms = (
-        str(int(round(duration))) if isinstance(duration, (int, float)) else ""
-    )
+    row.duration_ms = str(round(duration)) if isinstance(duration, (int, float)) else ""
     row.sandbox = str(result.get("hop_sandbox", ""))
     row.num_turns = str(result.get("num_turns", ""))
     cost = result.get("total_cost_usd")
@@ -1251,7 +1249,7 @@ def live_runner(cfg: argparse.Namespace):
                 call.prompt, timeout=cfg.timeout_seconds
             )
         except subprocess.TimeoutExpired:
-            elapsed_ms = int(round((time.monotonic() - started) * 1000))
+            elapsed_ms = round((time.monotonic() - started) * 1000)
             kill_tree(process)
             with contextlib.suppress(subprocess.TimeoutExpired):
                 process.communicate(timeout=30)
@@ -1265,7 +1263,7 @@ def live_runner(cfg: argparse.Namespace):
         except BaseException:
             kill_tree(process)
             raise
-        elapsed_ms = int(round((time.monotonic() - started) * 1000))
+        elapsed_ms = round((time.monotonic() - started) * 1000)
         try:
             parsed = json.loads(stdout)
             if isinstance(parsed, dict):
@@ -1343,7 +1341,7 @@ def execute_chain(
                 hop_started = time.monotonic()
                 result = runner(call)
                 result.setdefault(
-                    "duration_ms", int(round((time.monotonic() - hop_started) * 1000))
+                    "duration_ms", round((time.monotonic() - hop_started) * 1000)
                 )
                 result.setdefault("hop_effort", effort)
                 result.setdefault("hop_cli_version", CLI_VERSION_UNKNOWN)
@@ -1363,7 +1361,7 @@ def execute_chain(
                         subtype=str(result.get("subtype", "")),
                         capped=classify_hop_cap(result),
                         duration_ms=(
-                            str(int(round(duration)))
+                            str(round(duration))
                             if isinstance(duration, (int, float))
                             else ""
                         ),

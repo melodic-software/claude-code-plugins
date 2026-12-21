@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Shared effort, CLI version, cap-layer, and report telemetry helpers for
 session-flow eval harnesses (`hop_chain.py` and `resume_eval.py`).
 

@@ -81,15 +81,15 @@
       }
     },
     "staticAnalysis": {
-      "mode": "auto",
+      "mode": "enforcing",
       "tools": {
         "ruff": {
           "enabled": true,
-          "mode": "auto"
+          "mode": "enforcing"
         },
         "biome": {
           "enabled": true,
-          "mode": "auto"
+          "mode": "enforcing"
         },
         "vulture": {
           "enabled": true,
@@ -98,6 +98,14 @@
         "yamllint": {
           "enabled": true,
           "mode": "enforcing"
+        },
+        "knip": {
+          "enabled": true,
+          "mode": "auto"
+        },
+        "ast-grep": {
+          "enabled": true,
+          "mode": "auto"
         },
         "ty": {
           "enabled": false
