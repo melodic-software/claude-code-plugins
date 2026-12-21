@@ -52,7 +52,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -73,7 +72,7 @@ def _clean(path: str) -> str:
 
 def read_registry(path: str) -> list[Entry]:
     entries: list[Entry] = []
-    with open(path, encoding="utf-8") as handle:
+    with Path(path).open(encoding="utf-8") as handle:
         for number, raw in enumerate(handle, 1):
             line = raw.strip()
             if not line or line.startswith("#"):
@@ -102,7 +101,7 @@ def sanctions_cluster(canonical: str, members: list[str], paths: list[str]) -> b
             glob_matches(member, path) for member in members
         ):
             return False
-        directory = os.path.dirname(path)
+        directory = Path(path).parent
         if directory in directories:
             return False
         directories.add(directory)
@@ -182,7 +181,7 @@ def main(argv: list[str]) -> int:
 
     registries: list[tuple[str, list[Entry]]] = []
     for path in args.registry:
-        if not os.path.isfile(path):
+        if not Path(path).is_file():
             print(f"registry-filter.py: registry not found: {path}", file=sys.stderr)
             return 2
         registries.append((path, read_registry(path)))

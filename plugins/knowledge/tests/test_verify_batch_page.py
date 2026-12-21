@@ -101,7 +101,7 @@ class BatchPageCase(unittest.TestCase):
         return (self.slice / rel).read_text(encoding="utf-8")
 
     def pin(self) -> None:
-        subprocess.run(
+        subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(SCRIPTS / "pin-manifest.py"), str(self.slice)],
             check=True,
             capture_output=True,
@@ -140,7 +140,7 @@ class BatchPageCase(unittest.TestCase):
         result.write_text(
             json.dumps(self.page if page is None else page), encoding="utf-8"
         )
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [
                 sys.executable,
                 str(CHECK),
@@ -657,7 +657,7 @@ class TestUsage(BatchPageCase):
     def test_a_result_that_is_not_json(self):
         result = self.base / "bad.json"
         result.write_text("{", encoding="utf-8")
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [
                 sys.executable,
                 str(CHECK),
@@ -677,7 +677,7 @@ class TestUsage(BatchPageCase):
         self.assert_usage(proc)
 
     def test_missing_arguments(self):
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(CHECK), "--slice", str(self.slice)],
             capture_output=True,
             text=True,

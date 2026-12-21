@@ -31,9 +31,9 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-import babysit_merge_policy_config as policy_config  # noqa: E402
-import babysit_merge_policy_config_read as policy_config_read  # noqa: E402
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
+import babysit_merge_policy_config as policy_config
+import babysit_merge_policy_config_read as policy_config_read
+import babysit_merge_policy_gh as policy_gh
 import babysit_postmerge as postmerge
 import babysit_verify_evidence as ve
 import test_babysit_verify_evidence as base
@@ -676,25 +676,7 @@ class RunsGitHub:
         self.calls: list[str] = []
         self.running: list[dict[str, Any]] = []
 
-    def __call__(self, args: list[str], **kwargs: Any) -> subprocess.CompletedProcess:
-        path = next(a for a in args if a.startswith("repos/") or a == "rate_limit")
-        self.calls.append(path)
-
-        def ok(payload: Any) -> subprocess.CompletedProcess:
-            return subprocess.CompletedProcess(args, 0, json.dumps(payload), "")
-
-        if self.limit_from is not None and len(self.calls) >= self.limit_from:
-            return subprocess.CompletedProcess(args, 1, "", self.limit_text)
-        if path == "rate_limit":
-            reset = 4_000_000_000
-            return ok(
-                {"resources": {"core": {"remaining": self.remaining, "reset": reset}}}
-            )
-        if path == f"repos/{REPO}/commits/{MERGE_SHA}":
-            return ok({"sha": MERGE_SHA, "commit": {"committer": {"date": MERGED_AT}}})
-        if path == f"repos/{REPO}/contents/{WORKFLOW}?ref={MERGE_SHA}":
-            content = base64.b64encode(self.workflow.encode()).decode()
-            return ok({"content": content, "encoding": "base64"})
+    def _answer_runs(self, path: str, ok: Any) -> subprocess.CompletedProcess | None:
         status = re.fullmatch(
             rf"repos/{REPO}/actions/workflows/pr-verify\.yml/runs\?status=([a-z_]+)&per_page=100",
             path,
@@ -724,6 +706,30 @@ class RunsGitHub:
         by_id = re.fullmatch(rf"repos/{REPO}/actions/runs/([0-9]+)", path)
         if by_id:
             return ok(self.other_runs[int(by_id[1])])
+        return None
+
+    def __call__(self, args: list[str], **kwargs: Any) -> subprocess.CompletedProcess:
+        _ = kwargs
+        path = next(a for a in args if a.startswith("repos/") or a == "rate_limit")
+        self.calls.append(path)
+
+        def ok(payload: Any) -> subprocess.CompletedProcess:
+            return subprocess.CompletedProcess(args, 0, json.dumps(payload), "")
+
+        if self.limit_from is not None and len(self.calls) >= self.limit_from:
+            return subprocess.CompletedProcess(args, 1, "", self.limit_text)
+        if path == "rate_limit":
+            reset = 4_000_000_000
+            return ok(
+                {"resources": {"core": {"remaining": self.remaining, "reset": reset}}}
+            )
+        if path == f"repos/{REPO}/commits/{MERGE_SHA}":
+            return ok({"sha": MERGE_SHA, "commit": {"committer": {"date": MERGED_AT}}})
+        if path == f"repos/{REPO}/contents/{WORKFLOW}?ref={MERGE_SHA}":
+            content = base64.b64encode(self.workflow.encode()).decode()
+            return ok({"content": content, "encoding": "base64"})
+        if (answered := self._answer_runs(path, ok)) is not None:
+            return answered
         if path == f"repos/{REPO}/actions/artifacts?per_page=100&page=1":
             items = [a for held in self.artifacts.values() for a in held]
             items += self.listed_only

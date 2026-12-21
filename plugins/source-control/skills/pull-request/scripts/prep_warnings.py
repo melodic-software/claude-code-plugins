@@ -27,13 +27,14 @@ Exit 0 when read, whatever it found; 2 when git cannot read the diff.
 from __future__ import annotations
 
 import argparse
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "babysit-prs" / "scripts"))
-import babysit_merge_policy as policy  # noqa: E402
-import diff_risk as risk  # noqa: E402
+import babysit_merge_policy as policy
+import diff_risk as risk
 
 
 class GitError(Exception):
@@ -41,8 +42,11 @@ class GitError(Exception):
 
 
 def git(*args: str) -> str:
-    proc = subprocess.run(
-        ["git", *args], capture_output=True, encoding="utf-8", errors="replace"
+    git_bin = shutil.which("git")
+    if git_bin is None:
+        raise GitError("git executable not found on PATH")
+    proc = subprocess.run(  # noqa: S603 -- runs resolved git executable with trusted subcommands
+        [git_bin, *args], capture_output=True, encoding="utf-8", errors="replace"
     )
     if proc.returncode != 0:
         raise GitError(f"git {args[0]} exited {proc.returncode}: {proc.stderr.strip()}")

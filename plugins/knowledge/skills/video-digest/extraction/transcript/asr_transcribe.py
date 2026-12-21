@@ -57,7 +57,7 @@ def main() -> int:
         model = WhisperModel(
             args.model, device=args.device, compute_type=args.compute_type
         )
-    except Exception as exc:  # noqa: BLE001 - CUDA/toolkit init failures fall back to CPU
+    except Exception as exc:
         print(
             f"device '{args.device}' unavailable ({exc}); falling back to CPU int8",
             file=sys.stderr,

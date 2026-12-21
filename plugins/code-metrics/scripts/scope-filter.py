@@ -19,10 +19,10 @@ Exit 0 when the list was filtered, 2 on a usage error.
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 import os
 import stat
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 MIN_PYTHON = (3, 9)
 SNIFF_BYTES = 8000

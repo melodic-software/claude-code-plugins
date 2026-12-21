@@ -159,11 +159,8 @@ class EditPlan(pipeline.PipelineCase):
     def test_typed_step_that_changes_url_is_a_navigation(self):
         def edit(ev: Any) -> None:
             for e in ev:
-                if (
-                    e["name"] == "settled"
-                    and e["step"] == "search"
-                    or e["name"] == "click"
-                    and e["step"] == "open-result"
+                if (e["name"] == "settled" and e["step"] == "search") or (
+                    e["name"] == "click" and e["step"] == "open-result"
                 ):
                     e["url"] = "file:///docs.html?q=abc"
 

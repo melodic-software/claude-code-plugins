@@ -92,7 +92,7 @@ class GuardedMutationRefusalTest(unittest.TestCase):
             self.assertEqual(acquired["token"], "owner-token")
             with self.assertRaises(LeaseHeldError):
                 guarded_mutation.begin_guarded_mutation(
-                    _args(apply=True, token="other-token"),
+                    _args(apply=True, token="other-token"),  # noqa: S106 -- dummy test token
                     state_dir,
                     path,
                 )

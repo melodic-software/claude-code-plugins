@@ -20,13 +20,13 @@ Stdlib only. Python 3.9+.
 from __future__ import annotations
 
 import argparse
-import os
 import re
 import sys
+from pathlib import Path
 from typing import List, Optional, Tuple
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from digest_fences import (  # noqa: E402
     ATX_H2,
     Failures,

@@ -5058,11 +5058,13 @@ def dated(
     run_id: int,
     artifact_id: int,
     created: datetime,
-    *,
-    expires: datetime | None = None,
-    expired: bool = False,
+    **opts: Any,
 ) -> dict[str, Any]:
     """A listed artifact as GitHub gives it: an id, created_at and expires_at."""
+    expires: datetime | None = opts.pop("expires", None)
+    expired: bool = opts.pop("expired", False)
+    if opts:
+        raise TypeError(f"unexpected options: {sorted(opts)}")
     return artifact(name, run_id, expired=expired) | {
         "id": artifact_id,
         "created_at": stamp(created),

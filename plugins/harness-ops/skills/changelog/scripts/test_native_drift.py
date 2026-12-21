@@ -14,7 +14,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import native_drift  # noqa: E402  - path shim above must run first
+import native_drift
 
 DRIFT_ADVISORY = (
     "cli 2.1.285 differs from the last validated build 2.1.284; counts are believed, "
@@ -902,7 +902,7 @@ class CliTests(unittest.TestCase):
                 json.dumps(native_drift.summarize(inventory(), None)), encoding="utf-8"
             )
             original = native_drift.shape_error
-            native_drift.shape_error = lambda kind, data: None
+            native_drift.shape_error = lambda _kind, _data: None
             try:
                 bad = {"schema": 1, "surfaces": {"x": ["a"]}, "integrity": {}}
                 (Path(tmp) / "p.json").write_text(json.dumps(bad), encoding="utf-8")
@@ -927,8 +927,15 @@ class CliTests(unittest.TestCase):
                 contextlib.redirect_stderr(err),
             ):
                 code = native_drift.main(
-                    ["summarize", "--inventory", inv, "--detect", absent]
-                    + ["--out", summary]
+                    [
+                        "summarize",
+                        "--inventory",
+                        inv,
+                        "--detect",
+                        absent,
+                        "--out",
+                        summary,
+                    ]
                 )
             self.assertEqual(code, 0)
             self.assertIn(f"warning: {absent} is not a file", err.getvalue())

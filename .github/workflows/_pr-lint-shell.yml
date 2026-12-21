@@ -101,6 +101,7 @@ jobs:
         env:
           CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_TOKEN: ${{ github.token }}
+          JOB_STATUS: ${{ job.status }}
           STEP_LOG_CHECKS: shellcheck
           CHECK_RESULTS: |
             shell-hygiene=${{ steps.shell_hygiene.outcome }}

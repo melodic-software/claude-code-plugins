@@ -5,6 +5,7 @@ import contextlib
 import importlib.util
 import io
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -383,9 +384,10 @@ class GeneratedMarker(unittest.TestCase):
     MARKER = HERE.parent / "scripts" / "generated-marker.ere"
 
     def matches(self, line):
+        grep_bin = shutil.which("grep") or "grep"
         return (
-            subprocess.run(
-                ["grep", "-qiE", "-f", str(self.MARKER)],
+            subprocess.run(  # noqa: S603  # test invokes grep against fixed marker regex file
+                [grep_bin, "-qiE", "-f", str(self.MARKER)],
                 input=line + "\n",
                 text=True,
                 check=False,
@@ -418,8 +420,9 @@ class GeneratedMarker(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 head = "".join(text.splitlines(keepends=True)[:10])
-                rc = subprocess.run(
-                    ["grep", "-qiE", "-f", str(marker)],
+                grep_bin = shutil.which("grep") or "grep"
+                rc = subprocess.run(  # noqa: S603  # test invokes grep against fixed marker regex file
+                    [grep_bin, "-qiE", "-f", str(marker)],
                     input=head,
                     text=True,
                     check=False,

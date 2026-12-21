@@ -12,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-import checklib  # noqa: E402
+import checklib
 
 OLD_FLAG = re.compile(r"--(?:in|out|quiet)(?![\w-])")
 NEW_FLAGS = ("--input", "--output", "--silent", "--dry-run", "--width")

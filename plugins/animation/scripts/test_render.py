@@ -15,11 +15,12 @@ HERE = Path(__file__).resolve().parent
 
 
 def have_chromium():
-    if not shutil.which("node"):
+    node_bin = shutil.which("node")
+    if not node_bin:
         return False
     return (
-        subprocess.run(
-            ["node", str(HERE / "capture.mjs"), "--probe"], capture_output=True
+        subprocess.run(  # noqa: S603  # invokes resolved node on local capture.mjs
+            [node_bin, str(HERE / "capture.mjs"), "--probe"], capture_output=True
         ).returncode
         == 0
     )
@@ -60,7 +61,7 @@ class Render(unittest.TestCase):
         scene = self.dir / "scene.js"
         scene.write_text(source, encoding="utf-8")
         out = self.dir / "frames"
-        r = subprocess.run(
+        r = subprocess.run(  # noqa: S603  # test invokes local render.py via sys.executable
             [
                 sys.executable,
                 str(HERE / "render.py"),

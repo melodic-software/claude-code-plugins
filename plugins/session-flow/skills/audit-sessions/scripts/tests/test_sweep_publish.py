@@ -6,8 +6,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import census
-import transcript_sources
 import pytest
+import transcript_sources
 from conftest import envelope
 from test_sweep import keyed, record, sweep, tree, typed, write_store, write_verdicts
 

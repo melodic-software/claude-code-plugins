@@ -90,7 +90,7 @@ def legacy_lock_path():
     return Path.home() / ".docker-link-swap.lock"
 
 
-class Refused(Exception):
+class RefusedError(Exception):
     pass
 
 
@@ -128,7 +128,7 @@ def adopt_legacy():
     old = legacy_manifest_path()
     if old.exists():
         if manifest_path().exists():
-            raise Refused(
+            raise RefusedError(
                 f"refused: both {old} and {manifest_path()} exist; restore by hand "
                 "from both, then remove them"
             )
@@ -136,7 +136,7 @@ def adopt_legacy():
         live = [h for h in legacy.get("holders", []) if is_live(h)]
         if live:
             pids = ", ".join(str(h["pid"]) for h in live)
-            raise Refused(
+            raise RefusedError(
                 f"refused: an earlier-version run ({pids}) still holds {old}; "
                 "rerun once it exits"
             )
@@ -264,7 +264,7 @@ def restore_links(state):
 def acquire(me):
     try:
         adopt_legacy()
-    except Refused as refusal:
+    except RefusedError as refusal:
         say(str(refusal))
         return 2
     state = load()
@@ -344,7 +344,7 @@ def restore():
     with locked():
         try:
             adopt_legacy()
-        except Refused as refusal:
+        except RefusedError as refusal:
             say(str(refusal))
             return 2
         state = load()

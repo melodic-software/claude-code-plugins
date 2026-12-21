@@ -27,7 +27,12 @@ import babysit_merge_policy as merge_policy
 import babysit_state as state
 import manage_feedback_ledger as ledger
 
-BASH = merge_policy.resolve_bash(os.environ, sys.platform, os.path.isfile) or "bash"
+BASH = (
+    merge_policy.resolve_bash(
+        os.environ, sys.platform, lambda path: pathlib.Path(path).is_file()
+    )
+    or "bash"
+)
 HEAD = "a" * 40
 OLDER = "b" * 40
 LEDGER_CLI = (
@@ -122,7 +127,7 @@ class RecordRerunTests(unittest.TestCase):
     def test_the_cap_allows_exactly_one_rerun_per_check_at_one_head(self) -> None:
         mutation_ledger: dict[str, object] = {}
         rerun(mutation_ledger, BUILD)
-        with self.assertRaisesRegex(ledger.FlakeCapReached, "flake cap"):
+        with self.assertRaisesRegex(ledger.FlakeCapReachedError, "flake cap"):
             rerun(mutation_ledger, BUILD)
         self.assertEqual(rerun(mutation_ledger, LINT_CI)["count_after"], 1)
 
@@ -146,9 +151,11 @@ class RecordRerunTests(unittest.TestCase):
         args = argparse.Namespace(check_id=collided, apply=True)
         pr_state = {"checks_failing_identities": [BUILD, LINT_CI]}
         mutation_ledger: dict[str, object] = {}
-        with mock.patch.object(ledger, "check_rerun_id", return_value=collided):
-            with self.assertRaisesRegex(RuntimeError, "more than one failing check"):
-                ledger.record_rerun(args, KEY, mutation_ledger, pr_state, HEAD)
+        with (
+            mock.patch.object(ledger, "check_rerun_id", return_value=collided),
+            self.assertRaisesRegex(RuntimeError, "more than one failing check"),
+        ):
+            ledger.record_rerun(args, KEY, mutation_ledger, pr_state, HEAD)
         self.assertEqual(mutation_ledger, {})
 
     def test_the_same_check_listed_twice_is_not_a_collision(self) -> None:
@@ -163,7 +170,7 @@ class RecordRerunTests(unittest.TestCase):
 
 CRAFTED_NAME = "build $(touch PWNED) `touch PWNED_TICK`"
 CRAFTED_WORKFLOW = "ci $(touch PWNED_WORKFLOW)"
-TOKEN = "worker-token"
+TOKEN = "worker-token"  # noqa: S105 -- test fixture lease token
 
 
 class RecordRerunCommandTests(unittest.TestCase):
@@ -219,7 +226,7 @@ class RecordRerunCommandTests(unittest.TestCase):
             f"--check-id {check_id} --lease-token {TOKEN} "
             f"--state-dir {arg(self.state_dir)} --apply"
         )
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603 -- test executes resolved bash with quoted CLI command
             [BASH, "-c", command],
             cwd=self.cwd,
             capture_output=True,
@@ -300,7 +307,7 @@ class RecordRerunCommandTests(unittest.TestCase):
 
 
 def invoke(*argv: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603 -- test invokes local CLI script with sys.executable
         [sys.executable, str(LEDGER_CLI), *argv],
         capture_output=True,
         text=True,

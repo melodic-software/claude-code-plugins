@@ -40,6 +40,8 @@ origin on the dev origin's host, the source the dev server's frame-ancestors nam
 (harness-fence.mjs), so the origin check, the frame URL and that source share one host spelling.
 """
 
+from __future__ import annotations
+
 import argparse
 import html
 import json
@@ -55,6 +57,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 import session_bridge as bridge
@@ -182,58 +185,23 @@ FITS = {
 }
 
 
-def problems(value, node=None, at="note", doc=None):
-    """Why `value` does not fit `node` of `doc` (note.schema.json by default); empty when it fits.
+def _string_problems(value: str, node: dict[str, Any], at: str) -> list[str]:
+    if len(value) < node.get("minLength", 0):
+        return [f"{at}: shorter than {node['minLength']}"]
+    if "maxLength" in node and len(value) > node["maxLength"]:
+        return [f"{at}: longer than {node['maxLength']}"]
+    p = node.get("pattern")
+    if p is not None:
+        if not (p.startswith("^") and p.endswith("$")):
+            raise RuntimeError(f"pattern {p!r} is not anchored")
+        if not re.fullmatch(p[1:-1], value):
+            return [f"{at}: does not match its pattern"]
+    return []
 
-    The same subset note-model.mjs honors, and a keyword outside it raises. Lengths count code
-    points; a pattern is anchored ^...$ and matched whole. A $ref names #/$defs of `doc`, or of
-    another schema in SCHEMAS as <$id>#/$defs/<name>.
-    """
-    doc = SCHEMA if doc is None else doc
-    node = doc if node is None else node
-    unknown = sorted(set(node) - KNOWN)
-    if unknown:
-        raise RuntimeError(f"note schema keyword {unknown[0]} is not honored")
-    if "$ref" in node:
-        m = re.fullmatch(r"([A-Za-z0-9_.-]*)#/\$defs/([A-Za-z0-9_-]+)", node["$ref"])
-        target = (SCHEMAS.get(m[1]) if m[1] else doc) if m else None
-        if not target or m[2] not in target.get("$defs", {}):
-            raise RuntimeError(f"unresolvable $ref {node['$ref']}")
-        return problems(value, target["$defs"][m[2]], at, target)
-    t = node.get("type")
-    if t and not FITS[t](value):
-        return [f"{at}: expected {t}"]
-    if "enum" in node and not (isinstance(value, str) and value in node["enum"]):
-        return [f"{at}: not one of {', '.join(node['enum'])}"]
-    if isinstance(value, str):
-        if len(value) < node.get("minLength", 0):
-            return [f"{at}: shorter than {node['minLength']}"]
-        if "maxLength" in node and len(value) > node["maxLength"]:
-            return [f"{at}: longer than {node['maxLength']}"]
-        p = node.get("pattern")
-        if p is not None:
-            if not (p.startswith("^") and p.endswith("$")):
-                raise RuntimeError(f"pattern {p!r} is not anchored")
-            if not re.fullmatch(p[1:-1], value):
-                return [f"{at}: does not match its pattern"]
-    if is_number(value):
-        if "minimum" in node and value < node["minimum"]:
-            return [f"{at}: below {node['minimum']}"]
-        if "maximum" in node and value > node["maximum"]:
-            return [f"{at}: above {node['maximum']}"]
-    if isinstance(value, list):
-        if "maxItems" in node and len(value) > node["maxItems"]:
-            return [f"{at}: more than {node['maxItems']} items"]
-        items = node.get("items")
-        if not isinstance(items, dict):
-            return []
-        return [
-            p
-            for i, v in enumerate(value)
-            for p in problems(v, items, f"{at}[{i}]", doc)
-        ]
-    if not isinstance(value, dict):
-        return []
+
+def _object_problems(
+    value: dict[str, Any], node: dict[str, Any], at: str, doc: dict[str, Any]
+) -> list[str]:
     if "maxProperties" in node and len(value) > node["maxProperties"]:
         return [f"{at}: more than {node['maxProperties']} fields"]
     props = node.get("properties", {})
@@ -250,6 +218,69 @@ def problems(value, node=None, at="note", doc=None):
         elif isinstance(extra, dict):
             out += problems(v, extra, f"{at}.{k}", doc)
     return out
+
+
+def _resolve_ref(
+    ref: str, doc: dict[str, Any]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    m = re.fullmatch(r"([A-Za-z0-9_.-]*)#/\$defs/([A-Za-z0-9_-]+)", ref)
+    target = (SCHEMAS.get(m[1]) if m[1] else doc) if m else None
+    if not target or m is None or m[2] not in target.get("$defs", {}):
+        raise RuntimeError(f"unresolvable $ref {ref}")
+    return target["$defs"][m[2]], target
+
+
+def _list_problems(
+    value: list[Any], node: dict[str, Any], at: str, doc: dict[str, Any]
+) -> list[str]:
+    if "maxItems" in node and len(value) > node["maxItems"]:
+        return [f"{at}: more than {node['maxItems']} items"]
+    items = node.get("items")
+    if not isinstance(items, dict):
+        return []
+    return [
+        p for i, v in enumerate(value) for p in problems(v, items, f"{at}[{i}]", doc)
+    ]
+
+
+def problems(
+    value: Any,
+    node: dict[str, Any] | None = None,
+    at: str = "note",
+    doc: dict[str, Any] | None = None,
+) -> list[str]:
+    """Why `value` does not fit `node` of `doc` (note.schema.json by default); empty when it fits.
+
+    The same subset note-model.mjs honors, and a keyword outside it raises. Lengths count code
+    points; a pattern is anchored ^...$ and matched whole. A $ref names #/$defs of `doc`, or of
+    another schema in SCHEMAS as <$id>#/$defs/<name>.
+    """
+    doc = SCHEMA if doc is None else doc
+    node = doc if node is None else node
+    unknown = sorted(set(node) - KNOWN)
+    if unknown:
+        raise RuntimeError(f"note schema keyword {unknown[0]} is not honored")
+    if "$ref" in node:
+        ref_node, target = _resolve_ref(node["$ref"], doc)
+        return problems(value, ref_node, at, target)
+    t = node.get("type")
+    if t and not FITS[t](value):
+        return [f"{at}: expected {t}"]
+    if "enum" in node and not (isinstance(value, str) and value in node["enum"]):
+        return [f"{at}: not one of {', '.join(node['enum'])}"]
+    if isinstance(value, str):
+        return _string_problems(value, node, at)
+    if is_number(value):
+        if "minimum" in node and value < node["minimum"]:
+            return [f"{at}: below {node['minimum']}"]
+        if "maximum" in node and value > node["maximum"]:
+            return [f"{at}: above {node['maximum']}"]
+        return []
+    if isinstance(value, list):
+        return _list_problems(value, node, at, doc)
+    if isinstance(value, dict):
+        return _object_problems(value, node, at, doc)
+    return []
 
 
 class NotesHub(view.ViewHub):
@@ -425,7 +456,7 @@ class NotesHandler(view.ViewHandler):
         )
 
 
-def cmd_status(d, a):
+def cmd_status(d, _a):
     log = view.load_log(d / "actions.json")
     handled = set(view.load_json(d / "replies.json", {}).get("handled", []))
     events = [
@@ -606,7 +637,7 @@ def cmd_ensure_running(d, a):
     )
 
 
-def cmd_stop(d, a):
+def cmd_stop(d, _a):
     s = bridge.read_session(d, NAME) if d.is_dir() else None
     if not (s and bridge.running(d, s)):
         if d.is_dir():
@@ -639,7 +670,7 @@ def dev_origin(value):
     if not node:
         raise argparse.ArgumentTypeError("needs node on PATH to check the origin")
     try:
-        done = subprocess.run(
+        done = subprocess.run(  # noqa: S603  # invokes resolved node on bundled dev-origin.mjs
             [node, str(HERE / "dev-origin.mjs"), value],
             capture_output=True,
             text=True,

@@ -141,7 +141,6 @@ HERE = Path(__file__).resolve().parent
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(HERE))
 import exporters  # noqa: E402
-from question_shape import restates  # noqa: E402
 import schema  # noqa: E402
 import session_bridge as bridge  # noqa: E402
 from interview_server import (  # noqa: E402
@@ -152,7 +151,6 @@ from interview_server import (  # noqa: E402
     chain_end,
     check_alt,
     derive_states,
-    unchecked_constraints,
     is_handled,
     load_json,
     open_prereqs,
@@ -161,21 +159,9 @@ from interview_server import (  # noqa: E402
     release_user_holds,  # noqa: F401
     repo_root,  # noqa: F401
     save_json,  # noqa: F401
+    unchecked_constraints,
 )
-from round_inspect import (  # noqa: E402
-    cmd_status,
-    effective,  # noqa: F401
-    newest_round,
-    percentile,  # noqa: F401
-    print_latency,  # noqa: F401
-    seconds,  # noqa: F401
-    unhandled_events,
-)
-from round_validate import (  # noqa: E402
-    LEDGER_VERSION,  # noqa: F401
-    cmd_doctor,
-    cmd_validate,
-)
+from question_shape import restates  # noqa: E402
 from round_citations import (  # noqa: E402
     CITATION,  # noqa: F401
     LINK_FORMATTERS,  # noqa: F401
@@ -206,6 +192,15 @@ from round_fmt import (  # noqa: E402
     name_first_bare,  # noqa: F401
     plain_emphasis,  # noqa: F401
     round_codes,  # noqa: F401
+)
+from round_inspect import (  # noqa: E402
+    cmd_status,
+    effective,  # noqa: F401
+    newest_round,
+    percentile,  # noqa: F401
+    print_latency,  # noqa: F401
+    seconds,  # noqa: F401
+    unhandled_events,
 )
 from round_ledger import (  # noqa: E402
     cmd_export,
@@ -351,6 +346,11 @@ from round_store import (  # noqa: E402
     warn,
     write_text,  # noqa: F401
 )
+from round_validate import (  # noqa: E402
+    LEDGER_VERSION,  # noqa: F401
+    cmd_doctor,
+    cmd_validate,
+)
 from server_lifecycle import (  # noqa: E402
     clear_finished,  # noqa: F401
     cmd_ensure_running,
@@ -368,6 +368,140 @@ from server_lifecycle import (  # noqa: E402
     start_server,  # noqa: F401
     write_private,  # noqa: F401
 )
+
+__all__ = [
+    "ACTIVITY_CAP",
+    "ALT_ITEM",
+    "ASKS_USER",
+    "BARE_ISSUE_REF",
+    "BASIS_LABEL",
+    "BASIS_SENTENCES",
+    "BOLD",
+    "BOLD_ANSWER",
+    "BRANCH_SOURCE_LINK",
+    "BULLET_LABEL",
+    "BULLET_LABELS",
+    "CHECKED_AGAINST",
+    "CITATION",
+    "CODE_SPAN",
+    "CONNECTIVES",
+    "DECIDED_HEAD",
+    "DECIDED_LINE",
+    "DROPPED",
+    "EMPHASIS_SKIP",
+    "EXIT_LEDGER_DIFFERS",
+    "EXIT_MISSING_PREREQUISITE",
+    "EXIT_SERVER_DID_NOT_START",
+    "FACTS_REFERENCE",
+    "FACTS_TABLE",
+    "FIELD_INLINE_CONTENT",
+    "FIELD_LINK",
+    "FINISH_SECONDS",
+    "HELD_WAITS",
+    "ID_TOKEN",
+    "ITALIC",
+    "LEDGER_VERSION",
+    "LIGHTNING_KEEP",
+    "LIGHTNING_WARN",
+    "LINK_FORMATTERS",
+    "LIST_ITEM",
+    "LOCAL_FILE_REF",
+    "LOCK_NAME",
+    "LOCK_SECONDS",
+    "LOOKUP",
+    "MASS_SUPERSEDE",
+    "MD_LINK",
+    "NAMED_AFTER",
+    "OWNER_HEADING",
+    "OWNER_LINE",
+    "PART_LINE",
+    "PROTECTED",
+    "QUESTION_LINE",
+    "QUESTION_TOPIC",
+    "REC_BUDGET",
+    "REPO_SLUG",
+    "RETIRED",
+    "ROUND_CHECK",
+    "ROUND_FENCE",
+    "ROUND_FILE",
+    "ROUND_FIX",
+    "ROUND_LABEL",
+    "ROUND_LABELS",
+    "SCOPE_LINE",
+    "SENTENCE_BREAK",
+    "START_SECONDS",
+    "TEMPLATE",
+    "VISUAL_REF",
+    "_lock",
+    "_unlock",
+    "alt_labels",
+    "basis_label",
+    "capped_text",
+    "cell_text",
+    "claim_existing",
+    "clear_finished",
+    "create_exclusive",
+    "create_whole",
+    "edit_ledger",
+    "effective",
+    "emoji_flag",
+    "end_server",
+    "end_watcher",
+    "eol_of",
+    "exit_with",
+    "expand_held_back",
+    "fence_step",
+    "file_link",
+    "finish_on_stop",
+    "is_named",
+    "joined",
+    "label_text",
+    "last_recap_path",
+    "ledger_lock",
+    "ledger_skeleton",
+    "lightning_entry",
+    "link_citations",
+    "link_path",
+    "lock_seconds",
+    "name_first_bare",
+    "open_browser",
+    "owner_of",
+    "pacing_value",
+    "percentile",
+    "plain_emphasis",
+    "plain_link",
+    "plugin_version",
+    "print_latency",
+    "question_id",
+    "read_held_back",
+    "read_last_recap",
+    "read_round",
+    "read_user_settings",
+    "rebuild_responses",
+    "record_emoji_markers",
+    "record_ledger_sync",
+    "record_question_pacing",
+    "render_lightning",
+    "render_round",
+    "replace_text",
+    "repo_top",
+    "round_codes",
+    "round_entries",
+    "round_segments",
+    "scope_line",
+    "scope_lines",
+    "seconds",
+    "shown_rounds",
+    "start_server",
+    "strings",
+    "topic_text",
+    "vscode_link",
+    "warn_bare_file_ref",
+    "warn_mass_supersede",
+    "with_owner",
+    "write_private",
+    "write_raw",
+]
 
 DECISIONS = ("accept", "alt", "own", "defer", "hedged")
 SHORT_SHAPE = {

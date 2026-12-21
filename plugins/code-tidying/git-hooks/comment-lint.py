@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -172,7 +173,7 @@ def _lex(path: str, text: str):
 
 
 class _Line:
-    __slots__ = ("comment", "code", "covered", "doc", "shebang")
+    __slots__ = ("code", "comment", "covered", "doc", "shebang")
 
     def __init__(self):
         self.comment = ""
@@ -349,69 +350,91 @@ class LintOptions(NamedTuple):
     keep_opening: bool = False
 
 
-def _passes(n: int, layout: _FileLayout, policy: _PassPolicy) -> bool:
-    lines = layout.lines
-    run_of = layout.run_of
-    block_of = layout.block_of
-    source = layout.source
-    lexer_name = layout.lexer_name
-    bodies = layout.bodies
-    posture = policy.posture
-    path = policy.path
-    repo = policy.repo
-    adr_dir = policy.adr_dir
-    max_lines = policy.max_lines
-    ln = lines[n]
+def _passes_language(
+    n: int,
+    run: list[int],
+    run_text: list[str],
+    layout: _FileLayout,
+) -> bool:
+    ln = layout.lines[n]
     text = ln.comment
-    run = run_of.get(n, [n])
-    run_text = [lines[m].comment for m in run]
-    if any(LICENSE.search(lines[m].comment) for m in block_of.get(n, [])):
-        return True
-    src = source[n - 1] if n - 1 < len(source) else ""
-    nxt = source[n] if n < len(source) else ""
+    if layout.lexer_name == "PowerShell":
+        return bool(
+            PS_REQUIRES.match(text)
+            or any(PS_HELP.match(t) or PS_SIGNATURE.match(t) for t in run_text)
+        )
+    return layout.lexer_name == "Go" and not ln.code and _go_doc(run, layout.source)
 
-    if ln.shebang:
+
+def _passes_necessary(
+    n: int,
+    run: list[int],
+    layout: _FileLayout,
+    policy: _PassPolicy,
+) -> bool:
+    if policy.posture != "necessary":
+        return False
+    lines = layout.lines
+    if _linked(n, run, lines, policy.max_lines):
         return True
-    if n <= 2 and COOKIE.match(text):
+    if [m for m in run if _has_prose(lines[m])] == [n] and _adr_pointer(
+        lines[n].comment, policy.path, policy.repo, policy.adr_dir
+    ):
         return True
-    if DIRECTIVE.search(text):
+    return any(
+        n in _exit_doc(_header(lines, layout.run_of, layout.source, body), lines)
+        for body in layout.bodies
+    )
+
+
+def _passes_self_or_run(
+    n: int,
+    run_text: list[str],
+    src: str,
+    layout: _FileLayout,
+    policy: _PassPolicy,
+) -> bool:
+    ln = layout.lines[n]
+    text = ln.comment
+    if (
+        ln.shebang
+        or ln.doc
+        or (n <= 2 and COOKIE.match(text))
+        or DIRECTIVE.search(text)
+        or IGNORE in text
+        or DISSOLVE in text
+    ):
         return True
     if any(LICENSE.search(t) for t in run_text):
         return True
     if TRACKED.search(text) or (TRACKED.search(run_text[0]) and not ln.code):
         return True
-    if ln.code and PINNED_SHA.match(_code_part(src, text)):
+    return bool(
+        ln.code
+        and (
+            PINNED_SHA.match(_code_part(src, text))
+            or _permission_reason(n, layout.source, text, policy.path)
+            or CODE_WAIVER.search(src)
+        )
+    )
+
+
+def _passes(n: int, layout: _FileLayout, policy: _PassPolicy) -> bool:
+    lines = layout.lines
+    run = layout.run_of.get(n, [n])
+    run_text = [lines[m].comment for m in run]
+    if any(LICENSE.search(lines[m].comment) for m in layout.block_of.get(n, [])):
         return True
-    if ln.code and _permission_reason(n, source, text, path):
-        return True
-    if IGNORE in text or DISSOLVE in text:
-        return True
-    if ln.doc:
-        return True
-    if lexer_name == "PowerShell" and any(PS_HELP.match(t) for t in run_text):
-        return True
-    if lexer_name == "Go" and not ln.code and _go_doc(run, source):
-        return True
-    if posture == "necessary" and _linked(n, run, lines, max_lines):
-        return True
+    src = layout.source[n - 1] if n - 1 < len(layout.source) else ""
+    nxt = layout.source[n] if n < len(layout.source) else ""
     if (
-        posture == "necessary"
-        and [m for m in run if _has_prose(lines[m])] == [n]
-        and _adr_pointer(text, path, repo, adr_dir)
-    ):
-        return True
-    if posture == "necessary" and any(
-        n in _exit_doc(_header(lines, run_of, source, body), lines) for body in bodies
+        _passes_self_or_run(n, run_text, src, layout, policy)
+        or _passes_language(n, run, run_text, layout)
+        or _passes_necessary(n, run, layout, policy)
     ):
         return True
     prev = lines[n - 1].comment if n > 1 else ""
     if IGNORE in prev or DISSOLVE in prev:
-        return True
-    if lexer_name == "PowerShell" and (
-        PS_REQUIRES.match(text) or any(PS_SIGNATURE.match(t) for t in run_text)
-    ):
-        return True
-    if ln.code and CODE_WAIVER.search(src):
         return True
     following = lines[n + 1].comment if n + 1 < len(lines) else ""
     return bool(DIRECTIVE.search(following) or CODE_WAIVER.search(nxt))
@@ -521,10 +544,11 @@ def _inside_word(src: str, comment: str) -> bool:
 def _allowed(texts: list[str], allow: list[str]) -> set[int]:
     if not allow or not texts:
         return set()
-    args = ["grep", "-E", "-n"]
+    grep_bin = shutil.which("grep") or "grep"
+    args = [grep_bin, "-E", "-n"]
     for pattern in allow:
         args += ["-e", pattern]
-    proc = subprocess.run(
+    proc = subprocess.run(  # noqa: S603  # fixed grep -E matching configured allowlist patterns
         args, input="\n".join(texts) + "\n", capture_output=True, text=True, check=False
     )
     if proc.returncode > 1:
@@ -788,7 +812,7 @@ def main(argv: list[str]) -> int:
                 file=sys.stderr,
             )
             return 4
-        except Exception as err:  # noqa: BLE001 - one unreadable file must not drop the others' findings
+        except Exception as err:
             print(
                 f"comment-lint: {path}: not judged, the comment reader failed: {err}",
                 file=sys.stderr,

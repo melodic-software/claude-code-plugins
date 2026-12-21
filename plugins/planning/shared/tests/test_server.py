@@ -23,10 +23,19 @@ import sys
 import threading
 import time
 import unittest
+from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from support import (
+_SHARED = str(Path(__file__).resolve().parents[1])
+if _SHARED not in sys.path:
+    sys.path.insert(0, _SHARED)
+
+import detached  # noqa: E402
+import server  # noqa: E402
+import session  # noqa: E402
+import tunnel  # noqa: E402
+from support import (  # noqa: E402
     CLOSED_ORIGIN,
     FAKE,
     FIXTURES,
@@ -39,11 +48,6 @@ from support import (
     tmpdir,
     wait_for,
 )
-
-import detached
-import server
-import session
-import tunnel
 
 os.environ["SHARED_CLOUDFLARED"] = FAKE
 

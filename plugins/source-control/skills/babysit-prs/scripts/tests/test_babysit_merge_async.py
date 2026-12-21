@@ -29,16 +29,16 @@ from urllib.parse import unquote
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from repo_config_fake import RepoConfigFake
+import babysit_gh_transport as gh_transport
 import babysit_merge as merge
-import babysit_gh_transport as gh_transport  # noqa: E402
+from repo_config_fake import RepoConfigFake
 
 
 def _slurped(read: Any) -> Any:
     """A `babysit_gh.gh_json` that answers a `--paginate --slurp` read with
     `read(endpoint)` as its one page."""
 
-    def gh_json(args: list[str], env_overrides: Any = None) -> Any:
+    def gh_json(args: list[str], _env_overrides: Any = None) -> Any:
         if args[2:] != ["--paginate", "--slurp"]:
             raise AssertionError(f"unexpected gh_json call: {args}")
         return [read(args[1])]
@@ -139,6 +139,44 @@ class AsyncMergeHarness(unittest.TestCase):
         self.polls: list[list[str]] = []
         self.sleeps: list[float] = []
 
+    def _make_gh_json(
+        self,
+        poll_answers: list[dict[str, Any]],
+        listings: list[list[dict[str, Any]] | Exception],
+        queue_answers: list[dict[str, Any] | Exception],
+        node: dict[str, Any] | Exception | None,
+    ) -> Any:
+        def gh_json(args: list[str]) -> Any:
+            if args[0] == "api" and "/compare/" in args[1]:
+                return UP_TO_DATE
+            if "merge-async/" in args[1]:
+                self.polls.append(args)
+                answer = poll_answers.pop(0)
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+            if args[1] == "repos/owner/repo/pulls/1":
+                self.node_reads += 1
+                answer = {"id": NODE_ID} if node is None else node
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+            if args[1] == "repos/owner/repo/stacks/7":
+                self.stack_reads += 1
+                listing = listings.pop(0)
+                if isinstance(listing, Exception):
+                    raise listing
+                return {"number": 7, "pull_requests": listing}
+            if args[1] == "graphql":
+                self.queue_reads += 1
+                answer = queue_answers.pop(0)
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+            raise AssertionError(f"unexpected gh_json call: {args}")
+
+        return gh_json
+
     def _run(
         self,
         put: mock.Mock | list[mock.Mock],
@@ -194,9 +232,12 @@ class AsyncMergeHarness(unittest.TestCase):
             **(report or {}),
         }
         puts = list(put) if isinstance(put, list) else [put]
-        poll_answers = list(polls or [])
-        listings = list(stack_listings or [])
-        queue_answers = list(queue or [NO_QUEUE])
+        gh_json = self._make_gh_json(
+            list(polls or []),
+            list(stack_listings or []),
+            list(queue or [NO_QUEUE]),
+            node,
+        )
 
         def capture(cmd: list[str]) -> Any:
             self.captures.append(cmd)
@@ -204,35 +245,6 @@ class AsyncMergeHarness(unittest.TestCase):
             if "merge-async" in joined or "enqueuePullRequest" in joined:
                 return puts.pop(0)
             return _proc()
-
-        def gh_json(args: list[str]) -> Any:
-            if args[0] == "api" and "/compare/" in args[1]:
-                return UP_TO_DATE
-            if "merge-async/" in args[1]:
-                self.polls.append(args)
-                answer = poll_answers.pop(0)
-                if isinstance(answer, Exception):
-                    raise answer
-                return answer
-            if args[1] == "repos/owner/repo/pulls/1":
-                self.node_reads += 1
-                answer = {"id": NODE_ID} if node is None else node
-                if isinstance(answer, Exception):
-                    raise answer
-                return answer
-            if args[1] == "repos/owner/repo/stacks/7":
-                self.stack_reads += 1
-                listing = listings.pop(0)
-                if isinstance(listing, Exception):
-                    raise listing
-                return {"number": 7, "pull_requests": listing}
-            if args[1] == "graphql":
-                self.queue_reads += 1
-                answer = queue_answers.pop(0)
-                if isinstance(answer, Exception):
-                    raise answer
-                return answer
-            raise AssertionError(f"unexpected gh_json call: {args}")
 
         self.stack_reads = 0
         self.queue_reads = 0

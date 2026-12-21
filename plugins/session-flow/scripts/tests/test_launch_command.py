@@ -12,7 +12,6 @@ import sys
 from pathlib import Path
 
 import pytest
-
 from test_save_point import (
     COPY_LINE,
     HOP1,
@@ -77,7 +76,7 @@ def test_launch_command_posix(tmp_path, monkeypatch):
         )
         stub.chmod(0o755)
         env = {**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"]}
-        launched = subprocess.run(
+        launched = subprocess.run(  # noqa: S603 -- test runs resolved bash on emitted command
             [bash, "-c", command], cwd=tmp_path, env=env, capture_output=True
         )
         assert launched.returncode == 0, launched.stderr
@@ -119,14 +118,17 @@ Read the second line at the café."""
     emitted = run("emit", str(path), "--shell", "powershell")
     assert emitted.returncode == 0, err(emitted)
     command = command_line(out(emitted), "Set-Location ")
+    pwsh = shutil.which("pwsh") or "pwsh"
     argv = [
-        "pwsh",
+        pwsh,
         "-NoProfile",
         "-NonInteractive",
         "-Command",
         "$PSNativeCommandArgumentPassing = 'Legacy'; " + command,
     ]
-    launched = subprocess.run(argv, cwd=tmp_path, capture_output=True)
+    launched = subprocess.run(  # noqa: S603 -- test runs resolved pwsh on emitted command
+        argv, cwd=tmp_path, capture_output=True
+    )
     assert launched.returncode == 0, launched.stderr
     prompt = "/goal " + goal + "\n" + directive_line(path.read_text(encoding="utf-8"))
     assert json.loads(launched.stdout) == [
@@ -136,7 +138,9 @@ Read the second line at the café."""
     ]
 
     path.with_suffix(".prompt.txt").unlink()
-    missing = subprocess.run(argv, cwd=tmp_path, capture_output=True)
+    missing = subprocess.run(  # noqa: S603 -- test runs resolved pwsh on emitted command
+        argv, cwd=tmp_path, capture_output=True
+    )
     assert missing.returncode != 0 and not missing.stdout
 
 
@@ -189,8 +193,9 @@ def test_posix_missing_prompt_stops_before_launch(tmp_path):
     assert emitted.returncode == 0, err(emitted)
     command = command_line(out(emitted), "cd ")
     path.with_suffix(".prompt.txt").unlink()
-    launched = subprocess.run(
-        ["bash", "-c", command], cwd=tmp_path, capture_output=True
+    bash = shutil.which("bash") or "bash"
+    launched = subprocess.run(  # noqa: S603 -- test runs resolved bash on emitted command
+        [bash, "-c", command], cwd=tmp_path, capture_output=True
     )
     assert launched.returncode != 0
     assert not launched.stdout
@@ -220,7 +225,7 @@ Read the second line with its café name."""
         bash = shutil.which("bash")
         if bash:
             capture = "claude() { printf '%s\\0' \"$@\"; }\n"
-            launched = subprocess.run(
+            launched = subprocess.run(  # noqa: S603 -- test runs resolved bash on emitted command
                 [bash, "-c", capture + command], cwd=root, capture_output=True
             )
             assert launched.returncode == 0, launched.stderr

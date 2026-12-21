@@ -120,7 +120,7 @@ class Ages(unittest.TestCase):
             INSTALLED,
             {"mk": KNOWN["mk"]},
             MANIFESTS,
-            lambda e: (403, "rate limited"),
+            lambda _e: (403, "rate limited"),
             TODAY,
         )
         self.assertTrue(all(r["flags"] == [] and r["unknown"] for r in res))
@@ -154,7 +154,7 @@ class MainExitCodes(unittest.TestCase):
         return code, out.getvalue(), err.getvalue()
 
     def test_total_outage_exits_three_with_empty_stdout(self):
-        code, out, err = self.run_main(lambda e: (0, "gh: not logged in"))
+        code, out, err = self.run_main(lambda _e: (0, "gh: not logged in"))
         self.assertEqual(code, 3)
         self.assertEqual(out, "")
         self.assertIn("no repository could be checked", err)

@@ -33,7 +33,7 @@ RULE_KEYS = {"counter", "direction", "gain_floor"}
 DIRECTIONS = ("lower", "higher")
 
 
-class Refused(Exception):
+class RefusedError(Exception):
     pass
 
 
@@ -41,14 +41,14 @@ def check_field(name, value):
     try:
         value.encode("utf-8")
     except UnicodeEncodeError:
-        raise Refused(f"{name} is not valid UTF-8") from None
+        raise RefusedError(f"{name} is not valid UTF-8") from None
     if "\t" in value or (value and value.splitlines() != [value]):
-        raise Refused(f"{name} contains a tab or line break")
+        raise RefusedError(f"{name} contains a tab or line break")
     if not value and name not in OPTIONAL:
-        raise Refused(f"{name} is empty")
+        raise RefusedError(f"{name} is empty")
     allowed = VALUE_SETS.get(name)
     if allowed and value not in allowed:
-        raise Refused(f"{name} must be one of {', '.join(allowed)}, got {value!r}")
+        raise RefusedError(f"{name} must be one of {', '.join(allowed)}, got {value!r}")
 
 
 def read_rows(log):
@@ -56,10 +56,12 @@ def read_rows(log):
     if not lines:
         return []
     if tuple(lines[0].split("\t")) != FIELDS:
-        raise Refused(f"{log} does not start with the climb log header")
+        raise RefusedError(f"{log} does not start with the climb log header")
     for number, line in enumerate(lines[1:], start=2):
         if len(line.split("\t")) != len(FIELDS):
-            raise Refused(f"{log} line {number} does not have {len(FIELDS)} fields")
+            raise RefusedError(
+                f"{log} line {number} does not have {len(FIELDS)} fields"
+            )
     return lines
 
 
@@ -69,7 +71,7 @@ def append(args):
         check_field(name, value)
     log = Path(args.log)
     if not log.parent.is_dir():
-        raise Refused(f"log directory does not exist: {log.parent}")
+        raise RefusedError(f"log directory does not exist: {log.parent}")
     text = "\t".join(values) + "\n"
     if not log.exists() or not read_rows(log):
         text = "\t".join(FIELDS) + "\n" + text
@@ -90,9 +92,9 @@ def number(name, raw):
     try:
         value = float(raw)
     except ValueError:
-        raise Refused(f"{name} is not a number: {raw!r}") from None
+        raise RefusedError(f"{name} is not a number: {raw!r}") from None
     if not math.isfinite(value):
-        raise Refused(f"{name} is not a finite number: {raw!r}")
+        raise RefusedError(f"{name} is not a finite number: {raw!r}")
     return value
 
 
@@ -100,26 +102,26 @@ def load_rule(path):
     try:
         rule = json.loads(Path(path).read_text(encoding="utf-8"))
     except FileNotFoundError:
-        raise Refused(f"keep rule file not found: {path}") from None
+        raise RefusedError(f"keep rule file not found: {path}") from None
     except (OSError, ValueError) as error:
-        raise Refused(f"keep rule file is not readable JSON: {error}") from None
+        raise RefusedError(f"keep rule file is not readable JSON: {error}") from None
     if not isinstance(rule, dict) or set(rule) != RULE_KEYS:
-        raise Refused(
+        raise RefusedError(
             f"keep rule must hold exactly the keys {', '.join(sorted(RULE_KEYS))}"
         )
     if not isinstance(rule["counter"], str) or not rule["counter"].strip():
-        raise Refused("counter must be a non-empty string")
+        raise RefusedError("counter must be a non-empty string")
     if rule["direction"] not in DIRECTIONS:
-        raise Refused(f"direction must be one of {', '.join(DIRECTIONS)}")
+        raise RefusedError(f"direction must be one of {', '.join(DIRECTIONS)}")
     floor = rule["gain_floor"]
     if isinstance(floor, bool) or not isinstance(floor, (int, float)):
-        raise Refused("gain_floor must be a number at or above 0")
+        raise RefusedError("gain_floor must be a number at or above 0")
     try:
         floor = float(floor)
     except OverflowError:
-        raise Refused("gain_floor is out of range for a number") from None
+        raise RefusedError("gain_floor is out of range for a number") from None
     if not math.isfinite(floor) or floor < 0:
-        raise Refused("gain_floor must be a number at or above 0")
+        raise RefusedError("gain_floor must be a number at or above 0")
     rule["gain_floor"] = floor
     return rule
 
@@ -157,7 +159,7 @@ def main(argv=None):
     args = parser().parse_args(argv)
     try:
         args.run(args)
-    except Refused as error:
+    except RefusedError as error:
         print(f"climb_log: {error}", file=sys.stderr)
         return 2
     return 0

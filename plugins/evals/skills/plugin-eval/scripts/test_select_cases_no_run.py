@@ -77,7 +77,7 @@ class SelectCasesNoRunTest(unittest.TestCase):
 
     def _base_with_sections(self, headings):
         path = self.repo / "plugins/alpha/skills/one/SKILL.md"
-        extra = "".join("\n## %s\n\n- Sibling: /alpha:two\n" % h for h in headings)
+        extra = "".join(f"\n## {h}\n\n- Sibling: /alpha:two\n" for h in headings)
         path.write_text(
             path.read_text(encoding="utf-8")
             + extra
@@ -131,7 +131,7 @@ class SelectCasesNoRunTest(unittest.TestCase):
         path = self.repo / "plugins/alpha/skills/one/SKILL.md"
         text = path.read_text(encoding="utf-8").replace(
             'description: "Run alpha one checks. Use when checking alpha items."',
-            'description: "%s"' % description,
+            f'description: "{description}"',
         )
         path.write_text(text, encoding="utf-8")
         _commit_all(self.repo, "set base description")

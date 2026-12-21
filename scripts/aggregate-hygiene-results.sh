@@ -153,15 +153,34 @@ write_summary() {
 aggregate_results() {
   local input=$1 annotate=${2:-true} failed=0 check result description
   local summary=${GITHUB_STEP_SUMMARY:-} summary_started=false composites=''
+  local job_status=${JOB_STATUS:-}
+  local real_failures=0 skipped_count=0 skipped_checks='' report_skipped=false
   local GATE_ANNOTATIONS
   unset GATE_ANNOTATIONS
 
   while IFS='=' read -r check result; do
-    [[ -n "$check" && "$result" != success ]] && is_step_log_check "$check" && composites+="${composites:+ }$check"
+    [[ -n "$check" || -n "$result" ]] || continue
+    if [[ "$result" == skipped ]]; then
+      skipped_count=$((skipped_count + 1))
+      skipped_checks+="${skipped_checks:+, }$check"
+    elif [[ "$result" != success ]]; then
+      real_failures=$((real_failures + 1))
+    fi
+  done <<<"$input"
+
+  if ((real_failures == 0 && skipped_count > 0)) && [[ "$job_status" != failure && "$job_status" != cancelled ]]; then
+    report_skipped=true
+  fi
+
+  while IFS='=' read -r check result; do
+    [[ -n "$check" && "$result" != success ]] || continue
+    [[ "$result" != skipped || "$report_skipped" == true ]] || continue
+    is_step_log_check "$check" && composites+="${composites:+ }$check"
   done <<<"$input"
 
   while IFS='=' read -r check result; do
     [[ -n "$check" || -n "$result" ]] || continue
+    [[ "$result" != skipped || "$report_skipped" == true ]] || continue
 
     if [[ "$result" != success ]]; then
       if [[ "$annotate" == true ]]; then
@@ -182,6 +201,14 @@ aggregate_results() {
       failed=1
     fi
   done <<<"$input"
+
+  if ((skipped_count > 0)) && [[ "$report_skipped" != true && "$annotate" == true ]]; then
+    if ((real_failures > 0)); then
+      printf 'Skipped downstream hygiene check(s) after failure: %s\n' "$skipped_checks" >&2
+    else
+      printf 'Skipped hygiene check(s) after earlier job %s: %s\n' "$job_status" "$skipped_checks" >&2
+    fi
+  fi
 
   return "$failed"
 }
@@ -377,6 +404,52 @@ JSON
     aggregate_results $'adr-numbers=failure\n')
   [[ "$out" == *'(no captured output).' ]] ||
     fail "no configured output directory must fall back, got: $out"
+
+  : >"$summary"
+  local rc=0
+  out=$(HYGIENE_OUTPUT_DIR=$tmp/out GITHUB_STEP_SUMMARY=$summary STEP_LOG_CHECKS='' JOB_STATUS='' \
+    aggregate_results $'adr-numbers=failure\ngit-hook-time-budget=skipped\n' 2>/dev/null) || rc=$?
+  if [[ "$rc" -ne 1 || "$out" != *'title=adr-numbers failed'* || "$out" == *'git-hook-time-budget'* ]] ||
+    grep -q 'git-hook-time-budget' "$summary"; then
+    fail "a skipped check alongside a real failure must not emit a secondary error, got rc=$rc out=$out"
+  fi
+
+  out=$(env "${api[@]}" "HYGIENE_OUTPUT_DIR=$tmp/out" GITHUB_STEP_SUMMARY='' STEP_LOG_CHECKS='markdown typos' \
+    GITHUB_REPOSITORY=o/r CHECK_RUN_ID=1 GH_TOKEN=t CHECK_RESULTS=$'markdown=failure\ntypos=skipped\n' bash "$self" 2>/dev/null)
+  [[ "$out" == '::error title=markdown failed::Hygiene check markdown finished with outcome: failure. This gate runs as a composite action; its own annotations:%0A'* && "$out" != *'typos'* ]] ||
+    fail "a skipped composite check alongside a real composite failure must not pollute composite attribution, got: $out"
+
+  : >"$summary"
+  rc=0
+  out=$(HYGIENE_OUTPUT_DIR=$tmp/out GITHUB_STEP_SUMMARY=$summary STEP_LOG_CHECKS='' JOB_STATUS=failure \
+    aggregate_results $'plugins-hygiene=success\ngit-hook-time-budget=skipped\n' 2>/dev/null) || rc=$?
+  if [[ "$rc" -ne 0 || -n "$out" || -s "$summary" ]]; then
+    fail "a skipped check after an earlier job failure must not emit a misleading error, got rc=$rc out=$out"
+  fi
+
+  : >"$summary"
+  rc=0
+  out=$(HYGIENE_OUTPUT_DIR=$tmp/out GITHUB_STEP_SUMMARY=$summary STEP_LOG_CHECKS='' JOB_STATUS=cancelled \
+    aggregate_results $'plugins-hygiene=skipped\ngit-hook-time-budget=skipped\n' 2>/dev/null) || rc=$?
+  if [[ "$rc" -ne 0 || -n "$out" || -s "$summary" ]]; then
+    fail "skipped checks on a cancelled job must not emit secondary errors, got rc=$rc out=$out"
+  fi
+
+  : >"$summary"
+  rc=0
+  out=$(HYGIENE_OUTPUT_DIR=$tmp/out GITHUB_STEP_SUMMARY=$summary STEP_LOG_CHECKS='' JOB_STATUS='' \
+    aggregate_results $'plugins-hygiene=skipped\ngit-hook-time-budget=skipped\n') || rc=$?
+  if [[ "$rc" -ne 1 || "$out" != *'title=plugins-hygiene failed'* || "$out" != *'title=git-hook-time-budget failed'* ]]; then
+    fail "all checks unexpectedly skipped must fail closed, got rc=$rc out=$out"
+  fi
+
+  : >"$summary"
+  rc=0
+  out=$(HYGIENE_OUTPUT_DIR=$tmp/out GITHUB_STEP_SUMMARY=$summary STEP_LOG_CHECKS='' JOB_STATUS=success \
+    aggregate_results $'plugins-hygiene=success\ngit-hook-time-budget=skipped\n') || rc=$?
+  if [[ "$rc" -ne 1 || "$out" != *'title=git-hook-time-budget failed'* ]]; then
+    fail "a check unexpectedly skipped on a green job must fail closed, got rc=$rc out=$out"
+  fi
 
   if [[ "$failed" -eq 0 ]]; then
     echo 'Hygiene result aggregation contract passed.'

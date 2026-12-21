@@ -30,8 +30,8 @@ import policy_cascade  # noqa: E402, F401
 import ranking_signals  # noqa: E402, F401
 import yaml_subset  # noqa: E402, F401
 from hygiene_lib._runtime import activate_facade, bind_facade  # noqa: E402
+from hygiene_lib.cli_handlers import build_parser as _build_parser  # noqa: E402
 from hygiene_lib.cli_handlers import (  # noqa: E402
-    build_parser as _build_parser,
     handle_catalog_command,
     handle_handoff_verify_command,
     handle_inventory_command,

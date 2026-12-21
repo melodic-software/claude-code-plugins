@@ -279,9 +279,10 @@ def _tree_stats(path: Path) -> tuple[float, int]:
     newest, size = st.st_mtime, st.st_size
     if path.is_dir() and not path.is_symlink():
         for base, dirs, files in os.walk(path, followlinks=False):
-            if os.path.basename(base) == ".git" and "objects" in dirs:
+            base_path = Path(base)
+            if base_path.name == ".git" and "objects" in dirs:
                 try:
-                    obj_st = os.lstat(os.path.join(base, "objects"))
+                    obj_st = (base_path / "objects").lstat()
                     newest = max(newest, obj_st.st_mtime)
                     size += obj_st.st_size
                 except OSError:
@@ -289,7 +290,7 @@ def _tree_stats(path: Path) -> tuple[float, int]:
                 dirs.remove("objects")
             for name in (*dirs, *files):
                 try:
-                    entry = os.lstat(os.path.join(base, name))
+                    entry = (base_path / name).lstat()
                 except OSError:
                     continue
                 newest = max(newest, entry.st_mtime)
@@ -557,7 +558,9 @@ def inventory(
             marker
             and parent_kind != "concern"
             and _plain_file(path)
-            and not os.path.lexists(path.with_name(marker[1]))
+            and not (
+                (target := path.with_name(marker[1])).is_symlink() or target.exists()
+            )
         ):
             add(path, "orphan-marker", None)
             return
@@ -884,7 +887,7 @@ def cmd_normalize(args: argparse.Namespace) -> int:
             if args.apply:
                 try:
                     dst.parent.mkdir(exist_ok=True)
-                    os.rename(src, dst)
+                    src.rename(dst)
                 except OSError as exc:
                     failed += 1
                     print(f"failed: {src.as_posix()} ({exc})")

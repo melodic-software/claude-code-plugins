@@ -5,8 +5,9 @@ Python 3.8+, standard library only.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, NamedTuple, Sequence
+from typing import Any, NamedTuple
 
 from denial_extract import (
     denials,
@@ -229,7 +230,7 @@ def check_denials(
     ]
     failed = [r for r in denied if r not in warned]
     details = [line for r in denied for line, _, _, _, _, _ in every[r] + network[r]]
-    base_summary = "%s in %s" % (
+    base_summary = "{} in {}".format(
         plural(len(details), "denial"),
         plural(len(denied), "run"),
     )
@@ -246,21 +247,22 @@ def check_denials(
         )
     excused = format_excused(counts)
     if failed:
-        reason = "%s in the traces: %s" % (
+        reason = "{} in the traces: {}".format(
             plural(sum(len(found[r]) for r in failed), "permission denial"),
             named_calls(
                 [(r.arm, d) for r in failed for d in found[r]], load_redactor()
             ),
         )
         if warned:
-            reason += " (warnings only, not counted: case %s)" % ", ".join(warned_cases)
+            reason += " (warnings only, not counted: case {})".format(
+                ", ".join(warned_cases)
+            )
         if opts.scope is not None and len(traced) == len(runs):
             opts.scope.extend(sorted({str(r.case.get(CASE_NAME)) for r in failed}))
         return FAIL, summary, details, reason + excused
     if warned and len(traced) == len(runs):
         counted_note = (
-            "; counted, no grader reads them: %s"
-            % named_calls(counts.counted, load_redactor())
+            f"; counted, no grader reads them: {named_calls(counts.counted, load_redactor())}"
             if counts.counted
             else ""
         )
@@ -268,20 +270,26 @@ def check_denials(
             WARN,
             summary,
             details,
-            "permission denials in case %s%s%s"
-            % (", ".join(warned_cases), counted_note, excused),
+            "permission denials in case {}{}{}".format(
+                ", ".join(warned_cases), counted_note, excused
+            ),
         )
     if len(traced) < len(runs):
         missing = len(runs) - len(traced)
         return (
             UNCHECKED,
-            "%s; %s not read"
-            % (
-                summary if warned else "no denial in the %d traces read" % len(traced),
+            "{}; {} not read".format(
+                summary if warned else f"no denial in the {len(traced)} traces read",
                 plural(missing, "trace"),
             ),
             details,
-            "permission denials unchecked in %s with no readable trace%s"
-            % (plural(missing, "run"), excused),
+            "permission denials unchecked in {} with no readable trace{}".format(
+                plural(missing, "run"), excused
+            ),
         )
-    return PASS, "no denied tool call in %s" % plural(len(traced), "trace"), [], None
+    return (
+        PASS,
+        "no denied tool call in {}".format(plural(len(traced), "trace")),
+        [],
+        None,
+    )

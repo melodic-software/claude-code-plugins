@@ -69,7 +69,7 @@ GRADE_PREFIX = "grade."
 def _noise_report() -> ModuleType:
     spec = importlib.util.spec_from_file_location("noise_report", str(NOISE_REPORT))
     if spec is None or spec.loader is None:
-        raise ImportError("cannot load %s" % NOISE_REPORT)
+        raise ImportError(f"cannot load {NOISE_REPORT}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -91,7 +91,7 @@ def _proportion(k: int, n: int) -> tuple[float, float]:
 def load_rows(arm_dir: str | Path) -> dict[Key, Json]:
     path = Path(arm_dir) / "results.jsonl"
     if not path.is_file():
-        raise ValueError("%s has no results.jsonl" % arm_dir)
+        raise ValueError(f"{arm_dir} has no results.jsonl")
     rows: dict[Key, Json] = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         if line.strip():
@@ -139,7 +139,7 @@ def pairs(
             excluded.append((key, "missing in arm %s" % ("A" if a is None else "B")))
         elif a.get("status") != "ok" or b.get("status") != "ok":
             excluded.append(
-                (key, "status A=%s B=%s" % (a.get("status"), b.get("status")))
+                (key, "status A={} B={}".format(a.get("status"), b.get("status")))
             )
         else:
             paired.append((key, a, b))
@@ -185,8 +185,8 @@ def compare_metric(
             low=round(math.exp(lo), 4),
             high=round(math.exp(hi), 4),
         )
-        out["noise_margin_note"] = "log-ratio half-width; x%.3f either way" % math.exp(
-            out["noise_margin"]
+        out["noise_margin_note"] = "log-ratio half-width; x{:.3f} either way".format(
+            math.exp(out["noise_margin"])
         )
     else:
         out.update(mean=round(m, 4), low=round(lo, 4), high=round(hi, 4))
@@ -213,8 +213,7 @@ def pass_rates(paired: list[Pair]) -> Json:
             out[side] = {"passed": k, "n": n, "low": round(lo, 4), "high": round(hi, 4)}
     out["discordant_pairs"] = sum(1 for _, a, b in paired if passed(a) != passed(b))
     out["noise_note"] = (
-        "pass-rate noise is about +/-%d points at %d pairs (1/sqrt(n))"
-        % (round(100 / math.sqrt(n)), n)
+        f"pass-rate noise is about +/-{round(100 / math.sqrt(n))} points at {n} pairs (1/sqrt(n))"
         if n
         else "no pairs"
     )
@@ -242,8 +241,10 @@ def _load_items(row: Json, field: str, value: Any) -> Any:
         if field == "instructions" and isinstance(item, dict):
             entry = cast(Json, item)
             path = str(entry.get("file", ""))
-            _, marker, rest = path.rpartition("/%s/" % row.get("prompt_id"))
-            items.append("%s:%s" % (entry.get("memory_type"), rest if marker else path))
+            _, marker, rest = path.rpartition("/{}/".format(row.get("prompt_id")))
+            items.append(
+                "{}:{}".format(entry.get("memory_type"), rest if marker else path)
+            )
         else:
             items.append(
                 item if isinstance(item, str) else json.dumps(item, sort_keys=True)
@@ -270,7 +271,7 @@ def load_mismatch(a_rows: dict[Key, Json], b_rows: dict[Key, Json]) -> Json | No
             signature = load_signature(row)
             text = json.dumps(signature, sort_keys=True)
             signatures[text] = signature
-            groups.setdefault(text, []).append("%s %s r%d" % (side, task, rep))
+            groups.setdefault(text, []).append(f"{side} {task} r{rep}")
     if len(groups) < 2:
         return None
     values = list(signatures.values())
@@ -321,29 +322,22 @@ def report(
 
 def _metric_line(row: Json) -> str:
     if "low" in row:
-        text = "%s (%s, n=%d): %s, 95%% interval %s to %s, noise margin %s: %s" % (
-            row["metric"],
-            row["scale"],
-            row["n"],
-            row["mean"],
-            row["low"],
-            row["high"],
-            row.get("noise_margin_note") or row["noise_margin"],
-            row["verdict"],
+        margin = row.get("noise_margin_note") or row["noise_margin"]
+        text = (
+            f"{row['metric']} ({row['scale']}, n={row['n']}): {row['mean']}, "
+            f"95% interval {row['low']} to {row['high']}, "
+            f"noise margin {margin}: {row['verdict']}"
         )
     else:
-        text = "%s (%s, n=%d): %s: %s" % (
-            row["metric"],
-            row["scale"],
-            row["n"],
-            row.get("mean", "-"),
-            row["verdict"],
+        text = (
+            f"{row['metric']} ({row['scale']}, n={row['n']}): "
+            f"{row.get('mean', '-')}: {row['verdict']}"
         )
     if row.get("dropped"):
         reason = "no value or 0" if row["scale"].startswith("ratio") else "no value"
-        text += " (%d pairs dropped: %s)" % (row["dropped"], reason)
+        text += f" ({row['dropped']} pairs dropped: {reason})"
     if "clears_min_effect" in row:
-        text += " (%s min effect %s)" % (
+        text += " ({} min effect {})".format(
             "clears" if row["clears_min_effect"] else "below",
             row["min_effect"],
         )
@@ -351,12 +345,9 @@ def _metric_line(row: Json) -> str:
 
 
 def render(result: Json) -> str:
-    lines = [
-        "%s (A) vs %s (B): %d pairs"
-        % (result["arm_a"], result["arm_b"], result["pairs"])
-    ]
+    lines = [f"{result['arm_a']} (A) vs {result['arm_b']} (B): {result['pairs']} pairs"]
     lines += [
-        "excluded %s rep %d: %s" % (r["prompt_id"], r["rep"], r["reason"])
+        f"excluded {r['prompt_id']} rep {r['rep']}: {r['reason']}"
         for r in result["excluded"]
     ]
     lines += [_metric_line(row) for row in result["metrics"]]
@@ -365,12 +356,11 @@ def render(result: Json) -> str:
         if side in rates:
             r = rates[side]
             lines.append(
-                "pass rate %s: %d of %d attempts, 95%% interval %.2f to %.2f (wilson)"
-                % (side, r["passed"], r["n"], r["low"], r["high"])
+                f"pass rate {side}: {r['passed']} of {r['n']} attempts, "
+                f"95% interval {r['low']:.2f} to {r['high']:.2f} (wilson)"
             )
     lines.append(
-        "discordant pass pairs: %d; %s"
-        % (rates["discordant_pairs"], rates["noise_note"])
+        f"discordant pass pairs: {rates['discordant_pairs']}; {rates['noise_note']}"
     )
     mismatch = cast("Json | None", result.get("load_mismatch"))
     if mismatch:
@@ -379,9 +369,9 @@ def render(result: Json) -> str:
             " above can come from that rather than the arms"
         )
         for field, varying in cast(Json, mismatch["fields"]).items():
-            lines.append("  %s varies: %s" % (field, ", ".join(map(str, varying))))
+            lines.append("  {} varies: {}".format(field, ", ".join(map(str, varying))))
         for index, runs in enumerate(cast("list[list[str]]", mismatch["runs_per_set"])):
-            lines.append("  set %d: %s" % (index + 1, ", ".join(runs)))
+            lines.append(f"  set {index + 1}: {', '.join(runs)}")
     return "\n".join(lines)
 
 
@@ -394,7 +384,7 @@ def parse_effects(
         name, _, value = item.partition("=")
         if name not in RATIO_METRICS + COUNT_METRICS + graded or not value:
             raise ValueError(
-                "--min-effect wants METRIC=VALUE with a known metric, got %r" % item
+                f"--min-effect wants METRIC=VALUE with a known metric, got {item!r}"
             )
         effects[name] = float(value)
     return effects
@@ -424,14 +414,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if sys.version_info < MIN_PYTHON:
         print(
-            "compare: Python %d.%d or later is required" % MIN_PYTHON, file=sys.stderr
+            f"compare: Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later is required",
+            file=sys.stderr,
         )
         return 2
     grades = tuple(cast("list[str]", args.grade_metric))
     bad = [g for g in grades if not g or g.startswith(GRADE_PREFIX)]
     if bad:
         print(
-            "compare: --grade-metric takes the bare grade field name, got %r" % bad[0],
+            f"compare: --grade-metric takes the bare grade field name, got {bad[0]!r}",
             file=sys.stderr,
         )
         return 2
@@ -443,7 +434,7 @@ def main(argv: list[str] | None = None) -> int:
             grades,
         )
     except (ValueError, OSError) as exc:
-        print("compare: %s" % exc, file=sys.stderr)
+        print(f"compare: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2) if args.json else render(result))
     if result["load_mismatch"] and not args.allow_load_mismatch:

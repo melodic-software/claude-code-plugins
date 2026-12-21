@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -44,8 +45,10 @@ def env(tmp_path: Path):
     repo = tmp_path / "repo"
     home.mkdir()
     repo.mkdir()
-    subprocess.run(
-        ["git", "-c", "init.defaultBranch=main", "init", "-q", str(repo)], check=True
+    git = shutil.which("git")
+    assert git is not None
+    subprocess.run(  # noqa: S603 -- test fixture initializes temp git repo
+        [git, "-c", "init.defaultBranch=main", "init", "-q", str(repo)], check=True
     )
     write(repo / ".work" / ".gitignore", "*\n")
     return tmp_path, home, repo

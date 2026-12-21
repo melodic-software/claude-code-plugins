@@ -388,7 +388,7 @@ def _save_recoveries(repo: str, proven: Mapping[str, str]) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
         staged = target.with_name(f"{target.name}.tmp")
         staged.write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
-        os.replace(staged, target)
+        staged.replace(target)
     except OSError as exc:
         print(f"demotion recoveries not written: {type(exc).__name__}", file=sys.stderr)
 

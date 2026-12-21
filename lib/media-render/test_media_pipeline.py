@@ -2,6 +2,7 @@
 capture test) unless MEDIA_RENDER_REQUIRE_DEPS=1, which fails instead."""
 
 import importlib.util
+import itertools
 import os
 import shutil
 import struct
@@ -37,7 +38,7 @@ def needs(flag, what):
     if flag:
         return lambda f: f
     if REQUIRE:
-        return lambda f: (
+        return lambda _f: (
             lambda self: self.fail(f"{what} missing and MEDIA_RENDER_REQUIRE_DEPS=1")
         )
     return unittest.skip(f"{what} not installed")
@@ -394,7 +395,7 @@ class CaptureTest(unittest.TestCase):
         self.assertGreater(len(cuts), 1)
         self.assertEqual(cuts[0][0], 0)
         self.assertEqual(cuts[-1][1], 30)
-        self.assertTrue(all(a[1] == b[0] for a, b in zip(cuts, cuts[1:])), cuts)
+        self.assertTrue(all(a[1] == b[0] for a, b in itertools.pairwise(cuts)), cuts)
         with tempfile.TemporaryDirectory() as d:
             checked = media_capture.capture_checked(
                 [(render(a, b), Path(d) / f"{a}.png") for a, b in cuts], vp

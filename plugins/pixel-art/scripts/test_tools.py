@@ -7,8 +7,8 @@ import unittest
 import wave
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-import embed  # noqa: E402
-import gallery  # noqa: E402
+import embed
+import gallery
 
 
 class ToolsTest(unittest.TestCase):

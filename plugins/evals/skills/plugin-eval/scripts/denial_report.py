@@ -9,9 +9,10 @@ import importlib.util
 import json
 import re
 import sys
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 from denial_sandbox import BASH_TOOL, GLOB_PATTERN, Denial, own_input
 from validity_case import graded_call_made, plural
@@ -109,13 +110,13 @@ def named_calls(found: Sequence[tuple[str, Denial]], redactor: Any) -> str:
             if not isinstance(target, str):
                 target = json.dumps(target, sort_keys=True)
         text = shown_text(target, redactor)
-        call = "%s-arm %s" % (arm, name or "tool")
+        call = "{}-arm {}".format(arm, name or "tool")
         if text:
-            call += " `%s`" % text
+            call += f" `{text}`"
         counts[call] = counts.get(call, 0) + 1
-    shown = [c if n == 1 else "%s x%d" % (c, n) for c, n in counts.items()]
+    shown = [c if n == 1 else f"{c} x{n}" for c, n in counts.items()]
     if len(shown) > DENIED_SHOWN:
-        shown = shown[:DENIED_SHOWN] + ["+%d more" % (len(shown) - DENIED_SHOWN)]
+        shown = [*shown[:DENIED_SHOWN], f"+{len(shown) - DENIED_SHOWN} more"]
     return ", ".join(shown)
 
 
@@ -126,9 +127,7 @@ def root_searches(calls: Sequence[tuple[Any, Denial]], redactor: Any) -> str:
         root, pattern = (
             shown_text(tool_input[k], redactor) for k in ("path", GLOB_PATTERN)
         )
-        shown.append(
-            "%s root `%s` pattern `%s`" % (d[2], root, pattern) if root else str(d[2])
-        )
+        shown.append(f"{d[2]} root `{root}` pattern `{pattern}`" if root else str(d[2]))
     return ", ".join(shown)
 
 
@@ -141,12 +140,10 @@ def probe_split(
     arm = [r for r in runs if r.case is case and r.arm == "with" and r in found]
     denied = [r for r in arm if found[r]]
     clean = [r for r in arm if not found[r]]
-    return "  probe case %s: fired in %d of %d denied with-arm runs, %d of %d clean" % (
-        case.get(CASE_NAME),
-        sum(graded_call_made(r, root) for r in denied),
-        len(denied),
-        sum(graded_call_made(r, root) for r in clean),
-        len(clean),
+    return (
+        f"  probe case {case.get(CASE_NAME)}: fired in "
+        f"{sum(graded_call_made(r, root) for r in denied)} of {len(denied)} denied with-arm runs, "
+        f"{sum(graded_call_made(r, root) for r in clean)} of {len(clean)} clean"
     )
 
 
@@ -184,8 +181,7 @@ def format_summary_clauses(base: str, counts: DenialCounts) -> str:
     clauses = [base]
     if counts.blocked:
         clauses.append(
-            "%s, outbound to %s"
-            % (
+            "{}, outbound to {}".format(
                 plural(counts.blocked, "sandbox network denial"),
                 ", ".join(counts.hosts),
             )
@@ -249,30 +245,26 @@ def format_summary_clauses(base: str, counts: DenialCounts) -> str:
             else "denied reads or searches"
         )
         clauses.append(
-            "%d %s of the run's own plugin copy in a finished run, not counted"
-            % (counts.self_search, noun)
+            f"{counts.self_search} {noun} of the run's own plugin copy in a finished run, not counted"
         )
     if counts.missing_search:
         noun = "denied search" if counts.missing_search == 1 else "denied searches"
         clauses.append(
-            "%d %s for the plugin a finished without-arm run lacks, not counted"
-            % (counts.missing_search, noun)
+            f"{counts.missing_search} {noun} for the plugin a finished without-arm run lacks, not counted"
         )
     if counts.root_search:
         n_root = len(counts.root_search)
         noun = "denied search" if n_root == 1 else "denied searches"
         clauses.append(
-            "%d %s of a finished without-arm run's own eval root, not counted"
-            % (n_root, noun)
+            f"{n_root} {noun} of a finished without-arm run's own eval root, not counted"
         )
     for count, template, noun in after_search:
         if count:
             clauses.append(template % plural(count, noun))
     if counts.counted:
         clauses.append(
-            "%s no grader of its case reads, counted in the score"
-            " (--count-unread-denials): %s"
-            % (
+            "{} no grader of its case reads, counted in the score"
+            " (--count-unread-denials): {}".format(
                 plural(len(counts.counted), "denied call"),
                 named_calls(counts.counted, load_redactor()),
             )
@@ -292,11 +284,10 @@ def format_warning_clause(
         " run of its case was denied in both arms, none inside the plugin; and"
         " any named call other than Skill aimed only under the run's own"
         " plugin-data directory, or a Read, Grep, Glob or read-only Bash pipeline"
-        " aimed only at the session's own tool-results directory%s,%s%s%s%s%s%s%s%s%s which"
+        " aimed only at the session's own tool-results directory{},{}{}{}{}{}{}{}{}{} which"
         " never counts toward a"
         " FAIL; a run's score was taken under such a denial, so compare it only"
-        " with runs denied the same way): %s"
-        % (
+        " with runs denied the same way): {}".format(
             " or at the session's own transcript" if counts.read_own else "",
             " or a finished without-arm run's named call other than Skill aimed only"
             " under its own project memory directory,"
@@ -340,13 +331,11 @@ def format_warning_clause(
 
 def format_excused(counts: DenialCounts) -> str:
     return (
-        "; own eval root searches excused: %s"
-        % root_searches(counts.root_search, load_redactor())
+        f"; own eval root searches excused: {root_searches(counts.root_search, load_redactor())}"
         if counts.root_search
         else ""
     ) + (
-        "; own plugin copy searches warned: %s"
-        % named_calls(counts.own_copy, load_redactor())
+        f"; own plugin copy searches warned: {named_calls(counts.own_copy, load_redactor())}"
         if counts.own_copy
         else ""
     )

@@ -20,7 +20,6 @@ import babysit_repo_config as repo_policy
 from babysit_classify import is_dependency_author
 from babysit_delta import compute_branch_freshness, head_repository_scope
 from babysit_feedback import fetch_current_human_stop, human_stop_blocks_automation
-from babysit_merge import branch_update_decision
 from babysit_gh import (
     base_requires_merge_queue,
     fetch_paginated_api,
@@ -29,7 +28,9 @@ from babysit_gh import (
     run_gh,
     view_pr,
 )
+from babysit_merge import branch_update_decision
 from babysit_state import write_state
+from babysit_util import configure_stdio, json_object
 from guarded_mutation import (
     add_head_pin_arguments,
     add_worker_arguments,
@@ -37,7 +38,6 @@ from guarded_mutation import (
     require_worker_lease,
     run_under_state_lock,
 )
-from babysit_util import configure_stdio, json_object
 
 
 def allowed_owners_from_policy(policy: dict[str, Any]) -> frozenset[str]:
@@ -56,7 +56,7 @@ def allowed_owners_from_policy(policy: dict[str, Any]) -> frozenset[str]:
     return frozenset(owner for owner in owners if owner)
 
 
-class DependabotHead(RuntimeError):
+class DependabotHeadError(RuntimeError):
     """The PR's head is Dependabot's own branch: it is never updated from the
     base, and its rebase is asked for instead (`request_dependabot_rebase`)."""
 
@@ -114,7 +114,7 @@ def validate_current_candidate(
             "head branch is shared or its uniqueness could not be verified"
         )
     if dependabot_head:
-        raise DependabotHead(current)
+        raise DependabotHeadError(current)
     return current
 
 
@@ -142,11 +142,9 @@ def disarm_auto_merge(repo: str, number: int) -> None:
         run_gh(["pr", "merge", str(number), "-R", repo, "--disable-auto"])
 
 
-def run_locked(
-    args: argparse.Namespace, state_dir: Path, state_path: Path
-) -> dict[str, object]:
-    opened = begin_guarded_mutation(args, state_dir, state_path)
-    repo, number, key, state, pr_state, expected_head_sha = opened
+def _validate_snapshot_for_refresh(
+    key: str, pr_state: dict[str, Any]
+) -> dict[str, Any]:
     if str(pr_state.get("mergeable") or "").upper() == "CONFLICTING":
         raise RuntimeError("snapshot classifies the PR as conflicting")
     if json_object(pr_state.get("branch_freshness")).get("state") != "behind":
@@ -164,6 +162,15 @@ def run_locked(
     uniqueness = json_object(pr_state.get("head_ref_uniqueness"))
     if not uniqueness.get("checked") or not uniqueness.get("unique"):
         raise RuntimeError("snapshot does not prove that the head branch is unique")
+    return snapshot_policy
+
+
+def run_locked(
+    args: argparse.Namespace, state_dir: Path, state_path: Path
+) -> dict[str, object]:
+    opened = begin_guarded_mutation(args, state_dir, state_path)
+    repo, number, key, state, pr_state, expected_head_sha = opened
+    snapshot_policy = _validate_snapshot_for_refresh(key, pr_state)
     allowed_owners = allowed_owners_from_policy(snapshot_policy)
     fallback = repo_policy.fallback_from_args(args)
 
@@ -182,7 +189,7 @@ def run_locked(
         current = validate_current_candidate(
             repo, number, expected_head_sha, allowed_owners, fallback
         )
-    except DependabotHead as head:
+    except DependabotHeadError as head:
         return request_dependabot_rebase(
             args,
             state_dir,

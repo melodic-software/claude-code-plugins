@@ -119,13 +119,13 @@ def cmd_show(_d: Path | None, a: Any) -> None:
 
 def shown_rounds(rounds_dir: str | Path) -> dict[int, Path]:
     try:
-        names = os.listdir(rounds_dir)
+        entries = list(Path(rounds_dir).iterdir())
     except OSError as e:
         sys.exit(f"refused: cannot read --rounds-dir {rounds_dir}: {e}")
     return {
-        int(m.group(1)): Path(rounds_dir) / name
-        for name in names
-        if (m := ROUND_FILE.match(name))
+        int(m.group(1)): entry
+        for entry in entries
+        if (m := ROUND_FILE.match(entry.name))
     }
 
 

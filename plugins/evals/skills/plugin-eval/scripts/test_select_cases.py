@@ -547,7 +547,7 @@ class SelectCasesTest(unittest.TestCase):
         self.assertTrue(res.stderr.strip())
 
     def test_missing_args_exits_2(self):
-        res = subprocess.run(
+        res = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(SCRIPT)],
             capture_output=True,
             text=True,
@@ -734,11 +734,11 @@ class SelectCasesTest(unittest.TestCase):
             with self.subTest(word=word):
                 path.write_text(
                     original.replace(
-                        "Do continue on failure.", "Do %s continue on failure." % word
+                        "Do continue on failure.", f"Do {word} continue on failure."
                     ),
                     encoding="utf-8",
                 )
-                _commit_all(self.repo, "insert %s" % word)
+                _commit_all(self.repo, f"insert {word}")
 
                 res = _run_select(self.repo)
                 self.assertEqual(0, res.returncode, res.stderr)

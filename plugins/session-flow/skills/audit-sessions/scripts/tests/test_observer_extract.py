@@ -266,7 +266,7 @@ def write_jsonl(path: Path, rows: list[Row]) -> Path:
 
 
 def run(script: Path, *args: str) -> tuple[int, Row]:
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
         [sys.executable, str(script), *args],
         capture_output=True,
         text=True,

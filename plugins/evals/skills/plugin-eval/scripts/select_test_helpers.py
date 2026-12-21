@@ -19,8 +19,9 @@ os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 
 def _git(repo, *args):
+    git_exe = shutil.which("git") or "git"
     cmd = [
-        "git",
+        git_exe,
         "-C",
         str(repo),
         "-c",
@@ -31,8 +32,11 @@ def _git(repo, *args):
         "user.name=Test",
         "-c",
         "user.email=test@example.com",
-    ] + list(args)
-    return subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
+        *args,
+    ]
+    return subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
+        cmd, capture_output=True, text=True, check=True
+    ).stdout
 
 
 def _write(root, rel_path, content):
@@ -57,7 +61,9 @@ def _run_select(repo, diff_base="base", as_json=False):
     cmd = [sys.executable, str(SCRIPT), diff_base, "--repo", str(repo)]
     if as_json:
         cmd.append("--json")
-    return subprocess.run(cmd, capture_output=True, text=True)
+    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        cmd, capture_output=True, text=True
+    )
 
 
 def _parse_blocks(stdout):
@@ -69,7 +75,7 @@ def _parse_blocks(stdout):
         lines = [line for line in chunk.splitlines() if line.strip()]
         header = lines[0]
         if not header.startswith("plugin: "):
-            raise AssertionError("unexpected block header: %r" % header)
+            raise AssertionError(f"unexpected block header: {header!r}")
         plugin = header[len("plugin: ") :]
         data = {}
         for line in lines[1:]:

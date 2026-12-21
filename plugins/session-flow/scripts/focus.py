@@ -225,7 +225,7 @@ def render(sections: Mapping[str, str]) -> str:
 
 def section_text(name: str, value: str) -> str:
     if name in PATH_SECTIONS:
-        value = os.path.abspath(value)
+        value = str(Path(value).resolve())
     return RENDER[name].format(_guard(value))
 
 

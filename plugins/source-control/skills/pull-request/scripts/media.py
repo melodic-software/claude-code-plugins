@@ -41,7 +41,7 @@ from pathlib import Path
 sys.path.insert(
     0, str(Path(__file__).resolve().parents[3] / "tools" / "reviewer-media" / "lib")
 )
-import media_scan  # noqa: E402
+import media_scan
 
 START = "<!-- reviewer-media:start -->"
 END = "<!-- reviewer-media:end -->"
@@ -79,7 +79,7 @@ _IMAGE = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
 MAX_RETENTION_DAYS = 90
 
 
-class Refusal(Exception):
+class RefusalError(Exception):
     def __init__(self, exit_code: int, code: str, detail: str):
         super().__init__(detail)
         self.exit_code, self.code, self.detail = exit_code, code, detail
@@ -130,7 +130,7 @@ def split(body: str) -> Parts:
     if not starts and not ends:
         return Parts(body, None, "")
     if len(starts) != 1 or len(ends) != 1 or ends[0] < starts[0]:
-        raise Refusal(
+        raise RefusalError(
             3,
             "markers",
             "the body does not hold exactly one start marker line followed by one end marker line",
@@ -252,14 +252,14 @@ def _listed(base: Path, entry: object, kinds: set[str], what: str) -> Path:
     """A manifest path as a regular file inside the manifest's directory, of an attachable kind."""
     rel = entry.get("path") if isinstance(entry, dict) else entry
     if not isinstance(rel, str) or not rel:
-        raise Refusal(2, "manifest", f"{what} names no path")
+        raise RefusalError(2, "manifest", f"{what} names no path")
     path = (base / rel).resolve()
     if base not in path.parents or not path.is_file():
-        raise Refusal(
+        raise RefusalError(
             2, "manifest", f"{what} is not a file inside the manifest's directory"
         )
     if path.suffix.lower() not in kinds:
-        raise Refusal(
+        raise RefusalError(
             2,
             "manifest",
             f"{what} is not an attachable {'video' if kinds is _VIDEO else 'image'}",
@@ -270,7 +270,7 @@ def _listed(base: Path, entry: object, kinds: set[str], what: str) -> Path:
 def _digest(entry: object, key: str, what: str) -> str:
     value = entry.get(key) if isinstance(entry, dict) else None
     if not isinstance(value, str) or not _SHA256.match(value):
-        raise Refusal(5, "unbound", f"{what} has no sha256 digest in the manifest")
+        raise RefusalError(5, "unbound", f"{what} has no sha256 digest in the manifest")
     return value
 
 
@@ -282,13 +282,13 @@ def _frame_text(base: Path, entry: dict, what: str, taken: set[Path]) -> str:
     """The text of the sidecar the screenshot entry names, checked against its digest."""
     sidecar = (base / entry["sidecar"]).resolve()
     if base not in sidecar.parents or not sidecar.is_file():
-        raise Refusal(
+        raise RefusalError(
             6,
             "sidecar",
             f"{what}'s sidecar is not a file inside the manifest's directory",
         )
     if sidecar in taken:
-        raise Refusal(
+        raise RefusalError(
             6, "sidecar", f"{what} shares its sidecar with another screenshot"
         )
     taken.add(sidecar)
@@ -296,14 +296,14 @@ def _frame_text(base: Path, entry: dict, what: str, taken: set[Path]) -> str:
     try:
         data = sidecar.read_bytes()
         if hashlib.sha256(data).hexdigest() != expected:
-            raise Refusal(
+            raise RefusalError(
                 5, "unbound", f"{what}'s sidecar does not match its manifest digest"
             )
         text = data.decode("utf-8")
     except (OSError, UnicodeDecodeError):
         text = ""
     if not text.strip():
-        raise Refusal(6, "sidecar", f"{what}'s frame-text sidecar holds no text")
+        raise RefusalError(6, "sidecar", f"{what}'s frame-text sidecar holds no text")
     return text
 
 
@@ -319,13 +319,13 @@ def load_media(manifest_file: str) -> Media:
             f"chapter {i} title": str(c["title"]) for i, c in enumerate(listed, 1)
         }
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise Refusal(
+        raise RefusalError(
             2, "manifest", f"the manifest cannot be read ({type(exc).__name__})"
         ) from None
     if not isinstance(head, str) or not re.fullmatch(_SHA, head):
-        raise Refusal(2, "manifest", "head_sha is not a full commit sha")
+        raise RefusalError(2, "manifest", "head_sha is not a full commit sha")
     if (data.get("scan") or {}).get("status") != "pass":
-        raise Refusal(5, "scan", "the manifest does not record a passing scan")
+        raise RefusalError(5, "scan", "the manifest does not record a passing scan")
     base = path.parent
     parts = data.get("parts") or []
     oversize = data.get("oversize")
@@ -365,7 +365,7 @@ def load_media(manifest_file: str) -> Media:
         what = f"screenshot {i}"
         named = entry.get("sidecar") if isinstance(entry, dict) else None
         if not isinstance(named, str) or not named:
-            raise Refusal(
+            raise RefusalError(
                 6,
                 "sidecar",
                 f"{what} names no frame-text sidecar, so its text cannot be scanned",
@@ -387,7 +387,7 @@ def stage(media: Media, into: Path) -> None:
         shutil.copyfile(asset.source, target)
         with target.open("rb") as staged:
             if hashlib.file_digest(staged, "sha256").hexdigest() != asset.sha256:
-                raise Refusal(
+                raise RefusalError(
                     5, "unbound", f"{asset.label} does not match its manifest digest"
                 )
 
@@ -459,20 +459,23 @@ class Forge:
     def gh(
         self, *args: str, check: bool = True, timeout: int = 120
     ) -> subprocess.CompletedProcess[str]:
+        gh_bin = shutil.which("gh") or "gh"
         try:
-            proc = subprocess.run(
-                ["gh", *args],
+            proc = subprocess.run(  # noqa: S603 -- invokes resolved gh CLI with explicit argv
+                [gh_bin, *args],
                 capture_output=True,
                 encoding="utf-8",
                 errors="replace",
                 timeout=timeout,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
-            raise Refusal(
+            raise RefusalError(
                 1, "gh", f"gh {args[0]} {args[1]} did not run ({type(exc).__name__})"
             ) from None
         if check and proc.returncode != 0:
-            raise Refusal(1, "gh", f"gh {args[0]} {args[1]} exited {proc.returncode}")
+            raise RefusalError(
+                1, "gh", f"gh {args[0]} {args[1]} exited {proc.returncode}"
+            )
         return proc
 
     def read(self) -> dict:
@@ -491,7 +494,7 @@ class Forge:
             ):
                 raise ValueError
         except (ValueError, KeyError, TypeError):
-            raise Refusal(
+            raise RefusalError(
                 1, "gh", "gh pr view did not return a github.com pull request"
             ) from None
         self.repo, self.pr = match[1], match[2]
@@ -539,7 +542,7 @@ class Forge:
             if not isinstance(viewer, str) or not isinstance(nodes, list):
                 raise ValueError
         except (ValueError, KeyError, TypeError):
-            raise Refusal(
+            raise RefusalError(
                 1, "gh", "gh api graphql did not return the body's edits"
             ) from None
         return viewer, [n for n in nodes if isinstance(n, dict) and "id" in n]
@@ -549,7 +552,7 @@ class Forge:
         try:
             proc = self.gh("api", "graphql", "-f", "query={viewer{login}}", check=False)
             login = json.loads(proc.stdout)["data"]["viewer"]["login"]
-        except (Refusal, ValueError, KeyError, TypeError):
+        except (RefusalError, ValueError, KeyError, TypeError):
             return None
         return login if proc.returncode == 0 and isinstance(login, str) else None
 
@@ -613,7 +616,7 @@ def keep_their_edit(
         or status_of(block).shown != head
         or not isinstance(theirs.get("diff"), str)
     ):
-        raise Refusal(
+        raise RefusalError(
             3,
             "changed",
             "another writer edited the body during the post, and it cannot be rebuilt",
@@ -625,7 +628,7 @@ def keep_their_edit(
         forge.write_body(repaired)
         _, again = forge.edits()
         if any(e["id"] not in seen and not _same(_editor(e), viewer) for e in again):
-            raise Refusal(
+            raise RefusalError(
                 3,
                 "changed",
                 "the body was edited again while another writer's edit was being kept; check it by hand",
@@ -668,9 +671,11 @@ def cmd_claim(a: argparse.Namespace, forge: Forge) -> int:
     parts = split(body)
     held = status_of(parts.block).claim
     if held and held[0] == head and held[1] != a.run_id:
-        raise Refusal(3, "claim", f"run {held[1]} holds the claim for commit {head}")
+        raise RefusalError(
+            3, "claim", f"run {held[1]} holds the claim for commit {head}"
+        )
     if has_failure_comment(forge, head, forge.viewer()):
-        raise Refusal(
+        raise RefusalError(
             3, "failed", f"commit {head} already failed; no automatic run is made on it"
         )
     requested = label(a.label_requested)
@@ -682,31 +687,33 @@ def cmd_claim(a: argparse.Namespace, forge: Forge) -> int:
         *drop,
     )
     if status_of(split(forge.read()["body"]).block).claim != (head, a.run_id):
-        raise Refusal(3, "claim", "another run took the claim")
+        raise RefusalError(3, "claim", "another run took the claim")
     print(f"media: claimed {head} {a.run_id}")
     return 0
 
 
 def cmd_post(a: argparse.Namespace, forge: Forge) -> int:
     if a.artifact_url and not _ARTIFACT_URL.match(a.artifact_url):
-        raise Refusal(
+        raise RefusalError(
             2,
             "usage",
             "--artifact-url must be a github.com Actions run or artifact URL",
         )
     if a.artifact_name and not _ARTIFACT_NAME.match(a.artifact_name):
-        raise Refusal(
+        raise RefusalError(
             2,
             "usage",
             "--artifact-name must be 1 to 128 letters, digits, dots, underscores or hyphens",
         )
     if not 1 <= a.retention_days <= MAX_RETENTION_DAYS:
-        raise Refusal(2, "usage", f"--retention-days must be 1 to {MAX_RETENTION_DAYS}")
+        raise RefusalError(
+            2, "usage", f"--retention-days must be 1 to {MAX_RETENTION_DAYS}"
+        )
     media = load_media(a.manifest)
     first = forge.read()
     mine = (media.head, a.run_id)
     if status_of(split(first["body"]).block).claim != mine:
-        raise Refusal(
+        raise RefusalError(
             3,
             "claim",
             f"run {a.run_id} does not hold the claim for commit {media.head}",
@@ -715,6 +722,33 @@ def cmd_post(a: argparse.Namespace, forge: Forge) -> int:
         staged = Path(tmp)
         stage(media, staged)
         return _post(a, forge, media, first, staged)
+
+
+def _build_and_scan_sections(
+    a: argparse.Namespace, media: Media, hosting: Hosting, name: str, nl: str
+) -> dict[bool, str]:
+    artifact_line = artifact_line_of(
+        a.artifact_url, name, a.retention_days, hosting, media
+    )
+    sections = {
+        stale: render(media, hosting, stale, artifact_line, nl)
+        for stale in (False, True)
+    }
+    scan = media_scan.scan(
+        {
+            "section": sections[False],
+            "stale section": sections[True],
+            **media.unrendered,
+        },
+        extra=a.scan_pattern,
+    )
+    if not scan.ok:
+        found = (
+            "; ".join(f"{f['source']}: {f['kind']}" for f in scan.findings)
+            or "the scan rules did not load"
+        )
+        raise RefusalError(5, "scan", found)
+    return sections
 
 
 def _post(
@@ -731,14 +765,14 @@ def _post(
         )
     )
     if media.video_unhosted and not a.artifact_url:
-        raise Refusal(
+        raise RefusalError(
             4, "no-host", f"{media.video_unhosted} and no --artifact-url was given"
         )
     hostings = ([Hosting.ATTACH] if attachable else []) + (
         [Hosting.ARTIFACT] if a.artifact_url else []
     )
     if not hostings:
-        raise Refusal(
+        raise RefusalError(
             4, "no-host", "this gh cannot attach files and no --artifact-url was given"
         )
 
@@ -746,27 +780,7 @@ def _post(
     name = a.artifact_name or f"reviewer-media-{forge.pr}-{media.head}"
     body_file = staged / "body.md"
     for hosting in hostings:
-        artifact_line = artifact_line_of(
-            a.artifact_url, name, a.retention_days, hosting, media
-        )
-        sections = {
-            stale: render(media, hosting, stale, artifact_line, nl)
-            for stale in (False, True)
-        }
-        scan = media_scan.scan(
-            {
-                "section": sections[False],
-                "stale section": sections[True],
-                **media.unrendered,
-            },
-            extra=a.scan_pattern,
-        )
-        if not scan.ok:
-            found = (
-                "; ".join(f"{f['source']}: {f['kind']}" for f in scan.findings)
-                or "the scan rules did not load"
-            )
-            raise Refusal(5, "scan", found)
+        sections = _build_and_scan_sections(a, media, hosting, name, nl)
         seen = {e["id"] for e in forge.edits()[1]}
         now = forge.read()
         parts = split(now["body"])
@@ -774,7 +788,7 @@ def _post(
             parts.outside != split(first["body"]).outside
             or status_of(parts.block).claim != mine
         ):
-            raise Refusal(
+            raise RefusalError(
                 3,
                 "changed",
                 "the body outside the markers, or the claim, changed while the section was built",
@@ -789,7 +803,7 @@ def _post(
         after = forge.read()
         if done.returncode != 0 and after["body"] == now["body"]:
             if hosting is hostings[-1]:
-                raise Refusal(
+                raise RefusalError(
                     4 if hosting is Hosting.ATTACH else 1,
                     "no-host" if hosting is Hosting.ATTACH else "gh",
                     f"gh pr edit exited {done.returncode} and wrote nothing",
@@ -827,7 +841,7 @@ def _post(
             or status_of(written.block).shown != media.head
             or (hosting is Hosting.ATTACH and local)
         ):
-            raise Refusal(
+            raise RefusalError(
                 1,
                 "read-back",
                 "the section was written but does not read back as posted"
@@ -870,7 +884,7 @@ def cmd_shows(a: argparse.Namespace) -> int:
         if not isinstance(body, str):
             raise TypeError
     except (OSError, ValueError, KeyError, TypeError):
-        raise Refusal(
+        raise RefusalError(
             2, "usage", "--facts must be a view facts file with a body"
         ) from None
     status = status_of(split(body).block)
@@ -881,22 +895,22 @@ def cmd_shows(a: argparse.Namespace) -> int:
 
 def cmd_fail(a: argparse.Namespace, forge: Forge) -> int:
     if not _REASON.match(a.reason):
-        raise Refusal(
+        raise RefusalError(
             2,
             "usage",
             "--reason must be a short code of lower-case letters, digits and hyphens",
         )
     if a.run_url and not _RUN_URL.match(a.run_url):
-        raise Refusal(2, "usage", "--run-url must be a github.com Actions run URL")
+        raise RefusalError(2, "usage", "--run-url must be a github.com Actions run URL")
     pr = forge.read()
     body = pr["body"]
     try:
         parts, broken = split(body), None
-    except Refusal as refusal:
+    except RefusalError as refusal:
         parts, broken = None, refusal
     held = status_of(parts.block).claim if parts else None
     if held and held[1] != a.run_id:
-        raise Refusal(
+        raise RefusalError(
             3,
             "claim",
             f"run {held[1]} holds the claim for commit {held[0]}; nothing was recorded",
@@ -941,7 +955,7 @@ def cmd_fail(a: argparse.Namespace, forge: Forge) -> int:
     return _broken(broken)
 
 
-def _broken(refusal: Refusal | None) -> int:
+def _broken(refusal: RefusalError | None) -> int:
     """fail's exit: 0, or the markers refusal after the labels and comment went ahead without a body edit."""
     if refusal is None:
         return 0
@@ -1005,17 +1019,19 @@ def main(argv: list[str]) -> int:
         if a.action == "shows":
             return cmd_shows(a)
         if getattr(a, "run_id", None) is not None and not re.fullmatch(_RUN, a.run_id):
-            raise Refusal(
+            raise RefusalError(
                 2,
                 "usage",
                 "--run-id must be 1 to 64 letters, digits, dots, underscores or hyphens",
             )
         if getattr(a, "head", None) and not re.fullmatch(_SHA, a.head):
-            raise Refusal(2, "usage", "--head must be a full commit sha")
+            raise RefusalError(2, "usage", "--head must be a full commit sha")
         if not re.fullmatch(r"[0-9]+|[A-Za-z0-9._/-]+", a.pr) or a.pr.startswith("-"):
-            raise Refusal(2, "usage", "the pull request is a number or a branch name")
+            raise RefusalError(
+                2, "usage", "the pull request is a number or a branch name"
+            )
         return a.run(a, Forge(a.pr, a.repo))
-    except Refusal as refusal:
+    except RefusalError as refusal:
         if getattr(a, "quiet", False):
             return 0
         print(f"media: refused {refusal.code}: {refusal.detail}", file=sys.stderr)

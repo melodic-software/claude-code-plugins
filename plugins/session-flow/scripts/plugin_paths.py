@@ -96,7 +96,7 @@ def write_atomic(path: Path, text: str) -> bool:
             os.fsync(handle.fileno())
         for _ in range(REPLACE_RETRIES):
             try:
-                os.replace(tmp, path)
+                Path(tmp).replace(path)
                 return True
             except PermissionError:
                 time.sleep(REPLACE_RETRY_SECONDS)

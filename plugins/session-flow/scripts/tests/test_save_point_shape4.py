@@ -40,7 +40,7 @@ from test_save_point import (
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import handoff_chain as hc  # noqa: E402
+import handoff_chain as hc
 
 
 def validate(path: Path):
@@ -195,7 +195,7 @@ def test_movable_content_over_the_cap_fails_as_size(tmp_path):
 
 
 UNSETTLED = "- UNVERIFIED: the cache still holds stale rows."
-SETTLED = UNSETTLED + " (settle: sqlite3 cache.db 'select count(*) from rows')"
+SETTLED = UNSETTLED + " (settle: sqlite3 cache.db 'select count(*) from rows')"  # noqa: S608 -- prose example in markdown fixture
 
 
 @pytest.mark.parametrize("shape4", [True, False], ids=["shape-4", "shape-3"])

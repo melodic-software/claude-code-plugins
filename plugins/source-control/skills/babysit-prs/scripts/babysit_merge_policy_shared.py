@@ -378,7 +378,7 @@ def _shared_merge_refusal(
         for pr in merges:
             merge = _queue.derive_auto_merge(
                 pr,
-                lambda actor: False,
+                lambda _actor: False,
                 opts.identity,
                 lane_merges_only=shared.lane_merges_only,
             )
@@ -460,26 +460,26 @@ def not_open_refusal(state: object) -> str:
 
 
 __all__ = (
-    "PROMOTION_OPTIONS",
-    "PROMOTION_SETTINGS_ONLY_OPTIONS",
-    "PROMOTION_RESOLVER",
     "PROMOTABLE_CELLS",
+    "PROMOTION_OPTIONS",
+    "PROMOTION_RESOLVER",
+    "PROMOTION_SETTINGS_ONLY_OPTIONS",
     "RUNG_CELLS",
-    "_lane_writable",
-    "_options_refusal",
-    "_window_start",
-    "Promotion",
-    "worktree_roots",
-    "read_promotion",
-    "PostMergeGate",
+    "SHARED_BINDING_REFUSALS",
     "SHARED_MAX_AGE",
     "SHARED_UNVERIFIED_MAX_AGE",
-    "SHARED_BINDING_REFUSALS",
     "SINCE_CLOCK_MARGIN",
+    "PostMergeGate",
+    "Promotion",
     "SharedPostMerge",
-    "newest_config_commit",
     "_demotion_changed",
+    "_lane_writable",
+    "_options_refusal",
     "_shared_age_refusal",
-    "shared_refusal",
+    "_window_start",
+    "newest_config_commit",
     "not_open_refusal",
+    "read_promotion",
+    "shared_refusal",
+    "worktree_roots",
 )

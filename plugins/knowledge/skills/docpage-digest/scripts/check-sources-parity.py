@@ -31,21 +31,13 @@ Stdlib only. Python 3.9+.
 from __future__ import annotations
 
 import argparse
-import os
 import re
 import sys
+from pathlib import Path
 
 sys.dont_write_bytecode = True
-sys.path.insert(
-    0,
-    os.path.join(
-        os.path.dirname(os.path.abspath(__file__)),
-        os.pardir,
-        os.pardir,
-        os.pardir,
-        "lib",
-    ),
-)
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
+
 from gates import headings  # noqa: E402  (the plugin's shared gate primitives)
 
 PROG = "check-sources-parity"
@@ -56,22 +48,22 @@ MD_HEADING = headings.atx_heading(trail=headings.TRAIL_CLOSING)
 HTML_HEADING = headings.html_heading(line_start=True, require_id=True)
 FENCE = headings.fence(indent=headings.INDENT_ANY)
 DIGEST_NAME = re.compile(r"\b\d+-[A-Za-z0-9._-]+\.md\b")
-RANGE = re.compile(r"^(\d+)\s*[-–]\s*(\d+)$")
+RANGE = re.compile(r"^(\d+)\s*[-\u2013]\s*(\d+)$")
 LEVEL = re.compile(r"^H?([1-6])$", re.IGNORECASE)
 SEPARATOR = re.compile(r"^\|[\s:|-]+\|$")
 STATUS_ROW = re.compile(r"^\s*[-*]\s+\[[ xX]\]")
 
 
-class Unusable(Exception):
+class UnusableError(Exception):
     pass
 
 
-def read(path):
+def read(path: str | Path) -> str:
     try:
-        with open(path, encoding="utf-8") as fh:
+        with Path(path).open(encoding="utf-8") as fh:
             return fh.read()
     except (OSError, UnicodeDecodeError) as exc:
-        raise Unusable(f"cannot read {path!r}: {exc}")
+        raise UnusableError(f"cannot read {str(path)!r}: {exc}") from exc
 
 
 def source_lines(text):
@@ -136,121 +128,129 @@ def table_rows(body):
     return rows
 
 
-def check(slice_dir):
-    failures = []
-    candidates = (os.path.join(slice_dir, name) for name in ("source.md", "source.txt"))
-    source_path = next((path for path in candidates if os.path.isfile(path)), None)
-    if source_path is None:
-        raise Unusable(f"no source.md or source.txt in {slice_dir!r}")
-    lines = source_lines(read(source_path))
-    sources_text = read(os.path.join(slice_dir, "SOURCES.md"))
-    digests_dir = os.path.join(slice_dir, "digests")
-    try:
-        on_disk = sorted(n for n in os.listdir(digests_dir) if n.endswith(".md"))
-    except OSError as exc:
-        raise Unusable(f"cannot list {digests_dir!r}: {exc}")
-
-    found = source_headings(lines)
-    h2_text = {n: t for n, lv, t in found if lv == 2}
-    print(f"source: {len(lines)} line(s), {len(found)} heading(s) ({len(h2_text)} H2)")
-
+def _check_headings_section(
+    sources_text: str,
+    found: list[tuple[int, int, str]],
+    failures: list[str],
+) -> None:
     body = section(sources_text, "Headings")
     if body is None:
         failures.append("SOURCES.md has no '## Headings' section")
-    else:
-        listed = []
-        for cells in table_rows(body):
-            level = LEVEL.match(cells[1]) if len(cells) > 1 else None
-            if not cells[0].isdigit() or not level:
-                failures.append(
-                    f"SOURCES.md Headings row not parsed (want line, level): {'|'.join(cells)[:80]!r}"
-                )
-                continue
-            listed.append((int(cells[0]), int(level.group(1))))
-        if not listed and not failures:
-            failures.append("SOURCES.md Headings table parsed zero rows")
-        truth = {(n, lv): t for n, lv, t in found}
-        failures.extend(
-            f"source heading missing from SOURCES.md Headings: line {key[0]} H{key[1]} {truth[key][:60]!r}"
-            for key in sorted(set(truth) - set(listed))
-        )
-        failures.extend(
-            f"SOURCES.md Headings row is no source heading: line {key[0]} H{key[1]}"
-            for key in sorted(set(listed) - set(truth))
-        )
-        if len(listed) != len(set(listed)):
-            failures.append("SOURCES.md Headings lists a heading more than once")
+        return
+    listed: list[tuple[int, int]] = []
+    for cells in table_rows(body):
+        level = LEVEL.match(cells[1]) if len(cells) > 1 else None
+        if not cells[0].isdigit() or not level:
+            failures.append(
+                f"SOURCES.md Headings row not parsed (want line, level): {'|'.join(cells)[:80]!r}"
+            )
+            continue
+        listed.append((int(cells[0]), int(level.group(1))))
+    if not listed and not failures:
+        failures.append("SOURCES.md Headings table parsed zero rows")
+    truth = {(n, lv): t for n, lv, t in found}
+    failures.extend(
+        f"source heading missing from SOURCES.md Headings: line {key[0]} H{key[1]} {truth[key][:60]!r}"
+        for key in sorted(set(truth) - set(listed))
+    )
+    failures.extend(
+        f"SOURCES.md Headings row is no source heading: line {key[0]} H{key[1]}"
+        for key in sorted(set(listed) - set(truth))
+    )
+    if len(listed) != len(set(listed)):
+        failures.append("SOURCES.md Headings lists a heading more than once")
 
-    mapped = []
+
+def _check_digest_ranges(
+    ranges: list[tuple[int, int, str]],
+    h2_text: dict[int, str],
+    line_count: int,
+    failures: list[str],
+) -> None:
+    ranges.sort()
+    expected = 1
+    for start, end, name in ranges:
+        if end < start:
+            failures.append(
+                f"digest map range for {name} runs backwards: {start}-{end}"
+            )
+        if start != expected:
+            kind = "gap" if start > expected else "overlap"
+            failures.append(
+                f"digest map {kind} before {name}: expected line {expected}, got {start}"
+            )
+        expected = max(expected, end + 1)
+    if expected - 1 != line_count:
+        failures.append(
+            f"digest map ends at line {expected - 1}, source has {line_count} line(s)"
+        )
+    want = {1, *h2_text}
+    got = {r[0] for r in ranges}
+    for line in sorted(want - got):
+        what = f"H2 {h2_text[line][:60]!r}" if line in h2_text else "the introduction"
+        failures.append(f"no digest unit starts at line {line} ({what})")
+    failures.extend(
+        f"digest unit starts at line {line}, which is neither line 1 nor an H2"
+        for line in sorted(got - want)
+    )
+
+
+def _check_digest_map_section(
+    sources_text: str,
+    h2_text: dict[int, str],
+    line_count: int,
+    failures: list[str],
+) -> list[str]:
+    mapped: list[str] = []
     body = section(sources_text, "Digest map")
     if body is None:
         failures.append("SOURCES.md has no '## Digest map' section")
-    else:
-        ranges = []
-        for cells in table_rows(body):
-            name = DIGEST_NAME.search(cells[0])
-            span = RANGE.match(cells[1]) if len(cells) > 1 else None
-            if not name or not span:
-                failures.append(
-                    f"SOURCES.md Digest map row not parsed (want file, START-END): {'|'.join(cells)[:80]!r}"
-                )
-                continue
-            mapped.append(name.group(0))
-            ranges.append((int(span.group(1)), int(span.group(2)), name.group(0)))
-        if not ranges:
-            failures.append("SOURCES.md Digest map parsed zero rows")
-        else:
-            ranges.sort()
-            expected = 1
-            for start, end, name in ranges:
-                if end < start:
-                    failures.append(
-                        f"digest map range for {name} runs backwards: {start}-{end}"
-                    )
-                if start != expected:
-                    kind = "gap" if start > expected else "overlap"
-                    failures.append(
-                        f"digest map {kind} before {name}: expected line {expected}, got {start}"
-                    )
-                expected = max(expected, end + 1)
-            if expected - 1 != len(lines):
-                failures.append(
-                    f"digest map ends at line {expected - 1}, source has {len(lines)} line(s)"
-                )
-            want = {1, *h2_text}
-            got = {r[0] for r in ranges}
-            for line in sorted(want - got):
-                what = (
-                    f"H2 {h2_text[line][:60]!r}"
-                    if line in h2_text
-                    else "the introduction"
-                )
-                failures.append(f"no digest unit starts at line {line} ({what})")
-            failures.extend(
-                f"digest unit starts at line {line}, which is neither line 1 nor an H2"
-                for line in sorted(got - want)
+        return mapped
+    ranges: list[tuple[int, int, str]] = []
+    for cells in table_rows(body):
+        name = DIGEST_NAME.search(cells[0])
+        span = RANGE.match(cells[1]) if len(cells) > 1 else None
+        if not name or not span:
+            failures.append(
+                f"SOURCES.md Digest map row not parsed (want file, START-END): {'|'.join(cells)[:80]!r}"
             )
+            continue
+        mapped.append(name.group(0))
+        ranges.append((int(span.group(1)), int(span.group(2)), name.group(0)))
+    if not ranges:
+        failures.append("SOURCES.md Digest map parsed zero rows")
+    else:
+        _check_digest_ranges(ranges, h2_text, line_count, failures)
+    return mapped
 
-    status = []
+
+def _check_status_section(sources_text: str, failures: list[str]) -> list[str]:
+    status: list[str] = []
     body = section(sources_text, "Status")
     if body is None:
         failures.append("SOURCES.md has no '## Status' section")
-    else:
-        for line in body:
-            if not STATUS_ROW.match(line):
-                continue
-            name = DIGEST_NAME.search(line)
-            if name:
-                status.append(name.group(0))
-            else:
-                failures.append(
-                    f"SOURCES.md Status row names no digest file: {line.strip()[:80]!r}"
-                )
-        if not status:
-            failures.append("SOURCES.md Status parsed zero rows")
-    print(
-        f"digest map rows: {len(mapped)}, digest files: {len(on_disk)}, status rows: {len(status)}"
-    )
+        return status
+    for line in body:
+        if not STATUS_ROW.match(line):
+            continue
+        name = DIGEST_NAME.search(line)
+        if name:
+            status.append(name.group(0))
+        else:
+            failures.append(
+                f"SOURCES.md Status row names no digest file: {line.strip()[:80]!r}"
+            )
+    if not status:
+        failures.append("SOURCES.md Status parsed zero rows")
+    return status
+
+
+def _check_name_parity(
+    mapped: list[str],
+    on_disk: list[str],
+    status: list[str],
+    failures: list[str],
+) -> None:
     sets = (("digest map", mapped), ("digests/", on_disk), ("Status", status))
     for label, names in sets:
         if len(names) != len(set(names)):
@@ -264,6 +264,36 @@ def check(slice_dir):
             f"{name} is in {b_label} but not in {a_label}"
             for name in sorted(set(b) - set(a))
         )
+
+
+def check(slice_dir: str | Path) -> list[str]:
+    failures: list[str] = []
+    root = Path(slice_dir)
+    candidates = (root / name for name in ("source.md", "source.txt"))
+    source_path = next((path for path in candidates if path.is_file()), None)
+    if source_path is None:
+        raise UnusableError(f"no source.md or source.txt in {slice_dir!r}")
+    lines = source_lines(read(source_path))
+    sources_text = read(root / "SOURCES.md")
+    digests_dir = root / "digests"
+    try:
+        on_disk = sorted(
+            entry.name for entry in digests_dir.iterdir() if entry.name.endswith(".md")
+        )
+    except OSError as exc:
+        raise UnusableError(f"cannot list {str(digests_dir)!r}: {exc}") from exc
+
+    found = source_headings(lines)
+    h2_text = {n: t for n, lv, t in found if lv == 2}
+    print(f"source: {len(lines)} line(s), {len(found)} heading(s) ({len(h2_text)} H2)")
+
+    _check_headings_section(sources_text, found, failures)
+    mapped = _check_digest_map_section(sources_text, h2_text, len(lines), failures)
+    status = _check_status_section(sources_text, failures)
+    print(
+        f"digest map rows: {len(mapped)}, digest files: {len(on_disk)}, status rows: {len(status)}"
+    )
+    _check_name_parity(mapped, on_disk, status, failures)
     return failures
 
 
@@ -280,7 +310,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
     try:
         failures = check(args.slice_dir)
-    except Unusable as exc:
+    except UnusableError as exc:
         print(f"{PROG}: {exc}", file=sys.stderr)
         return 2
     for message in failures:
