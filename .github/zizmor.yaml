@@ -11,7 +11,7 @@ rules:
       - on-pull-request-review.yml:7
       - on-pull-request-unblock.yml:4
       - on-simplify-code.yml:6
-      - on-triage-investigate.yml:4
+      - on-triage-explore.yml:4
       - on-work-admission.yml:6
       - on-work-implement.yml:6
       - release-publish-plugins.yml:9

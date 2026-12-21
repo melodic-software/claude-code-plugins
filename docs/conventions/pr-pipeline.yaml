@@ -423,7 +423,7 @@ merge:
         class: gate
       - glob: ".github/workflows/on-tidy-code.yml"
         class: gate
-      - glob: ".github/workflows/on-triage-investigate.yml"
+      - glob: ".github/workflows/on-triage-explore.yml"
         class: gate
       - glob: ".github/workflows/on-work-admission.yml"
         class: gate

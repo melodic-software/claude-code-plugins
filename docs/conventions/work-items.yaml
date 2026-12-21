@@ -17,7 +17,7 @@ morning_brief:
   expiry_days: 30
   lane_workflows:
     - on-issue-triage.yml
-    - on-triage-investigate.yml
+    - on-triage-explore.yml
     - on-work-implement.yml
     - on-pull-request-review.yml
     - on-pull-request-unblock.yml
