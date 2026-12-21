@@ -11,12 +11,12 @@ Run: python test_check_snippets.py
 
 from __future__ import annotations
 
-import os
 import sys
 import unittest
+from pathlib import Path
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gate_harness import KEEP, GateTestCase, gate_path, write  # noqa: E402
 
 GATE = gate_path("check-snippets.py")
@@ -61,7 +61,9 @@ class TestCleanPass(GateHarness):
         self.assertIn("NO per-line strip", out)
         self.assertIn("Nothing outside Prompt snippets", out)
 
-    def test_recognised_none_is_clean_zero(self):  # identifier, not prose # spellchecker:disable-line
+    def test_recognized_none_is_clean_zero(
+        self,
+    ):  # identifier, not prose # spellchecker:disable-line
         text = """## Prompt snippets (exact)
 
 none

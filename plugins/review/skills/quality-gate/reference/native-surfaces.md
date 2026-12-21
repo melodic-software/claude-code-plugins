@@ -1,6 +1,6 @@
 # Native review surfaces: decision records
 
-Detail behind the `## Native step` and `## Boundary` sections in [SKILL.md](../SKILL.md). Each
+Detail behind the native-step and boundary sections in [SKILL.md](../SKILL.md) and [context/native-steps.md](../context/native-steps.md). Each
 row is our decision and the upstream section to read live before acting on it. The store rows
 for these pairs live in the marketplace repository's native surfaces registry; this file is what
 the model reads.

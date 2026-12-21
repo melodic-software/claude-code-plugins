@@ -388,7 +388,7 @@ def _commit_fill_writes(writes: list[tuple[Path, str, bytes | None]]) -> int | N
     return None
 
 
-def _resolve_fill_standing_key(target: FillTarget) -> str | None | int:
+def _resolve_fill_standing_key(target: FillTarget) -> str | int | None:
     standing_key = (
         target.doc.frontmatter.get("standing_rules") if fitted(target.shape) else None
     )

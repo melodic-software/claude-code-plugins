@@ -41,7 +41,7 @@ def collect_sources(
         "--data-dir",
         str(data_dir),
     ]
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
         [*args, "--sources-file", str(sources), *extra],
         capture_output=True,
         text=True,
@@ -108,7 +108,7 @@ def test_source_flag_collects_only_that_source(data_dir, fleet):
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the via scripts are POSIX shell")
 def test_gap_retry_recollects_exactly_the_gap(data_dir, fleet, tmp_path):
-    sources, env, root, other = fleet
+    sources, env, _root, _other = fleet
     spec = json.loads(sources.read_text(encoding="utf-8"))
     spec["sources"][1]["via"] = [str(tmp_path / "no-such-via")]
     sources.write_text(json.dumps(spec), encoding="utf-8")
@@ -122,7 +122,7 @@ def test_gap_retry_recollects_exactly_the_gap(data_dir, fleet, tmp_path):
     assert retry[:2] == ["python3", str(PLUGIN_SCRIPTS / "collect.py")] and retry[
         -2:
     ] == ["--source", "host-b-wsl"]
-    again = subprocess.run(
+    again = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
         [sys.executable, *retry[1:]],
         capture_output=True,
         text=True,
@@ -139,7 +139,7 @@ def test_gap_retry_recollects_exactly_the_gap(data_dir, fleet, tmp_path):
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the via scripts are POSIX shell")
 def test_status_follows_the_transcripts(data_dir, fleet, tmp_path):
-    sources, env, root, other = fleet
+    sources, env, root, _other = fleet
     assert collect_sources(data_dir, sources, env).returncode == 0
     (root / "proj-a" / "sess-a2.jsonl").unlink()
     assert collect_sources(data_dir, sources, env).returncode == 0
@@ -396,7 +396,9 @@ def test_windows_cwd_maps_to_automount(tmp_path):
 
     mapped = tmp_path / "mnt" / "c" / "work" / "repo"
     mapped.mkdir(parents=True)
-    subprocess.run(["git", "init", "-q", str(mapped)], check=True)
+    subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        [shutil.which("git") or "git", "init", "-q", str(mapped)], check=True
+    )
     identity = session_record.RepoIdentity(
         on_warn=lambda _m: None, automount_root=str(tmp_path / "mnt")
     )
@@ -568,7 +570,7 @@ def test_retention_prunes_only_the_sources_read(data_dir, multi, tmp_path):
 def test_a_source_without_hello_is_judged_by_its_last_reported_cleanup_period(
     data_dir, fleet, tmp_path
 ):
-    sources, env, root, other = fleet
+    sources, env, _root, other = fleet
     (other / "settings.json").write_text(
         json.dumps({"cleanupPeriodDays": 400}), encoding="utf-8"
     )

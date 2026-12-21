@@ -15,7 +15,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / "save_point.py"
 
 
 def run_sp(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
         [sys.executable, "-X", "utf8", str(SCRIPT), *args],
         cwd=cwd,
         capture_output=True,
@@ -231,7 +231,7 @@ def test_emit_relay_handles_multi_kb_prompt_with_tiny_pointer_argv_and_tty_stdin
         stub.write_text('#!/bin/sh\nprintf "%s\\0" "$@"\ncat\n', encoding="utf-8")
         stub.chmod(0o755)
         env = {**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"]}
-        ran = subprocess.run(
+        ran = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
             [bash, "-c", posix.stdout.splitlines()[1]],
             cwd=tmp_path,
             env=env,
@@ -281,13 +281,13 @@ def test_relay_handles_windows_paths_quoted_semicolons_and_legacy_profile_checko
         assert "PSVersionTable.PSVersion" not in line
         pwsh_bin = shutil.which("pwsh")
         if pwsh_bin:
-            probe = subprocess.run(
+            probe = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
                 [pwsh_bin, "-NoProfile", "-Command", "exit 0"],
                 capture_output=True,
                 check=False,
             )
             if probe.returncode == 0:
-                parsed = subprocess.run(
+                parsed = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
                     [
                         pwsh_bin,
                         "-NoProfile",

@@ -44,7 +44,7 @@ class ScopeFilterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             try:
-                os.symlink(root / "gone.py", root / "link.py")
+                (root / "link.py").symlink_to(root / "gone.py")
             except (OSError, NotImplementedError):
                 self.skipTest("symlinks are not available here")
             result = run("link.py\n", root)
@@ -85,7 +85,7 @@ class ScopeFilterTests(unittest.TestCase):
             locked = root / "locked.py"
             locked.write_text("x = 2\n", encoding="utf-8")
             locked.chmod(0)
-            os.symlink(root / "gone.py", root / "broken.py")
+            (root / "broken.py").symlink_to(root / "gone.py")
             paths = root / "paths.txt"
             tracked = root / "tracked.txt"
             listing = "ok.py\nlocked.py\nbroken.py\n"

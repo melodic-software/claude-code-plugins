@@ -31,7 +31,6 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
-import os
 import re
 import sys
 from pathlib import Path
@@ -123,48 +122,68 @@ def discover_skills(plugin_dir):
     )
 
 
-def read_case(case_dir, case_rel):
+def _read_case_yaml(
+    yaml_path: Path,
+) -> tuple[Any, tuple[list[Any], str] | None, str]:
+    if not yaml_path.is_file():
+        return None, None, ""
+    try:
+        text = validate_cases.read_text(str(yaml_path))
+        if text.lstrip().startswith("---"):
+            text = text.lstrip()[3:]
+        yaml_data: Any = validate_cases.parse_yaml(text)
+    except (validate_cases.ParseError, OSError):
+        return None, None, ""
+    if not isinstance(yaml_data, dict):
+        return yaml_data, None, ""
+    tags: Any = yaml_data.get("tags")
+    tag_source: tuple[list[Any], str] | None = (
+        (tags, "case.yaml") if isinstance(tags, list) else None
+    )
+    execution: Any = yaml_data.get("execution")
+    prompt = (
+        execution["prompt"].strip()
+        if isinstance(execution, dict) and isinstance(execution.get("prompt"), str)
+        else ""
+    )
+    return yaml_data, tag_source, prompt
+
+
+def _read_prompt_md(
+    prompt_path: Path,
+) -> tuple[str, tuple[list[Any], str] | None]:
+    if not prompt_path.is_file():
+        return "", None
+    try:
+        block, body = validate_cases.split_markdown(
+            validate_cases.read_text(str(prompt_path))
+        )
+        prompt: str = body.strip()
+    except (validate_cases.ParseError, OSError):
+        return "", None
+    if block is None:
+        return prompt, None
+    try:
+        prompt_fm: Any = validate_cases.parse_yaml(block)
+    except validate_cases.ParseError:
+        return prompt, None
+    if isinstance(prompt_fm, dict) and isinstance(prompt_fm.get("tags"), list):
+        return prompt, (prompt_fm["tags"], "prompt.md")
+    return prompt, None
+
+
+def read_case(
+    case_dir: str, case_rel: str
+) -> tuple[str, str, list[tuple[list[Any], str]], Any]:
     """Read a case's prompt, prompt_file, tag_sources, and graders via validate-cases."""
-    yaml_data = None
-    tag_sources = []
-    prompt = ""
     case_path = Path(case_dir)
     yaml_path = case_path / "case.yaml"
     prompt_path = case_path / "prompt.md"
 
-    if yaml_path.is_file():
-        try:
-            text = validate_cases.read_text(str(yaml_path))
-            if text.lstrip().startswith("---"):
-                text = text.lstrip()[3:]
-            yaml_data = validate_cases.parse_yaml(text)
-        except (validate_cases.ParseError, OSError):
-            yaml_data = None
-        if isinstance(yaml_data, dict):
-            tags = yaml_data.get("tags")
-            if isinstance(tags, list):
-                tag_sources.append((tags, "case.yaml"))
-            execution = yaml_data.get("execution")
-            if isinstance(execution, dict) and isinstance(execution.get("prompt"), str):
-                prompt = execution["prompt"].strip()
-
-    if prompt_path.is_file():
-        try:
-            block, body = validate_cases.split_markdown(
-                validate_cases.read_text(str(prompt_path))
-            )
-            prompt = body.strip() or prompt
-        except (validate_cases.ParseError, OSError):
-            block = None
-        if block is not None:
-            try:
-                prompt_fm = validate_cases.parse_yaml(block)
-            except validate_cases.ParseError:
-                prompt_fm = None
-            if isinstance(prompt_fm, dict):
-                prompt_tags = prompt_fm.get("tags")
-                if isinstance(prompt_tags, list):
-                    tag_sources.append((prompt_tags, "prompt.md"))
+    yaml_data, yaml_tags, prompt = _read_case_yaml(yaml_path)
+    md_prompt, md_tags = _read_prompt_md(prompt_path)
+    prompt = md_prompt or prompt
+    tag_sources = [src for src in (yaml_tags, md_tags) if src is not None]
 
     prompt_file = "prompt.md" if prompt_path.is_file() else "case.yaml"
     graders = validate_cases.collect_graders(case_dir, case_rel, yaml_data, [])
@@ -215,10 +234,10 @@ def _grader_targets_skill(grader, plugin, skill, prompt_file, *, negated=False):
 
     try:
         if not negated and (
-            accepts("%s:zz-unrelated-skill" % plugin) or accepts("zz-unrelated-skill")
+            accepts(f"{plugin}:zz-unrelated-skill") or accepts("zz-unrelated-skill")
         ):
             return False
-        return accepts("%s:%s" % (plugin, skill)) or accepts(skill)
+        return accepts(f"{plugin}:{skill}") or accepts(skill)
     except validate_cases.Unmirrored:
         return False
 
@@ -236,7 +255,7 @@ def _skills_grader_accepts(grader, plugin, skills, prompt_file):
         probed = {
             (plugin, skill)
             for skill in skills
-            if accepts("%s:%s" % (plugin, skill)) or accepts(skill)
+            if accepts(f"{plugin}:{skill}") or accepts(skill)
         }
     except validate_cases.Unmirrored:
         probed = set()
@@ -244,23 +263,96 @@ def _skills_grader_accepts(grader, plugin, skills, prompt_file):
 
 
 def _read_sample_counts(case_dir, grader_name):
-    rel = "%s/%s.json" % (validate_cases.SAMPLES_DIR, grader_name)
+    rel = f"{validate_cases.SAMPLES_DIR}/{grader_name}.json"
     path = Path(case_dir) / validate_cases.SAMPLES_DIR / (grader_name + ".json")
     if not path.is_file():
-        return None, "no %s" % rel
+        return None, f"no {rel}"
     try:
         data = json.loads(validate_cases.read_text(str(path)))
     except (OSError, ValueError):
-        return None, "%s not readable" % rel
+        return None, f"{rel} not readable"
     if not isinstance(data, dict):
-        return None, "%s not readable" % rel
+        return None, f"{rel} not readable"
     pass_items = data.get("pass")
     fail_items = data.get("fail")
     pass_count = len(pass_items) if isinstance(pass_items, list) else 0
     fail_count = len(fail_items) if isinstance(fail_items, list) else 0
     if pass_count + fail_count == 0:
-        return None, "%s has no labeled samples" % rel
+        return None, f"{rel} has no labeled samples"
     return (pass_count, fail_count), None
+
+
+def _record_skill_triggers(
+    ref_skill: str,
+    graders: Any,
+    plugin: str,
+    skills: list[str],
+    prompt_file: str,
+) -> tuple[bool, bool, bool]:
+    has_det = False
+    has_multi = False
+    has_snf = False
+    for grader in graders:
+        _, options, _ = grader
+        if _is_positive_skill_grader(options) and _grader_targets_skill(
+            grader, plugin, ref_skill, prompt_file
+        ):
+            accepted = _skills_grader_accepts(grader, plugin, skills, prompt_file)
+            if accepted == {(plugin, ref_skill)}:
+                has_det = True
+            else:
+                has_multi = True
+        if _is_negated_skill_grader(options) and _grader_targets_skill(
+            grader, plugin, ref_skill, prompt_file, negated=True
+        ):
+            has_snf = True
+    return has_det, has_multi, has_snf
+
+
+def _record_judged_graders(
+    case_dir: str,
+    case_rel: str,
+    graders: Any,
+    judged_without_samples: list[dict[str, Any]],
+    judged_with_samples: list[dict[str, Any]],
+) -> None:
+    for grader_name, options, _ in graders:
+        if not isinstance(options, dict):
+            continue
+        kind = options.get("type")
+        if kind not in validate_cases.JUDGE_TYPES:
+            continue
+        counts, reason = _read_sample_counts(case_dir, grader_name)
+        if counts is None:
+            judged_without_samples.append(
+                {
+                    "case": case_rel,
+                    "grader": grader_name,
+                    "type": kind,
+                    "reason": reason,
+                    "route": ROUTE_CALIBRATE,
+                }
+            )
+        else:
+            judged_with_samples.append(
+                {
+                    "case": case_rel,
+                    "grader": grader_name,
+                    "type": kind,
+                    "pass": counts[0],
+                    "fail": counts[1],
+                }
+            )
+
+
+def _discover_legacy_skills(plugin_dir: str | None, skills: list[str]) -> set[str]:
+    if not plugin_dir:
+        return set()
+    return {
+        skill
+        for skill in skills
+        if (Path(plugin_dir) / "skills" / skill / "evals" / "evals.json").is_file()
+    }
 
 
 def audit(target: str) -> dict[str, Any]:
@@ -269,12 +361,12 @@ def audit(target: str) -> dict[str, Any]:
     skills = discover_skills(plugin_dir)
     skill_set = set(skills)
 
-    has_case = set()
-    has_det_trigger = set()
-    has_multi_skill_trigger = set()
-    has_should_not_fire = set()
-    judged_without_samples = []
-    judged_with_samples = []
+    has_case: set[str] = set()
+    has_det_trigger: set[str] = set()
+    has_multi_skill_trigger: set[str] = set()
+    has_should_not_fire: set[str] = set()
+    judged_without_samples: list[dict[str, Any]] = []
+    judged_with_samples: list[dict[str, Any]] = []
     cases_per_skill: dict[str, int] = {}
 
     eval_root, case_dirs = (
@@ -289,95 +381,56 @@ def audit(target: str) -> dict[str, Any]:
             prompt, prompt_file, tag_sources, graders, plugin
         )
 
-        for ref_skill in sorted(
+        matching_skills = sorted(
             {str(s) for p, s in named if p == plugin and s in skill_set}
-        ):
+        )
+        for ref_skill in matching_skills:
             cases_per_skill[ref_skill] = cases_per_skill.get(ref_skill, 0) + 1
-
-        for ref_plugin, ref_skill in named:
-            if ref_plugin != plugin or ref_skill not in skill_set:
-                continue
             has_case.add(ref_skill)
-            for grader in graders:
-                _, options, _ = grader
-                if _is_positive_skill_grader(options) and _grader_targets_skill(
-                    grader, plugin, ref_skill, prompt_file
-                ):
-                    accepted = _skills_grader_accepts(
-                        grader, plugin, skills, prompt_file
-                    )
-                    if accepted == {(plugin, ref_skill)}:
-                        has_det_trigger.add(ref_skill)
-                    else:
-                        has_multi_skill_trigger.add(ref_skill)
-                if _is_negated_skill_grader(options) and _grader_targets_skill(
-                    grader, plugin, ref_skill, prompt_file, negated=True
-                ):
-                    has_should_not_fire.add(ref_skill)
+            has_det, has_multi, has_snf = _record_skill_triggers(
+                ref_skill, graders, plugin, skills, prompt_file
+            )
+            if has_det:
+                has_det_trigger.add(ref_skill)
+            if has_multi:
+                has_multi_skill_trigger.add(ref_skill)
+            if has_snf:
+                has_should_not_fire.add(ref_skill)
 
-        for grader_name, options, _ in graders:
-            if not isinstance(options, dict):
-                continue
-            kind = options.get("type")
-            if kind not in validate_cases.JUDGE_TYPES:
-                continue
-            counts, reason = _read_sample_counts(case_dir, grader_name)
-            if counts is None:
-                judged_without_samples.append(
-                    {
-                        "case": case_rel,
-                        "grader": grader_name,
-                        "type": kind,
-                        "reason": reason,
-                        "route": ROUTE_CALIBRATE,
-                    }
-                )
-            else:
-                judged_with_samples.append(
-                    {
-                        "case": case_rel,
-                        "grader": grader_name,
-                        "type": kind,
-                        "pass": counts[0],
-                        "fail": counts[1],
-                    }
-                )
+        _record_judged_graders(
+            case_dir, case_rel, graders, judged_without_samples, judged_with_samples
+        )
 
-    legacy_skills = set()
-    if plugin_dir:
-        for skill in skills:
-            legacy_path = Path(plugin_dir) / "skills" / skill / "evals" / "evals.json"
-            if legacy_path.is_file():
-                legacy_skills.add(skill)
+    legacy_skills = _discover_legacy_skills(plugin_dir, skills)
 
     no_case = [
-        {"skill": "%s:%s" % (plugin, skill), "route": ROUTE_DESIGN}
+        {"skill": f"{plugin}:{skill}", "route": ROUTE_DESIGN}
         for skill in skills
         if skill not in has_case and skill not in legacy_skills
     ]
     legacy_only = [
         {
-            "skill": "%s:%s" % (plugin, skill),
-            "path": "skills/%s/evals/evals.json" % skill,
+            "skill": f"{plugin}:{skill}",
+            "path": f"skills/{skill}/evals/evals.json",
             "route": ROUTE_DESIGN,
         }
         for skill in skills
         if skill not in has_case and skill in legacy_skills
     ]
     no_deterministic_trigger = [
-        {"skill": "%s:%s" % (plugin, skill), "route": ROUTE_DESIGN}
+        {"skill": f"{plugin}:{skill}", "route": ROUTE_DESIGN}
         for skill in skills
         if skill in has_case
         and skill not in has_det_trigger
         and skill not in has_multi_skill_trigger
     ]
     multi_skill_trigger_only = [
-        {"skill": "%s:%s" % (plugin, skill), "route": ROUTE_DESIGN}
+        {"skill": f"{plugin}:{skill}", "route": ROUTE_DESIGN}
         for skill in skills
         if skill in has_multi_skill_trigger and skill not in has_det_trigger
     ]
     no_should_not_fire = [
-        {"skill": "%s:%s" % (plugin, skill), "advisory": True, "route": ROUTE_DESIGN}
+        {"skill": f"{plugin}:{skill}", "advisory": True, "route": ROUTE_DESIGN}
         for skill in skills
         if skill in has_case and skill not in has_should_not_fire
     ]
@@ -416,36 +469,32 @@ def format_text(report):
     """Format an audit report dict as human-readable lines."""
     lines = []
 
-    lines.append("skills with no case: %d" % report["counts"]["no_case"])
+    lines.append(f"skills with no case: {report['counts']['no_case']}")
     lines.extend(
-        "  %s [%s]" % (item["skill"], item["route"]) for item in report["no_case"]
+        "  {} [{}]".format(item["skill"], item["route"]) for item in report["no_case"]
     )
 
     lines.append(
-        "skills with no deterministic triggering case: %d"
-        % report["counts"]["no_deterministic_trigger"]
+        f"skills with no deterministic triggering case: {report['counts']['no_deterministic_trigger']}"
     )
     lines.extend(
-        "  %s [%s]" % (item["skill"], item["route"])
+        "  {} [{}]".format(item["skill"], item["route"])
         for item in report["no_deterministic_trigger"]
     )
 
     lines.append(
-        "skills covered only by a multi-skill grader: %d"
-        % report["counts"]["multi_skill_trigger_only"]
+        f"skills covered only by a multi-skill grader: {report['counts']['multi_skill_trigger_only']}"
     )
     lines.extend(
-        "  %s [%s]" % (item["skill"], item["route"])
+        "  {} [{}]".format(item["skill"], item["route"])
         for item in report["multi_skill_trigger_only"]
     )
 
     lines.append(
-        "judged graders without samples: %d"
-        % report["counts"]["judged_without_samples"]
+        f"judged graders without samples: {report['counts']['judged_without_samples']}"
     )
     lines.extend(
-        "  %s/%s (%s): %s [%s]"
-        % (
+        "  {}/{} ({}): {} [{}]".format(
             item["case"],
             item["grader"],
             item["type"],
@@ -456,26 +505,24 @@ def format_text(report):
     )
 
     lines.append(
-        "judged graders with samples: %d" % report["counts"]["judged_with_samples"]
+        f"judged graders with samples: {report['counts']['judged_with_samples']}"
     )
     lines.extend(
-        "  %s/%s (%s): %d PASS, %d FAIL"
-        % (item["case"], item["grader"], item["type"], item["pass"], item["fail"])
+        f"  {item['case']}/{item['grader']} ({item['type']}): {item['pass']} PASS, {item['fail']} FAIL"
         for item in report["judged_with_samples"]
     )
 
-    lines.append("legacy-only skills: %d" % report["counts"]["legacy_only"])
+    lines.append(f"legacy-only skills: {report['counts']['legacy_only']}")
     lines.extend(
-        "  %s (%s) [%s]" % (item["skill"], item["path"], item["route"])
+        "  {} ({}) [{}]".format(item["skill"], item["path"], item["route"])
         for item in report["legacy_only"]
     )
 
     lines.append(
-        "skills with no should-not-fire case (advisory): %d"
-        % report["counts"]["no_should_not_fire"]
+        f"skills with no should-not-fire case (advisory): {report['counts']['no_should_not_fire']}"
     )
     lines.extend(
-        "  %s [%s]" % (item["skill"], item["route"])
+        "  {} [{}]".format(item["skill"], item["route"])
         for item in report["no_should_not_fire"]
     )
 
@@ -488,16 +535,15 @@ def format_counter(
     """Format one counter over several audit reports as <field>=<number> lines."""
     if name == "uncalibrated_judged":
         total = sum(r["counts"]["judged_without_samples"] for r in reports)
-        return "uncalibrated_judged=%d" % total
+        return f"uncalibrated_judged={total}"
     if name == "legacy_sets":
-        return "legacy_sets=%d" % sum(r["counts"]["legacy_sets"] for r in reports)
+        return f"legacy_sets={sum(r['counts']['legacy_sets'] for r in reports)}"
     lines: list[str] = []
     for report in reports:
         for skill, count in report["cases_per_skill"].items():
             if count > size_guide:
                 lines.append(
-                    "%s:%s cases_over_guide=%d"
-                    % (report["plugin"], skill, count - size_guide)
+                    f"{report['plugin']}:{skill} cases_over_guide={count - size_guide}"
                 )
     return "\n".join(sorted(lines))
 
@@ -529,7 +575,7 @@ def main(argv=None):
     """CLI entry point for audit-suite."""
     if sys.version_info < MIN_PYTHON:
         sys.stderr.write(
-            "error: audit-suite needs Python %d.%d or newer\n" % MIN_PYTHON
+            f"error: audit-suite needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or newer\n"
         )
         return 2
     parser = argparse.ArgumentParser(
@@ -560,13 +606,13 @@ def main(argv=None):
     for raw in args.target:
         target_path = Path(raw).resolve()
         if not target_path.is_dir():
-            sys.stderr.write("error: not a directory: %s\n" % raw)
+            sys.stderr.write(f"error: not a directory: {raw}\n")
             return 2
         target = str(target_path)
         try:
-            os.listdir(target)
+            next(target_path.iterdir(), None)
         except OSError as error:
-            sys.stderr.write("error: cannot read %s (%s)\n" % (raw, error))
+            sys.stderr.write(f"error: cannot read {raw} ({error})\n")
             return 2
         targets.append(target)
 

@@ -246,7 +246,7 @@ done < <(printf '%s' "$disk_workflows" | LC_ALL=C sort)
 
 for w in $(printf '%s\n' "${!wf_refs[@]}" | LC_ALL=C sort); do
   [[ -n "$w" ]] || continue
-  if [[ -z "${disk_wf_set[$w]:-}" && "$w" != "maintenance-scan-codeql.yml" ]]; then
+  if [[ -z "${disk_wf_set[$w]:-}" ]]; then
     report "STALE WORKFLOW: '$w' is referenced in $MAP (line ${wf_refs[$w]}) but does not exist in $WORKFLOWS_DIR"
   fi
 done

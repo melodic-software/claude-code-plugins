@@ -105,7 +105,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     if not exe:
         print(f"{NAME} not on PATH", file=sys.stderr)
         return 3
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603  # trusted gocyclo executable resolved via shutil.which
         [exe, "-over", "0", *files], capture_output=True, text=True, check=False
     )
     try:

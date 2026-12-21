@@ -226,7 +226,7 @@ class AnnotateTests(unittest.TestCase):
         ]
         before = copy.deepcopy(entries)
         ranking.annotate(entries)
-        for original, annotated in zip(before, entries):
+        for original, annotated in zip(before, entries, strict=True):
             self.assertEqual(
                 original, {k: v for k, v in annotated.items() if k != "review_rank"}
             )

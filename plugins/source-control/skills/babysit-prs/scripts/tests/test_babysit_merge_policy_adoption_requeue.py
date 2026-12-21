@@ -8,7 +8,7 @@ import json
 import pathlib
 import sys
 import unittest
-from typing import Any
+from typing import Any, ClassVar
 from unittest import mock
 
 _TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
@@ -77,7 +77,7 @@ class AdoptRequeuedOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase
             "human_ids": (OWNER_ID,),
             "head_last_seen": lambda: SEEN,
             "queued_at_head": lambda: False,
-            "quiet_since": lambda when: True,
+            "quiet_since": lambda _when: True,
         }
         args.update(kwargs)
         return policy.requeued_by_person(ejected, **args)
@@ -134,7 +134,7 @@ class AdoptRequeuedOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase
         self.assertFalse(self.requeued(self.ejected(), quiet_since=quiet))
         self.assertEqual(seen, [policy._time(FRESH)])
 
-        def unreadable(when: Any) -> bool:
+        def unreadable(_when: Any) -> bool:
             raise policy.PolicyReadError("502")
 
         self.assertFalse(self.requeued(self.ejected(), quiet_since=unreadable))
@@ -267,7 +267,7 @@ class AdoptRequeuedOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase
         self.assertFalse(self.requeued(self.ejected(requeued=None)))
 
     def test_an_unreadable_queue_reads_no_ejected_enqueue(self) -> None:
-        import babysit_merge  # noqa: PLC0415
+        import babysit_merge
 
         for queue, expected in (
             ({"readError": "502", "ejectedEnqueue": self.ejected()}, None),
@@ -825,7 +825,11 @@ class AuthorReviewedPaths(unittest.TestCase):
     GATE = ".github/scripts/pr-merge/rotation.mjs"
     TRUST = ".github/actions/request-lane-token/action.yml"
     CHANGED = frozenset({GATE, TRUST, "docs/x.md"})
-    LANES = {"login": "melodic-automation-lanes[bot]", "id": 337595936, "type": "Bot"}
+    LANES: ClassVar[dict[str, Any]] = {
+        "login": "melodic-automation-lanes[bot]",
+        "id": 337595936,
+        "type": "Bot",
+    }
 
     def reviewed(
         self, user=None, others=frozenset(), humans=(OWNER_ID,), verified=True

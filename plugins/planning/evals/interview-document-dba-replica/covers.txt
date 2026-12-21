@@ -5,3 +5,5 @@ skills/interview/templates/document.md
 skills/interview/context/question-shape.md#Per lane
 skills/interview/SKILL.md#Step 1. Survey before you ask
 skills/interview/SKILL.md#Step 1.5. Auto-detect (default action only)
+skills/interview/context/survey.md
+skills/interview/context/auto-detect.md

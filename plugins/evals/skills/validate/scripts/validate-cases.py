@@ -178,6 +178,8 @@ Python 3.8+, standard library only: these scripts run from a consumer checkout
 where no third-party package is provisioned.
 """
 
+from __future__ import annotations
+
 import argparse
 import importlib.util
 import json
@@ -186,10 +188,9 @@ import re
 import shutil
 import subprocess
 import sys
-from dataclasses import dataclass
 from glob import escape as glob_escape
 from pathlib import Path, PurePath
-from typing import Any, FrozenSet, List, Optional, Set, cast
+from typing import Any, NamedTuple, cast
 
 MIN_PYTHON = (3, 8)
 
@@ -208,7 +209,8 @@ case_skills = _load_case_skills()
 _covers_spec = importlib.util.spec_from_file_location(
     "evals_case_covers", Path(CASE_SKILLS_PY).with_name("case_covers.py")
 )
-assert _covers_spec is not None and _covers_spec.loader is not None
+if _covers_spec is None or _covers_spec.loader is None:
+    raise ImportError("cannot load case_covers.py")
 case_covers: Any = importlib.util.module_from_spec(_covers_spec)
 sys.modules[_covers_spec.name] = case_covers
 _covers_spec.loader.exec_module(case_covers)
@@ -237,8 +239,8 @@ UNDOCUMENTED_PROMPT_KEYS = frozenset(["artifact_publish", "growthbook_overrides"
 EXECUTION_KEYS = ("max_turns", "timeout_seconds", "allowed_tools", "env")
 
 GRADER_TYPES = ("regex", "tool_order", "tool_used", "file_exists", "llm", "baseline")
-TYPE_MESSAGE = 'frontmatter must include "type:" (%s)' % " | ".join(
-    ["regex", "tool_order", "tool_used", "file_exists", "llm", "baseline"]
+TYPE_MESSAGE = 'frontmatter must include "type:" ({})'.format(
+    " | ".join(["regex", "tool_order", "tool_used", "file_exists", "llm", "baseline"])
 )
 
 GRADER_COMMON = frozenset(["type", "weight", "arm", "name"])
@@ -384,8 +386,11 @@ class ParseError(Exception):
         self.construct = construct
 
 
-class Unmirrored(Exception):
+class UnmirroredError(Exception):
     """A grader setting this script cannot reproduce offline."""
+
+
+Unmirrored = UnmirroredError
 
 
 def _prepare(text):
@@ -438,12 +443,9 @@ def _block_header(indent, stripped):
     return head, header, parent
 
 
-def _read_block_scalar(lines, index, parent, header):
-    """The value of the block scalar whose content starts at lines[index], and
-    the index of the first line after it, per YAML 1.2.2 chapter 8.1."""
-    digit = header.group("indent_a") or header.group("indent_b")
-    chomp = header.group("chomp_a") or header.group("chomp_b") or ""
-    content_indent = parent + int(digit) if digit else None
+def _scan_block_scalar(
+    lines: list[str], index: int, parent: int, content_indent: int | None
+) -> tuple[int, int | None]:
     leading_width = 0
     end = index
     while end < len(lines):
@@ -461,29 +463,43 @@ def _read_block_scalar(lines, index, parent, header):
         elif content_indent is None:
             leading_width = max(leading_width, len(line))
         end += 1
-    if content_indent is None:
-        return "", end
-    texts = [
-        None
-        if not line.strip() and len(line) <= content_indent
-        else line[content_indent:]
-        for line in lines[index:end]
-    ]
+    return end, content_indent
+
+
+def _format_block_scalar(texts: list[str | None], style: str, chomp: str) -> str:
     trailing = 0
     while trailing < len(texts) and texts[len(texts) - 1 - trailing] is None:
         trailing += 1
     texts = texts[: len(texts) - trailing]
     if not texts:
-        return ("\n" * trailing if chomp == "+" else ""), end
-    if header.group("style") == "|":
+        return "\n" * trailing if chomp == "+" else ""
+    if style == "|":
         value = "\n".join("" if text is None else text for text in texts)
     else:
         value = _fold(texts)
     if chomp == "-":
-        return value, end
+        return value
     if chomp == "+":
-        return value + "\n" * (1 + trailing), end
-    return value + "\n", end
+        return value + "\n" * (1 + trailing)
+    return value + "\n"
+
+
+def _read_block_scalar(lines, index, parent, header):
+    """The value of the block scalar whose content starts at lines[index], and
+    the index of the first line after it, per YAML 1.2.2 chapter 8.1."""
+    digit = header.group("indent_a") or header.group("indent_b")
+    chomp = header.group("chomp_a") or header.group("chomp_b") or ""
+    initial_indent = parent + int(digit) if digit else None
+    end, content_indent = _scan_block_scalar(lines, index, parent, initial_indent)
+    if content_indent is None:
+        return "", end
+    texts: list[str | None] = [
+        None
+        if not line.strip() and len(line) <= content_indent
+        else line[content_indent:]
+        for line in lines[index:end]
+    ]
+    return _format_block_scalar(texts, header.group("style"), chomp), end
 
 
 def _fold(texts):
@@ -515,7 +531,7 @@ def _double_quoted(value):
         ("\r", "\\r"),
     ):
         value = value.replace(char, escape)
-    return '"%s"' % value
+    return f'"{value}"'
 
 
 def _scalar(text):
@@ -568,27 +584,32 @@ def _is_key_separator(text, index):
     return text[index + 1 : index + 2] in ("", " ", "\t", ",", "]", "}")
 
 
+def _place_flow_value(
+    opener: str, container: Any, pending_key: str | None, value: Any
+) -> None:
+    if opener == "[":
+        container.append(value)
+        return
+    if pending_key is None:
+        raise ParseError("flow mapping entry without a key")
+    container[pending_key] = value
+
+
+def _flush_flow_scalar(
+    buffer: list[str], opener: str, container: Any, pending_key: str | None
+) -> None:
+    raw = "".join(buffer).strip()
+    buffer[:] = []
+    if raw != "":
+        _place_flow_value(opener, container, pending_key, _unmark_scalar(raw))
+
+
 def _read_flow(text, start):
     opener = text[start]
-    closer = "]" if opener == "[" else "}"
-    container = [] if opener == "[" else {}
+    closer, container = ("]", []) if opener == "[" else ("}", {})
     index = start + 1
     pending_key = None
-    buffer = []
-
-    def flush():
-        raw = "".join(buffer).strip()
-        buffer[:] = []
-        return raw
-
-    def place(value, raw_was_quoted):
-        if opener == "[":
-            container.append(value)
-        else:
-            if pending_key is None:
-                raise ParseError("flow mapping entry without a key")
-            container[pending_key] = value
-        return raw_was_quoted
+    buffer: list[str] = []
 
     while index < len(text):
         char = text[index]
@@ -599,27 +620,25 @@ def _read_flow(text, start):
             continue
         if char in "[{":
             value, index = _read_flow(text, index)
-            place(value, True)
+            _place_flow_value(opener, container, pending_key, value)
             pending_key = None
             buffer[:] = []
             continue
         if char == ":" and opener == "{" and _is_key_separator(text, index):
             if pending_key is not None:
                 raise ParseError("flow mapping entry with two key separators")
-            pending_key = _unmark(flush())
+            raw = "".join(buffer).strip()
+            buffer[:] = []
+            pending_key = _unmark(raw)
             index += 1
             continue
         if char == ",":
-            raw = flush()
-            if raw != "":
-                place(_unmark_scalar(raw), True)
+            _flush_flow_scalar(buffer, opener, container, pending_key)
             pending_key = None
             index += 1
             continue
         if char == closer:
-            raw = flush()
-            if raw != "":
-                place(_unmark_scalar(raw), True)
+            _flush_flow_scalar(buffer, opener, container, pending_key)
             return container, index + 1
         if char in "]}":
             raise ParseError("mismatched flow collection")
@@ -736,7 +755,7 @@ def _parse_sequence(lines, index, indent, depth):
             continue
         if KEY_LINE.match(body):
             item_indent = line_indent + offset
-            spliced = [(item_indent, body)] + lines[index:]
+            spliced = [(item_indent, body), *lines[index:]]
             item, consumed = _parse_mapping(spliced, 0, item_indent, depth)
             items.append(item)
             index += consumed - 1
@@ -760,12 +779,15 @@ def parse_yaml(text):
     return value
 
 
-class DelimiterInFrontmatter(ParseError):
+class DelimiterInFrontmatterError(ParseError):
     """A `---` inside a frontmatter line, which the binary cannot load."""
 
     def __init__(self, line_number):
-        ParseError.__init__(self, "`---` inside line %d" % line_number)
+        ParseError.__init__(self, f"`---` inside line {line_number}")
         self.line_number = line_number
+
+
+DelimiterInFrontmatter = DelimiterInFrontmatterError
 
 
 def split_markdown(text):
@@ -787,7 +809,7 @@ def split_frontmatter(text):
     return split_markdown(text)[0]
 
 
-class Finding(object):
+class Finding:
     def __init__(self, level, case, path, message):
         self.level = level
         self.case = case
@@ -800,7 +822,7 @@ class Finding(object):
         return self.case or self.path
 
     def line(self):
-        return "%s %s: %s" % (self.level, self.location(), self.message)
+        return f"{self.level} {self.location()}: {self.message}"
 
     def as_dict(self):
         return {
@@ -820,15 +842,15 @@ def unparsed(case, path, error):
             "FAIL",
             case,
             path,
-            "frontmatter not loadable: line %d holds `---`, which `claude plugin"
+            f"frontmatter not loadable: line {error.line_number} holds `---`, which `claude plugin"
             " eval` rejects (invalid YAML frontmatter); spell it another way,"
-            " such as `-{3}` in a regex" % error.line_number,
+            " such as `-{3}` in a regex",
         )
     return Finding(
         "FAIL",
         case,
         path,
-        "frontmatter not parsed (%s); simplify or run the CLI" % error.construct,
+        f"frontmatter not parsed ({error.construct}); simplify or run the CLI",
     )
 
 
@@ -849,7 +871,7 @@ def discover_cases(eval_dir):
 
 
 def read_text(path):
-    with open(path, "r", encoding="utf-8") as handle:
+    with Path(path).open("r", encoding="utf-8") as handle:
         return handle.read()
 
 
@@ -868,11 +890,11 @@ def check_bounds(fields, case, findings):
             continue
         value, path = fields[key]
         if not isinstance(value, int) or isinstance(value, bool):
-            message = '%s "%s" is not a number' % (key, value)
+            message = f'{key} "{value}" is not a number'
         elif value > high:
-            message = "%s %d over the maximum %d" % (key, value, high)
+            message = f"{key} {value} over the maximum {high}"
         elif value < low:
-            message = "%s %d below the minimum %d" % (key, value, low)
+            message = f"{key} {value} below the minimum {low}"
         else:
             continue
         findings.append(Finding("FAIL", case, path, message))
@@ -890,8 +912,8 @@ def check_bounds(fields, case, findings):
                     "FAIL",
                     case,
                     path,
-                    'env key "%s" must match EVAL_[A-Z0-9_]* or the case\'s '
-                    "runs fail" % key,
+                    f'env key "{key}" must match EVAL_[A-Z0-9_]* or the case\'s '
+                    "runs fail",
                 )
             )
 
@@ -916,7 +938,7 @@ def check_schema_version(value, case, path, findings):
                 "FAIL",
                 case,
                 path,
-                'schema_version "%s" is not a valid version string' % value,
+                f'schema_version "{value}" is not a valid version string',
             )
         )
     elif int(match.group(1)) > SCHEMA_MAJOR:
@@ -925,8 +947,8 @@ def check_schema_version(value, case, path, findings):
                 "FAIL",
                 case,
                 path,
-                'schema_version "%s" is a major newer than %d, which the binary '
-                "refuses" % (value, SCHEMA_MAJOR),
+                f'schema_version "{value}" is a major newer than {SCHEMA_MAJOR}, which the binary '
+                "refuses",
             )
         )
 
@@ -940,8 +962,8 @@ def check_identity(identity, prompt, prompt_file, case, findings):
                     "FAIL",
                     case,
                     "case.yaml",
-                    '"%s" is required; set it in case.yaml or in prompt.md '
-                    "frontmatter" % key,
+                    f'"{key}" is required; set it in case.yaml or in prompt.md '
+                    "frontmatter",
                 )
             )
     if "schema_version" in identity:
@@ -981,8 +1003,8 @@ def check_tools(fields, case, findings):
                     "WARN",
                     case,
                     path,
-                    "allowed_tools lists %s, which Claude Code removed; no grant "
-                    "restores it, so drop it or rewrite the case" % tool,
+                    f"allowed_tools lists {tool}, which Claude Code removed; no grant "
+                    "restores it, so drop it or rewrite the case",
                 )
             )
     for tool in gated:
@@ -991,8 +1013,8 @@ def check_tools(fields, case, findings):
                 "WARN",
                 case,
                 path,
-                "allowed_tools lists %s, which a case cannot grant itself; pass "
-                "--allow-tools or the tool is removed from the session" % tool,
+                f"allowed_tools lists {tool}, which a case cannot grant itself; pass "
+                "--allow-tools or the tool is removed from the session",
             )
         )
     return bool(gated)
@@ -1089,7 +1111,7 @@ def sibling_plugin(root, case_dir, entry):
     return sibling
 
 
-def case_siblings(root: Optional[Path], case_dir: str) -> Set[Path]:
+def case_siblings(root: Path | None, case_dir: str) -> set[Path]:
     """The resolved directories of the sibling plugins one case loads beside
     the plugin at root (sibling_root). A file that does not parse sets no
     `plugins` field."""
@@ -1109,43 +1131,40 @@ def case_siblings(root: Optional[Path], case_dir: str) -> Set[Path]:
         pass
     plugins = case_plugins(yaml_data, prompt_fm)
     value: object = plugins[0] if plugins else None
-    found: Set[Path] = set()
-    for entry in cast(List[object], value) if isinstance(value, list) else ():
+    found: set[Path] = set()
+    for entry in cast("list[object]", value) if isinstance(value, list) else ():
         sibling = isinstance(entry, str) and sibling_plugin(root, case_dir, entry)
         if sibling:
             found.add(sibling)
     return found
 
 
-def sibling_plugins(eval_dir: str) -> List[str]:
+def sibling_plugins(eval_dir: str) -> list[str]:
     """The resolved directories of the sibling plugins the suite's cases load,
     sorted."""
     root = sibling_root(eval_dir)
-    found: Set[str] = set()
-    for case_dir in cast(List[str], discover_cases(eval_dir)):
+    found: set[str] = set()
+    for case_dir in cast("list[str]", discover_cases(eval_dir)):
         found.update(str(sibling) for sibling in case_siblings(root, case_dir))
     return sorted(found)
 
 
-@dataclass(frozen=True)
-class SuiteContext:
+class SuiteContext(NamedTuple):
     eval_dir: str
-    containment: Optional[str]
-    references: Optional[str]
-    findings: List[Any]
-    js_jobs: List[Any]
+    containment: str | None
+    references: str | None
+    findings: list[Any]
+    js_jobs: list[Any]
 
 
-@dataclass(frozen=True)
-class CasePromptData:
+class CasePromptData(NamedTuple):
     prompt: str
     prompt_file: str
     tags: Any
-    tag_sources: List[Any]
+    tag_sources: list[Any]
 
 
-@dataclass(frozen=True)
-class RegexField:
+class RegexField(NamedTuple):
     name: str
     field: str
     pattern: Any
@@ -1190,11 +1209,11 @@ def check_plugins(case_dir, suite: SuiteContext, value, case, path):
                 "only, so it does not resolve in CI's copy of the plugin; name it "
                 "relative to the case's directory"
             )
-        elif target == real_root or (
-            target != real_case and _within(real_case, target)
+        elif (
+            target == real_root
+            or (target != real_case and _within(real_case, target))
+            or (not _within(real_eval, target) and not _within(target, real_case))
         ):
-            continue
-        elif not _within(real_eval, target) and not _within(target, real_case):
             continue
         else:
             message = (
@@ -1206,7 +1225,7 @@ def check_plugins(case_dir, suite: SuiteContext, value, case, path):
                 "FAIL",
                 case,
                 path,
-                'plugins entry "%s" is not loadable: %s' % (entry, message),
+                f'plugins entry "{entry}" is not loadable: {message}',
             )
         )
 
@@ -1242,17 +1261,29 @@ def history_chain_break(records):
         if not isinstance(uuid, str) or not uuid:
             return number, "has no uuid"
         if uuid in seen:
-            return number, 'repeats uuid "%s"' % uuid
+            return number, f'repeats uuid "{uuid}"'
         seen.add(uuid)
         expected = previous
         if "parentUuid" not in record or record["parentUuid"] != expected:
             if expected is None:
                 return number, "is the first record and needs parentUuid null"
-            return number, 'needs parentUuid "%s", the previous record\'s uuid' % (
-                expected
-            )
+            return number, f'needs parentUuid "{expected}", the previous record\'s uuid'
         previous = uuid
     return None
+
+
+def _parse_history_lines(lines: list[str]) -> tuple[list[Any] | None, int | None]:
+    records: list[Any] = []
+    number = 0
+    try:
+        for line in lines:
+            if not line.strip():
+                continue
+            number += 1
+            records.append(json.loads(line))
+    except ValueError:
+        return None, number
+    return records, None
 
 
 def check_history_chain(case_dir, case, history_file, findings):
@@ -1263,35 +1294,33 @@ def check_history_chain(case_dir, case, history_file, findings):
         lines = read_text(str(Path(case_dir) / history_file)).split("\n")
     except (OSError, ValueError):
         return
-    records = []
-    for number, line in enumerate((line for line in lines if line.strip()), start=1):
-        try:
-            records.append(json.loads(line))
-        except ValueError:
-            findings.append(
-                Finding(
-                    "FAIL",
-                    case,
-                    history_file,
-                    "history_file record %d is not JSON, so the transcript "
-                    "cannot resume" % number,
-                )
+    records, bad_number = _parse_history_lines(lines)
+    if records is None:
+        findings.append(
+            Finding(
+                "FAIL",
+                case,
+                history_file,
+                f"history_file record {bad_number} is not JSON, so the transcript "
+                "cannot resume",
             )
-            return
+        )
+        return
     if len(history_chain_records(records)) < 2:
         return
     broken = history_chain_break(records)
     if broken is None:
         return
+    broken_num, broken_msg = broken
     findings.append(
         Finding(
             "FAIL",
             case,
             history_file,
-            "history_file record %d %s; the resume walks parentUuid back from "
+            f"history_file record {broken_num} {broken_msg}; the resume walks parentUuid back from "
             "the last record, so every record before the break is dropped. "
             "Chain them: a uuid on each record, parentUuid null on the first "
-            "and the previous record's uuid on each later one" % broken,
+            "and the previous record's uuid on each later one",
         )
     )
 
@@ -1315,11 +1344,11 @@ def check_skill_bash(plugin_root, fields, prompt_data: CasePromptData, case, fin
                     "WARN",
                     case,
                     path,
-                    "skills/%s/SKILL.md has a pre-computed context line, which "
+                    f"skills/{skill}/SKILL.md has a pre-computed context line, which "
                     "loads only when the run grants Bash (--allow-tools); this "
                     "case does not declare Bash, so a run granting only what its "
                     "selected cases declare fails the skill load unless another "
-                    "case declares Bash" % skill,
+                    "case declares Bash",
                 )
             )
             return
@@ -1349,7 +1378,7 @@ def missing_reference(root, kind, plugin, name, prefix=False):
         if any(root_path.glob("/".join(wanted))):
             return None
         parts = REFERENCE_KINDS[kind](plugin, name + "*")
-    return "/".join(("plugins",) + parts)
+    return "/".join(("plugins", *parts))
 
 
 def check_context_paths(case_dir, context, case, findings):
@@ -1365,14 +1394,14 @@ def check_context_paths(case_dir, context, case, findings):
                     "FAIL",
                     case,
                     "case.yaml",
-                    'context.%s "%s" names no file or directory in the case '
-                    "directory" % (field, entry),
+                    f'context.{field} "{entry}" names no file or directory in the case '
+                    "directory",
                 )
             )
 
 
 def check_covers(
-    case_dir: str, eval_dir: str, root: Optional[str], case: str, findings: List[Any]
+    case_dir: str, eval_dir: str, root: str | None, case: str, findings: list[Any]
 ) -> None:
     """FAIL a covers.txt that does not parse, or whose entry names no file or heading."""
     try:
@@ -1395,8 +1424,7 @@ def check_covers(
                     "FAIL",
                     case,
                     case_covers.COVERS_FILE,
-                    '"%s" names no file: plugins/%s/%s does not exist'
-                    % (path, plugin, path),
+                    f'"{path}" names no file: plugins/{plugin}/{path} does not exist',
                 )
             )
             continue
@@ -1406,15 +1434,14 @@ def check_covers(
             text = target.read_text(encoding="utf-8")
         except OSError:
             text = ""
-        names: FrozenSet[str] = case_covers.headings(text)
+        names: frozenset[str] = case_covers.headings(text)
         if heading not in names:
             findings.append(
                 Finding(
                     "FAIL",
                     case,
                     case_covers.COVERS_FILE,
-                    '"%s#%s" names no heading of plugins/%s/%s'
-                    % (path, heading, plugin, path),
+                    f'"{path}#{heading}" names no heading of plugins/{plugin}/{path}',
                 )
             )
 
@@ -1429,16 +1456,9 @@ def check_references(root, prompt_data: CasePromptData, graders, case, findings)
         if not missing:
             continue
         if ref.source == "prompt":
-            message = (
-                "the prompt's leading /%s:%s names no skill: %s does not exist"
-                % (ref.plugin, ref.name, missing)
-            )
+            message = f"the prompt's leading /{ref.plugin}:{ref.name} names no skill: {missing} does not exist"
         else:
-            message = 'tag "%s:%s" names no skill: %s does not exist' % (
-                ref.plugin,
-                ref.name,
-                missing,
-            )
+            message = f'tag "{ref.plugin}:{ref.name}" names no skill: {missing} does not exist'
         findings.append(Finding("FAIL", case, ref.file, message))
     for grader in graders:
         name = grader[0]
@@ -1454,8 +1474,7 @@ def check_references(root, prompt_data: CasePromptData, graders, case, findings)
                         "FAIL",
                         case,
                         ref.file,
-                        'grader "%s" input_match names %s:%s, but %s does not exist'
-                        % (name, ref.plugin, ref.name, missing),
+                        f'grader "{name}" input_match names {ref.plugin}:{ref.name}, but {missing} does not exist',
                     )
                 )
 
@@ -1477,41 +1496,47 @@ def yaml_text(value):
     return value if isinstance(value, str) else json.dumps(value)
 
 
+def _check_grader_keys(
+    case: str, path: str, kind: str, options: dict[str, Any], findings: list[Any]
+) -> None:
+    allowed = GRADER_COMMON | GRADER_FIELDS[kind]
+    findings.extend(
+        Finding(
+            "FAIL",
+            case,
+            path,
+            f'unknown grader option "{key}" for type {kind}',
+        )
+        for key in sorted(options)
+        if key not in allowed
+    )
+    findings.extend(
+        Finding(
+            "FAIL",
+            case,
+            path,
+            f'grader type {kind} requires "{key}"',
+        )
+        for key in GRADER_REQUIRED[kind]
+        if key not in options
+    )
+
+
 def check_grader(case, path, options, findings):
     kind = options.get("type")
     if kind not in GRADER_TYPES:
         findings.append(Finding("FAIL", case, path, TYPE_MESSAGE))
         return
-    allowed = GRADER_COMMON | GRADER_FIELDS[kind]
-    for key in sorted(options):
-        if key not in allowed:
-            findings.append(
-                Finding(
-                    "FAIL",
-                    case,
-                    path,
-                    'unknown grader option "%s" for type %s' % (key, kind),
-                )
-            )
-    for key in GRADER_REQUIRED[kind]:
-        if key not in options:
-            findings.append(
-                Finding(
-                    "FAIL",
-                    case,
-                    path,
-                    'grader type %s requires "%s"' % (kind, key),
-                )
-            )
+    _check_grader_keys(case, path, kind, options, findings)
     if "weight" in options:
         weight = options["weight"]
         if not isinstance(weight, (int, float)) or isinstance(weight, bool):
             findings.append(
-                Finding("FAIL", case, path, 'weight "%s" is not a number' % weight)
+                Finding("FAIL", case, path, f'weight "{weight}" is not a number')
             )
         elif weight <= 0:
             findings.append(
-                Finding("FAIL", case, path, "weight %s is not positive" % weight)
+                Finding("FAIL", case, path, f"weight {weight} is not positive")
             )
     if "arm" in options and options["arm"] not in ARMS:
         findings.append(
@@ -1519,7 +1544,7 @@ def check_grader(case, path, options, findings):
                 "FAIL",
                 case,
                 path,
-                'arm "%s" must be with-only or both' % options["arm"],
+                'arm "{}" must be with-only or both'.format(options["arm"]),
             )
         )
     field = LOOK_AT_FIELD.get(kind)
@@ -1530,8 +1555,7 @@ def check_grader(case, path, options, findings):
                 "FAIL",
                 case,
                 path,
-                '%s "%s" is not a value `claude plugin eval` accepts (%s)'
-                % (field, looks_at, LOOK_AT_MESSAGE),
+                f'{field} "{looks_at}" is not a value `claude plugin eval` accepts ({LOOK_AT_MESSAGE})',
             )
         )
     if kind == "regex" and "match" in options and not valid_match(options["match"]):
@@ -1540,8 +1564,9 @@ def check_grader(case, path, options, findings):
                 "FAIL",
                 case,
                 path,
-                'match "%s" is not a value `claude plugin eval` accepts (%s)'
-                % (yaml_text(options["match"]), MATCH_MESSAGE),
+                'match "{}" is not a value `claude plugin eval` accepts ({})'.format(
+                    yaml_text(options["match"]), MATCH_MESSAGE
+                ),
             )
         )
     if looks_at == "files":
@@ -1593,74 +1618,112 @@ def check_grader_syntax(case, path, name, options, findings):
                 check_js_syntax(
                     case,
                     path,
-                    RegexField(name, "%s input_match" % side, spec.get("input_match")),
+                    RegexField(name, f"{side} input_match", spec.get("input_match")),
                     findings,
                 )
 
 
-def collect_graders(case_dir, case, yaml_data, findings):
-    graders = []
+def _collect_yaml_graders(case: str, yaml_data: Any, findings: list[Any]) -> list[Any]:
+    graders: list[Any] = []
     listed = (yaml_data or {}).get("graders")
-    if listed is not None:
-        if not isinstance(listed, list):
+    if listed is None:
+        return graders
+    if not isinstance(listed, list):
+        findings.append(Finding("FAIL", case, "case.yaml", "graders must be a list"))
+        return graders
+    for position, entry in enumerate(listed, start=1):
+        if not isinstance(entry, dict):
             findings.append(
-                Finding("FAIL", case, "case.yaml", "graders must be a list")
+                Finding(
+                    "FAIL",
+                    case,
+                    "case.yaml",
+                    f"grader entry {position} is not a mapping",
+                )
             )
-        else:
-            for position, entry in enumerate(listed, start=1):
-                if not isinstance(entry, dict):
-                    findings.append(
-                        Finding(
-                            "FAIL",
-                            case,
-                            "case.yaml",
-                            "grader entry %d is not a mapping" % position,
-                        )
-                    )
-                    continue
-                name = entry.get("name")
-                if not name:
-                    findings.append(
-                        Finding(
-                            "FAIL",
-                            case,
-                            "case.yaml",
-                            "grader entry %d has no name" % position,
-                        )
-                    )
-                    name = "entry-%d" % position
-                graders.append((str(name), entry, "case.yaml"))
+            continue
+        name = entry.get("name")
+        if not name:
+            findings.append(
+                Finding(
+                    "FAIL",
+                    case,
+                    "case.yaml",
+                    f"grader entry {position} has no name",
+                )
+            )
+            name = f"entry-{position}"
+        graders.append((str(name), entry, "case.yaml"))
+    return graders
 
+
+def _read_grader_file(
+    grader_dir: Path, filename: str, case: str, findings: list[Any]
+) -> tuple[str, Any, str] | None:
+    path = "graders/" + filename
+    try:
+        block, body = split_markdown(read_text(str(grader_dir / filename)))
+    except ParseError as error:
+        findings.append(unparsed(case, path, error))
+        return None
+    except OSError as error:
+        findings.append(Finding("FAIL", case, path, f"could not read ({error})"))
+        return None
+    if block is None:
+        findings.append(Finding("FAIL", case, path, TYPE_MESSAGE))
+        return None
+    try:
+        options = parse_yaml(block)
+    except ParseError as error:
+        findings.append(unparsed(case, path, error))
+        return None
+    kind = options.get("type") if isinstance(options, dict) else None
+    field = BODY_FIELD.get(kind) if isinstance(kind, str) else None
+    if field and field not in options and body.strip():
+        options[field] = body.strip()
+    return (filename[:-3], options, path)
+
+
+def collect_graders(case_dir, case, yaml_data, findings):
+    graders = _collect_yaml_graders(case, yaml_data, findings)
     grader_dir = Path(case_dir) / "graders"
     if grader_dir.is_dir():
         for filename in sorted(p.name for p in grader_dir.iterdir()):
             if not filename.endswith(".md"):
                 continue
-            path = "graders/" + filename
-            try:
-                block, body = split_markdown(read_text(str(grader_dir / filename)))
-            except ParseError as error:
-                findings.append(unparsed(case, path, error))
-                continue
-            except OSError as error:
-                findings.append(
-                    Finding("FAIL", case, path, "could not read (%s)" % error)
-                )
-                continue
-            if block is None:
-                findings.append(Finding("FAIL", case, path, TYPE_MESSAGE))
-                continue
-            try:
-                options = parse_yaml(block)
-            except ParseError as error:
-                findings.append(unparsed(case, path, error))
-                continue
-            kind = options.get("type") if isinstance(options, dict) else None
-            field = BODY_FIELD.get(kind) if isinstance(kind, str) else None
-            if field and field not in options and body.strip():
-                options[field] = body.strip()
-            graders.append((filename[:-3], options, path))
+            item = _read_grader_file(grader_dir, filename, case, findings)
+            if item is not None:
+                graders.append(item)
     return graders
+
+
+def _scan_escape(
+    pattern: str, index: int, strict_classes: bool, in_class: bool, add: Any
+) -> int:
+    following = pattern[index + 1 : index + 2]
+    if following in PY_ONLY_ESCAPES and (strict_classes or not in_class):
+        add("\\" + following)
+    index += 2
+    if following in "upP" and pattern[index : index + 1] == "{":
+        close = pattern.find("}", index)
+        index = len(pattern) if close == -1 else close + 1
+    return index
+
+
+def _scan_quantifier(pattern: str, index: int, add: Any) -> int:
+    char = pattern[index]
+    quantifier = None
+    end = index + 1
+    if char in "*+?":
+        quantifier = char
+    elif char == "{":
+        match = BRACE_QUANTIFIER.match(pattern, index)
+        if match:
+            quantifier, end = match.group(0), match.end()
+    if quantifier is not None and pattern[end : end + 1] == "+":
+        add(f'possessive quantifier "{quantifier}+"')
+        end += 1
+    return end
 
 
 def python_only_tokens(pattern, flags=""):
@@ -1670,7 +1733,7 @@ def python_only_tokens(pattern, flags=""):
     a class escape is flagged there; without them it is a literal letter.
     """
     strict_classes = "u" in flags or "v" in flags
-    tokens = []
+    tokens: list[str] = []
 
     def add(token):
         if token not in tokens:
@@ -1680,13 +1743,7 @@ def python_only_tokens(pattern, flags=""):
     while index < len(pattern):
         char = pattern[index]
         if char == "\\":
-            following = pattern[index + 1 : index + 2]
-            if following in PY_ONLY_ESCAPES and (strict_classes or not in_class):
-                add("\\" + following)
-            index += 2
-            if following in "upP" and pattern[index : index + 1] == "{":
-                close = pattern.find("}", index)
-                index = len(pattern) if close == -1 else close + 1
+            index = _scan_escape(pattern, index, strict_classes, in_class, add)
             continue
         if in_class:
             in_class = char != "]"
@@ -1702,18 +1759,7 @@ def python_only_tokens(pattern, flags=""):
                     add(label)
             index += 2 if pattern.startswith("(?", index) else 1
             continue
-        quantifier = None
-        end = index + 1
-        if char in "*+?":
-            quantifier = char
-        elif char == "{":
-            match = BRACE_QUANTIFIER.match(pattern, index)
-            if match:
-                quantifier, end = match.group(0), match.end()
-        if quantifier is not None and pattern[end : end + 1] == "+":
-            add('possessive quantifier "%s+"' % quantifier)
-            end += 1
-        index = end
+        index = _scan_quantifier(pattern, index, add)
     return tokens
 
 
@@ -1728,9 +1774,8 @@ def check_js_syntax(case, path, target: RegexField, findings):
                 "FAIL",
                 case,
                 path,
-                'grader "%s" %s uses Python-only syntax %s; JavaScript, which '
-                "runs it, rejects it or reads it differently"
-                % (target.name, target.field, token),
+                f'grader "{target.name}" {target.field} uses Python-only syntax {token}; JavaScript, which '
+                "runs it, rejects it or reads it differently",
             )
         )
 
@@ -1742,7 +1787,7 @@ def run_node_probe(jobs, engine="node"):
     if executable is None:
         return None, None
     try:
-        done = subprocess.run(
+        done = subprocess.run(  # noqa: S603  # trusted JS engine executable resolved via shutil.which
             [executable, "-e", NODE_PROBE],
             input=json.dumps(jobs),
             capture_output=True,
@@ -1752,7 +1797,7 @@ def run_node_probe(jobs, engine="node"):
         )
         if done.returncode != 0:
             return None, (
-                done.stderr.strip().splitlines() or ["exit %d" % done.returncode]
+                done.stderr.strip().splitlines() or [f"exit {done.returncode}"]
             )[-1]
         results = json.loads(done.stdout)
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
@@ -1760,7 +1805,8 @@ def run_node_probe(jobs, engine="node"):
     if not isinstance(results, list) or len(results) != len(jobs):
         return None, "unexpected output"
     if not all(
-        _probe_result_ok(job, result) for job, result in zip(jobs, results, strict=True)
+        _probe_result_ok(job, result)
+        for job, result in zip(jobs, results)  # noqa: B905  # Python 3.8 minimum (MIN_PYTHON)
     ):
         return None, "unexpected output"
     return results, None
@@ -1788,6 +1834,25 @@ def _whole(value):
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def _js_sample_entries(
+    kind: str, options: dict[str, Any], data: dict[str, Any]
+) -> list[Any]:
+    entries: list[Any] = []
+    for key in SAMPLE_KEYS:
+        for number, item in enumerate(data.get(key) or [], start=1):
+            answer = item["answer"]
+            if answer_error(kind, answer):
+                continue
+            if kind == "tool_used":
+                answer = [
+                    call.get("input", {})
+                    for call in answer
+                    if call["tool"] == options.get("tool")
+                ]
+            entries.append((key, number, item, answer))
+    return entries
+
+
 def js_jobs(case, graders, samples):
     jobs = []
     for name, options, grader_path in graders:
@@ -1812,22 +1877,11 @@ def js_jobs(case, graders, samples):
             continue
         if not isinstance(pattern, str) or not isinstance(flags, str):
             continue
-        entries = []
+        entries: list[Any] = []
         sample_path = None
         if name in samples:
             sample_path, data = samples[name]
-            for key in SAMPLE_KEYS:
-                for number, item in enumerate(data.get(key) or [], start=1):
-                    answer = item["answer"]
-                    if answer_error(kind, answer):
-                        continue
-                    if kind == "tool_used":
-                        answer = [
-                            call.get("input", {})
-                            for call in answer
-                            if call["tool"] == options.get("tool")
-                        ]
-                    entries.append((key, number, item, answer))
+            entries = _js_sample_entries(kind, options, data)
         jobs.append(
             {
                 "case": case,
@@ -1873,7 +1927,7 @@ def js_passed(job, seen):
 
 
 def judge_js_jobs(jobs, results, findings):
-    for job, result in zip(jobs, results, strict=True):
+    for job, result in zip(jobs, results):  # noqa: B905  # Python 3.8 minimum (MIN_PYTHON)
         case, name = job["case"], job["name"]
         if "error" in result:
             findings.append(
@@ -1881,36 +1935,32 @@ def judge_js_jobs(jobs, results, findings):
                     "FAIL",
                     case,
                     job["grader_path"],
-                    'grader "%s" pattern does not compile under JavaScript (%s)'
-                    % (name, result["error"]),
+                    'grader "{}" pattern does not compile under JavaScript ({})'.format(
+                        name, result["error"]
+                    ),
                 )
             )
             continue
-        for (key, number, item, _), seen in zip(
-            job["entries"], result["answers"], strict=True
+        for (key, number, item, _), seen in zip(  # noqa: B905  # Python 3.8 minimum (MIN_PYTHON)
+            job["entries"], result["answers"]
         ):
             if js_passed(job, seen) == (key == "pass"):
                 continue
+            verdict = "fails" if key == "pass" else "passes"
             findings.append(
                 Finding(
                     "FAIL",
                     case,
                     job["sample_path"],
-                    '%s %s grader "%s" under JavaScript (%d matches)'
-                    % (
-                        sample_label(key, number, item),
-                        "fails" if key == "pass" else "passes",
-                        name,
-                        seen["count"],
-                    ),
+                    f'{sample_label(key, number, item)} {verdict} grader "{name}" under JavaScript ({seen["count"]} matches)',
                 )
             )
 
 
 def sample_label(key, number, item):
-    label = "must-%s sample %d" % (key, number)
+    label = f"must-{key} sample {number}"
     if item.get("why"):
-        label += ' ("%s")' % item["why"]
+        label += ' ("{}")'.format(item["why"])
     return label
 
 
@@ -1940,21 +1990,22 @@ def judge_js_engines(jobs, runs, findings):
             seen = {engine: answers[position] for engine, answers in graded.items()}
             verdicts = {engine: js_passed(job, each) for engine, each in seen.items()}
             if len(set(verdicts.values())) > 1:
-                message = '%s: JavaScript engines disagree on grader "%s": %s' % (
+                message = '{}: JavaScript engines disagree on grader "{}": {}'.format(
                     sample_label(key, number, item),
                     name,
                     ", ".join(
-                        "%s %s it (%d matches)"
-                        % (engine, "passes" if verdicts[engine] else "fails", count)
+                        f"{engine} {'passes' if verdicts[engine] else 'fails'} it ({count} matches)"
                         for engine, count in _counts(seen)
                     ),
                 )
             elif seen and set(verdicts.values()) != {key == "pass"}:
-                message = '%s %s grader "%s" under JavaScript (%s)' % (
+                message = '{} {} grader "{}" under JavaScript ({})'.format(
                     sample_label(key, number, item),
                     "fails" if key == "pass" else "passes",
                     name,
-                    ", ".join("%s: %d matches" % pair for pair in _counts(seen)),
+                    ", ".join(
+                        f"{engine}: {count} matches" for engine, count in _counts(seen)
+                    ),
                 )
             else:
                 continue
@@ -1980,8 +2031,7 @@ def check_js_engine(jobs, findings):
                         "WARN",
                         case,
                         "graders/",
-                        "graders not checked under JavaScript: %s failed (%s)"
-                        % (engine, problem),
+                        f"graders not checked under JavaScript: {engine} failed ({problem})",
                     )
                 )
     if list(runs) == ["node"]:
@@ -1998,13 +2048,13 @@ def js_regex(pattern, flags=""):
         if flag in JS_FLAGS:
             compiled_flags |= JS_FLAGS[flag]
         elif flag not in NEUTRAL_FLAGS:
-            raise Unmirrored("flag %s has no offline equivalent" % flag)
+            raise Unmirrored(f"flag {flag} has no offline equivalent")
     source = JS_NAMED_GROUP.sub("(?P<", pattern)
     source = JS_NAMED_BACKREF.sub(r"(?P=\1)", source)
     try:
         return re.compile(source, compiled_flags)
     except re.error as error:
-        raise Unmirrored("pattern does not compile offline (%s)" % error) from error
+        raise Unmirrored(f"pattern does not compile offline ({error})") from error
 
 
 def grade_regex(options, text):
@@ -2017,11 +2067,11 @@ def grade_regex(options, text):
         return not found, "pattern found, expected absent" if found else "absent"
     count = COUNT_MATCH.match(str(mode))
     if not count:
-        raise Unmirrored('match mode "%s"' % mode)
+        raise Unmirrored(f'match mode "{mode}"')
     found = sum(1 for _ in regex.finditer(text))
     return (
         found == int(count.group(1)),
-        "found %d matches, expected %s" % (found, count.group(1)),
+        f"found {found} matches, expected {count.group(1)}",
     )
 
 
@@ -2050,12 +2100,8 @@ def grade_tool_used(options, calls):
         ):
             raise Unmirrored("min and max must be whole numbers")
     passed = count >= low and (high is None or count <= high)
-    return passed, "%s called %dx, expected %s..%s" % (
-        spec["tool"],
-        count,
-        low,
-        "unbounded" if high is None else high,
-    )
+    upper = "unbounded" if high is None else high
+    return passed, f"{spec['tool']} called {count}x, expected {low}..{upper}"
 
 
 def grade_tool_order(options, calls):
@@ -2067,8 +2113,9 @@ def grade_tool_order(options, calls):
 
     before, after = first(options.get("before")), first(options.get("after"))
     if before == -1 or after == -1:
-        return False, '"%s" tool never called' % ("before" if before == -1 else "after")
-    return before < after, "before@%d, after@%d" % (before, after)
+        missing = "before" if before == -1 else "after"
+        return False, f'"{missing}" tool never called'
+    return before < after, f"before@{before}, after@{after}"
 
 
 def glob_regex(glob):
@@ -2100,7 +2147,7 @@ def grade_file_exists(options, paths):
     expected = options.get("exists", True)
     if not isinstance(expected, bool):
         raise Unmirrored("exists must be true or false")
-    return found == expected, "%s %s" % (
+    return found == expected, "{} {}".format(
         options.get("path"),
         "created" if found else "not created",
     )
@@ -2134,16 +2181,16 @@ def sample_shape_error(data):
         return "the file must hold a JSON object"
     for key in sorted(data):
         if key not in SAMPLE_KEYS:
-            return 'unknown key "%s"; use pass and fail' % key
+            return f'unknown key "{key}"; use pass and fail'
         if not isinstance(data[key], list):
-            return "%s must be a list" % key
+            return f"{key} must be a list"
         for number, item in enumerate(data[key], start=1):
             if (
                 not isinstance(item, dict)
                 or "answer" not in item
                 or not set(item) <= {"answer", "why"}
             ):
-                return '%s entry %d must be {"answer": ..., "why": ...}' % (key, number)
+                return f'{key} entry {number} must be {{"answer": ..., "why": ...}}'
     return None
 
 
@@ -2163,7 +2210,7 @@ def load_samples(case_dir, case, findings):
             problem = str(error)
         if problem:
             findings.append(
-                Finding("FAIL", case, path, "samples not parsed (%s)" % problem)
+                Finding("FAIL", case, path, f"samples not parsed ({problem})")
             )
             continue
         loaded[filename[:-5]] = (path, data)
@@ -2179,15 +2226,17 @@ def run_samples(case, path, options, data, findings):
                     "WARN",
                     case,
                     path,
-                    "no must-%s answers, so the check cannot catch a grader that "
-                    "%s everything" % (key, "rejects" if key == "pass" else "accepts"),
+                    "no must-{} answers, so the check cannot catch a grader that "
+                    "{} everything".format(
+                        key, "rejects" if key == "pass" else "accepts"
+                    ),
                 )
             )
     for key in SAMPLE_KEYS:
         for number, item in enumerate(data.get(key) or [], start=1):
-            label = "must-%s sample %d" % (key, number)
+            label = f"must-{key} sample {number}"
             if item.get("why"):
-                label += ' ("%s")' % item["why"]
+                label += ' ("{}")'.format(item["why"])
             problem = answer_error(kind, item["answer"])
             if problem:
                 findings.append(
@@ -2195,8 +2244,7 @@ def run_samples(case, path, options, data, findings):
                         "FAIL",
                         case,
                         path,
-                        "%s: answer must be %s for a %s grader"
-                        % (label, problem, kind),
+                        f"{label}: answer must be {problem} for a {kind} grader",
                     )
                 )
                 continue
@@ -2204,7 +2252,7 @@ def run_samples(case, path, options, data, findings):
                 passed, explanation = GRADE[kind](options, item["answer"])
             except Unmirrored as error:
                 findings.append(
-                    Finding("WARN", case, path, "samples not checked: %s" % error)
+                    Finding("WARN", case, path, f"samples not checked: {error}")
                 )
                 return
             if passed != (key == "pass"):
@@ -2213,8 +2261,9 @@ def run_samples(case, path, options, data, findings):
                         "FAIL",
                         case,
                         path,
-                        "%s %s the grader (%s)"
-                        % (label, "fails" if key == "pass" else "passes", explanation),
+                        "{} {} the grader ({})".format(
+                            label, "fails" if key == "pass" else "passes", explanation
+                        ),
                     )
                 )
 
@@ -2233,8 +2282,8 @@ def check_samples(case, graders, samples, findings):
                         "WARN",
                         case,
                         grader_path,
-                        "no sample answers; add %s/%s.json with answers this "
-                        "grader must pass and must reject" % (SAMPLES_DIR, name),
+                        f"no sample answers; add {SAMPLES_DIR}/{name}.json with answers this "
+                        "grader must pass and must reject",
                     )
                 )
             continue
@@ -2246,8 +2295,8 @@ def check_samples(case, graders, samples, findings):
                     "WARN",
                     case,
                     path,
-                    "%d sample answers need judge calibration; this check never "
-                    "calls a model" % count,
+                    f"{count} sample answers need judge calibration; this check never "
+                    "calls a model",
                 )
             )
             continue
@@ -2258,138 +2307,140 @@ def check_samples(case, graders, samples, findings):
                 "WARN",
                 case,
                 samples[name][0],
-                'no grader named "%s" in this case, so these samples check nothing'
-                % name,
+                f'no grader named "{name}" in this case, so these samples check nothing',
             )
         )
 
 
-def analyze_case(case_dir: str, case: str, suite: SuiteContext) -> None:
-    findings = suite.findings
-    eval_dir = suite.eval_dir
-    containment = suite.containment
-    references = suite.references
-    js_jobs_out = suite.js_jobs
-    plugin_root = str(Path(eval_dir).parent)
-    fields = {}
-    tags = None
-    tag_sources = []
-    yaml_data = prompt_fm = None
+class _CaseState:
+    def __init__(
+        self,
+        fields: dict[str, Any],
+        identity: dict[str, Any],
+        tag_sources: list[Any],
+    ) -> None:
+        self.fields = fields
+        self.identity = identity
+        self.tag_sources = tag_sources
+        self.tags: Any = None
+        self.prompt = ""
+        self.yaml_data: Any = None
+        self.prompt_fm: Any = None
+        self.unread = False
+
+
+def _load_case_yaml(
+    case_dir: str, case: str, state: _CaseState, findings: list[Any]
+) -> None:
     case_path = Path(case_dir)
     yaml_path = case_path / "case.yaml"
-    prompt_path = case_path / "prompt.md"
-    identity = {}
-    prompt = ""
-    unread = False
-
     if yaml_path.is_file():
         try:
-            yaml_data = read_case_yaml(str(yaml_path))
+            state.yaml_data = read_case_yaml(str(yaml_path))
         except ParseError as error:
-            unread = True
+            state.unread = True
             findings.append(unparsed(case, "case.yaml", error))
         except OSError as error:
-            unread = True
+            state.unread = True
             findings.append(
-                Finding("FAIL", case, "case.yaml", "could not read (%s)" % error)
+                Finding("FAIL", case, "case.yaml", f"could not read ({error})")
             )
-        if isinstance(yaml_data, dict):
-            for key in ("schema_version", "name"):
-                if key in yaml_data:
-                    identity[key] = (yaml_data[key], "case.yaml")
-            if "runs" in yaml_data:
-                fields["runs"] = (yaml_data["runs"], "case.yaml")
-            tags = yaml_data.get("tags")
-            if isinstance(tags, list):
-                tag_sources.append((tags, "case.yaml"))
-            context = yaml_data.get("context")
-            if isinstance(context, dict):
-                check_context_paths(case_dir, context, case, findings)
-                check_history_chain(
-                    case_dir, case, context.get("history_file"), findings
-                )
-            execution = yaml_data.get("execution")
-            if isinstance(execution, dict):
-                if isinstance(execution.get("prompt"), str):
-                    prompt = execution["prompt"].strip()
-                for key in EXECUTION_KEYS:
-                    if key in execution:
-                        fields[key] = (execution[key], "case.yaml")
-    if not yaml_data:
-        identity = {
+        if isinstance(state.yaml_data, dict):
+            _apply_case_yaml_fields(case_dir, case, state, findings)
+    if not state.yaml_data:
+        state.identity = {
             "schema_version": ("1.1", "case.yaml"),
             "name": (case_path.name, "case.yaml"),
         }
 
-    if prompt_path.is_file():
-        block = None
-        try:
-            block, body = split_markdown(read_text(str(prompt_path)))
-            prompt = body.strip() or prompt
-        except ParseError as error:
-            unread = True
-            findings.append(unparsed(case, "prompt.md", error))
-        except OSError as error:
-            unread = True
+
+def _apply_case_yaml_fields(
+    case_dir: str, case: str, state: _CaseState, findings: list[Any]
+) -> None:
+    yaml_data = state.yaml_data
+    for key in ("schema_version", "name"):
+        if key in yaml_data:
+            state.identity[key] = (yaml_data[key], "case.yaml")
+    if "runs" in yaml_data:
+        state.fields["runs"] = (yaml_data["runs"], "case.yaml")
+    state.tags = yaml_data.get("tags")
+    if isinstance(state.tags, list):
+        state.tag_sources.append((state.tags, "case.yaml"))
+    context = yaml_data.get("context")
+    if isinstance(context, dict):
+        check_context_paths(case_dir, context, case, findings)
+        check_history_chain(case_dir, case, context.get("history_file"), findings)
+    execution = yaml_data.get("execution")
+    if isinstance(execution, dict):
+        if isinstance(execution.get("prompt"), str):
+            state.prompt = execution["prompt"].strip()
+        for key in EXECUTION_KEYS:
+            if key in execution:
+                state.fields[key] = (execution[key], "case.yaml")
+
+
+def _apply_prompt_frontmatter(
+    case: str, prompt_fm: dict[str, Any], state: _CaseState, findings: list[Any]
+) -> None:
+    for key in sorted(prompt_fm):
+        if key in UNDOCUMENTED_PROMPT_KEYS:
             findings.append(
-                Finding("FAIL", case, "prompt.md", "could not read (%s)" % error)
+                Finding(
+                    "WARN",
+                    case,
+                    "prompt.md",
+                    f'frontmatter key "{key}" loads but is undocumented, so '
+                    "it can change without notice",
+                )
             )
-        if block is not None:
-            try:
-                prompt_fm = parse_yaml(block)
-            except ParseError as error:
-                unread = True
-                findings.append(unparsed(case, "prompt.md", error))
-                prompt_fm = None
-            if prompt_fm is not None:
-                for key in sorted(prompt_fm):
-                    if key in UNDOCUMENTED_PROMPT_KEYS:
-                        findings.append(
-                            Finding(
-                                "WARN",
-                                case,
-                                "prompt.md",
-                                'frontmatter key "%s" loads but is undocumented, so '
-                                "it can change without notice" % key,
-                            )
-                        )
-                    elif key not in PROMPT_KEYS:
-                        findings.append(
-                            Finding(
-                                "FAIL",
-                                case,
-                                "prompt.md",
-                                'unknown frontmatter key "%s"' % key,
-                            )
-                        )
-                for key in ("schema_version", "name"):
-                    if key in prompt_fm:
-                        identity[key] = (prompt_fm[key], "prompt.md")
-                for key in ("runs",) + EXECUTION_KEYS:
-                    if key in prompt_fm:
-                        fields[key] = (prompt_fm[key], "prompt.md")
-                prompt_tags = prompt_fm.get("tags")
-                if isinstance(prompt_tags, list):
-                    tag_sources.append((prompt_tags, "prompt.md"))
-                    tags = prompt_tags + (tags if isinstance(tags, list) else [])
+        elif key not in PROMPT_KEYS:
+            findings.append(
+                Finding("FAIL", case, "prompt.md", f'unknown frontmatter key "{key}"')
+            )
+    for key in ("schema_version", "name"):
+        if key in prompt_fm:
+            state.identity[key] = (prompt_fm[key], "prompt.md")
+    for key in ("runs", *EXECUTION_KEYS):
+        if key in prompt_fm:
+            state.fields[key] = (prompt_fm[key], "prompt.md")
+    prompt_tags = prompt_fm.get("tags")
+    if isinstance(prompt_tags, list):
+        state.tag_sources.append((prompt_tags, "prompt.md"))
+        state.tags = prompt_tags + (state.tags if isinstance(state.tags, list) else [])
 
-    prompt_file = "prompt.md" if prompt_path.is_file() else "case.yaml"
-    prompt_data = CasePromptData(prompt, prompt_file, tags, tag_sources)
-    if not unread:
-        check_identity(identity, prompt, prompt_file, case, findings)
-    check_bounds(fields, case, findings)
-    can_write = check_tools(fields, case, findings)
-    if plugin_root is not None:
-        check_skill_bash(plugin_root, fields, prompt_data, case, findings)
-    plugins = case_plugins(yaml_data, prompt_fm)
-    if containment is not None and plugins is not None:
-        value, path = plugins
-        check_plugins(case_dir, suite, value, case, path)
 
-    graders = collect_graders(case_dir, case, yaml_data, findings)
-    check_covers(case_dir, eval_dir, references, case, findings)
-    if references is not None:
-        check_references(references, prompt_data, graders, case, findings)
+def _load_prompt_md(
+    case_dir: str, case: str, state: _CaseState, findings: list[Any]
+) -> None:
+    prompt_path = Path(case_dir) / "prompt.md"
+    if not prompt_path.is_file():
+        return
+    block = None
+    try:
+        block, body = split_markdown(read_text(str(prompt_path)))
+        state.prompt = body.strip() or state.prompt
+    except ParseError as error:
+        state.unread = True
+        findings.append(unparsed(case, "prompt.md", error))
+    except OSError as error:
+        state.unread = True
+        findings.append(Finding("FAIL", case, "prompt.md", f"could not read ({error})"))
+    if block is None:
+        return
+    try:
+        state.prompt_fm = parse_yaml(block)
+    except ParseError as error:
+        state.unread = True
+        findings.append(unparsed(case, "prompt.md", error))
+        state.prompt_fm = None
+    if state.prompt_fm is not None:
+        _apply_prompt_frontmatter(case, state.prompt_fm, state, findings)
+
+
+def _validate_case_graders(
+    case_dir: str, case: str, graders: list[Any], can_write: bool, suite: SuiteContext
+) -> None:
+    findings = suite.findings
     if not graders:
         findings.append(
             Finding(
@@ -2399,13 +2450,13 @@ def analyze_case(case_dir: str, case: str, suite: SuiteContext) -> None:
                 "no grader defined; a case needs at least one",
             )
         )
-    seen = {}
-    file_exists_sites = []
-    kinds = []
+    seen: dict[str, str] = {}
+    file_exists_sites: list[str] = []
+    kinds: list[Any] = []
     for name, options, path in graders:
         if name in seen:
             findings.append(
-                Finding("FAIL", case, path, 'duplicate grader name "%s"' % name)
+                Finding("FAIL", case, path, f'duplicate grader name "{name}"')
             )
         seen[name] = path
         if not isinstance(options, dict):
@@ -2431,7 +2482,7 @@ def analyze_case(case_dir: str, case: str, suite: SuiteContext) -> None:
 
     samples = load_samples(case_dir, case, findings)
     check_samples(case, graders, samples, findings)
-    js_jobs_out.extend(js_jobs(case, graders, samples))
+    suite.js_jobs.extend(js_jobs(case, graders, samples))
 
     if kinds and all(kind in JUDGE_TYPES for kind in kinds):
         findings.append(
@@ -2444,6 +2495,38 @@ def analyze_case(case_dir: str, case: str, suite: SuiteContext) -> None:
                 "file_exists) with it",
             )
         )
+
+
+def analyze_case(case_dir: str, case: str, suite: SuiteContext) -> None:
+    findings = suite.findings
+    eval_dir = suite.eval_dir
+    plugin_root = str(Path(eval_dir).parent)
+    state = _CaseState(fields={}, identity={}, tag_sources=[])
+    _load_case_yaml(case_dir, case, state, findings)
+    _load_prompt_md(case_dir, case, state, findings)
+
+    prompt_file = (
+        "prompt.md" if (Path(case_dir) / "prompt.md").is_file() else "case.yaml"
+    )
+    prompt_data = CasePromptData(
+        state.prompt, prompt_file, state.tags, state.tag_sources
+    )
+    if not state.unread:
+        check_identity(state.identity, state.prompt, prompt_file, case, findings)
+    check_bounds(state.fields, case, findings)
+    can_write = check_tools(state.fields, case, findings)
+    if plugin_root is not None:
+        check_skill_bash(plugin_root, state.fields, prompt_data, case, findings)
+    plugins = case_plugins(state.yaml_data, state.prompt_fm)
+    if suite.containment is not None and plugins is not None:
+        value, path = plugins
+        check_plugins(case_dir, suite, value, case, path)
+
+    graders = collect_graders(case_dir, case, state.yaml_data, findings)
+    check_covers(case_dir, eval_dir, suite.references, case, findings)
+    if suite.references is not None:
+        check_references(suite.references, prompt_data, graders, case, findings)
+    _validate_case_graders(case_dir, case, graders, can_write, suite)
 
 
 def validate(eval_dir):
@@ -2484,7 +2567,7 @@ def validate(eval_dir):
 def main(argv=None):
     if sys.version_info < MIN_PYTHON:
         sys.stderr.write(
-            "error: validate-cases needs Python %d.%d or newer\n" % MIN_PYTHON
+            f"error: validate-cases needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or newer\n"
         )
         return 2
     parser = argparse.ArgumentParser(
@@ -2502,12 +2585,12 @@ def main(argv=None):
     eval_path = Path(args.eval_dir).resolve()
     eval_dir = str(eval_path)
     if not eval_path.is_dir():
-        sys.stderr.write("error: not a directory: %s\n" % args.eval_dir)
+        sys.stderr.write(f"error: not a directory: {args.eval_dir}\n")
         return 2
     try:
-        os.listdir(eval_dir)
+        list(eval_path.iterdir())
     except OSError as error:
-        sys.stderr.write("error: cannot read %s (%s)\n" % (args.eval_dir, error))
+        sys.stderr.write(f"error: cannot read {args.eval_dir} ({error})\n")
         return 2
 
     findings = validate(eval_dir)

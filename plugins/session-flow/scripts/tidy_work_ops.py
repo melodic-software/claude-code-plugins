@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """Formatting, GitHub link lookup, and filesystem guards for tidy_work.py."""
 
 from __future__ import annotations
@@ -119,9 +118,10 @@ def _load_link_table(path: str | None) -> dict[str, str] | None:
 def _gh_api(path: str, jq: str, cwd: Path | None, *flags: str) -> str | None:
     """Output of `gh api` for a repos/{owner}/{repo}/issues path (`{owner}/{repo}`
     comes from cwd), or None when gh fails."""
+    gh_bin = shutil.which("gh") or "gh"
     try:
-        result = subprocess.run(
-            ["gh", "api", path, *flags, "--jq", jq],
+        result = subprocess.run(  # noqa: S603 -- runs resolved gh CLI with explicit argv
+            [gh_bin, "api", path, *flags, "--jq", jq],
             capture_output=True,
             text=True,
             check=False,
@@ -211,9 +211,10 @@ def _guard(label: str, root: Path) -> Guard:
             "must contain a line '*'"
         )
     elif plugin_paths.git_toplevel(root) is not None:
+        git_bin = shutil.which("git") or "git"
         try:
-            result = subprocess.run(
-                ["git", "-C", str(root), "ls-files", "-z"],
+            result = subprocess.run(  # noqa: S603 -- runs resolved git with fixed ls-files args
+                [git_bin, "-C", str(root), "ls-files", "-z"],
                 capture_output=True,
                 text=True,
                 check=False,
@@ -230,7 +231,7 @@ def _guard(label: str, root: Path) -> Guard:
 def _refusal(dst: Path) -> str | None:
     if dst.parent.is_symlink() or (dst.parent.exists() and not dst.parent.is_dir()):
         return f"{dst.parent.as_posix()} is not a plain directory"
-    if os.path.lexists(dst):
+    if dst.is_symlink() or dst.exists():
         return f"target exists: {dst.as_posix()}"
     return None
 

@@ -1,5 +1,4 @@
 import pytest
-
 from subject import add, cumsum, divide, notify
 
 

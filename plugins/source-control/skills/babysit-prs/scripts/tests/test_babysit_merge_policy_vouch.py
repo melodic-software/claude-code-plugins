@@ -453,7 +453,7 @@ class Eligibility(_VouchIssueMixin, unittest.TestCase):
             " provenance: untrusted ",
             "work-class:untrusted-provenance",
             "work-class: untrusted_provenance",
-            "work-class: untrusted–provenance",
+            "work-class: untrusted\u2013provenance",
             "untrusted-provenance",
         ):
             with self.subTest(label):

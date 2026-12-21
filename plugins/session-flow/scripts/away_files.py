@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 import os
 import time
+from pathlib import Path
 from typing import NamedTuple
 
 
@@ -18,13 +19,13 @@ class FileScan(NamedTuple):
     complete: bool
 
 
+def _lexists(path: Path) -> bool:
+    return path.is_symlink() or path.exists()
+
+
 def _pruned(dirpath: str, name: str, prune: set[str]) -> bool:
-    path = os.path.join(dirpath, name)
-    return (
-        name.startswith(".")
-        or path in prune
-        or os.path.lexists(os.path.join(path, ".git"))
-    )
+    path = Path(dirpath) / name
+    return name.startswith(".") or str(path) in prune or _lexists(path / ".git")
 
 
 def scan_files(
@@ -33,8 +34,8 @@ def scan_files(
     deadline = time.monotonic() + budget
     found = []
     for folder in watched:
-        top = os.path.realpath(folder)
-        if not os.path.isdir(top):
+        top = Path(folder).resolve()
+        if not top.is_dir():
             continue
         for dirpath, dirnames, filenames in os.walk(top):
             if time.monotonic() > deadline:
@@ -43,8 +44,8 @@ def scan_files(
             for name in sorted(filenames):
                 if name.startswith("."):
                     continue
-                path = os.path.join(dirpath, name)
+                path = Path(dirpath) / name
                 with contextlib.suppress(OSError):
-                    if os.lstat(path).st_mtime >= since and os.path.isfile(path):
-                        found.append(path)
+                    if path.lstat().st_mtime >= since and path.is_file():
+                        found.append(str(path))
     return FileScan(found, True)

@@ -105,18 +105,15 @@ def read_text(path: Path) -> str:
 
 
 def containment_refusal(page: dict, slice_arg: str, root_arg: str):
-    work = os.path.join(os.path.realpath(root_arg), ".work")
-    if os.path.islink(slice_arg):
+    work = Path(root_arg).resolve() / ".work"
+    slice_path = Path(slice_arg)
+    if slice_path.is_symlink():
         return "slice-symlink"
-    if os.path.dirname(os.path.realpath(slice_arg)) != work or not SLUG.match(
-        os.path.basename(slice_arg)
-    ):
+    if slice_path.resolve().parent != work or not SLUG.match(slice_path.name):
         return "slice-outside-root"
-    if page.get("slice") != slice_arg or page.get("slug") != os.path.basename(
-        slice_arg
-    ):
+    if page.get("slice") != slice_arg or page.get("slug") != slice_path.name:
         return "slice-mismatch"
-    if not os.path.isdir(slice_arg):
+    if not slice_path.is_dir():
         return "slice-missing"
     return None
 
@@ -124,10 +121,8 @@ def containment_refusal(page: dict, slice_arg: str, root_arg: str):
 def symlink_leaves_root(slice_dir: Path, work: str) -> bool:
     for base, dirs, files in os.walk(slice_dir, followlinks=False):
         for name in [*dirs, *files]:
-            path = os.path.join(base, name)
-            if os.path.islink(path) and not os.path.realpath(path).startswith(
-                work + os.sep
-            ):
+            path = Path(base) / name
+            if path.is_symlink() and not str(path.resolve()).startswith(work + os.sep):
                 return True
     return False
 
@@ -145,7 +140,7 @@ def read_pin(slice_dir: Path, started_at: float):
         return "missing", 0.0, set()
     if pinned_at < started_at:
         return "before-run", pinned_at, hashes
-    check = subprocess.run(
+    check = subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
         [
             sys.executable,
             "-I",
@@ -222,7 +217,7 @@ def failed_gates(slice_dir: Path) -> list:
     for gate, args in gate_commands(slice_dir).items():
         try:
             passed = (
-                subprocess.run(
+                subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
                     [sys.executable, "-I", "-B", str(SCRIPTS / f"{gate}.py"), *args],
                     capture_output=True,
                     check=False,
@@ -292,10 +287,11 @@ def replace_file(path: Path, text: str) -> None:
             handle, "w", encoding="utf-8", errors="surrogateescape", newline=""
         ) as out:
             out.write(text)
-        os.replace(temp, path)
+        Path(temp).replace(path)
     except OSError:
-        if os.path.exists(temp):
-            os.unlink(temp)
+        temp_path = Path(temp)
+        if temp_path.exists():
+            temp_path.unlink()
         raise
 
 
@@ -378,7 +374,7 @@ def main(argv=None) -> int:
         return usage_error(
             f"--started-at is not YYYY-MM-DDTHH:MM:SSZ: {args.started_at}"
         )
-    if not os.path.isdir(args.root):
+    if not Path(args.root).is_dir():
         return usage_error(f"--root is not a directory: {args.root}")
 
     refusal = containment_refusal(page, args.slice, args.root)
@@ -386,7 +382,7 @@ def main(argv=None) -> int:
         print(f"unverified: {refusal}")
         return 1
 
-    work = os.path.join(os.path.realpath(args.root), ".work")
+    work = str(Path(args.root).resolve() / ".work")
     slice_dir = Path(args.slice)
     try:
         status = page_status(page, slice_dir, work, started_at)

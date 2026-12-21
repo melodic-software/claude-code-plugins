@@ -76,7 +76,7 @@ def number_or_text(value):
     return number
 
 
-class Refused(Exception):
+class RefusedError(Exception):
     """A subcommand stops with this exit code and one stderr line."""
 
     def __init__(self, message, code=2):
@@ -86,12 +86,12 @@ class Refused(Exception):
 
 class OneLineParser(argparse.ArgumentParser):
     def error(self, message):
-        raise Refused(f"{self.prog}: {message}")
+        raise RefusedError(f"{self.prog}: {message}")
 
 
 def open_heap(path):
     if not path.is_file():
-        raise Refused(f"database not found: {path}")
+        raise RefusedError(f"database not found: {path}")
     try:
         con = connect_read_only(path)
         try:
@@ -102,10 +102,10 @@ def open_heap(path):
             con.close()
             raise
     except sqlite3.Error as exc:
-        raise Refused(f"{path}: {exc}") from exc
+        raise RefusedError(f"{path}: {exc}") from exc
     if row is None or row[0] != "heapsnapshot":
         con.close()
-        raise Refused(f"{path} is not a heapsnapshot database")
+        raise RefusedError(f"{path} is not a heapsnapshot database")
     return con
 
 
@@ -123,14 +123,14 @@ def compare(argv):
     parser.add_argument("--limit", type=int, default=20)
     args = parser.parse_args(argv)
     if args.limit < 0:
-        raise Refused("--limit must not be negative")
+        raise RefusedError("--limit must not be negative")
     counts = []
     for path in (args.before, args.after):
         con = open_heap(path)
         try:
             counts.append(type_counts(con))
         except sqlite3.Error as exc:
-            raise Refused(f"{path}: {exc}") from exc
+            raise RefusedError(f"{path}: {exc}") from exc
         finally:
             con.close()
     before, after = counts
@@ -155,7 +155,7 @@ def retainers(argv):
     try:
         node = "SELECT idx, node_id, type, name FROM nodes WHERE idx = ?"
         if con.execute(node, (args.idx,)).fetchone() is None:
-            raise Refused(f"no node with idx {args.idx} in {args.db}")
+            raise RefusedError(f"no node with idx {args.idx} in {args.db}")
         holders = (
             "SELECT from_idx, type, name FROM edges "
             "WHERE to_idx = ? AND type != 'weak' ORDER BY seq"
@@ -171,7 +171,7 @@ def retainers(argv):
                     if holder == 0:
                         break
         if 0 not in reached:
-            raise Refused(f"no path from the root reaches idx {args.idx}", 1)
+            raise RefusedError(f"no path from the root reaches idx {args.idx}", 1)
         chain = []
         step = 0
         while step is not None:
@@ -182,7 +182,7 @@ def retainers(argv):
             info = con.execute(node, (idx,)).fetchone()
             lines.append("\t".join(map(str, (depth, *info, reached[idx][1]))))
     except sqlite3.Error as exc:
-        raise Refused(f"{args.db}: {exc}") from exc
+        raise RefusedError(f"{args.db}: {exc}") from exc
     finally:
         con.close()
     return lines, 0
@@ -199,7 +199,7 @@ def main(argv=None):
             print(*lines, sep="\n")
             return code
         return run_sql(argv)
-    except Refused as exc:
+    except RefusedError as exc:
         print(f"query_profile: {exc}", file=sys.stderr)
         return exc.code
 
@@ -211,16 +211,16 @@ def run_sql(argv):
     parser.add_argument("--param", action="append", default=[], metavar="NAME=VALUE")
     args = parser.parse_args(argv)
     if not args.db.is_file():
-        raise Refused(f"database not found: {args.db}")
+        raise RefusedError(f"database not found: {args.db}")
     params = {}
     for item in args.param:
         name, sep, value = item.partition("=")
         if not sep or not name:
-            raise Refused(f"--param needs NAME=VALUE, got {item!r}")
+            raise RefusedError(f"--param needs NAME=VALUE, got {item!r}")
         try:
             params[name] = number_or_text(value)
         except ValueError as exc:
-            raise Refused(f"--param {name}: {exc}") from exc
+            raise RefusedError(f"--param {name}: {exc}") from exc
     try:
         con = connect_read_only(args.db)
         try:
@@ -231,7 +231,7 @@ def run_sql(argv):
         finally:
             con.close()
     except sqlite3.Error as exc:
-        raise Refused(str(exc)) from exc
+        raise RefusedError(str(exc)) from exc
     return 0
 
 

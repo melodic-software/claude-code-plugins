@@ -186,7 +186,7 @@ Rules that bind the report:
 - **Any aggregate over several targets reports the speedup as a geometric mean** of the per-target
   ratios, with each target's row shown beside it. An arithmetic mean of ratios changes with which
   arm is the reference; a geometric mean does not. See
-  [write the result up](../../reference/techniques.md#j-write-the-result-up).
+  [write the result up](../../reference/techniques-optimize-and-ship.md#j-write-the-result-up).
 - **`Not covered:` is never omitted.** Write `none` only when nothing was left unexercised.
 - **`Cost:` sits beside the gain it buys.** Whether a large diff is worth a small win is the
   human's call; the report makes the trade visible.
@@ -212,7 +212,7 @@ subject it is the telemetry the project's own instructions name. Take the read b
 and again after it, and compare the two.
 
 - **Pointer**: when you need the latency read's window, grouping, and cold-tier limits, read
-  [Field read for Claude Code hook behavior](../../reference/techniques.md#h-ship-roll-out-read-the-field)
+  [Field read for Claude Code hook behavior](../../reference/techniques-optimize-and-ship.md#h-ship-roll-out-read-the-field)
   live.
 
 ## Boundary

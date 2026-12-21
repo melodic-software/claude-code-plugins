@@ -25,10 +25,10 @@ def ratio(r):
     return r["src_only"] / max(r["rep_only"], 1)
 
 
-def next_bias(tried, b, R, step):
+def next_bias(tried, b, max_ratio, step):
     """tried {bias: row}; b the bias just measured. Returns the next bias to try, or None when done."""
     r = ratio(tried[b])
-    if 1 / R <= r <= R:
+    if 1 / max_ratio <= r <= max_ratio:
         return None
     thin = [x for x in tried if ratio(tried[x]) > 1]
     fat = [x for x in tried if ratio(tried[x]) < 1]
@@ -36,7 +36,7 @@ def next_bias(tried, b, R, step):
         lo, hi = max(thin), min(fat)
         mid = round((lo + hi) / 2, 2)
         return None if hi - lo <= 0.011 or mid in tried else mid
-    nb = round(b + step if r > R else b - step, 2)
+    nb = round(b + step if r > max_ratio else b - step, 2)
     return None if nb in tried or not -0.2 <= nb <= 0.5 else nb
 
 
@@ -67,13 +67,15 @@ def main(argv=None):
     k0, k1 = map(int, a.only.split("-")) if a.only else (0, 10**9)
     ks = [
         k
-        for k, *_ in json.load(open(workdir.index(work), encoding="utf-8"))["drawings"]
+        for k, *_ in json.loads(Path(workdir.index(work)).read_text(encoding="utf-8"))[
+            "drawings"
+        ]
         if k0 <= k <= k1
     ]
     start = {
         k: a.start
         if a.start is not None
-        else json.load(open(workdir.trace(work, k), encoding="utf-8"))
+        else json.loads(Path(workdir.trace(work, k)).read_text(encoding="utf-8"))
         .get("brush", {})
         .get("bias", BRUSH["bias"])
         for k in ks
@@ -123,12 +125,14 @@ def main(argv=None):
         "\n".join(lines) + "\n", encoding="utf-8"
     )
     print("\n".join(lines))
-    path = a.out or workdir.overrides(work)
+    path = Path(a.out or workdir.overrides(work))
     doc = (
-        json.load(open(path, encoding="utf-8")) if path.exists() else {"overrides": []}
+        json.loads(path.read_text(encoding="utf-8"))
+        if path.exists()
+        else {"overrides": []}
     )
     run = [ks[0]]
-    for k in ks[1:] + [None]:
+    for k in [*ks[1:], None]:
         if k is not None and fit[k] == fit[run[0]] and k == run[-1] + 1:
             run.append(k)
             continue

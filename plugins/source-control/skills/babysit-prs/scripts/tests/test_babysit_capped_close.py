@@ -20,8 +20,8 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-import babysit_verify_evidence as ve  # noqa: E402
-from babysit_postmerge_models import PostMergeReadError  # noqa: E402
+import babysit_verify_evidence as ve
+from babysit_postmerge_models import PostMergeReadError
 
 _hold_states = mock.patch.object(ve.postmerge, "_hold_states", return_value=())
 _hold_labels = mock.patch.object(ve.postmerge, "_hold_labels", return_value=())
@@ -63,13 +63,13 @@ class StubReader:
         self.link = link
         self.issue_labels = issue_labels
 
-    def link_refusal(self, number: int) -> str | None:
+    def link_refusal(self, _number: int) -> str | None:
         return self.link
 
-    def evidence(self, number: int, head: str) -> ve.Evidence:
+    def evidence(self, _number: int, head: str) -> ve.Evidence:
         return ve.Evidence(self.refusal, head, (), 0, "fails at 3 heads, the cap is 3")
 
-    def fail_findings(self, number: int) -> list[dict[str, Any]]:
+    def fail_findings(self, _number: int) -> list[dict[str, Any]]:
         return [
             {
                 "head": FAILED[0],
@@ -80,7 +80,7 @@ class StubReader:
             {"head": FAILED[1], "run": 12, "unreadable": "artifact x of run 12"},
         ]
 
-    def _closing_issues(self, number: int) -> dict[int, Any]:
+    def _closing_issues(self, _number: int) -> dict[int, Any]:
         labels = [{"name": name} for name in self.issue_labels]
         return {
             n: {"number": n, "labels": {"totalCount": len(labels), "nodes": labels}}
@@ -138,13 +138,13 @@ class World:
         self.fail_once: set[str] = set()
         self.field_rows: Any = None
 
-    def paginated(self, endpoint: str, label: str) -> list[dict[str, Any]]:
+    def paginated(self, endpoint: str, _label: str) -> list[dict[str, Any]]:
         number = int(endpoint.split("/issues/")[1].split("/")[0])
         if "/events" in endpoint:
             return self.events[number]
         return self.comments[number]
 
-    def gh(self, args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+    def gh(self, args: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
         self.writes.append(args)
         key = " ".join(args[2:4])
         if key in self.fail_once:
@@ -399,7 +399,7 @@ class ClosesForAFreshAttempt(unittest.TestCase):
     def test_a_re_add_that_fails_twice_leaves_the_pull_request_open(self) -> None:
         world = World()
 
-        def gh(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        def gh(args: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
             world.writes.append(args)
             if " ".join(args[2:4]) == f"POST repos/{REPO}/issues/{ISSUE}/labels":
                 return subprocess.CompletedProcess(args, 1, "", "HTTP 502")
@@ -413,7 +413,7 @@ class ClosesForAFreshAttempt(unittest.TestCase):
     def test_a_label_already_off_is_no_failure(self) -> None:
         world = World()
 
-        def gh(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        def gh(args: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
             world.writes.append(args)
             if args[2] == "DELETE":
                 return subprocess.CompletedProcess(
@@ -449,7 +449,7 @@ class ClosesForAFreshAttempt(unittest.TestCase):
     def test_a_rerun_after_a_failed_re_add_still_restarts(self) -> None:
         world = World()
 
-        def gh(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        def gh(args: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
             world.writes.append(args)
             if " ".join(args[2:4]) == f"POST repos/{REPO}/issues/{ISSUE}/labels":
                 return subprocess.CompletedProcess(args, 1, "", "HTTP 502")
@@ -696,8 +696,8 @@ class ARemappedAdmissionLabel(unittest.TestCase):
 
 
 def role_label(
-    owner: str,
-    name: str,
+    _owner: str,
+    _name: str,
     *,
     strict: bool = False,
     role: str = "human-gated",
@@ -705,6 +705,7 @@ def role_label(
 ) -> str:
     """`postmerge._role_label` for a binding that maps only the human-gated
     role, to needs-human: every other role reads its default."""
+    _ = strict
     return "needs-human" if role == "human-gated" else default
 
 

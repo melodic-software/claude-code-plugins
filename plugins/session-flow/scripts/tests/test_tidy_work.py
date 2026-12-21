@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -45,8 +46,9 @@ def age(path: Path, days: float) -> None:
     stamp = time.time() - days * DAY
     if path.is_dir():
         for base, dirs, files in os.walk(path):
+            base_path = Path(base)
             for name in (*dirs, *files):
-                os.utime(os.path.join(base, name), (stamp, stamp))
+                os.utime(base_path / name, (stamp, stamp))
     os.utime(path, (stamp, stamp))
 
 
@@ -96,8 +98,9 @@ def env(tmp_path: Path):
     repo = tmp_path / "repo"
     home.mkdir()
     repo.mkdir()
-    subprocess.run(
-        ["git", "-c", "init.defaultBranch=main", "init", "-q", str(repo)], check=True
+    git_bin = shutil.which("git") or "git"
+    subprocess.run(  # noqa: S603 -- test initializes temp git repo with resolved git
+        [git_bin, "-c", "init.defaultBranch=main", "init", "-q", str(repo)], check=True
     )
     write(repo / ".work" / ".gitignore", "*\n")
     return tmp_path, home, repo
@@ -166,7 +169,7 @@ def run_tidy(
     extra_env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     _, home, repo = env
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603 -- test invokes local tidy_work.py with sys.executable
         [sys.executable, str(SCRIPT), command, *args],
         cwd=cwd or repo,
         env={**os.environ, "HOME": str(home), **(extra_env or {})},
@@ -621,7 +624,10 @@ def test_memory_root_without_the_self_ignore_guard_is_never_modified(env):
 
 
 def git(repo: Path, *args: str) -> None:
-    subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+    git_bin = shutil.which("git") or "git"
+    subprocess.run(  # noqa: S603 -- test runs resolved git on temp repo
+        [git_bin, "-C", str(repo), *args], check=True, capture_output=True
+    )
 
 
 def test_clean_never_removes_content_git_tracks(env):
@@ -1143,8 +1149,9 @@ def test_a_shape2_hot_file_of_the_chain_counts_by_its_chain_root(env):
 def test_an_archive_stays_when_a_hot_file_of_its_chain_is_refused(env):
     archive = three_chain(env)
     _, _, repo = env
-    subprocess.run(
-        ["git", "-C", str(repo), "add", "-f", f".work/handoffs/{ROOT3}"], check=True
+    git_bin = shutil.which("git") or "git"
+    subprocess.run(  # noqa: S603 -- test stages fixture file in temp repo
+        [git_bin, "-C", str(repo), "add", "-f", f".work/handoffs/{ROOT3}"], check=True
     )
     result = clean(env, "--apply")
     assert result.returncode == 1, result.stdout

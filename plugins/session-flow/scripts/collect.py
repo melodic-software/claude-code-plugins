@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """Ingest Claude Code transcripts into the audit-sessions store.
 
     collect.py collect --data-dir D [--sources-file F] [--config-dir DIR ...] [--source NAME ...] [--since YYYY-MM-DD]
@@ -256,7 +255,8 @@ def retry_command(args: argparse.Namespace) -> list[str]:
         argv += ["--retention-days", str(args.retention_days)]
     if args.lock_name != transcript_run.LOCK_NAME:
         argv += ["--lock-name", args.lock_name]
-    return argv + [
+    return [
+        *argv,
         "--excerpt-chars",
         str(args.excerpt_chars),
         "--excerpt-words",
@@ -399,6 +399,82 @@ class V1SettleRequest(NamedTuple):
     lock_name: str = transcript_run.LOCK_NAME
 
 
+def _v1_migration_reasons(
+    root: Path,
+    writer: StoreWriter,
+    own: SourceEntry | None,
+    done: Iterable[str],
+    tally: dict[str, Any] | None,
+) -> list[str]:
+    if own is None:
+        return ["no source reads this host's configuration directory"]
+    if own.name not in writer.index:
+        return [f"the source {own.name} was not read"]
+    if own.name not in done:
+        return [f"the source {own.name} has a gap this run"]
+    reasons = v1_blockers(root, tally)
+    if tally is not None and tally["carried"] != writer.carried[own.name]:
+        reasons.append(
+            f"{writer.carried[own.name]} of {tally['carried']} carried-over records were stored"
+        )
+    held = writer.held(own.name)
+    missing = [
+        k
+        for k in (tally or {}).get("rebuild_keys", ())
+        if writer.store / own.name / k[0] / f"{k[1]}.json" not in held
+    ]
+    if missing:
+        reasons.append(
+            f"{len(missing)} old records whose transcripts remain were not rebuilt this run"
+        )
+    return reasons
+
+
+def _quarantine_v1_under_locks(
+    root: Path,
+    tally: dict[str, Any] | None,
+    aged: list[Path],
+    target_info: tuple[bool, float],
+    report: dict[str, Any],
+) -> None:
+    migrate, now = target_info
+    if migrate:
+        recheck = (
+            v1_blockers(root, tally) if root.is_dir() else ["the old store is gone"]
+        )
+        if (
+            not recheck
+            and tally is not None
+            and (changes := v1_changes(root / "sessions", tally))
+        ):
+            recheck.append(changes)
+        if recheck:
+            report["reason"] = "; ".join(recheck)
+            migrate = False
+    if migrate:
+        target = root.parent / quarantine_name(now)
+        if target.exists():
+            target = target.with_name(f"{target.name}-{secrets.token_hex(3)}")
+        try:
+            root.rename(target)
+            report.update(state="quarantined", quarantine=str(target))
+        except OSError as exc:
+            report["reason"] = (
+                f"the old store could not be moved ({type(exc).__name__}: {exc})"
+            )
+    report["deleted_quarantines"] = []
+    for path in aged:
+        if not path.is_dir():
+            continue
+        try:
+            shutil.rmtree(path)
+            report["deleted_quarantines"].append(str(path))
+        except OSError as exc:
+            report.setdefault("undeleted_quarantines", []).append(
+                f"{path} ({type(exc).__name__})"
+            )
+
+
 def settle_v1(request: V1SettleRequest) -> dict[str, Any]:
     """Quarantine the old store once the own source's run has no gap, its reader accounted for every old file,
     every record it sent was stored and every one it named for rebuilding is held; delete quarantines past
@@ -422,7 +498,7 @@ def settle_v1(request: V1SettleRequest) -> dict[str, Any]:
     if unparsed:
         report["unparsed_quarantines"] = unparsed
     migrate = root.is_dir()
-    tally: dict | None = None
+    tally: dict[str, Any] | None = None
     if migrate:
         tally = writer.v1_tallies.get(own.name) if own is not None else None
         tally = tally or empty_tally(root)
@@ -433,29 +509,7 @@ def settle_v1(request: V1SettleRequest) -> dict[str, Any]:
             else None,
         )
         report["carried"] = writer.carried[own.name] if own is not None else 0
-        reasons: list[str] = []
-        if own is None:
-            reasons.append("no source reads this host's configuration directory")
-        elif own.name not in writer.index:
-            reasons.append(f"the source {own.name} was not read")
-        elif own.name not in done:
-            reasons.append(f"the source {own.name} has a gap this run")
-        else:
-            reasons += v1_blockers(root, tally)
-            if tally is not None and tally["carried"] != writer.carried[own.name]:
-                reasons.append(
-                    f"{writer.carried[own.name]} of {tally['carried']} carried-over records were stored"
-                )
-            held = writer.held(own.name)
-            missing = [
-                k
-                for k in (tally or {}).get("rebuild_keys", ())
-                if writer.store / own.name / k[0] / f"{k[1]}.json" not in held
-            ]
-            if missing:
-                reasons.append(
-                    f"{len(missing)} old records whose transcripts remain were not rebuilt this run"
-                )
+        reasons = _v1_migration_reasons(root, writer, own, done, tally)
         report["reason"] = "; ".join(reasons) or None
         migrate = not reasons
     if not (migrate or aged):
@@ -465,41 +519,7 @@ def settle_v1(request: V1SettleRequest) -> dict[str, Any]:
         report["reason"] = locks.detail or "another reader holds the host lock"
         return report
     try:
-        if migrate:
-            recheck = (
-                v1_blockers(root, tally) if root.is_dir() else ["the old store is gone"]
-            )
-            if (
-                not recheck
-                and tally is not None
-                and (changes := v1_changes(root / "sessions", tally))
-            ):
-                recheck.append(changes)
-            if recheck:
-                report["reason"] = "; ".join(recheck)
-                migrate = False
-        if migrate:
-            target = root.parent / quarantine_name(now)
-            if target.exists():
-                target = target.with_name(f"{target.name}-{secrets.token_hex(3)}")
-            try:
-                root.rename(target)
-                report.update(state="quarantined", quarantine=str(target))
-            except OSError as exc:
-                report["reason"] = (
-                    f"the old store could not be moved ({type(exc).__name__}: {exc})"
-                )
-        report["deleted_quarantines"] = []
-        for path in aged:
-            if not path.is_dir():
-                continue
-            try:
-                shutil.rmtree(path)
-                report["deleted_quarantines"].append(str(path))
-            except OSError as exc:
-                report.setdefault("undeleted_quarantines", []).append(
-                    f"{path} ({type(exc).__name__})"
-                )
+        _quarantine_v1_under_locks(root, tally, aged, (migrate, now), report)
     finally:
         for lock in locks:
             lock.release()
@@ -526,7 +546,7 @@ def record_migration(
     staging = path.with_suffix(transcript_sources.STAGING_SUFFIX)
     try:
         staging.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
-        os.replace(staging, path)
+        staging.replace(path)
     except OSError as exc:
         return f"the diagnostics record could not take the old store's migration state ({type(exc).__name__}: {exc})"
     return None
@@ -553,6 +573,12 @@ def retention_warnings(
 SUMMED = ("scanned", "skipped_unchanged", "skipped_expired", "skipped_orphaned")
 
 
+def _parse_since_timestamp(raw: str | None) -> float | None:
+    if not raw:
+        return None
+    return datetime.strptime(raw, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp()
+
+
 def collect_into(
     args: argparse.Namespace, sources: Sources
 ) -> tuple[str, str, dict, int]:
@@ -564,16 +590,10 @@ def collect_into(
         store.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         return "error", f"data dir not usable: {exc}", {"data_dir": args.data_dir}, 2
-    since = None
-    if args.since:
-        try:
-            since = (
-                datetime.strptime(args.since, "%Y-%m-%d")
-                .replace(tzinfo=timezone.utc)
-                .timestamp()
-            )
-        except ValueError:
-            return "error", f"--since is not YYYY-MM-DD: {args.since}", {}, 2
+    try:
+        since = _parse_since_timestamp(args.since)
+    except ValueError:
+        return "error", f"--since is not YYYY-MM-DD: {args.since}", {}, 2
     unknown = sorted(set(args.source or ()) - {entry.name for entry in sources.all()})
     if unknown:
         return (

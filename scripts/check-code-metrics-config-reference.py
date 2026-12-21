@@ -86,7 +86,7 @@ class GateError(Exception):
     """The gate cannot run and must fail closed rather than clear the file."""
 
 
-class Unrepresentable(Exception):
+class UnrepresentableError(Exception):
     """A default value that no markdown table cell can carry."""
 
 
@@ -121,7 +121,7 @@ def render_default(value) -> str:
     """
     text = value if isinstance(value, str) else json.dumps(value)
     if "\n" in text or "\r" in text:
-        raise Unrepresentable(text)
+        raise UnrepresentableError(text)
     escaped = text.replace("|", "\\|")
     longest = max((len(run) for run in re.findall(r"`+", escaped)), default=0)
     fence = "`" * (longest + 1)
@@ -192,7 +192,64 @@ def matches(pattern: str, path: str) -> bool:
     have = path.split(".")
     if len(want) != len(have):
         return False
-    return all(WILDCARD.match(w) or w == h for w, h in zip(want, have))
+    return all(WILDCARD.match(w) or w == h for w, h in zip(want, have, strict=True))
+
+
+def _check_row(
+    lineno: int,
+    cells: list[str],
+    expected: dict[str, object],
+    documented: dict[str, list[str]],
+    doc_name: str,
+) -> str | None:
+    if len(cells) < 2:
+        return f"{doc_name}:{lineno}: table row has fewer than two cells"
+    key = read_code_span(cells[0])
+    if key is None:
+        return (
+            f"{doc_name}:{lineno}: the key cell {cells[0]!r} is not a code span; "
+            "every documented key is written as `a.b.c`"
+        )
+    cell = cells[1]
+    hits = [path for path in expected if matches(key, path)]
+    for path in hits:
+        documented[path].append(key)
+
+    if not hits:
+        if cell != NO_DEFAULT:
+            return (
+                f"{doc_name}:{lineno}: `{key}` is documented here but the defaults file "
+                "defines no such key. Remove the row, or write its default cell as the "
+                f"bare word `{NO_DEFAULT}` if the key deliberately has no bundled default."
+            )
+        return None
+    if cell == NO_DEFAULT:
+        return (
+            f"{doc_name}:{lineno}: `{key}` is documented as having no default, but the "
+            f"defaults file now defines it ({', '.join(sorted(hits))}). "
+            "State the default instead."
+        )
+
+    distinct = {json.dumps(expected[path], sort_keys=True) for path in hits}
+    if len(distinct) > 1:
+        return (
+            f"{doc_name}:{lineno}: `{key}` covers {', '.join(sorted(hits))}, which no "
+            "longer share one default, so a single row cannot state it. Split the row."
+        )
+    try:
+        want = render_default(expected[hits[0]])
+    except UnrepresentableError:
+        return (
+            f"{doc_name}:{lineno}: the default for `{key}` contains a line break, which "
+            "no markdown table cell can carry. Give the key a single-line default, or "
+            "move the key out of this table."
+        )
+    if cell != want:
+        return (
+            f"{doc_name}:{lineno}: `{key}` documents its default as {cell} but the "
+            f"defaults file says {want}."
+        )
+    return None
 
 
 def check(defaults: dict, doc_text: str, doc_name: str) -> list[str]:
@@ -202,58 +259,9 @@ def check(defaults: dict, doc_text: str, doc_name: str) -> list[str]:
 
     documented: dict[str, list[str]] = {path: [] for path in expected}
     for lineno, cells in rows:
-        if len(cells) < 2:
-            problems.append(f"{doc_name}:{lineno}: table row has fewer than two cells")
-            continue
-        key = read_code_span(cells[0])
-        if key is None:
-            problems.append(
-                f"{doc_name}:{lineno}: the key cell {cells[0]!r} is not a code span; "
-                "every documented key is written as `a.b.c`"
-            )
-            continue
-        cell = cells[1]
-        hits = [path for path in expected if matches(key, path)]
-        for path in hits:
-            documented[path].append(key)
-
-        if not hits:
-            if cell != NO_DEFAULT:
-                problems.append(
-                    f"{doc_name}:{lineno}: `{key}` is documented here but the defaults file "
-                    "defines no such key. Remove the row, or write its default cell as the "
-                    f"bare word `{NO_DEFAULT}` if the key deliberately has no bundled default."
-                )
-            continue
-        if cell == NO_DEFAULT:
-            problems.append(
-                f"{doc_name}:{lineno}: `{key}` is documented as having no default, but the "
-                f"defaults file now defines it ({', '.join(sorted(hits))}). "
-                "State the default instead."
-            )
-            continue
-
-        distinct = {json.dumps(expected[path], sort_keys=True) for path in hits}
-        if len(distinct) > 1:
-            problems.append(
-                f"{doc_name}:{lineno}: `{key}` covers {', '.join(sorted(hits))}, which no "
-                "longer share one default, so a single row cannot state it. Split the row."
-            )
-            continue
-        try:
-            want = render_default(expected[hits[0]])
-        except Unrepresentable:
-            problems.append(
-                f"{doc_name}:{lineno}: the default for `{key}` contains a line break, which "
-                "no markdown table cell can carry. Give the key a single-line default, or "
-                "move the key out of this table."
-            )
-            continue
-        if cell != want:
-            problems.append(
-                f"{doc_name}:{lineno}: `{key}` documents its default as {cell} but the "
-                f"defaults file says {want}."
-            )
+        problem = _check_row(lineno, cells, expected, documented, doc_name)
+        if problem is not None:
+            problems.append(problem)
 
     for path in sorted(expected):
         rows_for_path = documented[path]

@@ -5,6 +5,7 @@ The test is on time, never on distance: an eased animation moves unevenly by des
 1 / fps apart, with none shown twice while the animation moved on.
 """
 
+import itertools
 from collections.abc import Mapping, Sequence
 
 
@@ -18,7 +19,7 @@ def uneven_frames(
     capture time behind each output frame in order; `progress` maps a capture time to the animations' sampled
     progress there."""
     times = sorted(progress)
-    after = dict(zip(times, times[1:], strict=False))
+    after = dict(itertools.pairwise(times))
     bad: list[tuple[int, str]] = []
     for i in range(1, len(shown)):
         a, b = shown[i - 1], shown[i]

@@ -66,7 +66,7 @@ class RecallScanTest(unittest.TestCase):
     def run_scan(
         self, *args: str, script: Path = SCAN
     ) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
             [sys.executable, str(script), *args, "--lock-name", LOCK_NAME],
             capture_output=True,
             text=True,

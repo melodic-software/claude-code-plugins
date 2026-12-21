@@ -70,14 +70,16 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
-_HERE = os.path.dirname(os.path.abspath(__file__))
+_HERE = str(Path(__file__).resolve().parent)
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
@@ -116,7 +118,7 @@ SHEBANGS = (
 
 
 def kind_by_name(path: str) -> tuple[bool, str | None]:
-    name = os.path.basename(path)
+    name = Path(path).name
     if name in BASENAMES:
         return True, BASENAMES[name]
     if name.startswith("Dockerfile."):
@@ -173,20 +175,18 @@ def _m(
     )
 
 
-SEMGREP_KINDS = tuple(
-    [
-        "clike-js",
-        "python",
-        "shell",
-        "csharp",
-        "go",
-        "java",
-        "ruby",
-        "powershell",
-        "yaml",
-        "hcl",
-        "dockerfile",
-    ]
+SEMGREP_KINDS = (
+    "clike-js",
+    "python",
+    "shell",
+    "csharp",
+    "go",
+    "java",
+    "ruby",
+    "powershell",
+    "yaml",
+    "hcl",
+    "dockerfile",
 )
 ALL_COMMENT_KINDS = (*SEMGREP_KINDS, "markdown")
 IAC_KINDS = ("yaml", "hcl", "dockerfile")
@@ -417,6 +417,19 @@ class Record:
     reason: str | None
 
 
+def _headed_record(
+    lineno: int, marker: CommentMarker, matched: re.Match[str], scrubbed: str
+) -> Record:
+    rest = scrubbed[matched.end() :]
+    rules: list[str] = []
+    if marker.rules:
+        found = marker.rules.match(rest)
+        if found:
+            rules = _split_rules(found.group("r"))
+            rest = rest[found.end() :]
+    return Record(lineno, marker.tool, rules, marker.names_rules, _reason(rest))
+
+
 def _comment_records(lineno: int, kind: str, segments: list[Segment]) -> list[Record]:
     records: list[Record] = []
     trailing: list[str] = []
@@ -438,27 +451,19 @@ def _comment_records(lineno: int, kind: str, segments: list[Segment]) -> list[Re
             continue
         shared = None
         if hit_m is not None:
-            marker, matched = hit_m
-            rest = scrubbed[matched.end() :]
-            rules: list[str] = []
-            if marker.rules:
-                found = marker.rules.match(rest)
-                if found:
-                    rules = _split_rules(found.group("r"))
-                    rest = rest[found.end() :]
-            shared = _reason(rest)
-            records.append(
-                Record(lineno, marker.tool, rules, marker.names_rules, shared)
-            )
+            record = _headed_record(lineno, hit_m[0], hit_m[1], scrubbed)
+            shared = record.reason
+            records.append(record)
         for m, tok in found_anywhere:
             reason = shared
             if hit_m is None and (hit := tok.search(text)):
                 reason = _reason(text[hit.end() :]) or _reason(text[: hit.start()])
             records.append(Record(lineno, m.tool, [], m.names_rules, reason))
     if trailing:
+        joined = "; ".join(trailing)
         for record in records:
             if record.reason is None:
-                record.reason = "; ".join(trailing)
+                record.reason = joined
     return records
 
 
@@ -562,9 +567,14 @@ class UsageError(Exception):
 
 
 def git(args: list[str], cwd: str | None = None) -> bytes:
-    command = ["git", "--literal-pathspecs", "-c", "core.quotePath=false", *args]
+    git_bin = shutil.which("git")
+    if git_bin is None:
+        raise UsageError("cannot run git: git executable not found")
+    command = [git_bin, "--literal-pathspecs", "-c", "core.quotePath=false", *args]
     try:
-        done = subprocess.run(command, cwd=cwd, capture_output=True, check=False)
+        done = subprocess.run(  # noqa: S603  # resolved git binary with literal pathspecs
+            command, cwd=cwd, capture_output=True, check=False
+        )
     except OSError as exc:
         raise UsageError(f"cannot run git: {exc}") from exc
     if done.returncode != 0:
@@ -576,9 +586,12 @@ def git(args: list[str], cwd: str | None = None) -> bytes:
 
 
 def repo_top() -> str | None:
+    git_bin = shutil.which("git")
+    if git_bin is None:
+        return None
     try:
-        done = subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"], capture_output=True, check=False
+        done = subprocess.run(  # noqa: S603  # resolved git binary with fixed rev-parse argv
+            [git_bin, "rev-parse", "--show-toplevel"], capture_output=True, check=False
         )
     except OSError:
         return None
@@ -592,19 +605,51 @@ def decode(data: bytes) -> str | None:
     return data.decode("utf-8", "replace")
 
 
+def _norm_path(raw: str) -> Path:
+    p = Path(raw)
+    parts: list[str] = []
+    anchor = p.anchor
+    for part in p.parts[1:] if anchor else p.parts:
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if parts and parts[-1] != "..":
+                parts.pop()
+            elif not anchor:
+                parts.append("..")
+        else:
+            parts.append(part)
+    if anchor:
+        return Path(anchor).joinpath(*parts)
+    return Path(*parts) if parts else Path()
+
+
 def display(path: str, top: str | None) -> str:
     """Root-relative inside a repository, else the normalized path as given."""
     if top:
-        path = os.path.relpath(os.path.abspath(path), top)
-    return os.path.normpath(path).replace(os.sep, "/")
+        abs_path = _norm_path(str(Path(path).absolute()))
+        abs_top = _norm_path(str(Path(top).absolute()))
+        if abs_path.anchor == abs_top.anchor:
+            common = 0
+            for a, b in zip(abs_path.parts, abs_top.parts, strict=False):
+                if a != b:
+                    break
+                common += 1
+            rel_parts = [".."] * (len(abs_top.parts) - common) + list(
+                abs_path.parts[common:]
+            )
+            return "/".join(rel_parts) if rel_parts else "."
+        return abs_path.as_posix()
+    return _norm_path(path).as_posix()
 
 
 def expand(paths: list[str], top: str | None) -> list[str]:
     files: list[str] = []
     for path in paths:
-        if os.path.isfile(path):
+        p = Path(path)
+        if p.is_file():
             files.append(path)
-        elif os.path.isdir(path):
+        elif p.is_dir():
             if top:
                 listing = git(
                     [
@@ -618,14 +663,15 @@ def expand(paths: list[str], top: str | None) -> list[str]:
                     ]
                 )
                 files.extend(
-                    p
-                    for p in listing.decode("utf-8", "surrogateescape").split("\0")
-                    if p
+                    item
+                    for item in listing.decode("utf-8", "surrogateescape").split("\0")
+                    if item
                 )
             else:
                 for root, dirs, names in os.walk(path):
                     dirs[:] = sorted(d for d in dirs if d != ".git")
-                    files.extend(os.path.join(root, n) for n in sorted(names))
+                    root_path = Path(root)
+                    files.extend(str(root_path / n) for n in sorted(names))
         else:
             raise UsageError(f"path does not exist: {path}")
     return files
@@ -686,7 +732,7 @@ def scan_file(job: tuple[str, str]) -> tuple[bool, list[Record]]:
     path, shown = job
     decided, kind = kind_by_name(shown)
     try:
-        with open(path, "rb") as handle:
+        with Path(path).open("rb") as handle:
             data = handle.read(BINARY_PROBE if decided and kind is None else -1)
     except OSError as exc:
         raise UsageError(f"cannot read {path}: {exc.strerror}") from exc
@@ -714,7 +760,7 @@ def scan_files(jobs: list[tuple[str, str]]) -> list[tuple[bool, list[Record]]]:
 
 
 def inventory(
-    paths: list[str], excluded=lambda shown: False, unread: list[str] | None = None
+    paths: list[str], excluded=lambda _shown: False, unread: list[str] | None = None
 ) -> list[tuple[str, Record]]:
     top = repo_top()
     if not paths:
@@ -722,7 +768,7 @@ def inventory(
     jobs: list[tuple[str, str]] = []
     seen: set[str] = set()
     for path in expand(paths, top):
-        if not os.path.isfile(path):
+        if not Path(path).is_file():
             continue
         shown = display(path, top)
         if shown in seen:
@@ -756,7 +802,7 @@ def added_lines(base: str, paths: tuple[str, ...], top: str) -> set[int]:
 def changed(
     base: str,
     paths: list[str],
-    excluded=lambda shown: False,
+    excluded=lambda _shown: False,
     unread: list[str] | None = None,
 ) -> list[tuple[str, Record]]:
     top = repo_top()
@@ -807,7 +853,7 @@ def changed(
 
 def read_list(path: str, comments: bool) -> list[str]:
     try:
-        with open(path, encoding="utf-8") as handle:
+        with Path(path).open(encoding="utf-8") as handle:
             lines = handle.read().splitlines()
     except (OSError, UnicodeDecodeError) as exc:
         raise UsageError(f"cannot read {path}: {exc}") from exc
@@ -913,8 +959,8 @@ def main(argv: list[str]) -> int:
             found = inventory(paths, excluded, unread)
         if unread is not None:
             try:
-                with open(
-                    options["unread_to"], "w", encoding="utf-8", newline="\n"
+                with Path(options["unread_to"]).open(
+                    "w", encoding="utf-8", newline="\n"
                 ) as handle:
                     handle.write("".join(f"{path}\n" for path in sorted(unread)))
             except OSError as exc:
@@ -931,7 +977,7 @@ def main(argv: list[str]) -> int:
 if __name__ == "__main__":
     if sys.version_info < MIN_PYTHON:
         print(
-            "suppression-scan.py needs Python %d.%d or later" % MIN_PYTHON,
+            f"suppression-scan.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later",
             file=sys.stderr,
         )
         sys.exit(2)

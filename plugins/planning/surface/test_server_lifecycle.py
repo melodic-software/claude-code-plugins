@@ -75,7 +75,7 @@ class TestServerLifecycleIsolation(unittest.TestCase):
     def test_ensure_running_exits_5_when_server_does_not_start(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             data_dir = Path(tmp)
-            dead = subprocess.Popen([sys.executable, "-c", "pass"])  # noqa: S603
+            dead = subprocess.Popen([sys.executable, "-c", "pass"])
             self.addCleanup(dead.wait)
             err = io.StringIO()
             args = argparse.Namespace(

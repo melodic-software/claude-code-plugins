@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/guardrails/hooks/*.sh plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/hooks/hooks.json plugins/guardrails/prerequisites.json
+# test-scope: plugins/guardrails/lib/github-post/github-post-body.sh plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh plugins/guardrails/lib/path-detection/machine-path-patterns.sh
 # shellcheck disable=SC2016
 set -uo pipefail
 
@@ -815,18 +816,21 @@ guard_reads() {
 }
 declared_fields() {
   local -a f=()
-  read -r -a f <<<"${GUARD_FIELDS[$1]-}"
+  local k="${1%.sh}"
+  read -r -a f <<<"${GUARD_FIELDS[$k]-}"
   ((${#f[@]})) && printf '%s\n' "${f[@]}" | sort -u
   return 0
 }
 declared_unprimed() {
-  local d="${GUARD_FIELDS_UNPRIMED[$1]-}"
+  local k="${1%.sh}"
+  local d="${GUARD_FIELDS_UNPRIMED[$k]-}"
   [[ -n "$d" ]] && printf '%s\n' "$d" | sort -u
   return 0
 }
 declared_libs() {
   local -a l=()
-  read -r -a l <<<"${GUARD_LIBS[$1]-}"
+  local k="${1%.sh}"
+  read -r -a l <<<"${GUARD_LIBS[$k]-}"
   ((${#l[@]})) && printf '%s\n' "${l[@]}" | sort -u
   return 0
 }
@@ -947,6 +951,18 @@ while IFS= read -r cmd; do
     bad "hooks.json row starting $row_name preloads [$(tr '\n' ' ' <<<"$row_libs")] against declarations [$(tr '\n' ' ' <<<"$row_declared")]"
   fi
 done <<<"$DISPATCH_CMDS"
+
+sh_keys=$(printf '%s\n' "${!GUARD_FIELDS[@]}" "${!GUARD_FIELDS_UNPRIMED[@]}" "${!GUARD_LIBS[@]}" | grep '\.sh$' || true)
+if [[ -z "$sh_keys" ]]; then
+  ok "guard-requires.sh keys use hook stems without .sh"
+else
+  bad "guard-requires.sh keys carry .sh suffix (causes reverse-BFS fan-out): $(tr '\n' ' ' <<<"$sh_keys")"
+fi
+if bash -c 'source "$1/guard-requires.sh" && guard::require_libs "block-no-verify.sh" && ps_lib="lib/powershell/ps-command.sh" && [[ -n "${_GUARD_LIB_LOADED[$ps_lib]+x}" ]]' _ "$HOOK_DIR"; then
+  ok "guard::require_libs resolves stem keys when passed a .sh basename"
+else
+  bad "guard::require_libs failed to load ps-command.sh for block-no-verify.sh"
+fi
 
 assert_absent "dispatcher reads no primed value by position" "$DISPATCH_SRC" 'RUN_GUARDS_VALUES['
 SHIFT_DIR="$TEST_TMPDIR/prime-shift"

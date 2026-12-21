@@ -10,12 +10,12 @@ Run: python test_check_prose_terms.py
 
 from __future__ import annotations
 
-import os
 import sys
 import unittest
+from pathlib import Path
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gate_harness import GateTestCase, gate_path, write  # noqa: E402
 
 GATE = gate_path("check-prose-terms.py")
@@ -154,7 +154,7 @@ class TestUnusableInput(GateHarness):
         self.assertEqual(self.invoke_argv().returncode, 2)
 
     def test_missing_digest_is_usage_error(self):
-        proc = self.invoke_argv("--digest", os.path.join(self.dir, "absent.md"))
+        proc = self.invoke_argv("--digest", str(Path(self.dir) / "absent.md"))
         self.assertEqual(proc.returncode, 2)
 
     def test_empty_digest_is_usage_error(self):

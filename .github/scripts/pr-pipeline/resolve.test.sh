@@ -837,6 +837,9 @@ delete options["options-json"];
 const lines = Object.entries(options).map(([key, value]) => `option ${key}=${value}`);
 lines.push(`top-level base-ref=${/^ {6}base-ref:/m.test(job) ? "present" : "absent"}`);
 lines.push(`resolve-merge output base-ref=${wf.outputs("resolve-merge")["base-ref"] ?? ""}`);
+const resolveJob = wf.job("resolve-merge");
+lines.push(`resolve-merge cancel-in-progress=${/cancel-in-progress: *(true|false)/.exec(resolveJob)?.[1] ?? ""}`);
+lines.push(`resolve-merge group-workflow-id=${resolveJob.includes("github.event.workflow_run.workflow_id") ? "present" : "absent"}`);
 process.stdout.write(`${lines.join("\n")}\n`);
 EOF
 )"
@@ -848,6 +851,8 @@ assert_has "$merge_job_shape" "option broker-url=\${{ vars.LANES_BROKER_URL }}" 
 assert_has "$merge_job_shape" "option broker-audience=\${{ vars.LANES_BROKER_AUDIENCE }}" "merge job passes the lanes broker audience inside options-json"
 assert_has "$merge_job_shape" "top-level base-ref=absent" "merge job passes no top-level base-ref input outside the reusable workflow's runner contract"
 assert_has "$merge_job_shape" "resolve-merge output base-ref=\${{ steps.resolve.outputs['base-ref'] }}" "resolve-merge job exposes the base branch its resolver step emits"
+assert_has "$merge_job_shape" "resolve-merge cancel-in-progress=false" "resolve-merge does not cancel queued sibling merge reconciliations"
+assert_has "$merge_job_shape" "resolve-merge group-workflow-id=present" "resolve-merge concurrency group separates triggering workflow sources"
 
 MQ_STUB="$TMP_ROOT/stub-classify.mjs"
 cat <<'EOF' >"$MQ_STUB"

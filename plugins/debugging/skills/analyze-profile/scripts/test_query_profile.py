@@ -14,7 +14,7 @@ QUERY = HERE / "query_profile.py"
 
 
 def run(script, *args):
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603  # test invokes local profiler script via sys.executable
         [sys.executable, str(script), *map(str, args)],
         capture_output=True,
         text=True,
@@ -378,8 +378,9 @@ class HeapQueries(unittest.TestCase):
                 with contextlib.closing(sqlite3.connect(db)) as con:
                     counts.append(
                         [
-                            con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
-                            for t in ("nodes", "edges", "meta")
+                            con.execute("SELECT COUNT(*) FROM nodes").fetchone()[0],
+                            con.execute("SELECT COUNT(*) FROM edges").fetchone()[0],
+                            con.execute("SELECT COUNT(*) FROM meta").fetchone()[0],
                         ]
                     )
             return counts, sorted(p.name for p in self.tmp.iterdir())

@@ -43,7 +43,7 @@ from pathlib import Path
 sys.path.insert(
     0, str(Path(__file__).resolve().parents[1] / "plugins" / "code-metrics" / "scripts")
 )
-from pathglob import matches as glob_matches  # noqa: E402
+from pathglob import matches as glob_matches
 
 MIN_PYTHON = (3, 9)
 EXTENSIONS = (".js", ".jsx", ".mjs", ".cjs")
@@ -62,7 +62,7 @@ def fail(message: str) -> int:
 def read_registry(path: str) -> tuple[set[str], list[tuple[str, list[str]]]]:
     plain: set[str] = set()
     clusters: list[tuple[str, list[str]]] = []
-    with open(path, encoding="utf-8") as handle:
+    with Path(path).open(encoding="utf-8") as handle:
         for raw in handle:
             line = raw.strip()
             if not line or line.startswith("#"):
@@ -93,8 +93,9 @@ def is_test(rel: str) -> bool:
 
 
 def production_files(registry: str) -> list[str]:
-    listed = subprocess.run(
-        ["git", "ls-files", "-z"], capture_output=True, check=True
+    git_bin = shutil.which("git") or "git"
+    listed = subprocess.run(  # noqa: S603  # fixed git ls-files invocation
+        [git_bin, "ls-files", "-z"], capture_output=True, check=True
     ).stdout.decode("utf-8")
     candidates = [
         rel
@@ -113,7 +114,7 @@ def production_files(registry: str) -> list[str]:
         head = data[:600].decode("utf-8", "replace")
         if any(marker in head for marker in VENDORED_MARKERS):
             continue
-        digest = hashlib.sha1(data).hexdigest()
+        digest = hashlib.sha1(data, usedforsecurity=False).hexdigest()
         key = registry_key(rel, plain, clusters)
         if digest in seen or (key and key in seen):
             continue
@@ -134,13 +135,13 @@ def main() -> int:
     lizard = shutil.which("lizard")
     if not lizard:
         return fail("lizard is not on PATH (pinned in .github/requirements-ci.txt).")
-    version = subprocess.run(
+    version = subprocess.run(  # noqa: S603  # invokes resolved lizard executable for version
         [lizard, "--version"], capture_output=True, text=True, check=False
     ).stdout.strip()
     files = production_files(args.registry)
     if not files:
         return fail("no production JavaScript file in scope.")
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603  # invokes resolved lizard executable on tracked JS files
         [lizard, "--csv", "-i", "-1", *(f"./{rel}" for rel in files)],
         capture_output=True,
         text=True,

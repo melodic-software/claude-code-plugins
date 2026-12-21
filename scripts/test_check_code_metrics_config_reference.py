@@ -26,7 +26,7 @@ _spec.loader.exec_module(gate)
 
 
 def run(defaults: Path, doc: Path) -> subprocess.CompletedProcess:
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603
         [sys.executable, str(GATE), "--defaults", str(defaults), "--doc", str(doc)],
         capture_output=True,
         text=True,
@@ -186,7 +186,7 @@ class MarkdownSignificantValueTests(GateHarness):
         self.assertEqual(gate.render_default("a`b"), "``a`b``")
         self.assertEqual(gate.render_default("`b`"), "`` `b` ``")
         self.assertEqual(gate.render_default("a``b"), "```a``b```")
-        with self.assertRaises(gate.Unrepresentable):
+        with self.assertRaises(gate.UnrepresentableError):
             gate.render_default("a\nb")
 
 

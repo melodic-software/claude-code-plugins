@@ -179,7 +179,8 @@ def _collect_check_inputs(req: _CheckRequest, now: datetime) -> _CheckInputs:
     pm = _pm()
     policy = pm.policy
     merged_since = req.merged_since
-    assert merged_since is not None
+    if merged_since is None:
+        raise ValueError("merged_since is required to collect check inputs")
     owner, name = _split_repo(req.repo)
     branch = req.branch or pm._default_branch(owner, name)
     merges: list[AutoMerge] = []

@@ -99,6 +99,22 @@ ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
 }
 cd "$ROOT" || exit 2
 
+MAIN_ROOT="$ROOT"
+if _common_dir="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" && [[ "${_common_dir##*/}" == .git ]]; then
+  MAIN_ROOT="${_common_dir%/*}"
+fi
+
+resolve_node_bin() {
+  local name="$1"
+  if [[ -x "$ROOT/node_modules/.bin/$name" ]]; then
+    printf '%s\n' "$ROOT/node_modules/.bin/$name"
+  elif [[ "$MAIN_ROOT" != "$ROOT" && -x "$MAIN_ROOT/node_modules/.bin/$name" ]]; then
+    printf '%s\n' "$MAIN_ROOT/node_modules/.bin/$name"
+  elif command -v "$name" >/dev/null 2>&1; then
+    command -v "$name"
+  fi
+}
+
 now_ms() {
   if [[ -n "${EPOCHREALTIME:-}" ]]; then
     printf '%s' $((${EPOCHREALTIME//[!0-9]/} / 1000))
@@ -192,6 +208,7 @@ need_rules_index=0
 need_docs_naming=0
 need_floor_drift=0
 need_fragments=0
+need_shared_copies_bump=0
 need_parity=0
 need_options_docs=0
 need_contracts=0
@@ -326,6 +343,19 @@ for p in "${all_paths[@]}"; do
   esac
 done
 
+if ((! staged)) && [[ -f "$ROOT/scripts/sync-shared-copies.sh" && -f "$ROOT/scripts/shared-copies.txt" ]]; then
+  if awk '
+    NR == FNR { changed[$0] = 1; next }
+    {
+      sub(/#.*/, "")
+      if (NF >= 2 && (changed[$1] || changed[$2])) { found = 1; exit 0 }
+    }
+    END { exit(found ? 0 : 1) }
+  ' <(printf '%s\n' "${all_paths[@]}") "$ROOT/scripts/shared-copies.txt"; then
+    need_shared_copies_bump=1
+  fi
+fi
+
 std_dir=""
 if [[ -n "${STANDARDS_DIR:-}" && -d "${STANDARDS_DIR}" ]]; then
   std_dir="$STANDARDS_DIR"
@@ -368,6 +398,9 @@ fi
 ((${#py_files[@]})) && register_check "ruff-format" "ruff format ${py_files[*]}"
 ((${#py_files[@]})) && register_check "ruff-lint" "ruff check --fix ${py_files[*]}"
 ((${#js_files[@]})) && register_check "biome" "biome check --write ${js_files[*]}"
+if ((${#js_files[@]})) && [[ -f "$ROOT/plugins/javascript-format/git-hooks/lint.sh" ]]; then
+  register_check "js-lint" "sh plugins/javascript-format/git-hooks/lint.sh --worktree"
+fi
 ((${#md_files[@]})) && register_check "markdownlint" "markdownlint-cli2 --fix ${md_files[*]}"
 ((${#md_files[@]})) && register_check "lychee-offline" "lychee --offline ${md_files[*]}"
 ((${#go_files[@]})) && register_check "goimports" "goimports -w ${go_files[*]}"
@@ -396,6 +429,9 @@ if ((need_floor_drift)) && [[ -f "$ROOT/scripts/check-loop-lane-floor-drift.sh" 
 fi
 if ((need_fragments && ! staged)) && [[ -f "$ROOT/scripts/check-changelog-fragments.sh" ]]; then
   register_check "changelog-fragments" "scripts/new-changelog-fragment.sh"
+fi
+if ((need_shared_copies_bump && ! staged)) && [[ -f "$ROOT/scripts/sync-shared-copies.sh" ]]; then
+  register_check "shared-copies-bump" "scripts/sync-shared-copies.sh --check-bump $mb"
 fi
 if ((need_parity && ! staged)) && [[ -f "$ROOT/scripts/check-changelog-parity.sh" ]]; then
   register_check "changelog-parity" "scripts/check-changelog-parity.sh --check"
@@ -520,6 +556,71 @@ run_cant_fail_scan() {
   return "$worst"
 }
 
+run_js_lint() {
+  local bin="" bin_dir="" run_path="$PATH" rc=0
+  bin="$(resolve_node_bin biome)"
+  if [[ -z "$bin" ]]; then
+    printf 'SKIP tool missing: biome\n'
+    return 3
+  fi
+  bin_dir="${bin%/*}"
+  [[ -n "$bin_dir" && "$bin_dir" != "$bin" ]] && run_path="$bin_dir:$PATH"
+  if ((staged)); then
+    PATH="$run_path" sh "$ROOT/plugins/javascript-format/git-hooks/lint.sh" || rc=$?
+    return "$rc"
+  fi
+  if [[ -z "$mb" || "$(git rev-parse HEAD 2>/dev/null || true)" == "$mb" ]]; then
+    PATH="$run_path" sh "$ROOT/plugins/javascript-format/git-hooks/lint.sh" --worktree || rc=$?
+    return "$rc"
+  fi
+  (
+    scratch="$(mktemp -d "${TMPDIR:-/tmp}/pre-pr-js-lint.XXXXXX")" || exit 2
+    tree="$scratch/head"
+    # shellcheck disable=SC2329 # invoked via trap on EXIT
+    cleanup_js_lint() {
+      git -C "$ROOT" worktree remove --force "$tree" 2>/dev/null || true
+      git -C "$ROOT" worktree prune 2>/dev/null || true
+      rm -rf "${scratch:?}"
+    }
+    trap cleanup_js_lint EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+
+    git -C "$ROOT" worktree add --quiet --no-checkout --detach "$tree" "$mb" 2>/dev/null || exit 2
+    git -C "$tree" read-tree "$mb" || exit 2
+
+    while IFS= read -r -d '' cfg_path; do
+      if [[ -f "$ROOT/$cfg_path" && ! -L "$ROOT/$cfg_path" ]]; then
+        [[ "$cfg_path" != */* ]] || mkdir -p "$tree/${cfg_path%/*}"
+        cp -- "$ROOT/$cfg_path" "$tree/$cfg_path"
+        git -C "$tree" add -f -- "$cfg_path"
+      else
+        rm -f "$tree/$cfg_path"
+        git -C "$tree" rm -q --cached --ignore-unmatch -- "$cfg_path"
+      fi
+    done < <(git -C "$tree" ls-files -z -- ':(glob)**/biome.json' ':(glob)**/biome.jsonc' 2>/dev/null)
+
+    for p in "${all_paths[@]}"; do
+      case "$p" in
+        *.ts | *.tsx | *.js | *.jsx | *.mjs | *.cjs | *.mts | *.cts | *.json | *.jsonc)
+          if [[ -f "$ROOT/$p" && ! -L "$ROOT/$p" ]]; then
+            [[ "$p" != */* ]] || mkdir -p "$tree/${p%/*}"
+            cp -- "$ROOT/$p" "$tree/$p"
+            git -C "$tree" add -f -- "$p"
+          else
+            rm -f "$tree/$p"
+            git -C "$tree" rm -q --cached --ignore-unmatch -- "$p"
+          fi
+          ;;
+        *) ;;
+      esac
+    done
+
+    cd "$tree" && PATH="$run_path" sh "$ROOT/plugins/javascript-format/git-hooks/lint.sh"
+  ) || rc=$?
+  return "$rc"
+}
+
 run_one() {
   local name="$1" out="$2" rc=0 cfg="" bin="" msg=""
   case "$name" in
@@ -584,22 +685,19 @@ run_one() {
       run_ruff check --no-cache "${py_files[@]}" >"$out" 2>&1 || rc=$?
       ;;
     biome)
-      if [[ -x "$ROOT/node_modules/.bin/biome" ]]; then
-        bin="$ROOT/node_modules/.bin/biome"
-      elif command -v biome >/dev/null 2>&1; then
-        bin="$(command -v biome)"
-      else
+      bin="$(resolve_node_bin biome)"
+      if [[ -z "$bin" ]]; then
         printf 'SKIP tool missing: biome\n' >"$out"
         return 3
       fi
       "$bin" check --no-errors-on-unmatched "${js_files[@]}" >"$out" 2>&1 || rc=$?
       ;;
+    js-lint)
+      run_js_lint >"$out" 2>&1 || rc=$?
+      ;;
     markdownlint)
-      if [[ -x "$ROOT/node_modules/.bin/markdownlint-cli2" ]]; then
-        bin="$ROOT/node_modules/.bin/markdownlint-cli2"
-      elif command -v markdownlint-cli2 >/dev/null 2>&1; then
-        bin="$(command -v markdownlint-cli2)"
-      else
+      bin="$(resolve_node_bin markdownlint-cli2)"
+      if [[ -z "$bin" ]]; then
         printf 'SKIP tool missing: markdownlint-cli2\n' >"$out"
         return 3
       fi
@@ -633,7 +731,7 @@ run_one() {
         printf 'SKIP tool missing: typos\n' >"$out"
         return 3
       fi
-      cfg="$(resolve_cfg _typos.toml)"
+      cfg="$(resolve_org_cfg _typos.toml)"
       if [[ -n "$cfg" ]]; then
         typos --config "$cfg" "${existing_files[@]}" >"$out" 2>&1 || rc=$?
       else
@@ -674,6 +772,9 @@ run_one() {
             bash "$ROOT/scripts/check-changelog-fragments.sh" --check-required "$mb"
         } >"$out" 2>&1 || rc=$?
       fi
+      ;;
+    shared-copies-bump)
+      bash "$ROOT/scripts/sync-shared-copies.sh" --check-bump "$mb" >"$out" 2>&1 || rc=$?
       ;;
     changelog-parity)
       {

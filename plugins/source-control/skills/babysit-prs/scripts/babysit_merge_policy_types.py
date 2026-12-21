@@ -70,12 +70,19 @@ def merge_hold_labels(extra: Iterable[object] = ()) -> tuple[str, ...]:
     )
 
 
-HOLD_SWITCHES = {
+# region hold-switches HOLD_SWITCHES
+HOLD_SWITCHES: dict[str, bool] = {
     "merge.diff-check.high-path-floor": False,
     "merge.diff-check.path-holds": False,
+    "merge.escalation-freeze-on-comment": False,
+    "merge.escalation-trusted-push": False,
+    "merge.lane-source-hold": True,
     "merge.pin-hold": False,
+    "merge.untrusted-removal-bot-hold": True,
+    "merge.verify-approval-lift": False,
     "merge.vouch-provenance-hold": False,
 }
+# endregion hold-switches HOLD_SWITCHES
 
 
 _YAML_BOOLEANS = {
@@ -90,8 +97,8 @@ _YAML_BOOLEANS = {
 
 def hold_switch(key: str, value: str | None) -> bool:
     """merge-holds.mjs `switchOn` over its `HOLD_SWITCHES` row: on only when
-    `value` reads true, off only when it reads false, else
-    `HOLD_SWITCHES[key]`. hold-switches.test.mjs holds both tables equal."""
+    `value` reads true, off only when it reads false, else `HOLD_SWITCHES[key]`.
+    sync-hold-floor.py generates both tables from pr-pipeline.schema.json."""
     return _YAML_BOOLEANS.get(value or "", HOLD_SWITCHES[key])
 
 
@@ -278,53 +285,53 @@ def resolve(repo: str, number: int | None = None) -> UnattendedPolicy:
 
 __all__ = (
     "AUTHORITY_UNCONFIGURED",
-    "DEFAULT_BRANCH_UNREADABLE",
-    "NOT_ASSESSED",
-    "CONFIG_PATH",
-    "FLOOR_PATHS_KEY",
-    "LOOP_MERGE_KEY",
-    "MAX_IN_FLIGHT_CEILING",
-    "PARSER",
-    "RUNG_RANK",
-    "RUNG_NAMES",
-    "LOOP_MERGE_RUNG",
-    "UNTRUSTED_PROVENANCE_LABEL",
-    "OPT_IN_LABEL",
-    "merge_hold_labels",
-    "HOLD_SWITCHES",
-    "_YAML_BOOLEANS",
-    "hold_switch",
-    "MAX_ADOPTION_IDLE_HOURS",
-    "TRUSTED_ACTORS_PATH",
-    "STANDARDS_REPO_KEY",
-    "STANDARDS_TRUSTED_ACTORS",
-    "STANDARDS_SOURCE_KEY",
-    "STANDARDS_SOURCES",
-    "RUNG_CAP_VARIABLE",
-    "ORG_SWITCH",
-    "REPO_SWITCH",
-    "DEMOTION_KIND",
-    "FAILURE_KIND",
-    "RECORD_SIGNALS",
-    "_RECORD_LINE",
-    "DEMOTION_MARKER",
-    "DEMOTION_FILER",
-    "LEASE_MARKER",
-    "IDENTITY_RE",
-    "SHARED_BOTS",
-    "USER_LOGIN_RE",
     "AUTOMATION_LOGINS",
-    "SHA_RE",
-    "_SEPARATOR",
-    "WRITE_PERMISSIONS",
     "BLOCKER_ASSOCIATIONS",
-    "MERGED_PAGE_SIZE",
-    "MERGED_PAGE_LIMIT",
+    "CONFIG_PATH",
+    "DEFAULT_BRANCH_UNREADABLE",
+    "DEMOTION_FILER",
+    "DEMOTION_KIND",
+    "DEMOTION_MARKER",
+    "FAILURE_KIND",
+    "FLOOR_PATHS_KEY",
+    "HOLD_SWITCHES",
+    "IDENTITY_RE",
     "ISSUES_PAGE_LIMIT",
+    "LEASE_MARKER",
+    "LOOP_MERGE_KEY",
+    "LOOP_MERGE_RUNG",
+    "MAX_ADOPTION_IDLE_HOURS",
+    "MAX_IN_FLIGHT_CEILING",
+    "MERGED_PAGE_LIMIT",
+    "MERGED_PAGE_SIZE",
+    "NOT_ASSESSED",
+    "OPT_IN_LABEL",
+    "ORG_SWITCH",
+    "PARSER",
+    "RECORD_SIGNALS",
+    "REPO_SWITCH",
+    "RUNG_CAP_VARIABLE",
+    "RUNG_NAMES",
+    "RUNG_RANK",
+    "SHARED_BOTS",
+    "SHA_RE",
+    "STANDARDS_REPO_KEY",
+    "STANDARDS_SOURCES",
+    "STANDARDS_SOURCE_KEY",
+    "STANDARDS_TRUSTED_ACTORS",
+    "TRUSTED_ACTORS_PATH",
+    "UNTRUSTED_PROVENANCE_LABEL",
+    "USER_LOGIN_RE",
+    "WRITE_PERMISSIONS",
+    "_RECORD_LINE",
+    "_SEPARATOR",
+    "_YAML_BOOLEANS",
     "PolicyReadError",
     "StopReadError",
-    "_SymlinkAtError",
-    "_SymlinkAt",
     "UnattendedPolicy",
+    "_SymlinkAt",
+    "_SymlinkAtError",
+    "hold_switch",
+    "merge_hold_labels",
     "resolve",
 )

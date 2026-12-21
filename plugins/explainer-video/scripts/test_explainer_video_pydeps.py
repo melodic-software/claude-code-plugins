@@ -96,7 +96,7 @@ class OnDemandInstall(unittest.TestCase):
         }
 
     def pydeps(self, action, *args, env=None):
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603  # test invokes sys.executable with fixed harness
             [
                 sys.executable,
                 "-c",
@@ -224,7 +224,7 @@ class Unsupported(unittest.TestCase):
             "import sys, pydeps; pydeps.PYTHONS = ((2, 0),); pydeps.interpreter = lambda: None; "
             'sys.exit(pydeps.main(["install", "--data-dir", "/nowhere"]))'
         )
-        r = subprocess.run(
+        r = subprocess.run(  # noqa: S603  # test invokes sys.executable with fixed snippet
             [sys.executable, "-c", code],
             cwd=HERE,
             capture_output=True,
@@ -241,7 +241,7 @@ class Unsupported(unittest.TestCase):
             "import sys, pydeps; pydeps.PYTHONS = (tuple(sys.version_info[:2]),); pydeps.interpreter = lambda: None; "
             'pydeps.free_threaded = lambda: True; sys.exit(pydeps.main(["install", "--data-dir", "/nowhere"]))'
         )
-        r = subprocess.run(
+        r = subprocess.run(  # noqa: S603  # test invokes sys.executable with fixed snippet
             [sys.executable, "-c", code],
             cwd=HERE,
             capture_output=True,
@@ -323,7 +323,7 @@ class Launcher(unittest.TestCase):
             **{k: v for k, v in os.environ.items() if k != pydeps.HANDED_OVER},
             "PATH": f"{fake}{os.pathsep}/usr/bin{os.pathsep}/bin",
         }
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603  # test invokes sys.executable with fixed snippet
             [sys.executable, "-c", code],
             cwd=HERE,
             env=env,
@@ -435,7 +435,7 @@ class PyLauncher(unittest.TestCase):
                 ),
             }
             try:
-                exec(
+                exec(  # noqa: S102  # runs pydeps probe snippet under fake builtins
                     cmd[-1],
                     {
                         "__builtins__": {
@@ -574,7 +574,7 @@ class PyLauncher(unittest.TestCase):
             "import sys, pydeps; pydeps.PYTHONS = ((2, 0),); pydeps.interpreter = lambda: None; "
             'sys.platform = "win32"; sys.exit(pydeps.main(["install", "--data-dir", "/nowhere"]))'
         )
-        r = subprocess.run(
+        r = subprocess.run(  # noqa: S603  # test invokes sys.executable with fixed snippet
             [sys.executable, "-c", code],
             cwd=HERE,
             capture_output=True,
@@ -621,7 +621,7 @@ class NoRuntimeFetch(unittest.TestCase):
     FETCH = re.compile(
         r"\buv\s+(run|pip|tool|sync)\b|\buvx\b|\bpip3?\s+install\b|-m\s+pip\b|--with-requirements"
     )
-    OWNERS = {"pydeps.py", "test_explainer_video_pydeps.py"}
+    OWNERS = frozenset({"pydeps.py", "test_explainer_video_pydeps.py"})
 
     def test_no_skill_or_script_fetches_a_package(self):
         runnable = [
@@ -673,7 +673,7 @@ class ReadyStamp(unittest.TestCase):
 
     def install_as(self, chosen):
         """pydeps.py install in the plugin copy, as the child handed over to `chosen`, with only self.bin on PATH."""
-        r = subprocess.run(
+        r = subprocess.run(  # noqa: S603  # test invokes sys.executable with fixed harness
             [
                 sys.executable,
                 "-c",

@@ -68,7 +68,7 @@ INSTALL_NAME = re.compile(r"[0-9a-f]{12}")
 RETIRED_NAME = re.compile(r"[0-9a-f]{12}\.partial-\d+")
 
 
-class ReaderBroken(Exception):
+class ReaderBrokenError(Exception):
     """The parser reader cannot run; `command` repairs it when one exists."""
 
     def __init__(self, reason: str, command: str | None = None) -> None:
@@ -144,7 +144,7 @@ def _q(path: Path) -> str:
     return shlex.quote(path.as_posix())
 
 
-_PS_SINGLE_QUOTES = re.compile("['‘’‚‛]")
+_PS_SINGLE_QUOTES = re.compile("['\u2018\u2019\u201a\u201b]")
 
 
 def _ps_q(path: Path) -> str:
@@ -237,7 +237,7 @@ def retain_only(target: Path) -> None:
             if _last_used(path) >= cutoff:
                 continue
             retired = path.with_name(f"{path.name}.partial-{os.getpid()}")
-            os.rename(path, retired)
+            Path(path).rename(retired)
         except OSError:
             continue
         shutil.rmtree(retired, ignore_errors=True)
@@ -258,7 +258,7 @@ def ensure_installed(target: Path) -> bool:
     command = install_command(target)
     npm = shutil.which("npm")
     if npm is None:
-        raise ReaderBroken(
+        raise ReaderBrokenError(
             "npm is not on PATH, so the parser cannot be installed (install "
             "Node.js, which ships npm)",
             command,
@@ -269,7 +269,7 @@ def ensure_installed(target: Path) -> bool:
         partial.mkdir(parents=True)
         for name in MANIFESTS:
             shutil.copyfile(JS_DIR / name, partial / name)
-        run = subprocess.run(
+        run = subprocess.run(  # noqa: S603  # trusted npm executable resolved via shutil.which
             [npm, *NPM_CI_ARGS],
             cwd=partial,
             capture_output=True,
@@ -281,19 +281,21 @@ def ensure_installed(target: Path) -> bool:
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         shutil.rmtree(partial, ignore_errors=True)
-        raise ReaderBroken(f"npm ci could not run: {exc}", command) from exc
+        raise ReaderBrokenError(f"npm ci could not run: {exc}", command) from exc
     if run.returncode != 0 or not installed(partial):
         shutil.rmtree(partial, ignore_errors=True)
         tail = [ln for ln in (run.stderr or run.stdout).splitlines() if ln.strip()][-3:]
-        raise ReaderBroken(
+        raise ReaderBrokenError(
             f"npm ci failed (exit {run.returncode}): " + " | ".join(tail), command
         )
     try:
         partial.rename(target)
-    except OSError:
+    except OSError as exc:
         shutil.rmtree(partial, ignore_errors=True)
         if not installed(target):
-            raise ReaderBroken(f"cannot move the install into {target}", command)
+            raise ReaderBrokenError(
+                f"cannot move the install into {target}", command
+            ) from exc
         retain_only(target)
         return False
     retain_only(target)
@@ -315,19 +317,21 @@ class ParserReader:
         self.target = target
         node = shutil.which("node")
         if node is None:
-            raise ReaderBroken(
+            raise ReaderBrokenError(
                 "node is not on PATH: install Node.js, then rerun (the parser "
                 f"packages need no reinstall; they are in {target})"
             )
         env = dict(os.environ, NODE_PATH=str(target / "node_modules"))
-        self._stderr = tempfile.TemporaryFile(mode="w+", encoding="utf-8")
+        self._stderr = tempfile.TemporaryFile(  # noqa: SIM115  # lifetime tied to ParserReader context manager
+            mode="w+", encoding="utf-8"
+        )
         self._next_id = 0
         self._keys: dict[tuple[int, int, int], tuple[str, str]] = {}
         self._spans: dict[int, list[tuple[int, int]]] = {}
         self._paths: dict[int, tuple[str, dict[int, str]]] = {}
         self._answers: dict[tuple[Any, ...], dict[str, Any] | None] = {}
         try:
-            self._proc = subprocess.Popen(
+            self._proc = subprocess.Popen(  # noqa: S603  # trusted node executable resolved via shutil.which
                 [node, str(HELPER)],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
@@ -338,12 +342,13 @@ class ParserReader:
             )
         except OSError as exc:
             self._stderr.close()
-            raise ReaderBroken(f"cannot start node: {exc}") from exc
+            raise ReaderBrokenError(f"cannot start node: {exc}") from exc
 
     def request(self, op: str, **fields: Any) -> dict[str, Any]:
         self._next_id += 1
         line = json.dumps({"id": self._next_id, "op": op, **fields})
-        assert self._proc.stdin is not None and self._proc.stdout is not None
+        if self._proc.stdin is None or self._proc.stdout is None:
+            raise ReaderBrokenError("parser helper pipes unavailable")
         try:
             self._proc.stdin.write(line + "\n")
             self._proc.stdin.flush()
@@ -351,20 +356,20 @@ class ParserReader:
         except OSError:
             reply = ""
         if not reply:
-            raise ReaderBroken(
+            raise ReaderBrokenError(
                 f"the parser helper exited: {self._stderr_tail()}",
                 install_command(self.target),
             )
         res = json.loads(reply)
         if res.get("id") != self._next_id or not res.get("ok"):
-            raise ReaderBroken(f"the parser helper answered {op} with {reply.strip()}")
+            raise ReaderBrokenError(
+                f"the parser helper answered {op} with {reply.strip()}"
+            )
         return res
 
     def _stderr_tail(self) -> str:
-        try:
+        with contextlib.suppress(subprocess.TimeoutExpired):
             self._proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            pass
         self._stderr.seek(0)
         lines = [ln for ln in self._stderr.read().splitlines() if ln.strip()]
         return " | ".join(lines[-3:]) or f"exit {self._proc.returncode}"
@@ -558,7 +563,8 @@ class ParserReader:
                 "aliases": [] if unreadable else res["aliases"],
             }
         cached = self._answers[key]
-        assert cached is not None
+        if cached is None:
+            raise RuntimeError("expected cached parser answer")
         return cached
 
     def imports(self, src: str, lo: int, hi: int) -> list[tuple[str, str]] | None:
@@ -573,7 +579,8 @@ class ParserReader:
                 "names": None if names is None else [(n, f) for n, f in names]
             }
         cached = self._answers[key]
-        assert cached is not None
+        if cached is None:
+            raise RuntimeError("expected cached parser answer")
         return cached["names"]
 
     def namespace(
@@ -765,7 +772,7 @@ def open_reader(deps_dir: str | None) -> tuple[ParserReader, dict[str, Any]]:
     reader = ParserReader(target)
     try:
         helper = reader.ping()
-    except ReaderBroken:
+    except ReaderBrokenError:
         reader.close()
         raise
     return reader, {
@@ -783,7 +790,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     try:
         reader, info = open_reader(args.deps_dir)
-    except ReaderBroken as exc:
+    except ReaderBrokenError as exc:
         print(f"BROKEN: {exc}", file=sys.stderr)
         return 1
     reader.close()

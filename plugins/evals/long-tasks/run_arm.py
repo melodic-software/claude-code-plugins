@@ -119,11 +119,11 @@ def load_arm(path_text: str) -> Json:
     path = Path(path_text)
     raw = checklib.read_json(path)
     if not isinstance(raw, dict):
-        raise UsageError("%s: arm file is not an object" % path)
+        raise UsageError(f"{path}: arm file is not an object")
     arm = cast(Json, raw)
     for key in ("name", "model", "effort"):
         if not arm.get(key):
-            raise UsageError("%s: arm needs %r" % (path, key))
+            raise UsageError(f"{path}: arm needs {key!r}")
     arm.setdefault("setting_sources", "project")
     arm.setdefault("strict_mcp_config", True)
     arm.setdefault("settings", {})
@@ -151,7 +151,7 @@ def list_tasks(selected: list[str] | None = None) -> list[Json]:
         known = {t["id"] for t in tasks}
         unknown = [s for s in selected if s not in known]
         if unknown:
-            raise UsageError("unknown task(s): %s" % ", ".join(unknown))
+            raise UsageError("unknown task(s): {}".format(", ".join(unknown)))
         tasks = [t for t in tasks if t["id"] in selected]
     return tasks
 
@@ -308,7 +308,7 @@ def _system_binds() -> list[str]:
     for top in ("/bin", "/lib", "/lib64", "/sbin"):
         path = Path(top)
         if path.is_symlink():
-            binds += ["--symlink", os.readlink(top), top]
+            binds += ["--symlink", str(path.readlink()), top]
         elif path.exists():
             binds += ["--ro-bind", top, top]
     for etc in ("/etc/ld.so.cache", "/etc/alternatives", "/etc/localtime"):
@@ -375,9 +375,9 @@ def workspace_diff(task: Json, workspace: Path) -> str:
                 check=False,
             )
         except subprocess.TimeoutExpired:
-            return "git %s timed out after %ds" % (args[0], CHECK_TIMEOUT_S)
+            return f"git {args[0]} timed out after {CHECK_TIMEOUT_S}s"
         if proc.returncode != 0:
-            return "git %s failed: %s" % (args[0], proc.stderr[-1000:])
+            return f"git {args[0]} failed: {proc.stderr[-1000:]}"
         if args[0] == "diff":
             return proc.stdout
     return ""
@@ -395,7 +395,7 @@ def run_check(task: Json, workspace: Path) -> Json:
             check=False,
         )
     except subprocess.TimeoutExpired:
-        return {"pass": 0, "check_error": "check timed out after %ds" % CHECK_TIMEOUT_S}
+        return {"pass": 0, "check_error": f"check timed out after {CHECK_TIMEOUT_S}s"}
     lines = [line for line in proc.stdout.splitlines() if line.strip()]
     try:
         grade = cast(Json, json.loads(lines[-1]))
@@ -403,22 +403,23 @@ def run_check(task: Json, workspace: Path) -> Json:
         grade = {"pass": 0, "check_error": (proc.stderr or proc.stdout)[-1000:]}
     if proc.returncode not in (0, 1):
         grade["pass"] = 0
-        grade["check_error"] = (proc.stderr or "")[
-            -1000:
-        ] or "exit %d" % proc.returncode
+        grade["check_error"] = (proc.stderr or "")[-1000:] or f"exit {proc.returncode}"
     return grade
 
 
 def _stop(proc: subprocess.Popen[str], timed_out: threading.Event) -> None:
     timed_out.set()
     proc.send_signal(signal.SIGINT)
-    for escalate in (proc.terminate, proc.kill):
-        try:
-            proc.wait(timeout=30)
-        except subprocess.TimeoutExpired:
-            escalate()
-        else:
-            return
+    try:
+        proc.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        proc.terminate()
+    else:
+        return
+    try:
+        proc.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        proc.kill()
 
 
 def _stamped(line: str, stamp: float) -> Json | None:
@@ -500,7 +501,7 @@ def usage_text(claude: str, session_id: str, env: dict[str, str]) -> str:
         )
         return str(cast(Json, json.loads(proc.stdout)).get("result"))
     except (subprocess.TimeoutExpired, ValueError, AttributeError) as exc:
-        return "unavailable: %s" % exc.__class__.__name__
+        return f"unavailable: {exc.__class__.__name__}"
     finally:
         shutil.rmtree(str(scratch), ignore_errors=True)
 
@@ -616,7 +617,7 @@ class Runner:
         ancestors = instruction_ancestors(workspace)
         if ancestors:
             raise RuntimeError(
-                "instruction files above the workspace would load: %s" % ancestors
+                f"instruction files above the workspace would load: {ancestors}"
             )
         prepare_workspace(task, workspace, arm.get("agents_md_append"))
         instructions_log = run_dir / "instructions.jsonl"
@@ -649,7 +650,7 @@ class Runner:
 
     def run_one(self, job: Job) -> bool:
         arm, task, rep = job
-        run_dir = self.arm_dir(arm) / "runs" / ("%s-r%d" % (task["id"], rep))
+        run_dir = self.arm_dir(arm) / "runs" / f"{task['id']}-r{rep}"
         if run_dir.exists():
             shutil.rmtree(str(run_dir))
         run_dir.mkdir(parents=True)
@@ -658,10 +659,8 @@ class Runner:
         head: Json = {"prompt_id": task["id"], "rep": rep, "arm": arm["name"]}
         try:
             record = self.execute(job, run_dir, workspace)
-        except Exception as exc:  # noqa: BLE001 - recorded per run; one failure does not stop the set
-            error = dict(
-                head, status="error", error="%s: %s" % (exc.__class__.__name__, exc)
-            )
+        except Exception as exc:
+            error = dict(head, status="error", error=f"{exc.__class__.__name__}: {exc}")
             error["meta"] = {"started_at": started_at, "run_dir": str(run_dir)}
             self.append(arm, "errors.jsonl", error)
             print(
@@ -688,7 +687,7 @@ class Runner:
             path = self.arm_dir(arm) / "arm.json"
             if path.is_file() and path.read_text(encoding="utf-8") != text:
                 raise UsageError(
-                    "%s holds results of a different arm file; use a new --out" % path
+                    f"{path} holds results of a different arm file; use a new --out"
                 )
             path.write_text(text, encoding="utf-8")
         done = {str(arm["name"]): self.done_keys(arm) for arm in self.arms}
@@ -698,7 +697,7 @@ class Runner:
         if len(todo) < len(jobs):
             skipped = len(jobs) - len(todo)
             print(
-                "skipping %d run(s) results.jsonl already holds" % skipped,
+                f"skipping {skipped} run(s) results.jsonl already holds",
                 file=sys.stderr,
             )
         with ThreadPoolExecutor(max_workers=int(self.args.concurrency)) as pool:
@@ -706,20 +705,21 @@ class Runner:
         return 0 if all(outcomes) else 1
 
 
-def preflight(args: argparse.Namespace, arms: list[Json]) -> None:
+def preflight(args: argparse.Namespace, _arms: list[Json]) -> None:
     if sys.version_info < MIN_PYTHON:
-        raise UsageError("Python %d.%d or later is required" % MIN_PYTHON)
+        raise UsageError(f"Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later is required")
     if args.dry_run:
         return
     if not shutil.which(str(args.claude)):
-        raise UsageError("claude CLI not found: %s" % args.claude)
+        raise UsageError(f"claude CLI not found: {args.claude}")
     if not shutil.which("git"):
         raise UsageError("git not found")
     ancestors = instruction_ancestors(Path(tempfile.gettempdir()) / "lt-ws")
     if ancestors:
         raise UsageError(
-            "instruction files above the temp directory would load into every run: %s"
-            % ", ".join(ancestors)
+            "instruction files above the temp directory would load into every run: {}".format(
+                ", ".join(ancestors)
+            )
         )
     if platform.system() != "Linux":
         raise UsageError(
@@ -728,8 +728,9 @@ def preflight(args: argparse.Namespace, arms: list[Json]) -> None:
     missing = [b for b in ("bwrap", "socat") if not shutil.which(b)]
     if missing:
         raise UsageError(
-            "the run and grading sandboxes need %s; refusing to run"
-            % ", ".join(missing)
+            "the run and grading sandboxes need {}; refusing to run".format(
+                ", ".join(missing)
+            )
         )
     probe = subprocess.run(  # noqa: S603
         [str(shutil.which("bwrap")), "--unshare-all", "--ro-bind", "/", "/", "true"],
@@ -739,9 +740,9 @@ def preflight(args: argparse.Namespace, arms: list[Json]) -> None:
         check=False,
     )
     if probe.returncode != 0:
+        detail = probe.stderr.strip() or f"exit {probe.returncode}"
         raise UsageError(
-            "bubblewrap cannot start a sandbox here (%s); refusing to grade unsandboxed"
-            % (probe.stderr.strip() or "exit %d" % probe.returncode)
+            f"bubblewrap cannot start a sandbox here ({detail}); refusing to grade unsandboxed"
         )
 
 
@@ -777,14 +778,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 def print_plan(args: argparse.Namespace, jobs: list[Job]) -> None:
     for arm, task, rep in jobs:
-        log = (
-            Path(str(args.out))
-            / str(arm["name"])
-            / "runs"
-            / ("%s-r%d" % (task["id"], rep))
-        )
+        log = Path(str(args.out)) / str(arm["name"]) / "runs" / f"{task['id']}-r{rep}"
         settings = isolation_settings(arm, log / "instructions.jsonl")
-        prompt = "<prompt.md of %s>" % task["id"]
+        prompt = "<prompt.md of {}>".format(task["id"])
         cmd = claude_command(str(args.claude), arm, task, prompt, settings)
         plan: Json = {"arm": arm["name"], "prompt_id": task["id"], "rep": rep}
         plan.update(timeout_s=task.get("timeout_s", 2700), command=cmd)
@@ -803,7 +799,7 @@ def main(argv: list[str] | None = None) -> int:
         tasks = list_tasks(selected)
         preflight(args, arms)
     except (UsageError, ValueError, OSError) as exc:
-        print("run_arm: %s" % exc, file=sys.stderr)
+        print(f"run_arm: {exc}", file=sys.stderr)
         return 2
     jobs = plan_jobs(arms, tasks, int(args.reps), str(args.order))
     if args.dry_run:
@@ -812,7 +808,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return Runner(args, arms).run(jobs)
     except UsageError as exc:
-        print("run_arm: %s" % exc, file=sys.stderr)
+        print(f"run_arm: {exc}", file=sys.stderr)
         return 2
 
 

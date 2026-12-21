@@ -9,9 +9,9 @@ import unittest
 import zlib
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-import palette  # noqa: E402
-import render  # noqa: E402
-from test_render import read_png  # noqa: E402
+import palette
+import render
+from test_render import read_png
 
 
 def png_chunk(tag, data):
@@ -83,7 +83,7 @@ class PaletteTest(unittest.TestCase):
             ValueError,
             "available: cosmic-space, deep-sea, game-boy, nes, pico-8, retro-8-bit",
         ):
-            palette.resolve_palette("nope", pathlib.Path("."))
+            palette.resolve_palette("nope", pathlib.Path())
 
     def test_inline_object_is_unchanged(self):
         spec = {"palette": {"k": "#000000", "r": "#ff0000"}, "frames": {"a": ["k."]}}
@@ -171,7 +171,7 @@ class PaletteTest(unittest.TestCase):
             source = out / "src.png"
             render.write_png(source, 1, 1, [[(255, 0, 77, 255)]])
             script = pathlib.Path(__file__).parent / "render.py"
-            bad = subprocess.run(
+            bad = subprocess.run(  # noqa: S603
                 [
                     sys.executable,
                     str(script),
@@ -188,7 +188,7 @@ class PaletteTest(unittest.TestCase):
             self.assertEqual(bad.returncode, 2)
             self.assertIn("pico-8", bad.stderr)
             self.assertIn("available:", bad.stderr)
-            good = subprocess.run(
+            good = subprocess.run(  # noqa: S603
                 [
                     sys.executable,
                     str(script),
@@ -214,10 +214,10 @@ class PaletteTest(unittest.TestCase):
             self.assertTrue(data.get("source"), path.name)
             self.assertTrue(data.get("license"), path.name)
             self.assertGreaterEqual(len(data["colors"]), 4)
-        nes = palette.resolve_palette("nes", pathlib.Path("."))
+        nes = palette.resolve_palette("nes", pathlib.Path())
         self.assertEqual(len(nes), 64)
         self.assertEqual(nes["0"], "#525252")
-        game_boy = palette.resolve_palette("game-boy", pathlib.Path("."))
+        game_boy = palette.resolve_palette("game-boy", pathlib.Path())
         self.assertEqual(list(game_boy), ["0", "1", "2", "3"])
         self.assertEqual(game_boy["0"], "#8ca54a")
         self.assertEqual(game_boy["3"], "#182908")

@@ -22,7 +22,7 @@ RAMPS = {
 }
 
 
-def apron(canvas: Any, lay: Any, direction: Any, step: Any) -> None:
+def apron(canvas: Any, lay: Any, direction: Any, _step: Any) -> None:
     tx, ty, tw, th = lay["torso"]
     if direction == "left":
         canvas.rect(tx + tw // 4, ty + 2, max(3, tw // 3), th - 3, "apron")

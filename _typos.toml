@@ -1,3 +1,12 @@
+# reader: inline spellchecker directives match melodic-software/standards so local standalone runs agree with CI:
+# https://github.com/melodic-software/standards/blob/main/_typos.toml
+[default]
+extend-ignore-re = [
+  "(?Rm)^.*(#|//)\\s*spellchecker:disable-line$",
+  "(#|//)\\s*spellchecker:ignore-next-line\\r?\\n.*",
+  "(?s)(#|//)\\s*spellchecker:off.*?\\n\\s*(#|//)\\s*spellchecker:on",
+  "(?s)<!--\\s*spellchecker:off\\s*-->.*?<!--\\s*spellchecker:on\\s*-->",
+]
 # generator: Dependabot changelog fragment names carry hex SHA fragments typos reads as words:
 # https://github.com/melodic-software/claude-code-plugins/pull/18733
 [type.dependabot-fragment]

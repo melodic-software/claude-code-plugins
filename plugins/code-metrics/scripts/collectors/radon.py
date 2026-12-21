@@ -28,6 +28,7 @@ import json
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 from adapter_paths import (
     AdapterVerbs,
@@ -59,7 +60,7 @@ def _flatten(entries: list) -> list[dict]:
 
 def _read_lines(path: str) -> list[str]:
     try:
-        with open(path, encoding="utf-8", errors="replace") as handle:
+        with Path(path).open(encoding="utf-8", errors="replace") as handle:
             return handle.read().splitlines()
     except OSError:
         return []

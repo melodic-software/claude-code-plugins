@@ -3,6 +3,14 @@
 All notable changes to the `improvement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.5.1] - 2026-12-20
+
+### Fixed
+
+- Align shared plugin-cache install-path parsing, convention-home scanner exports, Python CLAUDE_CONFIG_DIR tilde expansion, and yaml_subset parity across vendored lib copies.
+
+- Fix the ISO timestamp character class in `hotspots.mjs` (`[\d:.+Z-]+`) so `-` is matched literally rather than as an ASCII range.
+
 ## [1.5.0] - 2026-12-20
 
 ### Added

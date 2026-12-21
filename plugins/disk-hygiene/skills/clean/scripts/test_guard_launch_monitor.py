@@ -19,7 +19,7 @@ import sys
 import tempfile
 import time
 import unittest
-from contextlib import redirect_stdout, redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -140,11 +140,13 @@ class GuardLaunchMonitorTests(unittest.TestCase):
         if root is not None:
             argv = ["--data-root", str(root)]
         stdout = io.StringIO()
-        with mock.patch.object(
-            monitor.sys, "stdin", io.StringIO(json.dumps(hook_input))
+        with (
+            mock.patch.object(
+                monitor.sys, "stdin", io.StringIO(json.dumps(hook_input))
+            ),
+            redirect_stdout(stdout),
         ):
-            with redirect_stdout(stdout):
-                exit_code = monitor.main(argv)
+            exit_code = monitor.main(argv)
         self.assertEqual(0, exit_code)
         text = stdout.getvalue().strip()
         if not text:
@@ -280,30 +282,36 @@ class GuardLaunchMonitorTests(unittest.TestCase):
             "transcript_path": str(missing),
         }
         stdout = io.StringIO()
-        with mock.patch.object(
-            monitor.sys, "stdin", io.StringIO(json.dumps(hook_input))
+        with (
+            mock.patch.object(
+                monitor.sys, "stdin", io.StringIO(json.dumps(hook_input))
+            ),
+            redirect_stdout(stdout),
         ):
-            with redirect_stdout(stdout):
-                exit_code = monitor.main(["--data-root", str(self.data_root)])
+            exit_code = monitor.main(["--data-root", str(self.data_root)])
         self.assertEqual(0, exit_code)
         self.assertEqual("", stdout.getvalue().strip())
 
     def test_missing_transcript_path_field_exits_quietly(self) -> None:
         hook_input = {"session_id": "session-y"}
         stdout = io.StringIO()
-        with mock.patch.object(
-            monitor.sys, "stdin", io.StringIO(json.dumps(hook_input))
+        with (
+            mock.patch.object(
+                monitor.sys, "stdin", io.StringIO(json.dumps(hook_input))
+            ),
+            redirect_stdout(stdout),
         ):
-            with redirect_stdout(stdout):
-                exit_code = monitor.main(["--data-root", str(self.data_root)])
+            exit_code = monitor.main(["--data-root", str(self.data_root)])
         self.assertEqual(0, exit_code)
         self.assertEqual("", stdout.getvalue().strip())
 
     def test_malformed_stdin_exits_quietly(self) -> None:
         stdout = io.StringIO()
-        with mock.patch.object(monitor.sys, "stdin", io.StringIO("{not json")):
-            with redirect_stdout(stdout):
-                exit_code = monitor.main(["--data-root", str(self.data_root)])
+        with (
+            mock.patch.object(monitor.sys, "stdin", io.StringIO("{not json")),
+            redirect_stdout(stdout),
+        ):
+            exit_code = monitor.main(["--data-root", str(self.data_root)])
         self.assertEqual(0, exit_code)
         self.assertEqual("", stdout.getvalue().strip())
 
@@ -347,11 +355,13 @@ class GuardLaunchMonitorTests(unittest.TestCase):
             def flush(self) -> None:
                 raise BrokenPipeError("hook runner closed the pipe")
 
-        with mock.patch.object(
-            monitor.sys, "stdin", io.StringIO(json.dumps(hook_input))
+        with (
+            mock.patch.object(
+                monitor.sys, "stdin", io.StringIO(json.dumps(hook_input))
+            ),
+            redirect_stdout(_BrokenStdout()),
         ):
-            with redirect_stdout(_BrokenStdout()):
-                self.assertEqual(0, monitor.main(argv))
+            self.assertEqual(0, monitor.main(argv))
 
         retry = self.run_monitor(session_id="session-broken-pipe")
         self.assertIsNotNone(retry)
@@ -364,11 +374,13 @@ class GuardLaunchMonitorTests(unittest.TestCase):
             "transcript_path": str(self.transcript_path),
         }
         stdout = io.StringIO()
-        with mock.patch.object(
-            monitor.sys, "stdin", io.StringIO(json.dumps(hook_input))
+        with (
+            mock.patch.object(
+                monitor.sys, "stdin", io.StringIO(json.dumps(hook_input))
+            ),
+            redirect_stdout(stdout),
         ):
-            with redirect_stdout(stdout):
-                exit_code = monitor.main(["--data-root", "${CLAUDE_PLUGIN_DATA}"])
+            exit_code = monitor.main(["--data-root", "${CLAUDE_PLUGIN_DATA}"])
         self.assertEqual(0, exit_code)
         text = stdout.getvalue().strip()
         self.assertTrue(text)
@@ -408,7 +420,7 @@ class GuardLaunchMonitorTests(unittest.TestCase):
         failure = _record(exit_code=9, duration_ms=4242, stderr="boundary failure")
         pad = _filler_line(_OLD_TAIL_CAP - len(failure) - 1)
         head = [_filler_line(4096) for _ in range(4)]
-        body = "\n".join(head + [failure, pad]) + "\n"
+        body = "\n".join([*head, failure, pad]) + "\n"
         self.transcript_path.write_bytes(body.encode("utf-8"))
 
         size = self.transcript_path.stat().st_size
@@ -462,11 +474,13 @@ class GuardLaunchMonitorTests(unittest.TestCase):
             "transcript_path": str(self.transcript_path),
         }
         stdout = io.StringIO()
-        with mock.patch.object(
-            monitor.sys, "stdin", io.StringIO(json.dumps(hook_input))
+        with (
+            mock.patch.object(
+                monitor.sys, "stdin", io.StringIO(json.dumps(hook_input))
+            ),
+            redirect_stdout(stdout),
         ):
-            with redirect_stdout(stdout):
-                exit_code = monitor.main(["--data-root", str(self.data_root)])
+            exit_code = monitor.main(["--data-root", str(self.data_root)])
         self.assertEqual(0, exit_code)
         parsed = json.loads(stdout.getvalue().strip())
         self.assertNotIn("permissionDecision", parsed)
@@ -543,16 +557,18 @@ class GuardLaunchMonitorTests(unittest.TestCase):
         out_file, sink = self._make_telemetry_sink()
         hook_input = {"session_id": "telemetry-short"}
         stdout = io.StringIO()
-        with mock.patch.dict(
-            os.environ,
-            {"HOOK_TELEMETRY_SINK": sink, "CLAUDE_PROJECT_DIR": self.tmp.name},
-            clear=False,
-        ):
-            with mock.patch.object(
+        with (
+            mock.patch.dict(
+                os.environ,
+                {"HOOK_TELEMETRY_SINK": sink, "CLAUDE_PROJECT_DIR": self.tmp.name},
+                clear=False,
+            ),
+            mock.patch.object(
                 monitor.sys, "stdin", io.StringIO(json.dumps(hook_input))
-            ):
-                with redirect_stdout(stdout):
-                    monitor.main(["--data-root", str(self.data_root)])
+            ),
+            redirect_stdout(stdout),
+        ):
+            monitor.main(["--data-root", str(self.data_root)])
         self.assertFalse(out_file.exists())
 
     def cursor_path(self, session_id: str = "session-1") -> Path:
@@ -712,7 +728,7 @@ class GuardLaunchMonitorTests(unittest.TestCase):
             "Latest: exitCode: 2, durationMs: 200, stderr: second failure "
             + monitor._CHECKER_HINT
         )
-        self.write_transcript([_filler_line(300)] + failures)
+        self.write_transcript([_filler_line(300), *failures])
         self.assertEqual(expected, self.run_monitor(session_id="cold"))
 
         self.write_transcript([_filler_line(300)])
@@ -891,16 +907,22 @@ class GuardLaunchMonitorTests(unittest.TestCase):
 
     def test_empty_stdin_exits_0_silently(self) -> None:
         stderr = io.StringIO()
-        with mock.patch.object(monitor.sys, "stdin", io.StringIO("")):
-            with redirect_stdout(io.StringIO()), redirect_stderr(stderr):
-                self.assertEqual(0, monitor.main(["--data-root", str(self.data_root)]))
+        with (
+            mock.patch.object(monitor.sys, "stdin", io.StringIO("")),
+            redirect_stdout(io.StringIO()),
+            redirect_stderr(stderr),
+        ):
+            self.assertEqual(0, monitor.main(["--data-root", str(self.data_root)]))
         self.assertEqual("", stderr.getvalue())
 
     def test_malformed_json_exits_0_with_one_stderr_line(self) -> None:
         stderr = io.StringIO()
-        with mock.patch.object(monitor.sys, "stdin", io.StringIO("{")):
-            with redirect_stdout(io.StringIO()), redirect_stderr(stderr):
-                self.assertEqual(0, monitor.main(["--data-root", str(self.data_root)]))
+        with (
+            mock.patch.object(monitor.sys, "stdin", io.StringIO("{")),
+            redirect_stdout(io.StringIO()),
+            redirect_stderr(stderr),
+        ):
+            self.assertEqual(0, monitor.main(["--data-root", str(self.data_root)]))
         text = stderr.getvalue()
         self.assertIn("guard-launch-monitor: did not run", text)
         self.assertEqual(1, text.count("\n"))
@@ -911,9 +933,12 @@ class GuardLaunchMonitorTests(unittest.TestCase):
         payload = json.dumps(
             {"session_id": "s", "transcript_path": str(self.transcript_path)}
         )
-        with mock.patch.object(monitor.sys, "stdin", io.StringIO(payload)):
-            with redirect_stdout(io.StringIO()), redirect_stderr(stderr):
-                self.assertEqual(0, monitor.main(["--data-root", str(self.data_root)]))
+        with (
+            mock.patch.object(monitor.sys, "stdin", io.StringIO(payload)),
+            redirect_stdout(io.StringIO()),
+            redirect_stderr(stderr),
+        ):
+            self.assertEqual(0, monitor.main(["--data-root", str(self.data_root)]))
         self.assertEqual("", stderr.getvalue())
 
     def test_missing_transcript_exits_0_silently(self) -> None:
@@ -921,9 +946,12 @@ class GuardLaunchMonitorTests(unittest.TestCase):
         payload = json.dumps(
             {"session_id": "s", "transcript_path": str(self.transcript_path)}
         )
-        with mock.patch.object(monitor.sys, "stdin", io.StringIO(payload)):
-            with redirect_stdout(stdout), redirect_stderr(stderr):
-                self.assertEqual(0, monitor.main(["--data-root", str(self.data_root)]))
+        with (
+            mock.patch.object(monitor.sys, "stdin", io.StringIO(payload)),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            self.assertEqual(0, monitor.main(["--data-root", str(self.data_root)]))
         self.assertEqual("", stdout.getvalue())
         self.assertEqual("", stderr.getvalue())
 
@@ -933,12 +961,13 @@ class GuardLaunchMonitorTests(unittest.TestCase):
         payload = json.dumps(
             {"session_id": "s", "transcript_path": str(self.transcript_path)}
         )
-        with mock.patch.object(monitor, "_run", side_effect=SystemExit(3)):
-            with mock.patch.object(monitor.sys, "stdin", io.StringIO(payload)):
-                with redirect_stdout(io.StringIO()), redirect_stderr(stderr):
-                    self.assertEqual(
-                        0, monitor.main(["--data-root", str(self.data_root)])
-                    )
+        with (
+            mock.patch.object(monitor, "_run", side_effect=SystemExit(3)),
+            mock.patch.object(monitor.sys, "stdin", io.StringIO(payload)),
+            redirect_stdout(io.StringIO()),
+            redirect_stderr(stderr),
+        ):
+            self.assertEqual(0, monitor.main(["--data-root", str(self.data_root)]))
         text = stderr.getvalue()
         self.assertIn("did not run (status 3); fail-open", text)
         self.assertEqual(1, text.count("\n"))

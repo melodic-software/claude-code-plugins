@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 from typing import Any
 
 from parser_paths import norm as _norm
@@ -66,7 +67,7 @@ def _function(name: str, region: dict[str, Any]) -> dict[str, Any]:
 
 def parse(path: str) -> dict[str, dict]:
     """Read `path` and return the per-file coverage mapping."""
-    with open(path, encoding="utf-8") as handle:
+    with Path(path).open(encoding="utf-8") as handle:
         document = json.load(handle)
     if not isinstance(document, dict) or not isinstance(document.get("files"), dict):
         raise ValueError("not a coverage.py JSON report (no `files` mapping)")

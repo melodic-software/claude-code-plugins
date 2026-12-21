@@ -5,3 +5,4 @@ skills/interview/context/question-shape.md#Round 1
 skills/interview/context/nfr-prompts.md
 skills/interview/context/loop.md#Rounds
 skills/interview/SKILL.md#Variables
+skills/interview/context/survey.md

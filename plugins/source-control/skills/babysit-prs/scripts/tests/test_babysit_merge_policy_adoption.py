@@ -7,7 +7,7 @@ import pathlib
 import sys
 import unittest
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, ClassVar
 from unittest import mock
 
 _TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
@@ -605,11 +605,19 @@ class AdoptIdleOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase):
         result = self.eligibility(pr, toggled_at_head=lambda: False)
         self.assertEqual(result.reason, "not-adopted:updated-fresh")
 
-    OWNER = {"login": OWNER_LOGIN, "id": OWNER_ID, "type": "User"}
+    OWNER: ClassVar[dict[str, Any]] = {
+        "login": OWNER_LOGIN,
+        "id": OWNER_ID,
+        "type": "User",
+    }
 
-    STRANGER = {"login": "stranger", "id": 99, "type": "User"}
+    STRANGER: ClassVar[dict[str, Any]] = {"login": "stranger", "id": 99, "type": "User"}
 
-    LANE = {"login": "agent-lanes[bot]", "id": 2, "type": "Bot"}
+    LANE: ClassVar[dict[str, Any]] = {
+        "login": "agent-lanes[bot]",
+        "id": 2,
+        "type": "Bot",
+    }
 
     @staticmethod
     def commented(who: Any, at: str, edited: str | None = None) -> dict[str, Any]:

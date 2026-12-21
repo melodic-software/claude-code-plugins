@@ -365,4 +365,175 @@ else
   fail "clean test-gate run should pass (rc=$rc): $out"
 fi
 
+repo="$TMP/shared-copies-bump"
+make_repo "$repo"
+mkdir -p "$repo/scripts" "$repo/lib" "$repo/plugins/carrier/lib"
+printf 'lib/shared.sh plugins/carrier/lib/shared.sh\n' >"$repo/scripts/shared-copies.txt"
+printf '#!/usr/bin/env bash\necho "STALE VERSION: carrier missing bump: patch fragment"\nexit 1\n' >"$repo/scripts/sync-shared-copies.sh"
+chmod +x "$repo/scripts/sync-shared-copies.sh"
+printf '#!/usr/bin/env bash\necho v1\n' >"$repo/lib/shared.sh"
+printf '#!/usr/bin/env bash\necho v1\n' >"$repo/plugins/carrier/lib/shared.sh"
+chmod +x "$repo/lib/shared.sh" "$repo/plugins/carrier/lib/shared.sh"
+git_test_config "$repo" add scripts lib plugins
+git_test_config "$repo" commit -q -m "chore: seed shared copy registry"
+git_test_config "$repo" update-ref refs/remotes/origin/main HEAD
+
+printf 'unrelated\n' >"$repo/notes.txt"
+list_out="$(cd "$repo" && bash "$SCRIPT" --base origin/main --list 2>&1)"
+if [[ "$list_out" != *"shared-copies-bump"* ]]; then
+  ok "--list skips shared-copies-bump for unrelated changes"
+else
+  fail "--list should not select shared-copies-bump for unrelated changes: $list_out"
+fi
+rm -f "$repo/notes.txt"
+
+printf '#!/usr/bin/env bash\necho v2\n' >"$repo/lib/shared.sh"
+list_out="$(cd "$repo" && bash "$SCRIPT" --base origin/main --list 2>&1)"
+if [[ "$list_out" == *"shared-copies-bump"* ]]; then
+  ok "--list selects shared-copies-bump when a canonical shared source changes"
+else
+  fail "--list should select shared-copies-bump for canonical change: $list_out"
+fi
+
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL  shared-copies-bump"* && "$out" == *"STALE VERSION: carrier missing bump: patch fragment"* ]]; then
+  ok "shared-copies-bump fails locally when carrier bump is missing"
+else
+  fail "shared-copies-bump failure unexpected (rc=$rc): $out"
+fi
+
+printf '#!/usr/bin/env bash\nexit 0\n' >"$repo/scripts/sync-shared-copies.sh"
+chmod +x "$repo/scripts/sync-shared-copies.sh"
+git_test_config "$repo" checkout -- lib/shared.sh
+printf '#!/usr/bin/env bash\necho v2\n' >"$repo/plugins/carrier/lib/shared.sh"
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"PASS  shared-copies-bump"* ]]; then
+  ok "shared-copies-bump selects registered copy changes and passes when carrier bumps exist"
+else
+  fail "shared-copies-bump copy pass unexpected (rc=$rc): $out"
+fi
+
+repo="$TMP/typos-layering"
+make_repo "$repo"
+mkdir -p "$TMP/std-typos"
+printf '# repo typos\n' >"$repo/_typos.toml"
+printf '# org typos\n' >"$TMP/std-typos/_typos.toml"
+git_test_config "$repo" add _typos.toml
+git_test_config "$repo" commit -q -m "chore: seed repo _typos.toml"
+git_test_config "$repo" update-ref refs/remotes/origin/main HEAD
+stub_typos="$TMP/stub-typos"
+make_stub_bin "$stub_typos"
+printf '#!/bin/sh\necho "TYPOS_ARGS=$*" >"%s/typos-args.txt"\nexit 0\n' "$TMP" >"$stub_typos/typos"
+chmod +x "$stub_typos/typos"
+printf 'hello\n' >"$repo/sample.txt"
+rc=0
+out="$(cd "$repo" && STANDARDS_DIR="$TMP/std-typos" PATH="$stub_typos:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+typos_args="$(cat "$TMP/typos-args.txt" 2>/dev/null || true)"
+if ((rc == 0)) && [[ "$typos_args" == *"--config $TMP/std-typos/_typos.toml"* ]]; then
+  ok "typos prefers STANDARDS_DIR/_typos.toml so org and repo configs layer like CI"
+else
+  fail "typos should prefer org _typos.toml when STANDARDS_DIR is set (rc=$rc args=$typos_args): $out"
+fi
+
+repo="$TMP/js-lint-parity"
+make_repo "$repo"
+mkdir -p "$repo/plugins/javascript-format/git-hooks"
+printf '{}\n' >"$repo/biome.json"
+cat >"$repo/plugins/javascript-format/git-hooks/lint.sh" <<'EOF'
+#!/bin/sh
+echo "JS_LINT_MODE=${1:-staged} PWD=$PWD"
+if [ ! -f biome.json ]; then
+  echo "MISSING biome.json in $PWD" >&2
+  exit 1
+fi
+if [ "${1:-}" != "--worktree" ]; then
+  if ! git diff --cached --name-only --diff-filter=ACMR | grep -qx 'app.mjs'; then
+    echo "MISSING staged app.mjs against merge-base" >&2
+    exit 1
+  fi
+fi
+if grep -q 'USE_TEMPLATE_WARN' app.mjs 2>/dev/null; then
+  echo "app.mjs:1:1: lint/style/useTemplate" >&2
+  exit 1
+fi
+exit 0
+EOF
+chmod +x "$repo/plugins/javascript-format/git-hooks/lint.sh"
+git_test_config "$repo" add biome.json plugins/javascript-format/git-hooks/lint.sh
+git_test_config "$repo" commit -q -m "chore: seed js lint hook stub"
+git_test_config "$repo" update-ref refs/remotes/origin/main HEAD
+
+printf 'export const msg = "USE_TEMPLATE_WARN";\n' >"$repo/app.mjs"
+list_out="$(cd "$repo" && bash "$SCRIPT" --base origin/main --list 2>&1)"
+if [[ "$list_out" == *"js-lint"* ]]; then
+  ok "--list selects js-lint when JS files change and javascript-format lint hook exists"
+else
+  fail "--list should select js-lint for JS change: $list_out"
+fi
+
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL  js-lint"* && "$out" == *"lint/style/useTemplate"* ]]; then
+  ok "js-lint catches uncommitted JS lint warning in worktree"
+else
+  fail "js-lint should fail on uncommitted JS warning (rc=$rc): $out"
+fi
+
+git_test_config "$repo" add app.mjs
+git_test_config "$repo" commit -q -m "feat: add app with warning"
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL  js-lint"* && "$out" == *"lint/style/useTemplate"* ]]; then
+  ok "js-lint catches committed JS lint warning across base..HEAD"
+else
+  fail "js-lint should fail on committed JS warning (rc=$rc): $out"
+fi
+
+printf 'export const msg = "clean";\n' >"$repo/app.mjs"
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"PASS  js-lint"* ]]; then
+  ok "js-lint passes when a committed JS warning is fixed by an uncommitted working-tree edit"
+else
+  fail "js-lint should pass when uncommitted edit fixes committed JS warning (rc=$rc): $out"
+fi
+
+git_test_config "$repo" add app.mjs
+git_test_config "$repo" commit -q -m "fix: clean app"
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"PASS  js-lint"* ]]; then
+  ok "js-lint passes once committed JS warning is fixed"
+else
+  fail "js-lint should pass when clean (rc=$rc): $out"
+fi
+
+main_wt="$TMP/main-node-bins"
+linked_wt="$TMP/linked-node-bins"
+make_repo "$main_wt"
+mkdir -p "$main_wt/node_modules/.bin"
+printf '#!/bin/sh\necho "MAIN_BIOME_USED" >"%s/main-biome.txt"\nexit 0\n' "$TMP" >"$main_wt/node_modules/.bin/biome"
+printf '#!/bin/sh\necho "MAIN_MDL_USED" >"%s/main-mdl.txt"\nexit 0\n' "$TMP" >"$main_wt/node_modules/.bin/markdownlint-cli2"
+chmod +x "$main_wt/node_modules/.bin/biome" "$main_wt/node_modules/.bin/markdownlint-cli2"
+git_test_config "$main_wt" worktree add -q -b feat/wt-fallback "$linked_wt" HEAD
+
+stub_no_node="$TMP/stub-no-node"
+mkdir -p "$stub_no_node"
+for tool in shfmt shellcheck ruff lychee goimports actionlint typos; do
+  printf '#!/bin/sh\nexit 0\n' >"$stub_no_node/$tool"
+  chmod +x "$stub_no_node/$tool"
+done
+printf 'export const x = 1;\n' >"$linked_wt/sample.mjs"
+printf '# Heading\n' >"$linked_wt/doc.md"
+rc=0
+out="$(cd "$linked_wt" && PATH="$stub_no_node:/usr/bin:/bin" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 0)) && [[ -f "$TMP/main-biome.txt" && -f "$TMP/main-mdl.txt" && "$out" == *"PASS  biome"* && "$out" == *"PASS  markdownlint"* ]]; then
+  ok "linked worktree resolves node_modules/.bin/{biome,markdownlint-cli2} from main checkout"
+else
+  fail "linked worktree main-checkout node_modules fallback failed (rc=$rc): $out"
+fi
+git_test_config "$main_wt" worktree remove --force "$linked_wt"
+
 test_harness::report

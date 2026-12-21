@@ -232,7 +232,7 @@ class ProbeTests(unittest.TestCase):
             os.fspath(Path(sys.executable).resolve()).replace("\\", "/"),
             result["hook_python"],
         )
-        self.assertTrue(os.path.isabs(str(result["hook_python"])))
+        self.assertTrue(Path(str(result["hook_python"])).is_absolute())
         self.assertIn("data_root", result)
 
     def test_managed_settings_disable_overrides_user_enable(self) -> None:

@@ -168,7 +168,7 @@ def log_activity(
     if ids:
         entry["ids"] = list(ids)
     entry.update((k, v) for k, v in marks.items() if v)
-    doc["activity"] = kept[1 - ACTIVITY_CAP :] + [entry]
+    doc["activity"] = [*kept[1 - ACTIVITY_CAP :], entry]
 
 
 def lock_seconds() -> float:

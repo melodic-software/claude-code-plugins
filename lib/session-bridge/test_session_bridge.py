@@ -89,6 +89,7 @@ class ToyHandler(sb.LoopbackHandler):
     page_csp = "default-src 'none'"
 
     def route_get(self, url, query):
+        del query
         if url.path == "/":
             return self.send(200, b"<p>toy</p>", "text/html")
         return self.send(404, {"error": "not found"})
@@ -205,7 +206,7 @@ class TestPort(unittest.TestCase):
 
 class TestLineSeparators(BridgeCase):
     def test_a_wait_answer_escapes_u2028_and_u2029_but_keeps_other_unicode(self):
-        text = "a b c é"
+        text = "a\u2028b\u2029c é"
         self.hub.append(text)
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=TIMEOUT)
         try:
@@ -217,15 +218,15 @@ class TestLineSeparators(BridgeCase):
             raw = conn.getresponse().read().decode("utf-8")
         finally:
             conn.close()
-        self.assertNotIn(" ", raw)
-        self.assertNotIn(" ", raw)
+        self.assertNotIn("\u2028", raw)
+        self.assertNotIn("\u2029", raw)
         self.assertIn("\\u2028", raw)
         self.assertIn("\\u2029", raw)
         self.assertIn("é", raw)
         self.assertEqual(json.loads(raw)["events"][0]["text"], text)
 
     def test_dumps_line_round_trips(self):
-        value = {"t": "x y z"}
+        value = {"t": "x\u2028y\u2029z"}
         line = sb.dumps_line(value)
         self.assertEqual(len(line.splitlines()), 1)
         self.assertEqual(json.loads(line), value)
@@ -419,7 +420,7 @@ class TestLongPoll(BridgeCase):
     def test_after_a_seq_returns_later_events(self):
         self.hub.append("a")
         self.hub.append("b")
-        code, body, _ = self.request("GET", "/api/wait?after=1&timeout=1")
+        _code, body, _ = self.request("GET", "/api/wait?after=1&timeout=1")
         self.assertEqual([e["text"] for e in body["events"]], ["b"])
 
     def test_bad_query_numbers_are_400(self):
@@ -557,11 +558,13 @@ class TestClient(BridgeCase):
     def test_end_watcher_stops_only_the_watcher_of_the_full_data_dir_path(self):
         topics = [self.tmp / n / "interview-surface" for n in ("a", "b")]
         topics.append(self.tmp / "a" / "interview-surface-2")
+        bash = shutil.which("bash")
+        assert bash is not None
         procs = []
         for t in topics:
             t.mkdir(parents=True)
-            p = subprocess.Popen(
-                ["bash", "-c", "sleep 30; :", str(t.parent / "watch.sh"), str(t)]
+            p = subprocess.Popen(  # noqa: S603  # resolved bash spawning dummy watcher process for test
+                [bash, "-c", "sleep 30; :", str(t.parent / "watch.sh"), str(t)]
             )
             self.addCleanup(p.kill)
             procs.append(p)
@@ -597,8 +600,10 @@ class TestWatcherScripts(BridgeCase):
         self.env = {**os.environ, "WATCH_ID": "suite"}
 
     def run_script(self, name, *args, env=None, timeout=TIMEOUT):
-        return subprocess.run(
-            ["bash", str(self.bin / name), *args],
+        bash = shutil.which("bash")
+        assert bash is not None
+        return subprocess.run(  # noqa: S603  # resolved bash executing test fixture watcher script
+            [bash, str(self.bin / name), *args],
             capture_output=True,
             text=True,
             timeout=timeout,
@@ -776,7 +781,7 @@ class TestControlServer(unittest.TestCase):
             unittest.mock.patch.object(
                 sb.socket, "SO_EXCLUSIVEADDRUSE", 0x80000004, create=True
             ),
-            unittest.mock.patch.object(sb, "bind_without_lookup", lambda server: None),
+            unittest.mock.patch.object(sb, "bind_without_lookup", lambda _server: None),
         ):
             server.server_bind()
         self.assertEqual(calls, [(sb.socket.SOL_SOCKET, 0x80000004, 1)])
@@ -1083,7 +1088,7 @@ class TestRegExeReader(unittest.TestCase):
     """read_registry on WSL, with reg.exe stubbed at subprocess.run."""
 
     def read(self, result=None, raises=None):
-        def run(*args, **kwargs):
+        def run(*args, **_kwargs):
             if raises is not None:
                 raise raises
             return subprocess.CompletedProcess(args[0], *result)
@@ -1137,7 +1142,7 @@ class TestChannelServer(BridgeCase):
         (self.bin / "session-bridge.conf").write_text(
             "NAME=toy\nCONTROL=toy.sh\n", encoding="utf-8"
         )
-        self.proc = subprocess.Popen(
+        self.proc = subprocess.Popen(  # noqa: S603  # invokes session_bridge.py relay under test with sys.executable
             [sys.executable, str(self.bin / "session_bridge.py"), "relay"],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -1257,14 +1262,14 @@ class TestChannelServer(BridgeCase):
 class FakePageHandler(sb.BaseHTTPRequestHandler):
     """Answers every wait with the server's `body` and records each POST path."""
 
-    def do_GET(self):
+    def do_GET(self):  # noqa: N802
         raw = json.dumps(self.server.body).encode()
         self.send_response(200)
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
         self.wfile.write(raw)
 
-    def do_POST(self):
+    def do_POST(self):  # noqa: N802
         self.rfile.read(int(self.headers.get("Content-Length", 0)))
         self.server.posts.append(self.path)
         self.send_response(200)
@@ -1322,13 +1327,13 @@ class TestChannelRelayStops(unittest.TestCase):
                     self.assertNotIn(piece, stderr)
 
     def test_a_message_with_u2028_and_u2029_is_written_escaped(self):
-        self.server.send({"jsonrpc": "2.0", "params": {"content": "a b c é"}})
+        self.server.send({"jsonrpc": "2.0", "params": {"content": "a\u2028b\u2029c é"}})
         written = self.out.getvalue()
-        self.assertNotIn(" ", written)
-        self.assertNotIn(" ", written)
+        self.assertNotIn("\u2028", written)
+        self.assertNotIn("\u2029", written)
         self.assertIn("é", written)
         (line,) = written.splitlines()
-        self.assertEqual(json.loads(line)["params"]["content"], "a b c é")
+        self.assertEqual(json.loads(line)["params"]["content"], "a\u2028b\u2029c é")
 
     def test_a_held_lease_rings_fixed_text_and_logs_a_plain_holder(self):
         conflict = sb.Conflict({"error": "lease held", "holder": "other-session.1"})

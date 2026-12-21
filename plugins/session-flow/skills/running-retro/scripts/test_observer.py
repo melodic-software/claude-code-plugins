@@ -1119,7 +1119,13 @@ PRODUCED_RUN = json.loads(
     .read_text(encoding="utf-8")
 )
 COMPLETED_RUN = dict(PRODUCED_RUN, result="### Checkpoint findings\n\nok")
-PRODUCED_RUN_RECORD = {
+DEFAULT_RUN_META: dict[str, object] = {
+    "model": observer.user_config_default("observer_analysis_model"),
+    "effort": observer.user_config_default("observer_analysis_effort"),
+    "capped": False,
+}
+PRODUCED_RUN_RECORD: dict[str, object] = {
+    **DEFAULT_RUN_META,
     "usage": {
         "input_tokens": 2,
         "cache_creation_input_tokens": 98015,
@@ -1419,7 +1425,9 @@ class LedgerAndRetention(unittest.TestCase):
             status = json.loads(ob.status_path.read_text(encoding="utf-8"))
             reason = "analysis skipped: 2 lines < min 3"
             (run,) = status["analysis_runs"]
-            self.assertEqual({"skipped": reason, "lines": 2}, without_at(run))
+            self.assertEqual(
+                {**DEFAULT_RUN_META, "skipped": reason, "lines": 2}, without_at(run)
+            )
             self.assertIn(reason, ob.log_path.read_text(encoding="utf-8"))
 
     def test_at_min_lines_fires_analysis(self):
@@ -1488,8 +1496,10 @@ class LedgerAndRetention(unittest.TestCase):
                     (run,) = status["analysis_runs"]
                     self.assertEqual(
                         {
+                            **DEFAULT_RUN_META,
                             "failed": name,
                             "timeout_secs": 600.0,
+                            "capped": name == "TimeoutExpired",
                         },
                         without_at(run),
                     )
@@ -1502,13 +1512,14 @@ class LedgerAndRetention(unittest.TestCase):
             ob._write_status({"target_session": "keep", "byte_offset": 1})
             status = json.loads(ob.status_path.read_text(encoding="utf-8"))
             self.assertEqual(
-                [{"lines": 1}], [without_at(r) for r in status["analysis_runs"]]
+                [{**DEFAULT_RUN_META, "lines": 1}],
+                [without_at(r) for r in status["analysis_runs"]],
             )
             again = make_observer(tmp, session_id="keep")
             again._add_analysis_run({"lines": 2})
             status = json.loads(again.status_path.read_text(encoding="utf-8"))
             self.assertEqual(
-                [{"lines": 1}, {"lines": 2}],
+                [{**DEFAULT_RUN_META, "lines": 1}, {**DEFAULT_RUN_META, "lines": 2}],
                 [without_at(r) for r in status["analysis_runs"]],
             )
 
@@ -1645,7 +1656,7 @@ class OneShotRun(unittest.TestCase):
             status = read_json(ob.status_path)
             reason = "analysis skipped: 2 lines < min 3"
             self.assertEqual(
-                [{"skipped": reason, "lines": 2}],
+                [{**DEFAULT_RUN_META, "skipped": reason, "lines": 2}],
                 [without_at(r) for r in status["analysis_runs"]],
             )
             self.assertEqual(ob.transcript.stat().st_size, status["byte_offset"])

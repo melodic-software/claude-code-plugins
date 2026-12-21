@@ -83,8 +83,11 @@ TYPES = {
 _REPARSE = 0x400
 
 
-class BuildRefused(ValueError):
+class BuildRefusedError(ValueError):
     """A build folder that cannot be served: it holds a link, a hidden name or a special file, or is too big."""
+
+
+BuildRefused = BuildRefusedError
 
 
 def _linked(st):
@@ -227,7 +230,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.refuse
         raise AttributeError(name)
 
-    def log_message(self, format, *args):  # noqa: A002  # matches the base signature; requests are not logged
+    def log_message(self, format, *args):
         pass
 
     def end_headers(self):
@@ -266,7 +269,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.server.sending.acquire(timeout=WAIT):
             return self.answer(503, b"Busy\n", TEXT, {"Retry-After": "5"})
         try:
-            with open(f, "rb") as src:
+            with Path(f).open("rb") as src:
                 size = os.fstat(src.fileno()).st_size
                 self.send_response(200)
                 self.send_header(
@@ -282,7 +285,8 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             self.server.sending.release()
 
-    do_HEAD = do_GET
+    def do_HEAD(self):
+        self.do_GET()
 
 
 class Server(ThreadingHTTPServer):

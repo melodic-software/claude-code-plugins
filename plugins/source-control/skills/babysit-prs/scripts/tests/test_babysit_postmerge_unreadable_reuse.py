@@ -41,7 +41,7 @@ class CountingCheck:
     def __init__(self) -> None:
         self.runs = 0
 
-    def __call__(self, floor: datetime, identity: str) -> policy.PostMergeGate:
+    def __call__(self, _floor: datetime, _identity: str) -> policy.PostMergeGate:
         self.runs += 1
         return pm.gate_from_report(unreadable_report())
 
@@ -123,7 +123,7 @@ class UnreadableReuseTest(unittest.TestCase):
         passing = {"ok": True, "readable": True, "reason": None, "autoMerges": []}
         checks = 0
 
-        def check(floor: datetime, identity: str) -> policy.PostMergeGate:
+        def check(_floor: datetime, _identity: str) -> policy.PostMergeGate:
             nonlocal checks
             checks += 1
             return pm.gate_from_report(passing)

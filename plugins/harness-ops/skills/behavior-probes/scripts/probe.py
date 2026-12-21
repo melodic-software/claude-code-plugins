@@ -1019,7 +1019,7 @@ def collect_transcript(session: str, workdir: Path) -> str:
             continue
         for folder, _, _ in os.walk(path.parent, topdown=False):
             try:
-                os.rmdir(folder)
+                Path(folder).rmdir()
             except OSError:
                 pass
     hooks = workdir / HOOK_LOG

@@ -100,7 +100,7 @@ def run_tool(
     if extra_env:
         env.update(extra_env)
     try:
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603  # runs pinned repo linter/tool commands
             cmd,
             cwd=root,
             env=env,
@@ -206,7 +206,7 @@ def resolve_biome(root: Path) -> str:
     if on_path and on_path not in candidates:
         candidates.append(on_path)
     for candidate in candidates:
-        ver = subprocess.run(
+        ver = subprocess.run(  # noqa: S603  # probes resolved biome binary version
             [candidate, "--version"],
             capture_output=True,
             text=True,
@@ -284,7 +284,7 @@ def measure_biome(root: Path) -> Counter[str]:
 def resolve_pyright() -> tuple[list[str], dict[str, str]]:
     found = shutil.which("pyright")
     if found:
-        version_run = subprocess.run(
+        version_run = subprocess.run(  # noqa: S603  # probes resolved pyright binary version
             [found, "--version"],
             capture_output=True,
             text=True,

@@ -24,6 +24,8 @@ produced (bad storyboard, missing tool, capture failed); 3 a screenshot's sideca
 secret or machine data, or could not load its rules. Exits 3 and 4 write no video.
 """
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json
@@ -33,6 +35,7 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import media_captions
 import media_encode
@@ -85,8 +88,8 @@ def scan_texts(board, chapters, side):
     return texts
 
 
-def published(path, out):
-    with open(path, "rb") as f:
+def published(path: Path | str, out: Path) -> dict[str, Any]:
+    with Path(path).open("rb") as f:
         digest = hashlib.file_digest(f, "sha256").hexdigest()
         size = f.tell()
     return {"path": str(Path(path).relative_to(out)), "bytes": size, "sha256": digest}
@@ -440,8 +443,8 @@ def main(argv=None):
         return fail(2, f"{type(e).__name__}: {e}")
 
 
-def _run(argv):
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def _parse_args(argv: list[str] | None) -> argparse.Namespace:
+    ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     ap.add_argument("--storyboard", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
     voice = ap.add_mutually_exclusive_group(required=True)
@@ -476,7 +479,74 @@ def _run(argv):
         default=[],
         help="a regex the scan also refuses (repeatable)",
     )
-    a = ap.parse_args(argv)
+    return ap.parse_args(argv)
+
+
+def _prepare_output(out: Path, board: dict[str, Any]) -> int | None:
+    if out.exists() and any(out.iterdir()):
+        if not (out / MARKER).is_file():
+            return fail(
+                2,
+                f"{out} is not empty and was not written by stills.py; name a new or empty folder",
+            )
+        shutil.rmtree(out)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / MARKER).write_text(
+        "written by explainer-video stills.py; the next run clears this folder\n",
+        encoding="utf-8",
+    )
+    (out / "script.txt").write_text(media_timeline.script(board), encoding="utf-8")
+    return None
+
+
+def _split_if_oversize(
+    video: Path, tl: dict[str, Any], out: Path, limit: int, steps: list[str]
+) -> tuple[list[dict[str, Any]], str | None]:
+    if video.stat().st_size <= limit:
+        return [], None
+    try:
+        parts = media_size.split(
+            video,
+            [c["start_s"] for c in tl["chapters"]],
+            tl["duration"],
+            out / "parts",
+            limit,
+        )
+        steps.append("chapter-split")
+    except media_size.SizeError as e:
+        return [], str(e)
+    return parts, None
+
+
+def _report_manifest(
+    manifest: dict[str, Any], video: Path, tl: dict[str, Any], vstream: dict[str, Any]
+) -> int:
+    defects = manifest["defects"]
+    flags = manifest["quality"]["caption_flags"]
+    silent = manifest["silent_holds"]
+    oversize = manifest["oversize"]
+    print(
+        f"{manifest['status'].upper()}: {video} ({tl['duration']} s, {vstream.get('width')}x{vstream.get('height')}, "
+        f"{video.stat().st_size} bytes, min luma SSIM {manifest['quality']['min_luma_ssim']})"
+    )
+    for d in defects:
+        print(f"DEFECT: {d}")
+    for f in flags:
+        print(f"FLAG: {f}")
+    for s in silent:
+        print(
+            f"SILENT: moment {s['id']} holds {s['past_s']:.1f} s past its narration "
+            f"(frames need {s['needs_s']:.1f} s, narration {s['narration_s']:.1f} s)"
+        )
+    if oversize:
+        print(
+            f"OVERSIZE: {oversize}; host the whole video as an Actions artifact instead"
+        )
+    return 1 if defects else 0
+
+
+def _run(argv: list[str] | None) -> int:
+    a = _parse_args(argv)
     stitcher = None if a.stitcher in (None, "", "ffmpeg") else a.stitcher
     started = time.monotonic()
     raw = a.storyboard.read_bytes()
@@ -512,19 +582,9 @@ def _run(argv):
             f"{' and '.join(missing)} not found on PATH; install FFmpeg (https://ffmpeg.org/download.html)",
         )
     out = a.out.resolve()
-    if out.exists() and any(out.iterdir()):
-        if not (out / MARKER).is_file():
-            return fail(
-                2,
-                f"{out} is not empty and was not written by stills.py; name a new or empty folder",
-            )
-        shutil.rmtree(out)
-    out.mkdir(parents=True, exist_ok=True)
-    (out / MARKER).write_text(
-        "written by explainer-video stills.py; the next run clears this folder\n",
-        encoding="utf-8",
-    )
-    (out / "script.txt").write_text(media_timeline.script(board), encoding="utf-8")
+    prep_err = _prepare_output(out, board)
+    if prep_err is not None:
+        return prep_err
     if a.script_only:
         print(f"SCRIPT: {out / 'script.txt'} (storyboard valid, scan passed)")
         return 0
@@ -540,7 +600,7 @@ def _run(argv):
         )
     except (OSError, ValueError, KeyError) as e:
         return fail(2, f"the narration in {a.narration} is unusable: {e}")
-    steps = []
+    steps: list[str] = []
     try:
         frames = frames_of(board, chapters, out, stylesheet, base)
         steps.append("capture")
@@ -623,19 +683,7 @@ def _run(argv):
         )
         steps.append("contact-sheet")
         limit = media_size.limit_bytes(a.upload_limit_mb)
-        parts, oversize = [], None
-        if video.stat().st_size > limit:
-            try:
-                parts = media_size.split(
-                    video,
-                    [c["start_s"] for c in tl["chapters"]],
-                    tl["duration"],
-                    out / "parts",
-                    limit,
-                )
-                steps.append("chapter-split")
-            except media_size.SizeError as e:
-                oversize = str(e)
+        parts, oversize = _split_if_oversize(video, tl, out, limit, steps)
         shots = place_screenshots(board, base, side, out)
     except (
         media_encode.EncodeError,
@@ -646,7 +694,7 @@ def _run(argv):
     ) as e:
         return fail(2, f"{type(e).__name__}: {e}")
 
-    def rel(p):
+    def rel(p: Path | str) -> str:
         return str(Path(p).relative_to(out))
 
     manifest = {
@@ -689,24 +737,7 @@ def _run(argv):
     (out / "manifest.json").write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
     )
-    print(
-        f"{manifest['status'].upper()}: {video} ({tl['duration']} s, {vstream.get('width')}x{vstream.get('height')}, "
-        f"{video.stat().st_size} bytes, min luma SSIM {manifest['quality']['min_luma_ssim']})"
-    )
-    for d in defects:
-        print(f"DEFECT: {d}")
-    for f in flags:
-        print(f"FLAG: {f}")
-    for s in silent:
-        print(
-            f"SILENT: moment {s['id']} holds {s['past_s']:.1f} s past its narration "
-            f"(frames need {s['needs_s']:.1f} s, narration {s['narration_s']:.1f} s)"
-        )
-    if oversize:
-        print(
-            f"OVERSIZE: {oversize}; host the whole video as an Actions artifact instead"
-        )
-    return 1 if defects else 0
+    return _report_manifest(manifest, video, tl, vstream)
 
 
 if __name__ == "__main__":

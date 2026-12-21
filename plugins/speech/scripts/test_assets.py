@@ -245,7 +245,7 @@ class Check(unittest.TestCase):
 
     def test_a_missing_tool_fails_with_its_degrade_line_and_install_hints(self):
         rows = check.declared_rows(
-            self.prerequisites([self.entry()]), which=lambda name: None
+            self.prerequisites([self.entry()]), which=lambda _name: None
         )
         self.assertEqual(len(rows), 1)
         status, name, detail = rows[0]
@@ -273,7 +273,7 @@ class Check(unittest.TestCase):
             },
         )
         rows = check.declared_rows(
-            self.prerequisites([entry]), which=lambda name: sys.executable
+            self.prerequisites([entry]), which=lambda _name: sys.executable
         )
         self.assertEqual(rows[0][0], "FAIL")
         self.assertIn("is 3.10.1, below 3.12", rows[0][2])
@@ -285,7 +285,7 @@ class Check(unittest.TestCase):
             detect={"any": ["python3"], "import": "numpy"},
         )
         self.assertEqual(
-            check.declared_rows(self.prerequisites([entry]), which=lambda name: None),
+            check.declared_rows(self.prerequisites([entry]), which=lambda _name: None),
             [],
         )
 
@@ -338,7 +338,7 @@ class OpenAIModelRow(unittest.TestCase):
     def row(self, case, model="gpt-realtime-2.1-mini", today="2026-11-29"):
         reply, seen = self.CAPTURED[case], []
 
-        def fetch(req, timeout):
+        def fetch(req, **_kw):
             seen.append((req.full_url, req.get_header("Authorization")))
             body = io.BytesIO(json.dumps(reply["body"]).encode())
             if reply["status"] != 200:
@@ -351,7 +351,7 @@ class OpenAIModelRow(unittest.TestCase):
         return result, seen
 
     def test_a_served_model_passes(self):
-        (status, name, detail), seen = self.row("served")
+        (status, name, _detail), seen = self.row("served")
         self.assertEqual((status, name), ("PASS", "openai-model"))
         self.assertEqual(
             seen,
@@ -379,14 +379,14 @@ class OpenAIModelRow(unittest.TestCase):
         self.assertIn("no longer serves no-such-model", detail)
 
     def test_no_key_sends_nothing(self):
-        def fetch(req, timeout):
+        def fetch(_req, **_kw):
             raise AssertionError("no request without a key")
 
         status, _, _ = check.openai_model_row("gpt-realtime-2.1-mini", "", fetch=fetch)
         self.assertEqual(status, "INFO")
 
     def test_an_unreachable_api_warns_and_does_not_fail(self):
-        def fetch(req, timeout):
+        def fetch(_req, **_kw):
             raise urllib.error.URLError("offline")
 
         status, _, detail = check.openai_model_row(
@@ -403,9 +403,9 @@ class CheckSummary(unittest.TestCase):
         row = ("WARN", "openai-model", "gpt-4o-mini-tts shuts down on 2027-01-06")
         with (
             mock.patch.object(check, "declared_rows", list),
-            mock.patch.object(check, "openai_model_row", lambda model, key: row),
-            mock.patch.object(check, "package_row", lambda data: ("PASS", "p", "")),
-            mock.patch.object(check, "model_row", lambda data, d: ("PASS", "m", "")),
+            mock.patch.object(check, "openai_model_row", lambda _model, _key: row),
+            mock.patch.object(check, "package_row", lambda _data: ("PASS", "p", "")),
+            mock.patch.object(check, "model_row", lambda _data, _d: ("PASS", "m", "")),
             mock.patch("sys.stdout", out),
         ):
             code = check.main(["--data-dir", tempfile.mkdtemp()])

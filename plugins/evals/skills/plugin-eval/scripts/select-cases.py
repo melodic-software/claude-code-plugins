@@ -20,6 +20,8 @@ Exit codes:
 Python 3.8+, standard library only.
 """
 
+from __future__ import annotations
+
 import argparse
 import collections
 import importlib.util
@@ -29,7 +31,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, DefaultDict, Dict, FrozenSet, List, Optional, Set, Tuple, cast
+from typing import Any, cast
 
 MIN_PYTHON = (3, 8)
 DEFAULT_RUNS = 3
@@ -48,6 +50,7 @@ CASE_SKILLS_PY = str(HERE.parents[2] / "scripts" / "case_skills.py")
 CASE_COVERS_PY = str(Path(CASE_SKILLS_PY).with_name("case_covers.py"))
 VALIDATE_CASES_PY = str(HERE.parents[1] / "validate" / "scripts" / "validate-cases.py")
 SELECT_MAPPING_PY = str(HERE / "select_mapping.py")
+SELECT_CLASSIFIER_PY = str(HERE / "select_classifier.py")
 EVAL_VISIBILITY_PY = str(HERE / "eval_visibility.py")
 SELECT_PLUGINS_MJS = (".github", "scripts", "plugin-eval", "select-plugins.mjs")
 COMPARE_ARMS_SH = (".github", "scripts", "plugin-eval", "compare-arms.sh")
@@ -82,9 +85,10 @@ case_skills = _load_module("evals_case_skills", CASE_SKILLS_PY)
 case_covers: Any = _load_module("evals_case_covers", CASE_COVERS_PY)
 validate_cases = _load_module("evals_validate_cases", VALIDATE_CASES_PY)
 select_mapping = _load_module("evals_select_mapping", SELECT_MAPPING_PY)
+select_classifier = _load_module("evals_select_classifier", SELECT_CLASSIFIER_PY)
 eval_visibility = _load_module("evals_eval_visibility", EVAL_VISIBILITY_PY)
 
-NO_SIBLINGS: FrozenSet[str] = frozenset()
+NO_SIBLINGS: frozenset[str] = frozenset()
 
 CaseInfo = collections.namedtuple(
     "CaseInfo",
@@ -117,7 +121,7 @@ def eval_dir_of(plugin_dir):
         if not manifest_path.is_file():
             continue
         try:
-            with open(manifest_path, "r", encoding="utf-8") as handle:
+            with Path(manifest_path).open("r", encoding="utf-8") as handle:
                 manifest = json.load(handle)
         except (OSError, ValueError):
             continue
@@ -139,37 +143,38 @@ def _effective_runs(yaml_data, prompt_fm):
     return DEFAULT_RUNS
 
 
+def _is_yaml_body_line(line: str) -> bool:
+    stripped = line.strip()
+    return stripped != "" and not stripped.startswith("#")
+
+
+def _indent_of(line: str) -> int:
+    return len(line) - len(line.lstrip())
+
+
 def _grader_items(lines):
-    header = -1
-    for idx, line in enumerate(lines):
-        if GRADERS_HEADER_RE.match(line):
-            header = idx
-            break
+    header = next(
+        (idx for idx, line in enumerate(lines) if GRADERS_HEADER_RE.match(line)), -1
+    )
     if header == -1:
         return None
-
-    def is_body(line):
-        stripped = line.strip()
-        return stripped != "" and not stripped.startswith("#")
-
-    def indent_of(line):
-        return len(line) - len(line.lstrip())
-
-    first = -1
-    for idx in range(header + 1, len(lines)):
-        if is_body(lines[idx]):
-            first = idx
-            break
+    first = next(
+        (
+            idx
+            for idx in range(header + 1, len(lines))
+            if _is_yaml_body_line(lines[idx])
+        ),
+        -1,
+    )
     if first == -1 or not lines[first].lstrip().startswith("-"):
         return None
-
-    dash = indent_of(lines[first])
-    items = []
+    dash = _indent_of(lines[first])
+    items: list[list[int]] = []
     for idx in range(first, len(lines)):
         line = lines[idx]
-        if not is_body(line):
+        if not _is_yaml_body_line(line):
             continue
-        ind = indent_of(line)
+        ind = _indent_of(line)
         if ind < dash or (ind == dash and not line[dash:].startswith("-")):
             break
         if ind == dash:
@@ -198,7 +203,7 @@ def _strip_case_yaml(text):
     if all(paid):
         cuts = [(header, items[-1][1])]
     else:
-        cuts = [item for item, is_paid in zip(items, paid, strict=True) if is_paid]
+        cuts = [item for item, is_paid in zip(items, paid) if is_paid]  # noqa: B905  # Python 3.8 minimum
 
     stripped = "\n".join(
         line
@@ -216,7 +221,9 @@ def _strip_case_yaml(text):
 
     expected = dict(before)
     remaining_graders = [
-        g for g, is_paid in zip(graders, paid, strict=True) if not is_paid
+        g
+        for g, is_paid in zip(graders, paid)  # noqa: B905  # Python 3.8 minimum
+        if not is_paid
     ]
     if remaining_graders:
         expected["graders"] = remaining_graders
@@ -225,7 +232,7 @@ def _strip_case_yaml(text):
     if after != expected:
         raise ValueError("the cut changed more than the paid graders")
 
-    for grader, is_paid in zip(graders, paid, strict=True):
+    for grader, is_paid in zip(graders, paid):  # noqa: B905  # Python 3.8 minimum
         if not is_paid:
             continue
         gname = grader.get("name") if isinstance(grader, dict) else None
@@ -279,19 +286,14 @@ def _case_is_judged_only(case_dir):
     return (yaml_left + len(md_files) - len(paid_files)) == 0
 
 
-def load_case(repo_root, plugin, eval_dir, case_dir):
-    """Load one eval case into a CaseInfo record."""
-    case_path = Path(case_dir)
-    rel_from_eval = case_path.relative_to(eval_dir).as_posix()
-    rel_dir = case_path.relative_to(repo_root).as_posix()
-    yaml_path = case_path / "case.yaml"
-    prompt_path = case_path / "prompt.md"
-
+def _load_case_sources(
+    yaml_path: Path, prompt_path: Path
+) -> tuple[Any, Any, str, list[tuple[list[Any], str]], list[str]]:
     yaml_data = None
     prompt_fm = None
     prompt = ""
-    tag_sources = []
-    all_tags = []
+    tag_sources: list[tuple[list[Any], str]] = []
+    all_tags: list[str] = []
 
     if yaml_path.is_file():
         try:
@@ -324,19 +326,56 @@ def load_case(repo_root, plugin, eval_dir, case_dir):
             if isinstance(tags, list):
                 tag_sources.append((tags, "prompt.md"))
                 all_tags.extend(str(t) for t in tags)
+    return yaml_data, prompt_fm, prompt, tag_sources, all_tags
 
-    name = None
-    if isinstance(yaml_data, dict):
-        candidate = yaml_data.get("name")
-        if isinstance(candidate, str) and candidate:
-            name = candidate
-    if not name:
-        name = case_path.name
 
-    siblings: FrozenSet[str] = frozenset(
+def _scan_case_graders(
+    graders: list[Any], name: str, prompt_file: str
+) -> tuple[bool, list[str]]:
+    has_skill_grader = False
+    unread_graders: list[str] = []
+    for grader in graders:
+        gname, options, _ = grader
+        if not isinstance(options, dict) or options.get("type") != "tool_used":
+            continue
+        tool = options.get("tool")
+        if tool == "Skill":
+            has_skill_grader = True
+        if tool not in case_skills.TOOL_KINDS:
+            continue
+        pattern = options.get("input_match")
+        if (
+            isinstance(pattern, str)
+            and pattern.strip()
+            and not case_skills.references("", prompt_file, (), (grader,))
+        ):
+            unread_graders.append(f"{name}/{gname}")
+    return has_skill_grader, unread_graders
+
+
+def load_case(repo_root, plugin, eval_dir, case_dir):
+    """Load one eval case into a CaseInfo record."""
+    case_path = Path(case_dir)
+    rel_from_eval = case_path.relative_to(eval_dir).as_posix()
+    rel_dir = case_path.relative_to(repo_root).as_posix()
+    yaml_path = case_path / "case.yaml"
+    prompt_path = case_path / "prompt.md"
+
+    yaml_data, prompt_fm, prompt, tag_sources, all_tags = _load_case_sources(
+        yaml_path, prompt_path
+    )
+    name = (
+        yaml_data.get("name")
+        if isinstance(yaml_data, dict)
+        and isinstance(yaml_data.get("name"), str)
+        and yaml_data.get("name")
+        else case_path.name
+    )
+
+    siblings: frozenset[str] = frozenset(
         sibling.name
         for sibling in cast(
-            Set[Path],
+            "set[Path]",
             validate_cases.case_siblings(
                 validate_cases.sibling_root(eval_dir), case_dir
             ),
@@ -364,21 +403,7 @@ def load_case(repo_root, plugin, eval_dir, case_dir):
         if ref.kind == "agent" and ref.prefix
     }
 
-    has_skill_grader = False
-    unread_graders = []
-    for grader in graders:
-        gname, options, _ = grader
-        if not isinstance(options, dict) or options.get("type") != "tool_used":
-            continue
-        tool = options.get("tool")
-        if tool == "Skill":
-            has_skill_grader = True
-        if tool not in case_skills.TOOL_KINDS:
-            continue
-        pattern = options.get("input_match")
-        if isinstance(pattern, str) and pattern.strip():
-            if not case_skills.references("", prompt_file, (), (grader,)):
-                unread_graders.append("%s/%s" % (name, gname))
+    has_skill_grader, unread_graders = _scan_case_graders(graders, name, prompt_file)
 
     try:
         entries = case_covers.read_covers(case_dir)
@@ -436,9 +461,10 @@ def load_all_suites(repo_root):
 def plugin_diff_paths(repo_root, merge_base):
     """List the plugin paths changed since merge_base as compare-arms.sh lists
     them (no renames, git's default path quoting), or None when git fails."""
-    diff = subprocess.run(
+    git_exe = shutil.which("git") or "git"
+    diff = subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
         [
-            "git",
+            git_exe,
             "-C",
             repo_root,
             "diff",
@@ -491,7 +517,7 @@ def compare_refusals(repo_root, merge_base, diff_paths):
     node = shutil.which("node")
     if node is None:
         return None
-    done = subprocess.run(
+    done = subprocess.run(  # noqa: S603  # trusted node executable resolved via shutil.which
         [node, script, "--repo", repo_root, "--base", merge_base, "--head", "HEAD"],
         input="\n".join(paths) + "\n",
         capture_output=True,
@@ -516,9 +542,6 @@ def compare_refusals(repo_root, merge_base, diff_paths):
     return refused
 
 
-CutGroups = Optional[List[Tuple[str, FrozenSet[str]]]]
-
-
 def select_cases(repo_root, diff_base, merge_base, refusals=True):
     """Compute affected cases per plugin for `diff_base...HEAD`."""
     entries = select_mapping.changed_entries(repo_root, diff_base)
@@ -532,462 +555,33 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
             "warning: select-plugins.mjs gave no readable result; compare-mode refusals are unchecked\n"
         )
         refused = {}
-    eval_dirs, cases_by_plugin = load_all_suites(repo_root)
-    edited_covers: Set[str] = set()
-    for entry in cast(List[Tuple[str, str, Optional[str]]], entries):
-        edited_covers.update(
-            path
-            for path in entry[1:]
-            if path is not None and path.endswith("/" + case_covers.COVERS_FILE)
-        )
-    suites = cast(Dict[str, List[Any]], cases_by_plugin)
-    for cases in suites.values():
-        for index, case in enumerate(cases):
-            if case.rel_dir + "/" + case_covers.COVERS_FILE in edited_covers:
-                cases[index] = case._replace(covers=None)
-    all_cases = [c for cases in cases_by_plugin.values() for c in cases]
-    fixture_ref_cache = {}
-
-    run_cases = collections.defaultdict(set)
-    after_merge_cases = collections.defaultdict(set)
-    no_run_cases = collections.defaultdict(set)
-    no_run_exempt = collections.defaultdict(set)
-    uncovered = collections.defaultdict(set)
-    plugin_wide = collections.defaultdict(set)
-    unmapped = collections.defaultdict(set)
-    unread_graders = collections.defaultdict(set)
-
-    changed_skills = collections.defaultdict(set)
-    cut_groups: DefaultDict[Tuple[str, str], Dict[str, CutGroups]] = (
-        collections.defaultdict(dict)
+    deps = select_classifier.SelectionDeps(
+        load_all_suites=load_all_suites,
+        select_mapping=select_mapping,
+        case_covers=case_covers,
+        eval_visibility=eval_visibility,
+        arms=ARMS,
+        plugin_script_dirs=PLUGIN_SCRIPT_DIRS,
+        plugin_doc_files=PLUGIN_DOC_FILES,
     )
-    flag_cuts = collections.defaultdict(set)
-    script_only_skills = set()
-    changed_agents = {}
-    deleted_agents = []
-    added_agents = []
-    modified_dispatchers = []
-    skill_or_agent_plugins = set()
-
-    no_run_paths = set()
-
-    def no_run_edit(code, rel_path, eval_abs=None, cases=(), owning_case=None):
-        if rel_path in no_run_paths:
-            return True
-        if code != "M":
-            return False
-        deleted = ()
-        if owning_case is not None and rel_path.endswith("/case.yaml"):
-            deleted = eval_visibility.deleted_lines(repo_root, merge_base, rel_path)
-        hidden = bool(cases) and eval_visibility.hidden_from_agent(
-            eval_abs,
-            str(Path(repo_root) / rel_path),
-            cases,
-            owning_case,
-            deleted,
-        )
-        return select_mapping.is_no_run_file_change(
-            repo_root, merge_base, rel_path, rel_path, hidden
-        )
-
-    expanded = []
-    for code, path_a, path_b in entries:
-        if code == "R" and path_b is not None:
-            old_agent = select_mapping._agent_key_from_path(path_a)
-            new_agent = select_mapping._agent_key_from_path(path_b)
-            if old_agent and new_agent:
-                kind = (
-                    "cut"
-                    if select_mapping.diff_blobs_has_cut(
-                        repo_root, merge_base, path_a, path_b
-                    )
-                    else "additive"
-                )
-                if changed_agents.get(new_agent) != "cut":
-                    changed_agents[new_agent] = kind
-                skill_or_agent_plugins.add(new_agent[0])
-                if select_mapping.skills_for_agent(repo_root, *old_agent) or any(
-                    select_mapping._case_covers_agent(c, old_agent) for c in all_cases
-                ):
-                    changed_agents[old_agent] = "cut"
-                    skill_or_agent_plugins.add(old_agent[0])
-                continue
-            if select_mapping.is_no_run_file_change(
-                repo_root, merge_base, path_a, path_b
-            ):
-                no_run_paths.add(path_b)
-                expanded.append(("M", path_b))
-                continue
-            expanded.append(("D", path_a))
-            expanded.append(("A", path_b))
-        elif code == "C" and path_b is not None:
-            expanded.append(("A", path_b))
-        else:
-            expanded.append((code, path_a))
-
-    for old_path, new_path in select_mapping.swap_rename_pairs(
-        repo_root,
-        merge_base,
-        [p for c, p in expanded if c == "D" and p.startswith("plugins/")],
-        [p for c, p in expanded if c == "A" and p.startswith("plugins/")],
-    ):
-        expanded.remove(("D", old_path))
-        expanded[expanded.index(("A", new_path))] = ("M", new_path)
-        no_run_paths.add(new_path)
-
-    for code, rel_path in expanded:
-        parts = rel_path.split("/")
-        if len(parts) < 3 or parts[0] != "plugins":
-            continue
-        plugin = parts[1]
-        rel_in_plugin = "/".join(parts[2:])
-        ed_name = eval_dirs.get(plugin, "evals")
-
-        if select_mapping._is_plugin_wide(rel_in_plugin):
-            plugin_wide[plugin].add(rel_path)
-            continue
-
-        if parts[2] == "skills" and len(parts) >= 4:
-            if code == "M":
-                modified_dispatchers.append(rel_path)
-            skill = parts[3]
-            inner_parts = parts[4:]
-            if not inner_parts:
-                unmapped[plugin].add(rel_path)
-                continue
-            if inner_parts == ["SKILL.md"]:
-                body_cls, desc_cls, cut_flags = select_mapping.classify_skill_md(
-                    repo_root, diff_base, merge_base, rel_path
-                )
-                if cut_flags or body_cls == "cut":
-                    cut_groups[(plugin, skill)][rel_in_plugin] = (
-                        select_mapping.skill_md_cut_groups(
-                            repo_root, diff_base, merge_base, rel_path
-                        )
-                    )
-                if cut_flags:
-                    changed_skills[(plugin, skill)].add("flag_cut")
-                    flag_cuts[(plugin, skill)].update(cut_flags)
-                elif body_cls == "cut":
-                    changed_skills[(plugin, skill)].add("body_cut")
-                elif body_cls == "additive":
-                    changed_skills[(plugin, skill)].add("body_additive")
-                if desc_cls == "cut":
-                    changed_skills[(plugin, skill)].add("desc_cut")
-                elif desc_cls == "additive":
-                    changed_skills[(plugin, skill)].add("desc_additive")
-                elif desc_cls == "exempt":
-                    changed_skills[(plugin, skill)].add("desc_exempt")
-                skill_or_agent_plugins.add(plugin)
-            elif select_mapping._is_script_path(inner_parts):
-                script_only_skills.add((plugin, skill))
-            else:
-                reason = (
-                    "body_cut"
-                    if select_mapping.diff_has_cut(repo_root, diff_base, rel_path)
-                    else "body_additive"
-                )
-                changed_skills[(plugin, skill)].add(reason)
-                if reason == "body_cut":
-                    cut_groups[(plugin, skill)][rel_in_plugin] = (
-                        select_mapping.file_cut_groups(
-                            repo_root, diff_base, merge_base, rel_path
-                        )
-                    )
-                skill_or_agent_plugins.add(plugin)
-            continue
-
-        if parts[2] in ("reference", "context") and len(parts) >= 4:
-            citing = select_mapping.skills_citing_plugin_file(
-                repo_root, plugin, rel_in_plugin
-            )
-            if not citing:
-                unmapped[plugin].add(rel_path)
-            else:
-                reason = (
-                    "body_cut"
-                    if select_mapping.diff_has_cut(repo_root, diff_base, rel_path)
-                    else "body_additive"
-                )
-                groups = (
-                    select_mapping.file_cut_groups(
-                        repo_root, diff_base, merge_base, rel_path
-                    )
-                    if reason == "body_cut"
-                    else None
-                )
-                for skill_key in citing:
-                    changed_skills[skill_key].add(reason)
-                    if reason == "body_cut":
-                        cut_groups[skill_key][rel_in_plugin] = groups
-                    skill_or_agent_plugins.add(skill_key[0])
-            continue
-
-        if parts[2] == "agents" and len(parts) == 4 and parts[3].endswith(".md"):
-            agent_name = parts[3][:-3]
-            agent_key = (plugin, agent_name)
-            kind = (
-                "cut"
-                if select_mapping.diff_has_cut(repo_root, diff_base, rel_path)
-                else "additive"
-            )
-            if changed_agents.get(agent_key) != "cut":
-                changed_agents[agent_key] = kind
-            if code == "D":
-                deleted_agents.append((agent_key, rel_path))
-            elif code == "A":
-                added_agents.append((agent_key, rel_path))
-            skill_or_agent_plugins.add(plugin)
-            continue
-
-        if parts[2] == "workflows" and len(parts) == 4 and parts[3].endswith(".js"):
-            if code == "M":
-                modified_dispatchers.append(rel_path)
-            for skill_key in select_mapping.skills_for_workflow(
-                repo_root, plugin, parts[3][:-3]
-            ):
-                script_only_skills.add(skill_key)
-            continue
-
-        if parts[2] == ed_name and len(parts) >= 4:
-            suite_cases = cases_by_plugin.get(plugin, [])
-            owning_case = None
-            for case in suite_cases:
-                if rel_path.startswith(case.rel_dir + "/"):
-                    owning_case = case
-                    break
-            eval_abs = str(Path(repo_root) / "plugins" / plugin / ed_name)
-            if owning_case is not None:
-                inner = rel_path[len(owning_case.rel_dir) + 1 :]
-                sharing = [owning_case] + select_mapping.cases_citing_suite_file(
-                    eval_abs,
-                    str(Path(repo_root).joinpath(*parts)),
-                    suite_cases,
-                    ref_cache=fixture_ref_cache,
-                )
-                if (
-                    inner.startswith("samples/")
-                    or inner == case_covers.COVERS_FILE
-                    or no_run_edit(code, rel_path, eval_abs, sharing, owning_case)
-                ):
-                    no_run_cases[plugin].add(owning_case)
-                elif inner in (
-                    "case.yaml",
-                    "prompt.md",
-                ) and select_mapping.is_description_only_case_edit(
-                    repo_root, merge_base, rel_path, inner
-                ):
-                    no_run_cases[plugin].add(owning_case)
-                else:
-                    run_cases[plugin].update(sharing)
-                unread_graders[plugin].update(owning_case.unread_graders)
-            else:
-                if parts[3] == "results" or select_mapping._is_test_script(parts[-1]):
-                    continue
-                target_abs = str(Path(repo_root).joinpath(*parts))
-                cited_cases = select_mapping.cases_citing_suite_file(
-                    eval_abs, target_abs, suite_cases, ref_cache=fixture_ref_cache
-                )
-                if cited_cases:
-                    no_run = no_run_edit(code, rel_path, eval_abs, cited_cases)
-                    target = no_run_cases if no_run else run_cases
-                    for case in cited_cases:
-                        target[plugin].add(case)
-                elif Path(target_abs).exists():
-                    unmapped[plugin].add(rel_path)
-            continue
-
-        if parts[2] in PLUGIN_SCRIPT_DIRS or rel_in_plugin in PLUGIN_DOC_FILES:
-            continue
-
-        unmapped[plugin].add(rel_path)
-
+    ctx = select_classifier.SelectionContext(repo_root, diff_base, merge_base, deps)
+    typed_entries = cast("list[tuple[str, str, str | None]]", entries)
+    state = select_classifier.SelectionState(ctx, typed_entries)
+    for code, rel_path in state.expand_entries(typed_entries):
+        state.classify_entry(code, rel_path)
     select_mapping._pair_unmatched_agent_renames(
         repo_root,
         merge_base,
         select_mapping.AgentRenameCandidates(
-            deleted=deleted_agents,
-            added=added_agents,
-            dispatchers=modified_dispatchers,
+            deleted=state.deleted_agents,
+            added=state.added_agents,
+            dispatchers=state.modified_dispatchers,
         ),
-        changed_agents,
+        state.changed_agents,
     )
-
-    for skill_key in script_only_skills:
-        for case in all_cases:
-            if select_mapping._case_covers_skill(case, skill_key):
-                no_run_cases[case.plugin].add(case)
-
-    for (plugin, skill), reasons in sorted(changed_skills.items()):
-        skill_key = (plugin, skill)
-        skill_cases = [
-            c for c in all_cases if select_mapping._case_covers_skill(c, skill_key)
-        ]
-        trigger_cases = [
-            c
-            for c in all_cases
-            if c.is_trigger_or_no_fire and (c.plugin == plugin or plugin in c.siblings)
-        ]
-        changes = {
-            path: case_covers.merge_groups(groups)
-            for path, groups in cut_groups.get(skill_key, {}).items()
-        }
-        uncovering: Set[Any] = {
-            c
-            for c in cast(List[Any], skill_cases)
-            if c.plugin == plugin
-            and not case_covers.covers_change(c.covers, skill, changes)
-        }
-        if "body_cut" in reasons:
-            if skill_cases:
-                uncovered_cuts = select_mapping.uncovered_cuts(
-                    cast(str, plugin),
-                    cast(str, skill),
-                    cast(List[Any], skill_cases),
-                    cut_groups.get(cast(Tuple[str, str], skill_key), {}),
-                )
-                uncovered[plugin].update(uncovered_cuts)
-            for case in cast(List[Any], skill_cases):
-                (no_run_cases if case in uncovering else run_cases)[case.plugin].add(
-                    case
-                )
-        elif "flag_cut" in reasons:
-            flags = flag_cuts[skill_key]
-            passing = [
-                c for c in skill_cases if select_mapping.case_passes_flag(c, flags)
-            ]
-            reached = [c for c in passing if c not in uncovering]
-            for case in skill_cases:
-                (run_cases if case in reached else no_run_cases)[case.plugin].add(case)
-            if skill_cases and not reached:
-                why = "covers" if passing else ",".join(sorted(flags))
-                uncovered[plugin].add("%s:%s(%s)" % (plugin, skill, why))
-        elif "body_additive" in reasons:
-            for case in skill_cases:
-                no_run_cases[case.plugin].add(case)
-
-        if "desc_cut" in reasons:
-            for case in trigger_cases:
-                run_cases[case.plugin].add(case)
-            for case in skill_cases:
-                run_cases[case.plugin].add(case)
-        elif "desc_additive" in reasons:
-            for case in trigger_cases:
-                after_merge_cases[case.plugin].add(case)
-        elif "desc_exempt" in reasons:
-            no_run_exempt[plugin].add("%s:%s" % (plugin, skill))
-            for case in trigger_cases:
-                no_run_cases[case.plugin].add(case)
-
-        desc_only = reasons <= {"desc_cut", "desc_additive"}
-        if not skill_cases or (desc_only and not trigger_cases):
-            uncovered[plugin].add("%s:%s" % (plugin, skill))
-
-    for (plugin, agent_name), kind in sorted(changed_agents.items()):
-        agent_key = (plugin, agent_name)
-        dispatched_by = select_mapping.skills_for_agent(repo_root, plugin, agent_name)
-        for skill_key in dispatched_by:
-            skill_or_agent_plugins.add(skill_key[0])
-        agent_cases = [
-            c
-            for c in all_cases
-            if any(select_mapping._case_covers_skill(c, sk) for sk in dispatched_by)
-            or select_mapping._case_covers_agent(c, agent_key)
-        ]
-        if not agent_cases:
-            uncovered[plugin].add("%s:%s" % (plugin, agent_name))
-        elif kind == "cut":
-            for case in agent_cases:
-                run_cases[case.plugin].add(case)
-        else:
-            for case in agent_cases:
-                no_run_cases[case.plugin].add(case)
-
-    for case in cast(List[Any], all_cases):
-        if case.plugin in skill_or_agent_plugins or not case.siblings.isdisjoint(
-            skill_or_agent_plugins
-        ):
-            unread_graders[case.plugin].update(case.unread_graders)
-
-    affected_plugins = sorted(
-        set(run_cases)
-        | set(after_merge_cases)
-        | set(no_run_cases)
-        | set(no_run_exempt)
-        | set(uncovered)
-        | set(plugin_wide)
-        | set(unmapped)
-        | set(unread_graders)
-        | set(refused)
-    )
-
-    result = {}
-    for plugin in affected_plugins:
-        run_set = run_cases.get(plugin, set())
-        det_cases = sorted({c.name for c in run_set if not c.judged_only})
-        judged = sorted({c.name for c in run_set if c.judged_only})
-        run_names = set(det_cases) | set(judged)
-        suite_only = []
-        if comparable is not None and plugin not in comparable:
-            suite_only, det_cases = det_cases, []
-
-        ram_set = {
-            c for c in after_merge_cases.get(plugin, set()) if c.name not in run_names
-        }
-        ram_names = sorted({c.name for c in ram_set})
-        scheduled_names = run_names | set(ram_names)
-
-        no_run_names = sorted(
-            {
-                c.name
-                for c in no_run_cases.get(plugin, set())
-                if c.name not in scheduled_names
-            }
-        )
-        exempt_list = sorted(no_run_exempt.get(plugin, set()))
-        uncovered_list = sorted(uncovered.get(plugin, set()))
-        plugin_wide_list = sorted(plugin_wide.get(plugin, set()))
-        unmapped_list = sorted(unmapped.get(plugin, set()))
-        unread_list = sorted(unread_graders.get(plugin, set()))
-        refused_list = refused.get(plugin, [])
-
-        if not any(
-            (
-                det_cases,
-                suite_only,
-                judged,
-                no_run_names,
-                exempt_list,
-                uncovered_list,
-                ram_names,
-                plugin_wide_list,
-                unmapped_list,
-                unread_list,
-                refused_list,
-            )
-        ):
-            continue
-
-        scheduled_cases = [
-            c for c in cases_by_plugin.get(plugin, []) if c.name in scheduled_names
-        ]
-        agent_runs = sum(case.runs * ARMS for case in scheduled_cases)
-
-        result["plugins/" + plugin] = {
-            "cases": det_cases,
-            "suite-only": suite_only,
-            "judged": judged,
-            "affected-no-run": no_run_names,
-            "no-run-exempt": exempt_list,
-            "uncovered": uncovered_list,
-            "run-after-merge": ram_names,
-            "plugin-wide": plugin_wide_list,
-            "unmapped": unmapped_list,
-            "unread-graders": unread_list,
-            "compare-refused": refused_list,
-            "agent-runs": agent_runs,
-        }
-    return result
+    state.apply_skill_changes()
+    state.apply_agent_changes()
+    return state.build_result(comparable, refused)
 
 
 def format_text(result):
@@ -1011,22 +605,26 @@ def format_text(result):
         for key in list_keys:
             values = data[key]
             if values:
-                lines.append("%s: %s" % (key, " ".join(values)))
+                lines.append("{}: {}".format(key, " ".join(values)))
             if key == "affected-no-run" and data["no-run-exempt"]:
                 lines.append(
-                    "no-run-exempt: %s; %s"
-                    % (" ".join(data["no-run-exempt"]), NO_RUN_EXEMPT_REASON)
+                    "no-run-exempt: {}; {}".format(
+                        " ".join(data["no-run-exempt"]), NO_RUN_EXEMPT_REASON
+                    )
                 )
         if data.get("suite-only"):
             lines.append(
-                "suite-only: %s; %s" % (" ".join(data["suite-only"]), SUITE_ONLY_REASON)
+                "suite-only: {}; {}".format(
+                    " ".join(data["suite-only"]), SUITE_ONLY_REASON
+                )
             )
         if data.get("compare-refused"):
             lines.append(
-                "compare-refused: %s; %s"
-                % ("; ".join(data["compare-refused"]), COMPARE_REFUSED_ADVICE)
+                "compare-refused: {}; {}".format(
+                    "; ".join(data["compare-refused"]), COMPARE_REFUSED_ADVICE
+                )
             )
-        lines.append("agent-runs: %d" % data["agent-runs"])
+        lines.append(f"agent-runs: {data['agent-runs']}")
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks)
 
@@ -1035,7 +633,7 @@ def main(argv=None):
     """CLI entry point for select-cases."""
     if sys.version_info < MIN_PYTHON:
         sys.stderr.write(
-            "error: select-cases needs Python %d.%d or newer\n" % MIN_PYTHON
+            f"error: select-cases needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or newer\n"
         )
         return 2
     parser = argparse.ArgumentParser(
@@ -1065,15 +663,15 @@ def main(argv=None):
     repo_path = Path(args.repo).resolve()
     repo_arg = str(repo_path)
     if not repo_path.is_dir():
-        sys.stderr.write("error: not a directory: %s\n" % args.repo)
+        sys.stderr.write(f"error: not a directory: {args.repo}\n")
         return 2
     repo_root = select_mapping.resolve_repo_root(repo_arg)
     if repo_root is None:
-        sys.stderr.write("error: not a git repository: %s\n" % args.repo)
+        sys.stderr.write(f"error: not a git repository: {args.repo}\n")
         return 2
     merge_base = select_mapping.resolve_merge_base(repo_root, args.diff_base)
     if merge_base is None:
-        sys.stderr.write("error: unreadable diff base: %s\n" % args.diff_base)
+        sys.stderr.write(f"error: unreadable diff base: {args.diff_base}\n")
         return 2
     dirty = select_mapping.has_uncommitted_plugin_changes(repo_root)
     if dirty is None:
@@ -1087,7 +685,7 @@ def main(argv=None):
 
     result = select_cases(repo_root, args.diff_base, merge_base, args.refusals)
     if result is None:
-        sys.stderr.write("error: failed to read git diff against %s\n" % args.diff_base)
+        sys.stderr.write(f"error: failed to read git diff against {args.diff_base}\n")
         return 2
 
     if args.json:

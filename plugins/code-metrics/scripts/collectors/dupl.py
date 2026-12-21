@@ -133,7 +133,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     min_lines = int_or_none(os.environ.get("CODE_METRICS_DUP_MIN_LINES")) or int(
         DEFAULT_MIN_LINES
     )
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603  # trusted dupl executable resolved via shutil.which
         [
             exe,
             "-t",

@@ -19,27 +19,40 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 INDEX = re.compile(r"^- .*\|\s*(features/|entry points:)")
 FENCE = re.compile(r"\s*(```|~~~)")
 
 
-class Refused(Exception):
+class RefusedError(Exception):
     pass
 
 
-def git(top, *args):
-    res = subprocess.run(
-        ["git", "--no-replace-objects", "-C", top, "-c", "core.fsmonitor=false", *args],
+def git(top: str | Path, *args: str) -> bytes:
+    git_bin = shutil.which("git")
+    if git_bin is None:
+        raise RefusedError("git executable not found on PATH")
+    res = subprocess.run(  # noqa: S603  # resolved git binary with literal flags
+        [
+            git_bin,
+            "--no-replace-objects",
+            "-C",
+            str(top),
+            "-c",
+            "core.fsmonitor=false",
+            *args,
+        ],
         capture_output=True,
         env=ENV,
         check=False,
     )
     if res.returncode != 0:
-        raise Refused(
+        raise RefusedError(
             f"git {args[0]} failed: {res.stderr.decode(errors='replace').strip()}"
         )
     return res.stdout
@@ -119,27 +132,31 @@ def feature_id(path):
     )
 
 
-def inside(path, root):
-    return os.path.commonpath([path, root]) == root
+def inside(path: str | Path, root: str | Path) -> bool:
+    return Path(path).is_relative_to(Path(root))
 
 
 class Mapper:
     def __init__(self, skill_dir, rel):
-        self.skill_dir = skill_dir
+        self.skill_dir = Path(skill_dir)
         self.rel = rel
         self.features = {}
         self.matched = set()
         self.notes = []
 
     def read(self, path):
-        full = os.path.realpath(os.path.join(self.skill_dir, path))
+        try:
+            full = (self.skill_dir / path).resolve()
+        except (OSError, RuntimeError):
+            self.notes.append(f"{path} could not be read")
+            return None
         if not re.fullmatch(r"features/.+\.md", path) or not inside(
             full, self.skill_dir
         ):
             self.notes.append(f"{path} is not a feature file inside the control skill")
             return None
         try:
-            with open(full, encoding="utf-8") as f:
+            with full.open(encoding="utf-8") as f:
                 return list(unfenced(f.read()))
         except OSError:
             self.notes.append(f"{path} could not be read")
@@ -177,11 +194,12 @@ class Mapper:
 
 
 def run(a):
-    if not os.path.isdir(a.repo):
-        raise Refused(f"{a.repo} is not a directory")
-    top = os.path.realpath(
+    repo_path = Path(a.repo)
+    if not repo_path.is_dir():
+        raise RefusedError(f"{a.repo} is not a directory")
+    top = Path(
         os.fsdecode(git(a.repo, "rev-parse", "--show-toplevel").rstrip(b"\n"))
-    )
+    ).resolve()
     out = git(
         top,
         "diff",
@@ -196,19 +214,19 @@ def run(a):
     )
     files = sorted({os.fsdecode(p) for p in out.split(b"\0") if p})
 
-    project = os.path.realpath(a.project_dir or top)
+    project = Path(a.project_dir).resolve() if a.project_dir else top
     if not inside(project, top):
-        raise Refused(f"--project-dir {a.project_dir} is outside the repository")
-    prefix = os.path.relpath(project, top).replace(os.sep, "/")
+        raise RefusedError(f"--project-dir {a.project_dir} is outside the repository")
+    prefix = project.relative_to(top).as_posix()
     lead = "" if prefix == "." else prefix + "/"
     rel = {f: f[len(lead) :] if f.startswith(lead) else None for f in files}
 
-    trusted = os.path.realpath(a.trusted_root) if a.trusted_root else None
+    trusted = Path(a.trusted_root).resolve() if a.trusted_root else None
     result = {
         "app": a.app,
         "control_skill": a.control_skill,
         "source": a.source if a.hub else "none",
-        "trusted_root": trusted,
+        "trusted_root": str(trusted) if trusted is not None else None,
         "base": a.base,
         "head": a.head,
         "features": [],
@@ -216,17 +234,17 @@ def run(a):
         "note": "No control skill: nothing matched",
     }
     if a.hub:
-        hub = os.path.realpath(a.hub)
-        skill_dir = os.path.realpath(a.skill_dir or os.path.dirname(hub))
+        hub = Path(a.hub).resolve()
+        skill_dir = Path(a.skill_dir).resolve() if a.skill_dir else hub.parent
         if trusted and not (inside(hub, trusted) and inside(skill_dir, trusted)):
-            raise Refused(
+            raise RefusedError(
                 f"control skill {a.hub} is outside --trusted-root {a.trusted_root}"
             )
         try:
-            with open(hub, encoding="utf-8") as f:
+            with hub.open(encoding="utf-8") as f:
                 hub_lines = list(unfenced(f.read()))
         except OSError:
-            raise Refused(f"control skill {a.hub} could not be read") from None
+            raise RefusedError(f"control skill {a.hub} could not be read") from None
         m = Mapper(skill_dir, rel)
         m.visit(hub_lines, files, frozenset())
         result["features"] = list(m.features.values())
@@ -236,10 +254,11 @@ def run(a):
             notes = [f"control skill present, {len(files)} files unmatched", *notes]
         result["note"] = "; ".join(notes) or None
 
-    os.makedirs(a.out, exist_ok=True)
-    path = os.path.join(a.out, "affected.json")
-    if os.path.lexists(path):
-        os.unlink(path)
+    out_dir = Path(a.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / "affected.json"
+    if path.exists() or path.is_symlink():
+        path.unlink()
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(result, f, indent=2)
@@ -269,7 +288,7 @@ def main(argv):
         p.error("--base and --head take a ref")
     try:
         run(a)
-    except Refused as why:
+    except RefusedError as why:
         print(f"affected_features.py: {why}", file=sys.stderr)
         return 1
     return 0

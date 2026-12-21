@@ -12,14 +12,14 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_merge_policy_carry as policy_carry  # noqa: E402
-import babysit_merge_policy_config_read as policy_config_read  # noqa: E402
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
+import babysit_merge_policy as policy
+import babysit_merge_policy_carry as policy_carry
+import babysit_merge_policy_config_read as policy_config_read
+import babysit_merge_policy_gh as policy_gh
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from capped_compare import docs_diff  # noqa: E402
-from test_babysit_lane_reviews import (  # noqa: E402
+from capped_compare import docs_diff
+from test_babysit_lane_reviews import (
     BASE,
     DOC,
     FLOOR_ROWS,
@@ -242,9 +242,12 @@ def carried(head_files: list[dict[str, object]], **opts: Any) -> list[str]:
     timeline = opts.get("timeline")
 
     def get(endpoint: str, env: object = None) -> tuple[int | None, object]:
+        _ = env
         return _carried_get(fx, endpoint)
 
-    def paginated(endpoint: str, label: str, *args: object, **kwargs: object) -> object:
+    def paginated(
+        endpoint: str, label: str, *_args: object, **_kwargs: object
+    ) -> object:
         if fx.reads is not None:
             fx.reads.append(endpoint)
         assert endpoint.startswith(f"repos/{REPO}/issues/{fx.pr['number']}/timeline"), (
@@ -379,14 +382,14 @@ class ALiftCarriesOverABaseMerge(unittest.TestCase):
                 mock.patch.object(
                     policy_carry,
                     "_cap_diffs",
-                    side_effect=lambda o, n, specs, cs, d=diffs: (
+                    side_effect=lambda _o, _n, specs, _cs, d=diffs: (
                         d if len(specs) == 2 and specs[0].startswith(OLD) else None
                     ),
                 ),
             ):
                 self.assertEqual(carried([HELD_PATCH, SHARED_HEAD], **case), lifted)
         with mock.patch.object(
-            policy_carry, "_cap_diffs", side_effect=lambda o, n, specs, cs: None
+            policy_carry, "_cap_diffs", side_effect=lambda _o, _n, _specs, _cs: None
         ):
             self.assertEqual(
                 carried([HELD_PATCH, SHARED_HEAD], **case), [], "no diff read"
@@ -416,7 +419,7 @@ class ALiftCarriesOverABaseMerge(unittest.TestCase):
 
         def read(answer: object) -> object:
             def cap_diffs(
-                owner: str, name: str, specs: list[str], compares: list[object]
+                _owner: str, _name: str, specs: list[str], _compares: list[object]
             ) -> object:
                 if specs != [f"{OLD}...{HEAD}"]:
                     return None

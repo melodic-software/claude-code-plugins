@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -70,8 +71,9 @@ class GitDiff:
         self.git("config", "user.email", "t@example.invalid")
 
     def git(self, *args):
-        return subprocess.run(
-            ["git", "-C", str(self.repo), *args], check=True, capture_output=True
+        git_bin = shutil.which("git") or "git"
+        return subprocess.run(  # noqa: S603  # test invokes git against temp repo
+            [git_bin, "-C", str(self.repo), *args], check=True, capture_output=True
         ).stdout
 
     def commit(self, files):
@@ -592,7 +594,7 @@ class AdrPointer(unittest.TestCase):
         self.assertEqual([int(f.split(":")[1]) for f in got], [5])
 
     def test_folder_outside_the_repository_falls_back_to_the_default(self):
-        for adr_dir in ("../elsewhere", "/tmp", "."):
+        for adr_dir in ("../elsewhere", "/outside/repo", "."):
             with self.subTest(adr_dir=adr_dir):
                 got = lint.findings(
                     "a.py",
@@ -773,7 +775,7 @@ class Cli(unittest.TestCase):
             ranges.write_text("sub/a.sh\t1\t2\nb.zzzunknown\t1\t1\n", encoding="utf-8")
             allow = Path(tmp, "allow")
             allow.write_text("", encoding="utf-8")
-            proc = subprocess.run(
+            proc = subprocess.run(  # noqa: S603  # test invokes local comment-lint.py CLI
                 [
                     sys.executable,
                     str(SCRIPT),
@@ -810,7 +812,7 @@ class Cli(unittest.TestCase):
                 "kept.sh\t1\t2\njudged.sh\t1\t2\n", encoding="utf-8"
             )
             Path(tmp, "keep").write_bytes(b"kept.sh\0")
-            proc = subprocess.run(
+            proc = subprocess.run(  # noqa: S603  # test invokes local comment-lint.py CLI
                 [
                     sys.executable,
                     str(SCRIPT),
@@ -839,7 +841,7 @@ class Cli(unittest.TestCase):
             (root / "a.sh").write_text("# note\n", encoding="utf-8")
             Path(tmp, "ranges").write_text("a.sh\t1\t1\n", encoding="utf-8")
             Path(tmp, "allow").write_text("a[\n", encoding="utf-8")
-            proc = subprocess.run(
+            proc = subprocess.run(  # noqa: S603  # test invokes local comment-lint.py CLI
                 [
                     sys.executable,
                     str(SCRIPT),

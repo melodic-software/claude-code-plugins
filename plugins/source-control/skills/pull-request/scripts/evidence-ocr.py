@@ -33,7 +33,7 @@ STILL = {".png", ".jpg", ".jpeg", ".webp"}
 UPSCALE = "scale=iw*2:ih*2:flags=lanczos,format=gray"
 BOX_DRAWING = re.compile("[─-╿]")
 LINE_WRAP = re.compile(r"\s*\n\s*")
-SECRET_KEY = r"(?:token|secret|password|apikey|api_key)\w*[\"']?"
+SECRET_KEY = r"(?:token|secret|password|apikey|api_key)\w*[\"']?"  # noqa: S105 -- regex pattern, not a secret
 SECRET_STRICT = re.compile(SECRET_KEY + r"[=:][\"']?[^\s*•]{8,}", re.I)
 SECRET_LOOSE = re.compile(
     SECRET_KEY + r"[ \t]*[=:][ \t]*[\"']?(?=[^\s*•]*\d)[^\s*•]{8,}", re.I
@@ -45,7 +45,7 @@ CREDENTIAL = (
 )
 
 
-class Refusal(Exception):
+class RefusalError(Exception):
     def __init__(self, exit_code: int, code: str, detail: str):
         super().__init__(detail)
         self.exit_code, self.code, self.detail = exit_code, code, detail
@@ -78,7 +78,7 @@ def findings(text: str, masks: list[str]) -> list[str]:
 def tool(name: str) -> str:
     found = shutil.which(name)
     if not found:
-        raise Refusal(
+        raise RefusalError(
             7,
             name,
             f"{name} is not installed, so the captures' text cannot be read and scanned;"
@@ -90,7 +90,7 @@ def tool(name: str) -> str:
 def run(command: list[str], what: str) -> str:
     name = Path(command[0]).name
     try:
-        done = subprocess.run(
+        done = subprocess.run(  # noqa: S603 -- invokes resolved ffmpeg/tesseract binary with fixed argv
             command,
             capture_output=True,
             encoding="utf-8",
@@ -98,11 +98,11 @@ def run(command: list[str], what: str) -> str:
             timeout=600,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise Refusal(
+        raise RefusalError(
             1, "tool", f"{name} did not run on {what} ({type(exc).__name__})"
         ) from None
     if done.returncode != 0:
-        raise Refusal(1, "tool", f"{name} exited {done.returncode} on {what}")
+        raise RefusalError(1, "tool", f"{name} exited {done.returncode} on {what}")
     return done.stdout
 
 
@@ -110,8 +110,19 @@ def frames(ffmpeg: str, capture: Path, into: Path, hi: int) -> list[Path]:
     pattern = str(into / "frame-%06d.png")
     filters = f"mpdecimate=hi={hi}"
     run(
-        [ffmpeg, "-v", "error", "-y", "-i", str(capture), "-vf", filters]
-        + ["-fps_mode", "vfr", pattern],
+        [
+            ffmpeg,
+            "-v",
+            "error",
+            "-y",
+            "-i",
+            str(capture),
+            "-vf",
+            filters,
+            "-fps_mode",
+            "vfr",
+            pattern,
+        ],
         capture.name,
     )
     return sorted(into.glob("frame-*.png"))
@@ -124,8 +135,21 @@ def read_text(
     for name, chain in (("plain", UPSCALE), ("inverted", f"{UPSCALE},negate")):
         variant = into / f"{image.stem}-{name}.png"
         run(
-            [ffmpeg, "-v", "error", "-y", "-i", str(image), "-vf", chain]
-            + ["-frames:v", "1", "-update", "1", str(variant)],
+            [
+                ffmpeg,
+                "-v",
+                "error",
+                "-y",
+                "-i",
+                str(image),
+                "-vf",
+                chain,
+                "-frames:v",
+                "1",
+                "-update",
+                "1",
+                str(variant),
+            ],
             what,
         )
         texts.append(run([tesseract, str(variant), "stdout", "--psm", "11"], what))
@@ -153,9 +177,9 @@ def scan(captures: list[Path], hi: int, masks: list[str]) -> str:
             kinds = {kind for text in texts for kind in findings(text, masks)}
             hits += [f"{capture.name}: {kind}" for kind in sorted(kinds)]
     if hits:
-        raise Refusal(5, "scan", "; ".join(hits))
+        raise RefusalError(5, "scan", "; ".join(hits))
     if empty:
-        raise Refusal(
+        raise RefusalError(
             6,
             "no-text",
             f"OCR read no text from {', '.join(empty)}, so it cannot be scanned",
@@ -177,13 +201,13 @@ def main(argv: list[str]) -> int:
     a = parser.parse_args(argv)
     try:
         if not 1 <= a.mpdecimate_hi <= MAX_HI:
-            raise Refusal(
+            raise RefusalError(
                 2, "usage", f"--mpdecimate-hi must be a whole number from 1 to {MAX_HI}"
             )
         captures = [Path(c).resolve() for c in a.captures]
         for capture in captures:
             if not capture.is_file() or capture.suffix.lower() not in MOVING | STILL:
-                raise Refusal(
+                raise RefusalError(
                     2, "usage", f"{capture.name} is not an image or video file"
                 )
         masks = []
@@ -191,7 +215,7 @@ def main(argv: list[str]) -> int:
             masks = [m for m in map(squeeze, sys.stdin.read().splitlines()) if m]
         print(scan(captures, a.mpdecimate_hi, masks))
         return 0
-    except Refusal as refusal:
+    except RefusalError as refusal:
         print(
             f"evidence-ocr: refused {refusal.code}: {refusal.detail}", file=sys.stderr
         )

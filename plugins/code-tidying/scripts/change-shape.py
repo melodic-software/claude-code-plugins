@@ -66,9 +66,10 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Iterator
 from importlib import import_module
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 EXIT_COMMENT_ONLY = 0
 EXIT_RENAME_ONLY = 10
@@ -120,7 +121,7 @@ PS_SCRIPT = Path(__file__).with_name("ps-tokens.ps1")
 PS_REQUIRES = re.compile(r"^\s*#requires\b", re.IGNORECASE)
 
 
-class PowerShellUnavailable(Exception):
+class PowerShellUnavailableError(Exception):
     """No usable PowerShell host, so no token-level claim can be made."""
 
 
@@ -128,11 +129,11 @@ def powershell_records(*args: str) -> list[dict]:
     """Run ps-tokens.ps1 under pwsh; one JSON object per output line."""
     host = shutil.which("pwsh")
     if host is None:
-        raise PowerShellUnavailable("no PowerShell host: pwsh is not on PATH")
+        raise PowerShellUnavailableError("no PowerShell host: pwsh is not on PATH")
     cmd = [host, "-NoProfile", "-NonInteractive"]
     if os.name == "nt":
         cmd += ["-ExecutionPolicy", "Bypass"]
-    proc = subprocess.run(
+    proc = subprocess.run(  # noqa: S603
         # With no policy set, Windows clients default to Restricted, which blocks script files.
         # https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies
         [*cmd, "-File", str(PS_SCRIPT), *args],
@@ -142,31 +143,33 @@ def powershell_records(*args: str) -> list[dict]:
         check=False,
     )
     if proc.returncode != 0:
-        raise PowerShellUnavailable(
+        raise PowerShellUnavailableError(
             f"ps-tokens.ps1 exited {proc.returncode}: {proc.stderr.strip()[:300]}"
         )
     try:
         return [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
     except json.JSONDecodeError as exc:
-        raise PowerShellUnavailable(f"ps-tokens.ps1 output is not JSON: {exc}") from exc
+        raise PowerShellUnavailableError(
+            f"ps-tokens.ps1 output is not JSON: {exc}"
+        ) from exc
+
+
+def _iter_powershell_tokens(
+    flat: list[str], triples: list[Any]
+) -> Iterator[tuple[int, str, str]]:
+    extra: dict[int, list[tuple[str, str]]] = {}
+    for j in range(0, len(triples), 3):
+        extra.setdefault(int(triples[j]), []).append((triples[j + 1], triples[j + 2]))
+    for i in range(0, len(flat), 2):
+        yield i, flat[i], flat[i + 1]
+        for kind, text in extra.get(i // 2, ()):
+            yield -1, kind, text
 
 
 def powershell_leaves(record: dict) -> list[tuple[str, str]]:
     """Tokens minus comments, with the directive comments kept as leaves."""
-    flat = record["tokens"]
-    triples = record["nested"]
-    extra: dict[int, list[tuple[str, str]]] = {}
-    for j in range(0, len(triples), 3):
-        extra.setdefault(int(triples[j]), []).append((triples[j + 1], triples[j + 2]))
-
-    def stream():
-        for i in range(0, len(flat), 2):
-            yield i, flat[i], flat[i + 1]
-            for kind, text in extra.get(i // 2, ()):
-                yield -1, kind, text
-
     out: list[tuple[str, str]] = []
-    for i, kind, text in stream():
+    for i, kind, text in _iter_powershell_tokens(record["tokens"], record["nested"]):
         if kind == "Comment":
             if PS_REQUIRES.match(text):
                 out.append(("requires", text))
@@ -234,7 +237,7 @@ def language_for(name: str, module: str, attr: str):
         from tree_sitter_language_pack import get_language
 
         return get_language(name), "tree_sitter_language_pack"
-    except Exception:  # noqa: BLE001 - the pack downloads at runtime and can fail any way
+    except Exception:
         return None, f"no grammar for {name} (pip install {module})"
 
 
@@ -516,7 +519,7 @@ def layout_change(before, a_spans, after, b_spans) -> tuple[str, int, dict] | No
     a, b = code_lines(before, a_spans), code_lines(after, b_spans)
     if len(a) != len(b):
         return code_changed(reason="code lines were split or joined")
-    for (_, x), (line, y) in zip(a, b):
+    for (_, x), (line, y) in zip(a, b, strict=True):
         if x != y:
             return code_changed(reason="whitespace changed on a code line", line=line)
     return None
@@ -544,7 +547,7 @@ def classify_leaves(
         return "COMMENT-ONLY", EXIT_COMMENT_ONLY, {"tokens": len(a)}
     if len(a) != len(b):
         return code_changed(tokens_before=len(a), tokens_after=len(b))
-    diffs = [(x, y) for x, y in zip(a, b) if x != y]
+    diffs = [(x, y) for x, y in zip(a, b, strict=True) if x != y]
     if all(x[0] in IDENTIFIER_KINDS and y[0] in IDENTIFIER_KINDS for x, y in diffs):
         mapping: dict[str, str] = {}
         folded: dict[str, str] = {}
@@ -561,7 +564,7 @@ def classify_leaves(
             mapping[old] = new
         unchanged = {
             key(text)
-            for (kind, text), y in zip(a, b)
+            for (kind, text), y in zip(a, b, strict=True)
             if kind in IDENTIFIER_KINDS and (kind, text) == y
         }
         stale = sorted(old for old in mapping if key(old) in unchanged)
@@ -577,6 +580,31 @@ def classify_leaves(
         return "RENAME-ONLY", EXIT_RENAME_ONLY, {"mapping": mapping}
     kinds = sorted({x[0] for x, _ in diffs})
     return code_changed(differing_leaves=len(diffs), kinds=kinds)
+
+
+def _classify_powershell(before: Path, after: Path) -> tuple[str, int, dict[str, Any]]:
+    records = powershell_records(str(before), str(after))
+    if len(records) != 2:
+        raise PowerShellUnavailableError(
+            f"ps-tokens.ps1 returned {len(records)} records, expected 2"
+        )
+    verdict, code, detail = classify_leaves(
+        powershell_leaves(records[0]),
+        powershell_leaves(records[1]),
+        records[0]["errors"] > 0,
+        records[1]["errors"] > 0,
+        fold=str.lower,
+    )
+    if verdict == "COMMENT-ONLY":
+        verdict, code, detail = layout_change(
+            *powershell_layout(records[0]), *powershell_layout(records[1])
+        ) or (verdict, code, detail)
+    if verdict == "RENAME-ONLY":
+        reserved = {n.lower() for n in records[1]["reserved"]}
+        defect = powershell_rename_defect(detail["mapping"], reserved)
+        if defect:
+            verdict, code, detail = code_changed(reason=defect)
+    return verdict, code, detail
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -607,31 +635,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if entry[1] is None:
         try:
-            records = powershell_records(str(args.before), str(args.after))
-            if len(records) != 2:
-                raise PowerShellUnavailable(
-                    f"ps-tokens.ps1 returned {len(records)} records, expected 2"
-                )
-        except PowerShellUnavailable as exc:
+            verdict, code, detail = _classify_powershell(args.before, args.after)
+        except PowerShellUnavailableError as exc:
             print(f"change-shape: {exc}", file=sys.stderr)
             return EXIT_USAGE
         source = "pwsh"
-        verdict, code, detail = classify_leaves(
-            powershell_leaves(records[0]),
-            powershell_leaves(records[1]),
-            records[0]["errors"] > 0,
-            records[1]["errors"] > 0,
-            fold=str.lower,
-        )
-        if verdict == "COMMENT-ONLY":
-            verdict, code, detail = layout_change(
-                *powershell_layout(records[0]), *powershell_layout(records[1])
-            ) or (verdict, code, detail)
-        if verdict == "RENAME-ONLY":
-            reserved = {n.lower() for n in records[1]["reserved"]}
-            defect = powershell_rename_defect(detail["mapping"], reserved)
-            if defect:
-                verdict, code, detail = code_changed(reason=defect)
     else:
         lang, source = language_for(*entry)
         if lang is None:
@@ -657,7 +665,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     else:
         extra = " ".join(f"{k}={v}" for k, v in detail.items())
-        print(f"{verdict} ({entry[0]} via {os.path.basename(source)}) {extra}".rstrip())
+        print(f"{verdict} ({entry[0]} via {Path(source).name}) {extra}".rstrip())
     return code
 
 
