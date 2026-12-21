@@ -3,6 +3,15 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.1.5] - 2026-12-21
+
+### Changed
+
+- Split `skills/clean/reference/safety-model.md` into three single-Read-page spokes (`safety-model.md`, `safety-enforcement.md`, and `safety-review-and-catalog.md`) and updated cross-references across the plugin.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
 ## [3.1.4] - 2026-12-21
 
 ### Changed

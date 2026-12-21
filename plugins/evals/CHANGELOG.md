@@ -1,5 +1,16 @@
 # Changelog: evals
 
+## [0.37.4] - 2026-12-21
+
+### Added
+
+- Record resolved `effort` (env-first `CLAUDE_CODE_EFFORT_LEVEL`, else `"unset"`) in `calibrate-judge.py` calibration manifests and score output and in `recalibrate-judge.py` recalibration metadata and text output.
+
+### Changed
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
 ## [0.37.3] - 2026-12-21
 
 ### Changed

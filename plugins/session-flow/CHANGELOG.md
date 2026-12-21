@@ -1,5 +1,14 @@
 # Changelog: session-flow plugin
 
+## [11.10.4] - 2026-12-21
+
+### Changed
+
+- Split `reference/observer.md`, `reference/save-point.md`, and `reference/structure.md` along H2 boundaries into six focused reference spokes under the single-Read-page spoke cap (`observer.md` + `observer-analysis.md`, `save-point.md` + `save-point-resume.md`, and `structure.md` + `handoff-body-sections.md`), preserving all rules and invariants verbatim and updating internal and caller references.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
 ## [11.10.3] - 2026-12-21
 
 ### Added
