@@ -41,6 +41,7 @@ def _load_fixture_json(name: str) -> Any:
 def _make_fake_popen(
     captured_cmds: list[list[str]],
     *,
+    captured_envs: list[dict[str, str]] | None = None,
     stdout: str = "",
     stderr: str = "",
     timeout: bool = False,
@@ -49,8 +50,10 @@ def _make_fake_popen(
         pid = 99999
         returncode: int | None = None
 
-        def __init__(self, command: list[str], **_kwargs: Any) -> None:
+        def __init__(self, command: list[str], **kwargs: Any) -> None:
             captured_cmds.append(list(command))
+            if captured_envs is not None:
+                captured_envs.append(dict(kwargs.get("env") or {}))
 
         def communicate(
             self, _prompt: str = "", timeout: float | None = None
@@ -167,12 +170,26 @@ class HarnessTelemetryTests(unittest.TestCase):
 
 
 class HopChainEffortTests(unittest.TestCase):
-    def test_preserves_default_caps_and_unset_effort(self) -> None:
+    def test_preserves_default_caps_and_medium_default_effort(self) -> None:
         cfg = hop_chain.build_parser().parse_args([])
         self.assertEqual(cfg.max_turns, 40)
         self.assertEqual(cfg.budget_usd_per_hop, 3.0)
         self.assertEqual(cfg.timeout_seconds, 900)
         self.assertIsNone(cfg.effort)
+        self.assertEqual(hop_chain.DEFAULT_HOP_EFFORT, "medium")
+        self.assertEqual(hop_chain.resolve_hop_effort(cfg.effort, {}), "medium")
+        self.assertEqual(
+            hop_chain.resolve_hop_effort(
+                cfg.effort, {"CLAUDE_CODE_EFFORT_LEVEL": "high"}
+            ),
+            "high",
+        )
+        self.assertEqual(
+            hop_chain.resolve_hop_effort("low", {"CLAUDE_CODE_EFFORT_LEVEL": "high"}),
+            "low",
+        )
+        with self.assertRaisesRegex(ValueError, "invalid effort"):
+            hop_chain.resolve_hop_effort(None, {"CLAUDE_CODE_EFFORT_LEVEL": "turbo"})
 
     def test_rejects_invalid_effort(self) -> None:
         err = io.StringIO()
@@ -180,10 +197,17 @@ class HopChainEffortTests(unittest.TestCase):
             hop_chain.build_parser().parse_args(["--effort", "turbo"])
         self.assertEqual(ctx.exception.code, 2)
 
-    def test_live_runner_effort_passthrough_and_telemetry(self) -> None:
-        for effort in (None, "low", "xhigh", "max"):
+    def test_live_runner_effort_default_env_and_flag_overrides(self) -> None:
+        cases = (
+            ("default_medium", None, None, "medium"),
+            ("env_override_high", None, "high", "high"),
+            ("flag_low_over_unset_env", "low", None, "low"),
+            ("flag_xhigh_over_env_high", "xhigh", "high", "xhigh"),
+            ("flag_max_over_env_low", "max", "low", "max"),
+        )
+        for label, flag_effort, env_effort, want_effort in cases:
             with (
-                self.subTest(effort=effort),
+                self.subTest(case=label),
                 tempfile.TemporaryDirectory() as tmp,
             ):
                 root = Path(tmp)
@@ -193,22 +217,31 @@ class HopChainEffortTests(unittest.TestCase):
                 (fixture / ".work").mkdir(parents=True)
 
                 captured: list[list[str]] = []
+                captured_envs: list[dict[str, str]] = []
                 fixture_result = _load_fixture_json("claude-p-result.json")
                 payload = json.dumps(fixture_result)
                 argv = ["--model", "claude-opus-5-5", "--plugin-dir", str(plugin)]
-                if effort is not None:
-                    argv += ["--effort", effort]
+                if flag_effort is not None:
+                    argv += ["--effort", flag_effort]
                 cfg = hop_chain.build_parser().parse_args(argv)
+                env_patch = dict(os.environ)
+                if env_effort is None:
+                    env_patch.pop("CLAUDE_CODE_EFFORT_LEVEL", None)
+                else:
+                    env_patch["CLAUDE_CODE_EFFORT_LEVEL"] = env_effort
                 with (
+                    mock.patch.dict(os.environ, env_patch, clear=True),
                     mock.patch.object(
                         hop_chain.shutil, "which", return_value="/fake/claude"
                     ),
-                    mock.patch.object(claude_cli, "_CLAUDE_VERSION_CACHE", (2, 1, 347)),
+                    mock.patch.object(claude_cli, "_CLAUDE_VERSION_CACHE", (2, 1, 353)),
                     mock.patch.object(hop_chain, "NATIVE_WINDOWS", False),
                     mock.patch.object(
                         hop_chain.subprocess,
                         "Popen",
-                        _make_fake_popen(captured, stdout=payload),
+                        _make_fake_popen(
+                            captured, captured_envs=captured_envs, stdout=payload
+                        ),
                     ),
                 ):
                     runner = cast(Any, hop_chain.live_runner(cfg))
@@ -225,13 +258,11 @@ class HopChainEffortTests(unittest.TestCase):
 
                 self.assertEqual(len(captured), 1)
                 cmd = captured[0]
-                if effort is None:
-                    self.assertNotIn("--effort", cmd)
-                    self.assertEqual(result["hop_effort"], "unset")
-                else:
-                    self.assertEqual(cmd[cmd.index("--effort") + 1], effort)
-                    self.assertEqual(result["hop_effort"], effort)
-                self.assertEqual(result["hop_cli_version"], "2.1.347")
+                self.assertIn("--effort", cmd)
+                self.assertEqual(cmd[cmd.index("--effort") + 1], want_effort)
+                self.assertNotIn("CLAUDE_CODE_EFFORT_LEVEL", captured_envs[0])
+                self.assertEqual(result["hop_effort"], want_effort)
+                self.assertEqual(result["hop_cli_version"], "2.1.353")
                 self.assertEqual(result["duration_ms"], fixture_result["duration_ms"])
 
     def test_live_runner_wall_clock_timeout_tags_kill_tree_layer(self) -> None:
@@ -312,19 +343,26 @@ class HopChainEffortTests(unittest.TestCase):
             base_fake = cast(Any, hop_chain.make_fake_runner({2: {"turn_limit"}}))
 
             def runner_factory(cfg: argparse.Namespace) -> Any:
+                resolved = hop_chain.resolve_hop_effort(cfg.effort)
+
                 def run(call: hop_chain.HopCall) -> dict[str, Any]:
                     res = cast(dict[str, Any], base_fake(call))
                     res["duration_ms"] = 250 * call.hop
-                    res["hop_cli_version"] = "2.1.347"
-                    if cfg.effort:
-                        res["hop_effort"] = cfg.effort
+                    res["hop_cli_version"] = "2.1.353"
+                    res["hop_effort"] = resolved
                     return res
 
                 return run
 
+            clean_env = {
+                k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_EFFORT_LEVEL"
+            }
             buf = io.StringIO()
             hop_chain_mod: Any = hop_chain
-            with contextlib.redirect_stdout(buf):
+            with (
+                mock.patch.dict(os.environ, clean_env, clear=True),
+                contextlib.redirect_stdout(buf),
+            ):
                 code: int = hop_chain_mod.main(
                     [
                         "--runs",
@@ -333,8 +371,6 @@ class HopChainEffortTests(unittest.TestCase):
                         "1",
                         "--model",
                         "claude-opus-5-5",
-                        "--effort",
-                        "medium",
                         "--plugin-dir",
                         str(plugin),
                         "--projects-root",
@@ -347,7 +383,7 @@ class HopChainEffortTests(unittest.TestCase):
             output = buf.getvalue()
             self.assertEqual(code, 1)
             self.assertIn("1 capped (capped:max_turns=1)", output)
-            self.assertIn("telemetry: effort=medium cli_version=2.1.347", output)
+            self.assertIn("telemetry: effort=medium cli_version=2.1.353", output)
 
             tsv_lines = (
                 (work / "hop-chain.tsv").read_text(encoding="utf-8").splitlines()
@@ -358,11 +394,11 @@ class HopChainEffortTests(unittest.TestCase):
             row1 = dict(zip(header, tsv_lines[1].split("\t"), strict=True))
             row2 = dict(zip(header, tsv_lines[2].split("\t"), strict=True))
             self.assertEqual(row1["effort"], "medium")
-            self.assertEqual(row1["cli_version"], "2.1.347")
+            self.assertEqual(row1["cli_version"], "2.1.353")
             self.assertEqual(row1["duration_ms"], "250")
             self.assertEqual(row1["capped"], "no")
             self.assertEqual(row2["effort"], "medium")
-            self.assertEqual(row2["cli_version"], "2.1.347")
+            self.assertEqual(row2["cli_version"], "2.1.353")
             self.assertEqual(row2["duration_ms"], "500")
             self.assertEqual(row2["capped"], "capped:max_turns")
 

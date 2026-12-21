@@ -218,6 +218,61 @@ print("ok")
   status=1
 fi
 
+echo "== default hop effort is medium with env and --effort overrides"
+if ! "$PY" -X utf8 -c '
+import json, os, shutil, tempfile
+from pathlib import Path
+from unittest import mock
+import hop_chain
+import claude_cli
+
+fixture_payload = (Path("fixtures/claude-p-result.json")).read_text(encoding="utf-8")
+
+class FakePopen:
+    pid = 12345
+    returncode = 0
+    seen = []
+    def __init__(self, command, **kwargs):
+        self.seen.append((list(command), dict(kwargs.get("env") or {})))
+    def communicate(self, prompt="", timeout=None):
+        return fixture_payload, ""
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    plugin = root / "plugin"
+    plugin.mkdir()
+    fixture = root / "fixture"
+    (fixture / ".work").mkdir(parents=True)
+    call = hop_chain.HopCall(1, 1, "sid-e", "hi", fixture, root / "projects", plugin)
+    parser = hop_chain.build_parser()
+    for argv, env_val, want in (
+        (["--model", "claude-opus-5-5", "--plugin-dir", str(plugin)], None, "medium"),
+        (["--model", "claude-opus-5-5", "--plugin-dir", str(plugin)], "high", "high"),
+        (["--model", "claude-opus-5-5", "--plugin-dir", str(plugin), "--effort", "low"], "high", "low"),
+    ):
+        FakePopen.seen.clear()
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_EFFORT_LEVEL"}
+        if env_val is not None:
+            env["CLAUDE_CODE_EFFORT_LEVEL"] = env_val
+        with (
+            mock.patch.dict(os.environ, env, clear=True),
+            mock.patch.object(hop_chain.shutil, "which", return_value="/fake/claude"),
+            mock.patch.object(claude_cli, "_CLAUDE_VERSION_CACHE", (2, 1, 353)),
+            mock.patch.object(hop_chain, "NATIVE_WINDOWS", False),
+            mock.patch.object(hop_chain.subprocess, "Popen", FakePopen),
+        ):
+            runner = hop_chain.live_runner(parser.parse_args(argv))
+            res = runner(call)
+        cmd, child_env = FakePopen.seen[0]
+        assert cmd[cmd.index("--effort") + 1] == want, (argv, env_val, cmd)
+        assert "CLAUDE_CODE_EFFORT_LEVEL" not in child_env, child_env
+        assert res["hop_effort"] == want, res
+print("ok")
+'; then
+  echo "FAIL: default hop effort and overrides"
+  status=1
+fi
+
 echo "== hop_chain.py --dry-run"
 if ! "$PY" -X utf8 hop_chain.py --dry-run; then
   echo "FAIL: --dry-run self-test"
