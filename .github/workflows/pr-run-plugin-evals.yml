@@ -107,8 +107,7 @@ jobs:
       ${{ !cancelled() && needs.check-key-credit.result == 'success' && github.event_name == 'workflow_dispatch'
       && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
     cache-mode: read
-    permissions:
-      contents: read
+    permissions: { contents: read }
     uses: $/.github/workflows/pr-run-plugin-evals-leg.yml
     with:
       mode: suite
@@ -127,8 +126,7 @@ jobs:
       ${{ !cancelled() && vars.CLAUDE_EVALS_DISABLED == 'false' && inputs.mode != 'compare'
       && needs.run-eval.result == 'success' && needs.run-eval.outputs.next-leg == 'subscription' }}
     cache-mode: read
-    permissions:
-      contents: read
+    permissions: { contents: read }
     uses: $/.github/workflows/pr-run-plugin-evals-leg.yml
     with:
       mode: suite
@@ -309,8 +307,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        with: { tokens: github-token }
 
   compare-before:
     name: Compare Before
@@ -477,5 +474,4 @@ jobs:
         continue-on-error: true
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        with: { tokens: github-token }

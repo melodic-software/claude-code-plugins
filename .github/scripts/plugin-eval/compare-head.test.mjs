@@ -384,3 +384,27 @@ test("persistent HTTP 504 head reads stop after 2 retries and never retry beyond
     rmSync(work, { recursive: true, force: true });
   }
 });
+
+test("transient 5xx sleep counts toward MAX_WAIT_SECONDS when followed by a rate-limited 429 response", () => {
+  const work = mkdtempSync(join(tmpdir(), "compare-head-504-429-"));
+  try {
+    const clockFile = initClock(work);
+    const sleepLog = join(work, "sleep.log");
+    const secondary = vectorByName("secondary 403 with retry-after stops every pool for retry-after seconds");
+    const { stub, countFile } = writeAttemptStub(work, [
+      { stdout: formatGhApiResponse({ status: 504, body: "504" }), stderr: "gh: 504", exitCode: 1 },
+      {
+        stdout: formatGhApiResponse({ status: 429, headers: { ...secondary.headers, "retry-after": "12" }, body: secondary.body }),
+        stderr: "gh: HTTP 429",
+        exitCode: 1,
+      },
+    ]);
+    const res = runScript({ STUB_SCRIPT: stub, STUB_CLOCK_FILE: clockFile, STUB_SLEEP_LOG: sleepLog, MAX_WAIT_SECONDS: "15" });
+    assert.equal(res.status, 1);
+    assert.equal(readFileSync(countFile, "utf8"), "2");
+    assert.equal(readFileSync(sleepLog, "utf8").trim(), "5");
+    assert.match(res.stdout, /exceeding the 15s wait budget/);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
