@@ -146,12 +146,12 @@ test('non-frontier session: agents omit model and keep explicit effort', async (
   }
 })
 
-test('session model unknown (no roles passed): every agent gets opus and the fallback is logged', async () => {
+test('session model unknown (no roles passed): every agent gets opus at medium fallback effort and the fallback is logged', async () => {
   for (const args of [{ pointers: POINTERS }, { mode: 'repo', targets: TARGETS }]) {
     const { calls, logs } = await run(args)
     for (const c of calls) {
       assert.equal(c.opts.model, 'opus')
-      assert.equal(c.opts.effort, effortFor(c))
+      assert.equal(c.opts.effort, 'medium')
     }
     assert.ok(logs.some(l => l.includes('built-in fallbacks')))
   }

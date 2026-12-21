@@ -245,15 +245,19 @@ if [[ "$MODE" == spec ]]; then
   done
   worker_start="$(val roles.worker.effort)"
   [[ -n "$worker_start" ]] || worker_start=medium
-  verifier_effort="$(val roles.verifier.effort)"
-  [[ -n "$verifier_effort" ]] || verifier_effort=high
+  case "$worker_start" in
+    low) on_failure=medium ;;
+    medium) on_failure=high ;;
+    high) on_failure=xhigh ;;
+    *) on_failure=max ;;
+  esac
   fast_alias="$(val roles.worker.workloads.mechanical.model)"
   [[ -n "$fast_alias" ]] || fast_alias=sonnet
   printf '{"schema":1,"tiers":{"frontier":%s,"strong":%s,"fast":%s},"allowed_aliases":%s,"dispatch_aliases":%s,"launch_alias_dispatch_map":{"best":"opus"},"forbidden_aliases":%s,"effort_levels":%s,"frontier":[%s],"fanout":{"frontier_guard":%s,"model":%s},"rules":{"verifier_floor":"verifier >= worker","security_surface_tier":"frontier","effort_escalation":{"worker_start":%s,"on_failure":%s}},"roles":{%s}}\n' \
     "$(json_str "$frontier_primary")" "$(json_str "$fanout_model")" "$(json_str "$fast_alias")" \
     "$(json_array_words "$ALIASES")" "$(json_array_words "$DISPATCH_ALIASES")" "$(json_array_words "$FORBIDDEN_ALIASES")" "$(json_array_words "$EFFORTS")" \
     "$(join "${frontier_parts[@]+"${frontier_parts[@]}"}")" "$fanout_guard" "$(json_str "$fanout_model")" \
-    "$(json_str "$worker_start")" "$(json_str "$verifier_effort")" "$(join "${spec_roles[@]+"${spec_roles[@]}"}")"
+    "$(json_str "$worker_start")" "$(json_str "$on_failure")" "$(join "${spec_roles[@]+"${spec_roles[@]}"}")"
   exit 0
 fi
 
