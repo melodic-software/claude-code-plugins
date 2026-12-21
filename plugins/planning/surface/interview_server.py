@@ -12,6 +12,8 @@ adapter: the page gets state over SSE (/events), and Claude's watcher long-polls
 under a one-watcher lease; responses.json is the event log it delivers.
 """
 
+from __future__ import annotations
+
 import argparse
 import contextlib
 import hashlib
@@ -1780,7 +1782,7 @@ class Hub(LoopbackWatcher):
 class Handler(LoopbackHandler):
     """The page and its answers; session_bridge serves /events, /api/wait, /api/lease, /api/ping."""
 
-    hub: "Hub"
+    hub: Hub
     max_body = MAX_BODY
     page_csp = PAGE_CSP
 

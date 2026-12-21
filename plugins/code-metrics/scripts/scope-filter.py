@@ -159,7 +159,7 @@ def filter_paths(lines: list[str], tracked: set[str] | None = None) -> list[str]
     workers = min(8, max(2, os.cpu_count() or 4))
     kept = []
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        for path, (ok, err) in zip(unique, pool.map(_eval, unique), strict=True):
+        for path, (ok, err) in zip(unique, pool.map(_eval, unique)):  # noqa: B905  # Python 3.9 minimum (MIN_PYTHON)
             if err:
                 print(err, file=sys.stderr)
             elif ok:

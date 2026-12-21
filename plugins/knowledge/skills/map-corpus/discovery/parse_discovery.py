@@ -190,7 +190,7 @@ def extract_repo_tree_urls(data: bytes, args) -> tuple:
         for p in paths
         if any(r.match(p) for r in includes) and not any(r.match(p) for r in excludes)
     ]
-    for glob, regex in zip(args.include, includes, strict=True):
+    for glob, regex in zip(args.include, includes):  # noqa: B905  # Python 3.9+ required by knowledge prerequisites
         if not any(regex.match(p) for p in kept):
             fail(
                 2,
