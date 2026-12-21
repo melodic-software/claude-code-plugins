@@ -39,7 +39,7 @@ export function validateSemantics(config) {
     const at = `/environments/${name}`;
     const { limits, readMode, read, connection, retry, scripts, write: mergedWrite } = mergeDefaults(config.defaults, entry);
     const effective = withDefaultLimits(limits);
-    const local = entry.local === true;
+    const local = Boolean(entry.local);
     errors.push(...relativeCommands(entry.auth, `${at}/auth`), ...relativeCommands(entry.write?.auth, `${at}/write/auth`));
 
     entry.databases.forEach((item, i) => {
@@ -52,10 +52,10 @@ export function validateSemantics(config) {
       else if (!compileAllowList(entry.databases)(entry.defaultDatabase)) errors.push(`${at}/defaultDatabase: matches no item of databases`);
     }
 
-    if (connection.trustServerCertificate === true && !isLoopback(entry.server)) {
+    if (connection.trustServerCertificate && !isLoopback(entry.server)) {
       errors.push(`${at}/connection/trustServerCertificate: true is allowed only on a loopback host`);
     }
-    if (connection.trustServerCertificate === true && connection.encrypt === 'strict') {
+    if (connection.trustServerCertificate && connection.encrypt === 'strict') {
       errors.push(`${at}/connection/trustServerCertificate: true is ignored under encrypt strict, so it is refused there`);
     }
     if (connection.encrypt === 'optional' && !local) {
@@ -71,7 +71,7 @@ export function validateSemantics(config) {
     if (retry?.baseDelayMs !== undefined && retry.maxDelayMs !== undefined && retry.maxDelayMs < retry.baseDelayMs) {
       errors.push(`${at}/retry/maxDelayMs: must be at least baseDelayMs`);
     }
-    if (read.validate === false && !local) errors.push(`${at}/read/validate: false is allowed only with local true`);
+    if (!(read.validate ?? true) && !local) errors.push(`${at}/read/validate: false is allowed only with local true`);
     if (local && !isLoopback(entry.server)) errors.push(`${at}/local: true is allowed only on a loopback host`);
     if (local && entry.expect === undefined) errors.push(`${at}/local: true requires expect`);
 

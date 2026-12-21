@@ -358,7 +358,7 @@ async function main() {
       });
       if (init.error) throw new SetupError(`initialize ${label} failed: ${init.error.message}`);
       client.notify('notifications/initialized');
-      if (init.result.capabilities?.tools?.listChanged !== false) failures.S7.push(`the tools capability ${label} does not declare listChanged false`);
+      if (!Object.is(init.result.capabilities?.tools?.listChanged, false)) failures.S7.push(`the tools capability ${label} does not declare listChanged false`);
     }
     async function stopClient() {
       transcripts.push(client.transcript);
@@ -380,7 +380,8 @@ async function main() {
       const listed = await client.request('tools/list');
       if (JSON.stringify(listed.result) !== baseline) failures.S7.push(`tools/list changed after ${name} ${JSON.stringify(args)}`);
       if (response.error) throw new Error(`tools/call ${name} returned a JSON-RPC error: ${response.error.message}`);
-      return { isError: response.result.isError === true, text: response.result.content?.[0]?.text ?? '', data: response.result.isError === true ? response.result.structuredContent : JSON.parse(response.result.content[0].text) };
+      const isError = Object.is(response.result.isError, true);
+      return { isError, text: response.result.content?.[0]?.text ?? '', data: isError ? response.result.structuredContent : JSON.parse(response.result.content[0].text) };
     }
 
     async function checkNoOpenTransaction(problems, after) {
@@ -471,7 +472,7 @@ async function main() {
       failures.S5.push(`list_databases failed: ${databases.text}`);
     } else {
       if (JSON.stringify(databases.data.databases) !== JSON.stringify(['app'])) failures.S5.push(`list_databases returned ${databases.data.databases.join(', ')}, not only app`);
-      if (local && databases.data.complete !== true) failures.S5.push(`list_databases called a box server's list incomplete: ${databases.data.reason}`);
+      if (local && !Object.is(databases.data.complete, true)) failures.S5.push(`list_databases called a box server's list incomplete: ${databases.data.reason}`);
     }
     const unique = await call('describe_object', { name: 'invoices' });
     if (unique.isError || unique.data.columns.length !== 2) failures.S5.push(`describe_object found no unique invoices outside the default schema: ${unique.text}`);

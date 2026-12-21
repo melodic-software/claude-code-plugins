@@ -161,7 +161,7 @@ function taskkillPath(env) {
  */
 export function describeCommandRef(ref) {
   const command = Array.isArray(ref?.command) ? ref.command : [];
-  return { kind: 'command', argumentCount: Math.max(command.length - 1, 0), cacheLastKnownGood: ref?.cacheLastKnownGood === true };
+  return { kind: 'command', argumentCount: Math.max(command.length - 1, 0), cacheLastKnownGood: Boolean(ref?.cacheLastKnownGood) };
 }
 
 const defaultKill = (pid, signal) => process.kill(pid, signal);
@@ -403,7 +403,7 @@ export function createCommandSecretProvider({
    */
   function fetch(ref, key, label, cacheKey) {
     const attempt = start(ref.command, label);
-    const useCache = ref.cacheLastKnownGood === true && cache !== undefined;
+    const useCache = Boolean(ref.cacheLastKnownGood) && cache !== undefined;
     if (useCache) cacheKeys.set(key, cacheKey);
     const promise = attempt.promise
       .then(
@@ -421,7 +421,7 @@ export function createCommandSecretProvider({
             .then(() => cache.read(cacheKey))
             .catch(() => ({ hit: false }));
           if (closed || rejected.has(cacheKey)) throw error;
-          if (cached?.hit === true && typeof cached.value === 'string') return cached.value;
+          if (cached?.hit && typeof cached.value === 'string') return cached.value;
           throw error;
         },
       )

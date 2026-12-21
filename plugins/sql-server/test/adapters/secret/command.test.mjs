@@ -318,7 +318,7 @@ describe('the command secret provider: single flight', () => {
     const controller = new AbortController();
     const abandoned = resolveWith(h, 'linux', 'alpha/read', { signal: controller.signal });
     controller.abort();
-    await assert.rejects(abandoned, (error) => error.code === 'secret-command-abandoned' && error.soft === false);
+    await assert.rejects(abandoned, (error) => error.code === 'secret-command-abandoned' && Object.is(error.soft, false));
     assert.deepEqual(h.kills, []);
     release();
     assert.equal(await resolveWith(h), 'v');

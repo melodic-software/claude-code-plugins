@@ -21,7 +21,7 @@ export async function writeCases(ctx) {
   const flag = (tool) => tool._meta?.[REQUIRES_USER_INTERACTION];
   const FLAGGED = ['write', 'script_dry_run', 'script_commit', 'apply_config'];
   for (const tool of firstList.result.tools) {
-    if (FLAGGED.includes(tool.name) && flag(tool) !== true) failures.S4.push(`${tool.name} does not carry _meta["${REQUIRES_USER_INTERACTION}"]: true`);
+    if (FLAGGED.includes(tool.name) && !Object.is(flag(tool), true)) failures.S4.push(`${tool.name} does not carry _meta["${REQUIRES_USER_INTERACTION}"]: true`);
     if (!FLAGGED.includes(tool.name) && flag(tool) !== undefined) failures.S4.push(`${tool.name} carries _meta["${REQUIRES_USER_INTERACTION}"]`);
   }
   for (const name of FLAGGED) {
@@ -40,7 +40,7 @@ export async function writeCases(ctx) {
   if (reads.isError || rowsOf(reads)[0]?.login !== reader) failures.S4.push(`query with --write did not run as ${reader}: ${reads.text}`);
 
   const committed = await call('write', updateOne);
-  if (committed.isError || committed.data?.committed !== true || committed.data?.rowCount !== 1) {
+  if (committed.isError || !Object.is(committed.data?.committed, true) || committed.data?.rowCount !== 1) {
     failures.S4.push(`the write affecting the expected 1 row did not commit it: ${committed.text}`);
   }
   const expectedItems = JSON.stringify([[1, 'uno'], [2, 'two'], [3, 'three']]);

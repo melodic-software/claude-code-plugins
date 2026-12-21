@@ -75,7 +75,7 @@ export function bindRegistration(config, environment, { write = false } = {}) {
     limits: Object.freeze(limits),
     readMode,
     read: Object.freeze(read),
-    local: entry.local === true,
+    local: Boolean(entry.local),
     ...(entry.expect === undefined ? {} : { expect: Object.freeze({ ...entry.expect }) }),
     connection: Object.freeze(connection),
     ...(retry === undefined ? {} : { retry: Object.freeze(retry) }),
@@ -83,7 +83,7 @@ export function bindRegistration(config, environment, { write = false } = {}) {
     ...(acceptedClients === undefined ? {} : { acceptedClients: Object.freeze([...acceptedClients]) }),
     ...(audit === undefined
       ? {}
-      : { audit: Object.freeze({ keepText: audit.keepText === true, ...(audit.scripts === undefined ? {} : { scripts: Object.freeze({ keepText: audit.scripts.keepText === true }) }) }) }),
+      : { audit: Object.freeze({ keepText: Boolean(audit.keepText), ...(audit.scripts === undefined ? {} : { scripts: Object.freeze({ keepText: Boolean(audit.scripts.keepText) }) }) }) }),
     ...(write ? { write: Object.freeze(boundWrite(writeBlock)) } : {}),
     ...(write && scripts !== undefined ? { scripts: deepFrozen(scripts) } : {}),
   });
@@ -116,7 +116,7 @@ export function approvalOptOutProblems(config, environments, { write = false } =
     .filter((name) => Object.hasOwn(config.environments, name))
     .filter((name) => {
       const entry = config.environments[name];
-      return entry.write !== undefined && entry.write.mode !== 'off' && entry.local !== true;
+      return entry.write !== undefined && entry.write.mode !== 'off' && !entry.local;
     })
     .map((name) => `environment ${name} takes writes and does not declare local true`);
 }
@@ -173,7 +173,7 @@ function keepDatabaseTargets(bound, before) {
   const rest = { ...bound };
   delete rest.defaultDatabase;
   const kept = before?.defaultDatabase !== undefined && bound.allows(before.defaultDatabase) ? before.defaultDatabase : undefined;
-  const removed = before?.defaultDatabaseRemoved === true || (before?.defaultDatabase !== undefined && kept === undefined);
+  const removed = Boolean(before?.defaultDatabaseRemoved) || (before?.defaultDatabase !== undefined && kept === undefined);
   const named = before === undefined || writeMustNameDatabase(before);
   return Object.freeze({
     ...rest,

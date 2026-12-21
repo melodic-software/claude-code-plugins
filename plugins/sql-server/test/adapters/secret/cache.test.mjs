@@ -88,14 +88,14 @@ describe('the last-known-good cache behind the command provider', () => {
     await cache.write(KEY, 'sentinel-7c-cached');
     const spy = spied(cache);
     const { provider } = commandOver(spy.cache, [[1, '']]);
-    await assert.rejects(provider.resolve(ref(true), { key: KEY, label: LABEL }), (error) => error.code === 'secret-command-exit' && error.soft === false);
+    await assert.rejects(provider.resolve(ref(true), { key: KEY, label: LABEL }), (error) => error.code === 'secret-command-exit' && Object.is(error.soft, false));
     assert.equal(spy.reads(), 0);
   });
 
   it('CACHE-SOFTHARD a soft exit with no cache entry rethrows the soft error', async () => {
     const { cache } = newCache();
     const { provider } = commandOver(cache, [[SOFT_EXIT_CODE, '']]);
-    await assert.rejects(provider.resolve(ref(true), { key: KEY, label: LABEL }), (error) => error.code === 'secret-command-soft-exit' && error.soft === true);
+    await assert.rejects(provider.resolve(ref(true), { key: KEY, label: LABEL }), (error) => error.code === 'secret-command-soft-exit' && Object.is(error.soft, true));
   });
 
   it('CACHE-SOFTHARD a soft exit on a reference that did not opt in never reads the cache', async () => {
@@ -239,7 +239,7 @@ describe('the cache after a timeout', () => {
     const command = commandOver(spy.cache, [['hang']]);
     const pending = command.provider.resolve(ref(true), { key: KEY, label: LABEL });
     command.clock.advance(1000);
-    await assert.rejects(pending, (error) => error.code === 'secret-command-timeout-unclean' && error.soft === false);
+    await assert.rejects(pending, (error) => error.code === 'secret-command-timeout-unclean' && Object.is(error.soft, false));
     assert.equal(spy.reads(), 0);
   });
 });

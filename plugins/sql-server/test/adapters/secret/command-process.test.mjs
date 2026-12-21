@@ -147,7 +147,7 @@ describe('the command secret provider: ending the process tree', () => {
     const tree = [{ pid: child.pid, name: 'intermediate' }, ...(await treeOf(child))];
     try {
       assert.ok(tree.length >= 2, `the tree holds a grandchild: ${JSON.stringify(tree)}`);
-      await assert.rejects(pending, (error) => error.code === 'secret-command-timeout' && error.timedOut === true);
+      await assert.rejects(pending, (error) => error.code === 'secret-command-timeout' && Object.is(error.timedOut, true));
       await sleep(2000);
       assert.deepEqual(
         tree.filter(({ pid }) => alive(pid)),

@@ -200,7 +200,7 @@ function environmentRows(config, names, env) {
       rows.push({ status: 'INFO', item: `write ${name}`, detail: `write.mode ${mode}, scripts.mode ${entry.scripts?.mode ?? 'off'}, expect ${entry.expect ? Object.entries(entry.expect).map(([key, value]) => `${key} ${value}`).join(', ') : 'not set'}` });
     }
     (entry.allowedProjectRoots ?? config.allowedProjectRoots ?? []).forEach((root, index) => {
-      if (resolveProjectRoot(root)?.real === false) {
+      if (Object.is(resolveProjectRoot(root)?.real, false)) {
         rows.push({ status: 'WARN', item: `allowedProjectRoots ${name}`, detail: `root ${index + 1}, ${root}, does not resolve now; the server compares it by its text until it does` });
       }
     });
@@ -484,7 +484,7 @@ const ACTION = {
     }
     const config = loadConfig(ctx.configPath, { projectDir: ctx.projectDir });
     const plan = launch ?? registrationPlan({ config, configPath: ctx.configPath, dataDir: ctx.dataDir, environments: ctx.environments });
-    if (plan.ok === false) throw new ConfigError(plan.reason);
+    if (Object.is(plan.ok, false)) throw new ConfigError(plan.reason);
     if (!ctx.yes) {
       ctx.out('Not rolled back: rerun with --yes once the person confirms; the previous copy is probed first.');
       return 0;
@@ -494,7 +494,7 @@ const ACTION = {
       configPath: resolve(ctx.configPath),
       environments: plan.environments,
       write: plan.write,
-      approvalOptOut: plan.approvalOptOut === true,
+      approvalOptOut: Boolean(plan.approvalOptOut),
       envNames: Object.keys(entry?.env ?? {}),
       env: ctx.env,
       ...(ctx.deps.probe ? { probe: ctx.deps.probe } : {}),
@@ -597,11 +597,11 @@ export async function runSetup(argv, io = {}) {
     proposed: values.proposed,
     target: values.target,
     outcome: values.outcome,
-    approvalOptOut: values['no-approval'] === true,
-    yes: values.yes === true,
-    connect: values.connect === true,
-    effective: values.effective === true,
-    strict: values.strict === true,
+    approvalOptOut: Boolean(values['no-approval']),
+    yes: Boolean(values.yes),
+    connect: Boolean(values.connect),
+    effective: Boolean(values.effective),
+    strict: Boolean(values.strict),
     positionals: rest,
     env,
     platform: io.platform ?? process.platform,

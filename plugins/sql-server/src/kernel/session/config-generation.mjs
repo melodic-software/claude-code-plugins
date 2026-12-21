@@ -151,7 +151,7 @@ export function createConfigGenerations({ source, parse, launch, serve, retire, 
     for (const [environment, { binding, audit }] of served) {
       const before = previous.get(environment)?.binding.audit;
       for (const [flag, read] of KEEP_TEXT_FLAGS) {
-        if (read(before) !== true || read(binding.audit) === true) continue;
+        if (!read(before) || read(binding.audit)) continue;
         const notRecorded = (reason, error) => log(formatEvent({ event: 'audit-text-dropped-not-recorded', environment, flag, reason, ...(error === undefined ? {} : { error }) }));
         if (audit?.textDropped === undefined) {
           notRecorded('no audit directory is set');

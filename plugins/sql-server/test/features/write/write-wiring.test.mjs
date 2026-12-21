@@ -226,7 +226,7 @@ describe('S104 the approval flag over the option space', () => {
           for (const approvalOptOut of [false, true]) {
             const launch = { environments: ['alpha', 'beta'], write: launchWrite, ...(approvalOptOut ? { approvalOptOut } : {}) };
             const writeTakers = launchWrite ? Object.values(config.environments).filter((e) => e.write !== undefined && e.write.mode !== 'off') : [];
-            const valid = approvalOptOut && launchWrite && writeTakers.every((e) => e.local === true);
+            const valid = approvalOptOut && launchWrite && writeTakers.every((e) => Boolean(e.local));
             const tools = Object.fromEntries(registryFor(launch, config).tools.map((tool) => [tool.name, tool]));
             const at = JSON.stringify({ option, audit, launchWrite, approvalOptOut });
             assert.equal(flag(tools.apply_config), true, at);

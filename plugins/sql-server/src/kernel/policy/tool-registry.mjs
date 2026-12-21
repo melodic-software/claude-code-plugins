@@ -104,16 +104,16 @@ function checkAnnotations(name, statementClass, { annotations, _meta }, { approv
   }
   if (statementClass === 'write' || statementClass === 'config') {
     const what = statementClass === 'write' ? 'writes' : 'changes the config';
-    if (annotations.readOnlyHint === true || annotations.idempotentHint === true) {
+    if (Object.is(annotations.readOnlyHint, true) || Object.is(annotations.idempotentHint, true)) {
       throw new TypeError(`the tool ${name} ${what}, so its annotations must not declare readOnlyHint or idempotentHint true`);
     }
-    if (annotations.destructiveHint !== true) {
+    if (!Object.is(annotations.destructiveHint, true)) {
       throw new TypeError(`the tool ${name} ${what}, so its annotations must declare destructiveHint true`);
     }
-    if (_meta?.[REQUIRES_USER_INTERACTION] !== true && !(approvalOptOut && statementClass === 'write')) {
+    if (!Object.is(_meta?.[REQUIRES_USER_INTERACTION], true) && !(approvalOptOut && statementClass === 'write')) {
       throw new TypeError(`the tool ${name} ${what}, so its _meta must set ${REQUIRES_USER_INTERACTION} true`);
     }
-  } else if (annotations.readOnlyHint !== true) {
+  } else if (!Object.is(annotations.readOnlyHint, true)) {
     throw new TypeError(`the tool ${name} reaches no write, so its annotations must declare readOnlyHint true`);
   }
 }
@@ -301,7 +301,7 @@ export function createToolRegistry(entries, { approvalOptOut = false } = {}) {
         recordStats(context, { ...fields, ...resultStats(data) });
         return data;
       } catch (error) {
-        if (error?.cancelled !== true) recordStats(context, { ...fields, outcome: error?.outcome ?? error?.code ?? 'internal' });
+        if (!error?.cancelled) recordStats(context, { ...fields, outcome: error?.outcome ?? error?.code ?? 'internal' });
         throw error;
       }
     },

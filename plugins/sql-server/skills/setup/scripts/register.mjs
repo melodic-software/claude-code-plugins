@@ -136,7 +136,7 @@ export function spawnRunner(spawn = spawnSync, timeoutMs = SPAWN_TIMEOUT_MS) {
   };
 }
 
-const isFileAt = (path) => statSync(path, { throwIfNoEntry: false })?.isFile() === true;
+const isFileAt = (path) => Boolean(statSync(path, { throwIfNoEntry: false })?.isFile());
 
 const pathValue = (env, platform) => {
   if (platform !== 'win32') return env.PATH;

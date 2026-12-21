@@ -155,7 +155,7 @@ export function createSecretProviders({
     return createSecretCache({ dir: cacheDir, platform, acl: platform === 'win32' ? sharedAcl() : undefined, maxAgeMs });
   };
   const commandFor = (ref) => {
-    if (ref.cacheLastKnownGood === true && cacheDir === undefined && !toldCacheOff) {
+    if (ref.cacheLastKnownGood && cacheDir === undefined && !toldCacheOff) {
       toldCacheOff = true;
       onCacheOff();
     }
@@ -329,7 +329,7 @@ export async function main({
   const onLoginFailure = ({ environment, role }) => {
     const binding = generations?.peek().environments.get(environment)?.binding;
     const auth = role === 'write' ? binding?.write?.auth : binding?.auth;
-    return auth !== undefined && identities[auth.type]?.invalidate?.(environment, auth, { role }) === true;
+    return auth !== undefined && Boolean(identities[auth.type]?.invalidate?.(environment, auth, { role }));
   };
   /** The executors of the generation in force. */
   let executors = [];

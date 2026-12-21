@@ -88,7 +88,7 @@ export const editDenyRules = (scopes) =>
   );
 
 const refsOf = (auth) => (auth?.type === 'sql-login' ? [auth.user, auth.password] : []);
-const isFile = (path) => isAbsolute(path) && statSync(path, { throwIfNoEntry: false })?.isFile() === true;
+const isFile = (path) => isAbsolute(path) && Boolean(statSync(path, { throwIfNoEntry: false })?.isFile());
 
 /**
  * The paths whose contents control what a registration reaches (S107): the config, .claude.json,
@@ -183,8 +183,8 @@ export function denySetRows({ paths, scopes, configFile, platform = process.plat
   if (platform === 'win32') {
     rows.push({ status: 'INFO', item: 'sandbox', detail: 'unavailable on native Windows; the deny rules above are the only file guard here' });
   } else {
-    const on = scopes.some(({ settings }) => settings?.sandbox?.enabled === true);
-    const retryOff = scopes.some(({ settings }) => settings?.sandbox?.allowUnsandboxedCommands === false);
+    const on = scopes.some(({ settings }) => Object.is(settings?.sandbox?.enabled, true));
+    const retryOff = scopes.some(({ settings }) => Object.is(settings?.sandbox?.allowUnsandboxedCommands, false));
     rows.push({
       status: 'INFO',
       item: 'sandbox',

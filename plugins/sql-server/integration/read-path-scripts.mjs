@@ -138,7 +138,7 @@ export async function scriptCases({ admin, tedious, call, startClient, stopClien
   const overhead = (await timed('SELECT 1;')).ms;
   const slack = overhead + 500;
   const batchCase = await timed("WAITFOR DELAY '00:00:10';");
-  if (outcomeOf(batchCase.result) !== 'unknown' || batchCase.result.data?.timedOut !== true && !/time limit/.test(batchCase.result.text)) {
+  if (outcomeOf(batchCase.result) !== 'unknown' || !Object.is(batchCase.result.data?.timedOut, true) && !/time limit/.test(batchCase.result.text)) {
     failures.S102.push(`a batch past batchTimeoutMs did not end by its time limit: ${batchCase.result.text}`);
   }
   if (batchCase.ms < SCRIPT_LIMITS.batchTimeoutMs || batchCase.ms > SCRIPT_LIMITS.batchTimeoutMs + slack) failures.S102.push(`the batch timeout call took ${batchCase.ms} ms`);

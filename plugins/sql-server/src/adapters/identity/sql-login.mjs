@@ -10,7 +10,7 @@ const pointer = (environment, role, field) => `environments.${environment}.${rol
 /** A secret command failure as a call outcome: a helper timeout, clean or not, is a timeout, any other failure a failed sign-in. */
 function outcomeOf(error, environment) {
   if (error?.name !== 'SecretCommandError') return error;
-  const timedOut = error.timedOut === true;
+  const timedOut = Boolean(error.timedOut);
   return new OutcomeError(`${environment}: ${error.message}`, {
     code: timedOut ? 'timeout' : 'auth-failed',
     phase: 'secret',

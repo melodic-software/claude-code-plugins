@@ -185,7 +185,7 @@ export function createServer({ registry, state, serverInfo = { name: 'sql-server
           const data = await registry.call(served, name, params.arguments, { signal, startedAt, client, clock, stats: record, fence, serverCopy });
           return complete(toolResult(withNotes(data, notes())));
         } catch (error) {
-          if (error?.cancelled === true) throw error;
+          if (error?.cancelled) throw error;
           return complete(failure(name, error, notes()));
         }
       }
@@ -211,7 +211,7 @@ export function createServer({ registry, state, serverInfo = { name: 'sql-server
     try {
       return { jsonrpc: '2.0', id: message.id, result: await dispatch(message.method, params, context) };
     } catch (error) {
-      if (error?.cancelled === true) return null;
+      if (error?.cancelled) return null;
       if (error instanceof RpcError) return errorResponse(message.id, error.code, error.message, error.data);
       log(`sql-server: event=internal-error method=${JSON.stringify(message.method)} error=${describeError(error)}`);
       return errorResponse(message.id, ERROR_CODES.internal, 'Internal error');
@@ -256,14 +256,14 @@ function scrubStrings(value, redactor) {
 function scrubbedResultText(value, scrubbed, redactor) {
   const text = value.content?.[0]?.text;
   if (typeof text !== 'string') return undefined;
-  if (value.isError === false && !Object.hasOwn(value, 'structuredContent')) {
+  if (Object.is(value.isError, false) && !Object.hasOwn(value, 'structuredContent')) {
     try {
       return JSON.stringify(mapStrings(JSON.parse(text), redactor.redactValues));
     } catch {
       return undefined;
     }
   }
-  if (value.isError !== true || !isObject(value.structuredContent)) return undefined;
+  if (!Object.is(value.isError, true) || !isObject(value.structuredContent)) return undefined;
   const { message, ...fields } = value.structuredContent;
   if (text !== `${message}\n${JSON.stringify(fields)}`) return undefined;
   const { message: scrubbedMessage, ...scrubbedFields } = scrubbed.structuredContent;

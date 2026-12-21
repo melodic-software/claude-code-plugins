@@ -189,7 +189,7 @@ describe('script_dry_run and script_commit', () => {
     const flags = (local) => {
       const config = { environments: { alpha: { local, write: { auth: {} }, scripts: { mode: 'approve' } } } };
       const { tools } = registryFor({ environments: ['alpha'], write: true, approvalOptOut: true }, config);
-      return Object.fromEntries(tools.filter((tool) => /^script_|^apply_config$/.test(tool.name)).map((tool) => [tool.name, tool._meta?.[REQUIRES_USER_INTERACTION] === true]));
+      return Object.fromEntries(tools.filter((tool) => /^script_|^apply_config$/.test(tool.name)).map((tool) => [tool.name, Object.is(tool._meta?.[REQUIRES_USER_INTERACTION], true)]));
     };
     assert.deepEqual(flags(true), { script_dry_run: false, script_commit: false, apply_config: true });
     assert.deepEqual(flags(false), { script_dry_run: true, script_commit: true, apply_config: true });

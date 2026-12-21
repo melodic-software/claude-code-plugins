@@ -42,7 +42,7 @@ const several = (databases) => databases.length > 1 || isPattern(databases[0]);
  *
  * @param {import('../config/registration.mjs').BoundEnvironment} binding
  */
-export const writeMustNameDatabase = (binding) => binding.writeNeedsDatabase === true || several(binding.databases);
+export const writeMustNameDatabase = (binding) => Boolean(binding.writeNeedsDatabase) || several(binding.databases);
 
 function databaseRequired({ environment, databases, defaultDatabaseRemoved }, write) {
   if (write && several(databases)) return `environment ${environment} allows more than one database, so a write must name it`;

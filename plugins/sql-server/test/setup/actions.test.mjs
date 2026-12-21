@@ -549,7 +549,7 @@ async function serverVerdict(configPath, environmentName, { cwd, env }) {
   const message = await answer;
   child.stdin.end();
   child.kill();
-  return { accepted: message.result?.isError !== true, text: JSON.stringify(message.result ?? message.error) };
+  return { accepted: !Object.is(message.result?.isError, true), text: JSON.stringify(message.result ?? message.error) };
 }
 
 describe('offline check rows for remote filtered-admin and write environments', () => {

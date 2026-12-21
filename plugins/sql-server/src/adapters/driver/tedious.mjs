@@ -84,7 +84,7 @@ export function tediousConfig(target, { readFile = readFileSync } = {}) {
       database: target.database,
       appName: target.appName,
       encrypt: ENCRYPT[tls.encrypt],
-      ...(tls.trustServerCertificate === true ? { trustServerCertificate: true } : {}),
+      ...(tls.trustServerCertificate ? { trustServerCertificate: true } : {}),
       ...(tls.hostNameInCertificate === undefined ? {} : { serverName: tls.hostNameInCertificate }),
       ...(ca === undefined ? {} : { cryptoCredentialsDetails: { ca } }),
       connectTimeout: Math.max(1, Math.ceil(target.connectTimeoutMs)),
