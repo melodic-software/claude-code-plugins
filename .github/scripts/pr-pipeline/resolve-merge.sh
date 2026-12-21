@@ -350,16 +350,20 @@ maybe_rerun_ci_status() {
 
 reconcile_ci_status_rerun() {
   local target_repo="$1" target_sha="$2" target_pr="$3"
-  local prc_candidates candidate prc_run_id prc_status prc_conclusion prc_attempt checked=0 rc=0
+  local prc_runs prc_runs_rc prc_candidates candidate prc_run_id prc_status prc_conclusion prc_attempt checked=0 rc=0
+  set +e
+  prc_runs="$(gh api "repos/$target_repo/actions/workflows/pr-require-checks.yml/runs?head_sha=$target_sha&event=pull_request&per_page=20" 2>/dev/null)"
+  prc_runs_rc=$?
+  set -e
+  [[ "$prc_runs_rc" -eq 0 && -n "$prc_runs" ]] || return 0
   # shellcheck disable=SC2016
-  prc_candidates="$(gh api "repos/$target_repo/actions/workflows/pr-require-checks.yml/runs?head_sha=$target_sha&event=pull_request&per_page=20" |
-    jq -c --arg sha "$target_sha" --arg repo "$target_repo" --argjson pr "$target_pr" '
-      [.workflow_runs // [] | .[] | select(
-        .path == ".github/workflows/pr-require-checks.yml"
-        and .head_sha == $sha
-        and .head_repository.full_name == $repo
-        and (((.pull_requests // []) | length == 0) or any(.pull_requests // [] | .[]; .number == $pr))
-      )] | sort_by(.id) | reverse | .[]')"
+  prc_candidates="$(jq -c --arg sha "$target_sha" --arg repo "$target_repo" --argjson pr "$target_pr" '
+    [.workflow_runs // [] | .[] | select(
+      .path == ".github/workflows/pr-require-checks.yml"
+      and .head_sha == $sha
+      and .head_repository.full_name == $repo
+      and (((.pull_requests // []) | length == 0) or any(.pull_requests // [] | .[]; .number == $pr))
+    )] | sort_by(.id) | reverse | .[]' <<<"$prc_runs" 2>/dev/null || true)"
   while IFS= read -r candidate; do
     [[ -n "$candidate" ]] || continue
     checked=$((checked + 1))
@@ -369,11 +373,8 @@ reconcile_ci_status_rerun() {
     prc_conclusion="$(jq -r '.conclusion // ""' <<<"$candidate")"
     prc_attempt="$(jq -r '.run_attempt // 1' <<<"$candidate")"
     [[ "$prc_run_id" =~ ^[1-9][0-9]*$ ]] || continue
-    if [[ "$prc_status" == "completed" && "$prc_conclusion" == "success" ]]; then
-      break
-    fi
     if [[ "$prc_status" != "completed" || "$prc_conclusion" != "failure" ]]; then
-      continue
+      break
     fi
     rc=0
     # shellcheck disable=SC2310 # return code distinguishes rerun, ineligible full run, and contract-only skip
