@@ -1,5 +1,5 @@
 ---
-description: "Run/read claude plugin eval: preflight, cost, validity verdict, noise-report, arm delta, aggregate-result.json, CI gate, headless claude -p, socat/bubblewrap, --allow-tools, worktree refusal, CLAUDE.md/rules. Load before answering: 'run my plugin evals', 'eval my skill', 'is this gain real'. Not for design: /evals:design; or skill-creator JSON."
+description: "Plan/run/read claude plugin eval: preflight, cost, validity, noise-report, arm delta, aggregate-result.json, CI gate, headless claude -p, socat/bubblewrap, --allow-tools, worktree refusal, CLAUDE.md/rules. Load before planning or answering: 'run/launch plugin evals', 'eval my skill', 'is this gain real'. Not /evals:design or skill-creator JSON."
 argument-hint: "[preflight|validate|run|read <json>|ci|init|long-tasks] [target]"
 user-invocable: true
 disable-model-invocation: false
@@ -264,19 +264,19 @@ a committed `mocks/.replay/` so agent mocks replay without a model call.
    that has passed step 2's calibration, whatever `same_model_warning` says: a decision never rests
    on a same-model judge, and when either model resolves `unknown` the run is exploratory. Run in
    the foreground with a wall-time timeout (~3m 3x3 1-arm, ~8m est. 2-arm, [2026-12-21](reference/records.md#timing-anchors)) and wait. **Stay
-   attached until every run exits:** the results come back in the same tool call, so a headless
-   (`-p`) session runs suites one after another (`-j` adds concurrency inside one) and answers only
-   after all exit. A CLI backgrounded with a shell `&` gets no wait: the session answers before the
-   results exist and reads none of them. A command the main conversation starts with the Bash
-   tool's `run_in_background` holds a `-p` run open until it exits or reaches its time limit (both
-   in [records](reference/records.md#ceiling-trust-and-report-behavior)). A larger suite can
-   outrun the foreground timeout or time limit. For what holds a `-p` run open and which
-   limits apply, see <https://code.claude.com/docs/en/headless#background-tasks-at-exit> and
+   attached and run suites strictly one after another:** in a headless (`-p`) session, never run
+   suites in parallel (no parallel Bash or Agent calls in one message, no `&`/`nohup` wrapper, no
+   `run_in_background`); run one foreground `claude plugin eval` call at a time, wait for it to
+   exit and read its JSON before starting the next (`-j`/`--concurrency` adds parallelism only
+   inside one suite), and answer only after all exit. Shell `&` gets no wait: `-p` answers before
+   results exist. Bash `run_in_background` from the main turn holds `-p` open until exit or its
+   time limit ([records](reference/records.md#ceiling-trust-and-report-behavior)), which a larger
+   suite can outrun (like the foreground timeout): see
+   <https://code.claude.com/docs/en/headless#background-tasks-at-exit> and
    <https://code.claude.com/docs/en/tools-reference#time-limit-for-background-commands>. An
    interactive session backgrounds a run only as a harness-tracked task it waits for. A run is
-   finished when the process exits and `results.json` exists; read the exit code and the JSON
-   together, never one alone. Write the file where git ignores it (the
-   CLI's own copy lands where the `--output-dir` row of [Command options](https://code.claude.com/docs/en/plugin-evals#command-options) says, which can take `--json` too when ignored); a run result is evidence to distill, not a file to commit.
+   done when it exits and `results.json` exists; read exit code and JSON together, never one
+   alone. Write it where git ignores it (`--output-dir` in [Command options](https://code.claude.com/docs/en/plugin-evals#command-options) can take `--json` too when ignored); distill results, never commit them.
 
 4. Read the JSON with the `read` action below. With `--json <file>` there is no terminal table, so
    the JSON is the only record of what happened.
