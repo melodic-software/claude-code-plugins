@@ -16,6 +16,18 @@ while IFS=$'\t' read -r dir _; do
   judge="(unknown)"
   if [[ -f "$OUT/$name/judge-model" ]]; then judge=$(<"$OUT/$name/judge-model"); fi
   [[ $judge =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] || judge="(unknown)"
+  effort=""
+  if [[ -f "$OUT/$name/effort" ]]; then
+    effort=$(<"$OUT/$name/effort")
+    effort="${effort%$'\r'}"
+    [[ $effort =~ ^(low|medium|high|xhigh|max|unset|default)$ ]] || effort="(unknown)"
+  fi
+  header_meta="judge $judge"
+  effort_note=""
+  if [[ -n "$effort" ]]; then
+    header_meta="$header_meta, effort $effort"
+    effort_note=" (effort $effort)"
+  fi
   status=0
   if [[ -f "$results" ]]; then
     python3 .base/plugins/evals/skills/plugin-eval/scripts/calibrate-judge.py score \
@@ -25,7 +37,7 @@ while IFS=$'\t' read -r dir _; do
     status=2
   fi
   {
-    printf '### Judge calibration: %s (judge %s)\n\n```text\n' "$name" "$judge"
+    printf '### Judge calibration: %s (%s)\n\n```text\n' "$name" "$header_meta"
     cat "$report"
     printf '```\n\n'
   } >>"$GITHUB_STEP_SUMMARY"
@@ -34,11 +46,11 @@ while IFS=$'\t' read -r dir _; do
   cat "$report"
   echo "::$token::"
   if [[ "$status" -eq 0 ]]; then
-    echo "::notice title=Judge calibrated%3A ${name//[$'\r\n%:,']/_}::every llm grader agreed with its labels on at least 90% of judged runs under judge $judge"
+    echo "::notice title=Judge calibrated%3A ${name//[$'\r\n%:,']/_}::every llm grader agreed with its labels on at least 90% of judged runs under judge $judge$effort_note"
   elif [[ "$status" -eq 1 && "$ADVISORY" == true ]]; then
-    echo "::warning title=Judge not calibrated%3A ${name//[$'\r\n%:,']/_}::a grader is under 90% agreement or has no judged run under judge $judge; see calibration.txt"
+    echo "::warning title=Judge not calibrated%3A ${name//[$'\r\n%:,']/_}::a grader is under 90% agreement or has no judged run under judge $judge$effort_note; see calibration.txt"
   else
-    echo "::error title=Judge not calibrated%3A ${name//[$'\r\n%:,']/_}::calibrate-judge.py score exited $status under judge $judge; see calibration.txt"
+    echo "::error title=Judge not calibrated%3A ${name//[$'\r\n%:,']/_}::calibrate-judge.py score exited $status under judge $judge$effort_note; see calibration.txt"
     failed=1
   fi
 done <<<"$SUITES"
