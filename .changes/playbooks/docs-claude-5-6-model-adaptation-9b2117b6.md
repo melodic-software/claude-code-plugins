@@ -5,7 +5,7 @@ bump: minor
 ### Added
 
 - Add pointer-only Claude Opus 5.6 (`reference/model-adaptation/opus-5-6.md`) and Claude Sonnet 5.6 (`reference/model-adaptation/sonnet-5-6.md`) model-adaptation chapters while keeping `opus-5-5.md` and `sonnet-5-5.md` intact for automatic model fallback.
-- Add `fable-5` routing and `5.6 -> 5.5` fallback eval cases to `skills/fable-5/evals/evals.json`.
+- Add runnable native `fable-5` routing and `5.6 -> 5.5` fallback eval cases with deterministic chapter-read graders under `evals/{route-opus-5-6-session-at-arm-time,route-sonnet-5-6-session-at-arm-time,fallback-opus-5-6-to-opus-5-5-rereads-chapter,fallback-sonnet-5-6-to-sonnet-5-5-rereads-chapter}/`.
 
 ### Changed
 

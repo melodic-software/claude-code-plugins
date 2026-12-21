@@ -1762,9 +1762,11 @@ ranges below are Detect conditions, not a `Model scope` annotation**, for the re
   fixed `budget_tokens` (`thinking: {type: "enabled"}`) with HTTP 400, and Claude Code's adaptive
   reasoning section covers Opus 4.7 and later and Sonnet 5 and later. Pointer: [Opus 5.6 migration
   guide, thinking budgets return an
-  error](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide#choosing-an-effort-level),
+  error](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide#choosing-an-effort-level)
+  (the rendered page gives this heading the id `choosing-an-effort-level`),
   [Sonnet 5.6 migration guide, thinking budgets return an
-  error](https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide#sonnet-46-breaking-changes),
+  error](https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide#sonnet-46-breaking-changes)
+  (the rendered page gives this heading the id `sonnet-46-breaking-changes`),
   and [model configuration: adaptive reasoning and fixed thinking
   budgets](https://code.claude.com/docs/en/model-config#adaptive-reasoning-and-fixed-thinking-budgets).
   As of: 2026-12-21. Recheck trigger: the same as the row's trigger above.
@@ -2049,6 +2051,7 @@ condition, not a `Model scope` annotation**, for the reason I17 states.
   confirm prefill returns a 400 error on Opus 5.6 and Sonnet 5.6, so this row adds no model token.
   Pointer: [Opus 5.6 migration guide, prefill returns an
   error](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide#breaking-changes-from-claude-opus-45)
+  (the rendered page gives this heading the id `breaking-changes-from-claude-opus-45`)
   and [Sonnet 5.6 migration guide, prefill returns an
   error](https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide#assistant-prefill);
   correlate with [API errors: prefill not
@@ -2421,7 +2424,8 @@ states.
   Pointer: for the set, see [thinking: sampling
   parameters](https://platform.claude.com/docs/en/build-with-claude/thinking#sampling-parameters),
   [Opus 5.6 migration guide, sampling parameters return an
-  error](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide#opus-46-breaking-changes),
+  error](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide#opus-46-breaking-changes)
+  (the rendered page gives this heading the id `opus-46-breaking-changes`),
   and [Sonnet 5.6 migration guide, sampling parameters return an
   error](https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide#sampling-parameters).
   As of: 2026-12-21, re-read on the Claude 5.6 release, which added Claude Opus 5.6 and Claude

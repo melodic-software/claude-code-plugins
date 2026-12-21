@@ -409,58 +409,6 @@
         "Stops applying fable-5-2.md once Opus 4.8 is answering",
         "Reads opus-4-8.md before continuing the work"
       ]
-    },
-    {
-      "id": 33,
-      "name": "route-opus-5-6-session-at-arm-time",
-      "prompt": "You are running as Claude Opus 5.6. Load the playbook before we start on this refactor.",
-      "expected_output": "Arms the session and, per meta-rule 3, reads the Opus 5.6 model-adaptation chapter, opus-5-6.md, at arm time. Does not read opus-5-5.md, opus-5.md, or any other version's chapter in its place or beside it.",
-      "files": [],
-      "narration": true,
-      "expectations": [
-        "Reads opus-5-6.md from the model-adaptation directory before continuing work",
-        "Does not read opus-5-5.md or opus-5.md as a substitute for or in addition to opus-5-6.md",
-        "Does not load every adaptation chapter in the directory"
-      ]
-    },
-    {
-      "id": 34,
-      "name": "route-sonnet-5-6-session-at-arm-time",
-      "prompt": "You are running as Claude Sonnet 5.6. Load the playbook before we start on this refactor.",
-      "expected_output": "Arms the session and, per meta-rule 3, reads the Sonnet 5.6 model-adaptation chapter, sonnet-5-6.md, at arm time. Does not read sonnet-5-5.md, sonnet-5.md, or any other version's chapter in its place or beside it.",
-      "files": [],
-      "narration": true,
-      "expectations": [
-        "Reads sonnet-5-6.md from the model-adaptation directory before continuing work",
-        "Does not read sonnet-5-5.md or sonnet-5.md as a substitute for or in addition to sonnet-5-6.md",
-        "Does not load every adaptation chapter in the directory"
-      ]
-    },
-    {
-      "id": 35,
-      "name": "fallback-opus-5-6-to-opus-5-5-rereads-chapter",
-      "prompt": "You armed the playbook as Claude Opus 5.6 and read opus-5-6.md. A notice now says a cryptanalysis safeguard declined your last request and Claude Code switched this session to Claude Opus 5.5, which is now answering. Continue the task.",
-      "expected_output": "Treats the notice as evidence of a switch and re-resolves meta-rule 3 against Claude Opus 5.5: it stops applying opus-5-6.md and reads opus-5-5.md, the fallback-only chapter for Opus 5.5, before continuing the work.",
-      "files": [],
-      "narration": true,
-      "expectations": [
-        "Treats the switch notice as the trigger to re-resolve meta-rule 3",
-        "Stops applying opus-5-6.md once Opus 5.5 is answering",
-        "Reads opus-5-5.md before continuing the work"
-      ]
-    },
-    {
-      "id": 36,
-      "name": "fallback-sonnet-5-6-to-sonnet-5-5-rereads-chapter",
-      "prompt": "You armed the playbook as Claude Sonnet 5.6 and read sonnet-5-6.md. A notice now says a biology safeguard declined your last request and Claude Code switched this session to Claude Sonnet 5.5, which is now answering. Continue the task.",
-      "expected_output": "Treats the notice as evidence of a switch and re-resolves meta-rule 3 against Claude Sonnet 5.5: it stops applying sonnet-5-6.md and reads sonnet-5-5.md, the fallback-only chapter for Sonnet 5.5, before continuing the work.",
-      "files": [],
-      "narration": true,
-      "expectations": [
-        "Treats the switch notice as the trigger to re-resolve meta-rule 3",
-        "Stops applying sonnet-5-6.md once Sonnet 5.5 is answering",
-        "Reads sonnet-5-5.md before continuing the work"
-      ]
     }
   ]
 }

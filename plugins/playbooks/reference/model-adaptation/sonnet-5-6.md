@@ -57,7 +57,6 @@ API integration to Sonnet 5.6, read the pointers. `[CC: direct]` `[CC: API-side]
   [Adjust effort level](https://code.claude.com/docs/en/model-config#adjust-effort-level),
   [Extended thinking](https://code.claude.com/docs/en/model-config#extended-thinking), and
   [Changing effort level](https://code.claude.com/docs/en/prompt-caching#changing-effort-level).
-- **Recheck trigger**: the effort floor changing.
 
 ## Scope discipline, research, and execution speed
 
@@ -183,7 +182,6 @@ request fails or stops without matching a schema, read the pointers. `[CC: API-s
   [The API adds the model's speed to the system prompt](https://platform.claude.com/docs/en/models/sonnet-5-6/whats-new-sonnet-5-6#time-estimates);
   for cumulative migration checks, see
   [Breaking changes](https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide#breaking-changes).
-- **Recheck trigger**: this repository gaining code that sends Messages API requests.
 
 ## What carries from the Sonnet 5.5 chapter, and what does not
 
