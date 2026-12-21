@@ -379,6 +379,10 @@ test('SLICE_CAP logs kept and cut chars when a fetched body exceeds the cap and 
     const capLogs = hit.logs.filter(l => l.includes('SLICE_CAP'))
     assert.equal(capLogs.length, 1)
     assert.match(capLogs[0], /^judge:cursorbench:.*500 chars past SLICE_CAP \(19500 chars\).*kept 19500 chars, cut 500 chars.*cursor\.com\/cursorbench/)
+
+    writeFileSync(join(fx, 'cursor-com', 'cursorbench.md'), header + 'x'.repeat(28001 - header.length) + '\n')
+    const mapped = runDocsRaw(fx, join(tmp, 'cache-over'), home, ['--render', ROWS[1].link])
+    assert.match(mapped.split('\n')[0], /^docs-raw: url=https:\/\/cursor\.com\/cursorbench state=read .* kind=map /)
   } finally {
     rmSync(tmp, { recursive: true, force: true })
   }
