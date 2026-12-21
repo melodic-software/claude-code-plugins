@@ -118,7 +118,12 @@ matching the implementer's `medium` and holding the verifier effort floor (`>= m
 <https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7901382785>),
 `medium` matched `high` on run pass rate (15/18 = 83.3%), beat `high` on score (0.898 vs 0.833,
 +6.5pp), cut cost/pass by 24.4% ($0.59 vs $0.78), cut p50 turns by 46.7% (8 vs 15), and cut p50
-latency by 32.8% (42.0s vs 62.5s).
+latency by 32.8% (42.0s vs 62.5s). This is the one authoritative record of those figures.
+
+- **As of:** 2026-12-21, `claude-code` `2.1.353`, `claude-opus-5-5`.
+- **Recheck trigger:** the strong-tier alias this agent and `implementer` bind moves to a new model,
+  a Claude Code release changes what an effort level does or how a subagent's frontmatter `effort`
+  applies, or the paired verification cases' pass rate at `medium` falls below the `high` baseline.
 
 - **Pointer:** the `medium` row of
   [model config: choose an effort level](https://code.claude.com/docs/en/model-config#choose-an-effort-level);
