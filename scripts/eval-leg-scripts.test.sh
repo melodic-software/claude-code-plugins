@@ -95,13 +95,16 @@ expect "a missing bwrap is refused" 1 "::error::bwrap is not on PATH: the Bash s
   PATH="$T/empty" -- "$S/plugin-eval/check-bwrap.sh"
 
 asset=ffmpeg-n8.1.3-9-g29e619e767-linux64-gpl-8.1.tar.xz
-expect "a downloaded archive with the wrong SHA-256 is refused" 1 "::error::$asset does not match FFMPEG_SHA256" \
-  PATH="$T/stub:$PATH" RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-ffmpeg.sh" "$T/bin"
+expect "a downloaded X64 ffmpeg archive with the wrong SHA-256 is refused" 1 "::error::$asset does not match FFMPEG_SHA256" \
+  PATH="$T/stub:$PATH" RUNNER_ARCH=X64 RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-ffmpeg.sh" "$T/bin"
 printf x >"$T/cache/$asset"
 rm -f "$T/curl-ran"
-expect "a cached archive is checked too" 1 "::error::$asset does not match FFMPEG_SHA256" \
-  PATH="$T/stub:$PATH" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-ffmpeg.sh" "$T/bin" "$T/cache"
+expect "a cached X64 ffmpeg archive is checked too" 1 "::error::$asset does not match FFMPEG_SHA256" \
+  PATH="$T/stub:$PATH" RUNNER_ARCH=X64 GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-ffmpeg.sh" "$T/bin" "$T/cache"
 if [[ ! -e "$T/curl-ran" ]]; then ok "a cached archive is not downloaded again"; else fail "curl ran with the archive cached"; fi
+asset_arm=ffmpeg-n8.1.3-9-g29e619e767-linuxarm64-gpl-8.1.tar.xz
+expect "a downloaded ARM64 ffmpeg archive with the wrong SHA-256 is refused" 1 "::error::$asset_arm does not match FFMPEG_SHA256" \
+  PATH="$T/stub:$PATH" RUNNER_ARCH=ARM64 RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-ffmpeg.sh" "$T/bin"
 out=$(env -i "$P" /bin/bash "$S/lib/install-pinned-ffmpeg.sh" 2>&1)
 rc=$?
 if [[ $rc -eq 1 && $out == *"usage: install-pinned-ffmpeg.sh <bin-dir> [cache-dir]" ]]; then
@@ -111,13 +114,16 @@ else
 fi
 
 asset=go1.27.4.linux-amd64.tar.gz
-expect "a downloaded Go archive with the wrong SHA-256 is refused" 1 "::error::$asset does not match GO_SHA256" \
-  PATH="$T/stub:$PATH" RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-goimports.sh" "$T/bin"
+expect "a downloaded X64 Go archive with the wrong SHA-256 is refused" 1 "::error::$asset does not match GO_SHA256" \
+  PATH="$T/stub:$PATH" RUNNER_ARCH=X64 RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-goimports.sh" "$T/bin"
 printf x >"$T/cache/$asset"
 rm -f "$T/curl-ran"
-expect "a cached Go archive is checked too" 1 "::error::$asset does not match GO_SHA256" \
-  PATH="$T/stub:$PATH" RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-goimports.sh" "$T/bin" "$T/cache"
+expect "a cached X64 Go archive is checked too" 1 "::error::$asset does not match GO_SHA256" \
+  PATH="$T/stub:$PATH" RUNNER_ARCH=X64 RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-goimports.sh" "$T/bin" "$T/cache"
 if [[ ! -e "$T/curl-ran" ]]; then ok "a cached Go archive is not downloaded again"; else fail "curl ran with the Go archive cached"; fi
+asset_arm=go1.27.4.linux-arm64.tar.gz
+expect "a downloaded ARM64 Go archive with the wrong SHA-256 is refused" 1 "::error::$asset_arm does not match GO_SHA256" \
+  PATH="$T/stub:$PATH" RUNNER_ARCH=ARM64 RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-goimports.sh" "$T/bin"
 out=$(env -i "$P" /bin/bash "$S/lib/install-pinned-goimports.sh" 2>&1)
 rc=$?
 if [[ $rc -eq 1 && $out == *"usage: install-pinned-goimports.sh <bin-dir> [cache-dir]" ]]; then

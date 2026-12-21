@@ -2,11 +2,23 @@
 set -e
 : "${RUNNER_TEMP:=}" "${GITHUB_PATH:=}"
 GO_VERSION=1.27.4
-GO_SHA256=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
 GOIMPORTS_VERSION=v0.52.0
 bin=${1:?usage: install-pinned-goimports.sh <bin-dir> [cache-dir]}
 cache=${2:-$RUNNER_TEMP}
-asset="go$GO_VERSION.linux-amd64.tar.gz"
+case "${RUNNER_ARCH:-$(uname -m)}" in
+  X64 | x86_64 | amd64)
+    asset="go$GO_VERSION.linux-amd64.tar.gz"
+    GO_SHA256=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
+    ;;
+  ARM64 | aarch64 | arm64)
+    asset="go$GO_VERSION.linux-arm64.tar.gz"
+    GO_SHA256=3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92
+    ;;
+  *)
+    echo "::error::install-pinned-goimports.sh supports Linux X64 and ARM64 runners, not ${RUNNER_ARCH:-$(uname -m)}"
+    exit 1
+    ;;
+esac
 archive="$cache/$asset"
 mkdir -p "$bin" "$cache"
 [[ -f "$archive" ]] || curl -fSL --no-progress-meter --retry 7 --retry-all-errors -o "$archive" "https://go.dev/dl/$asset"

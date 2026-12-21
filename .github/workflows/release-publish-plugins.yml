@@ -45,6 +45,7 @@ jobs:
       deployment: false
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    cache-mode: none
     permissions:
       checks: read
       contents: read
@@ -135,6 +136,7 @@ jobs:
       deployment: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    cache-mode: none
     permissions:
       checks: read
       contents: read
@@ -235,6 +237,7 @@ jobs:
       contains(format(',{0},{1},{2},{3},', needs.merge.outputs.tripped, needs.build.outputs.tripped, needs.merge.outputs.found == 'false', needs.merge.outputs.merged), ',true,')
     runs-on: ubuntu-slim
     timeout-minutes: 5
+    cache-mode: none
     permissions:
       actions: write
       contents: read

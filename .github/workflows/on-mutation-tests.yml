@@ -42,7 +42,7 @@ jobs:
       issues: read
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
-      runner: ubuntu-24.04
+      runner: ubuntu-slim
 
   run-mutation-tests:
     name: Run Mutation Tests
@@ -61,7 +61,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/run-mutation-tests.yml@main
     with:
       agent-runner: ubuntu-24.04
-      control-runner: ubuntu-24.04
+      control-runner: ubuntu-slim
       head-sha: ${{ inputs['head-sha'] || '' }}
       options-json: ${{ format('{{"base-sha":{0},"partition":{1},"role":"automations","config-path":"automation.json","broker-url":{2},"broker-audience":{3},"traceparent":{4}}}', toJSON(inputs['base-sha'] || ''), toJSON(inputs.partition || ''), toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
     secrets:

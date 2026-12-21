@@ -33,7 +33,7 @@ jobs:
         with: { tokens: github-token }
   select-tests:
     name: Select Tests
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 12
     permissions: { contents: read, pull-requests: read, statuses: read }
     outputs: { run_full: '${{ steps.run.outputs.run_full }}', run_tests: '${{ steps.run.outputs.run_tests }}', run_bash: '${{ steps.run.outputs.run_bash }}', run_python: '${{ steps.run.outputs.run_python }}', run_node: '${{ steps.run.outputs.run_node }}', run_shell: '${{ steps.run.outputs.run_shell }}', run_check_tests: '${{ steps.run.outputs.run_check_tests }}', run_selection: '${{ steps.run.outputs.run_selection }}', run_workflows: '${{ steps.run.outputs.run_workflows }}', run_skill_checker: '${{ steps.run.outputs.run_skill_checker }}', run_manifests: '${{ steps.run.outputs.run_manifests }}', run_hook_budget_windows: '${{ steps.run.outputs.run_hook_budget_windows }}', lane_base: '${{ steps.run.outputs.lane_base }}', bash_legs: '${{ steps.run.outputs.bash_legs }}', bash_plan: '${{ steps.run.outputs.bash_plan }}', bash_needs: '${{ steps.run.outputs.bash_needs }}', python_legs: '${{ steps.run.outputs.python_legs }}', python_plan: '${{ steps.run.outputs.python_plan }}', python_needs: '${{ steps.run.outputs.python_needs }}', node_legs: '${{ steps.run.outputs.node_legs }}', node_plan: '${{ steps.run.outputs.node_plan }}', selection_suites: '${{ steps.run.outputs.selection_suites }}', selection_shards: '${{ steps.run.outputs.selection_shards }}', selection_needs: '${{ steps.run.outputs.selection_needs }}', playwright_cache_key: '${{ steps.run.outputs.playwright_cache_key }}', standards_sha: '${{ steps.run.outputs.standards_sha }}' }
@@ -53,7 +53,7 @@ jobs:
     name: Lint Repo
     needs: [select-tests]
     if: ${{ github.event.pull_request.draft != true }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 24
     permissions: { contents: read, checks: read }
     env: { STANDARDS_COMMIT: '${{ needs.select-tests.outputs.standards_sha }}' }
@@ -79,14 +79,15 @@ jobs:
     name: PR Audit Workflows
     needs: [select-tests]
     if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_workflows == 'true' }}
+    cache-mode: none
     permissions: { contents: read }
     uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
-    with: { runner: ubuntu-24.04, paths: ., fail-on-severity: low }
+    with: { runner: ubuntu-24.04-arm, paths: ., fail-on-severity: low }
   lint-shell:
     name: Lint Shell
     needs: [select-tests]
     if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_shell == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     permissions: { contents: read, checks: read }
     env:
@@ -109,7 +110,7 @@ jobs:
     name: Check Plugins
     needs: [select-tests]
     if: ${{ github.event.pull_request.draft != true }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 19
     permissions:
       contents: read
@@ -139,7 +140,7 @@ jobs:
     name: Check Catalog
     needs: [select-tests]
     if: ${{ github.event.pull_request.draft != true }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 9
     permissions: { contents: read }
     steps:
@@ -165,7 +166,7 @@ jobs:
     name: Check Skills
     needs: [select-tests]
     if: ${{ github.event.pull_request.draft != true }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 21
     permissions: { contents: read, checks: read }
     steps:
@@ -192,7 +193,7 @@ jobs:
     name: Test Bash
     needs: [select-tests]
     if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_bash == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     permissions: { contents: read }
     strategy:
@@ -218,7 +219,7 @@ jobs:
     name: Verify Test Scope
     needs: [select-tests]
     if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_selection == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     cache-mode: read
     permissions: { contents: read }
@@ -246,7 +247,7 @@ jobs:
     name: Test Python
     needs: [select-tests]
     if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_python == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 13
     permissions: { contents: read }
     strategy:
@@ -267,7 +268,7 @@ jobs:
     name: Test Node
     needs: [select-tests]
     if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_node == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 11
     permissions: { contents: read }
     strategy:
@@ -284,7 +285,7 @@ jobs:
     name: Check Tests
     needs: [select-tests]
     if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_check_tests == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     cache-mode: none
     permissions: { contents: read }

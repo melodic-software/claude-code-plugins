@@ -78,6 +78,7 @@ jobs:
       && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    cache-mode: none
     permissions:
       actions: read
     outputs:
@@ -360,8 +361,9 @@ jobs:
       || needs.compare-prepare.outputs.cannot-start == 'compare-tool-not-granted'
       || needs.compare-prepare.outputs.cannot-start == 'compare-selection-not-granted'
       || needs.compare-prepare.outputs.cannot-start == 'compare-key-stopped')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     timeout-minutes: 2
+    cache-mode: none
     permissions: {}
     steps:
       - name: Record the cause
@@ -428,6 +430,7 @@ jobs:
     concurrency: { group: "${{ format('{0}-record', needs.compare-prepare.outputs.concurrency-group || github.run_id) }}", cancel-in-progress: true }
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    cache-mode: none
     permissions:
       contents: read
       pull-requests: write

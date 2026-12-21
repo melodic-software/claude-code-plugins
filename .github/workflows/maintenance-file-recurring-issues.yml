@@ -18,12 +18,13 @@ jobs:
       github.ref == 'refs/heads/main'
       && vars.AUTOMATION_LANES_ENABLED == 'true'
       && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+    cache-mode: none
     uses: melodic-software/ci-workflows/.github/workflows/maintenance-file-recurring-issues.yml@main
     permissions:
       contents: read
       issues: write
     with:
-      runner: ubuntu-24.04
+      runner: ubuntu-slim
       schedule-path: .github/recurring-schedule.json
       call-budget: "50"
       checkout-ref: ${{ github.sha }}

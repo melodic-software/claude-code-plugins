@@ -20,6 +20,7 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-slim
     timeout-minutes: 2
+    cache-mode: none
     permissions: {}
     steps:
       - name: Record review signal

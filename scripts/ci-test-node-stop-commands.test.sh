@@ -67,6 +67,9 @@ const errors = [];
 if (!sel.includes("playwright_cache_key:")) {
   errors.push("select-tests has no playwright_cache_key output");
 }
+if (!/KEY: *playwright-\$\{\{ *runner\.os *\}\}-\$\{\{ *runner\.arch *\}\}-/.test(sel)) {
+  errors.push("select-tests playwright_cache_key must include runner.os and runner.arch");
+}
 for (const [label, text, lane] of [
   ["test-bash", bashText, "bash"],
   ["test-python", pyText, "python"],
@@ -168,6 +171,17 @@ for (const name of actionNames) {
         errors.push(`${name}/action.yml embeds leg_flags in an actions/cache key or restore-keys`);
       }
     }
+    if (/uses: *actions\/cache\/restore@/.test(step)) {
+      const keyMatch = /\n +key: *([^\n]+)/.exec(step);
+      const restoreKeysMatch = /\n +restore-keys: *([^\n]+)/.exec(step);
+      const keyVal = keyMatch ? keyMatch[1].trim() : "";
+      if (keyVal !== "${{ env.BROWSER_CACHE_KEY }}" && !keyVal.includes("runner.arch")) {
+        errors.push(`${name}/action.yml restore key omits runner.arch: ${keyVal}`);
+      }
+      if (restoreKeysMatch && !restoreKeysMatch[1].includes("runner.arch")) {
+        errors.push(`${name}/action.yml restore-keys omits runner.arch: ${restoreKeysMatch[1].trim()}`);
+      }
+    }
     if (/uses: *actions\/cache\/save@/.test(step)) {
       const directMain = cond.includes("github.ref == 'refs/heads/main'");
       const viaMainStep = [...mainGatedStepIds].some((id) => cond.includes(`steps.${id}.outputs.`));
@@ -200,8 +214,8 @@ if (!pyPipKey || bashPipKey !== pyPipKey) {
 }
 
 const pyNpmKey = extractCacheKey(pyText, "~/.npm");
-if (!pyNpmKey || !/^npm-\$\{\{ *runner\.os *\}\}-\$\{\{ *hashFiles\(/.test(pyNpmKey)) {
-  errors.push(`test-python ~/.npm key is not canonical OS+hashFiles: ${pyNpmKey}`);
+if (!pyNpmKey || !/^npm-\$\{\{ *runner\.os *\}\}-\$\{\{ *runner\.arch *\}\}-\$\{\{ *hashFiles\(/.test(pyNpmKey)) {
+  errors.push(`test-python ~/.npm key is not canonical OS+arch+hashFiles: ${pyNpmKey}`);
 }
 
 if (flagsText.includes("cacheScope") || flagsText.includes("cache_scope")) {

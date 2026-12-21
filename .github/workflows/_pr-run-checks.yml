@@ -15,7 +15,7 @@ jobs:
       pull-requests: read
     uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
     with:
-      runner: ubuntu-24.04
+      runner: ubuntu-24.04-arm
       filters: |
         comment-lint:
           .github/**

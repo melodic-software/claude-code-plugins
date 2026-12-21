@@ -23,12 +23,13 @@ jobs:
       github.ref == 'refs/heads/main'
       && vars.AUTOMATION_LANES_ENABLED == 'true'
       && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+    cache-mode: none
     uses: melodic-software/ci-workflows/.github/workflows/maintenance-delete-stale-branches.yml@main
     permissions:
       contents: write
       issues: read
       pull-requests: read
     with:
-      runner: ubuntu-24.04
+      runner: ubuntu-slim
       dry-run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run || false }}
       call-budget: "600"

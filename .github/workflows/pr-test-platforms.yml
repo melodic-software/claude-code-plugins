@@ -6,6 +6,14 @@ on:
     - cron: '17 9 * * *'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore:
+      - 'docs/**/*.md'
+      - '.changes/**'
+      - 'README.md'
+      - 'CLAUDE.md'
+      - 'AGENTS.md'
+      - 'CHANGELOG.md'
+      - 'LICENSE'
 
 permissions:
   contents: read
@@ -18,8 +26,9 @@ jobs:
   select-tests-windows:
     name: Select Tests Windows
     if: ${{ github.event.pull_request.draft != true }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 12
+    cache-mode: none
     outputs:
       windows-lanes: ${{ steps.plan.outputs.windows-lanes }}
       run-windows: ${{ steps.plan.outputs.run-windows }}
@@ -51,6 +60,7 @@ jobs:
     if: ${{ needs.select-tests-windows.outputs.run-windows == 'true' }}
     runs-on: windows-2025
     timeout-minutes: 20
+    cache-mode: none
     strategy:
       fail-fast: false
       matrix:
@@ -91,6 +101,7 @@ jobs:
     if: ${{ needs.select-tests-windows.outputs.run-macos == 'true' }}
     runs-on: macos-26
     timeout-minutes: 32
+    cache-mode: none
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

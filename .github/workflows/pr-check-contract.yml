@@ -17,6 +17,7 @@ jobs:
     name: PR Check Contract
     runs-on: ubuntu-slim
     timeout-minutes: 5
+    cache-mode: none
     permissions:
       contents: read
       pull-requests: write

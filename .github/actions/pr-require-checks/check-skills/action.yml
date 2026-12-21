@@ -32,7 +32,7 @@ runs:
     uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
     with:
       path: ~/.cache/pip
-      key: pip-${{ runner.os }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt') }}
+      key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt') }}
   - name: Install the pinned YAML reader
     if: inputs.run-tests == 'true'
     shell: bash
@@ -49,7 +49,7 @@ runs:
     uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
     with:
       path: ~/.cache/ci-tools
-      key: ci-tools-${{ runner.os }}-shfmt-v3.14.1
+      key: ci-tools-${{ runner.os }}-${{ runner.arch }}-shfmt-v3.14.1
   - name: Install pinned shfmt
     if: inputs.run-tests == 'true'
     uses: $/.github/actions/setup-pinned-shfmt
