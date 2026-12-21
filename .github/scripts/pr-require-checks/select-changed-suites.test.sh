@@ -2,6 +2,9 @@
 # test-scope: .github/scripts/pr-require-checks/select-changed-suites.sh
 set -uo pipefail
 
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SELF_DIR/../../.." && pwd)"
 SCRIPT="$SELF_DIR/select-changed-suites.sh"
@@ -69,6 +72,75 @@ if [[ "$rc" -ne 0 && "$out" == *"scripts/selection-audit.sh changed failed"* ]];
   ok "fails when selection-audit.sh exits non-zero"
 else
   bad "fails when selection-audit.sh exits non-zero" "rc=$rc out=$out"
+fi
+
+mg_repo="$TMP/mg-repo"
+mkdir -p "$mg_repo/scripts" "$mg_repo/plugins/demo" "$mg_repo/.github/workflows"
+cp "$TMP/repo/scripts/selection-audit.sh" "$mg_repo/scripts/selection-audit.sh"
+printf 'v1\n' >"$mg_repo/plugins/demo/code.sh"
+printf 'plan\n' >"$mg_repo/scripts/plan-test-lanes.sh"
+git -C "$mg_repo" init -q -b main
+git -C "$mg_repo" add -A
+git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "base"
+mg_base="$(git -C "$mg_repo" rev-parse HEAD)"
+
+printf 'v2\n' >"$mg_repo/plugins/demo/code.sh"
+git -C "$mg_repo" add plugins/demo/code.sh
+git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "plugin change"
+
+run_mg_case() {
+  : >"$TMP/out"
+  : >"$TMP/args"
+  (
+    cd "$mg_repo" || exit 1
+    ARGS_LOG="$TMP/args" RUNNER_TEMP="$TMP/rt" GITHUB_OUTPUT="$TMP/out" bash "$SCRIPT"
+  )
+}
+
+out="$(GITHUB_EVENT_NAME=merge_group STUB_SUITES=$'a.test.sh\n' DIFF_BASE="$mg_base" DOCS_ONLY="false" run_mg_case 2>&1)"
+rc=$?
+if [[ "$rc" -eq 0 && ! -s "$TMP/args" ]] &&
+  grep -qxF 'any=false' "$TMP/out" &&
+  grep -qxF 'list=[]' "$TMP/out"; then
+  ok "merge_group skips Verify Test Scope when only non-infra plugin files changed"
+else
+  bad "merge_group skips Verify Test Scope when only non-infra plugin files changed" "rc=$rc args=$(cat "$TMP/args") out=$(cat "$TMP/out") stdout=$out"
+fi
+
+out="$(GITHUB_EVENT_NAME=pull_request STUB_SUITES=$'a.test.sh\n' DIFF_BASE="$mg_base" DOCS_ONLY="false" run_mg_case 2>&1)"
+rc=$?
+if [[ "$rc" -eq 0 ]] &&
+  grep -qxF "changed --base $mg_base" "$TMP/args" &&
+  grep -qxF 'any=true' "$TMP/out" &&
+  grep -qxF 'list=["a.test.sh"]' "$TMP/out"; then
+  ok "pull_request keeps full Verify Test Scope on the same plugin diff"
+else
+  bad "pull_request keeps full Verify Test Scope on the same plugin diff" "rc=$rc args=$(cat "$TMP/args") out=$(cat "$TMP/out") stdout=$out"
+fi
+
+out="$(GITHUB_EVENT_NAME=merge_group STUB_SUITES=$'a.test.sh\n' DIFF_BASE="0000000000000000000000000000000000000000" DOCS_ONLY="false" run_mg_case 2>&1)"
+rc=$?
+if [[ "$rc" -eq 0 ]] &&
+  grep -qxF 'changed --base 0000000000000000000000000000000000000000' "$TMP/args" &&
+  grep -qxF 'any=true' "$TMP/out"; then
+  ok "merge_group fails closed and runs Verify Test Scope when git diff cannot resolve DIFF_BASE"
+else
+  bad "merge_group fails closed and runs Verify Test Scope when git diff cannot resolve DIFF_BASE" "rc=$rc args=$(cat "$TMP/args") out=$(cat "$TMP/out") stdout=$out"
+fi
+
+printf 'plan v2\n' >"$mg_repo/scripts/plan-test-lanes.sh"
+git -C "$mg_repo" add scripts/plan-test-lanes.sh
+git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "infra change"
+
+out="$(GITHUB_EVENT_NAME=merge_group STUB_SUITES=$'a.test.sh\n' DIFF_BASE="$mg_base" DOCS_ONLY="false" run_mg_case 2>&1)"
+rc=$?
+if [[ "$rc" -eq 0 ]] &&
+  grep -qxF "changed --base $mg_base" "$TMP/args" &&
+  grep -qxF 'any=true' "$TMP/out" &&
+  grep -qxF 'list=["a.test.sh"]' "$TMP/out"; then
+  ok "merge_group runs Verify Test Scope when test-selection infra (scripts/plan-test-lanes.sh) changes"
+else
+  bad "merge_group runs Verify Test Scope when test-selection infra (scripts/plan-test-lanes.sh) changes" "rc=$rc args=$(cat "$TMP/args") out=$(cat "$TMP/out") stdout=$out"
 fi
 
 test_harness::report
