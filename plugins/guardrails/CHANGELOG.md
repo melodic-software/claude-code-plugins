@@ -3,6 +3,12 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.3.5] - 2026-12-21
+
+### Changed
+
+- Replace unredirected `gh run watch` recommendations in `block-pr-poller.sh` with `monitor-poll.sh --until-settled --no-events` for pull requests and `gh run watch <run-id> --compact --exit-status -i 90 >/dev/null` followed by `gh run view` for single non-PR runs.
+
 ## [8.3.4] - 2026-12-21
 
 ### Changed

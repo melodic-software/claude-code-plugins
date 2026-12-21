@@ -3,6 +3,12 @@
 All notable changes to the `formal-verification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.4.17] - 2026-12-21
+
+### Fixed
+
+- Assert the signal exit status directly inside the `SIGINT`/`SIGTERM` chart-drawing and file-writing test bodies in `plugins/formal-verification/skills/chart/scripts/test/cli.test.ts` so every test body carries an explicit assertion.
+
 ## [0.4.16] - 2026-12-21
 
 ### Changed
