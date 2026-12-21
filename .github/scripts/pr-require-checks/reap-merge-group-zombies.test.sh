@@ -155,5 +155,54 @@ run_case "runs-fail" "$GQL_ACTIVE" "$MIXED_DIR" FAKE_RUNS_FAIL="1"
 assert_eq "runs-fail: exit 0" "0" "$LAST_RC"
 assert_eq "runs-fail: cancels nothing" "" "$LAST_CANCELS"
 
+LARGE_DIR="$TMP/large-runs"
+mkdir -p "$LARGE_DIR"
+jq -cn \
+  --arg active_sha "$ACTIVE_SHA" \
+  --slurpfile sample "$FIXTURE_RUNS" '
+  ($sample[0].workflow_runs[0] + {padding: ("x" * 2048)}) as $base
+  | {
+      total_count: 140,
+      workflow_runs: [
+        ($base | .id = 2001 | .head_sha = "2222222222222222222222222222222222222222" | .status = "queued" | .created_at = "2023-11-14T22:10:00Z" | .head_branch = "gh-readonly-queue/main/pr-2001"),
+        (range(0; 70) as $i | $base | .id = (3000 + $i) | .head_sha = $active_sha | .status = "queued" | .created_at = "2023-11-14T22:10:00Z" | .head_branch = "gh-readonly-queue/main/pr-active")
+      ]
+    },
+    {
+      total_count: 140,
+      workflow_runs: [
+        ($base | .id = 2002 | .head_sha = "3333333333333333333333333333333333333333" | .status = "queued" | .created_at = "2023-11-14T22:10:00Z" | .head_branch = "gh-readonly-queue/main/pr-2002"),
+        ($base | .id = 2004 | .head_sha = "4444444444444444444444444444444444444444" | .status = "queued" | .created_at = "2023-11-14T22:14:55Z" | .head_branch = "gh-readonly-queue/main/pr-young"),
+        (range(70; 140) as $i | $base | .id = (3000 + $i) | .head_sha = $active_sha | .status = "queued" | .created_at = "2023-11-14T22:10:00Z" | .head_branch = "gh-readonly-queue/main/pr-active")
+      ]
+    }
+' >"$LARGE_DIR/queued.ndjson"
+jq -cn \
+  --arg active_sha "$ACTIVE_SHA" \
+  --slurpfile sample "$FIXTURE_RUNS" '
+  ($sample[0].workflow_runs[0] + {padding: ("y" * 2048)}) as $base
+  | {
+      total_count: 3,
+      workflow_runs: [
+        ($base | .id = 2002 | .head_sha = "3333333333333333333333333333333333333333" | .status = "in_progress" | .created_at = "2023-11-14T22:10:00Z" | .head_branch = "gh-readonly-queue/main/pr-2002"),
+        ($base | .id = 2003 | .head_sha = "5555555555555555555555555555555555555555" | .status = "in_progress" | .created_at = "2023-11-14T22:10:00Z" | .head_branch = "gh-readonly-queue/main/pr-2003"),
+        ($base | .id = 2005 | .head_sha = $active_sha | .status = "in_progress" | .created_at = "2023-11-14T22:10:00Z" | .head_branch = "gh-readonly-queue/main/pr-active")
+      ]
+    }
+' >"$LARGE_DIR/in_progress.ndjson"
+
+large_bytes="$(wc -c <"$LARGE_DIR/queued.ndjson")"
+assert_eq "large-payload: fixture exceeds 256 KiB" "yes" "$( ((large_bytes > 262144)) && echo yes || echo no)"
+
+LARGE_TMP="$TMP/large-tmpdir"
+LARGE_RUNNER="$TMP/large-runner"
+mkdir -p "$LARGE_TMP" "$LARGE_RUNNER"
+run_case "large-payload" "$GQL_ACTIVE" "$LARGE_DIR" TMPDIR="$LARGE_TMP" RUNNER_TEMP="$LARGE_RUNNER"
+assert_eq "large-payload: exit 0 without MAX_ARG_STRLEN failure" "0" "$LAST_RC"
+assert_eq "large-payload: cancels deduplicated zombies across pages and statuses (2001, 2002, 2003)" "2001,2002,2003" "$LAST_CANCELS"
+assert_eq "large-payload: reports 3 reaped" "yes" "$(grep -q 'Reaped 3 superseded' <<<"$LAST_OUT" && echo yes || echo no)"
+assert_eq "large-payload: cleans up temp directory on exit" "" "$(ls -A "$LARGE_TMP")"
+assert_eq "large-payload: preserves api-budget exit trap" "yes" "$(grep -q '::notice title=api-calls::github-token=' <<<"$LAST_OUT" && echo yes || echo no)"
+
 echo "PASS=$PASS FAIL=$FAIL"
 [[ "$FAIL" -eq 0 ]]

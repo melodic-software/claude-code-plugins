@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+tmpdir="$(mktemp -d)"
+trap 'rm -rf "$tmpdir"' EXIT
+
 # shellcheck source=/dev/null
 if ! declare -F api_budget_emit >/dev/null && [[ -s "${BASH_SOURCE[0]%/*}/../../actions/log-api-budget/api-budget.bash" ]]; then
   . "${BASH_SOURCE[0]%/*}/../../actions/log-api-budget/api-budget.bash" && api_budget_wrap_gh github-token
-  trap 'api_budget_emit_stops; api_budget_emit github-token; api_budget_emit_calls github-token; api_budget_emit_content; api_budget_emit_routes github-token' EXIT
+  trap 'api_budget_emit_stops; api_budget_emit github-token; api_budget_emit_calls github-token; api_budget_emit_content; api_budget_emit_routes github-token; rm -rf "$tmpdir"' EXIT
 fi
 
 GITHUB_REPOSITORY="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}"
@@ -57,26 +60,27 @@ if [[ "$active_json" == "[]" ]]; then
   exit 0
 fi
 
-all_runs="[]"
+runs_jsonl="$tmpdir/runs.jsonl"
+page_file="$tmpdir/page.json"
+: >"$runs_jsonl"
 for st in queued in_progress waiting pending; do
-  if ! page_json="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/$TARGET_WORKFLOW/runs?event=merge_group&status=$st&per_page=100")"; then
+  if ! gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/$TARGET_WORKFLOW/runs?event=merge_group&status=$st&per_page=100" >"$page_file"; then
     echo "::notice::reap-merge-group-zombies: could not list $st merge_group runs for $TARGET_WORKFLOW; skipping."
     exit 0
   fi
-  st_runs="$(jq -cs '[.[].workflow_runs // [] | .[]]' <<<"$page_json")"
-  all_runs="$(jq -cn --argjson a "$all_runs" --argjson b "$st_runs" '$a + $b')"
+  jq -c '.workflow_runs // [] | .[] | {id, status, head_branch, head_sha, created_at}' "$page_file" >>"$runs_jsonl"
 done
 
 cutoff_epoch=$((NOW_EPOCH - MIN_AGE_SECONDS))
 mapfile -t zombies < <(
-  jq -r --arg base "$BASE_BRANCH" --argjson active "$active_json" --argjson cutoff "$cutoff_epoch" '
+  jq -rs --arg base "$BASE_BRANCH" --argjson active "$active_json" --argjson cutoff "$cutoff_epoch" '
     unique_by(.id)[]
     | select(.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending")
     | select((.head_branch // "") | startswith("gh-readonly-queue/" + $base + "/"))
     | select((.head_sha // "") as $sha | ($active | index($sha)) == null)
     | select(((.created_at // "") | try fromdateiso8601 catch ($cutoff + 1)) <= $cutoff)
     | "\(.id)\t\(.head_sha)\t\(.status)"
-  ' <<<"$all_runs"
+  ' <"$runs_jsonl"
 )
 
 if ((${#zombies[@]} == 0)); then
