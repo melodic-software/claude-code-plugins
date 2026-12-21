@@ -7,6 +7,8 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/verify-load.sh"
+CLAUDE_VERSION_FIXTURE="$SCRIPT_DIR/fixtures/claude-version.txt"
+CLAUDE_RESULT_FIXTURE="$SCRIPT_DIR/fixtures/claude-p-result.json"
 SCRATCH="$(mktemp -d)"
 trap 'rm -rf "$SCRATCH"' EXIT
 
@@ -160,8 +162,11 @@ if command -v jq >/dev/null 2>&1; then
 #!/usr/bin/env bash
 if [[ "\${1:-}" == "--version" ]]; then
   printf 'version\n' >>"$ver_log"
-  printf '%s\n' "\${STUB_VERSION:-2.1.353 (Claude Code)}"
-  exit "\${STUB_VERSION_RC:-0}"
+  if [[ "\${STUB_VERSION_RC:-0}" -ne 0 ]]; then
+    exit "\$STUB_VERSION_RC"
+  fi
+  cat "$CLAUDE_VERSION_FIXTURE"
+  exit 0
 fi
 printf '%s\n' "\$*" >>"$args_log"
 settings=""
@@ -171,7 +176,7 @@ while [[ \$# -gt 0 ]]; do
 done
 loaded="\$(jq -r '.hooks.InstructionsLoaded[0].hooks[0].command' "\$settings")"
 jq -cn --arg f "\$PWD/AGENTS.md" '{file_path: \$f, load_reason: "session_start"}' | bash -c "\$loaded"
-printf '%s\n' "\$RESULT_JSON"
+cat "$CLAUDE_RESULT_FIXTURE"
 STUB
   chmod +x "$effort_stub"
 
@@ -179,8 +184,7 @@ STUB
   : >"$ver_log"
   out="$(
     unset CLAUDE_CODE_EFFORT_LEVEL
-    RESULT_JSON="$result_json" \
-      run --root "$repo" --trigger src/Invoice.cs --claude "$effort_stub" --expect AGENTS.md
+    run --root "$repo" --trigger src/Invoice.cs --claude "$effort_stub" --expect AGENTS.md
   )"
   assert_eq "default invocation with versioned CLI exits 0" "0" "$?"
   if [[ "$(cat "$args_log")" == *"--effort"* ]]; then
@@ -189,11 +193,11 @@ STUB
     pass "default invocation omits --effort from claude -p argv"
   fi
   assert_contains "default invocation logs effort=unset and cli_version" "$out" \
-    "$(printf 'USAGE\tclaude-x\t10\t20\t30\t4\t2\t1500\teffort=unset\tcli_version=2.1.353')"
+    "$(printf 'USAGE\tclaude-haiku-5-5\t2\t98015\t0\t4\t1\t1855\teffort=unset\tcli_version=2.1.353')"
   assert_eq "claude --version is captured once" "1" "$(wc -l <"$ver_log" | tr -d ' ')"
 
   : >"$args_log"
-  out="$(CLAUDE_CODE_EFFORT_LEVEL=medium RESULT_JSON="$result_json" \
+  out="$(CLAUDE_CODE_EFFORT_LEVEL=medium \
     run --root "$repo" --trigger src/Invoice.cs --claude "$effort_stub" --expect AGENTS.md)"
   assert_eq "env effort invocation exits 0" "0" "$?"
   if [[ "$(cat "$args_log")" == *"--effort"* ]]; then
@@ -205,7 +209,7 @@ STUB
     "$(printf 'effort=medium\tcli_version=2.1.353')"
 
   : >"$args_log"
-  out="$(CLAUDE_CODE_EFFORT_LEVEL=high RESULT_JSON="$result_json" \
+  out="$(CLAUDE_CODE_EFFORT_LEVEL=high \
     run --root "$repo" --trigger src/Invoice.cs --claude "$effort_stub" --effort low --expect AGENTS.md)"
   assert_eq "--effort low invocation exits 0" "0" "$?"
   assert_contains "--effort low passes --effort low to claude -p" "$(cat "$args_log")" "--effort low"
@@ -214,7 +218,7 @@ STUB
 
   out="$(
     unset CLAUDE_CODE_EFFORT_LEVEL
-    STUB_VERSION_RC=1 RESULT_JSON="$result_json" \
+    STUB_VERSION_RC=1 \
       run --root "$repo" --trigger src/Invoice.cs --claude "$effort_stub" --expect AGENTS.md
   )"
   assert_eq "failing --version still exits 0" "0" "$?"

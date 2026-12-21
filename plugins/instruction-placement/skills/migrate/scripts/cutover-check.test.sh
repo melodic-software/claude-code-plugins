@@ -4,6 +4,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/cutover-check.sh"
 REAL_SOURCES="$SCRIPT_DIR/../reference/sources.md"
+CLAUDE_VERSION_FIXTURE="${SCRIPT_DIR%/*/*/*}/scripts/fixtures/claude-version.txt"
 
 # shellcheck source=plugins/instruction-placement/lib/migrate-test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/migrate-test-helpers.sh"
@@ -585,8 +586,11 @@ cat >"$TMP/bin/claude-ver" <<EOF
 #!/usr/bin/env bash
 if [[ "\${1:-}" == "--version" ]]; then
   printf 'version\n' >>"$TMP/ver-calls.log"
-  printf '%s\n' "\${STUB_VERSION:-2.1.353 (Claude Code)}"
-  exit "\${STUB_VERSION_RC:-0}"
+  if [[ "\${STUB_VERSION_RC:-0}" -ne 0 ]]; then
+    exit "\$STUB_VERSION_RC"
+  fi
+  cat "$CLAUDE_VERSION_FIXTURE"
+  exit 0
 fi
 printf '%s\n' "\$*" >>"$TMP/effort-args.log"
 case " \$* " in
