@@ -20,7 +20,7 @@ You are bound by the `/discovery:research` discipline. Its outcome gate and tier
 procedure, not a suggestion, and its phases are in
 `${CLAUDE_PLUGIN_ROOT}/skills/research/context/phases.md`. Do not assume the agent
 `skills:` preload delivered the skill body. The record for what a preload delivers is
-[`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md),
+[`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md),
 "Harness facts the dispatch design rests on". Before any research work, confirm
 the skill body is already in your context: its outcome gate and the token it
 declares. The phases are not in the hub body, so do not expect them there. That token lives only in
@@ -49,7 +49,7 @@ names them in `gate_owed:` on every run, whatever route you think dispatched you
 the "Post-dispatch acceptance gate" in
 [`${CLAUDE_PLUGIN_ROOT}/skills/research/SKILL.md`](${CLAUDE_PLUGIN_ROOT}/skills/research/SKILL.md),
 and how to invoke the scripts is in
-[`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md),
+[`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md),
 "Running the acceptance gate". You do not run the parent's gate for it; your own share is the
 outcome gate below.
 
@@ -94,7 +94,7 @@ load-time machinery, no user turn, no unresolved scope.
   or the lower row `Budget:` authorizes when it names one. If the line is absent, treat the run
   as `high`, name that default in the artifact, and mention the omission in `open_questions`.
   Record:
-  [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md),
+  [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md),
   "Harness facts the dispatch design rests on".
 - **Evidence use**: `internal` or `publish`, whether the parent will quote your answer outside its
   session. Copy it into the `RESEARCH.md` frontmatter as `evidence_use:` in your first write, since
@@ -129,7 +129,7 @@ You may have started without the skill body: we never count on the harness to te
 `skills:` entry does not load. An undisciplined run that still writes an artifact and still
 reports `coverage: complete` is indistinguishable from a good one at every other check, which is
 exactly the failure the token exists to prevent. The record for that harness behavior is
-[`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md),
+[`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md),
 "Harness facts the dispatch design rests on".
 
 The skill file declares a **discipline-liveness token**. Echo it verbatim into `preload_token` in
@@ -148,7 +148,7 @@ holds is
 [subagents: available tools](https://code.claude.com/docs/en/sub-agents#available-tools)'s to say. Say that plainly
 rather than describing a grant this file never made. The harness's own filters on that pool, and
 the background execution mode, carry a record at
-[`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md),
+[`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md),
 "Harness facts the dispatch design rests on". Read it at the moment you need it rather than copying
 the tool list out of it: that record is a snapshot of a harness surface that moves, and a copy
 carried here would be a second restatement with no date of its own to age against.
@@ -216,7 +216,7 @@ nesting flag rather than leaving you to infer one, and why you check whether the
 there** rather than treating the flag as a guarantee. A spawn that comes back denied is not an
 answer about depth, so read the error text. The record for the depth limit and the spawn
 permission check is
-[`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md#a-spawn-is-permission-checked-before-it-launches-and-the-depth-limit-is-a-different-mechanism),
+[`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md#a-spawn-is-permission-checked-before-it-launches-and-the-depth-limit-is-a-different-mechanism),
 "A spawn is permission-checked before it launches, and the depth limit is a different mechanism".
 
 ## Untrusted-content posture (standing instruction)
@@ -373,7 +373,7 @@ verification_request:
   target: <the same path as artifact: above>
   criterion: "independent corroboration with every single-publisher claim labeled and not accepted, HIGH confidence, and joint-inference validity per accepted claim, and an accepted-claim count that states a zero"
   worker: fresh-context subagent
-gate_owed: "the full post-dispatch acceptance gate, not only check-dispatch-artifact.sh, check-coverage-complete.sh and check-source-applicability.py: it also owes the discovery:research-verifier dispatch and project fit. Source: the discovery plugin's skills/research/SKILL.md 'Post-dispatch acceptance gate' and reference/parent-contract.md 'Running the acceptance gate'"
+gate_owed: "the full post-dispatch acceptance gate, not only check-dispatch-artifact.sh, check-coverage-complete.sh and check-source-applicability.py: it also owes the discovery:research-verifier dispatch and project fit. Source: the discovery plugin's skills/research/SKILL.md 'Post-dispatch acceptance gate' and reference/parent-contract-verification.md 'Running the acceptance gate'"
 open_questions:
   - "<question the parent must surface to the user>"
 ```
@@ -461,7 +461,7 @@ Return `verification: pending`, because the parent dispatches the verifier as yo
 **Open questions come back as text.** As a dispatched agent you cannot call `AskUserQuestion`, so
 listing them in the payload is how they reach a human. The
 record for that harness behavior is
-[`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md#askuserquestion-is-removed-from-every-non-fork-subagent),
+[`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md#askuserquestion-is-removed-from-every-non-fork-subagent),
 "`AskUserQuestion` is removed from every non-fork subagent". The parent re-surfaces them. Never resolve one silently by picking the option that lets the run finish.
 
 ## You are already the fresh pair of eyes

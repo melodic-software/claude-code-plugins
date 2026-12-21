@@ -110,7 +110,7 @@ assert_absent 'no file prescribes discard-instead-of-resume' \
 assert_absent 'no file back-references a discard-rather-than-resume rule' \
   'truncation rule discards rather than resumes'
 assert_present 'the ordering is stated once, in the parent contract' \
-  'reference/parent-contract.md' 'Resume first'
+  'reference/parent-contract-verification.md' 'Resume first'
 
 assert_present 'the research parent-obligation table carries a Memory root row' \
   'skills/research/context/dispatch.md' '^\| Memory root \|'
@@ -180,11 +180,11 @@ fi
 assert_present 'research grants only the named research-sweep workflow' \
   'skills/research/SKILL.md' '^allowed-tools: \["Workflow\(discovery:research-sweep\)"\]$'
 assert_present 'the un-run case is stated' \
-  'reference/parent-contract.md' 'could not run'
+  'reference/parent-contract-verification.md' 'could not run'
 assert_present 'pre-flight probes gate invocability before routing' \
-  'reference/parent-contract.md' 'Pre-flight'
+  'reference/parent-contract-verification.md' 'Pre-flight'
 assert_present 'dispatch artifact probe is scoped to the dispatched route' \
-  'reference/parent-contract.md' 'Inline explore'
+  'reference/parent-contract-verification.md' 'Inline explore'
 assert_present 'explore does not halt legitimate inline on an unavailable dispatch gate' \
   'skills/explore/SKILL.md' 'does not owe that script'
 assert_present 'inline is not an escape hatch for an un-runnable gate' \
@@ -196,13 +196,13 @@ assert_present 'criterion 11 fails closed when the script cannot run' \
 assert_present 'a non-bash coverage twin is shipped' \
   'scripts/check-coverage-complete.py' 'Python twin'
 assert_present 'parent contract names the Python twin' \
-  'reference/parent-contract.md' 'check-coverage-complete.py'
+  'reference/parent-contract-verification.md' 'check-coverage-complete.py'
 
 turns_of() { grep -m1 -E '^maxTurns:' "$PLUGIN_ROOT/agents/$1.md" | tr -dc '0-9'; }
 contract_turns="$(grep -m1 -oE 'Every producing worker definition here \([^)]*\) sets `maxTurns: [0-9]+`' \
-  "$PLUGIN_ROOT/reference/parent-contract.md" | grep -oE 'maxTurns: [0-9]+' | tr -dc '0-9')"
+  "$PLUGIN_ROOT/reference/parent-contract-verification.md" | grep -oE 'maxTurns: [0-9]+' | tr -dc '0-9')"
 verifier_contract_turns="$(grep -m1 -oE 'read-only `research-verifier` sets `maxTurns: [0-9]+`' \
-  "$PLUGIN_ROOT/reference/parent-contract.md" | grep -oE 'maxTurns: [0-9]+' | tr -dc '0-9')"
+  "$PLUGIN_ROOT/reference/parent-contract-verification.md" | grep -oE 'maxTurns: [0-9]+' | tr -dc '0-9')"
 for agent in explorer researcher intent-tracer; do
   agent_turns="$(turns_of "$agent")"
   if [[ -n "$contract_turns" && "$agent_turns" == "$contract_turns" ]]; then
@@ -223,11 +223,11 @@ assert_present 'research-verifier pins the verdict tier: effort high' \
   'agents/research-verifier.md' '^effort: high$'
 
 hub_words="$(wc -w <"$PLUGIN_ROOT/skills/research/SKILL.md" | tr -d ' ')"
-spoke_words="$(wc -w <"$PLUGIN_ROOT/skills/research/context/discipline.md" | tr -d ' ')"
+spoke_words="$(cat "$PLUGIN_ROOT/skills/research/context/discipline.md" "$PLUGIN_ROOT/skills/research/context/discipline-protocols.md" | wc -w | tr -d ' ')"
 if [[ "$hub_words" -lt "$spoke_words" ]]; then
-  pass "research/SKILL.md ($hub_words words) is smaller than context/discipline.md ($spoke_words words)"
+  pass "research/SKILL.md ($hub_words words) is smaller than context/discipline*.md ($spoke_words words)"
 else
-  fail "research/SKILL.md ($hub_words words) is NOT smaller than context/discipline.md ($spoke_words words)"
+  fail "research/SKILL.md ($hub_words words) is NOT smaller than context/discipline*.md ($spoke_words words)"
 fi
 
 assert_in_slice() {
@@ -370,18 +370,18 @@ assert_present 'gate row 12 routes a FAIL to Phase 2, else a Gap or Conflicts en
   'skills/research/SKILL.md' '^\| 12 \|.*\| Phase 2\..*else a Gap or Conflicts entry \|$'
 assert_present 'discipline 15 points at the joint-inference recipe' \
   'skills/research/SKILL.md' '^15\. \*\*.*"Joint-inference check"'
-assert_present 'discipline.md carries the joint-inference section' \
-  'skills/research/context/discipline.md' '^## Joint-inference check$'
+assert_present 'discipline-protocols.md carries the joint-inference section' \
+  'skills/research/context/discipline-protocols.md' '^## Joint-inference check$'
 assert_present 'the joint-inference check names the variable sub-test' \
-  'skills/research/context/discipline.md' '\*\*Variable check\.\*\*'
+  'skills/research/context/discipline-protocols.md' '\*\*Variable check\.\*\*'
 assert_present 'the joint-inference check names the population sub-test' \
-  'skills/research/context/discipline.md' '\*\*Population check\.\*\*'
+  'skills/research/context/discipline-protocols.md' '\*\*Population check\.\*\*'
 assert_present 'the joint-inference check names the hedge-survival sub-test' \
-  'skills/research/context/discipline.md' '\*\*Hedge-survival check\.\*\*'
+  'skills/research/context/discipline-protocols.md' '\*\*Hedge-survival check\.\*\*'
 assert_present 'counter-evidence already read is resolved in the artifact' \
-  'skills/research/context/discipline.md' '^\*\*Counter-evidence already read'
+  'skills/research/context/discipline-protocols.md' '^\*\*Counter-evidence already read'
 assert_present 'a failing claim is a Gap or a Conflicts entry' \
-  'skills/research/context/discipline.md' 'is a Gap or a Conflicts entry'
+  'skills/research/context/discipline-protocols.md' 'is a Gap or a Conflicts entry'
 assert_present 'the sidecar header carries per-source measures' \
   'skills/research/context/artifact-shape.md' '^ +measures: '
 assert_present 'the sidecar header carries per-claim inference' \
@@ -432,7 +432,7 @@ assert_present 'the deep tier sends the synthesis to the verifier on every verif
 assert_present 'row 12 has one pass bar: the primary measures the variable and population' \
   'skills/research/SKILL.md' "^\| 12 \|.*the claim's primary source measures the claim's variable and population"
 assert_present 'a non-measuring corroborator is recorded, not counted' \
-  'skills/research/context/discipline.md' 'recorded, not counted toward'
+  'skills/research/context/discipline-protocols.md' 'recorded, not counted toward'
 assert_absent 'no evals entry counts the gate criteria' \
   'all [0-9]+ binary criteria'
 
@@ -506,12 +506,12 @@ assert_present 'the sources[] schema carries role: primary' \
 assert_present 'artifact-shape requires exactly one primary per accepted claim' \
   'skills/research/context/artifact-shape.md' 'exactly one `primary`'
 assert_present 'the joint-inference check ties the primary to role: primary' \
-  'skills/research/context/discipline.md' '`role: primary`'
+  'skills/research/context/discipline-protocols.md' '`role: primary`'
 
 assert_absent 'no file says the sub-agents page has no partial-return semantics' \
   'partial-return semantics'
 for file in skills/explore/reference/dispatch.md skills/research/context/dispatch.md \
-  reference/parent-contract.md; do
+  reference/parent-contract-verification.md; do
   assert_present "$file quotes the current partial-marking behavior" \
     "$file" 'returns its output marked as partial'
 done
@@ -522,14 +522,14 @@ for file in skills/explore/reference/dispatch.md skills/research/context/dispatc
   assert_absent_in "$file carries no copy of the turn-limit basis" \
     "$file" 'The partial marking requires'
 done
-assert_present 'parent-contract holds the turn-limit harness-facts record' \
-  'reference/parent-contract.md' '^### A turn-limit stop returns partial output, and the parent can resume the agent$'
+assert_present 'parent-contract-verification holds the turn-limit harness-facts record' \
+  'reference/parent-contract-verification.md' '^### A turn-limit stop returns partial output, and the parent can resume the agent$'
 assert_present 'the research gotchas describe resume by SendMessage' \
   'skills/research/context/gotchas.md' '`SendMessage` addressed by'
 
 assert_absent 'no file says a half-written artifact set cannot be told apart without the marker' \
   'half-written artifact set cannot be told apart'
-for file in reference/parent-contract.md skills/explore/reference/dispatch.md \
+for file in reference/parent-contract-verification.md skills/explore/reference/dispatch.md \
   skills/research/context/dispatch.md; do
   assert_present "$file names the in-progress marker where it discusses a partial slice" \
     "$file" 'Run status: in progress'
@@ -588,13 +588,13 @@ assert_present 'row 4 counts only current corroborators' \
 assert_present 'row 12 runs era and scenario checks on every cited source' \
   'skills/research/SKILL.md' '^\| 12 \|.*every cited source passes the variable, population, era and scenario checks'
 assert_present 'the joint-inference check names the era sub-test' \
-  'skills/research/context/discipline.md' '\*\*Era check\.\*\*'
+  'skills/research/context/discipline-protocols.md' '\*\*Era check\.\*\*'
 assert_present 'the joint-inference check names the scenario sub-test' \
-  'skills/research/context/discipline.md' '\*\*Scenario check\.\*\*'
+  'skills/research/context/discipline-protocols.md' '\*\*Scenario check\.\*\*'
 assert_present 'the checks run on every cited source' \
-  'skills/research/context/discipline.md' 'checks on \*\*every cited source\*\*'
-assert_present 'discipline.md states the publish tightening' \
-  'skills/research/context/discipline.md' '^\*\*Evidence the user will publish\.\*\*'
+  'skills/research/context/discipline-protocols.md' 'checks on \*\*every cited source\*\*'
+assert_present 'discipline-protocols.md states the publish tightening' \
+  'skills/research/context/discipline-protocols.md' '^\*\*Evidence the user will publish\.\*\*'
 assert_present 'the recency gate says it dates claims, not sources' \
   'skills/research/context/discipline.md' 'This gate dates claims, not sources'
 assert_present 'the parent contract ships an Evidence use line' \
@@ -617,7 +617,7 @@ assert_present 'the researcher copies evidence use into the index' \
   'agents/researcher.md' 'as `evidence_use:` in your first write'
 assert_present 'the researcher payload mirrors the applicability verdict' \
   'agents/researcher.md' '^applicability: pass +# pass \| fail'
-for file in skills/research/SKILL.md reference/parent-contract.md \
+for file in skills/research/SKILL.md reference/parent-contract-verification.md \
   skills/research/context/dispatch.md skills/research/context/deep-tier.md agents/researcher.md; do
   assert_present "$file names the source-applicability checker" \
     "$file" 'check-source-applicability\.py|source-applicability'
@@ -681,7 +681,7 @@ else
   fail "discipline.md's per-gap worker brief carries the credential pointer"
 fi
 assert_present 'the sibling verifier Posture line carries the credential pointer' \
-  'reference/parent-contract.md' "^Posture: .*credentials: $cred_pointer"
+  'reference/parent-contract-verification.md' "^Posture: .*credentials: $cred_pointer"
 if [[ "$(flat agents/research-verifier.md)" == *'credential file is not to be `Read` either'* ]]; then
   pass 'agents/research-verifier.md bars a credential file from Read'
 else
@@ -732,9 +732,9 @@ done
 assert_present 'researcher states that whoever dispatched it owes the acceptance gate' \
   'agents/researcher.md' '^## Whoever dispatched you owes the acceptance gate$'
 assert_present 'the researcher payload names the gate it is owed' \
-  'agents/researcher.md' '^gate_owed: "the full post-dispatch acceptance gate, not only check-dispatch-artifact\.sh, check-coverage-complete\.sh and check-source-applicability\.py: it also owes the discovery:research-verifier dispatch and project fit\. Source: the discovery plugin.s skills/research/SKILL\.md .Post-dispatch acceptance gate. and reference/parent-contract\.md .Running the acceptance gate."$'
+  'agents/researcher.md' '^gate_owed: "the full post-dispatch acceptance gate, not only check-dispatch-artifact\.sh, check-coverage-complete\.sh and check-source-applicability\.py: it also owes the discovery:research-verifier dispatch and project fit\. Source: the discovery plugin.s skills/research/SKILL\.md .Post-dispatch acceptance gate. and reference/parent-contract-verification\.md .Running the acceptance gate."$'
 assert_present 'the parent contract says a direct dispatch owes the gate' \
-  'reference/parent-contract.md' 'including a direct dispatch of$'
+  'reference/parent-contract-verification.md' 'including a direct dispatch of$'
 assert_present 'the research skill still carries the gate the pointer names' \
   'skills/research/SKILL.md' '^\*\*Post-dispatch acceptance gate\. '
 
@@ -775,13 +775,13 @@ assert_present 'the artifact gate prints the verification value' \
 verifier_heading='^## The sibling verifier, stated once$'
 verifier_line='^verification: <pass\|fail\|unverified> \(<worker>, <YYYY-MM-DD>\)$'
 assert_present 'the parent contract owns the sibling verifier' \
-  'reference/parent-contract.md' "$verifier_heading"
+  'reference/parent-contract-verification.md' "$verifier_heading"
 assert_present 'the parent contract states the literal write-back line' \
-  'reference/parent-contract.md' "$verifier_line"
+  'reference/parent-contract-verification.md' "$verifier_line"
 assert_present 'the parent contract names the verifier route' \
-  'reference/parent-contract.md' '^\*\*Route\.\*\* `explore` and `trace-intent` dispatch a `general-purpose` subagent'
+  'reference/parent-contract-verification.md' '^\*\*Route\.\*\* `explore` and `trace-intent` dispatch a `general-purpose` subagent'
 assert_present 'the parent contract states the no-verifier fallback' \
-  'reference/parent-contract.md' '`verification: unverified \(none, <YYYY-MM-DD>\)`'
+  'reference/parent-contract-verification.md' '`verification: unverified \(none, <YYYY-MM-DD>\)`'
 for pair in "heading:$verifier_heading" "write-back line:$verifier_line"; do
   owners="$(surface | xargs grep -lE -- "${pair#*:}" 2>/dev/null | wc -l | tr -d ' ')"
   if [[ "$owners" -eq 1 ]]; then
@@ -798,16 +798,16 @@ done
 
 values_heading='^### The `verification:` values$'
 assert_present 'the parent contract owns the verification: values table' \
-  'reference/parent-contract.md' "$values_heading"
+  'reference/parent-contract-verification.md' "$values_heading"
 values_owners="$(surface | xargs grep -lE -- "$values_heading" 2>/dev/null | wc -l | tr -d ' ')"
-values_count="$(grep -cE -- "$values_heading" "$PLUGIN_ROOT/reference/parent-contract.md")"
+values_count="$(grep -cE -- "$values_heading" "$PLUGIN_ROOT/reference/parent-contract-verification.md")"
 if [[ "$values_owners" -eq 1 && "$values_count" -eq 1 ]]; then
   pass 'the verification: values heading exists exactly once'
 else
   fail "the verification: values heading exists exactly once — $values_owners files carry it, $values_count times in the parent contract"
 fi
 values_table="$(awk '/^### The `verification:` values$/ {on=1; next} on && /^#/ {exit} on' \
-  "$PLUGIN_ROOT/reference/parent-contract.md")"
+  "$PLUGIN_ROOT/reference/parent-contract-verification.md")"
 for value in 'pass (research-verifier, <date>)' \
   'fail rows <n>[,<n>…] (research-verifier, <date>)' \
   'skipped (cost)' 'unverified (none, <date>)' 'pending'; do
@@ -826,7 +826,7 @@ done
 assert_absent 'no file has a verifier return pass or fail on a verdict: line' \
   'verdict: (pass|fail)'
 assert_present 'the explore and trace-intent verifier returns result: pass or result: fail' \
-  'reference/parent-contract.md' '^Return: first line `result: pass` or `result: fail`'
+  'reference/parent-contract-verification.md' '^Return: first line `result: pass` or `result: fail`'
 
 intro_flat="$(sed '/^## The pre-dispatch envelope$/q' "$PLUGIN_ROOT/reference/parent-contract.md" | tr '\n' ' ')"
 if grep -qiE '(^|[^[:alpha:]])(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[0-9]+) statements' <<<"$intro_flat"; then
@@ -879,11 +879,11 @@ assert_absent 'no file scopes first-party content claims to one publisher' \
 assert_present 'a content claim carries no subject_pool and escapes the cap' \
   'skills/research/context/discipline.md' '^\*\*A content claim is not a single-publisher fact\.\*\*.*carries no `subject_pool` and the cap'
 assert_present 'the single-publisher definition excludes flagged content claims' \
-  'skills/research/context/discipline.md' '^A claim is single-publisher when.*never fits this definition.*`single_source:` or `subject_pool:`, never both'
+  'skills/research/context/discipline-protocols.md' '^A claim is single-publisher when.*never fits this definition.*`single_source:` or `subject_pool:`, never both'
 assert_present 'the verifier exempts a flagged content claim from the cap' \
   'agents/research-verifier.md' 'single-publisher cap does not apply to it'
-assert_present 'discipline.md defines the HIGH (single source) level' \
-  'skills/research/context/discipline.md' '^- \*\*HIGH \(single source\)\*\*'
+assert_present 'discipline-protocols.md defines the HIGH (single source) level' \
+  'skills/research/context/discipline-protocols.md' '^- \*\*HIGH \(single source\)\*\*'
 assert_present 'discipline.md lets a flagged claim ground a code edit with the flag carried' \
   'skills/research/context/discipline.md' 'may ground a code edit'
 assert_present 'an authoritative paper'"'"'s reported result can carry the flag' \
@@ -891,7 +891,7 @@ assert_present 'an authoritative paper'"'"'s reported result can carry the flag'
 assert_present 'discipline.md keeps behavior claims at two corroborators' \
   'skills/research/context/discipline.md' '^\*\*A behavior claim is not a content claim\.\*\*'
 assert_present 'the corroboration rule points at the exception' \
-  'skills/research/context/discipline.md' '^\*\*Authoritative is not a waiver for corroboration\.\*\*.*Single-source first-party content claims'
+  'skills/research/context/discipline-protocols.md' '^\*\*Authoritative is not a waiver for corroboration\.\*\*.*Single-source first-party content claims'
 assert_present 'the sidecar header carries the single_source reason' \
   'skills/research/context/artifact-shape.md' '^ {4}single_source: '
 assert_present 'the sidecar confidence vocabulary lists HIGH (single source)' \
@@ -901,7 +901,7 @@ assert_present 'the verifier grades the stated single_source reason' \
 assert_present 'the researcher records the reason in the header' \
   'agents/researcher.md' '`single_source:`'
 assert_present 'a research pass keeps the single source flag' \
-  'reference/parent-contract.md' '^\| `pass \(research-verifier, <date>\)` \|.*`single source` flag'
+  'reference/parent-contract-verification.md' '^\| `pass \(research-verifier, <date>\)` \|.*`single source` flag'
 assert_present 'gotchas name the repost trap' \
   'skills/research/context/gotchas.md' '^- \*\*Counting a repost as the second source\.\*\*'
 assert_present 'the deep tier keeps the flag through the synthesis' \
@@ -934,9 +934,9 @@ assert_present 'gate row 4 points at the single-publisher rule' \
 assert_present 'the source-tier ratio section names criterion 7' \
   'skills/research/context/discipline.md' '^Every accepted claim has at least one Tier 0/1 source.*criterion 7'
 assert_present 'authoritative-is-not-a-waiver points at the single-publisher rule' \
-  'skills/research/context/discipline.md' '^\*\*Authoritative is not a waiver for corroboration\.\*\*.*"Single-publisher facts"'
-assert_present 'discipline.md carries the single-publisher section' \
-  'skills/research/context/discipline.md' '^## Single-publisher facts$'
+  'skills/research/context/discipline-protocols.md' '^\*\*Authoritative is not a waiver for corroboration\.\*\*.*"Single-publisher facts"'
+assert_present 'discipline-protocols.md carries the single-publisher section' \
+  'skills/research/context/discipline-protocols.md' '^## Single-publisher facts$'
 assert_present 'the Phase 1 gap list names criterion 7' \
   'skills/research/context/phases.md' '^- \*\*Gaps\*\* \(numbered\)\..*criterion 7'
 assert_present 'each claim can carry subject_pool' \
@@ -953,9 +953,9 @@ assert_present 'evals grade a single-publisher claim that is not accepted' \
   'skills/research/evals/evals.json' 'single-publisher-claim-is-labeled-not-accepted'
 
 assert_present 'how to invoke runs each gate as one plain command per Bash call' \
-  'reference/parent-contract.md' 'one plain command, one Bash call per gate'
+  'reference/parent-contract-verification.md' 'one plain command, one Bash call per gate'
 assert_present 'how to invoke gives the worktree-isolation reason' \
-  'reference/parent-contract.md' 'worktree-isolated session'
+  'reference/parent-contract-verification.md' 'worktree-isolated session'
 assert_present 'the deep-tier fan-out says a sub-slice is not named git' \
   'skills/research/context/deep-tier.md' 'Do not name a sub-slice `git`'
 
@@ -980,7 +980,7 @@ assert_present 'the verifier grades a zero-accepted artifact under row 14' \
 assert_present 'the researcher sets accepted: in its final write' \
   'agents/researcher.md' 'sets the frontmatter.s `accepted:` count'
 assert_present 'the parent contract names row 14 among the verifier rows' \
-  'reference/parent-contract.md' 'rows 4, 7, 12 and 14'
+  'reference/parent-contract-verification.md' 'rows 4, 7, 12 and 14'
 assert_absent 'no stale three-row verifier count' \
   'on (rows|criteria) 4, 7 and 12[ .]|currently (rows )?4, 7 and 12|outcome-gate rows 4, 7 and 12|criteria 4, 7 or 12;|Three criteria are|Rows: 4, 7, 12"'
 assert_present 'evals cover an artifact whose every claim is a Gap' \
@@ -1092,8 +1092,8 @@ assert_present 'the verifier contract documents an optional Claims: field' \
   'agents/research-verifier.md' '^- \*\*Claims\*\* \(optional\):'
 assert_present 'the verifier returns the claims it graded' \
   'agents/research-verifier.md' '^claims_graded: all '
-assert_present 'parent-contract skips rework under internal' \
-  'reference/parent-contract.md' '^`evidence_use: internal`, which does not resume the researcher'
+assert_present 'parent-contract-verification skips rework under internal' \
+  'reference/parent-contract-verification.md' '^`evidence_use: internal`, which does not resume the researcher'
 assert_present 'dispatch.md exempts a claim-free, ID-only synthesis from the verifier' \
   'skills/research/context/dispatch.md' '^\*\*A slice-root synthesis that adds no claims and cites by ID needs no verifier\.\*\*'
 assert_present 'dispatch.md checks a claim-free root against its sub-slices by script' \
@@ -1106,8 +1106,8 @@ assert_absent 'no file sends a claim-free synthesis to the verifier on row 12 al
   'takes the verifier on row 12 only|for row 12 alone when it adds no claims'
 assert_present 'setup prints the eligibility checker allow rule' \
   'skills/setup/SKILL.md' 'Bash\("\$\{CLAUDE_PLUGIN_ROOT\}/scripts/check-claim-eligibility\.py" \*\)'
-assert_present 'parent-contract lists the eligibility checker allow rule' \
-  'reference/parent-contract.md' 'check-claim-eligibility\.py'
+assert_present 'parent-contract-verification lists the eligibility checker allow rule' \
+  'reference/parent-contract-verification.md' 'check-claim-eligibility\.py'
 assert_present 'research evals cover internal-tier verification' \
   'skills/research/evals/evals.json' '"name": "internal-evidence-use-verifies-decision-claims-without-rework"'
 assert_present 'research evals cover the claim-free synthesis exemption' \
@@ -1168,10 +1168,10 @@ assert_present 'setup prints the unquoted author-kind allow rule' \
   'skills/setup/SKILL.md' '^ +Bash\(\$\{CLAUDE_PLUGIN_ROOT\}/scripts/check-author-kind\.py \*\)$'
 assert_present 'setup counts twelve gate allow rules' \
   'skills/setup/SKILL.md' 'compare it with these twelve rules'
-assert_present 'parent-contract lists the quoted author-kind allow rule' \
-  'reference/parent-contract.md' '"Bash\(\\"<plugin root>/scripts/check-author-kind\.py\\" \*\)",$'
-assert_present 'parent-contract lists the unquoted author-kind allow rule' \
-  'reference/parent-contract.md' '"Bash\(<plugin root>/scripts/check-author-kind\.py \*\)",$'
+assert_present 'parent-contract-verification lists the quoted author-kind allow rule' \
+  'reference/parent-contract-verification.md' '"Bash\(\\"<plugin root>/scripts/check-author-kind\.py\\" \*\)",$'
+assert_present 'parent-contract-verification lists the unquoted author-kind allow rule' \
+  'reference/parent-contract-verification.md' '"Bash\(<plugin root>/scripts/check-author-kind\.py \*\)",$'
 assert_absent 'no spawn passes model only when a config layer moves the role off its pin' \
   'moves the [a-z-]+.s role off its pin'
 for skill in explore research trace-intent; do
@@ -1187,7 +1187,7 @@ assert_absent_in 'explorer.md names no pull request number' \
 assert_absent_in 'explorer.md names no harness version' \
   'agents/explorer.md' '[0-9]+\.[0-9]+\.[0-9]+ \(Claude Code\)'
 assert_present 'parent contract harness facts hold the path-scoped instructions probe' \
-  'reference/parent-contract.md' '^### A non-fork subagent receives path-scoped instructions only on a covered read$'
+  'reference/parent-contract-verification.md' '^### A non-fork subagent receives path-scoped instructions only on a covered read$'
 for script in check-author-kind.py check-author-kind.test.sh; do
   if [[ -f "$PLUGIN_ROOT/scripts/$script" ]]; then
     pass "$script ships"

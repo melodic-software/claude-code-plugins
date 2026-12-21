@@ -12,7 +12,7 @@ and the event that makes it worth checking again.
 
 The denials that make `Explore` a scout rather than this skill's worker (no Write, no preloaded
 skill, no CLAUDE.md, no agent ID to resume) are recorded once in
-[`../../../reference/parent-contract.md`](../../../reference/parent-contract.md), "The built-in
+[`../../../reference/parent-contract-verification.md`](../../../reference/parent-contract-verification.md), "The built-in
 Explore agent cannot hold this plugin's contract".
 
 ## Why the verdict is complementary

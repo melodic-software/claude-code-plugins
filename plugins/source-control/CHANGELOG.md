@@ -3,6 +3,23 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.4.2] - 2026-12-21
+
+### Changed
+
+- **`pull-request`**: split `reference/create.md`, `reference/monitor.md`, and `reference/ready-for-review.md` into focused companion spokes (`create-body-and-gate.md`, `create-open-and-report.md`, `monitor-auto-watch.md`, `monitor-loop-and-fixes.md`, `ready-for-review-publish.md`) so each reference file fits within a single Read page (`<= 45 KB`), preserving all workflow gates and updating internal links, hooks, and tests.
+
+## [21.4.1] - 2026-12-21
+
+### Changed
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
+### Fixed
+
+- Harden `monitor-poll.sh --until-settled`: wake immediately on merge conflicts (`mergeable_state=dirty`), require exact `chatgpt-codex-connector[bot]` identity while suppressing running placeholders, treat unresolved-thread decreases (e.g., `1 -> 0`) as non-urgent, and bound events-mode settlement confirmation polls to `--interval` instead of `--safety-interval`.
+
 ## [21.4.0] - 2026-12-21
 
 ### Added

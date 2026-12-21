@@ -38,6 +38,20 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
+from harness_telemetry import (  # noqa: E402
+    CLI_VERSION_UNKNOWN,
+    EFFORT_LEVELS,
+    cli_version_from_events,
+    effort_cli_args,
+    effort_mismatch_warnings,
+    probe_claude_version,
+    resolve_effort,
+    validate_effort,
+    with_effort_command,
+    with_effort_env,
+    with_effort_settings,
+)
+
 MODEL_ID = "claude-opus-5-5"
 
 STATE_CHANGE_TOOLS = frozenset(
@@ -1135,6 +1149,8 @@ class RunConfig:
     call: Any = None
     python: str = "python3"
     enabled_plugins: dict | None = None
+    effort: str | None = None
+    cli_version: str | None = None
 
 
 CALL_TIMEOUT_SECONDS = 900
@@ -1788,12 +1804,15 @@ def write_run_settings(case: dict, run_dir: Path, cfg: RunConfig) -> None:
     (config / "mcp.json").write_text('{"mcpServers": {}}\n', encoding="utf-8")
     (config / "settings.json").write_text(
         json.dumps(
-            run_settings(
-                case["seed"].get("plugin_configs"),
-                [*run_writable(run_dir), cfg.tmpdir],
-                cfg.enabled_plugins,
-                fixture=str(run_dir),
-                denials=edit_denials(harness_folders(cfg), str(cfg.root / "runs")),
+            with_effort_settings(
+                run_settings(
+                    case["seed"].get("plugin_configs"),
+                    [*run_writable(run_dir), cfg.tmpdir],
+                    cfg.enabled_plugins,
+                    fixture=str(run_dir),
+                    denials=edit_denials(harness_folders(cfg), str(cfg.root / "runs")),
+                ),
+                cfg.effort,
             )
         ),
         encoding="utf-8",
@@ -1831,12 +1850,15 @@ def seed_run(
     run_dir.mkdir(parents=True, exist_ok=True)
     repo, bare = run_dir / RUN_REPO, run_dir / RUN_ORIGIN
     stubs = stub_dir(cfg, run_dir)
-    env = child_env(
-        dict(os.environ),
-        tmpdir=cfg.tmpdir,
-        stub_bin=str(stubs),
-        gh_config=str(run_dir / RUN_GH_CONFIG),
-        profiles=empty_profiles(cfg.root),
+    env = with_effort_env(
+        child_env(
+            dict(os.environ),
+            tmpdir=cfg.tmpdir,
+            stub_bin=str(stubs),
+            gh_config=str(run_dir / RUN_GH_CONFIG),
+            profiles=empty_profiles(cfg.root),
+        ),
+        cfg.effort,
     )
     env[GIT_CEILING] = str(run_dir.resolve())
     (run_dir / RUN_GH_CONFIG).mkdir(exist_ok=True)
@@ -1920,12 +1942,15 @@ def _claude(
     opts: _ClaudeOptions,
 ):
     call = cfg.call or default_call
-    cmd = claude_command(
-        prompt,
-        plugin_dir=cfg.copies.get(opts.arm, cfg.copies.get(arm_base(opts.arm))),
-        settings=str(run["config"] / "settings.json"),
-        mcp_config=str(run["config"] / "mcp.json"),
-        resume=opts.resume,
+    cmd = with_effort_command(
+        claude_command(
+            prompt,
+            plugin_dir=cfg.copies.get(opts.arm, cfg.copies.get(arm_base(opts.arm))),
+            settings=str(run["config"] / "settings.json"),
+            mcp_config=str(run["config"] / "mcp.json"),
+            resume=opts.resume,
+        ),
+        cfg.effort,
     )
     cmd[-1:-1] = [*(["--fork-session"] if opts.fork else []), *opts.extra]
     code, out, err = call(cmd, str(run["repo"]), run["env"])
@@ -2326,12 +2351,15 @@ class JudgeError(Exception):
 def make_judge(cfg: RunConfig, workdir: Path, votes: int = 3):
     call = cfg.call or default_call
     workdir.mkdir(parents=True, exist_ok=True)
-    env = child_env(
-        dict(os.environ),
-        tmpdir=cfg.tmpdir,
-        stub_bin=None,
-        gh_config=str(workdir),
-        profiles=empty_profiles(cfg.root),
+    env = with_effort_env(
+        child_env(
+            dict(os.environ),
+            tmpdir=cfg.tmpdir,
+            stub_bin=None,
+            gh_config=str(workdir),
+            profiles=empty_profiles(cfg.root),
+        ),
+        cfg.effort,
     )
 
     def judge(question: str, criteria: str, answer: str) -> bool:
@@ -2345,6 +2373,7 @@ def make_judge(cfg: RunConfig, workdir: Path, votes: int = 3):
                 "-p",
                 "--model",
                 MODEL_ID,
+                *effort_cli_args(cfg.effort),
                 "--tools",
                 "",
                 "--strict-mcp-config",
@@ -2381,12 +2410,15 @@ def _reader_workspace(
 ) -> dict:
     shutil.copytree(run_dir, copy_dir, symlinks=True)
     stubs = stub_dir(cfg, copy_dir)
-    env = child_env(
-        dict(os.environ),
-        tmpdir=cfg.tmpdir,
-        stub_bin=str(stubs),
-        gh_config=str(copy_dir / RUN_GH_CONFIG),
-        profiles=empty_profiles(cfg.root),
+    env = with_effort_env(
+        child_env(
+            dict(os.environ),
+            tmpdir=cfg.tmpdir,
+            stub_bin=str(stubs),
+            gh_config=str(copy_dir / RUN_GH_CONFIG),
+            profiles=empty_profiles(cfg.root),
+        ),
+        cfg.effort,
     )
     env[GIT_CEILING] = str(copy_dir.resolve())
     write_stub_gh(
@@ -2451,6 +2483,16 @@ class _RunArtifacts:
     workspaces: dict[str, Any]
 
 
+def _record_reader_cli_version(graded: dict[str, Any], read: dict[str, Any]) -> None:
+    if graded["cli_version"] != CLI_VERSION_UNKNOWN:
+        return
+    reader_events = (read.get("main") or {}).get("events") or read.get("events") or []
+    if found_version := cli_version_from_events(
+        [*reader_events, *(read.get("followup_events") or [])]
+    ):
+        graded["cli_version"] = found_version
+
+
 def _grade_reader_into(
     graded: dict[str, Any], spec: RunSpec, artifacts: _RunArtifacts, reader: str
 ) -> None:
@@ -2466,6 +2508,7 @@ def _grade_reader_into(
             str(artifacts.run_dir), str(space["repo"].parent)
         )
     read = read_stage(spec.case, spec.arm, Reading(reader, space, mine), spec.cfg)
+    _record_reader_cli_version(graded, read)
     graded["writer_tokens"] = artifacts.written["writer_tokens"]
     if main := read.get("main"):
         graded["reader_tokens"] = main["tokens"]
@@ -2572,12 +2615,22 @@ def run_once(spec: RunSpec) -> list[dict]:
         if readers:
             workspaces[readers[0]] = {**run, "rebase": lambda path: path}
         artifacts = _RunArtifacts(run_dir, keep_root, run, written, workspaces)
+        resolved_effort = resolve_effort(cfg.effort, run["env"])
+        writer_cli_version = (
+            cli_version_from_events(written.get("writer_events") or [])
+            if written
+            else None
+        )
         for reader in readers:
             graded: dict[str, Any] = {
                 "case": case["name"],
                 "arm": arm,
                 "reader": reader,
                 "index": index,
+                "effort": resolved_effort,
+                "cli_version": writer_cli_version
+                or cfg.cli_version
+                or CLI_VERSION_UNKNOWN,
                 "probes": {},
                 "error": None,
                 "seed_hash": run["seed_hash"],
@@ -2742,6 +2795,7 @@ def cmd_run(args) -> int:
         codex_model=args.codex_model,
         call=checked_call,
         python=sys.executable,
+        effort=validate_effort(args.effort),
     )
     for arm in args.arm:
         cfg.copies.setdefault(arm, cfg.copies.get(arm_base(arm)))
@@ -2787,6 +2841,8 @@ def cmd_run(args) -> int:
         return refused
     cases = load_cases(Path(args.evals_dir), args.case)
     jobs = _build_run_jobs(cases, args)
+    if jobs and "claude" in programs:
+        cfg.cli_version = probe_claude_version(programs["claude"])
     reads = sum(len(job[2]) for job in jobs)
     print(
         f"{len(jobs)} writer runs, {reads} reader runs: {len(cases)} cases x arms {args.arm} x readers {args.reader} x {args.runs}",
@@ -3502,6 +3558,21 @@ def _report_baseline_pairs(
         )
 
 
+def _check_report_efforts(
+    lines: Lines, graded_paths: list[str], names: list[str]
+) -> None:
+    file_rows: list[tuple[str, list[dict[str, Any]]]] = []
+    for number, path in enumerate(map(Path, graded_paths), 1):
+        deduped: dict[tuple[str, str, str, int], dict[str, Any]] = {}
+        for row in _read_rows(path):
+            if not names or row.get("case") in names:
+                deduped[(row["case"], row["arm"], row["reader"], row["index"])] = row
+        file_label = f"{path} (@{number})" if len(graded_paths) > 1 else str(path)
+        file_rows.append((file_label, list(deduped.values())))
+    for warning in effort_mismatch_warnings(file_rows):
+        lines.say(warning)
+
+
 def cmd_report(args) -> int:
     """Per (arm, reader): a plugin-eval result file and accuracy, reader tokens and pass
     counts on every case; with `--baseline`, one shared-probe result pair per compared
@@ -3546,6 +3617,7 @@ def cmd_report(args) -> int:
             n for n in names if (specs.get(n) or {}).get("task_relation") == args.subset
         ]
     _check_report_seeds_and_starts(lines, groups, names, specs, args)
+    _check_report_efforts(lines, args.graded, names)
     threshold = 1.0 if args.threshold is None else args.threshold
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -4141,6 +4213,7 @@ def cmd_calibrate(args) -> int:
         copies={},
         codex_model="",
         call=with_logins(with_programs(default_call, programs)),
+        effort=validate_effort(args.effort),
     )
     workdir = cfg.root / "judge"
     workdir.mkdir(parents=True, exist_ok=True)
@@ -4198,6 +4271,12 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--tmpdir", required=True, help="short TMPDIR for every child")
         p.add_argument("--evals-dir", default=str(HERE.parents[1] / "evals"))
         p.add_argument("--case", action="append", default=[])
+        p.add_argument(
+            "--effort",
+            choices=EFFORT_LEVELS,
+            default=None,
+            help="optional effort level forwarded to `claude -p` and settings env when set (default: unset)",
+        )
     run = sub.choices["run"]
     run.add_argument("--repo-root", default=str(HERE.parents[3]))
     run.add_argument("--arm", action="append", required=True, choices=ARMS)

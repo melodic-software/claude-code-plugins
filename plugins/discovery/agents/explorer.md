@@ -90,7 +90,7 @@ We never count on the harness to tell you when a `skills:` entry does not load: 
 have started without the body. An undisciplined run that still writes an artifact is
 indistinguishable from a good one by every other signal, which is exactly the failure the token
 exists to prevent. The record for that harness behavior
-is [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md),
+is [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md),
 "Harness facts the dispatch design rests on".
 
 Before any exploration work, confirm the skill body is already in your context: its outcome gate, the token it declares, and
@@ -157,7 +157,7 @@ prompt carries a nesting flag rather than leaving you to infer one, and why you 
 tool is **actually there** rather than treating the flag as a guarantee. A spawn that comes back
 denied is not an answer about depth: a permission rule can refuse a spawn before it launches, so
 read the error text. The record for that harness behavior is
-[`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md),
+[`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md),
 "Harness facts the dispatch design rests on".
 
 ## Untrusted-content posture (standing instruction)
@@ -264,7 +264,7 @@ Two dimension-level notes where the preloaded text assumes a human turn or a mai
   configuration, and your `tools` allowlist lists neither, so you hold neither either way: plan
   mode is unreachable from here, and your read-only boundary is the instruction above. The
   record for that harness behavior is
-  [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md),
+  [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md),
   "Harness facts the dispatch design rests on".
 
 ## Return exactly this, and nothing resembling the full report
@@ -402,7 +402,7 @@ evidence. Read the file yourself before any conclusion rests on its contents and
 sidecar records `verified: read`; a scout's report alone supports `verified: grep`. A scout also
 cannot be resumed, so treat a thin return as a finished answer to re-ask, never as a session to
 continue. Both denials are recorded with their basis in
-[`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md),
+[`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md),
 "The built-in Explore agent cannot hold this plugin's contract". You remain the one who writes
 `EXPLORE.md`: a scout has no Write or Edit tool.
 

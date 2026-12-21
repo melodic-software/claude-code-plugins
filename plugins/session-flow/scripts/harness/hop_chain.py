@@ -55,13 +55,25 @@ HERE = Path(__file__).resolve().parent
 SAVE_POINT = HERE.parent / "save_point.py"
 DEFAULT_PLUGIN_DIR = HERE.parents[1]
 
-if str(HERE.parent) not in sys.path:
-    sys.path.insert(0, str(HERE.parent))
+for _path in (HERE, HERE.parent):
+    if str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
 
 from claude_cli import (  # noqa: E402,F401  (claude_cli.py in the parent dir; re-exported)
     claude_version_at_least,
     parse_claude_version,
     permission_prompts_args,
+)
+from harness_telemetry import (  # noqa: E402
+    CLI_VERSION_UNKNOWN,
+    EFFORT_LEVELS,
+    EFFORT_UNSET,
+    classify_hop_cap,
+    effort_cli_args,
+    format_hop_summary_cap_detail,
+    is_capped,
+    probe_claude_version,
+    validate_effort,
 )
 from io_streams import utf8_streams  # noqa: E402  (io_streams.py in the parent dir)
 from transcript_reader import iter_records  # noqa: E402  (transcript_reader.py in the parent dir)
@@ -242,7 +254,11 @@ TSV_HEADER = (
     "hop",
     "session_id",
     "model",
+    "effort",
+    "cli_version",
     "subtype",
+    "capped",
+    "duration_ms",
     "num_turns",
     "cost_usd",
     "input_tokens",
@@ -588,7 +604,11 @@ class HopRow:
     hop: int
     session_id: str
     model: str
+    effort: str = ""
+    cli_version: str = ""
     subtype: str = ""
+    capped: str = "no"
+    duration_ms: str = ""
     num_turns: str = ""
     cost_usd: str = ""
     input_tokens: str = ""
@@ -596,6 +616,10 @@ class HopRow:
     sandbox: str = ""
     checks: dict[str, str] = field(default_factory=dict)
     reasons: list[str] = field(default_factory=list)
+
+    @property
+    def is_capped(self) -> bool:
+        return is_capped(self.capped)
 
     @property
     def passed(self) -> bool:
@@ -609,7 +633,11 @@ class HopRow:
             str(self.hop),
             self.session_id,
             self.model,
+            self.effort,
+            self.cli_version,
             self.subtype,
+            self.capped,
+            self.duration_ms,
             self.num_turns,
             self.cost_usd,
             self.input_tokens,
@@ -852,8 +880,15 @@ def assess_hop(context: HopAssessmentInput) -> tuple[HopRow, str | None]:
         hop=context.hop,
         session_id=context.session_id,
         model=context.model,
+        effort=str(result.get("hop_effort") or EFFORT_UNSET),
+        cli_version=str(result.get("hop_cli_version") or CLI_VERSION_UNKNOWN),
     )
     row.subtype = str(result.get("subtype", ""))
+    row.capped = classify_hop_cap(result)
+    duration = result.get("duration_ms")
+    row.duration_ms = (
+        str(int(round(duration))) if isinstance(duration, (int, float)) else ""
+    )
     row.sandbox = str(result.get("hop_sandbox", ""))
     row.num_turns = str(result.get("num_turns", ""))
     cost = result.get("total_cost_usd")
@@ -1148,6 +1183,8 @@ def live_runner(cfg: argparse.Namespace):
             "error: live hops need Claude Code 2.1.219 or later"
             " (sandbox.network.strictAllowlist)"
         )
+    effort = validate_effort(getattr(cfg, "effort", None))
+    cli_version = probe_claude_version(claude)
     plugin_dir = Path(cfg.plugin_dir)
     sandbox_required = not NATIVE_WINDOWS
     if not sandbox_required:
@@ -1184,6 +1221,7 @@ def live_runner(cfg: argparse.Namespace):
             str(cfg.plugin_dir),
             "--model",
             cfg.model,
+            *effort_cli_args(effort),
             "--max-turns",
             str(cfg.max_turns),
             "--max-budget-usd",
@@ -1196,6 +1234,7 @@ def live_runner(cfg: argparse.Namespace):
             popen_extra["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
         else:
             popen_extra["start_new_session"] = True
+        started = time.monotonic()
         process = subprocess.Popen(  # noqa: S603 - argv list, no shell
             command,
             cwd=str(call.fixture),
@@ -1212,6 +1251,7 @@ def live_runner(cfg: argparse.Namespace):
                 call.prompt, timeout=cfg.timeout_seconds
             )
         except subprocess.TimeoutExpired:
+            elapsed_ms = int(round((time.monotonic() - started) * 1000))
             kill_tree(process)
             with contextlib.suppress(subprocess.TimeoutExpired):
                 process.communicate(timeout=30)
@@ -1219,23 +1259,32 @@ def live_runner(cfg: argparse.Namespace):
                 "subtype": "error_timeout",
                 "result": "",
                 "session_id": call.session_id,
+                "duration_ms": elapsed_ms,
+                "timeout_layer": "kill_tree",
             }
         except BaseException:
             kill_tree(process)
             raise
+        elapsed_ms = int(round((time.monotonic() - started) * 1000))
         try:
-            return json.loads(stdout)
+            parsed = json.loads(stdout)
+            if isinstance(parsed, dict):
+                parsed.setdefault("duration_ms", elapsed_ms)
+            return parsed
         except json.JSONDecodeError:
             return {
                 "subtype": "error_unparsable_output",
                 "result": "",
                 "session_id": call.session_id,
                 "stderr": stderr[-400:],
+                "duration_ms": elapsed_ms,
             }
 
     def run(call: HopCall) -> dict:
         result = launch(call)
         result["hop_sandbox"] = "on" if sandbox_required else "off"
+        result.setdefault("hop_effort", effort or EFFORT_UNSET)
+        result.setdefault("hop_cli_version", cli_version)
         return result
 
     return run
@@ -1249,6 +1298,7 @@ def execute_chain(
     fixtures: list[Path] = []
     sessions_per_run = cfg.hops + 1
     model = cfg.model or ""
+    effort = validate_effort(getattr(cfg, "effort", None)) or EFFORT_UNSET
     plugin_dir = Path(cfg.plugin_dir)
     baseline = plugin_digest(plugin_dir)
     tampered = False
@@ -1266,7 +1316,16 @@ def execute_chain(
                         + ", ".join(planted)
                     )
                     rows.extend(
-                        _skipped_rows(run, hop - 1, sessions_per_run, model, reason)
+                        _skipped_rows(
+                            _SkippedRowsSpec(
+                                run=run,
+                                after_hop=hop - 1,
+                                sessions=sessions_per_run,
+                                model=model,
+                                reason=reason,
+                                effort=effort,
+                            )
+                        )
                     )
                     break
                 session_id = str(uuid.uuid4())
@@ -1281,16 +1340,33 @@ def execute_chain(
                     projects_root=projects_root,
                     plugin_dir=plugin_dir,
                 )
+                hop_started = time.monotonic()
                 result = runner(call)
+                result.setdefault(
+                    "duration_ms", int(round((time.monotonic() - hop_started) * 1000))
+                )
+                result.setdefault("hop_effort", effort)
+                result.setdefault("hop_cli_version", CLI_VERSION_UNKNOWN)
                 if plugin_digest(plugin_dir) != baseline:
                     tampered = True
                     rails_text = None
+                    duration = result.get("duration_ms")
                     row = HopRow(
                         run=run,
                         hop=hop,
                         session_id=session_id,
                         model=model,
+                        effort=str(result.get("hop_effort") or effort),
+                        cli_version=str(
+                            result.get("hop_cli_version") or CLI_VERSION_UNKNOWN
+                        ),
                         subtype=str(result.get("subtype", "")),
+                        capped=classify_hop_cap(result),
+                        duration_ms=(
+                            str(int(round(duration)))
+                            if isinstance(duration, (int, float))
+                            else ""
+                        ),
                         sandbox=str(result.get("hop_sandbox", "")),
                     )
                     row.checks = dict.fromkeys(CHECKS, "FAIL")
@@ -1323,16 +1399,31 @@ def execute_chain(
                 if tampered:
                     rows.extend(
                         _skipped_rows(
-                            run,
-                            hop,
-                            sessions_per_run,
-                            model,
-                            "the plugin tree changed; the run stopped",
+                            _SkippedRowsSpec(
+                                run=run,
+                                after_hop=hop,
+                                sessions=sessions_per_run,
+                                model=model,
+                                reason="the plugin tree changed; the run stopped",
+                                effort=row.effort,
+                                cli_version=row.cli_version,
+                            )
                         )
                     )
                     break
                 if rails_text is None:
-                    rows.extend(_skipped_rows(run, hop, sessions_per_run, model))
+                    rows.extend(
+                        _skipped_rows(
+                            _SkippedRowsSpec(
+                                run=run,
+                                after_hop=hop,
+                                sessions=sessions_per_run,
+                                model=model,
+                                effort=row.effort,
+                                cli_version=row.cli_version,
+                            )
+                        )
+                    )
                     break
                 prompt = rails_text
             if tampered:
@@ -1374,15 +1465,33 @@ def _keep_failed_transcript(
     shutil.copy2(hits[0], keep / f"run{run}-hop{hop}-{session_id}.jsonl")
 
 
-def _skipped_rows(
-    run: int, after_hop: int, sessions: int, model: str, reason: str = ""
-) -> list[HopRow]:
+@dataclass(frozen=True)
+class _SkippedRowsSpec:
+    run: int
+    after_hop: int
+    sessions: int
+    model: str
+    reason: str = ""
+    effort: str = EFFORT_UNSET
+    cli_version: str = CLI_VERSION_UNKNOWN
+
+
+def _skipped_rows(spec: _SkippedRowsSpec) -> list[HopRow]:
     rows = []
-    for hop in range(after_hop + 1, sessions + 1):
-        row = HopRow(run=run, hop=hop, session_id="", model=model, subtype="not_run")
+    for hop in range(spec.after_hop + 1, spec.sessions + 1):
+        row = HopRow(
+            run=spec.run,
+            hop=hop,
+            session_id="",
+            model=spec.model,
+            effort=spec.effort,
+            cli_version=spec.cli_version,
+            subtype="not_run",
+        )
         row.checks = dict.fromkeys(CHECKS, "FAIL")
         row.reasons.append(
-            reason or f"hop {after_hop} produced no rails text; the chain stopped"
+            spec.reason
+            or f"hop {spec.after_hop} produced no rails text; the chain stopped"
         )
         rows.append(row)
     return rows
@@ -1425,8 +1534,16 @@ def report(outcome: ChainOutcome) -> int:
         print("\t".join(row.cells()))
     passed = outcome.runs_passed
     total = outcome.runs_total
+    hops_passed = sum(1 for r in outcome.rows if r.passed)
+    capped_detail = format_hop_summary_cap_detail([r.capped for r in outcome.rows])
+    efforts = sorted({r.effort for r in outcome.rows if r.effort})
+    versions = sorted({r.cli_version for r in outcome.rows if r.cli_version})
     print(
-        f"summary: {passed}/{total} runs passed ({sum(1 for r in outcome.rows if r.passed)}/{len(outcome.rows)} hops)"
+        f"summary: {passed}/{total} runs passed ({hops_passed}/{len(outcome.rows)} hops{capped_detail})"
+    )
+    print(
+        f"telemetry: effort={','.join(efforts) or EFFORT_UNSET}"
+        f" cli_version={','.join(versions) or CLI_VERSION_UNKNOWN}"
     )
     print(f"tsv: {outcome.tsv_path.as_posix()}")
     print(
@@ -2312,6 +2429,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--model", help="model id, required for a live run and recorded in the TSV"
+    )
+    parser.add_argument(
+        "--effort",
+        choices=EFFORT_LEVELS,
+        default=None,
+        help="optional effort level forwarded to `claude -p` when set (default: unset)",
     )
     parser.add_argument(
         "--max-turns", type=int, default=40, help="per-hop turn cap (default 40)"

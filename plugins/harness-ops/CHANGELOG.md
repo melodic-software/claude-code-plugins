@@ -3,6 +3,15 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.6.1] - 2026-12-21
+
+### Changed
+
+- Split over-page reference spokes in `inventory` (`reference/extraction.md` -> `reference/extraction.md` + `reference/extraction-verification.md`), `plugins` (`context/sync.md` -> `context/sync.md` + `context/sync-update-sweep.md` + `context/sync-install-and-report.md`), and `audit-performance` (`reference/known-performance-issues.md` -> `reference/known-performance-issues.md` + `reference/windows-token-leak.md`) so every procedural spoke fits in a single Read page (`<= 45,000 B`), preserving all rules verbatim and updating cross-references.
+
+- Synced shared helper (`prerequisites.mjs`)
+  decomposed for Biome complexity limits.
+
 ## [13.6.0] - 2026-12-21
 
 ### Added

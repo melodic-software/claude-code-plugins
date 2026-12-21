@@ -17,7 +17,8 @@ dispatched run **that is specific to research**, and why each obligation exists.
 is [`../../../agents/researcher.md`](../../../agents/researcher.md).
 
 Everything the parent owes that is **identical for exploration and research** is stated once in
-[`../../../reference/parent-contract.md`](../../../reference/parent-contract.md):
+[`../../../reference/parent-contract.md`](../../../reference/parent-contract.md) and
+[`../../../reference/parent-contract-verification.md`](../../../reference/parent-contract-verification.md):
 the envelope's six shared fields as a literal template, the pre-dispatch baseline in both shell forms,
 what is and is not documented about argument substitution on the preload path, why the gate ships no
 permission grant and what to do when it cannot run, and the resume-before-discard ordering.
@@ -58,7 +59,7 @@ against a run that produced none):
 
 1. **Re-surface `open_questions`.** `AskUserQuestion` is filtered out of every non-fork subagent, so
    the agent returns questions as text. The record for that harness behavior is
-   [`../../../reference/parent-contract.md`](../../../reference/parent-contract.md),
+   [`../../../reference/parent-contract-verification.md`](../../../reference/parent-contract-verification.md),
    "Harness facts the dispatch design rests on". If the parent does not surface them, the anti-pattern the
    skill guards against, silent downstream resolution, happens anyway, one level up.
 2. **Dispatch the sibling verifier** for the outcome-gate rows the producer may not self-grade.
@@ -110,7 +111,7 @@ against a run that produced none):
 
    **The verification level.** `SKILL.md` resolves it before this dispatch. `standard` is this
    section. Under `light`, and `off`, which acts as `light` here, dispatch no verifier and write
-   `verification: skipped (<level>)` ([`../../../reference/parent-contract.md`](../../../reference/parent-contract.md),
+   `verification: skipped (<level>)` ([`../../../reference/parent-contract-verification.md`](../../../reference/parent-contract-verification.md),
    "The sibling verifier, stated once"). `strict` rules out `skipped (cost)` and grades as `publish` does at every evidence use and
    budget: no `Claims:` line, and a FAIL row gets its one rework round and one re-verify, even at
    `Budget: low` or under `internal`.
@@ -128,13 +129,13 @@ against a run that produced none):
    [`docs-raw.sh`](../../../scripts/docs-raw.sh) as `bash "<path>/docs-raw.sh" '<url>'` and, when it
    prints `kind=map`, again with the ids of the cited sections after the URL. The URL came from a
    web page, so it is data: percent-encode any `'` in it as `%27` before it goes inside the single
-   quotes, per "The URL is data" in [`discipline.md`](discipline.md). It runs
+   quotes, per "The URL is data" in [`discipline-protocols.md`](discipline-protocols.md). It runs
    `fetch-docs.sh --cache --max-age 0`, so it asks the server every time, and prints raw bytes,
    never a summary or note (section 6 of
    [`../../../reference/docs-lookup-procedure.md`](../../../reference/docs-lookup-procedure.md)).
    Write its standard output to a file in `scratch-snapshots`. A page it reports `state=unread`
    stays a gap in the verdict. Any other artifact (a PDF, a source archive) takes the
-   recipe under "A size failure is the same trigger" in [`discipline.md`](discipline.md), with
+   recipe under "A size failure is the same trigger" in [`discipline-protocols.md`](discipline-protocols.md), with
    `<scratch>` set to `scratch-snapshots`; create that directory first, because the recipe's
    `mktemp -d` makes only the final path component. The docs lookup is rung 1 of the
    [upstream-drift read ladder](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/upstream-drift/README.md#the-rungs),
@@ -170,7 +171,7 @@ against a run that produced none):
    index's outcome-gate result: the frontmatter's `verification: pending` becomes the verifier's
    `verification_line` (its values are in `artifact-shape.md`; the shared write-back shape and
    what to write when no verifier can be dispatched are in
-   [`../../../reference/parent-contract.md`](../../../reference/parent-contract.md),
+   [`../../../reference/parent-contract-verification.md`](../../../reference/parent-contract-verification.md),
    "The sibling verifier, stated once"), the verifier
    rows carry pass or the criterion that failed, and project fit is recorded as its own finding
    against the consuming project's conventions. A FAIL on a verifier row sends the run back to the
@@ -185,7 +186,7 @@ against a run that produced none):
 ## Discipline liveness: why a token at all
 
 We never count on the harness to fail a dispatch, or to tell the agent, when a `skills:` entry does not load. The record for that harness behavior is
-[`../../../reference/parent-contract.md`](../../../reference/parent-contract.md),
+[`../../../reference/parent-contract-verification.md`](../../../reference/parent-contract-verification.md),
 "Harness facts the dispatch design rests on". The resulting run has no disciplines, no phase
 structure, and no gate, and it still writes an artifact, still returns a payload, and still reports
 `coverage: complete`. At every check this design builds, that failure is indistinguishable from
@@ -457,7 +458,7 @@ instead, one level up, where gate step 1 has already put the payload in the pare
 
 At the turn limit, a subagent that reaches `maxTurns` returns its output marked as partial, and
 the parent can resume it. Record:
-[`../../../reference/parent-contract.md`](../../../reference/parent-contract.md),
+[`../../../reference/parent-contract-verification.md`](../../../reference/parent-contract-verification.md),
 "A turn-limit stop returns partial output, and the parent can resume the agent".
 
 A partial marking says the run stopped; it does not say what reached disk. Because the ledger and
@@ -483,7 +484,7 @@ happens when the resume is refused, unavailable, or comes back without a usable 
 there it is mandatory, with the clear-the-slice rule above, because that is exactly the state the
 coverage script cannot grade. The ordering, and the harness guarantees it rests on, are stated once
 in
-[`../../../reference/parent-contract.md`](../../../reference/parent-contract.md)
+[`../../../reference/parent-contract-verification.md`](../../../reference/parent-contract-verification.md)
 ("Resume first, then decide about the slice").
 
 ## What dispatch does and does not buy
@@ -498,7 +499,7 @@ in
 - **Debuggability**: worse, and worth stating plainly. Background is the default execution mode, so
   a failed run's transcript is not in the conversation at all. The record for that harness
   behavior is
-  [`../../../reference/parent-contract.md`](../../../reference/parent-contract.md),
+  [`../../../reference/parent-contract-verification.md`](../../../reference/parent-contract-verification.md),
   "Harness facts the dispatch design rests on". The artifact and the payload are the
   evidence; that is why `status`, `coverage`, `preload_token`, and `preload` are mandatory fields
   rather than nice-to-haves. `preload_token` is file-identity; `preload` is provenance.

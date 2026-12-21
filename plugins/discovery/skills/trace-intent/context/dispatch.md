@@ -3,8 +3,9 @@
 Intent-only. Everything identical across this plugin's three dispatched families lives in the shared
 contract: the envelope's field list, both shell forms of the pre-dispatch baseline, the `$ARGUMENTS`
 claim, the agents' write boundary, and the resume-before-discard ordering for a partial slice. That
-file is
-[`../../../reference/parent-contract.md`](../../../reference/parent-contract.md)
+pair of files is
+[`../../../reference/parent-contract.md`](../../../reference/parent-contract.md) and
+[`../../../reference/parent-contract-verification.md`](../../../reference/parent-contract-verification.md)
 and is not restated here. `SKILL.md`'s **Routing** section owns the dispatch-by-default decision and
 the discipline-liveness token. This file owns the three inline escape hatches and what the parent
 does with the payload once it comes back.
@@ -120,7 +121,7 @@ A run that stops at its turn limit goes through that same ladder, resume first. 
 returns at the limit, and how a resume works, is
 [subagents: resume subagents](https://code.claude.com/docs/en/sub-agents#resume-subagents)'s to
 say. Record:
-[`../../../reference/parent-contract.md`](../../../reference/parent-contract.md),
+[`../../../reference/parent-contract-verification.md`](../../../reference/parent-contract-verification.md),
 "A turn-limit stop returns partial output, and the parent can resume the agent".
 
 ## The by-value rung is an exception to the halt, not to the gate
@@ -154,7 +155,7 @@ The gate passing is not the end of the parent's work:
 - **Re-surface `open_questions`.** The dispatched agent cannot call `AskUserQuestion`, so the
   payload is the only route those questions have to a human. The
   record for that harness behavior is
-  [`../../../reference/parent-contract.md`](../../../reference/parent-contract.md#askuserquestion-is-removed-from-every-non-fork-subagent),
+  [`../../../reference/parent-contract-verification.md`](../../../reference/parent-contract-verification.md#askuserquestion-is-removed-from-every-non-fork-subagent),
   "`AskUserQuestion` is removed from every non-fork subagent".
 - **Dispatch the sibling verifier** against the `index=` path, with the criterion the payload's
   `verification_request` names: each claim's tier is warranted by the sources cited for it, and no
@@ -165,5 +166,5 @@ The gate passing is not the end of the parent's work:
   reader an artifact whose central claim, that these tiers are honest, nobody ever checked. The
   verifier's route and prompt, the literal `verification:` line, and what to write when no verifier
   can be dispatched are stated once in
-  [`../../../reference/parent-contract.md`](../../../reference/parent-contract.md)
+  [`../../../reference/parent-contract-verification.md`](../../../reference/parent-contract-verification.md)
   ("The sibling verifier, stated once").
