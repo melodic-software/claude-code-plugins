@@ -1,3 +1,4 @@
+// test-scope: .github/scripts/lib/*.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
@@ -157,7 +158,8 @@ test("all three clients throw GitHubError with status and redacted detail, and i
       "--input-type=module",
       "-e",
       `
-        import assert from "node:assert/strict";
+        // test-scope: .github/scripts/lib/*.mjs
+import assert from "node:assert/strict";
         import { budgetedClient } from ${JSON.stringify(new URL("./github-rest.mjs", import.meta.url).href)};
         import { GitHubError, isFault } from ${JSON.stringify(new URL("./github-request-core.mjs", import.meta.url).href)};
         const secret = ${JSON.stringify(secret)};
