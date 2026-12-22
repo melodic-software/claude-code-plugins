@@ -207,10 +207,32 @@ test('verifier B is skipped in batch mode without duplicating same-vendor verifi
   for (const extra of [{}, { verifierB: 'codex:codex-rescue' }]) {
     const { result, calls } = await run({ ...BASE, pages: pagesOf(1), ...extra })
     assert.equal(result.pages[0].verifierB.mode, 'skipped-same-vendor')
-    assert.match(result.pages[0].verifierB.reason, /codex:codex-rescue returns raw stdout/)
+    assert.match(result.pages[0].verifierB.reason, /no cross-vendor arm/)
     assert.equal(calls.find(c => c.opts.label === 'p1:verifier-b-degraded'), undefined)
     assert.ok(!calls.some(c => c.opts.agentType === 'codex:codex-rescue'))
     assert.equal(result.pages[0].verification, CLAIMED)
+  }
+})
+
+test('verification light or off runs no verifier, keeps the pin and gates, and records the skip', async () => {
+  for (const verification of ['light', 'off']) {
+    const { result, calls } = await run({ ...BASE, pages: pagesOf(2), verification })
+    assert.ok(!labels(calls).some(x => x.includes(':verifier-')), verification)
+    assert.equal(labels(calls).filter(x => x.endsWith(':pin')).length, 2)
+    assert.deepEqual(result.pages.map(p => [p.verification, p.verifierSkipped, p.a]), [[CLAIMED, verification, null], [CLAIMED, verification, null]])
+    const close = calls.find(c => c.opts.label === 'p1:close').prompt
+    assert.ok(close.includes('verification level `' + verification + '` skipped the Phase 4 verifiers'))
+    assert.ok(!close.includes('verdict header'))
+    const failing = await run({ ...BASE, pages: pagesOf(1), verification }, { reply: at('p1:pin', { pinned: true, gates: GATES.slice(1) }) })
+    assert.equal(failing.result.pages[0].verification, 'failed: gate-fail')
+  }
+})
+
+test('verification standard, strict or absent runs verifier A', async () => {
+  for (const verification of ['standard', 'strict', undefined]) {
+    const { result, calls } = await run({ ...BASE, pages: pagesOf(1), verification })
+    assert.ok(labels(calls).includes('p1:verifier-a'), String(verification))
+    assert.equal(result.pages[0].verifierSkipped, null)
   }
 })
 

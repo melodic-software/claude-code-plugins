@@ -52,6 +52,9 @@ names one; otherwise pass `--backend ${user_config.backend}` when that option is
 relying on the environment to carry it.
 
 Output location resolves as in `/pixel-art:sprite`. Keep the spec and the generator beside the output.
+That order, first match wins: an explicit path in the request; an assets location the project declares
+in its `CLAUDE.md` or rules; `${user_config.output_dir}` (empty or unexpanded means unset); otherwise
+ask before rendering.
 
 ## 5. Review loop
 

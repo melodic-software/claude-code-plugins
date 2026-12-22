@@ -83,6 +83,27 @@ describe("project signals", () => {
   });
 });
 
+describe("what a caller asks for", () => {
+  const args = ["--project", join(FIX, "no-ds"), "--home", HOME, "--config"];
+
+  test("--signals-only reads no plugin or MCP list, and --concern prints one row or the ids there are", () => {
+    const only = [...args, "--signals-only", "--plugin-list-json", join(scratch, "absent.json")];
+    assert.deepEqual(Object.keys(detect(only)), ["project", "config"]);
+    assert.equal(detect([...only, "--concern", "motion"]).concern.id, "motion");
+    const miss = detect([...only, "--concern", "nope"]);
+    assert.ok(miss.concern === null && miss.concern_ids.includes("motion"));
+  });
+  test("--choices replaces the rows with one filtered list per concern", () => {
+    const out = detect([...args, "--plugin-list-json", PLUGINS, "--mcp-list", MCP, "--choices"]);
+    assert.ok(!("routes" in out) && !("reachable" in out));
+    assert.deepEqual(out.choices["animation-audit"].use.map((r) => r.id), ["/user-interface:audit"]);
+    const off = detect([...args, "--plugin-list-json", PLUGINS, "--mcp-list", MCP, "--choices", "--account-tools", "false"]);
+    assert.ok(off.choices["design-systems"].dropped["account-bound tools are turned off"].includes("figma@claude-plugins-official"));
+    const unread = detect([...args, "--choices"], { ...process.env, PATH: join(scratch, "no-claude") });
+    assert.ok(unread.installed === null && unread.choices["animation-audit"].use.every((r) => r.check));
+  });
+});
+
 describe("stack signal", () => {
   const stackOf = (name, pkg) => detect(["--project", scratchProject(name, { "package.json": JSON.stringify(pkg) }), ...seams]).project;
 
