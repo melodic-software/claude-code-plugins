@@ -3,6 +3,12 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.4.4] - 2026-12-22
+
+### Changed
+
+- Update `agents/phase-verifier.md` effort calibration stamp to `claude-opus-5-6` (`2.1.354`, `medium` held; Refs: #21381).
+
 ## [1.4.3] - 2026-12-21
 
 ### Fixed

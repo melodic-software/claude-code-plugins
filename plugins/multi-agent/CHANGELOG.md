@@ -3,6 +3,12 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.8] - 2026-12-22
+
+### Changed
+
+- Update `reference/defaults.yaml` orchestrator and verifier effort calibration stamps to `claude-opus-5-6` (`2.1.354`, `medium` held; Refs: #21381).
+
 ## [7.2.7] - 2026-12-22
 
 ### Changed

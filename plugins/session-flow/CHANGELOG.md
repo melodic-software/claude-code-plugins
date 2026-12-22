@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [11.11.7] - 2026-12-22
+
+### Changed
+
+- Update `scripts/harness/hop_chain.py` effort calibration stamp to `claude-opus-5-6` (`2.1.354`, `medium` held; Refs: #21381).
+
 ## [11.11.6] - 2026-12-22
 
 ### Fixed
