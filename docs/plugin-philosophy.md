@@ -1639,7 +1639,7 @@ mechanical work follows the `medium` row.
 | `discovery` `intent-tracer` | `opus` | `high` | `high` | Reconstructed rationale feeds decisions |
 | `discovery` `research-verifier` | `opus` | `high` | `high` | Verdict on a research artifact |
 | `discovery` `researcher` | `opus` | `high` | `high` | Research that feeds decisions |
-| `instruction-placement` `placement-reviewer` | `inherit` | `medium` | `medium` | Placement verdict held to `medium` by the measured `claude-opus-5-6` exception recorded in [`placement-reviewer.md`](../plugins/instruction-placement/agents/placement-reviewer.md), holding the `>= medium` verifier floor |
+| `instruction-placement` `placement-reviewer` | `inherit` | `medium` | `medium` | Placement verdict held to `medium` by the measured `claude-opus-5-6` exception in [`placement-reviewer.md`](../plugins/instruction-placement/agents/placement-reviewer.md) (`0/6` vs `1/6` decline-guard false-accept, holding the `>= medium` verifier floor); callers on `claude-opus-5-5` (where `high` beat `medium` `9/12` vs `5/12`) should pass per-call `effort: high` |
 | `performance` `go-faster-sweeper` | `opus` | `medium` | `medium` | Checks each named area of the development process and records findings |
 | `planning` `plan-reviewer` | `opus` | `medium` | `medium` | A review lane held to `medium` by its [recorded exception](#named-agent-bar), not by the review rule |
 | `planning` `upload-reader` | `opus` | `medium` | `medium` | Reads and summarizes one uploaded file it is handed |

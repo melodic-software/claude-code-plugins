@@ -5,7 +5,7 @@ tools: "Read, Grep, Glob"
 # order: https://code.claude.com/docs/en/sub-agents#choose-a-model
 model: inherit # reason: caller may pass a per-call model, which ranks above this field
 # effort: https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7931196277 (CI runs 50929344011, 50929353698; as of 2026-12-21, claude-opus-5-6 / 2.1.354; recheck when a new Opus model ships on Claude Code's model page, placement-reviewer's model changes, or the instruction-placement eval suite changes)
-effort: medium # reason: measured medium > high (10/12 vs 9/12, score 0.967 vs 0.908, -14.4% cost, -27.4% time) in the linked probe record; holds >= medium verifier floor
+effort: medium # reason: measured on claude-opus-5-6 where medium > high (10/12 vs 9/12, score 0.967 vs 0.908, decline-guard false-accept 0/6 [0%] vs 1/6 [16.7%], -14.4% cost, -27.4% time); holds >= medium verifier floor; callers on claude-opus-5-5 (where high beat medium 9/12 vs 5/12) should pass per-call effort: high
 ---
 
 # Placement reviewer
