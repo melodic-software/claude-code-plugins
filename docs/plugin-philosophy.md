@@ -1628,7 +1628,8 @@ stuck (the upstream pointers are under the [effort floor](#effort-floor)). A pin
 **Per-pin rows.** Each pinned agent outside `plugins/implementation` follows one row of model
 config's effort-level table, read for the model its `model` alias resolves to. Review, verification
 and verdict lanes follow the `high` row unless a recorded measurement overrides it (for example,
-the worker lane's measured `medium` pin in `prompts/loops/models-effort.md`); well-specified
+the worker lane's measured `medium` pin in `prompts/loops/models-effort.md` and
+`placement-reviewer` below); well-specified
 mechanical work follows the `medium` row.
 
 | Agent | Model | Pin | Row | Why that row |
@@ -1638,6 +1639,7 @@ mechanical work follows the `medium` row.
 | `discovery` `intent-tracer` | `opus` | `high` | `high` | Reconstructed rationale feeds decisions |
 | `discovery` `research-verifier` | `opus` | `high` | `high` | Verdict on a research artifact |
 | `discovery` `researcher` | `opus` | `high` | `high` | Research that feeds decisions |
+| `instruction-placement` `placement-reviewer` | `inherit` | `medium` | `medium` | Placement verdict held to `medium` by the measured `claude-opus-5-6` exception recorded in [`placement-reviewer.md`](../plugins/instruction-placement/agents/placement-reviewer.md), holding the `>= medium` verifier floor |
 | `performance` `go-faster-sweeper` | `opus` | `medium` | `medium` | Checks each named area of the development process and records findings |
 | `planning` `plan-reviewer` | `opus` | `medium` | `medium` | A review lane held to `medium` by its [recorded exception](#named-agent-bar), not by the review rule |
 | `planning` `upload-reader` | `opus` | `medium` | `medium` | Reads and summarizes one uploaded file it is handed |
