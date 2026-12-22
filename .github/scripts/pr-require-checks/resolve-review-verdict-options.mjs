@@ -14,6 +14,7 @@ const MERGE_GROUP_REF_RE =
 const RELEASE_BOT_LOGIN = "melodic-release[bot]";
 const STANDARDS_SYNC_BOT_LOGIN = "melodic-standards-sync[bot]";
 const DEPENDABOT_LOGIN = "dependabot[bot]";
+const DEPENDABOT_GRAPHQL_LOGIN = "dependabot";
 
 const REFERENCED_REVIEW_WORKFLOW =
   "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main";
@@ -33,6 +34,7 @@ const MERGE_QUEUE_AUTHORS_QUERY = `query($o: String!, $r: String!, $b: String!) 
           pullRequest {
             number
             author {
+              __typename
               login
             }
           }
@@ -337,6 +339,12 @@ function evaluateDependabotPr({
   return resolveDependabotTierRule({ decision, files, headRef, prNumber, log });
 }
 
+function isGraphqlDependabot(author) {
+  return (
+    author?.__typename === "Bot" && author?.login === DEPENDABOT_GRAPHQL_LOGIN
+  );
+}
+
 function extractQueueDependabotPrs(queuePayload, ownPr) {
   if (!isPlainObject(queuePayload) || (queuePayload.errors?.length ?? 0) > 0) {
     throw new Error("merge queue GraphQL response returned errors; refusing fail-closed.");
@@ -369,7 +377,9 @@ function extractQueueDependabotPrs(queuePayload, ownPr) {
   }
   const ownPos = ownMatches[0].position;
   return entries.nodes
-    .filter((n) => n.position <= ownPos && n.pullRequest.author?.login === DEPENDABOT_LOGIN)
+    .filter(
+      (n) => n.position <= ownPos && isGraphqlDependabot(n.pullRequest.author),
+    )
     .sort((a, b) => a.position - b.position || a.pullRequest.number - b.pullRequest.number)
     .map((n) => n.pullRequest.number);
 }

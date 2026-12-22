@@ -1,0 +1,84 @@
+[
+  {
+    "sha": "849caaa0e899ea41c2a3a3fea546363d50bf001b",
+    "node_id": "C_kwDOTCGFQNoAKDg0OWNhYWEwZTg5OWVhNDFjMmEzYTNmZWE1NDYzNjNkNTBiZjAwMWI",
+    "commit": {
+      "author": {
+        "name": "melodic-release[bot]",
+        "email": "337859524+melodic-release[bot]@users.noreply.github.com",
+        "date": "2026-12-19T21:20:27Z"
+      },
+      "committer": {
+        "name": "GitHub",
+        "email": "noreply@github.com",
+        "date": "2026-12-19T21:20:27Z"
+      },
+      "message": "chore(release): changelog fragments for merged Dependabot updates",
+      "tree": {
+        "sha": "0fa729fbc2bd7833e89b60d631dd7bbd9c1a57e2",
+        "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/git/trees/0fa729fbc2bd7833e89b60d631dd7bbd9c1a57e2"
+      },
+      "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/git/commits/849caaa0e899ea41c2a3a3fea546363d50bf001b",
+      "comment_count": 0,
+      "verification": {
+        "verified": true,
+        "reason": "valid",
+        "signature": "-----BEGIN PGP SIGNATURE-----\n\nwsFcBAABCAAQBQJrJvUbCRC1aQ7uu5UhlAAAEQQQAEiv7loY9Xsv6nc+kp7w0/yj\nmaMPu54f9yvOYVJOzu/GvWW5xWFgLDg/m6KbwC5sdfu4AcZ7Hqkmiuzce4UuUpQ8\nTHdAb2guHoYR2QngHIBb7XfzeOpvIUMiwSMNqvpnREdeKyXDT2AueJTl7UfshFzI\nW8nn2QkwTKgN1bulqILmAoaYp5NuYwqAoqktY9qRL1prrsquaUhxsKCZ3VDFAS9o\nX3vH6dRZ4d5cEbcGMa4iVh2L3/00eO1V1VBOjVKsJEEVwQ/Vw3ETwVgaUdBtZ5pH\nFeXIQduM6So67xS9tsPpTfCt041UHG/t/OGq7z0FV3cZZEOx3p2tCgTVK9wism8/\nwvkDBwOvy+Ixw4JiHy3UBtMWPBcI0uC/vSt2f6XmeUy7k8AQhAcaTRXEYx45cTu2\nmtvPIOHKbNEO/rXZu7hz4wzVNLZpFVikF9JTb+1BzMixY0MDrsQeXlutFNkbJcvn\nHsuydUwkXTWEIEUko1KXlkkj3MCptVMZWj6fnG0VrdVzcLRSdMJYm6Y/O7xorGPp\nLtJVj4ry6Istw2gtTu6pgVtpv0xSI09kiwwHWX8jbqYYVfVYWQpTQNIQ9ome4EnC\nAqi0IzqNYmYSrvNBWK+7xjNOqnHwhLMzqx4SyTIGe4dlD9/jEe1tCZtC0bzLSq1v\n8K3Z5nYDKOonTN16B3ry\n=Fera\n-----END PGP SIGNATURE-----\n",
+        "payload": "tree 0fa729fbc2bd7833e89b60d631dd7bbd9c1a57e2\nparent cab3fba6e184c81decdc5cccacfeeadf82c44937\nauthor melodic-release[bot] <337859524+melodic-release[bot]@users.noreply.github.com> 1797715227 +0000\ncommitter GitHub <noreply@github.com> 1797715227 +0000\n\nchore(release): changelog fragments for merged Dependabot updates",
+        "verified_at": "2026-12-19T21:20:27Z"
+      }
+    },
+    "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/commits/849caaa0e899ea41c2a3a3fea546363d50bf001b",
+    "html_url": "https://github.com/melodic-software/claude-code-plugins/commit/849caaa0e899ea41c2a3a3fea546363d50bf001b",
+    "comments_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/commits/849caaa0e899ea41c2a3a3fea546363d50bf001b/comments",
+    "author": {
+      "login": "melodic-release[bot]",
+      "id": 337859524,
+      "node_id": "BOT_kgDOFCNTxA",
+      "avatar_url": "https://avatars.githubusercontent.com/u/58273638?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/melodic-release%5Bbot%5D",
+      "html_url": "https://github.com/apps/melodic-release",
+      "followers_url": "https://api.github.com/users/melodic-release%5Bbot%5D/followers",
+      "following_url": "https://api.github.com/users/melodic-release%5Bbot%5D/following{/other_user}",
+      "gists_url": "https://api.github.com/users/melodic-release%5Bbot%5D/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/melodic-release%5Bbot%5D/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/melodic-release%5Bbot%5D/subscriptions",
+      "organizations_url": "https://api.github.com/users/melodic-release%5Bbot%5D/orgs",
+      "repos_url": "https://api.github.com/users/melodic-release%5Bbot%5D/repos",
+      "events_url": "https://api.github.com/users/melodic-release%5Bbot%5D/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/melodic-release%5Bbot%5D/received_events",
+      "type": "Bot",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "web-flow",
+      "id": 19864447,
+      "node_id": "MDQ6VXNlcjE5ODY0NDQ3",
+      "avatar_url": "https://avatars.githubusercontent.com/u/19864447?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/web-flow",
+      "html_url": "https://github.com/web-flow",
+      "followers_url": "https://api.github.com/users/web-flow/followers",
+      "following_url": "https://api.github.com/users/web-flow/following{/other_user}",
+      "gists_url": "https://api.github.com/users/web-flow/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/web-flow/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/web-flow/subscriptions",
+      "organizations_url": "https://api.github.com/users/web-flow/orgs",
+      "repos_url": "https://api.github.com/users/web-flow/repos",
+      "events_url": "https://api.github.com/users/web-flow/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/web-flow/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "cab3fba6e184c81decdc5cccacfeeadf82c44937",
+        "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/commits/cab3fba6e184c81decdc5cccacfeeadf82c44937",
+        "html_url": "https://github.com/melodic-software/claude-code-plugins/commit/cab3fba6e184c81decdc5cccacfeeadf82c44937"
+      }
+    ]
+  }
+]

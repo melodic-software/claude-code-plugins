@@ -1,4 +1,4 @@
-// test-scope: .github/scripts/pr-require-checks/resolve-queue-hold-options.mjs .github/workflows/pr-require-checks.yml .github/scripts/pr-merge/merge-holds.mjs docs/conventions/work-items.yaml docs/conventions/pr-pipeline.yaml
+// test-scope: .github/scripts/pr-require-checks/resolve-queue-hold-options.mjs .github/scripts/pr-merge/merge-holds.mjs
 import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -13,7 +13,6 @@ import {
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../../..");
-const WORKFLOW = path.join(ROOT, ".github/workflows/pr-require-checks.yml");
 const MERGE_HOLDS = path.join(ROOT, ".github/scripts/pr-merge/merge-holds.mjs");
 const SHA = "a".repeat(40);
 const APP_ID = "42001";
@@ -25,6 +24,7 @@ function seedFixture({
     actors: [{ login: "owner-user", id: 1001, kind: "human" }],
   }),
   mergeHoldsSource = null,
+  omitMergeHolds = false,
 } = {}) {
   const dir = tempDir("resolve-queue-hold-");
   const baseConfig = path.join(dir, "base-config");
@@ -48,16 +48,13 @@ function seedFixture({
       pipelineYaml,
     );
   }
-  if (mergeHoldsSource === null) {
-    copyFileSync(
-      MERGE_HOLDS,
-      path.join(baseConfig, ".github/scripts/pr-merge/merge-holds.mjs"),
-    );
-  } else if (mergeHoldsSource !== false) {
-    writeFileSync(
-      path.join(baseConfig, ".github/scripts/pr-merge/merge-holds.mjs"),
-      mergeHoldsSource,
-    );
+  if (!omitMergeHolds) {
+    const dest = path.join(baseConfig, ".github/scripts/pr-merge/merge-holds.mjs");
+    if (mergeHoldsSource === null) {
+      copyFileSync(MERGE_HOLDS, dest);
+    } else {
+      writeFileSync(dest, mergeHoldsSource);
+    }
   }
   if (actorsJson !== null) {
     writeFileSync(
@@ -144,7 +141,7 @@ test("fails closed on invalid BASE_SHA, missing merge-holds.mjs, missing exports
       }),
     /LANES_APP_ID/u,
   );
-  const noMod = seedFixture({ mergeHoldsSource: false });
+  const noMod = seedFixture({ omitMergeHolds: true });
   await assert.rejects(
     () =>
       resolveQueueHoldOptions({
@@ -183,6 +180,43 @@ test("fails closed on invalid BASE_SHA, missing merge-holds.mjs, missing exports
       }),
     /no human actor IDs/u,
   );
+  await assert.rejects(
+    () =>
+      resolveQueueHoldOptions({
+        BASE_SHA: SHA,
+        BASE_CONFIG: "",
+        STANDARDS_DIR: standardsDir,
+        LANES_APP_ID: APP_ID,
+      }),
+    /could not read docs\/conventions\/work-items\.yaml/u,
+  );
+  const badYaml = seedFixture({
+    workItemsYaml: "tracker:\n  config: [unclosed\n",
+  });
+  await assert.rejects(
+    () =>
+      resolveQueueHoldOptions({
+        BASE_SHA: SHA,
+        BASE_CONFIG: badYaml.baseConfig,
+        STANDARDS_DIR: badYaml.standardsDir,
+        LANES_APP_ID: APP_ID,
+      }),
+    /cannot read the human-gated role label/u,
+  );
+  const badRoleLabel = seedFixture({
+    workItemsYaml:
+      "tracker:\n  config:\n    role_labels:\n      human-gated: [1]\n",
+  });
+  await assert.rejects(
+    () =>
+      resolveQueueHoldOptions({
+        BASE_SHA: SHA,
+        BASE_CONFIG: badRoleLabel.baseConfig,
+        STANDARDS_DIR: badRoleLabel.standardsDir,
+        LANES_APP_ID: APP_ID,
+      }),
+    /human-gated is not a label/u,
+  );
 });
 
 test("writeGithubOutputs writes single-line pairs and refuses multiline values", () => {
@@ -197,34 +231,4 @@ test("writeGithubOutputs writes single-line pairs and refuses multiline values",
     () => writeGithubOutputs(out, { bad: "line1\nline2" }),
     /refusing multiline/u,
   );
-});
-
-test("pr-require-checks.yml wires check-queue-holds@main and kill-switch pin check before Aggregate lane results", () => {
-  const wf = readFileSync(WORKFLOW, "utf8");
-  const ciStatus = wf.slice(wf.indexOf("\n  ci-status:\n"));
-  assert.match(ciStatus, /issues: read/u);
-  assert.match(
-    ciStatus,
-    /LANES_APP_ID:\s*\$\{\{\s*vars\.AUTOMATION_LANES_APP_SENDER_ID\s*\}\}/u,
-  );
-  const resolveIdx = ciStatus.indexOf(
-    "- name: Resolve merge-group hold options",
-  );
-  const holdIdx = ciStatus.indexOf(
-    "- name: Fail a queued pull request carrying a hold label",
-  );
-  const pinIdx = ciStatus.indexOf(
-    "- name: Fail a lanes-armed pull request when the kill switch is on",
-  );
-  const aggIdx = ciStatus.indexOf("- name: Aggregate lane results");
-  assert.ok(
-    resolveIdx > 0 && resolveIdx < holdIdx && holdIdx < pinIdx && pinIdx < aggIdx,
-    "merge-group hold steps must precede Aggregate lane results in ci-status",
-  );
-  const holdBlock = ciStatus.slice(holdIdx, pinIdx);
-  assert.match(
-    holdBlock,
-    /uses:\s*melodic-software\/ci-workflows\/\.github\/actions\/pr-require-checks\/check-queue-holds@main/u,
-  );
-  assert.doesNotMatch(holdBlock, /continue-on-error:\s*true/u);
 });

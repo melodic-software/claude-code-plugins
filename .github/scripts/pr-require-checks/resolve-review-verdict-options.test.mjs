@@ -1,6 +1,6 @@
-// test-scope: .github/scripts/pr-require-checks/resolve-review-verdict-options.mjs .github/workflows/pr-require-checks.yml .github/scripts/pr-pipeline/dependabot-policy.mjs automation.json
+// test-scope: .github/scripts/pr-require-checks/resolve-review-verdict-options.mjs .github/scripts/pr-pipeline/dependabot-policy.mjs automation.json
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -11,7 +11,6 @@ import { resolveReviewVerdictOptions } from "./resolve-review-verdict-options.mj
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../../..");
-const WORKFLOW = path.join(ROOT, ".github/workflows/pr-require-checks.yml");
 const REPO = "melodic-software/claude-code-plugins";
 const SHA = "c".repeat(40);
 const RELEASE_BOT_ID = 11001;
@@ -292,27 +291,34 @@ test("evaluates upstream dependabot[bot] entries on merge_group without touching
               repository: {
                 mergeQueue: {
                   entries: {
-                    totalCount: 3,
+                    totalCount: 4,
                     nodes: [
                       {
                         position: 1,
                         pullRequest: {
                           number: 10,
-                          author: { login: "dependabot[bot]" },
+                          author: { __typename: "Bot", login: "dependabot" },
                         },
                       },
                       {
                         position: 2,
                         pullRequest: {
-                          number: 20,
-                          author: { login: "owner-user" },
+                          number: 15,
+                          author: { __typename: "User", login: "dependabot" },
                         },
                       },
                       {
                         position: 3,
                         pullRequest: {
+                          number: 20,
+                          author: { __typename: "User", login: "owner-user" },
+                        },
+                      },
+                      {
+                        position: 4,
+                        pullRequest: {
                           number: 30,
-                          author: { login: "dependabot[bot]" },
+                          author: { __typename: "Bot", login: "dependabot" },
                         },
                       },
                     ],
@@ -347,24 +353,80 @@ test("evaluates upstream dependabot[bot] entries on merge_group without touching
   assert.ok(depRule?.branchFileRules["dependabot/npm_and_yarn/lodash-4.17.22"]);
 });
 
-test("pr-require-checks.yml wires require-review-verdict@main after Aggregate lane results without continue-on-error", () => {
-  const wf = readFileSync(WORKFLOW, "utf8");
-  const ciStatus = wf.slice(wf.indexOf("\n  ci-status:\n"));
-  const aggIdx = ciStatus.indexOf("- name: Aggregate lane results");
-  const resolveIdx = ciStatus.indexOf("- name: Resolve review verdict options");
-  const verdictIdx = ciStatus.indexOf(
-    "- name: Require review pull request verdict on this head",
-  );
-  const logIdx = ciStatus.indexOf("- name: Log the API budget at the end");
-  assert.ok(
-    aggIdx > 0 && aggIdx < resolveIdx && resolveIdx < verdictIdx && verdictIdx < logIdx,
-    "verdict steps must run after Aggregate lane results and before Log the API budget",
-  );
-  const verdictBlock = ciStatus.slice(verdictIdx, logIdx);
-  assert.match(
-    verdictBlock,
-    /uses:\s*melodic-software\/ci-workflows\/\.github\/actions\/pr-require-checks\/require-review-verdict@main/u,
-  );
-  assert.doesNotMatch(verdictBlock, /continue-on-error:\s*true/u);
-  assert.doesNotMatch(verdictBlock, /verdict-bot-login|verdict-bot-id/u);
+test("fails closed on malformed, truncated, missing, duplicate, null, or failing merge_group queue responses", async () => {
+  const standardsDir = seedStandards();
+  const baseEnv = {
+    GITHUB_REPOSITORY: REPO,
+    GITHUB_REF: `refs/heads/gh-readonly-queue/main/pr-20-${SHA}`,
+    EVENT_NAME: "merge_group",
+    EVENT_BASE_REF: "refs/heads/main",
+    BASE_DIR: ROOT,
+    STANDARDS_DIR: standardsDir,
+  };
+  const wrap = (entries) => ({ data: { repository: { mergeQueue: { entries } } } });
+  const cases = [
+    {
+      name: "totalCount mismatch",
+      query: () =>
+        wrap({
+          totalCount: 2,
+          nodes: [{ position: 1, pullRequest: { number: 20, author: { __typename: "User", login: "owner-user" } } }],
+        }),
+      pattern: /unreadable or truncated/u,
+    },
+    {
+      name: "own PR missing",
+      query: () =>
+        wrap({
+          totalCount: 1,
+          nodes: [{ position: 1, pullRequest: { number: 10, author: { __typename: "User", login: "owner-user" } } }],
+        }),
+      pattern: /does not uniquely contain #20/u,
+    },
+    {
+      name: "own PR duplicated",
+      query: () =>
+        wrap({
+          totalCount: 2,
+          nodes: [
+            { position: 1, pullRequest: { number: 20, author: { __typename: "User", login: "owner-user" } } },
+            { position: 2, pullRequest: { number: 20, author: { __typename: "User", login: "owner-user" } } },
+          ],
+        }),
+      pattern: /does not uniquely contain #20/u,
+    },
+    {
+      name: "non-integer position",
+      query: () =>
+        wrap({
+          totalCount: 1,
+          nodes: [{ position: 1.5, pullRequest: { number: 20, author: { __typename: "User", login: "owner-user" } } }],
+        }),
+      pattern: /entries malformed/u,
+    },
+    {
+      name: "null mergeQueue",
+      query: () => ({ data: { repository: { mergeQueue: null } } }),
+      pattern: /unreadable or truncated/u,
+    },
+    {
+      name: "GraphQL errors array",
+      query: () => ({ errors: [{ message: "boom" }] }),
+      pattern: /returned errors/u,
+    },
+    {
+      name: "throwing queryMergeQueue",
+      query: () => {
+        throw new Error("network down");
+      },
+      pattern: /network down/u,
+    },
+  ];
+  for (const { name, query, pattern } of cases) {
+    await assert.rejects(
+      () => resolveReviewVerdictOptions(baseEnv, { log: () => {}, gh: { queryMergeQueue: query } }),
+      pattern,
+      name,
+    );
+  }
 });

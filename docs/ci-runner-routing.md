@@ -74,7 +74,7 @@ no automated review, by design.
 On a ready pull request and in the merge group, `ci-status` also requires a passing
 Review Pull Request verdict (`Review Pull Request / Publish Pipeline Verdict` from
 `.github/workflows/on-pull-request-review.yml`) on the head, in its `Require review pull request
-verdict on this head` step, through `melodic-software/ci-workflows`'s shared `require-review-verdict` action configured from main's tip. The
+verdict on this head` step, through `scripts/ci-require-automation-verdict.sh`, which it runs from main's tip. The
 script fails closed for a fork head and accepts no verdict from another head.
 It also accepts no verdict from a review that recorded another base branch than the pull request's
 (the merge group's in the queue), so a retargeted pull request waits for a new review of its head. Without a `do-not-merge`

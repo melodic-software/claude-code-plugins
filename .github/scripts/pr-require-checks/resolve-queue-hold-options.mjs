@@ -130,7 +130,10 @@ function readPipelineSettings(baseConfig, mergeHoldsPath, readYamlJson, readSwit
   }
   try {
     const switches = readSwitches(mergeHoldsPath, pipelineJsonText);
-    if (isPlainObject(switches) && switches["merge.untrusted-removal-bot-hold"] === false) {
+    if (
+      isPlainObject(switches) &&
+      Object.is(switches["merge.untrusted-removal-bot-hold"], false)
+    ) {
       blockBotUntrustedRemoval = false;
     }
   } catch {
