@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 
-export const OTEL_ARTIFACT_PREFIX = "automation-otel-";
+const OTEL_ARTIFACT_PREFIX = "automation-otel-";
 const MAX_TELEMETRY_PLAIN = 64 * 1024 * 1024;
 const SAFE_JSON_ENTRY = /^(?!.*\.\.)[A-Za-z0-9._/-]+\.jsonl?$/;
 const FALLBACK_REASONS = new Set(["credit-stop", "auth", "no-key", "limit-stop", "api-keys-disabled"]);
@@ -24,6 +24,7 @@ const OUTCOME_ALIASES = new Map([
 ]);
 const SECRET_PATTERN = /^(?:(?:([A-Z][A-Z0-9_]{0,75})_)?CLAUDE_CODE_OAUTH_TOKEN|([A-Z][A-Z0-9_]{0,84})_CLAUDE_API_KEY)$/;
 const TRACEPARENT_PATTERN = /^[0-9a-f]{2}-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$/i;
+const ARTIFACT_ATTEMPT_PATTERN = /-(\d+)$/;
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
@@ -381,12 +382,33 @@ function isLifecycleEvent(doc) {
   return typeof doc.eventType === "string" && isObject(doc.runRef);
 }
 
-function recordIfValid(built, { validRecord, seenSpanIds, extracted }) {
-  if (!built) return;
-  const validated = validRecord(built.candidate);
-  if (!validated) return;
-  if (built.spanId) seenSpanIds.add(built.spanId);
-  extracted.push({ record: validated, createdAt: built.createdAt });
+function hasClaudeCredentialHint(doc, span) {
+  if (doc.kind === "lane-outcome") return true;
+  const meta = isObject(doc.dispatchMetadata) ? doc.dispatchMetadata : doc;
+  const raw = meta.credential ?? span?.attrs?.["automation.credential_ref"];
+  return Boolean(normalizeCredential(raw));
+}
+
+function docAttemptHint(doc) {
+  const meta = isObject(doc.dispatchMetadata) ? doc.dispatchMetadata : doc;
+  return toSafeInt(doc.runRef?.runAttempt ?? doc.runRef?.attempt ?? meta.runAttempt);
+}
+
+function recordIfValid(built, doc, span, state) {
+  if (built) {
+    const validated = state.validRecord(built.candidate);
+    if (validated) {
+      if (built.spanId) state.seenSpanIds.add(built.spanId);
+      state.extracted.push({ record: validated, createdAt: built.createdAt });
+      return;
+    }
+  }
+  if (hasClaudeCredentialHint(doc, span)) {
+    state.hadRejected = true;
+    const attempt = docAttemptHint(doc);
+    if (attempt !== undefined) state.rejectedAttempts.add(attempt);
+    else state.rejectedUnknownAttempt = true;
+  }
 }
 
 function ingestLifecycleEvent(doc, spans, state) {
@@ -397,18 +419,167 @@ function ingestLifecycleEvent(doc, spans, state) {
   const spanId = typeof doc.spanId === "string" ? doc.spanId : parseTraceparent(doc.traceparent).spanId;
   if (spanId && state.seenSpanIds.has(spanId)) return;
   const span = spanId ? spans.get(spanId) : undefined;
-  recordIfValid(candidateFromLifecycleEvent(doc, span), state);
+  recordIfValid(candidateFromLifecycleEvent(doc, span), doc, span, state);
 }
 
-export function extractOtelArtifactRecords({ bytes, tmpDir, deps, validRecord }) {
+function extractOtelArtifactRecords({ bytes, tmpDir, deps, validRecord }) {
   const documents = decodeArtifactDocuments(bytes, tmpDir, deps);
-  if (documents.length === 0) return [];
+  if (documents.length === 0) {
+    return { records: [], undecodable: Buffer.isBuffer(bytes) && bytes.length > 0, hadRejected: false, rejectedAttempts: new Set(), rejectedUnknownAttempt: false };
+  }
   const spans = collectSpans(documents);
-  const state = { validRecord, seenEventIds: new Set(), seenSpanIds: new Set(), extracted: [] };
+  const state = {
+    validRecord,
+    seenEventIds: new Set(),
+    seenSpanIds: new Set(),
+    extracted: [],
+    hadRejected: false,
+    rejectedAttempts: new Set(),
+    rejectedUnknownAttempt: false,
+  };
   for (const doc of documents.filter(isDirectLaneRecord)) {
     const span = typeof doc.spanId === "string" ? spans.get(doc.spanId) : undefined;
-    recordIfValid(candidateFromDirectRecord(doc, span), state);
+    recordIfValid(candidateFromDirectRecord(doc, span), doc, span, state);
   }
   for (const doc of documents.filter(isLifecycleEvent)) ingestLifecycleEvent(doc, spans, state);
-  return state.extracted;
+  return {
+    records: state.extracted,
+    undecodable: false,
+    hadRejected: state.hadRejected,
+    rejectedAttempts: state.rejectedAttempts,
+    rejectedUnknownAttempt: state.rejectedUnknownAttempt,
+  };
+}
+
+function artifactAttemptFromName(name) {
+  const match = typeof name === "string" ? ARTIFACT_ATTEMPT_PATTERN.exec(name) : null;
+  return match ? toSafeInt(match[1]) : undefined;
+}
+
+function createOtelCoverage() {
+  return {
+    coveredKeys: new Set(),
+    legsByAttempt: new Map(),
+    uncleanAttempts: new Set(),
+    uncleanAll: false,
+  };
+}
+
+function markOtelUnclean(coverage, attempt) {
+  if (Number.isSafeInteger(attempt)) coverage.uncleanAttempts.add(attempt);
+  else coverage.uncleanAll = true;
+}
+
+function registerOtelRecord(coverage, attempt, record) {
+  if (!Number.isSafeInteger(attempt) || !isObject(record)) return;
+  const secret = record.credential?.secret;
+  if (record.spanId) coverage.coveredKeys.add(`span:${attempt}:${record.spanId}`);
+  if (record.jobId) {
+    coverage.coveredKeys.add(`job:${attempt}:${record.jobId}`);
+    if (secret) coverage.coveredKeys.add(`jobcred:${attempt}:${record.jobId}:${secret}`);
+  }
+  if (record.lane) {
+    coverage.coveredKeys.add(`lane:${attempt}:${record.lane}`);
+    if (secret) coverage.coveredKeys.add(`lanecred:${attempt}:${record.lane}:${secret}`);
+  }
+  const legKey = record.jobId ?? record.lane ?? record.spanId;
+  if (legKey) {
+    if (!coverage.legsByAttempt.has(attempt)) coverage.legsByAttempt.set(attempt, new Set());
+    coverage.legsByAttempt.get(attempt).add(legKey);
+  }
+}
+
+function recordArtifactExtractionIssues(coverage, artifact, result) {
+  if (result.undecodable) markOtelUnclean(coverage, artifactAttemptFromName(artifact.name));
+  if (!result.hadRejected) return;
+  if (result.rejectedUnknownAttempt || result.rejectedAttempts.size === 0) {
+    markOtelUnclean(coverage, artifactAttemptFromName(artifact.name));
+    return;
+  }
+  for (const attempt of result.rejectedAttempts) markOtelUnclean(coverage, attempt);
+}
+
+function collectOtelArtifactRows({ run, artifact, extracted, io, tally }) {
+  const rows = [];
+  const defaultAttempt = Number.isSafeInteger(run.run_attempt) ? run.run_attempt : 1;
+  for (const { record, createdAt } of extracted) {
+    const attempt = record.runAttempt ?? defaultAttempt;
+    const traceId = io.traceIdOf(run.id, attempt);
+    if (!io.recordMatchesRunAttempt(record, run.id, attempt, traceId)) {
+      tally.mismatched++;
+      continue;
+    }
+    const stamp = createdAt ?? artifact.created_at ?? run.updated_at ?? run.created_at;
+    rows.push({
+      run_id: run.id,
+      run_attempt: attempt,
+      trace_id: traceId,
+      check_run_id: artifact.id,
+      job_name: artifact.name,
+      lane: io.laneOf(run.path),
+      workflow: typeof run.name === "string" ? run.name : null,
+      created_at: stamp,
+      date: stamp.slice(0, 10),
+      record,
+    });
+  }
+  return rows;
+}
+
+function ingestOtelArtifact({ artifact, run, known, knownRecords, coverage, tally, io }) {
+  if (!Number.isSafeInteger(artifact.id)) return;
+  if (artifact.expired || artifact.size_in_bytes > MAX_TELEMETRY_PLAIN) {
+    markOtelUnclean(coverage, artifactAttemptFromName(artifact.name));
+    return;
+  }
+  if (known.has(artifact.id)) {
+    tally.known_artifacts++;
+    for (const held of knownRecords.get(artifact.id) ?? []) registerOtelRecord(coverage, held.run_attempt, held.record);
+    return;
+  }
+  const bytes = io.downloadArtifact(artifact.id);
+  tally.artifacts++;
+  const result = extractOtelArtifactRecords({ bytes, tmpDir: io.tmpDir, deps: io.deps, validRecord: io.validRecord });
+  recordArtifactExtractionIssues(coverage, artifact, result);
+  const rows = collectOtelArtifactRows({ run, artifact, extracted: result.records, io, tally });
+  for (const row of rows) {
+    io.appendOutcome({ ...row, job_records: rows.length });
+    known.add(artifact.id);
+    if (!knownRecords.has(artifact.id)) knownRecords.set(artifact.id, []);
+    knownRecords.get(artifact.id).push(row);
+    registerOtelRecord(coverage, row.run_attempt, row.record);
+    tally.records++;
+  }
+}
+
+export function copyRunOtelOutcomes({ run, known, knownRecords, tally, io }) {
+  const coverage = createOtelCoverage();
+  const artifacts = io.listArtifacts(run.id);
+  const otelArtifacts = artifacts.filter((artifact) => typeof artifact?.name === "string" && artifact.name.startsWith(OTEL_ARTIFACT_PREFIX));
+  if (otelArtifacts.length === 0) return coverage;
+  io.ensureTmpDir();
+  for (const artifact of otelArtifacts) ingestOtelArtifact({ artifact, run, known, knownRecords, coverage, tally, io });
+  return coverage;
+}
+
+export function isRecordCoveredByOtel(coverage, attempt, record) {
+  if (record.spanId && coverage.coveredKeys.has(`span:${attempt}:${record.spanId}`)) return true;
+  const secret = record.credential?.secret;
+  if (record.jobId) {
+    return secret
+      ? coverage.coveredKeys.has(`jobcred:${attempt}:${record.jobId}:${secret}`)
+      : coverage.coveredKeys.has(`job:${attempt}:${record.jobId}`);
+  }
+  if (record.lane) {
+    return secret
+      ? coverage.coveredKeys.has(`lanecred:${attempt}:${record.lane}:${secret}`)
+      : coverage.coveredKeys.has(`lane:${attempt}:${record.lane}`);
+  }
+  return false;
+}
+
+export function isAttemptFullyCoveredByOtel(coverage, attempt, laneJobCount) {
+  if (coverage.uncleanAll || coverage.uncleanAttempts.has(attempt)) return false;
+  if (laneJobCount <= 0) return false;
+  return (coverage.legsByAttempt.get(attempt)?.size ?? 0) >= laneJobCount;
 }

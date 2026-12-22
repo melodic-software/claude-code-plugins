@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 
 import { OpenError, openRecord, parsePrivateKey } from "./envelope.mjs";
-import { extractOtelArtifactRecords, OTEL_ARTIFACT_PREFIX } from "./otel-outcomes.mjs";
+import { copyRunOtelOutcomes, isAttemptFullyCoveredByOtel, isRecordCoveredByOtel } from "./otel-outcomes.mjs";
 import {
   appendOutcome,
   appendRow,
@@ -562,74 +562,7 @@ function recordMatchesRunAttempt(record, runId, runAttempt, traceId) {
   return namesAttempt || (record.traceId ?? traceId) === traceId;
 }
 
-function collectOtelArtifactRows({ run, artifact, extracted, tally }) {
-  const rows = [];
-  const defaultAttempt = Number.isSafeInteger(run.run_attempt) ? run.run_attempt : 1;
-  for (const { record, createdAt } of extracted) {
-    const attempt = record.runAttempt ?? defaultAttempt;
-    const traceId = traceIdOf(run.id, attempt);
-    if (!recordMatchesRunAttempt(record, run.id, attempt, traceId)) {
-      tally.mismatched++;
-      continue;
-    }
-    const stamp = createdAt ?? artifact.created_at ?? run.updated_at ?? run.created_at;
-    rows.push({
-      run_id: run.id,
-      run_attempt: attempt,
-      trace_id: traceId,
-      check_run_id: artifact.id,
-      job_name: artifact.name,
-      lane: laneOf(run.path),
-      workflow: typeof run.name === "string" ? run.name : null,
-      created_at: stamp,
-      date: stamp.slice(0, 10),
-      record,
-    });
-  }
-  return rows;
-}
-
-function allAttemptsCovered(coveredAttempts, maxAttempt) {
-  for (let attempt = 1; attempt <= maxAttempt; attempt++) {
-    if (!coveredAttempts.has(attempt)) return false;
-  }
-  return maxAttempt >= 1;
-}
-
-function ingestOtelArtifact({ artifact, sink, repo, deps, run, known, knownAttempts, coveredAttempts, tally, validRecord }) {
-  if (!Number.isSafeInteger(artifact.id) || artifact.size_in_bytes > MAX_TELEMETRY_PLAIN) return;
-  if (known.has(artifact.id)) {
-    tally.known_artifacts++;
-    for (const attempt of knownAttempts.get(artifact.id) ?? []) coveredAttempts.add(attempt);
-    return;
-  }
-  const bytes = fetched("artifact-zip", () => ghRetried(deps, ["api", `repos/${repo}/actions/artifacts/${artifact.id}/zip`]));
-  tally.artifacts++;
-  const extracted = extractOtelArtifactRecords({ bytes, tmpDir: paths(sink).tmp, deps, validRecord });
-  const rows = collectOtelArtifactRows({ run, artifact, extracted, tally });
-  for (const row of rows) {
-    appendOutcome(sink, { ...row, job_records: rows.length });
-    known.add(artifact.id);
-    if (!knownAttempts.has(artifact.id)) knownAttempts.set(artifact.id, new Set());
-    knownAttempts.get(artifact.id).add(row.run_attempt);
-    coveredAttempts.add(row.run_attempt);
-    tally.records++;
-  }
-}
-
-function copyRunOtelOutcomes(ctx) {
-  const coveredAttempts = new Set();
-  const artifacts = allPages(ctx.deps, "artifacts-read", `repos/${ctx.repo}/actions/runs/${ctx.run.id}/artifacts`, "artifacts");
-  const otelArtifacts = artifacts.filter(
-    (artifact) => typeof artifact?.name === "string" && artifact.name.startsWith(OTEL_ARTIFACT_PREFIX) && !artifact.expired,
-  );
-  if (otelArtifacts.length === 0) return coveredAttempts;
-  ensureDir(paths(ctx.sink).tmp);
-  for (const artifact of otelArtifacts) ingestOtelArtifact({ ...ctx, artifact, coveredAttempts });
-  return coveredAttempts;
-}
-
-function collectJobOutcomeRows({ run, job, traceId, annotations, readRecord, tally }) {
+function collectJobOutcomeRows({ run, job, traceId, annotations, readRecord, coverage, tally }) {
   const rows = [];
   for (const annotation of annotations) {
     const record = readRecord(annotation?.message);
@@ -638,6 +571,7 @@ function collectJobOutcomeRows({ run, job, traceId, annotations, readRecord, tal
       tally.mismatched++;
       continue;
     }
+    if (isRecordCoveredByOtel(coverage, job.run_attempt, record)) continue;
     rows.push({
       run_id: run.id,
       run_attempt: job.run_attempt,
@@ -654,6 +588,11 @@ function collectJobOutcomeRows({ run, job, traceId, annotations, readRecord, tal
   return rows;
 }
 
+function isLaneJob(job) {
+  if (job.conclusion === "skipped" || !job.completed_at || !Number.isSafeInteger(job.run_attempt)) return false;
+  return !Array.isArray(job.steps) || job.steps.some(ranLaneStep);
+}
+
 function shouldInspectOutcomeJob(job, known, tally) {
   if (known.has(job.id)) {
     tally.known_jobs++;
@@ -667,19 +606,43 @@ function shouldInspectOutcomeJob(job, known, tally) {
   return true;
 }
 
-function copyRunOutcomes({ sink, repo, deps, run, known, knownAttempts, tally }) {
-  const { readRecord, validRecord } = createRequire(import.meta.url)("../../.github/scripts/lib/lane-outcome.mjs");
-  const coveredAttempts = copyRunOtelOutcomes({ sink, repo, deps, run, known, knownAttempts, tally, validRecord });
-  const maxAttempt = Number.isSafeInteger(run.run_attempt) ? run.run_attempt : 1;
-  if (allAttemptsCovered(coveredAttempts, maxAttempt)) return;
-  const jobs = allPages(deps, "jobs-read", `repos/${repo}/actions/runs/${run.id}/jobs?filter=all`, "jobs");
+function countLaneJobsByAttempt(jobs) {
+  const counts = new Map();
   for (const job of jobs) {
-    if (coveredAttempts.has(job.run_attempt)) continue;
+    if (isLaneJob(job)) counts.set(job.run_attempt, (counts.get(job.run_attempt) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function copyRunOutcomes({ sink, repo, deps, run, known, knownRecords, tally }) {
+  const { readRecord, validRecord } = createRequire(import.meta.url)("../../.github/scripts/lib/lane-outcome.mjs");
+  const coverage = copyRunOtelOutcomes({
+    run,
+    known,
+    knownRecords,
+    tally,
+    io: {
+      deps,
+      validRecord,
+      tmpDir: paths(sink).tmp,
+      ensureTmpDir: () => ensureDir(paths(sink).tmp),
+      listArtifacts: (runId) => allPages(deps, "artifacts-read", `repos/${repo}/actions/runs/${runId}/artifacts`, "artifacts"),
+      downloadArtifact: (id) => fetched("artifact-zip", () => ghRetried(deps, ["api", `repos/${repo}/actions/artifacts/${id}/zip`])),
+      appendOutcome: (row) => appendOutcome(sink, row),
+      traceIdOf,
+      laneOf,
+      recordMatchesRunAttempt,
+    },
+  });
+  const jobs = allPages(deps, "jobs-read", `repos/${repo}/actions/runs/${run.id}/jobs?filter=all`, "jobs");
+  const laneJobsByAttempt = countLaneJobsByAttempt(jobs);
+  for (const job of jobs) {
+    if (isAttemptFullyCoveredByOtel(coverage, job.run_attempt, laneJobsByAttempt.get(job.run_attempt) ?? 0)) continue;
     if (!shouldInspectOutcomeJob(job, known, tally)) continue;
     const traceId = traceIdOf(run.id, job.run_attempt);
     const annotations = allPages(deps, "annotations-read", `repos/${repo}/check-runs/${job.id}/annotations`, null);
     tally.jobs++;
-    const rows = collectJobOutcomeRows({ run, job, traceId, annotations, readRecord, tally });
+    const rows = collectJobOutcomeRows({ run, job, traceId, annotations, readRecord, coverage, tally });
     for (const row of rows) {
       appendOutcome(sink, { ...row, job_records: rows.length });
       known.add(job.id);
@@ -746,7 +709,7 @@ function initOutcomeWindows(own, now, settled) {
   return { cursors, recent, backlogEnd: { ...recent } };
 }
 
-function processOutcomeRun({ sink, repo, deps, run, known, knownAttempts, read, tally, failedKinds }) {
+function processOutcomeRun({ sink, repo, deps, run, known, knownRecords, read, tally, failedKinds }) {
   if (!run.id || run.head_repository?.id !== run.repository?.id) {
     tally.fork++;
     return true;
@@ -762,7 +725,7 @@ function processOutcomeRun({ sink, repo, deps, run, known, knownAttempts, read, 
   }
   tally.runs++;
   try {
-    copyRunOutcomes({ sink, repo, deps, run, known, knownAttempts, tally });
+    copyRunOutcomes({ sink, repo, deps, run, known, knownRecords, tally });
     read[key] = run.created_at;
     return true;
   } catch (error) {
@@ -773,7 +736,7 @@ function processOutcomeRun({ sink, repo, deps, run, known, knownAttempts, read, 
   }
 }
 
-function readOutcomeFronts({ fronts, end, deps, repo, settled, sink, known, knownAttempts, read, tally, failedKinds }) {
+function readOutcomeFronts({ fronts, end, deps, repo, settled, sink, known, knownRecords, read, tally, failedKinds }) {
   const listed = { ...fronts };
   const failedAt = {};
   const done = new Set();
@@ -789,7 +752,7 @@ function readOutcomeFronts({ fronts, end, deps, repo, settled, sink, known, know
     for (const run of runs) {
       const createdAt = Date.parse(run.created_at);
       fronts[workflow] = Math.min(held(), settled, createdAt);
-      if (!processOutcomeRun({ sink, repo, deps, run, known, knownAttempts, read, tally, failedKinds })) {
+      if (!processOutcomeRun({ sink, repo, deps, run, known, knownRecords, read, tally, failedKinds })) {
         failedAt[workflow] = Math.min(held(), createdAt);
       }
     }
@@ -808,17 +771,17 @@ function pullOutcomesWithin({ sink, repo, deps, log }) {
   const { cursors, recent, backlogEnd } = initOutcomeWindows(own, now, settled);
   const held = heldOutcomes(sink);
   const known = new Set(held.map((o) => o.check_run_id));
-  const knownAttempts = new Map();
+  const knownRecords = new Map();
   for (const o of held) {
-    if (!knownAttempts.has(o.check_run_id)) knownAttempts.set(o.check_run_id, new Set());
-    if (Number.isSafeInteger(o.run_attempt)) knownAttempts.get(o.check_run_id).add(o.run_attempt);
+    if (!knownRecords.has(o.check_run_id)) knownRecords.set(o.check_run_id, []);
+    knownRecords.get(o.check_run_id).push(o);
   }
   const read = { ...own.read_runs };
   const tally = { runs: 0, read_runs: 0, fork: 0, skipped_runs: 0, artifacts: 0, known_artifacts: 0, jobs: 0, laneless_jobs: 0, known_jobs: 0, records: 0, mismatched: 0, fetch_failed: 0 };
   const failedKinds = new Set();
   let exhausted = false;
   writeState(sink, { ...state, outcomes: { ...own, last_attempt_at: new Date(now).toISOString() } });
-  const shared = { deps, repo, settled, sink, known, knownAttempts, read, tally, failedKinds };
+  const shared = { deps, repo, settled, sink, known, knownRecords, read, tally, failedKinds };
   try {
     readOutcomeFronts({ ...shared, fronts: recent, end: () => now });
     readOutcomeFronts({ ...shared, fronts: cursors, end: (workflow) => backlogEnd[workflow] });
