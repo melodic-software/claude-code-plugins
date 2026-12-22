@@ -42,7 +42,7 @@ and similar bot reviews), aligned with [`pr-pipeline.yaml`](pr-pipeline.yaml) (`
 - **`[error]` / `CRITICAL` / `P0` / `P1` / security:** always `VALID (fix now)` after D3 verification
   (or `INCORRECT` with verified counter-evidence). Never dismissed by a rubric row.
 - **`[warning]` (non-security):** fix in the single batched round per head (`D6`). If the finding is
-  PR-body-only (for example, a missing changed file mention), edit the PR body in place without pushing
+  PR-body-only (for example, a `## Summary` that does not explain a change), edit the PR body in place without pushing
   a new commit.
 - **`[info]` / `SUGGESTION` / `Nit`:** fix valid round-1 cosmetic nits cleanly in the round-1 batch so
   code stays tidy. On round 2+ when `outcome=pass` (`code=pass`, `security=pass`) and CI is green,
@@ -50,12 +50,6 @@ and similar bot reviews), aligned with [`pr-pipeline.yaml`](pr-pipeline.yaml) (`
   a push only when a `[warning]`/`[error]`/CI failure already requires one; otherwise classify as
   `INTENTIONAL` citing this rubric (or record substantive pre-existing advisories under `## Follow-ups`
   per [`pr-ready-and-follow-ups.md`](pr-ready-and-follow-ups.md)).
-
-## PR-body changed-files list
-
-Every pull request body must list all changed files (paths) in the PR diff so automated review does
-not flag omitted files as `[warning]`. This overrides the generic omit-file-list default in
-`create-body-and-gate.md`.
 
 ## Corpus-trigger bundling
 
@@ -83,8 +77,7 @@ Before pushing or opening a PR:
    before bundling whole-corpus triggers with unrelated changes.
 3. Verify the PR body contract (`scripts/check-pr-contract-local.sh` when present, or
    `plugins/source-control/skills/pull-request/scripts/check-body-sections.sh --contract`): linkage
-   line, required sections (`Summary`, `Fix`, `Verification`, `Related`), `Basis:`, and full
-   changed-files list.
+   line, required sections (`Summary`, `Fix`, `Verification`, `Related`) and `Basis:`.
 4. Add `.changes/<plugin>/<name>.md` fragments for every touched fragment-mode plugin and verify
    `bash scripts/check-changelog-fragments.sh --check-required origin/main`.
 5. Never place linter configs (`biome.json`, `biome.jsonc`, etc.) inside `.work/`.

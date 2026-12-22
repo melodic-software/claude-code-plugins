@@ -323,8 +323,9 @@ carrying the distinguishing object, since that column is what a reader actually 
 
 ## Skills are processes
 
-A skill is a process: what to do, in what order, and when to stop. It is named for its verb
-([naming](#naming)). The artifacts it writes and the external tools it drives sit behind
+A skill states the goal, the constraints and contracts Claude cannot infer, and what finished work
+looks like. It lists steps in order only where order or completeness matters. It is named for its
+verb ([naming](#naming)). The artifacts it writes and the external tools it drives sit behind
 ports and adapters: the skill body names the step (render the frames, encode the film), and an
 adapter does the work. Every port has a native default adapter, one the plugin ships, so the skill
 works with nothing else installed; any other adapter is optional collaboration, presence-gated per
@@ -1160,6 +1161,10 @@ guidance, applied where an invoker cannot be relied on to remember it.
   <https://code.claude.com/docs/en/best-practices#review-against-your-spec>,
   <https://code.claude.com/docs/en/best-practices#give-claude-a-check-to-run>, and
   <https://code.claude.com/docs/en/best-practices#run-sessions-in-parallel> live.
+
+This section says how a skill's check is designed. Whether the check runs is the consumer's
+[verification level](contracts/verification-level/README.md): the shipped default is `light`, which
+skips the verifier dispatch.
 
 The rule: **a skill step whose output judges work produced in the same context delegates that judgment
 to a fresh-context (non-fork) subagent**, generic or named; what the rule requires is the fresh

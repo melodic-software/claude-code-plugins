@@ -1,5 +1,5 @@
 {
-  "description": "Formats Go with goimports after each Write or Edit of a .go file (formatting and import ordering only); harness-ops reports a missing goimports or a drifted git-hook entry at session start, from this plugin's prerequisites.json.",
+  "description": "Formats Go with goimports after each Write or Edit of a .go file (formatting and import ordering only); plugin-diagnostics, when enabled, reports a missing goimports or a drifted git-hook entry at session start, from this plugin's prerequisites.json.",
   "hooks": {
     "PostToolUse": [
       {

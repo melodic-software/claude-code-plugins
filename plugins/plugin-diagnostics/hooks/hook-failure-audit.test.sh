@@ -43,6 +43,7 @@ assert_exit "failure surfaced -> exit 0" 0 "$RC"
 assert_contains "names the dead hook" "$OUT" "PreToolUse:Bash"
 assert_contains "systemMessage emitted" "$OUT" "systemMessage"
 assert_contains "explains fail-open" "$OUT" "fail-open"
+assert_contains "asks Claude to tell the user" "$OUT" "tell them which hook failed"
 assert_contains "stale-session guidance" "$OUT" "restart"
 assert_contains "stale-session guidance names /reload-plugins before restart" "$OUT" \
   "Run /reload-plugins to load the current config, or restart the session."

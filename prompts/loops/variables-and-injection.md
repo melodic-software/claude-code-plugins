@@ -11,10 +11,8 @@ Replace every `{{...}}` occurrence in the block you are pasting.
 | `{{STOP}}` | `--drain` to finish and stop; omit to stand | `--drain` |
 | `{{MERGE}}` | Merge-rung cap for this run; safest default shown | `--merge human-only` |
 | `{{SHARD}}` | Attended terminal's bucket | `[escalated]` |
-| `{{RUNTIME_SURFACES}}` | Doc-shaped paths that are runtime | see profile |
 
-Template 3b takes only `{{REPO}}` and `{{RUNTIME_SURFACES}}`. `{{SHARD}}`,
-`{{TIER}}`, `{{MERGE}}`, and `{{STOP}}` do not apply to it (attended, no
+Template 3b takes only `{{REPO}}`. `{{SHARD}}`, `{{TIER}}`, `{{MERGE}}`, and `{{STOP}}` do not apply to it (attended, no
 shard, never merges).
 
 `{{TIER}}` widens discovery, fixing, threads, drafts, barriers, and

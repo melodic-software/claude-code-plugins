@@ -85,7 +85,7 @@ fails with the install command, a person gets a one-line notice, and
   prefix (`go list -m`). Absent: `goimports` still formats and orders imports, just
   without the `-local` grouping (its plain default behavior).
 
-A `SessionStart` probe reports a missing `goimports` wherever the plugin is enabled and
+With plugin-diagnostics enabled, a `SessionStart` probe reports a missing `goimports` wherever this plugin is enabled and
 `go_format_enabled` is not `false`, including a repository with no `.go` files, and names
 its bundled checker. It installs nothing.
 
