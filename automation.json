@@ -41,6 +41,7 @@
       "vulture": true,
       "astGrep": true,
       "osvScanner": true,
+      "osvScannerMode": "auto",
       "markdown": true,
       "markdownExtraGlobs": ".changes/**/*.md",
       "actionlint": true,
