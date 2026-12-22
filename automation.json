@@ -210,8 +210,7 @@
           "partitionCache": true,
           "carryForwardSecurityOnNonSensitiveDelta": true,
           "allowTestOnlyDelta": false,
-          "followUpMode": "delta-focused",
-          "convergeAfterRound": 2
+          "followUpMode": "delta-focused"
         }
       },
       "pull-request-unblocking": {

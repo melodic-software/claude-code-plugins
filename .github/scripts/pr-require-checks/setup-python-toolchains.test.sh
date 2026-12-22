@@ -35,21 +35,7 @@ cat >"$TMP/bin/node" <<EOF
 #!/usr/bin/env bash
 printf 'node %s\n' "\$*" >>"$TMP/calls.log"
 EOF
-cat >"$TMP/bin/sha256sum" <<EOF
-#!/usr/bin/env bash
-cat >/dev/null
-printf 'sha256sum\n' >>"$TMP/calls.log"
-EOF
-cat >"$TMP/bin/gunzip" <<EOF
-#!/usr/bin/env bash
-printf 'gunzip %s\n' "\$*" >>"$TMP/calls.log"
-target="\${!#}"
-printf 'duckdb\n' >"\${target%.gz}"
-EOF
 chmod +x "$TMP/bin/"*
-
-mkdir -p "$TMP/home/.cache/ci-tools"
-printf 'gz\n' >"$TMP/home/.cache/ci-tools/duckdb-v1.5.5.gz"
 
 : >"$TMP/calls.log"
 : >"$TMP/ghpath"

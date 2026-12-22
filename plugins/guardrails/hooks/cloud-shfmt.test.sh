@@ -105,6 +105,12 @@ if command -v shfmt >/dev/null 2>&1; then
   else
     bad "installed local shfmt ($installed_ver) is outside the supported 3.14.x range for $pin"
   fi
+else
+  if [[ "${CI:-}" == "true" && "$(uname -s)" == "Linux" ]]; then
+    bad "shfmt not found on PATH in Linux CI; cannot verify CLOUD_SHFMT_PIN ($pin)"
+  else
+    echo "SKIP: shfmt not found; pin parity not checked"
+  fi
 fi
 
 echo "PASS=$PASS FAIL=$FAIL"

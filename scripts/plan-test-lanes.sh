@@ -361,7 +361,8 @@ if [[ "$skip_covered_wrappers" == "1" && -s "$WORK/bash" && -s "$WORK/python" &&
     bash_skipped_wrappers="$(printf '%s\n' "${SKIPPED_PURE_ARR[@]}" | LC_ALL=C sort -u | jq -Rnc '[inputs]')"
   fi
   if ((${#SKIPPED_HYBRID_ARR[@]} > 0)); then
-    bash_hybrid_skip_py="$(printf '%s\n' "${SKIPPED_HYBRID_ARR[@]}" | LC_ALL=C sort -u | jq -Rnc '[inputs]')"
+    printf '%s\n' "${SKIPPED_HYBRID_ARR[@]}" | LC_ALL=C sort -u >"$WORK/hybrid-skip-py"
+    bash_hybrid_skip_py="$(jq -Rnc '[inputs]' <"$WORK/hybrid-skip-py")"
   fi
 fi
 
@@ -393,7 +394,7 @@ while read -r pkg owner trigger; do
 done <<<"$packages"
 
 pack() {
-  local lane="$1" budget="$2" cap="$3" force="$4" workers="$5" list="$6" serial="${7:-/dev/null}" least="${8:-0}"
+  local lane="$1" budget="$2" cap="$3" force="$4" workers="$5" list="$6" serial="${7:-/dev/null}" least="${8:-0}" hybrid_skip="${9:-/dev/null}"
   local runner
   case "$lane" in
     python) runner='(^|/)test_[^/]*[.]py$' ;;
@@ -401,6 +402,7 @@ pack() {
     *) runner='[.]test[.]sh$' ;;
   esac
   [[ -f "$serial" ]] || serial=/dev/null
+  [[ -f "$hybrid_skip" ]] || hybrid_skip=/dev/null
   suite_toolchains::map_stream <"$list" |
     awk -v def="$DEFAULT_SECONDS" -v workers="$workers" -v runner="$runner" -v lane="$lane" '
       function domain_of(p, tc,   parts, dom) {
@@ -442,10 +444,11 @@ pack() {
         next
       }
       FILENAME == ARGV[2] { sub(/#.*/, ""); if (NF) alone[$1] = 1; next }
+      FILENAME == ARGV[3] { if (NF) hskip[$1] = 1; next }
       NF {
         if (u == "") { u = n ? int(sum / n + 0.5) : 0; if (u < def) u = def }
         p = $1
-        s = (p in secs) ? secs[p] : u
+        s = (p in hskip) ? 1 : ((p in secs) ? secs[p] : u)
         is_serial = (p in alone) ? 1 : 0
         idx = index($0, "\t")
         tc = idx ? substr($0, idx + 1) : ""
@@ -453,7 +456,7 @@ pack() {
         dom = domain_of(p, tc)
         printf "%s\t%s\t%s\t%s\t%s\t%s\n", s * (is_serial ? workers : 1), s, is_serial, p, tc, fam "\t" dom
       }' \
-      "$SECONDS_LIST" "$serial" - |
+      "$SECONDS_LIST" "$serial" "$hybrid_skip" - |
     LC_ALL=C sort -t "$(printf '\t')" -k1,1nr -k4,4 |
     awk -F '\t' -v lane="$lane" -v budget="$budget" -v cap="$cap" -v force="$force" -v workers="$workers" -v coinstall="$coinstall" -v least="$least" -v tc_order="$SUITE_TOOLCHAIN_ORDER" '
       function part_makespan(l,   k, mx, t, tc_cnt) {
@@ -643,7 +646,11 @@ pack() {
                     }
                   }
                   for (i = 1; i <= n; i++) if (fam[i] == "base" && dom[i] == d) place_suite(target_l, i)
-                } else {
+                }
+              }
+              for (d_idx = 1; d_idx <= num_dom; d_idx++) {
+                d = bd_order[d_idx]
+                if (base_dom_work[d] > thresh) {
                   for (i = 1; i <= n; i++) if (fam[i] == "base" && dom[i] == d) place_in_range(base_lo, base_hi, i)
                 }
               }
@@ -766,7 +773,7 @@ pack() {
       }' || die "planning the $lane partitions failed"
 }
 
-pack bash 120 12 "$whole_bash" 3 "$WORK/bash" scripts/run-plugin-tests-serial.txt "$trace_legs"
+pack bash 120 12 "$whole_bash" 3 "$WORK/bash" scripts/run-plugin-tests-serial.txt "$trace_legs" "$WORK/hybrid-skip-py"
 echo "bash_skipped_wrappers=$bash_skipped_wrappers"
 echo "bash_hybrid_skip_py=$bash_hybrid_skip_py"
 pack python 180 6 0 3 "$WORK/python" "$PYTHON_SERIAL_LIST"
