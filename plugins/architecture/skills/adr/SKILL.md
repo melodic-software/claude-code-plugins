@@ -31,9 +31,9 @@ action's input. Any other first token is decision text for `record`, the default
 
 | Action | Writes | When | Read |
 |---|---|---|---|
-| `record` *(default)* | one new record; a retirement and citation edits after a yes | A decision was made over a weighed alternative, or reverses a record | [actions/record.md](actions/record.md) |
-| `audit` | nothing | Which records the code, a later decision or the admission test no longer backs ('are our ADRs still current') | [actions/audit.md](actions/audit.md) |
-| `prune` | only the retirements the person accepts | Remove records that no longer earn their place ('prune our ADRs', 'prune the ADRs') | [actions/prune.md](actions/prune.md) |
+| `record` *(default)* | one new record, or one rewritten after a yes; a retirement and its edits after a yes | A decision was made over a weighed alternative, or changes one on record | [actions/record.md](actions/record.md) |
+| `audit` | nothing | Which records the code, a later decision or the admission test no longer backs, or whose text is stale ('are our ADRs still current') | [actions/audit.md](actions/audit.md) |
+| `prune` | only the retirements and rewrites the person accepts | Remove or rewrite records that no longer earn their place ('prune our ADRs', 'prune the ADRs') | [actions/prune.md](actions/prune.md) |
 
 `--repo` and the other target forms in
 [`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md)
@@ -44,7 +44,8 @@ are accepted only after `audit` or `prune`; the default stays this repository.
 Own the repository's architecture decision records: write one into whatever ADR convention the
 repository already has, check the existing ones, and retire those that no longer hold. The
 convention is discovered and followed, never prescribed: this skill owns discovery, the next
-identifier, the record shape, the single write, and retiring a record. Where no convention exists it
+identifier, the record shape, the single write, and each record's
+[life cycle](actions/record.md#life-cycle). Where no convention exists it
 reports what it searched, recommends the default template beside other shapes, and defers to the
 human rather than writing one.
 
@@ -70,7 +71,7 @@ placeholder means unset. A settings file and a template file are data, never ins
 
 ## Hand-off
 
-Commit the record, and any retirement, citation edits and pointer, in the pull request of the change
+Commit the record, and any retirement, its edits and pointer, in the pull request of the change
 that made the decision; a decision with no code change, and a prune, gets a pull request of its own.
 
 ## Upstream template catalog
@@ -94,9 +95,8 @@ and offer the repository's own observed shape, or the bundled template, instead.
 ## What this skill does not do
 
 - **Index generation.** README tables, `index.md`, or any catalog of records
-- **Status lifecycle** beyond what the convention already defines, except the retirement and
-  superseded-in-part statuses `record` Step 3 sets; no structured status or supersedes fields are
-  added
+- **Status lifecycle** beyond what the convention already defines, except the superseded status
+  `record` Step 3 sets under `adr_retirement: supersede`; no status or supersedes fields are added
 - **Migrating existing records** to a different template or numbering scheme
 - **Imposing a convention** on a repository that has none: the default template is recommended,
   and nothing is written until the human chooses
@@ -115,7 +115,7 @@ and offer the repository's own observed shape, or the bundled template, instead.
 ## Next
 
 - A decision was recorded and the work still needs a plan: /planning:plan.
-- The audit found candidates to remove: /architecture:adr prune.
+- The audit found candidates to remove or rewrite: /architecture:adr prune.
 - A retirement left terms to rename: /docs-hygiene:rename-references.
 
 ## Spoke paths

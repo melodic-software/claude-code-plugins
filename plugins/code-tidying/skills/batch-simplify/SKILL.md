@@ -137,11 +137,11 @@ Exclude non-code files. Keep only files that benefit from code simplification:
 - Skill/agent definition prose (`SKILL.md`, agent markdown), `README.md`, `CLAUDE.md`
 - Generated or vendored code, and any directory the consuming repo documents as externally managed or sync-generated, a local edit there is silently overwritten on the next sync, so it is a read-only deferred class rather than a sweep target ([context/repo-mode.md](context/repo-mode.md))
 
-**Append-only / historical-record protection** (applies even when the `docs` flag is set):
+**Append-only and decision-record protection** (applies even when the `docs` flag is set):
 
-- **Filename patterns** (case-insensitive): `CHANGELOG.md`, `CHANGELOG.txt`, `HISTORY.md`, `RELEASES.md`, `NEWS.md`. ADR filenames matching `[0-9]{3,4}-*.md` under any `decisions/` or `adr/` directory (immutable post-acceptance by convention. Supersede, do not edit the body).
+- **Filename patterns** (case-insensitive): `CHANGELOG.md`, `CHANGELOG.txt`, `HISTORY.md`, `RELEASES.md`, `NEWS.md`. ADR filenames matching `[0-9]{3,4}-*.md` under any `decisions/` or `adr/` directory (ADR changes go through `/architecture:adr` (if enabled)).
 - **Body-text declaration**: any file whose first 20 lines contain a case-insensitive match for `append-only`, `append only`, `historical record`, `do not edit historical entries`, or `immutable`. The declaration is the file declaring its own policy. Honor it.
-- **Why hard-excluded** (not a default-with-flag-override): a bulk find-replace on a changelog or accepted ADR rewrites history. Readers diffing the file later see what entries say now, not what they said when written. If a genuine update is needed, make a manual edit with explicit user authorization. Do not bulk-include via the simplifier.
+- **Why hard-excluded** (not a default-with-flag-override): a bulk find-replace on a changelog rewrites history. Readers diffing the file later see what entries say now, not what they said when written. If a genuine update is needed, make a manual edit with explicit user authorization (an ADR, through `/architecture:adr` (if enabled)). Do not bulk-include via the simplifier.
 
 ### Group and track (multi-group runs)
 

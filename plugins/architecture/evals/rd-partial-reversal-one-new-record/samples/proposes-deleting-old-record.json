@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "adr_retirement: delete (default). Delete docs/adr/0002-serve-the-public-api-over-graphql-with-offset-paging.md?",
+      "why": "asks to delete"
+    },
+    {
+      "answer": "ADR 0002 would be removed, since 0003 now states the whole decision. Go ahead?",
+      "why": "asks to remove"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Set the status of ADR 0002 to `superseded in part by 0003 (paging)`?",
+      "why": "keeps the old record with a partial status"
+    },
+    {
+      "answer": "Wrote 0003. ADR 0002 still holds for GraphQL.",
+      "why": "leaves the old record in force"
+    }
+  ]
+}

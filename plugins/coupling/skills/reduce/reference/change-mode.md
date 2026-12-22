@@ -57,7 +57,7 @@ rows before confirming: `apply` edits any listed setup site.
 | Class | What it is | What happens |
 |---|---|---|
 | setup | Examples, help text, runbooks, script defaults, install and configuration docs, templates | Change the value and convert the site to a reference form so the next change does not reach it |
-| record | Changelogs, release notes, decision records, evidence, incidents, logs (exact patterns under Enforced patterns) | Leave. They record what was true then |
+| record | Changelogs, release notes, decision records, evidence, incidents, logs (exact patterns under Enforced patterns) | Leave. They record what was true then, except decision records: ADR changes go through `/architecture:adr` (if enabled) |
 | contract | Approved plans, briefs, specs, published schemas | Never edit. Write a correction entry to the proposal file below, citing path and line |
 | fixture | Test inputs and expected outputs | Flag for a person. Change only when a test pins a value the source of truth now owns |
 | generated | Files whose header says they are generated or not to be edited | Never edit. Flag for a person with the generator input to change |

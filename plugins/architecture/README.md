@@ -183,17 +183,21 @@ report goes, comes from the shared medium resolver, which reads the plugin's `me
 already uses (the directory, the numbering scheme, and the record shape) and
 writes one record that follows it, reporting what it found before it writes.
 Where nothing is declared and nothing exists, it names the rungs it searched,
-recommends its short default template (title, status, context, decision and why,
+recommends its short default template (title, context, decision and why,
 considered options, optional consequences) beside one or two other shapes, and
 writes nothing at all until you pick one: this plugin never imposes a convention
-on a repository that has none. When a new decision reverses an existing record,
-it retires the old one after your yes: deleted (the default), marked superseded,
-or archived, per `adr_retirement`, and in the same change repoints or drops
-each line that cites the old record, listed by `file:line`. After writing a
+on a repository that has none. When a new decision replaces an existing record,
+in whole or in part, one new record states the whole decision and the old one is
+retired after your yes: deleted (the default), marked superseded, or archived,
+per `adr_retirement`. The same change repoints or drops each line that cites the
+old record, listed by `file:line`, and moves a reason found nowhere else to a
+live file; citations in your other repositories are listed for changes there. A
+decision that stands but whose text is stale is rewritten in place. After writing a
 record it offers one pointer comment at the code the decision governs, added
 only on your yes. `audit` lists records the code or a later decision no longer
-backs, with the lines citing each, and changes nothing; `prune` retires the
-ones you accept, one group at a time. A team can set its own template,
+backs, those already marked superseded, and those whose text is stale, with the
+lines citing each, and changes nothing; `prune` retires or rewrites the ones you
+accept, one group at a time. A team can set its own template,
 extra admission triggers and retirement mode in `architecture.yaml`
 (`reference/config.md`, "Decision-record keys"). The
 upstream template catalog is cited by URL for you to read, under its own
