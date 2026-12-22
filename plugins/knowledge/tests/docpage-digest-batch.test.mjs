@@ -353,7 +353,7 @@ test('fan-out never runs on a frontier model: fallback and a frontier roles map 
   for (const args of [{ ...BASE, pages: pagesOf(1) }, { ...BASE, pages: pagesOf(1), roles }]) {
     const { calls } = await run(args)
     for (const c of calls) assert.equal(c.opts.model, 'opus', c.opts.label)
-    assert.equal(calls.find(c => c.opts.label === 'p1:verifier-a').opts.effort, 'high')
+    assert.equal(calls.find(c => c.opts.label === 'p1:verifier-a').opts.effort, 'medium')
   }
 })
 

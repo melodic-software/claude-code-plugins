@@ -136,6 +136,9 @@ the rule it wanted.
    whatever `judge_samples` says, and it needs no fetched source: a restated-fact candidate whose
    source search ended `not-found` still goes to it.
 
+   Before the first judge starts, tell the user how many candidates go to judgment and how many judge
+   runs that makes.
+
    The panel runs at every verification level, `light` and `off` included: that setting skips
    step 9's review and refutation passes and nothing in this step.
 

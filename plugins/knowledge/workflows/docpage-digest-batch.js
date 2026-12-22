@@ -164,7 +164,7 @@ const MODELS = ['inherit', 'opus', 'sonnet', 'fable', 'best']
 const FRONTIER = ['fable', 'best']
 const FALLBACK_ROLES = {
   worker: { fanout: { model: 'opus', effort: 'medium' } },
-  verifier: { fanout: { model: 'opus', effort: 'high' } },
+  verifier: { fanout: { model: 'opus', effort: 'medium' } },
 }
 const passed = input.roles && typeof input.roles === 'object' ? input.roles : {}
 const R = {}

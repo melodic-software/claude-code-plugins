@@ -198,6 +198,10 @@ consumes:
    obligations, the self-ignore guard, and what a minimal producer may omit. Where the two disagree,
    the contract wins and this file is the defect. If it cannot be read, do not write: report and
    stop, since a guessed destination reports success while the consumer never scans that path.
+   Read it by section, not whole, since it is too long for one read: list the headings with
+   `grep -n '^## '`, then read "Where the file goes",
+   "The four producer-owned fields", "Coexisting with other producers", "Emitting more than once" and
+   "What a minimally conforming producer may omit".
 2. Resolve the destination and the **self-ignore guard** (including its rule that a memory root of
    `.`, empty, or the repository root is invalid) per the contract's "Where the file goes" section.
 3. Generate the content with `cant-fail-scan.sh --findings` (it computes `branch:` verbatim from git,
