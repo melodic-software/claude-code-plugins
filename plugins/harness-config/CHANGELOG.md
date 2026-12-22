@@ -5,6 +5,12 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.10.6] - 2026-12-22
+
+### Fixed
+
+- Update Anthropic thinking and refusal documentation pointers in `skills/audit-instructions/reference/criteria.md` to their moved subpage anchors, and pin the retired `standards` permission-floor references in `skills/audit/reference/required-permissions.md` to their last archived commit.
+
 ## [7.10.5] - 2026-12-21
 
 ### Changed

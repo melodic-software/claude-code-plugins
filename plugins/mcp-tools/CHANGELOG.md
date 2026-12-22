@@ -3,6 +3,12 @@
 All notable changes to the `mcp-tools` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.9.23] - 2026-12-22
+
+### Fixed
+
+- Update the `app-control` driver CLI pointer in `skills/audit/reference/checklist.md` to `control-skill-driver.md#writing-the-driver-cli` and the Python MCP SDK `MCPServer.tool` reference in `skills/audit/reference/server-discovery.md` to `mcpserver/server/#mcp.server.mcpserver.server.MCPServer.tool`.
+
 ## [0.9.22] - 2026-12-21
 
 ### Changed

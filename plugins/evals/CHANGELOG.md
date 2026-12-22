@@ -1,5 +1,11 @@
 # Changelog: evals
 
+## [0.37.12] - 2026-12-22
+
+### Fixed
+
+- Update thinking spend-control pointer in `skills/methodology/reference/eval-design.md` to `thinking/pricing#controlling-spend`.
+
 ## [0.37.11] - 2026-12-22
 
 ### Changed
