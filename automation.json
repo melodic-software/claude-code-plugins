@@ -17,6 +17,20 @@
       "yaml"
     ],
     "affectedTestCommand": "scripts/check-affected.sh --tests",
+    "codeql": {
+      "languages": [
+        "actions",
+        "javascript-typescript",
+        "python"
+      ]
+    },
+    "prContract": {
+      "draft": "allow",
+      "exemptAuthors": [
+        "dependabot[bot]",
+        "melodic-release[bot]"
+      ]
+    },
     "tools": [
       "shfmt",
       "typos",
