@@ -33,4 +33,4 @@ Escalate (`needs-human` / `needs-owner-decision`) only for the three standing st
 
 ## Break-glass
 
-Scoped relaxation of non-security ceremony applies only to verified active incidents labeled `break-glass` (red-`main` recovery/revert PRs via `on-red-main-recovery.yml` or `file-demotion-issues.yml`, and urgent security-patch fixes) verified against trusted default-branch rules. Never waives takeover-set protections, credential/secret checks, untrusted-provenance holds, billing gates, or policy self-edit enforcement.
+Scoped relaxation of non-security ceremony applies only to verified active incidents labeled `break-glass` (red-`main` recovery/revert PRs and urgent security-patch fixes) verified against trusted default-branch rules. Never waives takeover-set protections, credential/secret checks, untrusted-provenance holds, billing gates, or policy self-edit enforcement.
