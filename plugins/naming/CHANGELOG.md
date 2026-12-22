@@ -3,6 +3,12 @@
 All notable changes to the `naming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.15] - 2026-12-22
+
+### Fixed
+
+- Replace dead HUJI paper PDF links in `skills/name-it-better/context/sources.md` with the live arXiv preprint (`arXiv:2103.07487`) and IEEE ICPC 2017 DOI (`10.1109/ICPC.2017.27`).
+
 ## [0.7.14] - 2026-12-14
 
 ### Changed

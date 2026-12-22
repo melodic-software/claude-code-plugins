@@ -3,6 +3,12 @@
 All notable changes to `repo-fleet-hygiene` are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.28.59] - 2026-12-22
+
+### Fixed
+
+- Update the `git-worktree` `DETAILS` fragment in `skills/audit/reference/official-sources.md` from `#_details` to `#DETAILS`.
+
 ## [0.28.58] - 2026-12-21
 
 ### Changed
