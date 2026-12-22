@@ -5,6 +5,12 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.33.6] - 2026-12-22
+
+### Fixed
+
+- `follow-operating-procedures` rereads every instruction file on each invocation again, even when a copy is already in context.
+
 ## [0.33.5] - 2026-12-22
 
 ### Changed

@@ -1,5 +1,11 @@
 # Changelog: discovery plugin
 
+## [4.4.7] - 2026-12-22
+
+### Removed
+
+- Removed the unused `startedAt`, `deadlineAt` and `timeBudgetMinutes` workflow inputs. No skill passed them and nothing enforced them.
+
 ## [4.4.6] - 2026-12-22
 
 ### Changed

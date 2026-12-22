@@ -3,6 +3,12 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [22.2.5] - 2026-12-22
+
+### Added
+
+- `attend-queue` lists the harness problems that unattended lanes recorded in `.claude/lane-problems/`, which nothing read before.
+
 ## [22.2.4] - 2026-12-22
 
 ### Changed
