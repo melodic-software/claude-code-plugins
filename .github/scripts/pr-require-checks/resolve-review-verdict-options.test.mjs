@@ -1,6 +1,6 @@
-// test-scope: .github/scripts/pr-require-checks/resolve-review-verdict-options.mjs .github/scripts/pr-pipeline/dependabot-policy.mjs automation.json
+// test-scope: .github/scripts/pr-require-checks/resolve-review-verdict-options.mjs .github/workflows/pr-require-checks.yml .github/scripts/pr-pipeline/dependabot-policy.mjs automation.json
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -11,6 +11,7 @@ import { resolveReviewVerdictOptions } from "./resolve-review-verdict-options.mj
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../../..");
+const WORKFLOW = path.join(ROOT, ".github/workflows/pr-require-checks.yml");
 const REPO = "melodic-software/claude-code-plugins";
 const SHA = "c".repeat(40);
 const RELEASE_BOT_ID = 11001;
@@ -144,8 +145,106 @@ test("resolves pull_request options without sticky verdict bot login/id and with
   );
   const releaseRule = res.options["exempt-bots"][0];
   assert.equal(releaseRule.userId, RELEASE_BOT_ID);
+  assert.equal(releaseRule.branchPrefix, "release/");
   assert.deepEqual(releaseRule.allowedCommitterIds, [RELEASE_BOT_ID, WEB_FLOW_ID]);
+  assert.ok(releaseRule.requireVerifiedCommits);
   assert.ok(releaseRule.branchFileRules["release/dependabot-fragments"]);
+
+  const syncRule = res.options["exempt-bots"][1];
+  assert.equal(syncRule.userId, SYNC_BOT_ID);
+  assert.equal(syncRule.branchExact, "chore/standards-sync");
+  assert.deepEqual(syncRule.allowedCommitterIds, [SYNC_BOT_ID, WEB_FLOW_ID]);
+  assert.ok(syncRule.requireVerifiedCommits);
+});
+
+function matchesBotFileRules(botRule, headRef, files) {
+  const fileRules = botRule.branchFileRules?.[headRef] ?? botRule.fileRules;
+  if (!Array.isArray(fileRules) || fileRules.length === 0) return false;
+  return files.every((file) =>
+    fileRules.some((rule) => {
+      const statuses = rule.statuses;
+      if (Array.isArray(statuses) && statuses.length > 0 && !statuses.includes(file.status)) {
+        return false;
+      }
+      return (rule.filePatterns ?? []).some((pat) => new RegExp(pat, "u").test(file.filename));
+    }),
+  );
+}
+
+test("emitted release and standards-sync bot fileRules accept valid lists and reject widened paths or statuses", async () => {
+  const standardsDir = seedStandards();
+  const res = await resolveReviewVerdictOptions(
+    {
+      GITHUB_REPOSITORY: REPO,
+      GITHUB_REF: "refs/pull/99/merge",
+      EVENT_NAME: "pull_request",
+      PR_NUMBER: "99",
+      PR_HEAD_SHA: SHA,
+      PR_HEAD_REPO: REPO,
+      PR_AUTHOR: "owner-user",
+      PR_CHANGED_FILES: "1",
+      EVENT_BASE_REF: "main",
+      BASE_DIR: ROOT,
+      STANDARDS_DIR: standardsDir,
+    },
+    { gh: { rest: () => ({ base: { ref: "main" } }) } },
+  );
+  const releaseRule = res.options["exempt-bots"].find((b) => b.login === "melodic-release[bot]");
+  const syncRule = res.options["exempt-bots"].find((b) => b.login === "melodic-standards-sync[bot]");
+
+  assert.ok(
+    matchesBotFileRules(releaseRule, "release/plugins", [
+      { filename: "plugins/review/.claude-plugin/plugin.json", status: "modified" },
+      { filename: "plugins/review/CHANGELOG.md", status: "modified" },
+      { filename: "docs/contracts/loop-lane/CHANGELOG.md", status: "modified" },
+      { filename: "docs/conventions/pr-pipeline/CHANGELOG.md", status: "modified" },
+      { filename: ".claude-plugin/marketplace.json", status: "modified" },
+      { filename: ".changes/review/fix-1.md", status: "removed" },
+    ]),
+    "release/plugins admits valid release manifests, changelogs, marketplace, and removed fragments",
+  );
+  assert.ok(
+    matchesBotFileRules(releaseRule, "release/dependabot-fragments", [
+      { filename: ".changes/ai-briefing/dependabot-12345-deadbeef.md", status: "added" },
+    ]),
+    "release/dependabot-fragments admits added dependabot fragments",
+  );
+
+  const rejectedRelease = [
+    ["release/plugins", [{ filename: "plugins/user-interface/hooks/run.sh", status: "modified" }], "plugin hook script"],
+    ["release/plugins", [{ filename: ".github/actions/custom/action.yml", status: "modified" }], "github action"],
+    ["release/plugins", [{ filename: ".changes/review/fix-1.md", status: "modified" }], "modified .changes fragment"],
+    ["release/plugins", [{ filename: ".changes/ai-briefing/dependabot-12345-deadbeef.md", status: "added" }], "added fragment on release/plugins"],
+    ["release/dependabot-fragments", [{ filename: ".changes/ai-briefing/manual-note.md", status: "added" }], "hand-named fragment"],
+    ["release/dependabot-fragments", [{ filename: ".changes/ai-briefing/dependabot-12345-deadbeef.md", status: "modified" }], "modified dependabot fragment"],
+  ];
+  for (const [branch, files, label] of rejectedRelease) {
+    assert.ok(!matchesBotFileRules(releaseRule, branch, files), `release bot must reject ${label}`);
+  }
+
+  assert.ok(
+    matchesBotFileRules(syncRule, "chore/standards-sync", [
+      { filename: ".github/workflows/actions.lock", status: "modified" },
+      { filename: ".github/workflows/maintenance-scan-codeql.yml", status: "modified" },
+      { filename: ".github/workflows/pr-automerge-dependabot.yml", status: "modified" },
+      { filename: ".github/workflows/pr-automerge-dependabot-hosted.yml", status: "modified" },
+      { filename: ".github/standards/manifest.json", status: "modified" },
+      { filename: "docs/conventions/pr-pipeline.yaml", status: "modified" },
+      { filename: ".editorconfig", status: "modified" },
+      { filename: "ruff.toml", status: "modified" },
+    ]),
+    "standards-sync admits allowlisted standards-managed files",
+  );
+
+  const rejectedSync = [
+    [{ filename: ".github/actions/custom/action.yml", status: "modified" }, "github action"],
+    [{ filename: "plugins/user-interface/hooks/run.sh", status: "modified" }, "plugin hook script"],
+    [{ filename: ".github/workflows/pr-require-checks.yml", status: "modified" }, "pr-require-checks workflow"],
+    [{ filename: ".changes/ai-briefing/manual-note.md", status: "added" }, "hand-named fragment"],
+  ];
+  for (const [file, label] of rejectedSync) {
+    assert.ok(!matchesBotFileRules(syncRule, "chore/standards-sync", [file]), `standards-sync must reject ${label}`);
+  }
 });
 
 test("fails closed on retargeted pull_request base branch or fork head repo", async () => {
@@ -429,4 +528,67 @@ test("fails closed on malformed, truncated, missing, duplicate, null, or failing
       name,
     );
   }
+});
+
+test("pr-require-checks.yml wires require-review-verdict@main after Aggregate lane results without continue-on-error", () => {
+  const wf = readFileSync(WORKFLOW, "utf8");
+  const ciStatus = wf.slice(wf.indexOf("\n  ci-status:\n"));
+  const standardsIdx = ciStatus.indexOf(
+    "- name: Check out the run's standards commit",
+  );
+  const holdOptsIdx = ciStatus.indexOf(
+    "- name: Resolve merge-group hold options",
+  );
+  const aggIdx = ciStatus.indexOf("- name: Aggregate lane results");
+  const resolveIdx = ciStatus.indexOf("- name: Resolve review verdict options");
+  const verdictIdx = ciStatus.indexOf(
+    "- name: Require review pull request verdict on this head",
+  );
+  const logIdx = ciStatus.indexOf("- name: Log the API budget at the end");
+  assert.ok(
+    standardsIdx > 0 &&
+      standardsIdx < holdOptsIdx &&
+      holdOptsIdx < aggIdx &&
+      aggIdx < resolveIdx &&
+      resolveIdx < verdictIdx &&
+      verdictIdx < logIdx,
+    "standards checkout and verdict steps must be ordered properly in ci-status",
+  );
+
+  const standardsBlock = ciStatus.slice(standardsIdx, holdOptsIdx);
+  assert.match(
+    standardsBlock,
+    /if:\s*\$\{\{\s*!cancelled\(\)\s*&&\s*\(github\.event_name == 'merge_group'\s*\|\|\s*\(github\.event_name == 'pull_request'\s*&&\s*github\.event\.pull_request\.draft != true\)\)\s*\}\}/u,
+  );
+  assert.doesNotMatch(standardsBlock, /continue-on-error:\s*true/u);
+
+  const resolveBlock = ciStatus.slice(resolveIdx, verdictIdx);
+  assert.match(resolveBlock, /id:\s*verdict_options/u);
+  assert.match(
+    resolveBlock,
+    /if:\s*\$\{\{\s*!cancelled\(\)\s*&&\s*\(github\.event_name == 'pull_request'\s*\|\|\s*github\.event_name == 'merge_group'\)\s*&&\s*github\.event\.pull_request\.draft != true\s*\}\}/u,
+  );
+  assert.match(resolveBlock, /EVENT_BASE_REF:/u);
+  assert.match(resolveBlock, /STANDARDS_DIR:/u);
+  assert.match(
+    resolveBlock,
+    /resolve-review-verdict-options\.mjs/u,
+  );
+  assert.doesNotMatch(resolveBlock, /continue-on-error:\s*true/u);
+
+  const verdictBlock = ciStatus.slice(verdictIdx, logIdx);
+  assert.match(
+    verdictBlock,
+    /if:\s*\$\{\{\s*!cancelled\(\)\s*&&\s*steps\.verdict_options\.outcome == 'success'\s*\}\}/u,
+  );
+  assert.match(
+    verdictBlock,
+    /uses:\s*melodic-software\/ci-workflows\/\.github\/actions\/pr-require-checks\/require-review-verdict@main/u,
+  );
+  assert.match(
+    verdictBlock,
+    /options-json:\s*\$\{\{\s*steps\.verdict_options\.outputs\.options-json\s*\}\}/u,
+  );
+  assert.doesNotMatch(verdictBlock, /continue-on-error:\s*true/u);
+  assert.doesNotMatch(verdictBlock, /verdict-bot-login|verdict-bot-id/u);
 });
