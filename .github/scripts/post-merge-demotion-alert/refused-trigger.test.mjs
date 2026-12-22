@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/_report-refused-trigger.yml .github/workflows/file-demotion-issues.yml .github/workflows/upstream-apply-changelog.yml .github/scripts/lib/github-test-helpers.mjs
+// test-scope: .github/workflows/_report-refused-trigger.yml .github/workflows/file-demotion-issues.yml .github/workflows/upstream-apply-changelog.yml .github/scripts/lib/github-test-helpers.mjs scripts/ci-deps/package.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
