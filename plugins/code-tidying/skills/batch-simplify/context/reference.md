@@ -13,7 +13,7 @@ Group files by project/ecosystem relatedness. Each group should contain files th
 3. **Root config files**: all root-level config files (`.editorconfig`, build-system props, formatter configs) form one group
 4. **Standalone scripts**: skill/tool scripts group by parent directory
 
-Agent & enforcement configuration (the Phase 2 list: `.claude/hooks/**`, `.claude/settings*.json`, `.claude/agents/**`, `.mcp.json`, CI workflows, git-hook manager config) is excluded in Phase 2. It forms no simplification group unless one of the override channels (SKILL.md "Flag: `override`") lifts a path; changed files there that stay excluded surface as read-only deferred items.
+Agent & enforcement configuration (the Phase 2 list: `.claude/hooks/**`, `.claude/settings*.json`, `.claude/agents/**`, `.mcp.json`, CI workflows, git-hook manager config) is excluded in Phase 2. It forms no simplification group unless one of the override channels (SKILL.md "Arguments", `override`) lifts a path; changed files there that stay excluded surface as read-only deferred items.
 
 **Dependency ordering.** Process groups in this order:
 

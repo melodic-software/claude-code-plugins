@@ -329,8 +329,9 @@ def page_status(page: dict, slice_dir: Path, work: str, started_at: float) -> st
     }
     if not ev["symlink_leaves_root"]:
         ev["pin"], pinned_at, hashes = read_pin(slice_dir, started_at)
-        has_arm_b = any(
-            regular(p) for p in (slice_dir / "verification").glob("verifier-b-*.md")
+        has_arm_b = ev["pin"] == "ok" and any(
+            regular(p) and p.stat().st_mtime >= pinned_at
+            for p in (slice_dir / "verification").glob("verifier-b-*.md")
         )
         required_arms = ("a", "b") if has_arm_b else ("a",)
         ev["arms"] = {

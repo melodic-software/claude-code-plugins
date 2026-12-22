@@ -250,6 +250,13 @@ class TestVerdictFiles(BatchPageCase):
         self.verdict("a")
         self.assert_ends(self.check(), "verified")
 
+    def test_a_single_arm_rerun_ignores_older_verifier_b_files_from_prior_runs(self):
+        self.pin()
+        self.verdict("a")
+        old_b = self.verdict("b", CLEAN_VERDICT, "r1-2026-10-01")
+        os.utime(old_b, (1_000_000_000, 1_000_000_000))
+        self.assert_ends(self.check(), "verified")
+
     def test_a_missing_verdict_file(self):
         self.seal()
         for path in (self.slice / "verification").glob("verifier-a-*.md"):

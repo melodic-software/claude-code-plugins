@@ -80,6 +80,7 @@ if [[ "$has_output" == true ]]; then
 fi
 
 harness_problems_count=0
+has_harness_problems=false
 problems_src=".work/harness-problems.jsonl"
 if [[ -f "$problems_src" && ! -L "$problems_src" ]]; then
   problems_size=$(wc -c <"$problems_src")
@@ -107,20 +108,10 @@ if [[ -f "$problems_src" && ! -L "$problems_src" ]]; then
       }
       process.stdout.write(JSON.stringify({ harnessProblems: out }));
     ' "$problems_src" 2>/dev/null || printf '{"harnessProblems":[]}')
-    printf '%s\n' "$harness_problems_json" >"$OUT/scan-only/harness-problems.json"
-    harness_problems_count=$(node -e 'const d = JSON.parse(process.argv[1]); process.stdout.write(String(d.harnessProblems.length));' "$harness_problems_json")
-    if ((harness_problems_count > 0)) && [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-      {
-        printf '### Harness problems reported by upstream-apply-changelog\n\n'
-        node -e '
-          const d = JSON.parse(process.argv[1]);
-          for (const p of d.harnessProblems) {
-            const esc = p.replace(/[&<>`*_[\]|\\]/g, ch => ch === "&" ? "&amp;" : ch === "<" ? "&lt;" : ch === ">" ? "&gt;" : "\\" + ch);
-            process.stdout.write("- " + esc + "\n");
-          }
-        ' "$harness_problems_json"
-        printf '\n'
-      } >>"$GITHUB_STEP_SUMMARY"
+    harness_problems_count=$(node -e 'const fs = require("node:fs"); const d = JSON.parse(fs.readFileSync(0, "utf8")); process.stdout.write(String(d.harnessProblems.length));' <<<"$harness_problems_json")
+    if ((harness_problems_count > 0)); then
+      printf '%s\n' "$harness_problems_json" >"$OUT/scan-only/harness-problems.json"
+      has_harness_problems=true
     fi
   fi
 fi
@@ -128,6 +119,7 @@ fi
 {
   echo "has-output=$has_output"
   echo "has-bundle=$has_bundle"
+  echo "has-harness-problems=$has_harness_problems"
   echo "harness-problems=$harness_problems_count"
   echo "manifest=${ARTIFACT_NAME}|${plan_sha}|${bundle_sha}"
 } >>"$GITHUB_OUTPUT"

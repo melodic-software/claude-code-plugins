@@ -35,6 +35,7 @@ function makeReply(runs, over = {}) {
     if (label.startsWith('git:')) return { head: SHA, changedFiles: [], tracked: requested(prompt) }
     if (label.startsWith('fix:')) return { status: 'fixed', rootCause: 'off by one', filesChanged: [allowed(prompt)[0]] }
     if (label === 'verify') return { passed: true, weakened: [], head: SHA, changedFiles: [] }
+    if (label === 'verify:weakening') return { weakened: [], head: SHA, changedFiles: [] }
     throw new Error('unexpected label ' + label)
   }
 }
@@ -115,6 +116,7 @@ test('green on the first run: one runner, no fixers, zero rounds', async () => {
   assert.equal(result.green, true)
   assert.equal(result.rounds, 0)
   assert.equal(result.stoppedBecause, 'green')
+  assert.equal(result.weakeningChecked, false)
   assert.deepEqual(result.remaining, [])
   assert.deepEqual(calls.map(c => c.opts.label), ['run:0'])
 })
@@ -132,10 +134,42 @@ test('green after one round: fixers, a re-run and the single final verifier (no 
   assert.deepEqual(result.changes[0].fixers.map(f => f.filesChanged), [['a.test.js'], ['b.test.js']])
 })
 
-test('finalVerify false skips the final verifier', async () => {
+test('finalVerify false skips the command re-run but still runs the cumulative-diff weakening review', async () => {
   const { result, calls } = await run({ command: 'npm test', finalVerify: false }, makeReply(TWO_FILES))
   assert.equal(result.green, true)
+  assert.equal(result.weakeningChecked, true)
   assert.equal(one(calls, 'verify'), undefined)
+  const w = one(calls, 'verify:weakening')
+  assert.ok(w)
+  assert.match(w.prompt, /git diff /)
+  assert.match(w.prompt, /testing:test-value/)
+  assert.match(w.prompt, /Do not run the test command/)
+})
+
+test('finalVerify false still catches test weakening and fails closed on null reviewer', async () => {
+  const found = [{ file: 'src/lib.rs', kind: 'loosened assertion', evidence: '-assert_eq!(x, 1)\n+assert!(x >= 0)' }]
+  const weakened = await run({ command: 'cargo test', finalVerify: false }, makeReply(TWO_FILES, { 'verify:weakening': { weakened: found, head: SHA, changedFiles: ['src/lib.rs'] } }))
+  assert.equal(weakened.result.green, false)
+  assert.equal(weakened.result.stoppedBecause, 'test-weakening')
+  assert.equal(weakened.result.weakeningChecked, true)
+  assert.deepEqual(weakened.result.weakening, found)
+
+  const missing = await run({ command: 'cargo test', finalVerify: false }, makeReply(TWO_FILES, { 'verify:weakening': null }))
+  assert.equal(missing.result.green, false)
+  assert.equal(missing.result.stoppedBecause, 'verify-failed')
+  assert.equal(missing.result.weakeningChecked, false)
+  assert.ok(missing.result.nulls.includes('verify:weakening'))
+})
+
+test('non-green stops after fixer dispatch still run the cumulative-diff weakening review', async () => {
+  const found = [{ file: 'a.test.js', kind: 'skipped test', evidence: '+it.skip(' }]
+  const runs = [red(fail('a.test.js', 2)), red(fail('a.test.js', 1))]
+  const { result, calls } = await run({ command: 'npm test', maxRounds: 1 }, makeReply(runs, { 'verify:weakening': { weakened: found, head: SHA, changedFiles: ['a.test.js'] } }))
+  assert.ok(one(calls, 'verify:weakening'))
+  assert.equal(result.green, false)
+  assert.equal(result.weakeningChecked, true)
+  assert.equal(result.stoppedBecause, 'test-weakening')
+  assert.deepEqual(result.weakening, found)
 })
 
 test('a final verifier that sees red turns the result red', async () => {
@@ -593,7 +627,7 @@ test('snapshot, fixture and runner config files count as test edits; source file
 
 test('the base re-run runs with finalVerify off, and a null result is not green', async () => {
   const runs = [TEST_AND_SRC[0], { ...GREEN, changedFiles: ['a.test.js'] }]
-  const { result, calls } = await run({ command: 'x', finalVerify: false }, makeReply(runs, { 'run:base': null }))
+  const { result, calls } = await run({ command: 'x', finalVerify: false }, makeReply(runs, { 'verify:weakening': { weakened: [], head: SHA, changedFiles: ['a.test.js'] }, 'run:base': null }))
   assert.ok(one(calls, 'run:base'))
   assert.equal(result.green, false)
   assert.equal(result.stoppedBecause, 'runner-failed')

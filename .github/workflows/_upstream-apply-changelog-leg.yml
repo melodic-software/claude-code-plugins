@@ -280,11 +280,20 @@ jobs:
 
       - name: Scan unpacked bundle objects for credentials
         id: stage-objects-scan
-        if: always() && steps.stage.outputs.has-output == 'true'
+        if: always() && (steps.stage.outputs.has-output == 'true' || steps.stage.outputs.has-harness-problems == 'true')
         uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
         with:
           gate-path: .lane-trusted/lib/publish-gate.mjs
           path: ${{ runner.temp }}/upstream-apply-changelog-out/scan-only/
+
+      - name: Report harness problems
+        id: harness-problems-summary
+        if: always() && steps.stage.outputs.has-harness-problems == 'true' && steps.stage-objects-scan.outputs.clean == 'true'
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          PROBLEMS_FILE: ${{ runner.temp }}/upstream-apply-changelog-out/scan-only/harness-problems.json
+        run: node .lane-trusted/.github/scripts/upstream-apply-changelog/report-harness-problems.mjs
 
       - name: Scan staged output for credentials
         id: stage-scan

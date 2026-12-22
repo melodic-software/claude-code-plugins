@@ -28,7 +28,7 @@ Offer it; launch only on the user's yes. The run edits the working tree and comm
 5. **Verification level.** Run the `read-verification.sh` command SKILL.md gives and copy its `verification:` line into the report
    ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
    Under `standard` and `strict` pass `finalVerify: true`; under `light` and `off` pass
-   `finalVerify: false`. Deterministic changed-file/HEAD checks and the base re-run run at every level.
+   `finalVerify: false`. Deterministic changed-file/HEAD checks, the cumulative-diff weakening review, and the base re-run run at every level.
 
 ## Launch
 
@@ -41,7 +41,7 @@ Offer it; launch only on the user's yes. The run edits the working tree and comm
 | `maxRounds` | Fix rounds, default 3, clamped to 1-5. |
 | `maxConcurrent` | Fixer wave size, default 2, clamped to 1-16. |
 | `roles` | The route output above, or omitted. |
-| `finalVerify` | Set by step 5 (the workflow defaults it to true when omitted): after a green run that dispatched any fixer, one final verifier re-runs the command and reviews the whole diff for test weakening. The base re-run below runs either way. |
+| `finalVerify` | Set by step 5 (the workflow defaults it to true when omitted): after a green run that dispatched any fixer, one final verifier re-runs the command in addition to reviewing the whole diff for test weakening. When `false`, the extra command re-run is skipped while the cumulative-diff weakening review (whenever any fixer was dispatched) and the base re-run still run. |
 | `startedAt`, `deadlineAt`, `timeBudgetMinutes` | Optional UTC deadline/time-budget fields surfaced to stage prompts for wall-clock pacing. |
 
 For an unattended or lane run, keep `maxRounds` and `maxConcurrent` at their defaults: which runs
@@ -54,7 +54,9 @@ If the run is interrupted, relaunch it with the same `args`; which agents return
 ## Read the result
 
 The result carries `green`, `rounds`, `remaining` (the failures still red), `changes` (per round:
-each fixer's root cause, files changed and any edit outside its group), `weakening`, `outsideEdits`,
+each fixer's root cause, files changed and any edit outside its group), `weakening`, `weakeningChecked`
+(`true` when the cumulative-diff weakening review ran and returned a verdict, `false` when no fixer was
+dispatched or the reviewer returned nothing), `outsideEdits`,
 `testEdits` (changed test, snapshot, fixture and runner config files, matched by path), `baseRerun`
 (when a green run has `testEdits`: the command's result in a throwaway worktree with those files
 as they stood at `base`), `base` (the commit the run started from), `nulls` (agents that returned

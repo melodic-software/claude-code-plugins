@@ -5,7 +5,7 @@ export const meta = {
   phases: [
     { title: 'Run', detail: 'one runner runs the command, lists failures, and checks changed files and HEAD deterministically' },
     { title: 'Fix', detail: 'one fixer per disjoint file group, in waves' },
-    { title: 'Verify', detail: 'single final verifier re-runs the command and reviews the whole diff for test weakening; a runner re-runs it with any edited test files restored from the starting commit' },
+    { title: 'Verify', detail: 'cumulative-diff test-weakening review runs whenever fixers were dispatched (finalVerify also re-runs the command); a runner re-runs it with any edited test files restored from the starting commit' },
   ],
 }
 
@@ -200,6 +200,11 @@ const FINAL_SCHEMA = {
   type: 'object',
   properties: { passed: BOOL, weakened: WEAKENED, head: STR, changedFiles: STRS, note: STR },
   required: ['passed', 'weakened', 'head', 'changedFiles'],
+}
+const WEAKENING_SCHEMA = {
+  type: 'object',
+  properties: { weakened: WEAKENED, head: STR, changedFiles: STRS, note: STR },
+  required: ['weakened', 'head', 'changedFiles'],
 }
 
 const changedList = base =>
@@ -455,6 +460,7 @@ while (true) {
 
 let green = stoppedBecause === 'green'
 let finalCheck = null
+let weakeningChecked = false
 if (green && FINAL_VERIFY && dispatched) {
   phase('Verify')
   ran.push('verify')
@@ -467,14 +473,39 @@ if (green && FINAL_VERIFY && dispatched) {
     { label: 'verify', phase: 'Verify', schema: FINAL_SCHEMA, ...opts('testing:green-verifier', R.verifier.single) }
   )
   if (v == null) nulls.push('verify')
+  weakeningChecked = v != null
   finalCheck = v ? { passed: Object.is(v.passed, true), weakened: Array.isArray(v.weakened) ? v.weakened : [], note: v.note || '' } : null
-  const tree = v ? judgeTree(v, []) : null
+  const tree = v ? judgeTree(v, outsideEdits) : null
   green = false
   if (!finalCheck) stoppedBecause = 'verify-failed'
   else if (!finalCheck.passed) stoppedBecause = 'verify-not-green'
   else if (finalCheck.weakened.length) { stoppedBecause = 'test-weakening'; weakening = finalCheck.weakened }
   else if (tree) stoppedBecause = tree
   else green = true
+} else if (dispatched) {
+  phase('Verify')
+  ran.push('verify:weakening')
+  const w = await agentRetry(
+    'Stage: weakening review. Read the whole ' + DIFF + ' and report every change that weakens a test, judged ' +
+    'against the testing:test-value skill: a deleted, skipped or disabled test, a loosened or removed assertion, ' +
+    'an expected value recomputed from the code under test, or a rewritten snapshot. Quote the diff lines as ' +
+    'evidence. Do not run the test command.' + CHANGED + TIME_NOTE + ' Change no file.',
+    { label: 'verify:weakening', phase: 'Verify', schema: WEAKENING_SCHEMA, ...opts('testing:green-verifier', R.verifier.single) }
+  )
+  if (w == null) nulls.push('verify:weakening')
+  weakeningChecked = w != null
+  const found = w && Array.isArray(w.weakened) ? w.weakened : []
+  const tree = w ? judgeTree(w, outsideEdits) : null
+  if (green) {
+    green = false
+    if (!w) stoppedBecause = 'verify-failed'
+    else if (found.length) { stoppedBecause = 'test-weakening'; weakening = found }
+    else if (tree) stoppedBecause = tree
+    else green = true
+  } else if (found.length) {
+    weakening = found
+    if (stoppedBecause !== 'head-moved' && stoppedBecause !== 'outside-edit') stoppedBecause = 'test-weakening'
+  }
 }
 
 const testEdits = lastChanged.filter(isTestFile)
@@ -501,6 +532,7 @@ return {
   stoppedBecause,
   stalledRootCauses,
   weakening,
+  weakeningChecked,
   outsideEdits,
   finalCheck,
   testEdits,
