@@ -63,14 +63,14 @@ jobs:
     name: Report Refused Trigger
     needs: verify-trigger
     if: needs.verify-trigger.outputs.trigger-trusted != '' && github.run_attempt == '1'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
     cache-mode: none
     permissions: { issues: write }
-    uses: $/.github/workflows/_report-refused-trigger.yml
-    with:
-      workflow: upstream-apply-changelog
-      refused: ${{ needs.verify-trigger.outputs.trigger-trusted == 'false' }}
-      reason: ${{ needs.verify-trigger.outputs.reason }}
-      impact: new Claude Code releases are not taken in
+    steps:
+      - name: Report or clear the refusal
+        uses: $/.github/actions/report-refused-trigger
+        with: { workflow: upstream-apply-changelog, refused: "${{ needs.verify-trigger.outputs.trigger-trusted == 'false' }}", reason: "${{ needs.verify-trigger.outputs.reason }}", impact: new Claude Code releases are not taken in }
 
   select-release:
     name: Select Release
@@ -144,8 +144,7 @@ jobs:
     needs: select-release
     if: needs.select-release.outputs.proceed == 'true' && needs.select-release.outputs.next-leg != 'subscription' && github.run_attempt == '1'
     cache-mode: read
-    permissions:
-      contents: read
+    permissions: { contents: read }
     uses: $/.github/workflows/_upstream-apply-changelog-scrub.yml
     with:
       leg: key
@@ -163,8 +162,7 @@ jobs:
       ${{ !cancelled() && needs.select-release.outputs.proceed == 'true' && github.run_attempt == '1'
       && (needs.verify-env-scrub.outputs.next-leg == 'subscription' || needs.select-release.outputs.next-leg == 'subscription') }}
     cache-mode: read
-    permissions:
-      contents: read
+    permissions: { contents: read }
     uses: $/.github/workflows/_upstream-apply-changelog-scrub.yml
     with:
       leg: subscription
@@ -184,8 +182,7 @@ jobs:
       ${{ !cancelled() && needs.select-release.outputs.proceed == 'true' && github.run_attempt == '1'
       && needs.verify-env-scrub-subscription.outputs.next-leg == 'fallback' }}
     cache-mode: read
-    permissions:
-      contents: read
+    permissions: { contents: read }
     uses: $/.github/workflows/_upstream-apply-changelog-scrub.yml
     with:
       leg: fallback
@@ -215,9 +212,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     cache-mode: read
-    permissions:
-      contents: read
-      id-token: write
+    permissions: { contents: read, id-token: write }
     outputs: { head: "${{ steps.write.outputs.head }}" }
     steps:
       - name: Check out the default branch tip
@@ -254,9 +249,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     cache-mode: read
-    permissions:
-      contents: read
-      id-token: write
+    permissions: { contents: read, id-token: write }
     steps:
       - name: Check out the default branch tip
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -349,9 +342,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     cache-mode: read
-    permissions:
-      contents: read
-      id-token: write
+    permissions: { contents: read, id-token: write }
     env:
       API_BUDGET_TOKEN: lanes-app
       GIT_CONFIG_GLOBAL: /dev/null
@@ -404,9 +395,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     cache-mode: read
-    permissions:
-      contents: read
-      id-token: write
+    permissions: { contents: read, id-token: write }
     outputs: { done: "${{ steps.publish.outputs.done }}" }
     env:
       API_BUDGET_TOKEN: lanes-app

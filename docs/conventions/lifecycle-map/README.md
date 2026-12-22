@@ -8,7 +8,7 @@ until a production repository exists (ledger Q1023). The rules each lane follows
 in [the PR pipeline contract](../pr-pipeline/README.md) and `docs/conventions/pr-pipeline.yaml`;
 this map only places the tasks.
 
-This map is a point-in-time snapshot, written by hand. **As of**: 2026-12-22, every
+This map is a point-in-time snapshot, written by hand. **As of**: 2026-12-17, every
 `.github/workflows/*.yml` file has a row, named in its Task cell or its Shape cell, and every
 plugin in `.claude-plugin/marketplace.json` is listed once under [Plugins](#plugins). Required CI
 runs `scripts/check-lifecycle-map.sh --check` to enforce that file and plugin parity; triggers,
@@ -102,7 +102,7 @@ So the table has only the step and what it produces.
 | Label merge paths | step in `file-demotion-issues.yml` | git host | no | the silent-revert canary completes on main | the commits the push brought | merge-path labels on the merged and reverted PRs | no record of its own; the whole `file-demotion-issues.yml` run: 1086 runs, median 1.7 min per run | none: no model |
 | Report a red main | step in `file-demotion-issues.yml` | observability | no | a scheduled or dispatched PR Require Checks run fails on main | the failed run and its re-run | red-main log issue naming the culprit | no record of its own; the whole `file-demotion-issues.yml` run: 1086 runs, median 1.7 min per run | none: no model |
 | Close cleared records | step in `file-demotion-issues.yml` | tracker | no | a scheduled PR Require Checks run completes on main; `workflow_dispatch` with `close-cleared` | open records; main's run results | records main has cleared, closed | no record of its own; the whole `file-demotion-issues.yml` run: 1086 runs, median 1.7 min per run | none: no model |
-| Report a refused trigger (`_report-refused-trigger.yml`) | step in `file-demotion-issues.yml` and `upstream-apply-changelog.yml` | observability | no | called by both when `verify-trigger` refuses a first attempt, and by `upstream-apply-changelog.yml` when it accepts one | the refusal reason; the account that started the run; the run on main that did not pass | one issue per workflow and refused account, closed by that account's next accepted run | no runs yet | none: no model |
+| Report a refused trigger | step in `file-demotion-issues.yml` and `upstream-apply-changelog.yml` | observability | no | both, when `verify-trigger` refuses a first attempt; `upstream-apply-changelog.yml`, also when it accepts one | the refusal reason; the account that started the run; the run on main that did not pass | one issue per workflow and refused account, closed by that account's next accepted run | no runs yet | none: no model |
 | Mutation test the change (`on-mutation-tests.yml`) | own run | runner | yes | schedule, daily; `workflow_dispatch` | `automation.json`; `main` history and test targets | job summary; mutation findings; OTel telemetry artifact | no runs yet | `run-mutation-tests` in `melodic-software/ci-workflows` |
 | Audit test selection (`maintenance-audit-test-selection.yml`) | own run, or after `pr-require-checks.yml` | observability | no | schedule; `workflow_dispatch`; PR Require Checks completes on main | suite traces; selector replays | job summary and artifact | 24 runs, median 0.1 min per run; no lane-outcome record (Actions runs API) | none: no model |
 

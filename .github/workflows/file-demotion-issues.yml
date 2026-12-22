@@ -63,12 +63,7 @@ jobs:
           sparse-checkout-cone-mode: false
       - name: Evaluate demotion trigger
         id: resolve
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          GITHUB_REF: ${{ github.ref }}
-          REPOSITORY: ${{ github.repository }}
-          CLOSE_CLEARED: ${{ inputs.close-cleared }}
-          WORKFLOW_RUN_JSON: ${{ github.event_name == 'workflow_run' && toJSON(github.event.workflow_run) || '' }}
+        env: { EVENT_NAME: "${{ github.event_name }}", GITHUB_REF: "${{ github.ref }}", REPOSITORY: "${{ github.repository }}", CLOSE_CLEARED: "${{ inputs.close-cleared }}", WORKFLOW_RUN_JSON: "${{ github.event_name == 'workflow_run' && toJSON(github.event.workflow_run) || '' }}" }
         run: node .base/.github/scripts/post-merge-demotion-alert/resolve-trigger.mjs
 
   verify-trigger:
@@ -86,10 +81,14 @@ jobs:
     name: Report Refused Trigger
     needs: [verify-trigger]
     if: needs.verify-trigger.outputs.trigger-trusted == 'false' && github.run_attempt == '1'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
     permissions: { issues: write }
-    cache-mode: none
-    uses: $/.github/workflows/_report-refused-trigger.yml
-    with: { workflow: file-demotion-issues, refused: true, reason: "${{ needs.verify-trigger.outputs.reason }}", impact: nobody is told when a check on main fails, missed-run: "${{ github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.html_url || '' }}" }
+    concurrency: { group: report-refused-trigger-file-demotion-issues, cancel-in-progress: false, queue: max }
+    steps:
+      - name: Report the refused run
+        uses: $/.github/actions/report-refused-trigger
+        with: { workflow: file-demotion-issues, refused: "true", reason: "${{ needs.verify-trigger.outputs.reason }}", impact: nobody is told when a check on main fails, missed-run: "${{ github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.html_url || '' }}" }
 
   file-demotion-issue:
     name: File Demotion Issue
