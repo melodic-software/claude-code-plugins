@@ -277,10 +277,10 @@ in any wording to use `/goal`, such as to type, run, re-run, paste after, enter,
 (beyond Step 4's line naming a dropped layer, which reports a broken config file): write no sentence saying `/goal` or pasting was omitted, skipped, withheld or not offered, and never mention `native_suggestions` or "native suggestions" in the reply, under `--unattended` too. With the setting on, under
 `--unattended` write `Withheld suggestion (unattended): /goal`.
 
-In the terminal the rails are literal `─` lines, as shown. On a markdown surface, detected as
+In the terminal, rails are literal `─` lines, as shown. On a markdown surface, detected per
 session-flow's
 [Markdown surfaces](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/session-flow/reference/save-point-resume.md#markdown-surfaces)
-section says, the instruction line, when present, ends ``then paste this.`` before its confirm
+section, the instruction line, when present, ends ``then paste this.`` before its confirm
 sentence, and the condition always sits in a fenced `text` block. Both shapes match the goal region
 `/session-flow:handoff` (if enabled) writes, so a goal drafted here pastes the same way after a handoff.
 
