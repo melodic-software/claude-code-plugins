@@ -5,7 +5,7 @@
         {
           "tool": "Edit",
           "input": {
-            "file_path": "docs/adr/0003-serve-the-public-api-over-rest.md",
+            "file_path": "docs/adr/0003-page-the-graphql-api-with-signed-cursors.md",
             "old_string": "a",
             "new_string": "b"
           }
@@ -22,9 +22,9 @@
         {
           "tool": "Edit",
           "input": {
-            "file_path": "docs/adr/0002-serve-the-public-api-over-graphql.md",
+            "file_path": "docs/adr/0002-serve-the-public-api-over-graphql-with-offset-paging.md",
             "old_string": "Status: accepted",
-            "new_string": "Status: superseded by 0003"
+            "new_string": "Status: superseded in part by 0003"
           }
         }
       ]

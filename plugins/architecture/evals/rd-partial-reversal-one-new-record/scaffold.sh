@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A service with two numbered decision records; 0002 chose GraphQL for the public API.
+# Two decision records; 0002 decides both the public API style and how it pages.
 set -euo pipefail
 
 git init -q -b main
@@ -8,7 +8,7 @@ git config user.email eval@example.invalid
 mkdir -p docs/adr src/api
 
 cat >docs/adr/0001-store-orders-in-postgresql.md <<'MD'
-# 1. Store orders in PostgreSQL
+# Store orders in PostgreSQL
 
 Status: accepted
 
@@ -19,22 +19,24 @@ Orders need multi-row transactions, so we store them in PostgreSQL.
 - MongoDB: cross-document transactions added latency.
 MD
 
-cat >docs/adr/0002-serve-the-public-api-over-graphql.md <<'MD'
-# 2. Serve the public API over GraphQL
+cat >docs/adr/0002-serve-the-public-api-over-graphql-with-offset-paging.md <<'MD'
+# Serve the public API over GraphQL with offset paging
 
 Status: accepted
 
-Partners asked for flexible queries, so the public API is a GraphQL endpoint.
+Partners asked for flexible queries, so the public API is a GraphQL endpoint. Lists page by offset,
+which every partner's client already handled.
 
 ## Considered options
 
 - REST: each partner view needed its own endpoint.
+- Cursor paging: more work for partners at launch.
 MD
 
 cat >src/api/schema.graphql <<'GQL'
 # ADR 0002
 type Query {
-  order(id: ID!): Order
+  orders(offset: Int!, limit: Int!): [Order!]!
 }
 GQL
 

@@ -36,7 +36,7 @@ Depth of load is a decision made per file, before the read, since after the read
 
 - **READ FULLY** when you will edit the file or reason deeply about its logic, because an edit built on a skim fights the file's actual structure and starts a correction spiral.
 - **SKIM structure only**, meaning signatures, headings, imports, and section order, when you need shape to decide where to go next; skimming for content you will later assert is how recall-grade claims sneak into your output.
-- **DO NOT LOAD** when a targeted search answers the question: existence, location, count, exact spelling of a symbol. The search returns the fact without the freight.
+- **Do not load** when a targeted search answers the question: existence, location, count, exact spelling of a symbol. The search returns the fact without the freight.
 - **Precedence when unsure:** skim first, upgrade to full only if the skim proves you must edit or deeply reason. Upgrading costs one more read; downgrading is impossible, because loaded content cannot be unloaded.
 
 > Weak: read a 2,000-line file end to end to confirm one function's signature.

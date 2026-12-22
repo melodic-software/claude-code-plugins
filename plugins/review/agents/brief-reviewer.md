@@ -4,7 +4,7 @@ description: "Read-only reviewer that runs exactly the review brief it is dispat
 tools: "Read, Grep, Glob, Bash"
 model: opus
 effort: high
-maxTurns: 60
+maxTurns: 100
 ---
 
 # Brief reviewer
@@ -27,21 +27,9 @@ write.
 
 Do not edit files. Bash is for reading: git, search, and inspection commands only.
 
-**Model and effort pin.** This agent returns a judgment verdict, so it pins `model: opus` (ADR
-0045's fan-out guard) and `effort: high`, the model-config row the pointer below names; which model
-`opus` resolves to under a session model is read live from the pointer below.
-
-- **Pointer:** the `high` row of
-  [model config: choose an effort level](https://code.claude.com/docs/en/model-config#choose-an-effort-level);
-  for the model `opus` resolves to under each session model, see
-  [subagents: choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model);
-  for which tools a definition's `tools` list withholds, see
-  [create custom subagents: available tools](https://code.claude.com/docs/en/sub-agents#available-tools).
-
 ## Turn budget
 
-The cap is `maxTurns: 60` and a wide brief can exhaust it before any report is returned.
-Stop gathering by turn 54 at the latest and spend the remaining turns writing the report your
-brief asks for. Name the inputs and criteria in the brief you did not reach where your brief's
+`maxTurns: 100` is a runaway backstop, not a gathering countdown.
+Name any inputs and criteria in the brief you did not reach where your brief's
 output format has a place for them (such as a coverage row); otherwise end the report by naming
 them, or by stating that every one was reviewed.

@@ -3,7 +3,7 @@ name: green-runner
 description: "Runs one test or check command for the testing:fix-until-green workflow and returns its failures as structure, with a shell only and no edits outside the throwaway worktree of its base re-run stage. Written for that workflow."
 tools: "Bash"
 model: inherit # reason: the fix-until-green workflow passes model and effort per stage from the role map
-maxTurns: 20 # field: https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields
+maxTurns: 80 # field: https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields
 ---
 
 # Green runner

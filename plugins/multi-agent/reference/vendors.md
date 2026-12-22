@@ -95,7 +95,10 @@ reason, and covers the rest.
   recommends nothing, and lets the user choose. Reference images are Codex-only (at most 5
   user-named local PNG, JPEG, or WebP files passed by absolute path in the prompt as
   `referenced_image_paths` after `Read` pre-inspection and unchanged-upload disclosure, with no
-  `--image` flag on `delegate`; not supported for Antigravity — see route step 10 and ADR 0127).
+  `--image` or `-i` flag on `delegate`: a flag would widen `delegate`, `external-agents` and the
+  Codex provider record without narrowing what Codex's `workspace-write` sandbox can read; not
+  supported for Antigravity, whose write mode has no network isolation and whose image tool
+  documents no directory limit; see route step 10).
 
 ## Benchmarks and trust model
 

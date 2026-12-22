@@ -5,7 +5,7 @@ set -uo pipefail
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 AGENTS="$PLUGIN_DIR/agents"
 SENTINEL='Coverage: in progress'
-RESERVE=6
+MIN_BACKSTOP=80
 declare -A EXEMPT=(
   ["stage-normalizer"]='a single Read-only extraction pass whose output schema the workflow enforces'
 )
@@ -79,11 +79,16 @@ for a in "${CAPPED[@]}"; do
   else
     fail "$a Turn budget states the frontmatter cap" "frontmatter maxTurns '$cap', Turn budget 'maxTurns: ${bcap:-none}'"
   fi
-  stop="$(get "$f" stop)"
-  if [[ -n $cap && -n $stop ]] && ((stop <= cap - RESERVE)); then
-    pass "$a stops gathering at least $RESERVE turns below its cap ($stop of $cap)"
+  if [[ -n $cap ]] && ((cap >= MIN_BACKSTOP)); then
+    pass "$a sets a generous runaway backstop (maxTurns: $cap >= $MIN_BACKSTOP)"
   else
-    fail "$a stops gathering at least $RESERVE turns below its cap" "stop turn '${stop:-none}', cap '$cap'"
+    fail "$a sets a generous runaway backstop" "frontmatter maxTurns '${cap:-none}', expected >= $MIN_BACKSTOP"
+  fi
+  stop="$(get "$f" stop)"
+  if [[ -z $stop ]]; then
+    pass "$a Turn budget carries no early-wrap-up turn countdown"
+  else
+    fail "$a Turn budget carries no early-wrap-up turn countdown" "found premature 'Stop gathering by turn $stop' countdown"
   fi
   flag "$f" reach "$a Turn budget ends the report naming what it did not reach"
 done

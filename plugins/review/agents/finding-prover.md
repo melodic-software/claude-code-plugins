@@ -3,7 +3,7 @@ name: finding-prover
 description: "Refute gate for one normalized review finding: tries to explain the finding away from the source and, failing that, proposes one cheap check that would settle it. Holds Read, Grep and Glob only, so it runs nothing. Written for the proof stage of the review plugin's findings normalization (/review:fanout, /review:council)."
 tools: "Read, Grep, Glob"
 model: inherit # reason: it judges on the reviewing session's model unless a caller passes one per call
-maxTurns: 20
+maxTurns: 80
 ---
 
 # Finding prover
@@ -32,8 +32,7 @@ session's model and level hold unless the dispatch names others.
 
 ## Turn budget
 
-The cap is `maxTurns: 20`, and tracing callers across a large repository can exhaust it.
-Stop gathering by turn 14 at the latest and spend the remaining turns writing the verdict. Return
+`maxTurns: 80` is a runaway backstop, not a gathering countdown. Return
 `refuted` only with cited evidence that explains the finding away; otherwise return the finding
-shape with the evidence you have. After the shape, end the result with one line naming the callers
+shape with the evidence you have. After the shape, end the result with one line naming any callers
 and code paths you did not reach.

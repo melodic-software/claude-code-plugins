@@ -53,7 +53,7 @@ naming workflows, labels, or sections:
 
 ### Escalation record write
 
-[record write](escalation-record-write-contract.md), [launch mode](escalation-record-write-launch-mode.md)
+[record write](escalation-record-write-contract.md), [launch mode](escalation-record-write-launch-mode.md), [harness problems & pacing](harness-problems.md)
 
 ### Out-of-band notification seam
 

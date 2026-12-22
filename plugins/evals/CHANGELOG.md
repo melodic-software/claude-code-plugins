@@ -1,5 +1,11 @@
 # Changelog: evals
 
+## [0.37.13] - 2026-12-22
+
+### Changed
+
+- Reframed the `evals:design` criteria-doc checklist as non-ceremonial completion guidance.
+
 ## [0.37.12] - 2026-12-22
 
 ### Fixed

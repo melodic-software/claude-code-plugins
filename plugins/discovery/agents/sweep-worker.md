@@ -3,7 +3,7 @@ name: sweep-worker
 description: "Runs one stage of the discovery:research-sweep workflow (search, read, consolidate, skeptic, critic or synthesis) with web search and fetch only: no shell, no file access. Written for the research-sweep workflow, whose prompt names the stage."
 tools: "WebFetch, WebSearch"
 model: inherit # reason: the research-sweep workflow passes model and effort per stage from the role map
-maxTurns: 20
+maxTurns: 80
 omitClaudeMd: true # reason: a web-only stage over untrusted pages follows only its prompt; record in the README paragraph after the Workflow table
 ---
 

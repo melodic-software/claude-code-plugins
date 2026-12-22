@@ -62,17 +62,16 @@ Reason: <the decision this feeds, and who the output is for>
 Memory slice: <memory_dir>/<slug>/              # the sub-slice on a fan-out or a collision
 Memory root: <memory_dir>
 Budget: <low|medium|full>, optionally followed by words on the depth this session authorized
-Turn budget: <turns of gathering before the agent writes and hands back; at or below the agent's default stop turn (30)>
+Turn budget: <optional; omit for normal depth, or pass a narrower gathering turn limit below maxTurns>
 Capability flags: nested spawning <available|unavailable>
 ```
 
 **The Budget field is carried on two lines.** `Budget:` states depth in words; `Turn budget:`
-states the turn by which the agent stops gathering, in the same unit as its `maxTurns` (assistant
-turns, where one turn may hold several parallel tool calls). A free-text budget such as "thorough
-single pass" bounds no turn count; a named stop turn leaves the agent turns to write before its
-limit. It can only move the agent's stop turn earlier than the default its own definition names:
-an agent ignores a higher value and notes it in `open_questions`. It is degradable: an agent that
-does not receive it stops gathering at that default.
+is optional narrowing guidance in assistant turns (the same unit as `maxTurns`, where one turn may
+hold several parallel tool calls). Omit `Turn budget:` for normal runs so the worker finishes its
+assigned scope without cutting gathering short on an artificial countdown (`maxTurns: 100` is a
+runaway backstop). Pass a lower number only when the parent wants a narrower pass; an agent ignores
+a value above its `maxTurns` and notes it in `open_questions`.
 
 ### `Budget:` vocabulary
 
@@ -92,11 +91,8 @@ opens with no listed word is read as `full`, and the worker names that reading i
 `open_questions`. Explore and trace-intent have no Effort table, so for them the word asks for a
 narrower pass and the agent names the level it ran at.
 
-**A research `Budget: low` writes `Turn budget: 15`.** Fifteen leaves 25 of the worker's 40
-`maxTurns` for the index and sidecar writes and the return, and
-it sits below the default stop turn (30), so the worker honors it. The number is a judgment, sized
-so the gathering a `low` row allows fits well inside it. Other `Budget:` words leave the value to
-the parent, up to that default.
+**A research `Budget: low` may write `Turn budget: 15`** when the parent wants a narrow pass capped
+well below `maxTurns: 100`. Other `Budget:` words omit `Turn budget:` unless narrowing is needed.
 
 **Research adds three more labeled lines.** `Source breadth:` because source breadth is the
 caller's level, which the worker cannot read reliably; `Evidence use:` because
@@ -164,8 +160,8 @@ resolve, **pass neither**, and the definition's pins are the fallback. Cost: a r
 effort can differ from the pin in either direction, and what that does to spend is the
 [Manage costs](https://code.claude.com/docs/en/costs) page's to state, not this file's.
 
-Every producing worker spends `maxTurns: 40`. Why 40 stays is the harness-facts record
-"`maxTurns` is set per definition, so 40 is a checkpoint, not a completion budget". How the pins
+Every producing worker sets `maxTurns: 100`. Why 100 is a backstop rather than a countdown is the harness-facts record
+"`maxTurns` is set per definition as a runaway backstop, not a gathering countdown". How the pins
 and the per-call parameters rank against the consumer's subagent-model environment settings is not
 restated here. Record:
 [Harness facts the dispatch design rests on](parent-contract-verification.md#harness-facts-the-dispatch-design-rests-on),
@@ -176,8 +172,8 @@ for a collision or a parallel fan-out. No one can tell from the path alone which
 is the configured root, and the root is where the self-ignoring `.gitignore` guard belongs. An agent
 that has to derive it derives-and-flags rather than stopping, so the cost is a recoverable wrong
 guess, not a halt. It is the one envelope field an agent repairs by deriving a value. The
-`Turn budget:` line is also degradable, but its absence falls back to a fixed default rather than a
-derived guess. Topic/scope, reason and slice path are the hard stop.
+`Turn budget:` line is optional: its absence means no gathering cutoff (no fixed default), leaving only
+the worker's `maxTurns` runaway backstop. Topic/scope, reason and slice path are the hard stop.
 
 ### Capability flags carry what was probed, and nothing else
 
@@ -347,7 +343,8 @@ A re-read spends a turn of the agent's limit on content already in its context. 
 > rather than Bash `cat`, `sed -n`, or `grep`, so your reads stay easy to recognize as reads, for
 > you and for anyone auditing the run. The same holds for a page you have already fetched: its text
 > is in your context, so fetch it again only when you need content the first fetch did not return.
-> Every turn spent re-reading is a turn taken from gathering before your stop turn.
+> Every turn spent re-reading is a turn wasted against your `maxTurns` backstop (or any narrower
+> `Turn budget:` the parent explicitly set).
 
 ## The write boundary, stated once
 

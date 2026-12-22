@@ -204,12 +204,7 @@
         ],
         "maxTurns": 25,
         "incremental": {
-          "enabled": true,
-          "partitionCache": true,
-          "carryForwardSecurityOnNonSensitiveDelta": true,
-          "allowTestOnlyDelta": true,
-          "followUpMode": "delta-focused",
-          "convergeAfterRound": 2
+          "allowTestOnlyDelta": true
         }
       },
       "security-review": {
@@ -223,14 +218,7 @@
         "escalateOn": [
           "findings"
         ],
-        "maxTurns": 25,
-        "incremental": {
-          "enabled": true,
-          "partitionCache": true,
-          "carryForwardSecurityOnNonSensitiveDelta": true,
-          "allowTestOnlyDelta": false,
-          "followUpMode": "delta-focused"
-        }
+        "maxTurns": 25
       },
       "pull-request-unblocking": {
         "enabled": true,
@@ -311,7 +299,11 @@
       "escalateOn": [
         "security-path",
         "billing"
-      ]
+      ],
+      "semanticClassifier": {
+        "enabled": true,
+        "mode": "advisory"
+      }
     },
     "pull-request-unblocking": {
       "enabled": true,
@@ -385,6 +377,9 @@
     },
     "trigger": "post-merge-count",
     "everyMerges": 15
+  },
+  "policyCascade": {
+    "enabled": true
   },
   "telemetry": {
     "otel": true,
@@ -553,6 +548,10 @@
           "effect": "read-only"
         },
         "spec-verify": {
+          "enabled": true,
+          "effect": "read-only"
+        },
+        "merge-risk-classifier": {
           "enabled": true,
           "effect": "read-only"
         }
@@ -768,6 +767,24 @@
           "effect": "branch-push"
         },
         "publish-skill-edit-pr": {
+          "enabled": true,
+          "effect": "pull-request-write"
+        }
+      }
+    },
+    "recover-red-main": {
+      "enabled": true,
+      "allowedEffects": [
+        "read-only",
+        "branch-push",
+        "pull-request-write"
+      ],
+      "activities": {
+        "push-red-main-revert": {
+          "enabled": true,
+          "effect": "branch-push"
+        },
+        "open-red-main-revert-pr": {
           "enabled": true,
           "effect": "pull-request-write"
         }

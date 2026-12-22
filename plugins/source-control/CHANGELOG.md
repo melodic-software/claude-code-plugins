@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.5.2] - 2026-12-22
+
+### Changed
+
+- Added wall-clock pacing and `.claude/lane-problems/` harness-problem reporting aligned with `run-result.v1.json` to `babysit-loop`.
+
 ## [21.5.1] - 2026-12-21
 
 ### Changed

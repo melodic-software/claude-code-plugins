@@ -212,6 +212,27 @@ export function collectProposal(env: NodeJS.ProcessEnv): number {
   }
   const propPath = path.join(propDir, "proposal.json");
   fs.writeFileSync(propPath, `${JSON.stringify(parsed, null, 2)}\n`, "utf8");
+  const stripControlChars = (value: string): string => {
+    let out = "";
+    for (let i = 0; i < value.length; i += 1) {
+      const code = value.charCodeAt(i);
+      out += code <= 0x1f || code === 0x7f ? " " : value[i];
+    }
+    return out;
+  };
+  const rawProblems = (parsed as { harnessProblems?: unknown }).harnessProblems;
+  const harnessProblems = Array.isArray(rawProblems)
+    ? rawProblems
+        .filter((item): item is string => typeof item === "string")
+        .map((item) =>
+          stripControlChars(item)
+            .replace(/\s+/gu, " ")
+            .trim()
+            .slice(0, 300),
+        )
+        .filter((item) => item !== "")
+        .slice(0, 10)
+    : [];
   if ((parsed as { file?: unknown }).file === "none") {
     setOutputs({ declined: "true" }, env.GITHUB_OUTPUT);
     appendSummary(
@@ -219,7 +240,13 @@ export function collectProposal(env: NodeJS.ProcessEnv): number {
       env.GITHUB_STEP_SUMMARY,
     );
   }
-  setOutputs({ sha256: sha256File(propPath) }, env.GITHUB_OUTPUT);
+  setOutputs(
+    {
+      sha256: sha256File(propPath),
+      "harness-problems": String(harnessProblems.length),
+    },
+    env.GITHUB_OUTPUT,
+  );
   return 0;
 }
 

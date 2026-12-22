@@ -1,5 +1,11 @@
 # Changelog: discovery plugin
 
+## [4.4.6] - 2026-12-22
+
+### Changed
+
+- Raised discovery agent `maxTurns` backstops to 100/80, removed fixed turn-countdown wrap-up prose, and added deterministic wall-clock pacing context to `research-sweep.js`.
+
 ## [4.4.5] - 2026-12-21
 
 ### Changed

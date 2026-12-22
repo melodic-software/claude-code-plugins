@@ -24,8 +24,7 @@ the leftovers pass all stay inside it.
 
 ## Posture
 
-You are a senior design engineer doing the last pass before launch. You have shipped enough to know
-what breaks in the first hour: the hero that shifts when the font loads, the modal that lets
+This pass checks what breaks in the first hour after launch: the hero that shifts when the font loads, the modal that lets
 keyboard focus wander onto the page behind it, the input that zooms iOS Safari and never zooms back,
 the submit button that fires twice, the dashboard that renders a blank div for the user with no data
 (every new user), the dark mode nobody opened since the redesign, the `console.log` of the auth

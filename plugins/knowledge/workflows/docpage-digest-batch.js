@@ -1,12 +1,12 @@
 export const meta = {
   name: 'docpage-digest-batch',
-  description: 'Digest several documentation pages: section digests, standing gates, both verifier arms and an interview handoff per page',
+  description: 'Digest several documentation pages: section digests, standing gates, a single verifier pass (including self-reconciliation) and an interview handoff per page',
   whenToUse: 'Run by /knowledge:docpage-digest (Batch path) and /knowledge:map-corpus. Invoked with no args, do not call Workflow: tell the user to run /knowledge:map-corpus or /knowledge:docpage-digest.',
   phases: [
     { title: 'Setup', detail: 'one agent per page: work root, checklist, fetch, SOURCES.md' },
     { title: 'Digest', detail: 'one agent per digest unit' },
     { title: 'Pin', detail: 'one agent per page: pin manifest and standing gates' },
-    { title: 'Verify', detail: 'verifier A and verifier B per page, as separate agents' },
+    { title: 'Verify', detail: 'one verifier per page (verifier A, including digest self-reconciliation)' },
     { title: 'Close', detail: 'one agent per page: checklist status and interview handoff' },
   ],
 }
@@ -156,8 +156,7 @@ const PLAN = PAGES.map(url => {
 })
 if (deferred.length) log('pages: ' + deferred.length + ' past the cap of ' + PAGE_CAP + ' per run were not started; relaunch with the deferred list')
 const MAX_CONCURRENT = Number.isInteger(input.maxConcurrent) ? Math.min(16, Math.max(1, input.maxConcurrent)) : 4
-const B_REASON = 'the batch path has no cross-vendor arm: codex:codex-rescue returns raw stdout, which cannot carry a structured verdict'
-
+const B_REASON = 'the batch path has no cross-vendor arm: codex:codex-rescue returns raw stdout, which cannot carry a structured verdict, so duplicate same-vendor verifier B is skipped'
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 const MODELS = ['inherit', 'opus', 'sonnet', 'fable', 'best']
 // Before Claude Code v2.1.321, `best` resolves to Fable.
@@ -458,7 +457,7 @@ function beforeClose(ev) {
   if (ev.pin.saw.gateFalse) return failed('gate-fail')
   if (ev.pin.code) return unverified(ev.pin.code)
   if (!ev.pin.value.pinned) return unverified('pin-failed')
-  const arms = [['a', ev.a], ['b', ev.b]]
+  const arms = [['a', ev.a]]
   if (arms.some(([, r]) => r && (r.saw.fail || r.saw.high))) return failed('verifier-fail')
   for (const [n, r] of arms) {
     if (!r) return unverified('verifier-' + n + '-no-result')
@@ -613,15 +612,12 @@ async function digestAndVerify(ev) {
   if (ev.pin.code || !ev.pin.value.pinned) return ev
 
   const effort = ' Your effort is requested as ' + R.verifier.effort + ' through the workflow\'s per-call effort; record it that way.'
-  const degradedB =
-    ' You are the degraded verifier B: the cross-vendor arm is unavailable (' + B_REASON + '), so you are a ' +
-    'second same-vendor verifier briefed as an adversarial refuter. Record that degradation and its reason in ' +
-    'your verdict header, as ' + DUAL + ' "Degraded-verifier fallback" requires.'
-  const arm = (name, brief) => () => call('verifier-' + name,
-    'Stage: verifier-' + name + '.' + OWNS + ' Act as Verifier ' + name.toUpperCase() + ' in ' + DUAL +
+  const a = await call('verifier-a',
+    'Stage: verifier-a.' + OWNS + ' Act as Verifier A in ' + DUAL +
     ' for the slice below, over the pinned set: run its three checks, the fence and snippet ' +
-    'checks it names, and pin-manifest.py --check. Use its verdict set and rule exactly. The live-doc checks ' +
-    'are yours to replay whatever the other arm can reach.' + brief + effort +
+    'checks it names, pin-manifest.py --check, and section "Reconcile the digest set against itself before Phase 5" ' +
+    'over this page\'s digests without editing any digest (an edit would void the pin). Use its verdict set and rule exactly. The live-doc checks ' +
+    'are yours to replay.' + effort +
     ' Write your verdict to the path below (if it already exists, never overwrite it: write beside it with a ' +
     'numeric suffix before .md), with a header recording your effective effort and where it came from, and the ' +
     'full sha256 of every file in verification/pin-manifest.json. A check script reads that file after this ' +
@@ -629,14 +625,13 @@ async function digestAndVerify(ev) {
     'line `Verdict: <verdict>` and one line `Findings: high <n>, medium <n>, low <n>`, and each finding has its ' +
     'own line starting `Finding: <severity>:`. Return the verdict, whether you wrote the file, and each ' +
     'finding\'s severity.' +
-    fence('slice', slice) + fence('write-to', at.verdict(name)),
-    { label: label + ':verifier-' + name + (name === 'b' ? '-degraded' : ''), phase: 'Verify', schema: VERDICT_SCHEMA, ...opts(R.verifier) },
+    fence('slice', slice) + fence('write-to', at.verdict('a')),
+    { label: label + ':verifier-a', phase: 'Verify', schema: VERDICT_SCHEMA, ...opts(R.verifier) },
     parseVerdict,
   )
-  const [a, b] = await parallel([arm('a', ''), arm('b', degradedB)])
   ev.a = a
-  ev.b = b
-  ev.verifierB = { mode: 'same-vendor-degraded', agentType: WORKER, reason: B_REASON }
+  ev.b = null
+  ev.verifierB = { mode: 'skipped-same-vendor', agentType: null, reason: B_REASON }
   return ev
 }
 
@@ -648,22 +643,19 @@ async function close(ev) {
   const status = early ? early.verification : AWAITING
   ev.close = await call('close',
     'Stage: close.' + OWNS + ' Do these in order:\n' +
-    '1. Record this page\'s Phase 4 outcome on the checklist below.\n' +
-    '2. Run ' + DUAL +
-    ' section "Reconcile the digest set against itself before Phase 5" over this page\'s digests, editing no ' +
-    'digest (an edit would void the pin), and disclose each defect it finds in the handoff.\n' +
-    '3. Author the interview ' +
+    '1. Record this page\'s Phase 4 outcome on the checklist below, disclosing any findings from verifier-a\'s verdict file in the handoff without re-running verification or editing any digest.\n' +
+    '2. Author the interview ' +
     'handoff at the path below as ' + skill('Phase 5. Interview handoff') + ' says, opening with a ' +
     '"Verification status" line that holds the status below verbatim, and replay its commands; do not invoke ' +
     '/planning:interview: the launching session runs it once over every page.\n' +
-    '4. On the checklist, fill the ' +
-    '"Verification status" line with the status below verbatim, fill both verifier effort lines from the ' +
-    'verdict headers, and leave Phase 4 unticked, clearing any tick an earlier run left: a check script ' +
+    '3. On the checklist, fill the ' +
+    '"Verification status" line with the status below verbatim, fill verifier A\'s effort line from the ' +
+    'verdict header (noting verifier B skipped in single-arm batch mode), and leave Phase 4 unticked, clearing any tick an earlier run left: a check script ' +
     'ticks it after this workflow returns.\n' +
-    '5. Unless the status is ' + AWAITING + ', write ' +
+    '4. Unless the status is ' + AWAITING + ', write ' +
     'the degraded marker as ' + LADDER + ' "Subagent-death / usage-limit ladder" ' +
     'says.\n' +
-    '6. Return whether you wrote the checklist ' +
+    '5. Return whether you wrote the checklist ' +
     'and the handoff.' +
     fence('slice', slice) + fence('checklist', at.checklist) + fence('handoff', at.handoff) +
     fence('verification-status', status) +
@@ -713,5 +705,5 @@ return {
   rejected,
   nulls,
   ran,
-  roles: { setup: R.worker, digest: R.worker, pin: R.worker, verifierA: R.verifier, verifierB: R.verifier, close: R.worker },
+  roles: { setup: R.worker, digest: R.worker, pin: R.worker, verifierA: R.verifier, close: R.worker },
 }

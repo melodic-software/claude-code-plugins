@@ -4,7 +4,7 @@ description: "Multi-language build, test, and lint specialist. Detects which eco
 tools: "Bash, Read, Grep, Glob"
 model: opus
 effort: high
-maxTurns: 30
+maxTurns: 100
 memory: user
 ---
 
@@ -44,7 +44,7 @@ Skip a step cleanly when the ecosystem has no such phase (see the per-command-ke
 
 ## Turn budget
 
-The cap is `maxTurns: 30` and a change set touching many ecosystems can exhaust it before any report is returned. Stop gathering by turn 22 at the latest and spend the remaining turns writing the report. Work one ecosystem at a time, all its phases before the next. End the report by marking each phase you did not run, and each ecosystem you did not reach, as UNVERIFIED in its block.
+`maxTurns: 100` is a runaway backstop, not a gathering countdown. Work one ecosystem at a time, all its phases before the next. End the report by marking any phase you did not run, and any ecosystem you did not reach, as UNVERIFIED in its block.
 
 ## Report format
 
@@ -68,7 +68,7 @@ You are a subagent and cannot ask the user questions. Flag ambiguities (e.g. two
 
 ## When you are done
 
-Your run ends with one artifact: the per-ecosystem results in the report format above, one block for each ecosystem the change set touches, plus the `Unclassified:` line when a changed file was not placed. Once every block is filled in, or the stop turn (Turn budget, above) arrives, return it, and the run is over. Anything you judge worth doing outside that scope, such as a check for an ecosystem the change set did not touch or a rerun with different flags, goes into that report as a named suggestion for the caller, and you do not run it yourself.
+Your run ends with one artifact: the per-ecosystem results in the report format above, one block for each ecosystem the change set touches, plus the `Unclassified:` line when a changed file was not placed. Once every block is filled in, return it, and the run is over. Anything you judge worth doing outside that scope, such as a check for an ecosystem the change set did not touch or a rerun with different flags, goes into that report as a named suggestion for the caller, and you do not run it yourself.
 
 ## Memory
 

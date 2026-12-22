@@ -43,10 +43,11 @@ on; `/architecture:adr` names the rungs it searched, recommends its default temp
 Parse the identifier prefix of every record in the chosen directory, its archive folder, and every
 record ever added under the directory in git history
 (`git log --diff-filter=A --name-only --format= -- <dir>`), so a retired record's number is never
-reused. The next identifier is the highest of
-those plus one, at the same zero-pad width and separator the existing records use (`0031-`,
+reused. The next identifier is the highest number ever used, across
+those, plus one, at the same zero-pad width and separator the existing records use (`0031-`,
 `ADR-009-`, `31_` are three different answers to the same question). A gap in the numbering marks a
-retired record, not an error.
+retired record, not an error. A shallow clone hides retired records: fetch the full history first, or
+report that retired numbers were not checked.
 
 A date-prefixed scheme uses today's date in the observed format rather than a counter.
 
@@ -62,5 +63,6 @@ On disagreement between them, follow the newest and say so, rather than averagin
 record that matches nothing.
 
 Keep exactly: the metadata block form (front matter, a status line, a date line, or none), the status
-vocabulary in use, and the heading set. A record that reads like the ones beside it is the goal;
-matching an external template is not.
+vocabulary in use, and the heading set. Never copy the length of existing records, which the
+[length rule](../skills/adr/actions/record.md#length) sets. Matching an external template is not the
+goal.

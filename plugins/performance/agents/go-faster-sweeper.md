@@ -4,7 +4,7 @@ description: "Runs the /performance:go-faster sweep in a fresh context: checks e
 tools: "Read, Grep, Glob, Bash, WebFetch, Skill"
 model: opus
 effort: medium
-maxTurns: 40
+maxTurns: 100
 ---
 
 # Go faster sweeper
@@ -69,8 +69,13 @@ session reports in one of them, look there.
   `areas.md` entry records the owner's outcome as its own finding (`pr-review`): keep that area's
   other findings and record the owner's outcome as the entry says, `no-data` for output you cannot
   read.
-- **Heartbeat after every add**: `"$PY" "$ROOT/scripts/findings.py" lock heartbeat --data "$DATA"
-  --session "$SESSION"`. Finish within your turn budget; the lock goes stale after 60 minutes.
+- **Heartbeat and 60-minute lock clock.** After every `add`, run
+  `"$PY" "$ROOT/scripts/findings.py" lock heartbeat --data "$DATA" --session "$SESSION"`. The lock
+  goes stale 60 minutes after the last heartbeat. Track wall-clock elapsed time from the UTC
+  timestamp in `RUN`'s directory name (`runs/YYYYMMDDTHHMMSSZ`) against `date -u` between area
+  groups: keep heartbeating well before 60 minutes elapse, and pace probes to finish cleanly within
+  the run's time budget (prioritize thorough measured findings over rushing; parallelize
+  independent probes in one turn when behind schedule).
 - **Accuracy is never traded.** A finding that runs fewer checks names a `guard_metric`. One that
   drops or weakens a check sets `effect: drops-check` and `fix_owner: /overengineering:audit`. Any
   hook, permission rule or instruction that blocks, denies or asks is `flag-only`, and so is any
@@ -129,13 +134,15 @@ Current state first, then look back. The per-area checks live in one place, the 
    Record line says, and fall back to its Not checked line, with that reason code and that
    `reason` text, when the condition holds. Apply its Guard line and the rules for every area
    before you add anything.
-3. **Fit your turn budget.** Issue independent commands as parallel tool calls in one turn. Areas
-   that share data share one call: one `gh repo view` probe for the four GitHub areas, one
-   `ci-timing` run for `ci-cd`, `gates` and `tests`, one transcript-counts run for the session areas, one
-   `/context-budget:audit --ledger` call for `instructions` and `plugins-startup`. Add a group's
-   findings as one JSON array, then heartbeat. Count your own turns: from turn 34 of your 40,
-   start no new area; add `not-checked` for every area still without an outcome: `no-data`,
-   reason "the remaining areas were not reached in this run's turn budget; one go-faster run checks only the areas it reaches within that budget". Then finish.
+3. **Batch shared probes and pace against the lock window.** Issue independent commands as parallel
+   tool calls in one turn. Areas that share data share one call: one `gh repo view` probe for the
+   four GitHub areas, one `ci-timing` run for `ci-cd`, `gates` and `tests`, one transcript-counts
+   run for the session areas, one `/context-budget:audit --ledger` call for `instructions` and
+   `plugins-startup`. Add a group's findings as one JSON array, then heartbeat. `maxTurns: 100` is
+   a runaway backstop rather than a turn countdown: cover every area cleanly, and only mark
+   remaining areas `not-checked` (`no-data`, reason "the remaining areas were not reached before
+   the sweep window closed") if wall-clock time approaches the 60-minute lock expiry or an
+   unrecoverable stall stops further probes. Then finish.
 4. **Finish**: `"$PY" "$ROOT/scripts/findings.py" finish --run "$RUN" --sources-file '${user_config.transcript_sources_file}' --redact-identifiers '${user_config.redact_identifiers}'`,
    passing `''` for a value that still reads `${user_config.…}`. It writes the report through
    the publish redactor; exit 2 with `nothing published` means no report was written: return

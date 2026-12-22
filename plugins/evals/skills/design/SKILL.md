@@ -214,7 +214,7 @@ it from the with-arm `tool_used: Skill` indicator.
 
 ## Phase 3: grading hygiene gate
 
-Before finishing, confirm and record in the criteria doc:
+Include these details in the criteria doc:
 
 - LLM-graded cases name a grader model different from the generator and constrain the verdict
   format. Add a reasoning-then-discard instruction only where the grader model does not already

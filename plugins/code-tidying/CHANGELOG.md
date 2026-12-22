@@ -3,6 +3,12 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.12.3] - 2026-12-22
+
+### Changed
+
+- Scoped the batch-simplify checklist to multi-wave repo runs and condensed argument parsing and intermediate grouping prose.
+
 ## [2.12.2] - 2026-12-21
 
 ### Changed

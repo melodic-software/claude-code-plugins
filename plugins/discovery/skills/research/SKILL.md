@@ -142,7 +142,7 @@ from this load, not the researcher pin. Missing line: `high`, named in the artif
 
 **`breadth=` narrows, never widens.** A `breadth=low` or `breadth=medium` token in `$ARGUMENTS`
 selects that row when it is below caller effort; source breadth is the lower of the two, and
-nothing here widens the researcher's `maxTurns: 40`. A dispatched run writes the resolved row to `Source breadth:` and the matching word
+nothing here widens the researcher's `maxTurns: 100`. A dispatched run writes the resolved row to `Source breadth:` and the matching word
 to `Budget:` (parent contract, "`Budget:` vocabulary"). Without the token, lowering session effort
 before invoking is the other lever. Use `low` for a question about one named artifact, folder, or
 version.
@@ -203,7 +203,7 @@ Reason: <the decision this feeds, and who the output is for>
 Memory slice: <memory_dir>/<slug>/              # the sub-slice on a fan-out or a collision
 Memory root: <memory_dir>
 Budget: <low|medium|full>, optionally followed by words on the depth this session authorized
-Turn budget: <turns of gathering before the agent writes and hands back; at or below the agent's default stop turn (30)>
+Turn budget: <optional; omit for normal depth, or pass a narrower gathering turn limit below maxTurns>
 Capability flags: nested spawning <available|unavailable>
 Source breadth: <low|medium|high|xhigh|max>
 Evidence use: <internal|publish>

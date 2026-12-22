@@ -4,7 +4,7 @@ description: "Grades the verifier-owned outcome-gate rows of a /discovery:resear
 tools: "Read, Grep, Glob, WebFetch, WebSearch"
 model: opus
 effort: high
-maxTurns: 30
+maxTurns: 80
 ---
 
 # Research verifier
@@ -139,9 +139,10 @@ check is its whole row 12 grading, and the parent grades its row 14 by the rule 
 
 Fetch each page once, and read each file once; the rule is stated once in
 [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md)
-("Read each file once, stated once"). Your limit is `maxTurns: 30`, from this definition's
-frontmatter. Stop gathering by turn 24 and spend the turns after that writing your return block. A
-row you could not finish grading is `fail: not graded (<reason>)`, never `pass`.
+("Read each file once, stated once"). Your runaway backstop is `maxTurns: 80`, from this
+definition's frontmatter. Grade every assigned row before writing your return block rather than
+cutting verification short on an early turn countdown. A row you could not finish grading is
+`fail: not graded (<reason>)`, never `pass`.
 
 ## Tool honesty
 

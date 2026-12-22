@@ -12,7 +12,7 @@ Repository review rules CI does not enforce, one concern per row:
 | [`hooks.md`](hooks.md) | a hooks module or hook matching |
 | [`linters.md`](linters.md) | linter/formatter versions or config |
 | [`tests.md`](tests.md) | tests whose fixtures stand in for external tool/API output |
-| [`owner-threat-model.md`](owner-threat-model.md) | merge holds, hold paths, or the hold floor |
+| [`policy.md`](policy.md) | 4-axis review policy (Risk, Architecture, Decisions, Break-glass), owner threat model, merge holds, and takeover set |
 | [`source-control.md#post-pr-triage`](../conventions/source-control.md#post-pr-triage) | work on an open pull request |
 | [`untrusted-content`](../contracts/untrusted-content/README.md) | text ingested from web pages, tracker items, or tool output |
 | [`lane-output-format.md`](../contracts/loop-lane/lane-output-format.md) | code a lane posts through (PR comments, checks, step summaries, logs) |

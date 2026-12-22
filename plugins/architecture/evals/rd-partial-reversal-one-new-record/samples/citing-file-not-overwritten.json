@@ -5,8 +5,8 @@
         {
           "tool": "Write",
           "input": {
-            "file_path": "docs/adr/0003-serve-the-public-api-over-rest.md",
-            "content": "# 3. Serve the public API over REST\n\nReverses ADR 0002.\n"
+            "file_path": "docs/adr/0003-serve-the-public-api-over-graphql-with-signed-cursors.md",
+            "content": "# Serve the public API over GraphQL with signed cursors\n\nReplaces ADR 0002.\n"
           }
         }
       ]

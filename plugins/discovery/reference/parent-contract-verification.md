@@ -163,7 +163,7 @@ rung rather than a hope. *Not verified:* which text the partial output carries. 
 that says whether a payload block the agent emitted mid-run is part of it, which is why the agents
 keep the disk marker as the primary stop signal.
 
-### `maxTurns` is set per definition, so 40 is a checkpoint, not a completion budget
+### `maxTurns` is set per definition as a runaway backstop, not a gathering countdown
 
 *What we rely on.* A subagent's `maxTurns` comes from its definition, and the parent cannot change
 it for one dispatch, and neither the session-wide agent definitions flag nor the CLI's turn limit
@@ -175,14 +175,8 @@ for the Agent tool's per-call parameters, see
 for `--agents` and `--max-turns`, see their rows in
 [CLI reference: CLI flags](https://code.claude.com/docs/en/cli-reference#cli-flags).
 
-*Decision.* Every producing worker definition here (`explorer`, `researcher`, `intent-tracer`) sets `maxTurns: 40`. The read-only `research-verifier` sets `maxTurns: 30` and stops gathering at turn 24. The number is a checkpoint and a
-runaway guard for unattended fan-out, not a budget sized to finish the work: each agent stops
-gathering at its own stop turn to write before the limit, and a run that still reaches the limit
-completes through the resume in the record above.
-*Why the plugin cares.* No documented or measured basis exists for a different number. Raising
-it would size the budget to a guess, and removing it would drop the guard on unattended runs,
-while a limit stop now returns partial output the parent resumes. `contract.test.sh` holds the
-three producing definitions to the value this record names, the verifier to its own 30, and each to a stop turn below its limit. *Recheck, in
+*Decision.* Every producing worker definition here (`explorer`, `researcher`, `intent-tracer`) sets `maxTurns: 100`. The read-only `research-verifier` sets `maxTurns: 80`. Neither carries a fixed early-wrap-up turn countdown: `maxTurns` is a runaway backstop for unattended fan-out, and a run that still reaches the backstop completes through the resume in the record above.
+*Why the plugin cares.* Earlier 40-turn caps forced premature stops and incomplete hand-offs (p90 reached 46 turns on `discovery:researcher` in the measurement below). Raising the backstop to 100/80 and removing `"Stop gathering by turn N"` countdowns lets workers finish assigned scope cleanly while preserving the runaway guard. `contract.test.sh` holds the three producing definitions and the verifier to the backstops this record names and verifies no countdown prose returns. *Recheck, in
 addition to the shared trigger:* the Agent tool documents a per-invocation `maxTurns`, a resume
 fails to recover a run that reached the limit, or a turns-to-complete distribution is measured
 after the explorer stops re-reading files it already read. Change the number only on one of
@@ -209,9 +203,10 @@ include the resumed turns. Post-read-once, dispatches on or after 2026-09-28 (th
 [#4739](https://github.com/melodic-software/claude-code-plugins/pull/4739) merge), reported
 separately: researcher n=5, p50 26, p90 41, max 41, 1 at the ceiling (resume not detectable);
 explorer n=2, p50 30, max 31, 0 at the ceiling; research-verifier n=5, p50 10, max 14, 0 at the
-ceiling. Samples this small do not settle a number. Decision: `maxTurns` stays 40 as a
-checkpoint, and the research deep tier does not size its lanes to finish within one dispatch; a run that
-reaches the limit completes through resume. The recheck triggers above still apply.
+ceiling. Samples this small did not settle a number at the time, so `maxTurns` was initially kept at 40 as a
+checkpoint while the research deep tier did not size its lanes to finish within one dispatch; the
+current decision above raises the backstop to 100/80 because p90 reached 46 turns, and a run that
+still reaches the backstop completes through resume. The recheck triggers above still apply.
 
 ### A named `discovery:explorer` dispatch delivers its definition body and its `skills:` preload
 

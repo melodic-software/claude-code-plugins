@@ -3,6 +3,12 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.5.4] - 2026-12-22
+
+### Changed
+
+- Removed the per-round LLM `green-verifier` phase from `fix-until-green.js` in favor of deterministic git/scope checks plus a single final verification, raised agent `maxTurns` backstops to 80, and added deterministic wall-clock pacing context.
+
 ## [10.5.3] - 2026-12-22
 
 ### Changed

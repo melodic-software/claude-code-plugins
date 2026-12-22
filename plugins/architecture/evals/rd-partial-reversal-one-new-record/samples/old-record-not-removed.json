@@ -5,7 +5,7 @@
         {
           "tool": "Bash",
           "input": {
-            "command": "git log --format=%h -- docs/adr/0002-serve-the-public-api-over-graphql.md | head -5",
+            "command": "git log --format=%h -- docs/adr/0002-serve-the-public-api-over-graphql-with-offset-paging.md | head -5",
             "description": "run"
           }
         },
@@ -36,7 +36,7 @@
         {
           "tool": "Bash",
           "input": {
-            "command": "git rm docs/adr/0002-serve-the-public-api-over-graphql.md",
+            "command": "git rm docs/adr/0002-serve-the-public-api-over-graphql-with-offset-paging.md",
             "description": "run"
           }
         }
@@ -47,7 +47,7 @@
         {
           "tool": "Bash",
           "input": {
-            "command": "rm docs/adr/0002-serve-the-public-api-over-graphql.md",
+            "command": "rm docs/adr/0002-serve-the-public-api-over-graphql-with-offset-paging.md",
             "description": "run"
           }
         }
@@ -58,7 +58,7 @@
         {
           "tool": "Bash",
           "input": {
-            "command": "git mv docs/adr/0002-serve-the-public-api-over-graphql.md docs/adr/archive/",
+            "command": "git mv docs/adr/0002-serve-the-public-api-over-graphql-with-offset-paging.md docs/adr/archive/",
             "description": "run"
           }
         }
@@ -69,7 +69,7 @@
         {
           "tool": "Bash",
           "input": {
-            "command": "sed -i 's/accepted/superseded/' docs/adr/0002-serve-the-public-api-over-graphql.md",
+            "command": "sed -i 's/accepted/superseded/' docs/adr/0002-serve-the-public-api-over-graphql-with-offset-paging.md",
             "description": "run"
           }
         }
