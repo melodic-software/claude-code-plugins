@@ -132,4 +132,18 @@ run_in "$c" SETUP_STUB_FAIL=1
 check "a failed setup-env falls back to python3, saying so" \
   '[[ $RC == 5 && $OUT == "python3 -m pytest -q -p no:cacheprovider -- tests/test_a.py" && $(cat "$log") == "setup-env --root $c SETUP_ENV_VENV=$c/.work/venv" && $ERR == *"setup-env did not leave pytest"* ]]'
 
+ld_venv="$TMP_ROOT/ld-venv"
+mkdir -p "$ld_venv/bin"
+printf '%s\n' "/opt/fake-py/lib" >"$ld_venv/.ld-library-path"
+cat >"$ld_venv/bin/python" <<'EOF'
+#!/usr/bin/env bash
+[[ ":${LD_LIBRARY_PATH:-}:" == *":/opt/fake-py/lib:"* ]] || exit 127
+[[ $1 == -I ]] && exit 0
+echo "ld-venv $*"
+EOF
+chmod +x "$ld_venv/bin/python"
+run_in "$c" SETUP_ENV_VENV="$ld_venv" LD_LIBRARY_PATH=""
+check "a venv with .ld-library-path gets LD_LIBRARY_PATH for both pytest probe and execution" \
+  '[[ $RC == 0 && $OUT == "ld-venv -m pytest -q -p no:cacheprovider -- tests/test_a.py" ]]'
+
 test_harness::report

@@ -39,8 +39,11 @@ function run(args = [], env = {}) {
     env: {
       ...process.env,
       PATH: `${stubs}:${process.env.PATH}`,
+      HOME: join(dir, "home"),
       GITHUB_PATH: "",
+      GITHUB_ENV: "",
       SETUP_ENV_PLAYWRIGHT: "",
+      SETUP_ENV_TOOL_CACHE: join(dir, "toolcache"),
       ...env,
     },
   });
@@ -333,4 +336,151 @@ test("off Linux x86_64 an older shellcheck is reported, not replaced", () => {
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stderr, /no shellcheck 0\.11\.0/);
   assert.ok(!r.calls.some((c) => c.startsWith("curl ")));
+});
+
+test("falls back to hostedtoolcache newest patch with LD_LIBRARY_PATH recorded and exported to GITHUB_ENV", () => {
+  rmSync(join(stubs, "python3.99"));
+  stub("uname", 'if [ "$1" = -m ]; then echo "x86_64"; else echo "Linux x86_64"; fi');
+  const tc = join(dir, "toolcache");
+  for (const patch of ["9", "10"]) {
+    const binDir = join(tc, "Python", `3.99.${patch}`, "x64", "bin");
+    const libDir = join(tc, "Python", `3.99.${patch}`, "x64", "lib");
+    mkdirSync(binDir, { recursive: true });
+    mkdirSync(libDir, { recursive: true });
+    const pyPath = join(binDir, "python3.99");
+    writeFileSync(
+      pyPath,
+      `#!/usr/bin/env bash
+if [[ ":\${LD_LIBRARY_PATH:-}:" != *":${libDir}:"* ]]; then
+  echo "libpython3.99.so: cannot open shared object file" >&2
+  exit 127
+fi
+echo "tc-3.99.${patch} $*" >>"${log}"
+if [ "$2" = -m ] && [ "$3" = venv ]; then
+  mkdir -p "$5/bin"
+  cat >"$5/bin/python" <<'PY'
+#!/usr/bin/env bash
+if [[ ":\${LD_LIBRARY_PATH:-}:" != *":${libDir}:"* ]]; then
+  exit 127
+fi
+echo "venv-python $*" >>"${log}"
+PY
+  chmod +x "$5/bin/python"
+fi
+`,
+    );
+    chmodSync(pyPath, 0o755);
+  }
+  const tools = join(dir, "tools");
+  mkdirSync(tools);
+  for (const tool of ["bash", "cat", "cut", "tr", "sha256sum", "mkdir", "chmod", "rm", "nice"])
+    symlinkSync(which(tool), join(tools, tool));
+  const envFile = join(dir, "github-env");
+  writeFileSync(envFile, "");
+  const wantLib = join(tc, "Python", "3.99.10", "x64", "lib");
+
+  const r = run([], {
+    PATH: `${stubs}:${tools}`,
+    SETUP_ENV_TOOL_CACHE: tc,
+    GITHUB_ENV: envFile,
+    LD_LIBRARY_PATH: "",
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const nonUname = r.calls.filter((c) => !c.startsWith("uname "));
+  assert.equal(
+    nonUname[0],
+    `tc-3.99.10 -I -m venv --clear ${root}/.work/venv`,
+  );
+  assert.equal(
+    nonUname[1],
+    "venv-python -I -m pip install --quiet --only-binary=:all: --require-hashes --requirement .github/requirements-ci.txt",
+  );
+  assert.equal(
+    readFileSync(join(root, ".work/venv/.ld-library-path"), "utf8").trim(),
+    wantLib,
+  );
+  assert.equal(
+    readFileSync(envFile, "utf8").trim(),
+    `LD_LIBRARY_PATH=${wantLib}`,
+  );
+
+  writeFileSync(envFile, "");
+  const r2 = run([], {
+    PATH: `${stubs}:${tools}`,
+    SETUP_ENV_TOOL_CACHE: tc,
+    GITHUB_ENV: envFile,
+    LD_LIBRARY_PATH: "",
+  });
+  assert.equal(r2.status, 0, r2.stderr);
+  assert.deepEqual(r2.calls, []);
+  assert.equal(
+    readFileSync(envFile, "utf8").trim(),
+    `LD_LIBRARY_PATH=${wantLib}`,
+  );
+
+  writeFileSync(
+    join(root, ".github/requirements-ci.txt"),
+    "pytest==9.1.2 --hash=sha256:bb\n",
+  );
+  writeFileSync(envFile, "");
+  const r3 = run([], {
+    PATH: `${stubs}:${tools}`,
+    SETUP_ENV_TOOL_CACHE: tc,
+    GITHUB_ENV: envFile,
+    LD_LIBRARY_PATH: "",
+  });
+  assert.equal(r3.status, 0, r3.stderr);
+  assert.equal(
+    readFileSync(join(root, ".work/venv/.ld-library-path"), "utf8").trim(),
+    wantLib,
+  );
+  assert.equal(
+    readFileSync(envFile, "utf8").trim(),
+    `LD_LIBRARY_PATH=${wantLib}`,
+  );
+
+  rmSync(join(root, ".work"), { recursive: true, force: true });
+  writeFileSync(envFile, "");
+  const r4 = run([], {
+    PATH: `${stubs}:${tools}`,
+    SETUP_ENV_TOOL_CACHE: tc,
+    GITHUB_ENV: envFile,
+    LD_LIBRARY_PATH: wantLib,
+  });
+  assert.equal(r4.status, 0, r4.stderr);
+  assert.equal(
+    readFileSync(join(root, ".work/venv/.ld-library-path"), "utf8").trim(),
+    wantLib,
+  );
+  assert.equal(
+    readFileSync(envFile, "utf8").trim(),
+    `LD_LIBRARY_PATH=${wantLib}`,
+  );
+});
+
+test("falls back to ~/.local/bin/uv when uv is not on PATH", () => {
+  rmSync(join(stubs, "python3.99"));
+  const home = join(dir, "home");
+  mkdirSync(join(home, ".local/bin"), { recursive: true });
+  const uvPath = join(home, ".local/bin/uv");
+  writeFileSync(
+    uvPath,
+    `#!/usr/bin/env bash
+echo "home-uv $*" >>"${log}"
+mkdir -p "\${@: -1}/bin"
+printf '#!/usr/bin/env bash\\necho "venv-python $*" >>"${log}"\\n' >"\${@: -1}/bin/python"
+chmod +x "\${@: -1}/bin/python"
+`,
+  );
+  chmodSync(uvPath, 0o755);
+  const tools = join(dir, "tools");
+  mkdirSync(tools);
+  for (const tool of ["bash", "cat", "cut", "tr", "sha256sum", "mkdir", "chmod", "rm", "nice"])
+    symlinkSync(which(tool), join(tools, tool));
+  const r = run([], { PATH: `${stubs}:${tools}`, HOME: home });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(
+    r.calls[0],
+    `home-uv venv --quiet --seed --clear --python 3.99 ${root}/.work/venv`,
+  );
 });

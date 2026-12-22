@@ -7,6 +7,7 @@ ADVISORY="${ADVISORY:-}"
 GITHUB_STEP_SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 
 failed=0
+verdict_failed=0
 while IFS=$'\t' read -r dir _; do
   [[ -n "$dir" ]] || continue
   name=$(basename "$dir")
@@ -49,9 +50,15 @@ while IFS=$'\t' read -r dir _; do
     echo "::notice title=Judge calibrated%3A ${name//[$'\r\n%:,']/_}::every llm grader agreed with its labels on at least 90% of judged runs under judge $judge$effort_note"
   elif [[ "$status" -eq 1 && "$ADVISORY" == true ]]; then
     echo "::warning title=Judge not calibrated%3A ${name//[$'\r\n%:,']/_}::a grader is under 90% agreement or has no judged run under judge $judge$effort_note; see calibration.txt"
+    verdict_failed=1
   else
     echo "::error title=Judge not calibrated%3A ${name//[$'\r\n%:,']/_}::calibrate-judge.py score exited $status under judge $judge$effort_note; see calibration.txt"
     failed=1
+    verdict_failed=1
   fi
 done <<<"$SUITES"
+if [[ "$verdict_failed" -ne 0 && -n "${RUNNER_TEMP:-}" && ! -s "$RUNNER_TEMP/eval-verdict-failed" ]]; then
+  mkdir -p "$RUNNER_TEMP"
+  printf 'calibration-verdict\n' >"$RUNNER_TEMP/eval-verdict-failed"
+fi
 exit "$failed"

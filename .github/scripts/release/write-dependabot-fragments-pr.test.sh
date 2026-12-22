@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/release/write-dependabot-fragments-pr.sh .github/workflows/release-generate-dependabot-changelog-fragments.yml
+# test-scope: .github/scripts/release/write-dependabot-fragments-pr.sh .github/workflows/release-generate-dependabot-changelog-fragments.yml .github/scripts/release/fixtures/merge-queue-prs.json
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
@@ -45,6 +45,17 @@ emit() {
   fi
 }
 case "$*" in
+  *"api graphql"*)
+    if [[ "${FAKE_MERGE_QUEUE_FAIL:-0}" == "1" ]]; then
+      echo "gh: GraphQL error" >&2
+      exit 1
+    fi
+    if [[ -n "${FAKE_MERGE_QUEUE_JSON:-}" ]]; then
+      printf '%s\n' "$FAKE_MERGE_QUEUE_JSON" | emit
+    else
+      jq '.data.repository.pullRequests.nodes = []' "$FIXTURES/merge-queue-prs.json" | emit
+    fi
+    ;;
   *"pr list"*)
     if [[ -n "${FAKE_PR_NUMBER:-}" ]]; then
       jq --argjson n "$FAKE_PR_NUMBER" '.[0].number = $n' "$FIXTURES/pr-list.json" | emit
@@ -78,6 +89,16 @@ case "$*" in
   *"git/ref/heads/"*)
     [[ "${FAKE_REF_EXISTS:-0}" == "1" ]] && exit 0
     exit 1
+    ;;
+  *"-X PATCH"*"git/refs/heads/"*)
+    if [[ "${FAKE_PATCH_MERGE_QUEUE_422:-0}" == "1" ]]; then
+      echo "gh: A pull request for this branch has been added to a merge queue. Branches that are queued for merging cannot be updated. To modify this branch, dequeue the associated pull request. (HTTP 422)" >&2
+      exit 1
+    fi
+    if [[ "${FAKE_PATCH_FAIL:-0}" == "1" ]]; then
+      echo "gh: Server Error (HTTP 500)" >&2
+      exit 1
+    fi
     ;;
   *"pr create"*)
     echo "https://github.com/o/r/pull/42"
@@ -144,6 +165,95 @@ if [[ $rc -eq 0 ]] &&
   ok "updates existing PR branch atomically to the new commit without resetting to main"
 else
   fail "update path failed: rc=$rc out='$out' log='$(cat "$log")' payloads='$(cat "$payloads")'"
+fi
+
+summary_file="$TMP_ROOT/step-summary.md"
+: >"$log"
+: >"$payloads"
+: >"$summary_file"
+mq_queued="$(jq -c '.data.repository.pullRequests.nodes[0] |= (.number = 42 | .url = "https://github.com/o/r/pull/42" | .isInMergeQueue = true | .headRepositoryOwner.login = "o" | .timelineItems.nodes = [])' "$FIXTURES/merge-queue-prs.json")"
+out="$(cd "$WORK" && PATH="$BIN:$PATH" FIXTURES="$FIXTURES" GH_LOG="$log" GH_PAYLOAD_LOG="$payloads" \
+  FAKE_PR_NUMBER=42 FAKE_REF_EXISTS=1 FAKE_MERGE_QUEUE_JSON="$mq_queued" GITHUB_STEP_SUMMARY="$summary_file" \
+  GITHUB_REPOSITORY=o/r MAIN_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa RUNNER_TEMP="$RUNNER" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && "$out" == *"#42 (https://github.com/o/r/pull/42) on release/dependabot-fragments is currently in the merge queue"* ]] &&
+  grep -qF '#42 (https://github.com/o/r/pull/42)' "$summary_file" &&
+  ! grep -q 'git/trees' "$log" &&
+  ! grep -q -- '-X PATCH' "$log" &&
+  ! grep -q 'pr edit' "$log"; then
+  ok "skips cleanly with step summary when rolling PR has isInMergeQueue=true"
+else
+  fail "queued PR (isInMergeQueue) failed: rc=$rc out='$out' summary='$(cat "$summary_file")' log='$(cat "$log")'"
+fi
+
+: >"$log"
+: >"$payloads"
+: >"$summary_file"
+mq_timeline="$(jq -c '.data.repository.pullRequests.nodes[0] |= (.number = 42 | .url = "https://github.com/o/r/pull/42" | .isInMergeQueue = false | .headRepositoryOwner.login = "o" | .timelineItems.nodes = [{"__typename":"AddedToMergeQueueEvent"}])' "$FIXTURES/merge-queue-prs.json")"
+out="$(cd "$WORK" && PATH="$BIN:$PATH" FIXTURES="$FIXTURES" GH_LOG="$log" GH_PAYLOAD_LOG="$payloads" \
+  FAKE_PR_NUMBER=42 FAKE_REF_EXISTS=1 FAKE_MERGE_QUEUE_JSON="$mq_timeline" GITHUB_STEP_SUMMARY="$summary_file" \
+  GITHUB_REPOSITORY=o/r MAIN_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa RUNNER_TEMP="$RUNNER" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && "$out" == *"currently in the merge queue"* ]] &&
+  ! grep -q 'git/trees' "$log" &&
+  ! grep -q -- '-X PATCH' "$log"; then
+  ok "skips cleanly when latest timeline event is AddedToMergeQueueEvent"
+else
+  fail "queued PR (timeline) failed: rc=$rc out='$out' log='$(cat "$log")'"
+fi
+
+: >"$log"
+: >"$payloads"
+mq_fork="$(jq -c '.data.repository.pullRequests.nodes[0] |= (.number = 99 | .url = "https://github.com/o/r/pull/99" | .isInMergeQueue = true | .headRepositoryOwner.login = "outsider" | .timelineItems.nodes = [])' "$FIXTURES/merge-queue-prs.json")"
+out="$(cd "$WORK" && PATH="$BIN:$PATH" FIXTURES="$FIXTURES" GH_LOG="$log" GH_PAYLOAD_LOG="$payloads" \
+  FAKE_PR_NUMBER=42 FAKE_REF_EXISTS=1 FAKE_MERGE_QUEUE_JSON="$mq_fork" \
+  GITHUB_REPOSITORY=o/r MAIN_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa RUNNER_TEMP="$RUNNER" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 ]] && grep -q -- '-X PATCH repos/o/r/git/refs/heads/release/dependabot-fragments' "$log"; then
+  ok "fork PR in merge queue does not block same-repo branch update"
+else
+  fail "fork PR in merge queue failed: rc=$rc out='$out' log='$(cat "$log")'"
+fi
+
+: >"$log"
+: >"$payloads"
+out="$(cd "$WORK" && PATH="$BIN:$PATH" FIXTURES="$FIXTURES" GH_LOG="$log" GH_PAYLOAD_LOG="$payloads" \
+  FAKE_PR_NUMBER=42 FAKE_REF_EXISTS=1 FAKE_MERGE_QUEUE_FAIL=1 \
+  GITHUB_REPOSITORY=o/r MAIN_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa RUNNER_TEMP="$RUNNER" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && "$out" == *"::warning::Could not read the merge-queue state"* ]] &&
+  grep -q -- '-X PATCH repos/o/r/git/refs/heads/release/dependabot-fragments' "$log"; then
+  ok "GraphQL error warns and proceeds fail-open"
+else
+  fail "GraphQL fail-open path failed: rc=$rc out='$out' log='$(cat "$log")'"
+fi
+
+: >"$log"
+: >"$payloads"
+: >"$summary_file"
+out="$(cd "$WORK" && PATH="$BIN:$PATH" FIXTURES="$FIXTURES" GH_LOG="$log" GH_PAYLOAD_LOG="$payloads" \
+  FAKE_PR_NUMBER=42 FAKE_REF_EXISTS=1 FAKE_PATCH_MERGE_QUEUE_422=1 GITHUB_STEP_SUMMARY="$summary_file" \
+  GITHUB_REPOSITORY=o/r MAIN_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa RUNNER_TEMP="$RUNNER" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && "$out" == *"entered the merge queue before ref update"* ]] &&
+  grep -qF 'entered the merge queue before ref update' "$summary_file" &&
+  ! grep -q 'pr edit' "$log" &&
+  ! grep -q 'pr merge' "$log"; then
+  ok "skips cleanly if branch enters merge queue between check and PATCH (TOCTOU HTTP 422)"
+else
+  fail "TOCTOU 422 path failed: rc=$rc out='$out' log='$(cat "$log")'"
+fi
+
+: >"$log"
+: >"$payloads"
+out="$(cd "$WORK" && PATH="$BIN:$PATH" FIXTURES="$FIXTURES" GH_LOG="$log" GH_PAYLOAD_LOG="$payloads" \
+  FAKE_PR_NUMBER=42 FAKE_REF_EXISTS=1 FAKE_PATCH_FAIL=1 \
+  GITHUB_REPOSITORY=o/r MAIN_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa RUNNER_TEMP="$RUNNER" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -ne 0 && "$out" == *"Server Error (HTTP 500)"* ]]; then
+  ok "unrelated PATCH failure still exits non-zero and prints stderr"
+else
+  fail "unrelated PATCH failure path failed: rc=$rc out='$out'"
 fi
 
 test_harness::report

@@ -84,9 +84,11 @@ test("a red summary names the failed cases or the suite that did not run in one 
   assert.match(summarizeScript, /\$\{line\/#::error \/::warning \}/);
   assert.match(summarizeScript, /echo "::error title=Plugin eval did not run%3A \$\{name\/\/\[\$'\\r\\n%:,'\]\/_\}::No result was written/);
   assert.match(summarizeScript, /elif \[\[ ! -e "\$annotation" \]\]; then\n\s+echo "::error title=Plugin eval did not run%3A [^\n]*::The result could not be read\."/);
-  const { jobInputs } = workflowText(text);
+  const { jobInputs, step } = workflowText(text);
+  assert.match(text, /\n {6}advisory: \{[^\n]*default: false \}\n/);
   assert.equal(jobInputs("run-eval").advisory, "${{ inputs.advisory == true }}");
   assert.equal(jobInputs("run-eval-subscription").advisory, "${{ inputs.advisory == true }}");
+  assert.equal(step("compare-verdict", "verdict").env.ADVISORY, "${{ inputs.advisory == true }}");
 });
 
 test("a dispatched run writes the validity bash ran and verdict lines and the noise report into its uploaded results", () => {

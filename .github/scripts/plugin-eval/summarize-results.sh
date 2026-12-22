@@ -10,6 +10,7 @@ RUNS="${RUNS:-}"
 GITHUB_STEP_SUMMARY="${GITHUB_STEP_SUMMARY:-}"
 
 failed=0
+verdict_failed=0
 redact=()
 if [[ -n "$REDACT" ]]; then redact=("$REDACT"); fi
 while IFS=$'\t' read -r dir _; do
@@ -22,6 +23,7 @@ while IFS=$'\t' read -r dir _; do
       "$name" "$why" >>"$GITHUB_STEP_SUMMARY"
     echo "::error title=Plugin eval did not run%3A ${name//[$'\r\n%:,']/_}::No result was written (${why//[$'\r\n%']/ })."
     failed=1
+    verdict_failed=1
     continue
   fi
   summary="$OUT/$name/summary.md"
@@ -30,6 +32,7 @@ while IFS=$'\t' read -r dir _; do
   advisory_fail=false
   node .base/.github/scripts/plugin-eval/summarize.mjs "$results" --plugin "$name" "${redact[@]}" --annotation "$annotation" >"$summary" || summarize_rc=$?
   if [[ "$summarize_rc" -ne 0 ]]; then
+    verdict_failed=1
     if [[ "$DISPATCHED" == true ]] && [[ "$ADVISORY" == true ]] && [[ "$summarize_rc" -eq 1 ]] && grep -qx 'Result: FAIL' "$summary"; then advisory_fail=true; else failed=1; fi
   fi
   if [[ "$DISPATCHED" == true ]]; then
@@ -56,4 +59,8 @@ while IFS=$'\t' read -r dir _; do
     echo "::error title=Plugin eval did not run%3A ${name//[$'\r\n%:,']/_}::The result could not be read."
   fi
 done <<<"$SUITES"
+if [[ "$verdict_failed" -ne 0 && -n "${RUNNER_TEMP:-}" ]]; then
+  mkdir -p "$RUNNER_TEMP"
+  printf 'eval-verdict\n' >"$RUNNER_TEMP/eval-verdict-failed"
+fi
 exit "$failed"

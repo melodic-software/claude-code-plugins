@@ -60,7 +60,6 @@ jobs:
     if: ${{ needs.select-tests-windows.outputs.run-windows == 'true' }}
     runs-on: windows-2025
     timeout-minutes: 20
-    cache-mode: none
     strategy:
       fail-fast: false
       matrix:

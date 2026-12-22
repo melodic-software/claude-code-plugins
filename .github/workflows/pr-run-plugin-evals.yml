@@ -55,7 +55,7 @@ on:
         required: false
         type: string
         default: ""
-      advisory: { description: "Compare, workflow_dispatch suite and calibrate modes; when true, LOSS, VOID, suite FAIL, or a judge under 90% agreement warns and exits 0.", required: false, type: boolean, default: true }
+      advisory: { description: "Compare, workflow_dispatch suite and calibrate modes; when true, LOSS, VOID, suite FAIL, or a judge under 90% agreement warns and exits 0 while telemetry still records failure.", required: false, type: boolean, default: false }
       ablation:
         description: Suite mode ablation arm mode (none runs with-plugin only; with-without runs both arms, except that a staged suite with a case that loads a sibling plugin runs none, whatever case or tag selects).
         required: false
@@ -419,7 +419,7 @@ jobs:
           BASE: ${{ needs.compare-prepare.outputs.merge-base }}
           HEAD_SHA: ${{ inputs.head-sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          ADVISORY: ${{ inputs.advisory != false }}
+          ADVISORY: ${{ inputs.advisory == true }}
           PROBES: ${{ inputs.probes == true }}
         run: bash .base/.github/scripts/plugin-eval/judge-compare.sh
 

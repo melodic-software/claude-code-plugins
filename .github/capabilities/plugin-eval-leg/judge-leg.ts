@@ -7,9 +7,13 @@ import {
   parseKeyValueLines,
   setOutputs,
 } from "../../scripts/lib/step-runtime.mjs";
+import { summarize } from "../../scripts/plugin-eval/summarize.mjs";
 import {
+  type EvalLegOptions,
   type EvalLegVerdict,
+  OPTIONS_FILE_NAME,
   VERDICT_FILE_NAME,
+  readJsonFile,
   writeJsonFile,
 } from "./shared.ts";
 
@@ -57,6 +61,43 @@ export function buildResultsList(
   return lines.length > 0 ? `${lines.join("\n")}\n` : "";
 }
 
+function suiteResultPaths(
+  outDir: string | undefined,
+  suites: string | undefined,
+): readonly { readonly plugin: string; readonly resultPath: string }[] {
+  const out = outDir ?? "";
+  const entries: { plugin: string; resultPath: string }[] = [];
+  for (const rawLine of (suites ?? "").split(/\r?\n/u)) {
+    const dir = rawLine.split("\t")[0] ?? "";
+    if (!dir) continue;
+    const plugin = path.basename(dir);
+    entries.push({ plugin, resultPath: path.join(out, plugin, "results.json") });
+  }
+  return entries;
+}
+
+function hasFailingSuiteVerdict(
+  env: JudgeLegEnv,
+  options: EvalLegOptions | null,
+): boolean {
+  if (env.MODE !== "suite") return false;
+  if (options?.eventName === "workflow_dispatch" && options.calibrate) {
+    return false;
+  }
+  const entries = suiteResultPaths(env.OUT, env.SUITES);
+  if (entries.length === 0) return false;
+  for (const { plugin, resultPath } of entries) {
+    const doc = readJsonFile<Record<string, unknown>>(resultPath);
+    if (!doc) return true;
+    const { result } = summarize(doc, {
+      plugin,
+      base: path.dirname(path.resolve(resultPath)),
+    });
+    if (result !== "PASS") return true;
+  }
+  return false;
+}
+
 function parseVerdictText(text: string, suites: string): EvalLegVerdict {
   const fields = parseKeyValueLines(text);
   return {
@@ -65,6 +106,32 @@ function parseVerdictText(text: string, suites: string): EvalLegVerdict {
     laneClass: fields["lane-class"] ?? "",
     outcome: fields.outcome ?? "failure",
     suites,
+  };
+}
+
+function applySuiteVerdictOverride(
+  verdictText: string,
+  env: JudgeLegEnv,
+): { readonly verdictText: string; readonly verdict: EvalLegVerdict } {
+  const verdict = parseVerdictText(verdictText, env.SUITES ?? "");
+  if (verdict.handoff || verdict.outcome !== "success") {
+    return { verdictText, verdict };
+  }
+  const options = env.RUNNER_TEMP
+    ? readJsonFile<EvalLegOptions>(path.join(env.RUNNER_TEMP, OPTIONS_FILE_NAME))
+    : null;
+  if (!hasFailingSuiteVerdict(env, options)) {
+    return { verdictText, verdict };
+  }
+  const failedText = [
+    "handoff=false",
+    "handoff-reason=",
+    `lane-class=${verdict.laneClass || "eval-verdict"}`,
+    "outcome=failure",
+  ].join("\n");
+  return {
+    verdictText: failedText,
+    verdict: parseVerdictText(failedText, env.SUITES ?? ""),
   };
 }
 
@@ -94,17 +161,17 @@ export function runJudgeLeg(
     return { exitCode: 1, stdout: message };
   }
 
-  let verdictText = classified.stdout.replace(/\n+$/u, "");
-  if (env.PROBE_HANDOFF === "true") {
-    verdictText = [
-      "handoff=true",
-      `handoff-reason=${env.PROBE_REASON ?? ""}`,
-      `lane-class=${env.PROBE_CLASS ?? ""}`,
-      "outcome=failure",
-    ].join("\n");
-  }
+  const rawText =
+    env.PROBE_HANDOFF === "true"
+      ? [
+          "handoff=true",
+          `handoff-reason=${env.PROBE_REASON ?? ""}`,
+          `lane-class=${env.PROBE_CLASS ?? ""}`,
+          "outcome=failure",
+        ].join("\n")
+      : classified.stdout.replace(/\n+$/u, "");
 
-  const verdict = parseVerdictText(verdictText, env.SUITES ?? "");
+  const { verdictText, verdict } = applySuiteVerdictOverride(rawText, env);
   if (env.RUNNER_TEMP) {
     writeJsonFile(path.join(env.RUNNER_TEMP, VERDICT_FILE_NAME), verdict);
   }

@@ -23,7 +23,12 @@ import {
   runResolveOptions,
 } from "./resolve-options.ts";
 import { resolveRequiredPluginTools } from "./resolve-plugin-tools.ts";
-import { OPTIONS_FILE_NAME, readJsonFile } from "./shared.ts";
+import {
+  OPTIONS_FILE_NAME,
+  VERDICT_FILE_NAME,
+  readJsonFile,
+  writeJsonFile,
+} from "./shared.ts";
 
 test("resolveLegOptions merges options-json overrides over legacy inputs and rejects malformed JSON", () => {
   const legacy = resolveLegOptions({
@@ -472,6 +477,56 @@ test("buildFinalizationPlan and resolveTelemetryFields produce exact routing and
     });
     assert.equal(prepared.effort, "xhigh");
     assert.match(fs.readFileSync(teleOut, "utf8"), /^effort=xhigh$/m);
+
+    writeJsonFile(path.join(work, VERDICT_FILE_NAME), {
+      handoff: false,
+      handoffReason: "",
+      laneClass: "",
+      outcome: "success",
+      suites: "plugins/testing\tevals\n",
+    });
+    fs.writeFileSync(
+      path.join(work, "eval-verdict-failed"),
+      "eval-verdict\n",
+      "utf8",
+    );
+    const advisoryOut = path.join(work, "telemetry-advisory-output");
+    fs.writeFileSync(advisoryOut, "", "utf8");
+    const advisoryFailed = runPrepareTelemetry({
+      MODE: "suite",
+      LEG: "key",
+      JOB_STATUS: "success",
+      EVAL_OUTCOME: "success",
+      RUNNER_TEMP: work,
+      GITHUB_OUTPUT: advisoryOut,
+    });
+    assert.equal(advisoryFailed.outcome, "failure");
+    assert.equal(advisoryFailed.judgeOutcome, "failure");
+    assert.equal(advisoryFailed.failureClass, "eval-verdict");
+    const advisoryText = fs.readFileSync(advisoryOut, "utf8");
+    assert.match(advisoryText, /^outcome=failure$/m);
+    assert.match(advisoryText, /^judge-outcome=failure$/m);
+    assert.match(advisoryText, /^failure-class=eval-verdict$/m);
+
+    const jobFailed = resolveTelemetryFields({
+      env: {
+        MODE: "suite",
+        LEG: "key",
+        JOB_STATUS: "failure",
+        EVAL_OUTCOME: "success",
+        RUNNER_TEMP: "/tmp/test",
+      },
+      options: opts,
+      verdict: {
+        handoff: false,
+        handoffReason: "",
+        laneClass: "",
+        outcome: "success",
+        suites: "plugins/testing\tevals\n",
+      },
+    });
+    assert.equal(jobFailed.outcome, "failure");
+    assert.equal(jobFailed.judgeOutcome, "failure");
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }

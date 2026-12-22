@@ -65,29 +65,114 @@ want=$(tr -d '[:space:]' <.python-version)
 venv=${SETUP_ENV_VENV:-$root/.work/venv}
 bin=$venv/bin
 [[ -d "$venv/Scripts" ]] && bin=$venv/Scripts
+prepend_ld_library_path() {
+  local lib=$1
+  [[ -n "$lib" ]] || return 0
+  case ":${LD_LIBRARY_PATH:-}:" in
+    *":$lib:"*) ;;
+    *) export LD_LIBRARY_PATH="$lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
+  esac
+}
+py_check="import sys; sys.exit('%d.%d' % sys.version_info[:2] != sys.argv[1])"
+had_ld_lib=0
+orig_ld_lib=""
+if [[ -v LD_LIBRARY_PATH ]]; then
+  had_ld_lib=1
+  orig_ld_lib=$LD_LIBRARY_PATH
+fi
+if [[ -f "$venv/.ld-library-path" ]]; then
+  IFS= read -r cached_ld_lib <"$venv/.ld-library-path" || true
+  prepend_ld_library_path "$cached_ld_lib"
+fi
 key="$want $(hash_of .github/requirements-ci.txt)"
 if [[ -f "$venv/.setup-env" && "$(<"$venv/.setup-env")" == "$key" ]] && "$bin/python" -I -c "" 2>/dev/null; then
   echo "setup-env: Python $want venv is current: $venv"
 else
+  if ((had_ld_lib)); then
+    export LD_LIBRARY_PATH=$orig_ld_lib
+  else
+    unset LD_LIBRARY_PATH
+  fi
   py=""
+  tc_lib=""
   for candidate in "python$want" python3 python; do
     if command -v "$candidate" >/dev/null &&
-      "$candidate" -I -c "import sys; sys.exit('%d.%d' % sys.version_info[:2] != sys.argv[1])" "$want" 2>/dev/null; then
+      "$candidate" -I -c "$py_check" "$want" 2>/dev/null; then
       py=$candidate
       break
     fi
   done
+  if [[ -z "$py" ]]; then
+    tool_cache=${SETUP_ENV_TOOL_CACHE-${RUNNER_TOOL_CACHE-${AGENT_TOOLSDIRECTORY-/opt/hostedtoolcache}}}
+    if [[ -n "$tool_cache" && -d "$tool_cache/Python" ]] && command -v uname >/dev/null; then
+      case "$(uname -m)" in
+        x86_64 | amd64) tc_arch=x64 ;;
+        aarch64 | arm64) tc_arch=arm64 ;;
+        *) tc_arch="" ;;
+      esac
+      if [[ -n "$tc_arch" ]]; then
+        best_patch=-1
+        for tc_dir in "$tool_cache/Python/$want/$tc_arch" "$tool_cache/Python/$want."*"/$tc_arch"; do
+          [[ -d "$tc_dir" ]] || continue
+          ver_dir=${tc_dir%/*}
+          ver=${ver_dir##*/}
+          patch=0
+          if [[ "$ver" == "$want."* ]]; then
+            rest=${ver#"$want".}
+            patch=${rest%%[^0-9]*}
+            [[ -n "$patch" ]] || patch=0
+          fi
+          ((patch >= best_patch)) || continue
+          for name in "python$want" python3 python; do
+            cand=$tc_dir/bin/$name
+            [[ -x "$cand" ]] || continue
+            if LD_LIBRARY_PATH="" "$cand" -I -c "$py_check" "$want" 2>/dev/null; then
+              py=$cand
+              tc_lib=""
+              best_patch=$patch
+              break
+            elif [[ -d "$tc_dir/lib" ]] &&
+              LD_LIBRARY_PATH="$tc_dir/lib${orig_ld_lib:+:$orig_ld_lib}" "$cand" -I -c "$py_check" "$want" 2>/dev/null; then
+              py=$cand
+              tc_lib=$tc_dir/lib
+              best_patch=$patch
+              break
+            fi
+          done
+        done
+      fi
+    fi
+  fi
   if [[ -n "$py" ]]; then
+    prepend_ld_library_path "$tc_lib"
     "$py" -I -m venv --clear "$venv"
-  elif command -v uv >/dev/null; then
-    uv venv --quiet --seed --clear --python "$want" "$venv"
   else
-    echo "setup-env: no Python $want on PATH and no uv to fetch one" >&2
-    exit 1
+    uv_bin=""
+    if command -v uv >/dev/null; then
+      uv_bin=uv
+    else
+      for cand in "${HOME:-}/.local/bin/uv" "${HOME:-}/.cargo/bin/uv"; do
+        if [[ -x "$cand" ]]; then
+          uv_bin=$cand
+          break
+        fi
+      done
+    fi
+    if [[ -n "$uv_bin" ]]; then
+      "$uv_bin" venv --quiet --seed --clear --python "$want" "$venv"
+    else
+      echo "setup-env: no Python $want on PATH or toolcache and no uv to fetch one" >&2
+      exit 1
+    fi
   fi
   [[ -d "$venv/Scripts" ]] && bin=$venv/Scripts
   "$bin/python" -I -m pip install --quiet --only-binary=:all: --require-hashes \
     --requirement .github/requirements-ci.txt
+  if [[ -n "$tc_lib" ]]; then
+    printf '%s\n' "$tc_lib" >"$venv/.ld-library-path"
+  else
+    rm -f "$venv/.ld-library-path"
+  fi
   printf '%s\n' "$key" >"$venv/.setup-env"
   echo "setup-env: installed .github/requirements-ci.txt into $venv"
 fi
@@ -133,4 +218,11 @@ fi
 
 if [[ -n "${GITHUB_PATH:-}" ]]; then
   printf '%s\n' "$bin" "$root/node_modules/.bin" >>"$GITHUB_PATH"
+fi
+if [[ -n "${GITHUB_ENV:-}" && -s "$venv/.ld-library-path" ]]; then
+  IFS= read -r venv_ld_lib <"$venv/.ld-library-path" || true
+  prepend_ld_library_path "$venv_ld_lib"
+  if [[ -n "${LD_LIBRARY_PATH:-}" ]]; then
+    printf 'LD_LIBRARY_PATH=%s\n' "$LD_LIBRARY_PATH" >>"$GITHUB_ENV"
+  fi
 fi

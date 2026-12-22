@@ -49,18 +49,24 @@ else
 fi
 
 printf '%s\n' claude-sonnet-5-5 >"$TMP_ROOT/out/demo/judge-model"
-out="$(score env SCORE_EXIT=1 ADVISORY=true)"
+rt_adv="$TMP_ROOT/rt-adv"
+mkdir -p "$rt_adv"
+out="$(score env SCORE_EXIT=1 ADVISORY=true RUNNER_TEMP="$rt_adv")"
 rc=$?
-if [[ $rc -eq 0 && "$out" == *"::warning title=Judge not calibrated%3A demo::"*"judge claude-sonnet-5-5"* ]]; then
-  ok "an advisory run warns on a grader under 90% and names the judge the run recorded"
+if [[ $rc -eq 0 && "$out" == *"::warning title=Judge not calibrated%3A demo::"*"judge claude-sonnet-5-5"* ]] &&
+  [[ "$(cat "$rt_adv/eval-verdict-failed" 2>/dev/null)" == "calibration-verdict" ]]; then
+  ok "an advisory run warns on a grader under 90%, names the judge, and records the verdict failure marker"
 else
-  fail "advisory FAIL: rc=$rc out='$out'"
+  fail "advisory FAIL: rc=$rc out='$out' marker='$(cat "$rt_adv/eval-verdict-failed" 2>/dev/null || true)'"
 fi
 
-out="$(score env SCORE_EXIT=1 ADVISORY=false)"
+rt_non_adv="$TMP_ROOT/rt-non-adv"
+mkdir -p "$rt_non_adv"
+out="$(score env SCORE_EXIT=1 ADVISORY=false RUNNER_TEMP="$rt_non_adv")"
 rc=$?
-if [[ $rc -eq 1 && "$out" == *"::error title=Judge not calibrated%3A demo::"* ]]; then
-  ok "a non-advisory run fails on a grader under 90%"
+if [[ $rc -eq 1 && "$out" == *"::error title=Judge not calibrated%3A demo::"* ]] &&
+  [[ "$(cat "$rt_non_adv/eval-verdict-failed" 2>/dev/null)" == "calibration-verdict" ]]; then
+  ok "a non-advisory run fails on a grader under 90% and records the verdict failure marker"
 else
   fail "non-advisory FAIL: rc=$rc out='$out'"
 fi
