@@ -280,8 +280,10 @@ else
   fail "serial suites did not all finish before the parallel group (serial last line $serial_last, parallel first line $parallel_first)"
 fi
 block_defects="$(awk '
-  /^=== plugins\/.*\.test\.sh ===$/ { suite = $2; sub(/^plugins\/.*\//, "", suite); inblock = 1; next }
-  inblock && /^PASS: / { inblock = 0; next }
+  /^=== plugins\/.*\.test\.sh ===$/ { suite = $2; sub(/^plugins\/.*\//, "", suite); inblock = 1; tok = ""; next }
+  inblock && tok == "" && /^::stop-commands::[0-9a-f]+$/ && length($0) == 49 { tok = substr($0, 18); next }
+  inblock && tok != "" && $0 == "::" tok "::" { tok = ""; next }
+  inblock && /^PASS: / { if (tok != "") print "unclosed stop-commands in " suite; inblock = 0; next }
   inblock && $0 !~ ("^tag-" suite " line ") && $0 !~ ("^ok: " suite "$") { print "stray line in " suite " block: " $0 }
 ' <<<"$RUN_OUTPUT")"
 if [[ -z "$block_defects" ]]; then
@@ -849,5 +851,37 @@ for shipped_list in "$ROOT/scripts/run-plugin-tests-serial.txt" "$ROOT/scripts/r
   done <"$shipped_list"
   ((stale)) || ok "every ${shipped_list##*/} entry names an existing suite"
 done
+
+r="$(make_root stop-commands)"
+write_suite "$r" plugins/notices/notices.test.sh 'echo "::notice::fixture notice"; echo "::warning::fixture warn"; printf "no-trailing-newline"'
+write_suite "$r" plugins/bad/bad.test.sh 'echo "::notice::bad fixture"; echo "FAIL: bad"; exit 1'
+PLUGIN_TEST_SERIAL_LIST="$empty_list" run_runner 1 "suite output with workflow commands is fenced while runner annotations remain active" --root "$r"
+stop_cmd_check="$(awk '
+  /^::stop-commands::[0-9a-f]+$/ && length($0) == 49 {
+    if (tok != "") { print "nested stop-commands"; exit 1 }
+    tok = substr($0, 18); stops++; next
+  }
+  tok != "" && $0 == "::" tok "::" { tok = ""; resumes++; next }
+  /^::(notice|warning|error)::/ {
+    if (tok == "") { print "unfenced fixture command: " $0; exit 1 }
+    fenced++
+  }
+  /^::error title=plugins\/bad\/bad\.test\.sh::/ {
+    if (tok != "") { print "runner error annotation trapped inside stop-commands"; exit 1 }
+    runner_err++
+  }
+  END {
+    if (tok != "") { print "unclosed stop-commands"; exit 1 }
+    if (stops != 2 || resumes != 2 || fenced != 3 || runner_err != 1) {
+      printf "unexpected counts stops=%d resumes=%d fenced=%d runner_err=%d\n", stops, resumes, fenced, runner_err
+      exit 1
+    }
+  }
+' <<<"$RUN_OUTPUT")"
+if [[ -z "$stop_cmd_check" ]]; then
+  ok "fences fixture ::notice/::warning/::error lines (including no trailing newline) and leaves runner annotations outside"
+else
+  fail "stop-commands check failed: $stop_cmd_check; output: $RUN_OUTPUT"
+fi
 
 test_harness::report

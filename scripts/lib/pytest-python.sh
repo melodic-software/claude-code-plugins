@@ -12,8 +12,24 @@ pytest_python::venv_python() {
   printf '%s\n' "$(pytest_python::bin_dir "$1")/python"
 }
 
+pytest_python::venv_ld_lib() {
+  local file=$1/.ld-library-path lib=""
+  if [[ -f $file ]]; then
+    IFS= read -r lib <"$file" || true
+  fi
+  printf '%s\n' "$lib"
+}
+
 pytest_python::imports_pytest() {
-  "$1" -I -c 'import pytest' >/dev/null 2>&1
+  local py=$1 venv=${2:-} lib=""
+  if [[ -n $venv ]]; then
+    lib=$(pytest_python::venv_ld_lib "$venv")
+  fi
+  if [[ -n $lib ]]; then
+    LD_LIBRARY_PATH="$lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$py" -I -c 'import pytest' >/dev/null 2>&1
+  else
+    "$py" -I -c 'import pytest' >/dev/null 2>&1
+  fi
 }
 
 pytest_python::main_checkout() {
@@ -28,7 +44,7 @@ pytest_python::find_venv() {
   local venv py
   for venv in ${SETUP_ENV_VENV:+"$SETUP_ENV_VENV"} "$(pwd -P)/.work/venv" "$(pytest_python::main_checkout)/.work/venv"; do
     py=$(pytest_python::venv_python "$venv")
-    if [[ -x $py ]] && pytest_python::imports_pytest "$py"; then
+    if [[ -x $py ]] && pytest_python::imports_pytest "$py" "$venv"; then
       printf '%s\n' "$venv"
       return 0
     fi
@@ -62,7 +78,7 @@ pytest_python::resolve() {
     else
       SETUP_ENV_VENV=$venv bash "$setup" --root "$top" >&2
     fi
-    if [[ -x $py ]] && pytest_python::imports_pytest "$py"; then
+    if [[ -x $py ]] && pytest_python::imports_pytest "$py" "$venv"; then
       printf '%s\n' "$py"
       return 0
     fi

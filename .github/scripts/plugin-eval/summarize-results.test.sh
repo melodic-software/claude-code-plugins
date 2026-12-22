@@ -43,13 +43,48 @@ printf 'print("noise")\n' >"$WORK/.base/plugins/evals/skills/plugin-eval/scripts
 printf 'import { writeFileSync } from "node:fs"; writeFileSync(process.argv[3], "");\n' >"$WORK/.base/.github/scripts/plugin-eval/last-messages.mjs"
 
 : >"$summary"
+runner_temp="$TMP_ROOT/runner-temp-advisory"
+mkdir -p "$runner_temp"
 out="$(cd "$WORK" && SUITES="$(printf 'plugins/okplug\tevals-deterministic\n')" OUT="$out_dir" REDACT="" \
-DISPATCHED=true ADVISORY=true RUNS=3 GITHUB_STEP_SUMMARY="$summary" bash "$SCRIPT" 2>&1)"
+DISPATCHED=true ADVISORY=true RUNS=3 RUNNER_TEMP="$runner_temp" GITHUB_STEP_SUMMARY="$summary" bash "$SCRIPT" 2>&1)"
 rc=$?
-if [[ $rc -eq 0 && "$out" == *"::warning title=demo::failed case"* && -f "$out_dir/okplug/validity.txt" ]]; then
-  ok "downgrades dispatched advisory FAIL to warning and writes validity and noise files"
+if [[ $rc -eq 0 && "$out" == *"::warning title=demo::failed case"* && -f "$out_dir/okplug/validity.txt" ]] &&
+  [[ "$(cat "$runner_temp/eval-verdict-failed" 2>/dev/null)" == "eval-verdict" ]]; then
+  ok "downgrades dispatched advisory FAIL to warning, writes validity/noise, and still records verdict failure marker"
 else
-  fail "advisory dispatched path failed: rc=$rc out='$out'"
+  fail "advisory dispatched path failed: rc=$rc out='$out' marker='$(cat "$runner_temp/eval-verdict-failed" 2>/dev/null || true)'"
+fi
+
+: >"$summary"
+runner_temp_non_adv="$TMP_ROOT/runner-temp-non-advisory"
+mkdir -p "$runner_temp_non_adv"
+out="$(cd "$WORK" && SUITES="$(printf 'plugins/okplug\tevals-deterministic\n')" OUT="$out_dir" REDACT="" \
+DISPATCHED=true ADVISORY=false RUNS=3 RUNNER_TEMP="$runner_temp_non_adv" GITHUB_STEP_SUMMARY="$summary" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 1 && "$out" == *"::error title=demo::failed case"* ]] &&
+  [[ "$(cat "$runner_temp_non_adv/eval-verdict-failed" 2>/dev/null)" == "eval-verdict" ]]; then
+  ok "fails non-advisory dispatched FAIL with exit 1, ::error annotation, and verdict failure marker"
+else
+  fail "non-advisory dispatched path failed: rc=$rc out='$out'"
+fi
+
+cat >"$WORK/.base/.github/scripts/plugin-eval/summarize.mjs" <<'JS'
+import { writeFileSync } from "node:fs";
+const idx = process.argv.indexOf("--annotation");
+writeFileSync(process.argv[idx + 1], "");
+console.log("Result: PASS");
+process.exit(0);
+JS
+: >"$summary"
+runner_temp_pass="$TMP_ROOT/runner-temp-pass"
+mkdir -p "$runner_temp_pass"
+out="$(cd "$WORK" && SUITES="$(printf 'plugins/okplug\tevals-deterministic\n')" OUT="$out_dir" REDACT="" \
+DISPATCHED=true ADVISORY=false RUNS=3 RUNNER_TEMP="$runner_temp_pass" GITHUB_STEP_SUMMARY="$summary" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && ! -e "$runner_temp_pass/eval-verdict-failed" ]]; then
+  ok "passing dispatched suite exits 0 and writes no verdict failure marker"
+else
+  fail "passing dispatched path failed: rc=$rc out='$out'"
 fi
 
 test_harness::report

@@ -36,7 +36,6 @@ jobs:
     name: Run Eval
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    cache-mode: read
     permissions:
       contents: read
     outputs:

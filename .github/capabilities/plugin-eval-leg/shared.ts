@@ -53,6 +53,7 @@ export interface EvalLegVerdict {
 
 export const OPTIONS_FILE_NAME = "eval-leg-options.json";
 export const VERDICT_FILE_NAME = "eval-leg-verdict.json";
+export const VERDICT_FAILED_FILE_NAME = "eval-verdict-failed";
 
 export function writeGithubOutputs(
   entries: Readonly<Record<string, string>>,

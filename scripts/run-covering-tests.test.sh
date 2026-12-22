@@ -37,5 +37,28 @@ SUITES="a.test.sh" check "no argument" 2 ""
 SUITES="a.test.sh" check "two arguments" 2 "" src.sh src.sh
 SUITES="a.test.sh" AFFECTED_TESTS_ROOT=/elsewhere check "a root the caller set is kept" 2 "" src.sh
 
+env_root="$work/env-root"
+mkdir -p "$env_root/.work/venv/bin" "$env_root/node_modules/.bin"
+printf '%s\n' "/opt/fake-tc/lib" >"$env_root/.work/venv/.ld-library-path"
+cat >"$work/select-env" <<'EOF'
+printf '%s\n' env.test.sh
+EOF
+cat >"$work/run-env" <<EOF
+[[ ":\$PATH:" == *":$env_root/.work/venv/bin:"* ]] || exit 11
+[[ ":\$PATH:" == *":$env_root/node_modules/.bin:"* ]] || exit 12
+[[ ":\${LD_LIBRARY_PATH:-}:" == *":/opt/fake-tc/lib:"* ]] || exit 13
+EOF
+out=$(AFFECTED_TESTS_ROOT="$env_root" LD_LIBRARY_PATH="" \
+  RUN_COVERING_TESTS_SELECT="$work/select-env" RUN_COVERING_TESTS_RUN="$work/run-env" \
+  bash "$script" src.sh 2>"$work/err")
+status=$?
+if [[ $status -eq 0 && $out == $'PASS env.test.sh\ncovering suites: 1, failed: 0' ]]; then
+  pass=$((pass + 1))
+else
+  fail=$((fail + 1))
+  printf 'FAIL venv PATH and LD_LIBRARY_PATH propagation\n  status %s\n  stdout: %s\n  stderr: %s\n' \
+    "$status" "$out" "$(<"$work/err")"
+fi
+
 echo "run-covering-tests: $pass passed, $fail failed"
 [[ $fail -eq 0 ]]

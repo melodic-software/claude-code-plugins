@@ -9,6 +9,30 @@ run=${RUN_COVERING_TESTS_RUN:-$here/run-test-file.sh}
   echo "usage: run-covering-tests.sh <source file>" >&2
   exit 2
 }
+venv=${SETUP_ENV_VENV:-$AFFECTED_TESTS_ROOT/.work/venv}
+venv_bin=$venv/bin
+[[ -d "$venv/Scripts" ]] && venv_bin=$venv/Scripts
+if [[ -d "$AFFECTED_TESTS_ROOT/node_modules/.bin" ]]; then
+  case ":$PATH:" in
+    *":$AFFECTED_TESTS_ROOT/node_modules/.bin:"*) ;;
+    *) export PATH="$AFFECTED_TESTS_ROOT/node_modules/.bin:$PATH" ;;
+  esac
+fi
+if [[ -d "$venv_bin" ]]; then
+  case ":$PATH:" in
+    *":$venv_bin:"*) ;;
+    *) export PATH="$venv_bin:$PATH" ;;
+  esac
+fi
+if [[ -f "$venv/.ld-library-path" ]]; then
+  IFS= read -r venv_ld_lib <"$venv/.ld-library-path" || true
+  if [[ -n "$venv_ld_lib" ]]; then
+    case ":${LD_LIBRARY_PATH:-}:" in
+      *":$venv_ld_lib:"*) ;;
+      *) export LD_LIBRARY_PATH="$venv_ld_lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
+    esac
+  fi
+fi
 if ! selection=$(bash "$select" "$1"); then
   echo "no covering suite: the selection for '$1' failed" >&2
   exit 2

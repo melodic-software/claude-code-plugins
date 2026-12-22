@@ -80,7 +80,13 @@ if [[ "${1:-}" == "--worker" ]]; then
     sleep 0.02
   done
   echo "=== $suite ==="
+  stop_token="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+  echo "::stop-commands::$stop_token"
   cat "$log.out"
+  if [[ -s "$log.out" && "$(tail -c 1 "$log.out" | wc -l)" -eq 0 ]]; then
+    echo ""
+  fi
+  echo "::$stop_token::"
   if ((rc == 0)); then
     echo "PASS: $suite"
   else

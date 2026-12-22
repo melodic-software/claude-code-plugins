@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -6,6 +7,7 @@ import {
   type EvalLegOptions,
   type EvalLegVerdict,
   OPTIONS_FILE_NAME,
+  VERDICT_FAILED_FILE_NAME,
   VERDICT_FILE_NAME,
   readJsonFile,
   writeGithubOutputs,
@@ -42,13 +44,31 @@ export interface PreparedTelemetry {
   readonly artifactTag: string;
 }
 
+function readFailureReasonFile(filePath: string): string {
+  try {
+    return fs.readFileSync(filePath, "utf8").trim();
+  } catch {
+    return "";
+  }
+}
+
 function resolveOutcome(
   env: PrepareTelemetryEnv,
   judgeOutcome: string,
+  verdictFailed: boolean,
 ): string {
+  if (verdictFailed || env.JOB_STATUS === "failure") return "failure";
   if (judgeOutcome) return judgeOutcome;
-  if (env.JOB_STATUS === "failure") return "failure";
   return env.EVAL_OUTCOME || "failure";
+}
+
+function resolveJudgeOutcome(
+  env: PrepareTelemetryEnv,
+  judgeOutcome: string,
+  verdictFailed: boolean,
+): string {
+  if (verdictFailed || env.JOB_STATUS === "failure") return "failure";
+  return judgeOutcome;
 }
 
 function formatHandoffFlag(verdict: EvalLegVerdict | null): string {
@@ -93,8 +113,11 @@ export function resolveTelemetryFields(params: {
   readonly env: PrepareTelemetryEnv;
   readonly options: EvalLegOptions | null;
   readonly verdict: EvalLegVerdict | null;
+  readonly verdictFailureReason?: string | undefined;
 }): PreparedTelemetry {
   const { env, options, verdict } = params;
+  const verdictFailureReason = (params.verdictFailureReason ?? "").trim();
+  const verdictFailed = verdictFailureReason.length > 0;
   const core = resolveCoreFields(env, options, verdict);
   const writeCreditMarker =
     core.isKeyLeg &&
@@ -103,9 +126,9 @@ export function resolveTelemetryFields(params: {
   const defaultJobId = core.isSubLeg ? "run-eval-subscription" : "run-eval";
 
   return {
-    outcome: resolveOutcome(env, core.judgeOutcome),
-    judgeOutcome: core.judgeOutcome,
-    failureClass: verdict?.laneClass ?? "",
+    outcome: resolveOutcome(env, core.judgeOutcome, verdictFailed),
+    judgeOutcome: resolveJudgeOutcome(env, core.judgeOutcome, verdictFailed),
+    failureClass: verdict?.laneClass || verdictFailureReason || "",
     handoff: formatHandoffFlag(verdict),
     handoffReason: core.handoffReason,
     fallbackReason: core.isSubLeg ? (env.FALLBACK_REASON ?? "") : "",
@@ -132,7 +155,15 @@ export function runPrepareTelemetry(
   const verdict = env.RUNNER_TEMP
     ? readJsonFile<EvalLegVerdict>(path.join(env.RUNNER_TEMP, VERDICT_FILE_NAME))
     : null;
-  const meta = resolveTelemetryFields({ env, options, verdict });
+  const verdictFailureReason = env.RUNNER_TEMP
+    ? readFailureReasonFile(path.join(env.RUNNER_TEMP, VERDICT_FAILED_FILE_NAME))
+    : "";
+  const meta = resolveTelemetryFields({
+    env,
+    options,
+    verdict,
+    verdictFailureReason,
+  });
   writeGithubOutputs(
     {
       outcome: meta.outcome,
