@@ -70,17 +70,15 @@ checkout="$(awk '/- name: Check out the default branch tip/ { on = 1 } on && /^ 
 first_step="$(awk '/^    steps:$/ { on = 1; next } on && /^      - / { n++ } n == 1 { print } n > 1 { exit }' <<<"$alert_job")"
 dropin="$(awk '/- name: Write the source-control trust settings/ { on = 1; next } on && /^      - |^$/ { exit } on' <<<"$alert_job")"
 want_dropin='        uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
-        with:
-          drop-in-file: .base/.github/source-control-settings.json
-          drop-in-name: 50-source-control'
+        with: { drop-in-file: .base/.github/source-control-settings.json, drop-in-name: 50-source-control }'
 # shellcheck disable=SC2016 # literal workflow expressions, not shell
-if [[ "$uses" == $'melodic-software/ci-workflows/.github/actions/resolve-branch-tip\nactions/checkout\nmelodic-software/ci-workflows/.github/actions/setup-pinned-node\nmelodic-software/ci-workflows/.github/actions/download-standards\nmelodic-software/ci-workflows/.github/actions/apply-claude-managed-settings\nmelodic-software/ci-workflows/.github/actions/setup-api-budget' &&
-  "$dropin" =~ ^${want_dropin}$ &&
+if [[ "$uses" == $'melodic-software/ci-workflows/.github/actions/resolve-branch-tip\nactions/checkout\nmelodic-software/ci-workflows/.github/actions/setup-pinned-node\nmelodic-software/ci-workflows/.github/actions/download-standards\nmelodic-software/ci-workflows/.github/actions/apply-claude-managed-settings\nmelodic-software/ci-workflows/.github/actions/report-failure-issue\nmelodic-software/ci-workflows/.github/actions/setup-api-budget' &&
+  "$dropin" == "$want_dropin" &&
   "$first_step" == *"- name: Resolve main's tip"* && "$first_step" == *"id: tip"* && "$first_step" == *"branch: main"* &&
-  "$checkout" == *'ref: ${{ steps.tip.outputs.sha }}'* && "$checkout" == *"persist-credentials: false"* ]]; then
-  ok "the file-demotion-issue job checks out main's tip without credentials and runs no other action but the pinned tip resolver, the standards download, the pinned settings drop-in and that checkout's log-api-budget"
+  "$checkout" == *'ref: "${{ steps.tip.outputs.sha }}"'* && "$checkout" == *"persist-credentials: false"* ]]; then
+  ok "the file-demotion-issue job checks out main's tip without credentials and runs no other action but the pinned tip resolver, the standards download, the pinned settings drop-in, the refused-trigger issue's close and that checkout's log-api-budget"
 else
-  fail "the file-demotion-issue job runs an action other than one credential-less checkout of main's tip SHA, the standards download, the pinned settings drop-in and its log-api-budget: '$uses'"
+  fail "the file-demotion-issue job runs an action other than one credential-less checkout of main's tip SHA, the standards download, the pinned settings drop-in, the refused-trigger issue's close and its log-api-budget: '$uses'"
 fi
 if grep -qF "\${{" "$ROOT/$FILE_SCRIPT"; then
   fail "the step body interpolates an expression; pass it through env"
@@ -1848,7 +1846,7 @@ cp "$ROOT/.github/scripts/post-merge-demotion-alert/retry-undelivered.sh" "$TMP_
 file_step_env="$(awk -v name="      - name: $NAME" '$0 == name { on = 1 } on && /^        run: / { exit } on' "$WORKFLOW")"
 steps_in_order="$(sed -n 's/^      - name: //p' <<<"$alert_job" | paste -sd '|')"
 # shellcheck disable=SC2016 # literal workflow expressions, not shell
-if [[ -s "$TMP_ROOT/retry.sh" && "$retry_step" == *"run: bash .base/.github/scripts/post-merge-demotion-alert/retry-undelivered.sh"* && "$steps_in_order" == *"Read the failed run|Retry undelivered hand-offs to intake triage|$NAME"* &&
+if [[ -s "$TMP_ROOT/retry.sh" && "$retry_step" == *"run: bash .base/.github/scripts/post-merge-demotion-alert/retry-undelivered.sh"* && "$steps_in_order" == *"Read the failed run|Close this account's refused-trigger issue|Retry undelivered hand-offs to intake triage|$NAME"* &&
   "$retry_step" == *"continue-on-error: true"* && "$file_step_env" == *'RETRY_OUTCOME: ${{ steps.retry.outcome }}'* ]]; then
   ok "the retry step runs after the run is read and before filing, never stops filing, and its outcome reaches the filing step"
 else

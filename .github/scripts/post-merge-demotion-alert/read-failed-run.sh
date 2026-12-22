@@ -32,7 +32,8 @@ GITHUB_OUTPUT="${GITHUB_OUTPUT:-}"
 # shellcheck source=../../actions/log-api-budget/api-budget.bash
 [[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
 
-ACTIONS_BOT_ID=41898282 # magic-id: allow GitHub platform github-actions[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+ACTIONS_BOT_ID=41898282      # magic-id: allow GitHub platform github-actions[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+MERGE_QUEUE_BOT_ID=118344674 # magic-id: allow GitHub platform github-merge-queue[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 
 verify_on_main() {
   local sha="$1" tag_err tip_sha
@@ -64,12 +65,12 @@ verify_rerunner() {
     exit 1
   fi
   if ! jq -e --argjson id "$rerunner_id" --argjson app "$APP_SENDER_ID" --argjson actions_bot_id "$ACTIONS_BOT_ID" \
-    --argjson attempt "$CURRENT_RUN_ATTEMPT" --arg allow_any_first "$allow_any_first" '
+    --argjson merge_queue_bot_id "$MERGE_QUEUE_BOT_ID" --argjson attempt "$CURRENT_RUN_ATTEMPT" --arg allow_any_first "$allow_any_first" '
       def human: .kind == "human" and .id != $app;
       .version == 1
       and (if $attempt == 1 then
              ($id == $actions_bot_id
-               or (if $allow_any_first == "true" then any(.actors[]; .id == $id)
+               or (if $allow_any_first == "true" then $id == $merge_queue_bot_id or any(.actors[]; .id == $id)
                    else any(.actors[]; .id == $id and human) end))
            else any(.actors[]; .id == $id and human) end)
     ' "$TRUSTED_ACTORS_PATH" >/dev/null; then
