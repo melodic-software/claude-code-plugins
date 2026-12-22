@@ -3,6 +3,12 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.12] - 2026-12-22
+
+### Changed
+
+- `reference/vendors.md` says why `delegate` has no `--image` or `-i` flag and why Antigravity gets no reference images, which only an ADR stated before.
+
 ## [7.2.11] - 2026-12-22
 
 ### Removed

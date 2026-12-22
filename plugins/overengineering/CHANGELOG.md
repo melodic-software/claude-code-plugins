@@ -3,6 +3,12 @@
 All notable changes to the `overengineering` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.1.3] - 2026-12-22
+
+### Changed
+
+- The justification lane no longer argues for keeping superseded decision records: one is retirable once its reasons that still hold have a live home, and `/architecture:adr` retires it.
+
 ## [2.1.2] - 2026-12-21
 
 ### Changed
