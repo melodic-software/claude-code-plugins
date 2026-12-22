@@ -2,4 +2,4 @@
 bump: none
 ---
 
-The README describes the red-main recovery workflow the standards sync delivers as current; documentation only.
+The README says that shared red-main recovery takes effect once the standards sync delivers its workflow; documentation only.
