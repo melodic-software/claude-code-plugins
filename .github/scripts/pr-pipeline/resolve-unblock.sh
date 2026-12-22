@@ -255,15 +255,17 @@ if [[ "$event" == "workflow_run" ]]; then
       pull_request | pull_request_target | workflow_dispatch) ;;
       *) skip "workflow_run event is $wr_event" ;;
     esac
-    case "$wr_conclusion" in
-      skipped | cancelled | neutral) skip "workflow_run conclusion is $wr_conclusion" ;;
-      success)
-        if [[ "$wr_run_path" == ".github/workflows/pr-require-checks.yml" ]]; then
-          skip "PR Require Checks succeeded"
-        fi
-        ;;
-      *) ;;
-    esac
+    if [[ "$wr_run_path" == ".github/workflows/pr-require-checks.yml" ]]; then
+      case "$wr_conclusion" in
+        failure | timed_out | action_required | startup_failure) ;;
+        *) skip "PR Require Checks conclusion is $wr_conclusion" ;;
+      esac
+    else
+      case "$wr_conclusion" in
+        success | failure | timed_out | action_required) ;;
+        *) skip "workflow_run conclusion is $wr_conclusion" ;;
+      esac
+    fi
     if [[ "$wr_run_path" == ".github/workflows/on-pull-request-review.yml" && "$wr_run_id" =~ ^[1-9][0-9]*$ ]]; then
       # shellcheck disable=SC2016
       run_json="$(gh api "repos/$repo/actions/runs/$wr_run_id" | jq -c --arg sha "$wr_head_sha" --arg repo "$repo" '

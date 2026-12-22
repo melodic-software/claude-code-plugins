@@ -48,8 +48,9 @@ jobs:
     needs: [verify-trigger]
     if: >-
       !cancelled()
-      && github.event_name == 'workflow_dispatch'
-      && needs.verify-trigger.outputs.proceed == 'true'
+      && vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+      && (github.event_name != 'workflow_dispatch' || needs.verify-trigger.outputs.proceed == 'true')
     runs-on: ubuntu-slim
     timeout-minutes: 5
     cache-mode: none
@@ -89,9 +90,7 @@ jobs:
       cancel-in-progress: true
     if: >-
       !cancelled()
-      && format('{0}:{1}', vars.AUTOMATION_LANES_ENABLED, vars.AUTOMATION_LANES_REPO_ENABLED) == 'true:true'
-      && (needs.resolve-trigger.outputs.proceed == 'true'
-      || contains(',pull_request:false:true:false:false:false:false:true,pull_request:false:true:false:false:false:false:false,pull_request_target:true:true:false:false:false:false:true,', format(',{0}:{1}:{2}:{3}:{4}:{5}:{6}:{7},', github.event_name, github.event.pull_request.user.login == 'dependabot[bot]', github.event.pull_request.head.repo.id == github.repository_id, github.event.pull_request.draft, contains(github.event.pull_request.labels.*.name, 'do-not-merge'), contains(',unlabeled:false,', format(',{0}:{1},', github.event.action, github.event.label.name == 'do-not-merge')), format('{0}:{1}', github.event.pull_request.user.login, startsWith(github.event.pull_request.head.ref, 'release/')) == 'melodic-release[bot]:true', github.event.pull_request.base.ref == github.event.repository.default_branch)))
+      && needs.resolve-trigger.outputs.proceed == 'true'
     cache-mode: none
     permissions:
       contents: read
@@ -102,8 +101,8 @@ jobs:
     with:
       agent-runner: ubuntu-24.04
       control-runner: ubuntu-slim
-      pr-number: ${{ github.event_name == 'workflow_dispatch' && needs.resolve-trigger.outputs.pr-number || format('{0}', github.event.pull_request.number) }}
-      head-sha: ${{ github.event_name == 'workflow_dispatch' && needs.resolve-trigger.outputs.head-sha || github.event.pull_request.head.sha }}
+      pr-number: ${{ needs.resolve-trigger.outputs.pr-number }}
+      head-sha: ${{ needs.resolve-trigger.outputs.head-sha }}
       role: reviews
       options-json: ${{ format('{{"stage":{0},"config-path":"automation.json","broker-url":{1},"broker-audience":{2}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE)) }}
     secrets:

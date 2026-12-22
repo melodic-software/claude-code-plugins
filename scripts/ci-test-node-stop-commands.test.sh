@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/*/action.yml .github/capabilities/pr-checks/run-outside-node-packages.ts .github/capabilities/pr-checks/resolve-partition-flags.ts .github/capabilities/pr-checks/install-partition-toolchains.ts
+# test-scope: .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/*/action.yml .github/actions/setup-ci-tools-cache/action.yml .github/actions/post-merge-warm-caches/action.yml .github/capabilities/pr-checks/run-outside-node-packages.ts .github/capabilities/pr-checks/resolve-partition-flags.ts .github/capabilities/pr-checks/install-partition-toolchains.ts
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -10,6 +10,8 @@ BASH_WF="$ACTIONS_DIR/test-bash/action.yml"
 PYTHON_WF="$ACTIONS_DIR/test-python/action.yml"
 NODE_WF="$ACTIONS_DIR/test-node/action.yml"
 VERIFY_WF="$ACTIONS_DIR/verify-scope/action.yml"
+CI_TOOLS_CACHE_WF="$ROOT/.github/actions/setup-ci-tools-cache/action.yml"
+WARM_CACHES_WF="$ROOT/.github/actions/post-merge-warm-caches/action.yml"
 OUTSIDE_SCRIPT="$ROOT/.github/capabilities/pr-checks/run-outside-node-packages.ts"
 FLAGS_SCRIPT="$ROOT/.github/capabilities/pr-checks/resolve-partition-flags.ts"
 TOOLCHAINS_SCRIPT="$ROOT/.github/capabilities/pr-checks/install-partition-toolchains.ts"
@@ -118,11 +120,11 @@ else
 fi
 
 if out=$(
-  node - "$ACTIONS_DIR" "$BASH_WF" "$PYTHON_WF" "$VERIFY_WF" "$FLAGS_SCRIPT" <<'JS' 2>&1
+  node - "$ACTIONS_DIR" "$BASH_WF" "$PYTHON_WF" "$VERIFY_WF" "$FLAGS_SCRIPT" "$CI_TOOLS_CACHE_WF" "$WARM_CACHES_WF" <<'JS' 2>&1
 const fs = require("node:fs");
 const path = require("node:path");
 
-const [actionsDir, bashWf, pythonWf, verifyWf, flagsScript] = process.argv.slice(2);
+const [actionsDir, bashWf, pythonWf, verifyWf, flagsScript, ciToolsCacheWf, warmCachesWf] = process.argv.slice(2);
 const errors = [];
 
 const actionNames = fs
@@ -193,14 +195,48 @@ const bashText = fs.readFileSync(bashWf, "utf8");
 const pyText = fs.readFileSync(pythonWf, "utf8");
 const verifyText = fs.readFileSync(verifyWf, "utf8");
 const flagsText = fs.readFileSync(flagsScript, "utf8");
+const ciToolsText = fs.readFileSync(ciToolsCacheWf, "utf8");
+const warmText = fs.readFileSync(warmCachesWf, "utf8");
 
-for (const cachePath of ["~/.npm", "~/.cache/pip", "~/.cache/ci-tools"]) {
+for (const cachePath of ["~/.npm", "~/.cache/pip"]) {
   const bashKey = extractCacheKey(bashText, cachePath);
   const verifyKey = extractCacheKey(verifyText, cachePath);
   if (!bashKey || !verifyKey) {
     errors.push(`missing restore key for ${cachePath}: test-bash=${bashKey} verify-scope=${verifyKey}`);
   } else if (bashKey !== verifyKey) {
     errors.push(`test-bash and verify-scope disagree on ${cachePath} primary key: ${bashKey} !== ${verifyKey}`);
+  }
+}
+
+const ciToolsSteps = ciToolsText.split(/\n(?= {4}- (?:name|uses|id|if|run|env|with|shell):)/).slice(1);
+const extractCiToolsKey = (cachePath) => {
+  for (const step of ciToolsSteps) {
+    if (!/uses: *actions\/cache\/restore@/.test(step)) continue;
+    if (!new RegExp(`path: *${cachePath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=[ \n]|$)`).test(step)) continue;
+    const keyMatch = /\n +key: *([^\n]+)/.exec(step);
+    if (keyMatch) return keyMatch[1].trim();
+  }
+  return null;
+};
+
+const coreKey = extractCiToolsKey("~/.cache/ci-tools");
+const ffmpegKey = extractCiToolsKey("~/.cache/ci-tools-ffmpeg");
+if (!coreKey || !/^ci-tools-\$\{\{ *runner\.os *\}\}-\$\{\{ *runner\.arch *\}\}-\$\{\{ *hashFiles\(/.test(coreKey)) {
+  errors.push(`setup-ci-tools-cache core key is not canonical OS+arch+hashFiles: ${coreKey}`);
+}
+if (!ffmpegKey || !/^ci-tools-ffmpeg-\$\{\{ *runner\.os *\}\}-\$\{\{ *runner\.arch *\}\}-\$\{\{ *hashFiles\(/.test(ffmpegKey)) {
+  errors.push(`setup-ci-tools-cache ffmpeg key is not canonical OS+arch+hashFiles: ${ffmpegKey}`);
+}
+for (const [label, text, toolsets] of [
+  ["test-bash", bashText, ["core", "ffmpeg"]],
+  ["verify-scope", verifyText, ["core", "ffmpeg"]],
+  ["test-python", pyText, ["ffmpeg"]],
+  ["post-merge-warm-caches", warmText, ["core", "ffmpeg"]],
+]) {
+  for (const toolset of toolsets) {
+    if (!new RegExp(`uses: *\\$/\\.github/actions/setup-ci-tools-cache\\n\\s+with:\\n\\s+toolset: *${toolset}\\b`).test(text)) { // portability-ok: JS RegExp inside node heredoc, not grep/sed
+      errors.push(`${label}/action.yml does not delegate ${toolset} restore to $/.github/actions/setup-ci-tools-cache`);
+    }
   }
 }
 

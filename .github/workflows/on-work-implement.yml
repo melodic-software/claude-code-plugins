@@ -21,10 +21,11 @@ jobs:
   verify-trigger:
     name: Verify Trigger
     if: >-
-      format('{0}:{1}', vars.AUTOMATION_LANES_ENABLED, vars.AUTOMATION_LANES_REPO_ENABLED) == 'true:true'
+      vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
       && (github.event_name == 'workflow_dispatch'
-      || format('{0}:{1}:{2}', github.event_name, github.event.issue_field.name, github.event.issue_field_value.option.name) == 'issues:Work status:agent-ready'
-      || format('{0}:{1}:{2}', github.event_name, github.event.workflow_run.conclusion, github.event.workflow_run.head_repository.full_name == github.repository) == 'workflow_run:success:true')
+        || github.event.issue_field_value.option.name == 'agent-ready'
+        || github.event.workflow_run.conclusion == 'success')
     concurrency:
       group: on-work-implement-verify-${{ inputs['issue-number'] || github.event.issue.number || 'allocate' }}
       cancel-in-progress: true

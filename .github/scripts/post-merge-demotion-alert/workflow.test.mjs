@@ -337,8 +337,8 @@ test("close-cleared runs on the 4-hour schedule on main and on a close dispatch,
     .join(" ")
     .replace(/^\$\{\{\s*/, "")
     .replace(/\s*\}\}$/, "")
-    .replace(/\bformat\('([^']+)',\s*([^,]+),\s*([^)]+)\)/g, "(`${$2}:${$3}`)")
     .replace(/\bneeds\.resolve-trigger\.outputs\.([a-z-]+)/g, 'ctx.rt.outputs["$1"]')
+    .replace(/\bneeds\.verify-trigger\.outputs\.([a-z-]+)/g, 'ctx.vt.outputs["$1"]')
     .replace(/\bneeds\.verify-trigger\./g, "ctx.vt.")
     .replace(/\binputs\.([a-z-]+)/g, 'ctx.inputs?.["$1"]')
     .replace(/github\.event\.workflow_run\./g, "ctx.wr.")
@@ -356,17 +356,19 @@ test("close-cleared runs on the 4-hour schedule on main and on a close dispatch,
     return evalAdmits({ ...ctxArg, rt: { outputs: rtOutputs } }, () => false);
   };
   const base = { name: "PR Require Checks", event: "schedule", conclusion: "success", run_attempt: 1, head_branch: "main", head_repository: { full_name: "o/r" } };
-  const ctx = (wr, event_name = "workflow_run", inputs, vt = { result: "success", outputs: { proceed: "true", reason: "ok" } }, ref = "refs/heads/main") => ({ event_name, ref, repository: "o/r", vt, wr: { ...base, ...wr }, inputs });
+  const ctx = (wr, event_name = "workflow_run", inputs, vt = { result: "success", outputs: { proceed: "true", reason: "ok", "trigger-trusted": "true" } }, ref = "refs/heads/main") => ({ event_name, ref, repository: "o/r", vt, wr: { ...base, ...wr }, inputs });
   assert.equal(admits(ctx({}, "schedule", undefined, { result: "skipped", outputs: {} })), true, "4-hour schedule on main runs close-cleared");
   assert.equal(admits(ctx({}, "schedule", undefined, { result: "skipped", outputs: {} }, "refs/heads/feature")), false, "schedule off main does not run close-cleared");
   assert.equal(admits(ctx({})), false, "green workflow_run no longer wakes close-cleared");
   assert.equal(admits(ctx({ name: "Post Merge Detect Silent Revert" })), false, "green silent-revert push does not wake close-cleared");
-  const greenDispatchVt = { result: "success", outputs: { proceed: "true", reason: "ok" } };
+  const greenDispatchVt = { result: "success", outputs: { proceed: "true", reason: "ok", "trigger-trusted": "true" } };
+  const lanesDisabledDispatchVt = { result: "success", outputs: { proceed: "false", reason: "automation-lanes-disabled", "trigger-trusted": "true" } };
   assert.equal(admits(ctx({}, "workflow_dispatch", { "run-id": "41", "close-cleared": "" }, greenDispatchVt)), false, "a red-run dispatch does not run it");
   assert.equal(admits(ctx({}, "workflow_dispatch", { "close-cleared": "false" }, greenDispatchVt)), false, "only 'true' runs it");
   assert.equal(admits(ctx({}, "workflow_dispatch", { "close-cleared": "true" }, greenDispatchVt)), true, "a close-cleared dispatch runs it");
+  assert.equal(admits(ctx({}, "workflow_dispatch", { "close-cleared": "true" }, lanesDisabledDispatchVt)), true, "a trusted close-cleared dispatch runs even when lanes are disabled");
   assert.equal(admits(ctx({}, "workflow_dispatch", { "close-cleared": "true" }, greenDispatchVt, "refs/heads/feature")), false, "an off-main close-cleared dispatch is stopped");
-  assert.equal(admits(ctx({}, "workflow_dispatch", { "close-cleared": "true" }, { result: "success", outputs: { proceed: "false", reason: "untrusted-actor" } })), false, "an untrusted close-cleared dispatch is stopped");
+  assert.equal(admits(ctx({}, "workflow_dispatch", { "close-cleared": "true" }, { result: "success", outputs: { proceed: "false", reason: "untrusted-actor", "trigger-trusted": "false" } })), false, "an untrusted close-cleared dispatch is stopped");
   assert.match(closer, /\n {4}concurrency:\n {6}group: post-merge-close-cleared\n {6}cancel-in-progress: false\n/);
   const block = /\n {4}permissions:\n((?: {6}[a-z-]+: [a-z]+.*\n)+)/.exec(closer)[1];
   assert.deepEqual(Object.fromEntries([...block.matchAll(/ {6}([a-z-]+): ([a-z]+)/g)].map((m) => [m[1], m[2]])), {

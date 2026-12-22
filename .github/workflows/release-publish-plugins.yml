@@ -56,6 +56,7 @@ jobs:
       tripped: ${{ steps.check.outputs.tripped }}
       trip-json: ${{ steps.check.outputs['trip-json'] }}
       merged: ${{ steps.queue.outputs.merged }}
+      needs-blocker-reconcile: ${{ steps.check.outputs.tripped == 'true' || steps.check.outputs.found == 'false' || steps.queue.outputs.merged == 'true' }}
       main-sha: ${{ steps.tip.outputs.sha }}
     steps:
       - name: Mint the release App token
@@ -228,11 +229,10 @@ jobs:
     name: File Release Blocker
     needs: [merge, build]
     if: >-
-      !cancelled() &&
+      success() &&
       github.ref == 'refs/heads/main' &&
-      contains(',success,skipped,', format(',{0},', needs.merge.result)) &&
-      contains(',success,skipped,', format(',{0},', needs.build.result)) &&
-      contains(format(',{0},{1},{2},{3},', needs.merge.outputs.tripped, needs.build.outputs.tripped, needs.merge.outputs.found == 'false', needs.merge.outputs.merged), ',true,')
+      (needs.merge.outputs.needs-blocker-reconcile == 'true' ||
+      needs.build.outputs.tripped == 'true')
     runs-on: ubuntu-slim
     timeout-minutes: 5
     cache-mode: none

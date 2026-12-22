@@ -71,7 +71,7 @@ test("removing security: outside-actor starts apply-on-unlabel for any sender; r
   }
 });
 
-test("OWNER and MEMBER same-author activity is skipped across all five events; outsiders, collaborators, different-sender edits, and fork PRs are admitted", () => {
+test("non-Bot events across all five triggers reach the reusable workflow, where flag.mjs filters OWNER/MEMBER same-author activity", async () => {
   const repository = "melodic-software/claude-code-plugins";
   const owner = { id: 1, type: "User" };
   const member = { id: 2, type: "User" };
@@ -79,17 +79,23 @@ test("OWNER and MEMBER same-author activity is skipped across all five events; o
   const ownRepo = { full_name: repository };
   const forkRepo = { full_name: "stranger/claude-code-plugins" };
 
-  assert.equal(runsLabel({ action: "opened", sender: owner, issue: { user: owner, author_association: "OWNER" } }, repository, "issues"), false);
-  assert.equal(runsLabel({ action: "created", sender: member, issue: { user: outsider, author_association: "NONE" }, comment: { user: member, author_association: "MEMBER" } }, repository, "issue_comment"), false);
-  assert.equal(runsLabel({ action: "created", sender: outsider, issue: { user: owner, author_association: "OWNER" }, comment: { user: outsider, author_association: "NONE" } }, repository, "issue_comment"), true);
-  assert.equal(runsLabel({ action: "submitted", sender: owner, pull_request: { user: outsider, author_association: "NONE", head: { repo: ownRepo } }, review: { user: owner, author_association: "OWNER" } }, repository, "pull_request_review"), false);
-  assert.equal(runsLabel({ action: "submitted", sender: outsider, pull_request: { user: owner, author_association: "OWNER", head: { repo: ownRepo } }, review: { user: outsider, author_association: "NONE" } }, repository, "pull_request_review"), true);
-  assert.equal(runsLabel({ action: "created", sender: owner, pull_request: { user: owner, author_association: "OWNER", head: { repo: ownRepo } }, comment: { user: owner, author_association: "OWNER" } }, repository, "pull_request_review_comment"), false);
-  assert.equal(runsLabel({ action: "created", sender: outsider, pull_request: { user: owner, author_association: "OWNER", head: { repo: ownRepo } }, comment: { user: outsider, author_association: "NONE" } }, repository, "pull_request_review_comment"), true);
-  assert.equal(runsLabel({ action: "synchronize", sender: owner, pull_request: { user: owner, author_association: "OWNER", head: { repo: ownRepo } } }, repository, "pull_request_target"), false);
+  const flagText = await fetchAtPin("main", ".github/actions/label-outside-actor/flag.mjs");
+  const mod = await import(`data:text/javascript;base64,${Buffer.from(flagText).toString("base64")}`);
+  const effective = (event, eventName) =>
+    runsLabel(event, repository, eventName) && mod.shouldProcessEvent(eventName, event, repository);
+
+  assert.equal(effective({ action: "opened", sender: owner, issue: { user: owner, author_association: "OWNER" } }, "issues"), false);
+  assert.equal(effective({ action: "created", sender: member, issue: { user: outsider, author_association: "NONE" }, comment: { user: member, author_association: "MEMBER" } }, "issue_comment"), false);
+  assert.equal(effective({ action: "created", sender: outsider, issue: { user: owner, author_association: "OWNER" }, comment: { user: outsider, author_association: "NONE" } }, "issue_comment"), true);
+  assert.equal(effective({ action: "submitted", sender: owner, pull_request: { user: outsider, author_association: "NONE", head: { repo: ownRepo } }, review: { user: owner, author_association: "OWNER" } }, "pull_request_review"), false);
+  assert.equal(effective({ action: "submitted", sender: outsider, pull_request: { user: owner, author_association: "OWNER", head: { repo: ownRepo } }, review: { user: outsider, author_association: "NONE" } }, "pull_request_review"), true);
+  assert.equal(effective({ action: "created", sender: owner, pull_request: { user: owner, author_association: "OWNER", head: { repo: ownRepo } }, comment: { user: owner, author_association: "OWNER" } }, "pull_request_review_comment"), false);
+  assert.equal(effective({ action: "created", sender: outsider, pull_request: { user: owner, author_association: "OWNER", head: { repo: ownRepo } }, comment: { user: outsider, author_association: "NONE" } }, "pull_request_review_comment"), true);
+  assert.equal(effective({ action: "synchronize", sender: owner, pull_request: { user: owner, author_association: "OWNER", head: { repo: ownRepo } } }, "pull_request_target"), false);
   assert.equal(runsLabel({ action: "opened", sender: owner, pull_request: { user: owner, author_association: "OWNER", head: { repo: forkRepo } } }, repository, "pull_request_target"), true);
-  assert.equal(runsLabel({ action: "edited", sender: member, issue: { user: owner, author_association: "OWNER" } }, repository, "issues"), true);
-  assert.equal(runsLabel({ action: "opened", sender: outsider, issue: { user: outsider, author_association: "COLLABORATOR" } }, repository, "issues"), true);
+  assert.equal(effective({ action: "opened", sender: outsider, pull_request: { user: outsider, author_association: "NONE", head: { repo: forkRepo } } }, "pull_request_target"), true);
+  assert.equal(effective({ action: "edited", sender: member, issue: { user: owner, author_association: "OWNER" } }, "issues"), true);
+  assert.equal(effective({ action: "opened", sender: outsider, issue: { user: outsider, author_association: "COLLABORATOR" } }, "issues"), true);
 });
 
 test("intake-label-outside-actor-activity delegates to ci-workflows reusable with explicit runner, least privilege, and no secrets", () => {

@@ -107,6 +107,53 @@ else
   bad "rejects direct origin/\$base_ref in .github/scripts/pr-require-checks helper" "rc=$rc out=$out"
 fi
 
+f_action_clean="$TMP/action-clean"
+seed_fixture "$f_action_clean"
+mkdir -p "$f_action_clean/.github/actions/pr-require-checks/select-tests"
+cat >"$f_action_clean/.github/actions/pr-require-checks/select-tests/action.yml" <<'YAML'
+name: Select Tests
+runs:
+  using: composite
+  steps:
+  - name: Resolve the diff base
+    id: base
+    uses: melodic-software/ci-workflows/.github/actions/resolve-diff-base@main
+    env:
+      BASE_REF: ${{ github.base_ref }}
+  - name: Run gate
+    env:
+      DIFF_BASE: ${{ steps.base.outputs.ref }}
+    shell: bash
+    run: scripts/some-gate.sh "$DIFF_BASE"
+YAML
+out="$(bash "$SCRIPT" --check --root "$f_action_clean" 2>&1)" && rc=0 || rc=$?
+if [[ "$rc" -eq 0 ]]; then
+  ok "allows resolver BASE_REF in 2-space composite action"
+else
+  bad "allows resolver BASE_REF in 2-space composite action" "rc=$rc out=$out"
+fi
+
+f_action_bad="$TMP/action-bad"
+seed_fixture "$f_action_bad"
+mkdir -p "$f_action_bad/.github/actions/pr-require-checks/lint-repo"
+cat >"$f_action_bad/.github/actions/pr-require-checks/lint-repo/action.yml" <<'YAML'
+name: Lint Repo
+runs:
+  using: composite
+  steps:
+  - name: Bad composite step
+    env:
+      BASE_REF: ${{ github.base_ref }}
+    shell: bash
+    run: scripts/some-gate.sh
+YAML
+out="$(bash "$SCRIPT" --check --root "$f_action_bad" 2>&1)" && rc=0 || rc=$?
+if [[ "$rc" -eq 1 && "$out" == *".github/actions/pr-require-checks/lint-repo/action.yml:7: BASE_REF env binding outside resolve-diff-base action"* ]]; then
+  ok "rejects non-resolver BASE_REF in 2-space composite action"
+else
+  bad "rejects non-resolver BASE_REF in 2-space composite action" "rc=$rc out=$out"
+fi
+
 out="$(bash "$SCRIPT" --bogus 2>&1)" && rc=0 || rc=$?
 if [[ "$rc" -eq 2 ]]; then
   ok "unknown option exits 2"

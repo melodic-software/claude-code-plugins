@@ -21,9 +21,10 @@ jobs:
   verify-trigger:
     name: Verify Trigger
     if: >-
-      format('{0}:{1}', vars.AUTOMATION_LANES_ENABLED, vars.AUTOMATION_LANES_REPO_ENABLED) == 'true:true'
+      vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
       && (github.event_name == 'workflow_dispatch'
-      || format('{0}:{1}:{2}', github.event_name, github.event.workflow_run.conclusion, github.event.workflow_run.head_repository.full_name == github.repository) == 'workflow_run:success:true')
+        || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'))
     concurrency:
       group: on-work-admission-verify
       cancel-in-progress: true

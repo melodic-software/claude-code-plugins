@@ -1,0 +1,43 @@
+name: Setup CI Tools Cache
+description: Restore pinned ci-tools or ffmpeg download caches keyed by installer script hashes.
+
+inputs:
+  toolset:
+    description: Tool cache to restore (`core` or `ffmpeg`).
+    required: false
+    default: core
+
+outputs:
+  cache-hit:
+    description: "`true` when an exact cache hit occurred."
+    value: ${{ inputs.toolset == 'ffmpeg' && steps.ffmpeg.outputs.cache-hit || steps.core.outputs.cache-hit }}
+  cache-primary-key:
+    description: Primary cache key computed for the requested toolset.
+    value: ${{ inputs.toolset == 'ffmpeg' && steps.ffmpeg.outputs.cache-primary-key || steps.core.outputs.cache-primary-key }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate toolset input
+      if: inputs.toolset != 'core' && inputs.toolset != 'ffmpeg'
+      shell: bash
+      env:
+        TOOLSET: ${{ inputs.toolset }}
+      run: |
+        echo "::error::setup-ci-tools-cache: unsupported toolset '$TOOLSET' (expected 'core' or 'ffmpeg')"
+        exit 1
+    - name: Restore the pinned tool downloads
+      id: core
+      if: inputs.toolset == 'core'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ci-tools
+        key: ci-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/lib/install-pinned-duckdb.sh', '.github/scripts/pr-require-checks/install-lefthook.sh', '.github/scripts/lib/install-pinned-goimports.sh') }}
+        restore-keys: ci-tools-${{ runner.os }}-${{ runner.arch }}-
+    - name: Restore the pinned ffmpeg download
+      id: ffmpeg
+      if: inputs.toolset == 'ffmpeg'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ci-tools-ffmpeg
+        key: ci-tools-ffmpeg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/lib/install-pinned-ffmpeg.sh') }}

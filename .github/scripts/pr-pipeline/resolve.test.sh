@@ -1147,4 +1147,20 @@ for non_hold_label in needs-issue-linkage needs-human needs-session; do
   assert_has "$res" "verify-hold=false" "single-owner admission: non-merge-hold label $non_hold_label keeps verify-hold=false on pass"
 done
 
+res="$(run_resolve resolve-unblock.sh env \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_EVENT=pull_request WR_CONCLUSION=startup_failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_only "$res" "proceed=false" "unblock skips startup_failure on on-pull-request-review.yml"
+
+res="$(run_resolve resolve-unblock.sh env \
+  EVENT_NAME=workflow_run WR_RUN_ID="$PRC_RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=stale WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_only "$res" "proceed=false" "unblock skips stale conclusion on pr-require-checks.yml"
+
+res="$(run_resolve resolve-unblock.sh env \
+  EVENT_NAME=workflow_run WR_RUN_ID="$PRC_RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=schedule WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_only "$res" "proceed=false" "unblock skips schedule workflow_run on pr-require-checks.yml"
+
+res="$(run_resolve resolve-unblock.sh env \
+  EVENT_NAME=workflow_run WR_RUN_ID="$PRC_RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="outsider/claude-code-plugins" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_only "$res" "proceed=false" "unblock skips fork WR_HEAD_REPO on pr-require-checks.yml"
+
 test_harness::report
