@@ -279,7 +279,7 @@ in any wording to use `/goal`, such as to type, run, re-run, paste after, enter,
 
 In the terminal the rails are literal `─` lines, as shown. On a markdown surface, detected as
 session-flow's
-[Markdown surfaces](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/session-flow/reference/save-point.md#markdown-surfaces)
+[Markdown surfaces](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/session-flow/reference/save-point-resume.md#markdown-surfaces)
 section says, the instruction line, when present, ends ``then paste this.`` before its confirm
 sentence, and the condition always sits in a fenced `text` block. Both shapes match the goal region
 `/session-flow:handoff` (if enabled) writes, so a goal drafted here pastes the same way after a handoff.

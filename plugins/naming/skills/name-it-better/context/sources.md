@@ -164,9 +164,9 @@ style conflicts route to the consuming ecosystem, not a house verdict.
 [dotnet-naming]: https://learn.microsoft.com/en-us/dotnet/standard/design-guidelines/naming-guidelines
 [henney]: https://www.infoq.com/presentations/7-ineffective-coding-habits/
 [google-style]: https://google.github.io/styleguide/
-[feitelson-tse]: https://www.cs.huji.ac.il/~feit/papers/Names22TSE.pdf
+[feitelson-tse]: https://arxiv.org/abs/2103.07487
 [alpern-repro]: https://arxiv.org/abs/2402.10022
-[avidan-feitelson]: https://www.cs.huji.ac.il/~feit/papers/Names17ICPC.pdf
+[avidan-feitelson]: https://doi.org/10.1109/ICPC.2017.27
 [hofmeister]: https://brains-on-code.github.io/shorter-identifier-names.pdf
 [clig]: https://clig.dev/
 [cc-skills]: https://code.claude.com/docs/en/skills

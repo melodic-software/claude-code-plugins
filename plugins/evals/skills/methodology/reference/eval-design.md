@@ -23,7 +23,7 @@ This repository's own defaults and source-conflict records: [local-decisions.md]
   about what the distribution should be.
 
 - **Pointer**: when sizing `max_tokens` for a model that thinks, fetch
-  [Cost control](https://platform.claude.com/docs/en/build-with-claude/thinking-steering-and-cost#cost-control).
+  [Controlling spend](https://platform.claude.com/docs/en/build-with-claude/thinking/pricing#controlling-spend).
 
 ## Effort as an eval axis
 

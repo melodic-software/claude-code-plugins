@@ -1438,7 +1438,7 @@ it as a per-model capability that the bottom tier's alias may lack, and resolve 
 from the live roster, never from this file.
 
 - **Pointer:** for which models interleave, see
-  [thinking: interleaved thinking](https://platform.claude.com/docs/en/build-with-claude/thinking#interleaved-thinking);
+  [thinking: interleaved thinking](https://platform.claude.com/docs/en/build-with-claude/thinking/interleaved#how-interleaved-thinking-works) ([availability](https://platform.claude.com/docs/en/build-with-claude/thinking/interleaved#feature-availability));
   for how Claude Code records the capability for a pinned model, see
   [model config: customize pinned model display and capabilities](https://code.claude.com/docs/en/model-config#customize-pinned-model-display-and-capabilities).
 
@@ -1490,7 +1490,7 @@ We treat a lane pin as guidance, not a forced amount: a turn whose thinking diff
 pin suggests is not a pin misfiring. Authoring conformance follows: pin the lane, then let
 allocation vary per request instead of writing prose that tries to force it uniform (Pointer: when a
 lane's thinking looks off its pin, fetch
-[steering thinking: how Claude decides when to think](https://platform.claude.com/docs/en/build-with-claude/thinking-steering-and-cost#how-claude-decides-when-to-think)
+[adaptive thinking: what adaptive thinking does](https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive#how-adaptive-thinking-works)
 live).
 
 Lane rules (recheck trigger: any new model on Claude Code's model page, or a model change on any
@@ -1561,7 +1561,7 @@ same depth on two models):
 - **Effort is the first lever in either direction; steering prose is the second.** We set the
   level to fit the lane's work and add prose only where that level still falls short (Pointer:
   for why, see
-  [steering thinking: effort levels](https://platform.claude.com/docs/en/build-with-claude/thinking-steering-and-cost#effort-levels)).
+  [adaptive thinking: set how readily Claude thinks](https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive#set-how-readily-claude-thinks)).
   Both directions: shallow output from a pinned-`low` lane raises the lane's
   effort instead of adding prompt text, and a lane thinking more than the work needs lowers the
   pin before any prose telling the model to think less. A lane that must hold its level for latency
@@ -1579,7 +1579,7 @@ same depth on two models):
   subagent pin touches only the subagent's own requests; and a pin equal to the model's own
   default changes nothing, so a pin that only documents the default costs nothing.
   - **Pointer:** for Claude Code's handling, see the section above; for the API side, see
-    [steering thinking: prompt caching](https://platform.claude.com/docs/en/build-with-claude/thinking-steering-and-cost#prompt-caching).
+    [thinking context and caching: prompt caching](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/context-and-caching#prompt-caching).
 
 **Pinned agents.** Every named agent in this repository that sets its own `model` pins its effort, so
 a session tuned down for cost does not silently cheapen a worker. The `model: inherit` agents pin
@@ -1750,7 +1750,7 @@ spend ceiling: we treat effort as guidance, so a lane lowers `effort` to spend l
 is imposed by whoever builds the request, never by a lane's frontmatter.
 
 - **Pointer:** when a lane needs a hard spend cap, fetch
-  [thinking and effort](https://platform.claude.com/docs/en/build-with-claude/thinking#thinking-and-effort),
+  [thinking and effort](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration#thinking-and-effort),
   [subagent frontmatter](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields)
   and [skill frontmatter](https://code.claude.com/docs/en/skills#frontmatter-reference) live.
 

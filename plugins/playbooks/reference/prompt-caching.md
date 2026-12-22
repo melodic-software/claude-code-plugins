@@ -169,15 +169,15 @@ across models.
 
 - **Pointer**: for append-only history, see
   [Keep the conversation history append-only](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-1#keep-the-conversation-history-append-only)
-  and [Preserved thinking](https://platform.claude.com/docs/en/build-with-claude/thinking#preserved-thinking);
+  and [Preserved thinking: What a thinking block is tied to](https://platform.claude.com/docs/en/build-with-claude/preserved-thinking#tied-to);
   for which models reject forced tool use and what to use instead, see
   [Forcing tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools#forcing-tool-use)
   and
-  [Response prefill and forced tool use](https://platform.claude.com/docs/en/build-with-claude/thinking#response-prefill-and-forced-tool-use);
+  [Thinking with tool use: Tool choice](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/tool-use#tool-choice);
   for prefill, see
   [Migrating away from prefilled responses](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#migrating-away-from-prefilled-responses);
   for which models keep prior thinking and read which blocks, see
-  [Thinking block preservation by model](https://platform.claude.com/docs/en/build-with-claude/thinking#thinking-block-preservation-by-model);
+  [Blocks kept by model](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/context-and-caching#blocks-kept-by-model);
   for trading effort against model choice, see
   [Tune effort](https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence#tune-effort)
   (correlate with <https://claude.com/blog/reducing-cost-and-improving-performance-with-claude-platform>,

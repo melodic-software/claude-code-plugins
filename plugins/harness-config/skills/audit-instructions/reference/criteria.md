@@ -812,9 +812,8 @@ choice, on the same reasoning I10 applies to a declined widening.
   that are no longer current"), and both sections the trigger above watches still name Claude Opus
   5 alone. Pointer: [Opus 5 guide, running with thinking
   disabled](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5#running-with-thinking-disabled)
-  and [troubleshooting thinking: tool calls or XML tags appear in the text
-  output](https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting#tool-calls-or-xml-in-text)
-  (the rendered page gives this heading the id `tool-calls-or-xml-in-text`). Recheck trigger: the
+  and [turn off thinking troubleshooting: tool calls or XML tags show in the
+  text](https://platform.claude.com/docs/en/build-with-claude/thinking/turn-off/troubleshooting#tool-calls-or-xml-tags-show-in-the-text). Recheck trigger: the
   same as this row's trigger above.
 
 **Row I8-d: short-turn assumptions** · Tier `behavioral` · Model scope: `fable-5, fable-5-1`.
@@ -1116,8 +1115,8 @@ refusal category is documented per model; promotion gate unmet, see "Unscoping c
   whether by showing, repeating, writing out, or narrating it. The deterministic pre-scan marks
   show-your-thinking phrasing, and scratchpad phrasing: a `<scratchpad>` tag, or a scratchpad
   paired with thinking, reasoning, or working a problem out. We read a scratchpad rule of that kind
-  as the same request, reasoning written into the reply. It also marks shapes from [Keep reasoning
-  in thinking blocks](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback#keep-reasoning-in-thinking-blocks),
+  as the same request, reasoning written into the reply. It also marks shapes from [Reasoning
+  extraction](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/categories#reasoning-extraction),
   including a `<thinking>` or `<reasoning>` tag, a quoted `reasoning`, `thinking` or `trace` key or
   a `reasoning` or `thinking` field, private notes or a running log of reasoning, and reasoning
   verbatim or in full; the section's other shapes are left to the judgment pass. **Must NOT
@@ -1137,7 +1136,7 @@ refusal category is documented per model; promotion gate unmet, see "Unscoping c
   section names both Claude Fable 5 and Claude Mythos 5 for the adjacent raw-chain-of-thought
   property, then names Fable 5 alone for the refusal. That is a sentence-adjacent chance to widen,
   declined, so the narrower scope is deliberate. The pre-scan's tag, field, notes and in-full shapes
-  come from the refusals page, "Keep reasoning in thinking blocks".
+  come from the refusal categories page, "Reasoning extraction".
 
   **`Model scope: fable-5` is positively sourced**,
   in two statements each taken from the page that owns its half. The page that owns Mythos 5 scopes
@@ -1579,9 +1578,9 @@ since each prescribes a request the model refuses.
 - **Widened to `haiku-5-5` on 2026-10-10, first arm only.** Our read of the Haiku 5.5 row placed
   the model on the Opus 5 arm, not in the second arm's set; the third arm stays Sonnet 5.5 alone.
   Only the API form fires for it while it is in I17-a's no-effect set (read live there), whose
-  harness disable surfaces are I17-a's. Remediate as on the Opus 5 arm. Pointer: [thinking:
-  configuring
-  thinking](https://platform.claude.com/docs/en/build-with-claude/thinking#configuring-thinking),
+  harness disable surfaces are I17-a's. Remediate as on the Opus 5 arm. Pointer: [thinking
+  configuration: thinking types by
+  model](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration#thinking-types-by-model),
   the Haiku 5.5 row. As of: 2026-10-10. Recheck trigger: the Haiku 5.5 row in that table changes
   its `"disabled"` or `"between_tools"` cell, or Haiku 5.5 leaves I17-a's no-effect set.
 - **Widened to `haiku-5-5` on 2026-10-10 for a second pairing, API requests only: thinking
@@ -1717,8 +1716,8 @@ Severity `warning`.
   surface, offer the per-message effort change where the model supports it and the request does
   not send `between_tools`, nor disable thinking on a model whose docs refuse that pairing.
 - **Source:** prompt caching, "Changing effort level" (the effort half in Claude Code). The thinking
-  half, and the API effort half, point at [thinking: thinking and prompt
-  caching](https://platform.claude.com/docs/en/build-with-claude/thinking#thinking-and-prompt-caching).
+  half, and the API effort half, point at [thinking context and caching: prompt
+  caching](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/context-and-caching#prompt-caching).
 
 **Row I17-c: fixed thinking budget prescribed where adaptive reasoning ignores or rejects it** ·
 Tier `mechanical` · Severity `warning`. Unscoped. Promotion gate MET: the claim is stated on
@@ -1737,8 +1736,8 @@ ranges below are Detect conditions, not a `Model scope` annotation**, for the re
   - **API arm: hard 400.** `thinking: {type: "enabled", budget_tokens: N}`, or prose presenting a
     thinking budget as a tunable number, on any model in the set. Claude Mythos Preview is outside
     this row's set.
-  Pointer: for the API arm, see [thinking: configuring
-  thinking](https://platform.claude.com/docs/en/build-with-claude/thinking#configuring-thinking)
+  Pointer: for the API arm, see [thinking configuration: thinking types by
+  model](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration#thinking-types-by-model)
   (its `"enabled"` column); for the harness arm, see the `CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING`
   row of [environment variables:
   variables](https://code.claude.com/docs/en/env-vars#variables) and [model configuration:
@@ -1753,8 +1752,8 @@ ranges below are Detect conditions, not a `Model scope` annotation**, for the re
 - **Widened to Fable 5.2 and Mythos 5.2 on 2026-11-09**, the API arm on both: the thinking
   table's rows for both models reject `"enabled"`. The harness arm reaches Fable 5.2 through the
   model configuration section's Fable entry; as for the earlier Mythos models, that section does
-  not name Mythos 5.2. Pointer: the [troubleshooting
-  table](https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting#supported-models)
+  not name Mythos 5.2. Pointer: the [thinking types by model
+  table](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration#thinking-types-by-model)
   and [model configuration: adaptive reasoning and fixed thinking
   budgets](https://code.claude.com/docs/en/model-config#adaptive-reasoning-and-fixed-thinking-budgets).
   As of: 2026-11-09. Recheck trigger: the same as the row's trigger above.

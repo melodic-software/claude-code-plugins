@@ -48,7 +48,7 @@ prompt line for it only after comparing quality with and without it; the line st
   and
   [Prompts written for thinking disabled](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5#prompts-written-for-thinking-disabled);
   for thinking controls on the API, see
-  [Thinking can't be disabled](https://platform.claude.com/docs/en/models/opus-5-5/whats-new-opus-5-5#thinking-cant-be-disabled);
+  [Thinking configuration: Thinking types by model](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration#thinking-types-by-model);
   for Claude Code's controls, see
   [Extended thinking](https://code.claude.com/docs/en/model-config#extended-thinking) and
   [Adjust effort level](https://code.claude.com/docs/en/model-config#adjust-effort-level); for what
@@ -180,7 +180,7 @@ hidden thinking in the reply. `[CC: prompt-authoring]`
   for the refusal categories, see
   [Safeguard refusals](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5#safeguard-refusals)
   and
-  [Refusals and fallback](https://platform.claude.com/docs/en/models/opus-5-5/whats-new-opus-5-5#refusals-and-fallback).
+  [Refusal categories: Categories by model](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/categories#categories-by-model).
 
 ## Speed
 
@@ -201,8 +201,8 @@ resolve through the `claude-api` skill at the moment of use; this chapter carrie
 `[CC: API-side]`
 
 - **Pointer**: for the breaking changes, see
-  [Forced tool use is not supported](https://platform.claude.com/docs/en/models/opus-5-5/whats-new-opus-5-5#forced-tool-use-is-not-supported),
-  [Thinking blocks are tied to the model and the conversation](https://platform.claude.com/docs/en/models/opus-5-5/whats-new-opus-5-5#thinking-blocks-are-tied-to-the-model-that-produced-them),
+  [Define tools: Forcing tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools#forcing-tool-use),
+  [Preserved thinking: What a thinking block is tied to](https://platform.claude.com/docs/en/build-with-claude/preserved-thinking#tied-to),
   and
   [Text between tool calls is returned in thinking blocks](https://platform.claude.com/docs/en/models/opus-5-5/migration-guide#text-between-tool-calls);
   for the prompting patterns, see

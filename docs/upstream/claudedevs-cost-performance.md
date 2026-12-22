@@ -168,7 +168,7 @@ docs page lists hillclimb and build-eval).
 |---|---|---|---|---|
 | Instruction anti-patterns on current models | `audit-instructions` catalog + executed fleet-wide prompt-audit | COVERED (Claude Code surfaces; decided 2026-09-10). Explore mapping re-verified against criteria.md TOC and rows; the repeat-per-model-change prompt-audit lane is the standing remedy | [Audit prompts against the current model](https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence#audit-prompts-against-the-current-model) and the skill's `prompt-audit.md` | 2026-09-09 |
 | Prompt audit of application-code prompts | No repo skill audits app-code prompts; `audit-instructions` scope is deliberately Claude Code surfaces | REJECT scope-widening (decided 2026-09-10). The bundled prompt-audit owns the app-code surface; the skill's scope boundary is deliberate. Our source-as-spec read found request-building code in its Step 0-1 inventory. Revisit only if marketplace-native app-code coverage is wanted later | [Claude API skill](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/claude-api-skill#what-the-skill-provides) and the skill's `prompt-audit.md` | 2026-09-09 |
-| Manual thinking budgets on newer models | I17 family covers the instruction-surface version | COVERED (decided 2026-09-10) | [Configuring thinking](https://platform.claude.com/docs/en/build-with-claude/thinking#configuring-thinking) | 2026-09-09 |
+| Manual thinking budgets on newer models | I17 family covers the instruction-surface version | COVERED (decided 2026-09-10) | [Thinking types by model](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration#thinking-types-by-model) | 2026-09-09 |
 
 ## Lane T3: effort calibration
 
