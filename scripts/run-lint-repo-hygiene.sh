@@ -162,6 +162,7 @@ gate_lifecycle_map() {
   if [[ -n "${DIFF_BASE:-}" ]] && changed=$(git diff --name-only "$DIFF_BASE...HEAD" -- \
     .claude-plugin/marketplace.json '.github/workflows' \
     docs/conventions/lifecycle-map/README.md scripts/check-lifecycle-map.sh \
+    scripts/list-standards-synced-paths.sh \
     .github/workflows/pr-require-checks.yml) && [[ -z "$changed" ]]; then
     echo "::notice::No lifecycle-map input changed since $DIFF_BASE; the scheduled run scans the whole tree."
     return 0
