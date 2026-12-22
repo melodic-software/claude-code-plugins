@@ -486,7 +486,7 @@ cat >"$SECTION_LEAK" <<'EOF'
 
 Was renamed to something in Sources.
 
-# Body resumes
+# 2026-05-15 amendment
 
 Was renamed to something after an H1 closed Sources.
 
@@ -495,7 +495,7 @@ Was renamed to something after an H1 closed Sources.
 Was renamed to something under H3 Sources.
 EOF
 leak_out="$(bash "$DETECT" "$SECTION_LEAK")"
-assert_contains "H1 closes Sources exemption" "$leak_out" "after an H1 closed Sources"
+assert_contains "H1 closes Sources exemption and an amendment heading exempts nothing" "$leak_out" "after an H1 closed Sources"
 assert_not_contains "H3 Sources is exempt" "$leak_out" "under H3 Sources"
 assert_not_contains "H2 Sources body stays exempt" "$leak_out" "in Sources"
 

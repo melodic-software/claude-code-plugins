@@ -301,7 +301,7 @@ for section in SECTIONS:
                 "C5-provenance",
                 section,
                 '"%s" carries provenance text (%s): move dates and issue references to '
-                "git history or a decision record and keep the entry to the rule"
+                "git history and keep the entry to the rule"
                 % (label_of(entry) or "(unlabeled)", hit.group(0)),
             )
 
