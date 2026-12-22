@@ -3,6 +3,12 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [22.2.4] - 2026-12-22
+
+### Changed
+
+- Aligned `unattended-appended-prompt.md` verification cadence with the once-at-completion policy and added wall-clock pacing and `.claude/lane-problems/` harness-problem reporting to `work-loop`.
+
 ## [22.2.3] - 2026-12-22
 
 ### Changed

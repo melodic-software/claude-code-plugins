@@ -3,6 +3,12 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.11.8] - 2026-12-22
+
+### Changed
+
+- Raised review agent `maxTurns` backstops to 100/80, removed fixed turn-countdown wrap-up prose, persona boosters, and stale ADR fan-out guard citations, and added deterministic wall-clock pacing context to `fanout-sweep.js`.
+
 ## [13.11.7] - 2026-12-22
 
 ### Changed

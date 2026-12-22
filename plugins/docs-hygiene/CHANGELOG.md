@@ -1,5 +1,11 @@
 # Changelog: docs-hygiene plugin
 
+## [5.2.5] - 2026-12-22
+
+### Changed
+
+- Raised `compare-labeler` `maxTurns` to 80 and consolidated `extract-ssot` execution checklists while allowing batched callsite migration.
+
 ## [5.2.4] - 2026-12-21
 
 ### Changed

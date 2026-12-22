@@ -3,6 +3,12 @@
 All notable changes to the `user-interface` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.31.10] - 2026-12-22
+
+### Changed
+
+- Removed the persona booster from `audit/reference/launch-scope.md` and relaxed rigid five-step sequencing in `design-system-doc.md` while preserving the code-first rule.
+
 ## [0.31.9] - 2026-12-21
 
 ### Changed

@@ -3,6 +3,12 @@
 All notable changes to the `verification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.32.6] - 2026-12-22
+
+### Changed
+
+- Replaced soft emphasis booster wording in `confirm/context/fix.md` with direct phrasing.
+
 ## [0.32.5] - 2026-12-21
 
 ### Changed
