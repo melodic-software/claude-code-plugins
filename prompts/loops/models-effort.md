@@ -17,9 +17,11 @@ The attended queue renders interactive decisions where verification matters and
 pins `high`. The worker lane and merge lane pin `medium` explicitly, so they do
 not follow a later change to the launching model's default level: although the
 worker lane renders a fail-closed admission verdict, on the `work-loop` eval
-suite (`wl-*`, `claude-opus-5-5`, 4 cases × 3 runs, CI runs `50817265934` vs
-`50817272640`), `medium` matched `high` on pass rate (9/12, 3/4 cases, score
-0.833) at -27.3% cost per pass, -28.6% median turns, and -38.0% median latency,
+suite (`wl-*`, `claude-opus-5-6` / `2.1.354`, 4 cases × 3 runs, CI runs
+`50929349171` vs `50929357993`,
+[#21381](https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7931196277)),
+`medium` matched `high` on pass rate (9/12 = 75.0%) and mean score (0.792) at
+-22.1% cost and -19.9% wall time (354s vs 442s),
 recorded as a measured exception overriding the default verdict-lane rule in
 `docs/plugin-philosophy.md`, while the merge lane's root coordinates and
 partitions rungs for workers. Code and verification work never runs below
@@ -47,7 +49,7 @@ work-loop and babysit-loop state blocks records the level that ran. For the
 caps, the fallback and the resolution order, see
 [model config, "Adjust effort level"](https://code.claude.com/docs/en/model-config#adjust-effort-level).
 
-**As of:** 2026-12-21. **Recheck trigger:** the "Choose an effort level"
+**As of:** 2026-12-21 (`claude-opus-5-6` / `2.1.354`). **Recheck trigger:** the "Choose an effort level"
 section is renamed or its rows change, the "Adjust effort level" section
 changes the resolution order, the fallback or the caps, the default effort
 of a model a lane launches on changes, or the `work-loop` suite's cases or the

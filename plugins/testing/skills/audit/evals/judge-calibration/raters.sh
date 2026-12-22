@@ -36,8 +36,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 PROMPT="${HERE%/*/*/*/*}/hooks/test-judge-prompt.md"
 CLAUDE="${RATER_CLAUDE_CMD:-claude}"
 CODEX="${RATER_CODEX_CMD:-codex}"
-# Default opus rater effort: medium (claude-opus-5-5 / 2.1.353, 2026-12-21: 5/6 match vs high, 34.8s vs 37.4s):
-# https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7917174657
+# Default opus rater effort: medium (claude-opus-5-6 / 2.1.354, 2026-12-21: 6/6 match vs high & reference_label, 28.18s vs 31.84s, -5.3% cost):
+# https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7931196277
 DEFAULT_EFFORT="medium"
 
 merge() {

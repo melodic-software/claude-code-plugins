@@ -1620,7 +1620,7 @@ stuck (the upstream pointers are under the [effort floor](#effort-floor)). A pin
   feature implementation on the same row, but the post's own feature loop implements at a lower
   level, which the [effort floor](#effort-floor) rules out for a code-changing lane. We pin both
   `implementer` and `phase-verifier` at `medium`: `implementer` follows model config's `medium`
-  row, and `phase-verifier` holds the `>= medium` floor based on the measured `claude-opus-5-5`
+  row, and `phase-verifier` holds the `>= medium` floor based on the measured `claude-opus-5-6`
   paired verification sweep recorded in `phase-verifier.md`. Model
   config is the source we follow, because a docs section outranks a blog post under the
   [upstream-drift convention](contracts/upstream-drift/README.md#required-parts).

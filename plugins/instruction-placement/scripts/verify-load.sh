@@ -139,8 +139,8 @@ cat >"$SETTINGS" <<JSON
 }
 JSON
 
-# Default --effort low (claude-opus-5-5 / 2.1.353: 3/3 PASS, 0 missed Reads, 113 tok, ~1.88s p50; as of 2026-12-21,
-# recheck on model/CLI/probe change; record in skills/migrate/reference/sources.md): https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7901382785
+# Default --effort low (claude-opus-5-6 / 2.1.354: 3/3 PASS, 0 missed Reads, 113 tok, 1,684ms p50; as of 2026-12-21,
+# recheck on model/CLI/probe change; record in skills/migrate/reference/sources.md): https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7931196277
 if [[ -n "$EFFORT" ]]; then
   EFFORT_ARGS=(--effort "$EFFORT")
   RESOLVED_EFFORT="$EFFORT"

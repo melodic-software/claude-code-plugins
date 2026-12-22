@@ -4,8 +4,8 @@ description: "Reviews one instruction-placement finding on either the loading or
 tools: "Read, Grep, Glob"
 # order: https://code.claude.com/docs/en/sub-agents#choose-a-model
 model: inherit # reason: caller may pass a per-call model, which ranks above this field
-# effort: https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7901382785 (CI runs 50719034930, 50719038141; as of 2026-12-21, claude-opus-5-5 / 2.1.353; recheck when a new Opus model ships on Claude Code's model page, placement-reviewer's model changes, or the instruction-placement eval suite changes)
-effort: high # reason: consequential verdict work; measured high > medium in the linked probe record
+# effort: https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7931196277 (CI runs 50929344011, 50929353698; as of 2026-12-21, claude-opus-5-6 / 2.1.354; recheck when a new Opus model ships on Claude Code's model page, placement-reviewer's model changes, or the instruction-placement eval suite changes)
+effort: medium # reason: measured medium > high (10/12 vs 9/12, score 0.967 vs 0.908, -14.4% cost, -27.4% time) in the linked probe record; holds >= medium verifier floor
 ---
 
 # Placement reviewer

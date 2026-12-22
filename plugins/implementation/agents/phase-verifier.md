@@ -113,14 +113,14 @@ cadence step 2).
 `effort` is bound alongside the model, and for the same reason: an orchestrator that lowered effort
 for its own bookkeeping must never lower it for the acceptance verdict too. The binding is `medium`,
 matching the implementer's `medium` and holding the verifier effort floor (`>= medium`, never below
-`medium`). In the paired verification sweep on `claude-opus-5-5` (`claude-code` `2.1.353`, `medium`
-and `high` runs linked from
-<https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7901382785>),
-`medium` matched `high` on run pass rate (15/18 vs 15/18), beat `high` on mean score (0.898 vs
-0.833), and completed in fewer turns (p50 8 vs 15) and shorter wall time (p50 42.0s vs 62.5s). This
-is the one authoritative record of that decision.
+`medium`). In the paired verification sweep on `claude-opus-5-6` (`claude-code` `2.1.354`, CI runs
+`50925797561` and `50925807674`, linked from
+<https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7931196277>),
+`medium` matched `high` on run pass rate (15/18 = 83.3% vs 15/18 = 83.3%) and mean score (0.889 vs
+0.889) at -8.5% cost and -19.0% wall time (894s vs 1104s). This is the one authoritative record of
+that decision.
 
-- **As of:** 2026-12-21, `claude-code` `2.1.353`, `claude-opus-5-5`.
+- **As of:** 2026-12-21, `claude-code` `2.1.354`, `claude-opus-5-6`.
 - **Recheck trigger:** the strong-tier alias this agent and `implementer` bind moves to a new model,
   a Claude Code release changes what an effort level does or how a subagent's frontmatter `effort`
   applies, or the paired verification cases' pass rate at `medium` falls below the `high` baseline.

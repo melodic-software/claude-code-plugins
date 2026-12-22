@@ -29,7 +29,7 @@ AGENTS_JSON_FILE=""
 TELEMETRY_JSON_FILE=""
 TELEMETRY_ISSUE=""
 APP_SLUG=""
-# Default effort pinned to low (measured 6/6 on claude-sonnet-5-5 / 2.1.353: https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7901382785).
+# Default effort pinned to low (claude-sonnet-5-6 / 2.1.354, 2026-12-21: 6/6 PASS, -14.4% output tokens, -16.8% restart p50; https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7931196277).
 DEFAULT_EFFORT="low"
 EFFORT=""
 MODEL=""
