@@ -11,6 +11,8 @@ Dispatch each via `Agent(instruction-placement:placement-reviewer)`, which restr
 tools to `Read`, `Grep`, and `Glob` only. Never fall back to another agent type: if
 `instruction-placement:placement-reviewer` cannot be dispatched, leave the finding `pending` and
 report the block.
+When the reviewer will run on `claude-opus-5-5`, pass `effort: high` on the `Agent` call; otherwise
+omit `effort` so the agent's `medium` pin applies.
 
 The brief carries exactly one finding: its repository and `IP-<n>`, the full record as the
 artifact holds it, the run's quote-check result for each record its `Mechanics` field names, and
