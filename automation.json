@@ -157,8 +157,7 @@
           "workType": "triage",
           "capabilityTier": "balanced"
         },
-        "effort": "medium",
-        "maxTurns": 20
+        "effort": "medium"
       },
       "exploration": {
         "enabled": true,
@@ -166,8 +165,7 @@
           "workType": "exploration",
           "capabilityTier": "balanced"
         },
-        "effort": "medium",
-        "maxTurns": 25
+        "effort": "medium"
       },
       "research": {
         "enabled": true,
@@ -175,8 +173,7 @@
           "workType": "research",
           "capabilityTier": "frontier"
         },
-        "effort": "high",
-        "maxTurns": 35
+        "effort": "high"
       },
       "work-implementation": {
         "enabled": true,
@@ -187,9 +184,7 @@
         "effort": "medium",
         "escalateOn": [
           "deterministic-failure"
-        ],
-        "maxTurns": 60,
-        "prePushSimplify": true
+        ]
       },
       "code-review": {
         "enabled": true,
@@ -202,7 +197,6 @@
         "escalateOn": [
           "findings"
         ],
-        "maxTurns": 25,
         "incremental": {
           "allowTestOnlyDelta": true
         }
@@ -217,8 +211,7 @@
         "mode": "enforcing",
         "escalateOn": [
           "findings"
-        ],
-        "maxTurns": 25
+        ]
       },
       "pull-request-unblocking": {
         "enabled": true,
@@ -229,8 +222,7 @@
         "effort": "medium",
         "escalateOn": [
           "deterministic-failure"
-        ],
-        "maxTurns": 40
+        ]
       },
       "code-simplification": {
         "enabled": true,
@@ -238,8 +230,7 @@
           "workType": "simplification",
           "capabilityTier": "balanced"
         },
-        "effort": "medium",
-        "maxTurns": 40
+        "effort": "medium"
       },
       "code-tidying": {
         "enabled": true,
@@ -247,8 +238,7 @@
           "workType": "tidying",
           "capabilityTier": "balanced"
         },
-        "effort": "low",
-        "maxTurns": 20
+        "effort": "low"
       }
     }
   },
@@ -364,11 +354,6 @@
   "investigation": {
     "enabled": true,
     "branchPrefix": "investigation/item-"
-  },
-  "implementation": {
-    "inlineRefine": {
-      "enabled": true
-    }
   },
   "simplification": {
     "cadence": {
