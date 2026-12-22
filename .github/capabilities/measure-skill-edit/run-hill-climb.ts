@@ -233,17 +233,6 @@ export function collectProposal(env: NodeJS.ProcessEnv): number {
         .filter((item) => item !== "")
         .slice(0, 10)
     : [];
-  if (harnessProblems.length > 0) {
-    const escaped = harnessProblems.map((problem) =>
-      problem.replace(/[&<>`*_[\]|\\]/gu, (ch) =>
-        ch === "&" ? "&amp;" : ch === "<" ? "&lt;" : ch === ">" ? "&gt;" : `\\${ch}`,
-      ),
-    );
-    appendSummary(
-      `### Harness problems reported by \`measure-skill-edit\`\n\n${escaped.map((p) => `- ${p}`).join("\n")}\n\n`,
-      env.GITHUB_STEP_SUMMARY,
-    );
-  }
   if ((parsed as { file?: unknown }).file === "none") {
     setOutputs({ declined: "true" }, env.GITHUB_OUTPUT);
     appendSummary(

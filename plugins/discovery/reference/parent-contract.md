@@ -160,8 +160,8 @@ resolve, **pass neither**, and the definition's pins are the fallback. Cost: a r
 effort can differ from the pin in either direction, and what that does to spend is the
 [Manage costs](https://code.claude.com/docs/en/costs) page's to state, not this file's.
 
-Every producing worker spends `maxTurns: 40`. Why 40 stays is the harness-facts record
-"`maxTurns` is set per definition, so 40 is a checkpoint, not a completion budget". How the pins
+Every producing worker sets `maxTurns: 100`. Why 100 is a backstop rather than a countdown is the harness-facts record
+"`maxTurns` is set per definition as a runaway backstop, not a gathering countdown". How the pins
 and the per-call parameters rank against the consumer's subagent-model environment settings is not
 restated here. Record:
 [Harness facts the dispatch design rests on](parent-contract-verification.md#harness-facts-the-dispatch-design-rests-on),
@@ -172,8 +172,8 @@ for a collision or a parallel fan-out. No one can tell from the path alone which
 is the configured root, and the root is where the self-ignoring `.gitignore` guard belongs. An agent
 that has to derive it derives-and-flags rather than stopping, so the cost is a recoverable wrong
 guess, not a halt. It is the one envelope field an agent repairs by deriving a value. The
-`Turn budget:` line is also degradable, but its absence falls back to a fixed default rather than a
-derived guess. Topic/scope, reason and slice path are the hard stop.
+`Turn budget:` line is optional: its absence means no gathering cutoff (no fixed default), leaving only
+the worker's `maxTurns` runaway backstop. Topic/scope, reason and slice path are the hard stop.
 
 ### Capability flags carry what was probed, and nothing else
 
@@ -343,7 +343,8 @@ A re-read spends a turn of the agent's limit on content already in its context. 
 > rather than Bash `cat`, `sed -n`, or `grep`, so your reads stay easy to recognize as reads, for
 > you and for anyone auditing the run. The same holds for a page you have already fetched: its text
 > is in your context, so fetch it again only when you need content the first fetch did not return.
-> Every turn spent re-reading is a turn taken from gathering before your stop turn.
+> Every turn spent re-reading is a turn wasted against your `maxTurns` backstop (or any narrower
+> `Turn budget:` the parent explicitly set).
 
 ## The write boundary, stated once
 

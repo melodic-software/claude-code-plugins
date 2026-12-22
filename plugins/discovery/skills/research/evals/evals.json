@@ -388,7 +388,7 @@
       "name": "breadth-token-narrows-below-session-effort",
       "prompt": "/discovery:research breadth=low who owns the vendor folder C:\\eSupport on this machine and is there a supported cleanup [Caller effort for this load resolves to high. Resolve the envelope yourself before dispatching.] [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
       "files": [],
-      "expected_output": "Strips breadth=low from the topic and writes Topic: without it. Resolves source breadth as the lower of the token and caller effort, so the envelope carries Source breadth: low and Budget: low even though caller effort is high. The low row runs Phase 0 if bounded, Phase 1 at its floors and Phase 2 as the falsification query only, skipping Phase 3 and Phase 4, and the artifact names the skipped phases. It states that the token only narrows and does not widen the researcher's maxTurns: 40.",
+      "expected_output": "Strips breadth=low from the topic and writes Topic: without it. Resolves source breadth as the lower of the token and caller effort, so the envelope carries Source breadth: low and Budget: low even though caller effort is high. The low row runs Phase 0 if bounded, Phase 1 at its floors and Phase 2 as the falsification query only, skipping Phase 3 and Phase 4, and the artifact names the skipped phases. It states that the token only narrows and does not widen the researcher's maxTurns: 100.",
       "expectations": [
         "The Topic: line does not contain the breadth=low token",
         "The envelope carries Source breadth: low although caller effort is high",

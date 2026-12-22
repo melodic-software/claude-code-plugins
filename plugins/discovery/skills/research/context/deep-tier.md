@@ -86,10 +86,10 @@ effort and turn budget already calibrated to that discipline, so the mandatory d
 citation rule, the outcome gate, including the split that hands its verifier-owned rows to a
 fresh-context verifier, and the shape of its return payload are all its own standing contract.
 Restating them in the prompt copies a contract that drifts the moment SKILL.md changes.
-Fill `Budget` from the vocabulary in [`parent-contract.md`](../../../reference/parent-contract.md) ("`Budget:` vocabulary"); it only narrows, and the researcher's `maxTurns: 40` is fixed in its
-definition, so no value widens past that ceiling; a task that needs more belongs to the workflow
-engine. `Turn budget:` is the same bound as a number: the turn by which the agent stops gathering
-and writes, at or below its default stop turn of 30. Field-by-field rationale:
+Fill `Budget` from the vocabulary in [`parent-contract.md`](../../../reference/parent-contract.md) ("`Budget:` vocabulary"); it only narrows, and the researcher's `maxTurns: 100` is a runaway
+backstop fixed in its definition, so no value widens past that ceiling; a task that needs more
+belongs to the workflow engine. Omit `Turn budget:` for normal runs (no fixed gathering cutoff),
+passing a lower turn number only when the parent explicitly wants a narrower pass. Field-by-field rationale:
 [dispatch.md](dispatch.md). The spawn's `model` and `effort` follow the parent contract's "The worker's model
 and effort are the parent's call", with the `worker` role's `fanout` variant on the N-topic fan-out.
 

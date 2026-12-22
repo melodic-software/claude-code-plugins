@@ -145,8 +145,8 @@ numbered gaps. Otherwise run the gaps one after another: slower, same coverage.
    gets its own. Cap the fan-out at 5 workers, grouping further past that. Done when every numbered
    gap has exactly one worker.
 2. **Brief each worker to gather, not to judge.** Use a generic subagent, not another
-   `discovery:researcher`, whose preload would rerun the whole discipline under its own 40-turn
-   limit. The brief carries its gap numbers and text verbatim, the leading hypothesis, the target
+   `discovery:researcher`, whose preload would rerun the whole discipline under its own `maxTurns: 100`
+   backstop. The brief carries its gap numbers and text verbatim, the leading hypothesis, the target
    version, the source categories to try, and the fetch recipe under ["Primary-source-first protocol"](discipline-protocols.md#primary-source-first-protocol) in `discipline-protocols.md`, with `<scratch>` set to a directory inside this run's memory slice. It returns, per
    gap, each source's URL, its on-disk artifact path, the quoted span, and what the source measures.
    It returns no verdict. The brief also carries one line: `Credentials: verify presence only, never
