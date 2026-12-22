@@ -145,8 +145,106 @@ test("resolves pull_request options without sticky verdict bot login/id and with
   );
   const releaseRule = res.options["exempt-bots"][0];
   assert.equal(releaseRule.userId, RELEASE_BOT_ID);
+  assert.equal(releaseRule.branchPrefix, "release/");
   assert.deepEqual(releaseRule.allowedCommitterIds, [RELEASE_BOT_ID, WEB_FLOW_ID]);
+  assert.ok(releaseRule.requireVerifiedCommits);
   assert.ok(releaseRule.branchFileRules["release/dependabot-fragments"]);
+
+  const syncRule = res.options["exempt-bots"][1];
+  assert.equal(syncRule.userId, SYNC_BOT_ID);
+  assert.equal(syncRule.branchExact, "chore/standards-sync");
+  assert.deepEqual(syncRule.allowedCommitterIds, [SYNC_BOT_ID, WEB_FLOW_ID]);
+  assert.ok(syncRule.requireVerifiedCommits);
+});
+
+function matchesBotFileRules(botRule, headRef, files) {
+  const fileRules = botRule.branchFileRules?.[headRef] ?? botRule.fileRules;
+  if (!Array.isArray(fileRules) || fileRules.length === 0) return false;
+  return files.every((file) =>
+    fileRules.some((rule) => {
+      const statuses = rule.statuses;
+      if (Array.isArray(statuses) && statuses.length > 0 && !statuses.includes(file.status)) {
+        return false;
+      }
+      return (rule.filePatterns ?? []).some((pat) => new RegExp(pat, "u").test(file.filename));
+    }),
+  );
+}
+
+test("emitted release and standards-sync bot fileRules accept valid lists and reject widened paths or statuses", async () => {
+  const standardsDir = seedStandards();
+  const res = await resolveReviewVerdictOptions(
+    {
+      GITHUB_REPOSITORY: REPO,
+      GITHUB_REF: "refs/pull/99/merge",
+      EVENT_NAME: "pull_request",
+      PR_NUMBER: "99",
+      PR_HEAD_SHA: SHA,
+      PR_HEAD_REPO: REPO,
+      PR_AUTHOR: "owner-user",
+      PR_CHANGED_FILES: "1",
+      EVENT_BASE_REF: "main",
+      BASE_DIR: ROOT,
+      STANDARDS_DIR: standardsDir,
+    },
+    { gh: { rest: () => ({ base: { ref: "main" } }) } },
+  );
+  const releaseRule = res.options["exempt-bots"].find((b) => b.login === "melodic-release[bot]");
+  const syncRule = res.options["exempt-bots"].find((b) => b.login === "melodic-standards-sync[bot]");
+
+  assert.ok(
+    matchesBotFileRules(releaseRule, "release/plugins", [
+      { filename: "plugins/review/.claude-plugin/plugin.json", status: "modified" },
+      { filename: "plugins/review/CHANGELOG.md", status: "modified" },
+      { filename: "docs/contracts/loop-lane/CHANGELOG.md", status: "modified" },
+      { filename: "docs/conventions/pr-pipeline/CHANGELOG.md", status: "modified" },
+      { filename: ".claude-plugin/marketplace.json", status: "modified" },
+      { filename: ".changes/review/fix-1.md", status: "removed" },
+    ]),
+    "release/plugins admits valid release manifests, changelogs, marketplace, and removed fragments",
+  );
+  assert.ok(
+    matchesBotFileRules(releaseRule, "release/dependabot-fragments", [
+      { filename: ".changes/ai-briefing/dependabot-12345-deadbeef.md", status: "added" },
+    ]),
+    "release/dependabot-fragments admits added dependabot fragments",
+  );
+
+  const rejectedRelease = [
+    ["release/plugins", [{ filename: "plugins/user-interface/hooks/run.sh", status: "modified" }], "plugin hook script"],
+    ["release/plugins", [{ filename: ".github/actions/custom/action.yml", status: "modified" }], "github action"],
+    ["release/plugins", [{ filename: ".changes/review/fix-1.md", status: "modified" }], "modified .changes fragment"],
+    ["release/plugins", [{ filename: ".changes/ai-briefing/dependabot-12345-deadbeef.md", status: "added" }], "added fragment on release/plugins"],
+    ["release/dependabot-fragments", [{ filename: ".changes/ai-briefing/manual-note.md", status: "added" }], "hand-named fragment"],
+    ["release/dependabot-fragments", [{ filename: ".changes/ai-briefing/dependabot-12345-deadbeef.md", status: "modified" }], "modified dependabot fragment"],
+  ];
+  for (const [branch, files, label] of rejectedRelease) {
+    assert.ok(!matchesBotFileRules(releaseRule, branch, files), `release bot must reject ${label}`);
+  }
+
+  assert.ok(
+    matchesBotFileRules(syncRule, "chore/standards-sync", [
+      { filename: ".github/workflows/actions.lock", status: "modified" },
+      { filename: ".github/workflows/maintenance-scan-codeql.yml", status: "modified" },
+      { filename: ".github/workflows/pr-automerge-dependabot.yml", status: "modified" },
+      { filename: ".github/workflows/pr-automerge-dependabot-hosted.yml", status: "modified" },
+      { filename: ".github/standards/manifest.json", status: "modified" },
+      { filename: "docs/conventions/pr-pipeline.yaml", status: "modified" },
+      { filename: ".editorconfig", status: "modified" },
+      { filename: "ruff.toml", status: "modified" },
+    ]),
+    "standards-sync admits allowlisted standards-managed files",
+  );
+
+  const rejectedSync = [
+    [{ filename: ".github/actions/custom/action.yml", status: "modified" }, "github action"],
+    [{ filename: "plugins/user-interface/hooks/run.sh", status: "modified" }, "plugin hook script"],
+    [{ filename: ".github/workflows/pr-require-checks.yml", status: "modified" }, "pr-require-checks workflow"],
+    [{ filename: ".changes/ai-briefing/manual-note.md", status: "added" }, "hand-named fragment"],
+  ];
+  for (const [file, label] of rejectedSync) {
+    assert.ok(!matchesBotFileRules(syncRule, "chore/standards-sync", [file]), `standards-sync must reject ${label}`);
+  }
 });
 
 test("fails closed on retargeted pull_request base branch or fork head repo", async () => {
