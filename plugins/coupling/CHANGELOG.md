@@ -3,6 +3,12 @@
 All notable changes to the `coupling` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.2.8] - 2026-12-22
+
+### Changed
+
+- `reduce` change mode still leaves decision records alone, and now gives the reason as ADR changes going through `/architecture:adr`.
+
 ## [1.2.7] - 2026-12-21
 
 ### Changed
