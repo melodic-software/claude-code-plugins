@@ -1,0 +1,83 @@
+name: _Report Refused Trigger
+
+on:
+  workflow_call:
+    inputs:
+      workflow:
+        description: File stem of the calling workflow; with the account that started the run, it keys the issue.
+        required: true
+        type: string
+      refused:
+        description: true opens the issue; false closes it, because the account's run was accepted.
+        required: true
+        type: boolean
+      reason:
+        description: The reason verify-trigger gave.
+        required: true
+        type: string
+      impact:
+        description: What stays undone while the runs are refused, as a clause.
+        required: true
+        type: string
+      missed-run:
+        description: Link to a run that did not pass and that the refused run did not act on. An open issue gets a comment only when this is set.
+        required: false
+        type: string
+        default: ""
+
+permissions: {}
+
+jobs:
+  report-refused-trigger:
+    name: Report Refused Trigger
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    cache-mode: none
+    permissions:
+      issues: write
+    concurrency:
+      group: report-refused-trigger-${{ inputs.workflow }}
+      cancel-in-progress: false
+      queue: max
+    env:
+      ISSUE_KEY: refused-trigger:${{ inputs.workflow }}:${{ github.triggering_actor }}
+    steps:
+      - name: Set up the API budget
+        continue-on-error: true
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+      - name: Look for the open issue
+        id: open
+        if: inputs.refused && inputs.missed-run == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUES: repos/${{ github.repository }}/issues?state=open&labels=recurring&per_page=100
+          MARKED: '.[] | select((.body // "") | contains("<!-- report-failure-issue: \(env.ISSUE_KEY) -->")) | .number'
+        run: |
+          . "${API_BUDGET_SCRIPT%/*}/api-budget.bash" && api_budget_wrap_gh github-token
+          number="$(gh api --paginate "$ISSUES" --jq "$MARKED")" || number=''
+          echo "number=${number%%$'\n'*}" >>"$GITHUB_OUTPUT"
+      - name: Open, update or close the issue
+        if: steps.open.outputs.number == ''
+        continue-on-error: ${{ !inputs.refused }}
+        uses: melodic-software/ci-workflows/.github/actions/report-failure-issue@main
+        with:
+          key: ${{ env.ISSUE_KEY }}
+          title: Fix refused ${{ inputs.workflow }} runs started by ${{ github.triggering_actor }}
+          failed: ${{ inputs.refused }}
+          labels: recurring
+          body: >-
+            The trust check refused a `${{ inputs.workflow }}` run that
+            `${{ github.triggering_actor }}` started, with reason
+            `${{ inputs.reason }}`. The run ended green, but while these runs
+            are refused, ${{ inputs.impact }}.
+            ${{ inputs.missed-run && format('Nothing acted on this run, which did not pass: {0}.', inputs.missed-run) || '' }}
+            If this account may start the workflow, fix the check
+            (`verify-trigger` in `melodic-software/ci-workflows`, or the
+            trusted-actors list in `melodic-software/standards`). If not,
+            close this issue.
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }
