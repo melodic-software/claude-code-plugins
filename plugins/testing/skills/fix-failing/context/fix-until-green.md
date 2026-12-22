@@ -42,7 +42,6 @@ Offer it; launch only on the user's yes. The run edits the working tree and comm
 | `maxConcurrent` | Fixer wave size, default 2, clamped to 1-16. |
 | `roles` | The route output above, or omitted. |
 | `finalVerify` | Set by step 5 (the workflow defaults it to true when omitted): after a green run that dispatched any fixer, one final verifier re-runs the command in addition to reviewing the whole diff for test weakening. When `false`, the extra command re-run is skipped while the cumulative-diff weakening review (whenever any fixer was dispatched) and the base re-run still run. |
-| `startedAt`, `deadlineAt`, `timeBudgetMinutes` | Optional UTC deadline/time-budget fields surfaced to stage prompts for wall-clock pacing. |
 
 For an unattended or lane run, keep `maxRounds` and `maxConcurrent` at their defaults: which runs
 pause at a usage limit is upstream's rule; see

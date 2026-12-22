@@ -5,6 +5,12 @@ topology, the escalation contract, the capability-tier vocabulary, or any loop-l
 major bump, and additive guidance is a minor bump. A new model release re-audits the capability-tier
 table (§3); drift found by that audit is recorded here.
 
+## [22.2.2] - 2026-12-22
+
+Patch. `harness-problems.md` names the one reader of the problem records, `/work-items:attend-queue`,
+and says their text never goes to a tracker. No topology, escalation contract, capability tier, or
+invariant changes.
+
 ## [22.2.1] - 2026-12-16
 
 Patch. Repoint the `Configure sandboxing` link in `invariants-sandbox.md` from `sandboxing` to

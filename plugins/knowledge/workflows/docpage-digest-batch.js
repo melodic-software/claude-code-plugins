@@ -157,18 +157,6 @@ const PLAN = PAGES.map(url => {
 if (deferred.length) log('pages: ' + deferred.length + ' past the cap of ' + PAGE_CAP + ' per run were not started; relaunch with the deferred list')
 const MAX_CONCURRENT = Number.isInteger(input.maxConcurrent) ? Math.min(16, Math.max(1, input.maxConcurrent)) : 4
 const B_REASON = 'the batch path has no cross-vendor arm: codex:codex-rescue returns raw stdout, which cannot carry a structured verdict, so duplicate same-vendor verifier B is skipped'
-const STARTED_AT = typeof input.startedAt === 'string' && input.startedAt.trim() ? input.startedAt.trim() : null
-const DEADLINE_AT = typeof input.deadlineAt === 'string' && input.deadlineAt.trim() ? input.deadlineAt.trim() : null
-const TIME_BUDGET_MIN = Number.isInteger(input.timeBudgetMinutes) && input.timeBudgetMinutes > 0 ? input.timeBudgetMinutes : null
-const TIME_NOTE = (STARTED_AT || DEADLINE_AT || TIME_BUDGET_MIN)
-  ? ' Time budget: ' + [
-      STARTED_AT ? 'started_at=' + STARTED_AT : null,
-      DEADLINE_AT ? 'deadline_at=' + DEADLINE_AT : null,
-      TIME_BUDGET_MIN ? 'budget=' + TIME_BUDGET_MIN + 'm' : null,
-    ].filter(Boolean).join(', ') +
-    '. Check elapsed time via `date -u` between long operations; prioritize accurate, gate-clean completion within the budget.'
-  : ' Pacing: prioritize accurate, gate-clean completion over rushing; parallelize independent checks where possible.'
-
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 const MODELS = ['inherit', 'opus', 'sonnet', 'fable', 'best']
 // Before Claude Code v2.1.321, `best` resolves to Fable.
@@ -508,7 +496,7 @@ const OWNS =
   'of this workflow, so never spawn an agent and do only the stage, page and unit named here. ' +
   'Write only the paths this prompt names, under the slice it names. ' +
   'The skill directory is ' + SKILL_DIR + '; read the files named below from it, and where they write ' +
-  '<skill-dir>, use that path.' + TIME_NOTE + UNTRUSTED
+  '<skill-dir>, use that path.' + UNTRUSTED
 const skill = section => SKILL_DIR + '/SKILL.md, section "' + section + '"'
 const DUAL = SKILL_DIR + '/context/dual-verification.md'
 const LADDER = SKILL_DIR + '/context/pipeline-hardening.md'

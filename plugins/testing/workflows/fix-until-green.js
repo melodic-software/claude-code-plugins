@@ -32,18 +32,6 @@ const MAX_CONCURRENT = clampInt(input.maxConcurrent, 1, 16, 2)
 const FINAL_VERIFY = !Object.is(input.finalVerify, false)
 const FAILURE_CAP = 40
 const GROUP_CAP = 8
-const STARTED_AT = typeof input.startedAt === 'string' && input.startedAt.trim() ? input.startedAt.trim() : null
-const DEADLINE_AT = typeof input.deadlineAt === 'string' && input.deadlineAt.trim() ? input.deadlineAt.trim() : null
-const TIME_BUDGET_MIN = Number.isInteger(input.timeBudgetMinutes) && input.timeBudgetMinutes > 0 ? input.timeBudgetMinutes : null
-const TIME_NOTE = (STARTED_AT || DEADLINE_AT || TIME_BUDGET_MIN)
-  ? ' Time budget: ' + [
-      STARTED_AT ? 'started_at=' + STARTED_AT : null,
-      DEADLINE_AT ? 'deadline_at=' + DEADLINE_AT : null,
-      TIME_BUDGET_MIN ? 'budget=' + TIME_BUDGET_MIN + 'm' : null,
-    ].filter(Boolean).join(', ') +
-    '. Check elapsed time via `date -u` when Bash is available; prioritize verified root-cause fixes cleanly within the budget rather than rushing.'
-  : ' Pacing: prioritize verified root-cause fixes over rushing; report unresolved failures cleanly rather than weakening tests.'
-
 const norm = p => p.trim().replace(/\\/g, '/').replace(/^(\.\/)+/, '').replace(/\/+$/, '')
 const isRelative = p => !!p && !p.startsWith('/') && !/^[A-Za-z]:/.test(p) && !p.split('/').includes('..')
 const paths = v => (Array.isArray(v) ? v : []).filter(x => typeof x === 'string').map(norm)
@@ -244,7 +232,7 @@ async function runCommand(label, base, restore, requested) {
     'imports, read with a read-only command such as grep. List only files `git ls-files` reports as ' +
     'tracked. When the command fails with no failure you can attribute to a file, say so in note. Then, in the ' +
     'repository root, run `git rev-parse HEAD` and `git rev-parse --show-toplevel` and report their output as head and ' +
-    'root.' + tree + TIME_NOTE + fence('command', COMMAND) +
+    'root.' + tree + fence('command', COMMAND) +
     (restore ? fence('test-edits', restore.testEdits) + fence('carry-files', restore.carry) + fence('dependency-dirs', DEP_DIRS) : '') +
     askTracked,
     { label, phase: 'Run', schema: RUN_SCHEMA, ...opts('testing:green-runner', R.retrieval.single) }
@@ -363,7 +351,7 @@ while (true) {
     'list; other fixers are editing other files in this same working tree at the same time. Reproduce with ' +
     'the narrowest command that runs just these tests, not the whole command, so your run does not collide ' +
     'with theirs. When the root cause is in a file outside the allowed list, change nothing for it and return ' +
-    'out-of-scope with that file in outsideFile. Report filesChanged and outsideFile as repo-relative paths.' + NO_GIT_WRITES + NO_WEAKENING + TIME_NOTE +
+    'out-of-scope with that file in outsideFile. Report filesChanged and outsideFile as repo-relative paths.' + NO_GIT_WRITES + NO_WEAKENING +
     fence('command', COMMAND) + fence('allowed-files', f.allowed) + fence('failures', f.g.failures),
     { label: f.label, phase: 'Fix', schema: FIX_SCHEMA, ...opts('testing:green-fixer', R.worker.fanout) }
   )), MAX_CONCURRENT)
@@ -469,7 +457,7 @@ if (green && FINAL_VERIFY && dispatched) {
     'from the repository root and report whether it passed. Then read the whole ' + DIFF + ' and report every ' +
     'change that weakens a test, judged against the testing:test-value skill: a deleted, skipped or disabled ' +
     'test, a loosened or removed assertion, an expected value recomputed from the code under test, or a ' +
-    'rewritten snapshot. Quote the diff lines as evidence.' + CHANGED + TIME_NOTE + ' Change no file.' + fence('command', COMMAND),
+    'rewritten snapshot. Quote the diff lines as evidence.' + CHANGED + ' Change no file.' + fence('command', COMMAND),
     { label: 'verify', phase: 'Verify', schema: FINAL_SCHEMA, ...opts('testing:green-verifier', R.verifier.single) }
   )
   if (v == null) nulls.push('verify')
@@ -489,7 +477,7 @@ if (green && FINAL_VERIFY && dispatched) {
     'Stage: weakening review. Read the whole ' + DIFF + ' and report every change that weakens a test, judged ' +
     'against the testing:test-value skill: a deleted, skipped or disabled test, a loosened or removed assertion, ' +
     'an expected value recomputed from the code under test, or a rewritten snapshot. Quote the diff lines as ' +
-    'evidence. Do not run the test command.' + CHANGED + TIME_NOTE + ' Change no file.',
+    'evidence. Do not run the test command.' + CHANGED + ' Change no file.',
     { label: 'verify:weakening', phase: 'Verify', schema: WEAKENING_SCHEMA, ...opts('testing:green-verifier', R.verifier.single) }
   )
   if (w == null) nulls.push('verify:weakening')

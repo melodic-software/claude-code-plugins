@@ -40,22 +40,20 @@ An import the instructions themselves call optional, or skip when absent, is not
 
 ## Declared deltas from the shared loop
 
-1. **Step 1 reads missing or changed files.** The method treats loading the skill as the re-anchor.
-   Check the source set: rely on instruction files already loaded in this session's uncompacted
-   context when unchanged, and use the Read tool only for files that were modified on disk, not yet
-   loaded, or dropped during compaction. Read an on-demand file those instructions point to only
-   when its stated trigger matches the current work.
+1. **Step 1 rereads the files.** The method treats loading the skill as the re-anchor. Here, read
+   each file in the source set with the Read tool in this turn, on every invocation, even when an
+   earlier copy is in context. Then read an on-demand file those instructions point to only when
+   its stated trigger matches the current work.
 2. **No portable baseline.** This skill replaces the method's baseline rung. When no file in the
    source set exists, say so in one line and stop.
 3. **Missing or unreadable file.** Name each file in the source set that is missing or could not be
    read, then continue with the rest.
 
-Step 1 is done when every file in the source set is verified present in context (or freshly read
-from disk if modified or absent after compaction) or named as missing.
+Step 1 is done when every file in the source set was read in this turn or named as missing.
 
 ## Audit and report
 
-- Audit against the exact instruction text (already loaded unchanged or freshly read this turn), and cite the file and line each finding breaks.
+- Audit only against text read in this turn, and cite the file and line each finding breaks.
 - Drift with a clear rule is corrected in the working tree this turn. Drift that turns on judgment
   follows the method's verification level.
 - Drift that needs an outward action (a pull request, an issue, a comment) is reported open. This
@@ -70,7 +68,6 @@ from disk if modified or absent after compaction) or named as missing.
 ## Gotchas
 
 - Fired before any work exists, re-anchor only, as the method's conversation-start case says.
-- A vague summary of instructions from earlier in the session is not a source: if compaction
-  dropped the exact text or a file changed on disk, Read the file.
-- Invoking this skill on demand keeps context overhead low without unconditionally duplicating
-  already-loaded instruction files.
+- A summary of the instructions from earlier in the session is not a source. Read the files.
+- Each invocation rereads every file in the source set, which adds their full text to the session.
+  Invoke it when the work needs it, not as a routine.

@@ -293,15 +293,6 @@ for (const [stage, [label, expected, cases]] of Object.entries(PARSER_TABLES)) {
   }
 }
 
-test('time budget and pacing context reach stage prompts when passed in args', async () => {
-  const { calls } = await run({ ...BASE, pages: pagesOf(1), startedAt: '2026-12-22T00:00:00Z', deadlineAt: '2026-12-22T00:45:00Z', timeBudgetMinutes: 45 })
-  for (const label of ['p1:setup', 'p1:verifier-a', 'p1:close']) {
-    const prompt = calls.find(c => c.opts.label === label).prompt
-    assert.match(prompt, /deadline_at=2026-12-22T00:45:00Z/, label)
-    assert.match(prompt, /budget=45m/, label)
-  }
-})
-
 test('an off-schema reply then a valid one on the retry counts the valid verdict', async () => {
   let n = 0
   const reply = (p, o, d) => (o.label === 'p1:verifier-a' && n++ === 0 ? {} : d(p, o))
