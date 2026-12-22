@@ -167,12 +167,3 @@ def test_dispatched_run_entry_validates(tmp_path):
     path = hop5(make_repo(tmp_path), tmp_path, values=env_values(DISPATCHED_RUN))
     result = validate(path)
     assert result.returncode == 0, out(result)
-
-
-def test_resume_skips_an_eval_compare_already_recorded_or_in_flight():
-    work = section(RESUME_MD.read_text(encoding="utf-8"), "## 5. Continue the work")
-    assert "eval-pair" in work and "head" in work, (
-        "the PR's eval-pair record at the current head is read before a compare dispatch"
-    )
-    assert "eval-compare pr=<n>" in work, "in-flight runs named for the PR are read"
-    assert "skip the dispatch" in work

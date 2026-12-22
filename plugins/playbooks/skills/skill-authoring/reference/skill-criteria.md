@@ -306,9 +306,10 @@ never copy a case's text and never use held-back cases.
    comparable. Read a number only from a run `/evals:plugin-eval` judges valid, and compare the
    versions with its two-version noise report. Trust a pass only from a suite that can detect a
    loss: run the negative control in [rewrite-a-plugin.md](rewrite-a-plugin.md#order-of-work)
-   step 4, and keep the before text of any part it finds unmeasurable. A whole-page deletion is
+   step 4, and keep the before text of any part it finds unmeasurable, except as **Cutting text**
+   below says. A whole-page deletion is
    proven with a sensitivity control instead, the page replaced by a plausible but wrong version
-   and run beside the before version; a page it finds unmeasurable stays. Every other cut keeps
+   and run beside the before version. Every other cut keeps
    the negative control.
 5. Diff meaning with `/docs-hygiene:compress compare`, labeled by a fresh agent.
 6. Ship on non-inferiority: no lost trigger, case or directive, with a margin of 5 points on
@@ -327,7 +328,11 @@ precedence rule at the top of this page). Cut text from a shipped skill by this 
 (by hand or with `/docs-hygiene:compress`), label what it changed with
 `/docs-hygiene:compress compare`, then run the skill's cases with the removed text and without it
 (`/evals:plugin-eval --baseline <before.json> --margin <m>`). The cut ships only under step 6's
-non-inferiority rule; otherwise the removed text stays. When the skill-creator plugin is
+non-inferiority rule; otherwise the removed text stays. Two exceptions follow the marketplace's
+[instruction economy rule](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/plugin-philosophy.md#instruction-economy):
+generic advice, or a whole skill, that scores no higher than the no-plugin arm on the target models
+is removed; and generic advice no case can measure may go on the owner's approval. Neither covers a
+safety rule, a tool contract, an output format or an owner decision. When the skill-creator plugin is
 enabled, its
 [comparator agent](https://github.com/anthropics/skills/blob/main/skills/skill-creator/agents/comparator.md)
 adds a blind A/B judgment of the two versions' outputs; without it, the eval run above is the
