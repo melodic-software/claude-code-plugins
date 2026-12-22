@@ -3,6 +3,12 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [22.2.3] - 2026-12-22
+
+### Changed
+
+- Remove `evals/judge-model` override so `work-items` evals inherit the repository default `EVAL_JUDGE_MODEL` (`claude-sonnet-5-6`).
+
 ## [22.2.2] - 2026-12-21
 
 ### Changed

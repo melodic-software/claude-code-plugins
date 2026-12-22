@@ -216,7 +216,7 @@ gate_test_plan_corpus() {
     rc=1
   }
   local -a node_suites=()
-  mapfile -t node_suites < <(git ls-files | grep -E '\.test\.(js|mjs|cjs)$')
+  mapfile -t node_suites < <(git ls-files | grep -E '\.test\.(js|mjs|cjs|ts)$')
   bash scripts/plan-test-lanes.sh -- "${node_suites[@]}" >/dev/null || {
     echo "::error::a Node suite runs through neither a wrapper nor a Node package"
     rc=1

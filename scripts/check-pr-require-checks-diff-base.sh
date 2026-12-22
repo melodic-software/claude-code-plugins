@@ -9,9 +9,9 @@ Reject direct origin/$BASE_REF or duplicate BASE_REF diff-base derivation in
 Usage: check-pr-require-checks-diff-base.sh [--check] [--root <dir>]
 
 Every diffing step in pr-require-checks.yml must consume
-needs.select-tests.outputs.lane_base (published by scripts/resolve-diff-base.sh)
+needs.select-tests.outputs.lane_base (published by melodic-software/ci-workflows/.github/actions/resolve-diff-base)
 instead of deriving origin/$BASE_REF or origin/${{ github.base_ref }} directly.
-Only the single step that runs scripts/resolve-diff-base.sh may bind BASE_REF.
+Only the single step that uses melodic-software/ci-workflows/.github/actions/resolve-diff-base may bind BASE_REF.
 
 Exit 0 clean, 1 any finding (path:line: reason on stderr), 2 usage or setup error.
 EOF
@@ -62,7 +62,7 @@ for wf_path in "${wf_files[@]}"; do
       if (!in_step) return
       for (i = 1; i <= n_base_ref; i++) {
         if (!step_is_resolver) {
-          printf "%s:%d: BASE_REF env binding outside scripts/resolve-diff-base.sh; use needs.select-tests.outputs.lane_base\n", rel, base_ref_lines[i]
+          printf "%s:%d: BASE_REF env binding outside resolve-diff-base action; use needs.select-tests.outputs.lane_base\n", rel, base_ref_lines[i]
         }
       }
       n_base_ref = 0
@@ -78,7 +78,7 @@ for wf_path in "${wf_files[@]}"; do
         flush_step()
         in_step = 0
       }
-      if (in_step && line ~ /scripts\/resolve-diff-base\.sh/) {
+      if (in_step && line ~ /uses:[[:space:]]*melodic-software\/ci-workflows\/\.github\/actions\/resolve-diff-base@/) {
         step_is_resolver = 1
       }
       if (line ~ /origin\/\$(\{)?BASE_REF([^A-Za-z0-9_]|$)/ || line ~ /origin\/\$\{\{[[:space:]]*github\.base_ref([^A-Za-z0-9_]|$)/) {

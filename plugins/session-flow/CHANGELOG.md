@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [11.11.6] - 2026-12-22
+
+### Fixed
+
+- Record `judge_model` and per-reader `reader_model` on each `resume_eval.py` graded row and emit `judge_model` and per-reader `reader_model` mismatch warnings in `resume_eval.py report` via `harness_telemetry.py` without false warnings on consistent mixed-reader runs.
+
 ## [11.11.5] - 2026-12-21
 
 ### Fixed

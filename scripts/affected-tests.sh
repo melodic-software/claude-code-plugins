@@ -886,7 +886,7 @@ package_scope_importers() {
   [[ -n "$deps" || -n "$subpaths" ]] || return 0
   awk -v d="$dir/" -v has_subpaths="${subpaths:+1}" '
     FNR == NR { if ($0 ~ /(^|\/)package\.json$/) { p = $0; sub(/[^\/]*$/, "", p); pkg[p] = 1 }; next }
-    /(^|\/)node_modules\// || !/\.(js|mjs|cjs)$/ { next }
+    /(^|\/)node_modules\// || !/\.(js|mjs|cjs|ts|tsx)$/ { next }
     !has_subpaths && /\.test\.(js|mjs|cjs|ts)$/ { next }
     d != "./" && index($0, d) != 1 { next }
     {

@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-partition="${PARTITION:-${SHARD:-}}"
-: "${partition:?PARTITION is required}"
-partition_needs_json="${PARTITION_NEEDS:-${LEG_PLAN:-}}"
-: "${partition_needs_json:?PARTITION_NEEDS is required}"
+partition="${PARTITION:?PARTITION is required}"
+partition_needs_json="${PARTITION_NEEDS:?PARTITION_NEEDS is required}"
 
 command -v strace >/dev/null || sudo apt-get install -y --no-install-recommends strace || {
   echo "::error::strace is missing and could not be installed; the selection trace cannot run."

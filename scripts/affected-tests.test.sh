@@ -1783,6 +1783,26 @@ else
 fi
 rm -rf "$repo"
 
+mk_repo repo
+mkdir -p "$repo/pkg/src"
+cat >"$repo/pkg/package.json" <<'EOF'
+{"name":"ts-pkg","private":true,"dependencies":{"foo":"1.0.0"}}
+EOF
+printf 'import { x } from "foo";\nexport const val = () => x;\n' >"$repo/pkg/src/mod.ts"
+printf 'import { val } from "./mod.ts";\nconsole.log(val());\n' >"$repo/pkg/src/mod.test.ts"
+git_test_config "$repo" add -f pkg >/dev/null
+git_test_config "$repo" commit -qm seed >/dev/null
+cat >"$repo/pkg/package.json" <<'EOF'
+{"name":"ts-pkg","private":true,"dependencies":{"foo":"2.0.0"}}
+EOF
+run_sel "$repo" pkg/package.json
+if [[ "$RC" -eq 0 ]] && has_line "$OUT" pkg/src/mod.test.ts; then
+  ok "a package.json dependency bump selects a TypeScript importer's .test.ts suite"
+else
+  fail "package.json bump should select pkg/src/mod.test.ts (rc=$RC): $OUT"
+fi
+rm -rf "$repo"
+
 help_out="$(bash scripts/affected-tests.sh --help)"
 if contains "$help_out" '--each-from' && contains "$help_out" 'Exit: 0'; then
   ok "--help lists the flags and the exit codes"

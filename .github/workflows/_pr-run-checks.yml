@@ -47,25 +47,7 @@ jobs:
         check-jsonschema:
           .github/**
         policy-ratchets:
-          .github/**
-          .claude/**
-          docs/**
-          scripts/**
-          lib/**
-          plugins/**
-          automation.json
-          **/*.json
-          **/*.md
-          **/*.sh
-          **/*.bash
-          **/*.py
-          **/*.js
-          **/*.cjs
-          **/*.mjs
-          **/*.ts
-          **/*.tsx
-          **/*.yml
-          **/*.yaml
+          **
         max-file-lines:
           .github/**
           scripts/**

@@ -21,10 +21,10 @@ jobs:
     steps:
       - name: Resolve the diff base
         id: base
+        uses: melodic-software/ci-workflows/.github/actions/resolve-diff-base@main
         env:
           BASE_REF: ${{ github.base_ref }}
           MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
-        run: scripts/resolve-diff-base.sh
   lint-repo:
     steps:
       - name: Run gate
@@ -60,7 +60,7 @@ cat >>"$f_direct/.github/workflows/pr-require-checks.yml" <<'YAML'
         run: scripts/other.sh "origin/$BASE_REF"
 YAML
 out="$(bash "$SCRIPT" --check --root "$f_direct" 2>&1)" && rc=0 || rc=$?
-if [[ "$rc" -eq 1 && "$out" == *"origin/\$BASE_REF"* && "$out" == *"BASE_REF env binding outside scripts/resolve-diff-base.sh"* ]]; then
+if [[ "$rc" -eq 1 && "$out" == *"origin/\$BASE_REF"* && "$out" == *"BASE_REF env binding outside resolve-diff-base action"* ]]; then
   ok "rejects direct origin/\$BASE_REF and non-resolver BASE_REF in workflow"
 else
   bad "rejects direct origin/\$BASE_REF and non-resolver BASE_REF in workflow" "rc=$rc out=$out"
