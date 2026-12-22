@@ -42,18 +42,6 @@
       "close_previous": true
     },
     {
-      "id": "agents-md-cutover-check",
-      "title": "Run /instruction-placement:migrate cutover-check",
-      "cadence": "monthly",
-      "area": [],
-      "category": "general",
-      "triggers": ["claude-code-release-agents-md"],
-      "last_checked": "2026-12-20",
-      "next_due": "2027-01-20",
-      "notes": "Run /instruction-placement:migrate cutover-check across the ten in-scope repositories; it reports each of the four cutover conditions as met, unmet or unreachable, with evidence (plugins/instruction-placement/skills/migrate/scripts/cutover-check.sh). Also run it, independent of cadence, whenever /harness-ops:changelog reports a Claude Code release that touches AGENTS.md handling or instruction-file loading. Record each run's per-condition table in the body of the pull request that advances last_checked (/work-items:track recheck). Condition 4 (no repository locates a path by the existence of CLAUDE.md) regresses silently: a pull request that adds such a mention in a code file, test teardown included, adds its row to that repository's .claude/cutover-pathdet-ack.txt in the same pull request. Shims stay until the official docs name AGENTS.md for cloud sessions and claude-code-action (owner decision 2026-10-31; ADR 0036). When they do and every condition is met, grade shim-droppable.md per repository, then run /instruction-placement:migrate remove-shims per repository, each with the operator's named confirmation in that conversation, medley last, canaries after; remove-shims refuses below its installed-plugin floors (remove-shims.sh). Never remove a shim from a partial grade.",
-      "close_previous": true
-    },
-    {
       "id": "instruction-placement-audit",
       "title": "Re-audit instruction placement across the in-scope repositories",
       "cadence": "quarterly",

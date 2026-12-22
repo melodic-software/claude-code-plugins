@@ -25,7 +25,7 @@ verification steps, is
   none.** If it fails again on the same commit, treat the failure as real: fix it or report it.
 - **`/autofix-pr` sessions do not merge.** They fix and push only: never merge, arm auto-merge, or
   add the PR to a merge queue. Merging is decided outside that session, under the merge rules in
-  [`AGENTS.md`](../../AGENTS.md).
+  [`docs/conventions/pr-pipeline/README.md`](pr-pipeline/README.md).
 
 ## Review-bot triage rubric
 

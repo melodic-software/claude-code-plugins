@@ -22,8 +22,6 @@ jobs:
         comment-lint:
           .github/**
           docs/conventions/**
-          AGENTS.md
-          CLAUDE.md
           **/*.sh
           **/*.bash
           **/*.py

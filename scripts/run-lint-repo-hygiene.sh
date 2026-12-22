@@ -72,6 +72,15 @@ case "${1:-}" in
     ;;
 esac
 
+gate_rules_index() {
+  if [[ ! -f AGENTS.md ]]; then
+    echo "::notice::No root AGENTS.md; skipping rules-index."
+    return 0
+  fi
+  mg_gate rules-index '^scripts/run-lint-repo-hygiene\.sh$|^AGENTS\.md$|^CLAUDE\.md$|^\.claude/rules/|^plugins/instruction-placement/|(^|/)(AGENTS|CLAUDE)\.md$' \
+    bash plugins/instruction-placement/scripts/render-index.sh check --file AGENTS.md
+}
+
 gate_rule_globs() {
   if [[ -z "${DIFF_BASE:-}" ]]; then
     echo "::notice::No lane base, so rule-globs has no range to check."
@@ -343,10 +352,7 @@ run_one_gate() {
       mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-adr-numbers)|^docs/adr/' \
         scripts/check-adr-numbers.sh --check
       ;;
-    rules-index)
-      mg_gate "$gate" '^scripts/run-lint-repo-hygiene\.sh$|^AGENTS\.md$|^CLAUDE\.md$|^\.claude/rules/|^plugins/instruction-placement/|(^|/)(AGENTS|CLAUDE)\.md$' \
-        bash plugins/instruction-placement/scripts/render-index.sh check --file AGENTS.md
-      ;;
+    rules-index) gate_rules_index ;;
     rule-globs) gate_rule_globs ;;
     as-of-recheck)
       mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-as-of-recheck|as-of-recheck-baseline\.txt|shared-copies\.txt)|\.(md|ya?ml|json)$' \

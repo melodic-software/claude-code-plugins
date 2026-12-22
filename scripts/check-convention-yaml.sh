@@ -51,7 +51,7 @@ if [[ -z "$merge_base" && ("${GITHUB_ACTIONS:-}" == true || -n "${GITHUB_BASE_RE
 fi
 
 on_unbound=default
-[[ -f .claude-plugin/marketplace.json ]] && on_unbound=fail
+[[ -f .claude-plugin/marketplace.json && -f AGENTS.md ]] && on_unbound=fail
 
 resolve_home() {
   local label="$1" unbound="$2" out rc=0

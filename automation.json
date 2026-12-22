@@ -91,7 +91,6 @@
       "requireJobTimeout": "error",
       "requireShaPins": "error",
       "contextBudgetsKb": {
-        "AGENTS.md": 3,
         "prompts": 3,
         "spokes": 5
       }
