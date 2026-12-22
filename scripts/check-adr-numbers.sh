@@ -70,7 +70,7 @@ for entry in ${baseline+"${baseline[@]}"}; do
 done
 
 history_note="no record takes a retired number"
-if [[ "$(git rev-parse --is-shallow-repository 2>/dev/null)" == false ]] && git rev-parse -q --verify HEAD >/dev/null 2>&1; then
+if [[ "$(git rev-parse --is-shallow-repository 2>/dev/null)" == false ]]; then
   history="$(git -c core.quotepath=off log --first-parent -m --reverse --find-renames --name-status --format=tformat:commit -- docs/adr)" || exit 2
   reused="$(
     awk -F '\t' '
