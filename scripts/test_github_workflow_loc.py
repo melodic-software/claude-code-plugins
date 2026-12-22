@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-# test-scope: scripts/github-workflow-loc.py
+# test-scope: scripts/github-workflow-loc.py scripts/list-standards-synced-paths.sh
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -10,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG", "GIT_INDEX_FILE"):
     os.environ.pop(_leaked_git_var, None)
@@ -22,7 +24,13 @@ SCRIPT = Path(__file__).resolve().parent / "github-workflow-loc.py"
 class GithubWorkflowLocTest(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
-        self.repo = Path(self._tmp.name)
+        self.repo = Path(self._tmp.name) / "repo"
+        standards = mock.patch.dict(
+            os.environ, {"STANDARDS_DIR": str(Path(self._tmp.name) / "standards")}
+        )
+        standards.start()
+        self.addCleanup(standards.stop)
+        self.use_standards(".github/workflows/synced.yml")
         git_bin = shutil.which("git") or "git"
         subprocess.run(  # noqa: S603  # test invokes git init on temp repo
             [git_bin, "init", "-q", str(self.repo)], check=True
@@ -41,6 +49,12 @@ class GithubWorkflowLocTest(unittest.TestCase):
         subprocess.run(  # noqa: S603  # test invokes git add on temp repo
             [git_bin, "-C", str(self.repo), "add", "-A"], check=True
         )
+
+    def use_standards(self, *synced: str) -> None:
+        index = Path(os.environ["STANDARDS_DIR"]) / "distribution/dest-paths.json"
+        index.parent.mkdir(parents=True, exist_ok=True)
+        targets = {"melodic-software/claude-code-plugins": synced}
+        index.write_text(json.dumps({"targets": targets}), encoding="utf-8")
 
     def run_counter(self) -> subprocess.CompletedProcess[str]:
         return subprocess.run(  # noqa: S603  # test invokes local github-workflow-loc.py
@@ -67,6 +81,27 @@ class GithubWorkflowLocTest(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "workflows=5 actions=4 total=9")
+
+    def test_a_workflow_the_standards_sync_writes_is_not_counted(self) -> None:
+        self.write(".github/workflows/ci.yml", "a: 1\n")
+        self.write(".github/workflows/synced.yml", "b: 2\n" * 40)
+        self.stage()
+
+        result = self.run_counter()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "workflows=1 actions=0 total=1")
+
+    def test_no_standards_checkout_exits_2(self) -> None:
+        self.write(".github/workflows/ci.yml", "a: 1\n")
+        self.stage()
+        os.environ["STANDARDS_DIR"] = str(self.repo / "absent")
+
+        result = self.run_counter()
+
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("set STANDARDS_DIR", result.stderr)
 
     def test_no_workflows_exits_2(self) -> None:
         self.write(".github/actions/build/action.yml", "name: b\n")

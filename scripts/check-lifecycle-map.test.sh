@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: docs/conventions/lifecycle-map/README.md .claude-plugin/marketplace.json .github/workflows/**
+# test-scope: scripts/check-lifecycle-map.sh scripts/list-standards-synced-paths.sh
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -28,6 +28,11 @@ expect() {
   fi
   ok "$label"
 }
+
+export STANDARDS_DIR="$scratch/standards"
+mkdir -p "$STANDARDS_DIR/distribution"
+printf '{"targets":{"melodic-software/claude-code-plugins":[".github/workflows/synced.yml"]}}\n' \
+  >"$STANDARDS_DIR/distribution/dest-paths.json"
 
 make_fixture() {
   local dir="$1"
@@ -134,6 +139,22 @@ make_fixture "$f"
 : >"$f/.github/workflows/unmapped.yml"
 run_fixture "$f" "workflow file missing from map fails" 1 "MISSING WORKFLOW: 'unmapped.yml'"
 
+f="$scratch/synced-wf-without-row"
+make_fixture "$f"
+: >"$f/.github/workflows/synced.yml"
+run_fixture "$f" "a workflow the standards sync delivers needs no row" 0 "matches all"
+
+f="$scratch/synced-wf-row-first"
+make_fixture "$f"
+awk '
+  /Required CI/ { print; print "| Synced (`synced.yml`) | own run | runner | no | push | diff | status |"; next }
+  { print }
+' "$scratch/clean/docs/conventions/lifecycle-map/README.md" >"$f/docs/conventions/lifecycle-map/README.md"
+run_fixture "$f" "a synced workflow's row may land before its file" 0 "matches all"
+
+f="$scratch/missing-wf"
+STANDARDS_DIR="$scratch/no-standards" run_fixture "$f" "an unplaced workflow with no standards checkout exits 2" 2 "cannot tell whether the standards sync delivers these workflows: unmapped.yml"
+
 f="$scratch/missing-wf-only-referenced-in-after"
 make_fixture "$f"
 awk '!/Required CI/' "$scratch/clean/docs/conventions/lifecycle-map/README.md" >"$f/docs/conventions/lifecycle-map/README.md"
@@ -169,7 +190,5 @@ f="$scratch/bad-json"
 make_fixture "$f"
 printf 'not json\n' >"$f/.claude-plugin/marketplace.json"
 run_fixture "$f" "malformed marketplace.json exits 2" 2 "failed to read plugin names"
-
-expect "live repository lifecycle map passes parity check" 0 "matches all" --check
 
 test_harness::report

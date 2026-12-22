@@ -9,7 +9,9 @@ import json
 import pathlib
 import re
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
@@ -119,21 +121,21 @@ class TheEffectiveFloorDidNotMove(unittest.TestCase):
     change updates these pins in the pull request that makes it."""
 
     def test_each_glob_keeps_its_class(self):
-        self.assertEqual(len(FLOOR.classes), 264)
+        self.assertEqual(len(FLOOR.classes), 265)
         self.assertEqual(
             digest(f"{g}\t{c}" for g, c in FLOOR.classes),
-            "7b14672e7ebb41b0bb0f4495cbd0d7d240ec2c0bd2077434ad6a966755b0ab50",
+            "0b151a0b44d1cea922455168c726e2620b227c382fa9de247e49ff6f7ddfa2f6",
         )
 
     def test_each_clearing_route_keeps_its_globs(self):
         pins = {
-            FLOOR.high: "1cbf77f7144ae84682343721277cbb30d281c82c642c0dc2a816e82cd6489690",
+            FLOOR.high: "b32f1a38c272fb875a8b787255189e7068d1a32e4393e137f421f3ce8b1f0599",
             FLOOR.review: "4fd67a77cbdd82283cc224d5094a92c0a3d8cc00a13f01423e0eb81d319d3b49",
             FLOOR.author_review: "5e51b2753131e8823bccc414fb040481c3b23d24275c9ce1412144e9102db90c",
         }
         self.assertEqual(
             (len(FLOOR.high), len(FLOOR.review), len(FLOOR.author_review)),
-            (163, 101, 11),
+            (164, 101, 11),
         )
         for globs, pin in pins.items():
             self.assertEqual(digest(globs), pin)
@@ -151,6 +153,27 @@ class TheEffectiveFloorDidNotMove(unittest.TestCase):
                 for line in rows[1].splitlines()
             },
             set(FLOOR.classes),
+        )
+
+    def test_a_configured_workflow_row_reads_the_same_before_its_file_lands(self):
+        declared = ".github/workflows/declared.yml"
+        with tempfile.TemporaryDirectory() as tmp:
+            workflows = pathlib.Path(tmp)
+            credentialed = "env:\n  K: ${{ secrets.KEY }}\n"
+            (workflows / "derived.yml").write_text(credentialed, encoding="utf-8")
+            with (
+                mock.patch.object(sync, "WORKFLOWS", workflows),
+                mock.patch.object(
+                    sync, "config_rows", return_value=((declared, "gate", True),)
+                ),
+            ):
+                before = sync.floor_classes(), sync.gate_workflow_rows("")
+                (workflows / "declared.yml").write_text(credentialed, encoding="utf-8")
+                after = sync.floor_classes(), sync.gate_workflow_rows("")
+        self.assertEqual(before, after)
+        self.assertEqual(
+            [row for row in after[0] if row[0].startswith(".github/workflows/")],
+            [(declared, "gate"), (".github/workflows/derived.yml", "gate")],
         )
 
     def test_row_order_decides_nothing(self):
@@ -174,7 +197,7 @@ class TheBuiltInFloorIsShared(unittest.TestCase):
         self.assertEqual(len(risk.FLOOR_CLASSES), 144)
 
     def test_every_other_row_sits_in_the_config(self):
-        self.assertEqual(len(ROWS), 264 - 144)
+        self.assertEqual(len(ROWS), 265 - 144)
         self.assertFalse(table(ROWS) & set(risk.FLOOR_CLASSES))
 
     def test_the_config_every_consumer_reads_is_held_by_a_built_in_row(self):
