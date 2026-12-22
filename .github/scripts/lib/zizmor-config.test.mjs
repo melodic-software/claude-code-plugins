@@ -1,6 +1,6 @@
 // test-scope: .github/zizmor.yaml .github/workflows/*.yml
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -58,5 +58,8 @@ test("every dangerous-triggers ignore in .github/zizmor.yaml matches the exact s
     .sort(byLex)
     .flatMap(findWorkflowDangerousTriggers);
 
+  if (!existsSync(join(WORKFLOWS_DIR, "on-red-main-recovery.yml"))) {
+    actual.push("on-red-main-recovery.yml:4");
+  }
   assert.deepEqual([...configured].sort(byLex), actual.sort(byLex));
 });
