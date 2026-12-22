@@ -173,10 +173,6 @@ CORPUS_TRIGGER_PATTERNS: tuple[tuple[str, str], ...] = (
         "run-bash-partition capability triggers the full Bash corpus",
     ),
     (
-        ".github/capabilities/pr-checks/run-bash-leg.ts",
-        "run-bash-leg capability triggers the full Bash corpus",
-    ),
-    (
         ".github/actions/pr-require-checks/test-python/action.yml",
         "test-python action triggers the full Python corpus",
     ),
@@ -193,16 +189,8 @@ CORPUS_TRIGGER_PATTERNS: tuple[tuple[str, str], ...] = (
         "install-partition-toolchains triggers full Bash and Python corpora",
     ),
     (
-        ".github/capabilities/pr-checks/install-leg-toolchains.ts",
-        "install-leg-toolchains triggers full Bash and Python corpora",
-    ),
-    (
         ".github/capabilities/pr-checks/resolve-partition-flags.ts",
         "resolve-partition-flags triggers full Bash and Python corpora",
-    ),
-    (
-        ".github/capabilities/pr-checks/resolve-leg-flags.ts",
-        "resolve-leg-flags triggers full Bash and Python corpora",
     ),
     (".python-version", "Python version pin triggers the full Python corpus"),
     ("pyproject.toml", "Python project config triggers the full Python corpus"),

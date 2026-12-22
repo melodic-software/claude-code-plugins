@@ -41,6 +41,7 @@
       "vulture": true,
       "astGrep": true,
       "osvScanner": true,
+      "osvScannerMode": "auto",
       "markdown": true,
       "markdownExtraGlobs": ".changes/**/*.md",
       "actionlint": true,
@@ -101,6 +102,10 @@
           "mode": "enforcing"
         },
         "knip": {
+          "enabled": true,
+          "mode": "auto"
+        },
+        "osv-scanner": {
           "enabled": true,
           "mode": "auto"
         },
