@@ -3,6 +3,12 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.7] - 2026-12-22
+
+### Changed
+
+- Update Opus and Sonnet model examples in `README.md`, `reference/config.md`, `evals/routing/retrieval/README.md`, and `evals/routing/review/README.md` from 5.5 IDs to 5.6 IDs while keeping `claude-haiku-5-5` unchanged.
+
 ## [7.2.6] - 2026-12-21
 
 ### Fixed
