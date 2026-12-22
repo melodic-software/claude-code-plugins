@@ -3,6 +3,12 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.11.9] - 2026-12-22
+
+### Removed
+
+- Removed the unused `startedAt`, `deadlineAt` and `timeBudgetMinutes` workflow inputs. No skill passed them and nothing enforced them.
+
 ## [13.11.8] - 2026-12-22
 
 ### Changed
