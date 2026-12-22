@@ -229,8 +229,9 @@ jobs:
     name: File Release Blocker
     needs: [merge, build]
     if: >-
-      success() &&
-      github.ref == 'refs/heads/main' &&
+      !cancelled() &&
+      contains(',success,skipped,', format(',{0},', needs.merge.result)) &&
+      contains(',success,skipped,', format(',{0},', needs.build.result)) &&
       (needs.merge.outputs.needs-blocker-reconcile == 'true' ||
       needs.build.outputs.tripped == 'true')
     runs-on: ubuntu-slim
