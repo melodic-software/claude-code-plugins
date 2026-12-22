@@ -197,7 +197,7 @@ except the pointer swap that **Cutting text** exempts ([Measurement](#measuremen
 - Name MCP tools fully: `mcp__<server>__<tool>`, or `mcp__plugin_<plugin>_<server>__<tool>` for a
   plugin-bundled server.
 - Keep a gotchas surface (`## Gotchas` or a gotchas spoke) and a `## Next` section per
-  `.claude/rules/skill-bodies-state-current-rules.md`.
+  `docs/review/skills-and-agents.md`.
 - Length: the upstream line guidance for SKILL.md lives in the platform best practices
   ([Sources](#sources)); `/skill-quality:check` holds the current value and enforces it. Our own
   measure of Pocock's skills: bodies run median 70 and max 160 lines (as of 2026-10-06; recheck
@@ -333,7 +333,7 @@ enabled, its
 adds a blind A/B judgment of the two versions' outputs; without it, the eval run above is the
 comparison. Replacing a restated upstream fact with a
 pointer to its live upstream section, as the
-[upstream-pointer rule](https://github.com/melodic-software/claude-code-plugins/blob/main/.claude/rules/skill-bodies-state-current-rules.md)
+[upstream-pointer rule](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/review/skills-and-agents.md)
 requires, needs no eval run; a removed sentence giving a reason the skill acts on still does, or it
 stays. A cut to a description also re-measures triggering on the probes (steps 3 and 4).
 

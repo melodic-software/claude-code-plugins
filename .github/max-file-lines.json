@@ -537,7 +537,7 @@
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/harness-config/skills/audit-instructions/reference/criteria.md": {
-      "maxLines": 3196,
+      "maxLines": 3195,
       "reason": "Legacy oversize reference/documentation file pending split"
     },
     "plugins/harness-config/skills/audit-permission-grants/scripts/permission-rule-check.test.sh": {

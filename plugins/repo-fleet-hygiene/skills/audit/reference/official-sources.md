@@ -53,7 +53,7 @@ does not rely on remembered behavior.
   administrative directories.
   - **Pointer**: when changing the worktree probe or how its `locked` and `prunable` lines are
     read, fetch [Porcelain Format](https://git-scm.com/docs/git-worktree#_porcelain_format) and
-    [DETAILS](https://git-scm.com/docs/git-worktree#_details) live.
+    [DETAILS](https://git-scm.com/docs/git-worktree#DETAILS) live.
 
 ### Git claims the skill bodies restate
 

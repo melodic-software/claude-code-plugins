@@ -335,10 +335,11 @@ another tool.
 
 ## Relation to the standards permission floor
 
-The standards repository keeps its own permission floor in
-[`components/claude-permissions/claude-permissions.json`](https://github.com/melodic-software/standards/blob/main/components/claude-permissions/claude-permissions.json),
+The standards repository formerly kept its own permission floor in
+[`components/claude-permissions/claude-permissions.json`](https://github.com/melodic-software/standards/blob/00bb4964877c4990f21b93a0d439913b0f0b73e7/components/claude-permissions/claude-permissions.json),
 explained in that component's
-[README](https://github.com/melodic-software/standards/blob/main/components/claude-permissions/README.md).
+[README](https://github.com/melodic-software/standards/blob/00bb4964877c4990f21b93a0d439913b0f0b73e7/components/claude-permissions/README.md)
+(archived snapshot prior to component retirement).
 This baseline is the smaller set the audit flags when absent. Where the two differ:
 
 - **`.claude/settings.local.json` is on neither.** The floor leaves the file off on purpose, and this

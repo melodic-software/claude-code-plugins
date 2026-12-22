@@ -114,7 +114,7 @@ you author, read the pointers. `[CC: direct]` `[CC: API-side]`
   see
   [Running without up-front thinking](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#running-without-up-front-thinking)
   and
-  [Turn off up-front thinking](https://platform.claude.com/docs/en/models/sonnet-5-5/whats-new-sonnet-5-5#turn-off-up-front-thinking).
+  [Turn off thinking for a request](https://platform.claude.com/docs/en/build-with-claude/thinking/turn-off#turn-off-thinking-for-a-request).
 
 ## Progress updates
 
@@ -235,7 +235,7 @@ asks a model for its reasoning in the reply, read the guide's refusals section.
   for the refusal categories, see
   [Safeguard refusals](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#safeguard-refusals)
   and
-  [Refusals, fallback, and billing](https://platform.claude.com/docs/en/models/sonnet-5-5/whats-new-sonnet-5-5#refusals-fallback-and-billing).
+  [Refusal categories: Categories by model](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/categories#categories-by-model).
 
 ## Caching and speed
 
@@ -266,7 +266,7 @@ docs on Claude Code delivery.
   section of the service tiers page and the launch post's model table disagree
   (correlate with <https://claude.dev/blog/building-with-claude-sonnet-5-5#model-details>).
 - **Whether up-front thinking can be turned off on this model.**
-  [Turn off up-front thinking](https://platform.claude.com/docs/en/models/sonnet-5-5/whats-new-sonnet-5-5#turn-off-up-front-thinking)
+  [Turn off thinking for a request](https://platform.claude.com/docs/en/build-with-claude/thinking/turn-off#turn-off-thinking-for-a-request)
   and Claude Code's [Extended thinking](https://code.claude.com/docs/en/model-config#extended-thinking)
   section disagree.
 - **Which model to start with.** The models overview's

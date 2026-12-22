@@ -3125,8 +3125,8 @@ They record what shipped at the time and are correct as written.
   twice": thinking is billed as output when generated and again as input on every later request,
   and neither half is visible in what the session displays. Billing is invariant across the
   `display` setting, since summarized and omitted bill identically and summary generation is free, so
-  hiding thinking is never a cost lever ([Steering thinking:
-  Pricing](https://platform.claude.com/docs/en/build-with-claude/thinking-steering-and-cost#pricing),
+  hiding thinking is never a cost lever ([Thinking pricing:
+  Rates](https://platform.claude.com/docs/en/build-with-claude/thinking/pricing#rates),
   verified 2026-08-03). The retention half is stated as a **harness override with its boundary
   conditions**, not as a flat truth: the per-model preservation split upstream documents (all turns
   on keep-all models, only the last turn elsewhere) is what a raw API caller gets, while Claude
@@ -3139,8 +3139,8 @@ They record what shipped at the time and are correct as written.
   than a documented contract. The three gating conditions and the two escapes that resume the
   per-model default (`CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1`, or a gateway dropping the field)
   are stated with it. The input-billing half is explicitly upstream's own rule for retained blocks
-  ([Thinking and the context
-  window](https://platform.claude.com/docs/en/build-with-claude/thinking#thinking-and-the-context-window))
+  ([Thinking context and caching: Context
+  window](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/context-and-caching#context-window))
   applied to that forced retention, not a second observation. The wire evidence proves retention,
   not billing. `skills/fable-5/SKILL.md` carries the distilled line under core doctrine, "Managing
   your window. Context-economy". Both surfaces **bound the accumulation to the current uncompacted
