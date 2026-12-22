@@ -54,11 +54,9 @@ runs:
       options-json: '{"files":"scripts/aggregate-hygiene-results.sh","rcfile":".shellcheckrc"}'
   - name: Restore the pinned tool downloads
     id: tools_cache
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: $/.github/actions/setup-ci-tools-cache
     with:
-      path: ~/.cache/ci-tools
-      key: ci-tools-${{ runner.os }}-${{ runner.arch }}-duckdb-v1.5.5-lefthook-2.2.2-go-1.27.4
-      restore-keys: ci-tools-${{ runner.os }}-${{ runner.arch }}-
+      toolset: core
   - name: Install pinned shfmt
     uses: melodic-software/ci-workflows/.github/actions/shfmt@main
     with:
@@ -70,10 +68,9 @@ runs:
   - name: Restore the pinned ffmpeg download
     id: ffmpeg_cache
     if: steps.partition_flags.outputs.needs_ffmpeg == 'true'
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: $/.github/actions/setup-ci-tools-cache
     with:
-      path: ~/.cache/ci-tools-ffmpeg
-      key: ci-tools-ffmpeg-${{ runner.os }}-${{ runner.arch }}-n8.1.3-9-g29e619e767
+      toolset: ffmpeg
   - name: Restore the Playwright browser
     id: playwright_cache
     if: steps.partition_flags.outputs.needs_playwright == 'true'

@@ -67,6 +67,7 @@
       "noDeepParentTraversal": "error",
       "cantFailTests": "error",
       "banEnvScripts": "error",
+      "banIfFormatPacking": "error",
       "maxIfOperators": 4,
       "maxWorkflowInputs": 7,
       "maxActionInputs": 7,

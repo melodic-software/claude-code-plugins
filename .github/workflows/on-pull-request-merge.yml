@@ -20,10 +20,11 @@ jobs:
   resolve-merge:
     name: Resolve Merge
     if: >-
-      format('{0}:{1}', vars.AUTOMATION_LANES_ENABLED, vars.AUTOMATION_LANES_REPO_ENABLED) == 'true:true'
-      && (format('{0}:{1}', github.event_name, github.ref) == 'workflow_dispatch:refs/heads/main'
-      || format('{0}:{1}:{2}:{3}:{4}', github.event_name, github.event.pull_request.head.repo.full_name == github.repository, github.event.pull_request.user.login == 'dependabot[bot]', github.event.pull_request.draft, contains(',unlabeled:false,', format(',{0}:{1},', github.event.action, github.event.label.name == 'do-not-merge'))) == 'pull_request_target:true:true:false:false'
-      || contains(',workflow_run:success:true:On Pull Request Review:false,workflow_run:success:true:On Pull Request Review:true,workflow_run:success:true:PR Require Checks:true,workflow_run:failure:true:PR Require Checks:false,workflow_run:failure:true:PR Require Checks:true,', format(',{0}:{1}:{2}:{3}:{4},', github.event_name, github.event.workflow_run.conclusion, github.event.workflow_run.head_repository.full_name == github.repository, github.event.workflow_run.name, startsWith(github.event.workflow_run.head_branch, 'dependabot'))))
+      vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+      && contains(',,dependabot[bot],', format(',{0},', github.event.pull_request.user.login))
+      && contains(',,success,failure,', format(',{0},', github.event.workflow_run.conclusion))
+      && contains(',,pull_request,pull_request_target,workflow_dispatch,', format(',{0},', github.event.workflow_run.event))
     concurrency:
       group: on-pull-request-merge-resolve-${{ github.event_name }}-${{ github.event.workflow_run.workflow_id || 'pr' }}-${{ inputs['pr-number'] || github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.head_sha || github.run_id }}
       cancel-in-progress: false

@@ -15,8 +15,10 @@ test("on-pull-request-review delegates trigger and dispatch head checks to ci-wo
     /uses: melodic-software\/ci-workflows\/\.github\/actions\/report-api-budget@main/,
   );
   assert.match(text, /needs\.resolve-trigger\.outputs\.proceed == 'true'/);
+  assert.match(text, /needs\.resolve-trigger\.outputs\.pr-number/);
+  assert.match(text, /needs\.resolve-trigger\.outputs\.head-sha/);
   assert.match(text, /!cancelled\(\)/);
-  assert.match(text, /github\.event\.pull_request\.base\.ref == github\.event\.repository\.default_branch/);
+  assert.doesNotMatch(text, /format\('\{0\}:\{1\}/);
   assert.doesNotMatch(text, /49699333|337859524|magic-id: allow/);
   assert.doesNotMatch(text, /run: \|/);
 });

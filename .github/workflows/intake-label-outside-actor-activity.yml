@@ -39,9 +39,9 @@ jobs:
     cache-mode: none
     if: >-
       github.event.action != 'unlabeled'
-      && (format('{0}:{1}', github.event_name, github.event.pull_request.head.repo.full_name != github.repository) == 'pull_request_target:true'
-      || (github.event.sender.type != 'Bot'
-      && !contains(',issue_comment:true:false:false:false,issue_comment:true:false:false:true,pull_request_review_comment:true:false:false:false,pull_request_review_comment:true:false:true:false,pull_request_review:false:true:false:false,pull_request_review:false:true:true:false,pull_request_target:false:false:true:false,issues:false:false:false:true,', format(',{0}:{1}:{2}:{3}:{4},', github.event_name, contains(',OWNER:true,MEMBER:true,', format(',{0}:{1},', github.event.comment.author_association, github.event.sender.id == github.event.comment.user.id)), contains(',OWNER:true,MEMBER:true,', format(',{0}:{1},', github.event.review.author_association, github.event.sender.id == github.event.review.user.id)), contains(',OWNER:true,MEMBER:true,', format(',{0}:{1},', github.event.pull_request.author_association, github.event.sender.id == github.event.pull_request.user.id)), contains(',OWNER:true,MEMBER:true,', format(',{0}:{1},', github.event.issue.author_association, github.event.sender.id == github.event.issue.user.id))))))
+      && (github.event.sender.type != 'Bot'
+        || (github.event_name == 'pull_request_target'
+          && github.event.pull_request.head.repo.full_name != github.repository))
     concurrency:
       group: intake-label-outside-actor-${{ github.event.issue.number || github.event.pull_request.number || github.run_id }}
       cancel-in-progress: false

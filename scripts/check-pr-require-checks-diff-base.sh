@@ -57,8 +57,10 @@ done
 
 for wf_path in "${wf_files[@]}"; do
   rel_wf="${wf_path#"$ROOT/"}"
-  wf_findings="$(awk -v rel="$rel_wf" '
-    function flush_step(    i, l) {
+  is_action=0
+  [[ "$rel_wf" == .github/actions/* ]] && is_action=1
+  wf_findings="$(awk -v rel="$rel_wf" -v is_action="$is_action" '
+    function flush_step(    i) {
       if (!in_step) return
       for (i = 1; i <= n_base_ref; i++) {
         if (!step_is_resolver) {
@@ -67,14 +69,25 @@ for wf_path in "${wf_files[@]}"; do
       }
       n_base_ref = 0
       step_is_resolver = 0
+      step_indent = -1
+    }
+    function leading_spaces(s,    t) {
+      t = s
+      sub(/[^ ].*$/, "", t)
+      return length(t)
     }
     {
       line = $0
       if (line ~ /^[[:space:]]*#/) next
-      if (line ~ /^ {6}- /) {
+      if (!is_action && line ~ /^ {6}- /) {
         flush_step()
         in_step = 1
-      } else if (line ~ /^ {2}[A-Za-z0-9_-]+:[[:space:]]*$/) {
+        step_indent = 6
+      } else if (is_action && line ~ /^ {2,4}- /) {
+        flush_step()
+        in_step = 1
+        step_indent = leading_spaces(line)
+      } else if ((!is_action && line ~ /^ {2}[A-Za-z0-9_-]+:[[:space:]]*$/) || (is_action && line ~ /^(| {2})[A-Za-z0-9_-]+:[[:space:]]*$/)) {
         flush_step()
         in_step = 0
       }
@@ -84,7 +97,7 @@ for wf_path in "${wf_files[@]}"; do
       if (line ~ /origin\/\$(\{)?BASE_REF([^A-Za-z0-9_]|$)/ || line ~ /origin\/\$\{\{[[:space:]]*github\.base_ref([^A-Za-z0-9_]|$)/) {
         printf "%s:%d: direct origin/$BASE_REF or origin/${{ github.base_ref }} use; read needs.select-tests.outputs.lane_base instead\n", rel, NR
       }
-      if (in_step && line ~ /^ {10}BASE_REF:[[:space:]]/) {
+      if (in_step && step_indent >= 0 && line ~ /^ +BASE_REF:[[:space:]]/ && leading_spaces(line) == step_indent + 4) {
         n_base_ref++
         base_ref_lines[n_base_ref] = NR
       }
