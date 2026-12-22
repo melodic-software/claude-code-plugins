@@ -335,8 +335,16 @@ else
   fail "$label: $(state)"
 fi
 new_marketplace() { new_repo && put .claude-plugin/marketplace.json '{}' && put plugins/alpha/schemas/alpha.schema.json '{}'; }
-label="a marketplace root with no convention-home region exits 1 naming the unbound home"
+label="a marketplace root with no AGENTS.md defaults cleanly to docs/conventions"
 new_marketplace && put docs/conventions/alpha.yaml 'mode: on'
+run_sut
+if [[ $RC -eq 0 && "$LOG" == "--schemafile plugins/alpha/schemas/alpha.schema.json -- docs/conventions/alpha.yaml" ]]; then
+  ok "$label"
+else
+  fail "$label: $(state)"
+fi
+label="a marketplace root with AGENTS.md and no convention-home region exits 1 naming the unbound home"
+new_marketplace && put docs/conventions/alpha.yaml 'mode: on' && put AGENTS.md '# Team'
 run_sut
 if [[ $RC -eq 1 && "$ERR" == *"working tree: unbound convention home"* && -z "$LOG" ]]; then ok "$label"; else fail "$label: $(state)"; fi
 label="a marketplace root that declined a home exits 1 naming the unbound home"

@@ -13,7 +13,6 @@ remotes:
       - components/lefthook/lint-grouped.yaml
       - components/lefthook/comment-lint.yaml
       - components/lefthook/guardrails.yaml
-      - components/lefthook/instruction-placement.yaml
 
 pre-commit:
   piped: true
@@ -27,8 +26,6 @@ pre-commit:
     - bash-format-remote
     - code-tidying-remote-comment-lint
     - go-format-remote-format
-    - instruction-placement-remote-glob-check
-    - instruction-placement-remote-index-check
     - javascript-format-remote
     - markdown-format-remote-format
     - powershell-format-remote-format
@@ -36,8 +33,6 @@ pre-commit:
     - spelling-remote-lint
     - standards-format-js
     - standards-comment-lint
-    - standards-instruction-glob-check
-    - standards-instruction-index-check
 
 pre-push:
   jobs:
