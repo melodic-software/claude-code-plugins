@@ -3,6 +3,12 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.5.5] - 2026-12-22
+
+### Removed
+
+- Removed the unused `startedAt`, `deadlineAt` and `timeBudgetMinutes` workflow inputs and the fixed pacing sentence. No skill passed the inputs and nothing enforced them.
+
 ## [10.5.4] - 2026-12-22
 
 ### Changed
