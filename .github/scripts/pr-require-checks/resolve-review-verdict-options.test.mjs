@@ -1,6 +1,6 @@
-// test-scope: .github/scripts/pr-require-checks/resolve-review-verdict-options.mjs .github/scripts/pr-pipeline/dependabot-policy.mjs automation.json
+// test-scope: .github/scripts/pr-require-checks/resolve-review-verdict-options.mjs .github/workflows/pr-require-checks.yml .github/scripts/pr-pipeline/dependabot-policy.mjs automation.json
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -11,6 +11,7 @@ import { resolveReviewVerdictOptions } from "./resolve-review-verdict-options.mj
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../../..");
+const WORKFLOW = path.join(ROOT, ".github/workflows/pr-require-checks.yml");
 const REPO = "melodic-software/claude-code-plugins";
 const SHA = "c".repeat(40);
 const RELEASE_BOT_ID = 11001;
@@ -429,4 +430,26 @@ test("fails closed on malformed, truncated, missing, duplicate, null, or failing
       name,
     );
   }
+});
+
+test("pr-require-checks.yml wires require-review-verdict@main after Aggregate lane results without continue-on-error", () => {
+  const wf = readFileSync(WORKFLOW, "utf8");
+  const ciStatus = wf.slice(wf.indexOf("\n  ci-status:\n"));
+  const aggIdx = ciStatus.indexOf("- name: Aggregate lane results");
+  const resolveIdx = ciStatus.indexOf("- name: Resolve review verdict options");
+  const verdictIdx = ciStatus.indexOf(
+    "- name: Require review pull request verdict on this head",
+  );
+  const logIdx = ciStatus.indexOf("- name: Log the API budget at the end");
+  assert.ok(
+    aggIdx > 0 && aggIdx < resolveIdx && resolveIdx < verdictIdx && verdictIdx < logIdx,
+    "verdict steps must run after Aggregate lane results and before Log the API budget",
+  );
+  const verdictBlock = ciStatus.slice(verdictIdx, logIdx);
+  assert.match(
+    verdictBlock,
+    /uses:\s*melodic-software\/ci-workflows\/\.github\/actions\/pr-require-checks\/require-review-verdict@main/u,
+  );
+  assert.doesNotMatch(verdictBlock, /continue-on-error:\s*true/u);
+  assert.doesNotMatch(verdictBlock, /verdict-bot-login|verdict-bot-id/u);
 });

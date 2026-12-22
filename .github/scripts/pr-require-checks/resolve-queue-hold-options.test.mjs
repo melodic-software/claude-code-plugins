@@ -1,4 +1,4 @@
-// test-scope: .github/scripts/pr-require-checks/resolve-queue-hold-options.mjs .github/scripts/pr-merge/merge-holds.mjs
+// test-scope: .github/scripts/pr-require-checks/resolve-queue-hold-options.mjs .github/workflows/pr-require-checks.yml .github/scripts/pr-merge/merge-holds.mjs
 import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -13,6 +13,7 @@ import {
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../../..");
+const WORKFLOW = path.join(ROOT, ".github/workflows/pr-require-checks.yml");
 const MERGE_HOLDS = path.join(ROOT, ".github/scripts/pr-merge/merge-holds.mjs");
 const SHA = "a".repeat(40);
 const APP_ID = "42001";
@@ -231,4 +232,34 @@ test("writeGithubOutputs writes single-line pairs and refuses multiline values",
     () => writeGithubOutputs(out, { bad: "line1\nline2" }),
     /refusing multiline/u,
   );
+});
+
+test("pr-require-checks.yml wires check-queue-holds@main and kill-switch pin check before Aggregate lane results", () => {
+  const wf = readFileSync(WORKFLOW, "utf8");
+  const ciStatus = wf.slice(wf.indexOf("\n  ci-status:\n"));
+  assert.match(ciStatus, /issues: read/u);
+  assert.match(
+    ciStatus,
+    /LANES_APP_ID:\s*\$\{\{\s*vars\.AUTOMATION_LANES_APP_SENDER_ID\s*\}\}/u,
+  );
+  const resolveIdx = ciStatus.indexOf(
+    "- name: Resolve merge-group hold options",
+  );
+  const holdIdx = ciStatus.indexOf(
+    "- name: Fail a queued pull request carrying a hold label",
+  );
+  const pinIdx = ciStatus.indexOf(
+    "- name: Fail a lanes-armed pull request when the kill switch is on",
+  );
+  const aggIdx = ciStatus.indexOf("- name: Aggregate lane results");
+  assert.ok(
+    resolveIdx > 0 && resolveIdx < holdIdx && holdIdx < pinIdx && pinIdx < aggIdx,
+    "merge-group hold steps must precede Aggregate lane results in ci-status",
+  );
+  const holdBlock = ciStatus.slice(holdIdx, pinIdx);
+  assert.match(
+    holdBlock,
+    /uses:\s*melodic-software\/ci-workflows\/\.github\/actions\/pr-require-checks\/check-queue-holds@main/u,
+  );
+  assert.doesNotMatch(holdBlock, /continue-on-error:\s*true/u);
 });
