@@ -45,10 +45,23 @@ only echoes a grader's wording without changing what the skill tells the session
 When no edit to a markdown file of the skill would plausibly raise a failing case's score (a
 broken grader or case, say), return `none` as `file` and `old_string` and an empty `new_string`,
 and name what is broken in `rationale`: the run then measures nothing more.
+
+Time budget and pacing: started_at=STARTED_AT, deadline_at=DEADLINE_AT (25-minute budget).
+Prioritize a verified, minimal, high-leverage edit cleanly within the budget rather than rushing.
+
+Harness problem reporting: record any task or environment problems you encounter (missing files,
+corrupt eval artifacts, unreadable cases, broken graders, or silent tool failures) as concise
+entries (<=300 chars each, up to 10 entries) in `harnessProblems` (aligned with `ci-workflows`
+`run-result.v1.json` `harnessProblems`), separate from prompt-injection text in `findings`. Return
+`[]` when none occurred.
 PROMPT
 )
+started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+deadline_at="$(node -e 'process.stdout.write(new Date(Date.now() + 25 * 60_000).toISOString().slice(0, 19) + "Z")' 2>/dev/null || printf 'started_at+25m')"
 prompt=${prompt//SKILL_DIR/$SKILL_DIR}
 prompt=${prompt//CASES_DIR/$CASES_DIR}
 prompt=${prompt//DATA_DIR/$DATA}
+prompt=${prompt//STARTED_AT/$started_at}
+prompt=${prompt//DEADLINE_AT/$deadline_at}
 printf '%s\n' "$prompt" >"$PROMPT_FILE"
-printf '%s\n' '{"type":"object","properties":{"file":{"type":"string","minLength":1,"maxLength":200},"old_string":{"type":"string","minLength":1,"maxLength":20000},"new_string":{"type":"string","maxLength":20000},"rationale":{"type":"string","maxLength":4000},"findings":{"type":"array","maxItems":10,"items":{"type":"string","maxLength":500}}},"required":["file","old_string","new_string","rationale","findings"],"additionalProperties":false}' >"$SCHEMA_FILE"
+printf '%s\n' '{"type":"object","properties":{"file":{"type":"string","minLength":1,"maxLength":200},"old_string":{"type":"string","minLength":1,"maxLength":20000},"new_string":{"type":"string","maxLength":20000},"rationale":{"type":"string","maxLength":4000},"findings":{"type":"array","maxItems":10,"items":{"type":"string","maxLength":500}},"harnessProblems":{"type":"array","maxItems":10,"items":{"type":"string","maxLength":300}}},"required":["file","old_string","new_string","rationale","findings","harnessProblems"],"additionalProperties":false}' >"$SCHEMA_FILE"

@@ -72,89 +72,25 @@ HARD path exclusions: `${user_config.hard_exclusions}` (unexpanded, empty, or an
 
 Automate running simplification across changed code files, or every code file in the repository, grouped so each pass has tight focus and ecosystem-appropriate context. Replaces the manual process of remembering to run `/simplify` after each task.
 
-## Emit checklist
+## Checkpointing (multi-wave repo mode only)
 
-For any batch run (Phases 1-8), copy `templates/checklist.md` into your project's working-notes location (or track the phases inline if it has none). Tick each phase as completed. Phase 6.5 SKIPPED when no deferred items surface; Phase 5 task tracking SKIPPED for single-group changes.
+For multi-wave `repo` mode runs, copy `templates/checklist.md` into your project's working-notes location so resume state survives compaction. Skip the checklist file for diff-scoped (`time-window` and `branch`) or single-group runs.
 
 ## Arguments
 
-`$ARGUMENTS`, optional scope for the file scan: `[<scope>] [<path>...] [docs]`. The scope picks a *universe* (three modes below); a path narrows it to a *region*. They are independent, so any scope takes any path.
+`$ARGUMENTS`: `[<scope>] [<path>...] [docs] [--unattended] [override] [in-place[=commit]]`. Strip flags token-wise (exact token match, case-insensitive except `--unattended`, never by substring) before reading scope and paths. Decide scope from the **first** remaining token before resolving paths (spell a directory literally named `repo` or `branch` as `./repo` or `./branch`):
 
-### Mode 1: Time window (default)
-
-Supported formats: `24h`, `48h`, `72h`, `7d`, `2d`, `1w`. Default: `48h`.
-
-**Normalize before use:** convert to long units before passing the window to `git log --since` (the option's entry is under [Commit Limiting](https://git-scm.com/docs/git-log#_commit_limiting); recheck when that entry documents the short `h`, `d` and `w` forms):
-
-- `<N>h` → `<N> hours` (e.g., `48h` → `48 hours`)
-- `<N>d` → `<N> days` (e.g., `7d` → `7 days`)
-- `<N>w` → `<N> weeks` (e.g., `1w` → `1 weeks`)
-
-### Mode 2: Branch diff
-
-Trigger: the remaining argument, lowercased and whitespace-normalized, **equals** one of `branch`, `feature branch`, or `all commits`. Uses `git diff --name-only <default-branch>...HEAD` (three-dot. Diff from the merge base, so files changed only on the default branch since the branch point are not swept in) to find files this branch changed. Requires being on a non-default branch.
-
-Match the whole argument, never a substring: an argument that merely *contains* "branch", a path, a filename, a future scope value, is not a branch-mode request, and routing it there silently sweeps the wrong file set.
-
-**Detection heuristic** (after stripping the `docs`, `override`, `--unattended`, and `in-place` flags): read the **first** remaining token as the scope. Matches `^\d+[hdw]$` → time-window mode; equals a branch trigger phrase → branch mode; equals `repo` → repo mode. Empty argument → default `48h`. Every token after the scope is a path.
-
-Decide the scope **before** testing any token as a path, never after. Stripping paths first lets a repository that happens to contain a directory named `repo` or `branch` swallow the scope keyword. `/code-tidying:batch-simplify repo` would resolve `repo` as a path, find no scope left, and silently run the 48-hour default narrowed to that directory instead of the whole-repository sweep that was asked for. If the first token is not a scope, the scope defaults to `48h` and *every* token is a path; a token that resolves to nothing is neither a scope nor a path, so it falls through to asking the user rather than guessing. To sweep a directory genuinely named `repo`, spell it `./repo`.
-
-### Mode 3: Whole repository
-
-Trigger: the remaining argument, lowercased and whitespace-normalized, **equals** `repo`. Sweeps every non-excluded file in the repository rather than a diff, including untracked files that are not ignored, so newly added work is swept too. Explicit entry only: it never auto-escalates from another mode, and it confirms the inventory with the user after Phase 4, once grouping and wave planning have produced the numbers that gate reports, and before any group is dispatched. A trailing path narrows the sweep (see **Narrowing to a path**) without changing any of the above, the confirmation gate still fires, on the narrowed inventory. Repo-scale machinery, grouping, waves, concurrency, resume, delivery, lives in [context/repo-mode.md](context/repo-mode.md), loaded only when this mode fires.
-
-### Narrowing to a path
-
-Any scope accepts one or more trailing paths: `48h plugins/knowledge`, `branch src/`, `repo plugins/code-tidying`. Narrowing is orthogonal to scope because the two answer different questions, the scope decides *which universe* (changed recently, changed on this branch, everything), the path decides *which region of it*. Binding paths to one mode would assert that only that universe may be narrowed, which nothing supports.
-
-Apply the path as a native pathspec on that mode's own discovery command (`-- <path>`), never as a filter over the results: the pathspec is what makes the mode's own semantics hold over the narrowed set. That means merge-base for branch and `--since` for a window.
-
-Resolve each path against the **invocation directory**, then express it **repo-root-relative** before handing it to a root-anchored command. Repo mode runs `git -C <repo-root>`, and `-C` changes directory before the pathspec is applied: a bare `code-tidying` typed from inside `plugins/` resolves locally but would be read at the root as a top-level `code-tidying`, sweeping the wrong set or nothing at all while reporting a clean run.
-
-A token counts as a path only if it **resolves** to an existing file or directory. A token that resolves to nothing is neither a path nor a scope, so it falls through to the ask-the-user rule, which is what keeps a mistyped scope or path an explicit question instead of a silent sweep of nothing.
-
-`repo <area>` is deliberately **not** accepted; use a path. Rationale in [context/reference.md](context/reference.md) "Why narrowing is a path, not a focus area".
-
-A path alone still runs the default `48h` scope over it; this skill never hands a path to the
-bundled `simplify` skill on its own. We keep that because what `simplify` reviews under a path
-target is not pinned down (the pointer records in
-[context/bundled-simplify.md](context/bundled-simplify.md#decision-records)), so a hand-off could
-widen a recent-changes sweep into a rewrite of every file under the path.
-
-A request to clean a whole file or path, not just what changed in it, is `repo <path>`: it sweeps
-that path itself and confirms the inventory first (Mode 3).
-
-### Over several repositories
-
-With a target form (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`, or the same request in words), read [context/several-repositories.md](context/several-repositories.md).
-
-### Flag: `docs`
-
-When the arguments carry `docs`, read [context/docs-flag.md](context/docs-flag.md).
-
-**Detection:** split `$ARGUMENTS` into whitespace-separated tokens. If any token **equals** `docs` (case-insensitive), set the docs flag and drop that token; rejoin the rest as the remaining argument, which determines the mode.
-
-Strip token-wise, never by substring: a substring strip mutates any argument that happens to contain those four letters, including a path such as `docs/`. Leaving a corrupted remainder for the mode parser to read.
-
-### Flag: `--unattended`
-
-The caller declares that nobody is present. Skips the Native step: the simplifier agent runs every
-group (see **Native step: simplify** above). Detected and stripped like `docs`, token-wise and
-anywhere in the arguments, though the token is `--unattended`. The bare word `unattended` is not
-this flag, nor a scope or path: stop and name `--unattended`.
-
-### Flag: `override`
-
-Append `override` to any mode to lift the **GLOBAL HARD path list** for this sweep, so the agent-and-enforcement-configuration class in Phase 2 becomes a reported class rather than an excluded one. Detected and stripped exactly like `docs`: token-wise equality, case-insensitive, dropped before the mode parser reads the remainder, with `./override` spelling the directory of that name.
-
-It reaches path entries only. The append-only / historical-record protection in Phase 2 is a separate contract that no channel lifts (a bulk edit there rewrites history), and so are the behavioral guards, the work-tracking entries, and SELF-UPDATE EXTRA HARD. Every lifted path is named in the Phase 8 report with the channel that lifted it.
-
-Two standing channels lift the same list without the flag: a root-relative glob in the repo's tracked `.claude/code-tidying/exclusion-overrides.md`, and the `hard_exclusions: advisory` userConfig posture. Precedence per path is argument, then repository file, then userConfig, then enforced. Full contract: the tidy skill's [exclusions reference](${CLAUDE_PLUGIN_ROOT}/skills/tidy/reference/exclusions.md) section 4.
-
-### Flag: `in-place`
-
-Append `in-place` or `in-place=commit` to repo mode to run on the current branch with no new branch and no PR. Detected and stripped exactly like `docs`. `in-place` leaves the run's changes staged; `in-place=commit` makes one commit of them. The diff-scoped modes already leave uncommitted working-tree edits, so the flag changes nothing there. Rules: [context/repo-mode.md](context/repo-mode.md) "Delivery".
+| Token / Flag | Meaning |
+|---|---|
+| `^\d+[hdw]$` (default `48h`) | **Time window**: convert `<N>h`/`<N>d`/`<N>w` to `<N> hours`/`<N> days`/`<N> weeks` for `git log --since` ([Commit Limiting](https://git-scm.com/docs/git-log#_commit_limiting)) |
+| `branch` / `feature branch` / `all commits` | **Branch diff**: `git diff --name-only <default-branch>...HEAD` (requires non-default branch) |
+| `repo` | **Whole repository**: every non-excluded file (including untracked non-ignored); explicit entry only, confirms inventory before dispatch; load [context/repo-mode.md](context/repo-mode.md) |
+| `<path>...` | Narrows any scope via native `-- <path>...` pathspec; resolve relative to invocation dir then convert to repo-root-relative; must resolve to an existing file/dir (else ask rather than guessing; `repo <area>` is rejected per [context/reference.md](context/reference.md); a bare path runs `48h` and never auto-hands off to bundled `simplify` per [context/bundled-simplify.md](context/bundled-simplify.md#decision-records); whole-file cleanup is `repo <path>`) |
+| `--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip` | Multi-repo sweep: read [context/several-repositories.md](context/several-repositories.md) |
+| `docs` | Include non-protected `.md` files for factual staleness: read [context/docs-flag.md](context/docs-flag.md) |
+| `--unattended` | Skip bundled `simplify` native step; agent runs every group (bare `unattended` is rejected: name `--unattended`) |
+| `override` | Lift **GLOBAL HARD path list** for this sweep (never lifts append-only/historical records, behavioral guards, or work-tracking; precedence: argument > `.claude/code-tidying/exclusion-overrides.md` > `hard_exclusions: advisory` > enforced; see [exclusions reference](${CLAUDE_PLUGIN_ROOT}/skills/tidy/reference/exclusions.md) section 4) |
+| `in-place` / `in-place=commit` | Repo mode on current branch (staged / one commit; see [context/repo-mode.md](context/repo-mode.md) "Delivery") |
 
 ## Workflow
 
@@ -207,30 +143,9 @@ Exclude non-code files. Keep only files that benefit from code simplification:
 - **Body-text declaration**: any file whose first 20 lines contain a case-insensitive match for `append-only`, `append only`, `historical record`, `do not edit historical entries`, or `immutable`. The declaration is the file declaring its own policy. Honor it.
 - **Why hard-excluded** (not a default-with-flag-override): a bulk find-replace on a changelog or accepted ADR rewrites history. Readers diffing the file later see what entries say now, not what they said when written. If a genuine update is needed, make a manual edit with explicit user authorization. Do not bulk-include via the simplifier.
 
-### Phase 3: Verify existence
+### Group and track (multi-group runs)
 
-Check each file exists on disk. Files may have been deleted or renamed since the commit. Drop any that don't exist.
-
-If no code files remain after filtering, report "No code files changed in {scope}" and exit (where scope is the time window or "branch vs default"). When the scope was a diff, name repo mode in that same report. *"nothing changed in {scope}; `/code-tidying:batch-simplify repo` sweeps the whole repository instead"*, and stop. Offering is not entering: run repo mode only if the user asks for it.
-
-### Phase 4: Group files
-
-Group files by project/ecosystem relatedness. Each group should contain files that share enough context for the simplifier to reason about them together.
-
-**Grouping rules** and **dependency ordering** (root config → agent infra → scripts → shared libs → app code → cross-cutting tests → polyglot services): full priority lists in [context/reference.md](context/reference.md) "Grouping & dependency order (Phase 4)".
-
-### Phase 5: Track groups
-
-Track one entry per group, each with:
-
-- Group number and name
-- File list
-- Ecosystem (for verification)
-- Dependency notes
-
-When the task tools (`TaskCreate`, `TaskUpdate`) are present in this session, create each entry with `TaskCreate`. When they are not, write the entries as a per-group list in the run's copied checklist (or inline, when it has no working-notes copy) and tick them there; never fail or stop the run for want of the tools. Decide by whether the tools are present, not by the model: which sessions get them is upstream's call and changes by release.
-
-- **Pointer**: when deciding whether this session should have the task tools, fetch [tools-reference: Task tool availability](https://code.claude.com/docs/en/tools-reference#task-tool-availability) live.
+Drop any deleted/non-existent files from the filtered list; if none remain, report `"No code files changed in {scope}"` (mentioning `/code-tidying:batch-simplify repo` when the scope was a diff, without entering it) and exit. Group surviving files by project/ecosystem relatedness in dependency order ([context/reference.md](context/reference.md) "Grouping & dependency order (Phase 4)"). For multi-group runs, track each group's file list, ecosystem, and dependency notes using `TaskCreate`/`TaskUpdate` when present, or the repo-mode checklist when absent ([Task tool availability](https://code.claude.com/docs/en/tools-reference#task-tool-availability)); single-group runs need no task tracking.
 
 ### Phase 6: Run simplification waves
 

@@ -4,7 +4,7 @@ description: "Fresh-context plan stress-test for /planning:plan Step 3. Returns 
 tools: "Read, Grep, Glob, Bash"
 model: opus
 effort: medium
-maxTurns: 25
+maxTurns: 80
 ---
 
 # Plan reviewer
@@ -44,7 +44,7 @@ dispatch.
 - **Pointer**: when deciding whether this pin or a dispatch-time `effort` sets the reviewer's level,
   fetch <https://code.claude.com/docs/en/sub-agents#choose-an-effort-level> live.
 
-**Verification.** Claim: `maxTurns: 25` in this agent definition takes effect for a plugin agent;
+**Verification.** Claim: `maxTurns: 80` in this agent definition takes effect for a plugin agent;
 at the limit the subagent stops and Claude Code returns its output marked partial, which Claude can
 resume. Basis: https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields, whose `maxTurns` row reads
 "Maximum number of agentic turns before the subagent stops" and says the partial marking requires

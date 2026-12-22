@@ -12,7 +12,7 @@ outcome gate's artifact-grounded criteria, or not at all.
   token discards the run rather than downgrading it. It does **not** distinguish preload from the
   disk fallback. That is the `preload:` field. Treating a matching token as proof preload fired is
   unsound.
-- **A small, single-topic dispatch can still exhaust `maxTurns: 40` with no payload.** At session
+- **A small, single-topic dispatch can still exhaust its `maxTurns` backstop with no payload.** At session
   effort `high`, one narrow question has stopped at the limit with nothing returned but the
   harness's partial marking. That is not a discard: resume the agent with `SendMessage` addressed by
   its agent ID, and it continues from retained context. That has recovered a complete artifact set

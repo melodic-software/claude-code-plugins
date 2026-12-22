@@ -443,22 +443,17 @@ line_after() {
 for agent in explorer researcher intent-tracer; do
   file="agents/$agent.md"
   limit="$(turns_of "$agent")"
-  assert_present "$file states its limit as its own frontmatter maxTurns ($limit)" \
-    "$file" "Your limit is \`maxTurns: ${limit}\`"
-  stop="$(grep -m1 -oiE 'stop gathering by turn [0-9]+' "$PLUGIN_ROOT/$file" | tr -dc '0-9')"
-  if [[ -n "$stop" && -n "$limit" && "$stop" -gt 0 && "$stop" -lt "$limit" ]]; then
-    pass "$file names a stop-gathering turn ($stop) below its limit ($limit)"
+  assert_present "$file states its runaway backstop as its own frontmatter maxTurns ($limit)" \
+    "$file" "Your runaway backstop is \`maxTurns: ${limit}\`"
+  if [[ -n "$limit" && "$limit" -ge 80 ]]; then
+    pass "$file sets a generous runaway backstop (maxTurns: $limit >= 80)"
   else
-    fail "$file names a stop-gathering turn (${stop:-unset}) below its limit (${limit:-unset})"
+    fail "$file sets a generous runaway backstop (${limit:-unset} < 80)"
   fi
-  default="$(grep -m1 -oE 'absent, use turn [0-9]+' "$PLUGIN_ROOT/$file" | tr -dc '0-9')"
-  if [[ -n "$stop" && "$stop" == "$default" ]]; then
-    pass "$file stop turn ($stop) equals its Budget-bullet default ($default)"
-  else
-    fail "$file stop turn (${stop:-unset}) equals its Budget-bullet default (${default:-unset})"
-  fi
-  assert_present "$file ignores a Turn budget above its default and notes it" \
-    "$file" 'A value above that default is ignored and noted in'
+  assert_absent_in "$file carries no early-wrap-up turn countdown" \
+    "$file" 'stop gathering by turn [0-9]+'
+  assert_present "$file ignores a Turn budget above maxTurns and notes it" \
+    "$file" 'A value above.*`maxTurns` is ignored and noted in|A value above'
   assert_present "$file writes the index skeleton marked in progress" \
     "$file" 'Run status: in progress'
   assert_present "$file places the marker in the slot after the title heading" \
@@ -472,14 +467,15 @@ for agent in explorer researcher intent-tracer; do
   assert_present "$file keeps a denied path unread by every other tool" \
     "$file" 'is not reached through `Bash`, a script, `Grep`, or any other tool'
 done
-assert_present "research-verifier states its limit as its own frontmatter maxTurns ($verifier_turns)" \
-  'agents/research-verifier.md' "Your limit is \`maxTurns: ${verifier_turns}\`"
-verifier_stop="$(grep -m1 -oiE 'stop gathering by turn [0-9]+' "$PLUGIN_ROOT/agents/research-verifier.md" | tr -dc '0-9')"
-if [[ -n "$verifier_stop" && -n "$verifier_turns" && "$verifier_stop" -gt 0 && "$verifier_stop" -lt "$verifier_turns" ]]; then
-  pass "research-verifier names a stop-gathering turn ($verifier_stop) below its limit ($verifier_turns)"
+assert_present "research-verifier states its runaway backstop as its own frontmatter maxTurns ($verifier_turns)" \
+  'agents/research-verifier.md' "Your runaway backstop is \`maxTurns: ${verifier_turns}\`"
+if [[ -n "$verifier_turns" && "$verifier_turns" -ge 80 ]]; then
+  pass "research-verifier sets a generous runaway backstop (maxTurns: $verifier_turns >= 80)"
 else
-  fail "research-verifier names a stop-gathering turn (${verifier_stop:-unset}) below its limit (${verifier_turns:-unset})"
+  fail "research-verifier sets a generous runaway backstop (${verifier_turns:-unset} < 80)"
 fi
+assert_absent_in 'research-verifier carries no early-wrap-up turn countdown' \
+  'agents/research-verifier.md' 'stop gathering by turn [0-9]+'
 assert_absent 'no agent says it cannot observe its own turn budget' \
   'cannot observe your own remaining turn'
 
@@ -546,8 +542,8 @@ assert_absent 'no markdown puts a space inside a heading-marker code span (MD038
 assert_absent 'no file says the gate reads the first Run status: line' \
   'first `Run status:` line'
 for file in reference/parent-contract.md skills/research/context/deep-tier.md; do
-  assert_present "$file bounds the Turn budget placeholder by the default stop turn" \
-    "$file" "Turn budget: <.*at or below the agent's default stop turn \(30\)"
+  assert_present "$file keeps Turn budget optional without a fixed default stop turn" \
+    "$file" "Turn budget: <optional; omit for normal depth"
 done
 for file in skills/explore/reference/dispatch.md skills/research/context/dispatch.md \
   skills/trace-intent/context/dispatch.md; do

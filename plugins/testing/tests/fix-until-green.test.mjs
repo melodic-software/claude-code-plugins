@@ -31,10 +31,11 @@ function makeReply(runs, over = {}) {
       return typeof v === 'function' ? v(prompt, o) : v
     }
     if (label === 'run:base') return GREEN
-    if (label.startsWith('run:')) return runs[Math.min(Number(label.split(':')[1]), runs.length - 1)]
+    if (label.startsWith('run:')) return { ...runs[Math.min(Number(label.split(':')[1]), runs.length - 1)], tracked: requested(prompt) }
+    if (label.startsWith('git:')) return { head: SHA, changedFiles: [], tracked: requested(prompt) }
     if (label.startsWith('fix:')) return { status: 'fixed', rootCause: 'off by one', filesChanged: [allowed(prompt)[0]] }
-    if (label.startsWith('check:')) return { weakened: [], head: SHA, changedFiles: [], tracked: requested(prompt) }
     if (label === 'verify') return { passed: true, weakened: [], head: SHA, changedFiles: [] }
+    if (label === 'verify:weakening') return { weakened: [], head: SHA, changedFiles: [] }
     throw new Error('unexpected label ' + label)
   }
 }
@@ -115,26 +116,60 @@ test('green on the first run: one runner, no fixers, zero rounds', async () => {
   assert.equal(result.green, true)
   assert.equal(result.rounds, 0)
   assert.equal(result.stoppedBecause, 'green')
+  assert.equal(result.weakeningChecked, false)
   assert.deepEqual(result.remaining, [])
   assert.deepEqual(calls.map(c => c.opts.label), ['run:0'])
 })
 
-test('green after one round: fixers, a weakening check, a re-run and the final verifier', async () => {
+test('green after one round: fixers, a re-run and the single final verifier (no intermediate LLM check)', async () => {
   const { result, calls } = await run({ command: 'npm test' }, makeReply(TWO_FILES))
   assert.equal(result.green, true)
   assert.equal(result.rounds, 1)
   assert.equal(result.stoppedBecause, 'green')
-  assert.deepEqual(calls.map(c => c.opts.label), ['run:0', 'fix:1:1', 'fix:1:2', 'check:1', 'run:1', 'verify'])
+  assert.deepEqual(calls.map(c => c.opts.label), ['run:0', 'fix:1:1', 'fix:1:2', 'run:1', 'verify'])
+  assert.equal(by(calls, 'check:').length, 0)
   assert.equal(result.changes.length, 1)
   assert.equal(result.changes[0].failuresBefore, 2)
   assert.equal(result.changes[0].failuresAfter, 0)
   assert.deepEqual(result.changes[0].fixers.map(f => f.filesChanged), [['a.test.js'], ['b.test.js']])
 })
 
-test('finalVerify false skips the final verifier', async () => {
+test('finalVerify false skips the command re-run but still runs the cumulative-diff weakening review', async () => {
   const { result, calls } = await run({ command: 'npm test', finalVerify: false }, makeReply(TWO_FILES))
   assert.equal(result.green, true)
+  assert.equal(result.weakeningChecked, true)
   assert.equal(one(calls, 'verify'), undefined)
+  const w = one(calls, 'verify:weakening')
+  assert.ok(w)
+  assert.match(w.prompt, /git diff /)
+  assert.match(w.prompt, /testing:test-value/)
+  assert.match(w.prompt, /Do not run the test command/)
+})
+
+test('finalVerify false still catches test weakening and fails closed on null reviewer', async () => {
+  const found = [{ file: 'src/lib.rs', kind: 'loosened assertion', evidence: '-assert_eq!(x, 1)\n+assert!(x >= 0)' }]
+  const weakened = await run({ command: 'cargo test', finalVerify: false }, makeReply(TWO_FILES, { 'verify:weakening': { weakened: found, head: SHA, changedFiles: ['src/lib.rs'] } }))
+  assert.equal(weakened.result.green, false)
+  assert.equal(weakened.result.stoppedBecause, 'test-weakening')
+  assert.equal(weakened.result.weakeningChecked, true)
+  assert.deepEqual(weakened.result.weakening, found)
+
+  const missing = await run({ command: 'cargo test', finalVerify: false }, makeReply(TWO_FILES, { 'verify:weakening': null }))
+  assert.equal(missing.result.green, false)
+  assert.equal(missing.result.stoppedBecause, 'verify-failed')
+  assert.equal(missing.result.weakeningChecked, false)
+  assert.ok(missing.result.nulls.includes('verify:weakening'))
+})
+
+test('non-green stops after fixer dispatch still run the cumulative-diff weakening review', async () => {
+  const found = [{ file: 'a.test.js', kind: 'skipped test', evidence: '+it.skip(' }]
+  const runs = [red(fail('a.test.js', 2)), red(fail('a.test.js', 1))]
+  const { result, calls } = await run({ command: 'npm test', maxRounds: 1 }, makeReply(runs, { 'verify:weakening': { weakened: found, head: SHA, changedFiles: ['a.test.js'] } }))
+  assert.ok(one(calls, 'verify:weakening'))
+  assert.equal(result.green, false)
+  assert.equal(result.weakeningChecked, true)
+  assert.equal(result.stoppedBecause, 'test-weakening')
+  assert.deepEqual(result.weakening, found)
 })
 
 test('a final verifier that sees red turns the result red', async () => {
@@ -200,29 +235,21 @@ test('maxRounds is clamped to 1-5 and defaults to 3', async () => {
   assert.equal((await run({ command: 'x' }, makeReply(shrinking))).result.rounds, 3)
 })
 
-test('test weakening found by the round check stops the run before any re-run and flags it', async () => {
-  const w = [{ file: 'a.test.js', kind: 'loosened assertion', evidence: '-toBe(2) +toBeTruthy()' }]
-  const { result, calls } = await run({ command: 'npm test' }, makeReply(TWO_FILES, { 'check:1': { weakened: w } }))
-  assert.equal(result.green, false)
-  assert.equal(result.stoppedBecause, 'test-weakening')
-  assert.deepEqual(result.weakening, w)
-  assert.deepEqual(result.changes[0].weakened, w)
-  assert.equal(one(calls, 'run:1'), undefined)
-})
-
-test('the fixer and check prompts forbid weakening tests and name testing:test-value', async () => {
+test('the fixer and final verify prompts forbid weakening tests and name testing:test-value', async () => {
   const { calls } = await run({ command: 'npm test' }, makeReply(TWO_FILES))
   const fixer = one(calls, 'fix:1:1').prompt
   assert.match(fixer, /Never weaken a test/)
   assert.match(fixer, /do not delete, skip/)
   assert.match(fixer, /testing:test-value/)
-  assert.match(one(calls, 'check:1').prompt, /testing:test-value/)
+  assert.match(one(calls, 'verify').prompt, /testing:test-value/)
 })
 
-test('a check that returns nothing stops the run', async () => {
-  const { result } = await run({ command: 'npm test' }, makeReply(TWO_FILES, { 'check:1': null }))
-  assert.equal(result.stoppedBecause, 'check-failed')
-  assert.ok(result.nulls.includes('check:1'))
+test('time budget and pacing context reach stage prompts when passed in args', async () => {
+  const { calls } = await run({ command: 'npm test', startedAt: '2026-12-22T00:00:00Z', deadlineAt: '2026-12-22T00:30:00Z', timeBudgetMinutes: 30 }, makeReply(TWO_FILES))
+  for (const label of ['run:0', 'fix:1:1', 'verify']) {
+    assert.match(one(calls, label).prompt, /deadline_at=2026-12-22T00:30:00Z/)
+    assert.match(one(calls, label).prompt, /budget=30m/)
+  }
 })
 
 test('null fixers are filtered from the round and reported by name', async () => {
@@ -242,32 +269,30 @@ test('a fixer that throws twice is null; one that throws once is retried', async
   assert.ok(logs.some(l => l.includes('retrying once')))
 })
 
-test('every fixer returning null still gets the check, and the no-progress stop catches it', async () => {
+test('every fixer returning null still re-runs and the no-progress stop catches it', async () => {
   const stuck = red(fail('a.test.js', 2))
   const { result, calls } = await run({ command: 'npm test' }, makeReply([stuck], { 'fix:1:1': null, 'fix:2:1': null }))
-  assert.equal(by(calls, 'check:').length, 2)
+  assert.equal(by(calls, 'check:').length, 0)
   assert.equal(result.stoppedBecause, 'no-progress')
   assert.deepEqual(result.stalledRootCauses, [])
 })
 
 test('a null fixer before a green re-run still gets the final verifier', async () => {
   const { result, calls } = await run({ command: 'x' }, makeReply([red(fail('a.test.js')), GREEN], { 'fix:1:1': null }))
-  assert.ok(one(calls, 'check:1'))
+  assert.equal(one(calls, 'check:1'), undefined)
   assert.ok(one(calls, 'verify'))
   assert.equal(result.green, true)
 })
 
-test('checks count untracked files and judge their content', async () => {
+test('final verify counts untracked files and judges their content', async () => {
   const { calls } = await run({ command: 'x' }, makeReply(TWO_FILES))
-  for (const label of ['check:1', 'verify']) {
-    assert.match(one(calls, label).prompt, /git ls-files --others --exclude-standard/)
-    assert.match(one(calls, label).prompt, /Read each untracked file in full/)
-  }
+  assert.match(one(calls, 'verify').prompt, /git ls-files --others --exclude-standard/)
+  assert.match(one(calls, 'verify').prompt, /Read each untracked file in full/)
 })
 
-test('an untracked file outside the allowed set stops the run', async () => {
-  const check = { weakened: [], head: SHA, changedFiles: ['a.test.js', 'conftest.py'] }
-  const { result } = await run({ command: 'x' }, makeReply(TWO_FILES, { 'check:1': check }))
+test('an untracked file outside the allowed set stops the run on re-run', async () => {
+  const nextRun = { ...GREEN, changedFiles: ['a.test.js', 'conftest.py'] }
+  const { result } = await run({ command: 'x' }, makeReply([TWO_FILES[0], nextRun]))
   assert.equal(result.stoppedBecause, 'outside-edit')
   assert.deepEqual(result.outsideEdits, ['conftest.py'])
 })
@@ -344,7 +369,7 @@ test('a fixer that needs an editable in-scope file gets it next round without a 
   const runs = [red([...fail('test/a.test.js')]), GREEN]
   const ask = { status: 'out-of-scope', rootCause: 'bug in src/a.js', filesChanged: [], outsideFile: 'src/a.js' }
   const { result, calls } = await run({ command: 'x' }, makeReply(runs, { 'fix:1:1': ask }))
-  assert.deepEqual(calls.map(c => c.opts.label), ['run:0', 'fix:1:1', 'check:1', 'fix:2:1', 'check:2', 'run:2', 'verify'])
+  assert.deepEqual(calls.map(c => c.opts.label), ['run:0', 'fix:1:1', 'git:1', 'fix:2:1', 'run:2', 'verify'])
   assert.deepEqual(allowed(one(calls, 'fix:2:1').prompt), ['src/a.js', 'test/a.test.js'])
   assert.deepEqual(result.changes[0].widened, ['src/a.js'])
   assert.equal(result.green, true)
@@ -358,11 +383,11 @@ test('a requested file that is out of scope, protected or unsafe stops the run',
   }
 })
 
-test('a fixer reporting a root cause outside scope stops the run after the check', async () => {
+test('a fixer reporting a root cause outside scope stops the run after checking the tree', async () => {
   const out = { status: 'out-of-scope', rootCause: 'bug in a dependency', filesChanged: [], outsideFile: 'vendor/x.js' }
   const { result, calls } = await run({ command: 'x', scope: ['a.test.js', 'b.test.js'] }, makeReply(TWO_FILES, { 'fix:1:2': out }))
   assert.equal(result.stoppedBecause, 'out-of-scope')
-  assert.ok(one(calls, 'check:1'), 'the other fixer\'s edits were still checked')
+  assert.ok(one(calls, 'git:1'), 'the tree was still checked deterministically')
   assert.equal(one(calls, 'run:1'), undefined)
   assert.equal(result.changes[0].fixers[1].outsideFile, 'vendor/x.js')
 })
@@ -412,11 +437,11 @@ test('secret files and other ecosystems\' manifests are protected too', async ()
   assert.deepEqual(allowed(one(calls, 'fix:1:1').prompt), ['a.test.js', 'src/a.js'])
 })
 
-test('a requested file the check does not confirm as tracked stops the run', async () => {
+test('a requested file the git check does not confirm as tracked stops the run', async () => {
   const ask = { status: 'out-of-scope', rootCause: 'r', filesChanged: [], outsideFile: 'src/new.js' }
-  const check = { weakened: [], head: SHA, changedFiles: [], tracked: [] }
-  const { result, calls } = await run({ command: 'x' }, makeReply([red(fail('test/a.test.js'))], { 'fix:1:1': ask, 'check:1': check }))
-  assert.match(one(calls, 'check:1').prompt, /git ls-files --error-unmatch/)
+  const gitCheck = { head: SHA, changedFiles: [], tracked: [] }
+  const { result, calls } = await run({ command: 'x' }, makeReply([red(fail('test/a.test.js'))], { 'fix:1:1': ask, 'git:1': gitCheck }))
+  assert.match(one(calls, 'git:1').prompt, /git ls-files --error-unmatch/)
   assert.equal(result.stoppedBecause, 'out-of-scope')
   assert.deepEqual(result.changes[0].widened, [])
 })
@@ -436,24 +461,22 @@ test('a re-run on a moved HEAD stops', async () => {
   assert.equal(result.stoppedBecause, 'head-moved')
 })
 
-test('a changed file no fixer was allowed to edit stops the run, whatever the fixers reported', async () => {
-  const check = { weakened: [], head: SHA, changedFiles: ['a.test.js', 'src/other.js'] }
-  const { result, calls } = await run({ command: 'x' }, makeReply(TWO_FILES, { 'check:1': check }))
+test('a changed file no fixer was allowed to edit stops the run on re-run, whatever the fixers reported', async () => {
+  const runs = [TWO_FILES[0], { ...GREEN, changedFiles: ['a.test.js', 'src/other.js'] }]
+  const { result } = await run({ command: 'x' }, makeReply(runs))
   assert.equal(result.stoppedBecause, 'outside-edit')
   assert.deepEqual(result.outsideEdits, ['src/other.js'])
-  assert.equal(one(calls, 'run:1'), undefined)
 })
 
 test('files allowed in an earlier round stay allowed in the cumulative diff', async () => {
-  const runs = [red(fail('a.test.js', 2)), red(fail('b.test.js', 1)), GREEN]
-  const over = { 'check:2': { weakened: [], head: SHA, changedFiles: ['a.test.js', 'b.test.js'] } }
-  const { result } = await run({ command: 'x' }, makeReply(runs, over))
+  const runs = [red(fail('a.test.js', 2)), red(fail('b.test.js', 1)), { ...GREEN, changedFiles: ['a.test.js', 'b.test.js'] }]
+  const { result } = await run({ command: 'x' }, makeReply(runs))
   assert.equal(result.green, true)
 })
 
 test('a moved HEAD stops the run', async () => {
-  const check = { weakened: [], head: 'b'.repeat(40), changedFiles: [] }
-  const { result } = await run({ command: 'x' }, makeReply(TWO_FILES, { 'check:1': check }))
+  const moved = { ...GREEN, head: 'b'.repeat(40), changedFiles: [] }
+  const { result } = await run({ command: 'x' }, makeReply([TWO_FILES[0], moved]))
   assert.equal(result.stoppedBecause, 'head-moved')
   assert.equal(result.green, false)
 })
@@ -465,10 +488,11 @@ test('the final verifier\'s tree is judged too', async () => {
   assert.equal(result.stoppedBecause, 'outside-edit')
 })
 
-test('the check runs even when every fixer reports no changed file', async () => {
+test('re-run still checks the tree when every fixer reports no changed file', async () => {
   const none = { status: 'not-fixed', rootCause: 'r', filesChanged: [] }
   const { calls } = await run({ command: 'x', maxRounds: 1 }, makeReply(TWO_FILES, { 'fix:1:1': none, 'fix:1:2': none }))
-  assert.ok(one(calls, 'check:1'))
+  assert.ok(one(calls, 'run:1'))
+  assert.equal(one(calls, 'check:1'), undefined)
 })
 
 test('a red first run with no commit id stops before any fixer', async () => {
@@ -477,9 +501,8 @@ test('a red first run with no commit id stops before any fixer', async () => {
   assert.equal(by(calls, 'fix:').length, 0)
 })
 
-test('checks diff against the starting commit and fixers are barred from git writes', async () => {
+test('final verify diffs against the starting commit and fixers are barred from git writes', async () => {
   const { calls } = await run({ command: 'x' }, makeReply(TWO_FILES))
-  assert.ok(one(calls, 'check:1').prompt.includes('git diff ' + SHA))
   assert.ok(one(calls, 'verify').prompt.includes('git diff ' + SHA))
   assert.match(one(calls, 'fix:1:1').prompt, /Run no git command that writes/)
 })
@@ -501,7 +524,7 @@ test('a run that claims passed but lists failures is red', async () => {
   assert.equal(result.green, false)
 })
 
-test('frontier session: fixers on opus at medium; runner, check and verifier keep their single variants', async () => {
+test('frontier session: fixers on opus at medium; runner and final verifier keep their single variants', async () => {
   const { calls } = await run({ command: 'x', roles: FRONTIER_ROLES }, makeReply(TWO_FILES))
   for (const c of by(calls, 'fix:')) {
     assert.equal(c.opts.model, 'opus', c.opts.label)
@@ -511,10 +534,8 @@ test('frontier session: fixers on opus at medium; runner, check and verifier kee
     assert.equal(c.opts.model, 'sonnet')
     assert.equal(c.opts.effort, 'medium')
   }
-  for (const label of ['check:1', 'verify']) {
-    assert.ok(!('model' in one(calls, label).opts), label + ' inherits')
-    assert.equal(one(calls, label).opts.effort, 'high')
-  }
+  assert.ok(!('model' in one(calls, 'verify').opts), 'verify inherits')
+  assert.equal(one(calls, 'verify').opts.effort, 'high')
 })
 
 test('non-frontier session: fixers omit model and keep explicit effort', async () => {
@@ -544,7 +565,7 @@ test('a malformed role variant falls back and is logged', async () => {
 
 test('every agent passes effort and runs as its caged testing agent type', async () => {
   const { calls } = await run({ command: 'x' }, makeReply(TWO_FILES))
-  const types = { 'run:': 'testing:green-runner', 'fix:': 'testing:green-fixer', 'check:': 'testing:green-verifier', verify: 'testing:green-verifier' }
+  const types = { 'run:': 'testing:green-runner', 'git:': 'testing:green-runner', 'fix:': 'testing:green-fixer', verify: 'testing:green-verifier' }
   for (const c of calls) {
     assert.equal(typeof c.opts.effort, 'string', c.opts.label)
     const key = Object.keys(types).find(k => c.opts.label.startsWith(k))
@@ -606,7 +627,7 @@ test('snapshot, fixture and runner config files count as test edits; source file
 
 test('the base re-run runs with finalVerify off, and a null result is not green', async () => {
   const runs = [TEST_AND_SRC[0], { ...GREEN, changedFiles: ['a.test.js'] }]
-  const { result, calls } = await run({ command: 'x', finalVerify: false }, makeReply(runs, { 'run:base': null }))
+  const { result, calls } = await run({ command: 'x', finalVerify: false }, makeReply(runs, { 'verify:weakening': { weakened: [], head: SHA, changedFiles: ['a.test.js'] }, 'run:base': null }))
   assert.ok(one(calls, 'run:base'))
   assert.equal(result.green, false)
   assert.equal(result.stoppedBecause, 'runner-failed')

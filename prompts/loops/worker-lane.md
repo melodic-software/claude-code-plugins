@@ -44,18 +44,13 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > leave `CLAUDE_CODE_SUBAGENT_MODEL` unset too: the lane relies on the
 > bindings and your deliberate overrides deciding each dispatch. For the resolution order, see
 > <https://code.claude.com/docs/en/sub-agents#choose-a-model> (as of
-> 2026-10-02; recheck when that section changes the order).
-> Claim: decline `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`. Basis:
-> <https://code.claude.com/docs/en/env-vars> and
-> <https://code.claude.com/docs/en/sub-agents#run-every-subagent-on-one-model>.
-> As of: 2026-09-28. Recheck: that env-vars row stops ignoring definition and
-> per-spawn `model` values.
+> 2026-10-02; recheck when that section changes the order); the
+> `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` drift record lives in `models-tiers.md`.
 >
 > **Return contract, every subagent, every depth.** Return at most two
 > lines: a verdict token and an identifier or path. Everything else goes
 > to a file in your worktree or a comment on the item. Do not summarize
-> your work back to me. Speak to me only when fully blocked and unable to
-> escalate through the tracker. Never end a turn on a status summary or an
+> your work back to me. Never end a turn on a status summary or an
 > offer to continue: status goes in the same message as the next action.
 > Recovering is part of the work: retry after an error, and go find the
 > information you are missing, rather than ending the turn to report either
@@ -66,6 +61,19 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > long session or a long context is not a reason to stop: keep working until
 > the goal is met, or until a mechanism the lane owns tells you to hand off.
 > Your cycle report leads with escalated items.
+>
+> **Time pacing and harness problem reporting.** Nobody is watching stdout.
+> When running under a wall-clock or cycle budget, check elapsed time
+> (`date -u`) between items and parallelize independent subagents when
+> behind schedule rather than cutting verification short. When you encounter
+> a harness or environment problem outside any single backlog item (missing
+> file or script, broken credential, stale rate-limit snapshot, silent tool
+> failure, or env mismatch), write a structured record to
+> `.claude/lane-problems/<UTC-stamp>-work-loop.json` carrying
+> `{"schema":"loop-lane/harness-problems@1","lane":"work-loop","repo":"{{REPO}}","written_at":"<UTC>","harnessProblems":["<kind>: <detail>"]}`
+> (capped at 10 entries, <=300 chars each, matching `ci-workflows`
+> `run-result.v1.json` `harnessProblems`) and mention the count in the cycle
+> report.
 >
 > **One exception: a skill that defines its own return shape wins.** Where a
 > skill's contract specifies what its subagents return, that contract governs

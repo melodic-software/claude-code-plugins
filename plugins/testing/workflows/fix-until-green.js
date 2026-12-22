@@ -1,12 +1,11 @@
 export const meta = {
   name: 'fix-until-green',
-  description: 'Fix a failing test or check command in rounds: disjoint file groups, a test-weakening check each round, re-run until green or stopped',
+  description: 'Fix a failing test or check command in rounds: disjoint file groups, deterministic tree checks each round, re-run until green, and one final test-weakening verifier',
   whenToUse: 'Run by /testing:fix-failing when several tests fail across files. Invoked with no args, do not call Workflow: tell the user to run /testing:fix-failing with the failing command.',
   phases: [
-    { title: 'Run', detail: 'one runner runs the command and lists failures' },
+    { title: 'Run', detail: 'one runner runs the command, lists failures, and checks changed files and HEAD deterministically' },
     { title: 'Fix', detail: 'one fixer per disjoint file group, in waves' },
-    { title: 'Check', detail: 'one verifier checks the diff for test weakening' },
-    { title: 'Verify', detail: 'optional final verifier re-runs the command and reviews the whole diff; a runner re-runs it with any edited test files restored from the starting commit' },
+    { title: 'Verify', detail: 'cumulative-diff test-weakening review runs whenever fixers were dispatched (finalVerify also re-runs the command); a runner re-runs it with any edited test files restored from the starting commit' },
   ],
 }
 
@@ -33,6 +32,17 @@ const MAX_CONCURRENT = clampInt(input.maxConcurrent, 1, 16, 2)
 const FINAL_VERIFY = !Object.is(input.finalVerify, false)
 const FAILURE_CAP = 40
 const GROUP_CAP = 8
+const STARTED_AT = typeof input.startedAt === 'string' && input.startedAt.trim() ? input.startedAt.trim() : null
+const DEADLINE_AT = typeof input.deadlineAt === 'string' && input.deadlineAt.trim() ? input.deadlineAt.trim() : null
+const TIME_BUDGET_MIN = Number.isInteger(input.timeBudgetMinutes) && input.timeBudgetMinutes > 0 ? input.timeBudgetMinutes : null
+const TIME_NOTE = (STARTED_AT || DEADLINE_AT || TIME_BUDGET_MIN)
+  ? ' Time budget: ' + [
+      STARTED_AT ? 'started_at=' + STARTED_AT : null,
+      DEADLINE_AT ? 'deadline_at=' + DEADLINE_AT : null,
+      TIME_BUDGET_MIN ? 'budget=' + TIME_BUDGET_MIN + 'm' : null,
+    ].filter(Boolean).join(', ') +
+    '. Check elapsed time via `date -u` when Bash is available; prioritize verified root-cause fixes cleanly within the budget rather than rushing.'
+  : ' Pacing: prioritize verified root-cause fixes over rushing; report unresolved failures cleanly rather than weakening tests.'
 
 const norm = p => p.trim().replace(/\\/g, '/').replace(/^(\.\/)+/, '').replace(/\/+$/, '')
 const isRelative = p => !!p && !p.startsWith('/') && !/^[A-Za-z]:/.test(p) && !p.split('/').includes('..')
@@ -155,6 +165,7 @@ const RUN_SCHEMA = {
     },
     root: STR,
     changedFiles: STRS,
+    tracked: STRS,
     head: STR,
     note: STR,
     environmentFailure: BOOL,
@@ -180,15 +191,20 @@ const WEAKENED = {
     required: ['file', 'kind', 'evidence'],
   },
 }
-const CHECK_SCHEMA = {
+const TREE_SCHEMA = {
   type: 'object',
-  properties: { weakened: WEAKENED, head: STR, tracked: STRS, changedFiles: STRS },
-  required: ['weakened', 'head', 'changedFiles'],
+  properties: { head: STR, tracked: STRS, changedFiles: STRS },
+  required: ['head', 'changedFiles'],
 }
 const FINAL_SCHEMA = {
   type: 'object',
   properties: { passed: BOOL, weakened: WEAKENED, head: STR, changedFiles: STRS, note: STR },
   required: ['passed', 'weakened', 'head', 'changedFiles'],
+}
+const WEAKENING_SCHEMA = {
+  type: 'object',
+  properties: { weakened: WEAKENED, head: STR, changedFiles: STRS, note: STR },
+  required: ['weakened', 'head', 'changedFiles'],
 }
 
 const changedList = base =>
@@ -196,10 +212,14 @@ const changedList = base =>
 
 const nulls = []
 
-async function runCommand(label, base, restore) {
+async function runCommand(label, base, restore, requested) {
   const tree = base
     ? ' Then, in the repository root, report as changedFiles ' + changedList(base) + '.'
     : ' Report changedFiles as an empty list.'
+  const askTracked = requested && requested.length
+    ? ' For each path in requested-files, report it in tracked only when `git ls-files --error-unmatch -- <path>` succeeds.' +
+      fence('requested-files', requested)
+    : ''
   const how = restore
     ? 'Stage: base re-run. Check whether the command below passes with the test edits undone. Create a throwaway ' +
       'worktree outside the repository at the starting commit: `git worktree add --detach "$(mktemp -d)/tree" ' + base + '`. ' +
@@ -224,8 +244,9 @@ async function runCommand(label, base, restore) {
     'imports, read with a read-only command such as grep. List only files `git ls-files` reports as ' +
     'tracked. When the command fails with no failure you can attribute to a file, say so in note. Then, in the ' +
     'repository root, run `git rev-parse HEAD` and `git rev-parse --show-toplevel` and report their output as head and ' +
-    'root.' + tree + fence('command', COMMAND) +
-    (restore ? fence('test-edits', restore.testEdits) + fence('carry-files', restore.carry) + fence('dependency-dirs', DEP_DIRS) : ''),
+    'root.' + tree + TIME_NOTE + fence('command', COMMAND) +
+    (restore ? fence('test-edits', restore.testEdits) + fence('carry-files', restore.carry) + fence('dependency-dirs', DEP_DIRS) : '') +
+    askTracked,
     { label, phase: 'Run', schema: RUN_SCHEMA, ...opts('testing:green-runner', R.retrieval.single) }
   )
   if (got == null) { nulls.push(label); return null }
@@ -236,7 +257,21 @@ async function runCommand(label, base, restore) {
       suspects: paths(f.suspects).filter(isEditable),
     }))
   if (failures.length > FAILURE_CAP) log(label + ': ' + (failures.length - FAILURE_CAP) + ' failures past the cap of ' + FAILURE_CAP + ' wait for a later round')
-  return { passed: Object.is(got.passed, true) && failures.length === 0, exitCode: got.exitCode ?? null, failures, head: shaOf(got.head), root: typeof got.root === 'string' ? norm(got.root) : null, changedFiles: got.changedFiles, note: got.note || '', environmentFailure: Object.is(got.environmentFailure, true) }
+  return { passed: Object.is(got.passed, true) && failures.length === 0, exitCode: got.exitCode ?? null, failures, head: shaOf(got.head), root: typeof got.root === 'string' ? norm(got.root) : null, changedFiles: got.changedFiles, tracked: got.tracked, note: got.note || '', environmentFailure: Object.is(got.environmentFailure, true) }
+}
+
+async function checkTreeOnly(label, base, requested) {
+  const askTracked = requested && requested.length
+    ? ' For each path in requested-files, report it in tracked only when `git ls-files --error-unmatch -- <path>` succeeds.' +
+      fence('requested-files', requested)
+    : ''
+  const got = await agentRetry(
+    'Stage: git check. Change no file. In the repository root, run `git rev-parse HEAD` and report it as head, ' +
+    'and report as changedFiles ' + changedList(base) + '.' + askTracked,
+    { label, phase: 'Run', schema: TREE_SCHEMA, ...opts('testing:green-runner', R.retrieval.single) }
+  )
+  if (got == null) { nulls.push(label); return null }
+  return got
 }
 
 const extra = new Map()
@@ -328,7 +363,7 @@ while (true) {
     'list; other fixers are editing other files in this same working tree at the same time. Reproduce with ' +
     'the narrowest command that runs just these tests, not the whole command, so your run does not collide ' +
     'with theirs. When the root cause is in a file outside the allowed list, change nothing for it and return ' +
-    'out-of-scope with that file in outsideFile. Report filesChanged and outsideFile as repo-relative paths.' + NO_GIT_WRITES + NO_WEAKENING +
+    'out-of-scope with that file in outsideFile. Report filesChanged and outsideFile as repo-relative paths.' + NO_GIT_WRITES + NO_WEAKENING + TIME_NOTE +
     fence('command', COMMAND) + fence('allowed-files', f.allowed) + fence('failures', f.g.failures),
     { label: f.label, phase: 'Fix', schema: FIX_SCHEMA, ...opts('testing:green-fixer', R.worker.fanout) }
   )), MAX_CONCURRENT)
@@ -356,49 +391,61 @@ while (true) {
   })
   const round = { round: rounds, failuresBefore: current.failures.length, fixers: reports, widened: [], deferred: outOfScope.flatMap(g => g.failures.map(x => x.id)) }
   changes.push(round)
-  const requested = [...new Set(requests.map(q => q.file))]
-  const askTracked = requested.length
-    ? ' For each path in requested-files, report it in tracked only when `git ls-files --error-unmatch -- <path>` succeeds.' +
-      fence('requested-files', requested)
-    : ''
-
-  phase('Check')
-  const checkLabel = 'check:' + rounds
-  ran.push(checkLabel)
-  const check = await agentRetry(
-    'Stage: check. Fixers just edited this working tree to make failing tests pass. Run ' + DIFF + ' yourself.' +
-    CHANGED + ' Judge every change to a test, snapshot, fixture or test configuration file against the ' +
-    'testing:test-value skill, and report each change that weakens a test: a deleted, skipped or disabled ' +
-    'test, a loosened or removed assertion, an expected value recomputed from the code under test, or a ' +
-    'snapshot rewritten to match new output. Quote the diff lines as evidence. A change that fixes ' +
-    'production code, or corrects a test whose expected value was wrong with the reason stated, is not ' +
-    'weakening. Change no file.' + fence('fixer-reports', reports) + askTracked,
-    { label: checkLabel, phase: 'Check', schema: CHECK_SCHEMA, ...opts('testing:green-verifier', R.verifier.single) }
-  )
-  if (check == null) { nulls.push(checkLabel); stoppedBecause = 'check-failed'; break }
-  weakening = Array.isArray(check.weakened) ? check.weakened : []
-  round.weakened = weakening
-  if (weakening.length) { stoppedBecause = 'test-weakening'; break }
-  const tree = judgeTree(check, reports.flatMap(r => r.strayEdits))
-  if (tree) { round.outsideEdits = outsideEdits; stoppedBecause = tree; break }
-  const tracked = new Set(paths(check.tracked))
-  for (const { f, file } of requests) {
-    if (!tracked.has(file)) { scopeStops.push(f.label); continue }
-    for (const t of new Set(f.g.failures.map(x => x.file))) extra.set(t, [...new Set([...(extra.get(t) || []), file])])
-    if (!round.widened.includes(file)) round.widened.push(file)
+  const roundStrays = reports.flatMap(r => r.strayEdits)
+  if (roundStrays.length) {
+    outsideEdits = [...new Set(roundStrays)].sort()
+    round.outsideEdits = outsideEdits
+    stoppedBecause = 'outside-edit'
+    break
   }
-  if (scopeStops.length) { stoppedBecause = 'out-of-scope'; break }
-  if (round.widened.length) log('round ' + rounds + ': next round adds ' + round.widened.join(', ') + ' to the groups that asked')
-  if (round.widened.length && reports.every(r => !r.filesChanged.length)) continue
+  const requested = [...new Set(requests.map(q => q.file))]
+  const widenOnly = requested.length > 0 && reports.every(r => !r.filesChanged.length) && !scopeStops.length
+  if (scopeStops.length) {
+    const gitLabel = 'git:' + rounds
+    ran.push(gitLabel)
+    const seen = await checkTreeOnly(gitLabel, BASE, [])
+    if (!seen) { stoppedBecause = 'runner-failed'; break }
+    const tree = judgeTree(seen, roundStrays)
+    if (tree) { round.outsideEdits = outsideEdits; stoppedBecause = tree; break }
+    stoppedBecause = 'out-of-scope'
+    break
+  }
+  if (widenOnly) {
+    const gitLabel = 'git:' + rounds
+    ran.push(gitLabel)
+    const seen = await checkTreeOnly(gitLabel, BASE, requested)
+    if (!seen) { stoppedBecause = 'runner-failed'; break }
+    const tree = judgeTree(seen, roundStrays)
+    if (tree) { round.outsideEdits = outsideEdits; stoppedBecause = tree; break }
+    const tracked = new Set(paths(seen.tracked))
+    for (const { f, file } of requests) {
+      if (!tracked.has(file)) { scopeStops.push(f.label); continue }
+      for (const t of new Set(f.g.failures.map(x => x.file))) extra.set(t, [...new Set([...(extra.get(t) || []), file])])
+      if (!round.widened.includes(file)) round.widened.push(file)
+    }
+    if (scopeStops.length) { stoppedBecause = 'out-of-scope'; break }
+    if (round.widened.length) log('round ' + rounds + ': next round adds ' + round.widened.join(', ') + ' to the groups that asked')
+    continue
+  }
 
   phase('Run')
   const label = 'run:' + rounds
   ran.push(label)
-  const next = await runCommand(label, BASE)
+  const next = await runCommand(label, BASE, null, requested)
   if (!next) { stoppedBecause = 'runner-failed'; break }
   round.failuresAfter = next.failures.length
-  const after = judgeTree(next, [])
+  const after = judgeTree(next, roundStrays)
   if (after) { round.outsideEdits = outsideEdits; current = next; stoppedBecause = after; break }
+  if (requested.length) {
+    const tracked = new Set(paths(next.tracked))
+    for (const { f, file } of requests) {
+      if (!tracked.has(file)) { scopeStops.push(f.label); continue }
+      for (const t of new Set(f.g.failures.map(x => x.file))) extra.set(t, [...new Set([...(extra.get(t) || []), file])])
+      if (!round.widened.includes(file)) round.widened.push(file)
+    }
+    if (scopeStops.length) { current = next; stoppedBecause = 'out-of-scope'; break }
+    if (round.widened.length) log('round ' + rounds + ': next round adds ' + round.widened.join(', ') + ' to the groups that asked')
+  }
   stall = next.failures.length >= current.failures.length && !next.passed ? stall + 1 : 0
   current = next
   if (current.passed) { stoppedBecause = 'green'; break }
@@ -413,6 +460,7 @@ while (true) {
 
 let green = stoppedBecause === 'green'
 let finalCheck = null
+let weakeningChecked = false
 if (green && FINAL_VERIFY && dispatched) {
   phase('Verify')
   ran.push('verify')
@@ -421,18 +469,43 @@ if (green && FINAL_VERIFY && dispatched) {
     'from the repository root and report whether it passed. Then read the whole ' + DIFF + ' and report every ' +
     'change that weakens a test, judged against the testing:test-value skill: a deleted, skipped or disabled ' +
     'test, a loosened or removed assertion, an expected value recomputed from the code under test, or a ' +
-    'rewritten snapshot. Quote the diff lines as evidence.' + CHANGED + ' Change no file.' + fence('command', COMMAND),
+    'rewritten snapshot. Quote the diff lines as evidence.' + CHANGED + TIME_NOTE + ' Change no file.' + fence('command', COMMAND),
     { label: 'verify', phase: 'Verify', schema: FINAL_SCHEMA, ...opts('testing:green-verifier', R.verifier.single) }
   )
   if (v == null) nulls.push('verify')
+  weakeningChecked = v != null
   finalCheck = v ? { passed: Object.is(v.passed, true), weakened: Array.isArray(v.weakened) ? v.weakened : [], note: v.note || '' } : null
-  const tree = v ? judgeTree(v, []) : null
+  const tree = v ? judgeTree(v, outsideEdits) : null
   green = false
   if (!finalCheck) stoppedBecause = 'verify-failed'
   else if (!finalCheck.passed) stoppedBecause = 'verify-not-green'
   else if (finalCheck.weakened.length) { stoppedBecause = 'test-weakening'; weakening = finalCheck.weakened }
   else if (tree) stoppedBecause = tree
   else green = true
+} else if (dispatched) {
+  phase('Verify')
+  ran.push('verify:weakening')
+  const w = await agentRetry(
+    'Stage: weakening review. Read the whole ' + DIFF + ' and report every change that weakens a test, judged ' +
+    'against the testing:test-value skill: a deleted, skipped or disabled test, a loosened or removed assertion, ' +
+    'an expected value recomputed from the code under test, or a rewritten snapshot. Quote the diff lines as ' +
+    'evidence. Do not run the test command.' + CHANGED + TIME_NOTE + ' Change no file.',
+    { label: 'verify:weakening', phase: 'Verify', schema: WEAKENING_SCHEMA, ...opts('testing:green-verifier', R.verifier.single) }
+  )
+  if (w == null) nulls.push('verify:weakening')
+  weakeningChecked = w != null
+  const found = w && Array.isArray(w.weakened) ? w.weakened : []
+  const tree = w ? judgeTree(w, outsideEdits) : null
+  if (green) {
+    green = false
+    if (!w) stoppedBecause = 'verify-failed'
+    else if (found.length) { stoppedBecause = 'test-weakening'; weakening = found }
+    else if (tree) stoppedBecause = tree
+    else green = true
+  } else if (found.length) {
+    weakening = found
+    if (stoppedBecause !== 'head-moved' && stoppedBecause !== 'outside-edit') stoppedBecause = 'test-weakening'
+  }
 }
 
 const testEdits = lastChanged.filter(isTestFile)
@@ -459,6 +532,7 @@ return {
   stoppedBecause,
   stalledRootCauses,
   weakening,
+  weakeningChecked,
   outsideEdits,
   finalCheck,
   testEdits,
@@ -467,5 +541,5 @@ return {
   scope: SCOPE,
   nulls,
   ran,
-  roles: { runner: R.retrieval.single, fixer: R.worker.fanout, check: R.verifier.single, verify: R.verifier.single },
+  roles: { runner: R.retrieval.single, fixer: R.worker.fanout, verify: R.verifier.single },
 }

@@ -6,7 +6,7 @@ skills:
 disallowedTools: "NotebookEdit, EnterWorktree, ExitWorktree"
 model: opus
 effort: high
-maxTurns: 40
+maxTurns: 100
 ---
 
 # Researcher
@@ -80,10 +80,10 @@ load-time machinery, no user turn, no unresolved scope.
   of several defensible readings of a topic is the one wanted.
 - **The budget**: how much depth the parent authorized, on two lines. `Budget:` states the depth
   as `low`, `medium`, or `full` (parent contract, "`Budget:` vocabulary");
-  `Turn budget:` states the turn by which you stop gathering, in the same unit as your `maxTurns`.
-  The turn budget is **degradable**: when that line is absent, use turn 30 (see "Write early;
-  reserve your last turns" below). A value above that default is ignored and noted in
-  `open_questions`.
+  `Turn budget:` is optional narrowing guidance when the parent wants a shorter pass (in the same
+  unit as your `maxTurns`). When that line is absent, finish the assigned scope without an
+  artificial gathering cutoff (see "Write early; stage your artifacts" below). A value above
+  `maxTurns` is ignored and noted in `open_questions`.
 - **Source breadth**: `low`, `medium`, `high`, `xhigh`, or `max`. This is the *caller's*
   effort, written by the parent, and the envelope line is the only place you read it: never take
   it from an effort placeholder in the skill body. Your frontmatter pin is `high` so reasoning
@@ -284,15 +284,15 @@ on it.
 into an artifact; every path you record is relative to the repo root, or to the working directory
 when there is no repo root.
 
-## Write early; reserve your last turns
+## Write early; stage your artifacts
 
-Your limit is `maxTurns: 40`, from this definition's frontmatter. What the harness does at that
-limit is the `maxTurns` row of
+Your runaway backstop is `maxTurns: 100`, from this definition's frontmatter. What the harness does
+at that limit is the `maxTurns` row of
 [subagents: frontmatter reference](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields)'s
-to say. Whatever is not
-on disk when the run stops is invisible to the parent's gate. Count your own turns as you go.
-Stop gathering by turn 30, or earlier when your dispatch prompt's `Turn budget:` line names a lower
-turn, and spend the turns after that writing and handing back. The reserve also covers a miscount.
+to say. Whatever is not on disk when the run stops is invisible to the parent's gate, so stage
+writes as sections settle rather than holding everything for the end. Do not cut gathering short on
+a fixed turn countdown; honor an explicit `Turn budget:` line only when the dispatch prompt passes
+one to narrow the pass.
 
 Do not read a file or fetch a page twice; the rule and its one exception are stated once in
 [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md)
