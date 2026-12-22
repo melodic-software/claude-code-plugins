@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 
 import { OpenError, openRecord, parsePrivateKey } from "./envelope.mjs";
-import { copyRunOtelOutcomes, isAttemptFullyCoveredByOtel, isRecordCoveredByOtel } from "./otel-outcomes.mjs";
+import { copyRunOtelOutcomes, isRecordCoveredByOtel } from "./otel-outcomes.mjs";
 import {
   appendOutcome,
   appendRow,
@@ -588,11 +588,6 @@ function collectJobOutcomeRows({ run, job, traceId, annotations, readRecord, cov
   return rows;
 }
 
-function isLaneJob(job) {
-  if (job.conclusion === "skipped" || !job.completed_at || !Number.isSafeInteger(job.run_attempt)) return false;
-  return !Array.isArray(job.steps) || job.steps.some(ranLaneStep);
-}
-
 function shouldInspectOutcomeJob(job, known, tally) {
   if (known.has(job.id)) {
     tally.known_jobs++;
@@ -606,17 +601,9 @@ function shouldInspectOutcomeJob(job, known, tally) {
   return true;
 }
 
-function countLaneJobsByAttempt(jobs) {
-  const counts = new Map();
-  for (const job of jobs) {
-    if (isLaneJob(job)) counts.set(job.run_attempt, (counts.get(job.run_attempt) ?? 0) + 1);
-  }
-  return counts;
-}
-
 function copyRunOutcomes({ sink, repo, deps, run, known, knownRecords, tally }) {
   const { readRecord, validRecord } = createRequire(import.meta.url)("../../.github/scripts/lib/lane-outcome.mjs");
-  const coverage = copyRunOtelOutcomes({
+  const coveredKeys = copyRunOtelOutcomes({
     run,
     known,
     knownRecords,
@@ -635,14 +622,12 @@ function copyRunOutcomes({ sink, repo, deps, run, known, knownRecords, tally }) 
     },
   });
   const jobs = allPages(deps, "jobs-read", `repos/${repo}/actions/runs/${run.id}/jobs?filter=all`, "jobs");
-  const laneJobsByAttempt = countLaneJobsByAttempt(jobs);
   for (const job of jobs) {
-    if (isAttemptFullyCoveredByOtel(coverage, job.run_attempt, laneJobsByAttempt.get(job.run_attempt) ?? 0)) continue;
     if (!shouldInspectOutcomeJob(job, known, tally)) continue;
     const traceId = traceIdOf(run.id, job.run_attempt);
     const annotations = allPages(deps, "annotations-read", `repos/${repo}/check-runs/${job.id}/annotations`, null);
     tally.jobs++;
-    const rows = collectJobOutcomeRows({ run, job, traceId, annotations, readRecord, coverage, tally });
+    const rows = collectJobOutcomeRows({ run, job, traceId, annotations, readRecord, coverage: coveredKeys, tally });
     for (const row of rows) {
       appendOutcome(sink, { ...row, job_records: rows.length });
       known.add(job.id);
