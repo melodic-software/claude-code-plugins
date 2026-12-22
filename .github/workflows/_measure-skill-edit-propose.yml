@@ -1,4 +1,4 @@
-name: Measure Skill Edit Propose
+name: _Measure Skill Edit Propose
 
 on:
   workflow_call:

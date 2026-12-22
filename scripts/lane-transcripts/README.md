@@ -174,17 +174,15 @@ lists its runs from that front on, and reads them oldest first. A
 run listing filtered by creation time returns at most 1,000 runs, so a span holding more is
 narrowed until it fits, down to one second, which GitHub's limit of 500 queued runs per 10 seconds
 keeps under 1,000. `pull-outcomes-listing.fixture.json` holds captured listings the test fake is
-checked against. For each run it reads the jobs of every attempt and the check-run annotations of
-each job that ran a step named as `LANE_STEP` (`pull.mjs`) describes, the shape of every name a stage telemetry / outcome step has had (`pull-outcomes.test.mjs` fails when a step that writes a record
+checked against. For each run it first lists unexpired `automation-otel-*` artifacts (reading both zipped archives and `archive: false` raw JSON/JSONL payloads) and extracts every lane-outcome record (including OTLP span duration, trace/parent span IDs, and API budget `githubCalls` fields when present), deduplicating `lifecycle-event.v1` entries by `eventId`. When a historical or expired run carries no `automation-otel-*` lane-outcome records, it falls back to reading the jobs of every attempt and the check-run annotations of each job that ran a step named as `LANE_STEP` (`pull.mjs`) describes, the shape of every name a stage telemetry / outcome step has had (`pull-outcomes.test.mjs` fails when a step that writes a record
 has another name; a job whose steps are not listed is read too), and keeps every lane-outcome
 record that `.github/scripts/lib/lane-outcome.mjs` validates, with only its known fields. It skips
 a fork's run, a first-attempt run whose conclusion is `skipped` (no job ran, so it costs no call), a
-skipped job, a job it already holds a record from, and a record whose own run id or attempt names
-another run attempt, or that lacks either and carries another trace id (`mismatched`). It reads
-annotations only, never the `report-check-run` check run's copy of the same record. Each `outcomes.jsonl` row holds
-`run_id`, `run_attempt`, `trace_id`, `check_run_id`, `job_name`, `lane`, `workflow`,
-`created_at` (the job's completion), `date`, `record` and `job_records` (how many records its job
-holds; the next pass drops and reads again a job an interrupted pull left with fewer).
+skipped job, an artifact or job it already holds a record from, and a record whose own run id or attempt names
+another run attempt, or that lacks either and carries another trace id (`mismatched`). Each `outcomes.jsonl` row holds
+`run_id`, `run_attempt`, `trace_id`, `check_run_id` (the artifact ID for OTel-sourced rows, or the check-run ID for fallback annotation rows), `job_name`, `lane`, `workflow`,
+`created_at` (the event/artifact timestamp or the job's completion), `date`, `record` and `job_records` (how many records its artifact or job
+holds; the next pass drops and reads again a source an interrupted pull left with fewer).
 
 It keeps the transcript pull's rules under the state's `outcomes` key, apart from the pull's own:
 the same retries and rate-limit stop, a run whose jobs or annotations still fail counts as

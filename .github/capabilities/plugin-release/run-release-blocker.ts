@@ -1,6 +1,7 @@
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { appendSummary } from "../../scripts/lib/step-runtime.mjs";
 import type {
   BlockerIssuePort,
   CloseBlockerResult,
@@ -39,6 +40,7 @@ export interface ReleaseBlockerCliEnv {
   readonly RELEASE_MERGED?: string | undefined;
   readonly MAIN_SHA?: string | undefined;
   readonly WORKFLOW_RUN_URL?: string | undefined;
+  readonly GITHUB_STEP_SUMMARY?: string | undefined;
 }
 
 export interface ReleaseBlockerCliDeps {
@@ -255,6 +257,36 @@ async function handleResolvedReleaseBlocker(
   });
 }
 
+function renderReleaseBlockerSummary(outcome: ReleaseBlockerCliOutcome): string {
+  const lines = ["### Release Publish Plugins: Release Blocker", ""];
+  if (outcome.mode === "tripped") {
+    const issueRef = outcome.publishResult.issueNumber
+      ? ` (#${outcome.publishResult.issueNumber})`
+      : "";
+    lines.push(
+      `- **Mode:** \`tripped\``,
+      `- **Blocker issue:** ${outcome.publishResult.action}${issueRef}`,
+    );
+  } else if (outcome.mode === "closed-resolved") {
+    const cbClosed =
+      outcome.circuitBreakerClose.closedIssues.length > 0
+        ? outcome.circuitBreakerClose.closedIssues.map((n) => `#${n}`).join(", ")
+        : outcome.circuitBreakerClose.action;
+    const staleClosed =
+      outcome.staleReleaseClose.closedIssues.length > 0
+        ? outcome.staleReleaseClose.closedIssues.map((n) => `#${n}`).join(", ")
+        : outcome.staleReleaseClose.action;
+    lines.push(
+      "- **Mode:** `closed-resolved`",
+      `- **Circuit breaker blockers:** ${cbClosed}`,
+      `- **Stale release PR blockers:** ${staleClosed}`,
+    );
+  } else {
+    lines.push("- **Mode:** `noop`", `- **Reason:** \`${outcome.reason}\``);
+  }
+  return lines.join("\n");
+}
+
 export async function runReleaseBlockerCli(
   env: ReleaseBlockerCliEnv = process.env,
   deps: ReleaseBlockerCliDeps = {},
@@ -291,6 +323,7 @@ export async function runReleaseBlockerCli(
     });
   }
 
+  appendSummary(renderReleaseBlockerSummary(outcome), env.GITHUB_STEP_SUMMARY);
   writeStdout(`${JSON.stringify(outcome)}\n`);
   return outcome;
 }

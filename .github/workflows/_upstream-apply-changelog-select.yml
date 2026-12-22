@@ -1,4 +1,4 @@
-name: Upstream Apply Changelog Select
+name: _Upstream Apply Changelog Select
 
 on:
   workflow_call:

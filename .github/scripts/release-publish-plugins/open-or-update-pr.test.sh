@@ -46,11 +46,13 @@ TXT
 run_case() {
   local pr_num="$1" skipped="${2:-}"
   : >"$TMP_ROOT/gh.log"
+  : >"$TMP_ROOT/summary.md"
   rm -f "$TMP_ROOT/body.md"
   OUT="$(PATH="$BIN:$PATH" GH_LOG="$TMP_ROOT/gh.log" BODY_COPY="$TMP_ROOT/body.md" \
     STUB_PR_NUMBER="$pr_num" GITHUB_REPOSITORY="melodic-software/claude-code-plugins" \
     MAIN_SHA="0123456789abcdef0123456789abcdef01234567" RELEASED="1" \
     REPORT="$REPORT" SKIPPED="$skipped" RUNNER_TEMP="$RUNNER" \
+    GITHUB_STEP_SUMMARY="$TMP_ROOT/summary.md" \
     bash "$SCRIPT" 2>&1)"
   RC=$?
 }
@@ -77,10 +79,11 @@ fi
 run_case "42" ""
 if [[ $RC -eq 0 ]] && grep -q '^pr edit 42 ' "$TMP_ROOT/gh.log" &&
   [[ "$OUT" == *"Updated release pull request #42."* ]] &&
+  grep -qF -- "- **Release PR:** Updated #42 (\`chore(release): release 1 plugins\`)." "$TMP_ROOT/summary.md" &&
   [[ "$(head -n 1 "$TMP_ROOT/body.md")" == "No related issue: automated plugin release from .changes/ fragments." ]]; then
-  ok "edit: updates existing open release PR with line-1 opt-out linkage"
+  ok "edit: updates existing open release PR with line-1 opt-out linkage and writes step summary"
 else
-  fail "edit failed: rc=$RC out='$OUT' log='$(cat "$TMP_ROOT/gh.log")'"
+  fail "edit failed: rc=$RC out='$OUT' summary='$(cat "$TMP_ROOT/summary.md")' log='$(cat "$TMP_ROOT/gh.log")'"
 fi
 
 test_harness::report

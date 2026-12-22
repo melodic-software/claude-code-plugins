@@ -1,4 +1,4 @@
-name: Upstream Apply Changelog Leg
+name: _Upstream Apply Changelog Leg
 
 on:
   workflow_call:

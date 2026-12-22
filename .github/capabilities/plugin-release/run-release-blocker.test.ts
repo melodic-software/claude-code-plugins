@@ -1,6 +1,7 @@
-// test-scope: .github/capabilities/plugin-release/run-release-blocker.ts .github/capabilities/plugin-release/run-circuit-breaker.ts .github/capabilities/plugin-release/circuit-breaker.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/config.ts .github/scripts/lib/github-client.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml
+// test-scope: .github/capabilities/plugin-release/run-release-blocker.ts .github/capabilities/plugin-release/run-circuit-breaker.ts .github/capabilities/plugin-release/circuit-breaker.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/config.ts .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/scripts/lib/step-runtime.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -341,4 +342,73 @@ test("closes resolved blockers even when build already opened a successor releas
   );
   assert.equal(abandonedOutcome.mode, "noop");
   assert.equal(closedOnAbandoned, false);
+});
+
+test("writes human-readable release blocker outcomes to GITHUB_STEP_SUMMARY", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "release-blocker-summary-"));
+  try {
+    const tripSummary = join(dir, "trip.md");
+    await runReleaseBlockerCli(
+      {
+        GITHUB_REPOSITORY: REPO,
+        PIPELINE_CONFIG_FILE: PIPELINE_YAML_PATH,
+        TRIPPED: "true",
+        GITHUB_STEP_SUMMARY: tripSummary,
+        TRIP_JSON: JSON.stringify({
+          prNumber: 22430,
+          headSha: HEAD_SHA,
+          trippedBaseSha: BASE_SHA,
+          reason: "ejection-threshold-reached",
+          actionableEjectionCount: 2,
+          repeatedFailingChecks: [],
+          fileBlockerIssue: true,
+          detail: "tripped",
+        }),
+      },
+      {
+        github: async () => [],
+        blockerPublisher: {
+          async publishBlocker() {
+            return Object.freeze({
+              action: "created",
+              issueNumber: 888,
+              locked: true,
+              triageDispatched: true,
+              warnings: Object.freeze([]),
+            });
+          },
+          async closeResolvedBlocker() {
+            throw new Error("unexpected close");
+          },
+        },
+        writeStdout: () => {},
+      },
+    );
+    assert.match(readFileSync(tripSummary, "utf8"), /Blocker issue:\*\* created \(#888\)/u);
+
+    const noopSummary = join(dir, "noop.md");
+    await runReleaseBlockerCli(
+      {
+        GITHUB_REPOSITORY: REPO,
+        PIPELINE_CONFIG_FILE: PIPELINE_YAML_PATH,
+        TRIPPED: "false",
+        GITHUB_STEP_SUMMARY: noopSummary,
+      },
+      {
+        github: async () => [],
+        blockerPublisher: {
+          async publishBlocker() {
+            throw new Error("unexpected publish");
+          },
+          async closeResolvedBlocker() {
+            throw new Error("unexpected close");
+          },
+        },
+        writeStdout: () => {},
+      },
+    );
+    assert.match(readFileSync(noopSummary, "utf8"), /Reason:\*\* `no-blocker-action-needed`/u);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

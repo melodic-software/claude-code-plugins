@@ -1,4 +1,4 @@
-name: PR Run Checks
+name: _PR Run Checks
 
 on:
   workflow_call:

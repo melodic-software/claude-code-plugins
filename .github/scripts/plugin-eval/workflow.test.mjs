@@ -301,7 +301,8 @@ test("a compare run records that compare mode refuses the pull request, after it
   }
   const CANNOT_START_JOB = "Compare Cannot Start";
   const CANNOT_START_CAUSES = ["compare-refused", "compare-tool-not-granted", "compare-selection-not-granted", "compare-key-stopped"];
-  assert.match(job("compare-cannot-start"), new RegExp(`^ {2}compare-cannot-start:\\n {4}name: "${CANNOT_START_JOB}: \\$\\{\\{ needs\\.compare-prepare\\.outputs\\.cannot-start \\}\\}"\\n {4}needs: compare-prepare\\n`));
+  assert.match(job("compare-cannot-start"), new RegExp(`^ {2}compare-cannot-start:\\n {4}name: ${CANNOT_START_JOB}\\n {4}needs: compare-prepare\\n`));
+  assert.match(job("compare-cannot-start"), /\$GITHUB_STEP_SUMMARY/);
   assert.match(job("compare-cannot-start"), /\n {4}permissions: \{\}\n/);
   for (const cause of [...CANNOT_START_CAUSES, "evals-disabled", "", "other"]) {
     const ctx = { "needs.compare-prepare.result": "success", "needs.compare-prepare.outputs.cannot-start": cause };

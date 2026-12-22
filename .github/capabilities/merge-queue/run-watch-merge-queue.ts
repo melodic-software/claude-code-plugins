@@ -4,6 +4,7 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { appendSummary } from "../../scripts/lib/step-runtime.mjs";
 import type {
   BlockerIssuePort,
   CloseBlockerResult,
@@ -48,6 +49,7 @@ export interface WatchMergeQueueCliEnv {
   readonly RELEASE_BRANCH?: string | undefined;
   readonly DEFAULT_BRANCH?: string | undefined;
   readonly WORKFLOW_RUN_URL?: string | undefined;
+  readonly GITHUB_STEP_SUMMARY?: string | undefined;
 }
 
 export interface WatchMergeQueueCliDeps {
@@ -546,6 +548,84 @@ function resolveWatchdogPublishers(
   return { blockerPublisher, escalationPublisher };
 }
 
+function formatReleasePrLine(releasePr: OpenReleasePrHealth | null): string {
+  if (!releasePr) {
+    return "- **Release PR:** None open";
+  }
+  const queueState = releasePr.isInMergeQueue ? "in merge queue" : "not queued";
+  return `- **Release PR:** #${releasePr.number} (${queueState}, ${releasePr.mergeable}, ${releasePr.ejectionCountOnHead} ejection(s) on head)`;
+}
+
+function formatWatchdogAlertLines(intents: WatchdogEvaluation["intents"]): readonly string[] {
+  if (intents.length === 0) {
+    return [];
+  }
+  return [
+    "",
+    "#### Alerts Raised",
+    "",
+    ...intents.map((intent) =>
+      intent.kind === "FileBlockerIssue"
+        ? `- \`${intent.cause}\`: ${intent.summary}`
+        : `- \`stranded-pr\`: PR #${intent.prNumber} (${intent.detail})`,
+    ),
+  ];
+}
+
+function formatWatchdogActionLines(report: WatchMergeQueueReport): readonly string[] {
+  const closedIssues = report.closedFragmentBlocker?.closedIssues ?? [];
+  const entries: string[] = [
+    ...report.publishedBlockers.map((entry) => {
+      const issueRef = entry.result.issueNumber ? ` (#${entry.result.issueNumber})` : "";
+      return `- Blocker \`${entry.dedupeKey}\`: ${entry.result.action}${issueRef}`;
+    }),
+    ...report.escalatedPrs.map(
+      (pr) => `- Escalated PR #${pr.prNumber}: comment ${pr.commentAction} (label \`${pr.label}\`)`,
+    ),
+  ];
+  if (closedIssues.length > 0) {
+    entries.push(
+      `- Closed resolved fragment blocker(s): ${closedIssues.map((n) => `#${n}`).join(", ")}`,
+    );
+  }
+  return entries.length > 0 ? ["", "#### Actions Taken", "", ...entries] : [];
+}
+
+function renderWatchdogStepSummary(input: {
+  readonly report: WatchMergeQueueReport;
+  readonly openPrCount?: number | undefined;
+  readonly healthInput?: WatchdogHealthInput | undefined;
+}): string {
+  const { report, openPrCount, healthInput } = input;
+  const mode = report.dryRun ? "dry-run" : "live";
+  if (!report.enabled) {
+    return [
+      "### Maintenance Monitor Signals: Merge Queue Watchdog",
+      "",
+      "- **Status:** Disabled (`watchdog.enabled = false`)",
+      `- **Mode:** ${mode}`,
+    ].join("\n");
+  }
+  const alerts = report.evaluation.intents.length;
+  const status = alerts === 0 ? "Healthy (0 alerts)" : `${alerts} alert(s) raised`;
+  const fragment = healthInput?.oldestUnconsumedFragment ?? null;
+  const fragmentLine = fragment
+    ? `- **Oldest actionable fragment:** \`${fragment.path}\` (since \`${fragment.createdAt}\`)`
+    : "- **Oldest actionable fragment:** None";
+  return [
+    "### Maintenance Monitor Signals: Merge Queue Watchdog",
+    "",
+    `- **Status:** ${status}`,
+    `- **Mode:** ${mode}`,
+    `- **Open PRs evaluated:** ${openPrCount ?? 0}`,
+    formatReleasePrLine(healthInput?.openReleasePr ?? null),
+    fragmentLine,
+    `- **Signals evaluated:** ${alerts} intent(s), ${report.evaluation.skipped.length} skipped`,
+    ...formatWatchdogAlertLines(report.evaluation.intents),
+    ...formatWatchdogActionLines(report),
+  ].join("\n");
+}
+
 export async function runWatchMergeQueueCli(
   env: WatchMergeQueueCliEnv = process.env,
   deps: WatchMergeQueueCliDeps = {},
@@ -558,6 +638,7 @@ export async function runWatchMergeQueueCli(
 
   if (!policy.watchdog.enabled) {
     const report = buildDisabledWatchdogReport(policy, now, options.dryRun);
+    appendSummary(renderWatchdogStepSummary({ report }), env.GITHUB_STEP_SUMMARY);
     writeStdout(`${JSON.stringify(report)}\n`);
     return report;
   }
@@ -619,6 +700,10 @@ export async function runWatchMergeQueueCli(
     escalatedPrs,
     closedFragmentBlocker,
   });
+  appendSummary(
+    renderWatchdogStepSummary({ report, openPrCount: openPrs.length, healthInput }),
+    env.GITHUB_STEP_SUMMARY,
+  );
   writeStdout(`${JSON.stringify(report)}\n`);
   return report;
 }

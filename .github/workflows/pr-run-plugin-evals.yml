@@ -353,7 +353,7 @@ jobs:
       EVALS_CLAUDE_CODE_OAUTH_TOKEN: ${{ needs.compare-prepare.outputs.subscription == 'true' && secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN || '' }}
 
   compare-cannot-start:
-    name: "Compare Cannot Start: ${{ needs.compare-prepare.outputs.cannot-start }}"
+    name: Compare Cannot Start
     needs: compare-prepare
     if: >-
       needs.compare-prepare.result == 'success'
@@ -369,7 +369,9 @@ jobs:
       - name: Record the cause
         env:
           CAUSE: ${{ needs.compare-prepare.outputs.cannot-start }}
-        run: 'echo "::notice::cannot-start=${CAUSE}: this compare run ran no arm and posts no record (docs/review/evals.md)"'
+        run: |
+          echo "::notice::cannot-start=${CAUSE}: this compare run ran no arm and posts no record (docs/review/evals.md)"
+          printf '### Compare Cannot Start\n\n- **Cause:** %s\n- No compare arm ran and no verdict record was posted (docs/review/evals.md).\n' "$CAUSE" >>"$GITHUB_STEP_SUMMARY"
 
   compare-verdict:
     name: Compare Verdict

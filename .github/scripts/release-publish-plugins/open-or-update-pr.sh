@@ -40,6 +40,15 @@ number="$(gh pr list --repo "$GITHUB_REPOSITORY" --head release/plugins --base m
 if [[ -n "$number" ]]; then
   gh pr edit "$number" --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$body"
   echo "Updated release pull request #$number."
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    printf -- '- **Release PR:** Updated #%s (%s).\n' "$number" "\`$title\`" >>"$GITHUB_STEP_SUMMARY"
+  fi
 else
-  gh pr create --repo "$GITHUB_REPOSITORY" --base main --head release/plugins --title "$title" --body-file "$body"
+  created_url="$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head release/plugins --title "$title" --body-file "$body")"
+  if [[ -n "$created_url" ]]; then
+    printf '%s\n' "$created_url"
+  fi
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    printf -- '- **Release PR:** Opened new PR (%s)%s.\n' "\`$title\`" "${created_url:+: $created_url}" >>"$GITHUB_STEP_SUMMARY"
+  fi
 fi

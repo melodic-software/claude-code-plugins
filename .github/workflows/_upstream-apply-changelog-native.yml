@@ -1,4 +1,4 @@
-name: Upstream Apply Changelog Native
+name: _Upstream Apply Changelog Native
 
 on:
   workflow_call:

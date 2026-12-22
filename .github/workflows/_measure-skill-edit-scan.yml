@@ -1,4 +1,4 @@
-name: Measure Skill Edit Scan
+name: _Measure Skill Edit Scan
 
 on:
   workflow_call:

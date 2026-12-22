@@ -3,17 +3,70 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { runScript, setOutputs } from "../../scripts/lib/step-runtime.mjs";
+import { appendSummary, runScript, setOutputs } from "../../scripts/lib/step-runtime.mjs";
 
 export interface ReleasePluginsEnv {
   readonly RUNNER_TEMP?: string | undefined;
   readonly GITHUB_OUTPUT?: string | undefined;
+  readonly GITHUB_STEP_SUMMARY?: string | undefined;
 }
 
 export interface ReleaseCommandResult {
   readonly status: number;
   readonly stdout: string;
   readonly stderr: string;
+}
+
+const RELEASED_LINE_RE = /^([^:]+): ([^ ]+) -> ([^ ]+)(?: \(([a-z]+)\))?/u;
+const BUMP_NONE_LINE_RE = /^([^:]+): no release; deleted \d+ bump: none fragment\(s\):/u;
+
+function renderReleaseStepSummary(
+  stdout: string,
+  skippedNames: readonly string[],
+  status: number,
+): string {
+  const lines = ["### Release Publish Plugins: Build", ""];
+  if (status !== 0) {
+    lines.push(`- **Outcome:** Failed (\`scripts/release-plugins.sh\` exited ${status}).`);
+    return lines.join("\n");
+  }
+  const released: { plugin: string; oldVer: string; newVer: string; bump: string }[] = [];
+  const bumpNone: string[] = [];
+  for (const raw of stdout.split(/\r?\n/u)) {
+    const rel = RELEASED_LINE_RE.exec(raw);
+    if (rel) {
+      released.push({ plugin: rel[1], oldVer: rel[2], newVer: rel[3], bump: rel[4] ?? "-" });
+      continue;
+    }
+    const none = BUMP_NONE_LINE_RE.exec(raw);
+    if (none) {
+      bumpNone.push(none[1]);
+    }
+  }
+  if (released.length > 0) {
+    lines.push(
+      `- **Plugins released:** ${released.length}`,
+      "",
+      "| Plugin | Old | New | Bump |",
+      "|---|---|---|---|",
+      ...released.map((r) => `| \`${r.plugin}\` | ${r.oldVer} | ${r.newVer} | ${r.bump} |`),
+    );
+  } else if (skippedNames.length === 0) {
+    lines.push("- **Outcome:** No actionable fragments pending on `main` (0 plugins released).");
+  } else {
+    lines.push("- **Outcome:** 0 plugins released; all pending fragments failed validation.");
+  }
+  if (bumpNone.length > 0) {
+    lines.push(
+      `- **Deleted \`bump: none\` fragments:** ${bumpNone.map((p) => `\`${p}\``).join(", ")}`,
+    );
+  }
+  if (skippedNames.length > 0) {
+    lines.push(
+      `- **Skipped (validation failed):** ${skippedNames.map((p) => `\`${p}\``).join(", ")}`,
+    );
+  }
+  return lines.join("\n");
 }
 
 function defaultRunRelease(): ReleaseCommandResult {
@@ -41,6 +94,7 @@ export function runReleasePlugins(
   if (stdout) writeOut(stdout);
   if (stderr) writeErr(stderr);
   if (status !== 0) {
+    appendSummary(renderReleaseStepSummary(stdout, [], status), env.GITHUB_STEP_SUMMARY);
     return status;
   }
 
@@ -75,6 +129,7 @@ export function runReleasePlugins(
     );
   }
 
+  appendSummary(renderReleaseStepSummary(stdout, skippedNames, 0), env.GITHUB_STEP_SUMMARY);
   return 0;
 }
 

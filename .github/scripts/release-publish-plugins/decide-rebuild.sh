@@ -5,6 +5,12 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cb_cli="${CIRCUIT_BREAKER_CLI:-$here/../../capabilities/plugin-release/run-circuit-breaker.ts}"
 settle_minutes=120
 
+write_summary() {
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    printf '%s\n' "$1" >>"$GITHUB_STEP_SUMMARY"
+  fi
+}
+
 rebuild() {
   local head=$1 ci=$2 annotation=$3 why=$4 unfinished="" running=""
   if [[ $GITHUB_EVENT_NAME == push ]]; then
@@ -19,9 +25,11 @@ rebuild() {
   if [[ $ci == pending || -n $unfinished ]]; then
     echo "::notice::$why; its checks are running or have not started$running, so a later run decides again."
     printf 'rebuild=false\ndeferred=true\n' >>"$GITHUB_OUTPUT"
+    write_summary "- **Release PR decision:** Deferred ($why; checks still running or pending$running)."
   else
     echo "$annotation$why; rebuilding."
     echo "rebuild=true" >>"$GITHUB_OUTPUT"
+    write_summary "- **Release PR decision:** Rebuilding ($why)."
   fi
 }
 
@@ -72,12 +80,14 @@ emit_trip_or_hold() {
   if [[ $action == trip-blocker ]]; then
     echo "::warning::Release circuit breaker tripped ($reason): $detail"
     printf 'rebuild=false\ntripped=true\ncircuit-action=trip-blocker\ntrip-json=%s\n' "$decision_json" >>"$GITHUB_OUTPUT"
+    write_summary "- **Release PR decision:** Circuit breaker tripped (\`$reason\`): $detail"
     cb_handled=true
     return 0
   fi
   if [[ $action == hold-waiting-for-main && ($reason == blocker-active-for-base || $reason == auto-resume-disabled) ]]; then
     echo "::notice::Release circuit breaker holding ($reason): $detail"
     printf 'rebuild=false\nheld=true\ncircuit-action=hold-waiting-for-main\n' >>"$GITHUB_OUTPUT"
+    write_summary "- **Release PR decision:** Circuit breaker holding (\`$reason\`): $detail"
     cb_handled=true
     return 0
   fi
@@ -91,6 +101,7 @@ decide() {
   if [[ -z $pr ]]; then
     echo "No release pull request is open; building one."
     printf 'found=false\nrebuild=true\n' >>"$GITHUB_OUTPUT"
+    write_summary "- **Release PR decision:** No open release PR; checking pending fragments to build one."
     return
   fi
   number="$(jq -r .number <<<"$pr")"
@@ -107,6 +118,7 @@ decide() {
   if [[ $queued == true ]]; then
     echo "::notice::Release pull request #$number is in the merge queue at $head; not rebuilding it. If the queue ejects it, a later run decides it again."
     printf 'rebuild=false\ncircuit-action=hold-waiting-for-main\n' >>"$GITHUB_OUTPUT"
+    write_summary "- **Release PR decision:** PR #$number is already in the merge queue at \`${head:0:12}\`; no rebuild."
     return
   fi
   # shellcheck disable=SC2016
@@ -145,6 +157,7 @@ decide() {
       if [[ -n $held ]]; then
         echo "::notice::ci-status failed on release pull request #$number; not rebuilding it: ${held//$'\n'/ }"
         printf 'rebuild=false\nheld=true\n' >>"$GITHUB_OUTPUT"
+        write_summary "- **Release PR decision:** Held PR #$number after ci-status failure (hold label present)."
         return
       fi
       if [[ $ci == failure ]]; then
@@ -162,6 +175,7 @@ decide() {
       if [[ -n $held ]]; then
         echo "::notice::Release pull request #$number carries a hold label; not queuing it: ${held//$'\n'/ }"
         printf 'held=true\nrebuild=false\n' >>"$GITHUB_OUTPUT"
+        write_summary "- **Release PR decision:** Held PR #$number (hold label present); not queuing."
         return
       fi
       if [[ -z $ci ]]; then
@@ -179,6 +193,7 @@ decide() {
         rebuild "$head" "$ci" ::notice:: "$cb_detail"
       else
         printf 'rebuild=false\ncircuit-action=%s\n' "$cb_action" >>"$GITHUB_OUTPUT"
+        write_summary "- **Release PR decision:** PR #$number is current at \`${head:0:12}\` (circuit action: \`$cb_action\`)."
       fi
       ;;
     1)
@@ -188,6 +203,7 @@ decide() {
       if [[ $GITHUB_EVENT_NAME != workflow_dispatch ]] && ((age < settle_minutes * 60)); then
         echo "::notice::$why, but it was built $((age / 60)) min ago; the first run after the $settle_minutes min settle window rebuilds it."
         printf 'rebuild=false\ndeferred=true\n' >>"$GITHUB_OUTPUT"
+        write_summary "- **Release PR decision:** Deferred rebuild of PR #$number (built $((age / 60)) min ago, inside $settle_minutes min settle window)."
       else
         decision_json="$(run_circuit_breaker "$number" "$head" "$base_sha" "$main_sha" "$mergeable" none true "$rebuilds_on_base" "$ejections_json")"
         emit_trip_or_hold "$decision_json"

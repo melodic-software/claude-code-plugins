@@ -48,10 +48,6 @@
       "maxLines": 1006,
       "reason": "Legacy oversize test suite pending split"
     },
-    ".github/actions/log-api-budget/log-api-budget.test.mjs": {
-      "maxLines": 1383,
-      "reason": "Legacy oversize test suite pending split"
-    },
     ".github/scripts/pr-merge/merge-holds.mjs": {
       "maxLines": 1991,
       "reason": "Legacy oversize source file pending split"

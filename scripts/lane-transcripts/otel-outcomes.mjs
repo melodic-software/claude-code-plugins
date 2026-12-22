@@ -1,0 +1,414 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { gunzipSync } from "node:zlib";
+
+export const OTEL_ARTIFACT_PREFIX = "automation-otel-";
+const MAX_TELEMETRY_PLAIN = 64 * 1024 * 1024;
+const SAFE_JSON_ENTRY = /^(?!.*\.\.)[A-Za-z0-9._/-]+\.jsonl?$/;
+const FALLBACK_REASONS = new Set(["credit-stop", "auth", "no-key", "limit-stop", "api-keys-disabled"]);
+const OUTCOME_ALIASES = new Map([
+  ["success", "success"],
+  ["passed", "success"],
+  ["ok", "success"],
+  ["failure", "failure"],
+  ["failed", "failure"],
+  ["error", "error"],
+  ["timeout", "timeout"],
+  ["timed_out", "timeout"],
+  ["timed-out", "timeout"],
+  ["skip", "skip"],
+  ["skipped", "skip"],
+  ["cancellation", "cancellation"],
+  ["cancelled", "cancellation"],
+  ["canceled", "cancellation"],
+]);
+const SECRET_PATTERN = /^(?:(?:([A-Z][A-Z0-9_]{0,75})_)?CLAUDE_CODE_OAUTH_TOKEN|([A-Z][A-Z0-9_]{0,84})_CLAUDE_API_KEY)$/;
+const TRACEPARENT_PATTERN = /^[0-9a-f]{2}-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$/i;
+
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+
+function parseTraceparent(value) {
+  if (typeof value !== "string") return {};
+  const match = TRACEPARENT_PATTERN.exec(value.trim());
+  return match ? { traceId: match[1].toLowerCase(), spanId: match[2].toLowerCase() } : {};
+}
+
+function toSafeInt(value) {
+  if (typeof value === "number" && Number.isSafeInteger(value)) return value;
+  if (typeof value === "string" && /^\d+$/.test(value.trim())) {
+    const parsed = Number(value.trim());
+    if (Number.isSafeInteger(parsed)) return parsed;
+  }
+  return undefined;
+}
+
+function toFiniteNonNeg(value) {
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0) return value;
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value.trim());
+    if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+  }
+  return undefined;
+}
+
+function toBool(value) {
+  if (typeof value === "boolean") return value;
+  if (value === "true") return true;
+  if (value === "false") return false;
+  return undefined;
+}
+
+function normalizeOutcome(raw) {
+  return typeof raw === "string" ? OUTCOME_ALIASES.get(raw.trim().toLowerCase()) : undefined;
+}
+
+function normalizeCredential(raw) {
+  const secretRaw = isObject(raw) ? raw.secret : raw;
+  if (typeof secretRaw !== "string") return undefined;
+  const secret = secretRaw.trim();
+  const match = SECRET_PATTERN.exec(secret);
+  if (!match) return undefined;
+  const [, tokenRole, keyRole] = match;
+  const role = keyRole ?? tokenRole;
+  const kind = keyRole ? "api-key" : "oauth-token";
+  return role ? { secret, kind, role } : { secret, kind };
+}
+
+function otlpAttrValue(attr) {
+  const val = attr?.value;
+  if (!isObject(val)) return undefined;
+  if (typeof val.stringValue === "string") return val.stringValue;
+  if (typeof val.intValue === "number" || typeof val.intValue === "string") return toSafeInt(val.intValue);
+  if (typeof val.doubleValue === "number") return val.doubleValue;
+  return typeof val.boolValue === "boolean" ? val.boolValue : undefined;
+}
+
+function normalizeCallCounter(raw) {
+  if (!isObject(raw)) return undefined;
+  const requests = toSafeInt(raw.requests);
+  if (requests === undefined || requests < 0) return undefined;
+  const graphql = toSafeInt(raw.graphql) ?? 0;
+  const notModified = toSafeInt(raw.notModified ?? raw.not_modified) ?? 0;
+  return graphql >= 0 && notModified >= 0 ? { requests, graphql, notModified } : undefined;
+}
+
+function parseGithubCallsObject(raw) {
+  let obj = raw;
+  if (typeof raw === "string") {
+    try {
+      obj = JSON.parse(raw);
+    } catch {
+      return undefined;
+    }
+  }
+  if (!isObject(obj)) return undefined;
+  const githubToken = normalizeCallCounter(obj.githubToken ?? obj.github_token ?? obj["github-token"]);
+  const lanesApp = normalizeCallCounter(obj.lanesApp ?? obj.lanes_app ?? obj["lanes-app"]);
+  if (!githubToken && !lanesApp) return undefined;
+  return { ...(githubToken ? { githubToken } : {}), ...(lanesApp ? { lanesApp } : {}) };
+}
+
+function readTokenCounterFromAttrs(attrs, snake, camel) {
+  const requests = toSafeInt(attrs[`automation.github_calls.${snake}.requests`] ?? attrs[`automation.github_calls.${camel}.requests`]);
+  if (requests === undefined) return undefined;
+  const graphql = toSafeInt(attrs[`automation.github_calls.${snake}.graphql`] ?? attrs[`automation.github_calls.${camel}.graphql`]) ?? 0;
+  const notModified = toSafeInt(attrs[`automation.github_calls.${snake}.not_modified`] ?? attrs[`automation.github_calls.${camel}.notModified`]) ?? 0;
+  return normalizeCallCounter({ requests, graphql, notModified });
+}
+
+function githubCallsFromAttrs(attrs) {
+  if (!isObject(attrs)) return undefined;
+  const direct = parseGithubCallsObject(attrs["automation.github_calls"]);
+  if (direct) return direct;
+  const githubToken = readTokenCounterFromAttrs(attrs, "github_token", "githubToken");
+  const lanesApp = readTokenCounterFromAttrs(attrs, "lanes_app", "lanesApp");
+  if (!githubToken && !lanesApp) return undefined;
+  return { ...(githubToken ? { githubToken } : {}), ...(lanesApp ? { lanesApp } : {}) };
+}
+
+function parseSingleJson(trimmed) {
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (Array.isArray(parsed)) return parsed.filter(isObject);
+    if (isObject(parsed)) return [parsed];
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function parseJsonObjects(text) {
+  const trimmed = text.trim();
+  if (!trimmed) return [];
+  const single = parseSingleJson(trimmed);
+  if (single !== null) return single;
+  const items = [];
+  for (const rawLine of trimmed.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    try {
+      const parsed = JSON.parse(line);
+      if (isObject(parsed)) items.push(parsed);
+    } catch {
+      return [];
+    }
+  }
+  return items;
+}
+
+function looksLikeOtelDocument(item) {
+  return (
+    Array.isArray(item.resourceSpans) ||
+    (typeof item.eventType === "string" && isObject(item.runRef)) ||
+    item.kind === "lane-outcome" ||
+    (item.v === 1 && typeof item.lane === "string" && typeof item.outcome === "string")
+  );
+}
+
+function readZipJsonTexts(bytes, tmpDir, deps) {
+  const dir = mkdtempSync(path.join(tmpDir, "otel-"));
+  try {
+    const file = path.join(dir, "artifact.zip");
+    writeFileSync(file, bytes, { mode: 0o600 });
+    const entries = deps
+      .unzip(["-Z1", file])
+      .toString("utf8")
+      .split(/\r?\n/)
+      .map((name) => name.trim())
+      .filter((name) => SAFE_JSON_ENTRY.test(name));
+    const texts = [];
+    let totalBytes = 0;
+    for (const entry of entries) {
+      const chunk = deps.unzip(["-p", file, entry]);
+      totalBytes += chunk.length;
+      if (totalBytes > MAX_TELEMETRY_PLAIN) return [];
+      texts.push(chunk.toString("utf8"));
+    }
+    return texts;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function decodeDirectDocuments(bytes) {
+  let plain = bytes;
+  if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
+    try {
+      plain = gunzipSync(bytes, { maxOutputLength: MAX_TELEMETRY_PLAIN });
+    } catch {
+      return null;
+    }
+  }
+  const direct = parseJsonObjects(plain.toString("utf8"));
+  return direct.length > 0 && direct.some(looksLikeOtelDocument) ? direct : null;
+}
+
+function decodeArtifactDocuments(bytes, tmpDir, deps) {
+  if (!Buffer.isBuffer(bytes) || bytes.length === 0 || bytes.length > MAX_TELEMETRY_PLAIN) return [];
+  const isZipMagic = bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b;
+  if (!isZipMagic) {
+    const direct = decodeDirectDocuments(bytes);
+    if (direct !== null) return direct;
+  }
+  try {
+    return readZipJsonTexts(bytes, tmpDir, deps).flatMap(parseJsonObjects);
+  } catch {
+    return [];
+  }
+}
+
+function spanAttributesOf(span) {
+  const attrs = {};
+  for (const attr of span.attributes ?? []) {
+    if (typeof attr?.key !== "string") continue;
+    const value = otlpAttrValue(attr);
+    if (value !== undefined) attrs[attr.key] = value;
+  }
+  return attrs;
+}
+
+function spanDurationOf(span, attrs) {
+  const fromAttr = toSafeInt(attrs["automation.duration_ms"]);
+  if (fromAttr !== undefined) return fromAttr;
+  if (!span.startTimeUnixNano || !span.endTimeUnixNano) return undefined;
+  const diff = Number(BigInt(span.endTimeUnixNano) - BigInt(span.startTimeUnixNano));
+  return Number.isFinite(diff) && diff >= 0 ? Math.round(diff / 1e6) : undefined;
+}
+
+function extractSpanEntry(span) {
+  if (!isObject(span) || typeof span.spanId !== "string") return null;
+  const attrs = spanAttributesOf(span);
+  return {
+    traceId: typeof span.traceId === "string" ? span.traceId : undefined,
+    spanId: span.spanId,
+    parentSpanId: typeof span.parentSpanId === "string" && span.parentSpanId ? span.parentSpanId : undefined,
+    durationMs: spanDurationOf(span, attrs),
+    attrs,
+  };
+}
+
+function collectSpans(documents) {
+  const spans = new Map();
+  const rawSpans = documents.flatMap((doc) =>
+    (doc.resourceSpans ?? []).flatMap((rs) => (rs?.scopeSpans ?? []).flatMap((ss) => ss?.spans ?? [])),
+  );
+  for (const span of rawSpans) {
+    const entry = extractSpanEntry(span);
+    if (entry) spans.set(entry.spanId, entry);
+  }
+  return spans;
+}
+
+function deriveJobId(stage, legId, explicitJobId) {
+  if (typeof explicitJobId === "string" && explicitJobId.trim()) return explicitJobId.trim();
+  if (typeof legId !== "string" || !legId.trim()) return undefined;
+  const cleanLeg = legId.trim();
+  if (!stage || stage === "agent-leg" || stage === "evals" || cleanLeg.startsWith(`${stage}-`)) return cleanLeg;
+  return `${stage}-${cleanLeg}`;
+}
+
+function normalizeUsage(raw) {
+  if (!isObject(raw)) return undefined;
+  const fields = {
+    input: toSafeInt(raw.input ?? raw.input_tokens),
+    output: toSafeInt(raw.output ?? raw.output_tokens),
+    cacheRead: toSafeInt(raw.cacheRead ?? raw.cache_read_input_tokens),
+    cacheCreation: toSafeInt(raw.cacheCreation ?? raw.cache_creation_input_tokens),
+  };
+  const kept = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined && value >= 0));
+  return Object.keys(kept).length > 0 ? kept : undefined;
+}
+
+function assignStructuredMeta(candidate, meta) {
+  const handoff = toBool(meta.handoff);
+  if (handoff !== undefined) candidate.handoff = handoff;
+  const shellFailed = toBool(meta.shellFailed ?? meta.shell_failed);
+  if (shellFailed !== undefined) candidate.shellFailed = shellFailed;
+  const fallbackReason = isObject(meta.fallback) ? meta.fallback.reason : (meta.fallbackReason ?? meta.fallback_reason);
+  if (typeof fallbackReason === "string" && FALLBACK_REASONS.has(fallbackReason)) {
+    candidate.fallback = { reason: fallbackReason };
+  }
+  if (isObject(meta.resets)) candidate.resets = meta.resets;
+  if (isObject(meta.error)) candidate.error = meta.error;
+  if (isObject(meta.windows)) candidate.windows = meta.windows;
+  if (Array.isArray(meta.models)) candidate.models = meta.models;
+}
+
+function assignNumericMeta(candidate, meta, span) {
+  const turns = toSafeInt(meta.turns);
+  if (turns !== undefined) candidate.turns = turns;
+  const maxTurns = toSafeInt(meta.maxTurns ?? meta.max_turns);
+  if (maxTurns !== undefined) candidate.maxTurns = maxTurns;
+  const durationMs = toSafeInt(meta.durationMs ?? meta.duration_ms) ?? span?.durationMs;
+  if (durationMs !== undefined) candidate.durationMs = durationMs;
+  const costUsd = toFiniteNonNeg(meta.costUsd ?? meta.cost_usd);
+  if (costUsd !== undefined) candidate.costUsd = costUsd;
+  const usage = normalizeUsage(meta.usage);
+  if (usage) candidate.usage = usage;
+  const githubCalls =
+    parseGithubCallsObject(meta.githubCalls ?? meta.github_calls ?? meta.githubCallsJson) ??
+    githubCallsFromAttrs(span?.attrs);
+  if (githubCalls) candidate.githubCalls = githubCalls;
+}
+
+function assignNonEmptyString(target, key, value) {
+  if (typeof value === "string" && value) target[key] = value;
+}
+
+function buildLaneCandidate(fields) {
+  const { lane, outcome, credential, meta, span, runId, runAttempt, traceId, spanId, parentSpanId, stage, legId, createdAt } = fields;
+  if (!credential || !outcome || typeof lane !== "string") return null;
+  const candidate = { v: 1, lane, outcome, credential };
+  assignNonEmptyString(candidate, "activity", meta.activity);
+  const failureClass = meta.class ?? meta.failureClass ?? span?.attrs?.["automation.failure_class"];
+  if (outcome !== "success") assignNonEmptyString(candidate, "class", failureClass);
+  const safeRunId = toSafeInt(runId);
+  const safeAttempt = toSafeInt(runAttempt);
+  if (safeRunId !== undefined) candidate.runId = safeRunId;
+  if (safeAttempt !== undefined) candidate.runAttempt = safeAttempt;
+  assignNonEmptyString(candidate, "traceId", traceId);
+  assignNonEmptyString(candidate, "spanId", spanId);
+  assignNonEmptyString(candidate, "parentSpanId", parentSpanId);
+  assignNonEmptyString(candidate, "jobId", deriveJobId(stage, legId, meta.jobId));
+  assignStructuredMeta(candidate, meta);
+  assignNumericMeta(candidate, meta, span);
+  return { candidate, createdAt: typeof createdAt === "string" ? createdAt : null, spanId };
+}
+
+function candidateFromLifecycleEvent(event, span) {
+  const meta = isObject(event.dispatchMetadata) ? event.dispatchMetadata : {};
+  const tp = parseTraceparent(event.traceparent);
+  return buildLaneCandidate({
+    lane: meta.lane ?? event.stage ?? event.pipelineName,
+    outcome: normalizeOutcome(event.outcome ?? meta.outcome),
+    credential: normalizeCredential(meta.credential ?? span?.attrs?.["automation.credential_ref"]),
+    meta,
+    span,
+    runId: event.runRef?.runId ?? event.runRef?.id ?? meta.runId,
+    runAttempt: event.runRef?.runAttempt ?? event.runRef?.attempt ?? meta.runAttempt,
+    traceId: event.traceId ?? tp.traceId ?? span?.traceId,
+    spanId: event.spanId ?? tp.spanId ?? span?.spanId,
+    parentSpanId: meta.parentSpanId ?? span?.parentSpanId,
+    stage: event.stage,
+    legId: meta.legId,
+    createdAt: event.timestamp,
+  });
+}
+
+function candidateFromDirectRecord(doc, span) {
+  return buildLaneCandidate({
+    lane: doc.lane ?? doc.stage,
+    outcome: normalizeOutcome(doc.outcome),
+    credential: normalizeCredential(doc.credential ?? span?.attrs?.["automation.credential_ref"]),
+    meta: doc,
+    span,
+    runId: doc.runId,
+    runAttempt: doc.runAttempt,
+    traceId: doc.traceId ?? span?.traceId,
+    spanId: doc.spanId ?? span?.spanId,
+    parentSpanId: doc.parentSpanId ?? span?.parentSpanId,
+    stage: doc.stage,
+    legId: doc.legId,
+    createdAt: doc.timestamp,
+  });
+}
+
+function isDirectLaneRecord(doc) {
+  return doc.kind === "lane-outcome" || (doc.v === 1 && typeof doc.lane === "string" && typeof doc.outcome === "string");
+}
+
+function isLifecycleEvent(doc) {
+  return typeof doc.eventType === "string" && isObject(doc.runRef);
+}
+
+function recordIfValid(built, { validRecord, seenSpanIds, extracted }) {
+  if (!built) return;
+  const validated = validRecord(built.candidate);
+  if (!validated) return;
+  if (built.spanId) seenSpanIds.add(built.spanId);
+  extracted.push({ record: validated, createdAt: built.createdAt });
+}
+
+function ingestLifecycleEvent(doc, spans, state) {
+  if (typeof doc.eventId === "string") {
+    if (state.seenEventIds.has(doc.eventId)) return;
+    state.seenEventIds.add(doc.eventId);
+  }
+  const spanId = typeof doc.spanId === "string" ? doc.spanId : parseTraceparent(doc.traceparent).spanId;
+  if (spanId && state.seenSpanIds.has(spanId)) return;
+  const span = spanId ? spans.get(spanId) : undefined;
+  recordIfValid(candidateFromLifecycleEvent(doc, span), state);
+}
+
+export function extractOtelArtifactRecords({ bytes, tmpDir, deps, validRecord }) {
+  const documents = decodeArtifactDocuments(bytes, tmpDir, deps);
+  if (documents.length === 0) return [];
+  const spans = collectSpans(documents);
+  const state = { validRecord, seenEventIds: new Set(), seenSpanIds: new Set(), extracted: [] };
+  for (const doc of documents.filter(isDirectLaneRecord)) {
+    const span = typeof doc.spanId === "string" ? spans.get(doc.spanId) : undefined;
+    recordIfValid(candidateFromDirectRecord(doc, span), state);
+  }
+  for (const doc of documents.filter(isLifecycleEvent)) ingestLifecycleEvent(doc, spans, state);
+  return state.extracted;
+}

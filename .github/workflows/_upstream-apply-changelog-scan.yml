@@ -1,4 +1,4 @@
-name: Upstream Apply Changelog Scan
+name: _Upstream Apply Changelog Scan
 
 on:
   workflow_call:
