@@ -142,11 +142,25 @@ p80_count="$(key bash_partitions | jq 'length')"
 p80_max="$(awk '/^bash: 80 suite\(s\), 3260 suite-seconds,/ { max = 0; for (i = 1; i <= NF; i++) if ($i ~ /=[0-9]+s\/[0-9]+$/) { s = $i; sub(/^.*=/, "", s); sub(/s\/.*$/, "", s); if (s + 0 > max) max = s + 0 } print max }' "$ERR")"
 p80_a_part="$(key bash_plan | jq -r 'to_entries[] | select(.value | index("plugins/a/a.test.sh")) | .key')"
 p80_a_load="$(awk -v p="$p80_a_part" '/^bash: 80 suite\(s\), 3260 suite-seconds,/ { for (i = 1; i <= NF; i++) if (index($i, p "=") == 1) { s = $i; sub(/^.*=/, "", s); sub(/s\/.*$/, "", s); print s } }' "$ERR")"
-grep -qE 'bash: 80 suite\(s\), 3260 suite-seconds, [0-9]+ partition\(s\):' "$ERR" &&
-  ((p80_count >= 5 && p80_count <= 10)) &&
-  ((p80_max > 0 && p80_max <= 700)) &&
-  ((p80_a_load > 0 && p80_a_load <= 700))
-check "exact makespan simulator packs 80 suites (3260 suite-seconds) across 5..10 partitions with bounded max and longest-suite partition load (count=$p80_count max=${p80_max}s a=${p80_a_load}s)" $?
+p80_a_makespan="$(key bash_plan | jq -r --arg p "$p80_a_part" '.[$p][]' | awk '
+  { d[++n] = ($0 == "plugins/a/a.test.sh") ? 100 : 40 }
+  END {
+    for (i = 1; i <= n; i++) for (j = i + 1; j <= n; j++) if (d[j] > d[i]) { t = d[i]; d[i] = d[j]; d[j] = t }
+    w[0] = 0; w[1] = 0; w[2] = 0
+    for (i = 1; i <= n; i++) {
+      b = 0; for (k = 1; k < 3; k++) if (w[k] < w[b]) b = k
+      w[b] += d[i]
+    }
+    mx = w[0]; for (k = 1; k < 3; k++) if (w[k] > mx) mx = w[k]
+    print mx
+  }
+')"
+grep -qE 'bash: 80 suite\(s\), 3260 suite-seconds, 10 partition\(s\):' "$ERR" &&
+  ((p80_count == 10)) &&
+  ((p80_max > 0 && p80_max <= 360)) &&
+  ((p80_a_load > 0 && p80_a_load <= 340)) &&
+  ((p80_a_makespan >= 100 && p80_a_makespan <= 120))
+check "exact makespan simulator packs 80 suites (3260 suite-seconds) across 10 partitions with longest-suite makespan near 100s (count=$p80_count max=${p80_max}s a=${p80_a_load}s makespan=${p80_a_makespan}s)" $?
 
 plan -- plugins/a/a.sh plugins/g/g.sh
 before="$(key bash_partitions | jq 'length')"
@@ -488,18 +502,23 @@ mk plugins/p/tests/m1.py "x = 1"
 mk plugins/p/tests/test_m1.py "pass"
 mk plugins/p/tests/m2.py "y = 2"
 mk plugins/p/tests/test_m2.py "pass"
+cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
+printf 'plugins/p/h.test.sh 60\n' >>"$repo/scripts/suite-seconds.txt"
 printf 'hybrid plugins/p/h.test.sh plugins/p/tests/test_*.py\n' >"$repo/scripts/python-in-bash-wrappers.txt"
 plan --skip-covered-python-wrappers -- plugins/p/style.css plugins/p/tests/m1.py
 grep -qx plugins/p/h.test.sh <<<"$(suites bash)" &&
   is "$(key bash_hybrid_skip_py)" "[]" &&
-  grep -qx plugins/p/tests/test_m1.py <<<"$(suites python)"
-check "hybrid glob wrapper keeps Python units in bash when only 1 of 2 glob modules is selected" $?
+  grep -qx plugins/p/tests/test_m1.py <<<"$(suites python)" &&
+  grep -Fq 'bash: 2 suite(s), 100 suite-seconds,' "$ERR"
+check "hybrid glob wrapper keeps full timing and Python units in bash when only 1 of 2 glob modules is selected" $?
 plan --skip-covered-python-wrappers -- plugins/p/style.css plugins/p/tests/m1.py plugins/p/tests/m2.py
 grep -qx plugins/p/h.test.sh <<<"$(suites bash)" &&
   is "$(key bash_hybrid_skip_py)" '["plugins/p/h.test.sh"]' &&
   grep -qx plugins/p/tests/test_m1.py <<<"$(suites python)" &&
-  grep -qx plugins/p/tests/test_m2.py <<<"$(suites python)"
-check "hybrid glob wrapper sets bash_hybrid_skip_py when every glob module is selected, keeping wrapper in bash_plan" $?
+  grep -qx plugins/p/tests/test_m2.py <<<"$(suites python)" &&
+  grep -Fq 'bash: 2 suite(s), 41 suite-seconds,' "$ERR"
+check "hybrid glob wrapper budgets 1s and sets bash_hybrid_skip_py when every glob module is selected" $?
+cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"
 rm -rf "$repo/plugins/p/p.test.sh" "$repo/plugins/p/h.test.sh" "$repo/plugins/p/tests" "$repo/plugins/p/style.css" "$repo/scripts/python-in-bash-wrappers.txt"
 
 mk tools/outside/outside.test.sh "true"

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
@@ -103,12 +103,18 @@ test("every reader returns what main returned on each malformed list", () => {
   }
 });
 
-test("on the captured standards list every reader agrees with the validated view", () => {
+test("on the captured standards list loadTrustedList matches the fixture JSON independently", () => {
   const path = LIST_FIXTURE;
+  const raw = JSON.parse(readFileSync(path, "utf8"));
+  const expectedIds = raw.actors.map((actor) => actor.id).sort((a, b) => a - b);
+  const expectedHumans = raw.actors
+    .filter((actor) => actor.kind === "human")
+    .map((actor) => actor.id)
+    .sort((a, b) => a - b);
   const list = loadTrustedList(path);
-  const humans = [...list.humans];
-  assert.ok(humans.length > 0, "the list names a person");
-  assert.deepEqual(readers(path), [view(list)]);
+  assert.ok(expectedHumans.length > 0, "the fixture names a person");
+  assert.deepEqual([...list.ids].sort((a, b) => a - b), expectedIds);
+  assert.deepEqual([...list.humans].sort((a, b) => a - b), expectedHumans);
 });
 
 test("listBlob is git's blob id of the bytes", () => {

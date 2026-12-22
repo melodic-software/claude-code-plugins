@@ -34,7 +34,7 @@ runs:
           ~/.cache/pip
           ~/.cache/pyright-python
         key: pip-pyright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'scripts/lint-ratchet.py') }}
-        restore-keys: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt') }}
+        restore-keys: pip-pyright-${{ runner.os }}-${{ runner.arch }}-
     - name: Restore the pinned tool downloads
       id: tools_cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

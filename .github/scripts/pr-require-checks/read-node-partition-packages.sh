@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-partition="${PARTITION:-${LEG:-}}"
-: "${partition:?PARTITION is required}"
+partition="${PARTITION:?PARTITION is required}"
 plan="${PLAN:?PLAN is required}"
 github_env="${GITHUB_ENV:?GITHUB_ENV is required}"
 

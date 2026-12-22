@@ -58,7 +58,7 @@ top of the file and warns against wiring it into any required check. It runs in
 its own workflow because nothing gates on it and, inside `pr-require-checks.yml`, it was the
 longest job in the run: time-to-green is measured to the run's completion, so an
 advisory lane was setting the number. Its `on.paths` filter lists the platform-test
-workflow, its `.github/actions/run-platform-lane/**` action, `.python-version`, and the
+workflow, its `.github/actions/run-platform-lane/**` action, `.github/requirements-ci.txt`, `.python-version`, and the
 top-level `scripts/**`, `lib/**`, and `plugins/**` trees, so a diff outside those paths
 starts no Windows or macOS run. Inside a run, its `select-tests-windows` job runs the same planner over the same
 diff, and a Windows step runs only when the change selects its suite
