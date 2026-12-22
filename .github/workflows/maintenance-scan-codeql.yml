@@ -2,7 +2,7 @@ name: Maintenance Scan CodeQL
 
 on:
   schedule:
-    - cron: "35 7 * * *"
+    - cron: "17 7 * * *"
   workflow_dispatch:
     inputs:
       force:
@@ -27,5 +27,4 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/maintenance-scan-codeql.yml@main
     with:
       runner: ubuntu-24.04
-      languages: '["actions","javascript-typescript","python"]'
       force: ${{ inputs.force || false }}
