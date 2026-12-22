@@ -84,7 +84,7 @@ artifact so the link opens the video rather than a zip, then comment the artifac
 with the workflow's token. This is the route for every demo rendered in CI, verification evidence
 included.
 
-- **Pointer:** [actions/upload-artifact README](https://github.com/actions/upload-artifact#readme),
+- **Pointer:** [actions/upload-artifact README](https://github.com/actions/upload-artifact),
   the `archive` input (single file, no zip) and the `artifact-url` output.
 
 Retention follows the repository's artifact retention setting; say in the comment that the link
