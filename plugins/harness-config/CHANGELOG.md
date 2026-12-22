@@ -5,6 +5,12 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.10.7] - 2026-12-22
+
+### Changed
+
+- `audit-instructions` still skips dated stamps in ADRs, and now gives the reason as ADR changes going through `/architecture:adr` instead of calling them history.
+
 ## [7.10.6] - 2026-12-22
 
 ### Fixed
