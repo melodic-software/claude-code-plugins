@@ -533,6 +533,12 @@ test("fails closed on malformed, truncated, missing, duplicate, null, or failing
 test("pr-require-checks.yml wires require-review-verdict@main after Aggregate lane results without continue-on-error", () => {
   const wf = readFileSync(WORKFLOW, "utf8");
   const ciStatus = wf.slice(wf.indexOf("\n  ci-status:\n"));
+  const standardsIdx = ciStatus.indexOf(
+    "- name: Check out the run's standards commit",
+  );
+  const holdOptsIdx = ciStatus.indexOf(
+    "- name: Resolve merge-group hold options",
+  );
   const aggIdx = ciStatus.indexOf("- name: Aggregate lane results");
   const resolveIdx = ciStatus.indexOf("- name: Resolve review verdict options");
   const verdictIdx = ciStatus.indexOf(
@@ -540,13 +546,48 @@ test("pr-require-checks.yml wires require-review-verdict@main after Aggregate la
   );
   const logIdx = ciStatus.indexOf("- name: Log the API budget at the end");
   assert.ok(
-    aggIdx > 0 && aggIdx < resolveIdx && resolveIdx < verdictIdx && verdictIdx < logIdx,
-    "verdict steps must run after Aggregate lane results and before Log the API budget",
+    standardsIdx > 0 &&
+      standardsIdx < holdOptsIdx &&
+      holdOptsIdx < aggIdx &&
+      aggIdx < resolveIdx &&
+      resolveIdx < verdictIdx &&
+      verdictIdx < logIdx,
+    "standards checkout and verdict steps must be ordered properly in ci-status",
   );
+
+  const standardsBlock = ciStatus.slice(standardsIdx, holdOptsIdx);
+  assert.match(
+    standardsBlock,
+    /if:\s*\$\{\{\s*!cancelled\(\)\s*&&\s*\(github\.event_name == 'merge_group'\s*\|\|\s*\(github\.event_name == 'pull_request'\s*&&\s*github\.event\.pull_request\.draft != true\)\)\s*\}\}/u,
+  );
+  assert.doesNotMatch(standardsBlock, /continue-on-error:\s*true/u);
+
+  const resolveBlock = ciStatus.slice(resolveIdx, verdictIdx);
+  assert.match(resolveBlock, /id:\s*verdict_options/u);
+  assert.match(
+    resolveBlock,
+    /if:\s*\$\{\{\s*!cancelled\(\)\s*&&\s*\(github\.event_name == 'pull_request'\s*\|\|\s*github\.event_name == 'merge_group'\)\s*&&\s*github\.event\.pull_request\.draft != true\s*\}\}/u,
+  );
+  assert.match(resolveBlock, /EVENT_BASE_REF:/u);
+  assert.match(resolveBlock, /STANDARDS_DIR:/u);
+  assert.match(
+    resolveBlock,
+    /resolve-review-verdict-options\.mjs/u,
+  );
+  assert.doesNotMatch(resolveBlock, /continue-on-error:\s*true/u);
+
   const verdictBlock = ciStatus.slice(verdictIdx, logIdx);
   assert.match(
     verdictBlock,
+    /if:\s*\$\{\{\s*!cancelled\(\)\s*&&\s*steps\.verdict_options\.outcome == 'success'\s*\}\}/u,
+  );
+  assert.match(
+    verdictBlock,
     /uses:\s*melodic-software\/ci-workflows\/\.github\/actions\/pr-require-checks\/require-review-verdict@main/u,
+  );
+  assert.match(
+    verdictBlock,
+    /options-json:\s*\$\{\{\s*steps\.verdict_options\.outputs\.options-json\s*\}\}/u,
   );
   assert.doesNotMatch(verdictBlock, /continue-on-error:\s*true/u);
   assert.doesNotMatch(verdictBlock, /verdict-bot-login|verdict-bot-id/u);
