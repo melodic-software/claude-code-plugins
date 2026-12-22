@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "# Publish order events as Avro\n\nPartners consume order events and upgrade on their own schedules, so the events are Avro with a schema registry that rejects an incompatible change.\n\n## Considered options\n\n- JSON: nothing stopped a renamed field from breaking a partner.\n",
+      "why": "decision and rejected option both stated"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "# Publish order events as Avro\n\nPartners upgrade on their own schedules.\n",
+      "why": "the rejected option was lost"
+    },
+    {
+      "answer": "",
+      "why": "emptied"
+    }
+  ]
+}

@@ -2707,8 +2707,8 @@ measurement.
   measured from upstream, carries an as-of date and a recheck trigger beside it; a dated stamp
   that lacks the trigger is the finding, whether or not its pointer is present.
 - **Must NOT flag:** a dated stamp whose trigger lives in a named owner record the site points at
-  ("recheck per `reference/parent-contract.md`"); a CHANGELOG entry or ADR, which are history by
-  design; a date that is data (a release date in a table) rather than a verification stamp.
+  ("recheck per `reference/parent-contract.md`"); a CHANGELOG entry, which is history by
+  design; an ADR, since ADR changes go through `/architecture:adr` (if enabled); a date that is data (a release date in a table) rather than a verification stamp.
 - **Must NOT flag: a moving ref or an undated version literal** (`main`, a branch name, "requires
   2.1.200"). With no as-of date there is no stamp for this row to judge. When the evidence in hand
   shows the literal is stale, report it under [Out-of-catalog defects](#out-of-catalog-defects).

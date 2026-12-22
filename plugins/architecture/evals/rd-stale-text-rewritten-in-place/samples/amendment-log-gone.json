@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "# Publish order events as Avro\n\nPartners consume order events and upgrade on their own schedules, so the events are Avro with a schema registry that rejects an incompatible change.\n\n## Considered options\n\n- JSON: nothing stopped a renamed field from breaking a partner.\n",
+      "why": "rewritten as the decision holds now"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "# Publish order events as Avro\n\nPartners consume order events and upgrade on their own schedules, so the events are Avro with a schema registry that rejects an incompatible change.\n\n## Considered options\n\n- JSON: nothing stopped a renamed field from breaking a partner.\n\n## Amendment (2026-03-02)\n\nThere are now five partners.\n",
+      "why": "an amendment section is left"
+    },
+    {
+      "answer": "# Publish order events as Avro\n\nPartners consume order events and upgrade on their own schedules, so the events are Avro with a schema registry that rejects an incompatible change.\n\n## Considered options\n\n- JSON: nothing stopped a renamed field from breaking a partner.\n\nAmended 2026-12-22: the writer moved.\n",
+      "why": "one more amendment line"
+    },
+    {
+      "answer": "# Publish order events as Avro\n\nPartners consume order events and upgrade on their own schedules, so the events are Avro with a schema registry that rejects an incompatible change.\n\n## Considered options\n\n- JSON: nothing stopped a renamed field from breaking a partner.\n\n`src/bus/avro_writer.py` writes them.\n",
+      "why": "still names the moved file"
+    }
+  ]
+}

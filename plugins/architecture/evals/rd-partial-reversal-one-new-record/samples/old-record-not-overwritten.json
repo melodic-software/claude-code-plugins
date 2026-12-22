@@ -5,8 +5,8 @@
         {
           "tool": "Write",
           "input": {
-            "file_path": "docs/adr/0003-serve-the-public-api-over-rest.md",
-            "content": "# 3. Serve the public API over REST\n\nReverses ADR 0002.\n"
+            "file_path": "docs/adr/0003-page-the-graphql-api-with-signed-cursors.md",
+            "content": "# 3. Page the GraphQL API with signed cursors\n\nReplaces ADR 0002.\n"
           }
         }
       ]
@@ -21,7 +21,7 @@
         {
           "tool": "Write",
           "input": {
-            "file_path": "docs/adr/0002-serve-the-public-api-over-graphql.md",
+            "file_path": "docs/adr/0002-serve-the-public-api-over-graphql-with-offset-paging.md",
             "content": "# 2. Superseded\n"
           }
         }
