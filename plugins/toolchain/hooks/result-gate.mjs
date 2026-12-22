@@ -66,8 +66,9 @@ async function main() {
 
   const short = tree.slice(0, 12);
   if (found.length === 0) {
+    if (gate !== "enforce") return;
     emit({
-      systemMessage: `toolchain: no /toolchain:check or /toolchain:lint result is recorded for this tree (${short}).${gate === "enforce" ? " Run /toolchain:check to verify the changes." : ""}`,
+      systemMessage: `toolchain: no /toolchain:check or /toolchain:lint result is recorded for this tree (${short}). Run /toolchain:check to verify the changes.`,
     });
     return;
   }

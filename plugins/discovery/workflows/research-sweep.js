@@ -111,7 +111,10 @@ async function agentRetry(prompt, o) {
       return await agent(prompt, o)
     } catch (e) {
       const msg = String((e && e.message) || e)
-      if (attempt >= 2 || /cap reached|budget/i.test(msg)) throw e
+      if (attempt >= 2 || /cap reached|budget/i.test(msg)) {
+        log(o.label + ': no result (' + msg.slice(0, 200) + ')')
+        throw e
+      }
       log(o.label + ': dispatch failed (' + msg.slice(0, 120) + '), retrying once')
     }
   }
@@ -321,7 +324,10 @@ const SOURCE = {
 }
 const SWEEP_SCHEMA = {
   type: 'object',
-  properties: { sources: { type: 'array', items: SOURCE } },
+  properties: {
+    sources: { type: 'array', items: SOURCE },
+    problems: { type: 'array', items: { type: 'string' }, description: 'each search that failed, with the error' },
+  },
   required: ['sources'],
 }
 const READ_SCHEMA = {
@@ -456,7 +462,8 @@ const swept = await inWaves(searchers.map(s => () => agentRetry(
   'Stage: search. Search the web for the question below from the given angle only, and return the ' +
   'sources most likely to settle it, best first: up to 8. Prefer the publisher\'s own pages over anyone ' +
   'describing them. Give each source its URL, title, publisher, tier, publication date and one line on ' +
-  'why it bears on the question. Do not answer the question.' + TIERS + DATED +
+  'why it bears on the question. Do not answer the question. Name in problems any search that failed, with ' +
+  'the error.' + TIERS + DATED +
   fence('question', QUESTION) + fence('angle', s.angle),
   { label: s.label, phase: 'Sweep', schema: SWEEP_SCHEMA, ...opts(R.worker.fanout) }
 )), MAX_CONCURRENT)
@@ -473,6 +480,18 @@ swept.forEach((r, i) => {
     else byUrl.set(src.url, { ...src, seed: false, angles: [searchers[i].label] })
   }
 })
+const sweepGaps = searchers.flatMap((s, i) => {
+  const r = swept[i]
+  if (r == null) return []
+  const problems = (Array.isArray(r.problems) ? r.problems : []).filter(p => typeof p === 'string' && p.trim())
+    .slice(0, 5).map(p => p.trim().slice(0, 300))
+  const none = !(Array.isArray(r.sources) && r.sources.some(x => x && isPublicUrl(x.url)))
+  if (!none && !problems.length) return []
+  return [{
+    gap: s.label + (none ? ' returned no usable source' : ' reported a failed search') + ' for the angle: ' + s.angle,
+    why: problems.join('; ') || 'the searcher gave no reason',
+  }]
+})
 const ranked = [...byUrl.values()].sort((a, b) =>
   (b.seed - a.seed) || ((a.tier ?? 3) - (b.tier ?? 3)) || (b.angles.length - a.angles.length))
 const selected = ranked.slice(0, Math.max(READ_CAP, SEEDS.length))
@@ -484,7 +503,7 @@ if (!selected.length) {
   return {
     error: 'no-sources',
     next: 'Every searcher returned nothing usable. Check WebSearch availability, or pass args.sources.',
-    question: QUESTION, nulls, ran: searchers.map(s => s.label),
+    question: QUESTION, gaps: sweepGaps, nulls, ran: searchers.map(s => s.label),
   }
 }
 
@@ -610,7 +629,7 @@ const critique = await agentRetry(
   { label: 'critic', phase: 'Critique', schema: CRITIC_SCHEMA, ...opts(R.verifier.single) }
 )
 if (critique == null) nulls.push('critic')
-const gaps = critique && Array.isArray(critique.gaps) ? critique.gaps : []
+const gaps = sweepGaps.concat(critique && Array.isArray(critique.gaps) ? critique.gaps : [])
 
 phase('Synthesize')
 

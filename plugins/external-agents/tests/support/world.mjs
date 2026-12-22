@@ -52,6 +52,7 @@ export function world(scenario = {}, { local, team } = {}) {
 }
 export const launched = (w, verb = "exec") => w.calls().filter((c) => c.argv[0] === verb);
 export const cliArgs = (job) => job.argv.slice(2);
+export const withoutLimit = (prompt) => prompt.replace(/\n\nTime limit: [^\n]+$/, "");
 
 const WIDENING_FLAGS_IN_CODEX_EXEC_HELP = /dangerously|danger-full-access|approve-for-me|ignore-rules/;
 export const assertNoBypass = (argv) => assert.ok(!argv.some((a) => WIDENING_FLAGS_IN_CODEX_EXEC_HELP.test(a)), argv.join(" "));

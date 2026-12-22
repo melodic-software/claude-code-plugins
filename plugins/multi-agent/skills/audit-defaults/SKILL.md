@@ -176,6 +176,8 @@ unverified gets no diff line.
 `repo` mode: confirmed findings as a table of file:line, kind, quote,
 proposed disposition and evidence URL, then refuted and unverified findings by
 file:line with the reason, then any `skippedAreas` by name.
+Report each `unauditedAreas` entry as an area that was not audited, with its reason, and each
+`readProblems` line.
 
 `registry` mode: a table of `source_id`, `source` (`shipped` or `team`),
 `status`, `reachable`, `page_date` and age (`age_days`), `covers_work_types`,

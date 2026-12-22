@@ -29,7 +29,6 @@ const mustFire = {
   'placeholder: [The variables table continues ...]': lastLineSwapped(hooks, '[The variables table continues ...]'),
   'marker followed by trailing blank lines': withResult(hooks, hooks.tool_response.result + '\n\n  \n'),
   'a string tool_response': { ...hooks, tool_response: hooks.tool_response.result },
-  'read-on note: [WebFetch note: ... offset: N.]': lastLineSwapped(hooks, readOnNote),
 }
 
 for (const [name, payload] of Object.entries(mustFire)) {
@@ -64,8 +63,7 @@ const stayQuiet = {
     { ...hooks, tool_name: 'Bash', tool_response: { ...hooks.tool_response, result: 'x\n[Content truncated for length...]' } },
   'a WebFetch payload with no result': { ...hooks, tool_response: { bytes: 10, code: 404 } },
   'no payload': null,
-  'the read-on note quoted mid-result, not on the last line':
-    withResult(hooks, `Intro.\n\n${readOnNote}\n\nThe page goes on here.`),
+  'the read-on note, which already names the next step': lastLineSwapped(hooks, readOnNote),
   'a WebFetch note that names no offset': lastLineSwapped(hooks, '[WebFetch note: this page redirected to another host.]'),
   'a redirect note whose target URL carries an offset query':
     lastLineSwapped(hooks, '[WebFetch note: the page redirected from https://example.org/start to https://example.com/page?offset=10; fetch the new URL to read it.]'),
@@ -76,11 +74,6 @@ for (const [name, payload] of Object.entries(stayQuiet)) {
     assert.equal(decide(payload), null)
   })
 }
-
-test('the read-on note gets the offset re-read guidance; the older markers do not', () => {
-  assert.match(decide(lastLineSwapped(hooks, readOnNote)), /WebFetch again with the same url and the offset/)
-  assert.doesNotMatch(decide(hooks), /offset/)
-})
 
 const run = (input, envOverrides = {}) => {
   const env = { ...process.env }
