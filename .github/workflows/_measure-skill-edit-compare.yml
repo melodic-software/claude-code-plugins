@@ -1,4 +1,4 @@
-name: Measure Skill Edit Compare
+name: _Measure Skill Edit Compare
 
 on:
   workflow_call:

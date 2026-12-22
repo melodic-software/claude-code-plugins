@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/merge-queue/run-watch-merge-queue.ts .github/capabilities/merge-queue/evaluate-queue-health.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/pr-escalation-publisher.ts .github/capabilities/merge-queue/run-classify-ejection.ts .github/capabilities/merge-queue/classify-ejection.ts .github/capabilities/merge-queue/queue-ref.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/fixtures/open-prs-queue-state-page.json .github/scripts/lib/github-client.mjs .github/actions/log-api-budget/rate-guard.mjs .github/scripts/pr-pipeline/dependabot-policy.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml
+// test-scope: .github/capabilities/merge-queue/run-watch-merge-queue.ts .github/capabilities/merge-queue/evaluate-queue-health.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/pr-escalation-publisher.ts .github/capabilities/merge-queue/run-classify-ejection.ts .github/capabilities/merge-queue/classify-ejection.ts .github/capabilities/merge-queue/queue-ref.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/fixtures/open-prs-queue-state-page.json .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/scripts/lib/step-runtime.mjs .github/actions/log-api-budget/rate-guard.mjs .github/scripts/pr-pipeline/dependabot-policy.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -517,4 +517,118 @@ test("watchdog evaluates stale release PR and stranded regular PR across paginat
   assert.equal(report.evaluation.intents.length, 2);
   assert.equal(report.evaluation.intents[0]?.kind, "FileBlockerIssue");
   assert.equal(report.evaluation.intents[1]?.kind, "EscalateStrandedPr");
+});
+
+test("writes human-readable domain summary to GITHUB_STEP_SUMMARY for healthy, alerted, and disabled runs", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "watch-mq-summary-"));
+  try {
+    const healthyPath = path.join(dir, "healthy.md");
+    await runWatchMergeQueueCli(
+      {
+        GITHUB_REPOSITORY: REPO,
+        PIPELINE_CONFIG_FILE: PIPELINE_YAML_PATH,
+        DRY_RUN: "false",
+        GITHUB_STEP_SUMMARY: healthyPath,
+      },
+      {
+        reader: makeReader([makeOpenPr({ number: 120 })]),
+        blockerPublisher: {
+          async publishBlocker() {
+            throw new Error("no alerts expected");
+          },
+          async closeResolvedBlocker() {
+            return Object.freeze({
+              action: "none-open",
+              closedIssues: Object.freeze([]),
+              warnings: Object.freeze([]),
+            });
+          },
+        },
+        escalationPublisher: {
+          async escalatePr() {
+            throw new Error("no escalation expected");
+          },
+        },
+        now: () => new Date("2026-12-17T12:00:00Z"),
+        oldestFragment: null,
+        writeStdout: () => {},
+      },
+    );
+    const healthySummary = readFileSync(healthyPath, "utf8");
+    assert.match(healthySummary, /Maintenance Monitor Signals: Merge Queue Watchdog/);
+    assert.match(healthySummary, /Healthy \(0 alerts\)/);
+    assert.match(healthySummary, /Open PRs evaluated:\*\* 1/);
+    assert.match(healthySummary, /Release PR:\*\* None open/);
+
+    const alertedPath = path.join(dir, "alerted.md");
+    await runWatchMergeQueueCli(
+      {
+        GITHUB_REPOSITORY: REPO,
+        PIPELINE_CONFIG_FILE: PIPELINE_YAML_PATH,
+        TRUSTED_ACTOR_IDS_JSON: "[153232337]",
+        DRY_RUN: "false",
+        GITHUB_STEP_SUMMARY: alertedPath,
+      },
+      {
+        reader: makeReader([
+          makeOpenPr({
+            number: 22430,
+            headRefName: "release/plugins",
+            createdAt: "2026-12-17T02:00:00Z",
+          }),
+        ]),
+        blockerPublisher: {
+          async publishBlocker() {
+            return Object.freeze({
+              action: "created",
+              issueNumber: 902,
+              locked: true,
+              triageDispatched: true,
+              warnings: Object.freeze([]),
+            });
+          },
+          async closeResolvedBlocker() {
+            return Object.freeze({
+              action: "closed",
+              closedIssues: Object.freeze([899]),
+              warnings: Object.freeze([]),
+            });
+          },
+        },
+        escalationPublisher: {
+          async escalatePr() {
+            throw new Error("no regular PR");
+          },
+        },
+        now: () => new Date("2026-12-17T12:00:00Z"),
+        oldestFragment: null,
+        writeStdout: () => {},
+      },
+    );
+    const alertedSummary = readFileSync(alertedPath, "utf8");
+    assert.match(alertedSummary, /1 alert\(s\) raised/);
+    assert.match(alertedSummary, /Release PR:\*\* #22430/);
+    assert.match(alertedSummary, /Blocker `stale-release-pr:release\/plugins`: created \(#902\)/);
+    assert.match(alertedSummary, /Closed resolved fragment blocker\(s\): #899/);
+
+    const disabledPath = path.join(dir, "disabled.md");
+    await runWatchMergeQueueCli(
+      { GITHUB_REPOSITORY: REPO, GITHUB_STEP_SUMMARY: disabledPath },
+      {
+        config: Object.freeze({
+          policy: Object.freeze({
+            ...DEFAULT_MERGE_QUEUE_POLICY,
+            watchdog: Object.freeze({ ...DEFAULT_MERGE_QUEUE_POLICY.watchdog, enabled: false }),
+          }),
+          issueFieldIds: Object.freeze({}),
+          selfMergingAppIds: Object.freeze([]),
+        }),
+        writeStdout: () => {},
+      },
+    );
+    const disabledSummary = readFileSync(disabledPath, "utf8");
+    assert.match(disabledSummary, /Disabled \(`watchdog\.enabled = false`\)/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -49,18 +49,32 @@ function pageOneOnly(map, id, page) {
   return page === "1" ? (map[id] ?? []) : [];
 }
 
-function outcomeGhResponse(url, { runs, jobs, annotations, failing }) {
+function outcomeGhResponse(url, { runs, artifacts, artifactBytes, jobs, annotations, failing }) {
   let m = /actions\/workflows\/([^/]+)\/runs\?created=([^&]+)&status=completed&per_page=100&page=(\d+)$/.exec(url);
-  if (m) return listedPage(runs[m[1]] ?? [], m[2], Number(m[3]));
-  if (failing.some((id) => url.includes(`runs/${id}/`))) throw Object.assign(new Error("HTTP 502"), { status: 1 });
+  if (m) return Buffer.from(JSON.stringify(listedPage(runs[m[1]] ?? [], m[2], Number(m[3]))));
+  if (failing.some((id) => url.includes(`runs/${id}/`) || url.includes(`artifacts/${id}/`))) {
+    throw Object.assign(new Error("HTTP 502"), { status: 1 });
+  }
+  m = /actions\/runs\/(\d+)\/artifacts\?per_page=100&page=(\d+)$/.exec(url);
+  if (m) return Buffer.from(JSON.stringify({ artifacts: pageOneOnly(artifacts, m[1], m[2]) }));
+  m = /actions\/artifacts\/(\d+)\/zip$/.exec(url);
+  if (m) {
+    const payload = artifactBytes[m[1]];
+    if (payload === undefined) throw Object.assign(new Error("HTTP 404"), { status: 1 });
+    return Buffer.isBuffer(payload) ? payload : Buffer.from(payload);
+  }
   m = /actions\/runs\/(\d+)\/jobs\?filter=all&per_page=100&page=(\d+)$/.exec(url);
-  if (m) return { jobs: pageOneOnly(jobs, m[1], m[2]) };
+  if (m) return Buffer.from(JSON.stringify({ jobs: pageOneOnly(jobs, m[1], m[2]) }));
   m = /check-runs\/(\d+)\/annotations\?per_page=100&page=(\d+)$/.exec(url);
-  if (m) return pageOneOnly(annotations, m[1], m[2]);
+  if (m) return Buffer.from(JSON.stringify(pageOneOnly(annotations, m[1], m[2])));
   throw Object.assign(new Error("unexpected gh call"), { status: 9 });
 }
 
-function outcomeDeps({ runs = {}, jobs = {}, annotations = {}, failing = [] } = {}) {
+function fakeZipOf(entries) {
+  return Buffer.from(JSON.stringify(entries));
+}
+
+function outcomeDeps({ runs = {}, artifacts = {}, artifactBytes = {}, jobs = {}, annotations = {}, failing = [] } = {}) {
   const calls = [];
   return {
     calls,
@@ -68,10 +82,13 @@ function outcomeDeps({ runs = {}, jobs = {}, annotations = {}, failing = [] } = 
     sleep: () => {},
     gh(args) {
       calls.push(args[1]);
-      return Buffer.from(JSON.stringify(outcomeGhResponse(args[1], { runs, jobs, annotations, failing })));
+      return outcomeGhResponse(args[1], { runs, artifacts, artifactBytes, jobs, annotations, failing });
     },
-    unzip() {
-      throw new Error("pull-outcomes opens no zip");
+    unzip(args) {
+      const entries = JSON.parse(readFileSync(args[1], "utf8"));
+      if (args[0] === "-Z1") return Buffer.from(`${Object.keys(entries).join("\n")}\n`);
+      if (args[0] === "-p") return Buffer.from(entries[args[2]]);
+      throw new Error(`unexpected unzip args: ${args.join(" ")}`);
     },
   };
 }
@@ -315,9 +332,9 @@ test("every workflow whose runs write lane-outcome records is in LANE_WORKFLOWS,
 test("a pull-outcomes pass after a budget stop skips each run attempt it already read, though its jobs held no record", () => {
   const sink = sinkDir();
   const backlog = { runs: { [LANE_WORKFLOWS[0]]: [laneRun(701), laneRun(702)] }, jobs: { 701: [laneJob(71, { conclusion: "success", name: "gate" })], 702: [laneJob(72)] }, annotations: { 72: [annotation(laneRecord({}))] } };
-  const first = { ...outcomeDeps(backlog), outcomeCallBudget: 3 };
+  const first = { ...outcomeDeps(backlog), outcomeCallBudget: 4 };
   assert.equal(run(["pull-outcomes", "--sink", sink], { deps: first }).code, 0);
-  assert.deepEqual(first.calls.filter((c) => c.includes("/runs/7")).map((c) => /runs\/(\d+)/.exec(c)[1]), ["701"]);
+  assert.deepEqual([...new Set(first.calls.filter((c) => c.includes("/runs/7")).map((c) => /runs\/(\d+)/.exec(c)[1]))], ["701"]);
   const shown = JSON.parse(run(["status", "--sink", sink], { deps: fakeDeps([]) }).out);
   assert.deepEqual({ exhausted: shown.outcomes_budget_exhausted, resume: shown.outcomes_resume_cutoff_at }, { exhausted: true, resume: new Date(NOW - 30 * 86400_000).toISOString() });
   const second = outcomeDeps(backlog);
@@ -353,7 +370,7 @@ test("a budget-stopped pull-outcomes pass leaves the workflow's cursor at its ol
   const sink = sinkDir();
   seedState(sink, { outcomes: caughtUp(LANE_WORKFLOWS[0]) });
   const backlog = { runs: { [LANE_WORKFLOWS[0]]: [laneRun(801, { created: NOW - 20 * DAYS }), laneRun(802, { created: NOW - 10 * DAYS }), laneRun(803, { created: NOW - 5 * DAYS })] } };
-  const first = { ...outcomeDeps(backlog), outcomeCallBudget: LANE_WORKFLOWS.length + 2 };
+  const first = { ...outcomeDeps(backlog), outcomeCallBudget: LANE_WORKFLOWS.length + 3 };
   assert.equal(run(["pull-outcomes", "--sink", sink], { deps: first }).code, 0);
   assert.deepEqual(jobReads(first), [801]);
   assert.equal(stateOf(sink).outcomes.cursors[LANE_WORKFLOWS[0]], stamp(NOW - 10 * DAYS));
@@ -395,7 +412,8 @@ test("a failed run read followed by more than 1,000 runs holds the cursor while 
   const runs = { [LANE_WORKFLOWS[0]]: [laneRun(30_000, { created: NOW - 20 * DAYS }), ...later] };
   const first = { ...outcomeDeps({ runs, failing: [30_000] }), outcomeCallBudget: 5000 };
   assert.equal(run(["pull-outcomes", "--sink", sink], { deps: first }).code, 0);
-  assert.deepEqual(new Set(jobReads(first)), new Set([30_000, ...later.map((r) => r.id)]));
+  assert.deepEqual(new Set(jobReads(first)), new Set(later.map((r) => r.id)));
+  assert.ok(first.calls.some((c) => c.includes("runs/30000/artifacts")), "failed run 30000 failed on artifacts read before jobs");
   assert.equal(stateOf(sink).outcomes.cursors[LANE_WORKFLOWS[0]], stamp(NOW - 20 * DAYS));
   const second = { ...outcomeDeps({ runs }), outcomeCallBudget: 5000 };
   assert.equal(run(["pull-outcomes", "--sink", sink], { deps: second }).code, 0);
@@ -464,7 +482,7 @@ test("pull-outcomes reads the runs since its last pass before the backlog, and d
   const others = Object.fromEntries(LANE_WORKFLOWS.filter((w) => w !== workflow).map((w) => [w, iso(NOW - 6 * 3600_000)]));
   seedState(sink, { outcomes: { last_attempt_at: iso(NOW - 6 * 3600_000), resume_cutoff_at: iso(NOW - 20 * DAYS), cursors: { ...others, [workflow]: iso(NOW - 20 * DAYS) } } });
   const runs = { runs: { [workflow]: [laneRun(1201, { created: NOW - 20 * DAYS }), laneRun(1202, { created: NOW - 10 * DAYS }), laneRun(1203, { created: NOW - 2 * 3600_000 })] } };
-  const first = { ...outcomeDeps(runs), outcomeCallBudget: LANE_WORKFLOWS.length + 1 };
+  const first = { ...outcomeDeps(runs), outcomeCallBudget: LANE_WORKFLOWS.length + 2 };
   assert.equal(run(["pull-outcomes", "--sink", sink], { deps: first }).code, 0);
   assert.deepEqual(jobReads(first), [1203]);
   let own = stateOf(sink).outcomes;
@@ -482,11 +500,11 @@ test("a recent read the budget cut short joins the next pass's backlog, so the n
   const lastPass = iso(NOW - 3 * DAYS - 6 * 3600_000);
   seedState(sink, { outcomes: { last_attempt_at: iso(NOW - 3 * DAYS), cursors: Object.fromEntries(LANE_WORKFLOWS.map((w) => [w, lastPass])) } });
   const runs = { runs: { [workflow]: [laneRun(1301, { created: NOW - 3 * DAYS }), laneRun(1302, { created: NOW - 2 * DAYS }), laneRun(1303, { created: NOW - 3600_000 })] } };
-  const first = { ...outcomeDeps(runs), outcomeCallBudget: 2 };
+  const first = { ...outcomeDeps(runs), outcomeCallBudget: 3 };
   assert.equal(run(["pull-outcomes", "--sink", sink], { deps: first }).code, 0);
   assert.deepEqual(jobReads(first), [1301]);
   assert.equal(stateOf(sink).outcomes.cursors[workflow], stamp(NOW - 2 * DAYS));
-  const second = { ...outcomeDeps(runs), now: () => NOW + DAYS, outcomeCallBudget: LANE_WORKFLOWS.length + 1 };
+  const second = { ...outcomeDeps(runs), now: () => NOW + DAYS, outcomeCallBudget: LANE_WORKFLOWS.length + 2 };
   assert.equal(run(["pull-outcomes", "--sink", sink], { deps: second }).code, 0);
   assert.deepEqual(jobReads(second), [1303]);
   const third = { ...outcomeDeps(runs), now: () => NOW + DAYS };
@@ -497,7 +515,7 @@ test("a recent read the budget cut short joins the next pass's backlog, so the n
 test("a first pull-outcomes pass reads the last 6 hours before the 30-day backlog", () => {
   const sink = sinkDir();
   const runs = { runs: { [LANE_WORKFLOWS[0]]: [laneRun(1401, { created: NOW - 20 * DAYS }), laneRun(1402, { created: NOW - 2 * 3600_000 })] } };
-  const deps = { ...outcomeDeps(runs), outcomeCallBudget: LANE_WORKFLOWS.length + 1 };
+  const deps = { ...outcomeDeps(runs), outcomeCallBudget: LANE_WORKFLOWS.length + 2 };
   assert.equal(run(["pull-outcomes", "--sink", sink], { deps }).code, 0);
   assert.deepEqual(jobReads(deps), [1402]);
   assert.equal(stateOf(sink).outcomes.resume_cutoff_at, stamp(NOW - 30 * DAYS));

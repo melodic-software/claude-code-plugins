@@ -7,7 +7,7 @@ inputs:
   base-sha: { description: "Default branch commit SHA checked out into .base.", required: false, default: "" }
   arg: { description: "Mode-specific input (BASELINE_SUMMARY, HEAD_SHA, SYNTHETIC, or HEADS).", required: false, default: "" }
   report: { description: "Baseline diff report for native-publish mode.", required: false, default: "" }
-  log-budget: { description: "When true, run log-api-budget.sh for lanes-app and github-token after revoking.", required: false, default: "false" }
+  log-budget: { description: "When true, report the API budget for lanes-app and github-token after revoking.", required: false, default: "false" }
 outputs:
   head: { description: "Pushed baseline head SHA from native-push mode.", value: "${{ steps.write.outputs.head }}" }
   heads: { description: "Pushed branch heads map from push-branches mode.", value: "${{ steps.write.outputs.heads }}" }
@@ -37,8 +37,7 @@ runs:
     - name: Log the API budget at the end
       if: always() && inputs.log-budget == 'true'
       continue-on-error: true
-      shell: bash
-      env:
-        TOKENS: lanes-app github-token
-        BUDGET_DIR: .base/.github/actions/log-api-budget
-      run: test ! -f "$BUDGET_DIR/log-api-budget.sh" || GITHUB_ACTION_PATH="$BUDGET_DIR" bash "$BUDGET_DIR/log-api-budget.sh"
+      uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+      with:
+        mode: report
+        tokens: lanes-app github-token

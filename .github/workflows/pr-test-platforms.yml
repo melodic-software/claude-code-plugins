@@ -55,7 +55,7 @@ jobs:
         with: { mode: report, tokens: github-token }
 
   test-windows:
-    name: Test Windows (${{ matrix.lane }})
+    name: Test Windows
     needs: [select-tests-windows]
     if: ${{ needs.select-tests-windows.outputs.run-windows == 'true' }}
     runs-on: windows-2025
@@ -98,7 +98,7 @@ jobs:
         with: { mode: report, tokens: github-token }
 
   test-macos-planning-shared:
-    name: Test Macos Planning Shared
+    name: Test macOS Planning Shared
     needs: [select-tests-windows]
     if: ${{ needs.select-tests-windows.outputs.run-macos == 'true' }}
     runs-on: macos-26

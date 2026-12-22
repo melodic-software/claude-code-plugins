@@ -1,4 +1,4 @@
-name: Upstream Apply Changelog Scrub
+name: _Upstream Apply Changelog Scrub
 
 on:
   workflow_call:

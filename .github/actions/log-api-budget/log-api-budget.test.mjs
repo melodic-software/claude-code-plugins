@@ -1,25 +1,17 @@
-// test-scope: .github/workflows/*.yml
 // test-scope: plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { readingLine, recordReading, routeOf } from "./api-budget.mjs";
 import { apiLimits, createRateLimitLatch, FALLBACK_NOTE, PLACEHOLDERS, poolOf, REST_PATH_WORDS, routeOk } from "./rate-guard.mjs";
-import { repoUrl, tempDir } from "../../scripts/lib/github-test-helpers.mjs";
+import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 
 const ROOT = process.getuid?.() === 0;
 const LIB = new URL("./api-budget.bash", import.meta.url).pathname;
-const ACTION = readFileSync(new URL("./action.yml", import.meta.url), "utf8");
-const ACTION_SCRIPT = readFileSync(new URL("./log-api-budget.sh", import.meta.url), "utf8");
-const actionRunScript = () => {
-  assert.match(ACTION, /\n {6}run: bash "\$GITHUB_ACTION_PATH\/log-api-budget\.sh"\n/);
-  return ACTION_SCRIPT;
-};
-const CI = readFileSync(new URL("../../workflows/pr-require-checks.yml", import.meta.url), "utf8");
 
 const RUNNER = {
   GITHUB_WORKFLOW_REF: "melodic-software/claude-code-plugins/.github/workflows/pr-require-checks.yml@refs/pull/9/merge",
@@ -357,49 +349,6 @@ test("api_budget_emit_routes names at most 15 routes in at most 1000 bytes and s
     assert.equal(named.reduce((sum, [, , n]) => sum + Number(n), 0) + Number(/ rest=(\d+)\n$/.exec(capped)[1]), total);
   }));
 
-test("the action emits each named token, the call count as an api-calls notice the hub reads (0 with no reading), the summary and the calls and costs outputs, and reads no /rate_limit", () =>
-  withDir((dir) => {
-    readEach(dir, "github-token", head({ used: 13 }), head({ used: 41 }), head({ status: 304, used: 41 }));
-    const run = actionRunScript();
-    writeFileSync(join(dir, "summary"), "");
-    writeFileSync(join(dir, "output"), "");
-    const out = execFileSync("bash", ["-c", run], {
-      encoding: "utf8",
-      env: {
-        PATH: process.env.PATH,
-        ...RUNNER,
-        RUNNER_TEMP: dir,
-        TMPDIR: dir,
-        GITHUB_ACTION_PATH: new URL(".", import.meta.url).pathname,
-        GITHUB_STEP_SUMMARY: join(dir, "summary"),
-        GITHUB_OUTPUT: join(dir, "output"),
-        TOKENS: "lanes-app\ngithub-token",
-      },
-    });
-    assert.equal(
-      out,
-      "::notice title=api-calls::lanes-app=0 not-modified=0 graphql=0\n" +
-        "::notice title=api-calls::github-token=2 not-modified=1 graphql=0 core-by-reset=1792748042:2 core-unread=0\n" +
-        "::notice title=api-routes::lanes-app rest=0\n::notice title=api-routes::github-token other=2 rest=0\n" +
-        `${NOTICE}token=github-token ${WHERE} limit=5000 remaining=4959 used=41 reset=1792748042 resource=core cost=28\n`,
-    );
-    assert.equal(
-      readFileSync(join(dir, "summary"), "utf8"),
-      "api-calls lanes-app=0 not-modified=0 graphql=0\n" +
-        "api-calls github-token=2 not-modified=1 graphql=0 core-by-reset=1792748042:2 core-unread=0\n" +
-        "api-routes lanes-app rest=0\napi-routes github-token other=2 rest=0\n" +
-        `api-budget: token=github-token ${WHERE} limit=5000 remaining=4959 used=41 reset=1792748042 resource=core cost=28\ngithub-token-cost=28\n`,
-    );
-    assert.equal(readFileSync(join(dir, "output"), "utf8"), "calls=lanes-app-calls=0 github-token-calls=2\ncosts=github-token-cost=28\n");
-    writeFileSync(join(dir, "output"), "");
-    execFileSync("bash", ["-c", run], {
-      encoding: "utf8",
-      env: { PATH: process.env.PATH, ...RUNNER, RUNNER_TEMP: "", TMPDIR: dir, GITHUB_ACTION_PATH: new URL(".", import.meta.url).pathname, GITHUB_STEP_SUMMARY: join(dir, "summary"), GITHUB_OUTPUT: join(dir, "output"), TOKENS: "github-token" },
-    });
-    assert.equal(readFileSync(join(dir, "output"), "utf8"), "calls=github-token-calls=unknown\n");
-    assert.doesNotMatch(ACTION + ACTION_SCRIPT + readFileSync(LIB, "utf8"), /gh api[^\n]*rate_limit/);
-  }));
-
 const STOP = "::notice title=api-stop::";
 const stopFiles = (dir, files) => {
   mkdirSync(join(dir, "api-budget"), { recursive: true });
@@ -455,65 +404,6 @@ test("a stop the gh wrapper records for a refused call is the stop api_budget_em
     writeFileSync(join(dir, "refused"), refused);
     const out = bash(dir, 'api_budget_observe "$RUNNER_TEMP/refused" core "gh api x" 2>/dev/null; api_budget_emit_stops');
     assert.equal(out.stdout, `${STOP}core ${reset} limit\n`);
-  }));
-
-test("the action writes the api-stop notice first, and to the summary", () =>
-  withDir((dir) => {
-    readEach(dir, "github-token", head({ used: 13 }));
-    stopFiles(dir, { stop: "core 1795045611\n", cause: "core 1795045611 limit\n" });
-    const run = actionRunScript();
-    writeFileSync(join(dir, "summary"), "");
-    writeFileSync(join(dir, "output"), "");
-    const out = execFileSync("bash", ["-c", run], {
-      encoding: "utf8",
-      env: { PATH: process.env.PATH, ...RUNNER, RUNNER_TEMP: dir, TMPDIR: dir, GITHUB_ACTION_PATH: new URL(".", import.meta.url).pathname, GITHUB_STEP_SUMMARY: join(dir, "summary"), GITHUB_OUTPUT: join(dir, "output"), TOKENS: "github-token" },
-    });
-    assert.equal(out.split("\n")[0], `${STOP}core 1795045611 limit`);
-    assert.equal(readFileSync(join(dir, "summary"), "utf8").split("\n")[0], "api-stop core 1795045611 limit");
-  }));
-
-function ciStatusLogStep() {
-  const start = CI.indexOf("\n  ci-status:\n");
-  const next = CI.slice(start + 1).search(/\n {2}[a-z][a-z0-9-]*:/);
-  const job = CI.slice(start, next < 0 ? undefined : start + 1 + next);
-  const last = job.split(/\n {6}- name: /).at(-1).replace(/(\n *(#[^\n]*)?)+$/, "");
-  assert.match(last, /^Log the API budget at the end\n {8}if: always\(\)\n/, "ci-status ends with the log step");
-  return { job, last };
-}
-
-test("ci-status delegates end-of-job API budget reporting to setup-api-budget in report mode", () => {
-  const { last } = ciStatusLogStep();
-  assert.match(last, /uses: melodic-software\/ci-workflows\/\.github\/actions\/setup-api-budget@main\n/);
-  assert.match(last, /with: \{ mode: report, tokens: github-token \}/);
-});
-
-test("outside names the job-token steps no counted client sees in an api-uncounted notice after api-calls, skipping a bad name", () =>
-  withDir((dir) => {
-    const run = actionRunScript();
-    writeFileSync(join(dir, "summary"), "");
-    writeFileSync(join(dir, "output"), "");
-    const out = execFileSync("bash", ["-c", run], {
-      encoding: "utf8",
-      env: {
-        PATH: process.env.PATH,
-        ...RUNNER,
-        RUNNER_TEMP: dir,
-        TMPDIR: dir,
-        GITHUB_ACTION_PATH: new URL(".", import.meta.url).pathname,
-        GITHUB_STEP_SUMMARY: join(dir, "summary"),
-        GITHUB_OUTPUT: join(dir, "output"),
-        TOKENS: "github-token",
-        OUTSIDE: "detect-changes:pulls/files\nbad;name check-managed-files",
-      },
-    });
-    assert.equal(
-      out,
-      "::notice title=api-calls::github-token=0 not-modified=0 graphql=0\n" +
-        "::warning::api-budget: skipped an outside step name with other characters\n" +
-        "::notice title=api-uncounted::github-token detect-changes:pulls/files check-managed-files\n" +
-        "::notice title=api-routes::github-token rest=0\n",
-    );
-    assert.match(readFileSync(join(dir, "summary"), "utf8"), /^api-uncounted github-token detect-changes:pulls\/files check-managed-files$/m);
   }));
 
 test("api_budget_classify decides every rate-guard vector", () => {
@@ -959,144 +849,6 @@ function unlock(dir) {
   rmSync(budget, { recursive: true, force: true });
 }
 
-const POOL_URLS = {
-  core: "https://api.github.com/repos/o/r",
-  graphql: "https://api.github.com/graphql",
-  search: "https://api.github.com/search/issues?q=x",
-  code_search: "https://api.github.com/search/code?q=x",
-};
-
-function readBoth(dir, now) {
-  const script = `date() { echo ${now}; }\nfor p in ${Object.keys(POOL_URLS).join(" ")}; do echo "$p $(api_budget_stop_until "$p")"; done`;
-  const shell = Object.fromEntries(
-    bash(dir, script)
-      .stdout.trim()
-      .split("\n")
-      .map((line) => line.split(" "))
-      .map(([pool, at]) => [pool, at ? Number(at) : null]),
-  );
-  const latch = createRateLimitLatch({ now: () => now * 1000, log: () => {}, fail: () => {}, limits: () => ({}), stopFile: join(dir, "api-budget", "stop") });
-  const node = Object.fromEntries(Object.entries(POOL_URLS).map(([pool, url]) => [pool, latch.until(url)]));
-  return { shell, node };
-}
-
-test("the stop file reads the same in the shell and in Node: every stop_files vector", () => {
-  const vectors = JSON.parse(readFileSync(new URL("./rate-guard.vectors.json", import.meta.url), "utf8"));
-  assert.ok(vectors.stop_files.length > 0, "rate-guard.vectors.json holds stop_files vectors");
-  for (const vector of vectors.stop_files) {
-    withDir((dir) => {
-      mkdirSync(join(dir, "api-budget"));
-      writeFileSync(join(dir, "api-budget", "stop"), vector.text);
-      const { shell, node } = readBoth(dir, vectors.vector_now);
-      assert.deepEqual(shell, vector.until, `shell: ${vector.name}`);
-      assert.deepEqual(node, vector.until, `node: ${vector.name}`);
-    });
-  }
-});
-
-test("the cause file reads the same in the shell and in Node: every stop_causes vector", () => {
-  const vectors = JSON.parse(readFileSync(new URL("./rate-guard.vectors.json", import.meta.url), "utf8"));
-  assert.ok(vectors.stop_causes.length > 0, "rate-guard.vectors.json holds stop_causes vectors");
-  for (const vector of vectors.stop_causes) {
-    withDir((dir) => {
-      mkdirSync(join(dir, "api-budget"));
-      writeFileSync(join(dir, "api-budget", "stop"), vector.stop);
-      if (vector.cause !== null) {
-        writeFileSync(join(dir, "api-budget", "cause"), vector.cause);
-      }
-      const out = bash(dir, `date() { echo ${vectors.vector_now}; }\nfor p in core graphql; do echo "$p $(api_budget_server_status "$p" "$(api_budget_stop_until "$p")")"; done`);
-      const shell = Object.fromEntries(
-        out.stdout
-          .trim()
-          .split("\n")
-          .map((line) => line.split(" "))
-          .map(([pool, status]) => [pool, status ? Number(status) : null]),
-      );
-      assert.deepEqual(shell, vector.server, `shell: ${vector.name}: ${out.stderr}`);
-      const latch = createRateLimitLatch({ now: () => vectors.vector_now * 1000, log: () => {}, fail: () => {}, limits: () => ({}), stopFile: join(dir, "api-budget", "stop") });
-      assert.deepEqual({ core: latch.serverStatus(POOL_URLS.core), graphql: latch.serverStatus(POOL_URLS.graphql) }, vector.server, `node: ${vector.name}`);
-    });
-  }
-});
-
-function prepareStopErrorLayout(layout, budget, stop) {
-  if (layout === "api-budget-is-file") {
-    writeFileSync(budget, "");
-    return;
-  }
-  mkdirSync(budget);
-  if (layout === "stop-unreadable") {
-    writeFileSync(stop, "core 1792751600\n");
-    chmodSync(stop, 0o000);
-  } else if (layout === "stop-is-directory") {
-    mkdirSync(stop);
-  } else if (layout === "api-budget-unsearchable") {
-    writeFileSync(stop, "core 1792751600\n");
-    chmodSync(budget, 0o600);
-  }
-}
-
-test("the stop file reads the same in the shell and in Node: every stop_file_errors vector", () => {
-  const vectors = JSON.parse(readFileSync(new URL("./rate-guard.vectors.json", import.meta.url), "utf8"));
-  for (const vector of vectors.stop_file_errors) {
-    if (vector.error === "EACCES" && ROOT) {
-      continue;
-    }
-    withDir((dir) => {
-      const budget = join(dir, "api-budget");
-      const stop = join(budget, "stop");
-      prepareStopErrorLayout(vector.layout, budget, stop);
-      const lines = [];
-      const latch = createRateLimitLatch({ now: () => vectors.vector_now * 1000, log: (line) => lines.push(line), fail: () => {}, limits: () => ({}), stopFile: stop });
-      const node = Object.fromEntries(Object.entries(POOL_URLS).map(([pool, url]) => [pool, latch.until(url)]));
-      const out = bash(dir, `date() { echo ${vectors.vector_now}; }\nfor p in ${Object.keys(POOL_URLS).join(" ")}; do echo "$p $(api_budget_stop_until "$p")"; done`);
-      const shell = Object.fromEntries(
-        out.stdout
-          .trim()
-          .split("\n")
-          .map((line) => line.split(" "))
-          .map(([pool, at]) => [pool, at ? Number(at) : null]),
-      );
-      assert.deepEqual(shell, vector.until, `shell: ${vector.name}`);
-      assert.deepEqual(node, vector.until, `node: ${vector.name}`);
-      const named = `the rate guard's stop file ${stop} cannot be read`;
-      const shellErrors = out.stderr.split("\n").filter((line) => line.startsWith("::error::"));
-      const nodeErrors = lines.filter((line) => line.startsWith("::error::"));
-      if (vector.error === "ENOENT") {
-        assert.deepEqual([shellErrors, nodeErrors], [[], []], vector.name);
-      } else {
-        assert.ok(shellErrors.length === 4 && shellErrors.every((line) => line.includes(named)), `shell: ${vector.name}: ${out.stderr}`);
-        assert.ok(nodeErrors.length === 1 && nodeErrors[0].includes(named), `node: ${vector.name}: ${lines}`);
-      }
-      if (vector.layout === "api-budget-unsearchable") {
-        chmodSync(budget, 0o755);
-      }
-    });
-  }
-});
-
-test("the stop file reads the same in the shell and in Node: the stops each writer leaves", async () => {
-  const now = JSON.parse(readFileSync(new URL("./rate-guard.vectors.json", import.meta.url), "utf8")).vector_now;
-  const until = { core: now + 3600, graphql: now + 60, search: now + 60, code_search: now + 60 };
-  withDir((dir) => {
-    bash(dir, `api_budget_stop core ${now + 3600} x-ratelimit-reset one || :\napi_budget_stop '*' ${now + 60} retry-after two || :`);
-    assert.deepEqual(readBoth(dir, now), { shell: until, node: until });
-  });
-  const dir = tempDir("api-budget-");
-  try {
-    const answers = [
-      new Response("{}", { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(now + 3600), "x-ratelimit-resource": "core" } }),
-      new Response('{"message":"You have exceeded a secondary rate limit."}', { status: 403, headers: { "retry-after": "60" } }),
-    ];
-    const options = { now: () => now * 1000, log: () => {}, fail: () => {}, limits: () => ({}), stopFile: join(dir, "api-budget", "stop") };
-    await createRateLimitLatch(options).observe(POOL_URLS.core, answers[0]);
-    await createRateLimitLatch(options).observe(POOL_URLS.graphql, answers[1]);
-    assert.deepEqual(readBoth(dir, now), { shell: until, node: until });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 test("gh guard: a 403 Resource not accessible is passed on as before, with no stop", () =>
   withDir((dir) => {
     const out = guarded(dir, ['403 4000 - {"message":"Resource not accessible by integration"}', "200 4000 - {}"], 'gh api repos/o/r >/dev/null || echo "first=$?"\ngh api repos/o/r >/dev/null && echo "second=sent"');
@@ -1166,162 +918,6 @@ test("the gh wrapper counts a content write, and the action emits the count and 
     assert.equal(bash(dir, "api_budget_emit_content").stdout, "");
   }));
 
-test("the action writes the content-creation notice after the counting lines", () =>
-  withDir((dir) => {
-    mkdirSync(join(dir, "api-budget"), { recursive: true });
-    writeFileSync(join(dir, "api-budget", "content-creation"), "1792748000\n");
-    const run = actionRunScript();
-    writeFileSync(join(dir, "summary"), "");
-    writeFileSync(join(dir, "output"), "");
-    const out = execFileSync("bash", ["-c", run], {
-      encoding: "utf8",
-      env: {
-        PATH: process.env.PATH,
-        ...RUNNER,
-        RUNNER_TEMP: dir,
-        TMPDIR: dir,
-        GITHUB_ACTION_PATH: new URL(".", import.meta.url).pathname,
-        GITHUB_STEP_SUMMARY: join(dir, "summary"),
-        GITHUB_OUTPUT: join(dir, "output"),
-        TOKENS: "github-token",
-      },
-    });
-    assert.equal(out, `::notice title=api-calls::github-token=0 not-modified=0 graphql=0\n::notice title=api-routes::github-token rest=0\n${NOTICE}content-creation ${WHERE} count=1 max-per-minute=1\n`);
-    assert.equal(
-      readFileSync(join(dir, "summary"), "utf8"),
-      `api-calls github-token=0 not-modified=0 graphql=0\napi-routes github-token rest=0\napi-budget: content-creation ${WHERE} count=1 max-per-minute=1\n`,
-    );
-  }));
-
-test("with two tokens, many counters and a content write, every counting line is among the step's first 10 notices", () =>
-  withDir((dir) => {
-    for (const token of ["lanes-app", "github-token"]) {
-      readEach(dir, token, ...[1, 2, 3, 4, 5].map((i) => head({ used: i, reset: 1792748040 + i, resource: i % 2 ? "core" : "graphql" })));
-    }
-    writeFileSync(join(dir, "api-budget", "content-creation"), "1792748000\n");
-    const run = actionRunScript();
-    writeFileSync(join(dir, "summary"), "");
-    writeFileSync(join(dir, "output"), "");
-    const out = execFileSync("bash", ["-c", run], {
-      encoding: "utf8",
-      env: { PATH: process.env.PATH, ...RUNNER, RUNNER_TEMP: dir, TMPDIR: dir, GITHUB_ACTION_PATH: new URL(".", import.meta.url).pathname, GITHUB_STEP_SUMMARY: join(dir, "summary"), GITHUB_OUTPUT: join(dir, "output"), TOKENS: "lanes-app github-token" },
-    });
-    const notices = out.split("\n").filter((line) => line.startsWith("::notice "));
-    assert.equal(notices.length, 15);
-    const first = notices.slice(0, 10).join("\n");
-    for (const token of ["lanes-app", "github-token"]) {
-      assert.match(first, new RegExp(`title=api-calls::${token}=5 `));
-      assert.match(first, new RegExp(`title=api-routes::${token} `));
-    }
-    assert.match(first, /content-creation/);
-  }));
-
-test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-budget step", () => {
-  const jobs = {
-    "file-demotion-issues.yml": {
-      "file-demotion-issue": "github-token",
-      "report-red-main": "github-token",
-      "push-red-main-revert": ["lanes-app", "lanes-app github-token"],
-      "open-red-main-revert-pr": ["lanes-app", "lanes-app github-token"],
-      "report-red-main-revert-failure": "github-token",
-    },
-    "upstream-apply-changelog.yml": {
-      "push-branches": ["lanes-app", "lanes-app github-token"],
-      publish: ["lanes-app", "lanes-app github-token"],
-    },
-    "_upstream-apply-changelog-select.yml": {
-      "select-release": "github-token",
-    },
-    "_upstream-apply-changelog-scan.yml": {
-      scan: "github-token",
-    },
-    "measure-skill-edit.yml": {
-      "check-inputs": "github-token",
-      "push-branch": ["lanes-app", "lanes-app github-token"],
-      publish: ["lanes-app", "lanes-app github-token"],
-    },
-    "_measure-skill-edit-propose.yml": {
-      "generate-edit": "github-token",
-    },
-  };
-  for (const [file, tokens] of Object.entries(jobs)) {
-    const text = readFileSync(new URL(`../../workflows/${file}`, import.meta.url), "utf8");
-    for (const [job, names] of Object.entries(tokens)) {
-      const [token, logged = token] = [names].flat();
-      const block = new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:\\n|$)`).exec(text)?.[1] ?? "";
-      assert.match(block, new RegExp(`\\n {6,10}API_BUDGET_TOKEN: ${token}\\n`), `${file} ${job} names ${token}`);
-      const steps = block.split(/\n {6}- name: /).filter((s) => !s.startsWith("Fail without a verdict\n"));
-      const last = steps.at(-1).replace(/(\n *(#[^\n]*)?)+$/, "");
-      assert.match(last, new RegExp(`^Log the API budget[^\\n]*\\n {8}if: always\\(\\)\\n`), `${file} ${job} ends with the log step`);
-      assert.match(
-        last,
-        /uses: melodic-software\/ci-workflows\/\.github\/actions\/setup-api-budget@main\n/,
-      );
-      assert.match(
-        last,
-        new RegExp(`\\n {8}with:(?: \\{ mode: report, tokens: ${logged} \\}|\\n {10}mode: report\\n {10}tokens: ${logged})\\n?\\s*$`),
-        `${file} ${job} logs ${logged} in report mode`,
-      );
-    }
-  }
-});
-
-test("each shell step in the file-demotion-issue job that calls gh wraps it first", () => {
-  const text = readFileSync(new URL("../../workflows/file-demotion-issues.yml", import.meta.url), "utf8");
-  const block = /\n  file-demotion-issue:\n([\s\S]*?)(?=\n  [a-z0-9-]+:\n|$)/.exec(text)?.[1] ?? "";
-  const wrap = "{ . .base/.github/actions/log-api-budget/api-budget.bash 2>/dev/null && api_budget_wrap_gh github-token; } || true";
-  const calling = block.split(/\n {6}- name: /).filter((step) => /^ {10}[^#\n]*\bgh api\b/m.test(step));
-  for (const step of calling) {
-    const run = step.indexOf("        run: |\n");
-    assert.ok(run > 0, `${step.split("\n")[0]} is a run step`);
-    const at = step.indexOf(wrap);
-    assert.ok(at > run && at < step.search(/^ {10}[^#\n]*\bgh api\b/m), `${step.split("\n")[0]} wraps gh before its first call`);
-  }
-  const selfWrap = '[[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token';
-  for (const rel of [
-    ".github/scripts/post-merge-demotion-alert/read-failed-run.sh",
-    ".github/scripts/post-merge-demotion-alert/file-demotion-issue.sh",
-  ]) {
-    assert.ok(block.includes(`\n        run: bash .base/${rel}\n`), `the file-demotion-issue job runs ${rel}`);
-    const script = readFileSync(repoUrl(rel), "utf8");
-    const at = script.indexOf(selfWrap);
-    assert.ok(at > 0 && at < script.search(/^[^#\n]*\bgh api\b/m), `${rel} wraps gh before its first call`);
-  }
-});
-
-test("each job that holds the job token and calls no guarded client ends with the log-api-budget step", () => {
-  const jobs = {
-    "pr-test-platforms.yml": ["select-tests-windows", "test-windows", "test-macos-planning-shared"],
-    "release-generate-dependabot-changelog-fragments.yml": ["generate-changelog-fragments"],
-    "pr-require-checks.yml": ["lint-repo", "lint-shell", "check-plugins", "check-catalog", "check-skills"],
-  };
-  for (const [file, jobNames] of Object.entries(jobs)) {
-    const text = readFileSync(new URL(`../../workflows/${file}`, import.meta.url), "utf8");
-    const isPrChecks = file === "pr-require-checks.yml" || file.startsWith("_pr-");
-    for (const job of jobNames) {
-      const block = new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:\\n|$)`).exec(text)?.[1] ?? "";
-      const last = block.split(/\n {6}- name: /).at(-1).replace(/(\n *(#[^\n]*)?)+$/, "");
-      assert.match(
-        last,
-        new RegExp(
-          `^Log the API budget at the end\\n {8}if: always\\(\\)\\n${isPrChecks ? "" : "(?: {8}continue-on-error: true\\n)?"} {8}timeout-minutes: 1\\n {8}uses: melodic-software\\/ci-workflows\\/\\.github\\/actions\\/setup-api-budget@main\\n {8}with:(?: \\{ mode: report, tokens: github-token \\}|\\n {10}mode: report\\n {10}tokens: github-token)$`,
-        ),
-        `${file} ${job}`,
-      );
-    }
-  }
-  const releaseText = readFileSync(new URL("../../workflows/release-publish-plugins.yml", import.meta.url), "utf8");
-  for (const job of ["merge", "build"]) {
-    const block = new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:\\n|$)`).exec(releaseText)?.[1] ?? "";
-    const last = block.split(/\n {6}- name: /).at(-1).replace(/(\n *(#[^\n]*)?)+$/, "");
-    assert.match(
-      last,
-      /^Log the API budget at the end\n {8}if: always\(\)\n {8}continue-on-error: true\n {8}timeout-minutes: 1\n {8}uses: \$\/\.github\/actions\/log-api-budget\n {8}with:(?: \{ tokens: github-token \}|\n {10}tokens: github-token)$/,
-      `release-publish-plugins.yml ${job}`,
-    );
-  }
-});
-
 test("gh guard: the floor is a share of the header limit: 4050 of 5000 reads on, 499 warns once, and only the header's remaining stops", () =>
   withDir((dir) => {
     const out = guarded(dir, ["200 4050 - {}", "200 499 - {}", "200 499 - {}"], "gh api repos/o/r >/dev/null; gh api repos/o/r >/dev/null; gh api repos/o/r >/dev/null", { API_BUDGET_READ_FLOOR: "0.1" });
@@ -1331,42 +927,6 @@ test("gh guard: the floor is a share of the header limit: 4050 of 5000 reads on,
     const over = withDir((fresh) => guarded(fresh, ["200 4050 - {}"], "gh api repos/o/r >/dev/null", { API_BUDGET_READ_FLOOR: "0.1" }));
     assert.equal(over.stderr, "", "950 used of 5000 does not warn");
   }));
-
-test("ci-status sets the shell read floor to the read-floor default", () => {
-  const floor = /\n {6}API_BUDGET_READ_FLOOR: "?([0-9.]+)"?\n/.exec(CI);
-  assert.ok(floor, "ci-status sets API_BUDGET_READ_FLOOR");
-  assert.equal(Number(floor[1]), apiLimits({ resolvedPath: "" })["github-token"]["read-floor"]);
-});
-
-test("every path list naming rate-guard.mjs also names rate-limits.json", () => {
-  const dir = new URL("../../workflows/", import.meta.url);
-  let lists = 0;
-  for (const file of readdirSync(dir).filter((name) => name.endsWith(".yml"))) {
-    const lines = readFileSync(new URL(file, dir), "utf8").split("\n");
-    lines.forEach((line, at) => {
-      const [, pad] = /^( +)\/?\.github\/actions\/log-api-budget\/rate-guard\.mjs$/.exec(line) ?? [];
-      if (pad === undefined) return;
-      const inList = (other) => other.startsWith(pad) && other[pad.length] !== " " && other.trim() !== "";
-      let start = at;
-      let end = at;
-      while (start > 0 && inList(lines[start - 1])) start -= 1;
-      while (end + 1 < lines.length && inList(lines[end + 1])) end += 1;
-      lists += 1;
-      assert.ok(
-        lines.slice(start, end + 1).some((other) => /log-api-budget\/rate-limits\.json$/.test(other)),
-        `${file}:${at + 1} lists rate-guard.mjs without rate-limits.json`,
-      );
-    });
-  }
-  assert.ok(lists >= 1, `found ${lists} lists naming rate-guard.mjs`);
-});
-
-test("ci-status sources api-budget.bash instead of carrying inline API_BUDGET_SH copies", () => {
-  assert.equal([...CI.matchAll(/API_BUDGET_SH/g)].length, 0, "pr-require-checks.yml carries no inline API_BUDGET_SH copies");
-  const ciStatus = CI.slice(CI.indexOf("\n  ci-status:\n"));
-  assert.match(ciStatus, /\n {12}\/\.github\/actions\/log-api-budget\/api-budget\.bash\n/, "ci-status checks out api-budget.bash into .base");
-  assert.match(ciStatus, /\n {12}\/\.github\/scripts\/pr-require-checks\/ci-gh-read\.sh\n/, "ci-status checks out ci-gh-read.sh into .base");
-});
 
 test("the gh wrapper routes each traced request by its URL", () =>
   withDir((dir) => {

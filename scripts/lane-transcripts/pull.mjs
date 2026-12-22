@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 
 import { OpenError, openRecord, parsePrivateKey } from "./envelope.mjs";
+import { copyRunOtelOutcomes, isRecordCoveredByOtel } from "./otel-outcomes.mjs";
 import {
   appendOutcome,
   appendRow,
@@ -543,14 +544,16 @@ function allPages(deps, kind, url, key) {
 }
 
 /**
- * One run's lane-outcome records, read from each job's check-run annotations
- * (written per credential attempt), one job at a time,
- * reading only a job that ran a LANE_STEP step. Each row names how many records
- * its job holds, so heldOutcomes can drop a job an interrupted pull left half
- * written. A record whose own run id or attempt names another run attempt is
- * dropped, as is one that lacks either and carries another trace id. The record
- * reader loads here, not at the top of this file, so `pull` still runs from an
- * export that holds only the files it needs.
+ * One run's lane-outcome records. Prefers unexpired `automation-otel-*`
+ * artifacts (supporting both zipped and `archive: false` raw JSON/JSONL) and
+ * falls back to each job's check-run annotations only for historical/expired
+ * runs that carry no `automation-otel-*` lane-outcome records. Each row names
+ * how many records its artifact or job holds, so heldOutcomes can drop a
+ * source an interrupted pull left half written. A record whose own run id or
+ * attempt names another run attempt is dropped, as is one that lacks either
+ * and carries another trace id. The record validator loads here, not at the
+ * top of this file, so `pull` still runs from an export that holds only the
+ * files it needs.
  */
 function recordMatchesRunAttempt(record, runId, runAttempt, traceId) {
   const namesAttempt = record.runId !== undefined && record.runAttempt !== undefined;
@@ -559,7 +562,7 @@ function recordMatchesRunAttempt(record, runId, runAttempt, traceId) {
   return namesAttempt || (record.traceId ?? traceId) === traceId;
 }
 
-function collectJobOutcomeRows({ run, job, traceId, annotations, readRecord, tally }) {
+function collectJobOutcomeRows({ run, job, traceId, annotations, readRecord, coverage, tally }) {
   const rows = [];
   for (const annotation of annotations) {
     const record = readRecord(annotation?.message);
@@ -568,6 +571,7 @@ function collectJobOutcomeRows({ run, job, traceId, annotations, readRecord, tal
       tally.mismatched++;
       continue;
     }
+    if (isRecordCoveredByOtel(coverage, job.run_attempt, record)) continue;
     rows.push({
       run_id: run.id,
       run_attempt: job.run_attempt,
@@ -597,15 +601,33 @@ function shouldInspectOutcomeJob(job, known, tally) {
   return true;
 }
 
-function copyRunOutcomes({ sink, repo, deps, run, known, tally }) {
-  const { readRecord } = createRequire(import.meta.url)("../../.github/scripts/lib/lane-outcome.mjs");
+function copyRunOutcomes({ sink, repo, deps, run, known, knownRecords, tally }) {
+  const { readRecord, validRecord } = createRequire(import.meta.url)("../../.github/scripts/lib/lane-outcome.mjs");
+  const coveredKeys = copyRunOtelOutcomes({
+    run,
+    known,
+    knownRecords,
+    tally,
+    io: {
+      deps,
+      validRecord,
+      tmpDir: paths(sink).tmp,
+      ensureTmpDir: () => ensureDir(paths(sink).tmp),
+      listArtifacts: (runId) => allPages(deps, "artifacts-read", `repos/${repo}/actions/runs/${runId}/artifacts`, "artifacts"),
+      downloadArtifact: (id) => fetched("artifact-zip", () => ghRetried(deps, ["api", `repos/${repo}/actions/artifacts/${id}/zip`])),
+      appendOutcome: (row) => appendOutcome(sink, row),
+      traceIdOf,
+      laneOf,
+      recordMatchesRunAttempt,
+    },
+  });
   const jobs = allPages(deps, "jobs-read", `repos/${repo}/actions/runs/${run.id}/jobs?filter=all`, "jobs");
   for (const job of jobs) {
     if (!shouldInspectOutcomeJob(job, known, tally)) continue;
     const traceId = traceIdOf(run.id, job.run_attempt);
     const annotations = allPages(deps, "annotations-read", `repos/${repo}/check-runs/${job.id}/annotations`, null);
     tally.jobs++;
-    const rows = collectJobOutcomeRows({ run, job, traceId, annotations, readRecord, tally });
+    const rows = collectJobOutcomeRows({ run, job, traceId, annotations, readRecord, coverage: coveredKeys, tally });
     for (const row of rows) {
       appendOutcome(sink, { ...row, job_records: rows.length });
       known.add(job.id);
@@ -672,7 +694,7 @@ function initOutcomeWindows(own, now, settled) {
   return { cursors, recent, backlogEnd: { ...recent } };
 }
 
-function processOutcomeRun({ sink, repo, deps, run, known, read, tally, failedKinds }) {
+function processOutcomeRun({ sink, repo, deps, run, known, knownRecords, read, tally, failedKinds }) {
   if (!run.id || run.head_repository?.id !== run.repository?.id) {
     tally.fork++;
     return true;
@@ -688,7 +710,7 @@ function processOutcomeRun({ sink, repo, deps, run, known, read, tally, failedKi
   }
   tally.runs++;
   try {
-    copyRunOutcomes({ sink, repo, deps, run, known, tally });
+    copyRunOutcomes({ sink, repo, deps, run, known, knownRecords, tally });
     read[key] = run.created_at;
     return true;
   } catch (error) {
@@ -699,7 +721,7 @@ function processOutcomeRun({ sink, repo, deps, run, known, read, tally, failedKi
   }
 }
 
-function readOutcomeFronts({ fronts, end, deps, repo, settled, sink, known, read, tally, failedKinds }) {
+function readOutcomeFronts({ fronts, end, deps, repo, settled, sink, known, knownRecords, read, tally, failedKinds }) {
   const listed = { ...fronts };
   const failedAt = {};
   const done = new Set();
@@ -715,7 +737,7 @@ function readOutcomeFronts({ fronts, end, deps, repo, settled, sink, known, read
     for (const run of runs) {
       const createdAt = Date.parse(run.created_at);
       fronts[workflow] = Math.min(held(), settled, createdAt);
-      if (!processOutcomeRun({ sink, repo, deps, run, known, read, tally, failedKinds })) {
+      if (!processOutcomeRun({ sink, repo, deps, run, known, knownRecords, read, tally, failedKinds })) {
         failedAt[workflow] = Math.min(held(), createdAt);
       }
     }
@@ -732,13 +754,19 @@ function pullOutcomesWithin({ sink, repo, deps, log }) {
   const state = readState(sink);
   const own = state.outcomes ?? {};
   const { cursors, recent, backlogEnd } = initOutcomeWindows(own, now, settled);
-  const known = new Set(heldOutcomes(sink).map((o) => o.check_run_id));
+  const held = heldOutcomes(sink);
+  const known = new Set(held.map((o) => o.check_run_id));
+  const knownRecords = new Map();
+  for (const o of held) {
+    if (!knownRecords.has(o.check_run_id)) knownRecords.set(o.check_run_id, []);
+    knownRecords.get(o.check_run_id).push(o);
+  }
   const read = { ...own.read_runs };
-  const tally = { runs: 0, read_runs: 0, fork: 0, skipped_runs: 0, jobs: 0, laneless_jobs: 0, known_jobs: 0, records: 0, mismatched: 0, fetch_failed: 0 };
+  const tally = { runs: 0, read_runs: 0, fork: 0, skipped_runs: 0, artifacts: 0, known_artifacts: 0, jobs: 0, laneless_jobs: 0, known_jobs: 0, records: 0, mismatched: 0, fetch_failed: 0 };
   const failedKinds = new Set();
   let exhausted = false;
   writeState(sink, { ...state, outcomes: { ...own, last_attempt_at: new Date(now).toISOString() } });
-  const shared = { deps, repo, settled, sink, known, read, tally, failedKinds };
+  const shared = { deps, repo, settled, sink, known, knownRecords, read, tally, failedKinds };
   try {
     readOutcomeFronts({ ...shared, fronts: recent, end: () => now });
     readOutcomeFronts({ ...shared, fronts: cursors, end: (workflow) => backlogEnd[workflow] });

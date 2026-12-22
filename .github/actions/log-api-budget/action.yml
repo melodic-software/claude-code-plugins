@@ -53,8 +53,8 @@ runs:
   steps:
     - name: Log the API budget
       id: log
-      shell: bash
-      env:
-        TOKENS: ${{ inputs.tokens }}
-        OUTSIDE: ${{ inputs.outside }}
-      run: bash "$GITHUB_ACTION_PATH/log-api-budget.sh"
+      uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+      with:
+        mode: report
+        tokens: ${{ inputs.tokens }}
+        outside: ${{ inputs.outside }}
