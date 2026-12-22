@@ -34,6 +34,7 @@ which every partner's client already handled.
 MD
 
 cat >src/api/schema.graphql <<'GQL'
+# ADR 0002
 type Query {
   orders(offset: Int!, limit: Int!): [Order!]!
 }
