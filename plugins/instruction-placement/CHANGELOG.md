@@ -3,6 +3,12 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.9.3] - 2026-12-22
+
+### Changed
+
+- Replace duplicated effort-sweep figures, model stamps, and issue links in `placement-reviewer.md`, `skills/migrate/reference/sources.md`, `scripts/verify-load.sh`, `skills/migrate/scripts/cutover-check.sh`, `skills/migrate/scripts/remove-shims.sh`, and `evals/adherence-experiment.sh` with concise pointers to `docs/conventions/effort-calibration.md` (runtime pins and `agent-review.md` caveats unchanged).
+
 ## [3.9.2] - 2026-12-22
 
 ### Changed

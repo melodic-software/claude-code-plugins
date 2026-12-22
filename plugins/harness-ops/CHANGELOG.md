@@ -3,6 +3,12 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.6.11] - 2026-12-22
+
+### Changed
+
+- Replace duplicated effort-sweep prose and model stamps in `skills/lanes/context/config.md` and `skills/lanes/scripts/restart-consumer.sh` with concise pointers to `docs/conventions/effort-calibration.md` (runtime pins unchanged).
+
 ## [13.6.10] - 2026-12-22
 
 ### Changed

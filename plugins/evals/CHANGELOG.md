@@ -1,5 +1,11 @@
 # Changelog: evals
 
+## [0.37.11] - 2026-12-22
+
+### Changed
+
+- `plugin-eval/reference/records.md`: keep operational timeout sizing formula and `#timing-anchors` heading while pointing measured per-model sweep tables and turn-cap run links at `docs/conventions/effort-calibration.md`.
+
 ## [0.37.10] - 2026-12-22
 
 ### Changed
