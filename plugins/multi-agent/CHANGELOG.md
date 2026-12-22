@@ -3,6 +3,12 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.10] - 2026-12-22
+
+### Changed
+
+- Raised `drift-checker` and `drift-reader` `maxTurns` backstops to 80 and added deterministic wall-clock pacing context to `drift-audit.js` and `registry-audit.js`.
+
 ## [7.2.9] - 2026-12-22
 
 ### Changed

@@ -4,6 +4,12 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.9.8] - 2026-12-22
+
+### Changed
+
+- Dropped the redundant same-vendor degraded second verifier arm and third self-reconciliation pass in `docpage-digest-batch.js`, updated `verify-batch-page.py` to accept single-arm verification when arm B is absent, and added deterministic wall-clock pacing context.
+
 ## [3.9.7] - 2026-12-21
 
 ### Changed

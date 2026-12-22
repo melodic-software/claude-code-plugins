@@ -3,6 +3,12 @@
 All notable changes to the `performance` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.18.5] - 2026-12-22
+
+### Changed
+
+- Raised `go-faster-sweeper` `maxTurns` to 100, removed turn-34 countdown prose, and added 60-minute lock wall-clock pacing guidance.
+
 ## [0.18.4] - 2026-12-21
 
 ### Changed

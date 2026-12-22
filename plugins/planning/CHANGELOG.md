@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.9.9] - 2026-12-22
+
+### Changed
+
+- Raised `plan-reviewer` `maxTurns` to 80 and added deterministic wall-clock pacing context to `plan-panel.js`.
+
 ## [8.9.8] - 2026-12-22
 
 ### Fixed

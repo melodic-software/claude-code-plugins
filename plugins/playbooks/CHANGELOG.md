@@ -4,6 +4,12 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.40.2] - 2026-12-22
+
+### Changed
+
+- Removed isolated all-caps booster phrasing from `fable-5` calibration and context-economy references.
+
 ## [0.40.1] - 2026-12-22
 
 ### Fixed

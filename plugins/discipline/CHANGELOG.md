@@ -5,6 +5,12 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.33.5] - 2026-12-22
+
+### Changed
+
+- Scoped disk re-reads in `follow-operating-procedures` to files modified, unloaded, or dropped after compaction.
+
 ## [0.33.4] - 2026-12-21
 
 ### Changed

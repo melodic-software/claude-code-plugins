@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [11.11.8] - 2026-12-22
+
+### Changed
+
+- Aligned `unattended-appended-prompt.md` verification cadence with the once-at-completion policy and added wall-clock pacing and harness-problem reporting guidance.
+
 ## [11.11.7] - 2026-12-22
 
 ### Changed
