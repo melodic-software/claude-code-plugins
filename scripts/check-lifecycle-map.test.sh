@@ -95,7 +95,7 @@ expect "missing workflows dir exits 2" 2 "workflows directory not found" --check
 
 f="$scratch/clean"
 make_fixture "$f"
-run_fixture "$f" "matching map, marketplace and workflows pass" 0 "matches all 3 workflow(s) and all 2 plugin(s)"
+run_fixture "$f" "matching map, marketplace and workflows pass" 0 "places 3 of 3 workflow(s) and all 2 plugin(s)"
 
 f="$scratch/missing-plugin"
 make_fixture "$f"
@@ -142,7 +142,8 @@ run_fixture "$f" "workflow file missing from map fails" 1 "MISSING WORKFLOW: 'un
 f="$scratch/synced-wf-without-row"
 make_fixture "$f"
 : >"$f/.github/workflows/synced.yml"
-run_fixture "$f" "a workflow the standards sync delivers needs no row" 0 "matches all"
+run_fixture "$f" "a synced workflow without a row draws a notice" 0 "::notice::UNPLACED SYNCED WORKFLOW: the standards sync delivers 'synced.yml'"
+run_fixture "$f" "a synced workflow without a row is not counted as placed" 0 "places 3 of 4 workflow(s)"
 
 f="$scratch/synced-wf-row-first"
 make_fixture "$f"
@@ -150,7 +151,8 @@ awk '
   /Required CI/ { print; print "| Synced (`synced.yml`) | own run | runner | no | push | diff | status |"; next }
   { print }
 ' "$scratch/clean/docs/conventions/lifecycle-map/README.md" >"$f/docs/conventions/lifecycle-map/README.md"
-run_fixture "$f" "a synced workflow's row may land before its file" 0 "matches all"
+run_fixture "$f" "a synced workflow's row ahead of its file draws a notice" 0 "::notice::ROW AHEAD OF ITS WORKFLOW:"
+run_fixture "$f" "a row ahead of its file is not counted as placed" 0 "places 3 of 3 workflow(s)"
 
 f="$scratch/missing-wf"
 STANDARDS_DIR="$scratch/no-standards" run_fixture "$f" "an unplaced workflow with no standards checkout exits 2" 2 "cannot tell whether the standards sync delivers these workflows: unmapped.yml"

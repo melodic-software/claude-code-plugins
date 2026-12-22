@@ -50,6 +50,15 @@ import diff_risk  # noqa: E402
 WORKFLOWS = ROOT / ".github/workflows"
 PIPELINE = "docs/conventions/pr-pipeline.yaml"
 GATE_WORKFLOWS = "hold-floor GATE_WORKFLOWS"
+LIFECYCLE_MAP = "docs/conventions/lifecycle-map/README.md"
+FLOOR_PINS = (
+    "plugins/source-control/skills/babysit-prs/scripts/tests/test_floor_paths.py"
+)
+SYNCED_WORKFLOW_FIX = (
+    "For a workflow the standards sync delivers, leave the sync branch alone, since the bot rewrites it: "
+    f"in a pull request to main, add the workflow's row to {LIFECYCLE_MAP} and its `class: gate` row "
+    f"above the GATE_WORKFLOWS block in {PIPELINE}, run the script, and update the pins in {FLOOR_PINS}."
+)
 
 
 def marker(lines: list[str], texts: tuple[str, ...], path: str) -> int:
@@ -73,10 +82,25 @@ def block(lines: list[str], label: str, path: str) -> tuple[int, int]:
     return begin, end
 
 
-def config_rows() -> diff_risk.FloorRows:
+def config_rows() -> tuple[tuple[str, str, bool], ...]:
     lines = (ROOT / PIPELINE).read_text(encoding="utf-8").split("\n")
     begin, end = block(lines, GATE_WORKFLOWS, PIPELINE)
-    return babysit_merge_policy.floor_paths_in("\n".join(lines[:begin] + lines[end:]))
+    config = "\n".join(lines[:begin] + lines[end:])
+    return cast(
+        tuple[tuple[str, str, bool], ...], babysit_merge_policy.floor_paths_in(config)
+    )
+
+
+def undelivered_workflows() -> list[str]:
+    placed = (ROOT / LIFECYCLE_MAP).read_text(encoding="utf-8")
+    return [
+        glob
+        for glob, _, _ in config_rows()
+        if glob.startswith(".github/workflows/")
+        and "*" not in glob
+        and not (WORKFLOWS / pathlib.PurePosixPath(glob).name).is_file()
+        and f"`{pathlib.PurePosixPath(glob).name}`" not in placed
+    ]
 
 
 def gate_workflows() -> list[str]:
@@ -383,6 +407,14 @@ def main(argv: list[str]) -> int:
     if argv and not check:
         print(__doc__, file=sys.stderr)
         return 2
+    if unknown := undelivered_workflows():
+        print(
+            f"sync-hold-floor: {PIPELINE} has floor-paths rows for workflows that do not exist: "
+            f"{', '.join(unknown)}. Correct the name, or delete the row if the workflow is gone. "
+            f"{SYNCED_WORKFLOW_FIX} A {LIFECYCLE_MAP} row for a workflow standards does not deliver is not "
+            "a fix: scripts/check-lifecycle-map.sh fails it."
+        )
+        return 1
     stale = 0
     for path in BLOCKS:
         file = ROOT / path
@@ -407,7 +439,8 @@ def main(argv: list[str]) -> int:
             print(f"sync-hold-floor: rewrote {path}")
     if check and stale:
         print(
-            f"sync-hold-floor: {stale} file(s) stale; run python3 -I scripts/sync-hold-floor.py"
+            f"sync-hold-floor: {stale} file(s) stale. Run python3 -I scripts/sync-hold-floor.py and commit "
+            f"what it rewrites. {SYNCED_WORKFLOW_FIX} Editing a generated block by hand is not a fix."
         )
         return 1
     return 0

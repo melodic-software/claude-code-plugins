@@ -12,8 +12,8 @@ This map is a point-in-time snapshot, written by hand. **As of**: 2026-12-22, ev
 `.github/workflows/*.yml` file has a row, named in its Task cell or its Shape cell, and every
 plugin in `.claude-plugin/marketplace.json` is listed once under [Plugins](#plugins). Required CI
 runs `scripts/check-lifecycle-map.sh --check` to enforce that file and plugin parity, except that a
-workflow the `standards` sync delivers may land before or after its row; triggers,
-jobs, outputs, and which plugin skills or scripts a workflow runs are not checked automatically.
+workflow the `standards` sync delivers may land before or after its row, with a notice until both
+are here; triggers, jobs, outputs, and which plugin skills or scripts a workflow runs are not checked automatically.
 **Recheck trigger**: a pull request that changes a workflow's triggers, jobs or outputs, or changes
 which plugin skills or scripts a workflow runs; update the rows and the as-of date in the same pull
 request.

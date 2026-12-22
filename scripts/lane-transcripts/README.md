@@ -93,8 +93,8 @@ for this repository. A name is `lane-transcript-<job-id>-<attempt>`: `TRANSCRIPT
 agent reusables this repository calls, and the pull lists each with attempts 1 to 3.
 `pull.test.mjs` fails when a workflow that calls `upload-lane-transcript` or uploads a
 `lane-transcript-` artifact itself is missing from that list, or a local job-id is (an expression
-in it matches any text), and when a `ci-workflows` reusable this repository passes secrets to,
-which an agent leg needs, is not in that list. So a new upload step adds its job-id there, and a job-id
+in it matches any text), and when a `ci-workflows` reusable this repository passes an agent
+credential to is not in that list. So a new upload step adds its job-id there, and a job-id
 holds no value a fixed list cannot name, such as an issue number. A job-id that changes inside a
 reusable is checked only against `execute-agent-artifacts.fixture.json`, the artifact names a
 review run and a triage run uploaded, captured from the artifacts API: the test fails when the

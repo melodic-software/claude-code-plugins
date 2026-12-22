@@ -178,8 +178,8 @@
       "name": "github-workflows-loc",
       "command": "python3 scripts/github-workflow-loc.py",
       "field": "workflows",
-      "goal": "Total lines across the tracked .github/workflows/*.yml and *.yaml files this repository owns, without those the standards sync writes, stay at or below this ceiling (#20855).",
-      "ceiling": 6549
+      "goal": "Total lines across the tracked .github/workflows/*.yml and *.yaml files this repository owns, without those the standards sync last wrote, stay at or below this ceiling (#20855).",
+      "ceiling": 6601
     },
     {
       "name": "github-actions-loc",

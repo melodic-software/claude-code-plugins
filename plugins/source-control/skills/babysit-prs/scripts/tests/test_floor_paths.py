@@ -1,10 +1,12 @@
-# test-scope: scripts/sync-hold-floor.py .github/scripts/pr-merge/merge-holds.mjs .github/workflows/* docs/conventions/pr-pipeline.yaml
+# test-scope: scripts/sync-hold-floor.py .github/scripts/pr-merge/merge-holds.mjs .github/workflows/* docs/conventions/pr-pipeline.yaml docs/conventions/lifecycle-map/README.md
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import hashlib
 import importlib.util
+import io
 import json
 import pathlib
 import re
@@ -175,6 +177,28 @@ class TheEffectiveFloorDidNotMove(unittest.TestCase):
             [row for row in after[0] if row[0].startswith(".github/workflows/")],
             [(declared, "gate"), (".github/workflows/derived.yml", "gate")],
         )
+
+    def test_a_workflow_row_needs_its_file_or_a_lifecycle_map_row(self):
+        landed, coming, typo = (
+            f".github/workflows/{name}.yml" for name in ("landed", "coming", "typo")
+        )
+        rows = tuple((glob, "gate", True) for glob in (landed, coming, typo))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / landed).parent.mkdir(parents=True)
+            (root / landed).touch()
+            (root / sync.LIFECYCLE_MAP).parent.mkdir(parents=True)
+            (root / sync.LIFECYCLE_MAP).write_text("| `coming.yml` |", encoding="utf-8")
+            with (
+                mock.patch.object(sync, "ROOT", root),
+                mock.patch.object(sync, "WORKFLOWS", root / ".github/workflows"),
+                mock.patch.object(sync, "config_rows", return_value=rows),
+            ):
+                self.assertEqual(sync.undelivered_workflows(), [typo])
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    self.assertEqual(sync.main(["--check"]), 1)
+        self.assertIn(typo, output.getvalue())
 
     def test_row_order_decides_nothing(self):
         reordered = floor_for(tuple(reversed(ROWS)))

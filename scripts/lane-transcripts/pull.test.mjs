@@ -263,19 +263,34 @@ function jobBlockAt(lines, index) {
   return lines.slice(start, end === -1 ? undefined : end);
 }
 
-test("the puller lists exactly the ci-workflows reusables this repository passes secrets to, which an agent leg needs", () => {
+const passesAgentCredential = (jobBlock) => {
+  const start = jobBlock.findIndex((line) => /^ {4}secrets:/.test(line));
+  if (start === -1) return false;
+  const end = jobBlock.findIndex((line, i) => i > start && /^ {0,4}\S/.test(line));
+  return jobBlock.slice(start, end === -1 ? undefined : end).some((line) => /^ {4}secrets:\s*inherit\b|^ {6}\w*(?:AGENT|CLAUDE|GEMINI|OPENAI)\w*:/.test(line));
+};
+
+test("a credential that no agent leg reads does not make a reusable an agent one", () => {
+  const job = (...secrets) => ["  call:", "    uses: x", "    secrets:", ...secrets, "    with:", "      CLAUDE_MODEL: x"];
+  assert.equal(passesAgentCredential(job("      APP_TOKEN: x")), false);
+  assert.equal(passesAgentCredential(job("      CLAUDE_CODE_OAUTH_TOKEN: x")), true);
+  assert.equal(passesAgentCredential(["  call:", "    secrets: inherit"]), true);
+  assert.equal(passesAgentCredential(["  call:", "    uses: x"]), false);
+});
+
+test("the puller lists exactly the ci-workflows reusables this repository passes an agent credential to", () => {
   const credentialed = new Set();
   for (const [file, lines] of workflowLines()) {
     lines.forEach((line, i) => {
       const reusable = /^\s+uses:\s*melodic-software\/ci-workflows\/\.github\/workflows\/([^@\s]+)@/.exec(line)?.[1];
-      if (!reusable || !jobBlockAt(lines, i).some((l) => /^ {4}secrets:/.test(l))) return;
+      if (!reusable || !passesAgentCredential(jobBlockAt(lines, i))) return;
       const key = `ci-workflows/${reusable}`;
-      assert.ok(TRANSCRIPT_JOB_IDS[key], `${file}:${i + 1}: ${reusable} is passed secrets, so its agent legs can upload transcripts the pull would miss. In pull.mjs add "${key}" with those legs' job ids to TRANSCRIPT_JOB_IDS, and this workflow to TRANSCRIPT_CALLERS`);
+      assert.ok(TRANSCRIPT_JOB_IDS[key], `${file}:${i + 1}: ${reusable} is passed an agent credential, so its agent legs can upload transcripts the pull would miss. If it runs no agent, stop passing it that credential (name each secret instead of using inherit). Otherwise, in pull.mjs add "${key}" with those legs' job ids to TRANSCRIPT_JOB_IDS, and this workflow to TRANSCRIPT_CALLERS`);
       credentialed.add(key);
     });
   }
   const listed = Object.keys(TRANSCRIPT_JOB_IDS).filter((key) => key.startsWith("ci-workflows/"));
-  assert.deepEqual(listed.sort(), [...credentialed].sort(), "a reusable in TRANSCRIPT_JOB_IDS is passed no secrets by any workflow: delete its rows in pull.mjs");
+  assert.deepEqual(listed.sort(), [...credentialed].sort(), "a reusable in TRANSCRIPT_JOB_IDS is passed no agent credential by any workflow: delete its rows in pull.mjs");
 });
 
 /**

@@ -260,12 +260,18 @@ fi
 
 synced_hint="If the standards sync delivers it, the standards checkout is out of date: update it, or set STANDARDS_DIR to a current one"
 for w in "${unplaced[@]}"; do
-  [[ -z "${synced_set[$w]:-}" ]] || continue
+  if [[ -n "${synced_set[$w]:-}" ]]; then
+    echo "::notice::UNPLACED SYNCED WORKFLOW: the standards sync delivers '$w' and no task row of $MAP places it. Add a row to the table of the stage it runs in, with \`$w\` in the Task cell"
+    continue
+  fi
   report "MISSING WORKFLOW: '$w' exists in $WORKFLOWS_DIR but is not placed in any task row of $MAP. Add a row to the table of the stage it runs in, with \`$w\` in the Task cell; naming it in another row's 'own run after' does not place it. $synced_hint"
 done
 
 for w in "${absent[@]}"; do
-  [[ -z "${synced_set[$w]:-}" ]] || continue
+  if [[ -n "${synced_set[$w]:-}" ]]; then
+    echo "::notice::ROW AHEAD OF ITS WORKFLOW: $MAP line ${wf_refs[$w]} names '$w', which the standards sync has yet to deliver. Merge the open standards sync pull request"
+    continue
+  fi
   report "STALE WORKFLOW: '$w' is referenced in $MAP (line ${wf_refs[$w]}) but does not exist in $WORKFLOWS_DIR. Delete each row and reference that names it, or correct the name if the file was renamed. $synced_hint"
 done
 
@@ -293,5 +299,5 @@ fi
 
 wf_count="$(printf '%s' "$disk_workflows" | grep -c . || true)"
 mp_count="$(printf '%s\n' "$mp_plugins" | LC_ALL=C sort -u | grep -c . || true)"
-echo "check-lifecycle-map: $MAP matches all $wf_count workflow(s) and all $mp_count plugin(s)"
+echo "check-lifecycle-map: $MAP places $((wf_count - ${#unplaced[@]})) of $wf_count workflow(s) and all $mp_count plugin(s)"
 exit 0
