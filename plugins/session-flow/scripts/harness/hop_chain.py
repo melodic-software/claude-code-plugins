@@ -80,8 +80,7 @@ from harness_telemetry import (  # noqa: E402
 from io_streams import utf8_streams  # noqa: E402  (io_streams.py in the parent dir)
 from transcript_reader import iter_records  # noqa: E402  (transcript_reader.py in the parent dir)
 
-# Default hop effort: medium (claude-opus-5-6 / 2.1.354, 2026-12-21: 12/12 PASS, -22.3% cost, -20.1% turns, -15.7% p50 dur):
-# https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7931196277
+# Default hop effort: medium (calibrated in docs/conventions/effort-calibration.md).
 DEFAULT_HOP_EFFORT = "medium"
 
 

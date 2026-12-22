@@ -8,8 +8,7 @@ CLAUDE_BIN=""
 KEEP=0
 FILLER_SECTIONS=24
 EFFORT=""
-# Default effort: medium (claude-opus-5-6 / 2.1.354, 2026-12-21: 6/6 ctrl & 6/6 trt, 6/6 match vs high, 50.49s vs 50.08s):
-# https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7931196277
+# Default effort: medium (calibrated in docs/conventions/effort-calibration.md).
 DEFAULT_EFFORT="medium"
 
 usage() {

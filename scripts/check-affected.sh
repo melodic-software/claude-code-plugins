@@ -756,8 +756,13 @@ parity_gate "$((${#changed[@]} > 0 && $(command -v node >/dev/null 2>&1 && echo 
 mfl_cli="$(std_cached_cli components/max-file-lines/check-max-file-lines.mjs)"
 mfl_need=0
 if ((max_lines_cfg_touched)) || { ((${#changed[@]} > 0)) && awk 'FNR >= 1000 { f = 1; exit 0 } END { exit !f }' "${changed[@]}" 2>/dev/null; }; then mfl_need=1; fi
+mfl_cfg="$top/.github/max-file-lines.json"
+mfl_mode="advisory"
+if [[ -f "$mfl_cfg" ]] || git -C "$top" cat-file -e "$merge_base:.github/max-file-lines.json" 2>/dev/null; then mfl_mode="enforcing"; fi
+mfl_args=(--root "$top" --mode "$mfl_mode" --base-ref "$merge_base")
+[[ -f "$mfl_cfg" ]] && mfl_args+=(--config "$mfl_cfg")
 parity_gate "$((mfl_need && $(command -v node >/dev/null 2>&1 && echo 1 || echo 0) && ${#mfl_cli} > 0))" "" max-file-lines "no changed file reaches 1000 physical lines or CLI unavailable" &&
-  run_check max-file-lines "node $mfl_cli --root . --base-ref $merge_base" node "$mfl_cli" --root "$top" --base-ref "$merge_base"
+  run_check max-file-lines "node $mfl_cli --root . --mode $mfl_mode --config .github/max-file-lines.json --base-ref $merge_base" node "$mfl_cli" "${mfl_args[@]}"
 
 parity_gate "$((${#test_files[@]} > 0))" "$tools/scripts/check-cant-fail-scan.sh" cant-fail-scan "no changed test file or checker absent" &&
   run_check cant-fail-scan "scripts/check-cant-fail-scan.sh $merge_base" "$tools/scripts/check-cant-fail-scan.sh" "$merge_base"

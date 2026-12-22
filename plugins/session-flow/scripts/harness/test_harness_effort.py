@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # test-scope: plugins/session-flow/scripts/**
-"""TDD tests for #21381 PR-I5 (Items 33 & 34):
+"""TDD tests for session-flow harness effort handling:
 effort passthrough, cli_version, duration_ms, capped classification, and
 resume_eval report effort-mismatch warning.
 """

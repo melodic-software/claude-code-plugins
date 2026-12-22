@@ -48,12 +48,9 @@ itself. Move both into `.work/lanes/` to clear the warning.
 Each example lane's level is our choice for the work the lane does. `decide` pins `high` for
 interactive decisions where verification matters. `work`, `work-2` and `babysit` pin `medium`:
 `work`/`work-2` still render the fail-closed admission verdict and pin `medium` as a measured
-exception ([`#21381`](https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7931196277),
-`claude-opus-5-6` / `2.1.354`, CI runs `50929349171` vs `50929357993`, 4 cases × 3 runs on
-`work-loop`, tying `high` at 9/12 = 75.0% and -22.1% cost / -19.9% time)
-overriding the default verdict-lane rule in `docs/plugin-philosophy.md`, and `babysit` coordinates
-and hands fixing to workers. A pinned lane does not follow a later change to its model's default
-level.
+exception (`docs/conventions/effort-calibration.md`) overriding the default verdict-lane rule in
+`docs/plugin-philosophy.md`, and `babysit` coordinates and hands fixing to workers. A pinned lane
+does not follow a later change to its model's default level.
 
 - **Pointer**: for choosing a level, see
   [Choose an effort level](https://code.claude.com/docs/en/model-config#choose-an-effort-level).

@@ -66,7 +66,11 @@ if (process.env.STUB_POLICY_RATCHETS_FAIL === "1") {
 process.stdout.write("policy-ratchets (enforcing): 0 blocking\n");
 EOF
 cat >"$std/components/max-file-lines/check-max-file-lines.mjs" <<'EOF'
+import fs from "node:fs";
 import process from "node:process";
+if (process.env.STUB_MFL_ARGS_FILE) {
+  fs.writeFileSync(process.env.STUB_MFL_ARGS_FILE, `${process.argv.slice(2).join("\n")}\n`, "utf8");
+}
 if (process.env.STUB_MAX_LINES_FAIL === "1") {
   process.stderr.write("big.txt: max-file-lines: 1005 > 1000\n");
   process.exit(1);
@@ -132,12 +136,26 @@ else
 fi
 
 rc=0
-out="$(cd "$repo" && STANDARDS_DIR="$std" bash scripts/check-affected.sh --base base 2>"$tmp/clean.err")" || rc=$?
+mfl_args_file="$tmp/mfl-args.txt"
+out="$(cd "$repo" && STANDARDS_DIR="$std" STUB_MFL_ARGS_FILE="$mfl_args_file" bash scripts/check-affected.sh --base base 2>"$tmp/clean.err")" || rc=$?
 err="$(cat "$tmp/clean.err")"
-if ((rc == 0)) && [[ "$out" == *"passed"* && "$err" != *"CI only: policy-ratchets"* && "$err" != *"CI only: cant-fail-scan"* && "$err" != *"CI only: max-file-lines"* ]]; then
-  ok "clean parity run passes and wired gates are no longer marked CI only"
+mfl_args="$(tr '\n' ' ' <"$mfl_args_file")"
+if ((rc == 0)) && [[ "$out" == *"passed"* && "$err" != *"CI only: policy-ratchets"* && "$err" != *"CI only: cant-fail-scan"* && "$err" != *"CI only: max-file-lines"* && "$mfl_args" == *"--mode advisory"* && "$mfl_args" != *"--config"* ]]; then
+  ok "clean parity run passes in advisory mode without --config when max-file-lines.json is absent"
 else
-  fail "clean parity run unexpected (rc=$rc) out=$out err=$err"
+  fail "clean parity run unexpected (rc=$rc) args=$mfl_args out=$out err=$err"
+fi
+
+printf '{"schemaVersion":1,"ratchets":{}}\n' >"$repo/.github/max-file-lines.json"
+git_test_config "$repo" add .github/max-file-lines.json
+git_test_config "$repo" commit -q -m "chore: add max-file-lines config"
+rc=0
+out="$(cd "$repo" && STANDARDS_DIR="$std" STUB_MFL_ARGS_FILE="$mfl_args_file" bash scripts/check-affected.sh --base base 2>"$tmp/enforcing.err")" || rc=$?
+mfl_args="$(tr '\n' ' ' <"$mfl_args_file")"
+if ((rc == 0)) && [[ "$mfl_args" == *"--mode enforcing"* && "$mfl_args" == *"--config $repo/.github/max-file-lines.json"* ]]; then
+  ok "check-affected passes --mode enforcing and --config when .github/max-file-lines.json exists"
+else
+  fail "check-affected enforcing args unexpected (rc=$rc) args=$mfl_args out=$out err=$(cat "$tmp/enforcing.err")"
 fi
 
 foreign_repo="$tmp/foreign-repo"

@@ -416,19 +416,45 @@ fi
 
 mkdir -p "$std_pr/components/max-file-lines"
 cat >"$std_pr/components/max-file-lines/check-max-file-lines.mjs" <<'EOF'
+import fs from "node:fs";
 import process from "node:process";
+const args = process.argv.slice(2);
+if (process.env.STUB_MFL_ARGS_FILE) {
+  fs.writeFileSync(process.env.STUB_MFL_ARGS_FILE, `${args.join("\n")}\n`, "utf8");
+}
+if (process.env.STUB_MFL_PASS === "1") {
+  process.stdout.write(`max-file-lines: 0 findings (${args.join(" ")})\n`);
+  process.exit(0);
+}
 process.stderr.write("big-doc.txt: max-file-lines: 1005 > 1000\n");
 process.exit(1);
 EOF
 awk 'BEGIN { for (i = 1; i <= 1005; i++) print "row " i }' >"$repo/big-doc.txt"
+mfl_args_file="$TMP/mfl-args.txt"
 rc=0
-out="$(cd "$repo" && STANDARDS_DIR="$std_pr" PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+out="$(cd "$repo" && STANDARDS_DIR="$std_pr" STUB_MFL_ARGS_FILE="$mfl_args_file" PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
 if ((rc == 1)) && [[ "$out" == *"FAIL  max-file-lines"* && "$out" == *"big-doc.txt: max-file-lines: 1005 > 1000"* ]]; then
   ok "max-file-lines triggers on any changed file over 1,000 lines (including non-code .txt files)"
 else
   fail "max-file-lines on non-code .txt unexpected (rc=$rc): $out"
 fi
-rm -f "$repo/big-doc.txt"
+mfl_args="$(tr '\n' ' ' <"$mfl_args_file")"
+if [[ "$mfl_args" == *"--mode advisory"* && "$mfl_args" != *"--config"* ]]; then
+  ok "max-file-lines runs in advisory mode without --config when .github/max-file-lines.json is absent"
+else
+  fail "max-file-lines advisory args unexpected: $mfl_args"
+fi
+mkdir -p "$repo/.github"
+printf '{"schemaVersion":1,"ratchets":{}}\n' >"$repo/.github/max-file-lines.json"
+rc=0
+out="$(cd "$repo" && STANDARDS_DIR="$std_pr" STUB_MFL_PASS=1 STUB_MFL_ARGS_FILE="$mfl_args_file" PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+mfl_args="$(tr '\n' ' ' <"$mfl_args_file")"
+if ((rc == 0)) && [[ "$out" == *"PASS  max-file-lines"* && "$mfl_args" == *"--mode enforcing"* && "$mfl_args" == *"--config $repo/.github/max-file-lines.json"* ]]; then
+  ok "max-file-lines switches to enforcing mode with --config when .github/max-file-lines.json exists"
+else
+  fail "max-file-lines enforcing args unexpected (rc=$rc, args=$mfl_args): $out"
+fi
+rm -rf "$repo/big-doc.txt" "$repo/.github/max-file-lines.json" "$mfl_args_file"
 
 repo="$TMP/shared-copies-bump"
 make_repo "$repo"
