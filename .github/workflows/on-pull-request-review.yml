@@ -3,17 +3,17 @@ name: On Pull Request Review
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened, unlabeled]
-
   workflow_dispatch:
     inputs:
       pr-number:
-        description: Number of the open pull request to review. A draft or a do-not-merge pull request is refused.
+        description: Positive integer pull request number to review.
         required: true
         type: string
       head-sha:
-        description: The pull request's current head commit (40-hex SHA).
-        required: true
+        description: Optional 40-hex commit SHA under review; defaults to current PR head.
+        required: false
         type: string
+        default: ""
       stage:
         description: Review stage selector (all, code-review, security-review, spec-verify).
         required: false
@@ -21,15 +21,14 @@ on:
         options: [all, code-review, security-review, spec-verify]
         default: all
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   verify-trigger:
     name: Verify Trigger
     if: >-
       github.event_name == 'workflow_dispatch'
-      && github.ref == 'refs/heads/main'
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
       && vars.AUTOMATION_LANES_ENABLED == 'true'
       && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
     permissions:
@@ -41,29 +40,26 @@ jobs:
     with:
       runner: ubuntu-slim
 
-  resolve-trigger:
+  resolve-review-trigger:
     name: Resolve Review Trigger
     needs: [verify-trigger]
     if: >-
-      !cancelled()
-      && (needs.verify-trigger.outputs.proceed == 'true'
-        || (vars.AUTOMATION_LANES_ENABLED == 'true'
-          && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-          && github.event.pull_request.head.repo.id == github.repository_id))
+      ${{ !cancelled()
+      && vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+      && (github.event_name == 'pull_request'
+        || needs.verify-trigger.outputs.proceed == 'true') }}
     runs-on: ubuntu-slim
     timeout-minutes: 5
     cache-mode: none
     permissions:
-      contents: read
       pull-requests: read
     outputs:
       proceed: ${{ steps.resolve.outputs.proceed }}
       pr-number: ${{ steps.resolve.outputs.pr-number }}
       head-sha: ${{ steps.resolve.outputs.head-sha }}
-    env:
-      API_BUDGET_TOKEN: github-token
     steps:
-      - name: Evaluate review trigger eligibility
+      - name: Evaluate review trigger and resolve head SHA
         id: resolve
         uses: melodic-software/ci-workflows/.github/actions/resolve-pr-review-trigger@main
         with:
@@ -73,23 +69,13 @@ jobs:
           head-sha: ${{ inputs['head-sha'] }}
           token: ${{ github.token }}
 
-      - name: Report API budget
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/report-api-budget@main
-        with:
-          tokens: github-token
-
   review-pull-request:
     name: Review Pull Request
-    needs: [resolve-trigger]
+    needs: [verify-trigger, resolve-review-trigger]
     concurrency:
-      group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || needs.resolve-trigger.outputs.pr-number || github.run_id }}
+      group: ${{ github.workflow }}-${{ needs.resolve-review-trigger.outputs.pr-number || github.event.pull_request.number || github.run_id }}
       cancel-in-progress: true
-    if: >-
-      !cancelled()
-      && needs.resolve-trigger.outputs.proceed == 'true'
+    if: ${{ !cancelled() && needs.resolve-review-trigger.outputs.proceed == 'true' }}
     cache-mode: none
     permissions:
       contents: read
@@ -100,10 +86,9 @@ jobs:
     with:
       agent-runner: ubuntu-24.04
       control-runner: ubuntu-slim
-      pr-number: ${{ needs.resolve-trigger.outputs.pr-number }}
-      head-sha: ${{ needs.resolve-trigger.outputs.head-sha }}
-      role: reviews
-      options-json: ${{ format('{{"stage":{0},"config-path":"automation.json","broker-url":{1},"broker-audience":{2}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE)) }}
+      pr-number: ${{ needs.resolve-review-trigger.outputs.pr-number }}
+      head-sha: ${{ needs.resolve-review-trigger.outputs.head-sha }}
+      options-json: ${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.verify-trigger.outputs.traceparent || '')) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}

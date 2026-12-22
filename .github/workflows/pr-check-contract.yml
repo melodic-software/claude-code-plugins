@@ -10,7 +10,7 @@ permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   pr-check-contract:
@@ -24,6 +24,3 @@ jobs:
     steps:
       - name: Check pull-request contract
         uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/check-pr-contract@main
-        with:
-          draft: allow
-          options-json: '{"exempt-authors":"dependabot[bot],melodic-release[bot]"}'
