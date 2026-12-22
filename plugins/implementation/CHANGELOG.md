@@ -3,6 +3,12 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.4.5] - 2026-12-22
+
+### Changed
+
+- `phase-verifier`: point effort calibration rationale at `docs/conventions/effort-calibration.md` instead of repeating sweep figures and model stamps inline (runtime `effort: medium` pin unchanged).
+
 ## [1.4.4] - 2026-12-22
 
 ### Changed
