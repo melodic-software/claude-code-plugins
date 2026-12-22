@@ -1620,7 +1620,7 @@ stuck (the upstream pointers are under the [effort floor](#effort-floor)). A pin
   feature implementation on the same row, but the post's own feature loop implements at a lower
   level, which the [effort floor](#effort-floor) rules out for a code-changing lane. We pin both
   `implementer` and `phase-verifier` at `medium`: `implementer` follows model config's `medium`
-  row, and `phase-verifier` holds the `>= medium` floor based on the measured `claude-opus-5-5`
+  row, and `phase-verifier` holds the `>= medium` floor based on the measured `claude-opus-5-6`
   paired verification sweep recorded in `phase-verifier.md`. Model
   config is the source we follow, because a docs section outranks a blog post under the
   [upstream-drift convention](contracts/upstream-drift/README.md#required-parts).
@@ -1628,7 +1628,8 @@ stuck (the upstream pointers are under the [effort floor](#effort-floor)). A pin
 **Per-pin rows.** Each pinned agent outside `plugins/implementation` follows one row of model
 config's effort-level table, read for the model its `model` alias resolves to. Review, verification
 and verdict lanes follow the `high` row unless a recorded measurement overrides it (for example,
-the worker lane's measured `medium` pin in `prompts/loops/models-effort.md`); well-specified
+the worker lane's measured `medium` pin in `prompts/loops/models-effort.md` and
+`placement-reviewer` below); well-specified
 mechanical work follows the `medium` row.
 
 | Agent | Model | Pin | Row | Why that row |
@@ -1638,6 +1639,7 @@ mechanical work follows the `medium` row.
 | `discovery` `intent-tracer` | `opus` | `high` | `high` | Reconstructed rationale feeds decisions |
 | `discovery` `research-verifier` | `opus` | `high` | `high` | Verdict on a research artifact |
 | `discovery` `researcher` | `opus` | `high` | `high` | Research that feeds decisions |
+| `instruction-placement` `placement-reviewer` | `inherit` | `medium` | `medium` | Placement verdict held to `medium` by the measured `claude-opus-5-6` exception in [`placement-reviewer.md`](../plugins/instruction-placement/agents/placement-reviewer.md) (`0/6` vs `1/6` decline-guard false-accept, holding the `>= medium` verifier floor); callers on `claude-opus-5-5` (where `high` beat `medium` `9/12` vs `5/12`) should pass per-call `effort: high` |
 | `performance` `go-faster-sweeper` | `opus` | `medium` | `medium` | Checks each named area of the development process and records findings |
 | `planning` `plan-reviewer` | `opus` | `medium` | `medium` | A review lane held to `medium` by its [recorded exception](#named-agent-bar), not by the review rule |
 | `planning` `upload-reader` | `opus` | `medium` | `medium` | Reads and summarizes one uploaded file it is handed |

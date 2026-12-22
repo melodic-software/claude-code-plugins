@@ -15,4 +15,7 @@ It pairs with
 pinned to `effort: medium` (holding the `>= medium` verifier effort floor).
 The measured basis for that pin (figures, as-of date and recheck trigger) is
 recorded once, in that agent's effort binding; owner-approved in
-[#21381](https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7901382785).
+[#21381](https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7901382785)
+and re-verified on `claude-opus-5-6` (`2.1.354`, CI runs `50925797561` and
+`50925807674`) in
+[#21381 (5.6 re-sweep)](https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7931196277).
