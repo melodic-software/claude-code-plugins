@@ -3,6 +3,12 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.11.7] - 2026-12-22
+
+### Changed
+
+- Update revert-case operator commands in `README.md` from `claude-opus-5-5` to `claude-opus-5-6`.
+
 ## [13.11.6] - 2026-12-21
 
 ### Changed
