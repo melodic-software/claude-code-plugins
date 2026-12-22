@@ -1,0 +1,4 @@
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9"
+ignoreUntil = 2027-01-21
+reason = "No upstream Pillow patch exists beyond 13.0.0; demo-video never imports or calls PIL.ImageMath."
