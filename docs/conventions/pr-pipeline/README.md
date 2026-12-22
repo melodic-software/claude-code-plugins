@@ -118,7 +118,8 @@ GitHub merge queue; `.github/workflows/on-pull-request-merge.yml` (`stages.merge
 
 ### Red main
 
-`.github/workflows/file-demotion-issues.yml`.
+- **Shared default-branch `push` recovery (pending `standards` sync):** `.github/workflows/on-red-main-recovery.yml` is not yet active on `main`; it is pending delivery from `standards/components/red-main-recovery/on-red-main-recovery-canary.yml` (tracked in `#22923`) alongside the matching `.github/zizmor.yaml` allowlist entry. Once synced, it will invoke `melodic-software/ci-workflows/.github/workflows/recover-red-main.yml@main` using the pre-registered broker grants in `automation.json` (`capabilities.recover-red-main`) for `PR Require Checks` `push` runs on `main` (and `workflow_dispatch`), culprit attribution, demotion clearance, `post-merge: reverted` labeling, and signed auto-revert pull requests.
+- **Active repo-specific plugin demotion boundary:** `.github/workflows/file-demotion-issues.yml` and `.github/scripts/post-merge-demotion-alert/` remain the active red-`main` workflow and stay repo-local while live `babysit-prs` contract suites (`scripts/post-merge-demotion-alert.test.sh`, `.github/scripts/post-merge-demotion-alert/workflow.test.mjs`, `resolve-automation-grant.test.mjs`, and `plugins/source-control/skills/babysit-prs/scripts/tests/`) depend on them. They cover `Post Merge Detect Silent Revert` (`push`), scheduled/dispatched `PR Require Checks` (non-`push`, so no trigger overlap once `on-red-main-recovery.yml` lands), `babysit_postmerge.py` suite quarantine judging, `lift-content v1` blocks, `merge-path` PR labeling, and 4-hour `close-cleared` reconciliation.
 
 ### Review-lane holds
 
