@@ -104,6 +104,10 @@
           "enabled": true,
           "mode": "auto"
         },
+        "osv-scanner": {
+          "enabled": true,
+          "mode": "auto"
+        },
         "ast-grep": {
           "enabled": true,
           "mode": "enforcing"

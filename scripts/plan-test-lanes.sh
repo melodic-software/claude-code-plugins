@@ -104,7 +104,7 @@ for f in ${changed[@]+"${changed[@]}"}; do
       whole_python=1
       whole_node=1
       ;;
-    .github/actions/pr-require-checks/test-bash/action.yml | .github/capabilities/pr-checks/run-bash-partition.ts | .github/capabilities/pr-checks/run-bash-leg.ts)
+    .github/actions/pr-require-checks/test-bash/action.yml | .github/capabilities/pr-checks/run-bash-partition.ts)
       whole_bash=1
       ;;
     .github/actions/pr-require-checks/test-python/action.yml)
@@ -113,7 +113,7 @@ for f in ${changed[@]+"${changed[@]}"}; do
     .github/actions/pr-require-checks/test-node/action.yml | .github/capabilities/pr-checks/run-outside-node-packages.ts)
       whole_node=1
       ;;
-    .github/capabilities/pr-checks/install-partition-toolchains.ts | .github/capabilities/pr-checks/install-leg-toolchains.ts | .github/capabilities/pr-checks/resolve-partition-flags.ts | .github/capabilities/pr-checks/resolve-leg-flags.ts)
+    .github/capabilities/pr-checks/install-partition-toolchains.ts | .github/capabilities/pr-checks/resolve-partition-flags.ts)
       whole_bash=1
       whole_python=1
       ;;

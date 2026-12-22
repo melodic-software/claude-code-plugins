@@ -252,7 +252,7 @@ if (!pyNpmKey || !/^npm-\$\{\{ *runner\.os *\}\}-\$\{\{ *runner\.arch *\}\}-\$\{
 }
 
 if (flagsText.includes("cacheScope") || flagsText.includes("cache_scope")) {
-  errors.push("resolve-leg-flags.ts still carries dead cacheScope/cache_scope logic");
+  errors.push("resolve-partition-flags.ts still carries dead cacheScope/cache_scope logic");
 }
 
 if (errors.length > 0) {
