@@ -37,22 +37,22 @@ repository).
 Run the steps in order before writing CSS: step 3 needs what steps 1 and 2 found.
 [reference/stack-discovery.md](reference/stack-discovery.md) holds the detail for each step.
 
-1. **Detect.** Write the userConfig values to
-   `${CLAUDE_PLUGIN_DATA}/write-css-user-config-${CLAUDE_SESSION_ID}.json` with the Write tool,
-   never through a shell command, as one JSON object: `css_browser_target` =
-   `${user_config.css_browser_target}`, `css_important` = `${user_config.css_important}`,
-   `css_layer` = `${user_config.css_layer}`, `css_token_fallback` =
-   `${user_config.css_token_fallback}`. Leave a key out when its value is empty or still reads as a
-   literal `${user_config.` placeholder. Then run
-   `node "${CLAUDE_PLUGIN_ROOT}/scripts/detect.mjs" --project "<project root>" --config --user-config "<that file>"`
-   and delete the file. Read `project.browserslist`, `project.tokens`, `project.lint`,
+1. **Detect.** Run
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/detect.mjs" --project "<project root>" --config --signals-only`.
+   Only when the user changed one of these options from its default, first write the changed ones to
+   `${CLAUDE_PLUGIN_DATA}/write-css-user-config-${CLAUDE_SESSION_ID}.json` with the Write tool, never
+   through a shell command, as one JSON object, add `--user-config "<that file>"` to the command, and
+   delete the file after the run: `css_browser_target` = `${user_config.css_browser_target}`
+   (default empty), `css_important` = `${user_config.css_important}` (default `avoid`), `css_layer` =
+   `${user_config.css_layer}` (default empty), `css_token_fallback` =
+   `${user_config.css_token_fallback}` (default `ask`). A literal `${user_config.` placeholder counts
+   as the default.
+   Read `project.browserslist`, `project.tokens`, `project.lint`,
    `project.style_files`, `project.docs`, and `config.values`, `config.provenance`, `config.prose`. Then find what
    detect cannot: the project's written CSS conventions and the existing component nearest to the
    one you are writing. Pick and write every value as
-   [values.md](../../reference/values.md) says. With no shell, no Write tool or no `node`,
-   follow values.md "No resolver" ([values.md](../../reference/values.md)), which says what runs instead, and run every later step.
-   Read each plugin file this skill names, `defaults.yaml` included, with the Read tool, never
-   through a shell command.
+   [values.md](../../reference/values.md) says. With no shell or no `node`, or a
+   changed option and no Write tool, follow values.md "No resolver" ([values.md](../../reference/values.md)), which says what runs instead, and run every later step.
 2. **Identify the stack and research what you do not know.** Name the styling mechanism from the
    files themselves, never from a framework's name alone. For what you are not sure of,
    invoke `/context7:lookup` (if enabled) with the Skill tool for the library's current docs,
@@ -62,8 +62,9 @@ Run the steps in order before writing CSS: step 3 needs what steps 1 and 2 found
    already in the repo.
 3. **Answer the stack checklist** in stack-discovery.md: where styles live, how they are scoped,
    how tokens are referenced, the layer and ordering mechanism, what the build does to modern CSS,
-   and which lint rules and conventions govern. State the answers in the reply. Any answer you
-   could not check in the project or a source is marked unverified, with what would settle it.
+   and which lint rules and conventions govern. In the reply, give only the answers you could not
+   check in the project or a source, marked unverified with what would settle each, and any
+   convention that changed the result.
 4. **Verify the compiled output** when scoping or a build step rewrites CSS: check the selector or
    value the build emits, or, when nothing can be built here, say how the user can check it.
 

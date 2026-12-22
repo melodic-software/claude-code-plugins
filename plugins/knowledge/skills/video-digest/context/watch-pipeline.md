@@ -32,10 +32,10 @@ Phase 1; `vision` closes Phase 6; `research` is Phase 7; `synthesis` is Phase 8'
 Runs before CLI bootstrap, when `source/companion-sources.md` exists. **SSOT:**
 `companion-primary-sources.md`.
 
-Read companion URL(s) by the fetch-route rungs → subagent fan-out per section table → `source/companion-digest/<section-slug>.md`
+Read companion URL(s) by the fetch-route rungs → one digest per section row, `source/companion-digest/<section-slug>.md`,
 plus hub `source/companion-digest/README.md`. Once the CLI bootstrap has written `watch.json`,
-`mark-phase <slice-dir> companion` (it fails without `watch.json`). Use deep
-external research per section. Downstream phases frame against the digest (claim
+`mark-phase <slice-dir> companion` (it fails without `watch.json`). Check outside
+sources only for a claim the watch will rely on. Downstream phases frame against the digest (claim
 inventory, research agenda, vision, synthesis).
 
 On resume: if companion is unmarked, run 0b before vision even when CLI phases already exist.
@@ -263,7 +263,7 @@ Template: `templates/deck-inventory.md`; contract: `synthesis-contract.md`.
 Checklist: `watching/frame-triage-checklist.json`; JSON SSOT + rendered markdown.
 
 **Agent-authored JSON.** The fields, allowed values and a valid worked example for
-`sheet_NNN.json`, `promotion-decisions.json` and `key-frame-quality-audit.json` are in
+`sheet_NNN.json` and `promotion-decisions.json` are in
 `templates/vision-json-shapes.md`. Each subagent brief that asks for one of these files carries
 that file's section of the template, and a per-sheet brief also carries the sheet's entry from
 `key-frames/sheet-frame-index.json`, because a subagent that is not a fork sees neither this
@@ -287,11 +287,8 @@ conversation nor the files already read.
 - **Pre-promotion gate:** Read the actual PNG; reject deck-covered slides, talking-head,
   transcript-redundant, unreadable, mislabeled. See `synthesisPromotionBar` +
   `synthesis-contract.md`.
-- **Post-promotion review:** Read every `frames/*.png`, in a subagent when the context-cost rule
-  says so; write
-  `key-frames/key-frame-quality-audit.json` (substantive `note` per frame, min 20 chars); render
-  `render-quality-audit.js` + `render-key-frames-manifest.js`. Delete failures with
-  `pass: false`.
+- **Manifest:** render it with `render-key-frames-manifest.js`. The pre-promotion read is the only
+  frame review; do not read the promoted frames again.
 - **Repair pass (when filename verify fails):**
   `node "<skill-dir>/extraction/run.mjs" --data-dir "<plugin-data>" watch/repair-synthesis-promotions.js "<slice-dir>"`
   Semantic renames from `gapNote`, reject generic pipeline placeholders, fix forbidden sessions.

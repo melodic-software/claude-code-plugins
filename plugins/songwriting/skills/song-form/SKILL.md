@@ -9,10 +9,10 @@ disable-model-invocation: false
 
 ## Mandatory pre-flight. Response Filter
 
-Before emitting a form recommendation, section rewrite, hook placement, or bridge, run
-**§6 Form filter** of [response-filter](../../context/pat-pattison/research/response-filter.md)
-(add **§5 Title + hook** for hook/title placement). Name each box's pass / fail / skip-with-reason
-(aloud or in reasoning); correct before emission. Skips are valid; silent skips are not.
+Before emitting a form recommendation, section rewrite, hook placement, or bridge, run **§6 Form
+filter** of [response-filter](../../context/pat-pattison/research/response-filter.md) (add **§5
+Title + hook** for hook/title placement). Apply the boxes that fit, show the artifact where a box
+produces one, and fix what fails before showing it.
 
 ## Purpose
 

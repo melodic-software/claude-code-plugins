@@ -13,9 +13,9 @@ disable-model-invocation: false
 
 Before emitting any metaphor, simile, or collision, run **§7 Image filter** of
 [response-filter](../../context/pat-pattison/research/response-filter.md) (add **§2 Line-writing**
-when the metaphor arrives inside a finished line). Name each box's pass / fail / skip-with-reason;
-correct before emission. Cliché metaphor families are this skill's dominant failure mode and §7 is
-where they are caught.
+when the metaphor arrives inside a finished line). Apply the boxes that fit, show the artifact where
+a box produces one, and fix what fails before showing it. Cliché metaphor families are this skill's
+dominant failure mode and §7 is where they are caught.
 
 ## Purpose
 

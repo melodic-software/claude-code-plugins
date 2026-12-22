@@ -21,18 +21,17 @@ The launch steps for the `knowledge:docpage-digest-batch` workflow that [`../SKI
    harness substitutes, such as for an `availableModels` allowlist, and reports ends the page
    `unverified: model-mismatch`; an agent that reports the mapped model while running another
    passes.
-4. **Verifier B.** The batch path runs verifier B as the degraded same-vendor refuter
-   [dual-verification.md](dual-verification.md) describes, because `codex:codex-rescue` returns its
-   raw stdout, which cannot carry a structured verdict; the single-page path keeps the
-   cross-vendor arm.
-   - **Pointer**: the forwarding rule on returning the companion's stdout in the codex plugin's
-     `agents/codex-rescue.md`.
+4. **Verification level.** Run the `read-verification.sh` command in [`../SKILL.md`](../SKILL.md) Phase 4
+   in this session and pass the level as `verification`: the workflow cannot read it, and without it
+   verifier A runs. `standard` and `strict` run verifier A; `light` and `off` run the pin and gates
+   only. There is no verifier B here: this path has no cross-vendor arm, and a same-vendor one would
+   repeat verifier A.
 5. **Write scope.** Every stage runs as `knowledge:digest-worker`, whose writes the stage prompt
    scopes to the page's slice, in parity with the single-page path, whose digest and verifier
    subagents are scoped by their briefs alone ([`../SKILL.md`](../SKILL.md) Phase 3); no hook
    enforces either.
 6. **Launch.** Record the start with `date -u +%Y-%m-%dT%H:%M:%SZ`, then launch
-   `Workflow({ name: "knowledge:docpage-digest-batch", args: { pages, workRoot, skillDir, date, roles, maxConcurrent } })`.
+   `Workflow({ name: "knowledge:docpage-digest-batch", args: { pages, workRoot, skillDir, date, verification, roles, maxConcurrent } })`.
    `workRoot` is the root `work-root.mjs` printed, `skillDir` is `<skill-dir>`, and `date` is
    today as `YYYY-MM-DD`. An `error` return dispatched nothing. The result lists pages it did not
    run with a `reason` code and a `verification` of `unverified: not run: <reason>` each:
@@ -53,7 +52,8 @@ The launch steps for the `knowledge:docpage-digest-batch` workflow that [`../SKI
    It reads the verdict files, the pin and the checklist and handoff, re-runs the standing gates,
    and alone writes `verified`. It prints the final status, writes it as the checklist's
    `Verification status` line and the handoff's first line over whatever is there, and ticks Phase 4
-   only for `verified`. Exit 0 is `verified`, 1 any other status, and 2 a usage error that wrote
+   only for `verified` and for a skip. A page that skipped verifier A ends
+   `unverified: verification: skipped (<level>)` when its pin and gates hold. Exit 0 is `verified`, 1 any other status, and 2 a usage error that wrote
    nothing, so fix the arguments and run it again. Run it once per workflow run: it requires the
    `unverified: awaiting-check` close left, so a second run over the same slice ends
    `unverified: status-not-awaiting`. For a page that is not `claimed` it writes the status the
@@ -79,5 +79,6 @@ The launch steps for the `knowledge:docpage-digest-batch` workflow that [`../SKI
    check ended `unverified: verifier-<arm>-fail`, `verifier-<arm>-high` or `gate-<gate>-fail`,
    through the single-page path, which keeps them. Re-run another `unverified` page once its cause
    clears; a rerun redoes Phases 3 to 5, since the batch path has no resume. Then run the Phase 5
-   interview once over the handoffs of this run's pages the check printed `verified` for, never any
-   other handoff on disk.
+   interview once over the handoffs of this run's pages the check printed `verified` or
+   `unverified: verification: skipped (<level>)` for, never any other handoff on disk; the second
+   kind stays labeled unverified.

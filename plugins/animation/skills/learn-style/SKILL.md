@@ -38,7 +38,7 @@ rotoscope work directory (`d/dNNN.json` traces and `src/dNNN.png` drawings). The
 the source and mark them `"basis": "judgment"`. `check` is `learn.py`'s `CHECK`, the statistics
 shown to separate, less any content-class row the source defines in fewer than two parts;
 `measured_only` lists the subject-sensitive statistics the check prints but never judges. The
-numbers live in `style.json` only; STYLE.md and other docs point at its keys. Read a pack's `style.json` with the Read tool by absolute path, never with `python3 -c`, `cat`, `jq` or `ls` in a shell.
+numbers live in `style.json` only; STYLE.md and other docs point at its keys.
 
 ## Loop
 

@@ -21,9 +21,10 @@ already lands, just answer.
    **Done when** you can name the object in one sentence, or, on a cold start with no prior
    assistant message, have asked what to explain instead of guessing.
 2. **Ground it, don't recall it.** Re-read the actual artifact this turn (the message, the file,
-   the error text, the code). For an external concept, fetch a primary source.
-   **Done when** the explanation cites a specific passage, file, error text or fetched source
-   re-read this turn. A recalled paraphrase does not count.
+   the error text, the code). For an external concept that is unfamiliar,
+   fast-moving, contested or version-specific, fetch a primary source; explain any other directly.
+   **Done when** an explanation of an artifact or a fetched concept cites the specific passage,
+   file, error text or source re-read this turn. A recalled paraphrase of one does not count.
 
    For a subsystem of the current codebase, when the discovery skills are available, invoke
    `/discovery:explore --output explain <subsystem>` (if enabled) for what the code does and

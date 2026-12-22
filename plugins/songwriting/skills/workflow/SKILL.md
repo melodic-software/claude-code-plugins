@@ -14,9 +14,8 @@ disable-model-invocation: false
 Every craft output in this plugin runs the applicable section of
 [response-filter](../../context/pat-pattison/research/response-filter.md) before emission, the gate
 that activates the discipline. When this skill coaches or produces material directly, run **§4
-Coaching posture** (and the output-type section for anything emitted). Name each box's pass / fail /
-skip-with-reason (aloud or in reasoning); correct before emission. Skips are valid; silent skips
-are not.
+Coaching posture** (and the output-type section for anything emitted). Apply the boxes that fit,
+show the artifact where a box produces one, and fix what fails before showing it.
 
 When an action here emits a lyric line, most often `fragment`, the output-type section is §2. §2's
 **Reference:** line is a load list, not a bibliography: §2 has not been run until the files it

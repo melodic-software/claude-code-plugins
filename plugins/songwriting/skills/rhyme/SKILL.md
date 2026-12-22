@@ -14,10 +14,10 @@ in body.
 ## Mandatory pre-flight. Response Filter
 
 Before emitting any rhyme suggestion or rhyme list, run **§1 Rhyme suggestion filter** of
-[response-filter](../../context/pat-pattison/research/response-filter.md). Name each box's
-pass / fail / skip-with-reason (aloud or in reasoning); correct before emission. Skips are valid;
-silent skips are not. Without the filter, generic LLM defaults ship instead of Pat's craft:
-perfect rhymes, predictable end-lines, single-winner picks.
+[response-filter](../../context/pat-pattison/research/response-filter.md). Apply the boxes that fit,
+show the artifact where a box produces one, and fix what fails before showing it. Without the
+filter, generic LLM defaults ship instead of Pat's craft: perfect rhymes, predictable end-lines,
+single-winner picks.
 
 Method content is Pat Pattison's, under the plugin-root `../../context/pat-pattison/`; a future
 author's method plugs in at `context/<author>/` without changing this skill, the author seam per

@@ -9,11 +9,10 @@ disable-model-invocation: false
 
 ## Mandatory pre-flight. Response Filter
 
-Before emitting titles, line or section option dumps, or co-write feedback, run **§5 Title +
-hook** and **§2 Line-writing** of
-[response-filter](../../context/pat-pattison/research/response-filter.md) (add **§4 Coaching
-posture** when facilitating a live session). Name each box's pass / fail / skip-with-reason (aloud
-or in reasoning); correct before emission. Skips are valid; silent skips are not.
+Before emitting titles, line or section option dumps, or co-write feedback, run **§5 Title + hook**
+and **§2 Line-writing** of [response-filter](../../context/pat-pattison/research/response-filter.md)
+(add **§4 Coaching posture** when facilitating a live session). Apply the boxes that fit, show the
+artifact where a box produces one, and fix what fails before showing it.
 
 §2's **Reference:** line is a load list, not a bibliography: §2 has not run until the files it
 names were read this session, at minimum [meter](../../context/pat-pattison/research/meter.md)
@@ -50,7 +49,7 @@ No action → open the co-write protocol (No-Free-Zone session opener).
 | `title-game` | "Title Game", "Pat's title cascade", "10 titles fast", "vowel-chain titles", co-write warmup | [title-game](../../context/pat-pattison/research/title-game.md), [templates/title-game-prompt](../../context/pat-pattison/templates/title-game-prompt.md), [co-writing](../../context/pat-pattison/research/co-writing.md) |
 | `title` | title candidates from an idea, title generation | [hook](../../context/pat-pattison/research/hook.md) "title generation", [idea-to-title](../../context/pat-pattison/research/idea-to-title.md), [templates/title-generation-prompt](../../context/pat-pattison/templates/title-generation-prompt.md) |
 | `line-brainstorm` | "30 alternatives for this line", "more end-line words", "lots of swaps". High volume dump for one line | [line-brainstorm](../../context/pat-pattison/research/line-brainstorm.md), [templates/line-brainstorm-prompt](../../context/pat-pattison/templates/line-brainstorm-prompt.md), [mosaic-rhyme](../../context/pat-pattison/research/mosaic-rhyme.md), [meter](../../context/pat-pattison/research/meter.md), [phrasing](../../context/pat-pattison/research/phrasing.md), [line-edit-rubric](../../context/pat-pattison/research/line-edit-rubric.md) |
-| `section-brainstorm` | "more options for the chorus", "high volume options for this section". Line-brainstorm per line + stability profile + hot-spot map | [line-brainstorm](../../context/pat-pattison/research/line-brainstorm.md) Scope B, [box-model](../../context/pat-pattison/research/box-model.md), [audit-checklist](../../context/pat-pattison/research/audit-checklist.md), [meter](../../context/pat-pattison/research/meter.md), [phrasing](../../context/pat-pattison/research/phrasing.md), [line-edit-rubric](../../context/pat-pattison/research/line-edit-rubric.md) |
+| `section-brainstorm` | "more options for the chorus", "high volume options for this section". Line-brainstorm per line + stability profile + hot-spot map | [line-brainstorm](../../context/pat-pattison/research/line-brainstorm.md) Scope B, [templates/line-brainstorm-prompt](../../context/pat-pattison/templates/line-brainstorm-prompt.md), [box-model](../../context/pat-pattison/research/box-model.md), [audit-checklist](../../context/pat-pattison/research/audit-checklist.md), [meter](../../context/pat-pattison/research/meter.md), [phrasing](../../context/pat-pattison/research/phrasing.md), [line-edit-rubric](../../context/pat-pattison/research/line-edit-rubric.md) |
 
 ## Handlers
 

@@ -145,7 +145,7 @@ slice is graded on the source, research, and recommendations lanes alone.
 | `source/deck-inventory.md` | source | yes (optional) | SOURCE | agent (deck fetch log; decks under `source/decks/`) |
 | `source/companion-sources.md` | source | yes (optional) | SOURCE | agent (queue-time brief; `templates/companion-source-brief.md`) |
 | `source/companion-digest/README.md` | source | yes (optional) | DELIVERABLE | agent (hub linking section digests) |
-| `source/companion-digest/<section-slug>.md` | source | yes (optional) | DELIVERABLE | agent (per-section deep-dive; Phase 0b fan-out) |
+| `source/companion-digest/<section-slug>.md` | source | yes (optional) | DELIVERABLE | agent (one digest per section; Phase 0b) |
 | `research/claim-inventory.md` | research | yes | DELIVERABLE | agent (claim landscape; sessions + boundaries) |
 | `research/research-agenda.md` | research | yes | DELIVERABLE | agent (claim clusters + status) |
 | `research/findings/<topic>.md` | research | yes (optional) | DELIVERABLE | agent (per-cluster shards, topic-named) |
@@ -162,8 +162,8 @@ slice is graded on the source, research, and recommendations lanes alone.
 | `key-frames/promotion-decisions.json` | key-frames | yes | DELIVERABLE | agent (vision verdict per candidate PNG) |
 | `key-frames/promotion-map.json` | key-frames | yes | METADATA | script (`vision-gated-promote.js`; name map + traceability) |
 | `key-frames/key-frames-manifest.md` | key-frames | yes | METADATA | script (`render-key-frames-manifest.js`) |
-| `key-frames/key-frame-quality-audit.json` | key-frames | yes | DELIVERABLE | agent (post-promotion per-frame `note`, min 20 chars) |
-| `key-frames/key-frame-quality-audit.md` | key-frames | yes | METADATA | script (`render-quality-audit.js` from JSON) |
+| `key-frames/key-frame-quality-audit.json` | key-frames | yes (older slices only) | DELIVERABLE | none (a new watch writes no audit) |
+| `key-frames/key-frame-quality-audit.md` | key-frames | yes (older slices only) | METADATA | script (`render-quality-audit.js` from JSON) |
 | `key-frames/frames/**` | key-frames | yes | DELIVERABLE | script (`vision-gated-promote.js`; curated frames only) |
 | `key-frames/contact-sheets/snapshot-meta.json` | key-frames | yes | METADATA | script (`snapshot-bootstrap.js`; `{tmp}`-tokenized `sourceDir`) |
 | `key-frames/contact-sheets/*.jpg` | key-frames | **never in git** | METADATA | script (`snapshot-bootstrap.js`; local DR snapshot, gitignored) |

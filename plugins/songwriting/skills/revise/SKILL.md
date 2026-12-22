@@ -14,10 +14,10 @@ disable-model-invocation: false
 
 Before emitting a critique, diagnosis, audit verdict, variation set, or rewrite, run **§3 Critique
 filter** and **§8 Pre-lock filter** of
-[response-filter](../../context/pat-pattison/research/response-filter.md) (add **§2
-Line-writing** when producing rewritten lines). Name each box's pass / fail / skip-with-reason
-(aloud or in reasoning); correct before emission. Skips are valid; silent skips are not.
-List-and-leave critique is the default this filter catches.
+[response-filter](../../context/pat-pattison/research/response-filter.md) (add **§2 Line-writing**
+when producing rewritten lines). Apply the boxes that fit, show the artifact where a box produces
+one, and fix what fails before showing it. List-and-leave critique is the default this filter
+catches.
 
 `variations` and `rewrite` emit lines. §2's **Reference:** line is a load list, not a
 bibliography: §2 has not run until the files it names were read this session, at minimum

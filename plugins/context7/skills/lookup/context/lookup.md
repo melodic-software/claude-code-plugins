@@ -38,7 +38,7 @@ How this skill reads them:
    - Benchmark score (higher is better)
 3. If multiple good matches exist but one is clearly the most relevant, acknowledge the others and proceed with it
 4. If no good matches exist, state this clearly and suggest a refined query
-5. For ambiguous cases, where two or more candidates rank close and the query does not settle which one the user means, probe before asking: run the Step 2 docs query against the top two candidates (read-only; each query counts toward the 3-lookup limit in Common mistakes) and pick the one whose docs answer the question. In the reply, name the library ID you chose and the runner-up you rejected. When neither candidate's docs answer it, follow step 4. Ask the user only when both answer the question equally well, since the probe cannot settle that case
+5. For ambiguous cases, where two or more candidates rank close and the query does not settle which one the user means, probe before asking: run the Step 2 docs query against the top two candidates (read-only) and pick the one whose docs answer the question. In the reply, name the library ID you chose and the runner-up you rejected. When neither candidate's docs answer it, follow step 4. Ask the user only when both answer the question equally well, since the probe cannot settle that case
 
 ## Step 2: Query documentation
 
@@ -110,7 +110,7 @@ If a command fails with `"Monthly quota reached"` or `"quota exceeded"`:
 
 1. Inform the user their Context7 quota is exhausted
 2. Confirm `CONTEXT7_API_KEY` is set in the environment, since an API key raises the limits (see [cli.md](cli.md))
-3. If they cannot or choose not to authenticate further, answer from training knowledge and **clearly note it may be outdated**
+3. If they cannot or choose not to authenticate further, read the library's official docs or source (`/discovery:read-docs`, if enabled, else the web). Answer from training knowledge only when that fails too, and **clearly note it may be outdated**
 
 Do not silently fall back to training data. Always tell the user why Context7 was unavailable.
 
@@ -121,4 +121,4 @@ Do not silently fall back to training data. Always tell the user why Context7 wa
 - Use descriptive queries, not single words
 - Do not include secrets, personal data, proprietary code, stack traces, or internal identifiers in queries. Send distilled library/topic terms only
 - Do not combine independent topics into one query. One concept per lookup
-- Do not run more than **3 lookup commands per topic**. If you cannot find what you need in 3 attempts, fall back and tell the user
+- Do not keep rewording: when a reworded query returns nothing new, stop, read the library's official docs or source instead, and tell the user

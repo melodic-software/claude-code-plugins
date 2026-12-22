@@ -13,10 +13,10 @@ body.
 
 ## Mandatory pre-flight. Response Filter
 
-Before emitting a scansion verdict, stability call, phrasing judgment, or any rewrite, run
-**§3 Critique filter** of [response-filter](../../context/pat-pattison/research/response-filter.md)
-(add **§2 Line-writing** when producing lines). Name each box's pass / fail / skip-with-reason
-(aloud or in reasoning); correct before emission. Skips are valid; silent skips are not.
+Before emitting a scansion verdict, stability call, phrasing judgment, or any rewrite, run **§3
+Critique filter** of [response-filter](../../context/pat-pattison/research/response-filter.md) (add
+**§2 Line-writing** when producing lines). Apply the boxes that fit, show the artifact where a box
+produces one, and fix what fails before showing it.
 
 §3 is the filter for findings delivered on a draft, which is what this skill emits. §6 Form is not
 the gate here: its boxes decide song shape (chorus versus refrain, whether a bridge is needed), and

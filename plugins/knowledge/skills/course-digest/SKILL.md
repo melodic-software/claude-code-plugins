@@ -201,8 +201,6 @@ Module summaries note their context level: `[transcript-only]`, `[transcript+fra
 
 Synthesis combines three modalities. Transcript (`transcript.md`), visual frames (PNG files + `manifest.json`), and companion code (`code/repo/<section>/`). Each module may fan out per modality (transcript, visual, code), then a synthesis pass. Full modality table + delegation guidance: [context/workflow.md](context/workflow.md) Phase 3.
 
-Multi-modal extraction gaps beyond these three (code OCR from frames, slide-text extraction, audio re-transcription) are evaluated with priority and effort in [context/multimodal-evaluation.md](context/multimodal-evaluation.md).
-
 ### Dedup semantics
 
 Dedup phase (`classify-frames.js --phase dedup`) **reports** near-duplicates but does not
@@ -231,35 +229,27 @@ Skill supports different scopes:
 | `/knowledge:course-digest analyze <slug>` | Phases 3-5 only. Analyze previously extracted content |
 | `/knowledge:course-digest status` | Show all digested courses and their completion state |
 | `/knowledge:course-digest resume <slug>` | Resume extraction from where it left off (reads course.json phases) |
-| `/knowledge:course-digest continue <slug>` | Continue from a prior session. Reads continuation prompt file |
+| `/knowledge:course-digest continue <slug>` | Continue from a prior session. Reads the continuation prompt file, or `course.json` and the module summaries when there is none |
 | `/knowledge:course-digest` (no args) | Auto-detect: check for in-progress courses, resume the most recent |
 
 ### Session continuation protocol
 
-After every module, and whenever a session ends mid-pipeline:
+After every module, save its `module-summary.md` and update the `course.json` phase markers with
+timestamps, then go on to the next module. Those files hold the work, so do not stop because
+context is filling up.
 
-1. **Write a continuation prompt** to `<course-dir>/continuation-prompt.md`
-2. Include: what was completed, what remains, task-by-task breakdown, known issues, quality notes
-3. Update `course.json` phase markers with timestamps
+Only when the session is ending mid-pipeline, or the user asks to stop, write
+`<course-dir>/continuation-prompt.md`: what was completed, what remains, known issues and quality
+notes. A new session resumes with `/knowledge:course-digest continue <slug>`.
 
-At a module boundary, route the next step with `/session-flow:workflow` (if enabled). Give it the facts a
-compaction focus needs: the course slug, the next module, and the `course.json` path. A new
-session resumes with `/knowledge:course-digest continue <slug>`.
-
-Without session-flow, the user picks the next step from the docs.
-
-- **Pointer**: for when context fills up, see
-  <https://code.claude.com/docs/en/context-window#when-your-context-fills-up>.
-
-The `continue` action reads the continuation prompt and reconstructs task context. No args defaults to checking `course.json` for the most recent in-progress course.
+The `continue` action reads the continuation prompt, or, when there is none, `course.json` and the
+module summaries that exist. No args defaults to checking `course.json` for the most recent in-progress course.
 
 ## Pacing and user interaction
 
-Courses can have 60+ lessons. Processing all in one session may hit context limits.
-
 - **After discovering course structure** (Phase 1): present module/lesson list and ask user which modules to process, or confirm "all"
 - **After each module completes**: save progress immediately, a crash shouldn't lose work
-- **At a module boundary**: follow the [session continuation protocol](#session-continuation-protocol)
+- **At a module boundary**: keep going, per the [session continuation protocol](#session-continuation-protocol)
 
 ## Analysis output format
 
@@ -303,7 +293,6 @@ lists the Bash tool among the processes that receive the variables.
 ## Related
 
 - Single public YouTube or X video: /knowledge:video-digest.
-- Routing module-boundary session continuation: /session-flow:workflow.
 
 ## Storage
 

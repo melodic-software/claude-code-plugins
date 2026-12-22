@@ -113,14 +113,9 @@ deck; the gate is what checks visibility, credential-shaped text and the medium.
 answer: create the deck as step 4 says, and add this line to the report beside its link, without
 the parenthetical.
 
-**Native suggestions.** Resolve `native_suggestions` by walking these layers from highest to lowest and stopping at the first one that is set:
-
-1. The personal `docs/conventions/visualization.local.yaml` value.
-2. The team `docs/conventions/visualization.yaml` value.
-3. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
-4. None set: `on`.
-
-If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, skip the line below and write nothing in its place, not even a note that it was skipped or why.
+**Native suggestions.** Resolve `native_suggestions` with
+`node "${CLAUDE_PLUGIN_ROOT}/lib/diagram-settings.mjs" native_suggestions --option '${user_config.native_suggestions}'`,
+and name any value it reports as not valid. When it cannot run, use `on`. When the result is `off`, skip the line below and write nothing in its place, not even a note that it was skipped or why.
 
 If /slides is available in your session (gate basis: the verification record below) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run
 `/slides` with the outline as its brief next time; it runs none of this skill's publish checks.

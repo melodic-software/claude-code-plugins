@@ -1,13 +1,17 @@
 # visualize: diagram target
 
 **Diagram target.** When the form is a diagram, resolve `diagram_target` (`auto`, `terminal`,
-`local-page`, `excalidraw`, `tldraw` or `excalidraw-file`) from the option
-value SKILL.md Step 3 gives for `diagram_target` (empty, or an unsubstituted placeholder, is unset), then the
-`diagram_target` key of `docs/conventions/visualization.yaml`, then the same key of
-`visualization.local.yaml`, each later layer winning, else `auto`. Read the two files from the
-working tree only, under the same root rule as `hosted_canvas` ([collaborative-canvas.md](collaborative-canvas.md) "Canvas server"); a value outside the six is named
-with its option or file, key and value, and that layer is dropped. Print one line with the value
-and its layer, such as `diagram_target: excalidraw (docs/conventions/visualization.local.yaml)`.
+`local-page`, `excalidraw`, `tldraw` or `excalidraw-file`) by running
+
+```bash
+node "<plugin-root>/lib/diagram-settings.mjs" diagram_target --option '<option value>'
+```
+
+with the option value and `<plugin-root>` SKILL.md gives. The personal
+`docs/conventions/visualization.local.yaml` wins over the team `visualization.yaml`, which wins over
+the option. Copy every line it prints into the reply word for word, such as
+`diagram_target: excalidraw (docs/conventions/visualization.local.yaml)`. When it cannot run, for
+example with no `node`, use `auto` and say so in one line.
 `auto` is the behavior SKILL.md Step 3's layers describe. Run layer 2 first: a medium it resolves (the person's own setting)
 wins over every target but `excalidraw-file`; any other target decides where the diagram goes only
 when layer 2 resolves none, in place of layer 3. A layer 2 that cannot run resolves none. When a
