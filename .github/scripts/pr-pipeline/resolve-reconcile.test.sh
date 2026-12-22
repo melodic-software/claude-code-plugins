@@ -63,7 +63,13 @@ case "$endpoint" in
       cat "$MOCK_JOBS_FILE"
     fi
     ;;
-  repos/*/actions/runs/*/jobs*) cat "$MOCK_JOBS_FILE" ;;
+  repos/*/actions/runs/*/jobs*)
+    if [[ -n "${MOCK_PRC_JOBS_FILE:-}" && "$endpoint" == *"/runs/${MOCK_PRC_RUN_ID:-none}/"* ]]; then
+      cat "$MOCK_PRC_JOBS_FILE"
+    else
+      cat "$MOCK_JOBS_FILE"
+    fi
+    ;;
   repos/*/actions/runs/*/artifacts*) cat "$MOCK_ARTIFACTS_FILE" ;;
   repos/*/actions/artifacts/*/zip) cat "$MOCK_ARTIFACT_ZIP_FILE" ;;
   repos/*/actions/runs/*) cat "$MOCK_RUN_FILE" ;;
@@ -242,11 +248,11 @@ res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_J
   EVENT_NAME=workflow_run WR_RUN_ID="$PRC_RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
 assert_has "$res" "proceed=false" "unblock skips contract-only PR Require Checks failure where no test lane ran"
 
-res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_JOBS_FILE="$PRC_JOBS_ONLY_CI" MOCK_RUNS_FILE="$RUNS_REVIEW_PASSED" \
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ONLY_CI" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" MOCK_RUNS_FILE="$RUNS_REVIEW_PASSED" \
   EVENT_NAME=workflow_run WR_RUN_ID="$PRC_RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
 assert_has "$res" "proceed=false" "unblock skips attempt-1 CI Status-only failure after Review Pull Request already succeeded"
 
-res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_JOBS_FILE="$PRC_JOBS_ONLY_CI_ATT2" MOCK_RUNS_FILE="$RUNS_REVIEW_PASSED" \
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ONLY_CI_ATT2" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" MOCK_RUNS_FILE="$RUNS_REVIEW_PASSED" \
   EVENT_NAME=workflow_run WR_RUN_ID="$PRC_RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
 assert_has "$res" "proceed=true" "unblock proceeds on attempt-2 CI Status-only failure after review passed"
 
@@ -265,7 +271,7 @@ else
   fail "expected rerun on attempt-2 full run $PRC_RUN_ID, got: $(cat "$RERUN_LOG")"
 fi
 
-res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_JOBS_FILE="$PRC_JOBS_ATT2_CI_ONLY" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_ATT1_JOBS_FILE="$PRC_JOBS_ONLY_CI" MOCK_RUNS_FILE="$RUNS_REVIEW_PASSED" \
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ATT2_CI_ONLY" MOCK_PRC_ATT1_JOBS_FILE="$PRC_JOBS_ONLY_CI" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" MOCK_RUNS_FILE="$RUNS_REVIEW_PASSED" \
   EVENT_NAME=workflow_run WR_RUN_ID="$PRC_RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
 assert_has "$res" "proceed=true" "unblock checks attempt 1 jobs so attempt-2 full run with only CI Status job still proceeds"
 

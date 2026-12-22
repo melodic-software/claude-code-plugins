@@ -48,9 +48,10 @@ jobs:
     needs: [verify-trigger]
     if: >-
       !cancelled()
-      && vars.AUTOMATION_LANES_ENABLED == 'true'
-      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-      && (github.event_name != 'workflow_dispatch' || needs.verify-trigger.outputs.proceed == 'true')
+      && (needs.verify-trigger.outputs.proceed == 'true'
+        || (vars.AUTOMATION_LANES_ENABLED == 'true'
+          && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+          && github.event.pull_request.head.repo.id == github.repository_id))
     runs-on: ubuntu-slim
     timeout-minutes: 5
     cache-mode: none

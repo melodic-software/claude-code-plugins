@@ -58,7 +58,7 @@ load_trusted_id_sets() {
 check_review_pipeline_in_progress() {
   fp_active="false"
   fp_latest_passed="false"
-  local runs_json runs_rc
+  local runs_json runs_rc candidates candidate c_id c_attempt c_suite c_conclusion c_outcome
   set +e
   runs_json="$(gh api "repos/$repo/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=20" 2>/dev/null)"
   runs_rc=$?
@@ -67,7 +67,7 @@ check_review_pipeline_in_progress() {
     return 0
   fi
   # shellcheck disable=SC2016
-  read -r fp_active fp_latest_passed < <(jq -r --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" '
+  fp_active="$(jq -r --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" '
     [.workflow_runs // [] | .[] | select(
       .path == ".github/workflows/on-pull-request-review.yml"
       and .head_sha == $sha
@@ -75,11 +75,42 @@ check_review_pipeline_in_progress() {
       and (.event == "pull_request" or .event == "pull_request_target" or .event == "workflow_dispatch")
       and (((.pull_requests // []) | length == 0) or any(.pull_requests // [] | .[]; .number == $pr))
       and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main" and .ref == "refs/heads/main")
-    )] as $trusted
-    | (any($trusted[]; .status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or .status == "requested")) as $active
-    | ([$trusted[] | select(.status == "completed" and .conclusion != "skipped")] | sort_by(.id) | last) as $latest
-    | (($active | tostring) + " " + (((($active | not) and ($latest != null) and ($latest.conclusion == "success")) | tostring)))
-  ' <<<"$runs_json")
+    )]
+    | any(.[]; .status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or .status == "requested")
+    | tostring
+  ' <<<"$runs_json")"
+  if [[ "$fp_active" == "true" ]]; then
+    return 0
+  fi
+  # shellcheck disable=SC2016
+  candidates="$(jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" '
+    [.workflow_runs // [] | .[] | select(
+      .path == ".github/workflows/on-pull-request-review.yml"
+      and .head_sha == $sha
+      and .head_repository.full_name == $repo
+      and (.event == "pull_request" or .event == "pull_request_target" or .event == "workflow_dispatch")
+      and .status == "completed"
+      and .conclusion != "skipped"
+      and (((.pull_requests // []) | length == 0) or any(.pull_requests // [] | .[]; .number == $pr))
+      and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main" and .ref == "refs/heads/main")
+    )] | sort_by(.id) | reverse | .[]
+  ' <<<"$runs_json")"
+  while IFS= read -r candidate; do
+    [[ -n "$candidate" ]] || continue
+    c_id="$(jq -r '.id // empty' <<<"$candidate")"
+    [[ -n "$c_id" ]] || continue
+    c_attempt="$(jq -r '.run_attempt // 1' <<<"$candidate")"
+    c_suite="$(jq -r '.check_suite_id // empty' <<<"$candidate")"
+    c_conclusion="$(jq -r '.conclusion // empty' <<<"$candidate")"
+    c_outcome="$(resolve_verdict_from_run --allow-noop-skipped "$repo" "$c_id" "$c_attempt" "$c_suite" "$pr_number" "$c_conclusion")"
+    if [[ "$c_outcome" == "skipped" ]]; then
+      continue
+    fi
+    if [[ "$c_outcome" == "pass" ]]; then
+      fp_latest_passed="true"
+    fi
+    return 0
+  done <<<"$candidates"
 }
 
 paginate_unresolved_threads() {

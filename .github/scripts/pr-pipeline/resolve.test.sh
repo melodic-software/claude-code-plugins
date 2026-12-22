@@ -54,7 +54,9 @@ case "$endpoint" in
     echo '{}'
     ;;
   repos/*/actions/runs/*/attempts/*/jobs*)
-    if [[ -n "${MOCK_PRC_JOBS_FILE:-}" && "$endpoint" == *"/runs/${MOCK_PRC_RUN_ID:-none}/"* ]]; then
+    if [[ -n "${MOCK_JOBS_NOOP_RUN_ID:-}" && "$endpoint" == *"/runs/${MOCK_JOBS_NOOP_RUN_ID}/"* ]]; then
+      cat "$MOCK_JOBS_NOOP_FILE"
+    elif [[ -n "${MOCK_PRC_JOBS_FILE:-}" && "$endpoint" == *"/runs/${MOCK_PRC_RUN_ID:-none}/"* ]]; then
       cat "$MOCK_PRC_JOBS_FILE"
     else
       cat "$MOCK_JOBS_FILE"
@@ -63,6 +65,10 @@ case "$endpoint" in
   repos/*/actions/runs/*/jobs*)
     if [[ -n "${MOCK_JOBS_NOOP_RUN_ID:-}" && "$endpoint" == *"/runs/${MOCK_JOBS_NOOP_RUN_ID}/"* ]]; then
       cat "$MOCK_JOBS_NOOP_FILE"
+      exit 0
+    fi
+    if [[ -n "${MOCK_PRC_JOBS_FILE:-}" && "$endpoint" == *"/runs/${MOCK_PRC_RUN_ID:-none}/"* ]]; then
+      cat "$MOCK_PRC_JOBS_FILE"
       exit 0
     fi
     if [[ -n "${MOCK_JOBS_ONCE:-}" ]]; then
@@ -1162,5 +1168,17 @@ assert_only "$res" "proceed=false" "unblock skips schedule workflow_run on pr-re
 res="$(run_resolve resolve-unblock.sh env \
   EVENT_NAME=workflow_run WR_RUN_ID="$PRC_RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="outsider/claude-code-plugins" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
 assert_only "$res" "proceed=false" "unblock skips fork WR_HEAD_REPO on pr-require-checks.yml"
+
+NOOP_TWIN_ID=$((RUN_ID + 500))
+RUNS_NOOP_OVER_FAIL="$(jq --argjson noop_id "$NOOP_TWIN_ID" '
+  .workflow_runs = [
+    (.workflow_runs[0] | .id = $noop_id | .event = "pull_request_target" | .status = "completed" | .conclusion = "success"),
+    (.workflow_runs[0] | .status = "completed" | .conclusion = "failure")
+  ] | .total_count = 2
+' "$FIX_DIR/workflow-runs-21065.json" | write_json runs-noop-over-fail.json)"
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ONLY_CI" \
+  MOCK_JOBS_NOOP_RUN_ID="$NOOP_TWIN_ID" MOCK_JOBS_NOOP_FILE="$JOBS_NOOP_SKIPPED" MOCK_JOBS_FILE="$JOBS_FAIL" MOCK_CHECKS_FILE="$CHECKS_FAIL" MOCK_RUNS_FILE="$RUNS_NOOP_OVER_FAIL" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$PRC_RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=true" "unblock ignores newer no-op review twin so it cannot mask an older failed review run"
 
 test_harness::report
