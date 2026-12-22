@@ -1,6 +1,6 @@
 # Command reference
 
-Distilled from upstream `@playwright/cli`'s SKILL.md. For verbatim upstream, see `vendor/SKILL.md` beside this skill.
+Distilled from upstream `@playwright/cli`'s SKILL.md. `playwright-cli --help <subcommand>` settles a flag this file does not list.
 
 In a run, every command that writes a file passes a path under `<artifacts>`, the directory resolved in the skill's "Artifact directory" section. A capture given no path lands in `.playwright-cli/` under the working directory.
 
@@ -155,7 +155,7 @@ diff before.yml after.yml
 TOKEN=$(playwright-cli --raw cookie-get session_id)
 ```
 
-- **Pointer**: what `--raw` keeps, the "Raw output" section of `vendor/SKILL.md`. Probe: under 0.1.27, `--raw eval` emits JSON without manual `JSON.stringify`, `--raw snapshot` prints snapshot YAML, and incremental snapshots emit diffs against revision `rN`. **As of**: 2026-12-20. **Recheck trigger**: the frontmatter `upstream-version` moves.
+- **Pointer**: upstream's "Raw output" section, compared in the `update` action. Probe: under 0.1.27, `--raw eval` emits JSON without manual `JSON.stringify`, `--raw snapshot` prints snapshot YAML, and incremental snapshots emit diffs against revision `rN`. **As of**: 2026-12-20. **Recheck trigger**: the frontmatter `upstream-version` moves.
 
 ## Open parameters
 
@@ -181,12 +181,10 @@ Session isolation with `-s=<name>`: see [sessions.md](sessions.md). `--headed` o
 ### Form submission
 
 ```bash
-playwright-cli -s=form open https://example.com/form
-playwright-cli -s=form snapshot
+playwright-cli -s=form open https://example.com/form      # the reply names the snapshot holding e1 to e3
 playwright-cli -s=form fill e1 "user@example.com"
 bash "<skill-dir>/scripts/fill-secret.sh" form e2 E2E_TEST_PASSWORD
-playwright-cli -s=form click e3
-playwright-cli -s=form snapshot
+playwright-cli -s=form click e3                           # the reply shows what changed
 playwright-cli -s=form close
 ```
 

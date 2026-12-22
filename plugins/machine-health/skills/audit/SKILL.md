@@ -82,22 +82,10 @@ if   (PowerShell 7.4+)  use $IsWindows / $IsMacOS / $IsLinux
 else                    non-PowerShell shell: uname -s -> Darwin|Linux,
                         as its own Bash call with nothing chained to it
 
-# Load references (shared first, then OS-specific), each with the Read tool
-Read ${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/shared/severity-rubric.md
-Read ${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/shared/output-schema.md
-Read ${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/shared/report-template.md
-Read ${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/shared/discovery-guide.md
-Read ${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/shared/remediation-philosophy.md
-Read ${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/shared/approvals.md
-Read ${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/shared/catalog-overlay.md
-Windows:      Read ${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/windows/check-catalog.md,
-              elevation-matrix.md and remediation-policy.md in that folder
-macOS, Linux: Read ${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/<os>/not-implemented.md
-
 # macOS and Linux are stubs (routing table below).
-# Produce an UNKNOWN-severity report explaining the gap, link to
-# reference/shared/discovery-guide.md for porting guidance, and exit.
-# Never attempt to execute Windows scripts on macOS/Linux.
+# Read ${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/<os>/not-implemented.md, produce an
+# UNKNOWN-severity report explaining the gap, link to reference/shared/discovery-guide.md
+# for porting guidance, and exit. Never attempt to execute Windows scripts on macOS/Linux.
 ```
 
 **Bundled files.** Every plugin file this skill names is under `${CLAUDE_PLUGIN_ROOT}/skills/audit/`.
@@ -111,6 +99,18 @@ Routing table:
 | Windows | `${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/windows/Invoke-MachineHealthCheck.ps1` | Implemented |
 | macOS | `${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/macos/not-implemented.md` | Stub. Report UNKNOWN and stop |
 | Linux | `${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/linux/not-implemented.md` | Stub. Report UNKNOWN and stop |
+
+**References (Windows).** The orchestrator applies the severity, schema and report rules itself, so
+read a reference only at the step that needs it:
+
+| Read | When |
+|---|---|
+| `reference/shared/remediation-philosophy.md`, `reference/shared/approvals.md` and `reference/windows/remediation-policy.md`, all three | before answering or acting on anything about a remediation or an approval |
+| `reference/windows/check-catalog.md`, only the check's own section | explaining a check or its thresholds |
+| `reference/shared/severity-rubric.md` | explaining why a finding has its severity |
+| `reference/shared/discovery-guide.md` | step 5's discovery |
+| `reference/shared/output-schema.md` and `reference/shared/catalog-overlay.md` | writing a custom check or an overlay entry |
+| `reference/windows/elevation-matrix.md` | the elevated pass |
 
 ## High-level procedure
 
@@ -129,7 +129,7 @@ Routing table:
      [Tools reference, "Timeout and output limits"](https://code.claude.com/docs/en/tools-reference#timeout-and-output-limits).
 
    The orchestrator dispatches checks under per-check 90s timeouts, collects JSON results, applies the upward-only trend adjustments and the custom-check clamp, and, on non-dry runs, dispatches authorized remediations with before/after logging.
-5. **Receive the structured result.** When the run reports a `run-lock` result, another audit holds the state folder and this run wrote nothing: run no discovery, write nothing, and go straight to step 8's `run-lock` sentence, skipping its report check and decision-page sentence; offer no elevated pass. When the run reports a `state-location` result, its state folder sits under a cloud sync root and nothing was written there: write no `TODO.md` and no custom check, and go to step 6. Otherwise run discovery per `reference/shared/discovery-guide.md`. Propose 1–3 OS-appropriate new checks. Straightforward read-only ones may be implemented as custom checks (script under `<StateBase>/scripts/<os>/checks/`, registered in the catalog overlay), except under `--scheduled`, where every proposal goes to `<StateBase>/TODO.md` and nothing is authored or registered; anything needing new permissions or remediation lands in `<StateBase>/TODO.md` for human approval. Checks broadly useful to every consumer are best contributed to the plugin itself.
+5. **Receive the structured result.** When the run reports a `run-lock` result, another audit holds the state folder and this run wrote nothing: run no discovery, write nothing, and go straight to step 8's `run-lock` sentence, skipping its report check and decision-page sentence; offer no elevated pass. When the run reports a `state-location` result, its state folder sits under a cloud sync root and nothing was written there: write no `TODO.md` and no custom check, and go to step 6. Otherwise run discovery per `reference/shared/discovery-guide.md`. Propose up to 3 OS-appropriate new checks, or none when nothing is worth adding. Straightforward read-only ones may be implemented as custom checks (script under `<StateBase>/scripts/<os>/checks/`, registered in the catalog overlay), except under `--scheduled`, where every proposal goes to `<StateBase>/TODO.md` and nothing is authored or registered; anything needing new permissions or remediation lands in `<StateBase>/TODO.md` for human approval. Checks broadly useful to every consumer are best contributed to the plugin itself.
 
    **Research, under `--scheduled` only**, and never after a `run-lock` or `state-location`
    result. Pick the candidates: run through the PowerShell tool the
@@ -146,7 +146,7 @@ Routing table:
    - When there is at least one candidate,
      invoke `/discovery:research` (if enabled) once with `breadth=low` and one topic: what each listed Windows item is and whether
      it is expected on this machine, listing each candidate as `"<title>" (<kind>)`. Then ground
-     this step's 1–3 check proposals with the same research: each `TODO.md` proposal names the
+     this step's check proposals, if any, with the same research: each `TODO.md` proposal names the
      sources it rests on.
    - Without that skill, research nothing and say so in the notes file.
    - When research halts or fails, that ends research for this run only: record why in the notes

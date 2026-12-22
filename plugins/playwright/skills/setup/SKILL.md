@@ -44,13 +44,9 @@ CLI install. All are non-interactive. When the action is given, run it without a
 
 ## `check` (read-only)
 
-The main skill and its reference files are the single source of truth for what the CLI
-requires: `${CLAUDE_PLUGIN_ROOT}/skills/playwright/SKILL.md` (Prerequisite + quick start) and
-`${CLAUDE_PLUGIN_ROOT}/skills/playwright/reference/` (`commands.md`, `windows-quirks.md`).
-
-**Read it first.** Probe what it actually does, don't recite this file. Then read the
-pre-computed `playwright-cli` row, run the remaining probes via Bash, and report a PASS/FAIL/INFO
-table with one remediation line per FAIL. Do not modify anything.
+Read the pre-computed `playwright-cli` row, run the remaining probes via Bash, and report a
+PASS/FAIL/INFO table with one remediation line per FAIL. Do not modify anything. The one file to read
+is `${CLAUDE_PLUGIN_ROOT}/skills/playwright/reference/windows-quirks.md`, for step 2.
 
 1. **`playwright-cli` binary**. The pre-computed `playwright-cli` row (the binary name the skill
    drives; the npm package is `@playwright/cli`). FAIL if absent. Remediation is `apply install-cli`

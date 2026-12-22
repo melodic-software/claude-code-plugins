@@ -162,8 +162,8 @@ a `SessionStart` notice (`"async": true`, notify-only background hook) bars Bash
 belt" in [`safety-enforcement.md`](skills/clean/reference/safety-enforcement.md). That notice keys on a marker written both when the typed command
 expands and when Claude loads `clean` through the Skill tool. The
 plugin-level engine gate still asks before every engine `apply` and `handoff-apply`, and it fires inside subagents. The
-skill-frontmatter belt does not, and a fanned-out worker's Bash lane is not belt-guarded, so
-"evidence only" is an instruction to the worker, not an enforced denial. Our probe recorded in
+skill-frontmatter belt does not, so a subagent's Bash and PowerShell calls are not belt-guarded and
+"evidence only" is an instruction to it, not an enforced denial. Our probe recorded in
 [#5565](https://github.com/melodic-software/claude-code-plugins/pull/5565) observed the subagent
 gap.
 

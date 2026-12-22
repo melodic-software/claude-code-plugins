@@ -39,160 +39,34 @@ space", and this phase writes nothing there at all.
 File name: `${TS}-mutation-survivors.md`, with `TS="$(date -u +%Y%m%dT%H%M%SZ)"`. The name is
 colon-free and Windows-safe, so lexical sort equals chronological sort.
 
-**Never overwrite an existing path.** When `${TS}-mutation-survivors.md` already exists, write
-`${TS}-mutation-survivors-2.md`, then `-3`, taking the smallest free integer ≥ 2. Two runs inside the
-same second is the ordinary cause, and overwriting would destroy a file this producer had already
-handed to the merge set, the same defect as writing into a file another producer owns.
+**Never overwrite an existing path.** The script below prints the smallest free `-2`, `-3` name when
+the file exists; overwriting would destroy a file this producer had already handed to the merge set.
 
 ## Prove the destination is outside tracked space before writing to it
 
-This phase makes **at most two** writes: the findings file and, when the self-ignore guard heals a
-root, that root's `.gitignore`. The property to prove is that git picks up neither. **Each is
-proven before that write is made**, which is the strongest form available and not the same as proving
-both up front: on a fresh root the guard's file is exactly what makes the findings file's probe pass,
-so that probe cannot precede the guard. "At most" is exact, not hedging. Where no governing checkout
-is found, neither write happens at a resolved root (step 1).
+Run this after composing the file name and before any write:
 
-The order below is what makes the per-write form hold:
+```bash
+bash "<plugin-root>/scripts/findings-destination.sh" "<memory root>" "<memory root>/reviews/<branch-slug>/<file name>"
+```
 
-0. **Make the resolved root a physical path first.** `cd` to its nearest existing ancestor, take
-   `pwd -P`, and re-append the components below it. A lexical walk over a path whose ancestor is a
-   symlink into a checkout never visits the physical parents inside that checkout, finds no `.git`,
-   and takes step 1's permissive branch while git in that checkout sees the files perfectly well.
-   `pwd -P` is POSIX and needs no `realpath`.
-1. **Find every governing checkout, from two signals that must both come back empty** before the
-   permissive branch is taken:
-   - **The walk.** `test -e <ancestor>/.git` up the physical path, `-e` and not `-d` because a
-     worktree's `.git` is a file. The first ancestor with one is a governing checkout `T`.
-   - **`rev-parse`.** `git -C <the nearest existing physical ancestor> rev-parse --show-toplevel`,
-     run under the **ambient** environment. A toplevel it reports is a governing checkout even when
-     the walk found none.
+`<plugin-root>` is two directories above this skill's base directory. Pass the memory root exactly as
+the configuration resolved it. The script proves the location against every checkout that governs it,
+which may be another one than this worktree,
+runs the self-ignore guard, creates the directory and picks the free file name. Its last line decides:
 
-   **No checkout governs the path only when both come back empty**, and that is the branch on which
-   this producer writes **nothing**, not the branch on which it writes freely. Either signal alone is
-   fail-open in a state the other sees: the walk cannot see a working
-   tree designated by `GIT_WORK_TREE`/`GIT_DIR`, where nothing in the path has a `.git` at all yet git
-   reports tracked files there; `rev-parse` cannot tell "no repository" from a missing directory, a
-   dangling `gitdir:`, or a discovery limit, all of which are exit 128. They do not fail on the same
-   inputs, so requiring agreement narrows the permissive branch to what neither can see alone. Where
-   both report one and they differ, prove against **both**. Steps 3 and 5 run per checkout and every
-   one must pass.
+- **`ok <path>`**: write the findings to that path, which may carry a `-2` or `-3` suffix.
+- **`refused: <kind>: <why>`**: write nothing. Report the line as printed, with the resolved
+  destination, and say the findings were not persisted. `tracked space` means git would pick the file
+  up. `not evaluated` means the proof could not be made, which is never permission: when no
+  checkout can be shown to govern the root, nothing is written there, not even the guard. `invalid root`
+  means the memory root itself is unusable.
+- **A `guard: <path>` line** above either result: the run also created that `.gitignore`. Report it,
+  above all beside a refusal, so it is not left behind unannounced.
 
-   **One topology defeats both signals, and the permissive branch is shaped around it.** A repository
-   whose `core.worktree` points at the destination's tree, including the bare-layout variant with
-   `core.bare false`, governs that tree with **no `.git` anywhere in the destination's path and
-   nothing in the environment to find**. The designation lives in a config file that destination-side
-   discovery never reaches, so both signals come back empty together.
-
-   **On the permissive branch this producer writes nothing at all.**
-   Not the guard's `.gitignore`, and not the findings file. The guard's half follows from the same
-   undecidability: where no checkout can be shown to govern the root, a `.gitignore` absent from disk
-   may be tracked in an undetected checkout, and creating it would overwrite committed content. The
-   findings file follows for the same undecidability applied to this skill's own contract: the destination may be
-   an **index-tracked deletion** in the checkout the detection missed, and writing it there produces
-   a *modified tracked file* rather than a new untracked one. "Read-only with respect to
-   tracked source" admits no such write, so the branch that cannot rule it out cannot take it.
-
-   Report the resolved destination, say that no checkout could be shown to govern it and the findings
-   were therefore not persisted, and stop. A refusal a human can act on is the correct end of this
-   branch; it is not a silent skip.
-
-   Two cases the signals resolve rather than defer: a **bare** repository with no worktree puts no
-   `.git` in any ancestor and reports none, so it reaches this branch and the run refuses. That
-   refusal is conservative rather than necessary, since a repository with no working tree picks
-   nothing up, but the signals cannot distinguish it from the `core.worktree` topology, which is the
-   whole reason the branch refuses; a rule that guessed which one it was facing would be the
-   fail-open this step exists to prevent. (A bare *layout* that names a worktree through `core.worktree` is that
-   topology, not this one.) A destination **inside a checkout's own `.git/`** is refused
-   here, by name: `check-ignore` answers exit 1 for it, which step 5 would report as "tracked space",
-   and `.git/` is not that.
-2. **Reject a root-equivalent memory root** (`.`, empty, or resolving to the repo root), judged against `T`
-   rather than the invoking worktree, since a root that is *another* checkout's toplevel would heal
-   into *that* repo's root `.gitignore`.
-3. **Prove the guard's write before the guard makes it:** `git -C T ls-files -- <the resolved root>`.
-   **Exit 0 with empty output** proceeds. **Exit 0 with any output** means the root holds tracked
-   files, so this step refuses: the root is a source directory, where healing `*` rewrites the ignore
-   semantics of files the consumer owns. **Any other exit** means the probe did not evaluate the path
-   and also refuses, reporting the status. Reading "no output" alone as a pass is the trap: a fatal
-   `ls-files` prints **nothing** to stdout and exits 128, so exit status and output must both be read
-   or a failure passes for a clean root. Stop here, before anything is created. This step, not a
-   later report, is what keeps the guard's write inside the proof.
-
-   `ls-files` reads the **index**, so it proves "no tracked files" and not "no files the consumer
-   owns": a source directory whose files were never added is invisible to it, and healing `*` there
-   makes a later `git add` skip them silently. Narrow that residual by also refusing when the root
-   already exists and holds an entry that is neither `.gitignore`, nor a `*.md` file, nor a
-   directory, nor an OS-generated artifact such as `desktop.ini`, `Thumbs.db`, or `.DS_Store`.
-   **Not "only files this producer wrote."** The contract has producers share one directory, so
-   other producers' findings files and the consumer's own records are the ordinary steady state and
-   must not trip this, and the OS entries would otherwise refuse a perfectly good memory root on
-   Windows or macOS for a file no human put there. What the rule excludes is a root that looks like
-   source. It is a heuristic and is stated as one; it narrows the
-   residual rather than closing it.
-   The precondition itself is the self-ignore guard's, not this producer's; what is stated here is
-   only how this producer discharges it before its own writes.
-4. **Create the memory root**, **run the self-ignore guard**, then create the destination directory.
-5. **Prove the findings file:** `git -C T check-ignore -q -- <the exact intended file path>`, and
-   **write only on exit 0.**
-
-**Why step 1 needs the walk as well as `rev-parse`, and trusts neither alone.** `rev-parse` fails
-identically, at exit 128, for "there is no repository", for "that directory does not exist", and for a
-discovery limit such as `GIT_CEILING_DIRECTORIES` under which a repository *does* govern the path.
-Reading any non-zero as "no repository" would be fail-open at the one step that decides whether the
-rest of the proof is needed, which is why `rev-parse` is a *concurring* signal here and never a
-deciding one. The walk supplies what it cannot: no ambiguous state, no need for the directory to
-exist yet (so steps 2 and 3 run before anything is created), and nothing in the environment narrows
-it. Neither is trusted alone. It is also not a path-prefix comparison: comparing two paths as strings
-needs **both** canonicalized, and `realpath` and `readlink`'s canonicalizing flag are GNU-only,
-where step 0 needs one physical starting point, which `pwd -P` gives portably.
-
-**Anchor steps 3 and 5 to a governing checkout, never to the invoking worktree.** A `memory_dir`
-resolving outside the worktree is a supported configuration the consumer handles explicitly
-(`fix-pass-mode.md` "Step 1", the shared-findings-directory bullet), and `git check-ignore` on a path
-outside its repository is `fatal: … is outside repository`, exit 128, so a worktree-anchored probe
-can never succeed there, and `--persist-findings` would refuse every write in precisely the layout the
-consumer supports. Anchoring to the checkout that governs also answers the case the invoking worktree
-cannot see at all: an external root that sits inside *another* checkout, whose tracked space is just
-as real.
-
-**`git -C` is not by itself an anchor.** `GIT_DIR` and `GIT_WORK_TREE` override it: with either set,
-`git -C T` answers about a different repository entirely. Run each checkout's probes under the
-environment that actually addresses it: the ambient one for a checkout `rev-parse` found *through*
-those variables, and with them cleared for a checkout the walk found on disk. Do not simply strip
-them: an environment-designated working tree is a real tree that really picks writes up, which is the
-whole reason step 1 asks `rev-parse` under the ambient environment rather than a scrubbed one.
-
-**Three outcomes at step 5, and three distinct reports.** Exit 0 writes. Exit 1 means *the
-destination is tracked space*, and is reported as that. Any other exit means *the probe did not
-evaluate this path*, and is reported as that, quoting the resolved path and the exit status. Both
-non-zero cases refuse, failing closed, because a probe that did not answer is never permission.
-Reporting an undetermined probe as "tracked space", however, sends the reader after a repair that
-does not exist.
-
-Step 5 is positive, and the distinction matters because the obvious alternative is worthless: a
-`.gitignore` whose content is `*` matches **itself**, so a resolved root inside tracked space leaves
-`git status --porcelain` byte-identical to the Phase 0 snapshot whether the write was ignored or not.
-Comparing porcelain before and after therefore cannot detect the failure it appears to test.
-
-Three states these steps catch that reasoning about the guard alone does not, and **which step
-catches which** is the part to keep straight, because the guard heals between them:
-
-- **Step 3.** A `memory_dir` or `CLAUDE.md`-declared location resolving **inside a tracked tree and
-  holding tracked files**. The invalid-root rule rejects a root-*equivalent* value, not every tracked
-  one, so this resolves legally. Step 5 cannot catch it. By the time step 5 runs the guard has
-  written `*` there, so `check-ignore` exits 0 and `git status` is empty. Nothing is left visible to
-  git, which is exactly why only a check *before* the heal sees it at all.
-- **Step 5.** A resolved root whose `.gitignore` **exists but does not ignore the file**. The guard
-  creates one only when absent, so a present-but-narrower file is a state no creation step reaches.
-- **Step 5.** Any consumer-side ignore rule that **re-includes** the path (a later negation pattern),
-  which no amount of writing `*` at the root of the memory tier overrides.
-
-The guard's `.gitignore` is the only write this phase makes outside the findings file, and step 3 is
-what proves it rather than disclosing it. Step 3 cannot be folded into step 5: on a fresh root the
-guard's file is exactly what makes step 5 pass, so a single probe after the guard would be testing a
-state the guard had already created. Step 5 can still refuse after the guard has healed, and a
-consumer negation re-including the path is that case. Such a refusal reports the guard's write
-alongside it rather than leaving it behind unannounced.
+Never write past a refusal, and never repair one by moving the destination or editing an ignore file.
+`git status --porcelain` is no substitute check: a `.gitignore` holding `*` matches itself, so the
+output is the same whether git ignores the file or tracks its directory.
 
 ## What each cell says
 

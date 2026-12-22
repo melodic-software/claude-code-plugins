@@ -5,13 +5,12 @@ Scaffolding placeholder. When `machine-health` is invoked on a macOS host, the s
 ## What the skill should do on macOS today
 
 1. Detect OS: `$IsMacOS -eq $true` (PowerShell 7+) or `uname -s` returns `Darwin`.
-2. Load `reference/shared/*.md` for semantics, schema, and discovery guidance.
-3. Read this file. The SKILL.md routing table already names the `scripts/macos/not-implemented.md` stub, so never list that folder to confirm it.
-4. Produce a single-check report:
+2. Read only this file. The SKILL.md routing table already names the `scripts/macos/not-implemented.md` stub, so never list that folder to confirm it.
+3. Produce a single-check report:
    - `id: "os-support"`, `category: "reliability"`, `severity: "UNKNOWN"`.
    - `summary: "macOS support is scaffolded but not yet implemented."`
    - `commands`: one-liner pointing at this file for porting guidance.
-5. Exit cleanly. No process spawned against Windows scripts. No install attempts. No network calls.
+4. Exit cleanly. No process spawned against Windows scripts. No install attempts. No network calls.
 
 ## Porting checklist
 

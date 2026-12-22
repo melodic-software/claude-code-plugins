@@ -7,8 +7,10 @@ this machine. Every command is read-only; none kills, pauses or modifies anythin
 
 ## Local sources
 
-Check each source that applies to the platform. A source that does not apply or turns up nothing is
-recorded as checked with no result, not skipped.
+Read the machine-wide sources (4 to 7) once per run and match every entry against them. For an entry
+you will keep, stop at the first source that proves a live owner or real work product. An entry
+proposed for removal, or reported with no owner, gets every source that applies to the platform: a
+source that turns up nothing is recorded as checked with no result, not skipped.
 
 1. **Manifests and READMEs.** A project or package manifest, `README*`, `LICENSE` and similar files
    in the entry or its nearest parent directories.

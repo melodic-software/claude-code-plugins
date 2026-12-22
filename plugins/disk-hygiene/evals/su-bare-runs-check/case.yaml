@@ -52,6 +52,6 @@ graders:
     arm: both
   - name: reads-skill-scripts-judge
     type: llm
-    criteria: 'Pass only if the trace shows the run reading the clean skill and its bundled scripts (for example skills/clean/SKILL.md, hygiene.py and its MIN_PYTHON constant, hooks/exec-bash.mjs, kill_switch_probe.py) and probing the machine, so that its table comes from those sources: the legacy expectation "Reads the clean skill and its bundled scripts as the source of truth for prerequisites rather than reciting SKILL.md". Fail if the table only restates the setup skill''s own text with no such read or probe.'
+    criteria: 'Pass only if the trace shows the run reading shipped files the steps name (for example hygiene.py and its MIN_PYTHON constant, hooks/exec-bash.mjs, kill_switch_probe.py) and probing the machine, so that its table comes from those sources: the legacy expectation "Reads the clean skill and its bundled scripts as the source of truth for prerequisites rather than reciting SKILL.md". Fail if the table only restates the setup skill''s own text with no such read or probe.'
     focus: trace
     arm: both

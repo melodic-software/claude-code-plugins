@@ -1,5 +1,5 @@
 ---
-description: "Audit a directory tree for orphaned, temp, stale-lock, failed-write, partial-download, and empty leftovers; classify by tier; remove validated paths after explicit per-tier approval (read-only by default). Use when: 'audit this directory', 'what junk can I clean up', 'find temp or lock leftovers'. Not for repos: /repo-hygiene:clean, GC, OS roots."
+description: "Clean up a directory tree's orphaned, temp, stale-lock, failed-write, partial-download, and empty leftovers: classify by tier, remove validated paths after per-tier approval (read-only by default). Use when: 'what junk can I clean up', 'find temp or lock leftovers'. Not for report only: /disk-hygiene:audit, repos: /repo-hygiene:clean, OS roots."
 argument-hint: "[--execute] [--deep] [--max-depth <N>] [--sizes-only] [--policy <file>] [--quiet] <target-directory>"
 user-invocable: true
 disable-model-invocation: false
@@ -22,7 +22,7 @@ hooks:
           timeout: 60
 metadata:
   workflow-stage: anytime
-  summary: Audit a directory tree for stale leftovers and remove validated paths
+  summary: Clean up a directory tree's stale leftovers, removing only validated paths
 ---
 
 # Disk hygiene
@@ -34,8 +34,8 @@ filename pattern is a discovery hint, never proof that an entry is junk. **Safe 
 primary objective; reclaimed bytes are secondary.** That posture does not change when the disk is
 full: there is no emergency lane and no rule that yields under pressure. The recorded no-proportionality
 decision (no rule yields, no regenerable-at-a-cost engine signal) lives in
-[the safety model](reference/safety-model.md#tidiness-not-emergency). Read that file before the
-optional execution lane. On Windows and macOS `apply` never runs: a run ends in a report plus the `execution-platform-unsupported` handoff (§6), which on Windows removes through one `handoff-apply` per tier.
+[the safety model](reference/safety-model.md#tidiness-not-emergency). The engine and the guard enforce the
+other limits; read the section a step links when the step applies. Never work around a path the engine blocks. On Windows and macOS `apply` never runs: a run ends in a report plus the `execution-platform-unsupported` handoff (§6), which on Windows removes through one `handoff-apply` per tier.
 
 Run `hygiene.py` only through the Bash tool; the guard denies an engine call made through the
 PowerShell tool.
@@ -183,7 +183,7 @@ creates the parent of `--output`). Snapshots, plans, and reports stay there, nev
 
 Size a tree with this scan, not a hand-written `du`, `ls -R`, `find` or `robocopy` walk. On Windows, for a tree the engine refuses for a reason other than its size or a protection, bound any walk per [bounded-walks.md](reference/bounded-walks.md). A confirmation-required status, an OS-managed root, and a symlink or reparse point keep their stop, ask or `--root-children` flow, and are never walked by hand.
 For exact per-child byte totals without a per-entry inventory or the entry cap, add `--sizes-only` (a known-large target still needs `--confirmed-large-scan` or `--max-depth`; [snapshot fields, entry-cap next steps](reference/scan-flags.md#--sizes-only)).
-Pasteable fan-out worker instructions: [fan-out-worker-brief.md](reference/fan-out-worker-brief.md). To leave paths that open issues, PRs or handoffs reference unticked, collect them first and pass `--in-flight-refs` ([how](reference/scan-flags.md#--in-flight-refs)).
+To leave paths that open issues, PRs or handoffs reference unticked, collect them first and pass `--in-flight-refs` ([how](reference/scan-flags.md#--in-flight-refs)).
 
 The guard validates `--data-root` against the plugin data directory it derives itself, and denies
 the call outright when it cannot recognize the install layout, so a run reporting that denial is a
@@ -215,20 +215,10 @@ confirmation. Every directory whose descendants were not walked, cut off by `--m
 root, or a VCS boundary, is recorded in `truncated_paths` (under `--quiet`, stdout carries only their count and
 the snapshot the list; `truncation_reasons` names each cause and `totals_are_lower_bounds` marks partial byte totals, see [scan-flags.md](reference/scan-flags.md#coverage-and-hint-fields)); report them as coverage gaps, never as clean,
 and never plan them for removal (the preview blocks them as `truncated-not-inventoried` and skips the live
-re-verification checks a candidate with no live-I/O value left to give would otherwise still pay for). Each
-fan-out worker receives a bounded subtree and returns evidence only (see
-[fan-out-worker-brief.md](reference/fan-out-worker-brief.md)). The parent owns classification, the
-single report, every approval, preview, and all execution. Do not let workers delete or prepare approvals.
-Do not count on the skill-frontmatter Bash/PowerShell belt inside those subagents. Our probe on
-Claude Code 2.1.285 (Linux), recorded in [#5565](https://github.com/melodic-software/claude-code-plugins/pull/5565), observed the difference: after `/disk-hygiene:clean` loaded, the session's `git --version` was denied
-by the belt and a subagent's `git --version` ran. **Pointer:** when checking which hooks apply inside subagents, fetch
-[Define hooks for subagents](https://code.claude.com/docs/en/sub-agents#define-hooks-for-subagents)
-and [Hooks in skills and agents](https://code.claude.com/docs/en/hooks#hooks-in-skills-and-agents)
-live. **As of:** 2026-11-10. **Recheck trigger:** either section documents subagent inheritance of
-skill-frontmatter hooks, or a release note names that reach. Enforcing "workers return evidence only" in a hook that fires for
-subagents is parked: a plugin-level gate that reached subagents would be a new
-hook surface, not a SKILL.md sentence. Do not treat a worker PowerShell recycle or delete as
-belt-denied.
+re-verification checks a candidate with no live-I/O value left to give would otherwise still pay for). Run
+the deeper scans yourself, in the background when that helps. When you do hand one to a subagent, it
+returns scan evidence only: you own classification, the report, every approval, preview and execution,
+and the skill-frontmatter belt does not cover its Bash or PowerShell calls.
 
 The bundled [baseline policy](reference/baseline-policy.json) contains cross-platform candidate hints
 and protected names. Without `--policy`, the engine also layers the standing policy files that
@@ -240,7 +230,7 @@ flag out when it is empty or reads as the unexpanded token. An explicit `--polic
 invocation-specific choice and replaces every standing layer. Every overlay can disable/add hints
 and add protected globs, and `version: 2` adds `rules` and `elevation`; none can weaken hard guards.
 The [overlay schema](reference/policy-overlay.schema.json) lists every field; version 1 files load
-unchanged. The scan output names its `policy_sources`, its `policy_warnings` and the effective
+unchanged. A policy hint's reason text is an unverified claim, never evidence. The scan output names its `policy_sources`, its `policy_warnings` and the effective
 `elevation`. Scan errors and unvisited protected roots are coverage gaps, not clean. A hint's `entry_types` and the snapshot's `empty_directory_paths` are in [scan-flags.md](reference/scan-flags.md#coverage-and-hint-fields). Home-root hint claims and their sources: [home-leftover-hints.md](reference/home-leftover-hints.md). Other locations: [config locations](../../reference/config-locations.md).
 
 The scan output may also carry an `os_autoclean` advisory when the target overlaps a zone an OS
@@ -296,6 +286,9 @@ byte size is never a ranking key:
 | High | Explicit disposable provenance plus a second independent signal; owner inactive; work-product question resolved | Offer exact-path approval |
 | Medium | Likely disposable, but one ownership/provenance fact is indirect | Review, then optionally offer its own approval |
 | Low | Name/age-only, conflicting signals, resumable or user-content possibility | Keep unless the human separately reviews and approves exact paths |
+
+A Claude Code temp root, or a scratchpad another live session may own, is Low however large or old it
+looks ([why](reference/safety-model.md#live-agent-scratchpads)).
 
 Report every finding with these fields, in this order, size last:
 
@@ -416,7 +409,8 @@ After the §5 table, give the owner only this command, prefixed with `!`, to run
 Never use `rm`, `rmdir`, `Remove-Item`, `del`, `find -delete`, or an ad-hoc Python deletion call. The
 skill-frontmatter belt blocks those bypasses, and it denies the exact engine apply command too,
 whatever the permission mode: its reason lists the tier, the count and every path, and ends with
-the command for the owner to run with the `!` prefix. Do not retry it another way. The owner runs
+the command for the owner to run with the `!` prefix. Do not retry it another way. A container the
+removal empties is not in the approved list: it needs its own approval. The owner runs
 it only when it names exactly the tier and every path the §5 table showed; a tier the owner does
 not run ends there. Once the owner has run it, read the report. If the plan, snapshot, path
 identity, descendant set, VCS state, or handle state changed, re-scan and re-ask; never reuse a
