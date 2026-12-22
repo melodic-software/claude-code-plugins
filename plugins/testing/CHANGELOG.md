@@ -3,6 +3,12 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.5.3] - 2026-12-22
+
+### Changed
+
+- Update `skills/audit/evals/judge-calibration/raters.sh` effort calibration stamp to `claude-opus-5-6` (`2.1.354`, `medium` held; Refs: #21381).
+
 ## [10.5.2] - 2026-12-21
 
 ### Changed

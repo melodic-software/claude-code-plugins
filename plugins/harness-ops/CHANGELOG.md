@@ -3,6 +3,12 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.6.10] - 2026-12-22
+
+### Changed
+
+- Update effort calibration stamps in `skills/lanes/context/config.md` (`claude-opus-5-6` / `2.1.354`, `medium` held) and `skills/lanes/scripts/restart-consumer.sh` (`claude-sonnet-5-6` / `2.1.354`, `low` held; Refs: #21381).
+
 ## [13.6.9] - 2026-12-21
 
 ### Changed
