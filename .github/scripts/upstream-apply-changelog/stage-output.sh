@@ -79,8 +79,55 @@ if [[ "$has_output" == true ]]; then
   cp "$check_in/publish.txt" "$OUT/scan-only/publish.txt"
 fi
 
+harness_problems_count=0
+problems_src=".work/harness-problems.jsonl"
+if [[ -f "$problems_src" && ! -L "$problems_src" ]]; then
+  problems_size=$(wc -c <"$problems_src")
+  if ((problems_size > 0 && problems_size <= 16384)); then
+    harness_problems_json=$(node -e '
+      const fs = require("node:fs");
+      const raw = fs.readFileSync(process.argv[1], "utf8");
+      const out = [];
+      for (const line of raw.split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        let text = trimmed;
+        try {
+          const obj = JSON.parse(trimmed);
+          if (typeof obj === "string") {
+            text = obj;
+          } else if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+            const parts = [obj.kind, obj.path_or_tool, obj.detail].filter(v => typeof v === "string" && v.trim() !== "");
+            text = parts.length ? parts.join(": ") : trimmed;
+          }
+        } catch {}
+        const clean = text.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/[ \t\r\n]+/g, " ").trim().slice(0, 300);
+        if (clean) out.push(clean);
+        if (out.length >= 10) break;
+      }
+      process.stdout.write(JSON.stringify({ harnessProblems: out }));
+    ' "$problems_src" 2>/dev/null || printf '{"harnessProblems":[]}')
+    printf '%s\n' "$harness_problems_json" >"$OUT/scan-only/harness-problems.json"
+    harness_problems_count=$(node -e 'const d = JSON.parse(process.argv[1]); process.stdout.write(String(d.harnessProblems.length));' "$harness_problems_json")
+    if ((harness_problems_count > 0)) && [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+      {
+        printf '### Harness problems reported by upstream-apply-changelog\n\n'
+        node -e '
+          const d = JSON.parse(process.argv[1]);
+          for (const p of d.harnessProblems) {
+            const esc = p.replace(/[&<>`*_[\]|\\]/g, ch => ch === "&" ? "&amp;" : ch === "<" ? "&lt;" : ch === ">" ? "&gt;" : "\\" + ch);
+            process.stdout.write("- " + esc + "\n");
+          }
+        ' "$harness_problems_json"
+        printf '\n'
+      } >>"$GITHUB_STEP_SUMMARY"
+    fi
+  fi
+fi
+
 {
   echo "has-output=$has_output"
   echo "has-bundle=$has_bundle"
+  echo "harness-problems=$harness_problems_count"
   echo "manifest=${ARTIFACT_NAME}|${plan_sha}|${bundle_sha}"
 } >>"$GITHUB_OUTPUT"

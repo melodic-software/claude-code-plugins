@@ -88,8 +88,9 @@ throws it away.
 
 ## Process
 
-Five steps, in order. Never skip step 1: docs written from memory instead of code are how agents
-learn variants that don't exist.
+Read the code before drafting so docs reflect ground truth: docs written from memory instead of code
+are how agents learn variants that don't exist. Cover the remaining four areas below in whichever
+order fits the codebase.
 
 ### 1. Inventory the code first
 

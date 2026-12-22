@@ -145,10 +145,29 @@ function opts(variant) {
   return variant.model === 'inherit' ? { effort: variant.effort } : { model: variant.model, effort: variant.effort }
 }
 
+const STARTED_AT = typeof input.startedAt === 'string' && input.startedAt.trim() ? input.startedAt.trim() : null
+const DEADLINE_AT = typeof input.deadlineAt === 'string' && input.deadlineAt.trim() ? input.deadlineAt.trim() : null
+const TIME_BUDGET_MIN = Number.isInteger(input.timeBudgetMinutes) && input.timeBudgetMinutes > 0 ? input.timeBudgetMinutes : null
+const TIME_NOTE = (STARTED_AT || DEADLINE_AT || TIME_BUDGET_MIN)
+  ? 'Time budget: ' + [
+      STARTED_AT ? 'started_at=' + STARTED_AT : null,
+      DEADLINE_AT ? 'deadline_at=' + DEADLINE_AT : null,
+      TIME_BUDGET_MIN ? 'budget=' + TIME_BUDGET_MIN + 'm' : null,
+    ].filter(Boolean).join(', ') +
+    '. Check elapsed time via `date -u` when Bash is available; prioritize verified coverage cleanly within the budget.'
+  : ''
+
+function withTimeNote(prompt) {
+  if (!TIME_NOTE) return prompt
+  const idx = prompt.lastIndexOf('\nFindings path:')
+  return idx >= 0 ? prompt.slice(0, idx) + '\n\n' + TIME_NOTE + prompt.slice(idx) : prompt + '\n\n' + TIME_NOTE
+}
+
 async function agentRetry(prompt, o) {
+  const fullPrompt = withTimeNote(prompt)
   for (let attempt = 1; ; attempt++) {
     try {
-      return await agent(prompt, o)
+      return await agent(fullPrompt, o)
     } catch (e) {
       const msg = String((e && e.message) || e)
       if (attempt >= 2 || /cap reached|budget/i.test(msg)) throw e

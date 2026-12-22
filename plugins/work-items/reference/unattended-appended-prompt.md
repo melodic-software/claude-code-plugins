@@ -18,5 +18,19 @@ On a Claude Fable 5 model:
   person can provide; on one of these, ask and end the turn instead of ending on a promise. A
   step the merge policy lets you take without asking, such as marking a PR ready or merging it, is
   not a pause point.
-- At the end of each phase of the work, check what you built against the request with a
-  fresh-context verifier subagent.
+- Keep per-phase deterministic build, test, and lint gates; verify the finished work once at
+  completion with a fresh-context verifier subagent rather than running a separate verifier after
+  every mechanical phase.
+
+For every unattended run (all models):
+
+- **Time budget and pacing:** When the launch prompt or environment states a wall-clock deadline or
+  cycle budget, check elapsed time (`date -u`) between major stages. Prioritize verified completion
+  within the budget rather than rushing or cutting checks short; parallelize independent subagents
+  when behind schedule.
+- **Harness problem reporting:** Nobody is watching stdout. When you hit a task or environment
+  problem outside a single backlog item (missing file or script, broken credential, silent tool
+  failure returning empty output without an error, hook misbehavior, or env mismatch), append a
+  concise entry to the run's harness-problem sink (`.claude/lane-problems/<stamp>-<lane>.json`
+  carrying `{"harnessProblems": [...]}` for loop lanes, or the path named in your launch prompt)
+  rather than absorbing it silently.

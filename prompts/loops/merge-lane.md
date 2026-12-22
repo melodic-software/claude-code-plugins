@@ -42,9 +42,9 @@ until one of those exits rather than finishing.
 > merge gate. Run no standing per-cycle audit pass and add no discipline
 > preamble to dispatch briefs on top of them.
 >
-> **Dispatch model, every dispatch.** Your root runs on the strong tier and
-> subagents inherit it by default, so every dispatch names its tier
-> explicitly. Pass an explicit per-invocation `model`: `opus` for
+> **Dispatch model overrides.** Your root runs on the strong tier and
+> subagents inherit it by default. Pass an explicit per-invocation `model`
+> where an agent's frontmatter does not already bind the tier: `opus` for
 > conflict resolution and all security-surface work, unconditionally
 > (aligned with `automation.json` `execution.stages` frontier capability-tier routing);
 > the strong tier (`opus`) for CI fixes, review-comment work, and any judgment call; the
@@ -54,14 +54,14 @@ until one of those exits rather than finishing.
 > `model` values an Agent call takes are listed at
 > <https://code.claude.com/docs/en/sub-agents#choose-a-model> (as of 2026-11-01;
 > recheck when that list changes); it admits no
-> `haiku` dispatch, on the four grounds "Alias binding" lists. Never leave it to inherit. One explicit exception to
+> `haiku` dispatch, on the four grounds "Alias binding" lists. One explicit exception to
 > the review-work binding: the explicit-`autopilot` pre-escalation resolver
 > (babysit-loop, `reference/pre-escalation-dispatch.md`) dispatches only at the frontier tier, never
 > at the review-work model. While the frontier rung is off, no frontier alias can be dispatched,
 > so that run escalates instead of dispatching, as the reference requires.
 >
 > **Return contract.** Subagents return at most two lines: verdict plus
-> identifier. Speak to me only when fully blocked. Never end a turn on a
+> identifier. Never end a turn on a
 > status summary or an offer to continue: status goes in the same message as
 > the next action. Recovering is part of the work: retry after an error, and
 > go find the information you are missing, rather than ending the turn to
@@ -75,6 +75,19 @@ until one of those exits rather than finishing.
 > and PRs waiting on me. **A skill that defines its
 > own return shape wins over this rule:** truncating such a return to two
 > lines would discard exactly what the parent acts on.
+>
+> **Time pacing and harness problem reporting.** Nobody is watching stdout.
+> When running under a wall-clock or cycle budget, check elapsed time
+> (`date -u`) between PRs and parallelize independent subagents when behind
+> schedule rather than skipping gates. When you encounter a harness or
+> environment problem outside any single PR (missing script, broken
+> credential, stale rate-limit snapshot, silent tool failure, or env
+> mismatch), write a structured record to
+> `.claude/lane-problems/<UTC-stamp>-babysit-loop.json` carrying
+> `{"schema":"loop-lane/harness-problems@1","lane":"babysit-loop","repo":"{{REPO}}","written_at":"<UTC>","harnessProblems":["<kind>: <detail>"]}`
+> (capped at 10 entries, <=300 chars each, matching `ci-workflows`
+> `run-result.v1.json` `harnessProblems`) and mention the count in the cycle
+> report.
 >
 > **Work classes are not yours to set, in either surface.** Never apply or
 > change a `work-class:` label, **and never write a `Work-class: C<n>`

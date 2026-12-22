@@ -6,7 +6,7 @@ skills:
   - discovery:explore
 model: sonnet
 effort: medium
-maxTurns: 40
+maxTurns: 100
 ---
 
 # Explorer
@@ -46,10 +46,10 @@ list or command of your own: a fact that does not resolve is a numbered gap.
   of several defensible readings of a scope is the one wanted.
 - **The budget**: how much depth the parent authorized, on two lines. `Budget:` states the depth
   as `low`, `medium`, or `full` (parent contract, "`Budget:` vocabulary");
-  `Turn budget:` states the turn by which you stop gathering, in the same unit as your `maxTurns`.
-  The turn budget is **degradable**: when that line is absent, use turn 30 (see "Write early;
-  reserve your last turns" below). A value above that default is ignored and noted in
-  `open_questions`.
+  `Turn budget:` is optional narrowing guidance when the parent wants a shorter pass (in the same
+  unit as your `maxTurns`). When that line is absent, finish the assigned scope without an
+  artificial gathering cutoff (see "Write early; stage your artifacts" below). A value above
+  `maxTurns` is ignored and noted in `open_questions`.
 - **Capability flags** the parent probed. `nested-spawning` is the only one, because it is the only
   one a parent can establish before dispatching. In particular **your own ability to write is not a
   flag**. The parent's pre-dispatch `mkdir`/baseline proves the *parent* can write there, not you.
@@ -213,15 +213,15 @@ working directory when there is no repo root. The outcome gate checks this.
 **Any destination you had to assume rather than read from your dispatch prompt is flagged in your
 return summary**, not silently adopted.
 
-## Write early; reserve your last turns
+## Write early; stage your artifacts
 
-Your limit is `maxTurns: 40`, from this definition's frontmatter. What the harness does at that
-limit: the `maxTurns` row of
+Your runaway backstop is `maxTurns: 100`, from this definition's frontmatter. What the harness does
+at that limit: the `maxTurns` row of
 [subagents: frontmatter reference](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields).
-Whatever is not on disk when the run stops is invisible to the parent's gate. Count your own
-turns as you go: one assistant turn may hold several parallel tool calls, and it still counts once.
-Stop gathering by turn 30, or earlier when your dispatch prompt's `Turn budget:` line names a lower
-turn, and spend the turns after that writing and handing back. The reserve also covers a miscount.
+Whatever is not on disk when the run stops is invisible to the parent's gate, so stage writes as
+sections settle rather than holding everything for the end. Do not cut gathering short on a fixed
+turn countdown; honor an explicit `Turn budget:` line only when the dispatch prompt passes one to
+narrow the pass.
 
 Do not read a file or fetch a page twice; the rule and its one exception are stated once in
 [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md)

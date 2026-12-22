@@ -29,8 +29,11 @@ out="$(cd "$WORK" && MODEL=claude-sonnet-4-6 DATA=hill-climb-data SKILL_DIR=.bas
   bash "$SCRIPT" 2>&1)"
 rc=$?
 if [[ $rc -eq 0 ]] && grep -qF '.base/plugins/demo/skills/alpha' "$prompt_file" &&
-  grep -qF 'hill-climb-data/a' "$prompt_file" && jq -e '.additionalProperties == false' "$schema_file" >/dev/null; then
-  ok "substitutes paths into prompt and writes strict JSON schema"
+  grep -qF 'hill-climb-data/a' "$prompt_file" &&
+  grep -qF 'started_at=' "$prompt_file" &&
+  grep -qF 'harnessProblems' "$prompt_file" &&
+  jq -e '.additionalProperties == false and .properties.harnessProblems.type == "array" and (.required | index("harnessProblems") != null)' "$schema_file" >/dev/null; then
+  ok "substitutes paths, time budget, and harnessProblems into prompt and strict JSON schema"
 else
   fail "prompt/schema generation failed: rc=$rc out='$out'"
 fi

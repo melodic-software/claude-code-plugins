@@ -1,11 +1,11 @@
-// test-scope: .github/capabilities/measure-skill-edit/run-hill-climb.ts .github/workflows/measure-skill-edit.yml .github/workflows/_measure-skill-edit-propose.yml .github/workflows/_measure-skill-edit-compare.yml
+// test-scope: .github/capabilities/measure-skill-edit/run-hill-climb.ts .github/scripts/lib/step-runtime.mjs .github/workflows/measure-skill-edit.yml .github/workflows/_measure-skill-edit-propose.yml .github/workflows/_measure-skill-edit-compare.yml
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { checkInputs, checkSpend, stageWin, unpackPublishInputs } from "./run-hill-climb.ts";
+import { checkInputs, checkSpend, collectProposal, stageWin, unpackPublishInputs } from "./run-hill-climb.ts";
 
 test("checkSpend fails closed when kill switch is off or upstream is degraded", () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "hill-spend-"));
@@ -65,4 +65,49 @@ test("unpackPublishInputs extracts flat outputs from needs JSON", () => {
   assert.match(text, /^b-sum=cc$/m);
   assert.match(text, /^propose-result=success$/m);
   assert.match(text, /^edit-sha256=dd$/m);
+});
+
+test("collectProposal persists sanitized harnessProblems in step summary and outputs", () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "hill-collect-"));
+  const prevCwd = process.cwd();
+  try {
+    fs.mkdirSync(path.join(temp, ".base/.github/scripts/read-patch"), { recursive: true });
+    fs.writeFileSync(
+      path.join(temp, ".base/.github/scripts/read-patch/check-permission-mode.sh"),
+      "#!/usr/bin/env bash\nexit 0\n",
+      { mode: 0o755 },
+    );
+    const outFile = path.join(temp, "structured.json");
+    const ghOut = path.join(temp, "gh-out.txt");
+    const summary = path.join(temp, "summary.md");
+    fs.writeFileSync(
+      outFile,
+      JSON.stringify({
+        file: "none",
+        old_string: "none",
+        new_string: "",
+        rationale: "broken grader fixture",
+        findings: [],
+        harnessProblems: ["missing_file: evals/case-1.yaml not found", "   "],
+      }),
+      "utf8",
+    );
+    process.chdir(temp);
+    const rc = collectProposal({
+      ...process.env,
+      RUNNER_TEMP: temp,
+      OUTPUT_FILE: outFile,
+      GITHUB_OUTPUT: ghOut,
+      GITHUB_STEP_SUMMARY: summary,
+      GITHUB_RUN_ID: "42",
+    });
+    assert.equal(rc, 0);
+    assert.match(fs.readFileSync(ghOut, "utf8"), /^harness-problems=1$/m);
+    assert.match(
+      fs.readFileSync(summary, "utf8"),
+      /### Harness problems reported by `measure-skill-edit`[\s\S]*missing\\_file: evals\/case-1\.yaml not found/u,
+    );
+  } finally {
+    process.chdir(prevCwd);
+  }
 });

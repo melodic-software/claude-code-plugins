@@ -62,17 +62,16 @@ Reason: <the decision this feeds, and who the output is for>
 Memory slice: <memory_dir>/<slug>/              # the sub-slice on a fan-out or a collision
 Memory root: <memory_dir>
 Budget: <low|medium|full>, optionally followed by words on the depth this session authorized
-Turn budget: <turns of gathering before the agent writes and hands back; at or below the agent's default stop turn (30)>
+Turn budget: <optional; omit for normal depth, or pass a narrower gathering turn limit below maxTurns>
 Capability flags: nested spawning <available|unavailable>
 ```
 
 **The Budget field is carried on two lines.** `Budget:` states depth in words; `Turn budget:`
-states the turn by which the agent stops gathering, in the same unit as its `maxTurns` (assistant
-turns, where one turn may hold several parallel tool calls). A free-text budget such as "thorough
-single pass" bounds no turn count; a named stop turn leaves the agent turns to write before its
-limit. It can only move the agent's stop turn earlier than the default its own definition names:
-an agent ignores a higher value and notes it in `open_questions`. It is degradable: an agent that
-does not receive it stops gathering at that default.
+is optional narrowing guidance in assistant turns (the same unit as `maxTurns`, where one turn may
+hold several parallel tool calls). Omit `Turn budget:` for normal runs so the worker finishes its
+assigned scope without cutting gathering short on an artificial countdown (`maxTurns: 100` is a
+runaway backstop). Pass a lower number only when the parent wants a narrower pass; an agent ignores
+a value above its `maxTurns` and notes it in `open_questions`.
 
 ### `Budget:` vocabulary
 
@@ -92,11 +91,8 @@ opens with no listed word is read as `full`, and the worker names that reading i
 `open_questions`. Explore and trace-intent have no Effort table, so for them the word asks for a
 narrower pass and the agent names the level it ran at.
 
-**A research `Budget: low` writes `Turn budget: 15`.** Fifteen leaves 25 of the worker's 40
-`maxTurns` for the index and sidecar writes and the return, and
-it sits below the default stop turn (30), so the worker honors it. The number is a judgment, sized
-so the gathering a `low` row allows fits well inside it. Other `Budget:` words leave the value to
-the parent, up to that default.
+**A research `Budget: low` may write `Turn budget: 15`** when the parent wants a narrow pass capped
+well below `maxTurns: 100`. Other `Budget:` words omit `Turn budget:` unless narrowing is needed.
 
 **Research adds three more labeled lines.** `Source breadth:` because source breadth is the
 caller's level, which the worker cannot read reliably; `Evidence use:` because

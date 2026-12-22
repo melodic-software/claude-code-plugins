@@ -81,7 +81,7 @@ Reported and never merged in every tier/rung; the label is never removed except 
 
 ## Escalation
 
-Apply resolved human-gated role label (`config.role_labels` in `docs/conventions/work-items.yaml`, else `needs-human` with loud notice) + marker comment `<!-- work-items:escalation lane=babysit-loop kind=escalated -->` + escalation record write per [`docs/contracts/loop-lane/README.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/loop-lane/README.md). Read [reference/escalation.md](reference/escalation.md) before writing any escalation or `Lane stall` issue.
+Apply resolved human-gated role label (`config.role_labels` in `docs/conventions/work-items.yaml`, else `needs-human` with loud notice) + marker comment `<!-- work-items:escalation lane=babysit-loop kind=escalated -->` + escalation record write per [`docs/contracts/loop-lane/README.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/loop-lane/README.md). Read [reference/escalation.md](reference/escalation.md) before writing any escalation or `Lane stall` issue. For non-PR harness or environment failures (missing script, broken credential, silent tool failure, env mismatch), write `.claude/lane-problems/<UTC-stamp>-babysit-loop.json` carrying `harnessProblems` per `docs/contracts/loop-lane/harness-problems.md` (keep newest 20) and report the count in the cycle summary.
 
 ## No-progress detector
 
@@ -165,7 +165,7 @@ Resolution dispatches use `babysit-prs` fan-out (the dispatched conflict worker 
 
 ## Pacing and session budget
 
-Launch via `/loop` (interval omitted); pace next cycle with `ScheduleWakeup` using `recommended_cadence` ([loop.md](../babysit-prs/reference/loop.md) §5.3). On cycle-budget or `/loop` expiry, write `restart_request` and stop cleanly. On forge rate-limit error, stop forge work for the cycle and wake at the [API budget](../../reference/providers/github/README.md#api-budget) reset.
+Launch via `/loop` (interval omitted); pace next cycle with `ScheduleWakeup` using `recommended_cadence` ([loop.md](../babysit-prs/reference/loop.md) §5.3). Between PRs, check elapsed wall-clock time via `date -u`; prioritize verified gate checks cleanly within any cycle budget and parallelize independent subagents when behind schedule. On cycle-budget or `/loop` expiry, write `restart_request` and stop cleanly. On forge rate-limit error, stop forge work for the cycle and wake at the [API budget](../../reference/providers/github/README.md#api-budget) reset.
 
 ## Spoke paths
 

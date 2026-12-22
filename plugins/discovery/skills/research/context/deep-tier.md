@@ -72,7 +72,7 @@ Agent({
            Memory slice: <memory_dir>/<slug>/ — on the N-topic path, the <topic-slug>/ sub-slice assigned to THIS topic
            Memory root: <memory_dir>
            Budget: <low|medium|full>, optionally followed by words on the depth this session authorized
-           Turn budget: <turns of gathering before the agent writes and hands back; at or below the agent's default stop turn (30)>
+           Turn budget: <optional; omit for normal depth, or pass a narrower gathering turn limit below maxTurns>
            Capability flags: nested spawning <available|unavailable>
            Source breadth: <low|medium|high|xhigh|max, resolved from this session's caller effort; write high if the substitution is a literal placeholder>
            Evidence use: <publish if the output will be quoted outside this session (a PR reply, an issue, a document for a third party), else internal>

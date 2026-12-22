@@ -134,8 +134,13 @@ class BatchPageCase(unittest.TestCase):
         self.verdict("b")
 
     def check(
-        self, *, started_at: str = LONG_AGO, slice_arg=None, root=None, page=None
-    ):
+        self,
+        *,
+        started_at: str = LONG_AGO,
+        slice_arg: Path | str | None = None,
+        root: Path | str | None = None,
+        page: object = None,
+    ) -> subprocess.CompletedProcess[str]:
         result = self.base / "page.json"
         result.write_text(
             json.dumps(self.page if page is None else page), encoding="utf-8"
@@ -158,7 +163,7 @@ class BatchPageCase(unittest.TestCase):
             check=False,
         )
 
-    def assert_ends(self, proc, status: str) -> None:
+    def assert_ends(self, proc: subprocess.CompletedProcess[str], status: str) -> None:
         """The printed status, the exit code and both files on disk all say this status."""
         self.assertEqual(proc.stdout.strip(), status, proc.stderr)
         self.assertEqual(proc.returncode, 0 if status == "verified" else 1)
@@ -240,15 +245,18 @@ class TestPasses(BatchPageCase):
 
 
 class TestVerdictFiles(BatchPageCase):
+    def test_a_single_arm_batch_slice_without_verifier_b_ends_verified(self):
+        self.pin()
+        self.verdict("a")
+        self.assert_ends(self.check(), "verified")
+
     def test_a_missing_verdict_file(self):
-        for arm in ("a", "b"):
-            with self.subTest(arm=arm):
-                self.seal()
-                for path in (self.slice / "verification").glob(f"verifier-{arm}-*.md"):
-                    path.unlink()
-                self.put("docpage-digest-checklist.md", checklist())
-                self.put("interview-handoff.md", handoff())
-                self.assert_ends(self.check(), f"unverified: verifier-{arm}-missing")
+        self.seal()
+        for path in (self.slice / "verification").glob("verifier-a-*.md"):
+            path.unlink()
+        self.put("docpage-digest-checklist.md", checklist())
+        self.put("interview-handoff.md", handoff())
+        self.assert_ends(self.check(), "unverified: verifier-a-missing")
 
     def test_a_verdict_older_than_the_pin_is_stale(self):
         self.seal()

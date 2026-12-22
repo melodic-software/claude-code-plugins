@@ -3,7 +3,7 @@ name: lane-verifier
 description: "Read-only hunter or verifier for the CI review lanes and for model diversity in the /review:fanout-sweep workflow: hunts candidate findings in one slice of a pull request or one change set, or tries to refute one candidate another agent produced, as its brief names. Written for /review:code-review, /review:security-review and the fanout-sweep workflow's fan-out models."
 tools: "Read, Grep, Glob, Bash"
 model: inherit # reason: the CI lane sets the model, and the lane's choice must hold
-maxTurns: 25
+maxTurns: 80
 ---
 
 # Lane verifier
@@ -58,9 +58,8 @@ and effort hold and the lane's step timeout stays within reach.
 
 ## Turn budget
 
-The cap is `maxTurns: 25` and a large slice can exhaust it before any result is returned.
-Stop gathering by turn 18 at the latest and spend the remaining turns writing the result.
-As hunter, return the candidates found so far and end the result by naming the hunk ranges
+`maxTurns: 80` is a runaway backstop, not a gathering countdown.
+As hunter, cover the assigned slice and end the result by naming any hunk ranges
 you did not reach. As verifier, return `rejected` only with cited evidence that refutes the
 candidate; otherwise return `confirmed` with the evidence you have. End the result by naming
-the code paths you did not reach.
+any code paths you did not reach.

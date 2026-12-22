@@ -159,10 +159,23 @@ function opts(variant, agentType) {
     : { agentType, model: variant.model, effort: variant.effort }
 }
 
+const STARTED_AT = typeof input.startedAt === 'string' && input.startedAt.trim() ? input.startedAt.trim() : null
+const DEADLINE_AT = typeof input.deadlineAt === 'string' && input.deadlineAt.trim() ? input.deadlineAt.trim() : null
+const TIME_BUDGET_MIN = Number.isInteger(input.timeBudgetMinutes) && input.timeBudgetMinutes > 0 ? input.timeBudgetMinutes : null
+const TIME_NOTE = (STARTED_AT || DEADLINE_AT || TIME_BUDGET_MIN)
+  ? 'Time budget: ' + [
+      STARTED_AT ? 'started_at=' + STARTED_AT : null,
+      DEADLINE_AT ? 'deadline_at=' + DEADLINE_AT : null,
+      TIME_BUDGET_MIN ? 'budget=' + TIME_BUDGET_MIN + 'm' : null,
+    ].filter(Boolean).join(', ') +
+    '. Prioritize verified registry judgments cleanly within the budget.'
+  : ''
+
 async function agentRetry(prompt, o) {
+  const fullPrompt = TIME_NOTE ? prompt + '\n\n' + TIME_NOTE : prompt
   for (let attempt = 1; ; attempt++) {
     try {
-      return await agent(prompt, o)
+      return await agent(fullPrompt, o)
     } catch (e) {
       const msg = String((e && e.message) || e)
       if (attempt >= 2 || /cap reached|budget/i.test(msg)) throw e
