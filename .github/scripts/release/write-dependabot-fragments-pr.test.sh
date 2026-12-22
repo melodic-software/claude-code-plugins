@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/release/write-dependabot-fragments-pr.sh .github/workflows/release-generate-dependabot-changelog-fragments.yml
+# test-scope: .github/scripts/release/write-dependabot-fragments-pr.sh .github/workflows/release-generate-dependabot-changelog-fragments.yml .github/scripts/release/fixtures/merge-queue-prs.json
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
@@ -53,7 +53,7 @@ case "$*" in
     if [[ -n "${FAKE_MERGE_QUEUE_JSON:-}" ]]; then
       printf '%s\n' "$FAKE_MERGE_QUEUE_JSON" | emit
     else
-      printf '%s\n' '{"data":{"repository":{"pullRequests":{"nodes":[]}}}}' | emit
+      jq '.data.repository.pullRequests.nodes = []' "$FIXTURES/merge-queue-prs.json" | emit
     fi
     ;;
   *"pr list"*)
@@ -171,7 +171,7 @@ summary_file="$TMP_ROOT/step-summary.md"
 : >"$log"
 : >"$payloads"
 : >"$summary_file"
-mq_queued='{"data":{"repository":{"pullRequests":{"nodes":[{"number":42,"url":"https://github.com/o/r/pull/42","isInMergeQueue":true,"headRepositoryOwner":{"login":"o"},"timelineItems":{"nodes":[]}}]}}}}'
+mq_queued="$(jq -c '.data.repository.pullRequests.nodes[0] |= (.number = 42 | .url = "https://github.com/o/r/pull/42" | .isInMergeQueue = true | .headRepositoryOwner.login = "o" | .timelineItems.nodes = [])' "$FIXTURES/merge-queue-prs.json")"
 out="$(cd "$WORK" && PATH="$BIN:$PATH" FIXTURES="$FIXTURES" GH_LOG="$log" GH_PAYLOAD_LOG="$payloads" \
   FAKE_PR_NUMBER=42 FAKE_REF_EXISTS=1 FAKE_MERGE_QUEUE_JSON="$mq_queued" GITHUB_STEP_SUMMARY="$summary_file" \
   GITHUB_REPOSITORY=o/r MAIN_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa RUNNER_TEMP="$RUNNER" bash "$SCRIPT" 2>&1)"
@@ -189,7 +189,7 @@ fi
 : >"$log"
 : >"$payloads"
 : >"$summary_file"
-mq_timeline='{"data":{"repository":{"pullRequests":{"nodes":[{"number":42,"url":"https://github.com/o/r/pull/42","isInMergeQueue":false,"headRepositoryOwner":{"login":"o"},"timelineItems":{"nodes":[{"__typename":"AddedToMergeQueueEvent"}]}}]}}}}'
+mq_timeline="$(jq -c '.data.repository.pullRequests.nodes[0] |= (.number = 42 | .url = "https://github.com/o/r/pull/42" | .isInMergeQueue = false | .headRepositoryOwner.login = "o" | .timelineItems.nodes = [{"__typename":"AddedToMergeQueueEvent"}])' "$FIXTURES/merge-queue-prs.json")"
 out="$(cd "$WORK" && PATH="$BIN:$PATH" FIXTURES="$FIXTURES" GH_LOG="$log" GH_PAYLOAD_LOG="$payloads" \
   FAKE_PR_NUMBER=42 FAKE_REF_EXISTS=1 FAKE_MERGE_QUEUE_JSON="$mq_timeline" GITHUB_STEP_SUMMARY="$summary_file" \
   GITHUB_REPOSITORY=o/r MAIN_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa RUNNER_TEMP="$RUNNER" bash "$SCRIPT" 2>&1)"
@@ -204,7 +204,7 @@ fi
 
 : >"$log"
 : >"$payloads"
-mq_fork='{"data":{"repository":{"pullRequests":{"nodes":[{"number":99,"url":"https://github.com/o/r/pull/99","isInMergeQueue":true,"headRepositoryOwner":{"login":"outsider"},"timelineItems":{"nodes":[]}}]}}}}'
+mq_fork="$(jq -c '.data.repository.pullRequests.nodes[0] |= (.number = 99 | .url = "https://github.com/o/r/pull/99" | .isInMergeQueue = true | .headRepositoryOwner.login = "outsider" | .timelineItems.nodes = [])' "$FIXTURES/merge-queue-prs.json")"
 out="$(cd "$WORK" && PATH="$BIN:$PATH" FIXTURES="$FIXTURES" GH_LOG="$log" GH_PAYLOAD_LOG="$payloads" \
   FAKE_PR_NUMBER=42 FAKE_REF_EXISTS=1 FAKE_MERGE_QUEUE_JSON="$mq_fork" \
   GITHUB_REPOSITORY=o/r MAIN_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa RUNNER_TEMP="$RUNNER" bash "$SCRIPT" 2>&1)"

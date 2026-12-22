@@ -74,6 +74,12 @@ prepend_ld_library_path() {
   esac
 }
 py_check="import sys; sys.exit('%d.%d' % sys.version_info[:2] != sys.argv[1])"
+had_ld_lib=0
+orig_ld_lib=""
+if [[ -v LD_LIBRARY_PATH ]]; then
+  had_ld_lib=1
+  orig_ld_lib=$LD_LIBRARY_PATH
+fi
 if [[ -f "$venv/.ld-library-path" ]]; then
   IFS= read -r cached_ld_lib <"$venv/.ld-library-path" || true
   prepend_ld_library_path "$cached_ld_lib"
@@ -82,6 +88,11 @@ key="$want $(hash_of .github/requirements-ci.txt)"
 if [[ -f "$venv/.setup-env" && "$(<"$venv/.setup-env")" == "$key" ]] && "$bin/python" -I -c "" 2>/dev/null; then
   echo "setup-env: Python $want venv is current: $venv"
 else
+  if ((had_ld_lib)); then
+    export LD_LIBRARY_PATH=$orig_ld_lib
+  else
+    unset LD_LIBRARY_PATH
+  fi
   py=""
   tc_lib=""
   for candidate in "python$want" python3 python; do
@@ -115,13 +126,13 @@ else
           for name in "python$want" python3 python; do
             cand=$tc_dir/bin/$name
             [[ -x "$cand" ]] || continue
-            if "$cand" -I -c "$py_check" "$want" 2>/dev/null; then
+            if LD_LIBRARY_PATH="" "$cand" -I -c "$py_check" "$want" 2>/dev/null; then
               py=$cand
               tc_lib=""
               best_patch=$patch
               break
             elif [[ -d "$tc_dir/lib" ]] &&
-              LD_LIBRARY_PATH="$tc_dir/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$cand" -I -c "$py_check" "$want" 2>/dev/null; then
+              LD_LIBRARY_PATH="$tc_dir/lib${orig_ld_lib:+:$orig_ld_lib}" "$cand" -I -c "$py_check" "$want" 2>/dev/null; then
               py=$cand
               tc_lib=$tc_dir/lib
               best_patch=$patch

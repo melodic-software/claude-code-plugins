@@ -7,11 +7,12 @@ import {
   type EvalLegOptions,
   type EvalLegVerdict,
   OPTIONS_FILE_NAME,
-  VERDICT_FAILED_FILE_NAME,
   VERDICT_FILE_NAME,
   readJsonFile,
   writeGithubOutputs,
 } from "./shared.ts";
+
+const VERDICT_FAILED_FILE_NAME = "eval-verdict-failed";
 
 export interface PrepareTelemetryEnv {
   readonly MODE?: string | undefined;

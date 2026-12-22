@@ -417,6 +417,45 @@ fi
     readFileSync(envFile, "utf8").trim(),
     `LD_LIBRARY_PATH=${wantLib}`,
   );
+
+  writeFileSync(
+    join(root, ".github/requirements-ci.txt"),
+    "pytest==9.1.2 --hash=sha256:bb\n",
+  );
+  writeFileSync(envFile, "");
+  const r3 = run([], {
+    PATH: `${stubs}:${tools}`,
+    SETUP_ENV_TOOL_CACHE: tc,
+    GITHUB_ENV: envFile,
+    LD_LIBRARY_PATH: "",
+  });
+  assert.equal(r3.status, 0, r3.stderr);
+  assert.equal(
+    readFileSync(join(root, ".work/venv/.ld-library-path"), "utf8").trim(),
+    wantLib,
+  );
+  assert.equal(
+    readFileSync(envFile, "utf8").trim(),
+    `LD_LIBRARY_PATH=${wantLib}`,
+  );
+
+  rmSync(join(root, ".work"), { recursive: true, force: true });
+  writeFileSync(envFile, "");
+  const r4 = run([], {
+    PATH: `${stubs}:${tools}`,
+    SETUP_ENV_TOOL_CACHE: tc,
+    GITHUB_ENV: envFile,
+    LD_LIBRARY_PATH: wantLib,
+  });
+  assert.equal(r4.status, 0, r4.stderr);
+  assert.equal(
+    readFileSync(join(root, ".work/venv/.ld-library-path"), "utf8").trim(),
+    wantLib,
+  );
+  assert.equal(
+    readFileSync(envFile, "utf8").trim(),
+    `LD_LIBRARY_PATH=${wantLib}`,
+  );
 });
 
 test("falls back to ~/.local/bin/uv when uv is not on PATH", () => {

@@ -1,0 +1,21 @@
+{
+  "data": {
+    "repository": {
+      "pullRequests": {
+        "nodes": [
+          {
+            "number": 22905,
+            "url": "https://github.com/melodic-software/claude-code-plugins/pull/22905",
+            "isInMergeQueue": false,
+            "headRepositoryOwner": {
+              "login": "melodic-software"
+            },
+            "timelineItems": {
+              "nodes": []
+            }
+          }
+        ]
+      }
+    }
+  }
+}

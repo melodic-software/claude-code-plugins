@@ -19,27 +19,13 @@ runs:
       run: bash .base/.github/scripts/lib/install-pinned-ffmpeg.sh /opt/tools/bin
     - name: Install pinned shfmt for shell-reading plugins
       if: steps.tools.outputs.shfmt == 'true'
-      uses: melodic-software/ci-workflows/.github/actions/shfmt@main
-      with:
-        install-only: 'true'
-    - name: Put shfmt where eval runs can read it
-      if: steps.tools.outputs.shfmt == 'true'
       shell: bash
-      run: |
-        install -D -m 0755 "$(command -v shfmt)" /opt/tools/bin/shfmt
-        echo /opt/tools/bin >>"$GITHUB_PATH"
+      run: bash .base/.github/scripts/lib/install-pinned-shfmt.sh /opt/tools/bin
     - name: Install pinned goimports for go-format
       if: steps.tools.outputs.goimports == 'true'
       shell: bash
       run: bash .base/.github/scripts/lib/install-pinned-goimports.sh /opt/tools/bin
     - name: Install pinned typos for spelling
       if: steps.tools.outputs.typos == 'true'
-      uses: melodic-software/ci-workflows/.github/actions/typos@main
-      with:
-        options-json: '{"config":".base/_typos.toml","paths":".base/_typos.toml","annotations":"false"}'
-    - name: Put typos where eval runs can read it
-      if: steps.tools.outputs.typos == 'true'
       shell: bash
-      run: |
-        install -D -m 0755 "$(command -v typos)" /opt/tools/bin/typos
-        echo /opt/tools/bin >>"$GITHUB_PATH"
+      run: bash .base/.github/scripts/lib/install-pinned-typos.sh /opt/tools/bin

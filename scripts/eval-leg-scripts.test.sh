@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/plugin-eval/check-bwrap.sh .github/scripts/plugin-eval/choose-plugins.sh .github/scripts/plugin-eval/stage-suites.sh .github/scripts/plugin-eval/copy-plugin.sh .github/scripts/lib/install-pinned-ffmpeg.sh .github/scripts/lib/install-pinned-goimports.sh
+# test-scope: .github/scripts/plugin-eval/check-bwrap.sh .github/scripts/plugin-eval/choose-plugins.sh .github/scripts/plugin-eval/stage-suites.sh .github/scripts/plugin-eval/copy-plugin.sh .github/scripts/lib/install-pinned-ffmpeg.sh .github/scripts/lib/install-pinned-goimports.sh .github/scripts/lib/install-pinned-shfmt.sh .github/scripts/lib/install-pinned-typos.sh
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -130,6 +130,46 @@ if [[ $rc -eq 1 && $out == *"usage: install-pinned-goimports.sh <bin-dir> [cache
   ok "no goimports bin dir is a usage error"
 else
   fail "no goimports bin dir: exit $rc, output [$out]"
+fi
+
+asset=shfmt_v3.14.1_linux_amd64
+expect "a downloaded X64 shfmt binary with the wrong SHA-256 is refused" 1 "::error::$asset does not match SHFMT_SHA256" \
+  PATH="$T/stub:$PATH" RUNNER_ARCH=X64 RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-shfmt.sh" "$T/bin"
+mkdir -p "$T/shfmt-cache"
+printf x >"$T/shfmt-cache/asset"
+rm -f "$T/curl-ran"
+expect "a cached X64 shfmt asset is checked too" 1 "::error::$asset does not match SHFMT_SHA256" \
+  PATH="$T/stub:$PATH" RUNNER_ARCH=X64 RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-shfmt.sh" "$T/bin" "$T/shfmt-cache"
+if [[ ! -e "$T/curl-ran" ]]; then ok "a cached shfmt asset is not downloaded again"; else fail "curl ran with shfmt cached"; fi
+asset_arm=shfmt_v3.14.1_linux_arm64
+expect "a downloaded ARM64 shfmt binary with the wrong SHA-256 is refused" 1 "::error::$asset_arm does not match SHFMT_SHA256" \
+  PATH="$T/stub:$PATH" RUNNER_ARCH=ARM64 RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-shfmt.sh" "$T/bin"
+out=$(env -i "$P" /bin/bash "$S/lib/install-pinned-shfmt.sh" 2>&1)
+rc=$?
+if [[ $rc -eq 1 && $out == *"usage: install-pinned-shfmt.sh <bin-dir> [cache-dir]" ]]; then
+  ok "no shfmt bin dir is a usage error"
+else
+  fail "no shfmt bin dir: exit $rc, output [$out]"
+fi
+
+asset=typos-v1.53.0-x86_64-unknown-linux-musl.tar.gz
+expect "a downloaded X64 typos archive with the wrong SHA-256 is refused" 1 "::error::$asset does not match TYPOS_SHA256" \
+  PATH="$T/stub:$PATH" RUNNER_ARCH=X64 RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-typos.sh" "$T/bin"
+mkdir -p "$T/typos-cache"
+printf x >"$T/typos-cache/asset"
+rm -f "$T/curl-ran"
+expect "a cached X64 typos asset is checked too" 1 "::error::$asset does not match TYPOS_SHA256" \
+  PATH="$T/stub:$PATH" RUNNER_ARCH=X64 RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-typos.sh" "$T/bin" "$T/typos-cache"
+if [[ ! -e "$T/curl-ran" ]]; then ok "a cached typos asset is not downloaded again"; else fail "curl ran with typos cached"; fi
+asset_arm=typos-v1.53.0-aarch64-unknown-linux-musl.tar.gz
+expect "a downloaded ARM64 typos archive with the wrong SHA-256 is refused" 1 "::error::$asset_arm does not match TYPOS_SHA256" \
+  PATH="$T/stub:$PATH" RUNNER_ARCH=ARM64 RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-typos.sh" "$T/bin"
+out=$(env -i "$P" /bin/bash "$S/lib/install-pinned-typos.sh" 2>&1)
+rc=$?
+if [[ $rc -eq 1 && $out == *"usage: install-pinned-typos.sh <bin-dir> [cache-dir]" ]]; then
+  ok "no typos bin dir is a usage error"
+else
+  fail "no typos bin dir: exit $rc, output [$out]"
 fi
 
 test_harness::report

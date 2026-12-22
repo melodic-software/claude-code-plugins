@@ -25,7 +25,6 @@ import {
 import { resolveRequiredPluginTools } from "./resolve-plugin-tools.ts";
 import {
   OPTIONS_FILE_NAME,
-  VERDICT_FAILED_FILE_NAME,
   VERDICT_FILE_NAME,
   readJsonFile,
   writeJsonFile,
@@ -487,7 +486,7 @@ test("buildFinalizationPlan and resolveTelemetryFields produce exact routing and
       suites: "plugins/testing\tevals\n",
     });
     fs.writeFileSync(
-      path.join(work, VERDICT_FAILED_FILE_NAME),
+      path.join(work, "eval-verdict-failed"),
       "eval-verdict\n",
       "utf8",
     );
