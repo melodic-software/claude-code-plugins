@@ -49,8 +49,7 @@ CWD = (
 )
 WORKERS = int(os.environ.get("JUDGE_WORKERS", "6"))
 VALID_EFFORTS = frozenset({"low", "medium", "high", "xhigh", "max"})
-# Default judge effort: medium (2026-12-21 / 2.1.353: sonnet 24/24, opus 22/24 match high, 13-16% faster):
-# https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7917174657
+# Default judge effort: medium (calibrated in docs/conventions/effort-calibration.md).
 DEFAULT_EFFORT = "medium"
 
 

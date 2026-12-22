@@ -434,7 +434,7 @@ if ((${#existing_files[@]} && ! staged)) && standards_cache::dir "$ROOT" "compon
   register_check "policy-ratchets" "node <standards>/components/policy-ratchets/check-policy-ratchets.mjs --root . --base-ref $mb --files ..."
 fi
 if ((! staged)) && ((need_max_lines || (${#existing_files[@]} > 0 && $(pre_pr_parity::any_file_at_least_lines 1000 "${existing_files[@]}" && echo 1 || echo 0)))) && standards_cache::dir "$ROOT" "components/max-file-lines/check-max-file-lines.mjs" >/dev/null 2>&1; then
-  register_check "max-file-lines" "node <standards>/components/max-file-lines/check-max-file-lines.mjs --root . --base-ref $mb"
+  register_check "max-file-lines" "node <standards>/components/max-file-lines/check-max-file-lines.mjs --root . --config .github/max-file-lines.json --base-ref $mb"
 fi
 if ((${#md_files[@]})) && [[ -f "$ROOT/scripts/check-purged-em-dashes.sh" ]]; then
   register_check "purged-em-dashes" "bash scripts/check-purged-em-dashes.sh"

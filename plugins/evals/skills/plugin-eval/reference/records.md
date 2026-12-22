@@ -221,33 +221,23 @@ pass averages more than 0.2 USD per run. Then re-derive from the last three pass
 
 ## Timing anchors
 
-List-price estimates and timings measured on 2026-12-21 on Claude Code 2.1.353 (`effort: medium`,
-CI `mode: suite`, `--ablation none`, 3 `pe-*` cases × 3 runs = 9 single-arm runs; Refs
-[#21381](https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7901382785)):
+Measured single-arm `pe-*` timings, CI run provenance, and `max_turns: 10` turn-cap checks live in
+`docs/conventions/effort-calibration.md` in the marketplace repository. Operational timeout sizing
+from those anchors:
 
-| Model | Pass | Per-run dur (p50 / max) | Summed run dur | CI eval job wall | List-price estimate | Capped | CI run |
-|---|---|---|---|---|---|---|---|
-| `claude-sonnet-5-5` | 3 `pe-*` × 3, `ablation=none` | 8.0s / 16.0s | ~72s | 2m 25s (workflow 4m 21s) | 1.06 USD | 0 | [50719129278](https://github.com/melodic-software/claude-code-plugins/actions/runs/50719129278) |
-| `claude-opus-5-5` | 3 `pe-*` × 3, `ablation=none` | 10.0s / 18.0s | ~90s | 2m 44s (workflow 4m 36s) | 2.07 USD | 0 | [50719132293](https://github.com/melodic-software/claude-code-plugins/actions/runs/50719132293) |
-
-- **Per-run duration vs. end-to-end wall time:** individual runs finish in ~8–18s, while the
-  end-to-end CI eval job wall time (~2.5–2.7 min; full workflow ~4.5 min) includes ~1.5–2 min of
+- **Per-run duration vs. end-to-end wall time:** individual runs finish in ~8-18s, while
+  end-to-end CI eval job wall time (~2.5-2.7 min; full workflow ~4.5 min) includes ~1.5-2 min of
   fixed overhead (runner setup, credit checks, sandbox staging, and CLI overhead) that does not
   scale with run count.
 - **Two-arm ablation and timeout sizing:** default `--ablation with-without` doubles the agent runs
-  (`cases × runs × 2`) relative to the measured single-arm (`ablation=none`) passes above (~3m for
-  3×3), and local passes with `--judge-model opus` add judge calls. No 2-arm pass was measured on
-  2026-12-21; applying the max-duration formula below at concurrency 1 gives an unmeasured timeout
-  estimate of ~8m for a 3×3 2-arm + judge pass (~2m fixed overhead + ~5.4m for 18 runs at 18s max +
-  ~0.6m judge overhead; ~5–6m typical at p50). Size tool timeouts from the formula
-  `fixed overhead + (cases × runs × arms × max per-run duration) / concurrency + judge overhead`
-  rather than the retired `claude-opus-5` pilot anchor.
-- **Turn-cap check (Item 39, `max_turns: 10`):** verified healthy on 2026-12-21 (Claude Code 2.1.353,
-  6 cases × 3 runs = 18 runs, `effort: medium`; list-price estimates): `claude-sonnet-5-5` p50 3.0 /
-  max 5 turns, `capped=0`, p50 10.0s / max 14.0s, 1.23 USD
-  ([50710777283](https://github.com/melodic-software/claude-code-plugins/actions/runs/50710777283));
-  `claude-opus-5-5` p50 3.0 / max 4 turns, `capped=0`, p50 10.0s / max 16.0s, 2.65 USD
-  ([50710779688](https://github.com/melodic-software/claude-code-plugins/actions/runs/50710779688)).
+  (`cases x runs x 2`) relative to a single-arm (`ablation=none`) pass (~3m for 3x3), and local
+  passes with `--judge-model opus` add judge calls. Applying the max-duration formula below at
+  concurrency 1 gives an unmeasured timeout estimate of ~8m for a 3x3 2-arm + judge pass (~2m fixed
+  overhead + ~5.4m for 18 runs at 18s max + ~0.6m judge overhead; ~5-6m typical at p50). Size tool
+  timeouts from the formula
+  `fixed overhead + (cases x runs x arms x max per-run duration) / concurrency + judge overhead`.
+- **Turn-cap check (`max_turns: 10`):** verified with zero capped runs across the calibrated suite
+  (exact turn distributions and CI run links in `docs/conventions/effort-calibration.md`).
 
 Recheck: a Claude Code release note touches `plugin eval`, the served model changes, or a
 three-case single-arm pass exceeds 3 minutes eval job wall time.

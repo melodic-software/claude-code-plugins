@@ -57,11 +57,18 @@ pre_pr_parity::run_max_file_lines() {
     return 3
   fi
   cli="$std_dir/components/max-file-lines/check-max-file-lines.mjs"
-  if [[ -n "$mb" ]]; then
-    node "$cli" --root "$root" --base-ref "$mb"
-  else
-    node "$cli" --root "$root"
+  local cfg="$root/.github/max-file-lines.json" mode="advisory"
+  if [[ -f "$cfg" ]] || { [[ -n "$mb" ]] && git -C "$root" cat-file -e "$mb:.github/max-file-lines.json" 2>/dev/null; }; then
+    mode="enforcing"
   fi
+  local -a args=(--root "$root" --mode "$mode")
+  if [[ -f "$cfg" ]]; then
+    args+=(--config "$cfg")
+  fi
+  if [[ -n "$mb" ]]; then
+    args+=(--base-ref "$mb")
+  fi
+  node "$cli" "${args[@]}"
 }
 
 pre_pr_parity::run_standards_node() {

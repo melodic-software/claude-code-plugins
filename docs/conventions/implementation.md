@@ -12,10 +12,6 @@ this repository while the shipped fallback default in
 for consuming repositories ([verification level](../contracts/verification-level/README.md)).
 It pairs with
 [`implementation:phase-verifier`](../../plugins/implementation/agents/phase-verifier.md)
-pinned to `effort: medium` (holding the `>= medium` verifier effort floor).
-The measured basis for that pin (figures, as-of date and recheck trigger) is
-recorded once, in that agent's effort binding; owner-approved in
-[#21381](https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7901382785)
-and re-verified on `claude-opus-5-6` (`2.1.354`, CI runs `50925797561` and
-`50925807674`) in
-[#21381 (5.6 re-sweep)](https://github.com/melodic-software/claude-code-plugins/issues/21381#issuecomment-7931196277).
+pinned to `effort: medium` (holding the `>= medium` verifier effort floor);
+empirical sweep results, provenance, and recheck triggers live in
+[effort-calibration.md](effort-calibration.md).
