@@ -27,7 +27,7 @@ done
 [[ "$pairs" != "[]" ]] || wit_usage_error "at least one --field is required"
 wit_require_github_id "$id" || wit_usage_error "malformed or non-github id: $id (expected github:<owner>/<repo>#<number>)"
 
-api_version=(-H "X-GitHub-Api-Version: 2026-03-10")
+api_version=(-H "$WIT_GH_FIELDS_API_HEADER")
 wit_run_gh read api "${api_version[@]}" "orgs/$WIT_ID_OWNER/issue-fields"
 resolved="$(jq -c --argjson pairs "$pairs" '. as $fields | $pairs | map(. as $p
   | ($fields[] | select(.id == $p.field_id) | .options // [] | .[] | select(.id == $p.option_id) | .name) as $name

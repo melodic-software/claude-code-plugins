@@ -105,4 +105,23 @@ assert_fails "newer: no lease after the newest" "not found" "found" wit_newer_li
 LEASES_SUP_AFTER="$(jq -cn --arg a "$LIVE_A" --arg d "$SUP_D" '[{id:10, body:$a}, {id:20, body:$d}]')"
 assert_fails "newer: a superseded lease after self does not count" "not found" "found" wit_newer_live_lease "$LEASES_SUP_AFTER" "$NOW" 10
 
+quiet_lease_is_live() { wit_lease_is_live "$@" 2>/dev/null; }
+for lease in '{"renewed_at":"@","ttl_hours":24,"superseded_at":false}' '{"renewed_at":"@","ttl_hours":"24","ttl_minutes":null}'; do
+  assert_live "a lease of $lease is live" "${lease/@/$NOW_ISO}" "$NOW"
+done
+for lease in 'not json' '' '[]' '{}' '{"renewed_at":"@"}' '{"renewed_at":"@","ttl_hours":1.5}' \
+  '{"renewed_at":"@","ttl_hours":24,"ttl_minutes":"x"}' '{"renewed_at":"@","ttl_hours":"24\n5"}'; do
+  assert_fails "a lease of '$lease' is not live" "not live" "live" quiet_lease_is_live "${lease/@/$NOW_ISO}" "$NOW"
+done
+
+assert_eq "args: a valid lease has no error" "" "$(wit_lease_args_error 168 0 triage)"
+assert_eq "args: the phase is checked first" "--phase must be triage, discovery or implementation" \
+  "$(wit_lease_args_error x 60 review)"
+assert_eq "args: the hours are checked before the minutes" \
+  "--ttl-hours must be a non-negative integer (binding config.lease_ttl_hours supplies the default)" "$(wit_lease_args_error x 60 "")"
+assert_eq "args: the minutes are checked before the cap" \
+  "--ttl-minutes must be 0-59 (binding config.lease_ttl_minutes defaults to 0)" "$(wit_lease_args_error 169 60 "")"
+assert_eq "args: the cap covers hours plus minutes" \
+  "--ttl-hours plus --ttl-minutes must not exceed the 168 h lease cap; a longer lease is never live" "$(wit_lease_args_error 168 1 "")"
+
 [[ $FAILED -eq 0 ]] || exit 1
