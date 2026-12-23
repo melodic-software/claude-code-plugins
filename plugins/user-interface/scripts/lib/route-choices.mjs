@@ -48,7 +48,8 @@ export function routeChoices(rows, { bundled, installed, reachable = {}, uncerta
       drop(why);
       continue;
     }
-    if (present && reachable[row.id] === false) drop("installed, not connected");
+    const connected = reachable[row.id] ?? true; // unknown is not a reason to drop
+    if (present && !connected) drop("installed, not connected");
     else if (present) choice.use.push(shown(checks(row, bySession && "this session's own tool and skill listing has it"), row.account !== "none" && reachable[row.id] == null && { may_need_sign_in: true }));
     if (present && installed !== null) continue;
     if (row.kind === "tool") continue;
