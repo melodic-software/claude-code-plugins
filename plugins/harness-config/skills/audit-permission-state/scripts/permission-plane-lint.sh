@@ -34,23 +34,12 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 2
 fi
 
-if [[ -t 0 ]]; then
-  STATE_SCRIPT="${BASH_SOURCE[0]%/*}/permission-state.sh"
-  if [[ ! -r "$STATE_SCRIPT" ]]; then
-    echo "ERROR: cannot read $STATE_SCRIPT — nothing to lint" >&2
-    exit 2
-  fi
-  records="$(bash "$STATE_SCRIPT")" || exit $?
-else
-  records="$(cat)"
-fi
+here="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}"
+# shellcheck source=permission-records.sh
+source "${here:-./}permission-records.sh" || exit 2
+read_records "${BASH_SOURCE[0]%/*}/permission-state.sh" "lint"
 
-lint_out="$(printf '%s\n' "$records" | awk '
-function text_of(start,   i, s) {
-  s = $start
-  for (i = start + 1; i <= NF; i++) s = s " " $i
-  return s
-}
+lint_out="$(printf '%s\n' "$records" | awk "$PERMISSION_RECORDS_AWK"'
 function finding(sev, check, scope, detail) {
   print "finding " sev " [" check "] " scope " " detail
   n_findings++
@@ -112,10 +101,7 @@ NF >= 3 {
   # prevent, reintroduced one level down.
   if ($3 == "skipped" || $3 == "unreadable" || $3 == "invalid-json") {
     n_unread_surfaces++
-    if (!($1 in unread_scope)) {
-      unread_scope[$1] = 1
-      unread_order[++n_unread_scopes] = $1
-    }
+    if (!($1 in unread_detail)) unread_order[++n_unread_scopes] = $1
     unread_detail[$1] = unread_detail[$1] (unread_detail[$1] == "" ? "" : "+") $2 ":" $3
   }
   next
@@ -226,8 +212,7 @@ END {
   for (r = 1; r <= n_rules; r++) {
     split(rules[r], f, SUBSEP)
     scope = f[1]; kind = f[2]; text = f[3]
-    p = index(text, "(")
-    tool = p ? substr(text, 1, p - 1) : text
+    tool = tool_of(text)
     body = specifier_body(text)
 
     # Text after the closing parenthesis never matched anything. Claude Code

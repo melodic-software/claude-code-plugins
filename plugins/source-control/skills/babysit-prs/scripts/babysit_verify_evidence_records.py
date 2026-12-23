@@ -92,6 +92,13 @@ class _ReaderRecordsMixin:
             unread[str(carried.get("head_sha"))] = exc
         return None
 
+    def _run_json(self, run_id: int) -> dict[str, Any]:
+        return json_object(
+            self._actions(
+                ["api", f"repos/{self.repo}/actions/runs/{run_id}"], f"run {run_id}"
+            )
+        )
+
     def _run_state(self, run_id: int, *, shared: bool = False) -> str:
         """The run's standing. A FAIL's run (`shared`) may be judged on a
         record another gate process of the run read, however long ago, or
@@ -110,12 +117,7 @@ class _ReaderRecordsMixin:
                 record, cached, origin = carried, True, True
         try:
             if not cached:
-                record = json_object(
-                    self._actions(
-                        ["api", f"repos/{self.repo}/actions/runs/{run_id}"],
-                        f"run {run_id}",
-                    )
-                )
+                record = self._run_json(run_id)
             if origin is None:
                 origin = self._origin(record, run_id, shared=shared, unread=unread)
         except _UnreadableError:
@@ -266,12 +268,7 @@ class _ReaderRecordsMixin:
         GitHub, never from the run cache."""
         pm = _ve().postmerge
         if run_id not in self._created:
-            record = json_object(
-                self._actions(
-                    ["api", f"repos/{self.repo}/actions/runs/{run_id}"],
-                    f"run {run_id}",
-                )
-            )
+            record = self._run_json(run_id)
             if not _is_id(record.get("id"), run_id):
                 return None
             self._created[run_id] = record.get("created_at")

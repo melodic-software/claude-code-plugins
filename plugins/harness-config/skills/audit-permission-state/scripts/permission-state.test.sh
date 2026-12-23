@@ -138,6 +138,22 @@ for entry in '"x"' '[1]' '7'; do
   assert_not_contains "a $entry guard entry yields no override record" "$OUT_GUARD_SHAPE" "modsOverrideDenyRules"
 done
 
+MIXED="$TEST_TMPDIR/mixed"
+mkdir -p "$MIXED/proj/.claude" "$MIXED/home/.claude" "$MIXED/pol" "$MIXED/sd"
+jq -n '{permissions:{deny:["Read(./.env)","Bash(a\nb)"],ask:["",7,"Bash(late)"],allow:["Bash(ls  -l)",["x"],"Bash(pwd)"]}}' >"$MIXED/proj/.claude/settings.json"
+OUT_MIXED=$(run_tree "$MIXED")
+assert_eq "a non-string entry ends only its own rule list, and the lists keep their order" \
+  $'rule project settings allow Bash(ls  -l)\nrule project settings deny Read(./.env)' "$(grep '^rule ' <<<"$OUT_MIXED")"
+assert_contains "a rule holding a newline is noted under its own kind" "$OUT_MIXED" "NOTE: project settings deny rule contains a literal newline"
+assert_contains "and its text is reported on one line" "$OUT_MIXED" "in the file: Bash(a b)"
+
+STREAM="$TEST_TMPDIR/stream"
+mkdir -p "$STREAM/proj/.claude" "$STREAM/home/.claude" "$STREAM/pol" "$STREAM/sd"
+jq -n '{permissions:{allow:["Bash(a)"],deny:["Bash(b)"]}}, {permissions:"x"}, {permissions:{allow:["Bash(c)"]}}' >"$STREAM/proj/.claude/settings.json"
+assert_eq "a file holding several JSON documents groups its rules by kind" \
+  $'rule project settings allow Bash(a)\nrule project settings allow Bash(c)\nrule project settings deny Bash(b)' \
+  "$(run_tree "$STREAM" | grep '^rule ')"
+
 OUT_SAME=$(env -u CLAUDE_CONFIG_DIR HOME="$FX/home" \
   PERMISSION_STATE_FIXTURE_DIR="$FX/proj" \
   PERMISSION_STATE_STARTDIR="$FX/proj" \

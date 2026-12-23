@@ -19,7 +19,12 @@ from babysit_verify_evidence_constants import (
     LEGACY_FAILS_VERSION,
     WORKFLOW_PATH,
 )
-from babysit_verify_evidence_models import _is_id, _listed_entry, _UnreadableError
+from babysit_verify_evidence_models import (
+    _is_artifact_id,
+    _is_id,
+    _listed_entry,
+    _UnreadableError,
+)
 from babysit_verify_evidence_pacer import (
     LEGACY_CHECKPOINT_VERSION,
     LISTING_FAILS_PAGES_CAP,
@@ -127,7 +132,7 @@ class _PerRunBuild:
                 )
             totals.add(count)
             for run in map(json_object, runs):
-                if not _is_id(run.get("id"), run.get("id")):
+                if not _is_artifact_id(run.get("id")):
                     raise _UnreadableError(
                         f"a verifier run created {created} has no id"
                     )
@@ -250,12 +255,7 @@ class _PerRunBuild:
 
     def _run_record(self, run_id: int) -> dict[str, Any]:
         """A run the listing named outside every window, read by id."""
-        record = json_object(
-            self.reader._actions(
-                ["api", f"repos/{self.reader.repo}/actions/runs/{run_id}"],
-                f"run {run_id}",
-            )
-        )
+        record = self.reader._run_json(run_id)
         if not _is_id(record.get("id"), run_id):
             raise _UnreadableError(f"run {run_id} could not be read")
         return _kept_run(record)
@@ -349,7 +349,7 @@ class _PerRunBuild:
         added: list[int] = []
         for item in self.state["listed"]:
             run_id = item["run"]
-            if not _is_id(run_id, run_id):
+            if not _is_artifact_id(run_id):
                 continue
             if str(run_id) not in runs:
                 runs[str(run_id)] = self._run(self._run_record(run_id))
@@ -376,7 +376,7 @@ class _PerRunBuild:
             {
                 item["run"]
                 for item in self.state["listed"]
-                if _is_id(item["run"], item["run"])
+                if _is_artifact_id(item["run"])
                 and item["id"] not in kept
                 and runs[str(item["run"])]["why"] not in ("indexed", "foreign")
             }
