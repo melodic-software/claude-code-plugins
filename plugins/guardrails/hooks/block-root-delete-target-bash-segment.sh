@@ -18,7 +18,7 @@ rdt_check_segment() {
     ((rdt_segments > MAX_SEGMENTS)) && rdt_block "too-many-readings"
   fi
   local -a words=("$@")
-  local n=$# i=0 j w base sval optarg consume_bare
+  local n=$# i=0 j w base sval optarg consume_bare skip
   local abbr_forked=0
 
   while ((i < n)); do
@@ -187,20 +187,16 @@ rdt_check_segment() {
               *) ;;
             esac
           fi
+          skip=0
           if ((i + 1 < n)) && [[ "$w" == --?* && "$w" != *=* && "$optarg" != *" $w "* ]] &&
             rdt_long_takes_arg "$base" "${w#--}"; then
-            if ((rdt_abbr)); then
-              i=$((i + 2))
-              continue
-            fi
-            if ((abbr_forked == 0)); then
-              abbr_forked=1
-              rdt_resolved_walk ${words[@]+"${words[@]}"}
-            fi
+            skip=2
+          elif [[ "$w" =~ ^-[A-Za-z]+$ && "$optarg" != *" $w "* ]] && rdt_short_cluster_arg "$base" "$w"; then
+            skip=$((1 + RDT_SC_NEXT))
           fi
-          if [[ "$w" =~ ^-[A-Za-z]+$ && "$optarg" != *" $w "* ]] && rdt_short_cluster_arg "$base" "$w"; then
+          if ((skip)); then
             if ((rdt_abbr)); then
-              i=$((i + 1 + RDT_SC_NEXT))
+              i=$((i + skip))
               continue
             fi
             if ((abbr_forked == 0)); then
@@ -242,10 +238,6 @@ rdt_check_segment() {
     *) ;;
   esac
 
-  base="${words[i]##*/}"
-  base="${base,,}"
-  base="${base%.exe}"
-
   if ((RDT_ARM)); then
     case "$base" in
       cd | pushd | popd)
@@ -283,23 +275,19 @@ rdt_check_segment() {
           sulong="${sulong%%=*}"
           if [[ -n "$sulong" && ("command" == "$sulong"* || ("${#sulong}" -ge 2 && "session-command" == "$sulong"*)) ]]; then
             if [[ "${words[k]}" == *=* ]]; then
-              rdt_parse "${words[k]#*=}"
-              ((k + 1 < n)) && [[ "${words[k]#*=}" == "--" ]] && rdt_parse "${words[k + 1]}"
-            else
-              ((k + 1 < n)) && rdt_parse "${words[k + 1]}"
-              ((k + 2 < n)) && [[ "${words[k + 1]}" == "--" ]] && rdt_parse "${words[k + 2]}"
+              rdt_su_operand "${words[k]#*=}" "$((k + 1))"
+            elif ((k + 1 < n)); then
+              rdt_su_operand "${words[k + 1]}" "$((k + 2))"
             fi
           fi
           ;;
         -*)
           if [[ "${words[k]}" =~ ^-[A-Za-z]+$ && "${words[k]}" == *c* ]]; then
-            ((k + 1 < n)) && rdt_parse "${words[k + 1]}"
-            ((k + 2 < n)) && [[ "${words[k + 1]}" == "--" ]] && rdt_parse "${words[k + 2]}"
+            ((k + 1 < n)) && rdt_su_operand "${words[k + 1]}" "$((k + 2))"
           fi
           if [[ "${words[k]}" =~ ^-[A-Zabd-z]*c. ]]; then
             sulong="${words[k]#-}"
-            rdt_parse "${sulong#*c}"
-            ((k + 1 < n)) && [[ "${sulong#*c}" == "--" ]] && rdt_parse "${words[k + 1]}"
+            rdt_su_operand "${sulong#*c}" "$((k + 1))"
           fi
           ;;
         *) ;;
@@ -398,6 +386,12 @@ rdt_check_segment() {
   for j in ${operand_idx[@]+"${operand_idx[@]}"}; do
     rdt_delete_operand "${words[j]}" "${HOOK_SEG_WORD_QUOTED[j]:-0}"
   done
+  return 0
+}
+
+rdt_su_operand() {
+  rdt_parse "$1"
+  (($2 < n)) && [[ "$1" == "--" ]] && rdt_parse "${words[$2]}"
   return 0
 }
 
