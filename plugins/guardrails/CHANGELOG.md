@@ -3,6 +3,12 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.0.0] - 2026-12-23
+
+### Changed
+
+- **Breaking:** `block_cd_prefix_enabled` is now off by default. The guard rejected the form of a command, not its effect. To keep it, set `block_cd_prefix_enabled` to `true` in the plugin options. No other guard changed.
+
 ## [9.0.1] - 2026-12-23
 
 ### Changed

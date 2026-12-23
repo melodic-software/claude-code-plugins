@@ -3,6 +3,12 @@
 All notable changes to the `autonomy` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.0.0] - 2026-12-23
+
+### Removed
+
+- **Breaking:** `/autonomy:setup` no longer wires telemetry, return capture, trigger adapters, routines or routine prerequisite resolution. Their templates, checkers and the generated prerequisite list are gone, because no repository had a binding that used them. The core binding, the guardrail part with `check-security-binding.mjs`, and every contract under `reference/` stay. To bind one of the removed parts, follow its contract by hand.
+
 ## [6.0.23] - 2026-12-23
 
 ### Changed
