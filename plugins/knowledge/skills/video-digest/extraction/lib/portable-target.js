@@ -109,21 +109,16 @@ export function parseTargetArgs(argv, deps = {}) {
   if (rawTargets.length === 0) {
     return { ok: true, target: undefined, targets: undefined };
   }
-  /** @type {string[]} */
-  const normalized = [];
-  const seen = new Set();
+  /** @type {Set<string>} */
+  const names = new Set();
   for (const raw of rawTargets) {
-    let name;
     try {
-      name = raw === CORPUS_ONLY_TARGET ? CORPUS_ONLY_TARGET : portableTargetName(raw, deps);
+      names.add(portableTargetName(raw, deps));
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
-    if (!seen.has(name)) {
-      seen.add(name);
-      normalized.push(name);
-    }
   }
+  const normalized = [...names];
   if (normalized.includes(CORPUS_ONLY_TARGET) && normalized.length > 1) {
     return {
       ok: false,

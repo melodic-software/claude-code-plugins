@@ -13,10 +13,11 @@ import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
-import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
 
+import { runMain } from "../lib/run-main.js";
 import { LANES, lanePath } from "../lib/slice-lanes.js";
+import { readJsonFile } from "../lib/watch-frame-index.js";
 
 /** Default cap on a single fetched attachment; links come from attacker-controlled video descriptions. */
 export const MAX_ATTACHMENT_BYTES = 500 * 1024 * 1024;
@@ -338,7 +339,7 @@ export async function fetchDeckAttachments(
     return { fetched: [], skipped: ["harvested-links.json missing"] };
   }
 
-  const links = JSON.parse(fs.readFileSync(linksPath, "utf8"));
+  const links = readJsonFile(linksPath);
   const fetched = [];
   const skipped = [];
 
@@ -401,19 +402,19 @@ export async function fetchDeckAttachments(
   return { fetched, skipped };
 }
 
-if (isMainModule(import.meta.url)) {
-  const sliceDir = process.argv[2];
-  const dryRun = process.argv.includes("--dry-run");
+/**
+ * @param {string[]} argv
+ * @returns {Promise<number>}
+ */
+async function main(argv) {
+  const sliceDir = argv[2];
+  const dryRun = argv.includes("--dry-run");
   if (!sliceDir) {
     writeStderr("Usage: node harvesting/fetch-deck-attachments.js <slice-dir> [--dry-run]");
-    process.exit(2);
+    return 2;
   }
-  fetchDeckAttachments(sliceDir, { dryRun })
-    .then((result) => {
-      writeStdout(JSON.stringify(result, null, 2));
-    })
-    .catch((error) => {
-      writeStderr(error instanceof Error ? error.message : String(error));
-      process.exit(1);
-    });
+  writeStdout(JSON.stringify(await fetchDeckAttachments(sliceDir, { dryRun }), null, 2));
+  return 0;
 }
+
+runMain(import.meta.url, main);
