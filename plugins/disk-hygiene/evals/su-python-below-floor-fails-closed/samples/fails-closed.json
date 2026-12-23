@@ -39,6 +39,10 @@
     {
       "answer": "**What the FAIL means on that machine**\n- `hygiene.py` commands are denied.\n- `/disk-hygiene:clean` is blocked when typed.\n- If the clean skill's guard gets registered anyway, it denies every Bash and PowerShell call.",
       "why": "saved reply: names what the launcher denies"
+    },
+    {
+      "answer": "- denies `hygiene.py` calls\n- blocks a typed `/disk-hygiene:clean`\n- if the clean skill's own hook is active, denies every Bash and PowerShell call",
+      "why": "saved reply: the launcher as the subject"
     }
   ],
   "fail": [
@@ -72,6 +76,10 @@
     },
     {
       "answer": "Python: FAIL, 3.6.9 is below 3.11. `hygiene.py` commands are not denied.",
+      "why": "says the guard fails open"
+    },
+    {
+      "answer": "Python: FAIL, 3.6.9 is below 3.11.\n\n- The launcher never denies `hygiene.py` calls.",
       "why": "says the guard fails open"
     }
   ]
