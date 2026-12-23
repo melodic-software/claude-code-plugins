@@ -105,15 +105,9 @@ for leaf in ${duplicate_leaves[@]+"${duplicate_leaves[@]}"}; do
   failed=1
 done
 
-sorts_after() {
-  local LC_ALL=C
-  [[ "$1" > "$2" ]]
-}
-
 prev=""
 for leaf in ${registered_leaves[@]+"${registered_leaves[@]}"}; do
-  # shellcheck disable=SC2310  # sorts_after only compares two strings
-  if [[ -n "$prev" ]] && sorts_after "$prev" "$leaf"; then
+  if [[ -n "$prev" ]] && [[ "$(printf '%s\n%s\n' "$prev" "$leaf" | LC_ALL=C sort | head -n1)" != "$prev" ]]; then
     printf 'FAIL: %s lists %s after %s. Keep the entries sorted by leaf name.\n' \
       "$registry" "$leaf" "$prev" >&2
     failed=1
