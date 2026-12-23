@@ -93,7 +93,9 @@ const fixtures = {
 };
 
 const input = (data) => (typeof data === "string" ? data : JSON.stringify(data));
-const build = (kind, data) => spawnSync("node", [`${dir}/build-view.mjs`, kind], { input: input(data), encoding: "utf8", env });
+const cli = (args, data) =>
+  spawnSync("node", [`${dir}/build-view.mjs`, ...args], { input: data === undefined ? undefined : input(data), encoding: "utf8", env });
+const build = (kind, data) => cli([kind], data);
 const dataOf = (page) => JSON.parse(/<script type="application\/json" id="rv-data">(.*?)<\/script>/s.exec(page)[1]);
 const keysIn = (value) =>
   Array.isArray(value)
@@ -114,7 +116,8 @@ for (const [kind, fixture] of Object.entries(fixtures)) {
   check(`${kind}: builds under the temp directory`, good.status === 0 && good.stdout.trim().startsWith(work), good.stderr);
   const path = `${work}/${kind}-good.html`;
   copyFileSync(good.stdout.trim(), path);
-  check(`${kind}: the page passes the interactive profile`, verify(path).status === 0, verify(path).stdout);
+  const verified = verify(path);
+  check(`${kind}: the page passes the interactive profile`, verified.status === 0, verified.stdout);
   check(`${kind}: the template carries no script of its own`, !/<script/i.test(html));
 
   const keys = new Set(keysIn(dataOf(readFileSync(path, "utf8"))));
@@ -138,7 +141,7 @@ for (const [kind, fixture] of Object.entries(fixtures)) {
 }
 // The plan view reads the whole PLAN.md and links to its sections by fixed fragments.
 {
-  const built = spawnSync("node", [`${dir}/build-view.mjs`, "plan", "--record", `${dir}/testdata/plan-record.md`], { encoding: "utf8", env });
+  const built = cli(["plan", "--record", `${dir}/testdata/plan-record.md`]);
   const lines = built.stdout.trim().split("\n");
   check("plan --record builds and prints one HTML path", built.status === 0 && lines.length === 1 && lines[0].endsWith(".html"), built.stderr);
   const data = dataOf(readFileSync(lines[0], "utf8"));
@@ -157,7 +160,8 @@ for (const [kind, fixture] of Object.entries(fixtures)) {
   const path = `${work}/design-good.html`;
   check("design: builds from a PLAN.md on stdin", built.status === 0, built.stderr);
   copyFileSync(built.stdout.trim(), path);
-  check("design: the page passes the interactive profile", verify(path).status === 0, verify(path).stdout);
+  const verified = verify(path);
+  check("design: the page passes the interactive profile", verified.status === 0, verified.stdout);
   check("design: hostile record text stays inside the JSON block", !readFileSync(path, "utf8").includes("<img src=x"));
   check("design: a record with no Design section exits 1", build("design", "# Plan\n\n## Plan\n").status === 1);
   if (chrome) {
@@ -215,15 +219,11 @@ for (const kind of Object.keys(fixtures)) {
 
   // Claude-interactive build into a view-bridge data dir.
   const bridgedOut = `${bridgeDir(`${kind}-bridge`)}/page.html`;
-  const bridged = spawnSync("node", [`${dir}/build-view.mjs`, kind, "--connect", "http://127.0.0.1:8765", "--out", bridgedOut], {
-    input: input(fixtures[kind].data),
-    encoding: "utf8",
-    env,
-  });
+  const bridged = cli([kind, "--connect", "http://127.0.0.1:8765", "--out", bridgedOut], fixtures[kind].data);
   check(`${kind} --connect --out writes the page there and it passes the profile`, bridged.status === 0 && bridged.stdout.trim() === bridgedOut && verify(bridgedOut).status === 0, bridged.stderr);
   check(`${kind} --connect names the origin in connect-src`, bridged.status === 0 && readFileSync(bridgedOut, "utf8").includes("connect-src http://127.0.0.1:8765\">"));
 }
-const flag = (...args) => spawnSync("node", [`${dir}/build-view.mjs`, "plan", ...args], { input: fixtures.plan.data, encoding: "utf8", env }).status;
+const flag = (...args) => cli(["plan", ...args], fixtures.plan.data).status;
 check("--connect without --out exits 2", flag("--connect", "http://127.0.0.1:8765") === 2);
 check("an unknown flag exits 2", flag("--open", "x") === 2);
 check("--connect to a non-loopback origin exits 2", flag("--connect", "https://evil.example", "--out", `${bridgeDir("evil")}/page.html`) === 2);
