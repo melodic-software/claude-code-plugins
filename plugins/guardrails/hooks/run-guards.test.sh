@@ -763,7 +763,7 @@ for one in stale-path-verify skill-reference-verify; do
 done
 
 for g in secret-pattern-detection hardcoded-path-check block-no-verify block-dangerous-git \
-  block-noncanonical-commit \
+  block-semicolon-chain block-remote-exec block-noncanonical-commit \
   block-convention-violation block-windows-drive-tmp block-exported-msys-pathconv \
   block-root-delete-target block-fix-request-post block-github-post-content block-body-format-violation block-cross-domain block-cd-prefix block-foreground-wait block-pr-poller block-lane-pr-disable-auto block-main-checkout-edit; do
   n=$(jq -r --arg g "$g.sh" '[.hooks[][] | .hooks[] | if (.args | type) == "array" then (.args | map(tostring) | join(" ")) else .command end | select(contains("run-guards.sh") and contains(" " + $g))] | length' "$HOOKS_JSON")
