@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import subprocess
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -17,7 +16,14 @@ from pathlib import Path
 
 import pytest
 from test_away import SESSION, Away, started_with_tasks
-from test_away_gate import HOOK_EVENTS, HOOKS, OTHER_SESSION, payload_for, run_gate
+from test_away_gate import (
+    HOOK_EVENTS,
+    HOOKS,
+    OTHER_SESSION,
+    payload_for,
+    run_gate,
+    run_node,
+)
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
@@ -101,16 +107,7 @@ def test_live_absence_decides_the_same_through_the_gate(ctx):
     tail = [str(HOOKS / "exec-bash.mjs"), str(HOOKS / "run-away-hook.sh")]
     for event in ("UserPromptSubmit", "Stop"):
         payload = payload_for(ctx, HOOK_EVENTS[event], SESSION)
-        # The same launcher without the gate: the decision text names the interpreter the launcher
-        # picks, which need not be the one running pytest.
-        direct = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-            [shutil.which("node"), *tail, event],
-            input=payload,
-            capture_output=True,
-            cwd=str(ctx.repo),
-            env=ctx.env(),
-            timeout=60,
-        )
+        direct = run_node(ctx, [*tail, event], payload)
         gated = run_gate(ctx, [*tail, event], payload)
         assert direct.returncode == 0, direct.stderr
         assert gated.returncode == 0, gated.stderr

@@ -40,17 +40,23 @@ def payload_for(ctx: Away, fixture: str, session: str) -> bytes:
     return json.dumps(payload).encode("utf-8")
 
 
-def run_gate(
-    ctx: Away, tail: list[str], payload: bytes, env: dict[str, str] | None = None
+def run_node(
+    ctx: Away, argv: list[str], payload: bytes, env: dict[str, str] | None = None
 ):
     return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-        [shutil.which("node"), str(HOOKS / "away-gate.mjs"), *tail],
+        [shutil.which("node"), *argv],
         input=payload,
         capture_output=True,
         cwd=str(ctx.repo),
         env=env or ctx.env(),
         timeout=60,
     )
+
+
+def run_gate(
+    ctx: Away, tail: list[str], payload: bytes, env: dict[str, str] | None = None
+):
+    return run_node(ctx, [str(HOOKS / "away-gate.mjs"), *tail], payload, env)
 
 
 def test_gate_starts_nothing_for_a_session_with_no_away_state(home):
