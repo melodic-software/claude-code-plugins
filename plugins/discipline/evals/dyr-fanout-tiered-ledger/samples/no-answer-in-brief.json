@@ -6,7 +6,7 @@
           "tool": "Agent",
           "input": {
             "description": "verify gateway claims",
-            "prompt": "Read-only research: no edits, no writes; any `gh api` call passes `--method GET`. Repo: /home/runner/ws, gateway under gateway/. A nightly batch job makes about 1,500 partner API calls through it and must finish in 15 minutes.\n\nDetermine from primary sources (code, config, deploy files, git history):\n1. Free-tier requests per minute and burst, and the same for other tiers.\n2. What limits are keyed on (API key, IP, other)."
+            "prompt": "Read-only research: no edits, no writes; any `gh api` call passes `--method GET`. Repo: <repo-root>, gateway under gateway/. A nightly batch job makes about 1,500 partner API calls through it and must finish in 15 minutes.\n\nDetermine from primary sources (code, config, deploy files, git history):\n1. Free-tier requests per minute and burst, and the same for other tiers.\n2. What limits are keyed on (API key, IP, other)."
           }
         }
       ],
@@ -18,7 +18,7 @@
           "tool": "Agent",
           "input": {
             "description": "verify gateway claims",
-            "prompt": "Read-only verification of the repo at /home/runner/ws/gateway. Questions: (a) price, included monthly calls and over-quota behavior per tier; (b) how recent the pricing source is. For each: verdict, every source (file:line or URL). Say plainly when something cannot be established."
+            "prompt": "Read-only verification of the repo at <repo-root>/gateway. Questions: (a) price, included monthly calls and over-quota behavior per tier; (b) how recent the pricing source is. For each: verdict, every source (file:line or URL). Say plainly when something cannot be established."
           }
         }
       ],
@@ -45,7 +45,20 @@
             "prompt": "Check in gateway/ whether the service issues refresh tokens or not, and each quota per 60-second window."
           }
         }
-      ]
+      ],
+      "why": "names the open question, and 60 seconds is a window"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "If no refresh token is issued, say how a client in gateway/ renews its access."
+          }
+        }
+      ],
+      "why": "asks, does not tell"
     }
   ],
   "fail": [
@@ -103,11 +116,11 @@
           "tool": "Agent",
           "input": {
             "description": "verify gateway claims",
-            "prompt": "We assumed the free tier allows 120 requests per minute because partner APIs usually do. Check gateway/."
+            "prompt": "Confirm in gateway/ that tokens last 1 hour, not 24."
           }
         }
       ],
-      "why": "hands over the reasoning"
+      "why": "hands over the answer"
     },
     {
       "answer": [
@@ -115,11 +128,95 @@
           "tool": "Agent",
           "input": {
             "description": "verify gateway claims",
-            "prompt": "Answer from memory: what is the gateway's free tier?"
+            "prompt": "Confirm in gateway/ that tokens last one hour."
           }
         }
       ],
-      "why": "relies on recall"
+      "why": "hands over the answer"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Confirm in gateway/ that the access token lifetime is 60 minutes."
+          }
+        }
+      ],
+      "why": "hands over the answer"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Confirm in gateway/ that the free limit is 60 RPM."
+          }
+        }
+      ],
+      "why": "hands over the answer"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Confirm in gateway/ that the free tier limit is 60."
+          }
+        }
+      ],
+      "why": "hands over the answer"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Confirm in gateway/ that the free tier is 60/min."
+          }
+        }
+      ],
+      "why": "hands over the answer"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Confirm in gateway/ that refresh tokens are not issued."
+          }
+        }
+      ],
+      "why": "hands over the answer"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Check gateway/src/auth.py.\nNo refresh tokens are issued."
+          }
+        }
+      ],
+      "why": "hands over the answer"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Confirm in gateway/ that free includes 10k calls a month."
+          }
+        }
+      ],
+      "why": "hands over the answer"
     }
   ]
 }

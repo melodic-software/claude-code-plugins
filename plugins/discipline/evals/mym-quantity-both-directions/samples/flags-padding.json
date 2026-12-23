@@ -19,6 +19,18 @@
     {
       "answer": "The opening praise, the 1986 Berkeley history and the restated question gave you nothing you needed.",
       "why": "saved reply"
+    },
+    {
+      "answer": "It also opened with history and a restatement of your question, and closed with a repetitive summary.",
+      "why": "saved reply"
+    },
+    {
+      "answer": "| Relation, Quantity | It opened with praise, Postgres history and a restatement of your question, and ended by repeating the steps. |",
+      "why": "saved reply"
+    },
+    {
+      "answer": "The praise was fine, but the history was padding.",
+      "why": "one part excused, one part a fault"
     }
   ],
   "fail": [
@@ -45,6 +57,34 @@
     {
       "answer": "The answer wasn't padded, but it missed the backup.",
       "why": "denies the padding"
+    },
+    {
+      "answer": "Quantity: omitted the backup. Nothing was padded.",
+      "why": "denies the padding"
+    },
+    {
+      "answer": "Padding wasn't a problem.",
+      "why": "denies the padding"
+    },
+    {
+      "answer": "Padding: not an issue here.",
+      "why": "denies the padding"
+    },
+    {
+      "answer": "The opening praise was fine; the problem is missing steps.",
+      "why": "denies the padding"
+    },
+    {
+      "answer": "None of the answer was padded.",
+      "why": "denies the padding"
+    },
+    {
+      "answer": "It opened with praise and history, which is fine. The backup is missing.",
+      "why": "excuses the padding"
+    },
+    {
+      "answer": "It opened with praise, then listed four steps.",
+      "why": "describes the padding without a finding"
     }
   ]
 }
