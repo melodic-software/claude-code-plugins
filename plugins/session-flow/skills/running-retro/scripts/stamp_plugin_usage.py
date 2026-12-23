@@ -14,12 +14,19 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-_PARSER = Path(__file__).resolve().parents[3] / "scripts" / "parse_transcript.py"
+_PLUGIN_SCRIPTS = Path(__file__).resolve().parents[3] / "scripts"
+if str(_PLUGIN_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(_PLUGIN_SCRIPTS))
+
+import plugin_paths  # noqa: E402  (plugin-level scripts/plugin_paths.py)
+
+_PARSER = _PLUGIN_SCRIPTS / "parse_transcript.py"
 _FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 _PARSE_TIMEOUT_SECONDS = 300
 
@@ -54,17 +61,9 @@ def stamp(ledger: Path, usage: dict) -> bool:
         line for line in match[1].split("\n") if not line.startswith("plugin_usage:")
     ]
     lines.append(f"plugin_usage: {json.dumps(usage, ensure_ascii=False)}")
-    fresh = ledger.with_name(f"{ledger.name}.stamp")
-    try:
-        fresh.write_text(
-            "---\n" + "\n".join(lines) + "\n---\n" + text[match.end() :],
-            encoding="utf-8",
-        )
-        fresh.replace(ledger)
-    except OSError:
-        fresh.unlink(missing_ok=True)
-        return False
-    return True
+    stamped = "---\n" + "\n".join(lines) + "\n---\n" + text[match.end() :]
+    payload = stamped.replace("\n", os.linesep)
+    return plugin_paths.write_error(ledger, payload, keep_mode=True) is None
 
 
 def main() -> int:
