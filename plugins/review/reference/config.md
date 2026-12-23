@@ -57,8 +57,8 @@ A skill resolves each key lowest layer first, and the later layer wins:
 
 For `/review:fanout`, `scripts/review-settings.mjs` applies these layers to `fanout_diversity`,
 `fanout_act_on_cap`, `reproduce_findings` and `reproduce_findings_floor`. It skips the repository
-layer when the reviewed change edits the file the reader reads, in the bound convention home, or
-moves that home.
+layer when the reviewed change edits the file the reader reads, in the bound convention home,
+changes how git checks that file out (a `.gitattributes` encoding), or moves that home.
 
 The skill reports one line naming the resolved value and the layer that supplied it, for example
 `fanout_diversity: model (docs/conventions/review.yaml)`. A value outside the key's values in either

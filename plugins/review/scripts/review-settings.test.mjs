@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -162,6 +162,87 @@ test("a submodule or a symlink in place of the convention home never sets or dro
   assert.deepEqual(resolved(linked, ["--base", "HEAD", ...option("reproduce_findings", "require")]), [user]);
 });
 
+test("a file or a link loop on the way to the repository file never stops the script", () => {
+  const args = [...option("reproduce_findings", "require")];
+  const user = "reproduce_findings: require (userConfig)";
+  const plain = repo();
+  writeFileSync(join(plain, "docs"), "a file\n");
+  commit(plain, "docs");
+  assert.deepEqual(resolved(plain, ["--base", "HEAD", ...args]), [user]);
+  const changed = repo();
+  const base = git(changed, "rev-parse", "HEAD");
+  mkdirSync(join(changed, "docs"));
+  writeFileSync(join(changed, "docs/conventions"), "a file\n");
+  commit(changed, "conventions");
+  assert.deepEqual(resolved(changed, ["--base", base, ...args]), [user]);
+  const loop = repo();
+  mkdirSync(join(loop, "docs"));
+  symlinkSync("conventions", join(loop, "docs/conventions"), "junction");
+  const [value, note] = resolved(loop, ["--base", "HEAD", ...args]);
+  assert.equal(value, user);
+  if (process.platform !== "win32") assert.match(note, /^INFO repository layer skipped: docs\/conventions\/review\.yaml could not be read \(E/);
+});
+
+test("a change to how git checks the repository file out never drops a value", () => {
+  const root = repo("fanout_diversity: codex\n");
+  const args = ["--base", git(root, "rev-parse", "HEAD"), ...option("reproduce_findings", "require")];
+  const user = "reproduce_findings: require (userConfig)";
+  const fresh = (attribute) => {
+    writeFileSync(join(root, ".gitattributes"), `${FILE} text ${attribute}\n`);
+    git(root, "add", ".gitattributes");
+    git(root, "commit", "-q", "-m", attribute);
+    const tree = join(dir, `w${++count}`);
+    git(root, "worktree", "add", "--quiet", "--detach", tree);
+    assert.equal(git(tree, "diff", "--name-only", args[1]), ".gitattributes");
+    return tree;
+  };
+  assert.deepEqual(resolved(fresh("working-tree-encoding=UTF-16LE"), args),
+    [user, `INFO repository layer skipped: ${FILE} is checked out with other content than at the review base`]);
+  const crlf = fresh("eol=crlf");
+  assert.match(readFileSync(join(crlf, FILE), "utf8"), /\r\n$/);
+  assert.deepEqual(resolved(crlf, [...args, ...option("fanout_diversity", "")]), [user, `fanout_diversity: codex (${FILE})`]);
+});
+
+test("an unmoved convention home is found through a linked AGENTS.md and in a SHA-256 repository", () => {
+  const label = ["reproduce_findings: label (docs/standards/review.yaml)"];
+  const moved = ["reproduce_findings: off (default)", "INFO repository layer skipped: the convention home differs from the one at the review base"];
+  const args = (root) => ["--base", git(root, "rev-parse", "HEAD"), ...option("reproduce_findings", "")];
+  const { root } = boundRepo("");
+  mkdirSync(join(root, "agents"));
+  renameSync(join(root, "AGENTS.md"), join(root, "agents/A.md"));
+  symlinkSync("agents/A.md", join(root, "AGENTS.md"));
+  mkdirSync(join(root, "docs/other"));
+  writeFileSync(join(root, "docs/other/review.yaml"), "reproduce_findings: require\n");
+  commit(root, "link");
+  const linked = args(root);
+  assert.deepEqual(resolved(root, linked), label);
+  writeFileSync(join(root, "agents/A.md"), `# Unrelated edit\n${pointer("docs/standards")}`);
+  assert.deepEqual(resolved(root, linked), label);
+  writeFileSync(join(root, "agents/A.md"), pointer("docs/other"));
+  assert.deepEqual(resolved(root, linked), moved);
+  const { root: claude } = boundRepo("");
+  renameSync(join(claude, "AGENTS.md"), join(claude, "CLAUDE.md"));
+  writeFileSync(join(claude, "AGENTS.md"), "# No region\n");
+  commit(claude, "claude");
+  assert.deepEqual(resolved(claude, args(claude)), label);
+  const sha256 = join(dir, `r${++count}`);
+  mkdirSync(sha256);
+  git(sha256, "init", "-q", "-b", "main", "--object-format=sha256");
+  put(sha256, "reproduce_findings: label\n");
+  commit(sha256, "base");
+  assert.deepEqual(resolved(sha256, args(sha256)), [`reproduce_findings: label (${FILE})`]);
+});
+
+test("a convention home the base does not show is named as unreadable, not as moved", () => {
+  const { root } = boundRepo("");
+  const outside = join(dir, "outside.md");
+  renameSync(join(root, "AGENTS.md"), outside);
+  symlinkSync(outside, join(root, "AGENTS.md"));
+  commit(root, "outside");
+  assert.deepEqual(resolved(root, ["--base", "HEAD", ...option("reproduce_findings", "")]),
+    ["reproduce_findings: off (default)", "INFO repository layer skipped: the convention home at the review base could not be read"]);
+});
+
 test("a file the reader refuses or cannot parse drops the layer for every key and says why", () => {
   const args = ["--base", "HEAD", ...option("fanout_diversity", "model"), ...option("reproduce_findings_floor", "CRITICAL")];
   const dropped = ["fanout_diversity: lens (default)", "reproduce_findings_floor: IMPORTANT (default)"];
@@ -181,6 +262,11 @@ test("a file the reader refuses or cannot parse drops the layer for every key an
   const homeless = resolved(broken, args);
   assert.deepEqual(homeless.slice(0, 2), dropped);
   assert.match(homeless[2], /^WARN FAIL: invalid pointer path in AGENTS\.md/);
+  for (const [root, home] of [[broken, "docs/missing"], [repo(), "docs/conventions"]]) {
+    writeFileSync(join(root, "AGENTS.md"), pointer(home));
+    commit(root, "missing");
+    assert.match(resolved(root, args)[2], /^WARN FAIL: pointer target directory missing/);
+  }
 });
 
 test("the root rule skips a home directory", () => {

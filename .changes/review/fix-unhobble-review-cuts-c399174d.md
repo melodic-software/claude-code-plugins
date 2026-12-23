@@ -4,7 +4,7 @@ bump: minor
 
 ### Added
 
-- `scripts/review-settings.mjs` resolves `fanout_diversity`, `fanout_act_on_cap`, `reproduce_findings` and `reproduce_findings_floor`, and prints each value with the layer that set it. `/review:fanout` runs it instead of resolving the layers by hand. It finds `review.yaml` in the convention home the repository binds, and skips it when the reviewed change edits that file or moves the home.
+- `scripts/review-settings.mjs` resolves `fanout_diversity`, `fanout_act_on_cap`, `reproduce_findings` and `reproduce_findings_floor`, and prints each value with the layer that set it. `/review:fanout` runs it instead of resolving the layers by hand. It finds `review.yaml` in the convention home the repository binds, and skips it when the reviewed change edits that file, changes how git checks it out, or moves the home.
 
 ### Changed
 

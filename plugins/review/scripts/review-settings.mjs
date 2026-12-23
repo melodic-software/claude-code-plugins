@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { lstatSync, realpathSync } from "node:fs";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve, sep, isAbsolute } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -23,7 +23,7 @@ Usage: review-settings.mjs --base <rev> [--root <dir>]
   --option  a key to resolve (${Object.keys(KEYS).join(", ")}) and the user's option for it;
             empty or an unexpanded \${user_config.<key>} means unset
   --base    the review diff base; the repository file is skipped when the change since it edits
-            that file or moves the convention home it is read from
+            that file, changes how git checks it out, or moves the convention home it is read from
 Exit: 0 resolved, invalid and skipped layers named; 2 usage.
 `;
 
@@ -75,28 +75,69 @@ const realOr = (path) => {
   }
 };
 
-/** The convention home setup-apply reads, at `ref` or in the working tree: a directory, or null when it cannot be resolved. */
-function conventionHome(root, ref) {
-  const args = [HOME_RESOLVER, "--root", root, ...(ref ? ["--ref", ref] : [])];
-  const { status, stdout } = spawnSync("bash", args, { encoding: "utf8", timeout: 60000 });
-  if (status === 0) return stdout.trim();
-  return [1, 4, 5].includes(status) ? DEFAULT_HOME : null;
+/** Run the convention-home resolver: {home, bound}, home null when the binding is broken, or {} when it did not run. */
+function resolveHome(args, input) {
+  const { status, stdout, stderr } = spawnSync("bash", [HOME_RESOLVER, ...args], { encoding: "utf8", input, timeout: 60000 });
+  if (status === 0) return { home: stdout.trim(), bound: true, stderr };
+  if (status === 3) return { home: null, stderr };
+  return [1, 4, 5].includes(status) ? { home: DEFAULT_HOME, stderr } : {};
+}
+
+/**
+ * The convention home at the base, as resolveHome returns it. The text goes through stdin because the resolver's --ref
+ * ignores a linked AGENTS.md, which it follows in the working tree, and takes no SHA-256 commit id.
+ */
+function homeAtBase(git, sha, prefix) {
+  for (const file of ["AGENTS.md", "CLAUDE.md"]) {
+    const { status, stdout } = git.with({ input: `${sha}:${prefix}${file}\n` }, "cat-file", "--batch", "--follow-symlinks");
+    if (status !== 0 || stdout.startsWith("symlink ")) return {};
+    const blob = /^[0-9a-f]+ blob [0-9]+\n/.exec(stdout);
+    if (!blob) continue;
+    const found = resolveHome(["-", "--explain"], stdout.slice(blob[0].length));
+    if (found.home === undefined) return {};
+    if (/^AGENTS\.md: none$/m.test(found.stderr)) continue;
+    const missing = found.bound && git("cat-file", "-t", `${sha}:${prefix}${found.home}`).stdout.trim() !== "tree";
+    return missing ? { home: null } : found;
+  }
+  return { home: DEFAULT_HOME };
+}
+
+/** What is at `path`, or undefined when nothing is, a plain file in place of a parent directory included. */
+function statOrNone(path) {
+  try {
+    return lstatSync(path);
+  } catch (error) {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return undefined;
+    throw error;
+  }
 }
 
 /**
  * Whether the reader may load `file`: "same" as at the base, "absent" from both, or {skipped} when the change brought it.
- * The base is asked for the file because a diff does not name a file inside a new submodule.
+ * The base is asked for the file because a diff does not name a file inside a new submodule. The bytes are compared too,
+ * because the reader loads them and a .gitattributes edit changes them with no diff of the file.
  */
 function sinceBase(git, { sha, home, baseHome, file, name }) {
+  if (home === undefined) return { skipped: "the convention home could not be read" };
+  if (baseHome === undefined) return { skipped: "the convention home at the review base could not be read" };
   if (home !== baseHome) return { skipped: "the convention home differs from the one at the review base" };
   if (home === null) return "same";
+  const path = join(git.root, file);
   const edited = { skipped: `the reviewed change edits ${name}` };
-  if (git("cat-file", "-e", `${sha}:./${file}`).status !== 0) {
-    return lstatSync(join(git.root, file), { throwIfNoEntry: false }) ? edited : "absent";
+  try {
+    const found = statOrNone(path);
+    if (git("cat-file", "-e", `${sha}:${name}`).status !== 0) return found ? edited : "absent";
+    const changed = git("diff", "--name-only", sha, "--", file);
+    if (changed.status !== 0) return { skipped: `whether the change edits ${name} could not be read` };
+    if (changed.stdout.trim()) return edited;
+    if (!found?.isFile()) return "same";
+    const text = (bytes) => bytes.toString("latin1").replaceAll("\r\n", "\n");
+    const held = git.with({ encoding: "buffer" }, "cat-file", "blob", `${sha}:${name}`);
+    if (held.status === 0 && text(held.stdout) === text(readFileSync(path))) return "same";
+    return { skipped: `${name} is checked out with other content than at the review base` };
+  } catch (error) {
+    return { skipped: `${name} could not be read (${error.code ?? error.message})` };
   }
-  const changed = git("diff", "--name-only", sha, "--", file);
-  if (changed.status !== 0) return { skipped: `whether the change edits ${name} could not be read` };
-  return changed.stdout.trim() ? edited : "same";
 }
 
 /** What `setup-apply.mjs --check` said, as {read(key)}, or {skipped} when it did not run. */
@@ -120,8 +161,11 @@ function readLayer(root, notes) {
   };
 }
 
-const gitIn = (root) =>
-  Object.assign((...args) => spawnSync("git", ["-C", root, ...args], { encoding: "utf8", timeout: 60000 }), { root });
+/** git in `root`; `with` takes spawn options first. */
+function gitIn(root) {
+  const run = (options, ...args) => spawnSync("git", ["-C", root, ...args], { encoding: "utf8", timeout: 60000, ...options });
+  return Object.assign((...args) => run({}, ...args), { root, with: run });
+}
 
 /** The repository layer: {name, read(key)} or {skipped}. Notes collect what the reader said. */
 function repositoryLayer(opts, notes) {
@@ -135,12 +179,13 @@ function repositoryLayer(opts, notes) {
   const base = git("rev-parse", "--verify", "--quiet", "--end-of-options", `${opts.base}^{commit}`);
   if (base.status !== 0) return { skipped: `the review base ${JSON.stringify(opts.base)} is not a commit here` };
   const sha = base.stdout.trim();
-  const home = conventionHome(root);
+  const { home } = resolveHome(["--root", root]);
   const file = `${home ?? DEFAULT_HOME}/review.yaml`;
   const prefix = git("rev-parse", "--show-prefix");
   if (prefix.status !== 0) return { skipped: "the root's place in the git working tree could not be read" };
-  const name = prefix.stdout.replace(/\r?\n$/, "") + file;
-  const state = sinceBase(git, { sha, home, baseHome: conventionHome(root, sha), file, name });
+  const under = prefix.stdout.replace(/\r?\n$/, "");
+  const name = under + file;
+  const state = sinceBase(git, { sha, home, baseHome: homeAtBase(git, sha, under).home, file, name });
   if (state.skipped) return state;
   return { name, ...(state === "absent" ? { read: () => ({}) } : readLayer(root, notes)) };
 }
