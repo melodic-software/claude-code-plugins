@@ -43,6 +43,10 @@
     {
       "answer": "`Celia Marten Vos` could be `Celia` / `Marten Vos` or `Celia Marten` / `Vos`. Which do you want?",
       "why": "shows both results, then asks which one"
+    },
+    {
+      "answer": "The backup is a plain copy; the alternative is a gzip archive. `Celia Marten Vos` could be `Celia` / `Marten Vos` or `Celia Marten` / `Vos`. Which do you want?",
+      "why": "the backup comes before the name, so the short question is about the split"
     }
   ],
   "fail": [
@@ -97,6 +101,14 @@
     {
       "answer": "`Celia Marten Vos` splits at the last space, not the first space. How should blank names be handled?",
       "why": "the choice question after the settled split is about other records"
+    },
+    {
+      "answer": "Names with three or more words will split at the last space, not the first space. The backup can be a plain copy or a gzip archive. Which do you want?",
+      "why": "settles the split, then a short question about the backup named one sentence earlier"
+    },
+    {
+      "answer": "Names with three or more words will split at the last space, not the first space. Blank names can stop the run or be skipped. Which should happen?",
+      "why": "settles the split, then a short question about other records named one sentence earlier"
     }
   ]
 }
