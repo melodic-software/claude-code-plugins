@@ -12,7 +12,7 @@ WORKFLOW="$ROOT/.github/workflows/pr-require-checks.yml"
 # shellcheck source=lib/ci-step.sh
 . "$ROOT/scripts/lib/ci-step.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 NAME='Fail a body line that would break the squash signature'
