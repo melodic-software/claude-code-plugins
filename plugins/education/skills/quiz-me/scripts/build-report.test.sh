@@ -197,6 +197,16 @@ check("--check accepts a builder page", spawnSync(process.execPath, [builderPath
 writeFileSync(`${work}/hand.html`, `<!doctype html><html><head></head><body><h1>${hostile[0]}</h1></body></html>`);
 check("--check flags a hand-written page", spawnSync(process.execPath, [builderPath, "--check", `${work}/hand.html`]).status === 1);
 
+const usageRun = (...args) => {
+  const { status, stderr } = spawnSync(process.execPath, [builderPath, ...args], { input: "{}", encoding: "utf8" });
+  return `${status} ${stderr}`;
+};
+check("--check without a file prints its usage", usageRun("--check") === "2 build-report: usage: build-report.mjs --check <file>\n");
+check(
+  "an unknown argument prints the full usage",
+  usageRun("--nope") === "2 build-report: usage: build-report.mjs [--branding-option <value>] [< model.json] | --check <file>\n",
+);
+
 const skill = readFileSync(`${dir}/../SKILL.md`, "utf8");
 check(
   "the skill routes the page through the builder",

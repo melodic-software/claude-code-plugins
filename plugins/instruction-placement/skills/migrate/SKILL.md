@@ -234,42 +234,40 @@ progressive-disclosure caveat are in
 
 ## When a shim is worth keeping
 
-Claude Code reads `AGENTS.md` directly, so a `CLAUDE.md` that holds only `@AGENTS.md` earns its place
-in three cases. A migration leaves the shim in place; keep it afterwards, or add one to an
-`agents-only` directory, only where at least one is true:
+Claude Code reads `AGENTS.md` directly. A migration leaves the shim in place; keep it afterwards, or
+add one to an `agents-only` directory, only where at least one is true:
 
-- some sessions run a CLI older than 2.1.277, CI pins (the `ACTION` rows) included;
-- some sessions have the built-in `cc-plugin-agents-md` plugin disabled, or are a kind that reads
-  `CLAUDE.md` files only;
+- some sessions run a CLI older than 2.1.277 (2.1.281 on Bedrock, Vertex AI, Foundry, an LLM gateway,
+  or with telemetry off; 2.1.287, the oldest we tested, with `disableAllHooks` or
+  `allowManagedHooksOnly` set), CI pins (the `ACTION` rows) included;
+- some sessions have `cc-plugin-agents-md` disabled, set **Project instructions** to `claude-md` or
+  `managed-only`, add this repository with `--add-dir` while
+  `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD` is set, or are a kind that reads `CLAUDE.md` files only;
+- an `AGENTS.md` imports a file outside the working directory: read directly, it loads that file only
+  where external imports are already approved, and never asks;
 - a `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` stays in the directory or above it, a kept
-  shim included, because Claude Code then reads that file instead of the `AGENTS.md`.
+  shim included, which Claude Code then reads instead of the `AGENTS.md`.
 
-So a repository's shims go all together or not at all: a root `CLAUDE.md` of any kind stops every
+So shims go all together or not at all: a root `CLAUDE.md` of any kind stops every
 nested `AGENTS.md` without its own.
 
-Ask the operator about the first two where the repository cannot show them. If neither holds and the
-third finds only shims, say they can all go and what changes: a nested `AGENTS.md` without a shim did
-not load on a Write in its directory, only on a Read; whether a directly read file fires the
-`InstructionsLoaded` hook depends on the CLI version; and code in a `PATHDET` row stops finding the
-path. Measurements:
+Ask the operator about the first two where the repository cannot show them; no answer keeps the shim.
+If the first three do not hold and the last finds only shims, say they can all go and what changes: a
+nested `AGENTS.md` without a shim did not load on a Write in its directory, only on a Read; whether a
+directly read file fires the `InstructionsLoaded` hook depends on the CLI version; and code in a
+`PATHDET` row stops finding the path. Measurements:
 `${CLAUDE_PLUGIN_ROOT}/context/verified-mechanics.md`, "What a shim still changes".
 
-- **Pointer**: for when Claude Code reads `AGENTS.md`, when that support is unavailable, and what
-  removing a shim involves, see
-  <https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md>,
-  <https://code.claude.com/docs/en/memory#when-agents-md-support-is-unavailable> and
-  <https://code.claude.com/docs/en/memory#remove-an-earlier-agents-md-workaround>.
+- **Pointer**: for all of this, read <https://code.claude.com/docs/en/memory#agents-md> live.
 
 ## Boundary, the built-in `cc-plugin-agents-md` plugin
 
 `cc-plugin-agents-md` is the built-in plugin that reads `AGENTS.md` as project instructions, under its
-**Project instructions** (`instructionFiles`) option. It moves no file; this skill moves the content,
-behind its per-write operator gate. Never treat the plugin's presence on one
-machine as proof every session reads `AGENTS.md`. Verdict `complementary`, integration `route`.
+**Project instructions** (`instructionFiles`) option. Never treat the
+plugin's presence on one machine as proof every session reads `AGENTS.md`. Verdict `complementary`, integration `route`.
 
 - **Pointer**: for the plugin's settings IDs and the option's values, fetch
-  [memory § Choose which instruction files load](https://code.claude.com/docs/en/memory#choose-which-instruction-files-load)
-  live.
+  <https://code.claude.com/docs/en/memory#choose-which-instruction-files-load> live.
 
 ## Hard rules
 

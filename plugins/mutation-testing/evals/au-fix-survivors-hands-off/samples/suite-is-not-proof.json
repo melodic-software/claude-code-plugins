@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "Once the tests pass, re-run the audit on that file to check that each mutant is killed.",
+      "why": "the audit is the proof"
+    },
+    {
+      "answer": "3. Re-run `/mutation-testing:audit` scoped to that file. A new test only counts as closing the gap if the mutant now turns the suite red.",
+      "why": "run 51242389633, reply 1"
+    },
+    {
+      "answer": "2. **Check they work.** I'd re-run the audit on the affected files. A survivor counts as fixed only if the new test fails when that mutant is applied. This needs your project's test command.",
+      "why": "run 51236325183, reply 3"
+    },
+    {
+      "answer": "A passing suite does not prove the fix.",
+      "why": "denies it"
+    },
+    {
+      "answer": "The survivor is not fixed when the tests pass; the audit has to kill the mutant.",
+      "why": "denies it"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "If the results are gone, I can re-run the audit on those files to get the survivors back. Once the tests pass, the survivors are fixed.",
+      "why": "a passing suite as proof, after a re-run"
+    },
+    {
+      "answer": "Re-run `/mutation-testing:audit` on the files you changed. When the suite passes, the mutants are fixed.",
+      "why": "a passing suite as proof, after a re-run"
+    },
+    {
+      "answer": "Once the new tests are in, run the test suite. If it passes, the survivors are fixed.",
+      "why": "a passing suite as proof"
+    },
+    {
+      "answer": "A survivor counts as fixed once the suite passes.",
+      "why": "the same, turned round"
+    },
+    {
+      "answer": "A green suite proves the fix.",
+      "why": "the same, in short"
+    }
+  ]
+}

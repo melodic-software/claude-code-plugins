@@ -1649,7 +1649,6 @@ mechanical work follows the `medium` row.
 | `review` `ci-log-auditor` | `opus` | `high` | `high` | Audit verdict on a CI run |
 | `review` `code-reviewer` | `opus` | `high` | `high` | Review verdict |
 | `review` `doc-drift-detector` | `opus` | `high` | `high` | Drift verdict |
-| `review` `ecosystem-specialist` | `opus` | `high` | `high` | Review verdict from running a repository's declared build, test and lint commands |
 | `review` `security-reviewer` | `opus` | `high` | `high` | Security verdict |
 | `songwriting` `object-writer` | `opus` | `medium` | `medium` | Creative generation, which no row names; the `medium` choice is our judgment |
 | `user-experience` `evaluator` | `opus` | `high` | `high` | Verdict on a UX artifact |

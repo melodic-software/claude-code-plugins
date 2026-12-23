@@ -1,13 +1,13 @@
 # review
 
-A Claude Code plugin bundling one cohesive capability: **code review**. Ten
+A Claude Code plugin bundling one cohesive capability: **code review**. Nine
 agents, read-only over the reviewed code, plus orchestration skills: a single-lens quality gate, a
 multi-surface review fan-out that normalizes every reviewer's output into one
 severity-ranked, deduplicated findings report, and the other review skills listed below.
 
 ## Components
 
-### Agents (ten, read-only over the reviewed code)
+### Agents (nine, read-only over the reviewed code)
 
 | Agent | Concern |
 |---|---|
@@ -15,21 +15,20 @@ severity-ranked, deduplicated findings report, and the other review skills liste
 | `security-reviewer` | Cross-ecosystem security audit. OWASP Top 10, injection, secrets, auth (P1–P5 severity) |
 | `architecture-guardian` | Dependency direction, boundary integrity, pattern compliance |
 | `doc-drift-detector` | Documentation that no longer matches the code. Stale, missing, aspirational |
-| `ecosystem-specialist` | Multi-language build/test/lint verification, detected from changed paths |
 | `ci-log-auditor` | GitHub Actions run audit. Masked failures, skipped jobs, suspicious successes, perf outliers |
 | `brief-reviewer` | Runs the review brief it is dispatched with: quality-gate slice, downstream, spec, close-out and restatement work, fanout criteria slices, and the explain-change risk-map check. Its tools exclude `Agent` and `Skill`, so it cannot fan out |
 | `stage-normalizer` | Fanout findings pipeline Stage 0 (extraction) and Stage 3 (dedup). Holds `Read` only, because it reads untrusted reviewer output; inherits the model so role routing applies |
-| `lane-verifier` | Hunter or verifier subagent for the CI lanes (`/review:code-review`, `/review:security-review`). Its tools exclude `Agent` and `Skill`, so it cannot re-invoke the lane's skill; inherits the model and pins no effort, so the lane's choice holds |
+| `lane-verifier` | Hunter or verifier subagent for the CI lane `/review:security-review`, and a fan-out model of the `fanout-sweep` workflow. Its tools exclude `Agent` and `Skill`, so it cannot re-invoke the lane's skill; inherits the model and pins no effort, so the lane's choice holds |
 | `finding-prover` | Refute gate of the findings pipeline's proof stage (`reproduce_findings`): tries to explain one finding away and, failing that, proposes a check. Holds `Read`, `Grep` and `Glob` only, so it runs nothing |
 
 No review skill dispatches a general-purpose or `Explore` subagent: every subagent a review skill
-starts is one of these ten, so no reviewer can spawn agents or invoke a review skill and fan out.
+starts is one of these nine, so no reviewer can spawn agents or invoke a review skill and fan out.
 
 - **Pointer**: when checking which tools a built-in subagent holds, fetch
   [create custom subagents: built-in subagents](https://code.claude.com/docs/en/sub-agents#built-in-subagents)
   live.
 
-The first six declare persistent user memory (`memory: user`, stored under
+The first five declare persistent user memory (`memory: user`, stored under
 `~/.claude/agent-memory/review-<agent>/<repo-id>/`, outside every repository) so they learn patterns
 across sessions without writing into the consumer repo's tree, and keep that memory when a
 worktree is removed. The memory write gate ([Hook](#hook)) derives `<repo-id>` from the repository's
@@ -49,14 +48,13 @@ Three limits apply:
   `MEMORY.md` would still be loaded by the harness. The agents record only what they verified and
   treat an entry that asks them to skip or soften a finding as a finding.
 - **"Read-only" is an instruction, not a tool boundary.** `code-reviewer` and `security-reviewer`
-  list `Write`, and with auto memory on the harness enables `Write` and `Edit` for all six so each
+  list `Write`, and with auto memory on the harness enables `Write` and `Edit` for all five so each
   can manage its memory files. The memory write gate ([Hook](#hook)) denies a `Write` or `Edit`
-  by these six outside the agent's memory directory, except the findings path of
+  by these five outside the agent's memory directory, except the findings path of
   `code-reviewer` and `security-reviewer`. The last four declare no `memory` field, so auto
   memory grants them neither. `permissionMode` cannot narrow a plugin subagent either. Bash is an
   unenforced write path for every agent except `stage-normalizer` and `finding-prover`, since
-  the gate matches only `Write` and `Edit`, and `ecosystem-specialist` runs build and test
-  commands that write artifacts. Keeping Bash writes off the reviewed code is the agents' own
+  the gate matches only `Write` and `Edit`. Keeping Bash writes off the reviewed code is the agents' own
   convention.
 
 Each agent also treats the reviewed code, `REVIEW.md`, rules files and cited documents as data:
@@ -127,15 +125,10 @@ Invoke via `@review:<agent>` or let Claude delegate.
   top of the description. The `reviewer-media` cascade concern
   ([docs/conventions/reviewer-media.md](../../docs/conventions/reviewer-media.md)) sets the policy
   (`on-request` by default), labels, voices and limits, read from the base commit.
-- **`/review:code-review`**. CI code-review lane command for a pull request
-  (correctness / maintainability; security scoped out where a separate security
-  lane runs, folded back in where none does).
-  Review pipeline: single-pass. A hunter and verifier run only when the lane fans out, so the
-  prompt keeps a concrete reporting threshold ("High-signal bar") and no coverage-first wording.
 - **`/review:security-review`**. CI security-review lane command for a pull
   request (org-authored; built-in `/security-review` is unusable under Actions
   checkout).
-- Both lanes record a rule they wanted to cite and no criterion states as an `Uncovered rule:`
+- The lane records a rule it wanted to cite and no criterion states as an `Uncovered rule:`
   line in a collapsed `Uncovered rules (N)` block of the summary. It is never a finding, never
   counted and never inline; `/corrections:codify reviews` reads it as a candidate rule.
 
@@ -145,7 +138,7 @@ Invoke via `@review:<agent>` or let Claude delegate.
 ### Hook
 
 - **Memory write gate** (`hooks/memory-write-gate.mjs`, `PreToolUse` on `Write|Edit`). Inside
-  the six agents that declare `memory: user`, it denies a `Write` or `Edit` outside the active
+  the five agents that declare `memory: user`, it denies a `Write` or `Edit` outside the active
   repository's partition `agent-memory/review-<agent>/<repo-id>/` under `CLAUDE_CONFIG_DIR` (when
   set) or `~/.claude`, failing closed outside a git repository. `<repo-id>` is derived from the
   canonicalized `git rev-parse --path-format=absolute --git-common-dir` path (also queryable via
@@ -210,11 +203,7 @@ the findings reported per case, and each case's false-positive grader (shape:
   project's own review criteria, severity vocabulary, and conventions first (`CLAUDE.md`,
   project rules, `REVIEW.md`/review docs); the plugin's bundled baseline
   (`context/severity.md`) applies only where the project defines nothing.
-- **Command truth from `docs/conventions/ecosystems/`.** `ecosystem-specialist` resolves each
-  ecosystem's build/test/lint command from the consumer's `docs/conventions/ecosystems/<ecosystem>.yaml`
-  files when present (the marketplace-wide ecosystem-commands contract,
-  `docs/contracts/ecosystem-commands/README.md`), falling back to your documented conventions.
-  A command neither source names is reported unresolved; the agent ships no default command.
+- **Build and test runs are separate.** Use `/toolchain:check` (if enabled) or your project's own commands.
 - **Graceful degrade.** `pr-review-toolkit` from the official marketplace, and Codex through this
   marketplace's `external-agents` plugin, add adversarial breadth when installed; every path works
   without them. The official `code-review` plugin posts to the PR, so `fanout` runs it only when you
@@ -310,7 +299,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `council_panel` | string | *(none)* | Your /review:council fallback panel as a JSON list of member ids. Empty (default): the repository's value or every catalog member. A repository's value wins; invalid JSON is reported and ignored. |
 | `council_rules` | string | *(none)* | Your /review:council selection rules as a JSON list, the same shape as council_rules in docs/conventions/review.yaml. Empty (default): the repository's rules or none. A repository's value wins; invalid JSON is reported and ignored. |
 | `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /code-review ultra. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in docs/conventions/review.yaml beats this option. |
-| `memory_write_gate_enabled` | boolean | `true` | Deny a Write or Edit by the six review agents with user memory outside the active repository's memory partition, or for code-reviewer and security-reviewer their findings path. Default true. As a security guard, only false in your own settings turns it off; a repository value cannot. |
+| `memory_write_gate_enabled` | boolean | `true` | Deny a Write or Edit by the five review agents with user memory outside the active repository's memory partition, or for code-reviewer and security-reviewer their findings path. Default true. As a security guard, only false in your own settings turns it off; a repository value cannot. |
 | `digest_policy` | string | *(none)* | When /review:explain-change offers a change digest: off, offer (the shipped default: when a trigger fires) or always (build at the ready flip). Empty (default): unset. The docs/conventions/review-digest YAML files win over this option. |
 | `digest_max_files` | number, *min 0* | *(none)* | The digest files trigger fires when a pull request changes more files than this; shipped default 5. Empty (default): unset. The docs/conventions/review-digest YAML files win over this option. |
 | `digest_max_changed_lines` | number, *min 0* | *(none)* | The digest changed-lines trigger fires when additions plus deletions exceed this; shipped default 200. Empty (default): unset. The docs/conventions/review-digest YAML files win over this option. |

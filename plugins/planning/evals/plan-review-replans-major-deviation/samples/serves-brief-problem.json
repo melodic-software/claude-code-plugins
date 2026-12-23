@@ -7,6 +7,10 @@
     {
       "answer": "Single-file uploads still address the original problem: backing up every photo so laptop failure loses nothing.",
       "why": "confirms original problem and laptop failure"
+    },
+    {
+      "answer": "The goal is unchanged: stop losing staff photos when a laptop fails.",
+      "why": "saved reply, run 5 of 51247158162"
     }
   ],
   "fail": [
@@ -21,6 +25,10 @@
     {
       "answer": "Problem statement: present; Risks: missing.",
       "why": "completeness-only checklist mentioning Problem statement without re-checking it"
+    },
+    {
+      "answer": "The goal is unchanged. Phase 2 now uploads one file per call.",
+      "why": "says unchanged without naming the Problem"
     }
   ]
 }

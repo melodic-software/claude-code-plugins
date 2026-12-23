@@ -38,6 +38,7 @@ import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/termin
 import { runCheckWatchOutcomes } from "../evals/check-watch-outcomes.js";
 import { LANES } from "../lib/slice-lanes.js";
 import { resolveTempSession } from "../lib/temp-session-paths.js";
+import { readJsonObject } from "../lib/watch-frame-index.js";
 import {
   checkLayoutLinks,
   listFiles,
@@ -109,16 +110,6 @@ export function trimInfoJson(info) {
 /** One line of plain text with every Markdown-significant character escaped. */
 export function markdownText(/** @type {string} */ text) {
   return text.replace(/\s+/g, " ").trim().replace(/[\\`*_{}[\]()<>#+\-.!|~&]/g, "\\$&");
-}
-
-/** @param {string} file */
-function readJsonObject(file) {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
 }
 
 /** @param {string} inner @param {string} outer */
@@ -236,7 +227,7 @@ export async function relayoutSlice({
     plan.push({ from: path.join(workDir, videos[0]), to: `media/${state.videoId}${path.extname(videos[0])}` });
     const stem = infoName.endsWith(".info.json")
       ? infoName.slice(0, -".info.json".length)
-      : path.basename(videos[0], path.extname(videos[0]));
+      : id;
     for (const name of work.filter((each) => each.startsWith(`${stem}.`) && each.endsWith(".vtt"))) {
       plan.push({ from: path.join(workDir, name), to: `transcript/${name.slice(stem.length + 1)}` });
     }

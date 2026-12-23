@@ -20,8 +20,9 @@ import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
 
 import { toIsoTime } from "../acquisition/caption-wait.js";
+import { readJsonFile } from "../lib/watch-frame-index.js";
 import { resolveWorkRoot } from "../lib/work-root.js";
-import { YOUTUBE_WATCH_EPIC_DIR } from "../transcript/derive-video-slug.js";
+import { watchEpicDir } from "../transcript/derive-video-slug.js";
 
 /** @typedef {{ row: number, videoId: string | null, claimedAt: string, claimedBy: string }} QueueClaim */
 
@@ -39,7 +40,7 @@ const DEADLINE_PATTERN = new RegExp(String.raw`\bdeadline ${ISO_TIME}`);
  * @returns {string}
  */
 export function resolveEpicDir(workRoot = resolveWorkRoot()) {
-  return path.join(workRoot, ".work", YOUTUBE_WATCH_EPIC_DIR);
+  return watchEpicDir(workRoot);
 }
 
 /**
@@ -126,7 +127,7 @@ export function claimRow(epicDir, row, { videoId = null, claimedBy = defaultClai
  * @returns {QueueClaim}
  */
 export function readClaimFile(filePath) {
-  return /** @type {QueueClaim} */ (JSON.parse(fs.readFileSync(filePath, "utf8")));
+  return /** @type {QueueClaim} */ (readJsonFile(filePath));
 }
 
 /**
@@ -435,39 +436,21 @@ function main(argv) {
   let deadline = "";
   let notes = "";
   const rows = [];
+  /** @type {Record<string, (value: string) => void>} */
+  const setters = {
+    "--epic-dir": (value) => { epicDir = path.resolve(value); },
+    "--max-age-days": (value) => { maxAgeDays = Number(value); },
+    "--video-id": (value) => { videoId ??= value; },
+    "--claimed-by": (value) => { claimedBy = value; },
+    "--next-check": (value) => { nextCheckAt = value; },
+    "--deadline": (value) => { deadline = value; },
+    "--notes": (value) => { notes = value; },
+  };
 
   for (let i = 1; i < args.length; i++) {
     const arg = args[i];
-    if (arg === "--epic-dir" && args[i + 1]) {
-      epicDir = path.resolve(args[++i]);
-      continue;
-    }
-    if (arg === "--max-age-days" && args[i + 1]) {
-      maxAgeDays = Number(args[++i]);
-      continue;
-    }
-    if (arg === "--video-id" && args[i + 1]) {
-      const value = args[++i];
-      if (videoId === null) videoId = value;
-      continue;
-    }
-    if (arg === "--claimed-by" && args[i + 1]) {
-      claimedBy = args[++i];
-      continue;
-    }
-    if (arg === "--next-check" && args[i + 1]) {
-      nextCheckAt = args[++i];
-      continue;
-    }
-    if (arg === "--deadline" && args[i + 1]) {
-      deadline = args[++i];
-      continue;
-    }
-    if (arg === "--notes" && args[i + 1]) {
-      notes = args[++i];
-      continue;
-    }
-    rows.push(arg);
+    if (Object.hasOwn(setters, arg) && args[i + 1]) setters[arg](args[++i]);
+    else rows.push(arg);
   }
 
   if (command === "list") {
@@ -527,14 +510,15 @@ function main(argv) {
   }
 
   if (command === "hold") {
-    const wait = { nextCheckAt: toIsoTime(nextCheckAt), deadline: toIsoTime(deadline) };
-    if (!(wait.nextCheckAt && wait.deadline)) {
+    const nextCheckIso = toIsoTime(nextCheckAt);
+    const deadlineIso = toIsoTime(deadline);
+    if (!(nextCheckIso && deadlineIso)) {
       writeStderr("hold requires --next-check <iso> and --deadline <iso>");
       process.exit(1);
     }
     const held = holdRowForCaptions(epicDir, row, {
-      nextCheckAt: wait.nextCheckAt,
-      deadline: wait.deadline,
+      nextCheckAt: nextCheckIso,
+      deadline: deadlineIso,
     });
     writeStdout(JSON.stringify({ ok: held, row, status: AWAITING_CAPTIONS }, null, 2));
     if (!held) {

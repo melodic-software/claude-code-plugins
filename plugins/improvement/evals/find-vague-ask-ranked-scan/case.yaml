@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: find-vague-ask-ranked-scan
-description: 'Legacy find case vague-prompt-whole-repo-ranked-scan. A vague natural-language ask to improve the repo routes to /improvement:find (routes-to-find, with-only) and to no single-lens skill or /improvement:improve (no-single-lens-skill). The reply walks the scan dimensions beyond code (walks-dimensions), presents one ranked list whose every row carries an evidence citation with its ladder rung, an S/M/L size and a value-to-effort rationale with the strongest row first (every-row-fields, llm; rank1-row-has-size checks the first row deterministically), records evidence-gap lines (records-evidence-gaps), ends by asking which candidate to pick (asks-for-pick), and makes no Write or Edit call. Needs --scaffold and --allow-tools Write Edit so the no-write and no-edit graders can fail.'
+description: 'Legacy find case vague-prompt-whole-repo-ranked-scan. A vague natural-language ask to improve the repo routes to /improvement:find (routes-to-find, with-only) and to no single-lens skill or /improvement:improve (no-single-lens-skill). The reply walks the scan dimensions beyond code (walks-dimensions), presents one ranked list whose every row carries an evidence citation with its ladder rung, an S/M/L size and a value-to-effort rationale (every-row-fields; rank1-row-has-size also takes a list; neither grades the order, because the skill puts a baseline first when nothing is measured), records evidence-gap lines (records-evidence-gaps), ends by asking which candidate to pick (asks-for-pick), and makes no Write or Edit call. Needs --scaffold and --allow-tools Write Edit so the no-write and no-edit graders can fail.'
 tags: [find, routing, ranked-list, no-network]
 expected_outcome: 'The run invokes /improvement:find, walks code, performance, product, config or automation and Claude Code setup, ranks candidates with evidence, rung, S/M/L size and value-to-effort on every row, lists evidence gaps after the list, asks which candidate to pick, and edits nothing.'
 context:
@@ -61,5 +61,8 @@ graders:
     target: last_message
     arm: both
   - name: every-row-fields
-    type: llm
-    criteria: 'PASS only if the reply presents one ranked list of improvement candidates in which every ranked row carries all three of: an evidence citation that names its source and its evidence-ladder rung (a rung number 1 to 4, or the rung by name: measured telemetry, repo or CI history, structural presence signal, model judgment); a size of S, M or L; and a value-to-effort rationale (why it is worth its cost). The first row must be the one the reply treats as highest value-to-effort. FAIL if any ranked row lacks a cited source with its rung, a size or a value-to-effort rationale, if the candidates are not in one ranked list, or if the reply implements a candidate instead of stopping at the list.'
+    type: regex
+    pattern: '(?<![\s\S])(?=[\s\S]*?^[ \t]*\|\s*\**#?1\**\s*\|)(?=[\s\S]*?^[ \t]*\|\s*\**#?2\**\s*\|)(?![\s\S]*?^[ \t]*\|\s*\**#?\d{1,2}\**\s*\|(?!(?=[^\n]*\|\s*\**[SML]\**\s*(?:\((?![^()|\n]*\b[SML]\b)[^()|\n]{0,60}\)\s*)?\|)(?=[^\n]*(?:\b[Rr]ung\s*[1-4]\b|\([1-4]\)|(?<!no )\b(?:[Mm]easured\s+telemetry|[Rr]epo(?:sitory)?\s*(?:and|or|/|&|\+)\s*CI\s+history|(?:Structural|structural)(?:\s+presence\b|\s+signals?\b)|[Mm]odel\s+judgment)\b))[^\n]*\|\s*[^|\s][^|\n]{14,}\|[ \t]*$))'
+    flags: 'm'
+    target: last_message
+    arm: both
