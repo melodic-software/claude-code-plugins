@@ -53,11 +53,7 @@ gate_resolve_install() {
 }
 
 gate_data_dir_to() {
-  if [[ -n "$GATE_CONFIG_ROOT" ]]; then
-    printf -v "$1" '%s/plugins/data/%s' "$GATE_CONFIG_ROOT" "$GATE_PLUGIN_ID_SAFE"
-  else
-    printf -v "$1" '%s' "${CLAUDE_PLUGIN_DATA:-}"
-  fi
+  gate_trusted_data_dir_to "$1" || printf -v "$1" '%s' "${CLAUDE_PLUGIN_DATA:-}"
 }
 
 gate_trusted_data_dir_to() {
