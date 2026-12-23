@@ -81,9 +81,6 @@ JS_ALIKE = re.compile(
     r"|\{(?!,)"
     r"|[^\\\[({*+?}])*"
 )
-"""The regex syntax Python and JavaScript read alike on one line of ASCII text.
-Left out: backreferences and octal escapes, named and inline-flag groups, \\A and
-\\Z, possessive quantifiers, {,n}, [], [^] and a class opening with ]."""
 JS_SAFE_INT = 2**53
 CUT_TEXT = re.compile(r"\.\.\.\Z|truncated", re.IGNORECASE)
 
@@ -167,8 +164,6 @@ def order_tools(config: dict[str, Any]) -> list[Any]:
 
 
 def _encodes_alike(value: object) -> bool:
-    """True when json.dumps and JSON.stringify write `value` alike, in ASCII, and
-    none of its text looks cut."""
     if isinstance(value, str):
         return value.isascii() and CUT_TEXT.search(value) is None
     if isinstance(value, dict):
@@ -196,15 +191,11 @@ def _strings(value: object) -> list[str]:
 
 
 def _plain(text: str) -> str:
-    """`text` as the shell reads its words: one line, no quotes or backslashes."""
     text = re.sub(r"\\\r?\n", " ", text)
     return re.sub(r"[\"'\\]", "", re.sub(r"[\r\n]+", " ; ", text)).replace("\t", " ")
 
 
 def _readings(tool_input: dict[str, Any]) -> list[str]:
-    """The compact JSON the CLI matches, then each string as written and plain.
-    The JSON writes a newline as \\n, which hides a second line's `git` from
-    \\bgit, so a guard the CLI's text slips past still reads the call here."""
     encoded = json.dumps(tool_input, separators=(",", ":"), ensure_ascii=False)
     strings = _strings(tool_input)
     plain = [_plain(s) for s in strings]

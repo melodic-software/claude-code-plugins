@@ -382,8 +382,6 @@ def _run_validity() -> Any:
 
 
 class CountedBashDenialTest(unittest.TestCase):
-    """check_denials under count-unread-denials with a grader on the denied tool."""
-
     PUSH = r"\bgit\s+push\b"
 
     def _status(
@@ -395,8 +393,6 @@ class CountedBashDenialTest(unittest.TestCase):
         extra: list[dict[str, Any]] | None = None,
         root: str | None = None,
     ) -> str:
-        """The check's status for one run denied one call; `listed` is the
-        permission_denials copy of its input when that differs."""
         sent = {"command": "ls .bug-reports"} if tool_input is None else tool_input
         entry = {
             "tool_name": "Bash",
