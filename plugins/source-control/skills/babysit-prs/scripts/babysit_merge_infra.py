@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import functools
 import importlib
 import sys
-from collections.abc import Callable
 from dataclasses import KW_ONLY, dataclass
 from datetime import datetime, timedelta
 from types import ModuleType
@@ -52,13 +50,21 @@ def _job_causes(
     return named
 
 
-def _failed_main_jobs(
-    repo: str, branch: str, run: dict[str, Any], removed: datetime
-) -> list[dict[str, Any]]:
+def _red_on_main(
+    repo: str, branch: str, run: dict[str, Any], job: dict[str, Any], removed: datetime
+) -> bool:
     bm = _bm()
+    own = job.get("lines")
+    if not is_json_array(own):
+        return False
+    wanted = {
+        str(line.get("text"))
+        for line in map(json_object, own)
+        if not (line.get("generic") or line.get("consequence"))
+    }
     workflow = run.get("workflow_id")
     if not workflow:
-        return []
+        return False
     key = f"{repo}/{workflow}/{branch}"
     runs = bm.run_cache.get(MAIN_RUNS_SECTION, key, bm.run_cache.MAX_AGE)
     if not is_json_array(runs):
@@ -85,38 +91,19 @@ def _failed_main_jobs(
         and removed - MAIN_RED_WINDOW <= created <= removed
     ]
     if not at_the_time:
-        return []
+        return False
     main = max(at_the_time, key=lambda pair: pair[0])[1]
     if main.get("conclusion") != "failure":
-        return []
-    return [
-        j
-        for j in map(json_object, bm._attempt_jobs(repo, main) or [])
-        if j.get("conclusion") not in PASSING_JOB_CONCLUSIONS
-    ]
-
-
-def _red_on_main(
-    repo: str,
-    job: dict[str, Any],
-    failed_main_jobs: Callable[[], list[dict[str, Any]]],
-) -> bool:
-    own = job.get("lines")
-    if not is_json_array(own):
         return False
-    wanted = {
-        str(line.get("text"))
-        for line in map(json_object, own)
-        if not (line.get("generic") or line.get("consequence"))
-    }
-    if not wanted:
-        return False
-    bm = _bm()
-    return any(
-        wanted <= set(bm._annotation_lines(repo, j.get("id")))
-        for j in failed_main_jobs()
-        if j.get("name") == job.get("name")
-    )
+    for j in map(json_object, bm._attempt_jobs(repo, main) or []):
+        if (
+            j.get("name") == job.get("name")
+            and j.get("conclusion") not in PASSING_JOB_CONCLUSIONS
+        ):
+            lines = bm._annotation_lines(repo, j.get("id"))
+            if wanted and wanted <= set(lines):
+                return True
+    return False
 
 
 def _matching_entry_sha(runs: list[dict[str, Any]], removed: datetime) -> Any | None:
@@ -149,9 +136,6 @@ def _collect_run_infra_causes(
     jobs = bm._entry_jobs(repo, run)
     if jobs is None:
         return None
-    failed_main_jobs = functools.cache(
-        lambda: _failed_main_jobs(repo, branch, run, removed)
-    )
     found: dict[str, list[str]] = {}
     for job in map(json_object, jobs):
         name = str(job.get("name"))
@@ -159,7 +143,7 @@ def _collect_run_infra_causes(
         if named is None and not (
             MAIN_RED in causes
             and name != bm.merge_policy.GATE_CHECK
-            and _red_on_main(repo, job, failed_main_jobs)
+            and _red_on_main(repo, branch, run, job, removed)
         ):
             return None
         for cause, stamps in ({MAIN_RED: []} if named is None else named).items():
