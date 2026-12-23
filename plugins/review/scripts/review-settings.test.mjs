@@ -84,6 +84,67 @@ test("a change that edits the repository file never sets its own values", () => 
   assert.deepEqual(editedValue("untracked"), skipped);
 });
 
+const pointer = (home) => `<!-- BEGIN GENERATED: convention-home -->\n\`${home}\`\n<!-- END GENERATED: convention-home -->\n`;
+const commit = (root, message) => {
+  git(root, "add", "-A");
+  git(root, "commit", "-q", "-m", message);
+};
+/** A repository whose project root, `sub` or the top level, binds docs/standards. */
+const boundRepo = (sub) => {
+  const root = repo();
+  const project = join(root, sub);
+  mkdirSync(join(project, "docs/standards"), { recursive: true });
+  writeFileSync(join(project, "AGENTS.md"), pointer("docs/standards"));
+  writeFileSync(join(project, "docs/standards/review.yaml"), "reproduce_findings: label\n");
+  commit(root, "bind");
+  return { root, project };
+};
+
+for (const sub of ["", "pkg"]) {
+  test(`the guard follows a bound home ${sub ? "under a project root in a subdirectory" : "at the top level"}`, () => {
+    const { root, project } = boundRepo(sub);
+    const file = join(sub, "docs/standards/review.yaml").replaceAll("\\", "/");
+    const args = ["--base", git(root, "rev-parse", "HEAD"), ...option("reproduce_findings", "")];
+    const extra = { CLAUDE_PROJECT_DIR: project };
+    assert.deepEqual(resolved(root, args, extra), [`reproduce_findings: label (${file})`]);
+    put(root, "reproduce_findings: off\n");
+    assert.deepEqual(resolved(root, args, extra), [`reproduce_findings: label (${file})`], "a file the reader does not read");
+    writeFileSync(join(project, "docs/standards/review.yaml"), "reproduce_findings: require\n");
+    const skipped = ["reproduce_findings: off (default)", `INFO repository layer skipped: the reviewed change edits ${file}`];
+    assert.deepEqual(resolved(root, args, extra), skipped);
+    commit(root, "edit");
+    assert.deepEqual(resolved(root, args, extra), skipped);
+  });
+}
+
+test("the guard follows the default home under a project root in a subdirectory", () => {
+  const root = repo();
+  const project = join(root, "pkg");
+  put(project, "reproduce_findings: label\n");
+  commit(root, "add");
+  const args = ["--base", git(root, "rev-parse", "HEAD"), ...option("reproduce_findings", "")];
+  assert.deepEqual(resolved(root, args, { CLAUDE_PROJECT_DIR: project }), [`reproduce_findings: label (pkg/${FILE})`]);
+  put(project, "reproduce_findings: require\n");
+  const skipped = ["reproduce_findings: off (default)", `INFO repository layer skipped: the reviewed change edits pkg/${FILE}`];
+  assert.deepEqual(resolved(root, args, { CLAUDE_PROJECT_DIR: project }), skipped);
+  assert.deepEqual(resolved(root, [...args, "--root", project]), skipped);
+});
+
+test("a change that moves the convention home never sets its own values", () => {
+  const { root } = boundRepo("");
+  mkdirSync(join(root, "docs/other"));
+  writeFileSync(join(root, "docs/other/review.yaml"), "reproduce_findings: require\n");
+  commit(root, "other");
+  const args = ["--base", git(root, "rev-parse", "HEAD"), ...option("reproduce_findings", "")];
+  const skipped = ["reproduce_findings: off (default)", "INFO repository layer skipped: the convention home differs from the one at the review base"];
+  for (const text of [pointer("docs/other"), pointer("docs/missing"), "# No pointer\n"]) {
+    writeFileSync(join(root, "AGENTS.md"), text);
+    assert.deepEqual(resolved(root, args), skipped);
+  }
+  writeFileSync(join(root, "AGENTS.md"), `# Unrelated edit\n${pointer("docs/standards")}`);
+  assert.deepEqual(resolved(root, args), ["reproduce_findings: label (docs/standards/review.yaml)"]);
+});
+
 test("a file that does not parse drops the layer for every key", () => {
   const lines = resolved(repo("fanout_diversity: [\n"), ["--base", "HEAD", ...option("fanout_diversity", "model")]);
   assert.equal(lines[0], "fanout_diversity: lens (default)");

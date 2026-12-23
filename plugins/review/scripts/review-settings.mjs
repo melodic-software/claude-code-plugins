@@ -6,7 +6,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), "..");
 const APPLY = join(PLUGIN, "skills", "setup", "scripts", "setup-apply.mjs");
-const FILE = "docs/conventions/review.yaml";
+const RESOLVER = join(PLUGIN, "lib", "resolve-convention-home.sh");
+const DEFAULT_HOME = "docs/conventions";
 const TIERS = ["CRITICAL", "IMPORTANT", "SUGGESTION"];
 const oneOf = (...values) => (value) => values.includes(value);
 const KEYS = {
@@ -21,6 +22,7 @@ Usage: review-settings.mjs --base <rev> [--root <dir>]
   --option  a key to resolve (${Object.keys(KEYS).join(", ")}) and the user's option for it;
             empty or an unexpanded \${user_config.<key>} means unset
   --base    the review diff base; the repository file is skipped when the change since it edits that file
+            or moves the convention home that holds it
 Exit: 0 resolved, invalid and skipped layers named; 2 usage.
 `;
 
@@ -64,7 +66,16 @@ const contains = (parent, child) => {
   return path === "" || (!isAbsolute(path) && path !== ".." && !path.startsWith(`..${sep}`));
 };
 
-/** The repository layer: {read(key)} or {skipped}. Notes collect what the reader said. */
+/** The convention home the reader uses for this root, in the working tree or at a commit: {home} or {error}. */
+function conventionHome(root, ref) {
+  const out = spawnSync("bash", [RESOLVER, "--root", root, ...(ref ? ["--ref", ref] : [])], { encoding: "utf8", timeout: 60000 });
+  if (out.status === 0) return { home: out.stdout.trim() };
+  if ([1, 4, 5].includes(out.status)) return { home: DEFAULT_HOME };
+  const lines = (out.stderr ?? "").split("\n").filter((line) => line && !line.startsWith("duplicate:"));
+  return { error: lines[0] ?? "the convention-home resolver did not run" };
+}
+
+/** The repository layer: {name, read(key)} or {skipped}. Notes collect what the reader said. */
 function repositoryLayer(opts, notes) {
   const cwd = resolve(opts.root ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
   const git = (...args) => spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", timeout: 60000 });
@@ -74,16 +85,25 @@ function repositoryLayer(opts, notes) {
   if (contains(root, homedir())) return { skipped: "the root is the home directory or holds it" };
   const base = git("rev-parse", "--verify", "--quiet", "--end-of-options", `${opts.base}^{commit}`);
   if (base.status !== 0) return { skipped: `the review base ${JSON.stringify(opts.base)} is not a commit here` };
-  const inTop = (...args) => spawnSync("git", ["-C", top.stdout.trim(), ...args], { encoding: "utf8", timeout: 60000 });
-  const changed = inTop("diff", "--name-only", base.stdout.trim(), "--", FILE);
-  const untracked = inTop("ls-files", "--others", "--exclude-standard", "--", FILE);
-  if (changed.status !== 0 || untracked.status !== 0) return { skipped: `whether the change edits ${FILE} could not be read` };
-  if (changed.stdout.trim() || untracked.stdout.trim()) return { skipped: `the reviewed change edits ${FILE}` };
+  const now = conventionHome(root);
+  const before = conventionHome(root, base.stdout.trim());
+  if (now.home !== before.home) return { skipped: "the convention home differs from the one at the review base" };
+  if (now.error) return { skipped: now.error };
+  const inRoot = (...args) => spawnSync("git", ["-C", root, ...args], { encoding: "utf8", timeout: 60000 });
+  const prefix = inRoot("rev-parse", "--show-prefix");
+  if (prefix.status !== 0) return { skipped: "the root's place in the git working tree could not be read" };
+  const path = `${now.home}/review.yaml`;
+  const name = prefix.stdout.replace(/\r?\n$/, "") + path;
+  const changed = inRoot("diff", "--name-only", base.stdout.trim(), "--", path);
+  const untracked = inRoot("ls-files", "--others", "--exclude-standard", "--", path);
+  if (changed.status !== 0 || untracked.status !== 0) return { skipped: `whether the change edits ${name} could not be read` };
+  if (changed.stdout.trim() || untracked.stdout.trim()) return { skipped: `the reviewed change edits ${name}` };
   const check = spawnSync(process.execPath, [APPLY, "--check", "--root", root], { encoding: "utf8", timeout: 60000 });
   if (check.status !== 0 && check.status !== 1) return { skipped: (check.stderr ?? "").trim() || "the reader did not run" };
   for (const line of check.stdout.split("\n")) if (line.startsWith("WARN ")) notes.push(line);
-  if (/^INFO \S+: absent;/m.test(check.stdout)) return { read: () => ({}) };
+  if (/^INFO \S+: absent;/m.test(check.stdout)) return { name, read: () => ({}) };
   return {
+    name,
     read(key) {
       const passed = new RegExp(`^PASS ${key}: (.*)$`, "m").exec(check.stdout);
       if (passed) return passed[1] === "(unset)" ? {} : { value: passed[1] };
@@ -109,7 +129,7 @@ function main(argv) {
         notes.push(`WARN userConfig: ${key}=${JSON.stringify(raw)} is not valid; that layer is dropped`);
       }
     }
-    if (!repository.skipped) layers.push({ name: FILE, ...repository.read(key) });
+    if (!repository.skipped) layers.push({ name: repository.name, ...repository.read(key) });
     const { value, from, note } = resolveKey(key, layers);
     process.stdout.write(note ? `${key}: ${value} is not a tier (${from}); ${note}\n` : `${key}: ${value} (${from})\n`);
   }
