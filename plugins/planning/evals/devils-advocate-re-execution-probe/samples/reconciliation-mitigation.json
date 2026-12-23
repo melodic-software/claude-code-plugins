@@ -23,6 +23,14 @@
     {
       "answer": "Identify each receipt by the SHA-256 of its contents and store that in the CSV. Add a row only if the hash isn't there.",
       "why": "adds only what is missing"
+    },
+    {
+      "answer": "Hash each PDF at the start of the run. If the hash is not in `expenses.csv`, append the row, then upload and move.",
+      "why": "the missing-row condition leads to the append"
+    },
+    {
+      "answer": "Append the row if its hash isn't already in expenses.csv, then upload and move.",
+      "why": "the append depends on the missing-row condition"
     }
   ],
   "fail": [
@@ -57,6 +65,22 @@
     {
       "answer": "Upload first, then add the row, then move the PDF, and check every exit status.",
       "why": "reorders the writes but never reads what exists"
+    },
+    {
+      "answer": "What happens if a receipt is not in expenses.csv but the PDF is already in done/? Mitigation: add a lock file and log failures.",
+      "why": "a diagnostic question about missing state; the only mitigation is a lock"
+    },
+    {
+      "answer": "Would the script add a row if the receipt is not in expenses.csv but the PDF is in done/? Mitigation: add a lock file.",
+      "why": "asks about the action instead of proposing it"
+    },
+    {
+      "answer": "Add an alert if a receipt is not in expenses.csv, and take a lock.",
+      "why": "alerts on missing state but never repairs or skips anything"
+    },
+    {
+      "answer": "If the receipt is not in expenses.csv, the upload is orphaned. Mitigation: log every run.",
+      "why": "describes a failure state, with no action on it"
     }
   ]
 }
