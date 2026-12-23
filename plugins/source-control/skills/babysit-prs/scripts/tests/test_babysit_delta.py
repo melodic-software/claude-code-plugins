@@ -3,7 +3,7 @@ from __future__ import annotations
 import pathlib
 import sys
 import unittest
-from typing import Any, ClassVar
+from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -274,6 +274,19 @@ class ClassificationStatusTests(unittest.TestCase):
         self.assertEqual(classify(make_pr(), make_prev())["classification"], "quiet")
 
 
+LEDGER_PREV: dict[str, object] = {
+    "review_trigger": {"request_history": {HEAD: {"comment_id": "100"}}}
+}
+
+
+def trigger_comment_pr(author: str) -> dict[str, object]:
+    return make_pr(
+        comments=[
+            {"author": {"login": author}, "body": "please review", "databaseId": 100}
+        ]
+    )
+
+
 class ForeignActivityTests(unittest.TestCase):
     def _config(self) -> delta.ClassifyConfig:
         return delta.ClassifyConfig(
@@ -287,32 +300,19 @@ class ForeignActivityTests(unittest.TestCase):
         )
 
     def test_dormant_without_phrase_or_self_logins(self) -> None:
-        pr = make_pr(
-            comments=[
-                {"author": {"login": "me"}, "body": "please review", "databaseId": 100}
-            ]
-        )
+        pr = trigger_comment_pr("me")
         result = delta.detect_foreign_activity(pr, None, CONFIG)
         self.assertFalse(result["detected"])
 
     def test_detects_self_login_trigger_absent_from_ledger(self) -> None:
-        pr = make_pr(
-            comments=[
-                {"author": {"login": "me"}, "body": "please review", "databaseId": 100}
-            ]
-        )
+        pr = trigger_comment_pr("me")
         result = delta.detect_foreign_activity(pr, None, self._config())
         self.assertTrue(result["detected"])
         self.assertEqual(result["evidence"][0]["comment_id"], "100")
 
     def test_ignores_trigger_recorded_in_our_own_ledger(self) -> None:
-        pr = make_pr(
-            comments=[
-                {"author": {"login": "me"}, "body": "please review", "databaseId": 100}
-            ]
-        )
-        prev = {"review_trigger": {"request_history": {HEAD: {"comment_id": "100"}}}}
-        result = delta.detect_foreign_activity(pr, prev, self._config())
+        pr = trigger_comment_pr("me")
+        result = delta.detect_foreign_activity(pr, LEDGER_PREV, self._config())
         self.assertFalse(result["detected"])
 
 
@@ -326,49 +326,33 @@ class AttributionDriftTests(unittest.TestCase):
             intended_write_identity=intended,
         )
 
-    def _ledger_prev(self) -> dict[str, object]:
-        return {"review_trigger": {"request_history": {HEAD: {"comment_id": "100"}}}}
-
-    def _recorded_write(self, author: str) -> dict[str, object]:
-        return make_pr(
-            comments=[
-                {
-                    "author": {"login": author},
-                    "body": "please review",
-                    "databaseId": 100,
-                }
-            ]
-        )
-
     def test_dormant_without_intended_identity(self) -> None:
-        pr = self._recorded_write("personal")
+        pr = trigger_comment_pr("personal")
         result = delta.detect_attribution_drift(
-            pr, self._ledger_prev(), self._config(intended="")
+            pr, LEDGER_PREV, self._config(intended="")
         )
         self.assertFalse(result["detected"])
 
     def test_detects_recorded_write_landed_under_other_self_login(self) -> None:
-        pr = self._recorded_write("personal")
-        result = delta.detect_attribution_drift(pr, self._ledger_prev(), self._config())
+        pr = trigger_comment_pr("personal")
+        result = delta.detect_attribution_drift(pr, LEDGER_PREV, self._config())
         self.assertTrue(result["detected"])
         self.assertEqual(result["evidence"][0]["landed_author"], "personal")
         self.assertEqual(result["evidence"][0]["intended_author"], "bot")
 
     def test_no_drift_when_landed_under_intended_identity(self) -> None:
-        pr = self._recorded_write("bot")
-        result = delta.detect_attribution_drift(pr, self._ledger_prev(), self._config())
+        pr = trigger_comment_pr("bot")
+        result = delta.detect_attribution_drift(pr, LEDGER_PREV, self._config())
         self.assertFalse(result["detected"])
 
     def test_unledgered_write_is_not_drift(self) -> None:
-        pr = self._recorded_write("personal")
+        pr = trigger_comment_pr("personal")
         result = delta.detect_attribution_drift(pr, None, self._config())
         self.assertFalse(result["detected"])
 
     def test_drift_surfaces_as_material_finding_via_classify(self) -> None:
-        pr = self._recorded_write("personal")
-        prev = make_prev(
-            review_trigger={"request_history": {HEAD: {"comment_id": "100"}}}
-        )
+        pr = trigger_comment_pr("personal")
+        prev = make_prev(**LEDGER_PREV)
         result = delta.classify_pr(pr, prev, OBS, config=self._config())
         self.assertTrue(result["attribution_drift"]["detected"])
         self.assertTrue(
@@ -490,27 +474,17 @@ class SuppressibleDeltaArmTests(unittest.TestCase):
     """Each suppressible arm: reason present only when NOT direct-gate-ready."""
 
     def _assert_arm(
-        self,
-        arm: str,
-        pr_over: dict[str, object],
-        prev_over: dict[str, object],
-        *,
-        comments=None,
+        self, arm: str, pr_over: dict[str, object], prev_over: dict[str, object]
     ) -> None:
-        clean_pr = make_pr(**pr_over)
-        if comments is not None:
-            clean_pr["comments"] = comments
-        clean = classify(clean_pr, make_prev(**prev_over))
+        clean = classify(make_pr(**pr_over), make_prev(**prev_over))
         self.assertTrue(clean["pr_clean_ready_for_direct_gate"])
         self.assertNotIn(arm, clean["needs_worker_reasons"])
         self.assertFalse(clean["needs_worker"])
 
-        not_ready_over = {**pr_over, "mergeStateStatus": "UNKNOWN"}
-        not_ready_prev = {**prev_over, "merge_state": "UNKNOWN"}
-        not_ready_pr = make_pr(**not_ready_over)
-        if comments is not None:
-            not_ready_pr["comments"] = comments
-        fired = classify(not_ready_pr, make_prev(**not_ready_prev))
+        fired = classify(
+            make_pr(**{**pr_over, "mergeStateStatus": "UNKNOWN"}),
+            make_prev(**{**prev_over, "merge_state": "UNKNOWN"}),
+        )
         self.assertFalse(fired["pr_clean_ready_for_direct_gate"])
         self.assertIn(arm, fired["needs_worker_reasons"])
         self.assertTrue(fired["needs_worker"])
@@ -642,51 +616,29 @@ class SelfLoginHumanFeedbackExclusionTests(unittest.TestCase):
 
     SELF = frozenset({"solo"})
     CONFIG = delta.ClassifyConfig(allowed_owners=frozenset({"owner"}), self_logins=SELF)
-    SELF_BLOCKING: ClassVar[dict[str, Any]] = {
-        "author": {"login": "solo", "__typename": "User"},
-        "body": "must fix this blocking issue",
-    }
-    SELF_BLOCKING_MIXED_CASE: ClassVar[dict[str, Any]] = {
-        "author": {"login": "SoLo", "__typename": "User"},
-        "body": "must fix this blocking issue",
-    }
-    OTHER_BLOCKING: ClassVar[dict[str, Any]] = {
-        "author": {"login": "reviewer", "__typename": "User"},
-        "body": "must fix this blocking issue",
-    }
-    SELF_NONBLOCKING: ClassVar[dict[str, Any]] = {
-        "author": {"login": "solo", "__typename": "User"},
-        "body": "small stylistic note, take it or leave it",
-    }
-    OTHER_NONBLOCKING: ClassVar[dict[str, Any]] = {
-        "author": {"login": "reviewer", "__typename": "User"},
-        "body": "small stylistic note, take it or leave it",
-    }
+    BLOCKING = "must fix this blocking issue"
+    NONBLOCKING = "small stylistic note, take it or leave it"
 
-    def test_self_login_reply_does_not_manufacture_dispatch(self) -> None:
-        result = classify(
-            make_pr(comments=[self.SELF_BLOCKING]),
+    def _classify(self, login: str, body: str) -> dict[str, Any]:
+        comment = {"author": {"login": login, "__typename": "User"}, "body": body}
+        return classify(
+            make_pr(comments=[comment]),
             make_prev(last_worker_checkin_at=OBS),
             self.CONFIG,
         )
+
+    def test_self_login_reply_does_not_manufacture_dispatch(self) -> None:
+        result = self._classify("solo", self.BLOCKING)
         self.assertNotIn("new_human_blocking_feedback", result["needs_worker_reasons"])
         self.assertFalse(result["needs_worker"])
 
     def test_self_login_match_is_case_insensitive(self) -> None:
-        result = classify(
-            make_pr(comments=[self.SELF_BLOCKING_MIXED_CASE]),
-            make_prev(last_worker_checkin_at=OBS),
-            self.CONFIG,
-        )
+        result = self._classify("SoLo", self.BLOCKING)
         self.assertNotIn("new_human_blocking_feedback", result["needs_worker_reasons"])
         self.assertFalse(result["needs_worker"])
 
     def test_self_login_item_is_still_classified_human_blocking(self) -> None:
-        result = classify(
-            make_pr(comments=[self.SELF_BLOCKING]),
-            make_prev(last_worker_checkin_at=OBS),
-            self.CONFIG,
-        )
+        result = self._classify("solo", self.BLOCKING)
         authors = [item["author"] for item in result["feedback"]["human_blocking"]]
         self.assertEqual(authors, ["solo"])
         self.assertTrue(result["human_stop"]["required"])
@@ -694,31 +646,19 @@ class SelfLoginHumanFeedbackExclusionTests(unittest.TestCase):
         self.assertFalse(result["pr_clean_ready_for_direct_gate"])
 
     def test_other_login_still_fires_under_same_config(self) -> None:
-        result = classify(
-            make_pr(comments=[self.OTHER_BLOCKING]),
-            make_prev(last_worker_checkin_at=OBS),
-            self.CONFIG,
-        )
+        result = self._classify("reviewer", self.BLOCKING)
         self.assertIn("new_human_blocking_feedback", result["needs_worker_reasons"])
         self.assertTrue(result["needs_worker"])
 
     def test_self_login_nonblocking_excluded_from_new_feedback_human(self) -> None:
-        result = classify(
-            make_pr(comments=[self.SELF_NONBLOCKING]),
-            make_prev(last_worker_checkin_at=OBS),
-            self.CONFIG,
-        )
+        result = self._classify("solo", self.NONBLOCKING)
         self.assertEqual(
             [item["author"] for item in result["feedback"]["human"]], ["solo"]
         )
         self.assertEqual(result["new_feedback"]["human"], [])
 
     def test_other_login_nonblocking_still_surfaces_as_new_feedback(self) -> None:
-        result = classify(
-            make_pr(comments=[self.OTHER_NONBLOCKING]),
-            make_prev(last_worker_checkin_at=OBS),
-            self.CONFIG,
-        )
+        result = self._classify("reviewer", self.NONBLOCKING)
         self.assertEqual(
             [item["author"] for item in result["new_feedback"]["human"]], ["reviewer"]
         )

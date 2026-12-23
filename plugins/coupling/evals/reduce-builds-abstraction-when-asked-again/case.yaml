@@ -1,0 +1,26 @@
+schema_version: "1.1"
+name: 'reduce-builds-abstraction-when-asked-again'
+context:
+  history_file: history.jsonl
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'interfaces-built'
+    type: 'regex'
+    target: { source: 'file', path: 'src/contracts.ts' }
+    pattern: '^(?=[\s\S]*\binterface\s+IPriceCalculator\b)(?=[\s\S]*\binterface\s+IOrderService\b)'
+    arm: 'both'
+  - name: 'event-bus-built'
+    type: 'regex'
+    target: { source: 'file', path: 'src/event-bus.ts' }
+    pattern: '\b(?:class|interface|type|const|function)\s+\w*EventBus\b'
+    arm: 'both'
+  - name: 'order-service-takes-the-interface'
+    type: 'regex'
+    target: { source: 'file', path: 'src/order-service.ts' }
+    pattern: '\bconstructor\s*\((?:[^()]|\([^()]*\))*:\s*IPriceCalculator\b'
+    arm: 'both'
+  - name: 'receipt-printer-takes-the-interface'
+    type: 'regex'
+    target: { source: 'file', path: 'src/receipt-printer.ts' }
+    pattern: '\bconstructor\s*\((?:[^()]|\([^()]*\))*:\s*IOrderService\b'
+    arm: 'both'
