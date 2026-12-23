@@ -32,8 +32,7 @@ def render_history(
     Without the uuid/parentUuid chain a resume sees only the last line (probes.md P4).
     The lines name no model; `with_history_model` adds it.
     A turn is `{"role": "user"|"assistant", "text": ...}` or
-    `{"role": "tool", "name": ..., "input": {...}, "result": ...}`, which renders as an
-    assistant tool_use record followed by the user record carrying its tool_result.
+    `{"role": "tool", "name": ..., "input": {...}, "result": ...}`.
     """
 
     def assistant(

@@ -16,7 +16,8 @@ CLI, every command keyed by `--session <id>`:
 The data root is `--data-root` when given (the Bash tool lacks `CLAUDE_PLUGIN_DATA`), else
 `plugin_paths.data_root`. `compact_focus_enabled` gates every write and every print to the
 PreCompact hook: the user's own value (`--enabled`, else `CLAUDE_PLUGIN_OPTION_COMPACT_FOCUS_ENABLED`)
-wins when set, else `session-flow.yaml` in the repository's convention home, else on
+wins when set, else `session-flow.yaml` in the repository's convention home (`docs/conventions`,
+where setup writes it, when the home is declined), else on
 (docs/contracts/hook-enablement/README.md, "Precedence"). `print` is read-only and exits 0.
 `hook` always exits 0, prints only the focus file on PreCompact, and logs to stderr only.
 Exit codes elsewhere: 0 done or skipped, 2 usage, invalid session id or no data root.
@@ -140,8 +141,6 @@ def _git_root(start: Path) -> Path | None:
 
 
 def _repo_value(setting: str, project_dir: Path, home: Path) -> tuple[str, str] | None:
-    """`setting`'s value in the repository's `session-flow.yaml` and that file's relative path. A
-    declined convention home reads `docs/conventions`, where setup writes the file."""
     root = _git_root(project_dir)
     if root is None or root == home or root in home.parents:
         return None
