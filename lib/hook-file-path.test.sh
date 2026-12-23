@@ -157,9 +157,9 @@ rfp_tmp() {
       hook::read_file_path
     )
 }
-if [[ -z "${HOME:-}" || ! -d "${HOME:-}" ]] ||
-  ! PROJ12C=$(mktemp -d "$HOME/.hook-utils-test.XXXXXX" 2>/dev/null); then
-  PROJ12C=""
+PROJ12C=""
+if [[ -n "${HOME:-}" && -d "${HOME:-}" && -w "${HOME:-}" ]]; then
+  PROJ12C=$(mktemp -d "$HOME/.hook-utils-test.XXXXXX") || exit 2
 fi
 PROJ12C_NORM=""
 if [[ -n "$PROJ12C" ]]; then

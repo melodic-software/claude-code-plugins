@@ -370,12 +370,10 @@ run_in "$NOT_A_REPO" "not a repository under the temp directory (probe fails, bl
 case "${TMPDIR:-}|${TMP:-}|${TEMP:-}" in
   */var/tmp*) ;;
   *)
-    if [[ -d /var/tmp && -w /var/tmp ]] && VAR_TMP_REPO="$(mktemp -d /var/tmp/block-dangerous-git-test.XXXXXX)"; then
-      if git init -q "$VAR_TMP_REPO"; then
-        run_in "$VAR_TMP_REPO" "a repository under /var/tmp (blocked)" "git reset --hard" 2
-      else
-        bad "fixture: could not create the /var/tmp repository"
-      fi
+    if [[ -d /var/tmp && -w /var/tmp ]]; then
+      VAR_TMP_REPO="$(mktemp -d /var/tmp/block-dangerous-git-test.XXXXXX)" || exit 2
+      git init -q "$VAR_TMP_REPO" || bad "fixture: could not create the /var/tmp repository"
+      run_in "$VAR_TMP_REPO" "a repository under /var/tmp (blocked)" "git reset --hard" 2
       rm -rf "$VAR_TMP_REPO"
     fi
     ;;

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 export TMPDIR="$TMP"
 
@@ -2131,7 +2131,7 @@ EOF
   fi
 
   local leak_dir leftover
-  leak_dir="$(mktemp -d "$TMP/leak.XXXX")"
+  leak_dir="$(mktemp -d "$TMP/leak.XXXX")" || exit 2
   CANARY_INJECT_BLAME_FAIL=1 PATH="$shimdir:$PATH" TMPDIR="$leak_dir" \
     SILENT_REVERT_THRESHOLD=20 run_canary "$repo" --commit HEAD
   leftover="$(ls -A "$leak_dir")"

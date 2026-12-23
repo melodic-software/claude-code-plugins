@@ -31,7 +31,8 @@ OBJECTS="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir
 now_ms() { python3 -c 'import time; print(time.monotonic_ns() // 1000000)'; }
 
 reference_files() {
-  REFERENCE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/pre-push-reference.XXXXXX")" && host_reference::files "$REFERENCE_DIR"
+  REFERENCE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/pre-push-reference.XXXXXX")" || exit 2
+  host_reference::files "$REFERENCE_DIR"
 }
 
 reference() { host_reference::run "$REFERENCE_DIR"; }

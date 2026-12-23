@@ -34,19 +34,19 @@ assert_contains "setup check's drift probe runs the resolver this plugin ships" 
 assert_file_exists "the resolver ships in the plugin" "$RESOLVER"
 assert_file_exists "its parser sits beside it" "$PLUGIN_ROOT/lib/yaml-subset.awk"
 
-repo="$(neutral_repo "subject_pattern: '^OK-[0-9]+: .+'")"
+repo="$(neutral_repo "subject_pattern: '^OK-[0-9]+: .+'")" || exit 2
 out="$(probe "$repo")"
 assert_exit "a healthy neutral file round-trips: exit 0" 0 "$?"
 assert_eq "a healthy neutral file round-trips: its pattern" '^OK-[0-9]+: .+' "$out"
 
-repo="$(neutral_repo 'dialect: pcre' "subject_pattern: '^\\d+: .+'")"
+repo="$(neutral_repo 'dialect: pcre' "subject_pattern: '^\\d+: .+'")" || exit 2
 out="$(probe "$repo")"
 assert_exit "a non-posix-ere dialect disables enforcement: exit 1" 1 "$?"
 assert_eq "a non-posix-ere dialect prints no pattern" "" "$out"
 assert_contains "a non-posix-ere dialect prints the resolver's diagnostic" \
   "$(<"$TEST_TMPDIR/probe.err")" "$WELL_KNOWN declares dialect 'pcre'"
 
-repo="$(neutral_repo "subject_pattern: ''")"
+repo="$(neutral_repo "subject_pattern: ''")" || exit 2
 probe "$repo" >/dev/null
 assert_exit "an empty key disables enforcement: exit 1" 1 "$?"
 assert_contains "an empty key prints the resolver's diagnostic" \
