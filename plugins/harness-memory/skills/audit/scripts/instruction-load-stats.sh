@@ -56,6 +56,7 @@ done
   exit 2
 }
 
+[[ -f "$file_arg" ]] && file_arg="$(il_realpath "$file_arg")"
 repo_root=$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')
 [[ -n "$repo_root" ]] || repo_root="$PWD"
 cd "$repo_root" || exit 2
@@ -74,7 +75,7 @@ loaded_content() {
     }
     /^[[:space:]]*```/ { fence = !fence; print; next }
     fence { print; next }
-    /<!--/ { print uncomment($0); next }
+    /^[[:space:]]*<!--/ { print uncomment($0); next }
     { print }
     END { printf "%s", pending }
   '
@@ -135,6 +136,7 @@ fi
 USER_IL_ROOT="$(il_realpath "$USER_DIR")"
 declare -A counted=()
 rows=()
+row_keys=()
 lines_total=0
 bytes_total=0
 while IFS=$'\t' read -r scope root; do
@@ -146,18 +148,20 @@ while IFS=$'\t' read -r scope root; do
   fi
   while IFS=$'\t' read -r status path; do
     [[ -n "$path" ]] || continue
+    [[ "$status" == root && "$root" == .claude/rules/* && "$path" != "$PROJECT_ROOT"/* ]] && status=external
     key="$status $path" l=0 b=0
     [[ "$status" == root || "$status" == import ]] && key="$path"
     [[ -n "${counted[$key]:-}" ]] && continue
     counted[$key]=1
     if [[ "$key" == "$path" ]]; then
-      l=$(count_lines "$path")
+      [[ "$mode" == "--breakdown" ]] && l=$(count_lines "$path")
       b=$(count_bytes "$path")
     fi
     bytes_total=$((bytes_total + b))
     lines_total=$((lines_total + l))
     [[ "$mode" == "--breakdown" ]] || continue
     rows+=("$(printf '%s\t%s\t%s\t%s\t%s' "$scope" "$status" "$l" "$b" "$(relpath "$path")")")
+    row_keys+=("$key")
   done < <(il_walk "$root")
 done < <(always_loaded_roots)
 
@@ -168,6 +172,9 @@ if [[ "$mode" == "--tokens" ]]; then
 fi
 
 printf 'scope\tstatus\tlines\tbytes\tpath\n'
-for row in ${rows[@]+"${rows[@]}"}; do printf '%s\n' "$row"; done
+for i in "${!rows[@]}"; do
+  [[ "${row_keys[i]}" == "depth "* && -n "${counted[${row_keys[i]#depth }]:-}" ]] && continue
+  printf '%s\n' "${rows[i]}"
+done
 printf 'TOTAL\t%s\t%s\t~%s tokens (bytes/4, estimate)\n' "$lines_total" "$bytes_total" "$tokens"
 exit 0

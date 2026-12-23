@@ -11,7 +11,7 @@ slug_of() {
   local root
   root=$(cd "$1" && (cygpath -w "$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')" 2>/dev/null ||
     git rev-parse --show-toplevel 2>/dev/null | tr -d '\r'))
-  printf '%s' "$root" | sed 's/[:\\/.]/-/g'
+  printf '%s' "$root" | sed 's/[^a-zA-Z0-9]/-/g'
 }
 
 REPO="$TEST_TMPDIR/repo"
@@ -57,6 +57,12 @@ assert_contains "flags M2-orphan" "$OUT" "M2-orphan"
 assert_contains "names the orphan file" "$OUT" "loose.md"
 assert_eq "orphan count == 1" "1" "$(run "$H4" --count)"
 
+H8="$TEST_TMPDIR/h8"
+M8=$(mem_dir_for "$H8")
+printf '# Index\n- [docs](https://example.com/page.md)\n- [a](./a.md)\n' >"$M8/MEMORY.md"
+printf 'a\n' >"$M8/a.md"
+assert_eq "a web link is not a topic file and ./ names one in the memory dir" "0" "$(run "$H8" --count)"
+
 H5="$TEST_TMPDIR/h5"
 M5DIR=$(mem_dir_for "$H5")
 printf '# Index\n- [a.md](a.md)\n' >"$M5DIR/MEMORY.md"
@@ -76,7 +82,7 @@ assert_contains "fresh reports no MEMORY.md" "$OUT" "No MEMORY.md"
 H7="$TEST_TMPDIR/h7"
 NONREPO="$TEST_TMPDIR/plain7"
 mkdir -p "$NONREPO"
-NSLUG=$(cd "$NONREPO" && printf '%s' "$(cygpath -w "$(pwd)" 2>/dev/null || pwd)" | sed 's/[:\\/.]/-/g')
+NSLUG=$(cd "$NONREPO" && printf '%s' "$(cygpath -w "$(pwd)" 2>/dev/null || pwd)" | sed 's/[^a-zA-Z0-9]/-/g')
 M7="$H7/.claude/projects/$NSLUG/memory"
 mkdir -p "$M7"
 printf '# Index\n- [gone.md](gone.md)\n' >"$M7/MEMORY.md"

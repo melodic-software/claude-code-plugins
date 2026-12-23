@@ -50,10 +50,13 @@ assert_eq "a Windows device name in capitals is ignored" "$DERIVED_CFG" "$(resol
 assert_eq "a name with no config dir is ignored" "$DERIVED_HOME" "$(resolve "$REPO" "" work)"
 
 REAL_TMPDIR="$(cd "$TEST_TMPDIR" && pwd -P)"
-slug_of() { (cygpath -w "$1" 2>/dev/null || printf "%s" "$1") | sed 's/[:\\/.]/-/g'; }
+slug_of() { (cygpath -w "$1" 2>/dev/null || printf "%s" "$1") | sed 's/[^a-zA-Z0-9]/-/g'; }
 if ! command -v cygpath >/dev/null 2>&1; then
   assert_eq "a repository store is named after its root, from a subdirectory too" \
     "$CFG/projects/$(slug_of "$REAL_TMPDIR/repo")/memory" "$(mkdir -p "$REPO/sub" && resolve "$REPO/sub" "$CFG" "")"
+  assert_eq "every non-alphanumeric character in the path becomes a dash" \
+    "$CFG/projects/$(slug_of "$REAL_TMPDIR")-my-app--v2--x/memory" \
+    "$(mkdir -p "$REAL_TMPDIR/my app_(v2)_x" && GIT_CEILING_DIRECTORIES="$TEST_TMPDIR" resolve "$REAL_TMPDIR/my app_(v2)_x" "$CFG" "")"
   assert_eq "outside a repository the store is named after the cwd" \
     "$CFG/projects/$(slug_of "$REAL_TMPDIR/plain")/memory" "$(GIT_CEILING_DIRECTORIES="$TEST_TMPDIR" resolve "$REAL_TMPDIR/plain" "$CFG" "")"
 fi

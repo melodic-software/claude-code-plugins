@@ -194,6 +194,7 @@ printf '# project memory\n' >"$DOTCLAUDE_PROJ/.claude/CLAUDE.md"
 printf '# project instructions\n' >"$DOTCLAUDE_PROJ/AGENTS.md"
 OUT_DOTCLAUDE="$(run_in "$DOTCLAUDE_PROJ" "$EMPTY_CONF")"
 assert_not_contains "a .claude/CLAUDE.md displaces the AGENTS.md" "$OUT_DOTCLAUDE" "$(printf 'agents-md\t')"
+assert_eq "a lone .claude/CLAUDE.md is a project surface" "$(printf 'project\tclaude-md\t.claude/CLAUDE.md')" "$OUT_DOTCLAUDE"
 
 OUT_AGENTS_USER="$(run_in "$AGENTS_PROJ" "$CONF")"
 assert_contains "a user CLAUDE.md does not displace the AGENTS.md" "$OUT_AGENTS_USER" "$(printf 'project\tagents-md\tAGENTS.md')"

@@ -56,6 +56,13 @@ printf -- '---\ndescription: Prose style\n---\n\n# Prose\n' >"$CLEAN/.claude/rul
 OUT=$(cd "$CLEAN" && bash "$SCRIPT")
 assert_contains "a clean repository says so" "$OUT" "No rule front matter"
 
+CRLF="$TEST_TMPDIR/crlf"
+make_repo "$CRLF"
+mkdir -p "$CRLF/.claude/rules"
+printf -- '---\r\nglobs: "**/*.ts"\r\n---\r\n' >"$CRLF/.claude/rules/crlf.md"
+OUT=$(cd "$CRLF" && bash "$SCRIPT")
+assert_contains "a rule with CRLF line endings is screened" "$OUT" "FAIL [RF1]: .claude/rules/crlf.md:2 scopes with globs:"
+
 SYNC="$TEST_TMPDIR/synced"
 make_repo "$SYNC"
 mkdir -p "$SYNC/.claude/rules"

@@ -11,7 +11,7 @@ slug_of() {
   local root
   root=$(cd "$1" && (cygpath -w "$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')" 2>/dev/null ||
     git rev-parse --show-toplevel 2>/dev/null | tr -d '\r'))
-  printf '%s' "$root" | sed 's/[:\\/.]/-/g'
+  printf '%s' "$root" | sed 's/[^a-zA-Z0-9]/-/g'
 }
 
 REPO="$TEST_TMPDIR/repo"

@@ -87,6 +87,12 @@ assert_contains "the fourth hop loads" "$OUT" "import	2	8	d.md"
 assert_contains "the fifth hop is reported as past the depth cap" "$OUT" "depth	0	0	e.md"
 OUT=$(cd "$DEEP" && bash "$SCRIPT" --lines)
 assert_eq "--lines stops at four hops (root + a..d = 1 + 2*4)" "9" "$OUT"
+printf '@a.md\n@d.md\n' >"$DEEP/CLAUDE.md"
+OUT=$(cd "$DEEP" && bash "$SCRIPT" --breakdown)
+assert_contains "a file past the cap on one route loads through a shorter one" "$OUT" "import	2	13	e.md"
+assert_not_contains "a loaded file is not also reported as past the cap" "$OUT" "depth	"
+OUT=$(cd "$DEEP" && bash "$SCRIPT" --lines)
+assert_eq "--lines counts each file once over both routes (2 + 2*5)" "12" "$OUT"
 
 CYC="$TEST_TMPDIR/cycle"
 make_repo "$CYC"
@@ -129,6 +135,8 @@ assert_not_contains "a path-scoped rule is not in the always-loaded set" "$OUT" 
 assert_contains "TOTAL row carries the estimate label" "$OUT" "tokens (bytes/4, estimate)"
 OUT=$(cd "$SET" && bash "$SCRIPT" --tokens)
 assert_eq "--tokens is bytes/4 over the expanded set" "25" "$OUT"
+OUT=$(cd "$SET/docs" && bash "$SCRIPT" --bytes --file shared.md)
+assert_eq "--file is read from the caller's directory" "11" "$OUT"
 
 USR="$TEST_TMPDIR/usr"
 make_repo "$USR"
@@ -242,6 +250,22 @@ MARKUP="$TEST_TMPDIR/markup"
 make_repo "$MARKUP"
 printf 'a <!-- x --> b <!-- y --> c\n\140\140\140\n<!-- kept -->\n\140\140\140\n<!-- one\ntwo --> d\n<!-- open\nend\n' >"$MARKUP/CLAUDE.md"
 OUT=$(cd "$MARKUP" && bash "$SCRIPT" --bytes)
-assert_eq "--bytes over several, fenced, multi-line and unterminated comments" "49" "$OUT"
+assert_eq "--bytes keeps mid-line and fenced comments, strips multi-line ones, keeps an unterminated one" "69" "$OUT"
+
+LINKS="$TEST_TMPDIR/links"
+make_repo "$LINKS"
+mkdir -p "$LINKS/.claude" "$LINKS/shared"
+printf 'dash\n' >"$LINKS/-root.md"
+printf 'rule\n' >"$LINKS/shared/in.md"
+ln -s -- -root.md "$LINKS/CLAUDE.md"
+ln -s ../shared "$LINKS/.claude/rules"
+if [[ -L "$LINKS/CLAUDE.md" && -L "$LINKS/.claude/rules" ]]; then
+  printf 'outside\n' >"$TEST_TMPDIR/shared-rule.md"
+  ln -s "$TEST_TMPDIR/shared-rule.md" "$LINKS/shared/out.md"
+  OUT=$(cd "$LINKS" && bash "$SCRIPT" --breakdown)
+  assert_contains "a root file linked to a name with a leading dash is counted" "$OUT" "root	1	5	-root.md"
+  assert_contains "a rule in a linked rules directory is a root" "$OUT" "root	1	5	shared/in.md"
+  assert_contains "a rule linked from outside the repository is external" "$OUT" "external	0	0	"
+fi
 
 report_and_exit

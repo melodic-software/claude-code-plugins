@@ -67,6 +67,14 @@ assert_contains "a local orphan carries the local route" "$OUT" "local: add a de
 OUT=$(cd "$DESC" && bash "$SCRIPT" --count)
 assert_eq "--count == 2 with one self-describing rule" "2" "$OUT"
 
+NEST="$TEST_TMPDIR/nested"
+make_repo "$NEST"
+mkdir -p "$NEST/.claude/rules/frontend"
+printf '# Nested rule\n\nbody\n' >"$NEST/.claude/rules/frontend/nested.md"
+(cd "$NEST" && git add -A && git commit -q -m "nested fixture")
+OUT=$(cd "$NEST" && bash "$SCRIPT")
+assert_contains "an orphan rule in a subdirectory is reported" "$OUT" "WARN [RD1]: .claude/rules/frontend/nested.md"
+
 SYNC="$TEST_TMPDIR/synced"
 make_repo "$SYNC"
 mkdir -p "$SYNC/.claude/rules"
