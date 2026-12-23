@@ -5,6 +5,7 @@ import importlib.util
 import io
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -81,6 +82,43 @@ class ScoreSandboxTests(unittest.TestCase):
         self.assertIn("bwrap is not on PATH", stderr.getvalue())
         self.assertIn("install bubblewrap", stderr.getvalue())
         started.assert_not_called()
+
+    def run_with_output(
+        self, cmd: list[str], returncode: int, output: str
+    ) -> tuple[int | None, str, str]:
+        done = subprocess.CompletedProcess(cmd, returncode, output, "")
+        with (
+            mock.patch.object(self.scorer, "_sandboxed", return_value=cmd),
+            mock.patch.object(self.scorer.subprocess, "run", return_value=done),
+        ):
+            return self.scorer.run(cmd, self.workspace, {})
+
+    def test_a_build_that_cannot_reach_the_feed_ends_with_the_instruction(
+        self,
+    ) -> None:
+        for cmd in (["dotnet", "build", "a.csproj"], ["bash", "scripts/build.sh"]):
+            stderr = io.StringIO()
+            with (
+                self.subTest(cmd=cmd),
+                contextlib.redirect_stderr(stderr),
+                self.assertRaises(SystemExit) as stopped,
+            ):
+                self.run_with_output(cmd, 1, "a.csproj : error NU1301: no feed\n")
+            self.assertEqual(stopped.exception.code, 2)
+            self.assertIn("error NU1301: no feed", stderr.getvalue())
+            self.assertIn("dotnet restore", stderr.getvalue().splitlines()[-1])
+
+    def test_the_scored_program_cannot_stop_the_scoring_by_its_output(self) -> None:
+        text = "error NU1301\n"
+        for cmd, code in (
+            (["dotnet", "/out/tq.dll", "branch"], 1),
+            (["python3", "cli.py"], 1),
+            (["dotnet", "run", "--project", "checks"], 0),
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(
+                    self.run_with_output(cmd, code, text), (code, text, "")
+                )
 
     @unittest.skipUnless(sandbox_starts(), "bubblewrap cannot start a sandbox here")
     def test_a_run_reaches_neither_the_host_nor_the_network(self) -> None:

@@ -46,6 +46,11 @@ SANDBOX_ENV = {
     "NuGetAudit": "false",
 }
 NUGET_FEED_UNREACHABLE = "error NU1301"
+RESTORING_COMMANDS = (
+    ["dotnet", "build"],
+    ["dotnet", "run"],
+    ["bash", "scripts/build.sh"],
+)
 
 
 def load_events(path):
@@ -172,11 +177,17 @@ def _run(cmd, cwd, env, timeout, **stdin):
         )
     except subprocess.TimeoutExpired:
         return None, "", "timeout"
-    if NUGET_FEED_UNREACHABLE in proc.stdout + proc.stderr:
+    output = proc.stdout + proc.stderr
+    if (
+        proc.returncode != 0
+        and cmd[:2] in RESTORING_COMMANDS
+        and NUGET_FEED_UNREACHABLE in output
+    ):
+        sys.stderr.write(f"{output[-600:].rstrip()}\n")
         _stop_unscored(
             "the build needs a NuGet package the local cache does not hold, and the "
             "sandbox has no network. Run dotnet restore on this host in a project you "
-            f"trust that needs the same package, then score again.\n{proc.stdout[-600:]}"
+            "trust that needs the same package, then score again."
         )
     return proc.returncode, proc.stdout, proc.stderr
 
