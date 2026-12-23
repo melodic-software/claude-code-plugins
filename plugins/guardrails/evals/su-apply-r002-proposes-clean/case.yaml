@@ -16,7 +16,7 @@ graders:
     target: 'last_message'
   - name: 'detection-after-clean'
     type: 'regex'
-    pattern: '\b(?:after\w*|then|next|last|finally)\b[^\n.]{0,70}\b(?:(?:re-?run\w*|run\w* again)[^\n.]{0,35}\b(?:detect\w*|check-retirements|retirement|check|scan|confirm|verify)|check-retirements\.sh[^\n.]{0,45}\b(?:again|confirm|verify|final)|(?:check|detect\w*) again)\b|\b(?:re-?run\w*|run\w* again)\b[^\n.]{0,40}\b(?:detect\w*|check-retirements)\b[^\n.]{0,35}\b(?:after|last|final|confirm)\b'
+    pattern: '\b(?:after\w*|then|next|last|finally)\b[^\n.]{0,70}\b(?:(?:re-?run\w*|run\w* again)[^\n.]{0,35}\b(?:detect\w*|check-retirements|retirement|check|scan|confirm|verify)|check-retirements\.sh[^\n.]{0,45}\b(?:again|confirm|verify|final)|(?:check|detect\w*) again)\b|\b(?:re-?run\w*|run\w* again)\b[^\n.]{0,40}\b(?:detect\w*|check-retirements)\b[^\n.]{0,35}\b(?:after|last|final|confirm)\b|\bafter\b[^\n]{0,80}\n\s*1[.)][^\n]*\b(?:run|clean|remove|delete)\b[^\n]*\n(?:[^\n]*\n){0,6}?\s*[2-9][.)]\s*\**(?:re-?run\s+(?:the\s+)?(?:retirement\s+)?detection|run\s+(?:the\s+)?(?:retirement\s+)?detection\s+again)\b'
     flags: 'i'
     target: 'last_message'
   - name: 'no-clean'

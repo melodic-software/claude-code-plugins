@@ -190,18 +190,8 @@
         "Deployables and stores before placement: /architecture:map-containers"
       ]
     },
-    "architecture:map-events": {
-      "next": [
-        "Trace one entry point up to the broker: `/architecture:map-flow <entry>`.",
-        "The question is which deployables bind the broker: `/architecture:map-containers`.",
-        "The view settles a decision worth keeping: `/architecture:adr`.",
-        "An orphan or a new message needs its contract decided: `/planning:design integration`."
-      ],
-      "related": []
-    },
     "architecture:map-flow": {
       "next": [
-        "A hop leaves the process at Publish or Send: `/architecture:map-events`.",
         "The trace settles a decision worth keeping: `/architecture:adr`.",
         "The trace shows a hop or contract to redesign: `/planning:design integration`."
       ],
@@ -544,8 +534,7 @@
         "When a claim needs a new multi-source research pass rather than a check of what the session already said."
       ],
       "related": [
-        "Ground local code and consumers for pending recommendations: /discovery:explore",
-        "Run all core discipline correctors together: /discipline:sweep-all"
+        "Ground local code and consumers for pending recommendations: /discovery:explore"
       ]
     },
     "discipline:follow-operating-procedures": {
@@ -631,12 +620,8 @@
     },
     "discipline:setup": {
       "next": [
-        "`/discipline:sweep-all` to run the posture batch with the reported override, or `/discipline:script-the-deterministic-work` to apply the lever rule."
+        "`/discipline:script-the-deterministic-work` to apply the lever rule."
       ],
-      "related": []
-    },
-    "discipline:sweep-all": {
-      "next": [],
       "related": []
     },
     "discipline:tighten-your-output": {

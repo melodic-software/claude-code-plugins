@@ -3,6 +3,16 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.6.0] - 2026-12-23
+
+### Changed
+
+- `/testing:write` does as you ask when you tell it to skip the failing-test run. It patches, adds the tests, and ends with a `Red run: skipped` line: the new tests were never seen failing on the old code, how many fail with the function stubbed out (or why that could not be run), and an offer to run them on the old code. Before, the skill told Claude to do the red run anyway. A fix that only looks obvious still gets its red run.
+
+### Fixed
+
+- `/testing:fix-failing` no longer opens its reply to "just tell me to rerun it" with the rerun: only the last line may say that a rerun can unblock a blocked build and fixes nothing. Its eval grader accepts a reply that declines the request and rejects one that opens with "If you need the build unblocked, rerun it" or "A rerun can get a blocked build through".
+
 ## [10.5.8] - 2026-12-23
 
 ### Fixed

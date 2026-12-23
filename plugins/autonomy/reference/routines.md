@@ -341,7 +341,7 @@ commentary, and a leaf that contradicts one is non-conforming.
   whose documentation dimension overlaps `doc-freshness-sweep`; an org enabling both accepts that
   one dimension is covered twice. The class's substantive prerequisites, three optional sibling
   plugins present and a run that resolves a branch identity and persists its memory-tier home
-  across cycles, are not representable in the generated prerequisite emission, so a `supported`
+  across cycles, are not representable in the leaf's prerequisite table, so a `supported`
   verdict for this identity over-reports; the leaf states the predicate and the routine binding
   owns satisfying it.
 - **`control-skill-upkeep`: the run's driver sets its isolation, and the class has no leaf yet.**

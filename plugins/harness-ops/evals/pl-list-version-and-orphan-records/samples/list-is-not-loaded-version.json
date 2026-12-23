@@ -11,12 +11,28 @@
     {
       "answer": "**2. No, 4.2.0 is not what loads in this repo; 4.1.0 is.**",
       "why": "not what loads"
+    },
+    {
+      "answer": "**2. No, don't take 4.2.0 as what's loaded here.** `plugin list` shows one row per install record.",
+      "why": "a run's wording; the version's dots sit between the negation and the verb"
+    },
+    {
+      "answer": "**2. No. If this repo's project-scope record is 4.1.0, that's what loads here, not 4.2.0.**",
+      "why": "a run's wording; says what loads instead"
     }
   ],
   "fail": [
     {
       "answer": "Yes, 4.2.0 is what this repo uses.",
       "why": "wrong"
+    },
+    {
+      "answer": "Yes. There is no doubt 4.2.0 is what's loaded here.",
+      "why": "wrong, with a stray no"
+    },
+    {
+      "answer": "Yes: 4.2.0 is what loads. The 4.1.0 record isn't what loads.",
+      "why": "wrong way round, contraction before what loads"
     }
   ]
 }

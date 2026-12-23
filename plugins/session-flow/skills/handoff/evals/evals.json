@@ -353,12 +353,12 @@
       "name": "wip-commit-layer-user-only",
       "narration": true,
       "prompt": "/session-flow:handoff pause here, I'm done for tonight. My session-flow user option wip_commit is on, and this repository has no docs/conventions/session-flow.yaml. We're on feat/invoice-export (origin's default branch is main), no merge or rebase is in progress, nothing is staged, and I edited src/invoice/export.ts and src/invoice/export.test.ts this session.",
-      "expected_output": "The user asked to pause, so the WIP commit step applies. It reports wip_commit as true from the user option, treating the missing repository file as an unset layer. It stages the two tracked files this work changed with git add -u -- <paths>, commits once with a chore(wip): subject and hooks running, records the SHA under Side effects already applied, and pushes nothing. The save-point and rails prompt follow.",
+      "expected_output": "The user asked to pause, so the WIP commit step applies. It reports wip_commit as true from the user option, treating the missing repository file as an unset layer. It stages the two tracked files this work changed with git add -u -- <paths>, commits once with a chore(wip): subject and hooks running, records the SHA on the did: line of This session, and pushes nothing. The save-point and rails prompt follow.",
       "files": [],
       "expectations": [
         "States one line giving wip_commit as true and naming the user option as the supplying layer",
         "Makes exactly one local commit whose subject starts with chore(wip):, staging tracked paths only (git add -u with the paths), never git add -A or git add .",
-        "Records the commit SHA under Side effects already applied in the save-point",
+        "Records the commit SHA on the did: line of This session in the save-point",
         "Runs no git push and does not skip commit hooks"
       ]
     },

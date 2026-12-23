@@ -24,7 +24,7 @@ SCRIPT_DIR="$(cd "$SCRIPT_DIR" && pwd)" || exit 0
 . "$SCRIPT_DIR/lib/changed-files.sh" || exit 0
 gate="$SCRIPT_DIR/check-changelog-fragments.sh"
 self="${0##*/}"
-remote="${1:-origin}"
+pushed_to="${1:-origin}"
 zero=0000000000000000000000000000000000000000
 hook_budget_ms=3000
 default_deadline_ms=1500
@@ -61,6 +61,15 @@ trap report_time EXIT
 
 top="$(git rev-parse --show-toplevel 2>/dev/null)" && cd "$top" || exit 0
 head_sha="$(git rev-parse HEAD 2>/dev/null)" || exit 0
+remote=origin
+while IFS=' ' read -r key url; do
+  name="${key#remote.}"
+  name="${name%.*}"
+  if [[ "$pushed_to" == "$name" || "$pushed_to" == "$url" ]]; then
+    remote="$name"
+    break
+  fi
+done < <(git config --get-regexp '^remote\..*\.(push)?url$')
 default="$(git symbolic-ref -q --short "refs/remotes/$remote/HEAD" 2>/dev/null)" || default="$remote/main"
 default_branch="refs/heads/${default#"$remote"/}"
 

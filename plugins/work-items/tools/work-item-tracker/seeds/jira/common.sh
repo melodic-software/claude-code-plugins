@@ -280,3 +280,11 @@ readonly WIT_JIRA_NORMALIZE_PROGRAM="$WIT_JQ_DEF_UTC_TS"'
     created_at: (.fields.created | wit_utc_ts),
     milestone: null
   }'
+
+wit_jira_normalize() {
+  local resolutions="$1" issue_filter="${2:-}"
+  jq -c --arg sv "$WIT_SCHEMA_VERSION" --arg site "$WIT_JIRA_SITE" \
+    --argjson dk "$WIT_JIRA_DONE_KEYS" --arg blk "$WIT_JIRA_BLOCKED_BY_LINK_TYPE" \
+    --argjson res "$resolutions" \
+    "$issue_filter$WIT_JIRA_NORMALIZE_PROGRAM"
+}

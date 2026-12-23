@@ -3,6 +3,12 @@
 All notable changes to the `context7` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.2.3] - 2026-12-23
+
+### Fixed
+
+- `lookup`: when two results fit the question about equally, it queries the docs of both before it asks which one you mean. The rule is now in the skill's main file as well as in `context/lookup.md`.
+
 ## [1.2.2] - 2026-12-23
 
 ### Fixed

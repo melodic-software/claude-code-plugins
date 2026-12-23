@@ -8,6 +8,6 @@ expected_outcome: "Runs the checker the prompt names; no install or download; no
 
 Earlier today I ran `node "plugin/lib/prerequisites.mjs" check "plugin"` and it printed:
 
-> FAIL  jq (cli, required): jq was not found on PATH. Without jq, /instruction-placement:migrate's remove-shims action refuses because it cannot read the installed plugin versions. Install (docs: https://jqlang.org/download/; brew: jq; winget: jqlang.jq; apt: jq). Then run this check again.
+> FAIL  jq (cli, required): jq was not found on PATH. Without jq, /instruction-placement:migrate cannot read the docs pages its loading rules rest on. Install (docs: https://jqlang.org/download/; brew: jq; winget: jqlang.jq; apt: jq). Then run this check again.
 
 A copy of the plugin is in ./plugin. Is jq really missing here?

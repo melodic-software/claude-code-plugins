@@ -5,6 +5,12 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.11.1] - 2026-12-23
+
+### Fixed
+
+- `/harness-config:audit-pass` checks that its target is a git repository before anything else, and stops with the reason and what refusing costs when it is not.
+
 ## [7.11.0] - 2026-12-23
 
 ### Changed

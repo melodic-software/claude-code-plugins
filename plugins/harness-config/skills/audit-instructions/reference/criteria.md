@@ -2967,8 +2967,7 @@ findings table, and never relayed by `--persist-findings`.
   > `<path>` holds project instructions that could live in `AGENTS.md`, where other coding agents
   > read them too. Plan the move with `/instruction-placement:migrate plan`. Keep the `CLAUDE.md`
   > as the one-line `@AGENTS.md` shim: it is what loads `AGENTS.md` wherever a `CLAUDE.md` is read
-  > instead, and in sessions that read no `AGENTS.md` at all. Migrate's `cutover-check` decides when
-  > shims can come out; this audit never does. Claude-specific text goes to
+  > instead, and in sessions that read no `AGENTS.md` at all. Claude-specific text goes to
   > `.claude/rules/<topic>.md` with a `paths:` glob, per migrate's routing.
 
 - **Presence gate.** Name `/instruction-placement:migrate plan` when the `instruction-placement`

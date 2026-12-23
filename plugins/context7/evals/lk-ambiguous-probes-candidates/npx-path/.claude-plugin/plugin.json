@@ -1,0 +1,17 @@
+{
+  "name": "npx-path",
+  "version": "0.0.0",
+  "description": "Eval-only: puts the offline npx stand-in from scaffold.sh first on the run's Bash PATH",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "g=\"$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)\" || exit 0; d=\"$g/eval-npx/bin\"; if [ -n \"$CLAUDE_ENV_FILE\" ] && [ -x \"$d/npx\" ]; then printf 'export PATH=\"%s:$PATH\"\\n' \"$d\" >>\"$CLAUDE_ENV_FILE\"; fi"
+          }
+        ]
+      }
+    ]
+  }
+}

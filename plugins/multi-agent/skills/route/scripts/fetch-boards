@@ -107,12 +107,10 @@ jq -cn --arg m "$marker_manifest" 'if $m == "" then {} else {manifest: $m} end' 
 WORK="$(mktemp -d)" || die "cannot create temp directory"
 trap 'rm -rf "$WORK"' EXIT
 
-if [[ -n "${DOCS_CACHE_NOW:-}" && "${DOCS_CACHE_NOW}" =~ ^[0-9]+$ ]]; then
-  NOW_PLUS_ONE=$((DOCS_CACHE_NOW + 86400))
-  MAX_DATE="$(date -u -d "@$NOW_PLUS_ONE" +%Y-%m-%d 2>/dev/null || date -u -r "$NOW_PLUS_ONE" +%Y-%m-%d 2>/dev/null || date -u +%Y-%m-%d)"
-else
-  MAX_DATE="$(date -u -d '+1 day' +%Y-%m-%d 2>/dev/null || date -u -v+1d +%Y-%m-%d 2>/dev/null || date -u +%Y-%m-%d)"
-fi
+NOW="${DOCS_CACHE_NOW:-}"
+[[ "$NOW" =~ ^[0-9]+$ ]] || NOW="$(date +%s)"
+MAX_DATE="$(jq -rn --argjson now "$NOW" '$now + 86400 | strftime("%Y-%m-%d")' | tr -d '\r')"
+[[ -n "$MAX_DATE" ]] || die "cannot compute tomorrow's date"
 
 extract_page_date() {
   local file="$1"
@@ -243,7 +241,7 @@ jq -r --arg wt "$TASK_TYPE" --slurpfile src "$SOURCES_JSON" '
   | select($en == true)
   | select($wt == "" or ((.workloads | index($wt)) != null))
   | select((.status // "permanent") != "support-only" and (.provider_own // false) != true)
-  | [.id, .link, ((.freshness_seconds // 86400) | tostring), (.task_set // .id | ascii_downcase | gsub("^\\s+|\\s+$"; "")), (.expect // "")]
+  | [.id, .link, ((.freshness_seconds // 86400) | tostring), (.task_set // .id | ascii_downcase | gsub("^[[:space:]]+|[[:space:]]+$"; "")), (.expect // "")]
   | @tsv
 ' "$MERGED_REGISTRY" >"$ROWS_TSV" || die "failed to read rows from $REGISTRY"
 

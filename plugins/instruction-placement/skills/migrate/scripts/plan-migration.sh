@@ -312,7 +312,7 @@ PATHDET_PATTERN="$PATHDET_PATTERN"'|CLAUDE\.md("|'"'"')?[[:space:]]*\)?[[:space:
 
 pathdet_rc=0
 git grep -n -I -E 'CLAUDE\.md' \
-  -- ':!*.md' ':!*.mdc' ':!.claude/cutover-pathdet-ack.txt' ':!**/.claude/cutover-pathdet-ack.txt' \
+  -- ':!*.md' ':!*.mdc' \
   ':!CHANGELOG.md' ':!**/CHANGELOG.md' \
   >"$PATHDET_RAW" 2>/dev/null || pathdet_rc=$?
 if scan_failed "$pathdet_rc"; then

@@ -697,7 +697,7 @@ refuses_at() {
 GD="$_T_ROOT/plugins/guardrails/hooks"
 # shellcheck disable=SC2016  # the commands are the text under test
 {
-  refuses_at 'top-level parse in a guard' "$GD/block-cd-prefix.sh" Bash \
+  CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED=true refuses_at 'top-level parse in a guard' "$GD/block-cd-prefix.sh" Bash \
     'cd /tmp; x[1]=2 echo hi' 'cd /tmp; x=2 echo hi'
   refuses_at 'an sh -c operand re-parsed from a callback' "$GIT_GUARD" Bash \
     "bash -c 'x[1]=2 git status'" "bash -c 'x=2 git status'"

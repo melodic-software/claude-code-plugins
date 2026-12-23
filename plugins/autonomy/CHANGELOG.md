@@ -3,6 +3,12 @@
 All notable changes to the `autonomy` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.0.23] - 2026-12-23
+
+### Changed
+
+- Simplify the lane-stop gate, the prerequisite resolver and the setup checkers. Behavior and output do not change.
+
 ## [6.0.22] - 2026-12-21
 
 ### Changed

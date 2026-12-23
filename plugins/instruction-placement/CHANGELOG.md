@@ -3,6 +3,18 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.9.6] - 2026-12-23
+
+### Changed
+
+- `/instruction-placement:migrate` verification notes use a generic example for a repository that already contains the word `CANARY`.
+
+## [3.9.5] - 2026-12-23
+
+### Changed
+
+- Git-hook installer: verify at session start starts fewer git processes in a clone with no leftover hooks. Output, options and installed files are unchanged.
+
 ## [3.9.4] - 2026-12-23
 
 ### Added
