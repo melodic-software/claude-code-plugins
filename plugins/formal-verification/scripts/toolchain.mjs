@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { droppedLine, resolveSettings } from "./settings.mjs";
+import { droppedLine, isMain, resolveSettings } from "./settings.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const USAGE = "usage: toolchain.mjs <check|check-jar|resolve|install model-checker|install renderer> [--data-dir D] [--jar F] [--java F] [--runtime F] [--project-dir P]";
@@ -18,7 +18,7 @@ const VERSION = /^[0-9A-Za-z.+-]+$/;
 const PACKAGE = /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
 const SOURCE_KEY = /\.(url|sha256|integrity)$/;
 
-const unset = (v) => !v || v.startsWith("${");
+const given = (v) => (!v || v.startsWith("${") ? null : v);
 
 export function settings(projectDir) {
   const { values, layers, dropped } = resolveSettings(projectDir);
@@ -36,12 +36,13 @@ export function settings(projectDir) {
 }
 
 export function release(kind, s, releases = RELEASES) {
-  const version = kind === "renderer" ? s.renderer.version : s.model_checker.version;
+  const renderer = kind === "renderer" ? s.renderer : null;
+  const { version } = renderer ?? s.model_checker;
   if (!VERSION.test(version)) throw new Error(`${kind} version ${JSON.stringify(version)} is not a version.`);
-  if (kind === "renderer" && !PACKAGE.test(s.renderer.package))
-    throw new Error(`renderer package ${JSON.stringify(s.renderer.package)} is not an npm package name.`);
-  const key = kind === "renderer" ? `${s.renderer.package}@${version}` : version;
-  const table = releases[kind === "renderer" ? "renderer" : "model_checker"] ?? {};
+  if (renderer && !PACKAGE.test(renderer.package))
+    throw new Error(`renderer package ${JSON.stringify(renderer.package)} is not an npm package name.`);
+  const key = renderer ? `${renderer.package}@${version}` : version;
+  const table = releases[renderer ? "renderer" : "model_checker"] ?? {};
   const entry = Object.hasOwn(table, key) ? table[key] : undefined;
   if (!entry)
     throw new Error(
@@ -90,7 +91,7 @@ function probeRuntime(runtime) {
   const line = r.stdout.trim().split("\n")[0];
   const [, a, b, c] = /(\d+)\.(\d+)\.(\d+)/.exec(line) ?? [];
   const kind = runtimeKind(runtime);
-  if (!a || !runtimeOk[kind](a * 1e6 + b * 1e3 + Number(c))) return { found: false, detail: `${runtime} is ${line}` };
+  if (!a || !runtimeOk[kind](ver(Number(a), Number(b), Number(c)))) return { found: false, detail: `${runtime} is ${line}` };
   if (kind === "node" && !runsTypeScript(file)) return { found: false, detail: `${runtime} is ${line} without TypeScript support` };
   return { found: true, detail: `${runtime} ${line}` };
 }
@@ -106,23 +107,30 @@ export function inspectModelChecker({ dataDir, jar, settings: s, releases = RELE
     unpinned = error.message;
   }
   const theJar = jar ?? installed;
-  if (!jar && unpinned) return { status: "FAIL", id: "model-checker", detail: unpinned, jar: theJar };
-  if (!theJar) return { status: "FAIL", id: "model-checker", detail: "No jar: pass --data-dir or set the model_checker_jar option.", jar: theJar };
+  const row = (status, detail) => ({ status, id: "model-checker", detail, jar: theJar });
+  if (!jar && unpinned) return row("FAIL", unpinned);
+  if (!theJar) return row("FAIL", "No jar: pass --data-dir or set the model_checker_jar option.");
   if (!existsSync(theJar))
-    return {
-      status: "FAIL",
-      id: "model-checker",
-      detail: `${theJar} is missing. Type /formal-verification:setup apply install-model-checker, or set the model_checker_jar option.`,
-      jar: theJar,
-    };
+    return row("FAIL", `${theJar} is missing. Type /formal-verification:setup apply install-model-checker, or set the model_checker_jar option.`);
   if (theJar === installed && sha256(theJar) !== pin.sha256)
-    return {
-      status: "FAIL",
-      id: "model-checker",
-      detail: `${theJar} does not match the pinned sha256. Type /formal-verification:setup apply install-model-checker to replace it.`,
-      jar: theJar,
-    };
-  return { status: "PASS", id: "model-checker", detail: theJar, jar: theJar };
+    return row("FAIL", `${theJar} does not match the pinned sha256. Type /formal-verification:setup apply install-model-checker to replace it.`);
+  return row("PASS", theJar);
+}
+
+const hasVersion = (manifest, version) => existsSync(manifest) && JSON.parse(readFileSync(manifest, "utf8")).version === version;
+
+function inspectRenderer({ dataDir, settings: s, releases }) {
+  const { package: name, version } = s.renderer;
+  const row = (status, detail) => ({ status, id: "renderer", detail });
+  let pkg = null;
+  try {
+    release("renderer", s, releases);
+    pkg = dataDir ? join(rendererDir(dataDir, name, version), "node_modules", name, "package.json") : null;
+  } catch (error) {
+    return row("INFO", error.message);
+  }
+  if (pkg && hasVersion(pkg, version)) return row("PASS", dirname(pkg));
+  return row("INFO", `${name} ${version} is not installed; it is needed only for an image of a chart. Type /formal-verification:setup apply install-renderer.`);
 }
 
 export function inspect({ dataDir, jar, java, runtime, settings: s, releases = RELEASES }) {
@@ -145,23 +153,10 @@ export function inspect({ dataDir, jar, java, runtime, settings: s, releases = R
   else add("PASS", "java", `${j} (Java ${pj.major})`);
 
   const mc = inspectModelChecker({ dataDir, jar, settings: s, releases });
-  const theJar = mc.jar;
   add(mc.status, mc.id, mc.detail);
+  rows.push(inspectRenderer({ dataDir, settings: s, releases }));
 
-  const r = s.renderer;
-  let pkg = null;
-  try {
-    release("renderer", s, releases);
-    pkg = dataDir ? join(rendererDir(dataDir, r.package, r.version), "node_modules", r.package, "package.json") : null;
-  } catch (error) {
-    add("INFO", "renderer", error.message);
-  }
-  if (!rows.some((row) => row.id === "renderer")) {
-    if (pkg && existsSync(pkg) && JSON.parse(readFileSync(pkg, "utf8")).version === r.version) add("PASS", "renderer", dirname(pkg));
-    else add("INFO", "renderer", `${r.package} ${r.version} is not installed; it is needed only for an image of a chart. Type /formal-verification:setup apply install-renderer.`);
-  }
-
-  return { rows, jar: theJar, java: j, runtime: runtime ?? null };
+  return { rows, jar: mc.jar, java: j, runtime: runtime ?? null };
 }
 
 export async function download(url, dest, matches, what, { fetchImpl = fetch, maxBytes = MAX_DOWNLOAD_BYTES, timeoutMs = DOWNLOAD_TIMEOUT_MS } = {}) {
@@ -204,7 +199,7 @@ export async function install(what, { dataDir, settings: s, releases = RELEASES,
     const dir = rendererDir(dataDir, r.package, r.version);
     const target = within(dataDir, join(dir, "node_modules", r.package));
     const manifest = join(target, "package.json");
-    if (existsSync(manifest) && JSON.parse(readFileSync(manifest, "utf8")).version === r.version) return `${target} (already present)`;
+    if (hasVersion(manifest, r.version)) return `${target} (already present)`;
     mkdirSync(dir, { recursive: true });
     const tarball = within(dataDir, join(dir, `${r.version}.tgz`));
     await download(pin.url, tarball, (f) => sri512(f) === pin.integrity, "renderer", { fetchImpl });
@@ -235,11 +230,11 @@ async function main(argv) {
   });
   const [mode, what] = positionals;
   const opts = {
-    dataDir: unset(o["data-dir"]) ? null : o["data-dir"],
-    jar: unset(o.jar) ? null : o.jar,
-    java: unset(o.java) ? null : o.java,
-    runtime: unset(o.runtime) ? null : o.runtime,
-    settings: settings(unset(o["project-dir"]) ? process.cwd() : o["project-dir"]),
+    dataDir: given(o["data-dir"]),
+    jar: given(o.jar),
+    java: given(o.java),
+    runtime: given(o.runtime),
+    settings: settings(given(o["project-dir"]) ?? process.cwd()),
   };
   if (mode === "install") {
     console.log(await install(what, opts));
@@ -270,15 +265,7 @@ async function main(argv) {
   return 0;
 }
 
-const realPath = (p) => {
-  try {
-    return realpathSync(p);
-  } catch {
-    return resolve(p);
-  }
-};
-
-if (process.argv[1] && realPath(process.argv[1]) === realPath(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   main(process.argv.slice(2)).then(
     (code) => process.exit(code),
     (error) => {

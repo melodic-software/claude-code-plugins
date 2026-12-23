@@ -192,11 +192,8 @@ import { initEvents } from "./app/events.js";
 
     ctx.fn.renderChat(S, me, s, here, S.title || "Interview");
     const { tabBtns } = ctx;
-    tabBtns.questions._badge.textContent = "";
     const left = S.questions.length - answered;
     tabBtns.questions.setAttribute("aria-label", left ? `Questions, ${left} not answered yet` : "Questions");
-    tabBtns.answer._badge.textContent = "";
-    tabBtns.compare._badge.textContent = "";
     const reviews = S.questions.filter(x => x.needsReview).length;
     tabBtns.tree._badge.textContent = reviews ? String(reviews) : "";
     if (!mod && ui.tab === "host") ctx.fn.setTab("answer");

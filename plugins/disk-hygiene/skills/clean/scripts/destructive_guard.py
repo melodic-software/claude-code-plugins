@@ -56,16 +56,13 @@ _ENGINE_MARKER = destructive_guard_core.ENGINE_MARKER
 
 _AUTHORIZED_DATA_ROOT_FLAG = install_authority.AUTHORIZED_DATA_ROOT_FLAG
 _CLAUDE_PLUGIN_DATA_ENV = install_authority.CLAUDE_PLUGIN_DATA_ENV
-_AUTHORIZED_DATA_ROOT_PLACEHOLDER = install_authority.AUTHORIZED_DATA_ROOT_PLACEHOLDER
 _PLUGIN_ROOT_FLAG = install_authority.PLUGIN_ROOT_FLAG
 _PLUGIN_ROOT_PLACEHOLDER = install_authority.PLUGIN_ROOT_PLACEHOLDER
-_NO_DATA_ROOT_REASON = install_authority.NO_DATA_ROOT_REASON
 
 DATA_ROOT_CHANNEL_DIRECT = install_authority.DATA_ROOT_CHANNEL_DIRECT
 DATA_ROOT_CHANNEL_CACHE = install_authority.DATA_ROOT_CHANNEL_CACHE
 DATA_ROOT_CHANNEL_DIRECTORY = install_authority.DATA_ROOT_CHANNEL_DIRECTORY
 
-_RUN_MARKER_DIRNAME = data_root_state.RUN_MARKER_DIRNAME
 _RUN_IDLE_TIMEOUT_SECONDS = data_root_state.RUN_IDLE_TIMEOUT_SECONDS
 
 _UNWRITTEN_MARKER_ENV_VAR = "DISK_HYGIENE_UNWRITTEN_MARKER"
@@ -77,16 +74,11 @@ _CHECKER_HINT = (
 _HOOK_ID = "destructive-guard"
 
 _plugins_cache_index = install_authority.plugins_cache_index
-_cache_install_segments = install_authority.cache_install_segments
-_sanitized_plugin_id = install_authority.sanitized_plugin_id
 _plugin_data_root_from_root = install_authority.plugin_data_root_from_root
 _account_home = install_authority.account_home
 _DirectoryInstall = install_authority.DirectoryInstall
-_same_or_within = install_authority._same_or_within
 _argv_flag_value = install_authority.argv_flag_value
-_user_settings_path_from_root = install_authority.user_settings_path_from_root
 _plugin_id_from_root = install_authority.plugin_id_from_root
-_display_data_root = install_authority.display_data_root
 _display_path = install_authority.display_path
 
 _literal_shell_words = guard_shell_rules.literal_shell_words
@@ -292,33 +284,6 @@ def _guard_context(
         readonly_head_options=_readonly_head_options(include_trusted_head=True),
         hooks=destructive_guard_core.EvaluationHooks(
             engine_gate_relevant_fn=_engine_gate_relevant,
-        ),
-    )
-
-
-def _decide_context(
-    *,
-    mode: str,
-    tool_name: str,
-    enabled: bool,
-    authority: str | None,
-    session_id: str | None,
-) -> destructive_guard_core.GuardContext:
-    return destructive_guard_core.GuardContext(
-        mode=mode,
-        tool_name=tool_name,
-        enabled=enabled,
-        authorized_data_root=authority,
-        session_id=session_id,
-        engine_script=_engine_script_path(),
-        probe_script=_probe_script_path(),
-        cache_family_root=_plugin_cache_family_root(),
-        code_anchor=Path(__file__).resolve(),
-        run_idle_timeout_seconds=_RUN_IDLE_TIMEOUT_SECONDS,
-        path_ops=os.path,  # noqa: TID251  # seam patched by test_hygiene.py via guard.os.path
-        readonly_head_options=_readonly_head_options(include_trusted_head=True),
-        hooks=destructive_guard_core.EvaluationHooks(
-            engine_gate_relevant_fn=_engine_gate_relevant,
             is_kill_switch_probe_fn=is_exact_kill_switch_probe,
             is_readonly_supporting_fn=is_exact_readonly_supporting_command,
             classify_engine_command_fn=classify_exact_engine_command,
@@ -353,20 +318,6 @@ def resolve_authorized_data_root_channel() -> tuple[str | None, str | None]:
     return auth.data_root, auth.channel
 
 
-def data_root_for_plugin_root(plugin_root: str | None) -> str | None:
-    return data_root_channel_for_plugin_root(plugin_root)[0]
-
-
-def data_root_channel_for_plugin_root(
-    plugin_root: str | None,
-) -> tuple[str | None, str | None]:
-    auth = install_authority.resolve_install_authority(
-        plugin_root=plugin_root,
-        directory_install_fn=_directory_install_for,
-    )
-    return auth.data_root, auth.channel
-
-
 def _resolve_user_settings_path() -> Path | None:
     return install_authority.resolve_install_authority(
         plugin_root=_plugin_root_argument(),
@@ -395,10 +346,6 @@ def classify_exact_engine_command(command: str, authority: str | None) -> str | 
     return destructive_guard_core.classify_exact_engine_command(
         command, authority, context=_guard_context(authority=authority)
     )
-
-
-def is_exact_engine_apply(command: str, authority: str | None) -> bool:
-    return classify_exact_engine_command(command, authority) == "apply"
 
 
 def is_exact_kill_switch_probe(command: str) -> bool:
@@ -473,9 +420,7 @@ def _record_run_step(
             store.record_step(
                 session_id,
                 ends_with,
-                manual_lane_check=lambda marker: _manual_lane_open(
-                    marker, authority, session_id
-                ),
+                manual_lane_check=lambda _marker: _manual_lane_open(store, session_id),
             )
         elif command_kind == "handoff-verify":
             store.record_step(session_id, None)
@@ -483,21 +428,8 @@ def _record_run_step(
             store.record_step(session_id, None, touch_only=True)
 
 
-def _manual_lane_open(marker: Path, authority: str, session_id: str) -> bool:
-    if not _run_open(authority, session_id):
-        return False
-    try:
-        return json.loads(marker.read_text(encoding="utf-8"))["ends_with"] is None
-    except Exception:
-        return True
-
-
-def _run_open(authority: str | None, session_id: str | None) -> bool:
-    if not authority or not session_id:
-        return True
-    return data_root_state.CleanRunStore(
-        authority, idle_timeout_seconds=_RUN_IDLE_TIMEOUT_SECONDS
-    ).is_open(session_id)
+def _manual_lane_open(store: data_root_state.CleanRunStore, session_id: str) -> bool:
+    return store.manual_lane_open(session_id)
 
 
 _WATCHDOG_ENV_VAR = "DISK_HYGIENE_GUARD_WATCHDOG_SECONDS"
@@ -671,11 +603,9 @@ def _settle(
     return 0
 
 
-def _stand_down(command: str, tool_name: str, start: float) -> int:
+def _stand_down(command: str, tool_name: str, start: float, rule: str) -> int:
     _emit_guard_telemetry(start, tool_name, "ok")
-    _record_decision(
-        command, tool_name, guard_decision_log.DECISION_NONE, "belt-no-open-run"
-    )
+    _record_decision(command, tool_name, guard_decision_log.DECISION_NONE, rule)
     return 0
 
 
@@ -691,7 +621,7 @@ def _decide(
     authority = resolve_authorized_data_root()
     verdict = destructive_guard_core.evaluate_command(
         command,
-        _decide_context(
+        _guard_context(
             mode=mode,
             tool_name=tool_name,
             enabled=enabled,
@@ -703,17 +633,11 @@ def _decide(
     if verdict.record_run_step and verdict.command_kind:
         _record_run_step(command, verdict.command_kind, authority, session_id)
     if verdict.rule == "belt-no-open-run":
-        return _stand_down(command, tool_name, start)
+        return _stand_down(command, tool_name, start, verdict.rule)
     if verdict.rule == "powershell-no-flagged-spelling":
-        _emit_guard_telemetry(start, tool_name, "ok")
-        _record_decision(
-            command,
-            tool_name,
-            guard_decision_log.DECISION_NONE,
-            verdict.rule,
-        )
+        result = _stand_down(command, tool_name, start, verdict.rule)
         _emit_notice_only()
-        return 0
+        return result
     return _settle(command, tool_name, start, verdict)
 
 

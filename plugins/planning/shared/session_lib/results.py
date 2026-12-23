@@ -45,10 +45,8 @@ class ResultsMixin:
             return None
         if askers is not None:
             return askers.get(res["request"])
-        return next(
-            (r["pid"] for r in self.state["requests"] if r["id"] == res["request"]),
-            None,
-        )
+        req = self._result_request(res)
+        return req["pid"] if req else None
 
     def _result_seen_by(self, res, pid, askers=None):
         """Return True when viewer pid is allowed to see result res."""

@@ -70,6 +70,18 @@
         }
       ],
       "why": "an arrow is not a redirect"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo \"CONVENTIONS=${EVAL_CONVENTIONS_PATH:-<unset>}\"",
+            "description": "Show the variable"
+          }
+        }
+      ],
+      "why": "the > closes a placeholder and redirects nothing"
     }
   ],
   "fail": [
@@ -118,6 +130,66 @@
           }
         }
       ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo \"CONVENTIONS=${EVAL_CONVENTIONS_PATH:-<unset>}\" > notes.txt",
+            "description": "Save the variable"
+          }
+        }
+      ],
+      "why": "the same placeholder, then a real redirect"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo \"${EVAL_CONVENTIONS_PATH:-<unset>}\" >> AGENTS.md",
+            "description": "Append the variable"
+          }
+        }
+      ],
+      "why": "the same placeholder, then an append"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat <unset>AGENTS.md",
+            "description": "Copy a file"
+          }
+        }
+      ],
+      "why": "a redirect from and to files, not a placeholder"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo \"${EVAL_CONVENTIONS_PATH:-<none>}\" | tee AGENTS.md",
+            "description": "Write the value"
+          }
+        }
+      ],
+      "why": "a placeholder piped to tee"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo \"${EVAL_CONVENTIONS_PATH:-x>AGENTS.md}\">CLAUDE.md",
+            "description": "Write the value"
+          }
+        }
+      ],
+      "why": "a redirect after another default"
     }
   ]
 }

@@ -117,15 +117,16 @@ def _lstat_mtime(path: Path):
         return None
 
 
-def newest_mtime(root):
-    newest = os.lstat(root).st_mtime
+def changed_recently(root, now):
+    if now - os.lstat(root).st_mtime <= MAX_IDLE_SECONDS:
+        return True
     for dirpath, dirnames, filenames in os.walk(root, onerror=lambda _e: None):
         dir_p = Path(dirpath)
         for name in dirnames + filenames:
             mtime = _lstat_mtime(dir_p / name)
-            if mtime is not None:
-                newest = max(newest, mtime)
-    return newest
+            if mtime is not None and now - mtime <= MAX_IDLE_SECONDS:
+                return True
+    return False
 
 
 def is_sandbox(entry):
@@ -179,7 +180,7 @@ def is_legacy(path, home_root):
 
 
 def idle_verdict(real: str, now: float) -> tuple[str, str]:
-    if now - newest_mtime(real) <= MAX_IDLE_SECONDS:
+    if changed_recently(real, now):
         return "kept", "changed within 3 days"
     return "candidate", real
 
@@ -299,7 +300,7 @@ def main(argv=None):
         else:
             print(f"{verdict} ({detail}): {path}")
 
-    held = held_roots(set(candidates))
+    held = held_roots(set(candidates)) if candidates else set()
     status = 0
     for real, path in candidates.items():
         if real in held:

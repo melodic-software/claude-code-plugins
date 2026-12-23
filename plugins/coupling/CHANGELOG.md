@@ -3,6 +3,18 @@
 All notable changes to the `coupling` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.2.14] - 2026-12-23
+
+### Fixed
+
+- `reduce`: a request that names the abstraction, such as "wrap every service in an interface", gets advice first when the abstraction would not reduce coupling. The skill builds it only if the person still asks for it after that.
+
+## [1.2.13] - 2026-12-23
+
+### Fixed
+
+- `reduce`: the changelog fix no longer has to come last in the list. The report still names release files once and keeps them out of the ledger.
+
 ## [1.2.12] - 2026-12-23
 
 ### Changed

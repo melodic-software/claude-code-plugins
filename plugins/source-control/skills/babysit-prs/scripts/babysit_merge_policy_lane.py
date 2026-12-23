@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from functools import partial
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -179,10 +178,7 @@ def lane_eligibility(repo: str, number: int, **kwargs: Any) -> Eligibility:
     adoption = None
     body_is_intent = False
     try:
-        data = _gh._graphql(
-            _eligibility.ELIGIBILITY, f"#{number}", o=owner, r=name, n=number
-        )
-        node = json_object(json_object(data.get("repository")).get("pullRequest"))
+        node = _eligibility._pull_request_node(owner, name, number)
         if not node:
             return _eligibility.Eligibility(False, "pull-request-unreadable")
         foreign = _cost._foreign_refusal(node, owner)
@@ -194,12 +190,8 @@ def lane_eligibility(repo: str, number: int, **kwargs: Any) -> Eligibility:
         issue, refusal = _eligibility._linked_issue(node, repo)
         if refusal is None:
             issue_number = issue["number"]
-            human = partial(
-                _gh.is_human,
-                repo=repo,
-                agent_identity=opts.agent_identity,
-                self_logins=opts.self_logins,
-                permission=opts.permission or _gh.permission_reader(repo),
+            human = _gh.human_reader(
+                repo, opts.agent_identity, opts.self_logins, opts.permission
             )
             refusal = _issue_status.trust_refusal(owner, name, issue, human, {})
             refusal = refusal or _issue_status.issue_hold_refusal(
@@ -243,10 +235,7 @@ def recheck_lane_issue(
     must still be the default branch (`_base_refusal`, read fresh)."""
     owner, name = _gh._split_repo(repo)
     try:
-        data = _gh._graphql(
-            _eligibility.ELIGIBILITY, f"#{number}", o=owner, r=name, n=number
-        )
-        node = json_object(json_object(data.get("repository")).get("pullRequest"))
+        node = _eligibility._pull_request_node(owner, name, number)
         if not node:
             return "pull-request-unreadable"
         found, refusal = _eligibility._linked_issue(node, repo)

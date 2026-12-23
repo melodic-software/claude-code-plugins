@@ -17,8 +17,10 @@ from session_lib.constants import (
 )
 from session_lib.runtime import facade
 from session_lib.text import (
+    _answers,
     _body,
     _choice,
+    _flat,
     _name_key,
     _person_name,
     iso,
@@ -291,54 +293,50 @@ class PeopleMixin:
         free = [c for c in COLORS if c not in used]
         return free[0] if free else min(COLORS, key=used.count)
 
-    def _holds_content(self, pid):
+    def _kept_people(self) -> set[str]:
+        """Return pids eviction must keep, by role, presence or stored content."""
         st = self.state
-        p = st["people"][pid]
-        if (
-            pid == HOST
-            or p["role"] != "guest"
-            or p["trusted"]
-            or p["status"]["kind"] == "waiting"
-            or pid in self._present()
-        ):
-            return True
-        if any(
-            c["kind"] == "person" and c["pid"] == pid
-            for cards in st["cards"].values()
-            for c in cards
-        ):
-            return True
-        if any(
-            pid in by
-            for by in [
-                *st["votes"].values(),
-                *st.get("backs", {}).values(),
-                *st.get("passes", {}).values(),
-            ]
-        ):
-            return True
-        if any(pid in q.get("for", ()) for q in st["questions"]):
-            return True
         records = [
+            *_answers(st["cards"]),
             *st["proposals"],
             *st["chat"],
             *st["requests"],
             *st["annotations"],
             *st["uploads"],
+            *_flat(st["suggestions"]),
+            *_flat(st["discussions"]),
+            *_flat(st.get("disagreements", {})),
+            *_flat(st.get("cleared", {})),
         ]
-        records += [s for lst in st["suggestions"].values() for s in lst]
-        records += [c for lst in st["discussions"].values() for c in lst]
-        records += [d for lst in st.get("disagreements", {}).values() for d in lst]
-        records += [t for lst in st.get("cleared", {}).values() for t in lst]
-        return any(r["pid"] == pid for r in records) or any(
-            r["by"] == pid for r in st.get("reports", {}).values()
-        )
+        pid_groups = [
+            *st["votes"].values(),
+            *st.get("backs", {}).values(),
+            *st.get("passes", {}).values(),
+            *(q.get("for", ()) for q in st["questions"]),
+        ]
+        return {
+            HOST,
+            *(
+                pid
+                for pid, p in st["people"].items()
+                if p["role"] != "guest"
+                or p["trusted"]
+                or p["status"]["kind"] == "waiting"
+            ),
+            *self._present(),
+            *(r["pid"] for r in records),
+            *(pid for group in pid_groups for pid in group),
+            *(r["by"] for r in st.get("reports", {}).values()),
+        }
+
+    def _holds_content(self, pid):
+        return pid in self._kept_people()
 
     def _make_room(self):
         st = self.state
         if len(st["people"]) < facade.MAX_PEOPLE:
             return
-        idle = [p for p in st["people"] if not self._holds_content(p)]
+        idle = st["people"].keys() - self._kept_people()
         if not idle:
             raise DomainError(503, "full", "This session is full.")
         gone = min(

@@ -32,23 +32,18 @@ while [[ $# -gt 0 ]]; do
       usage
       exit 0
       ;;
+    --record=* | --out=*)
+      set -- "${1%%=*}" "${1#*=}" "${@:2}"
+      ;;
     --record)
       [[ $# -ge 2 ]] || die "--record needs a file" 2
       record="$2"
       shift 2
       ;;
-    --record=*)
-      record="${1#--record=}"
-      shift
-      ;;
     --out)
       [[ $# -ge 2 ]] || die "--out needs a directory" 2
       outdir="$2"
       shift 2
-      ;;
-    --out=*)
-      outdir="${1#--out=}"
-      shift
       ;;
     --include-external)
       include_external=1
@@ -225,7 +220,6 @@ function add_line(s) { md = md s "\n" }
     nn++
     node_id[nn] = id
     node_name[nn] = json_string_after_key($0, "name")
-    node_path[nn] = json_string_after_key($0, "path")
     node_kind[nn] = json_string_after_key($0, "kind")
     node_eco[json_string_after_key($0, "ecosystem")] = 1
     if (node_kind[nn] == "package") pkg_label[id] = node_name[nn]

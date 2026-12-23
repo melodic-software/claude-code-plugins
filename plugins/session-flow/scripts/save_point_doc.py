@@ -4,14 +4,25 @@ import functools
 import os
 import re
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
 
-from handoff_chain import BULLET_RE, read_frontmatter, section_spans
-from save_point_schema import TAG_RE, TRAILING_SETTLE_RE, UNVERIFIED_PRED_RE
+from handoff_chain import (
+    BULLET_RE,
+    MovePointer,
+    hop_file_path,
+    read_frontmatter,
+    section_spans,
+)
+from save_point_schema import (
+    FIRST_HOP_PRIOR,
+    TAG_RE,
+    TRAILING_SETTLE_RE,
+    UNVERIFIED_PRED_RE,
+)
 
 
 def _die(code: int, message: str) -> int:
@@ -28,16 +39,22 @@ def _text_lines(text: str) -> list[str]:
     return _universal(text).splitlines()
 
 
-def _read_lines(path: Path) -> list[str]:
-    return _text_lines(path.read_text(encoding="utf-8"))
-
-
 def _line_parts(line: str) -> tuple[str, str]:
     """One `splitlines(keepends=True)` element split into content and terminator."""
     for terminator in ("\r\n", "\n", "\r"):
         if line.endswith(terminator):
             return line[: -len(terminator)], terminator
     return line, ""
+
+
+def line_term(lines: list[str]) -> str:
+    """The first line's terminator, `\\n` when there is none."""
+    return (_line_parts(lines[0])[1] if lines else "") or "\n"
+
+
+def end_last_line(lines: list[str], term: str) -> None:
+    if lines and not _line_parts(lines[-1])[1]:
+        lines[-1] += term
 
 
 def _posix(path: Path) -> str:
@@ -109,7 +126,13 @@ class Doc:
 
 
 def parse_doc(path: Path) -> Doc:
-    return _doc_from_lines(path, _read_lines(path))
+    return doc_from_bytes(path, path.read_bytes())
+
+
+def doc_from_bytes(path: Path, raw: bytes) -> Doc:
+    doc = _doc_from_lines(path, _text_lines(raw.decode("utf-8")))
+    doc.size = len(raw)
+    return doc
 
 
 def _doc_from_lines(path: Path, lines: list[str]) -> Doc:
@@ -140,6 +163,24 @@ def _trim_blank(lines: list[str]) -> list[str]:
 
 def _ends_opening_ask(line: str) -> bool:
     return line.startswith("**") or bool(BULLET_RE.match(line))
+
+
+def without_ask(body: list[str]) -> Iterator[str]:
+    """`body` without its opening-ask and next-action blocks."""
+    skip = False
+    for line in body:
+        if skip and not _ends_opening_ask(line):
+            continue
+        skip = line.startswith(("Opening ask:", "**Next action serves it by:**"))
+        if not skip:
+            yield line
+
+
+def move_pointer(body: list[str], title: str) -> MovePointer | None:
+    """The pointer that is all `body` holds, when it moves `title`."""
+    held = [line for line in body if line.strip()]
+    pointer = MovePointer.parse(held[0]) if len(held) == 1 else None
+    return pointer if pointer is not None and pointer.moves(title) else None
 
 
 def _squash(text: str) -> str:
@@ -314,6 +355,32 @@ def _parse_prior_rows(body: list[str] | None) -> list[str]:
     return data
 
 
+def prior_rows(doc: Doc, f: Findings, previous: str | None) -> list[str] | None:
+    """The Prior sessions rows after hop 1, or None when there are none to compare."""
+    body = doc.section("Prior sessions")
+    if body is None:
+        return None
+    if previous is None:
+        if "\n".join(_trim_blank(body)).strip() != FIRST_HOP_PRIOR:
+            f.fail(f"Prior sessions: a first hop reads exactly {FIRST_HOP_PRIOR!r}")
+        return None
+    rows = _parse_prior_rows(body)
+    bad = [row for row in rows if len(_cells(row)) != 5]
+    if bad:
+        f.fail(
+            f"Prior sessions: every row carries 5 cells (date · session id · transcript · did/left · file): {bad[0][:60]!r}"
+        )
+    return rows
+
+
+def names_another(row: str, pred: Doc, previous: str) -> bool:
+    cells = _cells(row)
+    return len(cells) == 5 and (
+        cells[1].lower() != pred.frontmatter.get("session_id", "").lower()
+        or cells[4] != previous
+    )
+
+
 def _fm_int(doc: Doc, key: str) -> int | None:
     try:
         return int(doc.frontmatter.get(key, ""))
@@ -323,6 +390,16 @@ def _fm_int(doc: Doc, key: str) -> int | None:
 
 def _stem(name: str) -> str:
     return name[: -len(".md")] if name.endswith(".md") else name
+
+
+def own_hop_path(doc: Doc) -> Path:
+    """The archive file of the hop `doc` describes."""
+    return hop_file_path(
+        doc.path.parent,
+        doc.frontmatter.get("chain_root", ""),
+        _fm_int(doc, "hop") or 0,
+        doc.frontmatter.get("session_id", ""),
+    )
 
 
 def _parse_now(raw: str | None) -> datetime | None:

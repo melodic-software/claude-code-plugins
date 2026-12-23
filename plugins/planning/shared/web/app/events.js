@@ -2,12 +2,9 @@ export function initEvents(ctx) {
   const {
     Core, root, ui, phone, coarse, docked, lightOS, offs, on,
     dlgOpen, toast, hideToast, placeToast, reader, closeReader, lb, closeLb,
-    measureAll, Kit, revealAskField, revealInboxField,
+    measureAll, Kit, revealInboxField,
   } = ctx;
 
-  on(root, "click", e => {
-    if (e.target.closest?.(".vf-popx") && ui.pop?.contains(e.target)) ctx.fn.closeSurface();
-  });
   on(root, "input", e => { if (e.target.matches?.("textarea.vf-ta")) Kit.grow(e.target); });
 
   const SW = { x: 0, y: 0, t: 0, ok: false };
@@ -30,14 +27,10 @@ export function initEvents(ctx) {
       ctx.fn.closePop();
     }
   });
-  const vis = () => { if (document.visibilityState === "hidden") ctx.fn.markSeen(ui.cur); };
-  on(document, "visibilitychange", vis);
+  on(document, "visibilitychange", () => { if (document.visibilityState === "hidden") ctx.fn.markSeen(ui.cur); });
 
-  on(ctx.dom.askPanel, "focusin", e => { if (e.target === ctx.dom.apTa) revealAskField(true); });
   on(ctx.dom.bellPop, "focusin", e => { if (e.target.matches?.("textarea")) requestAnimationFrame(revealInboxField); });
-
-  const sysTheme = () => ctx.fn.applyTheme();
-  lightOS.addEventListener("change", sysTheme); offs.push(() => lightOS.removeEventListener("change", sysTheme));
+  on(lightOS, "change", () => ctx.fn.applyTheme());
 
   on(window, "resize", () => {
     ctx.fn.edges();
@@ -108,15 +101,13 @@ export function initEvents(ctx) {
     items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus();
   });
 
-  const mqOff = () => { ctx.fn.closePop(); ctx.fn.closeSheet(); ctx.fn.render(); ctx.fn.syncModal(); };
-  phone.addEventListener("change", mqOff); offs.push(() => phone.removeEventListener("change", mqOff));
-  const onDock = () => {
+  on(phone, "change", () => { ctx.fn.closePop(); ctx.fn.closeSheet(); ctx.fn.render(); ctx.fn.syncModal(); });
+  on(docked, "change", () => {
     ctx.fn.syncModal();
     if (ctx.fn.activeSheet() === ctx.dom.chat && !ctx.dom.chat.contains(document.activeElement)) {
       (coarse.matches ? ctx.dom.chatClose : ctx.dom.mInput).focus({ preventScroll: true });
     }
-  };
-  docked.addEventListener("change", onDock); offs.push(() => docked.removeEventListener("change", onDock));
+  });
 
   const sendPrefsNow = () => ctx.sendPrefsNow();
   on(window, "pagehide", sendPrefsNow);

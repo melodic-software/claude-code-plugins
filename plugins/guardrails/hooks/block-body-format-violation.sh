@@ -110,9 +110,9 @@ _bfv_body_from_word() {
 }
 
 _bfv_body_flag() {
-  local i end=$(($1 + $2)) w
+  local i end=${#GHPOST_TEXTS[@]} w
   _BFV_KIND="" _BFV_VAL="" _BFV_GIVEN=0
-  for ((i = $1; i < end; i++)); do
+  for ((i = 0; i < end; i++)); do
     w="${GHPOST_TEXTS[i]}"
     case "$w" in
       --body | -b) _BFV_KIND=word _BFV_VAL="${GHPOST_TEXTS[i + 1]-}" _BFV_GIVEN=$((i + 1 < end)) ;;
@@ -130,7 +130,7 @@ _bfv_body_flag() {
 _BFV_HD=""
 
 _bfv_body() {
-  _bfv_body_flag 0 "${#GHPOST_TEXTS[@]}"
+  _bfv_body_flag
   local kind="$_BFV_KIND" val="$_BFV_VAL" given="$_BFV_GIVEN"
   [[ -n "$kind" ]] || return 1
   if [[ -z "$val" ]]; then
@@ -241,6 +241,8 @@ hook::repo_root_to _BFV_ROOT "$_BFV_CWD" || exit 0
 [[ "$HOME/" == "$_BFV_ROOT/"* ]] && exit 0
 _bfv_git() { hook::git_untrusted -C "$_BFV_ROOT" "$@"; }
 
+[[ -f "$_BFV_ROOT/$_BFV_TEAM_REL" || -f "$_BFV_ROOT/$_BFV_LOCAL_REL" ]] || exit 0
+
 _bfv_origin=$(_bfv_git remote get-url origin 2>/dev/null) || _bfv_origin=""
 _bfv_slug_to _BFV_SELF "$_bfv_origin" || _BFV_SELF=""
 [[ -n "$_BFV_SELF" ]] || exit 0
@@ -339,6 +341,7 @@ _bfv_prepare_lines() {
     fi
     _BFV_LINES[i]=""
   done
+  for i in "${!_BFV_LINES[@]}"; do _bfv_trim_to "_BFV_LINES[i]" "${_BFV_LINES[i]}"; done
 }
 
 _bfv_check_heads() {
@@ -353,7 +356,7 @@ _bfv_check_heads() {
   for h in "$@"; do
     start=-1
     for i in "${!_BFV_LINES[@]}"; do
-      _bfv_trim_to t "${_BFV_LINES[i]}"
+      t="${_BFV_LINES[i]}"
       [[ "$t" =~ $re_head ]] || continue
       lvl=${#BASH_REMATCH[1]}
       ((lvl >= 2 && lvl <= maxlvl)) || continue
@@ -375,7 +378,7 @@ _bfv_check_heads() {
     fi
     has=0
     for ((i = start; i < ${#_BFV_LINES[@]}; i++)); do
-      _bfv_trim_to t "${_BFV_LINES[i]}"
+      t="${_BFV_LINES[i]}"
       if [[ "$t" =~ $re_any ]]; then
         ((${#BASH_REMATCH[1]} <= slvl)) && break
         if [[ "$mode" == issue ]]; then
@@ -562,8 +565,7 @@ _bfv_prepare_lines
 
 if [[ -n "$_BFV_OPENER_SRC" ]]; then
   _bfv_first=""
-  for _bfv_l in "${_BFV_LINES[@]}"; do
-    _bfv_trim_to _bfv_first "$_bfv_l"
+  for _bfv_first in "${_BFV_LINES[@]}"; do
     [[ -n "$_bfv_first" ]] && break
   done
   _bfv_ref='(([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+|https?://[^[:space:]]+/(issues|pull)/[0-9]+)'

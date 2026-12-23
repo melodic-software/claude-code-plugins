@@ -88,11 +88,14 @@ class _Facts:
         """Directories holding a non-directory or an unwalked descendant."""
         if self._content_dirs is None:
             found: set[str] = set()
-            for entry in self.entries:
-                if entry["kind"] != "directory":
-                    found.update(str(p) for p in PurePosixPath(entry["path"]).parents)
-            for unknown in self.unwalked:
-                found.update(str(p) for p in PurePosixPath(unknown).parents)
+            contents = (
+                entry["path"] for entry in self.entries if entry["kind"] != "directory"
+            )
+            for path in (*contents, *self.unwalked):
+                for parent in map(str, PurePosixPath(path).parents):
+                    if parent in found:
+                        break
+                    found.add(parent)
             self._content_dirs = found
         return self._content_dirs
 

@@ -3,6 +3,12 @@
 All notable changes to the `mcp-tools` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.9.24] - 2026-12-23
+
+### Changed
+
+- The posture inventory parses each valid config file once instead of twice, and the tool discovery scan uses one loop for all three runtimes; the output is the same.
+
 ## [0.9.23] - 2026-12-22
 
 ### Fixed

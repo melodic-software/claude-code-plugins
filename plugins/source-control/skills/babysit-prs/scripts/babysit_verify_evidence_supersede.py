@@ -18,7 +18,6 @@ from babysit_verify_evidence_constants import (
     verdict_name,
 )
 from babysit_verify_evidence_models import (
-    Verdict,
     _issue_numbers,
     _linked_numbers,
     _UnreadableError,
@@ -28,6 +27,14 @@ from babysit_verify_evidence_models import (
 def _ve() -> ModuleType:
     return sys.modules.get("babysit_verify_evidence") or importlib.import_module(
         "babysit_verify_evidence"
+    )
+
+
+def _is_own_fail(record: dict[str, Any], number: int, sha: str) -> bool:
+    return (
+        record.get("pr") == number
+        and record.get("head_sha") == sha
+        and record.get("verdict") == "fail"
     )
 
 
@@ -73,18 +80,23 @@ class _ReaderSupersedeMixin:
             "closing": self._closing_refs.get(number),
         }
 
+    def _created_bounds(self, run_ids: list[int]) -> tuple[datetime, datetime] | None:
+        """When the first and the last of `run_ids` were created; None when
+        any time cannot be read."""
+        created = [self._fresh_created(run_id) for run_id in run_ids]
+        known = [at for at in created if at is not None]
+        return (min(known), max(known)) if len(known) == len(created) else None
+
     def _passes_follow(
-        self, fails: list[Verdict], passes: list[tuple[int, str, Any]]
+        self, fail_runs: list[int], passes: list[tuple[int, str, Any]]
     ) -> bool:
         """Every counted pass at the head was judged after every counted
         FAIL: each pass's run was created after each FAIL's run."""
         if not passes:
             return False
-        starts = [self._fresh_created(v.run_id) for v in fails]
-        begun = [self._fresh_created(run_id) for run_id, _, _ in passes]
-        if None in starts or None in begun:
-            return False
-        return max(s for s in starts if s) < min(b for b in begun if b)
+        failed = self._created_bounds(fail_runs)
+        passed = self._created_bounds([run_id for run_id, _, _ in passes])
+        return failed is not None and passed is not None and failed[1] < passed[0]
 
     def _digest(self, sha: str) -> str | None:
         """`change_digest` of the pull request's own change at `sha`: the
@@ -150,9 +162,7 @@ class _ReaderSupersedeMixin:
             for run_id, name, artifact in fails:
                 record = self._record(run_id, name, artifact)
                 if (
-                    record.get("pr") != number
-                    or record.get("head_sha") != sha
-                    or record.get("verdict") != "fail"
+                    not _is_own_fail(record, number, sha)
                     or record.get("spec_kind") != "refs"
                 ):
                     return False
@@ -174,11 +184,7 @@ class _ReaderSupersedeMixin:
         judged: set[frozenset[int]] = set()
         for run_id, name, artifact in fails:
             record = self._record(run_id, name, artifact)
-            if (
-                record.get("pr") != number
-                or record.get("head_sha") != sha
-                or record.get("verdict") != "fail"
-            ):
+            if not _is_own_fail(record, number, sha):
                 return None
             judged.add(_linked_numbers(record))
         return judged
@@ -235,14 +241,12 @@ class _ReaderSupersedeMixin:
                 if record.get("pr") != number or record.get("head_sha") != judged_at:
                     return False
                 same.append(_linked_numbers(record) in judged)
-            if not self._passes_follow(
-                [Verdict(sha, "fail", r) for r, _, _ in fails], passes
-            ):
+            fail_runs = [r for r, _, _ in fails]
+            if not self._passes_follow(fail_runs, passes):
                 return False
-            created = [self._fresh_created(r) for r, _, _ in fails]
-            if None in created:
+            bounds = self._created_bounds(fail_runs)
+            if bounds is None:
                 return False
-            bounds = (min(c for c in created if c), max(c for c in created if c))
             merge_only = judged_at != sha
             for (run_id, _, _), body in zip(passes, same, strict=True):
                 if not self._pass_relink_windows_ok(
@@ -271,9 +275,7 @@ class _ReaderSupersedeMixin:
                 record = self._record(run_id, name, artifact)
                 notes = record.get("notes")
                 if (
-                    record.get("pr") != number
-                    or record.get("head_sha") != sha
-                    or record.get("verdict") != "fail"
+                    not _is_own_fail(record, number, sha)
                     or not is_json_array(notes)
                     or not 0 < len(notes) < NOTES_MAX
                     or not all(
@@ -281,10 +283,10 @@ class _ReaderSupersedeMixin:
                     )
                 ):
                     return False
-            created = [self._fresh_created(r) for r, _, _ in fails]
-            if None in created:
+            bounds = self._created_bounds([r for r, _, _ in fails])
+            if bounds is None:
                 return False
-            last = max(c for c in created if c)
+            _, last = bounds
             for run_id, _, _ in passes:
                 begun = self._fresh_created(run_id)
                 if begun is None or not (
@@ -336,10 +338,10 @@ class _ReaderSupersedeMixin:
             if judged is None or len(judged) != 1:
                 return False
             issues = next(iter(judged))
-            created = [self._fresh_created(r) for r, _, _ in fails]
-            if None in created:
+            bounds = self._created_bounds([r for r, _, _ in fails])
+            if bounds is None:
                 return False
-            last = max(c for c in created if c)
+            _, last = bounds
             amended = self._amended_decision_times(number, issues)
             for run_id, name, artifact in passes:
                 record = self._record(run_id, name, artifact)

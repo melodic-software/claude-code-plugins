@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
-import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -25,6 +23,7 @@ from save_point_doc import (
     _fm_int,
     _norm_resolved,
     _posix,
+    doc_from_bytes,
     parse_doc,
 )
 from save_point_schema import NEXT_CLOSED, RAIL_RE, SCRIPTS_DIR
@@ -33,18 +32,14 @@ from save_point_schema import NEXT_CLOSED, RAIL_RE, SCRIPTS_DIR
 def legacy_chain(pred: Doc, limit: int = 1000) -> list[str]:
     walked = [pred.basename]
     cursor = pred
-    here = _norm_resolved(pred.path.parent)
     while len(walked) < limit:
         previous = cursor.frontmatter.get("previous_handoff")
-        if not previous or not HANDOFF_NAME_RE.match(previous) or previous in walked:
+        if not previous or previous in walked:
             break
-        path = pred.path.parent / previous
-        if not path.is_file() or _norm_resolved(path.resolve().parent) != here:
+        found = _sibling(pred.path.parent, previous)
+        if found is None:
             break
-        try:
-            cursor = parse_doc(path)
-        except (OSError, UnicodeDecodeError):
-            break
+        cursor = found
         if cursor.shape in (None, 1):
             walked.append(cursor.basename)
             continue
@@ -235,19 +230,23 @@ def handoff_chain_meta(path: Path) -> HandoffChainMeta:
     return HandoffChainMeta(root, closed, frozenset(n for n in names if n), shape)
 
 
-def _open_handoff(file: str) -> tuple[Doc | None, int]:
+def load_handoff(file: str) -> tuple[Doc, bytes] | int:
     path = Path(file)
     if not path.is_file():
-        return None, _die(2, f"not a file: {path}")
+        return _die(2, f"not a file: {path}")
     try:
-        doc = parse_doc(path)
+        raw = path.read_bytes()
+        doc = doc_from_bytes(path, raw)
     except (OSError, UnicodeDecodeError) as exc:
-        return None, _die(2, f"cannot read {path}: {exc}")
+        return _die(2, f"cannot read {path}: {exc}")
     if not doc.has_frontmatter or doc.frontmatter.get("type") != "handoff":
-        return None, _die(
-            2, f"not a handoff file (no 'type: handoff' frontmatter): {path}"
-        )
-    return doc, 0
+        return _die(2, f"not a handoff file (no 'type: handoff' frontmatter): {path}")
+    return doc, raw
+
+
+def _open_handoff(file: str) -> tuple[Doc | None, int]:
+    loaded = load_handoff(file)
+    return (None, loaded) if isinstance(loaded, int) else (loaded[0], 0)
 
 
 def _readable_link(file: str):
@@ -301,22 +300,6 @@ def _roll_back(written: list[tuple[Path, bytes | None]]) -> str:
     return f"could not restore {', '.join(failed)}; new content left there"
 
 
-def _git_stdout(directory: Path, *args: str) -> str | None:
-    git_bin = shutil.which("git") or "git"
-    try:
-        result = subprocess.run(  # noqa: S603 -- runs resolved git with fixed args
-            [git_bin, "-C", str(directory), *args],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except OSError:
-        return None
-    if result.returncode != 0:
-        return None
-    return result.stdout.strip() or None
-
-
 def _git_toplevel(start: Path) -> Path | None:
     return plugin_paths.git_toplevel(start)
 
@@ -326,7 +309,10 @@ def _default_memory_dir() -> Path | None:
 
 
 def _git_origin(repo_root: Path) -> str | None:
-    return _git_stdout(repo_root, "remote", "get-url", "origin")
+    result = plugin_paths.run_git(repo_root, "remote", "get-url", "origin")
+    if result is None or result.returncode != 0:
+        return None
+    return result.stdout.strip() or None
 
 
 def origin_identity(remote_url: str | None, fallback: str) -> str:

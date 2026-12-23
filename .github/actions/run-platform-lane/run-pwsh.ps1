@@ -18,42 +18,32 @@ function Invoke-EnsurePester {
     & (Join-Path $PSScriptRoot 'ensure-pester.ps1')
 }
 
+function Invoke-PwshStep([string]$Key, [string]$File, [string[]]$Arguments, [switch]$NeedsPester) {
+    Write-Output "::group::${lane}: ${Key}"
+    if ($NeedsPester) { Invoke-EnsurePester }
+    if ($dryRun) {
+        $shown = if ($PSBoundParameters.ContainsKey('Arguments')) { "$File $Arguments" } else { $File }
+        Write-Output "DRY_RUN: pwsh -NoProfile -NonInteractive -File $shown"
+    } else {
+        & pwsh -NoProfile -NonInteractive -File $File @Arguments
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    }
+    Write-Output '::endgroup::'
+}
+
 foreach ($key in $steps) {
     if ($laneKeys -cnotcontains $key) { continue }
     $path, $part = $key -split '@', 2
     switch ($path) {
         'plugins/machine-health/skills/audit/scripts/run-tests.ps1' {
-            Write-Output "::group::${lane}: ${key}"
-            Invoke-EnsurePester
             $partArgs = if ($part) { '-Part', $part } else { @() }
-            if ($dryRun) {
-                Write-Output "DRY_RUN: pwsh -NoProfile -NonInteractive -File $path $partArgs"
-            } else {
-                & pwsh -NoProfile -NonInteractive -File $path @partArgs
-                if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            }
-            Write-Output '::endgroup::'
+            Invoke-PwshStep $key $path $partArgs -NeedsPester
         }
         'plugins/gaming/skills/dlss5/scripts/Invoke-Dlss5Mod.ps1' {
-            Write-Output "::group::${lane}: ${key}"
-            if ($dryRun) {
-                Write-Output "DRY_RUN: pwsh -NoProfile -NonInteractive -File $path -Verb selftest"
-            } else {
-                & pwsh -NoProfile -NonInteractive -File $path -Verb selftest
-                if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            }
-            Write-Output '::endgroup::'
+            Invoke-PwshStep $key $path @('-Verb', 'selftest')
         }
         'plugins/kindle-dedrm/skills/manage/tests' {
-            Write-Output "::group::${lane}: ${key}"
-            Invoke-EnsurePester
-            if ($dryRun) {
-                Write-Output "DRY_RUN: pwsh -NoProfile -NonInteractive -File $(Join-Path $PSScriptRoot 'run-kindle-pester.ps1')"
-            } else {
-                & pwsh -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'run-kindle-pester.ps1')
-                if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            }
-            Write-Output '::endgroup::'
+            Invoke-PwshStep $key (Join-Path $PSScriptRoot 'run-kindle-pester.ps1') -NeedsPester
         }
     }
 }

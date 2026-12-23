@@ -38,7 +38,6 @@ export function validateSemantics(config) {
   for (const [name, entry] of Object.entries(config.environments)) {
     const at = `/environments/${name}`;
     const { limits, readMode, read, connection, retry, scripts, write: mergedWrite } = mergeDefaults(config.defaults, entry);
-    const effective = withDefaultLimits(limits);
     const local = Boolean(entry.local);
     errors.push(...relativeCommands(entry.auth, `${at}/auth`), ...relativeCommands(entry.write?.auth, `${at}/write/auth`));
 
@@ -75,11 +74,7 @@ export function validateSemantics(config) {
     if (local && !isLoopback(entry.server)) errors.push(`${at}/local: true is allowed only on a loopback host`);
     if (local && entry.expect === undefined) errors.push(`${at}/local: true requires expect`);
 
-    if (limits?.lockTimeoutMs !== undefined && effective.lockTimeoutMs >= effective.requestTimeoutMs) errors.push(`${at}/limits/lockTimeoutMs: must be below requestTimeoutMs`);
-    if (effective.wallClockMs !== undefined && effective.wallClockMs < effective.requestTimeoutMs) {
-      errors.push(`${at}/limits/wallClockMs: must be at least requestTimeoutMs`);
-    }
-
+    errors.push(...timeoutRules(limits, limits, `${at}/limits`));
     if (mergedWrite?.limits !== undefined) errors.push(...timeoutRules({ ...limits, ...mergedWrite.limits }, mergedWrite.limits, `${at}/write/limits`));
 
     const write = entry.write;

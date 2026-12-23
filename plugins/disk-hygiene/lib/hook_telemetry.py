@@ -98,20 +98,9 @@ class TelemetryEvent(NamedTuple):
     repo_root: str | None = None
 
 
-def emit(
-    event_or_hook_id: TelemetryEvent | str | None = None,
-    *args: Any,
-    **kwargs: Any,
-) -> None:
+def emit(*args: Any, **kwargs: Any) -> None:
     """Fire-and-forget one telemetry envelope. No-op when the sink is unset."""
-    if isinstance(event_or_hook_id, TelemetryEvent):
-        if args or kwargs:
-            raise TypeError("emit() accepts either a TelemetryEvent or field arguments")
-        event = event_or_hook_id
-    elif event_or_hook_id is None:
-        event = TelemetryEvent(**kwargs)
-    else:
-        event = TelemetryEvent(event_or_hook_id, *args, **kwargs)
+    event = TelemetryEvent(*args, **kwargs)
     sink = os.environ.get(_HOOK_TELEMETRY_SINK_ENV, "")
     resolved = _resolve_sink(sink, event.repo_root) if sink else None
     if resolved:

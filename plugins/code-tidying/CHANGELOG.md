@@ -3,6 +3,18 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.13.2] - 2026-12-23
+
+### Changed
+
+- Resolve comment-audit target paths without starting a subshell per path, so large audits start faster.
+
+## [2.13.1] - 2026-12-23
+
+### Changed
+
+- The comment lint and comment census read shell scripts about twice as fast. Results are unchanged.
+
 ## [2.13.0] - 2026-12-23
 
 ### Added

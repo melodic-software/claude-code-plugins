@@ -75,11 +75,12 @@ def is_number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+def dict_items(value):
+    return [v for v in value if isinstance(v, dict)] if isinstance(value, list) else []
+
+
 def definitions(case):
-    defs = case.get(CASE_GRADER_DEFS)
-    if not isinstance(defs, list):
-        return {}
-    return {d.get(GRADER_NAME): d for d in defs if isinstance(d, dict)}
+    return {d.get(GRADER_NAME): d for d in dict_items(case.get(CASE_GRADER_DEFS))}
 
 
 def grader_weight(grader, defs):
@@ -90,10 +91,7 @@ def grader_weight(grader, defs):
 
 
 def recomputed_score(run, defs):
-    graders = run.get(RUN_GRADERS)
-    graders = (
-        [g for g in graders if isinstance(g, dict)] if isinstance(graders, list) else []
-    )
+    graders = dict_items(run.get(RUN_GRADERS))
     scored = [g for g in graders if g.get(GRADER_SCORED) is not False]
     total = sum(grader_weight(g, defs) for g in scored)
     if not total:
@@ -119,9 +117,7 @@ def run_score(run, defs, where, notes):
 def arm_runs(case, arm):
     arms = case.get("arms")
     runs = arms.get(arm) if isinstance(arms, dict) else None
-    return (
-        [run for run in runs if isinstance(run, dict)] if isinstance(runs, list) else []
-    )
+    return dict_items(runs)
 
 
 def incomparable(case):
@@ -389,10 +385,7 @@ def main(argv=None):
         method = "normal"
     lines += report(result, args.threshold, method)
     if args.grader_agreement:
-        cases = result.get("cases")
-        lines += agreement(
-            [c for c in cases if isinstance(c, dict)] if isinstance(cases, list) else []
-        )
+        lines += agreement(dict_items(result.get("cases")))
     if args.baseline is not None:
         baseline = load_result(args.baseline)
         if baseline is None:
@@ -411,8 +404,7 @@ def main(argv=None):
 
 
 def case_rows(result):
-    cases = result.get("cases")
-    cases = [c for c in cases if isinstance(c, dict)] if isinstance(cases, list) else []
+    cases = dict_items(result.get("cases"))
     lines, notes, rows = [], [], {}
     two_arm = any(arm_runs(case, "without") for case in cases)
     for case in cases:

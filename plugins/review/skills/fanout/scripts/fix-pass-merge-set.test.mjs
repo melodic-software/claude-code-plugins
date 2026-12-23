@@ -179,6 +179,18 @@ describe("Step 2 merge", () => {
     assert.deepEqual([row.dismissed, row.confidence, row.reasons], [true, "high", [{ file: "1.md", reason: "refuted by proof" }]]);
   });
 
+  test("a merged row keeps its field order, a first cell's repeated surface, and no empty action", () => {
+    const d = dir({
+      "1.md": findings({ rows: [["1", "IMPORTANT", "low", "src/a.ts:42", "a, a", "null deref", ""]] }),
+      "2.md": findings({ rows: [["1", "SUGGESTION", "low", "src/a.ts:42", "b, b", "null deref", "x"]] }),
+    });
+    const [row] = buildMergeSet(d, "feat/x").rows;
+    assert.equal(
+      JSON.stringify(row),
+      '{"rank":1,"tier":"IMPORTANT","confidence":"low","location":"src/a.ts:42","finding":"null deref","surfaces":["a","a","b"],"actions":["x"],"dismissed":false,"reasons":[],"sources":["1.md","2.md"]}',
+    );
+  });
+
   test("a dismissed line whose rank misses marks every row of that file at that Location", () => {
     const d = dir({
       "1.md": findings({ rows: [["1", "IMPORTANT", "high", "a:1", "s", "f1", "x"], ["2", "IMPORTANT", "high", "a:1", "s", "f2", "x"], ["3", "IMPORTANT", "high", "a:2", "s", "f3", "x"]], extra: "\n## Dismissed\n\n- 9, a:1: stale\n" }),

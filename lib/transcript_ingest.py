@@ -176,7 +176,7 @@ def _stopped(
         )
     else:
         detail = f"stopped at its own {timeout_s:g} s read time limit, after {counts['ingested']} sessions"
-    _emit({"kind": "gap", "gap": "partial", "detail": detail})
+    _emit_gap("partial", detail)
 
 
 def _count(counts: dict[str, Any], fp: dict[str, Any], record: dict[str, Any]) -> None:
@@ -192,6 +192,10 @@ def _count(counts: dict[str, Any], fp: dict[str, Any], record: dict[str, Any]) -
 
 def _emit_warning(message: str) -> None:
     _emit({"kind": "diag", "event": "warning", "message": message})
+
+
+def _emit_gap(gap: str, detail: str) -> None:
+    _emit({"kind": "gap", "gap": gap, "detail": detail})
 
 
 def _build_policy(state: IngestState) -> _IngestPolicy:
@@ -277,7 +281,7 @@ def _ingest_one(
     )
 
 
-def _ingest_mains(mains: list[Path], state: IngestState, cfg: _IngestPolicy) -> bool:
+def _ingest_mains(mains: list[Path], state: IngestState, cfg: _IngestPolicy) -> None:
     for main in mains:
         if _session_record.ORPHANED in main.stem:
             state.counts["skipped_orphaned"] += 1
@@ -287,20 +291,12 @@ def _ingest_mains(mains: list[Path], state: IngestState, cfg: _IngestPolicy) -> 
             continue
         try:
             _ingest_one(main, segment, state, cfg)
-        except (CeilingReached, DeadlineReached) as stop:
-            _stopped(stop, state.meter, state.counts, state.timeout_s)
-            return False
-        except MemoryError:
+        except (CeilingReached, DeadlineReached, MemoryError):
             raise
         except Exception as exc:
-            _emit(
-                {
-                    "kind": "gap",
-                    "gap": "unreadable",
-                    "detail": f"a session could not be read ({type(exc).__name__})",
-                }
+            _emit_gap(
+                "unreadable", f"a session could not be read ({type(exc).__name__})"
             )
-    return True
 
 
 def _ingest_history(
@@ -312,52 +308,33 @@ def _ingest_history(
     if not state.args.get("history"):
         return
     if unlisted:
-        _emit(
-            {
-                "kind": "diag",
-                "event": "warning",
-                "message": "history prompts skipped: a project directory could not be listed",
-            }
+        _emit_warning(
+            "history prompts skipped: a project directory could not be listed"
         )
         return
     scrub = _session_record.Scrubber(cfg.redactor, cfg.excerpt_chars)
     sessions = {session for _, session in present}
-    try:
-        for prompt in _session_record.history_prompts(
-            state.config_dir,
-            sessions,
-            scrub=scrub,
-            excerpt_chars=cfg.excerpt_chars,
-            since=cfg.floor,
-            meter=state.meter,
-        ):
-            state.counts["history_prompts"] += 1
-            _emit({"kind": "history_prompt", "prompt": prompt})
-    except (CeilingReached, DeadlineReached) as stop:
-        _stopped(stop, state.meter, state.counts, state.timeout_s)
+    for prompt in _session_record.history_prompts(
+        state.config_dir,
+        sessions,
+        scrub=scrub,
+        excerpt_chars=cfg.excerpt_chars,
+        since=cfg.floor,
+        meter=state.meter,
+    ):
+        state.counts["history_prompts"] += 1
+        _emit({"kind": "history_prompt", "prompt": prompt})
 
 
 def ingest(state: IngestState) -> None:
     cfg = _build_policy(state)
     listed = _list_transcripts(state.config_dir / "projects")
     if listed is None:
-        _emit(
-            {
-                "kind": "gap",
-                "gap": "unreadable",
-                "detail": "the source's projects directory cannot be read",
-            }
-        )
+        _emit_gap("unreadable", "the source's projects directory cannot be read")
         return
     mains, unlisted = listed
     for _ in unlisted:
-        _emit(
-            {
-                "kind": "gap",
-                "gap": "unreadable",
-                "detail": "a project directory could not be listed",
-            }
-        )
+        _emit_gap("unreadable", "a project directory could not be listed")
     by_key = {
         (str(_session_record.project_segment(main.parent.name)), main.stem): main
         for main in mains
@@ -381,14 +358,12 @@ def ingest(state: IngestState) -> None:
                     by_key, set(state.known), unlisted, cfg.window, state.meter
                 ),
             )
+        if state.args.get("list_only"):
+            return
+        _ingest_mains(mains, state, cfg)
+        _ingest_history(present, unlisted, state, cfg)
     except (CeilingReached, DeadlineReached) as stop:
         _stopped(stop, state.meter, state.counts, state.timeout_s)
-        return
-    if state.args.get("list_only"):
-        return
-    if not _ingest_mains(mains, state, cfg):
-        return
-    _ingest_history(present, unlisted, state, cfg)
 
 
 def _read_v1_record(

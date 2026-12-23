@@ -314,12 +314,7 @@ content_scan() {
 content_scan_fallback() {
   local result=$1 i f s sink text meta rest p
   shift
-  local -a only_keys=()
-  local filter_only=0
-  if (($# > 0)); then
-    filter_only=1
-    only_keys=("$@")
-  fi
+  local -a only_keys=("$@")
   paths=()
   labels=()
   keeps=()
@@ -329,7 +324,8 @@ content_scan_fallback() {
   if [[ "$CHECKS_MODE" == worktree ]]; then
     while IFS= read -r -d '' f; do
       [[ -f "$f" && ! -L "$f" ]] || continue
-      s="$(wc -c <"$f" | tr -d ' ')"
+      s="$(wc -c <"$f")"
+      s="${s//[[:space:]]/}"
       if ((s > MAX_BYTES)); then
         oversize_notice "$f"
         continue
@@ -386,7 +382,7 @@ content_scan_fallback() {
     local ok_key ok_hit
     for ((i = 0; i < ${#staged[@]}; i++)); do
       ok_key="${staged_commits[i]}$tab${staged[i]}"
-      if ((filter_only)); then
+      if ((${#only_keys[@]})); then
         ok_hit=0
         for p in "${only_keys[@]}"; do
           if [[ "$p" == "$ok_key" ]]; then
@@ -399,7 +395,7 @@ content_scan_fallback() {
       s="${sizes[i]:-0}"
       [[ "$s" =~ ^[0-9]+$ ]] || s=0
       if ((s > MAX_BYTES)); then
-        ((filter_only)) || oversize_notice "${named[i]}"
+        ((${#only_keys[@]})) || oversize_notice "${named[i]}"
         continue
       fi
       paths+=("${staged[i]}")

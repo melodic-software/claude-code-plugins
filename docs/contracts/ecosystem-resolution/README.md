@@ -14,9 +14,8 @@ The contract owns the procedure: the order a skill reads, infers and asks in, an
 when nothing resolves. It does not own the records it reads:
 
 - [`ecosystem-commands`](../ecosystem-commands/README.md) owns the schema and examples of the
-  per-ecosystem command file. That contract is not widened by this one. Where its resolution list
-  ends in the plugin's bundled portable defaults, a generic skill takes step 7 of the generic text
-  (an unresolved report) instead. A record's commands run only when a person asks a skill such as
+  per-ecosystem command file. That contract is not widened by this one. Where nothing resolves, a
+  generic skill takes step 7 of the generic text (an unresolved report). A record's commands run only when a person asks a skill such as
   `/toolchain:lint` or `/toolchain:check`; no hook runs them (the
   [check-placement convention](../check-placement/README.md), "Hooks run the shipped adapter").
 - [`standards`](../standards/README.md) owns the standards index and its paved-path row. Where its

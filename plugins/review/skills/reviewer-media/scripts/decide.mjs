@@ -1,31 +1,29 @@
 #!/usr/bin/env node
-import { existsSync as _existsSync } from "node:fs";
-import { dirname as _dirname, join as _join } from "node:path";
-import { fileURLToPath as _fileURLToPath, pathToFileURL as _pathToFileURL } from "node:url";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-function _findPluginRoot(fromUrl) {
-  let dir = _dirname(_fileURLToPath(fromUrl));
-  while (!_existsSync(_join(dir, ".claude-plugin", "plugin.json"))) {
-    const parent = _dirname(dir);
+function findPluginRoot(fromUrl) {
+  let dir = dirname(fileURLToPath(fromUrl));
+  while (!existsSync(join(dir, ".claude-plugin", "plugin.json"))) {
+    const parent = dirname(dir);
     if (parent === dir) throw new Error(`Could not locate plugin root from ${fromUrl}`);
     dir = parent;
   }
   return dir;
 }
-const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
-const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
-const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-const { readLayers } = await import(_pluginUrl("lib/config-cascade.mjs").href);
-const { LEVELS, addSetting, baseReader, isSha, projectRootOf, resolveDigestConfig, triggers } = await import(_pluginUrl("lib/review-digest.mjs").href);
-const { findRoot, personalOverrideApplies } = await import(_pluginUrl("lib/view-settings.mjs").href);
+const PLUGIN_ROOT = findPluginRoot(import.meta.url);
+const pluginPath = (rel) => join(PLUGIN_ROOT, rel);
+const pluginUrl = (rel) => pathToFileURL(pluginPath(rel));
+
+const { readLayers } = await import(pluginUrl("lib/config-cascade.mjs").href);
+const { LEVELS, addSetting, baseReader, gitOut, isSha, labelNames, projectRootOf, readFacts, resolveDigestConfig, triggers } = await import(pluginUrl("lib/review-digest.mjs").href);
+const { findRoot, personalOverrideApplies } = await import(pluginUrl("lib/view-settings.mjs").href);
 
 const PLUGIN = "reviewer-media";
-const SCHEMA = JSON.parse(readFileSync(fileURLToPath(_pluginUrl("schemas/reviewer-media.schema.json")), "utf8"));
+const SCHEMA = JSON.parse(readFileSync(pluginPath("schemas/reviewer-media.schema.json"), "utf8"));
 const TEAM_YAML = `docs/conventions/${PLUGIN}.yaml`;
 const LOCAL_YAML = `docs/conventions/${PLUGIN}.local.yaml`;
 const POLICIES = SCHEMA.properties.policy.enum;
@@ -71,11 +69,11 @@ export function decide(facts, options, config, triggersOf, badPatterns = []) {
   return badPatterns.length ? { ...result, action: "skip", reason: "invalid-scan-pattern" } : result;
 }
 
-function choose(facts, { requested, shown, delta }, config, triggersOf) {
+function choose(facts, options, config, triggersOf) {
+  const { requested, shown } = options;
   const out = (action, reason, fired = []) => ({ action, reason, triggers: fired, shown });
-  const labels = (Array.isArray(facts.labels) ? facts.labels : []).map((l) => (typeof l === "string" ? l : l?.name));
   const label = config.labels.requested;
-  const asked = requested || (typeof label === "string" && label !== "" && labels.includes(label));
+  const asked = requested || (typeof label === "string" && label !== "" && labelNames(facts).includes(label));
 
   if (config.policy === "never") return out("skip", "policy-never");
   if (shown && shown === facts.headRefOid) return out("skip", "current");
@@ -84,6 +82,7 @@ function choose(facts, { requested, shown, delta }, config, triggersOf) {
   if (config.policy === "on-request") return out("skip", "not-requested");
   if (facts.isDraft) return out("skip", "draft");
   if (shown) {
+    const { delta } = options;
     if (!delta) return out("stale", "delta-unknown");
     const fired = triggersOf(delta, false);
     return fired.length ? out("build", "rebuild", fired) : out("stale", "small-delta");
@@ -91,14 +90,6 @@ function choose(facts, { requested, shown, delta }, config, triggersOf) {
   if (config.policy === "always") return out("build", "always");
   const fired = triggersOf(facts, true);
   return fired.length ? out("build", "selected", fired) : out("skip", "under-thresholds");
-}
-
-function gitOut(root, args) {
-  try {
-    return execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-  } catch {
-    return null;
-  }
 }
 
 /** The convention per dotted key over the defaults: {key: {value, source}} plus warnings. */
@@ -184,27 +175,25 @@ function main(argv) {
     process.stderr.write(`usage: decide.mjs [--requested] [--producer-unavailable] [--shown <sha>] [--policy ${POLICIES.join("|")}] [--blast-radius ${LEVELS.join("|")}] [--setting <digest option>=<value> ...] < facts.json\n`);
     return 2;
   }
-  let facts;
-  try {
-    facts = JSON.parse(readFileSync(0, "utf8"));
-  } catch (error) {
-    process.stderr.write(`decide: facts are not JSON (${error.message})\n`);
-    return 2;
-  }
-  if (!facts || typeof facts !== "object" || Array.isArray(facts)) {
-    process.stderr.write("decide: facts must be a JSON object\n");
-    return 2;
-  }
+  const facts = readFacts("decide");
+  if (!facts) return 2;
   const root = findRoot();
   const { config, warnings } = resolveConfig(root, facts.baseRefOid);
   if (opts.policy) config.policy = { value: opts.policy, source: "argument" };
   const digest = resolveDigestConfig(facts.baseRefOid, opts.settings);
   warnings.push(...digest.warnings);
   const triggersOf = (f, whole) => triggers(f, whole ? opts.blastRadius : "", digest.config).triggers;
-  const delta = opts.shown && opts.shown !== facts.headRefOid ? deltaOf(root, opts.shown, facts.headRefOid) : null;
   const bad = invalidPatterns(config["scan.extra_patterns"].value);
   for (const i of bad) warnings.push(`reviewer-media: scan.extra_patterns[${i}] is not a valid Python regular expression; nothing is built until it is fixed`);
-  const result = decide(facts, { requested: opts.requested, shown: opts.shown, delta, producerUnavailable: opts.producerUnavailable }, valuesOf(config), triggersOf, bad);
+  const options = {
+    requested: opts.requested,
+    shown: opts.shown,
+    producerUnavailable: opts.producerUnavailable,
+    get delta() {
+      return deltaOf(root, opts.shown, facts.headRefOid);
+    },
+  };
+  const result = decide(facts, options, valuesOf(config), triggersOf, bad);
   process.stdout.write(`${JSON.stringify({ ...result, head: facts.headRefOid ?? null, config, warnings }, null, 2)}\n`);
   return 0;
 }

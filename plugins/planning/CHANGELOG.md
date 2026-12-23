@@ -3,6 +3,28 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.11.3] - 2026-12-23
+
+### Changed
+
+- Simplified the shared session page scripts: repeated rules and handlers now live in one place, and unused controls and exports are gone.
+
+## [8.11.2] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `setup-apply.mjs` that this plugin carries. Behavior is unchanged.
+
+- Live sessions with many people respond faster when someone joins, when the owner view loads and when long text is checked; what they show is unchanged.
+
+- Remove duplicate and unused styles from the shared session page and repeated helpers from its share script; nothing looks or behaves differently.
+
+## [8.11.1] - 2026-12-23
+
+### Changed
+
+- The interview page's storage and question-state code moved out of the page server module, so the exporters no longer load the HTTP server. Page files, the HTTP API and command output are unchanged.
+
 ## [8.11.0] - 2026-12-23
 
 ### Changed

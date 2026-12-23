@@ -38,7 +38,9 @@ Not listed, because none of these is a web read outside the cache:
 
 ## Reads
 
-Each path is relative to `plugins/<plugin>/`, and line numbers are as of the commit above.
+Each path is relative to `plugins/<plugin>/`, and line numbers are as of the commit above, except the
+`discipline-protocols.md` and `babysit_merge_policy_dependabot.py` rows, re-read on 2026-12-23 after
+their text moved to those files.
 
 | Plugin | File:line | Read | Verdict | Why kept |
 |---|---|---|---|---|
@@ -48,13 +50,13 @@ Each path is relative to `plugins/<plugin>/`, and line numbers are as of the com
 | context7 | `skills/lookup/scripts/update.sh:95` | curl of upstream `SKILL.md` files at a pinned SHA | kept | Drift check: compares exact upstream bytes against a baseline, so a copy another session cached is no evidence; a skill source file, not a docs page |
 | context7 | `lib/cli-version-check.mjs:104` | fetch of the npm registry's latest-version JSON | kept | Registry API, not a page |
 | discovery | `agents/research-verifier.md:4` | WebFetch grant | kept | Read-only verifier with no Bash; reads the parent's snapshot from disk and uses WebFetch only for a cited page the snapshot lacks |
-| discovery | `agents/researcher.md:179` | curl download of artifacts too large to read in context | kept | Same as the `discipline.md:256` row: the artifact's bytes are kept as downloaded |
+| discovery | `agents/researcher.md:179` | curl download of artifacts too large to read in context | kept | Same as the `discipline-protocols.md:53` row: the artifact's bytes are kept as downloaded |
 | discovery | `agents/sweep-worker.md:4` | WebFetch grant | kept | No shell by design; docs pages reach it as slices (page sections) that the docs-fetcher agent read through the cache |
 | discovery | `workflows/research-sweep.js:195` | Workers WebFetch a page the slices do not cover | kept | The workers have no shell; every page the slices hold came through the cache |
 | discovery | `skills/research/context/source-categories.md:12` | Docs site read when no docs MCP server is connected | migrated | Now reads through `<plugin-root>/scripts/fetch-docs.sh --cache` per `docs-lookup-procedure.md` |
 | discovery | `skills/research/context/discipline.md:68` | Raw `CHANGELOG.md` URL read for the recency gate | migrated | Now reads through `<plugin-root>/scripts/fetch-docs.sh --cache --profile generic` |
-| discovery | `skills/research/context/discipline.md:256` | curl download of a PDF, spec or source file | kept | Not a page: the artifact's bytes are kept as downloaded, and the cache stores only markdown or converted HTML |
-| discovery | `skills/research/context/discipline.md:312` | WebFetch when a synthesis tool is lost | kept | WebFetch only finds which page to read; the page is then read through the cache |
+| discovery | `skills/research/context/discipline-protocols.md:53` | curl download of a PDF, spec or source file | kept | Not a page: the artifact's bytes are kept as downloaded, and the cache stores only markdown or converted HTML |
+| discovery | `skills/research/context/discipline-protocols.md:110` | WebFetch when a synthesis tool is lost | kept | WebFetch only finds which page to read; the page is then read through the cache |
 | education | `skills/teach/context/pedagogy.md:35` | WebFetch as the last fallback | kept | Fallback for when `/discovery:research`, which reads through the cache, is not enabled; the plugin carries no cache copy |
 | event-storming | `skills/methodology/SKILL.md:95` | WebSearch and WebFetch for domain context | kept | Open research on search results, not docs pages; WebFetch's prompt pulls the domain facts |
 | event-storming | `skills/simulation/reference/agentic-simulation.md:173` | WebSearch and WebFetch for domain context | kept | Same as the methodology row |
@@ -114,7 +116,7 @@ Each path is relative to `plugins/<plugin>/`, and line numbers are as of the com
 | songwriting | `skills/suno/context/research-recipes.md:25` | WebFetch on canonical sources, also at line 157 | kept | Same as the SKILL.md row |
 | songwriting | `context/pat-pattison/scripts/datamuse.sh:48` | curl of the Datamuse API | kept | API, not a page |
 | source-control | `skills/pull-request/reference/dependency-ci.md:18` | WebFetch on upstream changelogs and release notes | kept | The reviewer runs with no shell, so it cannot run `fetch-docs.sh` |
-| source-control | `skills/babysit-prs/scripts/babysit_merge_policy.py:5683` | `urllib` read of the npm and PyPI registries | kept | Registry API, not a page |
+| source-control | `skills/babysit-prs/scripts/babysit_merge_policy_dependabot.py:24` | `urllib` read of the npm and PyPI registries | kept | Registry API, not a page |
 | speech | `reference/elevenlabs.md:58` | curl download of the ElevenLabs OpenAPI spec | kept | A JSON spec too large for a page read, not a page |
 | speech | `scripts/assets.py:76` | Model file download | kept | Binary download |
 | speech | `scripts/elevenlabs.py:183` | ElevenLabs API | kept | Authenticated API call, not a page |
@@ -146,13 +148,13 @@ source-control, speech, user-interface, wizard, work-items and x.
 actionlint, adhd, ai-slop, animation, app-control, architecture, bash-format, bugs, code-metrics,
 code-tidying, codebase-health, computer-use, context-budget, context-usage, corrections, coupling,
 debugging, desktop-notification, developer-experience, discipline, disk-hygiene,
-display-redaction, docs-hygiene, docs-naming, domain-driven-design, eol-normalizer, evals,
+display-redaction, docs-hygiene, docs-naming, domain-driven-design, engineering-guidance, eol-normalizer, evals,
 explainer-video, fleet, formal-verification, github, go-format, harness-memory, improvement,
 instruction-placement, javascript-format, markdown-format, mcp-tools, mutation-testing,
 naming, overengineering, pixel-art, playgrounds, plugin-diagnostics, plugin-profiles,
 powershell-format, prototype, python-format, rate-limits, repo-fleet-hygiene, repo-hygiene,
-retro-audio, review, session-telemetry, skill-quality, spelling, sql-server, tdd, testing, themes,
+retro-audio, review, skill-quality, spelling, sql-server, suno, tdd, testing, testing-hooks, themes,
 toolchain, user-experience, verification, visualization and writing.
 
-discipline, harness-memory and instruction-placement read docs pages, but only through their
-`fetch-docs.sh --cache` copies, so they have nothing to move.
+discipline, harness-memory, improvement and instruction-placement read docs pages, but only through
+their `fetch-docs.sh --cache` copies, so they have nothing to move.

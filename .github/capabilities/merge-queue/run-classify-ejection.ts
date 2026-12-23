@@ -8,9 +8,9 @@ import type {
 } from "./classify-ejection.ts";
 import { classifyMergeQueueEjection } from "./classify-ejection.ts";
 import type { MergeQueuePolicy } from "./config.ts";
-import { DEFAULT_MERGE_QUEUE_POLICY, loadMergeQueuePolicyFile } from "./config.ts";
+import { FAILURE_CONCLUSIONS, resolvePipelineMergeQueueConfig } from "./config.ts";
 import type { MergeQueueSnapshotReader } from "./github-queue-reader.ts";
-import { createGitHubQueueReader } from "./github-queue-reader.ts";
+import { createGitHubQueueReader, isForeignPullRequest } from "./github-queue-reader.ts";
 import { parseMergeQueueBranch } from "./queue-ref.ts";
 
 interface ClassifyEjectionCliEnv {
@@ -37,13 +37,6 @@ interface ClassifyEjectionCliOutput {
   readonly decision: MergeQueueEjectionDecision;
   readonly optionsJson: string;
 }
-
-const FAILURE_CONCLUSIONS = new Set([
-  "failure",
-  "timed_out",
-  "action_required",
-  "startup_failure",
-]);
 
 function parsePositiveInt(raw: string | undefined): number | null {
   const trimmed = String(raw ?? "").trim();
@@ -122,14 +115,6 @@ function buildIgnoreOutput(
   });
 }
 
-function resolvePolicy(env: ClassifyEjectionCliEnv, override?: MergeQueuePolicy): MergeQueuePolicy {
-  if (override) {
-    return override;
-  }
-  const configFile = env.PIPELINE_CONFIG_FILE?.trim();
-  return configFile ? loadMergeQueuePolicyFile(configFile) : DEFAULT_MERGE_QUEUE_POLICY;
-}
-
 interface ValidatedMergeGroupInput {
   readonly repository: string;
   readonly wrEvent: string;
@@ -200,11 +185,6 @@ function buildEjectionSnapshot(
   trustedActorIds: ReadonlySet<number>,
 ): MergeQueueEjectionSnapshot {
   const authorId = pr.author?.databaseId ?? null;
-  const isCrossRepository =
-    pr.isCrossRepository ||
-    (input.repository.length > 0 &&
-      (pr.headRepositoryFullName !== input.repository ||
-        pr.baseRepositoryFullName !== input.repository));
 
   return Object.freeze({
     workflowRun: Object.freeze({
@@ -221,7 +201,7 @@ function buildEjectionSnapshot(
       number: pr.number,
       state: pr.state,
       isDraft: pr.isDraft,
-      isCrossRepository,
+      isCrossRepository: isForeignPullRequest(pr, input.repository),
       isInMergeQueue: pr.isInMergeQueue,
       headRefName: pr.headRefName,
       headRefOid: pr.headRefOid,
@@ -246,7 +226,7 @@ async function evaluateMergeGroupEjectionCli(
   }
   const { input } = validated;
 
-  const policy = resolvePolicy(env, deps.policy);
+  const policy = deps.policy ?? resolvePipelineMergeQueueConfig(env.PIPELINE_CONFIG_FILE).policy;
   if (!policy.unblock.enabled && !policy.releaseCircuitBreaker.enabled) {
     return buildIgnoreOutput(
       input.prNumber,

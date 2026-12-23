@@ -14,7 +14,6 @@ done
 
 echo "This partition installs: ${partition_needs:-the base toolchains only}"
 npm ci
-bash "${BASH_SOURCE[0]%/*}/install-latest-claude.sh"
 
 requirements=(--requirement .github/requirements-ci.txt)
 [[ "$partition_needs" != *animation* ]] || requirements+=(--requirement plugins/animation/requirements.txt)

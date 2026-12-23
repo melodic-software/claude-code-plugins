@@ -80,4 +80,26 @@ else
   fail "filter_paths mismatch: got [$filtered] want [$want_filtered]"
 fi
 
+paths=$'a.sh\nb/c.sh\n\nb/d.md'
+filtered="$(standards_cache::filter_paths "" "" <<<"$paths")"
+if [[ "$filtered" == $'a.sh\nb/c.sh\nb/d.md' ]]; then
+  ok "filter_paths keeps every non-empty path when both glob lists are empty"
+else
+  fail "filter_paths with no globs mismatch: got [$filtered]"
+fi
+
+filtered="$(standards_cache::filter_paths $'\036**/*.sh' "" <<<"$paths")"
+if [[ "$filtered" == $'a.sh\nb/c.sh' ]]; then
+  ok "filter_paths skips an empty list entry and applies includes without excludes"
+else
+  fail "filter_paths include-only mismatch: got [$filtered]"
+fi
+
+filtered="$(standards_cache::filter_paths "" $'*.md\036b/*.sh' <<<"$paths")"
+if [[ "$filtered" == $'a.sh\nb/d.md' ]]; then
+  ok "filter_paths applies every exclude without includes"
+else
+  fail "filter_paths exclude-only mismatch: got [$filtered]"
+fi
+
 test_harness::report

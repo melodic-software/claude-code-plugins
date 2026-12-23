@@ -21,8 +21,8 @@ mg_diff::load() {
   return 0
 }
 
-mg_diff::check_match() {
-  local pattern="$1"
+mg_diff::check_gate() {
+  local pattern="${MG_DIFF_GLOBAL_WORKFLOW_RE}|$1"
   if [[ "${MG_DIFF_ACTIVE:-0}" -ne 1 ]]; then
     MG_DIFF_MATCHED=1
     return 0
@@ -34,11 +34,6 @@ mg_diff::check_match() {
     MG_DIFF_MATCHED=0
   fi
   return 0
-}
-
-mg_diff::check_gate() {
-  local pattern="$1"
-  mg_diff::check_match "${MG_DIFF_GLOBAL_WORKFLOW_RE}|${pattern}"
 }
 
 mg_diff::run_gate() {

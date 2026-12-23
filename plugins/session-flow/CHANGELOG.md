@@ -1,5 +1,35 @@
 # Changelog: session-flow plugin
 
+## [11.15.0] - 2026-12-23
+
+### Changed
+
+- `observer_analysis_model` now defaults to `opus`, a family name, so the catch-up analysis follows each new Opus release. Today that is the same model as before. Set a full model ID to stay on one version.
+- Each run in the observer's status file and usage log also stores `model_ids`, the exact models that answered.
+- `resume_eval.py` has no default model. `run` needs `--model` and `--judge-model`, `calibrate` needs `--judge-model`, and each takes only a full model ID.
+
+## [11.14.3] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `setup-apply.mjs` and transcript modules that this plugin carries. Behavior is unchanged.
+
+## [11.14.2] - 2026-12-23
+
+### Changed
+
+- Save-point `fill`, `amend` and `validate` share one implementation of file loading and move pointers, and read each handoff file fewer times.
+
+- The hop-chain harness validates each generated hop once instead of twice for the newer handoff shapes.
+
+- `parse_transcript.py --chain-from` now walks the handoff chain once instead of twice.
+
+## [11.14.1] - 2026-12-23
+
+### Changed
+
+- README: added `tidy-work` to the contents, corrected how the hooks start, and removed two repeated option notes.
+
 ## [11.14.0] - 2026-12-23
 
 ### Changed
