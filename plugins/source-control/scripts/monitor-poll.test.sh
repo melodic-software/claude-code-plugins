@@ -267,6 +267,15 @@ assert_eq "superseded status-only fail: the full run's own fail is emitted plain
 assert_eq "superseded status-only fail: a fail from the in-flight run itself is not labeled" "1" \
   "$(grep -c '^Lint: fail$' <<<"$outsup")"
 
+FXSUP2="$TEST_TMPDIR/fx-superseded-two"
+mkdir -p "$FXSUP2"
+cp "$FXSUP/checks.1" "$FXSUP/wfruns.1" "$FXSUP2/"
+printf '{"check_runs":[%s,%s]}' "$(cr 20 'CI Status' 2 completed '"failure"')" "$(cr 21 'Docs Status' 2 completed '"failure"')" >"$FXSUP2/checks.2"
+echo 3 >"$FXSUP2/merged_at"
+outsup2="$(run_poll "$FXSUP2")"
+assert_eq "two superseded fails in one poll: each is labeled with the in-flight run" "2" \
+  "$(grep -cE '^(CI|Docs) Status: fail \(superseded\). PR Require Checks run 100 ' <<<"$outsup2")"
+
 FXOUT="$TEST_TMPDIR/fx-outage"
 mkdir -p "$FXOUT"
 for n in 1 2 3; do echo '{"check_runs":[]}' >"$FXOUT/checks.$n"; done
