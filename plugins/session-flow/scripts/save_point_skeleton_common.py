@@ -6,14 +6,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import claude_cli
-from handoff_chain import HOP_FILE_SHAPES
+from handoff_chain import HOP_FILE_SHAPES, trim_blank
 from handoff_fit import REOPEN_PREFIX
 from save_point_chain import legacy_chain
 from save_point_doc import (
     Doc,
     _parse_prior_rows,
     _posix,
-    _trim_blank,
     parse_entries,
     without_ask,
 )
@@ -110,7 +109,7 @@ def _settle_validate(pred: Doc) -> str:
 def _tag_carried(
     body: list[str], default_hop: int, unverified: bool, settle: str
 ) -> list[str]:
-    lines = _trim_blank(body)
+    lines = trim_blank(body)
     marked = False
     for entry in parse_entries(lines):
         if entry.exempt:
@@ -146,7 +145,7 @@ def _splice_new_slot(carried: list[str], slot: str) -> list[str]:
     )
     if marker is None:
         return [*carried, "", slot]
-    above = _trim_blank(carried[:marker])
+    above = trim_blank(carried[:marker])
     return [*above, "", slot, "", *carried[marker:]]
 
 
@@ -267,7 +266,7 @@ def hop_file_text(
     )
     for title, start, end in pred.sections:
         if title not in skip:
-            lines += ["", f"## {title}", "", *_trim_blank(pred.lines[start + 1 : end])]
+            lines += ["", f"## {title}", "", *trim_blank(pred.lines[start + 1 : end])]
     return "\n".join(lines) + "\n"
 
 
@@ -310,7 +309,7 @@ def _build_shape2_goal(pred: Doc | None, chain: list[str]) -> list[str]:
         pointer = f"Opening ask: see {chain[0]} § Original goal"
         if pred is not None and pred.shape in (None, 1):
             pointer += " (shape-1 root, no verbatim ask recorded)"
-        goal = [*_trim_blank(kept), "", pointer]
+        goal = [*trim_blank(kept), "", pointer]
     return [
         *goal,
         "",
@@ -384,7 +383,7 @@ def build_skeleton(spec: SkeletonSpec) -> str:
     body: list[str] = []
 
     def section(title: str, lines: list[str]) -> None:
-        body.extend(["", f"## {title}", "", *_trim_blank(lines)])
+        body.extend(["", f"## {title}", "", *trim_blank(lines)])
 
     section("Original goal", _build_shape2_goal(spec.pred, chain))
     for title in SECTIONS_14[1:]:
