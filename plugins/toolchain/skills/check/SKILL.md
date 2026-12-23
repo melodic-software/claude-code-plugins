@@ -181,7 +181,7 @@ Before writing the report, record the settled Overall line for the tree it ran o
 node "${CLAUDE_PLUGIN_ROOT}/scripts/record-result.mjs" --skill check --dir "$REPO_ROOT" --overall '<the Overall line>'
 ```
 
-The plugin's Stop hook reads it at turn end and warns when the line is not `PASS` or, only in `enforce` mode, when this tree has no result. An edit after the run changes the tree, so the record no longer counts. A failed record (exit 2, for example where a sandbox blocks the git calls that hash the tree, or exit 1 for a line it rejects) changes nothing in the report: put one `Not recorded: <the script's reason>` line above the table, and still end the reply with the full report, its table, the lines below it and the Overall line. Skip this step when an ecosystem argument narrowed the run (a narrowed `PASS` does not cover the whole tree; `all` and a caller's changed-file list do), and when the run stopped at "No changes found" or with no ecosystem to run.
+The plugin's Stop hook reads it when the turn ends and warns when the line is not `PASS`, or (in `enforce` mode) when no result is recorded for the current tree. An edit after the run changes the tree, so the record no longer counts. A failed record (exit 2, for example where a sandbox blocks the git calls that hash the tree, or exit 1 for a line it rejects) changes nothing in the report: put one `Not recorded: <the script's reason>` line above the table, and still end the reply with the full report, its table, the lines below it and the Overall line. Skip this step when an ecosystem argument narrowed the run (a narrowed `PASS` does not cover the whole tree; `all` and a caller's changed-file list do), and when the run stopped at "No changes found" or with no ecosystem to run.
 
 ### 5. Propose records (only under `--propose-records`)
 
@@ -216,7 +216,7 @@ node "${CLAUDE_PLUGIN_ROOT}/skills/check/scripts/lane-record.mjs" verify --recor
 
 ## Related
 
-- Lint and format checks only without build or tests: /toolchain:lint.
+- Lint and format checks only: /toolchain:lint.
 - Persist ecosystem commands: /toolchain:setup.
 
 ## Gotchas (cross-ecosystem)
