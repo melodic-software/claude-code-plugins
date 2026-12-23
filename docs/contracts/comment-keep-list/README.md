@@ -37,9 +37,10 @@ express, and then it cites the source instead of restating it. When in doubt, it
   docstring, an XML doc, JSDoc or TSDoc, a GoDoc sentence) on a declaration that callers outside
   this repository use. An export keyword or a public modifier alone does not show that. When it is
   unclear, the first line that applies decides:
-  1. Outside code cannot reach the name: it is not exported, it sits in a Go `internal/` package or
-     in `package main`, or its package is never published (`"private": true` in `package.json`).
-     It is not a contract.
+  1. Outside code cannot reach the name: it is not exported, or it sits in a Go `internal/` package
+     or in `package main`. It is not a contract. `"private": true` in `package.json` shows only that
+     [npm refuses to publish the package](https://docs.npmjs.com/cli/v11/configuring-npm/package-json#private);
+     another repository can still check out the file and import it.
   2. The repository offers the name to others: an entry point or export of a package it publishes,
      or an import that its own documentation tells other repositories to make. It is a contract.
   3. A code search finds a caller in another repository. It is a contract.
