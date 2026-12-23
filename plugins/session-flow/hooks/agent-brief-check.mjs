@@ -64,7 +64,7 @@ export function isLabeledEnvelope(subagentType, prompt) {
 }
 
 export function decide(payload) {
-  if (payload?.tool_name !== 'Agent') return null
+  if (payload?.tool_name !== 'Agent' || payload.tool_input?.subagent_type === 'fork') return null
   const prompt = typeof payload.tool_input?.prompt === 'string' ? payload.tool_input.prompt : ''
   const missing = missingParts(prompt)
   if (missing.length > 0 && isLabeledEnvelope(payload.tool_input?.subagent_type, prompt)) {
@@ -141,7 +141,7 @@ function readStdin(done) {
 
 function main() {
   const start = performance.now()
-  if (!isHookEnabled('session-flow', 'agent_brief_check_enabled', true)) return
+  if (!isHookEnabled('session-flow', 'agent_brief_check_enabled', false)) return
   readStdin(raw => {
     if (!raw) return
     let payload

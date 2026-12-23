@@ -46,7 +46,6 @@ are fixed upstream, never in this sweep; filter them out before fixing.
 - skill: testing:audit
 - args: .
 - applies-when: repo has tests in JavaScript, TypeScript, Python, or C# <!-- portability-ok: R6 kept-adapter language applicability for testing:audit -->
-- prime: false
 - checked: true
 
 ### scan-todos
@@ -398,7 +397,6 @@ read-only and `fix` is an explicit separate action. Basis: `ai-slop` 0.11.4 `ski
 - skill: toolchain:lint
 - args: all --fix
 - applies-when: always
-- prime: false
 - checked: true
 
 #### Notes
@@ -419,7 +417,6 @@ default changes, or `all` stops widening the file list.
 - skill: skill-quality:check
 - args: check
 - applies-when: repo has skills
-- prime: false
 - checked: true
 
 ### evals-validate
@@ -427,7 +424,6 @@ default changes, or `all` stops widening the file list.
 - skill: evals:validate
 - args: `<eval suite paths>`
 - applies-when: repo has plugin eval suites
-- prime: false
 - checked: true
 
 ### verify

@@ -34,8 +34,8 @@ under `<run-dir>`:
 | File | Owner | Contents |
 |---|---|---|
 | `<run-dir>/manifest.json` | Orchestrator | Selected repositories (`owner/name`, local path, `origin/HEAD` SHA), step ids, and per-repo applicability matrix |
-| `<run-dir>/repos/<repo-slug>/audit-<step-id>.md` | Per-(repo, step) audit agent | Raw findings, coverage statement, and proposed fixes for one step in one repository |
-| `<run-dir>/ranked-<repo-slug>.md` | Per-repo merge agent | Deduplicated, ranked findings file for one repository across all audit steps that ran on it |
+| `<run-dir>/repos/<repo-slug>/audit-<step-id>.md` | Per-repo audit agent | Raw findings, coverage statement, and proposed fixes for one step in one repository |
+| `<run-dir>/ranked-<repo-slug>.md` | Per-repo audit agent, or the merge agent when the repository was split by step | Deduplicated, ranked findings file for one repository across all audit steps that ran on it |
 | `<run-dir>/duplicates.md` | Cross-repo duplicates agent | Cross-repository exact copies, diverged copies, and `extract-ssot` duplicate clusters across the selected repositories (excluding sync-managed and generated copies declared by each repository) |
 
 `<repo-slug>` is `<owner>--<repo>` (or `<repo>` when unambiguous), lowercase with only
@@ -61,7 +61,7 @@ under `<run-dir>`:
    mode and keep them for per-repo `next`.
 4. **Evaluate applicability and state counts**: check each entry's `applies-when` against each
    repository at `origin/HEAD`, write `<run-dir>/manifest.json`, and print the repository list,
-   applicable `(repo, step)` count, and expected agent count before spawning any agent.
+   applicable `(repo, step)` count, any repository you will split by step and why, and expected agent count before spawning any agent.
 
 ## 2. Choose orchestration shape (`/multi-agent:assess`)
 
@@ -76,15 +76,17 @@ Run `/multi-agent:assess` (when enabled) to confirm the orchestration shape:
 
 ## 3. Run the three-stage audit pass
 
-1. **Stage 1 — Per-repo, per-step read-only audits.** Dispatch one agent per applicable
-   `(repo, step)` pair. Each brief anchors the agent to `<root>` at `origin/HEAD`, forbids any write
-   inside `<root>`, states the catalog step's `args` and `Notes`, and instructs the agent to write
-   its output exclusively to `<run-dir>/repos/<repo-slug>/audit-<step-id>.md` (never `report.md` or
+1. **Stage 1. One read-only audit agent per repository.** It runs every applicable step there, in
+   catalog order. Split a repository by step, one agent each, only when it is too large for one
+   context to cover all the steps; an agent that runs out of room says which steps it did not reach,
+   and those go to new agents. Each brief anchors the agent to `<root>` at `origin/HEAD`, forbids any
+   write inside `<root>`, states each step's `args` and `Notes`, and has the agent write each step's
+   output exclusively to `<run-dir>/repos/<repo-slug>/audit-<step-id>.md` (never `report.md` or
    `findings.md`). Record skipped or failed pairs so gaps are visible.
-2. **Stage 2 — Per-repository merge and ranking.** Once a repository's audit files land, dispatch
-   one merge agent per repository to read `<run-dir>/repos/<repo-slug>/audit-*.md`, deduplicate
-   overlapping findings, list synced-file findings separately, rank all findings on one scale, and
-   write `<run-dir>/ranked-<repo-slug>.md`.
+2. **Stage 2. Per-repository ranking.** The repository's agent, or one merge agent when it was split
+   by step, reads `<run-dir>/repos/<repo-slug>/audit-*.md`, deduplicates overlapping findings, lists
+   synced-file findings separately, ranks all findings on one scale, and writes
+   `<run-dir>/ranked-<repo-slug>.md`.
 3. **Stage 3 — Cross-repository duplicates pass.** Dispatch one agent over all
    `<run-dir>/ranked-*.md` and `<run-dir>/repos/*/audit-extract-ssot.md` outputs (plus cross-repo
    comparison where needed, excluding managed/generated copies per target-scope) to write
@@ -106,13 +108,13 @@ repository at a time in its own worktree and PR:
 
 ## Expected agent count and measured run figures
 
-For `R` selected repositories and `S` applicable audit steps per repository, a full audit pass
-dispatches up to `R × S` audit agents + `R` merge agents + `1` cross-repository duplicates agent
-(`R × (S + 1) + 1` agents total; fewer when `applies-when` skips steps for specific repositories).
+For `R` selected repositories, a full audit pass dispatches `R` audit agents + `1` cross-repository
+duplicates agent. A repository split over its `S` applicable steps takes `S + 1` agents, its merge
+agent included, in place of one.
 
-- **Measured reference run (2026-12-01):** local dynamic workflow over **16 repositories** and the
+- **Measured reference run (2026-12-01), one agent per repository and step:** local dynamic workflow over **16 repositories** and the
   **6 docs-hygiene audit steps** (`derivability`, `audit-noise`, `extract-ssot`,
   `progressive-disclosure`, `encapsulation`, `compress`) completed in **31 minutes** using
   **114 agents** (up to 96 audit + 16 merge + 1 cross-repo duplicates + 1 orchestrator/retry).
-- **Token usage:** not captured during the 2026-12-01 run; record total input, cache, and output
-  tokens here after the next local attended subscription run.
+- **Next run:** record agents, tokens, time and confirmed findings here beside that run, whose
+  tokens were not captured, so the two shapes can be compared.

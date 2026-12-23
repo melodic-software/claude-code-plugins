@@ -27,7 +27,7 @@ session) and `retro_offer` (`offer` or `off`, default `offer`: under `off`,
 | `extra_concern_dirs` | a YAML list of bare directory names (no `/` or `\`; not `.`, `..`, `.git`, `handoffs` or `running-retros`) | empty | `scripts/tidy_work.py`: `/session-flow:tidy-work` classifies each as a concern directory beside its built-in list | repository file only; no user option; adds to the run's `--extra-concern-dir` values, and an invalid entry is skipped |
 | `compact_focus_enabled` | an unquoted `true` or `false` | `true` | `scripts/focus.py`: the compact-focus hook (PreCompact, and UserPromptSubmit on a typed `/goal`) and every `focus.py set` | user option over repository file over default ([hook enablement](../../../docs/contracts/hook-enablement/README.md#the-per-hook-setting)) |
 | `resume_context_enabled` | an unquoted `true` or `false` | `true` | `scripts/resume_hook.py`: the resume-context hook (UserPromptSubmit on a pasted resume directive) | user option over repository file over default ([hook enablement](../../../docs/contracts/hook-enablement/README.md#the-per-hook-setting)) |
-| `agent_brief_check_enabled` | an unquoted `true` or `false` | `true` | `hooks/agent-brief-check.mjs`: the agent brief-check hook (PreToolUse on `Agent`) | user option over repository file over default ([hook enablement](../../../docs/contracts/hook-enablement/README.md#the-per-hook-setting)) |
+| `agent_brief_check_enabled` | an unquoted `true` or `false` | off until set to `true` | `hooks/agent-brief-check.mjs`: the agent brief-check hook (PreToolUse on `Agent`) | user option over repository file over default ([hook enablement](../../../docs/contracts/hook-enablement/README.md#the-per-hook-setting)) |
 | `away_night_start` | `HH:MM`, machine local time | `21:00` | `/session-flow:step-away` (`bed` launch; the night window runs from here to the next report-by time) | launch words over user option over default |
 | `away_report_by_workday` | `HH:MM`, machine local time | `09:00` | `/session-flow:step-away` (report-by time when the report day is not a day off) | launch words over user option over default |
 | `away_report_by_day_off` | `HH:MM`, machine local time | `10:00` | `/session-flow:step-away` (report-by time when the report day is a day off) | launch words over user option over default |
@@ -95,7 +95,9 @@ a labeled envelope: every non-blank line is a bare one-line `Label: value` field
 of them. A bulleted, bold, fenced or wrapped line counts as prose. The hook treats such a prompt as
 a contract dispatch whose agent definition carries the outcome gate, stop rules and return shape,
 as discovery's dispatch envelopes do; it cannot read the agent's definition to confirm that.
-Built-in agent types and prose prompts are always checked. It never denies a spawn, and a non-`Agent` call passes untouched. With
+Built-in agent types and prose prompts are always checked. A fork (`subagent_type: fork`) is
+skipped, since it inherits the conversation. It never denies a spawn, and a non-`Agent` call passes
+untouched. With
 `HOOK_TELEMETRY_SINK` set, each verdict sends one
 [hook-telemetry](../../../docs/contracts/hook-telemetry/README.md) envelope (`hook`
 `agent-brief-check`) carrying the missing part ids and the prompt length, never the prompt, plus
@@ -128,6 +130,9 @@ The reading skill resolves each key once, lowest layer first:
    parse-error line (`line <n>: ...`, no key named) marks every key in the file invalid; any other
    exit leaves the reader's output standing. A quoted boolean is a string, so
    `wip_commit: "true"` is invalid, and so is `wip_commit: yes`.
+
+`/session-flow:find-handoff` runs `node scripts/transcript-scope.mjs '<rendered user option>'` from
+the plugin root, which applies these rules to `transcript_scope` and prints the report line.
 
 The later layer wins. The skill reports one line naming the resolved value and the layer that
 supplied it, for example `worker_continuation: respawn (docs/conventions/session-flow.yaml)`. A

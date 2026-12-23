@@ -41,7 +41,7 @@ function cleanEnv(extra = {}) {
     if (key.startsWith('CLAUDE_PLUGIN_OPTION_') || key === 'CLAUDE_PROJECT_DIR' || key === 'HOOK_TELEMETRY_SINK') continue
     env[key] = value
   }
-  return { ...env, ...extra }
+  return { ...env, CLAUDE_PLUGIN_OPTION_AGENT_BRIEF_CHECK_ENABLED: 'true', ...extra }
 }
 
 function run(input, env = {}) {
@@ -88,6 +88,11 @@ test('a complete brief adds no context', () => {
   const res = run(agentCall(COMPLETE))
   assert.equal(res.status, 0)
   assert.equal(res.stdout, '')
+})
+
+test('a fork is never checked', () => {
+  const call = agentCall(ONE_LINE)
+  assert.equal(run({ ...call, tool_input: { ...call.tool_input, subagent_type: 'fork' } }).stdout, '')
 })
 
 test('a one-line brief names every part as missing', () => {
@@ -144,25 +149,25 @@ test('the hook never returns a deny decision and never exits 2', () => {
   }
 })
 
-test('with the user option off, the hook emits nothing', () => {
+test('the hook is off by default and emits nothing', () => {
   withSink(({ dir, sink, out }) => {
     const env = { HOOK_TELEMETRY_SINK: sink, CLAUDE_PROJECT_DIR: dir }
-    const off = run(agentCall(ONE_LINE), { ...env, CLAUDE_PLUGIN_OPTION_AGENT_BRIEF_CHECK_ENABLED: 'false' })
+    const off = run(agentCall(ONE_LINE), { ...env, CLAUDE_PLUGIN_OPTION_AGENT_BRIEF_CHECK_ENABLED: undefined })
     assert.equal(off.status, 0)
     assert.equal(off.stdout, '')
-    assert.notEqual(run(agentCall(ONE_LINE), env).stdout, '', 'control: the same call with the option unset adds context')
+    assert.notEqual(run(agentCall(ONE_LINE), env).stdout, '', 'control: the same call with the option on adds context')
     assert.equal(readEvents(out, 1).length, 1, 'only the control call reached the sink')
   })
 })
 
-test('a repository file set to false turns the hook off unless the user set true', () => {
+test('a repository file set to true turns the hook on unless the user set false', () => {
   withSink(({ dir }) => {
     mkdirSync(join(dir, 'docs', 'conventions'), { recursive: true })
-    writeFileSync(join(dir, 'docs', 'conventions', 'session-flow.yaml'), 'agent_brief_check_enabled: false\n')
-    const env = { CLAUDE_PROJECT_DIR: dir, HOME: join(tmpdir(), 'agent-brief-check-no-home') }
-    assert.equal(run(agentCall(ONE_LINE), env).stdout, '')
-    const userOn = run(agentCall(ONE_LINE), { ...env, CLAUDE_PLUGIN_OPTION_AGENT_BRIEF_CHECK_ENABLED: 'true' })
-    assert.notEqual(userOn.stdout, '')
+    writeFileSync(join(dir, 'docs', 'conventions', 'session-flow.yaml'), 'agent_brief_check_enabled: true\n')
+    const env = { CLAUDE_PROJECT_DIR: dir, HOME: join(tmpdir(), 'agent-brief-check-no-home'), CLAUDE_PLUGIN_OPTION_AGENT_BRIEF_CHECK_ENABLED: undefined }
+    assert.notEqual(run(agentCall(ONE_LINE), env).stdout, '')
+    const userOff = run(agentCall(ONE_LINE), { ...env, CLAUDE_PLUGIN_OPTION_AGENT_BRIEF_CHECK_ENABLED: 'false' })
+    assert.equal(userOff.stdout, '')
   })
 })
 
