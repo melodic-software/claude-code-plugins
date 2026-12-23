@@ -47,9 +47,7 @@ def cmd_export(d: Path, a: Any) -> None:
         if a.into and Path(a.into).exists():
             plan = read_input(a.into, "plan", newline="")
             merged: str = cast(str, exporters.merge_brief(plan, text, a.into))
-            tmp = Path(f"{a.into}.tmp")
-            tmp.write_text(merged, encoding="utf-8", newline="")
-            tmp.replace(a.into)
+            replace_text(Path(a.into), merged)
             print(f"replaced the ## Brief section of {a.into}")
             return
     else:
@@ -207,7 +205,7 @@ def write_synced_ledger(d: Path, ledger: str | Path) -> list[tuple[str, str]]:
         tuple[str, list[tuple[str, str]]],
         exporters.sync_ledger(d, read_input(path, "ledger", newline=""), ledger),
     )
-    replace_text(path, text, "sync")
+    replace_text(path, text)
     print(f"synced the register rows of {ledger}")
     return notes
 
@@ -237,7 +235,7 @@ def edit_ledger(a: Any, edit: Callable[[str, str], str]) -> None:
     while backup.exists():
         backup, n = path.with_name(f"{path.name}.{stamp}-{n}.bak"), n + 1
     shutil.copyfile(path, backup)
-    replace_text(path, new, "edit")
+    replace_text(path, new)
     print(f"updated {a.qid} in {path} (backup {backup})")
     check = HERE.parent / "scripts" / "check-open-questions.sh"
     bash = shutil.which("bash") or "bash"

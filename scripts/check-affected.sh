@@ -808,7 +808,7 @@ elif ! command -v claude >/dev/null 2>&1; then
   skip validate-plugins "claude CLI not installed"
 else
   contracts_skip=
-  if ((foreign && ! snapshot)) && grep -qxE 'scripts/(validate-plugin-contracts\.(mjs|test\.sh)|sync-shared-plugin-options\.mjs|lib/sharded-baseline\.mjs)' <<<"$all_raw"; then
+  if ((foreign && ! snapshot)) && grep -qxE 'scripts/(validate-plugin-contracts\.(mjs|test\.sh)|plugin-contracts/[^/]+\.mjs|sync-shared-plugin-options\.mjs|lib/sharded-baseline\.mjs)' <<<"$all_raw"; then
     contracts_skip="the branch changes the validator; CI runs the branch's copy"
   fi
   run_check validate-plugins "CHECK_AFFECTED_JOBS=$jobs scripts/validate-plugins.sh --only \"${plugins[*]}\"" \

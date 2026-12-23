@@ -68,8 +68,8 @@ plugins. Install the plugins you relied on:
 
 ```shell
 /plugin install toolchain@melodic-software      # check (was build), lint, setup
-/plugin install testing@melodic-software        # test-plan, test-write, test-e2e, test-diagnose
-/plugin install verification@melodic-software   # verify-changes, verify-improvement
+/plugin install testing@melodic-software        # plan, write, run-e2e, fix-failing (were test-plan, test-write, test-e2e, test-diagnose)
+/plugin install verification@melodic-software   # confirm, measure (were verify-changes, verify-improvement)
 ```
 
 `/implementation:implement` and `/implementation:implement-dispatch` still run without them.
@@ -78,7 +78,7 @@ run, but installing the companion plugins restores the full former surface.
 
 ## Configuration
 
-Artifact placement is fixed by the artifact protocol (see above), so nothing needs configuring.
+Artifact placement is fixed by the artifact protocol (see above) and has no option.
 
 `implement_dispatch_wave_cap` sets how many worker rows
 `/implementation:implement-dispatch` runs at once. Unset, the skill keeps its internal 3–5
@@ -87,7 +87,7 @@ they come from; phases the approved plan marks independent share a wave by defau
 share a worktree under the default worker authority are further serialized to one at a time,
 whatever the cap allows. A `--wave-cap` argument from a chaining caller, such as `/work-items:work`
 threading its own `work_dispatch_concurrency_cap`, takes precedence for that invocation. The
-Options reference lists the key.
+key declares no default, so an unset value stays distinguishable from a configured one.
 
 `native_suggestions` (`off` or `on`, default `off`) sets whether
 `/implementation:implement-dispatch` offers `/batch`, a Claude Code command only you can run. A
@@ -141,14 +141,6 @@ subagents) and the permissions page ("What a Bash rule doesn't match"), at
 <https://code.claude.com/docs/en/permissions>.
 
 ### Option details
-
-**`implement_dispatch_wave_cap`.** The cap is the size of one dispatch wave. Give a whole number of
-rows; a fractional value is floored since a row is discrete. The cap bounds all worker rows in
-flight in a wave, whichever plan phases and worktrees they come from. Rows that share a worktree under the default
-worker authority are further serialized to one at a time, whatever the cap allows. A chaining
-caller that passes `--wave-cap` is, for example, `/work-items:work` threading its
-`work_dispatch_concurrency_cap`. This key declares no default, so an unset value stays
-distinguishable from a configured one.
 
 **`verify_mechanical_phases`.** Each phase passes the build/test gate. At `verification: light`,
 the default, no verifier runs. At `standard` one fresh-context verifier checks the whole run at

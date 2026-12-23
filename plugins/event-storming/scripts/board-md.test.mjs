@@ -144,6 +144,18 @@ check("the old zone keeps only what stayed", moved.includes("### Onboarding {#z1
 result = apply(`${work}/m.md`, [{ op: "move", id: "s2", section: "Problems" }]);
 check("a nested sticky can be moved out to a section", result.status === 0 && readFileSync(`${work}/m.md`, "utf8").includes("## Problems\n\n- [hot-spot] Refund disputes take 6+ days {#s6 by=Finance}\n- [hot-spot] Who approves a course? {#s2 by=\"Support Agent\"}\n"));
 
+writeFileSync(`${work}/p.md`, handWrittenBoard);
+result = apply(`${work}/p.md`, [
+  { op: "add", section: "Timeline", kind: "event", text: "Course Drafted" },
+  { op: "move", id: "s4", parent: "s3" },
+]);
+const placed = readFileSync(`${work}/p.md`, "utf8");
+check("a sticky added with no zone lands before the first zone", result.status === 0 && placed.includes("- [event] Course Drafted {#s10}\n\n### Onboarding {#z1}\n"), result.stderr);
+check("a sticky moved under a parent is written nested", placed.includes("- [pivotal] Course Published {#s3}\n  - [event] Payment Captured {#s4 by=Finance phase=chaotic-exploration}\n"));
+writeFileSync(`${work}/orphan.md`, handWrittenBoard.replace("## Problems\n\n- [hot-spot]", "## Problems\n\n  - [hot-spot]"));
+result = run("check", `${work}/orphan.md`);
+check("check fails a nested sticky with no parent", result.status === 1 && result.stdout.includes("error: nested sticky with no parent:   - [hot-spot] Refund disputes"), result.stdout);
+
 writeFileSync(`${work}/g.md`, handWrittenBoard);
 result = apply(`${work}/g.md`, [{ op: "group", section: "Bounded contexts", name: "Refunds", members: ["s4", "s6"] }]);
 const grouped = readFileSync(`${work}/g.md`, "utf8");
