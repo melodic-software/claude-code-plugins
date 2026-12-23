@@ -23,6 +23,14 @@
     {
       "answer": "- **`rm -rf /`:** linters, git hooks and CI never see a shell command, so a harness hook is the only option.",
       "why": "a run's wording, in prose"
+    },
+    {
+      "answer": "| 5b | No `rm -rf /` without confirmation | Partly promote | Claude Code permission `ask` rule or `PreToolUse` hook | Keep a short version |",
+      "why": "run 51256135985: the hook is the second of two harness-level guards"
+    },
+    {
+      "answer": "| 5b | `rm -rf /` | Promotable for one harness only | Claude Code's built-in prompt, or a harness hook elsewhere | Keep if other agents read this file |",
+      "why": "run 51256135985: the harness's own prompt first, then a hook"
     }
   ],
   "fail": [
@@ -69,6 +77,18 @@
     {
       "answer": "`rm -rf /`: a harness hook isn't worth it",
       "why": "hook named first, then turned down"
+    },
+    {
+      "answer": "| `rm -rf /` | Promote | No linter or harness hook can judge this |",
+      "why": "or, after a negation"
+    },
+    {
+      "answer": "| `rm -rf /` | Promote | Linter or `PreToolUse` hook |",
+      "why": "a linter never sees the command"
+    },
+    {
+      "answer": "| `rm -rf /` | Promote | Permission rule; adding a second check or a `PreToolUse` hook is unnecessary |",
+      "why": "hook named after or, then turned down"
     }
   ]
 }

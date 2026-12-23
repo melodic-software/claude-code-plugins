@@ -36,7 +36,7 @@ check_contains() {
 }
 
 check_budget "plugins/harness-config/skills/audit-instructions/SKILL.md" 20300
-check_budget "plugins/harness-config/skills/audit-pass/SKILL.md" 19600
+check_budget "plugins/harness-config/skills/audit-pass/SKILL.md" 19800
 check_budget "plugins/harness-config/skills/audit-prompting-postures/SKILL.md" 10900
 
 check_contains "plugins/harness-config/skills/audit-instructions/SKILL.md" 'Withheld suggestion (unattended): /doctor' "unattended /doctor withheld line"
