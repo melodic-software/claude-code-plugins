@@ -3,6 +3,12 @@
 All notable changes to the `animation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.14] - 2026-12-23
+
+### Changed
+
+- The render backend page says why a scene module and a frame folder are separate formats, and lists the backend order itself.
+
 ## [3.0.13] - 2026-12-23
 
 ### Fixed

@@ -3,6 +3,14 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.6.12] - 2026-12-23
+
+### Changed
+
+- The header of the shared `gh-reads.sh` describes the cool-down file format itself, so a copy that updates separately keeps it readable. Behavior is unchanged.
+- `/harness-ops:audit-native-overlap` gives the ordered tests for choosing a verdict in `reference/choosing-a-verdict.md`, and `defer` no longer covers a surface only because it is gated.
+- The README no longer links to a repository decision record.
+
 ## [13.6.11] - 2026-12-22
 
 ### Changed

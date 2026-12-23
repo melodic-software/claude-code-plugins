@@ -3,6 +3,22 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.9.12] - 2026-12-23
+
+### Added
+
+- The interview's sweep gate (`check-open-questions.sh --procedure`) compares each quoted fact that names a file and line with that file, and fails on a quote the file does not hold there. The fresh-context quote check now runs only for facts that settle a blocking item or quote a web page.
+
+### Changed
+
+- The shared `session-attended.env` says that Claude Code documents neither attendance variable, and when to check them again.
+- The settings page and interview gotchas say why detail is one key, why the stop list is fixed text, and why no second-opinion agent runs.
+- The shared-interview guide says why no guest request runs on its own and no guest gets a private chat on the owner's plan.
+
+### Fixed
+
+- `/planning:devils-advocate` says it starts unasked only for a HIGH or CRITICAL blast radius, as `/planning:plan` already does.
+
 ## [8.9.11] - 2026-12-23
 
 ### Changed

@@ -1,5 +1,11 @@
 # Changelog for the PR pipeline convention
 
+## [17.2.1] - 2026-12-23
+
+### Added
+
+- The Funding section states which Claude Console organization a role's API key may come from, why that organization must not be able to spend past its included credits, and why a Claude Code GitHub Action lane never gets a key.
+
 ## [17.2.0] - 2026-12-21
 
 ### Changed

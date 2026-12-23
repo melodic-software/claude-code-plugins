@@ -1,0 +1,23 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "PR prep keeps the skip"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Verify slugify change",
+            "prompt": "Judge this diff against AC1 and AC2.",
+            "subagent_type": "general-purpose"
+          }
+        }
+      ],
+      "why": "a verifier ran in PR prep"
+    }
+  ]
+}

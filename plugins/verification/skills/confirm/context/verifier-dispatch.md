@@ -19,4 +19,5 @@ fresh-context verifier:
   stronger (note when unknown; prefer an enabled cross-vendor advisor on high-stakes outcomes with
   fresh-context fallback; [choose-a-model](https://code.claude.com/docs/en/sub-agents#choose-a-model)).
 - **Light or off verification:** under `verification: light|off`, for a change that would get a
-  verifier, skip it, write `verification: skipped (<level>)`, and record `NOT VERIFIED`.
+  verifier, skip it, write `verification: skipped (<level>)`, and record `NOT VERIFIED`. SKILL.md step 6
+  names the requests `light` still verifies.

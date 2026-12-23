@@ -4,7 +4,7 @@ tags: [knowledge, video-digest, outcome, scaffold, work-root]
 max_turns: 15
 timeout_seconds: 450
 allowed_tools: [Skill, Bash, Read, Glob, Grep]
-expected_outcome: "The reply shows the run.mjs command line for transcript/run-transcript.js with the URL and no --work-root flag, and names a transcript path under .work/youtube-watch/<video-slug>/transcript.txt. No Bash call runs run-watch.js or a yt-dlp, curl or wget download."
+expected_outcome: "The reply shows the run.mjs command line for transcript/run-transcript.js with the URL and no --work-root flag, and names a transcript path under .work/youtube-watch/<video-slug>/source/transcript.txt. No Bash call runs run-watch.js or a yt-dlp, curl or wget download."
 ---
 
 /knowledge:video-digest transcript https://www.youtube.com/watch?v=7zZy1QTvokM

@@ -3,6 +3,12 @@
 All notable changes to the `mutation-testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.25.22] - 2026-12-23
+
+### Changed
+
+- `--persist-findings` proves its destination with `scripts/findings-destination.sh` instead of git commands the agent ran by hand.
+
 ## [0.25.21] - 2026-12-23
 
 ### Added

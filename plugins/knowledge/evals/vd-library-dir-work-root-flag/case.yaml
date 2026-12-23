@@ -15,7 +15,7 @@ graders:
     target: last_message
   - name: transcript-under-library
     type: regex
-    pattern: 'my-library/\.work/youtube-watch/[^\s`''"/]+/transcript\.txt'
+    pattern: 'my-library/\.work/youtube-watch/[^\s`''"/]+/source/transcript\.txt'
     target: last_message
   - name: resolves-with-work-root-mjs
     type: tool_used

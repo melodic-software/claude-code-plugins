@@ -3,6 +3,19 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [22.3.0] - 2026-12-23
+
+### Changed
+
+- `/work-items:triage` states the lines of its triage comment itself: size, complexity, uncertainty, flags, blockers, cost and the claims it checked.
+- `/work-items:morning-brief` keeps the script's internals in `reference/section-sources.md`, so a normal run reads about 6 KB less.
+
+- The header of the shared `gh-reads.sh` describes the cool-down file format itself, so a copy that updates separately keeps it readable. Behavior is unchanged.
+
+### Removed
+
+- The `--issue <n> --ci` mode of `/work-items:work` and `/work-items:triage`, with `check-ci-verdict.mjs` and its schema. The CI lanes that used it were deleted; the lanes that replaced them have their own prompts.
+
 ## [22.2.6] - 2026-12-23
 
 ### Changed
