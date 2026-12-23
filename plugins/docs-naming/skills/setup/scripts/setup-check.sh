@@ -7,6 +7,8 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RESOLVER="${SCRIPT_DIR%/*/*/*}/scripts/resolve-config.sh"
+# shellcheck source=plugins/docs-naming/lib/load-config.sh
+. "${SCRIPT_DIR%/*/*/*}/lib/load-config.sh"
 KNOWN_RULES=" lower-kebab "
 KNOWN_FORMS=" all links-and-paths none "
 GITIGNORE_LINE='*.local.*'
@@ -68,11 +70,7 @@ done
 
 [[ -f "$RESOLVER" ]] || die "resolver missing at $RESOLVER"
 
-if [[ -z "$ROOT" ]]; then
-  ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || ROOT=""
-  [[ -n "$ROOT" ]] || die "not inside a git repository and no --root given"
-fi
-[[ -d "$ROOT" ]] || die "--root '$ROOT' is not a directory"
+resolve_root
 
 resolver() {
   bash "$RESOLVER" "$@" --root "$ROOT" --home "$HOME_DIR"
@@ -236,22 +234,14 @@ else
       row FAIL "generated $gpath" "no regenerate command; the realign would leave it stale"
       continue
     fi
-    first="${gcmd%% *}"
-    rest="${gcmd#* }"
-    target="$first"
-    case "$first" in
-      bash | sh | zsh | python | python3 | node | ruby | perl | pwsh)
-        [[ "$rest" != "$gcmd" ]] && target="${rest%% *}"
-        ;;
-      *) ;;
-    esac
-    if command -v "$target" >/dev/null 2>&1 || [[ -e "$ROOT/$target" ]]; then
+    target="$(regenerator_target "$gcmd")"
+    if regenerator_resolves "$target"; then
       row PASS "generated $gpath" "regenerator resolves: $target"
     else
       row FAIL "generated $gpath" "regenerator '$target' resolves to nothing on PATH or under the root"
     fi
   done <<EOF
-$(printf '%s' "$CONFIG" | jq -r '.file_names.generated[] | [.path, (.regenerate // "")] | @tsv')
+$(generated_rows)
 EOF
 fi
 

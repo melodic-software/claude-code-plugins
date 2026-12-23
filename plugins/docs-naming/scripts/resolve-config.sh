@@ -7,6 +7,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEMPLATE="$SCRIPT_DIR/../skills/setup/templates/docs-naming.json"
 # shellcheck source=../lib/layer-yaml.sh
 . "$SCRIPT_DIR/../lib/layer-yaml.sh"
+# shellcheck source=../lib/load-config.sh
+. "$SCRIPT_DIR/../lib/load-config.sh"
 
 SCHEMA=1
 NEAREST_WINS=" rule regex redirect_map "
@@ -63,10 +65,6 @@ Exit: 0 resolved, 2 usage error or an unreadable or unparsable file layer
 EOF
 }
 
-jqr() {
-  jq "$@" | tr -d '\r'
-}
-
 ACTION=""
 ROOT=""
 USER_HOME_DIR="${HOME:-}"
@@ -108,11 +106,7 @@ done
 command -v jq >/dev/null 2>&1 || die "jq is required and is not on PATH"
 [[ -f "$TEMPLATE" ]] || die "bundled defaults missing at $TEMPLATE"
 
-if [[ -z "$ROOT" ]]; then
-  ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || ROOT=""
-  [[ -n "$ROOT" ]] || die "not inside a git repository and no --root given"
-fi
-[[ -d "$ROOT" ]] || die "--root '$ROOT' is not a directory"
+resolve_root
 
 case "$USER_CONFIG" in
   '${user_config.'*) USER_CONFIG="" ;;
@@ -197,7 +191,6 @@ append_new() {
 
 stamp_layer() {
   case "$1" in
-    '' | null) printf '%s' "$1" ;;
     \[*) jqr -n -c --argjson a "$1" --arg l "$2" '$a | map(if type == "object" then . + {_layer: $l} else . end)' ;;
     *) printf '%s' "$1" ;;
   esac
@@ -225,37 +218,21 @@ for key in $KEY_ORDER; do
       *) layer_json='' ;;
     esac
     layer_has "$key" "$layer_json" || continue
-    incoming="$(layer_value "$key" "$layer_json")"
 
-    case "$TEAM_ONLY" in
-      *" $key "*)
-        if [[ "$layer" = team ]]; then
-          value="$incoming"
-          contributors="$contributors,$layer"
-        else
-          inert_lines="$inert_lines!inert:$key	$layer	team-layer-only
+    if [[ "$TEAM_ONLY" == *" $key "* && "$layer" != team ]]; then
+      inert_lines="$inert_lines!inert:$key	$layer	team-layer-only
 "
-        fi
-        continue
-        ;;
-      *) ;;
-    esac
+      continue
+    fi
 
-    case "$NEAREST_WINS" in
-      *" $key "*)
-        value="$incoming"
-        contributors="$contributors,$layer"
-        ;;
-      *)
-        [[ "$key" = tiers ]] && incoming="$(stamp_layer "$incoming" "$layer")"
-        if [[ "$layer" = team || "$value" = "null" ]]; then
-          value="$incoming"
-        else
-          value="$(append_new "$value" "$incoming")" || die "cannot merge key '$key' from the $layer layer"
-        fi
-        contributors="$contributors,$layer"
-        ;;
-    esac
+    incoming="$(layer_value "$key" "$layer_json")"
+    [[ "$key" = tiers ]] && incoming="$(stamp_layer "$incoming" "$layer")"
+    if [[ "$NEAREST_WINS" == *" $key "* || "$layer" = team || "$value" = "null" ]]; then
+      value="$incoming"
+    else
+      value="$(append_new "$value" "$incoming")" || die "cannot merge key '$key' from the $layer layer"
+    fi
+    contributors="$contributors,$layer"
   done
 
   merged="$(jqr -n -c --argjson m "$merged" --arg k "$key" --argjson v "$value" '$m + {($k): $v}')" ||

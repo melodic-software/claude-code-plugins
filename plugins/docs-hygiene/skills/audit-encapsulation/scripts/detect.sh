@@ -3,12 +3,10 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PLUGIN_ROOT="$SCRIPT_DIR"
-while [[ "$PLUGIN_ROOT" != "/" && ! -f "$PLUGIN_ROOT/.claude-plugin/plugin.json" && ! -f "$PLUGIN_ROOT/lib/exclude-paths.sh" ]]; do
-  PLUGIN_ROOT="$(dirname "$PLUGIN_ROOT")"
-done
 # shellcheck source=plugins/docs-hygiene/lib/exclude-paths.sh
-source "$PLUGIN_ROOT/lib/exclude-paths.sh"
+source "${SCRIPT_DIR%/*/*/*}/lib/exclude-paths.sh"
+# shellcheck source=plugins/docs-hygiene/lib/lexical-path.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/lexical-path.sh"
 
 REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r' || pwd)"
 cd "$REPO_ROOT"
@@ -150,24 +148,8 @@ PATTERN='\.claude/skills/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/|\.claude/skills/[A-Za-
 SCRIPTS_RE='^(\.claude/skills/[A-Za-z0-9_.-]+/scripts/|plugins/[A-Za-z0-9_.-]+/skills/[A-Za-z0-9_.-]+/scripts/|skills/[A-Za-z0-9_.-]+/scripts/)'
 
 lex_resolve() {
-  local raw="$1" seg
-  [[ "$raw" == /* ]] && return 1
-  local -a out=()
-  while IFS= read -r seg; do
-    case "$seg" in
-      '' | '.') continue ;;
-      '..')
-        ((${#out[@]})) || return 1
-        out=("${out[@]:0:${#out[@]}-1}")
-        ;;
-      *) out+=("$seg") ;;
-    esac
-  done < <(printf '%s\n' "${raw//\//$'\n'}")
-  local joined="" part
-  for part in ${out[@]+"${out[@]}"}; do
-    joined="${joined:+$joined/}$part"
-  done
-  printf '%s' "$joined"
+  [[ "$1" == /* ]] && return 1
+  lexical_resolve "$1"
 }
 
 is_private_skill_path() {
@@ -205,11 +187,6 @@ resolves_into_self() {
   [[ -n "$resolved" && "$resolved" == "$self_root"* ]]
 }
 
-plugin_of() {
-  [[ "$1" =~ ^plugins/([^/]+)/ ]] || return 1
-  printf '%s' "${BASH_REMATCH[1]}"
-}
-
 cite_target() {
   local file="$1" line_no="$2" text="$3" full
   if [[ "$text" == plugins/* ]]; then
@@ -226,29 +203,21 @@ cite_target() {
   lex_resolve "$(dirname "$file")/$full" || return 1
 }
 
-is_cross_plugin_scripts() {
-  local file="$1" line_no="$2" text="$3" q p target
-  # shellcheck disable=SC2310  # status 1 = file outside plugins/
-  q="$(plugin_of "$file")" || return 1
+CROSS_TARGET=""
+is_cross_plugin_cite() {
+  local file="$1" line_no="$2" text="$3" own
+  [[ "$file" =~ ^plugins/([^/]+)/ ]] || return 1
+  own="${BASH_REMATCH[1]}"
   # shellcheck disable=SC2310  # status 1 = unplaceable cite
-  target="$(cite_target "$file" "$line_no" "$text")" || return 1
-  [[ "$target" =~ ^plugins/([^/]+)/skills/ ]] || return 1
-  p="${BASH_REMATCH[1]}"
-  [[ "$p" != "$q" ]]
+  CROSS_TARGET="$(cite_target "$file" "$line_no" "$text")" || return 1
+  [[ "$CROSS_TARGET" =~ ^plugins/([^/]+)/skills/ && "${BASH_REMATCH[1]}" != "$own" ]]
 }
 
 is_cross_plugin_surface() {
-  local file="$1" line_no="$2" text="$3" q p rest target
-  [[ "$text" == *'#' ]] && return 1
-  # shellcheck disable=SC2310  # status 1 = file outside plugins/
-  q="$(plugin_of "$file")" || return 1
-  # shellcheck disable=SC2310  # status 1 = unplaceable cite
-  target="$(cite_target "$file" "$line_no" "$text")" || return 1
-  [[ "$target" =~ ^plugins/([^/]+)/skills/[^/]+(/.*)?$ ]] || return 1
-  p="${BASH_REMATCH[1]}"
-  rest="${BASH_REMATCH[2]}"
-  [[ "$p" != "$q" ]] || return 1
-  [[ -z "$rest" || "$rest" == "/SKILL.md" ]]
+  [[ "$3" == *'#' ]] && return 1
+  # shellcheck disable=SC2310  # status 1 = no cross-plugin target
+  is_cross_plugin_cite "$@" || return 1
+  [[ "$CROSS_TARGET" =~ ^plugins/[^/]+/skills/[^/]+(/SKILL\.md)?$ ]]
 }
 
 is_mechanically_legal() {
@@ -289,7 +258,7 @@ while IFS= read -r line; do
   [[ -z "$line" ]] && continue
   split_hit "$line"
   # shellcheck disable=SC2310  # pure predicate; both branches handled
-  if [[ "$text" =~ $SCRIPTS_RE ]] && ! is_cross_plugin_scripts "$file" "$line_no" "$text"; then
+  if [[ "$text" =~ $SCRIPTS_RE ]] && ! is_cross_plugin_cite "$file" "$line_no" "$text"; then
     continue
   fi
   printf '%s\n' "$line" >>"$HITS_FILE"
@@ -329,7 +298,7 @@ DOTDOT_PATTERN='(\.\./)+([A-Za-z0-9_.-]+/)+([A-Za-z0-9_.-]+/|SKILL\.md#|[A-Za-z0
 while IFS= read -r line; do
   [[ -z "$line" ]] && continue
   split_hit "$line"
-  [[ "$text" == *"/skills/"* || "$text" == skills/* ]] && continue
+  [[ "$text" == *"/skills/"* ]] && continue
   # shellcheck disable=SC2310  # lex_resolve returns status; continue is the handled miss
   resolved="$(lex_resolve "$(dirname "$file")/$text")" || continue
   # shellcheck disable=SC2310  # is_private_skill_path is a pure predicate; both branches handled

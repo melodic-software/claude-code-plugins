@@ -142,6 +142,16 @@ else
   printf 'SKIP: --default-root xdg cases (non-Linux platform)\n'
 fi
 
+CAP_ROOT_A="$TEST_TMPDIR/cap-a"
+CAP_ROOT_B="$TEST_TMPDIR/cap-b"
+CAP_PROJECT="$TEST_TMPDIR/cap-project"
+mkdir -p "$CAP_PROJECT"
+CAP_SLUG="$(expected_slug "$CAP_PROJECT")"
+mkdir -p "$CAP_ROOT_A/$CAP_SLUG/topic"/t{01..15} "$CAP_ROOT_B/$CAP_SLUG/topic"/t{01..15}
+OUT=$(bash "$SCRIPT" "$CAP_PROJECT" "$CAP_ROOT_A" "$CAP_ROOT_B")
+assert_eq "the listing stops at 20 workspaces" 20 "$(grep -c . <<<"$OUT")"
+assert_eq "the cap keeps root order" "$CAP_ROOT_B/$CAP_SLUG/topic/t05/" "$(tail -n 1 <<<"$OUT")"
+
 if command -v git >/dev/null 2>&1; then
   MAIN_REPO="$TEST_TMPDIR/wt/main-repo"
   WORKTREE="$TEST_TMPDIR/wt/feature-copy"

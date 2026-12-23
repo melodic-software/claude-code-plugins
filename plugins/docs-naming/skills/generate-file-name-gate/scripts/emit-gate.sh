@@ -80,11 +80,7 @@ done
 command -v jq >/dev/null 2>&1 || die "jq is required and is not on PATH"
 [[ -d "$TEMPLATES" ]] || die "templates missing at $TEMPLATES"
 
-if [[ -z "$ROOT" ]]; then
-  ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || ROOT=""
-  [[ -n "$ROOT" ]] || die "not inside a git repository and no --root given"
-fi
-[[ -d "$ROOT" ]] || die "--root '$ROOT' is not a directory"
+resolve_root
 
 load_config
 
@@ -116,22 +112,24 @@ quoted() {
   '
 }
 
-human() {
+and_list() {
   awk 'NF {a[++n] = $0} END {
     if (n == 0) { print "(none)"; exit }
-    for (i = 1; i <= n; i++) {
-      s = s (i == 1 ? "" : (i == n ? (n == 2 ? " and " : ", and ") : ", ")) "`" a[i] "`"
-    }
+    for (i = 1; i <= n; i++) s = s (i == 1 ? "" : (i == n ? (n == 2 ? " and " : ", and ") : ", ")) a[i]
     print s
   }'
 }
 
-SCOPES="$(printf '%s' "$CONFIG" | jq -c -f "$ROOT_SCOPES" 2>/dev/null | tr -d '\r')" ||
+human() {
+  awk 'NF {print "`" $0 "`"}' | and_list
+}
+
+SCOPES="$(root_scopes)" ||
   die "file_names.roots must hold strings or {path, extensions, exempt_paths} objects"
 [[ "$(printf '%s' "$SCOPES" | jq 'length')" -gt 0 ]] || die "the configuration declares no file_names.roots"
 printf '%s' "$SCOPES" | jq -e 'all(.[]; all(.extensions[]; test("^[A-Za-z0-9]+$")))' >/dev/null ||
   die "a root's extensions may use letters and digits only"
-UNSAFE="$(printf '%s' "$SCOPES" | jq -r '[.[].unsafe | values][0] // empty' | tr -d '\r')"
+UNSAFE="$(unsafe_scope)"
 [[ -z "$UNSAFE" ]] || die "a root's path or exempt_paths entry $UNSAFE"
 
 PRIMARY_JSON="$(printf '%s' "$SCOPES" | jq -c '(map(select(.extensions == [])) + .)[0]')"
@@ -146,10 +144,7 @@ ROOTS_HUMAN="$(printf '%s' "$SCOPES" | jq -r '.[] |
   + (if .extensions == [] and .exempt == [] then ""
      else " (" + (if .extensions == [] then "every file" else (.extensions | map("`*.\(ascii_downcase)`") | join(", ")) + " files" end)
        + (if .exempt == [] then "" else ", except under " + (.exempt | map("`\(.)`") | join(", ")) end) + ")"
-     end)' | tr -d '\r' | awk 'NF {a[++n] = $0} END {
-    for (i = 1; i <= n; i++) s = s (i == 1 ? "" : (i == n ? (n == 2 ? " and " : ", and ") : ", ")) a[i]
-    print s
-  }')"
+     end)' | tr -d '\r' | and_list)"
 ROOTS_PLAIN="$(sq "$(printf '%s' "$SCOPES" | jq -r 'map(.label) | join(", ")' | tr -d '\r')")"
 REGEX_SQ="$(sq "$REGEX")"
 RULE_SQ="$(sq "$RULE")"
