@@ -140,10 +140,6 @@
       "maxLines": 1081,
       "reason": "Legacy oversize test suite pending split"
     },
-    "lib/view-settings.mjs": {
-      "maxLines": 1003,
-      "reason": "Legacy oversize source file pending split"
-    },
     "plugins/actionlint/lib/git-hooks/install.mjs": {
       "maxLines": 1024,
       "reason": "Legacy oversize source file pending split"
@@ -156,16 +152,8 @@
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
     },
-    "plugins/adhd/lib/view-settings.mjs": {
-      "maxLines": 1005,
-      "reason": "Legacy oversize source file pending split"
-    },
     "plugins/ai-briefing/lib/prerequisites.mjs": {
       "maxLines": 1031,
-      "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/ai-briefing/lib/view-settings.mjs": {
-      "maxLines": 1005,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/ai-slop/lib/prerequisites.mjs": {
@@ -198,10 +186,6 @@
     },
     "plugins/architecture/lib/prerequisites.mjs": {
       "maxLines": 1031,
-      "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/architecture/lib/view-settings.mjs": {
-      "maxLines": 1005,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/architecture/skills/map-data/scripts/collect-data.sh": {
@@ -288,10 +272,6 @@
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
     },
-    "plugins/codebase-health/lib/view-settings.mjs": {
-      "maxLines": 1005,
-      "reason": "Legacy oversize source file pending split"
-    },
     "plugins/context-budget/lib/prerequisites.mjs": {
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
@@ -324,10 +304,6 @@
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
     },
-    "plugins/debugging/lib/view-settings.mjs": {
-      "maxLines": 1005,
-      "reason": "Legacy oversize source file pending split"
-    },
     "plugins/desktop-notification/lib/prerequisites.mjs": {
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
@@ -346,10 +322,6 @@
     },
     "plugins/discovery/lib/setup-apply.mjs": {
       "maxLines": 1412,
-      "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/discovery/lib/view-settings.mjs": {
-      "maxLines": 1005,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/discovery/scripts/contract.test.sh": {
@@ -400,10 +372,6 @@
       "maxLines": 1412,
       "reason": "Legacy oversize source file pending split"
     },
-    "plugins/education/lib/view-settings.mjs": {
-      "maxLines": 1005,
-      "reason": "Legacy oversize source file pending split"
-    },
     "plugins/engineering-guidance/lib/prerequisites.mjs": {
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
@@ -436,10 +404,6 @@
       "maxLines": 2606,
       "reason": "Legacy oversize source file pending split"
     },
-    "plugins/event-storming/lib/view-settings.mjs": {
-      "maxLines": 1005,
-      "reason": "Legacy oversize source file pending split"
-    },
     "plugins/explainer-video/lib/prerequisites.mjs": {
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
@@ -458,10 +422,6 @@
     },
     "plugins/formal-verification/lib/prerequisites.mjs": {
       "maxLines": 1031,
-      "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/formal-verification/lib/view-settings.mjs": {
-      "maxLines": 1005,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/formal-verification/skills/chart/scripts/test/chart.test.ts": {
@@ -566,10 +526,6 @@
     },
     "plugins/harness-ops/lib/prerequisites.mjs": {
       "maxLines": 1031,
-      "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/harness-ops/lib/view-settings.mjs": {
-      "maxLines": 1005,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/harness-ops/skills/audit-install-state/scripts/install_state.py": {
@@ -692,20 +648,12 @@
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
     },
-    "plugins/knowledge/lib/view-settings.mjs": {
-      "maxLines": 1005,
-      "reason": "Legacy oversize source file pending split"
-    },
     "plugins/knowledge/skills/video-digest/extraction/adapters/x.js": {
       "maxLines": 1018,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/machine-health/lib/prerequisites.mjs": {
       "maxLines": 1031,
-      "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/machine-health/lib/view-settings.mjs": {
-      "maxLines": 1005,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/machine-health/skills/audit/reference/windows/check-catalog.md": {
@@ -740,10 +688,6 @@
       "maxLines": 1012,
       "reason": "Legacy oversize test suite pending split"
     },
-    "plugins/overengineering/lib/view-settings.mjs": {
-      "maxLines": 1005,
-      "reason": "Legacy oversize source file pending split"
-    },
     "plugins/performance/lib/prerequisites.mjs": {
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
@@ -766,10 +710,6 @@
     },
     "plugins/planning/lib/setup-apply.mjs": {
       "maxLines": 1412,
-      "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/planning/lib/view-settings.mjs": {
-      "maxLines": 1005,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/planning/scripts/check-open-questions.test.sh": {
@@ -860,10 +800,6 @@
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
     },
-    "plugins/playbooks/lib/view-settings.mjs": {
-      "maxLines": 1005,
-      "reason": "Legacy oversize source file pending split"
-    },
     "plugins/playwright/lib/prerequisites.mjs": {
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
@@ -898,10 +834,6 @@
     },
     "plugins/prototype/lib/prerequisites.mjs": {
       "maxLines": 1031,
-      "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/prototype/lib/view-settings.mjs": {
-      "maxLines": 1005,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/prototype/notes-bridge/session_bridge.py": {
@@ -958,10 +890,6 @@
     },
     "plugins/review/lib/setup-apply.mjs": {
       "maxLines": 1412,
-      "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/review/lib/view-settings.mjs": {
-      "maxLines": 1005,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/review/tests/explain-change.test.mjs": {
@@ -1130,10 +1058,6 @@
     },
     "plugins/source-control/lib/prerequisites.mjs": {
       "maxLines": 1031,
-      "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/source-control/lib/view-settings.mjs": {
-      "maxLines": 1005,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/source-control/scripts/lib/worktree_in_use.py": {
@@ -1352,10 +1276,6 @@
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
     },
-    "plugins/visualization/lib/view-settings.mjs": {
-      "maxLines": 1005,
-      "reason": "Legacy oversize source file pending split"
-    },
     "plugins/wizard/lib/prerequisites.mjs": {
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
@@ -1370,10 +1290,6 @@
     },
     "plugins/work-items/lib/prerequisites.mjs": {
       "maxLines": 1031,
-      "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/work-items/lib/view-settings.mjs": {
-      "maxLines": 1005,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/work-items/skills/morning-brief/scripts/morning-brief.sh": {
