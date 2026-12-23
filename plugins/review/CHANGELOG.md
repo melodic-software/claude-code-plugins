@@ -3,6 +3,12 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [14.0.2] - 2026-12-23
+
+### Changed
+
+- The review scripts share their plugin-path, publish-check and facts-reading code and run fewer `git` and `gh` commands; results are unchanged.
+
 ## [14.0.1] - 2026-12-23
 
 ### Changed
