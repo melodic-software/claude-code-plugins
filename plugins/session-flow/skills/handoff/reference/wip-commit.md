@@ -44,9 +44,15 @@ file. A tracked file changed outside this work stays out of the commit, and the 
 as left uncommitted.
 When the user had already staged a dropped file whole, it is still committed. When it is a submodule whose
 changes are all uncommitted inside it, it is not, and the save-point lists it as left uncommitted.
+Stage, check and commit in three separate Bash calls, and read each result before the next one: a script
+that does all three commits whatever did stage.
 After staging and before the commit, check that
 `git diff --cached --no-renames --ignore-submodules=none --name-only -z` names every listed path, and
 that each file it names belongs to this work. If either fails, unstage what this step staged and refuse.
+A `git add` that exits non-zero fails this check too: it can stage some paths and skip others.
+On that refusal, do not stage the missing path another way (`git add --sparse` and `--force` included)
+and do not change the sparse checkout, even when the user says the files belong together: put the
+command that would stage it in the save-point, for the user to run.
 Commit with the subject `chore(wip): <one-line state of the work>` and the
 repository's usual body and trailer rules, with every commit hook running. When a hook rejects the
 commit, do not retry it with hooks skipped and do not reword it to get past the hook: unstage the

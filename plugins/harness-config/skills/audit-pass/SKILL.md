@@ -80,6 +80,8 @@ Multi-flag semantics and precedence: [reference/arguments.md](reference/argument
 
 **Git gate, first.** Run `git -C <target> rev-parse --show-toplevel` before you read a surface. If it fails, the run ends there: take no lease, dispatch no lane, write nothing. Reply that the path is not a git repository and what refusing costs: only a tracked team record enacts a suppression, so a finding accepted there could never stay suppressed.
 
+If the root it prints is not the target folder, name that root in the reply: the audit covers that whole repository, and while it has no commits no suppression can persist.
+
 Then resolve target git root (refuse non-git targets), compute state key, and set lock posture (read-only = no lock, concurrent; `--fix` = exclusive advisory lock, refuses rather than queues; [reference/run-state-and-resumability.md](reference/run-state-and-resumability.md)). Never hand-derive run dir or lease:
 
 ```bash

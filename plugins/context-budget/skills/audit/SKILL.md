@@ -354,12 +354,12 @@ otherwise use the payload's share of the measured window.
 
 ## Next
 
-- A measured trim is worth applying: /context-budget:audit fix.
-- Most of the payload is plugins this folder does not use: /plugin-profiles:profile.
+- Apply a measured trim: /context-budget:audit fix.
+- Unused plugins: /plugin-profiles:profile.
 
 ## Related
 
-- Settings correctness or permission-rule state: /harness-config:audit.
+- Settings or permission rules: /harness-config:audit.
 
 ## Gotchas
 
@@ -383,7 +383,8 @@ Each of these produces a confidently wrong number unless the engine's guard is h
 
 Bare invocation is the audit. It changes no configuration. When a measured result suggests a
 trim, print the exact config the operator would apply and let them apply it, with the ledger
-loop verifying the result. For persistent denies, print a `permissions.deny` entry, never a
+loop verifying the result. **Close by offering `fix` to apply it and a re-run to add it to the ledger.**
+For persistent denies, print a `permissions.deny` entry, never a
 `disallowedTools` settings key (the engine.md "Mechanism claims and citations" table carries the
 pointer).
 
