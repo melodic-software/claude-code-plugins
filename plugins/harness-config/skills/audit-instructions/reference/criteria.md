@@ -77,8 +77,7 @@ superseded on each model generation.
 such as a level name, a model range, or a type predicate, keeps that literal as its own setting and
 additionally carries the record that decision needs: the decision in our words, a pointer to the
 exact upstream section, an as-of date, and a recheck trigger naming an observable event, with no
-upstream text (the shape is `docs/contracts/upstream-drift/README.md` in this monorepo; in a
-standalone install those parts, not the path, are the requirement). A row whose Source line only
+upstream text. A row whose Source line only
 names its page and section, and whose firing rule acts on no such literal, carries no stamp: the
 catalog-wide trigger already covers it.
 
@@ -227,9 +226,7 @@ in name only.
 - Unhobbling agent harnesses (vendor blog, published 2026-12-08). Not a pointer (correlate only):
   I8-a, I8-h and I28 keep the `ANTHROPIC-DOCS` Authority of their documentation sources. I8-h and
   I28 keep the docs' models, conditions and framing; I8-a carries its Opus 5 source forward to
-  `opus-5-5` and `fable-5-2` by the carry-forward its row records. The post's wider claims stay in
-  its record
-  (`docs/upstream/claude-dev-unhobbling-agent-harnesses.md` in this monorepo); correlate with <https://claude.dev/blog/unhobbling-agent-harnesses/>
+  `opus-5-5` and `fable-5-2` by the carry-forward its row records; correlate with <https://claude.dev/blog/unhobbling-agent-harnesses/>
 - Memory (CLAUDE.md, a natively read AGENTS.md, rules, auto memory):
   <https://code.claude.com/docs/en/memory>
 - The `.claude` directory: <https://code.claude.com/docs/en/claude-directory>
@@ -277,7 +274,7 @@ in name only.
 - Environment variables (`CLAUDE_CODE_EFFORT_LEVEL`, `MAX_THINKING_TOKENS`, and
   `CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING` with the models it reaches):
   <https://code.claude.com/docs/en/env-vars>; read it whole per the
-  [fetch route](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/upstream-drift/README.md#reading-the-basis-the-fetch-route),
+  [fetch route](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/official-docs.md#reading-a-page),
   because a summarizing fetch truncates this page well before these rows
 - Prompt caching (what belongs to the cache key): <https://code.claude.com/docs/en/prompt-caching>
 - Errors (what Claude Code sends, or reports, when thinking is off at an effort level the model
@@ -1898,10 +1895,8 @@ by `--opinion`.
 - **Must NOT flag:** a benchmark named as a pointer with no figure attached. A figure already
   carrying a trigger, whatever heading that trigger sits under.
 - **Source:** none. No official page states that a restated benchmark figure needs a re-derivation
-  event, which is why this check is `OPINION`-tier and off by default. The record shape it asks for
-  (the decision, a pointer, an as-of date, a recheck trigger) is this monorepo's
-  `docs/contracts/upstream-drift/README.md`; in a standalone install those parts, not the path,
-  are the requirement.
+  event, which is why this check is `OPINION`-tier and off by default. The record it asks for
+  is the decision, a pointer, an as-of date and a recheck trigger.
 
 ### I20: Prefilled assistant response
 
@@ -2089,10 +2084,8 @@ by `--opinion`.
   was read from.
 - **Source:** none. No official page states that model-routing doctrine must name a baseline and
   delta triggers, which is why this check is `OPINION`-tier and off by default, the same footing as
-  I19, and it adds no Sources entry for the same reason. The record shape it asks for (a pointer to
-  the baseline, an as-of date, observable recheck triggers beside the doctrine) is this monorepo's
-  `docs/contracts/upstream-drift/README.md`; in a standalone install those parts, not the path,
-  are the requirement.
+  I19, and it adds no Sources entry for the same reason. The record it asks for is a pointer to
+  the baseline, an as-of date and observable recheck triggers beside the doctrine.
 
 ### I23: Context-budget directive to stop, summarize, or hand off
 

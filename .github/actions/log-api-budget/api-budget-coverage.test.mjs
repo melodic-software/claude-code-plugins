@@ -336,7 +336,7 @@ test("the detector sees each kind of GitHub call", () => {
     true,
   );
   assert.equal(
-    stepCallsGitHub({ run: "bash scripts/check-upstream-drift.sh" }),
+    stepCallsGitHub({ run: "bash scripts/upstream-drift-issues.sh" }),
     true,
   );
   assert.equal(stepCallsGitHub({ run: "gh auth status" }), false);

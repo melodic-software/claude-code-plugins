@@ -207,8 +207,7 @@ line and drops the stamp.
 
 ## Upstream facts this rests on
 
-Each row is a verification record in the
-[upstream-drift](../upstream-drift/README.md#required-parts) shape.
+Each row is a verification record: re-read its basis before acting on it.
 
 | Claim | Basis | As of | Recheck trigger |
 |---|---|---|---|

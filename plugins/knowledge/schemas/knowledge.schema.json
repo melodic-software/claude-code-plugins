@@ -7,13 +7,6 @@
   "additionalProperties": false,
   "properties": {
     "$schema": { "type": "string" },
-    "upstream_records_dir": {
-      "type": "string",
-      "minLength": 1,
-      "pattern": "^(?![/~\\\\])(?![A-Za-z]:)(?!(.*[/\\\\])?\\.\\.([/\\\\]|$)).+$",
-      "default": "docs/upstream",
-      "description": "Repository-relative directory where /knowledge:absorb-upstream writes its upstream record. Not absolute, no leading ~, no .. segment."
-    },
     "verification": {
       "enum": ["off", "light", "standard", "strict"],
       "default": "light",

@@ -142,7 +142,6 @@ plugins/instruction-placement/skills/delta/SKILL.md 326
 plugins/instruction-placement/skills/establish-hub/SKILL.md 314
 plugins/instruction-placement/skills/migrate/SKILL.md 308
 plugins/kindle-dedrm/skills/manage/SKILL.md 339
-plugins/knowledge/skills/absorb-upstream/SKILL.md 341
 plugins/knowledge/skills/course-digest/SKILL.md 341
 plugins/knowledge/skills/distill/SKILL.md 324
 plugins/knowledge/skills/docpage-digest/SKILL.md 332

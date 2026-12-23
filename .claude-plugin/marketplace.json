@@ -361,9 +361,7 @@
         "skill",
         "reference",
         "synthesis",
-        "ingest",
-        "upstream",
-        "provenance"
+        "ingest"
       ],
       "relevance": {
         "topic": "books and PDFs",

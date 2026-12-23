@@ -394,16 +394,14 @@ alternative. Both vendors are unidentified operators with unstated retention, re
 unknown instead of ignored, and the untrusted-content risk is contained by advisory instruction
 that is labeled advisory.
 
-**Recheck trigger:** a named trigger on an in-repo decision
-([upstream-drift](contracts/upstream-drift/README.md)). Re-introducing a Bash or PowerShell
+**Recheck trigger:** a named trigger on an in-repo decision. Re-introducing a Bash or PowerShell
 pre-approval, shipping the deferred validating `PreToolUse` hook, or adding an MCP surface each
 re-opens this review.
 
 ## Review record: `wizard` (ACCEPT, 2026-08-09)
 
 Reviewed at `0.1.0`; a version bump adding a new trust surface re-triggers this review. Ported
-from mattpocock/skills v1.2.3 (`main@84fdeff`, MIT), hardened; provenance SSOT
-`docs/upstream/mattpocock-skills.md`. The weight here is a surface no prior record carries: the
+from mattpocock/skills v1.2.3 (`main@84fdeff`, MIT), hardened. The weight here is a surface no prior record carries: the
 plugin's **product is a model-generated executable**. The statusline-shim delta review (above)
 accepted an executable write precisely because it was "a byte-identical copy of a reviewed,
 tested, bundled script, with no generation, no templating". This plugin deliberately breaks that
@@ -463,7 +461,7 @@ as does any move to have the agent execute a generated wizard.
 
 Reviewed at `0.0.0`; a version bump adding a new trust surface re-triggers this review. The
 `chart` scripts are copied from cursor/plugins `pstack/skills/statechart` at
-`ec569379616a4826b98f0f0a205dd3411b573611` (MIT); provenance is `docs/upstream/cursor-pstack.md`.
+`ec569379616a4826b98f0f0a205dd3411b573611` (MIT).
 Four fresh-context reviewers read every line of the copied scripts at `43fba2c9189`, one per
 group (core, backends, frontends, passes and tests); their 16 findings are below.
 

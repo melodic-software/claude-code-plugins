@@ -1468,17 +1468,6 @@
       "next": [],
       "related": []
     },
-    "knowledge:absorb-upstream": {
-      "next": [
-        "/planning:plan the record's `take` and `adapt` rows, one change per surface that receives them."
-      ],
-      "related": [
-        "Digesting a single vendor docs page into a knowledge slice: /knowledge:docpage-digest",
-        "Distilling a book or web corpus into a skill: /knowledge:distill",
-        "Digesting an online course: /knowledge:course-digest",
-        "Digesting a public video: /knowledge:video-digest"
-      ]
-    },
     "knowledge:course-digest": {
       "next": [
         "Verify course claims before adoption: /discovery:research",
@@ -1505,7 +1494,6 @@
       ],
       "related": [
         "Mapping and queuing multiple pages or a docs site: /knowledge:map-corpus",
-        "Absorbing an upstream repo or post into docs/upstream: /knowledge:absorb-upstream",
         "Distilling a book or web corpus into a skill: /knowledge:distill"
       ]
     },

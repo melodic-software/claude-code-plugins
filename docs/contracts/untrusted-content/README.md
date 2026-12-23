@@ -62,8 +62,7 @@ wraps.
 
 ## Pointer notes leave the sentence out
 
-A note of the form `Pointer: when ..., fetch <page>`
-([upstream-drift](../upstream-drift/README.md#required-parts)) leaves the sentence out on purpose.
+A note of the form `Pointer: when ..., fetch <page>` leaves the sentence out on purpose.
 The reason is low remaining risk and no measured gain on our models. The page is still DATA under
 the framing contract, whoever publishes it.
 

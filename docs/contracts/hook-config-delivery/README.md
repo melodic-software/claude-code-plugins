@@ -166,7 +166,7 @@ authority it points to.
 
 ## Recheck triggers
 
-Record shape and trigger discipline: [upstream-drift](../upstream-drift/README.md). Recheck the facts
+Recheck the facts
 table (and re-derive the decision rule) when any of these fires:
 
 - A Claude Code CHANGELOG entry touches `userConfig` substitution, the `default` field, or

@@ -16,7 +16,7 @@ platform point links the upstream section, listed in
 [cloud-sessions.md](cloud-sessions.md), to read live. The environment itself was verified live
 on 2026-08-14 from a cloud session inside it. Results are in
 [#2654](https://github.com/melodic-software/claude-code-plugins/issues/2654), folded in below.
-Recheck trigger, per the [upstream-drift convention](contracts/upstream-drift/README.md): a
+Recheck trigger: a
 repo changes its toolchain pins (`global.json`, `.node-version`, `.python-version`, lockfiles);
 or `melodic-software/standards`
 `components/cloud-environment/setup.sh` changes (that file owns
@@ -180,9 +180,9 @@ via `/schedule` in a local CLI session or at
 
 Starters matched to this fleet, cheapest first:
 
-1. **Weekly upstream-drift re-verification** (this repo; schedule, weekly): re-fetch the pages
-   behind `docs/official-docs.md` and `docs/cloud-sessions.md` per the upstream-drift
-   convention's fetch route, and open a PR when a stamp no longer matches. Connectors: none.
+1. **Weekly docs re-verification** (this repo; schedule, weekly): re-read the pages
+   behind `docs/official-docs.md` and `docs/cloud-sessions.md` by the
+   [fetch route](official-docs.md#reading-a-page), and open a PR when a stamp no longer matches. Connectors: none.
 2. **Nightly backlog groom** (this repo; schedule, weeknights): triage new issues, label, link
    PRs per the repo's conventions. Connectors: none (built-in GitHub tools suffice).
 3. **PR review on open** (any one repo; GitHub trigger `pull_request.opened`, filter `is draft:

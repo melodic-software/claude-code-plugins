@@ -1,9 +1,7 @@
 # Scheduled reader
 
 A scheduled reader is a lane that reads sources on a schedule and posts what changed. The
-"Building effective agent automations" post closes on six rules for one; its
-[upstream record](../../upstream/claude-dev-building-effective-agent-automations.md) holds our
-decisions on it. A new scheduled lane meets each rule through the mechanism named here, not through
+["Building effective agent automations"](https://claude.dev/blog/building-effective-agent-automations/) post closes on six rules for one. A new scheduled lane meets each rule through the mechanism named here, not through
 a checklist of its own:
 
 | Rule | Mechanism that meets it |

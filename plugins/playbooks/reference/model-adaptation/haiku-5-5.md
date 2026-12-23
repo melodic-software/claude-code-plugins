@@ -32,17 +32,18 @@ decision; the routing rubric owns the rule. A user who names this
 model for a run is outside that rule, so you most often arrive here because a user or an
 orchestrator chose you, under a brief. Read the brief's scope and return contract as binding; this
 chapter does not widen them. The release evidence behind the rule, vendor-reported figures
-included, lives in the Haiku 5.5 launch record; read it there and copy none of it. `[CC: direct]`
+included, is on the launch page and in the system card; read it there and copy none of it. `[CC: direct]`
 
 - **Pointer**: for the rule, see
   [Routing rubric: the rule](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/multi-agent/reference/routing-rubric.md#the-rule);
   for the evidence, see
-  [Haiku 5.5 launch record: decisions](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/upstream/haiku-5-5-launch.md#decisions);
+  the [launch page](https://www.anthropic.com/claude-haiku-5-5) and the
+  [system card](https://www.anthropic.com/claude-haiku-5-5-system-card);
   for the lanes, see
   [Alias binding](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/loop-lane/README.md#alias-binding);
   for what the alias resolves to on each provider, see
   [Model aliases](https://code.claude.com/docs/en/model-config#model-aliases).
-- **Recheck trigger**: a role passing the routing eval, the rubric or the launch record changing,
+- **Recheck trigger**: a role passing the routing eval, the rubric or the system card changing,
   or the alias changing what it resolves to.
 
 ## Effort
@@ -229,7 +230,7 @@ before sending it a long prompt where cost matters, read the pointers. `[CC: API
   and
   [Haiku 5.5 context window and pricing](https://code.claude.com/docs/en/model-config#haiku-5-5-context-window-and-pricing);
   for the figures, see
-  [Haiku 5.5 launch record: launch page figures](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/upstream/haiku-5-5-launch.md#launch-page-figures).
+  the [launch page](https://www.anthropic.com/claude-haiku-5-5).
 
 ## Sources
 

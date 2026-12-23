@@ -132,11 +132,9 @@ extension.
 ## The invocation-reach invariant
 
 A `disable-model-invocation: true` skill **cannot be invoked by any other skill**, because cross-skill
-reach requires model invocation. Confirmed against current official docs 2026-08-17 (see the
-tracked strand in [`docs/upstream/mattpocock-skills.md`](../../upstream/mattpocock-skills.md)).
+reach requires model invocation. Confirmed against current official docs 2026-08-17.
 Consequences: any skill another skill chains to must be `false` (this is the rubric's
 cross-skill-reach axis), and no skill body may instruct model invocation of a `true` target.
-The audit-side trigger that guards this lives in the SSOT strand.
 
 ## Cross-skill invocation phrasing
 
@@ -144,8 +142,7 @@ When a skill body chains to another skill, name the mechanism explicitly, as in 
 `/plugin:skill` via the Skill tool" or an equivalent that names the Skill tool, never bare
 `/name` prose, which reads as a suggestion to a human rather than an instruction the model
 reliably executes. **Scope: unconditional.** It binds every operative chain in shipped skill
-text, new and existing alike. Lesson record: lane 6 of the AI Hero course vetting
-(`docs/upstream/aihero-course.md`). Upstream basis, named
+text, new and existing alike. Upstream basis, named
 provenance: mattpocock/skills standardized the same rule in `.agents/invocation.md` (upstream
 PRs #878 and #880) on his asserted, unmeasured claim that explicit Skill-tool phrasing has a higher
 cross-skill hit rate than bare `/name` prose: his changeset says the phrasing "is intended to raise
@@ -391,6 +388,3 @@ split that leaves the model-invocable half read-only (`status`, `print-schedule`
   hand-verified against this doc, since only a `setup` skill's `true` is decidable by a static scan).
 - `playbooks:skill-authoring` ("Skill-tool composition"): authoring-time pointers here for the mode
   and for the cross-skill phrasing rule this doc leaves author-enforced.
-- Steering-lane provenance and lesson decision rows:
-  `docs/upstream/aihero-course.md` (lane 8 section; the interim steering record dissolved into
-  it at harvest).

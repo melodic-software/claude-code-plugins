@@ -13,7 +13,7 @@ model-agnostic. This file holds what is true of you alone: decisions the owner s
 model, some of which narrow a chapter rule for you, and behavior the chapters cannot state without
 making a claim about one model. Each section is our decision, keyed to the doctrine section it
 touches, with the absorb-record row behind it (rows are in
-`docs/upstream/platform-claude-com-prompting-claude-fable-5-2.md`) and a pointer to the upstream
+[the record at its last commit](https://github.com/melodic-software/claude-code-plugins/blob/0b63a6277852b3446dc098a96f567e7b0db77b12/docs/upstream/platform-claude-com-prompting-claude-fable-5-2.md)) and a pointer to the upstream
 section. Read the pointer when you need the specific: this file restates none of it.
 
 Each section carries a Claude-Code-applicability tag, as in the sibling chapters:
