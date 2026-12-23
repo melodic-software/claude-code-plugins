@@ -28,8 +28,8 @@ on:
 permissions: {}
 
 env:
-  EVAL_MODEL: claude-sonnet-5-6
-  EVAL_JUDGE_MODEL: claude-sonnet-5-6
+  EVAL_MODEL: sonnet
+  EVAL_JUDGE_MODEL: sonnet
   CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK: "1"
 
 jobs:
@@ -287,10 +287,20 @@ jobs:
         with:
           plugins-list: ${{ steps.plugins.outputs.list }}
 
+      - name: Resolve the eval models
+        id: models
+        timeout-minutes: 2
+        if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
+        env:
+          MODEL: ${{ steps.opts.outputs.event-name == 'workflow_dispatch' && steps.opts.outputs.model || env.EVAL_MODEL }}
+          JUDGE_MODEL: ${{ steps.opts.outputs.event-name == 'workflow_dispatch' && steps.opts.outputs.judge-model || env.EVAL_JUDGE_MODEL }}
+        run: bash .base/.github/scripts/plugin-eval/resolve-models.sh
+
       - name: Probe that the policy denies those reads
         id: probe
         if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true' && steps.opts.outputs.event-name == 'workflow_run')
         env:
+          EVAL_MODEL: ${{ steps.models.outputs.model }}
           LANE_API_KEY: ${{ inputs.leg == 'key' && secrets.credential || '' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.leg == 'subscription' && secrets.credential || '' }}
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
@@ -315,6 +325,8 @@ jobs:
         id: eval-pass
         if: inputs.mode == 'pass' && steps.probe.outcome == 'success' && steps.probe.outputs.handoff != 'true'
         env:
+          EVAL_MODEL: ${{ steps.models.outputs.model }}
+          EVAL_JUDGE_MODEL: ${{ steps.models.outputs.judge-model }}
           LANE_API_KEY: ${{ inputs.leg == 'key' && secrets.credential || '' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.leg == 'subscription' && secrets.credential || '' }}
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
@@ -331,6 +343,8 @@ jobs:
         id: eval
         if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && steps.probe.outputs.handoff != 'true'
         env:
+          EVAL_MODEL: ${{ steps.models.outputs.model }}
+          EVAL_JUDGE_MODEL: ${{ steps.models.outputs.judge-model }}
           LANE_API_KEY: ${{ inputs.leg == 'key' && secrets.credential || '' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.leg == 'subscription' && secrets.credential || '' }}
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: ${{ steps.opts.outputs.env-scrub-flag }}
@@ -343,9 +357,8 @@ jobs:
           MAX_COST: ${{ steps.opts.outputs.max-cost-usd }}
           ALLOW_TOOLS: ${{ steps.grant.outputs.tools }}
           REAL_SERVERS: ${{ steps.opts.outputs.allow-real-servers }}
-          MODEL: ${{ steps.opts.outputs.model }}
           EFFORT: ${{ steps.opts.outputs.effort }}
-          JUDGE_MODEL: ${{ steps.opts.outputs.judge-model }}
+          JUDGE_MODEL: ${{ steps.opts.outputs.judge-model && steps.models.outputs.judge-model }}
           CALIBRATE: ${{ steps.opts.outputs.effective-calibrate }}
           ABLATION: ${{ steps.opts.outputs.ablation }}
           PROBES: ${{ steps.opts.outputs.effective-probes }}

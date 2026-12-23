@@ -1,7 +1,7 @@
 {
-  "name": "opus-5-5-high",
-  "model": "claude-opus-5-5",
-  "effort": "high",
+  "name": "fable-medium",
+  "model": "fable",
+  "effort": "medium",
   "setting_sources": "project",
   "strict_mcp_config": true,
   "settings": {},

@@ -115,7 +115,7 @@ SH
 chmod +x "$BIN/claude"
 
 prod_out="$(env -u CLAUDE_CODE_EFFORT_LEVEL PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" \
-  MAX_COST=5 DISPATCH=true MODEL="" EFFORT=high JUDGE_MODEL=claude-opus-5-5 CALIBRATE=true \
+  MAX_COST=5 DISPATCH=true EFFORT=high JUDGE_MODEL=claude-opus-5-5 CALIBRATE=true \
   EVAL_MODEL=sonnet EVAL_JUDGE_MODEL=haiku RUNS=1 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" \
   REAL_SERVERS=false SUITES="$suites" OUT="$TMP_ROOT/producer-out" \
   bash "$ROOT/.github/scripts/plugin-eval/run-plugin-eval.sh" 2>&1)"

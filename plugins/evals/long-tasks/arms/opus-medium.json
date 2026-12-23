@@ -1,6 +1,6 @@
 {
-  "name": "fable-5-2-medium",
-  "model": "claude-fable-5-2",
+  "name": "opus-medium",
+  "model": "opus",
   "effort": "medium",
   "setting_sources": "project",
   "strict_mcp_config": true,

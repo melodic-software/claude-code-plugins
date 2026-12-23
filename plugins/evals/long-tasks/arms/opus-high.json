@@ -1,7 +1,7 @@
 {
-  "name": "opus-5-5-medium",
-  "model": "claude-opus-5-5",
-  "effort": "medium",
+  "name": "opus-high",
+  "model": "opus",
+  "effort": "high",
   "setting_sources": "project",
   "strict_mcp_config": true,
   "settings": {},

@@ -1,6 +1,6 @@
 {
-  "name": "fable-5-2-medium-ownership-scoped",
-  "model": "claude-fable-5-2",
+  "name": "fable-medium-ownership-scoped",
+  "model": "fable",
   "effort": "medium",
   "setting_sources": "project",
   "strict_mcp_config": true,

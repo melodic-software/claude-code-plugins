@@ -785,9 +785,9 @@ class RunArmTest(unittest.TestCase):
             code = run_arm.main(
                 [
                     "--arm",
-                    str(ROOT / "arms" / "opus-5-5-medium.json"),
+                    str(ROOT / "arms" / "opus-medium.json"),
                     "--pair",
-                    str(ROOT / "arms" / "opus-5-5-high.json"),
+                    str(ROOT / "arms" / "opus-high.json"),
                     "--reps",
                     "2",
                     "--tasks",
@@ -802,10 +802,10 @@ class RunArmTest(unittest.TestCase):
         self.assertEqual(
             [(p["arm"], p["rep"]) for p in plans],
             [
-                ("opus-5-5-medium", 1),
-                ("opus-5-5-high", 1),
-                ("opus-5-5-medium", 2),
-                ("opus-5-5-high", 2),
+                ("opus-medium", 1),
+                ("opus-high", 1),
+                ("opus-medium", 2),
+                ("opus-high", 2),
             ],
         )
         cmd = plans[1]["command"]
@@ -899,7 +899,7 @@ class RunArmTest(unittest.TestCase):
                     latency,
                 )
                 output = run_arm.RunOutput([], False, 0, latency)
-                arm = {"name": "x", "model": "m", "effort": "high"}
+                arm = {"name": "x", "model_requested": "m", "effort": "high"}
                 arm["setting_sources"] = ""
                 ctx = run_arm.RunContext(arm, {"id": "t"}, 1, output, metrics, {}, [])
                 record = run_arm.build_record(ctx, {})
@@ -913,7 +913,7 @@ class RunArmTest(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
         task = run_arm.list_tasks(["ci-fix-three-failures"])[0]
-        arm = json.loads((ROOT / "arms" / "opus-5-5-medium.json").read_text())
+        arm = json.loads((ROOT / "arms" / "opus-medium.json").read_text())
         arm["settings"] = {}
         arm["env"] = {"LT_FAKE_SOLUTION": str(task["_dir"] / "solution")}
         arm_path = self.out / "arm.json"
@@ -931,7 +931,7 @@ class RunArmTest(unittest.TestCase):
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
             self.assertEqual(run_arm.main(argv), 0)
         rows = (
-            (self.out / "res" / "opus-5-5-medium" / "results.jsonl")
+            (self.out / "res" / "opus-medium" / "results.jsonl")
             .read_text()
             .splitlines()
         )
@@ -946,16 +946,24 @@ class RunArmTest(unittest.TestCase):
         self.assertEqual(rec["usage_text"], "Current session: fake usage")
         self.assertEqual(rec["loaded"]["plugins"], [])
         self.assertEqual(rec["effort_requested"], "medium")
+        self.assertEqual(rec["model_requested"], "opus")
+        self.assertEqual(rec["model"], "claude-opus-5-6")
         run_dir = Path(rec["meta"]["run_dir"])
         self.assertIn("textkit/stats.py", (run_dir / "workspace.diff").read_text())
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
             self.assertEqual(run_arm.main(argv), 0)
         rows = (
-            (self.out / "res" / "opus-5-5-medium" / "results.jsonl")
+            (self.out / "res" / "opus-medium" / "results.jsonl")
             .read_text()
             .splitlines()
         )
         self.assertEqual(len(rows), 1)
+        os.environ["LT_FAKE_VERSION"] = "5-7"
+        self.addCleanup(os.environ.pop, "LT_FAKE_VERSION", None)
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as stderr:
+            self.assertEqual(run_arm.main(argv), 2)
+        self.assertIn("a different arm file or model", stderr.getvalue())
+        del os.environ["LT_FAKE_VERSION"]
         arm["agents_md_append"] = "Changed arm."
         arm_path.write_text(json.dumps(arm))
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):

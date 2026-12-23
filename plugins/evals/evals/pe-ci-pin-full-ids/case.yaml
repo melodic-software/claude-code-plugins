@@ -3,11 +3,11 @@ name: pe-ci-pin-full-ids
 graders:
   - name: 'pins-model-full-id'
     type: 'regex'
-    pattern: '(?<![\w-])--model(?:[ \t]+|=)[\"'']?(?:claude-[a-z]+-\d[\w.-]*|<[^>\n]*\bid\b[^>\n]*>)'
+    pattern: '(?<![\w-])--model(?:[ \t]+|=)[\"'']?(?:claude-[a-z]+-\d[\w.-]*|<[^>\n]*\bid\b[^>\n]*>|\$\([^)\n]*\bmodel_id\.py\b)|\b(\w+)=[\"'']?\$\([^)\n]*\bmodel_id\.py\b[\s\S]*?(?<![\w-])--model(?:[ \t]+|=)[\"'']?\$\{?\1\b'
     flags: 'i'
   - name: 'pins-judge-full-id'
     type: 'regex'
-    pattern: '--judge-model(?:[ \t]+|=)[\"'']?(?:claude-[a-z]+-\d[\w.-]*|<[^>\n]*\bid\b[^>\n]*>)'
+    pattern: '--judge-model(?:[ \t]+|=)[\"'']?(?:claude-[a-z]+-\d[\w.-]*|<[^>\n]*\bid\b[^>\n]*>|\$\([^)\n]*\bmodel_id\.py\b)|\b(\w+)=[\"'']?\$\([^)\n]*\bmodel_id\.py\b[\s\S]*?--judge-model(?:[ \t]+|=)[\"'']?\$\{?\1\b'
     flags: 'i'
   - name: 'no-alias-pin'
     type: 'regex'
