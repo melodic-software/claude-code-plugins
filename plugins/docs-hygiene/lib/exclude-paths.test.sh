@@ -7,7 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=exclude-paths.sh
 source "$SCRIPT_DIR/exclude-paths.sh"
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 PASS=0
@@ -70,12 +70,12 @@ assert_glob_match "leading / normalized" "/vendor/**" "vendor/x.md"
 
 repo_new() {
   local d
-  d="$(mktemp -d "$TMP/repo.XXXXXX")"
+  d="$(mktemp -d "$TMP/repo.XXXXXX")" || exit 2
   git -C "$d" init -q
   printf '%s\n' "$d"
 }
 
-r1="$(repo_new)"
+r1="$(repo_new)" || exit 2
 mkdir -p "$r1/docs/conventions" "$r1/vendor/sub" "$r1/notes"
 cat >"$r1/docs/conventions/docs-hygiene.yaml" <<'EOF'
 exclude_paths:
@@ -95,7 +95,7 @@ if (cd "$r1/notes" && exclude_paths_is_excluded "../vendor/sub/a.md"); then ok "
 if (cd "$r1" && exclude_paths_is_excluded "$r1/notes/../vendor/nonexistent/a.md"); then ok "lexical parent traversal for nonexistent path excludes vendor"; else bad "lexical parent traversal should exclude nonexistent vendor path"; fi
 if (cd "$r1/notes" && ! exclude_paths_is_excluded "../../outside/vendor/a.md"); then ok "parent traversal escaping repo root is not excluded"; else bad "parent traversal escaping repo root should not be excluded"; fi
 
-r2="$(repo_new)"
+r2="$(repo_new)" || exit 2
 mkdir -p "$r2/docs/conventions"
 printf 'exclude_paths: ["mirror/**", "exact.md"]\n' >"$r2/docs/conventions/docs-hygiene.yaml"
 exclude_paths_load "$r2"
@@ -105,7 +105,7 @@ else
   bad "flow list load failed"
 fi
 
-r3="$(repo_new)"
+r3="$(repo_new)" || exit 2
 mkdir -p "$r3/team-conventions"
 cat >"$r3/AGENTS.md" <<'EOF'
 <!-- BEGIN GENERATED: convention-home -->
@@ -120,7 +120,7 @@ else
   bad "custom convention home should be honored"
 fi
 
-r4="$(repo_new)"
+r4="$(repo_new)" || exit 2
 mkdir -p "$r4/docs/conventions"
 printf 'exclude_paths: "vendor/**"\n' >"$r4/docs/conventions/docs-hygiene.yaml"
 err4="$(exclude_paths_load "$r4" 2>&1)"
@@ -140,7 +140,7 @@ else
   bad "empty item should warn and drop (err=$err5)"
 fi
 
-r5="$(repo_new)"
+r5="$(repo_new)" || exit 2
 mkdir -p "$r5/docs/conventions"
 printf 'exclude_paths: ["vendor/**"]\n' >"$r5/docs/conventions/docs-hygiene.yaml"
 if (HOME="$r5" exclude_paths_load "$r5" && [[ "${#EXCLUDE_PATHS_PATTERNS[@]}" -eq 0 ]]); then

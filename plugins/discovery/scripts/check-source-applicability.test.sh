@@ -11,28 +11,8 @@ if [[ -z "$WORK" || ! -d "$WORK" ]]; then
 fi
 trap 'rm -rf "$WORK"' EXIT
 
-# shellcheck source=../lib/test-helpers.sh
-source "$SCRIPT_DIR/../lib/test-helpers.sh"
-
-run() {
-  local expected="$1" label="$2" want_err=""
-  shift 2
-  if [[ "${1:-}" == --err ]]; then
-    want_err="$2"
-    shift 2
-  fi
-  local err actual
-  python3 "$SUT" "$@" >/dev/null 2>"$WORK/stderr"
-  actual=$?
-  err="$(cat "$WORK/stderr")"
-  if [[ "$actual" -ne "$expected" ]]; then
-    fail "$label: expected exit $expected, got $actual: $err"
-  elif [[ -n "$want_err" && "$err" != *"$want_err"* ]]; then
-    fail "$label: stderr lacks '$want_err': $err"
-  else
-    pass "$label (exit $actual)"
-  fi
-}
+# shellcheck source=../lib/checker-test-helpers.sh
+source "$SCRIPT_DIR/../lib/checker-test-helpers.sh"
 
 src() {
   printf '      - url: "https://example.test/doc"\n'
@@ -66,6 +46,12 @@ mkslice() {
 
 PRIMARY="$(src primary 2025-01-01 'ExampleLib 9' current)"
 V9='ExampleLib 9'
+
+plain_slice() { mkslice "$1" - "$(claim "$V9" "$PRIMARY")"; }
+
+to_crlf() {
+  sed 's/$/\r/' "$1" >"$1.tmp" && mv "$1.tmp" "$1"
+}
 
 one_source() {
   local c="${6:-$V9}"
@@ -225,7 +211,7 @@ fi
 run 2 "bad --expect-evidence-use value" "$clean" --expect-evidence-use draft
 run 2 "--expect-evidence-use without a value" "$clean" --expect-evidence-use
 run 2 "bad evidence_use in the index" "$(mkslice bad-mode draft "$(claim "$V9" "$PRIMARY")")"
-empty_mode="$(mkslice empty-mode - "$(claim "$V9" "$PRIMARY")")"
+empty_mode="$(plain_slice empty-mode)"
 printf -- '---\ntopic: t\nevidence_use:\n---\n' >"$empty_mode/RESEARCH.md"
 run 2 "empty evidence_use in the index" --err 'evidence_use must be internal or publish' "$empty_mode"
 run 0 "quoted evidence_use in the index" "$(mkslice quoted-mode '"publish"' "$(claim "$V9" "$PRIMARY")")"
@@ -233,14 +219,14 @@ run 0 "quoted evidence_use in the index" "$(mkslice quoted-mode '"publish"' "$(c
 run 0 "quoted values parse" "$(mkslice quoted - "$(claim '"ExampleLib 9"' "$(src "'primary'" '"2025-01-01"' "'ExampleLib 8+'" '"current"')")")"
 run 0 "trailing comments ignored" "$(mkslice comments - "$(claim "ExampleLib 9   # target" "$(src primary 2025-01-01 'ExampleLib 9 # same' current)")")"
 
-crlf="$(mkslice crlf - "$(claim "$V9" "$PRIMARY")")"
-sed 's/$/\r/' "$crlf/RESEARCH-s.md" >"$crlf/crlf.tmp" && mv "$crlf/crlf.tmp" "$crlf/RESEARCH-s.md"
+crlf="$(plain_slice crlf)"
+to_crlf "$crlf/RESEARCH-s.md"
 run 0 "CRLF sidecar parses" "$crlf"
 crlf_bad="$(mkslice crlf-bad - "$(claim "$V9" "$(src primary 2025-01-01 'ExampleLib 2' current)")")"
-sed 's/$/\r/' "$crlf_bad/RESEARCH-s.md" >"$crlf_bad/crlf.tmp" && mv "$crlf_bad/crlf.tmp" "$crlf_bad/RESEARCH-s.md"
+to_crlf "$crlf_bad/RESEARCH-s.md"
 run 1 "CRLF sidecar still graded" --err "source 1: $DERIVES_HIST" "$crlf_bad"
 
-bom="$(mkslice bom - "$(claim "$V9" "$PRIMARY")")"
+bom="$(plain_slice bom)"
 {
   printf '\xef\xbb\xbf'
   cat "$bom/RESEARCH-s.md"
@@ -254,42 +240,42 @@ printf -- '---\ntopic: t\nclaims: []\n---\n' >"$no_claims/RESEARCH-a.md"
 printf -- '---\ntopic: t\nclaims:\n---\n' >"$no_claims/RESEARCH-b.md"
 run 0 "sidecars with empty claims lists" "$no_claims"
 
-nested="$(mkslice nested - "$(claim "$V9" "$PRIMARY")")"
+nested="$(plain_slice nested)"
 mkdir -p "$nested/sub"
 printf 'no front matter\n' >"$nested/sub/RESEARCH-x.md"
 run 0 "sub-slices are not recursed into" "$nested"
 
 run 2 "missing slice" "$WORK/does-not-exist"
-no_index="$(mkslice no-index - "$(claim "$V9" "$PRIMARY")")"
+no_index="$(plain_slice no-index)"
 mv "$no_index/RESEARCH.md" "$no_index/INDEX.md"
 run 2 "no index" "$no_index"
-no_sidecar="$(mkslice no-sidecar - "$(claim "$V9" "$PRIMARY")")"
+no_sidecar="$(plain_slice no-sidecar)"
 mv "$no_sidecar/RESEARCH-s.md" "$no_sidecar/notes.md"
 run 2 "no sidecars" "$no_sidecar"
-no_fm="$(mkslice no-fm - "$(claim "$V9" "$PRIMARY")")"
+no_fm="$(plain_slice no-fm)"
 printf '# Just a body\n' >"$no_fm/RESEARCH-s.md"
 run 2 "sidecar without front matter" "$no_fm"
-unterminated="$(mkslice unterminated - "$(claim "$V9" "$PRIMARY")")"
+unterminated="$(plain_slice unterminated)"
 printf -- '---\ntopic: t\nclaims: []\n' >"$unterminated/RESEARCH-s.md"
 run 2 "unterminated front matter" "$unterminated"
-bad_item="$(mkslice bad-item - "$(claim "$V9" "$PRIMARY")")"
+bad_item="$(plain_slice bad-item)"
 printf -- '---\ntopic: t\nclaims:\n  - text: "c"\n    applies_to: ExampleLib 9\n---\n' >"$bad_item/RESEARCH-s.md"
 run 2 "claims item that is not a claim" --err 'does not start with claim:' "$bad_item"
-key_order="$(mkslice key-order - "$(claim "$V9" "$PRIMARY")")"
+key_order="$(plain_slice key-order)"
 printf -- '---\ntopic: t\nclaims:\n  - applies_to: ExampleLib 9\n    claim: "c"\n---\n' >"$key_order/RESEARCH-s.md"
 run 2 "claim whose first key is not claim:" --err 'does not start with claim:' "$key_order"
 
-no_key="$(mkslice no-claims-key - "$(claim "$V9" "$PRIMARY")")"
+no_key="$(plain_slice no-claims-key)"
 printf -- '---\ntopic: t\nsection: s\n---\n' >"$no_key/RESEARCH-s.md"
 run 2 "sidecar without a claims: key" --err 'no claims: key' "$no_key"
-cased_key="$(mkslice cased-claims-key - "$(claim "$V9" "$PRIMARY")")"
+cased_key="$(plain_slice cased-claims-key)"
 printf -- '---\ntopic: t\nClaims: []\n---\n' >"$cased_key/RESEARCH-s.md"
 run 2 "misspelled Claims: key" --err 'no claims: key' "$cased_key"
 
-tabbed="$(mkslice tabbed - "$(claim "$V9" "$PRIMARY")")"
+tabbed="$(plain_slice tabbed)"
 printf -- '---\ntopic: t\nclaims:\n  - claim: "c"\n\t  applies_to: ExampleLib 9\n---\n' >"$tabbed/RESEARCH-s.md"
 run 2 "tab in front-matter indentation" --err 'tab in indentation' "$tabbed"
-tabbed_index="$(mkslice tabbed-index - "$(claim "$V9" "$PRIMARY")")"
+tabbed_index="$(plain_slice tabbed-index)"
 printf -- '---\ntopic: t\n\tnote: x\n---\n' >"$tabbed_index/RESEARCH.md"
 run 2 "tab in index front-matter indentation" --err 'tab in indentation' "$tabbed_index"
 
@@ -303,13 +289,13 @@ $PRIMARY")")"
 run 2 "duplicate key in a source" --err 'duplicate key role' \
   "$(mkslice dup-source-key - "$(claim "$V9" "$PRIMARY
         role: corroborator")")"
-dup_claims="$(mkslice dup-claims - "$(claim "$V9" "$PRIMARY")")"
+dup_claims="$(plain_slice dup-claims)"
 printf -- '---\ntopic: t\nclaims: []\nclaims:\n  - claim: "c"\n    applies_to: ExampleLib 9\n---\n' >"$dup_claims/RESEARCH-s.md"
 run 2 "duplicate top-level claims key" --err 'duplicate top-level key claims' "$dup_claims"
 dup_mode="$(mkslice dup-mode publish "$(claim "$V9" "$PRIMARY")")"
 printf -- '---\nabstract: a\nevidence_use: publish\nevidence_use: internal\n---\n' >"$dup_mode/RESEARCH.md"
 run 2 "duplicate top-level evidence_use key" --err 'duplicate top-level key evidence_use' "$dup_mode"
-non_utf8="$(mkslice non-utf8 - "$(claim "$V9" "$PRIMARY")")"
+non_utf8="$(plain_slice non-utf8)"
 printf -- '---\ntopic: \xff\xfe\n---\n' >"$non_utf8/RESEARCH-s.md"
 run 2 "non-UTF-8 sidecar" "$non_utf8"
 run 0 "--help" --help
@@ -317,24 +303,12 @@ run 2 "no args"
 run 2 "unknown flag" "$clean" --strict
 run 2 "two slice dirs" "$clean" "$clean_pub"
 
-out="$(python3 "$SUT" "$clean" 2>/dev/null)"
-want='status=pass evidence_use=internal claims=1 sources=2 historical=0'
-if [[ "$out" == "$want" ]]; then
-  pass "pass summary line"
-else
-  fail "pass summary line: want '$want', got '$out'"
-fi
+capture "$clean"
+expect_out "pass summary line" 'status=pass evidence_use=internal claims=1 sources=2 historical=0'
 
-old_major="$WORK/old-major-current"
-out="$(python3 "$SUT" "$old_major" 2>/dev/null)"
-want='status=fail violations=1 evidence_use=internal claims=1 sources=2 historical=1'
-if [[ "$out" == "$want" ]]; then
-  pass "fail summary line"
-else
-  fail "fail summary line: want '$want', got '$out'"
-fi
-
-err="$(python3 "$SUT" "$old_major" 2>&1 >/dev/null)"
+capture "$WORK/old-major-current"
+expect_out "fail summary line" 'status=fail violations=1 evidence_use=internal claims=1 sources=2 historical=1'
+err="$(cat "$WORK/stderr")"
 if [[ "$err" == *"RESEARCH-s.md: claim 1: source 2: "* ]]; then
   pass "violation names file, claim and source"
 else
@@ -388,10 +362,4 @@ run 0 "a method that only mentions a date is accepted" "$(dated_slice dby-commit
 run 1 "any http- prefixed dated_by is rejected" --err "$SERVE http-expires is a serve-time header" \
   "$(dated_slice dby-http-expires http-expires)"
 
-total=$((passes + fails))
-if [[ "$fails" -eq 0 ]]; then
-  printf '\nAll %d cases passed.\n' "$total"
-  exit 0
-fi
-printf '\n%d of %d case(s) failed.\n' "$fails" "$total" >&2
-exit 1
+finish_cases

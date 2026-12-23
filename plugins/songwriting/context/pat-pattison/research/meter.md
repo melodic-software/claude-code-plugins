@@ -1646,18 +1646,16 @@ is worth naming. A rewrite can scan perfectly against its model and still be
 dead. Check the stress map first, then ask separately what is standing on each
 strong position.
 
-Use the Goldilocks frame when running pattern-match audits per line. Note the
-scope on the vocabulary: **when matching a lyric to a model lyric, greed is
-one-directional**. It is the too-hot failure only, and Pat names the too-cold
+Use the Goldilocks frame when running pattern-match audits per line. **Greed is
+one-directional**: it is the too-hot failure only, and Pat names the too-cold
 failure separately without ever calling it greed.
 
-That scope does not travel to melody setting. When the lyric is being matched
-to a *melody* rather than to another lyric, a mismatch in either direction is a
-greedy spot, a stressed syllable on a weak beat or an unstressed syllable
-riding a strong one, because either one fights the bar. See
-[prosody](prosody.md) "greedy spots" for that frame. Too cold is a third thing
-again: a stress check may or may not catch it, and when it does not, only asking
-what each strong position is *carrying* will.
+The word means the same when the lyric is matched to a *melody* rather than to
+another lyric: a stressed syllable on a weak beat. There, check also for the
+reverse fault, an unstressed syllable riding a strong beat, because either one
+fights the bar. See [prosody](prosody.md) "greedy spots" for that frame. Too
+cold is a third thing again: a stress check may or may not catch it, and when
+it does not, only asking what each strong position is *carrying* will.
 
 ## Fitting a replacement line to an already-sung melody
 
@@ -1728,9 +1726,8 @@ by one row.
    stressed syllables in the unstressed positions" (*Essential Guide to Lyric
    Form and Structure* (1991), Chapter 3, quoted in full under
    [too hot](#too-hot) above). A bracketed slot holding a road sign is the
-   opposite error, and against a *melody* it counts as a greedy spot too; see
-   [prosody](prosody.md) "greedy spots" for why the melody frame is
-   two-directional where the model-lyric frame is not.
+   reverse fault, which is not called greedy; see [prosody](prosody.md) "greedy
+   spots".
 6. **The singer's actual phrasing overrides the inferred grid.**
    In the worked template below the grid reads syllable 9 as weak, but the
    singer pushes it, promoting a preposition ("she watched me move FROM the

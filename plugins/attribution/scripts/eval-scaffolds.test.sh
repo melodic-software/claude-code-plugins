@@ -16,7 +16,7 @@ fail() {
   rc=1
 }
 
-scratch="$(mktemp -d)"
+scratch="$(mktemp -d)" || exit 2
 trap 'rm -rf "$scratch"' EXIT
 scratch="$(cd "$scratch" && pwd -P)"
 said="$scratch/said"

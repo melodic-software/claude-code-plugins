@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { apiBudgetLibrary } from "../lib/api-budget-library.mjs";
 import { evaluate } from "../lib/gate-expression.mjs";
 import { workflowText } from "../lib/workflow-text.mjs";
 
@@ -508,7 +509,7 @@ test("a compare moves to the subscription token only when its pull request's aut
   }
 });
 
-test("a compare on a pull request a bot wrote stays on the key", () => {
+test("a compare on a pull request a bot wrote stays on the key", async () => {
   const { stepNamed, steps } = workflowText(text);
   const stop = stepNamed("compare-prepare", "Check a listed human wrote the pull request");
   assert.match(stop.text, /\n {8}continue-on-error: true\n/, "a bot's pull request still compares on the key");
@@ -518,6 +519,7 @@ test("a compare on a pull request a bot wrote stays on the key", () => {
   assert.match(stop.text, /run: node \.base\/\.github\/capabilities\/plugin-eval\/check-pr-human-author\.ts\n/);
   const authorScriptPath = fileURLToPath(new URL("../../capabilities/plugin-eval/check-pr-human-author.ts", import.meta.url));
   const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
+  const library = await apiBudgetLibrary();
   const work = mkdtempSync(join(tmpdir(), "bot-author-"));
   try {
     symlinkSync(repoRoot, join(work, ".base"));
@@ -526,7 +528,7 @@ test("a compare on a pull request a bot wrote stays on the key", () => {
       writeFileSync(join(work, "bin/gh"), `#!/usr/bin/env bash\n${reply}\n`, { mode: 0o755 });
       return spawnSync(process.execPath, [authorScriptPath], {
         cwd: work,
-        env: { PATH: `${join(work, "bin")}:${process.env.PATH}`, PR: "7", GITHUB_REPOSITORY: "o/r", LIST: ".base/.github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json" },
+        env: { PATH: `${join(work, "bin")}:${process.env.PATH}`, API_BUDGET_SCRIPT: library, RUNNER_TEMP: work, PR: "7", GITHUB_REPOSITORY: "o/r", LIST: ".base/.github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json" },
         encoding: "utf8",
       });
     };
@@ -608,7 +610,7 @@ test("one step turns the model and judge names into full IDs before any step tha
   const models = leg.step("run-eval", "models");
   const input = (name, fallback) => `\${{ steps.opts.outputs.event-name == 'workflow_dispatch' && steps.opts.outputs.${name} || env.${fallback} }}`;
   assert.equal(models.env.MODEL, input("model", "EVAL_MODEL"), "only a dispatch overrides the job setting");
-  assert.equal(models.env.JUDGE_MODEL, input("judge-model", "EVAL_JUDGE_MODEL"));
+  assert.equal(models.env.JUDGE_MODEL, "${{ steps.opts.outputs.event-name == 'workflow_dispatch' && steps.opts.outputs.judge-model || '' }}", "the script sees whether the judge was asked for");
   assert.deepEqual(Object.keys(models.env), ["MODEL", "JUDGE_MODEL"], "the lookup gets no credential");
   assert.doesNotMatch(models.text, /continue-on-error/, "a name that does not resolve stops the job");
   assert.match(models.text, /\n {8}run: bash \.base\/\.github\/scripts\/plugin-eval\/resolve-models\.sh\n/);
@@ -617,6 +619,11 @@ test("one step turns the model and judge names into full IDs before any step tha
   assert.ok(at("Resolve the eval models") < at("Probe that the policy denies those reads"));
   for (const id of ["probe", "eval-pass", "eval"]) assert.equal(leg.step("run-eval", id).env.EVAL_MODEL, "${{ steps.models.outputs.model }}", id);
   for (const id of ["eval-pass", "eval"]) assert.equal(leg.step("run-eval", id).env.EVAL_JUDGE_MODEL, "${{ steps.models.outputs.judge-model }}", id);
+  const orUnresolved = (output, name, fallback) => `\${{ steps.models.outputs.${output} || ${input(name, fallback).slice(4, -3)} }}`;
+  const telemetry = leg.stepNamed("run-eval", "Publish eval leg telemetry");
+  assert.equal(telemetry.env.EVAL_MODEL, orUnresolved("model", "model", "EVAL_MODEL"), "a leg with no results.json records the full ID, or the name asked for when no ID was resolved");
+  assert.equal(telemetry.env.EVAL_JUDGE_MODEL, orUnresolved("judge-model", "judge-model", "EVAL_JUDGE_MODEL"));
+  assert.doesNotMatch(telemetryActionText, /\bMODEL:/, "the action passes no other model name to the emitter");
 
   const work = mkdtempSync(join(tmpdir(), "eval-models-"));
   try {
@@ -635,6 +642,19 @@ test("one step turns the model and judge names into full IDs before any step tha
         assert.match(result.stderr, /^::error::model_id: /);
       }
     }
+
+    writeFileSync(join(work, "claude"), `#!/usr/bin/env bash\necho '{"type":"system","subtype":"init","model":"claude-'"\${!#}"'-0"}'\n`, { mode: 0o755 });
+    const judge = (tested, asked = "") => {
+      const result = resolve({ PATH: `${work}:${process.env.PATH}`, EVAL_JUDGE_MODEL: "opus", MODEL: tested, JUDGE_MODEL: asked });
+      assert.equal(result.status, 0, result.stderr);
+      return /^judge-model=claude-([a-z]+)-0$/m.exec(result.output)?.[1];
+    };
+    assert.equal(judge("sonnet"), "opus");
+    assert.equal(judge("haiku"), "opus");
+    assert.equal(judge("opus"), "sonnet", "the default never judges its own family");
+    assert.equal(judge("claude-opus-1"), "sonnet", "another version of the judge is the same family");
+    assert.equal(judge("opus", "opus"), "opus", "a judge that was asked for wins");
+    assert.equal(judge("sonnet", "haiku"), "haiku");
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -780,7 +800,7 @@ test("suite mode defaults ablation to none, wires ablation to both legs, and nam
   const leg = workflowText(legText);
   assert.equal(leg.step("run-eval", "opts").env.OPTIONS_JSON, "${{ inputs.options-json }}");
   assert.equal(leg.step("run-eval", "eval").env.ABLATION, "${{ steps.opts.outputs.ablation }}");
-  assert.match(legText, /\nenv:\n {2}EVAL_MODEL: sonnet\n {2}EVAL_JUDGE_MODEL: sonnet\n/);
+  assert.match(legText, /\nenv:\n {2}EVAL_MODEL: sonnet\n {2}EVAL_JUDGE_MODEL: opus\n/);
 });
 
 test("eval leg emits, scans, and uploads automation-otel-evals telemetry under always() && !cancelled() with 7-day retention", () => {

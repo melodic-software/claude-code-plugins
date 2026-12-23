@@ -18,8 +18,8 @@ ok() {
   PASS=$((PASS + 1))
 }
 
-WORK="$(mktemp -d)"
-UNRELATED="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
+UNRELATED="$(mktemp -d)" || exit 2
 cleanup() { rm -rf "$WORK" "$UNRELATED"; }
 trap cleanup EXIT
 
@@ -303,13 +303,13 @@ else
   if [[ "$PS_BODY" == -danger* && "$(ctl_count "$PS_BODY" '\000-\037')" == "0" ]]; then ok "wsl/powershell: body decodes intact with no control bytes"; else fail "wsl/powershell: body decoded as [$PS_BODY]"; fi
 fi
 
-FAKEBIN="$(mktemp -d "$WORK/fakebin.XXXXXX")"
+FAKEBIN="$(mktemp -d "$WORK/fakebin.XXXXXX")" || exit 2
 for t in bash git dirname basename cat env printf mktemp mkdir find tr awk grep sed uname sleep cygpath realpath readlink; do
   real_t="$(command -v "$t" 2>/dev/null)" || continue
   printf '#!/bin/sh\nexec "%s" "$@"\n' "$real_t" >"$FAKEBIN/$t"
   chmod +x "$FAKEBIN/$t"
 done
-JQ_DATA="$(mktemp -d "$WORK/plugdata.XXXXXX")"
+JQ_DATA="$(mktemp -d "$WORK/plugdata.XXXXXX")" || exit 2
 run_nojq() {
   (
     cd "$UNRELATED" || return 1

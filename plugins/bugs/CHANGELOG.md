@@ -3,6 +3,12 @@
 All notable changes to the `bugs` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.2.1] - 2026-12-23
+
+### Changed
+
+- Two links in the settings reference now open from an installed copy of the plugin. They pointed at files that only the marketplace repository has.
+
 ## [3.2.0] - 2026-12-23
 
 ### Changed

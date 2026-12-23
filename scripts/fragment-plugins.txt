@@ -62,7 +62,6 @@ knowledge
 machine-health
 markdown-format
 mcp-tools
-miro
 multi-agent
 mutation-testing
 naming
@@ -91,7 +90,6 @@ songwriting
 source-control
 speech
 spelling
-sql-server
 tdd
 testing
 testing-hooks

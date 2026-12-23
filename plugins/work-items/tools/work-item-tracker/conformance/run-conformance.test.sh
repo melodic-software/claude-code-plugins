@@ -15,10 +15,8 @@ assert_contains "--help mentions --binding" "$out" "--binding"
 bash "$S" >/dev/null 2>&1
 assert_eq "no --binding → usage exit 2" "2" "$?"
 
-bash "$S" --binding no-such-binding >/dev/null 2>&1
-assert_eq "unknown binding → exit 2" "2" "$?"
-
 err="$(bash "$S" --binding no-such-binding 2>&1 >/dev/null)"
+assert_eq "unknown binding → exit 2" "2" "$?"
 assert_contains "unknown binding names the search order" "$err" "consumer-local then plugin-bundled"
 
 for bad in "../../etc/passwd" "/etc/passwd" "has space" "Upper" "" "."; do

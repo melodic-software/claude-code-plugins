@@ -16,7 +16,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 NO_GIT=0
 
-FIXTURES="$(mktemp -d)"
+FIXTURES="$(mktemp -d)" || exit 2
 trap 'rm -rf "$FIXTURES"' EXIT
 
 layer() {

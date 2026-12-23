@@ -34,7 +34,7 @@ row6() {
     awk -v want="$1" '$1 == want { printf "%s %s %s %s %s %s", $1, $2, $3, $4, $5, $6; exit }'
 }
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 
 rc=0

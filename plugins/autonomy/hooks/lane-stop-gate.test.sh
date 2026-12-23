@@ -17,12 +17,12 @@ ok() {
   PASS=$((PASS + 1))
 }
 
-WORK="$(mktemp -d)"
-UNRELATED="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
+UNRELATED="$(mktemp -d)" || exit 2
 cleanup() { rm -rf "$WORK" "$UNRELATED"; }
 trap cleanup EXIT
 
-CACHE_ROOT="$(mktemp -d "$WORK/install.XXXXXX")"
+CACHE_ROOT="$(mktemp -d "$WORK/install.XXXXXX")" || exit 2
 STAGED_DIR="$CACHE_ROOT/plugins/cache/melodic/autonomy/9.9.9/hooks"
 mkdir -p "$STAGED_DIR"
 cp "$HOOK_DIR"/*.sh "$STAGED_DIR/"
@@ -157,13 +157,13 @@ OUT="$(run "$(build_input Stop "queue empty
 DONE-ROTATE" false)" CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_SENTINEL="DONE-ROTATE")"
 if is_block "$OUT"; then fail "custom sentinel → still blocked: $OUT"; else ok "custom sentinel honored → allowed"; fi
 
-FAKEBIN="$(mktemp -d "$WORK/fakebin.XXXXXX")"
+FAKEBIN="$(mktemp -d "$WORK/fakebin.XXXXXX")" || exit 2
 for t in bash dirname cat env printf mktemp mkdir find tr grep sed uname sleep git awk date; do
   real_t="$(command -v "$t" 2>/dev/null)" || continue
   printf '#!/bin/sh\nexec "%s" "$@"\n' "$real_t" >"$FAKEBIN/$t"
   chmod +x "$FAKEBIN/$t"
 done
-JQ_DATA="$(mktemp -d "$WORK/plugdata.XXXXXX")"
+JQ_DATA="$(mktemp -d "$WORK/plugdata.XXXXXX")" || exit 2
 write_settings true
 OUT_NOJQ="$(cd "$UNRELATED" && printf '{"session_id":"nojq-1","hook_event_name":"Stop","stop_hook_active":false}' |
   env -i PATH="$FAKEBIN" CLAUDE_PLUGIN_DATA="$JQ_DATA" \
@@ -238,7 +238,7 @@ else
   fail "telemetry on post-nudge allow: bad or missing envelope: $(cat "$TEL" 2>/dev/null)"
 fi
 
-RMFAIL="$(mktemp -d "$WORK/rmfail.XXXXXX")"
+RMFAIL="$(mktemp -d "$WORK/rmfail.XXXXXX")" || exit 2
 printf '#!/bin/sh\nexit 1\n' >"$RMFAIL/rm"
 chmod +x "$RMFAIL/rm"
 STICKY="$WORK/sticky.marker"
@@ -275,7 +275,7 @@ OUT="$(run "$(build_input Stop "no token here" false)" \
   PATH="$RMFAIL:$PATH")"
 if is_block "$OUT"; then ok "same-second same-size recreation stays latched (documented coarse-identity limit)"; else fail "same-second same-size recreation read as a fresh signal — the identity read got finer without this case moving: $OUT"; fi
 
-DECOY_DATA="$(mktemp -d "$WORK/decoy.XXXXXX")"
+DECOY_DATA="$(mktemp -d "$WORK/decoy.XXXXXX")" || exit 2
 STAGED_MARKER="$WORK/staged.marker"
 : >"$STAGED_MARKER"
 OUT="$(run "$(build_input Stop "no token here" false)" \
@@ -457,7 +457,7 @@ else
   ok "the arm helper rejects a malformed id"
 fi
 
-UNANCHORED="$(mktemp -d "$WORK/unanchored.XXXXXX")"
+UNANCHORED="$(mktemp -d "$WORK/unanchored.XXXXXX")" || exit 2
 cp "$HOOK_DIR"/*.sh "$UNANCHORED/"
 if bash "$UNANCHORED/lane-stop-gate-arm.sh" --id "$ARM_ID_1" --cwd "$WORK" 2>/dev/null; then
   fail "the arm helper armed without a plugins/cache anchor"
@@ -490,7 +490,7 @@ else
   fail "managed-settings path selection is influenced by \$OSTYPE or can be relative (#1784 finding 1)"
 fi
 
-UNANCHORED_ROOT="$(mktemp -d "$WORK/plugindir.XXXXXX")"
+UNANCHORED_ROOT="$(mktemp -d "$WORK/plugindir.XXXXXX")" || exit 2
 mkdir -p "$UNANCHORED_ROOT/hooks" "$UNANCHORED_ROOT/.claude-plugin"
 cp "$HOOK_DIR"/*.sh "$UNANCHORED_ROOT/hooks/"
 printf '{"name":"autonomy"}\n' >"$UNANCHORED_ROOT/.claude-plugin/plugin.json"
@@ -869,7 +869,7 @@ else
   fail "the pre-filter's managed-settings primaries drifted from GATE_MANAGED_PRIMARY_* in the lib"
 fi
 
-SRC_ROOT="$(mktemp -d "$WORK/srcprobe.XXXXXX")"
+SRC_ROOT="$(mktemp -d "$WORK/srcprobe.XXXXXX")" || exit 2
 SRC_DIR="$SRC_ROOT/plugins/cache/melodic/autonomy/9.9.9/hooks"
 SRC_MARK="$WORK/sourced.txt"
 mkdir -p "$SRC_DIR"
@@ -902,7 +902,7 @@ printf '{"pluginConfigs":{}}\n' >"$SRC_ROOT/settings.json"
 src_probe
 if [[ ! -e "$SRC_MARK" ]]; then ok "user settings without the gate key stay on the early exit"; else fail "user settings without the gate key reached the libraries"; fi
 
-MANAGED_CWD="$(mktemp -d "$WORK/managedcwd.XXXXXX")"
+MANAGED_CWD="$(mktemp -d "$WORK/managedcwd.XXXXXX")" || exit 2
 mkdir -p "$MANAGED_CWD/C:/lane-stop-gate-probe" 2>/dev/null || true
 if (cd "$MANAGED_CWD" && [[ -d "C:/lane-stop-gate-probe" ]]); then
   mkdir -p "$MANAGED_CWD/C:/Program Files/ClaudeCode/managed-settings.d"
@@ -929,7 +929,7 @@ if command -v cygpath >/dev/null 2>&1; then
   BS_ROOT="$(cygpath -m "$CACHE_ROOT")"
   BS_ROOT="${BS_ROOT//\//\\}"
 else
-  BS_CWD="$(mktemp -d "$WORK/bscwd.XXXXXX")"
+  BS_CWD="$(mktemp -d "$WORK/bscwd.XXXXXX")" || exit 2
   BS_ROOT='C:'
   ln -s "$CACHE_ROOT" "$BS_CWD/C:"
   ln -s "C:/plugins/cache/melodic/autonomy/9.9.9" "$BS_CWD/C:\\plugins\\cache\\melodic\\autonomy\\9.9.9"
@@ -948,7 +948,7 @@ else
   fail "backslashed drive root: the arm helper found no anchor"
 fi
 
-NOSPAWN="$(mktemp -d "$WORK/nospawn.XXXXXX")"
+NOSPAWN="$(mktemp -d "$WORK/nospawn.XXXXXX")" || exit 2
 NOSPAWN_MARK="$WORK/nospawn-launched.txt"
 for t in uname realpath readlink cygpath dirname basename jq grep sed tr cat awk date cksum find wc; do # portability-ok: a list of stub NAMES, not a date -d invocation
   # shellcheck disable=SC2016 # $0 is the STUB's own argument, expanded when it runs

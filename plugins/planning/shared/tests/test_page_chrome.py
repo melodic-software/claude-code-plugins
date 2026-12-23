@@ -49,6 +49,10 @@ class TestSharedPageChrome(unittest.TestCase):
         cls.chrome = CHROME.read_text(encoding="utf-8")
         cls.js = (WEB / "app.js").read_text(encoding="utf-8")
         cls.css = (WEB / "app.css").read_text(encoding="utf-8")
+        cls.modules = [
+            (f"app/{p.name}", p.read_text(encoding="utf-8"))
+            for p in sorted((WEB / "app").glob("*.js"))
+        ]
         cls.proto = (WEB / "proto.js").read_text(encoding="utf-8")
 
     def test_css_carries_the_chrome_rules_verbatim(self):
@@ -124,13 +128,9 @@ class TestSharedPageChrome(unittest.TestCase):
                 self.assertIn(want, self.js)
 
     def test_no_accent_palette_or_session_theme_remains(self):
-        app_modules = [
-            (f"app/{p.name}", p.read_text(encoding="utf-8"))
-            for p in sorted((WEB / "app").glob("*.js"))
-        ]
         for name, text in (
             ("app.js", self.js),
-            *app_modules,
+            *self.modules,
             ("app.css", self.css),
             ("proto.js", self.proto),
         ):
@@ -139,9 +139,9 @@ class TestSharedPageChrome(unittest.TestCase):
                     self.assertNotIn(gone, text)
 
     def test_app_modules_do_not_hardcode_other_option_id(self):
-        for p in sorted((WEB / "app").glob("*.js")):
-            with self.subTest(file=f"app/{p.name}"):
-                self.assertNotIn('=== "other"', p.read_text(encoding="utf-8"))
+        for name, text in self.modules:
+            with self.subTest(file=name):
+                self.assertNotIn('=== "other"', text)
 
 
 if __name__ == "__main__":

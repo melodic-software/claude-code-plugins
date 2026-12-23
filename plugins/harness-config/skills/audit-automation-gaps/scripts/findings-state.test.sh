@@ -10,7 +10,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/findings-state.sh"
 PLUGIN_ROOT="${SCRIPT_DIR%/*/*/*}"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/harness-config/lib/test-helpers.sh
@@ -25,7 +25,7 @@ skip() {
 }
 host_makes_symlinks() {
   local d rc=1
-  d="$(mktemp -d)"
+  d="$(mktemp -d)" || exit 2
   printf 'x\n' >"$d/target"
   if ln -s target "$d/link" 2>/dev/null &&
     [[ -L "$d/link" ]] && [[ "$(readlink "$d/link" 2>/dev/null)" == "target" ]]; then
