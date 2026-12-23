@@ -3,6 +3,12 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.0] - 2026-12-23
+
+### Changed
+
+- **Breaking:** `resolve-roles.sh spec` names the mechanical-work tier `balanced` instead of `fast`, as the organization's model levels do. The model in it is still `sonnet`.
+
 ## [7.2.15] - 2026-12-23
 
 ### Changed
