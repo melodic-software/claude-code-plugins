@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { errorResponse, jsonResponse } from "../response.ts";
 import { hasCapability } from "./capability.ts";
-import { collectUpTo, ITEMS_PAGE_SIZE } from "./collect.ts";
+import { collectUpTo } from "./collect.ts";
 import { boardIdSchema } from "./schemas.ts";
 
 export function registerFrameTools(server: McpServer, api: MiroApi): void {
@@ -64,8 +64,7 @@ export function registerFrameTools(server: McpServer, api: MiroApi): void {
       if (!hasCapability(frame, "getAllItems")) {
         return errorResponse(`Item ${frame_id} is not a frame. Only frames contain child items.`);
       }
-      const source = frame.getAllItems({ limit: ITEMS_PAGE_SIZE });
-      const items = await collectUpTo(source, limit, (item) => ({
+      const items = await collectUpTo(frame.getAllItems(), limit, (item) => ({
         id: item.id,
         type: item.type,
         ...(item.position ? { position: item.position } : {}),

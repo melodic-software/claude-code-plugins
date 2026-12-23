@@ -130,17 +130,17 @@ describe("tools that page through Miro results", () => {
     expect(source.pulled).toBe(4);
   });
 
-  it("ask Miro for its largest item page", async () => {
+  it("send Miro no item filter except the type", async () => {
     const source = countedSource([]);
     const api = boardApi({
       getAllItems: source.read,
       getItem: async () => ({ getAllItems: source.read }),
     });
     await callTool(api, "miro_list_board_items", { board_id: "b1", type: "shape", limit: 2 });
-    expect(source.query).toEqual({ type: "shape", limit: "50" });
+    expect(source.query).toEqual({ type: "shape" });
     await callTool(api, "miro_get_frame_items", { board_id: "b1", frame_id: "f1", limit: 2 });
-    expect(source.query).toEqual({ limit: "50" });
+    expect(source.query).toBeUndefined();
     await callTool(api, "miro_detect_overlaps", { board_id: "b1" });
-    expect(source.query).toEqual({ type: "sticky_note", limit: "50" });
+    expect(source.query).toEqual({ type: "sticky_note" });
   });
 });

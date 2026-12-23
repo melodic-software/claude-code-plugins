@@ -1,7 +1,3 @@
-// The most items Miro returns per page; its default is 10.
-// Ref: https://developers.miro.com/reference/get-items-within-frame
-export const ITEMS_PAGE_SIZE = "50";
-
 /**
  * Maps items from `source` until `limit` results are collected, dropping any that map to undefined.
  * Stops right after the last one, so no further page is fetched.

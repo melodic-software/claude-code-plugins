@@ -4,7 +4,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
 import { jsonResponse } from "../response.ts";
-import { collectUpTo, ITEMS_PAGE_SIZE } from "./collect.ts";
+import { collectUpTo } from "./collect.ts";
 import { boardIdSchema } from "./schemas.ts";
 
 /**
@@ -74,7 +74,7 @@ export function registerOverlapTools(server: McpServer, api: MiroApi): void {
     { readOnlyHint: true, openWorldHint: true },
     async ({ board_id, threshold, max_items }) => {
       const board = await api.getBoard(board_id);
-      const source = board.getAllItems({ type: "sticky_note", limit: ITEMS_PAGE_SIZE });
+      const source = board.getAllItems({ type: "sticky_note" });
       const items = await collectUpTo(source, max_items, (item): OverlapItem | undefined => {
         const pos = item.position as { x?: number; y?: number } | undefined;
         const data = item.data as { content?: string } | undefined;

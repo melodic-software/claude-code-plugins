@@ -4,7 +4,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
 import { jsonResponse } from "../response.ts";
-import { collectUpTo, ITEMS_PAGE_SIZE } from "./collect.ts";
+import { collectUpTo } from "./collect.ts";
 import { boardIdSchema } from "./schemas.ts";
 
 export const STICKY_NOTE_COLORS = [
@@ -165,8 +165,7 @@ export function registerStickyNoteTools(
         }));
         return jsonResponse(connectors);
       }
-      const source = board.getAllItems({ type, limit: ITEMS_PAGE_SIZE });
-      const items = await collectUpTo(source, limit, (item) => ({
+      const items = await collectUpTo(board.getAllItems({ type }), limit, (item) => ({
         id: item.id,
         type: item.type,
         ...(item.data && typeof item.data === "object" ? { data: item.data } : {}),
