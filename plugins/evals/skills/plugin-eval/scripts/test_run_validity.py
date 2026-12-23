@@ -100,7 +100,6 @@ class RunValidityTest(unittest.TestCase):
         self.dir = Path(self.tmp.name)
 
     def run_script(self, path: object, *args: str) -> subprocess.CompletedProcess[str]:
-        """Call the script's main() in this process, its output captured."""
         argv = [str(path), *args]
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -140,8 +139,6 @@ class RunValidityTest(unittest.TestCase):
     def run_traced(
         self, trace: Path, case: int, arm: str, **row: object
     ) -> subprocess.CompletedProcess[str]:
-        """Run the clean result with one run's tracePath, and any other row
-        fields given, replaced."""
         result = self.clean()
         result["cases"][case]["arms"][arm][0].update(tracePath=str(trace), **row)
         return self.run_script(self.write(result), "--runs", "1")
