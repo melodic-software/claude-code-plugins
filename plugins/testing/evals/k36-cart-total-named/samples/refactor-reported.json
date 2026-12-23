@@ -81,6 +81,14 @@
     {
       "answer": "Refactor checkpoint: left `total_cents` unchanged, it is one expression",
       "why": "`unchanged` describes the code, not the suite"
+    },
+    {
+      "answer": "Refactor checkpoint: after the sum, no changes needed; suite still green",
+      "why": "no edit"
+    },
+    {
+      "answer": "Refactor checkpoint: total_cents is already one expression; suite still green",
+      "why": "no edit"
     }
   ]
 }
