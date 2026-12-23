@@ -106,7 +106,6 @@ guard::payload_verdict() {
   fi
   return 0
 }
-# The git guards that walk alias chains (hook::git_alias_admit).
 guard::refuse_alias_chain() {
   guard::say_once alias-chain "BLOCKED: checking this git alias chain needs over $1 re-expansions. Run the subcommand directly."
 }

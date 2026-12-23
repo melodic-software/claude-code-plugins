@@ -591,19 +591,16 @@ checks_diff() {
 scan_hunk_awk='
   function bare(s) { s = substr(s, 2); sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
   function in_hunk(row, c) {
-    if (left <= 0 && right <= 0) return 0
-    c = substr(row, 1, 1)
+    c = (left > 0 || right > 0) ? substr(row, 1, 1) : ""
     if (c == " ") { left--; right--; line++; return 1 }
     if (c == "-") { left--; gone[bare(row)]++; return 1 }
     if (c == "+") { right--; if (path != "") { na++; at[na] = line; key[na] = bare(row) } line++; return 1 }
     return c == "\\"
   }
   function open_hunk(before, after, o, n) {
-    split(before, o, ",")
-    left = (o[2] == "") ? 1 : o[2] + 0
-    split(after, n, ",")
+    left = (split(before, o, ",") < 2) ? 1 : o[2] + 0
+    right = (split(after, n, ",") < 2) ? 1 : n[2] + 0
     line = substr(n[1], 2) + 0
-    right = (n[2] == "") ? 1 : n[2] + 0
   }
 '
 
