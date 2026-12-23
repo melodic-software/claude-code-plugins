@@ -335,7 +335,7 @@ test("LEG_RESULT aggregates count-only integer usage from captured eval results,
       cacheCreation: msg.usage.cache_creation_input_tokens,
     },
   });
-  assert.notEqual(laneRecord, null, "count-only usage validates against ADR 0087 lane-outcome schema");
+  assert.notEqual(laneRecord, null, "count-only usage validates against the lane-outcome schema");
 });
 
 test("synthetic leak-filtering check strips prompt and arbitrary text from LEG_RESULT", () => {

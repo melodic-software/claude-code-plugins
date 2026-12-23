@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# docs/adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE
 
@@ -25,7 +24,7 @@ usage() {
   cat >&2 <<'EOF'
 Time every pre-commit and pre-push entry that the root lefthook.yml and every shipped
 plugins/*/git-hooks/*.yml config hold, and fail a hook whose entries that ran together
-take longer than its budget: ADR 0072, 3 s each for pre-commit and pre-push. Each hook
+take longer than its budget: 3 s each for pre-commit and pre-push. Each hook
 runs once per size in --sizes (lines in each of 10 fixture files, small to large), and
 fails when any size runs over: the budget is a ceiling for every change size.
 pre-commit runs on a throwaway fixture repository with the 10 files staged. pre-push runs on
@@ -75,7 +74,7 @@ reference ratio; in CI it warns when they differ by over 30%. Raw seconds, the r
 the scaled budget all print; pass/fail is on the scaled budget.
 Under a tracer (TracerPid not 0) the times print and nothing is judged.
 
-The fixture sets checks.skipmissing (ADR 0072 item 4) to every tool the entries.json
+The fixture sets checks.skipmissing to every tool the entries.json
 files name, so an entry whose tool is not installed reports SKIPPED. Locally it is
 listed as skipped with the tool, outside the total; under GITHUB_ACTIONS=true it fails
 the gate with the tool's name, since CI installs every hook tool first.
@@ -118,7 +117,7 @@ Under GITHUB_ACTIONS=true, a pre-push entry that exits non-zero or prints "left 
 or "was not checked" fails the gate: the pushed-and-passing run must execute every check.
 Locally it is a warning. On Windows only, the line starting "pre-push-branch-checks.sh: on
 Windows the pre-push checks are left to CI" is neither: there that hook leaves every check
-to CI by design (ADR 0072), so that is what a push there pays.
+to CI by design, so that is what a push there pays.
 
 Exit 0 within budget or not applicable, 1 over budget, a tool missing in CI or an entry
 that could not start (exit 126 or 127), 2 usage or setup error. Findings print on stderr.
@@ -633,7 +632,7 @@ time_again() {
     us="$(median <"$fx/.git/m$c.us")"
     if ((us > limit_us)); then
       over=1
-      echo >&2 "FAIL: $name alone took $(secs "$first"), then $(secs "$us") when timed again, over the scaled budget of $(secs "$limit_us") both times; exclude_tags skips it here, but the repositories that pull lefthook-remote.yml run it on every commit (ADR 0072). Make it faster."
+      echo >&2 "FAIL: $name alone took $(secs "$first"), then $(secs "$us") when timed again, over the scaled budget of $(secs "$limit_us") both times; exclude_tags skips it here, but the repositories that pull lefthook-remote.yml run it on every commit. Make it faster."
     elif [[ -s "$fx/.git/m$c.rc" ]]; then
       over=1
       rc="$(head -n 1 "$fx/.git/m$c.rc")"
@@ -735,7 +734,7 @@ time_hook() {
     echo "  not judged: a tracer (pid $tracer) slows every syscall"
   elif ((total > limit_us)); then
     over=1
-    echo >&2 "FAIL: $ev took $(secs "$total"), over its scaled budget of $(secs "$limit_us") ($budget_ms ms x reference ratio $(awk -v r="$ratio" 'BEGIN { printf "%.2f", r }'); ADR 0072); slowest entry: $slow at $(secs "$slow_us"). Optimize it first; move it to CI only if it still risks the budget."
+    echo >&2 "FAIL: $ev took $(secs "$total"), over its scaled budget of $(secs "$limit_us") ($budget_ms ms x reference ratio $(awk -v r="$ratio" 'BEGIN { printf "%.2f", r }')); slowest entry: $slow at $(secs "$slow_us"). Optimize it first; move it to CI only if it still risks the budget."
   fi
 }
 
