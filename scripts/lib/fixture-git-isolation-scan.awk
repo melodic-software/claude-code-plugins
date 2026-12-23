@@ -4,11 +4,18 @@ BEGIN {
   QC = "[\"" SQ ",]"
   NREQ = 3; REQ[1] = "GIT_DIR"; REQ[2] = "GIT_WORK_TREE"; REQ[3] = "GIT_CONFIG"
   MAXJOIN = 40
-  HDRE = "<<-?[ \t]*(\\\\?[A-Za-z_][A-Za-z0-9_]*|" SQ "[^" SQ "]*" SQ "|\"[^\"]*\")"
+  HD_WORD = "^(\\\\?[A-Za-z_][A-Za-z0-9_]*|" SQ "[^" SQ "]*" SQ "|\"[^\"]*\")"
   QSPAN = "\"[^\"]*\"|" SQ "[^" SQ "]*" SQ
   HD_HEAD = 1
   QB = "[\"" SQ "`]"
   ASSIGN = "^[A-Za-z_][A-Za-z0-9_]*=(\"[^\"]*\"|" SQ "[^" SQ "]*" SQ "|[^ \t]*)[ \t]+"
+  COMMAND_OVERRIDE = "^(awk|cat|cd|command|curl|cygpath|date|gh|git|grep|jq|mktemp|node|printf|python3|sed)$"
+  if (functions != "") while ((getline line < functions) > 0) {
+    gsub(/^[ \t]*(function[ \t]+)?|[ \t]*\(\).*/, "", line)
+    if (line !~ COMMAND_OVERRIDE) TD_NAMES[line] = 1
+  }
+  TD_CD = "(^|[ \t;&|({])cd[ \t]+(-[^ \t]+[ \t]+)*\"?$"
+  TD_SPECIAL = "<<-?[ \t]*|\\\\.?|\"|[$]\\(|[$]?" SQ "|[()#]"
   NOSYS_ON = "(GIT_CONFIG_NOSYSTEM" QB "?[ \t]*[=:][ \t]*" QB "?(1|true|yes)|GIT_CONFIG_SYSTEM" QB "?[ \t]*[=:])"
 }
 
@@ -216,26 +223,21 @@ function pj_join(s) {
   if (depth <= 0 || joined >= MAXJOIN) py_drain()
 }
 
-function hd_scan(s,   t, d, strip, hpos, hlen, qpos, qlen) {
-  if (s !~ /<</) return
-  t = s
-  gsub(/<<</, "\003\003\003", t)
-  while (1) {
-    hpos = match(t, HDRE) ? RSTART : 0
-    hlen = hpos ? RLENGTH : 0
-    qpos = match(t, QSPAN) ? RSTART : 0
-    qlen = qpos ? RLENGTH : 0
-    if (!hpos && !qpos) return
-    if (!hpos || (qpos && qpos < hpos)) { t = substr(t, qpos + qlen); continue }
-    d = substr(t, hpos, hlen)
-    t = substr(t, hpos + hlen)
-    strip = (d ~ /^<<-/)
-    sub(/^<<-?[ \t]*/, "", d)
-    sub(/^\\/, "", d)
-    sub("^" Q, "", d)
-    sub(Q "$", "", d)
-    if (d != "") { HD_DELIM[++HD_N] = d; HD_STRIP[HD_N] = strip }
-  }
+function hd_scan(s) {
+  if (!index(s, "<<")) return
+  gsub(/<<</, "\003\003\003", s)
+  HD_SCANNING = 1
+  td_code(s)
+  HD_SCANNING = 0
+}
+
+function hd_open(s, strip,   d) {
+  if (!match(s, HD_WORD)) return
+  d = substr(s, 1, RLENGTH)
+  sub(/^\\/, "", d)
+  sub("^" Q, "", d)
+  sub(Q "$", "", d)
+  if (d != "") { HD_DELIM[++HD_N] = d; HD_STRIP[HD_N] = strip }
 }
 
 function hd_is_term(raw, delim, strip,   t) {
@@ -244,7 +246,7 @@ function hd_is_term(raw, delim, strip,   t) {
   return t == delim
 }
 
-function hd_step(raw, codeline,   before) {
+function hd_step(raw,   before) {
   if (HD_ACTIVE) {
     hd_line = 1
     if (hd_is_term(raw, HD_DELIM[HD_HEAD], HD_STRIP[HD_HEAD])) {
@@ -255,7 +257,7 @@ function hd_step(raw, codeline,   before) {
   }
   hd_line = 0
   before = HD_N
-  hd_scan(codeline)
+  hd_scan(raw)
   if (HD_N > before) HD_ACTIVE = 1
 }
 
@@ -370,11 +372,271 @@ function unset_clears(s,   u, i) {
   return 1
 }
 
+function td_code(s,   c, out, dq, depth, outer) {
+  out = ""; dq = 0; depth = 0
+  while (match(s, TD_SPECIAL)) {
+    out = out substr(s, 1, RSTART - 1)
+    c = substr(s, RSTART, RLENGTH)
+    s = substr(s, RSTART + RLENGTH)
+    if (c == "\"") dq = !dq
+    else if (dq && c != "$(") c = "_"
+    else if (c == "$(") { outer[++depth] = dq; dq = 0 }
+    else if (c == "(") outer[++depth] = 0
+    else if (c ~ /^<</) { if (HD_SCANNING) hd_open(s, c ~ /^<<-/) }
+    else if (c == ")") { if (depth) dq = outer[depth--] }
+    else if (c == SQ || c == "$" SQ) {
+      if (match(s, c == SQ ? SQ : "(^|[^\\\\])(\\\\\\\\)*" SQ)) s = substr(s, RSTART + RLENGTH)
+      else s = ""
+      c = "_"
+    }
+    else if (c == "#") {
+      if (out == "" || out ~ /[ \t;]$/) { s = ""; c = "" }
+    }
+    else c = "_"
+    out = out c
+  }
+  TD_UNCLOSED = depth
+  return out s
+}
+
+function td_close(s,   depth, at) {
+  depth = 1; at = 0
+  while (match(s, /[()]/)) {
+    at += RSTART
+    if (substr(s, RSTART, 1) == "(") depth++
+    else if (--depth == 0) return at
+    s = substr(s, RSTART + 1)
+  }
+  return at + length(s) + 1
+}
+
+function td_leaves(rest,   w) {
+  if (rest ~ TD_STOP) return 1
+  if (match(rest, /^[A-Za-z_][A-Za-z0-9_:]*/)) {
+    w = substr(rest, 1, RLENGTH)
+    if (substr(rest, RLENGTH + 1, 1) != "=" && w != "true") { TD_HANDLER = w; return 1 }
+  }
+  return 0
+}
+
+function td_guarded(line, before, after,   rest) {
+  TD_HANDLER = ""
+  if (!match(before, /(^|[ \t;&|({!])[A-Za-z_][A-Za-z0-9_]*=("[^"]*|[^ \t"]*)$/)) return 0
+  if (index(substr(before, RSTART), "$(")) return 0
+  before = substr(before, 1, RSTART)
+  if (before ~ /(^|[ \t;&|({])(local|declare|typeset|readonly|export)[ \t]+([^;&|]*[ \t])?$/) return 0
+  rest = after
+  sub(/^[^ \t";&|]*"?/, "", rest)
+  sub(/^[ \t]+/, "", rest)
+  if (rest ~ /^;[ \t]*then([ \t]|$)/) return 1
+  if (line ~ /^[ \t]*(if|elif|while|until)[ \t]/ && rest !~ /^;[ \t]*(then|do)[ \t]+[^ \t]/) return 1
+  if (rest ~ /^&&/) return (rest ~ TD_STOP)
+  if (rest !~ /^\|\|/) return 0
+  sub(/^\|\|[ \t]*/, "", rest)
+  if (rest ~ /^[{][ \t]*$/) return 2
+  return td_leaves(rest)
+}
+
+function td_is_temp(body) {
+  sub(/^[ \t]+/, "", body)
+  while (sub(ASSIGN, "", body)) continue
+  sub(/^command[ \t]+/, "", body)
+  return body ~ /^mktemp[ \t]+([^)]*[ \t])?(-[A-Za-z]*d[A-Za-z]*|--directory)([ \t)]|$)/
+}
+
+function td_origin(body,   w) {
+  if (td_is_temp(body)) return "mktemp"
+  sub(/^[ \t]+/, "", body)
+  if (!match(body, /^[A-Za-z_][A-Za-z0-9_:]*/)) return ""
+  w = substr(body, 1, RLENGTH)
+  return (w != "mktemp" && substr(body, RLENGTH + 1, 1) ~ /^[ \t)]?$/) ? w : ""
+}
+
+function td_report(origin, var, ln, head) {
+  TD_CAND[++TD_N] = cur "\t" ln "\t" origin "\t" var "\t" (TD_HANDLER == "" ? "-" : TD_HANDLER) "\t" (head ~ TD_CD)
+}
+
+function td_reader(line, after) {
+  TD_HANDLER = ""
+  if (line !~ /^[ \t]*(IFS=[^ \t]*[ \t]+)?read[ \t][^;&|]*<[ \t]*<\([^;&|]*\)[ \t]*\|\|/) return 0
+  sub(/^[ \t]*\|\|[ \t]*/, "", after)
+  return td_leaves(after)
+}
+
+function td_captures(line, ln,   head, tail, end, body, origin, var, ok, opener) {
+  head = ""; tail = line
+  while (match(tail, /[$<]\(/)) {
+    opener = substr(tail, RSTART, 1)
+    head = head substr(tail, 1, RSTART - 1)
+    tail = substr(tail, RSTART + RLENGTH)
+    if (substr(tail, 1, 1) == "(") { head = head opener "("; continue }
+    end = td_close(tail)
+    body = substr(tail, 1, end - 1)
+    origin = td_origin(body)
+    if (origin != "") {
+      var = head
+      if (match(var, /[A-Za-z_][A-Za-z0-9_]*=("[^"]*|[^ \t"]*)$/)) { var = substr(var, RSTART); sub(/=.*/, "", var) }
+      else var = ""
+      ok = (opener == "<") ? td_reader(line, substr(tail, end + 1)) : td_guarded(line, head, substr(tail, end + 1))
+      if (ok == 2) { TD_BLOCK = ln; TD_BLOCK_ORIGIN = origin; TD_BLOCK_VAR = var }
+      else if (!ok || TD_HANDLER != "") td_report(origin, var, ln, head)
+      if (FN != "" && var != "") { TD_FROM[var] = TD_FROM[var] " " origin; TD_HOT = 1 }
+    }
+    head = head opener "("
+  }
+}
+
+function td_taint(line,   v, name, rhs) {
+  if (!match(line, /^[ \t]*(local[ \t]+)?[A-Za-z_][A-Za-z0-9_]*=/)) return
+  name = substr(line, RSTART, RLENGTH - 1)
+  rhs = substr(line, RSTART + RLENGTH)
+  sub(/^[ \t]*(local[ \t]+)?/, "", name)
+  for (v in TD_FROM)
+    if (v != name && TD_FROM[v] != "" && td_reads(rhs, v)) TD_FROM[name] = TD_FROM[name] TD_FROM[v]
+}
+
+function td_reads(s, v,   at) {
+  while (at = index(s, v)) {
+    if ((at > 1 && substr(s, at - 1, 1) == "$") || (at > 2 && substr(s, at - 2, 2) == "${"))
+      if (substr(s, at + length(v), 1) !~ /[A-Za-z0-9_]/) return 1
+    s = substr(s, at + length(v))
+  }
+  return 0
+}
+
+function td_prints(line,   v, k, n, o) {
+  gsub(/[0-9&]*>[ \t]*\/dev\/null/, "", line)
+  if (line !~ /(^|[ \t;&|({])(printf|echo|pwd|cygpath)([ \t);]|$)/ || line ~ />[^&]/) return
+  for (v in TD_FROM)
+    if (TD_FROM[v] != "" && td_reads(line, v)) {
+      n = split(TD_FROM[v], o, " ")
+      for (k = 1; k <= n; k++) TD_YIELD[cur, FN] = TD_YIELD[cur, FN] " " o[k]
+    }
+}
+
+function td_writes(seg) {
+  return index(seg, "git") && seg ~ /git[A-Za-z_]*[ \t]+(-[^ \t]+[ \t]+[^ \t]+[ \t]+)*commit([ \t]|$)/
+}
+
+function td_candidate(line,   w) {
+  if (index(line, "mktemp")) return 1
+  while (match(line, /[$<]\([ \t]*[A-Za-z_][A-Za-z0-9_:]*/)) {
+    w = substr(line, RSTART + 2, RLENGTH - 2)
+    sub(/^[ \t]+/, "", w)
+    if (w in TD_NAMES) return 1
+    line = substr(line, RSTART + RLENGTH)
+  }
+  return 0
+}
+
+function td_logical(s, ln,   line, name) {
+  if (TD_OPEN != "") {
+    TD_OPEN = TD_OPEN " " s
+    td_code(TD_OPEN)
+    if (TD_UNCLOSED && ++TD_OPEN_N < MAXJOIN) return
+    s = TD_OPEN; ln = TD_OPEN_LN; TD_OPEN = ""
+  }
+  if (TD_BLOCK) {
+    if (s ~ TD_STOP) TD_BLOCK = 0
+    else if (s ~ /^[ \t]*[}]/) { TD_HANDLER = ""; td_report(TD_BLOCK_ORIGIN, TD_BLOCK_VAR, TD_BLOCK); TD_BLOCK = 0 }
+  }
+  line = s
+  if (index(s, "()") && match(s, /^[ \t]*(function[ \t]+)?[A-Za-z_][A-Za-z0-9_:]*[ \t]*\(\)[ \t]*[{(]/)) {
+    name = substr(s, RSTART, RLENGTH)
+    line = substr(s, RSTART + RLENGTH)
+    sub(/^[ \t]*(function[ \t]+)?/, "", name)
+    sub(/[ \t]*\(\).*/, "", name)
+    match(s, /^[ \t]*/)
+    FN = name; FN_END = substr(s, 1, RLENGTH)
+    FN_ONELINE = (line ~ /[})][ \t]*$/)
+    split("", TD_FROM); TD_HOT = 0
+    TD_DEF[cur, FN] = 1
+  } else if (FN != "" && (index(s, FN_END "}") == 1 || index(s, FN_END ")") == 1)) FN = ""
+  if (td_candidate(line)) {
+    line = td_code(line)
+    if (TD_UNCLOSED && TD_OPEN_N < MAXJOIN && line ~ /[$<]\([ \t]*[A-Za-z_]/) { TD_OPEN = s; TD_OPEN_LN = ln; TD_OPEN_N = 0; return }
+    td_captures(line, ln)
+  }
+  if (FN != "") {
+    if (index(line, "exit") && line ~ /(^|[ \t;&|])exit([ \t;]|$)/) TD_EXITS[cur, FN] = 1
+    if (index(line, "mktemp") && td_is_temp(line)) TD_YIELD[cur, FN] = TD_YIELD[cur, FN] " mktemp"
+    if (TD_HOT && index(line, "$")) { line = td_code(line); td_taint(line); td_prints(line) }
+    if (FN_ONELINE) FN = ""
+  }
+}
+
+function td_nearest(file, base,   dir, f, n, j) {
+  dir = file
+  n = split(TD_BY_BASE[base], f, " ")
+  while (n) {
+    if (!sub(/[^\/]*\/?$/, "", dir)) dir = ""
+    for (j = 1; j <= n; j++) if (f[j] != file && index(f[j], dir) == 1) return f[j]
+    if (dir == "") return ""
+  }
+  return ""
+}
+
+function td_link(   file, n, k, b, near) {
+  for (file in TD_SOURCES) {
+    n = split(TD_SOURCES[file], b, " ")
+    for (k = 1; k <= n; k++) {
+      near = td_nearest(file, b[k])
+      if (near != "") TD_HELPERS[file] = TD_HELPERS[file] " " near
+    }
+  }
+}
+
+function td_home(file, name, table,   queue, n, i, k, m, h, seen) {
+  queue[n = 1] = file; seen[file] = 1
+  for (i = 1; i <= n; i++) {
+    if ((queue[i], name) in table) return queue[i]
+    if ((queue[i], name) in TD_DEF) return ""
+    m = split(TD_HELPERS[queue[i]], h, " ")
+    for (k = 1; k <= m; k++) if (!(h[k] in seen)) { seen[h[k]] = 1; queue[++n] = h[k] }
+  }
+  return ""
+}
+
+function td_corpus(   queue, n, i, k, m, h) {
+  n = 0
+  for (i in TD_FILES) if (i ~ /\.test\.sh$/) { TD_CORPUS[i] = 1; queue[++n] = i }
+  for (i = 1; i <= n; i++) {
+    m = split(TD_HELPERS[queue[i]], h, " ")
+    for (k = 1; k <= m; k++) if (!(h[k] in TD_CORPUS)) { TD_CORPUS[h[k]] = 1; queue[++n] = h[k] }
+  }
+}
+
+function td_resolve(   key, k, n, o, grew, p, c, home) {
+  td_link()
+  for (key in TD_YIELD) if (TD_YIELD[key] ~ /(^| )mktemp( |$)/) TD_TEMP[key] = 1
+  do {
+    grew = 0
+    for (key in TD_YIELD) {
+      if (key in TD_TEMP) continue
+      split(key, p, SUBSEP)
+      n = split(TD_YIELD[key], o, " ")
+      for (k = 1; k <= n; k++)
+        if (td_home(p[1], o[k], TD_TEMP) != "") { TD_TEMP[key] = 1; grew = 1; break }
+    }
+  } while (grew)
+  for (key in TD_TEMP) { split(key, p, SUBSEP); TD_PRINTS[p[2]] = 1 }
+  td_corpus()
+  for (k = 1; k <= TD_N; k++) {
+    split(TD_CAND[k], c, "\t")
+    if (!(c[1] in TD_CORPUS) || (c[3] != "mktemp" && !(c[3] in TD_PRINTS))) continue
+    home = (c[3] == "mktemp") ? c[1] : td_home(c[1], c[3], TD_TEMP)
+    if (home == "" || !(c[6] || TD_WRITES[c[1]] || TD_WRITES[home])) continue
+    if (c[5] != "-" && td_home(c[1], c[5], TD_EXITS) != "") continue
+    print "T\t" c[1] "\t" c[2] ": " (c[4] == "" ? "" : c[4] "=") "$(" c[3] (c[3] == "mktemp" ? " -d)" : ")")
+  }
+}
+
 function sh_logical(s,   rest, path, fixture, n, i, segs) {
     n = split(s, segs, /[ \t]*(\|\||&&|;)[ \t]*/)
   sh_global(s, SH_LN, SH_DATA_ONLY, s ~ /GIT_CONFIG_([^A-Za-z0-9_]|$)/ && s ~ /unset/)
   for (i = 1; i <= n; i++) {
     fixture = is_fixture(segs[i])
+    if (fixture || (!SH_DATA_ONLY && td_writes(segs[i]))) TD_WRITES[cur] = 1
     if (fixture) print "FIXTURE\t" cur
     if (SH_DATA_ONLY) continue
     if (unset_clears(segs[i])) SH_UNSET = 1
@@ -382,6 +644,7 @@ function sh_logical(s,   rest, path, fixture, n, i, segs) {
     else if (fixture) SH_ENV_GAP = 1
   }
   if (SH_DATA_ONLY) return
+  td_logical(sh_raw, SH_LN)
   if (s ~ /^[ \t]*(source|\.)[ \t]+/) {
     rest = s
     sub(/^[ \t]*(source|\.)[ \t]+/, "", rest)
@@ -389,17 +652,18 @@ function sh_logical(s,   rest, path, fixture, n, i, segs) {
       path = substr(rest, RSTART, RLENGTH)
       g_ev("C", SH_LN, path)
       sub(/.*\//, "", path)
-      if (path != "") print "SOURCE\t" cur "\t" path
+      if (path != "") { print "SOURCE\t" cur "\t" path; TD_SOURCES[cur] = TD_SOURCES[cur] " " path }
     }
   }
 }
 
 function sh_drain() {
-  if (sh_pending != "") { SH_LN = sstart; sh_logical(sh_pending); sh_pending = ""; sh_joined = 0 }
+  if (sh_pending != "") { SH_LN = sstart; sh_logical(sh_pending); sh_pending = ""; sh_raw = ""; sh_joined = 0 }
 }
 
 function sh_flush() {
   sh_drain()
+  if (TD_OPEN != "") { TD_OPEN_N = MAXJOIN; td_logical("", TD_OPEN_LN) }
   if (cur != "" && (SH_UNSET || (SH_ENV && !SH_ENV_GAP))) print "CLEARS\t" cur
 }
 
@@ -408,8 +672,14 @@ FILENAME != cur {
   cur = FILENAME
   split("", CLEARED); split("", BOUND); split("", LOOPVAR); split("", CONST)
   pending = ""; depth = 0; joined = 0
-  sh_pending = ""; sh_joined = 0
+  sh_pending = ""; sh_raw = ""; sh_joined = 0
   SH_UNSET = 0; SH_ENV = 0; SH_ENV_GAP = 0
+  TD_OPEN = ""; TD_OPEN_N = 0
+  TD_STOP = "(^|[ \t;{(])(exit" (FILENAME ~ /\.test\.sh$/ ? "" : "|return") ")([ \t;})]|$)"
+  FN = ""; TD_BLOCK = 0; TD_HOT = 0; split("", TD_FROM)
+  TD_FILES[FILENAME] = 1
+  td_base = FILENAME; sub(/.*\//, "", td_base)
+  TD_BY_BASE[td_base] = TD_BY_BASE[td_base] " " FILENAME
   split("", HD_DELIM); split("", HD_STRIP)
   HD_N = 0; HD_HEAD = 1; HD_ACTIVE = 0; hd_line = 0; SH_DATA_ONLY = 0
   G_LAST = ""; split("", ENVK); split("", ENVG); split("", ENVN); split("", LOOPG); split("", LOOPN)
@@ -421,7 +691,7 @@ FILENAME != cur {
   if (isjs) sub(/(^|[ \t])\/\/.*/, "", code)
   else sub(/#.*/, "", code)
   hd_line = 0
-  if (!ispy && !isjs) hd_step(line, code)
+  if (!ispy && !isjs) hd_step(line)
 }
 isjs {
   if (line ~ /^[ \t]*\/\/[ \t]*fixture-isolation-scope:[ \t]*[^ \t]/) print "SCOPE\t" FILENAME
@@ -449,9 +719,11 @@ hd_line {
   piece = code
   cont = is_cont(code)
   if (cont) sub(/[ \t]*\\[ \t]*$/, "", piece)
-  if (sh_pending == "") sstart = FNR
+  if (sh_pending == "") { sstart = FNR; sh_raw = "" }
   sh_pending = (sh_pending == "" ? piece : sh_pending " " piece)
+  if (cont) sub(/[ \t]*\\[ \t]*$/, "", line)
+  sh_raw = (sh_raw == "" ? line : sh_raw " " line)
   sh_joined++
   if (!cont || sh_joined >= MAXJOIN) sh_drain()
 }
-END { py_drain(); flush_py(); sh_flush(); g_flush() }
+END { py_drain(); flush_py(); sh_flush(); g_flush(); td_resolve() }
