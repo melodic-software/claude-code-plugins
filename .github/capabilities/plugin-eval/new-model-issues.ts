@@ -53,7 +53,7 @@ export function newModelIssue(model: string, cases: NewModelCases["cases"], repo
     type: "Task",
     labels: ["recurring"],
     body: `${newModelMarker(model)}
-The latest Claude Code release starts \`${model}\` for a family name, and no run of the new-model cases on that model is on record. Found by ${runUrl}.
+The Claude Code release that ${runUrl} checked starts \`${model}\` for a family name, and no run of the new-model cases on that model is on record.
 
 ## Proposed work
 
