@@ -157,6 +157,16 @@ else
   fail "a total slow only the first time should pass on the second timing: $out"
 fi
 
+r="$TMP/slow"
+mkdir -p "$TMP/with spaces"
+out="$(TMPDIR="$TMP/with spaces" gate --root "$r" --force --runs 1 --budget-ms 200 2>&1)"
+rc=$?
+if [[ $rc -eq 1 && "$out" == *"commit-entry timed again: "*"FAIL: pre-commit took"* && "$out" != *"paste:"* ]]; then
+  ok "an over-budget hook still fails when timed again under a TMPDIR with spaces"
+else
+  fail "a slow hook should fail its retry when TMPDIR has spaces (exit $rc): $out"
+fi
+
 r="$TMP/nostart"
 make_root "$r" ':' ':'
 rm "$r/.lefthook/pre-commit/commit-entry.sh"
