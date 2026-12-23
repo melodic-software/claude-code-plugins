@@ -515,6 +515,6 @@ test("publishBlocker reads closed issues newest first and files a new blocker wh
   const found = await publish(3);
   assert.equal(found.action, "reopened");
   assert.equal(found.reads, 3);
-  assert.match(found.first, /&sort=created&direction=desc&/u);
+  assert.match(String(found.first), /&sort=created&direction=desc&/u);
   assert.equal((await publish(0)).action, "created");
 });

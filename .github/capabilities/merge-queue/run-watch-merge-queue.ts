@@ -151,7 +151,7 @@ function readActionableFragmentCandidate(
   const relativePath = `.changes/${entry.subdir}/${entry.file}`;
   const createdAt = readTimestamp(repoRoot, relativePath) || "unknown";
   const ms = Date.parse(createdAt);
-  return { path: relativePath, createdAt, ms: Number.isNaN(ms) ? Infinity : ms };
+  return { path: relativePath, createdAt, ms: Number.isNaN(ms) ? Number.POSITIVE_INFINITY : ms };
 }
 
 export function findOldestActionableFragment(
