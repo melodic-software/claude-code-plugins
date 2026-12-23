@@ -1,7 +1,5 @@
 ---
-bump: patch
+bump: none
 ---
 
-### Changed
-
-- The commit hooks look up the Ruff config once per run of files in the same directory instead of once per file. Results are unchanged.
+The Ruff adapter no longer sets a variable that nothing reads; nothing a user runs changed.

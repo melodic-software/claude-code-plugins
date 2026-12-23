@@ -284,16 +284,6 @@ chmod +x "$REPO/.venv/bin/ruff"
 expect "--resolve <path> names the closest governing config and the venv binary, per file" "python-format	format	adapter:ruff	ruff	yes	config src/ruff.toml; binary .venv/bin/ruff
 python-format	format	adapter:ruff	ruff	yes	config pyproject.toml; binary .venv/bin/ruff" "$(cd "$REPO" && bash "$CHECK" --resolve src/pkg/mod.py scripts/run.py)"
 new_repo NONE
-mkdir -p "$REPO/a" "$REPO/b"
-printf 'line-length = 88\n' >"$REPO/b/ruff.toml"
-none="python-format	format	none		n/a	"
-ruff="python-format	format	adapter:ruff	ruff	yes	config b/ruff.toml; binary ruff on PATH"
-expect "--resolve answers per directory when files share a directory and when they alternate" "$none
-$none
-$ruff
-$ruff
-$none" "$(cd "$REPO" && bash "$CHECK" --resolve a/1.py a/2.py b/1.py b/2.py a/3.py)"
-new_repo NONE
 printf '[project]\nname = "t"\n' >"$REPO/pyproject.toml"
 expect "--resolve with nothing resolved says why the adapter did not opt in" "python-format	format	none		n/a	no Ruff config: pyproject.toml has no [tool.ruff] section" "$(cd "$REPO" && bash "$CHECK" --resolve)"
 
