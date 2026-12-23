@@ -54,6 +54,12 @@ def load_clips(audio_dir: str, steps: list[Step]) -> dict[tuple[str, str], Clip]
     return clips
 
 
+def source_in(sg: Segment, t_out: float) -> float:
+    """Source time `sg` shows at output time `t_out`, held at the segment's ends outside it."""
+    u = min(max((t_out - sg["out0"]) / max(sg["out1"] - sg["out0"], 1e-9), 0.0), 1.0)
+    return sg["src0"] + (sg["src1"] - sg["src0"]) * u
+
+
 class OutputTimeline:
     """Output times for the segments. Change a segment's `dur` and call retime() to move the rest."""
 
@@ -66,9 +72,10 @@ class OutputTimeline:
         title: bool,
     ) -> None:
         self.segments, self.steps, self.cfg, self.title = segments, steps, cfg, title
-        self.total = self.retime()
+        self.total = 0.0
+        self.retime()
 
-    def retime(self) -> float:
+    def retime(self) -> None:
         """Sets every segment's out0 and out1. A segment before a stepped one is extended to the next output
         frame, so its out1 - out0 can be up to a frame longer than its `dur`; `dur` stays the planned length,
         because the extension changes whenever an earlier segment grows."""
@@ -90,7 +97,6 @@ class OutputTimeline:
                 "from": "title",
             }
         self.total = o
-        return o
 
     def seg_idx(self, step: str, kind: str) -> list[int]:
         return [
@@ -118,10 +124,7 @@ class OutputTimeline:
     def src_of(self, t_out: float) -> float:
         """Source time shown at output time `t_out`."""
         sg = next((s for s in self.segments if t_out < s["out1"]), self.segments[-1])
-        u = min(
-            max((t_out - sg["out0"]) / max(sg["out1"] - sg["out0"], 1e-9), 0.0), 1.0
-        )
-        return sg["src0"] + (sg["src1"] - sg["src0"]) * u
+        return source_in(sg, t_out)
 
     def caption_spans(self) -> list[dict[str, Any]]:
         caps: list[dict[str, Any]] = []
