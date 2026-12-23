@@ -197,12 +197,12 @@ run() {
   if [[ -z "${DOCS_FIXTURE:-}" && -z "${RUN_FETCH:-}" && " ${*:2} " != *" --docs-dir "* ]]; then
     docs_args=(--docs-dir "$DOCS")
   fi
-  SETTINGS_AUDIT_ENGINE_FIXTURE_DIR="$1/project" \
-    SETTINGS_AUDIT_ENGINE_USER_DIR="$1/user" \
+  SETTINGS_AUDIT_ENGINE_FIXTURE_DIR="${RUN_PROJECT_DIR:-$1/project}" \
+    SETTINGS_AUDIT_ENGINE_USER_DIR="${RUN_USER_DIR:-$1/user}" \
     SETTINGS_AUDIT_ENGINE_INSTALLED_JSON="$1/registry.json" \
     SETTINGS_AUDIT_ENGINE_BASELINE_FILE="$BASELINE" \
     SETTINGS_AUDIT_ENGINE_DEBUG_DIR="$1/debug" \
-    SETTINGS_AUDIT_ENGINE_SKIP_DRIFT=1 \
+    SETTINGS_AUDIT_ENGINE_SKIP_DRIFT="${RUN_SKIP_DRIFT:-1}" \
     FETCH_DOCS_FIXTURE_DIR="${DOCS_FIXTURE:-$DOCS}" \
     DOCS_CACHE_DIR="$(mktemp -d "$TEST_TMPDIR/cache-run.XXXXXX")" \
     SETTINGS_AUDIT_ENGINE_CLAUDE_BIN="${CLI_BIN:-$CLI}" \
@@ -211,6 +211,22 @@ run() {
 }
 
 CLEAN_SETTINGS='{"$schema":"https://json.schemastore.org/claude-code-settings.json","permissions":{"deny":["Read(./.env)","Read(**/*.pem)","Bash(git push --force *)","Bash(git reset --hard *)"],"ask":["Bash(git push *)"],"allow":["Bash(git commit *)","Bash(git fetch *)","Bash(git stash *)"]}}'
+
+GUARD_SETTINGS='{"$schema":"https://json.schemastore.org/claude-code-settings.json","permissions":{"deny":["Read(./.env)","Read(**/*.pem)"],"ask":["Bash(git push *)"]},"enabledPlugins":{"guard@mkt":true},"extraKnownMarketplaces":{"mkt":{"source":{"source":"directory","path":"../mkt"}}}}'
+guard_machine() {
+  local settings_filter="$2" matcher="$3" coverage="$4" script="${5:-git.sh}" root hooks
+  root="$(make_machine "$1")"
+  hooks="$root/mkt/plugins/guard/hooks"
+  mkdir -p "$root/mkt/.claude-plugin" "$hooks"
+  jq -c "$settings_filter" <<<"$GUARD_SETTINGS" >"$root/project/.claude/settings.json"
+  printf '%s\n' '{"name":"mkt","plugins":[{"name":"guard","source":"./plugins/guard"}]}' >"$root/mkt/.claude-plugin/marketplace.json"
+  printf '{"hooks":{"PreToolUse":[{"matcher":"%s","hooks":[{"type":"command","command":"\\"${CLAUDE_PLUGIN_ROOT}\\"/hooks/%s"}]}]}}\n' "$matcher" "$script" >"$hooks/hooks.json"
+  printf '%s\n' "$coverage" >"$hooks/coverage.json"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$hooks/$script"
+  printf '%s' "$root"
+}
+
+row_state() { jq -r --arg c "$1" '.rows[] | select(.claim == $c) | "\(.status) \(.severity)"' <<<"$out"; }
 
 m="$(make_machine clean)"
 printf '%s\n' "$CLEAN_SETTINGS" >"$m/project/.claude/settings.json"
@@ -335,13 +351,8 @@ PY
   assert_eq "case 2: anchor matches the reference derivation" "$py_anchor" "$anchor"
 fi
 
-m="$(make_machine manifest)"
-mkdir -p "$m/mkt/.claude-plugin" "$m/mkt/plugins/guard/hooks"
-printf '%s\n' '{"$schema":"https://json.schemastore.org/claude-code-settings.json","permissions":{"deny":["Read(./.env)","Read(**/*.pem)"],"ask":["Bash(git push *)"]},"enabledPlugins":{"guard@mkt":true},"extraKnownMarketplaces":{"mkt":{"source":{"source":"directory","path":"../mkt"}}}}' >"$m/project/.claude/settings.json"
-printf '%s\n' '{"name":"mkt","plugins":[{"name":"guard","source":"./plugins/guard"}]}' >"$m/mkt/.claude-plugin/marketplace.json"
-printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Bash|PowerShell","hooks":[{"type":"command","command":"\"${CLAUDE_PLUGIN_ROOT}\"/hooks/git.sh"}]}]}}' >"$m/mkt/plugins/guard/hooks/hooks.json"
-printf '%s\n' '{"schemaVersion":1,"coverage":[{"hook":"hooks/git.sh","event":"PreToolUse","matcher":"Bash|PowerShell","decision":"block","families":["destructive-bash-deny"],"patterns":["Bash(git push --force *)","Bash(git reset --hard *)","Read(./.env)"],"levers":[{"kind":"userConfig","name":"git_enabled","effect":"off switch"}]}]}' >"$m/mkt/plugins/guard/hooks/coverage.json"
-printf '#!/usr/bin/env bash\nexit 0\n' >"$m/mkt/plugins/guard/hooks/git.sh"
+m="$(guard_machine manifest '.' 'Bash|PowerShell' \
+  '{"schemaVersion":1,"coverage":[{"hook":"hooks/git.sh","event":"PreToolUse","matcher":"Bash|PowerShell","decision":"block","families":["destructive-bash-deny"],"patterns":["Bash(git push --force *)","Bash(git reset --hard *)","Read(./.env)"],"levers":[{"kind":"userConfig","name":"git_enabled","effect":"off switch"}]}]}')"
 rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
 assert_exit "case 3: covered families leave no error" 0 "$rc"
@@ -351,25 +362,16 @@ assert_eq "case 3: a Read pattern on a Bash matcher is not covered" "0" "$(jq '[
 assert_eq "case 3: manifest recorded" "1" "$(jq '.coverage_manifests | length' <<<"$out")"
 assert_eq "case 3: a plugin with no manifest declares no dependencies" "0" "$(jq '[.rows[] | select(.claim=="dependencies-unread:guard@mkt")] | length' <<<"$out")"
 
-m="$(make_machine manifest-ask)"
-mkdir -p "$m/mkt/.claude-plugin" "$m/mkt/plugins/guard/hooks"
-printf '%s\n' '{"$schema":"https://json.schemastore.org/claude-code-settings.json","permissions":{"deny":["Read(./.env)","Read(**/*.pem)"]},"enabledPlugins":{"guard@mkt":true},"extraKnownMarketplaces":{"mkt":{"source":{"source":"directory","path":"../mkt"}}}}' >"$m/project/.claude/settings.json"
-printf '%s\n' '{"name":"mkt","plugins":[{"name":"guard","source":"./plugins/guard"}]}' >"$m/mkt/.claude-plugin/marketplace.json"
-printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"\"${CLAUDE_PLUGIN_ROOT}\"/hooks/git.sh"}]}]}}' >"$m/mkt/plugins/guard/hooks/hooks.json"
-printf '%s\n' '{"schemaVersion":1,"coverage":[{"hook":"hooks/git.sh","event":"PreToolUse","matcher":"Bash","decision":"block","families":["destructive-bash-deny"],"patterns":["Bash(git push *)"],"levers":[]}]}' >"$m/mkt/plugins/guard/hooks/coverage.json"
-printf '#!/usr/bin/env bash\nexit 0\n' >"$m/mkt/plugins/guard/hooks/git.sh"
-rc=0
-out=$(run "$m" --json 2>&1) || rc=$?
+m="$(guard_machine manifest-ask 'del(.permissions.ask)' 'Bash' \
+  '{"schemaVersion":1,"coverage":[{"hook":"hooks/git.sh","event":"PreToolUse","matcher":"Bash","decision":"block","families":["destructive-bash-deny"],"patterns":["Bash(git push *)"],"levers":[]}]}')"
+out=$(run "$m" --json 2>&1)
 push_ask="$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Bash(git push *)") | .detail' <<<"$out")"
 assert_contains "case 3b: the live-hook row is used" "$push_ask" "a live PreToolUse hook already blocks it"
 assert_contains "case 3b: the live-hook row says an ask rule blocks unattended pushes" "$push_ask" "auto-denied under dontAsk"
 
-m="$(make_machine manifest-exec)"
-mkdir -p "$m/mkt/.claude-plugin" "$m/mkt/plugins/guard/hooks"
-printf '%s\n' '{"$schema":"https://json.schemastore.org/claude-code-settings.json","permissions":{"deny":["Read(./.env)","Read(**/*.pem)"],"ask":["Bash(git push *)"]},"enabledPlugins":{"guard@mkt":true},"extraKnownMarketplaces":{"mkt":{"source":{"source":"directory","path":"../mkt"}}}}' >"$m/project/.claude/settings.json"
-printf '%s\n' '{"name":"mkt","plugins":[{"name":"guard","source":"./plugins/guard"}]}' >"$m/mkt/.claude-plugin/marketplace.json"
+m="$(guard_machine manifest-exec '.' 'Bash' \
+  '{"schemaVersion":1,"coverage":[{"hook":"hooks/git.mjs","event":"PreToolUse","matcher":"Bash","decision":"block","families":["destructive-bash-deny"],"patterns":["Bash(git push --force *)","Bash(git reset --hard *)"],"levers":[]}]}' git.mjs)"
 printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"node","args":["${CLAUDE_PLUGIN_ROOT}/hooks/git.mjs"]}]}]}}' >"$m/mkt/plugins/guard/hooks/hooks.json"
-printf '%s\n' '{"schemaVersion":1,"coverage":[{"hook":"hooks/git.mjs","event":"PreToolUse","matcher":"Bash","decision":"block","families":["destructive-bash-deny"],"patterns":["Bash(git push --force *)","Bash(git reset --hard *)"],"levers":[]}]}' >"$m/mkt/plugins/guard/hooks/coverage.json"
 printf 'process.exit(0)\n' >"$m/mkt/plugins/guard/hooks/git.mjs"
 rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
@@ -378,13 +380,8 @@ assert_eq "case 3c: the script in args matches the manifest entry" "0" "$(jq '[.
 assert_eq "case 3c: force push demoted to info" "info" "$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Bash(git push --force *)") | .severity' <<<"$out")"
 assert_contains "case 3c: the live-hook row is used" "$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Bash(git push --force *)") | .detail' <<<"$out")" "a live PreToolUse hook already blocks it"
 
-m="$(make_machine lever)"
-mkdir -p "$m/mkt/.claude-plugin" "$m/mkt/plugins/guard/hooks"
-printf '%s\n' '{"$schema":"https://json.schemastore.org/claude-code-settings.json","disableAllHooks":true,"permissions":{"deny":["Read(./.env)","Read(**/*.pem)"],"ask":["Bash(git push *)"]},"enabledPlugins":{"guard@mkt":true},"extraKnownMarketplaces":{"mkt":{"source":{"source":"directory","path":"../mkt"}}}}' >"$m/project/.claude/settings.json"
-printf '%s\n' '{"name":"mkt","plugins":[{"name":"guard","source":"./plugins/guard"}]}' >"$m/mkt/.claude-plugin/marketplace.json"
-printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"\"${CLAUDE_PLUGIN_ROOT}\"/hooks/git.sh"}]}]}}' >"$m/mkt/plugins/guard/hooks/hooks.json"
-printf '%s\n' '{"schemaVersion":1,"coverage":[{"hook":"hooks/git.sh","event":"PreToolUse","matcher":"Bash","decision":"block","families":["destructive-bash-deny"],"patterns":["Bash(git push --force *)","Bash(git reset --hard *)"],"levers":[]}]}' >"$m/mkt/plugins/guard/hooks/coverage.json"
-printf '#!/usr/bin/env bash\nexit 0\n' >"$m/mkt/plugins/guard/hooks/git.sh"
+m="$(guard_machine lever '.disableAllHooks = true' 'Bash' \
+  '{"schemaVersion":1,"coverage":[{"hook":"hooks/git.sh","event":"PreToolUse","matcher":"Bash","decision":"block","families":["destructive-bash-deny"],"patterns":["Bash(git push --force *)","Bash(git reset --hard *)"],"levers":[]}]}')"
 rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
 assert_exit "case 4: not-live coverage keeps the error" 1 "$rc"
@@ -395,8 +392,7 @@ assert_contains "case 4: lever row reports it set" "$(jq -r '.rows[] | select(.c
 m="$(make_machine modplane)"
 printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {pluginConfigs:{"cc-plugin-sec-default@builtin":{options:{allowManagedModsOnly:true}}}}' >"$m/project/.claude/settings.json"
 printf '%s\n' '{"prependPlugins":["acme-guard@acme","sec-default@builtin"]}' >"$m/user/settings.json"
-rc=0
-out=$(SETTINGS_AUDIT_MANAGED_PATH="$m/managed.json" run "$m" --json 2>&1) || rc=$?
+out=$(SETTINGS_AUDIT_MANAGED_PATH="$m/managed.json" run "$m" --json 2>&1)
 assert_contains "case 4m: a user-scope prependPlugins is reported with its scope rule" \
   "$(jq -r '.rows[] | select(.claim=="mod-key-set:prependPlugins:user") | .detail' <<<"$out")" "no managed settings"
 assert_eq "case 4m: a project-scope guard option is an info finding" "info" \
@@ -406,21 +402,18 @@ assert_eq "case 4m: an unset key gets an unset row" "ok" \
 assert_eq "case 4m: the mod-plane keys never feed the lever rows" "0" \
   "$(jq -r '[.rows[] | select(.claim | startswith("lever-set:"))] | length' <<<"$out")"
 printf '%s\n' '{"pluginConfigs":{"cc-plugin-sec-default@builtin":{"options":{"allowModsToOverrideDenyRules":true}}}}' >"$m/managed.json"
-rc=0
-out=$(SETTINGS_AUDIT_MANAGED_PATH="$m/managed.json" run "$m" --json 2>&1) || rc=$?
+out=$(SETTINGS_AUDIT_MANAGED_PATH="$m/managed.json" run "$m" --json 2>&1)
 assert_eq "case 4m: with managed settings present, a user-scope prependPlugins is an info finding" "info" \
   "$(jq -r '.findings[] | select(.identity.claim=="mod-key-unread-scope:prependPlugins:user") | .severity' <<<"$out")"
 assert_eq "case 4m: a managed guard option gets a set row" "ok" \
   "$(jq -r '.rows[] | select(.claim=="mod-key-set:allowModsToOverrideDenyRules:managed") | .status' <<<"$out")"
-rc=0
-out=$(SETTINGS_AUDIT_MANAGED_PATH="$m/managed.json" run "$m" --table 2>&1) || rc=$?
+out=$(SETTINGS_AUDIT_MANAGED_PATH="$m/managed.json" run "$m" --table 2>&1)
 assert_contains "case 4m: the table prints a set mod-plane key" "$out" "allowModsToOverrideDenyRules set in managed to true"
 
 m="$(make_machine fnhooks)"
 printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {env:{"CLAUDE_CODE_ENABLE_FUNCTION_HOOKS":"0"}}' >"$m/project/.claude/settings.json"
 printf '%s\n' '{"env":{"CLAUDE_CODE_ENABLE_FUNCTION_HOOKS":"1"}}' >"$m/user/settings.json"
-rc=0
-out=$(run "$m" --json 2>&1) || rc=$?
+out=$(run "$m" --json 2>&1)
 assert_eq "case 4f: a project env value of 0 is a warning" "warning" \
   "$(jq -r '.findings[] | select(.identity.claim=="function-hooks-flag-dead" and .identity.sites[0].surface==".claude/settings.json") | .severity' <<<"$out")"
 assert_eq "case 4f: the user scope is read too" "1" \
@@ -482,24 +475,11 @@ assert_contains "case 4h: the variable row says the statement was not confirmed"
   "$(jq -r '.rows[] | select(.claim=="function-hooks-flag-dead") | .detail' <<<"$out")" "could not be confirmed"
 
 write_surface_lock() {
-  local value="$2"
-  m="$(make_machine "surface-$1")"
-  mkdir -p "$m/mkt/.claude-plugin" "$m/mkt/plugins/guard/hooks"
-  jq -n --argjson lock "$value" '{
-    "$schema": "https://json.schemastore.org/claude-code-settings.json",
-    strictPluginOnlyCustomization: $lock,
-    permissions: {deny: ["Read(./.env)"], ask: ["Bash(git push *)"]},
-    enabledPlugins: {"guard@mkt": true},
-    extraKnownMarketplaces: {mkt: {source: {source: "directory", path: "../mkt"}}}
-  }' >"$m/project/.claude/settings.json"
-  printf '%s\n' '{"name":"mkt","plugins":[{"name":"guard","source":"./plugins/guard"}]}' >"$m/mkt/.claude-plugin/marketplace.json"
-  printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"\"${CLAUDE_PLUGIN_ROOT}\"/hooks/git.sh"}]}]}}' >"$m/mkt/plugins/guard/hooks/hooks.json"
-  printf '%s\n' '{"schemaVersion":1,"coverage":[{"hook":"hooks/git.sh","event":"PreToolUse","matcher":"Bash","decision":"block","families":["destructive-bash-deny"],"patterns":["Bash(git push --force *)"],"levers":[]}]}' >"$m/mkt/plugins/guard/hooks/coverage.json"
-  printf '#!/usr/bin/env bash\nexit 0\n' >"$m/mkt/plugins/guard/hooks/git.sh"
+  m="$(guard_machine "surface-$1" ".strictPluginOnlyCustomization = $2 | .permissions.deny = [\"Read(./.env)\"]" Bash \
+    '{"schemaVersion":1,"coverage":[{"hook":"hooks/git.sh","event":"PreToolUse","matcher":"Bash","decision":"block","families":["destructive-bash-deny"],"patterns":["Bash(git push --force *)"],"levers":[]}]}')"
 }
 write_surface_lock mcp '["mcp"]'
-rc=0
-out=$(run "$m" --json 2>&1) || rc=$?
+out=$(run "$m" --json 2>&1)
 assert_eq "case 4b: force push stays info" "info" "$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Bash(git push --force *)") | .severity' <<<"$out")"
 assert_contains "case 4b: the lever row says hooks are not locked" "$(jq -r '.rows[] | select(.claim=="lever-set:strictPluginOnlyCustomization") | .detail' <<<"$out")" "hooks are not locked"
 write_surface_lock hooks '["hooks"]'
@@ -572,24 +552,21 @@ cp "$m/project/.claude/settings.json" "$ml/project/.claude/settings.json"
 mkdir -p "$ml/project/docs/conventions"
 cp "$m/project/docs/conventions/audit-pass.local.md" "$ml/project/.claude/audit-pass.local.md"
 cp "$m/project/docs/conventions/audit-pass.local.md" "$ml/user/audit-pass.md"
-rc=0
-out=$(run "$ml" --json --user-suppressions '${user_config.audit_pass_suppressions_file}' 2>"$ml/err") || rc=$?
+out=$(run "$ml" --json --user-suppressions '${user_config.audit_pass_suppressions_file}' 2>"$ml/err")
 assert_eq "case 5a: a retired personal file is ignored" "docs/conventions/audit-pass.local.md absent" "$(jq -r '.suppressions.layers[] | select(.layer=="personal") | "\(.source) \(.state)"' <<<"$out")"
 assert_eq "case 5a: a retired user file is ignored when the option is unset" "userConfig:audit_pass_suppressions_file unset" "$(jq -r '.suppressions.layers[] | select(.layer=="userConfig") | "\(.source) \(.state)"' <<<"$out")"
 assert_eq "case 5a: retired files add no personal-only entry" "0" "$(jq '.suppressions.personal_only | length' <<<"$out")"
 assert_eq "case 5a: no warning on stderr for retired files" "0" "$(grep -c '^WARNING: ' "$ml/err")"
 
 cp "$m/project/docs/conventions/audit-pass.local.md" "$ml/mine.md"
-rc=0
-out=$(run "$ml" --json --user-suppressions "$ml/mine.md" 2>"$ml/err") || rc=$?
+out=$(run "$ml" --json --user-suppressions "$ml/mine.md" 2>"$ml/err")
 assert_eq "case 5a: the option's file alone is read" "userConfig:audit_pass_suppressions_file read" "$(jq -r '.suppressions.layers[] | select(.layer=="userConfig") | "\(.source) \(.state)"' <<<"$out")"
 assert_eq "case 5a: the option's file alone is not warned about" "0" "$(grep -c '^WARNING: ' "$ml/err")"
 assert_eq "case 5a: the option's file entry is read" "1" "$(jq '.suppressions.personal_only | length' <<<"$out")"
 
 cp "$m/project/docs/conventions/harness-config.yaml" "$TEST_TMPDIR/harness-config.yaml"
 sed 's/"anchor\/v1":/anchor\/v1:/' "$TEST_TMPDIR/harness-config.yaml" >"$m/project/docs/conventions/harness-config.yaml"
-rc=0
-out=$(run "$m" --json 2>&1) || rc=$?
+out=$(run "$m" --json 2>&1)
 assert_eq "case 5b: the finding stands" "1" "$(jq '[.findings[] | select(.identity.claim=="missing-pattern:Bash(git push *)")] | length' <<<"$out")"
 assert_contains "case 5b: the parse failure names the file" "$(jq -r '.suppressions.malformed | join("\n")' <<<"$out")" "team:docs/conventions/harness-config.yaml does not parse (line "
 assert_contains "case 5b: the team layer is reported dropped" "$(jq -r '.suppressions.layers[] | select(.source=="docs/conventions/harness-config.yaml") | .state' <<<"$out")" "dropped: does not parse"
@@ -618,18 +595,15 @@ assert_eq "case 5c: the entry inside 90 days is no finding" "0" "$(aged "$allow_
 assert_eq "case 5c: the entry inside 90 days is an ok row" "ok" "$(jq -r --arg c "suppression-age:$allow_id" '.rows[] | select(.claim==$c and .surface=="docs/conventions/harness-config.yaml") | .status' <<<"$out")"
 assert_eq "case 5c: the aged entry still suppresses" "suppressed" "$(jq -r '.rows[] | select(.claim=="missing-pattern:Bash(git push *)") | .status' <<<"$out")"
 write_aged_yaml $'exceptions:\n  max_days: 20\n' 1
-rc=0
-out=$(run "$m" --json 2>&1) || rc=$?
+out=$(run "$m" --json 2>&1)
 assert_eq "case 5c: the team's max_days is read" "1" "$(aged "$allow_id" | jq 'length')"
 assert_contains "case 5c: the finding names the team's limit" "$(aged "$allow_id" | jq -r '.[0].detail')" "past exceptions.max_days 20"
 write_aged_yaml $'exceptions:\n  max_days: 0\n' 1
-rc=0
-out=$(run "$m" --json 2>&1) || rc=$?
+out=$(run "$m" --json 2>&1)
 assert_eq "case 5c: a max_days below 1 is reported" "1" "$(jq '[.findings[] | select(.identity.claim=="max-days-invalid")] | length' <<<"$out")"
 assert_eq "case 5c: with a bad max_days the default applies" "0" "$(aged "$allow_id" | jq 'length')"
 write_aged_yaml "" 0
-rc=0
-out=$(run "$m" --json 2>&1) || rc=$?
+out=$(run "$m" --json 2>&1)
 assert_eq "case 5c: with the planted entry removed no suppression-age finding remains" "0" "$(jq '[.findings[] | select(.identity.claim | startswith("suppression-age:"))] | length' <<<"$out")"
 
 m="$(make_machine structure)"
@@ -785,8 +759,7 @@ assert_eq "case 8: quoted placeholder is not flagged" "0" "$(jq '[.findings[] | 
 
 m="$(make_machine exec-hooks)"
 printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"node","args":["away.mjs"]},{"type":"command","command":"node","args":["focus.mjs"]},{"type":"command","command":"node","args":["resume.mjs"]}]}],"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"node","args":["gate.mjs"]},{"type":"command","command":"node","args":["gate.mjs"]}]}]}}' >"$m/project/.claude/settings.json"
-rc=0
-out=$(run "$m" --json 2>&1) || rc=$?
+out=$(run "$m" --json 2>&1)
 assert_eq "case 8b: exec-form hooks with distinct args are not duplicates" "0" "$(jq '[.findings[] | select(.identity.claim | startswith("duplicate-hook:UserPromptSubmit:"))] | length' <<<"$out")"
 assert_eq "case 8b: exec-form hooks with identical args are flagged once" "1" "$(jq '[.findings[] | select(.identity.claim | startswith("duplicate-hook:"))] | length' <<<"$out")"
 
@@ -794,8 +767,7 @@ m="$(make_machine assign-hooks)"
 mkdir -p "$m/project/my tools"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$m/project/my tools/run.sh"
 printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"NODE_ENV=prod \"$CLAUDE_PROJECT_DIR\"/gone.sh","timeout":10}]}],"SessionStart":[{"hooks":[{"type":"command","command":"PATH+=:/opt/tools/bin arr[0]=/x; true","timeout":10}]}],"Stop":[{"hooks":[{"type":"command","command":"$CLAUDE_PROJECT_DIR/my tools/run.sh","args":["--x"],"timeout":10}]}],"PostToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"tools=v2/run.sh","args":["--x"],"timeout":10}]}]}}' >"$m/project/.claude/settings.json"
-rc=0
-out=$(run "$m" --json 2>&1) || rc=$?
+out=$(run "$m" --json 2>&1)
 assert_eq "case 8c: the program after an env prefix is path-checked" "error" "$(jq -r '.findings[] | select(.identity.claim | startswith("hook-path-missing:PreToolUse:")) | .severity' <<<"$out")"
 assert_eq "case 8c: += and array assignments with no program are a skip" "skip 0" "$(jq -r '"\(.rows[] | select(.claim | startswith("shell-assignment:SessionStart:")) | .status) \([.findings[] | select(.identity.claim | startswith("hook-path-missing:SessionStart:"))] | length)"' <<<"$out")"
 assert_eq "case 8c: an exec-form path with a space resolves whole" "ok" "$(jq -r '.rows[] | select(.claim | startswith("hook-path-resolves:Stop:")) | .status' <<<"$out")"
@@ -806,8 +778,7 @@ mkdir -p "$HOME/hooks"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$HOME/hooks/check.sh"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$m/project/x.sh"
 printf '%s\n' "$CLEAN_SETTINGS" | jq --arg x "$m/project/x.sh" '. + {"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":("FOO=\"it'"'"'s here\" " + $x),"timeout":10}]}],"SessionStart":[{"hooks":[{"type":"command","command":"TOKEN=$(cat /run/secret) node hook.js","timeout":10},{"type":"command","command":"X=`cat /a/b` cmd","timeout":10}]}],"Stop":[{"hooks":[{"type":"command","command":"NODE_ENV=prod ~/hooks/check.sh","timeout":10}]}],"UserPromptSubmit":[{"hooks":[{"type":"command","command":"ROOT=\"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --show-toplevel)\" /opt/gone/hook.sh","timeout":10}]}],"PostToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"X=\"$(echo open /opt/gone/other.sh","timeout":10}]}]}}' >"$m/project/.claude/settings.json"
-rc=0
-out=$(run "$m" --json 2>&1) || rc=$?
+out=$(run "$m" --json 2>&1)
 assert_eq "case 8d: an apostrophe inside a double-quoted value keeps the program whole" "ok" "$(jq -r '.rows[] | select(.claim | startswith("hook-path-resolves:PreToolUse:")) | .status' <<<"$out")"
 assert_eq "case 8d: command substitution in an assignment value is no path error" "0" "$(jq '[.findings[] | select(.identity.claim | startswith("hook-path-missing:SessionStart:"))] | length' <<<"$out")"
 assert_eq "case 8d: a ~/ program after an env prefix resolves under HOME" "ok" "$(jq -r '.rows[] | select(.claim | startswith("hook-path-resolves:Stop:")) | .status' <<<"$out")"
@@ -918,11 +889,7 @@ printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {enabledPlugins:{"a@mkt":true,"old@mkt
 printf '%s\n' '{"enabledPlugins":{"b@mkt":true}}' >"$m/user/settings.json"
 printf '%s\n' '{"name":"mkt","plugins":[{"name":"a"},{"name":"b"},{"name":"c"}]}' >"$m/fixtures/mkt.json"
 rc=0
-out=$(SETTINGS_AUDIT_ENGINE_FIXTURE_DIR="$m/project" SETTINGS_AUDIT_ENGINE_USER_DIR="$m/user" \
-  SETTINGS_AUDIT_ENGINE_INSTALLED_JSON="$m/registry.json" SETTINGS_AUDIT_ENGINE_BASELINE_FILE="$BASELINE" \
-  SETTINGS_AUDIT_ENGINE_DEBUG_DIR="$m/debug" SETTINGS_AUDIT_FIXTURE_DIR="$m/fixtures" CLAUDE_CODE_DEBUG_LOGS_DIR="" \
-  FETCH_DOCS_FIXTURE_DIR="$DOCS" SETTINGS_AUDIT_ENGINE_CLAUDE_BIN="$CLI" \
-  bash "$SCRIPT" --json 2>&1) || rc=$?
+out=$(RUN_SKIP_DRIFT=0 RUN_FETCH=1 SETTINGS_AUDIT_FIXTURE_DIR="$m/fixtures" run "$m" --json 2>&1) || rc=$?
 assert_exit "case 12: unknown marketplace exits 1" 1 "$rc"
 assert_eq "case 12: unknown marketplace is an error" "error" "$(jq -r '.findings[] | select(.identity.claim=="unknown-marketplace:x@nowhere") | .severity' <<<"$out")"
 assert_eq "case 12: a built-in mod id is not an unknown marketplace" "0" "$(jq '[.findings[] | select(.identity.claim | endswith("@builtin"))] | length' <<<"$out")"
@@ -1022,11 +989,7 @@ m="$(make_machine unparsed)"
 printf '%s\n' "$CLEAN_SETTINGS" >"$m/project/.claude/settings.json"
 printf '%s\n' '# Baseline' '' '## Sensitive File Deny' '' '| Pattern | Why |' '| --- | --- |' '| `Read(./.env)` | secrets |' >"$m/baseline-renamed.md"
 rc=0
-out=$(SETTINGS_AUDIT_ENGINE_FIXTURE_DIR="$m/project" SETTINGS_AUDIT_ENGINE_USER_DIR="$m/user" \
-  SETTINGS_AUDIT_ENGINE_INSTALLED_JSON="$m/registry.json" SETTINGS_AUDIT_ENGINE_BASELINE_FILE="$m/baseline-renamed.md" \
-  SETTINGS_AUDIT_ENGINE_DEBUG_DIR="$m/debug" SETTINGS_AUDIT_ENGINE_SKIP_DRIFT=1 CLAUDE_CODE_DEBUG_LOGS_DIR="" \
-  FETCH_DOCS_FIXTURE_DIR="$DOCS" SETTINGS_AUDIT_ENGINE_CLAUDE_BIN="$CLI" \
-  bash "$SCRIPT" --json 2>&1) || rc=$?
+out=$(BASELINE="$m/baseline-renamed.md" RUN_FETCH=1 run "$m" --json 2>&1) || rc=$?
 assert_exit "case 17: an unparsed baseline is not an error" 0 "$rc"
 assert_eq "case 17: the reference is reported unparsed" "skip" "$(jq -r '.rows[] | select(.claim=="reference-unparsed") | .status' <<<"$out")"
 assert_eq "case 17: no baseline pattern row is emitted" "0" "$(jq '[.rows[] | select(.check | test("/B/baseline-(sensitive|destructive|ask)"))] | length' <<<"$out")"
@@ -1038,27 +1001,17 @@ out=$(run "$m" --json 2>&1) || rc=$?
 assert_exit "case 18: an unregistered marketplace exits 1" 1 "$rc"
 assert_eq "case 18: a pattern-shaped name does not match the empty registry" "error" "$(jq -r '.findings[] | select(.identity.claim=="unknown-marketplace:mine@.*") | .severity' <<<"$out")"
 
-m="$(make_machine stale-manifest)"
-mkdir -p "$m/mkt/.claude-plugin" "$m/mkt/plugins/guard/hooks"
-printf '%s\n' '{"$schema":"https://json.schemastore.org/claude-code-settings.json","permissions":{"deny":["Read(./.env)","Read(**/*.pem)"],"ask":["Bash(git push *)"]},"enabledPlugins":{"guard@mkt":true},"extraKnownMarketplaces":{"mkt":{"source":{"source":"directory","path":"../mkt"}}}}' >"$m/project/.claude/settings.json"
-printf '%s\n' '{"name":"mkt","plugins":[{"name":"guard","source":"./plugins/guard"}]}' >"$m/mkt/.claude-plugin/marketplace.json"
-printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Read","hooks":[{"type":"command","command":"\"${CLAUDE_PLUGIN_ROOT}\"/hooks/read.sh"}]}]}}' >"$m/mkt/plugins/guard/hooks/hooks.json"
-printf '%s\n' '{"schemaVersion":1,"coverage":[{"hook":"hooks/git.sh","event":"PreToolUse","matcher":"Bash","decision":"block","families":["destructive-bash-deny"],"patterns":["Bash(git push --force *)"],"levers":[]}]}' >"$m/mkt/plugins/guard/hooks/coverage.json"
-printf '#!/usr/bin/env bash\nexit 0\n' >"$m/mkt/plugins/guard/hooks/read.sh"
+m="$(guard_machine stale-manifest '.' 'Read' \
+  '{"schemaVersion":1,"coverage":[{"hook":"hooks/git.sh","event":"PreToolUse","matcher":"Bash","decision":"block","families":["destructive-bash-deny"],"patterns":["Bash(git push --force *)"],"levers":[]}]}' read.sh)"
 rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
 assert_exit "case 19: an uncorroborated manifest keeps the error" 1 "$rc"
 assert_eq "case 19: severity stays error" "error" "$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Bash(git push --force *)") | .severity' <<<"$out")"
 assert_eq "case 19: the unmatched manifest entry is reported" "1" "$(jq '[.findings[] | select(.identity.claim | startswith("manifest-hook-not-inventoried:"))] | length' <<<"$out")"
 
-m="$(make_machine lever-unknown)"
-mkdir -p "$m/mkt/.claude-plugin" "$m/mkt/plugins/guard/hooks"
-printf '%s\n' '{"$schema":"https://json.schemastore.org/claude-code-settings.json","permissions":{"deny":["Read(./.env)","Read(**/*.pem)"],"ask":["Bash(git push *)"]},"enabledPlugins":{"guard@mkt":true},"extraKnownMarketplaces":{"mkt":{"source":{"source":"directory","path":"../mkt"}}}}' >"$m/project/.claude/settings.json"
+m="$(guard_machine lever-unknown '.' 'Bash|PowerShell' \
+  '{"schemaVersion":1,"coverage":[{"hook":"hooks/git.sh","event":"PreToolUse","matcher":"Bash|PowerShell","decision":"block","families":["destructive-bash-deny"],"patterns":["Bash(git push --force *)"],"levers":[]}]}')"
 printf '%s\n' '{not json' >"$m/project/.claude/settings.local.json"
-printf '%s\n' '{"name":"mkt","plugins":[{"name":"guard","source":"./plugins/guard"}]}' >"$m/mkt/.claude-plugin/marketplace.json"
-printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Bash|PowerShell","hooks":[{"type":"command","command":"\"${CLAUDE_PLUGIN_ROOT}\"/hooks/git.sh"}]}]}}' >"$m/mkt/plugins/guard/hooks/hooks.json"
-printf '%s\n' '{"schemaVersion":1,"coverage":[{"hook":"hooks/git.sh","event":"PreToolUse","matcher":"Bash|PowerShell","decision":"block","families":["destructive-bash-deny"],"patterns":["Bash(git push --force *)"],"levers":[]}]}' >"$m/mkt/plugins/guard/hooks/coverage.json"
-printf '#!/usr/bin/env bash\nexit 0\n' >"$m/mkt/plugins/guard/hooks/git.sh"
 rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
 assert_exit "case 20: an unread lever keeps the error" 1 "$rc"
@@ -1440,8 +1393,7 @@ m="$(make_machine depforms)"
 printf '%s\n' "$CLEAN_SETTINGS" | MSYS2_ARG_CONV_EXCL="*" jq --argjson d "$MKT_DECL" '. + $d + {enabledPlugins:{"app@mkt":true,"x@other":false,"y@mkt":false,"z@mkt":false,"w@mkt":false,"k=/x@mkt":false}}' >"$m/project/.claude/settings.json"
 printf '%s\n' '{"enabledPlugins":{"y@mkt":false}}' >"$m/user/settings.json"
 add_plugin "$m" app '{"name":"app","dependencies":[{"name":"x","marketplace":"other"},"y@mkt",{"name":"z","version":"^1"},"k=/x@mkt"]}'
-rc=0
-out=$(run "$m" --json 2>&1) || rc=$?
+out=$(run "$m" --json 2>&1)
 assert_eq "case 40: object form with a marketplace" "1" "$(jq '[.findings[] | select(.identity.claim=="dependency-disabled:x@other")] | length' <<<"$out")"
 assert_eq "case 40: name@marketplace string form" "1" "$(jq '[.findings[] | select(.identity.claim=="dependency-disabled:y@mkt")] | length' <<<"$out")"
 assert_eq "case 40: one finding when several scopes hold false, at the effective one" ".claude/settings.json" "$(jq -r '[.findings[] | select(.identity.claim=="dependency-disabled:y@mkt") | .identity.sites[0].surface] | join(",")' <<<"$out")"
@@ -1454,8 +1406,7 @@ assert_eq "case 40: no disabled-plugin finding at all" "0" "$(jq '[.findings[] |
 m="$(make_machine depunread)"
 printf '%s\n' "$CLEAN_SETTINGS" | jq --argjson d "$MKT_DECL" '. + $d + {enabledPlugins:{"app@mkt":true,"ghost@mkt":true,"bad@mkt":true,"bare@mkt":true,"strdeps@mkt":true}}' >"$m/project/.claude/settings.json"
 add_plugin "$m" app '{"name":"app"}' bad '{not json' bare - strdeps '{"name":"strdeps","dependencies":"lib"}'
-rc=0
-out=$(run "$m" --json 2>&1) || rc=$?
+out=$(run "$m" --json 2>&1)
 assert_eq "case 41: an unresolved install path is not inspectable" "not-inspectable" "$(jq -r '.rows[] | select(.claim=="dependencies-unread:ghost@mkt") | .status' <<<"$out")"
 assert_eq "case 41: an invalid plugin.json is not inspectable" "not-inspectable" "$(jq -r '.rows[] | select(.claim=="dependencies-unread:bad@mkt") | .status' <<<"$out")"
 assert_eq "case 41: a resolved path without plugin.json declares no dependencies" "0" "$(jq '[.rows[] | select(.claim=="dependencies-unread:bare@mkt")] | length' <<<"$out")"
@@ -1469,8 +1420,7 @@ printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {extraKnownMarketplaces:{mkt:{source:{
 jq -n '{enabledPlugins:{"d@usr":false,"e@reg":true,"f\tg@reg":true}}' >"$m/project/.claude/settings.local.json"
 printf '%s\n' '{"extraKnownMarketplaces":{"usr":{"source":{"source":"github","repo":"o/u"}}}}' >"$m/user/settings.json"
 printf '%s\n' '{"reg":{"source":{"source":"github","repo":"o/g"}}}' >"$m/user/plugins/known_marketplaces.json"
-rc=0
-out=$(run "$m" --json 2>&1) || rc=$?
+out=$(run "$m" --json 2>&1)
 cov_p="$(jq -r '.rows[] | select(.claim=="drift-coverage:.claude/settings.json") | "\(.status) \(.severity) \(.detail)"' <<<"$out")"
 cov_l="$(jq -r '.rows[] | select(.claim=="drift-coverage:.claude/settings.local.json") | "\(.status) \(.severity) \(.detail)"' <<<"$out")"
 assert_contains "case 42: the project row is a skip with its count" "$cov_p" "skip none 1 enabledPlugins key(s) in .claude/settings.json"
@@ -1497,11 +1447,7 @@ jq -n --argjson c "$CLEAN_SETTINGS" '$c + {
   extraKnownMarketplaces: {mkt: {source: {source: "github", repo: "o/r"}}, "t\tb": {source: {source: "github"}}},
   enabledPlugins: {"a\tb@mkt": false, "c\\d@mkt": true, "p@mkt": "yes", "ren\tx@mkt": false}}' >"$m/project/.claude/settings.json"
 printf '%s\n' '{"name":"mkt","plugins":[{"name":"ren\txy"}]}' >"$m/fixtures/mkt.json"
-out=$(SETTINGS_AUDIT_ENGINE_FIXTURE_DIR="$m/project" SETTINGS_AUDIT_ENGINE_USER_DIR="$m/user" \
-  SETTINGS_AUDIT_ENGINE_INSTALLED_JSON="$m/registry.json" SETTINGS_AUDIT_ENGINE_BASELINE_FILE="$BASELINE" \
-  SETTINGS_AUDIT_ENGINE_DEBUG_DIR="$m/debug" SETTINGS_AUDIT_FIXTURE_DIR="$m/fixtures" CLAUDE_CODE_DEBUG_LOGS_DIR="" \
-  FETCH_DOCS_FIXTURE_DIR="$DOCS" SETTINGS_AUDIT_ENGINE_CLAUDE_BIN="$CLI" \
-  bash "$SCRIPT" --json 2>&1) || true
+out=$(RUN_SKIP_DRIFT=0 RUN_FETCH=1 SETTINGS_AUDIT_FIXTURE_DIR="$m/fixtures" run "$m" --json 2>&1) || true
 assert_eq "case 44: a tab in an orphan key is kept" "info" "$(jq -r '.rows[] | select(.claim=="orphan-disabled:a\tb@mkt") | .severity' <<<"$out")"
 assert_eq "case 44: a backslash in an orphan key is kept" "warning" "$(jq -r '.rows[] | select(.claim=="orphan-enabled:c\\d@mkt") | .severity' <<<"$out")"
 assert_eq "case 44: a non-boolean orphan is never removable" "warning" "$(jq -r '.rows[] | select(.claim=="orphan-nonboolean:p@mkt") | .severity' <<<"$out")"
@@ -1516,11 +1462,7 @@ jq -n --argjson c "$CLEAN_SETTINGS" '$c + {
 }' >"$m/project/.claude/settings.json"
 printf '%s\n' '{"name":"mkt","plugins":[{"name":"unrelated"},{"name":"c"},{"name":"frontend-designer"}],"renames":{"old-name":"unrelated","a":"b","b":"c","gone":null}}' \
   >"$m/fixtures/mkt.json"
-out=$(SETTINGS_AUDIT_ENGINE_FIXTURE_DIR="$m/project" SETTINGS_AUDIT_ENGINE_USER_DIR="$m/user" \
-  SETTINGS_AUDIT_ENGINE_INSTALLED_JSON="$m/registry.json" SETTINGS_AUDIT_ENGINE_BASELINE_FILE="$BASELINE" \
-  SETTINGS_AUDIT_ENGINE_DEBUG_DIR="$m/debug" SETTINGS_AUDIT_FIXTURE_DIR="$m/fixtures" CLAUDE_CODE_DEBUG_LOGS_DIR="" \
-  FETCH_DOCS_FIXTURE_DIR="$DOCS" SETTINGS_AUDIT_ENGINE_CLAUDE_BIN="$CLI" \
-  bash "$SCRIPT" --json 2>&1) || true
+out=$(RUN_SKIP_DRIFT=0 RUN_FETCH=1 SETTINGS_AUDIT_FIXTURE_DIR="$m/fixtures" run "$m" --json 2>&1) || true
 assert_eq "case 44b: the map names unrelated" "1" "$(jq '[.rows[] | select(.claim=="possible-rename:old-name->unrelated@mkt")] | length' <<<"$out")"
 assert_contains "case 44b: catalog rename remediation" \
   "$(jq -r '.rows[] | select(.claim=="possible-rename:old-name->unrelated@mkt") | .detail' <<<"$out")" \
@@ -1689,11 +1631,7 @@ spellings=("$m/home/.claude/")
 command -v cygpath >/dev/null 2>&1 && spellings+=("$(cygpath -w "$m/home/.claude")")
 for ud in "$m/home/.claude" "${spellings[@]}"; do
   rc=0
-  out=$(SETTINGS_AUDIT_ENGINE_FIXTURE_DIR="$m/home" SETTINGS_AUDIT_ENGINE_USER_DIR="$ud" \
-    SETTINGS_AUDIT_ENGINE_INSTALLED_JSON="$m/registry.json" SETTINGS_AUDIT_ENGINE_BASELINE_FILE="$BASELINE" \
-    SETTINGS_AUDIT_ENGINE_DEBUG_DIR="$m/debug" SETTINGS_AUDIT_ENGINE_SKIP_DRIFT=1 CLAUDE_CODE_DEBUG_LOGS_DIR="" \
-    FETCH_DOCS_FIXTURE_DIR="$DOCS" SETTINGS_AUDIT_ENGINE_CLAUDE_BIN="$CLI" \
-    bash "$SCRIPT" --json 2>&1) || rc=$?
+  out=$(RUN_PROJECT_DIR="$m/home" RUN_USER_DIR="$ud" RUN_FETCH=1 run "$m" --json 2>&1) || rc=$?
   assert_exit "case 48 ($ud): home-rooted run exits 0" 0 "$rc"
   assert_eq "case 48 ($ud): the user file is read" "ok" "$(jq -r '.scopes[] | select(.label == "user") | .state' <<<"$out")"
   assert_eq "case 48 ($ud): the local scope is the user-dir local file, listed once" "" "$(ul_scope "$out")"
@@ -1735,7 +1673,6 @@ assert_eq "case 50: and not the second" "0" "$(jq '[.findings[] | select(.identi
 m="$(make_machine linked)"
 printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {hooks:{PreToolUse:[{matcher:"Bash",hooks:[{type:"command",command:"true"}]}],Bash:[{hooks:[{type:"command",command:"true"}]}]}}' >"$m/project/.claude/settings.json"
 pages() { jq -r '[.docs.pages[] | .slug] | join(" ")' <<<"$1"; }
-hook_row() { jq -r --arg c "$2" '.rows[] | select(.claim == $c) | "\(.status) \(.severity)"' <<<"$1"; }
 
 docs_with_link "$m/docs" hooks sandboxing
 cp "$HOOKS_MD" "$m/docs/hooks.md"
@@ -1743,27 +1680,27 @@ cp "$HOOKS_MD" "$m/docs/sandboxing.md"
 out=$(run "$m" --json --docs-dir "$m/docs" 2>&1) || true
 assert_eq "case 51: the linked page joins the docs pages, one no check reads does not" "settings-reference env-vars plugins/mods/overview hooks" "$(pages "$out")"
 assert_eq "case 51: it is read from --docs-dir" "read docs-dir true" "$(jq -r '.docs.pages[] | select(.slug=="hooks") | "\(.state) \(.source) \(.url_or_path | endswith("/docs/hooks.md"))"' <<<"$out")"
-assert_eq "case 51: an event in the Event table is ok" "ok none" "$(hook_row "$out" documented-hook-event:PreToolUse)"
-assert_eq "case 51: a name from another table is not an event" "finding error" "$(hook_row "$out" undocumented-hook-event:Bash)"
+assert_eq "case 51: an event in the Event table is ok" "ok none" "$(row_state documented-hook-event:PreToolUse)"
+assert_eq "case 51: a name from another table is not an event" "finding error" "$(row_state undocumented-hook-event:Bash)"
 
 docs_with_link "$m/fx" hooks
 cp "$HOOKS_MD" "$m/fx/hooks.md"
 printf '%s\n' '- [Hooks](https://code.claude.com/docs/en/hooks.md): hooks' >>"$m/fx/llms.txt"
 out=$(DOCS_FIXTURE="$m/fx" run "$m" --json 2>&1) || true
 assert_eq "case 51: the linked page resolves through the index" "read fixture https://code.claude.com/docs/en/hooks.md" "$(jq -r '.docs.pages[] | select(.slug=="hooks") | "\(.state) \(.source) \(.url_or_path)"' <<<"$out")"
-assert_eq "case 51: and feeds the same check" "ok none" "$(hook_row "$out" documented-hook-event:PreToolUse)"
+assert_eq "case 51: and feeds the same check" "ok none" "$(row_state documented-hook-event:PreToolUse)"
 
 rm -f "$m/fx/hooks.md"
 grep -v 'hooks.md' "$m/fx/llms.txt" >"$m/fx/llms.new" && mv "$m/fx/llms.new" "$m/fx/llms.txt"
 out=$(DOCS_FIXTURE="$m/fx" run "$m" --json 2>&1) || true
 assert_eq "case 51: a linked page the index lacks is unread" "unread not-in-index" "$(jq -r '.docs.pages[] | select(.slug=="hooks") | "\(.state) \(.reason)"' <<<"$out")"
-assert_eq "case 51: its event rows are not inspectable" "not-inspectable none" "$(hook_row "$out" hook-event-page-not-read:PreToolUse)"
+assert_eq "case 51: its event rows are not inspectable" "not-inspectable none" "$(row_state hook-event-page-not-read:PreToolUse)"
 
 docs_with_link "$m/bad" hooks
 printf '%s\n' '# Hooks reference' 'A soft 404 body.' >"$m/bad/hooks.md"
 out=$(run "$m" --json --docs-dir "$m/bad" 2>&1) || true
 assert_eq "case 51: a page with no Event table is unparsed" "unparsed no-event-table" "$(jq -r '.docs.pages[] | select(.slug=="hooks") | "\(.state) \(.reason)"' <<<"$out")"
-assert_eq "case 51: no event is called unknown on it" "not-inspectable none" "$(hook_row "$out" hook-event-page-not-read:Bash)"
+assert_eq "case 51: no event is called unknown on it" "not-inspectable none" "$(row_state hook-event-page-not-read:Bash)"
 
 docs_with_link "$m/nolink" hooks-guide
 cp "$HOOKS_MD" "$m/nolink/hooks.md"
@@ -1866,15 +1803,14 @@ cp "$DOCS/llms.txt" "$DOCS/env-vars.md" "$m/docs/"
 make_cli "$m/claude-nested" "2.1.281 (Claude Code)" enabledPlugins permissions zzBinaryOnly
 printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {sandbox:{enabled:true,zzBinaryOnly:1,zzMissing:1,network:{allowedDomains:[],zzNetMissing:1}},statusLine:{type:"command",command:"x",padding:1,zzStatusMissing:1},env:{ANY_VARIABLE:"1"}}' >"$m/project/.claude/settings.json"
 out=$(CLI_BIN="$m/claude-nested" DOCS_FIXTURE="$m/docs" run "$m" --json 2>&1) || true
-nested_status() { jq -r --arg c "$1" '.rows[] | select(.claim == $c) | "\(.status) \(.severity)"' <<<"$out"; }
-assert_eq "case 53: a nested key with its own heading is documented" "ok none" "$(nested_status documented-key:sandbox.enabled)"
-assert_eq "case 53: a key two objects deep is documented" "ok none" "$(nested_status documented-key:sandbox.network.allowedDomains)"
-assert_eq "case 53: a key named only in the Type bullet is documented" "ok none" "$(nested_status documented-key:statusLine.padding)"
-assert_eq "case 53: the object itself is still a documented key" "ok none" "$(nested_status documented-key:sandbox.network)"
-assert_eq "case 53: an unknown nested key the binary carries is info" "finding info" "$(nested_status undocumented-key:sandbox.zzBinaryOnly)"
-assert_eq "case 53: an unknown nested key in neither is a warning" "finding warning" "$(nested_status undocumented-key:sandbox.zzMissing)"
-assert_eq "case 53: an unknown key two objects deep is a warning" "finding warning" "$(nested_status undocumented-key:sandbox.network.zzNetMissing)"
-assert_eq "case 53: an unknown key of a Type-bullet object is a warning" "finding warning" "$(nested_status undocumented-key:statusLine.zzStatusMissing)"
+assert_eq "case 53: a nested key with its own heading is documented" "ok none" "$(row_state documented-key:sandbox.enabled)"
+assert_eq "case 53: a key two objects deep is documented" "ok none" "$(row_state documented-key:sandbox.network.allowedDomains)"
+assert_eq "case 53: a key named only in the Type bullet is documented" "ok none" "$(row_state documented-key:statusLine.padding)"
+assert_eq "case 53: the object itself is still a documented key" "ok none" "$(row_state documented-key:sandbox.network)"
+assert_eq "case 53: an unknown nested key the binary carries is info" "finding info" "$(row_state undocumented-key:sandbox.zzBinaryOnly)"
+assert_eq "case 53: an unknown nested key in neither is a warning" "finding warning" "$(row_state undocumented-key:sandbox.zzMissing)"
+assert_eq "case 53: an unknown key two objects deep is a warning" "finding warning" "$(row_state undocumented-key:sandbox.network.zzNetMissing)"
+assert_eq "case 53: an unknown key of a Type-bullet object is a warning" "finding warning" "$(row_state undocumented-key:statusLine.zzStatusMissing)"
 assert_eq "case 53: the anchor is the nested JSON pointer's" "$(bash "$SCRIPT" anchor --excerpt "/sandbox/network/zzNetMissing")" "$(jq -r '.findings[] | select(.identity.claim=="undocumented-key:sandbox.network.zzNetMissing") | .identity.sites[0]["anchor/v1"]' <<<"$out")"
 assert_eq "case 53: an object the page documents no child of is not descended into" "0" "$(jq '[.rows[] | select(.claim | test("key:env\\."))] | length' <<<"$out")"
 
@@ -1886,13 +1822,12 @@ assert_eq "case 54: the fixture edits landed on the two table rows" "2" "$(grep 
 m="$(make_machine known-issues)"
 printf '%s\n' "$CLEAN_SETTINGS" >"$m/project/.claude/settings.json"
 out=$(SETTINGS_AUDIT_ENGINE_KNOWN_ISSUES_FILE="$ki" run "$m" --json 2>&1) || true
-ki_status() { jq -r --arg c "$1" '.rows[] | select(.claim == $c) | "\(.status) \(.severity)"' <<<"$out"; }
-assert_eq "case 54: an issue fixed in an older version is info" "finding info" "$(ki_status 'fix-version:#8961')"
-assert_eq "case 54: an issue fixed in a newer version is ok" "ok none" "$(ki_status 'fix-version:#36808')"
-assert_eq "case 54: a row with no fix version has no row" "" "$(ki_status 'fix-version:#23869')"
+assert_eq "case 54: an issue fixed in an older version is info" "finding info" "$(row_state 'fix-version:#8961')"
+assert_eq "case 54: an issue fixed in a newer version is ok" "ok none" "$(row_state 'fix-version:#36808')"
+assert_eq "case 54: a row with no fix version has no row" "" "$(row_state 'fix-version:#23869')"
 make_cli "$m/claude-none" ""
 out=$(SETTINGS_AUDIT_ENGINE_KNOWN_ISSUES_FILE="$ki" CLI_BIN="$m/claude-none" run "$m" --json 2>&1) || true
-assert_eq "case 54: an unreadable version skips" "skip none" "$(ki_status 'fix-version:#8961')"
+assert_eq "case 54: an unreadable version skips" "skip none" "$(row_state 'fix-version:#8961')"
 
 JQ_REAL="$(command -v jq)"
 SHIMS="$TEST_TMPDIR/shims"
@@ -1912,14 +1847,14 @@ scaled_machine() {
 jq_count() {
   local log="$TEST_TMPDIR/jq-count-$2.log"
   : >"$log"
-  PATH="$SHIMS:$PATH" JQ_COUNT_LOG="$log" run "$1" --json --docs-dir "$DOCS" >/dev/null 2>&1
+  PATH="$SHIMS:$PATH" JQ_COUNT_LOG="$log" run "$1" --json --docs-dir "$DOCS" >"$TEST_TMPDIR/jq-count-$2.json" 2>/dev/null
   wc -l <"$log" | tr -d ' '
 }
 small="$(scaled_machine 5)"
 large="$(scaled_machine 60)"
 n_small="$(jq_count "$small" small)"
 n_large="$(jq_count "$large" large)"
-out="$(run "$large" --json --docs-dir "$DOCS" 2>/dev/null)"
+out="$(<"$TEST_TMPDIR/jq-count-large.json")"
 assert_eq "case 55: the 60 hooks reached the hook checks (30 duplicates)" "30" \
   "$(jq '[.findings[] | select(.identity.check == "harness-config/audit/D/duplicate-hook")] | length' <<<"$out" | tr -d '\r')"
 assert_eq "case 55: the 60 disabled plugins reached the plugin rows" "60" \
@@ -1929,7 +1864,7 @@ if [[ "$n_small" -gt 0 && "$n_small" == "$n_large" ]]; then
 else
   fail "case 55: jq starts do not grow with hooks, deny rules or plugins" "$n_small jq starts at 5 of each, $n_large at 60"
 fi
-quiet_out="$(run "$small" --json --docs-dir "$DOCS" 2>/dev/null)"
+quiet_out="$(run "$small" --json --docs-dir "$DOCS" 2>"$TEST_TMPDIR/quiet.err")"
 loud_out="$(SETTINGS_AUDIT_ENGINE_PROGRESS=1 run "$small" --json --docs-dir "$DOCS" 2>"$TEST_TMPDIR/progress.err")"
 assert_eq "case 55: progress leaves stdout unchanged" "$quiet_out" "$loud_out"
 missing=""
@@ -1937,7 +1872,7 @@ for c in A B C D E F G H I J K; do
   grep -qE "^audit-engine: $c " "$TEST_TMPDIR/progress.err" || missing+="$c"
 done
 assert_eq "case 55: stderr carries a progress line for every category" "" "$missing"
-assert_eq "case 55: PROGRESS=0 silences stderr" "" "$(run "$small" --json --docs-dir "$DOCS" 2>&1 >/dev/null)"
+assert_eq "case 55: PROGRESS=0 silences stderr" "" "$(<"$TEST_TMPDIR/quiet.err")"
 
 m="$(make_machine real-baseline)"
 printf '%s\n' '{"$schema":"https://json.schemastore.org/claude-code-settings.json","permissions":{"deny":["Bash(git push --force-with-lease *)"]}}' >"$m/project/.claude/settings.json"
