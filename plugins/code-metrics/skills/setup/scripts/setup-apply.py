@@ -35,6 +35,7 @@ usage error or a value outside the subset.
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import json
 import os
 import pathlib
@@ -45,14 +46,19 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "scripts"))
-import yaml_subset
-
 MIN_PYTHON = (3, 9)
 USAGE = "  setup-apply.py [--dir <repo-root> | --file <path>] [<key>=<value>...]"
 HERE = pathlib.Path(__file__).resolve().parent
 PLUGIN_ROOT = HERE.parents[2]
 SCRIPTS = PLUGIN_ROOT / "scripts"
+
+_spec = importlib.util.spec_from_file_location(
+    "yaml_subset", SCRIPTS / "yaml_subset.py"
+)
+if _spec is None or _spec.loader is None:
+    raise ImportError("cannot load yaml_subset.py")
+yaml_subset = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(yaml_subset)
 
 HEADER = (
     "# code-metrics configuration (team layer). Contract: the plugin's reference/config.md;\n"

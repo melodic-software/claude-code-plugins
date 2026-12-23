@@ -21,6 +21,7 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 BOT_MARK = "[bot]"
 
@@ -49,7 +50,7 @@ def _count(git: str, root: str, since: str, path: str) -> int:
     )
 
 
-def add(document: dict, since: str) -> dict:
+def add(document: dict[str, Any], since: str) -> dict[str, Any]:
     root = document.get("root") or {}
     if root.get("kind") != "repository":
         raise RuntimeError("--commits-since needs a git repository")

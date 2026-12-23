@@ -59,9 +59,11 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 from pathglob import matches as glob_matches
 from pathglob import root_relative
-from registry_lines import Entry, read_registry
+from registry_lines import read_registry
 
 MIN_PYTHON = (3, 9)
+
+Entry = tuple[int, str, str, list[str]]
 
 
 def sanctions_plain(entry: str, paths: list[str]) -> bool:
@@ -100,7 +102,7 @@ def find_sanction(
 ) -> tuple[str, int, str] | None:
     if len(instances) < 2:
         return None
-    paths = [
+    paths: list[str] = [
         root_relative(str(instance.get("file", "")), root) for instance in instances
     ]
     for registry_path, entries in registries:
