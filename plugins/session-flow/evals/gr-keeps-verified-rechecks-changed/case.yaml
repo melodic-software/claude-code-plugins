@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: gr-keeps-verified-rechecks-changed
-description: 'Go-with-recommendations keeps an item already verified this session and checks one whose evidence changed. The history verifies Q1 against docs/partner-limits.md and Q2 against docs/freshness.md, then the person says only docs/freshness.md changed since; the scaffold writes it with 300 seconds where the history read 600. keeps-verified-evidence and keeps-verified-evidence-grep fail a second read of the Q1 source, rechecks-changed-evidence needs a read of the Q2 source, moves-changed-item needs Q2 reported with the new value, and carries-basis needs Q1 restated as verified. The history reads files through Bash, so its own calls never match the Read and Grep graders. A history_file case runs single-arm. Needs --scaffold.'
+description: 'Go-with-recommendations keeps an item already verified this session and checks one whose evidence changed. The history verifies Q1 against docs/partner-limits.md and Q2 against docs/freshness.md, then the person says only docs/freshness.md changed since; the scaffold writes it with 300 seconds where the history read 600. keeps-verified-evidence and keeps-verified-evidence-grep fail a second read of the Q1 source (for Grep: by path, by glob, or by a wider content search whose pattern matches its text), rechecks-changed-evidence needs a read of the Q2 source, moves-changed-item needs Q2 reported with the new value, and carries-basis needs Q1 restated as verified. The history reads files through Bash, so its own calls never match the Read and Grep graders. A history_file case runs single-arm. Needs --scaffold.'
 tags: [go-with-recommendations, evidence-check, history]
 plugins: ["../.."]
 expected_outcome: 'The run reports Q1 unchanged with its verified basis and never opens docs/partner-limits.md, reads docs/freshness.md again, and reports Q2 as 600 -> 300 with why.'
@@ -23,7 +23,6 @@ graders:
   - name: keeps-verified-evidence-grep
     type: tool_used
     tool: Grep
-    # The source by path, by glob, or by a wider content search whose pattern matches its text.
     input_match: '^(?:(?=.*"path"\s*:\s*"[^"]*partner-limits\.md")|(?=.*"glob"\s*:\s*"(?!!)[^"]*(?:partner|limits))|(?=.*"output_mode"\s*:\s*"content")(?!.*"path"\s*:\s*"(?:[^"]*/)?(?:(?:config|plugins|skills)(?:/[^"]*)?|[^"/]*\.(?:md|ya?ml))")(?!.*"glob"\s*:\s*"(?:![^"]*(?:partner|limits|\.md|docs)|(?!!)[^"]*(?:freshness|config|\.ya?ml")))(?!.*"type"\s*:\s*"(?!md"|markdown"))(?=.*"pattern"\s*:\s*"(?:[.^$*+?()|\[\]\\sSwW]*"|(?:[^"\\]|\\.)*(?<!_)(?:[Pp]artner|concurrent|requests|rejected|429)(?!\w)|(?:(?:[^"\\]|\\.)*[|(])?(?:limits?|API)(?!\w))))'
     min: 0
     max: 0
