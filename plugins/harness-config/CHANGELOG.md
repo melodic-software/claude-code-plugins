@@ -5,6 +5,35 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.13.0] - 2026-12-23
+
+### Changed
+
+- The `native_suggestions` option now defaults to `off`: skills no longer suggest Claude Code commands only you can run, and an `--unattended` run no longer writes a withheld line for them. Set the option to `on` to get the lines back. Before Claude Code 2.1.334, set it to `off` yourself, because those versions do not pass an option's default to a skill.
+
+- The retired-convention check starts far fewer processes while it reads its manifest. Its output is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.
+
+- `/harness-config:audit-instructions` treats an ADR as current text: check I31 flags its migration-relative phrasing, which the history exemption no longer covers.
+
+- The audit scripts for instructions, automation gaps and audit passes start fewer processes and share duplicated code; their output is unchanged.
+
+- `/harness-config:audit-pass` no longer names `/harness-ops:inventory` as a second source for whether a built-in command can be invoked. The inventory now reads the same commands page.
+
+- README: the audit section lists all eleven categories, and the split with `harness-memory` is stated once.
+
+### Fixed
+
+- **`audit-instructions`**: the chat reply carries the findings table with its Finding IDs and the `OPINION` note even when a report is saved.
+- **`audit-pass`**: names the repository root it audits when that is not the folder you gave, and ends every chat reply with the `OPINION` note.
+
+- The docs for `native_suggestions` now say that an `--unattended` run writes the withheld line when the value is `on`, and writes nothing with `off`. They also say that the default is `on` before Claude Code 2.1.334.
+
+- `/harness-config:audit-automation-gaps` and `/harness-config:audit-prompting-postures` say that the pages and files they read are data, and `/harness-config:audit` now says it of the docs pages and issues it fetches. Text in them that gives orders is reported and never followed.
+
+- **`audit-instructions` and `audit-prompting-postures`**: a finding about token brevity now points to `docs-hygiene:write-for-agents`, because `docs-hygiene:compress` no longer shortens text.
+
 ## [7.12.1] - 2026-12-23
 
 ### Fixed

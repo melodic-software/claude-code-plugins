@@ -3,6 +3,35 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.6.0] - 2026-12-23
+
+### Changed
+
+- The `native_suggestions` option now defaults to `off`: skills no longer suggest Claude Code commands only you can run, and an `--unattended` run no longer writes a withheld line for them. Set the option to `on` to get the lines back. Before Claude Code 2.1.334, set it to `off` yourself, because those versions do not pass an option's default to a skill.
+
+- The retired-convention check starts far fewer processes while it reads its manifest. Its output is unchanged.
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
+- Simplify the merge-readiness check and the artifact publishing helpers; verdicts, messages and exit codes are unchanged.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+- The settings schema says what a merge rung is, and the pull request loop says what a capability tier and the diff risk score are.
+
+- The convention resolver that `/source-control:setup check` runs also reads the commit convention that the repository named by `standards_repository` ships, from a local checkout. The check warns when that checkout is missing.
+
+### Fixed
+
+- The `babysit_lane_logins` option description says what happens when it is unset: on your own pull requests the worker uses the repository's `merge.agent-identity`, and resolves nothing when there is none.
+
+- The docs for `native_suggestions` now say that an `--unattended` run writes the withheld line when the value is `on`, and writes nothing with `off`.
+
+- `babysit-prs`: a merge no longer waits for a silent-revert canary run that cannot come. A canary workflow file that is missing on the default branch now counts as no canary even when GitHub still lists its old runs. A canary run that the merge did get still counts.
+
+- `/source-control:pull-request review-comments` no longer returns the words of a collaborator whom the repository's trusted-actor list does not name. A repository without that list keeps every collaborator.
+
 ## [21.5.8] - 2026-12-23
 
 ### Removed

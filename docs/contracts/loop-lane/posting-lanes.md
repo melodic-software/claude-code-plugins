@@ -9,7 +9,8 @@ Record for the loop-lane [confirm-then-record pattern](README.md#confirm-then-re
 | Lane (workflow) | External writes | Mark |
 | --- | --- | --- |
 | `on-*` (callers of `ci-workflows` reusable workflows) | each job's `permissions:` in its file (issue labels/comments, pushes, PR reviews/comments, merge) | concurrency: each file's per-PR, per-issue or repo-wide group ([Concurrency](../../conventions/pr-pipeline/README.md#concurrency)) |
-| `pr-require-checks` | statuses, linkage comment/label (`check-contract`), contract re-runs (`actions: write`) | uncovered; [details](posting-lanes-details.md#pr-require-checks) |
+| `pr-check-contract` | linkage comment and label | concurrency: per PR, `cancel-in-progress: false` |
+| `pr-require-checks` | cancels superseded merge-group runs (`clean-merge-group-zombies` job) | uncovered; [details](posting-lanes-details.md#pr-require-checks) |
 | `release-generate-dependabot-changelog-fragments` | fragment commit | concurrency: `dependabot-fragments` |
 | `maintenance-file-upstream-drift-issues` | files issues (`file` job only) | concurrency: `maintenance-file-upstream-drift-issues` |
 | `maintenance-file-recurring-issues` | files/edits/closes issues & comments | concurrency: workflow name, `cancel-in-progress: false` |
@@ -24,8 +25,10 @@ Record for the loop-lane [confirm-then-record pattern](README.md#confirm-then-re
 | `measure-skill-edit` | branch and draft PR | concurrency: `measure-skill-edit-<plugin>-<skill>`, `cancel-in-progress: false` |
 | `maintenance-file-dead-links` | one rollup issue | concurrency: `maintenance-file-dead-links`, `cancel-in-progress: false` |
 | `maintenance-delete-stale-branches` | deletes branches | concurrency: `maintenance-delete-stale-branches`, `cancel-in-progress: false` |
-| `intake-label-outside-actor-activity` | label, Work status, one comment per outside actor | concurrency: `security-outside-actor-<number>`, `queue: max` |
-| `maintenance-check-links-online` (standards-synced), `maintenance-audit-test-selection`, `on-review-signal`, `post-merge-detect-silent-revert`, `pr-test-platforms` | none (read-only or empty token) | not a posting lane |
+| `intake-label-outside-actor-activity` | label, Work status, one comment per outside actor | concurrency: `intake-label-outside-actor-<number>`, `cancel-in-progress: false` |
+| `maintenance-monitor-signals` | files issues, escalates PRs | concurrency: `maintenance-monitor-signals`, `cancel-in-progress: false` |
+| `maintenance-audit-test-selection` | one selection-gaps rollup issue (`file-selection-gaps` job) | concurrency: `selection-audit-rollup`, `cancel-in-progress: false` |
+| `maintenance-check-links-online` (standards-synced), `on-review-signal`, `post-merge-detect-silent-revert`, `pr-test-platforms` | none (read-only or empty token) | not a posting lane |
 
 ## Local loop lanes
 

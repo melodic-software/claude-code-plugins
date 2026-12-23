@@ -62,7 +62,7 @@ for cfg in "$ROOT"/plugins/*/git-hooks/lefthook-remote.yml; do
       echo "EXCLUDED HOOK JOBS: no .lefthook/pre-commit/$script shim names a plugin script for $name." >&2
       exit 2
     }
-    jobs+=("plugin"$'\037'"$name"$'\037'"$target"$'\037'"sh"$'\037'"$plugin_dir"$'\037'"$globs"$'\037'"")
+    jobs+=("plugin"$'\037'"$name"$'\037'"$target"$'\037'$'\037'$'\037'"$globs"$'\037'$'\037'"$plugin_dir")
   done < <(awk '
     function flush() {
       if (script != "") {
@@ -183,7 +183,7 @@ mapfile -t staged_files < <(git -C "$wt" diff --cached --name-only --diff-filter
 mapfile -t changed_files < <(git -C "$wt" diff --cached --name-only)
 
 job_matches_change() {
-  local plugin_dir="$1" globs="$2" f g base ext_list ext
+  local plugin_dir="$1" globs="$2" f g ext pat
   [[ -n "$globs" ]] || return 0
   for f in "${changed_files[@]}"; do
     case "$f" in
@@ -191,7 +191,7 @@ job_matches_change() {
       *) ;;
     esac
   done
-  local -a patterns=()
+  local -a patterns=() alts=() exts=()
   local cur="" depth=0 i ch
   for ((i = 0; i < ${#globs}; i++)); do
     ch="${globs:i:1}"
@@ -211,32 +211,19 @@ job_matches_change() {
   [[ -n "$cur" ]] && patterns+=("$cur")
   for g in "${patterns[@]}"; do
     g="${g#\*\*/}"
+    alts=("$g")
     if [[ "$g" == *"{"*"}"* ]]; then
-      local prefix="${g%%\{*}"
       local rest="${g#*\{}"
-      ext_list="${rest%%\}*}"
-      local suffix="${rest#*\}}"
-      local -a alts=()
-      IFS=',' read -r -a alts <<<"$ext_list"
-      for ext in "${alts[@]}"; do
-        local pat="${prefix}${ext}${suffix}"
-        for f in "${changed_files[@]}"; do
-          base="${f##*/}"
-          # shellcheck disable=SC2053 # intentional glob pattern matching
-          if [[ "$f" == $pat || "$f" == */$pat || "$base" == $pat ]]; then
-            return 0
-          fi
-        done
-      done
-    else
-      for f in "${changed_files[@]}"; do
-        base="${f##*/}"
-        # shellcheck disable=SC2053 # intentional glob pattern matching
-        if [[ "$f" == $g || "$f" == */$g || "$base" == $g ]]; then
-          return 0
-        fi
-      done
+      IFS=',' read -r -a exts <<<"${rest%%\}*}"
+      alts=()
+      for ext in "${exts[@]}"; do alts+=("${g%%\{*}${ext}${rest#*\}}"); done
     fi
+    for pat in "${alts[@]}"; do
+      for f in "${changed_files[@]}"; do
+        # shellcheck disable=SC2053 # intentional glob pattern matching
+        [[ "$f" == $pat || "$f" == */$pat ]] && return 0
+      done
+    done
   done
   return 1
 }
@@ -245,9 +232,10 @@ failed=0
 ran=0
 skipped=0
 for line in "${jobs[@]}"; do
-  IFS=$'\037' read -r kind name target runner args globs excludes <<<"$line"
+  IFS=$'\037' read -r kind name target runner args globs excludes plugin_dir <<<"$line"
   if [[ "$kind" == remote ]]; then
     echo "== $name"
+    cmd=("$runner" "$std_link/.lefthook/pre-commit/$target")
     if [[ "$args" == *"{staged_files}"* ]]; then
       matched=()
       if ((${#staged_files[@]} > 0)); then
@@ -258,30 +246,21 @@ for line in "${jobs[@]}"; do
         ((skipped++))
         continue
       fi
-      ((ran++))
-      if ! (cd "$wt" && AI_AGENT=1 "$runner" "$std_link/.lefthook/pre-commit/$target" "${matched[@]}"); then
-        echo "FAIL: $name exited non-zero on the change." >&2
-        failed=1
-      fi
-    else
-      ((ran++))
-      if ! (cd "$wt" && AI_AGENT=1 "$runner" "$std_link/.lefthook/pre-commit/$target"); then
-        echo "FAIL: $name exited non-zero on the change." >&2
-        failed=1
-      fi
+      cmd+=("${matched[@]}")
     fi
   else
-    if ! job_matches_change "$args" "$globs"; then
+    if ! job_matches_change "$plugin_dir" "$globs"; then
       echo "== $name (skipped: no matching changed files)"
       ((skipped++))
       continue
     fi
     echo "== $name"
-    ((ran++))
-    if ! (cd "$wt" && AI_AGENT=1 sh "$wt/$target"); then
-      echo "FAIL: $name exited non-zero on the change." >&2
-      failed=1
-    fi
+    cmd=(sh "$wt/$target")
+  fi
+  ((ran++))
+  if ! (cd "$wt" && AI_AGENT=1 "${cmd[@]}"); then
+    echo "FAIL: $name exited non-zero on the change." >&2
+    failed=1
   fi
 done
 after="$(git -C "$wt" write-tree)" || exit 2

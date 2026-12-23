@@ -198,13 +198,15 @@ function Invoke-FolderWalk {
     $failed = $false
     $stack = [System.Collections.Generic.Stack[System.IO.DirectoryInfo]]::new()
     $stack.Push($Directory)
+    $clock = $Context.Budget.Clock
+    $stopAt = [math]::Min($Context.Budget.LimitMs, $Context.DeadlineMs)
 
     while ($stack.Count -gt 0) {
-        if (Test-ScanBudgetSpent $Context) { $complete = $false; break }
+        if ($clock.ElapsedMilliseconds -ge $stopAt) { $complete = $false; break }
         $dir = $stack.Pop()
         try {
             foreach ($entry in $dir.EnumerateFileSystemInfos('*', $Context.Options)) {
-                if (Test-ScanBudgetSpent $Context) { $complete = $false; break }
+                if ($clock.ElapsedMilliseconds -ge $stopAt) { $complete = $false; break }
                 if ($entry -is [System.IO.DirectoryInfo]) {
                     if (Test-FolderDescent -Entry $entry -Context $Context -Record $logical) { $stack.Push($entry) }
                     continue
@@ -306,29 +308,25 @@ function Measure-FolderSize {
             continue
         }
 
-        $listed = [pscustomobject]@{
-            Record   = $record
-            Bytes    = [long]0
-            Files    = 0
-            Complete = $true
-            Children = [System.Collections.Generic.List[System.IO.DirectoryInfo]]::new()
-        }
+        $record.logical_bytes = [long]0
+        $record.file_count = 0
+        $children = [System.Collections.Generic.List[System.IO.DirectoryInfo]]::new()
         try {
             foreach ($entry in $info.EnumerateFileSystemInfos('*', $options)) {
-                if (Test-ScanBudgetSpent $context) { $listed.Complete = $false; break }
+                if (Test-ScanBudgetSpent $context) { $record.complete = $false; break }
                 if ($entry -is [System.IO.DirectoryInfo]) {
-                    if (Test-FolderDescent -Entry $entry -Context $context) { $listed.Children.Add($entry) }
+                    if (Test-FolderDescent -Entry $entry -Context $context) { $children.Add($entry) }
                     continue
                 }
                 if (($entry.Attributes -band $script:PlaceholderSkipMask) -ne 0) { continue }
-                $listed.Bytes += $entry.Length
-                $listed.Files++
+                $record.logical_bytes += $entry.Length
+                $record.file_count++
             }
         } catch [System.UnauthorizedAccessException], [System.IO.IOException], [System.Security.SecurityException] {
             $context.Inaccessible++
             $record.status = 'inaccessible'
         }
-        $pending.Add($listed)
+        $pending.Add([pscustomobject]@{ Record = $record; Children = $children })
     }
 
     for ($i = 0; $i -lt $pending.Count; $i++) {
@@ -338,9 +336,9 @@ function Measure-FolderSize {
         $context.CurrentRoot = $p.Record
         $sized = @(foreach ($child in $p.Children) {
             $walk = Invoke-FolderWalk -Directory $child -Context $context
-            $p.Bytes += $walk.Bytes
-            $p.Files += $walk.FileCount
-            if (-not $walk.Complete) { $p.Complete = $false }
+            $p.Record.logical_bytes += $walk.Bytes
+            $p.Record.file_count += $walk.FileCount
+            if (-not $walk.Complete) { $p.Record.complete = $false }
             [pscustomobject]@{
                 input           = $p.Record.input
                 root            = $p.Record.path
@@ -355,10 +353,7 @@ function Measure-FolderSize {
         $ranked = @($sized | Sort-Object -Property @{ Expression = 'logical_bytes'; Descending = $true }, path)
         foreach ($f in @($ranked | Select-Object -First $Top)) { $folders.Add($f) }
 
-        if (-not $p.Complete) { $scanComplete = $false }
-        $p.Record.logical_bytes = $p.Bytes
-        $p.Record.file_count = $p.Files
-        $p.Record.complete = $p.Complete
+        if (-not $p.Record.complete) { $scanComplete = $false }
     }
 
     $context.DeadlineMs = [long]::MaxValue

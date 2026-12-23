@@ -93,22 +93,23 @@ if [[ -n "$pr_one" ]]; then
   jq '[{number, author: {login: .user.login?}, mergedAt: .merged_at}]' "$tmp/one.json" >"$tmp/prs.json" ||
     die "unreadable gh api output for PR #$pr_one"
   prs=1
-fi
-limit=$((prs * 3))
-while [[ -z "$pr_one" ]]; do
-  gh pr list --state merged --search "sort:updated-desc" --limit "$limit" \
-    --json number,author,mergedAt,updatedAt --repo "$repo" >"$tmp/listed.json" 2>/dev/null ||
-    die "gh pr list failed (check gh auth status)"
-  complete="$(jq --argjson n "$prs" --argjson limit "$limit" '
-    length < $limit or (length >= $n and
-      (map(.updatedAt // "") | min) < (map(.mergedAt // "") | sort | reverse | .[$n - 1]))' "$tmp/listed.json")" ||
+else
+  limit=$((prs * 3))
+  while :; do
+    gh pr list --state merged --search "sort:updated-desc" --limit "$limit" \
+      --json number,author,mergedAt,updatedAt --repo "$repo" >"$tmp/listed.json" 2>/dev/null ||
+      die "gh pr list failed (check gh auth status)"
+    complete="$(jq --argjson n "$prs" --argjson limit "$limit" '
+      length < $limit or (length >= $n and
+        (map(.updatedAt // "") | min) < (map(.mergedAt // "") | sort | reverse | .[$n - 1]))' "$tmp/listed.json")" ||
+      die "unreadable gh pr list output"
+    [[ "$complete" == true ]] && break
+    ((limit < 1000)) || die "the last $prs merged PRs are not within the 1000 most recently updated"
+    limit=$((limit * 2 > 1000 ? 1000 : limit * 2))
+  done
+  jq --argjson n "$prs" 'to_entries | sort_by([(.value.mergedAt // ""), -.key]) | reverse | map(.value) | .[:$n]' "$tmp/listed.json" >"$tmp/prs.json" ||
     die "unreadable gh pr list output"
-  [[ "$complete" == true ]] && break
-  ((limit < 1000)) || die "the last $prs merged PRs are not within the 1000 most recently updated"
-  limit=$((limit * 2 > 1000 ? 1000 : limit * 2))
-done
-[[ -n "$pr_one" ]] || jq --argjson n "$prs" 'to_entries | sort_by([(.value.mergedAt // ""), -.key]) | reverse | map(.value) | .[:$n]' "$tmp/listed.json" >"$tmp/prs.json" ||
-  die "unreadable gh pr list output"
+fi
 count="$(jq 'length' "$tmp/prs.json")" || die "unreadable gh pr list output"
 [[ "$count" =~ ^[0-9]+$ ]] || die "unreadable gh pr list output"
 

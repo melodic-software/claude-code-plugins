@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
-from functools import partial
 from typing import Any
 
 import babysit_dependabot as dependabot
@@ -62,12 +61,8 @@ def eligibility(repo: str, number: int, **kwargs: Any) -> Eligibility:
     """
     opts = _EligibilityOptions(**kwargs)
     owner, name = _gh._split_repo(repo)
-    human = partial(
-        _gh.is_human,
-        repo=repo,
-        agent_identity=opts.agent_identity,
-        self_logins=opts.self_logins,
-        permission=opts.permission or _gh.permission_reader(repo),
+    human = _gh.human_reader(
+        repo, opts.agent_identity, opts.self_logins, opts.permission
     )
     try:
         data = _gh._graphql(ELIGIBILITY, f"#{number}", o=owner, r=name, n=number)

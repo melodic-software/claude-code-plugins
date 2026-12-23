@@ -1,8 +1,0 @@
----
-bump: patch
----
-
-### Changed
-
-- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
-- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.

@@ -5,15 +5,15 @@ exact when `rollup_precision` is `exact` ([scan-flags.md](scan-flags.md#--sizes-
 inventory scan records each entry's `logical_size` in the snapshot. The scan covers every target
 the skills accept, so it replaces a hand-written `du`, `ls -R`, `find` or `robocopy` walk.
 
-## While a clean run is open, or when the `disk_hygiene_enabled` kill switch is off (audit-only mode)
+## While a clean run is open, or when `disk_hygiene_enabled` is false (audit-only mode)
 
-"Audit-only mode" here means the kill switch is off. It does not mean the
+"Audit-only mode" here means `disk_hygiene_enabled` is false. It does not mean the
 [audit skill](../../audit/SKILL.md), which loads no hooks.
 
 On the Bash lane the belt admits only the literal read-only shapes in the clean skill's Gotchas
 ([SKILL.md](../SKILL.md#gotchas)): an absolute-path head, no wrapper, no operator. A `timeout` or
 `exec` wrapper is denied there, so a walk cannot be bounded. The same holds with no run open when
-the kill switch is off and the clean skill is loaded. Size with the engine scan only. Keep an
+`disk_hygiene_enabled` is false and the clean skill is loaded. Size with the engine scan only. Keep an
 admitted `ls`, `stat` or `find -maxdepth 1` call to one directory, and run no `du`, no recursive
 `ls` or `find`, and no tree walk through the PowerShell tool.
 

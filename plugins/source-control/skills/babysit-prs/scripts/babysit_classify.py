@@ -30,6 +30,7 @@ Three concern areas:
 from __future__ import annotations
 
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -232,6 +233,10 @@ def normalized_bot_login(item: dict[str, Any]) -> str:
     return author_login(item).casefold().removesuffix("[bot]")
 
 
+def _bare_app_login(login: Any) -> str:
+    return str(login).casefold().removeprefix("app/").removesuffix("[bot]")
+
+
 def normalize_dependency_login_set(logins: Any) -> frozenset[str]:
     """Normalize dependency-manager logins the way `is_dependency_author` matches:
     casefold, strip a leading `app/` and a trailing `[bot]`.
@@ -241,9 +246,7 @@ def normalize_dependency_login_set(logins: Any) -> frozenset[str]:
     stripped form, so a configured `app/foo` and a raw `foo` must collapse.
     """
     return frozenset(
-        str(login).casefold().removeprefix("app/").removesuffix("[bot]")
-        for login in (logins or [])
-        if str(login).strip()
+        _bare_app_login(login) for login in (logins or []) if str(login).strip()
     )
 
 
@@ -256,7 +259,7 @@ def is_dependency_author(login: str, extra: Any = frozenset()) -> bool:
     empty, so an unconfigured caller matches the built-in set alone. Both sides are
     normalized identically (casefold, strip `app/` prefix and `[bot]` suffix).
     """
-    normalized = str(login or "").casefold().removeprefix("app/").removesuffix("[bot]")
+    normalized = _bare_app_login(login or "")
     return normalized in DEPENDENCY_MANAGER_LOGINS or normalized in (
         normalize_dependency_login_set(extra)
     )
@@ -292,6 +295,16 @@ class AutomationReviewSummary:
     warnings: int
     infos: int
 
+    @property
+    def blocks(self) -> bool:
+        return (
+            self.errors > 0
+            or self.warnings > 0
+            or self.outcome not in ("", "pass")
+            or self.code == "fail"
+            or self.security == "fail"
+        )
+
 
 def parse_automation_review(text: str) -> AutomationReviewSummary | None:
     """Parse an `automation-review-pull-request:v1` comment body, or return None."""
@@ -299,25 +312,18 @@ def parse_automation_review(text: str) -> AutomationReviewSummary | None:
     if not match:
         return None
     fields = dict(_AUTOMATION_KV_RE.findall(match.group(1)))
-    errors = warnings = infos = 0
-    for line in text.splitlines():
-        finding = AUTOMATION_FINDING_RE.match(line)
-        if not finding:
-            continue
-        level = finding.group(1).lower()
-        if level == "error":
-            errors += 1
-        elif level == "warning":
-            warnings += 1
-        elif level == "info":
-            infos += 1
+    levels = Counter(
+        finding.group(1).lower()
+        for line in text.splitlines()
+        if (finding := AUTOMATION_FINDING_RE.match(line))
+    )
     return AutomationReviewSummary(
         outcome=fields.get("outcome", "").lower(),
         code=fields.get("code", "").lower(),
         security=fields.get("security", "").lower(),
-        errors=errors,
-        warnings=warnings,
-        infos=infos,
+        errors=levels["error"],
+        warnings=levels["warning"],
+        infos=levels["info"],
     )
 
 
@@ -328,8 +334,9 @@ def is_automation_review_author(
     """True when `author` matches a configured automation-review producer login."""
     if not isinstance(author, str) or not author.strip():
         return False
-    normalized = author.casefold().removeprefix("app/").removesuffix("[bot]")
-    return normalized in normalize_dependency_login_set(automation_review_logins)
+    return _bare_app_login(author) in normalize_dependency_login_set(
+        automation_review_logins
+    )
 
 
 def has_blocking_severity(
@@ -349,13 +356,7 @@ def has_blocking_severity(
     """
     if is_automation_review_author(author, automation_review_logins):
         parsed = parse_automation_review(text)
-        if parsed is not None and (
-            parsed.errors > 0
-            or parsed.warnings > 0
-            or parsed.outcome not in ("", "pass")
-            or parsed.code == "fail"
-            or parsed.security == "fail"
-        ):
+        if parsed is not None and parsed.blocks:
             return True
     return bool(BLOCKING_SEVERITY_RE.search(_redact_negated_severity(text)))
 
@@ -380,13 +381,7 @@ def approval_downgrade(
     if is_automation_review_author(author, automation_review_logins):
         parsed = parse_automation_review(text)
         if parsed is not None:
-            if (
-                parsed.outcome != "pass"
-                or parsed.code == "fail"
-                or parsed.security == "fail"
-                or parsed.errors > 0
-                or parsed.warnings > 0
-            ):
+            if parsed.outcome != "pass" or parsed.blocks:
                 return False
             return not BLOCKING_SEVERITY_RE.search(_redact_negated_severity(text))
     if NON_APPROVAL_RE.search(text):
@@ -439,9 +434,7 @@ _CLASSIFY_CELL = (
     + _CELL_ANNOTATION
     + r"(?:\||$)"
 )
-CLASSIFY_TOKEN_RE = re.compile(_CLASSIFY_CELL, re.IGNORECASE)
 CLASSIFY_ROW_RE = re.compile(r"^[ \t]*(?=\|).*" + _CLASSIFY_CELL, re.IGNORECASE)
-PIPE_ROW_RE = re.compile(r"^[ \t]*\|")
 
 
 def thread_is_open(comment: dict[str, Any]) -> bool:
@@ -604,7 +597,7 @@ def count_classified(
         and thread_is_open(comment)
         and is_self_login(str(comment.get("author") or ""), self_logins)
         for line in str(comment.get("body") or "").splitlines()
-        if PIPE_ROW_RE.search(line) and CLASSIFY_TOKEN_RE.search(line)
+        if CLASSIFY_ROW_RE.search(line)
     )
 
 

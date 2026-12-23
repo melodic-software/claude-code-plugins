@@ -36,13 +36,6 @@ function New-InvalidCatalogEntryResult {
         'security', 'services', 'storage', 'updates'
     )
 
-    $occupied = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    foreach ($oid in @($OccupiedIds)) {
-        if (-not [string]::IsNullOrWhiteSpace($oid)) {
-            [void]$occupied.Add([string]$oid)
-        }
-    }
-
     $id = $null
     if ($null -ne $Entry -and $null -ne $Entry.PSObject.Properties['id']) {
         $candidateId = [string]$Entry.id
@@ -53,7 +46,7 @@ function New-InvalidCatalogEntryResult {
     if ($null -eq $id) {
         $id = "invalid-catalog-entry-$Index"
         $suffix = 2
-        while ($occupied.Contains($id)) {
+        while ([array]::IndexOf(@($OccupiedIds), $id) -ge 0) {
             $id = "invalid-catalog-entry-$Index-$suffix"
             $suffix++
         }

@@ -201,10 +201,10 @@ through unchanged.
   documented as the expected degraded mode in
   [`reference/reader-contract.md`](reference/reader-contract.md) ("Cloud / remote sessions"), with
   a documented residual that a live cloud producer is out of scope until one exists.
-- **An unchanged reading costs no process.** The module compares each reading with the last one it
-  wrote and with the `captured_at` on disk, in process, so an unchanged reading inside the 300-second
-  floor starts nothing. That floor is half the reader contract's 10-minute staleness budget, so a
-  session whose windows sit still refreshes `captured_at` well before a reader could call it stale.
+- **The floor keeps an unchanged reading fresh.** The module compares each reading in process with
+  the last one it wrote and with the `captured_at` on disk. The 300-second floor is half the reader
+  contract's 10-minute staleness budget, so a session whose windows sit still refreshes
+  `captured_at` well before a reader could call it stale.
 - **Multi-account operation is a narrowed gap.** The snapshot names the account whose windows it
   carries in an `account.email` field, so a machine switching accounts is visible to a reader that
   checks it. Lanes drop a latched pause on an account change: while paused they read
@@ -220,23 +220,9 @@ through unchanged.
 
 `claude plugin test plugins/rate-limits` runs the module's suite
 (`hooks/rate-limits.test.ts`) with stubbed Claude Code calls; `lib/write-snapshot.test.mjs`
-covers the helper. The module's process budget, counted in the hook-budget convention's unit (one
-process start): **0**
-processes on a tool result, prompt, measurement or timer tick that writes nothing, and **1** (the
-`node` helper) per write, with writes at most once per changed reading and no more often than every
-300 seconds when unchanged. The `budget:` test pins it: 50 unchanged tool results start no process,
-and one change starts exactly one.
-
-The tests retired with the statusline tee, and what holds their property now:
-
-| Retired test | Replacement |
-|---|---|
-| The tee suite: snapshot shape, account, no-change floor, enablement | the `snapshot:`, `account:`, `floor:` and `switch:` tests in `hooks/rate-limits.test.ts` |
-| The tee suite: atomic write, windowless preservation, locks | `lib/write-snapshot.test.mjs` |
-| The tee suite: the zero-fork render trace | the `budget:` test, at the budget above |
-| The bench lanes and their recorded process counts | the `budget:` test, at the budget above |
-| The tee suite: transparency, spool and drain, async writes, the disabled marker | none: the plugin wraps no status line and keeps no spool |
-| The shim and compose-script suites | none: no shim ships |
+covers the helper. The `budget:` test pins the process cost under
+[Snapshot writes](#snapshot-writes): 50 unchanged tool results start no process, and one change
+starts exactly one.
 
 ## Install
 
@@ -322,17 +308,6 @@ load. The StopFailure hook receives `rate_limits_enabled` as
 - **Pointer**: for when Claude Code reloads a module after its options change, read the doc
   comment on `Register` in the `claude-code/index.d.ts` types Claude Code writes for its build (see
   [create: get the types for your build](https://code.claude.com/docs/en/plugins/mods/create#get-the-types-for-your-build)).
-
-Set it with `/plugin configure rate-limits@<marketplace>`, or headless via `claude plugin install
-rate-limits@<marketplace> -s <scope> --config rate_limits_enabled=false`, run against
-the installed plugin. Never uninstall to reconfigure. The convention below records what that
-command prints and writes for an installed plugin; its verified-version record lives in the
-[plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md).
-
-- **Pointer**: for what `--config` does, read
-  [plugin commands: plugin install](https://code.claude.com/docs/en/plugins/cli-reference#plugin-install);
-  for what an uninstall removes, read
-  [what an uninstall deletes and keeps](https://code.claude.com/docs/en/plugins/cli-reference#what-an-uninstall-deletes-and-keeps).
 
 The file path and the 95% pause threshold an opted-in lane applies are deliberately **not** configurable, because they are contract
 constants that cross-plugin consumers inline from the

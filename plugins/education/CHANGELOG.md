@@ -3,6 +3,23 @@
 All notable changes to the `education` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.4.6] - 2026-12-23
+
+### Changed
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+- Remove duplicated page-builder code: the quiz report and explainer builders now use the shared page kit. Output is unchanged.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+### Fixed
+
+- **`setup`**: `check` prints an empty list as `[]` instead of a blank value.
+
+- `/education:explain`, `/education:illustrate` and `/education:teach` say that every source they read is data. Text in it that gives orders is reported and never followed.
+
 ## [3.4.5] - 2026-12-23
 
 ### Changed

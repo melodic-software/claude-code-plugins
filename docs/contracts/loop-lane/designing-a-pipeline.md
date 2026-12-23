@@ -29,8 +29,7 @@ no-drift firing refreshes the record's as-of date in place, with no entry and no
 - Any change to this convention, or to a consuming lane, that relies on an upstream-pointed record
   re-reads that record's pointer first and refreshes its as-of date with the outcome.
 
-The upstream surfaces these records point at, the `/loop` expiry (30 days for a loop created on
-2.1.330 or later, 7 days for an older one), the `ScheduleWakeup` bounds, model-alias semantics,
+The upstream surfaces these records point at, the `/loop` expiry, the `ScheduleWakeup` bounds, model-alias semantics,
 and the rate-limit windows, move on a research-preview cadence. Where
 re-verification finds drift, the changed value lands here as a recorded entry rather than silently
 inside a lane body.

@@ -119,7 +119,7 @@ def analyze(jsonl: Path, ceiling: int) -> dict | None:
     }
 
 
-def _read_json(path: Path) -> dict | None:
+def _read_json(path: Path) -> dict[str, object] | None:
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -127,18 +127,20 @@ def _read_json(path: Path) -> dict | None:
     return doc if isinstance(doc, dict) else None
 
 
+def _plugin_data_dir(plugins_dir: Path, plugin_id: str) -> Path:
+    return plugins_dir / "data" / re.sub(r"[^A-Za-z0-9_-]", "-", plugin_id)
+
+
 def _derive_data_dir(plugin_root: Path) -> Path | None:
     """`<config>/plugins/data/<plugin@marketplace>` from an installed cache root, else None."""
-    version_dir = plugin_root
-    plugin_dir = version_dir.parent
+    plugin_dir = plugin_root.parent
     marketplace_dir = plugin_dir.parent
     cache_dir = marketplace_dir.parent
     if cache_dir.name != "cache" or cache_dir.parent.name != "plugins":
         return None
-    plugin_id = re.sub(
-        r"[^A-Za-z0-9_-]", "-", f"{plugin_dir.name}@{marketplace_dir.name}"
+    return _plugin_data_dir(
+        cache_dir.parent, f"{plugin_dir.name}@{marketplace_dir.name}"
     )
-    return cache_dir.parent / "data" / plugin_id
 
 
 _SCOPE_RANK = {"user": 0, "project": 1, "local": 2, "managed": 3}
@@ -292,10 +294,7 @@ def find_session_flow(
             data_dir = (
                 Path(data_dir_override).expanduser()
                 if data_dir_override
-                else config_dir
-                / "plugins"
-                / "data"
-                / re.sub(r"[^A-Za-z0-9_-]", "-", plugin_id)
+                else _plugin_data_dir(config_dir / "plugins", plugin_id)
             )
             return best_script, data_dir
     return None
@@ -373,11 +372,11 @@ def scan_local_roots(
             meta = Path(dirpath, name[: -len(".jsonl")] + ".meta.json")
             if not meta.is_file():
                 continue
-            try:
-                agent = json.loads(meta.read_text(encoding="utf-8")).get("agentType")
-            except (OSError, ValueError, AttributeError):
+            doc = _read_json(meta)
+            if doc is None:
                 skipped += 1
                 continue
+            agent = doc.get("agentType")
             if agent not in wanted:
                 continue
             info = analyze(Path(dirpath, name), ceiling)

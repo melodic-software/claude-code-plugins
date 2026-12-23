@@ -26,17 +26,19 @@ refuse() {
   exit 3
 }
 merge_base=$(git -C "$REPO" merge-base "$MAIN_SHA" "$HEAD_SHA")
+measured=(skills agents context evals)
+carried=(reference README.md)
 mapfile -t files < <(git -C "$REPO" diff --no-renames --name-only "$merge_base" "$HEAD_SHA" -- \
-  "plugins/$PLUGIN/skills" "plugins/$PLUGIN/agents" "plugins/$PLUGIN/context" "plugins/$PLUGIN/evals")
+  "${measured[@]/#/plugins/$PLUGIN/}")
 if [[ ${#files[@]} -eq 0 ]]; then
   echo "::error::the pull request changes nothing under plugins/$PLUGIN/skills, agents, context or evals"
   exit 1
 fi
 mapfile -t -O "${#files[@]}" files < <(git -C "$REPO" diff --no-renames --name-only "$merge_base" "$HEAD_SHA" -- \
-  "plugins/$PLUGIN/reference" "plugins/$PLUGIN/README.md")
+  "${carried[@]/#/plugins/$PLUGIN/}")
+excluded=("${measured[@]}" "${carried[@]}" tests)
 mapfile -t unmeasured < <(git -C "$REPO" diff --no-renames --name-only "$merge_base" "$HEAD_SHA" -- "plugins/$PLUGIN" \
-  ":(exclude)plugins/$PLUGIN/skills" ":(exclude)plugins/$PLUGIN/agents" ":(exclude)plugins/$PLUGIN/context" ":(exclude)plugins/$PLUGIN/evals" \
-  ":(exclude)plugins/$PLUGIN/reference" ":(exclude)plugins/$PLUGIN/README.md" ":(exclude)plugins/$PLUGIN/tests")
+  "${excluded[@]/#/:(exclude)plugins/$PLUGIN/}")
 if [[ ${#unmeasured[@]} -gt 0 ]]; then
   refuse "the arms would not carry ${unmeasured[*]}, so a record could vouch for text no run read; compare this pull request at the desk"
 fi
@@ -93,7 +95,7 @@ if [[ ${PROBES:-} != true ]]; then
     read -r mode type blob <<<"${entry%%$'\t'*}"
     path=${entry#*$'\t'}
     [[ $type == blob && $mode == 100* && /$path/ != */../* ]] || continue
-    mkdir -p "$suite/${path%/*}"
+    [[ -d $suite/${path%/*} ]] || mkdir -p "$suite/${path%/*}"
     git -C "$REPO" cat-file blob "$blob" >"$suite/$path"
   done < <(git -C "$REPO" ls-tree -r -z "$after" -- "plugins/$PLUGIN")
   whole=$(node "$here/deterministic-suite.mjs" "$suite/plugins/$PLUGIN" evals-measurable --read-only)
