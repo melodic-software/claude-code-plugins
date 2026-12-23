@@ -449,8 +449,10 @@ Avoid: lenient rule, paying-down rule
 
 ### capability tier
 
-One of the ordered levels of model capability (frontier, strong, fast) that work is routed to,
-named by order and never by model family.
+One of the ordered levels of model capability (frontier, strong, balanced, fast) that work is routed to,
+named by order and never by model family. Standards'
+[model levels](https://github.com/melodic-software/standards/blob/main/components/model-routing/README.md)
+defines each one.
 
 Avoid: model tier
 
