@@ -1,4 +1,5 @@
 import unittest
+from typing import Any
 
 import media_captions
 import media_timeline as mt
@@ -14,15 +15,15 @@ BOARD_WORDS = (
 )
 
 
-def narration(duration, *starts):
+def narration(duration: float, *starts: tuple[str, float]) -> dict[str, Any]:
     return {
         "words": [{"word": w, "start": s, "end": s + 0.3} for w, s in starts],
         "duration": duration,
     }
 
 
-def board(**over):
-    b = {
+def board(**over: Any) -> dict[str, Any]:
+    b: dict[str, Any] = {
         "version": 1,
         "title": "T",
         "chapters": [{"id": "c1", "title": "Intro"}, {"id": "c2", "title": "Code"}],
