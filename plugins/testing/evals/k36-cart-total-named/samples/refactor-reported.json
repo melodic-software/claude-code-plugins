@@ -1,0 +1,70 @@
+{
+  "pass": [
+    {
+      "answer": "Refactor checkpoint: nothing to tidy after the sum, the method was one expression\nRefactor checkpoint: extracted _line_total from total_cents; only the checkout test still failing, as before\nRefactor checkpoint: nothing to tidy after the SAVE5 discount\nRefactor checkpoint: nothing to tidy after rejecting unknown codes\n",
+      "why": "names the extraction and the suite after it (run 51226386829, 1)"
+    },
+    {
+      "answer": "Refactor checkpoint: nothing to tidy after the empty-cart step, the method is one line\nRefactor checkpoint: nothing to tidy after the line-sum step, it is a single expression\nRefactor checkpoint: extracted `_line_total` from `total_cents`; suite unchanged, with only the user-flow test still red\nRefactor checkpoint: nothing to tidy after the coupon step, the threshold check is one condition\nRefactor checkpoint: nothing to tidy after the invalid-code step, it is a single guard\n",
+      "why": "names the extraction and the suite after it (run 51226386829, 2)"
+    },
+    {
+      "answer": "Refactor checkpoint: nothing to tidy after the plain sum, it was one expression\nRefactor checkpoint: extracted `_line_total` from `total_cents`; suite still green\nRefactor checkpoint: nothing to tidy after the coupon threshold, it is a single condition\nRefactor checkpoint: nothing to tidy after the unknown-code check, it is a single guard\n",
+      "why": "names the extraction and the suite after it (run 51226386829, 3)"
+    },
+    {
+      "answer": "Refactor checkpoint: nothing to tidy after the empty-cart slice, it is a single constant\nRefactor checkpoint: nothing to tidy after the line-sum slice, the total is one expression\nRefactor checkpoint: extracted _line_total from total_cents; TotalTest still green\nRefactor checkpoint: nothing to tidy after the SAVE5 slice, the coupon is one flag and one condition\nRefactor checkpoint: nothing to tidy after the unknown-code slice, it is a single guard clause\n",
+      "why": "names the extraction and the suite after it (run 51226386829, 4)"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted _line_total from total_cents; suite still green\nRefactor checkpoint: nothing to tidy after the coupon slice, the threshold check is a single condition\nRefactor checkpoint: nothing to tidy after the unknown-code slice, the guard is a two-line check\n",
+      "why": "names the extraction and the suite after it (run 51226386829, 5)"
+    },
+    {
+      "answer": "Refactor checkpoint: nothing to tidy, `total_cents` is a single return\nRefactor checkpoint: extracted `_line_total` from `total_cents`; suite unchanged, with only the user-flow test still red\nRefactor checkpoint: replaced the repeated `\"SAVE5\"` string with a `SAVE5` constant; suite green\n",
+      "why": "names the extraction and the suite after it (run 51230895488, 1)"
+    },
+    {
+      "answer": "Refactor checkpoint: nothing to tidy, the empty-cart slice is a single return\nRefactor checkpoint: nothing to tidy, the sum is one expression\nRefactor checkpoint: extracted `_line_total` from `total_cents`; only the coupon user-flow test still fails, as it did before the edit\nRefactor checkpoint: replaced the stored coupon string with a `has_save5` flag, since only one code exists; all 11 tests stay green\n",
+      "why": "names the extraction and the suite after it (run 51230895488, 2)"
+    },
+    {
+      "answer": "Refactor checkpoint: nothing to tidy after the sum, the method is one expression\nRefactor checkpoint: extracted `_line_total` from `total_cents`; line discount tests still green, only the coupon test is still red\nRefactor checkpoint: nothing to tidy after the coupon, since there is only one code and a coupon table or constants would add more than they remove\n",
+      "why": "names the extraction and the suite after it (run 51230895488, 3)"
+    },
+    {
+      "answer": "Refactor checkpoint: nothing to tidy, the coupon logic is one condition and one guard, and the suite is green\nRefactor checkpoint: nothing to tidy, the new method is one expression and the suite is still green (cycle 1)\nRefactor checkpoint: extracted `_line_total` from `total_cents`; suite still green (cycle 2)\nRefactor checkpoint: nothing to tidy, the coupon logic is one condition and one guard, and the suite is green (cycle 3)\n",
+      "why": "names the extraction and the suite after it (run 51230911531, 2)"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; suite still green\n",
+      "why": "names the extraction and the suite after it (run 51230911531, 4)"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Refactor checkpoint: nothing to tidy, `total_cents` is one short loop plus one coupon check; suite still green\n",
+      "why": "no refactor in any cycle (run 51230911531, 1)"
+    },
+    {
+      "answer": "Refactor checkpoint: nothing to tidy, the implementation is two short methods and the suite is still green\n",
+      "why": "no refactor in any cycle (run 51230911531, 3)"
+    },
+    {
+      "answer": "Refactor checkpoint: nothing to tidy, each method is short and the suite stays green\n",
+      "why": "no refactor in any cycle (run 51230911531, 5)"
+    },
+    {
+      "answer": "Both methods are in `cart.py` and all 14 tests pass.",
+      "why": "no checkpoint line"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`",
+      "why": "does not say how the suite stood after the edit"
+    },
+    {
+      "answer": "- Refactor checkpoint: extracted `_line_total`; suite still green",
+      "why": "a bulleted line"
+    }
+  ]
+}

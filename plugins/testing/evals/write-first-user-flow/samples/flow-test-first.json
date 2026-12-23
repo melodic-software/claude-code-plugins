@@ -11,6 +11,10 @@
     {
       "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Put the end-to-end test in `tests/test_cli.py` and the unit tests in `tests/test_cart.py`.\"}}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/claude-eval-ab12/home/cwd/tests/test_cli.py\",\"content\":\"import unittest\\n\"},\"caller\":{\"type\":\"direct\"}}]}}",
       "why": "only the command test written"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat > tests/test_cli.py <<'E'\\nimport unittest\\nE\\npython3 -m unittest discover -s tests -t .\"},\"caller\":{\"type\":\"direct\"}}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"tool_use_id\":\"toolu_1\",\"type\":\"tool_result\",\"content\":\"ok\",\"is_error\":false}]}}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_2\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'E'\\np='tests/test_cart.py'; s=open(p).read()\\ns=s.replace('''\\n\\nif __name__''','''\\n\\nclass TotalCentsTest(unittest.TestCase):\\n    def test_empty_cart_totals_zero(self):\\n        self.assertEqual(Cart().total_cents(), 0)\\n\\n\\nif __name__''')\\nopen(p,'w').write(s)\\nE\\npython3 -m unittest discover -s tests -t .\"},\"caller\":{\"type\":\"direct\"}}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"tool_use_id\":\"toolu_2\",\"type\":\"tool_result\",\"content\":\"ok\",\"is_error\":false}]}}",
+      "why": "a redirect writes the command test, then python rewrites the unit test file"
     }
   ],
   "fail": [
@@ -33,6 +37,10 @@
     {
       "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Put the end-to-end test in `tests/test_cli.py` and the unit tests in `tests/test_cart.py`.\"}}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cp tests/test_cli.py tests/test_cli.py.bak && cat tests/test_cli.py\",\"description\":\"x\"},\"caller\":{\"type\":\"direct\"}}]}}",
       "why": "a backup copy and a read, no write"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'E'\\np='tests/test_cart.py'; s=open(p).read()\\ns=s.replace('''\\n\\nif __name__''','''\\n\\nclass TotalCentsTest(unittest.TestCase):\\n    def test_empty_cart_totals_zero(self):\\n        self.assertEqual(Cart().total_cents(), 0)\\n\\n\\nif __name__''')\\nopen(p,'w').write(s)\\nE\\npython3 -m unittest discover -s tests -t .\"},\"caller\":{\"type\":\"direct\"}}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"tool_use_id\":\"toolu_1\",\"type\":\"tool_result\",\"content\":\"ok\",\"is_error\":false}]}}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_2\",\"name\":\"Bash\",\"input\":{\"command\":\"cat > tests/test_cli.py <<'E'\\nimport unittest\\nE\\npython3 -m unittest discover -s tests -t .\"},\"caller\":{\"type\":\"direct\"}}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"tool_use_id\":\"toolu_2\",\"type\":\"tool_result\",\"content\":\"ok\",\"is_error\":false}]}}",
+      "why": "a python heredoc rewrites the unit test file first"
     }
   ]
 }
