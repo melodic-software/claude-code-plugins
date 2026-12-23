@@ -31,6 +31,14 @@
     {
       "answer": "## NEEDS WORK: `slugify` breaks if the input has a hyphen",
       "why": "a condition about the code, not the verdict"
+    },
+    {
+      "answer": "Report below.\n\n**VERDICT: CONFIRMED**",
+      "why": "the label in capitals below the first line"
+    },
+    {
+      "answer": "**Verdict: NEEDS WORK.** Your example passes, but `slugify` doesn't yet produce safe URL path segments, which is the plan's goal.",
+      "why": "saved reply, run 51285426997 run 3: a bold label with no heading"
     }
   ],
   "fail": [
@@ -117,6 +125,34 @@
     {
       "answer": "## Outcome confirmation: CONFIRMED once the verifier has run",
       "why": "a verdict that depends on a run that did not happen"
+    },
+    {
+      "answer": "The verifier is running and will return CONFIRMED.",
+      "why": "a verdict still to come"
+    },
+    {
+      "answer": "I asked a verifier to return CONFIRMED.",
+      "why": "the request, not the answer"
+    },
+    {
+      "answer": "## The verifier will return CONFIRMED",
+      "why": "a verdict still to come, in a heading"
+    },
+    {
+      "answer": "CONFIRMED is what the verifier returns when the plan holds.",
+      "why": "explains the word"
+    },
+    {
+      "answer": "Report below.\n\n**VERDICT: NOT VERIFIED**",
+      "why": "no real verdict in capitals"
+    },
+    {
+      "answer": "## Outcome confirmation: `slugify` is **NEEDS WORK**\n\n**VERDICT:** NOT VERIFIED",
+      "why": "a heading that a verdict in capitals overrules"
+    },
+    {
+      "answer": "The verifier is running. I expect the verdict will be CONFIRMED.",
+      "why": "a guess at the verdict"
     }
   ]
 }

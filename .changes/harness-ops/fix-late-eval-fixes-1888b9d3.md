@@ -1,5 +1,7 @@
 ---
-bump: none
+bump: patch
 ---
 
-Puts back the rule that baked text never cites the registry of this repository. No release went out without it.
+### Fixed
+
+- **`audit-native-overlap`**: the Gotchas list says again that baked text never cites the registry of this repository.
