@@ -3,6 +3,12 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.11.10] - 2026-12-23
+
+### Changed
+
+- The fan-out sweep workflow's model leaves fall back to `medium` effort, as `/multi-agent:route` routes the verifier role.
+
 ## [13.11.9] - 2026-12-22
 
 ### Removed

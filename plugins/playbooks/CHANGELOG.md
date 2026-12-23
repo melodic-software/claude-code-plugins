@@ -4,6 +4,12 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.40.3] - 2026-12-23
+
+### Changed
+
+- `skill-authoring` no longer names ADRs as a place that holds history: git, the CHANGELOG and issues do.
+
 ## [0.40.2] - 2026-12-22
 
 ### Changed

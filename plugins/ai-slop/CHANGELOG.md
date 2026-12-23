@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.25.4] - 2026-12-23
+
+### Changed
+
+- The persist steps now name the sections of the bundled producer contract to read, so a run reads about 7 KB of it instead of the whole 157 KB file.
+
 ## [0.25.3] - 2026-12-21
 
 ### Changed
