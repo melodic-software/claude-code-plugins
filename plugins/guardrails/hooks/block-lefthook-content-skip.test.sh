@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# test-scope: plugins/guardrails/hooks/block-no-verify.sh plugins/guardrails/hooks/block-no-verify-install.sh plugins/guardrails/hooks/lefthook-content-skip.sh
+# test-scope: plugins/guardrails/hooks/block-no-verify.sh plugins/guardrails/hooks/block-no-verify-install.sh plugins/guardrails/hooks/lefthook-content-skip.sh docs/conventions/source-control.yaml
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -30,7 +30,7 @@ import { pathToFileURL } from "node:url";
 
 const [parserPath, sliceDir] = process.argv.slice(2);
 const { parse } = await import(pathToFileURL(parserPath));
-const withoutBlockScalars = (yaml) => yaml.replace(/^( *)\w+: [|>]-?\n(?:(?:\1 +.*)?\n)*/gm, "");
+const withoutBlockScalars = (yaml) => yaml.replace(/^( *)[a-z_]+: [|>]-?\n(?:(?:\1 +.*)?\n)*/gm, "");
 const isScan = (job) => (job.tags ?? []).includes("security");
 const withParents = (jobs, parents = []) =>
   jobs.flatMap((job) => [{ job, parents }, ...withParents(job.group?.jobs ?? [], [...parents, job])]);
@@ -120,7 +120,7 @@ EOF" 2
   bash_case "python appends to exclude_tags (blocked)" \
     "python3 -c \"import yaml; p='lefthook-local.yml'; d=yaml.safe_load(open(p)); d['pre-commit']['exclude_tags'].append('security'); yaml.dump(d, open(p,'w'))\"" 2
   bash_case "sed appends a tag under exclude_tags (blocked)" \
-    "sed -i '/exclude_tags:/a\\    - security' lefthook-local.yml" 2
+    "sed -i.bak '/exclude_tags:/a\\    - security' lefthook-local.yml" 2
   bash_case "printf list with a spaced tag before the scan tag (blocked)" \
     "printf '%s\n' 'pre-commit:' '  exclude_tags:' '    - my lint' '    - security' >lefthook-local.yml" 2
 

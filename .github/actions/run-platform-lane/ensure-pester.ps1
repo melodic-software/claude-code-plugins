@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 
-$suiteRunner = Join-Path $PSScriptRoot '../../../plugins/machine-health/skills/audit/tests/Invoke-MachineHealthTests.ps1'
+$suiteRunner = 'plugins/machine-health/skills/audit/tests/Invoke-MachineHealthTests.ps1'
 
 function Get-PesterBound {
     param([Parameter(Mandatory)] [string] $Variable)
