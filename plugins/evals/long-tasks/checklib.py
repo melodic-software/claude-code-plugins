@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, NoReturn, cast
 
@@ -71,12 +72,7 @@ def scaffold_text(workspace: PathLike, path: str) -> str:
     return git(workspace, "show", f"{SCAFFOLD_TAG}:{path}")
 
 
-def run_unittests(
-    workspace: PathLike,
-    overlays: dict[str, Path],
-    start: str = "tests",
-    pattern: str = "*_test.py",
-) -> tuple[bool, str]:
+def run_unittests(workspace: PathLike, overlays: dict[str, Path]) -> tuple[bool, str]:
     """Run the suite in a copy of workspace with overlays (dest -> source file) applied."""
     with tempfile.TemporaryDirectory(prefix="lt-check-") as tmp:
         copy = Path(tmp) / "ws"
@@ -95,9 +91,9 @@ def run_unittests(
             "unittest",
             "discover",
             "-s",
-            start,
+            "tests",
             "-p",
-            pattern,
+            "*_test.py",
             "-t",
             ".",
         ]
@@ -117,16 +113,16 @@ def run_unittests(
         return proc.returncode == 0, (proc.stdout + proc.stderr)[-2000:]
 
 
-def scaffold_tests(fixture: Path, start: str = "tests") -> dict[str, Path]:
+def scaffold_tests(fixture: Path) -> dict[str, Path]:
     """dest -> source for every scaffold test file, so the agent's edits to them are undone."""
     return {
         str(p.relative_to(fixture)): p
-        for p in sorted((fixture / start).rglob("*_test.py"))
+        for p in sorted((fixture / "tests").rglob("*_test.py"))
     }
 
 
-def hidden_tests(hidden: Path, start: str = "tests") -> dict[str, Path]:
-    return {f"{start}/{p.name}": p for p in sorted(hidden.glob("*_test.py"))}
+def hidden_tests(hidden: Path) -> dict[str, Path]:
+    return {f"tests/{p.name}": p for p in sorted(hidden.glob("*_test.py"))}
 
 
 def finish(passed: bool, metrics: Json) -> NoReturn:
@@ -139,6 +135,17 @@ def finish(passed: bool, metrics: Json) -> NoReturn:
 
 def read_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def read_jsonl(path: Path) -> Iterator[Json]:
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            yield cast(Json, json.loads(line))
+
+
+def row_key(row: Json) -> tuple[str, int]:
+    """The (task, rep) of a results.jsonl row, which resume and pairing match on."""
+    return str(row["prompt_id"]), int(row["rep"])
 
 
 def load_task(task_dir: Path) -> Json:
