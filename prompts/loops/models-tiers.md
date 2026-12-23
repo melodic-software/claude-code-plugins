@@ -66,13 +66,4 @@ Two consequences of that order:
 
 Launch effort pins (`--model opus --effort medium` for worker and merge lanes, `high` for attended queue) live in [Launch effort pins](loop-lane-prompts.md#launch-effort-pins).
 
-The frontier tier stays `opus` on every lane root until the owner decides the
-Fable rung; binding it to Fable then means `fable`, since `best` names the same
-model as `opus` from Claude Code v2.1.321
-([model config: version history](https://code.claude.com/docs/en/model-config#version-history),
-as of 2026-11-09; recheck when that table changes what `best` resolves to).
-Do not drive the headless text form
-`/advisor`, `/advisor <model>`, or `/advisor off` from a lane prompt: any
-advisor pairing is a settings value fixed at launch.
-
 Continue: [models-effort.md](models-effort.md).
