@@ -60,10 +60,15 @@ for _path in (HERE, HERE.parent):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
+import claude_cli  # noqa: E402  (claude_cli.py in the parent dir)
 from claude_cli import (  # noqa: E402,F401  (claude_cli.py in the parent dir; re-exported)
     claude_version_at_least,
     parse_claude_version,
     permission_prompts_args,
+)
+from handoff_chain import (  # noqa: E402  (handoff_chain.py in the parent dir)
+    HOP_FILE_SHAPES,
+    fitted,
 )
 from harness_telemetry import (  # noqa: E402
     CLI_VERSION_UNKNOWN,
@@ -453,6 +458,7 @@ DELETED_SLOTS = (
     "goal-new",
     "rules-new",
     "preferences-new",
+    "reminders-new",
 )
 SHAPE3_RULES = CUMULATIVE_ENTRIES_PER_HOP
 CUMULATIVE_SLOTS = ("constraints", "side-effects", "decisions", "abandoned", "findings")
@@ -500,7 +506,7 @@ def fill_skeleton(
     lines = path.read_text(encoding="utf-8").split("\n")
     ids = (
         {"open-questions": "Q", "decisions": "D"}
-        if frontmatter_value(path, "handoff_shape") in ("3", "4", "5")
+        if frontmatter_value(path, "handoff_shape") in map(str, HOP_FILE_SHAPES)
         else {}
     )
     out: list[str] = []
@@ -514,10 +520,8 @@ def fill_skeleton(
         slot = match.group(1)
         prefix = line[: match.start()]
         counter += 1
-        if (
-            slot in DELETED_SLOTS
-            or slot == "reminders-new"
-            or (slot.removesuffix("-new") in ids and slot.endswith("-new"))
+        if slot in DELETED_SLOTS or (
+            slot.removesuffix("-new") in ids and slot.endswith("-new")
         ):
             continue
         if slot == "did":
@@ -682,17 +686,17 @@ class Transcript:
         return self.path is not None
 
 
-def transcript_paths(session_id: str, projects_root: Path) -> list[str]:
+def transcript_paths(session_id: str, projects_root: Path) -> list[Path]:
     """Every transcript file for a session id, by the same glob
     `save_point.py new` uses, never a cwd slug computed here."""
-    return sorted(str(path) for path in projects_root.glob(f"*/{session_id}.jsonl"))
+    return sorted(projects_root.glob(f"*/{session_id}.jsonl"), key=str)
 
 
 def load_transcript(session_id: str, projects_root: Path) -> Transcript:
     hits = transcript_paths(session_id, projects_root)
     if not hits:
         return Transcript(None, [])
-    return Transcript(Path(hits[0]), list(iter_records(Path(hits[0]))))
+    return Transcript(hits[0], list(iter_records(hits[0])))
 
 
 def _assistant_blocks(record: dict) -> list:
@@ -824,21 +828,23 @@ def _assess_skill_order(
         )
 
 
+def _strict_validate_args(path: Path, projects_root: Path) -> list[str]:
+    return [
+        "validate",
+        str(path),
+        "--projects-root",
+        str(projects_root),
+        "--strict-transcript",
+    ]
+
+
 def _assess_save_point_file(
     row: HopRow,
     context: HopAssessmentInput,
     new_file: Path,
     transcript_records: list[dict[str, Any]],
 ) -> str | None:
-    validated = run_save_point(
-        [
-            "validate",
-            str(new_file),
-            "--projects-root",
-            str(context.projects_root),
-            "--strict-transcript",
-        ]
-    )
+    validated = run_save_point(_strict_validate_args(new_file, context.projects_root))
     if validated.returncode == 0:
         row.checks["validate"] = "PASS"
     else:
@@ -897,7 +903,8 @@ def _assess_save_point_file(
     return emitted_between
 
 
-def assess_hop(context: HopAssessmentInput) -> tuple[HopRow, str | None]:
+def _result_row(context: HopAssessmentInput) -> HopRow:
+    """The hop's row from its result alone, with every check at FAIL."""
     result = context.result
     row = HopRow(
         run=context.run,
@@ -912,10 +919,16 @@ def assess_hop(context: HopAssessmentInput) -> tuple[HopRow, str | None]:
     duration = result.get("duration_ms")
     row.duration_ms = str(round(duration)) if isinstance(duration, (int, float)) else ""
     row.sandbox = str(result.get("hop_sandbox", ""))
+    row.checks = dict.fromkeys(CHECKS, "FAIL")
+    return row
+
+
+def assess_hop(context: HopAssessmentInput) -> tuple[HopRow, str | None]:
+    result = context.result
+    row = _result_row(context)
     row.num_turns = str(result.get("num_turns", ""))
     cost = result.get("total_cost_usd")
     row.cost_usd = f"{cost:.4f}" if isinstance(cost, (int, float)) else ""
-    row.checks = dict.fromkeys(CHECKS, "FAIL")
 
     if row.subtype and row.subtype != "success":
         row.reasons.append(f"result subtype {row.subtype}")
@@ -1369,70 +1382,34 @@ def execute_chain(
                 )
                 result.setdefault("hop_effort", effort)
                 result.setdefault("hop_cli_version", CLI_VERSION_UNKNOWN)
+                context = HopAssessmentInput(
+                    run=run,
+                    hop=hop,
+                    session_id=session_id,
+                    model=model,
+                    result=result,
+                    fixture=fixture,
+                    before=before,
+                    projects_root=projects_root,
+                )
                 if plugin_digest(plugin_dir) != baseline:
                     tampered = True
                     rails_text = None
-                    duration = result.get("duration_ms")
-                    row = HopRow(
-                        run=run,
-                        hop=hop,
-                        session_id=session_id,
-                        model=model,
-                        effort=str(result.get("hop_effort") or effort),
-                        cli_version=str(
-                            result.get("hop_cli_version") or CLI_VERSION_UNKNOWN
-                        ),
-                        subtype=str(result.get("subtype", "")),
-                        capped=classify_hop_cap(result),
-                        duration_ms=(
-                            str(round(duration))
-                            if isinstance(duration, (int, float))
-                            else ""
-                        ),
-                        sandbox=str(result.get("hop_sandbox", "")),
-                    )
-                    row.checks = dict.fromkeys(CHECKS, "FAIL")
-                    row.checks["fixture_config_absent"] = "PASS"
+                    row = _result_row(context)
                     row.reasons.append(
                         f"the plugin tree at {plugin_dir.as_posix()} changed during the hop;"
                         " its checks did not run"
                     )
                 else:
-                    row, rails_text = assess_hop(
-                        HopAssessmentInput(
-                            run=run,
-                            hop=hop,
-                            session_id=session_id,
-                            model=model,
-                            result=result,
-                            fixture=fixture,
-                            before=before,
-                            projects_root=projects_root,
-                        )
-                    )
-                    row.checks["fixture_config_absent"] = "PASS"
+                    row, rails_text = assess_hop(context)
                     row.checks["plugin_unchanged"] = "PASS"
+                row.checks["fixture_config_absent"] = "PASS"
                 rows.append(row)
                 _keep_produced_files(fixture, before, work_dir, run, hop)
                 if not row.passed:
                     _keep_failed_transcript(
                         session_id, projects_root, work_dir, run, hop
                     )
-                if tampered:
-                    rows.extend(
-                        _skipped_rows(
-                            _SkippedRowsSpec(
-                                run=run,
-                                after_hop=hop,
-                                sessions=sessions_per_run,
-                                model=model,
-                                reason="the plugin tree changed; the run stopped",
-                                effort=row.effort,
-                                cli_version=row.cli_version,
-                            )
-                        )
-                    )
-                    break
                 if rails_text is None:
                     rows.extend(
                         _skipped_rows(
@@ -1441,6 +1418,11 @@ def execute_chain(
                                 after_hop=hop,
                                 sessions=sessions_per_run,
                                 model=model,
+                                reason=(
+                                    "the plugin tree changed; the run stopped"
+                                    if tampered
+                                    else ""
+                                ),
                                 effort=row.effort,
                                 cli_version=row.cli_version,
                             )
@@ -1539,7 +1521,7 @@ def cleanup(session_ids: list[str], projects_root: Path, fixtures: list[Path]) -
             continue
         for hit in transcript_paths(session_id, projects_root):
             with contextlib.suppress(OSError):
-                Path(hit).unlink()
+                hit.unlink()
         for path in projects_root.glob(f"*/{session_id}"):
             if path.is_dir():
                 rmtree(path)
@@ -1547,7 +1529,7 @@ def cleanup(session_ids: list[str], projects_root: Path, fixtures: list[Path]) -
         rmtree(fixture)
         for side_file in hop_side_files(fixture):
             with contextlib.suppress(OSError):
-                Path(side_file).unlink()
+                side_file.unlink()
 
 
 def report(outcome: ChainOutcome) -> int:
@@ -1578,6 +1560,20 @@ def report(outcome: ChainOutcome) -> int:
     return 0 if outcome.rows and passed == total else 1
 
 
+def _auth_status_args(root: Path) -> list[str]:
+    """`--auth-status` naming a file with this account's orgId, so `new` does not
+    start `claude auth status` once per hop. Empty when $SESSION_FLOW_AUTH_STATUS
+    already names one, or when the orgId is unknown and `new` records why."""
+    if os.environ.get("SESSION_FLOW_AUTH_STATUS"):
+        return []
+    org_id, _ = claude_cli.org_id_from_status(*claude_cli.auth_status_text())
+    if org_id is None:
+        return []
+    status = root / "auth-status.json"
+    status.write_text(json.dumps({"orgId": org_id}), encoding="utf-8", newline="\n")
+    return ["--auth-status", str(status)]
+
+
 def generate_chain(
     root: Path, hops: int, shape: int = 2, over_caps: dict[int, str] | None = None
 ) -> list[Path]:
@@ -1594,6 +1590,7 @@ def generate_chain(
     projects = root / "projects" / "generated"
     projects.mkdir(parents=True, exist_ok=True)
 
+    auth_args = _auth_status_args(root) if shape != 2 else []
     files: list[Path] = []
     size = FillerSize()
     previous: Path | None = None
@@ -1621,6 +1618,7 @@ def generate_chain(
             str(shape),
         ]
         args += ["--previous", str(previous)] if previous else ["--no-previous"]
+        args += auth_args
         made = save_point_in_process(args)
         if made.returncode != 0:
             raise SystemExit(
@@ -1630,28 +1628,24 @@ def generate_chain(
         if hop == 1:
             lines, chars, slots = measure_skeleton(path)
             size = size_filler(lines, chars, slots)
-        if shape >= 4:
-            over_cap = _fill_4(path, hop, size, projects=root / "projects")
-            if over_cap:
-                over_caps[hop] = over_cap
-                files.append(path)
-                previous = path
-                continue
+        if fitted(shape):
+            _fill_fitted(path, hop, size)
         else:
             fill_skeleton(path, hop, size)
-        checked = save_point_in_process(
-            [
-                "validate",
-                str(path),
-                "--projects-root",
-                str(root / "projects"),
-                "--strict-transcript",
-            ]
-        )
+        checked = save_point_in_process(_strict_validate_args(path, root / "projects"))
         if checked.returncode != 0:
-            raise SystemExit(
-                f"budget: generated hop {hop} does not validate:\n{checked.stdout}"
-            )
+            fails = [
+                ln for ln in checked.stdout.splitlines() if ln.startswith("FAIL: ")
+            ]
+            if not (
+                fitted(shape)
+                and fails
+                and all(ln.startswith("FAIL: OVER-CAP:") for ln in fails)
+            ):
+                raise SystemExit(
+                    f"budget: generated hop {hop} does not validate:\n{checked.stdout}"
+                )
+            over_caps[hop] = fails[0].removeprefix("FAIL: ")
         files.append(path)
         previous = path
     if hops >= ATTESTATION_CHECK_HOPS:
@@ -1663,7 +1657,7 @@ def generate_chain(
     return files
 
 
-def _fill_4(path: Path, hop: int, size: FillerSize, projects: Path) -> str | None:
+def _fill_fitted(path: Path, hop: int, size: FillerSize) -> None:
     values = fill_skeleton(path, hop, size, write=False)
     slots = path.with_suffix(".slots.json")
     slots.write_text(json.dumps(values), encoding="utf-8", newline="\n")
@@ -1675,17 +1669,6 @@ def _fill_4(path: Path, hop: int, size: FillerSize, projects: Path) -> str | Non
         raise SystemExit(
             f"budget: `fill` failed at hop {hop}: {filled.stdout}{filled.stderr}"
         )
-    checked = save_point_in_process(
-        ["validate", str(path), "--projects-root", str(projects), "--strict-transcript"]
-    )
-    if checked.returncode == 0:
-        return None
-    fails = [ln for ln in checked.stdout.splitlines() if ln.startswith("FAIL: ")]
-    if fails and all(ln.startswith("FAIL: OVER-CAP:") for ln in fails):
-        return fails[0].removeprefix("FAIL: ")
-    raise SystemExit(
-        f"budget: generated hop {hop} does not validate:\n{checked.stdout}"
-    )
 
 
 def moved_sections(path: Path) -> list[str]:
