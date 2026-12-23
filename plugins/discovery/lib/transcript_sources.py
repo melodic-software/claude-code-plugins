@@ -283,13 +283,17 @@ def local_config_dir(env: Mapping[str, str]) -> str:
     return str(resolve_claude_config_dir(env=env))
 
 
+def _print_warnings(sources: Sources, stream=None) -> None:
+    for warning in sources.warnings:
+        print(warning, file=sys.stderr if stream is None else stream)
+
+
 def load_reported(path: str | None, *, stream=None) -> Sources | None:
     try:
         sources = load(path)
     except SourcesError:
         return None
-    for warning in sources.warnings:
-        print(warning, file=sys.stderr if stream is None else stream)
+    _print_warnings(sources, stream)
     return sources
 
 
@@ -613,8 +617,7 @@ def lookup_report(
     stream=None,
 ) -> LookupReport:
     sources = load(sources_file)
-    for warning in sources.warnings:
-        print(warning, file=sys.stderr if stream is None else stream)
+    _print_warnings(sources, stream)
     gaps = lookup_gaps(sources, retry_argv)
     path = write_lookup(diagnostics_dir, gaps) if diagnostics_dir else None
     return LookupReport(sources, gaps, report_header(path, gaps, []))
@@ -736,8 +739,7 @@ def main(argv: list[str] | None = None) -> int:
     except SourcesError as error:
         print(f"transcript_sources: {error}", file=sys.stderr)
         return 2
-    for warning in sources.warnings:
-        print(warning, file=sys.stderr)
+    _print_warnings(sources)
     for entry in sources.local():
         print(entry.config_dir)
     return 0

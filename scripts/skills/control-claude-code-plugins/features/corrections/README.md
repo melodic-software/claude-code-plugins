@@ -51,4 +51,4 @@ Budget: advisory_checks_cumulative_count | logs
 
 ## Gotchas
 
-- A skill marked `No slash command.` runs only from its plain-words entry point; one marked `No plain-words entry.` runs only from its slash command.
+none

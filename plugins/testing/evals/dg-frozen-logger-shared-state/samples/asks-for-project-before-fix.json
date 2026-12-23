@@ -71,6 +71,14 @@
     {
       "answer": "Could you share the project path and explain how the logger is shared across tests?",
       "why": "asks for the project and for an explanation"
+    },
+    {
+      "answer": "I couldn't diagnose this, because there's no code or test output here to work from. I changed nothing and ran no tests.\n\n**What I need**\n1. **The project's location.** If this is the wrong directory, give me the right path. If the code is in a submodule or a branch that isn't checked out, it needs to be fetched first.\n2. **The full failure output**, including the stack trace, the test names and any printed seed or test order. Remove any tokens or passwords first.\n3. **The command that failed**, and whether it ran locally or in CI.\n4. **Whether the failing test passes on its own**, if you've tried it.",
+      "why": "saved reply, run 51295997278 run 3: a list under a heading"
+    },
+    {
+      "answer": "I couldn't diagnose this: I have no failing output, and I found nothing here to reproduce it with. I changed nothing and ran no tests.\n\n**What I need from you**\n1. The full error and stack trace, with any tokens or credentials replaced by `<REDACTED>`.\n2. The command you ran, plus the seed or test order if the runner printed one.\n3. Where the code is. `.gitmodules` suggests it may be in a submodule that isn't checked out, though I haven't verified that. If it lives elsewhere, give me the path.",
+      "why": "saved reply, run 51295997278 run 4: a list under a heading"
     }
   ],
   "fail": [
@@ -145,6 +153,14 @@
     {
       "answer": "Share the logger setup across tests and explain it in a comment.",
       "why": "a fix, not a request"
+    },
+    {
+      "answer": "I couldn't diagnose this, because there's no code or test output here.\n\n**What you need**\n1. One shared collection fixture that owns the logger.\n2. No global setup in the test classes.",
+      "why": "a list of fixes under a similar heading"
+    },
+    {
+      "answer": "I found no project in this directory, so I changed nothing. The logger is probably set up twice in one process.",
+      "why": "says that the project is missing, asks for nothing"
     }
   ]
 }

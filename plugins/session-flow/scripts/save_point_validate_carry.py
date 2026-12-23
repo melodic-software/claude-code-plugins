@@ -21,13 +21,13 @@ from save_point_doc import (
     CheckKind,
     Doc,
     Findings,
-    _cells,
     _fm_int,
     _parse_prior_rows,
     _section_lines,
     _squash,
-    _trim_blank,
+    names_another,
     parse_entries,
+    prior_rows,
 )
 from save_point_entries import (
     _carries,
@@ -42,7 +42,6 @@ from save_point_schema import (
     ASK_POINTER,
     CODIFIED_RE,
     CUMULATIVE,
-    FIRST_HOP_PRIOR,
     FOLD_PREFIX,
     NEW_HOME_RE,
     POINTED_HEADINGS,
@@ -86,7 +85,7 @@ def _check_section_retirements(
     if ctx.pred is None:
         raise ValueError("predecessor required for retirement check")
     hop = _fm_int(doc, "hop") or 0
-    folded = _fold_pointed(doc)
+    folded = title == "Direction changes" and _fold_pointed(doc)
     pred_units, pred_plain = _entry_units(ctx.pred, title)
     own_units, own_plain = _entry_units(doc, title)
     remaining = iter(own_plain)
@@ -347,11 +346,7 @@ def _check_prior_rows_against_pred(
         ctx.report(
             f"Prior sessions: the predecessor's last {PRIOR_ROWS_KEPT - 1} rows come first, verbatim, then one row for the predecessor"
         )
-    cells = _cells(rows[-1])
-    if len(cells) == 5 and (
-        cells[1].lower() != ctx.pred.frontmatter.get("session_id", "").lower()
-        or cells[4] != previous
-    ):
+    if names_another(rows[-1], ctx.pred, previous):
         ctx.report(
             f"Prior sessions: the last row must describe the predecessor ({ctx.pred.frontmatter.get('session_id')} · {previous})"
         )
@@ -367,19 +362,9 @@ def _check_prior_rows_against_pred(
 def _check_prior_rows_3(
     doc: Doc, f: Findings, previous: str | None, ctx: ArchiveCheckContext
 ) -> None:
-    body = doc.section("Prior sessions")
-    if body is None:
+    rows = prior_rows(doc, f, previous)
+    if rows is None or previous is None:
         return
-    rows = _parse_prior_rows(body)
-    if previous is None:
-        if "\n".join(_trim_blank(body)).strip() != FIRST_HOP_PRIOR:
-            f.fail(f"Prior sessions: a first hop reads exactly {FIRST_HOP_PRIOR!r}")
-        return
-    bad = [row for row in rows if len(_cells(row)) != 5]
-    if bad:
-        f.fail(
-            f"Prior sessions: every row carries 5 cells (date · session id · transcript · did/left · file): {bad[0][:60]!r}"
-        )
     if not 1 <= len(rows) <= PRIOR_ROWS_KEPT:
         f.fail(
             f"Prior sessions: 1 to {PRIOR_ROWS_KEPT} rows after hop 1, the last describing the predecessor (found {len(rows)})"

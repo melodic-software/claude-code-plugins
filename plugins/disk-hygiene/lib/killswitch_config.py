@@ -412,14 +412,6 @@ def _managed_effective_report(
     return winning
 
 
-def _managed_effective(
-    managed_settings_path: Path, plugin_id: str | None
-) -> bool | None:
-    """The managed-scope verdict, or ``None`` when managed configures no value."""
-    report = _managed_effective_report(managed_settings_path, plugin_id)
-    return None if report is None else bool(report["effective"])
-
-
 def probe_effective(
     settings_path: Path | None,
     managed_settings_path: Path | None = None,

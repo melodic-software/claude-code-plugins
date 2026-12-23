@@ -745,5 +745,107 @@ class ResumeEvalEffortTests(unittest.TestCase):
             self.assertIn("high", out)
 
 
+class StoppedChainRowTests(unittest.TestCase):
+    """Rows `execute_chain` records for the hop that stopped a run and the hops after it."""
+
+    def _rows(self, *, tamper: bool) -> list[dict[str, str]]:
+        with tempfile.TemporaryDirectory(prefix="hop-stop-") as raw:
+            root = Path(raw)
+            plugin = root / "plugin"
+            plugin.mkdir()
+
+            def runner(call: hop_chain.HopCall) -> dict[str, Any]:
+                if tamper:
+                    (plugin / "planted.md").write_text("x", encoding="utf-8")
+                return {
+                    "subtype": "error_max_turns",
+                    "session_id": call.session_id,
+                    "duration_ms": 12.6,
+                    "num_turns": 7,
+                    "total_cost_usd": 0.5,
+                    "hop_sandbox": "on",
+                    "hop_effort": "low",
+                    "hop_cli_version": "2.1.400",
+                }
+
+            cfg = hop_chain.build_parser().parse_args(
+                ["--model", "m", "--runs", "1", "--hops", "1"]
+            )
+            cfg.plugin_dir = str(plugin)
+            outcome = cast(Any, hop_chain).execute_chain(
+                cfg, runner, root / "projects", root
+            )
+            return [
+                dict(zip(hop_chain.TSV_HEADER, row.cells(), strict=True))
+                for row in outcome.rows
+            ]
+
+    def test_stopped_rows_carry_the_hop_telemetry(self) -> None:
+        for tamper, turns, cost, later in (
+            (True, "", "", "the plugin tree changed; the run stopped"),
+            (
+                False,
+                "7",
+                "0.5000",
+                "hop 1 produced no rails text; the chain stopped",
+            ),
+        ):
+            with self.subTest(tamper=tamper):
+                stopped, skipped = self._rows(tamper=tamper)
+                cells = list(stopped.values())
+                self.assertEqual(
+                    cells[3:11],
+                    [
+                        "m",
+                        "low",
+                        "2.1.400",
+                        "error_max_turns",
+                        "capped:max_turns",
+                        "13",
+                        turns,
+                        cost,
+                    ],
+                )
+                self.assertEqual(cells[13], "on")
+                self.assertEqual(stopped["fixture_config_absent"], "PASS")
+                self.assertEqual(
+                    stopped["plugin_unchanged"], "FAIL" if tamper else "PASS"
+                )
+                later_cells = list(skipped.values())
+                self.assertEqual(
+                    later_cells[2:7], ["", "m", "low", "2.1.400", "not_run"]
+                )
+                self.assertEqual(later_cells[-1], later)
+
+
+class GeneratedChainTests(unittest.TestCase):
+    def test_an_over_cap_hop_is_kept_and_recorded(self) -> None:
+        real = hop_chain.save_point_in_process
+        stdout = "FAIL: OVER-CAP: first\nFAIL: OVER-CAP: second\n"
+
+        def validate_over_cap(args: list[str]) -> subprocess.CompletedProcess[str]:
+            if args[0] == "validate":
+                return subprocess.CompletedProcess(args, 1, stdout, "")
+            return real(args)
+
+        with (
+            tempfile.TemporaryDirectory(prefix="hop-over-cap-") as raw,
+            mock.patch.object(
+                claude_cli, "auth_status_text", return_value=(None, "none")
+            ),
+            mock.patch.object(hop_chain, "save_point_in_process", validate_over_cap),
+        ):
+            over_caps: dict[int, str] = {}
+            files = hop_chain.generate_chain(
+                Path(raw) / "4", 2, shape=4, over_caps=over_caps
+            )
+            self.assertEqual(len(files), 2)
+            self.assertEqual(over_caps, {1: "OVER-CAP: first", 2: "OVER-CAP: first"})
+            with self.assertRaisesRegex(
+                SystemExit, "generated hop 1 does not validate"
+            ):
+                hop_chain.generate_chain(Path(raw) / "3", 2, shape=3)
+
+
 if __name__ == "__main__":
     unittest.main()

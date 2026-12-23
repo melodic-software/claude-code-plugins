@@ -3,6 +3,12 @@
 All notable changes to the `python-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.2.9] - 2026-12-23
+
+### Changed
+
+- README: removed the install-command steps for setting options; the generated options reference has the current ones.
+
 ## [5.2.8] - 2026-12-23
 
 ### Changed

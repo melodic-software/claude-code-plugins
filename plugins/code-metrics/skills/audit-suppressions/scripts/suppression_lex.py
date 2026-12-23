@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import functools
 import re
 from dataclasses import dataclass, field
 
@@ -96,6 +97,7 @@ def _close_string(line: str, i: int, quote: str, kind: str, out: list[str]) -> i
         return found.end()
 
 
+@functools.cache
 def _special(kind: str) -> re.Pattern[str]:
     """The characters that can start a string, a comment or an escape."""
     chars = {q[0] for q in _quotes(kind)}
@@ -108,7 +110,6 @@ def _special(kind: str) -> re.Pattern[str]:
     return re.compile("[" + re.escape("".join(sorted(chars))) + "]")
 
 
-SPECIAL: dict[str, re.Pattern[str]] = {}
 MARKDOWN_SPECIAL = re.compile(r"`|<!--")
 
 
@@ -126,14 +127,13 @@ def _markdown_body(line: str, i: int, state: LexState, result: Line) -> Line:
             i = len(line) if close < 0 else close + len(run)
             result.code += run
             continue
-        if line.startswith("<!--", i):
-            end = line.find("-->", i + 4)
-            if end < 0:
-                result.segments.append(Segment("<!--", line[i + 4 :]))
-                state.block = "-->"
-                return result
-            result.segments.append(Segment("<!--", line[i + 4 : end]))
-            i = end + 3
+        end = line.find("-->", i + 4)
+        if end < 0:
+            result.segments.append(Segment("<!--", line[i + 4 :]))
+            state.block = "-->"
+            return result
+        result.segments.append(Segment("<!--", line[i + 4 : end]))
+        i = end + 3
     return result
 
 
@@ -249,7 +249,7 @@ def lex(line: str, kind: str, state: LexState) -> Line:
     if i < 0:
         result.code = "".join(code)
         return result
-    special = SPECIAL.get(kind) or SPECIAL.setdefault(kind, _special(kind))
+    special = _special(kind)
     while i < len(line):
         found = special.search(line, i)
         if not found:
