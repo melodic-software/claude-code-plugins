@@ -159,6 +159,9 @@ no_pass_case 'a duplicate key' $'verification: light\nverification: strict\n' 'P
 check_case 'an invalid verification_skills entry' $'verification: light\nverification_skills:\n  audit-noise: drop\n' 'WARN docs/conventions/docs-hygiene.yaml: verification_skills.audit-noise=drop is not one of off, light, standard, strict'
 no_pass_case 'an unknown key that holds a list' $'verification: light\nstray: [a]\n' 'PASS '
 no_pass_case 'an unknown key set twice' $'verification: light\nstray: a\nstray: b\n' 'PASS '
+no_pass_case 'an empty written_against' $'verification: light\nwritten_against:\n' 'PASS '
+no_pass_case 'a written_against that holds a list' $'verification: light\nwritten_against: [a]\n' 'PASS '
+no_pass_case 'a provenance that is not a map' $'verification: light\nprovenance: x\n' 'PASS '
 check_case 'an unknown key beside a valid value' $'verification: standard\nverbosity: high\n' 'PASS verification: standard'
 check_case 'an unknown key beside a valid value' $'verification: standard\nverbosity: high\n' 'WARN docs/conventions/docs-hygiene.yaml: key verbosity is not in the schema'
 

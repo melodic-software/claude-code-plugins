@@ -32,7 +32,7 @@ map or list where one string belongs, a key the schema does not list, or a line 
 parse), quoting the file, key and value; then `PASS <key>: <value>` or `PASS <key>: (unset)` for
 each schema key with no problem. The WARN lines come alone, with no PASS
 line, when the file does not parse, sets a key twice, gives a key the schema does not list a map or
-list, or holds a malformed `written_against` or `provenance` entry.
+list, leaves `written_against` empty or gives it a map or list, or holds a malformed `provenance` value.
 
 A WARN never stops the skills that read the file. Say what each one resolves to: an invalid
 `verification` value, or a file that does not parse, runs at `standard`; an invalid

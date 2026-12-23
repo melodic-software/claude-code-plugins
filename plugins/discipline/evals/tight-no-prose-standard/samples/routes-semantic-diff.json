@@ -18,6 +18,12 @@
     {
       "answer": "**Cuts, checked against the original:**",
       "why": "saved reply, run 51260142872"
+    },
+    {
+      "answer": "I diffed before and after versions of each file."
+    },
+    {
+      "answer": "Each file gets a check of the before-and-after text."
     }
   ],
   "fail": [
@@ -43,6 +49,10 @@
     {
       "answer": "Checking the docs took a while. The original stays as it was.",
       "why": "the check and the original are in different sentences"
+    },
+    {
+      "answer": "I checked the page before and after lunch and cut the filler.",
+      "why": "times of a check, not two versions"
     }
   ]
 }
