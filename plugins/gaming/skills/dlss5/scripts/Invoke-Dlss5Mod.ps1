@@ -160,7 +160,7 @@ function Load-State($root, $name) {
     $s
 }
 function Load-Snapshot($root) { Load-State $root 'snapshot.json' }
-function Load-Manifest($root) { (Load-State $root 'manifest.json') ?? (Load-State $root 'pending.json') }
+function Load-Manifest($root) { foreach ($n in 'manifest.json', 'pending.json') { if ($m = Load-State $root $n) { return $m } } }
 
 function Tree($root) {
     $t = @{}
