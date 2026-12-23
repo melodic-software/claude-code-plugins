@@ -2,4 +2,6 @@
 bump: none
 ---
 
-Only the plugin's tests changed: repeated setup now goes through shared helpers.
+### Changed
+
+- Only the plugin's tests changed: repeated setup now goes through shared helpers.
