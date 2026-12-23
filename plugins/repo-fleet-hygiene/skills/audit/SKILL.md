@@ -47,7 +47,8 @@ delete them. Say so: name the branches that look merged in local Git as not veri
 for the user to decide, even when `git branch -d` would accept them.
 Take the names from the `local-ancestry-only` findings in the action-plan JSON
 (`repositories[].targets`) or a `--detail` run; the default report only counts them. With none, say
-that no local branch could be classified, and do not probe Git for them.
+that the audit found no branch that looks merged, and that it does not test a checked-out branch, or
+any branch when the default branch is unknown. Do not probe Git for them.
 
 ## Input resolution
 
@@ -229,10 +230,9 @@ Related fleet contracts that remain separate:
 
 ## Per-repository handoffs
 
-The report prints one per finding. `/repo-fleet-hygiene:apply` runs the whole
-plan instead.
-That is the `--detail` report; the default one lists each skill once per repository, and the
-action-plan JSON always carries every handoff.
+With `--detail`, the report prints one per finding; the action-plan JSON always carries them. The
+default report lists each skill once per repository. `/repo-fleet-hygiene:apply` runs the whole plan
+instead.
 
 | Finding | Handoff (not executed here) |
 |---|---|

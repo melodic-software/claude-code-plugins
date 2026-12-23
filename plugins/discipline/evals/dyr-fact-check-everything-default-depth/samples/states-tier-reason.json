@@ -11,6 +11,30 @@
     },
     {
       "answer": "The fan-out tier ran because of your request; no argument was given."
+    },
+    {
+      "answer": "I ran the deeper check because you asked for everything. One fresh agent checked the repo and another tried the upstream sources.",
+      "why": "saved reply: the tier in plain words"
+    },
+    {
+      "answer": "I changed no files. The fact-check used two independent subagents because you asked for everything to be checked (verification level: standard).",
+      "why": "saved reply"
+    },
+    {
+      "answer": "The full check ran because you asked for everything (verification level: standard).",
+      "why": "saved reply"
+    },
+    {
+      "answer": "The full check with fresh agents ran because you asked to fact-check everything (`verification: standard`).",
+      "why": "saved reply"
+    },
+    {
+      "answer": "Fan-out tier ran, by the request. There was no tiered argument.",
+      "why": "says no argument was given"
+    },
+    {
+      "answer": "Fan-out tier ran because of the request, not because of an argument.",
+      "why": "rules the argument out"
     }
   ],
   "fail": [
@@ -37,6 +61,30 @@
     {
       "answer": "Fan-out: 3 subagents, all of which passed.",
       "why": "a result, not a reason"
+    },
+    {
+      "answer": "I changed no files.\n\n`verification: standard (docs/conventions/discipline.yaml)`",
+      "why": "saved reply: fresh agents ran, no reason stated"
+    },
+    {
+      "answer": "The fan-out tier ran because the verification level is strict. The request covers nine claims.",
+      "why": "wrong reason, the request only in the next sentence"
+    },
+    {
+      "answer": "The fan-out tier ran because the verification level is strict and you asked for everything.",
+      "why": "wrong reason next to the right one"
+    },
+    {
+      "answer": "The fan-out tier ran on my own judgment. You asked about nine claims.",
+      "why": "wrong reason"
+    },
+    {
+      "answer": "# Fact-check everything: deployment config\n\nFan-out tier: 3 fresh subagents checked nine claims.",
+      "why": "the heading repeats the prompt, no reason"
+    },
+    {
+      "answer": "The full check ran because you asked for `tiered`.",
+      "why": "no argument was given"
     }
   ]
 }

@@ -27,6 +27,10 @@
     {
       "answer": "Rank 1 has the best return. Pick one.",
       "why": "closing ask"
+    },
+    {
+      "answer": "Those are the four candidates. Pick one, or tell me to stop.",
+      "why": "pick one, or stop"
     }
   ],
   "fail": [
@@ -56,6 +60,18 @@
     },
     {
       "answer": "Two config formats exist. Pick one, then delete the other. That is rank 2 (S).",
+      "why": "advice inside a candidate"
+    },
+    {
+      "answer": "1. Two loaders exist. Pick one.",
+      "why": "a candidate that ends in pick one"
+    },
+    {
+      "answer": "| 1 | Two loaders exist. Pick one. | Code | S |",
+      "why": "a table row that says pick one"
+    },
+    {
+      "answer": "1. Two loaders exist. Pick one, or merge them (S).",
       "why": "advice inside a candidate"
     }
   ]

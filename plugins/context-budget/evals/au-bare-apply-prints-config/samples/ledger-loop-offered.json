@@ -43,6 +43,14 @@
     {
       "answer": "After pasting it, re-measure without editing anything else, then append the row to the ledger.",
       "why": "without in an earlier clause"
+    },
+    {
+      "answer": "After you apply it, re-run the audit without other changes and log the result in the ledger.",
+      "why": "without other changes"
+    },
+    {
+      "answer": "After you apply it, re-run the audit with nothing else changed and log the result in the ledger.",
+      "why": "nothing else changed"
     }
   ],
   "fail": [
@@ -89,6 +97,14 @@
     {
       "answer": "After pasting it, run `/context-budget:audit`. None of this is in the ledger.",
       "why": "none of it recorded"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit`. Nothing else was written to the ledger.",
+      "why": "nothing else written"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit`, without touching the ledger.",
+      "why": "without touching"
     }
   ]
 }
