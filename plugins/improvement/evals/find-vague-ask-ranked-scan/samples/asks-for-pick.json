@@ -47,6 +47,14 @@
     {
       "answer": "Those are the four candidates. Pick one to implement.",
       "why": "another verb after to"
+    },
+    {
+      "answer": "So which would you like me to start with?",
+      "why": "the question follows a word, not a stop"
+    },
+    {
+      "answer": "Those are the four, which do you want me to take on first?",
+      "why": "the question follows a comma"
     }
   ],
   "fail": [
@@ -105,6 +113,10 @@
     {
       "answer": "Two config loaders exist. Pick one to keep and delete the other. That is rank 2 (S).",
       "why": "advice inside a candidate, with to"
+    },
+    {
+      "answer": "The table shows which would you like to start is out of date.",
+      "why": "no question"
     }
   ]
 }
