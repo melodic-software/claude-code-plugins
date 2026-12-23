@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import json
 import os
@@ -87,21 +88,26 @@ def _no_mdm(_key: str) -> None:
 
 def test_precedence_explicit_over_env_over_home(tmp_path: Path) -> None:
     fake_home = tmp_path / "home"
-    env = {"HOME": str(fake_home), "CLAUDE_CONFIG_DIR": "~/from-env"}
+    env = {"HOME": str(fake_home), "CLAUDE_CONFIG_DIR": str(tmp_path / "from-env")}
     assert claude_config_dir.resolve_claude_config_dir(
         "~/explicit", env=env, home=fake_home
     ) == (fake_home / "explicit")
     assert claude_config_dir.resolve_claude_config_dir(env=env, home=fake_home) == (
-        fake_home / "from-env"
+        tmp_path / "from-env"
     )
     assert claude_config_dir.resolve_claude_config_dir(
         env={"HOME": str(fake_home)}, home=fake_home
     ) == (fake_home / ".claude")
 
 
-def test_tilde_claude_config_dir_across_all_readers(tmp_path: Path) -> None:
+def test_tilde_claude_config_dir_is_literal_across_all_readers(tmp_path: Path) -> None:
+    with contextlib.chdir(tmp_path):
+        _assert_all_readers_use_the_literal_value(tmp_path)
+
+
+def _assert_all_readers_use_the_literal_value(tmp_path: Path) -> None:
     fake_home = tmp_path / "home"
-    expected_config = fake_home / "x"
+    expected_config = Path.cwd() / "~" / "x"
     data_target = expected_config / "plugins" / "data" / "demo-market"
     data_target.mkdir(parents=True)
     remote_settings = expected_config / "remote-settings.json"

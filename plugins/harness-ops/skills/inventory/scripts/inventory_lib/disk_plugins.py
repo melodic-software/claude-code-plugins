@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 from inventory_lib.constants import PLUGIN_COMPONENTS
@@ -70,6 +70,24 @@ def _cache_marketplaces(cache: Path) -> list[Path]:
     )
 
 
+def _install_ranks(entry: Path) -> dict[str, int]:
+    """Rank each version `installed_plugins.json` records: user scope 2, any other 1."""
+    plugins = load_object(entry.parents[2] / "installed_plugins.json").get("plugins")
+    records = (
+        plugins.get(f"{entry.name}@{entry.parent.name}")
+        if isinstance(plugins, dict)
+        else None
+    )
+    ranks: dict[str, int] = {}
+    for record in records if isinstance(records, list) else []:
+        path = record.get("installPath") if isinstance(record, dict) else None
+        if isinstance(path, str):
+            version = PureWindowsPath(path).name
+            rank = 2 if record.get("scope") == "user" else 1
+            ranks[version] = max(rank, ranks.get(version, 0))
+    return ranks
+
+
 def _cached_plugin_root(entry: Path) -> Path | None:
     if not entry.is_dir():
         return None
@@ -78,7 +96,12 @@ def _cached_plugin_root(entry: Path) -> Path | None:
     live = [
         d for d in entry.iterdir() if d.is_dir() and not (d / ".orphaned_at").exists()
     ]
-    return max(live, key=lambda d: (d.stat().st_mtime, d.name), default=None)
+    ranks = _install_ranks(entry) if len(live) > 1 else {}
+    return max(
+        live,
+        key=lambda d: (ranks.get(d.name, 0), d.stat().st_mtime, d.name),
+        default=None,
+    )
 
 
 def scan_installed(root: Path) -> dict[str, Any]:

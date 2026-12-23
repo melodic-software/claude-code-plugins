@@ -1,6 +1,8 @@
-"""Resolve the Claude Code config directory with consistent `~` expansion.
+"""Resolve the Claude Code config directory the way Claude Code does.
 
-Precedence: explicit > CLAUDE_CONFIG_DIR > ~/.claude.
+Precedence: explicit > CLAUDE_CONFIG_DIR > ~/.claude. A leading `~` is expanded
+in an explicit path only: Claude Code uses CLAUDE_CONFIG_DIR as written and
+resolves a relative value, `~/x` included, against the working directory.
 Stdlib only, Python 3.9+. Vendored via scripts/shared-copies.txt.
 """
 
@@ -44,7 +46,7 @@ def resolve_claude_config_dir(
     mapping = os.environ if env is None else env
     env_dir = mapping.get("CLAUDE_CONFIG_DIR")
     if env_dir:
-        return expand_home(env_dir, env=env, home=home)
+        return Path(env_dir).absolute()
     if home is not None:
         base = home
     elif env is not None:

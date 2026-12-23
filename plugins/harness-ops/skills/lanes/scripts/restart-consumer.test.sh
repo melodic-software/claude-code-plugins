@@ -390,7 +390,7 @@ assert_eq "a missing option value exits 3" "3" "$?"
 OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" --interval-minutes 120 2>&1)"
 assert_eq "a two-hour interval prints both cron lines on the hour" "2" "$(grep -cF '0 */2 * * * ' <<<"$OUT")"
 OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" --interval-minutes 7 2>&1)"
-assert_eq "an interval cron cannot express prints no cron line, twice a timer" "0 2" "$(grep -cF '* * * *' <<<"$OUT") $(grep -cF 'OnUnitActiveSec=7min' <<<"$OUT")"
+assert_eq "an interval cron cannot express prints no cron line, twice a timer" "0 2" "$(grep -cF '* * * *' <<<"$OUT") $(grep -cF 'OnBootSec=1min and OnUnitActiveSec=7min' <<<"$OUT")"
 bash "$SCRIPT" print-schedule --repo "$REPO" --interval-minutes 1000 >/dev/null 2>&1
 assert_eq "an out-of-range --interval-minutes exits 3" "3" "$?"
 bash "$SCRIPT" check --repo "$REPO" --config "$TMP/nope.json" >/dev/null 2>&1

@@ -619,6 +619,13 @@ printf '%s\n' 'fn f() {}' >"$UR/new.rs"
 printf '%s\n' 'y = 2  # noqa: E741' >"$UR/b.py"
 ug add -A
 ug commit -q -m topic
+printf 'a = 1\rb = 2\n' >"$UR/lone-cr.py"
+ug add -A
+ug commit -q -m cr
+printf 'import os  # noqa: F401\n' >>"$UR/lone-cr.py"
+ug commit -q -am topic
+out="$(cd "$UR" && "$PY" "$SCANNER" --diff HEAD~1 | summarize)"
+assert_eq "--diff reports an added line after a lone CR" "lone-cr.py:3 noqa F401 no" "$out"
 (cd "$UR" && "$PY" "$SCANNER" --diff main --unread-to "$TEST_TMPDIR/unread-diff.txt" >/dev/null)
 assert_eq "--diff names only the changed files with no kind" "new.rs" "$(cat "$TEST_TMPDIR/unread-diff.txt")"
 
