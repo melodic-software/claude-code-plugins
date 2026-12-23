@@ -10,7 +10,7 @@ plugin". A guardrails hook cites **this** doc, never `plugins/source-control/ref
 ## Two reads of one file
 
 The convention's team values live in the consumer's tracked `docs/conventions/source-control.yaml`,
-the source-control plugin's team file ([ADR 0064](../../adr/0064-home-plugin-customization-in-docs-conventions-yaml.md)),
+the source-control plugin's team file,
 validated by
 [`plugins/source-control/schemas/source-control.schema.json`](../../../plugins/source-control/schemas/source-control.schema.json).
 Enforcement reads a key that file lacks from the folder-form file below. Drafting does not read
@@ -50,7 +50,7 @@ to change: repo-relative, or absolute for a main checkout's personal file read f
       carries the key.
    3. **The personal layer**, for `subject_pattern` only: `docs/conventions/source-control.local.yaml`,
       [ADR 0075](../../adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md)'s
-      `<home>/<concern>.local.<ext>`, read only when rungs 1 and 2 supply no
+      `<home>/<concern>.local.yaml`, read only when rungs 1 and 2 supply no
       `subject_pattern`. It is read only while git ignores it (`git check-ignore`: a
       `.gitignore` rule, `.git/info/exclude` or `core.excludesFile`), and git never reports a
       tracked file ignored. A file present but not ignored disables enforcement with a diagnostic. It

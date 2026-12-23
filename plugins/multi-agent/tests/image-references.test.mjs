@@ -30,7 +30,7 @@ test("vendors.md summarizes the Codex-only reference-image boundary", () => {
   assert.match(vendors, /`referenced_image_paths`/);
   assert.match(vendors, /no `--image` or `-i` flag on `delegate`/);
   assert.match(vendors, /a flag would widen `delegate`, `external-agents` and the Codex provider record without narrowing what Codex's `workspace-write` sandbox can read/);
-  assert.match(vendors, /not supported for Antigravity, whose write mode has no network isolation/);
+  assert.match(vendors, /not supported for Antigravity, because its docs do not say which folders its image tool may read/);
 });
 
 test("icons.md item 10 points to route step 10 and aiforui-course.md moves L21 out of Deferred", () => {

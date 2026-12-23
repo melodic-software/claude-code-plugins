@@ -98,7 +98,7 @@ not a git work tree) skips both file layers. Any other exit skips both file laye
 A value the schema rejects, or an `adr_template` path that does not resolve to a readable file, is
 reported with its file, key and value, and that layer is dropped: a valid higher layer still wins,
 otherwise the default; a lower layer's value is never used. There is no folder-level layer: the
-cascade keeps one convention home per git root (ADR 0075, fix 13).
+cascade keeps one convention home per git root.
 
 ## Layout keys
 

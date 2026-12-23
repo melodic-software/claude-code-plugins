@@ -205,11 +205,15 @@ Trial notes, per-pair outcomes (`proven` or `failed`), and seen model ids live p
 installed plugin path first (`<...>/plugins/data/multi-agent-<marketplace>` derived from
 `<...>/plugins/cache/<marketplace>/multi-agent/<version>/`), then `CLAUDE_PLUGIN_DATA` only when
 its basename starts with `multi-agent-`. Outcome files are machine-neutral, one file per
-`vendor:model:version:effort:work_type` key. Routine routing writes nothing.
+`vendor:model:version:effort:work_type` key. Routine routing writes nothing. Keep these files out of
+a dotfiles-managed folder, because sessions write them at run time. Each machine proves its own
+pairs, because nothing syncs these files.
 
 A proven pair keeps recording Claude's verdicts in `rechecks/`, holding only its newest
-`trials_prove` results (or `trials_fail`, when that is larger), and goes back to trial when `trials_fail` of them are rejected. The user can
-also send a pair back by hand:
+`trials_prove` results (or `trials_fail`, when that is larger), and goes back to trial when `trials_fail` of them are rejected.
+While trials are active, a proven pair keeps being checked, because a few accepted results are weak
+proof and a vendor can change a model without changing its id. The user can also send a pair back
+by hand:
 
 ```bash
 ${CLAUDE_PLUGIN_ROOT}/skills/route/scripts/vendor-state send-back --key <vendor>:<model>:<version>:<effort>:<work_type>

@@ -1,5 +1,19 @@
 """storyboard.json v1 (ADR 0102): parse it, write its narration script, and lay its moments out as held frames.
 
+The contract a caller writes to. It holds plain data, never markup; the frame templates escape every string.
+  {version: 1, title, chapters: [{id, title}], moments: [{id, chapter, template, data, narration, covers}]}
+  A moment is one held frame (a long list continues over more) and at most one narration paragraph.
+  template  a name in media_templates.TEMPLATES; data is the object that template reads, and covers lists the
+            changed files the moment shows. scripts/fixtures/storyboard.json in explainer-video has a working example.
+parse refuses:
+  a version other than 1, no moments, or a chapter without a string id and title;
+  a moment with a missing or repeated id, an unknown template, a chapter not in chapters, data that is not an
+  object, or narration that is not a string;
+  empty or missing narration on any template but title;
+  an also-changed moment with empty covers;
+  a screenshot moment whose data.image or data.sidecar (a file with the text the image shows, for the scan) is
+  missing or is not a relative path inside the storyboard folder.
+
 parse(data) -> board, or StoryboardError naming the moment and the rule it breaks.
 script(board) -> narration script: one paragraph per narrated moment, for speech's narrate.py.
 timeline(board, words, hold, cue, minimum=None) -> {'holds', 'chapters', 'audio', 'words', 'beats', 'duration'}:

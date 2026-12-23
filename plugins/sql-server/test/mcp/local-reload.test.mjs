@@ -34,7 +34,7 @@ const start = (initial) => startMain({ config: initial, configPath: join(project
 const WRITE = { sql: 'DELETE FROM t WHERE id = 1', expectedRows: 1, database: 'app' };
 const UNCHECKED = 'DELETE FROM t';
 
-describe('local true to false on reload (ADR 0086 amendment J)', () => {
+describe('local true to false on reload', () => {
   it('applies on the next call: an unapproved write is refused before connecting, and reads run with the reject list on', async () => {
     const s = start(config());
     assert.equal(code(await s.call('query', { sql: UNCHECKED })), 'ok', 'with read.validate false in force the read is sent unchecked');

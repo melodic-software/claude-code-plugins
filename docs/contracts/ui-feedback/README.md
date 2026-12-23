@@ -26,8 +26,8 @@ The canonical files live in `lib/ui-feedback/`:
 | `lib/session-bridge/view_bridge.py` | The view app the notes bridge builds on: its hub, handler, token route, replies and idle expiry. Its copy sits beside each copy of `notes_bridge.py` |
 
 Each consumer takes generated copies through [`scripts/shared-copies.txt`](../../../scripts/shared-copies.txt)
-and `scripts/sync-shared-copies.sh`, whose `--check` and `--check-bump` modes are the sync gate
-([ADR 0148](../../adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0019). Edit only
+and `scripts/sync-shared-copies.sh`, whose `--check` and `--check-bump` modes are the sync gate.
+Edit only
 the canonical file, then run the script. The bridge app's copies sit in one plugin directory with
 that plugin's session-bridge copies, for the reason the session bridge's
 [Files](../../../lib/session-bridge/README.md#files) section gives.

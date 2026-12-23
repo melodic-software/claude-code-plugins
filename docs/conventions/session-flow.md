@@ -15,7 +15,7 @@ the file that states them. Each line names the rule and where it is written.
   repository lives in that consumer's config layer, and a new behavior ships as an option
   (`docs/plugin-philosophy.md#hardcoded-consumer-specifics`).
 - A plugin's repository settings go in `docs/conventions/<plugin>.yaml` with a schema in the plugin,
-  never hardcoded (`docs/adr/0064-home-plugin-customization-in-docs-conventions-yaml.md`).
+  never hardcoded (`docs/contracts/config-cascade/README.md`).
 - Code and prose take the fewest lines and words that keep the meaning, and carry no origin or
   history notes (`docs/review/README.md`).
 - Before editing a hooks module, load the built-in `plugin-authoring` skill

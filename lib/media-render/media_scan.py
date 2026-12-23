@@ -1,4 +1,7 @@
-"""The secret and machine-data floor (ADR 0107): run before every upload and before text reaches an online voice.
+"""The secret and machine-data floor (ADR 0107).
+
+It runs before the stills renderer captures a frame, before the reviewer-media step uploads to a pull request,
+and before narrate.py's backend chain sends text to an online voice.
 
 scan(texts, rules=None, host=None, user=None, extra=()) -> ScanResult
   texts   {source label: text}: narration, frame text, screenshot sidecars, the rendered PR section;

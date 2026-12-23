@@ -113,7 +113,7 @@ repository value wins over the user option, which wins over the default. A value
 that is not a whole number of at least 1 (`0`, `2.5`, `-1`, a quoted `"2"`, a word) is named with
 its file or option, the key and the value, and that layer is dropped: a valid higher layer still
 wins, otherwise the key resolves `1`. A lower layer's value is never used in its place, so an
-invalid repository value resolves `1` even when the user option is valid (ADR 0064 Decision 7). An
+invalid repository value resolves `1` even when the user option is valid. An
 invalid value never stops the run, and an invalid `live_workers` never changes `proof_level`: the
 reader still prints `PASS proof_level` for a valid committed level.
 
