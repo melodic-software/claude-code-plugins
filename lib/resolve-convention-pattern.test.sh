@@ -726,7 +726,7 @@ for key in subject_pattern pr_title_pattern; do
     "$rc|$out|$(grep -q 'names acme/rules.*no checkout.*lefthook install.*STANDARDS_DIR' "$TEST_TMPDIR/std.err" && echo yes)"
 done
 assert_eq "standards: the fix sits in the 300 bytes a caller shows" yes \
-  "$(head -c 300 "$TEST_TMPDIR/std.err" | grep -q 'STANDARDS_DIR' && echo yes)"
+  "$(grep -q 'STANDARDS_DIR' < <(head -c 300 "$TEST_TMPDIR/std.err") && echo yes)"
 addpersonal "$r" "$P_BODY"
 std_run run "$r"
 assert_eq "standards: no checkout -> the personal file still applies, with no diagnostic" "0|^PERSONAL-[0-9]+: .+|" "$STD"
