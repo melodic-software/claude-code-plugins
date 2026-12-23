@@ -8,8 +8,8 @@ allowed-tools:
   - 'Bash(node "${CLAUDE_PLUGIN_ROOT}/lib/prerequisites.mjs" latest "${CLAUDE_PLUGIN_ROOT}" --for skill:lookup --data-dir "${CLAUDE_PLUGIN_DATA}")'
   - 'Bash(node ${CLAUDE_PLUGIN_ROOT}/lib/prerequisites.mjs latest ${CLAUDE_PLUGIN_ROOT} --for skill:lookup --data-dir ${CLAUDE_PLUGIN_DATA})'
 metadata:
-  upstream-version: upstash/context7@17839096a0efe61b4b8a88cc20a8147784234cfa
-  synced: 2026-11-27
+  upstream-version: upstash/context7@58bb4de44aec073579d43dbc54b71dc652155c15
+  synced: 2026-12-23
   workflow-stage: research
   summary: Look up current library docs, API references, and examples via Context7
 shell: bash

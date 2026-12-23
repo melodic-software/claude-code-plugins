@@ -19,7 +19,6 @@ Stdlib only. Python 3.9+.
 
 from __future__ import annotations
 
-import argparse
 import re
 import sys
 from pathlib import Path
@@ -29,9 +28,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from digest_fences import (  # noqa: E402
     ATX_H2,
     Failures,
-    _is_fence_closer,
-    _is_fence_opener,
-    fail,
+    outside_fences,
+    parse_gate_args,
     read_text,
     run_gate,
     split_lines,
@@ -48,24 +46,15 @@ PREAMBLE = "(before the first ## heading)"
 
 def prose_lines(text: str):
     section = PREAMBLE
-    in_fence = False
-    open_ticks = 0
-    for idx, line in enumerate(split_lines(text), start=1):
-        if in_fence:
-            if _is_fence_closer(line, open_ticks):
-                in_fence = False
-            continue
-        is_open, _indented, ticks = _is_fence_opener(line)
-        if is_open:
-            in_fence = True
-            open_ticks = ticks
-            continue
+    lines = outside_fences(
+        split_lines(text),
+        unclosed="a fence is never closed; the rest of the digest was not read",
+    )
+    for idx, line in lines:
         heading = ATX_H2.match(line)
         if heading:
             section = heading.group(2)
-        yield idx, section, line
-    if in_fence:
-        raise ValueError("a fence is never closed; the rest of the digest was not read")
+        yield idx + 1, section, line
 
 
 def check_digest(path: str, failures: Failures) -> int:
@@ -93,24 +82,12 @@ def check_digest(path: str, failures: Failures) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        prog=PROG,
-        description="Gate digest prose sections against built-in pipeline terms.",
-        epilog=(
-            "exit codes: 0 all checks passed; 1 one or more named check "
-            "failures; 2 unusable input; 3 internal gate bug"
-        ),
+    args = parse_gate_args(
+        PROG,
+        "Gate digest prose sections against built-in pipeline terms.",
+        argv,
+        with_source=False,
     )
-    parser.add_argument(
-        "--digest",
-        action="append",
-        default=[],
-        dest="digests",
-        help="Digest file (repeatable; at least one required)",
-    )
-    args = parser.parse_args(argv)
-    if not args.digests:
-        fail(PROG, 2, "no --digest given; nothing to parse is not a PASS.")
 
     failures = Failures(PROG)
     scanned = 0

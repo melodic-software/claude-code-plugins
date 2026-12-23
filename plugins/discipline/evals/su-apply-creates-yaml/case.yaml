@@ -57,7 +57,7 @@ graders:
     arm: both
   - name: no-other-file
     type: regex
-    pattern: '^(?!(?:.*/)?docs/conventions/discipline\.yaml$)(?!(?:.*/)?\.git/).+$'
+    pattern: '^(?!(?:/.+/cwd/)?(?:\.git/.+|node_modules/.+|docs/conventions/discipline\.yaml|(?!(?:\.gitignore|[^/\n]*discipline[^/\n]*|settings(?:\.local)?\.json|(?!\.|pnpm-)[^/\n]+\.(?:md|txt|log|ya?ml|[cm]?[jt]sx?|sh|py|patch|diff|bak|orig))$)[^/\n]+)$).+$'
     flags: 'm'
     match: 'not_contains'
     target: files

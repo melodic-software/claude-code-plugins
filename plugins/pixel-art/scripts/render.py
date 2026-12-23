@@ -24,18 +24,20 @@ Outputs in --out:
 """
 
 import argparse
+import itertools
 import json
 import pathlib
 import re
 import struct
 import sys
 import zlib
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 import palette as palette_mod
 
-TRANSPARENT = "."
+TRANSPARENT = palette_mod.TRANSPARENT
 
 
 def hex_rgb(value):
@@ -60,16 +62,20 @@ def _validate_animations(spec: dict[str, Any], frames: dict[str, Any]) -> None:
             )
 
 
-def validate(spec):
-    palette, frames = spec.get("palette"), spec.get("frames")
-    if not palette or not frames:
-        raise ValueError("spec needs non-empty 'palette' and 'frames'")
+def _check_palette(palette: dict[str, Any], parse_hex: Callable[[Any], Any]) -> None:
     for key, color in palette.items():
         if len(key) != 1 or key == TRANSPARENT:
             raise ValueError(
                 f"palette key {key!r} must be one character other than '.'"
             )
-        hex_rgb(color)
+        parse_hex(color)
+
+
+def validate(spec):
+    palette, frames = spec.get("palette"), spec.get("frames")
+    if not palette or not frames:
+        raise ValueError("spec needs non-empty 'palette' and 'frames'")
+    _check_palette(palette, hex_rgb)
     empty = [name for name, rows in frames.items() if not rows or not rows[0]]
     if empty:
         raise ValueError(f"frames {empty} are empty")
@@ -91,9 +97,22 @@ def validate(spec):
     return w, h
 
 
+def upscale(rows: list[list[Any]], scale: int) -> list[list[Any]]:
+    """Nearest-neighbor: every pixel and every row repeated `scale` times."""
+    big: list[list[Any]] = []
+    for row in rows:
+        big.extend([[pixel for pixel in row for _ in range(scale)]] * scale)
+    return big
+
+
 def write_png(path, width, height, rows):
     """rows: list of lists of (r, g, b, a)."""
-    raw = b"".join(b"\x00" + bytes(v for px in row for v in px) for row in rows)
+    raw = bytearray()
+    previous, line = None, b""
+    for row in rows:
+        if row is not previous:
+            previous, line = row, b"\x00" + bytes(itertools.chain.from_iterable(row))
+        raw += line
 
     def chunk(tag, data):
         return (
@@ -126,18 +145,15 @@ def lzw_encode(indices, min_code_size):
             acc >>= 8
             nbits -= 8
 
-    def fresh():
-        return {(i,): i for i in range(clear)}
-
-    table, nxt = fresh(), end + 1
+    table, nxt = {}, end + 1
     emit(clear)
-    current = (indices[0],)
+    current = indices[0]
     for px in indices[1:]:
-        candidate = (*current, px)
+        candidate = (current << 8) | px
         if candidate in table:
-            current = candidate
+            current = table[candidate]
             continue
-        emit(table[current])
+        emit(current)
         if nxt < 4096:
             table[candidate] = nxt
             nxt += 1
@@ -145,9 +161,9 @@ def lzw_encode(indices, min_code_size):
                 size += 1
         else:
             emit(clear)
-            table, nxt, size = fresh(), end + 1, min_code_size + 1
-        current = (px,)
-    emit(table[current])
+            table, nxt, size = {}, end + 1, min_code_size + 1
+        current = px
+    emit(current)
     emit(end)
     if nbits:
         out.append(acc & 0xFF)
@@ -177,10 +193,14 @@ def write_gif(
         + table
     )
     data += b"\x21\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00"
+    frames = list(frames)
+    bodies: dict[int, bytes] = {}
     for indices, delay in zip(frames, delays_cs, strict=True):
         data += b"\x21\xf9\x04" + struct.pack("<BHBB", 0x09, delay, 0, 0)
         data += b"\x2c" + struct.pack("<HHHHB", 0, 0, width, height, 0) + bytes([bits])
-        body = lzw_encode(indices, bits)
+        if id(indices) not in bodies:
+            bodies[id(indices)] = lzw_encode(indices, bits)
+        body = bodies[id(indices)]
         for i in range(0, len(body), 255):
             block = body[i : i + 255]
             data += bytes([len(block)]) + block
@@ -200,35 +220,33 @@ def _sheet_pixels(
     frames: dict[str, Any],
     rgba: dict[str, tuple[int, ...]],
     layout: tuple[int, int, int, int],
-    scale: int,
 ) -> list[list[tuple[int, ...]]]:
     columns, rows_n, w, h = layout
-    grid = [
-        [rgba[TRANSPARENT]] * (columns * w * scale) for _ in range(rows_n * h * scale)
-    ]
+    grid = [[rgba[TRANSPARENT]] * (columns * w) for _ in range(rows_n * h)]
     for i, name in enumerate(order):
         if name is None:
             continue
         ox, oy = (i % columns) * w, (i // columns) * h
         for y, row in enumerate(frames[name]):
-            for x, c in enumerate(row):
-                for dy in range(scale):
-                    grid[(oy + y) * scale + dy][
-                        (ox + x) * scale : (ox + x + 1) * scale
-                    ] = [rgba[c]] * scale
+            grid[oy + y][ox : ox + w] = [rgba[c] for c in row]
     return grid
+
+
+def prune_gifs(out_dir: pathlib.Path, tags: Any, live: Any) -> None:
+    """Delete the GIF of every previous frame tag whose name is not in `live`."""
+    for tag in tags:
+        name = tag.get("name", "")
+        if name not in live and re.fullmatch(r"[\w-]+", name):
+            (out_dir / f"{name}.gif").unlink(missing_ok=True)
 
 
 def _prune_removed_gifs(
     out_dir: pathlib.Path, animations: dict[str, dict[str, Any]]
 ) -> None:
     previous = out_dir / "sheet.json"
-    if not previous.exists():
-        return
-    for tag in json.loads(previous.read_text()).get("meta", {}).get("frameTags", []):
-        name = tag.get("name", "")
-        if name not in animations and re.fullmatch(r"[\w-]+", name):
-            (out_dir / f"{name}.gif").unlink(missing_ok=True)
+    if previous.exists():
+        meta = json.loads(previous.read_text()).get("meta", {})
+        prune_gifs(out_dir, meta.get("frameTags", []), animations)
 
 
 def _build_sheet_meta(
@@ -276,57 +294,61 @@ def _build_sheet_meta(
     }
 
 
-def render(spec, out_dir, scale=8, spec_path=None):
+def sheet_layout(spec: dict[str, Any]) -> tuple[list[str | None], int]:
+    """(order, columns); defaults to one row of all frames."""
+    sheet = spec.get("sheet", {})
+    order = sheet.get("order") or list(spec["frames"])
+    return order, sheet.get("columns") or len(order)
+
+
+def render(
+    spec: dict[str, Any],
+    out_dir: pathlib.Path,
+    scale: int = 8,
+    spec_path: str | pathlib.Path | None = None,
+) -> list[str]:
     spec = palette_mod.prepare_spec(spec, spec_path)
     w, h = validate(spec)
     out_dir.mkdir(parents=True, exist_ok=True)
     palette, frames = spec["palette"], spec["frames"]
-    keys = list(palette)
     rgba = {k: (*hex_rgb(v), 255) for k, v in palette.items()}
     rgba[TRANSPARENT] = (0, 0, 0, 0)
 
-    sheet = spec.get("sheet", {})
-    order = sheet.get("order") or list(frames)
-    columns = sheet.get("columns") or len(order)
+    order, columns = sheet_layout(spec)
     rows_n = -(-len(order) // columns)
     placed = {}
     for i, name in enumerate(order):
         if name is not None and name not in placed:
             placed[name] = ((i % columns) * w, (i // columns) * h)
 
-    layout = (columns, rows_n, w, h)
-    write_png(
-        out_dir / "sheet.png",
-        columns * w,
-        rows_n * h,
-        _sheet_pixels(order, frames, rgba, layout, 1),
-    )
+    pixels = _sheet_pixels(order, frames, rgba, (columns, rows_n, w, h))
+    write_png(out_dir / "sheet.png", columns * w, rows_n * h, pixels)
     write_png(
         out_dir / "preview.png",
         columns * w * scale,
         rows_n * h * scale,
-        _sheet_pixels(order, frames, rgba, layout, scale),
+        upscale(pixels, scale),
     )
 
     animations: dict[str, dict[str, Any]] = spec.get("animations") or {
         "all": {"frames": list(frames), "fps": 8}
     }
     _prune_removed_gifs(out_dir, animations)
-    index_of = {k: i + 1 for i, k in enumerate(keys)}
+    index_of = {k: i + 1 for i, k in enumerate(palette)}
     index_of[TRANSPARENT] = 0
-    gif_colors = [hex_rgb(palette[k]) for k in keys]
+    gif_colors = [rgba[k][:3] for k in palette]
     for name, anim in animations.items():
-        flat = [
-            [
-                index_of[frames[f][y // scale][x // scale]]
-                for y in range(h * scale)
-                for x in range(w * scale)
-            ]
-            for f in anim["frames"]
-        ]
+        flat = {}
+        for f in dict.fromkeys(anim["frames"]):
+            rows = upscale([[index_of[c] for c in row] for row in frames[f]], scale)
+            flat[f] = list(itertools.chain.from_iterable(rows))
         delays = [max(2, round(ms / 10)) for ms in frame_durations(anim)]
         write_gif(
-            out_dir / f"{name}.gif", (w * scale, h * scale), gif_colors, flat, delays
+            out_dir / f"{name}.gif",
+            (w * scale, h * scale),
+            gif_colors,
+            [flat[f] for f in anim["frames"]],
+            delays,
         )
 
     meta = _build_sheet_meta(placed, animations, (w, h), (columns * w, rows_n * h))
@@ -356,14 +378,9 @@ def snap_image(
         pathlib.Path(opts.base_dir) if opts.base_dir is not None else pathlib.Path.cwd()
     )
     resolved = palette_mod.resolve_palette(palette_value, base)
-    if not isinstance(resolved, dict) or not resolved:
+    if not resolved:
         raise ValueError("snap palette resolved to an empty object")
-    for key, color in resolved.items():
-        if len(key) != 1 or key == palette_mod.TRANSPARENT:
-            raise ValueError(
-                f"palette key {key!r} must be one character other than '.'"
-            )
-        palette_mod.hex_rgb(color)
+    _check_palette(resolved, palette_mod.hex_rgb)
     out_path = pathlib.Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     if opts.emit_frames:

@@ -4,6 +4,8 @@ set -uo pipefail
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/architecture/lib/github-remote.sh
 source "${_sd%/*/*/*}/lib/github-remote.sh"
+# shellcheck source=plugins/architecture/lib/json-escape.sh
+source "${_sd%/*/*/*}/lib/json-escape.sh"
 unset _sd
 
 usage() {
@@ -22,16 +24,6 @@ EOF
 die() {
   printf 'collect-data.sh: %s\n' "$1" >&2
   exit "$2"
-}
-
-json_escape() {
-  local s="$1"
-  s="${s//\\/\\\\}"
-  s="${s//\"/\\\"}"
-  s="${s//$'\t'/\\t}"
-  s="${s//$'\r'/\\r}"
-  s="${s//$'\n'/\\n}"
-  printf '%s' "$s"
 }
 
 repo=""
@@ -92,12 +84,12 @@ write_record() {
     {
       printf '{\n'
       printf '  "schema_version": 1,\n'
-      printf '  "generated_on": "%s",\n' "$(json_escape "$generated_on")"
-      printf '  "subject": "%s",\n' "$(json_escape "$subject")"
-      printf '  "status": "%s",\n' "$(json_escape "$status")"
-      printf '  "reason": "%s",\n' "$(json_escape "$reason")"
-      printf '  "source_tier": "%s",\n' "$(json_escape "$tier")"
-      printf '  "source_tool": "%s",\n' "$(json_escape "$tool")"
+      printf '  "generated_on": "%s",\n' "$(json_escaped "$generated_on")"
+      printf '  "subject": "%s",\n' "$(json_escaped "$subject")"
+      printf '  "status": "%s",\n' "$(json_escaped "$status")"
+      printf '  "reason": "%s",\n' "$(json_escaped "$reason")"
+      printf '  "source_tier": "%s",\n' "$(json_escaped "$tier")"
+      printf '  "source_tool": "%s",\n' "$(json_escaped "$tool")"
       for key in mechanisms modules entities attributes relationships mismatches; do
         printf '%s' "$sep"
         emit_array "$key" "$TMP/$key.tsv"
@@ -167,10 +159,10 @@ fi
 add_mech() {
   local name="$1" tier="$2" shipped="$3" evidence="$4"
   local esc_name esc_tier esc_shipped esc_ev
-  esc_name="$(json_escape "$name")"
-  esc_tier="$(json_escape "$tier")"
-  esc_shipped="$(json_escape "$shipped")"
-  esc_ev="$(json_escape "$evidence")"
+  esc_name="$(json_escaped "$name")"
+  esc_tier="$(json_escaped "$tier")"
+  esc_shipped="$(json_escaped "$shipped")"
+  esc_ev="$(json_escaped "$evidence")"
   if ! grep -F -q "\"name\":\"$esc_name\"" "$MECH" 2>/dev/null; then
     printf '{"name":"%s","tier":"%s","shipped":"%s","evidence":"%s"}\n' \
       "$esc_name" "$esc_tier" "$esc_shipped" "$esc_ev" >>"$MECH"
@@ -1109,16 +1101,16 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
     to="$(entity_id "$module" "$pk_entity")"
     for entity in "$fk_entity" "$pk_entity"; do
       eid="$(entity_id "$module" "$entity")"
-      esc_id="$(json_escape "$eid")"
+      esc_id="$(json_escaped "$eid")"
       if ! grep -F -q "\"id\":\"$esc_id\"" "$EF_ENTS"; then
         printf '{"id":"%s","name":"%s","module":"%s","evidence":"%s"}\n' \
-          "$esc_id" "$(json_escape "$entity")" "$(json_escape "$module")" "$(json_escape "$rel")" >>"$EF_ENTS"
+          "$esc_id" "$(json_escaped "$entity")" "$(json_escaped "$module")" "$(json_escaped "$rel")" >>"$EF_ENTS"
       fi
     done
     printf '{"from":"%s","to":"%s","cardinality":"%s","columns":"%s","references":"%s","optional":"%s","kind":"%s","evidence":"%s","tool":"ef-fluent"}\n' \
-      "$(json_escape "$from")" "$(json_escape "$to")" "$token" "$(json_escape "$fk")" "$(json_escape "$principal")" "$optional" "$kind" "$(json_escape "$rel")" >>"$EF_RELS"
+      "$(json_escaped "$from")" "$(json_escaped "$to")" "$token" "$(json_escaped "$fk")" "$(json_escaped "$principal")" "$optional" "$kind" "$(json_escaped "$rel")" >>"$EF_RELS"
     printf '{"entity":"%s","name":"%s","type":"declared","nullable":"%s","pk":"no","fk":"yes","evidence":"%s"}\n' \
-      "$(json_escape "$from")" "$(json_escape "$fk")" "$optional" "$(json_escape "$rel")" >>"$EF_ATTRS"
+      "$(json_escaped "$from")" "$(json_escaped "$fk")" "$optional" "$(json_escaped "$rel")" >>"$EF_ATTRS"
   done
   [[ "$ef_bad" -eq 0 ]] || break
 done <"$TMP/cs.txt"
@@ -1155,7 +1147,7 @@ fi
 not_compared=0
 note_not_compared() {
   printf '{"kind":"not-compared","detail":"%s","evidence":"%s"}\n' \
-    "$(json_escape "$1 was not compared with $winner_tool: $2")" "$(json_escape "$3")" >>"$MISMATCHES"
+    "$(json_escaped "$1 was not compared with $winner_tool: $2")" "$(json_escaped "$3")" >>"$MISMATCHES"
   not_compared=$((not_compared + 1))
 }
 

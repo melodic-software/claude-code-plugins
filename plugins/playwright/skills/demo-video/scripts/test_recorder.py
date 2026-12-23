@@ -270,3 +270,90 @@ class PageMotion(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(shutil.which("node") or REQUIRE_NODE, "needs node")
+class RecordedActions(unittest.TestCase):
+    """What record.mjs does to the page, and writes down, for each acting step, against a stand-in for Playwright."""
+
+    PLAYWRIGHT = """
+        const later = (ms, v) => new Promise((res) => setTimeout(() => res(v), ms));
+        const calls = [];
+        process.on('exit', () => require('fs').writeFileSync(process.env.CALLS, JSON.stringify(calls)));
+        const page = {
+          mouse: { move: async () => { if (calls.at(-1) !== 'move') calls.push('move'); },
+                   down: async () => { calls.push('down'); }, up: async () => { calls.push('up'); } },
+          clock: { install: async () => {}, resume: async () => {}, runFor: async () => {}, pauseAt: async () => {} },
+          context: () => ({ pages: () => [{ frames: () => [{ evaluate: async () => 0 }] }] }),
+          locator: (name) => ({ first: () => ({ boundingBox: async () => {
+            calls.push(`box ${name}`);
+            return name === 'block' ? { x: 5, y: 6, width: 70, height: 80 } : { x: 10, y: 20, width: 30, height: 40 };
+          } }) }),
+          url: () => 'https://page.test/', goto: async () => {}, evaluate: async () => {}, waitForLoadState: async () => {},
+          screenshot: () => later(5, Buffer.from('still')),
+          waitForTimeout: (ms) => { if (ms === 60 || ms === 250) calls.push(ms); return later(1); },
+        };
+        const context = { addInitScript: async () => {}, exposeBinding: async () => {}, newPage: async () => page,
+          newCDPSession: async () => ({ send: async () => {} }) };
+        module.exports = { chromium: { launch: async () => ({ newContext: async () => context, close: async () => {} }) } };
+    """
+
+    def test_each_acting_step_arrives_then_acts(self) -> None:
+        tmp = Path(tempfile.mkdtemp(prefix="demo-video-record-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        (tmp / "pw").mkdir()
+        (tmp / "pw" / "index.js").write_text(self.PLAYWRIGHT)
+        (tmp / "replay.mjs").write_text("""export default async (demo) => {
+            await demo.goto('https://page.test/', { clock: true });
+            await demo.click('c', 'target', { block: 'block' });
+            await demo.hover('h', 'target', { hold: 0 });
+            await demo.animate('a', { target: 'target', ms: 100 });
+        };""")
+        r = subprocess.run(  # noqa: S603  # test invokes node on the recorder with a stand-in browser
+            [
+                shutil.which("node") or "node",
+                str(HERE / "record.mjs"),
+                "--playwright-core",
+                str(tmp / "pw"),
+                str(tmp / "replay.mjs"),
+                str(tmp / "capture"),
+            ],
+            capture_output=True,
+            text=True,
+            env={**os.environ, "CALLS": str(tmp / "calls.json")},
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(
+            json.loads((tmp / "calls.json").read_text()),
+            [
+                *("move", "box target", "box block", "move", 250, "down", 60, "up"),
+                *("box target", "move", 250),
+                *("box target", "move", 250, "down", 60, "up", 60),
+            ],
+        )
+        events = json.loads((tmp / "capture" / "timeline.json").read_text())["events"]
+        acted = [e for e in events if e["name"] in ("click", "hover")]
+        common = {"x": 25, "y": 40, "box": [10, 20, 30, 40]}
+        url = {"url": "https://page.test/"}
+        self.assertEqual(
+            [{k: v for k, v in e.items() if k != "t"} for e in acted],
+            [
+                {
+                    "name": "click",
+                    "step": "c",
+                    **common,
+                    "block": [5, 6, 70, 80],
+                    **url,
+                },
+                {"name": "hover", "step": "h", **common, "block": None, "hold": 0},
+                {"name": "click", "step": "a", **common, "block": None, **url},
+            ],
+        )
+        self.assertEqual(
+            [list(e) for e in acted],
+            [
+                ["name", "t", "step", "x", "y", "box", "block", "url"],
+                ["name", "t", "step", "x", "y", "box", "block", "hold"],
+                ["name", "t", "step", "x", "y", "box", "block", "url"],
+            ],
+        )

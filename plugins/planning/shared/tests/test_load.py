@@ -1,4 +1,5 @@
 # test-scope: plugins/planning/surface/schema/*.schema.json plugins/planning/.claude-plugin/plugin.json plugins/planning/shared/schema/*.schema.json plugins/planning/surface/question_shape.py
+# test-scope: plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/view-settings.mjs plugins/planning/lib/yaml-subset.mjs
 """20 people writing once a second each, while each page polls /api/state every 1.5 s.
 
 The figure in README.md "Load" comes from this test: it prints the p95 write latency. Its bounds

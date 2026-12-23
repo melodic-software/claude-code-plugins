@@ -71,7 +71,7 @@
           "default": false
         },
         "auto_delegation": {
-          "description": "When true, eligible routed work delegates automatically; false recommends without delegating.",
+          "description": "When true, eligible routed work delegates automatically; false recommends without delegating. Counts only in the user's own role_map_file; ignored in the team file and the personal override.",
           "type": "boolean",
           "default": false
         },

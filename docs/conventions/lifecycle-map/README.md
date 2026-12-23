@@ -115,12 +115,12 @@ So the table has only the step and what it produces.
 |---|---|---|---|---|---|---|---|---|
 | Build and queue the plugin release (`release-publish-plugins.yml`) | own run | git host | no | schedule; push to main that changes `.changes/`; `workflow_dispatch`; PR Require Checks completes on `release/plugins` | changelog fragments on main; release PR state | signed commit on `release/plugins`; release PR opened or updated; merge-queue enqueue | 1232 runs, median 0 min per run; no lane-outcome record (Actions runs API) | none: no model |
 | Changelog fragments for Dependabot merges (`release-generate-dependabot-changelog-fragments.yml`) | own run | git host | no | push to main that changes dependency manifests; schedule; `workflow_dispatch` | main history of Dependabot merges | commit on `release/dependabot-fragments`; PR with auto-merge armed | 34 runs, median 0.7 min per run; no lane-outcome record (Actions runs API) | none: no model |
-| Apply a Claude Code release (`upstream-apply-changelog.yml`) | own run | git host | yes | schedule, hourly; `workflow_dispatch` | Claude Code release list | branches; PRs; handoff issues | 168 runs, median 0.5 min per run; no lane-outcome record in the runs read (rerun `work` with a larger `--runs`) | `apply-changelog`: 2 transcripts: skills harness-ops:changelog ×2; subagents Explore ×3, general-purpose ×2; `verify-env-scrub`: 3 transcripts: no skill or subagent call |
+| Apply a Claude Code release (`upstream-apply-changelog.yml`) | own run | git host | yes | schedule, hourly; `workflow_dispatch` | Claude Code release list | handoff issues | 168 runs, median 0.5 min per run; no lane-outcome record in the runs read (rerun `work` with a larger `--runs`) | `apply-changelog`: 2 transcripts: skills harness-ops:changelog ×2; subagents Explore ×3, general-purpose ×2; `verify-env-scrub`: 3 transcripts: no skill or subagent call |
 | Select changelog release (`_upstream-apply-changelog-select.yml`) | step in `upstream-apply-changelog.yml` | orchestrator | no | called by `upstream-apply-changelog.yml` | default branch tip; optional release input | selected release version and initial credential leg | no runs of its own: it runs inside its caller's runs, so its row carries it | none: no model |
-| Apply changelog model leg (`_upstream-apply-changelog-leg.yml`) | step in `upstream-apply-changelog.yml` | runner | yes | called by `upstream-apply-changelog.yml` | release metadata; credential leg inputs | staged plugin patch artifact and sealed transcript | no runs of its own: it runs inside its caller's runs, so its row carries it | called for key, subscription, and fallback legs |
+| Apply changelog model leg (`_upstream-apply-changelog-leg.yml`) | step in `upstream-apply-changelog.yml` | runner | yes | called by `upstream-apply-changelog.yml` | release metadata; credential leg inputs | staged plan and sealed transcript | no runs of its own: it runs inside its caller's runs, so its row carries it | called for key, subscription, and fallback legs |
 | Subprocess env-scrub probe leg (`_upstream-apply-changelog-scrub.yml`) | step in `upstream-apply-changelog.yml` | runner | yes | called by `upstream-apply-changelog.yml` | release metadata; credential leg inputs | scrub verification result and sealed transcript | no runs of its own: it runs inside its caller's runs, so its row carries it | called for key, subscription, and fallback legs |
-| Native baseline checks (`_upstream-apply-changelog-native.yml`) | step in `upstream-apply-changelog.yml` | runner | no | called by `upstream-apply-changelog.yml` | release version; main checkout | native diff summary and baseline report | no runs of its own: it runs inside its caller's runs, so its row carries it | none: no model |
-| Scan staged changelog output (`_upstream-apply-changelog-scan.yml`) | step in `upstream-apply-changelog.yml` | runner | no | called by `upstream-apply-changelog.yml` | staged plugin patch artifact and release metadata | scanned plan artifact and verified payload hashes | no runs of its own: it runs inside its caller's runs, so its row carries it | none: no model |
+| CLI function flag check (`_upstream-apply-changelog-native.yml`) | step in `upstream-apply-changelog.yml` | runner | no | called by `upstream-apply-changelog.yml` | release version; main checkout | flag check result | no runs of its own: it runs inside its caller's runs, so its row carries it | none: no model |
+| Scan staged changelog output (`_upstream-apply-changelog-scan.yml`) | step in `upstream-apply-changelog.yml` | runner | no | called by `upstream-apply-changelog.yml` | staged plan and release metadata | scanned plan and verified hash | no runs of its own: it runs inside its caller's runs, so its row carries it | none: no model |
 
 ## Maintenance
 
@@ -160,13 +160,11 @@ Plugin evals is the subject of that task, not part of it, so that alone does not
 | `firecrawl` | File upstream drift runs its `update` skill's `update.sh --check` |
 | `formal-verification` | Required CI runs its `check.mjs` |
 | `guardrails` | Required CI runs its `reference-verify.sh` |
-| `harness-ops` | Apply a Claude Code release loads `harness-ops:changelog` and runs its changelog status and inventory scripts |
-| `implementation` | Apply a Claude Code release loads it; the changelog skill's CI mode runs `/implementation:implement` |
+| `harness-ops` | Apply a Claude Code release loads `harness-ops:changelog` and runs its changelog status script |
 | `improvement` | Scan the architecture loads `improvement:find` unattended |
 | `instruction-placement` | Required CI runs its `render-index.sh check` on `AGENTS.md` |
 | `mutation-testing` | Mutation test the change loads `mutation-testing:audit` |
 | `performance` | Required CI runs its `ratchet.py check` |
-| `planning` | Apply a Claude Code release loads it and runs `/planning:plan --unattended` |
 | `playbooks` | File upstream drift runs the `boris` and `skill-authoring` skills' `update.sh --check` |
 | `playwright` | File upstream drift runs its `playwright` skill's `update.sh --check` |
 | `rate-limits` | Required CI's loop-lane floor drift check reads its `reference/reader-contract.md` as the source the copies in other plugins must match |
@@ -175,7 +173,6 @@ Plugin evals is the subject of that task, not part of it, so that alone does not
 | `source-control` | `file-demotion-issues.yml` and Required CI's `ci-status` job run its `babysit-prs` scripts |
 | `testing` | Required CI runs its `cant-fail-scan.sh` |
 | `user-interface` | File upstream drift runs its `check-good-css-drift.sh --check` |
-| `verification` | Apply a Claude Code release loads it and runs `/verification:confirm --unattended` |
 
 ### Not an automated task
 
@@ -187,13 +184,13 @@ otherwise they run only in a person's own Claude Code session:
 `corrections`, `coupling`, `debugging`, `desktop-notification`, `developer-experience`,
 `discipline`, `discovery`, `disk-hygiene`, `display-redaction`, `docs-hygiene`, `docs-naming`, `domain-driven-design`,
 `education`, `engineering-guidance`, `eol-normalizer`, `event-storming`, `explainer-video`, `external-agents`, `fleet`,
-`gaming`, `github`, `go-format`, `harness-config`, `harness-memory`,
+`gaming`, `github`, `go-format`, `harness-config`, `harness-memory`, `implementation`,
 `javascript-format`, `kindle-dedrm`, `knowledge`, `machine-health`, `markdown-format`, `mcp-tools`, `miro`,
-`multi-agent`, `naming`, `overengineering`, `pixel-art`, `playgrounds`, `plugin-diagnostics`,
+`multi-agent`, `naming`, `overengineering`, `pixel-art`, `planning`, `playgrounds`, `plugin-diagnostics`,
 `plugin-profiles`, `plugin-quality`, `powershell-format`, `prototype`, `python-format`,
 `repo-fleet-hygiene`, `repo-hygiene`, `retro-audio`, `review`, `songwriting`,
 `speech`, `spelling`, `sql-server`, `suno`, `tdd`, `testing-hooks`, `themes`, `toolchain`, `user-experience`,
-`visualization`, `wizard`, `work-items`, `writing`, `x`.
+`verification`, `visualization`, `wizard`, `work-items`, `writing`, `x`.
 
 ## Simplify pass on every pull request
 

@@ -104,12 +104,12 @@ def resolve_palette(value, base_dir):
     pathish = "/" in text or "\\" in text or text.endswith(".json")
     if not pathish:
         presets = list_presets()
-        path = preset_dir() / f"{text}.json"
-        if text not in presets or not path.is_file():
+        if text not in presets:
             raise ValueError(
                 f"unknown palette preset {text!r}; available: {', '.join(presets)}"
             )
-        return load_palette_document(json.loads(path.read_text()), text)
+        preset = preset_dir() / f"{text}.json"
+        return load_palette_document(json.loads(preset.read_text()), text)
     path = pathlib.Path(text)
     if not path.is_absolute():
         path = pathlib.Path(base_dir) / path
@@ -203,14 +203,14 @@ def _unfilter_png_row(
 ) -> bytearray:
     if filter_type > 4:
         raise ValueError(f"PNG filter type {filter_type} is not supported")
+    if filter_type == 0:
+        return bytearray(scan)
     recon = bytearray(len(scan))
     for i, sample in enumerate(scan):
         left = recon[i - bpp] if i >= bpp else 0
         up = previous[i]
         up_left = previous[i - bpp] if i >= bpp else 0
-        if filter_type == 0:
-            value = sample
-        elif filter_type == 1:
+        if filter_type == 1:
             value = sample + left
         elif filter_type == 2:
             value = sample + up
@@ -287,6 +287,7 @@ def dither_offset(x, y):
 def snap_rgba(rows, colors, dither=False):
     """Map RGBA rows onto `colors`. Alpha below 128 becomes (0, 0, 0, 0); the rest are opaque."""
     snapped = []
+    nearest = {}
     for y, row in enumerate(rows):
         out = []
         for x, (red, green, blue, alpha) in enumerate(row):
@@ -298,8 +299,10 @@ def snap_rgba(rows, colors, dither=False):
                 red, green, blue = (
                     min(255, max(0, channel + offset)) for channel in (red, green, blue)
                 )
-            cr, cg, cb = colors[nearest_index(red, green, blue, colors)]
-            out.append((cr, cg, cb, 255))
+            rgb = (red, green, blue)
+            if rgb not in nearest:
+                nearest[rgb] = (*colors[nearest_index(*rgb, colors)], 255)
+            out.append(nearest[rgb])
         snapped.append(out)
     return snapped
 

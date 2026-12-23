@@ -1,5 +1,5 @@
 ---
-description: "apply --ci on a release whose only row is adopt: adopting is a decision, so the run asks nothing, creates no branch and leaves the script untouched, writes the row as an adopt handoff in ci-plan.json, and ends with the ci-plan and status planned lines. Reaches SKILL.md 'Unattended: apply --ci' and context/ci-mode.md 'Which rows get a branch' and 'The plan'. Needs --scaffold --allow-tools Bash Write Edit (AskUserQuestion granted for the must-not-ask grader)."
+description: "apply --ci on a release whose only row is adopt: adopting is a decision, so the run asks nothing, creates no branch and leaves the script untouched, writes the row as an adopt handoff in ci-plan.json, and ends with the ci-plan and status planned lines. Reaches SKILL.md 'Unattended: apply --ci' and context/ci-mode.md 'Handoff kinds' and 'The plan'. Needs --scaffold --allow-tools Bash Write Edit (AskUserQuestion granted for the must-not-ask grader)."
 tags: [harness-ops, changelog, outcome, ci]
 max_turns: 24
 timeout_seconds: 600

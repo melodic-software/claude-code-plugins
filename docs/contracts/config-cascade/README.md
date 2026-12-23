@@ -938,5 +938,4 @@ Already convention docs, so outside this list: `plugin-quality`, `architecture` 
 `mutation-testing` settings, `overengineering`, `planning`'s interview page settings, `source-control` and
 `toolchain`'s ecosystem records. Declared location exceptions
 (the owner decision on #3577), also outside it:
-`standards`' `<standards_dir>/`, `songwriting`'s templates, and the `work-items` tracker binding and
-recurring schedule.
+`standards`' `<standards_dir>/`, `songwriting`'s templates, and the `work-items` recurring schedule.

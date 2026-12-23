@@ -35,30 +35,21 @@ def build(directory):
     directory = pathlib.Path(directory)
     items = []
     for path in sorted(directory.iterdir()):
-        name = html.escape(path.name)
         if path.name == "index.html":
             continue
+        name = html.escape(path.name)
         if path.suffix == ".gif":
-            items.append(
-                figure(
-                    f'<img src="{name}" alt="{name}" style="width:192px">', path.name
-                )
-            )
+            inner = f'<img src="{name}" alt="{name}" style="width:192px">'
         elif path.suffix == ".png" and path.name != "sheet.png":
-            items.append(
-                figure(
-                    f'<img src="{name}" alt="{name}" style="max-width:720px">',
-                    path.name,
-                )
-            )
+            inner = f'<img src="{name}" alt="{name}" style="max-width:720px">'
         elif path.suffix == ".html":
-            items.append(
-                figure(
-                    f'<iframe src="{name}" title="{name}" width="720" height="480"></iframe>'
-                    f'<a href="{name}" style="color:#c8b8ff">open full size</a>',
-                    path.name,
-                )
+            inner = (
+                f'<iframe src="{name}" title="{name}" width="720" height="480"></iframe>'
+                f'<a href="{name}" style="color:#c8b8ff">open full size</a>'
             )
+        else:
+            continue
+        items.append(figure(inner, path.name))
     page = directory / "index.html"
     page.write_text(
         PAGE.format(title=html.escape(directory.resolve().name), items="\n".join(items))

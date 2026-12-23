@@ -15,6 +15,7 @@ from pathlib import Path, PurePath, PureWindowsPath
 from shell_words import (
     BASH_READERS,
     PIPE,
+    SEPARATORS,
     UNQUOTED_EXPANSION,
     InlineItem,
     inline_assignments,
@@ -98,13 +99,15 @@ def glob_root(pattern: object) -> str | None:
 def only_reads(command: object) -> bool:
     """True when every command after opening assignments is a read bash_read_paths
     accepts, joined only by ;, newlines, && or ||."""
-    resolved = inline_assignments(command) if isinstance(command, str) else None
+    if not isinstance(command, str):
+        return False
+    resolved = inline_assignments(command)
     if resolved is None:
         return False
     segments: list[list[InlineItem]] = []
     current: list[InlineItem] = []
     for kind, text in resolved[1]:
-        if kind == "op" and text in (";", "\n", "&&", "||"):
+        if kind == "op" and text in SEPARATORS:
             if current:
                 segments.append(current)
             current = []
@@ -130,32 +133,30 @@ def _validate_assignment_paths(names: dict[str, str]) -> list[str] | None:
 
 def _split_sequence_items(
     items: list[InlineItem], wide: bool
-) -> tuple[list[list[InlineItem]], list[str | None]] | None:
-    allowed: tuple[str | None, ...] = (WIDE_SEQUENCE_OPS if wide else SEQUENCE_OPS) + (
-        None,
-    )
+) -> tuple[list[list[InlineItem]], str | None] | None:
+    """The segments and the operator after the first one (None for a single segment)."""
+    allowed = WIDE_SEQUENCE_OPS if wide else SEQUENCE_OPS
     segments: list[list[InlineItem]] = []
-    ops: list[str | None] = []
+    first_op: str | None = None
     current: list[InlineItem] = []
     for kind, text in items:
         if kind == "op" and text != PIPE:
             if text not in allowed or not current:
                 return None
             segments.append(current)
-            ops.append(text)
+            first_op = first_op or text
             current = []
         else:
             current.append((kind, text))
     if not current:
         return None
     segments.append(current)
-    ops.append(None)
-    return segments, ops
+    return segments, first_op
 
 
 def _consume_leading_cd(
     segments: list[list[InlineItem]],
-    ops: list[str | None],
+    first_op: str | None,
     cwd: str | None,
     wide: bool,
 ) -> tuple[list[list[InlineItem]], str | None, list[str]] | None:
@@ -163,7 +164,7 @@ def _consume_leading_cd(
     if first[0] == ("word", CD):
         if len(first) != 2 or first[1][0] != "word" or not plain(first[1][1]):
             return None
-        if wide and ops[0] != "&&":
+        if wide and first_op != "&&":
             return None
         normed = posixpath.normpath(first[1][1])
         return segments[1:], normed, [first[1][1], normed]
@@ -174,11 +175,9 @@ def bash_sequence_read_parts(
     command: object, cwd: str | None = None, wide: bool = False
 ) -> tuple[tuple[str, ...], tuple[str, ...]] | None:
     """Return (all_paths, file_paths) for a read-only Bash sequence, or None."""
-    resolved = (
-        inline_assignments(command, bare_names=True, drop_stderr=wide)
-        if isinstance(command, str)
-        else None
-    )
+    if not isinstance(command, str):
+        return None
+    resolved = inline_assignments(command, bare_names=True, drop_stderr=wide)
     if resolved is None:
         if wide:
             return None
@@ -189,11 +188,11 @@ def bash_sequence_read_parts(
     split = _split_sequence_items(items, wide) if paths is not None else None
     if paths is None or split is None:
         return None
-    segments, ops = split
+    segments, first_op = split
     if len(segments) == 1 and not names and not wide:
         files = bash_read_paths(command)
         return None if files is None else (files, files)
-    after_cd = _consume_leading_cd(segments, ops, cwd, wide)
+    after_cd = _consume_leading_cd(segments, first_op, cwd, wide)
     if after_cd is None:
         return None
     segments, cwd, cd_paths = after_cd
@@ -221,13 +220,13 @@ def bash_sequence_reads(
 def bash_read_paths(
     command: object, cwd: str | None = None, wide: bool = False
 ) -> tuple[str, ...] | None:
-    resolved = inline_assignments(command) if isinstance(command, str) else None
+    if not isinstance(command, str):
+        return None
+    resolved = inline_assignments(command)
     if resolved and resolved[0]:
         command = joined(resolved[1])
-    if (
-        not isinstance(command, str)
-        or BASH_EXEC.search(command)
-        or UNQUOTED_EXPANSION.search(QUOTED_SPAN.sub("", command))
+    if BASH_EXEC.search(command) or UNQUOTED_EXPANSION.search(
+        QUOTED_SPAN.sub("", command)
     ):
         return None
     lexer = shlex.shlex(command, posix=True, punctuation_chars=True)

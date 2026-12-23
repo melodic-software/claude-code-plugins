@@ -44,10 +44,6 @@ fi
   echo "$HOME/.local/bin" >>"$GITHUB_PATH"
 }
 
-if [[ "$partition_needs" == *inventory* ]]; then
-  python plugins/harness-ops/skills/inventory/scripts/parser_reader.py --install
-fi
-
 if [[ "$partition_needs" == *visualcheck* ]]; then
   bash plugins/testing/skills/check-visual-parity/scripts/visual-compare.sh install --deps-dir .work
 fi

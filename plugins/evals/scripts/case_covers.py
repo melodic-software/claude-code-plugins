@@ -56,12 +56,10 @@ def parse_covers(text: str) -> list[Entry]:
         if sep and not heading:
             raise ValueError(f"line {number}: '#' names no heading")
         if (
-            not path
-            or path.startswith("/")
+            not path.startswith(COVER_ROOT)
             or "\\" in path
             or ":" in path
             or ".." in path.split("/")
-            or not path.startswith(COVER_ROOT)
             or len(path.split("/")) < 3
         ):
             raise ValueError(
@@ -125,7 +123,12 @@ def affected_sections(text: str) -> list[frozenset[str]]:
     """Per line (0-based), the heading texts a change to that line touches: every enclosing
     section, and every subsection of the innermost one, whose own text governs them. Empty
     before the first subsection: a file's title and preamble govern all of it."""
-    owners, found = _outline(text)
+    return _sections_per_line(*_outline(text))
+
+
+def _sections_per_line(
+    owners: list[int], found: list[tuple[int, str]]
+) -> list[frozenset[str]]:
     by_heading: list[frozenset[str]] = []
     for index, (level, _) in enumerate(found):
         names = {found[index][1]}
@@ -159,8 +162,8 @@ def cut_groups(
     `hunks` are `(old_start, old_count, new_start, new_count)`."""
     found: dict[tuple[int, int], tuple[str, set[str]]] = {}
     for text, offset in ((base_text or "", 0), (head_text or "", 2)):
-        per_line = affected_sections(text)
         owners, outline = _outline(text)
+        per_line = _sections_per_line(owners, outline)
         for hunk in hunks:
             start, count = hunk[offset], hunk[offset + 1]
             for index in range(start - 1, start - 1 + count):

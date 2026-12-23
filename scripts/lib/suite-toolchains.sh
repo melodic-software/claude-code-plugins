@@ -5,7 +5,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   exit 2
 fi
 
-export SUITE_TOOLCHAIN_ORDER="animation inventory duckdb visualcheck browser lefthook demovideo mediarender"
+export SUITE_TOOLCHAIN_ORDER="animation duckdb visualcheck browser lefthook demovideo mediarender"
 readonly SUITE_TOOLCHAIN_ORDER
 
 suite_toolchains::map_stream() {
@@ -14,7 +14,6 @@ suite_toolchains::map_stream() {
       s = ""
       # The animation wheels are also where the speech suites get numpy.
       if (p ~ /^plugins\/(animation|speech)\//) s = s " animation"
-      if (p ~ /^plugins\/harness-ops\/skills\/inventory\//) s = s " inventory"
       if (p ~ /^plugins\/harness-ops\//) s = s " duckdb"
       if (p ~ /^plugins\/testing\/skills\/check-visual-parity\//) s = s " visualcheck"
       if (p ~ /^plugins\/planning\/shared\/tests\/(ui|align)-[a-z]\.test\.sh$/) s = s " browser"
