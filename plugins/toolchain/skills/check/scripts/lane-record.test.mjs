@@ -267,6 +267,13 @@ describe("write mode", needsGit, () => {
       }
     });
 
+    it("keeps the keys of an org record whatever surrounds its document markers", () => {
+      const body = `${ORG_GLOBS}test-cmd: "org-test"\n`;
+      for (const framed of [`# synced\n\n---\n${body}`, `%YAML 1.2\n---\n${body}`, `---\n${body}...\n`]) {
+        assertRefused(writeDraft(orgFixture(framed)), /typescript\.test-cmd: .*already sets it/);
+      }
+    });
+
     it("verifies a record with no globs, and refuses an empty globs list", () => {
       const root = orgFixture();
       const passed = verifyText(root, DIFFERENCE);

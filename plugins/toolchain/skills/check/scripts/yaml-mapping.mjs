@@ -14,6 +14,9 @@ const BLOCK_SCALAR = /^[|>](?:[+-]?[1-9]?|[1-9][+-])$/;
 const PLAIN_START = /^(?:[^"'#&*!|>%@`[\]{},:?-]|[:?-]\S)/;
 const KEY_MARK = /:(?:\s|$)/;
 const COMMENT = /(?:^|\s)#.*$/;
+const BLANK = /^\s*(?:#|$)/;
+const DOCUMENT_START = /^---(?:\s+#.*)?\s*$/;
+const DOCUMENT_END = /(?<=[\r\n])\.{3}\s*$/;
 
 const indentOf = (line) => line.length - line.trimStart().length;
 
@@ -66,10 +69,11 @@ function continuationLines(value, following, parentIndent) {
 }
 
 function readNodes(text) {
-  const lines = text.replace(/^\ufeff/, "").split(/\r\n|\r|\n/);
+  const lines = text.replace(/^\ufeff/, "").replace(DOCUMENT_END, "").split(/\r\n|\r|\n/);
+  const opening = lines.findIndex((line) => !BLANK.test(line) && !line.startsWith("%"));
   const nodes = [];
-  for (let i = /^---(?:\s+#.*)?\s*$/.test(lines[0]) ? 1 : 0; i < lines.length; i++) {
-    if (/^\s*(?:#|$)/.test(lines[i])) continue;
+  for (let i = DOCUMENT_START.test(lines[opening]) ? opening + 1 : 0; i < lines.length; i++) {
+    if (BLANK.test(lines[i])) continue;
     const [dashes] = lines[i].match(DASHES);
     for (const { index } of dashes.matchAll(/-/g)) nodes.push({ indent: index, hasValue: false });
     const content = lines[i].slice(dashes.length);
