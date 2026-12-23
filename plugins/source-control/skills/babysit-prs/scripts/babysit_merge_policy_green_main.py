@@ -20,7 +20,7 @@ import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_lift as _lift_mod
 import babysit_merge_policy_queue as _queue
 import babysit_merge_policy_types as _types
-from babysit_util import json_array, json_object
+from babysit_util import dig, json_array, json_object
 
 RECOVERABLE_HOLDS = ("open", "closed-by-non-human", "closed-by-reference")
 
@@ -287,7 +287,7 @@ class _GreenMain:
             self.tip = _carry.passed_main_tip(self.owner, self.name)
         if self.tip is None:
             answer = self._read(f"repos/{self.owner}/{self.name}/git/ref/heads/main")
-            tip = str(json_object(json_object(answer).get("object")).get("sha") or "")
+            tip = str(dig(answer, "object", "sha") or "")
             if not _types.SHA_RE.fullmatch(tip):
                 raise _types.PolicyReadError("main's tip names no commit")
             self.tip = tip
@@ -330,8 +330,7 @@ def _recovered_at(
 def _recovery_key(issue: dict[str, Any], created: datetime, sha: str) -> str:
     """The record's recovery key: number, creation, state, newest close (empty
     when none) and SHA, so a reopened or re-closed record misses the cache."""
-    closes = json_array(json_object(issue.get("timelineItems")).get("nodes"))
-    closed = json_object(closes[-1]).get("createdAt") if closes else None
+    closed = _demotion._newest_close(issue).get("createdAt")
     key = "|".join(
         [
             str(issue.get("number")),

@@ -7,12 +7,11 @@ import { binaryNames, conventionHome, loadConfig, operatorUserConfig, pluginRoot
 import { jobFolder, listJobs, newJobId, pruneJobs, readJob, repoKey, writeJob } from "./jobs.mjs";
 import { classify } from "./outcome.mjs";
 import { killTree, pidStartTime, query, shellUnsafe, start } from "./process.mjs";
-import { loadProvider } from "./provider.mjs";
+import { COMMANDS, loadProvider } from "./provider.mjs";
 
 export const EXIT = { ok: 0, failed: 1, usage: 2, blocked: 3, unavailable: 4 };
 const USES = ["task", "investigate"];
 const MODES = ["read-only", "write"];
-const COMMANDS = ["run", "resume", "review"];
 const MAX_TIMER_MS = 2_147_483_647;
 const LISTED_FILES = 200;
 const PLAIN_VALUE = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
@@ -41,6 +40,11 @@ export class Stop extends Error {
   constructor(kind, reason) {
     super(reason);
     this.kind = kind;
+  }
+
+  get exitCode() {
+    if (this.kind === "refused") return EXIT.usage;
+    return this.kind === "failed" ? EXIT.failed : EXIT.unavailable;
   }
 }
 export const refuse = (reason) => new Stop("refused", reason);
@@ -204,10 +208,10 @@ function trip(ctx, record, config, { failureClass, reason, resetAt = null }) {
 async function launch({ ctx, record, config, settings, notices }, plan) {
   const product = record.product;
   const open = blockedBy(ctx.dataDir, product, ctx.now());
-  const breakerOnTrial = open ? null : readBreaker(ctx.dataDir, product);
   if (open) {
     throw new Stop("unavailable", `${open.reason}; not retried until ${open.next_trial_at}. To check sooner, run: external-agents update ${product}`);
   }
+  const breakerOnTrial = readBreaker(ctx.dataDir, product);
   const { binary, missing } = pickBinary(ctx, record, settings);
   if (!binary) {
     trip(ctx, record, config, { failureClass: "binary-missing", reason: `${record.binary.name} not found` });
@@ -237,8 +241,10 @@ async function launch({ ctx, record, config, settings, notices }, plan) {
     writeFileSync(paths.diff, git(ctx.cwd, ["diff", "--end-of-options", `${plan.diffBase}...HEAD`], { maxBuffer: 256 * 1024 * 1024 }) ?? "");
     prompt = [prompt, `The change to review is the diff file ${paths.diff}. Read that file; its contents are not in this prompt.`].filter(Boolean).join("\n\n");
   }
-  if (prompt !== null) prompt = [holdRuleFor(config.values.hold_rule, notices), spec.prompt_preface, prompt, timeLimitLine(timeoutSeconds, ctx.now())].filter(Boolean).join("\n\n");
-  if (prompt !== null) writeFileSync(paths.prompt, prompt);
+  if (prompt !== null) {
+    prompt = [holdRuleFor(config.values.hold_rule, notices), spec.prompt_preface, prompt, timeLimitLine(timeoutSeconds, ctx.now())].filter(Boolean).join("\n\n");
+    writeFileSync(paths.prompt, prompt);
+  }
   if (spec.settings) writeFileSync(paths.settings, `${JSON.stringify(spec.settings)}\n`);
 
   const args = buildArgs(record, binary, {
@@ -247,8 +253,10 @@ async function launch({ ctx, record, config, settings, notices }, plan) {
   });
   if (binary.shell) {
     const bad = [binary.path, ...args].find(shellUnsafe);
-    if (bad !== undefined) rmSync(folder, { recursive: true, force: true });
-    if (bad !== undefined) throw refuse(`${JSON.stringify(bad)} cannot be passed safely to ${binary.path}, which runs through cmd.exe; set ${product}.binary_path in <home>/external-agents.local.yaml to the real executable`);
+    if (bad !== undefined) {
+      rmSync(folder, { recursive: true, force: true });
+      throw refuse(`${JSON.stringify(bad)} cannot be passed safely to ${binary.path}, which runs through cmd.exe; set ${product}.binary_path in <home>/external-agents.local.yaml to the real executable`);
+    }
   }
 
   const version = query(binary, record.version.args, { env: ctx.env, cwd: ctx.cwd });
@@ -330,7 +338,7 @@ const within = (parts) => (parts.length ? ` (${parts.map(oneLine).join("; ")})` 
 const runLine = (job) => `${job.product}: ${job.status}${within([job.reason, ...details(job)].filter(Boolean))}`;
 const exitFor = (status) => (status === "ok" ? EXIT.ok : status === "blocked-by-mode" ? EXIT.blocked : EXIT.failed);
 const body = (message) => (message === "" || message.endsWith("\n") ? message : `${message}\n`);
-const noticeLines = (notices, announced = []) => notices.filter((n) => !announced.includes(n)).map((n) => `notice: ${n}\n`).join("");
+export const noticeLines = (notices, announced = []) => notices.filter((n) => !announced.includes(n)).map((n) => `notice: ${n}\n`).join("");
 const errLines = (job, state) => `job: ${job.id}\n${noticeLines(job.notices, state?.announced)}`;
 
 function stopped(name, error, review, state) {
@@ -339,7 +347,7 @@ function stopped(name, error, review, state) {
   if (!(error instanceof Stop)) {
     return { code: EXIT.failed, stdout: `${product}: failed (${oneLine(error?.message ?? error)})\n`, stderr: `${stderr}${error?.stack ?? error}\n` };
   }
-  const code = error.kind === "refused" ? EXIT.usage : error.kind === "failed" ? EXIT.failed : EXIT.unavailable;
+  const code = error.exitCode;
   const why = oneLine(error.message);
   if (review) return { code, stdout: `${product}: ${["refused", "failed"].includes(error.kind) ? "failed" : "skipped"} (${why})\n`, stderr };
   const line = ["skipped", "failed"].includes(error.kind) ? `${product}: ${error.kind} (${why})` : `${product}: ${error.kind}: ${why}`;
@@ -472,7 +480,7 @@ export const status = guarded((opts) => {
 
 export const result = guarded((opts) => {
   const { job } = find(opts);
-  return { code: job.status === "running" ? EXIT.failed : exitFor(job.status), stdout: `${runLine(job)}\n${body(read(job.final_message_path))}`, stderr: errLines(job), job };
+  return { code: exitFor(job.status), stdout: `${runLine(job)}\n${body(read(job.final_message_path))}`, stderr: errLines(job), job };
 });
 
 export const cancel = guarded((opts) => {

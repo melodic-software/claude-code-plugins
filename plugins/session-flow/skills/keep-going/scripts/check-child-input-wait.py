@@ -39,15 +39,21 @@ import shutil
 import subprocess
 import sys
 
-READ_SYSCALL = {"x86_64": 0, "amd64": 0, "aarch64": 63, "arm64": 63}
-_X86_NO_INPUT, _ARM_NO_INPUT = (35, 230, 61, 247), (101, 115, 260, 95)
-NO_INPUT_SYSCALLS = {
-    "x86_64": _X86_NO_INPUT,
-    "amd64": _X86_NO_INPUT,
-    "aarch64": _ARM_NO_INPUT,
-    "arm64": _ARM_NO_INPUT,
+_X86 = (0, (35, 230, 61, 247))
+_ARM = (63, (101, 115, 260, 95))
+READ_AND_NO_INPUT_SYSCALLS = {
+    "x86_64": _X86,
+    "amd64": _X86,
+    "aarch64": _ARM,
+    "arm64": _ARM,
 }
 TTY_READ_WCHAN = "n_tty_read"
+
+
+def _stat_fields(pid: int | str) -> list[str]:
+    """/proc/<pid>/stat after the command name: state, then ppid."""
+    with pathlib.Path(f"/proc/{pid}/stat").open("rb") as fh:
+        return fh.read().decode("utf-8", "replace").rsplit(")", 1)[1].split()
 
 
 def _linux_table() -> dict[int, tuple[int, str]]:
@@ -57,9 +63,7 @@ def _linux_table() -> dict[int, tuple[int, str]]:
         if not name.isdigit():
             continue
         try:
-            with pathlib.Path(f"/proc/{name}/stat").open("rb") as fh:
-                stat = fh.read().decode("utf-8", "replace")
-            ppid = int(stat.rsplit(")", 1)[1].split()[1])
+            ppid = int(_stat_fields(name)[1])
             with pathlib.Path(f"/proc/{name}/cmdline").open("rb") as fh:
                 raw = fh.read()
         except (OSError, ValueError, IndexError):
@@ -77,20 +81,19 @@ def _linux_table() -> dict[int, tuple[int, str]]:
 
 def _linux_verdict(pid: int) -> str:
     try:
-        with pathlib.Path(f"/proc/{pid}/stat").open("rb") as fh:
-            state = fh.read().decode("utf-8", "replace").rsplit(")", 1)[1].split()[0]
+        state = _stat_fields(pid)[0]
     except (OSError, IndexError):
         return "unknown"
     if state in ("Z", "X"):
         return "no"
-    machine = platform.machine().lower()
-    want = READ_SYSCALL.get(machine)
+    syscalls = READ_AND_NO_INPUT_SYSCALLS.get(platform.machine().lower())
     try:
         with pathlib.Path(f"/proc/{pid}/syscall").open("r", encoding="utf-8") as fh:
             parts = fh.read().split()
     except OSError:
         parts = []
-    if want is not None and parts:
+    if syscalls is not None and parts:
+        read_nr, no_input = syscalls
         if parts[0] == "running":
             return "no"
         try:
@@ -98,9 +101,9 @@ def _linux_verdict(pid: int) -> str:
             fd = int(parts[1], 16)
         except (ValueError, IndexError):
             return "unknown"
-        if nr == want and fd == 0:
+        if nr == read_nr and fd == 0:
             return "yes"
-        return "no" if nr in NO_INPUT_SYSCALLS.get(machine, ()) else "unknown"
+        return "no" if nr in no_input else "unknown"
     try:
         with pathlib.Path(f"/proc/{pid}/wchan").open("r", encoding="utf-8") as fh:
             wchan = fh.read().strip()

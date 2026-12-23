@@ -3,5 +3,5 @@
 # Regenerate only to shrink (--tighten-baseline); never add rows or raise ceilings.
 router plugins/review/skills/council/SKILL.md 6282
 router plugins/review/skills/explain-change/SKILL.md 5319
-router plugins/review/skills/fanout/SKILL.md 7385
-router plugins/review/skills/security-review/SKILL.md 9491
+router plugins/review/skills/fanout/SKILL.md 6543
+router plugins/review/skills/security-review/SKILL.md 9487

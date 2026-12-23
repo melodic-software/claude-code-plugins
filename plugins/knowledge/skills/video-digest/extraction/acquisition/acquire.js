@@ -57,6 +57,8 @@ export function adapterSourceDeclarations(adapter) {
     errorPatterns: adapter.errorPatterns,
     allowBrowserCookieProfileFallback: Boolean(adapter.capabilities.browserCookieFallback),
     captionClass: adapter.captionClass,
+    subLangs: adapter.subLangs,
+    omitAutoSubs: Boolean(adapter.omitAutoSubs),
   };
 }
 
@@ -78,9 +80,9 @@ const LEGACY_ACQUIRE_PHASE_GAP_ENV = "YOUTUBE_ACQUIRE_PHASE_GAP_SEC";
  * @property {(command: string, args: string[], options?: object) => ReturnType<typeof spawnAsync>} spawn
  * @property {(dir: string) => Promise<string[]>} listFiles
  * @property {(filePath: string) => Promise<string>} readFile
- * @property {(ms: number) => Promise<void>} [sleep]
- * @property {<T>(fn: () => Promise<T>) => Promise<T>} [withThrottle]
- * @property {() => number} [now] - epoch ms the caption wait is judged at
+ * @property {(ms: number) => Promise<void>} sleep
+ * @property {<T>(fn: () => Promise<T>) => Promise<T>} withThrottle
+ * @property {() => number} now - epoch ms the caption wait is judged at
  */
 
 /** @type {AcquireDeps} */
@@ -89,6 +91,7 @@ const DEFAULT_DEPS = {
   listFiles: listWorkDirFiles,
   readFile: (/** @type {string} */ filePath) => fs.readFile(filePath, "utf8"),
   sleep: sleepMs,
+  withThrottle: withAcquireThrottle,
   now: Date.now,
 };
 
@@ -174,18 +177,21 @@ export function resolveMediaArtifacts(files, videoId) {
 }
 
 /**
- * @param {AcquireDeps} deps
+ * @typedef {{ mode: AcquisitionMode, source: SourceAcquisitionDeclarations, sleepSubtitlesSec?: number, downloadSection?: string|null }} AcquirePass
+ */
+
+/**
+ * @param {AcquireDeps["spawn"]} spawn
  * @param {string} url
  * @param {string} workDir
- * @param {{ mode: AcquisitionMode, source: SourceAcquisitionDeclarations, sleepSubtitlesSec?: number, downloadSection?: string|null }} pass
+ * @param {AcquirePass} pass
  */
-async function runAcquirePass(
-  deps,
+export function spawnAcquirePass(
+  spawn,
   url,
   workDir,
   { mode, source, sleepSubtitlesSec, downloadSection = null },
 ) {
-  const { spawn, listFiles } = deps;
   const env = process.env;
   const outputTemplate = path.join(workDir, "%(id)s.%(ext)s");
   const buildArgs = (authOverride = {}) =>
@@ -199,11 +205,17 @@ async function runAcquirePass(
       source,
       downloadSection,
     });
-  const spawnResult = await spawnYtDlpWithAuthFallback(spawn, buildArgs, {
-    cwd: workDir,
-    env,
-    source,
-  });
+  return spawnYtDlpWithAuthFallback(spawn, buildArgs, { cwd: workDir, env, source });
+}
+
+/**
+ * @param {AcquireDeps} deps
+ * @param {string} url
+ * @param {string} workDir
+ * @param {AcquirePass} pass
+ */
+async function runAcquirePass({ spawn, listFiles }, url, workDir, pass) {
+  const spawnResult = await spawnAcquirePass(spawn, url, workDir, pass);
   const files = await listFiles(workDir);
   return { spawnResult, detail: spawnResult.success ? "" : spawnFailureDetail(spawnResult), files };
 }
@@ -244,7 +256,7 @@ function captionsOnlyPass(source) {
  * >}
  */
 async function acquireFullStaged(deps, { url, workDir, videoId, source, downloadSection }) {
-  const { sleep = sleepMs } = deps;
+  const { sleep, withThrottle: throttle } = deps;
   const videoStarted = Date.now();
 
   /**
@@ -257,7 +269,6 @@ async function acquireFullStaged(deps, { url, workDir, videoId, source, download
     acquireMetrics: { stagedAcquire: true, videoPassMs: Date.now() - videoStarted },
   });
 
-  const throttle = deps.withThrottle ?? withAcquireThrottle;
   const videoPass = await throttle(() =>
     runAcquirePass(deps, url, workDir, { mode: "video-only", source, downloadSection }),
   );
@@ -316,7 +327,7 @@ export async function acquireYouTubeMedia(
 ) {
   const started = Date.now();
   const mergedDeps = { ...DEFAULT_DEPS, ...deps };
-  const { readFile, withThrottle = withAcquireThrottle, now = Date.now } = mergedDeps;
+  const { readFile, withThrottle, now } = mergedDeps;
   const throttle = /** @type {<T>(fn: () => Promise<T>) => Promise<T>} */ (withThrottle);
 
   if (!videoId) {
@@ -391,29 +402,28 @@ export async function acquireYouTubeMedia(
 
   const captionOptional = mode === "full" && Boolean(artifacts.videoPath);
 
-  /** @type {import('./caption-wait.js').CaptionWaitDecision} */
-  let captionWait = { state: "none" };
-  let captionWaitNote = "";
   if (!captionResult.success) {
-    captionWait = await readCaptionWait(artifacts.metadataPath, readFile, {
+    const captionWait = await readCaptionWait(artifacts.metadataPath, readFile, {
       deadline: captionWaitDeadline,
       nowMs: now(),
     });
-    if (captionWait.state === "wait" && skipCaptionWait && captionOptional) {
+    let captionWaitNote = "";
+    if (captionWait.state === "wait") {
+      if (!skipCaptionWait || !captionOptional) {
+        return { ...failVideo(captionsPendingMessage(captionWait)), captionWait };
+      }
       captionWaitNote = captionWaitSkippedNote(captionWait);
-    } else if (captionWait.state === "wait") {
-      return { ...failVideo(captionsPendingMessage(captionWait)), captionWait };
     } else if (captionWait.state === "expired") {
       captionWaitNote = captionWaitEndedNote(captionWait);
     }
-  }
-  if (!captionResult.success && !captionOptional) {
-    return captionWaitNote
-      ? { ...failVideo(`${captionResult.error}; ${captionWaitNote}`), captionWait }
-      : failVideo(captionResult.error);
-  }
-  if (captionWaitNote) {
-    acquireMetrics = { ...acquireMetrics, captionWait: captionWaitNote };
+    if (!captionOptional) {
+      return captionWaitNote
+        ? { ...failVideo(`${captionResult.error}; ${captionWaitNote}`), captionWait }
+        : failVideo(captionResult.error);
+    }
+    if (captionWaitNote) {
+      acquireMetrics = { ...acquireMetrics, captionWait: captionWaitNote };
+    }
   }
 
   if (!artifacts.metadataPath) {

@@ -206,17 +206,13 @@ the markdownlint config already in your repository, which it reads automatically
 To change the rules, edit your repo's markdownlint config. To exempt a path that git
 tracks, use the `ignores` (or `gitignore`) key in a `.markdownlint-cli2.*` config; the
 plugin keeps no exemption list of its own. The
-session hook and both pre-commit entries pass each file as a literal path. Whether a key applies
+session hook and the pre-commit entry pass each file as a literal path. Whether a key applies
 to a literal path is
 [markdownlint-cli2: .markdownlint-cli2.jsonc](https://github.com/DavidAnson/markdownlint-cli2#markdownlint-cli2jsonc)'s
 to say.
 
-Two `userConfig` options tune the hooks:
-
-| Option | Type | Default | Effect |
-|--------|------|---------|--------|
-| `markdown_format_enabled` | boolean | `true` | Kill switch for the hooks. Set `false` for a clean no-op. |
-| `markdown_format_lint_gitignored` | boolean | `false` | Bypass the session hook's git-ignore check. Off by default: an excluded path is not rewritten. It does not override markdownlint-cli2's own `ignores` / `gitignore` config. |
+The Options reference below lists every option. Set `markdown_format_enabled` to `false` to switch the
+session hook off.
 
 Set them interactively with `/plugin configure markdown-format@<marketplace>`, or headless on
 the install command:

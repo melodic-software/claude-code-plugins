@@ -241,6 +241,7 @@ qualifying_detectors() {
     skill="${evals_path%/evals/evals.json}"
     for script in "$skill"/scripts/*.sh; do
       [[ -f "$script" && "$script" != *.test.sh ]] || continue
+      grep -q emit -- "$script" || continue
       if scan_emits "$script" "$QUALIFYING_ID_ERE" "$scan_tmp"; then
         count="$(sed -n 's/^ID //p' "$scan_tmp" | sort -u | grep -c .)" || count=0
       else

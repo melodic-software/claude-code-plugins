@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
-import { loadConfig, pluginRoot } from "../scripts/lib/config.mjs";
+import { loadConfig, pluginRoot, USER_OPTIONS } from "../scripts/lib/config.mjs";
 import { loadProvider, validateProvider } from "../scripts/lib/provider.mjs";
 import { resolveBinary, unavailableMessage } from "../scripts/lib/binary.mjs";
 import { listJobs, newJobId, pruneJobs, readJob, repoKey, writeJob } from "../scripts/lib/jobs.mjs";
@@ -35,6 +35,10 @@ describe("config", () => {
       assert.equal(provenance[path.join(".")], "defaults", path.join("."));
     }
     assert.equal(values.codex.model, undefined);
+  });
+
+  test("the options read from the operator's settings are the ones plugin.json declares", () => {
+    assert.deepEqual(USER_OPTIONS, ["antigravity_uses_task_mode", "antigravity_uses_investigate_mode", "codex_uses_task_mode", "codex_uses_investigate_mode"]);
   });
 
   test("binary_path is taken only from the personal layer, and only when absolute", () => {

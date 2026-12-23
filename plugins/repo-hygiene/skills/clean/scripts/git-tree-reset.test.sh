@@ -66,6 +66,19 @@ assert_contains "dry-run preserves deps by default" "$out" "PreserveDeps: yes"
 assert_not_contains "dry-run PRESERVE_ARGS expansion does not unbound-variable abort" "$out" "unbound variable"
 assert_contains "dry-run counts an empty clean set" "$out" "PlannedCleanCount: 0"
 
+RC="$TEST_TMPDIR/repo-counts"
+mk_feat_repo "$RC" feat/counts
+printf '*.log\nonly/\n' >"$RC/.git/info/exclude"
+mkdir -p "$RC/only/sub" "$RC/mixed/sub" "$RC/logs"
+echo edit >>"$RC/tracked.txt"
+: >"$RC/only/sub/a"
+: >"$RC/mixed/sub/a.log"
+: >"$RC/mixed/new.txt"
+: >"$RC/logs/a.log"
+out="$(bash -c "cd '$RC' && bash '$RESET'" 2>&1)" || true
+assert_contains "dirty count covers modified and untracked entries, not ignored ones" "$out" "TrackedDirty: 2"
+assert_contains "ignored count covers every status entry" "$out" "IgnoredCount: 5"
+
 RP="$TEST_TMPDIR/repo-long-preview"
 mk_feat_repo "$RP" feat/long-preview
 for i in $(seq 1 205); do : >"$RP/untracked-$i.tmp"; done

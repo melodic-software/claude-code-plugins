@@ -325,7 +325,8 @@ never copy a case's text and never use held-back cases.
 **Cutting text.** Run Anthropic's skill-creator as it ships (`/skill-creator:skill-creator`); no
 skill here wraps it, because a wrapper restates upstream behavior that then drifts (the
 precedence rule at the top of this page). Cut text from a shipped skill by this route: make the cut
-(by hand or with `/docs-hygiene:compress`), label what it changed with
+(by hand or with `/docs-hygiene:write-for-agents`, which took over shortening from
+`/docs-hygiene:compress`), label what it changed with
 `/docs-hygiene:compress compare`, then run the skill's cases with the removed text and without it
 (`/evals:plugin-eval --baseline <before.json> --margin <m>`). The cut ships only under step 6's
 non-inferiority rule; otherwise the removed text stays. When the skill-creator plugin is

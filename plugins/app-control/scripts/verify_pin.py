@@ -97,8 +97,7 @@ def _verify_entry(
         return
     if p.is_symlink() or not p.is_file():
         raise RefusedError(f"{show(rel)} is not a regular file")
-    with p.open("rb") as f:
-        data = f.read()
+    data = p.read_bytes()
     forms = [data] if b"\r\n" not in data else [data, data.replace(b"\r\n", b"\n")]
     if not any(blob_id(top, d) == oid for d in forms):
         raise RefusedError(f"{show(rel)} differs from the pin")
@@ -192,20 +191,21 @@ def check(checkout, app, sha):
     )
     if Path(os.fsdecode(shown.rstrip(b"\n"))).resolve() != top:
         raise RefusedError("the checkout is not the top of its repository")
-    rel_dir = os.fsencode(f".claude/skills/control-{app}")
-    abs_path = top / f".claude/skills/control-{app}"
+    folder = f".claude/skills/control-{app}"
+    rel_dir = os.fsencode(folder)
+    abs_path = top / folder
     abs_dir = os.fsencode(str(abs_path))
     if not abs_path.is_dir() or abs_path.resolve() != abs_path:
         raise RefusedError(f"{show(rel_dir)} is missing or passes through a symlink")
-    pathspec = rel_dir.decode() + "/"
+    pathspec = folder + "/"
 
     _check_git_pin(top, sha, pathspec)
 
     tree = _load_pinned_tree(top, sha, pathspec)
     local_json = rel_dir + b"/config/local.json"
-    walked: dict[bytes, bytes] = {}
+    walked: set[bytes] = set()
     for rel, path in walk(abs_dir, rel_dir):
-        walked[rel] = path
+        walked.add(rel)
         if rel == local_json:
             continue
         if rel not in tree:
@@ -216,7 +216,7 @@ def check(checkout, app, sha):
         if mode != b"160000" and path not in walked:
             raise RefusedError(f"missing {show(path)}")
 
-    _check_filters(top, sorted(set(tree) | set(walked)))
+    _check_filters(top, sorted(tree.keys() | walked))
 
 
 def main(argv):

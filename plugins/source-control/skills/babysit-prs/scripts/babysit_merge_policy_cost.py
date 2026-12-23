@@ -207,19 +207,10 @@ def _denied_path_refusal(
     decision Q624)."""
     if not denied:
         return None
-    listing = _gh._paginated(
-        f"repos/{owner}/{name}/pulls/{number}/files?per_page=100", f"#{number} files"
-    )
+    listing = _gh._pull_files(owner, name, number)
     if not isinstance(changed, int) or changed != len(listing):
         return "changed-files-incomplete"
-    paths = sorted(
-        {
-            path
-            for entry in listing
-            for path in (entry.get("filename"), entry.get("previous_filename"))
-            if isinstance(path, str) and path
-        }
-    )
+    paths = sorted(_gh._both_sides(listing))
     hits = [p for p in paths if any(glob_match(glob, p) for glob in denied)]
     return f"denied-path:{','.join(hits)}" if hits else None
 

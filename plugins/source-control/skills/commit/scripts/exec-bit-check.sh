@@ -121,15 +121,10 @@ while IFS= read -r -d '' info; do
   src_mode="${info%% *}"
   status="${info##* }"
   case "$status" in
-    R*)
+    R* | C*)
       IFS= read -r -d '' _source || break
       IFS= read -r -d '' path || break
-      [[ "$src_mode" == "100755" ]] && added+=("$path")
-      ;;
-    C*)
-      IFS= read -r -d '' _source || break
-      IFS= read -r -d '' path || break
-      added+=("$path")
+      [[ "$status" == C* || "$src_mode" == "100755" ]] && added+=("$path")
       ;;
     A)
       IFS= read -r -d '' path || break

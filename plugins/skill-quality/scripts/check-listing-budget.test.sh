@@ -746,6 +746,19 @@ else
   fail "an unknown option should exit 2 naming it (rc=$rc): $out"
 fi
 
+mkdir -p "$TMP/no-git"
+run_no_git() { (cd "$TMP/no-git" && GIT_CEILING_DIRECTORIES="$TMP" bash "$SUT" 2>&1); }
+out="$(run_no_git)"
+rc=$?
+rel_out="$(CHECK_SKILL_SKILLS_ROOT=rel run_no_git)"
+rel_rc=$?
+if [[ $rc -eq 2 && $rel_rc -eq 2 ]] && grep -q 'not in a git repo and no skills root set' <<<"$out" &&
+  grep -q 'relative skills root rel needs CLAUDE_PROJECT_DIR' <<<"$rel_out"; then
+  pass "no root, or a relative root with no anchor, exits 2 naming the cause"
+else
+  fail "an unresolvable single root should exit 2 (rc=$rc: $out; rc=$rel_rc: $rel_out)"
+fi
+
 if [[ $fails -ne 0 ]]; then
   printf '%d assertion(s) failed\n' "$fails" >&2
   exit 1

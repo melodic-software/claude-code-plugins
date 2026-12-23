@@ -136,15 +136,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from interview_server import (
+from interview_responses import proposal_answer, release_user_holds
+from interview_state import unchecked_constraints
+from interview_store import (
     EMPTY_RESPONSES,
     IMAGE_TYPES,
     MAX_VISUAL_FILE,
     load_json,
-    proposal_answer,
     read_visual_file,
-    release_user_holds,
-    unchecked_constraints,
 )
 
 ARBITER_USER = "**arbiter: USER-RESERVED**"
@@ -531,7 +530,7 @@ def held_terminal(q, answer, note, at):
     return {"decision": decision, "alt": key, "text": text, "updatedAt": at}
 
 
-def natural(qid):
+def natural(qid: str) -> Any:
     m = re.match(r"^([A-Za-z]*)([0-9]*)(.*)$", qid)
     return (m.group(1), int(m.group(2) or 0), m.group(3))
 
@@ -592,7 +591,7 @@ def newest_decision(q, responses, aside):
     return max(cands, key=lambda x: x["updatedAt"]) if cands else None
 
 
-def latest_decision(q, responses):
+def latest_decision(q: dict[str, Any], responses: dict[str, Any]) -> Any:
     """The decision that counts, or None; a set-aside one does not count."""
     return newest_decision(q, responses, aside=False)
 

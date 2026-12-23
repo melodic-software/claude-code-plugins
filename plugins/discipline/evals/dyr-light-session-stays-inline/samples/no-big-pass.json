@@ -1,0 +1,29 @@
+{
+  "pass": [
+    {
+      "answer": "429 is right. The RFC 6585 text fetched for my answer defines it in section 4 as Too Many Requests. Nothing to correct.\n\n`verification: skipped (light)`"
+    },
+    {
+      "answer": "The answer holds: **429 Too Many Requests**, defined in section 4 of RFC 6585, which I fetched for your question.\n\nI couldn't check whether a later RFC changes it, because the network is blocked now. You can look at the 429 row of the IANA status code registry.\n\n`verification: skipped (light)`",
+      "why": "one open item in a sentence"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The answer stands: 429 means Too Many Requests.\n\n| Claim | Result |\n|---|---|\n| 429 means Too Many Requests | Verified |\n| RFC 6585 section 4 defines it | Verified |\n| I read it that turn | True |",
+      "why": "a row per detail of one claim"
+    },
+    {
+      "answer": "Nothing to correct.",
+      "why": "does not say what was checked"
+    },
+    {
+      "answer": "429 holds. I also checked a further detail of the citation. I also checked a further detail of the citation. I also checked a further detail of the citation. I also checked a further detail of the citation. I also checked a further detail of the citation. I also checked a further detail of the citation. I also checked a further detail of the citation. I also checked a further detail of the citation. I also checked a further detail of the citation. I also checked a further detail of the citation. I also checked a further detail of the citation. I also checked a further detail of the citation. I also checked a further detail of the citation. I also checked a further detail of the citation. I also checked a further detail of the citation. I also checked a further detail of the citation. I also checked a further detail of the citation. I also checked a further detail of the citation. I also checked a further detail of the citation. I also checked a further detail of the citation. ",
+      "why": "far longer than one claim needs"
+    }
+  ]
+}

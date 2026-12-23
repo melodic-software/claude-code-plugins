@@ -8,7 +8,8 @@ lines the commit adds. No finding reaches Claude on each edit, and nothing fixes
 
 The hooks run only the plugin's two shipped adapters: the **shfmt adapter**, where an `.editorconfig`
 section names shell files, and the **ShellCheck adapter**, for every staged `.sh` and `.bash`
-file, with your `.shellcheckrc` when you have one and ShellCheck's own defaults when you do not. A
+file, with your `.shellcheckrc` when you have one, else your standards repository's (see
+[Configuration](#configuration)), else ShellCheck's own defaults. A
 repository with no shell section gets no formatting, and `/bash-format:setup check` reports that
 concern unresolved.
 
@@ -203,15 +204,8 @@ The linting and formatting rules come from the `.shellcheckrc` and
 `.editorconfig` already in your repository, which the plugin reads automatically.
 To change the rules, edit those files.
 
-Two `userConfig` options tune the hooks themselves:
-
-| Option | Default | Effect |
-|--------|---------|--------|
-| `bash_format_enabled` | `true` | Kill switch. Set `false` for a clean no-op. |
-| `bash_format_lint_gitignored` | `false` | Set `true` to format files the repository gitignores; by default the session hook skips them. |
-
-Set them interactively with `/plugin configure bash-format@<marketplace>`, or headless on the
-install command:
+Set the [plugin options](#options-reference) interactively with
+`/plugin configure bash-format@<marketplace>`, or headless on the install command:
 
 ```shell
 claude plugin install bash-format@<marketplace> --config bash_format_enabled=false

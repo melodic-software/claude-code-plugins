@@ -16,6 +16,9 @@ export const DEFAULT_READ_MODE = 'read-only-principal';
 
 const pick = (source, keys) => Object.fromEntries(keys.filter((key) => Object.hasOwn(source ?? {}, key)).map((key) => [key, source[key]]));
 
+/** Own values over the defaults' ones; undefined when neither is set. */
+const overlay = (fromDefaults, own) => (fromDefaults === undefined && own === undefined ? undefined : { ...fromDefaults, ...own });
+
 /**
  * The tier block an environment must have of its own before the default at `path` (its segments
  * under defaults) reaches it: scripts and audit.scripts need a scripts block; write,
@@ -32,7 +35,7 @@ export const tierDefaultReaches = (entry, path) => entry[tierOf(path)] !== undef
 /** The environment's own tier block over the defaults' one, limits merged a level down; absent when the environment has no such block. */
 function tierBlock(fromDefaults, own) {
   if (own === undefined) return undefined;
-  const limits = fromDefaults?.limits === undefined && own.limits === undefined ? undefined : { ...fromDefaults?.limits, ...own.limits };
+  const limits = overlay(fromDefaults?.limits, own.limits);
   return { ...fromDefaults, ...own, ...(limits === undefined ? {} : { limits }) };
 }
 
@@ -59,8 +62,8 @@ function tierAudit(defaults, entry) {
  */
 export function mergeDefaults(defaults, entry) {
   const reader = entry.read?.reader ?? defaults?.read?.reader;
-  const retry = defaults?.retry === undefined && entry.retry === undefined ? undefined : { ...defaults?.retry, ...entry.retry };
-  const breaker = defaults?.breaker === undefined && entry.breaker === undefined ? undefined : { ...defaults?.breaker, ...entry.breaker };
+  const retry = overlay(defaults?.retry, entry.retry);
+  const breaker = overlay(defaults?.breaker, entry.breaker);
   const write = tierBlock(defaults?.write, entry.write);
   const scripts = tierBlock(defaults?.scripts, entry.scripts);
   const acceptedClients = entry.acceptedClients ?? (tierDefaultReaches(entry, ['acceptedClients']) ? defaults?.acceptedClients : undefined);

@@ -19,21 +19,21 @@ const isObject = (value) => value !== null && typeof value === "object" && !Arra
 const count = (max = Number.MAX_SAFE_INTEGER, min = 0) => (value) => Number.isSafeInteger(value) && value >= min && value <= max;
 const matches = (pattern) => (value) => typeof value === "string" && pattern.test(value);
 const oneOf = (set) => (value) => set.has(value);
+const droppedUnless = (check) => (value) => check(value) || undefined;
 const nullable = (check) => (value) => value === null || check(value);
 const shape = (fields, required = []) => (value) => {
   if (!isObject(value) || !required.every((key) => Object.hasOwn(value, key))) {
     return false;
   }
   const kept = {};
-  for (const [key, check] of Object.entries(fields)) {
-    if (!Object.hasOwn(value, key)) {
-      continue;
-    }
+  for (const [key, check] of Object.entries(fields).filter(([name]) => Object.hasOwn(value, name))) {
     const result = check(value[key]);
     if (Object.is(result, false)) {
       return false;
     }
-    kept[key] = Object.is(result, true) ? value[key] : result;
+    if (result !== undefined) {
+      kept[key] = Object.is(result, true) ? value[key] : result;
+    }
   }
   return kept;
 };
@@ -76,7 +76,7 @@ const RECORD = shape(
     traceId: matches(HEX32),
     spanId: matches(HEX16),
     parentSpanId: matches(HEX16),
-    jobId: matches(JOB_KEY),
+    jobId: droppedUnless(matches(JOB_KEY)),
     githubCalls: shape({ githubToken: calls, lanesApp: calls }),
     costUsd: (value) => typeof value === "number" && Number.isFinite(value) && value >= 0,
     usage: shape({ input: count(), output: count(), cacheRead: count(), cacheCreation: count() }),
@@ -86,11 +86,8 @@ const RECORD = shape(
   ["v", "lane", "outcome", "credential"],
 );
 
-const withoutBadJobId = (value) =>
-  isObject(value) && Object.hasOwn(value, "jobId") && !matches(JOB_KEY)(value.jobId) ? Object.fromEntries(Object.entries(value).filter(([key]) => key !== "jobId")) : value;
-
 export function validRecord(value) {
-  const kept = RECORD(withoutBadJobId(value));
+  const kept = RECORD(value);
   if (!kept || (kept.outcome !== "success" && !Object.hasOwn(kept, "class"))) {
     return null;
   }

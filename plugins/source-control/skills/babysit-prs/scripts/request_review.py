@@ -176,6 +176,32 @@ def existing_trigger(
     return None
 
 
+def _required_recognizer(config: ReviewTriggerConfig) -> re.Pattern[str]:
+    recognizer = trigger_regex(config.trigger_phrase)
+    if recognizer is None:
+        raise RuntimeError("a non-empty review trigger phrase is required")
+    return recognizer
+
+
+def _known_comment_ids(review_trigger: dict[str, Any]) -> set[str]:
+    request_history = json_object(review_trigger.get("request_history"))
+    attempt_history = json_object(review_trigger.get("request_attempt_history"))
+    known = {
+        str(entry.get("comment_id"))
+        for entry in (*request_history.values(), *attempt_history.values())
+        if is_json_object(entry) and entry.get("comment_id") is not None
+    }
+    if review_trigger.get("request_comment_id") is not None:
+        known.add(str(review_trigger["request_comment_id"]))
+    return known
+
+
+def _ledger_entry(state: dict[str, Any], key: str) -> dict[str, Any]:
+    return cast(
+        dict[str, Any], state.setdefault("mutation_ledger", {}).setdefault(key, {})
+    )
+
+
 def record_request(
     target: ReviewStateTarget,
     comment: dict[str, Any],
@@ -218,9 +244,7 @@ def record_request(
         }
     )
     pr_state["review_trigger"] = review_trigger
-    ledger_entry = cast(
-        dict[str, Any], state.setdefault("mutation_ledger", {}).setdefault(key, {})
-    )
+    ledger_entry = _ledger_entry(state, key)
     ledger_entry["review_request_history"] = history
     ledger_entry["review_attempt_history"] = attempt_history
     state["updated_at"] = confirmed_at
@@ -268,9 +292,7 @@ def record_attempt_problem(
         }
     )
     pr_state["review_trigger"] = review_trigger
-    ledger_entry = cast(
-        dict[str, Any], state.setdefault("mutation_ledger", {}).setdefault(key, {})
-    )
+    ledger_entry = _ledger_entry(state, key)
     ledger_entry["review_attempt_history"] = attempt_history
     state["updated_at"] = recorded_at
     write_state(state_path, state)
@@ -280,7 +302,7 @@ def _validate_trigger_preconditions(
     pr_state: dict[str, Any],
     ledger_entry: dict[str, Any],
     expected_head_sha: str,
-) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+) -> dict[str, Any]:
     review_trigger = json_object(pr_state.get("review_trigger"))
     request_history = json_object(review_trigger.get("request_history"))
     request_history.update(json_object(ledger_entry.get("review_request_history")))
@@ -327,7 +349,7 @@ def _validate_trigger_preconditions(
         or expected_head_sha in ledger_branch_history
     ):
         raise RuntimeError("current head has a branch-refresh attempt")
-    return review_trigger, request_history, attempt_history
+    return review_trigger
 
 
 def _verify_post_trigger_state(
@@ -339,10 +361,7 @@ def _verify_post_trigger_state(
 ) -> None:
     repo, number = repo_number
     expected_head_sha = state_target.head_sha
-    recognizer = trigger_regex(candidate_context.config.trigger_phrase)
-    assert_recognizer = recognizer
-    if assert_recognizer is None:
-        raise RuntimeError("a non-empty review trigger phrase is required")
+    recognizer = _required_recognizer(candidate_context.config)
     try:
         after = view_pr(repo, number)
     except Exception as exc:
@@ -361,7 +380,7 @@ def _verify_post_trigger_state(
     post_known_comment_ids = {*known_comment_ids, str(comment["id"])}
     try:
         concurrent_trigger = existing_trigger(
-            repo, number, assert_recognizer, post_known_comment_ids
+            repo, number, recognizer, post_known_comment_ids
         )
         post_reactions = fetch_reaction_signals(
             repo, number, after, candidate_context.config
@@ -408,18 +427,8 @@ def _post_review_trigger_comment(
     repo, number = repo_number
     expected_head_sha = state_target.head_sha
     review_trigger = candidate_context.review_trigger
-    request_history = json_object(review_trigger.get("request_history"))
-    attempt_history = json_object(review_trigger.get("request_attempt_history"))
-    known_comment_ids = {
-        str(entry.get("comment_id"))
-        for entry in (*request_history.values(), *attempt_history.values())
-        if is_json_object(entry) and entry.get("comment_id") is not None
-    }
-    if review_trigger.get("request_comment_id") is not None:
-        known_comment_ids.add(str(review_trigger["request_comment_id"]))
-    recognizer = trigger_regex(candidate_context.config.trigger_phrase)
-    if recognizer is None:
-        raise RuntimeError("a non-empty review trigger phrase is required")
+    known_comment_ids = _known_comment_ids(review_trigger)
+    recognizer = _required_recognizer(candidate_context.config)
     try:
         require_worker_lease(args, state_dir, repo, number)
         validate_current_candidate(repo, number, expected_head_sha, candidate_context)
@@ -461,9 +470,7 @@ def run_locked(
 ) -> dict[str, object]:
     target_repo, _ = parse_repo_number(args.pr)
     config = build_trigger_config(args, target_repo)
-    recognizer = trigger_regex(config.trigger_phrase)
-    if recognizer is None:
-        raise RuntimeError("a non-empty review trigger phrase is required")
+    recognizer = _required_recognizer(config)
     opened = begin_guarded_mutation(args, state_dir, state_path)
     repo, number, key, state, pr_state, expected_head_sha = opened
     mutation_policy = json_object(pr_state.get("mutation_policy"))
@@ -475,10 +482,8 @@ def run_locked(
         raise RuntimeError("snapshot has an active human review stop")
     allowed_owners = allowed_owners_from_policy(mutation_policy)
 
-    ledger_entry = cast(
-        dict[str, Any], state.setdefault("mutation_ledger", {}).setdefault(key, {})
-    )
-    review_trigger, request_history, attempt_history = _validate_trigger_preconditions(
+    ledger_entry = _ledger_entry(state, key)
+    review_trigger = _validate_trigger_preconditions(
         pr_state, ledger_entry, expected_head_sha
     )
     candidate_context = CandidateContext(config, allowed_owners, review_trigger)
@@ -487,13 +492,7 @@ def run_locked(
     )
     validate_current_candidate(repo, number, expected_head_sha, candidate_context)
 
-    known_comment_ids = {
-        str(entry.get("comment_id"))
-        for entry in (*request_history.values(), *attempt_history.values())
-        if is_json_object(entry) and entry.get("comment_id") is not None
-    }
-    if review_trigger.get("request_comment_id") is not None:
-        known_comment_ids.add(str(review_trigger["request_comment_id"]))
+    known_comment_ids = _known_comment_ids(review_trigger)
     found = existing_trigger(repo, number, recognizer, known_comment_ids)
     result: dict[str, object] = {
         "key": key,
@@ -510,6 +509,7 @@ def run_locked(
         return result
 
     attempted_at = datetime.now(UTC).isoformat()
+    attempt_history = json_object(review_trigger["request_attempt_history"])
     attempt_history[expected_head_sha] = {
         "status": "requesting",
         "attempted_at": attempted_at,
@@ -525,7 +525,7 @@ def run_locked(
             "request_attempt_history": attempt_history,
         }
     )
-    ledger_entry["review_request_history"] = request_history
+    ledger_entry["review_request_history"] = review_trigger["request_history"]
     ledger_entry["review_attempt_history"] = attempt_history
     state["updated_at"] = attempted_at
     write_state(state_path, state)

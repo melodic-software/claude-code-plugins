@@ -23,8 +23,6 @@ Stdlib only. Python 3.9+.
 from __future__ import annotations
 
 import argparse
-import hashlib
-import json
 import re
 import sys
 from pathlib import Path
@@ -32,6 +30,8 @@ from typing import NoReturn
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from gate_common import sha256_hex, write_json  # noqa: E402
 from gates import headings  # noqa: E402  (the plugin's shared gate primitives)
 
 SCHEMA = "node-manifest/v1"
@@ -50,10 +50,6 @@ NON_UTF8_BOMS = [
 def fail(code: int, message: str) -> NoReturn:
     sys.stderr.write(f"extract_nodes: ERROR: {message}\n")
     sys.exit(code)
-
-
-def sha256_hex(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
 
 
 class Line:
@@ -117,7 +113,6 @@ def markdown_boundaries(data: bytes):
                 break
 
     boundaries = []
-    in_fence = False
     fence_run = b""
     consumed = set()
 
@@ -126,14 +121,13 @@ def markdown_boundaries(data: bytes):
         text = line.text
 
         m = FENCE_OPEN_RE.match(text)
-        if in_fence:
+        if fence_run:
             if headings.closes_fence(m, fence_run):
-                in_fence = False
+                fence_run = b""
             consumed.add(i)
             continue
 
         if m:
-            in_fence = True
             fence_run = m.group(1)
             consumed.add(i)
             continue
@@ -148,11 +142,7 @@ def markdown_boundaries(data: bytes):
         m = SETEXT_RE.match(text)
         if m and i > idx:
             prev = lines[i - 1]
-            if (
-                prev.text.strip()
-                and (i - 1) not in consumed
-                and prev.start >= frontmatter_end
-            ):
+            if prev.text.strip() and (i - 1) not in consumed:
                 level = 1 if m.group(1)[0:1] == b"=" else 2
                 boundaries.append((prev.start, level, decode_title(prev.text)))
                 consumed.update((i - 1, i))
@@ -205,12 +195,12 @@ def html_boundaries(data: bytes):
     return boundaries
 
 
-def build_nodes(data: bytes, frontmatter_end: int, boundaries, whole_kind: str):
+def build_nodes(data: bytes, frontmatter_end: int, boundaries):
     n = len(data)
     spans = []
 
     if not boundaries and frontmatter_end == 0:
-        spans.append((0, n, whole_kind, 0, ""))
+        spans.append((0, n, "document", 0, ""))
     else:
         cursor = 0
         if frontmatter_end > 0:
@@ -277,21 +267,16 @@ def self_check(nodes, data: bytes) -> None:
         fail(3, f"self-check: partition ends at {cursor}, snapshot is {n} bytes")
 
 
-def handle_markdown(data: bytes):
-    fm_end, bounds = markdown_boundaries(data)
-    return fm_end, bounds, "document"
+def handle_html(data: bytes) -> tuple[int, list[tuple[int, int, str]]]:
+    return 0, html_boundaries(data)
 
 
-def handle_html(data: bytes):
-    return 0, html_boundaries(data), "document"
-
-
-def handle_opaque(_data: bytes):
-    return 0, [], "document"
+def handle_opaque(_data: bytes) -> tuple[int, list[tuple[int, int, str]]]:
+    return 0, []
 
 
 FORMAT_HANDLERS = {
-    "markdown": handle_markdown,
+    "markdown": markdown_boundaries,
     "html": handle_html,
     "opaque": handle_opaque,
 }
@@ -369,9 +354,9 @@ def main(argv=None) -> int:
             )
 
     fmt = resolve_format(args.snapshot, args.format)
-    frontmatter_end, boundaries, whole_kind = FORMAT_HANDLERS[fmt](data)
+    frontmatter_end, boundaries = FORMAT_HANDLERS[fmt](data)
     boundaries = sorted(boundaries, key=lambda b: b[0])
-    nodes = build_nodes(data, frontmatter_end, boundaries, whole_kind)
+    nodes = build_nodes(data, frontmatter_end, boundaries)
     self_check(nodes, data)
 
     manifest = {
@@ -386,16 +371,7 @@ def main(argv=None) -> int:
         "node_count": len(nodes),
         "nodes": nodes,
     }
-    payload = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
-
-    if args.out == "-":
-        sys.stdout.buffer.write(payload)
-    else:
-        try:
-            with Path(args.out).open("wb") as fh:
-                fh.write(payload)
-        except OSError as exc:
-            fail(2, f"cannot write manifest {args.out!r}: {exc}")
+    write_json(manifest, args.out, "manifest", fail)
     return 0
 
 

@@ -26,13 +26,12 @@
  * Exit code 2 when any URL resolves to `reject` (lets a caller fail-fast on bad input).
  */
 
-import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 import { spawnAsync } from "@melodic/video-digestion/shared/process";
 import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
 
 import { classifyErrorDetail, UnsupportedSourceError } from "../adapters/adapter-contract.js";
 import { resolveSourceAdapter } from "../adapters/registry.js";
-import { parseDelegationRefusal } from "../adapters/x.js";
+import { runMain } from "../lib/run-main.js";
 import { parseTimeRangeArgs, rangedSliceKey } from "../lib/time-range.js";
 import { adapterSourceDeclarations } from "./acquire.js";
 import { spawnFailureDetail } from "./acquire-with-retry.js";
@@ -333,6 +332,8 @@ export async function preflightVideo(url, deps = {}, { timeRange = null } = {}) 
     return rejectInvalid(message, message);
   }
   const videoId = decision.key ?? adapter.extractSliceKey(url, null);
+  /** @param {Omit<Parameters<typeof preflightResult>[0], 'url' | 'videoId' | 'timeRange'>} fields */
+  const row = (fields) => preflightResult({ url, videoId, timeRange, ...fields });
 
   const claim = adapter.matchUrl(url);
   if (!claim) {
@@ -353,10 +354,7 @@ export async function preflightVideo(url, deps = {}, { timeRange = null } = {}) 
   const mediaOptional = Boolean(adapter.capabilities.mediaOptional);
 
   if (result.success && mediaOptional && isEmptyPostShell(result.stdout)) {
-    return preflightResult({
-      url,
-      videoId,
-      timeRange,
+    return row({
       ok: false,
       status: "unavailable",
       action: "reject",
@@ -367,10 +365,7 @@ export async function preflightVideo(url, deps = {}, { timeRange = null } = {}) 
   if (result.success) {
     const { title, channel, handle } = parsePreflightLine(result.stdout);
     const liveStatus = parsePreflightLiveStatus(result.stdout);
-    return preflightResult({
-      url,
-      videoId,
-      timeRange,
+    return row({
       ok: true,
       status: "ok",
       action: "enqueue",
@@ -387,11 +382,8 @@ export async function preflightVideo(url, deps = {}, { timeRange = null } = {}) 
   }
 
   const detail = spawnFailureDetail(result);
-  if (mediaOptional && parseDelegationRefusal(detail)) {
-    return preflightResult({
-      url,
-      videoId,
-      timeRange,
+  if (mediaOptional && adapter.isMedialessRefusal?.(detail)) {
+    return row({
       ok: true,
       status: "ok",
       action: "enqueue",
@@ -400,10 +392,7 @@ export async function preflightVideo(url, deps = {}, { timeRange = null } = {}) 
   }
   const status = classifyPreflightFailure(detail, adapter.errorPatterns);
   const reason = escapeTableCell(summarizeDetail(detail));
-  return preflightResult({
-    url,
-    videoId,
-    timeRange,
+  return row({
     ok: false,
     status,
     action: status === "unavailable" ? "reject" : "enqueue",
@@ -450,33 +439,26 @@ export function parsePreflightArgs(args) {
 
 /**
  * @param {string[]} argv
- * @returns {Promise<void>}
+ * @returns {Promise<number>}
  */
 async function main(argv) {
   const parsed = parsePreflightArgs(argv.slice(2));
   if (!parsed.ok) {
     writeStderr(parsed.error);
-    process.exit(1);
+    return 1;
   }
   const { urls, timeRange } = parsed;
   if (urls.length === 0) {
     writeStderr(
       "Usage: preflight-metadata.js <video-url> [<video-url>...] | <video-url> [--from <h:mm:ss>] [--to <h:mm:ss>]",
     );
-    process.exit(1);
+    return 1;
   }
 
   const results = await preflightVideos(urls, {}, { timeRange });
   writeStdout(JSON.stringify(results, null, 2));
 
-  if (results.some((entry) => entry.action === "reject")) {
-    process.exit(2);
-  }
+  return results.some((entry) => entry.action === "reject") ? 2 : 0;
 }
 
-if (isMainModule(import.meta.url)) {
-  main(process.argv).catch((error) => {
-    writeStderr(error instanceof Error ? error.message : String(error));
-    process.exit(1);
-  });
-}
+runMain(import.meta.url, main);

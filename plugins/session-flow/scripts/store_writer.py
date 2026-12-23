@@ -95,6 +95,9 @@ class StoreWriter:
             for path, s in held.items()
         ]
 
+    def _session_file(self, entry: SourceEntry, folder: str, session_id: str) -> Path:
+        return self.store / entry.name / folder / f"{session_id}.json"
+
     def __call__(self, entry: SourceEntry, message: dict) -> None:
         kind = message.get("kind")
         if kind == "hello":
@@ -119,38 +122,31 @@ class StoreWriter:
             gone = self.gone.setdefault(entry.name, set())
             self.unlisted[entry.name] = set(message["unlisted"])
             for segment, session_id in message["gone"]:
-                path = self.store / entry.name / segment / f"{session_id}.json"
+                path = self._session_file(entry, segment, session_id)
                 if path in self.held(entry.name):
                     gone.add(path)
                     self._set_status(entry.name, path, "transcript-gone")
 
     def _write_record(self, entry: SourceEntry, message: dict, origin: dict) -> None:
-        target = (
-            self.store
-            / entry.name
-            / message["project"]
-            / f"{message['session_id']}.json"
-        )
+        session_id = message["session_id"]
+        target = self._session_file(entry, message["project"], session_id)
         log = _obj(message["record"].get("friction")).pop("permission_log", None)
         record = session_record.stamp(message["record"], origin, "present")
         if log:
             payload = {
                 "schema": PERMISSION_SCHEMA,
-                "session_id": message["session_id"],
+                "session_id": session_id,
                 "time": {k: _obj(record.get("time")).get(k) for k in ("start", "end")},
                 "provenance": origin,
                 "events": log,
             }
             if not self._write(
-                self.store
-                / entry.name
-                / "permissions"
-                / f"{message['session_id']}.json",
+                self._session_file(entry, "permissions", session_id),
                 json.dumps(payload, separators=(",", ":"), sort_keys=True) + "\n",
-                message["session_id"],
+                session_id,
             ):
                 return
-        if self._write(target, record, message["session_id"]):
+        if self._write(target, record, session_id):
             self.held(entry.name)[target] = _summary(record)
             self.ingested += 1
             self.too_long += int(
@@ -161,12 +157,8 @@ class StoreWriter:
             )
 
     def _carry_over(self, entry: SourceEntry, message: dict, origin: dict) -> None:
-        target = (
-            self.store
-            / entry.name
-            / message["project"]
-            / f"{message['session_id']}.json"
-        )
+        session_id = message["session_id"]
+        target = self._session_file(entry, message["project"], session_id)
         record = message["record"]
         if target in self.held(entry.name):
             self.carried[entry.name] += 1
@@ -174,7 +166,7 @@ class StoreWriter:
         if record.get("schema") != V1_RECORD_SCHEMA:
             self.failed.append(
                 {
-                    "session_id": message["session_id"],
+                    "session_id": session_id,
                     "reason": "a carried-over record that is not session-record/v1",
                 }
             )
@@ -189,7 +181,7 @@ class StoreWriter:
             origin,
             "carried-over",
         )
-        if self._write(target, record, message["session_id"]):
+        if self._write(target, record, session_id):
             self.held(entry.name)[target] = _summary(record)
             self.carried[entry.name] += 1
 

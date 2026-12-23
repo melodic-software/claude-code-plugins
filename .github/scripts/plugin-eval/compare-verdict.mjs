@@ -108,9 +108,10 @@ const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 function collectValidityDenials(beforeValidity, afterValidity, reasons) {
   const denied = new Set();
   for (const [arm, validity] of [["before", beforeValidity], ["after", afterValidity]]) {
-    const scoped = valid(validity) ? null : scopedCases(validity);
+    if (valid(validity)) continue;
+    const scoped = scopedCases(validity);
     if (scoped) for (const name of scoped) denied.add(name);
-    else if (!valid(validity)) reasons.push(`the ${arm} arm did not read VALID`);
+    else reasons.push(`the ${arm} arm did not read VALID`);
   }
   return denied;
 }
@@ -204,7 +205,6 @@ export function comment(result, { base, head, runId, runUrl, record = true }) {
   const voided = result.cases.flatMap((c, i) =>
     (c.voided ?? []).map((g, j) => `- VOID grader: ${label(c.name, i)}, ${CASE_NAME.test(g) ? `\`${g}\`` : `grader ${j + 1}`}: an arm reports it cannot pass with the granted tools, so the verdict leaves it out.`),
   );
-  const voidedCount = result.cases.reduce((sum, c) => sum + (c.voided?.length ?? 0), 0);
   return [
     MARKER,
     "### pr-run-plugin-evals / compare",
@@ -212,7 +212,7 @@ export function comment(result, { base, head, runId, runUrl, record = true }) {
     verdictLine(result),
     "",
     `- Before: merge base \`${base}\`; after: head \`${head}\`; each ran as plugin text on the default branch's harness, on ${Object.entries(result.ran).map(([part, value]) => `${part} \`${value ?? "none"}\``).join(", ")}.`,
-    `- Graders voided (an arm reports they cannot pass with the granted tools): ${voidedCount}.`,
+    `- Graders voided (an arm reports they cannot pass with the granted tools): ${voided.length}.`,
     `- Graders that cannot show a loss (their before pass rate is under the loss floor): ${result.blind}.`,
     `- Cost: ${result.cost.toFixed(2)} USD (the runs' costUsd).`,
     `- Run: ${runUrl}`,

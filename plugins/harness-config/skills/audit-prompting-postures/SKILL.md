@@ -24,7 +24,7 @@ Report-only, no `--fix`; clean audits are expected and default verdict is `NOT-A
 ## Scope boundary (route out)
 
 - Present-and-wrong text (over-prescription, stale claims, emphasis, retired params) -> `audit-instructions` (compose both via `audit-pass` when enabled).
-- Structural skill lint -> `skill-quality:check`; token brevity -> `docs-hygiene:compress`.
+- Structural skill lint -> `skill-quality:check`; token brevity -> `docs-hygiene:write-for-agents`, checked with `docs-hygiene:compress`.
 - Upstream-owned surfaces (plugin cache, managed materializations) -> routing recommendations to owning repo, never in-place proposals.
 
 ## Phase A: Fetch the guide
@@ -103,4 +103,4 @@ Run (UTC):     <ISO-8601 timestamp>
 
 ## What this skill does not do
 
-- Never edits components or auto-applies proposals (instruction-held; `Write` and `Bash` remain); never copies guide text into its catalog; never owns wrong existing text (`audit-instructions`), structural lint (`skill-quality:check` (if enabled)), or prose compression (`docs-hygiene:compress` (if enabled)).
+- Never edits components or auto-applies proposals (instruction-held; `Write` and `Bash` remain); never copies guide text into its catalog; never owns wrong existing text (`audit-instructions`), structural lint (`skill-quality:check` (if enabled)), or prose compression by `docs-hygiene:write-for-agents` and its check (`docs-hygiene:compress` (if enabled)).
