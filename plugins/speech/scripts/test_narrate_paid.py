@@ -1,4 +1,4 @@
-# test-scope: plugins/speech/scripts/*.py
+# test-scope: plugins/speech/scripts/*.py plugins/speech/scripts/fixtures/realtime-events.json
 from __future__ import annotations
 
 import email.message
