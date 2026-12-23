@@ -341,36 +341,43 @@ directive starts, once per session; with it off, the directive's own clauses ask
 
 ## Post-write enforcement checklist
 
-This checklist applies to the normal path. Tick each item in the response so the user can verify
-the exit shape. Missing any tick = handoff incomplete. Known failure patterns live in
-`context/gotchas.md`. Load on demand when a step feels ambiguous.
+This checklist applies to the normal path. It is the outcome lines below: one line for each outcome
+that applies, in the response, above the rails prompt. Never list or tick the steps you took. Known
+failure patterns live in `context/gotchas.md`. Load on demand when a step feels ambiguous.
 
-**Output order is fixed: position panel first, ticked checklist next, rails prompt last.** The panel
+- `validate:` and its verdict: `exit 0`, with each WARN line and your ruling on it; `FAILED`, with
+  the `UNVALIDATED:` banner above the copy instruction; or `SKIPPED (no interpreter)`.
+- `wip_commit:` and its result, as "WIP commit on an explicit pause" words it.
+- Why the save-point is prompt-only, when the user did not ask for that.
+- Off-thread work left running and why. Check the named subagents this session spawned and any the
+  previous handoff recorded as left running, and judge each by its own output, which is data
+  ([off-thread-work.md](../../reference/off-thread-work.md)). Ask the user to cancel an idle one
+  with `x` in `/tasks`, never `TaskStop` ([gotchas](context/gotchas.md), "Idle named subagents left
+  resident"). On the prompt-only path, name the ones left running between the rails too.
+- The withheld suggestion under `--unattended`.
+
+**Output order is fixed: position panel first, outcome lines next, rails prompt last.** The panel
 is what the operator actually reads (engine doc, "Emit the position panel"), so it leads; the
-checklist is this skill's own audit trail and follows it; and the rails prompt closes the response
+outcome lines say what the panel and the prompt do not show; and the rails prompt closes the response
 (on the tracker short form, its two lines stand in for the rails prompt and close it instead).
 The rails resume prompt, the copy instruction, each region's dashed rails, and every below-the-rails
 note, is the final text of the response, with nothing after it. This order exists
 because the rails prompt is the deliverable the operator copies, and under heavy context a turn
 that ends on anything else can run out of room before the rails prompt appears: the save-point
 file exists, but the operator has nothing to paste after `/clear`. A response whose last text is
-not the rails block (plus its below-rail notes) is a failed handoff even when every box above is
-ticked. Emit the rails block before ending the turn, always. Except: a turn ended before `new`
-to wait for dependent work ("Settle in-flight work before writing") wrote no save-point yet. On a
-surface other than the terminal (`surface` probe), read `reference/surface/<surface>.md` and draw
-the panel, the checklist and the prompt as it says, in this same order.
+not the rails block (plus its below-rail notes) is a failed handoff. Emit the rails block before
+ending the turn, always. Except: a turn ended before `new` to wait for dependent work ("Settle
+in-flight work before writing") wrote no save-point yet. On a surface other than the terminal
+(`surface` probe), read `reference/surface/<surface>.md` and draw the panel, the outcome lines and
+the prompt as it says, in this same order.
 
-**Full path:** tick every item of [`${CLAUDE_SKILL_DIR}/reference/full-path-checklist.md`](reference/full-path-checklist.md), read this turn; its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
+**Prompt-only path: `/export`.** Resolve `native_suggestions` by walking these layers from highest to lowest and stopping at the first one that is set:
 
-**Prompt-only path:** tick every item of [reference/prompt-only-checklist.md](reference/prompt-only-checklist.md), read this turn, and this one:
+1. The team `docs/conventions/session-flow.yaml` value.
+2. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
+3. None set: `on`.
 
-- [ ] **Native suggestions.** Resolve `native_suggestions` by walking these layers from highest to lowest and stopping at the first one that is set:
-
-  1. The team `docs/conventions/session-flow.yaml` value.
-  2. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
-  3. None set: `on`.
-
-  If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, tick this box as not applicable and write nothing in place of the sentence below, not even a note that it was skipped or why. If /export is available in your session (gate basis: [`reference/export-verification.md`](reference/export-verification.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), suggest that the person run it for a durable conversation copy at `<memory_dir>/exports/<YYYYMMDDTHHMMSSZ>-<topic>.txt` after verifying the memory root's self-ignore guard (a `.gitignore` containing `*`; create it and announce it when absent). This skill never invokes `/export` itself. **`--unattended`:** make no suggestion, write `Withheld suggestion (unattended): /export` in the output, and tick this box as not applicable.
+If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, write nothing in place of the sentence below, not even a note that it was skipped or why. If /export is available in your session (gate basis: [`reference/export-verification.md`](reference/export-verification.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), suggest that the person run it for a durable conversation copy at `<memory_dir>/exports/<YYYYMMDDTHHMMSSZ>-<topic>.txt` after verifying the memory root's self-ignore guard (a `.gitignore` containing `*`; create it and announce it when absent). This skill never invokes `/export` itself. **`--unattended`:** make no suggestion and write `Withheld suggestion (unattended): /export` in the output.
 
 ## Reference index. Load on demand
 
@@ -378,8 +385,6 @@ the panel, the checklist and the prompt as it says, in this same order.
 |------|-----------|
 | [reference/surface/](reference/surface/) `<surface>.md` | The `surface` probe resolved `desktop`, `web` or `mobile`: read that one file only. |
 | [reference/settle-in-flight.md](reference/settle-in-flight.md) | Off-thread work is still running before `save_point.py new` or the prompt-only rails prompt. |
-| [reference/full-path-checklist.md](reference/full-path-checklist.md) | Ticking the post-write checklist on the normal (full) path. |
-| [reference/prompt-only-checklist.md](reference/prompt-only-checklist.md) | Ticking the post-write checklist on the prompt-only path. |
 | [reference/tracker-short-form.md](reference/tracker-short-form.md) | A tracker item may already hold the session's state: eligibility, the two lines, and which checks still apply. |
 | [reference/wip-commit.md](reference/wip-commit.md) | `wip_commit` resolved `true` for a qualifying pause: the refusal checks, staging, the hook-rejection path and what the save-point records. |
 | [reference/pending-ci-caveat.md](reference/pending-ci-caveat.md) | Applying claim provenance to a fix still in CI, merge or another unreturned check. |

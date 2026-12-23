@@ -20,7 +20,7 @@ field in the handoff shape) is parked.
 
 | Option | Scope | When to choose |
 | --- | --- | --- |
-| **A: Wording plus caveat (taken)** | Claim provenance names pending CI as unverified; checklist ticks it | Docs-only; what this settle ships |
+| **A: Wording plus caveat (taken)** | Claim provenance names pending CI as unverified | Docs-only; what this settle ships |
 | **B: Shape field (parked)** | A machine-visible pending-verification field on the handoff | Structural; unpaid |
 
 ## Park

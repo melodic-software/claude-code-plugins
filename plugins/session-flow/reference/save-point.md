@@ -25,6 +25,8 @@ save-point, and emitting the rails resume prompt. The citing skill owns everythi
 prompt: its delivery step (`/clear`-then-paste, a background-agent launch, or, where this session
 can start another session, a sibling session per [sibling-session-delivery.md](sibling-session-delivery.md))
 and its own STOP semantics. Neither skill restates this content; both walk it in order. After the position panel, continue into [`save-point-resume.md`](save-point-resume.md) for the resume prompt, markdown surfaces, and the `find-handoff` detection contract.
+A terminal handoff needs only the first of those three. "Markdown surfaces" is for another surface,
+and the detection contract is for changing the prompt's format.
 
 ## Where save-points live
 
@@ -242,6 +244,21 @@ The body sections, the TaskList reconstitute format, and the frontmatter shape (
 `session_id` and `previous_handoff` chain fields that `/session-flow:retro` walks) live in
 [`${CLAUDE_PLUGIN_ROOT}/reference/structure.md`](${CLAUDE_PLUGIN_ROOT}/reference/structure.md) and [`handoff-body-sections.md`](handoff-body-sections.md).
 Walk it while writing the file; never write the section list from memory.
+
+That walk is for a file written by hand. A file `new` wrote already holds every section, and each
+slot says what goes in it, so fill from its slots. Beside them, read these sections, found by their
+headings, and leave the rest of both files:
+
+- [`structure.md`, "Full-path write procedure"](structure.md#full-path-write-procedure), down to its
+  "No project root" paragraph: the commands. After a predecessor, "What the writer owns" under
+  ["Shape 3"](structure.md#shape-3-handoff-file-and-per-hop-archive) too.
+- [`handoff-body-sections.md`, "Environment to re-establish"](handoff-body-sections.md#environment-to-re-establish):
+  the task-list, claim, recurring-work and plugin entries.
+- ["Original goal"](handoff-body-sections.md#original-goal) in the same file, when the goal was
+  spread over several messages or the owner amended it.
+
+The rest is for a hand-written file (no Python), a role chain, a shape-2 predecessor or a change
+to the format.
 
 **The file is a handoff file plus its archive file, and a script owns its deterministic tier.** This
 flow describes the shape `new` writes by default, shape 5.
