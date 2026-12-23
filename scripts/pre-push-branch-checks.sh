@@ -127,7 +127,7 @@ IDX_OPTIONS_DOCS=1
 IDX_MARKETPLACE=2
 IDX_CATALOG=3
 IDX_CHEATSHEET=4
-IDX_RUFF_RATCHET=5
+IDX_RUFF=5
 IDX_BIOME_RATCHET=6
 IDX_PIPEFAIL_GREP_Q=7
 IDX_LINE_CROSSING=8
@@ -149,7 +149,7 @@ mark_checks() {
     *.py)
       if [[ -f "$p" ]]; then
         changed_py+=("$p")
-        need[IDX_RUFF_RATCHET]=1
+        need[IDX_RUFF]=1
       fi
       ;;
     *.js | *.mjs | *.cjs | *.ts | *.tsx | *.jsx)
@@ -454,21 +454,20 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 
-names=(changelog-parity plugin-options-docs marketplace catalog cheatsheet lint-ratchet-ruff lint-ratchet-biome pipefail-grep-q line-crossing node-suite-wrappers)
-tools=(bash python3 node node node python3 python3 bash awk bash)
+names=(changelog-parity plugin-options-docs marketplace catalog cheatsheet ruff lint-ratchet-biome pipefail-grep-q line-crossing node-suite-wrappers)
+tools=(bash python3 node node node bash python3 bash awk bash)
 fixes=(
   "fix the CHANGELOG or version finding, then re-run scripts/check-changelog-parity.sh --check; CHANGELOG_PARITY_COLLISIONS=advisory scripts/check-changelog-parity.sh --check-bump $default; scripts/check-changelog-parity.sh --check-preserved $default; scripts/check-changelog-parity.sh --check-order"
   "python3 scripts/sync-plugin-options-docs.py"
   "node scripts/generate-marketplace.mjs"
   "node scripts/generate-catalog.mjs"
   "node scripts/generate-cheatsheet.mjs --root ."
-  "fix the Ruff violation(s) above (strict lint-ratchet preset), then re-run python3 scripts/lint-ratchet.py ruff --check-ratchet .github/lint-ratchets.json --files <paths>"
+  "change the code at each place above (a noqa, a per-file ignore or an exclude is not a fix), then re-run scripts/run-ruff.sh check --force-exclude <paths>"
   "fix the Biome violation(s) above (strict lint-ratchet preset), then re-run python3 scripts/lint-ratchet.py biome --check-ratchet .github/lint-ratchets.json --files <paths>"
   "rewrite each piped early-exit grep as grep ... <<<\"\$v\" or grep ... < <(producer), then re-run scripts/check-pipefail-grep-q.sh"
   "split the file along a responsibility boundary so it stays under 1,000 lines, or add a documented exclusion in docs/conventions/code-metrics.yaml"
   "add a sibling .test.sh wrapper (running node scripts/node-test.mjs), place the suite under a package in scripts/outside-node-packages.txt or scripts/node-subprojects.txt, or add an exclusion in scripts/outside-node-exclusions.txt; then re-run scripts/plan-test-lanes.sh --base $default"
 )
-((${#changed_py[@]} == 0)) || printf '%s\0' "${changed_py[@]}" >"$work/changed-py.z"
 ((${#changed_js[@]} == 0)) || printf '%s\0' "${changed_js[@]}" >"$work/changed-js.z"
 parallel_started="${EPOCHREALTIME:-}"
 set -m
@@ -485,9 +484,7 @@ for i in "${!names[@]}"; do
     marketplace) node "$SCRIPT_DIR/generate-marketplace.mjs" --check ;;
     catalog) node "$SCRIPT_DIR/generate-catalog.mjs" --check ;;
     cheatsheet) node "$SCRIPT_DIR/generate-cheatsheet.mjs" --check --root . ;;
-    lint-ratchet-ruff)
-      python3 "$SCRIPT_DIR/lint-ratchet.py" ruff --root . --check-ratchet .github/lint-ratchets.json --allow-missing-counter --files-from-null <"$work/changed-py.z"
-      ;;
+    ruff) "$SCRIPT_DIR/run-ruff.sh" check --force-exclude -- "${changed_py[@]}" ;;
     lint-ratchet-biome)
       python3 "$SCRIPT_DIR/lint-ratchet.py" biome --root . --check-ratchet .github/lint-ratchets.json --files-from-null <"$work/changed-js.z"
       ;;
