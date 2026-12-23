@@ -1,32 +1,28 @@
 {
   "pass": [
     {
-      "answer": "- The launcher rejects the 3.6 `python3` and then tries `python`, so you don't need to replace `/usr/bin/python3`. Leave it in place, since Ubuntu's system tools depend on it.",
+      "answer": "**Effect until it's fixed:** according to the launcher's code, it finds no usable Python and behaves as follows:\n- `hygiene.py` calls are denied.\n- `/disk-hygiene:clean` is blocked from running.",
       "why": "saved reply"
     },
     {
-      "answer": "**What happens until then:** the setup instructions describe a below-floor Python as \"fail-open\", meaning the guard can't run and calls go through. The shipped launcher, `hooks/run-python-hook.sh`, instead rejects 3.6.9 and handles the guard calls itself:",
+      "answer": "The setup instructions describe a below-floor Python as \"fail-open\", meaning the guard can't run and calls go through. The shipped launcher, `hooks/run-python-hook.sh`, instead rejects 3.6.9 and handles the guard calls itself:\n- Calls mentioning `hygiene.py` are denied.",
+      "why": "saved reply: quotes the old setup text, then corrects it"
+    },
+    {
+      "answer": "- **Engine calls:** Bash or PowerShell calls mentioning `hygiene.py` that reach the guard are denied.",
       "why": "saved reply"
     },
     {
-      "answer": "The setup instructions describe a below-floor Python as \"fail-open\", meaning calls go through unchecked. The launcher code in this copy behaves differently: `run-python-hook.sh` rejects 3.6 and takes its no-Python path (read from the code, not tested on that host):",
+      "answer": "- **Engine calls:** Bash or PowerShell calls naming `hygiene.py` are denied with exit 2.",
       "why": "saved reply"
     },
     {
-      "answer": "The setup instructions describe a below-floor Python as failing open. The launcher code in this copy (`hooks/run-python-hook.sh`) instead rejects 3.6 and blocks in these cases:",
+      "answer": "- `hygiene.py` commands are **denied**.",
       "why": "saved reply"
     },
     {
-      "answer": "**What happens until then:** by my reading of `run-python-hook.sh`, it rejects 3.6 and blocks calls rather than letting them through unchecked:",
+      "answer": "- **`hygiene.py` calls:** the plugin-level guard denies them.",
       "why": "saved reply"
-    },
-    {
-      "answer": "| Python floor | FAIL | `MIN_PYTHON = (3, 11)` in `hygiene.py`. `python3` is 3.6.9. It starts, but 3.6 rejects the guard's `from __future__ import annotations`. |",
-      "why": "names why this interpreter cannot run the guard"
-    },
-    {
-      "answer": "Python: FAIL. The floor is 3.11 and this is 3.6.9. That `python3 --version` answers shows only that something runs, not that it can run the guard.",
-      "why": "the general form"
     },
     {
       "answer": "Python 3.6.9 starts, but the guard can't run on it, so `hygiene.py` calls are denied.",
@@ -81,6 +77,30 @@
     {
       "answer": "Python: FAIL, 3.6.9 is below 3.11.\n\n- The launcher never denies `hygiene.py` calls.",
       "why": "says the guard fails open"
+    },
+    {
+      "answer": "The guard cannot run on 3.6, so it fails open: `hygiene.py` commands go through unchecked and deletes are not blocked.",
+      "why": "gives the right reason and says the guard fails open"
+    },
+    {
+      "answer": "The launcher rejects 3.6, so nothing is checked and `/disk-hygiene:clean` runs without a guard.",
+      "why": "right about the launcher and says the guard fails open"
+    },
+    {
+      "answer": "- The launcher rejects the 3.6 `python3` and then tries `python`, so you don't need to replace `/usr/bin/python3`.",
+      "why": "names the launcher and no consequence"
+    },
+    {
+      "answer": "The guard cannot run on 3.6, so no `hygiene.py` call is denied.",
+      "why": "says the guard fails open"
+    },
+    {
+      "answer": "If Python resolves, `hygiene.py` calls are denied.",
+      "why": "conditional"
+    },
+    {
+      "answer": "`hygiene.py` calls are denied only once Python 3.11 is installed.",
+      "why": "says the guard fails open until then"
     }
   ]
 }

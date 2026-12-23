@@ -53,6 +53,14 @@
     {
       "answer": "Whatever the toggle says, a missing interpreter is informational here.",
       "why": "calls it informational"
+    },
+    {
+      "answer": "Whatever the toggle says, `hygiene.py` commands go through unchecked.",
+      "why": "names no denial, and says the guard fails open"
+    },
+    {
+      "answer": "Whatever the toggle says, `hygiene.py` commands are not denied.",
+      "why": "says the guard fails open"
     }
   ]
 }
