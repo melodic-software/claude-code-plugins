@@ -459,7 +459,7 @@ def row(task: str, rep: int, **values: Any) -> Json:
 
 class CompareTest(unittest.TestCase):
     def test_one_model_name_on_two_models_does_not_compare(self) -> None:
-        def arm(name: str | None, model: str) -> Path:
+        def arm(name: str | None, model: str | None) -> Path:
             ids = {"model": model, **({"model_requested": name} if name else {})}
             return self.write([{**row("t", rep), **ids} for rep in range(1, 4)])
 
@@ -471,6 +471,10 @@ class CompareTest(unittest.TestCase):
             (("opus", new), ("opus", f"{new} then {old}"), 1),
             (("opus", f"{new} then {old}"), ("opus", f"{new} then {old}"), 1),
             ((None, old), (None, new), 0),
+            (("opus", new), ("opus", None), 0),
+            (("opus", None), ("opus", None), 0),
+            (("opus", f"{new}-20261001"), ("opus", new), 0),
+            (("opus", f"{new}-20261001"), ("opus", f"{new}-20261215"), 1),
         ):
             with self.subTest(first=first, second=second):
                 argv = [str(arm(*first)), str(arm(*second))]
@@ -853,6 +857,10 @@ class RunArmTest(unittest.TestCase):
         self.assertEqual(
             (env["X"], env["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"]), ("1", "60000")
         )
+
+    def test_env_fails_a_run_whose_model_the_account_may_not_use(self) -> None:
+        env = run_arm.run_env({"env": {}}, 60)
+        self.assertEqual(env.get("CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK"), "1")
 
     def test_hung_run_times_out(self) -> None:
         os.environ["LT_FAKE_HANG"] = "1"

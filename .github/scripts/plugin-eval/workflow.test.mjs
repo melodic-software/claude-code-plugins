@@ -31,6 +31,12 @@ const actionStep = (actionText, name) => {
   return `${actionText.slice(start).split("\n    - name:")[0]}\n`;
 };
 
+test("every step of the leg fails on a model that the account may not use", () => {
+  const top = legText.slice(legText.indexOf("\nenv:\n"), legText.indexOf("\njobs:\n"));
+  assert.match(top, /\n {2}CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK: "1"\n/);
+  assert.equal(legText.split("CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK").length, 2, "no step sets it again");
+});
+
 test("a pull request run denies reads of /proc and runner state before sudo is removed", () => {
   const deny = step("Deny the eval's reads of process and runner state");
   assert.match(deny, /if: steps\.credential\.outputs\.present == 'true' && \(inputs\.mode == 'pass' \|\| steps\.stage\.outputs\.go == 'true' && steps\.opts\.outputs\.event-name == 'workflow_run'\)\n/);

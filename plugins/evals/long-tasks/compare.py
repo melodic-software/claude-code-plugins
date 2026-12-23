@@ -286,14 +286,15 @@ def load_mismatch(a_rows: dict[Key, Json], b_rows: dict[Key, Json]) -> Json | No
 
 
 def models_by_name(*arms: dict[Key, Json]) -> dict[str, list[str]]:
-    """Every exact model that answered for each model name the arm files give. Rows
-    recorded before `model_requested` existed cannot tell the name and are left out."""
+    """Every exact model that answered for each model name the arm files give. Left out:
+    rows recorded before `model_requested` existed, which cannot tell the name, and runs
+    that ended before a model answered."""
     found: dict[str, set[str]] = {}
     for row in (row for rows in arms for row in rows.values()):
-        if name := row.get("model_requested"):
-            answered = str(row.get("model")).split(" then ")
-            found.setdefault(name, set()).update(answered)
-    return {name: sorted(models) for name, models in found.items()}
+        name, answered = row.get("model_requested"), row.get("model")
+        if name and answered:
+            found.setdefault(name, set()).update(answered.split(" then "))
+    return {name: NR.MODEL_ID.distinct(sorted(ids)) for name, ids in found.items()}
 
 
 def report(

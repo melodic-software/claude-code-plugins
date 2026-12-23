@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# test-scope: plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/shell_words.py plugins/evals/skills/plugin-eval/scripts/bash_reads.py plugins/evals/skills/plugin-eval/scripts/bash_paths.py plugins/evals/skills/plugin-eval/scripts/validity_case.py plugins/evals/skills/plugin-eval/scripts/denial_sandbox.py plugins/evals/skills/plugin-eval/scripts/denial_matchers.py plugins/evals/skills/plugin-eval/scripts/denial_extract.py plugins/evals/skills/plugin-eval/scripts/denial_report.py plugins/evals/skills/plugin-eval/scripts/validity_denials.py plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/* plugins/evals/scripts/redact.py plugins/evals/vendor/gitleaks/*
+# test-scope: plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/shell_words.py plugins/evals/skills/plugin-eval/scripts/bash_reads.py plugins/evals/skills/plugin-eval/scripts/bash_paths.py plugins/evals/skills/plugin-eval/scripts/validity_case.py plugins/evals/skills/plugin-eval/scripts/denial_sandbox.py plugins/evals/skills/plugin-eval/scripts/denial_matchers.py plugins/evals/skills/plugin-eval/scripts/denial_extract.py plugins/evals/skills/plugin-eval/scripts/denial_report.py plugins/evals/skills/plugin-eval/scripts/validity_denials.py plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/* plugins/evals/skills/plugin-eval/scripts/fixtures/model-pairs.json plugins/evals/scripts/redact.py plugins/evals/vendor/gitleaks/*
 """Tests for model_id.py and for the scripts that decide with it. Python 3.8+, standard library only."""
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from typing import Any
 
 SCRIPTS = Path(__file__).resolve().parent
 CLEAN = SCRIPTS / "fixtures/run-validity/r2-clean-runs.json"
+PAIRS = SCRIPTS / "fixtures/model-pairs.json"
 
 _SPEC = importlib.util.spec_from_file_location("model_id", SCRIPTS / "model_id.py")
 assert _SPEC is not None
@@ -54,9 +55,37 @@ class ModelIdTest(unittest.TestCase):
 
     def test_a_date_or_long_context_mark_is_the_same_model(self) -> None:
         trace = [init(f"{NEW}[1m]"), reply(NEW), reply(f"{NEW}-20261221")]
-        self.assertEqual(MODEL_ID.lead_models(trace), [NEW])
+        self.assertEqual(MODEL_ID.lead_models(trace), [f"{NEW}-20261221"])
         dated = result(f"{NEW}-20261221", NEW)
         self.assertIsNone(MODEL_ID.other_models(result(NEW, NEW), dated))
+
+    def test_the_shared_pairs_get_their_expected_answer(self) -> None:
+        for first, second, same in json.loads(PAIRS.read_text(encoding="utf-8")):
+            with self.subTest(first=first, second=second):
+                self.assertIs(MODEL_ID.same_model(first, second), same)
+                self.assertIs(MODEL_ID.same_model(second, first), same)
+
+    def test_two_release_dates_are_two_models(self) -> None:
+        early, late = f"{NEW}-20261001", f"{NEW}-20261215"
+        for trace in ([NEW, early, late], [early, NEW, late], [early, late, NEW]):
+            with self.subTest(trace=trace):
+                found = MODEL_ID.lead_models([init(trace[0]), *map(reply, trace[1:])])
+                self.assertEqual(found, [early, late])
+        self.assertIn(
+            f"different models ({early}; {late})",
+            MODEL_ID.other_models(result(early, NEW), result(late, NEW)) or "",
+        )
+
+    def test_another_reader_model_does_not_compare(self) -> None:
+        def read_by(reader: str, version: str = "2.1.357") -> dict[str, object]:
+            return result(f"{NEW} read by {reader}", NEW, version)
+
+        first = read_by("gpt-5.5-codex")
+        self.assertIsNone(
+            MODEL_ID.other_models(first, read_by("gpt-5.5-codex", "2.1.353"))
+        )
+        for other in (read_by("gpt-5.6-codex"), result(NEW, NEW)):
+            self.assertIn("different models", MODEL_ID.other_models(first, other) or "")
 
     def test_another_model_or_judge_does_not_compare(self) -> None:
         self.assertIsNone(MODEL_ID.other_models(result(NEW, NEW), result(NEW, NEW)))
@@ -191,6 +220,12 @@ class ScriptsTest(unittest.TestCase):
         for asked in (ran, "opus"):
             line = self.models_check([init(ran)], asked=asked)
             self.assertIn(f"(model {ran} in 6 of 6 traces", line)
+
+    def test_a_date_joins_the_undated_name_but_not_another_date(self) -> None:
+        early, late = "claude-opus-5-5-20261001", "claude-opus-5-5-20261215"
+        line = self.models_check([init(early)])
+        self.assertIn(f"(model {early} in 6 of 6 traces", line)
+        self.assertIn("FAIL", self.models_check([init(early)], asked=late))
 
 
 if __name__ == "__main__":
