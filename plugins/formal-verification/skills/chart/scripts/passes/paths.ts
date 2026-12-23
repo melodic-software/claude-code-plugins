@@ -10,6 +10,7 @@ import {
   type Step,
   type Trace,
   type TraceState,
+  valuesOf,
   type Vars,
 } from "../ir.ts";
 
@@ -19,7 +20,7 @@ export function pathGraph(names: string[]) {
   const taken = new Map<string, Step>();
   const idOf = (vars: Vars | undefined, start: boolean) => {
     if (!vars) throw new Error("TLC's trace has a state with no values.");
-    const k = stateKey(names.map((name) => vars[name]));
+    const k = stateKey(valuesOf(vars, names));
     let id = ids.get(k);
     if (id === undefined) {
       ids.set(k, (id = String(ids.size)));
