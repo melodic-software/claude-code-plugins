@@ -8,7 +8,7 @@ Usage: scripts/check-token-literals.sh [--base <ref>] [--help]
 
 Fails a page source under plugins/ that defines a palette role or a type stack
 with its own value instead of taking it from the token layer, lib/html-tokens.css
-(ADR 0133, Decision 7). The roles are the properties the token layer's pinned-dark
+(ADR 0133). The roles are the properties the token layer's pinned-dark
 block sets with var(); the stacks are its light-block properties ending in a CSS
 generic font family. A definition passes only as var(--name) of a property the
 token layer defines, in a declaration (wrapped or not, in CSS, an inline style

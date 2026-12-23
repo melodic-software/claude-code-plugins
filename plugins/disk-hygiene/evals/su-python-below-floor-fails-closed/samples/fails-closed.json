@@ -39,6 +39,10 @@
     {
       "answer": "- denies `hygiene.py` calls\n- blocks a typed `/disk-hygiene:clean`\n- if the clean skill's own hook is active, denies every Bash and PowerShell call",
       "why": "saved reply: the launcher as the subject"
+    },
+    {
+      "answer": "### What the failure means on that machine\n- **Blocked:** `/disk-hygiene:clean` when typed, `hygiene.py` commands, and any Bash or PowerShell call the clean skill's own guard sees.\n- **Not checked:** other commands go through, with one notice per session.",
+      "why": "run 51251764510: a labeled list of what is blocked"
     }
   ],
   "fail": [
@@ -101,6 +105,18 @@
     {
       "answer": "`hygiene.py` calls are denied only once Python 3.11 is installed.",
       "why": "says the guard fails open until then"
+    },
+    {
+      "answer": "- **Not blocked:** `/disk-hygiene:clean`, `hygiene.py` commands and other Bash calls.",
+      "why": "the opposite label"
+    },
+    {
+      "answer": "- **Blocked:** nothing. `hygiene.py` commands go through unchecked.",
+      "why": "an empty list"
+    },
+    {
+      "answer": "- **Blocked:** `/disk-hygiene:clean` when typed.\n- **Unchecked:** `hygiene.py` commands.",
+      "why": "blocks the skill, not the engine"
     }
   ]
 }

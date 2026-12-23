@@ -482,10 +482,15 @@ def render(doc: dict) -> str:
     return "\n".join(out) + "\n"
 
 
-def publisher(args: argparse.Namespace) -> Callable[[str], str]:
-    """The publish redactor (the generated shared copy in ../lib); exits 2 when it fails closed."""
+def use_plugin_lib() -> None:
+    """Make the generated shared copies in ../lib importable, without bytecode files."""
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
     sys.dont_write_bytecode = True
+
+
+def publisher(args: argparse.Namespace) -> Callable[[str], str]:
+    """The publish redactor (the generated shared copy in ../lib); exits 2 when it fails closed."""
+    use_plugin_lib()
     import publish
 
     try:
@@ -752,9 +757,7 @@ def cmd_lint_catalog(args: argparse.Namespace) -> int:
     repo_dir = resolve_repo_dir(args.repo_dir)
     files = []
     for raw in args.paths:
-        target = Path(raw)
-        if repo_dir is not None and not target.is_absolute():
-            target = repo_dir / target
+        target = (repo_dir or Path()) / raw
         files += sorted(target.glob("*.md")) if target.is_dir() else [target]
     total, errors = 0, []
     for path in files:
@@ -987,35 +990,81 @@ def slowest_first(rows: list[dict]) -> None:
     )
 
 
+def content_blocks(record: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    message = record.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    for block in content if isinstance(content, list) else []:
+        if isinstance(block, dict):
+            yield block
+
+
+def open_call(
+    calls: dict[str, dict[str, Any]], block: dict[str, Any], stamp: float | None
+) -> dict[str, Any] | None:
+    """The call a tool_use block adds to calls; None for any other block or a repeated id."""
+    call_id = str(block.get("id"))
+    if block.get("type") != "tool_use" or call_id in calls:
+        return None
+    args = block.get("input")
+    calls[call_id] = {
+        "name": str(block.get("name")),
+        "args": args if isinstance(args, dict) else {},
+        "at": stamp,
+    }
+    return calls[call_id]
+
+
+def close_call(
+    calls: dict[str, dict[str, Any]], block: dict[str, Any], stamp: float | None
+) -> dict[str, Any] | None:
+    """The call a tool_result block finishes; None for any other block or a later result."""
+    if block.get("type") != "tool_result":
+        return None
+    call = calls.get(str(block.get("tool_use_id")))
+    if call is None or "error" in call:
+        return None
+    call["error"] = bool(block.get("is_error"))
+    if call["at"] is not None and stamp is not None:
+        call["until"] = stamp
+    return call
+
+
 def agent_calls(records: list[dict]) -> list[dict]:
     calls: dict[str, dict] = {}
     for record in records:
         stamp = parse_ts(record.get("timestamp"))
-        message = record.get("message")
-        content = message.get("content") if isinstance(message, dict) else None
-        for block in content if isinstance(content, list) else []:
-            if not isinstance(block, dict):
-                continue
-            if block.get("type") == "tool_use" and str(block.get("id")) not in calls:
-                args = block.get("input")
-                calls[str(block.get("id"))] = {
-                    "name": str(block.get("name")),
-                    "args": args if isinstance(args, dict) else {},
-                    "at": stamp,
-                }
-            elif block.get("type") == "tool_result":
-                call = calls.get(str(block.get("tool_use_id")))
-                if call is None or "error" in call:
-                    continue
-                call["error"] = bool(block.get("is_error"))
-                if call["at"] is not None and stamp is not None:
-                    call["until"] = stamp
+        for block in content_blocks(record):
+            open_call(calls, block, stamp)
+            close_call(calls, block, stamp)
     return list(calls.values())
 
 
+class ToolTally:
+    """Per-tool calls, errors, and wait_ms: the union of the tool's use-to-result spans."""
+
+    def __init__(self) -> None:
+        self._tools: dict[str, dict[str, int]] = {}
+        self._waits: dict[str, list[tuple[float, float]]] = {}
+
+    def add(self, call: dict[str, Any]) -> tuple[float, float] | None:
+        name = call["name"]
+        tool = self._tools.setdefault(name, {"calls": 0, "errors": 0, "wait_ms": 0})
+        tool["calls"] += 1
+        tool["errors"] += call.get("error", False)
+        if "until" not in call:
+            return None
+        span = (call["at"], call["until"])
+        self._waits.setdefault(name, []).append(span)
+        return span
+
+    def counts(self) -> dict[str, dict[str, int]]:
+        for name, spans in self._waits.items():
+            self._tools[name]["wait_ms"] = round(union_seconds(spans) * 1000)
+        return self._tools
+
+
 class _WorkflowTotals(NamedTuple):
-    tools: dict[str, dict[str, int]]
-    waits: dict[str, list[tuple[float, float]]]
+    tools: ToolTally
     commands: dict[str, dict[str, Any]]
 
 
@@ -1026,12 +1075,7 @@ def _record_workflow_calls(
         if cut_at is not None and call["at"] is not None and call["at"] >= cut_at:
             continue
         name, command = call["name"], call["args"].get("command")
-        tool = totals.tools.setdefault(name, {"calls": 0, "errors": 0, "wait_ms": 0})
-        tool["calls"] += 1
-        tool["errors"] += call.get("error", False)
-        span = (call["at"], call["until"]) if "until" in call else None
-        if span:
-            totals.waits.setdefault(name, []).append(span)
+        span = totals.tools.add(call)
         if (
             name == "Bash"
             and isinstance(command, str)
@@ -1056,20 +1100,12 @@ def _repeated_workflow_commands(
     repeated: list[dict[str, Any]] = []
     for shown, entry in shown_repeats.items():
         ordered = sorted(end - start for start, end in entry["spans"])
-        n = len(ordered)
         repeated.append(
             {
                 "command": shown,
                 "runs": entry["runs"],
-                "samples": n,
-                "p50_ms": round(percentile(ordered, 50) * 1000)
-                if n >= P50_FLOOR
-                else None,
-                "p95_ms": round(percentile(ordered, 95) * 1000)
-                if n >= P95_FLOOR
-                else None,
-                "max_ms": round(ordered[-1] * 1000) if n else None,
-                "peak": peak_overlap(entry["spans"]) if n else None,
+                **latency_fields(ordered, 1000),
+                "peak": peak_overlap(entry["spans"]) if ordered else None,
             }
         )
     slowest_first(repeated)
@@ -1099,7 +1135,7 @@ def _workflow_summaries(
 def workflow_counts(tr, path: Path, cut_at: float | None) -> dict | None:
     """The Workflow tool's agents that started before cut_at; None when there are none."""
     runs: dict[str, dict[str, Any]] = {}
-    totals = _WorkflowTotals(tools={}, waits={}, commands={})
+    totals = _WorkflowTotals(tools=ToolTally(), commands={})
     for agent in tr.iter_workflow_agents(path):
         records = list(tr.iter_records(agent.path))
         stamps = [s for r in records if (s := parse_ts(r.get("timestamp"))) is not None]
@@ -1113,43 +1149,30 @@ def workflow_counts(tr, path: Path, cut_at: float | None) -> dict | None:
         _record_workflow_calls(records, cut_at, totals)
     if not runs:
         return None
-    for name, spans in totals.waits.items():
-        totals.tools[name]["wait_ms"] = round(union_seconds(spans) * 1000)
     return {
         "agents": sum(run["agents"] for run in runs.values()),
         "by_workflow": _workflow_summaries(tr, runs),
-        "tools": totals.tools,
+        "tools": totals.tools.counts(),
         "repeated_commands": _repeated_workflow_commands(totals.commands),
     }
 
 
 def load_transcript_reader() -> ModuleType:
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
-    sys.dont_write_bytecode = True
+    use_plugin_lib()
     import transcript_reader as tr
 
     return tr
 
 
-def _record_tool_result(
-    calls: dict[str, dict[str, Any]],
-    block: dict[str, Any],
-    record: dict[str, Any],
-    stamp: float | None,
-) -> None:
-    call = calls.get(str(block.get("tool_use_id")))
-    if call is None or "error" in call:
-        return
-    call["error"] = bool(block.get("is_error"))
+def result_digest(record: dict[str, Any], block: dict[str, Any]) -> str | None:
     outcome = record.get("toolUseResult")
     if isinstance(outcome, dict) and outcome.get("type") == UNCHANGED:
-        call["result"] = UNCHANGED
-    elif "content" in block:
-        call["result"] = hashlib.sha256(
-            json.dumps(block["content"], sort_keys=True).encode("utf-8")
-        ).hexdigest()
-    if call["at"] is not None and stamp is not None:
-        call["until"] = stamp
+        return UNCHANGED
+    if "content" not in block:
+        return None
+    return hashlib.sha256(
+        json.dumps(block["content"], sort_keys=True).encode("utf-8")
+    ).hexdigest()
 
 
 def _collect_transcript_calls(
@@ -1162,23 +1185,17 @@ def _collect_transcript_calls(
         stamp = parse_ts(record.get("timestamp"))
         if record.get("type") == "user" and INVOKED in (tr.user_text(record) or ""):
             cut_record, cut_call = i, len(calls)
-        message = record.get("message")
-        content = message.get("content") if isinstance(message, dict) else None
-        if not isinstance(content, list):
-            continue
-        for block in content:
-            if not isinstance(block, dict):
-                continue
-            btype = block.get("type")
-            if btype == "tool_use" and str(block.get("id")) not in calls:
-                name = str(block.get("name"))
-                raw_args = block.get("input")
-                args: dict[str, Any] = raw_args if isinstance(raw_args, dict) else {}
-                if name == "Skill" and str(args.get("skill", "")).endswith("go-faster"):
-                    cut_record, cut_call = i, len(calls)
-                calls[str(block.get("id"))] = {"name": name, "args": args, "at": stamp}
-            elif btype == "tool_result":
-                _record_tool_result(calls, block, record, stamp)
+        for block in content_blocks(record):
+            opened = open_call(calls, block, stamp)
+            if (
+                opened
+                and opened["name"] == "Skill"
+                and str(opened["args"].get("skill", "")).endswith("go-faster")
+            ):
+                cut_record, cut_call = i, len(calls) - 1
+            closed = close_call(calls, block, stamp)
+            if closed:
+                closed["result"] = result_digest(record, block)
     return list(calls.values())[:cut_call], cut_record
 
 
@@ -1190,18 +1207,13 @@ class _PriorCallSummary(NamedTuple):
 
 
 def _summarize_prior_calls(prior_calls: list[dict[str, Any]]) -> _PriorCallSummary:
-    tools: dict[str, dict[str, int]] = {}
+    tools = ToolTally()
     reads: dict[str, list[str | None]] = {}
     commands: dict[str, list[str | None]] = {}
     skills: dict[str, int] = {}
-    waits: dict[str, list[tuple[float, float]]] = {}
     for call in prior_calls:
         name, args = call["name"], call["args"]
-        tool = tools.setdefault(name, {"calls": 0, "errors": 0, "wait_ms": 0})
-        tool["calls"] += 1
-        tool["errors"] += call.get("error", False)
-        if "until" in call:
-            waits.setdefault(name, []).append((call["at"], call["until"]))
+        tools.add(call)
         read_path, command = args.get("file_path"), args.get("command")
         if (
             name == "Read"
@@ -1217,9 +1229,9 @@ def _summarize_prior_calls(prior_calls: list[dict[str, Any]]) -> _PriorCallSumma
             commands.setdefault(command, []).append(call.get("result"))
         if name == "Skill" and isinstance(args.get("skill"), str):
             skills[args["skill"]] = skills.get(args["skill"], 0) + 1
-    for name, spans in waits.items():
-        tools[name]["wait_ms"] = round(union_seconds(spans) * 1000)
-    return _PriorCallSummary(tools=tools, reads=reads, commands=commands, skills=skills)
+    return _PriorCallSummary(
+        tools=tools.counts(), reads=reads, commands=commands, skills=skills
+    )
 
 
 def _subagent_started_before(
@@ -1306,6 +1318,20 @@ def percentile(ordered: list[float], p: float) -> float:
     return ordered[low] + (ordered[high] - ordered[low]) * (k - low)
 
 
+def latency_fields(ordered: list[float], ms_per_unit: int) -> dict[str, int | None]:
+    n = len(ordered)
+    return {
+        "samples": n,
+        "p50_ms": round(percentile(ordered, 50) * ms_per_unit)
+        if n >= P50_FLOOR
+        else None,
+        "p95_ms": round(percentile(ordered, 95) * ms_per_unit)
+        if n >= P95_FLOOR
+        else None,
+        "max_ms": round(ordered[-1] * ms_per_unit) if n else None,
+    }
+
+
 def stop_hook_timing(path: Path) -> dict:
     tr = load_transcript_reader()
     records = 0
@@ -1327,17 +1353,7 @@ def stop_hook_timing(path: Path) -> dict:
                 untimed[hook] = untimed.get(hook, 0) + 1
     hooks = []
     for hook, samples in timed.items():
-        ordered = sorted(samples)
-        n = len(ordered)
-        hooks.append(
-            {
-                "hook": hook_label(hook),
-                "samples": n,
-                "p50_ms": round(percentile(ordered, 50)) if n >= P50_FLOOR else None,
-                "p95_ms": round(percentile(ordered, 95)) if n >= P95_FLOOR else None,
-                "max_ms": round(ordered[-1]),
-            }
-        )
+        hooks.append({"hook": hook_label(hook), **latency_fields(sorted(samples), 1)})
     slowest_first(hooks)
     shown_untimed: dict[str, int] = {}
     for hook, n in untimed.items():
@@ -1437,19 +1453,24 @@ def git_env_for(repo_dir: Path | None) -> dict[str, str] | None:
     return {k: v for k, v in os.environ.items() if k not in GIT_ENV_OVERRIDES}
 
 
+def repo_toplevel(repo_dir: Path | None) -> str | None:
+    git_bin = shutil.which("git") or "git"
+    top = subprocess.run(  # noqa: S603  # fixed git rev-parse over repo_dir
+        [git_bin, "rev-parse", "--show-toplevel"],
+        cwd=repo_dir,
+        env=git_env_for(repo_dir),
+        capture_output=True,
+        text=True,
+    )
+    return None if top.returncode != 0 else top.stdout.strip()
+
+
 def cmd_status_timing(args: argparse.Namespace) -> int:
     """Time `git status` with no index refresh, from git's own trace2 perf stream (R6)."""
     repo_dir = resolve_repo_dir(args.repo_dir)
     base_env = git_env_for(repo_dir)
     git_bin = shutil.which("git") or "git"
-    probe = subprocess.run(  # noqa: S603  # fixed git rev-parse over repo_dir
-        [git_bin, "rev-parse", "--show-toplevel"],
-        cwd=repo_dir,
-        env=base_env,
-        capture_output=True,
-        text=True,
-    )
-    if probe.returncode != 0:
+    if repo_toplevel(repo_dir) is None:
         die("not inside a git repository")
     trace = Path(args.data).resolve() / "trace2-status.txt"
     with writing(trace):
@@ -1563,12 +1584,16 @@ def span_ms(start: object, end: object) -> int | None:
     return None if a is None or b is None else round((b - a) * 1000)
 
 
-def stat(samples: Sequence[float], unit: str, command: str, excluded: int = 0) -> dict:
+def stat(
+    samples: Sequence[float | None], unit: str, command: str, excluded: int = 0
+) -> dict:
+    """Statistics over the known samples; each None counts as excluded."""
+    known = [s for s in samples if s is not None]
     return {
-        "value": median(samples),
+        "value": median(known),
         "unit": unit,
-        "samples": len(samples),
-        "excluded": excluded,
+        "samples": len(known),
+        "excluded": excluded + len(samples) - len(known),
         "command": command,
     }
 
@@ -1627,17 +1652,10 @@ def declared_timeouts(text: str) -> Declared:
 
 def workflow_timeouts(repo_dir: Path | None = None) -> dict[str, tuple[str, Declared]]:
     """Workflow name and path to (path, declared timeouts), from this checkout's workflow files."""
-    git_bin = shutil.which("git") or "git"
-    top = subprocess.run(  # noqa: S603  # fixed git rev-parse over repo_dir
-        [git_bin, "rev-parse", "--show-toplevel"],
-        cwd=repo_dir,
-        env=git_env_for(repo_dir),
-        capture_output=True,
-        text=True,
-    )
-    if top.returncode != 0:
+    top = repo_toplevel(repo_dir)
+    if top is None:
         return {}
-    root = Path(top.stdout.strip())
+    root = Path(top)
     found: dict[str, tuple[str, Declared]] = {}
     for path in sorted((root / ".github" / "workflows").glob("*.y*ml")):
         try:
@@ -1766,15 +1784,12 @@ def ci_timing(
 
 class _WorkflowJobStats:
     def __init__(self) -> None:
-        self.waits: list[int] = []
-        self.lengths: list[int] = []
-        self.tests: list[int] = []
+        self.waits: list[int | None] = []
+        self.lengths: list[int | None] = []
+        self.tests: list[int | None] = []
         self.by_step: dict[tuple[str, str], list[int]] = {}
         self.by_job: dict[str, list[int]] = {}
-        self.no_wait = 0
-        self.no_length = 0
         self.no_step = 0
-        self.no_test = 0
         self.no_job = 0
 
 
@@ -1801,31 +1816,21 @@ def _collect_job_steps(job: dict[str, Any], stats: _WorkflowJobStats) -> None:
         if step.get("conclusion") == "skipped":
             continue
         step_name = str(step.get("name"))
-        is_test = "test" in step_name.lower()
         took = span_ms(step.get("started_at"), step.get("completed_at"))
+        if "test" in step_name.lower():
+            stats.tests.append(took)
         if took is None:
             stats.no_step += 1
-            stats.no_test += is_test
-            continue
-        stats.by_step.setdefault((job_name, step_name), []).append(took)
-        if is_test:
-            stats.tests.append(took)
+        else:
+            stats.by_step.setdefault((job_name, step_name), []).append(took)
 
 
 def _collect_run_jobs(jobs: list[dict[str, Any]], stats: _WorkflowJobStats) -> None:
-    length_ms = _run_length_ms(jobs)
-    if length_ms is None:
-        stats.no_length += 1
-    else:
-        stats.lengths.append(length_ms)
+    stats.lengths.append(_run_length_ms(jobs))
     for job in jobs:
         if job.get("conclusion") == "skipped":
             continue
-        wait = span_ms(job.get("created_at"), job.get("started_at"))
-        if wait is None:
-            stats.no_wait += 1
-        else:
-            stats.waits.append(wait)
+        stats.waits.append(span_ms(job.get("created_at"), job.get("started_at")))
         ran = span_ms(job.get("started_at"), job.get("completed_at"))
         if ran is None:
             stats.no_job += 1
@@ -1884,7 +1889,7 @@ def workflow_timing(
         job_lines.append(line)
         _collect_run_jobs(jobs, stats)
     jobs_cite = "; ".join(job_lines)
-    length = stat(stats.lengths, "ci-minutes", jobs_cite, stats.no_length)
+    length = stat(stats.lengths, "ci-minutes", jobs_cite)
     if length["value"] is not None:
         length["value"] = whole(round(length["value"] / 60000, 2))
     slowest = stat([], "elapsed-ms", jobs_cite, stats.no_step)
@@ -1910,11 +1915,11 @@ def workflow_timing(
         "outcomes": outcomes,
         "runs_timed": len(newest),
         "runs_excluded": len(succeeded) - len(dated),
-        "queue_wait": stat(stats.waits, "wait-ms", jobs_cite, stats.no_wait),
+        "queue_wait": stat(stats.waits, "wait-ms", jobs_cite),
         "run_length": length,
         "slowest_step": slowest,
         "slowest_jobs": slowest_jobs,
-        "test_steps": stat(stats.tests, "elapsed-ms", jobs_cite, stats.no_test),
+        "test_steps": stat(stats.tests, "elapsed-ms", jobs_cite),
         "reruns": {
             "value": len(reruns),
             "unit": "count",
@@ -1930,24 +1935,17 @@ def pr_timing(limit: int, repo_dir: Path | None = None) -> dict:
         ["pr", "list", "--state", "merged", "--limit", str(limit), "--json", PR_FIELDS],
         cwd=repo_dir,
     )
-    first: list[int] = []
-    merge: list[int] = []
-    sizes: list[int] = []
-    no_first = no_merge = no_size = 0
+    first: list[int | None] = []
+    merge: list[int | None] = []
+    sizes: list[int | None] = []
     for pr in prs:
         added, deleted = pr.get("additions"), pr.get("deletions")
-        if isinstance(added, int) and isinstance(deleted, int):
-            sizes.append(added + deleted)
-        else:
-            no_size += 1
-        took = span_ms(pr.get("createdAt"), pr.get("mergedAt"))
-        if took is None:
-            no_merge += 1
-        else:
-            merge.append(took)
+        known = isinstance(added, int) and isinstance(deleted, int)
+        sizes.append(added + deleted if known else None)
+        merge.append(span_ms(pr.get("createdAt"), pr.get("mergedAt")))
         created = parse_ts(pr.get("createdAt"))
         if created is None:
-            no_first += 1
+            first.append(None)
             continue
         stamps = [
             r.get("submittedAt")
@@ -1956,16 +1954,16 @@ def pr_timing(limit: int, repo_dir: Path | None = None) -> dict:
         ]
         parsed = [parse_ts(s) for s in stamps]
         if None in parsed:
-            no_first += 1
+            first.append(None)
             continue
         submitted = [s for s in parsed if s is not None and s >= created]
         if submitted:
             first.append(round((min(submitted) - created) * 1000))
     return {
         "prs": len(prs),
-        "first_review": stat(first, "wait-ms", line, no_first),
-        "open_to_merge": stat(merge, "wait-ms", line, no_merge),
-        "size": stat(sizes, "count", line, no_size),
+        "first_review": stat(first, "wait-ms", line),
+        "open_to_merge": stat(merge, "wait-ms", line),
+        "size": stat(sizes, "count", line),
         "commands": [line],
     }
 
@@ -2006,9 +2004,7 @@ def cmd_pr_timing(args: argparse.Namespace) -> int:
 
 
 def permission_counts(name: str, repo_dir: Path | None = None) -> dict:
-    path = Path(name)
-    if repo_dir is not None and not path.is_absolute():
-        path = repo_dir / path
+    path = (repo_dir or Path()) / name
     if not path.exists():
         return {"file": name, "status": "missing"}
     try:

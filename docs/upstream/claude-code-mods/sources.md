@@ -5,9 +5,10 @@
 Asked "what about mods?", do this in order:
 
 1. Read [ADR 0052](../../adr/0052-adopt-claude-code-mods.md). It holds the verdict (Adopt), the
-   rule for choosing a mod, the packaging decisions, the replaced criterion 5, and the recheck
-   triggers. ADR 0035 (retired), which it
-   supersedes, holds the 2026-09-19 Defer and the five go criteria.
+   accepted risk and the rule for converting a plugin.
+   [Mod authoring](../../contracts/mod-authoring/README.md) holds the rule for choosing a mod and
+   the packaging rules; [go-no-go.md](go-no-go.md) holds the five criteria and the recheck triggers.
+   ADR 0035 in the rows below is the retired 2026-09-19 Defer, now only in git history.
 2. Run [go-no-go.md](go-no-go.md). Criteria 1 to 3 and the replaced criterion 5 are the quick check
    for a Claude Code release; the full run is on demand.
 3. Consult this index for every link the verdict and the runbook rest on, and re-fetch what the
@@ -47,14 +48,14 @@ page leaving `llms.txt`.
 
 | Link | What we used it for | As of | Used by |
 |---|---|---|---|
-| <https://code.claude.com/docs/en/plugins/mods/overview> | What a mod is, turning mods on or off and the minimum version, where mods run, the built-in roster, and the comparison with settings hooks. | 2026-10-02 | ADR 0052, go-no-go.md, `docs/contracts/mod-authoring/`, `docs/plugin-philosophy.md`, `harness-ops` inventory skill |
+| <https://code.claude.com/docs/en/plugins/mods/overview> | What a mod is, turning mods on or off and the minimum version, where mods run, the built-in roster, and the comparison with settings hooks. | 2026-10-02 | go-no-go.md, `docs/contracts/mod-authoring/`, `docs/plugin-philosophy.md`, `harness-ops` inventory skill |
 | <https://code.claude.com/docs/en/plugins/mods/create> | Writing a mod, the per-build types and when they win over a page, `claude plugin validate`, and plugin naming. | 2026-10-02 | `docs/contracts/mod-authoring/` |
-| <https://code.claude.com/docs/en/plugins/mods/events> | Guarding a tool call, the order mods run in and where settings hooks sit in it, and a hook that fails. | 2026-10-02 | ADR 0052, `docs/contracts/mod-authoring/`, go-no-go.md (criterion 4) |
+| <https://code.claude.com/docs/en/plugins/mods/events> | Guarding a tool call, the order mods run in and where settings hooks sit in it, and a hook that fails. | 2026-10-02 | `docs/contracts/mod-authoring/`, go-no-go.md (criterion 4) |
 | <https://code.claude.com/docs/en/plugins/mods/interface> | Drawing panes and bands; read only for the replaced criterion 5 grep. | 2026-10-02 | go-no-go.md |
 | <https://code.claude.com/docs/en/plugins/mods/api> | Adding a tool, the calls that show text without starting a turn, and reaching files, processes and the network. | 2026-10-02 | `docs/contracts/mod-authoring/` |
 | <https://code.claude.com/docs/en/plugins/mods/test> | `claude plugin test` and the test kit. | 2026-10-02 | `docs/contracts/mod-authoring/`, `scripts/test-plugin-mods.sh` |
 | <https://code.claude.com/docs/en/plugins/mods/troubleshoot> | Why a mod does nothing, the version floor, and a value lost after `/clear`. | 2026-10-02 | `docs/contracts/mod-authoring/`, `docs/contracts/hook-input-rewriting/`, experiments.md (E7) |
-| <https://code.claude.com/docs/en/plugins/mods/admin> | `allowManagedModsOnly` and the other organization controls. | 2026-10-02 | `docs/contracts/mod-authoring/` |
+| <https://code.claude.com/docs/en/plugins/mods/admin> | `allowManagedModsOnly` and the other organization controls, and what the built-in guard does by default. | 2026-10-02 | ADR 0052, `docs/contracts/mod-authoring/` |
 | <https://code.claude.com/docs/en/plugins/mods/reference> | Files, the hook function, limits, and the settings and environment variables, `CLAUDE_CODE_PLUGIN_DIRS` among them. | 2026-10-02 | `docs/plugin-philosophy.md`, experiments.md (Desktop probe), `docs/contracts/mod-authoring/` |
 | <https://code.claude.com/docs/en/plugins/mods/gallery> | The interface elements with samples; read only for the replaced criterion 5 grep. | 2026-10-02 | go-no-go.md |
 

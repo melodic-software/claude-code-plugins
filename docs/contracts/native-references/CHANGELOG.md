@@ -6,6 +6,16 @@ major change; additive guidance is minor; clarification is a patch. The doc ship
 unnumbered, which this file reads as **1.0**; the entry below is the first recorded change and lands
 the changelog the README said would arrive with it.
 
+## [4.1.0] - 2026-12-22
+
+Additive. A plugin may ship its `native_suggestions` option with the default `off`, and most now do:
+the owner approved ending the suggestions by default on 2026-12-22. A plugin may also default its
+option to `auto` and let each skill pick: in `planning`, `auto` is `off` in `/planning:plan` and `on`
+in `/planning:draft-goal-condition`, whose condition is for `/goal`. `context-budget` keeps `on`,
+because its suggested commands are the answer the person asked for (`/skill-doctor`, `/context`), and
+`review` keeps `on` for now. Where the README says "`on` (the default)", read the default the
+plugin's `plugin.json` declares. The dropped-layer fallback, `on`, is unchanged.
+
 ## [4.0.2] - 2026-12-08
 
 Clarification: the `/code-tidying:tidy` and `/code-tidying:batch-simplify` adopter row records the

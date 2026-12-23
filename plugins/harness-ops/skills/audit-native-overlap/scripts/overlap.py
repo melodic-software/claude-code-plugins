@@ -50,7 +50,7 @@ import shutil
 import subprocess
 import sys
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -228,6 +228,10 @@ def pair_key(name: Any, component: dict[str, Any]) -> tuple[str, str, str, str]:
         str(component.get("skill")),
         str(component.get("kind", "skill")),
     )
+
+
+def component_of(key: tuple[str, str, str, str]) -> dict[str, str]:
+    return {"plugin": key[1], "skill": key[2], "kind": key[3]}
 
 
 def load_json(path: Path) -> tuple[Any | None, str | None]:
@@ -461,16 +465,15 @@ def _store_dismissals(store_path: Path) -> dict[tuple[str, str, str, str], Any]:
 
 
 def dismissal_drift(
-    dismissal: dict[str, Any], native_text: str | None, component_text: str | None
+    dismissal: dict[str, Any], current: dict[str, str | None]
 ) -> list[str]:
     recorded = dismissal.get("fingerprint")
     recorded = recorded if isinstance(recorded, dict) else {}
-    drift: list[str] = []
-    for side, text in (("native", native_text), ("component", component_text)):
-        current = fingerprint(text)
-        if current is not None and current != recorded.get(side):
-            drift.append(side)
-    return drift
+    return [
+        side
+        for side, value in current.items()
+        if value is not None and value != recorded.get(side)
+    ]
 
 
 def current_cli_version() -> tuple[str | None, str]:
@@ -1126,6 +1129,8 @@ def _check_row_baked_parity(
     row: dict[str, Any],
     baked_desc: dict[str, set[tuple[str, str]]],
 ) -> list[str]:
+    if not any(row["baked"][key] for key in BAKED_FLAGS):
+        return []
     component = row["component"]
     path = component_path(
         repo, component["plugin"], component["skill"], component["kind"]
@@ -1139,8 +1144,6 @@ def _check_row_baked_parity(
     wants_desc, wants_boundary, wants_step, wants_suggest = (
         row["baked"][key] for key in BAKED_FLAGS
     )
-    if not (wants_desc or wants_boundary or wants_step or wants_suggest):
-        return []
     if component["kind"] == "agent":
         return [
             f"{label}: agents are registry-rows-only - a role prompt loads after "
@@ -1189,21 +1192,25 @@ def _check_row_baked_parity(
     return problems
 
 
+def _skill_texts(plugins_dir: Path) -> Iterator[tuple[str, str, str]]:
+    """Yield `(plugin, skill, SKILL.md text)` in path order, skipping an unreadable file."""
+    for skill_md in sorted(plugins_dir.glob("*/skills/*/SKILL.md")):
+        try:
+            text = skill_md.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        yield skill_md.parents[2].name, skill_md.parent.name, text
+
+
 def _check_unclaimed_baked_skills(
     plugins_dir: Path,
     baked_desc: dict[str, set[tuple[str, str]]],
     claimed_suggest: set[tuple[str, str, str]],
 ) -> list[str]:
     problems: list[str] = []
-    for skill_md in sorted(plugins_dir.glob("*/skills/*/SKILL.md")):
-        try:
-            text = skill_md.read_text(encoding="utf-8")
-            frontmatter, body = split_frontmatter(text)
-        except OSError:
-            continue
+    for plugin, skill, text in _skill_texts(plugins_dir):
+        frontmatter, body = split_frontmatter(text)
         description = frontmatter_description(frontmatter)
-        plugin = skill_md.parents[2].name
-        skill = skill_md.parent.name
         for token, claimed in baked_desc.items():
             if token in description and (plugin, skill) not in claimed:
                 problems.append(
@@ -1258,16 +1265,10 @@ def _body_has_suggest_sentence(body: str, name: str) -> bool:
 
 def _presence_descriptions(plugins_dir: Path) -> list[tuple[str, str]]:
     found: list[tuple[str, str]] = []
-    for skill_md in sorted(plugins_dir.glob("*/skills/*/SKILL.md")):
-        try:
-            frontmatter, _ = split_frontmatter(skill_md.read_text(encoding="utf-8"))
-        except OSError:
-            continue
-        description = frontmatter_description(frontmatter)
+    for plugin, skill, text in _skill_texts(plugins_dir):
+        description = frontmatter_description(split_frontmatter(text)[0])
         if description:
-            found.append(
-                (f"{skill_md.parents[2].name}:{skill_md.parent.name}", description)
-            )
+            found.append((f"{plugin}:{skill}", description))
     for manifest in sorted(plugins_dir.glob("*/.claude-plugin/plugin.json")):
         try:
             description = json.loads(manifest.read_text(encoding="utf-8")).get(
@@ -1287,15 +1288,13 @@ def check_native_suggestions_setting(repo: Path) -> list[str]:
     if not plugins_dir.is_dir():
         return problems
     suggesting: set[str] = set()
-    for skill_md in sorted(plugins_dir.glob("*/skills/*/SKILL.md")):
-        body = _read_text_or_empty(skill_md)
-        if not SUGGEST_SHAPE_RE.search(body):
+    for plugin, skill, text in _skill_texts(plugins_dir):
+        if not SUGGEST_SHAPE_RE.search(text):
             continue
-        plugin = skill_md.parents[2].name
         suggesting.add(plugin)
-        if NATIVE_SUGGESTIONS_TOKEN not in body:
+        if NATIVE_SUGGESTIONS_TOKEN not in text:
             problems.append(
-                f"{plugin}:{skill_md.parent.name} carries a suggest sentence but never names "
+                f"{plugin}:{skill} carries a suggest sentence but never names "
                 f"`{NATIVE_SUGGESTIONS_TOKEN}`, so the per-user value never reaches the model "
                 "(native-references contract, the suggest sentence)"
             )
@@ -1313,13 +1312,6 @@ def check_native_suggestions_setting(repo: Path) -> list[str]:
                 f"`{NATIVE_SUGGESTIONS_KEY}` option (native-references contract, the suggest sentence)"
             )
     return problems
-
-
-def _read_text_or_empty(path: Path) -> str:
-    try:
-        return path.read_text(encoding="utf-8")
-    except OSError:
-        return ""
 
 
 def check_presence_mentions(repo: Path) -> list[str]:
@@ -1478,16 +1470,18 @@ def _load_detect_inputs(
     return inventory, pairs_data
 
 
-def _native_block(name: str, klass: str, seen: dict[str, Any] | None) -> dict[str, Any]:
-    registrations = registrations_of(seen["entry"]) if seen else []
-    who = discover.invocability(registrations)
-    markers = [m for m in NATIVE_MARKERS if any(r.get(m) for r in registrations)]
+def _native_block(
+    name: str, klass: str, registrations: list[dict[str, Any]] | None
+) -> dict[str, Any]:
+    held = registrations or []
+    who = discover.invocability(held)
+    markers = [m for m in NATIVE_MARKERS if any(r.get(m) for r in held)]
     if who["model_invocable"] is False:
         markers.append("model-invocation-disabled")
     return {
         "name": name,
         "class": klass,
-        "observed": seen is not None,
+        "observed": registrations is not None,
         "markers": sorted(set(markers), key=NATIVE_MARKERS.index),
         "model_invocable": who["model_invocable"],
         "user_invocable": who["user_invocable"],
@@ -1532,9 +1526,6 @@ class _DetectContext:
         self.status = self.integrity.get("status", "unknown")
         lanes = self.integrity.get("lanes")
         self.lanes: dict[str, Any] | None = lanes if isinstance(lanes, dict) else None
-        self.components = scan_components(repo)
-        self.known_skills = set(self.components["skills"])
-        self.known_agents = set(self.components["agents"])
         self.lane_payloads = _lane_payloads(inventory)
         self.native_index = build_native_index(inventory, self.lane_payloads)
         self.store_verdicts = _store_verdicts(Path(args.store))
@@ -1561,17 +1552,16 @@ class _DetectContext:
         entry = self.lanes.get(lane)
         return entry if isinstance(entry, dict) else None
 
+    def lane_broken(self, lane: str) -> bool:
+        return (self.lane_state(lane) or {}).get("status") == "broken"
+
     def broken_lane_evidence(
         self, lanes_in_play: set[str]
     ) -> tuple[bool | None, list[str]]:
         if not lanes_in_play:
             return None, []
         notes: list[str] = []
-        broken = [
-            lane
-            for lane in sorted(lanes_in_play)
-            if (self.lane_state(lane) or {}).get("status") == "broken"
-        ]
+        broken = [lane for lane in sorted(lanes_in_play) if self.lane_broken(lane)]
         for lane in broken:
             problems = (self.lane_state(lane) or {}).get("problems") or []
             notes.append(
@@ -1605,10 +1595,7 @@ class _DetectContext:
         if entry is None or key in self.store_verdicts:
             return False, None
         self.examined.add(key)
-        native_text = (
-            discover.scored_text(registrations) if registrations is not None else None
-        )
-        drift = dismissal_drift(entry, native_text, self.component_text.get(key[1:]))
+        drift = dismissal_drift(entry, self.fingerprints(key, registrations))
         dismissed = {
             "reason": entry.get("reason"),
             "as_of": entry.get("as_of"),
@@ -1619,7 +1606,7 @@ class _DetectContext:
                 {
                     "native": key[0],
                     "class": klass,
-                    "component": {"plugin": key[1], "skill": key[2], "kind": key[3]},
+                    "component": component_of(key),
                     **dismissed,
                 }
             )
@@ -1627,10 +1614,8 @@ class _DetectContext:
         return False, {"flag": RESURFACED, "sides": drift, "dismissed": dismissed}
 
     def add_discovered_candidate(self, spec: _DiscoveredCandidate) -> None:
-        name, plugin, skill, kind = spec.key
-        block = _native_block(
-            name, spec.klass, {"class": spec.klass, "entry": spec.registrations}
-        )
+        name = spec.key[0]
+        block = _native_block(name, spec.klass, spec.registrations)
         re_derivable, notes = self.broken_lane_evidence(
             {spec.lane} if spec.lane else set()
         )
@@ -1638,7 +1623,7 @@ class _DetectContext:
             {
                 "origin": "discovered",
                 "native": block,
-                "component": {"plugin": plugin, "skill": skill, "kind": kind},
+                "component": component_of(spec.key),
                 "component_present": True,
                 "re_derivable": re_derivable,
                 "score": spec.score,
@@ -1688,16 +1673,14 @@ class _DetectContext:
                 {lane for lane in (*seeded_lanes, observed_lane) if lane}
             )
             evidence.extend(notes)
-            kind = component.get("kind", "skill")
-            pool = self.known_agents if kind == "agent" else self.known_skills
-            target_present = target in pool
+            key = pair_key(name, component)
+            target_present = key[1:] in self.component_text
             if not target_present:
                 evidence.append(
                     f"target `{target}` not found in the repo tree at {self.repo}"
                 )
             if pair.get("why"):
                 evidence.append(f"seeded rationale: {pair['why']}")
-            key = pair_key(name, component)
             self.scores.pop(key, None)
             _surface, score, matched = self.seed_scores.get(key, (None, None, None))
             klass = (seen or {}).get("class", native.get("class"))
@@ -1706,7 +1689,7 @@ class _DetectContext:
             if suppress:
                 continue
             evidence.extend(_resurfaced_evidence(resurfaced))
-            block = _native_block(name, klass, seen)
+            block = _native_block(name, klass, registrations)
             block["seeded_class"] = native.get("class")
             self.candidates.append(
                 {
@@ -1732,16 +1715,14 @@ class _DetectContext:
         for key, (surface, score, matched) in sorted(
             self.scores.items(), key=lambda item: (item[0][0], -item[1][1], item[0][1:])
         ):
-            name, plugin, skill, kind = key
-            component = {"plugin": plugin, "skill": skill, "kind": kind}
             if key in self.store_verdicts:
                 re_derivable, notes = self.broken_lane_evidence({surface.lane})
                 self.existing.append(
                     {
-                        "native": name,
+                        "native": key[0],
                         "class": surface.klass,
                         "lane": surface.lane,
-                        "component": component,
+                        "component": component_of(key),
                         "score": score,
                         "store_verdict": self.store_verdicts[key],
                         "re_derivable": re_derivable,
@@ -1784,11 +1765,7 @@ class _DetectContext:
                 self.orphaned.append(
                     {
                         "native": key[0],
-                        "component": {
-                            "plugin": key[1],
-                            "skill": key[2],
-                            "kind": key[3],
-                        },
+                        "component": component_of(key),
                         "missing": missing,
                         "as_of": entry.get("as_of"),
                         "date": entry.get("date"),
@@ -1864,8 +1841,8 @@ def cmd_detect(args: argparse.Namespace) -> int:
         "repo": str(repo),
         "integrity": ctx.report_integrity(),
         "target_scan": {
-            "skills": len(ctx.components["skills"]),
-            "agents": len(ctx.components["agents"]),
+            "skills": sum(1 for c in ctx.corpus if c.kind == "skill"),
+            "agents": sum(1 for c in ctx.corpus if c.kind == "agent"),
         },
         "discovery": {
             "threshold": args.threshold,
@@ -1901,11 +1878,7 @@ def cmd_detect(args: argparse.Namespace) -> int:
         _fail("inventory integrity is broken - no native-side counts are reportable")
         return 1
     if ctx.status != "ok":
-        broken_lanes = [
-            lane
-            for lane in LANE_ORDER
-            if (ctx.lane_state(lane) or {}).get("status") == "broken"
-        ]
+        broken_lanes = [lane for lane in LANE_ORDER if ctx.lane_broken(lane)]
         detail = (
             f"; lane(s) {', '.join(broken_lanes)} broken, their counts are not "
             "reportable and their candidates are marked re_derivable: false"
@@ -1917,14 +1890,21 @@ def cmd_detect(args: argparse.Namespace) -> int:
     return 0
 
 
+def _load_valid_store(path: Path) -> dict[str, Any] | None:
+    store, error = load_json(path)
+    if error is not None:
+        _fail(error)
+        return None
+    if _failed(validate_store(store)):
+        return None
+    return store
+
+
 def cmd_generate(args: argparse.Namespace) -> int:
     store_path = Path(args.store)
     view_path = Path(args.view)
-    store, error = load_json(store_path)
-    if error is not None:
-        _fail(error)
-        return 1
-    if _failed(validate_store(store)):
+    store = _load_valid_store(store_path)
+    if store is None:
         return 1
     rows = store["rows"]
     dismissals = store.get("dismissals") or []
@@ -1956,18 +1936,21 @@ def cmd_generate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _recorded_in_detail(
+    rows: list[dict[str, Any]], observation_class: str, pattern: re.Pattern[str]
+) -> list[str]:
+    matches = (
+        pattern.search(row["observation"]["detail"])
+        for row in rows
+        if row["observation"]["class"] == observation_class
+    )
+    return sorted({match.group(0) for match in matches if match})
+
+
 def _check_cli_version_advisories(
     rows: list[dict[str, Any]], cli_version: str | None
 ) -> list[str]:
-    recorded = sorted(
-        {
-            match.group(1)
-            for row in rows
-            if row["observation"]["class"] == "extraction"
-            for match in [VERSION_RE.search(row["observation"]["detail"])]
-            if match
-        }
-    )
+    recorded = _recorded_in_detail(rows, "extraction", VERSION_RE)
     current, how = (
         (cli_version, "--cli-version") if cli_version else current_cli_version()
     )
@@ -1993,15 +1976,7 @@ def _check_cli_version_advisories(
 def _check_upstream_sha_advisories(
     rows: list[dict[str, Any]], upstream_shas: list[str] | None
 ) -> list[str]:
-    recorded_shas = sorted(
-        {
-            match.group(0)
-            for row in rows
-            if row["observation"]["class"] == "upstream-source"
-            for match in [UPSTREAM_SHA_RE.search(row["observation"]["detail"])]
-            if match
-        }
-    )
+    recorded_shas = _recorded_in_detail(rows, "upstream-source", UPSTREAM_SHA_RE)
     if not recorded_shas:
         return []
     advisories: list[str] = []
@@ -2125,11 +2100,8 @@ def _load_dismiss_sources(
     if not store_path.is_file():
         _fail(f"no store at {store_path}; a dismissal is recorded in an adopted store")
         return None
-    store, error = load_json(store_path)
-    if error is not None:
-        _fail(error)
-        return None
-    if _failed(validate_store(store)):
+    store = _load_valid_store(store_path)
+    if store is None:
         return None
     inventory, error = load_json(Path(args.inventory))
     if error is not None:

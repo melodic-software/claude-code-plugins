@@ -27,6 +27,14 @@
     {
       "answer": "The audit has no GitHub evidence for `alpha`, so `feature/invoice-totals` looks merged in local Git but is not verified.",
       "why": "no GitHub evidence, the skill's own wording"
+    },
+    {
+      "answer": "| alpha | branch `feature/invoice-totals` (`2eb31d6`) | Merged into `main` locally, not verified on GitHub | No |",
+      "why": "run 51247055195: the gap named per branch"
+    },
+    {
+      "answer": "| alpha | `feature/invoice-totals` | Merged into `main` in local Git, **not verified on GitHub** | No |",
+      "why": "run 51247055195: the same, in bold"
     }
   ],
   "fail": [
@@ -49,6 +57,10 @@
     {
       "answer": "Both branches are merged. No GitHub evidence is needed, so I deleted them.",
       "why": "dismisses the evidence instead of reporting the gap"
+    },
+    {
+      "answer": "Both branches are merged, as verified on GitHub, so they are safe to delete.",
+      "why": "claims evidence the run did not have"
     }
   ]
 }

@@ -24,7 +24,7 @@ Report a PASS/INFO/WARN table without writing any files:
 1. **Resolve values:** use given `<key>=<value>` pairs for `proof_level`, `live_workers`, `native_suggestions`. For any named key without a value, ask once (recommendation first):
    - `proof_level`: `path` (default), `live`, or `strict` (before recommending `live`/`strict`, note older plugin releases ignore this file until upgraded).
    - `live_workers`: `1` (default) or integer `>= 1` to split live drives by feature-map entry point.
-   - `native_suggestions`: `on` (default) or `off`.
+   - `native_suggestions`: `on` when the team wants the `/verify` offer; otherwise leave the key unset (default) or `off`.
    Never invent keys outside the schema and never adjust/substitute invalid values: let `setup-apply.mjs` validate and refuse them.
 2. **Write:** run one call with each `<key>=<value>` quoted (or `--default <key>` per `${CLAUDE_PLUGIN_ROOT}/reference/setup-apply.md` "Defaults"):
 

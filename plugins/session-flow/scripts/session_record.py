@@ -108,6 +108,17 @@ SYSTEM_SUBTYPES = frozenset(
     }
 )
 
+MAIN_ONLY_KINDS = frozenset(
+    {
+        "system",
+        "permission-mode",
+        "worktree-state",
+        "custom-title",
+        "ai-title",
+        "agent-name",
+    }
+)
+
 CORRECTION_RE = re.compile(
     r"^(no\b|nope\b|wrong\b|stop\b|wait\b|hold on\b|undo\b|revert\b|don'?t\b|do not\b|not that\b|hmm+,? no)"
     r"|\b(that'?s not|that is not|this is not|isn'?t what|not what i|i said|i asked|i told you|i meant|"
@@ -165,10 +176,8 @@ class SessionScan:
         self.human_timestamps: list[float] = []
         self.versions: set[str] = set()
         self.entrypoints: set[str] = set()
-        self.branches: set[str] = set()
-        self.prs: set[tuple[str, int]] = set()
-        self.branches_sub: set[str] = set()
-        self.prs_sub: set[tuple[str, int]] = set()
+        self.branches: dict[str, set[str]] = {"main": set(), "sub": set()}
+        self.prs: dict[str, set[tuple[str, int]]] = {"main": set(), "sub": set()}
         self.permission_modes: Counter = Counter()
         self.permission_changes = 0
         self.last_permission_mode: object = None
@@ -207,17 +216,15 @@ class SessionScan:
                 self.timestamps.append(ts)
             if self.cwd is None and isinstance(record.get("cwd"), str):
                 self.cwd = record["cwd"]
-            for field, values in (
-                ("version", self.versions),
-                ("gitBranch", self.branches),
-            ):
-                if isinstance(record.get(field), str) and record[field]:
-                    values.add(record[field])
+            if isinstance(record.get("version"), str) and record["version"]:
+                self.versions.add(record["version"])
             if isinstance(record.get("entrypoint"), str) and record["entrypoint"]:
                 self.entrypoints.add(_label(record["entrypoint"]))
-        elif isinstance(record.get("gitBranch"), str) and record["gitBranch"]:
-            self.branches_sub.add(record["gitBranch"])
+        if isinstance(record.get("gitBranch"), str) and record["gitBranch"]:
+            self.branches[side].add(record["gitBranch"])
         self.friction.add(record)
+        if side != "main" and kind in MAIN_ONLY_KINDS:
+            return
         handler = getattr(self, "_" + kind.replace("-", "_"), None)
         if handler is not None:
             handler(record, side, ts)
@@ -352,11 +359,14 @@ class SessionScan:
         if ts is not None:
             self.human_timestamps.append(ts)
         words = len(text.split())
-        correction = bool(CORRECTION_RE.search(text)) and not CORRECTION_NEG.search(
-            text
+        short = words <= self.excerpt_words
+        correction = (
+            short
+            and bool(CORRECTION_RE.search(text))
+            and not CORRECTION_NEG.search(text)
         )
-        self.friction.typed_turn(text, ts, correction and words <= self.excerpt_words)
-        if self.last_kind == "assistant" and words <= self.excerpt_words:
+        self.friction.typed_turn(text, ts, correction)
+        if self.last_kind == "assistant" and short:
             flags = ["short-after-assistant"]
             if correction:
                 flags.append("lexicon-correction")
@@ -365,9 +375,7 @@ class SessionScan:
             self.flagged.append((index, record, text, words, flags))
         self.last_kind = "human"
 
-    def _system(self, record: dict, side: str, _ts: float | None) -> None:
-        if side != "main":
-            return
+    def _system(self, record: dict, _side: str, _ts: float | None) -> None:
         subtype = record.get("subtype")
         if subtype not in SYSTEM_SUBTYPES:
             self.unknown_subtypes[str(subtype)] += 1
@@ -404,9 +412,7 @@ class SessionScan:
                 "Usage limit reached"
             )
 
-    def _permission_mode(self, record: dict, side: str, _ts: float | None) -> None:
-        if side != "main":
-            return
+    def _permission_mode(self, record: dict, _side: str, _ts: float | None) -> None:
         mode = record.get("permissionMode")
         if self.last_permission_mode is not None and mode != self.last_permission_mode:
             self.permission_changes += 1
@@ -416,27 +422,23 @@ class SessionScan:
     def _pr_link(self, record: dict, side: str, _ts: float | None) -> None:
         repo, number = record.get("prRepository"), record.get("prNumber")
         if isinstance(repo, str) and isinstance(number, int):
-            (self.prs if side == "main" else self.prs_sub).add((repo, number))
+            self.prs[side].add((repo, number))
 
-    def _worktree_state(self, record: dict, side: str, _ts: float | None) -> None:
+    def _worktree_state(self, record: dict, _side: str, _ts: float | None) -> None:
         branch = _obj(record.get("worktreeSession")).get("worktreeBranch")
-        if side == "main" and isinstance(branch, str) and branch:
-            self.branches.add(branch)
+        if isinstance(branch, str) and branch:
+            self.branches["main"].add(branch)
 
-    def _custom_title(self, record: dict, side: str, _ts: float | None) -> None:
-        if side == "main" and isinstance(record.get("customTitle"), str):
+    def _custom_title(self, record: dict, _side: str, _ts: float | None) -> None:
+        if isinstance(record.get("customTitle"), str):
             self.custom_title = record["customTitle"]
 
-    def _ai_title(self, record: dict, side: str, _ts: float | None) -> None:
-        if (
-            side == "main"
-            and isinstance(record.get("aiTitle"), str)
-            and record["aiTitle"]
-        ):
+    def _ai_title(self, record: dict, _side: str, _ts: float | None) -> None:
+        if isinstance(record.get("aiTitle"), str) and record["aiTitle"]:
             self.ai_title = record["aiTitle"]
 
-    def _agent_name(self, record: dict, side: str, _ts: float | None) -> None:
-        if side == "main" and isinstance(record.get("agentName"), str):
+    def _agent_name(self, record: dict, _side: str, _ts: float | None) -> None:
+        if isinstance(record.get("agentName"), str):
             self.agent_name = record["agentName"]
 
     def time_block(self) -> dict:
@@ -829,16 +831,9 @@ class HistoryOptions:
 def history_prompts(
     config_dir: Path,
     sessions: set[str],
-    *,
-    options: HistoryOptions | None = None,
     **kwargs: Any,
 ) -> Iterator[dict]:
-    if options is not None:
-        if kwargs:
-            raise TypeError("pass either options or keyword arguments, not both")
-        opts = options
-    else:
-        opts = HistoryOptions(**kwargs)
+    opts = HistoryOptions(**kwargs)
     scrub = opts.scrub
     excerpt_chars = opts.excerpt_chars
     since = opts.since
@@ -900,20 +895,24 @@ class BuildRecordOptions:
     meter: Meter = NO_METER
 
 
+def _branch_rows(branches: set[str], scrub: Scrubber) -> list[str]:
+    return sorted({scrub.key(branch) for branch in branches})
+
+
+def _pr_rows(prs: set[tuple[str, int]], scrub: Scrubber) -> list[dict]:
+    return [
+        {"repo": repo, "number": number}
+        for repo, number in sorted({(scrub.key(r), n) for r, n in prs})
+    ]
+
+
 def build_record(
     main: Path,
     subagents: list,
     fp: dict,
-    *,
-    options: BuildRecordOptions | None = None,
     **kwargs: Any,
 ) -> dict:
-    if options is not None:
-        if kwargs:
-            raise TypeError("pass either options or keyword arguments, not both")
-        opts = options
-    else:
-        opts = BuildRecordOptions(**kwargs)
+    opts = BuildRecordOptions(**kwargs)
     workflow_agents = opts.workflow_agents
     version = opts.version
     digest = opts.digest
@@ -960,7 +959,9 @@ def build_record(
         "schema": RECORD_SCHEMA,
         "collector_version": version,
         "collector_digest": digest,
-        "excerpt_limits": {"chars": excerpt_chars, "words": excerpt_words},
+        "excerpt_limits": record_policy(
+            digest, excerpt_chars, excerpt_words, redactor.fail_closed
+        )["excerpt_limits"],
         "ingested_at": _iso(time.time()),
         "session_id": main.stem,
         "fingerprint": fp,
@@ -1027,16 +1028,10 @@ def build_record(
             "agent_name": scrub.excerpt(scan.agent_name) if excerpt_chars else None,
             "first_ts": time_block["start"],
         },
-        "branches": sorted({scrub.key(branch) for branch in scan.branches}),
-        "prs": [
-            {"repo": repo, "number": number}
-            for repo, number in sorted({(scrub.key(r), n) for r, n in scan.prs})
-        ],
-        "branches_sub": sorted({scrub.key(branch) for branch in scan.branches_sub}),
-        "prs_sub": [
-            {"repo": repo, "number": number}
-            for repo, number in sorted({(scrub.key(r), n) for r, n in scan.prs_sub})
-        ],
+        "branches": _branch_rows(scan.branches["main"], scrub),
+        "prs": _pr_rows(scan.prs["main"], scrub),
+        "branches_sub": _branch_rows(scan.branches["sub"], scrub),
+        "prs_sub": _pr_rows(scan.prs["sub"], scrub),
         "permission": {
             "modes": dict(scan.permission_modes),
             "changes": scan.permission_changes,

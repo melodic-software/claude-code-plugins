@@ -131,6 +131,7 @@ and then say what a run would need. The owning sections:
   needs, with `suppression-lint.sh` as the arid test.
 - **Fixing survivors:** [Remediation](#remediation-delegated): the hand-off, and verification by
   re-running this skill scoped to the file, with the reason the re-run is what makes it trustworthy.
+  Give that reason: a test's author must not grade it.
 
 ## Phase 0: Preflight
 
@@ -409,13 +410,13 @@ Read [context/persist-findings.md](context/persist-findings.md).
 
 ## Next
 
-- Survivors remain and the killing tests are due: `/testing:write`.
-- A survivor is about to be called arid or equivalent: `/mutation-testing:principles`.
+- Survivors need tests: `/testing:write`.
+- A survivor looks arid or equivalent: `/mutation-testing:principles`.
 - A clean exercised run: /testing:test-value.
 
 ## Related
 
-- Testing suite against hand-seeded realistic bugs: /mutation-testing:seed-faults.
+- Seeding realistic bugs by hand: /mutation-testing:seed-faults.
 
 ## Gotchas
 

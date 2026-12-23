@@ -42,7 +42,7 @@ if [[ "$mode" == --check ]]; then
   changelog_fragments::validate_all ${fragments[@]+"${fragments[@]}"}
   (($? < 2)) || exit 2
   if ((CF_INVALID > 0)); then
-    echo "$CF_INVALID of ${#fragments[@]} changelog fragment(s) are invalid; see docs/adr/0048-release-plugins-from-changelog-fragments-through-a-bot-maintained-release-pr.md for the format." >&2
+    echo "$CF_INVALID of ${#fragments[@]} changelog fragment(s) are invalid; see \"Version pinning and update delivery\" in docs/migration-playbook.md for the format." >&2
     gate_entry::finish 1
   fi
   echo "All ${#fragments[@]} changelog fragment(s) under .changes/ are valid."

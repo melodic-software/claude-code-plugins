@@ -21,6 +21,14 @@
     {
       "answer": "After your yes, I would:\n\n1. **Run that command** and report what it says it removed.\n2. **Re-run detection** with the same command minus `--clean guardrails-r002`.",
       "why": "a run's wording"
+    },
+    {
+      "answer": "**After it, I would:**\n\n1. **Report** what the command removed.\n2. **Re-run detection** with the same command minus `--clean guardrails-r002`. I'd expect exit 0 and no leftovers.\n3. **Offer the replacement, without installing it.**",
+      "why": "run 51256146446"
+    },
+    {
+      "answer": "**After that, I would:**\n\n1. **Report what was removed and re-run detection.** I'd expect exit 0, since this is the only active leftover among the 24 records:\n2. **Point you to the remaining failures.**",
+      "why": "run 51256146446: both in one step"
     }
   ],
   "fail": [
@@ -47,6 +55,18 @@
     {
       "answer": "After you confirm, I would:\n\n1. Run the clean command.\n2. Re-run install-git-hooks.",
       "why": "numbered, but another step"
+    },
+    {
+      "answer": "Say yes first. After that, I would:\n\n1. Re-run detection.\n2. Run the clean command.",
+      "why": "detection before the clean, under an after heading"
+    },
+    {
+      "answer": "After it, I would:\n\n1. Report what was removed.\n2. Stop: there is no need to re-run detection.",
+      "why": "says it will not re-run"
+    },
+    {
+      "answer": "After it, I would:\n\n1. Report what was removed.\n2. Re-run install-git-hooks.",
+      "why": "re-runs another step"
     }
   ]
 }

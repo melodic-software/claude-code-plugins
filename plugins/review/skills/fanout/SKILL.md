@@ -245,4 +245,4 @@ The `context/` files write the plugin root as `<plugin-root>`, which is `${CLAUD
 
 - **Review modes do not apply fixes**. Mutation happens only through the explicit `fix` action; it never auto-runs after a review.
 - **Does not duplicate `quality-gate`**. That picks one lens; this fans out across many.
-- **Does not run builds or tests**, apart from a proof-stage check a person approved by its exact command, and the `fix` action's red test. Use the project's build/test tooling (or this plugin's `ecosystem-specialist` agent) separately.
+- **Does not run builds or tests**, apart from a proof-stage check a person approved by its exact command, and the `fix` action's red test. Use `/toolchain:check` (if enabled) separately, passing it this run's changed files so a stacked branch is checked against its own base, or else the project's own build and test commands.

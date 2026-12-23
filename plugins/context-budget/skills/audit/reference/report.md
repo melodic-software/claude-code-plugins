@@ -66,6 +66,16 @@ mode; the displayed fraction in cli-parse mode).
    each deny run and the combined additivity run, so a deny-run disclosure is in that list and
    is reported, not dropped. An audit that hit rung 3 reports the structured error's
    remediation here and stops claiming numbers it does not have.
+8. **Next steps.** The last lines of a bare audit that prints an edit, also when the request asked
+   you to apply it. A `fix` reply follows the Fix path in SKILL.md instead.
+   - **The edit is for a project settings file:** "To have it applied one lever at a time, with your
+     approval, run `/context-budget:audit fix`." Leave this out for a user-global edit, which `fix`
+     only prints too.
+   - **This run took a baseline snapshot:** "After the edit, ask me to re-measure: I compare a new
+     snapshot with this run's baseline and add the before/after row to the ledger."
+   - **It took none, as with a pasted record:** "Before the edit, run `/context-budget:audit` to take
+     a baseline. After the edit, ask me to re-measure: I compare the two snapshots and add the
+     before/after row to the ledger."
 
 ## Rules
 
