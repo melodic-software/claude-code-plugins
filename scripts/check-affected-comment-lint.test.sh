@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/check-affected.sh scripts/check-affected-gates.txt plugins/code-tidying/git-hooks/* plugins/code-tidying/lib/* plugins/code-tidying/scripts/*
+# test-scope: scripts/check-affected.sh scripts/lib/comment-lint-merge-base.sh scripts/check-affected-gates.txt plugins/code-tidying/git-hooks/* plugins/code-tidying/lib/* plugins/code-tidying/scripts/*
 # shellcheck disable=SC2016
 set -uo pipefail
 unset STANDARDS_DIR
@@ -49,7 +49,8 @@ run -- --base bare
 check "a tree without the comment-lint hook skips comment-lint" \
   '[[ $ERR == *"SKIP comment-lint (no plugins/code-tidying/git-hooks/comment-lint.sh beside this script)"* ]]'
 
-mkdir -p "$repo/plugins/code-tidying" "$repo/docs/conventions"
+mkdir -p "$repo/plugins/code-tidying" "$repo/docs/conventions" "$repo/scripts/lib"
+cp "$SELF_DIR/lib/comment-lint-merge-base.sh" "$repo/scripts/lib/"
 for part in git-hooks lib scripts; do
   cp -R "$SELF_DIR/../plugins/code-tidying/$part" "$repo/plugins/code-tidying/"
 done
@@ -116,7 +117,11 @@ check "the merge-base's org file sets the level, not the org file the branch edi
 git_test_config "$repo" reset -q --hard lint-base
 git_test_config "$repo" rm -q docs/conventions/comment-policy.yaml
 mkdir -p "$repo/lib" "$repo/docs/conventions"
-printf '#!/usr/bin/env bash\n[[ -n "${FAKE_STANDARDS:-}" ]] && printf "%%s\\n" "$FAKE_STANDARDS"\n' >"$repo/lib/org-standards.sh"
+cat >"$repo/lib/org-standards.sh" <<'SH'
+#!/usr/bin/env bash
+[[ -n "${FAKE_STANDARDS:-}" ]] && grep -qx 'standards_repository: acme/rules' "$3/docs/conventions/source-control.yaml" &&
+  printf '%s\n' "$FAKE_STANDARDS"
+SH
 printf 'standards_repository: acme/rules\n' >"$repo/docs/conventions/source-control.yaml"
 git_test_config "$repo" add -A
 git_test_config "$repo" commit -q -m std-base
@@ -132,5 +137,10 @@ check "a merge-base that names a standards repository reads its comment_lint lev
 run -- --base std-base
 check "a standards repository that cannot be read is a named skip, not a pass" \
   '[[ $ERR == *"SKIP comment-lint: "*"acme/rules"*"did not run"* && $ERR != *"FAIL comment-lint"* ]]'
+mkdir -p "$repo/.git/info/lefthook-remotes"
+cp -R "$tmp/rules" "$repo/.git/info/lefthook-remotes/rules-main"
+run -- --base std-base
+check "the checkout lefthook keeps in the clone serves when the org layer cannot be read" \
+  '[[ $RC == 1 && $ERR == *"FAIL comment-lint"* && $ERR == *"tool.sh:8:"* ]]'
 
 test_harness::report

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/code-tidying/git-hooks/comment-lint.sh plugins/code-tidying/git-hooks/comment-lint.py plugins/code-tidying/git-hooks/entries.json plugins/code-tidying/lib/git-hooks/check-lib.sh plugins/code-tidying/scripts/comment-settings.sh plugins/code-tidying/lib/resolve-convention-home.sh plugins/code-tidying/lib/parse-concern-value.sh plugins/code-tidying/lib/yaml-subset.awk plugins/code-tidying/scripts/comment-census.py
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG CLAUDECODE AI_AGENT
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG CLAUDECODE AI_AGENT STANDARDS_DIR
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -201,6 +201,10 @@ commit_all "$clone" 'planted, standards_repository removed'
 out="$(run_gate "$clone")"
 check 'a named standards repository with no checkout does not fail the change' '0' "$?"
 check 'a named standards repository with no checkout is reported' '1' "$(grep -c 'comment_lint acme/rules:.*did not run$' <<<"$out")"
+mkdir -p "$clone/rel/components/comment-policy"
+printf 'comment_posture: necessary\ncomment_lint: block\n' >"$clone/rel/components/comment-policy/comment-policy.org.yaml"
+STANDARDS_DIR=rel run_gate "$clone" >/dev/null
+check 'a relative STANDARDS_DIR is read from the directory the gate runs in' '1' "$?"
 shipped="$clone/.git/info/lefthook-remotes/rules-main/components/comment-policy"
 mkdir -p "$shipped"
 printf 'comment_posture: necessary\ncomment_lint: block\n' >"$shipped/comment-policy.org.yaml"

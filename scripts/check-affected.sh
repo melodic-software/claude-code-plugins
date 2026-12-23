@@ -194,7 +194,7 @@ std_config() {
 
 org_config() {
   local org
-  org="$(bash "$tools/lib/org-standards.sh" dir --root "$tools" 2>/dev/null)" && [[ -f "$org/$1" ]] && printf '%s\n' "$org/$1"
+  org="$(bash "$tools/lib/org-standards.sh" dir --root "${2:-$tools}" 2>/dev/null)" && [[ -f "$org/$1" ]] && printf '%s\n' "$org/$1"
 }
 
 std_unread() {
@@ -501,31 +501,6 @@ else
 fi
 
 comment_lint=plugins/code-tidying/git-hooks/comment-lint.sh
-comment_lint_merge_base_diff() {
-  local d="$out.cl" f files home head std="" rc=0 policy=components/comment-policy/comment-policy.org.yaml
-  head="$(git rev-parse HEAD)" &&
-    git -c init.defaultBranch=lint init --quiet --template= "$d" &&
-    printf '%s\n' "$(cd "$(git rev-parse --git-common-dir)/objects" && pwd -P)" >"$d/.git/objects/info/alternates" &&
-    git -C "$d" update-ref --no-deref HEAD "$merge_base" &&
-    git -C "$d" read-tree "$head" || return 2
-  copy_from_merge_base() {
-    if git cat-file -e "$merge_base:$1" 2>/dev/null; then
-      mkdir -p "$d/$(dirname "$1")" && git show "$merge_base:$1" >"$d/$1"
-    fi
-  }
-  copy_from_merge_base AGENTS.md && copy_from_merge_base CLAUDE.md || return 2
-  home="$(bash "$tools/plugins/code-tidying/lib/resolve-convention-home.sh" --root "$d" --ref "$merge_base" 2>/dev/null)" || home=""
-  [[ -n "$home" && "$home" != /* && "$home" != *..* ]] || home=docs/conventions
-  files="$(bash "$tools/plugins/code-tidying/scripts/comment-settings.sh" --files)" || return 2
-  while IFS= read -r f; do
-    copy_from_merge_base "${home%/}/$f" || return 2
-  done <<<"$files"
-  [[ -f "$d/${home%/}/${policy##*/}" ]] || std="$(org_config "$policy")" || std=""
-  (cd "$d" && STANDARDS_DIR="${std:+"${std%"/$policy"}"}" AI_AGENT=ci sh "$tools/$comment_lint") >"$d/.git/lint.log" 2>&1 || rc=$?
-  cat "$d/.git/lint.log"
-  sed -n 's/^code-tidying: \(.*; the comment lint did not run\)$/SKIP \1/p' "$d/.git/lint.log"
-  return "$rc"
-}
 if ((${#changed[@]} == 0)); then
   skip comment-lint "no changed files"
 elif [[ ! -f "$tools/$comment_lint" ]]; then
@@ -533,6 +508,8 @@ elif [[ ! -f "$tools/$comment_lint" ]]; then
 elif ! python3 -c 'import pygments' >/dev/null 2>&1; then
   skip comment-lint "python3 with pygments not installed"
 else
+  # shellcheck source=lib/comment-lint-merge-base.sh
+  . "$tools/scripts/lib/comment-lint-merge-base.sh" || exit 2
   run_check comment-lint \
     "AI_AGENT=ci sh $comment_lint --worktree for uncommitted edits, else bash plugins/code-tidying/git-hooks/comment-lint-ci.sh HEAD $merge_base" \
     comment_lint_merge_base_diff
