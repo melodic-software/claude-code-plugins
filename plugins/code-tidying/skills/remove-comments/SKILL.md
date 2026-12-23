@@ -80,11 +80,11 @@ whether a run may ask is still decided by the `AskUserQuestion` tool, in the wor
 ## Purpose
 
 Make the code in scope self-describing and remove every comment that does not earn its keep. The
-floor the canonical sources jointly sign: *implementation code only needs comments when the code is
-nonobvious*. The prime target is agent-written code, which over-narrates by default; this is a
-tidy-after-generation pass, not a generation-time ban. The target is over-narration, not density: a
-hand-written contract-heavy file is legitimately comment-dense, and a full pass over one can end at
-zero edits.
+rule of the default posture is [reference/keep-list.md](reference/keep-list.md): what stays cites
+something outside the repository that the code cannot express. The prime target is agent-written
+code, which over-narrates by default; this is a tidy-after-generation pass, not a generation-time
+ban. Under `explanatory` the target is over-narration, not density: a hand-written contract-heavy
+file is legitimately comment-dense, and a full pass over one can end at zero edits.
 
 ## Action router
 
@@ -190,8 +190,7 @@ the gates in [reference/safety.md](reference/safety.md).
 cookies, region markers, repo-local markers the workflow discovers, `remove-comments-ignore` and
 `dissolve-comments-ignore` lines, the comment trailing a `uses:` line pinned to a full commit id,
 whatever its wording), suppression justifications paired with their waiver, legal and
-license headers, `TODO(#issue)` markers, and a comment that is one half of a comment-plus-regression-test
-pair, because deleting half of a paired record is a correctness bug. A pragma that waives a
+license headers, and `TODO(#issue)` markers. A pragma that waives a
 correctness or safety rule stays (deleting it changes lint output, so it is not a comment edit), and
 under `none` and `necessary` its symbol is listed as open root-cause work.
 
@@ -204,8 +203,9 @@ each one a reshape flag naming the symbol and the move that would make the comme
 (rename, extract, a type, an assertion, a redesign). A constraint the code could enforce gets the
 encode step in [actions/remove.md](actions/remove.md#encode-a-constraint).
 
-**What `none` keeps above the floor**: public-API doc comments, except that one which only restates
-the signature is proposed for deletion, never deleted.
+**What `none` keeps above the floor**: public-API doc comments
+([what counts](reference/keep-list.md)), except that one which only restates the signature is
+proposed for deletion, never deleted.
 
 **ADR candidates** (`necessary` and `none`): a deleted comment that records one of this
 repository's own deliberate decisions and names the alternative it was chosen over is an ADR
@@ -221,7 +221,8 @@ glossary-candidate row in the findings file. With no `domain-driven-design` plug
 no row is written.
 
 **What `explanatory` keeps** is the full earn-its-keep contract: the floor, the public-API doc
-comments, unit and sentinel annotations on the adjacent declaration, and every class-C comment that
+comments, unit and sentinel annotations on the adjacent declaration, a comment paired with a
+regression test, and every class-C comment that
 is inexpressible, load-bearing where it is read, and within the line budget.
 
 **No posture loosens a gate.** Every applied deletion carries COMMENT-ONLY (DOCSTRING-ONLY for a
