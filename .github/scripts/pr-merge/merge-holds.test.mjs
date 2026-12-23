@@ -1281,7 +1281,7 @@ test("with merge.pin-hold off, a lanes App pin that names another head holds not
 test("in the merge queue, an approval of another head lifts no FAIL hold", async () => {
   const { code, out } = await queued(report("verify:earlier-fail"), [{ ...approve, commit_id: OLD }]);
   assert.equal(code, 1, out);
-  assert.match(out, /verify:earlier-fail/);
+  assert.match(out, /verify:earlier-fail.*arms it again, or an approving review of this head by a person on the trusted-actor list lifts it, then re-queue\.$/m);
 });
 
 test("in the merge queue, a missing or unreadable reader report holds", async () => {

@@ -8,7 +8,7 @@ source "$LIB_DIR/hook-test-helpers.sh"
 # shellcheck source=hook-git.sh
 source "$LIB_DIR/hook-git.sh"
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 WORK="$(cd -P "$WORK" && pwd)"
 
