@@ -21,7 +21,7 @@ while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" 
 REPO_SCRIPTS="$_repo_root/scripts"
 [[ -f $REPO_SCRIPTS/lib/changelog-fragments.sh ]] || skip_suite "no scripts/lib/changelog-fragments.sh at $REPO_SCRIPTS"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 P=plugins/demo
@@ -69,7 +69,7 @@ TEMPLATE="$TEST_TMPDIR/template"
 build_fixture "$TEMPLATE" demo
 mkfixture() {
   local r
-  r="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")"
+  r="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")" || exit 2
   cp -R "$TEMPLATE/." "$r"
   printf '%s' "$r"
 }
@@ -87,7 +87,7 @@ assert_changelog_is_main() {
   assert_eq "$1" "$(git -C "$r" show "main:$P/CHANGELOG.md")" "$(cat "$r/$P/CHANGELOG.md")"
 }
 
-r=$(mkfixture)
+r=$(mkfixture) || exit 2
 bump "$r" demo 1.3.0 'new desc' '### Added
 
 - **New thing.** Detail.'
@@ -109,7 +109,7 @@ out=$(run "$r" "$CONVERT" main)
 assert_exit "second run exits 0" 0 "$?"
 assert_eq "no second fragment" 1 "$(fragment "$r" demo | wc -l | tr -d ' ')"
 
-r=$(mkfixture)
+r=$(mkfixture) || exit 2
 bump "$r" demo 1.2.1 desc '- Plain bullet.'
 out=$(run "$r" "$CONVERT" main)
 assert_exit "plain entry converts" 0 "$?"
@@ -119,7 +119,7 @@ assert_contains "wrapped under Changed" "$(cat "$r/$f")" "### Changed
 
 - Plain bullet."
 
-r=$(mkfixture)
+r=$(mkfixture) || exit 2
 bump "$r" other 1.3.0 desc '- Other change.'
 out=$(run "$r" "$CONVERT" main)
 assert_exit "unlisted plugin: exit 0" 0 "$?"
@@ -133,7 +133,7 @@ out=$(run "$r" "$CONVERT" main)
 assert_exit "no list: exit 0" 0 "$?"
 assert_eq "no list: bump kept" 1.3.0 "$(version_of "$r" demo)"
 
-r=$(mkfixture)
+r=$(mkfixture) || exit 2
 write_plugin "$r" demo 1.2.1 desc "$BASE"
 git -C "$r" commit -qam 'bump only' >/dev/null 2>&1
 out=$(run "$r" "$CONVERT" main)
@@ -141,7 +141,7 @@ assert_exit "no heading: exit 1" 1 "$?"
 assert_contains "names the plugin" "$out" "left for manual conversion: plugins/demo"
 assert_eq "left untouched" 1.2.1 "$(version_of "$r" demo)"
 
-r=$(mkfixture)
+r=$(mkfixture) || exit 2
 bump "$r" demo 2.0.0 desc '### Removed
 
 - Old flag.
@@ -161,7 +161,7 @@ assert_contains "both sections kept" "$(cat "$r/$f")" "### Removed
 
 - A crash."
 
-r=$(mkfixture)
+r=$(mkfixture) || exit 2
 entry 1.3.0 6 '- Second change.' && E2=$E
 entry 1.2.1 5 '### Fixed
 
@@ -182,13 +182,13 @@ assert_contains "both entries, each sectioned" "$(cat "$r/$f")" "### Changed
 - First fix."
 assert_changelog_is_main "CHANGELOG back to base"
 
-r=$(mkfixture)
+r=$(mkfixture) || exit 2
 bump "$r" demo 1.1.9 desc '- Odd.'
 out=$(run "$r" "$CONVERT" main)
 assert_exit "downgrade: exit 1" 1 "$?"
 assert_contains "names the downgrade" "$out" "version went from 1.2.0 to 1.1.9"
 
-r=$(mkfixture)
+r=$(mkfixture) || exit 2
 bump "$r" demo 1.2.1 desc '### Notes
 
 - Something.'
@@ -197,7 +197,7 @@ assert_exit "unknown section: exit 1" 1 "$?"
 assert_contains "names the section" "$out" 'unknown section "### Notes"'
 assert_contains "still converted" "$(cat "$r/$(fragment "$r" demo)")" "### Notes"
 
-r=$(mkfixture)
+r=$(mkfixture) || exit 2
 bump "$r" demo 1.3.0 desc '### Added
 
 - PR thing.'
@@ -215,7 +215,7 @@ assert_eq "main's change to other kept" 1.2.1 "$(version_of "$r" other)"
 GIT_EDITOR=true git -C "$r" merge --continue >/dev/null 2>&1
 assert_exit "merge concludes" 0 "$?"
 
-r=$(mkfixture)
+r=$(mkfixture) || exit 2
 bump "$r" demo 1.3.0 a '- PR change.'
 {
   git -C "$r" checkout -q main
@@ -237,7 +237,7 @@ out=$(run "$r" "$CONVERT" main)
 assert_exit "rebase in progress: exit 2" 2 "$?"
 
 if [[ -f $REPO_SCRIPTS/check-changelog-fragments.sh && -f $REPO_SCRIPTS/check-changelog-parity.sh ]]; then
-  r=$(mkfixture)
+  r=$(mkfixture) || exit 2
   {
     cp "$REPO_SCRIPTS/new-changelog-fragment.sh" "$REPO_SCRIPTS/check-changelog-fragments.sh" \
       "$REPO_SCRIPTS/check-changelog-parity.sh" "$r/scripts/"
@@ -263,7 +263,7 @@ else
   skip_case "real fragment scripts not found at $REPO_SCRIPTS"
 fi
 
-r=$(mkfixture)
+r=$(mkfixture) || exit 2
 bump "$r" demo 1.3.0 desc '### Added
 
 - PR feature.'
@@ -292,7 +292,7 @@ assert_contains "PR text in the fragment" "$(cat "$r/$f")" "- PR feature."
 assert_not_contains "main's text not in the fragment" "$(cat "$r/$f")" "Main fix."
 assert_contains "level against main's version" "$(cat "$r/$f")" "bump: minor"
 
-r=$(mkfixture)
+r=$(mkfixture) || exit 2
 entry 1.2.1 5 '- Heading only.'
 write_plugin "$r" demo 1.2.0 desc "$E$BASE"
 git -C "$r" commit -qam 'heading only' >/dev/null 2>&1
@@ -300,7 +300,7 @@ out=$(run "$r" "$CONVERT" main)
 assert_exit "heading without bump: exit 1" 1 "$?"
 assert_contains "names it" "$out" "CHANGELOG.md gained a version heading but plugin.json stayed at 1.2.0"
 
-r=$(mkfixture)
+r=$(mkfixture) || exit 2
 bump "$r" demo 1.2.1 desc '### Changed
 
 - Example:
@@ -318,7 +318,7 @@ f=$(fragment "$r" demo)
 assert_contains "entry not cut at the fence" "$(cat "$r/$f")" "- After the fence."
 assert_changelog_is_main "CHANGELOG back to base"
 
-r=$(mkfixture)
+r=$(mkfixture) || exit 2
 bump "$r" demo 1.3.0 desc '- Locked change.'
 : >"$(git -C "$r" rev-parse --absolute-git-dir)/index.lock"
 out=$(run "$r" "$CONVERT" main)
