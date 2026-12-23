@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/merge-queue/evaluate-queue-health.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/classify-ejection.ts
+// test-scope: .github/capabilities/merge-queue/evaluate-queue-health.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/classify-ejection.ts .github/scripts/pr-pipeline/dependabot-policy.mjs lib/yaml-subset.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
