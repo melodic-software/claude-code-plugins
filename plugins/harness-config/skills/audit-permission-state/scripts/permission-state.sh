@@ -57,7 +57,7 @@ NL_SENTINEL=$'\x01MULTILINE\x01'
 
 # shellcheck disable=SC2016 # a jq program: $k and $nl are jq variables, and must not expand in the shell
 RULES_JQ='("allow", "ask", "deny") as $k
-  | try (.permissions[$k] // [] | .[] | if test("[\n\r]") then $nl + gsub("[\n\r]"; " ") else . end
+  | .[] | try (.permissions[$k] // [] | .[] | if test("[\n\r]") then $nl + gsub("[\n\r]"; " ") else . end
     | "\($k) \(.)") catch empty'
 
 crlf_strip() { sed 's/\r$//'; }
@@ -167,7 +167,7 @@ emit_rules() {
         ;;
       *) printf 'rule %s %s %s %s\n' "$scope" "$surface" "$kind" "$rule" ;;
     esac
-  done < <(jq -r --arg nl "$NL_SENTINEL" "$RULES_JQ" 2>/dev/null | tr -d '\r')
+  done < <(jq -rs --arg nl "$NL_SENTINEL" "$RULES_JQ" 2>/dev/null | tr -d '\r')
 }
 
 emit_file_conf() {

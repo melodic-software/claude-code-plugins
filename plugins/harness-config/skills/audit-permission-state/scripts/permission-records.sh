@@ -15,7 +15,6 @@ function text_of(start,   i, s) {
 function tool_of(t,   p) { p = index(t, "("); return p ? substr(t, 1, p - 1) : t }
 '
 
-# Sets `records` from stdin, or on a terminal from the upstream stage <script>.
 read_records() {
   local upstream="$1" purpose="$2"
   if [[ ! -t 0 ]]; then

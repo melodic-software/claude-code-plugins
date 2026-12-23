@@ -147,6 +147,13 @@ assert_eq "a non-string entry ends only its own rule list, and the lists keep th
 assert_contains "a rule holding a newline is noted under its own kind" "$OUT_MIXED" "NOTE: project settings deny rule contains a literal newline"
 assert_contains "and its text is reported on one line" "$OUT_MIXED" "in the file: Bash(a b)"
 
+STREAM="$TEST_TMPDIR/stream"
+mkdir -p "$STREAM/proj/.claude" "$STREAM/home/.claude" "$STREAM/pol" "$STREAM/sd"
+jq -n '{permissions:{allow:["Bash(a)"],deny:["Bash(b)"]}}, {permissions:"x"}, {permissions:{allow:["Bash(c)"]}}' >"$STREAM/proj/.claude/settings.json"
+assert_eq "a file holding several JSON documents groups its rules by kind" \
+  $'rule project settings allow Bash(a)\nrule project settings allow Bash(c)\nrule project settings deny Bash(b)' \
+  "$(run_tree "$STREAM" | grep '^rule ')"
+
 OUT_SAME=$(env -u CLAUDE_CONFIG_DIR HOME="$FX/home" \
   PERMISSION_STATE_FIXTURE_DIR="$FX/proj" \
   PERMISSION_STATE_STARTDIR="$FX/proj" \

@@ -275,7 +275,6 @@ is_plugin_skill() {
   return 1
 }
 
-# The builtin glob names literal text every match must hold, so most rules start no process.
 rule_matches() {
   # shellcheck disable=SC2053 # $2 is a glob on purpose
   [[ "$1" == $2 ]] || return 0
