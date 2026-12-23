@@ -14,7 +14,7 @@ fail() {
   printf 'FAIL: %s\n  %s\n' "$1" "$2" >&2
 }
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 mkdir -p "$TMP/deep/1/2/3/empty" "$TMP/named"

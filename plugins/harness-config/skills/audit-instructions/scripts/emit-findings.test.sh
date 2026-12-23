@@ -8,7 +8,7 @@ EMIT="$SCRIPT_DIR/emit-findings.sh"
 SCAN="$SCRIPT_DIR/instruction-scan.sh"
 FIXTURES="$(cd "$SCRIPT_DIR/../evals/fixtures" && pwd)"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0

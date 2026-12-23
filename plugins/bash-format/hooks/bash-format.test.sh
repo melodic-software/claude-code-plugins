@@ -77,8 +77,8 @@ if ! command -v shfmt >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
   exit 0
 fi
 
-WORK="$(mktemp -d)"
-UNRELATED="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
+UNRELATED="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK" "$UNRELATED"' EXIT
 
 mapfile -t ROW_ARGS < <(jq -r '.hooks.PostToolUse[0].hooks[0].args[]' "$HOOKS_JSON" | sed "s#\${CLAUDE_PLUGIN_ROOT}#$PLUGIN_ROOT#g")
@@ -226,7 +226,7 @@ expect "kill switch off: silent and the file untouched" "0|$TABBED" "$?|$OUT$(ca
 REPO_NF="$WORK/no-shfmt"
 new_repo "$REPO_NF"
 printf '%s\n' "$TABBED" >"$REPO_NF/app.sh"
-FAKEBIN="$(mktemp -d "$WORK/fakebin.XXXXXX")"
+FAKEBIN="$(mktemp -d "$WORK/fakebin.XXXXXX")" || exit 2
 for t in bash jq git dirname basename cat env printf mktemp mkdir find tr awk grep sed uname sleep cygpath realpath readlink node; do
   real_t="$(command -v "$t" 2>/dev/null)" || continue
   [[ "$t" == node ]] && real_t="$(node -e 'process.stdout.write(process.execPath)')"
@@ -258,7 +258,7 @@ else
   echo "SKIP: symlinks unavailable on this filesystem -- symlinked-root case skipped"
 fi
 
-STUBDIR="$(mktemp -d "$WORK/shfmtstub.XXXXXX")"
+STUBDIR="$(mktemp -d "$WORK/shfmtstub.XXXXXX")" || exit 2
 cat >"$STUBDIR/shfmt" <<'STUB'
 #!/usr/bin/env bash
 # Simulate shfmt < 3.8: --apply-ignore is an unknown flag -> the Go flag
@@ -281,7 +281,7 @@ printf '%s\n' "$TABBED" >"$REPO_OLD/x.sh"
 fire "$(payload Edit "$REPO_OLD/x.sh")" PATH="$STUBDIR:$PATH" >/dev/null
 expect "shfmt<3.8 (--apply-ignore rejected) -> plain -w fallback still formats" "$SPACED" "$(cat "$REPO_OLD/x.sh")"
 
-STUBDIR2="$(mktemp -d "$WORK/shfmtstub2.XXXXXX")"
+STUBDIR2="$(mktemp -d "$WORK/shfmtstub2.XXXXXX")" || exit 2
 cat >"$STUBDIR2/shfmt" <<'STUB2'
 #!/usr/bin/env bash
 has_ignore=0 has_version=0
@@ -312,7 +312,7 @@ else
   fail "opt-out discarded by fallback: $(cat "$REPO_TRANSIENT/x.sh")"
 fi
 
-STUBDIR3="$(mktemp -d "$WORK/shfmtstub3.XXXXXX")"
+STUBDIR3="$(mktemp -d "$WORK/shfmtstub3.XXXXXX")" || exit 2
 cat >"$STUBDIR3/shfmt" <<'STUB3'
 #!/usr/bin/env bash
 for a in "$@"; do

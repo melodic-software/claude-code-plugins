@@ -221,7 +221,7 @@ async function handleResolvedReleaseBlocker(
     });
   }
   const mainSha = (env.MAIN_SHA ?? "").trim();
-  const prRef = mergedPrNumber !== null ? ` (#${mergedPrNumber})` : "";
+  const prRef = mergedPrNumber === null ? "" : ` (#${mergedPrNumber})`;
   const shaNote = mainSha ? ` at \`main\` \`${mainSha.slice(0, 12)}\`` : "";
   const resolutionComment = `Resolved automatically: \`release/plugins\` pull request${prRef} merged cleanly${shaNote}.`;
   const circuitBreakerClose = await publisher.closeResolvedBlocker(
