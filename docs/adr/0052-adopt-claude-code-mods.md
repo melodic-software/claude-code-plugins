@@ -242,8 +242,7 @@ step without the managed-settings write or drops it.
 
 Every pointer above outside the amendment is as of 2026-10-03, Claude Code 2.1.288. Re-derive this record when:
 
-- `upstream-apply-changelog.yml` opens a pull request for a new Claude Code release: run the quick
-  check in
+- Claude Code has a new release. Nothing starts this check, so a person runs the quick check in
   [go-no-go.md](../upstream/claude-code-mods/go-no-go.md#quick-check-for-a-claude-code-release);
 - a docs page under `docs/en/plugins/mods/` adds an early-access or "without notice" warning;
 - `sec-default` starts holding a hook or `$` call either guard mod uses (the table under

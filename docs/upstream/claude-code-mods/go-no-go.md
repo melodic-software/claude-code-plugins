@@ -479,8 +479,8 @@ any change to the types header in the run, with the build that wrote it.
 
 ## Quick check for a Claude Code release
 
-Any pull request that `upstream-apply-changelog.yml` opens for a new release runs **criteria 1 to 3
-and the replaced criterion 5**. A few minutes. This is ADR 0052's first recheck trigger.
+For a new Claude Code release, run **criteria 1 to 3 and the replaced criterion 5**. A few minutes.
+Nothing starts it, so a person runs it by hand. This is ADR 0052's first recheck trigger.
 
 1. Record the version three ways, because every baseline is pinned to a build and a minor bump can
    change behavior:
