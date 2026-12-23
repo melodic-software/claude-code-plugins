@@ -65,8 +65,9 @@ gets neither the grader nor a note.
 
 Every case's `allowed_tools` is Read, Glob, Grep and Skill, plus the tools its
 skill needs to run, read from the skill's SKILL.md: Bash when the body holds a
-pre-computed context line (!`command`), which runs at load so the slash command
-fails to load when the run grants no Bash, or tells Claude to run something through Bash; then
+pre-computed context line (!`command`) or a block fenced with ```!, which runs at
+load so the slash command fails to load when the run grants no Bash, or tells
+Claude to run something through Bash; then
 each tool in the frontmatter's `allowed-tools`, with a `Bash(git *)`-style
 pattern reduced to its tool name. The list keeps that order with no repeats.
 
