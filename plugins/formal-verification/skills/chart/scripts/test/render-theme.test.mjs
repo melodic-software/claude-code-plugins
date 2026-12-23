@@ -16,7 +16,7 @@ const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 import { strict as assert } from "node:assert";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -122,6 +122,16 @@ test("CLI render-theme.mjs drops below-floor contrast overrides and reports noti
     assert.equal(run.status, 0);
     assert.doesNotMatch(run.stdout, /--fg:\s*#EAE8E1/i);
     assert.match(run.stderr, /notice:.*light fg:.*4\.5/);
+  });
+});
+
+test("CLI render-theme.mjs prints the CSS when reached through a symlink", () => {
+  withTempRepo((root) => {
+    const link = join(root, "plugin");
+    symlinkSync(_PLUGIN_ROOT, link, "junction");
+    const run = spawnSync("node", [join(link, "skills/chart/scripts/render-theme.mjs"), "--project-root", root], { encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, /--pele-bg:/);
   });
 });
 

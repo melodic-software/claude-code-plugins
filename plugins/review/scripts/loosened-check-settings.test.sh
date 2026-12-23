@@ -340,6 +340,11 @@ manifest="$SCRIPT_DIR/../.claude-plugin/plugin.json"
 assert_eq "case 11: the plugin declares no userConfig option for the record" "0" \
   "$(grep -c '"loosened_check_decision_record"' "$manifest")"
 
+ln -s "$SCRIPT_DIR/.." "$TEST_TMPDIR/linked-plugin"
+assert_eq "case 12: a run through a symlinked plugin path prints the same settings" \
+  "$(node "$RESOLVE" --root "$R4" --ref origin/main)" \
+  "$(node "$TEST_TMPDIR/linked-plugin/scripts/loosened-check-settings.mjs" --root "$R4" --ref origin/main)"
+
 if [[ "$FAILED" -eq 0 ]]; then
   printf '\nAll %d checks passed.\n' "$CASE_NUM"
   exit 0

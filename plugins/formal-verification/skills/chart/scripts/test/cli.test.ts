@@ -203,9 +203,12 @@ test("a relative --jar and --java resolve against the caller's folder, not TLC's
       `exec ${JSON.stringify(path.join(here, "java.ts"))} "$@"\n`,
     { mode: 0o755 },
   );
-  const r = run(path.join(corpus, "Login"), { java: path.join("bin", "java"), cwd: work });
-  assert.equal(r.stderr, "");
-  assert.equal(r.status, 0);
+  fs.copyFileSync(path.join(work, "bin", "java"), path.join(work, "bin\\java"));
+  for (const java of ["bin/java", "bin\\java"]) {
+    const r = run(path.join(corpus, "Login"), { java, cwd: work });
+    assert.equal(r.stderr, "", java);
+    assert.equal(r.status, 0, java);
+  }
 });
 
 const timerMax = Math.floor((2 ** 31 - 1) / 1000);

@@ -49,6 +49,15 @@ out="$(run_scan)"
 assert_contains "top-level build dir inventoried" "$out" "src/bin"
 assert_not_contains "build dir under pruned node_modules skipped" "$out" "node_modules/pkg/bin"
 
+mkdir -p "$TEST_TMPDIR/repo/src/bin/obj/__pycache__"
+head -c 200000 /dev/zero >"$TEST_TMPDIR/repo/src/bin/obj/__pycache__/m.pyc"
+out="$(run_scan)"
+want=0
+for top in .pytest_cache .ruff_cache src/bin; do
+  want=$((want + $(du -sk "$TEST_TMPDIR/repo/$top" | awk '{print $1}') * 1024))
+done
+assert_contains "a cache or build dir inside a listed dir is counted once" "$out" "Total reclaimable: $want"
+
 OFF="$TEST_TMPDIR/offline"
 git init -q -b main "$OFF"
 git -C "$OFF" config user.email "t@example.com"

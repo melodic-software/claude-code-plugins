@@ -190,7 +190,7 @@ git -C "$NU_REPO" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
 git -C "$NU_REPO" checkout -q -b feat/never-pushed
 echo b >"$NU_REPO/b"
 git -C "$NU_REPO" add b
-git -C "$NU_REPO" commit -qm b
+git -C "$NU_REPO" commit -qm "explain [origin/x: gone] in the output"
 git -C "$NU_REPO" checkout -q main
 nu_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$NU_REPO' && bash '$AUDIT'")"
 check_facts "no-upstream repo" "$NU_REPO" "$nu_out"
@@ -1327,19 +1327,15 @@ else
   skip_case "big fixture tallies need jq"
 fi
 
-assert_contains "ambiguous short name: no tip, loss undetermined" "$big_out" "Branch: heads/v1
-Tip: unresolved
-Tier: REVIEW
-Age days: 0
-PR: none
-Unpushed: no upstream (no origin/main to compare)
-Loss: undetermined (tip unresolved)"
+assert_contains "a branch that shares a tag's name is reported by its own name and tip" "$big_out" "Branch: v1
+Tip: $(git -C "$FIXTURES/big/repo" rev-parse refs/heads/v1)
+Tier: REVIEW"
 unresolved="$(grep -c '^Tip: unresolved$' <<<"$big_out")"
 capture_rows="$(awk -F'\t' 'NF == 10 && $2 ~ /^[0-9a-f]+$/ && length($2) >= 40 { n++ } END { print n + 0 }' "$FIXTURES/big.tsv")"
-if [[ "$unresolved" == 3 && "$capture_rows" == $((big_heads - 3)) ]]; then
-  pass "ambiguous short names: 3 unresolved tips, and they alone have no capture row"
+if [[ "$unresolved" == 0 && "$capture_rows" == "$big_heads" ]]; then
+  pass "big fixture: every branch has a tip and a capture row"
 else
-  fail "ambiguous short names: 3 unresolved tips, and they alone have no capture row" "3 and $((big_heads - 3))" "$unresolved and $capture_rows"
+  fail "big fixture: every branch has a tip and a capture row" "0 and $big_heads" "$unresolved and $capture_rows"
 fi
 assert_contains "an upstream that exists but is no commit is still an upstream" "$(awk '/^Branch: feat\/nc$/ { p = 1 } p { print } /^Reason: / { if (p) exit }' <<<"$big_out")" "ahead of origin/feat/nc"
 

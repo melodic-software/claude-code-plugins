@@ -83,6 +83,15 @@ class AudioTest(unittest.TestCase):
                 self.assertEqual(sfx.main(["--params", str(f), "--out", out]), 1)
             self.assertEqual(sfx.main(["--params", '{"freq": null}', "--out", out]), 1)
 
+    def test_a_rate_below_one_exits_two_and_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "x.wav"
+            for rate in ("0", "-1"):
+                args = ["--out", str(out), "--rate", rate]
+                self.assertEqual(sfx.main(["--preset", "coin", *args]), 2)
+                self.assertEqual(mml.main([*args, "c"]), 2)
+            self.assertFalse(out.exists())
+
     def test_gameboy_rejects_a_fifth_channel(self):
         score = "c | d | e | f | g"
         with self.assertRaises(ValueError):
