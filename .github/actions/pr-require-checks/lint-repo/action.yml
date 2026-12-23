@@ -22,6 +22,8 @@ runs:
   steps:
   - name: Fetch base
     uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
+    with:
+      full-blobs: ${{ contains(',schedule,workflow_dispatch,', format(',{0},', github.event_name)) }}
   - name: Set up Python
     uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
     with:
