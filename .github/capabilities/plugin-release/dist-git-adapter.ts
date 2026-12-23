@@ -51,6 +51,17 @@ export const redactSecret = (text: string, token?: string): string => {
   return text.split(token).join("[REDACTED]").split(encoded).join("[REDACTED]");
 };
 
+const lstatOrNull = (targetPath: string): fs.Stats | null => {
+  try {
+    return fs.lstatSync(targetPath);
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      return null;
+    }
+    throw error;
+  }
+};
+
 const resolveConfinedPath = (repoRoot: string, relPath: string): string => {
   const normalizedRoot = path.resolve(repoRoot);
   if (relPath.startsWith("/") || /^[A-Za-z]:/u.test(relPath) || relPath.includes("\\")) {
@@ -65,10 +76,11 @@ const resolveConfinedPath = (repoRoot: string, relPath: string): string => {
   let current = normalizedRoot;
   for (const segment of rel.split(path.sep).filter(Boolean)) {
     current = path.join(current, segment);
-    if (!fs.existsSync(current)) {
+    const stat = lstatOrNull(current);
+    if (stat === null) {
       break;
     }
-    if (fs.lstatSync(current).isSymbolicLink()) {
+    if (stat.isSymbolicLink()) {
       throw new Error(`Refusing symlink segment in path: ${relPath}`);
     }
     const realRel = path.relative(realRoot, fs.realpathSync(current));
@@ -167,18 +179,77 @@ const writeDistTreeOid = (
   }
 };
 
+interface DistAncestryCheck {
+  readonly repoRoot: string;
+  readonly remoteTarget: string;
+  readonly commitSha: string;
+  readonly distTipSha: string;
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly token?: string | undefined;
+}
+
+const verifyDistAncestry = (check: DistAncestryCheck): void => {
+  if (check.commitSha === check.distTipSha) {
+    return;
+  }
+  const initialCheck = runGit(
+    check.repoRoot,
+    ["merge-base", "--is-ancestor", check.commitSha, check.distTipSha],
+    check.env,
+    check.token,
+  );
+  if (initialCheck.status === 0) {
+    return;
+  }
+  const fetchedHistory = runGit(
+    check.repoRoot,
+    ["fetch", "--no-tags", check.remoteTarget, "refs/heads/dist"],
+    check.env,
+    check.token,
+  );
+  if (fetchedHistory.status !== 0) {
+    throw new Error(`Failed to fetch dist history for ancestry verification: ${fetchedHistory.stderr}`);
+  }
+  const verified = runGit(
+    check.repoRoot,
+    ["merge-base", "--is-ancestor", check.commitSha, check.distTipSha],
+    check.env,
+    check.token,
+  );
+  if (verified.status !== 0) {
+    throw new Error(
+      `Refusing unverified pinned SHA ${check.commitSha}: commit is not an ancestor of dist tip ${check.distTipSha}`,
+    );
+  }
+};
+
 export const fetchDistCommit = (
   options: DistGitAdapterOptions,
   remote: string,
   commitSha: string,
+  distTipSha?: string,
 ): void => {
   if (!SHA_40_HEX_RE.test(commitSha)) {
     throw new Error(`Invalid commit SHA for dist fetch: "${commitSha}"`);
+  }
+  if (distTipSha !== undefined && !SHA_40_HEX_RE.test(distTipSha)) {
+    throw new Error(`Invalid dist tip SHA for ancestry check: "${distTipSha}"`);
   }
   const repoRoot = path.resolve(options.repoRoot);
   const authEnv = buildTransientAuthEnv(options.env ?? process.env, options.token);
   const target = resolveRemoteTarget(remote, options);
   ensureParentCommitPresent(repoRoot, target, commitSha, authEnv, options.token);
+  if (distTipSha !== undefined) {
+    ensureParentCommitPresent(repoRoot, target, distTipSha, authEnv, options.token);
+    verifyDistAncestry({
+      repoRoot,
+      remoteTarget: target,
+      commitSha,
+      distTipSha,
+      env: authEnv,
+      token: options.token,
+    });
+  }
 };
 
 export const createDistGitPublishPort = (options: DistGitAdapterOptions): GitPublishPort => {

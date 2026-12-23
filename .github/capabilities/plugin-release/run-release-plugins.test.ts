@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/plugin-release/run-release-plugins.ts .github/capabilities/plugin-release/dist-release-pipeline.ts .github/capabilities/plugin-release/dist-git-adapter.ts .github/capabilities/plugin-release/dist-publisher.ts .github/capabilities/plugin-release/marketplace-projector.ts .github/capabilities/plugin-release/release-planner.ts .github/scripts/lib/step-runtime.mjs scripts/plugin-bundles/package.json scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/tree-digest.ts scripts/plugin-bundles/ports.ts
+// test-scope: .github/capabilities/plugin-release/run-release-plugins.ts .github/capabilities/plugin-release/dist-release-pipeline.ts .github/capabilities/plugin-release/dist-git-adapter.ts .github/capabilities/plugin-release/dist-publisher.ts .github/capabilities/plugin-release/marketplace-projector.ts .github/capabilities/plugin-release/release-planner.ts .github/package.json .github/scripts/lib/step-runtime.mjs .github/scripts/plugin-bundles.ts scripts/plugin-bundles/package.json scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/tree-digest.ts scripts/plugin-bundles/ports.ts
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -70,7 +70,7 @@ test("runReleasePlugins emits notice when nothing released and nothing skipped, 
   assert.match(fs.readFileSync(failSummary, "utf8"), /exited 2/u);
 });
 
-test("runReleasePlugins falls back to runner when origin/dist is absent and emits dist-sha on bootstrap or dist release", () => {
+test("runReleasePlugins falls back when dist is absent or unpinned, emits dist-sha on bootstrap, and records dist pipeline throws cleanly", () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "release-plugins-dist-"));
   const ghOut = path.join(temp, "github-output.txt");
   const summaryPath = path.join(temp, "summary.md");
@@ -108,6 +108,33 @@ test("runReleasePlugins falls back to runner when origin/dist is absent and emit
   assert.equal(runnerCalls, 1);
   assert.match(outChunks.join(""), /falling back to fragment-only release/u);
 
+  const unpinnedRc = runReleasePlugins(
+    {
+      RUNNER_TEMP: temp,
+      GITHUB_OUTPUT: ghOut,
+      GITHUB_STEP_SUMMARY: summaryPath,
+      DIST_PUBLISH: "true",
+    },
+    () => {
+      runnerCalls += 1;
+      return { status: 0, stdout: "", stderr: "" };
+    },
+    {
+      writeStdout: (chunk) => outChunks.push(chunk),
+      writeStderr: () => {},
+      runDistPipeline: () => ({
+        mode: "fallback-unpinned",
+        distSha: null,
+        releasedCount: 0,
+        stdout: "",
+        stderr: "",
+      }),
+    },
+  );
+  assert.equal(unpinnedRc, 0);
+  assert.equal(runnerCalls, 2);
+  assert.match(outChunks.join(""), /not yet pinned to git-subdir SHAs/u);
+
   const distSha = "3333333333333333333333333333333333333333";
   const distOut = path.join(temp, "github-output-dist.txt");
   const distSummary = path.join(temp, "summary-dist.md");
@@ -138,4 +165,32 @@ test("runReleasePlugins falls back to runner when origin/dist is absent and emit
   assert.match(emitted, /^released=0$/mu);
   assert.match(emitted, new RegExp(`^dist-sha=${distSha}$`, "mu"));
   assert.match(fs.readFileSync(distSummary, "utf8"), /refs\/heads\/dist/u);
+
+  const throwSummary = path.join(temp, "summary-throw.md");
+  const errChunks: string[] = [];
+  const secretToken = "ghs_super_secret_dist_token";
+  const throwRc = runReleasePlugins(
+    {
+      RUNNER_TEMP: temp,
+      GITHUB_OUTPUT: distOut,
+      GITHUB_STEP_SUMMARY: throwSummary,
+      DIST_PUBLISH: "true",
+      GH_TOKEN: secretToken,
+    },
+    () => {
+      throw new Error("legacy runner should not run on dist pipeline error");
+    },
+    {
+      writeStdout: () => {},
+      writeStderr: (chunk) => errChunks.push(chunk),
+      runDistPipeline: () => {
+        throw new Error(`push failed using ${secretToken}`);
+      },
+    },
+  );
+  assert.equal(throwRc, 1);
+  assert.equal(errChunks.join("").includes(secretToken), false);
+  assert.match(errChunks.join(""), /\[REDACTED\]/u);
+  assert.equal(fs.readFileSync(path.join(temp, "release-errors.txt"), "utf8").includes(secretToken), false);
+  assert.match(fs.readFileSync(throwSummary, "utf8"), /dist-release-pipeline.*exited 1/u);
 });

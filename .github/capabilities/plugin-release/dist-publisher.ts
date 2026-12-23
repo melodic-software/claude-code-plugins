@@ -1,5 +1,5 @@
 export const DEFAULT_DIST_AUTHOR_NAME = "melodic-release[bot]";
-export const DEFAULT_DIST_AUTHOR_EMAIL = "337859524+melodic-release[bot]@users.noreply.github.com";
+export const DEFAULT_DIST_AUTHOR_EMAIL = "337859524+melodic-release[bot]@users.noreply.github.com"; // magic-id: allow melodic-release[bot] GitHub App noreply address (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 
 const SHA_40_HEX_RE = /^[0-9a-f]{40}$/u;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/u;
@@ -44,6 +44,7 @@ export interface DistStampSpec {
 export interface PublishDistOptions {
   readonly distDir: string;
   readonly releases: readonly DistStampSpec[];
+  readonly preStampedPlugins?: readonly string[] | undefined;
   readonly date: string;
   readonly remote?: string;
   readonly branch?: string;
@@ -230,7 +231,13 @@ const validatePublishOptions = (
   if (distDir.length === 0) {
     throw new Error("distDir must not be empty");
   }
-  if (options.releases.length === 0 && !options.allowBootstrap) {
+  const preStamped = options.preStampedPlugins ?? [];
+  for (const name of preStamped) {
+    if (!PLUGIN_NAME_RE.test(name)) {
+      throw new Error(`Invalid plugin name "${name}" in preStampedPlugins`);
+    }
+  }
+  if (options.releases.length === 0 && preStamped.length === 0 && !options.allowBootstrap) {
     throw new Error("publishDistRelease requires at least one plugin release");
   }
   if (!DATE_RE.test(options.date)) {
@@ -252,8 +259,9 @@ export const publishDistRelease = (
   options: PublishDistOptions,
 ): PublishDistResult => {
   const { distDir, remote, branch } = validatePublishOptions(options);
+  const preStamped = options.preStampedPlugins ?? [];
   const priorDistSha = resolvePriorDistSha(port, remote, branch, options.allowBootstrap ?? false);
-  if (options.releases.length === 0 && priorDistSha !== null) {
+  if (options.releases.length === 0 && preStamped.length === 0 && priorDistSha !== null) {
     throw new Error(
       `Refusing empty dist publish: ${remote}/${branch} already exists at ${priorDistSha}`,
     );
@@ -267,7 +275,7 @@ export const publishDistRelease = (
     port.writeTextFile(write.changelogPath, write.updatedChangelog);
   }
 
-  const stampedPlugins = pendingWrites.map((w) => w.plugin);
+  const stampedPlugins = [...new Set([...preStamped, ...pendingWrites.map((w) => w.plugin)])];
   const defaultMessage =
     stampedPlugins.length === 0
       ? `chore(dist): bootstrap assembled plugins (${options.date})`

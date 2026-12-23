@@ -1,10 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { assemblePlugins, loadBundleManifest } from "../../../scripts/plugin-bundles/assembler.ts";
-import type { FsPort, GitPort } from "../../../scripts/plugin-bundles/ports.ts";
-import type { PluginTreeDigest, TreeFileInput } from "../../../scripts/plugin-bundles/tree-digest.ts";
-import { computePluginTreeDigest, diffPluginDigests } from "../../../scripts/plugin-bundles/tree-digest.ts";
+import type { FsPort, GitPort, PluginTreeDigest, TreeFileInput } from "../../scripts/plugin-bundles.ts";
+import {
+  assemblePlugins,
+  computePluginTreeDigest,
+  diffPluginDigests,
+  loadBundleManifest,
+} from "../../scripts/plugin-bundles.ts";
 import type { DistStampSpec, GitPublishPort } from "./dist-publisher.ts";
 import {
   DEFAULT_DIST_AUTHOR_EMAIL,
@@ -18,24 +21,29 @@ import type {
   PluginManifestForProjection,
 } from "./marketplace-projector.ts";
 import { projectMarketplaceCatalog } from "./marketplace-projector.ts";
-import type {
-  BumpLevel,
-  ChangelogFragment,
-  PlannedPluginRelease,
-  PluginManifestSnapshot,
-} from "./release-planner.ts";
+import type { PlannedPluginRelease, PluginManifestSnapshot } from "./release-planner.ts";
 import { planRelease } from "./release-planner.ts";
 
-const FRONTMATTER_BUMP_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/u;
-const BUMP_LINE_RE = /^bump:\s*(none|patch|minor|major)\s*$/mu;
 const SHA_40_HEX_RE = /^[0-9a-f]{40}$/u;
+const RELEASED_LINE_RE = /^([^:]+): ([^ ]+) -> ([^ ]+) \(([a-z]+)\)/u;
+const BUMP_NONE_LINE_RE = /^([^:]+): no release; deleted \d+ bump: none fragment\(s\):/u;
+const SKIPPED_LINE_RE = /^release-plugins\.sh: skipped ([^:]+):/u;
+
+export interface FragmentReleaseResult {
+  readonly status: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}
 
 export interface DistReleasePipelineDeps {
   readonly fsPort: FsPort;
   readonly gitPort: GitPort;
   readonly publishPort: GitPublishPort;
   readonly deleteFile: (relPath: string) => void;
-  readonly ensureRefFetched?: ((remote: string, sha: string) => void) | undefined;
+  readonly ensureRefFetched?:
+    | ((remote: string, sha: string, distTipSha: string) => void)
+    | undefined;
+  readonly runFragmentReleaser?: ((date: string) => FragmentReleaseResult) | undefined;
 }
 
 export interface DistReleasePipelineOptions {
@@ -49,11 +57,28 @@ export interface DistReleasePipelineOptions {
 }
 
 export interface DistReleasePipelineResult {
-  readonly mode: "fallback-no-dist" | "bootstrapped" | "released" | "no-changes";
+  readonly mode:
+    | "fallback-no-dist"
+    | "fallback-unpinned"
+    | "bootstrapped"
+    | "released"
+    | "no-changes";
   readonly distSha: string | null;
   readonly releasedCount: number;
   readonly stdout: string;
   readonly stderr: string;
+}
+
+interface ParsedFragmentRun {
+  readonly released: ReadonlyMap<string, { readonly newVersion: string; readonly line: string }>;
+  readonly noneLines: readonly string[];
+  readonly skipped: ReadonlySet<string>;
+  readonly stderr: string;
+}
+
+interface CatalogPinState {
+  readonly hasUnpinnedEntries: boolean;
+  readonly pinnedShas: ReadonlyMap<string, string>;
 }
 
 const compareCodePoints = (a: string, b: string): number => {
@@ -66,53 +91,62 @@ const compareCodePoints = (a: string, b: string): number => {
   return 0;
 };
 
-const parseFragmentFile = (
-  plugin: string,
-  relPath: string,
-  content: string,
-): ChangelogFragment | null => {
-  const match = FRONTMATTER_BUMP_RE.exec(content);
-  if (!match) {
-    return null;
+const parseSkippedPlugins = (stderr: string): ReadonlySet<string> => {
+  const skipped = new Set<string>();
+  for (const rawLine of stderr.split(/\r?\n/u)) {
+    const skipMatch = SKIPPED_LINE_RE.exec(rawLine);
+    if (skipMatch?.[1]) {
+      skipped.add(skipMatch[1]);
+    }
   }
-  const frontmatter = match[1] ?? "";
-  const body = (match[2] ?? "").trim();
-  const bumpMatch = BUMP_LINE_RE.exec(frontmatter);
-  if (!bumpMatch) {
-    return null;
-  }
-  const bump = bumpMatch[1] as BumpLevel;
-  return Object.freeze({ plugin, path: relPath, bump, body });
+  return skipped;
 };
 
-const loadPendingFragments = (
-  fsPort: FsPort,
-  pluginSet: ReadonlySet<string>,
-): { readonly valid: readonly ChangelogFragment[]; readonly skipped: readonly string[] } => {
-  if (!fsPort.exists(".changes")) {
-    return { valid: [], skipped: [] };
+const parseFragmentRunOutput = (result: FragmentReleaseResult): ParsedFragmentRun => {
+  if (result.status !== 0) {
+    const detail = result.stderr.trim() || result.stdout.trim() || `exit ${result.status}`;
+    throw new Error(`Fragment release step failed: ${detail}`);
   }
-  const allFiles = fsPort.listFiles(".changes");
-  const skippedSet = new Set<string>();
-  const parsed: ChangelogFragment[] = [];
-
-  for (const relPath of allFiles) {
-    const parts = relPath.split("/");
-    const plugin = parts[1] ?? "";
-    if (!pluginSet.has(plugin)) {
+  const released = new Map<string, { readonly newVersion: string; readonly line: string }>();
+  const noneLines: string[] = [];
+  for (const rawLine of result.stdout.split(/\r?\n/u)) {
+    const rel = RELEASED_LINE_RE.exec(rawLine);
+    if (rel?.[1] && rel[3]) {
+      released.set(rel[1], { newVersion: rel[3], line: rawLine });
       continue;
     }
-    const fragment = parseFragmentFile(plugin, relPath, fsPort.readTextFile(relPath));
-    if (fragment) {
-      parsed.push(fragment);
-    } else {
-      skippedSet.add(plugin);
+    if (BUMP_NONE_LINE_RE.test(rawLine)) {
+      noneLines.push(rawLine);
     }
   }
+  return { released, noneLines, skipped: parseSkippedPlugins(result.stderr), stderr: result.stderr };
+};
 
-  const valid = parsed.filter((item) => !skippedSet.has(item.plugin));
-  const skipped = [...skippedSet].sort(compareCodePoints);
-  return { valid, skipped };
+const readCatalogPinState = (fsPort: FsPort): CatalogPinState => {
+  const catalogPath = ".claude-plugin/marketplace.json";
+  const pinnedShas = new Map<string, string>();
+  if (!fsPort.exists(catalogPath)) {
+    return { hasUnpinnedEntries: false, pinnedShas };
+  }
+  const catalog = JSON.parse(fsPort.readTextFile(catalogPath)) as MarketplaceCatalogDocument;
+  let hasUnpinnedEntries = false;
+  for (const entry of catalog.plugins) {
+    const src =
+      typeof entry.source === "object" && entry.source !== null
+        ? (entry.source as { source?: unknown; sha?: unknown })
+        : null;
+    if (
+      src !== null &&
+      src.source === "git-subdir" &&
+      typeof src.sha === "string" &&
+      SHA_40_HEX_RE.test(src.sha)
+    ) {
+      pinnedShas.set(entry.name, src.sha);
+    } else {
+      hasUnpinnedEntries = true;
+    }
+  }
+  return { hasUnpinnedEntries, pinnedShas };
 };
 
 const readPluginManifests = (
@@ -159,33 +193,16 @@ const computeAssembledDigests = (
   return digests;
 };
 
-const readPinnedCatalogShas = (fsPort: FsPort): ReadonlyMap<string, string> => {
-  const catalogPath = ".claude-plugin/marketplace.json";
-  const pinned = new Map<string, string>();
-  if (!fsPort.exists(catalogPath)) {
-    return pinned;
-  }
-  const catalog = JSON.parse(fsPort.readTextFile(catalogPath)) as MarketplaceCatalogDocument;
-  for (const entry of catalog.plugins) {
-    if (typeof entry.source !== "object" || entry.source === null) {
-      continue;
-    }
-    const src = entry.source as { source?: unknown; sha?: unknown };
-    if (src.source === "git-subdir" && typeof src.sha === "string" && SHA_40_HEX_RE.test(src.sha)) {
-      pinned.set(entry.name, src.sha);
-    }
-  }
-  return pinned;
-};
-
-const groupPluginsByBaselineRef = (
+const groupPluginsByPinnedRef = (
   pluginNames: readonly string[],
   pinnedShas: ReadonlyMap<string, string>,
-  fallbackDistSha: string,
 ): ReadonlyMap<string, readonly string[]> => {
   const byRef = new Map<string, string[]>();
   for (const plugin of pluginNames) {
-    const refSha = pinnedShas.get(plugin) ?? fallbackDistSha;
+    const refSha = pinnedShas.get(plugin);
+    if (refSha === undefined) {
+      continue;
+    }
     const list = byRef.get(refSha);
     if (list) {
       list.push(plugin);
@@ -201,15 +218,23 @@ const collectTreeFilesAtRef = (
   refSha: string,
   wantedPlugins: ReadonlySet<string>,
 ): ReadonlyMap<string, TreeFileInput[]> => {
-  const entries = gitPort.listTreeAtRef(refSha, "plugins");
+  const entries = gitPort.listTreeAtRef(refSha, "plugins").filter((entry) => {
+    const parts = entry.relPath.split("/");
+    const plugin = parts[1] ?? "";
+    return parts.length >= 3 && parts[0] === "plugins" && wantedPlugins.has(plugin);
+  });
+  const batchBlobs =
+    gitPort.readBlobsByOid === undefined
+      ? null
+      : gitPort.readBlobsByOid(entries.map((entry) => entry.oid));
   const byPlugin = new Map<string, TreeFileInput[]>();
   for (const entry of entries) {
     const parts = entry.relPath.split("/");
     const plugin = parts[1] ?? "";
-    if (parts.length < 3 || parts[0] !== "plugins" || !wantedPlugins.has(plugin)) {
-      continue;
-    }
-    const content = gitPort.readBlobAtRef(refSha, entry.relPath);
+    const content =
+      batchBlobs === null
+        ? gitPort.readBlobAtRef(refSha, entry.relPath)
+        : (batchBlobs.get(entry.oid) ?? null);
     if (content === null) {
       continue;
     }
@@ -228,42 +253,45 @@ const collectTreeFilesAtRef = (
   return byPlugin;
 };
 
-const computePriorDistDigests = (
+const collectPriorBaselineTrees = (
   deps: DistReleasePipelineDeps,
   remote: string,
   pluginNames: readonly string[],
-  fallbackDistSha: string,
-): ReadonlyMap<string, PluginTreeDigest> => {
-  const pinnedShas = readPinnedCatalogShas(deps.fsPort);
-  const byRef = groupPluginsByBaselineRef(pluginNames, pinnedShas, fallbackDistSha);
-  const digests = new Map<string, PluginTreeDigest>();
-
+  pinnedShas: ReadonlyMap<string, string>,
+  distTipSha: string,
+): ReadonlyMap<string, readonly TreeFileInput[]> => {
+  const byRef = groupPluginsByPinnedRef(pluginNames, pinnedShas);
+  const trees = new Map<string, readonly TreeFileInput[]>();
   for (const [refSha, plugins] of byRef) {
-    deps.ensureRefFetched?.(remote, refSha);
+    deps.ensureRefFetched?.(remote, refSha, distTipSha);
     const byPlugin = collectTreeFilesAtRef(deps.gitPort, refSha, new Set(plugins));
     for (const [plugin, files] of byPlugin) {
-      digests.set(plugin, computePluginTreeDigest(plugin, files));
+      trees.set(plugin, files);
     }
   }
-  return digests;
+  return trees;
 };
 
-const combineReleaseChangelogBody = (release: PlannedPluginRelease): string => {
-  if (release.autoChangelogEntry !== null) {
-    return release.autoChangelogEntry;
+const restoreSkippedPluginsInDist = (
+  fsPort: FsPort,
+  distDir: string,
+  skippedPlugins: readonly string[],
+  priorTrees: ReadonlyMap<string, readonly TreeFileInput[]>,
+): void => {
+  for (const plugin of skippedPlugins) {
+    const pluginDistDir = `${distDir}/plugins/${plugin}`;
+    fsPort.removeDir(pluginDistDir);
+    const priorFiles = priorTrees.get(plugin);
+    if (priorFiles === undefined) {
+      continue;
+    }
+    for (const file of priorFiles) {
+      fsPort.writeFile(`${pluginDistDir}/${file.relPath}`, file.content, file.executable ? 0o755 : 0o644);
+    }
   }
-  const bodies = release.fragments
-    .filter((f) => f.bump !== "none")
-    .map((f) => f.body.trim())
-    .filter((b) => b.length > 0);
-  return bodies.join("\n\n");
 };
 
-const formatReleaseReportLine = (release: PlannedPluginRelease): string => {
-  if (release.fragments.length > 0) {
-    const paths = release.fragments.map((f) => f.path).join(" ");
-    return `${release.plugin}: ${release.oldVersion} -> ${release.newVersion} (${release.bump}) from ${release.fragments.length} fragment(s): ${paths}`;
-  }
+const formatAutoReleaseLine = (release: PlannedPluginRelease): string => {
   const cause =
     release.changedCanonicals.length > 0 ? release.changedCanonicals.join(" ") : "assembled-output";
   return `${release.plugin}: ${release.oldVersion} -> ${release.newVersion} (${release.bump}) from 0 fragment(s): ${cause}`;
@@ -271,32 +299,23 @@ const formatReleaseReportLine = (release: PlannedPluginRelease): string => {
 
 const updateCatalogGitSubdirEntries = (
   fsPort: FsPort,
-  releases: readonly PlannedPluginRelease[],
+  releasedVersions: ReadonlyMap<string, string>,
   fullManifests: ReadonlyMap<string, PluginManifestForProjection>,
   newDistSha: string,
 ): void => {
   const catalogPath = ".claude-plugin/marketplace.json";
-  if (!fsPort.exists(catalogPath)) {
+  if (!fsPort.exists(catalogPath) || releasedVersions.size === 0) {
     return;
   }
   const catalog = JSON.parse(fsPort.readTextFile(catalogPath)) as MarketplaceCatalogDocument;
   const releasedShas = new Map<string, string>();
   const updatedManifests = new Map<string, PluginManifestForProjection>(fullManifests);
 
-  for (const release of releases) {
-    const entry = catalog.plugins.find((item) => item.name === release.plugin);
-    const isGitSubdir =
-      entry !== undefined &&
-      typeof entry.source === "object" &&
-      entry.source !== null &&
-      (entry.source as { source?: unknown }).source === "git-subdir";
-    if (!isGitSubdir) {
-      continue;
-    }
-    const manifest = fullManifests.get(release.plugin);
+  for (const [plugin, newVersion] of releasedVersions) {
+    const manifest = fullManifests.get(plugin);
     if (manifest) {
-      updatedManifests.set(release.plugin, { ...manifest, version: release.newVersion });
-      releasedShas.set(release.plugin, newDistSha);
+      updatedManifests.set(plugin, { ...manifest, version: newVersion });
+      releasedShas.set(plugin, newDistSha);
     }
   }
 
@@ -310,53 +329,27 @@ const updateCatalogGitSubdirEntries = (
   );
 };
 
-const stampSourceFilesAndConsumeFragments = (
-  deps: DistReleasePipelineDeps,
+const stampAutoReleaseSourceFiles = (
+  fsPort: FsPort,
   specs: readonly DistStampSpec[],
-  consumedFragmentPaths: readonly string[],
   date: string,
 ): void => {
   for (const spec of specs) {
     const manifestRel = `plugins/${spec.plugin}/.claude-plugin/plugin.json`;
     const changelogRel = `plugins/${spec.plugin}/CHANGELOG.md`;
     const updatedManifest = stampPluginVersion(
-      deps.fsPort.readTextFile(manifestRel),
+      fsPort.readTextFile(manifestRel),
       spec.oldVersion,
       spec.newVersion,
     );
     const updatedChangelog = prependChangelogEntry(
-      deps.fsPort.readTextFile(changelogRel),
+      fsPort.readTextFile(changelogRel),
       spec.newVersion,
       date,
       spec.changelogBody,
     );
-    deps.fsPort.writeFile(manifestRel, new TextEncoder().encode(updatedManifest));
-    deps.fsPort.writeFile(changelogRel, new TextEncoder().encode(updatedChangelog));
-  }
-  for (const relPath of consumedFragmentPaths) {
-    deps.deleteFile(relPath);
-  }
-};
-
-const formatSkippedStderr = (skipped: readonly string[]): string => {
-  if (skipped.length === 0) {
-    return "";
-  }
-  const lines = skipped.map(
-    (name) =>
-      `release-plugins.sh: skipped ${name}: a fragment under .changes/${name} failed validation; its fragments stay until fixed.`,
-  );
-  return `${lines.join("\n")}\n`;
-};
-
-const consumeNoneOnlyFragments = (
-  deps: DistReleasePipelineDeps,
-  noneOnly: readonly { readonly fragments: readonly ChangelogFragment[] }[],
-): void => {
-  for (const item of noneOnly) {
-    for (const fragment of item.fragments) {
-      deps.deleteFile(fragment.path);
-    }
+    fsPort.writeFile(manifestRel, new TextEncoder().encode(updatedManifest));
+    fsPort.writeFile(changelogRel, new TextEncoder().encode(updatedChangelog));
   }
 };
 
@@ -381,6 +374,144 @@ const bootstrapDistBranch = (
     releasedCount: 0,
     stdout: `Bootstrapped refs/heads/dist at ${published.distSha} (${pluginCount} plugins).\n`,
     stderr: "",
+  };
+};
+
+const buildPriorDigestsForCandidates = (
+  candidates: readonly string[],
+  priorTrees: ReadonlyMap<string, readonly TreeFileInput[]>,
+): ReadonlyMap<string, PluginTreeDigest> => {
+  const digests = new Map<string, PluginTreeDigest>();
+  for (const plugin of candidates) {
+    const files = priorTrees.get(plugin);
+    if (files !== undefined) {
+      digests.set(plugin, computePluginTreeDigest(plugin, files));
+    }
+  }
+  return digests;
+};
+
+const filterSnapshots = (
+  snapshots: ReadonlyMap<string, PluginManifestSnapshot>,
+  candidates: readonly string[],
+): ReadonlyMap<string, PluginManifestSnapshot> => {
+  const filtered = new Map<string, PluginManifestSnapshot>();
+  for (const plugin of candidates) {
+    const snap = snapshots.get(plugin);
+    if (snap) {
+      filtered.set(plugin, snap);
+    }
+  }
+  return filtered;
+};
+
+const formatCombinedStdout = (
+  fragmentLines: readonly string[],
+  autoReleases: readonly PlannedPluginRelease[],
+  noneLines: readonly string[],
+): string => {
+  const lines = [...fragmentLines, ...autoReleases.map(formatAutoReleaseLine), ...noneLines];
+  return lines.length > 0 ? `${lines.join("\n")}\n` : "";
+};
+
+const planAndPublishReleases = (
+  deps: DistReleasePipelineDeps,
+  options: DistReleasePipelineOptions,
+  remote: string,
+  priorDistSha: string,
+  pinnedShas: ReadonlyMap<string, string>,
+): DistReleasePipelineResult => {
+  const fragRun = deps.runFragmentReleaser
+    ? parseFragmentRunOutput(deps.runFragmentReleaser(options.date))
+    : {
+        released: new Map<string, { readonly newVersion: string; readonly line: string }>(),
+        noneLines: [] as readonly string[],
+        skipped: new Set<string>(),
+        stderr: "",
+      };
+
+  const assembled = assemblePlugins(deps.fsPort, { outDir: options.distDir, git: deps.gitPort });
+  const pluginNames = assembled.plugins.map((item) => item.plugin).sort(compareCodePoints);
+  const pluginSet = new Set(pluginNames);
+  const { manifest } = loadBundleManifest(deps.fsPort);
+  const { snapshots, full } = readPluginManifests(deps.fsPort, pluginNames);
+
+  const skippedPlugins = pluginNames.filter((name) => fragRun.skipped.has(name));
+  const candidatePlugins = pluginNames.filter(
+    (name) => !fragRun.skipped.has(name) && !fragRun.released.has(name),
+  );
+  const baselineTargets = [...new Set([...candidatePlugins, ...skippedPlugins])];
+  const priorTrees = collectPriorBaselineTrees(
+    deps,
+    remote,
+    baselineTargets,
+    pinnedShas,
+    priorDistSha,
+  );
+  restoreSkippedPluginsInDist(deps.fsPort, options.distDir, skippedPlugins, priorTrees);
+
+  const assembledDigests = computeAssembledDigests(deps.fsPort, options.distDir, candidatePlugins);
+  const priorDigests = buildPriorDigestsForCandidates(candidatePlugins, priorTrees);
+  const digestDiffs = diffPluginDigests(assembledDigests, priorDigests, manifest);
+  const plan = planRelease({
+    fragments: [],
+    digestDiffs,
+    currentManifests: filterSnapshots(snapshots, candidatePlugins),
+  });
+
+  const fragmentPluginReleases: string[] = [];
+  const fragmentLines: string[] = [];
+  const releasedVersions = new Map<string, string>();
+  for (const [name, info] of fragRun.released) {
+    fragmentLines.push(info.line);
+    if (pluginSet.has(name)) {
+      fragmentPluginReleases.push(name);
+      releasedVersions.set(name, info.newVersion);
+    }
+  }
+  for (const autoRel of plan.releases) {
+    releasedVersions.set(autoRel.plugin, autoRel.newVersion);
+  }
+
+  const totalReleased = fragRun.released.size + plan.releases.length;
+  const stdout = formatCombinedStdout(fragmentLines, plan.releases, fragRun.noneLines);
+
+  if (fragmentPluginReleases.length === 0 && plan.releases.length === 0) {
+    return {
+      mode: totalReleased > 0 ? "released" : "no-changes",
+      distSha: priorDistSha,
+      releasedCount: totalReleased,
+      stdout,
+      stderr: fragRun.stderr,
+    };
+  }
+
+  const autoSpecs: DistStampSpec[] = plan.releases.map((release) => ({
+    plugin: release.plugin,
+    oldVersion: release.oldVersion,
+    newVersion: release.newVersion,
+    changelogBody: release.autoChangelogEntry ?? "",
+  }));
+
+  const published = publishDistRelease(deps.publishPort, {
+    distDir: options.distDir,
+    date: options.date,
+    remote,
+    releases: autoSpecs,
+    preStampedPlugins: fragmentPluginReleases,
+    authorName: options.authorName ?? DEFAULT_DIST_AUTHOR_NAME,
+    authorEmail: options.authorEmail ?? DEFAULT_DIST_AUTHOR_EMAIL,
+  });
+
+  stampAutoReleaseSourceFiles(deps.fsPort, autoSpecs, options.date);
+  updateCatalogGitSubdirEntries(deps.fsPort, releasedVersions, full, published.distSha);
+
+  return {
+    mode: "released",
+    distSha: published.distSha,
+    releasedCount: totalReleased,
+    stdout,
+    stderr: fragRun.stderr,
   };
 };
 
@@ -411,69 +542,23 @@ export const runDistReleasePipeline = (
     };
   }
 
-  const assembled = assemblePlugins(deps.fsPort, { outDir: options.distDir, git: deps.gitPort });
-  const pluginNames = assembled.plugins.map((item) => item.plugin).sort(compareCodePoints);
-
   if (priorDistSha === null) {
-    return bootstrapDistBranch(deps, options, remote, pluginNames.length);
+    const assembled = assemblePlugins(deps.fsPort, { outDir: options.distDir, git: deps.gitPort });
+    return bootstrapDistBranch(deps, options, remote, assembled.plugins.length);
   }
 
-  const { manifest } = loadBundleManifest(deps.fsPort);
-  const { snapshots, full } = readPluginManifests(deps.fsPort, pluginNames);
-  const { valid: fragments, skipped } = loadPendingFragments(deps.fsPort, new Set(pluginNames));
-  const assembledDigests = computeAssembledDigests(deps.fsPort, options.distDir, pluginNames);
-  const priorDigests = computePriorDistDigests(deps, remote, pluginNames, priorDistSha);
-  const digestDiffs = diffPluginDigests(assembledDigests, priorDigests, manifest);
-
-  const plan = planRelease({ fragments, digestDiffs, currentManifests: snapshots });
-  const stderr = formatSkippedStderr(skipped);
-  const noneLines = plan.noneOnly.map(
-    (item) =>
-      `${item.plugin}: no release; deleted ${item.fragments.length} bump: none fragment(s): ${item.fragments.map((f) => f.path).join(" ")}`,
-  );
-
-  if (plan.releases.length === 0) {
-    consumeNoneOnlyFragments(deps, plan.noneOnly);
+  const pinState = readCatalogPinState(deps.fsPort);
+  if (pinState.hasUnpinnedEntries) {
     return {
-      mode: "no-changes",
-      distSha: priorDistSha,
+      mode: "fallback-unpinned",
+      distSha: null,
       releasedCount: 0,
-      stdout: noneLines.length > 0 ? `${noneLines.join("\n")}\n` : "",
-      stderr,
+      stdout: "",
+      stderr: "",
     };
   }
 
-  const specs: DistStampSpec[] = plan.releases.map((release) => ({
-    plugin: release.plugin,
-    oldVersion: release.oldVersion,
-    newVersion: release.newVersion,
-    changelogBody: combineReleaseChangelogBody(release),
-  }));
-
-  const published = publishDistRelease(deps.publishPort, {
-    distDir: options.distDir,
-    date: options.date,
-    remote,
-    releases: specs,
-    authorName: options.authorName ?? DEFAULT_DIST_AUTHOR_NAME,
-    authorEmail: options.authorEmail ?? DEFAULT_DIST_AUTHOR_EMAIL,
-  });
-
-  const consumedPaths = [
-    ...plan.releases.flatMap((r) => r.fragments.map((f) => f.path)),
-    ...plan.noneOnly.flatMap((n) => n.fragments.map((f) => f.path)),
-  ];
-  stampSourceFilesAndConsumeFragments(deps, specs, consumedPaths, options.date);
-  updateCatalogGitSubdirEntries(deps.fsPort, plan.releases, full, published.distSha);
-
-  const reportLines = [...plan.releases.map(formatReleaseReportLine), ...noneLines];
-  return {
-    mode: "released",
-    distSha: published.distSha,
-    releasedCount: plan.releases.length,
-    stdout: `${reportLines.join("\n")}\n`,
-    stderr,
-  };
+  return planAndPublishReleases(deps, options, remote, priorDistSha, pinState.pinnedShas);
 };
 
 const assertConfinedDeletionPath = (repoRoot: string, relPath: string): string => {
@@ -489,10 +574,16 @@ const assertConfinedDeletionPath = (repoRoot: string, relPath: string): string =
   let current = normalizedRoot;
   for (const segment of rel.split(path.sep).filter(Boolean)) {
     current = path.join(current, segment);
-    if (!fs.existsSync(current)) {
-      break;
+    let stat: fs.Stats;
+    try {
+      stat = fs.lstatSync(current);
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+        break;
+      }
+      throw error;
     }
-    if (fs.lstatSync(current).isSymbolicLink()) {
+    if (stat.isSymbolicLink()) {
       throw new Error(`Refusing deletion through symbolic link segment: ${relPath}`);
     }
   }

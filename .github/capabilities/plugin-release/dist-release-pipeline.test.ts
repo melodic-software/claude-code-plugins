@@ -1,8 +1,11 @@
-// test-scope: .github/capabilities/plugin-release/dist-release-pipeline.ts .github/capabilities/plugin-release/dist-publisher.ts .github/capabilities/plugin-release/marketplace-projector.ts .github/capabilities/plugin-release/release-planner.ts scripts/plugin-bundles/package.json scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/tree-digest.ts scripts/plugin-bundles/ports.ts
+// test-scope: .github/capabilities/plugin-release/dist-release-pipeline.ts .github/capabilities/plugin-release/dist-publisher.ts .github/capabilities/plugin-release/marketplace-projector.ts .github/capabilities/plugin-release/release-planner.ts .github/package.json .github/scripts/plugin-bundles.ts scripts/plugin-bundles/package.json scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/tree-digest.ts scripts/plugin-bundles/ports.ts
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, it } from "node:test";
 
-import type { FileStat, FsPort, GitPort, GitTreeEntry } from "../../../scripts/plugin-bundles/ports.ts";
+import type { FileStat, FsPort, GitPort, GitTreeEntry } from "../../scripts/plugin-bundles.ts";
 import type { CommitDistTreeOptions, GitPublishPort, PushFastForwardOptions } from "./dist-publisher.ts";
 import { createRepoFileDeleter, runDistReleasePipeline } from "./dist-release-pipeline.ts";
 
@@ -13,13 +16,15 @@ const NEW_SHA = "2222222222222222222222222222222222222222";
 class InMemoryRepo implements FsPort, GitPort, GitPublishPort {
   readonly files = new Map<string, { content: Uint8Array; mode: number }>();
   readonly dirs = new Set<string>();
-  readonly treesByRef = new Map<string, Map<string, { content: Uint8Array; mode: string }>>();
-  readonly fetchedRefs: string[] = [];
+  readonly treesByRef = new Map<string, Map<string, { content: Uint8Array; mode: string; oid: string }>>();
+  readonly blobsByOid = new Map<string, Uint8Array>();
+  readonly fetchedRefs: { readonly sha: string; readonly distTip: string }[] = [];
   readonly deleted: string[] = [];
   readonly commits: CommitDistTreeOptions[] = [];
   readonly pushes: PushFastForwardOptions[] = [];
   remoteSha: string | null = PRIOR_SHA;
   nextSha = NEW_SHA;
+  private oidCounter = 0;
 
   put(relPath: string, text: string, mode = 0o644): this {
     this.ensureParents(relPath);
@@ -33,7 +38,11 @@ class InMemoryRepo implements FsPort, GitPort, GitPublishPort {
       tree = new Map();
       this.treesByRef.set(refSha, tree);
     }
-    tree.set(relPath, { content: new TextEncoder().encode(text), mode });
+    this.oidCounter += 1;
+    const oid = this.oidCounter.toString(16).padStart(40, "0");
+    const bytes = new TextEncoder().encode(text);
+    tree.set(relPath, { content: bytes, mode, oid });
+    this.blobsByOid.set(oid, bytes);
     return this;
   }
 
@@ -153,12 +162,23 @@ class InMemoryRepo implements FsPort, GitPort, GitPublishPort {
     const prefix = `${subPath}/`;
     return [...tree.entries()]
       .filter(([rel]) => rel.startsWith(prefix))
-      .map(([relPath, item]) => ({ relPath, mode: item.mode, oid: "0".repeat(40) }));
+      .map(([relPath, item]) => ({ relPath, mode: item.mode, oid: item.oid }));
   }
 
   readBlobAtRef(ref: string, relPath: string): Uint8Array | null {
     const entry = this.treesByRef.get(ref)?.get(relPath);
     return entry ? new Uint8Array(entry.content) : null;
+  }
+
+  readBlobsByOid(oids: readonly string[]): ReadonlyMap<string, Uint8Array> {
+    const out = new Map<string, Uint8Array>();
+    for (const oid of oids) {
+      const content = this.blobsByOid.get(oid);
+      if (content) {
+        out.set(oid, new Uint8Array(content));
+      }
+    }
+    return out;
   }
 
   getRemoteRefSha(_remote: string, _branch: string): string | null {
@@ -244,7 +264,7 @@ const seedRepo = (): InMemoryRepo => {
 };
 
 describe("runDistReleasePipeline", () => {
-  it("falls back cleanly when origin/dist does not exist and bootstrapDist is false, and bootstraps when true", () => {
+  it("falls back cleanly when origin/dist is absent or catalog entries are still unpinned, and bootstraps when requested", () => {
     const repo = seedRepo();
     repo.remoteSha = null;
 
@@ -261,6 +281,28 @@ describe("runDistReleasePipeline", () => {
     );
     assert.equal(bootstrapped.mode, "bootstrapped");
     assert.equal(bootstrapped.distSha, NEW_SHA);
+    assert.equal(repo.commits.length, 1);
+
+    repo.remoteSha = INTERMEDIATE_DIST_SHA;
+    repo.put(
+      ".claude-plugin/marketplace.json",
+      JSON.stringify(
+        {
+          name: "melodic-software",
+          plugins: [
+            { name: "alpha", source: "./plugins/alpha", category: "development", tags: ["alpha"] },
+            { name: "beta", source: "./plugins/beta", category: "development", tags: ["beta"] },
+          ],
+        },
+        null,
+        2,
+      ),
+    );
+    const unpinned = runDistReleasePipeline(
+      { fsPort: repo, gitPort: repo, publishPort: repo, deleteFile: (p) => repo.deleted.push(p) },
+      { distDir: ".dist", date: "2026-12-23", bootstrapDist: false },
+    );
+    assert.equal(unpinned.mode, "fallback-unpinned");
     assert.equal(repo.commits.length, 1);
   });
 
@@ -320,19 +362,112 @@ describe("runDistReleasePipeline", () => {
         gitPort: repo,
         publishPort: repo,
         deleteFile: (p) => repo.deleted.push(p),
-        ensureRefFetched: (_remote, sha) => repo.fetchedRefs.push(sha),
+        ensureRefFetched: (_remote, sha, distTip) => repo.fetchedRefs.push({ sha, distTip }),
       },
       { distDir: ".dist", date: "2026-12-23", bootstrapDist: false },
     );
 
     assert.equal(res.mode, "released");
     assert.equal(res.releasedCount, 1);
-    assert.deepEqual(repo.fetchedRefs, [PRIOR_SHA]);
+    assert.deepEqual(repo.fetchedRefs, [{ sha: PRIOR_SHA, distTip: INTERMEDIATE_DIST_SHA }]);
     assert.equal(repo.commits[0]?.parentSha, INTERMEDIATE_DIST_SHA);
     assert.match(res.stdout, /alpha: 1\.0\.0 -> 1\.0\.1 \(patch\) from 0 fragment\(s\): lib\/shared\.sh/u);
   });
 
-  it("skips bootstrap-only runs when origin/dist already exists and confines repo file deletion inside repoRoot", () => {
+  it("preserves docs convention releases without pushing dist when no plugin changed and publishes fragment-released plugins", () => {
+    const repo = seedRepo();
+    repo.put("lib/shared.sh", "#!/usr/bin/env bash\necho v1\n", 0o755);
+
+    const docsOnly = runDistReleasePipeline(
+      {
+        fsPort: repo,
+        gitPort: repo,
+        publishPort: repo,
+        deleteFile: (p) => repo.deleted.push(p),
+        runFragmentReleaser: () => ({
+          status: 0,
+          stdout:
+            "pr-pipeline: 1.2.0 -> 1.2.1 (patch) from 1 fragment(s): .changes/pr-pipeline/fix-12345678.md\n",
+          stderr: "",
+        }),
+      },
+      { distDir: ".dist", date: "2026-12-23", bootstrapDist: false },
+    );
+    assert.equal(docsOnly.mode, "released");
+    assert.equal(docsOnly.releasedCount, 1);
+    assert.equal(docsOnly.distSha, PRIOR_SHA);
+    assert.equal(repo.commits.length, 0);
+    assert.match(docsOnly.stdout, /pr-pipeline: 1\.2\.0 -> 1\.2\.1 \(patch\)/u);
+
+    const pluginAndDocs = runDistReleasePipeline(
+      {
+        fsPort: repo,
+        gitPort: repo,
+        publishPort: repo,
+        deleteFile: (p) => repo.deleted.push(p),
+        runFragmentReleaser: () => {
+          repo.put(
+            "plugins/beta/.claude-plugin/plugin.json",
+            '{\n  "name": "beta",\n  "description": "Beta plugin",\n  "keywords": ["beta"],\n  "metadata": { "category": "development" },\n  "version": "2.1.0"\n}\n',
+          );
+          return {
+            status: 0,
+            stdout: [
+              "beta: 2.0.0 -> 2.1.0 (minor) from 2 fragment(s): .changes/beta/a-11111111.md .changes/beta/b-22222222.md",
+              "pr-pipeline: 1.2.0 -> 1.2.1 (patch) from 1 fragment(s): .changes/pr-pipeline/fix-12345678.md",
+            ].join("\n"),
+            stderr: "",
+          };
+        },
+      },
+      { distDir: ".dist", date: "2026-12-23", bootstrapDist: false },
+    );
+    assert.equal(pluginAndDocs.mode, "released");
+    assert.equal(pluginAndDocs.releasedCount, 2);
+    assert.equal(pluginAndDocs.distSha, NEW_SHA);
+    assert.equal(repo.commits.length, 1);
+    const catalog = JSON.parse(repo.readTextFile(".claude-plugin/marketplace.json")) as {
+      plugins: { name: string; version: string; source: { sha: string } }[];
+    };
+    const betaEntry = catalog.plugins.find((p) => p.name === "beta");
+    assert.equal(betaEntry?.version, "2.1.0");
+    assert.equal(betaEntry?.source.sha, NEW_SHA);
+  });
+
+  it("excludes skipped plugins from auto-patch release planning and restores their prior dist files", () => {
+    const repo = seedRepo();
+    const res = runDistReleasePipeline(
+      {
+        fsPort: repo,
+        gitPort: repo,
+        publishPort: repo,
+        deleteFile: (p) => repo.deleted.push(p),
+        runFragmentReleaser: () => ({
+          status: 0,
+          stdout: "No valid pending changelog fragments.\n",
+          stderr: [
+            "FRAGMENT FRONT MATTER: .changes/alpha/bad-12345678.md: bad bump.",
+            "release-plugins.sh: skipped alpha: a fragment under .changes/alpha failed validation (above); its fragments stay until fixed.",
+            "",
+          ].join("\n"),
+        }),
+      },
+      { distDir: ".dist", date: "2026-12-23", bootstrapDist: false },
+    );
+
+    assert.equal(res.mode, "no-changes");
+    assert.equal(res.releasedCount, 0);
+    assert.equal(repo.commits.length, 0);
+    assert.match(res.stderr, /FRAGMENT FRONT MATTER:/u);
+    assert.match(res.stderr, /skipped alpha:/u);
+    const alphaManifest = JSON.parse(repo.readTextFile("plugins/alpha/.claude-plugin/plugin.json")) as {
+      version: string;
+    };
+    assert.equal(alphaManifest.version, "1.0.0");
+    assert.equal(repo.readTextFile(".dist/plugins/alpha/lib/shared.sh"), "#!/usr/bin/env bash\necho v1\n");
+  });
+
+  it("skips bootstrap-only runs when origin/dist exists and confines deletion including dangling symlinks", () => {
     const repo = seedRepo();
     const skipped = runDistReleasePipeline(
       { fsPort: repo, gitPort: repo, publishPort: repo, deleteFile: (p) => repo.deleted.push(p) },
@@ -343,8 +478,16 @@ describe("runDistReleasePipeline", () => {
     assert.equal(skipped.distSha, PRIOR_SHA);
     assert.equal(repo.commits.length, 0);
 
-    const deleter = createRepoFileDeleter("/tmp/fake-repo-root");
-    assert.throws(() => deleter("../outside.txt"), /outside repoRoot/u);
-    assert.throws(() => deleter("/etc/passwd"), /non-relative deletion path/u);
+    const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "deleter-confine-"));
+    try {
+      const deleter = createRepoFileDeleter(tempRoot);
+      assert.throws(() => deleter("../outside.txt"), /outside repoRoot/u);
+      assert.throws(() => deleter("/etc/passwd"), /non-relative deletion path/u);
+      const danglingLink = path.join(tempRoot, "dangling");
+      fs.symlinkSync(path.join(tempRoot, "does-not-exist-outside"), danglingLink);
+      assert.throws(() => deleter("dangling/file.txt"), /symbolic link segment/u);
+    } finally {
+      fs.rmSync(tempRoot, { recursive: true, force: true });
+    }
   });
 });

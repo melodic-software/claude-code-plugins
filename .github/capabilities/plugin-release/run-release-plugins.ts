@@ -3,9 +3,9 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { createNodeFsPort, createNodeGitPort } from "../../../scripts/plugin-bundles/adapters.ts";
 import { appendSummary, runScript, setOutputs } from "../../scripts/lib/step-runtime.mjs";
-import { createDistGitPublishPort, fetchDistCommit } from "./dist-git-adapter.ts";
+import { createNodeFsPort, createNodeGitPort } from "../../scripts/plugin-bundles.ts";
+import { createDistGitPublishPort, fetchDistCommit, redactSecret } from "./dist-git-adapter.ts";
 import {
   DEFAULT_DIST_AUTHOR_EMAIL,
   DEFAULT_DIST_AUTHOR_NAME,
@@ -31,6 +31,7 @@ export interface ReleaseCommandResult {
   readonly stdout: string;
   readonly stderr: string;
   readonly distSha?: string | null | undefined;
+  readonly runnerLabel?: string | undefined;
 }
 
 export interface ReleasePluginsIo {
@@ -42,15 +43,21 @@ export interface ReleasePluginsIo {
 const RELEASED_LINE_RE = /^([^:]+): ([^ ]+) -> ([^ ]+)(?: \(([a-z]+)\))?/u;
 const BUMP_NONE_LINE_RE = /^([^:]+): no release; deleted \d+ bump: none fragment\(s\):/u;
 
+const envWithoutToken = (): NodeJS.ProcessEnv => {
+  const { GH_TOKEN: _omit, ...rest } = process.env;
+  return rest;
+};
+
 const renderReleaseStepSummary = (
   stdout: string,
   skippedNames: readonly string[],
   status: number,
   distSha?: string | null,
+  runnerLabel = "scripts/release-plugins.sh",
 ): string => {
   const lines = ["### Release Publish Plugins: Build", ""];
   if (status !== 0) {
-    lines.push(`- **Outcome:** Failed (\`scripts/release-plugins.sh\` exited ${status}).`);
+    lines.push(`- **Outcome:** Failed (\`${runnerLabel}\` exited ${status}).`);
     return lines.join("\n");
   }
   const released: { plugin: string; oldVer: string; newVer: string; bump: string }[] = [];
@@ -98,7 +105,8 @@ const renderReleaseStepSummary = (
   return lines.join("\n");
 };
 
-const defaultRunRelease = (): ReleaseCommandResult => runScript("scripts/release-plugins.sh");
+const defaultRunRelease = (): ReleaseCommandResult =>
+  runScript("scripts/release-plugins.sh", [], { env: envWithoutToken() });
 
 const defaultDistPipeline = (env: ReleasePluginsEnv): DistReleasePipelineResult => {
   const repoRoot = process.cwd();
@@ -114,7 +122,13 @@ const defaultDistPipeline = (env: ReleasePluginsEnv): DistReleasePipelineResult 
       gitPort: createNodeGitPort(repoRoot),
       publishPort: createDistGitPublishPort(adapterOptions),
       deleteFile: createRepoFileDeleter(repoRoot),
-      ensureRefFetched: (remote, sha) => fetchDistCommit(adapterOptions, remote, sha),
+      ensureRefFetched: (remote, sha, distTipSha) =>
+        fetchDistCommit(adapterOptions, remote, sha, distTipSha),
+      runFragmentReleaser: (releaseDate) =>
+        runScript("scripts/release-plugins.sh", ["--date", releaseDate], {
+          cwd: repoRoot,
+          env: envWithoutToken(),
+        }),
     },
     {
       distDir: ".dist",
@@ -138,10 +152,27 @@ const executeReleaseStrategy = (
     return runner();
   }
   const distRunner = io.runDistPipeline ?? defaultDistPipeline;
-  const distResult = distRunner(env);
+  let distResult: DistReleasePipelineResult;
+  try {
+    distResult = distRunner(env);
+  } catch (error) {
+    const rawMessage = error instanceof Error ? error.message : String(error);
+    return {
+      status: 1,
+      stdout: "",
+      stderr: `${redactSecret(rawMessage, env.GH_TOKEN)}\n`,
+      runnerLabel: "dist-release-pipeline",
+    };
+  }
   if (distResult.mode === "fallback-no-dist") {
     writeOut(
       "::notice::Remote origin/dist does not exist yet; falling back to fragment-only release until bootstrap-dist runs.\n",
+    );
+    return runner();
+  }
+  if (distResult.mode === "fallback-unpinned") {
+    writeOut(
+      "::notice::Marketplace entries are not yet pinned to git-subdir SHAs; falling back to fragment-only release until cutover.\n",
     );
     return runner();
   }
@@ -150,6 +181,7 @@ const executeReleaseStrategy = (
     stdout: distResult.stdout,
     stderr: distResult.stderr,
     distSha: distResult.distSha,
+    runnerLabel: "dist-release-pipeline",
   };
 };
 
@@ -165,13 +197,21 @@ export const runReleasePlugins = (
   const reportFile = path.join(tempDir, "release-report.txt");
   const errorsFile = path.join(tempDir, "release-errors.txt");
 
-  const { status, stdout, stderr, distSha } = executeReleaseStrategy(env, runner, io, writeOut);
+  const { status, stdout, stderr, distSha, runnerLabel } = executeReleaseStrategy(
+    env,
+    runner,
+    io,
+    writeOut,
+  );
   fs.writeFileSync(reportFile, stdout, "utf8");
   fs.writeFileSync(errorsFile, stderr, "utf8");
   if (stdout) writeOut(stdout);
   if (stderr) writeErr(stderr);
   if (status !== 0) {
-    appendSummary(renderReleaseStepSummary(stdout, [], status), env.GITHUB_STEP_SUMMARY);
+    appendSummary(
+      renderReleaseStepSummary(stdout, [], status, null, runnerLabel),
+      env.GITHUB_STEP_SUMMARY,
+    );
     return status;
   }
 
@@ -208,7 +248,7 @@ export const runReleasePlugins = (
   }
 
   appendSummary(
-    renderReleaseStepSummary(stdout, skippedNames, 0, distSha),
+    renderReleaseStepSummary(stdout, skippedNames, 0, distSha, runnerLabel),
     env.GITHUB_STEP_SUMMARY,
   );
   return 0;

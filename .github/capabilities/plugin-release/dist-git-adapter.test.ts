@@ -10,6 +10,7 @@ import { describe, it } from "node:test";
 import {
   buildTransientAuthEnv,
   createDistGitPublishPort,
+  fetchDistCommit,
   redactSecret,
 } from "./dist-git-adapter.ts";
 import {
@@ -180,6 +181,20 @@ describe("createDistGitPublishPort", () => {
           }),
         /Append-only git push to dist failed/u,
       );
+
+      fetchDistCommit({ repoRoot: work, env }, "origin", first.distSha, second.distSha);
+      assert.throws(
+        () => fetchDistCommit({ repoRoot: work, env }, "origin", mainHeadBefore, second.distSha),
+        /not an ancestor of dist tip/u,
+      );
+
+      const outsideTarget = path.join(rootDir, "outside-dangling.txt");
+      fs.symlinkSync(outsideTarget, path.join(work, "dangling-link"));
+      assert.throws(
+        () => port.writeTextFile("dangling-link", "blocked"),
+        /Refusing symlink segment/u,
+      );
+      assert.equal(fs.existsSync(outsideTarget), false);
     } finally {
       fs.rmSync(rootDir, { recursive: true, force: true });
     }
