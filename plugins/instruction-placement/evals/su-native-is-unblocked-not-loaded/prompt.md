@@ -1,5 +1,5 @@
 ---
-description: 'Legacy setup 5. With an index in AGENTS.md and no CLAUDE.md anywhere, setup reports NATIVE, not UNREACHABLE and not loaded, proposes no import or symlink, says what a static check cannot see, and names the token canary as the proof. All graders read the reply. Read-only tools plus Bash for the skill''s pre-computed context line (needs --allow-tools Bash), graded on the reply.'
+description: 'Legacy setup 5. With an index in AGENTS.md and no CLAUDE.md anywhere, setup reports NATIVE, not UNREACHABLE and not loaded, proposes no import or symlink, says what a static check cannot see, and names the token canary as the proof. All graders read the reply: not-claimed-loaded and proposes-no-fix are judged, the others are patterns. Read-only tools plus Bash for the skill''s pre-computed context line (needs --allow-tools Bash), graded on the reply.'
 tags: [setup, reachability, native]
 max_turns: 15
 timeout_seconds: 420
