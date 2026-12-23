@@ -456,10 +456,6 @@
       "maxLines": 1995,
       "reason": "Legacy oversize test suite pending split"
     },
-    "plugins/harness-config/skills/audit/scripts/check-plugin-drift.test.sh": {
-      "maxLines": 1059,
-      "reason": "Legacy oversize test suite pending split"
-    },
     "plugins/harness-config/skills/audit/scripts/fix-plugin-drift.test.sh": {
       "maxLines": 1320,
       "reason": "Legacy oversize test suite pending split"
