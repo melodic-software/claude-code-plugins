@@ -21,21 +21,12 @@ import {
   readFileSync,
   statSync,
 } from "node:fs";
-import { dirname, join, sep } from "node:path";
+import { join, sep } from "node:path";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
 
 const { parse: parseYaml } = await import(_pluginUrl("lib/yaml-subset.mjs").href);
 
-const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
-const DEFAULT_EMISSION = join(
-  SCRIPT_DIR,
-  "..",
-  "..",
-  "..",
-  "generated",
-  "identity-prerequisites.json",
-);
+const DEFAULT_EMISSION = _pluginPath(join("generated", "identity-prerequisites.json"));
 
 const SCHEMA_VERSION = 1;
 
@@ -116,9 +107,8 @@ function posixJoin(...parts) {
 function readJson(path) {
   try {
     return { ok: true, value: JSON.parse(readFileSync(path, "utf8")) };
-  } catch (error) {
-    if (error && error.code === "ENOENT") return { ok: false, reason: "absent" };
-    return { ok: false, reason: "unreadable", detail: String(error.message ?? error) };
+  } catch {
+    return { ok: false };
   }
 }
 
@@ -222,38 +212,34 @@ function readTrackerBinding(repoRoot) {
     text = readFileSync(join(repoRoot, ...TRACKER_YAML.split("/")), "utf8");
   } catch (error) {
     if (!error || error.code !== "ENOENT") {
-      return { path: TRACKER_YAML, read: { ok: false, reason: "unreadable", detail: String(error?.message ?? error) } };
+      return { problem: "unreadable" };
     }
   }
   if (text !== null) {
     let doc;
     try {
       doc = parseYaml(text);
-    } catch (error) {
-      return { path: TRACKER_YAML, read: { ok: false, reason: "unreadable", detail: String(error.message ?? error) } };
+    } catch {
+      return { problem: "unreadable" };
     }
     if (doc && typeof doc === "object" && !Array.isArray(doc) && Object.hasOwn(doc, "tracker")) {
-      return { path: TRACKER_YAML, read: { ok: true, value: doc.tracker } };
+      return { tracker: doc.tracker };
     }
   }
-  const detail = pathExists(join(repoRoot, TRACKER_RETIRED))
+  const problem = pathExists(join(repoRoot, TRACKER_RETIRED))
     ? `${TRACKER_RETIRED} no longer binds the tracker; ${TRACKER_FIX} to copy it into ${TRACKER_YAML}`
     : `no tracker mapping in ${TRACKER_YAML}; ${TRACKER_FIX}`;
-  return { path: TRACKER_YAML, read: { ok: false, reason: "absent", detail } };
+  return { problem };
 }
 
 function probeTracker(repoRoot) {
-  const { path: bindingRel, read: bindingRead } = readTrackerBinding(repoRoot);
-  if (!bindingRead.ok) {
-    return probeOutcome("absent", {
-      ...TRACKER_PROBE,
-      path: bindingRel,
-      detail: bindingRead.reason === "absent" ? bindingRead.detail : bindingRead.reason,
-    });
+  const { tracker, problem } = readTrackerBinding(repoRoot);
+  if (problem !== undefined) {
+    return probeOutcome("absent", { ...TRACKER_PROBE, path: TRACKER_YAML, detail: problem });
   }
-  const provider = bindingRead.value?.provider;
+  const provider = tracker?.provider;
   if (typeof provider !== "string" || provider.length === 0) {
-    return probeOutcome("absent", { ...TRACKER_PROBE, path: bindingRel, detail: "provider missing" });
+    return probeOutcome("absent", { ...TRACKER_PROBE, path: TRACKER_YAML, detail: "provider missing" });
   }
   const capsRel = posixJoin("tools", "work-item-tracker", "adapters", provider, "capabilities.json");
   if (!pathExists(join(repoRoot, ...capsRel.split("/")))) {
@@ -263,7 +249,7 @@ function probeTracker(repoRoot) {
       detail: "adapter capabilities.json absent; composition fallback",
     });
   }
-  return probeOutcome("present", { ...TRACKER_PROBE, path: `${bindingRel}+${capsRel}` });
+  return probeOutcome("present", { ...TRACKER_PROBE, path: `${TRACKER_YAML}+${capsRel}` });
 }
 
 function probeCiConfig(repoRoot) {
@@ -296,10 +282,12 @@ function probeEcosystems(repoRoot) {
     }
   }
   const withShadowed = (detail) => [detail, ...shadowed].join("; ");
-  const entries = listed.length === 0 ? null : [...dirOf.keys()].sort();
-  const teamDir = entries?.find((name) => name.endsWith(".yaml") && !name.endsWith(".local.yaml"));
-  const rel = teamDir ? dirOf.get(teamDir) : (listed[0] ?? ECOSYSTEM_DIRS[0]);
-  if (entries === null) {
+  const entries = [...dirOf.keys()].sort();
+  const teamFiles = entries.filter(
+    (name) => name.endsWith(".yaml") && !name.endsWith(".local.yaml"),
+  );
+  const rel = teamFiles.length > 0 ? dirOf.get(teamFiles[0]) : (listed[0] ?? ECOSYSTEM_DIRS[0]);
+  if (listed.length === 0) {
     const inferred = probeDependencyManifests(repoRoot);
     if (inferred.result === "present") {
       return probeOutcome("present", {
@@ -316,9 +304,6 @@ function probeEcosystems(repoRoot) {
     });
   }
 
-  const teamFiles = entries.filter(
-    (name) => name.endsWith(".yaml") && !name.endsWith(".local.yaml"),
-  );
   const localOnly = entries.filter((name) => name.endsWith(".local.yaml"));
 
   if (teamFiles.length === 0 && localOnly.length > 0) {
@@ -333,7 +318,6 @@ function probeEcosystems(repoRoot) {
   const configured = teamFiles.filter(
     (name) => readEnabledFlag(readFileSync(join(repoRoot, dirOf.get(name), name), "utf8")) ?? true,
   ).length;
-  const disabled = teamFiles.length - configured;
 
   if (configured > 0) {
     return probeOutcome("present", {
@@ -344,7 +328,7 @@ function probeEcosystems(repoRoot) {
     });
   }
 
-  if (disabled > 0) {
+  if (teamFiles.length > 0) {
     return probeOutcome("absent", {
       ...TOOLCHAIN_PROBE,
       path: rel,
@@ -483,7 +467,8 @@ function runNeedProbe(needId, ctx) {
 
 function resolveNeed(need, identity, ctx) {
   const decl = declarationFor(ctx.binding, ctx.surface, identity, need.id);
-  const probe = runNeedProbe(need.id, ctx);
+  if (!ctx.probes.has(need.id)) ctx.probes.set(need.id, runNeedProbe(need.id, ctx));
+  const probe = ctx.probes.get(need.id);
   const findings = [];
   let effective = probe.result;
   let provenance = {
@@ -507,7 +492,7 @@ function resolveNeed(need, identity, ctx) {
       effective = "absent";
       provenance = declarationProvenance;
     } else if (declState === "present") {
-      if (probe.ran && probe.result === "absent") {
+      if (probe.result === "absent") {
         effective = "absent";
         findings.push({
           kind: "declaration-probe-contradiction",
@@ -522,7 +507,7 @@ function resolveNeed(need, identity, ctx) {
           declaration_state: declState,
           declaration_rung: rung,
         };
-      } else if (!probe.ran || probe.result === "unresolvable") {
+      } else if (probe.result === "unresolvable") {
         effective = "conditional";
         provenance = { ...declarationProvenance, unprobeable: true };
       } else {
@@ -546,24 +531,19 @@ function aggregateVerdict(signalResults) {
   if (results.includes("absent")) return "unsupported";
   if (results.includes("conditional")) return "conditional";
   if (results.includes("unresolvable")) return "unknown";
-  if (results.every((r) => r === "present")) return "supported";
-  return "unknown";
+  return "supported";
 }
 
 function resolveIdentity(record, ctx) {
   const signals = [];
   const findings = [];
   for (const need of record.needs) {
-    const resolved = resolveNeed(need, record.identity, ctx);
-    signals.push({
-      need: resolved.need,
-      probe_class: resolved.probe_class,
-      result: resolved.result,
-      provenance: resolved.provenance,
-    });
-    findings.push(...resolved.findings);
+    const { findings: needFindings, ...signal } = resolveNeed(need, record.identity, ctx);
+    signals.push(signal);
+    findings.push(...needFindings);
   }
 
+  let verdict = aggregateVerdict(signals);
   const identityDecl = declarationFor(ctx.binding, ctx.surface, record.identity, undefined);
   if (
     identityDecl &&
@@ -573,20 +553,10 @@ function resolveIdentity(record, ctx) {
       kind: "identity-disabled-by-declaration",
       detail: `declaration state=${identityDecl.state}`,
     });
-    return {
-      identity: record.identity,
-      verdict: "unsupported",
-      signals,
-      findings,
-    };
+    verdict = "unsupported";
   }
 
-  return {
-    identity: record.identity,
-    verdict: aggregateVerdict(signals),
-    signals,
-    findings,
-  };
+  return { identity: record.identity, verdict, signals, findings };
 }
 
 function stableStringify(value) {
@@ -610,6 +580,7 @@ function main() {
       surface: args.surface,
       machineContext: args.machineContext,
       binding,
+      probes: new Map(),
     };
 
     const identities = emission.identities
