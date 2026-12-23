@@ -2,8 +2,7 @@
 
 Run this top to bottom on Windows, compare every output with the recorded runs, and record each
 criterion's state. It assumes no memory of the 2026-09-19 investigation. The runs feed
-[ADR 0052](../../adr/0052-adopt-claude-code-mods.md), which supersedes
-ADR 0035 (retired), and the
+[ADR 0052](../../adr/0052-adopt-claude-code-mods.md) and the
 mods row under "Recorded gate runs" in [docs/plugin-philosophy.md](../../plugin-philosophy.md).
 
 Beside this file: [experiments.md](experiments.md) holds E1 to E6 as rerunnable procedures with
@@ -16,11 +15,11 @@ open; [sources.md](sources.md) indexes every external link both files rely on;
 ## The verdict rule
 
 [ADR 0052](../../adr/0052-adopt-claude-code-mods.md) decides: mods are adopted with no policy
-narrowing of what a mod may do, and criterion 5 is replaced by the check under
+narrowing of what a mod may do. Criterion 5 is replaced by the check under
 [Criterion 5 as replaced](#criterion-5-as-replaced). A run records each criterion's state. A
 criterion that changes state is a reason to re-derive ADR 0052, not a verdict by itself.
 
-ADR 0035's rule, which decided the 2026-09-19 baseline: go requires **all five** criteria. Any one
+The rule that decided the 2026-09-19 baseline: go requires **all five** criteria. Any one
 failing is **no-go**. They are not weighted and none substitutes for another.
 
 ### Baseline verdict, 2026-09-19, Claude Code 2.1.278, Windows 11: NO-GO
@@ -144,7 +143,7 @@ can reopen."
 |---|---|---|---|
 | 3 | Issue [#92533](https://github.com/anthropics/claude-code/issues/92533) is closed | Closed as completed, fixed in 2.1.288 per the maintainer. E8 found no failure on Linux at 2.1.288. The file-search half was never tested, a 2026-10-02 comment reports `$.session.cwd()` returning the parent directory in a worktree subagent, and E2, the Windows reproduction, no longer reproduces at 2.1.334. | **Holds** |
 
-Only the run's criterion 3 changed. Per the [quick check](#quick-check-for-a-claude-code-pin-bump),
+Only the run's criterion 3 changed. Per the [quick check](#quick-check-for-a-claude-code-release),
 a state change calls for the full run, E2 on Windows included, and a re-derivation of ADR 0052. E2
 ran the same day and no longer reproduces; the record is
 [Criterion 3 run, 2026-12-01](#criterion-3-run-2026-12-01-holds). The rest of the full run has not
@@ -451,7 +450,7 @@ a genuine false positive: read the file's last paragraph, do not only count.
 
 ### Criterion 5 as replaced
 
-ADR 0052 judges stability on the ten docs pages and on the header of the `plugin-authoring` types
+Stability is judged on the ten docs pages and on the header of the `plugin-authoring` types
 for the build in use. The README check above is still run and recorded; it no longer gates.
 
 ```sh
@@ -477,11 +476,11 @@ header as it stood.
 **Re-derive ADR 0052 when** a docs page gains an early-access or "without notice" warning. Record
 any change to the types header in the run, with the build that wrote it.
 
-## Quick check for a Claude Code pin bump
+## Quick check for a Claude Code release
 
-Any pull request bumping the `@anthropic-ai/claude-code` pin in `package.json` runs **criteria 1 to 3
-and the replaced criterion 5**. A few minutes. Owned by whoever bumps the pin. This is ADR 0052's
-first recheck trigger.
+For a new Claude Code release, run **criteria 1 to 3 and the replaced criterion 5**. A few minutes.
+Nothing starts it, so a person runs it by hand. This is the first trigger for rechecking the
+adoption.
 
 1. Record the version three ways, because every baseline is pinned to a build and a minor bump can
    change behavior:
@@ -495,7 +494,7 @@ first recheck trigger.
    Pin-time: `2.1.278 (Claude Code)`; npm `latest` published 2026-09-19T01:48:59Z; release
    `v2.1.278` published 2026-09-19T03:10:40Z. On 2026-10-02: `2.1.288 (Claude Code)`, npm
    `"version":"2.1.288"`, newest tags `v2.1.288`, `v2.1.287`, `v2.1.286`. The installed `claude` and
-   the pin being bumped are not necessarily the same version, so record both.
+   the new release are not necessarily the same version, so record both.
 2. Build the test mod, or reuse `$P` from an earlier run in the same session.
 3. Criterion 1, unset arm plus the positive control. From 2.1.287 the variable is ignored, so the
    control and the unset arm should agree.
@@ -518,17 +517,15 @@ Record the run whatever the outcome. A run that is not written down gets re-deri
 - **[docs/plugin-philosophy.md](../../plugin-philosophy.md)**, the mods row: update the `As of`
   date every run, and the row's reason if the *reason* for the verdict moved.
 - **[ADR 0052](../../adr/0052-adopt-claude-code-mods.md)**: leave it alone while its decisions and
-  verdict hold. If a re-derivation changes either, a superseding record or an amendment carries the
-  new decision; a runbook run does not amend an ADR by itself.
-  ADR 0035 (retired into git history) is superseded and stays
-  as it was written.
+  verdict hold. If a re-derivation changes either, rewrite the record, or replace it with a new one
+  and delete it.
 - **[research-2026-09-19/](research-2026-09-19/)** is frozen: if the research is redone, write a new
   dated snapshot folder beside it and never edit a dated one. **[sources.md](sources.md)** gains a
   row for any external URL a rerun newly relies on, and a refreshed `Fetched` column for rows it
   re-fetched.
 
-**Guard conversion is a parity question, not a criterion.** ADR 0035 kept three conditions on
-converting a guard hook to a mod; ADR 0052 replaces them with one rule: a guard moves into a mod
+**Guard conversion is a parity question, not a criterion.** ADR 0052 sets one rule on
+converting a guard hook to a mod: a guard moves into a mod
 only when the mod matches every behavior of the hook it replaces, and a settings hook stays where it
 must run with mods off. Passing criteria says a consumer who installs one of this repository's
 plugins gets a working mod, which is a distribution question. Whether a *guard*, a hook whose whole

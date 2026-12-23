@@ -18,10 +18,9 @@ either step decides whether it has anything to do, and saved as `pre-install.<mp
 
 The script takes that read on every pass and projects the digest's `install_gap` and `enable_gap`
 from it, so the gaps reflect state as of Step 4, not Step 1. **Read
-[sync-install-enable.md](sync-install-enable.md) only when a block's `install_gap` or `enable_gap`
-is non-empty, or its `install_enable_deferred` is true.** Both gaps are empty on an
-already-current fleet, which is the common case, and then both steps are no-ops with nothing to
-load.
+[sync-install-enable.md](sync-install-enable.md) only to explain what these two steps did, or when a
+block's `install_enable_deferred` is true.** A non-empty gap alone is no reason: the script fills it,
+and SKILL.md step 4 words the one question the model asks.
 
 **Step 5 still takes its own re-read.** Step 4 mutates in between, installing and normalizing
 the user-scope `enabledPlugins` map, so `pre-install.<mp>.json` is stale by the time Step 5 runs and

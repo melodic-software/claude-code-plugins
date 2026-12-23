@@ -9,7 +9,8 @@ DEFAULT_REGISTRY="$PLUGIN_ROOT/reference/benchmarks.json"
 usage() {
   cat <<'EOF'
 fetch-boards: fetch enabled benchmark registry pages via scripts/fetch-docs.sh.
-Fetches only rows that can lead (status not support-only, provider_own false).
+Fetches only rows that can lead (status not support-only, provider_own false), and with
+--task-type none when those rows hold fewer than two distinct task sets.
 
 Usage:
   fetch-boards --out <dir> [--manifest <file>] [--registry <file>]
@@ -47,25 +48,26 @@ MODELS=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --out | --manifest | --registry | --settings | --task-type | --cache-dir | --max-page-bytes | --models)
-    [[ $# -ge 2 ]] || die "$1 requires a value"
-    case "$1" in
-    --out) OUT="$2" ;;
-    --manifest) MANIFEST="$2" ;;
-    --registry) REGISTRY="$2" ;;
-    --settings) SETTINGS="$2" ;;
-    --task-type) TASK_TYPE="$2" ;;
-    --cache-dir) CACHE_DIR="$2" ;;
-    --max-page-bytes) MAX_PAGE_BYTES="$2" ;;
-    --models) MODELS="$2" ;;
-    esac
-    shift 2
-    ;;
-  *) die "unknown argument: $1" ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --out | --manifest | --registry | --settings | --task-type | --cache-dir | --max-page-bytes | --models)
+      [[ $# -ge 2 ]] || die "$1 requires a value"
+      case "$1" in
+        --out) OUT="$2" ;;
+        --manifest) MANIFEST="$2" ;;
+        --registry) REGISTRY="$2" ;;
+        --settings) SETTINGS="$2" ;;
+        --task-type) TASK_TYPE="$2" ;;
+        --cache-dir) CACHE_DIR="$2" ;;
+        --max-page-bytes) MAX_PAGE_BYTES="$2" ;;
+        --models) MODELS="$2" ;;
+        *) die "option $1 is not handled" ;;
+      esac
+      shift 2
+      ;;
+    *) die "unknown argument: $1" ;;
   esac
 done
 
@@ -105,12 +107,10 @@ jq -cn --arg m "$marker_manifest" 'if $m == "" then {} else {manifest: $m} end' 
 WORK="$(mktemp -d)" || die "cannot create temp directory"
 trap 'rm -rf "$WORK"' EXIT
 
-if [[ -n "${DOCS_CACHE_NOW:-}" && "${DOCS_CACHE_NOW}" =~ ^[0-9]+$ ]]; then
-  NOW_PLUS_ONE=$((DOCS_CACHE_NOW + 86400))
-  MAX_DATE="$(date -u -d "@$NOW_PLUS_ONE" +%Y-%m-%d 2>/dev/null || date -u -r "$NOW_PLUS_ONE" +%Y-%m-%d 2>/dev/null || date -u +%Y-%m-%d)"
-else
-  MAX_DATE="$(date -u -d '+1 day' +%Y-%m-%d 2>/dev/null || date -u -v+1d +%Y-%m-%d 2>/dev/null || date -u +%Y-%m-%d)"
-fi
+NOW="${DOCS_CACHE_NOW:-}"
+[[ "$NOW" =~ ^[0-9]+$ ]] || NOW="$(date +%s)"
+MAX_DATE="$(jq -rn --argjson now "$NOW" '$now + 86400 | strftime("%Y-%m-%d")' | tr -d '\r')"
+[[ -n "$MAX_DATE" ]] || die "cannot compute tomorrow's date"
 
 extract_page_date() {
   local file="$1"
@@ -241,15 +241,22 @@ jq -r --arg wt "$TASK_TYPE" --slurpfile src "$SOURCES_JSON" '
   | select($en == true)
   | select($wt == "" or ((.workloads | index($wt)) != null))
   | select((.status // "permanent") != "support-only" and (.provider_own // false) != true)
-  | [.id, .link, ((.freshness_seconds // 86400) | tostring), (.expect // "")]
+  | [.id, .link, ((.freshness_seconds // 86400) | tostring), (.task_set // .id | ascii_downcase | gsub("^[[:space:]]+|[[:space:]]+$"; "")), (.expect // "")]
   | @tsv
 ' "$MERGED_REGISTRY" >"$ROWS_TSV" || die "failed to read rows from $REGISTRY"
 
 BOARDS_JSONL="$WORK/boards.jsonl"
 : >"$BOARDS_JSONL"
 
+if [[ -n "$TASK_TYPE" && "$(cut -f4 "$ROWS_TSV" | tr -d '\r' | sort -u | grep -c .)" -lt 2 ]]; then
+  jq -Rc 'split("\t") | {source_id: .[0], url: .[1], state: "unread", stale: false,
+    reason: "not-fetched: fewer than two independent sources can lead", parsed_rows: 0}' \
+    "$ROWS_TSV" >"$BOARDS_JSONL" || die "cannot record the skipped boards"
+  : >"$ROWS_TSV"
+fi
+
 idx=0
-while IFS=$'\t' read -r row_id row_link row_max_age row_expect; do
+while IFS=$'\t' read -r row_id row_link row_max_age _ row_expect; do
   row_id="${row_id%$'\r'}"
   row_link="${row_link%$'\r'}"
   row_max_age="${row_max_age%$'\r'}"

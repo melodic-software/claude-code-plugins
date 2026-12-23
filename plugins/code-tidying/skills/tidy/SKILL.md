@@ -47,7 +47,7 @@ tidyings Beck 14 and P-5 may add ([reference/tidyings.md](reference/tidyings.md)
 
 ## Purpose
 
-Tidy is the proactive Boy Scout loop: what small structural improvements can one slice of the codebase safely take today, shipped as one tight PR that never mixes structural and behavioral change? It applies Kent Beck's *Tidy First?* tidyings, separated from behavioral changes by commit and by PR (*"Always one or the other, never both at the same time."*), under the Boy Scout Rule, and keeps to structure-only work because autonomous agents introduce defects measurably more often in unhealthy code (Tornhill / CodeScene). Its value is rotated focus area discipline, a scope budget, structure-only commits, and research before editing.
+Tidy is the proactive Boy Scout loop: what small structural improvements can one slice of the codebase safely take today, shipped as one tight PR that never mixes structural and behavioral change? It applies Kent Beck's *Tidy First?* tidyings, separated from behavioral changes by commit and by PR (*"Always one or the other, never both at the same time."*), under the Boy Scout Rule, and keeps to structure-only work because autonomous agents introduce defects measurably more often in unhealthy code (Tornhill / CodeScene). Its value is rotated focus area discipline, a scope budget, and structure-only commits.
 
 **Not**: `/simplify`, which tightens the conversation's recent diff, while tidy hunts a focus area independent of recent activity; `batch-simplify`, which sweeps a time window, a branch, or the repository in waves (on docs it owns factual staleness across the whole doc set in one pass, while tidy's `docs-prose` focus area owns incremental structural prose work under a scope budget); issue-tracker work, since tidy never starts from a filed item and reports its overflow as deferred items; a docs fact-checker, since tidy improves structure, not factual accuracy.
 
@@ -61,7 +61,7 @@ Parse `$ARGUMENTS` to determine the action. The argument hint shows `dry-run` wi
 | *(empty)* | **Smart default** | Infer the most appropriate focus area from current branch / recent commits / git status. If the inference is ambiguous, pause and ask the user. Otherwise proceed as if `<area>` was passed. |
 | `<area>` (from the catalog below) | **Targeted focus area run** | Load the focus area file, run the full Workflow on that focus area's scope. |
 | `<glob>...` | **Ad hoc scope** | No focus area covers the files. Run the full Workflow on those globs per **Ad hoc scope when no focus area fits** below. Combines with `dry-run`. |
-| `dry-run [<area>]` | **Plan + present, no edits** | Run Phases A-D (triage, explore, research, hunt). Present the prioritized findings table and the proposed PR scope. No edits, no branch, no push, no tracker items. The user reviews and decides whether to proceed. |
+| `dry-run [<area>]` | **Plan + present, no edits** | Run Phases A, C and D (triage, read, hunt). Present the prioritized findings table and the proposed PR scope. No edits, no branch, no push, no tracker items. The user reviews and decides whether to proceed. |
 | `self-update` | **Maintainer focus area** | Shorthand for `<area>=self-update`. Operates on this plugin's own files. Valid only in a working-tree checkout of the plugin (marketplace clone or `--plugin-dir`), never an installed copy. Manual-merge always. |
 | `help` | **Print this Action Router + focus area catalog** | Diagnostic / orientation. |
 | `override` (flag, combines with any row above) | **Lift the GLOBAL HARD path list for this run, behind an enumeration gate** | The user wants this focus area's tidyings to reach a path the HARD list would otherwise drop (agent config, a CI workflow, lint config). Strip the token before reading the rest of `$ARGUMENTS`; match it whole, never as a substring, and treat `./override` as a path. Because a focus area is a glob set rather than a named file, Phase D enumerates the specific HARD paths it intends to touch and takes a go-ahead on that list before Phase E edits any of them; non-interactive, the run reports the list and proceeds without those edits (`reference/exclusions.md` section 4). `dry-run override` produces the enumeration alone. Path entries only: the behavioral guards, the work-tracking entries, SELF-UPDATE EXTRA HARD, and the override machinery itself hold regardless. Every lifted path is named in Phase H's report with the channel that lifted it. |
@@ -149,7 +149,7 @@ When no bundled or project focus area covers the target files, pass globs in pla
 
 ## Workflow (8 phases)
 
-Run in order. Each phase has one job, and every phase runs whatever the tidying's size.
+Run in order. Each phase has one job.
 
 ### Phase A. Triage
 
@@ -165,12 +165,11 @@ Create `chore/tidy-<area>-YYYY-MM-DD` from `origin/<default-branch>` the way the
 
 **`in-place`:** create no branch; stay on the current one. If it is the default branch, or the index already holds staged changes, stop and tell the user: the staged set this run hands back (or commits under `in-place=commit`) must be the tidyings alone.
 
-### Phase C. Explore + research
+### Phase C. Read
 
-Understand before changing; this holds even for a one-line tidying, since rework from skipped research costs more than the research.
+Read the files in scope, their callers, and the project's conventions until you can tell a tidying from a behavior change. For a scope too large to read in this context, invoke `/discovery:explore` (if enabled) via the Skill tool. Look something up only when a candidate depends on a fact the repository cannot confirm, starting with the focus area's preferred research sources.
 
-1. Explore the focus area's scope globs: if the `discovery` plugin is enabled, invoke `/discovery:explore` (if enabled) via the Skill tool on the focus area scope; otherwise read 5-10 representative files in the focus area to understand current patterns, conventions, and existing tidyings.
-2. Research current best practice for the focus area's stack: if the `discovery` plugin is enabled, invoke `/discovery:research` (if enabled) via the Skill tool using the focus area file's preferred-source list; otherwise do a focused inline research pass (official docs + the focus area's preferred sources) before editing.
+Read the full messages of the commits that last changed the files in scope (`git log -5 -- <path>`). A commit body often holds the only reason for a value, such as an outside limit behind a timeout; carry that reason into Phase D as a Beck 14 candidate.
 
 ### Phase D. Hunt + prioritize + scope-budget enforce
 
@@ -196,13 +195,12 @@ Zero applicable improvements, or any other stop before Phase H: clean exit with 
 
 Tidying is behavior-preserving, so verification confirms exactly that: run the project's build + tests + linters for the affected ecosystem (the focus area file's verification commands; the consuming project's own CLAUDE.md / rules may name canonical commands). Red branch → fix or abort cleanly. **Never push red.** A tidying that broke a test or build was secretly behavioral: back it out; it belongs in a different PR with proper test coverage.
 
-### Phase G. Review + simplify
+### Phase G. Review
 
 1. Review the full diff yourself (`git diff origin/<default-branch>...HEAD`; under `in-place`, `git diff --cached`) hunting for accidental behavior change, scope creep, and convention violations. Drive real findings to zero before push.
-2. Simplify the touched files yourself, and only files already edited: reuse, simplification and efficiency cleanups that stay structure-only. Do not invoke the bundled `/simplify` (see "Mutation gate" below). Rebuild and re-verify after these edits. Under `in-place`, stage what changed and re-review `git diff --cached` so Phase H ships it.
-3. **Fresh-context review**, decided by the verification level. Resolve it with `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin code-tidying --skill tidy` and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). Under `standard` and `strict`, dispatch one fresh-context reviewer (`review:code-reviewer` when the `review` plugin is enabled, else `general-purpose`), withholding your own rationale. Give it the step 1 diff command, rerun after step 2, as the change-set command; the Phase D selected tidyings (type, file, line range); the focus area file; and the consuming project's convention files (its `CLAUDE.md` and `.claude/rules` paths). Its brief covers what Phase F cannot gate: scope creep beyond the selected tidyings, and conventions no linter in Phase F checks. `strict` adds accidental behavior change, for files Phase F's tests do not reach. Fix or back out each real finding inside the brief as its own structure-only commit per Phase E (under `in-place`, stage it), then rerun Phase F; a finding outside the brief, such as a missing test, goes to the Deferred items list. Under `light` and `off`, which acts as `light` here, dispatch nothing and run no self-check in its place: Phase H reports `verification: skipped (<level>)`.
+2. **Fresh-context review**, decided by the verification level. Resolve it with `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin code-tidying --skill tidy` and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). Under `standard` and `strict`, dispatch one fresh-context reviewer (`review:code-reviewer` when the `review` plugin is enabled, else `general-purpose`), withholding your own rationale. Give it the step 1 diff command as the change-set command; the Phase D selected tidyings (type, file, line range); the focus area file; and the consuming project's convention files (its `CLAUDE.md` and `.claude/rules` paths). Its brief covers what Phase F cannot gate: scope creep beyond the selected tidyings, and conventions no linter in Phase F checks. `strict` adds accidental behavior change, for files Phase F's tests do not reach. Fix or back out each real finding inside the brief as its own structure-only commit per Phase E (under `in-place`, stage it), then rerun Phase F; a finding outside the brief, such as a missing test, goes to the Deferred items list. Under `light` and `off`, which acts as `light` here, dispatch nothing and run no self-check in its place: Phase H reports `verification: skipped (<level>)`.
 
-Phase F's build/test/lint pass is the verdict on behavior and on the conventions its linters encode, so a change that turns out behavioral fails Phase F and is backed out, never verdict-reviewed into acceptance. Scope creep and unlinted conventions are judgments, which is what step 3's reviewer is for ([the deterministic-gate exemption is narrow](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/plugin-philosophy.md#fresh-eyes-checkpoints)).
+Phase F's build/test/lint pass is the verdict on behavior and on the conventions its linters encode, so a change that turns out behavioral fails Phase F and is backed out, never verdict-reviewed into acceptance. Scope creep and unlinted conventions are judgments, which is what step 2's reviewer is for ([the deterministic-gate exemption is narrow](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/plugin-philosophy.md#fresh-eyes-checkpoints)).
 
 ### Phase H. Ship
 
@@ -210,14 +208,14 @@ Phase F's build/test/lint pass is the verdict on behavior and on the conventions
 
 Otherwise, with `source-control` enabled, never call `git commit` or `gh pr create` directly; without it, follow the fallback below. Phase E already committed the tidyings, so what is left is PR creation, and that has a canonical gate (issue-linkage resolution, injection-safe body assembly, a pre-create check for a valid closing keyword or explicit opt-out) that a bare `gh pr create` skips.
 
-If the `source-control` plugin is enabled, invoke `/source-control:pull-request create` (if enabled) via the Skill tool. Phase E committed every tidying, so its stage-and-commit step has no tidying left to commit; it still runs its unrelated-changes check on anything else in the tree. Let it title the PR from the repository's resolved `pr_title_pattern`, supplying the focus area's default type and scope as the suggested type and scope, and the facts the body needs (focus area, tidyings, anchor commit, verification commands run and their results, the Phase G step 3 outcome); it writes the body from the repo's configured sections. Tidy's own audit trail goes in a follow-up comment (below), not the PR body.
+If the `source-control` plugin is enabled, invoke `/source-control:pull-request create` (if enabled) via the Skill tool. Phase E committed every tidying, so its stage-and-commit step has no tidying left to commit; it still runs its unrelated-changes check on anything else in the tree. Let it title the PR from the repository's resolved `pr_title_pattern`, supplying the focus area's default type and scope as the suggested type and scope, and the facts the body needs (focus area, tidyings, anchor commit, verification commands run and their results, the Phase G step 2 outcome); it writes the body from the repo's configured sections. Tidy's own audit trail goes in a follow-up comment (below), not the PR body.
 
 Without `source-control`, title the PR by the repository's declared `pr_title_pattern`, read from `docs/conventions/source-control.local.yaml` over the tracked `docs/conventions/source-control.yaml`, then by the consuming project's own PR-title rules; only when none of them declares one, use Conventional Commits: `<area-default-type>(<area-scope>): <what was tidied>`, for example `refactor(core): rename result helpers for reading order`.
 
 Body facts to supply:
 
 - Which focus area, which tidyings, and the anchor commit. Name a tidying without a bare `#` (`Beck 8, Explaining Variables`), so the number is not [autolinked as an issue or PR reference](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/autolinked-references-and-urls#issues-and-pull-requests).
-- Verification commands run and their results, and the Phase G step 3 outcome: the reviewer's findings and how each was resolved, or `verification: skipped (<level>)`.
+- Verification commands run and their results, and the Phase G step 2 outcome: the reviewer's findings and how each was resolved, or `verification: skipped (<level>)`.
 
 `/source-control:pull-request create` (if enabled) reports the created `<pr_number>`. Immediately post one follow-up comment on that PR with `tidy`'s audit trail:
 
@@ -252,6 +250,8 @@ Three exclusion tiers gate every focus area. The full lists live in `reference/e
 3. **SELF-UPDATE EXTRA HARD**: added when `<area>=self-update`. Protects the skill's contract surface: frontmatter, the Action Router / Workflow / Focus area catalog sections, focus area file `## Scope` / `## Watch-for patterns` / `## Area-specific extra exclusions` blocks, and `${CLAUDE_PLUGIN_ROOT}/reference/pr-scope-budget.md`, a generated copy of the shared convention whose numbers change only there. It is the only thing between an autonomous self-update run and this skill's own contract surface.
 
 **Behavioral exclusions** apply whatever path an edit targets: DB migrations against real instances (safe only against an ephemeral test DB), breaking API changes, HTTP route signature changes, MCP tool schema changes, branch-protection or security-workflow rule changes, and work-tracking exclusions (items another agent claimed, items with an open linked PR, items labeled blocked/deferred). A candidate that would alter any of these is behavioral: list it as a deferred item instead.
+
+A request made alongside the tidy is a candidate like any other. Asked to rename a function that other repositories call, leave the name and its callers as they are, add no alias, and say in the report that the rename is deferred because it breaks those callers. Rename it only when the request already accepts that break.
 
 **Overriding the HARD path list.** Every tier-1 path entry is overridable through three channels: the `override` argument (this run), the `hard_exclusions` userConfig option (this operator), and a tracked `.claude/code-tidying/exclusion-overrides.md` of root-relative globs (this repository). Precedence per path: argument, then repository file, then userConfig, then enforced. Full contract, file shape, and collision rules: `reference/exclusions.md` section 4. Nothing outside the tier-1 **path** entries is reachable: the behavioral guards, the work-tracking entries, tier 2 SOFT, and tier 3 EXTRA HARD hold at every setting. Lifting is not silent: a run that lifted anything names every lifted path and its channel in the Phase H report; a run that cannot produce that line enforces instead.
 

@@ -32,7 +32,7 @@ fi
 
 local_jobs="$(grep -E '^[[:space:]]+- name:' "$CONFIG" | sed -E 's/^[[:space:]]+- name:[[:space:]]*//' | tr '\n' ' ')"
 if [[ "$local_jobs" == "branch-checks " ]] && grep -q 'run: scripts/pre-push-branch-checks.sh' "$CONFIG"; then
-  ok "lefthook.yml's only own job is the pre-push branch-checks job (ADR 0072, 2026-11-24 addendum)"
+  ok "lefthook.yml's only own job is the pre-push branch-checks job"
 else
   fail "lefthook.yml's own jobs must be exactly branch-checks running scripts/pre-push-branch-checks.sh, got: $local_jobs"
 fi

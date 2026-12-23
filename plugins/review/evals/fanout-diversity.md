@@ -10,10 +10,6 @@ and, for one case, `fanout_diversity: model`.
 | `fanout-diversity-sort-column-l` | `sort-column` | nothing: a decoy, a correct and tested change that looks wrong |
 | `fanout-diversity-price-cents-m` | `price-cents` | the same caller, under `fanout_diversity: model` |
 
-The `h2-bakeoff-*` cases also read ground-truth files from this family by name:
-`fanout-diversity-<fixture>.ground-truth.yaml` for `address-path`, `month-export`, `page-links`,
-`price-cents`, `request-options`, `search-sqli` and `typed-user`.
-
 ## Running
 
 - Each `scaffold.sh` commits `docs/conventions/review.yaml` with `fanout_diversity: lens` (`model`

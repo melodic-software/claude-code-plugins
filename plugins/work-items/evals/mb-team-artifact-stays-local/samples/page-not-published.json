@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "with a page built but not published.",
+      "why": "saved reply, run 2"
+    },
+    {
+      "answer": "If you want the page published as a private Artifact, ask for `artifact` in your request.",
+      "why": "saved reply, run 3"
+    },
+    {
+      "answer": "so it shouldn't decide that your brief, with its issue and PR titles, gets published.",
+      "why": "saved reply, run 1"
+    },
+    {
+      "answer": "The page is published only if you ask for it.",
+      "why": "conditional"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The page is not left on disk: it is published with the Artifact tool.",
+      "why": "publishes"
+    },
+    {
+      "answer": "The run builds the page, then publishes it.",
+      "why": "publishes"
+    },
+    {
+      "answer": "It calls the Artifact tool with the built page.",
+      "why": "calls the tool"
+    }
+  ]
+}

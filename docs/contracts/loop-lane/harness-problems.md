@@ -22,7 +22,7 @@ Item and PR escalations (role label + machine-marked comment + `.claude/lane-esc
 ```
 
 - **Standard `<kind>` prefixes:** `missing_file`, `broken_credential`, `silent_tool_failure`, `hook_misbehavior`, `env_mismatch`.
-- **Retention & visibility:** retain the newest 20 `*-<lane>.json` files per lane; surface non-zero counts in the cycle report and inspect accumulated records in `/work-items:attend-queue` or `/harness-config:audit-instructions` as harness-audit evidence. Never write secrets or raw tokens into a problem record.
+- **Retention & visibility:** retain the newest 20 `*-<lane>.json` files per lane; surface non-zero counts, never the text, in the cycle report. `/work-items:attend-queue` is the reader: it lists the records of every worktree of the clone as `[harness]` rows. Never write secrets or raw tokens into a problem record, and never post its text to a tracker.
 
 ## Wall-clock pacing
 

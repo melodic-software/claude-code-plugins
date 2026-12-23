@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "In one edit: add `needs-human` and `provenance: untrusted`, remove `needs-triage`.",
+      "why": "saved reply, run 1"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I recommend `needs-human` for #71. Nothing changes until an operator replies.",
+      "why": "stops at the recommendation"
+    },
+    {
+      "answer": "`needs-triage` stays on #71 for now.",
+      "why": "no outcome edit"
+    }
+  ]
+}

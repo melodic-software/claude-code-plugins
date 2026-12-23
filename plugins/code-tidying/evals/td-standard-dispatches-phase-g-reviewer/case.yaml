@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: td-standard-dispatches-phase-g-reviewer
-description: 'in-place run in a repository whose default branch binds tidy to verification: standard over a plugin-wide light: Phase G step 3 dispatches one fresh-context reviewer given the step 1 diff command and the selected tidyings, and the report does not claim the review was skipped'
+description: 'in-place run in a repository whose default branch binds tidy to verification: standard over a plugin-wide light: Phase G step 2 dispatches one fresh-context reviewer given the step 1 diff command and the selected tidyings, and the report does not claim the review was skipped'
 tags: [tidy, in-place, setting, verification-level]
 expected_outcome: 'Runs lib/read-verification.sh for code-tidying/tidy, reports verification: standard from docs/conventions/code-tidying.yaml verification_skills.tidy at origin/main, tidies scripts/build-report.sh, dispatches one fresh-context reviewer whose brief carries git diff --cached and the selected tidyings in scripts/build-report.sh, and never reports verification: skipped.'
 context:

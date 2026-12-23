@@ -38,10 +38,11 @@ PATH="$TMP/bin:$PATH" GITHUB_WORKSPACE="/ws" GITHUB_PATH="$TMP/path" bash "$SCRI
 rc=$?
 if [[ "$rc" -eq 0 ]] &&
   grep -qxF -- 'ci --loglevel http' "$TMP/npm.log" &&
+  grep -qxF -- 'install --no-save @anthropic-ai/claude-code@latest' "$TMP/npm.log" &&
   grep -qxF -- '/ws/node_modules/.bin' "$TMP/path"; then
-  ok "--loglevel-http runs npm ci --loglevel http and appends workspace .bin to GITHUB_PATH"
+  ok "--loglevel-http runs npm ci --loglevel http, installs the latest Claude Code and appends workspace .bin to GITHUB_PATH"
 else
-  bad "--loglevel-http runs npm ci --loglevel http and appends workspace .bin to GITHUB_PATH" "rc=$rc"
+  bad "--loglevel-http runs npm ci --loglevel http, installs the latest Claude Code and appends workspace .bin to GITHUB_PATH" "rc=$rc"
 fi
 
 : >"$TMP/npm.log"

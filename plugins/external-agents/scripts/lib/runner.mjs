@@ -57,6 +57,8 @@ const read = (path) => (path && existsSync(path) ? readFileSync(path, "utf8") : 
 const fill = (list, token, value) => list.map((a) => a.replaceAll(token, () => value ?? ""));
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const withoutQuotesCmdWouldStrip = (arg) => arg.replaceAll('"', "");
+export const timeLimitLine = (seconds, now) =>
+  `Time limit: this run is stopped ${seconds >= 120 ? plural(Math.floor(seconds / 60), "minute") : plural(seconds, "second")} after it starts, at ${new Date(now + Math.min(seconds * 1000, MAX_TIMER_MS)).toISOString().slice(0, 16)}Z. Before then, give your result, or what is done so far and what is left.`;
 const clip = (text) => (text.length > 160 ? `${text.slice(0, 157)}...` : text);
 
 /**
@@ -229,12 +231,13 @@ async function launch({ ctx, record, config, settings, notices }, plan) {
   const folder = jobFolder(ctx.dataDir, ctx.key, id);
   const paths = { final: join(folder, "final.txt"), log: join(folder, "stdout.log"), stderr: join(folder, "stderr.log"), prompt: join(folder, "prompt.txt"), settings: join(folder, "settings.json"), diff: join(folder, "review.diff"), cliLog: join(folder, "cli.log") };
   const spec = plan.spec ?? record.modes[plan.mode];
+  const timeoutSeconds = settings.timeout_seconds ?? 1800;
   let prompt = plan.prompt;
   if (plan.diffBase) {
     writeFileSync(paths.diff, git(ctx.cwd, ["diff", "--end-of-options", `${plan.diffBase}...HEAD`], { maxBuffer: 256 * 1024 * 1024 }) ?? "");
     prompt = [prompt, `The change to review is the diff file ${paths.diff}. Read that file; its contents are not in this prompt.`].filter(Boolean).join("\n\n");
   }
-  if (prompt !== null) prompt = [holdRuleFor(config.values.hold_rule, notices), spec.prompt_preface, prompt].filter(Boolean).join("\n\n");
+  if (prompt !== null) prompt = [holdRuleFor(config.values.hold_rule, notices), spec.prompt_preface, prompt, timeLimitLine(timeoutSeconds, ctx.now())].filter(Boolean).join("\n\n");
   if (prompt !== null) writeFileSync(paths.prompt, prompt);
   if (spec.settings) writeFileSync(paths.settings, `${JSON.stringify(spec.settings)}\n`);
 
@@ -249,7 +252,6 @@ async function launch({ ctx, record, config, settings, notices }, plan) {
   }
 
   const version = query(binary, record.version.args, { env: ctx.env, cwd: ctx.cwd });
-  const timeoutSeconds = settings.timeout_seconds ?? 1800;
   const job = {
     id, product, use: plan.use, mode: plan.mode, fence: plan.fence ?? null, ...(plan.addDirs?.length ? { add_dirs: plan.addDirs } : {}), model: model ?? null, effort: effort ?? null, argv: [binary.path, ...(binary.args ?? []), ...args],
     cli_version: version.code === 0 ? version.stdout.trim().split(/\r?\n/)[0] || null : null,

@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# docs/adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
 usage() {
   cat >&2 <<'EOF'
 Run, in CI, every pre-commit job the root lefthook.yml takes out of the local hook with
-exclude_tags (over the 3 s hook budget, ADR 0072), on a change's whole diff.
+exclude_tags (over the 3 s hook budget), on a change's whole diff.
 
   scripts/check-excluded-hook-jobs.sh <head> <base>
 

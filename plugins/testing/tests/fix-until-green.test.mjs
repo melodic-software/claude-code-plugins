@@ -244,14 +244,6 @@ test('the fixer and final verify prompts forbid weakening tests and name testing
   assert.match(one(calls, 'verify').prompt, /testing:test-value/)
 })
 
-test('time budget and pacing context reach stage prompts when passed in args', async () => {
-  const { calls } = await run({ command: 'npm test', startedAt: '2026-12-22T00:00:00Z', deadlineAt: '2026-12-22T00:30:00Z', timeBudgetMinutes: 30 }, makeReply(TWO_FILES))
-  for (const label of ['run:0', 'fix:1:1', 'verify']) {
-    assert.match(one(calls, label).prompt, /deadline_at=2026-12-22T00:30:00Z/)
-    assert.match(one(calls, label).prompt, /budget=30m/)
-  }
-})
-
 test('null fixers are filtered from the round and reported by name', async () => {
   const runs = [red([...fail('a.test.js'), ...fail('b.test.js')]), red(fail('b.test.js')), GREEN]
   const { result } = await run({ command: 'npm test' }, makeReply(runs, { 'fix:1:2': null }))

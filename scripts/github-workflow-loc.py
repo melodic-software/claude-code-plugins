@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Count lines across tracked GitHub Actions workflows and composite actions.
+"""Count lines across the GitHub Actions workflows and composite actions this repository owns.
 
     github-workflow-loc.py
 
 Run from the repository root. Prints one line:
 `workflows=<n> actions=<n> total=<n>`, which `.performance/ratchets.json` reads
 to freeze `.github/workflows/` and `.github/actions/` YAML size against growth.
+A file whose last commit is the standards sync's is not counted: only standards can shorten it.
 
-Exit 0 with the line printed; 2 when `git ls-files` fails or finds no workflow
-YAML in scope, because a zero-file count would pass any ceiling.
+Exit 0 with the line printed; 2 when git cannot list the files or their last
+authors, or no workflow YAML is in scope, because a zero-file count would pass any ceiling.
 """
 
 from __future__ import annotations
@@ -21,6 +22,8 @@ from pathlib import Path
 MIN_PYTHON = (3, 11)
 WORKFLOW_SUFFIXES = (".yml", ".yaml")
 ACTION_FILENAMES = ("action.yml", "action.yaml")
+SYNC_BOT = "melodic-standards-sync[bot]"
+SCOPE = (".github/workflows", ".github/actions")
 
 
 def fail(message: str) -> int:
@@ -57,32 +60,46 @@ def count_lines(path: Path) -> int:
     return len(path.read_text(encoding="utf-8", errors="replace").splitlines())
 
 
-def measure_root(root: Path) -> tuple[int, int]:
-    """Return `(workflow_loc, action_loc)` across tracked files under `root`."""
-    git_bin = shutil.which("git") or "git"
-    listed = subprocess.run(  # noqa: S603  # fixed git ls-files over workflow and action paths
-        [
-            git_bin,
-            "-C",
-            str(root),
-            "ls-files",
-            "-z",
-            "--",
-            ".github/workflows",
-            ".github/actions",
-        ],
+def git(root: Path, *args: str) -> str:
+    done = subprocess.run(  # noqa: S603  # fixed git reads over workflow and action paths
+        [shutil.which("git") or "git", "-C", str(root), *args],
         capture_output=True,
         text=True,
         encoding="utf-8",
         check=False,
     )
-    if listed.returncode != 0:
-        raise RuntimeError(f"git ls-files failed: {listed.stderr.strip()}")
+    if done.returncode != 0:
+        raise RuntimeError(f"git {args[0]} failed: {done.stderr.strip()}")
+    return done.stdout
+
+
+def last_authors(root: Path) -> dict[str, str]:
+    if git(root, "rev-parse", "--is-shallow-repository").strip() == "true":
+        raise RuntimeError(
+            "a shallow clone hides who last changed each workflow; run `git fetch --unshallow`"
+        )
+    if not git(root, "rev-list", "--all", "--max-count=1").strip():
+        return {}
+    authors: dict[str, str] = {}
+    log = git(
+        root, "log", "--format=%x00%an", "--name-only", "--no-renames", "--", *SCOPE
+    )
+    for commit in log.split("\0")[1:]:
+        author, *paths = filter(None, commit.split("\n"))
+        for path in paths:
+            authors.setdefault(path, author)
+    return authors
+
+
+def measure_root(root: Path) -> tuple[int, int]:
+    """Return `(workflow_loc, action_loc)` across tracked files under `root`."""
+    tracked = git(root, "ls-files", "-z", "--", *SCOPE).split("\0")
+    authors = last_authors(root)
 
     workflow_loc = 0
     action_loc = 0
     workflow_files = 0
-    for rel in sorted(p for p in listed.stdout.split("\0") if p):
+    for rel in sorted(p for p in tracked if p and authors.get(p) != SYNC_BOT):
         target = root / rel
         if not target.is_file():
             continue

@@ -340,7 +340,7 @@ if [[ -x "$SHIM/dirname" && -x "$SHIM/sed" && -x "$SHIM/jq" ]]; then
   : >"$SPAWN_LOG"
   PATH="$SHIM:$PATH" bash "$DISPATCH" --lib lib/powershell/ps-command.sh \
     block-no-verify.sh block-dangerous-git.sh \
-    flag-commit-pr-skill-bypass.sh block-noncanonical-commit.sh \
+    block-noncanonical-commit.sh \
     block-convention-violation.sh block-windows-drive-tmp.sh \
     block-exported-msys-pathconv.sh <<<"$PAYLOAD" >/dev/null
   assert_eq "benign plain-word Bash dispatcher spends zero jq, dirname, or sed" "" "$(cat "$SPAWN_LOG")"
@@ -349,14 +349,14 @@ if [[ -x "$SHIM/dirname" && -x "$SHIM/sed" && -x "$SHIM/jq" ]]; then
   : >"$SPAWN_LOG"
   PATH="$SHIM:$PATH" bash "$DISPATCH" --lib lib/powershell/ps-command.sh \
     block-no-verify.sh block-dangerous-git.sh \
-    flag-commit-pr-skill-bypass.sh block-noncanonical-commit.sh \
+    block-noncanonical-commit.sh \
     block-convention-violation.sh block-windows-drive-tmp.sh \
     block-exported-msys-pathconv.sh <<<"$COMPOUND_PAYLOAD" >/dev/null
   assert_eq "benign compound Bash dispatcher spends one jq (the shared parse), no dirname or sed" "jq" "$(cat "$SPAWN_LOG")"
 fi
 DISPATCH_XTRACE=$(PS4='+PID=$BASHPID ' bash -x "$DISPATCH" --lib lib/powershell/ps-command.sh \
   block-no-verify.sh block-dangerous-git.sh \
-  flag-commit-pr-skill-bypass.sh block-noncanonical-commit.sh \
+  block-noncanonical-commit.sh \
   block-convention-violation.sh block-windows-drive-tmp.sh \
   block-exported-msys-pathconv.sh <<<"$PAYLOAD" 2>&1 >/dev/null) || true
 assert_absent "benign Bash dispatcher never sources ps-command.sh" \
@@ -365,7 +365,7 @@ assert_eq "benign plain-word Bash dispatcher forks nothing (one BASHPID in the x
   "1" "$(grep -o 'PID=[0-9]*' <<<"$DISPATCH_XTRACE" | sort -u | wc -l | tr -d ' ')"
 COMPOUND_XTRACE=$(PS4='+PID=$BASHPID ' bash -x "$DISPATCH" --lib lib/powershell/ps-command.sh \
   block-no-verify.sh block-dangerous-git.sh \
-  flag-commit-pr-skill-bypass.sh block-noncanonical-commit.sh \
+  block-noncanonical-commit.sh \
   block-convention-violation.sh block-windows-drive-tmp.sh \
   block-exported-msys-pathconv.sh <<<'{"tool_name":"Bash","tool_input":{"command":"git status && echo ok"}}' 2>&1 >/dev/null) || true
 assert_eq "benign compound Bash dispatcher forks only the shared parse (five BASHPIDs in the xtrace)" \
@@ -437,11 +437,10 @@ assert_absent "dispatcher does not copy the library's jq_fields (the lib names i
 assert_absent "dispatcher sources no guard in a command substitution" \
   "$DISPATCH_SRC" '$(source'
 for g in block-no-verify block-dangerous-git \
-  flag-commit-pr-skill-bypass block-noncanonical-commit \
+  block-noncanonical-commit \
   block-convention-violation block-windows-drive-tmp block-exported-msys-pathconv \
   secret-pattern-detection hardcoded-path-check \
-  cli-flag-verify skill-reference-verify stale-path-verify \
-  workflow-resilience-check; do
+  cli-flag-verify skill-reference-verify stale-path-verify; do
   assert_absent "$g sources hook-* without dirname" "$(cat "$HOOK_DIR/$g.sh")" \
     'source "$(dirname "${BASH_SOURCE[0]}")/hook-'
 done
@@ -764,7 +763,7 @@ for one in stale-path-verify skill-reference-verify; do
 done
 
 for g in secret-pattern-detection hardcoded-path-check block-no-verify block-dangerous-git \
-  flag-commit-pr-skill-bypass block-noncanonical-commit \
+  block-noncanonical-commit \
   block-convention-violation block-windows-drive-tmp block-exported-msys-pathconv \
   block-root-delete-target block-fix-request-post block-github-post-content block-body-format-violation block-cross-domain block-cd-prefix block-foreground-wait block-pr-poller block-lane-pr-disable-auto block-main-checkout-edit; do
   n=$(jq -r --arg g "$g.sh" '[.hooks[][] | .hooks[] | if (.args | type) == "array" then (.args | map(tostring) | join(" ")) else .command end | select(contains("run-guards.sh") and contains(" " + $g))] | length' "$HOOKS_JSON")

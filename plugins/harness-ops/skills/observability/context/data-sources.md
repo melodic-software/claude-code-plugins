@@ -24,16 +24,13 @@ transcripts**. OTEL store (DuckDB) and Aspire in general: [read-routing.md](read
 REPO_ROOT=$(git rev-parse --show-toplevel)
 case "$SCOPE" in
   session | session:*) SINCE_ISO="" ;;
-  day) SINCE_ISO=$(date -u -d "1 day ago" +%Y-%m-%dT%H:%M:%SZ) ;;
-  week) SINCE_ISO=$(date -u -d "7 days ago" +%Y-%m-%dT%H:%M:%SZ) ;;
-  month) SINCE_ISO=$(date -u -d "30 days ago" +%Y-%m-%dT%H:%M:%SZ) ;;
+  day) SINCE_ISO=$(jq -nj 'now - 86400 | floor | todate') ;;
+  week) SINCE_ISO=$(jq -nj 'now - 604800 | floor | todate') ;;
+  month) SINCE_ISO=$(jq -nj 'now - 2592000 | floor | todate') ;;
   since:*) SINCE_ISO="${SCOPE#since:}T00:00:00Z" ;;
   all) SINCE_ISO="1970-01-01T00:00:00Z" ;;
 esac
 ```
-
-Cross-platform: `date -u -d "..."` is GNU. macOS BSD date has no `-d`: replace `-d "1 day ago"`,
-`-d "7 days ago"` and `-d "30 days ago"` with `-v-1d`, `-v-7d` and `-v-30d`.
 
 A session's transcript is `<config dir>/projects/<project>/<session_id>.jsonl`, where the config
 directory is `$CLAUDE_CONFIG_DIR`, else `~/.claude`:
@@ -167,8 +164,8 @@ DuckDB queries: [otel-queries.md](otel-queries.md) § "Tool decisions".
 guardrails runs `cli-flag-verify` in the pre-PR check `/source-control:pull-request` runs, through
 `plugins/guardrails/git-hooks/reference-verify.sh`, not after each Write or Edit:
 `plugins/guardrails/hooks/hooks.json` registers no `cli-flag-verify` hook. That check writes no
-Claude Code hook event, so no telemetry holds catches to count. Report the section as
-`not collected: cli-flag-verify runs in guardrails' reference-verify pre-PR check`, and
+Claude Code hook event, so no telemetry holds catches to count. The report has no section for them; when
+asked, answer `not collected: cli-flag-verify runs in guardrails' reference-verify pre-PR check`, and
 never read an empty count as a clean verifier.
 
 ## 5. Drift candidates (rules-vs-code mismatches)
@@ -189,7 +186,7 @@ Function and symbol references are out of scope; the check covers file paths onl
 If the consumer project has a rule that surfaces side observations, user dismissals are signal that its noise threshold needs tightening. Source: the project folder's (§2) `memory/feedback_*.md` lines mentioning "side observation" / "noticed" / "mentioned".
 
 ```bash
-PROJECT_SLUG=$(printf '%s' "$REPO_ROOT" | sed 's/[^A-Za-z0-9]/-/g')
+PROJECT_SLUG="${REPO_ROOT//[^A-Za-z0-9]/-}"
 grep -h -i "side observation\|noticed\|mentioned" \
   "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/projects/"$PROJECT_SLUG"/memory/feedback_*.md 2>/dev/null \
   | wc -l

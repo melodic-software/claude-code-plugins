@@ -106,7 +106,9 @@ recorded again.
   text that settles the item, with its file:line or URL. The quote holds no `|`. An earlier
   session claim, or a decision you remember, is not a source, and an answer with no file:line or
   URL to quote (a connected tool's output) leaves the item to the next line.
-- **Quote check:** before a fact-settled item counts as settled, dispatch a fresh-context
+- **Quote check:** the `--procedure` gate compares each quote that names a file:line with that file.
+  An agent is needed only for an F-line that settles a `blocking: yes` item or quotes a URL: before
+  that item counts as settled, dispatch a fresh-context
   (non-fork) sub-agent, as in "Dispatch" above, handing it only each such F-line's fact, quote and
   location. It re-reads each location and returns, per F-line, `confirmed` when the quoted text is
   there and states the fact, else `not-found`. This is how `/planning:audit-answers` checks
@@ -166,7 +168,7 @@ above that sweep's `register through` row.
 A `decision`, `person` or `unstated-value` item never takes an `F<N>`. A sweep that returned nothing records `- none`. Then tick the Step 2 exit box. When the sweep is skipped,
 tick the box with `SKIPPED: <reason>`. The `--procedure` gate fails on an unchecked Step-exit box,
 an item with no disposition, a `decision`, `person` or `unstated-value` item without a `Q<N>`, and an `F<N>` whose
-basis quotes no source with a file:line or URL ([`check-open-questions.sh`](../../../scripts/check-open-questions.sh)).
+basis quotes no source with a file:line or URL, or quotes text the named file does not hold there ([`check-open-questions.sh`](../../../scripts/check-open-questions.sh)).
 The section also tells a later session which items were settled without the user.
 
 The round that asks these rows is a **sweep round**. On the page, post it with

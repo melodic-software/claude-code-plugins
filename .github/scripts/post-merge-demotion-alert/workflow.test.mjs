@@ -121,7 +121,7 @@ test("the kill switch is checked before the report reads anything", () => {
   }
 });
 
-test("main's tip is checked out without credentials, and every action ref follows ADR 0129's pin rule", () => {
+test("main's tip is checked out without credentials, and every action ref follows the pin rule", () => {
   assert.match(job, /\n {10}branch: main\n/);
   assert.match(job, /ref: \$\{\{ steps\.tip\.outputs\.sha \}\}\n/);
   assert.match(job, /persist-credentials: false\n/);
@@ -394,10 +394,10 @@ test("file-revert uses plain verb-first title, body marker, and recurring label"
   const revertJob = text.slice(text.indexOf("\n  file-revert:\n"), text.indexOf("\n  report-red-main:\n"));
   assert.match(revertJob, /run-revert-filer\.ts validate/);
   assert.match(revertJob, /run-revert-filer\.ts file/);
-  assert.match(revertFilerScript, /\^Restore unattended merging after revert/);
+  assert.match(revertFilerScript, /\^Re-land or confirm the revert/);
   assert.doesNotMatch(revertFilerScript, /Post-merge revert/);
   assert.match(revertFilerScript, /"labels\[\]=recurring"/);
-  assert.match(filer, /revert-title=Restore unattended merging after revert/);
+  assert.match(filer, /revert-title=Re-land or confirm the revert/);
   assert.doesNotMatch(filer, /Post-merge revert/);
 });
 
@@ -453,7 +453,7 @@ test("read-failed-run.sh verifies workflow_run metadata when automation lanes ar
     "#!/usr/bin/env bash",
     'endpoint="$2"',
     'case "$endpoint" in',
-    `  repos/${repo}/actions/runs/501) printf "%s\\n" "$STUB_UPSTREAM" ;;`,
+    `  repos/${repo}/actions/runs/501|repos/${repo}/actions/runs/501/attempts/1) printf "%s\\n" "$STUB_UPSTREAM" ;;`,
     `  repos/${repo}/actions/runs/901) printf "%s\\n" "$STUB_OWN" ;;`,
     `  repos/${repo}/git/ref/tags/main) echo "HTTP 404: Not Found" >&2; exit 1 ;;`,
     `  repos/${repo}/git/ref/heads/main) echo "${tipSha}" ;;`,
@@ -537,6 +537,19 @@ test("read-failed-run.sh verifies workflow_run metadata when automation lanes ar
     const untrustedRerun = runCase({ CURRENT_RUN_ATTEMPT: "2", RERUNNER_ID: 41898282 });
     assert.notEqual(untrustedRerun.res.status, 0);
     assert.match(untrustedRerun.res.stdout, /untrusted-rerunner/);
+
+    const mergeQueue = 118344674;
+    const mergeQueueFirst = runCase({ RERUNNER_ID: mergeQueue });
+    assert.equal(mergeQueueFirst.res.status, 0, mergeQueueFirst.res.stderr + mergeQueueFirst.res.stdout);
+    const dispatched = { ...capturedRun, id: 501, run_attempt: 1, path: ".github/workflows/pr-require-checks.yml", event: "workflow_dispatch", actor: { login: "github-actions[bot]" }, head_branch: "main", status: "completed", conclusion: "failure" };
+    const dispatch = { EVENT_NAME: "workflow_dispatch", TRUST_LANES_DISABLED: "", INPUT_RUN_ID: "501", INPUT_HEAD_SHA: sha, ACTOR_ID: "41898282", TRIGGERING_ACTOR: "github-actions[bot]", STUB_UPSTREAM: JSON.stringify(dispatched) };
+    const actionsBotDispatch = runCase(dispatch);
+    assert.equal(actionsBotDispatch.res.status, 0, actionsBotDispatch.res.stderr + actionsBotDispatch.res.stdout);
+    for (const refused of [{ CURRENT_RUN_ATTEMPT: "2" }, dispatch]) {
+      const { res } = runCase({ ...refused, RERUNNER_ID: mergeQueue });
+      assert.notEqual(res.status, 0);
+      assert.match(res.stdout, /untrusted-rerunner: actor 118344674/);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -9,6 +9,8 @@ roots:
       - "**/vendor/**"
 rule: "lower-kebab"
 regex: '^[a-z0-9]+([.-][a-z0-9]+)*\.[a-z0-9]+$'
+# Add a name only when a tool, forge or skill looks the file up by that exact spelling:
+# https://github.com/melodic-software/claude-code-plugins/pull/6746
 exempt_basenames:
   - "README.md"
   - "CHANGELOG.md"

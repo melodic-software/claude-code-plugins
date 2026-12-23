@@ -18,7 +18,7 @@ ROOT="${SCRIPT_DIR%/*}"
 notice() {
   # shellcheck source=hook-output.sh
   source "$SCRIPT_DIR/hook-output.sh"
-  hook::emit_skip_notice SessionStart "" "$1"
+  hook::emit_skip_notice SessionStart "" "Tell the user, who does not see this message: $1"
 }
 
 py=""

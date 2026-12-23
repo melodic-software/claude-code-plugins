@@ -100,6 +100,20 @@ class SelectionState:
         self.modified_dispatchers: list[str] = []
         self.skill_or_agent_plugins: set[str] = set()
         self.no_run_paths: set[str] = set()
+        self.added_text: collections.defaultdict[str, set[str]] = (
+            collections.defaultdict(set)
+        )
+
+    def _note_added_text(self, plugin: str, rel_path: str, owner: str) -> None:
+        """Record a file that gains instruction text, unless `owner`, the skill or agent file it
+        belongs to, is new: a new one ships with its own case."""
+        select_mapping = self.deps.select_mapping
+        if select_mapping.git_show(
+            self.repo_root, self.merge_base, owner
+        ) is not None and select_mapping.adds_instruction_text(
+            self.repo_root, self.diff_base, self.merge_base, rel_path
+        ):
+            self.added_text[plugin].add(rel_path)
 
     def no_run_edit(
         self,
@@ -220,6 +234,7 @@ class SelectionState:
         if not inner_parts:
             self.unmapped[plugin].add(rel_path)
             return
+        self._note_added_text(plugin, rel_path, "/".join([*parts[:4], "SKILL.md"]))
         if inner_parts == ["SKILL.md"]:
             self._classify_skill_md(plugin, skill, rel_path, rel_in_plugin)
         elif select_mapping._is_script_path(inner_parts):
@@ -249,6 +264,9 @@ class SelectionState:
         if not citing:
             self.unmapped[plugin].add(rel_path)
             return
+        self._note_added_text(
+            plugin, rel_path, f"plugins/{plugin}/.claude-plugin/plugin.json"
+        )
         reason = (
             "body_cut"
             if select_mapping.diff_has_cut(self.repo_root, self.diff_base, rel_path)
@@ -323,6 +341,7 @@ class SelectionState:
         self, code: str, plugin: str, parts: list[str], rel_path: str
     ) -> None:
         agent_key = (plugin, parts[3][:-3])
+        self._note_added_text(plugin, rel_path, rel_path)
         kind = (
             "cut"
             if self.deps.select_mapping.diff_has_cut(
@@ -494,6 +513,7 @@ class SelectionState:
             | set(self.plugin_wide)
             | set(self.unmapped)
             | set(self.unread_graders)
+            | set(self.added_text)
             | set(refused)
         )
         result: dict[str, dict[str, Any]] = {}
@@ -543,6 +563,7 @@ class SelectionState:
             sorted(self.unmapped.get(plugin, set())),
             sorted(self.unread_graders.get(plugin, set())),
             refused.get(plugin, []),
+            sorted(self.added_text.get(plugin, set())),
         )
         if not any(block_lists):
             return None
@@ -561,5 +582,6 @@ class SelectionState:
             "unmapped": block_lists[8],
             "unread-graders": block_lists[9],
             "compare-refused": block_lists[10],
+            "added-text": block_lists[11],
             "agent-runs": sum(case.runs * self.deps.arms for case in scheduled_cases),
         }

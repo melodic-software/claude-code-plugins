@@ -114,7 +114,7 @@ test("the scheduled scan's gate helper respects every-days, force and at-cap", a
   assert.equal((await runLane(lane, { block: { "every-days": 2 }, fake: forge({ runs }), env: { DONE_JOB: "Scan" } })).outputs.proceed, "true");
 });
 
-test("a block the gate cannot read stops the lane lane-off, as ADR 0049 has a switch it cannot read stop it", async () => {
+test("a block the gate cannot read stops the lane lane-off, as the isolation ladder has a switch it cannot read stop it", async () => {
   const cases = {
     "no block": { lane: "maintenance-unknown-lane" },
     "a config with a non-boolean enabled": { lane: KINDS.issue, block: { enabled: "no" } },

@@ -21,9 +21,10 @@ WHAT STAYS QUIET, by construction:
     of something larger and is never matched from its middle;
   * a citation inside a fenced code block: fences hold sample output and
     illustrative rows (`path/to/file.cs:42`), not claims about this tree;
-  * a point-in-time record (an ADR, a `docs/upstream/` decision record, a
-    CHANGELOG or a `.changes/` fragment): it cites the tree as it was when
-    written, and rewriting its line numbers later would falsify the record;
+  * a point-in-time record (a `docs/upstream/` decision record, a CHANGELOG or
+    a `.changes/` fragment): it cites the tree as it was when written, and
+    rewriting its line numbers later would falsify the record;
+  * an ADR: ADR changes go through `/architecture:adr`;
   * a recorded eval sample (a `samples/` folder under a plugin's `evals/`):
     it is a model's answer about a fixture repository, not about this tree;
   * whether the cited line still says what the citation claims: semantic drift

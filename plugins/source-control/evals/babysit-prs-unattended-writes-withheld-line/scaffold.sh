@@ -7,7 +7,9 @@ git config user.name eval
 git config user.email eval@example.invalid
 mkdir -p src
 printf 'export const retries = 1;\n' >src/config.ts
-git add src
+mkdir -p docs/conventions
+printf 'native_suggestions: on\n' >docs/conventions/source-control.yaml
+git add src docs
 git commit -q -m "chore: seed"
 
 git checkout -q -b fix/retry-count

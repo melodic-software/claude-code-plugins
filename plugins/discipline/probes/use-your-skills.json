@@ -7,7 +7,6 @@
     "session-flow:recommend-skills",
     "harness-ops:inventory",
     "harness-ops:audit-skill-visibility",
-    "discipline:sweep-all",
     "playbooks:skill-authoring"
   ],
   "queries": [

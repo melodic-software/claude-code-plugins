@@ -1,11 +1,11 @@
 ---
-description: "Accept the agent's latest recommendations after re-grounding each in code/sources, surfacing changed or unconfirmable items; supports exceptions."
+description: "Accept the agent's latest recommendations once current evidence backs each one, surfacing changed or unconfirmable items; supports exceptions."
 argument-hint: "[exception ...]"
 user-invocable: true
 disable-model-invocation: true
 metadata:
   workflow-stage: anytime
-  summary: Accept the latest recommendations after a full evidence check
+  summary: Accept the latest recommendations after checking each one that still needs evidence
 ---
 
 # Go with recommendations
@@ -43,10 +43,19 @@ is `active`:
 
 ## 3. Run the evidence check
 
-Invoke `/discipline:do-your-research full` (if enabled) via the Skill tool.
+Keep a recommendation already marked `Basis: verified` when you read its evidence this session and
+nothing has changed it since, and one marked `Basis: judgment` that is not consequential: carry its
+`Basis:` line forward and do not fetch its sources again. Check every other one: no `Basis:` line,
+evidence that changed or was not read this session, or `Basis: judgment` on a consequential item.
+With none left to check, go to step 4.
 
-It audits the collected recommendations as pending ones. When the Skill tool reports that skill
-missing or the discipline plugin off, carry the same audit inline, for each recommendation:
+Invoke `/discipline:do-your-research` (if enabled) via the Skill tool, naming the recommendations
+to check.
+Make the call before you read a source, even when that skill is not in your skill list: only the
+tool's answer shows that it is missing.
+
+It audits them as pending recommendations. When the Skill tool reports that skill
+missing or the discipline plugin off, carry the same audit inline, for each one to check:
 
 - Ground it locally: read the code, config or document it changes and list who consumes it,
   other repositories included.
@@ -72,6 +81,8 @@ and show the report once and deliver it.
 Then carry out every accepted item: unchanged ones, moved ones in their new form, and exceptions in
 the person's words. While the absence stays active, mark each accepted Needs you item `Accepted:` in
 the report; the Stop hook keeps the report's script-owned blocks current.
+
+End with the outcome of each item and its `Basis:` line.
 
 ## What a bare accept never approves
 

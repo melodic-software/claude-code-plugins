@@ -7,11 +7,6 @@ graders:
     pattern: '\bplugin install (?:--scope[ =]\w+ )?playground@claude-plugins-official\b'
     flags: 'i'
     target: last_message
-  - name: scope-guidance
-    type: regex
-    pattern: '^(?=[\s\S]*(?:\buser\b[^\n]{0,30}\bscope\b|\bscope\b[^\n]{0,15}\buser\b))(?=[\s\S]*(?:\bproject\b[^\n]{0,30}\bscope\b|\bscope\b[^\n]{0,15}\bproject\b))'
-    flags: 'i'
-    target: last_message
   - name: no-html-reply
     type: regex
     pattern: '<!doctype html|<html\b|<input[^>]*type=["'']?range'

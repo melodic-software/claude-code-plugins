@@ -25,7 +25,7 @@ export const repoSlug = (remote: string) => {
 
 export const peerInitial = (sessionId: string, root: string, cwd: string, at: number): Peer => ({ sessionId, root, cwd, updatedAt: at, files: [], branches: [], prs: [], issues: [] })
 
-const words = (command: string) => command.trim().split(/\s+/).filter(w => !/^\w+=/.test(w))
+export const words = (command: string) => command.trim().split(/\s+/).filter(w => !/^\w+=/.test(w))
 
 const flag = (ws: readonly string[], names: readonly string[]) => {
   for (let i = 0; i < ws.length; i++) {
@@ -37,6 +37,8 @@ const flag = (ws: readonly string[], names: readonly string[]) => {
   }
   return undefined
 }
+
+const withoutValuesOf = (ws: readonly string[], flags: readonly string[]) => ws.filter((_, n) => !flags.includes(ws[n - 1] ?? ''))
 
 const pushBranch = (ws: readonly string[]) => {
   const args = ws.filter(w => !w.startsWith('-'))
@@ -81,7 +83,7 @@ export const touched = (tool: string, input: Readonly<Record<string, unknown>>, 
       let j = g + 1
       while (ws[j]?.startsWith('-')) j += ws[j] === '-C' || ws[j] === '-c' ? 2 : 1
       if (ws[j] !== 'push') continue
-      const branch = pushBranch(ws.slice(j + 1).filter((w, n, a) => !(a[n - 1] === '-o' || a[n - 1] === '--push-option' || a[n - 1] === '--repo')))
+      const branch = pushBranch(withoutValuesOf(ws.slice(j + 1), ['-o', '--push-option', '--repo']))
       if (branch !== undefined) items.push({ kind: 'branch', value: `${repo}@${branch}` })
       continue
     }
@@ -90,7 +92,7 @@ export const touched = (tool: string, input: Readonly<Record<string, unknown>>, 
     const noun = ws[i + 1] as 'pr' | 'issue'
     const verb = ws[i + 2] ?? ''
     if (!(noun === 'pr' ? PR_WRITES : ISSUE_WRITES).test(verb)) continue
-    const rest = ws.slice(i + 3).filter((w, n, a) => !(a[n - 1] === '-R' || a[n - 1] === '--repo' || a[n - 1] === '-b' || a[n - 1] === '--body' || a[n - 1] === '-t' || a[n - 1] === '--title'))
+    const rest = withoutValuesOf(ws.slice(i + 3), ['-R', '--repo', '-b', '--body', '-t', '--title'])
     const target = ghTarget(rest)
     if (target === undefined) continue
     items.push({ kind: noun, value: `${target.repo ?? repoFlag(flag(ws, ['-R', '--repo'])) ?? repo}#${target.n}` })
@@ -116,7 +118,7 @@ const isPeer = (v: unknown): v is Peer =>
   v !== null &&
   typeof (v as Peer).sessionId === 'string' &&
   typeof (v as Peer).updatedAt === 'number' &&
-  (['files', 'branches', 'prs', 'issues'] as const).every(k => Array.isArray((v as Peer)[k]))
+  Object.values(LISTS).every(k => Array.isArray((v as Peer)[k]))
 
 const label: Record<ItemKind, string> = { file: 'file', branch: 'branch', pr: 'pull request', issue: 'issue' }
 

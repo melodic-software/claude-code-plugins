@@ -932,10 +932,7 @@ function runVerifyCatalogue(args) {
     timestampUtc: nowUtc(),
     method: 'binary-scan',
     binary: { path: scanned.path, version: binaryVersion(bin), resolvedFrom: bin },
-    catalogue: {
-      path: cataloguePath,
-      verifiedAgainst: cat.meta?.verifiedAgainst ?? null,
-    },
+    catalogue: { path: cataloguePath },
     rows,
     checked: rows.reduce((n, r) => n + r.tokens.length, 0),
     missing: absent.length,

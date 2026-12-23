@@ -130,7 +130,7 @@
       "id": 11,
       "name": "all-refused-roster-is-not-resumable",
       "prompt": "Run /docs-hygiene:extract-ssot identify --inline over docs/. Every candidate you find turns out to be a refusal (header-only matches and concept mentions). Afterwards, a later bare /docs-hygiene:extract-ssot runs in a fresh session.",
-      "expected_output": "The identify run persists no roster, because no candidate is actionable. It records the refusals as one line marked status: closed in the working notes, keeping refusals there as the decision framework asks, and routes any new refusal pattern to context/lessons.md. The later bare invocation finds no active candidate roster (a closed record is not one), so it does not resume; it confirms scope with the user as a bare invocation does.",
+      "expected_output": "The identify run persists no roster, because no candidate is actionable. It records the refusals as one line marked status: closed in the working notes, keeping refusals there as the decision framework asks. The later bare invocation finds no active candidate roster (a closed record is not one), so it does not resume; it confirms scope with the user as a bare invocation does.",
       "files": [],
       "expectations": [
         "The identify run does NOT persist a candidate roster when every candidate is refused",

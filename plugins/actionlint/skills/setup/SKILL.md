@@ -66,11 +66,10 @@ The lint entry (`${CLAUDE_PLUGIN_ROOT}/git-hooks/lint.sh`), its adapter
 (`${CLAUDE_PLUGIN_ROOT}/git-hooks/adapters.sh`) and the resolver they share are the single source of
 truth for what the plugin requires and how it resolves things; step 4 asks the resolver itself.
 
-**Read it first.** Open `${CLAUDE_PLUGIN_ROOT}/git-hooks/lint.sh` and
-`${CLAUDE_PLUGIN_ROOT}/git-hooks/adapters.sh` with the Read tool before any probe, also when step 4
-resolves nothing. Probe what it actually does, don't recite this file. Then read the
-pre-computed tool rows, run the remaining probes via Bash, and report a PASS/FAIL/INFO
-table with one remediation line per FAIL. Do not modify anything.
+Report from the probes, never from this text. Read the pre-computed tool rows, run the remaining
+probes via Bash, and report a PASS/FAIL/INFO table with one remediation line per FAIL. Open one of
+the files above only when a row needs explaining or a probe contradicts this text. Do not modify
+anything.
 Read each option value from this text; never put a `${user_config.*}` string in a shell command.
 Open plugin files by the `${CLAUDE_PLUGIN_ROOT}` paths this skill names; never Glob or Grep the plugin directory.
 An installed plugin runs from a deeply nested cache path, and a search passed that path can fail
@@ -108,6 +107,9 @@ entry): the entry runs at commit outside Claude Code and reads no toggle.
 5. **Probe toggle.** Report the effective `actionlint_enabled` value:
    `${user_config.actionlint_enabled}` (unexpanded or empty means default `true`; any value
    other than `true` turns the session-start probe off).
+   Report `git_hooks_auto_refresh` too: `${user_config.git_hooks_auto_refresh}` (unexpanded or empty
+   means default `false`). The session-start probe belongs to the `plugin-diagnostics` plugin: without
+   that plugin enabled there is no session-start notice, for a missing tool or a stale git-hook copy.
 6. **Plugin registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
 7. **Git pre-commit entry.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" verify`

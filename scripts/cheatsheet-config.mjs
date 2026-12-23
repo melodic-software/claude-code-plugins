@@ -95,13 +95,6 @@ export const REVIEW_PR_MAP = [
     basis: "hands the manifest to /source-control:pull-request media",
   },
   {
-    skill: "review/code-review",
-    job: "CI lane: correctness and maintainability findings on one PR",
-    audience: ["CI lane"],
-    posts: "yes",
-    basis: "This lane posts only through its wrapper's mechanics",
-  },
-  {
     skill: "review/security-review",
     job: "CI lane: logic, trust-boundary and Actions security findings on one PR",
     audience: ["CI lane"],

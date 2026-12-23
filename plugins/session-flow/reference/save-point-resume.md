@@ -272,12 +272,13 @@ For an [urgent handoff](save-point.md#urgent-handoff), use its repair limit and 
   call its refusal asks for, and a `slot_size` FAIL that `validate` reports after that is final
   and quoted, never edited around; an `OVER-CAP` line never withholds the rails, and is acted on
   only as its remedy says, never by cutting binding text. Quote the outcome in the citing skill's
-  checklist (`validate: exit 0`, WARN lines listed).
+  outcome lines or checklist (`validate: exit 0`, WARN lines listed).
 - **Three failed attempts do not withhold the rails.** The observed failure class is an operator
   left with nothing to paste, and "A resume prompt is always emitted" wins: print an
   `UNVALIDATED: <validator output>` banner above the copy instruction (outside the copy region, so
-  the detection contract below holds), mark the checklist box `validate: FAILED`, and still emit
-  the rails from the file's `## Resume prompt` section. Never green-silent.
+  the detection contract below holds), mark the outcome line or checklist box
+  `validate: FAILED`, and still emit the rails from the file's `## Resume prompt` section. Never
+  green-silent.
 - **The on-screen block is the `emit <file>` output pasted verbatim.** Each region's copy
   instruction, top rail, text and bottom rail, the below-rail `claude --resume` line, and any
   notes, exactly as printed, never retyped, reflowed, or regenerated from the conversation. The file's

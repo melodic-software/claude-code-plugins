@@ -22,7 +22,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { fixContentRefusal } from "../pr-unblock/dependency-classify.mjs";
-import { unifiedDiff } from "./install-script-pin.mjs";
+import { unifiedDiff } from "./unified-diff.mjs";
 
 const ENTRY = /^(\s*)-\s+package-ecosystem:\s*["']?([A-Za-z0-9_-]+)/;
 const KEY = /^\s*([A-Za-z0-9_-]+):\s*(.*)$/;

@@ -125,7 +125,7 @@ Read prior `${CLAUDE_PLUGIN_DATA}/audit-instructions/<state-key>/last-audit.md` 
 
 **Never run `ls`, `touch`, `mkdir`, or Glob against `${CLAUDE_PLUGIN_DATA}`:** `lease acquire` and `persist-report.sh` own those paths.
 
-Then summarize in chat. **When native suggestions are off, neither the report nor the chat reply mentions `/doctor`: no offer, withheld line, status line, or reason for leaving it out.**
+Then summarize in chat. The reply itself carries the findings table with its Finding IDs and the `OPINION` note, even with a saved report. **When native suggestions are off, neither the report nor the chat reply mentions `/doctor`: no offer, withheld line, status line, or reason for leaving it out.**
 
 - **Cost line (header):** checks run per surface, `skipped-for-target`, token delta vs prior version, `I6 raw=<n> surviving=<n>` (`instruction-scan.sh --i6-counts`), planned/actual dispatches + ~20-dispatch gate vs `--unattended`, lane budget, `split=`/`over_budget=`, `--resume` counts, and zero-new-interactive-gates confirmation.
 - **Findings table:** `(check, claim, sites)` identity and `finding_id/v1` from `scripts/finding-ids.sh` ([finding-identity.md](reference/finding-identity.md); refused = `unidentified: <reason>`):
@@ -137,15 +137,15 @@ Tier is `mechanical` or `behavioral`. Each actionable finding includes a fenced 
 
 - **Closed `Proposed change` set:** (1) proposed removal/rewrite with fenced diff; (2) `no change proposed` (exempt from diff contract, e.g. `I15` managed policy or upstream-routed findings; add 1-line owner statement); (3) `RESIDENCY-UNRESOLVED: <Phase A condition>` (no diff, not a proposal, **skips Phase C** and `(unverified)` marker).
 - **Three required `OPINION` sections:** shadowed-definition `info` section (skills/subagents, excluding MCP servers), **Withheld** subsection (I6/I8 proposals suppressed by stopping condition + ground), and 1-line `OPINION` discovery note (available, not run, enabling flag `--opinion`).
-- **Closing subsections:** **Routing** (excluded upstream/memory surfaces + [AGENTS.md content-home advisory](reference/criteria.md#agentsmd-content-home-advisory)), **Recommended follow-through** (editorial/enforced cuts apply from report; other consequential cuts require a closed `/harness-config:unhobble watch` with qualifying sessions met and zero attributed rows), and **Sources** (code.claude.com memory + `.claude` docs + official prompting pages).
+- **Closing subsections:** **Routing** (excluded upstream/memory surfaces + [AGENTS.md content-home advisory](reference/criteria.md#agentsmd-content-home-advisory)), **Recommended follow-through** (editorial/enforced cuts apply from report; other consequential cuts require a no-loss eval or a closed `/harness-config:unhobble watch`, per Deletion tiers), and **Sources** (code.claude.com memory + `.claude` docs + official prompting pages).
 
 ## Next
 
-- An editorial or enforced cut is applied from the report; another consequential cut cites a closed watch: `/harness-config:unhobble watch`.
+- A consequential cut that is neither editorial nor enforced: `/harness-config:unhobble watch`.
 - A finding lands on the memory layer: `/harness-memory:audit`.
-- Project instructions still live in `CLAUDE.md`: `/instruction-placement:migrate plan`.
-- Posture guidance is absent rather than wrong: `/harness-config:audit-prompting-postures`.
-- A rule a check could enforce moves to a mechanism: `/corrections:codify rules <file>`.
+- Instructions still in `CLAUDE.md`: `/instruction-placement:migrate plan`.
+- Posture guidance is missing: `/harness-config:audit-prompting-postures`.
+- A check could enforce a rule: `/corrections:codify rules <file>`.
 
 ## Gotchas
 

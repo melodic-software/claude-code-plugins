@@ -129,6 +129,9 @@ Code and read no toggle.
    the manifest default `false`): unless it is `true`, the edit hook silently skips an edit to a
    file the repository gitignores, so a user asking why `.work/scratch.sh` was not formatted
    gets this answer.
+   Report `git_hooks_auto_refresh` too: `${user_config.git_hooks_auto_refresh}` (unexpanded or empty
+   means default `false`). The session-start probe belongs to the `plugin-diagnostics` plugin: without
+   that plugin enabled there is no session-start notice, for a missing tool or a stale git-hook copy.
 7. **Hook registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
 8. **Project scope.** INFO: when `CLAUDE_PROJECT_DIR` is set, the edit hook acts only

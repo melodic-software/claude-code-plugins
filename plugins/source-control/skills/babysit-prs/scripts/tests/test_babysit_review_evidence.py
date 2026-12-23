@@ -599,7 +599,7 @@ class LaneSourceTests(Base):
     def test_a_review_plugin_change_binds_both_lanes(self) -> None:
         for path in (
             "plugins/review/skills/security-review/SKILL.md",
-            "plugins/review/skills/code-review/SKILL.md",
+            "plugins/review/skills/quality-gate/SKILL.md",
             "plugins/review/agents/lane-verifier.md",
             "plugins/review/.claude-plugin/plugin.json",
             "plugins/review",
@@ -618,7 +618,7 @@ class LaneSourceTests(Base):
             "plugins/review/.claude/settings.json",
         ):
             with self.subTest(other):
-                result = self.bound("plugins/review/skills/code-review/SKILL.md", other)
+                result = self.bound("plugins/review/skills/fanout/SKILL.md", other)
                 for lane in LANES:
                     self.assert_unbound(result[lane], "lane-source-changed")
 

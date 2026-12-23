@@ -188,7 +188,7 @@ except the pointer swap that **Cutting text** exempts ([Measurement](#measuremen
 - A script's usage (flags, arguments, examples) lives in its `--help`. The skill names only the
   command, never a copy of the usage.
 - In this marketplace, a file several plugins share (a script or a reference page) stays a plain
-  copy in each plugin, because an installed plugin sees only its own directory (ADR 0019).
+  copy in each plugin, because an installed plugin sees only its own directory.
   Register each copy in `scripts/shared-copies.txt`, the one shared-copies record, edit only the
   canonical it names, and generate the copies with `scripts/sync-shared-copies.sh`. Copies at the
   same path in two or more plugins also need their cluster listed in
@@ -245,7 +245,7 @@ reads it. A key nothing reads is cut.
 ## History and provenance
 
 - No PR or issue numbers, "added in" notes, incident narratives or date-conditional guidance in a
-  skill. Git, the CHANGELOG, issues and ADRs hold history.
+  skill. Git, the CHANGELOG and issues hold history.
 - Exempt: cross-repo `owner/repo#N` pointers to an upstream bug; a bare `#N` its block also cites
   upstream (as `owner/repo#N` or an `/issues/N` or `/pull/N` URL); and stored-value records
   carrying an as-of date and recheck trigger, per the
@@ -306,7 +306,8 @@ never copy a case's text and never use held-back cases.
    comparable. Read a number only from a run `/evals:plugin-eval` judges valid, and compare the
    versions with its two-version noise report. Trust a pass only from a suite that can detect a
    loss: run the negative control in [rewrite-a-plugin.md](rewrite-a-plugin.md#order-of-work)
-   step 4, and keep the before text of any part it finds unmeasurable. A whole-page deletion is
+   step 4, and keep the before text of any part it finds unmeasurable. **Cutting text** below holds
+   two exceptions. A whole-page deletion is
    proven with a sensitivity control instead, the page replaced by a plausible but wrong version
    and run beside the before version; a page it finds unmeasurable stays. Every other cut keeps
    the negative control.
@@ -336,6 +337,12 @@ pointer to its live upstream section, as the
 [upstream-pointer rule](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/review/skills-and-agents.md)
 requires, needs no eval run; a removed sentence giving a reason the skill acts on still does, or it
 stays. A cut to a description also re-measures triggering on the probes (steps 3 and 4).
+
+Two exceptions follow the marketplace's
+[instruction economy rule](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/plugin-philosophy.md#instruction-economy).
+Remove generic advice, or a whole skill, that scores no higher than the no-plugin arm on the target
+models. Generic advice no case can measure may go on the owner's approval. Neither covers a safety
+rule, a tool contract, an output format or an owner decision.
 
 For a skill run on Claude Fable (the Fable 5 guide says skills written for earlier models can be
 too prescriptive), judge removing older prescriptive text by a blinded ablation: the comparator above

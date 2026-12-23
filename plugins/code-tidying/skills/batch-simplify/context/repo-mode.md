@@ -41,9 +41,8 @@ this rule exists to prevent. The cost is the user's, so the decision is the user
 The sweep universe is every tracked and untracked-but-not-ignored file, minus the main workflow's
 Phase 2 filters, minus the two classes below.
 
-**The working-notes location.** Excluded from both the precondition check and the sweep. This skill
-writes its checklist there as its own first step and repo mode persists run state there for the
-whole run. A precondition that treated the whole tree as dirty would refuse the run that just set
+**The working-notes location.** Excluded from both the precondition check and the sweep. Repo mode
+persists run state there for the whole run. A precondition that treated the whole tree as dirty would refuse the run that just set
 itself up, and would refuse every resume afterward. The check must cover the swept universe only.
 
 **Externally managed or sync-generated directories.** Any directory the consuming repo documents as
@@ -127,8 +126,8 @@ tells the agent:
 
 ## Execution and spawn contract
 
-One simplifier agent per group, then the group's residue agent (Phase 6 step 3), each spawned via
-the `Agent` tool with an inline prompt. For the simplifier, use the same
+One simplifier agent per group, briefed on the residue step too (Phase 6 step 3), spawned via
+the `Agent` tool with an inline prompt. Use the same
 `subagent_type` ladder the main workflow's Phase 6 documents (`code-simplifier:code-simplifier`,
 then `pr-review-toolkit:code-simplifier`, then any other installed `code-simplifier` agent, else
 `general-purpose`). State which one you used in the group's result line; a silent substitution hides
@@ -188,9 +187,8 @@ in the prompt or defer it. Do not merge a group whose verifier found a real beha
 
 ## Run state and resume
 
-Persist to the consuming project's working-notes location, using the same inline fallback the main
-workflow's checklist step uses. If the project has no such location, track state inline in the
-session and say so. Never hardcode a path; the location is the consuming project's to define, and a
+Persist to the consuming project's working-notes location. If the project has no such location,
+track state inline in the session and say so. Never hardcode a path; the location is the consuming project's to define, and a
 skill that assumes one works only where that assumption happens to hold.
 
 Record, and keep current as the run proceeds:
@@ -244,7 +242,7 @@ The summary states:
 - Total files in the swept universe, and how many survive the Phase 2 filters.
 - Group count, with the largest groups named.
 - The wave plan: how many waves, which groups in each.
-- A scale estimate: expected agent count (simplifier, residue step and verifier per group) and roughly what the run will cost in time.
+- A scale estimate: expected agent count (simplifier and verifier per group) and roughly what the run will cost in time.
 - What was excluded and why, by class: externally managed, generated, agent-configuration,
   append-only.
 - How the result is delivered: a new branch, pushed, with one PR, or `in-place` on the current

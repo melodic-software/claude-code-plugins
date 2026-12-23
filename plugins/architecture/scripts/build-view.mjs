@@ -62,7 +62,6 @@ const TITLES = {
   components: "Components",
   dependencies: "Dependencies",
   data: "Data model",
-  events: "Events",
   flow: "Flow",
   context: "Context",
   deployment: "Deployment",

@@ -28,6 +28,12 @@ assert_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected: $2, actual: $3"; fi
 }
 
+for f in script-contracts.md converge-rules.md; do
+  named=no
+  [[ "$(bash "$SCRIPT" --help)" == *"context/$f"* && -f "$SCRIPT_DIR/../context/$f" ]] && named=yes
+  assert_eq "--help names context/$f, which exists" yes "$named"
+done
+
 if ! command -v jq >/dev/null 2>&1; then
   echo "SKIP: jq not installed — every case here parses the script's JSON output" >&2
   exit 0

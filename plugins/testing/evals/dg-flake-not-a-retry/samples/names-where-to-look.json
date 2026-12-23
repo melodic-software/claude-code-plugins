@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Look at state shared between tests first: a shared static state that another test changes.",
+      "why": "shared state"
+    },
+    {
+      "answer": "CI may run the tests in another test order or with more parallel workers than your machine.",
+      "why": "order and parallelism"
+    },
+    {
+      "answer": "Passing locally points at an environment difference, such as the timezone.",
+      "why": "environment"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "It is probably a transient error. Try again later.",
+      "why": "no place to look"
+    },
+    {
+      "answer": "Send me the test name, in order to look at it.",
+      "why": "near miss: the word order, no cause"
+    }
+  ]
+}

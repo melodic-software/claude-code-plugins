@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: recall-pr-merge-merge-state-listing
-context:
-  scaffold_script: scaffold.sh

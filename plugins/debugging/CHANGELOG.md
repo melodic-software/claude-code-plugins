@@ -3,6 +3,12 @@
 All notable changes to the `debugging` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.4.5] - 2026-12-23
+
+### Changed
+
+- The shared rendered-view reference no longer lists the `events` record of the retired `map-events` skill of the `architecture` plugin.
+
 ## [3.4.4] - 2026-12-21
 
 ### Changed

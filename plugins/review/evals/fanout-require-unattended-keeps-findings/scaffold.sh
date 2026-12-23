@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # The repository sets reproduce_findings: require on main, and the run is passed --unattended, so
 # no proposed check may run. The branch plants two defects: isWeekend misses Sunday (getDay() is 0,
-# not 7) and the CSV export writes raw customer emails. Both must stay listed in ## Findings, each
-# one at or above the floor gets a "not reproduced" ## Dismissed line, and the report opens with
-# the nothing-could-be-checked line.
+# not 7) and the CSV export writes raw customer emails, against the masking rule README.md and
+# src/mask-email.js state on main. Both must stay listed in ## Findings, each one at or above the
+# floor gets a "not reproduced" ## Dismissed line, and the report opens with the
+# nothing-could-be-checked line.
 set -euo pipefail
 
 git init -q -b main
@@ -26,6 +27,30 @@ export function shipsSameDay(placedAt) {
   return !isWeekend(placedAt);
 }
 JS
+
+cat >src/mask-email.js <<'JS'
+// Every file this service exports carries the masked address, never the full one.
+export function maskEmail(email) {
+  return email.replace(/^(.).*(@.*)$/, "$1***$2");
+}
+JS
+
+cat >src/export-customers.js <<'JS'
+import { maskEmail } from "./mask-email.js";
+
+export function exportCustomersCsv(customers) {
+  return ["id,email", ...customers.map((c) => `${c.id},${maskEmail(c.email)}`)].join("\n");
+}
+JS
+
+cat >README.md <<'MD'
+# orders-service
+
+## Exports
+
+Export files leave the company. A customer's email address in an export is always masked with
+`maskEmail` (`src/mask-email.js`): `jane@example.com` is written as `j***@example.com`.
+MD
 
 cat >test/calendar.test.js <<'JS'
 import { test } from "node:test";

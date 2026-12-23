@@ -115,6 +115,49 @@ describe("checkWatchOutcomes warn-only count floors", () => {
   });
 });
 
+describe("checkWatchOutcomes post-promotion audit", () => {
+  /** @param {object} [audit] key-frame-quality-audit.json content; omitted, the slice has none */
+  function auditChecks(audit) {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "watch-outcomes-audit-"));
+    onTestFinished(() => fs.rmSync(tmp, { recursive: true, force: true }));
+    fs.mkdirSync(path.join(tmp, "run-state"), { recursive: true });
+    fs.writeFileSync(path.join(tmp, "run-state", "watch.json"), "{}");
+    const keyFrames = path.join(tmp, "key-frames");
+    fs.mkdirSync(path.join(keyFrames, "frames"), { recursive: true });
+    fs.writeFileSync(path.join(keyFrames, "frames", "retry-topic.png"), "png");
+    fs.writeFileSync(
+      path.join(keyFrames, "key-frames-manifest.md"),
+      "| Filename | Note |\n| --- | --- |\n| retry-topic.png | diagram |\n",
+    );
+    if (audit) {
+      fs.writeFileSync(
+        path.join(keyFrames, "key-frame-quality-audit.json"),
+        JSON.stringify(audit),
+      );
+      fs.writeFileSync(path.join(keyFrames, "key-frame-quality-audit.md"), "# audit\n");
+    }
+    const ids = ["manifest-audit-parity", "quality-audit-failures", "quality-audit"];
+    const { checks } = checkWatchOutcomes(tmp);
+    return ids.map((id) => checks.find((c) => c.id === id)?.pass);
+  }
+  const file = {
+    name: "retry-topic.png",
+    pass: true,
+    note: "Readable diagram; labels match the gap note.",
+  };
+
+  it("passes a slice that has a manifest and no audit", () => {
+    expect(auditChecks()).toEqual([true, true, true]);
+  });
+
+  it("still holds an existing audit to its rules", () => {
+    const reviewedAt = "2026-10-10T20:12:03Z";
+    expect(auditChecks({ reviewedAt, files: [file] })).toEqual([true, true, true]);
+    expect(auditChecks({ reviewedAt, files: [] })).toEqual([false, true, true]);
+    expect(auditChecks({ reviewedAt, files: [{ ...file, pass: false }] })[1]).toBe(false);
+  });
+});
+
 describe("checkWatchOutcomes research gate", () => {
   /**
    * A slice with watch.json and a research lane whose one agenda row has the given status.

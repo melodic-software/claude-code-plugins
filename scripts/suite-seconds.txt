@@ -115,7 +115,6 @@ plugins/architecture/skills/map-context/scripts/render-context.test.sh 1
 plugins/architecture/skills/map-data/scripts/collect-data.test.sh 3
 plugins/architecture/skills/map-dependencies/scripts/dependency-graph.test.sh 11
 plugins/architecture/skills/map-deployment/scripts/collect-deployment.test.sh 18
-plugins/architecture/skills/map-events/scripts/collect-events.test.sh 1
 plugins/architecture/skills/map-flow/scripts/collect-flow.test.sh 1
 plugins/architecture/skills/map-landscape/scripts/landscape-record.test.sh 6
 plugins/architecture/skills/map-landscape/scripts/portfolio-facts.test.sh 2
@@ -130,10 +129,7 @@ plugins/attribution/skills/audit/scripts/score-golden.test.sh 1
 plugins/attribution/skills/audit/scripts/sweep-ledger.test.sh 1
 plugins/autonomy/hooks/lane-notify.test.sh 1
 plugins/autonomy/hooks/lane-stop-gate.test.sh 4
-plugins/autonomy/skills/setup/scripts/check-prerequisite-resolution-slice.test.sh 1
 plugins/autonomy/skills/setup/scripts/check-security-binding.fixtures.test.sh 9
-plugins/autonomy/skills/setup/scripts/generate-identity-prerequisites.test.sh 1
-plugins/autonomy/skills/setup/scripts/resolve-prerequisites.fixtures.test.sh 1
 plugins/bash-format/hooks/bash-format.test.sh 5
 plugins/bugs/scripts/concat-gotchas.test.sh 1
 plugins/code-metrics/scripts/collectors/test_adapter_paths.py 1
@@ -234,8 +230,6 @@ plugins/docs-hygiene/skills/audit-encapsulation/scripts/detect.test.sh 1
 plugins/docs-hygiene/skills/audit-noise/scripts/detect.test.sh 3
 plugins/docs-hygiene/skills/audit-noise/scripts/emit-findings.test.sh 1
 plugins/docs-hygiene/skills/audit-progressive-disclosure/scripts/detect.test.sh 2
-plugins/docs-hygiene/skills/compress/scripts/audit-scan.test.sh 1
-plugins/docs-hygiene/skills/compress/scripts/detect-caveman.test.sh 1
 plugins/docs-hygiene/skills/extract-ssot/scripts/emit-verify-facts.test.sh 1
 plugins/docs-naming/scripts/allowed-tools-pairing.test.sh 1
 plugins/docs-naming/scripts/resolve-config.test.sh 7
@@ -295,7 +289,6 @@ plugins/guardrails/hooks/cli-flag-verify.test.sh 5
 plugins/guardrails/hooks/coverage-manifest.test.sh 1
 plugins/guardrails/hooks/exec-bash.resolver.test.sh 1
 plugins/guardrails/hooks/exec-bash.test.sh 1
-plugins/guardrails/hooks/flag-commit-pr-skill-bypass.test.sh 2
 plugins/guardrails/hooks/hardcoded-path-check.test.sh 7
 plugins/guardrails/hooks/require-jq-notice-isolation.test.sh 1
 plugins/guardrails/hooks/require-jq-posture.test.sh 1
@@ -305,7 +298,6 @@ plugins/guardrails/hooks/secret-pattern-prefilter.test.sh 1
 plugins/guardrails/hooks/settings-write-ask.test.sh 1
 plugins/guardrails/hooks/skill-reference-verify.test.sh 5
 plugins/guardrails/hooks/stale-path-verify.test.sh 4
-plugins/guardrails/hooks/workflow-resilience-check.test.sh 1
 plugins/guardrails/hooks/write-row-parity.test.sh 24
 plugins/harness-config/lib/check-retirements.test.sh 2
 plugins/harness-config/lib/managed-scope.test.sh 1
@@ -408,9 +400,7 @@ plugins/instruction-placement/scripts/lib/discover.test.sh 1
 plugins/instruction-placement/scripts/precompute.test.sh 1
 plugins/instruction-placement/scripts/render-index.test.sh 6
 plugins/instruction-placement/scripts/verify-load.test.sh 1
-plugins/instruction-placement/skills/migrate/scripts/cutover-check.test.sh 5
 plugins/instruction-placement/skills/migrate/scripts/plan-migration.test.sh 2
-plugins/instruction-placement/skills/migrate/scripts/remove-shims.test.sh 5
 plugins/javascript-format/hooks/javascript-format.test.sh 5
 plugins/kindle-dedrm/skills/manage/scripts/check-drift.test.sh 1
 plugins/kindle-dedrm/skills/manage/scripts/sync-prep.test.sh 1

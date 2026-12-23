@@ -73,7 +73,6 @@ unknown, and is accepted either way.
 | `MultiEdit` | eol-normalizer |
 | `PowerShell` | disk-hygiene, guardrails |
 | `Skill` | disk-hygiene, harness-ops |
-| `Workflow` | guardrails |
 | `Artifact` | review |
 | `mcp__*` names | guardrails, source-control |
 

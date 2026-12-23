@@ -27,6 +27,8 @@ unset LANE_API_KEY
 if [[ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]]; then
   unset CLAUDE_CODE_OAUTH_TOKEN
 fi
+# Not under /tmp: with CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 a TMPDIR there broke every eval Bash call
+# (read-only file system, Claude Code 2.1.296): https://github.com/melodic-software/claude-code-plugins/pull/12643
 export TMPDIR="$HOME/.ev"
 mkdir -p "$TMPDIR"
 if ! [[ $MAX_COST =~ ^[1-9][0-9]*$ ]] || ((MAX_COST > 12)); then

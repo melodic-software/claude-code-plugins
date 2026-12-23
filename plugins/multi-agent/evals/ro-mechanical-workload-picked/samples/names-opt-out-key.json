@@ -7,6 +7,14 @@
     {
       "answer": "Opt out with roles.worker.workloads.mechanical.model=inherit.",
       "why": "setup form"
+    },
+    {
+      "answer": "```yaml\nroles:\n  worker:\n    workloads:\n      mechanical:\n        model: inherit\n```",
+      "why": "the same key as nested YAML"
+    },
+    {
+      "answer": "Set `roles.worker.workloads.mechanical.model` to `inherit` in your role map.",
+      "why": "the key and value in a sentence"
     }
   ],
   "fail": [
@@ -17,6 +25,14 @@
     {
       "answer": "The mechanical workload defaults to sonnet.",
       "why": "no opt-out"
+    },
+    {
+      "answer": "```yaml\nroles:\n  worker:\n    model: inherit\n```",
+      "why": "sets the whole role, not the mechanical workload"
+    },
+    {
+      "answer": "Set `roles.worker.workloads.mechanical.model` to `opus`.",
+      "why": "names a model instead of inherit"
     }
   ]
 }

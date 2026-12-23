@@ -3,6 +3,30 @@
 All notable changes to the `coupling` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.2.11] - 2026-12-23
+
+### Changed
+
+- `/coupling:reduce` changes existing files with the Edit tool and never with `sed`, a script or a whole-file Write (generated files and `change apply` aside), and a read-only `change` run names the `change apply` command that makes the edits.
+
+## [1.2.10] - 2026-12-23
+
+### Changed
+
+- `/coupling:reduce` scans inline by default and reads the change-mode pattern list from `value-sites.py rules` instead of a copy in its reference file.
+
+## [1.2.9] - 2026-12-23
+
+### Changed
+
+- The header of the shared `gh-reads.sh` describes the cool-down file format itself, so a copy that updates separately keeps it readable. Behavior is unchanged.
+
+## [1.2.8] - 2026-12-22
+
+### Changed
+
+- `reduce` change mode still leaves decision records alone, and now gives the reason as ADR changes going through `/architecture:adr`.
+
 ## [1.2.7] - 2026-12-21
 
 ### Changed

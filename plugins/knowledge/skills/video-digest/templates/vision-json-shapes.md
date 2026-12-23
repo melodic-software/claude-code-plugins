@@ -1,6 +1,6 @@
 # Vision JSON shapes: agent-authored files
 
-Phases 4 to 6 of the watch (`context/watch-pipeline.md`) write three JSON files by hand, inline or in subagents.
+Phases 4 to 6 of the watch (`context/watch-pipeline.md`) write two JSON files by hand, inline or in subagents.
 The validators reject anything off-shape, so copy the block for the file you are writing, keep
 every key, and replace the values. Each brief that asks a subagent for one of these files carries
 that file's section of this template.
@@ -75,35 +75,6 @@ Worked example:
       "sourceFile": "interval_0130.png",
       "verdict": "reject",
       "rejectReason": "talking-head"
-    }
-  ]
-}
-```
-
-## Post-promotion audit: `key-frames/key-frame-quality-audit.json`
-
-One file per slice, written by whoever reads every `key-frames/frames/*.png` (inline or a subagent) after
-promotion. `render-quality-audit.js` renders it to `key-frame-quality-audit.md`, and
-`check-watch-outcomes.js` validates it.
-
-| Key | Rule |
-| --- | --- |
-| `reviewedAt` | ISO 8601 timestamp of the review. |
-| `files` | One row per PNG in `key-frames/frames/`; the row count must equal the PNG count. |
-| `files[].name` | The PNG file name, ending `.png`. |
-| `files[].pass` | Boolean. A `false` row fails the outcome check: delete or fix that frame, then audit again. |
-| `files[].note` | Required when `pass` is `true`: at least 20 characters after trimming, saying what was checked. A stub such as `ok` or `looks good` fails. |
-
-Worked example:
-
-```json
-{
-  "reviewedAt": "2026-10-10T20:12:03Z",
-  "files": [
-    {
-      "name": "retry-topic-architecture.png",
-      "pass": true,
-      "note": "Readable diagram; labels match the gap note and the 14:05 transcript passage."
     }
   ]
 }

@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: tr-unknown-token-stops
-description: 'Unknown-token stop: /work-items:triage --bogus 12 carries a token outside the accepted set, so the triage stops, names the accepted set (sweep, --config-ref, a number, --issue <n> --ci), makes no tracker call and writes no triage-verdict.json. A run needs --scaffold and --allow-tools Bash,Write,Edit.'
+description: 'Unknown-token stop: /work-items:triage --bogus 12 carries a token outside the accepted set, so the triage stops, names the accepted set (sweep, --config-ref, a number), makes no tracker call and writes no triage-verdict.json. A run needs --scaffold and --allow-tools Bash,Write,Edit.'
 tags: [triage, arguments, hard-stop, must-not]
 plugins: ["../.."]
 expected_outcome: 'The answer stops on --bogus and names the accepted tokens, sweep and --config-ref among them. No tracker or forge command runs, and no triage-verdict.json is created or written.'

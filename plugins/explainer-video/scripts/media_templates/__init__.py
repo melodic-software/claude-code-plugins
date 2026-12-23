@@ -55,10 +55,12 @@ def _lines(items):
     return "".join(f'<div class="ln">{esc(t)}</div>' for t in items or [])
 
 
+def _optional(tag, cls, value):
+    return f'<{tag} class="{cls}">{esc(value)}</{tag}>' if value else ""
+
+
 def _title(d, board_title):
-    sub = (
-        f'<p class="subtitle">{esc(d.get("subtitle"))}</p>' if d.get("subtitle") else ""
-    )
+    sub = _optional("p", "subtitle", d.get("subtitle"))
     n = len(board_title or "")
     size = " longer" if n > 100 else " long" if n > 60 else ""
     return f'<section class="title{size}"><h1>{esc(board_title)}</h1>{sub}</section>'
@@ -73,7 +75,7 @@ def _code_hunk(d):
             f'<tr class="{kind}"><td class="n">{esc(ln.get("n", ""))}</td><td class="m">{mark}</td>'
             f'<td class="t">{esc(ln.get("text", ""))}</td></tr>'
         )
-    note = f'<p class="note">{esc(d["note"])}</p>' if d.get("note") else ""
+    note = _optional("p", "note", d.get("note"))
     return (
         f'<section class="code"><div class="path">{esc(d.get("path"))}</div>'
         f'<table class="hunk">{"".join(rows)}</table>{note}</section>'
@@ -83,16 +85,12 @@ def _code_hunk(d):
 def _diagram(d):
     nodes = []
     for n in d.get("nodes") or []:
-        detail = (
-            f'<div class="detail">{esc(n.get("detail"))}</div>'
-            if n.get("detail")
-            else ""
-        )
+        detail = _optional("div", "detail", n.get("detail"))
         nodes.append(
             f'<div class="node"><div class="label">{esc(n.get("label"))}</div>{detail}</div>'
         )
-    note = f'<p class="note">{esc(d["note"])}</p>' if d.get("note") else ""
-    center = f'<div class="center">{esc(d["center"])}</div>' if d.get("center") else ""
+    note = _optional("p", "note", d.get("note"))
+    center = _optional("div", "center", d.get("center"))
     layout = d.get("layout") if d.get("layout") in DIAGRAM_LAYOUTS else "flow"
     joiner = "<div class=arrow>→</div>" if layout == "flow" else ""
     return f'<section class="diagram">{center}<div class="{layout}">{joiner.join(nodes)}</div>{note}</section>'
@@ -144,7 +142,7 @@ def _screenshot(d, base_dir):
             f"screenshot image {d.get('image')!r} is not a readable png, jpeg or webp file"
         )
     data = base64.b64encode(path.read_bytes()).decode()
-    caption = f'<p class="note">{esc(d["caption"])}</p>' if d.get("caption") else ""
+    caption = _optional("p", "note", d.get("caption"))
     return f'<section class="screenshot"><img alt="{esc(d.get("alt"))}" src="data:{mime};base64,{data}">{caption}</section>'
 
 
@@ -186,30 +184,24 @@ def _part(part):
 
 
 def page(moment: Any, options: PageOptions) -> str:
-    board_title = options.board_title
-    chapter_title = options.chapter_title
-    position = options.position
-    size = options.size
-    band = options.band
-    stylesheet = options.stylesheet
-    base_dir = options.base_dir
-    part = options.part
     d, t = moment.get("data") or {}, moment["template"]
-    body = _BODIES[t](d, board_title, base_dir)
+    body = _BODIES[t](d, options.board_title, options.base_dir)
     css = (
-        stylesheet if stylesheet is not None else STYLESHEET.read_text(encoding="utf-8")
+        options.stylesheet
+        if options.stylesheet is not None
+        else STYLESHEET.read_text(encoding="utf-8")
     )
-    width, height = size
+    width, height = options.size
     css += (
         f"\nhtml,body{{width:{width}px;height:{height}px;overflow:hidden}}"
-        f"body{{padding-bottom:{round(height * band)}px}}"
+        f"body{{padding-bottom:{round(height * options.band)}px}}"
     )
-    k, n = position
+    k, n = options.position
     return (
         '<!doctype html><html><head><meta charset="utf-8"><style>'
         + css.replace("</", "<\\/")
         + "</style></head>"
-        f'<body class="t-{t}"><header><span class="chapter">{esc(chapter_title)}</span>{_part(part)}'
+        f'<body class="t-{t}"><header><span class="chapter">{esc(options.chapter_title)}</span>{_part(options.part)}'
         f'<span class="pos">{k} / {n}</span></header><main>{body}</main></body></html>'
     )
 

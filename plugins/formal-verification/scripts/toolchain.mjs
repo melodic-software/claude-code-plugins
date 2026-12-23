@@ -77,17 +77,21 @@ function probeJava(java) {
   return { found: true, major: javaMajor(`${r.stdout}${r.stderr}`) };
 }
 
-const RUNTIMES = "Node 22.18 to 22.x, Node 23.6 or later, Bun 1.1.5 or later, or Deno 2.0 or later";
+const RUNTIMES = "Node with TypeScript support (22.18 to 22.x, or 23.6 or later), Bun 1.1.5 or later, or Deno 2.0 or later";
 const ver = (maj, min, pat) => maj * 1_000_000 + min * 1_000 + pat;
 const runtimeOk = { node: (n) => n >= ver(23, 6, 0) || (n >= ver(22, 18, 0) && n < ver(23, 0, 0)), bun: (n) => n >= ver(1, 1, 5), deno: (n) => n >= ver(2, 0, 0) };
+const runsTypeScript = (node) => spawnSync(node, ["-e", "process.exit(process.features.typescript ? 0 : 1)"], { cwd: here }).status === 0;
 const runtimeKind = (file) => (basename(file).startsWith("bun") ? "bun" : basename(file).startsWith("deno") ? "deno" : "node");
 
 function probeRuntime(runtime) {
-  const r = spawnSync(fromCaller(runtime), ["--version"], { encoding: "utf8", cwd: here });
+  const file = fromCaller(runtime);
+  const r = spawnSync(file, ["--version"], { encoding: "utf8", cwd: here });
   if (r.error || r.status !== 0) return { found: false, detail: `${runtime} --version did not run` };
   const line = r.stdout.trim().split("\n")[0];
   const [, a, b, c] = /(\d+)\.(\d+)\.(\d+)/.exec(line) ?? [];
-  if (!a || !runtimeOk[runtimeKind(runtime)](a * 1e6 + b * 1e3 + Number(c))) return { found: false, detail: `${runtime} is ${line}` };
+  const kind = runtimeKind(runtime);
+  if (!a || !runtimeOk[kind](a * 1e6 + b * 1e3 + Number(c))) return { found: false, detail: `${runtime} is ${line}` };
+  if (kind === "node" && !runsTypeScript(file)) return { found: false, detail: `${runtime} is ${line} without TypeScript support` };
   return { found: true, detail: `${runtime} ${line}` };
 }
 

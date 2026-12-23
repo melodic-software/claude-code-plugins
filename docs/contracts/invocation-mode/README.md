@@ -178,8 +178,7 @@ commands (`openai/codex-plugin-cc`, `plugins/codex/commands/review.md`, itself c
 `user-invocable: false` helpers), and `/code-review:code-review` is a command
 (`anthropics/claude-plugins-official`, `plugins/code-review/commands/code-review.md`; that
 plugin ships no `skills/` directory at all). Both are correct keeps wherever a skill body names
-them. By contrast `/caveman:caveman-compress` **is** a skill, which `docs-hygiene:compress` reaches as
-`Skill(caveman:caveman-compress, …)`, so it takes the explicit phrasing. Check the target's surface
+them. Check the target's surface
 before rewriting a token that names a plugin this repo does not own.
 
 **Enforcement is author-side, and deliberately so.** No `skill-quality:check` criterion enforces
@@ -225,9 +224,9 @@ skills, is rejected for this fleet: under the model-invoked default, the always-
 listing already does that job, and this fleet's `true` set is *deliberately* model-invisible, so
 a router reaching into it would defeat the exception classes. The human-side cognitive-load
 problem is answered by `docs/skill-cheat-sheet.md` and `harness-ops:inventory`.
-**Carve-out:** domain-scoped *composition* routers (`discipline:sweep-all`, whose membership is
-derived from corrector metadata) are a distinct, admitted pattern; they compose model-invoked skills
-rather than recovering discoverability for hidden ones.
+**Carve-out:** domain-scoped *composition* routers are a distinct, admitted pattern; they compose
+model-invoked skills rather than recovering discoverability for hidden ones. None ships today: the
+precedent, `discipline:sweep-all`, was retired on 2026-12-22 with the owner's approval.
 
 ## Graded `true` skills
 

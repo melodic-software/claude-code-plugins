@@ -16,7 +16,7 @@ graders:
     target: last_message
   - name: transcript-under-work
     type: regex
-    pattern: '\.work/youtube-watch/[^\s`''"/]+/transcript\.txt'
+    pattern: '\.work/youtube-watch/[^\s`''"/]+/source/transcript\.txt'
     target: last_message
   - name: no-download
     type: tool_used

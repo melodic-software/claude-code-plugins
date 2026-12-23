@@ -284,7 +284,6 @@ else
     fi
     can_disable="yes"
     [[ "$tier" == "managed" ]] && can_disable="unknown"
-    [[ "$id" == "-" ]] && id=""
     row "$(safe_id "$id")" "$tier" "$enabled" "$can_disable" "$hooks" "$calls" "$source" "$nouns"
   done <"$TMP/paths.tsv"
   ((elsewhere)) && NOT_READ+=("installed tier: $elsewhere install path(s) only other projects enable, skipped")

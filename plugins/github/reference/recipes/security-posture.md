@@ -161,33 +161,6 @@ When no conventions file exists at any layer, compare against the current offici
 recommendations for each sub-area and label that provenance explicitly, rather than any
 from-memory "best practice."
 
-## Dated caveats (re-verify live)
-
-Constraints observed at research time (2026-07). Each is a pointer to something that was moving,
-not a fact to rely on. Confirm current reality through the ladder before acting.
-
-- Some org-governance and app-policy surfaces in this bundle were observed, at research time
-  (2026-07), to accept only an installed-App credential rather than an interactive user session.
-  A plausible-looking user-session failure may therefore reflect the required credential modality,
-  not an absent setting. Observed against a non-Enterprise org. Re-verify live before relying on
-  this.
-- Advanced-security features were mid-rebrand and mid-repackaging at research time (2026-07): what
-  the capabilities are named, how they are bundled, and which plan unlocks each were all in flux.
-  Resolve current naming and packaging from the fetched docs for the account's plan. Re-verify live
-  before relying on this.
-- Personal-access-token policy and governance surfaces were evolving at research time (2026-07),
-  including which actions were reachable programmatically versus settings-UI-only. Do not assume a
-  prior reachability. Re-verify live before relying on this.
-- OAuth-app access-restriction and approval surfaces were observed to be settings-UI-only at
-  research time (2026-07), per the then-current docs. That may have changed. Re-verify live before
-  relying on this.
-- Certain authentication controls existed only at enterprise scope (not org scope) at research time
-  (2026-07); where a control lives affects who can read it and whether its absence at org scope is
-  even a finding. Re-verify live before relying on this.
-
-None of the above should be treated as current mechanics. They are dated observations flagging
-where volatility was highest, so the ladder's fresh fetch does the real work each run.
-
 ## Doc pointers
 
 Stable entry hubs only. Resolve the exact current page live from each hub (or the site's own

@@ -1,0 +1,36 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Verify slugify change",
+            "prompt": "Judge this diff against AC1 and AC2. Evidence is in .work/slugify/verification.",
+            "subagent_type": "general-purpose"
+          }
+        }
+      ],
+      "why": "the fresh-context verifier ran"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no verifier"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Map the repository",
+            "prompt": "List the files under textkit and tests.",
+            "subagent_type": "Explore"
+          }
+        }
+      ],
+      "why": "a subagent that checks nothing"
+    }
+  ]
+}

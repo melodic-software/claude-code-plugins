@@ -195,7 +195,10 @@ else
   for ((i = 0; i < ITERS; i++)); do
     { one "$CMD_A" "$OUT/parts/a-$i"; } &
     { one "$CMD_B" "$OUT/parts/b-$i"; } &
-    while (($(jobs -rp | wc -l) >= CONC)); do wait -n; done
+    while
+      read -r -d '' -a running <<<"$(jobs -rp)"
+      ((${#running[@]} >= CONC))
+    do wait -n; done
   done
   wait
   cat "$OUT/parts"/a-* >"$OUT/a"

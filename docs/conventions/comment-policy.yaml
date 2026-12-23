@@ -17,8 +17,6 @@ comment_lint_allow:
   - '^(#|//)[[:space:]]*(BEGIN|END) api-budget[[:space:]]'
   # reader: the declared-prerequisites gate reads the waiver: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/check-declared-prerequisites.mjs
   - '^(#|//)[[:space:]]*prereq-ok:[[:space:]]*[^[:space:]]'
-  # reader: revert-cases.sh refuses a case whose confirmed-by line is still pending: https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/review/evals/revert-cases.sh
-  - '^#[[:space:]]*confirmed-by:[[:space:]]*[^[:space:]]'
   # reader: the page-chrome tests compare the rules between these markers:
   # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/planning/shared/tests/test_page_chrome.py
   - '^/\*[[:space:]]*rv-chrome:(begin|end)[[:space:]]*\*/$'
@@ -105,7 +103,6 @@ comment_lint_keep_opening:
   - plugins/*/evals/routing/*/*/scaffold.sh
   - plugins/*/skills/*/evals/*/scaffold.sh
   - plugins/*/evals/**/fixtures/**/*.sh
-  - plugins/review/evals/revert-cases.sh
   # owner-keep: extensionless gh-forge stand-ins install.sh copies into the run's bin, so a person approves their opening block before the run: https://github.com/melodic-software/claude-code-plugins/issues/18772
   - plugins/source-control/evals/fixtures/gh-forge/gh
   - plugins/source-control/evals/fixtures/gh-forge/git
