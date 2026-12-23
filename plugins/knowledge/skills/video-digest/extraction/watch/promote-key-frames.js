@@ -1,9 +1,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
 
+import { runMain } from "../lib/run-main.js";
 import { LANES, lanePath } from "../lib/slice-lanes.js";
 
 const KEY_FRAME_IMAGE_EXTENSION_PATTERN = /\.(png|jpe?g|webp)$/i;
@@ -109,11 +109,4 @@ export async function runPromoteKeyFramesCli(argv) {
   return 0;
 }
 
-if (isMainModule(import.meta.url)) {
-  runPromoteKeyFramesCli(process.argv)
-    .then((code) => process.exit(code))
-    .catch((err) => {
-      writeStderr(err instanceof Error ? err.message : String(err));
-      process.exit(1);
-    });
-}
+runMain(import.meta.url, runPromoteKeyFramesCli);

@@ -11,9 +11,10 @@ import path from "node:path";
 import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
 
+import { listContactSheetFiles } from "../lib/contact-sheets.js";
 import { LANES, lanePath } from "../lib/slice-lanes.js";
 import { resolveTempSession, serializeTempPath } from "../lib/temp-session-paths.js";
-import { readJsonFile } from "../lib/watch-frame-index.js";
+import { readJsonFile, writeJsonFile } from "../lib/watch-frame-index.js";
 import { watchStatePath } from "./watch-state.js";
 
 /**
@@ -37,10 +38,7 @@ export function snapshotBootstrapContactSheets(sliceDir) {
 
   fs.writeFileSync(path.join(destDir, ".gitignore"), "*.jpg\n", "utf8");
 
-  const sheets = fs
-    .readdirSync(contactSheetsDir)
-    .filter((name) => /^sheet_\d+\.jpg$/i.test(name))
-    .sort();
+  const sheets = listContactSheetFiles(contactSheetsDir);
 
   for (const name of sheets) {
     fs.copyFileSync(path.join(contactSheetsDir, name), path.join(destDir, name));
@@ -51,11 +49,7 @@ export function snapshotBootstrapContactSheets(sliceDir) {
     sheetCount: sheets.length,
     sourceDir: serializeTempPath(contactSheetsDir),
   };
-  fs.writeFileSync(
-    path.join(destDir, "snapshot-meta.json"),
-    `${JSON.stringify(meta, null, 2)}\n`,
-    "utf8",
-  );
+  writeJsonFile(path.join(destDir, "snapshot-meta.json"), meta);
 
   return { copied: sheets.length, destDir };
 }
