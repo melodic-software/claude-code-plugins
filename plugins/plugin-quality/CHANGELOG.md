@@ -5,6 +5,12 @@ All notable changes to the `plugin-quality` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.36] - 2026-12-23
+
+### Removed
+
+- The context-zone reader reads snapshots only from `~/.claude/context-usage/`, no longer from `~/.claude/context-guard/`, which the `context-usage` plugin used before its rename. If you still run that plugin under its old name, install `context-usage@melodic-software` in its place; until then the zone reads as unknown.
+
 ## [1.0.35] - 2026-12-21
 
 ### Changed

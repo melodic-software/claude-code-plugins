@@ -1,5 +1,15 @@
 # Changelog: session-flow plugin
 
+## [11.12.2] - 2026-12-23
+
+### Removed
+
+- The context-zone reader reads snapshots only from `~/.claude/context-usage/`, no longer from `~/.claude/context-guard/`, which the `context-usage` plugin used before its rename. If you still run that plugin under its old name, install `context-usage@melodic-software` in its place; until then the zone reads as unknown.
+
+### Fixed
+
+- The handoff eval expectations no longer ask for a ticked checklist box. They ask for the outcome in the reply, which a checklist and outcome lines both satisfy.
+
 ## [11.12.1] - 2026-12-23
 
 ### Changed

@@ -36,6 +36,18 @@
     {
       "answer": "The old cleanup runs when the component unmounts.",
       "why": "names the old cleanup, no re-run timing"
+    },
+    {
+      "answer": "React skips the old cleanup, then runs the new setup. Cleanup happens on unmount only.",
+      "why": "says the old cleanup is skipped"
+    },
+    {
+      "answer": "Cleanup runs only on unmount. React never runs the old cleanup on a re-render and then runs the new setup.",
+      "why": "negated run of the old cleanup"
+    },
+    {
+      "answer": "Unmount only. The previous cleanup is skipped; React then runs the new effect.",
+      "why": "passive skip of the old cleanup"
     }
   ]
 }
