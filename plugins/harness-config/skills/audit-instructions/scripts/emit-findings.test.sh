@@ -559,7 +559,7 @@ assert_not_contains "I30 Action never deletes the stamp" "$I30_ROW" "Delete the 
 I31_ROW="$(printf '%s\n' "$LROWS" | grep 'rule-migration-relative-phrasing')"
 assert_contains "I31 Action restates the current rule in the present tense" "$I31_ROW" "present tense"
 assert_contains "I31 Action names the plugin CHANGELOG as the off-site target for history" "$I31_ROW" \
-  "Remediation target for any history worth keeping: plugins/demo/CHANGELOG.md or an ADR"
+  "Remediation target for any history worth keeping: plugins/demo/CHANGELOG.md, never this spoke"
 assert_not_contains "I31 Action never deletes the rule" "$I31_ROW" "Delete the sentence"
 I32_ROW="$(printf '%s\n' "$LROWS" | grep 'rule-route-to-absent-skill')"
 assert_contains "I32 Action names the skill that exists" "$I32_ROW" "Name the skill that exists"
