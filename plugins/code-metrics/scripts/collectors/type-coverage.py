@@ -81,10 +81,27 @@ MEASURE = "type_coverage"
 LANGUAGE = "typescript"
 NO_TYPESCRIPT = "type-coverage needs a resolvable typescript (the probe found none)"
 PROGRAM_SCRIPT = """
+const fs = require('fs');
 const path = require('path');
 const tool = process.argv[1];
-const installs = [tool, path.join(path.dirname(tool), 'node_modules', 'type-coverage')];
-const ts = require(require.resolve('typescript', { paths: installs }));
+const packages = [['node_modules'], ['..']]
+  .map(up => path.join(path.dirname(tool), ...up, 'type-coverage'))
+  .filter(dir => fs.existsSync(dir))
+  .map(dir => fs.realpathSync(dir));
+let ts = {};
+let found = 'no typescript';
+try {
+  const core = require.resolve('type-coverage-core', { paths: [tool, ...packages] });
+  ts = require(require.resolve('typescript', { paths: [core] }));
+  found = `typescript ${ts.version} without a compiler API`;
+} catch (error) {
+  if (error.code !== 'MODULE_NOT_FOUND') throw error;
+}
+if (!ts.createProgram) {
+  console.error(`${found} beside type-coverage: install typescript@6 there, for example `
+    + `npm install -g type-coverage typescript@6 with that copy first on PATH; looked from ${tool}`);
+  process.exit(1);
+}
 const config = ts.findConfigFile(process.cwd(), ts.sys.fileExists);
 if (!config) { console.log('null'); process.exit(0); }
 const read = ts.readConfigFile(config, ts.sys.readFile);
@@ -167,7 +184,8 @@ def program_files(exe: str) -> tuple[set[str] | None, str]:
         return None, f"node failed to start: {exc}"
     if result.returncode != 0:
         said = result.stderr.strip().splitlines()
-        reason = said[-1] if said else f"node exited {result.returncode}"
+        fallback = said[-1] if said else f"node exited {result.returncode}"
+        reason = next((line for line in said if "Error:" in line), fallback)
         return None, reason[:200]
     try:
         listed = json.loads(result.stdout)

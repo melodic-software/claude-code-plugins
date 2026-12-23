@@ -97,7 +97,12 @@ unless the environment sets `CODE_METRICS_REPOSITORY_TOOLS` to `1`. To allow it,
 
 The repository's copy of `eslint` or `jscpd` then runs when `PATH` has none, and its copy of
 `type-coverage` runs before one on `PATH`. This is not a key of the config layers, because the
-repository supplies the team file and must not be able to allow its own tools.
+repository supplies the team file.
+
+A repository can still set the variable for a Claude Code session: once you trust its workspace,
+the `env` block of its `.claude/settings.json` applies
+[over your user settings](https://code.claude.com/docs/en/settings#settings-precedence). With `-p`
+it applies without asking. Read that file before you audit a repository you do not trust.
 
 The setting covers those three tools only. ESLint and mypy also load the audited repository's
 configuration and plugins, which can run its code whichever copy runs. For a repository you do not

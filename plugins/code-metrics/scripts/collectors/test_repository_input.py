@@ -77,6 +77,15 @@ COLLECTORS = {
         ),
     ),
 }
+PROGRAM_LISTING = """
+module.exports = {
+  sys: {},
+  findConfigFile: () => 'tsconfig.json',
+  readConfigFile: () => ({}),
+  parseJsonConfigFileContent: () => ({}),
+  createProgram: () => ({ getSourceFiles: () => [{ fileName: 'a.ts' }] }),
+};
+"""
 REPOSITORY_TOOL_COLLECTORS = {
     "eslint-complexity": ("eslint", "typescript", "cyclomatic"),
     "sonarjs": ("eslint", "typescript", "cognitive"),
@@ -158,6 +167,25 @@ class RepositoryToolTests(ScratchRepository):
             f': >"{self.marker}"\n' + version_gate("9.9.9"),
         )
 
+    def stub_type_coverage(self) -> None:
+        write_stub(
+            self.bin / "type-coverage",
+            'printf \'{"percent": 100, "correctCount": 1, "totalCount": 1, "details": []}\'\n',
+        )
+
+    def install_type_coverage_packages(self, packages: Path, typescript: str) -> None:
+        for package, source in {
+            "type-coverage-core": "",
+            "typescript": typescript,
+        }.items():
+            (packages / package).mkdir(parents=True)
+            (packages / package / "index.js").write_text(source, encoding="utf-8")
+
+    def list_program(self) -> subprocess.CompletedProcess[str]:
+        return self.run_collector(
+            "type-coverage", "collect", "typescript", "type_coverage", "a.ts"
+        )
+
     def test_the_repository_tool_does_not_run_without_the_opt_in(self) -> None:
         for name, (tool, language, measure) in REPOSITORY_TOOL_COLLECTORS.items():
             self.plant(tool)
@@ -196,28 +224,42 @@ class RepositoryToolTests(ScratchRepository):
     def test_type_coverage_lists_the_program_with_the_tools_own_typescript(
         self,
     ) -> None:
-        write_stub(
-            self.bin / "type-coverage",
-            'printf \'{"percent": 100, "correctCount": 1, "totalCount": 1, "details": []}\'\n',
-        )
+        self.stub_type_coverage()
         (self.repository / "node_modules" / "typescript" / "index.js").write_text(
             f"require('fs').writeFileSync({json.dumps(str(self.marker))}, '');\n",
             encoding="utf-8",
         )
-        own = self.bin / "node_modules" / "typescript"
-        own.mkdir(parents=True)
-        (own / "index.js").write_text(
-            "module.exports = {sys: {}, findConfigFile: () => 'tsconfig.json',"
-            " readConfigFile: () => ({}), parseJsonConfigFileContent: () => ({}),"
-            " createProgram: () => ({getSourceFiles: () => [{fileName: 'a.ts'}]})};\n",
-            encoding="utf-8",
-        )
-        result = self.run_collector(
-            "type-coverage", "collect", "typescript", "type_coverage", "a.ts"
-        )
-        self.assertEqual((result.returncode, result.stderr), (0, ""))
-        self.assertEqual(reported_files(result.stdout), {"a.ts"})
-        self.assertFalse(self.marker.exists())
+        for name, packages in {
+            "npm": self.bin / "node_modules" / "type-coverage" / "node_modules",
+            "shim": self.bin.parent / "store" / "node_modules",
+        }.items():
+            with self.subTest(layout=name):
+                self.install_type_coverage_packages(packages, PROGRAM_LISTING)
+                if name == "shim":
+                    (packages / "type-coverage").mkdir()
+                    (self.bin.parent / "type-coverage").symlink_to(
+                        packages / "type-coverage"
+                    )
+                result = self.list_program()
+                self.assertEqual((result.returncode, result.stderr), (0, ""))
+                self.assertEqual(reported_files(result.stdout), {"a.ts"})
+                self.assertFalse(self.marker.exists())
+                shutil.rmtree(packages.parent)
+
+    @unittest.skipUnless(shutil.which("node"), "node is not on PATH")
+    def test_an_unusable_typescript_is_named_with_its_fix(self) -> None:
+        self.stub_type_coverage()
+        packages = self.bin / "node_modules" / "type-coverage" / "node_modules"
+        for found, source in {
+            "no typescript": None,
+            "typescript 7.0.0": "module.exports = {version: '7.0.0'};\n",
+        }.items():
+            with self.subTest(found=found):
+                if source:
+                    self.install_type_coverage_packages(packages, source)
+                reason = self.list_program().stderr
+                self.assertIn(found, reason)
+                self.assertIn("npm install -g type-coverage typescript@6", reason)
 
     def test_the_multimetric_version_probe_imports_no_repository_module(self) -> None:
         launcher = self.bin / "multimetric"
