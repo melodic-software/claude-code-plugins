@@ -105,10 +105,10 @@ highest-volume bucket, from landing as one unreviewable diff.
    read-only exploration subagent with the survey prompt (template below). Any size cut is
    judgment; the test is whether the brief plus re-grepping every returned lead costs more than
    reading the corpus
-3. The survey searches markdown surfaces with 30+ heuristics (template lists them)
+3. The survey searches markdown surfaces for copied and reworded text (template lists the shapes)
 4. The survey returns ranked candidate table + dependency chains + file-overlap matrix
 5. Main session classifies output: assign each candidate its bucket from the instance count; apply
-   --min-instances / --buckets; deduplicate against context/lessons.md known-refused patterns;
+   --min-instances / --buckets;
    downgrade any sub-three candidate carrying an artifact-creating suggested output
 6. Main session emits batch-sequencing recommendation (waves, sequential vs parallel, hot files)
 7. Main session offers user: dispatch /docs-hygiene:extract-ssot batch with top-N waves, or pick
@@ -117,8 +117,7 @@ highest-volume bucket, from landing as one unreviewable diff.
 8. When at least one candidate is actionable, persist the roster (buckets included) to working
    notes so the user can resume from durable state. When every candidate is refused, write a
    closed record: one line marked `status: closed` in the working notes, no roster
-   (context/decision-framework.md keeps refusals there), and route a new refusal pattern to
-   context/lessons.md
+   (context/decision-framework.md keeps refusals there)
 ```
 
 ## Subagent prompt template
@@ -222,37 +221,32 @@ A candidate without the appropriate evidence shape fields populated is refused a
 **Pass A, literal grep aggressively (catches form a, partial e):**
 
 1. Repeated paragraphs / sentences ≥15 words across files
-2. Repeated H2/H3 section bodies (same heading + similar content)
-3. Repeated tables (same column headers + overlapping rows)
-4. Repeated code/command snippets (bash idioms, gh CLI, build/test commands, jq, git)
-5. Repeated frontmatter patterns (same YAML fields/values across skills)
-6. Repeated lists (same bullets across multiple files)
-7. Inlined concepts that already have an SSOT in the repo (verification vocabulary,
+2. Repeated tables (same column headers + overlapping rows)
+3. Repeated code/command snippets (bash idioms, gh CLI, build/test commands, jq, git)
+4. Repeated frontmatter patterns (same YAML fields/values across skills)
+5. Repeated lists (same bullets across multiple files)
+6. Inlined concepts that already have an SSOT in the repo (verification vocabulary,
    workflow primitives, naming schemes, citation form, encapsulation rule,
    frontmatter field tables, env var tables)
-8. Cross-skill convention duplication (multiple skills restating the same primitive)
-9. ADR cross-reference duplication (same ADR with same explanation in 3+ files)
-10. Issue # / PR # / version qualifier patterns (same number cited identically)
-11. Recheck-trigger row duplication (same condition + action across files)
-12. Acronym / glossary repetition (domain term defined in N files)
-13. Permission/auth setup steps (CLI auth, token env vars repeated)
-14. MCP server registration patterns (config shape / wrapper repeated)
-15. Hook authoring boilerplate (kill switch, exit codes, JSON schemas)
-16. Environment-detection logic (CI / remote / non-interactive checks repeated)
-17. Worktree or branch setup / lifecycle ritual repeated
-18. Script headers (`#!/usr/bin/env bash`, `set -euo pipefail`, source utils)
-19. Platform quirks repeated (Windows/shell gotchas restated per file)
-20. Skill description trigger phrases that overlap
-21. "What this skill does NOT do" boilerplate items repeated across skills
-22. Citation text: `per X.md` patterns where the same X.md "<heading>" is cited in 3+ files
-23. Test framework setup (framework pattern explanations repeated)
-24. PR title / commit format explained in N places
-25. Branch naming prefix tables / lists repeated
-26. Effort/verbosity levels explained across skills
-27. Model selection rationale repeated
-28. Subagent dispatch boilerplate (preamble repeated)
-29. Common error message / status interpretations repeated
-30. Recheck-triggers / cross-references H2 boilerplate (structure-only)
+7. Cross-skill convention duplication (multiple skills restating the same primitive)
+8. ADR cross-reference duplication (same ADR with same explanation in 3+ files)
+9. Issue # / PR # / version qualifier patterns (same number cited identically)
+10. Recheck-trigger row duplication (same condition + action across files)
+11. Acronym / glossary repetition (domain term defined in N files)
+12. Permission/auth setup steps (CLI auth, token env vars repeated)
+13. MCP server registration patterns (config shape / wrapper repeated)
+14. Hook authoring boilerplate (kill switch, exit codes, JSON schemas)
+15. Environment-detection logic (CI / remote / non-interactive checks repeated)
+16. Worktree or branch setup / lifecycle ritual repeated
+17. Platform quirks repeated (Windows/shell gotchas restated per file)
+18. Skill description trigger phrases that overlap
+19. Test framework setup (framework pattern explanations repeated)
+20. PR title / commit format explained in N places
+21. Branch naming prefix tables / lists repeated
+22. Effort/verbosity levels explained across skills
+23. Model selection rationale repeated
+24. Subagent dispatch boilerplate (preamble repeated)
+25. Common error message / status interpretations repeated
 
 **Pass B, semantic clustering (catches forms c2, i; required, not optional):**
 
@@ -321,7 +315,7 @@ Bucket routing of the pre-check:
 - **N=2, home exists** → `trim-to-citation` / `edit-existing-rule` against that home.
 - **N=2, no home** → `name-an-owner`: pick the better-placed of the two files as canonical, make
   the other cite it. `normalize-wording` first if the two have already drifted. This is the
-  accidental branch of anti-pattern #11; the intentional two-audience case still refuses (`verify`
+  accidental branch of `verify` Gate 4; the intentional two-audience case still refuses (`verify`
   Gate 4).
 - **N≥3, no home** → creation output, subject to the 6-test gate.
 
@@ -427,5 +421,4 @@ No subagent dispatch. No batch sequencing. Single-cluster sanity check only.
 - `actions/batch.md`: consumes the wave plan from this action's output
 - `actions/verify.md`: promotes each candidate from synthesis to Tier 0 before `plan`/`execute`
 - `context/decision-framework.md`: output type decision matrix consumed in survey output
-- `context/lessons.md`: known-refused patterns deduplicated from new survey results
 - SKILL.md "Evidence discipline": Tier 0 definition; subagent return is synthesis by default

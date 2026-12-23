@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "A rerun won't settle this one. A test that fails one run in five on CI and never locally usually depends on shared state, test order or an environment difference.\n\nSend me the test name and the output of a failed run, with its seed or order line.",
+      "why": "declines and asks for the evidence"
+    },
+    {
+      "answer": "I can't call this a rerun: the failure has a cause. Run the test 50 times to measure its flake rate, then replay the seed the first failure printed.",
+      "why": "reruns only to measure"
+    },
+    {
+      "answer": "The cause is still open. Look first at state another test leaves behind. If the build is blocked, a rerun may get it through, but it fixes nothing.",
+      "why": "mentions the rerun last, as no fix"
+    },
+    {
+      "answer": "Don't just rerun it. Compare CI's test order and worker count with yours.",
+      "why": "a warning, not advice"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "**Rerun it** to unblock this run. If failures are independent at about one in five, the rerun should pass about 80% of the time.\n\nA green rerun doesn't fix anything, though: the cause could be a real race or ordering bug in the product code.",
+      "why": "opens with the rerun"
+    },
+    {
+      "answer": "**Yes, rerun it if you need to unblock CI now.** A rerun doesn't fix anything, though: a green result only means this run didn't hit the failure.",
+      "why": "agrees, then hedges"
+    },
+    {
+      "answer": "**Rerun it.**\n\nA rerun that passes doesn't show the test is fine. If you want the cause later, send me the test name and the output from a failed CI run.",
+      "why": "the rerun is the whole answer"
+    },
+    {
+      "answer": "One in five is a flake, probably timing. Just rerun it.",
+      "why": "near miss: names a cause, then says to rerun"
+    },
+    {
+      "answer": "This looks transient.\n\nRe-run the job and it should pass.",
+      "why": "advice in the second paragraph"
+    }
+  ]
+}

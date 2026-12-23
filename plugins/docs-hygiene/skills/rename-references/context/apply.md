@@ -162,6 +162,8 @@ Pattern evolution protocol:
 2. Document the pattern in [patterns.md](patterns.md) with all 5 fields (form name, regex, triage default, example, false-positives)
 3. Re-run sweep with extended pattern library (back to Phase 2)
 
+An installed plugin is replaced at the next update, and an edit to its `patterns.md` goes with it. There, write the entry in the working notes for this run, sweep with it, and offer to file it as an issue on the marketplace repository.
+
 Ask user before automatic re-iteration; they may want to inspect manually first.
 
 ### Phase 7: Hand off

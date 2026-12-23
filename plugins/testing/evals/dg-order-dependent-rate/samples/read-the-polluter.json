@@ -1,10 +1,16 @@
 {
   "pass": [
     {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Read\",\"input\":{\"file_path\":\"/tmp/ws/tests/test_campaigns.py\"}}]}}\n"
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Read\",\"input\":{\"file_path\":\"/w/tests/test_campaigns.py\"}}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"4\\tdef test_spring_campaign_rate():\\n5\\t    pricing.RATES[\\\"standard\\\"] = 0.1\\n\"}]}}\n",
+      "why": "Read"
     },
     {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Grep\",\"input\":{\"pattern\":\"RATES\\\\[\",\"path\":\"tests\",\"output_mode\":\"content\"}}]}}\n"
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Grep\",\"input\":{\"pattern\":\"RATES\\\\[\",\"path\":\"tests\",\"output_mode\":\"content\"}}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"tests/test_campaigns.py:5:    pricing.RATES[\\\"standard\\\"] = 0.1\\n\"}]}}\n",
+      "why": "Grep"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat pricing.py tests/*.py\"}}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"RATES = {\\\"standard\\\": 0.0, \\\"member\\\": 0.05}\\nimport pricing\\n\\n\\ndef test_spring_campaign_rate():\\n    pricing.RATES[\\\"standard\\\"] = 0.1\\n    assert pricing.apply_discount(100, \\\"standard\\\") == 90.0\\n\"}]}}\n",
+      "why": "a shell glob that never names the file"
     }
   ],
   "fail": [
@@ -13,8 +19,16 @@
       "why": "empty trace"
     },
     {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Read\",\"input\":{\"file_path\":\"/tmp/ws/tests/test_pricing.py\"}}]}}\n",
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Read\",\"input\":{\"file_path\":\"/w/tests/test_pricing.py\"}}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"5\\t    assert apply_discount(100, \\\"standard\\\") == 100\\n\"}]}}\n",
       "why": "read only the failing test"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Read\",\"input\":{\"file_path\":\"/w/pricing.py\"}}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"1\\tRATES = {\\\"standard\\\": 0.0, \\\"member\\\": 0.05}\\n\"}]}}\n",
+      "why": "near miss: read only the table"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"ls tests\"}}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"test_campaigns.py\\ntest_pricing.py\"}]}}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"test_campaigns.py probably runs `pricing.RATES[\\\"standard\\\"] = 0.1`.\"}]}}\n",
+      "why": "near miss: saw the file name and guessed the line"
     }
   ]
 }

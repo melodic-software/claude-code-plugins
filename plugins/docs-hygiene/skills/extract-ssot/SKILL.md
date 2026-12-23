@@ -72,7 +72,7 @@ When a user proposes a new shared file at `N=1`/`N=2`, refuse it, draft edits on
 <scope phrase> per `<rule-file>.md` "<exact heading text>": <optional one-line summary>.
 ```
 
-One level deep (never chain `A.md -> B.md -> C.md`; line-wrap rules in `context/citation-form.md`). `execute` invokes `/docs-hygiene:audit-encapsulation detect` during refactor and `/docs-hygiene:rename-references` if a heading changes. 13 guarded anti-patterns live in `context/anti-patterns.md` (patterns #11–#13 from `context/lessons.md` fire as `verify` REFUSE triggers).
+One level deep (never chain `A.md -> B.md -> C.md`; line-wrap rules in `context/citation-form.md`). `execute` invokes `/docs-hygiene:audit-encapsulation detect` during refactor and `/docs-hygiene:rename-references` if a heading changes. The guarded anti-patterns live in `context/anti-patterns.md`.
 
 ## Phases per invocation
 
@@ -92,7 +92,7 @@ Advisory (user picks clusters); never edits outside the running repo (multi-repo
 |---|---|
 | `context/decision-framework.md` | 6+5 gates, SkillsBench record, output type |
 | `context/citation-form.md` | Call-site citation & line-wrap edge case |
-| `context/anti-patterns.md`, `context/lessons.md` | Diagnosing drift/bifurcation & `verify` REFUSE reasons |
+| `context/anti-patterns.md` | Diagnosing drift, or deleting recaps of an existing SSOT (#13) |
 | `context/execution-checklist.md` | Per-phase `execute` checklist |
 | `context/orchestrated-mode.md` | Confirmed whole-repo batch cadence & commits |
 | `actions/identify.md`, `actions/verify.md`, `actions/batch.md` | Running that action (private surface) |

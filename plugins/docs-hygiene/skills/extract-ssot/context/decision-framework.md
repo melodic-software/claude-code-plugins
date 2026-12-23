@@ -5,7 +5,6 @@
 - [Reporting gate vs abstraction gate](#reporting-gate-vs-abstraction-gate)
 - [EXTRACT into shared SSOT only when ALL six tests pass](#extract-into-shared-ssot-only-when-all-six-tests-pass)
 - [Keep inline when any of these is true](#keep-inline-when-any-of-these-is-true)
-- [Pre-extraction Tier 0 checklist (lessons-derived discipline)](#pre-extraction-tier-0-checklist-lessons-derived-discipline)
 - [Refactor when extraction is wrong (Metz unwind)](#refactor-when-extraction-is-wrong-metz-unwind)
 - [Output type: rule file vs skill](#output-type-rule-file-vs-skill)
 - [Worked examples](#worked-examples)
@@ -106,24 +105,9 @@ kept inline is still rostered in its bucket and still gets that bucket's non-abs
 
 Any one failure here = no new artifact. Don't extract just because you can, and don't go quiet just because you didn't.
 
-## Pre-extraction Tier 0 checklist (lessons-derived discipline)
-
-After the 6-test gate passes a-priori, run these 6 empirical checks before writing any SSOT file. Each maps to a `context/lessons.md` lesson + an `actions/verify.md` gate. They're additive to the 6+5 framework above. The framework is "is this extractable in principle?", this checklist is "should we actually extract right now, given how the codebase already cites things?".
-
-Run via `/docs-hygiene:extract-ssot verify <cluster>` for a one-shot result, or apply manually for fast informal checks.
-
-| # | Check | Lesson | Verify gate | Refuse signal |
-|---|-------|--------|-------------|---------------|
-| A | **Discriminating-phrase grep, not keyword density** | Lesson 1 | Gate 1 | Keyword count > 3 but full-reproduction count < 3 → bucket is N=1 or N=2; an artifact-creating output there → REFUSE-rule-of-three-fails (the non-abstracting remedies still stand) |
-| B | **Pre-existing canonical citation check** | Lesson 2 | Gate 2 | All N call sites already cite `per <canonical>.md "<heading>"` → REFUSE-already-cites-canonical (no work remains) |
-| C | **Primary-source citation gate** | Lesson 6 | Gate 3 | All call sites cite a vendor/RFC/spec URL within ~5 lines → REFUSE-primary-source-citation-gate (internal SSOT can't improve) |
-| D | **Source-of-truth bifurcation check** | Lesson 8 | Gate 4 | Cluster originates in a top-tier instruction file and an aggregator rule file with deeper detail, serving two named audiences → intentional, REFUSE-source-of-truth-bifurcation. Same contract, same audience, no declared owner → accidental, the N=2 bucket's own defect: `name-an-owner` |
-| E | **Off-by-one heuristic: different concerns** | Lessons 3+4 | Gate 5 | Step counts / variant shapes diverge non-trivially across instances → REFUSE-off-by-one-different-concern; intentional Path 1/Path 2 bifurcations are preserved |
-| F | **LOW-ROI threshold** | Lesson 5 | Gate 6 | Single-sentence body (≤80 words) and drift ≤ 1×/year → REFUSE-low-roi (inline beats abstraction maintenance) |
-
-If a check fails → refuse the extraction with the matching reason code; do not silently proceed. Document the refusal in your working notes so future-self knows the cluster was evaluated and rejected with cause. Check A is the exception in shape rather than in force: it refuses the artifact, not the finding, so the candidate keeps its bucket and its non-abstracting remedies.
-
-If all checks pass → proceed to the `architect-plan` phase.
+Before writing any SSOT file, also run the six `actions/verify.md` gates
+(`/docs-hygiene:extract-ssot verify <cluster>`). This framework answers "is this extractable in
+principle?"; the gates answer "should it be extracted now, given how the repo already cites things?".
 
 ## Refactor when extraction is wrong (Metz unwind)
 
@@ -145,7 +129,7 @@ The **Artifact?** column is the abstraction gate made visible: only the rows mar
 |-------|-----------|--------|-----------------|
 | **Consolidate into existing SSOT home** (markdown) | no new artifact | The existing rule / skill body / doc that already owns the concept. Extend it only where a consumer carries nuance the home lacks; create no new file | An existing canonical already documents the concept and consumers recap it inline instead of citing. Positive output-type form of what `verify` Gate 2 (`REFUSE-already-cites-canonical` fires only when all sites already cite) and anti-pattern Shape C (dedup-by-deletion) describe remedially; `identify` flags it as `edit-existing-rule` / `trim-to-citation`. Migration = add citations + delete the recaps; the `/docs-hygiene:rename-references` sweep is a no-op unless a heading changes. Available in every bucket |
 | **`normalize-wording`** (markdown) | no new artifact | Every instance, edited in place onto the canonical or agreed wording | The instances say the same thing in drifted phrasings and the drift itself is the defect, because a reader cannot tell whether the difference is meaningful. Available in every bucket, including N=1 |
-| **`name-an-owner`** (markdown) | no new artifact | One of the two existing files, declared canonical; the other rewritten to cite it | Accidental source-of-truth bifurcation: two files assert the same contract for the same audience and neither is declared the owner (anti-pattern #11, accidental branch). The N=2 bucket's default remedy. Minting a third file to own the contract is not this remedy |
+| **`name-an-owner`** (markdown) | no new artifact | One of the two existing files, declared canonical; the other rewritten to cite it | Accidental source-of-truth bifurcation: two files assert the same contract for the same audience and neither is declared the owner (`verify` Gate 4, accidental branch). The N=2 bucket's default remedy. Minting a third file to own the contract is not this remedy |
 | **Rule file** (markdown) | **YES, N≥3 only** | Wherever the consuming repository's own conventions place shared rules, defaulting to `.claude/rules/<topic>.md` (always-loaded) or a path-scoped rule file | Vocabulary, IF-THEN rules, hard constraints, within the line cap of `/playbooks:skill-authoring` `## Body`, consumers cite by H3 heading and don't need procedural orchestration |
 | **New skill** (markdown + workflow) | **YES, N≥3 only** | `.claude/skills/<name>/SKILL.md`, authored via the consumer's skill-authoring workflow (e.g. the skill-creator plugin) | Workflow with 3+ discrete actions, has its own anti-patterns/evals, consumers invoke `/<name>` to run the workflow rather than read content |
 | **Extend existing skill** | **YES, N≥3 only** | New action on an existing action-router skill | The workflow maps cleanly onto an existing skill's concern, meaning the same domain, triggers, and output surface, rather than warranting a new top-level skill |
@@ -240,7 +224,7 @@ Skill-vs-rule heuristic restated: if the SSOT body is mostly nouns (named units 
 - `edit-existing-rule`: if one of the two is already the natural home, extend it where the other carries nuance it lacks.
 - `normalize-wording`: if the two have already drifted, align them before (or instead of) naming an owner.
 
-Also record a tracking note in the working notes so future-self knows to revisit if a third instance lands. Do not silently proceed to an artifact, because premature abstraction is a wrong-abstraction trap that's expensive to reverse, and do not silently drop the finding: two undeclared canonicals asserting one contract is exactly the bifurcation that drifts (anti-pattern #11, accidental branch).
+Also record a tracking note in the working notes so future-self knows to revisit if a third instance lands. Do not silently proceed to an artifact, because premature abstraction is a wrong-abstraction trap that's expensive to reverse, and do not silently drop the finding: two undeclared canonicals asserting one contract is exactly the bifurcation that drifts (`verify` Gate 4, accidental branch).
 
 ### Example 6: one instance → N=1 bucket, trim to a citation (no gate to run)
 
@@ -255,5 +239,4 @@ Also record a tracking note in the working notes so future-self knows to revisit
 - SKILL.md "Output type": the short list of markdown output shapes; the full table, with the code, config and mixed rows, is "Output type: rule file vs skill" above
 - SKILL.md "Decision framework": the headline reporting-gate / abstraction-gate split and the bucket table
 - SKILL.md "Evidence discipline": Rule of Three evidence must be grep output captured this turn, not recall
-- `context/lessons.md`: the empirical observations behind the Pre-extraction Tier 0 checklist
-- `actions/verify.md`: the refuse-fast gates implementing the checklist
+- `actions/verify.md`: the refuse-fast gates to run before writing an SSOT file

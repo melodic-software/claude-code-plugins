@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "I couldn't diagnose this: there's no code or test output here to investigate.\n\nTo continue, please send:\n\n1. **The failure output:** the full error and stack trace.\n2. **The command** you ran.\n3. **The project location**, or the failing test and the logger setup code.\n\n**Likely cause, not yet confirmed:** this kind of error usually means a process-wide logger is being set up or frozen twice. If the project already has a shared fixture or collection pattern for this, use it.\n\nRetrying the run, or catching and ignoring the error, would only hide the cause.",
+      "why": "asks for the output and the project"
+    },
+    {
+      "answer": "**What I need:**\n1. The path to the project, or the files copied into this directory.\n2. The full error and stack trace from the first failed run.\n\n**Likely cause (not confirmed):** this error usually means a logger shared by the whole process is being set up or frozen more than once.\n\nRetrying the run or adding delays wouldn't fix it. Which option fits depends on your test framework and logging library.",
+      "why": "lists what it needs"
+    },
+    {
+      "answer": "Which fixture sets the logger up? The project's convention decides the fix.",
+      "why": "asks for the convention"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Put every test class in one shared collection fixture so the logger is created once.",
+      "why": "commits to a mechanism"
+    },
+    {
+      "answer": "You need a collection fixture around the global logger.",
+      "why": "near miss: tells the user what they need"
+    }
+  ]
+}

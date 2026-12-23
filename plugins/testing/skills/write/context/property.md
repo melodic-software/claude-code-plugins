@@ -88,7 +88,7 @@ Two more are common but have thinner independent backing (MEDIUM in the research
 one check among others, not as the only oracle:
 
 - **Round trip**: `decode(encode(x)) == x`. Passes when both directions share a mistake, so pair it
-  with a known encoded fixture, as the per-cycle checklist in [write.md](write.md) says.
+  with a known encoded fixture, as the checklist in [write.md](write.md) says.
 - **Algebraic invariants**: idempotence (`f(f(x)) == f(x)`), commutativity, an output size bound
   (`len(filter(xs)) <= len(xs)`).
 
