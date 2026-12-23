@@ -467,11 +467,50 @@ test('a thrown dispatch is retried once', async () => {
   assert.ok(!result.nulls.includes('search:1'))
 })
 
+test('a stage that fails twice logs why beside its label', async () => {
+  const reply = (p, o, d) => {
+    if (o.label === 'search:1') throw new Error('turn limit reached')
+    return d(p, o)
+  }
+  const { result, logs } = await run({ question: 'q' }, { reply })
+  assert.ok(result.nulls.includes('search:1'))
+  assert.ok(logs.includes('search:1: no result (turn limit reached)'))
+})
+
 test('no sources at all returns an error before any reader runs', async () => {
   const reply = (p, o, d) => (o.label.startsWith('search:') ? { sources: [] } : d(p, o))
   const { result, calls } = await run({ question: 'q' }, { reply })
   assert.equal(result.error, 'no-sources')
   assert.equal(by(calls, 'read:').length, 0)
+  assert.equal(result.gaps.length, by(calls, 'search:').length)
+})
+
+test('a searcher with no source, or with a failed search, is named in gaps', async () => {
+  const reply = (p, o, d) => {
+    if (o.label === 'search:1') return { sources: [], problems: ['WebSearch: rate limited'] }
+    if (o.label === 'search:2') return { sources: [] }
+    if (o.label === 'search:3') return { ...d(p, o), problems: ['second query: timeout'] }
+    return d(p, o)
+  }
+  const { result } = await run({ question: 'q', angles: ['a', 'b', 'c'] }, { reply })
+  assert.deepEqual(result.gaps.slice(0, 3), [
+    { gap: 'search:1 returned no usable source for the angle: a', why: 'WebSearch: rate limited' },
+    { gap: 'search:2 returned no usable source for the angle: b', why: 'the searcher gave no reason' },
+    { gap: 'search:3 reported a failed search for the angle: c', why: 'second query: timeout' },
+  ])
+  assert.equal(result.gaps.length, 4)
+})
+
+test('the critic is told which searches came back empty and which failed', async () => {
+  const reply = (p, o, d) => {
+    if (o.label === 'search:1') return { sources: [], problems: ['WebSearch: rate limited'] }
+    if (o.label === 'search:2') throw new Error('turn limit reached')
+    return d(p, o)
+  }
+  const { calls } = await run({ question: 'q', angles: ['a', 'b', 'c'] }, { reply })
+  const record = data(by(calls, 'critic')[0].prompt, 'run-record')
+  assert.deepEqual(record.searchGaps.map(g => g.why), ['WebSearch: rate limited'])
+  assert.deepEqual(record.failedSearches, ['b'])
 })
 
 test('returned shape and pass-through artifactPath', async () => {

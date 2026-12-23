@@ -37,6 +37,7 @@ external-agents run antigravity --use <task|investigate> --prompt-file <file> [-
   resumed run gets the current use's mode again.
 - **Timeout.** A run that passes `antigravity.timeout_seconds` is stopped and recorded
   `timed-out`.
+  The prompt states the limit and asks for a partial report before it.
 - agy works in the current directory. Run from the repository or worktree agy should work in.
 
 ### How each mode holds

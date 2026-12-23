@@ -62,11 +62,8 @@ length...]` or `[... content continues ...]`: the result covers only part of the
 echo the fetched line back. Control it with the `webfetch_truncation_enabled` on/off setting
 (default `true`; user `userConfig` beats `docs/conventions/discovery.yaml`).
 
-On current Claude Code, WebFetch ends a result for a page over its read cap with its own read-on
-note and takes an optional `offset` input. The hook flags that note too, and for it the context
-line says to call WebFetch again with the same URL and the offset the note names, with
-`/discovery:read-docs` as the other route. Probed on Claude Code 2.1.296, 2026-10-10; evidence in
-the pull request that carries this change.
+The hook stays quiet when WebFetch ends a cut page with its own read-on note, because that note
+already says how to read the rest.
 
 - **Pointer**: when you need what WebFetch documents about pages over its read cap, fetch
   [tools reference: WebFetch tool behavior](https://code.claude.com/docs/en/tools-reference#webfetch-tool-behavior)
