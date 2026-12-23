@@ -3,6 +3,12 @@
 All notable changes to the `user-interface` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.33.3] - 2026-12-23
+
+### Changed
+
+- Three web design reference links now point at the current MDN and Meta page addresses instead of redirects.
+
 ## [0.33.2] - 2026-12-23
 
 ### Changed

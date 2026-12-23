@@ -7,6 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 Versions 0.6.38 and 0.6.40 were reserved by parallel changes and never published.
 
+## [2.4.2] - 2026-12-23
+
+### Fixed
+
+- **`audit`**: a bare audit reads the report contract before it replies, so its closing lines offer the before-and-after ledger row.
+
 ## [2.4.1] - 2026-12-23
 
 ### Changed

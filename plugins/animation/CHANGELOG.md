@@ -3,6 +3,12 @@
 All notable changes to the `animation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.17] - 2026-12-23
+
+### Changed
+
+- Name the `GAME` filter in the style statistics reference instead of a script that does not exist.
+
 ## [3.0.16] - 2026-12-23
 
 ### Changed

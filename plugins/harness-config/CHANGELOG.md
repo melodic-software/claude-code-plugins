@@ -5,6 +5,18 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.13.3] - 2026-12-23
+
+### Changed
+
+- `audit-instructions` reference files now name the current `pr-require-checks.yml` workflow and the current `SKILL.md` section heading for the bundled `claude-api` skill.
+
+- `/harness-config:audit`: the fix guide now cites the "Phase 5: fixes the skill can apply" section by its exact heading.
+
+- The `audit` skill's validation categories link the `skillOverrides` docs in place of quotes the pages no longer carry.
+
+- The `audit-instructions` criteria link to the current documentation pages and sections where the old ones had moved or been renamed.
+
 ## [7.13.2] - 2026-12-23
 
 ### Changed

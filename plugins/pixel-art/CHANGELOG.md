@@ -3,6 +3,12 @@
 All notable changes to the `pixel-art` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.54] - 2026-12-23
+
+### Changed
+
+- The Pyxel entry in the engine layouts reference links the v2.9.9 user guide instead of saying it is gone.
+
 ## [0.7.53] - 2026-12-23
 
 ### Fixed
