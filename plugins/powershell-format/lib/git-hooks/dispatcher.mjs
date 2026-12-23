@@ -1,16 +1,10 @@
 // GENERATED from lib/git-hooks/dispatcher.mjs by scripts/sync-shared-copies.sh. Do not edit this copy:
 // edit the canonical source, then rerun the script.
-import { lstatSync } from "node:fs";
-import { lf, readText } from "./common.mjs";
+import { generatedFileState, lf } from "./common.mjs";
 
 export const SENTINEL = "# checks-dispatcher v1";
 
-export const DISPATCHER = `#!/bin/sh
-${SENTINEL}
-# Runs every check registered for this git hook event: <event>.d/ (this
-# directory) and local/<event>.d/ (this clone only). Written by a plugin's
-# git-hooks installer; a pre-existing hook kept as <event>.pre-checks runs first.
-dir=$(dirname "$0")
+export const HOOK_PREAMBLE = `dir=$(dirname "$0")
 event=$(basename "$0")
 input=""
 if [ "$event" = pre-push ]; then
@@ -40,7 +34,14 @@ should_skip() {
   done
   return 1
 }
-status=0
+`;
+
+export const DISPATCHER = `#!/bin/sh
+${SENTINEL}
+# Runs every check registered for this git hook event: <event>.d/ (this
+# directory) and local/<event>.d/ (this clone only). Written by a plugin's
+# git-hooks installer; a pre-existing hook kept as <event>.pre-checks runs first.
+${HOOK_PREAMBLE}status=0
 if [ -f "$dir/$event.pre-checks" ]; then
   feed "$dir/$event.pre-checks" "$@" || status=1
 fi
@@ -166,15 +167,5 @@ exit $status
 
 export const isDispatcher = (text) => text !== null && lf(text) === DISPATCHER;
 
-export function dispatcherState(file) {
-  const text = readText(file);
-  if (isDispatcher(text)) return "ours";
-  if (text !== null && PRIOR_DISPATCHERS.includes(lf(text))) return "prior";
-  if (text?.includes(SENTINEL)) return "modified";
-  try {
-    lstatSync(file);
-    return "foreign";
-  } catch {
-    return "absent";
-  }
-}
+export const dispatcherState = (file) =>
+  generatedFileState(file, { current: DISPATCHER, prior: PRIOR_DISPATCHERS, sentinel: SENTINEL });

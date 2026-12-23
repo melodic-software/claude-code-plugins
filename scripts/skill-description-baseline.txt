@@ -33,8 +33,7 @@ plugins/architecture/skills/map-context/SKILL.md 331
 plugins/architecture/skills/map-data/SKILL.md 348
 plugins/architecture/skills/map-dependencies/SKILL.md 347
 plugins/architecture/skills/map-deployment/SKILL.md 339
-plugins/architecture/skills/map-events/SKILL.md 348
-plugins/architecture/skills/map-flow/SKILL.md 349
+plugins/architecture/skills/map-flow/SKILL.md 338
 plugins/architecture/skills/principles/SKILL.md 338
 plugins/attribution/skills/audit/SKILL.md 346
 plugins/bugs/skills/scan/SKILL.md 350
@@ -103,7 +102,7 @@ plugins/evals/skills/design/SKILL.md 346
 plugins/evals/skills/methodology/SKILL.md 412
 plugins/evals/skills/plugin-eval/SKILL.md 346
 plugins/evals/skills/validate/SKILL.md 314
-plugins/event-storming/skills/methodology/SKILL.md 348
+plugins/event-storming/skills/methodology/SKILL.md 316
 plugins/event-storming/skills/simulation/SKILL.md 348
 plugins/explainer-video/skills/produce/SKILL.md 335
 plugins/external-agents/skills/antigravity/SKILL.md 318

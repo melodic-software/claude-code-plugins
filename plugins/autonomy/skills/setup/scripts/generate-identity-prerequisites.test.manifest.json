@@ -4,6 +4,7 @@
     "generate_and_check_clean",
     "drift_fixture",
     "leaf_emission_parity",
-    "posture_divergence"
+    "posture_divergence",
+    "chained_inheritance"
   ]
 }

@@ -147,10 +147,51 @@ else
   fail "posture_divergence: $(cat "$tmp/div.err")"
 fi
 
+inherit_root="$tmp/inherit"
+mkdir -p "$inherit_root/reference/routines"
+leaf() {
+  printf '## Prerequisites\n'
+  while (($#)); do
+    # shellcheck disable=SC2016 # backticks are the literal markdown the generator parses
+    printf '\n### `%s`\n\n| Access class | `repo` |\n| Isolation floor | `L2` |\n| Connector entitlements | none |\n| Connector entitlement rung | n/a |\n| Repo needs | %s |\n' "$1" "$2"
+    shift 2
+  done
+}
+# shellcheck disable=SC2016 # backticks are the literal markdown the generator parses
+leaf wave/a 'everything `b` requires, plus CI-config presence' \
+  wave/b 'everything `wave/c` requires, plus documentation corpus' \
+  wave/c 'repository source tree' >"$inherit_root/reference/routines/wave.md"
+inherited="$(node "$GENERATOR" --root "$inherit_root" 2>&1 >/dev/null && node -e '
+  const e = require(process.argv[1]);
+  console.log(e.identities.map((i) => Object.keys(i).length + " " + i.identity + "=" + i.needs.map((n) => n.id)).join(";"));
+' "$inherit_root/generated/identity-prerequisites.json")"
+if [[ "$inherited" == "10 wave/a=ci_config,documentation_corpus,source_tree;10 wave/b=documentation_corpus,source_tree;10 wave/c=source_tree" ]]; then
+  ok "chained_inheritance: needs pass through a parent listed after its child"
+else
+  fail "chained_inheritance: got $inherited"
+fi
+# shellcheck disable=SC2016 # backticks are the literal markdown the generator parses
+leaf wave/a 'everything `b` requires' wave/b 'everything `a` requires' wave/c 'repository source tree' \
+  >"$inherit_root/reference/routines/wave.md"
+inherited="$(node "$GENERATOR" --root "$inherit_root" 2>&1)"
+if [[ "$inherited" == "identity-prerequisites: unresolved inheritance for: wave/a, wave/b" ]]; then
+  ok "chained_inheritance: a cycle is reported"
+else
+  fail "chained_inheritance: cycle got $inherited"
+fi
+# shellcheck disable=SC2016 # backticks are the literal markdown the generator parses
+leaf wave/a 'everything `gone` requires' >"$inherit_root/reference/routines/wave.md"
+inherited="$(node "$GENERATOR" --root "$inherit_root" 2>&1)"
+if [[ "$inherited" == "identity-prerequisites: wave/a: cannot expand inheritance from gone" ]]; then
+  ok "chained_inheritance: an unknown parent is reported"
+else
+  fail "chained_inheritance: unknown parent got $inherited"
+fi
+
 expected_cases="$(node -e 'const m=require(process.argv[1]); console.log(m.cases.join("\n"))' "$MANIFEST")"
 for case_name in $expected_cases; do
   case "$case_name" in
-    generate_and_check_clean | drift_fixture | leaf_emission_parity | posture_divergence) ;;
+    generate_and_check_clean | drift_fixture | leaf_emission_parity | posture_divergence | chained_inheritance) ;;
     *) fail "manifest names unknown case: $case_name" ;;
   esac
 done

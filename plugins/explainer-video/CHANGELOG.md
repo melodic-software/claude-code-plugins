@@ -3,6 +3,12 @@
 All notable changes to the `explainer-video` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.8] - 2026-12-23
+
+### Changed
+
+- Checking whether a list fits its frames opens fewer browser pages, and the video helpers share more code. Rendered frames and messages are unchanged.
+
 ## [4.0.7] - 2026-12-23
 
 ### Changed

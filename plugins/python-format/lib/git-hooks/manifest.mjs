@@ -1,11 +1,14 @@
 // GENERATED from lib/git-hooks/manifest.mjs by scripts/sync-shared-copies.sh. Do not edit this copy:
 // edit the canonical source, then rerun the script.
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync, statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import {
   assetName,
+  assetPaths,
+  copyMode,
   EVENTS,
+  isNonSymlinkDir,
   LIB_NAME,
   lf,
   NAME_RE,
@@ -17,6 +20,7 @@ import {
   UsageError,
   VERSION_LINE_RE,
   VERSION_RE,
+  writeIfChanged,
 } from "./common.mjs";
 
 const SUBSET_ASSET_CAP = 8;
@@ -26,7 +30,7 @@ function assetErrors(assets, where) {
   if (!Array.isArray(assets)) return [`${where}.assets must be a list of paths`];
   const bad = assets.filter((a) => typeof a !== "string" || !a || path.isAbsolute(a) || a.split(/[\\/]/).includes(".."));
   if (bad.length) return [`${where}.assets must be relative paths inside the plugin`];
-  const names = assets.map((a) => path.posix.basename(a.replace(/\\/g, "/")));
+  const names = assets.map(assetName);
   if (new Set(names).size !== names.length || names.includes(LIB_NAME)) {
     return [`${where}.assets need distinct base names other than ${LIB_NAME}`];
   }
@@ -222,6 +226,30 @@ export function renderCopy(plugin, entry, scriptText) {
   return [...header, ...lines.slice(1)].join("\n");
 }
 
+export function writeEntryCopy(plugin, entry, dir, onAfterLib = null) {
+  const script = sourceScript(plugin, entry);
+  const libFile = path.join(dir, LIB_NAME);
+  const support = [
+    { file: libFile, text: plugin.libText },
+    ...sourceAssets(plugin, entry).map((a) => ({ file: path.join(dir, a.name), text: a.text })),
+  ];
+  const exec = [];
+  const plainFiles = [];
+  let changed = false;
+  for (const { file, text } of support) {
+    const mode = copyMode(text);
+    changed = writeIfChanged(file, text, mode) || changed;
+    (mode & 0o100 ? exec : plainFiles).push(file);
+    if (file === libFile && onAfterLib) onAfterLib(file);
+  }
+  const scriptFile = path.join(dir, entry.script);
+  changed = writeIfChanged(scriptFile, renderCopy(plugin, entry, script), 0o755) || changed;
+  exec.push(scriptFile);
+  return { exec, plainFiles, changed };
+}
+
+export const installStatus = (before, changed) => (before === "missing" ? "installed" : changed ? "refreshed" : "unchanged");
+
 export function readStamp(copyText) {
   const lines = lf(copyText).split("\n");
   const m = STAMP_RE.exec(lines[1] ?? "");
@@ -256,17 +284,8 @@ function matchesStampWithLib(file, stamp, lib, assets) {
   return stampedOverFewerAssets(file, stamp, lib, assets);
 }
 
-function isSafeBackupName(name) {
+export function isSafeBackupName(name) {
   return Boolean(name) && name !== "." && name !== ".." && !name.includes("/") && !name.includes("\\");
-}
-
-function isRealDir(dir) {
-  try {
-    const st = lstatSync(dir);
-    return st.isDirectory() && !st.isSymbolicLink();
-  } catch {
-    return false;
-  }
 }
 
 function readBackupFile(backupDir, name) {
@@ -278,23 +297,15 @@ function readBackupFile(backupDir, name) {
 
 function matchesRefreshBackup({ dir, file, stamp, entry, currentLib, currentAssets }) {
   const backupDir = path.join(dir, REFRESH_BACKUP_DIR);
-  if (isRealDir(backupDir)) {
+  if (isNonSymlinkDir(backupDir)) {
     const backupLib = readBackupFile(backupDir, LIB_NAME) ?? currentLib;
-    const entryAssets = entry.assets ?? [];
-    const backedUpOnly = entryAssets
-      .map((a) => {
-        const name = assetName(a);
-        return { file: path.join(dir, name), text: readBackupFile(backupDir, name) };
-      })
-      .filter((a) => a.text !== null);
-    if (matchesStampWithLib(file, stamp, backupLib, backedUpOnly)) return true;
-    const merged = entryAssets
-      .map((a) => {
-        const name = assetName(a);
-        const assetFile = path.join(dir, name);
-        return { file: assetFile, text: readBackupFile(backupDir, name) ?? readText(assetFile) };
-      })
-      .filter((a) => a.text !== null);
+    const backedUp = (entry.assets ?? []).map((a) => {
+      const name = assetName(a);
+      return { file: path.join(dir, name), text: readBackupFile(backupDir, name) };
+    });
+    const hasText = (a) => a.text !== null;
+    if (matchesStampWithLib(file, stamp, backupLib, backedUp.filter(hasText))) return true;
+    const merged = backedUp.map((a) => ({ file: a.file, text: a.text ?? readText(a.file) })).filter(hasText);
     if (matchesStampWithLib(file, stamp, backupLib, merged)) return true;
   }
   const backupLib = readText(path.join(dir, REFRESH_BACKUP_LIB));
@@ -307,8 +318,7 @@ export function copyState(file, entry, currentHash) {
   const stamp = readStamp(text);
   const dir = path.dirname(file);
   const lib = readText(path.join(dir, LIB_NAME));
-  const assets = (entry.assets ?? [])
-    .map((a) => path.join(dir, assetName(a)))
+  const assets = assetPaths(dir, entry)
     .map((f) => ({ file: f, text: readText(f) }))
     .filter((a) => a.text !== null);
   if (!stamp || lib === null) return "modified";

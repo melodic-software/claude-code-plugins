@@ -3,6 +3,12 @@
 All notable changes to the `pixel-art` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.51] - 2026-12-23
+
+### Changed
+
+- Simplified the shared ffmpeg helper `media_encode.py`. Its arguments, output and error messages are unchanged.
+
 ## [0.7.50] - 2026-12-23
 
 ### Fixed

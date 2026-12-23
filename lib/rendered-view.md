@@ -293,7 +293,6 @@ the markdown.
 | `map-components` | `components` | `dependency-graph.json`, with `--from <node-id>` |
 | `map-dependencies` | `dependencies` | `dependency-graph.json` |
 | `map-data` | `data` | `data-model.json` |
-| `map-events` | `events` | `events.json` |
 | `map-flow` | `flow` | `flow.json` |
 | `map-context` | `context` | `context.json` |
 | `map-deployment` | `deployment` | `deployment.json` |

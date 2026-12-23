@@ -19,11 +19,7 @@ rt="$here/resolve-tool.sh"
 
 if [[ "${1:-}" == --resolve ]]; then
   shift
-  resolve=()
-  for f in "$@"; do
-    [[ "$f" == /* ]] || f="$PWD/$f"
-    resolve+=("$f")
-  done
+  bf_resolve_paths "$@"
   checks_init pre-commit --resolve || exit 0
   rt_print lint "$PWD" ${resolve[@]+"${resolve[@]}"}
   exit 0
@@ -124,16 +120,5 @@ for root in "${roots[@]}"; do
 done
 RT_DIR="$top"
 checks_changed_lines
-rt_normalize "$out" "$((rc == 1))" >"$CHECKS_TMP/contract" || exit 1
-checks_filter_findings <"$CHECKS_TMP/contract" >"$CHECKS_TMP/blocking"
-if [[ -s "$CHECKS_TMP/blocking" ]]; then
-  cat "$CHECKS_TMP/blocking" >&2
-  printf 'bash-format: fix the findings above, or adjust the repository .shellcheckrc.\n' >&2
-  exit 1
-fi
-if ((rc > 1)); then
-  printf 'bash-format: shellcheck failed:\n' >&2
-  cat "$out" >&2
-  exit 1
-fi
+bf_report "$out" "$rc" || exit 1
 exit 0

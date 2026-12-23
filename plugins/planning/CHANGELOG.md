@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.10.0] - 2026-12-23
+
+### Removed
+
+- `/planning:plan` no longer opens a multi-phase plan's execution shape with a table of gates, shared state, disjoint streams and worker count. The rule to split a shared file, table or config key before making phases wait on each other is now part of the file-overlap step.
+
 ## [8.9.12] - 2026-12-23
 
 ### Added
