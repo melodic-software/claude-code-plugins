@@ -250,14 +250,22 @@ Describe 'Test-WingetUpgrades -- pinned and locked packages' -Tag 'check' {
         $result.summary | Should -Match '^3 apps behind on winget upgrades; .* 12 held by a winget pin or version lock, not counted\.$'
     }
 
-    It 'names an upgrade id winget truncated, since no pin, lock or KEV row can match it' {
+    It 'names an upgrade id winget truncated and <Case>' -ForEach @(
+        @{ Case = 'keeps the count when nothing is held'; Held = @(); Count = 1 }
+        @{ Case = 'keeps the count when no held id starts like it'; Held = @('vendor.other'); Count = 1 }
+        @{ Case = 'leaves out the count when a held id starts like it'; Held = @('vendor.longproduct'); Count = $null }
+    ) {
+        $heldEntries = @{}
+        $Held | ForEach-Object { $heldEntries[$_] = @{ basis = 'winget pin (Pinning)'; lock = $null } }
+        Mock Get-WingetLockedPackage { @{ locked = $heldEntries; errors = @() } }
         Mock Get-WingetPackageUpdate { New-WingetResult -Upgrades @(New-UpgradeRecord -Name 'Cut' -Id "Vendor.LongProd$([char]0x2026)") }
-        Mock Get-CisaKevCache { New-KevCache }
 
         $result = Invoke-WingetUpgradesAsObject
         $result.severity | Should -Be 'INFO'
         $result.notes | Should -BeLike "*truncated by winget*Vendor.LongProd$([char]0x2026)*"
-        $result.detail.upgrades_count | Should -BeNullOrEmpty
+        $result.notes | Should -Not -Match 'data not read'
+        $result.notes -match 'may hold' | Should -Be ($null -eq $Count)
+        $result.detail.upgrades_count | Should -Be $Count
     }
 
     It 'passes -LockFile through to the lock lookup' {
