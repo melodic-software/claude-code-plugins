@@ -316,7 +316,7 @@ def command_line(pid):
     return args or None
 
 
-def _stat_fields(pid):
+def _stat_fields(pid: int) -> list[str]:
     """The fields after the process name in /proc/<pid>/stat: [0] is the state, [19] the start time."""
     stat = (Path("/proc") / str(pid) / "stat").read_text()
     return stat.rsplit(")", 1)[1].split()

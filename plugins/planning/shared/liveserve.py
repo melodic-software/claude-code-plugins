@@ -269,7 +269,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.server.sending.acquire(timeout=WAIT):
             return self.answer(503, b"Busy\n", TEXT, {"Retry-After": "5"})
         try:
-            with f.open("rb") as src:
+            with Path(f).open("rb") as src:
                 size = os.fstat(src.fileno()).st_size
                 self.send_response(200)
                 self.send_header(
