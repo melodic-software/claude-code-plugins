@@ -556,7 +556,7 @@ test("a failed budget read proceeds", async () => {
 
 const GATES = {
   "file-demotion-issues.yml": { "report-red-main": "switch", "push-red-main-revert": "switch", "open-red-main-revert-pr": "switch" },
-  "on-claude-code-release.yml": { "select-release": "start" },
+  "on-claude-code-release.yml": { "select-release": "start", "file-new-model-issues": "switch" },
   "pr-run-plugin-evals-leg.yml": { "run-eval": "switch" },
   "pr-run-plugin-evals.yml": { "compare-prepare": "switch", "compare-record": "switch" },
   "upstream-apply-changelog.yml": {
