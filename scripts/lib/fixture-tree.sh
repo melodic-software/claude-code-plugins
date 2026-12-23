@@ -129,9 +129,9 @@ fixture_tree::build() {
     esac
   done
 
-  local _ft_root
-  _ft_root="$(mktemp -d "${TMPDIR:-/tmp}/$_ft_label.XXXXXX")" || exit 2
-  _ft_root="$(cd "$_ft_root" && pwd -P)" || fixture_tree::_abort "$_ft_root"
+  local _ft_made _ft_root
+  _ft_made="$(mktemp -d "${TMPDIR:-/tmp}/$_ft_label.XXXXXX")" || exit 2
+  _ft_root="$(cd "$_ft_made" && pwd -P)" || fixture_tree::_abort "$_ft_made"
 
   local _ft_repo_root
   _ft_repo_root="$(cd "$FIXTURE_TREE_REPO_ROOT" && pwd -P)" || fixture_tree::_abort "$_ft_root"

@@ -529,7 +529,15 @@ function td_guard(line, head, rest, opener,   before, value) {
   return TD_GUARDS
 }
 
-function td_captures(line, ln,   head, tail, end, opener, n, k, var, guard) {
+function td_read_names(head,   w, n, k, names) {
+  if (!match(head, /(^|[ \t;&|({!])read[ \t][^;&|<]*<[ \t]*$/)) return ""
+  n = split(substr(head, RSTART + 1, RLENGTH - 1), w, /[ \t<]+/)
+  names = ""
+  for (k = 2; k <= n; k++) if (w[k] ~ /^[A-Za-z_][A-Za-z0-9_]+$|^[A-Za-z]$/) names = names " " w[k]
+  return names
+}
+
+function td_captures(line, ln,   head, tail, end, opener, n, k, j, m, var, guard, names) {
   head = ""; tail = line; TD_THEN = 0
   while (match(tail, /[$<]\(/)) {
     opener = substr(tail, RSTART, 1)
@@ -541,9 +549,10 @@ function td_captures(line, ln,   head, tail, end, opener, n, k, var, guard) {
       var = ""
       if (match(head, /[A-Za-z_][A-Za-z0-9_]*=("[^"]*|[^ \t"]*)$/)) { var = substr(head, RSTART); sub(/=.*/, "", var) }
       guard = td_guard(line, head, substr(tail, end + 1), opener)
+      m = (FN == "") ? 0 : split(var != "" ? var : td_read_names(head), names, " ")
       for (k = 1; k <= n; k++) {
         TD_CAND[++TD_N] = cur "\t" ln "\t" TD_ORIGIN[k] "\t" var "\t" FN "\t" (TD_LOST[k] ? 0 : guard) "\t" (head ~ TD_CD)
-        if (FN != "" && var != "") { TD_FROM[var] = TD_FROM[var] " " TD_ORIGIN[k]; TD_HOT = 1; td_leak(var) }
+        for (j = 1; j <= m; j++) { TD_FROM[names[j]] = TD_FROM[names[j]] " " TD_ORIGIN[k]; TD_HOT = 1; td_leak(names[j]) }
       }
     }
     head = head opener "("

@@ -146,8 +146,16 @@ mkdir -p "$probe_home/failing-mktemp"
 printf '#!/bin/sh\necho "mktemp: no space" >&2\nexit 1\n' >"$probe_home/failing-mktemp/mktemp"
 chmod +x "$probe_home/failing-mktemp/mktemp"
 failed_build_ends_the_caller "mktemp fails" : "--git" "mktemp: no space" PATH="$probe_home/failing-mktemp:$PATH"
-# shellcheck disable=SC2016 # the child expands TMPDIR
-failed_build_ends_the_caller "a root inside the checkout" 'FIXTURE_TREE_REPO_ROOT="${TMPDIR:-/tmp}"' "" \
+mkdir -p "$probe_home/file-mktemp"
+printf '#!/bin/sh\n: >"%s"\necho "%s"\n' "$probe_home/not-a-folder" "$probe_home/not-a-folder" >"$probe_home/file-mktemp/mktemp"
+chmod +x "$probe_home/file-mktemp/mktemp"
+failed_build_ends_the_caller "the new root cannot be entered" : "--git" "not-a-folder" PATH="$probe_home/file-mktemp:$PATH"
+if [[ ! -e "$probe_home/not-a-folder" ]]; then
+  ok "a root that cannot be entered is removed"
+else
+  fail "a root that cannot be entered stays behind: $probe_home/not-a-folder"
+fi
+failed_build_ends_the_caller "a root inside the checkout" "FIXTURE_TREE_REPO_ROOT=\"\${TMPDIR:-/tmp}\"" "" \
   "refusing a root inside the checkout"
 failed_build_ends_the_caller "a missing script under test" : "--sut $probe_home/not-a-script.sh" \
   "no such script under test"

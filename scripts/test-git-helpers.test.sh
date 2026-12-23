@@ -152,7 +152,7 @@ scenario_e() {
   )"
   local after
   after="$(caller_email "$caller")"
-  if [[ "$after" == "$SENTINEL" && "$rc_empty" != 0 && "$rc_nested" != 0 ]]; then
+  if [[ "$after" == "$SENTINEL" && "$rc_empty" == 1 && "$rc_nested" == 1 ]]; then
     ok "E empty or non-repo dir: refused (rc $rc_empty, $rc_nested), caller identity intact"
   else
     fail "E empty or non-repo dir: rc empty=$rc_empty nested=$rc_nested, caller before=$before after=$after"

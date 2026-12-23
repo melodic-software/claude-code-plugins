@@ -130,6 +130,21 @@ read -r repo < <(new_repo)
 read -r repo <<<"$(new_repo)" || exit 2
 SH
 
+flagged 'a helper that prints a folder it read from another helper' <<'SH'
+12: repo=$(clone_of)
+new_repo() {
+  repo="$(mktemp -d)" || exit 2
+  printf '%s\t%s\n' "$repo" origin
+}
+clone_of() {
+  local repo
+  IFS=$'\t' read -r repo _ < <(new_repo) || exit 2
+  git -C "$repo" init -q
+  printf '%s' "$repo"
+}
+repo="$(clone_of)"
+SH
+
 flagged 'set -e alone' <<'SH'
 3: repo=$(mktemp -d)
 set -euo pipefail
