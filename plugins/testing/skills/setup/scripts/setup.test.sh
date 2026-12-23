@@ -7,11 +7,11 @@ set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PROJECT_DIR
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
-SETUP="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/setup.sh"
-_sd="$(dirname "$SETUP")"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SETUP="$SCRIPT_DIR/setup.sh"
+PLUGIN_DIR="${SCRIPT_DIR%/*/*/*}"
 # shellcheck source=plugins/testing/lib/test-pass-fail.sh
-source "${_sd%/*/*/*}/lib/test-pass-fail.sh"
-unset _sd
+source "$PLUGIN_DIR/lib/test-pass-fail.sh"
 assert_contains() { if [[ "$2" == *"$3"* ]]; then pass "$1"; else fail "$1" "expected to contain: $3"; fi; }
 assert_not_contains() { if [[ "$2" != *"$3"* ]]; then pass "$1"; else fail "$1" "expected not to contain: $3"; fi; }
 assert_line() { if grep -Eq "$3" <<<"$2"; then pass "$1"; else fail "$1" "no line matches: $3"; fi; }
@@ -38,6 +38,12 @@ before="$(sums)"
 run() {
   rc=0
   out="$(bash "$SETUP" "$@" --root "$R" 2>&1)" || rc=$?
+}
+run_at() {
+  local root="$1" mode="$2"
+  shift 2
+  rc=0
+  out="$(bash "$SETUP" "$mode" --root "$root" "$@" 2>&1)" || rc=$?
 }
 
 run check
@@ -121,19 +127,16 @@ printf '{ "devDependencies": { "vitest": "^3.0.0" } }\n' >"$L/package.json"
 printf "import { it } from 'vitest';\n" >"$L/a.it.ts"
 printf "extend:\n  js-vitest:\n    files: ['*.it.ts']\n" >"$L/docs/conventions/testing.yaml"
 git -C "$L" add -A
-rc=0
-out="$(bash "$SETUP" check --root "$L" 2>&1)" || rc=$?
+run_at "$L" check
 assert_line "an extend.*.files test file gets the Vitest lint check" "$out" '^js +vitest/valid-expect +FINDING'
 assert_eq "and check exits 1" 1 "$rc"
 printf "id: js-spec\nextends: js-vitest\nfiles: ['*.it.ts']\n" >"$L/adapters/js-spec.yaml"
 printf 'adapter_dirs: [adapters]\n' >"$L/docs/conventions/testing.yaml"
-rc=0
-out="$(bash "$SETUP" check --root "$L" 2>&1)" || rc=$?
+run_at "$L" check
 assert_line "an adapter_dirs adapter's files glob gets it too" "$out" '^js +vitest/valid-expect +FINDING'
 assert_not_contains "a shipped language draws no no-lint-check line" "$out" "has no lint check for"
 
 P="$T/plugin"
-PLUGIN_DIR="$(cd "$(dirname "$SETUP")/../../.." && pwd)"
 mkdir -p "$P/skills/setup/scripts" "$P/skills/audit/scripts"
 cp -R "$PLUGIN_DIR/scripts" "$P/scripts"
 cp -R "$PLUGIN_DIR/lib" "$P/lib"
@@ -184,29 +187,25 @@ mkdir -p "$S/docs/conventions" "$S/elsewhere"
 git -C "$S" init -q
 printf '# Team instructions\n' >"$S/CLAUDE.md"
 ln -s ../../CLAUDE.md "$S/docs/conventions/testing.yaml"
-rc=0
-out="$(bash "$SETUP" apply --root "$S" --exclude 'legacy/**' 2>&1)" || rc=$?
+run_at "$S" apply --exclude 'legacy/**'
 assert_eq "apply refuses a docs/conventions/testing.yaml symlink" 2 "$rc"
 assert_eq "and CLAUDE.md is unchanged" "# Team instructions" "$(cat "$S/CLAUDE.md")"
 rm -rf "$S/docs"
 mkdir -p "$S/docs"
 ln -s ../elsewhere "$S/docs/conventions"
-rc=0
-out="$(bash "$SETUP" apply --root "$S" --exclude 'legacy/**' 2>&1)" || rc=$?
+run_at "$S" apply --exclude 'legacy/**'
 assert_eq "apply refuses a symlinked docs/conventions directory" 2 "$rc"
 assert_eq "and writes nothing through it" "" "$(ls -A "$S/elsewhere")"
 rm -rf "$S/docs"
 ln -s elsewhere "$S/docs"
-rc=0
-out="$(bash "$SETUP" apply --root "$S" --exclude 'legacy/**' 2>&1)" || rc=$?
+run_at "$S" apply --exclude 'legacy/**'
 assert_eq "apply refuses a symlinked docs directory" 2 "$rc"
 assert_eq "and writes nothing through it" "" "$(ls -A "$S/elsewhere")"
 rm -f "$S/docs"
 mkdir -p "$S/docs/conventions"
 printf '```yaml config\nbad line\n```\n' >"$S/elsewhere/target.md"
 ln -s ../../elsewhere/target.md "$S/docs/conventions/testing.md"
-rc=0
-out="$(bash "$SETUP" apply --root "$S" --exclude 'legacy/**' 2>&1)" || rc=$?
+run_at "$S" apply --exclude 'legacy/**'
 assert_eq "apply refuses a symlinked docs file" 2 "$rc"
 assert_eq "and never reads what it points at" 0 "$(grep -c "bad line" <<<"$out")"
 rm -rf "$S/docs" "$S/elsewhere/target.md"
@@ -215,10 +214,7 @@ G="$T/target"
 mkdir -p "$G/.claude" "$G/docs/conventions"
 git -C "$G" init -q
 printf "paths:\n  exclude: [old]\n" >"$G/.claude/testing.yaml"
-run_g() {
-  rc=0
-  out="$(bash "$SETUP" apply --root "$G" "$@" 2>&1)" || rc=$?
-}
+run_g() { run_at "$G" apply "$@"; }
 run_g --exclude 'new/**'
 assert_eq "with only a retired .claude/testing.yaml present, apply creates docs/conventions/testing.yaml" "0:# Test-file scope and rule levels for the testing plugin (/testing:setup).
 paths:
