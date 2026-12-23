@@ -86,6 +86,8 @@ recovery_list_files() {
     fi
     prune+=(-name "$item")
   done
+  local -a find_expr=(! -type d -print0)
+  ((${#prune[@]} == 0)) || find_expr=(\( "${prune[@]}" \) -prune -o "${find_expr[@]}")
   raw="$(mktemp)" || return 1
   if ! git -C "$wt" ls-files -o -z ${excl[@]+"${excl[@]}"} >"$raw" 2>/dev/null; then
     rm -f -- "$raw"
@@ -99,34 +101,27 @@ recovery_list_files() {
       sub="${item%/}"
       if [[ -d "$wt/$sub" && ! -L "$wt/$sub" ]]; then
         local sub_rel="./${sub#./}" sub_f=""
-        if ((${#prune[@]} > 0)); then
-          (cd -- "$wt" && find -P "$sub_rel" \( "${prune[@]}" \) -prune -o ! -type d -print0) >"$raw.sub" 2>/dev/null || {
-            list_rc=1
-            break
-          }
-        else
-          (cd -- "$wt" && find -P "$sub_rel" ! -type d -print0) >"$raw.sub" 2>/dev/null || {
-            list_rc=1
-            break
-          }
-        fi
+        (cd -- "$wt" && find -P "$sub_rel" "${find_expr[@]}") >"$raw.sub" 2>/dev/null || {
+          list_rc=1
+          break
+        }
         while IFS= read -r -d '' sub_f; do
-          printf '%s\0' "${sub_f#./}" >>"$out"
+          printf '%s\0' "${sub_f#./}"
         done <"$raw.sub"
         rm -f -- "$raw.sub"
       fi
     else
-      printf '%s\0' "$item" >>"$out"
+      printf '%s\0' "$item"
     fi
-  done <"$raw"
+  done <"$raw" >>"$out"
   if ((list_rc == 0)); then
     if git -C "$wt" diff --name-only -z --no-renames --ignore-submodules=all --diff-filter=d HEAD -- >"$raw" 2>/dev/null; then
       while IFS= read -r -d '' item; do
         [[ -n "$item" ]] || continue
         if [[ -L "$wt/$item" || (-f "$wt/$item") ]]; then
-          printf '%s\0' "$item" >>"$out"
+          printf '%s\0' "$item"
         fi
-      done <"$raw"
+      done <"$raw" >>"$out"
     else
       list_rc=1
     fi
@@ -160,7 +155,7 @@ recovery_bytes() {
 }
 
 recovery_archive() {
-  local wt="$1" head="$2" branch="$3" archive="$4" tmp list n entries extra=0
+  local wt="$1" head="$2" branch="$3" archive="$4" tmp list n entries
   local -a meta=(MANIFEST.txt)
   tmp="$(mktemp -d)" || return 1
   list="$tmp/list"
@@ -171,7 +166,6 @@ recovery_archive() {
   fi
   [[ -s "$tmp/TRACKED.patch" ]] && meta+=(TRACKED.patch)
   [[ -s "$tmp/INDEX.patch" ]] && meta+=(INDEX.patch)
-  extra=$((${#meta[@]} - 1))
   if ! recovery_list_files "$wt" "$list" "${@:5}" ||
     ! { printf 'worktree\t%s\nhead\t%s\nbranch\t%s\n' "$wt" "$head" "$branch" &&
       (cd -- "$wt" && xargs -0 -r stat --printf '%s\t%Z\t%n\n' --) <"$list"; } >"$tmp/MANIFEST.txt" 2>/dev/null || # portability-ok: GNU stat only; elsewhere the write fails and the worktree is kept
@@ -184,24 +178,42 @@ recovery_archive() {
   n="$(tr -cd '\0' <"$list" | wc -c)"
   entries="$(tar -tzf "$archive" 2>/dev/null | awk '!/\/$/ { c++ } END { print c + 0 }')"
   rm -rf -- "$tmp"
-  ((entries == n + 1 + extra)) || {
+  ((entries == n + ${#meta[@]})) || {
     rm -f -- "$archive"
     return 1
   }
 }
 
-recovery_publish() (
-  umask 077
-  local repo="$1" wt="$2" branch="$3" head="$4" dir="$5" ref="$6" tmp archive kib pct name b keep=()
-  local max_mib="$7" min_pct="$8" file="$9" common identity
-  shift 9
-  common="$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)" || return 1
+recovery_enter_dir() {
+  local dir="$1" file="$2"
   [[ ! -e "$dir/$file" && ! -L "$dir/$file" ]] || return 1
   if [[ ! -d "$dir" ]]; then
     recovery_plain_path "$dir" && mkdir -p -- "$dir" || return 1
   fi
   cd -P -- "$dir" || return 1
-  [[ ! -e "$file" && ! -L "$file" && . -ef "$dir" ]] && recovery_plain_path "$dir" || return 1
+  [[ ! -e "$file" && ! -L "$file" && . -ef "$dir" ]] && recovery_plain_path "$dir"
+}
+
+recovery_within_limits() {
+  local kib="$1" max_mib="$2" min_pct="$3" pct
+  pct="$(df -Pk -- . | awk 'NR==2 {sub("%", "", $5); print 100 - $5}')"
+  [[ "$kib" =~ ^[0-9]+$ ]] || return 1
+  if ((kib > max_mib * 1024)); then
+    printf archive-too-large
+    return 1
+  elif [[ ! "$pct" =~ ^[0-9]+$ ]] || ((pct < min_pct)); then
+    printf low-disk
+    return 1
+  fi
+}
+
+recovery_publish() (
+  umask 077
+  local repo="$1" wt="$2" branch="$3" head="$4" dir="$5" ref="$6" tmp archive kib name b keep=()
+  local max_mib="$7" min_pct="$8" file="$9" common identity
+  shift 9
+  common="$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)" || return 1
+  recovery_enter_dir "$dir" "$file" || return 1
   tmp="$(mktemp -d ./.recovery.XXXXXXXX)" || return 1
   trap 'rm -rf -- "$tmp"' EXIT
   archive="$tmp/archive.tar.gz"
@@ -218,15 +230,7 @@ recovery_publish() (
     recovery_archive "$wt" "$head" "$branch" "$archive" "$@" || return 1
     kib="$(du -k -- "$archive" | cut -f1)"
   fi
-  pct="$(df -Pk -- . | awk 'NR==2 {sub("%", "", $5); print 100 - $5}')"
-  [[ "$kib" =~ ^[0-9]+$ ]] || return 1
-  if ((kib > max_mib * 1024)); then
-    printf archive-too-large
-    return 1
-  elif [[ ! "$pct" =~ ^[0-9]+$ ]] || ((pct < min_pct)); then
-    printf low-disk
-    return 1
-  fi
+  recovery_within_limits "$kib" "$max_mib" "$min_pct" || return 1
   recovery_plain_path "$dir/$file" "$common/$ref" && [[ . -ef "$dir" ]] || return 1
   git -C "$repo" symbolic-ref -q "$ref" >/dev/null 2>&1 && return 1
   ln -T -- "$archive" "$file" && [[ "$archive" -ef "$file" ]] && rm -- "$archive" || return 1
@@ -239,8 +243,18 @@ recovery_publish() (
   printf '%s\t%s' "$kib" "$identity"
 )
 
+recovery_accept() {
+  local kib
+  IFS=$'\t' read -r kib RECOVERY_ARCHIVE_ID <<<"$1"
+  [[ "$kib" =~ ^[0-9]+$ && "$RECOVERY_ARCHIVE_ID" == '1 '* ]] || return 1
+  RECOVERY_REASON=""
+  RECOVERY_ARCHIVE="$2"
+  RECOVERY_ARCHIVES=$((RECOVERY_ARCHIVES + 1))
+  RECOVERY_ARCHIVES_KIB=$((RECOVERY_ARCHIVES_KIB + kib))
+}
+
 recovery_write() {
-  local dir="$5" stamp file ref kib result
+  local dir="$5" stamp file ref result
   RECOVERY_REASON="recovery-failed" RECOVERY_ARCHIVE_ID=""
   [[ -n "$dir" ]] || return 1
   [[ "$dir" == /* || "$dir" == [a-zA-Z]:/* ]] || dir="$PWD/$dir"
@@ -251,14 +265,9 @@ recovery_write() {
     RECOVERY_REASON="${result:-recovery-failed}"
     return 1
   fi
-  IFS=$'\t' read -r kib RECOVERY_ARCHIVE_ID <<<"$result"
-  [[ "$kib" =~ ^[0-9]+$ && "$RECOVERY_ARCHIVE_ID" == '1 '* ]] || return 1
-  RECOVERY_REASON=""
-  RECOVERY_ARCHIVE="$dir/$file"
+  recovery_accept "$result" "$dir/$file" || return 1
   RECOVERY_REPO="$1" RECOVERY_REF="$ref"
   RECOVERY_REFS=$((RECOVERY_REFS + 1))
-  RECOVERY_ARCHIVES=$((RECOVERY_ARCHIVES + 1))
-  RECOVERY_ARCHIVES_KIB=$((RECOVERY_ARCHIVES_KIB + kib))
 }
 
 recovery_valid() {
@@ -270,23 +279,37 @@ recovery_valid() {
     [[ "$(recovery_file_id "$RECOVERY_ARCHIVE")" == "$RECOVERY_ARCHIVE_ID" ]]
 }
 
-recovery_expire_archive() (
-  local dir="$1" file="$2" ref="$3" oid="$4" cutoff="$5" repo="$6" before links mtime size rest
+recovery_enter_expirable() {
+  local dir="$1" file="$2" cutoff="$3" links mtime size rest
   local limit=$((${max_archive_mib:-1024} * 1048576))
   cd -P -- "$dir" && [[ . -ef "$dir" && -f "$file" && ! -L "$file" ]] || return 1
   before="$(recovery_file_id "$file")" || return 1
   read -r links mtime size rest <<<"$before"
   ((links == 1 && mtime < cutoff && size <= limit)) || return 1
-  recovery_plain_path "$dir/$file" || return 1
+  recovery_plain_path "$dir/$file"
+}
+
+recovery_manifest() {
+  with_timeout 120 gzip -dc -- "$1" 2>/dev/null | tar -xOf - MANIFEST.txt 2>/dev/null
+}
+
+recovery_unlink_same() {
+  local dir="$1" file="$2" before="$3"
+  recovery_plain_path "$dir/$file" &&
+    [[ . -ef "$dir" && "$(recovery_file_id "$file")" == "$before" ]] && rm -- "$file"
+}
+
+recovery_expire_archive() (
+  local dir="$1" file="$2" ref="$3" oid="$4" cutoff="$5" repo="$6" before
+  recovery_enter_expirable "$dir" "$file" "$cutoff" || return 1
   set -o pipefail
-  with_timeout 120 gzip -dc -- "$file" 2>/dev/null | tar -xOf - MANIFEST.txt 2>/dev/null |
+  recovery_manifest "$file" |
     awk -v oid="$oid" -v branch="${ref#refs/reaped/*/}" '
       NR == 1 && !/^worktree\t./ { exit 1 }
       NR == 2 && $0 != "head\t" oid { exit 1 }
       NR == 3 && $0 != "branch\t" branch { exit 1 }
       END { if (NR < 3) exit 1 }' || return 1
-  recovery_direct_ref "$repo" "$ref" "$oid" && recovery_plain_path "$dir/$file" &&
-    [[ . -ef "$dir" && "$(recovery_file_id "$file")" == "$before" ]] && rm -- "$file"
+  recovery_direct_ref "$repo" "$ref" "$oid" && recovery_unlink_same "$dir" "$file" "$before"
 )
 
 recovery_expire() {
