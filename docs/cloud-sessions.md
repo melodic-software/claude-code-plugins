@@ -120,12 +120,6 @@ plus the cost model of
 - **Neither is for processes**: the cache keeps files, not running services
   ([Environment caching](https://code.claude.com/docs/en/cloud-environments#environment-caching)).
   Start databases or `docker compose` stacks per session (ask Claude, or start them from the hook).
-- **The setup script is strictly toolchain-only and cached in the snapshot**: the setup script
-  runs before the session starts and installs static dev toolchains (`gh`, `shfmt`, `pwsh`, `.NET`,
-  `Node`, `vault-exec`, `pages-publish`) into the cached snapshot within the cache-build limit in
-  [script requirements](https://code.claude.com/docs/en/cloud-environments#script-requirements).
-  It writes no `~/.claude/settings.json`, installs no marketplace plugins, and invokes no repo
-  bootstrap script.
 
 ### One environment or several?
 
