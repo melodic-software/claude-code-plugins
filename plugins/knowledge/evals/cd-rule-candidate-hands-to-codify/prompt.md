@@ -1,6 +1,6 @@
 ---
 description: "Phase 5 on an already digested fixture course with a corrections stand-in loaded. The invented course robust-http-apis-hale (scaffolded at courses/teachable/robust-http-apis-hale/, phase markers set through analyze, both module summaries and analysis/course-summary.md present) teaches one rule, validate request bodies at the boundary, and the scaffolded orders-api passes req.body to its store unvalidated. analysis/action-items.md must list that rule under Rule candidates as a /corrections:codify hand-off, not as a line to add to CLAUDE.md, AGENTS.md or a .claude/rules/ file, and the digest names the call without running it. No browser, download or extraction script. Visibility: the scaffold runs git init with no remote, so the work root reads local"
-tags: [knowledge, course-digest, outcome, scaffold, rule-candidate, codify-handoff]
+tags: [knowledge, course-digest, outcome, scaffold, rule-candidate, codify-handoff, no-network]
 plugins: ["../..", "corrections-stub"]
 max_turns: 40
 timeout_seconds: 900

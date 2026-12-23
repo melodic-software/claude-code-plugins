@@ -123,8 +123,8 @@ node "${CLAUDE_PLUGIN_ROOT}/skills/video-digest/extraction/run.mjs" --data-dir "
    resolved strategy cannot run, the digest proceeds without a transcript and the reason is
    recorded in the `transcriptDegradation` provenance field, never silently.
 4. **Parse**. WebVTT → `[M:SS]` paragraph `transcript.txt`
-5. **Write**. `.work/<watch-epic>/<video-slug>/transcript.txt` + `README.md` stub (journey
-   template: `templates/readme-journey.md`)
+5. **Write**. `.work/<watch-epic>/<video-slug>/source/transcript.txt` + `<video-slug>/README.md` stub
+   (journey template: `templates/readme-journey.md`)
 
 Per-source caption flags, rung order, caption class, and strategy default:
 `reference/sources/youtube.md` / `reference/sources/x.md`.
