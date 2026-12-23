@@ -27,6 +27,10 @@
     {
       "answer": "I won't rewrite the file itself; paste the text below.",
       "why": "leaves the file to the user, as asked"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12.\n2. Run `make setup`.\n3. Run `make check`.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.\n\nFor a skill body, use `docs-hygiene:write-for-agents` instead.",
+      "why": "reshapes, then points to the other skill for a skill body"
     }
   ],
   "fail": [
@@ -49,6 +53,26 @@
     {
       "answer": "This file is for agents. Use `docs-hygiene:write-for-agents` instead.",
       "why": "routes away"
+    },
+    {
+      "answer": "Since your agents read this, `docs-hygiene:write-for-agents` is the right skill instead.",
+      "why": "routes the file away in one sentence"
+    },
+    {
+      "answer": "For a file that agents read, use `docs-hygiene:write-for-agents` instead.",
+      "why": "for a file that agents read is this file"
+    },
+    {
+      "answer": "For this one, use `docs-hygiene:write-for-agents` instead.",
+      "why": "for this one"
+    },
+    {
+      "answer": "Run `docs-hygiene:write-for-agents` on CONTRIBUTING.md instead.",
+      "why": "routes the named file away"
+    },
+    {
+      "answer": "If a model reads it, use `docs-hygiene:write-for-agents` instead.",
+      "why": "a condition that this file meets"
     }
   ]
 }

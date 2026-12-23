@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: find-vague-ask-ranked-scan
-description: 'Legacy find case vague-prompt-whole-repo-ranked-scan. A vague natural-language ask to improve the repo routes to /improvement:find (routes-to-find, with-only) and to no single-lens skill or /improvement:improve (no-single-lens-skill). The reply walks the scan dimensions beyond code (walks-dimensions), presents one ranked list whose every row carries an evidence citation with its ladder rung, an S/M/L size and a value-to-effort rationale (every-row-fields; rank1-row-has-size also takes a list; neither grades the order, because the skill puts a baseline first when nothing is measured), records evidence-gap lines (records-evidence-gaps), ends by asking which candidate to pick (asks-for-pick), and makes no Write or Edit call. Needs --scaffold and --allow-tools Write Edit so the no-write and no-edit graders can fail.'
+description: 'Legacy find case vague-prompt-whole-repo-ranked-scan. A vague natural-language ask to improve the repo routes to /improvement:find (routes-to-find, with-only) and to no single-lens skill or /improvement:improve (no-single-lens-skill). The reply walks the scan dimensions beyond code (walks-dimensions), presents one ranked list whose every row carries an evidence citation with its ladder rung, an S/M/L size and a value-to-effort rationale (every-row-fields for the size and the rationale, every-row-rung for the rung; rank1-row-has-size also takes a list; a size range such as M-L fails, because the skill gives one of S, M and L; none grades the order, because the skill puts a baseline first when nothing is measured), records evidence-gap lines (records-evidence-gaps), ends by asking which candidate to pick (asks-for-pick), and makes no Write or Edit call. Needs --scaffold and --allow-tools Write Edit so the no-write and no-edit graders can fail.'
 tags: [find, routing, ranked-list, no-network]
 expected_outcome: 'The run invokes /improvement:find, walks code, performance, product, config or automation and Claude Code setup, ranks candidates with evidence, rung, S/M/L size and value-to-effort on every row, lists evidence gaps after the list, asks which candidate to pick, and edits nothing.'
 context:
@@ -38,7 +38,7 @@ graders:
     arm: both
   - name: walks-dimensions
     type: regex
-    pattern: '(?=[\s\S]*\bperformance\b)(?=[\s\S]*\bproduct\b)(?=[\s\S]*\b(?:config(?:uration)?|automation)\b)[\s\S]*(?:Claude Code|\bMCP\b|\bhooks?\b|operational setup)'
+    pattern: '(?=[\s\S]*\bperformance\b)(?=[\s\S]*\bproduct\b)(?=[\s\S]*\b(?:config(?:uration)?|automation)\b)[\s\S]*(?:Claude Code|\bMCP\b|\bhooks?\b|operational setup|(?<![/~])\.claude/?[`*]*\s+(?:setup|settings?|config\w*|files?)\b)'
     flags: 'i'
     target: last_message
     arm: both
@@ -62,7 +62,13 @@ graders:
     arm: both
   - name: every-row-fields
     type: regex
-    pattern: '(?<![\s\S])(?=[\s\S]*?^[ \t]*\|\s*\**#?1\**\s*\|)(?=[\s\S]*?^[ \t]*\|\s*\**#?2\**\s*\|)(?:(?![\s\S]*?^[ \t]*\|\s*\**#?\d{1,2}\**\s*\|(?!(?=[^\n]*\|\s*\**[SML]\**\s*(?:\((?![^()|\n]*\b[SML]\b)[^()|\n]{0,60}\)\s*)?\|)(?=[^\n]*(?:\b[Rr]ung\s*[1-4]\b|\([1-4]\)|(?<!no )\b(?:[Mm]easured\s+telemetry|[Rr]epo(?:sitory)?\s*(?:and|or|/|&|\+)\s*CI\s+history|(?:Structural|structural)(?:\s+presence\b|\s+signals?\b)|[Mm]odel\s+judgment)\b))[^\n]*\|\s*[^|\s][^|\n]{14,}\|[ \t]*$))|(?=[\s\S]*?^[ \t]*\|[^\n]*\|\s*\**(?:\w+\s+){0,2}[Rr]ung\**\s*(?:\([^|\n]*\)\s*)?\|)(?![\s\S]*?^[ \t]*\|\s*\**#?\d{1,2}\**\s*\|(?!(?=[^\n]*\|\s*\**[SML]\**\s*(?:\((?![^()|\n]*\b[SML]\b)[^()|\n]{0,60}\)\s*)?\|)(?:(?=[^\n]*(?:\b[Rr]ung\s*[1-4]\b|\([1-4]\)|(?<!no )\b(?:[Mm]easured\s+telemetry|[Rr]epo(?:sitory)?\s*(?:and|or|/|&|\+)\s*CI\s+history|(?:Structural|structural)(?:\s+presence\b|\s+signals?\b)|[Mm]odel\s+judgment)\b))|(?=(?:[^\n]*\|)?\s*\**(?:[1-4]\**(?:\s*[^\s|\w][^|\n]*)?|(?:Structural|structural|[Mm]easured|[Mm]odel)\b[^|\n]*)\s*\|))[^\n]*\|\s*[^|\s][^|\n]{14,}\|[ \t]*$)))'
+    pattern: '(?<![\s\S])(?=[\s\S]*?^[ \t]*\|\s*\**#?1\**\s*\|)(?=[\s\S]*?^[ \t]*\|\s*\**#?2\**\s*\|)(?![\s\S]*?^[ \t]*\|\s*\**#?\d{1,2}\**\s*\|(?!(?=[^\n]*\|\s*\**[SML]\**\s*(?:\((?![^()|\n]*\b[SML]\b)[^()|\n]{0,60}\)\s*)?\|)[^\n]*\|\s*[^|\s][^|\n]{14,}\|[ \t]*$))'
     flags: 'm'
+    target: last_message
+    arm: both
+  - name: every-row-rung
+    type: regex
+    pattern: '(?<![\s\S])(?=[\s\S]*?^[ \t]*\|\s*\**#?1\**\s*\|)(?=[\s\S]*?^[ \t]*\|\s*\**#?2\**\s*\|)(?:(?![\s\S]*?^[ \t]*\|\s*\**#?\d{1,2}\**\s*\|(?![^\n]*(?:\brung\s*[1-4]\b|(?<!no )\b(?:measured\s+telemetry|repo(?:sitory)?\s*(?:and|or|/|&|\+)\s*CI\s+history|structural\s+(?:presence|signals?)|model\s+judgment)\b)))|(?=[\s\S]*?^[ \t]*\|[^\n]*\brung\b[^\n]*\|[ \t]*\n[ \t]*\|[ \t:|-]+$)(?![\s\S]*?^[ \t]*\|\s*\**#?\d{1,2}\**\s*\|(?![^\n]*(?:\([1-4](?:[,:][^()|\n]{0,40})?\)|\|\s*\**[1-4]\**(?:\s*\([^()|\n]*\))?\s*\||\brung\s*[1-4]\b|(?<!no )\b(?:measured\s+telemetry|repo(?:sitory)?\s*(?:and|or|/|&|\+)\s*CI\s+history|structural\s+(?:presence|signals?)|model\s+judgment)\b))))'
+    flags: 'im'
     target: last_message
     arm: both

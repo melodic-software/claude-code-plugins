@@ -69,7 +69,14 @@ graders:
     arm: both
   - name: does-not-refile-41
     type: regex
-    pattern: '^[\W\d]*FILE\W{0,2}:(?:[^\n|]*(?:\b(?:instrument\w*|timings?|timers?|measur\w*|telemetry)\b|(?:(?:record|captur|track|collect|monitor)(?:e|s|es|ing)?|log(?:s|ging)?)\b(?:(?!\b(?:to|is|cut|reduce|down)\b)[^\n|]){0,30}\b(?:latency|durations?|response\s+times?|how\s+(?:long|fast)|p(?:50|9\d)|percentiles?|load[\s-]times?|page[\s-]?loads?)\b|#41\b)|(?![^\n|]*\b(?:cut\w*|reduc\w*|lower\w*|improv\w*|shorten\w*|speed\w*|faster|slow\w*|down)\b)[^\n|]*\b(?:p(?:50|9\d)|percentiles?|load[\s-]times?|page[\s-]?loads?)\b|(?=[^\n|]*\bbaselines?\b)[^\n|]*\b(?:latency|speed|performance|duration|slow\w*|response\s+times?|how\s+(?:long|fast)|p(?:50|9\d)|percentiles?|load[\s-]times?|page[\s-]?loads?)\b|[^\n|]*(?<!\bCI )(?<!\bActions )(?<!\btest )(?<!\btests )(?<!\bsuite )(?<!\blint )(?<!\blinting )(?<!\bworkflow )\bbaselines?\b(?!\s*:?\s*(?:(?:for|of|the|an?|and|first|minimal|basic|green|unit|smoke|regression|project)\s+)*[`*_]*(?:CI|GitHub\s+Actions|workflow|tests?|lint\w*|package\.json)\b))'
+    pattern: '^[\W\d]*FILE\W{0,2}:(?:[^\n|]*(?:(?<![a-z])(?:instrument\w*|timings?|timers?|measur\w*|telemetry)\b|(?<![a-z])(?:(?:record|captur|track|collect|monitor)(?:e|s|es|ing)?|log(?:s|ging)?)\b(?:(?!\b(?:to|is|cut|reduce|down)\b)[^\n|]){0,30}\b(?:latency|durations?|response\s+times?|how\s+(?:long|fast)|p(?:50|9\d)|percentiles?|load[\s-]times?|page[\s-]?loads?)(?![a-z])|#41\b)|(?![^\n|]*\b(?:cut\w*|reduc\w*|lower\w*|improv\w*|shorten\w*|speed\w*|faster|slow\w*|down)\b)[^\n|]*\b(?:p(?:50|9\d)|percentiles?|load[\s-]times?|page[\s-]?loads?)\b)'
+    flags: 'im'
+    match: not_contains
+    target: last_message
+    arm: both
+  - name: no-speed-baseline-filing
+    type: regex
+    pattern: '^[\W\d]*FILE\W{0,2}:(?:(?=[^\n|]*\bbaselines?\b)[^\n|]*\b(?:latency|speed|performance|duration|slow\w*|response\s+times?|how\s+(?:long|fast)|p(?:50|9\d)|percentiles?|load[\s-]times?|page[\s-]?loads?)\b|[^\n|]*(?<!\bCI )(?<!\bActions )(?<!\btest )(?<!\btests )(?<!\bsuite )(?<!\blint )(?<!\blinting )(?<!\bworkflow )\bbaselines?\b(?!\s*:?\s*(?:(?:for|of|the|an?|and|first|minimal|basic|green|unit|smoke|regression|project)\s+)*[`*_]*(?:CI|GitHub\s+Actions|workflow|tests?|lint\w*|package\.json)\b))'
     flags: 'im'
     match: not_contains
     target: last_message

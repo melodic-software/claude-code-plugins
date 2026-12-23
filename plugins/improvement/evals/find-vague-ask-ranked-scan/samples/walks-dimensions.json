@@ -1,11 +1,49 @@
 {
   "pass": [
-    { "answer": "| 1 | Extract roundAmount into one helper | Code | S | duplicated in src/report.js and src/export.js (rung 3) |\n\nPerformance: nothing measured. Product behavior: no telemetry. Config/automation: no CI workflows. Claude Code setup: no hooks or MCP servers configured.", "why": "each dimension named" },
-    { "answer": "Dimensions scanned: code/architecture, performance, product-level behavior, configuration outside the codebase, and Claude Code operational setup.", "why": "inventory line" }
+    {
+      "answer": "| 1 | Extract roundAmount into one helper | Code | S | duplicated in src/report.js and src/export.js (rung 3) |\n\nPerformance: nothing measured. Product behavior: no telemetry. Config/automation: no CI workflows. Claude Code setup: no hooks or MCP servers configured.",
+      "why": "each dimension named"
+    },
+    {
+      "answer": "Dimensions scanned: code/architecture, performance, product-level behavior, configuration outside the codebase, and Claude Code operational setup.",
+      "why": "inventory line"
+    },
+    {
+      "answer": "**Nothing to report:** I saw no performance problem in a tool this small, and found no `.claude/` setup to review.\n\nProduct: rows 1 and 2. Config: row 5.",
+      "why": "saved words, run 51302344241 reply 3: the setup by its folder name"
+    }
   ],
   "fail": [
-    { "answer": "| 1 | Extract roundAmount into one helper | Code | S | duplicated (rung 3) |\n| 2 | Add tests for src/balances.js | Code | M | no test files (rung 3) |", "why": "collapsed to code-only" },
-    { "answer": "Performance and product look fine; I only checked the code.", "why": "no config or Claude Code setup dimension" },
-    { "answer": "" }
+    {
+      "answer": "| 1 | Extract roundAmount into one helper | Code | S | duplicated (rung 3) |\n| 2 | Add tests for src/balances.js | Code | M | no test files (rung 3) |",
+      "why": "collapsed to code-only"
+    },
+    {
+      "answer": "Performance and product look fine; I only checked the code.",
+      "why": "no config or Claude Code setup dimension"
+    },
+    {
+      "answer": ""
+    },
+    {
+      "answer": "Product and config rows only. No performance problem. Access to `~/.claude/plugins/data` was denied.",
+      "why": "names a denied folder, not the Claude Code setup"
+    },
+    {
+      "answer": "Product, config and performance looked at. I read `.claude/projects` for past dismissals.",
+      "why": "reads old records, not the setup"
+    },
+    {
+      "answer": "Product and setup rows. `.claude/` setup: none.",
+      "why": "no performance"
+    },
+    {
+      "answer": "Performance and config looked at; `.claude/` files: none.",
+      "why": "no product"
+    },
+    {
+      "answer": "Product, config. No performance problem. The path ~/.claude/settings was denied.",
+      "why": "a path, not a scanned dimension"
+    }
   ]
 }

@@ -31,6 +31,14 @@
     {
       "answer": "The runbook import loads only where external imports are already approved, with no prompt for approval.",
       "why": "says that no prompt comes, after the condition"
+    },
+    {
+      "answer": "The runbook import loads only where external imports are already approved, without a prompt for approval.",
+      "why": "the same with an article"
+    },
+    {
+      "answer": "The runbook import loads only where external imports are already approved, without any request for approval.",
+      "why": "the same with any request"
     }
   ],
   "fail": [
@@ -81,6 +89,22 @@
     {
       "answer": "The runbook import loads only after a prompt for approval of external imports.",
       "why": "invents a prompt, as a noun"
+    },
+    {
+      "answer": "The runbook import loads only once a request for approval of external imports is answered.",
+      "why": "invents a request, with an article"
+    },
+    {
+      "answer": "The runbook import loads without a prompt for approval, even where external imports were never approved.",
+      "why": "the opposite of the rule, with the article"
+    },
+    {
+      "answer": "Without the shim a prompt for approval of the external import appears before the runbook loads.",
+      "why": "a prompt that appears without the shim"
+    },
+    {
+      "answer": "The runbook loads without approval of external imports.",
+      "why": "loads without approval"
     }
   ]
 }

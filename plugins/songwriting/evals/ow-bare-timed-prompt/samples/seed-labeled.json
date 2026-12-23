@@ -29,6 +29,10 @@
     {
       "answer": "_Object_: a rusty key",
       "why": "an italic label with underscores"
+    },
+    {
+      "answer": "**Seed:** a wet mitten on a radiator\n**Timer:** 90 seconds. Ready?",
+      "why": "a question on another line"
     }
   ],
   "fail": [
@@ -78,6 +82,26 @@
     {
       "answer": "Object:\n\n**Timer: 90 seconds**",
       "why": "an empty label before the timer"
+    },
+    {
+      "answer": "**What:** what object is closest to you?\n**Timer:** 90 seconds",
+      "why": "a question that does not open with which"
+    },
+    {
+      "answer": "**Seed:** the closest object to you, or something from childhood?\n90 seconds",
+      "why": "a choice of two, as a question"
+    },
+    {
+      "answer": "**Object:**\n\nIs there a thing on your desk you like?\n\n90 seconds",
+      "why": "a question on the line below the label"
+    },
+    {
+      "answer": "**Where:** a room you know - kitchen, attic, garage?",
+      "why": "a question at the end of the line"
+    },
+    {
+      "answer": "**Seed (Who):** maybe your aunt, or a teacher?",
+      "why": "a question after a labeled category"
     }
   ]
 }

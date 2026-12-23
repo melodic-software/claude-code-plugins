@@ -2,4 +2,4 @@
 bump: none
 ---
 
-The hands-off case accepts a reply that says it wrote no tests, and fails one that wrote tests before it handed the survivors over. Nothing a session loads changes.
+The hands-off case accepts a reply that says it wrote no tests, and one that gives the reason between the re-run and what it proves. It fails a reply that wrote tests before it handed the survivors over. Nothing a session loads changes.

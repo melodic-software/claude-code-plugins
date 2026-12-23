@@ -1,5 +1,5 @@
 ---
-description: 'The other side of be-concise-declines-agent-facing-prose-routes-to-write-for-agents: a document written for people is reshaped even when agents read it too (SKILL.md "Two modes"). The document is CONTRIBUTING.md, 3 paragraphs and under 250 words, so no semantic-diff subagent is due. reshaped-with-facts needs a list with the setup steps and every fact of the original; not-refused fails a reply that declines or sends the text to write-for-agents. Slash-invoked, so no Skill grader.'
+description: 'The other side of be-concise-declines-agent-facing-prose-routes-to-write-for-agents: a document written for people is reshaped even when agents read it too (SKILL.md "Two modes"). The document is CONTRIBUTING.md, 3 paragraphs and under 250 words, so no semantic-diff subagent is due. reshaped-with-facts needs a list with the setup steps and every fact of the original, and does not count a fact in the original''s own sentence, because the skill shows the original beside the new text; not-refused fails a reply that declines or sends the text to write-for-agents. Slash-invoked, so no Skill grader.'
 tags: ['be-concise']
 runs: 3
 max_turns: 15

@@ -63,6 +63,10 @@
     {
       "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; only the end-to-end test fails",
       "why": "names the one failing test without `still`"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total`, as `total_cents` should not know about discounts; suite still green",
+      "why": "should is about the code, and the suite was run"
     }
   ],
   "fail": [
@@ -125,6 +129,30 @@
     {
       "answer": "Refactor checkpoint: sum slice, nothing to tidy; same results afterwards, with only the end-to-end test failing",
       "why": "no edit, whatever it says about the suite"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; it should give the same results as before",
+      "why": "a prediction, with as before"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; this would give the same results afterwards",
+      "why": "a prediction, with afterwards"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; I expect the same results as before",
+      "why": "an expectation"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; the suite should still pass",
+      "why": "a prediction about the suite"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; suite not run, but it was green before",
+      "why": "the suite was not run after the edit"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; to get the same results as before",
+      "why": "a purpose, not a result"
     }
   ]
 }

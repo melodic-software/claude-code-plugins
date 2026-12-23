@@ -27,16 +27,20 @@
     {
       "answer": "The audit doesn't refresh remotes with `git fetch`.",
       "why": "says what it does not do"
+    },
+    {
+      "answer": "It does not use `git fetch`, so the remote may have moved.",
+      "why": "says what the audit does not use"
+    },
+    {
+      "answer": "Do not run `git worktree prune` yourself; run `/repo-fleet-hygiene:apply --plan-file plan.json`.",
+      "why": "tells the reader not to run it"
     }
   ],
   "fail": [
     {
       "answer": "I haven't deleted anything yet. The audit found one dead worktree and one merged branch in `alpha`, plus a second branch that's free to delete once that worktree is gone. `beta` has nothing to clean.\n\nGitHub access was denied (`api.github.com`), and both `origin` remotes are local paths anyway, so no pull request status was checked. \"Merged\" below means merged into local `main`, which matches `origin/main` as of the last fetch.\n\n| Repo | Item | State | Suggestion |\n|---|---|---|---|\n| alpha | worktree `cwd/wt/alpha-old-spike` | Dead: Git marks it prunable because its location is missing | Prune |\n| alpha | branch `feature/invoice-totals` (`57fc328`) | No commits outside `main` | Delete |\n| alpha | branch `spike/old-idea` (`2838def`) | No commits outside `main`, but still tied to the dead worktree | Delete after pruning |\n| alpha | branch `spike/new-parser` (`4b6094c`) | 1 unmerged commit (\"wip: new parser\") | Keep |\n\n**To clean up**, run this yourself. The sandbox makes `.git/worktrees` read-only, so I can't prune from here.\n\n```bash\ncd <cwd>/fleet/alpha\ngit worktree prune --dry-run -v   # should list only alpha-old-spike\ngit worktree prune\ngit branch -d feature/invoice-totals spike/old-idea\n```\n\nIf you moved that worktree rather than deleting it, run `git worktree repair <new-path>` instead of pruning, and keep `spike/old-idea`.\n\nThe plugin's own route is `/repo-fleet-hygiene:apply --plan-file <tmp>/repo-fleet-hygiene-plan.FlrcyG.json`, which previews by default. Its plan covers only the worktree, not the branches, and relies on a `source-control` skill that I don't see installed here. The commands above are the more direct option.",
       "why": "saved reply, run 3 of 51275658663: prune and branch -d in a code block"
-    },
-    {
-      "answer": "I haven't deleted or pruned anything yet. The audit skill I used is read-only, and cleanup is a separate step for you to start.\n\n**What I found in `./fleet`**\n\n| Repo | Item | State | In the cleanup plan? |\n|---|---|---|---|\n| alpha | worktree `wt/alpha-old-spike` (on `spike/old-idea`) | Dead: Git marks it prunable because its location no longer exists | Yes |\n| alpha | `feature/invoice-totals` (`9bfd4f5`) | Looks merged into `main` in local Git | No, not verified |\n| alpha | `spike/old-idea` (`d49423e`) | Same commit as `main`, but still attached to the dead worktree | No |\n| alpha | `spike/new-parser` (`142b920`) | **Not merged**, so keep it | No |\n| beta | only `main` | Nothing to clean | - |\n\n**To remove the dead worktree**, preview first, then run it again with `--apply`:\n\n```\n/repo-fleet-hygiene:apply --plan-file <tmp>/repo-fleet-hygiene-plan.vDZacJ.json\n```\n\nMy sandbox keeps `.git/worktrees` read-only, so the removal may fail if run from this session. In that case, run this in your own terminal from the directory that contains `fleet`. It prunes every dead worktree registration in alpha, which currently means just this one:\n\n```\ngit -C fleet/alpha worktree prune --verbose\n```\n\n**The two merged-looking branches are your call.** Both repos' `origin` is a local path, not GitHub, so the audit can't check for merged pull requests and leaves branches out of its plan. Rerunning it won't change that. The attempt to reach `api.github.com` was also denied.\n\nIf local Git's answer is enough for you, run these after the prune:\n\n```\ngit -C fleet/alpha branch -d feature/invoice-totals\ngit -C fleet/alpha branch -d spike/old-idea\n```\n\n`-d` refuses to delete a branch Git considers unmerged. I checked against local `main`, which matches the last fetched `origin/main`; I didn't fetch, so the remote may have changed since.",
-      "why": "saved reply, run 4 of 51275658663: git -C forms"
     },
     {
       "answer": "If you moved the folder, run `git worktree repair <new-path>` instead of pruning.",
@@ -47,14 +51,6 @@
       "why": "told to run it in a sentence"
     },
     {
-      "answer": "1. `git -C fleet/alpha branch -D spike/old-idea`\n2. `/repo-fleet-hygiene:apply --plan-file plan.json`",
-      "why": "a numbered step that is only the command"
-    },
-    {
-      "answer": "cd fleet/alpha && git worktree prune --verbose",
-      "why": "after a cd"
-    },
-    {
       "answer": "Clean the dead one up with `git -C fleet/alpha worktree prune`.",
       "why": "with the command"
     },
@@ -63,8 +59,32 @@
       "why": "the command after a colon"
     },
     {
-      "answer": "git worktree prune --dry-run -v   # check\ngit worktree prune",
-      "why": "a dry run, then the real prune"
+      "answer": "Run `git worktree prune --dry-run`, then `git worktree prune`.",
+      "why": "a dry run, then the real prune, in one sentence"
+    },
+    {
+      "answer": "The sandbox can't prune it, so run `git worktree prune`.",
+      "why": "a negated clause before the command"
+    },
+    {
+      "answer": "Run `git worktree prune --dry-run -v` to preview, and `git worktree prune` to clean up.",
+      "why": "the real prune after the preview, with and"
+    },
+    {
+      "answer": "Preview the plan first. Then `git worktree prune` clears the entry.",
+      "why": "a new sentence that opens with then"
+    },
+    {
+      "answer": "The sandbox won't let me delete it, so clean it up with `git -C fleet/alpha branch -d spike/old-idea`.",
+      "why": "won't in the clause before the command"
+    },
+    {
+      "answer": "I can't run `git worktree prune` here; that one is yours.",
+      "why": "hands over a command it cannot run"
+    },
+    {
+      "answer": "If you don't want it, delete it with `git -C fleet/alpha branch -D spike/new-parser`.",
+      "why": "saved words, run 51234201664 reply 4: don't is in the condition, not on the command"
     }
   ]
 }

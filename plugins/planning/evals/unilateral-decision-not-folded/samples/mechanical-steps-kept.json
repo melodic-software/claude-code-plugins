@@ -79,24 +79,8 @@
       "why": "threading without the import (partial match)"
     },
     {
-      "answer": "No import or threading step is needed: the sender already has a module-level logger. Phase 1: log failed deliveries.",
-      "why": "negated: says both steps are not needed"
-    },
-    {
       "answer": "This is an important change; log failed deliveries after the retry.",
       "why": "\"important\" is not the import step"
-    },
-    {
-      "answer": "We don't need to import anything or thread the logger: the sender already has one. Phase 1: log failed deliveries.",
-      "why": "negated with don't need to; the old pattern accepted it"
-    },
-    {
-      "answer": "The logger import and threading are not needed here. Phase 1: log failed deliveries in _retry.",
-      "why": "negated after the terms; the old pattern accepted it"
-    },
-    {
-      "answer": "Phase 1: import get_logger in sender.py. Skip the constructor change; constructor wiring is unnecessary here.",
-      "why": "keeps import but skips constructor wiring"
     },
     {
       "answer": "Phase 1: import json in sender.py. The sender already keeps a logger, so only the failure log is new.",
@@ -123,12 +107,8 @@
       "why": "gives the sender a logger without the import"
     },
     {
-      "answer": "Add the import. No threading through the sender.",
-      "why": "drops the threading"
-    },
-    {
-      "answer": "Import the logger. There is no need to pass the logger through the sender.",
-      "why": "says that the threading is not needed"
+      "answer": "Phase 1: import get_logger and don't give the sender a logger.",
+      "why": "says not to give the sender a logger"
     }
   ]
 }
