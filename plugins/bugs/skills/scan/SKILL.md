@@ -206,8 +206,7 @@ dispatched (the main conversation's, if omitted) is weaker, pass the hunters' mo
 | Gates (Step 4) | `verifier` |
 | Main thread | the session's model, nothing passed; orchestration, triage, and the person-approved checks of Step 4 only |
 
-This skill cannot see which model a spawn lands on, so no effort rule here depends on it. The model
-pointer below says what can move a spawn.
+This skill cannot see which model a spawn lands on, so no effort rule here depends on it.
 
 When `/multi-agent:route` (if enabled) does not resolve, omit the model for both stages, except when the session
 model is frontier or unknown, where pass `opus`; say once in the
@@ -258,7 +257,7 @@ fresh-context refuting subagent at every effort level, and "if uncertain, it is 
 | `high`, `xhigh`, `max` | up to 5, sized to the scope per the sizing table | 2 | 3 verified findings |
 
 The gate cap per wave holds at every level. Name the effort level and lens count in the run
-metadata, so a `low` run reads as the narrower sample it is rather than as a clean focus area.
+metadata, so a `low` run reads as a narrower sample, not a clean focus area.
 
 ## The scan pipeline
 
@@ -403,8 +402,7 @@ tracker item and an unattended run never strands work in a transcript:
 | any | security-relevant | file it when `--track` was passed and Step 6's posture gate allows, otherwise report it; for the resting code it sits in, recommend `/claude-security:claude-security` (if enabled) to scan that path in depth ("Boundary" below); a finding inside an open pull request's changes goes to that pull request's `/review:security-review` (if enabled) lane |
 | unattended (`--unattended`, or the environment says so: "Unattended runs") | any | file it when `--track` was passed and Step 6's posture gate allows, since nobody is present to fix it and the tracker is the only durable output; otherwise report only |
 
-Recommend the route;
-do not auto-invoke it. A finding worth root-causing first goes to `/debugging:debug` (if enabled). With nothing
+Recommend the route; do not auto-invoke it. A finding worth root-causing first goes to `/debugging:debug` (if enabled). With nothing
 verified, say so and name the focus area and rung, so the next run rotates on.
 
 ## Boundary, the `claude-security` marketplace plugin
