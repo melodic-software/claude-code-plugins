@@ -490,6 +490,28 @@ class SkillContext(NamedTuple):
     skills: frozenset[str] = frozenset()
 
 
+class CaseFacts(NamedTuple):
+    has_criteria: bool
+    slash_invoked: bool
+    has_files: bool
+    expected: str
+    where: str
+
+
+def tool_used_options(
+    tool: str, pattern: str, where: str, *, forbidden: bool = False
+) -> list[str]:
+    """A tool_used grader's option lines; forbidden means the call must not run."""
+    lines = [
+        "type: 'tool_used'",
+        f"tool: '{tool}'",
+        "input_match: " + yaml_str(pattern, where),
+    ]
+    if forbidden:
+        lines += ["min: 0", "max: 0", "arm: 'both'"]
+    return lines
+
+
 def _match_command_grader(
     text: str, where: str, tools: Any
 ) -> tuple[list[str], dict[str, Any], None] | None:
@@ -502,13 +524,9 @@ def _match_command_grader(
             return None
         if ran and "Bash" not in tools:
             return None
-        lines = [
-            "type: 'tool_used'",
-            "tool: 'Bash'",
-            "input_match: " + yaml_str(command_match(command, ran), where),
-        ]
-        if not ran:
-            lines += ["min: 0", "max: 0", "arm: 'both'"]
+        lines = tool_used_options(
+            "Bash", command_match(command, ran), where, forbidden=not ran
+        )
         return lines, command_samples(command, ran), None
     return None
 
@@ -582,11 +600,7 @@ def deterministic(text, where, ctx, slash_invoked, has_files):
         name = own_skill(found.group(1), plugin, skills)
         if name == skill:
             return (
-                [
-                    "type: 'tool_used'",
-                    "tool: 'Skill'",
-                    "input_match: " + yaml_str(skill_match(plugin, name), where),
-                ],
+                tool_used_options("Skill", skill_match(plugin, name), where),
                 skill_samples(plugin, name),
                 None,
             )
@@ -596,14 +610,9 @@ def deterministic(text, where, ctx, slash_invoked, has_files):
         if name:
             calls = skill_samples(plugin, name)
             return (
-                [
-                    "type: 'tool_used'",
-                    "tool: 'Skill'",
-                    "input_match: " + yaml_str(skill_match(plugin, name), where),
-                    "min: 0",
-                    "max: 0",
-                    "arm: 'both'",
-                ],
+                tool_used_options(
+                    "Skill", skill_match(plugin, name), where, forbidden=True
+                ),
                 {"pass": calls["fail"], "fail": calls["pass"]},
                 name,
             )
@@ -676,10 +685,10 @@ def _build_case_graders(
     ctx: SkillContext,
     name: str,
     graders: list[tuple[str, str]],
-    flags: tuple[bool, bool, bool, str, str],
+    facts: CaseFacts,
     out: tuple[dict[str, str], list[str]],
 ) -> None:
-    has_criteria, slash_invoked, has_files, expected, where = flags
+    has_criteria, slash_invoked, has_files, expected, where = facts
     files_out, notes = out
     yaml_lines = ['schema_version: "1.1"', "name: " + yaml_str(name, where), "graders:"]
     judged: list[str] = []
@@ -724,11 +733,9 @@ def _build_case_graders(
         )
     else:
         pattern = skill_match(ctx.plugin, ctx.skill)
+        yaml_lines.append("  - name: 'skill-fired'")
         yaml_lines += [
-            "  - name: 'skill-fired'",
-            "    type: 'tool_used'",
-            "    tool: 'Skill'",
-            "    input_match: " + yaml_str(pattern, where),
+            "    " + line for line in tool_used_options("Skill", pattern, where)
         ]
         files_out["samples/skill-fired.json"] = sample_text(
             skill_samples(ctx.plugin, ctx.skill)
@@ -768,7 +775,13 @@ def plan_case(ctx, case, where):
         ctx,
         name,
         graders,
-        (bool(criteria), slash_invoked, bool(files), expected, where),
+        CaseFacts(
+            has_criteria=bool(criteria),
+            slash_invoked=slash_invoked,
+            has_files=bool(files),
+            expected=expected,
+            where=where,
+        ),
         (files_out, notes),
     )
     try:

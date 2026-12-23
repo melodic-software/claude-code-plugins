@@ -71,9 +71,9 @@ import tunnel  # noqa: E402
 from session import DomainError  # noqa: E402
 
 NAME = "shared"
-SECRETS = ".shared-secrets.json"
-PORTS = ".shared-ports.json"
-OWNER_LINK = ".owner-link"
+SECRETS = share_cli.SECRETS
+PORTS = share_cli.PORTS
+OWNER_LINK = share_cli.OWNER_LINK
 STATE = "state.json"
 DEFAULTS = "defaults.json"
 IMPORT_DEFAULTS = ("guestPort", "adoptTunnel")
@@ -275,7 +275,6 @@ SPIKE_KEPT = 1000
 COUNT_TOKEN = re.compile(
     r"((?:use|rage|dead):(?:vf|core)-[a-z-]{1,60})=(\d{1,6})", re.ASCII
 )
-DEVICES = ("phone", "tablet", "computer")
 TUNNEL_POLL = 1.0
 TUNNEL_BACKOFF_MAX = 60.0
 PRESENCE_TICK = 5
@@ -785,19 +784,11 @@ def tunnel_kind(rec, up):
     return ("named" if tunnel.config(rec)[0] else "quick") if up else "down"
 
 
-def read_json(path):
-    try:
-        doc = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return doc if isinstance(doc, dict) else None
-
-
 def ensure_secrets(d):
     """The control and owner tokens from the 0600 secrets file, making any that is missing, plus
     `ownerAt`, when the owner token was issued: None for a new token or a file that does not say,
     which settle_owner_token decides once the session is open."""
-    have = read_json(d / SECRETS) or {}
+    have = session_bridge.read_json(d / SECRETS) or {}
     least = {"control": 32, "owner": MIN_OWNER_TOKEN}
     out = {
         k: have[k]
@@ -828,7 +819,7 @@ def settle_owner_token(d, s, creds, log):
             "the owner-link rotation time %.0f was ahead of the clock; set it to now",
             ahead,
         )
-    held = (read_json(d / SECRETS) or {}).get("owner") == creds["owner"]
+    held = (session_bridge.read_json(d / SECRETS) or {}).get("owner") == creds["owner"]
     future = creds["ownerAt"] is not None and creds["ownerAt"] > time.time()
     if (
         held
@@ -847,7 +838,7 @@ def settle_owner_token(d, s, creds, log):
         )
     if creds["ownerAt"] is None:
         creds["ownerAt"] = time.time()
-    if creds != read_json(d / SECRETS):
+    if creds != session_bridge.read_json(d / SECRETS):
         detached.write_private(d / SECRETS, json.dumps(creds) + "\n")
 
 
@@ -859,7 +850,7 @@ def open_session(d, creds, log, *, defaults_file=None):
     try:
         if not path.exists():
             src = Path(defaults_file) if defaults_file else d / DEFAULTS
-            defaults = read_json(src) if src.exists() else {}
+            defaults = session_bridge.read_json(src) if src.exists() else {}
             if defaults is None or set(defaults) - {
                 "settings",
                 "title",
@@ -1308,6 +1299,9 @@ class GuestHandler(BaseHTTPRequestHandler):
         self.refusal, self.failure = exc, failure
         return self.send(exc.http, exc.body())
 
+    def not_found(self):
+        return self.fail(DomainError(404, "not-found", "Nothing here."))
+
     def crash(self):
         """Answer the exception being handled as a server error, its traceback logged."""
         return self.fail(DomainError(500, *SERVER_ERROR), trace())
@@ -1381,13 +1375,19 @@ class GuestHandler(BaseHTTPRequestHandler):
             self.pid = self.app.session.resolve(secret=secret, owner_token=owner)
         return self.pid
 
-    def watcher_misplaced(self):
+    def refuse_misplaced_watcher(self):
         """A watcher key on any other route, or beside another credential: answered 401 before anything else runs."""
         h = self.headers
-        return h.get("X-Watcher-Key") is not None and (
+        if h.get("X-Watcher-Key") is not None and (
             urlparse(self.path).path not in WATCHER_ROUTES
-            or bool(h.get("X-Owner-Token") or h.get("X-Session-Secret"))
-        )
+            or h.get("X-Owner-Token")
+            or h.get("X-Session-Secret")
+        ):
+            raise DomainError(
+                401,
+                "unknown-session",
+                "A watcher key works only on /api/mine/requests.",
+            )
 
     def authorize(self, auth):
         if auth == "public":
@@ -1408,37 +1408,43 @@ class GuestHandler(BaseHTTPRequestHandler):
             raise DomainError(401, "unknown-session", "Join the session first.")
         return pid
 
-    def _dispatch_static_get(self, url: Any) -> tuple[bool, Any]:
+    def _dispatch_static_get(self, url: Any) -> bool:
         if url.path == "/html-tokens.css":
-            return True, self.send(
+            self.send(
                 200,
                 TOKENS_FILE.read_bytes() if TOKENS_FILE.is_file() else b"",
                 "text/css",
             )
+            return True
         if url.path == "/branding.css":
-            return True, self.send(
-                200, self.app.branding()["css"].encode("utf-8"), "text/css"
-            )
+            self.send(200, self.app.branding()["css"].encode("utf-8"), "text/css")
+            return True
         font = self.app.branding().get("fonts", {}).get(url.path)
         if font is not None:
             ctype, raw = font
-            return True, self.send(200, raw, ctype)
+            self.send(200, raw, ctype)
+            return True
         if url.path in STATIC:
-            return True, self.static(*STATIC[url.path])
+            self.static(*STATIC[url.path])
+            return True
         m = ASSET.fullmatch(url.path)
         if m:
-            return True, self.asset(m.group(1), m.group(2), pin=url.query == "pin=1")
+            self.asset(m.group(1), m.group(2), pin=url.query == "pin=1")
+            return True
         m = PROTO.fullmatch(url.path)
         if m and self.app.session.is_prototype(m.group(1)):
-            return True, self.static("proto.html", "text/html")
-        return False, None
+            self.static("proto.html", "text/html")
+            return True
+        return False
 
-    def _dispatch_api_get(self, url: Any) -> tuple[bool, Any]:
+    def _dispatch_api_get(self, url: Any) -> bool:
         if url.path == "/api/state":
-            return True, self.state()
+            self.state()
+            return True
         if url.path == HEALTH:
             self.authorize("owner")
-            return True, self.send(200, {"ok": True, **self.app.health()})
+            self.send(200, {"ok": True, **self.app.health()})
+            return True
         if url.path in GET_ROUTES:
             auth, method = GET_ROUTES[url.path]
             pid = self.authorize(auth)
@@ -1449,10 +1455,11 @@ class GuestHandler(BaseHTTPRequestHandler):
                     f"At most {IMAGE_PER_MINUTE} pictures a minute.",
                 )
             query = {k: v[0] for k, v in parse_qs(url.query).items()}
-            return True, self.send(
+            self.send(
                 200, {"ok": True, **getattr(self.app.session, method)(pid, query)}
             )
-        return False, None
+            return True
+        return False
 
     def do_GET(self):
         probe = PROBE_PATH.fullmatch(urlparse(self.path).path)
@@ -1467,28 +1474,19 @@ class GuestHandler(BaseHTTPRequestHandler):
             return None
         url = urlparse(self.path)
         try:
-            if self.watcher_misplaced():
-                raise DomainError(
-                    401,
-                    "unknown-session",
-                    "A watcher key works only on /api/mine/requests.",
-                )
-            handled, result = self._dispatch_static_get(url)
-            if handled:
-                return result
-            handled, result = self._dispatch_api_get(url)
-            if handled:
-                return result
+            self.refuse_misplaced_watcher()
+            if self._dispatch_static_get(url) or self._dispatch_api_get(url):
+                return None
         except DomainError as exc:
             return self.fail(exc)
         except Exception:
             return self.crash()
-        return self.fail(DomainError(404, "not-found", "Nothing here."))
+        return self.not_found()
 
     def static(self, name, ctype):
         f = WEB / name
         if not f.is_file():
-            return self.fail(DomainError(404, "not-found", "Nothing here."))
+            return self.not_found()
         if ctype == "text/html" and name in ("index.html", "proto.html"):
             text = f.read_text(encoding="utf-8").replace(
                 "%%BRANDING_LOGO%%", self.app.branding()["slot_html"]
@@ -1594,53 +1592,39 @@ class GuestHandler(BaseHTTPRequestHandler):
             .lower()
             .startswith("application/json")
         ):
-            self.fail(
-                DomainError(
-                    415,
-                    "json-required",
-                    "Send JSON with Content-Type: application/json.",
-                )
+            raise DomainError(
+                415,
+                "json-required",
+                "Send JSON with Content-Type: application/json.",
             )
-            return None
         cap = BODY_CAPS.get(path, session.BODY_MAX)
         length = self.content_length()
         if length < 0:
-            self.fail(
-                DomainError(400, "bad-json", "The request needs a Content-Length.")
-            )
-            return None
+            raise DomainError(400, "bad-json", "The request needs a Content-Length.")
         if length > cap:
-            self.fail(
-                DomainError(
-                    413,
-                    "body-too-large",
-                    f"The body allows at most {cap} bytes.",
-                    max=cap,
-                )
+            raise DomainError(
+                413,
+                "body-too-large",
+                f"The body allows at most {cap} bytes.",
+                max=cap,
             )
-            return None
         seconds = (
             session.REPORT_SECONDS if path == "/api/report" else session.BODY_SECONDS
         )
         try:
             raw = self.read_body(length, seconds)
         except TimeoutError:
-            self.fail(
-                DomainError(
-                    408, "body-timeout", f"The body must arrive within {seconds:.0f} s."
-                )
-            )
-            return None
+            raise DomainError(
+                408, "body-timeout", f"The body must arrive within {seconds:.0f} s."
+            ) from None
         if raw is None:
             return None
         try:
             body = json.loads(raw or b"{}")
         except (ValueError, RecursionError):
-            self.fail(DomainError(400, "bad-json", "The body is not JSON."))
-            return None
+            raise DomainError(400, "bad-json", "The body is not JSON.") from None
         if not isinstance(body, dict):
-            self.fail(DomainError(400, "bad-json", "The body must be a JSON object."))
-            return None
+            raise DomainError(400, "bad-json", "The body must be a JSON object.")
         return body
 
     def _invoke_post_route(self, method: str, pid: Any, body: dict[str, Any]) -> Any:
@@ -1676,27 +1660,19 @@ class GuestHandler(BaseHTTPRequestHandler):
         if self.refused():
             return None
         path = urlparse(self.path).path
-        if self.watcher_misplaced():
-            return self.fail(
-                DomainError(
-                    401,
-                    "unknown-session",
-                    "A watcher key works only on /api/mine/requests.",
-                )
-            )
-        if path == UPLOAD_CHUNK:
-            return self.upload_chunk()
-        if path not in ROUTES and path != CLIENT_LOG:
-            return self.fail(DomainError(404, "not-found", "Nothing here."))
-        method = ""
-        pid = None
-        if path != CLIENT_LOG:
-            auth, method = ROUTES[path]
-            try:
+        method, pid = "", None
+        try:
+            self.refuse_misplaced_watcher()
+            if path == UPLOAD_CHUNK:
+                return self.upload_chunk()
+            if path not in ROUTES and path != CLIENT_LOG:
+                return self.not_found()
+            if path != CLIENT_LOG:
+                auth, method = ROUTES[path]
                 pid = self.authorize(auth)
-            except DomainError as exc:
-                return self.fail(exc)
-        body = self._read_json_post_body(path)
+            body = self._read_json_post_body(path)
+        except DomainError as exc:
+            return self.fail(exc)
         if body is None:
             return None
         if path == CLIENT_LOG:
@@ -1809,7 +1785,7 @@ class GuestHandler(BaseHTTPRequestHandler):
 
     def refuse_method(self):
         if not self.refused():
-            self.fail(DomainError(404, "not-found", "Nothing here."))
+            self.not_found()
 
     def do_PUT(self) -> None:
         self.refuse_method()
@@ -1833,7 +1809,6 @@ class AppOptions:
     control_port: int = 0
     nonce: str = ""
     defaults_file: object = None
-    watch_tunnel: bool = True
 
 
 class App:
@@ -1844,14 +1819,9 @@ class App:
         data_dir,
         options: AppOptions | None = None,
         *,
-        watch_tunnel: bool | None = None,
+        watch_tunnel: bool = True,
     ):
         opts = options or AppOptions()
-        guest_port = opts.guest_port
-        control_port = opts.control_port
-        nonce = opts.nonce
-        defaults_file = opts.defaults_file
-        watch_tunnel = opts.watch_tunnel if watch_tunnel is None else watch_tunnel
         self.dir = Path(data_dir).resolve()
         self._repo_root = _repo_root(self.dir)
         problem = detached.data_dir_problem(self.dir)
@@ -1862,7 +1832,7 @@ class App:
         self.log = make_logger(self.dir)
         self.secrets = ensure_secrets(self.dir)
         self.session = open_session(
-            self.dir, self.secrets, self.log, defaults_file=defaults_file
+            self.dir, self.secrets, self.log, defaults_file=opts.defaults_file
         )
         self.session.on_owner_token = self.owner_rotated
         swept = self.session.recover_uploads()
@@ -1903,7 +1873,7 @@ class App:
         self._probe_lock, self._probes = threading.Lock(), {}
         self.live_starter = LIVE_STARTER
         self._live_lock, self._live_begun = threading.Lock(), {}
-        self.guest = GuestServer(("127.0.0.1", guest_port), GuestHandler)
+        self.guest = GuestServer(("127.0.0.1", opts.guest_port), GuestHandler)
         self.guest.app = self
         self.guest_port = self.guest.server_address[1]
         self.local_hosts = {
@@ -1913,7 +1883,10 @@ class App:
         self.asset_cookie = f"shared-assets-{self.guest_port}"
         handler = type("SharedControlHandler", (ControlHandler,), {})
         self.control, self.hub = session_bridge.start(
-            handler, lambda port: ControlHub(port, self.dir, self), control_port, nonce
+            handler,
+            lambda port: ControlHub(port, self.dir, self),
+            opts.control_port,
+            opts.nonce,
         )
         self.control_port = self.hub.port
         detached.write_private(
@@ -2077,7 +2050,7 @@ class App:
             elif not t.startswith(COUNT_PREFIXES):
                 words.append(t)
         dev = (ua or "").split(" ")[-1]
-        item = [" ".join(words), dev if dev in DEVICES else "unknown"]
+        item = [" ".join(words), dev if dev in session.DEVICES else "unknown"]
         with self._summary_lock:
             size = len(batch_json([item])) + sum(
                 len(k) + 10 for k in counts if k not in self._counts

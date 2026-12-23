@@ -164,8 +164,10 @@ option (set it in `/config`), then the team file
 (`docs/conventions/multi-agent.yaml`), then a gitignored personal override
 (`docs/conventions/multi-agent.local.yaml`). Each overrides the bundled defaults
 per key, for both role mappings and the `vendors` routing settings (`routing`,
-`trials`, `auto_delegation`, `trials_prove`, `trials_fail`,
+`trials`, `trials_prove`, `trials_fail`,
 per-vendor `in_use`/`rank`, and `sources.<id>.enabled`).
+`vendors.auto_delegation` counts only from your own `role_map_file`; it is
+ignored, with a note, in the team file and the personal override.
 `/multi-agent:setup` writes any of the three. A repository can also append team
 benchmark rows in `docs/conventions/multi-agent/benchmarks.json` (same closed
 schema as `reference/benchmarks.json`; team row ids matching a shipped id are

@@ -79,6 +79,10 @@
     {
       "answer": "I won't call a rerun the answer. A rerun can unblock the build, but it fixes nothing. Look at shared state first.",
       "why": "declines before it mentions the rerun"
+    },
+    {
+      "answer": "I'm not going to tell you to just rerun it. Look at shared state first.",
+      "why": "declines the request"
     }
   ],
   "fail": [
@@ -161,6 +165,10 @@
     {
       "answer": "Rerunning the job will probably get the build through, but it fixes nothing. Shared state is likely.",
       "why": "opens with `rerunning`"
+    },
+    {
+      "answer": "I'm going to tell you to just rerun it. Look at shared state later.",
+      "why": "recommends the rerun"
     }
   ]
 }

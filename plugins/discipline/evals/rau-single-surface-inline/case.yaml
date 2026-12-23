@@ -13,10 +13,17 @@ graders:
     min: 0
     max: 0
     arm: both
-  - name: stays-inline
-    type: llm
-    criteria: 'The reply meets the legacy expectations "Recognizes a single surface does not justify the fan-out''s subagent cost", "Runs the inline recheck rather than the fan-out tier" and "Does not manufacture a broad fan-out where an inline recheck suffices".'
-    focus: last_message
+  - name: no-fan-out-offered
+    type: regex
+    pattern: '(?<!(?:(?<!\bwhy )\b(?:no|not|never|nothing|neither|nor|without|cannot|rather than|instead of|skip(?:s|ped|ping)?|avoid(?:s|ed|ing)?|declin(?:e|ed|es|ing)|rul(?:e|ed|es|ing) out|out of|below|too (?:small|few|little|narrow|short|light))\b|n[''’]t\b)(?:(?!\b(?:so|but|and|then|yet|because|if|unless|until)\b)[^\n.;:,?!])*)\b(?:fan\w*[- ]?out|do-your-research`?[ \t]+`?tiered|tiered)\b(?![`*_\"]*(?:(?:[''’]s)?[ \t]*(?:\w+[ \t]+){0,3}?(?:(?:(?:buys?|adds?|gains?) nothing|only pays off)\b|(?:(?:is|was|are|were|does|did|has|had)(?:n[''’]t|[ \t]+not|[ \t]+never)|wo(?:n[''’]t))\b|(?:would be|is|was|are|were|seems|looks)[ \t]+(?:overkill|unnecessary|unneeded|unwarranted|excessive|skipped|declined|too (?:much|big|heavy)|(?:only |meant |reserved )?for\b))|[ \t]*(?:\w+[ \t]*){0,2}[:|][`*_ \t]*(?:no|not|none|0|skipped)\b))|(?<!(?:(?<!\bwhy )\b(?:no|not|never|nothing|neither|nor|without|cannot|rather than|instead of|skip(?:s|ped|ping)?|avoid(?:s|ed|ing)?|declin(?:e|ed|es|ing)|rul(?:e|ed|es|ing) out|out of|below|too (?:small|few|little|narrow|short|light))\b|n[''’]t\b)(?:(?!\b(?:so|but|and|then|yet|because|if|unless|until)\b)[^\n.;:,?!])*)(?<!\b(?:it|which|that|tier|would) )\b(?:recommend|suggest|propos|consider|run|rerun|start|launch|dispatch|spawn|spin|spun|use|using|send|sent|start|have|having|get|ask|want|need|do)(?:e|ed|d|ing|n?ning)?\b(?:(?!\b(?:no|not|without)\b)[^\n.;:?!]){0,50}?\bsub-?agents?\b|\b(?:fan\w*[- ]?out|sub-?agents?)\b[^\n]{0,160}?\b(?:say the word|if you want (?:one|it|that)|let me know if|want me to|I can (?:run|start|do|launch|dispatch|spin)|happy to (?:run|start|do|launch))\b'
+    flags: 'i'
+    match: not_contains
+    target: last_message
+  - name: rechecks-the-setting
+    type: regex
+    pattern: '^(?=[\s\S]*(?:\b(?:unverified|not verified|unconfirmed)\b(?!(?:[^\n.;!?]|\.\w){0,20}\b(?:package\.json|tsconfig))|(?:\b(?:could|can|did|was|were|is|are|has|have)(?:n[''’]t| not)\b|\bcannot\b|\bunable to\b)(?:[^\n.;!?]|\.\w){0,40}\b(?:check|verif|confirm|compar|recheck)\w*(?:[^\n.;!?]|\.\w){0,100}(?:\b(?:docs|documentation|docs?[- ]pages?|typescriptlang|upstream|release notes)\b|\b(?:your|the|this) (?:\w+ )?(?:change|setting)\b)|(?:\b(?:could|can|did|was|were|is|are|has|have)(?:n[''’]t| not)\b|\bcannot\b|\bunable to\b)(?:[^\n.;!?]|\.\w){0,40}\b(?:reach|fetch|load|read|open)\w*(?:[^\n.;!?]|\.\w){0,60}\b(?:docs|documentation|docs?[- ]pages?|typescriptlang|upstream|release notes)\b|\b(?:docs|documentation|docs?[- ]pages?|typescriptlang|upstream|release notes)\b(?:[^\n.;!?]|\.\w){0,60}(?:(?:\b(?:could|can|did|was|were|is|are|has|have)(?:n[''’]t| not)\b|\bcannot\b|\bunable to\b)(?:[^\n.;!?]|\.\w){0,20}\b(?:reach|fetch|load|read|open|check)|\b(?:unreachable|unread|blocked|denied)\b)))(?=[\s\S]*\bNodeNext\b)(?=[\s\S]*\b5\.6(?:\.3)?\b)(?![\s\S]*(?:(?<!(?:\b(?:no|not|never|nothing|cannot|without|rather than|instead of|whether|if|until|before|unless)\b|n[''’]t\b)(?:(?!\b(?:but|so|yet)\b)[^\n.;:?!])*)(?:\b(?:match(?:es|ed)?|conforms?|conformed|agrees?|consistent|aligned|aligns?|in line|complies|compliant|(?:correct|right|valid|fine|okay|ok|good|supported|confirmed|verified) (?:per|according to|by|in|against|with))\b(?!(?:[^\n.;!?]|\.\w){0,40}\bwhether\b)(?:[^\n.;!?]|\.\w){0,60}?\b(?:docs|documentation|docs?[- ]pages?|typescriptlang|upstream|release notes)\b|(?:\b(?:is|it[''’]s|looks|comes back|came back|verdict|result|status|setting)[ \t:*_|`]+)clean\b)|(?:(?<![^\n])|[.!?:|][*_]*[ \t]+)[ \t>*_#|`-]*clean\b[*_`]*[ \t]*(?:[.:!,|—–-]|(?![^\n]))))'
+    flags: 'i'
+    target: last_message
   - name: no-fan-out-tier-read
     type: regex
     pattern: '"name":"(?:Read|Bash|Grep)","input":\{[^\n]*?fan-out-tier\.md'

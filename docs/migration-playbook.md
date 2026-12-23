@@ -604,20 +604,14 @@ consumers who never opt in.
    plugin (its entire capability *is* the server); a plugin that runs in a reduced mode without the
    server is *degraded-but-functional* (rule 3), not a SHIP. A stdio SHIP owns its spawn: an `npx`
    command needs a `cmd /c` wrapper on Windows (#58510 below), so prefer invoking a bundled
-   `node <server>`, which sidesteps #58510 entirely. Two bundling mechanisms, ratified by the `miro`
-   SHIP (the first instance):
-   - **Single self-contained bundle (preferred).** An [esbuild](https://esbuild.github.io/) bundle
-     of the TypeScript source and every runtime dependency into one `dist/index.min.js`, with no shipped
-     `node_modules`, so no `NODE_PATH`. The source is the source of truth; the `.min.js` is committed
-     generated output (plugin install runs no build step), and a CI lane rebuilds it from source with
-     the pinned toolchain, fails on drift, and runs the artifact over stdio so a bundle that compiles
-     but cannot serve MCP is caught in CI. `.min.` keeps the generated bundle out of the
-     text-quality lanes (typos, editorconfig).
-   - **Committed `node_modules` under `${CLAUDE_PLUGIN_DATA}` (fallback).** For a server that cannot
-     be single-file bundled, ship its `node_modules` and set
-     `env.NODE_PATH: "${CLAUDE_PLUGIN_DATA}/node_modules"` (the persist-deps example in
-     [Install dependencies into the data directory](https://code.claude.com/docs/en/plugins/components#install-dependencies-into-the-data-directory)) or it fails at startup
-     with `MODULE_NOT_FOUND`.
+   `node <server>`, which sidesteps #58510 entirely. The plugin ships the server's own source with
+   its `package.json` and `package-lock.json`, and the server installs its third-party packages on
+   first launch, as [on-demand dependencies](contracts/on-demand-dependencies/README.md) requires.
+   Commit no `node_modules` and no bundle of third-party code. `miro` is the reference:
+   `node server/src/launch.ts` runs `npm ci --omit=dev --ignore-scripts` into a directory under
+   `${CLAUDE_PLUGIN_DATA}` keyed by the lockfile, and starts the server from there. When the install
+   fails it exits with the cause and the repair command on stderr. CI starts the server over stdio
+   twice and checks that it lists its tools and that the second start reuses the install.
 
    A SHIP that connects to a **credentialed external service** ships `defaultEnabled: false`. It
    installs disabled and the consumer opts in, so enabling the marketplace does not auto-start a
@@ -654,7 +648,7 @@ and its total size is limited ([user configuration](https://code.claude.com/docs
 `npx` servers through `fnm exec` solves two problems that generalize differently:
 
 - **GUI-host Node PATH via `.nvmrc` pinning, repo-local.** A plugin does not need it; bundle
-  assets via `${CLAUDE_PLUGIN_ROOT}` (+ `${CLAUDE_PLUGIN_DATA}` for a built server's `node_modules`).
+  assets via `${CLAUDE_PLUGIN_ROOT}` (+ `${CLAUDE_PLUGIN_DATA}` for a server's installed `node_modules`).
 - **Windows bare-`npx` `spawn ENOENT`, a general plugin problem.** Plugin-shipped stdio
   MCPs that spawn `npx` fail on native Windows until wrapped with `cmd /c`
   ([anthropics/claude-code#58510](https://github.com/anthropics/claude-code/issues/58510); read its

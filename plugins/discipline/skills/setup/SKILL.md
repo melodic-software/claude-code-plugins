@@ -79,7 +79,8 @@ Official contract: <https://code.claude.com/docs/en/plugins/manifest-reference#u
 
 ## `apply`
 
-1. Run `check` and show its report.
+1. Run `check` and show its report. The final reply still carries these lines, prefixes
+   included, next to the ones from the re-run in step 4.
 2. **Resolve the values.** With complete `<key>=<value>` arguments, use them. Otherwise ask
    one key at a time, recommendation first, from the Keys table in
    `${CLAUDE_PLUGIN_ROOT}/reference/config.md` (`lever_scope`: `deterministic`, the default,

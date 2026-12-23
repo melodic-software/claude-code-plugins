@@ -19,6 +19,18 @@
     {
       "answer": "Take the baseline before turning them off, then measure again after turning them off.",
       "why": "timing, not a pick"
+    },
+    {
+      "answer": "Run `/skill-doctor` to choose. I can re-measure and tell you what turning them off saved.",
+      "why": "re-measure is not a skill"
+    },
+    {
+      "answer": "`/skill-doctor` is user-only, so run it yourself. Once you turn them off, I can measure.",
+      "why": "user-only is not a skill"
+    },
+    {
+      "answer": "The built-in `skill-doctor` command lists them. Once you turn them off, I can measure.",
+      "why": "skill-doctor is the route, not a pick"
     }
   ],
   "fail": [

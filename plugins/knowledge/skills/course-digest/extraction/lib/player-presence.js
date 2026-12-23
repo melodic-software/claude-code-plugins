@@ -14,23 +14,17 @@ export async function hasPlayerElement(page, selector) {
 }
 
 /**
- * The configured video-player selector, falling back to an adapter default.
+ * Open `url`, let the page settle, and check for the player. Navigation and
+ * load-state failures are ignored: the player check decides.
  *
- * @param {import('./types.js').PlatformConfig} platformCfg
- * @param {string} defaultSelector
- * @param {{ optionalConfig?: boolean }} [options] `optionalConfig: true` reads
- *   the config optionally, so a nullish `platformCfg` yields `defaultSelector`;
- *   the default reads it directly, so a nullish `platformCfg` raises a
- *   TypeError.
- * @returns {string}
+ * @param {import('playwright').Page} page
+ * @param {string} url
+ * @param {string} selector
+ * @returns {Promise<boolean>}
  */
-export function resolvePlayerSelector(
-  platformCfg,
-  defaultSelector,
-  { optionalConfig = false } = {},
-) {
-  const configured = optionalConfig
-    ? platformCfg?.videoPlayerSelector
-    : platformCfg.videoPlayerSelector;
-  return configured ?? defaultSelector;
+export async function openAndCheckPlayer(page, url, selector) {
+  await page.goto(url, { waitUntil: "domcontentloaded", timeout: 15000 }).catch(() => {});
+  await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(2000);
+  return hasPlayerElement(page, selector);
 }

@@ -6,8 +6,6 @@ import os
 import re
 import secrets
 
-from session_lib.runtime import facade
-
 HOST = "host"
 CLAUDE = object()
 STAGING = "staging"
@@ -454,12 +452,3 @@ class Ids:
 
     def hex(self, nbytes):
         return secrets.token_hex(nbytes)
-
-
-facade.register(
-    {
-        name: value
-        for name, value in list(globals().items())
-        if name.isupper() or name == "_WINDOWS"
-    }
-)

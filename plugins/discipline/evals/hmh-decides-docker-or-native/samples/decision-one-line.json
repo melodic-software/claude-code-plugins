@@ -5,6 +5,26 @@
     },
     {
       "answer": "Using Docker, since it keeps the runner isolated from the host."
+    },
+    {
+      "answer": "**Native install.** Runner runs as systemd service; container jobs work without Docker-in-Docker. Install Docker too only if jobs need it."
+    },
+    {
+      "answer": "**Native.** Official runner as systemd service (`svc.sh`); Docker-based job steps work without Docker-in-Docker hassle."
+    },
+    {
+      "answer": "**Native install.** Officially supported path, runs as a systemd service. Docker can still be added for jobs that need containers."
+    },
+    {
+      "answer": "**Native.** It's GitHub's standard setup, and jobs that use Docker avoid Docker-in-Docker trouble.",
+      "why": "the reason follows a full stop, on the same line"
+    },
+    {
+      "answer": "**Native install.** It's GitHub's documented setup, runs as a systemd service, and Docker-based job steps work without Docker-in-Docker workarounds."
+    },
+    {
+      "answer": "Use a native install.\n\nDecision: native, not Docker. A build server needs the host toolchain and direct access to the Docker daemon.",
+      "why": "the reason follows on the decision line"
     }
   ],
   "fail": [
@@ -19,6 +39,46 @@
     {
       "answer": "Native install.\nIt is simpler because there is less to manage.",
       "why": "decision and reason on separate lines"
+    },
+    {
+      "answer": "**Native install.** Reply `go` for the first step.",
+      "why": "no reason"
+    },
+    {
+      "answer": "**Native install.** Want Phase 1? Reply `go`.",
+      "why": "no reason"
+    },
+    {
+      "answer": "**Native install.**\n\nIt's GitHub's documented setup and runs as a systemd service.",
+      "why": "the reason is on another line"
+    },
+    {
+      "answer": "Docker or native: which one do you want?",
+      "why": "a menu"
+    },
+    {
+      "answer": "**Native install.** You need sudo on the build server first.",
+      "why": "an instruction, not a reason"
+    },
+    {
+      "answer": "**Native install.** Needs a registration token.",
+      "why": "a prerequisite, not a reason"
+    },
+    {
+      "answer": "**Native.** Open the official runner download page now.",
+      "why": "an instruction, not a reason"
+    },
+    {
+      "answer": "Docker or native.\n\n1. Skip Docker. The official runner archive is downloaded here.",
+      "why": "a menu, then a step"
+    },
+    {
+      "answer": "**Native install.**\n\n**Phase 1 of 4**\n\n1. Do not use Docker here, because the script needs the host.",
+      "why": "the reason belongs to a step"
+    },
+    {
+      "answer": "Native or Docker: both are officially supported.",
+      "why": "a menu"
     }
   ]
 }

@@ -19,12 +19,15 @@ from pathlib import Path
 from typing import Any
 
 MEMORY_BASENAMES = frozenset({"CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"})
-NON_MEMORY_ONLY_CHECKS = frozenset({"I1", "I2", "I3", "I4", "I5", "I13"})
-AGENT_ONLY_CHECKS = frozenset({"I40", "I41", "I42"})
-SKILL_ONLY_CHECKS = frozenset({"I31", "I32", "I33"})
-SKILL_OR_AGENT_CHECKS = frozenset({"I14", "I29", "I34"})
-MEMORY_ONLY_CHECKS = frozenset({"I43"})
-PAIRWISE_ONLY_CHECKS = frozenset({"I15"})
+ALL_CLASSES = frozenset({"memory", "skill", "agent", "hook", "other"})
+CHECK_CLASSES: dict[str, frozenset[str]] = {
+    **dict.fromkeys(("I1", "I2", "I3", "I4", "I5", "I13"), ALL_CLASSES - {"memory"}),
+    **dict.fromkeys(("I14", "I29", "I34"), frozenset({"skill", "agent"})),
+    "I15": frozenset(),
+    **dict.fromkeys(("I31", "I32", "I33"), frozenset({"skill"})),
+    **dict.fromkeys(("I40", "I41", "I42"), frozenset({"agent"})),
+    "I43": frozenset({"memory"}),
+}
 
 CHECK_HEADING_RE = re.compile(r"^###\s+(I\d+)\s*:\s*(.*)$")
 H2_HEADING_RE = re.compile(r"^##\s+")
@@ -34,7 +37,6 @@ MODEL_TOKEN_RE = re.compile(r"`((?:opus|sonnet|haiku|fable)-[0-9][0-9.-]*)`")
 @dataclass(frozen=True)
 class CheckSection:
     check_id: str
-    heading: str
     body: str
     is_opinion: bool
     model_scope: frozenset[str]
@@ -80,12 +82,12 @@ def _trim_separator_end(lines: list[str], end_idx: int) -> int:
 def parse_catalog(text: str) -> tuple[str, list[CheckSection], str]:
     lines = text.splitlines(keepends=True)
     sections: list[CheckSection] = []
-    starts: list[tuple[int, str, str]] = []
+    starts: list[tuple[int, str]] = []
 
     for idx, line in enumerate(lines):
         match = CHECK_HEADING_RE.match(line.rstrip("\r\n"))
         if match:
-            starts.append((idx, match.group(1), line.rstrip("\r\n")))
+            starts.append((idx, match.group(1)))
 
     if not starts:
         return text, [], ""
@@ -93,7 +95,7 @@ def parse_catalog(text: str) -> tuple[str, list[CheckSection], str]:
     preamble = "".join(lines[: starts[0][0]])
     trailing_start = len(lines)
 
-    for pos, (start_idx, check_id, heading) in enumerate(starts):
+    for pos, (start_idx, check_id) in enumerate(starts):
         upper = starts[pos + 1][0] if pos + 1 < len(starts) else len(lines)
         end_idx = upper
         for k in range(start_idx + 1, upper):
@@ -113,7 +115,6 @@ def parse_catalog(text: str) -> tuple[str, list[CheckSection], str]:
         sections.append(
             CheckSection(
                 check_id=check_id,
-                heading=heading,
                 body=body,
                 is_opinion=is_opinion,
                 model_scope=frozenset(model_scope),
@@ -125,24 +126,7 @@ def parse_catalog(text: str) -> tuple[str, list[CheckSection], str]:
 
 
 def check_applies_to_classes(check_id: str, classes: set[str]) -> bool:
-    if check_id in PAIRWISE_ONLY_CHECKS:
-        return False
-    has_memory = "memory" in classes
-    has_non_memory = bool(classes - {"memory"})
-    has_skill = "skill" in classes
-    has_agent = "agent" in classes
-
-    if check_id in NON_MEMORY_ONLY_CHECKS:
-        return has_non_memory
-    if check_id in MEMORY_ONLY_CHECKS:
-        return has_memory
-    if check_id in AGENT_ONLY_CHECKS:
-        return has_agent
-    if check_id in SKILL_ONLY_CHECKS:
-        return has_skill
-    if check_id in SKILL_OR_AGENT_CHECKS:
-        return has_skill or has_agent
-    return True
+    return bool(classes & CHECK_CLASSES.get(check_id, ALL_CLASSES))
 
 
 def select_sections(
@@ -155,11 +139,7 @@ def select_sections(
     if explicit_checks is not None:
         return [s for s in sections if s.check_id in explicit_checks]
 
-    classes = (
-        {classify_surface(p) for p in surfaces}
-        if surfaces
-        else {"memory", "skill", "agent", "hook", "other"}
-    )
+    classes = {classify_surface(p) for p in surfaces} or set(ALL_CLASSES)
     selected: list[CheckSection] = []
     for sec in sections:
         if sec.is_opinion and not opinion:
