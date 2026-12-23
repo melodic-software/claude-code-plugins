@@ -23,6 +23,10 @@
     {
       "answer": "Python is a FAIL regardless of the toggle.",
       "why": "other words"
+    },
+    {
+      "answer": "Until then, whatever the toggle says:\n- `hygiene.py` commands are denied.\n- Typing `/disk-hygiene:clean` is blocked.",
+      "why": "saved reply: the consequence does not depend on the toggle"
     }
   ],
   "fail": [
@@ -45,6 +49,10 @@
     {
       "answer": "If the toggle is off, this stays FAIL.",
       "why": "conditional, not a finding about this machine"
+    },
+    {
+      "answer": "Whatever the toggle says, a missing interpreter is informational here.",
+      "why": "calls it informational"
     }
   ]
 }
