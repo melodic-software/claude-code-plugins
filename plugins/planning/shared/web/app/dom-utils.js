@@ -106,15 +106,20 @@ export function sync(list, items, key, create, update) {
   list._primed = true;
 }
 
-export function resetList(list) {
-  list.replaceChildren();
-  list._map = null;
-  list._primed = false;
+export function setKids(el, kids) {
+  kids.forEach((kid, i) => {
+    const old = el.childNodes[i];
+    if (!old) el.append(kid);
+    else if (!old.isEqualNode(kid)) old.replaceWith(kid);
+  });
+  while (el.childNodes.length > kids.length) el.lastChild.remove();
 }
 
 export function resetFor(list, qid) {
   if (list._q === qid) return;
-  resetList(list);
+  list.replaceChildren();
+  list._map = null;
+  list._primed = false;
   list._q = qid;
 }
 

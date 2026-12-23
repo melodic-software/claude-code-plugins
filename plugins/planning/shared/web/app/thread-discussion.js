@@ -1,4 +1,4 @@
-import { AV, KIND_LABEL, KIND_REQ, clipWords, domainOf, plural, resetList, smooth, sync } from "./dom-utils.js";
+import { AV, KIND_LABEL, KIND_REQ, clipWords, domainOf, plural, resetFor, setKids, smooth, sync } from "./dom-utils.js";
 import { icon } from "./icons.js";
 
 const kindLabel = kind => KIND_LABEL[kind] || "Research";
@@ -121,12 +121,8 @@ export function initThreadDiscussion(ctx) {
   }
   function fillThNote(li, a, q) {
     const k = li._k, v = (q.variants || []).find(x => x.id === a.variant), who = youOr(a.cid, a.name);
-    const hk = [a.cid, a.name, v?.label, a.ts].join("|");
-    if (k.head._k !== hk) {
-      k.head._k = hk;
-      const [na, nn, nt] = whoLine(a.cid, a.name, a.ts); nn.textContent = `${who} on ${v ? v.label : "a variant"}`;
-      k.head.replaceChildren(E("span", "vf-chip vf-chip-quiet", "Note"), na, nn, nt);
-    }
+    const [na, nn, nt] = whoLine(a.cid, a.name, a.ts); nn.textContent = `${who} on ${v ? v.label : "a variant"}`;
+    setKids(k.head, [E("span", "vf-chip vf-chip-quiet", "Note"), na, nn, nt]);
     k.text.textContent = a.text;
     k.go.href = Core.pageLink(`/proto/${q.id}`, { v: a.variant, n: a.id });
     k.go.setAttribute("aria-label", `Show ${who === "You" ? "your" : `${who}'s`} note on the prototype, in a new tab`);
@@ -212,7 +208,7 @@ export function initThreadDiscussion(ctx) {
     k.srcs.hidden = !x.sources?.length;
     k.full.hidden = !x.report;
     const by = Core.answersFor(q.id).filter(a => (a.cites || []).includes(x.id));
-    const ck = by.map(a => a.cid + ":" + a.name).join(",");
+    const ck = by.map(a => a.cid + ":" + disp(a.name)).join(",");
     if (k.citedBy._ck !== ck) {
       k.citedBy._ck = ck;
       k.citedBy.replaceChildren();
@@ -253,8 +249,7 @@ export function initThreadDiscussion(ctx) {
     const k = li._k; li._r = r;
     k.kind.textContent = KIND_REQ[r.kind] || r.kind;
     k.kind.className = "vf-chip " + (r.kind === "research" ? "vf-chip-accent" : "vf-chip-quiet");
-    const wk = r.cid + "|" + r.name + "|" + r.ts;
-    if (k.who._k !== wk) { k.who._k = wk; const w = whoLine(r.cid, r.name, r.ts); w[1].textContent += " asked"; k.who.replaceChildren(...w); }
+    const w = whoLine(r.cid, r.name, r.ts); w[1].textContent += " asked"; setKids(k.who, w);
     k.status.textContent = `${rstat(r)}${r.edited ? ", edited by host" : ""}${r.reason ? `: ${r.reason}` : ""}`;
     li.dataset.stat = r.status;
     k.ans.hidden = r.status !== "running" && r.status !== "pending";
@@ -268,7 +263,7 @@ export function initThreadDiscussion(ctx) {
   }
   function renderThread(S, q) {
     const items = threadItems(S, q);
-    if (thList._q !== q.id) { resetList(thList); thList._q = q.id; }
+    resetFor(thList, q.id);
     sync(thList, items, i => i.id, i => (i.t === "res" ? makeRes() : i.t === "note" ? makeThNote() : makeThReq()),
       (li, i) => (i.t === "res" ? fillRes(li, i.x, q) : i.t === "note" ? fillThNote(li, i.a, q) : fillThReq(li, i.r, q)));
     const openHere = r => r.qid === q.id && (r.status === "pending" || r.status === "running");
@@ -393,7 +388,7 @@ export function initThreadDiscussion(ctx) {
       (ui.discSent ||= {})[q.id] = newest;
       Core.readDiscussion(q.id, newest).catch(() => { delete ui.discSent[q.id]; });
     }
-    if (discList._q !== q.id) { resetList(discList); discList._q = q.id; }
+    resetFor(discList, q.id);
     const from = ui.discFrom.get(q.id) ?? seen;
     sync(discList, list, c => c.id, makeComment, (li, c) => fillComment(li, c, q, S, from));
     discEmpty.hidden = list.length > 0;

@@ -107,6 +107,11 @@ async function main() {
     await owner.locator(".vf-proprow", { hasText: "Proposed" }).click();
     const propRow = () => owner.locator(".vf-panel:not([hidden]) .vf-pitem", { hasText: IDEA });
     await propRow().waitFor({ timeout: 10000 });
+    const face = propRow().locator(".vf-pfrom [data-pid]");
+    await face.focus();
+    await gus.evaluate(() => window.Core.chat("Reading along"));
+    await until(owner, () => window.Core.state.chat.some(m => m.text === "Reading along"), null, 10000);
+    ok("a page update leaves keyboard focus on the avatar the host was on in Proposed", await face.evaluate(e => document.activeElement === e));
     const inPanel = (await acts(owner, ".vf-panel:not([hidden]) .vf-pitem .vf-acts button")).sort();
     await owner.keyboard.press("Escape");
     await owner.click(".vf-bell");

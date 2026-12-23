@@ -305,6 +305,27 @@ class TestSharedServerBranding(unittest.TestCase):
             )
             self.assertEqual(json.loads(got_base), {"logo": {"label": "Managed Base"}})
 
+    def test_a_broken_settings_file_drops_the_option_and_is_named_in_a_notice(self):
+        base = tmpdir(self)
+        option = {"branding": json.dumps({"logo": {"label": "Managed Brand"}})}
+        good = {"pluginConfigs": {"planning@melodic-software": {"options": option}}}
+        (base / "managed-settings.json").write_text(json.dumps(good), encoding="utf-8")
+        user = base / "settings.json"
+        env = {"CLAUDE_CONFIG_DIR": str(base), "CLAUDE_PLUGIN_OPTION_BRANDING": ""}
+        helper = server._BRANDING_MOD
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.dict(helper.MANAGED_DIRS, {sys.platform: base}),
+        ):
+            self.assertIn("Managed Brand", helper.resolve_branding(base)["slot_html"])
+            for text in ("{", "[]", '{"pluginConfigs": {"planning": {"options": 1}}}'):
+                with self.subTest(text):
+                    user.write_text(text, encoding="utf-8")
+                    got = helper.resolve_branding(base)
+                    self.assertEqual(got["slot_html"], "")
+                    self.assertEqual(len(got["notices"]), 1, got["notices"])
+                    self.assertIn(str(user), got["notices"][0]["text"])
+
 
 if __name__ == "__main__":
     unittest.main()
