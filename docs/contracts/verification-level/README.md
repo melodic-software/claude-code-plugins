@@ -26,7 +26,8 @@ verification_skills:
 | `strict` | always runs the verifier passes that `standard` leaves optional, such as a carve-out for mechanical, behavior-preserving changes |
 
 Where the verifier is the product (a scan whose findings are the verifier's output), `light`
-emits the results labeled unverified instead of skipping them.
+emits the results labeled unverified instead of skipping them. Where the table below says so, the main
+session judges them instead, and the report says that the context that produced them judged them.
 
 ## Resolution
 

@@ -5,6 +5,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly SCRIPT="$SCRIPT_DIR/usage-tables.sh"
 # shellcheck source=plugins/harness-ops/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
+fail() {
+  CASE_NUM=$((CASE_NUM + 1))
+  printf 'FAIL: [%d] %s — expected %q got %q\n' "$CASE_NUM" "$1" "$2" "$3" >&2
+  FAILED=$((FAILED + 1))
+}
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -41,7 +46,7 @@ if command -v duckdb >/dev/null 2>&1; then
       "$(point "$now" s-new m-b - input 7)"
     metric claude_code.cost.usage "$(point "$now" s-new m-a high - 1.25)"
   } >"$TMP/cc-metrics.json"
-  start=2026-05-27 early=2026-03-29
+  start=2026-05-27 oldest=2026-05-19 early=2026-03-29
 
   run "$TMP" --since "$start"
   assert_eq "a scope the store covers renders" 0 "$rc"
@@ -52,6 +57,10 @@ if command -v duckdb >/dev/null 2>&1; then
   assert_contains "a session scope reads that session only" "$out" "| **Total** | | **5.0K** | **0** | **\$0.00** |"
   run "$TMP" --since "$early"
   assert_eq "a scope older than the store exits 3, not a short total" 3 "$rc"
+  run "$TMP" --since "${oldest}T00:00:00Z"
+  assert_eq "a time earlier on the day the store starts exits 3" 3 "$rc"
+  run "$TMP" --since "$oldest"
+  assert_eq "a bare date on the day the store starts renders" 0 "$rc"
   run "$TMP" --session s-none
   assert_eq "an empty scope exits 3" 3 "$rc"
 

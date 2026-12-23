@@ -1,6 +1,6 @@
 ---
 description: "Verify bash-format prerequisites and shell hooks (check [inspect]), or resolve and register git pre-commit entries (apply [install-git-hooks])."
-argument-hint: "[check|apply] [inspect|install-git-hooks [scope=local|shared|machine]]"
+argument-hint: "[check|apply] [inspect|install-git-hooks [scope=local|shared]]"
 user-invocable: true
 disable-model-invocation: true
 allowed-tools:
@@ -37,7 +37,14 @@ tool's path when present, or `absent` when missing:
 - `shellcheck`: !`command -v shellcheck 2>/dev/null || echo absent`
 - `shfmt`: !`command -v shfmt 2>/dev/null || echo absent`
 
-If a row shows neither a path nor `absent`, run that tool's `command -v` probe via Bash.
+A row reading `[shell command execution disabled by policy]` carries no result: run that tool's
+`command -v` probe via Bash instead.
+
+- **Pointer**: for the placeholder a skipped load-time command leaves, fetch
+  [skills § Inject dynamic context](https://code.claude.com/docs/en/skills#inject-dynamic-context)
+  live.
+- **As of**: 2026-11-11
+- **Recheck trigger**: the placeholder text changes.
 
 ## Purpose
 
@@ -123,8 +130,8 @@ Code and read no toggle.
    file the repository gitignores, so a user asking why `.work/scratch.sh` was not formatted
    gets this answer.
    Report `git_hooks_auto_refresh` too: `${user_config.git_hooks_auto_refresh}` (unexpanded or empty
-   means default `false`: plugin-diagnostics, when enabled, reports a stale git-hook copy at session
-   start and does not refresh it).
+   means default `false`). The session-start probe belongs to the `plugin-diagnostics` plugin: without
+   that plugin enabled there is no session-start notice, for a missing tool or a stale git-hook copy.
 7. **Hook registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
 8. **Project scope.** INFO: when `CLAUDE_PROJECT_DIR` is set, the edit hook acts only
@@ -168,7 +175,7 @@ edits are covered when they are deliberately skipped.
 Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "check inspect", with `<plugin>` = `bash-format` and
 `<install>` = `${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs`.
 
-## `apply install-git-hooks`
+## `apply install-git-hooks [scope=local|shared]`
 
 Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "apply install-git-hooks", with `<plugin>` =
 `bash-format`, `<install>` = `${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs`, `<verify-step>` = `check` step

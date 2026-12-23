@@ -1,6 +1,6 @@
 ---
 description: "Check instruction-placement prerequisites and index reachability (check, check inspect) or configure git hooks (apply, install-git-hooks)."
-argument-hint: "[check|apply] [inspect|install-git-hooks [scope=local|shared|machine]]"
+argument-hint: "[check|apply] [inspect|install-git-hooks [scope=local|shared]]"
 user-invocable: true
 disable-model-invocation: true
 allowed-tools:
@@ -121,7 +121,7 @@ does not re-verify has not finished.
 Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "check inspect", with `<plugin>` = `instruction-placement` and
 `<install>` = `${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs`.
 
-## Action: apply install-git-hooks
+## Action: apply install-git-hooks [scope=local|shared]
 
 Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "apply install-git-hooks", with `<plugin>` =
 `instruction-placement`, `<install>` = `${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs`, `<verify-step>` = `check` step

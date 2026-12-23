@@ -255,6 +255,9 @@ comments are stripped, and where they stay visible, are read at the pointer.
 
 Practices we take from Boris Cherny's published workflow, in our words:
 
+- Add a CLAUDE.md line whenever Claude makes a mistake you do not want repeated.
+- Keep editing CLAUDE.md until the mistake rate measurably drops.
+- End a correction by asking Claude to update CLAUDE.md so the mistake is not repeated.
 - **Auto-Dream (memory consolidation):** a subagent that reviews past sessions and consolidates
   what matters into cleaner memory.
 - **`@claude` PR mentions:** an `@claude` mention in a PR review comment can ask for a CLAUDE.md update as part of that PR.

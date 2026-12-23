@@ -289,11 +289,11 @@ catalogue's own meta:
 - **Respect postures.** `never-recommend` rows (net-negative) are disclosed with their price,
   never offered as actions; `disclose-only` rows are explained, not pushed; `report-only` rows
   (vendor weight) appear as the honest unaddressable floor.
-- **Honor recheck triggers.** Before offering a row whose own `recheckTrigger` has
-  fired, or whose name the check below does not find, re-verify it against a fresh fetch of its
-  citations. A newer Claude Code version alone fires no trigger. A measured result always outranks the
-  catalogue's stored expectation. Run the binary-strings existence check against the
-  stamped binary on every audit (docs pages move; the binary is what the consumer actually runs):
+- **Honor recheck triggers.** Before offering a row whose own `recheckTrigger` has fired, or whose name
+  the check below does not find, re-verify it against a fresh fetch of its citations. A newer Claude
+  Code version alone fires none. A measured result always outranks the catalogue's stored
+  expectation. On every audit, run the binary-strings check against the stamped
+  binary (docs pages move; the binary is what the consumer actually runs):
 
   ```shell
   node "${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/measure.mjs" verify-catalogue \

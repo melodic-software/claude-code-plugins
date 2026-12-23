@@ -1,6 +1,6 @@
 ---
 description: "Verify markdown-format prerequisites and hooks (check [inspect]), or install lint and git hooks (apply [install-lint|install-git-hooks])."
-argument-hint: "[check|apply] [inspect|install-lint|install-git-hooks [scope=local|shared|machine]]"
+argument-hint: "[check|apply] [inspect|install-lint|install-git-hooks [scope=local|shared]]"
 user-invocable: true
 disable-model-invocation: true
 allowed-tools:
@@ -31,7 +31,14 @@ the tool's path when present, or `absent` when missing:
 
 - `jq`: !`command -v jq 2>/dev/null || echo absent`
 
-If a row shows neither a path nor `absent`, run that tool's `command -v` probe via Bash.
+A row missing, reading as literal command text, or reading `[shell command execution
+disabled by policy]` carries no result: run that tool's `command -v` probe via Bash instead.
+
+- **Pointer**: for the placeholder a skipped load-time command leaves, fetch
+  [skills § Inject dynamic context](https://code.claude.com/docs/en/skills#inject-dynamic-context)
+  live.
+- **As of**: 2026-11-11
+- **Recheck trigger**: the placeholder text changes.
 
 ## Purpose
 
@@ -70,7 +77,7 @@ Open plugin files by the `${CLAUDE_PLUGIN_ROOT}` paths this skill names; never G
 directory: the paths already name every file this skill opens.
 
 When the plugin's toggle is disabled, every prerequisite absence except Node.js (item 1)
-downgrades from FAIL to INFO. The hook, and the session-start probe plugin-diagnostics runs when enabled, both exit through the
+downgrades from FAIL to INFO. The hook and the `SessionStart` probe both exit through the
 enabled gate before probing anything, so a deliberately disabled plugin is not broken.
 Node.js stays FAIL: Claude Code must spawn `node` for the hook row before that gate can run.
 A tool the git pre-commit entry needs keeps the grade it gets with the toggle on while that entry
@@ -107,7 +114,7 @@ Report the probes informationally and note that re-enabling restores the FAIL se
    up to the repo root, so nested configs apply to nested files and the opt-in is per-path (a
    root config covers the tree; a `docs/` config covers only `docs/`). Where that walk finds
    nothing the hook exits silently: no `--fix`, no findings, and no notice, not even a missing
-   prerequisite. At session start plugin-diagnostics, when enabled, reports a missing `markdownlint-cli2` only where a
+   prerequisite. The `SessionStart` probe reports a missing `markdownlint-cli2` only where a
    config sits in the project directory or above it or is tracked anywhere in the repository
    (`when` in `${CLAUDE_PLUGIN_ROOT}/prerequisites.json`), so an untracked nested config alone
    gets no probe line. Search the whole tree
@@ -156,8 +163,8 @@ Report the probes informationally and note that re-enabling restores the FAIL se
 9. **Hook toggle.** Report the effective `markdown_format_enabled` value:
    `${user_config.markdown_format_enabled}` (unexpanded or empty means default `true`).
    Report `git_hooks_auto_refresh` too: `${user_config.git_hooks_auto_refresh}` (unexpanded or empty
-   means default `false`: plugin-diagnostics, when enabled, reports a stale git-hook copy at session
-   start and does not refresh it).
+   means default `false`). The session-start probe belongs to the `plugin-diagnostics` plugin: without
+   that plugin enabled there is no session-start notice, for a missing tool or a stale git-hook copy.
 10. **Hook registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
 11. **Git pre-commit entries.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" verify`
@@ -173,7 +180,7 @@ Report the probes informationally and note that re-enabling restores the FAIL se
 Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "check inspect", with `<plugin>` = `markdown-format` and
 `<install>` = `${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs`.
 
-## `apply install-git-hooks`
+## `apply install-git-hooks [scope=local|shared]`
 
 Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "apply install-git-hooks", with `<plugin>` =
 `markdown-format`, `<install>` = `${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs`, `<verify-step>` = `check` step

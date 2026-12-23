@@ -1,6 +1,6 @@
 ---
 description: "Check (default, read-only) or apply repo code-tidying config: focus areas, HARD-exclusion overrides, comment-lint git hooks, and CI lint step."
-argument-hint: "[check|apply] [inspect|<area>|install-git-hooks [scope=local|shared|machine]|install-ci]"
+argument-hint: "[check|apply] [inspect|<area>|install-git-hooks [scope=local|shared]|install-ci]"
 user-invocable: true
 disable-model-invocation: true
 ---
@@ -202,7 +202,7 @@ Re-running `apply` after everything passes changes nothing and reports "already 
 Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "check inspect", with `<plugin>` = `code-tidying` and
 `<install>` = `${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs`.
 
-## `apply install-git-hooks`
+## `apply install-git-hooks [scope=local|shared]`
 
 Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "apply install-git-hooks", with `<plugin>` =
 `code-tidying`, `<install>` = `${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs`, `<verify-step>` = `check` step

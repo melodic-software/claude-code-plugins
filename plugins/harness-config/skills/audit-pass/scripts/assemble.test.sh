@@ -55,6 +55,9 @@ cat >"$RUN_DIR/findings.partial.2.jsonl" <<'EOF'
 {"record":"terminator","attempt":{"lane":"skills","ordinal":2},"state":"complete","verification":"inline","skipped":[{"surface":"vendor/x.md","reason":"class 2 exclusion"}]}
 {"record":"start","attempt":{"lane":"conflicts","ordinal":1}}
 {"record":"terminator","attempt":{"lane":"conflicts","ordinal":1},"state":"complete","verification":"verified"}
+{"record":"start","attempt":{"lane":"doctor","ordinal":1}}
+{"record":"finding","attempt":{"lane":"doctor","ordinal":1},"lane":"doctor","tier":"delegated","severity":"info","finding_id/v1":"dddddddddddddddd","identity":{"check":"p/s/doctor","claim":"claim.doctor","sites":[{"surface":"d.md","anchor":"s:"}]}}
+{"record":"terminator","attempt":{"lane":"doctor","ordinal":1},"state":"complete","verification":"skipped","skipped":[{"surface":"/doctor prompt-audit","reason":"operator handoff"}]}
 {"record":"start","attempt":{"lane":"config","ordinal":1}}
 {"record":"terminator","attempt":{"lane":"config","ordinal":1},"state":"open","verification":"skipped"}
 EOF
@@ -96,12 +99,14 @@ assert_contains "a judged row lands in the behavioral section" "$BEHAV" "bbbbbbb
 assert_contains "a note lands in the notes section, not among the findings" "$NOTES" "n1"
 assert_not_contains "and a note is not in the mechanical section" "$MECH" "n1"
 
-DOCTOR_COMPLETE=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print([l["complete"] for l in d["lanes"] if l["lane"]=="config"][0])' "$RUN_DIR/findings.json")
-assert_eq "an open terminator renders the lane but leaves it incomplete" "False" "$DOCTOR_COMPLETE"
+CONFIG_COMPLETE=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print([l["complete"] for l in d["lanes"] if l["lane"]=="config"][0])' "$RUN_DIR/findings.json")
+assert_eq "an open terminator renders the lane but leaves it incomplete" "False" "$CONFIG_COMPLETE"
+DOCTOR=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));s=d["sections"];print([l["complete"] for l in d["lanes"] if l["lane"]=="doctor"][0],[r["reason"] for r in s["skipped"] if r["surface"]=="/doctor prompt-audit"],[r["finding_id/v1"] for r in s["delegated"]])' "$RUN_DIR/findings.json")
+assert_eq "the /doctor handoff closes its lane, is listed as skipped, and keeps pasted output" "True ['operator handoff'] ['dddddddddddddddd']" "$DOCTOR"
 SKILLS_COMPLETE=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print([l["complete"] for l in d["lanes"] if l["lane"]=="skills"][0])' "$RUN_DIR/findings.json")
 assert_eq "an ordinary completion marks the lane complete" "True" "$SKILLS_COMPLETE"
 
-assert_eq "each lane has one verification entry" "config conflicts skills" \
+assert_eq "each lane has one verification entry" "config conflicts doctor skills" \
   "$(python3 -c 'import json,sys;print(" ".join(v["lane"] for v in json.load(open(sys.argv[1]))["sections"]["verification"]))' "$RUN_DIR/findings.json")"
 
 assert_contains "the supersession record is carried into the document" "$JSON" "supersession"
@@ -117,7 +122,7 @@ assert_contains "a property with no verdict renders as not evaluated" "$REPORT" 
 assert_contains "the headline counts the tiers" "$REPORT" "## Headline"
 
 assert_contains "the headline carries the per-severity counts, not just the tiers" \
-  "$REPORT" "1 derived, 1 judged (by severity: 1 warn, 1 info), 1 notes, 0 suppressed, 1 skipped, across 3 lanes"
+  "$REPORT" "1 derived, 1 judged (by severity: 1 warn, 1 info), 1 notes, 0 suppressed, 2 skipped, across 4 lanes"
 
 SEV_DIR="$TEST_TMPDIR/sev"
 mkdir -p "$SEV_DIR"

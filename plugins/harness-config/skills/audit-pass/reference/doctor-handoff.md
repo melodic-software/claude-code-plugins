@@ -23,11 +23,16 @@ pass never dispatches, and only when the bundled `claude-api` skill also resolve
 - **Pointer**: for its scope, write posture and version floor, see
   <https://code.claude.com/docs/en/memory#audit-your-instruction-files>.
 
-**It opens no lane and asks for no `--resume`.** The report lists the handoff in `skipped` as
-`operator handoff: run /doctor prompt-audit in this project`, and `/doctor` reports to the operator
-directly. A resume to file its output would re-run every lane whose delegate reported no catalog
-version or prompt digest. If the operator pastes the output in before the report is assembled, record it
-as findings of tier `delegated`.
+**It is closed on the spot and asks for no `--resume`.** Append this record with `guarded-append`, so
+the report lists the handoff in `skipped` and no lane stays open:
+
+```json
+{"record": "terminator", "attempt": {"lane": "doctor", "ordinal": <n>}, "state": "complete", "verification": "skipped", "skipped": [{"surface": "/doctor prompt-audit", "reason": "operator handoff: run /doctor prompt-audit in this project"}]}
+```
+
+`/doctor` reports to the operator directly. A resume to file its output would re-run every lane whose
+delegate reported no catalog version or prompt digest. If the operator pastes the output in before the
+report is assembled, append it as findings of tier `delegated` with the same `attempt`.
 
 ## Presence, and what is actually verified
 

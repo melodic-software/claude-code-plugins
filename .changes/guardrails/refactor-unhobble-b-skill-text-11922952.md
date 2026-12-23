@@ -9,7 +9,6 @@ bump: major
 ### Added
 
 - `/guardrails:setup check` lists every option with its value and where that value came from (`managed`, `user`, `default`, or `not observed`), so a guard you turned off is reported as off.
-- `/guardrails:setup apply install-git-hooks` offers the `machine` scope and explains a `blocked` result.
 
 ### Changed
 

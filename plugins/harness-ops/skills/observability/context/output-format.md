@@ -111,7 +111,7 @@ The last section is the OTEL store lines from the skill body. A `prune-task:` st
 ## Per-session skeleton (`session` and `session:<id>` scopes)
 
 ```markdown
-# Claude observability: session <session_id>
+# Claude observability: session <first 8 characters of session_id>
 
 Generated: <ISO timestamp>
 Repo: <slug> · Branch: <name> · Source: OTEL store (<N> events, <first> → <last>) | transcript only

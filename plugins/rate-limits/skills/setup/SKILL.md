@@ -65,8 +65,8 @@ below.
 The code is the source of truth for its own behavior. Each `check` step below states what its row
 needs; read `${CLAUDE_PLUGIN_ROOT}/hooks/register.tsx` or
 `${CLAUDE_PLUGIN_ROOT}/hooks/record-rate-limit-stop.sh` only for a finding no step covers. The consumer-facing constants (snapshot path, threshold, staleness rule)
-are owned by `${CLAUDE_PLUGIN_ROOT}/reference/reader-contract.md`; for the staleness window, read
-only its "Staleness rule" line (`grep -n -m1 'Staleness rule'`).
+are owned by `${CLAUDE_PLUGIN_ROOT}/reference/reader-contract.md`.
+For the staleness window, read only that file's "Staleness rule" line (`grep -n -m1 'Staleness rule'`).
 
 ## `check` (read-only)
 

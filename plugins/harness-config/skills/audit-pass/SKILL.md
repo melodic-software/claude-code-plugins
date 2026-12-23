@@ -134,7 +134,7 @@ Validates single-line JSON and §1 identity (`anchor/v1`, `finding_id/v1`), refr
 
 Hands instruction-file audit to operator-run `/doctor prompt-audit` ([audit your instruction files](https://code.claude.com/docs/en/memory#audit-your-instruction-files), [reference/doctor-handoff.md](reference/doctor-handoff.md)); never dispatches `/doctor`. If absent, name it and what goes unchecked.
 
-**The handoff is a follow-up, not a lane.** List it in the report's `skipped` section with the reason `operator handoff: run /doctor prompt-audit in this project`, name it among the items waiting for the operator, and go on to Phases 5-6. Never ask for a `--resume` to collect its output: a resume re-runs every lane that reported no catalog version or prompt digest, which no delegated catalog reports yet.
+**The handoff is a follow-up, closed on the spot.** Append the `doctor` record in [reference/doctor-handoff.md](reference/doctor-handoff.md), which lists it in the report's `skipped` section, name it among the items waiting for the operator, and go on to Phases 5-6. Never ask for a `--resume` to collect its output: a resume re-runs every lane that reported no catalog version or prompt digest, which no delegated catalog reports yet.
 
 ## Phase 5: Apply, only under `--fix`
 

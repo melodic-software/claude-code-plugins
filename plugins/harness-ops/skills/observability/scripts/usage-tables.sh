@@ -68,7 +68,9 @@ if ! grep -q '^row'$'\t' <<<"$rows"; then
 fi
 asks_for_everything=0
 [[ -n "$session" || "$since" == 1970-01-01* ]] && asks_for_everything=1
-if [[ "$asks_for_everything" == 0 && "${first%%T*}" > "${since%%T*}" ]]; then
+starts="$first"
+[[ "$since" == *T* ]] || starts="${first%%T*}"
+if [[ "$asks_for_everything" == 0 && "$starts" > "$since" ]]; then
   echo "usage-tables: the store starts at $first, after $since, so its totals would be short" >&2
   exit 3
 fi

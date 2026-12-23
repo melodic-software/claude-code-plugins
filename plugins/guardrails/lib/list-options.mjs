@@ -1,11 +1,27 @@
 #!/usr/bin/env node
-import { readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { managedSettingsFiles, readOperatorOptions, resolveInstall } from "./plugin-options.mjs";
+import { managedSettingsFiles, resolveInstall } from "./plugin-options.mjs";
+
+const TEAM_FILE_OPTIONS = new Set(["block_dangerous_git_unpinned_lease", "deny_on_crash"]);
 
 const cell = (value) => String(value).replace(/\s+/g, " ");
+
+function configured(install, layers, key) {
+  let found = null;
+  for (const [source, file] of layers) {
+    if (!existsSync(file)) continue;
+    const configs = JSON.parse(readFileSync(file, "utf8")).pluginConfigs ?? {};
+    for (const id of Object.keys(configs).sort()) {
+      const mine = install.pluginId === null ? id.split("@")[0] === install.name : id === install.pluginId;
+      const value = mine ? configs[id].options?.[key] : undefined;
+      if (value !== undefined) found = [value, source];
+    }
+  }
+  return found;
+}
 
 export function optionRows(root, managedFiles) {
   const declared = JSON.parse(readFileSync(path.join(root, ".claude-plugin", "plugin.json"), "utf8")).userConfig ?? {};
@@ -13,8 +29,10 @@ export function optionRows(root, managedFiles) {
   const unset = install.userSettings === null ? "default (user settings not read: not an installed copy)" : "default";
   return Object.entries(declared).map(([key, { default: fallback }]) => {
     try {
-      const set = readOperatorOptions(install, managedFiles(), [key], { booleans: true })[key];
-      return set ? [key, set.value, set.scope] : [key, fallback ?? "", unset];
+      const layers = managedFiles().map((file) => ["managed", file]);
+      if (install.userSettings !== null) layers.unshift(["user", install.userSettings]);
+      const [value, source] = configured(install, layers, key) ?? [fallback ?? "", unset];
+      return [key, value, TEAM_FILE_OPTIONS.has(key) ? `${source}; docs/conventions/guardrails.yaml not read` : source];
     } catch (error) {
       return [key, "", `not observed: ${error.message}`];
     }

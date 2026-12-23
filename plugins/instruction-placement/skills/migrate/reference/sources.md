@@ -21,6 +21,7 @@ Contents: [The remote flag](#the-remote-flag-and-how-its-code-default-is-read) �
 [Minimum CLI version](#the-minimum-cli-version) ·
 [`claude-code-action` releases](#claude-code-action-release-to-installed-cli-version) ·
 [CI canary](#the-ci-canary) · [Canary host](#canary-host-4282) ·
+[Fleet grade](#current-fleet-grade) ·
 [Canary recipe](#the-canary-recipe) · [Shim removal cost](#what-shim-removal-costs) ·
 [Measuring the cutover](#what-the-loss-means-for-measuring-the-cutover) ·
 [Built-in agents-md plugin](#the-built-in-agents-md-plugin) ·
@@ -167,6 +168,31 @@ knowledge-corpus over accepting the 2026-09-19 run, and the run passed.
 - **As of**: 2026-09-30
 - **Recheck trigger**: a run id newer than the one in [The CI canary](#the-ci-canary), or a
   `claude-code-action` release newer than the pinned one.
+
+## Current fleet grade
+
+The fleet's current grade is our own run: `cutover-check.sh` graded every condition `[MET]` and
+printed `remove-shims may run`, over ten repositories with none unreadable: claude-code-plugins,
+medley, songwriting, claude-code-proxy, knowledge-corpus, codex-plugins, ci-runner, agent-plugins,
+cursor-plugins, and provisioning. Condition 1 is `[MET]` because the bundle code default for
+`tengu_agents_md_mod` is true. Condition 2 is `[MET]` on pin arithmetic: the only pin in the ten is
+medley's `v1.0.231` (CLI 2.1.278), and the two ci-workflows pins, outside the ten, are `v1.0.235`
+(CLI 2.1.283), all at or above 2.1.277. This grade printed the 2026-09-19 canary run at `v1.0.231`
+as its CI-canary evidence. The record now names run `36666844023` at `v1.0.235` / CLI 2.1.283, the
+ci-workflows pin (see [The CI canary](#the-ci-canary) and [Canary host](#canary-host-4282)); the
+grade was not re-run. Condition 3 is `[MET]`: both `claude -p` legs returned the canary line from a
+lone non-empty `AGENTS.md`, and it grades only on a logged-in host. Condition 4 is `[MET]`: 70
+path-detection rows, every one acknowledged with a reviewed reason.
+
+- **Pointer**: `cutover-check.sh`, no `--skip-canary`, over the ten repositories on 2026-09-29,
+  Claude Code 2.1.284, exit 0. The trees were read as they stood and not fetched, so the grade is
+  for those local commits, not for the current default branch. The per-repository commit table and
+  the full per-condition output are in the comment on tracker issue #4281, not copied here.
+- **As of**: 2026-09-29
+- **Recheck trigger**: a pin move in any in-scope repository, a Claude Code release whose
+  changelog touches `AGENTS.md` or instruction-file loading, the monthly due date of
+  `agents-md-cutover-check` in `.github/recurring-schedule.json`, or an in-scope repository
+  becoming unreadable or readable.
 
 ## The canary recipe
 

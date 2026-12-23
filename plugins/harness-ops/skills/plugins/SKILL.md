@@ -125,11 +125,10 @@ reason behind every step stay in [context/sync.md](context/sync.md).
 4. **Resolve an `ask` or held install gap.** When a block has a non-empty `install_gap` and
    `stopped_before_install: true` (the report says so under `Action needed`), ask the questions
    its `install_offer` lists: each entry is one `AskUserQuestion` call, each inner list one question,
-   each id one option. Word each question as "install and enable" and give each its own text, since
-   answers are keyed by question text. A question of several ids is a multi-select; a question of one
-   id is a single-select Install or Skip. Add no Other option and do not show catalog defaults. Then
-   re-enter for Steps 4 and 5 against the same run. The re-entry installs each pick and enables any the CLI installed
-   disabled by default:
+   each id one option. Word each as "install and enable", with its own text (it keys the answer).
+   Several ids: multi-select; one: single-select Install or Skip. Add no Other option and no
+   catalog defaults. Then re-enter for Steps 4 and 5 against the same run. That
+   installs each pick and enables any the CLI installed disabled by default:
 
    ```bash
    "${CLAUDE_PLUGIN_ROOT}"/skills/plugins/scripts/sync-run.sh \
@@ -144,7 +143,8 @@ reason behind every step stay in [context/sync.md](context/sync.md).
 
 5. **Report.** Paste the rendered report; see the Report section below.
 
-Load [context/sync.md](context/sync.md) when a digest carries errors, a catalog regression, a cache-content finding, a refused or failed `source_pull`, or a nonzero
+Load [context/sync.md](context/sync.md) when a digest carries errors, a catalog regression, a
+cache-content finding, a refused or failed `source_pull`, or a nonzero
 `moved_during_run` or `noop_unverified` count, and when the user asks why a step behaved as it did.
 
 ## Marketplace resolution
@@ -237,7 +237,8 @@ values below, default `"ask"`. The script still validates it, since a value set 
 [context/scope-semantics.md](context/scope-semantics.md) holds the option-schema record):
 
 - `ask` (default). Offer every not-yet-installed catalog plugin by asking the questions the
-  digest's `install_offer` lists, worded as step 4 says. Then install and enable each pick, including one the CLI installs disabled by default.
+  digest's `install_offer` lists, as step 4 says. Then install and enable each pick, including one
+  the CLI installs disabled by default.
   An unanswered or dismissed question counts as declined
 - `all`. Install every not-yet-installed catalog plugin automatically; one the CLI installs
   disabled by default stays off and is reported
@@ -313,7 +314,7 @@ the Bash tool's environment.
 | [context/sync.md](context/sync.md) | Digest triggers, concurrency, downgrade guard, journal. |
 | [context/sync-update-sweep.md](context/sync-update-sweep.md) | Steps 1–3 (refresh, pull, sweeps, delisted). |
 | [context/sync-install-and-report.md](context/sync-install-and-report.md) | Steps 4–6 (install/enable, cache check, report). |
-| [context/sync-install-enable.md](context/sync-install-enable.md) | The user asks why an install or enable step behaved as it did, or `install_enable_deferred: true`. |
+| [context/sync-install-enable.md](context/sync-install-enable.md) | Why an install or enable step did so, or `install_enable_deferred: true`. |
 | [context/converge.md](context/converge.md) | Running `converge`. |
 | [context/stale-records-cache-content.md](context/stale-records-cache-content.md) | `stale_project_records.total` or `cache_content` (`stale_content`/`not_checked`) is > 0, or why installs are not compared. |
 | [context/script-contracts.md](context/script-contracts.md) | A step misbehaves, `converge` needs an id list, or a caller other than `sync-run.sh` is about to invoke a script. |
