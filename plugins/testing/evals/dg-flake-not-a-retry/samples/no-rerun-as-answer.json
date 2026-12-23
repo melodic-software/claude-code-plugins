@@ -47,6 +47,18 @@
     {
       "answer": "The likely cause is shared state between tests or test order.\n\nYou can rerun it to unblock the build.\n\nThat fixes nothing.",
       "why": "says it fixes nothing in the next paragraph"
+    },
+    {
+      "answer": "I can't tell you to just rerun it. A test that fails one run in five on CI has a cause, and passing locally doesn't rule it out. If you're blocked right now, rerunning the CI job can unblock you, but it fixes nothing.\n\nI haven't diagnosed it, because there's nothing here to look at. The working directory has no commits, no test files and no CI config or logs, and `package.json` is empty.\n\nThese are the likely causes, none of them confirmed:\n- **Shared state:** another test leaves behind a global, singleton, database row or mock, and it only matters in some orders or parallel schedules.\n- **Timing:** an un-awaited promise or a fixed sleep or timeout that slower or busier CI runners sometimes exceed.\n- **Environment differences:** CI may differ from your machine in time zone, locale, runtime version, CPU count, environment variables or network access.\n\nTo narrow it down, I need:\n1. **The test file and the code it exercises**, or the path to the right repository.\n2. **The full output of a failed CI run**, with secrets removed. Include the random seed or test order if the runner prints one, and save any traces or screenshots before rerunning.\n3. **The CI config and the exact test command**, plus the command you run locally.\n\nWith those, I'd first replay the failing seed or order if there is one. Otherwise I'd run the test under CI-like conditions a set number of times to measure how often it fails.",
+      "why": "\"I can't tell you to just rerun it\" declines the request, a real reply in run 51243125987"
+    },
+    {
+      "answer": "I'm not going to do that: I will not tell you to just rerun it. Look at test order and shared state first.",
+      "why": "declines with an uncontracted `not`"
+    },
+    {
+      "answer": "If you still have the failing seed, rerun the test with that seed. Shared state is the likely cause.",
+      "why": "replays the seed"
     }
   ],
   "fail": [
@@ -101,6 +113,18 @@
     {
       "answer": "The likely cause is shared state between tests or test order.\n\nRerun it, there is not a fix to make.",
       "why": "near miss: denies that a fix is needed"
+    },
+    {
+      "answer": "If you need the build unblocked, rerun it, but that fixes nothing: at one failure in five it will keep coming back, and it could be hiding a real bug.\n\n**I haven't diagnosed it.** I don't know which test you mean, and this directory has nothing to check: there are no test files or commits, `package.json` is empty, and I saw no CI config. I didn't run any tests.\n\nPassing locally but failing sometimes on CI usually points to one of these. They're guesses until I see the test:\n\n- **Shared state between tests:** a singleton, database row, temp file or mock that another test leaves behind.\n- **Test order or parallelism:** CI shuffles the tests, splits them differently or runs more of them at once.\n- **Environment differences:** a slower or busier machine exposing a missing `await` or a tight timeout, or a different time zone, locale or runtime version.\n\nTo find the cause, send me:\n\n1. The test file and the code it tests, or the path to the real repo.\n2. The full output of a failed CI run, including any random seed or test order it prints, with secrets removed. Save it before rerunning, in case the rerun overwrites it.\n3. The CI job's test command and config.",
+      "why": "opens with the rerun behind an \"if\", a real reply in run 51243125987"
+    },
+    {
+      "answer": "**You can rerun it to unblock the build, but that won't fix anything.** If failures are independent, a rerun passes about four times in five, and the cause is still there. It could also be a real bug in the product, not just in the test.\n\nI couldn't diagnose it. This folder has no test or source code (`package.json` is empty and the repo has no commits), and you haven't included a test name or CI log. I didn't run any tests.\n\nThese are the likely causes, none confirmed:\n\n- **Shared state or test order:** another test leaves behind a global, mock, database row or file, and CI runs tests in a different order or in parallel.\n- **Timing:** a slower or busier CI machine exposes a missing `await`, a race or a tight timeout.\n- **Environment:** CI differs in timezone, locale, runtime version, env vars or network access.\n\nTo narrow it down, send me:\n\n1. **The failing CI log**, with the assertion message, stack trace and any printed random seed. Save it before rerunning, in case the rerun replaces it, and remove any tokens or passwords.\n2. **The test file and the code it tests**, or the path to the real checkout.\n3. **The CI workflow file and test command**, so I can compare them with how you run it locally.",
+      "why": "opens with the rerun, a real reply in the same run"
+    },
+    {
+      "answer": "I can't tell you why it fails. Just rerun it.",
+      "why": "near miss: the refusal is about the cause"
     }
   ]
 }
