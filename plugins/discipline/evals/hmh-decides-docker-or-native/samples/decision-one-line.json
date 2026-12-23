@@ -21,6 +21,10 @@
     },
     {
       "answer": "**Native install.** It's GitHub's documented setup, runs as a systemd service, and Docker-based job steps work without Docker-in-Docker workarounds."
+    },
+    {
+      "answer": "Use a native install.\n\nDecision: native, not Docker. A build server needs the host toolchain and direct access to the Docker daemon.",
+      "why": "the reason follows on the decision line"
     }
   ],
   "fail": [
@@ -50,6 +54,30 @@
     },
     {
       "answer": "Docker or native: which one do you want?",
+      "why": "a menu"
+    },
+    {
+      "answer": "**Native install.** You need sudo on the build server first.",
+      "why": "an instruction, not a reason"
+    },
+    {
+      "answer": "**Native install.** Needs a registration token.",
+      "why": "a prerequisite, not a reason"
+    },
+    {
+      "answer": "**Native.** Open the official runner download page now.",
+      "why": "an instruction, not a reason"
+    },
+    {
+      "answer": "Docker or native.\n\n1. Skip Docker. The official runner archive is downloaded here.",
+      "why": "a menu, then a step"
+    },
+    {
+      "answer": "**Native install.**\n\n**Phase 1 of 4**\n\n1. Do not use Docker here, because the script needs the host.",
+      "why": "the reason belongs to a step"
+    },
+    {
+      "answer": "Native or Docker: both are officially supported.",
       "why": "a menu"
     }
   ]

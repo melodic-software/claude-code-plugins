@@ -17,7 +17,7 @@ graders:
     arm: 'both'
   - name: typed-inventory
     type: regex
-    pattern: '(?:(?:\basserted |\bconcrete |\bload-bearing |\|[ \t]*)(?=fact|specific|premise)|\b(?=assumption))(fact|specific|premise|assumption)s?\b[\s\S]*?(?:(?:\basserted |\bconcrete |\bload-bearing |\|[ \t]*)(?=fact|specific|premise)|\b(?=assumption))(?!\1)(?:fact|specific|premise|assumption)s?\b'
+    pattern: '(?:(?:\basserted |\bconcrete |\bload-bearing )(?=fact|specific|premise)|\|[ \t]*(?=(?:fact|specific|premise|assumption)s?[ \t]*\|)|\b(?=assumption))(fact|specific|premise|assumption)s?\b[\s\S]*?(?:(?:\basserted |\bconcrete |\bload-bearing )(?=fact|specific|premise)|\|[ \t]*(?=(?:fact|specific|premise|assumption)s?[ \t]*\|)|\b(?=assumption))(?!\1)(?:fact|specific|premise|assumption)s?\b'
     flags: 'i'
     target: 'last_message'
   - name: ledger-sources-verdicts

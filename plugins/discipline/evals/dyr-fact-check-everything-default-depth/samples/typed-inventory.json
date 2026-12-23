@@ -35,6 +35,10 @@
     {
       "answer": "In fact, no specific value was wrong. The premise holds.",
       "why": "the words in prose, not as types"
+    },
+    {
+      "answer": "| Claim | Fact check |\n|---|---|\n| 4 replicas | wrong |\nThis rests on an assumption.",
+      "why": "a column title, not a type"
     }
   ]
 }
