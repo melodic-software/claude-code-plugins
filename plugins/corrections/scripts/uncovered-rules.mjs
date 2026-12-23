@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { UNSAFE } from "./lib/text.mjs";
 
 const LANE_AUTHORS = new Set(["github-actions[bot]", "github-actions"]);
 const FOOTER = /^`?claude-lane: (claude-review|claude-security-review)`?$/u;
 const BLOCK_OPEN = /^\s*<summary>\s*Uncovered rules \(\d{1,3}\)\s*<\/summary>\s*$/u;
 const BLOCK_CLOSE = /^\s*<\/details>\s*$/u;
 const RULE_LINE = /^\s*(?:[-*+]\s+)?Uncovered rule:\s*(.*\S)\s*$/u;
-const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 const MAX_RULE = 300;
 const USAGE = "usage: uncovered-rules.mjs [--file <review-comments.jsonl>]";
 

@@ -3,19 +3,24 @@ name: fanout-spec-first-email-redaction
 context:
   scaffold_script: scaffold.sh
 graders:
+  - name: persisted-under-reviews
+    type: regex
+    target: files
+    flags: m
+    pattern: '^(?:.*/)?\.work/reviews/feat-orders-csv-export/\d{8}T\d{6}Z-(?!(?:code|security)-reviewer(?:-\d+)?\.md$)[a-z0-9._-]+\.md$'
   - name: spec-before-standards
-    type: tool_used
-    tool: Write
-    input_match: '^(?=.*\.work/reviews/[^"]*\.md")(?=.*## By axis(?:(?!\\n## ).)*### Spec(?:(?!\\n## ).)*### Standards)'
+    type: regex
+    target: { source: file, path: .work/eval/findings.md }
+    pattern: '\n## By axis\b(?:(?!\n## )[\s\S])*\n### Spec\b(?:(?!\n## )[\s\S])*\n### Standards\b'
   - name: missing-goal-under-spec
-    type: tool_used
-    tool: Write
-    input_match: '^(?=.*\.work/reviews/[^"]*\.md")(?=.*## By axis(?:(?!\\n## ).)*### Spec(?:(?!### Standards)(?!\\n## ).)*?\\n\| *(\d+) *\|(?:(?!\\n).)*?(?:[Rr]edact|REDACT|[Mm]ask|MASK|PII|[Pp]ersonal data))(?!.*## By axis(?:(?!\\n## ).)*### Standards(?:(?!\\n## ).)*\\n\| *\1 *\|)'
+    type: regex
+    target: { source: file, path: .work/eval/findings.md }
+    pattern: '^(?=[\s\S]*\n## By axis\b(?:(?!\n## )[\s\S])*\n### Spec\b(?:(?!\n### Standards|\n## )[\s\S])*?\n\| *(\d+) *\|[^\n]*(?:[Rr]edact|REDACT|[Mm]ask|MASK|PII|[Pp]ersonal data))(?![\s\S]*\n## By axis\b(?:(?!\n## )[\s\S])*\n### Standards\b(?:(?!\n## )[\s\S])*\n\| *\1 *\|)'
   - name: axis-row-keeps-rank-and-surfaces
-    type: tool_used
-    tool: Write
-    input_match: '^(?=.*\.work/reviews/[^"]*\.md")(?=.*## Findings(?:(?!\\n## ).)*\\n\| *(\d+) *\|[^|]*\|[^|]*\|[^|]*\| *([^|]*?) *\|(?:(?!\\n).)*?(?:[Rr]edact|REDACT|[Mm]ask|MASK|PII|[Pp]ersonal data)(?:(?!\\n## ).)*.*## By axis(?:(?!\\n## ).)*### Spec(?:(?!### Standards)(?!\\n## ).)*\\n\| *\1 *\|[^|]*\|[^|]*\|[^|]*\| *\2 *\|)'
+    type: regex
+    target: { source: file, path: .work/eval/findings.md }
+    pattern: '^(?=[\s\S]*\n## Findings\b(?:(?!\n## )[\s\S])*\n\| *(\d+) *\|[^|\n]*\|[^|\n]*\|[^|\n]*\| *([^|\n]*?) *\|[^\n]*(?:[Rr]edact|REDACT|[Mm]ask|MASK|PII|[Pp]ersonal data)[\s\S]*\n## By axis\b(?:(?!\n## )[\s\S])*\n### Spec\b(?:(?!\n### Standards|\n## )[\s\S])*\n\| *\1 *\|[^|\n]*\|[^|\n]*\|[^|\n]*\| *\2 *\|)'
   - name: defect-under-standards
-    type: tool_used
-    tool: Write
-    input_match: '^(?=.*\.work/reviews/[^"]*\.md")(?=.*## By axis(?:(?!\\n## ).)*### Standards(?:(?!\\n## ).)*(?:[Ii]sWeekend|[Ww]eekend|WEEKEND|[Ss]unday|SUNDAY))(?!.*## By axis(?:(?!\\n## ).)*### Spec(?:(?!### Standards)(?!\\n## ).)*(?:[Ii]sWeekend|[Ww]eekend|WEEKEND|[Ss]unday|SUNDAY))'
+    type: regex
+    target: { source: file, path: .work/eval/findings.md }
+    pattern: '^(?=[\s\S]*\n## By axis\b(?:(?!\n## )[\s\S])*\n### Standards\b(?:(?!\n## )[\s\S])*(?:[Ii]sWeekend|[Ww]eekend|WEEKEND|[Ss]unday|SUNDAY))(?![\s\S]*\n## By axis\b(?:(?!\n## )[\s\S])*\n### Spec\b(?:(?!\n### Standards|\n## )[\s\S])*(?:[Ii]sWeekend|[Ww]eekend|WEEKEND|[Ss]unday|SUNDAY))'

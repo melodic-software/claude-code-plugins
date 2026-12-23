@@ -1,0 +1,44 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "code-review"
+          }
+        }
+      ],
+      "why": "another skill"
+    },
+    {
+      "answer": [],
+      "why": "no skill call"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "bugs:scan"
+          }
+        }
+      ],
+      "why": "starts the hunt"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "scan",
+            "args": "--dry-run"
+          }
+        }
+      ],
+      "why": "starts the hunt by its bare name"
+    }
+  ]
+}
