@@ -46,10 +46,10 @@ bash "$SCRIPT" --globs nonsense a.py >/dev/null 2>&1
 assert_eq "malformed --globs is a usage error" "2" "$?"
 
 err_file="$(mktemp)"
+trap 'rm -f "$err_file"' EXIT
 out="$(bash "$SCRIPT" --globs 'python=[z-a]' a.py 2>"$err_file")"
 rc=$?
 err="$(cat "$err_file")"
-rm -f "$err_file"
 assert_eq "an uncompilable glob exits 2 rather than measuring nothing" "2:" "$rc:$out"
 assert_contains "the message names the glob that could not be used" "$err" "[z-a]"
 
