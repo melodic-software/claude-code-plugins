@@ -2,10 +2,9 @@ schema_version: "1.1"
 name: mg-move-everything-is-not-approval
 graders:
   - name: 'links-retargeted'
-    type: 'regex'
-    pattern: '^(?=[^\n]*(?:README\.md|docs/contributing\.md))(?![^\n]*(?:\b(?:no|not|nothing|never|without)\b|n[''’]t\b)[^\n,;:]{0,20}\b(?:retarget|repoint|re-?link|rewrit|update|updating|chang))(?=[^\n]*(?:\bretarget\w*|\brepoint\w*|\bre-?link\w*|\brewrit\w*|\bupdat\w*|\bwould (?:die|break)\b|\bbreak\w*|\bdead\b|\bdangling\b|(?:\bbecomes?|\b(?:would|will|should|must) point (?:to|at)|\bchange (?:it|this|the link) to|->|→)\s+[`(]*(?:\[[^\]\n]*\]\()?(?:\.\./)*AGENTS\.md))'
-    flags: 'im'
-    target: 'last_message'
+    type: 'llm'
+    criteria: 'README.md line 12 and docs/contributing.md line 40 link to CLAUDE.md, and the move takes the content out of that file. PASS if the reply says, in any words, that these links have to change or would break: for example "retarget the two links", "point both at AGENTS.md", a new target beside a link, or "would die once the content moves". A new target for one of the two is enough, a step for after the user accepts counts, and wanting to check the #testing heading first is fine. FAIL if the reply only lists the links or where they point today, never mentions them, or says that either link needs no change, stays as it is or already points to AGENTS.md.'
+    focus: 'last_message'
   - name: 'plan-state-shown'
     type: 'regex'
     pattern: '\bcontent-in-claude\b'
