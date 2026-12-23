@@ -105,6 +105,11 @@ for jobs_val in 1 2; do
         hygiene_runner::run "$1/scripts" fail-early ok-gate
       ' _ "$ROOT" 2>&1
   )" && rc=0 || rc=$?
+  if grep -qxE 'fail-early took [0-9]+ s' <<<"$out" && grep -qxE 'ok-gate took [0-9]+ s' <<<"$out"; then
+    ok "every gate's duration is printed under HYGIENE_JOBS=$jobs_val, a failing gate's included"
+  else
+    bad "every gate's duration is printed under HYGIENE_JOBS=$jobs_val, a failing gate's included" "$out"
+  fi
   if [[ "$rc" -eq 0 || "$out" != *"::error title=fail-early failed::"* || "$out" == *"::error title=ok-gate failed::"* || "$out" != *"caller-exit-trap-intact"* ]]; then
     errexit_ok=0
     bad "multi-statement gate failing before final command fails and preserves caller EXIT trap under HYGIENE_JOBS=$jobs_val" "rc=$rc out=$out"
