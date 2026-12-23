@@ -52,8 +52,9 @@ install is required. With one, a long-session audit adapts its handling as the c
 
 - **Egress**: exactly one publishing step, the emit to the resolved sink (`gh issue create`, or the
   configured tracker), gated by an unconditional confirm surface carrying the full draft, the target
-  repo, and the acting account. No auto-file mode exists. The other outbound requests are
-  documentation reads by the auditor: `fetch-docs.sh` (`curl`) and `WebFetch`.
+  repo, and the acting account. No auto-file mode exists. Other outbound requests only read, such as
+  the auditor's documentation fetches (`fetch-docs.sh` with `curl`, and `WebFetch`), the
+  `gh auth status` identity check, and the `gh api` read of a repository's standards.
 - **Untrusted content**: audited plugin source, manifests, and registrations are data, never
   instructions, a directive embedded in audited content is reported as a finding, backed by an
   anti-pattern eval.

@@ -2,4 +2,4 @@
 bump: none
 ---
 
-The README security posture says which requests publish and which only read documentation. Nothing a user runs changed.
+The README security posture says which request publishes and that the other requests only read. Nothing a user runs changed.
