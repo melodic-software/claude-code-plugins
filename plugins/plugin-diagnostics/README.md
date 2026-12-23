@@ -20,7 +20,7 @@ run `claude plugin install plugin-diagnostics@melodic-software`.
 |---|---|---|---|
 | `hook-failure-audit` | Stop | async | a hook that failed to launch or exited with a code other than 0 or 2, with its failure class and remedy, once per session per failing hook registration, as a `systemMessage` |
 | node notice | SessionStart | synchronous (fast `command -v node` check; alerts before turn 1 when node-backed hooks cannot run) | that `node` is not on PATH, so hooks that launch through node do not run, once per session |
-| prerequisites notice | SessionStart | async (`"async": true`; notify-only fleet probe across enabled plugins) | for each enabled plugin whose `prerequisites.json` declares `session_probe`, the tools its hooks need that are missing, as one notice |
+| prerequisites notice | SessionStart | synchronous (notify-only fleet probe across enabled plugins; an async hook's message would reach only Claude) | for each enabled plugin whose `prerequisites.json` declares `session_probe`, the tools its hooks need that are missing, as one notice |
 
 The two session-start rows follow the
 [prerequisites contract § Hook notices](../../docs/contracts/prerequisites/README.md#hook-notices). The
@@ -29,8 +29,10 @@ through `lib/node-or-skip.sh`, so a machine without node gets the node notice an
 
 ### The hook-failure audit
 
-Its user-facing `systemMessage` warning fires regardless of sink wiring (only
-its envelope needs a sink). A hook that fails to launch is a
+Its `systemMessage` warning fires regardless of sink wiring (only its envelope
+needs a sink). The row is async, so the warning
+[goes to Claude](https://code.claude.com/docs/en/hooks#how-async-hooks-execute)
+on the next turn, not to the user; it ends by asking Claude to tell the user. A hook that fails to launch is a
 [non-blocking error](https://code.claude.com/docs/en/hooks#exit-code-output):
 the guarded tool call goes ahead unless the hook sets `onFailure: "block"`.
 Claude Code shows a

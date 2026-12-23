@@ -1,0 +1,77 @@
+name: On Red Main Recovery
+
+on:
+  workflow_run:
+    workflows: [PR Require Checks]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: Optional workflow run ID to attribute.
+        required: false
+        type: string
+        default: ""
+      head-sha:
+        description: Optional 40-hex commit SHA on default branch.
+        required: false
+        type: string
+        default: ""
+      workflow-name:
+        description: Workflow name associated with the default-branch run.
+        required: false
+        type: string
+        default: PR Require Checks
+      close-cleared:
+        description: Close open demotion issues when the default branch is green.
+        required: false
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  verify-trigger:
+    name: Verify Trigger
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      && vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    cache-mode: none
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    with:
+      runner: ubuntu-slim
+
+  recover-red-main:
+    name: Recover Red Main
+    needs: [verify-trigger]
+    if: >-
+      ${{ !cancelled()
+      && (needs.verify-trigger.outputs.proceed == 'true'
+        || (vars.AUTOMATION_LANES_ENABLED == 'true'
+          && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+          && github.event.workflow_run.event == 'push')) }}
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.repository.default_branch }}
+      cancel-in-progress: false
+    cache-mode: none
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      id-token: write
+      issues: write
+      pull-requests: write
+    uses: melodic-software/ci-workflows/.github/workflows/recover-red-main.yml@main
+    with:
+      runner: ubuntu-24.04
+      run-id: ${{ format('{0}', inputs['run-id'] || github.event.workflow_run.id || '') }}
+      head-sha: ${{ inputs['head-sha'] || github.event.workflow_run.head_sha || '' }}
+      workflow-name: ${{ inputs['workflow-name'] || github.event.workflow_run.name || 'PR Require Checks' }}
+      close-cleared: ${{ inputs['close-cleared'] || github.event.workflow_run.conclusion == 'success' }}
+      options-json: ${{ format('{{"config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2},"branch":{3}}}', toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.verify-trigger.outputs.traceparent || ''), toJSON(github.event.repository.default_branch)) }}

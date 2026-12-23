@@ -161,7 +161,7 @@ changed. `/code-metrics:setup` writes the team file and probes the collectors.
   branch with nothing changed measures nothing, and the report's headline says so and how to
   widen the scope.
 - `--all` on a large tree counts every tracked and untracked-but-not-ignored file; the report
-  caps the rendered table at the 200 longest files and says how many more are in the JSON.
+  caps the rendered table at the 200 longest files and says how many more are in the JSON. Below the files over a reference it lists the next 20.
 - `scc` counts comment lines by language but returns no row for a file whose language it does not
   recognize; the adapter counts that file itself, with comment and code lines null and the label
   `comment-agnostic`, the label the bundled counter puts on every row.

@@ -94,7 +94,7 @@ marketplace repository.
   `--linter-enabled=false`, `--error-on-warnings`, `--reporter=concise`, `--max-diagnostics=none`
   and `--no-errors-on-unmatched`, and on much older releases those flags may be absent.
 - A **`biome.json`** or **`biome.jsonc`** in the repo, the opt-in.
-- A SessionStart probe reports a missing `biome` once per session, from `prerequisites.json`, only
+- With plugin-diagnostics enabled, a SessionStart probe reports a missing `biome` once per session, from `prerequisites.json`, only
   where a `biome.json` or `biome.jsonc` sits in the project directory or above it or is tracked
   anywhere in its repository, and a drifted git-hook entry. A repository whose only Biome config
   is nested and untracked gets no probe line, though the hooks still run there. Run

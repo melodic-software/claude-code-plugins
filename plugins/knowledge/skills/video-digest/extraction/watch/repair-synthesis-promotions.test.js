@@ -43,8 +43,12 @@ describe("repairSynthesisPromotions", () => {
       JSON.stringify({ selectedFrames: [], tempSession: {} }),
     );
 
+    const audit = path.join(sliceDir, "key-frames", "key-frame-quality-audit.json");
+    fs.writeFileSync(audit, "{}");
+
     const result = repairSynthesisPromotions(sliceDir);
     expect(result.rejected).toBe(1);
+    expect(fs.existsSync(audit)).toBe(false);
     const doc = JSON.parse(
       fs.readFileSync(path.join(sliceDir, "key-frames", "promotion-decisions.json"), "utf8"),
     );

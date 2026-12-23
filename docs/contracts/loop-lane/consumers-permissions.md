@@ -1,7 +1,8 @@
 # Permission modes
 
-Root `AGENTS.md` ("Unattended lanes") holds the rules every session loads: no bypass mode and no
-hook `ask` in a lane. This subsection holds which mode each lane runs in.
+No lane uses bypass mode or `--dangerously-skip-permissions`, and no hook returns `ask` in a lane
+([hook input rewriting](../hook-input-rewriting/README.md)). This subsection holds which mode each
+lane runs in.
 
 - **Local lanes** launch with `--permission-mode auto`. When the auto-mode classifier denies a
   lane's action, the denial comes back to the session as an error tool result and the session

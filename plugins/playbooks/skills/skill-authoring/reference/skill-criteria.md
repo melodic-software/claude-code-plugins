@@ -245,7 +245,7 @@ reads it. A key nothing reads is cut.
 ## History and provenance
 
 - No PR or issue numbers, "added in" notes, incident narratives or date-conditional guidance in a
-  skill. Git, the CHANGELOG, issues and ADRs hold history.
+  skill. Git, the CHANGELOG and issues hold history.
 - Exempt: cross-repo `owner/repo#N` pointers to an upstream bug; a bare `#N` its block also cites
   upstream (as `owner/repo#N` or an `/issues/N` or `/pull/N` URL); and stored-value records
   carrying an as-of date and recheck trigger, per the

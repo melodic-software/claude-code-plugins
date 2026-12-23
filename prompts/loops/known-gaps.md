@@ -1,11 +1,12 @@
 # Known gaps that outlive any one repository
 
-- **No relaunch owner.** Nothing restarts a stopped lane; a cycle-budget
-  hit, crash, or harness restart writes a restart-request to a surface
-  with no consumer. `/schedule` is the wrong fix. It creates cloud
-  Routines with no access to local checkouts. A local option is a
-  scheduled headless `claude -p` reading each lane's telemetry
-  `restart_request`.
+- **A stopped lane relaunches only on a registered schedule.** A cycle-budget
+  hit, crash, or harness restart writes a restart-request to the lane's
+  telemetry. `/harness-ops:lanes` `consume-restarts` relaunches the lanes that
+  carry one, but only from an OS schedule the operator registers
+  (`consume-restarts print-schedule`); until then the operator restarts them.
+  `/schedule` is the wrong fix: it creates cloud Routines with no access to
+  local checkouts.
 - **Account rotation is detected only when attributable.** The rate-limit
   snapshot is last-writer-wins and carries `account.email` only when its
   writer could attribute the reading, so a paused lane catches a switch

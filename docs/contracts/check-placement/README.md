@@ -414,8 +414,8 @@ Drift line, shown to the user only:
 <plugin>: git hook <name> left under an earlier plugin name (remove <dir> and <marker> and any hook-manager line that runs <script>; ...); run /<plugin>:setup apply install-git-hooks
 ```
 
-The SessionStart drift check runs inside the plugin's `prerequisites.mjs probe`, which harness-ops'
-one SessionStart runner starts for each plugin that declares `session_probe` in its
+The SessionStart drift check runs inside the plugin's `prerequisites.mjs probe`, which
+plugin-diagnostics' one SessionStart runner starts for each plugin that declares `session_probe` in its
 `prerequisites.json` ([prerequisites](../prerequisites/README.md#the-checker)), so it adds no
 SessionStart row. A decline is recorded per clone by default, never committed; git shares
 `.git/config` and the hooks directory across every worktree of a clone, so the decline has the

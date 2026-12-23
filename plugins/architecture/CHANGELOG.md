@@ -3,6 +3,17 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.4.1] - 2026-12-23
+
+### Changed
+
+- `/architecture:adr audit` gives a record superseded in part one verdict: when a later record already holds the changed part, it is stale text, rewritten in place under its own number, not contradicted.
+- The `adr_retirement` option description covers every record the life cycle retires, not only a fully reversed one.
+
+### Fixed
+
+- `/architecture:map-flow` says how to name a handler written as a lambda when it refuses an entry point it cannot find.
+
 ## [7.4.0] - 2026-12-22
 
 ### Changed
