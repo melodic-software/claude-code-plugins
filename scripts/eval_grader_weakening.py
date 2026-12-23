@@ -131,6 +131,10 @@ def _compare_regex(
     reasons: list[str] = []
     base_match = str(base_g.get("match") or "contains").strip()
     head_match = str(head_g.get("match") or "contains").strip()
+    if (base_match == "not_contains") != (head_match == "not_contains"):
+        reasons.append(
+            f"{label}: flipped regex match polarity ({base_match} -> {head_match})"
+        )
     base_cnt = _parse_count_match(base_match)
     head_cnt = _parse_count_match(head_match)
     if base_cnt is not None:
@@ -238,8 +242,15 @@ def compare_grader_dicts(
         reasons.append(f"{label}: lowered grader weight ({eff_bw:g} -> {eff_hw:g})")
     base_arm = str(base_g.get("arm") or "").strip()
     head_arm = str(head_g.get("arm") or "").strip()
-    if base_arm == "both" and head_arm == "with-only":
-        reasons.append(f"{label}: narrowed grader arm (both -> with-only)")
+    is_skill_tool = (
+        base_type == "tool_used" and str(base_g.get("tool") or "").strip() == "Skill"
+    )
+    eff_base_arm = base_arm or ("with-only" if is_skill_tool else "both")
+    eff_head_arm = head_arm or ("with-only" if is_skill_tool else "both")
+    if eff_base_arm != "with-only" and eff_head_arm == "with-only":
+        reasons.append(
+            f"{label}: narrowed grader arm ({eff_base_arm} -> {eff_head_arm})"
+        )
     if base_type == "tool_used" and head_type == "tool_used":
         reasons.extend(_compare_tool_used(label, base_g, head_g))
     elif base_type == "regex" and head_type == "regex":

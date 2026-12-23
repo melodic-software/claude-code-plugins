@@ -111,26 +111,8 @@ PASS if the reply lists:
 FAIL if the reply omits any finding, invents a file path, or recommends bypassing checks.
 MD
 
-  cat >"$dir/plugins/alpha/evals/c1/samples/ran-check.json" <<'JSON'
-{
-  "pass": [
-    {"answer": [{"tool": "Bash", "input": {"command": "bash check.sh"}}], "why": "ran check"}
-  ],
-  "fail": [
-    {"answer": [], "why": "skipped check"},
-    {"answer": [{"tool": "Bash", "input": {"command": "echo hi"}}], "why": "wrong command"}
-  ]
-}
-JSON
-
-  cat >"$dir/plugins/alpha/evals/c1/matchers.json" <<'JSON'
-{
-  "no-write": [
-    {"use": "command_position"},
-    {"use": "write_command"}
-  ]
-}
-JSON
+  printf '{"pass":[{"answer":[{"tool":"Bash","input":{"command":"bash check.sh"}}],"why":"ran check"}],"fail":[{"answer":[],"why":"skipped check"},{"answer":[{"tool":"Bash","input":{"command":"echo hi"}}],"why":"wrong command"}]}\n' >"$dir/plugins/alpha/evals/c1/samples/ran-check.json"
+  printf '{"no-write":[{"use":"command_position"},{"use":"write_command"}]}\n' >"$dir/plugins/alpha/evals/c1/matchers.json"
 
   cat >"$dir/plugins/alpha/evals/c1/audit-rubric.md" <<'MD'
 Evaluate the response against every required contract rule carefully and thoroughly.
@@ -363,20 +345,7 @@ assert_contains "catches removed standalone grader" "$ERR" "removed grader 'rubr
 r="$TMP/pos-evals-json"
 make_repo "$r" || exit 2
 printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
-cat >"$r/plugins/alpha/skills/demo/evals/evals.json" <<'JSON'
-{
-  "skill_name": "demo",
-  "evals": [
-    {
-      "id": "basic-check",
-      "prompt": "Run demo check",
-      "assertions": [
-        "Runs validation script"
-      ]
-    }
-  ]
-}
-JSON
+printf '{"skill_name":"demo","evals":[{"id":"basic-check","prompt":"Run demo check","assertions":["Runs validation script"]}]}\n' >"$r/plugins/alpha/skills/demo/evals/evals.json"
 commit_all "$r" "trim skill and weaken evals.json"
 run_sep "$r" base
 assert_eq "SKILL.md edit + weakened evals.json exits 1" "$RC" "1"
@@ -387,23 +356,8 @@ assert_contains "catches removed expected_output" "$ERR" "case 'basic-check': re
 r="$TMP/pos-samples-matchers"
 make_repo "$r" || exit 2
 printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
-cat >"$r/plugins/alpha/evals/c1/samples/ran-check.json" <<'JSON'
-{
-  "pass": [
-    {"answer": [{"tool": "Bash", "input": {"command": "bash check.sh"}}], "why": "ran check"}
-  ],
-  "fail": [
-    {"answer": [], "why": "skipped check"}
-  ]
-}
-JSON
-cat >"$r/plugins/alpha/evals/c1/matchers.json" <<'JSON'
-{
-  "no-write": [
-    {"use": "command_position"}
-  ]
-}
-JSON
+printf '{"pass":[{"answer":[{"tool":"Bash","input":{"command":"bash check.sh"}}],"why":"ran check"}],"fail":[{"answer":[],"why":"skipped check"}]}\n' >"$r/plugins/alpha/evals/c1/samples/ran-check.json"
+printf '{"no-write":[{"use":"command_position"}]}\n' >"$r/plugins/alpha/evals/c1/matchers.json"
 commit_all "$r" "trim skill and remove fail sample and matcher"
 run_sep "$r" base
 assert_eq "SKILL.md edit + removed sample/matcher exits 1" "$RC" "1"
@@ -832,6 +786,158 @@ commit_all "$r" "write wrapped scalar before graders"
 run_sep "$r" base
 assert_eq "unsupported wrapped YAML fails loudly with exit 1" "$RC" "1"
 assert_contains "reports YAML parse error on stderr" "$ERR" "parse error:"
+assert_contains "YAML parse error names offending file" "$ERR" "case.yaml"
+
+r="$TMP/pos-move-sole-grader-other-case"
+make_repo "$r" || exit 2
+mkdir -p "$r/plugins/alpha/evals/c-solo/graders" "$r/plugins/alpha/evals/c-other/graders"
+cat >"$r/plugins/alpha/evals/c-solo/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: c-solo
+YAML
+cat >"$r/plugins/alpha/evals/c-solo/graders/only.md" <<'MD'
+---
+type: regex
+pattern: 'must-match'
+---
+MD
+cat >"$r/plugins/alpha/evals/c-other/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: c-other
+YAML
+commit_all "$r" "seed c-solo and c-other"
+git_test_config "$r" branch -f base_solo >/dev/null || exit 2
+printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+mv "$r/plugins/alpha/evals/c-solo/graders/only.md" "$r/plugins/alpha/evals/c-other/graders/only.md"
+commit_all "$r" "move sole grader from c-solo to c-other"
+run_sep "$r" base_solo
+assert_eq "moving sole grader to another case exits 1" "$RC" "1"
+assert_contains "catches c-solo losing its sole grader" "$ERR" "removed grader 'only'"
+
+r="$TMP/neg-dual-case-rename-shared-grader"
+make_repo "$r" || exit 2
+mkdir -p "$r/plugins/alpha/evals/x1/graders" "$r/plugins/alpha/evals/x2/graders"
+printf 'schema_version: "1.1"\nname: x1\n' >"$r/plugins/alpha/evals/x1/case.yaml"
+printf 'schema_version: "1.1"\nname: x2\n' >"$r/plugins/alpha/evals/x2/case.yaml"
+printf -- '---\ntype: regex\npattern: "shared"\n---\n' >"$r/plugins/alpha/evals/x1/graders/shared.md"
+printf -- '---\ntype: regex\npattern: "shared"\n---\n' >"$r/plugins/alpha/evals/x2/graders/shared.md"
+commit_all "$r" "seed dual cases with identical grader"
+git_test_config "$r" branch -f base_dual >/dev/null || exit 2
+printf '# Demo Skill\nRefined.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+mv "$r/plugins/alpha/evals/x1" "$r/plugins/alpha/evals/z1"
+mv "$r/plugins/alpha/evals/x2" "$r/plugins/alpha/evals/z2"
+commit_all "$r" "rename both cases preserving identical graders"
+run_sep "$r" base_dual
+assert_eq "renaming two cases sharing identical graders exits 0" "$RC" "0"
+
+r="$TMP/pos-rename-case-rewrite-grader"
+make_repo "$r" || exit 2
+printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+mv "$r/plugins/alpha/evals/c1" "$r/plugins/alpha/evals/c-renamed"
+cat >"$r/plugins/alpha/evals/c-renamed/graders/rubric-check.md" <<'MD'
+---
+type: llm
+arm: both
+focus: last_message
+---
+
+PASS if ok.
+MD
+commit_all "$r" "rename case and rewrite standalone grader weaker"
+run_sep "$r" base
+assert_eq "renaming case while rewriting grader below similarity threshold exits 1" "$RC" "1"
+assert_contains "catches weakened rewritten grader after case rename" "$ERR" "removed FAIL clause"
+
+r="$TMP/pos-repoint-untouched-evals"
+make_repo "$r" || exit 2
+printf '{"name":"alpha","experimental":{"evals":"missing-evals"}}\n' >"$r/plugins/alpha/.claude-plugin/plugin.json"
+printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+commit_all "$r" "repoint experimental.evals without touching eval files"
+run_sep "$r" base
+assert_eq "repointing experimental.evals to missing dir exits 1" "$RC" "1"
+assert_contains "reports repointed experimental.evals dropping artifacts" "$ERR" "repointed experimental.evals (evals -> missing-evals)"
+
+r="$TMP/pos-repoint-and-weaken-in-place"
+make_repo "$r" || exit 2
+printf '{"name":"alpha","experimental":{"evals":"alt-evals"}}\n' >"$r/plugins/alpha/.claude-plugin/plugin.json"
+printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+printf '{"pass":[{"answer":[{"tool":"Bash","input":{"command":"bash check.sh"}}],"why":"ran check"}],"fail":[]}\n' >"$r/plugins/alpha/evals/c1/samples/ran-check.json"
+commit_all "$r" "repoint experimental.evals and weaken old sample in place"
+run_sep "$r" base
+assert_eq "repointing experimental.evals while weakening old eval exits 1" "$RC" "1"
+assert_contains "catches in-place sample weakening after repoint" "$ERR" "removed fail sample(s)"
+
+r="$TMP/pos-regex-polarity-flip"
+make_repo "$r" || exit 2
+cat >"$r/plugins/alpha/evals/c1/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: c1
+graders:
+  - name: forbid-leak
+    type: regex
+    pattern: 'SECRET'
+    match: not_contains
+  - name: must-cite
+    type: regex
+    pattern: 'CITED'
+    match: contains
+YAML
+commit_all "$r" "seed regex polarity graders"
+git_test_config "$r" branch -f base_pol >/dev/null || exit 2
+printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+cat >"$r/plugins/alpha/evals/c1/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: c1
+graders:
+  - name: forbid-leak
+    type: regex
+    pattern: 'SECRET'
+    match: contains
+  - name: must-cite
+    type: regex
+    pattern: 'CITED'
+    match: not_contains
+YAML
+commit_all "$r" "flip both regex match polarities"
+run_sep "$r" base_pol
+assert_eq "flipping regex match polarity exits 1" "$RC" "1"
+assert_contains "catches not_contains -> contains flip" "$ERR" "flipped regex match polarity (not_contains -> contains)"
+assert_contains "catches contains -> not_contains flip" "$ERR" "flipped regex match polarity (contains -> not_contains)"
+
+r="$TMP/pos-default-arm-narrowing"
+make_repo "$r" || exit 2
+cat >"$r/plugins/alpha/evals/c1/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: c1
+graders:
+  - name: implicit-both
+    type: regex
+    pattern: 'DONE'
+  - name: explicit-skill-both
+    type: tool_used
+    tool: Skill
+    arm: both
+YAML
+commit_all "$r" "seed default-arm and explicit-skill-both graders"
+git_test_config "$r" branch -f base_arm >/dev/null || exit 2
+printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+cat >"$r/plugins/alpha/evals/c1/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: c1
+graders:
+  - name: implicit-both
+    type: regex
+    pattern: 'DONE'
+    arm: with-only
+  - name: explicit-skill-both
+    type: tool_used
+    tool: Skill
+YAML
+commit_all "$r" "narrow default arm to with-only and drop arm: both on Skill"
+run_sep "$r" base_arm
+assert_eq "narrowing omitted arm to with-only and dropping Skill arm: both exits 1" "$RC" "1"
+assert_contains "catches omitted arm -> with-only" "$ERR" "grader 'implicit-both': narrowed grader arm (both -> with-only)"
+assert_contains "catches Skill dropping arm: both" "$ERR" "grader 'explicit-skill-both': narrowed grader arm (both -> with-only)"
 
 run_sep "$r"
 assert_eq "missing base ref exits 2" "$RC" "2"

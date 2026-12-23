@@ -447,13 +447,14 @@ def _is_retired_skill_eval(rel_path: str, retired_skills: set[tuple[str, str]]) 
 
 
 def _check_modified_eval_file(reader: RepoReader, ev: EvalDiff) -> list[Weakening]:
-    if ev.new_eroot is None:
+    eroot = ev.new_eroot or ev.old_eroot
+    if eroot is None:
         return []
     old_text = reader.read_base(ev.entry.old_path)
     new_text = reader.read_head(ev.entry.new_path)
     if old_text is None or new_text is None:
         return []
-    prefix = ev.new_eroot + "/"
+    prefix = eroot + "/"
     if not ev.entry.new_path.startswith(prefix):
         return []
     inner = ev.entry.new_path[len(prefix) :].split("/")
@@ -477,6 +478,7 @@ def _record_deleted_entry(
     entry: DiffEntry,
     eroot: str,
     deleted_cases: set[str],
+    case_renames: dict[str, str],
     touched_case_pairs: set[tuple[str, str]],
 ) -> Weakening | None:
     case_dir = _case_dir_for_eval_file(entry.old_path, eroot)
@@ -489,7 +491,7 @@ def _record_deleted_entry(
             return Weakening(entry.old_path, reason)
         return None
     if case_dir is not None and entry.old_path.endswith(".md"):
-        touched_case_pairs.add((case_dir, case_dir))
+        touched_case_pairs.add((case_dir, case_renames.get(case_dir, case_dir)))
     return None
 
 
@@ -544,18 +546,16 @@ def _record_modified_case_pair(
         if ev.old_eroot
         else None
     )
+    if old_cd:
+        touched_case_pairs.add((old_cd, case_renames.get(old_cd, old_cd)))
+        return
     new_cd = (
         _case_dir_for_eval_file(ev.entry.new_path, ev.new_eroot)
         if ev.new_eroot
         else None
     )
-    if not old_cd or not new_cd:
-        return
-    mapped_new = case_renames.get(old_cd, new_cd)
-    if old_cd != new_cd and mapped_new != new_cd:
-        touched_case_pairs.add((old_cd, old_cd))
-    else:
-        touched_case_pairs.add((old_cd, mapped_new))
+    if new_cd:
+        touched_case_pairs.add((new_cd, new_cd))
 
 
 def _collect_plugin_weakenings(
@@ -576,7 +576,11 @@ def _collect_plugin_weakenings(
             ):
                 continue
             item = _record_deleted_entry(
-                ev.entry, ev.old_eroot, deleted_cases, touched_case_pairs
+                ev.entry,
+                ev.old_eroot,
+                deleted_cases,
+                case_renames,
+                touched_case_pairs,
             )
             if item is not None:
                 weakenings.append(item)
@@ -717,6 +721,43 @@ def _ingest_diff_entry(
         buckets.eval_by_plugin[plugin].append(EvalDiff(entry, old_eroot, new_eroot))
 
 
+def _check_eval_dir_repoint(
+    reader: RepoReader, plugin: str, base_dir: str, head_dir: str
+) -> list[Weakening]:
+    base_root = f"plugins/{plugin}/{base_dir}"
+    head_root = f"plugins/{plugin}/{head_dir}"
+    base_files = reader.list_dir("base", base_root)
+    head_files = set(reader.list_dir("head", head_root))
+    base_artifacts = [
+        p for p in base_files if _eval_artifact_role(p, base_root) is not None
+    ]
+    if not base_artifacts:
+        return []
+    weakenings: list[Weakening] = []
+    missing = 0
+    checked_cases: set[str] = set()
+    for bp in base_artifacts:
+        rel = bp[len(base_root) + 1 :]
+        hp = f"{head_root}/{rel}"
+        if hp not in head_files:
+            missing += 1
+            continue
+        case_dir = _case_dir_for_eval_file(bp, base_root)
+        if case_dir and case_dir not in checked_cases:
+            checked_cases.add(case_dir)
+            new_cd = f"{head_root}/{case_dir[len(base_root) + 1 :]}"
+            weakenings.extend(check_case_dir_weakening(reader, case_dir, new_cd))
+    if missing:
+        weakenings.append(
+            Weakening(
+                f"plugins/{plugin}/.claude-plugin/plugin.json",
+                f"repointed experimental.evals ({base_dir} -> {head_dir}) "
+                f"dropping {missing} eval artifact(s)",
+            )
+        )
+    return weakenings
+
+
 def analyze_diff(
     reader: RepoReader,
     entries: list[DiffEntry],
@@ -734,11 +775,21 @@ def analyze_diff(
         _ingest_diff_entry(reader, entry, buckets)
 
     findings: list[PluginFindings] = []
-    shared = sorted(set(buckets.inst_by_plugin) & set(buckets.eval_by_plugin))
-    for plugin in shared:
-        weakenings = _collect_plugin_weakenings(
-            reader, buckets.eval_by_plugin[plugin], retired_skills
-        )
+    for plugin in sorted(buckets.inst_by_plugin):
+        weakenings: list[Weakening] = []
+        base_dir = _get_eval_dir(reader, buckets, plugin, "base") or "evals"
+        head_dir = _get_eval_dir(reader, buckets, plugin, "head") or "evals"
+        if base_dir != head_dir:
+            weakenings.extend(
+                _check_eval_dir_repoint(reader, plugin, base_dir, head_dir)
+            )
+        if plugin in buckets.eval_by_plugin:
+            weakenings.extend(
+                _collect_plugin_weakenings(
+                    reader, buckets.eval_by_plugin[plugin], retired_skills
+                )
+            )
+        weakenings = _dedupe_weakenings(weakenings, set())
         if weakenings:
             findings.append(
                 PluginFindings(
@@ -772,8 +823,8 @@ def _format_findings(findings: list[PluginFindings]) -> str:
         lines.extend(f"  eval weakening: {w.path}: {w.reason}" for w in pf.weakenings)
     lines.append(
         "Remediation: split into two separate PRs (land the skill/instruction change "
-        "against unchanged evals, and refactor/retire eval cases or graders in a "
-        "separate PR), or escalate for human review."
+        "against unchanged evals, and refactor or retire eval cases/graders in a "
+        "separate PR)."
     )
     return "\n".join(lines)
 

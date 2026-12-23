@@ -334,7 +334,10 @@ def parse_yaml_mapping(text: str, rel_path: str) -> dict[str, Any]:
     prepared = _prepare_yaml_lines(text)
     if not prepared:
         return {}
-    value, next_idx = _parse_block(prepared, 0, 0)
+    try:
+        value, next_idx = _parse_block(prepared, 0, 0)
+    except ParseError as exc:
+        raise ParseError(f"{rel_path}: {exc}") from exc
     if next_idx < len(prepared):
         raise ParseError(
             f"{rel_path}: unparsed trailing YAML near {prepared[next_idx][1]!r}"
