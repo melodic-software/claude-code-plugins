@@ -3,6 +3,12 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [14.0.1] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `setup-apply.mjs` that this plugin carries. Behavior is unchanged.
+
 ## [14.0.0] - 2026-12-23
 
 ### Changed

@@ -57,7 +57,9 @@ send_to_intake() {
 }
 
 fix_work() {
-  local check="$1" sha="$2" signal="$3" on_record="$4" merges="$5" run_link="$6" fix_marker="$7" note="$8"
+  local check="$1" sha="$2" signal="$3" on_record="$4" merges="$5" run_link="$6"
+  local fix_marker="<!-- post-merge-fix check=$check -->"
+  local note="This check failed on main again at \`$sha\`. Merge range: $merges. Run: $run_link"
   local found fix_number fix_state fix_reason fix_body job old
   fix_missed='' fix_missed_issue='' fix_open='' fix_handled=''
   job="${check%% (*}" old="${job// /-}"
@@ -220,9 +222,7 @@ retry_undelivered() {
     if [[ "$failing" =~ ^https://[A-Za-z0-9./-]+/actions/runs/[1-9][0-9]*/attempts/[1-9][0-9]*$ ]]; then
       run_link="$failing"
     fi
-    fix_work "$check" "$sha" "$signal" "$on_record" "see $on_record" "$run_link" \
-      "<!-- post-merge-fix check=$check -->" \
-      "This check failed on main again at \`$sha\`. Merge range: see $on_record. Run: $run_link"
+    fix_work "$check" "$sha" "$signal" "$on_record" "see $on_record" "$run_link"
     if [[ -n "$fix_handled" ]]; then
       sent[$fix_handled]=1
     fi

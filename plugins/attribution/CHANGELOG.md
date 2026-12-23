@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.25.15] - 2026-12-23
+
+### Changed
+
+- The detector-findings reference states correctly which part of a findings file the ai-slop script writes, no longer repeats remedy counts that had gone stale, and its adopters list displays as one table.
+
 ## [0.25.14] - 2026-12-23
 
 ### Changed

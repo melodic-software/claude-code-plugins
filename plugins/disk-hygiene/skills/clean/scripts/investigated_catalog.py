@@ -155,7 +155,17 @@ class _TargetIndex:
     answers_elsewhere: dict[tuple[Any, Any, Any], list[dict[str, Any]]]
     target: str
     entries: list[dict[str, Any]]
-    descendant_index: dict[str, list[str]] | None = None
+    descendant_index: dict[str, list[str]]
+
+    def holds(self, record: dict[str, Any], entry: dict[str, Any]) -> bool:
+        return identity_holds(
+            record, entry, self.entries, descendant_index=self.descendant_index
+        )
+
+    def descendants(self, entry: dict[str, Any]) -> list[str] | None:
+        return descendants_of(
+            entry, self.entries, descendant_index=self.descendant_index
+        )
 
 
 @dataclass(frozen=True)
@@ -182,9 +192,7 @@ def _other_target_answer(
     if local is not None and not local["question"]:
         return None
     for record in ctx.answers_elsewhere.get(_identity_key(identity_of(entry)), []):
-        if record["target"] != ctx.target and identity_holds(
-            record, entry, ctx.entries, descendant_index=ctx.descendant_index
-        ):
+        if record["target"] != ctx.target and ctx.holds(record, entry):
             return record
     return None
 
@@ -231,10 +239,7 @@ def _uncataloged(
     scope: dict[str, list[str]],
     records: dict[tuple[str, str], dict[str, Any]],
     reused: dict[str, dict[str, Any]],
-    target_owned: bool = False,
 ) -> list[dict[str, Any]]:
-    if target_owned:
-        return []
     owners = {
         path
         for (record_target, path), record in records.items()
@@ -271,9 +276,7 @@ def _unresolved_record(
         "target": ctx.target,
         "path": path,
         "identity": identity_of(entry),
-        "descendant_set": descendants_of(
-            entry, ctx.entries, descendant_index=ctx.descendant_index
-        ),
+        "descendant_set": ctx.descendants(entry),
         "owner": None,
         "provenance": _unresolved_provenance(path),
         "evidence": [],
@@ -392,9 +395,7 @@ def _refresh_catalog_records(
     reused: dict[str, dict[str, Any]] = {}
     for path, entry in by_path.items():
         previous = records.get((ctx.target, path))
-        holds = previous is not None and identity_holds(
-            previous, entry, ctx.entries, descendant_index=ctx.descendant_index
-        )
+        holds = previous is not None and ctx.holds(previous, entry)
         if answer := _other_target_answer(ctx, entry, previous if holds else None):
             records.pop((ctx.target, path), None)
             reused[path] = answer
@@ -403,11 +404,7 @@ def _refresh_catalog_records(
             records[(ctx.target, path)] = {
                 **previous,
                 "descendant_set": (
-                    descendants_of(
-                        entry, ctx.entries, descendant_index=ctx.descendant_index
-                    )
-                    if stored is None
-                    else stored
+                    ctx.descendants(entry) if stored is None else stored
                 ),
                 "size": _size(entry),
                 "last_seen_run": run_id,
@@ -476,12 +473,12 @@ def sync_catalog(
         "records": [records[key] for key in sorted(records)],
     }
     target_answer = _scan_target_answer(snapshot, ctx)
-    uncataloged = _uncataloged(
-        target,
-        catalog_scope(snapshot, inputs.positional),
-        records,
-        reused,
-        bool(target_answer and target_answer.get(OWNER_LEVEL_KEY)),
+    uncataloged = (
+        []
+        if target_answer and target_answer.get(OWNER_LEVEL_KEY)
+        else _uncataloged(
+            target, catalog_scope(snapshot, inputs.positional), records, reused
+        )
     )
     outcome = _SyncOutcome(state, reused, unmatched, uncataloged)
     return catalog, _report(target, records, outcome)
@@ -550,9 +547,7 @@ def annotate_entries(snapshot: dict[str, Any], catalog: dict[str, Any]) -> None:
         entry.pop("prior_disposition", None)
         entry.pop("prior_unresolved", None)
         record = records.get((target, entry["path"]))
-        if record is not None and not identity_holds(
-            record, entry, entries, descendant_index=descendant_index
-        ):
+        if record is not None and not ctx.holds(record, entry):
             record = None
         record = _other_target_answer(ctx, entry, record) or record
         if record is None:

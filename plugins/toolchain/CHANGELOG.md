@@ -3,6 +3,12 @@
 All notable changes to the `toolchain` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.6.8] - 2026-12-23
+
+### Changed
+
+- The suppression scan does less repeated work per line and per file. Its output is unchanged.
+
 ## [3.6.7] - 2026-12-23
 
 ### Changed

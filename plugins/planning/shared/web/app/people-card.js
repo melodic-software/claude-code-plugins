@@ -23,7 +23,7 @@ export function initPeopleCard(ctx) {
     merge.onclick = () => {
       const p = getPid();
       if (ui.pop === pcard && ui.pcard?.pid === p) { ui.mergeFrom = ui.mergeFrom === p ? "" : p; ui.mergeTo = ""; fillPcard(); return; }
-      merge.dataset.pid = p; merge.dataset.name = nameOf(p); showCard(merge, true); delete merge.dataset.pid; delete merge.dataset.name;
+      showCard(merge, true, { pid: p, name: nameOf(p) });
       ui.mergeFrom = p; ui.mergeTo = ""; fillPcard();
     };
     remove.onclick = guarded(() => !gone() && removeAsk(nameOf(getPid())), () => {
@@ -48,10 +48,10 @@ export function initPeopleCard(ctx) {
 
   let hoverT = 0, hideT = 0;
   const pidEl = t => t?.closest?.("[data-pid]");
-  function showCard(el, pinned) {
+  function showCard(el, pinned, who = el.dataset) {
     clearTimeout(hoverT); clearTimeout(hideT);
     if (pinned) ctx.fn.closePop();
-    ui.pcard = { pid: el.dataset.pid, name: el.dataset.name || "", anchor: el, pinned, sig: "" };
+    ui.pcard = { pid: who.pid, name: who.name || "", anchor: el, pinned, sig: "" };
     ui.mergeFrom = ""; ui.mergeTo = ""; ui.renaming = false; ui.renameFor = null; ui.renameDraft = null;
     pcard.hidden = false;
     fillPcard();

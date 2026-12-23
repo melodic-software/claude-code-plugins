@@ -23,6 +23,12 @@ def _load_json(path: Path) -> Any | None:
         return None
 
 
+def load_object(path: Path) -> dict[str, Any]:
+    """Load a JSON object, or {} when the file is missing, invalid, or another type."""
+    data = _load_json(path)
+    return data if isinstance(data, dict) else {}
+
+
 def scan_disk(root: Path) -> dict[str, Any]:
     """Scan a Claude Code config root for settings, marketplaces, and plugins."""
     out: dict[str, Any] = {"config_dir": str(root), "exists": root.is_dir()}
@@ -39,9 +45,7 @@ def scan_disk(root: Path) -> dict[str, Any]:
         out["enabled_plugins"] = {"total_entries": 0, "enabled": [], "disabled": []}
         out["enabled_plugins_note"] = "no enabledPlugins map in settings.json"
 
-    known = _load_json(root / "plugins" / "known_marketplaces.json")
-    if not isinstance(known, dict):
-        known = {}
+    known = load_object(root / "plugins" / "known_marketplaces.json")
     marketplaces: dict[str, Any] = {}
     for name, entry in known.items():
         meta = entry or {}
@@ -185,7 +189,7 @@ def scan_config_scope(root: Path) -> dict[str, Any]:
     settings = _load_json(root / "settings.json") or {}
     if isinstance(settings.get("hooks"), dict):
         out["hooks_events"] = sorted(settings["hooks"].keys())
-    mcp = _load_json(root / ".mcp.json")
-    if isinstance(mcp, dict) and isinstance(mcp.get("mcpServers"), dict):
+    mcp = load_object(root / ".mcp.json")
+    if isinstance(mcp.get("mcpServers"), dict):
         out["mcp_servers"] = sorted(mcp["mcpServers"].keys())
     return out

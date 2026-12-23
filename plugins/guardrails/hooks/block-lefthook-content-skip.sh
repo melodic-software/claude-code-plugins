@@ -37,18 +37,26 @@ esac
 LCS_PATH="${HOOK_JQ_FIELDS[1]}"
 lefthook::is_local_config "$LCS_PATH" || exit 0
 
-lcs_block() {
-  printf '%s\n' "BLOCKED: this ${HOOK_JQ_FIELDS[0]} of $LCS_PATH $1. $LEFTHOOK_CONTENT_SKIP_MSG" >&2
+lcs_judge() {
+  lefthook::config_skips_content "$2" || return 0
+  printf '%s\n' "BLOCKED: this ${HOOK_JQ_FIELDS[0]} $1 $LEFTHOOK_CONTENT_FOUND in $LCS_PATH. $LEFTHOOK_CONTENT_SKIP_MSG" >&2
   exit 2
 }
 
 if [[ "${HOOK_JQ_FIELDS[0]}" == Write ]]; then
-  lefthook::names_content_job "${HOOK_JQ_FIELDS[2]}" && lcs_block "overrides a guardrails content scan job"
+  lcs_judge puts "${HOOK_JQ_FIELDS[2]}"
   exit 0
 fi
-lefthook::names_content_job "${HOOK_JQ_FIELDS[3]}" && lcs_block "overrides a guardrails content scan job"
-lefthook::names_content_job "${HOOK_JQ_FIELDS[4]}" && exit 0
-[[ -f "$LCS_PATH" && -r "$LCS_PATH" ]] || exit 0
-lefthook::names_content_job "$(<"$LCS_PATH")" &&
-  lcs_block "changes a file that already overrides a guardrails content scan job; delete that entry first"
+
+LCS_NEW="${HOOK_JQ_FIELDS[3]}"
+LCS_OLD="${HOOK_JQ_FIELDS[4]}"
+LCS_TEXT=""
+[[ -f "$LCS_PATH" && -r "$LCS_PATH" ]] && IFS= read -r -d '' LCS_TEXT <"$LCS_PATH"
+LCS_TEXT="${LCS_TEXT//$'\r'/}"
+if [[ -n "$LCS_OLD" && "$LCS_TEXT" == *"$LCS_OLD"* ]]; then
+  LCS_TEXT=${LCS_TEXT//"$LCS_OLD"/"$LCS_NEW"}
+else
+  lcs_judge puts "$LCS_NEW"
+fi
+lcs_judge leaves "$LCS_TEXT"
 exit 0

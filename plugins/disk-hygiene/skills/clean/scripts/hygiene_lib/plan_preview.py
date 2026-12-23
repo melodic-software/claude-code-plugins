@@ -17,6 +17,7 @@ from hygiene_lib.constants import (
     TIER_RANK,
     HygieneError,
 )
+from hygiene_lib.handles import handle_state_contest_reason
 from hygiene_lib.plan_validation import validate_plan
 from hygiene_lib.platform_fs import has_linkish_component
 from hygiene_lib.policy_rules import (
@@ -34,8 +35,8 @@ from hygiene_lib.rollup import (
     entry_is_empty_directory,
     entry_logical_file_bytes,
     entry_map,
-    entry_reclaimable_local_bytes,
     overlaps_truncated,
+    reclaimable_local_bytes,
     subtree_names,
 )
 from hygiene_lib.root_children import root_child_names_case_sensitive
@@ -123,10 +124,6 @@ def same_open_object(left: os.stat_result, right: os.stat_result) -> bool:
             stat.S_IFMT(left.st_mode) == stat.S_IFMT(right.st_mode),
         )
     )
-
-
-def same_removal_identity(path: Path, entry: dict[str, Any]) -> bool:
-    return same_identity(path, entry)
 
 
 def _validate_root_children_snapshot(snapshot: dict[str, Any], target: Path) -> None:
@@ -290,12 +287,9 @@ def _preview_live_state_blockers(
     if vcs:
         blockers.append(vcs)
     state, detail = engine.candidate_handle_state(ctx.target, path, expected_paths)
-    if state != "clear":
-        blockers.append(
-            {"open": "live-handle", "needs_elevation": "needs-elevation"}.get(
-                state, "handle-state-unverified"
-            )
-        )
+    handle_reason = handle_state_contest_reason(state, None)
+    if handle_reason is not None:
+        blockers.append(handle_reason)
     return state, detail
 
 
@@ -336,10 +330,8 @@ def _preview_candidate(
     logical_bytes = sum(
         entry_logical_file_bytes(ctx.entries[name]) for name in expected_paths
     )
-    reclaimable_bytes = sum(
-        value
-        for name in expected_paths
-        if (value := entry_reclaimable_local_bytes(ctx.entries[name])) is not None
+    reclaimable_bytes = reclaimable_local_bytes(
+        [ctx.entries[name] for name in expected_paths]
     )
     return {
         "path": relative,

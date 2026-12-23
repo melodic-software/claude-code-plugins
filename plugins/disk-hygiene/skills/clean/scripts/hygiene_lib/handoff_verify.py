@@ -92,6 +92,25 @@ def lstat_failure_verdict(relative: str, exc: OSError) -> dict[str, Any]:
     return {"path": relative, "verdict": "contested", "reasons": [reason]}
 
 
+def _verdict_item(
+    relative: str, drifted: set[str], contested: set[str]
+) -> dict[str, Any]:
+    verdict = "drifted" if drifted else "contested" if contested else "clear"
+    return {
+        "path": relative,
+        "verdict": verdict,
+        "reasons": sorted(drifted) + sorted(contested),
+    }
+
+
+def tracked_blocker_or_unverified(path: Path, target: Path) -> str | None:
+    """The VCS blocker of ``path``; a probe that fails counts as a blocker."""
+    try:
+        return engine.tracked_blocker(path, target)
+    except IO_AND_SUBPROCESS_ERRORS:
+        return "vcs-state-unverified"
+
+
 @dataclass(frozen=True)
 class _VerifyContext:
     target: Path
@@ -110,31 +129,12 @@ def _probe_container_live_state(
     drifted: set[str],
     contested: set[str],
 ) -> None:
-    current_paths: set[str] | None = None
-    try:
-        found_paths = engine.current_descendants(target, path)
-    except PermissionError:
-        contested.add("needs-elevation")
-    except (OSError, HygieneError):
-        contested.add("filesystem-state-unverified")
-    else:
-        current_paths = found_paths
-        if found_paths - expected_paths:
-            drifted.add("changed-since-scan")
-    try:
-        vcs = engine.tracked_blocker(path, target)
-    except IO_AND_SUBPROCESS_ERRORS:
-        vcs = "vcs-state-unverified"
-    if vcs:
-        contested.add(vcs)
-    handle_paths = current_paths if current_paths is not None else expected_paths
-    try:
-        state, detail = engine.candidate_handle_state(target, path, handle_paths)
-    except IO_AND_SUBPROCESS_ERRORS:
-        state, detail = "unverified", "handle-probe-failed"
-    handle_reason = handle_state_contest_reason(state, detail)
-    if handle_reason is not None:
-        contested.add(handle_reason)
+    current_paths = _current_handoff_paths(
+        target, path, expected_paths, False, contested
+    )
+    if current_paths - expected_paths:
+        drifted.add("changed-since-scan")
+    _probe_handoff_vcs_and_handles(target, path, current_paths, False, contested)
 
 
 def verify_emptied_container(ctx: _VerifyContext, relative: str) -> dict[str, Any]:
@@ -160,11 +160,8 @@ def verify_emptied_container(ctx: _VerifyContext, relative: str) -> dict[str, An
         _probe_container_live_state(
             ctx.target, path, expected_paths, drifted, contested
         )
-    verdict = "drifted" if drifted else "contested" if contested else "clear"
     return {
-        "path": relative,
-        "verdict": verdict,
-        "reasons": sorted(drifted) + sorted(contested),
+        **_verdict_item(relative, drifted, contested),
         **protection_matches_field(consumer_matches),
     }
 
@@ -258,10 +255,7 @@ def _probe_handoff_vcs_and_handles(
     evidence_verified: bool,
     contested: set[str],
 ) -> None:
-    try:
-        vcs = engine.tracked_blocker(path, target)
-    except IO_AND_SUBPROCESS_ERRORS:
-        vcs = "vcs-state-unverified"
+    vcs = tracked_blocker_or_unverified(path, target)
     if vcs and not (evidence_verified and vcs == "vcs-tracked-content"):
         contested.add(vcs)
     try:
@@ -321,14 +315,10 @@ def _verify_single_handoff_path(
         known_system_roots=ctx.known_system_roots,
         node_cache=node_cache,
     )
-    truncated = overlaps_truncated(relative, ctx.truncated_paths)
     overlapping_truncations = {
-        name
-        for name in ctx.truncated_paths
-        if name == relative
-        or name.startswith(relative + "/")
-        or relative.startswith(name + "/")
+        name for name in ctx.truncated_paths if overlaps_truncated(relative, {name})
     }
+    truncated = bool(overlapping_truncations)
     configured_git_truncations = {
         (PurePosixPath(repository) / GIT_METADATA_NAME).as_posix()
         for repository in candidate_evidence
@@ -386,11 +376,8 @@ def _verify_single_handoff_path(
         _probe_handoff_vcs_and_handles(
             ctx.target, path, expected_paths, evidence_verified, contested
         )
-    verdict = "drifted" if drifted else "contested" if contested else "clear"
     item: dict[str, Any] = {
-        "path": relative,
-        "verdict": verdict,
-        "reasons": sorted(drifted) + sorted(contested),
+        **_verdict_item(relative, drifted, contested),
         **protection_matches_field(consumer_matches),
     }
     if evidence_result is not None:
