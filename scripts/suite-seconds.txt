@@ -834,7 +834,6 @@ scripts/check-plugin-imports.test.sh 1
 scripts/check-plugin-manifest-presence.test.sh 1
 scripts/check-publisher-token-alignment.test.sh 1
 scripts/check-purged-em-dashes.test.sh 2
-scripts/check-queue-front-matter.test.sh 1
 scripts/check-script-contract.test.sh 26
 scripts/check-shell-portability.test.sh 23
 scripts/check-silent-revert.test.sh 31
