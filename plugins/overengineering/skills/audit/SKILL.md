@@ -89,8 +89,8 @@ Parse `$ARGUMENTS`, after taking out `--unattended` wherever it appears:
   rows, and a layer absent from `scope` was not walked rather than found empty. Layer-scoped passes
   are the supported way to cover a large surface; they compose by stable finding id.
 - **`--unattended`**, anywhere in the arguments: for low-confidence intent (§4), record
-  `OPEN-INTENT`, ask nothing, guess nothing. **Attended is the default**; the caller passes the flag,
-  and the mode is never inferred. The bare word `unattended` is not this flag and not a focus hint:
+  `OPEN-INTENT`, ask nothing, guess nothing. Without it, a run with nobody known to be
+  present is still unattended. The bare word `unattended` is not this flag and not a focus hint:
   stop and name `--unattended`.
 - **A target form** (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`, or the same request
   in words) with its value: selects several repositories ("Over several repositories").
@@ -186,7 +186,7 @@ qualitative bar carries the argument instead.
 
 When intent reconstruction scores MEDIUM or LOW (§4):
 
-- **Attended (default)**: ask checkpoint questions, recommendation first, one small numbered set,
+- **Attended**: ask checkpoint questions, recommendation first, one small numbered set,
   batched. Use `planning:interview`'s mechanics when enabled, otherwise ask inline.
 - **Unattended**: record `OPEN-INTENT` and move on. Never invent an intent.
 

@@ -19,7 +19,7 @@ Every shape below invokes the same line, and the two arguments are not optional 
 - **`--unattended` is mandatory for anything unwatched.** It selects the audit's unattended
   disposition for low-confidence intent (`<plugin-root>/context/scrutiny-method.md` §4): record `OPEN-INTENT`, ask
   nothing, guess nothing. The harness gives a prose skill no reliable probe for whether a human is
-  watching, so the caller owns the flag, and a scheduled run that omits it will sit waiting on a
+  watching, so the caller owns the flag, and a scheduled run that omits it can sit waiting on a
   checkpoint question nobody will answer.
 - **Layer scope is how a large surface fits.** A mature surface runs past a hundred items and does
   not fit one context window. A rotation of one or two layers per cycle, covering the ten-layer
