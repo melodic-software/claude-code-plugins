@@ -65,7 +65,6 @@
         ".github/scripts/pr-merge/rotation.mjs": 3,
         ".github/scripts/pr-merge/rotation.test.mjs": 4,
         ".github/scripts/pr-require-checks/dependency-relock.mjs": 3,
-        ".github/scripts/pr-require-checks/install-script-pin.mjs": 2,
         ".github/scripts/pr-unblock/dependency-classify.mjs": 15,
         ".github/scripts/upstream-apply-changelog/capture-probe.mjs": 1,
         ".github/scripts/upstream-apply-changelog/check-claude-function-flags.mjs": 1,
