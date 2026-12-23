@@ -33,16 +33,13 @@ windows_path() { cygpath -w "$1" 2>/dev/null || printf '%s' "$1"; }
 
 slug() { printf '%s' "$1" | sed 's/[:\\/.]/-/g'; }
 
-{
-  IFS= read -r repo_root
-  IFS= read -r git_common
-} < <(git rev-parse --show-toplevel --git-common-dir 2>/dev/null | tr -d '\r')
+repo_root=$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')
 
 config_root="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 session_data_dir="$config_root/projects/$(slug "$(windows_path "${repo_root:-$(pwd)}")")"
 
 if [[ -n "$repo_root" ]]; then
-  git_common=$(cd "$git_common" 2>/dev/null && pwd)
+  git_common=$(cd "$(git rev-parse --git-common-dir 2>/dev/null | tr -d '\r')" 2>/dev/null && pwd)
   hub_slug=$(slug "$(windows_path "$git_common")")
 
   for cand in "$session_data_dir/memory" "$config_root/projects/$hub_slug/memory"; do

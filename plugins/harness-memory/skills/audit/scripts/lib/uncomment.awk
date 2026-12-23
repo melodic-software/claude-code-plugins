@@ -1,6 +1,3 @@
-# Remove every complete comment from s, each ending at the first `-->` after its
-# own opener. An opener with no close takes the rest of s and arms `incomment`,
-# holding the raw remainder so an unterminated block still counts at EOF.
 function uncomment(s,   p, q, out) {
   while ((p = index(s, "<!--")) > 0) {
     out = out substr(s, 1, p - 1)

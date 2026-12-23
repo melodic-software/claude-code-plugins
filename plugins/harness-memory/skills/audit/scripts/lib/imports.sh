@@ -50,8 +50,10 @@ il_realpath() {
   while [[ -L "$dir/$base" ]] && ((hops < 32)); do
     target="$(readlink "$dir/$base" 2>/dev/null)" || break
     [[ -n "$target" ]] || break
-    [[ "$target" == /* ]] || target="$dir/$target"
-    dir="$(cd -P "$(dirname "$target")" 2>/dev/null && pwd -P)" || break
+    case "$target" in
+      /*) dir="$(cd -P "$(dirname "$target")" 2>/dev/null && pwd -P)" || break ;;
+      *) dir="$(cd -P "$dir/$(dirname "$target")" 2>/dev/null && pwd -P)" || break ;;
+    esac
     base="$(basename "$target")"
     hops=$((hops + 1))
   done
