@@ -257,7 +257,6 @@ child_segments() {
   # shellcheck disable=SC2016  # the child shell expands these
   "$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; cb() { printf "<%s>" "$*"; }; hook::bash_parse_segments_shfmt "$2" cb; echo " rc=$?"' -- "$_T_ROOT" "$1" 2>&1
 }
-# A syntax error from the real shfmt.
 out=$(child_parse 'echo (')
 rc=$?
 if ((rc == 2)) && [[ "$out" == *BLOCKED* ]]; then
