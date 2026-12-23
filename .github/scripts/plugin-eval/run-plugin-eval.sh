@@ -108,7 +108,6 @@ if [[ "$DISPATCH" == true ]]; then
     args+=(--case "$CASE")
   fi
 fi
-# Every judge is known before the first suite runs, so a bad name in the last suite costs nothing.
 model_id="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)/plugins/evals/skills/plugin-eval/scripts/model_id.py"
 declare -A judges=()
 while IFS=$'\t' read -r dir eval_dir; do
