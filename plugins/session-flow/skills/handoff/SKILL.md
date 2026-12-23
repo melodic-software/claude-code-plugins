@@ -177,7 +177,7 @@ Before choosing a handoff method or waiting on work, read `zone` once this turn 
 `mcp__context-usage__status` (if enabled). Use ToolSearch if deferred and interpret
 [legacy zone names as the router does](../workflow/context/continuation.md), "Zone input (presence-gated)".
 If the user says urgent or the zone is `heavy`, follow the [urgent handoff procedure](../../reference/save-point.md#urgent-handoff).
-Write and validate the full file and skip the position panel and checklist echo. Otherwise use
+Write and validate the full file and skip the position panel and outcome lines. Otherwise use
 the normal path, including for a missing tool, `unknown`, or `evidence_degraded` alone.
 
 ## Reference other artifacts; promote durable value, never commit the file
@@ -339,7 +339,7 @@ goal, reconciles only recorded off-thread work and re-arms recurring work last, 
 resume-context hook (`resume_context_enabled`, on by default) adds that file to the turn the pasted
 directive starts, once per session; with it off, the directive's own clauses ask for the same.
 
-## Post-write enforcement checklist
+## Outcome lines and output order
 
 On the normal path, write one line per outcome below that applies, above the rails prompt. Never
 list the steps you took. Failure patterns: `context/gotchas.md`.

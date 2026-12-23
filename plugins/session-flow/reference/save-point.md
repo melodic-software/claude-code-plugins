@@ -105,7 +105,7 @@ use the full file path in the same turn. The normal file guards and refusal path
 3. On a repairable FAIL, make one repair and run `validate`. If the file still fails, show only
    `UNVALIDATED: <first failing line>` immediately above the copy instruction, outside the copy
    region. Emit the stored rails even on failure. On every verdict, skip the position panel and
-   checklist echo and end with the resume prompt.
+   any outcome line or checklist echo and end with the resume prompt.
 
 ## Redaction pass, mandatory on both paths
 
@@ -247,13 +247,22 @@ Walk it while writing the file; never write the section list from memory.
 
 That walk is for a file written by hand. A file `new` wrote already holds every section, and each
 slot says what goes in it, so fill from its slots. Beside them, read these sections, found by their
-headings, and leave the rest of both files:
+headings, and any section a skill step links. Leave the rest of both files:
 
 - [`structure.md`, "Full-path write procedure"](structure.md#full-path-write-procedure), down to its
-  "No project root" paragraph: the commands. After a predecessor, "What the writer owns" under
+  "No project root" paragraph: the commands. Outside a git work tree, that paragraph too. After a
+  predecessor, "What the writer owns" under
   ["Shape 3"](structure.md#shape-3-handoff-file-and-per-hop-archive) too.
-- [`handoff-body-sections.md`, "Environment to re-establish"](handoff-body-sections.md#environment-to-re-establish):
-  the task-list, claim, recurring-work and plugin entries.
+- ["Chain continuity, same task only"](structure.md#chain-continuity-same-task-only) in the same
+  file: whether to pass `--previous` or `--no-previous`.
+- [`handoff-body-sections.md`, "Constraints that must hold"](handoff-body-sections.md#constraints-that-must-hold),
+  for Current rules and the `Re-scan:` line: the evidence a recorded refusal or owner reservation
+  carries, and how the re-scan is done. Where it moves an entry under `Superseded:`, use the
+  `retire` list.
+- ["Environment to re-establish"](handoff-body-sections.md#environment-to-re-establish) in the same
+  file: the task-list, claim, recurring-work and plugin entries.
+- ["Remaining actions, in order"](handoff-body-sections.md#remaining-actions-in-order) in the same
+  file, when every action waits on someone else: the prework to list.
 - ["Original goal"](handoff-body-sections.md#original-goal) in the same file, when the goal was
   spread over several messages or the owner amended it.
 

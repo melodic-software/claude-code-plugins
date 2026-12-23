@@ -1,8 +1,8 @@
 # Handoff document structure + full-path write procedure
 
 Reference consulted while writing a full-path handoff (delivery-decision logic, meaning the STOP
-gate, the launch gates, and the exit checklists, stays in the citing skill's `SKILL.md`; path choice
-and destination resolution live in the sibling `save-point.md` engine doc).
+gate, the launch gates, and the outcome lines or exit checklists, stays in the citing skill's
+`SKILL.md`; path choice and destination resolution live in the sibling `save-point.md` engine doc).
 
 Reader is a session with no prior context. It will act on this file. Be specific. A vague handoff
 costs the next session a re-investigation, which is the cost this document exists to avoid.
@@ -180,9 +180,9 @@ Shape 5 is shape 4 with `## Reminders` in the place of `## Pending commands`: en
 
 The emitted resume directive points at the handoff file and names exactly one section, `Original
 goal`, by name and never by number, because its alignment clause has to say what the resuming
-session confirms; `/session-flow:keep-going`, `/session-flow:reanchor`, and the handoff enforcement
-checklist name that same section for the same reason. Renaming §1 therefore requires an edit to
-those surfaces. Three more sections are read by name: `## Resume prompt` by `save_point.py emit`,
+session confirms; `/session-flow:keep-going`, `/session-flow:reanchor`, and the handoff steps that
+replaced its enforcement checklist name that same section for the same reason. Renaming §1
+therefore requires an edit to those surfaces. Three more sections are read by name: `## Resume prompt` by `save_point.py emit`,
 `/session-flow:find-handoff` rung 1, and `/session-flow:continue-in-background`; `## This session`
 and `## Prior sessions` by `save_point.py new` when it builds the successor's table. Renaming or
 reordering any of those four requires a coordinated change of the script and those consumers;
@@ -363,9 +363,9 @@ in the table below, in order) and its archive file holding the predecessor's sec
 Original goal and Resume prompt, copied with the Read and Write tools, never retyped; otherwise a
 shape-2 file (the 17 headings of [Body sections (shape 2)](handoff-body-sections.md#body-sections-shape-2), in order).
 Both end in the `## Resume prompt` section in the engine doc's full-path form. Nothing moves on
-this path: every section stays in the handoff file. Mark the checklist box
-`validate: SKIPPED (no interpreter)`, and still emit the rails from the file's `## Resume prompt`
-section. Never a shape-1 file, never a silent skip. This path is unchanged by `fill`: with no
+this path: every section stays in the handoff file. Mark the outcome line
+or checklist box `validate: SKIPPED (no interpreter)`, and still emit the rails from the file's
+`## Resume prompt` section. Never a shape-1 file, never a silent skip. This path is unchanged by `fill`: with no
 interpreter there is no `fill` either, so the hand-written file needs no slots JSON.
 
 | # | Section | Holds |
