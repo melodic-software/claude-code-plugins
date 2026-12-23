@@ -211,6 +211,38 @@ class SelectCasesWordingTest(unittest.TestCase):
             block["added-text"],
         )
 
+    def test_renamed_skill_and_agent_owe_for_new_rules(self) -> None:
+        plugin = self.repo / "plugins/alpha"
+        rules = "".join(f"Rule {n} holds.\n" for n in range(20))
+        old_files = (
+            plugin / "skills/one/SKILL.md",
+            plugin / "skills/one/reference/details.md",
+            plugin / "agents/helper.md",
+        )
+        for path in old_files:
+            path.write_text(path.read_text("utf-8") + rules, "utf-8")
+        _commit_all(self.repo, "grow files")
+        _git(self.repo, "branch", "-f", "base", "HEAD")
+        (plugin / "skills/one").rename(plugin / "skills/uno")
+        (plugin / "agents/helper.md").rename(plugin / "agents/aide.md")
+        _commit_all(self.repo, "rename skill and agent")
+        res = _run_select(self.repo, as_json=True)
+        blocks = json.loads(res.stdout)
+        self.assertEqual([], blocks["plugins/alpha"]["added-text"])
+        new_files = (
+            plugin / "agents/aide.md",
+            plugin / "skills/uno/SKILL.md",
+            plugin / "skills/uno/reference/details.md",
+        )
+        for path in new_files:
+            path.write_text(path.read_text("utf-8") + "Brand new rule.\n", "utf-8")
+        _commit_all(self.repo, "add rules")
+        res = _run_select(self.repo, as_json=True)
+        self.assertEqual(
+            [str(path.relative_to(self.repo)) for path in new_files],
+            json.loads(res.stdout)["plugins/alpha"]["added-text"],
+        )
+
     def test_next_lines_cuts_and_new_skills_owe_no_added_text(self) -> None:
         path = self._base_with_next_section()
         block = self._edit_and_select(

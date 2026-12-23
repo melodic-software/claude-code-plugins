@@ -92,7 +92,9 @@ Rows evaluate top-down; the first match wins per detection site.
   Curation policy: this plugin owns the list; update triggers are a
   confirmed false hit, a valid exemption directive reading stale, or a fleet regression.
   Disposition ladder for any WARN during triage: false hit → regex fix; genuine hit → drop the
-  review when the step comes before completion, else delegate or
+  review when the step comes before completion, unless it guards a merge, a security finding, a
+  destructive, irreversible or outward-facing action, or untrusted input, or it produces the skill's
+  own deliverable (those checks stay at every point), else delegate or
   add a directive; declaration-in-spoke gap → hand-verified note, no code change.
 
 ## Parsing contract

@@ -107,12 +107,13 @@ class SelectionState:
 
     def _note_added_text(self, plugin: str, rel_path: str, owner: str) -> None:
         """Record a file that gains instruction text, unless `owner`, the skill or agent file it
-        belongs to, is new: a new one ships with its own case. A rename adds only new words."""
+        belongs to, is new: a new one ships with its own case. A renamed file or owner is not new,
+        and a rename adds only new words."""
         select_mapping = self.deps.select_mapping
         if rel_path in self.no_run_paths:
             return
         if select_mapping.git_show(
-            self.repo_root, self.merge_base, owner
+            self.repo_root, self.merge_base, self.renamed_from.get(owner, owner)
         ) is not None and select_mapping.adds_instruction_text(
             self.repo_root,
             self.diff_base,
@@ -159,6 +160,7 @@ class SelectionState:
         expanded: list[tuple[str, str]] = []
         for code, path_a, path_b in entries:
             if code == "R" and path_b is not None:
+                self.renamed_from[path_b] = path_a
                 if self._handle_agent_rename(path_a, path_b):
                     continue
                 if select_mapping.is_no_run_file_change(
@@ -167,7 +169,6 @@ class SelectionState:
                     self.no_run_paths.add(path_b)
                     expanded.append(("M", path_b))
                     continue
-                self.renamed_from[path_b] = path_a
                 expanded.append(("D", path_a))
                 expanded.append(("A", path_b))
             elif code == "C" and path_b is not None:
@@ -183,6 +184,7 @@ class SelectionState:
             expanded.remove(("D", old_path))
             expanded[expanded.index(("A", new_path))] = ("M", new_path)
             self.no_run_paths.add(new_path)
+            self.renamed_from[new_path] = old_path
         return expanded
 
     def _handle_agent_rename(self, path_a: str, path_b: str) -> bool:
@@ -191,6 +193,7 @@ class SelectionState:
         new_agent: tuple[str, str] | None = select_mapping._agent_key_from_path(path_b)
         if not (old_agent and new_agent):
             return False
+        self._note_added_text(new_agent[0], path_b, path_b)
         kind = (
             "cut"
             if select_mapping.diff_blobs_has_cut(
