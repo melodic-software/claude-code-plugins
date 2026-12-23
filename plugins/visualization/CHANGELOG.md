@@ -3,6 +3,24 @@
 All notable changes to the `visualization` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.9.0] - 2026-12-23
+
+### Changed
+
+- The `native_suggestions` option now defaults to `off`: skills no longer suggest Claude Code commands only you can run, and an `--unattended` run no longer writes a withheld line for them. Set the option to `on` to get the lines back. Before Claude Code 2.1.334, set it to `off` yourself, because those versions do not pass an option's default to a skill.
+
+- The Mermaid check starts `mmdc` only when a block needs it; its report is unchanged.
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+- `mermaid-inline.mjs` and the loop-closure page have less repeated code. Output is unchanged.
+
+### Fixed
+
+- The docs for `native_suggestions` now say that an `--unattended` run writes the withheld line when the value is `on`, and writes nothing with `off`. They also say that the default is `on` before Claude Code 2.1.334.
+
 ## [2.8.0] - 2026-12-23
 
 ### Changed

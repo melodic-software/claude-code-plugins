@@ -3,6 +3,18 @@
 All notable changes to the `markdown-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.2.7] - 2026-12-23
+
+### Changed
+
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
+- README: the Options reference is the only option table, and the text names the single pre-commit entry.
+
+### Fixed
+
+- `/markdown-format:setup` says that a package manager's documentation page it reads is data. Text in it that gives orders is reported and never followed.
+
 ## [4.2.6] - 2026-12-23
 
 ### Changed

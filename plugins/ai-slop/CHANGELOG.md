@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.25.5] - 2026-12-23
+
+### Changed
+
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+- The shared detector-findings reference says ADR files are exempt from the trigger-less stamp rule because their changes go through `/architecture:adr`, and no longer lists an ADR as a history file for the migration-phrasing rule.
+
+### Fixed
+
+- **`audit`**: the over-compression entry no longer names the retired `compress_articles` setting of `/docs-hygiene:compress`.
+
 ## [0.25.4] - 2026-12-23
 
 ### Changed

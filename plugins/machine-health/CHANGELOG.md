@@ -3,6 +3,20 @@
 All notable changes to the `machine-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.32.5] - 2026-12-23
+
+### Changed
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+- The machine-health audit does less work when it looks for shadowed programs on PATH and matches app launch records; its results are unchanged.
+
+- The audit skips discovery probes for checks the catalog already has, resolves process paths once instead of twice, and fetches the CISA KEV list through the shared egress allowlist wrapper. Reports, logs and check results are unchanged.
+
+- README: names both plugin options, and the audit skill notes match its current files and release steps.
+
 ## [0.32.4] - 2026-12-23
 
 ### Fixed

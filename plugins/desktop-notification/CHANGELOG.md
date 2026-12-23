@@ -3,6 +3,14 @@
 All notable changes to the `desktop-notification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.17] - 2026-12-23
+
+### Changed
+
+- The notification hook reads the git branch only when it is about to show an OS toast.
+
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
 ## [2.0.16] - 2026-12-23
 
 ### Changed

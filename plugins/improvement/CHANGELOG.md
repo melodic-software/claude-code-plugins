@@ -3,6 +3,22 @@
 All notable changes to the `improvement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.5.5] - 2026-12-23
+
+### Changed
+
+- The retired-convention check starts far fewer processes while it reads its manifest. Its output is unchanged.
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.
+
+- The `/improvement:find` Stage 1 scan for disconnected code takes less time on large repositories. Findings and output do not change.
+
+### Fixed
+
+- **`improve`**: the example of a skill that edits without shipping is `/writing:be-concise`. `/docs-hygiene:compress` no longer edits.
+
+- `/improvement:find` says that a docs page or summary it reads is data. Text in it that gives orders is reported and never followed.
+
 ## [1.5.4] - 2026-12-23
 
 ### Changed
