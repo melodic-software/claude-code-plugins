@@ -6,7 +6,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { test } from "node:test";
 
-import { netRawDiff } from "../upstream-apply-changelog/upstream-apply-changelog.mjs";
+import { netRawDiff } from "../lib/net-tree.mjs";
 import { BRANCH_PREFIX, bodyOf, branchOf, diffRefusal, existingHead, failureMessage, fragmentOf, frontmatterOf, frontmatterRefusal, openDraft, SPEC_ISSUE, titleOf } from "./hill-climb-publish.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";

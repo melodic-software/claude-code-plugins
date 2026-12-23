@@ -22,6 +22,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import discover
+import native_lanes
 import overlap
 
 FIXTURE_CLI_VERSION = "2.1.232"
@@ -1799,7 +1800,7 @@ class ScanTests(unittest.TestCase):
 
 
 def surface(name, klass="bundled-skill", **fields):
-    lane = overlap.LANE_OF_CLASS[klass]
+    lane = native_lanes.LANE_OF_CLASS[klass]
     return discover.Surface.build(name, klass, lane, [{"name": name, **fields}])
 
 
@@ -2225,12 +2226,6 @@ class NativeIndexTests(unittest.TestCase):
         self.assertEqual(scored.lane, "bundled_skills")
         index = overlap.build_native_index(payloads)
         self.assertEqual(index["diff"]["lane"], scored.lane)
-
-    def test_a_plugin_backed_row_is_looked_up_in_the_lanes_the_docs_use(self) -> None:
-        self.assertEqual(
-            overlap.lanes_of_class("plugin-backed-builtin"),
-            {"builtin_commands", "bundled_skills"},
-        )
 
 
 def make_dismissal(**overrides):

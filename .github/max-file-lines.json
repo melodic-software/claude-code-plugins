@@ -61,7 +61,7 @@
       "reason": "Legacy oversize test suite pending split"
     },
     ".github/scripts/upstream-apply-changelog/upstream-apply-changelog.test.mjs": {
-      "maxLines": 1473,
+      "maxLines": 1382,
       "reason": "Legacy oversize test suite pending split"
     },
     "docs/contracts/rendered-views/README.md": {

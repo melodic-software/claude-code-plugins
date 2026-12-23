@@ -13,6 +13,7 @@ import math
 import os
 import posixpath
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,7 @@ import venv
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
+from types import FrameType
 from typing import NamedTuple, NoReturn, cast
 
 PYRIGHT_VERSION = "1.1.414"
@@ -518,5 +520,12 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def exit_on_signal(signum: int, _frame: FrameType | None) -> NoReturn:
+    raise SystemExit(128 + signum)
+
+
 if __name__ == "__main__":
+    # lib/ratchet.py stops a slow command with SIGTERM, whose default action skips
+    # the clean-up of the temporary Python environment.
+    signal.signal(signal.SIGTERM, exit_on_signal)
     raise SystemExit(main())
