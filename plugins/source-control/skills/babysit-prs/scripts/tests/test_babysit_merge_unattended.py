@@ -221,14 +221,12 @@ def _evaluate(
 
 
 def use_run_cache(case: unittest.TestCase) -> None:
-    """Point the run cache at a new file until `case` ends."""
     tmp = case.enterContext(tempfile.TemporaryDirectory())
     path = str(pathlib.Path(tmp, "run.json"))
     case.enterContext(mock.patch.dict("os.environ", {run_cache.ENV: path}))
 
 
 def escalated_labels() -> list[str]:
-    """The label arguments one verifier escalation writes."""
     capture = mock.Mock(return_value=subprocess.CompletedProcess([], 0, "", ""))
     with (
         mock.patch.object(merge, "gh_capture", capture),
@@ -755,7 +753,6 @@ Fake = tuple[str, Any, tuple[Any, ...]]
 
 
 def _returning(value: Any) -> Any:
-    """A plain callable: a Mock per fake dominates this suite's run time."""
     return lambda *_args, **_kwargs: value
 
 
@@ -3726,7 +3723,6 @@ class ReasonsComment(Unattended):
     ESCALATED = f"\n\n{merge.RISK_ESCALATION_LINE}"
 
     def swept(self, suffix: str = "", **earlier: Any) -> str:
-        """Start again after a sweep that left its reasons comment."""
         body = self.body()
         self.setUp()
         self.earlier_sweep(body + suffix, **earlier)
