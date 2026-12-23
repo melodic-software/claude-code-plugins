@@ -75,7 +75,7 @@ mode; the displayed fraction in cli-parse mode).
         this run took a baseline snapshot.
      2. "Run `/context-budget:audit fix` to have the edit applied one lever at a time, with your
         approval, or paste it yourself." For an edit outside the project's settings files, which `fix`
-        only prints too, write "Paste the edit yourself." instead.
+        only prints too, write "Paste it yourself." instead.
      3. "After the edit, ask me to re-measure: I compare the two snapshots and add the before/after
         row to the ledger."
 
