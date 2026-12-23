@@ -1,31 +1,28 @@
 #!/usr/bin/env node
-import { existsSync as _existsSync } from "node:fs";
-import { dirname as _dirname, join as _join } from "node:path";
-import { fileURLToPath as _fileURLToPath, pathToFileURL as _pathToFileURL } from "node:url";
+import { spawnSync } from "node:child_process";
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-function _findPluginRoot(fromUrl) {
-  let dir = _dirname(_fileURLToPath(fromUrl));
-  while (!_existsSync(_join(dir, ".claude-plugin", "plugin.json"))) {
-    const parent = _dirname(dir);
+function findPluginRoot(fromUrl) {
+  let dir = dirname(fileURLToPath(fromUrl));
+  while (!existsSync(join(dir, ".claude-plugin", "plugin.json"))) {
+    const parent = dirname(dir);
     if (parent === dir) throw new Error(`Could not locate plugin root from ${fromUrl}`);
     dir = parent;
   }
   return dir;
 }
-const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
-const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
-const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
-import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join, sep } from "node:path";
-import { fileURLToPath } from "node:url";
-const { validateData } = await import(_pluginUrl("lib/setup-apply.mjs").href);
-const { parse } = await import(_pluginUrl("lib/yaml-subset.mjs").href);
+const PLUGIN_ROOT = findPluginRoot(import.meta.url);
+const pluginPath = (rel) => join(PLUGIN_ROOT, rel);
+const pluginUrl = (rel) => pathToFileURL(pluginPath(rel));
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const SKILL = join(HERE, "..");
-const SCHEMA = join(SKILL, "..", "..", "schemas", "review.schema.json");
+const { validateData } = await import(pluginUrl("lib/setup-apply.mjs").href);
+const { parse } = await import(pluginUrl("lib/yaml-subset.mjs").href);
+
+const SKILL = pluginPath("skills/council");
+const SCHEMA = pluginPath("schemas/review.schema.json");
 const FILE = "docs/conventions/review.yaml";
 const KEYS = { lanes: "council_lanes", max_rounds: "council_max_rounds", scores: "council_scores", members: "council_members", panel: "council_panel", rules: "council_rules" };
 const STRUCTURED = new Set(["council_members", "council_panel", "council_rules"]);
@@ -63,31 +60,33 @@ const councilSpecs = () => {
   return Object.fromEntries(Object.values(KEYS).map((k) => [k, props[k]]));
 };
 
+const none = (read_at, ...problems) => ({ doc: null, read_at, problems });
+
 function repositoryLayer(root, ref) {
   const real = realpathSync(root);
   const home = homedir();
-  if (real === home || home.startsWith(real + sep)) return { doc: null, read_at: `none (${real} is $HOME or an ancestor of it)`, problems: [] };
+  if (real === home || home.startsWith(real + sep)) return none(`none (${real} is $HOME or an ancestor of it)`);
   let text;
   let readAt;
   if (ref !== undefined) {
     if (!/^[A-Za-z0-9._/-]+$/.test(ref) || ref.startsWith("-") || ref.includes("..")) {
-      return { doc: null, read_at: `none (ref ${JSON.stringify(ref)} is outside the allowed characters)`, problems: [] };
+      return none(`none (ref ${JSON.stringify(ref)} is outside the allowed characters)`);
     }
     const sha = spawnSync("git", ["-C", real, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { encoding: "utf8" });
-    if (sha.status !== 0) return { doc: null, read_at: `none (${ref} does not exist)`, problems: [] };
+    if (sha.status !== 0) return none(`none (${ref} does not exist)`);
     readAt = `${ref} (${sha.stdout.trim()})`;
     const entry = spawnSync("git", ["-C", real, "ls-tree", ref, "--", FILE], { encoding: "utf8" }).stdout.trim();
-    if (entry === "") return { doc: null, read_at: `${readAt}, no ${FILE}`, problems: [] };
-    if (!/^100(644|755) blob /.test(entry)) return { doc: null, read_at: readAt, problems: [`${FILE}: the committed entry is not a regular file; repository layer dropped`] };
+    if (entry === "") return none(`${readAt}, no ${FILE}`);
+    if (!/^100(644|755) blob /.test(entry)) return none(readAt, `${FILE}: the committed entry is not a regular file; repository layer dropped`);
     const shown = spawnSync("git", ["-C", real, "show", `${ref}:${FILE}`], { encoding: "utf8" });
-    if (shown.status !== 0) return { doc: null, read_at: `${readAt}, no ${FILE}`, problems: [] };
+    if (shown.status !== 0) return none(`${readAt}, no ${FILE}`);
     text = shown.stdout;
   } else {
     const path = join(real, FILE);
-    if (!existsSync(path)) return { doc: null, read_at: `working tree, no ${FILE}`, problems: [] };
+    if (!existsSync(path)) return none(`working tree, no ${FILE}`);
     const stat = lstatSync(path);
     if (stat.isSymbolicLink() || realpathSync(path) !== path || !stat.isFile()) {
-      return { doc: null, read_at: "working tree", problems: [`${FILE}: not a regular file inside the repository; repository layer dropped`] };
+      return none("working tree", `${FILE}: not a regular file inside the repository; repository layer dropped`);
     }
     text = readFileSync(path, "utf8");
     readAt = "working tree";
@@ -95,7 +94,7 @@ function repositoryLayer(root, ref) {
   try {
     return { doc: parse(text) ?? {}, read_at: readAt, problems: [] };
   } catch (e) {
-    return { doc: null, read_at: readAt, problems: [`${FILE}: ${e.message}; repository layer dropped`] };
+    return none(readAt, `${FILE}: ${e.message}; repository layer dropped`);
   }
 }
 
@@ -151,10 +150,10 @@ export function resolveConfig({ root, ref, userFile }) {
     candidates[k].push({ value: DEFAULTS[k], layer: "default" });
   }
   const out = {};
-  const pick = (k, ok = () => true) => {
+  const pick = (k, invalid = () => null) => {
     for (const c of candidates[k]) {
-      const why = ok(c.value);
-      if (Object.is(why, true)) return c;
+      const why = invalid(c.value);
+      if (!why) return c;
       problems.push(`${c.layer}: ${k}: ${why}; layer dropped`);
     }
     return { value: DEFAULTS[k], layer: "default" };
@@ -163,15 +162,15 @@ export function resolveConfig({ root, ref, userFile }) {
   const catalog = out.council_members.value;
   const unknown = (ids) => {
     const missing = ids.filter((id) => !Object.hasOwn(catalog, id));
-    return missing.length ? `names ${missing.join(", ")}, not in the winning council_members (${out.council_members.layer})` : true;
+    return missing.length ? `names ${missing.join(", ")}, not in the winning council_members (${out.council_members.layer})` : null;
   };
-  out.council_panel = pick("council_panel", (v) => (v === null ? true : unknown(v)));
+  out.council_panel = pick("council_panel", (v) => (v === null ? null : unknown(v)));
   out.council_rules = pick("council_rules", (v) => {
     for (const r of v) {
       const why = unknown(r.members);
-      if (!Object.is(why, true)) return `rule ${r.name} ${why}`;
+      if (why) return `rule ${r.name} ${why}`;
     }
-    return true;
+    return null;
   });
   return {
     ...Object.fromEntries(Object.entries(KEYS).map(([short, k]) => [short, out[k]])),
@@ -210,8 +209,12 @@ const versionAtLeast = (have, need) => {
 export function selectPanel({ config, changed, tier, tierReason, risk, riskReason, round, dirty, claudeVersion, adaptersDir = join(SKILL, "adapters") }) {
   const catalog = config.members.value;
   const rules = config.rules.value;
+  const touches = (globs) => {
+    const patterns = globs.map((g) => globToRegExp(g));
+    return changed.some((p) => patterns.some((re) => re.test(p)));
+  };
   const matches = (when) =>
-    (when.paths === undefined || changed.some((p) => when.paths.some((g) => globToRegExp(g).test(p)))) &&
+    (when.paths === undefined || touches(when.paths)) &&
     (when.size === undefined || when.size.includes(tier)) &&
     (when.risk === undefined || (risk !== "unrated" && RISK.indexOf(risk) >= RISK.indexOf(when.risk)));
   const rule = rules.find((r) => matches(r.when));
