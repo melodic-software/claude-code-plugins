@@ -237,8 +237,7 @@ asks a model for its reasoning in the reply, read the guide's refusals section.
 
 ## Caching and speed
 
-Our decision: the `fast` capability tier in this repository's loop-lane convention is a tier name,
-unrelated to Claude Code's fast mode. The playbook's prompt-caching chapter
+Our decision: the playbook's prompt-caching chapter
 (`${CLAUDE_PLUGIN_ROOT}/reference/prompt-caching.md`) owns caching mechanisms. `[CC: direct]`
 
 Trigger: before counting on cache hits in API code you author for this model, read the cache
@@ -246,12 +245,9 @@ limitations at the pointer; for which models fast mode supports, read the fast m
 `[CC: API-side]` `[CC: direct]`
 
 - **Pointer**: see
-  [Cache limitations](https://platform.claude.com/docs/en/build-with-claude/prompt-caching#cache-limitations),
-  [Speed up responses with fast mode](https://code.claude.com/docs/en/fast-mode) (the supported
-  model list sits in the page's opening, which has no section anchor), and, for
-  the
-  tier,
-  [Capability tiers](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/loop-lane/README.md#3-capability-tiers).
+  [Cache limitations](https://platform.claude.com/docs/en/build-with-claude/prompt-caching#cache-limitations)
+  and [Speed up responses with fast mode](https://code.claude.com/docs/en/fast-mode) (the supported
+  model list sits in the page's opening, which has no section anchor).
 
 ## Disagreements between pages
 

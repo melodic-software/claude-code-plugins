@@ -76,6 +76,10 @@ assert_eq "--cached past the TTL exits 4 and fetches nothing" "4|# Org review v2
   "$(ORG_STANDARDS_TTL=0 code dir --cached --root "$t")|$(cat "$cache/REVIEW.md")"
 assert_eq "--cached past the TTL says how to fetch it" "1" \
   "$(ORG_STANDARDS_TTL=0 bash "$SCRIPT" dir --cached --root "$t" 2>&1 >/dev/null | grep -c 'run without --cached to fetch it')"
+stamp="$cache/.git/org-standards-fetched"
+: >"$stamp"
+assert_eq "an empty fetch stamp reads as past the TTL: --cached exits 4, and a refresh writes the stamp again" "4|$cache|yes" \
+  "$(code dir --cached --root "$t")|$(run dir --root "$t")|$([[ -s "$stamp" ]] && echo yes || echo no)"
 assert_eq "--cached with review is a usage error" "2" "$(code review --cached --root "$t")"
 
 mv "$TEST_TMPDIR/git/acme/standards.git" "$TEST_TMPDIR/moved.git"

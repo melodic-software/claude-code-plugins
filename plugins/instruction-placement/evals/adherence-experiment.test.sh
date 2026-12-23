@@ -14,7 +14,7 @@ assert_lacks() {
   if [[ "$2" != *"$3"* ]]; then pass "$1"; else fail "$1" "does NOT contain: $3" "$2"; fi
 }
 
-SANDBOX="$(mktemp -d)"
+SANDBOX="$(mktemp -d)" || exit 2
 trap 'rm -rf "$SANDBOX"' EXIT
 
 STUB="$SANDBOX/stub-claude"

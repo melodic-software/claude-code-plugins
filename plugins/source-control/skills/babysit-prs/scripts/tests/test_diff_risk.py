@@ -1975,7 +1975,7 @@ class SecretRefReadsExpressions(unittest.TestCase):
                 self.assertTrue(diff_risk._SECRET_REF.search(line))
 
 
-@unittest.skipUnless(diff_risk._yaml(), "PyYAML not installed")
+@unittest.skipUnless(diff_risk.workflow_yaml.yaml_module(), "PyYAML not installed")
 class CredentialedWorkflowsAreGate(unittest.TestCase):
     """Owner decision Q11 (A), 2026-10-28: the workflow `gate` class keeps
     only the review workflows, ci-status, those that hold a credential beyond

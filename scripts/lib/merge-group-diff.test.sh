@@ -117,4 +117,18 @@ else
   bad "lint-repo action change still trips global MG_DIFF_GLOBAL_WORKFLOW_RE"
 fi
 
+if (
+  cd "$repo" || exit 1
+  export DIFF_BASE="$base_sha"
+  mg_diff::unchanged_since_base plugins/beta/ && ! mg_diff::unchanged_since_base plugins/alpha/ || exit 1
+  DIFF_BASE=0000000000000000000000000000000000000000
+  ! mg_diff::unchanged_since_base plugins/beta/ 2>/dev/null || exit 1
+  DIFF_BASE=""
+  ! mg_diff::unchanged_since_base plugins/beta/
+); then
+  ok "unchanged_since_base is true only when the diff succeeds and lists nothing"
+else
+  bad "unchanged_since_base is true only when the diff succeeds and lists nothing"
+fi
+
 test_harness::report

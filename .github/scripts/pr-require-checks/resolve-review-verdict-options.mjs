@@ -21,8 +21,7 @@ const REFERENCED_REVIEW_WORKFLOW =
 const REFERENCED_VERIFY_WORKFLOW =
   "melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main";
 
-const STANDARDS_SYNC_ALLOWLIST_PATTERN =
-  "^(?:\\.github/workflows/actions\\.lock|\\.github/workflows/maintenance-scan-codeql\\.yml|\\.github/workflows/pr-automerge-dependabot(?:-hosted)?\\.yml|\\.github/standards/.+|docs/(?:adr|contracts|conventions)/.+|\\.(?:editorconfig|gitattributes|node-version|shellcheckrc|golangci\\.yml|markdownlint-cli2\\.jsonc)|ruff\\.toml)$";
+const STANDARDS_SYNC_EXEMPTIONS_FILE = ".github/standards-sync-review-exempt.json";
 
 const MERGE_QUEUE_AUTHORS_QUERY = `query($o: String!, $r: String!, $b: String!) {
   repository(owner: $o, name: $r) {
@@ -58,6 +57,10 @@ function normalizeBranch(branch) {
 
 function escapeRegExp(text) {
   return String(text).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+}
+
+function escapeAnnotation(text) {
+  return String(text).replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
 }
 
 function flattenPages(pages) {
@@ -174,8 +177,24 @@ function loadRepoDependabotConfig(baseDir) {
   return { repoConfig: dep ?? {}, automationConfigError: "" };
 }
 
-function buildStaticExemptBots({ releaseBotId, standardsSyncBotId, webFlowId }) {
-  return [
+function readStandardsSyncExemptPaths(baseDir, log) {
+  const loaded = loadJsonStatus(path.join(baseDir, STANDARDS_SYNC_EXEMPTIONS_FILE));
+  const pattern = loaded.value?.exemptPathsPattern;
+  try {
+    if (typeof pattern !== "string" || pattern === "") throw new Error("no exemptPathsPattern");
+    RegExp(pattern, "u");
+    return `^(?:${pattern})$`;
+  } catch (error) {
+    const reason = loaded.status === "missing" ? "the file is missing" : (loaded.error ?? error.message);
+    log(
+      `::warning file=${STANDARDS_SYNC_EXEMPTIONS_FILE}::Every standards sync pull request needs the Review Pull Request verdict, because this file on the base branch cannot be read (${escapeAnnotation(reason)}). Fix: on the base branch, make it a JSON object whose exemptPathsPattern is a non-empty string that new RegExp(pattern, "u") accepts. Not a fix: widening the pattern, or deleting the file.`,
+    );
+    return "";
+  }
+}
+
+function buildStaticExemptBots({ releaseBotId, standardsSyncBotId, webFlowId, standardsSyncExemptPaths }) {
+  const bots = [
     {
       login: RELEASE_BOT_LOGIN,
       userId: releaseBotId,
@@ -206,16 +225,19 @@ function buildStaticExemptBots({ releaseBotId, standardsSyncBotId, webFlowId }) 
         },
       ],
     },
-    {
+  ];
+  if (standardsSyncExemptPaths) {
+    bots.push({
       login: STANDARDS_SYNC_BOT_LOGIN,
       userId: standardsSyncBotId,
       branchExact: "chore/standards-sync",
       allowedCommitterIds: [standardsSyncBotId, webFlowId],
       requireVerifiedCommits: true,
       label: "melodic-standards-sync[bot] sync PR",
-      fileRules: [{ filePatterns: [STANDARDS_SYNC_ALLOWLIST_PATTERN] }],
-    },
-  ];
+      fileRules: [{ filePatterns: [standardsSyncExemptPaths] }],
+    });
+  }
+  return bots;
 }
 
 function validateDependabotEnvelope({
@@ -240,7 +262,7 @@ function validateDependabotEnvelope({
     throw new Error(`head SHA '${headSha}' is not a 40-hex commit SHA; refusing fail-closed.`);
   }
   const changedFiles =
-    expectedChangedFiles !== undefined ? expectedChangedFiles : Number(pr.changed_files);
+    expectedChangedFiles === undefined ? Number(pr.changed_files) : expectedChangedFiles;
   if (!isPositiveInt(changedFiles) || pr.changed_files !== changedFiles) {
     throw new Error(
       `#${prNumber} by dependabot[bot] has invalid changed_files count '${String(expectedChangedFiles ?? pr.changed_files)}'; refusing fail-closed.`,
@@ -550,6 +572,7 @@ export async function resolveReviewVerdictOptions(env = process.env, deps = {}) 
     releaseBotId,
     standardsSyncBotId,
     webFlowId: policyMod.WEB_FLOW_ID,
+    standardsSyncExemptPaths: readStandardsSyncExemptPaths(baseDir, log),
   });
 
   const ctxArgs = { env, repo, standardsDir, baseDir, policyMod, gh, log };
@@ -609,7 +632,7 @@ async function main() {
     });
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
-    process.stdout.write(`::error::${msg.replaceAll("%", "%25")}\n`);
+    process.stdout.write(`::error::${escapeAnnotation(msg)}\n`);
     process.exitCode = 1;
   }
 }

@@ -6,7 +6,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCORE="$SCRIPT_DIR/score-golden.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 if ! command -v jq >/dev/null 2>&1; then
@@ -59,6 +59,10 @@ printf '%s\n' '{
 }' >"$ACTUAL"
 
 run() { bash "$SCORE" "$@"; }
+assert_verdict() {
+  assert_eq "$1" \
+    "$(jq -r --arg case "$2" '.by_case[] | select(.case == $case) | .verdict' <<<"$OUT")" "$3"
+}
 
 OUT="$(run --help 2>&1)"
 assert_exit "--help exits 0" "$?" "0"
@@ -107,14 +111,10 @@ assert_eq "recall is tp over tp plus fn" \
 assert_eq "the scored total excludes the unscored case" \
   "$(echo "$OUT" | jq -r '.overall.scored')" "6"
 
-assert_eq "an overlapping span on the right class matches" \
-  "$(echo "$OUT" | jq -r '.by_case[] | select(.case == "c1-hit") | .verdict')" "tp"
-assert_eq "a class mismatch does not match" \
-  "$(echo "$OUT" | jq -r '.by_case[] | select(.case == "c5-wrong-class") | .verdict')" "fn+fp"
-assert_eq "a disjoint span does not match" \
-  "$(echo "$OUT" | jq -r '.by_case[] | select(.case == "c6-disjoint-span") | .verdict')" "fn+fp"
-assert_eq "a flagged hard negative is a false positive" \
-  "$(echo "$OUT" | jq -r '.by_case[] | select(.case == "c4-negative-flagged") | .verdict')" "fp"
+assert_verdict "an overlapping span on the right class matches" c1-hit "tp"
+assert_verdict "a class mismatch does not match" c5-wrong-class "fn+fp"
+assert_verdict "a disjoint span does not match" c6-disjoint-span "fn+fp"
+assert_verdict "a flagged hard negative is a false positive" c4-negative-flagged "fp"
 
 assert_eq "a case the run never scored is declined" \
   "$(echo "$OUT" | jq -r '[.declined[] | select(.cases[] == "c7-not-run")] | length')" "1"
@@ -158,10 +158,11 @@ assert_eq "the gate defaults are the plan's values" \
 assert_contains "a class below min n ships report-only" \
   "$(echo "$OUT" | jq -r '.by_class[] | select(.class == "verbatim") | .gate')" "report-only"
 
-mkdir -p "$CLAUDE_PROJECT_DIR/docs/conventions"
+CONV="$CLAUDE_PROJECT_DIR/docs/conventions"
+mkdir -p "$CONV"
 git init -q "$CLAUDE_PROJECT_DIR" >/dev/null 2>&1
 printf '%s\n' 'gates:' '  min_n_per_class: 2' '  fix_precision_bar: 0.1' '  report_recall_floor: 0.1' \
-  >"$CLAUDE_PROJECT_DIR/docs/conventions/attribution.yaml"
+  >"$CONV/attribution.yaml"
 CFG="$(run --golden "$GOLDEN" --actual "$ACTUAL" 2>/dev/null)"
 assert_eq "config lowers the minimum n" \
   "$(echo "$CFG" | jq -r '.gates.min_n_per_class')" "2"
@@ -169,18 +170,17 @@ assert_contains "a class at or above min n binds" \
   "$(echo "$CFG" | jq -r '.by_class[] | select(.class == "verbatim") | .gate')" "binding"
 assert_eq "a class is measured against the configured bar" \
   "$(echo "$CFG" | jq -r '.by_class[] | select(.class == "verbatim") | .meets_precision_bar')" "true"
-rm -f "$CLAUDE_PROJECT_DIR/docs/conventions/attribution.yaml"
+rm -f "$CONV/attribution.yaml"
 
 OUT_SC="$(run --show-config 2>&1)"
 assert_exit "--show-config exits 0" "$?" "0"
 assert_contains "--show-config prints the gates" "$OUT_SC" "fix_precision_bar"
 assert_contains "an unset gate is attributed to the defaults" "$OUT_SC" "gates.min_n_per_class=10 (bundled default)"
 
-mkdir -p "$CLAUDE_PROJECT_DIR/docs/conventions"
-printf '%s\n' 'gates:' '  min_n_per_class: 3' >"$CLAUDE_PROJECT_DIR/docs/conventions/attribution.yaml"
+printf '%s\n' 'gates:' '  min_n_per_class: 3' >"$CONV/attribution.yaml"
 OUT_SC="$(run --show-config 2>&1)"
 assert_contains "a YAML gate names its layer" "$OUT_SC" \
-  "gates.min_n_per_class=3 (from $CLAUDE_PROJECT_DIR/docs/conventions/attribution.yaml)"
+  "gates.min_n_per_class=3 (from $CONV/attribution.yaml)"
 rm -rf "$CLAUDE_PROJECT_DIR/docs"
 
 NOFIND="$TEST_TMPDIR/nofind.json"
@@ -191,9 +191,7 @@ assert_exit "a run with no findings at all stays valid JSON" "$?" "0"
 assert_eq "precision is null rather than a divide by zero" \
   "$(echo "$NF_OUT" | jq -r '.overall.precision')" "null"
 
-RUN_A="$(run --golden "$GOLDEN" --actual "$ACTUAL" 2>/dev/null)"
-RUN_B="$(run --golden "$GOLDEN" --actual "$ACTUAL" 2>/dev/null)"
-assert_eq "repeat runs produce identical output" "$RUN_A" "$RUN_B"
+assert_eq "repeat runs produce identical output" "$OUT" \
+  "$(run --golden "$GOLDEN" --actual "$ACTUAL" 2>/dev/null)"
 
-printf '\nPassed: %s  Failed: %s\n' "$((CASE_NUM - FAILED))" "$FAILED"
-[[ "$FAILED" -eq 0 ]]
+finish

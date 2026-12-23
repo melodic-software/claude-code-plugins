@@ -177,7 +177,7 @@ Each coaching phase ends with a sanity check the writer can affirm:
 |---|---|
 | Distill the central idea | One sentence reads aloud and feels true |
 | Pick the title | Stressed vowel identified, rhyme-stability tested, form-fit named |
-| Draft the central section | Reads aloud naturally, title sits in a hot spot, no greedy spots, ≥1 sense-bound image |
+| Draft the central section | Reads aloud naturally, title sits in a hot spot, no greedy spots or reverse faults, ≥1 sense-bound image |
 | Draft verses | Verse 1 sets up, verse 2 develops (not travelogues), POV consistent |
 | Bridge decision | Either no bridge OR a bridge that does all three of the jobs *Essential Guide to Lyric Form and Structure* (1991), Ch 6 lists. He presents them as three things one bridge does together, not a menu to satisfy one of |
 | Pre-lock | All applicable response-filter sections pass, writer affirms aloud-reading |
