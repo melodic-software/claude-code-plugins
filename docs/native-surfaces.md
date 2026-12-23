@@ -1725,7 +1725,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 ### `claude-security` → `review:security-review`
 
-- **Verdict:** `complementary`: The CI lane reviews one pull request's diff. The Claude Security plugin owns two jobs the lane never does: an attack surface analysis that proposes changes to shrink what an attacker can reach (`/claude-security:attack-surface-analysis`), and triage of another scanner's SARIF findings against the code (`/claude-security:claude-security`). The lane names both in Related (if enabled) and starts neither. Ruled 2026-12-02 by owner direction (native-surface review U15, rows C11 and C13).
+- **Verdict:** `complementary`: The CI lane reviews one pull request's diff. The Claude Security plugin owns two jobs the lane never does: an attack surface analysis that proposes changes to shrink what an attacker can reach (`/claude-security:attack-surface-analysis`), and triage of another scanner's SARIF findings against the code (`/claude-security:claude-security`). The lane names both in Related (if enabled) and starts neither. The claude-security GitHub Action is not run in CI, for the reasons in [the ci-workflows record](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0001-keep-write-tokens-and-pull-request-settings-away-from-agents.md). Ruled 2026-12-02 by owner direction (native-surface review U15, rows C11 and C13).
 - **Integration:** `route`
 - **Native surface:** `claude-security` (first-party marketplace plugin; markers: none)
 - **Our component:** `review:security-review` (skill)
