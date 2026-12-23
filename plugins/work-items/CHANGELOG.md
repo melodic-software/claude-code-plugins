@@ -3,6 +3,12 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [22.4.9] - 2026-12-23
+
+### Changed
+
+- The capability-tier label reference names the tiers frontier, strong and balanced.
+
 ## [22.4.8] - 2026-12-23
 
 ### Changed
