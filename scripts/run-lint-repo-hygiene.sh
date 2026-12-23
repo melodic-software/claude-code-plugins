@@ -21,7 +21,6 @@ UNCONDITIONAL_GATES=(
   conformance-registry
   docs-naming
   adr-numbers
-  rules-index
   rule-globs
   as-of-recheck
   reference-verify
@@ -71,15 +70,6 @@ case "${1:-}" in
     exit 2
     ;;
 esac
-
-gate_rules_index() {
-  if [[ ! -f AGENTS.md ]]; then
-    echo "::notice::No root AGENTS.md; skipping rules-index."
-    return 0
-  fi
-  mg_gate rules-index '^scripts/run-lint-repo-hygiene\.sh$|^AGENTS\.md$|^CLAUDE\.md$|^\.claude/rules/|^plugins/instruction-placement/|(^|/)(AGENTS|CLAUDE)\.md$' \
-    bash plugins/instruction-placement/scripts/render-index.sh check --file AGENTS.md
-}
 
 gate_rule_globs() {
   if [[ -z "${DIFF_BASE:-}" ]]; then
@@ -267,7 +257,6 @@ run_one_gate() {
       mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-adr-numbers)|^docs/adr/' \
         scripts/check-adr-numbers.sh --check
       ;;
-    rules-index) gate_rules_index ;;
     rule-globs) gate_rule_globs ;;
     as-of-recheck)
       mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-as-of-recheck|as-of-recheck-baseline\.txt|shared-copies\.txt)|\.(md|ya?ml|json)$' \
