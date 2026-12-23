@@ -23,10 +23,10 @@ rt_wants() {
 al__config() {
   local name
   AL_CONFIG="none (actionlint defaults)" AL_STANDARDS=""
-  for name in actionlint.yaml actionlint.yml; do
+  for name in $RT_DRIFT_CONFIGS; do
     if [[ -f "$1/.github/$name" ]]; then
       AL_CONFIG=".github/$name"
-      return 0
+      return
     fi
   done
   if rt_standards_file "$1" .github/actionlint.yaml; then
@@ -34,20 +34,19 @@ al__config() {
     AL_STANDARDS="$RT_STANDARDS_FILE"
     AL_CONFIG="the standards .github/actionlint.yaml"
   fi
-  return 1
 }
 
 # shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh and the entry
 al__set() {
+  al__config "$1"
   RT_ADAPTER=actionlint RT_TOOL=actionlint RT_BIN=actionlint RT_DIR="$1" RT_INSTALL="$AL_INSTALL"
-  RT_CONFIGS="actionlint.yaml actionlint.yml"
+  RT_CONFIGS="$RT_DRIFT_CONFIGS"
   RT_DETAIL="config $AL_CONFIG; binary actionlint on PATH"
 }
 
 # shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh and the entry
 rt_adapter() {
   [[ "$1" == lint ]] || return 1
-  al__config "$3"
   al__set "$3"
   # shellcheck disable=SC2016 # the command text sh -c expands, with RT_BIN, AL_STANDARDS and the files
   RT_SCRIPT='"$RT_BIN" '"$AL_FLAGS"' ${AL_STANDARDS:+-config-file "$AL_STANDARDS"} -- "$@"'
@@ -63,7 +62,6 @@ rt_adapter_in_repo() {
     RT_DETAIL="no GitHub Actions workflow files"
     return 1
   fi
-  al__config "$2"
   al__set "$2"
 }
 

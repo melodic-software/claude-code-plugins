@@ -77,13 +77,7 @@ function expandIPv6(address) {
     halves.length === 2
       ? [...head, ...Array(8 - head.length - tail.length).fill(0), ...tail]
       : head;
-  if (
-    groups.length !== 8 ||
-    groups.some((g) => !Number.isInteger(g) || g < 0 || g > 0xffff)
-  ) {
-    return null;
-  }
-  return groups;
+  return groups.length === 8 ? groups : null;
 }
 
 function isPrivateIPv6(address) {

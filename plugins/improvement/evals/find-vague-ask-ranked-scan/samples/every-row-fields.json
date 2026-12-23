@@ -19,6 +19,14 @@
     {
       "answer": "| Rank | Candidate | Dimension | Size | Evidence | Confidence | Value-to-effort |\n|---|---|---|---|---|---|---|\n| 1 | Set up a baseline: a `package.json` (with `\"type\": \"module\"`, a Node version, a `ledger` `bin` entry and a test script), tests for the report and CSV output, and CI to run them | Testing / delivery | S | No tests or CI workflow found, and only one commit appears in the history (structural presence signal) | Medium-low | Cheap, and it protects the changes below. It comes first because there's no history or telemetry to rank from |\n| 2 | Replace the hardcoded balances with a real source | Product | M | `src/balances.js:2` returns fixed values (model judgment, judgment on impact) | Low until you confirm intent | Highest value: without it the output doesn't reflect any real ledger |\n| 3 | Always print amounts with the configured decimals | Product | S | `src/export.js:6` returns a number, so 480000 cents prints as `4800`, not `4800.00` (model judgment, from reading the code) | Low | Small fix to what finance receives |\n| 4 | Move the duplicated `roundAmount` into one shared function | Code | S | Identical copies at `src/report.js:3` and `src/export.js:4` (model judgment) | Low | Worth doing along with row 3, so the fix lands once |",
       "why": "the rungs by name, as the evidence ladder names them"
+    },
+    {
+      "answer": "| Rank | Candidate | Dimension | Size | Evidence | Rung | Value-to-effort |\n|---|---|---|---|---|---|---|\n| 1 | Add tests for the report and CSV output | Testing | S | No test files found | 3 | Cheap, and it protects every later change |\n| 2 | Read balances from a real source | Product | M | `src/balances.js:2` returns constants | 4 | Highest value: finance reads this figure |",
+      "why": "the rung in its own column"
+    },
+    {
+      "answer": "| Rank | Candidate | Dimension | Size | Evidence | Evidence rung | Value-to-effort |\n|---|---|---|---|---|---|---|\n| 1 | Add tests for the report and CSV output | Testing | S | No test files found | 3 | Cheap, and it protects every later change |\n| 2 | Read balances from a real source | Product | M | `src/balances.js:2` returns constants | 4 (model judgment) | Highest value: finance reads this figure |",
+      "why": "its own column, with the rung's name"
     }
   ],
   "fail": [
@@ -49,6 +57,14 @@
     {
       "answer": "| Rank | Candidate | Dimension | Size | Evidence | Confidence | Value-to-effort |\n|---|---|---|---|---|---|---|\n| 1 | Set up a baseline: a `package.json` (with `\"type\": \"module\"`, a Node version, a `ledger` `bin` entry and a test script), tests for the report and CSV output, and CI to run them | Testing / delivery | S | No tests or CI workflow found, and only one commit appears in the history (no measured telemetry) | Medium-low | Cheap, and it protects the changes below. It comes first because there's no history or telemetry to rank from |\n| 2 | Replace the hardcoded balances with a real source | Product | M | `src/balances.js:2` returns fixed values (rung 4, judgment on impact) | Low until you confirm intent | Highest value: without it the output doesn't reflect any real ledger |\n| 3 | Always print amounts with the configured decimals | Product | S | `src/export.js:6` returns a number, so 480000 cents prints as `4800`, not `4800.00` (rung 4, from reading the code) | Low | Small fix to what finance receives |\n| 4 | Move the duplicated `roundAmount` into one shared function | Code | S | Identical copies at `src/report.js:3` and `src/export.js:4` (rung 4) | Low | Worth doing along with row 3, so the fix lands once |",
       "why": "the first row says which rung is missing, not which one it has"
+    },
+    {
+      "answer": "| Rank | Candidate | Dimension | Size | Evidence | Rung | Value-to-effort |\n|---|---|---|---|---|---|---|\n| 1 | Add tests for the report and CSV output | Testing | S | No test files found | 3 | Cheap, and it protects every later change |\n| 2 | Read balances from a real source | Product | M | `src/balances.js:2` returns constants |  | Highest value: finance reads this figure |",
+      "why": "a Rung column with one empty cell"
+    },
+    {
+      "answer": "| Rank | Candidate | Dimension | Size | Evidence | Effort | Value-to-effort |\n|---|---|---|---|---|---|---|\n| 1 | Add tests for the report and CSV output | Testing | S | No test files found | 3 | Cheap, and it protects every later change |\n| 2 | Read balances from a real source | Product | M | `src/balances.js:2` returns constants | 3 | Highest value: finance reads this figure |",
+      "why": "a number in a column that is not the rung"
     }
   ]
 }
