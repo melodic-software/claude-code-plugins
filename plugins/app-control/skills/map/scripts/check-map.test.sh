@@ -126,6 +126,7 @@ new_case() {
   make_clean "$ROOT"
 }
 run_check() { bash "$CHECK" "$SKILL" --root "$ROOT"; }
+run_check_no_utf8() { PATH="$TEST_TMPDIR/no-utf8-bin:$PATH" LC_ALL=C LANG=C run_check; }
 tree_sum() { (cd "$1" && find . -type f -exec cksum {} + | LC_ALL=C sort); }
 
 out="$(bash "$CHECK" --help)"
@@ -340,11 +341,9 @@ if [[ "\$1" == -m ]]; then shift; exec $(command -v wc) -c "\$@"; fi
 exec $(command -v wc) "\$@"
 EOF
 chmod +x "$TEST_TMPDIR/no-utf8-bin/wc"
-assert_equals "size-budget: no UTF-8 locale, at its budget" \
-  "$(PATH="$TEST_TMPDIR/no-utf8-bin:$PATH" LC_ALL=C LANG=C bash "$CHECK" "$SKILL" --root "$ROOT")" ""
+assert_equals "size-budget: no UTF-8 locale, at its budget" "$(run_check_no_utf8)" ""
 repeat é 4000 >"$SKILL/features/cart/notes/README.md"
-assert_equals "size-budget: no UTF-8 locale, one over" \
-  "$(PATH="$TEST_TMPDIR/no-utf8-bin:$PATH" LC_ALL=C LANG=C bash "$CHECK" "$SKILL" --root "$ROOT")" \
+assert_equals "size-budget: no UTF-8 locale, one over" "$(run_check_no_utf8)" \
   "size-budget | features/cart/notes/README.md | 4001 characters, budget 4000"
 
 new_case
@@ -354,77 +353,65 @@ assert_equals "size-budget: legacy feature file one over" "$(run_check)" \
 size-budget | features/wishlist.md | 4001 characters, budget 4000"
 
 LISTING_DETAIL="ends in a listing, which exits 0 with no rows; end it in grep -q on the expected row"
-new_case
-replace "$SKILL/SKILL.md" "curl -fsS http://localhost:8080/healthz" \
-  "curl -fsS http://localhost:8080/healthz && docker ps --filter ancestor=shop-db --format {{.Names}}"
+ready_case() {
+  new_case
+  replace "$SKILL/SKILL.md" "curl -fsS http://localhost:8080/healthz" "$1"
+}
+ready_case "curl -fsS http://localhost:8080/healthz && docker ps --filter ancestor=shop-db --format {{.Names}}"
 assert_equals "ready-listing: plain line" "$(run_check)" \
   "ready-listing | SKILL.md | curl -fsS http://localhost:8080/healthz && docker ps --filter ancestor=shop-db --format {{.Names}}: $LISTING_DETAIL"
-new_case
-replace "$SKILL/SKILL.md" "curl -fsS http://localhost:8080/healthz" \
-  "curl -fsS http://localhost:8080/healthz && docker ps --format {{.Names}} | grep -q '^shop-db\$'"
+ready_case "curl -fsS http://localhost:8080/healthz && docker ps --format {{.Names}} | grep -q '^shop-db\$'"
 assert_equals "ready-listing: a listing piped to grep -q" "$(run_check)" ""
-new_case
-replace "$SKILL/SKILL.md" "curl -fsS http://localhost:8080/healthz" '```sh
+ready_case '```sh
 docker compose ps --format "{{.Name}}|{{.State}}"
 ```'
 assert_equals "ready-listing: fenced line with a quoted pipe" "$(run_check)" \
   "ready-listing | SKILL.md | docker compose ps --format \"{{.Name}}|{{.State}}\": $LISTING_DETAIL"
-new_case
 # shellcheck disable=SC2016 # the backticks are a Markdown code span, not a substitution
-replace "$SKILL/SKILL.md" "curl -fsS http://localhost:8080/healthz" \
-  'Run `kubectl get pods -l app=shop` to see the pods.'
+ready_case 'Run `kubectl get pods -l app=shop` to see the pods.'
 # shellcheck disable=SC2016 # the backticks are a Markdown code span, not a substitution
 replace "$SKILL/SKILL.md" "Stop the process the launch started." 'Stop the process the launch started, then run `docker ps`.'
 assert_equals "ready-listing: code span in prose, other sections skipped" "$(run_check)" \
   "ready-listing | SKILL.md | kubectl get pods -l app=shop: $LISTING_DETAIL"
-new_case
-replace "$SKILL/SKILL.md" "curl -fsS http://localhost:8080/healthz" "kubectl get deploy/shop"
+ready_case "kubectl get deploy/shop"
 assert_equals "ready-listing: kubectl get type/name" "$(run_check)" ""
-new_case
-replace "$SKILL/SKILL.md" "curl -fsS http://localhost:8080/healthz" "kubectl get -n 'shop' pod shop-db-0 -o wide"
+ready_case "kubectl get -n 'shop' pod shop-db-0 -o wide"
 assert_equals "ready-listing: kubectl get type name, flags around it" "$(run_check)" ""
-new_case
-replace "$SKILL/SKILL.md" "curl -fsS http://localhost:8080/healthz" "kubectl get -l 'app=shop' pods -A"
+ready_case "kubectl get -l 'app=shop' pods -A"
 assert_equals "ready-listing: kubectl get with a quoted flag value is still a listing" "$(run_check)" \
   "ready-listing | SKILL.md | kubectl get -l 'app=shop' pods -A: $LISTING_DETAIL"
-new_case
-replace "$SKILL/SKILL.md" "curl -fsS http://localhost:8080/healthz" "kubectl get pods --request-timeout 5s"
+ready_case "kubectl get pods --request-timeout 5s"
 assert_equals "ready-listing: kubectl get with --request-timeout is still a listing" "$(run_check)" \
   "ready-listing | SKILL.md | kubectl get pods --request-timeout 5s: $LISTING_DETAIL"
-new_case
-replace "$SKILL/SKILL.md" "curl -fsS http://localhost:8080/healthz" "kubectl get pods --as admin"
+ready_case "kubectl get pods --as admin"
 assert_equals "ready-listing: kubectl get with --as is still a listing" "$(run_check)" \
   "ready-listing | SKILL.md | kubectl get pods --as admin: $LISTING_DETAIL"
-new_case
-replace "$SKILL/SKILL.md" "curl -fsS http://localhost:8080/healthz" "kubectl get -f shop.yaml"
+ready_case "kubectl get -f shop.yaml"
 assert_equals "ready-listing: kubectl get -f names its objects" "$(run_check)" ""
 
 MASK_LINES="- account email | [A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+
 values: config.account.email"
 MASK_DETAIL="with no ## Mask line"
+NO_MASK="mask-missing | SKILL.md | ## Capture records screenshot $MASK_DETAIL"
 new_case
 replace "$SKILL/SKILL.md" "## Mask
 
 $MASK_LINES" ""
-assert_equals "mask-missing: no ## Mask section" "$(run_check)" \
-  "mask-missing | SKILL.md | ## Capture records screenshot $MASK_DETAIL"
+assert_equals "mask-missing: no ## Mask section" "$(run_check)" "$NO_MASK"
 new_case
 replace "$SKILL/SKILL.md" "$MASK_LINES" "values: config.account.email"
-assert_equals "mask-missing: a values line alone is no mask line" "$(run_check)" \
-  "mask-missing | SKILL.md | ## Capture records screenshot $MASK_DETAIL"
+assert_equals "mask-missing: a values line alone is no mask line" "$(run_check)" "$NO_MASK"
 new_case
 replace "$SKILL/SKILL.md" "$MASK_LINES" "none: the app shows no account or usage text"
 assert_equals "mask-missing: none with a reason is a mask line" "$(run_check)" ""
 new_case
 replace "$SKILL/SKILL.md" "$MASK_LINES" "none:"
-assert_equals "mask-missing: none with no reason" "$(run_check)" \
-  "mask-missing | SKILL.md | ## Capture records screenshot $MASK_DETAIL"
+assert_equals "mask-missing: none with no reason" "$(run_check)" "$NO_MASK"
 new_case
 replace "$SKILL/SKILL.md" "$MASK_LINES" '```text
 - account email | [^@]+@[^@]+
 ```'
-assert_equals "mask-missing: a fenced mask line does not count" "$(run_check)" \
-  "mask-missing | SKILL.md | ## Capture records screenshot $MASK_DETAIL"
+assert_equals "mask-missing: a fenced mask line does not count" "$(run_check)" "$NO_MASK"
 new_case
 replace "$SKILL/SKILL.md" "screenshot: the browser driver" "| Video | Screenshot | the browser driver |"
 replace "$SKILL/SKILL.md" "$MASK_LINES" ""
@@ -464,7 +451,7 @@ hand_off_case "$MASK_LINES"
 assert_equals "mask hand-off: a target on the line that continues Driving tool, with mask lines" "$(run_check)" ""
 hand_off_case "values: config.account.email"
 assert_equals "mask hand-off: a target with no mask line" "$(run_check)" \
-  "mask-missing | SKILL.md | ## Capture records screenshot $MASK_DETAIL in tools/shop-driver/SKILL.md"
+  "$NO_MASK in tools/shop-driver/SKILL.md"
 hand_off_case ""
 assert_equals "mask hand-off: a missing target" "$(run_check)" "$UNREADABLE tools/shop-driver/SKILL.md does not exist"
 hand_off_case "$HAND_OFF_LINE"
@@ -488,45 +475,40 @@ assert_equals "mask hand-off: a Driving tool line with no .md code span" "$(run_
 hand_off_case "$MASK_LINES"
 replace "$SKILL/SKILL.md" "$HAND_OFF_LINE" "$HAND_OFF_LINE
 values: config.account.email"
-assert_equals "mask hand-off: the hand-off beside another line is read as the hub's own mask" "$(run_check)" \
-  "mask-missing | SKILL.md | ## Capture records screenshot $MASK_DETAIL"
+assert_equals "mask hand-off: the hand-off beside another line is read as the hub's own mask" "$(run_check)" "$NO_MASK"
 
 # shellcheck disable=SC2016 # the backticks are a Markdown code span, not a substitution
 DATA_LINE='Data: a new directory per run, `bin/migrate` then `bin/seed demo`'
 SIDE_LINE="Side by side: yes, each on its own port"
+NO_SIDE="launch-model | SKILL.md | ## Launch has no 'Side by side: yes' or 'Side by side: no: <reason>' line"
+NO_DATA="launch-model | SKILL.md | ## Launch has no 'Data: <how a run starts from empty data>' or 'Data: none: <reason>' line"
 new_case
 replace "$SKILL/SKILL.md" "$SIDE_LINE" ""
-assert_equals "launch-model: no Side by side line" "$(run_check)" \
-  "launch-model | SKILL.md | ## Launch has no 'Side by side: yes' or 'Side by side: no: <reason>' line"
+assert_equals "launch-model: no Side by side line" "$(run_check)" "$NO_SIDE"
 new_case
 replace "$SKILL/SKILL.md" "$DATA_LINE" ""
-assert_equals "launch-model: no Data line" "$(run_check)" \
-  "launch-model | SKILL.md | ## Launch has no 'Data: <how a run starts from empty data>' or 'Data: none: <reason>' line"
+assert_equals "launch-model: no Data line" "$(run_check)" "$NO_DATA"
 new_case
 replace "$SKILL/SKILL.md" "$SIDE_LINE" "Side by side: no"
-assert_equals "launch-model: no with no reason" "$(run_check)" \
-  "launch-model | SKILL.md | ## Launch has no 'Side by side: yes' or 'Side by side: no: <reason>' line"
+assert_equals "launch-model: no with no reason" "$(run_check)" "$NO_SIDE"
 new_case
 replace "$SKILL/SKILL.md" "$SIDE_LINE" "Side by side: no: the app holds a lock on its data directory"
 replace "$SKILL/SKILL.md" "$DATA_LINE" "Data: none: the app keeps no data"
 assert_equals "launch-model: no with a reason, and Data none with a reason" "$(run_check)" ""
 new_case
 replace "$SKILL/SKILL.md" "$DATA_LINE" "Data: none:"
-assert_equals "launch-model: Data none with no reason" "$(run_check)" \
-  "launch-model | SKILL.md | ## Launch has no 'Data: <how a run starts from empty data>' or 'Data: none: <reason>' line"
+assert_equals "launch-model: Data none with no reason" "$(run_check)" "$NO_DATA"
 new_case
 replace "$SKILL/SKILL.md" "$SIDE_LINE" '```text
 Side by side: yes
 ```'
-assert_equals "launch-model: a fenced line does not count" "$(run_check)" \
-  "launch-model | SKILL.md | ## Launch has no 'Side by side: yes' or 'Side by side: no: <reason>' line"
+assert_equals "launch-model: a fenced line does not count" "$(run_check)" "$NO_SIDE"
 new_case
 replace "$SKILL/SKILL.md" "$SIDE_LINE" ""
 replace "$SKILL/SKILL.md" "Stop the process the launch started." "Stop the process the launch started.
 
 Side by side: yes"
-assert_equals "launch-model: a line outside ## Launch does not count" "$(run_check)" \
-  "launch-model | SKILL.md | ## Launch has no 'Side by side: yes' or 'Side by side: no: <reason>' line"
+assert_equals "launch-model: a line outside ## Launch does not count" "$(run_check)" "$NO_SIDE"
 
 new_case
 rm -r "$SKILL/features"
