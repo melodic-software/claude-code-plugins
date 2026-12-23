@@ -15,7 +15,9 @@ BEGIN {
     if (line !~ COMMAND_OVERRIDE) TD_NAMES[line] = 1
   }
   TD_CD = "(^|[ \t;&|({])cd[ \t]+(-[^ \t]+[ \t]+)*\"?$"
-  TD_SPECIAL = "<<-?[ \t]*|\\\\.?|\"|[$]\\(|[$]?" SQ "|[()#]"
+  TD_SPECIAL = "<<-?[ \t]*|\\\\.?|\"|[$]\\(|[$]?" SQ "|[()#`]"
+  TD_MKTEMP = "^([^ \t]*/)?mktemp[ \t]([^)]*[ \t])?(-[A-Za-z]*d[A-Za-z]*|--directory)([ \t]|$)"
+  TD_WRAPPED = "(\\|\\||&&)[ \t]*$"
   NOSYS_ON = "(GIT_CONFIG_NOSYSTEM" QB "?[ \t]*[=:][ \t]*" QB "?(1|true|yes)|GIT_CONFIG_SYSTEM" QB "?[ \t]*[=:])"
 }
 
@@ -26,20 +28,22 @@ function g_ev(kind, ln, arg) {
   print "G\t" cur "\t" kind "\t" ln "\t" arg
 }
 
-function sh_runs_git(seg, data,   t, prev) {
-  if (!index(seg, "git")) return 0
-  if (!data && (seg ~ /\$\([ \t]*git([ \t)]|$)/ || seg ~ /`[ \t]*git[ \t]/)) return 1
-  t = seg
-  while (1) {
+function sh_command(t,   prev) {
+  do {
     prev = t
     sub(/^[ \t]+/, "", t)
     sub(/^[({!][ \t]*/, "", t)
     sub(/^(if|then|do|else|elif|while|until|time|command|exec|builtin|eval)[ \t]+/, "", t)
     sub(ASSIGN, "", t)
     sub(/^env[ \t]+((-[^ \t]+|[A-Za-z_][A-Za-z0-9_]*=[^ \t]*)[ \t]+)*/, "", t)
-    if (t == prev) break
-  }
-  return t ~ /^git([ \t]|$)/
+  } while (t != prev)
+  return t
+}
+
+function sh_runs_git(seg, data) {
+  if (!index(seg, "git")) return 0
+  if (!data && (seg ~ /\$\([ \t]*git([ \t)]|$)/ || seg ~ /`[ \t]*git[ \t]/)) return 1
+  return sh_command(seg) ~ /^git([ \t]|$)/
 }
 
 function sh_global_env(seg, ln) {
@@ -73,8 +77,9 @@ function sh_global(s, ln, data, loop,   t, parts, np, k, m) {
       sh_global_env(parts[k], ln)
       if (loop && parts[k] ~ /^[ \t]*(do[ \t]+)?unset[ \t]/) { g_ev("U", ln, "G"); g_ev("U", ln, "N") }
     }
-    if (sh_runs_git(parts[k], data) && !(parts[k] ~ /GIT_CONFIG_GLOBAL=/ && parts[k] ~ NOSYS_ON))
-      g_ev("R", ln, "")
+    if (!sh_runs_git(parts[k], data)) continue
+    TD_GIT[cur] = 1
+    if (!(parts[k] ~ /GIT_CONFIG_GLOBAL=/ && parts[k] ~ NOSYS_ON)) g_ev("R", ln, "")
   }
 }
 
@@ -372,13 +377,18 @@ function unset_clears(s,   u, i) {
   return 1
 }
 
-function td_code(s,   c, out, dq, depth, outer) {
-  out = ""; dq = 0; depth = 0
+function td_code(s,   c, text, out, dq, depth, outer, tick) {
+  out = ""; dq = 0; depth = 0; tick = 0
   while (match(s, TD_SPECIAL)) {
-    out = out substr(s, 1, RSTART - 1)
+    text = substr(s, 1, RSTART - 1)
     c = substr(s, RSTART, RLENGTH)
     s = substr(s, RSTART + RLENGTH)
+    if (!dq || !TD_BLANK) out = out text
     if (c == "\"") dq = !dq
+    else if (c == "`") {
+      if (tick && tick == depth) { c = ")"; tick = 0; dq = outer[depth--] }
+      else { c = "$("; outer[++depth] = dq; dq = 0; tick = depth }
+    }
     else if (dq && c != "$(") c = "_"
     else if (c == "$(") { outer[++depth] = dq; dq = 0 }
     else if (c == "(") outer[++depth] = 0
@@ -396,7 +406,16 @@ function td_code(s,   c, out, dq, depth, outer) {
     out = out c
   }
   TD_UNCLOSED = depth
-  return out s
+  return out (dq && TD_BLANK ? "" : s)
+}
+
+function td_flat(s) {
+  TD_BLANK = 1
+  s = td_code(s)
+  TD_BLANK = 0
+  while (gsub(/[$<>]?\([^()]*\)/, "_", s)) continue
+  gsub(/[0-9]*[<>]&[0-9-]*|&>>?/, " ", s)
+  return s
 }
 
 function td_close(s,   depth, at) {
@@ -410,80 +429,118 @@ function td_close(s,   depth, at) {
   return at + length(s) + 1
 }
 
-function td_leaves(rest,   w) {
-  if (rest ~ TD_STOP) return 1
-  if (match(rest, /^[A-Za-z_][A-Za-z0-9_:]*/)) {
-    w = substr(rest, 1, RLENGTH)
-    if (substr(rest, RLENGTH + 1, 1) != "=" && w != "true") { TD_HANDLER = w; return 1 }
+function td_word(s) {
+  sub(/^[ \t]+/, "", s)
+  return (match(s, /^[A-Za-z_][A-Za-z0-9_:]*/) && substr(s, RLENGTH + 1, 1) != "=") ? substr(s, 1, RLENGTH) : ""
+}
+
+function td_next(   sep) {
+  if (!match(TD_REST, /\|\||&&|[;|&)]/)) { TD_PART = TD_REST; TD_REST = ""; return "" }
+  TD_PART = substr(TD_REST, 1, RSTART - 1)
+  sep = substr(TD_REST, RSTART, RLENGTH)
+  TD_REST = substr(TD_REST, RSTART + RLENGTH)
+  return sep
+}
+
+function td_commands(s,   n, k, sep, after, word) {
+  TD_REST = td_flat(s)
+  n = 0; sep = "&&"
+  while (TD_REST != "") {
+    after = td_next()
+    if (TD_PART ~ /^[ \t]*(([}]|fi|esac|done)([ \t].*)?)?$/) continue
+    TD_PART = sh_command(TD_PART)
+    word = (TD_PART ~ TD_MKTEMP) ? "mktemp" : td_word(TD_PART)
+    if (sep != "&&" && !(sep == "||" && word ~ /^(mktemp|exit|return|false)$/)) for (k = 1; k <= n; k++) TD_LOST[k] = 1
+    if (word in TD_NAMES || (word == "mktemp" && TD_PART ~ TD_MKTEMP)) { TD_ORIGIN[++n] = word; TD_LOST[n] = 0 }
+    sep = after
   }
-  return 0
+  return n
 }
 
-function td_guarded(line, before, after,   rest) {
-  TD_HANDLER = ""
-  if (!match(before, /(^|[ \t;&|({!])[A-Za-z_][A-Za-z0-9_]*=("[^"]*|[^ \t"]*)$/)) return 0
-  if (index(substr(before, RSTART), "$(")) return 0
-  before = substr(before, 1, RSTART)
-  if (before ~ /(^|[ \t;&|({])(local|declare|typeset|readonly|export)[ \t]+([^;&|]*[ \t])?$/) return 0
-  rest = after
-  sub(/^[^ \t";&|]*"?/, "", rest)
-  sub(/^[ \t]+/, "", rest)
-  if (rest ~ /^;[ \t]*then([ \t]|$)/) return 1
-  if (line ~ /^[ \t]*(if|elif|while|until)[ \t]/ && rest !~ /^;[ \t]*(then|do)[ \t]+[^ \t]/) return 1
-  if (rest ~ /^&&/) return (rest ~ TD_STOP)
-  if (rest !~ /^\|\|/) return 0
-  sub(/^\|\|[ \t]*/, "", rest)
-  if (rest ~ /^[{][ \t]*$/) return 2
-  return td_leaves(rest)
+function td_feed(s,   sep, after, word) {
+  TD_REST = td_flat(s); sep = ";"
+  while (TD_BLOCK && TD_REST != "") {
+    after = td_next()
+    while (TD_BLOCK && TD_PART ~ /[^ \t]/) {
+      sub(/^[ \t]+/, "", TD_PART)
+      if (TD_PART ~ /^(if|case|for|while|until|select)[ \t]/) { TD_DEPTH++; break }
+      if (sub(/^[{]/, "", TD_PART)) { TD_DEPTH++; continue }
+      if (TD_PART ~ /^([}]|fi|esac|done)([ \t]|$)/) { if (--TD_DEPTH == 0) TD_BLOCK = 0; break }
+      if (sub(/^(else|elif)([ \t]+|$)/, "", TD_PART)) { if (TD_DEPTH == 1) TD_BLOCK = 0; continue }
+      if (sub(/^(then|do)([ \t]+|$)/, "", TD_PART)) continue
+      if (TD_DEPTH == 1 && sep == ";" && (word = td_word(TD_PART)) != "") TD_STOPS[TD_BLOCK] = TD_STOPS[TD_BLOCK] " " word
+      break
+    }
+    if (TD_PART ~ /[^ \t]/ || after != ";") sep = after
+  }
 }
 
-function td_is_temp(body) {
-  sub(/^[ \t]+/, "", body)
-  while (sub(ASSIGN, "", body)) continue
-  sub(/^command[ \t]+/, "", body)
-  return body ~ /^mktemp[ \t]+([^)]*[ \t])?(-[A-Za-z]*d[A-Za-z]*|--directory)([ \t)]|$)/
+function td_open(rest) {
+  TD_BLOCK = ++TD_GUARDS; TD_DEPTH = 1
+  td_feed(rest)
+  return TD_GUARDS
 }
 
-function td_origin(body,   w) {
-  if (td_is_temp(body)) return "mktemp"
-  sub(/^[ \t]+/, "", body)
-  if (!match(body, /^[A-Za-z_][A-Za-z0-9_:]*/)) return ""
-  w = substr(body, 1, RLENGTH)
-  return (w != "mktemp" && substr(body, RLENGTH + 1, 1) ~ /^[ \t)]?$/) ? w : ""
+function td_guard(line, head, rest, opener,   before, value) {
+  before = ""
+  if (opener == "$") {
+    if (!match(head, /(^|[ \t;&|({!])[A-Za-z_][A-Za-z0-9_]*=("[^"]*|[^ \t"]*)$/)) return 0
+    value = substr(head, RSTART)
+    if (index(value, "$(")) return 0
+    before = substr(head, 1, RSTART)
+    if (before ~ /(^|[ \t;&|({])(local|declare|typeset|readonly|export)[ \t]+([^;&|]*[ \t])?$/) return 0
+    value = (value ~ /="[^"]*$/ && match(rest, /^[^"]*"/)) ? substr(rest, 1, RLENGTH) : ""
+    rest = substr(rest, length(value) + 1)
+    if (match(rest, /^[^ \t;&|]+/)) { value = value substr(rest, 1, RLENGTH); rest = substr(rest, RLENGTH + 1) }
+    if (index(value, "$(")) return 0
+  } else if (line !~ /^[ \t]*(IFS=[^ \t]*[ \t]+)?read[ \t][^;&|]*<[ \t]*<\([^;&|]*\)[ \t]*\|\|/) return 0
+  rest = td_flat(rest)
+  if (before ~ /![ \t]*$/) {
+    if (before !~ /^[ \t]*(el)?if[ \t]+(.*\|\|[ \t]*)?![ \t]*$/ || before ~ /&&/) return 0
+    if (!match(rest, /;[ \t]*then([ \t]|$)/) || substr(rest, 1, RSTART) ~ /&&/) return 0
+    if (!TD_THEN) TD_THEN = td_open(substr(rest, RSTART + RLENGTH))
+    return TD_THEN
+  }
+  sub(/^[ \t]*(&&[^;|&]*)*/, "", rest)
+  if (!sub(/^\|\|[ \t]*/, "", rest)) return 0
+  if (sub(/^[{]/, "", rest)) return td_open(rest)
+  TD_REST = rest; td_next()
+  TD_STOPS[++TD_GUARDS] = td_word(TD_PART)
+  return TD_GUARDS
 }
 
-function td_report(origin, var, ln, head) {
-  TD_CAND[++TD_N] = cur "\t" ln "\t" origin "\t" var "\t" (TD_HANDLER == "" ? "-" : TD_HANDLER) "\t" (head ~ TD_CD)
-}
-
-function td_reader(line, after) {
-  TD_HANDLER = ""
-  if (line !~ /^[ \t]*(IFS=[^ \t]*[ \t]+)?read[ \t][^;&|]*<[ \t]*<\([^;&|]*\)[ \t]*\|\|/) return 0
-  sub(/^[ \t]*\|\|[ \t]*/, "", after)
-  return td_leaves(after)
-}
-
-function td_captures(line, ln,   head, tail, end, body, origin, var, ok, opener) {
-  head = ""; tail = line
+function td_captures(line, ln,   head, tail, end, opener, n, k, var, guard) {
+  head = ""; tail = line; TD_THEN = 0
   while (match(tail, /[$<]\(/)) {
     opener = substr(tail, RSTART, 1)
     head = head substr(tail, 1, RSTART - 1)
     tail = substr(tail, RSTART + RLENGTH)
     if (substr(tail, 1, 1) == "(") { head = head opener "("; continue }
     end = td_close(tail)
-    body = substr(tail, 1, end - 1)
-    origin = td_origin(body)
-    if (origin != "") {
-      var = head
-      if (match(var, /[A-Za-z_][A-Za-z0-9_]*=("[^"]*|[^ \t"]*)$/)) { var = substr(var, RSTART); sub(/=.*/, "", var) }
-      else var = ""
-      ok = (opener == "<") ? td_reader(line, substr(tail, end + 1)) : td_guarded(line, head, substr(tail, end + 1))
-      if (ok == 2) { TD_BLOCK = ln; TD_BLOCK_ORIGIN = origin; TD_BLOCK_VAR = var }
-      else if (!ok || TD_HANDLER != "") td_report(origin, var, ln, head)
-      if (FN != "" && var != "") { TD_FROM[var] = TD_FROM[var] " " origin; TD_HOT = 1 }
+    if (n = td_commands(substr(tail, 1, end - 1))) {
+      var = ""
+      if (match(head, /[A-Za-z_][A-Za-z0-9_]*=("[^"]*|[^ \t"]*)$/)) { var = substr(head, RSTART); sub(/=.*/, "", var) }
+      guard = td_guard(line, head, substr(tail, end + 1), opener)
+      for (k = 1; k <= n; k++) {
+        TD_CAND[++TD_N] = cur "\t" ln "\t" TD_ORIGIN[k] "\t" var "\t" FN "\t" (TD_LOST[k] ? 0 : guard) "\t" (head ~ TD_CD)
+        if (FN != "" && var != "") { TD_FROM[var] = TD_FROM[var] " " TD_ORIGIN[k]; TD_HOT = 1; td_leak(var) }
+      }
     }
     head = head opener "("
   }
+}
+
+function td_locals(line,   n, w, k, ref) {
+  n = split(td_flat(line), w, /[ \t]+/)
+  ref = 0
+  for (k = 1; k <= n; k++) {
+    if (w[k] ~ /^-/) { if (w[k] ~ /n/) ref = 1 }
+    else if (!ref && match(w[k], /^[A-Za-z_][A-Za-z0-9_]*/)) TD_LOCAL[substr(w[k], 1, RLENGTH)] = 1
+  }
+}
+
+function td_leak(name) {
+  if (!(name in TD_LOCAL)) TD_LEAK[cur, FN] = 1
 }
 
 function td_taint(line,   v, name, rhs) {
@@ -492,7 +549,7 @@ function td_taint(line,   v, name, rhs) {
   rhs = substr(line, RSTART + RLENGTH)
   sub(/^[ \t]*(local[ \t]+)?/, "", name)
   for (v in TD_FROM)
-    if (v != name && TD_FROM[v] != "" && td_reads(rhs, v)) TD_FROM[name] = TD_FROM[name] TD_FROM[v]
+    if (v != name && TD_FROM[v] != "" && td_reads(rhs, v)) { TD_FROM[name] = TD_FROM[name] TD_FROM[v]; td_leak(name) }
 }
 
 function td_reads(s, v,   at) {
@@ -504,62 +561,63 @@ function td_reads(s, v,   at) {
   return 0
 }
 
-function td_prints(line,   v, k, n, o) {
+function td_prints(line,   v) {
   gsub(/[0-9&]*>[ \t]*\/dev\/null/, "", line)
   if (line !~ /(^|[ \t;&|({])(printf|echo|pwd|cygpath)([ \t);]|$)/ || line ~ />[^&]/) return
   for (v in TD_FROM)
     if (TD_FROM[v] != "" && td_reads(line, v)) {
-      n = split(TD_FROM[v], o, " ")
-      for (k = 1; k <= n; k++) TD_YIELD[cur, FN] = TD_YIELD[cur, FN] " " o[k]
+      if (line ~ /printf[ \t]+-v[ \t]/) TD_LEAK[cur, FN] = 1
+      else TD_YIELD[cur, FN] = TD_YIELD[cur, FN] TD_FROM[v]
     }
-}
-
-function td_writes(seg) {
-  return index(seg, "git") && seg ~ /git[A-Za-z_]*[ \t]+(-[^ \t]+[ \t]+[^ \t]+[ \t]+)*commit([ \t]|$)/
 }
 
 function td_candidate(line,   w) {
   if (index(line, "mktemp")) return 1
-  while (match(line, /[$<]\([ \t]*[A-Za-z_][A-Za-z0-9_:]*/)) {
-    w = substr(line, RSTART + 2, RLENGTH - 2)
-    sub(/^[ \t]+/, "", w)
+  while (match(line, /([$<]\(|`)[ \t]*[A-Za-z_][A-Za-z0-9_:]*/)) {
+    w = substr(line, RSTART, RLENGTH)
+    sub(/^[$<(`]+[ \t]*/, "", w)
     if (w in TD_NAMES) return 1
     line = substr(line, RSTART + RLENGTH)
   }
   return 0
 }
 
-function td_logical(s, ln,   line, name) {
+function td_logical(s, ln,   line, name, k, n) {
   if (TD_OPEN != "") {
-    TD_OPEN = TD_OPEN " " s
-    td_code(TD_OPEN)
-    if (TD_UNCLOSED && ++TD_OPEN_N < MAXJOIN) return
+    TD_OPEN = TD_OPEN (TD_OPEN ~ /[ \t(;|&]$/ ? " " : ";") s
+    s = td_code(TD_OPEN)
+    if ((TD_UNCLOSED || s ~ TD_WRAPPED) && ++TD_OPEN_N < MAXJOIN) return
     s = TD_OPEN; ln = TD_OPEN_LN; TD_OPEN = ""
   }
-  if (TD_BLOCK) {
-    if (s ~ TD_STOP) TD_BLOCK = 0
-    else if (s ~ /^[ \t]*[}]/) { TD_HANDLER = ""; td_report(TD_BLOCK_ORIGIN, TD_BLOCK_VAR, TD_BLOCK); TD_BLOCK = 0 }
-  }
+  if (TD_BLOCK) td_feed(s)
   line = s
   if (index(s, "()") && match(s, /^[ \t]*(function[ \t]+)?[A-Za-z_][A-Za-z0-9_:]*[ \t]*\(\)[ \t]*[{(]/)) {
     name = substr(s, RSTART, RLENGTH)
     line = substr(s, RSTART + RLENGTH)
+    FN_SUBSHELL = (name ~ /\($/)
     sub(/^[ \t]*(function[ \t]+)?/, "", name)
     sub(/[ \t]*\(\).*/, "", name)
     match(s, /^[ \t]*/)
     FN = name; FN_END = substr(s, 1, RLENGTH)
     FN_ONELINE = (line ~ /[})][ \t]*$/)
-    split("", TD_FROM); TD_HOT = 0
+    split("", TD_FROM); split("", TD_LOCAL); TD_HOT = 0
     TD_DEF[cur, FN] = 1
   } else if (FN != "" && (index(s, FN_END "}") == 1 || index(s, FN_END ")") == 1)) FN = ""
+  if (FN != "" && line ~ /^[ \t]*(local|declare|typeset)[ \t]/) td_locals(line)
   if (td_candidate(line)) {
     line = td_code(line)
-    if (TD_UNCLOSED && TD_OPEN_N < MAXJOIN && line ~ /[$<]\([ \t]*[A-Za-z_]/) { TD_OPEN = s; TD_OPEN_LN = ln; TD_OPEN_N = 0; return }
+    if (line ~ TD_WRAPPED || (TD_UNCLOSED && line ~ /[$<]\([ \t]*[A-Za-z_]/)) {
+      if (TD_OPEN_N < MAXJOIN) { TD_OPEN = TD_UNCLOSED ? s : line; TD_OPEN_LN = ln; TD_OPEN_N = 0; return }
+      TD_OPEN_N = 0
+    }
     td_captures(line, ln)
   }
   if (FN != "") {
-    if (index(line, "exit") && line ~ /(^|[ \t;&|])exit([ \t;]|$)/) TD_EXITS[cur, FN] = 1
-    if (index(line, "mktemp") && td_is_temp(line)) TD_YIELD[cur, FN] = TD_YIELD[cur, FN] " mktemp"
+    if (index(line, "exit") && !FN_SUBSHELL && td_flat(line) ~ /(^|[ \t;&|])exit([ \t;]|$)/) TD_EXITS[cur, FN] = 1
+    if ((index(line, "mktemp") || td_word(line) in TD_NAMES) && line !~ /(^|[^0-9])1?>[^&]/) {
+      n = td_commands(line)
+      for (k = 1; k <= n; k++) TD_YIELD[cur, FN] = TD_YIELD[cur, FN] " " TD_ORIGIN[k]
+    }
     if (TD_HOT && index(line, "$")) { line = td_code(line); td_taint(line); td_prints(line) }
     if (FN_ONELINE) FN = ""
   }
@@ -586,29 +644,60 @@ function td_link(   file, n, k, b, near) {
   }
 }
 
-function td_home(file, name, table,   queue, n, i, k, m, h, seen) {
+function td_closure(file, queue,   n, i, k, m, h, seen) {
   queue[n = 1] = file; seen[file] = 1
   for (i = 1; i <= n; i++) {
-    if ((queue[i], name) in table) return queue[i]
-    if ((queue[i], name) in TD_DEF) return ""
     m = split(TD_HELPERS[queue[i]], h, " ")
     for (k = 1; k <= m; k++) if (!(h[k] in seen)) { seen[h[k]] = 1; queue[++n] = h[k] }
   }
-  return ""
+  return n
 }
 
-function td_corpus(   queue, n, i, k, m, h) {
-  n = 0
-  for (i in TD_FILES) if (i ~ /\.test\.sh$/) { TD_CORPUS[i] = 1; queue[++n] = i }
-  for (i = 1; i <= n; i++) {
-    m = split(TD_HELPERS[queue[i]], h, " ")
-    for (k = 1; k <= m; k++) if (!(h[k] in TD_CORPUS)) { TD_CORPUS[h[k]] = 1; queue[++n] = h[k] }
+function td_suites(   file, n, i, queue, runs_git) {
+  for (file in TD_FILES) {
+    if (file !~ /\.test\.sh$/) continue
+    n = td_closure(file, queue)
+    runs_git = 0
+    for (i = 1; i <= n; i++) {
+      TD_SUITES[queue[i]] = TD_SUITES[queue[i]] " " file
+      if (queue[i] in TD_GIT) runs_git = 1
+    }
+    if (runs_git) for (i = 1; i <= n; i++) TD_GIT_TEST[queue[i]] = 1
+  }
+  for (file in TD_FILES) {
+    if (file in TD_SUITES || !(file in TD_HELPERS)) continue
+    n = td_closure(file, queue)
+    for (i = 2; i <= n; i++) TD_SHIPPED[queue[i]] = 1
   }
 }
 
-function td_resolve(   key, k, n, o, grew, p, c, home) {
+function td_has(file, name, table,   root, r, k, n, i, queue) {
+  r = split(file " " (file in TD_SUITES ? TD_SUITES[file] : ""), root, " ")
+  for (k = 1; k <= r; k++) {
+    n = td_closure(root[k], queue)
+    for (i = 1; i <= n; i++) {
+      if ((queue[i], name) in table) return 1
+      if ((queue[i], name) in TD_DEF) { if (k == 1) return 0; break }
+    }
+  }
+  return 0
+}
+
+function td_ends(file, fn, guard,   n, k, stop) {
+  n = split(TD_STOPS[guard], stop, " ")
+  for (k = 1; k <= n; k++) {
+    if (stop[k] == "exit") return 1
+    if (stop[k] == "return") { if (file in TD_SHIPPED || (file !~ /\.test\.sh$/ && fn != "" && !((file, fn) in TD_LEAK))) return 1 }
+    else if (stop[k] in TD_ENDERS && td_has(file, stop[k], TD_EXITS)) return 1
+  }
+  return 0
+}
+
+function td_resolve(   key, k, n, o, grew, p, c) {
   td_link()
-  for (key in TD_YIELD) if (TD_YIELD[key] ~ /(^| )mktemp( |$)/) TD_TEMP[key] = 1
+  td_suites()
+  for (key in TD_EXITS) { split(key, p, SUBSEP); TD_ENDERS[p[2]] = 1 }
+  TD_PRINTS["mktemp"] = 1
   do {
     grew = 0
     for (key in TD_YIELD) {
@@ -616,17 +705,16 @@ function td_resolve(   key, k, n, o, grew, p, c, home) {
       split(key, p, SUBSEP)
       n = split(TD_YIELD[key], o, " ")
       for (k = 1; k <= n; k++)
-        if (td_home(p[1], o[k], TD_TEMP) != "") { TD_TEMP[key] = 1; grew = 1; break }
+        if (o[k] in TD_PRINTS && (o[k] == "mktemp" || td_has(p[1], o[k], TD_TEMP))) {
+          TD_TEMP[key] = 1; TD_PRINTS[p[2]] = 1; grew = 1; break
+        }
     }
   } while (grew)
-  for (key in TD_TEMP) { split(key, p, SUBSEP); TD_PRINTS[p[2]] = 1 }
-  td_corpus()
   for (k = 1; k <= TD_N; k++) {
     split(TD_CAND[k], c, "\t")
-    if (!(c[1] in TD_CORPUS) || (c[3] != "mktemp" && !(c[3] in TD_PRINTS))) continue
-    home = (c[3] == "mktemp") ? c[1] : td_home(c[1], c[3], TD_TEMP)
-    if (home == "" || !(c[6] || TD_WRITES[c[1]] || TD_WRITES[home])) continue
-    if (c[5] != "-" && td_home(c[1], c[5], TD_EXITS) != "") continue
+    if (!(c[1] in TD_SUITES) || !(c[3] in TD_PRINTS) || !(c[7] || c[1] in TD_GIT_TEST)) continue
+    if (c[3] != "mktemp" && !td_has(c[1], c[3], TD_TEMP)) continue
+    if (td_ends(c[1], c[5], c[6])) continue
     print "T\t" c[1] "\t" c[2] ": " (c[4] == "" ? "" : c[4] "=") "$(" c[3] (c[3] == "mktemp" ? " -d)" : ")")
   }
 }
@@ -636,8 +724,7 @@ function sh_logical(s,   rest, path, fixture, n, i, segs) {
   sh_global(s, SH_LN, SH_DATA_ONLY, s ~ /GIT_CONFIG_([^A-Za-z0-9_]|$)/ && s ~ /unset/)
   for (i = 1; i <= n; i++) {
     fixture = is_fixture(segs[i])
-    if (fixture || (!SH_DATA_ONLY && td_writes(segs[i]))) TD_WRITES[cur] = 1
-    if (fixture) print "FIXTURE\t" cur
+    if (fixture) { print "FIXTURE\t" cur; TD_GIT[cur] = 1 }
     if (SH_DATA_ONLY) continue
     if (unset_clears(segs[i])) SH_UNSET = 1
     if (env_clears(segs[i])) SH_ENV = 1
@@ -675,7 +762,6 @@ FILENAME != cur {
   sh_pending = ""; sh_raw = ""; sh_joined = 0
   SH_UNSET = 0; SH_ENV = 0; SH_ENV_GAP = 0
   TD_OPEN = ""; TD_OPEN_N = 0
-  TD_STOP = "(^|[ \t;{(])(exit" (FILENAME ~ /\.test\.sh$/ ? "" : "|return") ")([ \t;})]|$)"
   FN = ""; TD_BLOCK = 0; TD_HOT = 0; split("", TD_FROM)
   TD_FILES[FILENAME] = 1
   td_base = FILENAME; sub(/.*\//, "", td_base)

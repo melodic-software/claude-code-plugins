@@ -1013,17 +1013,17 @@ SH
 global_case "exporting both before the first git command passes" pass g-both.test.sh <<'SH'
 #!/usr/bin/env bash
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
-git -C "$(mktemp -d)" status
+git -C "$repo" status
 SH
 global_case "GIT_CONFIG_GLOBAL alone still reads the system config" fail g-half.test.sh <<'SH'
 #!/usr/bin/env bash
 export GIT_CONFIG_GLOBAL=/dev/null
-git -C "$(mktemp -d)" status
+git -C "$repo" status
 SH
 global_case "GIT_CONFIG_SYSTEM stands in for GIT_CONFIG_NOSYSTEM" pass g-sys.test.sh <<'SH'
 #!/usr/bin/env bash
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
-git -C "$(mktemp -d)" status
+git -C "$repo" status
 SH
 global_case "a set after the first git command fails at that command" fail g-late.test.sh g-late.test.sh:2 <<'SH'
 #!/usr/bin/env bash
@@ -1034,22 +1034,22 @@ SH
 global_case "a later unset fails the next git command" fail g-unset.test.sh g-unset.test.sh:5 <<'SH'
 #!/usr/bin/env bash
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-git -C "$(mktemp -d)" status
+git -C "$repo" status
 unset GIT_CONFIG_GLOBAL
-git -C "$(mktemp -d)" status
+git -C "$repo" status
 SH
 global_case "an unset loop over GIT_CONFIG_* after the export fails" fail g-loop.test.sh g-loop.test.sh:5 <<'SH'
 #!/usr/bin/env bash
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 for v in $(env | sed -n 's/^\(GIT_CONFIG_[A-Z_0-9]*\)=.*/\1/p'); do unset "$v"; done
-git -C "$(mktemp -d)" status
+git -C "$repo" status
 SH
 global_case "the same loop before the export passes" pass g-loop-fixed.test.sh <<'SH'
 #!/usr/bin/env bash
 for v in $(env | sed -n 's/^\(GIT_CONFIG_[A-Z_0-9]*\)=.*/\1/p'); do unset "$v"; done
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-git -C "$(mktemp -d)" status
+git -C "$repo" status
 SH
 global_case "an export inside a heredoc body earns no credit" fail g-heredoc.test.sh <<'SH'
 #!/usr/bin/env bash
@@ -1061,7 +1061,7 @@ git -C "$d" status
 SH
 global_case "both set as a command prefix credit that command" pass g-prefix.test.sh <<'SH'
 #!/usr/bin/env bash
-GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$(mktemp -d)" status
+GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$repo" status
 SH
 global_case "git inside a quoted message is not a command" pass g-quoted.test.sh <<'SH'
 #!/usr/bin/env bash
@@ -1076,18 +1076,18 @@ GC_EXTRA=gc_harness_exports
 global_case "a harness that exports both, sourced before git, passes" pass lib/g-src.test.sh <<'SH'
 #!/usr/bin/env bash
 . "$(dirname "$0")/h.sh"
-git -C "$(mktemp -d)" status
+git -C "$repo" status
 SH
 global_case "the same harness sourced after the first git command fails" fail lib/g-src-late.test.sh lib/g-src-late.test.sh:2 <<'SH'
 #!/usr/bin/env bash
-git -C "$(mktemp -d)" status
+git -C "$repo" status
 . "$(dirname "$0")/h.sh"
 SH
 GC_EXTRA=gc_harness_silent
 global_case "a harness that exports nothing grants nothing" fail lib/g-src-none.test.sh <<'SH'
 #!/usr/bin/env bash
 . "$(dirname "$0")/h.sh"
-git -C "$(mktemp -d)" status
+git -C "$repo" status
 SH
 # shellcheck disable=SC2016  # literal fixture text, not an expansion
 gc_harness_late() { printf '# shellcheck shell=bash\nTOP="$(git rev-parse --show-toplevel)"\nexport GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1\n' >"$1/lib/h.sh"; }
@@ -1097,22 +1097,22 @@ GC_EXTRA=gc_harness_late
 global_case "a harness that runs git before its own export grants nothing" fail lib/g-src-hlate.test.sh <<'SH'
 #!/usr/bin/env bash
 . "$(dirname "$0")/h.sh"
-git -C "$(mktemp -d)" status
+git -C "$repo" status
 SH
 GC_EXTRA=gc_harness_late_scoped
 global_case "the same harness declaring the scope keeps its credit" pass lib/g-src-hscoped.test.sh <<'SH'
 #!/usr/bin/env bash
 . "$(dirname "$0")/h.sh"
-git -C "$(mktemp -d)" status
+git -C "$repo" status
 SH
 GC_EXTRA=''
 global_case "statements on one line are read in order: git before the export fails" fail g-oneline.test.sh <<'SH'
 #!/usr/bin/env bash
-git -C "$(mktemp -d)" status; export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+git -C "$repo" status; export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 SH
 global_case "statements on one line are read in order: an unset after git passes" pass g-oneline-ok.test.sh <<'SH'
 #!/usr/bin/env bash
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM="1"; git -C "$(mktemp -d)" status; unset GIT_CONFIG_GLOBAL
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM="1"; git -C "$repo" status; unset GIT_CONFIG_GLOBAL
 SH
 
 global_case "python: a suite that sets neither fails" fail test_g_none.py <<'PY'
@@ -1281,7 +1281,7 @@ JS
 GC_EXTRA=gc_baseline
 global_case "a global-baseline entry grandfathers its suite" pass g-base.test.sh <<'SH'
 #!/usr/bin/env bash
-git -C "$(mktemp -d)" status
+git -C "$repo" status
 SH
 GC_EXTRA=''
 new_repo
@@ -1289,7 +1289,7 @@ r="$REPO"
 cat >"$r/g-base.test.sh" <<'SH'
 #!/usr/bin/env bash
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-git -C "$(mktemp -d)" status
+git -C "$repo" status
 SH
 gc_baseline "$r"
 commit_all "$r"

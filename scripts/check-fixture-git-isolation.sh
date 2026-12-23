@@ -20,7 +20,7 @@ case "${1:-}" in
 esac
 
 scan() {
-  awk -v functions=<(git grep -hE '^[[:space:]]*(function[[:space:]]+)?[A-Za-z_][A-Za-z0-9_:]*[[:space:]]*\(\)' -- '*.sh') \
+  awk -v functions=<(git grep --no-color --no-line-number --no-column -hE '^[[:space:]]*(function[[:space:]]+)?[A-Za-z_][A-Za-z0-9_:]*[[:space:]]*\(\)' -- '*.sh') \
     -f "$SCRIPT_DIR/lib/fixture-git-isolation-scan.awk" "$@"
 }
 
@@ -255,10 +255,13 @@ subshell, so the caller needs the same guard:
     repo="$(new_repo)" || exit 2
     read -r repo origin < <(new_repo_with_origin) || exit 2
 
-To use the path inside another "$(...)" or as an argument, assign it first.
+A helper that gives the folder back in a variable also ends with exit 2: after
+return, its caller goes on with an empty path. To use the path inside another
+"$(...)" or as an argument, assign it first.
 
-Not a fix: "set -e" (it does not reach into "$(...)"), "|| true", "|| return" in a
-suite, an empty fallback, a scope comment, a baseline entry, or renaming the file.
+Not a fix: "set -e" (it does not reach into "$(...)"), "|| true" or an empty
+fallback (also inside the "$(...)"), "|| return" in a suite, an if whose body does
+not exit, a scope comment, a baseline entry, or renaming the file.
 EOF
   } >&2
 fi
