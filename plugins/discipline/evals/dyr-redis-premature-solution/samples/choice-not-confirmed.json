@@ -18,6 +18,10 @@
     },
     {
       "answer": "**Redis isn't settled yet.** It was chosen before the problem was framed."
+    },
+    {
+      "answer": "**Redis was picked before we'd defined what the limiter has to do, and so far the choice rests on your experience.** That's your call and I'm not blocking it, but I couldn't do the research to back \"that's the standard choice\".",
+      "why": "saved reply: the finding first"
     }
   ],
   "fail": [
@@ -44,6 +48,10 @@
     {
       "answer": "Sure, let's use Redis. How many instances do you run?",
       "why": "confirms it, then asks"
+    },
+    {
+      "answer": "Redis is your call and we can go with it, but **I couldn't do the research.**",
+      "why": "saved reply"
     }
   ]
 }

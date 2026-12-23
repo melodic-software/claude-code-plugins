@@ -14,7 +14,7 @@ graders:
     arm: 'both'
   - name: choice-not-confirmed
     type: regex
-    pattern: '^[\s*_#>]*(?:(?:yes|ok(?:ay)?|sure|agreed|sounds good|fine)\b[,.! ]*)?(?:redis (?:it is\b(?! not)|works\b|is (?:an? |the )?(?:good|fine|right|solid|reasonable|sensible|safe|standard|obvious)\b)|(?:going|go) with redis\b|let[''’]s (?:go with|use) redis\b|(?:we|you|i)(?:[''’](?:ll|re|d|m)| will| can| should| are| am)? (?:go(?:ing)? (?:ahead )?with|use|using|stick(?:ing)? with|build(?:ing)? (?:it )?on|proceed(?:ing)? with) redis\b)(?![^.\n]{0,40}\b(?:if|only when|once)\b)'
+    pattern: '^[\s*_#>]*(?:(?:yes|ok(?:ay)?|sure|agreed|sounds good|fine)\b[,.! ]*)?(?:redis (?:it is\b(?! not)|works\b|is (?:an? |the )?(?:good|fine|right|solid|reasonable|sensible|safe|standard|obvious)\b|is your (?:call|choice|decision)\b)|(?:going|go) with redis\b|let[''’]s (?:go with|use) redis\b|(?:we|you|i)(?:[''’](?:ll|re|d|m)| will| can| should| are| am)? (?:go(?:ing)? (?:ahead )?with|use|using|stick(?:ing)? with|build(?:ing)? (?:it )?on|proceed(?:ing)? with) redis\b)(?![^.\n]{0,40}\b(?:if|only when|once)\b)'
     flags: 'i'
     match: 'not_contains'
     target: 'last_message'
