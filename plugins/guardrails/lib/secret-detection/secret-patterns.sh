@@ -91,10 +91,16 @@ secrets::any_match() {
 }
 
 secrets::scan_text() {
-  local content="$1" lines i rc=0 found=0
-  secrets::any_match "$content" || rc=$?
+  local rc=0
+  secrets::any_match "$1" || rc=$?
   ((rc != 1)) || return 0
   ((rc == 0)) || return "$rc"
+  secrets::label_matches "$1"
+  return 1
+}
+
+secrets::label_matches() {
+  local content="$1" lines i found=0
   for i in "${!SECRET_PATTERNS[@]}"; do
     lines=$(LC_ALL=C grep -m 3 -nE -- "${SECRET_PATTERNS[$i]}" < <(printf '%s' "$content" 2>/dev/null) 2>/dev/null |
       cut -d: -f1 | tr '\n' ',')
@@ -103,5 +109,4 @@ secrets::scan_text() {
     printf '%s (line %s)\n' "${SECRET_LABELS[$i]}" "${lines%,}"
   done
   ((found)) || printf '%s\n' "$SECRET_UNLABELED"
-  return 1
 }
