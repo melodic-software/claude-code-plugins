@@ -119,6 +119,43 @@ def _api(*args: str) -> subprocess.CompletedProcess[str]:
     return policy.gh_capture(["api", *args])
 
 
+def _close_record(repo_path: str, number: int, label: str, lift: policy.Lift) -> bool:
+    comment = _api(
+        "-X",
+        "POST",
+        f"repos/{repo_path}/issues/{number}/comments",
+        "-f",
+        "body="
+        + (f"{policy.lift_evidence(lift.evidence)}\n" if lift.evidence else "")
+        + f"This record lifted: {lift.why}. The lane closed it by the merge "
+        "gate's own rule (babysit_merge_policy.py `_lift`).",
+    )
+    if comment.returncode:
+        print(f"::warning::could not comment on #{number}: left open")
+        return False
+    unlabel = _api(
+        "-X",
+        "DELETE",
+        f"repos/{repo_path}/issues/{number}/labels/{quote(label, safe='')}",
+    )
+    close = _api(
+        "-X",
+        "PATCH",
+        f"repos/{repo_path}/issues/{number}",
+        "-f",
+        "state=closed",
+        "-f",
+        "state_reason=completed",
+    )
+    if close.returncode:
+        print(f"::warning::could not close #{number}")
+        return False
+    if unlabel.returncode and policy.gh_http_status(unlabel.stderr or "") != 404:
+        print(f"::warning::could not remove {label} from #{number}")
+    print(f"closed #{number}: {lift.why}")
+    return True
+
+
 def close_lifted(repo: str, identity: str | None) -> int:
     """Close each open record of either filer that has lifted; returns the
     number closed."""
@@ -173,43 +210,7 @@ def close_lifted(repo: str, identity: str | None) -> int:
             if lift is None:
                 print(f"#{number}: has not lifted")
                 continue
-            comment = _api(
-                "-X",
-                "POST",
-                f"repos/{owner}/{name}/issues/{number}/comments",
-                "-f",
-                "body="
-                + (f"{policy.lift_evidence(lift.evidence)}\n" if lift.evidence else "")
-                + f"This record lifted: {lift.why}. The lane closed it by the merge "
-                "gate's own rule (babysit_merge_policy.py `_lift`).",
-            )
-            if comment.returncode:
-                print(f"::warning::could not comment on #{number}: left open")
-                continue
-            unlabel = _api(
-                "-X",
-                "DELETE",
-                f"repos/{owner}/{name}/issues/{number}/labels/{quote(label, safe='')}",
-            )
-            close = _api(
-                "-X",
-                "PATCH",
-                f"repos/{owner}/{name}/issues/{number}",
-                "-f",
-                "state=closed",
-                "-f",
-                "state_reason=completed",
-            )
-            if close.returncode:
-                print(f"::warning::could not close #{number}")
-                continue
-            if (
-                unlabel.returncode
-                and policy.gh_http_status(unlabel.stderr or "") != 404
-            ):
-                print(f"::warning::could not remove {label} from #{number}")
-            print(f"closed #{number}: {lift.why}")
-            closed += 1
+            closed += _close_record(f"{owner}/{name}", number, label, lift)
     return closed
 
 

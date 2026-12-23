@@ -6,8 +6,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { CHART_STATES, DEFAULT_LIMITS, RERUN_STATES } from "./ir.ts";
 import { killGroup } from "./kill.ts";
-import { messageOf } from "./run.ts";
-import { checkSpecName, childEnv, freshOut } from "./stage.ts";
+import { checkSpecName, childEnv, freshOut, messageOf } from "./stage.ts";
 
 const MAX_TIMEOUT_SECONDS = Math.floor((2 ** 31 - 1) / 1000);
 

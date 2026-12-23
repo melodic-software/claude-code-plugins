@@ -5,7 +5,7 @@ const RETRY_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
 const RETRIES = 5;
 const RETRY_MS = 50;
 
-const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+export const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 function renameWithRetry(from, to) {
   for (let attempt = 1; ; attempt++) {
@@ -35,6 +35,15 @@ export function replaceFile(path, text, { beforeRename = () => {} } = {}) {
 export function readText(path) {
   try {
     return readFileSync(path, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+/** A JSON file's value, or null when it cannot be read or parsed. */
+export function readJson(path) {
+  try {
+    return JSON.parse(readFileSync(path, "utf8"));
   } catch {
     return null;
   }

@@ -8,7 +8,7 @@ import type { Switch } from './piece.js'
 import { isHolding } from './render.js'
 import { switched } from './switched.js'
 import { note } from './telemetry.js'
-import { ask, clickScreen } from './values.js'
+import { ask, clickScreen, isDirection } from './values.js'
 
 const CALIBRATION_POINT = { x: 1110, y: 906 }
 let isCalibrating = false
@@ -87,7 +87,7 @@ export async function handleClick($: EngineInterface, point: { readonly x: numbe
     const isOn = state[key]
     note(`${key} is now ${isOn ? 'on' : 'off'}`)
     switched($, ctx, key, isOn, 'click')
-    if (ctx.setting('shader') && (key === 'tape' || key === 'console')) clickScreen($, key, isOn, ctx.nowMs)
+    if (ctx.setting('shader') && !isDirection(key)) clickScreen($, key, isOn, ctx.nowMs)
   }
   if (!ctx.setting('shader') || isHolding()) void ask($, `a click on ${keys.join(' and ')}`)
   void saving.catch(() => undefined)

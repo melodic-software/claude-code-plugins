@@ -9,7 +9,6 @@ from handoff_chain import (
     STANDING_INLINE_OK,
     STANDING_PREFIX,
     STANDING_SECTIONS,
-    hop_file_path,
     section_of,
     section_spans,
     standing_pointer,
@@ -25,13 +24,13 @@ from save_point_doc import (
     _die,
     _doc_from_lines,
     _ends_opening_ask,
-    _fm_int,
     _line_parts,
     _same_file,
     _section_end,
     _section_lines,
     _stem,
     _trim_blank,
+    own_hop_path,
     parse_doc,
 )
 from save_point_schema import (
@@ -157,12 +156,7 @@ def _standing_text(doc: Doc) -> tuple[str | None, str]:
         except (OSError, UnicodeDecodeError):
             nxt = None
     if nxt is not None and nxt.shape in HOP_FILE_SHAPES:
-        source = hop_file_path(
-            handoffs,
-            nxt.frontmatter.get("chain_root", ""),
-            _fm_int(nxt, "hop") or 0,
-            nxt.frontmatter.get("session_id", ""),
-        )
+        source = own_hop_path(nxt)
     else:
         source = handoffs / doc.frontmatter.get("standing_rules", "")
     rel = source.relative_to(handoffs).as_posix()
@@ -184,10 +178,21 @@ def _standing_header(doc: Doc) -> list[str]:
     ]
 
 
+def _contents(raw: list[str]) -> list[str]:
+    return [_line_parts(line)[0] for line in raw]
+
+
+def _span_of(content: list[str], title: str) -> tuple[int, int] | None:
+    return next(
+        ((at, end) for name, at, end in section_spans(content, 0) if name == title),
+        None,
+    )
+
+
 def _split_standing(
     hot: list[str], rel: str, term: str, header: list[str]
 ) -> tuple[list[str], str]:
-    content = [_line_parts(line)[0] for line in hot]
+    content = _contents(hot)
     out = list(hot)
     held: dict[str, list[str]] = {}
     for title, at, end in sorted(section_spans(content, 0), key=lambda s: -s[1]):
@@ -202,7 +207,7 @@ def _split_standing(
 
 
 def _join_standing(hot: list[str], text: str, term: str) -> list[str] | None:
-    content = [_line_parts(line)[0] for line in hot]
+    content = _contents(hot)
     out = list(hot)
     for title, at, end in sorted(section_spans(content, 0), key=lambda s: -s[1]):
         if title not in STANDING_SECTIONS:
@@ -221,15 +226,8 @@ def _join_standing(hot: list[str], text: str, term: str) -> list[str] | None:
 
 
 def _page_standing(hot: list[str], held: int) -> list[str]:
-    content = [_line_parts(line)[0] for line in hot]
-    span = next(
-        (
-            (at, end)
-            for name, at, end in section_spans(content, 0)
-            if name == "Resume prompt"
-        ),
-        None,
-    )
+    content = _contents(hot)
+    span = _span_of(content, "Resume prompt")
     if span is None:
         return hot
     out = list(hot)
@@ -341,15 +339,8 @@ def _split_index(
     hot: list[str], rel: str, term: str, prior: str | None, header: list[str]
 ) -> tuple[list[str], str | None]:
     """Move each retire pointer line out of Review before you continue into the index."""
-    content = [_line_parts(line)[0] for line in hot]
-    span = next(
-        (
-            (at, end)
-            for name, at, end in section_spans(content, 0)
-            if name == "Review before you continue"
-        ),
-        None,
-    )
+    content = _contents(hot)
+    span = _span_of(content, "Review before you continue")
     if span is None:
         return hot, prior
     found = [

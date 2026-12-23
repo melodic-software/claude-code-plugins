@@ -4,7 +4,7 @@ import { minuteOfHalfDay, readNow } from '../core/clock.js'
 import { ctxOf } from '../core/context.js'
 import type { Ctx, Local, Piece } from '../core/piece.js'
 import { STRIKE_GAP_MS, STRIKE_SHOWS_MS, cueRefusal, noteForcedStrike, strike } from '../core/schedule.js'
-import { WEATHERS } from '../core/settings.js'
+import { WEATHERS, accepts } from '../core/settings.js'
 import { CUES } from '../core/signals.gen.js'
 import { cueFree } from '../core/values.js'
 
@@ -28,14 +28,11 @@ export function autoKind(at: Local): number {
 }
 
 function kindOf(ctx: Ctx): number {
-  const chosen = sourceOf(ctx)
-  return chosen === 'random' ? autoKind(ctx.local()) : WEATHERS.indexOf(chosen as (typeof WEATHERS)[number])
+  const chosen = ctx.setting('weather')
+  return chosen === 'auto' || chosen === 'random' ? autoKind(ctx.local()) : WEATHERS.indexOf(chosen as (typeof WEATHERS)[number])
 }
 
-function sourceOf(ctx: Ctx): string {
-  const chosen = ctx.setting('weather')
-  return chosen === 'auto' ? 'random' : chosen
-}
+const isStorm = (ctx: Ctx): boolean => WEATHERS[kindOf(ctx)] === 'storm'
 
 function told(ctx: Ctx): string {
   const chosen = ctx.setting('weather')
@@ -46,7 +43,7 @@ function told(ctx: Ctx): string {
 }
 
 async function strikeNow(ctx: Ctx): Promise<string> {
-  if (kindOf(ctx) !== WEATHERS.indexOf('storm')) return `lightning comes only in a storm, and the weather is ${WEATHERS[kindOf(ctx)]}: say /bedroom weather storm first, then /bedroom weather strike`
+  if (!isStorm(ctx)) return `lightning comes only in a storm, and the weather is ${WEATHERS[kindOf(ctx)]}: say /bedroom weather storm first, then /bedroom weather strike`
   const refused = cueRefusal(ctx.nowMs)
   if (refused !== undefined) return `no strike: ${refused}`
   if (lastAsked !== undefined && ctx.nowMs - lastAsked < STRIKE_GAP_MS) return `one strike at a time: try again in ${Math.ceil((STRIKE_GAP_MS - (ctx.nowMs - lastAsked)) / 1000)} s`
@@ -91,7 +88,7 @@ function nearScheduled(at: number): boolean {
 async function extraStrike($: EngineInterface, tries = 0): Promise<void> {
   const now = await readNow($)
   const ctx = ctxOf($)
-  if (kindOf(ctx) !== WEATHERS.indexOf('storm') || cueRefusal(now) !== undefined) return
+  if (!isStorm(ctx) || cueRefusal(now) !== undefined) return
   if (nearScheduled(now + STRIKE_SHOWS_MS)) return
   const wait = lastStrike === undefined ? 0 : lastStrike + SLOT_S * 1000 - now
   if (wait > 0 || !cueFree(now)) {
@@ -105,15 +102,14 @@ async function extraStrike($: EngineInterface, tries = 0): Promise<void> {
 /** Each minute, the times of its extra strikes. */
 export async function engineTick($: EngineInterface, ctx: Ctx): Promise<void> {
   const chance = LIGHTNING[ctx.setting('lightning') as keyof typeof LIGHTNING] ?? 0
-  if (chance === 0 || kindOf(ctx) !== WEATHERS.indexOf('storm')) return
+  if (chance === 0 || !isStorm(ctx)) return
   for (const second of extraStrikes(Math.floor(ctx.nowMs / 60_000), chance)) $.clock.after(second * 1000, () => void extraStrike($))
 }
 
 async function lightning(ctx: Ctx, word: string | undefined): Promise<string> {
-  const kinds = Object.keys(LIGHTNING)
   if (word === 'default') await ctx.save({ lightning: undefined })
   else if (word !== undefined && word !== '') {
-    if (!kinds.includes(word)) return `say ${kinds.join(', ')} or default, as in /bedroom weather lightning often`
+    if (!accepts('lightning', word)) return `say ${Object.keys(LIGHTNING).join(', ')} or default, as in /bedroom weather lightning often`
     await ctx.save({ lightning: word })
   }
   const now = ctx.setting('lightning')
@@ -125,7 +121,7 @@ async function weather(ctx: Ctx, args: readonly string[]): Promise<string> {
   if (word === '') return told(ctx)
   if (word === 'strike') return strikeNow(ctx)
   if (word === 'lightning') return lightning(ctx, (args[1] ?? '').toLowerCase())
-  if (word !== 'auto' && word !== 'random' && !(WEATHERS as readonly string[]).includes(word)) return `say auto, random, ${WEATHERS.join(', ')}, default, strike or lightning, as in /bedroom weather rain`
+  if (!accepts('weather', word)) return `say auto, random, ${WEATHERS.join(', ')}, default, strike or lightning, as in /bedroom weather rain`
   const was = kindOf(ctx)
   await ctx.save({ weather: word })
   if (kindOf(ctx) !== was) await ctx.send('/bedroom weather', { hurry: true })

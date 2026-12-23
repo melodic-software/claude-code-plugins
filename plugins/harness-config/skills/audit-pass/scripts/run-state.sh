@@ -184,7 +184,7 @@ read_lease() {
 }
 
 write_lease() {
-  local dir="$1" state="$2" released_at="$3" heartbeat="$4" heartbeat_iso="$5"
+  local dir="$1" state="$2" heartbeat="$3" heartbeat_iso="$4"
   local tmp body
   body="run_id=$LEASE_RUN_ID
 pid=$$
@@ -192,7 +192,7 @@ state=$state
 owner_epoch=$LEASE_EPOCH
 started_at=$LEASE_STARTED
 "
-  [[ "$state" != released ]] || body+="released_at=$released_at
+  [[ "$state" != released ]] || body+="released_at=$(now_iso)
 "
   body+="heartbeat_at=$heartbeat
 heartbeat_at_iso=$heartbeat_iso
@@ -362,7 +362,7 @@ cmd_lease_acquire() {
   LEASE_STARTED="$iso"
   LEASE_STALE_AFTER="$stale_after"
   LEASE_SKEW_GRACE="$skew_grace"
-  write_lease "$run_dir" active "" "$now" "$iso"
+  write_lease "$run_dir" active "$now" "$iso"
   printf '%s\n' "$run_dir/lease"
 }
 
@@ -382,7 +382,7 @@ cmd_lease_heartbeat() {
     next="$previous"
   fi
 
-  write_lease "$run_dir" active "" "$next" "$(now_iso)"
+  write_lease "$run_dir" active "$next" "$(now_iso)"
   printf '%s\n' "$next"
 }
 
@@ -396,7 +396,7 @@ cmd_lease_release() {
   read_lease "$run_dir"
   heartbeat_iso=$(lease_field "$run_dir/lease" heartbeat_at_iso)
 
-  write_lease "$run_dir" released "$(now_iso)" "$LEASE_HEARTBEAT" "$heartbeat_iso"
+  write_lease "$run_dir" released "$LEASE_HEARTBEAT" "$heartbeat_iso"
   printf '%s\n' "released"
 }
 

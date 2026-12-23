@@ -3,6 +3,29 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.1.1] - 2026-12-23
+
+### Changed
+
+- Internal cleanup of the command guards: repeated parsing code now has one copy each, and long heredocs are checked faster. What is blocked or allowed is unchanged.
+
+## [10.1.0] - 2026-12-23
+
+### Added
+
+- The commit-convention guard and the `commit-msg` hook read the convention from the repository that `standards_repository` in `docs/conventions/source-control.yaml` names, when the repository sets no pattern of its own. A repository that names one and enforced nothing before is now checked, pull request titles in the guard included. They read a local checkout: `STANDARDS_DIR`, or the one lefthook keeps in the clone. With no checkout they say so and let the commit through.
+
+### Changed
+
+- The retired-convention check starts far fewer processes while it reads its manifest. Its output is unchanged.
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
+- Simplify the merge-readiness check the merge guard runs; its verdicts and messages are unchanged.
+
+- Simplified the `identity-domains.sh` setup script. The map it writes is unchanged.
+
+- The README matches the current hook rows, git hooks, default-off guards and telemetry, and repeats less.
+
 ## [10.0.1] - 2026-12-23
 
 ### Fixed

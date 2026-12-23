@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import importlib
-import os
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import KW_ONLY, dataclass
@@ -60,8 +59,7 @@ def lane_evidence(
     req = _LaneEvidenceRequest(*args, **kwargs)
     bm = _bm()
     head = json_object(req.pr.get("head"))
-    token = os.environ.get(bm.verify_evidence.TOKEN_ENV)
-    read_env = {"GH_TOKEN": token} if token else None
+    read_env = bm._verdict_read_env()
     timeline = bm.fetch_paginated_api(
         f"repos/{req.repo}/issues/{req.number}/timeline?per_page=100",
         f"#{req.number} timeline",

@@ -62,6 +62,13 @@ assert_line "extend-select PT covers PT011" "$out" '^python +ruff PT011 +PRESENT
 assert_line "defaults keep F631 when select is unset" "$out" '^python +ruff F631 +PRESENT'
 assert_eq "check exits 0 with no finding" 0 "$rc"
 
+cp "$R/pyproject.toml" "$T/pyproject.keep"
+printf '[tool.ruff.lint]\nselect = ["ALL"]\nignore = ["PLR"]\n' >"$R/pyproject.toml"
+run check
+assert_line "ignore PLR turns PLR0124 off under select ALL" "$out" '^python +ruff PLR0124 +FINDING'
+assert_line "select ALL covers PT011, which ignore leaves alone" "$out" '^python +ruff PT011 +PRESENT'
+cp "$T/pyproject.keep" "$R/pyproject.toml"
+
 run apply --exclude 'legacy/**' --rule weak-oracle=warn --rule testing/audit/rule-zero-assertion=error \
   --extend js-vitest.files='*.it.ts' --disable py-unittest
 assert_eq "apply exits 0" 0 "$rc"

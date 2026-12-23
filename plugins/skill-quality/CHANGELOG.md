@@ -3,6 +3,18 @@
 All notable changes to the `skill-quality` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.5.12] - 2026-12-23
+
+### Changed
+
+- `/skill-quality:check` warnings about a judging step without a fresh-context check now add: drop the review when the step comes before completion.
+
+- Speed up the skill gate and the invocation-probe scorer, with unchanged results.
+
+### Fixed
+
+- The fresh-context warning of `/skill-quality:check` and its guide now say to keep a review before completion that guards a merge, a security finding, a destructive, irreversible or outward-facing action, or untrusted input, or that produces the skill's own deliverable. Other reviews before completion are dropped.
+
 ## [1.5.11] - 2026-12-23
 
 ### Changed

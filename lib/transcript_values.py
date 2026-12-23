@@ -10,6 +10,7 @@ Callers put this directory on `sys.path` and `import transcript_values`. Stdlib 
 
 from __future__ import annotations
 
+import functools
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -164,6 +165,7 @@ def _relpath(path: str, cwd: str | None) -> str:
     return path
 
 
+@functools.lru_cache(maxsize=4096)
 def _norm_key(key: str, parent: str) -> str:
     return (
         "<*>"

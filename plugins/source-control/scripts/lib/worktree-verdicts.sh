@@ -161,6 +161,18 @@ lane_verdict_key() {
   [[ "$LANE_KEY" =~ ^[0-9a-f]{64}$ ]]
 }
 
+lane_current_key() {
+  local scripts="$1" repo="$2" path="$3" reason="$4"
+  base="$(lane_repo_base "$repo")" || base=""
+  lane_regen_args "$repo" "$base" "$5"
+  held_rc=0
+  held="$(bash "$scripts/worktree-held-files.sh" "$path" --main-root "$repo" ${REGEN_ARGS[@]+"${REGEN_ARGS[@]}"} 2>&1)" || held_rc=$?
+  ((held_rc == 0)) && held=""
+  ((held_rc <= 1)) || return 2
+  inc="$(bash "$scripts/worktree-include.sh" diff "$path" --main-root "$repo" --worktree-only 2>/dev/null)"
+  lane_verdict_key "$path" "$reason" "$held" "$inc" || return 1
+}
+
 lane_verdict_get() {
   local line days
   LANE_V_HASH="" LANE_V_VERDICT="" LANE_V_EPOCH=""

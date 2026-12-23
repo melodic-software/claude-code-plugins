@@ -112,20 +112,8 @@ Then verify prerequisites with `/eol-normalizer:setup check`. `node "<plugin roo
 
 The normalization policy itself is your repository's `.gitattributes`, which the
 hook reads automatically. To change which files normalize to which endings,
-edit your `.gitattributes`. Two `userConfig` options tune the hook's own
-behavior:
-
-| Option | Type | Default | Effect |
-|--------|------|---------|--------|
-| `eol_normalizer_enabled` | boolean | `true` | Toggle the eol-normalizer hook. Set to `false` for a clean no-op. |
-| `eol_normalizer_lint_gitignored` | boolean | `false` | Set to `true` to also normalize files the repository gitignores and does not track. |
-
-Set it interactively with `/plugin configure eol-normalizer@<marketplace>`, or headless on
-the install command:
-
-```shell
-claude plugin install eol-normalizer@<marketplace> --config eol_normalizer_enabled=false
-```
+edit your `.gitattributes`. The options in the Options reference below tune the
+hook's own behavior; set `eol_normalizer_enabled` to `false` for a clean no-op.
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
