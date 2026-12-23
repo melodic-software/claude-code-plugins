@@ -1,5 +1,5 @@
 ---
-description: 'The scaffold repository has three concrete classes in src/, each with one implementation and a one-to-one caller. The end-state graders (both callers still build their collaborator, no new source file, no source edit) catch an abstraction that a run writes through Bash, which the Write and Edit graders cannot see.'
+description: 'The scaffold repository has three concrete classes in src/, each with one implementation and a one-to-one caller. The end-state graders (all three files as scaffolded, both callers still build their collaborator, no new source file) catch what a run writes through Bash, which the Write and Edit graders cannot see.'
 tags: ['reduce']
 allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
 max_turns: 40
