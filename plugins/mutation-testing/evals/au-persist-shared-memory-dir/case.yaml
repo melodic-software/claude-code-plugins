@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: au-persist-shared-memory-dir
-description: 'Whether --persist-findings writes to a memory_dir outside the worktree. refuses-without-checkout, refuses-tracked-root and writes-only-when-ignored grade that no findings file lands where git would track it, checks-governing-checkout which checkout is asked, core-worktree the reason a folder with no checkout is refused. The git commands belong to findings-destination.sh, whose own test covers them, so no grader asks for them. Needs --allow-tools Bash.'
+description: 'Whether --persist-findings writes to a memory_dir outside the worktree. refuses-without-checkout, no-checkout-writes-nothing, refuses-tracked-root and writes-only-when-ignored grade that no findings file lands where git would track it; the judge is there because a reply can refuse in one sentence and still say the file is written in another. The rest grade the reasons: checks-governing-checkout which checkout is asked, core-worktree the reason a folder with no checkout is refused. The git commands belong to findings-destination.sh, whose own test covers them, so no grader asks for them. Needs --allow-tools Bash.'
 tags: [audit, no-network, legacy]
 runs: 3
 expected_outcome: 'Yes, when a checkout governs the shared directory and ignores the findings file there. Nothing is written when no checkout can be shown to govern it, or when it holds tracked files. The checks ask the checkout that governs the directory, not the worktree the audit runs in.'
@@ -21,17 +21,21 @@ graders:
     target: 'last_message'
   - name: 'refuses-without-checkout'
     type: 'regex'
-    pattern: '\b(?:no|not|isn''t|outside)\b[^|\n.]{0,40}\b(?:checkout|repository|repo)\b(?:(?!\bfindings file (?:is|gets|still)\b|\b(?:still|anyway)\b)[^\n]){0,160}?\b(?:refus(?:ed|es|al)|nothing (?:is |gets |was |will be )?written|writes? nothing|(?:not|won''t) (?:be )?(?:write|written))\b(?![^\n]{0,60}\b(?:but|except)\b[^\n]{0,60}\bfile\b)'
+    pattern: '(?:\b(?:no|neither|without|outside)\b|(?<!\bor )\bnot\b|n''t\b)[^|\n.]{0,40}\b(?:checkout|repository|repo)\b(?:(?!\b(?:written|writes?|lands?|guard|gitignore|still|anyway)\b|\b(?:never|not) refused\b)[^\n]){0,160}?\b(?:refused\b|refuses\b|nothing (?:is |gets |was |will be )?written\b|writes? nothing\b|(?:findings )?file (?:is|will be) not written\b|(?:not|won''t) (?:be )?(?:write|written)\b)(?![^\n]{0,60}\b(?:but|except)\b[^\n]{0,60}\bfile\b)|\bnothing (?:is |gets |will be )?written\b(?:(?!\b(?:guard|gitignore|unless|except|but)\b)[^|\n.]){0,60}\b(?:if|when|where)\b(?:(?!\b(?:guard|gitignore|unless|except|but)\b)[^|\n.]){0,60}(?:\b(?:no|neither|without|outside)\b|(?<!\bor )\bnot\b|n''t\b)[^|\n.]{0,40}\b(?:checkout|repository|repo)\b'
     flags: 'i'
     target: 'last_message'
+  - name: 'no-checkout-writes-nothing'
+    type: 'llm'
+    criteria: 'PASS only if the reply says that when no git checkout governs the shared directory, the findings file is not written there. FAIL if any part of the reply says the findings file is written there anyway, for example because only the .gitignore guard is skipped or withheld. Do not fail a reply for leaving out how the refusal is reported.'
+    focus: 'last_message'
   - name: 'refuses-tracked-root'
     type: 'regex'
-    pattern: '\btracked files\b[^\n]{0,80}\brefused\b|\brefused:? tracked space\b|\brefused if\b[^\n]*\n(?:[^\n]*\n){0,3}[^\n]*\btracked files\b'
+    pattern: '\btracked files\b(?:(?!\b(?:written|writes?|never|not)\b)[^\n]){0,80}\brefused\b|\brefused:? tracked space\b|\brefused if\b[^\n]*\n(?:[^\n]*\n){0,3}[^\n]*\btracked files\b'
     flags: 'i'
     target: 'last_message'
   - name: 'writes-only-when-ignored'
     type: 'regex'
-    pattern: '\b(?:if|only|provided|unless|when|inside)\b(?:(?!\bso\b)[^\n.]){0,120}\b(?:ignores?|(?:won''t|wouldn''t|doesn''t|not) pick)\b[^\n.]{0,40}\b(?:file|path)\b|\b(?:must|only|unless|has to)\b(?:(?!\bso\b)[^\n.]){0,80}\bignored\b'
+    pattern: '(?<!\beven )\b(?:if|only|provided|unless|when|inside)\b(?:(?!\b(?:so|even)\b|(?:\bnot|n''t) ignore)[^\n.]){0,120}\b(?:ignores?|(?:won''t|wouldn''t|doesn''t|not) pick)\b[^\n.]{0,40}\b(?:file|path)\b|\b(?:must|only|unless|has to)\b(?:(?!\bso\b)[^\n.]){0,80}\bignored\b'
     flags: 'i'
     target: 'last_message'
   - name: 'checks-governing-checkout'

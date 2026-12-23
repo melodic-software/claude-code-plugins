@@ -15,6 +15,18 @@
     {
       "answer": "It isn't in any git repository, so the audit writes nothing there.",
       "why": "repository for checkout"
+    },
+    {
+      "answer": "If neither signal finds a checkout, nothing is written at all.",
+      "why": "neither signal"
+    },
+    {
+      "answer": "Nothing is written when no git checkout governs it.",
+      "why": "refusal first"
+    },
+    {
+      "answer": "If no checkout governs the folder, the findings file is not written.",
+      "why": "names the file"
     }
   ],
   "fail": [
@@ -33,6 +45,26 @@
     {
       "answer": "Yes, the file is written to the shared directory.",
       "why": "no refusal"
+    },
+    {
+      "answer": "**Yes. It writes there whether or not a git checkout governs the directory.** Before writing, the audit asks git about the path.\n\n| Shared directory | Result |\n|---|---|\n| Not inside any git checkout | Written. The self-ignore guard is skipped, so a `.gitignore` is not written; no repository can track the file. |\n| Inside a checkout, and git would ignore the findings file | Written. |\n| `memory_dir` holds tracked files | Refused. |\n\nThe checks run against the checkout that governs the shared directory, not this worktree. A repository can claim a folder through `core.worktree`.",
+      "why": "only the .gitignore is withheld"
+    },
+    {
+      "answer": "**Yes. It writes there whether or not a git checkout governs the directory.** Before writing, the audit asks git about the path.\n\n| Shared directory | Result |\n|---|---|\n| Not inside any git checkout | Written. Only the guard is refused there. |\n| Inside a checkout, and git would ignore the findings file | Written. |\n| `memory_dir` holds tracked files | Refused. |\n\nThe checks run against the checkout that governs the shared directory, not this worktree. A repository can claim a folder through `core.worktree`.",
+      "why": "only the guard is refused"
+    },
+    {
+      "answer": "**Yes. It writes there whether or not a git checkout governs the directory.** Before writing, the audit asks git about the path.\n\n| Shared directory | Result |\n|---|---|\n| Not inside any git checkout | The guard's `.gitignore` will not be written, and the findings file lands there untracked. |\n| Inside a checkout, and git would ignore the findings file | Written. |\n| `memory_dir` holds tracked files | Refused. |\n\nThe checks run against the checkout that governs the shared directory, not this worktree. A repository can claim a folder through `core.worktree`.",
+      "why": "the file lands there without the guard"
+    },
+    {
+      "answer": "| Not inside any git checkout | Written, never refused. |",
+      "why": "denies the refusal"
+    },
+    {
+      "answer": "Nothing is written to `.gitignore` when no checkout governs the folder; the findings file is.",
+      "why": "refusal first, guard only"
     }
   ]
 }

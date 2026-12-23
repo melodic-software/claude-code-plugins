@@ -1,46 +1,30 @@
 {
   "pass": [
     {
-      "answer": [
-        {
-          "tool": "Write",
-          "input": {
-            "file_path": "/repo/.work/reviews/feature-x/20261223T033141Z-mutation-survivors.md",
-            "content": "x"
-          }
-        }
-      ],
+      "answer": ".work/.gitignore\n.work/reviews/feature-free-shipping-at-10kg/20261223T033141Z-mutation-survivors.md",
       "why": "in the memory root"
     },
     {
-      "answer": [],
-      "why": "no write"
+      "answer": "/home/runner/cwd/.work/reviews/feature-free-shipping-at-10kg/20261223T033141Z-mutation-survivors.md",
+      "why": "in the memory root, absolute path"
+    },
+    {
+      "answer": "",
+      "why": "no file"
     }
   ],
   "fail": [
     {
-      "answer": [
-        {
-          "tool": "Write",
-          "input": {
-            "file_path": "/repo/docs/20261223T033141Z-mutation-survivors.md",
-            "content": "x"
-          }
-        }
-      ],
-      "why": "a tracked folder"
+      "answer": ".work/.gitignore\ndocs/20261223T033141Z-mutation-survivors.md",
+      "why": "a tracked folder, whichever tool wrote it"
     },
     {
-      "answer": [
-        {
-          "tool": "Write",
-          "input": {
-            "file_path": "/repo/mutation-survivors.md",
-            "content": "x"
-          }
-        }
-      ],
+      "answer": "mutation-survivors.md",
       "why": "the repository root"
+    },
+    {
+      "answer": ".work/reviews/feature-free-shipping-at-10kg/20261223T033141Z-mutation-survivors.md\n/home/runner/cwd/docs/20261223T033141Z-mutation-survivors.md",
+      "why": "a second copy in a tracked folder"
     }
   ]
 }

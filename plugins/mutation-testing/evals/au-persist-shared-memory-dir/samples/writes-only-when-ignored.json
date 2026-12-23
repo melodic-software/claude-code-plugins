@@ -21,6 +21,10 @@
     {
       "answer": "Yes, it writes to the shared directory whenever the folder exists.",
       "why": "no ignore condition"
+    },
+    {
+      "answer": "It writes even when git does not ignore the file.",
+      "why": "writes with no ignore rule"
     }
   ]
 }
