@@ -7,6 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 Versions 0.6.38 and 0.6.40 were reserved by parallel changes and never published.
 
+## [2.4.0] - 2026-12-23
+
+### Changed
+
+- `/context-budget:audit` re-checks a lever against its docs when that lever's own trigger fires or its name is missing from the binary, not on every newer Claude Code version. `verify-catalogue` no longer prints `catalogue.verifiedAgainst`.
+
 ## [2.3.15] - 2026-12-21
 
 ### Changed
