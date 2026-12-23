@@ -1548,7 +1548,7 @@ describe("publish-pr-artifact", () => {
     const calls = [];
     const execGh = (args) => {
       calls.push(args);
-      return { status: 0, stdout: args[0] === "extension" ? "gh pr-artifact\tgithub/gh-pr-artifact\tv0.5.1\n" : stdout, stderr: "" };
+      return { status: 0, stdout: args[0] === "extension" && args[1] === "list" ? "gh pr-artifact\tgithub/gh-pr-artifact\tv0.5.1\n" : stdout, stderr: "" };
     };
     return { calls, execGh };
   };
