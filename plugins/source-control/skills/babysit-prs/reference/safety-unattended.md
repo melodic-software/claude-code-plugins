@@ -67,8 +67,8 @@ any refusal is the blocker `unattended merge refused: <reason>`:
    own queue entry at the current head (`lane_queued_at_head`) keeps adoption though trusted
    activity is fresh, until anyone else comments or reviews after its pin.
 4. For an eligible pull request: the review-lane evidence bound to the head, and the diff score.
-   That score, the diff risk score, is a fixed-rule score of the diff, LOW, MED or HIGH, with its
-   reasons. It is not the merge-risk rating, which a model gives.
+   That score, the diff risk score, rates the diff and the review-lane evidence by fixed rules as
+   LOW, MED or HIGH, with its reasons. It is not the merge-risk rating, which a model gives.
    A head commit whose author or committer is linked to no account refuses
    (`head-pusher-unproven:<sha>`): its pusher cannot be shown not to be a human. So does a pull
    request whose commit count exceeds the commits the list returned.
