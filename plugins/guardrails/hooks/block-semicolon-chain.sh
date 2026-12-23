@@ -84,6 +84,14 @@ bsc::unwrap_cmd() {
       ((i++))
       continue
     fi
+    if [[ "$tok" =~ ^([0-9]*([<>]|>>|<>|[<>]&)|&>>?)$ ]]; then
+      ((i += 2))
+      continue
+    fi
+    if [[ "$tok" =~ ^([0-9]*([<>]|>>|<>|[<>]&)|&>>?).+ ]]; then
+      ((i++))
+      continue
+    fi
     tok="${tok##*/}"
     tok="${tok##*\\}"
     tok="${tok,,}"
@@ -390,11 +398,30 @@ bsc::scan() {
         fi
         ;;
       '&')
-        if [[ "$next" == '&' ]]; then
+        if [[ "$next" == '>' ]]; then
+          tok+='&>'
+          has_tok=1
+          ((i += 2))
+          if [[ "${s:i:1}" == '>' ]]; then
+            tok+='>'
+            ((i++))
+          fi
+        elif [[ "$next" == '&' ]]; then
           bsc::_flush_stmt "&&"
           ((i += 2))
         else
           bsc::_flush_stmt "&"
+          ((i++))
+        fi
+        ;;
+      '>')
+        if [[ "$next" == '&' ]]; then
+          tok+='>&'
+          has_tok=1
+          ((i += 2))
+        else
+          tok+="$ch"
+          has_tok=1
           ((i++))
         fi
         ;;
@@ -436,6 +463,12 @@ bsc::scan() {
         ((i++))
         ;;
       '<')
+        if [[ "$next" == '&' ]]; then
+          tok+='<&'
+          has_tok=1
+          ((i += 2))
+          continue
+        fi
         if [[ "$next" == '<' && "${s:i+2:1}" != '<' ]]; then
           local rest="${s:i}"
           if [[ "$rest" =~ $re_hd ]]; then

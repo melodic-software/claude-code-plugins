@@ -85,7 +85,7 @@
     "block_remote_exec_enabled": {
       "type": "boolean",
       "title": "Block-remote-exec guard",
-      "description": "Blocks unpinned remote execution: npx without --no-install (except --version and --help) and curl or wget piped directly into sh, bash, zsh, dash, ksh, or pwsh. On by default.",
+      "description": "Blocks unpinned remote execution: npx without --no-install or --no (except --version and --help) and curl or wget piped directly into sh, bash, zsh, dash, ksh, or pwsh. On by default.",
       "default": true
     },
     "block_credential_read_enabled": {

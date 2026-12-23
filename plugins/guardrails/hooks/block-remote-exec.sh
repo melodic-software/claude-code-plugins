@@ -78,6 +78,14 @@ rex::unwrap_cmd() {
       ((i++))
       continue
     fi
+    if [[ "${w[i]}" =~ ^([0-9]*([<>]|>>|<>|[<>]&)|&>>?)$ ]]; then
+      ((i += 2))
+      continue
+    fi
+    if [[ "${w[i]}" =~ ^([0-9]*([<>]|>>|<>|[<>]&)|&>>?).+ ]]; then
+      ((i++))
+      continue
+    fi
     rex::basename_cmd "${w[i]}"
     case "$_rex_cmd" in
       command | builtin | time | exec | nohup | sudo | doas | env | nice | timeout | rtk | '!' | '{' | do | then | else | elif)
@@ -117,7 +125,7 @@ rex::check_npx() {
   while ((i < n)); do
     a="${args[i]}"
     case "$a" in
-      --no-install)
+      --no-install | --no)
         has_no_install=1
         ((i++))
         ;;
@@ -151,7 +159,7 @@ rex::check_npx() {
   done
   if ((has_pkg && ! has_no_install)); then
     rex::block "npx-auto-install" \
-      "BLOCKED: \`npx\` without \`--no-install\` downloads and executes unpinned remote packages on the fly. Pass \`npx --no-install <cmd>\` to run only a locally installed binary, or install a pinned dependency first."
+      "BLOCKED: \`npx\` without \`--no-install\` (or \`--no\`) downloads and executes unpinned remote packages on the fly. Pass \`npx --no-install <cmd>\` or \`npx --no <cmd>\` to run only a locally installed binary, or install a pinned dependency first."
   fi
 }
 
@@ -374,15 +382,44 @@ rex::scan() {
         [[ "$next" == ';' || "$next" == '&' ]] && ((i++))
         ;;
       '&')
-        rex::_flush_stage 0
-        ((i++))
-        [[ "$next" == '&' ]] && ((i++))
+        if [[ "$next" == '>' ]]; then
+          tok+='&>'
+          has_tok=1
+          ((i += 2))
+          if [[ "${s:i:1}" == '>' ]]; then
+            tok+='>'
+            ((i++))
+          fi
+        elif [[ "$next" == '&' ]]; then
+          rex::_flush_stage 0
+          ((i += 2))
+        else
+          rex::_flush_stage 0
+          ((i++))
+        fi
+        ;;
+      '>')
+        if [[ "$next" == '&' ]]; then
+          tok+='>&'
+          has_tok=1
+          ((i += 2))
+        else
+          tok+="$ch"
+          has_tok=1
+          ((i++))
+        fi
         ;;
       '(' | ')')
         rex::_flush_stage 0
         ((i++))
         ;;
       '<')
+        if [[ "$next" == '&' ]]; then
+          tok+='<&'
+          has_tok=1
+          ((i += 2))
+          continue
+        fi
         if [[ "$next" == '<' && "${s:i+2:1}" != '<' ]]; then
           local rest="${s:i}"
           if [[ "$rest" =~ $re_hd ]]; then

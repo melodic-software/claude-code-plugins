@@ -43,6 +43,9 @@ run_case "cd semicolon git commit" 'cd /some/repo; git commit -F msg.txt' 2
 run_case "semicolon before git -C commit" 'npm test; git -C /abs/repo commit -m "ok"' 2
 run_case "semicolon before git -c push" 'npm test; git -c push.default=simple push' 2
 run_case "semicolon before env-prefixed git push" 'make check; GIT_TRACE=1 git push' 2
+run_case "semicolon before 2>&1 redirection then git push" 'npm test; 2>&1 git push' 2
+run_case "semicolon before spaced 2> redirection then git push" 'npm test; 2> /dev/null git push' 2
+run_case "semicolon before &>/dev/null redirection then git commit" 'npm test; &>/dev/null git commit -m ok' 2
 run_case "semicolon before sudo/command/timeout git push" 'make test; timeout 30 git push origin main' 2
 run_case "semicolon before gh -R pr create" 'git push; gh -R org/repo pr create --fill' 2
 run_case "semicolon followed by newline then git push" $'npm test;\ngit push origin main' 2
