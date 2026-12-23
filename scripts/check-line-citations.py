@@ -80,6 +80,8 @@ CITATION = re.compile(
     r"(?![\w.:/-]*\w)"
 )
 
+CITATION_HINT = re.compile(r":\d")
+
 FENCE = re.compile(r"^(?:\s*>)*\s*(?:(?:[-*+]|\d+[.)])\s+)?(`{3,}|~{3,})")
 
 LINE_SPEC = r":\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*"
@@ -145,6 +147,8 @@ def prose_lines(citing: Path):
 def scan(citing: Path, tracked: set) -> list:
     findings = []
     for lineno, line in prose_lines(citing):
+        if not CITATION_HINT.search(line):
+            continue
         for match in CITATION.finditer(line):
             targets = candidates(match["path"], citing, tracked)
             if not targets:

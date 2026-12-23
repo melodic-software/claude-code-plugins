@@ -64,8 +64,6 @@ URL_RE="https://github\\.com/[^]()<>[:space:]\`\"'|[]+"
 P_OWNER="" P_REPO="" P_PIN="" P_SCOPE=""
 L_LINE=() L_PATH=() L_REF=() L_MAP=() L_FORM=() L_URL=()
 
-lower() { printf '%s' "${1,,}"; }
-
 url_decode() {
   local s="${1//+/ }"
   printf '%b' "${s//%/\\x}"
@@ -96,7 +94,7 @@ parse_marker() {
 }
 
 add_link() {
-  local n="$1" map="$2" url="$3" rest owner repo kind ref path
+  local n="$1" map="$2" url="$3" rest owner repo kind ref path slug want="$P_OWNER/$P_REPO"
   url="${url%%#*}"
   url="${url%%\?*}"
   while [[ "$url" == *[.,\;:] ]]; do url="${url%?}"; done
@@ -104,7 +102,8 @@ add_link() {
   owner="${rest%%/*}"
   rest="${rest#*/}"
   repo="${rest%%/*}"
-  [[ "$(lower "$owner/$repo")" == "$(lower "$P_OWNER/$P_REPO")" ]] || return 0
+  slug="$owner/$repo"
+  [[ "${slug,,}" == "${want,,}" ]] || return 0
   [[ "$rest" == */* ]] || return 0
   rest="${rest#*/}"
   kind="${rest%%/*}"
