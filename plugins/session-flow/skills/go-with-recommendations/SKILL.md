@@ -1,5 +1,5 @@
 ---
-description: "Accept the agent's latest recommendations after re-grounding each in code/sources, surfacing changed or unconfirmable items; supports exceptions."
+description: "Accept the agent's latest recommendations once current evidence backs each one, surfacing changed or unconfirmable items; supports exceptions."
 argument-hint: "[exception ...]"
 user-invocable: true
 disable-model-invocation: true
@@ -43,10 +43,16 @@ is `active`:
 
 ## 3. Run the evidence check
 
-Invoke `/discipline:do-your-research full` (if enabled) via the Skill tool.
+Keep a recommendation already marked `Basis: verified` when you read its evidence this session and
+nothing has changed it since: carry its `Basis:` line forward and do not fetch its sources again.
+Check every other one: no `Basis:` line, evidence that changed or was not read this session, or
+`Basis: judgment` on a consequential item. With none left to check, go to step 4.
 
-It audits the collected recommendations as pending ones. When the Skill tool reports that skill
-missing or the discipline plugin off, carry the same audit inline, for each recommendation:
+Invoke `/discipline:do-your-research` (if enabled) via the Skill tool, naming the recommendations
+to check.
+
+It audits them as pending recommendations. When the Skill tool reports that skill
+missing or the discipline plugin off, carry the same audit inline, for each one to check:
 
 - Ground it locally: read the code, config or document it changes and list who consumes it,
   other repositories included.
