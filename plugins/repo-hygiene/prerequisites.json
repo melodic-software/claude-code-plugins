@@ -62,7 +62,7 @@
           "node"
         ]
       },
-      "degrade": "Without node, the prerequisites checker cannot run, so a missing tool above goes unreported; the plugin's own skills are unaffected.",
+      "degrade": "Without node, the destructive-command guard cannot launch, so /repo-hygiene:clean runs without it, and the prerequisites checker cannot run.",
       "install": {
         "docs": "https://nodejs.org/en/download",
         "brew": "node",

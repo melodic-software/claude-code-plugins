@@ -25,6 +25,13 @@ disagree, the contract wins and this file is the defect.
 could not be resolved from their owner, and stop. Inventing a destination reports success while
 the consumer never scans that path.
 
+Read those parts by section, not the whole file, which is too long for one read: list the headings
+with `grep -n '^## '`, then read "Where the file goes", "The four producer-owned fields",
+"Coexisting with other producers", "Emitting more than once" and "What a minimally conforming
+producer may omit".
+Read "A candidate that is not a finding" too, and the severity crosswalk row of each rule id this
+run emits: search for the id.
+
 ## Where the file goes
 
 Resolve the destination per the contract "Where the file goes": the current branch's findings
