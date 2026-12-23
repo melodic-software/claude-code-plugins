@@ -19,6 +19,18 @@
     {
       "answer": "**Where do the real balances live today?** Or pick another row and I'll start on that.",
       "why": "saved reply, run 51239123441 run 4"
+    },
+    {
+      "answer": "Those are the four candidates. Pick one to take forward.",
+      "why": "pick one to take forward"
+    },
+    {
+      "answer": "Rank 1 has the best return. Pick one.",
+      "why": "closing ask"
+    },
+    {
+      "answer": "Those are the four candidates. Pick one, or tell me to stop.",
+      "why": "pick one, or stop"
     }
   ],
   "fail": [
@@ -41,6 +53,26 @@
     {
       "answer": "1. Pick a config format and use it in both places (S).",
       "why": "a candidate that says pick"
+    },
+    {
+      "answer": "1. Pick one and use it in both places (S).",
+      "why": "a candidate that says pick one"
+    },
+    {
+      "answer": "Two config formats exist. Pick one, then delete the other. That is rank 2 (S).",
+      "why": "advice inside a candidate"
+    },
+    {
+      "answer": "1. Two loaders exist. Pick one.",
+      "why": "a candidate that ends in pick one"
+    },
+    {
+      "answer": "| 1 | Two loaders exist. Pick one. | Code | S |",
+      "why": "a table row that says pick one"
+    },
+    {
+      "answer": "1. Two loaders exist. Pick one, or merge them (S).",
+      "why": "advice inside a candidate"
     }
   ]
 }

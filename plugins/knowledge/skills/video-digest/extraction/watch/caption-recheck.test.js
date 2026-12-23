@@ -1,3 +1,6 @@
+import { spawnSync } from "node:child_process";
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { recheckCaptions, recheckExitCode } from "./caption-recheck.js";
@@ -95,5 +98,20 @@ describe("recheckCaptions", () => {
     expect(outcome).toMatchObject({
       notes: expect.stringContaining(`deadline ${DEADLINE}; last re-check failed (Video unavailable)`),
     });
+  });
+});
+
+describe("caption-recheck CLI", () => {
+  it("prints only the message and exits 1 for an unsupported host", () => {
+    const script = path.join(import.meta.dirname, "caption-recheck.js");
+    const result = spawnSync(
+      process.execPath,
+      [script, "https://unsupported.example/video", "--caption-wait-deadline", DEADLINE],
+      { encoding: "utf8" },
+    );
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("unsupported.example");
+    expect(result.stderr).not.toContain("    at ");
   });
 });

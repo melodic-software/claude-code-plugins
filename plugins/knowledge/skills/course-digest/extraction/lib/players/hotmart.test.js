@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   clearCapturedData,
@@ -376,6 +376,71 @@ describe("hotmart player module", () => {
       expect(result).toEqual({ hasVideo: false, hotmartFrame: null });
       expect(() => getHlsUrl(page)).toThrow("No HLS master URL captured");
       expect(getHlsUrl(otherPage)).toBe(otherMaster);
+    });
+  });
+
+  describe("preparePage HLS readers", () => {
+    const master = "https://cdn.hotmart.com/master.m3u8?token=abc";
+    const subtitles = "https://cdn.hotmart.com/textstream_eng.m3u8?token=abc";
+    const manifest = "#EXTM3U\n#EXTINF:1.0,\nseg0.webvtt\n#EXT-X-ENDLIST\n";
+
+    function makePlayerPage({ video, win = {} }) {
+      const document = { querySelector: (s) => (s === "video" ? video : null) };
+      const fetch = async () => ({ ok: true, text: async () => manifest });
+      const frame = {
+        url: () => "https://player.hotmart.com/embed/abc",
+        waitForTimeout: async () => {},
+        evaluate: async (fn, arg) =>
+          new Function("document", "window", "fetch", "arg", `return (${fn.toString()})(arg);`)(
+            document,
+            win,
+            fetch,
+            arg,
+          ),
+      };
+      return { ...makeMockPage(), evaluate: async () => true, frames: () => [frame] };
+    }
+
+    const vjsPlayer = {
+      tech: () => ({
+        vhs: {
+          playlists: {
+            master: {
+              uri: master,
+              mediaGroups: { SUBTITLES: { subs: { English: { language: "eng", uri: subtitles } } } },
+            },
+          },
+        },
+      }),
+    };
+    const hls = { url: master, subtitleTracks: [{ lang: "eng", url: subtitles }] };
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it.each([
+      ["video src", { video: { src: master } }, "sub=none, vjs=false", 0],
+      ["Video.js", { video: { closest: () => ({ player: vjsPlayer }) } }, "sub=found, vjs=true", 1],
+      ["hls.js", { video: { _hls: hls } }, "sub=found, vjs=false", 1],
+      ["window scan", { video: {}, win: { p: { ...hls, destroy() {} } } }, "sub=found, vjs=false", 1],
+    ])("should report and return the full URLs read from %s", async (_name, setup, log, segments) => {
+      const write = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+      const video = { closest: () => null, ...setup.video };
+      const page = makePlayerPage({ ...setup, video });
+
+      const result = await preparePage(page, "eng", 15000);
+
+      expect(write.mock.calls.join("")).toContain(`    HLS data: master=found, ${log}`);
+      expect(result).toMatchObject({ hlsMasterUrl: master, subtitleSegments: segments });
+      expect(getHlsUrl(page)).toBe(master);
+    });
+
+    it("should report none when no reader finds a URL", async () => {
+      const write = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+
+      const result = await preparePage(makePlayerPage({ video: { closest: () => null } }), "eng", 15000);
+
+      expect(write.mock.calls.join("")).toContain("HLS data: master=none, sub=none, vjs=false");
+      expect(result).toMatchObject({ hlsMasterUrl: null, subtitleSegments: 0 });
     });
   });
 });

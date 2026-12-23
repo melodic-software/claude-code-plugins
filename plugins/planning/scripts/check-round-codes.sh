@@ -196,6 +196,9 @@ for f in "$ledger" "$round"; do
 done
 [[ "$ledger" != "$round" ]] || die "the round file and the ledger are the same file"
 
+# shellcheck source=lib/fence.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/fence.sh" || die "could not load lib/fence.sh beside this script"
+
 fix_hint() {
   case "$1" in
     bare) echo "give each listed code its name beside it (\`C3: scoped change\`)" ;;
@@ -218,19 +221,26 @@ fix_hint() {
   esac
 }
 
-out="$(LC_ALL=C awk '
+out="$(LC_ALL=C awk "$fence_awk"'
   BEGIN {
     sw_n = split("a about after again all also am an and another any are as at be because been before being between both but by can could did do does doing done down each else every few for from get gets give given go goes going good got had has have having he her here hers him his how if in into is it its just keep keeps kept know known last less let like long made make makes may me more most much must my need needs never new next no none nor not now of off often on once one only or other our out over own per put same say says see seen set shall she should since so some still such take takes than that the their them then there these they thing things think this those through time to too two under until up us use used uses very want wants was way we well were what when where whether which while who why will with within without would yet you your", sw_a, " ")
     for (sw_i = 1; sw_i <= sw_n; sw_i++) stop[sw_a[sw_i]] = 1
   }
-  function fence(line,    f, bare) {
-    if (!match(line, /^([ \t]*>)*[ \t]*(([-*+]|[0-9]+[.)])[ \t]+)?(```+|~~~+)/)) return 0
-    f = substr(line, RSTART, RLENGTH)
-    sub(/^[^`~]*/, "", f)
-    bare = (substr(line, RSTART + RLENGTH) ~ /^[ \t]*$/)
-    if (!in_fence) { in_fence = 1; fence_ch = substr(f, 1, 1); fence_len = length(f); return 1 }
-    if (substr(f, 1, 1) == fence_ch && length(f) >= fence_len && bare) in_fence = 0
-    return 1
+  # A label opens the line after an optional marker and bold; an item label may follow a list bullet instead.
+  function names_label(rest, name) {
+    return index(rest, name ":") == 1 || index(rest, name "**:") == 1 || index(rest, name "__:") == 1
+  }
+  function has_label(line, name) {
+    sub(/^[^ -~]*[ \t]*(\*\*|__)?/, "", line)
+    return names_label(line, name)
+  }
+  function has_item_label(line, name) {
+    sub(/^([^ -~]*[ \t]*|[ \t]*[-*+][ \t]+)(\*\*|__)?/, "", line)
+    return names_label(line, name)
+  }
+  function after_label(line) {
+    sub(/^[^:]*:/, "", line)
+    return line
   }
   function add_code(c, folded) {
     if (c == "" || c in seen_code) return
@@ -261,25 +271,28 @@ out="$(LC_ALL=C awk '
     if (before ~ /[A-Za-z][^()]*\([ \t]*$/ && after ~ /^[ \t]*[),;]/) return 1
     return 0
   }
-  # The offset where the first whole-word use of t (a plural s included) after
-  # offset from ends, or 0 when there is none; term_start is where it begins.
-  function term_end(hay, t, from,    pos, off, len, prev, next1) {
+  function joins_word(ch, folded) {
+    return folded ? (ch ~ /[a-z0-9_-]/) : (ch ~ /[A-Za-z0-9_]/)
+  }
+  # The offset where the first whole-word use of t (a plural s included when
+  # folded, for lower-case text) after offset from ends, or 0 when there is
+  # none; term_start is where it begins.
+  function term_end(hay, t, from, folded,    pos, off, len, next1) {
     off = from
     while ((pos = index(substr(hay, off + 1), t)) > 0) {
       pos += off
       len = length(t)
-      prev = (pos > 1) ? substr(hay, pos - 1, 1) : ""
       next1 = substr(hay, pos + len, 1)
-      if (next1 == "s" && substr(hay, pos + len + 1, 1) !~ /[a-z0-9_-]/) { len++; next1 = substr(hay, pos + len, 1) }
+      if (folded && next1 == "s" && !joins_word(substr(hay, pos + len + 1, 1), 1)) { len++; next1 = substr(hay, pos + len, 1) }
       off = pos + len - 1
-      if (prev ~ /[a-z0-9_-]/ || next1 ~ /[a-z0-9_-]/) continue
+      if ((pos > 1 && joins_word(substr(hay, pos - 1, 1), folded)) || joins_word(next1, folded)) continue
       term_start = pos
       return off
     }
     return 0
   }
   function has_term(hay, t) {
-    return term_end(hay, t, 0) > 0
+    return term_end(hay, t, 0, 1) > 0
   }
   # A Context use defines t when t opens the line as its subject ("upstream'\''s
   # cluster step attaches ...") or a definition marker follows it: `:`, ` is `,
@@ -288,28 +301,22 @@ out="$(LC_ALL=C awk '
   # does. A bare mention ("the open cluster") does not.
   function defines_term(hay, t,    e) {
     e = 0
-    while ((e = term_end(hay, t, e)) > 0) {
+    while ((e = term_end(hay, t, e, 1)) > 0) {
       if (substr(hay, 1, term_start - 1) ~ /^[^ -~]*[ \t]*((\*\*|__)?context(\*\*|__)?:)?[ \t]*(([-*+]|[0-9]+[.)])[ \t]+)?[`*_"]*((a|an|the|[a-z0-9_-]+'\''s)[ \t]+)?$/) return 1
       if (substr(hay, e + 1) ~ /^[`*_"]*[ \t]*(:|(is|are|means)[ \t]|,[ \t]+(a|an|the)[ \t]|\([ \t]*("|(a|an|the)[ \t]))/) return 1
     }
     return 0
   }
-  function grade(line, lno,    i, hay, c, pos, off, len, prev, next1, wordch) {
+  function grade(line, lno,    i, hay, c, pos, off, len) {
     for (i = 1; i <= n_codes; i++) {
       c = code[i]
       if (c in used || c == block_id) continue
       hay = fold[i] ? tolower(line) : line
-      wordch = fold[i] ? "[A-Za-z0-9_-]" : "[A-Za-z0-9_]"
       off = 0
-      while ((pos = index(substr(hay, off + 1), c)) > 0) {
-        pos += off
-        len = length(c)
-        prev = (pos > 1) ? substr(hay, pos - 1, 1) : ""
-        next1 = substr(hay, pos + len, 1)
-        if (fold[i] && next1 == "s" && substr(hay, pos + len + 1, 1) !~ wordch) { len++; next1 = substr(hay, pos + len, 1) }
-        off = pos + len - 1
-        if (prev ~ wordch || next1 ~ wordch) continue
-        if (prev == "." && substr(hay, 1, pos - 2) ~ /Q[0-9]+$/) continue
+      while ((off = term_end(hay, c, off, fold[i])) > 0) {
+        pos = term_start
+        len = off - pos + 1
+        if (substr(hay, 1, pos - 1) ~ /Q[0-9]+\.$/) continue
         if ((c ~ /^S[0-9]+$/ && substr(line, 1, pos - 1) ~ /^[^A-Za-z0-9]*$/ && substr(line, pos + len) ~ /^[`*_"]*:/) || !named(line, pos, len)) {
           bare++
           printf "bare=%d:%s\n", lno, substr(line, pos, length(c))
@@ -387,7 +394,7 @@ out="$(LC_ALL=C awk '
     }
     return cnt
   }
-  function set_qtitle(qid, title_text, topic_text,    warr, k, w) {
+  function set_qtitle(qid, title_text, topic_text) {
     if (qid == "") return
     if (!(qid in seen_q)) {
       seen_q[qid] = 1
@@ -414,10 +421,8 @@ out="$(LC_ALL=C awk '
       for (w in warr) qt[qid, w] = 1
     }
   }
-  function check_later_line(line, lno,    body, ni, items, k, iw, icnt, qi, oj, tot, dist, w) {
-    body = line
-    sub(/^[^:]*:/, "", body)
-    ni = split(body, items, /[,;]/)
+  function check_later_line(line, lno,    ni, items, k, iw, icnt, qi, oj, tot, dist, w) {
+    ni = split(after_label(line), items, /[,;]/)
     for (k = 1; k <= ni; k++) {
       icnt = tokenize_into(items[k], iw)
       if (icnt == 0) continue
@@ -657,7 +662,7 @@ out="$(LC_ALL=C awk '
   FNR == 1 && NR > 1 && in_fence { exit 4 }
   {
     sub(/\r$/, "")
-    if (fence($0) || in_fence) next
+    if (quoted_fence($0) || in_fence) next
   }
   FILENAME == ledger_file {
     if ($0 ~ /^#+[ \t]/) {
@@ -727,10 +732,9 @@ out="$(LC_ALL=C awk '
       next
     }
     if (p1_block != "") {
-      if ($0 ~ /^[^ -~]*[ \t]*(\*\*|__)?Context(\*\*|__)?:/) {
+      if (has_label($0, "Context")) {
         p1_in_ctx = 1
-        p1_after = $0
-        sub(/^[^:]*:/, "", p1_after)
+        p1_after = after_label($0)
         if (p1_after ~ /[^ \t]/) extract_ctx_terms(p1_after)
       } else if (is_answer($0)) {
         p1_in_ctx = 0
@@ -794,7 +798,7 @@ out="$(LC_ALL=C awk '
   }
   {
     if (pacing == "single") prep_qwords()
-    if (!block_line && $0 ~ /^[^ -~]*[ \t]*(\*\*|__)?Scope check(\*\*|__)?:/) has_scope++
+    if (!block_line && has_label($0, "Scope check")) has_scope++
     if (block_line && is_answer($0)) block_answers++
   }
   {
@@ -833,12 +837,12 @@ out="$(LC_ALL=C awk '
       if (++n_blocks > 1) printf "check=%d:own-context-terms\n", FNR
     }
     if (block_line) {
-      if ($0 ~ /^[^ -~]*[ \t]*(\*\*|__)?Context(\*\*|__)?:/) { in_ctx = 1; has_ctx = 1 }
+      if (has_label($0, "Context")) { in_ctx = 1; has_ctx = 1 }
       else if (is_answer($0)) in_ctx = 0
-      if ($0 ~ /^[^ -~]*[ \t]*(\*\*|__)?Alternatives(\*\*|__)?:|([ \t]|^)Alternatives:/) in_alt = 1
+      if (has_label($0, "Alternatives") || $0 ~ /([ \t]|^)Alternatives:/) in_alt = 1
       if (in_ctx) {
         ctx_body = $0
-        if (ctx_body ~ /^[^ -~]*[ \t]*(\*\*|__)?Context(\*\*|__)?:/) sub(/^[^:]*:/, "", ctx_body)
+        if (has_label($0, "Context")) ctx_body = after_label($0)
         if (ctx_body ~ /[^ \t]/) {
           csrc = is_ctx_line_sourced(ctx_body)
           if (csrc == 1) {
@@ -857,39 +861,30 @@ out="$(LC_ALL=C awk '
           }
         }
       }
-      if ($0 ~ /^[^ -~]*[ \t]*(\*\*|__)?No recommendation(\*\*|__)?:/) { nr_line = FNR; settles = 0 }
-      else if (nr_line && $0 ~ /^[^ -~]*[ \t]*(\*\*|__)?Your answer settles(\*\*|__)?:/) settles = 1
-      if ($0 ~ /^[^ -~]*[ \t]*(\*\*|__)?My recommendation(\*\*|__)?:/) {
+      if (has_label($0, "No recommendation")) { nr_line = FNR; settles = 0 }
+      else if (nr_line && has_label($0, "Your answer settles")) settles = 1
+      if (has_label($0, "My recommendation")) {
         rec_line = FNR
-        rec_text = $0
-        sub(/^[^:]*:/, "", rec_text)
+        rec_text = after_label($0)
         printf "check=%d:existing-control\n", FNR
       }
-      if ($0 ~ /^([^ -~]*[ \t]*|[ \t]*[-*+][ \t]+)(\*\*|__)?Basis(\*\*|__)?:/) {
+      if (has_item_label($0, "Basis")) {
         if (!basis_line) basis_line = FNR
-        bpart = $0
-        sub(/^[^:]*:/, "", bpart)
-        basis_text = basis_text " " bpart
+        basis_text = basis_text " " after_label($0)
       }
-      if ($0 ~ /^([^ -~]*[ \t]*|[ \t]*[-*+][ \t]+)(\*\*|__)?Evidence(\*\*|__)?:/) {
+      if (has_item_label($0, "Evidence")) {
         if (!evid_line) evid_line = FNR
-        epart = $0
-        sub(/^[^:]*:/, "", epart)
-        evid_text = evid_text " " epart
+        evid_text = evid_text " " after_label($0)
       }
-      if (rec_line && !in_alt && !why_line && $0 ~ /^([^ -~]*[ \t]*|[ \t]*[-*+][ \t]+)(\*\*|__)?Why(\*\*|__)?:/) {
+      if (rec_line && !in_alt && !why_line && has_item_label($0, "Why")) {
         why_line = FNR
-        wbody = tolower($0)
-        sub(/^[^:]*:/, "", wbody)
-        if (states_cost(wbody)) why_cost = 1
+        if (states_cost(after_label(tolower($0)))) why_cost = 1
       }
       if (rec_line && !in_alt && $0 ~ /^([^ -~]*[ \t]*|[ \t]*[-*+][ \t]+)(\*\*|__)?Costs?(\*\*|__)?:[ \t]*[^ \t]/) why_cost = 1
-      if ($0 ~ /^([^ -~]*[ \t]*|[ \t]*[-*+][ \t]+)(\*\*|__)?(Flips if|Would change if)(\*\*|__)?:/) {
+      if (has_item_label($0, "Flips if") || has_item_label($0, "Would change if")) {
         has_flips = 1
-        if ($0 ~ /^([^ -~]*[ \t]*|[ \t]*[-*+][ \t]+)(\*\*|__)?Flips if(\*\*|__)?:/) printf "check=%d:flips-if-fact\n", FNR
-        fbody = $0
-        sub(/^[^:]*:/, "", fbody)
-        if (is_uncheckable_flip(fbody)) {
+        if (has_item_label($0, "Flips if")) printf "check=%d:flips-if-fact\n", FNR
+        if (is_uncheckable_flip(after_label($0))) {
           missing++
           printf "flips-if=%d:uncheckable\n", FNR
         }
@@ -910,8 +905,8 @@ out="$(LC_ALL=C awk '
         missing++
         printf "extra=%d:single-header\n", FNR
       }
-      else if ($0 ~ /^[^ -~]*[ \t]*(\*\*|__)?Term(\*\*|__)?:/) {}
-      else if ($0 ~ /^[^ -~]*[ \t]*(\*\*|__)?Later(\*\*|__)?:/) {
+      else if (has_label($0, "Term")) {}
+      else if (has_label($0, "Later")) {
         restate_ok = 0
         check_later_line($0, FNR)
       }

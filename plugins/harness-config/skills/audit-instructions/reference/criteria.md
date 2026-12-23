@@ -2573,7 +2573,7 @@ phrasing costs the same wherever it sits.
   the change", and the like, describing a diff against a prompt or harness version the reader
   never saw.
 - **Must NOT flag:** a structural contrast between two current alternatives ("separate body Bash
-  calls rather than pre-compute lines" names two present mechanisms); a CHANGELOG or ADR; a dated
+  calls rather than pre-compute lines" names two present mechanisms); a CHANGELOG; a dated
   record (pointer, as-of date, recheck trigger) whose trigger legitimately names the prior state.
 - **Remediate:** state the current rule and its reason in the present tense; move the history to
   the CHANGELOG.

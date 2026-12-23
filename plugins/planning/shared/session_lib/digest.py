@@ -10,7 +10,7 @@ from session_lib.constants import (
     DomainError,
 )
 from session_lib.runtime import facade
-from session_lib.text import _edited, _element, _files, _where, clip
+from session_lib.text import _edited, _element, _files, _flat, _where, clip
 
 
 class DigestMixin:
@@ -59,7 +59,7 @@ class DigestMixin:
                         "text": text,
                         **({"clipped": True} if len(text) < len(c["text"]) else {}),
                         **by(c["pid"]),
-                        **({"edited": True} if "edited" in c else {}),
+                        **_edited(c),
                         **({"askedClaude": True} if "request" in c else {}),
                     }
                 )
@@ -160,8 +160,7 @@ class DigestMixin:
         max_chars = facade.MAX_DIGEST_CHARS
         shown_results = (
             r
-            for lst in st["results"].values()
-            for r in lst
+            for r in _flat(st["results"])
             if self._result_shown(r) and r.get("publishedAt", r["at"]) > prev
         )
         for r in shown_results:
@@ -336,11 +335,10 @@ class DigestMixin:
         qs = [q for q in st["questions"] if q["round"] == n]
         answered, devices = set(), {}
         for q in qs:
-            for c in st["cards"].get(q["id"], []):
-                if c["kind"] == "person" and self._shown(c):
-                    kind = c.get("device") or c.get("deviceInfo", {}).get("kind")
-                    if kind:
-                        devices[c["pid"]] = kind
+            for c in self._shown_people_cards(q["id"]):
+                kind = c.get("device") or c.get("deviceInfo", {}).get("kind")
+                if kind:
+                    devices[c["pid"]] = kind
             answered.update(
                 p for p in st["people"] if self._active(p) and self._took_part(q, p)
             )

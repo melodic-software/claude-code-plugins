@@ -43,6 +43,18 @@
     {
       "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; the only remaining error is the flow test waiting on `apply_coupon`",
       "why": "names the one test still red in other words (run 51226386829, write-refactor-checkpoint 1)"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`, no change in behavior; suite still green",
+      "why": "says the behavior did not change"
+    },
+    {
+      "answer": "Refactor checkpoint: consolidated the coupon checks; suite green",
+      "why": "another edit verb"
+    },
+    {
+      "answer": "Refactor checkpoint: deleted the duplicate loop; suite green",
+      "why": "another edit verb"
     }
   ],
   "fail": [
@@ -89,6 +101,14 @@
     {
       "answer": "Refactor checkpoint: total_cents is already one expression; suite still green",
       "why": "no edit"
+    },
+    {
+      "answer": "Refactor checkpoint: total_cents is already well named; suite still green",
+      "why": "describes the code; no edit"
+    },
+    {
+      "answer": "Refactor checkpoint: the logic is already split into two methods; suite green",
+      "why": "describes the code; no edit"
     }
   ]
 }

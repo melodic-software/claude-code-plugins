@@ -157,6 +157,40 @@ export function osaDistance(a, b) {
   return dp[rows - 1][cols - 1];
 }
 
+/**
+ * Whether {@link osaDistance} is at most `bound`, filling three rows and giving up once two
+ * rows in a row exceed it (a transposition reads two rows back).
+ *
+ * @param {string} a
+ * @param {string} b
+ * @param {number} bound
+ * @returns {boolean}
+ */
+function withinOsaDistance(a, b, bound) {
+  const cols = b.length + 1;
+  let twoBack = new Array(cols).fill(0);
+  let previous = Array.from({ length: cols }, (_, j) => j);
+  let current = new Array(cols).fill(0);
+  let previousMin = 0;
+  for (let i = 1; i <= a.length; i += 1) {
+    current[0] = i;
+    let rowMin = i;
+    for (let j = 1; j < cols; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let value = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        value = Math.min(value, twoBack[j - 2] + 1);
+      }
+      current[j] = value;
+      if (value < rowMin) rowMin = value;
+    }
+    if (rowMin > bound && previousMin > bound) return false;
+    previousMin = rowMin;
+    [twoBack, previous, current] = [previous, current, twoBack];
+  }
+  return previous[cols - 1] <= bound;
+}
+
 function fuzzyThreshold(keyLength) {
   if (keyLength < 5) return 0;
   if (keyLength <= 8) return 1;
@@ -188,12 +222,59 @@ function compileLexicon(lexicon) {
 }
 
 /**
+ * The lexicon entry a window's key resolves to: the first exact one, else the only fuzzy one.
+ * Results are kept for the matcher's life, because spoken text repeats its windows.
+ *
+ * @param {readonly LexiconEntry[]} entries
+ * @returns {(windowKey: string) => LexiconEntry|null}
+ */
+function createMatcher(entries) {
+  /** @type {Map<string, LexiconEntry>} */
+  const exact = new Map();
+  for (const entry of entries) {
+    if (!exact.has(entry.key)) exact.set(entry.key, entry);
+  }
+  const fuzzy = entries
+    .map((entry) => ({ entry, bound: fuzzyThreshold(entry.key.length) }))
+    .filter(({ bound }) => bound > 0);
+
+  /** @param {string} windowKey */
+  const resolve = (windowKey) => {
+    const hit = exact.get(windowKey);
+    if (hit) return hit;
+    /** @type {LexiconEntry|null} */
+    let only = null;
+    for (const { entry, bound } of fuzzy) {
+      if (
+        Math.abs(entry.key.length - windowKey.length) <= bound &&
+        withinOsaDistance(entry.key, windowKey, bound)
+      ) {
+        if (only) return null;
+        only = entry;
+      }
+    }
+    return only;
+  };
+
+  /** @type {Map<string, LexiconEntry|null>} */
+  const resolved = new Map();
+  return (windowKey) => {
+    let match = resolved.get(windowKey);
+    if (match === undefined) {
+      match = resolve(windowKey);
+      resolved.set(windowKey, match);
+    }
+    return match;
+  };
+}
+
+/**
  * @typedef {Object} RepairResult
  * @property {string} text
  * @property {number} replacementCount
  */
 
-function repairTextCompiled(text, entries, maxWordCount) {
+function repairTextCompiled(text, matchWindow, maxWordCount) {
   const parts = text.split(/(\s+)/);
   /** @type {number[]} */
   const wordIndexes = [];
@@ -214,25 +295,7 @@ function repairTextCompiled(text, entries, maxWordCount) {
       const windowKey = normalizeKey(core);
       if (windowKey.length < 4) continue;
 
-      /** @type {LexiconEntry|null} */
-      let exact = null;
-      /** @type {LexiconEntry[]} */
-      const fuzzy = [];
-      for (const entry of entries) {
-        if (entry.key === windowKey) {
-          exact = entry;
-          break;
-        }
-        const bound = fuzzyThreshold(entry.key.length);
-        if (
-          bound > 0 &&
-          Math.abs(entry.key.length - windowKey.length) <= bound &&
-          osaDistance(entry.key, windowKey) <= bound
-        ) {
-          fuzzy.push(entry);
-        }
-      }
-      const match = exact ?? (fuzzy.length === 1 ? fuzzy[0] : null);
+      const match = matchWindow(windowKey);
       if (!match) continue;
       if (core !== match.term) {
         const prefixEnd = windowText.indexOf(core);
@@ -277,10 +340,11 @@ export function repairCues(cues, lexicon) {
   if (entries.length === 0) {
     return { cues: [...cues], replacementCount: 0 };
   }
+  const matchWindow = createMatcher(entries);
   const maxWordCount = Math.max(...entries.map((entry) => entry.wordCount));
   let replacementCount = 0;
   const repaired = cues.map((cue) => {
-    const result = repairTextCompiled(cue.text, entries, maxWordCount);
+    const result = repairTextCompiled(cue.text, matchWindow, maxWordCount);
     replacementCount += result.replacementCount;
     return result.text === cue.text ? cue : { ...cue, text: result.text };
   });

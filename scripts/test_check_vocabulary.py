@@ -238,7 +238,6 @@ class EachAllowlistEntry(unittest.TestCase):
 
 class Paths(unittest.TestCase):
     EXCLUDED = (
-        "docs/adr/0001-record.md",
         "docs/upstream/source.md",
         "docs/standards/rule.md",
         "CHANGELOG.md",

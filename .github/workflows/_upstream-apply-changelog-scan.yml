@@ -70,7 +70,6 @@ jobs:
         with:
           ref: ${{ inputs.base-sha }}
           path: .base
-          fetch-depth: 0
           persist-credentials: false
           set-safe-directory: false
 

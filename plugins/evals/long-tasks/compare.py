@@ -109,9 +109,7 @@ def metric_value(row: Json, metric: str) -> float | None:
             value = len(cast("list[Any]", value))
     else:
         value = row.get(metric)
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value)
+    return float(cast(float, value)) if NR.is_number(value) else None
 
 
 def passed(row: Json) -> bool:
@@ -146,31 +144,30 @@ def pairs(
     return paired, excluded
 
 
-def _values(paired: list[Pair], metric: str, ratio: bool) -> tuple[list[float], int]:
-    """Per-pair effects, and how many pairs had no usable value (absent, or 0 on a ratio)."""
+def _values(paired: list[Pair], metric: str, ratio: bool) -> list[float]:
+    """Per-pair effects, leaving out pairs with no usable value (absent, or 0 on a ratio)."""
     values: list[float] = []
-    dropped = 0
     for _, a, b in paired:
         va, vb = metric_value(a, metric), metric_value(b, metric)
         if va is None or vb is None or (ratio and (va <= 0 or vb <= 0)):
-            dropped += 1
-        elif ratio:
+            continue
+        if ratio:
             values.append(math.log(vb / va))
         else:
             values.append(vb - va)
-    return values, dropped
+    return values
 
 
 def compare_metric(
     paired: list[Pair], metric: str, min_effect: float | None = None
 ) -> Json:
     ratio = metric in RATIO_METRICS
-    values, dropped = _values(paired, metric, ratio)
+    values = _values(paired, metric, ratio)
     out: Json = {
         "metric": metric,
         "scale": "ratio B/A" if ratio else "difference B-A",
         "n": len(values),
-        "dropped": dropped,
+        "dropped": len(paired) - len(values),
     }
     if len(values) < 2:
         out["verdict"] = "n too small to call"
@@ -265,16 +262,13 @@ def load_signature(row: Json) -> Json:
 def load_mismatch(a_rows: dict[Key, Json], b_rows: dict[Key, Json]) -> Json | None:
     """None when every run of both arms loaded the same set; else the differing fields."""
     groups: dict[str, list[str]] = {}
-    signatures: dict[str, Json] = {}
     for side, rows in (("A", a_rows), ("B", b_rows)):
         for (task, rep), row in sorted(rows.items()):
-            signature = load_signature(row)
-            text = json.dumps(signature, sort_keys=True)
-            signatures[text] = signature
+            text = json.dumps(load_signature(row), sort_keys=True)
             groups.setdefault(text, []).append(f"{side} {task} r{rep}")
     if len(groups) < 2:
         return None
-    values = list(signatures.values())
+    values = [cast(Json, json.loads(text)) for text in groups]
     fields: Json = {}
     for field in (*LOAD_FIELDS, "claude_code_version"):
         seen = [v.get(field) for v in values]

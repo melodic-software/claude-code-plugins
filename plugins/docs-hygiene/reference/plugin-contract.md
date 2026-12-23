@@ -13,7 +13,7 @@ stated moment:
 | Concern | Moment | Skills |
 |---|---|---|
 | Authoring | while the text is being written | `write-for-agents`, `write-for-humans` |
-| In-page quality | after it exists, inside one file | `compress`, `audit-noise` |
+| In-page quality | after it exists, inside one file; for `compress`, after a rewrite of a skill directory, against the version before it | `compress`, `audit-noise` |
 | Whole-document worth | after it exists, about the file itself | `audit-derivability`, `audit-progressive-disclosure` |
 | Cross-file structure | about the relationships between files | `extract-ssot`, `rename-references`, `audit-encapsulation` |
 | Enforcement | so the above does not decay | none |
@@ -67,8 +67,8 @@ catalog route between the audits.
   [#5348](https://github.com/melodic-software/claude-code-plugins/issues/5348)
   (2026-10-01); the owner's decision of 2026-12-22 to retire `compress`'s
   default and `audit` actions and keep `compare`; `check-listing-budget.sh plugins/docs-hygiene/skills` reads
-  4,291 / 8,000 over 9 listed skills, and `plugins/docs-naming/skills` reads
-  955 / 8,000 over 2.
-- **As of:** 2026-10-01.
+  3,904 / 8,000 over 9 listed skills, and `plugins/docs-naming/skills` reads
+  1,012 / 8,000 over 3.
+- **As of:** 2026-12-23.
 - **Recheck:** a listed-skill addition that makes `check-listing-budget.sh`
   report over budget at 8,000 (`WARN`; the script exits 0).

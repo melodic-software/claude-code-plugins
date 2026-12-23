@@ -17,7 +17,6 @@ from pathlib import Path
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 VIEW_SETTINGS = PLUGIN_ROOT / "lib" / "view-settings.mjs"
-TOKENS_FILE = PLUGIN_ROOT / "reference" / "html-tokens.css"
 MANAGED_DIRS = {
     "darwin": Path("/Library/Application Support/ClaudeCode"),
     "linux": Path("/etc/claude-code"),
@@ -45,10 +44,8 @@ LOGO_SLOT_CSS = "\n".join(
 EMPTY = {
     "css": "",
     "slot_html": "",
-    "logo": {"kind": None, "label": None},
     "fonts": {},
     "notices": [],
-    "has_overrides": False,
 }
 
 
@@ -161,22 +158,14 @@ def _installed_branding_option(managed_dir: Path | None = None) -> str | None:
     return resolved or None
 
 
-def resolve_branding(
-    project_root: Path | str | None = None,
-    *,
-    option: str | None = None,
-    team_ref: str | None = None,
-) -> dict:
+def resolve_branding(project_root: Path | str | None = None) -> dict:
     """Resolve branding for `project_root` via `lib/view-settings.mjs branding`."""
     if not VIEW_SETTINGS.is_file():
         return dict(EMPTY)
-    if option is None:
-        option = _installed_branding_option()
+    option = _installed_branding_option()
     cmd = ["node", str(VIEW_SETTINGS), "branding"]
     if option:
         cmd.extend(["--option", option])
-    if team_ref:
-        cmd.extend(["--team-ref", team_ref])
     cwd = str(project_root) if project_root and Path(project_root).is_dir() else None
     env = os.environ.copy()
     if cwd:
@@ -202,11 +191,7 @@ def resolve_branding(
         data = json.loads(first)
     except ValueError:
         return dict(EMPTY)
-    logo = (
-        data.get("logo")
-        if isinstance(data.get("logo"), dict)
-        else {"kind": None, "label": None}
-    )
+    logo = data.get("logo")
     slot_css = logo_slot_css(logo)
     raw_css = str(data.get("css") or "")
     fonts: dict[str, tuple[str, bytes]] = {}
@@ -223,8 +208,6 @@ def resolve_branding(
     return {
         "css": combined_css,
         "slot_html": logo_slot_html(logo),
-        "logo": logo,
         "fonts": fonts,
         "notices": list(data.get("notices") or []),
-        "has_overrides": bool(data.get("hasOverrides")),
     }
