@@ -3,6 +3,12 @@
 All notable changes to the `machine-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.32.7] - 2026-12-23
+
+### Changed
+
+- The `audit` reference files name the real Defender signature cmdlet, a domain probe cmdlet that PowerShell 7 has, the real battery report path and the output keys `clear-temp-files` writes.
+
 ## [0.32.6] - 2026-12-23
 
 ### Changed

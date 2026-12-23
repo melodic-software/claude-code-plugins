@@ -3,6 +3,18 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.11.5] - 2026-12-23
+
+### Changed
+
+- The interview page checks large question files faster when it saves.
+
+- The interview skill and the problem-framing reference point at the files that now hold the unattended path, rounds, self-answer gate, constraint ledger, glossary and page confirmation gate sections.
+
+- `/planning:interview` reference files now link to the file that holds each section they name, so a pointer no longer opens a file without it.
+
+- The `/planning:interview` checklist and page read-back rule now point to the files that hold the sections they name.
+
 ## [8.11.4] - 2026-12-23
 
 ### Changed

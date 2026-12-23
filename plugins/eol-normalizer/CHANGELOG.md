@@ -3,6 +3,12 @@
 All notable changes to the `eol-normalizer` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.1.14] - 2026-12-23
+
+### Changed
+
+- `/eol-normalizer:setup` cites the hook file that states the Bash 3.2 floor.
+
 ## [2.1.13] - 2026-12-23
 
 ### Changed

@@ -29,7 +29,7 @@ permissions: {}
 
 env:
   EVAL_MODEL: sonnet
-  EVAL_JUDGE_MODEL: sonnet
+  EVAL_JUDGE_MODEL: opus
   CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK: "1"
 
 jobs:
@@ -293,7 +293,7 @@ jobs:
         if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
         env:
           MODEL: ${{ steps.opts.outputs.event-name == 'workflow_dispatch' && steps.opts.outputs.model || env.EVAL_MODEL }}
-          JUDGE_MODEL: ${{ steps.opts.outputs.event-name == 'workflow_dispatch' && steps.opts.outputs.judge-model || env.EVAL_JUDGE_MODEL }}
+          JUDGE_MODEL: ${{ steps.opts.outputs.event-name == 'workflow_dispatch' && steps.opts.outputs.judge-model || '' }}
         run: bash .base/.github/scripts/plugin-eval/resolve-models.sh
 
       - name: Probe that the policy denies those reads
@@ -395,6 +395,9 @@ jobs:
       - name: Publish eval leg telemetry
         if: always()
         continue-on-error: true
+        env:
+          EVAL_MODEL: ${{ steps.models.outputs.model || steps.opts.outputs.event-name == 'workflow_dispatch' && steps.opts.outputs.model || env.EVAL_MODEL }}
+          EVAL_JUDGE_MODEL: ${{ steps.models.outputs.judge-model || steps.opts.outputs.event-name == 'workflow_dispatch' && steps.opts.outputs.judge-model || env.EVAL_JUDGE_MODEL }}
         uses: $/.github/actions/publish-eval-leg-telemetry
         with:
           mode: ${{ inputs.mode }}

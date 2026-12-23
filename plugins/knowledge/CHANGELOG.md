@@ -4,6 +4,12 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.11.5] - 2026-12-23
+
+### Changed
+
+- Video digest instructions name the current recommendation files and quality-gates heading instead of old names.
+
 ## [3.11.4] - 2026-12-23
 
 ### Changed

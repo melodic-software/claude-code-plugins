@@ -4,6 +4,14 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.43.3] - 2026-12-23
+
+### Changed
+
+- Repaired outdated command, plugin and documentation link names in the `boris` tips, the Sonnet 5.5 adaptation chapter and the prompt caching reference.
+
+- `/playbooks:repo-sweep review` names the subagent tool by its current name, Agent, instead of the former name, Task.
+
 ## [0.43.2] - 2026-12-23
 
 ### Changed

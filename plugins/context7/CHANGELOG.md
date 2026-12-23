@@ -3,6 +3,12 @@
 All notable changes to the `context7` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.2.5] - 2026-12-23
+
+### Changed
+
+- The lookup skill names the file where the current ctx7 CLI keeps its login credentials.
+
 ## [1.2.4] - 2026-12-23
 
 ### Changed

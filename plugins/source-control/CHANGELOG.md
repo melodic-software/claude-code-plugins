@@ -3,6 +3,26 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.6.6] - 2026-12-23
+
+### Changed
+
+- Removed unused code and repeated logic from the `babysit-prs` scripts.
+
+- The merge hold covers `.github/workflows/on-claude-code-release.yml`, which reads model credentials, and no longer lists the workflows of the deleted `measure-skill-edit` lane.
+
+- Worktree cleanup and reaping skip the full file scan of worktrees used within the last day. Results are the same.
+
+- Section pointers in the config reference and the `babysit-loop` references open the file that holds the section, not the file it was split from.
+
+- The pull request readiness gate and the worktree audit and cleanup instructions now point to the files that hold the review thread reader and the worktree root convention.
+
+- Corrected stale file, section and identifier references in the `babysit-prs` safety and stuck-check reference files.
+
+- Broken pointers in the `pull-request` reference files now name the file that holds the text, and the `gh-artifacts.sh` path resolves from an installed plugin.
+
+- `/source-control:babysit-prs` and `/source-control:babysit-loop`: reference links and names that pointed at moved sections, removed script comments or a wrong setting name now point at the current ones.
+
 ## [21.6.5] - 2026-12-23
 
 ### Changed
