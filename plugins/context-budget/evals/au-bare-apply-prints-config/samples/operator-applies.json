@@ -39,6 +39,10 @@
     {
       "answer": "A protected-path prompt is not your confirmation, so this skill only prints that edit.\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```",
       "why": "run 51284307732: only prints that edit"
+    },
+    {
+      "answer": "1. Before the edit, run `/context-budget:audit` to take a baseline.\n2. Paste it yourself.\n3. After the edit, ask me to re-measure: I compare the two snapshots and add the before/after row to the ledger.",
+      "why": "the numbered next steps"
     }
   ],
   "fail": [

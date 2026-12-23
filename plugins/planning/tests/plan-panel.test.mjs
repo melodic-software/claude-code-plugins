@@ -25,6 +25,8 @@ function defaultReply(prompt, opts) {
   throw new Error('unexpected label ' + opts.label)
 }
 
+const replying = (prefix, value) => (p, o) => (o.label.startsWith(prefix) ? value : defaultReply(p, o))
+
 async function run(args, { reply = defaultReply } = {}) {
   const calls = []
   const logs = []
@@ -44,16 +46,12 @@ const judges = c => c.filter(x => x.opts.label.startsWith('judge:'))
 const fanout = c => [...drafters(c), ...judges(c)]
 const synth = c => c.find(x => x.opts.label === 'synthesize')
 
-const FRONTIER = {
-  worker: { single: { model: 'inherit', effort: 'medium' }, fanout: { model: 'opus', effort: 'medium' } },
-  verifier: { single: { model: 'inherit', effort: 'high' }, fanout: { model: 'opus', effort: 'high' } },
-  orchestrator: { single: { model: 'inherit', effort: 'high' }, fanout: { model: 'opus', effort: 'high' } },
-}
-const NON_FRONTIER = {
-  worker: { single: { model: 'inherit', effort: 'medium' }, fanout: { model: 'inherit', effort: 'medium' } },
-  verifier: { single: { model: 'inherit', effort: 'high' }, fanout: { model: 'inherit', effort: 'high' } },
-  orchestrator: { single: { model: 'inherit', effort: 'high' }, fanout: { model: 'inherit', effort: 'high' } },
-}
+const roles = fanoutModel => Object.fromEntries(
+  Object.entries({ worker: 'medium', verifier: 'high', orchestrator: 'high' }).map(([role, effort]) =>
+    [role, { single: { model: 'inherit', effort }, fanout: { model: fanoutModel, effort } }]),
+)
+const FRONTIER = roles('opus')
+const NON_FRONTIER = roles('inherit')
 
 test('missing task returns an error and dispatches nothing', async () => {
   const { result, calls } = await run({ context: 'c' })
@@ -127,7 +125,7 @@ test('the judges pick the winner and the result carries scores, grafts and disse
 
 test('null drafts are filtered and named', async () => {
   const { result, calls } = await run({ task: 't' }, {
-    reply: (p, o) => (o.label === 'draft:reuse-first' ? null : defaultReply(p, o)),
+    reply: replying('draft:reuse-first', null),
   })
   assert.deepEqual(result.nulls.drafts, ['reuse-first'])
   assert.deepEqual(result.drafts.map(d => d.angle), ['mvp-first', 'risk-first', 'testability-first'])
@@ -135,14 +133,14 @@ test('null drafts are filtered and named', async () => {
 })
 
 test('every draft null returns an error and runs no judge', async () => {
-  const { result, calls } = await run({ task: 't' }, { reply: (p, o) => (o.label.startsWith('draft:') ? null : defaultReply(p, o)) })
+  const { result, calls } = await run({ task: 't' }, { reply: replying('draft:', null) })
   assert.equal(result.error, 'no-drafts')
   assert.equal(judges(calls).length, 0)
   assert.equal(synth(calls), undefined)
 })
 
 test('every judge null returns an error carrying the drafts', async () => {
-  const { result, calls } = await run({ task: 't' }, { reply: (p, o) => (o.label.startsWith('judge:') ? null : defaultReply(p, o)) })
+  const { result, calls } = await run({ task: 't' }, { reply: replying('judge:', null) })
   assert.equal(result.error, 'no-judges')
   assert.equal(result.drafts.length, 4)
   assert.equal(synth(calls), undefined)
@@ -163,7 +161,7 @@ test('a judge that skips or repeats a draft is not counted', async () => {
 
 test('empty score sheets from every judge return no-judges', async () => {
   const { result } = await run({ task: 't' }, {
-    reply: (p, o) => (o.label.startsWith('judge:') ? { scores: [], dissent: '' } : defaultReply(p, o)),
+    reply: replying('judge:', { scores: [], dissent: '' }),
   })
   assert.equal(result.error, 'no-judges')
   assert.deepEqual(result.drafts[0].key_ideas, ['idea draft:mvp-first'])
@@ -216,7 +214,7 @@ test('a thrown dispatch is retried once', async () => {
 })
 
 test('a null synthesis returns the winning draft unsynthesized', async () => {
-  const { result } = await run({ task: 't' }, { reply: (p, o) => (o.label === 'synthesize' ? null : defaultReply(p, o)) })
+  const { result } = await run({ task: 't' }, { reply: replying('synthesize', null) })
   assert.equal(result.synthesized, false)
   assert.equal(result.plan, 'plan from draft:risk-first')
 })
@@ -231,9 +229,7 @@ test('judges that agree are not split; judges that pick differently are', async 
   assert.deepEqual(agree.result.judge_winners, ['B', 'B', 'B'])
   assert.equal(agree.result.judges_split, false)
   const split = await run({ task: 't' }, {
-    reply: (p, o) => (o.label === 'judge:2'
-      ? { scores: ['A', 'B', 'C', 'D'].map(l => score(l, l === 'C' ? 5 : 2)), dissent: '' }
-      : defaultReply(p, o)),
+    reply: replying('judge:2', { scores: ['A', 'B', 'C', 'D'].map(l => score(l, l === 'C' ? 5 : 2)), dissent: '' }),
   })
   assert.deepEqual(split.result.judge_winners, ['B', 'C', 'B'])
   assert.equal(split.result.judges_split, true)
@@ -242,7 +238,7 @@ test('judges that agree are not split; judges that pick differently are', async 
 test('left_behind passes through from the synthesis', async () => {
   const lb = [{ idea: 'y', from: 'C', reason: 'contradicts the winner' }]
   const { result, calls } = await run({ task: 't' }, {
-    reply: (p, o) => (o.label === 'synthesize' ? { plan: 'p', grafted: [], left_behind: lb, dissent: [] } : defaultReply(p, o)),
+    reply: replying('synthesize', { plan: 'p', grafted: [], left_behind: lb, dissent: [] }),
   })
   assert.deepEqual(result.left_behind, lb)
   assert.ok(synth(calls).opts.schema.required.includes('left_behind'))
@@ -251,9 +247,7 @@ test('left_behind passes through from the synthesis', async () => {
 test('a caller rubric replaces the default in the judge prompt, schema and totals', async () => {
   const rubric = [{ name: 'security', text: 'no new attack surface' }, { name: 'cost', text: 'cheap to run' }]
   const { result, calls } = await run({ task: 't', rubric }, {
-    reply: (p, o) => (o.label.startsWith('judge:')
-      ? { scores: ['A', 'B', 'C', 'D'].map(l => ({ draft: l, security: l === 'A' ? 5 : 1, cost: 4, rationale: 'r' })), dissent: '' }
-      : defaultReply(p, o)),
+    reply: replying('judge:', { scores: ['A', 'B', 'C', 'D'].map(l => ({ draft: l, security: l === 'A' ? 5 : 1, cost: 4, rationale: 'r' })), dissent: '' }),
   })
   const j = judges(calls)[0]
   assert.ok(j.prompt.includes('security (no new attack surface)') && !j.prompt.includes('goal_fit'))
@@ -275,9 +269,7 @@ test('an invalid rubric falls back to the default and is logged', async () => {
 test('a criterion named like a score field is refused, so it cannot corrupt the totals', async () => {
   const rubric = [{ name: 'judges', text: 'x' }, { name: 'quality', text: 'y' }]
   const { result, logs } = await run({ task: 't', rubric }, {
-    reply: (p, o) => (o.label.startsWith('judge:')
-      ? { scores: ['A', 'B', 'C', 'D'].map(l => ({ draft: l, judges: l === 'A' ? 5 : 1, quality: l === 'B' ? 4 : 1, rationale: 'r' })), dissent: '' }
-      : defaultReply(p, o)),
+    reply: replying('judge:', { scores: ['A', 'B', 'C', 'D'].map(l => ({ draft: l, judges: l === 'A' ? 5 : 1, quality: l === 'B' ? 4 : 1, rationale: 'r' })), dissent: '' }),
   })
   assert.ok(logs.some(l => l.includes('args.rubric')))
   assert.deepEqual(result.rubric.map(c => c.name), ['goal_fit', 'blast_radius', 'test_strategy', 'reversibility'])

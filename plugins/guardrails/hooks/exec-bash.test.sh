@@ -171,10 +171,10 @@ while IFS= read -r row; do
     jq -e '.shell == "bash"' <<<"$row" >/dev/null || fail "shell-form row does not set shell=bash: $row"
     [[ "$cmd" == *'/hooks/run-guards.sh'* ]] || fail "shell-form row does not run run-guards.sh: $cmd"
     matcher=$(jq -r '._matcher' <<<"$row")
-    if [[ "$matcher" == "Bash|PowerShell" ]]; then
-      [[ "$cmd" == 'set -- --closed '* ]] || fail "Bash|PowerShell shell row does not pass --closed first: $cmd"
-      [[ "$cmd" == *'RUN_GUARDS_VERDICT'* ]] || fail "Bash|PowerShell shell row lacks RUN_GUARDS_VERDICT check: $cmd"
-      jq -e '.onFailure == "block"' <<<"$row" >/dev/null || fail "Bash|PowerShell shell row lacks onFailure=block"
+    if [[ "$matcher" == "Bash|PowerShell" || "$matcher" == "Write|Edit|NotebookEdit" ]]; then
+      [[ "$cmd" == 'set -- --closed '* ]] || fail "$matcher shell row does not pass --closed first: $cmd"
+      [[ "$cmd" == *'RUN_GUARDS_VERDICT'* ]] || fail "$matcher shell row lacks RUN_GUARDS_VERDICT check: $cmd"
+      jq -e '.onFailure == "block"' <<<"$row" >/dev/null || fail "$matcher shell row lacks onFailure=block"
     elif [[ "$matcher" == "Bash|Monitor" ]]; then
       [[ "$cmd" == *'run-guards.sh" --closed '* ]] || fail "Bash|Monitor shell row does not pass --closed first: $cmd"
       [[ "$cmd" == *' block-foreground-wait.sh'* ]] || fail "Bash|Monitor shell row does not run block-foreground-wait.sh: $cmd"
@@ -187,7 +187,7 @@ while IFS= read -r row; do
   [[ "$cmd" == "node" ]] || fail "exec-form command is $cmd, not node"
   jq -e '.args' <<<"$row" >/dev/null || fail "row has no args: $cmd"
   first=$(jq -r '.args[0]' <<<"$row")
-  if [[ "$first" == *"/hooks/settings-write-ask.mjs" || "$first" == *"/hooks/connected-page-gate.mjs" ]]; then
+  if [[ "$first" == *"/hooks/connected-page-gate.mjs" ]]; then
     jq -e '._event == "PreToolUse" and (.args | length) == 1 and (has("shell") | not)' <<<"$row" >/dev/null ||
       fail "node guard row is not a bare PreToolUse node row: $first"
     node_guards=$((node_guards + 1))
@@ -210,9 +210,9 @@ while IFS= read -r row; do
   jq -e '(.args | index("--bps-seeded")) == null' <<<"$row" >/dev/null || fail "exec-form row unexpectedly passes --bps-seeded"
   dispatcher=$((dispatcher + 1))
 done <<<"$rows"
-[[ "$dispatcher" -eq 5 ]] || fail "expected the five exec-form dispatcher rows, found $dispatcher"
-[[ "$shell_dispatcher" -eq 3 ]] || fail "expected the three shell-form dispatcher rows, found $shell_dispatcher"
-[[ "$node_guards" -eq 2 ]] || fail "expected the settings-write-ask and connected-page-gate node rows, found $node_guards"
+[[ "$dispatcher" -eq 4 ]] || fail "expected the four exec-form dispatcher rows, found $dispatcher"
+[[ "$shell_dispatcher" -eq 4 ]] || fail "expected the four shell-form dispatcher rows, found $shell_dispatcher"
+[[ "$node_guards" -eq 1 ]] || fail "expected the connected-page-gate node row, found $node_guards"
 [[ "$subagent_context" -eq 1 ]] || fail "expected the subagent-shell-context node row, found $subagent_context"
 
 skips_on_blocking() {
@@ -248,7 +248,7 @@ grep -q 'cli-flag-verify' <<<"$caught" && fail "an advisory verify row was flagg
 
 ss_rows=$(jq -r '[.hooks.SessionStart[]?.hooks[]? | .command] | join("|")' "$HOOKS_JSON")
 # shellcheck disable=SC2016  # the literal hooks.json text
-ss_want='sh "${CLAUDE_PLUGIN_ROOT}/lib/node-or-skip.sh" "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs" "${CLAUDE_PLUGIN_ROOT}/hooks/cloud-shfmt.sh"; ${PPID:+exit}; powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/lib/node-or-skip.ps1" "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs" "${CLAUDE_PLUGIN_ROOT}/hooks/cloud-shfmt.sh"'
+ss_want='[ "${CLAUDE_CODE_REMOTE:-}" = true ] || exit 0; exec bash "${CLAUDE_PLUGIN_ROOT}/hooks/cloud-shfmt.sh"'
 [[ "$ss_rows" == "$ss_want" ]] ||
   fail "guardrails registers a SessionStart row other than the cloud shfmt install: [$ss_rows]"
 

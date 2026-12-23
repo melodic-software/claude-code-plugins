@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import json
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -128,8 +127,8 @@ class JoinTests(unittest.TestCase):
                 document = parsed(write(tmp, f"profile-{index}.out", body))
                 path = write(tmp, f"parsed-{index}.json", json.dumps(document))
                 artifacts += ["--artifacts", f"go_cover:{path}"]
-            write(tmp, "scope.txt", "r.go\n")
-            write(
+            scope = write(tmp, "scope.txt", "r.go\n")
+            complexity = write(
                 tmp,
                 "complexity.json",
                 json.dumps(
@@ -141,21 +140,15 @@ class JoinTests(unittest.TestCase):
                     }
                 ),
             )
-            result = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
-                [
-                    sys.executable,
-                    str(JOIN),
-                    "--complexity",
-                    str(Path(tmp) / "complexity.json"),
-                    "--scope",
-                    str(Path(tmp) / "scope.txt"),
-                    "--root",
-                    tmp,
-                    *artifacts,
-                ],
-                capture_output=True,
-                text=True,
-                check=False,
+            result = run_parser(
+                JOIN,
+                "--complexity",
+                complexity,
+                "--scope",
+                scope,
+                "--root",
+                tmp,
+                *artifacts,
             )
         self.assertEqual(result.returncode, 0, result.stderr)
         rows = json.loads(result.stdout)["measures"]

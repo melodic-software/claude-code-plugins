@@ -28,7 +28,7 @@ test("incident #22430 replay emits FileBlockerIssue for stale unqueued release P
         number: 22430,
         headRefName: "release/plugins",
         headSha: SHA,
-        createdAt: "2026-12-17T08:00:00Z",
+        createdAt: "2026-12-16T22:00:00Z",
         updatedAt: "2026-12-17T12:00:00Z",
         isInMergeQueue: false,
         mergeable: "MERGEABLE",
@@ -38,7 +38,7 @@ test("incident #22430 replay emits FileBlockerIssue for stale unqueued release P
       },
       oldestUnconsumedFragment: {
         path: ".changes/review/2026-12-16-fix.md",
-        createdAt: "2026-12-17T02:00:00Z",
+        createdAt: "2026-12-16T10:00:00Z",
       },
       ejectedRegularPrs: [],
     },
@@ -53,15 +53,15 @@ test("incident #22430 replay emits FileBlockerIssue for stale unqueued release P
   if (releaseIntent?.kind === "FileBlockerIssue") {
     assert.equal(releaseIntent.cause, "stale-release-pr");
     assert.equal(releaseIntent.prNumber, 22430);
-    assert.equal(releaseIntent.ageHours, 10);
-    assert.equal(releaseIntent.thresholdHours, 6);
+    assert.equal(releaseIntent.ageHours, 20);
+    assert.equal(releaseIntent.thresholdHours, 16);
   }
   assert.equal(fragmentIntent?.kind, "FileBlockerIssue");
   if (fragmentIntent?.kind === "FileBlockerIssue") {
     assert.equal(fragmentIntent.cause, "stale-unconsumed-fragment");
     assert.equal(fragmentIntent.fragmentPath, ".changes/review/2026-12-16-fix.md");
-    assert.equal(fragmentIntent.ageHours, 16);
-    assert.equal(fragmentIntent.thresholdHours, 12);
+    assert.equal(fragmentIntent.ageHours, 32);
+    assert.equal(fragmentIntent.thresholdHours, 28);
   }
 });
 

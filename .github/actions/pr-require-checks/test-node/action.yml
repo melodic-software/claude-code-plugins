@@ -24,7 +24,7 @@ runs:
     uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
     with:
       path: ~/.npm
-      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json', 'plugins/miro/server/package-lock.json', 'plugins/ai-briefing/skills/generate/output/build/package-lock.json', 'plugins/knowledge/skills/video-digest/extraction/package-lock.json', 'plugins/knowledge/skills/course-digest/extraction/package-lock.json', 'plugins/formal-verification/skills/chart/scripts/package-lock.json', 'scripts/ci-deps/package-lock.json') }}
+      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json', 'plugins/ai-briefing/skills/generate/output/build/package-lock.json', 'plugins/knowledge/skills/video-digest/extraction/package-lock.json', 'plugins/knowledge/skills/course-digest/extraction/package-lock.json', 'plugins/formal-verification/skills/chart/scripts/package-lock.json', 'scripts/ci-deps/package-lock.json') }}
       restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
   - name: Restore the ci-workflows pin cache
     id: pin_cache
@@ -36,21 +36,6 @@ runs:
   - name: Rebuild each restored ci-workflows pin from its checked objects
     shell: bash
     run: bash .github/scripts/pr-require-checks/rebuild-ci-workflows-pins.sh
-  - name: Install dependencies
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/run-node-package-step.sh --dir plugins/miro/server plugins/miro/server npm ci
-  - name: Typecheck
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/run-node-package-step.sh --dir plugins/miro/server plugins/miro/server npm run typecheck
-  - name: Lint
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/run-node-package-step.sh --dir plugins/miro/server plugins/miro/server npm run lint
-  - name: Test
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/run-node-package-step.sh --dir plugins/miro/server plugins/miro/server npm test
-  - name: Smoke-test the MCP server over stdio, installed on demand
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/smoke-test-miro-mcp.sh plugins/miro/server
   - name: Install dependencies
     shell: bash
     run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/video-digest/extraction bash plugins/knowledge/skills/video-digest/scripts/run-tests.sh install

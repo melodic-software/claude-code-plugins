@@ -8,11 +8,14 @@ WORKFLOW="$ROOT/.github/workflows/pr-require-checks.yml"
 
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
+# shellcheck source=lib/api-budget-library.sh
+. "$ROOT/scripts/lib/api-budget-library.sh"
 # shellcheck source=lib/ci-gh-read.sh
 . "$ROOT/scripts/lib/ci-gh-read.sh"
 
 TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
+api_budget_library::export "$TMP_ROOT" || exit 1
 export TMPDIR="$TMP_ROOT"
 
 if ! ci_gh_read::install "$WORKFLOW" "$TMP_ROOT" budget; then
@@ -47,12 +50,12 @@ if [[ "$(grep -c 'rate-limit-wait-seconds:' <<<"$job")" == 0 && "$(grep -c 'pr-r
 else
   fail "ci-status passes a rate-limit-wait-seconds the composite does not take, or does not call report-ci-status exactly once"
 fi
-first_three="$(grep -m3 '^      - name: ' <<<"$job")"
-want_first_three=$'      - name: Resolve main\'s tip\n      - name: Check out main\'s Node pin and verdict reader\n      - name: Write the rate-limit-aware read helper'
-if [[ "$first_three" == "$want_first_three" ]]; then
+first_steps="$(grep -m4 '^      - name: ' <<<"$job")"
+want_first_steps=$'      - name: Resolve main\'s tip\n      - name: Check out main\'s Node pin and verdict reader\n      - name: Load the API budget library\n      - name: Write the rate-limit-aware read helper'
+if [[ "$first_steps" == "$want_first_steps" ]]; then
   ok "ci-status checks out main's base helpers and installs gh_read before any other step runs"
 else
-  fail "ci-status's first three steps are '$first_three', not base tip, base checkout, and helper"
+  fail "ci-status's first steps are '$first_steps', not base tip, base checkout, API budget library and helper"
 fi
 while IFS= read -r name; do
   body="$(awk -v name="      - name: $name" '$0 == name { on = 1; next } on && /^      - / { exit } on { print }' <<<"$job")"

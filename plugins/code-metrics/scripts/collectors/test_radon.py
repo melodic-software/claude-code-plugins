@@ -31,21 +31,12 @@ CC_CAPTURE = TOOL_OUTPUT / "radon-cc.json"
 HAL_CAPTURE = TOOL_OUTPUT / "radon-hal.json"
 
 
-def make_stub(
-    directory: Path,
-    version_line: str = "6.0.1",
-    cc: Path | None = CC_CAPTURE,
-    hal: Path | None = HAL_CAPTURE,
-) -> None:
+def make_stub(directory: Path, cc: Path | None = CC_CAPTURE) -> None:
     write_stub(
         directory / "radon",
-        version_gate(version_line)
+        version_gate("6.0.1")
         + (f'if [[ "${{1:-}}" == "cc" ]]; then cat "{cc}"; exit 0; fi\n' if cc else "")
-        + (
-            f'if [[ "${{1:-}}" == "hal" ]]; then cat "{hal}"; exit 0; fi\n'
-            if hal
-            else ""
-        )
+        + f'if [[ "${{1:-}}" == "hal" ]]; then cat "{HAL_CAPTURE}"; exit 0; fi\n'
         + "exit 0\n",
     )
 

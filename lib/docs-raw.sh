@@ -23,7 +23,7 @@ fi
 url="${1%%#*}"
 shift
 [[ "$url" =~ ^https://([A-Za-z0-9.-]+)(:[0-9]{1,5})?([/?].*)?$ ]] || die "not an https URL: $url"
-host="${BASH_REMATCH[1],,}"
+host="$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:upper:]' '[:lower:]')"
 [[ "$url" =~ [[:space:][:cntrl:]] ]] && die "the URL carries whitespace or a control character"
 [[ $# -le 20 ]] || die "at most 20 section ids"
 for id in "$@"; do

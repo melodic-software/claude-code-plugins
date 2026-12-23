@@ -16,7 +16,7 @@ GATES=(
   changed-skills
   evals-quality
   eval-cases
-  precompute-compose
+  eval-grader-separation
 )
 
 case "${1:-}" in
@@ -52,6 +52,14 @@ gate_changed_skills() {
     return 0
   fi
   scripts/check-changed-skills.sh "$DIFF_BASE"
+}
+
+gate_eval_grader_separation() {
+  if [[ -z "${DIFF_BASE:-}" ]]; then
+    echo "::notice::Declined on a ${GITHUB_EVENT_NAME:-unknown} event; there is no base ref to diff skill and eval changes against."
+    return 0
+  fi
+  scripts/check-eval-grader-separation.sh "$DIFF_BASE"
 }
 
 gate_evals_quality() {
@@ -96,15 +104,6 @@ gate_eval_cases() {
   return "$status"
 }
 
-gate_precompute_compose() {
-  mg_diff::check_gate '^scripts/(run-check-skills-hygiene\.sh|check-skill-precompute-compose\.sh)$'
-  if [[ "${MG_DIFF_ACTIVE:-0}" -eq 1 && "$MG_DIFF_MATCHED" -eq 0 ]]; then
-    scripts/check-skill-precompute-compose.sh "$DIFF_BASE"
-    return $?
-  fi
-  scripts/check-skill-precompute-compose.sh --all
-}
-
 # shellcheck disable=SC2329 # invoked by hygiene_runner::run
 run_one_gate() {
   local gate="$1"
@@ -135,7 +134,7 @@ run_one_gate() {
     changed-skills) gate_changed_skills ;;
     evals-quality) gate_evals_quality ;;
     eval-cases) gate_eval_cases ;;
-    precompute-compose) gate_precompute_compose ;;
+    eval-grader-separation) gate_eval_grader_separation ;;
     *)
       echo "error: unknown gate: $gate" >&2
       return 2

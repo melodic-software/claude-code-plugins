@@ -4,30 +4,11 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/work-items/skills/morning-brief/scripts/lib/section-source.sh
 source "$SCRIPT_DIR/section-source.sh"
+# shellcheck source=plugins/work-items/tools/work-item-tracker/tests/lib.sh
+source "${SCRIPT_DIR%/*/*/*/*}/tools/work-item-tracker/tests/lib.sh"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-
-PASS=0
-FAIL=0
-
-assert_eq() {
-  local name="$1" want="$2" got="$3"
-  if [[ "$want" == "$got" ]]; then
-    echo "PASS: $name"
-    PASS=$((PASS + 1))
-  else
-    echo "FAIL: $name (want='$want', got='$got')" >&2
-    FAIL=$((FAIL + 1))
-  fi
-}
-
-UNREADABLE=0
-UNREADABLE_NAMES=()
-UNREADABLE_MSG=""
-TRANSPORT="gh"
-LAST_ERR=""
-REPO="owner/repo"
 
 unreadable() {
   UNREADABLE=$((UNREADABLE + 1))
@@ -224,5 +205,5 @@ disable_section_live b
 assert_eq "any_section_needs_live false after disabling b" "1" "$(any_section_needs_live && echo 0 || echo 1)"
 
 echo
-echo "section-source.test.sh: $PASS passed, $FAIL failed"
-((FAIL == 0))
+echo "section-source.test.sh: $((CASE_NUM - FAILED)) passed, $FAILED failed"
+((FAILED == 0))
