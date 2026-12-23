@@ -1,10 +1,11 @@
 import { expect, test } from 'claude-code/testing'
 
-import type { On } from 'claude-code'
+import type { EngineInterface, On } from 'claude-code'
 
 import { snapshotPath } from '../../context-zone-reader.js'
+import { ctxOf } from '../core/context.js'
 import { EVENING, fixturePath, QUIET, startRoom, type Room } from '../core/testing.js'
-import { HOLD_MS } from './claude-tv.js'
+import { HOLD_MS, engineStart, hooks, piece } from './claude-tv.js'
 import { BUILT } from './index.js'
 
 const workOf = (world: number) => Math.floor(world / 40) % 2
@@ -49,6 +50,29 @@ if (BUILT.includes('claude-tv')) {
     const room = await startRoom($, on)
     expect(zoneIn((await room.values())?.world ?? -1)).toBe(2)
     await room.unmount()
+  })
+
+  test('a measure before the room starts is passed on, and the start reads the word published by then', async () => {
+    const handlers = new Map<string, ($: EngineInterface, e: unknown, next: (e: unknown) => unknown) => unknown>()
+    hooks(((name: string, fn: never) => void handlers.set(name, fn)) as never)
+    let word = 'heavy'
+    const $ = {
+      session: { id: async () => SID },
+      clock: { now: async () => EVENING },
+      env: { get: async (name: string) => (name === 'HOME' ? HOME : undefined) },
+      fs: {
+        read: async (path: string) => {
+          if (fixturePath(path) !== snapshotPath(HOME, SID)) throw new Error(`ENOENT: ${path}`)
+          return JSON.stringify({ session_id: SID, valid_until: iso(EVENING + 3_600_000), zone: word, context_window: {} })
+        },
+      },
+    } as unknown as EngineInterface
+    const measured = { changed: ['context'] }
+    expect(handlers.get('session.measure')!($, measured, e => e)).toBe(measured)
+    word = 'moderate'
+    const ctx = ctxOf($)
+    await engineStart($, ctx)
+    expect(piece.fields?.(ctx).zone).toBe(1)
   })
 
   test('with no snapshot at load the zone is 0', SIGNAL_OPTS, async ($, on) => {
