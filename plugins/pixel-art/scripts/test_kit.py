@@ -108,6 +108,20 @@ class KitTest(unittest.TestCase):
             )
             self.assertTrue(any("cape" in row for row in grid), preset)
 
+    def test_planted_foot_stays_on_the_ground_line(self):
+        for direction in ("down", "up", "left"):
+            bottoms = {
+                step: max(
+                    y
+                    for y, row in enumerate(
+                        kit.Walker(size=48).materials(direction, step).m
+                    )
+                    if "boot" in row
+                )
+                for step in (-1, 0, 1)
+            }
+            self.assertEqual(len(set(bottoms.values())), 1, (direction, bottoms))
+
     def test_extra_material_without_a_ramp_is_a_clear_error(self):
         def mail(canvas, lay, _direction, _step):
             tx, ty, tw, th = lay["torso"]
