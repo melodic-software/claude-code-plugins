@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, realpathSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { listRecords, machineSettingsFiles, readPointers, sessionFolders, writePointer } from "./machine-records.mjs";
 import { recordPath, swapRecord } from "./record.mjs";
 import { knownFolders } from "./usage.mjs";
 import { tempDir, writeTree } from "../tests/temp.mjs";
+
+const localSettings = (...dir) => join(...dir, ".claude", "settings.local.json");
+const NO_RECORD = { found: null, record: null };
 
 const record = (settingsFile, profile = "build") => ({
   schema: 1, profile, target: "folder", settingsFile, appliedAt: "2026-11-01T00:00:00.000Z", pluginVersion: "0.6.1", phase: "applied", pending: {},
@@ -15,13 +18,13 @@ const record = (settingsFile, profile = "build") => ({
 
 function saved(home, rec) {
   const path = recordPath(home, rec.settingsFile);
-  writeTree(home, { [`records/${path.split(/[\\/]/).pop()}`]: rec });
+  writeTree(dirname(path), { [basename(path)]: rec });
   return path;
 }
 
 test("#17354: records of one settings file in two homes give one entry, planned from the first", () => {
   const root = realpathSync(tempDir());
-  const file = join(root, "project", ".claude", "settings.local.json");
+  const file = localSettings(root, "project");
   writeTree(root, { "project/.claude/settings.local.json": "{}\n" });
   const git = join(root, "project", ".git", "plugin-profiles");
   const data = join(root, "data");
@@ -49,7 +52,7 @@ test("#17354: one pointer per record home, written again without a second file, 
 test("#17354: an unreadable record, a temp file and a pointer that is not JSON are passed over", () => {
   const config = tempDir();
   const home = tempDir();
-  writeTree(home, { "records/a.json": "{not json", "records/.a.json.1.2.tmp": "{}", "records/b.json": record(join(home, "x", ".claude", "settings.local.json")) });
+  writeTree(home, { "records/a.json": "{not json", "records/.a.json.1.2.tmp": "{}", "records/b.json": record(localSettings(home, "x")) });
   assert.deepEqual(listRecords(home).map((r) => r.path), [join(home, "records", "b.json")]);
   writeTree(config, { "plugin-profiles-state/repositories/bad.json": "nope" });
   assert.deepEqual(readPointers(config), []);
@@ -59,19 +62,19 @@ test("#17354: a record whose folder is gone is marked missing, and a git-home on
   const root = realpathSync(tempDir());
   writeTree(root, { "moved/.git/HEAD": "ref: refs/heads/main\n" });
   const home = join(root, "moved", ".git", "plugin-profiles");
-  const gone = join(root, "old-place", ".claude", "settings.local.json");
+  const gone = localSettings(root, "old-place");
   saved(home, record(gone));
-  const [found] = machineSettingsFiles({ homes: [home], homesOf: () => [], recordOf: () => ({ found: null, record: null }) });
+  const [found] = machineSettingsFiles({ homes: [home], homesOf: () => [], recordOf: () => NO_RECORD });
   assert.equal(found.missing, true);
-  assert.equal(found.movedTo, join(root, "moved", ".claude", "settings.local.json"));
+  assert.equal(found.movedTo, localSettings(root, "moved"));
   assert.equal(found.recordPath, recordPath(home, gone), "with no lookup hit, the entry is planned from its own copy");
 });
 
 test("#17354: a known folder's file is adopted, or listed with its entries when it has neither a record nor an adopted one", () => {
   const root = realpathSync(tempDir());
-  const adopted = join(root, "wt", ".claude", "settings.local.json");
-  const loose = join(root, "loose", ".claude", "settings.local.json");
-  const empty = join(root, "empty", ".claude", "settings.local.json");
+  const adopted = localSettings(root, "wt");
+  const loose = localSettings(root, "loose");
+  const empty = localSettings(root, "empty");
   writeTree(root, {
     "wt/.claude/settings.local.json": "{}\n",
     "loose/.claude/settings.local.json": { enabledPlugins: { "a@m": true }, skillOverrides: { "s:k": "off" } },
@@ -79,10 +82,10 @@ test("#17354: a known folder's file is adopted, or listed with its entries when 
   });
   const knownFiles = [
     { file: adopted, found: { found: null, record: record(adopted) } },
-    { file: loose, found: { found: null, record: null } },
-    { file: empty, found: { found: null, record: null } },
+    { file: loose, found: NO_RECORD },
+    { file: empty, found: NO_RECORD },
   ];
-  const found = machineSettingsFiles({ homes: [], homesOf: () => [], recordOf: () => ({ found: null, record: null }), knownFiles });
+  const found = machineSettingsFiles({ homes: [], homesOf: () => [], recordOf: () => NO_RECORD, knownFiles });
   assert.deepEqual(found.map((f) => [f.settingsFile, f.adopted, Boolean(f.record)]), [[adopted, true, true], [loose, false, false]]);
   assert.deepEqual(found[1].entries, ["a@m", "skill s:k"]);
 });
