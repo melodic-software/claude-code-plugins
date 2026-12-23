@@ -1,6 +1,6 @@
 ---
-description: "Verify rate-limits prerequisites, mod, snapshot, StopFailure hook, and options (check, read-only), or migrate an earlier-name directory (apply)."
-argument-hint: "[check|apply]"
+description: "Check-only PASS/FAIL report of rate-limits prerequisites, mod, snapshot, StopFailure hook, and options; writes nothing."
+argument-hint: "[check]"
 user-invocable: true
 disable-model-invocation: true
 allowed-tools:
@@ -17,8 +17,6 @@ tool's path when present, or `absent` when missing:
 
 - `node`: !`command -v node 2>/dev/null || echo absent`
 
-- Leftover directory from the plugin's earlier name (its entries, or `(absent)`): !`if [ -d "$HOME/.claude/rate-limit-guard" ]; then ls -A "$HOME/.claude/rate-limit-guard" 2>&1; else echo "(absent)"; fi`
-
 A row reading `[shell command execution disabled by policy]` carries no result: run that
 row's probe via Bash instead.
 
@@ -30,11 +28,9 @@ row's probe via Bash instead.
 
 ## Purpose
 
-Narrow-write setup (`docs/plugin-philosophy.md` "Setup is explicit and repeatable" in the
+Check-only setup (`docs/plugin-philosophy.md` "Setup is explicit and repeatable" in the
 marketplace repository): `check` inspects and reports PASS/FAIL/INFO with one remediation line per
-FAIL. The plugin owns its machine-scope runtime directory, `~/.claude/rate-limits/`; `apply` writes
-there only to finish the migration of the directory the plugin kept under its earlier name, and
-writes nothing else. Every other surface is unwritable and handled the check-only way:
+FAIL, and there is nothing an `apply` could conformingly write:
 
 - **Native `userConfig`**: the options in `check` step 5's table, whose only stored home is the
   `pluginConfigs` setup must never write. Reconfigure through Claude Code's native flow, interactively with
@@ -58,9 +54,6 @@ writes nothing else. Every other surface is unwritable and handled the check-onl
 
 The files under `~/.claude/rate-limits/` are runtime-owned plugin data, written by the module
 and the StopFailure hook, not an operator-editable surface.
-
-Action routing: no argument or `check` runs the check; `apply` runs the earlier-name migration
-below.
 
 The code is the source of truth for its own behavior. Each `check` step below states what its row
 needs; read `${CLAUDE_PLUGIN_ROOT}/hooks/register.tsx` or
@@ -180,89 +173,6 @@ line.
        [plugins manifest reference § Reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value)
        live.
 
-6. **Directory left by the earlier name** (migration). Read the pre-computed leftover row.
-   `(absent)` → PASS. Otherwise FAIL "drift: `~/.claude/rate-limit-guard/` is left from the
-   plugin's earlier name" and list its entries. Lanes read the snapshot only at
-   `~/.claude/rate-limits/`, so a snapshot there is read by nothing. Change nothing here.
-   Remediation: `apply`, which merges its stop record and removes it (see "`apply`" below). A
-   session still running the plugin under its earlier name recreates the directory until it ends;
-   a later `apply` finishes it.
-
-## `apply` (earlier-name directory only, on explicit request)
-
-Runs when `~/.claude/rate-limit-guard/` exists; otherwise report that there is nothing to move.
-Refuse, and change nothing, when either directory, or either `stop-events.jsonl`, is a symbolic
-link. Each step that stops keeps the old directory as it is and says why; a later `apply`
-finishes it.
-
-1. **A session still running the earlier name.** When any file in `~/.claude/rate-limit-guard/`
-   changed within the staleness window the reader contract's operable floor fixes (read it from
-   `${CLAUDE_PLUGIN_ROOT}/reference/reader-contract.md`), stop: that session's module rewrites
-   the snapshot there and would recreate the directory. This check cannot see an idle session on
-   the earlier name; whatever such a session writes later, a later `apply` merges.
-2. **The status line.** When the `statusLine` command in effect (user, project and local
-   `settings.json`, the most specific scope that sets it) names a path under
-   `~/.claude/rate-limit-guard/`, stop and print that command for the operator; never edit a
-   settings file.
-3. **Known entries only.** List every entry of the old directory, recursively. These are known:
-   the snapshot `rate-limits.json`, `stop-events.jsonl`, any `*.lock` and any `*.tmp.*` file
-   (rewritten by the module and the hook), and what releases before the module left and nothing
-   reads now: `bin/statusline-shim.sh`, `spool/` and its files, `.statusline-tee-path`,
-   `.tee-disabled` and `.last-write`. When anything else is there, list it and stop: the
-   operator decides what it is.
-4. **The stop record.** No old `stop-events.jsonl` (a machine that never hit a rate-limit stop):
-   skip to step 5. Otherwise create `~/.claude/rate-limits/` with mode 700 when absent and run this
-   block, which holds the hook's own lock in both directories for the whole merge: the same
-   `flock -w 2` over `stop-events.jsonl.lock` that `hooks/record-rate-limit-stop.sh` and
-   `hook::append_jsonl` in `hooks/hook-telemetry.sh` take, the old directory's first (fd 8, which a
-   session on the earlier name writes under), then the new one's (fd 9), and no lock where `flock`
-   is missing, as the hook runs there. The old records go first and the new file's after them,
-   because the hook appends newest last and its rotation keeps the last lines. The old file is
-   renamed aside before the merged file replaces the new one, and the aside copy is deleted inside
-   the block, so no later `apply` can merge it twice:
-
-   ```bash
-   old="$HOME/.claude/rate-limit-guard/stop-events.jsonl"
-   new="$HOME/.claude/rate-limits/stop-events.jsonl"
-   (
-     if command -v flock >/dev/null 2>&1; then
-       flock -w 2 8 || exit 3
-       flock -w 2 9 || exit 4
-     fi
-     umask 077
-     if [ ! -e "$new" ]; then mv -- "$old" "$new" || exit 1; exit 0; fi
-     tmp="$new.tmp.$BASHPID" aside="$old.merged.$BASHPID"
-     { cat -- "$old" && if [ -s "$old" ] && [ -n "$(tail -c 1 -- "$old")" ]; then printf '\n'; fi &&
-       cat -- "$new"; } >"$tmp" && mv -- "$old" "$aside" || { rm -f -- "$tmp"; exit 1; }
-     mv -f -- "$tmp" "$new" || { mv -- "$aside" "$old"; rm -f -- "$tmp"; exit 1; }
-     rm -f -- "$aside"
-   ) 8>>"$HOME/.claude/rate-limit-guard/stop-events.jsonl.lock" \
-     9>>"$HOME/.claude/rate-limits/stop-events.jsonl.lock"
-   ```
-
-   Exit 3: the old directory's lock stayed held for 2 seconds; exit 4: the new directory's did;
-   stop either way. Any other non-zero exit: stop and say the merge failed.
-5. **Remove the old directory.** Run this block, which holds the old directory's lock while it
-   checks that no `stop-events.jsonl` is there again (a session on the earlier name may have
-   written one since step 4) and removes the directory, so no record lands between the check
-   and the delete. It removes the whole directory only because step 3 already proved every entry
-   in it known:
-
-   ```bash
-   dir="$HOME/.claude/rate-limit-guard"
-   (
-     if command -v flock >/dev/null 2>&1; then flock -w 2 8 || exit 3; fi
-     if [ -e "$dir/stop-events.jsonl" ] || [ -L "$dir/stop-events.jsonl" ]; then exit 4; fi
-     rm -rf -- "$dir" && [ ! -e "$dir" ]
-   ) 8>>"$HOME/.claude/rate-limit-guard/stop-events.jsonl.lock"
-   ```
-
-   Exit 3: the lock stayed held for 2 seconds; stop. Exit 4: a session wrote a stop record there;
-   stop and say a later `apply` merges it. Any other non-zero exit: stop and say the removal
-   failed. Report what moved or merged, with the line counts, and what was removed.
-
-A second `apply` finds nothing to move and changes nothing; say so.
-
 ## Uninstalling
 
 We treat the files under `~/.claude/rate-limits/` as left in place by an uninstall (what Claude
@@ -277,7 +187,6 @@ uninstall.
   repository). Nor `settings.json` (user, project or managed), a wrapper script, or any other
   Claude Code settings file.
 - Install `node`, update Claude Code, or install any system package.
-- Write or delete anything under `~/.claude/rate-limits/` beyond the `apply` migration's
-  `stop-events.jsonl` move or merge. The module and the hook own `rate-limits.json` and
-  `stop-events.jsonl`. The migration removes only the earlier-name directory's known entries.
+- Write or delete anything under `~/.claude/rate-limits/`. The module and the hook own
+  `rate-limits.json` and `stop-events.jsonl`.
 - Edit the sibling `context-usage` plugin's files.

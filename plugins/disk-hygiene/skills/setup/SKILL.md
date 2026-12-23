@@ -1,6 +1,6 @@
 ---
-description: "Verify disk-hygiene prerequisites, platform posture, and kill switch; check (read-only) or apply (points at each remediation, writes nothing)."
-argument-hint: "[check|apply]"
+description: "Verify disk-hygiene prerequisites, platform posture, and kill switch (check, read-only), with the fix for each failure."
+argument-hint: "[check]"
 user-invocable: true
 disable-model-invocation: true
 ---
@@ -9,15 +9,12 @@ disable-model-invocation: true
 
 ## Purpose
 
-Thin check-centric setup per the uniform setup contract (`docs/plugin-philosophy.md`
-"Setup is explicit and repeatable" in the marketplace repository): `check` inspects and
-reports, `apply` resolves. Targets and modes arrive as `/disk-hygiene:clean` arguments. The
-tunables are two `userConfig` options, the `disk_hygiene_enabled` toggle and `policy_file`,
-plus the standing policy layers. `apply` writes nothing and installs nothing; it points at
-the remediation for each FAIL.
-
-Action routing: no argument or `check` runs the check; `apply` runs the check first, then
-points at each remediation. Neither prompts.
+Check-only setup per the uniform setup contract (`docs/plugin-philosophy.md`
+"Setup is explicit and repeatable" in the marketplace repository): `check` (the default and only
+action) inspects, reports, and names the fix for each FAIL. Run it without asking. Targets and modes
+arrive as `/disk-hygiene:clean` arguments. The tunables are two `userConfig` options, the
+`disk_hygiene_enabled` toggle and `policy_file`, plus the standing policy layers. The policy file
+`disk-hygiene.yaml` is optional and has no sensible default content, so setup writes none.
 
 ## `check` (read-only)
 
@@ -189,12 +186,11 @@ fails closed like every other guard-relevant unknown in this plugin.
    with `claude plugin list` rather than parsing settings files; read its output fields in
    [plugin list](https://code.claude.com/docs/en/plugins/cli-reference#plugin-list).
 
-## `apply` (idempotent)
+### Remediation
 
-Run `check`, then for each FAIL point at the resolution. Every prerequisite is a system
-tool or an OS capability, so `apply` installs nothing and writes nothing, it only points:
+One line per FAIL, for the user to act on:
 
-- missing/old Python: the platform's own install channel for the floor `check` parsed from
+- missing/old Python: the platform's own install channel for the floor parsed from
   the engine's `MIN_PYTHON`; never a plugin download.
 - missing git (worktree targets): platform install instructions.
 - missing `node` or no bash the launcher accepts: the platform's own install channel for Node.js
@@ -218,11 +214,9 @@ tool or an OS capability, so `apply` installs nothing and writes nothing, it onl
     [plugin CLI reference § plugin configure](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure)
     live.
 
-Re-running `apply` after everything passes changes nothing and reports "already configured".
-
 ## What this skill does not do
 
 - Run an audit or cleanup, that is `/disk-hygiene:clean`.
 - Write the plugin cache, Claude Code user settings, or `pluginConfigs` directly. `policy_file`
   is set only through Claude Code's own configure route.
-- Install any tool or runtime, during either `check` or `apply`, guidance only.
+- Install any tool or runtime; it gives guidance only.
