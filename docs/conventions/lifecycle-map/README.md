@@ -196,8 +196,9 @@ otherwise they run only in a person's own Claude Code session:
   request opens, as a `tidy-diff` pass over the run's own changes. The `ci-workflows` default for
   `implementation.inlineRefine.enabled` is `false`, so this pass runs only when `automation.json`
   sets it to `true`.
-- **Every merged pull request**: after the merge, in two workflows that each skip a run while their
-  own pull request is open:
+- **Every merged pull request**, except the simplify lane's own `chore/simplify-batch` pull requests:
+  after the merge, in two workflows. Each runs only while `AUTOMATION_LANES_ENABLED` and
+  `AUTOMATION_LANES_REPO_ENABLED` read `true`, and skips a run while its own pull request is open:
   - `on-simplify-code.yml` takes the files changed since its last checkpoint once the merge count in
     `simplification` in `automation.json` is reached, and opens `chore/simplify-batch`.
   - `on-tidy-code.yml` takes the least recently tidied areas each day, and opens `chore/tidy-code`.
