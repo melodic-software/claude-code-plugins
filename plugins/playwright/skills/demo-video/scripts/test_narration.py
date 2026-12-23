@@ -1,3 +1,5 @@
+# test-scope: plugins/playwright/skills/demo-video/scripts/build_edl.py plugins/playwright/skills/demo-video/scripts/crop_geometry.py plugins/playwright/skills/demo-video/scripts/defaults.json plugins/playwright/skills/demo-video/scripts/demo_common.py plugins/playwright/skills/demo-video/scripts/edl_*.py plugins/playwright/skills/demo-video/scripts/segment_cut.py
+# test-scope: plugins/playwright/skills/demo-video/scripts/media_encode.py plugins/playwright/skills/demo-video/scripts/produce.py plugins/playwright/skills/demo-video/scripts/ripple_geometry.py
 # test-scope: plugins/playwright/skills/demo-video/scripts/frame_seek.py plugins/playwright/skills/demo-video/scripts/quality_control.py plugins/playwright/skills/demo-video/scripts/stepped_frames.py
 """Narration clips placed in an edit: trimmed, fitted to their steps and over before the caption they belong to."""
 
