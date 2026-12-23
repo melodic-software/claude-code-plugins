@@ -1,5 +1,3 @@
-export const DIFFERENCE_KINDS = Object.freeze(['batch-count', 'incomplete', 'records', 'result-sets']);
-
 const TEMPDB = 2;
 
 /**
