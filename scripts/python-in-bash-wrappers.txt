@@ -85,8 +85,8 @@ pure plugins/playwright/skills/demo-video/scripts/demo-video.test.sh plugins/pla
 pure plugins/playwright/skills/demo-video/scripts/demo-video-steps.test.sh plugins/playwright/skills/demo-video/scripts/test_edit_plan.py plugins/playwright/skills/demo-video/scripts/test_narration.py plugins/playwright/skills/demo-video/scripts/test_recorded_motion.py
 
 # --- Category (B): 6 hybrid wrappers (keep shell/CLI assertions, skip duplicate unittest only) ---
-hybrid plugins/harness-ops/skills/audit-performance/scripts/audit_performance.test.sh plugins/harness-ops/skills/audit-performance/scripts/test_audit_performance.py
-hybrid plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.test.sh plugins/harness-ops/skills/audit-skill-visibility/scripts/test_audit_skill_visibility.py
+hybrid plugins/harness-ops/skills/audit-performance/scripts/audit_performance.test.sh plugins/harness-ops/skills/audit-performance/scripts/test_audit_performance.py plugins/harness-ops/skills/audit-performance/scripts/test_audit_performance_handoff.py
+hybrid plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.test.sh plugins/harness-ops/skills/audit-skill-visibility/scripts/test_audit_skill_visibility.py plugins/harness-ops/skills/audit-skill-visibility/scripts/test_audit_skill_visibility_results.py
 hybrid plugins/source-control/skills/babysit-prs/scripts/engine.test.sh plugins/source-control/skills/babysit-prs/scripts/tests/test_*.py
 hybrid plugins/source-control/skills/babysit-prs/scripts/engine-b.test.sh plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_policy*.py
 hybrid plugins/source-control/skills/babysit-prs/scripts/engine-c.test.sh plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_postmerge*.py

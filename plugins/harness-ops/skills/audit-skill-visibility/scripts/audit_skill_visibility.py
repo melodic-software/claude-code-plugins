@@ -43,8 +43,8 @@ import re
 import shutil
 import subprocess
 import sys
-from collections import defaultdict
-from collections.abc import Mapping
+from collections import Counter, defaultdict
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -616,12 +616,17 @@ def collect_user_and_project_skills(
 SYNCED_PREFIX = "anthropic-skills:"
 
 
-def synced_skills_folder(config_root: str, claude_json_path: str) -> str | None:
+def _load_json(path: Path) -> dict:
     try:
-        with Path(claude_json_path).open(encoding="utf-8") as handle:
-            account = (json.load(handle) or {}).get("oauthAccount") or {}
-    except (OSError, ValueError, AttributeError):
-        return None
+        with path.open(encoding="utf-8") as handle:
+            blob = json.load(handle)
+    except (OSError, ValueError):
+        return {}
+    return blob if isinstance(blob, dict) else {}
+
+
+def synced_skills_folder(config_root: str, claude_json_path: str) -> str | None:
+    account = _load_json(Path(claude_json_path)).get("oauthAccount") or {}
     org, user = account.get("organizationUuid"), account.get("accountUuid")
     if not (isinstance(org, str) and isinstance(user, str) and org and user):
         return None
@@ -643,7 +648,12 @@ def collect_synced_skills(
     signed-in account readable, nothing is enumerated and a capture is the
     only way to count them.
     """
-    folder = synced_skills_folder(config_root, claude_json_path)
+    return _synced_entries(
+        synced_skills_folder(config_root, claude_json_path), overrides
+    )
+
+
+def _synced_entries(folder: str | None, overrides: Mapping[str, str]) -> list[dict]:
     if folder is None:
         return []
     entries = collect_local_skills(folder, "synced", {})
@@ -891,14 +901,6 @@ def collect_installed(
     the settings read would report every plugin off.
     """
 
-    def _load_json(path: Path) -> dict:
-        try:
-            with path.open(encoding="utf-8") as handle:
-                blob = json.load(handle)
-        except (OSError, ValueError):
-            return {}
-        return blob if isinstance(blob, dict) else {}
-
     def _load(name: str) -> dict:
         return _load_json(Path(plugins_dir) / name)
 
@@ -942,6 +944,19 @@ _ENTRY_SUFFIX = re.compile(
 )
 
 
+def _attachments(lines: list[str]) -> Iterator[dict]:
+    for raw in lines:
+        if '"attachment"' not in raw:
+            continue
+        try:
+            record = json.loads(raw)
+        except ValueError:
+            continue
+        attachment = record.get("attachment") if isinstance(record, dict) else None
+        if isinstance(attachment, dict):
+            yield attachment
+
+
 def parse_listing_capture(lines: list[str]) -> dict:
     """The last full skill listing in a transcript, split into entries.
 
@@ -952,14 +967,7 @@ def parse_listing_capture(lines: list[str]) -> dict:
     """
     listing = None
     model = None
-    for raw in lines:
-        try:
-            record = json.loads(raw)
-        except ValueError:
-            continue
-        attachment = record.get("attachment") if isinstance(record, dict) else None
-        if not isinstance(attachment, dict):
-            continue
+    for attachment in _attachments(lines):
         if attachment.get("type") == "model":
             model = (attachment.get("identity") or {}).get("modelId") or model
         elif (
@@ -1024,11 +1032,7 @@ def read_listing_capture(path: str) -> dict:
 def collect_skill_events(path: str) -> dict[str, tuple[list[dict], datetime | None]]:
     if path == "-":
         return parse_skill_events(sys.stdin.read().splitlines())
-    try:
-        with Path(path).open(encoding="utf-8") as handle:
-            return parse_skill_events(handle.read().splitlines())
-    except OSError:
-        return parse_skill_events([])
+    return parse_skill_events((_read_text(path) or "").splitlines())
 
 
 COMPONENT = "audit-skill-visibility"
@@ -1262,7 +1266,7 @@ def _merge_enabled_layer(
     if status == "unreadable" and path:
         state["unreadable"].append((index, path))
         return
-    if status == "unread" or (status == "unreadable" and not path):
+    if status in ("unread", "unreadable"):
         scope = layer.get("scope")
         if scope and scope not in state["unread"]:
             state["unread"].append(scope)
@@ -1814,16 +1818,13 @@ class ListingOptions(NamedTuple):
     aliases: dict[str, int] | None = None
 
 
-def _resolve_listing_options(
-    args: tuple[Any, ...], kwargs: dict[str, Any]
-) -> ListingOptions:
-    if args and isinstance(args[0], ListingOptions):
-        if len(args) > 1 or kwargs:
-            raise TypeError(
-                "ListingOptions cannot be combined with extra positional or keyword arguments"
-            )
-        return args[0]
-    return ListingOptions(*args, **kwargs)
+UNLISTED_ELIGIBILITY = ("exempt-user-only", "exempt-hidden")
+
+
+def _entry_chars(name: str, desc_chars: int, alias_chars: int) -> tuple[int, int]:
+    """One listed entry's length: by name only, and with its description."""
+    name_only = len(name) + 2 + alias_chars
+    return name_only, name_only + 2 + desc_chars
 
 
 def _tally_listing_denominator(
@@ -1842,11 +1843,10 @@ def _tally_listing_denominator(
         desc_chars = _demand_chars(entry, cfg)
         chars = desc_chars if eligibility == "competing" else 0
         demand += chars
-        if eligibility not in ("exempt-user-only", "exempt-hidden"):
+        if eligibility not in UNLISTED_ELIGIBILITY:
             listed += 1
             name = entry["qualified_name"]
-            name_only = len(name) + 2 + aliases.get(name, 0)
-            rendered = name_only + 2 + desc_chars
+            name_only, rendered = _entry_chars(name, desc_chars, aliases.get(name, 0))
             floor += rendered if eligibility == "exempt-bundled" else name_only
             full += name_only if eligibility == "exempt-name-only" else rendered
         rows.append(
@@ -1939,8 +1939,9 @@ def compute_listing(
     `score_basis` says so rather than letting the catalog-order tiebreaker pass
     for a usage ranking.
     """
-    opts = _resolve_listing_options(args, kwargs)
-    scores, unenumerated, capture_covers, capture_stale, aliases = opts
+    scores, unenumerated, capture_covers, capture_stale, aliases = ListingOptions(
+        *args, **kwargs
+    )
     budget = listing_budget_chars(cfg)
     rows, demand, floor, listed, full = _tally_listing_denominator(
         denominator, cfg, scores or {}, aliases or {}
@@ -2046,14 +2047,14 @@ def compute_listing_band(
     a rank exists in any row that overflows and the ordering is the same in
     all of them.
     """
-    opts = _resolve_listing_options(args, kwargs)
     if cfg.env_char_budget is not None:
-        return compute_listing(denominator, cfg, opts)
+        return compute_listing(denominator, cfg, *args, **kwargs)
     rows = [
         compute_listing(
             denominator,
             replace(cfg, context_window_tokens=window, bytes_per_token=bpt),
-            opts,
+            *args,
+            **kwargs,
         )
         for window in axes.windows
         for bpt in axes.bytes_per_tokens
@@ -2203,6 +2204,7 @@ def reachability(entry: dict) -> dict:
     enabled = entry.get("plugin_enabled")
     enabled_evidence = entry.get("plugin_enabled_evidence")
     override = entry.get("skill_override")
+    assess_enablement = override is None and enabled is None
 
     if enabled is False:
         return _not_loaded(entry, enabled_evidence or "")
@@ -2233,37 +2235,7 @@ def reachability(entry: dict) -> dict:
             "provenance": "assembled-from-docs-and-binary, not an official list",
         }
 
-    if override is not None:
-        if override == "user-invocable-only" or frontmatter.get(
-            "disable_model_invocation"
-        ):
-            return {
-                "value": "user-only",
-                "causes": [
-                    "skill-override-user-invocable-only"
-                    if override == "user-invocable-only"
-                    else "disable-model-invocation"
-                ],
-                "remedy": "By design: the description is kept out of the model's context.",
-                "evidence": "skillOverrides"
-                if override == "user-invocable-only"
-                else "frontmatter",
-                "provenance": "documented",
-            }
-        return {
-            "value": "model-reachable",
-            "causes": ["skill-override-name-only"] if override == "name-only" else [],
-            "remedy": (
-                "`skillOverrides` lists this skill by name only, so its "
-                "description never reaches the model."
-                if override == "name-only"
-                else ""
-            ),
-            "evidence": "skillOverrides" if override == "name-only" else "frontmatter",
-            "provenance": "documented",
-        }
-
-    if enabled is None and enabled_evidence == ENABLEMENT_NOT_ASSESSED:
+    if assess_enablement and enabled_evidence == ENABLEMENT_NOT_ASSESSED:
         return {
             "value": "not-assessed",
             "causes": ["checkout-not-an-install"],
@@ -2275,7 +2247,7 @@ def reachability(entry: dict) -> dict:
             "provenance": "n/a",
         }
 
-    if enabled is None:
+    if assess_enablement:
         named = (
             f"{enabled_evidence} could not be read or parsed, and a setting "
             "there would outrank every readable scope"
@@ -2293,20 +2265,31 @@ def reachability(entry: dict) -> dict:
             "provenance": "n/a",
         }
 
-    if frontmatter.get("disable_model_invocation"):
+    by_override = override == "user-invocable-only"
+    if by_override or frontmatter.get("disable_model_invocation"):
         return {
             "value": "user-only",
-            "causes": ["disable-model-invocation"],
+            "causes": [
+                "skill-override-user-invocable-only"
+                if by_override
+                else "disable-model-invocation"
+            ],
             "remedy": "By design: the description is kept out of the model's context.",
-            "evidence": "frontmatter",
+            "evidence": "skillOverrides" if by_override else "frontmatter",
             "provenance": "documented",
         }
 
+    name_only = override == "name-only"
     return {
         "value": "model-reachable",
-        "causes": [],
-        "remedy": "",
-        "evidence": "frontmatter",
+        "causes": ["skill-override-name-only"] if name_only else [],
+        "remedy": (
+            "`skillOverrides` lists this skill by name only, so its "
+            "description never reaches the model."
+            if name_only
+            else ""
+        ),
+        "evidence": "skillOverrides" if name_only else "frontmatter",
         "provenance": "documented",
     }
 
@@ -2362,31 +2345,30 @@ def _walkable_name(name: str, walked: Walked) -> bool:
 
 
 def _capture_gap(
-    denominator: list[dict], capture: dict, cfg: ListingConfig, walked: Walked
+    denominator: list[dict], entries: list[dict], cfg: ListingConfig, walked: Walked
 ) -> dict[str, list[str]]:
     known = {entry["qualified_name"] for entry in denominator}
     stale = sorted(
         e["name"]
-        for e in capture["entries"]
+        for e in entries
         if e["name"] not in known and _walkable_name(e["name"], walked)
     )
-    captured = {e["name"]: e for e in capture["entries"]}
+    captured = {e["name"]: e for e in entries}
     missing: list[str] = []
     longer: list[str] = []
     for entry in denominator:
         eligibility = _eligibility(entry)
-        if eligibility in ("exempt-user-only", "exempt-hidden"):
+        if eligibility in UNLISTED_ELIGIBILITY:
             continue
         name = entry["qualified_name"]
         seen = captured.get(name)
         if seen is None:
             missing.append(name)
             continue
-        counted = seen["alias_chars"] + (
-            len(name) + 2
-            if eligibility == "exempt-name-only"
-            else len(name) + 4 + _demand_chars(entry, cfg)
+        name_only, rendered = _entry_chars(
+            name, _demand_chars(entry, cfg), seen["alias_chars"]
         )
+        counted = name_only if eligibility == "exempt-name-only" else rendered
         if not seen["name_only"] and seen["rendered_chars"] > counted:
             longer.append(name)
     return {
@@ -2400,7 +2382,7 @@ def _capture_summary(
     listing: dict,
     capture: dict,
     unenumerated: list[dict] | None,
-    gap: dict[str, list[str]] | None = None,
+    gap: dict[str, list[str]],
 ) -> dict:
     """What a captured listing adds to the verdict, and where it disagrees.
 
@@ -2410,7 +2392,6 @@ def _capture_summary(
     """
     if capture.get("status") != "read":
         return {k: capture.get(k) for k in ("status", "reason", "path")}
-    gap = gap or {}
     forced = {
         r["qualified_name"]
         for r in listing["skills"]
@@ -2483,27 +2464,24 @@ def _build_listing_report(
 ) -> dict[str, Any]:
     listing_cfg = ctx.listing_config or ListingConfig()
     listing_capture = ctx.listing_capture
-    captured = (listing_capture or {}).get("status") == "read"
+    capture = listing_capture or {}
+    captured = capture["entries"] if capture.get("status") == "read" else None
     walked = ctx.walked
     if walked is None:
         walked = Walked(synced=any(e.get("source") == "synced" for e in denominator))
     gap = (
-        _capture_gap(denominator, listing_capture, listing_cfg, walked)
-        if captured
+        _capture_gap(denominator, captured, listing_cfg, walked)
+        if captured is not None
         else {}
     )
     known = {entry["qualified_name"] for entry in denominator}
     known.update(gap.get("not_in_fleet", []))
     unenumerated = (
-        [e for e in listing_capture["entries"] if e["name"] not in known]
-        if captured and listing_capture is not None
+        [e for e in captured if e["name"] not in known]
+        if captured is not None
         else None
     )
-    aliases = {
-        e["name"]: e["alias_chars"]
-        for e in (listing_capture["entries"] if captured and listing_capture else [])
-        if e["alias_chars"]
-    }
+    aliases = {e["name"]: e["alias_chars"] for e in captured or [] if e["alias_chars"]}
     listing_opts = ListingOptions(
         scores=native_scores,
         unenumerated=unenumerated,
@@ -2512,10 +2490,10 @@ def _build_listing_report(
         aliases=aliases,
     )
     if ctx.listing_axes is None:
-        listing = compute_listing(denominator, listing_cfg, listing_opts)
+        listing = compute_listing(denominator, listing_cfg, *listing_opts)
     else:
         listing = compute_listing_band(
-            denominator, listing_cfg, ctx.listing_axes, listing_opts
+            denominator, listing_cfg, ctx.listing_axes, *listing_opts
         )
         listing["inputs"] = ctx.listing_axes.inputs
     if listing_capture is not None:
@@ -2531,14 +2509,7 @@ def classify(
     *args: Any,
     **kwargs: Any,
 ) -> dict:
-    if args and isinstance(args[0], ClassifyContext):
-        if len(args) > 1 or kwargs:
-            raise TypeError(
-                "ClassifyContext cannot be combined with extra positional or keyword arguments"
-            )
-        ctx = args[0]
-    else:
-        ctx = ClassifyContext(*args, **kwargs)
+    ctx = ClassifyContext(*args, **kwargs)
     config, clock, horizons = ctx.config, ctx.clock, ctx.horizons
     tier = resolve_tier(set(horizons))
     events_by_skill, ambiguous_keys = resolve_event_keys(denominator, events)
@@ -2549,9 +2520,7 @@ def classify(
     widest_horizon = min(horizons.values()) if horizons else clock
     observable_days = (clock - widest_horizon).days
 
-    seen: dict[str, int] = defaultdict(int)
-    for entry in denominator:
-        seen[entry["qualified_name"]] += 1
+    seen = Counter(entry["qualified_name"] for entry in denominator)
 
     skills: list[dict] = []
     withheld: list[dict] = []
@@ -2877,9 +2846,7 @@ def _hidden_by_override(row: dict) -> bool:
 
 
 def _render_reachability(skills: list[dict]) -> list[str]:
-    counts: dict[str, int] = defaultdict(int)
-    for row in skills:
-        counts[row["reachability"]["value"]] += 1
+    counts = Counter(row["reachability"]["value"] for row in skills)
     lines = ["## Reachability", ""]
     if counts.get("not-assessed"):
         lines += ["Reachability not assessed: a checkout is not an install.", ""]
@@ -3067,10 +3034,11 @@ def _budget_control(listing: dict) -> str:
 
 
 def _render_next_actions(model: dict) -> list[str]:
-    counts: dict[str, int] = defaultdict(int)
-    for row in model["skills"]:
-        if not _hidden_by_override(row):
-            counts[row["reachability"]["value"]] += 1
+    counts = Counter(
+        row["reachability"]["value"]
+        for row in model["skills"]
+        if not _hidden_by_override(row)
+    )
     listing = model.get("listing") or {}
     steps: list[str] = []
     if counts.get("misconfigured"):
@@ -3464,11 +3432,9 @@ def _collect_live_denominator(
             if os.environ.get("CLAUDE_CONFIG_DIR")
             else str(Path("~/.claude.json").expanduser())
         )
-        denominator += collect_synced_skills(config_root, account_json, overrides)
-        walked = Walked(
-            synced=synced_skills_folder(config_root, account_json) is not None
-        )
-        return denominator, resolution, walked
+        synced_folder = synced_skills_folder(config_root, account_json)
+        denominator += _synced_entries(synced_folder, overrides)
+        return denominator, resolution, Walked(synced=synced_folder is not None)
     plugins_root = args.plugins_root or str(Path.cwd() / "plugins")
     denominator = collect_fleet(plugins_root)
     if not denominator:
