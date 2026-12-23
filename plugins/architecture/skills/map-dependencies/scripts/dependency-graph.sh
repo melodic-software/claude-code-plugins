@@ -266,7 +266,7 @@ emit_array() {
   printf '  ]%s\n' "$after"
 }
 
-root="$(cd "$raw_path" 2>/dev/null && pwd)" || die "not a readable directory: $raw_path" 1
+{ root="$(cd "$raw_path" 2>/dev/null && pwd)" && [[ -d "$root" ]]; } || die "not a readable directory: $raw_path" 1
 
 mapfile -t files < <(
   find "$root" -mindepth 1 \
