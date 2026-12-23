@@ -496,10 +496,13 @@ MAIN_HEAD_LINE="$CURRENT_BRANCH"
 printf 'MainCheckout: %s\n' "$MAIN_HEAD_LINE"
 printf 'MainCheckoutDirty: %s\n' "$(git -C "$REPO_ROOT" --no-optional-locks status --porcelain --untracked-files=all 2>/dev/null | wc -l | tr -d ' \r')"
 OP_PATH=""
-while IFS=$'\t' read -r op_name op_file; do
-  printf 'MainCheckoutOperation: %s %s\n' "$op_name" "$op_file"
-  OP_PATH="${OP_PATH:-$op_file}"
-done < <(clean_operations_in_progress "$REPO_ROOT")
+for op_name in MERGE_HEAD rebase-merge rebase-apply CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG; do
+  op_file="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-path "$op_name" 2>/dev/null | tr -d '\r')"
+  if [[ -n "$op_file" && -e "$op_file" ]]; then
+    printf 'MainCheckoutOperation: %s %s\n' "$op_name" "$op_file"
+    OP_PATH="${OP_PATH:-$op_file}"
+  fi
+done
 [[ -n "$OP_PATH" ]] && printf 'OperationInProgress: %s\n' "$OP_PATH"
 
 load_worktree_paths

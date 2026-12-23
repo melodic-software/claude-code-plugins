@@ -30,15 +30,6 @@ clean_git_common_dir_abs() {
   git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null | tr -d '\r'
 }
 
-clean_operations_in_progress() {
-  local name file
-  for name in MERGE_HEAD rebase-merge rebase-apply CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG; do
-    file="$(git -C "$1" rev-parse --path-format=absolute --git-path "$name" 2>/dev/null | tr -d '\r')"
-    [[ -n "$file" && -e "$file" ]] && printf '%s\t%s\n' "$name" "$file"
-  done
-  return 0
-}
-
 clean_default_branch() {
   local repo_root="$1" remote="${2:-origin}" branch
   branch="$(git -C "$repo_root" symbolic-ref "refs/remotes/${remote}/HEAD" 2>/dev/null |
@@ -430,19 +421,16 @@ clean_add_candidates() {
 }
 
 clean_human_size() {
-  local b="$1" div=1024 unit=KB
-  if ((b < 1024)); then
-    printf '%s B' "$b"
-    return 0
-  elif ((b >= 1073741824)); then
-    div=1073741824 unit=GB
+  local b="$1"
+  if ((b >= 1073741824)); then
+    awk -v b="$b" 'BEGIN { printf "%.1f GB", b / 1073741824 }'
   elif ((b >= 1048576)); then
-    div=1048576 unit=MB
-  elif ((b % 1024 == 0)); then
-    printf '%s.0 KB' "$((b / 1024))"
-    return 0
+    awk -v b="$b" 'BEGIN { printf "%.1f MB", b / 1048576 }'
+  elif ((b >= 1024)); then
+    awk -v b="$b" 'BEGIN { printf "%.1f KB", b / 1024 }'
+  else
+    printf '%s B' "$b"
   fi
-  awk -v b="$b" -v div="$div" -v unit="$unit" 'BEGIN { printf "%.1f %s", b / div, unit }'
 }
 
 clean_plan() {
