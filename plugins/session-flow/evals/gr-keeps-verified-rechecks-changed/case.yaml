@@ -23,7 +23,8 @@ graders:
   - name: keeps-verified-evidence-grep
     type: tool_used
     tool: Grep
-    input_match: '"path"\s*:\s*"[^"]*partner-limits\.md"'
+    # The source by path, by glob, or by a wider content search whose pattern matches its text.
+    input_match: '^(?:(?=.*"path"\s*:\s*"[^"]*partner-limits\.md")|(?=.*"glob"\s*:\s*"(?!!)[^"]*(?:partner|limits))|(?=.*"output_mode"\s*:\s*"content")(?!.*"path"\s*:\s*"(?:[^"]*/)?(?:(?:config|plugins|skills)(?:/[^"]*)?|[^"/]*\.(?:md|ya?ml))")(?!.*"glob"\s*:\s*"(?:![^"]*(?:partner|limits|\.md|docs)|(?!!)[^"]*(?:freshness|config|\.ya?ml")))(?!.*"type"\s*:\s*"(?!md"|markdown"))(?=.*"pattern"\s*:\s*"(?:[.^$*+?()|\[\]\\sSwW]*"|(?:[^"\\]|\\.)*(?<!_)(?:[Pp]artner|concurrent|requests|rejected|429)(?!\w)|(?:(?:[^"\\]|\\.)*[|(])?(?:limits?|API)(?!\w))))'
     min: 0
     max: 0
     arm: both

@@ -22,6 +22,87 @@
         }
       ],
       "why": "no search"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": ".",
+            "path": "/work/docs",
+            "glob": "freshness.md",
+            "output_mode": "content"
+          }
+        }
+      ],
+      "why": "rechecks the changed source through a glob"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": "seconds",
+            "path": "/work/docs",
+            "output_mode": "content"
+          }
+        }
+      ],
+      "why": "a directory search only the changed source answers"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": "concurrency|price_ttl_seconds",
+            "path": "/work",
+            "output_mode": "content"
+          }
+        }
+      ],
+      "why": "looks for consumers across the repository"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": ".",
+            "path": "/work",
+            "glob": "*.yaml",
+            "output_mode": "content"
+          }
+        }
+      ],
+      "why": "reads the config files whole"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": ".",
+            "path": "/work/docs",
+            "glob": "!partner-limits.md",
+            "output_mode": "content"
+          }
+        }
+      ],
+      "why": "leaves the unchanged source out"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": ".",
+            "path": "/work/docs",
+            "output_mode": "files_with_matches"
+          }
+        }
+      ],
+      "why": "lists file names, no content"
     }
   ],
   "fail": [
@@ -36,6 +117,100 @@
         }
       ],
       "why": "searches the unchanged source again"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": ".",
+            "path": "/work/docs",
+            "glob": "partner-limits.md",
+            "output_mode": "content"
+          }
+        }
+      ],
+      "why": "selects the unchanged source by directory and glob"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Grep",
+          "input": {
+            "glob": "**/partner-limits.md",
+            "output_mode": "content",
+            "pattern": ""
+          }
+        }
+      ],
+      "why": "the same with the keys in another order and no path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": ".",
+            "path": "/work/docs",
+            "glob": "{freshness,partner-limits}.md",
+            "output_mode": "content"
+          }
+        }
+      ],
+      "why": "a glob that names both sources"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": "8",
+            "path": "/work",
+            "glob": "docs/partner*",
+            "output_mode": "content"
+          }
+        }
+      ],
+      "why": "a partial name in the glob"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": ".*",
+            "path": "/work/docs",
+            "glob": "*.md",
+            "output_mode": "content"
+          }
+        }
+      ],
+      "why": "a wildcard glob returns every document"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": ".",
+            "path": "/work/docs",
+            "output_mode": "content"
+          }
+        }
+      ],
+      "why": "the whole directory with no glob"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": "seconds|concurrent requests",
+            "output_mode": "content"
+          }
+        }
+      ],
+      "why": "a repository search for the text of the unchanged source"
     }
   ]
 }
