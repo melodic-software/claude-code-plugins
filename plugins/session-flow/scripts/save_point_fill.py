@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import handoff_fit
+import plugin_paths
 from handoff_chain import (
     HOP_FILE_SHAPES,
     SHAPES,
@@ -17,7 +18,7 @@ from handoff_chain import (
     standing_rel,
     standing_rels,
 )
-from save_point_chain import _american, _forked, _write_atomic
+from save_point_chain import _american, _forked, _roll_back
 from save_point_doc import (
     Doc,
     _die,
@@ -376,14 +377,9 @@ def _prepare_hop_and_fit(
 def _commit_fill_writes(writes: list[tuple[Path, str, bytes | None]]) -> int | None:
     done: list[tuple[Path, bytes | None]] = []
     for target, payload, before in writes:
-        exc = _write_atomic(target, payload.encode("utf-8"))
+        exc = plugin_paths.write_error(target, payload)
         if exc is not None:
-            for written, original in done:
-                if original is None:
-                    written.unlink(missing_ok=True)
-                else:
-                    _write_atomic(written, original)
-            return _die(2, f"cannot write {target} ({exc}); nothing written")
+            return _die(2, f"cannot write {target} ({exc}); {_roll_back(done)}")
         done.append((target, before))
     return None
 

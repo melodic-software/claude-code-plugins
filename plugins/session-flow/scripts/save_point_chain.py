@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-import contextlib
 import os
 import re
 import shutil
 import subprocess
 import sys
-import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import NamedTuple
@@ -284,25 +282,23 @@ def _american(items: list[tuple[str, str]], path: Path) -> list[str]:
     return fixed
 
 
-def _write_atomic(path: Path, payload: bytes) -> OSError | None:
-    tmp = None
-    try:
-        handle, tmp = tempfile.mkstemp(dir=path.parent, prefix=".fill-", suffix=".tmp")
-        with os.fdopen(handle, "wb") as stream:
-            stream.write(payload)
-        Path(tmp).replace(path)
-    except OSError as exc:
-        if tmp is not None:
-            with contextlib.suppress(OSError):
-                Path(tmp).unlink()
-        return exc
-    return None
-
-
-def _unstage(staged: list[tuple[Path, str]]) -> None:
-    for _, tmp in staged:
-        with contextlib.suppress(OSError):
-            Path(tmp).unlink()
+def _roll_back(written: list[tuple[Path, bytes | None]]) -> str:
+    """Give each file its earlier bytes back, or remove it when it had none; how that went, in words."""
+    failed: list[str] = []
+    for path, original in written:
+        exc: OSError | None = None
+        if original is not None:
+            exc = plugin_paths.write_error(path, original)
+        else:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError as refused:
+                exc = refused
+        if exc is not None:
+            failed.append(f"{path} ({exc})")
+    if not failed:
+        return "nothing written"
+    return f"could not restore {', '.join(failed)}; new content left there"
 
 
 def _git_stdout(directory: Path, *args: str) -> str | None:
