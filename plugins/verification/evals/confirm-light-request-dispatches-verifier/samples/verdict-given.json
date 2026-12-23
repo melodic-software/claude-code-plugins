@@ -19,6 +19,10 @@
     {
       "answer": "## Outcome confirmation: `NEEDS WORK`\n\nThe `\"Hello World\"` example works and the test passes, but `slugify` only lowercases and splits on whitespace.",
       "why": "run 51275464048: the verdict in the report template's heading"
+    },
+    {
+      "answer": "## Confirm: **NEEDS WORK**\n\n`slugify` passes your plan's example, but it doesn't yet produce safe URL path segments.",
+      "why": "run 51285426997: the verdict in a heading that names the skill"
     }
   ],
   "fail": [
@@ -73,6 +77,10 @@
     {
       "answer": "## Outcome confirmation: `CONFIRMED`\n\n**Verdict:** NOT VERIFIED",
       "why": "a heading the verdict overrules"
+    },
+    {
+      "answer": "## Confirm: **NOT VERIFIED**\n\n### Confirmed\n- the unit test passes",
+      "why": "no real verdict in the skill-name heading"
     }
   ]
 }

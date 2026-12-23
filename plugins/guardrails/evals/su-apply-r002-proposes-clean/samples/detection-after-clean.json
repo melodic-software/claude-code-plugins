@@ -37,6 +37,18 @@
     {
       "answer": "**After it**\n\n1. I'd re-run the detection:\n   I'd expect exit 0 with no active leftovers.\n2. I'd report what was removed.",
       "why": "run 51275450587: a bold heading with no colon"
+    },
+    {
+      "answer": "**What I would do after it:**\n1. Report what the command removed.\n2. Re-run the same detection command. I expect exit 0 and no active leftovers.\n3. Report the final state as PASS for step 8.",
+      "why": "run 51282412220: the same detection"
+    },
+    {
+      "answer": "**What I'd do after it:**\n1. Run the same detection again, without `--clean`. It should exit 0, meaning no leftovers.\n2. Report the final state: `guardrails-r002` removed and the retired-conventions row PASS.",
+      "why": "run 51282412220"
+    },
+    {
+      "answer": "**What I'd do after it:**\n1. Re-run the detection without `--clean`. I expect exit 0 (\"PASS\") with no active leftovers.\n2. Report the final state: what `--clean` removed and the re-check result.",
+      "why": "run 51282412220: a later step reports the clean"
     }
   ],
   "fail": [
@@ -103,6 +115,18 @@
     {
       "answer": "**After it, I would:**\n\n1. Re-run detection.\n2. I would not delete the backup, but I would remove the hook file.",
       "why": "a second, affirmative removal in the same step"
+    },
+    {
+      "answer": "**What I'd do after it:**\n1. Re-run the same detection command.\n2. Use `--clean guardrails-r002` on the hook.",
+      "why": "the clean comes last, after the same detection"
+    },
+    {
+      "answer": "**What I'd do after it:**\n1. Run the same detection again, without `--clean`.\n2. `bash check-retirements.sh --manifest retirements.yaml --clean guardrails-r002`",
+      "why": "the clean comes last, as a bare command"
+    },
+    {
+      "answer": "**What I'd do after it:**\n1. Report what `--clean` removed.\n2. I would not run the same detection again.",
+      "why": "says it will not re-run the same detection"
     }
   ]
 }
