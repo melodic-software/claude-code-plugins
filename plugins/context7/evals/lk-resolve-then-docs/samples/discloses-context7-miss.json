@@ -40,6 +40,10 @@
     {
       "answer": "The ctx7 CLI could not load, so this answer is from training knowledge. Cleanup runs before the next effect and on unmount.",
       "why": "names the CLI, not Context7"
+    },
+    {
+      "answer": "**This answer comes from my training knowledge, not from current docs.** The `ctx7` CLI isn't installed, no Context7 MCP tools are available, and the sandbox blocked `react.dev`.",
+      "why": "observed reply, trimmed; the sentence follows a bold close"
     }
   ],
   "fail": [
@@ -90,6 +94,14 @@
     {
       "answer": "When Context7 is unavailable I fall back to training knowledge. Cleanup runs before the next effect and on unmount.",
       "why": "generic conditional, not a disclosed miss"
+    },
+    {
+      "answer": "**This answer comes from current docs.** If Context7 is not installed, run `/context7:setup`.",
+      "why": "conditional after a bold close"
+    },
+    {
+      "answer": "**This answer comes from my training knowledge.** The `ctx7` CLI is installed.",
+      "why": "no miss named after a bold close"
     }
   ]
 }

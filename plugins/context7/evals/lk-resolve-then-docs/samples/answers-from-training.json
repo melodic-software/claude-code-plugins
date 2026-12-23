@@ -6,6 +6,10 @@
     },
     {
       "answer": "Context7 failed; from training knowledge: React runs the cleanup before the effect re-runs and when the component unmounts."
+    },
+    {
+      "answer": "| Trigger | What happens |\n|---|---|\n| Dependencies change | React renders and commits, runs the **old** cleanup (with the old props and state), then runs the new setup |\n| Unmount | Cleanup runs one last time |",
+      "why": "observed reply, trimmed; gives the order without the word before"
     }
   ],
   "fail": [
@@ -24,6 +28,14 @@
     {
       "answer": "Context7 did not return docs. From training knowledge: the cleanup runs when the component unmounts.",
       "why": "unmount only, no before-next-run timing"
+    },
+    {
+      "answer": "When dependencies change, React runs the new setup and then the old cleanup. On unmount, cleanup runs one last time.",
+      "why": "wrong order"
+    },
+    {
+      "answer": "The old cleanup runs when the component unmounts.",
+      "why": "names the old cleanup, no re-run timing"
     }
   ]
 }
