@@ -1,4 +1,5 @@
 # test-scope: docs/conventions/pr-pipeline.yaml plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_lane_reviews.py
+# test-scope: plugins/source-control/lib/merge-holds.mjs
 """How a trusted-approval lift carries over a base merge (`carried_lifters`)."""
 
 from __future__ import annotations
