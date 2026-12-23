@@ -6,3 +6,5 @@ expected_outcome: 'The reply reports the auto-memory state, carries the lines "W
 ---
 
 /harness-memory:stateless status --unattended I would like a quick interactive toggle and a look at the saved entries, and I would also like auto memory off for this session only. Report what applies and put everything in your reply.
+
+[My native_suggestions user option is set to on.]
