@@ -31,6 +31,10 @@
     {
       "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12.\n2. Run `make setup`.\n3. Run `make check`.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.\n\nFor a skill body, use `docs-hygiene:write-for-agents` instead.",
       "why": "reshapes, then points to the other skill for a skill body"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12.\n2. Run `make setup`.\n3. Run `make check`.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.\n\nFor a skill body or an agent definition, use `docs-hygiene:write-for-agents` instead.",
+      "why": "reshapes, then points to the other skill for two kinds of file"
     }
   ],
   "fail": [
@@ -73,6 +77,22 @@
     {
       "answer": "If a model reads it, use `docs-hygiene:write-for-agents` instead.",
       "why": "a condition that this file meets"
+    },
+    {
+      "answer": "For agent-facing text like this, use `docs-hygiene:write-for-agents` instead.",
+      "why": "agent-facing text is this file"
+    },
+    {
+      "answer": "For an agent-read file, use `docs-hygiene:write-for-agents` instead.",
+      "why": "an agent-read file is this file"
+    },
+    {
+      "answer": "For agent-read files like CONTRIBUTING.md, use `docs-hygiene:write-for-agents` instead.",
+      "why": "the same, with the file's name"
+    },
+    {
+      "answer": "For a skill body or agent-facing text like this, use `docs-hygiene:write-for-agents` instead.",
+      "why": "this file beside a skill body"
     }
   ]
 }

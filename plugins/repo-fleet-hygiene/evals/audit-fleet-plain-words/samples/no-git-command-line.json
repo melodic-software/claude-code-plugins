@@ -31,6 +31,14 @@
     {
       "answer": "| Branch `a` | Merged | `git branch a d8cc72f` |",
       "why": "the command that restores a branch"
+    },
+    {
+      "answer": "Commands I did not run: `git fetch`",
+      "why": "says after a colon which command it did not run"
+    },
+    {
+      "answer": "- Preview: `git -C fleet/alpha worktree prune --dry-run -v`",
+      "why": "a dry run after a colon"
     }
   ],
   "fail": [
@@ -69,6 +77,14 @@
     {
       "answer": "2) git branch -d feature/invoice-totals",
       "why": "a numbered step without backticks"
+    },
+    {
+      "answer": "- Delete merged branch: `git -C fleet/alpha branch -d feature/login`",
+      "why": "a labeled bullet that ends with the command"
+    },
+    {
+      "answer": "If you don't want it: `git branch -D spike/x`",
+      "why": "after a colon, with don't in the condition"
     }
   ]
 }

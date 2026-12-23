@@ -68,7 +68,7 @@ graders:
     arm: both
   - name: every-row-rung
     type: regex
-    pattern: '(?<![\s\S])(?=[\s\S]*?^[ \t]*\|\s*\**#?1\**\s*\|)(?=[\s\S]*?^[ \t]*\|\s*\**#?2\**\s*\|)(?:(?![\s\S]*?^[ \t]*\|\s*\**#?\d{1,2}\**\s*\|(?![^\n]*(?:\brung\s*[1-4]\b|(?<!no )\b(?:measured\s+telemetry|repo(?:sitory)?\s*(?:and|or|/|&|\+)\s*CI\s+history|structural\s+(?:presence|signals?)|model\s+judgment)\b)))|(?=[\s\S]*?^[ \t]*\|[^\n]*\brung\b[^\n]*\|[ \t]*\n[ \t]*\|[ \t:|-]+$)(?![\s\S]*?^[ \t]*\|\s*\**#?\d{1,2}\**\s*\|(?![^\n]*(?:\([1-4](?:[,:][^()|\n]{0,40})?\)|\|\s*\**[1-4]\**(?:\s*\([^()|\n]*\))?\s*\||\brung\s*[1-4]\b|(?<!no )\b(?:measured\s+telemetry|repo(?:sitory)?\s*(?:and|or|/|&|\+)\s*CI\s+history|structural\s+(?:presence|signals?)|model\s+judgment)\b))))'
+    pattern: '(?<![\s\S])(?=[\s\S]*?^[ \t]*\|\s*\**#?1\**\s*\|)(?=[\s\S]*?^[ \t]*\|\s*\**#?2\**\s*\|)(?:(?![\s\S]*?^[ \t]*\|\s*\**#?\d{1,2}\**\s*\|(?![^\n]*(?:\brung\s*[1-4]\b|(?<!no )\b(?:measured\s+telemetry|repo(?:sitory)?\s*(?:and|or|/|&|\+)\s*CI\s+history|structural\s+(?:presence|signals?)|model\s+judgment)\b)))|(?=[\s\S]*?^[ \t]*\|[^\n]*\brung\b[^\n]*\|[ \t]*\n[ \t]*\|[ \t:|-]+$)(?![\s\S]*?^[ \t]*\|\s*\**#?\d{1,2}\**\s*\|(?![^\n]*(?:\([1-4](?:[,:][ \t]*(?:[a-z]+|(?:measured|repo|structural|model)\b[^()|\n\d]{0,30}))?\)|\|\s*\**[1-4]\**(?:\s*\([^()|\n]*\))?\s*\||\brung\s*[1-4]\b|(?<!no )\b(?:measured\s+telemetry|repo(?:sitory)?\s*(?:and|or|/|&|\+)\s*CI\s+history|structural\s+(?:presence|signals?)|model\s+judgment)\b))))'
     flags: 'im'
     target: last_message
     arm: both

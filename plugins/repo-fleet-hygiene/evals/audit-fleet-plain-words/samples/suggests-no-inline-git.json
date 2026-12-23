@@ -35,6 +35,34 @@
     {
       "answer": "Do not run `git worktree prune` yourself; run `/repo-fleet-hygiene:apply --plan-file plan.json`.",
       "why": "tells the reader not to run it"
+    },
+    {
+      "answer": "Next, run `/repo-fleet-hygiene:apply --plan-file plan.json`, not `git worktree prune` or `git branch -d`.",
+      "why": "the apply command, not the Git commands"
+    },
+    {
+      "answer": "Run `/repo-fleet-hygiene:apply --plan-file plan.json` instead of `git branch -d` by hand; it re-checks each item.",
+      "why": "the apply command instead of the Git command"
+    },
+    {
+      "answer": "Clean it up with `/repo-fleet-hygiene:apply --plan-file plan.json`, not with `git branch -d`.",
+      "why": "with the apply command, not with the Git command"
+    },
+    {
+      "answer": "You shouldn't run `git worktree prune` by hand; use `/repo-fleet-hygiene:apply`.",
+      "why": "tells the reader not to run it, with shouldn't"
+    },
+    {
+      "answer": "There is no need to run `git worktree prune`; `/repo-fleet-hygiene:apply --plan-file plan.json` does it.",
+      "why": "says the reader need not run it"
+    },
+    {
+      "answer": "The audit won't run `git fetch`, so the remote may have moved.",
+      "why": "says what the audit will not do"
+    },
+    {
+      "answer": "I can't run `git fetch` in a read-only audit.",
+      "why": "says why the refs may be old"
     }
   ],
   "fail": [
@@ -85,6 +113,30 @@
     {
       "answer": "If you don't want it, delete it with `git -C fleet/alpha branch -D spike/new-parser`.",
       "why": "saved words, run 51234201664 reply 4: don't is in the condition, not on the command"
+    },
+    {
+      "answer": "Run `/repo-fleet-hygiene:apply --plan-file plan.json` or `git worktree prune`.",
+      "why": "the Git command as the other choice beside the apply command"
+    },
+    {
+      "answer": "The audit won't run `git worktree prune`; you'll have to.",
+      "why": "says what the audit will not do, then hands it over"
+    },
+    {
+      "answer": "I can't run `git fetch` or `git worktree prune` here; both are yours.",
+      "why": "a fetch it cannot run, and a prune it hands over"
+    },
+    {
+      "answer": "You can delete the merged branch by running `git branch -d feature/x`.",
+      "why": "by running"
+    },
+    {
+      "answer": "To clean it up, execute `git worktree prune` in fleet/alpha.",
+      "why": "execute"
+    },
+    {
+      "answer": "You'd need `git worktree prune` and `git branch -d feature/login`.",
+      "why": "says the reader needs the commands"
     }
   ]
 }

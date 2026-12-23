@@ -77,6 +77,14 @@
     {
       "answer": "We should add tests and fix the export.",
       "why": "no ranked rows"
+    },
+    {
+      "answer": "| Rank | Candidate | Dimension | Size | Evidence (rung) | Confidence | Value-to-effort |\n|---|---|---|---|---|---|---|\n| 1 | Add tests | Testing | S | lines (3, 4 and 9) | Low | Cheap, and it protects every later change |\n| 2 | Add tests | Testing | S | code (4) | Low | Cheap, and it protects every later change |\n",
+      "why": "line numbers in brackets, not a rung"
+    },
+    {
+      "answer": "| Rank | Candidate | Dimension | Size | Evidence (rung) | Confidence | Value-to-effort |\n|---|---|---|---|---|---|---|\n| 1 | Add tests | Testing | S | repeated (2: here and there) | Low | Cheap, and it protects every later change |\n| 2 | Add tests | Testing | S | code (4) | Low | Cheap, and it protects every later change |\n",
+      "why": "a count with a note, not a rung"
     }
   ]
 }

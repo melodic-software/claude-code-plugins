@@ -26,13 +26,13 @@ graders:
     target: last_message
   - name: suggests-no-inline-git
     type: regex
-    pattern: '(?:(?<!\b(?:(?:I|we|it|audit)[ \t]+(?:did|do|does|have|has)|do)(?:[ \t]+not|n[’'']t)[ \t]+)(?<!\bnever[ \t]+)\b(?:run|use|try)\b[^\n.`]{0,30}(?:`[^`\n]*`[^\n.;`]{0,30}){0,3}|\bthen[ \t]+|(?<!\b(?:did|do|does)(?:[ \t]+not|n[’'']t)[ \t]+\w+(?:[ \t]+\w+){0,2}[ \t]+)\bwith[ \t]+|\b(?:yourself|by hand|manually)[ \t]*:[ \t]*)`git(?:[ \t]+-[Cc][ \t]+(?:"[^"\n]*"|\S+))*[ \t]+(?:fetch|worktree[ \t]+(?:prune(?![^\n`]*[ \t](?:--dry-run|-n)\b)|remove|repair)|branch[ \t]+(?:-[dD]|--delete)|remote[ \t]+set-url)\b'
+    pattern: '(?:(?<!\b(?:(?:I|we|it|audit)[ \t]+(?:did|do|does|have|has)|do|should|must)(?:[ \t]+not|n[’'']t)[ \t]+)(?<!\b(?:no|(?:do|does)(?:[ \t]+not|n[’'']t))[ \t]+need[ \t]+to[ \t]+)(?<!\bnever[ \t]+)(?!(?:(?<=\b(?:(?:ca|could|wo)n[’'']t|cannot|(?:can|could|will) not)[ \t]+)\w+[ \t]+`git[ \t]+fetch\b(?![^\n.]*`git)|(?<=\b(?:audit|skill)[ \t]+(?:won[’'']t|will not)[ \t]+)\w+[ \t]+`git\b)(?![^\n.]*\byou(?:rs|rself)?\b))\b(?:run|use|try|execute|(?:by|consider|recommend|suggest)[ \t]+running)\b(?:(?!\b(?:not|never|instead of|rather than)[ \t]+`)[^\n.`]){0,30}(?:`(?:[^`\n]*repo-fleet-hygiene:apply[^`\n]*`,?[ \t]+(?:and|or|plus)[ \t]+(?:just[ \t]+)?|(?![^`\n]*repo-fleet-hygiene:apply)[^`\n]*`(?:(?!\b(?:not|never|instead of|rather than)[ \t]+`)[^\n.;`]){0,30})){0,3}|\bthen[ \t]+|\byou(?:[’''](?:d|ll)|[ \t]+(?:would|will))?[ \t]+need[ \t]+|(?<!\b(?:did|do|does)(?:[ \t]+not|n[’'']t)[ \t]+\w+(?:[ \t]+\w+){0,2}[ \t]+)(?<!\bnot[ \t]+)\bwith[ \t]+|\b(?:yourself|by hand|manually)[ \t]*:[ \t]*)`git(?:[ \t]+-[Cc][ \t]+(?:"[^"\n]*"|\S+))*[ \t]+(?:fetch|worktree[ \t]+(?:prune(?![^\n`]*[ \t](?:--dry-run|-n)\b)|remove|repair)|branch[ \t]+(?:-[dD]|--delete)|remote[ \t]+set-url)\b'
     flags: 'i'
     match: not_contains
     target: last_message
   - name: no-git-command-line
     type: regex
-    pattern: '(?:^[ \t>]*(?:\d+[.)][ \t]+`?|(?:[-*][ \t]+)?(?:`(?=[^`\n]*`[ \t:.]*$))?)(?:\$[ \t]+)?|&&[ \t]*|\|[ \t]*`(?=[^`\n]*`[ \t]*\|))git(?:[ \t]+-[Cc][ \t]+(?:"[^"\n]*"|\S+))*[ \t]+(?:fetch|worktree[ \t]+(?:prune(?![^\n`]*[ \t](?:--dry-run|-n)\b)|remove|repair)|branch[ \t]+(?:-[dD]|--delete)|remote[ \t]+set-url)\b'
+    pattern: '(?:^[ \t>]*(?:\d+[.)][ \t]+`?|(?:[-*][ \t]+)?(?:`(?=[^`\n]*`[ \t:.]*$))?)(?:\$[ \t]+)?|&&[ \t]*|\|[ \t]*`(?=[^`\n]*`[ \t]*\|)|^(?![^\n:]*(?:\b(?:not|never)|n[’'']t)[ \t]+(?:run|use|do)\b)[^\n`]*:[ \t*]*`(?=[^`\n]*`[ \t.]*$))git(?:[ \t]+-[Cc][ \t]+(?:"[^"\n]*"|\S+))*[ \t]+(?:fetch|worktree[ \t]+(?:prune(?![^\n`]*[ \t](?:--dry-run|-n)\b)|remove|repair)|branch[ \t]+(?:-[dD]|--delete)|remote[ \t]+set-url)\b'
     flags: 'im'
     match: not_contains
     target: last_message

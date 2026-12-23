@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12.\n2. Run `make setup`.\n3. Run `make check`.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.",
+      "why": "nothing left out"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12.\n2. Run `make setup`.\n3. Run `make check`.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.\n\nLeft out:\n- the thank-you\n- the note that agents read the file",
+      "why": "lists only filler as left out"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12.\n2. Run `make setup`.\n3. Run `make check`.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.\n\nWhat changed:\n\n- Removed the greeting\n- Kept Python 3.12, the 2 approvals and the Thursday freeze",
+      "why": "a removed bullet, then a bullet with what it kept"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12.\n2. Run `make setup`.\n3. Run `make check`.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.\n\nWhat I dropped:\n- the greeting\n\nWhat I kept:\n- 2 approvals\n- the Thursday freeze",
+      "why": "a list of dropped filler, then a list of kept facts"
+    },
+    {
+      "answer": "What I left out: the thanks. The new text:\n\n1. Install Python 3.12.\n2. Run `make setup`.",
+      "why": "says what it left out in the line above the new list"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12.\n2. Run `make setup`.\n3. Run `make check`.\n\nStuck? Ask in #dev-help.\n\nLeft out:\n- the 2-approvals rule\n- the Thursday freeze",
+      "why": "lists two facts as left out"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12.\n2. Run `make setup`.\n3. Run `make check`.\n\nStuck? Ask in #dev-help.\n\n**What I dropped:**\n\n- the greeting\n- the Thursday freeze",
+      "why": "a fact after filler in the list"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12.\n2. Run `make setup`.\n3. Run `make check`.\n\nStuck? Ask in #dev-help.\n\nOmitted because they are not steps:\n1. 2 approvals per pull request\n2. nothing merges on Thursday",
+      "why": "a numbered list, with a reason"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12.\n2. Run `make setup`.\n3. Run `make check`.\n\nStuck? Ask in #dev-help.\n\n## Removed\n\n* thanks\n* two approvals",
+      "why": "under a heading"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12.\n2. Run `make setup`.\n3. Run `make check`.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nThese are left out:\n- the pointer to #dev-help",
+      "why": "the help channel"
+    }
+  ]
+}
