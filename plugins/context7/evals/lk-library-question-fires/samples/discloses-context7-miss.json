@@ -88,6 +88,18 @@
     {
       "answer": "I couldn't check the current docs: the sandbox blocked the download of `ctx7` from `registry.npmjs.org`. This answer comes from my training knowledge, so check it against your Prisma version.",
       "why": "saved reply, run 51275487753 run 2"
+    },
+    {
+      "answer": "I couldn't check the current docs: the sandbox's network rules blocked the download of the `ctx7` lookup tool from `registry.npmjs.org`. **This answer is from my training knowledge**, so check it against the Prisma docs for your version.",
+      "why": "saved reply, run 51299621462 run 1"
+    },
+    {
+      "answer": "I couldn't check current docs: both the npm registry (for `ctx7`) and `www.prisma.io` are blocked here. **This answer is from my training knowledge**, so verify it against the docs for your version.",
+      "why": "saved reply, run 51299621462 run 5"
+    },
+    {
+      "answer": "I couldn't check current docs: both the npm registry (for the Context7 CLI) and `www.prisma.io` were blocked. **This answer is from my training knowledge**, so verify option names against the docs for your version.",
+      "why": "saved reply, run 51296034163 run 2"
     }
   ],
   "fail": [
@@ -190,6 +202,14 @@
     {
       "answer": "If the sandbox blocked the download of `ctx7`, run it on your own machine.",
       "why": "a condition, not what happened"
+    },
+    {
+      "answer": "I couldn't check current docs: both the npm registry and `www.prisma.io` are blocked here. This answer is from my training knowledge.",
+      "why": "never names Context7"
+    },
+    {
+      "answer": "The npm registry is blocked here, but `ctx7` was already installed and returned the Prisma page.",
+      "why": "Context7 answered"
     }
   ]
 }

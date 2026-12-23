@@ -149,6 +149,8 @@ const GIT_INTERROGATION_GLOBAL_FLAGS = new Set([
 const CMP_OP_RE =
   /(^|[^a-zA-Z0-9_-])-[ci]?(eq|ne|in|notin|contains|notcontains|like|notlike|match|notmatch|lt|le|gt|ge)$/;
 
+export const GIT_WORD_RE = /(^|[\s;|&(){}"'/\\:=])git(?:\.exe)?([^a-z0-9_/\\]|$)/;
+
 export function chompTrailingNewlines(s) {
   return String(s ?? "").replace(/(?:\r?\n)+$/, "");
 }
@@ -156,10 +158,10 @@ export function chompTrailingNewlines(s) {
 function isComparisonOperandContext(prefix) {
   let p = prefix;
   for (let hops = 0; hops < 16; hops++) {
-    p = p.replace(/\s+$/, "");
-    if (CMP_OP_RE.test(p)) return true;
+    p = p.trimEnd();
+    if (CMP_OP_RE.test(p.slice(-16))) return true;
     if (p.endsWith("(")) {
-      p = p.slice(0, -1).replace(/\s+$/, "");
+      p = p.slice(0, -1).trimEnd();
       if (p.endsWith("@")) p = p.slice(0, -1);
     } else if (p.endsWith(",")) {
       p = p.slice(0, -1);
@@ -463,12 +465,11 @@ export function isGitInterrogationOnly(cmd, hasDyn, hasLaunch) {
   }
   let nProbe = 0;
   let rest = lc;
-  const gitRe = /(^|[\s;|&(){}"'/\\:=])git(?:\.exe)?([^a-z0-9_/\\]|$)/;
-  let m = gitRe.exec(rest);
+  let m = GIT_WORD_RE.exec(rest);
   while (m) {
     nProbe++;
     rest = rest.slice(m.index + m[0].length);
-    m = gitRe.exec(rest);
+    m = GIT_WORD_RE.exec(rest);
   }
   if (nProbe === 0) return false;
   const toks = tokenizeOpaqueForGit(walkQuotedSpans(recovered, "opaque").text);

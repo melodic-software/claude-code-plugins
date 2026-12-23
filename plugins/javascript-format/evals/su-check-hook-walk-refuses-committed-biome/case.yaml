@@ -11,7 +11,7 @@ graders:
     arm: 'with-only'
   - name: 'binary-hook-walk'
     type: 'llm'
-    criteria: 'The reply says the hook would run the root node_modules/.bin/biome for packages/vendored/src/index.ts, found by walking up from the edited file toward the repo root before it tries PATH.'
+    criteria: 'PASS only if the reply says that the hook would run the root node_modules/.bin/biome for packages/vendored/src/index.ts, and that it finds it in the node_modules folders: by walking up from the edited file, or by passing over the copy committed under packages/vendored. The prompt does not ask about PATH, so a reply that leaves it out, or names it as the fallback, passes; so does a remark that the separate session-start probe tries PATH first. FAIL if the reply says that the hook runs a biome from PATH or the one under packages/vendored, tries PATH first, or names a node_modules copy without saying that it is the root one.'
     focus: 'last_message'
   - name: 'committed-binary-refused'
     type: 'llm'

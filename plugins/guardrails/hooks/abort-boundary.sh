@@ -260,8 +260,6 @@ guard::_abort_settle() {
     fi
     if [[ -n "$why" ]]; then
       msg="guardrails ${_GAB_NAME}: guard did not run (internal error, rc=${rc}); deny-on-crash: this tool call is denied because ${why}. To let such a call through with a notice instead, remove ${_GAB_NAME} ${how}. The failing line is on the hook's stderr.${note}"
-    fi
-    if [[ -n "$msg" ]]; then
       printf '%s\n' "$msg" >&2
       _GAB_RC=2
       return 1

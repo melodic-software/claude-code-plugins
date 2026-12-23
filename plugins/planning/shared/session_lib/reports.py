@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import copy
 import re
+from typing import Any
 
 from session_lib.constants import (
     HOST,
@@ -27,6 +28,20 @@ from session_lib.text import _bad, _body, _choice, _ident, _text
 
 class ReportsMixin:
     """Problem reports, additions, owner review actions, and screenshot retrieval."""
+
+    @staticmethod
+    def _check_open_reports(pid: str, reports: dict[str, dict[str, Any]]) -> None:
+        """Refuse when pid already has MAX_OPEN_REPORTS open reports."""
+        max_open = facade.MAX_OPEN_REPORTS
+        waiting = sum(
+            1 for r in reports.values() if r["by"] == pid and r["status"] == "open"
+        )
+        if waiting >= max_open:
+            raise DomainError(
+                429,
+                "too-many-pending",
+                f"You have {max_open} reports waiting already.",
+            )
 
     def report(self, pid, body):
         """POST /api/report: submit a bug report with context and optional screenshots."""
@@ -52,31 +67,15 @@ class ReportsMixin:
                     raise DomainError(
                         429, "too-many-reports", "This session holds no more reports."
                     )
-                max_open = facade.MAX_OPEN_REPORTS
-                if (
-                    sum(
-                        1
-                        for r in reports.values()
-                        if r["by"] == pid and r["status"] == "open"
-                    )
-                    >= max_open
-                ):
-                    raise DomainError(
-                        429,
-                        "too-many-pending",
-                        f"You have {max_open} reports waiting already.",
-                    )
+                self._check_open_reports(pid, reports)
                 fid = self._next("F")
                 rec = {"by": pid, "text": text, "ctx": ctx, "status": "open", "ts": now}
                 for n, (data, ext) in enumerate(images, 1):
-                    name = (
-                        f"{REPORTS_DIR}/{fid}.{ext}"
-                        if n == 1
-                        else f"{REPORTS_DIR}/{fid}-p{n}.{ext}"
-                    )
                     if n == 1:
+                        name = f"{REPORTS_DIR}/{fid}.{ext}"
                         rec["image"] = name
                     else:
+                        name = f"{REPORTS_DIR}/{fid}-p{n}.{ext}"
                         rec.setdefault("moreImages", []).append(name)
                     saved.append(self.path.parent / name)
                     _write_chunk(saved[-1], 0, data)
@@ -110,21 +109,8 @@ class ReportsMixin:
                         f"Report {fid} is fixed.",
                         status=r["status"],
                     )
-                max_open = facade.MAX_OPEN_REPORTS
-                if (
-                    r["status"] == "seen"
-                    and sum(
-                        1
-                        for x in st["reports"].values()
-                        if x["by"] == pid and x["status"] == "open"
-                    )
-                    >= max_open
-                ):
-                    raise DomainError(
-                        429,
-                        "too-many-pending",
-                        f"You have {max_open} reports waiting already.",
-                    )
+                if r["status"] == "seen":
+                    self._check_open_reports(pid, st["reports"])
                 adds = r.setdefault("adds", [])
                 if len(adds) >= MAX_REPORT_ADDS:
                     raise DomainError(
