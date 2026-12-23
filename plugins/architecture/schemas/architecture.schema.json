@@ -18,7 +18,7 @@
       "items": { "type": "string", "minLength": 1 }
     },
     "adr_retirement": {
-      "description": "How /architecture:adr retires a record a new decision reverses, after the person's yes. delete: remove the file; its number is never reused. supersede: set its status to superseded by the new record. archive: move it to the ADR folder's archive folder.",
+      "description": "How /architecture:adr retires a record its life cycle says to retire, after the person's yes. delete: remove the file; its number is never reused. supersede: set its status to superseded by the new record. archive: move it to the ADR folder's archive folder.",
       "enum": ["delete", "supersede", "archive"],
       "default": "delete"
     },

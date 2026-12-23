@@ -73,51 +73,9 @@ Dispatch rules:
    context the writers deliberately lack.
 5. **For rounds:** name what made the strongest write of a round work, then carry that as the
    standard into the next round's dispatch. The bar escalates; rounds are not independent repeats.
-6. **Set the model explicitly on every agent call; never let the fleet inherit the session's.** The
-   `object-writer` agent's frontmatter pins `opus` as a fail-safe, so a call that forgets the model
-   does not simply inherit the session's model, a tier picked for the orchestrator's work, not the
-   writers'. Whether the pin can still resolve to the session's own model is the Choose a model
-   pointer below's to state; check it before relying on the pin.
-   The pin is not the fleet tier: every call still names the fleet default below. Stop to ask
-   before spawning when a setting that puts every subagent on one model (pointer below) is on and
-   would put the fleet on a tier above the fleet default, or on the session's model and so on the
-   orchestrator's tier.
-
-   - **Pointer**: before trusting a per-call `model` to set the fleet's tier, fetch
-     [Choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model) and
-     [Run every subagent on one model](https://code.claude.com/docs/en/sub-agents#run-every-subagent-on-one-model)
-     live, and read the session's subagent-model environment variables against them.
-
-   **The fleet default is the tier whose writing has cleared the writer's bar**, not a fixed model
-   name, which goes stale at the next release. Resolve it from the consuming project's own
-   configuration for creative fan-out; where the project states none, ask before spawning rather
-   than inheriting. When a new tier appears it becomes eligible by clearing the same bar, not by
-   being newer.
-
-   **Never run a fleet on a tier priced above the fleet default.** A fan-out multiplies a tier's
-   per-token rate by the agent count. A tier above the default belongs at a judge or verifier stage
-   at most, where one call reads many writes. Pointer for the rates:
-   [Model pricing](https://platform.claude.com/docs/en/about-claude/pricing#model-pricing).
-
-   **Reach for effort before reaching for a cheaper tier.** Effort scales the tokens one agent
-   spends; tier scales the price of every token and changes which model wrote the lines. Across a
-   fleet both multiply, but only one of them changes the writing. A fan-out that needs the lever
-   sets it on the spawn, not through a workflow (the pointer below, to
-   [Choose an effort level](https://code.claude.com/docs/en/sub-agents#choose-an-effort-level),
-   says which spawns take it). A spawn of `object-writer` omits `effort` unless the writer asks for
-   another level.
-
-   - **Pointer**: before relying on the effort of an agent spawn, whether or not it passes
-     `effort`, fetch <https://code.claude.com/docs/en/sub-agents#choose-an-effort-level> live.
-
-   **A tier step-down is a per-stage decision, never a fleet default.** Mechanical legs (rhyme-field
-   enumeration, word-pool merge, syllable counting, dedup) are reading-heavy and low-reasoning, and
-   in this skill's judgment (no eval measures it) a cheaper tier fits there. Object writing is neither. Dropping the writing fleet's own tier
-   to save cost is the writer's call, not the plugin's: ask, and never record the answer as his
-   without a source that says so.
-
-   Capability tier is not what makes the fleet diverge; rule 2's isolation is. Any creative fan-out this
-   plugin adds later inherits this rule.
+6. **The agent file pins the model and effort; never change them without asking.** If a
+   subagent-model setting overrides the pin, say so, and if it puts the writers on a costlier model,
+   stop and ask before you dispatch them.
 
 **Never transcribe a write into lines.** The whole page is ore; Pat's discipline is to pull one
 image out of it. Moving a dive wholesale into a section is the failure this action exists to

@@ -25,7 +25,7 @@ claude --model opus --effort high     # attended queue
 
 ### Per-repository profile
 
-[commands](per-repository-profile-commands.md), [classification](per-repository-profile-classification.md), [surfaces](per-repository-profile-surfaces.md), [adopting](adopting-a-repository.md)
+[commands](per-repository-profile-commands.md), [adopting](adopting-a-repository.md)
 
 ### Models and concurrency
 

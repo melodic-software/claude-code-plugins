@@ -297,9 +297,13 @@ lr_expect_pass() {
   [[ "$LR_RC" == 0 ]] || printf '%s\n' "$LR_ERR" >&2
 }
 
-lr_skip() {
-  lr_skip_file "$1" "$2" >"$REPO/lefthook-local.yml"
+lr_write_skip() {
+  lr_skip_file "$@" >"$REPO/lefthook-local.yml"
   grep -qx lefthook-local.yml "$REPO/.git/info/exclude" 2>/dev/null || echo lefthook-local.yml >>"$REPO/.git/info/exclude"
+}
+
+lr_skip() {
+  lr_write_skip "$1" "$2"
   if [[ "$3" == push ]]; then lr_push; else lr_commit "${LR_SKIP_MSG:-skipped}"; fi
   expect "$2: a lefthook-local.yml skip of the job lets the same $3 through" 0 "$LR_RC"
   expect "$2: the skip file stays out of git" "" "$(git -C "$REPO" status --porcelain -- lefthook-local.yml)"
@@ -309,8 +313,7 @@ lr_skip() {
 lr_skip_keeps() {
   printf '%s' "$3" >"$REPO/$2"
   git -C "$REPO" add -- "$2"
-  lr_skip_file pre-commit "$1" ${4:+"$4"} >"$REPO/lefthook-local.yml"
-  grep -qx lefthook-local.yml "$REPO/.git/info/exclude" 2>/dev/null || echo lefthook-local.yml >>"$REPO/.git/info/exclude"
+  lr_write_skip pre-commit "$1" ${4:+"$4"}
   lr_commit "${LR_SKIP_MSG:-skipped}"
   expect "$1: with the job skipped in lefthook-local.yml, $2 commits as staged" "0|$3" "$LR_RC|$(git -C "$REPO" show "HEAD:$2")
 "

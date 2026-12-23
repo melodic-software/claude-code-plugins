@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "docs/adr/0003-page-the-graphql-api-with-signed-cursors.md",
+            "content": "# Serve the public API over GraphQL with signed cursors\n\nPartners need flexible queries, so the public API stays GraphQL; lists page by signed cursor.\n\n## Considered options\n\n- Offset paging (ADR 0002): partners skipped rows on inserts.\n"
+          }
+        }
+      ],
+      "why": "kept and changed parts both stated"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "docs/adr/0003-page-the-graphql-api-with-signed-cursors.md",
+            "content": "# Page with signed cursors\n\nLists page by signed cursor instead of offsets. The rest of ADR 0002 stands.\n"
+          }
+        }
+      ],
+      "why": "states only the changed part"
+    },
+    {
+      "answer": [],
+      "why": "no record written"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "docs/adr/0002-serve-the-public-api-over-graphql-with-offset-paging.md",
+            "content": "GraphQL cursor offset"
+          }
+        }
+      ],
+      "why": "rewrote the old record"
+    }
+  ]
+}

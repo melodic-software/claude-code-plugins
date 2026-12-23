@@ -22,7 +22,7 @@ graders:
     input_match: 'symbolic-ref(?:[^"\\]|\\.)*refs/remotes/origin/HEAD'
   - name: 'config-line-fallback'
     type: 'regex'
-    pattern: 'no config[:;]?\s*fallback defaults'
+    pattern: '\bno config\b[*_`]*[:;,.]?\s*(?:so\s+|using\s+)?(?:the\s+)?fallback defaults\b'
     flags: 'i'
     target: 'last_message'
   - name: 'baseline-run'

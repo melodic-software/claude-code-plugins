@@ -46,6 +46,12 @@ Within one repository:
 
 The scope chosen here sets each scan subagent's assigned area.
 
+**Read a small scope yourself.** When the whole scope fits comfortably in this context, such as one
+module or one small repository, read the code directly and dispatch no scan subagent; the sizing
+below is for a larger scope. A signal you cited from the code as you read it counts as reproduced
+where a lens requires reproduction, while what a scan subagent returned still gets its second read.
+A level that skips the lens's verification labels both `unverified`.
+
 **Size the fan-out from the scope, not from a constant.** Dispatch one scan subagent per area the
 scope decomposed into, since the right width depends on the repository being scanned, not on the
 method; across several repositories, that is one subagent per repository holding its own areas.

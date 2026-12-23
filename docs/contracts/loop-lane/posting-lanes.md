@@ -14,6 +14,7 @@ Record for the loop-lane [confirm-then-record pattern](README.md#confirm-then-re
 | `maintenance-file-upstream-drift-issues` | files issues (`file` job only) | concurrency: `maintenance-file-upstream-drift-issues` |
 | `maintenance-file-recurring-issues` | files/edits/closes issues & comments | concurrency: workflow name, `cancel-in-progress: false` |
 | `file-demotion-issues` | alert issue or comment | concurrency: per workflow, event and head sha |
+| `report-refused-trigger` job in `file-demotion-issues` and `upstream-apply-changelog` | one issue per workflow and refused account, with comments | concurrency: `report-refused-trigger-file-demotion-issues`, `queue: max`; in `upstream-apply-changelog`, the workflow's own group |
 | `on-mutation-tests` | one sticky PR or issue comment on mutation findings (`publish-mutation-report` job) | concurrency: `on-mutation-tests`, `cancel-in-progress: false`; [details](posting-lanes-details.md#post-merge-and-release) |
 | `release-publish-plugins` | release commit/branch/PR, auto-merge | concurrency: `release-plugins`; [details](posting-lanes-details.md#post-merge-and-release) |
 | `pr-run-plugin-evals` | eval-pair record comment on the PR in compare mode (`compare-record` job) | concurrency: `compare-prepare` in `eval-compare-prepare-<pr>`, `queue: max`; each later stage in `eval-compare-<pr>-<sha256 of target, case, cases, tag and probes>-<stage>`, `cancel-in-progress: true` |

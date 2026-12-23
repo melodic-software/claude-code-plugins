@@ -1,4 +1,4 @@
-"""The upload limit, checked and never met by recompressing or cutting (ADR 0106). Standard library and
+"""The upload limit, checked and never met by recompressing or cutting. Standard library and
 media_encode only.
 
 limit_bytes(mb) -> mb * 10**6, the smaller reading of a "MB" limit.

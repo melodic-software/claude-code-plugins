@@ -4,6 +4,59 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.11.3] - 2026-12-23
+
+### Changed
+
+- The tests of the vendored `repo-analysis` module and of `video-digest` use a different sample repository name. Behavior is unchanged.
+
+## [3.11.2] - 2026-12-23
+
+### Fixed
+
+- `docpage-digest`: a benchmark or author-test row is `vendor-claimed` when no docs page searched for it states the claim, as the rule above the table says. The table still asked for a search of both whole docs corpora.
+
+## [3.11.1] - 2026-12-23
+
+### Fixed
+
+- `course-digest`: the agent runs the visibility check itself even when the request already states the result.
+- `video-digest`: the transcript action names the path the script writes, `source/transcript.txt` in the slice folder.
+
+## [3.11.0] - 2026-12-23
+
+### Changed
+
+- `docpage-digest`: the Batch path takes the verification level as its `verification` argument, so `light` skips verifier A there too, and the text no longer names a second batch verifier. A `vendor-claimed` row names the docs pages searched; only text that calls an assertion blog-only needs both whole docs corpora searched. The blind-spot list no longer names two checks that have no script.
+- `map-corpus`: a batch page digested at `light` or `off` is queued as `unverified: verification: skipped (<level>)`.
+- `video-digest`: promoted frames are read once, before promotion, and a new watch writes no quality audit. A companion page is digested inline, with outside research only for a claim the watch relies on, and a cluster is a `done` baseline only when it was checked. Claim inventories list every claim that could change a decision instead of meeting a count.
+- `course-digest`: saves each module and carries on, and writes a continuation prompt only when the session ends or the user asks to stop. `continue` works without that prompt.
+
+### Removed
+
+- `course-digest`: `context/multimodal-evaluation.md`, a design note no step used.
+
+## [3.10.1] - 2026-12-23
+
+### Fixed
+
+- `video-digest`: closing a finished slice deletes `run-state/continuation-prompt.md`, so a completed slice no longer carries a stale resume prompt.
+
+## [3.10.0] - 2026-12-23
+
+### Changed
+
+- `workflows/docpage-digest-batch.js` takes a `verification` argument. At `light` or `off` it skips verifier A, keeps the pin and gate checks, and marks each page `verifierSkipped`; absent, `standard` and `strict` still run verifier A. `verify-batch-page.py` then reports such a page as `unverified: verification: skipped (<level>)`.
+- `video-digest` no longer needs a second read of the promoted frames: the outcome check, `finalize-vision.js` and the repair and rebuild scripts work without `quality-audit.json`. An existing audit must still be valid.
+
+- The docpage-digest batch workflow's fallback verifier runs at `medium` effort, as `/multi-agent:route` routes the same roles.
+
+## [3.9.9] - 2026-12-22
+
+### Removed
+
+- Removed the unused `startedAt`, `deadlineAt` and `timeBudgetMinutes` workflow inputs and the fixed pacing sentence. No skill passed the inputs and nothing enforced them.
+
 ## [3.9.8] - 2026-12-22
 
 ### Changed

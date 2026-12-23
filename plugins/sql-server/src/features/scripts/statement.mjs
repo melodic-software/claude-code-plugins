@@ -289,12 +289,12 @@ const isStateOption = (t) => t?.kind === 'word' && (t.value === 'CLEAR' || t.val
 const TRANSACTION_END = ['COMMIT', 'ROLLBACK'];
 const TRAN = ['TRAN', 'TRANSACTION'];
 const IMPLICIT_ON = ['IMPLICIT_TRANSACTIONS', 'ANSI_DEFAULTS'];
-/** The statements D31 lets follow a COMMIT or ROLLBACK. */
+/** The statements that may follow a COMMIT or ROLLBACK. */
 const AFTER_END = ['RAISERROR', 'THROW', 'PRINT', ...TRANSACTION_END];
 /**
  * Structure read around allowed statements after a COMMIT or ROLLBACK: END bare or before TRY or
  * CATCH, BEGIN bare or before TRY or CATCH, ELSE, and IF with a condition that holds no statement.
- * Each one is a widening of D31's list that ADR 0086 amendment G names.
+ * Each one is a deliberate widening of AFTER_END.
  */
 export const AFTER_END_WIDENINGS = Object.freeze(['END', 'BEGIN', 'ELSE', 'IF']);
 /** Keywords a refusal may name; any other first token is named by its kind, so no name from a script reaches a reason. */
@@ -313,8 +313,8 @@ const RAISERROR_OPTIONS = ['LOG', 'NOWAIT', 'SETERROR'];
 const tokenName = (t) => (t.kind === 'word' && NAMED_WORDS.includes(t.value) ? t.value : t.kind === 'word' || t.kind === 'ident' ? 'name' : t.kind);
 
 /**
- * The first token, from `start` on, that D31's allow-list does not let follow a COMMIT or
- * ROLLBACK, or undefined when every statement is allowed.
+ * The first token, from `start` on, that neither AFTER_END nor AFTER_END_WIDENINGS lets follow a
+ * COMMIT or ROLLBACK, or undefined when every statement is allowed.
  * @param {Token[]} tokens
  * @param {number} start
  * @returns {Token | undefined}

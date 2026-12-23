@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * CLI: acquire captions + write `.work/<video-slug>/transcript.txt`.
+ * CLI: acquire captions + write `.work/<watch-epic>/<video-slug>/source/transcript.txt`.
  *
  * Usage: node transcript/run-transcript.js <video-url> [--transcript-strategy <captions|captions+repair|asr>]
  *   [--caption-wait-deadline <iso>]

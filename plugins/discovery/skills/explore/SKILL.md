@@ -71,7 +71,7 @@ The two shapes:
 
 ## Routing. Dispatch by default
 
-**From the main conversation, this skill dispatches the `discovery:explorer` subagent.** Exploration reads many files; keeping that out of the orchestrator's context window is the point. The agent loads the project's path-scoped rules, runs the six dimensions, writes the artifact set, and returns a bounded summary plus a file pointer, not the reads. The parent resolves the **pre-dispatch envelope** first, six fields (scope, reason, memory-slice path, memory root, budget, capability flags), written into the dispatch prompt as the labeled template in [parent-contract.md](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md), not as prose the agent has to parse, and owns the **post-dispatch boundary** after: re-surfacing `open_questions` to the user, dispatching the sibling verifier, and **writing its verdict back into `EXPLORE.md`** (which agent, its prompt, the literal `verification:` line, and what to write when no verifier can run: [parent-contract-verification.md](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md), "The sibling verifier, stated once"), the explorer always returns `verification: pending` because it may not grade its own work, so an artifact left saying `pending` after the parent verified it cannot be told apart from one whose verifier never ran, and this artifact is the whole handoff a fresh session resumes from.
+**From the main conversation, this skill dispatches the `discovery:explorer` subagent.** Exploration reads many files; keeping that out of the orchestrator's context window is the point. The agent loads the project's path-scoped rules, runs the dimensions that apply, writes the artifact set, and returns a bounded summary plus a file pointer, not the reads. The parent resolves the **pre-dispatch envelope** first, six fields (scope, reason, memory-slice path, memory root, budget, capability flags), written into the dispatch prompt as the labeled template in [parent-contract.md](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md), not as prose the agent has to parse, and owns the **post-dispatch boundary** after: re-surfacing `open_questions` to the user, dispatching the sibling verifier, and **writing its verdict back into `EXPLORE.md`** (which agent, its prompt, the literal `verification:` line, and what to write when no verifier can run: [parent-contract-verification.md](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md), "The sibling verifier, stated once"), the explorer always returns `verification: pending` because it may not grade its own work, so an artifact left saying `pending` after the parent verified it cannot be told apart from one whose verifier never ran, and this artifact is the whole handoff a fresh session resumes from.
 
 **The spawn's `model` and `effort`** follow the parent contract's "The worker's model and effort
 are the parent's call": pass the routed `model` and `effort` that `/multi-agent:route` (if enabled)
@@ -86,7 +86,7 @@ prose in that shape plus the `explore_output:` line.
 **Run inline instead when any of these holds**. Inline runs the identical workflow, and the escape hatch relaxes nothing:
 
 - **Tight turn-by-turn iteration**. ≤~5 known files, findings feeding a same-session edit, and you will redirect as results land.
-- **Cost**, a dispatched run pays the full six dimensions every time; a single-file question does not need an envelope.
+- **Cost**: a single-file question does not need an envelope.
 - **The invoking context is already a subagent**. Dispatch-by-default is scoped to the main-conversation boundary. Hoisting, not nesting: the outer dispatch already supplied the fresh context, so a second hop only spends the inner agent's own window.
 
 **When selecting the dispatched route:** probe `check-dispatch-artifact.sh --help` before dispatching; a denied or errored probe **halts**. An un-runnable post-dispatch gate is not a reason to take the inline escape hatch *to dodge the gate*. A legitimate inline run (tight iteration, cost, already-a-subagent) does not owe that script, it has no script verdict to self-grade, so do not apply this precondition to the inline path. Invocation forms: [parent-contract-verification.md](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md).
@@ -155,7 +155,7 @@ Load [reference/workflow.md](reference/workflow.md) when you are the worker (inl
 
 Before writing EXPLORE.md (or returning the summary), check the artifact against **binary criteria read off it**, not a "did I explore enough?" recap. Any FAIL → return to the named dimension and fix before handoff:
 
-- **Every Output-format section populated with specifics**. Each of the 7 sections carries concrete findings, not placeholders or "TBD".
+- **Every Output-format section populated with specifics**. Each of the 7 sections carries concrete findings, or one line saying why it does not apply to this scope; never a placeholder or "TBD".
 - **Every load-bearing area covered or listed as a numbered gap**. Nothing the task plausibly depends on is silently unexplored.
 - **Conclusion-driving claims are Read-verified, not inferred from a filename or grep hit**. Anything a downstream decision rests on came from reading the file or code.
 - **A pass/fail claim was run, not read**. Every claim that a test or check passes, fails or builds carries `verified: ran` with its `command:` and observed `result:`; a test that was only opened supports no such claim.
@@ -235,4 +235,3 @@ The four-part records live in [reference/native-explore.md](reference/native-exp
 - **Does not research externally**. That's `/discovery:research`. This skill reads local code, git, and file system only
 - **Does not make changes**. It explores. Execution is a separate step
 - **Does not make decisions**. It presents what is. The planning step decides what should be
-- **Does not skip dimensions for "simple" tasks**, a quick bug fix still benefits from reading the surrounding code and checking for tests

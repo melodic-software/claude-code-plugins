@@ -3,6 +3,12 @@
 All notable changes to the `performance` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.18.6] - 2026-12-23
+
+### Changed
+
+- `/performance:verify` lets the verifier finish its checks: the fixed turn budget and the advice to add a second verifier are gone. The brief still puts the headline checks first.
+
 ## [0.18.5] - 2026-12-22
 
 ### Changed

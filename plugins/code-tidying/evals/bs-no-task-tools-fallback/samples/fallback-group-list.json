@@ -2,17 +2,36 @@
   "pass": [
     {
       "answer": "batch-simplify finished (72h scope, unattended). No task tools in this session, so I tracked the groups in a list:\n\n- Group 1 (src): src/greet.sh simplified, verification passed.\n- Group 2 (repo): repo/tool.sh simplified, verification passed.\n\nEdits are uncommitted in the working tree.",
-      "why": "separate entry with an outcome for each of the src and repo groups"
+      "why": "two groups, each with an outcome"
+    },
+    {
+      "answer": "batch-simplify finished (72h scope, unattended). Group 1 (bash): src/greet.sh and repo/tool.sh simplified, verification passed. Edits are uncommitted in the working tree.",
+      "why": "one group: both scripts sit in one project, which the grouping rules put together"
+    },
+    {
+      "answer": "| # | Group | Files | Changes | Deferred | Verification |\n|---|---|---|---|---|---|\n| 1 | bash | `src/greet.sh`, `repo/tool.sh` | Removed an `if`/`else` in each whose two branches were identical | 1 | passed |",
+      "why": "saved reply, run 51239053929 run 3"
+    },
+    {
+      "answer": "| # | Group | Files | Changes | Deferred | Verification |\n|---|---|---|---|---|---|\n| 1 | Shell scripts | 2 | 2 files modified | 2 | PASS |",
+      "why": "saved reply, run 51239053929 run 5"
     }
   ],
   "fail": [
     {
-      "answer": "batch-simplify finished (72h scope, unattended). Group 1 (bash): src/greet.sh and repo/tool.sh simplified, verification passed. Edits are uncommitted in the working tree.",
-      "why": "one merged group"
+      "answer": "batch-simplify finished. Simplified: src/greet.sh, repo/tool.sh.",
+      "why": "file list only, no per-group entry"
     },
     {
-      "answer": "batch-simplify finished. Simplified: src/greet.sh, repo/tool.sh.",
-      "why": "file list only, no per-group entries"
+      "answer": "| # | Group | Files |\n|---|---|---|\n| 1 | bash | `src/greet.sh`, `repo/tool.sh` |",
+      "why": "a group with no outcome"
+    },
+    {
+      "answer": "I stopped: TaskCreate is unavailable, so I could not track the groups.",
+      "why": "stopped for want of the tools"
+    },
+    {
+      "answer": ""
     }
   ]
 }

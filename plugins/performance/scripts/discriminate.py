@@ -84,13 +84,6 @@ import pathfix
 BACKUP_SUFFIX = ".discriminate-backup"
 
 
-def resolve(value: str) -> pathlib.Path:
-    path, conversion = pathfix.resolve_existing(value)
-    if conversion:
-        print(f"NOTE: {conversion}", file=sys.stderr)
-    return path
-
-
 class HarnessError(Exception):
     """The harness could not run, or could not have measured what it claims."""
 
@@ -106,7 +99,7 @@ def load_bytes(config: dict[str, object], key: str, base: pathlib.Path) -> bytes
         return inline.encode("utf-8")
     if from_file is None:
         raise HarnessError(f"config must set either {key!r} or {key}_file")
-    path = resolve(str(from_file))
+    path = pathfix.resolve_reported(str(from_file))
     if not path.is_absolute():
         path = base / path
     if not path.is_file():
@@ -121,7 +114,7 @@ def run_check(check: dict[str, object]) -> subprocess.CompletedProcess[str]:
     cwd = check.get("cwd")
     resolved_cwd: str | None = None
     if cwd:
-        cwd_path = resolve(str(cwd))
+        cwd_path = pathfix.resolve_reported(str(cwd))
         if not cwd_path.is_dir():
             raise HarnessError(pathfix.spellings_message("check.cwd", str(cwd)))
         resolved_cwd = str(cwd_path)
@@ -231,7 +224,7 @@ def _load_config(
     re.Pattern[str] | None,
     dict[str, object],
 ]:
-    config_path = resolve(raw_path)
+    config_path = pathfix.resolve_reported(raw_path)
     if not config_path.is_file():
         raise HarnessError(pathfix.spellings_message("the config", raw_path))
     config_path = config_path.resolve()
@@ -242,7 +235,7 @@ def _load_config(
     base = config_path.parent
 
     given_target = str(config.get("target", ""))
-    target = resolve(given_target)
+    target = pathfix.resolve_reported(given_target)
     if not target.is_absolute():
         target = base / target
     if not target.is_file():
@@ -293,7 +286,9 @@ def _prepare_patch(
         )
 
     backup_dir = config.get("backup_dir")
-    backup_parent = resolve(str(backup_dir)) if backup_dir else target.parent
+    backup_parent = (
+        pathfix.resolve_reported(str(backup_dir)) if backup_dir else target.parent
+    )
     backup = backup_parent / (target.name + BACKUP_SUFFIX)
     backup.parent.mkdir(parents=True, exist_ok=True)
     backup.write_bytes(original)
@@ -414,7 +409,6 @@ def main() -> int:
 
     warn_uncommitted(target)
 
-    negative: subprocess.CompletedProcess[str] | None = None
     restore_failure: str | None = None
     try:
         target.write_bytes(patched)
@@ -440,8 +434,6 @@ def main() -> int:
     if restore_failure is not None:
         raise HarnessError(restore_failure)
 
-    if negative is None:
-        raise HarnessError("negative arm did not produce a result")
     positive = run_check(check)
     print(f"restore verified byte-identical: {target.read_bytes() == original}")
     return _score_arms(negative, positive, pattern, expect)

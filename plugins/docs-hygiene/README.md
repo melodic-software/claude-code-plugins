@@ -3,8 +3,8 @@
 A Claude Code plugin bundling documentation-hygiene skills. One cohesive
 capability: keeping a repository's tracked markdown lean, deduplicated, and
 free of decayed references. Each skill is invocable on its own; together they
-cover the flavor, noise, duplication, boundary, rename, worth, loading,
-and authoring axes of doc upkeep.
+cover the noise, duplication, boundary, rename, worth, loading, authoring
+and rewrite-check axes of doc upkeep.
 
 The plugin contract (five concerns, five boundaries) is ratified and lives in
 [`reference/plugin-contract.md`](reference/plugin-contract.md). Naming the files of a
@@ -15,27 +15,23 @@ here sweeps the references after a rename someone already made.
 
 | Skill | What it does |
 |---|---|
-| `/docs-hygiene:compress` | Tightens markdown by dropping flavor (filler, hedging, and articles only when `compress_articles` is `cut`) while preserving all content, behind a mandatory fresh-context semantic-diff audit that reverts any semantic loss. Supports an optional `caveman` plugin backend (`/caveman:caveman-compress`) with a built-in in-session fallback. |
+| `/docs-hygiene:compress` | Checks a skill rewrite or compression: `compare <ORIG_DIR> <NEW_DIR>` has a fresh-context reader label every difference between the two versions as lost, moved, intended or ambiguous, and ends with PASS or BLOCK. It shortens nothing itself: use `/writing:be-concise` for text people read and `/docs-hygiene:write-for-agents` for text agents load. |
 | `/docs-hygiene:audit-noise` | Read-only classifier for nine markdown noise shapes (historical citations, ghost refs to ephemeral working directories, "why this file exists" preambles, hard-coupled consumer lists, scope/loading meta-commentary, plan/changeset references, conversational antecedents, tracker/PR back-references, prohibitions with no positive alternative) with tiered findings and per-shape treatment guidance. `--persist-findings` routes the negation findings to the `review:fanout` fix relay. |
 | `/docs-hygiene:extract-ssot` | Deduplicates repeated content into a single named source of truth and migrates call sites to cite it by heading. Reports duplication at every multiplicity in three labeled buckets: a lone recap of an existing SSOT, a drifting pair with no declared owner, and a cluster that meets the Rule of Three. Refuse-fast verification gates reserve *creating* a new artifact for three or more instances; below that the skill offers only non-abstracting remedies. |
 | `/docs-hygiene:audit-encapsulation` | Detects external citations reaching into skill-private surfaces inside `.claude/skills/<name>/` (private subdirectories, heading anchors, schema files) and routes each violation to a remediation path. Ships its own public-surface contract reference. |
 | `/docs-hygiene:rename-references` | Sweeps stale references after renames, the forms plain token grep misses: slash-command tokens, relative paths from moved files, frontmatter chains and globs, via a 12-form pattern library with audit, half-rename detection, and apply modes. |
-| `/docs-hygiene:audit-derivability` | Read-only, document-level worth classifier: could a fresh agent re-derive this whole document from the code, config, and structure? Weighs derivability, re-derivation cost, drift risk, and fact ownership into a verdict (delete, convert-to-pointer, keep-as-derivation-cache, keep-owns-facts), splits it by audience, and confirms load-bearing deletions with a fresh-context spot-test. Where the other five trim *inside* a doc, this decides whether the doc should exist. |
+| `/docs-hygiene:audit-derivability` | Read-only, document-level worth classifier: could a fresh agent re-derive this whole document from the code, config, and structure? Weighs derivability, re-derivation cost, drift risk, and fact ownership into a verdict (delete, convert-to-pointer, keep-as-derivation-cache, keep-owns-facts), splits it by audience, and confirms load-bearing deletions with a fresh-context spot-test. Where the other audits work *inside* a doc, this decides whether the doc should exist. |
 | `/docs-hygiene:audit-progressive-disclosure` | Read-only progressive-disclosure classifier: grades agent-facing instruction markdown against a three-tier load-cost model (always-loaded / invocation-loaded / on-demand) and emits seven finding shapes in two lanes. Split opportunities (oversize, mixed-concerns, tier-mismatch) and hub/spoke structure defects (blind-pointer, orphan-spoke, deep-nesting, missing-toc), with tiered treatment guidance. Thresholds are advisory settings of ours, each pointing at the Anthropic guidance it follows from the skill's own records; a deterministic `detect.sh` emits the facts, the judgment layer adjudicates. |
 | `/docs-hygiene:write-for-agents` | The write-side complement to the audit skills: authoring-time doctrine that fires while agent-consumed markdown is being written (CLAUDE.md/AGENTS.md content, rules files, agent-loaded reference docs, pointer lines, doc-plus-pointer extractions). Two-loads budgeting, branch-covering pointers, steps-vs-reference separation, observable completion criteria, split-by-sequence, positive-form prompting, which surfaces are system prompt, with a verified auto-read surface reference and a trigger-reliability eval suite. |
-| `/docs-hygiene:setup` | Setup for `compress`'s settings: `check` reports the effective `compress_articles` and validates the repository's `docs/conventions/docs-hygiene.yaml`; `apply` writes that file after confirmation. Installs nothing. |
+| `/docs-hygiene:setup` | Setup for the plugin's repository settings: `check` validates `docs/conventions/docs-hygiene.yaml` and reports each key; `apply` writes the verification level there after confirmation. Installs nothing. |
 | `/docs-hygiene:write-for-humans` | The other half of the write-side pair: authoring-time doctrine for prose a **person** reads. End-user READMEs, RFCs, design docs, release notes, tutorials, how-to guides, reference pages, explanations. Resolves the consuming project's own declared style guide first and reaches for a bundled default set only as the fallback: Diátaxis document modes, Google developer style, ASD-STE100 instruction rules, and Global English disambiguation. The plugin therefore never silently imposes a house style. Ships the mode picker, a rhythm section against machine-cadence prose, one sentence-rules spoke, links-only source records, and after-writing checks that run the project's prose linter and `/ai-slop:audit`. |
 
 ## Requirements
 
 - **Bash + git**. Ambient skill mechanics (Git Bash on native Windows;
   the skills' scripts strip CRLF and avoid Windows-hostile constructs).
-- **The repository's markdown linter** (optional). `/docs-hygiene:compress`
-  resolves the consuming repository's own markdown lint command and runs it
-  scoped to each edited file; when none resolves, it skips the lint step and says so.
-- **`caveman` plugin** (optional), a compression backend for `compress`,
-  detected with `claude` and `jq` when both are on `PATH`; absent, an in-session
-  fallback applies and every verification gate still runs.
+- **The repository's markdown linter** (optional). `/docs-hygiene:extract-ssot`
+  runs the consuming repository's own markdown lint command after a migration.
 
 ## Install
 
@@ -66,51 +62,12 @@ sweep: the pending `extract-ssot` candidates and the unsampled keep verdicts.
 
 ## Configuration
 
-| Setting | Type | Default | What it does |
-| --- | --- | --- | --- |
-| `compress_articles` | string | `keep` | Whether `compress` removes `a`, `an` and `the`. `keep` leaves them and runs the in-session Edit backend with word-level cuts only; `cut` allows removing them and uses the `caveman` backend when it is installed. A repository can set it for everyone in `docs/conventions/docs-hygiene.yaml`, which wins; keys and layers: [`reference/config.md`](reference/config.md). |
-| `compress_revert_below_pct` | integer | `3` | `compress` reverts a result that compresses a file by less than this percent with zero semantic loss. `0` turns the auto-revert off; `--force` bypasses it on one run. The repository file wins, as for `compress_articles`. |
-
-`/docs-hygiene:setup` reports the effective `compress_articles`, and `/docs-hygiene:setup apply`
-writes the repository's `docs/conventions/docs-hygiene.yaml`. The detector and fact-emitter
-scripts are read-only and make no network call; `compress` persists optional snapshots under the
-plugin's own data directory.
-
-<!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
-
-### Options reference
-
-Generated from this plugin's `.claude-plugin/plugin.json`. For how Claude Code asks for
-these and hands them to the plugin, see [User configuration](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration).
-
-| Option | Type | Default | Description |
-| --- | --- | --- | --- |
-| `compress_articles` | string | `"keep"` | Whether /docs-hygiene:compress removes a, an and the. keep (default): articles stay, and compression runs on the in-session Edit backend with word-level cuts only. cut: articles may be removed, and the caveman backend runs when installed. docs/conventions/docs-hygiene.yaml overrides this. |
-| `compress_revert_below_pct` | number, *min 0, max 100* | `3` | Percent compression below which /docs-hygiene:compress reverts a result with zero semantic loss, a whole number from 0 to 100. Default 3; 0 turns the auto-revert off; --force bypasses it on one run. docs/conventions/docs-hygiene.yaml overrides this. |
-
-### How to set these
-
-Set the options above for `docs-hygiene@<marketplace>`, replacing `<marketplace>` with the
-marketplace you installed this plugin from:
-
-- **In a session or headless:** [`/plugin` in a session](https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session) or
-  [`claude plugin configure`](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure). The configure command is the preferred
-  headless route in the [plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md), which records its limits.
-- **By hand:** under [`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs) in your **user** settings.
-
-Do **not** uninstall the plugin to reconfigure it: see [What an uninstall deletes and keeps](https://code.claude.com/docs/en/plugins/cli-reference#what-an-uninstall-deletes-and-keeps).
-For a Claude Code release without `plugin configure`, see [Plugin install](https://code.claude.com/docs/en/plugins/cli-reference#plugin-install).
-
-### Upstream documentation
-
-- [User configuration](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration)
-- [Plugin configure](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure)
-- [Plugin install options](https://code.claude.com/docs/en/plugins/cli-reference#plugin-install)
-- [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
-- [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
-- [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-<!-- END GENERATED: plugin options -->
+The plugin has no install options. A repository can set two things in
+`docs/conventions/docs-hygiene.yaml`: `verification`, how much independent checking the audits run,
+and `exclude_paths`, the paths they skip. Keys, defaults and readers:
+[`reference/config.md`](reference/config.md). `/docs-hygiene:setup check` validates the file, and
+`/docs-hygiene:setup apply` writes `verification`. The detector and fact-emitter scripts are
+read-only and make no network call.
 
 ## License
 

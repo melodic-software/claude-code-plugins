@@ -16,16 +16,6 @@ Bar values MUST be immutable post-construction. Mutability breaks downstream inv
 <!-- markdown-discipline-ignore-line -->
 Empirically observed 2026-05-01: this single citation line is opt-out-wrapped for teaching purposes.
 
-## ADR amendment block
-
-### 2026-04-30 amendment
-
-Status amended from `proposed` to `accepted`. Bar contract finalized after stakeholder review.
-
-### 2026-05-15 amendment
-
-Status amended from `accepted` to `superseded by ADR-NNNN`. Bar replaced by Baz per ADR-NNNN.
-
 ## Recheck triggers
 
 | Condition | Action |

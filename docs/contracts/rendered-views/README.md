@@ -5,8 +5,7 @@ deliverable defaults to an HTML page, when it stays markdown or terminal
 output, how interactive a view is, which content may carry model-written script, how the
 choice is overridden, and what every rendered view owes for security and accessibility.
 The view genres and patterns below come from the "Unreasonable Effectiveness of HTML" corpus (the
-article, its example gallery, and the "Know your unknowns" collection); the decision record is
-[ADR 0025](../../adr/0025-adopt-the-rendered-views-doctrine-with-a-cascade-carried-preference.md).
+article, its example gallery, and the "Know your unknowns" collection).
 
 This directory is the source of truth for the concern. The shared chrome and token
 reference lives in the adopting plugins (canonical copy: `lib/html-chrome.html`). Where a record and the
@@ -447,11 +446,12 @@ through the Artifact tool only when `medium` resolves to `artifact` (each reads 
 `artifact`); the other existing emitters keep the local default each one ships.
 Two sentences reconcile this with the local-first residence decision:
 
-1. Local-first governs new rendered-view producers and any operator's personal environment:
-   the native Artifact disable switches (Pointer:
-   [Disable artifacts](https://code.claude.com/docs/en/artifacts#disable-artifacts))
-   are the sanctioned day-one flip that makes the local file the first
-   reachable medium for every producer, with zero plugin changes.
+1. Local-first governs new rendered-view producers and any operator's personal environment, because
+   an Artifact belongs to the claude.ai account that published it, so a person with several accounts
+   can publish to the wrong one. The native Artifact disable switches (Pointer:
+   [Disable artifacts](https://code.claude.com/docs/en/artifacts#disable-artifacts)) are the
+   sanctioned day-one flip that makes the local file the first reachable medium for every producer,
+   with zero plugin changes.
 2. An existing surface that can publish starts at the published artifact only when the reader
    asks for it: each one reads `medium` from the argument and the cascade first (see Wave-1
    adoption and grandfathered surfaces).
@@ -920,10 +920,12 @@ policy change ADR 0133 records: the builder's policy carries `img-src data:` and
 (interactive rule 3), and the validator admits a `data:` URL only in the logo slot and
 `@font-face` (the report profile's two exceptions). Layout, the accessibility floor, the toggle and the
 comment box stay fixed, and an override that would put a page below the floor is dropped for
-the shipped value. Where the setting lives, the token layer each plugin copies, the migration
-order and the drift checks are in
-[ADR 0133](../../adr/0133-let-a-consumer-brand-rendered-pages-through-one-shared-token-layer.md);
-until a plugin migrates, its pages carry the shipped look. A built view copies the chrome's
+the shipped value.
+[ADR 0133](../../adr/0133-let-a-consumer-brand-rendered-pages-through-one-shared-token-layer.md)
+records why only these three may be overridden and why nothing loads from a URL. Each plugin copies
+the token layer, `lib/html-tokens.css`, through `scripts/shared-copies.txt`, and
+`scripts/check-token-literals.sh` fails a page that defines its own palette or type stack. A page in
+`scripts/token-literals-allowlist.txt` has not moved to the token layer yet. A built view copies the chrome's
 toggle and comment markup and its `rv-chrome` style rules verbatim, and its plugin's tests compare them
 with the plugin's copy of the chrome.
 
@@ -976,8 +978,7 @@ skill runs its `resolve` or `branding` command and never reads the files itself.
   paths in a personal override apply only while the personal override is untracked and gitignored.
   After merging, the resolver checks every pair an overridden palette role takes part in across
   both schemes (`fg`, `muted` and `link` on `bg` and `panel` at 4.5:1; `focus` on `bg` and `panel`
-  at 3:1, per [ADR 0133](../../adr/0133-let-a-consumer-brand-rendered-pages-through-one-shared-token-layer.md)
-  Decision 3). Where the shipped pair itself sits below that floor (shipped light `muted` on `bg`
+  at 3:1). Where the shipped pair itself sits below that floor (shipped light `muted` on `bg`
   and `panel`), the pair's floor is the shipped pair's own ratio, so an override that keeps or
   raises that contrast stays. Any override that fails a pair reverts to the shipped value with a
   notice naming the role, scheme, pair and measured ratio.
@@ -986,9 +987,8 @@ skill runs its `resolve` or `branding` command and never reads the files itself.
   `lib/view-registry.mjs`): key `branding`, `type: "string"`, title and description from
   [`shared-options.json`](../plugin-option-naming/shared-options.json), `default: ""`, holding one
   JSON object matching `BRANDING_SCHEMA`.
-- **Pages and stylesheets that stay apart from chrome branding.** Per
-  [ADR 0133](../../adr/0133-let-a-consumer-brand-rendered-pages-through-one-shared-token-layer.md)
-  Decision 8, a self-styled surface stays apart only with its reason recorded here:
+- **Pages and stylesheets that stay apart from chrome branding.** A self-styled
+  surface stays apart only with its reason recorded here:
   - `plugins/prototype/notes-bridge/host.html`, `plugins/prototype/notes-bridge/proto-pin.js`,
     `plugins/planning/shared/web/proto-pin.js` (the two pin scripts are generated copies of
     `lib/ui-feedback/proto-pin.js`; `host.html` is generated from `lib/ui-feedback/host.html`) and

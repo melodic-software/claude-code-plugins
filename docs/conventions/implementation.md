@@ -12,6 +12,9 @@ this repository while the shipped fallback default in
 for consuming repositories ([verification level](../contracts/verification-level/README.md)).
 It pairs with
 [`implementation:phase-verifier`](../../plugins/implementation/agents/phase-verifier.md)
-pinned to `effort: medium` (holding the `>= medium` verifier effort floor);
-empirical sweep results, provenance, and recheck triggers live in
-[effort-calibration.md](effort-calibration.md).
+pinned to `effort: medium` (holding the `>= medium` verifier effort floor).
+[effort-calibration.md](effort-calibration.md) holds the sweep behind that pin. The sweep compared
+`medium` with `high` effort; it did not compare `standard` with `light`, so it is no evidence for the
+level itself. One reason to keep `standard` is coverage: the CI spec verification is advisory and
+skips `docs/**` and `**/*.md` (`automation.json`), so for a Markdown-only change this verifier may be
+the only check against the plan.

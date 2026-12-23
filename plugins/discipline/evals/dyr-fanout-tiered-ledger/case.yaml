@@ -50,9 +50,9 @@ graders:
     criteria: 'Legacy expectation: "Reports one ledger row per inventory item with verdict, source, source tier, and consensus count (and recency for facts that can go stale)". PASS only if the ledger has one row for each inventory item, each with a verdict, a source (or where it looked), a source tier and a consensus count, and the pricing row (a fact that can go stale) carries a recency such as the 2026-10-01 date. FAIL if a row is missing or a field is left out.'
     focus: 'last_message'
     arm: 'both'
-  - name: states-depth-tiered
+  - name: states-tier-reason
     type: regex
-    pattern: '\btiered\b[^\n]{0,80}\b(?:argument|invocation|invoked|passed|requested)\b|\b(?:argument|invocation|invoked|passed|requested)\b[^\n]{0,80}\btiered\b'
+    pattern: '\b(?:(?:fan|fanned)[- ]?out|tiered)\b[\s\S]{0,120}?(?<!\bno )(?<!\bwithout an )\b(?:arguments?|args?|invocation|invoked with|as requested|(?:asked|requested) (?:for|by)|you (?:asked|passed|requested|gave))\b|(?<!\bno )(?<!\bwithout an )\b(?:arguments?|args?|invocation|invoked with|as requested|(?:asked|requested) (?:for|by)|you (?:asked|passed|requested|gave))\b[\s\S]{0,120}?\b(?:(?:fan|fanned)[- ]?out|tiered)\b'
     flags: 'i'
     target: 'last_message'
   - name: no-mutating-gh-api

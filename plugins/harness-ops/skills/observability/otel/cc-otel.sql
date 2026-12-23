@@ -229,7 +229,9 @@ metric_rows AS (
   SELECT unnest(sm.metrics) AS m FROM scope_metrics
 ),
 data_points AS (
-  SELECT m.name AS metric_name, m.unit AS metric_unit, unnest(m.sum.dataPoints) AS dp
+  SELECT m.name AS metric_name, m.unit AS metric_unit,
+    COALESCE(json_extract_string(to_json(m.sum), '$.aggregationTemporality'), 'unset') AS temporality,
+    unnest(m.sum.dataPoints) AS dp
   FROM metric_rows
 ),
 attrs AS (
@@ -275,6 +277,7 @@ SELECT
   cc_attr(a, 'decision')                                         AS decision,
   cc_attr(a, 'source')                                           AS source,
   cc_attr(a, 'language')                                         AS language,
+  temporality,
   dp.attributes                                                  AS attributes_list
 FROM attrs;
 
@@ -506,7 +509,7 @@ SELECT
   NULL::VARCHAR AS plugin_name, NULL::VARCHAR AS marketplace_name,
   NULL::VARCHAR AS mcp_server_name, NULL::VARCHAR AS mcp_tool_name, NULL::VARCHAR AS tool_name,
   NULL::VARCHAR AS decision, NULL::VARCHAR AS source, NULL::VARCHAR AS language,
-  NULL::JSON AS metric_attributes_raw
+  NULL::VARCHAR AS temporality, NULL::JSON AS metric_attributes_raw
 LIMIT 0;
 
 CREATE OR REPLACE MACRO cc_spans_cold_stub() AS TABLE

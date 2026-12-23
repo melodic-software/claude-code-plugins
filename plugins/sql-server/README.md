@@ -347,23 +347,23 @@ registration command adds `--write` when an environment's `write` or `scripts` m
 and forwards the write principal's variables along with the read principal's. An `entra-default`
 write identity needs no `--env` entry: its `clientId` comes from the config.
 
-- **Approval on every call.** `write` carries `_meta["anthropic/requiresUserInteraction"]: true`,
-  so Claude Code shows its permission prompt on every call in every permission mode, and no allow
-  rule skips it. In `dontAsk` mode Claude Code denies the call, and a `--permission-prompt-tool`
-  cannot approve it. `script_dry_run`, `script_commit` and `apply_config` carry the same flag; the
-  six tools that reach no write stay unflagged. The one exception is a valid
-  `--no-approval` (see [The server](#the-server)): every allowed environment that takes writes
-  declares `local: true`, so the flag is dropped from `write`, `script_dry_run` and `script_commit`
-  (never from `apply_config`), and a write to an environment whose
-  config in force no longer declares `local: true` is refused (`write-not-opted-in`). Removing
-  `local: true` from an environment narrows, so it applies on the next call: from then on the
-  environment takes no write without approval, its reads go through the reject list, and its login
-  is sent with TLS, since the file can hold none of those without `local`. Setting `local: true`
-  widens and waits for the next start. A write without
-  approval is also refused (outcome `refused`) while the server has any linked server, since a
-  four-part name, a synonym or a remote query could carry it off the local server; the check reads
-  `sys.servers` as the write login, which sees every linked server unless its public login mapping
-  was removed.
+- **Approval on every call.** `write` carries `_meta["anthropic/requiresUserInteraction"]: true`, so
+  Claude Code shows its permission prompt on every call in every permission mode, and no allow rule skips
+  it. In `dontAsk` mode Claude Code denies the call, and a `--permission-prompt-tool` cannot approve it.
+  `script_dry_run`, `script_commit` and `apply_config` carry the same flag; the six tools that reach no
+  write stay unflagged. The one exception is a valid `--no-approval` (see [The server](#the-server)):
+  every allowed environment that takes writes declares `local: true`, so the flag is dropped from `write`,
+  `script_dry_run` and `script_commit` (never from `apply_config`), and a write to an environment whose
+  config in force no longer declares `local: true` is refused (`write-not-opted-in`). Removing `local:
+  true` from an environment narrows, so it applies on the next call: from then on the environment takes no
+  write without approval, its reads go through the reject list, and its login is sent with TLS, since the
+  file can hold none of those without `local`. Setting `local: true` widens and waits for the next start.
+  A write without approval is also refused (outcome `refused`) while the server has any linked server,
+  since a four-part name, a synonym or a remote query could carry it off the local server; the check reads
+  `sys.servers` as the write login, which sees every linked server unless its public login mapping was
+  removed. The flag only asks the client to prompt: a client may ignore it, leaving only `--write` and the
+  write principal's grants, and an SDK or IDE handler that approves every request also approves writes,
+  scripts and config changes. Take remote writes only where a person answers the prompt.
 - **The server bounds the rows.** The server adds `TOP (expectedRows + 1)` right after the
   statement's `INSERT`, `UPDATE`, `DELETE` or `MERGE`, so a statement whose predicate matches more
   rows touches at most one more than `expectedRows` before it rolls back. A `TOP` the statement

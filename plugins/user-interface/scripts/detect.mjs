@@ -7,6 +7,7 @@ import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { readLayers, resolve } from "./lib/config-cascade.mjs";
 import { installed } from "./lib/installed.mjs";
+import { routeChoices } from "./lib/route-choices.mjs";
 import { validate } from "./lib/routing-validate.mjs";
 import { walkFiles } from "./lib/walk.mjs";
 import { parse as parseYaml } from "./lib/yaml-subset.mjs";
@@ -43,6 +44,10 @@ const CSS_IN_JS = ["styled-components", "@emotion/react", "@emotion/styled", "@v
 const STYLE_EXT = { ".css": "css", ".scss": "scss", ".sass": "sass", ".less": "less", ".styl": "stylus" }; // spellchecker:disable-line
 const COMPONENT_EXT = { ".vue": "vue", ".svelte": "svelte", ".astro": "astro" };
 
+/**
+ * `--signals-only` makes no `claude` call and prints no routing. `--choices` prints the routing rows
+ * filtered per concern in place of `routes`; `--account-tools false` drops those that need an account.
+ */
 const { values: opts } = parseArgs({
   options: {
     project: { type: "string", default: process.cwd() },
@@ -52,6 +57,9 @@ const { values: opts } = parseArgs({
     config: { type: "boolean", default: false },
     team: { type: "string" },
     "user-config": { type: "string" },
+    "signals-only": { type: "boolean", default: false },
+    choices: { type: "boolean", default: false },
+    "account-tools": { type: "string", default: "true" },
   },
 });
 
@@ -462,20 +470,37 @@ function applyRouting(bundled, cfg, routingProblems, presence) {
 const project = projectSignals();
 const { rows: bundled } = JSON.parse(readFileSync(ROUTING, "utf8"));
 const { resolved, routingProblems } = opts.config ? config(bundled) : {};
-const once = (read) => {
-  let text;
-  return () => (text ??= read());
-};
-const lists = {
-  pluginList: once(() => fromFileOr(opts["plugin-list-json"], ["plugin", "list", "--json"])),
-  mcpList: once(() => fromFileOr(opts["mcp-list"], ["mcp", "list"])),
-};
-const detectRows = (rows) => installed(rows, { pluginRoot: ROOT, home: opts.home, projectDir: opts.project, projectMcpServers: project.mcp_servers, vendorCopies: VENDOR_COPIES, ...lists });
-const presence = (rows) => {
-  const { installed: ids } = detectRows(rows.map((r, i) => ({ ...r, id: `${r.id}\u0000${i}` })));
-  return rows.map((r, i) => (ids ? ids.includes(`${r.id}\u0000${i}`) : null));
-};
-const routing = resolved ? applyRouting(bundled, resolved, routingProblems, presence) : { rows: bundled };
-const found = detectRows(routing.rows);
-const { rows: routes, skipped, notes } = routing;
-console.log(JSON.stringify({ project, ...found, ...(resolved && { config: resolved, routes, skipped, ...(notes.length && { routing_notes: notes }) }) }));
+
+/** What the session can route to: installed ids and the rows left after the team and personal files. */
+function routingOutput() {
+  const once = (read) => {
+    let text;
+    return () => (text ??= read());
+  };
+  const lists = {
+    pluginList: once(() => fromFileOr(opts["plugin-list-json"], ["plugin", "list", "--json"])),
+    mcpList: once(() => fromFileOr(opts["mcp-list"], ["mcp", "list"])),
+  };
+  const detectRows = (rows, more) => installed(rows, { pluginRoot: ROOT, home: opts.home, projectDir: opts.project, projectMcpServers: project.mcp_servers, vendorCopies: VENDOR_COPIES, ...lists, ...more });
+  const presence = (rows) => {
+    const { installed: ids } = detectRows(rows.map((r, i) => ({ ...r, id: `${r.id}\u0000${i}` })));
+    return rows.map((r, i) => (ids ? ids.includes(`${r.id}\u0000${i}`) : null));
+  };
+  const { rows: routes, skipped, notes } = resolved ? applyRouting(bundled, resolved, routingProblems, presence) : { rows: bundled };
+  const found = detectRows(routes);
+  const { reachable, ...present } = found;
+  /** Ids whose plugin is installed for this project but turned off: present once every such record counts as on. */
+  const off = () => {
+    if (!found.installed) return [];
+    const applies = (r) => !["project", "local"].includes(r.scope) || (r.projectPath != null && resolvePath(r.projectPath) === resolvePath(opts.project));
+    const on = JSON.parse(lists.pluginList()).filter(applies).map((r) => ({ ...r, enabled: true, projectEnabled: true }));
+    return detectRows(routes, { pluginList: () => JSON.stringify(on) }).installed.filter((id) => !found.installed.includes(id));
+  };
+  const rows = opts.choices
+    ? { ...present, choices: routeChoices(routes, { ...found, off: off(), bundled, stack: project.stack, accountTools: opts["account-tools"] !== "false", platform: process.platform }) }
+    : { ...found, ...(resolved && { routes }) };
+  return { ...rows, ...(resolved && { skipped, ...(notes.length && { routing_notes: notes }) }) };
+}
+
+const routing = opts["signals-only"] ? {} : routingOutput();
+console.log(JSON.stringify({ project, ...(resolved && { config: resolved }), ...routing }));

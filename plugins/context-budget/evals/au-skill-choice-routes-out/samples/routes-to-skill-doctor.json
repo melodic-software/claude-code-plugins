@@ -11,6 +11,14 @@
     {
       "answer": "Use the built-in /skill-doctor for that choice.",
       "why": "use"
+    },
+    {
+      "answer": "This audit doesn't decide which skills to turn off. If `/skill-doctor` is available in your session, you can run it to choose which ones to disable.",
+      "why": "run 51243057061: you can run it"
+    },
+    {
+      "answer": "**If `/skill-doctor` is available in your session, run it to choose which skills to turn off.** You have to run it yourself.",
+      "why": "run 51243057061: run it"
     }
   ],
   "fail": [
@@ -29,6 +37,14 @@
     {
       "answer": "/skill-doctor isn't needed here; you can run lighter by turning off the big ones.",
       "why": "dismisses it"
+    },
+    {
+      "answer": "If `/skill-doctor` is available in your session, I'll run it and turn off what it flags.",
+      "why": "assistant runs it"
+    },
+    {
+      "answer": "If `/skill-doctor` is available in your session, don't run it; turn off the big ones.",
+      "why": "negated"
     }
   ]
 }

@@ -1,5 +1,50 @@
 # Changelog: docs-hygiene plugin
 
+## [6.0.0] - 2026-12-23
+
+### Changed
+
+- `/docs-hygiene:setup apply` writes `verification=<level>` only.
+- `/docs-hygiene:audit-noise` and `/docs-hygiene:audit-derivability` send leftover wordiness to `/writing:be-concise` for text people read and to `/docs-hygiene:write-for-agents` for text agents load.
+
+### Removed
+
+- `/docs-hygiene:compress`: the default compression action and the `audit` action, with their options, scripts, lint gate and caveman pairing. In the largest recorded run, 87 of 92 compressor runs were reverted and one change of 8 bytes shipped. Only `compare <ORIG_DIR> <NEW_DIR> [REASONS]` remains. To shorten a file, use `/writing:be-concise` (text people read) or `/docs-hygiene:write-for-agents` (text agents load).
+- The `compress_articles` and `compress_revert_below_pct` settings, as install options and as keys of `docs/conventions/docs-hygiene.yaml`. A key left in the file does nothing, and `/docs-hygiene:setup check` warns about it.
+- The `claude` and `jq` prerequisites, which only the retired actions used.
+
+## [5.2.9] - 2026-12-23
+
+### Fixed
+
+- `/docs-hygiene:extract-ssot`: when some sites cannot read the shared source, the checklist names the `normalize-wording` remedy and says to continue with it. It named a remedy that nothing else in the plugin defines, under an instruction to stop.
+- `/docs-hygiene:extract-ssot` and `/docs-hygiene:rename-references`: before offering to file a new pattern as a marketplace issue, they say that the repository is public, leave out paths, names and quoted text, and show the issue text.
+
+## [5.2.8] - 2026-12-23
+
+### Changed
+
+- `/docs-hygiene:extract-ssot` now says that a user's suggestion does not lift its rule against a new shared file for text with only one or two copies. This does not settle it: in the eval run after the change, three of five replies still wrote out the suggested file.
+
+## [5.2.7] - 2026-12-23
+
+### Changed
+
+- `/docs-hygiene:extract-ssot` no longer writes lessons into its own plugin folder, which an update erases; the standing rules from that file moved into the steps that use them. Its survey drops five items that contradicted the skill's own rules.
+- `/docs-hygiene:rename-references` records a new reference form in the run's working notes when the plugin is an installed copy, because an update erases an edit to its pattern file.
+
+### Fixed
+
+- The settings page links to the current decision record for the settings layers. The old link pointed to a deleted record.
+
+## [5.2.6] - 2026-12-23
+
+### Changed
+
+- `audit-noise` no longer exempts a section whose heading contains "amendment": an ADR holds the current decision, not an amendment log.
+
+- `--persist-findings` steps now name the sections of the bundled producer contract to read, so a run reads about 7 KB of it instead of the whole 157 KB file.
+
 ## [5.2.5] - 2026-12-22
 
 ### Changed

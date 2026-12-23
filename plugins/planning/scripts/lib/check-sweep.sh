@@ -1,7 +1,49 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # check-open-questions.sh sets fence_awk, ledger, seen_ids and trimmed
 
+quote_matches_file() {
+  local basis="$1" outside="$1" has_url="" readable="" windows="" path line root rest span
+  local quote_re='"([^"]+)"' url_re='https?://[^[:space:]]+'
+  local file_re='(([A-Za-z]:[\\/])?[^[:space:]:]+):([0-9]+)'
+  while [[ "$outside" =~ $quote_re ]]; do outside="${outside/"${BASH_REMATCH[0]}"/ }"; done
+  while [[ "$outside" =~ $url_re ]]; do
+    has_url=1
+    outside="${outside/"${BASH_REMATCH[0]}"/ }"
+  done
+  [[ -n "$has_url" || "$outside" =~ $file_re ]] || outside="$basis"
+  while [[ "$outside" =~ $file_re ]]; do
+    outside="${outside#*"${BASH_REMATCH[0]}"}"
+    path="${BASH_REMATCH[1]}"
+    line=$((10#${BASH_REMATCH[3]}))
+    [[ -f "$path" ]] || path="${path#"${path%%[!\`(\[]*}"}"
+    if [[ ! -f "$path" && "$path" != /* ]]; then
+      root="$(git rev-parse --show-toplevel 2>/dev/null)" && [[ -f "$root/$path" ]] ||
+        root="$(git -C "$(dirname "$ledger")" rev-parse --show-toplevel 2>/dev/null)" || root=""
+      path="$root/$path"
+    fi
+    [[ -f "$path" && -r "$path" ]] || continue
+    readable=1
+    windows+="$(sed -n "$((line > 3 ? line - 3 : 1)),$((line + 20))p" "$path" | tr -s '[:space:]' ' ')"$'\n'
+  done
+  if [[ -z "$readable" ]]; then
+    [[ -z "$has_url" ]] || return 0
+    quote_error="names a file that cannot be read"
+    return 1
+  fi
+  quote_error="quotes text that is not at the line it names"
+  span="${basis#*\"}"
+  span="$(printf '%s' "${span%\"*}" | tr -s '[:space:]' ' ')"
+  [[ "$windows" != *"$span"* ]] || return 0
+  rest="$basis"
+  while [[ "$rest" =~ $quote_re ]]; do
+    span="$(printf '%s' "${BASH_REMATCH[1]}" | tr -s '[:space:]' ' ')"
+    [[ "$windows" == *"$span"* ]] || return 1
+    rest="${rest#*"${BASH_REMATCH[0]}"}"
+  done
+}
+
 check_sweep() {
+  local quote_error=""
   local text lno sweep_ran sweep_matches sweep_line facts_matches facts="" body
   local s_lo=0 s_hi=0 sweep_keys=$'\n' sweep_rows=0 sweep_none=0 row seps key
   local sweep_marks=$'\n' sweep_no high_water
@@ -169,6 +211,8 @@ check_sweep() {
           proc_problem "line $lno: $key names $fid, which has no line in '## Self-answered facts'"
         elif ! [[ "$basis" =~ $quote_re && "$basis" =~ $loc_re ]]; then
           proc_problem "line $lno: $key is settled by $fid, whose basis does not quote its source (\"...\") with a file:line or a URL: '$basis'"
+        elif ! quote_matches_file "$basis"; then
+          proc_problem "line $lno: $key is settled by $fid, whose basis $quote_error: '$basis'"
         fi
       elif [[ "$disposition" =~ ^[Dd]eferred:[[:space:]]*[^[:space:]] ]]; then
         [[ "$user_owned" -eq 0 || "$hedged" -eq 1 ]] ||

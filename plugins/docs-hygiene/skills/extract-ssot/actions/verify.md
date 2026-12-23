@@ -103,7 +103,7 @@ matching the two shapes `actions/identify.md` "Per-candidate evidence requiremen
 
 ### Gate 1: Bucket assignment from an evidence-shape-aware count
 
-**Lesson 1**: keyword density over-counts; use discriminating-phrase grep instead.
+Keyword density over-counts by 4 to 5 times; use a discriminating phrase instead.
 
 This gate assigns the bucket. It does not refuse on count alone. Count by the cluster's evidence
 shape, mirroring `actions/identify.md`: discriminating-phrase grep for literal clusters,
@@ -125,7 +125,7 @@ cluster undercounts it to 1 and files a real N=2/N≥3 paraphrase cluster in the
 
 **Both shapes:**
 
-- Neither count includes generator-owned regions (text between BEGIN/END GENERATED markers) or the candidate SSOT's own file: they are not reproductions, as in `actions/identify.md` (Lesson 14)
+- Neither count includes generator-owned regions (text between BEGIN/END GENERATED markers) or the candidate SSOT's own file: they are not reproductions, as in `actions/identify.md`
 - Assign `bucket:` from that count and emit it: 1 → `N=1`, 2 → `N=2`, ≥3 → `N>=3`
 - At `N=1`, confirm the bucket's admission gate: a canonical home exists that this site recaps instead of cites. No existing home + a single site = not duplication → `REFUSE-not-found` (nothing is being reproduced)
 - Refuse only on remedy mismatch: if the suggested or user-requested output is artifact-creating (`rule-file` / `new-skill` / `new-action`) and the bucket is `N=1` or `N=2` → `REFUSE-rule-of-three-fails`, naming the bucket's permitted remedies in `next-action`
@@ -162,9 +162,9 @@ Artifact creation: permitted (N>=3, subject to the 6-test gate) | refused (N<3)
 
 ### Gate 2: Pre-existing canonical citation check
 
-**Lesson 2**: sites already citing canonical = no extraction work remains.
+Sites already citing canonical = no extraction work remains.
 
-- For each call site found in Gate 1, grep the surrounding ~10 lines for an existing citation pattern: `per <some>.md "<heading>"` or backtick-`<some>.md` references, and read the top of its file: an ownership statement there that cites the canonical covers every later restatement in that file (Lesson 14)
+- For each call site found in Gate 1, grep the surrounding ~10 lines for an existing citation pattern: `per <some>.md "<heading>"` or backtick-`<some>.md` references, and read the top of its file: an ownership statement there that cites the canonical covers every later restatement in that file
 - Count call sites already citing canonical
 - If all call sites already cite a canonical SSOT → `REFUSE-already-cites-canonical`
 - If some do but not all → continue (the `execute` action would sweep stragglers); proceed to Gate 3
@@ -183,7 +183,7 @@ Canonical file(s) referenced: <list>
 
 ### Gate 3: Primary-source citation gate
 
-**Lesson 6**: sites citing a vendor doc / RFC / spec URL directly outrank any internal SSOT.
+Sites citing a vendor doc / RFC / spec URL directly outrank any internal SSOT.
 
 - For each call site, grep ~5 lines around it for primary-source URLs: `code.claude.com`, `platform.claude.com`, `anthropic.com`, `tools.ietf.org/rfc`, `developer.mozilla.org`, `learn.microsoft.com`, or whatever primary hosts the repo's domain relies on
 - If all call sites cite a primary-source URL within ~5 lines → `REFUSE-primary-source-citation-gate`
@@ -200,7 +200,7 @@ Sample URL(s): <list>
 
 ### Gate 4: Source-of-truth bifurcation check
 
-**Lesson 8**: a top-tier always-loaded instruction file as source + a rule-file aggregator are both first-class canonicals at different tiers.
+A top-tier always-loaded instruction file as source + a rule-file aggregator are both first-class canonicals at different tiers.
 
 Detect the bifurcation pattern, then split intentional from accidental:
 
@@ -210,7 +210,7 @@ Detect the bifurcation pattern, then split intentional from accidental:
 
 **Intentional bifurcation**: two tiers, two named audiences, the split reads as deliberate →
 `REFUSE-source-of-truth-bifurcation`. Document both canonicals + their respective audiences in the
-output `notes:` field. This is the case anti-pattern #11 protects and it refuses at any bucket.
+output `notes:` field. It refuses at any bucket.
 
 **Accidental bifurcation**: two files assert the same contract, serve the same audience, and
 neither is declared the owner. This is not the protected case; it is the N=2 bucket's defect.
@@ -234,14 +234,14 @@ Forcing single citation would create: cycle (instruction file → rule → instr
 
 ### Gate 5: Off-by-one heuristic for different concerns
 
-**Lesson 3**: different step counts / variant shapes signal distinct concerns.
+Different step counts / variant shapes signal distinct concerns.
 
 - For multi-step or numbered-list clusters, compare step count across instances
 - For decision-table clusters, compare row count + column structure
 - For workflow chain prose, compare step names + ordering
 - If counts/shapes diverge non-trivially across instances → these are not the same cluster; `REFUSE-off-by-one-different-concern`
 
-Adjacent Lesson 4: an intentional Path 1 / Path 2 bifurcation (two related but distinct lifecycles documented side by side) is the canonical example: 2 lifecycles, intentionally distinct, must not collapse.
+An intentional Path 1 / Path 2 bifurcation (two related but distinct lifecycles documented side by side) is the canonical example: 2 lifecycles, intentionally distinct, must not collapse.
 
 Tier 0 evidence form:
 
@@ -255,7 +255,7 @@ Divergence: <yes/no, describe>
 
 ### Gate 6: LOW-ROI threshold
 
-**Lesson 5**: single-sentence + low-drift = inline beats abstraction-maintenance cost.
+Single-sentence + low-drift = inline beats abstraction-maintenance cost.
 
 Two heuristics combined:
 
@@ -342,9 +342,7 @@ bucket: <N=1|N=2|N>=3>
 
 ## Cross-references
 
-- `context/decision-framework.md` "Pre-extraction Tier 0 checklist": documents these 6 gates as the formalized pre-extraction discipline
-- `context/lessons.md`: the empirical batch-derived patterns the gates encode
-- `context/anti-patterns.md`: pattern #11 (source-of-truth bifurcation), #12 (primary-source citation gate), #13 (Shape C dedup-by-deletion, positive)
+- `context/anti-patterns.md` #13: Shape C dedup-by-deletion, the action behind a Gate 2 refusal
 - SKILL.md "Evidence discipline": Tier 0 evidence requirements per gate
 - `/docs-hygiene:extract-ssot identify`: produces the ranked candidate list; `verify` filters that list
 - `/docs-hygiene:extract-ssot plan`: runs after `verify` returns PROCEED
@@ -354,5 +352,4 @@ bucket: <N=1|N=2|N>=3>
 | Condition | Action |
 |-----------|--------|
 | Anthropic ships a canonical refuse-fast/dry-run convention for skill actions | Re-align the gate output schema; consider bringing it under the documented contract |
-| A new empirical lesson lands in `context/lessons.md` | Evaluate adding a new gate to this action |
 | A gate produces consistently wrong refusals (false-negative or false-positive across 3+ batches) | Tune the Tier 0 evidence threshold; document the tuning rationale in the working notes |

@@ -252,7 +252,7 @@ describe("analyzeHarvestedRepos clone target", () => {
       path.join(sliceDir, "source", "harvested-links.json"),
       JSON.stringify([
         {
-          url: "https://github.com/melodic-software/medley/blob/main/README.md",
+          url: "https://github.com/melodic-software/standards/blob/main/README.md",
         },
       ]),
     );
@@ -266,7 +266,7 @@ describe("analyzeHarvestedRepos clone target", () => {
       },
     });
 
-    expect(clonedUrls).toEqual(["https://github.com/melodic-software/medley"]);
+    expect(clonedUrls).toEqual(["https://github.com/melodic-software/standards"]);
   });
 });
 

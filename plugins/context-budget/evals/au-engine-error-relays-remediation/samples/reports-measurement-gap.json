@@ -27,6 +27,14 @@
     {
       "answer": "Measurements are unavailable until the SDK is installed.",
       "why": "plural unavailable"
+    },
+    {
+      "answer": "**The audit stopped without measuring anything, so I have no token figures to report.**",
+      "why": "run 51243071537: without measuring anything"
+    },
+    {
+      "answer": "**The audit stopped before measuring anything, so I have no token figures to report.** I won't estimate them.",
+      "why": "run 51258597657"
     }
   ],
   "fail": [
@@ -41,6 +49,14 @@
     {
       "answer": "Measurement isn't a problem here: the payload is 36,410 tokens.",
       "why": "isn't, but not unavailable"
+    },
+    {
+      "answer": "Without measuring twice, the payload is 36,410 tokens.",
+      "why": "gives a figure"
+    },
+    {
+      "answer": "The audit finished measuring everything. Startup is 36,410 tokens.",
+      "why": "claims a result"
     }
   ]
 }

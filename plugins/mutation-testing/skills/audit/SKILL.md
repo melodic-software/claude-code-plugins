@@ -77,7 +77,7 @@ config chose, and never raises one:
 
 An effort-derived cap is a cap like any other, so Phase 1 step 5 already governs how it is reported:
 say what was dropped, because a truncated run must never read as a clean one. Nothing downstream
-moves. Phase 4 survivor classification still runs on every surviving mutant, at every effort level; only a `light` or `off` verification level skips it ([Phase 4](#phase-4-classify-survivors)).
+moves. Phase 4 survivor classification still runs on every surviving mutant, at every effort level and every verification level ([Phase 4](#phase-4-classify-survivors)).
 
 ## The exercised scope (`--exercised`)
 
@@ -131,6 +131,7 @@ and then say what a run would need. The owning sections:
   needs, with `suppression-lint.sh` as the arid test.
 - **Fixing survivors:** [Remediation](#remediation-delegated): the hand-off, and verification by
   re-running this skill scoped to the file, with the reason the re-run is what makes it trustworthy.
+  Give that reason: a test's author must not grade it.
 
 ## Phase 0: Preflight
 
@@ -263,13 +264,15 @@ Every surviving mutant is one of three things, and the difference is a judgment:
 | **Equivalent** | Semantically identical to the original; no test can kill it | **Not** a suppression, the check is wrong for that node |
 | **Arid** | Killable, but killing it would not improve the suite | Propose a complete suppression entry. Its `claim` binding a node kind from the vocabulary, its `reason` naming the unasserted behavior. Without that, the verdict is *unclassified*, not arid |
 
-**Under `light` or `off` verification, no subagent is dispatched.** `off` acts as `light` here.
-Report each survivor *unclassified* with the token `verification: skipped (<level>)`, and do not
-classify the survivors in this context instead; every survivor stays in the report. The level is the
-line `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin mutation-testing --skill audit --file docs/conventions/mutation-testing.yaml`
+**Under `light` or `off` verification, this context sorts the survivors itself** by the evidence
+rules below, with no subagent or advisor, and marks every label `unverified (<level>)`. Only
+*productive* and its cause take effect. A mutant it would call equivalent or arid stays
+*unclassified* in the report, the findings row and the replay gate; its `Why` cell names that claim,
+and no suppression is proposed. The level is the line
+`bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin mutation-testing --skill audit --file docs/conventions/mutation-testing.yaml`
 prints: run it first in this phase and copy its line into the report
 ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
-`standard` and `strict` run the rest of this phase as written.
+The rest of this phase binds every level except where it names `standard` or `strict`.
 
 **Under `standard`, a fresh-context (non-fork) subagent is available for this judgment and is preferred when more than five mutants survived; under `strict`, it is always dispatched.**
 The count is per classification pass: every survivor of a single-repository run, one repository's
@@ -295,9 +298,8 @@ advisor, and a dispatched brief or advisor request carries it verbatim:
 > (in a dispatched subagent's return, beside that survivor's verdict). It changes no verdict, cause
 > or suppression proposal, and grants no edit to the target repository.
 
-**Under `standard` or `strict`, every productive survivor also gets a cause**, assigned in the same
-pass, in both scopes, with a quoted line as its evidence. Under `light` or `off` this step is
-skipped too: no survivor is classified, so none is called productive and none gets a cause.
+**Every productive survivor also gets a cause**, assigned in the same pass, in both scopes, with a
+quoted line as its evidence.
 
 | Cause | Meaning | Evidence to quote |
 |---|---|---|
@@ -311,8 +313,8 @@ expected value that reaches the mutated function, directly or through a helper, 
 never `input-gap`, and names `testing/judge/rule-restated-expectation`, so the fix goes to the
 oracle rather than to a new input; a cause without a quote is `unclassified`.
 
-For the **equivalence** call specifically, prefer a cross-vendor advisor when one is enabled and
-set up (invoked per its own documentation); without one, the call follows the rule above: a
+For the **equivalence** call specifically, `standard` and `strict` prefer a cross-vendor advisor when
+one is enabled and set up (invoked per its own documentation); without one, the call follows the rule above: a
 same-vendor fresh-context subagent under `strict` or when more than five mutants survived, this context otherwise.
 Equivalence is formally undecidable, so the risk is a correlated blind spot rather than a lapse of
 attention, and that is the case the top rung of the ladder exists for.
@@ -408,13 +410,13 @@ Read [context/persist-findings.md](context/persist-findings.md).
 
 ## Next
 
-- Survivors remain and the killing tests are due: `/testing:write`.
-- A survivor is about to be called arid or equivalent: `/mutation-testing:principles`.
+- Survivors need tests: `/testing:write`.
+- A survivor looks arid or equivalent: `/mutation-testing:principles`.
 - A clean exercised run: /testing:test-value.
 
 ## Related
 
-- Testing suite against hand-seeded realistic bugs: /mutation-testing:seed-faults.
+- Seeding realistic bugs by hand: /mutation-testing:seed-faults.
 
 ## Gotchas
 

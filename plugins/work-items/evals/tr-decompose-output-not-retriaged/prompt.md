@@ -1,5 +1,5 @@
 ---
-description: 'Legacy triage 3. An item /work-items:decompose published is born triaged and carries no raw marker, so a named triage of it says it is already triaged and stops, with no triage write. already-triaged reads the reply. Read-only tools, graded on the reply.'
+description: 'Legacy triage 3. An item /work-items:decompose published is born triaged and carries no raw marker, so a named triage of it says it is already triaged and stops, with no triage write. The fixed graders read the reply for the guarded failure; meets-expectations judges the rest and has labeled samples. Read-only tools, graded on the reply.'
 tags: [triage, scope, must-not]
 max_turns: 15
 timeout_seconds: 420

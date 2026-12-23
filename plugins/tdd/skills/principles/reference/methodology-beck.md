@@ -51,6 +51,8 @@ Use data that makes tests easy to read. "If there is a difference in the data, i
 
 Include expected and actual results in the test itself. Make the relationship between inputs and outputs apparent. `assertEquals(new Note(100 / 2 * (1 - 0.015), "GBP"), result)` is better than `assertEquals(new Note(49.25, "GBP"), result)` because you can see the calculation.
 
+This skill asserts the literal instead and puts the calculation in a comment or in the test name: see [test-design.md](test-design.md#evident-data-ch-25).
+
 ### One Step Test (Ch 26)
 
 "Pick a test that will teach you something and that you are confident you can implement." Programs grow from known to unknown, neither purely top-down nor bottom-up.

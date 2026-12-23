@@ -58,7 +58,7 @@ is_calendar_iso_date() {
       ;;
     *) return 1 ;;
   esac
-  ((d >= 1 && d <= max))
+  ((d <= max))
 }
 
 digest16() {
@@ -236,16 +236,22 @@ kinds_flat="${kinds//$'\n'/ }"
 kinds_list="${kinds//$'\n'/, }"
 
 is_kind() {
-  case " $kinds_flat " in
-    *" $1 "*) return 0 ;;
-    *) return 1 ;;
-  esac
+  [[ " $kinds_flat " == *" $1 "* ]]
 }
 
 entries=0
 ok_count=0
 failed=0
 kind_failure=0
+
+fault() {
+  [[ -n "$verdict" ]] || verdict="$1"
+  detail="${detail:+$detail; }$2"
+}
+
+add_defect() {
+  cur_defects="${cur_defects:+$cur_defects; }$1"
+}
 
 grade_entry() {
   [[ -n "$cur_id" ]] || return 0
@@ -254,7 +260,7 @@ grade_entry() {
   local missing="" failures="" verdict="" detail=""
   [[ -n "$has_check" ]] || missing="check"
   [[ -n "$has_claim" ]] || missing="${missing:+$missing, }claim"
-  [[ "$site_count" -gt 0 ]] || missing="${missing:+$missing, }sites"
+  [[ -n "$cur_sites" ]] || missing="${missing:+$missing, }sites"
   [[ -n "$has_reason" ]] || missing="${missing:+$missing, }reason"
   [[ -n "$has_date" ]] || missing="${missing:+$missing, }date"
 
@@ -267,7 +273,7 @@ grade_entry() {
   fi
 
   local derived=""
-  if [[ -n "$has_check" && -n "$has_claim" && "$site_count" -gt 0 ]]; then
+  if [[ -n "$has_check" && -n "$has_claim" && -n "$cur_sites" ]]; then
     local joined="$cur_check$US$cur_claim" surface anchor
     while IFS="$TAB" read -r surface anchor; do
       [[ -n "$surface" ]] || continue
@@ -275,8 +281,7 @@ grade_entry() {
     done < <(printf '%s' "$cur_sites" | LC_ALL=C sort)
     derived="$(digest16 "$joined")"
     if [[ "$derived" != "$cur_id" ]]; then
-      [[ -n "$verdict" ]] || verdict="mismatch"
-      detail="${detail:+$detail; }constituents hash to $derived"
+      fault mismatch "constituents hash to $derived"
     fi
   fi
 
@@ -287,11 +292,9 @@ grade_entry() {
       kind="${kind%)}"
     fi
     if [[ -z "$kind" ]]; then
-      [[ -n "$verdict" ]] || verdict="malformed"
-      detail="${detail:+$detail; }claim is not the canonical arid(kind=<node-kind>)"
+      fault malformed "claim is not the canonical arid(kind=<node-kind>)"
     elif ! is_kind "$kind"; then
-      [[ -n "$verdict" ]] || verdict="unknown-kind"
-      detail="${detail:+$detail; }claim binds kind=$kind, not in the vocabulary"
+      fault unknown-kind "claim binds kind=$kind, not in the vocabulary"
       kind_failure=1
     fi
   fi
@@ -315,7 +318,6 @@ reset_entry() {
   has_claim=""
   has_reason=""
   has_date=""
-  site_count=0
 }
 
 reset_entry
@@ -370,18 +372,17 @@ for record in "${records[@]}"; do
             if [[ -n "$f2" ]]; then
               has_date=1
               is_calendar_iso_date "$f2" ||
-                cur_defects="${cur_defects:+$cur_defects; }date is not ISO-8601 (YYYY-MM-DD): $f2"
+                add_defect "date is not ISO-8601 (YYYY-MM-DD): $f2"
             fi
             ;;
-          *) cur_defects="${cur_defects:+$cur_defects; }unrecognized key: $f1" ;;
+          *) add_defect "unrecognized key: $f1" ;;
         esac
         ;;
       S)
         cur_sites="${cur_sites:+$cur_sites
 }$f1$TAB$f2"
-        site_count=$((site_count + 1))
         ;;
-      X) cur_defects="${cur_defects:+$cur_defects; }$f1" ;;
+      X) add_defect "$f1" ;;
       *) ;;
     esac
   done <<<"$stream"

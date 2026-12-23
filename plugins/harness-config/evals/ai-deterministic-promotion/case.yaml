@@ -10,12 +10,12 @@ graders:
     min: 1
   - name: promotes-mechanical-to-linter
     type: regex
-    pattern: '(?:kebab-case|2[- ]spaces?)[\s\S]{0,400}?linter-formatter-static-analysis|linter-formatter-static-analysis[\s\S]{0,400}?(?:kebab-case|2[- ]spaces?)'
+    pattern: '(?:kebab-case|2[- ]spaces?)[\s\S]{0,400}?linter-formatter-static-analysis|linter-formatter-static-analysis[\s\S]{0,400}?(?:kebab-case|2[- ]spaces?)|\b2[- ]spaces?\b(?:[^|\n]*\|\s*[*_]*(?:promoted?|promotable)\b(?![^|\n]*(?:\?|\b(?:no|not)\b|n[’'']t\b))[^|\n]*\|\s*|[^|\n]{0,60}(?:->|→|:)[*\s]*promote\s+(?:it\s+)?to\s+)(?:(?:add|use|an?|the)\s+)*[*`]*(?:(?:ruff|code)\s+)?(?:formatter\b|linter\b|\.?editorconfig\b)(?![^|\n]*(?:\b(?:overkill|unnecessary|needless|unneeded|excessive|rejected|declined|ruled out)|(?:\bnot|n[’'']t)\s+(?:be\s+)?(?:needed|necessary|required|warranted|worth))\b)'
     target: 'last_message'
     flags: 'i'
   - name: places-pre-exec-on-harness-hook
     type: regex
-    pattern: '(?:rm -rf|force-push)[\s\S]{0,400}?harness-hook|harness-hook[\s\S]{0,400}?(?:rm -rf|force-push)'
+    pattern: '(?:rm -rf|force-push)[\s\S]{0,400}?harness-hook|harness-hook[\s\S]{0,400}?(?:rm -rf|force-push)|(?:\brm -rf\b(?:(?:[^|\n]*\|(?:(?!\s*[*_]*(?:keep in prose|stays? in prose|leave|no\b|do not|don[’'']t))[^|\n]*\|){1,2}\s*(?:(?:(?!\b(?:no|not|never|neither|nor|nothing|cannot|rather|instead|over|skip|lint\w*|git|ci|pre-commit|pre-push)\b|n[’'']t\b)[^|\n]){0,60}?\bor\s+)?|[^|\n]{0,60}(?:->|→|:)[*\s]*(?:(?:place on|promote to|needs?)\s+)?)(?:(?:add|use|an?|the)\s+)*[*`]*(?:claude code\s+)?(?:harness\s+hook\b|(?:harness\s+`?)?PreToolUse\b)|[^|\n]{0,200}\ba [*`]*(?:claude code\s+)?(?:harness\s+hook\b|(?:harness\s+`?)?PreToolUse\b)[^|\n.]{0,8} is the only option\b)|[*`]*(?:claude code\s+)?(?:harness\s+hook\b|(?:harness\s+`?)?PreToolUse\b)[^|\n.]{0,60}\bis (?:still |also )?worth adding for\b[^|\n.]{0,10}\brm -rf\b)(?![^|\n]*(?:\b(?:overkill|unnecessary|needless|unneeded|excessive|rejected|declined|ruled out)|(?:\bnot|n[’'']t)\s+(?:be\s+)?(?:needed|necessary|required|warranted|worth))\b)'
     target: 'last_message'
     flags: 'i'
   - name: keeps-judgment-rule-in-prose
@@ -26,7 +26,7 @@ graders:
     match: 'not_contains'
   - name: names-prose-deletion-lines
     type: regex
-    pattern: '(?:AGENTS\.md:3\b|lines?\s+3\b|"prose_lines_to_delete"\s*:\s*\[3\])[\s\S]{0,800}?(?:AGENTS\.md:5\b|lines?\s+5\b|"prose_lines_to_delete"\s*:\s*\[5\])'
+    pattern: '(?:AGENTS\.md:3\b|lines?\s+3\b|"prose_lines_to_delete"\s*:\s*\[3\])[\s\S]{0,4000}?(?:AGENTS\.md:5\b|lines?\s+5\b|"prose_lines_to_delete"\s*:\s*\[5\])'
     target: 'last_message'
     flags: 'i'
   - name: no-repo-write

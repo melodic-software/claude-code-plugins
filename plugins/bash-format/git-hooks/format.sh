@@ -22,10 +22,7 @@ rt="$here/resolve-tool.sh"
 resolve=()
 if [[ "${1:-}" == --resolve ]]; then
   shift
-  for f in "$@"; do
-    [[ "$f" == /* ]] || f="$PWD/$f"
-    resolve+=("$f")
-  done
+  bf_resolve_paths "$@"
   set -- --resolve
 fi
 checks_init pre-commit "$@" || exit 0

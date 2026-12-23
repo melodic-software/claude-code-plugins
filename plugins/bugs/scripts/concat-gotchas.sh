@@ -3,7 +3,6 @@ set -u
 
 extract_gotchas() {
   local file="$1"
-  readable "$file" || return 1
   awk '
     {
       line = $0
@@ -45,6 +44,7 @@ trim_body() {
 
 emit_layer() {
   local label="$1" file="$2" body
+  readable "$file" || return 0
   body="$(extract_gotchas "$file" | trim_body)"
   [[ -n "$body" ]] || return 0
   if [[ "$emitted" -eq 0 ]]; then

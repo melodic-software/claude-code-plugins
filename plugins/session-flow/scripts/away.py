@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import functools
 import json
 import os
 import re
@@ -45,13 +46,9 @@ sys.path.insert(0, str(SCRIPT.parent))
 import plugin_paths  # noqa: E402
 from away_files import scan_files as scan_files  # noqa: E402
 from away_launch import launch_warnings  # noqa: E402
-from away_schedule import CLOCK_RE as CLOCK_RE  # noqa: E402
-from away_schedule import DAY_NAMES as DAY_NAMES  # noqa: E402
 from away_schedule import AwayError as AwayError  # noqa: E402
 from away_schedule import local_report_by as local_report_by  # noqa: E402
 from away_schedule import next_report_by as next_report_by  # noqa: E402
-from away_schedule import parse_clock as parse_clock  # noqa: E402
-from away_schedule import parse_days as parse_days  # noqa: E402
 from away_schedule import parse_instant as parse_instant  # noqa: E402
 
 DEFAULT_PLUGIN_ROOT = SCRIPT.parent.parent
@@ -353,56 +350,59 @@ def _credential_flags(flags: str) -> re.Pattern[str]:
     return re.compile(rf"(?={_FLAG_START}(?:{flags})(?P<v>{_SHELL_WORD}))", re.S)
 
 
-_CREDENTIALS = (
-    (
-        re.compile(""),
-        _credential_flags(
-            rf"--(?i:[\w-]{{0,31}}(?:password|passwd|passphrase|token|otp|secret|key|credential)s?|proxy-user){_GAP}+"
+@functools.cache
+def _credentials() -> tuple[tuple[re.Pattern[str], re.Pattern[str]], ...]:
+    return (
+        (
+            re.compile(""),
+            _credential_flags(
+                rf"--(?i:[\w-]{{0,31}}(?:password|passwd|passphrase|token|otp|secret|key|credential)s?|proxy-user){_GAP}+"
+            ),
         ),
-    ),
-    (
-        re.compile(r"\bcurl\b"),
-        _credential_flags(
-            rf"-[aBfgGiIjJklLMnNOpqRsSvVZ0-9#]{{0,10}}[EUu]{_GAP}*"
-            rf"|--(?:user|oauth2-bearer|(?:proxy-)?(?:pass|cert|tlspassword)){_GAP}+"
+        (
+            re.compile(r"\bcurl\b"),
+            _credential_flags(
+                rf"-[aBfgGiIjJklLMnNOpqRsSvVZ0-9#]{{0,10}}[EUu]{_GAP}*"
+                rf"|--(?:user|oauth2-bearer|(?:proxy-)?(?:pass|cert|tlspassword)){_GAP}+"
+            ),
         ),
-    ),
-    (
-        re.compile(r"\bgh\b.{0,2000}?\ssecret\b", re.S),
-        _credential_flags(rf"-b{_GAP}*|--body{_GAP}+"),
-    ),
-    (
-        re.compile(r"\baz\b.{0,2000}?\ssecret\s+set\b", re.S),
-        _credential_flags(rf"--value{_GAP}+"),
-    ),
-    (
-        re.compile(r"\baz\b.{0,2000}?\ssecret\s+set\b", re.S),
-        re.compile(
-            rf"(?={_FLAG_START}--secrets{_GAP}+(?P<v>{_SHELL_WORD}(?:[ \t]+(?![-&|;]){_SHELL_WORD})*))",
-            re.S,
+        (
+            re.compile(r"\bgh\b.{0,2000}?\ssecret\b", re.S),
+            _credential_flags(rf"-b{_GAP}*|--body{_GAP}+"),
         ),
-    ),
-    (
-        re.compile(r"\baws\b.{0,2000}?\s(?:secretsmanager|ssm)\b", re.S),
-        _credential_flags(
-            rf"--(?:secret-string|secret-binary|value|cli-input-json|cli-input-yaml){_GAP}+"
+        (
+            re.compile(r"\baz\b.{0,2000}?\ssecret\s+set\b", re.S),
+            _credential_flags(rf"--value{_GAP}+"),
         ),
-    ),
-    (
-        re.compile(r"\b(?:kubectl|oc)\b.{0,2000}?\screate\b", re.S),
-        _credential_flags(rf"--from-literal{_GAP}+"),
-    ),
-    (
-        re.compile(r"\baws\b.{0,2000}?\sconfigure\s+set\b", re.S),
-        _credential_flags(rf"[\w.]{{0,40}}(?:secret|token)[\w.]{{0,40}}{_GAP}+"),
-    ),
-    (
-        re.compile(
-            r"\bsshpass\b|\b(?:docker|podman|helm|az|oc|cf)\b.{0,2000}?\slogin\b", re.S
+        (
+            re.compile(r"\baz\b.{0,2000}?\ssecret\s+set\b", re.S),
+            re.compile(
+                rf"(?={_FLAG_START}--secrets{_GAP}+(?P<v>{_SHELL_WORD}(?:[ \t]+(?![-&|;]){_SHELL_WORD})*))",
+                re.S,
+            ),
         ),
-        _credential_flags(rf"-v*p{_GAP}*"),
-    ),
-)
+        (
+            re.compile(r"\baws\b.{0,2000}?\s(?:secretsmanager|ssm)\b", re.S),
+            _credential_flags(
+                rf"--(?:secret-string|secret-binary|value|cli-input-json|cli-input-yaml){_GAP}+"
+            ),
+        ),
+        (
+            re.compile(r"\b(?:kubectl|oc)\b.{0,2000}?\screate\b", re.S),
+            _credential_flags(rf"--from-literal{_GAP}+"),
+        ),
+        (
+            re.compile(r"\baws\b.{0,2000}?\sconfigure\s+set\b", re.S),
+            _credential_flags(rf"[\w.]{{0,40}}(?:secret|token)[\w.]{{0,40}}{_GAP}+"),
+        ),
+        (
+            re.compile(
+                r"\bsshpass\b|\b(?:docker|podman|helm|az|oc|cf)\b.{0,2000}?\slogin\b",
+                re.S,
+            ),
+            _credential_flags(rf"-v*p{_GAP}*"),
+        ),
+    )
 
 
 _CONTINUED = re.compile(r"(?<!\\)((?:\\\\)*)\\\n")
@@ -449,7 +449,7 @@ def _hide_credentials(
         )
         for places in ([range(len(command)), kept] if dropped else [kept])
         for text in ["".join(command[at] for at in places)]
-        for tool, flags in _CREDENTIALS
+        for tool, flags in _credentials()
         if (start := _tool_start(tool, text, every_tool)) is not None
         for match in flags.finditer(text, start)
     )
@@ -537,10 +537,14 @@ def git_toplevel(cwd: Path) -> Path | None:
     return Path(result.stdout.strip())
 
 
+def report_name(session: str) -> str:
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    return f"{stamp}-{session[:8]}.md"
+
+
 def choose_report_path(launch_root: Path | None, state_dir: Path, session: str) -> Path:
     if launch_root is not None:
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        relative = f".work/away/{stamp}-{session[:8]}.md"
+        relative = f".work/away/{report_name(session)}"
         ignored = _git(launch_root, "check-ignore", "-q", "--", relative)
         if ignored is not None and ignored.returncode == 0:
             return launch_root / relative
@@ -585,9 +589,11 @@ def cmd_start(args: argparse.Namespace, paths: Paths) -> int:
     task_file = str((cwd / args.task_file).resolve()) if args.task_file else None
     paths.dir.mkdir(mode=0o700, parents=True, exist_ok=True)
 
-    def change(state: dict) -> dict:
-        move(state or None, Status.ACTIVE)
-        if status_of(state or None) is not Status.ACTIVE:
+    with locked(paths.lock):
+        state = read_state(paths) or {}
+        reconciling = status_of(state) is Status.ACTIVE
+        move(state, Status.ACTIVE)
+        if not reconciling:
             offsets = _start_offsets(args.session)
             launch_root = git_toplevel(cwd)
             state.clear()
@@ -617,12 +623,6 @@ def cmd_start(args: argparse.Namespace, paths: Paths) -> int:
             state["task_file"] = task_file
         if posture:
             state["posture"] = posture
-        return state
-
-    with locked(paths.lock):
-        previous = read_state(paths)
-        reconciling = status_of(previous) is Status.ACTIVE
-        state = change(previous or {})
         report = Path(state["report_path"])
         report.parent.mkdir(parents=True, exist_ok=True)
         state.setdefault("report_dir", _realpath(report.parent))
@@ -718,8 +718,7 @@ def _clear_held(paths: Paths, state: Mapping) -> Path:
     report, beside = Path(state["report_path"]), paths.dir / "report.md"
     inside = _realpath(report.parent) == _realpath(paths.dir)
     if (inside or not report.exists()) and beside.exists():
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        lasting = paths.root / REPORTS_DIR / f"{stamp}-{paths.dir.name[:8]}.md"
+        lasting = paths.root / REPORTS_DIR / report_name(paths.dir.name)
         lasting.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         write_state(paths, dict(state, report_path=str(lasting)))
         Path(beside).replace(lasting)
@@ -1057,15 +1056,19 @@ def _session_arg(value: str) -> str:
     return value
 
 
-def build_parser() -> argparse.ArgumentParser:
-    common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--session", required=True, type=_session_arg)
-    common.add_argument("--setting", action="append", default=[], metavar="KEY=VALUE")
-    common.add_argument(
+def _add_data_root(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
         "--data-root",
         default="",
         help="the plugin data directory the hooks use; skills pass it",
     )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--session", required=True, type=_session_arg)
+    common.add_argument("--setting", action="append", default=[], metavar="KEY=VALUE")
+    _add_data_root(common)
     parser = argparse.ArgumentParser(
         prog="away.py", description=__doc__.split("\n\n", 1)[0]
     )
@@ -1082,11 +1085,7 @@ def build_parser() -> argparse.ArgumentParser:
     for name in ("status", "check", "end", "deliver"):
         commands.add_parser(name, parents=[common])
     stale = commands.add_parser("stale", help="list leftover away entries")
-    stale.add_argument(
-        "--data-root",
-        default="",
-        help="the plugin data directory the hooks use; skills pass it",
-    )
+    _add_data_root(stale)
     stale.add_argument(
         "--clear",
         action="store_true",

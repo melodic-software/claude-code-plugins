@@ -152,7 +152,7 @@ Total: <N> file(s) audited — T1=<n>, T2=<n>, T3=<n>. Facts: files=<n> pointers
 
 - A split is agreed and the new hub and spoke text needs writing:
   `/docs-hygiene:write-for-agents`.
-- The file is long on flavor rather than structure: `/docs-hygiene:compress`.
+- The file is long on flavor rather than structure: `/docs-hygiene:write-for-agents`.
 - A pointer no longer resolves: `/docs-hygiene:rename-references`.
 
 ## Related
@@ -183,7 +183,7 @@ Total: <N> file(s) audited — T1=<n>, T2=<n>, T3=<n>. Facts: files=<n> pointers
 
 ## What this skill is not
 
-- **Not `/docs-hygiene:compress`**. Flavor/wordiness inside a file is compression, not disclosure.
+- **Not a prose trimmer**. Wordiness inside a file is `/docs-hygiene:write-for-agents`'s concern, not disclosure.
 - **Not `/docs-hygiene:audit-noise`**. In-page noise shapes (citations, ghost-refs, preambles).
 - **Not `/docs-hygiene:audit-derivability`**. Whether a whole doc should exist at all.
 - **Not `/docs-hygiene:extract-ssot`**. Content repeated across files is deduplication territory.

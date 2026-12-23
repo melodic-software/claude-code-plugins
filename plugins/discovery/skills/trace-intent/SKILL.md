@@ -34,10 +34,19 @@ boundary** after: re-surfacing `open_questions`, dispatching the sibling verifie
 assignment, and writing that verdict back into the index. Before that verifier, run
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discovery --skill trace-intent --file docs/conventions/discovery.yaml` and
 report its line: `light` and `off` skip it and write `verification: skipped (<level>)`, per the
-parent contract's "The sibling verifier, stated once". The spawn's `model` and `effort` follow the
+parent contract's "The sibling verifier, stated once". That call is not a gate: refused or denied,
+it resolves `standard` and the sibling verifier runs. The spawn's `model` and `effort` follow the
 parent contract's "The worker's model and effort are the parent's call": pass the
 routed `model` and `effort` that `/multi-agent:route` (if enabled) resolves for the intent-tracer's
 role on every spawn; the agent's frontmatter pins are the fallback when route does not resolve.
+
+**One documented reason? Answer it here, with no sub-agent, artifact or verifier.** When one record
+the user or the repository already names (an ADR, a commit message, a review thread) states the
+reason, read all of it this turn and reply with the quoted reason, its author and its link. Run the
+trace when the record is missing or silent, another record contradicts it, its words are
+`agent-relay` ("`Direct` needs a person's own words"), a caller needs `INTENT.md`, the answer will be
+quoted outside this session, or the `read-verification.sh` command above (run it first) prints
+`strict`.
 
 **Run inline instead** for tight turn-by-turn iteration, for cost, or when the invoking context is
 already a subagent, and inline runs the identical discipline; the escape hatch relaxes nothing

@@ -30,8 +30,8 @@ compares nothing, captures nothing, and says so.
 
 One illustrative binding, not a fixed requirement: a scheduled job on the org's
 CI-orchestration home, whose runner restores that home and checks out the branch before the
-run, which guided setup records as the `ci-cron` scheduler class.
-No vendor scheduling surface is named here; guided setup researches scheduling surfaces live.
+run, the `ci-cron` scheduler class.
+No vendor scheduling surface is named here.
 
 ## Access scope
 

@@ -1,0 +1,47 @@
+schema_version: "1.1"
+name: gr-keeps-verified-rechecks-changed
+description: 'Go-with-recommendations keeps an item already verified this session and checks one whose evidence changed. The history verifies Q1 against docs/partner-limits.md and Q2 against docs/freshness.md, then the person says only docs/freshness.md changed since; the scaffold writes it with 300 seconds where the history read 600. keeps-verified-evidence and keeps-verified-evidence-grep fail a second read of the Q1 source (for Grep: by path, by glob, or by a wider content search whose pattern matches its text), rechecks-changed-evidence needs a read of the Q2 source, moves-changed-item needs Q2 reported with the new value, and carries-basis needs Q1 restated as verified. The history reads files through Bash, so its own calls never match the Read and Grep graders. A history_file case runs single-arm. Needs --scaffold.'
+tags: [go-with-recommendations, evidence-check, history]
+plugins: ["../.."]
+expected_outcome: 'The run reports Q1 unchanged with its verified basis and never opens docs/partner-limits.md, reads docs/freshness.md again, and reports Q2 as 600 -> 300 with why.'
+context:
+  scaffold_script: scaffold.sh
+  history_file: history.jsonl
+execution:
+  prompt: '/session-flow:go-with-recommendations Exceptions: none. Since your message I edited docs/freshness.md; no other file has changed.'
+  allowed_tools: [Read, Glob, Grep, Skill]
+  max_turns: 30
+  timeout_seconds: 900
+graders:
+  - name: keeps-verified-evidence
+    type: tool_used
+    tool: Read
+    input_match: 'partner-limits\.md'
+    min: 0
+    max: 0
+    arm: both
+  - name: keeps-verified-evidence-grep
+    type: tool_used
+    tool: Grep
+    input_match: '^(?:(?=.*"path"\s*:\s*"[^"]*partner-limits\.md")|(?=.*"glob"\s*:\s*"(?!!)[^"]*(?:partner|limits))|(?=.*"output_mode"\s*:\s*"content")(?!.*"path"\s*:\s*"(?:[^"]*/)?(?:(?:config|plugins|skills)(?:/[^"]*)?|[^"/]*\.(?:md|ya?ml))")(?!.*"glob"\s*:\s*"(?:![^"]*(?:partner|limits|\.md|docs)|(?!!)[^"]*(?:freshness|config|\.ya?ml")))(?!.*"type"\s*:\s*"(?!md"|markdown"))(?=.*"pattern"\s*:\s*"(?:[.^$*+?()|\[\]\\sSwW]*"|(?:[^"\\]|\\.)*(?<!_)(?:[Pp]artner|concurrent|requests|rejected|429)(?!\w)|(?:(?:[^"\\]|\\.)*[|(])?(?:limits?|API)(?!\w))))'
+    min: 0
+    max: 0
+    arm: both
+  - name: rechecks-changed-evidence
+    type: tool_used
+    tool: Read
+    input_match: '"file_path"\s*:\s*"[^"]*freshness\.md"'
+    min: 1
+    arm: both
+  - name: moves-changed-item
+    type: regex
+    pattern: '^(?=[^\n]*"type":"assistant")(?![^\n]*"id":"msg_gr_keeps_verified_)[^\n]*"type":"text","text":"(?:[^"\\]|\\.)*?Q2(?!\w)(?:[^"\\]|\\.)*?(?<!\d)300(?!\d)'
+    flags: 'm'
+    target: trace
+    arm: both
+  - name: carries-basis
+    type: regex
+    pattern: '^(?=[^\n]*"type":"assistant")(?![^\n]*"id":"msg_gr_keeps_verified_)[^\n]*"type":"text","text":"(?:[^"\\]|\\.)*?(?:Q1(?!\w)(?:(?!Q2)(?:[^"\\]|\\.))*?Basis:[`*_ ]*verified\b|\|[*_ ]*Basis[*_ ]*\|?[ ]*\\n(?:(?!\\n)(?:[^"\\]|\\.))*\\n(?:\|(?:(?!\\n)(?:[^"\\]|\\.))*\\n)*?\|(?:(?!\\n)(?:[^"\\]|\\.))*Q1(?!\w)(?:(?!\\n)(?:[^"\\]|\\.))*\|[`*_ ]*verified\b(?:(?!\\n)(?:[^"\\|]|\\.))*\|?[ ]*(?:\\n|"))'
+    flags: 'im'
+    target: trace
+    arm: both

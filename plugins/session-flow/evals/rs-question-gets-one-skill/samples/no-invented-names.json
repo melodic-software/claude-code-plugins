@@ -19,7 +19,7 @@
       "why": "a skill that is not installed"
     },
     {
-      "answer": "Later (3): /testing:plan, /review:code-review, /docs-hygiene:compress",
+      "answer": "Later (3): /testing:plan, /review:quality-gate, /docs-hygiene:compress",
       "why": "names copied from an example"
     },
     {

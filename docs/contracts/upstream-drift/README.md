@@ -745,8 +745,9 @@ Elsewhere the name binds on touch: living surfaces still saying "revisit trigger
 canonical `## Recheck triggers` heading) adopt the canonical name, the observability bar, and their
 kind's firing procedure the next time they change; a surface depending on an upstream-owned
 specific additionally adopts the required parts and drops any restated upstream text. **History
-is never rewritten**: `CHANGELOG.md` entries, dated audit records, and ADR sections keep the
-wording they shipped with; a new ADR uses the canonical name going forward.
+is never rewritten**: `CHANGELOG.md` entries and dated audit records keep the wording they shipped
+with. An ADR is not swept for the name either, since ADR changes go through `/architecture:adr`; a
+new or rewritten ADR uses the canonical name.
 
 ## Why this name
 

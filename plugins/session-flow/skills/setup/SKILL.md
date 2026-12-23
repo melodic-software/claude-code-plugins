@@ -100,13 +100,13 @@ and note that re-enabling restores the FAIL semantics.
    take published items from implement through ship, then `automation`;
    `transcript_scope`: leave it unset unless the team wants to narrow every member's
    `/session-flow:find-handoff` and `/session-flow:recall` scans to `worktree` or `repo`, since
-   this key can only narrow a user's option, never widen it; `native_suggestions`: `on`, the
-   default, unless the team wants no line suggesting a Claude Code command only the person can
-   run; `verification`: `light`, the default, unless the team wants the verifier dispatch
+   this key can only narrow a user's option, never widen it; `native_suggestions`: leave it
+   unset (`off`, the plugin option's default) unless the team wants a line suggesting a Claude Code
+   command only the person can run, then `on`; `verification`: `light`, the default, unless the team wants the verifier dispatch
    (`standard`) or the optional passes too (`strict`), read from the default branch's committed
-   copy only; `compact_focus_enabled`, `resume_context_enabled` and `agent_brief_check_enabled`:
-   leave them unset unless the team wants that hook off while a member's own option is unset, an
-   unquoted `false`; `retro_lenses`, `recall_report_kinds` and `recall_doc_paths`: their defaults
+   copy only; `compact_focus_enabled` and `resume_context_enabled` (default on), and
+   `agent_brief_check_enabled` (default off): leave them unset unless the team wants the other value
+   while a member's own option is unset, an unquoted boolean; `retro_lenses`, `recall_report_kinds` and `recall_doc_paths`: their defaults
    unless the team names a value). `verification_skills` and `observer` take a map and
    `extra_concern_dirs` a list; the script refuses them as arguments, so the operator edits them
    into the file by hand and `check` validates them. Propose and write only keys the schema lists.

@@ -3,8 +3,8 @@
 Owner doc for **how a plugin in this marketplace ships a mod**: a hooks module of function hooks
 that Claude Code calls in its own process. Anthropic owns the mods API and its docs; this doc points
 at them and keeps only the facts about this repository, or found by its probes, that they do not
-state. [ADR 0052](../../adr/0052-adopt-claude-code-mods.md) records the decisions: when to choose a
-mod, one mod per plugin, the 2.1.287 floor, and what is committed.
+state. [ADR 0052](../../adr/0052-adopt-claude-code-mods.md) records why mods are
+adopted with no local limits, the risk accepted, and the rule for converting a plugin.
 
 ## Boundary
 
@@ -88,7 +88,9 @@ step upstream gives for that case.
 
 ## Mod, settings hook, or skill
 
-Apply ADR 0052's rule for choosing a mod, which starts from upstream's comparison table.
+Choose from upstream's comparison table. Prefer a mod where it does natively what a plugin would
+otherwise do through a workaround, such as a status-line script that writes a file for a hook to
+read.
 
 - **Pointer**: see
   [overview: compare mods, settings hooks, skills, and MCP servers](https://code.claude.com/docs/en/plugins/mods/overview#compare-mods-settings-hooks-skills-and-mcp-servers).
@@ -96,7 +98,7 @@ Apply ADR 0052's rule for choosing a mod, which starts from upstream's compariso
 ## Where a mod runs and how it is switched off
 
 State in the plugin's README which session types it was tested in. A plugin with `PreToolUse`
-settings hooks says in its README what a loaded mod can do to those hooks, as ADR 0052 decides, and
+settings hooks says in its README what a loaded mod can do to those hooks, and
 links the two events sections below for the detail. Setting `CLAUDE_CODE_PLUGIN_DIRS` in
 `~/.claude/settings.json` to load a mod in the Desktop app is a user-scope change and needs the
 user's approval.
@@ -130,6 +132,11 @@ messages before debugging the mod.
 
 ## Packaging in this repository
 
+- One mod per plugin, in the plugin whose feature it serves: Claude Code loads one hooks module per
+  plugin, and the plugin's `/plugin` switch is the mod's switch. A feature that must switch off on
+  its own is its own plugin. Each optional feature inside a mod gets a `userConfig` option with a
+  default; an interface feature also gets a show/hide command.
+- Support nothing older than the floor: no shims, stubs or compatibility paths for older builds.
 - Lay out the plugin as the reference page's files table says. Commit the root `tsconfig.json`
   Claude Code writes; never commit `.claude-plugin/types/`.
 - The floor's home is `engines["claude-code"]` in `.claude-plugin/plugin.json`: `">=2.1.287"`, or
@@ -143,8 +150,7 @@ messages before debugging the mod.
   names `modules`. That script fails a plugin whose `hooks/` holds a `register.*` file while its
   `hooks.json` names no `modules`, and a mod plugin whose `plugin.json` declares no
   `engines["claude-code"]` or one other than `">="` that `prerequisites.json` floor. CI runs
-  it with the CLI pinned in `package.json`; a local run on the current release catches a release
-  newer than the pin.
+  it with the latest release.
 
 - **Pointer**: for the files, see
   [reference: files](https://code.claude.com/docs/en/plugins/mods/reference#files); for names
@@ -185,7 +191,7 @@ the engine skips the hook's answer and logs `hook failed closed`. The evidence f
   `context` in
   [`mods/types/claude-code.d.ts`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts).
 - **As of**: 2026-10-03, Claude Code 2.1.288 (the public types file's first line names 2.1.277)
-- **Recheck trigger**: re-run E9 on a pin bump whose types change that comment, or when a docs page
+- **Recheck trigger**: re-run E9 on a release whose types change that comment, or when a docs page
   states the consequence.
 
 ## When a mod does nothing or misbehaves

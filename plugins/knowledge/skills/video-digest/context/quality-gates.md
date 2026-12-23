@@ -39,11 +39,11 @@ This table lists the **blocking artifacts per phase** (which must exist before t
 | 0b Companion (when `source/companion-sources.md` exists) | `source/companion-digest/README.md`, `source/companion-digest/<section-slug>.md` per brief | Every section row digested; `mark-phase companion` once Phase 1 has written `watch.json`; SSOT: `companion-primary-sources.md` |
 | 1 CLI bootstrap | `source/transcript.txt`, `run-state/watch.json`, `key-frames/selection.json`, tempSession paths exist | `run-watch.js` exit 0; spot-read transcript; `highVolume` equals `isHighVolume` (`extraction/watching/frame-budget.js`) |
 | 2 Vision plan | `key-frames/vision-plan.md` | Content class + segments + triage scope; inspection sample of 3–5 sheets recorded |
-| 3 Claim landscape | `research/claim-inventory.md`, draft `research/research-agenda.md` | ≥4 claims/session for conferences; ≥40 total claims for ≥4h VOD |
+| 3 Claim landscape | `research/claim-inventory.md`, draft `research/research-agenda.md` | Per session, every distinct claim that could change a decision for the synthesis target, or a plain statement that it has none |
 | 3b Deck harvest A | `source/deck-inventory.md`, `source/decks/` | Metadata deck URLs fetched before full vision fan-out when candidates exist |
 | 4 Vision pass 1 | `key-frames/frame-triage-log.md` | One `## sheet_NNN` per contact sheet with per-cell verdicts |
 | 5 Vision pass 2 | `key-frames/visual-frames.md` | Every `keep-detail` frame read at native res; text-dense escalated to 1920×1080 |
-| 6 Vision pass 3 + promote | `key-frames/frames/*.png`, manifest + audit | Vision-gated semantic filename + gap note before copy; deck pass B after on-screen URLs |
+| 6 Vision pass 3 + promote | `key-frames/frames/*.png`, manifest | Vision-gated semantic filename + gap note before copy; deck pass B after on-screen URLs |
 | 7 Research | `RESEARCH.md`, `research/findings/` | `check-research-complete.js` exit 0 |
 | 8 Synthesis | `recommendations/*` hub + menu + takeaways + questions + interview, README | Templates per skill `templates/recommendations/` |
 | 9 Outcome | `verification/<ISO-basic>Z-watch-outcomes.md` | `check-watch-outcomes.js --write-report` exit 0 |
@@ -74,9 +74,9 @@ This table lists the **blocking artifacts per phase** (which must exist before t
 | `actionable-artifacts` | `recommendations/` hub + four docs | Phase 8: copy `templates/recommendations/` |
 | `watch-checklist-complete` | blocking ticks once synthesis is marked or `status: complete` | Phase 9: tick 8.x + 9.1–9.4 with evidence |
 | `promotion-traceability` | every synthesis PNG has promote decision + `promotion-map.json` | Phase 6: run `vision-gated-promote.js` |
-| `manifest-audit-parity` | manifest + audit JSON rows match PNG count | Phase 6: render from JSON SSOT |
-| `quality-audit-failures` | no `pass: false` in `key-frame-quality-audit.json` | Phase 6: delete failures |
-| `quality-audit` | manifest + audit `.md` + `key-frame-quality-audit.json` | Phase 6: post-promotion review |
+| `manifest-audit-parity` | manifest rows match PNG count (and audit rows, when an older slice has an audit) | Phase 6: re-render the manifest |
+| `quality-audit-failures` | no `pass: false` in an existing `key-frame-quality-audit.json` | Phase 6: delete failures |
+| `quality-audit` | manifest exists; an existing audit is valid and rendered | Phase 6: render the manifest |
 | `vision-metrics-honesty` (warn) | `watch.json` vision metrics ≈ triage log | Fix metrics drift; never report a triaged count the log does not carry |
 
 ### Structural vs vision fidelity
@@ -131,7 +131,7 @@ SSOT: `context/synthesis-contract.md`. JSON checklist: `watching/frame-triage-ch
 
 **Pre-promotion:** Vision pass assigns semantic filename + gap note; read the actual PNG, since the cell index can mislabel.
 
-**Post-promotion:** Review every `frames/*.png` and **delete** failures rather than relocating junk under `key-frames/frames/`.
+**After promotion:** no second read. **Delete** a frame you find wrong later rather than moving it elsewhere under `key-frames/frames/`.
 
 ## Vision triage verdicts
 

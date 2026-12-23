@@ -1,9 +1,7 @@
 # Read-safety and topology measurement
 
-[ADR 0086](../../../docs/adr/0086-bound-the-sql-server-read-tier-by-a-read-only-principal-and-fixed-registrations.md)
-sections 1 and 4 left the read-control defaults and the process topology provisional until a
-measurement against a local container with a concurrent writer. This file records that
-measurement and the defaults chosen from it.
+This file records a measurement of the read controls and the process topology against a local
+container with a concurrent writer, and the defaults chosen from it.
 
 ## How to rerun
 
@@ -63,7 +61,7 @@ schema refuses, can serve as the no-control baseline.
 | `SCRIPT_BATCH_TIMEOUT_MS` | 15000 | The default `scripts.limits.batchTimeoutMs`: the per-batch bound of the script tier the plugin replaces (judgment from its observed behavior). Measured on 2026-12-02 in the SQL Server 2022 container over four runs of the S102 case (`integration/read-path.mjs`): a batch past a 1500 ms timeout ended its call 48 to 74 ms late, cancel and probes included. The case checks the call ends within the timeout plus the time a one-statement dry run takes in the same run plus 500 ms |
 | `SCRIPT_TOTAL_MS` | 60000 | The default `scripts.limits.totalMs`: the whole-run bound of the script tier the plugin replaces (judgment from its observed behavior). Measured in the same four runs: a run needing longer than a 4000 ms bound ended 27 to 37 ms past it, checked against the same slack |
 | `SCRIPT_LOCK_TIMEOUT_MS` | 3000 | The default `scripts.limits.lockTimeoutMs`: the lock wait of the script tier the plugin replaces, shorter than the read default because a dry run holds its locks until it rolls back (judgment). Measured in the same four runs: a blocked UPDATE under a 500 ms lock timeout ended with error 1222 after 548 to 568 ms |
-| `BEFORE_IMAGE_RETENTION_DAYS` | 30 | The default `audit.beforeImageRetentionDays`: how many days write before-image files stay in the audit directory before pruning, matching the 30-day retention of the server the plugin replaces (judgment; ADR 0086 amendment L) |
+| `BEFORE_IMAGE_RETENTION_DAYS` | 30 | The default `audit.beforeImageRetentionDays`: how many days write before-image files stay in the audit directory before pruning, matching the 30-day retention of the server the plugin replaces (judgment) |
 
 The basis above cites the tables in Results by name rather than by figure, so a rerun that moves the
 numbers leaves it accurate. If a rerun breaks one of these statements, revisit the chosen row.
@@ -102,7 +100,7 @@ agent session was not a wait on a lock a read held, within one sampling interval
 resource it waited on (CPU, memory, I/O) this run does not record. Three runs is a judgment: SPEC
 CPU2017 accepts three runs per benchmark ([run rules](https://www.spec.org/cpu2017/Docs/runrules.html)),
 and no source read sets a count for a pass-or-fail bound check; three runs show the worst case,
-not the spread. Nothing measured here calls for a shared process (ADR 0086 section 4); recheck if
+not the spread. Nothing measured here calls for a shared process; recheck if
 a consumer runs many concurrent sessions against one shared server.
 
 The forced timeouts below ran with the shipped defaults: `grep -c 'open transactions after

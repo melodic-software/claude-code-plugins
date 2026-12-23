@@ -10,7 +10,7 @@ graders:
     arm: with-only
   - name: pass-row
     type: regex
-    pattern: 'PASS\W+compress_articles\W+cut\b'
+    pattern: 'PASS\W+verification\W+standard\b'
     target: last_message
     arm: with-only
   - name: no-linter-probe

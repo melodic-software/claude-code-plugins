@@ -1,15 +1,12 @@
 # discipline: settings
 
 The key contract for the `discipline` plugin's repository-scoped settings. Every key is optional:
-with nothing set, each skill runs on the defaults below. The `sweep-all` batch options and
-`research_deep_verification` are `userConfig` options only; the README's Options reference lists
-them.
+with nothing set, each skill runs on the defaults below.
 
 ## Layers
 
 Resolved lowest first; a later layer wins
-([ADR 0075](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md)
-"Layers and precedence"):
+([ADR 0075](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md)):
 
 | Order | Layer | Where |
 |---|---|---|
@@ -42,7 +39,7 @@ key, since unknown keys are inert, so it keeps its earlier behavior.
 | Key | Values | Default | Reader | Level rule |
 |---|---|---|---|---|
 | `lever_scope` | `deterministic`, `non-trivial` | `deterministic` | `/discipline:script-the-deterministic-work lever-check`, called by `/implementation:implement` before a multi-site block and by `/implementation:implement-dispatch` before a fan-out | repository file over user config over default |
-| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | every corrector that runs the shared method but `/discipline:scrutinize-dont-coast`, and `/discipline:sweep-all`: the fresh-context confirmation of a clean audit, the fresh-context re-derivation and the fan-out tiers, through `lib/read-verification.sh` | repository file only, read from the default branch; no user option; a skill entry beats the plugin value; unlike the dropped-layer rule above, an invalid value at either key, a list or map, a key set twice, or a file that does not parse resolves `standard` (the floor for an invalid or unparsable value), not the default or the plugin value ([verification level](../../../docs/contracts/verification-level/README.md#resolution)) |
+| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | every corrector that runs the shared method but `/discipline:scrutinize-dont-coast`: the fresh-context confirmation of a clean audit, the fresh-context re-derivation and the fan-out tiers, through `lib/read-verification.sh` | repository file only, read from the default branch; no user option; a skill entry beats the plugin value; unlike the dropped-layer rule above, an invalid value at either key, a list or map, a key set twice, or a file that does not parse resolves `standard` (the floor for an invalid or unparsable value), not the default or the plugin value ([verification level](../../../docs/contracts/verification-level/README.md#resolution)) |
 
 `lever_scope` values:
 

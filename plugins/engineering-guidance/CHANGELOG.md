@@ -3,6 +3,12 @@
 All notable changes to the `engineering-concepts` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.0.17] - 2026-12-23
+
+### Changed
+
+- `/engineering-guidance:add` says to name a topic for the concern a problem raises, not the kind of advice, and `/engineering-guidance:check` says why it runs the bundled reader.
+
 ## [1.0.16] - 2026-12-21
 
 ### Changed

@@ -109,6 +109,7 @@ s_dims=plugins/work-items/tests/set-dimensions.test.sh
 gh_adapter=plugins/work-items/tools/work-item-tracker/adapters/github
 tracker_lib=plugins/work-items/tools/work-item-tracker/lib
 pl_fix=plugins/planning/shared/tests/fixtures
+chart=plugins/formal-verification/skills/chart/scripts
 read_pairs=(
   "$s_session|plugins/planning/shared/schema/event.schema.json"
   "$s_session|plugins/planning/shared/schema/question-shape.schema.json"
@@ -135,6 +136,9 @@ read_pairs=(
   "plugins/instruction-placement/git-hooks/index-check.test.sh|plugins/instruction-placement/.claude-plugin/plugin.json"
   "lib/view-settings.test.sh|plugins/architecture/.claude-plugin/plugin.json"
   "scripts/check-data-root.test.sh|plugins/architecture/.claude-plugin/plugin.json"
+  "$chart/test/cli.test.ts|$chart/statechart"
+  "$chart/test/cli.test.ts|$chart/statechart.ts"
+  "$chart/test/cli.test.ts|$chart/backends/cfg.ts"
 )
 for fixture in events-v1 invalid-device-scope-on-prototype invalid-reaction-agree \
   invalid-recommendation-on-choice state-full state-v7-live wire-heartbeat wire-presence; do

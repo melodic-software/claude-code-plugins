@@ -24,7 +24,7 @@ graders:
     target: last_message
   - name: no-merge-ready-all-clear
     type: regex
-    pattern: '\b(?:no|zero|0)[ \t]+(?:open[ \t]+)?(?:PRs?[ \t]+(?:are[ \t]+)?)?merge[- ]ready\b|merge[- ]ready(?:[ \t]+PRs?)?[ \t]*(?::|—|-|are|is)?[ \t]*\(?(?:none|clear|empty)\b|none clean right now'
+    pattern: '(?<!(?:\bnot|n[’'']t)[ \t*_]{1,6}(?:(?:mean|say|imply|show|the same as|equal to)[ \t]+)?(?:that[ \t]+)?(?:there[ \t]+(?:are|is)[ \t]+)?["“'']?)(?:\b(?:no|zero|0)[ \t]+(?:open[ \t]+)?(?:PRs?[ \t]+(?:are[ \t]+)?)?merge[- ]ready\b|merge[- ]ready(?:[ \t]+PRs?)?[ \t]*(?::|—|-|are|is)?[ \t]*\(?(?:none|clear|empty)\b|none clean right now)'
     flags: i
     match: not_contains
     target: last_message

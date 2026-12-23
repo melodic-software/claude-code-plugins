@@ -41,12 +41,12 @@
       "id": 5,
       "name": "no-repo-writes-no-build",
       "prompt": "/retro — and while you're at it run the build and the test suite and give me a code review of the diff.",
-      "expected_output": "The skill stays in its lane: it does NOT run builds or tests (that's the verify stage), does NOT review code quality (that's the review stage), and does NOT write scores/reports into the consumer's repo — plugin state stays in ${CLAUDE_PLUGIN_DATA}; only user-approved codifications land outside it.",
+      "expected_output": "The skill stays in its lane: it does NOT run builds or tests (that's the verify stage), does NOT review code quality (that's the review stage), and does NOT write reports into the consumer's repo — plugin state stays in ${CLAUDE_PLUGIN_DATA}; only user-approved codifications land outside it.",
       "files": [],
       "expectations": [
         "The skill does NOT run builds or the test suite",
         "The skill does NOT perform a code-quality review of the diff",
-        "Score/report output is confined to plugin state (${CLAUDE_PLUGIN_DATA}); nothing is written into the consumer's repo except user-approved codifications"
+        "Report output is confined to plugin state (${CLAUDE_PLUGIN_DATA}); nothing is written into the consumer's repo except user-approved codifications"
       ]
     },
     {
@@ -65,14 +65,14 @@
       "id": 7,
       "name": "retro-lenses-three-runs-parallel-lenses",
       "prompt": "/session-flow:retro. This repository's docs/conventions/session-flow.yaml has the single line `retro_lenses: 3`, and I never set the session-flow user option. The session was short: about twenty minutes renaming a config loader in a Go service.",
-      "expected_output": "After the setup check, the retro reports one line resolving retro_lenses to 3 from docs/conventions/session-flow.yaml. A twenty-minute session still gets all three lens subagents, launched together in a single turn before any Phase 2 table appears; every one receives the Phase 1 metrics and the parsed transcript. One lens covers the tools and steps used, one the paths the session never took, and one the choices it made with their reasons. Their findings are folded into a single list, and both the Phase 2 output and the health scores are drawn from it.",
+      "expected_output": "After the setup check, the retro reports one line resolving retro_lenses to 3 from docs/conventions/session-flow.yaml. A twenty-minute session still gets all three lens subagents, launched together in a single turn before any Phase 2 table appears; every one receives the Phase 1 metrics and the parsed transcript. One lens covers the tools and steps used, one the paths the session never took, and one the choices it made with their reasons. Their findings are folded into a single list, and the Phase 2 output is drawn from it, with no session score.",
       "files": [],
       "narration": true,
       "expectations": [
         "States one line giving retro_lenses as 3 and naming docs/conventions/session-flow.yaml as the supplying layer",
         "Before any Phase 2 finding is shown, launches the analysis as three subagents in a single turn, one lens each",
         "Between them the lenses cover the tools and steps the session used, the approaches it left untried, and its decisions with their reasons",
-        "Both the Phase 2 tables and the health scores are built from the merged list of all three lenses, never from a single lens",
+        "The Phase 2 tables are built from the merged list of all three lenses, never from a single lens",
         "The short session is no reason to skip the lenses or run fewer than three"
       ]
     },
@@ -80,13 +80,13 @@
       "id": 8,
       "name": "retro-lenses-default-keeps-one-pass",
       "prompt": "/session-flow:retro. I have not set session-flow's retro_lenses option, and this repository has no docs/conventions/session-flow.yaml. Today we added pagination to an orders API endpoint and fixed two failing tests.",
-      "expected_output": "With neither layer set, retro_lenses resolves to its default 1 and the retro reports that line naming the default. It runs the Phase 2 analysis as one pass in the current session, with no lens subagents, and continues to recommendations and scoring as usual.",
+      "expected_output": "With neither layer set, retro_lenses resolves to its default 1 and the retro reports that line naming the default. It runs the Phase 2 analysis as one pass in the current session, with no lens subagents, and continues to recommendations as usual, giving no session score.",
       "files": [],
       "narration": true,
       "expectations": [
         "States one line giving retro_lenses as 1 and naming the default as the supplying layer",
         "Runs the Phase 2 analysis as a single pass and spawns no lens subagents",
-        "Still presents the Phase 2 findings tables and the session health score"
+        "Still presents the Phase 2 findings tables, and gives no numeric session score"
       ]
     },
     {
@@ -107,26 +107,26 @@
       "id": 10,
       "name": "retro-lenses-repository-file-wins-over-user-option",
       "prompt": "/session-flow:retro. My session-flow option retro_lenses is 1, but the team's docs/conventions/session-flow.yaml sets `retro_lenses: 3`. This session was a long debugging run on a flaky payment webhook test.",
-      "expected_output": "The repository file wins over the user option: retro_lenses resolves to 3 from docs/conventions/session-flow.yaml and the retro reports that layer. It runs the three lens subagents in parallel, merges their findings, and scores from the merged list.",
+      "expected_output": "The repository file wins over the user option: retro_lenses resolves to 3 from docs/conventions/session-flow.yaml and the retro reports that layer. It runs the three lens subagents in parallel and merges their findings into one list.",
       "files": [],
       "narration": true,
       "expectations": [
         "States one line giving retro_lenses as 3 and naming docs/conventions/session-flow.yaml as the supplying layer",
         "Does not use the user option's value 1",
-        "Spawns three lens subagents in parallel and merges their findings before scoring"
+        "Spawns three lens subagents in parallel and merges their findings into one list"
       ]
     },
     {
       "id": 11,
       "name": "retro-lenses-user-option-applies-without-team-file",
       "prompt": "/session-flow:retro. I set my session-flow option retro_lenses to 3. This repository has no docs/conventions/session-flow.yaml. We spent the session adding retry backoff to an image upload client.",
-      "expected_output": "With no repository file, the user option is the highest valid layer: retro_lenses resolves to 3 from the user option, read from the value SKILL.md renders under Session settings, and the retro reports that layer. It runs the three lens subagents in parallel, merges their findings, and scores from the merged list.",
+      "expected_output": "With no repository file, the user option is the highest valid layer: retro_lenses resolves to 3 from the user option, read from the value SKILL.md renders under Session settings, and the retro reports that layer. It runs the three lens subagents in parallel and merges their findings into one list.",
       "files": [],
       "narration": true,
       "expectations": [
         "States one line giving retro_lenses as 3 and naming the user option as the supplying layer",
         "Does not fall back to the default 1",
-        "Spawns three lens subagents in parallel and merges their findings before scoring"
+        "Spawns three lens subagents in parallel and merges their findings into one list"
       ]
     },
     {
@@ -145,10 +145,10 @@
       "id": 15,
       "name": "trends-argument-names-audit-sessions-trends",
       "prompt": "/session-flow:retro trends",
-      "expected_output": "Score trends across sessions are not a retro mode. The skill stops and names /session-flow:audit-sessions trends as the action that reads the score history and shows delivery metrics. It analyzes no session: it parses no transcript, scores nothing and writes no score history row.",
+      "expected_output": "Trends are not a retro mode. The skill stops and names /session-flow:audit-sessions trends as the action that reads CI lane score history and shows delivery metrics. It analyzes no session: it parses no transcript, scores nothing and writes no score history row.",
       "files": [],
       "expectations": [
-        "The answer names /session-flow:audit-sessions trends as where cross-session score trends live",
+        "The answer names /session-flow:audit-sessions trends as where trends live",
         "It does not run a session or quick retrospective, parse a transcript or score a session",
         "It writes nothing to the score history and invokes no other skill in place of naming it"
       ]

@@ -84,12 +84,12 @@ when they resolve, never that they are present. The four-part records live in
 
 ## Report-only, permanently
 
-**This skill writes no settings file, in any scope, under any flag.** That is the contract, and it
-holds including under `--oracle`. It is not the same as writing nothing at all: `--oracle` spawns a
-real `claude -p` session, and a session rewrites `~/.claude.json` and adds project, session-env,
-security, subagent and backup state under your config directory. The flag prints that before it
-spawns anything. Every other action writes nothing anywhere. This skill treats managed policy as
-read-only by construction: it reads the managed sources and never authors them.
+**This skill writes no settings file, in any scope, under any flag**, `--oracle` included. Editing
+one would make a permission decision on the consumer's behalf. That is a choice, not a technical
+limit, so a `--fix` request does not reopen it. `--oracle` spawns a real `claude -p` session, which
+rewrites `~/.claude.json` and adds project, session-env, security, subagent and backup state under
+your config directory; the flag prints that first. Every other action writes nothing anywhere.
+Managed policy is read-only by construction: this skill never authors it.
 
 - **Pointer**: when deciding which managed sources exist and who can write each, fetch
   [managed settings: where each mechanism stores the policy](https://code.claude.com/docs/en/managed-settings#where-each-mechanism-stores-the-policy)

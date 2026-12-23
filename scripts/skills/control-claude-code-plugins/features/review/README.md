@@ -4,7 +4,6 @@ The skills of `plugins/review`. Each one is driven with `<plugin-dir>` set to `p
 
 ## Parts
 
-- `code-review`: Org CI code-review lane command for a GitHub pull request.
 - `council`: Configurable reviewer panel chosen per change, with optional fix rounds.
 - `explain-change`: Change digest for a pull request, markdown record plus an interactive view.
 - `fanout`: Fan review out across every reviewer surface into one ranked report.

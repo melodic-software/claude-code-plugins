@@ -15,6 +15,13 @@ $ playwright-cli open https://example.com
 - [Snapshot](.playwright-cli/page-2026-04-24T15-39-48-407Z.yml)
 ```
 
+**That reply is a fresh snapshot.** Wherever this skill says to take one, use the reply to your last
+command. It names a revision (`### Snapshot r2`). A small change is printed as
+`### Snapshot changes since r1`, a diff with the new refs, so there is no file to read; `- None` means
+the page did not change; a new revision with no changes section is a large change, so read its file.
+Run `snapshot` yourself when the page changed on its own, when a ref is refused, or with
+`--filename=<artifacts>/...` to keep a capture as evidence.
+
 YAML is an accessibility tree with role-based entries and refs (`e2`, `e37`, `e48`):
 
 ```yaml

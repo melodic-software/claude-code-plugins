@@ -289,11 +289,11 @@ catalogue's own meta:
 - **Respect postures.** `never-recommend` rows (net-negative) are disclosed with their price,
   never offered as actions; `disclose-only` rows are explained, not pushed; `report-only` rows
   (vendor weight) appear as the honest unaddressable floor.
-- **Honor recheck triggers.** A row whose trigger has plausibly fired (version jump past the
-  catalogue's `verifiedAgainst`, upstream page moved) is re-verified against a fresh fetch of its
-  citations before being offered, and a measured result always outranks the catalogue's stored
-  expectation. On a version jump, also run the binary-strings existence check against the
-  stamped binary (docs pages move; the binary is what the consumer actually runs):
+- **Honor recheck triggers.** Before offering a row whose own `recheckTrigger` has fired, or whose name
+  the check below does not find, re-verify it against a fresh fetch of its citations. A newer Claude
+  Code version alone fires none. A measured result always outranks the catalogue's stored
+  expectation. On every audit, run the binary-strings check against the stamped
+  binary (docs pages move; the binary is what the consumer actually runs):
 
   ```shell
   node "${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/measure.mjs" verify-catalogue \
@@ -354,12 +354,12 @@ otherwise use the payload's share of the measured window.
 
 ## Next
 
-- A measured trim is worth applying: /context-budget:audit fix.
-- Most of the payload is plugins this folder does not use: /plugin-profiles:profile.
+- Apply a trim: /context-budget:audit fix.
+- Unused plugins: /plugin-profiles:profile.
 
 ## Related
 
-- Settings correctness or permission-rule state: /harness-config:audit.
+- Settings or rules: /harness-config:audit.
 
 ## Gotchas
 
@@ -383,7 +383,8 @@ Each of these produces a confidently wrong number unless the engine's guard is h
 
 Bare invocation is the audit. It changes no configuration. When a measured result suggests a
 trim, print the exact config the operator would apply and let them apply it, with the ledger
-loop verifying the result. For persistent denies, print a `permissions.deny` entry, never a
+loop verifying the result. **End with report.md item 8: `/context-budget:audit fix` (project edit), re-measure and ledger.**
+For persistent denies, print a `permissions.deny` entry, never a
 `disallowedTools` settings key (the engine.md "Mechanism claims and citations" table carries the
 pointer).
 

@@ -85,7 +85,7 @@ doc-derived checks. Nothing project-specific is baked into the plugin.
 
 ## Configuration
 
-One `userConfig` option: **`native_suggestions`** (`on` or `off`, default `on`). Whether `stateless`
+One `userConfig` option: **`native_suggestions`** (`off` or `on`, default `off`). Whether `stateless`
 suggests `/memory`, a Claude Code command only you can run. A run called with `--unattended` never
 suggests it and writes `Withheld suggestion (unattended): /memory` instead. The plugin reads no team
 `harness-memory.yaml`, so the option is the only layer. State: `audit` reports persist under the plugin's `${CLAUDE_PLUGIN_DATA}` directory.
@@ -105,7 +105,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /memory. on (default) shows them in attended runs; off hides them. |
+| `native_suggestions` | string | `"off"` | Whether skills suggest Claude Code commands only you can run, such as /memory. off (default) hides them; on shows them in attended runs. |
 
 ### How to set these
 

@@ -149,14 +149,11 @@ fi
 
 if ((json_mode == 0)); then
   # shellcheck disable=SC2016 # jq program, not shell expansion
-  jq -nrR --arg mode "$mode" --arg enabled "$enabled" --arg budgets "$budgets" '
+  jq -L "$SCRIPT_DIR" -nrR --arg mode "$mode" --arg enabled "$enabled" --arg budgets "$budgets" '
+include "redact";
 def q($p): sort as $s | ($s | length) as $n | (($n - 1) * $p) as $h | ($h | floor) as $lo
   | if $lo + 1 < $n then $s[$lo] + ($h - $lo) * ($s[$lo + 1] - $s[$lo]) else $s[$lo] end;
 def r: . + 0.5 | floor;
-def clean: tostring | gsub("[\\p{Cc}\\p{Cf}]"; "")
-  | gsub("(?<![A-Za-z0-9_-])(?<k>DATABASE_URL|CONNECTION_STRING|(AWS|GITHUB|GH)_[A-Za-z0-9_]*|([A-Za-z0-9_]*_)?(TOKEN|KEY|SECRET|PASSWORD|PASSWD|CREDENTIALS?|AUTH)|--?(?!(SORT|CACHE|PRIMARY|PARTITION|FOREIGN|IDEMPOTENCY|GROUP|HASH)-KEY=)([A-Za-z0-9]+[_-])*(TOKEN|KEY|SECRET|PASSWORD|PASSWD|CREDENTIALS?|AUTH))=(\"[^\"]*\"|\\x27[^\\x27]*\\x27|[^[:space:]\"\\x27]*)"; "\(.k)=[redacted]"; "i")
-  | gsub("(?<s>[A-Za-z][A-Za-z0-9+.-]*://)[^/[:space:]@]+@"; "\(.s)[redacted]@")
-  | gsub("(?=[A-Za-z+_-]*[0-9])[A-Za-z0-9+_-]{32,}={0,2}"; "[redacted-token]");
 [inputs | fromjson? | objects] as $recs
 | [ ($recs[] | select(.subtype? == "stop_hook_summary")
       | {event: "Stop", coverage: "complete",
@@ -184,7 +181,7 @@ def clean: tostring | gsub("[\\p{Cc}\\p{Cf}]"; "")
         | .reason = (if .budget != null and .p95 > .budget then "p95>budget"
                      elif .coverage == "sampled" then "sampled" else "" end))) as $rows
     | (["lane", "hook_event", "fires", "p50", "p95", "budget", "reason"] | @tsv),
-      ($rows[] | ["unknown", (.event | clean), .n, .p50, .p95, (.budget // "n/a"), .reason] | @tsv),
+      ($rows[] | ["unknown", (.event | redact), .n, .p50, .p95, (.budget // "n/a"), .reason] | @tsv),
       (if any($rows[]; .reason == "p95>budget") then "" | halt_error(1) else empty end)
   else
     ($firings | map(.event as $e | .coverage as $c | .hooks[] | .event = $e | .coverage = $c)
@@ -192,18 +189,18 @@ def clean: tostring | gsub("[\\p{Cc}\\p{Cf}]"; "")
       | map({event: .[0].event, command: .[0].command, coverage: .[0].coverage,
              n: length, median: (map(.ms) | q(0.5) | r)})) as $rows
     | "event\tsamples\tmedian_ms\tcoverage\thook",
-      ($rows[] | [(.event | clean), .n, .median, .coverage, (.command | clean)] | @tsv),
+      ($rows[] | [(.event | redact), .n, .median, .coverage, (.command | hook_label)] | @tsv),
       "",
       "slowest hook per event (hooks on one event run in parallel: never sum them)",
       "event\tmedian_ms\thook",
-      ($rows | group_by(.event)[] | max_by(.median) | [(.event | clean), .median, (.command | clean)] | @tsv),
+      ($rows | group_by(.event)[] | max_by(.median) | [(.event | redact), .median, (.command | hook_label)] | @tsv),
       "",
       "unsampled enabled hooks (attachment records likely skip silent successful hooks)",
       "event\thook",
       ($enabled | split("\n")[] | select(test("^[[:space:]]*(#|$)") | not) | split("\t")
         | select(length >= 2) | {event: .[0], command: (.[1:] | join("\t"))}
         | select(. as $h | $rows | any(.event == $h.event and .command == $h.command) | not)
-        | [(.event | clean), (.command | clean)] | @tsv)
+        | [(.event | redact), (.command | hook_label)] | @tsv)
   end
 ' "${paths[@]}"
   exit $?
@@ -213,7 +210,7 @@ elapsed_ms=$(($(obs_now_ms) - OBS_START_MS))
 ((elapsed_ms >= 0)) || elapsed_ms=0
 
 # shellcheck disable=SC2016 # jq program, not shell expansion
-jq -cnR \
+jq -L "$SCRIPT_DIR" -cnR \
   --arg mode "$mode" \
   --arg enabled "$enabled" \
   --arg budgets "$budgets" \
@@ -221,13 +218,10 @@ jq -cnR \
   --argjson unattended "$unattended" \
   --argjson elapsed_ms "$elapsed_ms" \
   --argjson pre_gaps "[$pre_gaps_csv]" '
+include "redact";
 def q($p): sort as $s | ($s | length) as $n | (($n - 1) * $p) as $h | ($h | floor) as $lo
   | if $lo + 1 < $n then $s[$lo] + ($h - $lo) * ($s[$lo + 1] - $s[$lo]) else $s[$lo] end;
 def r: . + 0.5 | floor;
-def clean: tostring | gsub("[\\p{Cc}\\p{Cf}]"; "")
-  | gsub("(?<![A-Za-z0-9_-])(?<k>DATABASE_URL|CONNECTION_STRING|(AWS|GITHUB|GH)_[A-Za-z0-9_]*|([A-Za-z0-9_]*_)?(TOKEN|KEY|SECRET|PASSWORD|PASSWD|CREDENTIALS?|AUTH)|--?(?!(SORT|CACHE|PRIMARY|PARTITION|FOREIGN|IDEMPOTENCY|GROUP|HASH)-KEY=)([A-Za-z0-9]+[_-])*(TOKEN|KEY|SECRET|PASSWORD|PASSWD|CREDENTIALS?|AUTH))=(\"[^\"]*\"|\\x27[^\\x27]*\\x27|[^[:space:]\"\\x27]*)"; "\(.k)=[redacted]"; "i")
-  | gsub("(?<s>[A-Za-z][A-Za-z0-9+.-]*://)[^/[:space:]@]+@"; "\(.s)[redacted]@")
-  | gsub("(?=[A-Za-z+_-]*[0-9])[A-Za-z0-9+_-]{32,}={0,2}"; "[redacted-token]");
 def envelope($cands; $gaps; $status):
   {
     schema_version: "candidate-handoff/v1",
@@ -269,7 +263,7 @@ def envelope($cands; $gaps; $status):
   elif $mode == "latency" then
     ($firings | map(select(.keyless | not)) | group_by(.event) | map(
       (map(.hooks | map(.ms) | max)) as $ms
-      | {event: (.[0].event | clean), coverage: .[0].coverage, fires: ($ms | length),
+      | {event: (.[0].event | redact), coverage: .[0].coverage, fires: ($ms | length),
          p50_ms: ($ms | q(0.5) | r), p95_ms: ($ms | q(0.95) | r)}
       | .budget_ms = (if .coverage == "complete" then ($budget[.event] // null) else null end)
       | .reason = (if .budget_ms != null and .p95_ms > .budget_ms then "p95>budget"
@@ -316,13 +310,13 @@ def envelope($cands; $gaps; $status):
   else
     ($firings | map(.event as $e | .coverage as $c | .hooks[] | .event = $e | .coverage = $c)
       | group_by([.event, .command])
-      | map({event: (.[0].event | clean), hook: (.[0].command | clean), raw_event: .[0].event, raw_command: .[0].command,
+      | map({event: (.[0].event | redact), hook: (.[0].command | hook_label), raw_event: .[0].event, raw_command: .[0].command,
              coverage: .[0].coverage, samples: length, median_ms: (map(.ms) | q(0.5) | r)})) as $rows
     | ([$rows | group_by(.event)[] | max_by(.median_ms) | {event, median_ms, hook}]) as $slowest
     | ([$enabled | split("\n")[] | select(test("^[[:space:]]*(#|$)") | not) | split("\t")
         | select(length >= 2) | {event: .[0], command: (.[1:] | join("\t"))}
         | select(. as $h | $rows | any(.raw_event == $h.event and .raw_command == $h.command) | not)
-        | {event: (.event | clean), hook: (.command | clean)}]) as $unsampled
+        | {event: (.event | redact), hook: (.command | hook_label)}]) as $unsampled
     | if $unattended == 1 then
         ([$rows[] | ($budget[.event] // null) as $b | select($b != null and .median_ms > $b) | {
           id: ("hook-transcript-slow-hook:" + .event + ":" + .hook),

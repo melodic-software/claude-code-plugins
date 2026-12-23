@@ -5,14 +5,17 @@
  * Usage: node watch/finalize-vision.js [--dry-run] <slice-dir>
  *
  * Wraps ONLY the mechanical sub-chains that aggregate/render LLM-authored facts,
- * in order: merge → validate → render-triage-log, then render-quality-audit, then
- * render-key-frames-manifest. Judgment steps (Pass-2 PNG detail reads, promotion
+ * in order: merge → validate → render-triage-log, then render-quality-audit when the slice
+ * carries an audit, then render-key-frames-manifest. Judgment steps (Pass-2 PNG detail reads, promotion
  * verdicts) stay inline in the skill session — they are NOT part of this orchestrator.
  */
+
+import fs from "node:fs";
 
 import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
 
+import { LANES, lanePath } from "../lib/slice-lanes.js";
 import { mergeTriageJson } from "./merge-triage-json.js";
 import { renderKeyFramesManifest } from "./render-key-frames-manifest.js";
 import { renderQualityAudit } from "./render-quality-audit.js";
@@ -41,7 +44,9 @@ export function finalizeVisionSteps(sliceDir) {
       },
     },
     { name: "render-triage-log", run: () => renderTriageLog(sliceDir) },
-    { name: "render-quality-audit", run: () => renderQualityAudit(sliceDir) },
+    ...(fs.existsSync(lanePath(sliceDir, LANES.keyFrames, "key-frame-quality-audit.json"))
+      ? [{ name: "render-quality-audit", run: () => renderQualityAudit(sliceDir) }]
+      : []),
     { name: "render-key-frames-manifest", run: () => renderKeyFramesManifest(sliceDir) },
   ];
 }

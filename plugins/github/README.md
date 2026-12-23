@@ -65,7 +65,7 @@ suppresses the offer when `false`. That is an advisory gate honored by the skill
 kill-switch; the hard gate is the per-action user confirm. Guided manual steps with a deep link
 remain the always-available fallback.
 
-A second setting, `native_suggestions` (`on` or `off`, default `on`), controls whether `/github:advise`
+A second setting, `native_suggestions` (`off` or `on`, default `off`), controls whether `/github:advise`
 suggests `/install-github-app`, a Claude Code command only you can run. It is a plugin option only:
 this plugin has no team yaml. A run called with `--unattended` never suggests it and writes
 `Withheld suggestion (unattended): /install-github-app` instead.
@@ -90,7 +90,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `offer_browser_automation` | boolean | `true` | When a settings surface is UI-only, offer opt-in browser automation (never auto-fired; every action individually confirmed). Set false to suppress the offer entirely. Advisory: honored by the skills' prose, layered under the per-action confirm. |
-| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /install-github-app. on (default) shows them in attended runs; off hides them. |
+| `native_suggestions` | string | `"off"` | Whether skills suggest Claude Code commands only you can run, such as /install-github-app. off (default) hides them; on shows them in attended runs. |
 
 ### How to set these
 

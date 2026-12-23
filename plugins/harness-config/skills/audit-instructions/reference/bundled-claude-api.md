@@ -33,6 +33,7 @@ Both surfaces judge prompt text against current-model doctrine, and neither repl
   target-model scope, deterministic pre-scans, and citations. It covers cross-surface conflicts and
   harness-behavior claims the vendor sweep does not look for, and it never edits.
 
-The composite posture follows: run the vendor procedure on every model change and for application
-prompts; run this skill continuously on Claude Code surfaces; feed recurring gap shapes the vendor
-sweep surfaces into the catalog as rows rather than re-running the sweep to find them again.
+The composite posture follows: run the vendor procedure on every model change, through the door the
+records above name for each surface, and run this skill for the cross-surface conflicts and
+harness-behavior claims it alone covers. A vendor finding is fixed where it was found, not turned into
+a row here.

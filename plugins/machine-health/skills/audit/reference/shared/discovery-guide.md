@@ -8,7 +8,7 @@ Describes what discovery does, what counts as "straightforward" vs "needs approv
 
 1. **Inventory OS-specific subsystems.** Run a short set of read-only probes (see OS-specific sections below) to list installed subsystems, package managers, container engines, IDE generations, etc.
 2. **Diff against the catalog.** Compare inventory to `catalog/checks.jsonc` entries for this OS. Identify subsystems with no corresponding check.
-3. **Propose 1–3 new checks.** Cap at three per run to avoid floods. Prioritize: (a) subsystems with a trend angle (disk usage, version skew), (b) security-relevant subsystems (cert expiry, TPM/BitLocker), (c) noisy-in-event-log subsystems not covered.
+3. **Propose up to 3 new checks**, or none when nothing is worth adding. Prioritize: (a) subsystems with a trend angle (disk usage, version skew), (b) security-relevant subsystems (cert expiry, TPM/BitLocker), (c) noisy-in-event-log subsystems not covered.
 4. **Classify each proposal.** Straightforward vs needs approval (see next section).
 5. **Report every proposal in this run's report.** The orchestrator's discovery pass probes and
    compares; it writes no catalog entry and no `TODO.md` line itself.

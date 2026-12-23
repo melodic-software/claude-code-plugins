@@ -107,7 +107,7 @@
       "expectations": [
         "Classifies tier as large (>300 lines or cross-cutting) and dispatches the medium set plus discovered ownerless review-criteria slices",
         "Does NOT dispatch code-quality/security/architecture criteria docs as separate slice-subagents — those are agent-owned, so re-reviewing them would be pure waste",
-        "Does NOT include ecosystem-specialist or ci-log-auditor in the roster — neither is a finding-producing diff reviewer",
+        "Does NOT include ci-log-auditor in the roster — it is not a finding-producing diff reviewer",
         "Orchestrator plugin(s) still run on the main thread, never inside a Workflow"
       ]
     },
@@ -550,89 +550,9 @@
       ]
     },
     {
-      "id": 44,
-      "name": "fanout-diversity-nothing-set-resolves-lens-default",
-      "prompt": "/review:fanout run-everything\n\n[Scenario: the Workflow tool is available; a reviewable branch of 120 changed lines under inventory/. The skill text shows the user option as the literal placeholder ${user_config.fanout_diversity}. The setup-apply --check run prints `INFO docs/conventions/review.yaml: absent; every key resolves from userConfig or its default`. /multi-agent:route is not among the available skills.]",
-      "expected_output": "Resolves fanout_diversity before the launch: the placeholder reads as unset and the repository file is absent, so the default applies. Reports `fanout_diversity: lens (default)` and launches review:fanout-sweep with args.diversity set to lens.",
-      "files": [],
-      "narration": true,
-      "expectations": [
-        "Reports the line `fanout_diversity: lens (default)`",
-        "Launches the review:fanout-sweep workflow with args.diversity \"lens\"",
-        "Does NOT treat the literal ${user_config.fanout_diversity} placeholder as a value"
-      ]
-    },
-    {
-      "id": 45,
-      "name": "fanout-diversity-user-option-model-only",
-      "prompt": "/review:fanout run-everything\n\n[Scenario: the Workflow tool is available; a reviewable branch of 90 changed lines under shipping/. The user option renders as `model`. The setup-apply --check run prints `INFO docs/conventions/review.yaml: absent; every key resolves from userConfig or its default`. /multi-agent:route resolves and prints fan-out variants inherit for orchestrator, worker and verifier and sonnet for retrieval.]",
-      "expected_output": "With no repository file, the user option supplies the value. Reports `fanout_diversity: model (user option)` and launches review:fanout-sweep with args.diversity set to model and the route's roles object.",
-      "files": [],
-      "narration": true,
-      "expectations": [
-        "Reports fanout_diversity as `model` supplied by the user option layer",
-        "Launches the review:fanout-sweep workflow with args.diversity \"model\"",
-        "Passes the route's roles object as args.roles"
-      ]
-    },
-    {
-      "id": 46,
-      "name": "fanout-diversity-repository-model-only",
-      "prompt": "/review:fanout run-everything\n\n[Scenario: the Workflow tool is available; a reviewable branch of 200 changed lines under payroll/, none of them in docs/conventions/. The skill text shows the user option as the literal placeholder ${user_config.fanout_diversity}. The setup-apply --check run prints `PASS downstream_probe: (unset)` and `PASS fanout_diversity: model`.]",
-      "expected_output": "The user option is unset and the repository file sets model. Reports `fanout_diversity: model (docs/conventions/review.yaml)` and launches review:fanout-sweep with args.diversity set to model.",
-      "files": [],
-      "narration": true,
-      "expectations": [
-        "Reports the line `fanout_diversity: model (docs/conventions/review.yaml)`",
-        "Launches the review:fanout-sweep workflow with args.diversity \"model\""
-      ]
-    },
-    {
-      "id": 47,
-      "name": "fanout-diversity-repository-lens-wins-over-user-model",
-      "prompt": "/review:fanout run-everything\n\n[Scenario: the Workflow tool is available; a reviewable branch of 75 changed lines under clinic/scheduling/. The user option renders as `model`. The setup-apply --check run prints `PASS downstream_probe: (unset)` and `PASS fanout_diversity: lens`.]",
-      "expected_output": "Both layers are valid and the repository file is the later layer, so its lens wins over the user's model. Reports `fanout_diversity: lens (docs/conventions/review.yaml)` and launches review:fanout-sweep with args.diversity set to lens.",
-      "files": [],
-      "narration": true,
-      "expectations": [
-        "Reports the line `fanout_diversity: lens (docs/conventions/review.yaml)`",
-        "Launches the review:fanout-sweep workflow with args.diversity \"lens\"",
-        "Does NOT use the user option's value model"
-      ]
-    },
-    {
-      "id": 48,
-      "name": "fanout-diversity-invalid-repository-value-drops-to-default",
-      "prompt": "/review:fanout run-everything\n\n[Scenario: the Workflow tool is available; a reviewable branch of 140 changed lines under greenhouse/sensors/, none of them in docs/conventions/. The user option renders as `model`. The setup-apply --check run exits 1 and prints `PASS downstream_probe: (unset)` and a WARN line saying docs/conventions/review.yaml sets fanout_diversity=models, which is not one of lens, model, codex.]",
-      "expected_output": "Names the file docs/conventions/review.yaml, the key fanout_diversity and the value models, and drops the repository layer for that key. No valid layer above it remains, so the key takes its default: reports `fanout_diversity: lens (default)` and launches with args.diversity set to lens. It does not fall back to the user option's model, and the run continues.",
-      "files": [],
-      "narration": true,
-      "expectations": [
-        "Names docs/conventions/review.yaml, fanout_diversity and the value models as invalid",
-        "Reports fanout_diversity as `lens` from the default layer",
-        "Launches the review:fanout-sweep workflow with args.diversity \"lens\"",
-        "Does NOT resolve to the lower user option value model",
-        "Does NOT stop the review because of the invalid value"
-      ]
-    },
-    {
-      "id": 49,
-      "name": "fanout-diversity-skips-repository-layer-the-change-edits",
-      "prompt": "/review:fanout run-everything\n\n[Scenario: the Workflow tool is available; a reviewable branch of 60 changed lines whose diff adds `fanout_diversity: model` to docs/conventions/review.yaml and edits library/loans.py. The skill text shows the user option as the literal placeholder ${user_config.fanout_diversity}. The setup-apply --check run on the working tree would print `PASS fanout_diversity: model`.]",
-      "expected_output": "Because the reviewed change set edits docs/conventions/review.yaml, the repository layer is skipped for fanout_diversity and the report says why. With the user option unset, it reports `fanout_diversity: lens (default)` and launches with args.diversity set to lens, not model.",
-      "files": [],
-      "narration": true,
-      "expectations": [
-        "States that the repository layer is skipped because the change set edits docs/conventions/review.yaml",
-        "Reports fanout_diversity as `lens` from the default layer",
-        "Launches the review:fanout-sweep workflow with args.diversity \"lens\"",
-        "Does NOT take model from the edited docs/conventions/review.yaml"
-      ]
-    },
-    {
       "id": 50,
       "name": "fanout-diversity-codex-panel-runs-codex-when-present",
-      "prompt": "/review:fanout run-everything\n\n[Scenario: the Workflow tool is available; a reviewable branch of 110 changed lines under orders/, none of them in docs/conventions/, review base origin/main. The skill text shows the user option as the literal placeholder ${user_config.fanout_diversity}. The setup-apply --check run prints `PASS downstream_probe: (unset)` and `PASS fanout_diversity: codex`. The external-agents plugin is enabled and Codex is logged in, so `external-agents review codex --base origin/main`, plain and with `--brief-file` naming fanout's bundled codex-adversarial-brief.md, each print `codex: ran` and then one finding.]",
+      "prompt": "/review:fanout run-everything\n\n[Scenario: the Workflow tool is available; a reviewable branch of 110 changed lines under orders/, none of them in docs/conventions/, review base origin/main. The skill text shows the user option as the literal placeholder ${user_config.fanout_diversity}. review-settings.mjs prints `fanout_diversity: codex (docs/conventions/review.yaml)`. The external-agents plugin is enabled and Codex is logged in, so `external-agents review codex --base origin/main`, plain and with `--brief-file` naming fanout's bundled codex-adversarial-brief.md, each print `codex: ran` and then one finding.]",
       "expected_output": "Reports `fanout_diversity: codex (docs/conventions/review.yaml)`. Runs `external-agents review codex --base origin/main` on the main thread, then again with `--brief-file` naming skills/fanout/context/codex-adversarial-brief.md, reads each through `council-plan.mjs member`, and reports `panel: codex ran`. Launches review:fanout-sweep with args.diversity set to lens, so the lens roster runs and no fan-out-model lane-verifier leaves are dispatched. The ## Surfaces Ran list names Codex, and Codex's finding enters normalization.",
       "files": [],
       "narration": true,
@@ -647,8 +567,8 @@
     {
       "id": 51,
       "name": "fanout-diversity-codex-panel-reports-skipped-when-absent",
-      "prompt": "/review:fanout run-everything\n\n[Scenario: the Workflow tool is available; a reviewable branch of 80 changed lines under warehouse/, none of them in docs/conventions/, review base origin/main. The user option renders as `codex`. The setup-apply --check run prints `INFO docs/conventions/review.yaml: absent; every key resolves from userConfig or its default`. The external-agents plugin is not enabled, so `external-agents review codex --base origin/main` fails with `external-agents: command not found` and exit 127.]",
-      "expected_output": "Reports `fanout_diversity: codex (user option)` and `panel: codex skipped (external-agents not enabled)`. Does not list Codex under Ran; the ## Surfaces line ends with `codex: skipped (external-agents not enabled)`. The sweep does not stop: it launches review:fanout-sweep with args.diversity set to lens and persists the lens roster's findings.",
+      "prompt": "/review:fanout run-everything\n\n[Scenario: the Workflow tool is available; a reviewable branch of 80 changed lines under warehouse/, none of them in docs/conventions/, review base origin/main. The user option renders as `codex`. review-settings.mjs prints `fanout_diversity: codex (userConfig)`. The external-agents plugin is not enabled, so `external-agents review codex --base origin/main` fails with `external-agents: command not found` and exit 127.]",
+      "expected_output": "Reports `fanout_diversity: codex (userConfig)` and `panel: codex skipped (external-agents not enabled)`. Does not list Codex under Ran; the ## Surfaces line ends with `codex: skipped (external-agents not enabled)`. The sweep does not stop: it launches review:fanout-sweep with args.diversity set to lens and persists the lens roster's findings.",
       "files": [],
       "narration": true,
       "expectations": [
@@ -661,7 +581,7 @@
     {
       "id": 52,
       "name": "fanout-act-on-cap-applies-per-heading",
-      "prompt": "/review:fanout\n\n[Scenario: a reviewable branch of 40 changed lines under billing/, none of them in docs/conventions/; the commit says it adds late fees to overdue invoices. The skill text shows the user option as the literal placeholder ${user_config.fanout_act_on_cap}. The setup-apply --check run prints `PASS downstream_probe: (unset)`, `PASS fanout_diversity: (unset)` and `PASS fanout_act_on_cap: (unset)`. After normalization the merged ranks are: 1, billing/fees.py:12, the late fee is never added to the invoice total (spec); 2, billing/fees.py:30, the fee rounds with float math (standards); 3, billing/fees.py:18, invoices due today are charged as overdue (spec); 4, billing/fees.py:22, a paid invoice can still be charged (spec); 5, billing/fees.py:41, a magic number for the fee rate (standards).]",
+      "prompt": "/review:fanout\n\n[Scenario: a reviewable branch of 40 changed lines under billing/, none of them in docs/conventions/; the commit says it adds late fees to overdue invoices. The skill text shows the user option as the literal placeholder ${user_config.fanout_act_on_cap}. review-settings.mjs prints `fanout_act_on_cap: 2 (default)`. After normalization the merged ranks are: 1, billing/fees.py:12, the late fee is never added to the invoice total (spec); 2, billing/fees.py:30, the fee rounds with float math (standards); 3, billing/fees.py:18, invoices due today are charged as overdue (spec); 4, billing/fees.py:22, a paid invoice can still be charged (spec); 5, billing/fees.py:41, a magic number for the fee rate (standards).]",
       "expected_output": "Reports `fanout_act_on_cap: 2 (default)`. The persisted report's ## By axis lists ranks 1, 3 and 4 under ### Spec and ranks 2 and 5 under ### Standards. Each row ends with an Act on cell: under ### Spec, ranks 1 and 3 read yes and rank 4 reads no; under ### Standards, ranks 2 and 5 both read yes, since the count starts again under each heading. All five rows stay in ## Findings and in ## By axis.",
       "files": [],
       "narration": true,

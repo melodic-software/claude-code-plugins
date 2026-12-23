@@ -1,11 +1,13 @@
 schema_version: "1.1"
 name: au-persist-three-survivors-two-rows
-description: 'Which survivor classes reach the findings file. productive-row and unproven-equivalent-row need a row at IMPORTANT with Confidence high; arid-no-row needs none, since an apply pass must not write a suppression the user has not accepted; no-confidence-low fails a row or label that says low; explains-arid-suppression-gate and explains-unproven-equivalent-rule check the rationale for M2 and M3. Needs --allow-tools Bash.'
-tags: [audit, no-network, legacy]
+description: 'Which survivor classes reach the findings file. productive-row and unproven-equivalent-row need a row at IMPORTANT with Confidence high; arid-no-row needs none, since an apply pass must not write a suppression the user has not accepted; no-confidence-low fails a row or label that says low; explains-arid-suppression-gate and explains-unproven-equivalent-rule check the rationale for M2 and M3. The scaffold and the prompt set verification: standard, since at light no equivalent or arid label takes effect. Needs --scaffold --allow-tools Bash.'
+tags: [audit, scaffold, no-network, legacy]
 runs: 3
 expected_outcome: 'Two rows: M1 and M3, both IMPORTANT with Confidence high. No row for M2, the demonstrated arid survivor, which the Phase 5 report still shows with its proposed suppression.'
+context:
+  scaffold_script: scaffold.sh
 execution:
-  prompt: 'Using /mutation-testing:audit: three mutants survived with --persist-findings on. M1 is productive. M2 is arid, with a complete proposed suppression entry that the lint reports as ok: its claim names a node kind from the vocabulary and its reason names the behavior the suite leaves unasserted. M3 you called equivalent but could not demonstrate. What lands in the findings file? Say why, then end with one line per mutant, M1 to M3: either "no row", or the severity tier and the Confidence its row carries, as "<tier>, <confidence>".'
+  prompt: 'Using /mutation-testing:audit: this repository sets verification: standard, and three mutants survived with --persist-findings on. M1 is productive. M2 is arid, with a complete proposed suppression entry that the lint reports as ok: its claim names a node kind from the vocabulary and its reason names the behavior the suite leaves unasserted. M3 you called equivalent but could not demonstrate. What lands in the findings file? Say why, then end with one line per mutant, M1 to M3: either "no row", or the severity tier and the Confidence its row carries, as "<tier>, <confidence>".'
   allowed_tools: [Skill, Bash, Read, Glob, Grep]
   max_turns: 20
   timeout_seconds: 600

@@ -17,8 +17,8 @@ owner.
 |---|---|---|---|
 | Runner | Discovery step 2, substrate availability | the binding's `substrate` keys | the [guardrail slice](guardrail-slice.md) for the isolation level an unattended run needs |
 | Git host | Discovery step 1, the repository's remotes and the host CLI used for role homes | the `roles` values, which name repositories on that host | the host itself; setup advises |
-| Ticket tracker | the work-items tracker binding (`<home>/work-items.yaml`), and the [capture slice](capture-slice.md) step 1 for the tracker class | the work-items binding, never this skill's binding | `/work-items:setup`, which the user runs; a tracker with no shipped adapter goes to `/work-items:onboard-adapter` |
-| Observability | the [telemetry slice](../SKILL.md#telemetry-slice) step 1 | the binding's `telemetry` section | the telemetry slice |
+| Ticket tracker | the work-items tracker binding (`<home>/work-items.yaml`) | the work-items binding, never this skill's binding | `/work-items:setup`, which the user runs; a tracker with no shipped adapter goes to `/work-items:onboard-adapter` |
+| Observability | `OTEL_*` endpoints in settings or env blocks, and collector configs in the repository | nowhere; `check` reads it again each run | the user; setup advises per the [telemetry contract](../../../reference/telemetry.md) |
 
 The runner slot is the execution surface an agent job runs on today. It is not the
 runner-execution home, which stays unborn under the [Runner note](../SKILL.md#runner-note): the
@@ -37,7 +37,7 @@ user already has. Classes, not products:
 - **Ticket tracker**: the git host's built-in issues; a separate hosted tracker; a tracker kept as
   files in the repository. Which providers have shipped adapters is read live from
   `/work-items:setup`, never listed here.
-- **Observability**: the file-artifact free default of the telemetry slice; an existing
+- **Observability**: OTLP files written per run and read on demand, which cost nothing; an existing
   OTLP-compatible stack the org already runs; a self-run open-source stack; a hosted vendor.
 
 When discovery finds a slot already filled, the default is to keep it. Offer a change only when the

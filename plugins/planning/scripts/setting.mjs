@@ -10,8 +10,10 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PLUGIN = "planning";
 const DEFAULT_HOME = "docs/conventions";
 const KEYS = new Set(["native_suggestions", "ask_when", "domain_docs"]);
+const DROPPED_LAYER_VALUE = { native_suggestions: "on" };
+const UNSET_OPTION_VALUE = { native_suggestions: "auto" };
 const LAYER_NAMES = { userConfig: "user", team: "team", local: "personal" };
-const USAGE = "usage: setting.mjs get <key> [--user <userConfig value>] [--root <repository>]\n";
+const USAGE = "usage: setting.mjs get <key> [--user <userConfig value>] [--default <value when no layer sets it>] [--root <repository>]\n";
 
 const readJson = (path) => JSON.parse(readFileSync(join(ROOT, path), "utf8"));
 
@@ -30,20 +32,19 @@ function conventionHome(root) {
   return { home: null, why: `file layers skipped: the convention home is unresolved (${cause})` };
 }
 
-function resolveKey({ key, user, root }) {
-  const schema = readJson("schemas/planning.schema.json");
+function resolveKey({ key, user, root, schema, unset }) {
   const hasOption = Object.hasOwn(readJson(".claude-plugin/plugin.json").userConfig ?? {}, key);
-  const fallback = schema.properties[key].default;
+  const fallback = DROPPED_LAYER_VALUE[key] ?? schema.properties[key].default;
   const { home, why } = conventionHome(root);
   const { layers } = readLayers({
     plugin: PLUGIN,
     projectRoot: home ? root : null,
     home: home ?? DEFAULT_HOME,
     schema,
-    userConfig: hasOption && user !== undefined ? { [key]: user } : undefined,
+    userConfig: hasOption && user !== undefined && user !== UNSET_OPTION_VALUE[key] ? { [key]: user } : undefined,
   });
   const notes = why ? [why] : [];
-  let value = fallback;
+  let value = unset ?? fallback;
   let from = "default";
   for (const layer of layers) {
     const name = LAYER_NAMES[layer.name] ?? layer.name;
@@ -54,7 +55,7 @@ function resolveKey({ key, user, root }) {
       for (const message of failed) notes.push(`dropped ${name} layer: ${message}`);
     } else if (Object.hasOwn(layer.values, key)) {
       value = layer.values[key];
-      from = layer.name === "userConfig" && value === fallback ? "default" : name;
+      from = layer.name === "userConfig" && value === (unset ?? fallback) ? "default" : name;
     }
   }
   return { value, from, notes };
@@ -63,7 +64,7 @@ function resolveKey({ key, user, root }) {
 function main(argv) {
   let parsed;
   try {
-    parsed = parseArgs({ args: argv, allowPositionals: true, options: { user: { type: "string" }, root: { type: "string" } } });
+    parsed = parseArgs({ args: argv, allowPositionals: true, options: { user: { type: "string" }, default: { type: "string" }, root: { type: "string" } } });
   } catch (e) {
     process.stderr.write(`setting: ${e.message}\n${USAGE}`);
     return 2;
@@ -77,7 +78,14 @@ function main(argv) {
     process.stderr.write(`setting: ${JSON.stringify(key)} is not a key this command resolves (${[...KEYS].join(", ")})\n`);
     return 2;
   }
-  const { value, from, notes } = resolveKey({ key, user: parsed.values.user, root: projectRoot(parsed.values.root) });
+  const schema = readJson("schemas/planning.schema.json");
+  const unset = parsed.values.default;
+  const allowed = schema.properties[key].enum;
+  if (unset !== undefined && !allowed.includes(unset)) {
+    process.stderr.write(`setting: --default ${JSON.stringify(unset)} is not a ${key} value (${allowed.join(", ")})\n`);
+    return 2;
+  }
+  const { value, from, notes } = resolveKey({ key, user: parsed.values.user, root: projectRoot(parsed.values.root), schema, unset });
   process.stdout.write(`${key}=${value} (${from})\n`);
   for (const note of notes) process.stdout.write(`${key}: ${note}\n`);
   return 0;

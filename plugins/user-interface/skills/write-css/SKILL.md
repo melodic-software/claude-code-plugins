@@ -43,8 +43,11 @@ Run the steps in order before writing CSS: step 3 needs what steps 1 and 2 found
    `${user_config.css_browser_target}`, `css_important` = `${user_config.css_important}`,
    `css_layer` = `${user_config.css_layer}`, `css_token_fallback` =
    `${user_config.css_token_fallback}`. Leave a key out when its value is empty or still reads as a
-   literal `${user_config.` placeholder. Then run
-   `node "${CLAUDE_PLUGIN_ROOT}/scripts/detect.mjs" --project "<project root>" --config --user-config "<that file>"`
+   literal `${user_config.` placeholder.
+   When every value is empty or its default (`avoid` for `css_important`, `ask` for
+   `css_token_fallback`), skip the file and `--user-config`: detect.mjs applies the same defaults.
+   Then run
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/detect.mjs" --project "<project root>" --config --signals-only --user-config "<that file>"`
    and delete the file. Read `project.browserslist`, `project.tokens`, `project.lint`,
    `project.style_files`, `project.docs`, and `config.values`, `config.provenance`, `config.prose`. Then find what
    detect cannot: the project's written CSS conventions and the existing component nearest to the

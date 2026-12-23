@@ -62,9 +62,8 @@ telemetry hooks. The hook-failure audit and the session-start prerequisite notic
 `plugin-diagnostics` plugin's.
 
 `plugin-diagnostics` is on by default for a new install only. If you installed harness-ops before
-these hooks moved out of it, updating the marketplace does not install plugin-diagnostics (ADR 0109,
-[probe row `default-on-existing-users`](../../docs/adr/0109-switch-plugin-sets-by-profile-and-gate-optional-calls-on-enabled-skills.md#probe-record-claude-code-21325-2026-11-15)),
-so nothing reports a hook that fails to launch until you run
+these hooks moved out of it, updating the marketplace does not install plugin-diagnostics (seen on
+Claude Code 2.1.325, 2026-11-15), so nothing reports a hook that fails to launch until you run
 `claude plugin install plugin-diagnostics@melodic-software`.
 
 ## Run a session clean
@@ -148,7 +147,7 @@ to set these keys, checked against
 |---|---|---|---|
 | `registry_dir` | a contained project-relative directory of letters, digits, `.`, `_`, `-`, `/` and `\` | none: `${CLAUDE_PLUGIN_DATA}` | Where `/harness-ops:known-issues` keeps `registry.json`, for everyone working in the repository. Beats the `registry_dir` option; a personal `harness-ops.local.yaml` beats it. Read from the working tree by `scripts/registry-dir.mjs`, which reports the layer that set it (`/harness-ops:setup` shows it); an absolute, drive, UNC, traversal or escaping-symlink value, or one holding any other character (the value reaches a shell command), is named and dropped, and resolves to the plugin data directory. Team and personal values join the git toplevel; the option joins the session's project directory, as it always has. |
 | `probe_state_issue` | `<owner>/<repo>#<number>` | none: the case is skipped | The issue `/harness-ops:behavior-probes`'s `cloud-routine/state-read-back-next-run` case creates its routine on and posts its two state comments to. Beats the `probe_state_issue` option; a personal `harness-ops.local.yaml` beats it. Read by `scripts/probe-state-issue.mjs`, which drops a value of any other shape so the case is skipped. |
-| `native_suggestions` | `on`, `off` | `on` | Whether skills end with a line suggesting a Claude Code command only you can run, such as `/doctor`. Beats the `native_suggestions` option; a personal `harness-ops.local.yaml` beats it; an invalid value is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. The convention home resolves, and the team and personal files are skipped, as `scripts/registry-dir.mjs` does for `registry_dir`. A run called with `--unattended` never suggests one and writes `Withheld suggestion (unattended): /<name>` instead. |
+| `native_suggestions` | `off`, `on` | `off` | Whether skills end with a line suggesting a Claude Code command only you can run, such as `/doctor`. Beats the `native_suggestions` option; a personal `harness-ops.local.yaml` beats it; an invalid value is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. The convention home resolves, and the team and personal files are skipped, as `scripts/registry-dir.mjs` does for `registry_dir`. A run called with `--unattended` never suggests one and writes `Withheld suggestion (unattended): /<name>` instead. |
 | `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | Whether `/harness-ops:audit-install-state` dispatches its fresh-context cross-review (`strict` also for a single-agent run) and `/harness-ops:changelog` its local verifier: `light` and `off` skip both and mark what they would have checked `unverified`. Read from the default branch only, through `lib/read-verification.sh`; a skill entry beats the plugin value ([verification level](../../docs/contracts/verification-level/README.md)). |
 
 These `userConfig` options tune the skills:
@@ -189,7 +188,7 @@ These `userConfig` options tune the skills:
 - **`probe_state_issue`** (string, optional). The issue, as `<owner>/<repo>#<number>`, the
   cloud-routine behavior probe works against; unset skips that case. A repository's
   `probe_state_issue` in `harness-ops.yaml` beats it (see [Configuration](#configuration)).
-- **`native_suggestions`** (`on` or `off`, default `on`). Whether skills suggest Claude Code
+- **`native_suggestions`** (`off` or `on`, default `off`). Whether skills suggest Claude Code
   commands only you can run. A repository's `native_suggestions` in `harness-ops.yaml` beats it
   (see [Configuration](#configuration)).
 - **`otel_store_reset_doc`**, **`otel_collector_config_ref`**, **`otel_dashboards_compose_ref`**
@@ -221,7 +220,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `update_other_paths` | boolean | `false` | Whether sync also updates the outdated project and local plugin records of every other present path on this machine, one CLI call per record. Off (the default), sync reports how many it left and how to update them. |
 | `lane_app_slug` | string | *(none)* | Slug of the GitHub App whose installation token the lanes run gh under, passed as --app-slug to the restart consumer and the telemetry upsert so they read the lanes' own telemetry. Needed only under an App token. Absent: the identity resolves from gh api user. Must match ^\[a-z0-9\]\[a-z0-9-\]*\$. |
 | `probe_state_issue` | string | *(none)* | Issue, as owner/repo#number, the cloud-routine behavior probe creates its routine on and posts two state comments to. Unset: that case is skipped. A repository's probe_state_issue in harness-ops.yaml beats this option. |
-| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /doctor. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in harness-ops.yaml beats this option. |
+| `native_suggestions` | string | `"off"` | Whether skills suggest Claude Code commands only you can run, such as /doctor. off (default) hides them; on shows them in attended runs. A repository's native_suggestions in harness-ops.yaml beats this option. |
 | `otel_store_reset_doc` | string | *(none)* | URL or path of your machine provisioning's documented full reset of the OTEL store, which observability names when asked to wipe it. Unset: it names the step without a link. |
 | `otel_collector_config_ref` | string | *(none)* | URL or path of the Collector configuration your machine provisioning installs, which observability names as the pipeline's source. Unset: it describes the configuration without a link. |
 | `otel_dashboards_compose_ref` | string | *(none)* | URL or path of the compose file your machine provisioning declares the Aspire dashboard containers in. Unset: observability describes the stack without a link. |

@@ -30,7 +30,7 @@ The plugin ships no rules of its own.
     other tool call, and at most one for a matching edit. The `//**/` prefix matches the file at
     any path, inside or outside the working directory.
   - Parallel edits to one file in a single batch can see a rewrite between them; see
-    [ADR 0072's 2026-12-03 addendum](../../docs/adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-12-03-formatters-run-per-matching-edit).
+    [check placement, alternatives rejected](../../docs/contracts/check-placement/README.md#alternatives-rejected).
   - **Pointer**: when deciding what an `if` pattern matches, fetch
     [hooks: filter by tool name and arguments with the `if` field](https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field) live.
 - **Opt-in on `biome.json`.** The adapter runs **only when a `biome.json` or `biome.jsonc` governs
@@ -94,7 +94,7 @@ marketplace repository.
   `--linter-enabled=false`, `--error-on-warnings`, `--reporter=concise`, `--max-diagnostics=none`
   and `--no-errors-on-unmatched`, and on much older releases those flags may be absent.
 - A **`biome.json`** or **`biome.jsonc`** in the repo, the opt-in.
-- A SessionStart probe reports a missing `biome` once per session, from `prerequisites.json`, only
+- With plugin-diagnostics enabled, a SessionStart probe reports a missing `biome` once per session, from `prerequisites.json`, only
   where a `biome.json` or `biome.jsonc` sits in the project directory or above it or is tracked
   anywhere in its repository, and a drifted git-hook entry. A repository whose only Biome config
   is nested and untracked gets no probe line, though the hooks still run there. Run

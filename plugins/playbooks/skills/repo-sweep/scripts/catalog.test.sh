@@ -45,11 +45,11 @@ printf '%s\n' \
   >"$cat_file"
 
 T=$'\t'
-expected="dead-code${T}Phase 1: code${T}code-tidying:audit-dead-code${T}.${T}true${T}#4503${T}repo has source code${T}
-residue-dissolve${T}Phase 2: prose${T}code-tidying:remove-comments${T}${T}false${T}${T}always${T}"
+expected="dead-code${T}Phase 1: code${T}code-tidying:audit-dead-code${T}.${T}true${T}#4503${T}repo has source code
+residue-dissolve${T}Phase 2: prose${T}code-tidying:remove-comments${T}${T}false${T}${T}always"
 assert_eq "TSV rows in file order; override text never parsed as a key" "$expected" "$(bash "$SCRIPT" "$cat_file")"
-assert_eq "every row keeps 8 columns, empty fields included" "8
-8" "$(bash "$SCRIPT" "$cat_file" | awk -F'\t' '{print NF}')"
+assert_eq "every row keeps 7 columns, empty fields included" "7
+7" "$(bash "$SCRIPT" "$cat_file" | awk -F'\t' '{print NF}')"
 
 assert_eq "--override prints the block, blank edges trimmed" "Stay on the current branch.
 - skill: not-a-key:ignored" "$(bash "$SCRIPT" --override dead-code "$cat_file")"
@@ -65,19 +65,6 @@ crlf="$TMP/crlf.md"
 awk '{ printf "%s\r\n", $0 }' "$cat_file" >"$crlf"
 assert_eq "CRLF catalog parses the same" "$expected" "$(bash "$SCRIPT" "$crlf")"
 
-prime="$TMP/prime.md"
-printf '%s\n' \
-  '### quiet' '- skill: p:quiet' '- prime: false' '- checked: true' \
-  '### loud' '- skill: p:loud' '- prime: true' '- checked: true' \
-  '### plain' '- skill: p:plain' '- checked: true' \
-  >"$prime"
-assert_eq "prime: false lands in column 8 as exactly false" "false" "$(bash "$SCRIPT" "$prime" | awk -F'\t' '$1 == "quiet" {print $8}')"
-assert_eq "prime with another value is not false" "true" "$(bash "$SCRIPT" "$prime" | awk -F'\t' '$1 == "loud" {print $8}')"
-assert_eq "no prime key leaves column 8 empty" "" "$(bash "$SCRIPT" "$prime" | awk -F'\t' '$1 == "plain" {print $8}')"
-assert_eq "prime fixture keeps 8 columns" "8
-8
-8" "$(bash "$SCRIPT" "$prime" | awk -F'\t' '{print NF}')"
-
 fleet="$TMP/fleet.md"
 printf '%s\n' \
   '## Phase 1: audit' \
@@ -87,19 +74,18 @@ printf '%s\n' \
   >"$fleet"
 assert_eq "--fleet-audit keeps only entries with fleet-audit: true" "ro-one
 ro-two" "$(bash "$SCRIPT" --fleet-audit "$fleet" | awk -F'\t' '{print $1}')"
-assert_eq "--fleet-audit preserves 8 columns" "8
-8" "$(bash "$SCRIPT" --fleet-audit "$fleet" | awk -F'\t' '{print NF}')"
+assert_eq "--fleet-audit preserves 7 columns" "7
+7" "$(bash "$SCRIPT" --fleet-audit "$fleet" | awk -F'\t' '{print NF}')"
 bash "$SCRIPT" --fleet-audit --override ro-one "$fleet" >/dev/null 2>&1
 assert_eq "--fleet-audit with --override exits 2" "2" "$?"
 
 shipped_hygiene="$(dirname "$SCRIPT")/../catalogs/hygiene.md"
-assert_eq "hygiene catalog --fleet-audit selects the 6 docs-hygiene audit steps" \
+assert_eq "hygiene catalog --fleet-audit selects the 5 docs-hygiene audit steps" \
   "derivability
 audit-noise
 extract-ssot
 progressive-disclosure
-encapsulation
-compress" \
+encapsulation" \
   "$(bash "$SCRIPT" --fleet-audit "$shipped_hygiene" | awk -F'\t' '{print $1}')"
 
 bad_run() {

@@ -110,7 +110,7 @@ If a command fails with `"Monthly quota reached"` or `"quota exceeded"`:
 
 1. Inform the user their Context7 quota is exhausted
 2. Confirm `CONTEXT7_API_KEY` is set in the environment, since an API key raises the limits (see [cli.md](cli.md))
-3. If they cannot or choose not to authenticate further, answer from training knowledge and **clearly note it may be outdated**
+3. If they cannot or choose not to authenticate further, read the library's official docs or source (`/discovery:read-docs` (if enabled), or the web) and cite it; when that fails too, answer from training knowledge and **clearly note it may be outdated**
 
 Do not silently fall back to training data. Always tell the user why Context7 was unavailable.
 

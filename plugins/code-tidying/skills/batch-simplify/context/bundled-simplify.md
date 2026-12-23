@@ -21,7 +21,7 @@ the same surface in
 
 Same cleanup job, different scale and discipline. `/simplify` is one pass over one target and
 applies its fixes; batch-simplify sweeps a time window, a branch, or the whole repository in
-waves, grouped by ecosystem in dependency order, with a checklist, a deferred-items contract, and
+waves, grouped by ecosystem in dependency order, with a deferred-items contract, and
 docs-mode factual staleness that the bundled skill does not cover. The description's `prefer it`
 clause is the routing half of this record.
 

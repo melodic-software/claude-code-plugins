@@ -213,7 +213,7 @@ Classified per `melodic-software/standards` `standards/engineering/enforceabilit
 | `/harness-config:audit-instructions` | `## Boundary` section for the bundled `claude-api` skill's `prompt-audit` subcommand (verdict `complementary`, composite posture), pointer records in the skill's own reference file; a description phrase for `claude-api`. A second `## Boundary` section for the bundled `doctor` skill's `prompt-audit` (integration `suggest`) |
 | `/evals:methodology` | `## Boundary` section for the bundled `claude-api` skill's `hillclimb` and `build-eval` subcommands (verdict `complementary`); a description phrase routing the model-and-effort sweep to `hillclimb`; detail in the skill's eval-design reference |
 | `/playbooks:fable-5` | `## Boundary` section for the bundled `claude-api` skill as the live-facts and cost-audit surface its chapters defer to (verdict `complementary`); a description phrase for its `route` row; detail in the pack's prompt-caching reference chapter |
-| `/review:code-review`, `/review:security-review` | Description phrase + `## Boundary` section for the bundled `code-review` skill and the plugin-backed built-in `security-review` command (verdict `complementary`, CI lane versus session pass); pointer records in each skill's `reference/` file |
+| `/review:security-review` | Description phrase + `## Boundary` section for the plugin-backed built-in `security-review` command (verdict `complementary`, CI lane versus session pass); pointer records in the skill's `reference/` file |
 | `/code-tidying:tidy`, `/code-tidying:batch-simplify` | Description phrase + `## Boundary` section in each for the bundled `simplify` skill (verdict `complementary`, diff-anchored versus lane- and sweep-anchored); `batch-simplify` also carries a `## Native step` (integration `wrap`); detail in each skill's reference or context file |
 | `/testing:run-e2e` | description phrase, `## Boundary` section and `## Native step` for the bundled `run` skill (verdict `complementary`, integration `wrap`; a look versus evidenced verification); detail in the skill's context file |
 | `/harness-ops:audit-performance`, `/harness-ops:audit-skill-visibility` | `## Boundary` sections for the bundled `doctor` skill (and `/skill-doctor` for the second), verdict `complementary`; the second also carries the description phrase for `/skill-doctor`; detail in each skill's `reference/` file. `/harness-ops:audit-performance` also carries a `## Boundary` section with a suggest sentence for `/heapdump` (a high-memory case; share only the `-diagnostics.json`) |
@@ -325,7 +325,7 @@ with `<home>` and the file layers resolved as the plugin's config doc resolves i
 plugin whose doc rules out a personal layer names none). An invalid value is named with its file,
 key and value and that layer is dropped: a valid higher layer still wins, otherwise `on`; a lower
 layer's value is never used
-([ADR 0064](../../adr/0064-home-plugin-customization-in-docs-conventions-yaml.md), Decision 7).
+([invalid value](../config-cascade/README.md#the-layers)).
 `<config pointer>` links where the plugin documents the key. The skill body carrying the
 sentence states that resolution with the literal token `${user_config.native_suggestions}`: Claude
 Code substitutes a plugin option's value into skill content only where that token appears

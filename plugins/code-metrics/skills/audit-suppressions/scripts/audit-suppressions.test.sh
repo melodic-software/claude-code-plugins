@@ -237,6 +237,18 @@ assert_eq "bare invocation writes no findings file" "$before" "$(find "$F/.work"
 (cd "$F" && bash "$SCRIPT" --findings --json >/dev/null 2>&1)
 assert_eq "--findings with --json is a usage error" 2 "$?"
 
+L="$TMP/longrepo"
+mkdir -p "$L"
+for i in $(seq 1 25); do printf 'x = 1  # noqa: E501 -- long url %s\n' "$i"; done >"$L/a.py"
+printf 'y = 1  # noqa\ny = 2  # noqa\ny = 3  # noqa\n' >"$L/b.py"
+git -C "$L" init -q -b main
+git -C "$L" add -A
+out="$(cd "$L" && bash "$SCRIPT" --unattended --all </dev/null)"
+assert_eq "the table lists every row without a reason and the next 20" "3 20" \
+  "$(grep -c '^| b.py |' <<<"$out") $(grep -c '^| a.py |' <<<"$out")"
+assert_contains "the rows left out are counted" "$out" "5 more rows, each with a reason, are in the document."
+assert_contains "an unkept document names --json" "$out" "Re-run with --json for every row."
+
 S="$TMP/srepo"
 mkdir -p "$S"
 gs() { git -C "$S" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }

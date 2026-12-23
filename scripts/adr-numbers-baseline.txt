@@ -3,4 +3,4 @@
 # file carrying a duplicated number must be listed for that number to pass.
 # Stale-guarded: an entry whose file is gone or whose number no longer collides
 # fails the gate. Only pairs merged before the gate landed belong here; every new
-# record takes the next free number.
+# record takes the highest number ever used plus one.

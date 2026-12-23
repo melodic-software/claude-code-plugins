@@ -13,7 +13,6 @@ Single source of truth for the leaf surfaces this skill fans out across. Both th
 
 **Excluded** (shipped in this plugin for other purposes, not as diff-review leaves):
 
-- `ecosystem-specialist`: build/test/lint PASS/FAIL, not a finding-producing diff review.
 - `ci-log-auditor`: needs a CI run, not a working-tree diff.
 
 ## Ownerless slices (discovered from the consuming project)

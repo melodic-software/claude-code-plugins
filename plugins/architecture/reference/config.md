@@ -57,7 +57,7 @@ component_layers: host, application, domain  # optional; outside to inside; no d
 
 | Key | Values | Default | Meaning |
 |---|---|---|---|
-| `architecture_dir` | repo-relative directory path | **none** | Where every `map-*` skill writes its record and its rendered view. `map-landscape` writes `landscape.json`, `landscape.dsl` / `landscape.md`, and `portfolio.md`, and reads `landscape-notes.md`. The other skills write their own records in this same directory (`dependency-graph.json`, `context.json`, `containers.json`, `flow.json`, `events.json`, `data-model.json`, `deployment.json`) and the matching rendered `.md` files. No default: an undeclared, unconfirmed value stops the skill rather than picking a directory. `--out <dir>` overrides it for one run. |
+| `architecture_dir` | repo-relative directory path | **none** | Where every `map-*` skill writes its record and its rendered view. `map-landscape` writes `landscape.json`, `landscape.dsl` / `landscape.md`, and `portfolio.md`, and reads `landscape-notes.md`. The other skills write their own records in this same directory (`dependency-graph.json`, `context.json`, `containers.json`, `flow.json`, `data-model.json`, `deployment.json`) and the matching rendered `.md` files. No default: an undeclared, unconfirmed value stops the skill rather than picking a directory. `--out <dir>` overrides it for one run. |
 | `landscape_dialect` | `structurizr` \| `mermaid` | `mermaid` | Which landscape artifact `map-landscape` emits. `structurizr` emits `landscape.dsl` with a `systemLandscape` view; `mermaid` emits `landscape.md` with a `C4Context` block. No other `map-*` skill reads it; see the dialect decision below. |
 | `component_layers` | comma-separated layer names | **none** | Optional. Ordered from outside to inside. Three skills read it: `/architecture:map-components --group-by layer`, `/architecture:improve`'s boundaries lens (layering questions and the by-layer edge grouping), and `/architecture:improve-layout`'s co-change lens (as recorded layout style). Absent, the by-layer grouping cannot run and the two improve lenses read no layering. A name is letters, digits, `.`, `_`, or `-`. |
 
@@ -79,8 +79,8 @@ cannot carry, so it skips that layer. Schema:
 | Key | Values | Default | Meaning |
 |---|---|---|---|
 | `adr_template` | a path to a Markdown file: repo-relative in the team and personal files, absolute or `~/`-relative in `userConfig` | the bundled `skills/adr/templates/adr.md` | The template `/architecture:adr` recommends when the repository has no ADR convention. A repository's own convention, found by discovery, always wins. A repo-relative path must name a regular file inside the repository, never a symlink |
-| `adr_extra_triggers` | a list of short phrases, for example `touches personal data`, `needs a compliance review` | none | Decisions the team treats as one-way doors, which meet the admission test's one-way-door part. They never remove its other two parts: a real alternative was weighed, and the reason is not visible in the code. A layer that sets the list replaces a lower layer's list whole |
-| `adr_retirement` | `delete`, `supersede`, `archive` | `delete` | How `/architecture:adr` retires a record a new decision reverses, after the person's yes. `delete` removes the file and never reuses its number; `supersede` sets its status to superseded by the new record in the repository's own status words; `archive` moves it to the ADR folder's archive folder |
+| `adr_extra_triggers` | a list of short phrases, for example `touches personal data`, `needs a compliance review` | none | Decisions the team treats as one-way doors, which meet the admission test's one-way-door part. They never remove its other two parts: a real alternative was weighed, and the reason is not visible in the code, its config or another live document. A layer that sets the list replaces a lower layer's list whole |
+| `adr_retirement` | `delete`, `supersede`, `archive` | `delete` | How `/architecture:adr` retires a record its [life cycle](../skills/adr/actions/record.md#life-cycle) says to retire, a partly replaced one included, after the person's yes. `delete` removes the file and never reuses its number; `supersede` sets its status to superseded by the new record in the repository's own status words; `archive` moves it to the ADR folder's archive folder |
 
 ```yaml
 adr_template: docs/adr/template.md
@@ -98,7 +98,7 @@ not a git work tree) skips both file layers. Any other exit skips both file laye
 A value the schema rejects, or an `adr_template` path that does not resolve to a readable file, is
 reported with its file, key and value, and that layer is dropped: a valid higher layer still wins,
 otherwise the default; a lower layer's value is never used. There is no folder-level layer: the
-cascade keeps one convention home per git root (ADR 0075, fix 13).
+cascade keeps one convention home per git root.
 
 ## Layout keys
 
@@ -181,7 +181,6 @@ views refuse it too. No per-skill dialect key is added.
 | map-components, map-context, map-containers, map-deployment | `diagram_dialect.system` (`likec4` or `c4-plantuml`, no default) |
 | map-data | `diagram_dialect.data` (`mermaid` or `dbml`, default `mermaid`) |
 | map-flow | no dialect key; a mermaid `sequenceDiagram` |
-| map-events | no dialect key; a mermaid `flowchart` of publish, send, and consume |
 | map-dependencies | no dialect key; a mermaid `flowchart` of the build graph |
 | map-landscape | `landscape_dialect`, unchanged |
 
@@ -194,9 +193,8 @@ file with the prose and tables, draws no diagram block, and reports `unset (no C
 as `/planning:design` still writes `component-map.md` as prose when the key is unset.
 
 The convention keys two diagram kinds: data diagrams and C4 system views. A traced call sequence
-and a message topology are neither, so `map-flow` and `map-events` follow the repository's
-unkeyed rule for those shapes, the one `/planning:design` applies to its `sequenceDiagram`
-flows. Neither emits mermaid C4.
+is neither, so `map-flow` follows the repository's unkeyed rule for that shape, the one
+`/planning:design` applies to its `sequenceDiagram` flows. It emits no mermaid C4.
 
 The system key stays closed to mermaid: `lib/resolve-diagram-dialect.sh` and the four C4 views'
 render scripts (`render-components.sh`, `render-context.sh`, `render-containers.sh`,

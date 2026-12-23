@@ -66,8 +66,12 @@ COMPARE_REFUSED_ADVICE = (
     " on the default branch after merge"
 )
 NO_RUN_EXEMPT_REASON = (
-    "the description or when_to_use edit changes only routing clauses, skill tokens"
-    " or glossary-decided terms, so it runs no case"
+    "the description or when_to_use edit changes only routing clauses, skill tokens,"
+    " glossary-decided terms, letter case or emphasis, so it runs no case"
+)
+ADDED_TEXT_ADVICE = (
+    "text added here runs no case; link the observed failure behind each new"
+    " instruction rule in the pull request, or add a case that fails without it"
 )
 
 
@@ -622,6 +626,12 @@ def format_text(result):
             lines.append(
                 "compare-refused: {}; {}".format(
                     "; ".join(data["compare-refused"]), COMPARE_REFUSED_ADVICE
+                )
+            )
+        if data["added-text"]:
+            lines.append(
+                "added-text: {}; {}".format(
+                    " ".join(data["added-text"]), ADDED_TEXT_ADVICE
                 )
             )
         lines.append(f"agent-runs: {data['agent-runs']}")

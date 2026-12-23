@@ -9,8 +9,7 @@ deterministic helper, so every setup skill detects and cleans the same way inste
 detecting its own leftovers in setup prose that drifts.
 
 This directory is the source of truth: `README.md` (the contract), `CHANGELOG.md` (version history).
-The decision record is [ADR 0018](../../adr/0018-express-team-shared-conventions-as-consumer-convention-docs.md);
-the migration playbook has a section for it (`docs/migration-playbook.md` § Retired conventions) and the
+The migration playbook has a section for it (`docs/migration-playbook.md` § Retired conventions) and the
 plugin philosophy makes the declaration mandatory (`docs/plugin-philosophy.md`, "Retirement
 declaration is mandatory").
 
@@ -106,7 +105,7 @@ status: report-only
 ```
 
 The records are illustrative of the shape only; `testing`'s e2e config was removed from the migration
-set at plan approval (ADR 0018), and no record exists for it on `main`.
+set at plan approval, and no record exists for it on `main`.
 
 ## Append-only, and the enumerated legal edits
 
@@ -303,8 +302,8 @@ exact-path legacy ledger directories (`scope: machine-ledger`: `~/.work/running-
 and require explicit `--apply` for removal, with containment checks rejecting traversal, symlinks,
 home roots, and drive roots; `machine-ledger` records also skip (and refuse `--clean`) when the
 parent directory of `.work` is a Git checkout, preserving live repository observer ledgers. Arbitrary `~/.claude/` config files (context-usage, rate-limits,
-machine-health) stay outside this contract and keep their own detection (ADR 0018, decision 6). The twin status-line tees whose drift that decision
-named are retired, and installs that still wire one are no longer supported, so neither guard
+machine-health) stay outside this contract and keep their own detection. The twin status-line tees
+are retired, and installs that still wire one are no longer supported, so neither guard
 detects them.
 
 ## Versioning

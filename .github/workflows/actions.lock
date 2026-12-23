@@ -79,6 +79,7 @@ workflows:
     '.github/workflows/on-pull-request-unblock.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'melodic-software/ci-workflows@main'
+    '.github/workflows/on-red-main-recovery.yml': []
     '.github/workflows/on-review-signal.yml': []
     '.github/workflows/on-scan-architecture.yml': []
     '.github/workflows/on-simplify-code.yml': []
@@ -186,7 +187,7 @@ dependencies:
         repo_id: 846733598
     'melodic-software/ci-workflows@main':
         ref: 'main'
-        commit: 'sha1-dff85d014f136a1e50f46a2991c39eb0f86a0c99'
+        commit: 'sha1-06e5151911453138cd874104e577813785ebf830'
         owner_id: 58273638
         repo_id: 1277198087
         uses:

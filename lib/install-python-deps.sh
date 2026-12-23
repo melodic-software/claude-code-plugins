@@ -20,7 +20,7 @@ hook_enabled::resolve "$PYDEPS_PLUGIN" install_python_deps_enabled false || rc=$
 notice() {
   # shellcheck source=hook-output.sh
   source "$SCRIPT_DIR/hook-output.sh"
-  hook::emit_skip_notice SessionStart "" "$1"
+  hook::emit_skip_notice SessionStart "" "Tell the user, who does not see this message: $1"
 }
 
 launcher_listed() {

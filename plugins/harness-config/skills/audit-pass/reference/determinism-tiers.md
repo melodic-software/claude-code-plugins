@@ -23,7 +23,7 @@ entirely. So the property is stated over the part of the run that genuinely is d
 |---|---|---|---|
 | **Derived** | three-scope surface inventory, exclusion set, shadowed-definition findings, raw script candidate rows, and the rows a delegate's script or engine emits with no model in the path (the lane catalog names which lanes) | enumeration and scripts only, with no model in the path | **exact equality** |
 | **Judged** | every finding a model produced or refined, from any delegated catalog check, whatever that catalog calls it | a model | **stability tolerance** |
-| **Delegated** | `/doctor`'s output | a prompt-based bundled skill | **none**, diffed by nobody |
+| **Delegated** | `/doctor` output the operator pasted in | a prompt-based bundled skill | **none**, diffed by nobody |
 | **Note** | cross-catalog overlap notes, and nothing else | set comparison over **judged** findings | **none**, excluded from the derived identity set and from P1-P3 |
 
 The derived tier is not a consolation prize. It answers "did the pass look at the same things", which

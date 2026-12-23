@@ -12,8 +12,6 @@
 - [8. Self-generated SSOT](#8-self-generated-ssot)
 - [9. Always-loaded SSOT propagation lag](#9-always-loaded-ssot-propagation-lag)
 - [10. Encapsulation violation](#10-encapsulation-violation)
-- [11. Source-of-truth bifurcation (REFUSE trigger)](#11-source-of-truth-bifurcation-refuse-trigger)
-- [12. Primary-source citation gate (REFUSE trigger)](#12-primary-source-citation-gate-refuse-trigger)
 - [13. Shape C: dedup-by-deletion (positive pattern)](#13-shape-c-dedup-by-deletion-positive-pattern)
 - [Cross-references](#cross-references)
 
@@ -169,50 +167,6 @@ Patterns are framed for markdown extraction (the dominant case) but apply to cod
 3. If the caller's use case has no public action covering it, surface as a side observation (not fix-in-passing). The skill needs an action added before the caller can route through the public API
 4. Detection grep + remediation paths: `/docs-hygiene:audit-encapsulation`
 
-## 11. Source-of-truth bifurcation (REFUSE trigger)
-
-**Pattern.** A concept legitimately exists at two tiers: a top-level always-loaded source (`CLAUDE.md` / `AGENTS.md`) for the every-session audience, and a deep-disclosure aggregator rule file for hook/skill/script authors who need detection mechanics or implementation detail. Both are first-class canonicals serving distinct audiences. Forcing the instruction file to cite the rule creates a citation cycle.
-
-**Intentional vs accidental: the distinction that decides the verdict.** The REFUSE trigger
-protects the intentional case: two tiers, two named audiences, a split someone chose. The
-accidental case looks similar and is the opposite problem: two files assert the same contract for
-the same audience and neither is the declared owner, so nothing keeps them in sync and they drift.
-That is a defect, not a design.
-
-The **N=2 bucket is how accidental bifurcation reaches the user.** Two instances are the most common
-form of this defect, and they are rostered rather than discarded. `verify` Gate 4 splits the two:
-intentional refuses as below;
-accidental PROCEEDs at `bucket: N=2` with the remedy **`name-an-owner`**. Declare one of the two
-existing files canonical and make the other cite it. No third file is created; minting one would be
-the premature abstraction Rule of Three guards against.
-
-**Symptom.** A survey claims "N inline reproductions of `<fact>`" but Tier 0 grep shows 1 reproduction in the instruction file (top-tier canonical) + 1 in a rule file (aggregator) + N-2 single-concern call sites that need only a slice. Forcing single-citation extraction collapses two legitimate canonicals into one.
-
-**Code/config analog.** The same fact lives in a public README (top-tier audience) and a developer-guide reference doc (deeper audience); collapsing the README to cite the dev-guide breaks the README's stand-alone value for the entry-point audience.
-
-**Mitigation.**
-
-1. The `verify` action Gate 4 detects bifurcation and classifies it. Intentional (distinct named audiences) → refuses extraction with `REFUSE-source-of-truth-bifurcation`. Accidental (same audience, no declared owner) → PROCEED at `bucket: N=2` with `name-an-owner` / `edit-existing-rule` / `normalize-wording`
-2. Document both canonicals + their respective audiences in the rule file if not already explicit. That documentation is what makes the split legible as intentional on the next pass
-3. Single-concern call sites can still cite either canonical (whichever serves their narrower scope). Keep their narrow-slice usage rather than forcing whole-fact citation
-4. **Verbatim source.** `lessons.md` Lesson 8.
-
-## 12. Primary-source citation gate (REFUSE trigger)
-
-**Pattern.** All call sites already cite a primary-source URL directly (vendor doc, RFC, language spec). An internal SSOT cannot improve on a primary URL the consumer already inlines.
-
-**Symptom.** Pre-extraction grep shows every call site contains a primary-source URL within ~5 lines. The verbatim fraction across sites is near 0% because each site states the primary fact in its concern-specific framing.
-
-**Code/config analog.** Code already imports a typed constant from a third-party package's exported API; introducing a wrapper file that re-exports the constant adds indirection without value (the compiler already pins the name).
-
-**Mitigation.**
-
-1. The `verify` action Gate 3 detects primary-URL coverage; refuses with `REFUSE-primary-source-citation-gate`
-2. Internal SSOT is for repeated *internal-vocabulary* claims (where there is no primary source), not re-statements of facts the primary publisher owns
-3. If centralization is desired anyway, extract at most a 1-line "prescribed upstream: `<URL>`" statement, not the multi-form derivation
-4. **Recheck trigger:** if the primary URL goes 404, all sites need a fallback; that's the moment to revisit
-5. **Verbatim source.** `lessons.md` Lesson 6.
-
 ## 13. Shape C: dedup-by-deletion (positive pattern)
 
 **Pattern (positive, and it applies when the cluster is already SSOT-shaped).** When an existing canonical SSOT already documents the full content and consumer files paraphrase that content as a TL;DR, the right action is not extraction (it already exists) but deletion of the redundant paraphrasers. Keep the directive the consumer acts on (e.g. `Read X.md first`); delete the redundant TL;DR tail prose.
@@ -233,21 +187,20 @@ the premature abstraction Rule of Three guards against.
 1. The `verify` action Gate 2 (pre-existing canonical citation) is the entry point. If it returns `REFUSE-already-cites-canonical` and the consumer also has a redundant paraphrase nearby, that's the Shape C signal
 2. Run a deletion-only sweep: for each consumer, identify the redundant TL;DR tail; delete; preserve the directives the consumer acts on + per-consumer intentional deltas
 3. No new file. No `/docs-hygiene:rename-references` sweep (no identifier change). Pure dead-text removal
-4. **Verbatim source.** `lessons.md` Lesson 9. Canonical example shape: a dozen automation prompts each carried a redundant one-line descriptor tail restating a shared doc that was already canonical with the full content; deleting the tails was correct
+4. Canonical example shape: a dozen automation prompts each carried a redundant one-line descriptor tail restating a shared doc that was already canonical with the full content; deleting the tails was correct
 
 **When not to apply.**
 
-- The consumer paraphrase carries unique framing (concern-driven drift per Lesson 7): keep inline
-- The "SSOT" is itself just a paraphrase of a primary-source URL (Lesson 6): don't grow the redundancy
-- The consumer is intentionally short-form (1-line teaching mention, not full restatement): leave as-is per Lesson 1's exclusion
+- The consumer paraphrase carries unique framing (each site words the fact for its own concern): keep inline
+- The "SSOT" is itself just a paraphrase of a primary-source URL: don't grow the redundancy
+- The consumer is intentionally short-form (1-line teaching mention, not full restatement): leave as-is
 
 ## Cross-references
 
-- `decision-framework.md`: when to extract (avoiding patterns 6-9 up front); "Pre-extraction Tier 0 checklist" formalizes #11/#12/#13
+- `decision-framework.md`: when to extract (avoiding patterns 6-9 up front)
 - `citation-form.md`: anti-patterns 1, 4, 5 mitigation contract for markdown call sites; for code and config see the advisory rows of `decision-framework.md` "Output type: rule file vs skill"
 - `/docs-hygiene:audit-encapsulation`: anti-pattern 10 detection + remediation matrix (separate skill)
 - `execution-checklist.md`: per-phase sanity checks that catch each anti-pattern
-- `lessons.md`: empirical batch-derived patterns; #11 ↔ Lesson 8, #12 ↔ Lesson 6, #13 ↔ Lesson 9
-- `actions/verify.md`: refuse-fast gates implementing anti-patterns #11 (Gate 4), #12 (Gate 3), #13 (Gate 2 entry-point); Gates 1/5/6 implement Lessons 1/3+4/5 (informational, not refuse-anti-patterns)
-- SKILL.md "Evidence discipline": verify-before-acting for citation resolution (#5); Tier 0 evidence requirement for the #11/#12/#13 detection greps
+- `actions/verify.md`: the refuse-fast gates, among them intentional bifurcation (Gate 4), the primary-source gate (Gate 3) and #13's entry point (Gate 2)
+- SKILL.md "Evidence discipline": verify-before-acting for citation resolution (#5); Tier 0 evidence requirement for #13's detection greps
 - `/docs-hygiene:rename-references`: the pattern-library sweep that catches #1, #4, #5

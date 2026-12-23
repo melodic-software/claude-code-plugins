@@ -41,7 +41,7 @@ if command -v jq >/dev/null 2>&1 && [[ -f "$HOOKS_JSON" ]]; then
     "node $EXPECTED_ROW" \
     "$(jq -r '[.hooks.PostToolUse[0].hooks[] | "\(.command) \(.args | tojson)"] | unique | join("\n")' "$HOOKS_JSON")"
   expect "hooks.json: no Stop row" "0" "$(jq '[.hooks.Stop // [] | .[]] | length' "$HOOKS_JSON")"
-  expect "hooks.json: no SessionStart row; harness-ops runs the probe" "false" "$(jq '.hooks | has("SessionStart")' "$HOOKS_JSON")"
+  expect "hooks.json: no SessionStart row; plugin-diagnostics runs the probe" "false" "$(jq '.hooks | has("SessionStart")' "$HOOKS_JSON")"
 else
   fail "hooks.json assertions need jq and $HOOKS_JSON"
 fi

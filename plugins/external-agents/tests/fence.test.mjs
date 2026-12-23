@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
-import { HOLD_RULE, review, run, status } from "../scripts/lib/runner.mjs";
+import { HOLD_RULE, review, run, status, timeLimitLine } from "../scripts/lib/runner.mjs";
 import { operatorUserConfig } from "../scripts/lib/config.mjs";
 import { OptionsError } from "../lib/plugin-options.mjs";
-import { assertNoBypass, clean, cli, cliArgs, fakeAgy, fixtures, gitRepo, scratch, world } from "./support/world.mjs";
+import { assertNoBypass, clean, cli, cliArgs, fakeAgy, fixtures, gitRepo, launched, scratch, withoutLimit, world } from "./support/world.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
@@ -95,7 +95,7 @@ describe("write fences and extra writable directories", () => {
     const [a] = dirs(w, "shared");
     const got = await run(agy(w, { addDirs: [a] }));
     const { job } = got;
-    assert.deepEqual(cliArgs(job), ["--mode", "accept-edits", "--output-format", "json", "--disable-slash-commands", "--settings", join(folderOf(w, job), "settings.json"), "--add-dir", a, "--model", "m1", `-p=${HOLD_RULE}\n\nfix it`]);
+    assert.deepEqual(cliArgs(job).map(withoutLimit), ["--mode", "accept-edits", "--output-format", "json", "--disable-slash-commands", "--settings", join(folderOf(w, job), "settings.json"), "--add-dir", a, "--model", "m1", `-p=${HOLD_RULE}\n\nfix it`]);
     assert.deepEqual(settingsOf(w, job), HARD_FENCE);
     assert.equal(job.fence, "sandbox");
     assert.deepEqual(job.add_dirs, [a]);
@@ -126,7 +126,7 @@ describe("write fences and extra writable directories", () => {
     const w = world({ envelope: { status: "SUCCESS", response: "done" } }, { local: agyWrite });
     const { job } = await run(agy(w, { unsandboxed: "auto" }));
     const folder = folderOf(w, job);
-    assert.deepEqual(cliArgs(job), ["--mode", "auto", "--output-format", "json", "--disable-slash-commands", "--settings", join(folder, "settings.json"), "--log-file", join(folder, "cli.log"), "--model", "m1", `-p=${HOLD_RULE}\n\nfix it`]);
+    assert.deepEqual(cliArgs(job).map(withoutLimit), ["--mode", "auto", "--output-format", "json", "--disable-slash-commands", "--settings", join(folder, "settings.json"), "--log-file", join(folder, "cli.log"), "--model", "m1", `-p=${HOLD_RULE}\n\nfix it`]);
     assert.deepEqual(settingsOf(w, job), { allowNonWorkspaceAccess: false });
     assert.equal(job.fence, "unsandboxed auto");
     assert.match(status({ ...w.opts, jobId: job.id }).stdout, /^fence: unsandboxed auto$/m);
@@ -216,5 +216,22 @@ describe("the antigravity_uses_task_mode userConfig option", () => {
     const got = operatorUserConfig({ install, managed: unreadable });
     assert.deepEqual(got.userConfig, {});
     assert.match(got.problem, /EACCES.*userConfig layer is not read/);
+  });
+});
+
+describe("the time limit in the prompt", () => {
+  const limitOf = (w) => launched(w)[0].stdin.split("\n\n").at(-1);
+  const now = () => Date.UTC(2026, 11, 22, 10, 0, 0);
+
+  test("a prompt ends with the configured limit and its deadline", async () => {
+    const w = world({ stdout: clean, final: "done" }, { local: "schema: 1\ncodex:\n  timeout_seconds: 600\n" });
+    await run({ ...w.opts, use: "task", prompt: "fix it", now });
+    assert.match(limitOf(w), /^Time limit: this run is stopped 10 minutes after it starts, at 2026-12-22T10:10Z\. .*what is left\.$/);
+  });
+
+  test("the limit follows the bundled default and names a short one in seconds", () => {
+    assert.match(timeLimitLine(1800, now()), /30 minutes after it starts, at 2026-12-22T10:30Z/);
+    assert.match(timeLimitLine(90, now()), /90 seconds after it starts/);
+    assert.match(timeLimitLine(Number.MAX_SAFE_INTEGER, now()), /at 2027-01-16T/);
   });
 });

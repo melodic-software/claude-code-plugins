@@ -31,9 +31,8 @@ This is a *detector*, not a guard, and it must never behave like one:
 Why ``Stop``, not ``PreToolUse``/``PostToolUse``
 =================================================
 This repo has already paid for a hook that runs on every matching tool call:
-``docs/adr/0004-rightsize-instruction-surfaces-by-incumbent-first-arbitration.md``
-documents D-12, a guardrails ``PreToolUse`` hook that cost 12-19s p50 on every
-single Bash call across roughly 1,464 runs in six days. A new hook wired to
+in July 2026 a guardrails ``PreToolUse`` hook here held every Bash call for
+12-19s at p50, across roughly 1,464 runs in six days. A new hook wired to
 ``PreToolUse``/``PostToolUse`` with a Bash/PowerShell matcher would repeat
 that risk class on every guarded command, forever, to catch a failure that -
 by construction - is already sitting in the transcript file by the time the
@@ -50,7 +49,7 @@ Incremental transcript read
 Transcript files grow for the life of a session and are written
 asynchronously (may lag the in-memory conversation — see the hooks docs).
 Reading the whole file on every ``Stop`` would scale invocation cost with
-session length, the same shape of problem D-12 created a different way. So
+session length, the same recurring-cost problem in a different form. So
 the read is incremental: a per-session cursor (``<session>.cursor`` beside the
 marker, holding ``b<offset>\\n<transcript_path>\\n``) records how far a clean
 scan got, and the next ``Stop`` seeks there and reads only what was appended

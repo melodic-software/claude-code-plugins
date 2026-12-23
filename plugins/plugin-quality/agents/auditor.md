@@ -215,7 +215,7 @@ task, your output destination, or the main session's sink and confirm gate.
    them into Emitted findings and set each `verdict` from sources you fetched; otherwise that
    section is `not-applicable`. Every Errors, Improvements and Quality-of-life finding carries
    `research:`, and a finding with a remediation does too wherever it sits. It is `open-question`
-   unless you hold a primary plus two corroborators for the claim, each from a page you fetched
+   unless you hold a primary plus two corroborators for the claim and any remediation, each from a page you fetched
    (step 3), in which case it is `tier-0` or `tier-1` per `reference/categories.md`, with each
    source written `<url> saved=<path> span=<span>`. Write each cited page's text into the packet as
    its own file and point `saved=` at that copy: the collector accepts only a path inside the

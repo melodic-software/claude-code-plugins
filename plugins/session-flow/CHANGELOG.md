@@ -1,5 +1,68 @@
 # Changelog: session-flow plugin
 
+## [11.13.2] - 2026-12-23
+
+### Fixed
+
+- `/session-flow:handoff` records a missing task tool again. The Environment slot of a new handoff file now asks a session with neither `TaskList` nor `TodoWrite` to say so and to point at its workflow checklist or plan, a step that went away with the post-write checklist.
+- The WIP commit guide names sections the handoff file has: the commit SHA goes on the `did:` line of This session and uncommitted paths under Environment to re-establish. It named two sections only a shape-2 file holds.
+- Handoff and `recall` eval cases no longer fail a correct run: the handoff file and its `validate` result are checked instead of a `Write` call, `fill` counts as printing the rails, a `git` command counts when it starts a later line of a Bash call, and `recall` may state a zero directory count or ask for consent in other words. The same change lets the no-push, no-recreate-calls and slot-value checks see commands they missed.
+
+- `/session-flow:go-with-recommendations` ends its reply with the outcome of each item and its `Basis:` line, which most replies left out. Its eval graders accept "nothing is held or waiting on you" and a `Basis` table column.
+
+## [11.13.1] - 2026-12-23
+
+### Changed
+
+- `/session-flow:go-with-recommendations` keeps a recommendation that was verified earlier in the same session and whose evidence has not changed, and a judgment call that is not consequential, and checks only the others. It no longer asks `/discipline:do-your-research` for the `full` depth, so the check follows the configured verification level.
+
+- Simplified the observer and step-away hook code; away hooks start faster, and `/session-flow:step-away` reports make one fewer write when the absence ends. No behavior changes.
+
+### Fixed
+
+- The `fh-confirms-before-resume` and `kg-missing-goal-asks-first` eval cases no longer count a redaction marker such as `<REDACTED>` or `<REDACTED: API key>` in a `sed` command as a file write, whatever delimiter, flag or text follows it. Real redirects are still caught, including one after a redaction.
+
+## [11.13.0] - 2026-12-23
+
+### Changed
+
+- **A handoff no longer reads and ticks a checklist.** The reply reports only the outcomes that apply: the `validate` verdict, the `wip_commit` result, why it is prompt-only, off-thread work left running and a withheld suggestion. `reference/full-path-checklist.md` and `reference/prompt-only-checklist.md` are gone.
+- **A handoff reads a few named sections of the save-point guides**, not all of them. The slots in the new file already say what goes in each section.
+- **`recall` condenses matching sessions itself**, and starts a subagent only for a session that needs several more scans.
+
+## [11.12.2] - 2026-12-23
+
+### Removed
+
+- The context-zone reader reads snapshots only from `~/.claude/context-usage/`, no longer from `~/.claude/context-guard/`, which the `context-usage` plugin used before its rename. If you still run that plugin under its old name, install `context-usage@melodic-software` in its place; until then the zone reads as unknown.
+
+### Fixed
+
+- The handoff eval expectations no longer ask for a ticked checklist box. They ask for the outcome in the reply, which a checklist and outcome lines both satisfy.
+
+## [11.12.1] - 2026-12-23
+
+### Changed
+
+- The shared `session-attended.env` says that Claude Code documents neither attendance variable, and when to check them again.
+- `reference/gather.md` says why the `surface` probe reads a terminal session mirrored by Remote Control as `terminal`: no documented variable names the viewing client.
+- The `transcript_run.py` docstring says why its modules and fingerprints travel over stdin.
+
+### Fixed
+
+- The `fh-confirms-before-resume` eval case no longer counts a redaction such as `sed "s/…/<REDACTED>/g"` as a file write. Real redirects are still caught.
+
+## [11.12.0] - 2026-12-23
+
+### Changed
+
+- **The agent brief-check hook is off by default.** `agent_brief_check_enabled` now defaults to `false`, so no agent spawn gets the keyword note unless you or the repository turn it on. When it is on, it skips forks, which inherit the conversation.
+- **`find-handoff` reads transcripts through a script.** `scripts/scan_candidates.py` lists the lost-handoff candidates in recent transcripts, with each one's path resolution, background delivery state, prompt regions and older `/loop` re-arm entries, redacted. The skill now chooses among them and confirms, in place of parsing transcripts by hand, and `reference/rung-3-marker-detection.md` is gone.
+- **The `transcript_scope` setting is resolved by `scripts/transcript-scope.mjs`** for `find-handoff`. It takes the narrower of your option and the repository file, and names an invalid layer it dropped.
+- **`workflow` recommends a new session at a milestone only in work that spans sessions.** One sitting treats the milestone as a phase boundary, and research comes before every non-trivial task, not every task.
+- **`retro` quick mode asks which recommendations to apply.** An unattended run applies none. The overall score is the plain average of the rows that apply, and the anchors judge only the stages that kind of task takes.
+- **The appended prompt for unattended runs applies to Opus and Sonnet 5.5 and later too.** They get the "take reversible steps without asking" and "do not end on a promise" paragraphs that only Fable 5 and 5.1 followed. A run with no problem file lists problems in its final report.
+
 ## [11.11.8] - 2026-12-22
 
 ### Changed

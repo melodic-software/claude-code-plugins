@@ -65,10 +65,10 @@ The hook script (`${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh`), the entrie
 they share are the single source of truth for what the plugin requires and how it resolves
 things; step 3 asks the resolver itself.
 
-**Read it first.** Open `${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh` with the Read tool before
-any probe. Probe what it actually does, don't recite this file. Then read the
-pre-computed `jq` row, run the remaining probes via Bash, and report a PASS/FAIL/INFO
-table with one remediation line per FAIL. Do not modify anything.
+Report from the probes, never from this text. Read the pre-computed `jq` row, run the remaining
+probes via Bash, and report a PASS/FAIL/INFO table with one remediation line per FAIL. Open one of
+the files above only when a row needs explaining or a probe contradicts this text. Do not modify
+anything.
 Run every numbered step below and give each one that applies its own row in that table, also when
 the request adds questions of its own; answer those beside the table.
 Read each option value from this text, where Claude Code substitutes it
@@ -125,6 +125,9 @@ the toggle on while an entry is installed (step 8 reports it as a `tool` line be
    `${user_config.javascript_format_enabled}` (unexpanded or empty means default `true`), and the
    effective `javascript_format_lint_gitignored` value:
    `${user_config.javascript_format_lint_gitignored}` (unexpanded or empty means default `false`).
+   Report `git_hooks_auto_refresh` too: `${user_config.git_hooks_auto_refresh}` (unexpanded or empty
+   means default `false`). The session-start probe belongs to the `plugin-diagnostics` plugin: without
+   that plugin enabled there is no session-start notice, for a missing tool or a stale git-hook copy.
 6. **Hook registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
 7. **Node.js.** Run `command -v node` via Bash. FAIL when absent: every hook launch goes
