@@ -266,6 +266,21 @@ jobs:
         if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
         run: bash .base/.github/scripts/plugin-eval/install-root-tools.sh /opt/tools
 
+      - name: Install Claude Code
+        id: claude
+        timeout-minutes: 5
+        if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
+        uses: melodic-software/ci-workflows/.github/actions/install-claude-code@main
+
+      - name: Move Claude Code out of the folder that the policy denies
+        if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
+        env:
+          CLI_PATH: ${{ steps.claude.outputs.cli-path }}
+        run: |
+          mkdir -p /opt/tools/bin
+          mv "$CLI_PATH" /opt/tools/bin/
+          echo /opt/tools/bin >>"$GITHUB_PATH"
+
       - name: Install eval plugin tools
         if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true'
         uses: $/.github/actions/setup-eval-plugin-tools

@@ -54,16 +54,10 @@ fi
 # shellcheck source=plugins/harness-config/lib/permission-patterns.sh
 source "$PATTERNS_LIB"
 
-if [[ -t 0 ]]; then
-  MERGE_SCRIPT="${BASH_SOURCE[0]%/*}/permission-merge.sh"
-  if [[ ! -r "$MERGE_SCRIPT" ]]; then
-    echo "ERROR: cannot read $MERGE_SCRIPT — nothing to diff" >&2
-    exit 2
-  fi
-  records="$(bash "$MERGE_SCRIPT")" || exit $?
-else
-  records="$(cat)"
-fi
+here="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}"
+# shellcheck source=permission-records.sh
+source "${here:-./}permission-records.sh" || exit 2
+read_records "${BASH_SOURCE[0]%/*}/permission-merge.sh" "diff"
 
 if [[ -z "$records" ]]; then
   echo "ERROR: no records on input — automode-entry-diff.sh will not report a drop set it never read" >&2
@@ -146,18 +140,22 @@ while read -r rec kind scopes_field _basis rule; do
   elif [[ "$rule" == "Monitor" || "$rule" == "Monitor("* ]]; then
     monitor_seen=1
     verdict="dropped class=monitor"
-  elif [[ "$rule" == "Bash" || "$rule" == "PowerShell" ]] || rule_matches "$rule" "$CCPERM_P1_BLANKET_ERE"; then
+  elif [[ "$rule" == "Bash" || "$rule" == "PowerShell" ]]; then
     verdict="dropped class=blanket"
-  elif rule_matches "$rule" "$CCPERM_P1_INTERP_ERE|$CCPERM_P1_SCRIPTGLOB_ERE"; then
-    verdict="dropped class=interpreter-wildcard"
-  elif rule_matches "$rule" "$CCPERM_P1_RUNNER_ERE"; then
-    verdict="dropped class=package-manager-run"
-  elif rule_matches "$rule" "$CCPERM_P1_WRAPPER_ERE"; then
-    verdict="dropped class=wrapper-wildcard"
-  elif rule_matches "$rule" "$CCPERM_P1_LEADING_ERE"; then
-    verdict="dropped class=leading-wildcard"
-  elif rule_matches "$rule" "$CCPERM_P1_PATH_ERE"; then
-    verdict="dropped class=path-wildcard"
+  elif rule_matches "$rule" "$CCPERM_P1_ERE"; then
+    if rule_matches "$rule" "$CCPERM_P1_BLANKET_ERE"; then
+      verdict="dropped class=blanket"
+    elif rule_matches "$rule" "$CCPERM_P1_INTERP_ERE|$CCPERM_P1_SCRIPTGLOB_ERE"; then
+      verdict="dropped class=interpreter-wildcard"
+    elif rule_matches "$rule" "$CCPERM_P1_RUNNER_ERE"; then
+      verdict="dropped class=package-manager-run"
+    elif rule_matches "$rule" "$CCPERM_P1_WRAPPER_ERE"; then
+      verdict="dropped class=wrapper-wildcard"
+    elif rule_matches "$rule" "$CCPERM_P1_LEADING_ERE"; then
+      verdict="dropped class=leading-wildcard"
+    else
+      verdict="dropped class=path-wildcard"
+    fi
   elif [[ "$cas_active" == 1 && ("$tool" == "Bash" || "$tool" == "PowerShell") ]]; then
     verdict="suspended reason=classifyAllShell"
   fi

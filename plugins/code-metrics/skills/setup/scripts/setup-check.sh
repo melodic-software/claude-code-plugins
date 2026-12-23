@@ -26,32 +26,30 @@ and nothing is written outside a temporary directory.
 EOF
 }
 
+need_value() {
+  [[ $# -ge 2 ]] || {
+    echo "setup-check.sh: $1 needs a value" >&2
+    exit 2
+  }
+}
+
 REPO_ROOT=""
 HOME_DIR="${CODE_METRICS_HOME:-${HOME:-/}}"
 USER_OPTION="${CODE_METRICS_USER_FILE:-}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --repo-root)
-      [[ $# -ge 2 ]] || {
-        echo "setup-check.sh: --repo-root needs a value" >&2
-        exit 2
-      }
+      need_value "$@"
       REPO_ROOT="$2"
       shift 2
       ;;
     --home)
-      [[ $# -ge 2 ]] || {
-        echo "setup-check.sh: --home needs a value" >&2
-        exit 2
-      }
+      need_value "$@"
       HOME_DIR="$2"
       shift 2
       ;;
     --user-file)
-      [[ $# -ge 2 ]] || {
-        echo "setup-check.sh: --user-file needs a value" >&2
-        exit 2
-      }
+      need_value "$@"
       USER_OPTION="$2"
       shift 2
       ;;
@@ -233,7 +231,6 @@ for t in d["thresholds"]:
 else
   row FAIL "config" "$(tr '\n' ' ' <"$RESOLVED.err")"
 fi
-rm -f "$RESOLVED.err"
 
 FIXTURES="$SCRIPTS/fixtures/sources"
 PROJECT_BOUND=" eslint-complexity sonarjs type-coverage "

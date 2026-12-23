@@ -14,7 +14,7 @@ Filled variable values and launch guide for the templates in [`loop-lane-prompts
 
 ## Variable values
 
-Filled instance as of 2026-12-21 (stage capability tiers and effort routing live in `automation.json` `execution.stages`):
+Filled instance as of 2026-12-21:
 
 | Variable | Value |
 | --- | --- |

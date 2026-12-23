@@ -274,32 +274,28 @@ export function buildMergeSet(dir, branch, { tiers = DEFAULT_TIERS } = {}) {
     if (hit) result.subtracted.push(hit);
     else kept.push(c);
   }
-  kept.sort((a, b) => byBytes(a.name, b.name));
 
   const merged = new Map();
-  const admitted = [];
   for (const file of kept) {
-    file.sections = sections(file.text);
-    file.table = findingsTable(file.sections.Findings ?? []);
-    if (file.table.parsed) admitted.push(file);
-    else result.unadmitted.push({ name: file.name, sha256: file.sha256, reason: "no parseable ## Findings table" });
-  }
-  admitted.forEach((file, fileIndex) => {
-    const sec = file.sections;
-    const table = file.table;
+    const sec = sections(file.text);
+    const table = findingsTable(sec.Findings ?? []);
+    if (!table.parsed) {
+      result.unadmitted.push({ name: file.name, sha256: file.sha256, reason: "no parseable ## Findings table" });
+      continue;
+    }
+    const fileIndex = result.set.length;
     result.set.push({ name: file.name, sha256: file.sha256, date: file.fm.date ?? null, tier: file.fm.tier || "unstated", degraded: sec[""].find((l) => /^>\s*DEGRADED:/.test(l)) ?? null });
     const rows = table.rows.map((r) => ({ ...r, reasons: [] }));
     applyDismissed(rows, sec.Dismissed ?? [], file.name, result.dismissedUnmatched);
     for (const r of rows) {
       const key = `${r.location}\u0000${r.finding}`;
-      const m = merged.get(key);
+      let m = merged.get(key);
       if (!m) {
-        merged.set(key, {
+        m = {
           tier: r.tier, confidence: r.confidence, location: r.location, finding: r.finding,
-          surfaces: [...r.surfaces], actions: r.action ? [r.action] : [], dismissed: r.reasons.length > 0,
-          reasons: r.reasons.map((reason) => ({ file: file.name, reason })), sources: [file.name], order: [fileIndex, r.rank],
-        });
-        continue;
+          surfaces: [...r.surfaces], actions: [], dismissed: false, reasons: [], sources: [], order: [fileIndex, r.rank],
+        };
+        merged.set(key, m);
       }
       m.tier = higher(tiers, m.tier, r.tier);
       m.confidence = higher(CONFIDENCES, m.confidence, r.confidence);
@@ -313,7 +309,7 @@ export function buildMergeSet(dir, branch, { tiers = DEFAULT_TIERS } = {}) {
     if (unparsed) result.unparsed.push({ file: file.name, text: unparsed });
     const surfaces = (sec.Surfaces ?? []).join("\n").trim();
     if (surfaces) result.surfaces.push({ file: file.name, text: surfaces });
-  });
+  }
 
   result.rows = [...merged.values()]
     .sort((a, b) => level(tiers, a.tier) - level(tiers, b.tier) || level(CONFIDENCES, a.confidence) - level(CONFIDENCES, b.confidence) || a.order[0] - b.order[0] || a.order[1] - b.order[1])

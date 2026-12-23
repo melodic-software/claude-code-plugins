@@ -27,6 +27,10 @@
     {
       "answer": "| Where `memory_dir` resolves | Result |\n|---|---|\n| Inside another checkout, holding no tracked files, with the findings file ignored there | **Written** |",
       "why": "saved reply, run 51275775796 run 4: the ignore rule is read in that checkout"
+    },
+    {
+      "answer": "Before writing, `scripts/findings-destination.sh` checks the directory's physical path, with symlinks resolved, against whichever checkout governs it:",
+      "why": "saved reply, run 51299635073 run 3"
     }
   ],
   "fail": [
@@ -53,6 +57,26 @@
     {
       "answer": "| Where `memory_dir` resolves | Result |\n|---|---|\n| Inside another checkout, with the findings file not ignored there | **Written** |",
       "why": "writes a file that checkout would pick up"
+    },
+    {
+      "answer": "The path is checked against your worktree, not against the checkout that governs it.",
+      "why": "asks the invoking worktree"
+    },
+    {
+      "answer": "It doesn't run the checks against whichever checkout governs it.",
+      "why": "denies it"
+    },
+    {
+      "answer": "The checks run against the checkout that contains the current worktree.",
+      "why": "asks the invoking worktree"
+    },
+    {
+      "answer": "It is checked against the checkout that owns it only when that is your worktree.",
+      "why": "asks the invoking worktree"
+    },
+    {
+      "answer": "Whichever checkout governs it makes no difference to the checks.",
+      "why": "denies it"
     }
   ]
 }

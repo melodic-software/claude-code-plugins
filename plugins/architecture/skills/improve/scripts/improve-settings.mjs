@@ -17,11 +17,9 @@ const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 
 import { readFileSync } from "node:fs";
-import { dirname, join, resolve as resolvePath } from "node:path";
-import { fileURLToPath } from "node:url";
+import { resolve as resolvePath } from "node:path";
 const { resolve: resolveConfig } = await import(_pluginUrl("lib/config-cascade.mjs").href);
 
-const here = dirname(fileURLToPath(import.meta.url));
 const schema = JSON.parse(readFileSync(_pluginPath("schemas/architecture.schema.json"), "utf8"));
 const improveSchema = schema.properties.improve;
 const KEYS = Object.keys(improveSchema.properties);

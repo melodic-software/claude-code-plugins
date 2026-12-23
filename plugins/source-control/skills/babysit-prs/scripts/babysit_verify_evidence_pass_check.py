@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from types import ModuleType
@@ -36,15 +37,19 @@ class _PassRefusalRequest:
     number: int
     head: str
     live: dict[Any, Any]
-    pr: dict[str, Any] | None = None
-    artifact_id: Any = None
+    pr: dict[str, Any] | None
+    artifact_id: Any
 
 
 class _ReaderPassCheckMixin:
-    def _pass_refusal(self, *args: Any, **kwargs: Any) -> str | None:
+    repo: str
+    branch: str
+    _tip: Callable[[str], str]
+    _standards_list: Callable[[str], tuple[Any, str | None]]
+
+    def _pass_refusal(self, req: _PassRefusalRequest) -> str | None:
         """One counted pass at the head against the live closing issues, or,
         for an `intent` `pull-request` verdict, the live title and body."""
-        req = _PassRefusalRequest(*args, **kwargs)
         pm = _ve().postmerge
         record = self._record(req.run_id, req.name, req.artifact_id)
         if record.get("pr") != req.number or record.get("head_sha") != req.head:
@@ -89,12 +94,7 @@ class _ReaderPassCheckMixin:
         owner, _, name = self.repo.partition("/")
         try:
             if not self._list_read:
-                standards = mp.opts_in_to_standards(mp.team_yaml_at(owner, name, tip))
-                text = (
-                    mp.standards_file(standards, mp.STANDARDS_TRUSTED_ACTORS)
-                    if standards
-                    else None
-                )
+                standards, text = self._standards_list(tip)
                 if standards and text is None:
                     raise _UnreadableError("the standards trusted-actor list is absent")
                 self._list_standards = standards

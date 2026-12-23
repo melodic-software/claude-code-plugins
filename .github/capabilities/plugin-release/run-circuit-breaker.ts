@@ -3,9 +3,18 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { paginate } from "../../scripts/lib/github-client.mjs";
-import { blockerDedupeMarker } from "../merge-queue/blocker-issue-publisher.ts";
+import type { RawIssueRecord } from "../merge-queue/blocker-issue-publisher.ts";
+import {
+  DEFAULT_CREATOR_LOGIN,
+  blockerDedupeMarker,
+  selectMarkedIssues,
+} from "../merge-queue/blocker-issue-publisher.ts";
 import type { MergeQueuePolicy } from "../merge-queue/config.ts";
-import { DEFAULT_MERGE_QUEUE_POLICY, loadPipelineMergeQueueConfig } from "../merge-queue/config.ts";
+import {
+  FAILURE_CONCLUSIONS,
+  actionableReasonSet,
+  resolvePipelineMergeQueueConfig,
+} from "../merge-queue/config.ts";
 import type { GitHubClient, MergeQueueSnapshotReader } from "../merge-queue/github-queue-reader.ts";
 import {
   createGitHubQueueReader,
@@ -23,15 +32,8 @@ import { evaluateReleaseCircuitBreaker } from "./circuit-breaker.ts";
 export const RELEASE_BLOCKER_DEDUPE_KEY = "release-circuit-breaker:release/plugins";
 export const STALE_RELEASE_PR_DEDUPE_KEY = "stale-release-pr:release/plugins";
 
-const DEFAULT_CREATOR_LOGIN = "github-actions[bot]";
 const STATE_MARKER_RE =
   /<!--\s*release-circuit-breaker-state\s+trippedBaseSha=([0-9a-f]{40})\s+trippedHeadSha=([0-9a-f]{40})\s*-->/iu;
-const FAILURE_CHECK_CONCLUSIONS = new Set([
-  "failure",
-  "timed_out",
-  "action_required",
-  "startup_failure",
-]);
 const ROLLUP_CHECK_NAMES = new Set(["ci status", "ci-status"]);
 const DEFAULT_MAX_CHECK_RUN_LOOKUPS = 6;
 const MAX_CHECK_RUN_LOOKUPS_CEILING = 20;
@@ -64,13 +66,6 @@ interface QueueHeadGuardResult {
   readonly threshold: number;
 }
 
-interface RawIssue {
-  readonly number?: number;
-  readonly body?: string | null;
-  readonly pull_request?: unknown;
-  readonly user?: { readonly login?: string } | null;
-}
-
 export function renderCircuitBreakerStateMarker(
   trippedBaseSha: string,
   trippedHeadSha: string,
@@ -91,34 +86,18 @@ function parseCircuitBreakerStateMarker(
   });
 }
 
-function firstTrimmedLine(text: string | null | undefined): string {
-  return String(text ?? "").trimStart().split(/\r?\n/u)[0]?.trim() ?? "";
-}
-
 async function findOpenReleaseBlocker(
   github: GitHubClient,
   repository: string,
-  creatorLogin: string = DEFAULT_CREATOR_LOGIN,
 ): Promise<ActiveReleaseBlocker | null> {
   const [owner, repo] = splitRepository(repository);
   const marker = blockerDedupeMarker(RELEASE_BLOCKER_DEDUPE_KEY);
   const issues = (await paginate(
     github,
-    `/repos/${owner}/${repo}/issues?state=open&creator=${encodeURIComponent(creatorLogin)}`,
+    `/repos/${owner}/${repo}/issues?state=open&creator=${encodeURIComponent(DEFAULT_CREATOR_LOGIN)}`,
     10,
-  )) as readonly RawIssue[];
-  const expectedCreator = creatorLogin.toLowerCase();
-  const matched = issues
-    .filter(
-      (issue) =>
-        issue.pull_request == null &&
-        typeof issue.number === "number" &&
-        Number.isSafeInteger(issue.number) &&
-        issue.number >= 1 &&
-        String(issue.user?.login ?? "").toLowerCase() === expectedCreator &&
-        firstTrimmedLine(issue.body) === marker,
-    )
-    .sort((left, right) => Number(right.number ?? 0) - Number(left.number ?? 0))[0];
+  )) as readonly RawIssueRecord[];
+  const matched = selectMarkedIssues(issues, DEFAULT_CREATOR_LOGIN, marker)[0];
 
   if (!matched || typeof matched.number !== "number") {
     return null;
@@ -132,14 +111,6 @@ async function findOpenReleaseBlocker(
     trippedBaseSha: state.trippedBaseSha,
     trippedHeadSha: state.trippedHeadSha,
   });
-}
-
-function resolvePolicy(env: CircuitBreakerCliEnv, override?: MergeQueuePolicy): MergeQueuePolicy {
-  if (override) {
-    return override;
-  }
-  const configFile = env.PIPELINE_CONFIG_FILE?.trim();
-  return configFile ? loadPipelineMergeQueueConfig(configFile).policy : DEFAULT_MERGE_QUEUE_POLICY;
 }
 
 function resolveOptionalGitHubClient(
@@ -193,7 +164,7 @@ function extractFailingCheckNames(
   const rollups: string[] = [];
   for (const run of checkRuns) {
     const conclusion = String(run.conclusion ?? "").trim().toLowerCase();
-    if (!FAILURE_CHECK_CONCLUSIONS.has(conclusion)) {
+    if (!FAILURE_CONCLUSIONS.has(conclusion)) {
       continue;
     }
     const name = run.name.trim();
@@ -338,9 +309,7 @@ async function enrichEjectionsWithFailingChecks(
     return snapshot.ejectionsOnHead;
   }
 
-  const actionableReasons = new Set(
-    policy.actionableRemovalReasons.map((reason) => reason.trim().toLowerCase()),
-  );
+  const actionableReasons = actionableReasonSet(policy);
   const normalizedHead = snapshot.headSha.trim().toLowerCase();
   const maxLookups = Math.min(
     MAX_CHECK_RUN_LOOKUPS_CEILING,
@@ -372,7 +341,7 @@ async function evaluateCircuitBreakerCli(
   env: CircuitBreakerCliEnv = process.env,
   deps: CircuitBreakerCliDeps = {},
 ): Promise<ReleaseCircuitBreakerDecision> {
-  const policy = resolvePolicy(env, deps.policy);
+  const policy = deps.policy ?? resolvePipelineMergeQueueConfig(env.PIPELINE_CONFIG_FILE).policy;
   const github = resolveOptionalGitHubClient(env, deps);
   const activeBlocker = await resolveActiveBlocker(snapshotInput, env, deps, github);
   const repository = (env.GITHUB_REPOSITORY ?? "").trim();
@@ -395,7 +364,7 @@ function evaluateQueueHeadGuard(
   env: CircuitBreakerCliEnv = process.env,
   deps: { readonly policy?: MergeQueuePolicy | undefined } = {},
 ): QueueHeadGuardResult {
-  const policy = resolvePolicy(env, deps.policy);
+  const policy = deps.policy ?? resolvePipelineMergeQueueConfig(env.PIPELINE_CONFIG_FILE).policy;
   const threshold = policy.releaseCircuitBreaker.tripAfterEjections;
   if (!policy.releaseCircuitBreaker.enabled) {
     return Object.freeze({
@@ -405,9 +374,7 @@ function evaluateQueueHeadGuard(
       threshold,
     });
   }
-  const actionableReasons = new Set(
-    policy.actionableRemovalReasons.map((reason) => reason.trim().toLowerCase()),
-  );
+  const actionableReasons = actionableReasonSet(policy);
   const normalizedHead = input.headSha.trim().toLowerCase();
   const actionableCount = input.ejectionsOnHead.filter((record) => {
     const matchesHead =
