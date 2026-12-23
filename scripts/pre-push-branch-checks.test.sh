@@ -712,14 +712,34 @@ run_hook
 expect "a .test.mjs under an outside-node-packages.txt package passes node-suite-wrappers without a .test.sh" 0
 
 topic
-mkdir -p "$f/plugins/testing/skills/audit/evals/fixtures/sample"
-cat >"$f/plugins/testing/skills/audit/evals/fixtures/sample/fixture.test.mjs" <<'EOF'
+printf 'scripts/custom-excluded/\n' >>"$f/scripts/outside-node-exclusions.txt"
+mkdir -p "$f/scripts/custom-excluded"
+cat >"$f/scripts/custom-excluded/excluded-suite.test.mjs" <<'EOF'
 export const x = 1;
 EOF
-fragment testing 0000000e
-commit "$f" excluded-eval-fixture-suite
+commit "$f" outside-node-exclusions-suite
 run_hook
 expect "a .test.mjs under outside-node-exclusions.txt passes node-suite-wrappers without a .test.sh" 0
+
+topic
+mkdir -p "$f/plugins/miro/extra"
+cat >"$f/plugins/miro/extra/subproject-suite.test.mjs" <<'EOF'
+export const x = 1;
+EOF
+fragment miro 0000000e
+commit "$f" node-subproject-suite
+run_hook
+expect "a .test.mjs under a node-subprojects.txt owner passes node-suite-wrappers without a .test.sh" 0
+
+topic
+mkdir -p "$f/plugins/$PLAIN/hooks"
+cat >"$f/plugins/$PLAIN/hooks/hook-suite.test.ts" <<'EOF'
+export const x = 1;
+EOF
+fragment "$PLAIN" 0000000f
+commit "$f" plugin-hooks-ts-suite
+run_hook
+expect "a plugins/*/hooks/*.test.ts suite passes node-suite-wrappers without a .test.sh" 0
 
 unfetched_base_case
 

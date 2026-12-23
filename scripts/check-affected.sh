@@ -852,8 +852,14 @@ else
 fi
 
 plan_test_lanes() {
-  local rc=0
-  env -u CHECK_DATA_ROOT bash "$tools/scripts/plan-test-lanes.sh" --base "$base" >/dev/null || rc=$?
+  local rc=0 now left
+  local -a paths=() cmd=(env -u CHECK_DATA_ROOT bash "$tools/scripts/plan-test-lanes.sh" --)
+  mapfile -d '' -t paths < <(git diff --name-only -z "$merge_base" HEAD)
+  ((${#paths[@]})) || return 0
+  printf -v now '%(%s)T' -1
+  if ((left = deadline - now, left <= 0)); then echo "past the ${budget}s budget, left to CI" && return 2; fi
+  ! command -v timeout >/dev/null 2>&1 || cmd=(timeout "${left}s" "${cmd[@]}")
+  "${cmd[@]}" "${paths[@]}" >/dev/null || rc=$?
   ((rc == 0)) && return 0
   ((rc == 2)) && grep -qE 'is a selected Node suite that no lane runs|which is no suite kind this planner knows|scripts/affected-tests\.sh exited 1|declares test-scope globs that match no file|a suite path carries a quote or a backslash|has no rows|has no owner directory|names a job and no step key' "$out" && return 1
   return 2
@@ -866,6 +872,8 @@ elif [[ ! -f "$tools/scripts/plan-test-lanes.sh" ]]; then
   skip plan-test-lanes "no scripts/plan-test-lanes.sh in this repository"
 elif [[ -z "$all_raw" ]]; then
   skip plan-test-lanes "no changed files"
+elif [[ -n "$(git status --porcelain -- '*.test.sh' scripts/node-subprojects.txt scripts/outside-node-packages.txt scripts/outside-node-exclusions.txt scripts/plan-test-lanes.sh 2>/dev/null)" ]]; then
+  skip plan-test-lanes "uncommitted planner inputs in the working tree; commit or stash them so HEAD is checked"
 else
   run_check plan-test-lanes "scripts/plan-test-lanes.sh --base $base" plan_test_lanes
 fi

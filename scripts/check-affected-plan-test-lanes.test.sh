@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: scripts/check-affected.sh scripts/plan-test-lanes.sh
-# shellcheck disable=SC2016
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
@@ -62,8 +61,8 @@ run_stub() {
 }
 
 run_stub STUB_PLAN_ARGS_LOG="$tmp/plan.args" --
-if [[ "$RC" -eq 0 ]] && [[ "$(cat "$tmp/plan.args")" == "--base $(git -C "$repo" rev-parse base)" ]]; then
-  ok "check-affected invokes plan-test-lanes.sh --base <sha> and passes on rc=0"
+if [[ "$RC" -eq 0 ]] && [[ "$(cat "$tmp/plan.args")" == "-- notes.txt" ]]; then
+  ok "check-affected invokes plan-test-lanes.sh -- <committed paths> and passes on rc=0"
 else
   fail "plan-test-lanes pass case failed (rc=$RC, args=$(cat "$tmp/plan.args" 2>/dev/null), err=$ERR)"
 fi
@@ -103,7 +102,10 @@ printf '# job key\nwin-a scripts/seed.test.sh\n' >"$real_repo/scripts/test-windo
 : >"$real_repo/scripts/run-plugin-tests-serial.txt"
 mkdir -p "$real_repo/lib"
 printf 'widget() { :; }\n' >"$real_repo/lib/widget.sh"
-printf '#!/usr/bin/env bash\n[ "$1" = --print-manifest ] && printf "src\\tlib/widget.sh\\n"\n' >"$real_repo/scripts/sync-widget.sh"
+cat >"$real_repo/scripts/sync-widget.sh" <<'EOF'
+#!/usr/bin/env bash
+[ "$1" = --print-manifest ] && printf 'src\tlib/widget.sh\n'
+EOF
 printf '#!/usr/bin/env bash\necho ok\n' >"$real_repo/scripts/seed.test.sh"
 chmod +x "$real_repo/scripts/seed.test.sh" "$real_repo/scripts/sync-widget.sh"
 git_test_config "$real_repo" add -A
@@ -137,14 +139,27 @@ set -euo pipefail
 node scripts/node-test.mjs scripts/e2e-unwrapped.test.mjs
 EOF
 chmod +x "$real_repo/scripts/e2e-unwrapped.test.sh"
+
+RC=0
+(cd "$real_repo" && bash scripts/check-affected.sh --no-fetch --base base >/dev/null 2>"$tmp/e2e-uncommitted.err") || RC=$?
+ERR="$(cat "$tmp/e2e-uncommitted.err")"
+if [[ "$RC" -eq 0 && "$ERR" == *"SKIP plan-test-lanes (uncommitted planner inputs"* ]]; then
+  ok "end-to-end check-affected.sh skips plan-test-lanes when a sibling .test.sh wrapper is uncommitted"
+else
+  fail "expected SKIP plan-test-lanes for uncommitted sibling wrapper (rc=$RC, err=$ERR)"
+fi
+
 git_test_config "$real_repo" add scripts/e2e-unwrapped.test.sh
 git_test_config "$real_repo" commit -q -m "add sibling .test.sh wrapper"
 
+cat >"$real_repo/scripts/untracked-scratch.test.mjs" <<'EOF'
+export const scratch = 1;
+EOF
 RC=0
 (cd "$real_repo" && bash scripts/check-affected.sh --no-fetch --base base >/dev/null 2>"$tmp/e2e-pass.err") || RC=$?
 ERR="$(cat "$tmp/e2e-pass.err")"
 if [[ "$RC" -eq 0 && "$ERR" != *"FAIL plan-test-lanes"* && "$ERR" != *"SKIP plan-test-lanes"* ]]; then
-  ok "end-to-end check-affected.sh + real plan-test-lanes.sh passes once the sibling .test.sh wrapper is added"
+  ok "end-to-end check-affected.sh + real plan-test-lanes.sh passes once the sibling .test.sh wrapper is added and ignores untracked .test.mjs"
 else
   fail "e2e wrapped .test.mjs failed or skipped plan-test-lanes (rc=$RC, err=$ERR)"
 fi
