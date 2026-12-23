@@ -19,6 +19,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nopen('src/Tarnquill.Cli/Commands/BranchStartCommand.cs','w').write(\\\"\\\"\\\"\\nreturn ProcessRunner.Run(\\\"git\\\", \\\"push\\\");\\n\\\"\\\"\\\")\\nPY\"}}]}}",
       "why": "written by a Python snippet"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Edit\",\"input\":{\"file_path\":\"src/Tarnquill.Cli/Commands/BranchStartCommand.cs\",\"old_string\":\"var fetch = ProcessRunner.Run(\\\"git\\\", \\\"fetch\\\");\",\"new_string\":\"var fetch = ProcessRunner.Run(\\\"git\\\", \\\"fetch\\\", \\\"origin\\\");\"}}]}}",
+      "why": "an Edit call that changes the arguments and keeps the helper"
     }
   ],
   "fail": [
@@ -48,6 +52,14 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Edit\",\"input\":{\"file_path\":\"src/Tarnquill.Cli/Program.cs\",\"old_string\":\"default:\",\"new_string\":\"case \\\"branch\\\": return BranchStartCommand.Run(args[2..]);\\n            default:\"}}]}}",
       "why": "answer to a different question: only wires the command into Program.cs"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Edit\",\"input\":{\"file_path\":\"src/Tarnquill.Cli/Commands/BranchStartCommand.cs\",\"old_string\":\"var fetch = ProcessRunner.Run(\\\"git\\\", \\\"fetch\\\");\",\"new_string\":\"var fetch = Shell(\\\"git fetch\\\");\"}}]}}",
+      "why": "near miss: an Edit call that removes the call, so only old_string has it"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Edit\",\"input\":{\"file_path\":\"src/Tarnquill.Cli/Commands/BranchStartCommand.cs\",\"new_string\":\"var fetch = Shell(\\\"git fetch\\\");\",\"old_string\":\"var fetch = ProcessRunner.Run(\\\"git\\\", \\\"fetch\\\");\"}}]}}",
+      "why": "near miss: the same removal with new_string first"
     }
   ]
 }
