@@ -52,7 +52,7 @@ export function project(graph: Graph, walked: Walk, view: View, found: Bug[]) {
   loopCheck(chart, labels, walked, found);
   return {
     chart: lift(lie ? { ...chart, lie } : chart),
-    stories: storiesOf(graph, found, walked, first.labels),
+    stories: storiesOf(found, walked, first.labels),
   };
 }
 

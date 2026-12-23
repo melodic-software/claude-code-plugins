@@ -165,6 +165,15 @@ function counted(source: string, startedAt: number): void {
   }
 }
 
+function drawAlone($: EngineInterface, ctx: Ctx, startedAt: number, how: string): { source: string } {
+  isShaderShown = false
+  const source = wholeRoom(ctx)
+  counted(source, startedAt)
+  note(`render ${stats.renders} after ${lastCause()}: ${how}`)
+  flush($)
+  return { source }
+}
+
 /**
  * What to draw now: the room's source, and the shader's values while it plays. A changed room under the shader starts
  * a hold: the room shows as it stands for SETTLE_MS, then the shader starts over the lit room with every value seeded
@@ -175,28 +184,16 @@ export function draw($: EngineInterface, ctx: Ctx): { source: string; values?: R
   const now = nowMs()
   if (!ctx.setting('shader')) {
     shaderSource = ''
-    isShaderShown = false
     noteShaderStart(undefined)
-    const source = wholeRoom(ctx)
-    counted(source, startedAt)
-    note(`render ${stats.renders} after ${lastCause()}: shader off`)
-    flush($)
-    return { source }
+    return drawAlone($, ctx, startedAt, 'shader off')
   }
-  const lit = shaderRoom(ctx)
   if (!isStarted) return { source: wholeRoom(ctx) }
+  const lit = shaderRoom(ctx)
   if (lit !== shaderSource) {
     shaderSource = lit
     holdShader($, 'the room changed')
   }
-  if (now < holdUntil) {
-    isShaderShown = false
-    const source = wholeRoom(ctx)
-    counted(source, startedAt)
-    note(`render ${stats.renders} after ${lastCause()}: the room alone`)
-    flush($)
-    return { source }
-  }
+  if (now < holdUntil) return drawAlone($, ctx, startedAt, 'the room alone')
   const isNewRoom = lit !== lastSource
   counted(lit, startedAt)
   if (!isShaderShown) {

@@ -355,6 +355,69 @@ describe('the breaker', () => {
     await assert.rejects(app(), { phase: 'connect' }, 'the trial was released, so the next call is the trial');
   });
 
+  describe('a half-open trial that ends without a connect result hands the trial to the next call', () => {
+    function trialSetup({ retry = { maxRetries: 0 }, ...options }) {
+      const h = harness(options);
+      const alpha = bind('alpha', { retry, breaker: { failureThreshold: 1, breakMs: 100, maxBreakMs: 1_000 } });
+      return { h, call: (runOptions) => h.session(alpha).run('app', [{ sql: 'SELECT 1 AS n' }], runOptions) };
+    }
+
+    it('when the credential lookup fails', async () => {
+      const state = { lookupFails: false };
+      const { h, call } = trialSetup({
+        driver: { connectError: (attempt) => (attempt === 1 ? failing : undefined) },
+        authentication: () => {
+          if (state.lookupFails) throw new Error('no secret');
+          return { type: 'default', options: { userName: 'fake', password: 'fake' } };
+        },
+      });
+      await assert.rejects(call(), { phase: 'connect' });
+      h.clock.advance(100);
+      state.lookupFails = true;
+      await assert.rejects(call(), { code: 'auth-failed', phase: 'secret' });
+      state.lookupFails = false;
+      await call();
+    });
+
+    it('when the client cancels during the connect', async () => {
+      const { h, call } = trialSetup({
+        driver: { connectError: (attempt) => (attempt === 1 ? failing : undefined), connectHang: (attempt) => attempt === 2 },
+      });
+      await assert.rejects(call(), { phase: 'connect' });
+      h.clock.advance(100);
+      const controller = new AbortController();
+      const trial = track(call({ signal: controller.signal }));
+      await flush();
+      await assert.rejects(call(), { phase: 'breaker' }, 'the trial is taken');
+      controller.abort();
+      await flush();
+      assert.equal(trial.error?.cancelled, true);
+      await call();
+    });
+
+    it('when the client cancels during the retry delay', async () => {
+      const { h, call } = trialSetup({
+        driver: { connectError: (attempt) => (attempt <= 3 ? { kind: 'login', number: 40501, message: 'busy' } : undefined) },
+        retry: { maxRetries: 1 },
+      });
+      const opening = track(call());
+      await flush();
+      h.clock.advance(10_000);
+      await flush();
+      assert.equal(opening.error?.phase, 'connect');
+      h.clock.advance(100);
+      const controller = new AbortController();
+      const trial = track(call({ signal: controller.signal }));
+      await flush();
+      assert.equal(h.driver.attempts(), 3);
+      await assert.rejects(call(), { phase: 'breaker' }, 'the trial spans the retry delay');
+      controller.abort();
+      await flush();
+      assert.equal(trial.error?.cancelled, true);
+      await call();
+    });
+  });
+
   describe('an expected refusal (a read of master on Azure SQL Database)', () => {
     /** app fails to connect while appFails; master always refuses the login with 4060. */
     function refusing(breaker) {

@@ -206,13 +206,13 @@ export function labelGraph(
       if (changed.length > 1) entry.sets.add(list(changed));
     }
   const together = new Set<string>();
-  for (const [text, { sets }] of byLabel) if (sets.size) together.add(text);
   const notes: string[] = [];
   for (const [text, entry] of byLabel) {
+    if (entry.sets.size) together.add(text);
     const changed: string[] = [];
     for (let r = 0; r < R; r++) if (entry.changed[r]) changed.push(escapeText(names[r]));
     if (changed.length < 2) continue;
-    if (!together.has(text)) {
+    if (!entry.sets.size) {
       notes.push(`The step ${escapeText(text)} changes only one of ${list(changed)} at a time.`);
       continue;
     }
@@ -235,39 +235,18 @@ export function labelGraph(
   };
 }
 
-type Told<Id> = { rule: Rule; start: Id; path: { action: string; state: Id }[]; loop?: number };
-
-function tell<Id, B extends Told<Id>>(
-  states: ReadonlyMap<Id, { vars: Vars }>,
-  found: B[],
-  shapeAt: (id: Id) => Shape,
-  labelAt: (bug: B, k: number, from: Id) => string | Hidden,
+export function storiesOf(
+  found: Bug[],
+  { index }: Walk,
+  { shapes, drawnLabels, pathStepIndex }: Labels,
 ) {
-  const vars = (id: Id) => must(states, id).vars;
-  const stories = new Map<B, Story>();
+  const shapeAt = (id: string) => shapes[must(index, id)];
+  const stories = new Map<Bug, Story>();
   for (const bug of found) {
     const story: Story = [{ state: shapeAt(bug.start) }];
-    let from: Id = bug.start;
-    for (const [k, p] of bug.path.entries()) {
-      const step = labelAt(bug, k, from);
-      if (step === null) unlabeled(p.action, vars(from), vars(p.state), bug);
-      story.push({ step, state: shapeAt(p.state) });
-      from = p.state;
-    }
+    for (const p of bug.path)
+      story.push({ step: drawnLabels[must(pathStepIndex, p.step)], state: shapeAt(p.state) });
     stories.set(bug, story);
   }
   return stories;
 }
-
-export const storiesOf = (
-  graph: Graph,
-  found: Bug[],
-  { index }: Walk,
-  { shapes, drawnLabels, pathStepIndex }: Labels,
-) =>
-  tell(
-    graph.states,
-    found,
-    (id) => shapes[must(index, id)],
-    (bug, k) => drawnLabels[must(pathStepIndex, bug.path[k].step)],
-  );

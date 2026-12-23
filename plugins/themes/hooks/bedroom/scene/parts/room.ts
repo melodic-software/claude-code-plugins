@@ -1,20 +1,15 @@
-import { VP, U, FLOOR_Y, CEILING_Y, DEFAULT_STATE, esc, f, pts, type Part, type State } from '../lib.js'
+import { VP, U, FLOOR_Y, CEILING_Y, DEFAULT_STATE, esc, f, num2, proj, pts, rect, stops, type Part, type State } from '../lib.js'
+import type { Stop } from '../sky.js'
 
-type Stop = readonly [number, string, number?]
 type P = readonly [number, number]
 
-const z = (v: number): string => String(Math.round(v * 100) / 100).replace(/^0\./, '.')
-const stops = (list: readonly Stop[]): string =>
-  list.map(([o, c, a]) => `<stop offset="${z(o)}" stop-color="${c}"${a === undefined ? '' : ` stop-opacity="${z(a)}"`}/>`).join('')
 const lin = (id: string, x1: number, y1: number, x2: number, y2: number, list: readonly Stop[]): string =>
   `<linearGradient id="room-${id}" gradientUnits="userSpaceOnUse" x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}">${stops(list)}</linearGradient>`
 const rad = (id: string, cx: number, cy: number, r: number, list: readonly Stop[], t = ''): string =>
   `<radialGradient id="room-${id}" gradientUnits="userSpaceOnUse" cx="${f(cx)}" cy="${f(cy)}" r="${f(r)}"${t ? ` gradientTransform="${t}"` : ''}>${stops(list)}</radialGradient>`
 const box = (id: string, list: readonly Stop[], at = ''): string => `<radialGradient id="room-${id}"${at}>${stops(list)}</radialGradient>`
 const poly = (p: readonly P[], fill: string, a = 1): string =>
-  `<polygon points="${pts(p)}" fill="${fill}"${a < 1 ? ` fill-opacity="${z(a)}"` : ''}/>`
-const rect = (x: number, y: number, w: number, h: number, fill: string, extra = ''): string =>
-  `<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" fill="${fill}"${extra}/>`
+  `<polygon points="${pts(p)}" fill="${fill}"${a < 1 ? ` fill-opacity="${num2(a)}"` : ''}/>`
 const f2 = (v: number): string => String(Math.round(v * 100) / 100)
 const blur = (id: string, x: number, y: number, w: number, h: number, sd: number): string =>
   `<filter id="room-${id}" x="${x}" y="${y}" width="${w}" height="${h}" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${sd}"/></filter>`
@@ -44,10 +39,7 @@ function tile({ id, size, freq, oct, seed, rgb, k, pt = '' }: TileSpec): string 
 
 const D = 144 * U
 const scale = (z: number): number => D / (D - z)
-const screen = (x: number, yw: number, z: number): P => {
-  const s = scale(z)
-  return [VP.x + (x - VP.x) * s, VP.y + (yw - VP.y) * s]
-}
+const screen = (x: number, yw: number, z: number): P => proj(x, yw, scale(z))
 
 const CAS = 27
 const OPEN_X = 1425 + CAS
@@ -368,22 +360,20 @@ export function part(state: State = DEFAULT_STATE): Part {
   body += rect(0, FLOOR_Y, 1600, 150, 'url(#room-mot)', L6 ? ' opacity=".14"' : ' opacity=".3"')
   body += rect(0, FLOOR_Y, 1600, 22, 'url(#room-fao)')
 
-  const casing = poly(
-    [
-      [1425, HEAD_Y - CAS],
-      [1600, HEAD_Y - CAS],
-      [1600, HEAD_Y],
-      [OPEN_X, HEAD_Y],
-      [OPEN_X, FLOOR_Y],
-      [1425, FLOOR_Y],
-    ],
-    'X',
-  )
+  const casingPoints = pts([
+    [1425, HEAD_Y - CAS],
+    [1600, HEAD_Y - CAS],
+    [1600, HEAD_Y],
+    [OPEN_X, HEAD_Y],
+    [OPEN_X, FLOOR_Y],
+    [1425, FLOOR_Y],
+  ])
+  const casing = (id: string, extra = ''): string => `<polygon points="${casingPoints}" fill="url(#room-${id})"${extra}/>`
   body += rect(1421, HEAD_Y - CAS - 8, 4, FLOOR_Y - HEAD_Y + CAS + 8, 'url(#room-sink)', ' opacity=".3"')
   body += rect(1418, HEAD_Y - CAS - 10, 220, 14, 'url(#room-sink)', ' opacity=".5"')
-  body += casing.replaceAll('"X"', '"url(#room-cs)"')
-  if (L6) body += casing.replaceAll('"X"', '"url(#room-wg)"').replaceAll('/>', ' opacity=".22"/>')
-  if (L1) body += casing.replaceAll('"X"', '"url(#room-l1)"')
+  body += casing('cs')
+  if (L6) body += casing('wg', ' opacity=".22"')
+  if (L1) body += casing('l1')
   body += rect(1425, HEAD_Y - 2, 200, 2, '#05060c', ' opacity=".6"')
   if (L1) body += rect(1425, HEAD_Y - CAS, 3.5, FLOOR_Y - HEAD_Y + CAS, 'url(#room-ar)')
   if (L6) {
@@ -464,19 +454,24 @@ export function part(state: State = DEFAULT_STATE): Part {
   sw += rect(1410.5, ty, 2.6, 7, 'url(#room-tg)', ' rx=".8"')
   body += `<g filter="url(#room-sb)">${sw}</g>`
 
-  const lamp: P = [VP.x + 700 / 0.75, -370]
-  const ray = (p: P, z: number): P => {
-    const t = (z - p[1]) / (p[1] - lamp[1])
-    return screen(p[0] + t * (p[0] - lamp[0]), FLOOR_Y, z)
-  }
-  const p1: P = [OPEN_X, 0]
-  const p2 = plan(0, -1.375)
-  let warm = poly([ray(p1, 20), ray(p1, 330), ray(p2, 330), ray(p2, 30)], 'url(#room-wedge)')
   const b0 = door(0, 0.3)
-  const b1 = door(18, 0.3)
-  warm += poly([b0, b1, [b1[0], b1[1] + 5], [b0[0], b0[1] + 6]], '#5a3818', 0.14)
-  warm += poly([door(0, 0.7), door(18, 0.7), door(18, 0), door(0, 0)], '#7a4c22', 0.45)
-  if (L6) warm = poly([door(0, 0), door(W, 0), [door(W, 0)[0] + 30, door(W, 0)[1] + 14], [b0[0] + 8, b0[1] + 10]], '#04050b', 0.45)
+  let warm: string
+  if (L6) {
+    warm = poly([door(0, 0), door(W, 0), [door(W, 0)[0] + 30, door(W, 0)[1] + 14], [b0[0] + 8, b0[1] + 10]], '#04050b', 0.45)
+  } else {
+    const lamp: P = [VP.x + 700 / 0.75, -370]
+    const ray = (p: P, z: number): P => {
+      const t = (z - p[1]) / (p[1] - lamp[1])
+      return screen(p[0] + t * (p[0] - lamp[0]), FLOOR_Y, z)
+    }
+    const p1: P = [OPEN_X, 0]
+    const p2 = plan(0, -1.375)
+    const b1 = door(18, 0.3)
+    warm =
+      poly([ray(p1, 20), ray(p1, 330), ray(p2, 330), ray(p2, 30)], 'url(#room-wedge)') +
+      poly([b0, b1, [b1[0], b1[1] + 5], [b0[0], b0[1] + 6]], '#5a3818', 0.14) +
+      poly([door(0, 0.7), door(18, 0.7), door(18, 0), door(0, 0)], '#7a4c22', 0.45)
+  }
   body += `<g filter="url(#room-soft)">${warm}</g>`
 
   let over = rect(0, 0, 1600, 1000, 'url(#room-vig)')
