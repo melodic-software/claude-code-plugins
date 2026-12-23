@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Iterator
 from re import Match, Pattern
-from typing import AnyStr
+from typing import Any, AnyStr
 
 INDENT_ANY = "any"
 INDENT_SPACES_TABS = "spaces-tabs"
@@ -91,7 +91,7 @@ def html_heading(
 
 def fence(
     *, chars: str = "`~", indent: str = INDENT_ANY, binary: bool = False
-) -> Pattern:
+) -> Pattern[Any]:
     """A code-fence line: group 1 the run of three or more fence characters,
     group 2 the rest of the line. An opener is any match; whether a line closes
     an open fence is ``closes_fence``'s. ``match.start(1) > 0`` means indented.

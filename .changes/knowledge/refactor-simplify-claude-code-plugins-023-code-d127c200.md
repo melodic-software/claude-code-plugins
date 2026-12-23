@@ -2,4 +2,6 @@
 bump: patch
 ---
 
-The knowledge plugin's digest checks do less repeated work: the repository visibility check stops at the first public remote, and the batch page check stops at the first failing gate.
+### Changed
+
+- The knowledge plugin's batch page check does less repeated work: it stops at the first failing gate.

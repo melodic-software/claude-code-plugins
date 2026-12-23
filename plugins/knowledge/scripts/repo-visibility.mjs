@@ -320,17 +320,12 @@ function rewritten(url, rules, fallback = []) {
 function urlsVisibility(urls, lookup, { lowest = false } = {}) {
   if (urls.length === 0) return { visibility: "unknown", repo: null, root: null, reason: "no remote URL to read" };
   /** @type {Visibility[]} */
-  const results = [];
-  for (const { remote, url } of urls) {
+  const results = urls.map(({ remote, url }) => {
     const parsed = parseGitHubRemote(url);
-    if (!parsed) {
-      results.push({ visibility: "unknown", repo: null, root: null, reason: `a URL of ${remote} is not a github.com repository` });
-      continue;
-    }
+    if (!parsed) return { visibility: "unknown", repo: null, root: null, reason: `a URL of ${remote} is not a github.com repository` };
     const r = lookup(parsed.owner, parsed.repo);
-    results.push({ ...r, reason: `${remote}: ${r.reason}` });
-    if (!lowest && r.visibility === "public") break;
-  }
+    return { ...r, reason: `${remote}: ${r.reason}` };
+  });
   const decided = results.reduce((a, b) => {
     const delta = RANK[b.visibility] - RANK[a.visibility];
     return (lowest ? delta < 0 : delta > 0) ? b : a;

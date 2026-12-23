@@ -51,6 +51,7 @@ const secondPublicRemote = path.join(base, "second-public-remote");
 const publicPushUrl = path.join(base, "public-push-url");
 const localPushRewrite = path.join(base, "local-push-rewrite");
 const pinned = path.join(base, "pinned");
+const respelled = path.join(base, "respelled");
 
 function git(cwd, ...args) {
   return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args], {
@@ -94,6 +95,11 @@ before(() => {
   git(pinned, "update-ref", "refs/remotes/mirror/main", "HEAD");
   git(pinned, "commit", "-q", "--allow-empty", "-m", "unpushed");
   commits.unpushed = git(pinned, "rev-parse", "HEAD");
+
+  repo(respelled, [["origin", OPEN], ["mirror", "https://github.com/Acme/Widget"], ["upstream", "https://github.com/acme/widget"]]);
+  git(respelled, "commit", "-q", "--allow-empty", "-m", "respelled");
+  commits.respelled = git(respelled, "rev-parse", "HEAD");
+  git(respelled, "update-ref", "refs/remotes/upstream/main", "HEAD");
 });
 
 after(() => rmSync(base, { recursive: true, force: true }));
@@ -283,6 +289,11 @@ describe("directoryVisibility", () => {
     it("is private for a local commit pushed nowhere, though origin is public", () => {
       const r = directoryVisibility(pinned, { runGit, runGh: fakeGh(split).runGh, commit: commits.unpushed });
       assert.equal(r.visibility, "private");
+    });
+
+    it("names a repository as the first remote URL for it spells it, though an earlier remote is public", () => {
+      const r = directoryVisibility(respelled, { runGit, runGh: fakeGh("public").runGh, commit: commits.respelled });
+      assert.deepEqual([r.visibility, r.repo], ["public", "Acme/Widget"]);
     });
 
     it("keeps a non-public reading as it is", () => {

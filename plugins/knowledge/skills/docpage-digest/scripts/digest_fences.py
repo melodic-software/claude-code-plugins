@@ -27,7 +27,7 @@ CLAIM_LABEL = re.compile(r"^\*\*C(\d+)\.\*\*")
 ATX_H2 = headings.atx_heading(
     level=2, max_indent=0, title_required=True, trail=headings.TRAIL_WHITESPACE
 )
-FENCE = headings.fence(chars="`", indent=headings.INDENT_SPACES_TABS)
+FENCE: re.Pattern[str] = headings.fence(chars="`", indent=headings.INDENT_SPACES_TABS)
 NONE_MARKERS = frozenset(
     {"none", "n/a", "(none)", "no prompt snippets", "no snippets", "none."}
 )
