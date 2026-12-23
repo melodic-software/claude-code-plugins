@@ -144,11 +144,8 @@ for mode in audit realign; do
     "$out" "- Mechanics record: unchecked (no measured-on stamp"
 done
 
-if [[ "$(IP_CLAUDE_BIN="$(fake_claude 2.1.296)" run_in "$empty" check)" == *"Mechanics record"* ]]; then
-  fail "check carries no mechanics line" "no Mechanics record line" "a Mechanics record line"
-else
-  pass "check carries no mechanics line"
-fi
+assert_not_contains "check carries no mechanics line" \
+  "$(IP_CLAUDE_BIN="$(fake_claude 2.1.296)" run_in "$empty" check)" "Mechanics record"
 
 before="$(git -C "$repo" status --porcelain)"
 run_in "$repo" audit >/dev/null
