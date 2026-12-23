@@ -116,20 +116,6 @@ The rules themselves are never configured here. They come from the Ruff config
 already in your repository, which the plugin reads automatically. To change the
 rules, edit that file.
 
-Two `userConfig` options tune the hooks themselves:
-
-| Option | Default | Effect |
-|--------|---------|--------|
-| `python_format_enabled` | `true` | Kill switch. Set `false` for a clean no-op. |
-| `python_format_lint_gitignored` | `false` | Set `true` to rewrite a file the repository gitignores. Off by default. |
-
-Set them interactively with `/plugin configure python-format@<marketplace>`, or headless on the
-install command:
-
-```shell
-claude plugin install python-format@<marketplace> --config python_format_enabled=false
-```
-
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
 ### Options reference
