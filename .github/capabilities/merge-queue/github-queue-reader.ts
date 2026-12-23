@@ -56,6 +56,14 @@ export interface PullRequestQueueRecord {
   readonly addedEvents: readonly MergeQueueAddedEvent[];
 }
 
+export function isForeignPullRequest(pr: PullRequestQueueRecord, repository: string): boolean {
+  return (
+    pr.isCrossRepository ||
+    (repository.length > 0 &&
+      (pr.headRepositoryFullName !== repository || pr.baseRepositoryFullName !== repository))
+  );
+}
+
 interface WorkflowRunJobsResult {
   readonly totalCount: number;
   readonly jobs: readonly FailedJobSummary[];

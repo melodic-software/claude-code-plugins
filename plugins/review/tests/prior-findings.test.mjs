@@ -431,3 +431,30 @@ describe("a footed post counts only when the run its binding names recorded it",
     assert.ok(seen.filter(([url]) => url.includes("/actions/")).every(([, auth]) => auth === "Bearer t"));
   });
 });
+
+describe("main judges every open thread against the diff of its own head and path", () => {
+  test("threads that share a head and path each get their own answer, and a failed diff is never answered from another", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "prior-findings-diff-"));
+    after(() => rmSync(dir, { recursive: true, force: true }));
+    const page = (nodes) => ({ pageInfo: { hasNextPage: false }, nodes });
+    const posted = "2026-11-01T00:00:00Z";
+    const open = (over) => ({ ...thread(BOT, undefined, { databaseId: 11, createdAt: posted, updatedAt: posted }), ...over });
+    const threads = [open(), open({ originalLine: 1 }), open({ path: "other.mjs" }), open({ path: "bad.mjs" })];
+    const fetchImpl = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: { repository: { pullRequest: { reviewThreads: page(threads), reviews: page([]), comments: page([]) } } } }),
+    });
+    const gitImpl = (_bin, args) => {
+      if (!args.includes("diff")) return "";
+      const path = args.at(-1);
+      if (path === "bad.mjs") throw new Error("no diff");
+      return path === "gate.mjs" ? "@@ -5 +5 @@\n" : "";
+    };
+    const output = join(dir, "out.md");
+    const env = { REPOSITORY: "o/r", PR_NUMBER: "7", HEAD_SHA: edited, LANE, OUTPUT_PATH: output, GITHUB_TOKEN: "t" };
+    await main({ env, fetchImpl, git: gitImpl });
+    const changed = [...readFileSync(output, "utf8").matchAll(/^- lines changed since posted: (.*)$/gmu)].map((m) => m[1]);
+    assert.deepEqual(changed, ["yes", "no", "no", "yes (the diff could not be read)"]);
+  });
+});

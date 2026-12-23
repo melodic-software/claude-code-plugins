@@ -93,10 +93,8 @@ which owns when a skill reads, infers, asks and records. A present
 `docs/conventions/ecosystems/<ecosystem>.yaml` (or its legacy file, per "Legacy location") is
 authoritative, and the owning plugin's re-runnable `setup` action is the only writer.
 
-Bundled portable defaults are schema-conformant per-ecosystem files shipped inside the plugin and
-used **only** when nothing else resolves, as the transitional last rung
-[`ecosystem-resolution` § Scope](../ecosystem-resolution/README.md#scope) describes. They are a fallback, never a peer source of truth, and a plugin never
-writes them into a consumer repo without the setup interview or an inference to persist.
+When nothing resolves, a plugin reports the key as unresolved and runs nothing; it ships no default
+command.
 
 ## Schema
 
@@ -128,12 +126,12 @@ changed files select, by the selection the repository's own test runner provides
 `/toolchain:check` runs it for a change and runs the full `test-cmd` under `all`, and when
 `<files>` is empty. The repository's CI calls the same recorded command for a change-scoped run,
 so an agent and CI select the same tests; the binding (which file set, which trigger) stays in
-CI's own config. No bundled default sets it.
+CI's own config.
 
 Consumers are tolerant readers: unknown keys are inert, missing optional keys fall back to defaults.
 Consuming repos should validate their files against the schema in their own gates (a
-`check-jsonschema` hook or CI lane); plugins should fail soft: a malformed file degrades to rung 2
-of the ladder with a warning, never a hard stop. Tolerant reading has a known edge: a misspelled
+`check-jsonschema` hook or CI lane); plugins should fail soft: a malformed file is read as
+absent with a warning, so the plugin goes on to infer the command, never a hard stop. Tolerant reading has a known edge: a misspelled
 key (`check_cmd` for `check-cmd`) passes the default schema check as an inert unknown key, so repos
 that want typo protection run `check-jsonschema --no-additional-properties` in their gate.
 
@@ -240,7 +238,7 @@ requires:
 ## Consumers
 
 Execution consumers of the verb keys (`build-cmd`, `test-cmd`, `test-changed-cmd`, `check-cmd`, `lint-cmd`, `fix-cmd`,
-`code-fix-cmd`) live under "Why this contract exists" (`toolchain:check`, `toolchain:lint`).
+`code-fix-cmd`) are `/toolchain:check` and `/toolchain:lint`.
 `verification:confirm` is an execution consumer only when the
 `toolchain` plugin is not enabled: it then runs the project's build, test and lint commands itself,
 taken from the project's `CLAUDE.md` and rules rather than the verb keys, and before each command

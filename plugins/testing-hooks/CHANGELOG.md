@@ -3,6 +3,12 @@
 All notable changes to the `testing-hooks` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.1.11] - 2026-12-23
+
+### Changed
+
+- Start one process fewer per checked edit in the `test-weaken` hook once its marks directory exists.
+
 ## [0.1.10] - 2026-12-23
 
 ### Changed

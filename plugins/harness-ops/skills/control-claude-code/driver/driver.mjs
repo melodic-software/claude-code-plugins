@@ -246,11 +246,12 @@ function npm(args, cwd) {
   return { ok: !run.error && run.status === 0, why: run.error ? String(run.error.message) : `exit ${run.status}: ${tail}` };
 }
 
+const engineUrl = (dir) => pathToFileURL(join(dir, 'node_modules', ENGINE, 'dist', 'index.js')).href;
+
 function loadProbe(dir) {
-  const url = pathToFileURL(join(dir, 'node_modules', ENGINE, 'dist', 'index.js')).href;
   const code = [
     'try {',
-    `  const { TuiTest } = await import(${JSON.stringify(url)});`,
+    `  const { TuiTest } = await import(${JSON.stringify(engineUrl(dir))});`,
     "  const t = TuiTest.ephemeral('probe');",
     "  await t.run(process.execPath, ['-e', '0']);",
     '  await t.close();',
@@ -482,17 +483,25 @@ export function request(session, verb, args = {}, deadlineMs = (args.timeout ?? 
   });
 }
 
+async function isRunning(session) {
+  try {
+    await request(session, 'ping');
+    return true;
+  } catch (err) {
+    if (err instanceof NoSession) return false;
+    throw err;
+  }
+}
+
 const PING_MS = 5000;
 
 async function liveSessions(platform = process.platform) {
   const dir = privateDir(runtimeDir(platform), { create: false });
   const suffix = platform === 'win32' ? '.pipe' : '.sock';
-  const names = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(suffix)).map((f) => f.slice(0, -suffix.length)) : [];
-  const live = [];
-  for (const name of names.filter((n) => SESSION.test(n))) {
-    if (await request(name, 'ping', {}, PING_MS).then(() => true, () => false)) live.push(name);
-  }
-  return live;
+  const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(suffix)) : [];
+  const names = files.map((f) => f.slice(0, -suffix.length)).filter((n) => SESSION.test(n));
+  const live = await Promise.all(names.map((name) => request(name, 'ping', {}, PING_MS).then(() => true, () => false)));
+  return names.filter((_, i) => live[i]);
 }
 
 /**
@@ -743,13 +752,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const MIRROR_JS = `process.stdin.setRawMode(true);process.stdin.on('data',(d)=>process.stdout.write(d));process.stdout.write('\\x1b[?25l${MIRROR_READY}');`;
 
+const closeMirror = (mirror) => mirror.closeQuiet().catch(() => {});
+
 async function openMirror(ctx, size) {
   const mirror = ctx.TuiTest.ephemeral(`${COMPONENT}-mirror`);
   try {
     await mirror.run(process.execPath, ['-e', MIRROR_JS], { cols: size.cols, rows: size.rows });
     await mirror.getByText(MIRROR_READY).first().wait({ state: 'visible', timeout: MIRROR_MS });
   } catch (err) {
-    await mirror.closeQuiet().catch(() => {});
+    await closeMirror(mirror);
     throw err;
   }
   return mirror;
@@ -818,7 +829,7 @@ const HANDLERS = {
       removeCapture(path);
       throw err;
     } finally {
-      await mirror.closeQuiet().catch(() => {});
+      await closeMirror(mirror);
     }
     return path;
   },
@@ -831,7 +842,7 @@ const HANDLERS = {
       await show(mirror, frame);
       await mirror.startRecording(path);
     } catch (err) {
-      await mirror.closeQuiet().catch(() => {});
+      await closeMirror(mirror);
       removeCapture(path);
       throw err;
     }
@@ -855,7 +866,7 @@ const HANDLERS = {
       removeCapture(rec.path);
       throw err;
     } finally {
-      await rec.mirror.closeQuiet().catch(() => {});
+      await closeMirror(rec.mirror);
     }
   },
 };
@@ -876,7 +887,7 @@ async function serve(opts) {
   const stale = process.platform !== 'win32' && existsSync(sock);
   if (stale && (await listening(sock))) throw new Error(`another process is serving ${sock}`);
   for (const name of Object.keys(process.env)) if (!(name in launch.env)) delete process.env[name];
-  const { TuiTest } = await import(pathToFileURL(join(opts.install, 'node_modules', ENGINE, 'dist', 'index.js')).href);
+  const { TuiTest } = await import(engineUrl(opts.install));
   const terminal = TuiTest.ephemeral(COMPONENT);
   const ctx = { TuiTest, env: launch.env, keySource: launch.keySource, realSetup: Boolean(opts['real-setup']) };
   await terminal.run(launch.argv[0], launch.argv.slice(1), { env: launch.env, cols: 120, rows: 40 });
@@ -884,7 +895,7 @@ async function serve(opts) {
   if (await childExited(terminal)) throw new Error(`${launch.argv[0]} exited as soon as it started`);
   if (stale) rmSync(sock, { force: true });
   const closeTerminal = async () => {
-    await ctx.recording?.mirror.closeQuiet().catch(() => {});
+    if (ctx.recording) await closeMirror(ctx.recording.mirror);
     await terminal.closeQuiet();
   };
   const server = net.createServer((conn) => {
@@ -971,12 +982,7 @@ async function launch(opts) {
   let log;
   let holder;
   try {
-    try {
-      await request(opts.session, 'ping');
-      throw new UsageError(`session '${opts.session}' is already running; run stop first`);
-    } catch (err) {
-      if (!(err instanceof NoSession)) throw err;
-    }
+    if (await isRunning(opts.session)) throw new UsageError(`session '${opts.session}' is already running; run stop first`);
     install = ensureInstalled(opts['deps-dir']);
     const { dir } = endpoint(opts.session, process.platform, { fresh: true });
     if (cwd.fresh) {
@@ -1191,15 +1197,7 @@ function loaded(init, pluginDir) {
   return (init.plugins ?? []).some((p) => (name && p?.name === name) || (p?.path && realOrSelf(p.path) === dir));
 }
 
-async function sessionLine(session) {
-  try {
-    await request(session, 'ping');
-    return `session '${session}': running`;
-  } catch (err) {
-    if (err instanceof NoSession) return `session '${session}': not running`;
-    throw err;
-  }
-}
+const sessionLine = async (session) => `session '${session}': ${(await isRunning(session)) ? 'running' : 'not running'}`;
 
 const wouldRunPrint = (config, prompt, out) =>
   `dry run: would run ${buildPrint(config, process.env, prompt).argv.join(' ')} and write its stream-json to ${out}; ran nothing`;
@@ -1439,9 +1437,13 @@ const expectReply = (got, want, what = 'the requested capture path') => {
   if (got !== want) throw new Error(`the session holder answered with something other than ${what}; use nothing it wrote`);
   return got;
 };
+const sendExpecting = async (o, kind, payload, want, what) => {
+  const got = await sendOrShow(o, kind, payload);
+  return o['dry-run'] ? got : expectReply(got, want, what);
+};
 
 const VERBS = {
-  launch: (o) => launch(o),
+  launch,
   'wait-for': (o, [text]) => {
     if (!text) throw new UsageError('wait-for needs <text>');
     if (o.timeout !== undefined && !/^\d+$/.test(o.timeout)) throw new UsageError('--timeout takes a whole number of milliseconds');
@@ -1454,27 +1456,22 @@ const VERBS = {
   screenshot: async (o, [path]) => {
     if (!path) throw new UsageError('screenshot needs <path>');
     const want = resolve(path);
-    if (o['dry-run']) return wouldRequest(o.session, 'screenshot', { path: want });
-    return expectReply(await request(o.session, 'screenshot', { path: want }), want);
+    return sendExpecting(o, 'screenshot', { path: want }, want);
   },
   record: async (o, [action, path]) => {
     if (action === 'start' && path) {
       const want = resolve(path);
-      if (o['dry-run']) return wouldRequest(o.session, 'record-start', { path: want });
-      return expectReply(await request(o.session, 'record-start', { path: want }), `recording: ${want}`);
+      return sendExpecting(o, 'record-start', { path: want }, `recording: ${want}`);
     }
-    if (action === 'stop') {
-      if (o['dry-run']) return wouldRequest(o.session, 'record-stop');
-      return expectReply(await request(o.session, 'record-stop'), RECORD_STOPPED, `"${RECORD_STOPPED}"`);
-    }
+    if (action === 'stop') return sendExpecting(o, 'record-stop', undefined, RECORD_STOPPED, `"${RECORD_STOPPED}"`);
     throw new UsageError('record takes start <path> or stop');
   },
   stop: (o) => sendOrShow(o, 'stop'),
-  doctor: (o) => doctor(o),
-  ready: (o) => ready(o),
+  doctor,
+  ready,
   log: (o, [prompt]) => log(o, prompt),
   plugins: (_o, files) => plugins(files),
-  serve: (o) => serve(o),
+  serve,
 };
 
 const ARITY = { 'wait-for': 1, type: 1, screenshot: 1, record: 2, log: 1, plugins: Number.POSITIVE_INFINITY };

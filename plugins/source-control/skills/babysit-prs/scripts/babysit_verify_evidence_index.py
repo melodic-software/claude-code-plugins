@@ -31,7 +31,7 @@ from babysit_verify_evidence_models import (
     FOREIGN,
     ORIGIN,
     RUN_ARTIFACTS_SECTION,
-    _is_id,
+    _is_artifact_id,
     _listed_entry,
     _UnreadableError,
     head_ref_digest,
@@ -79,7 +79,7 @@ class _ReaderIndexMixin:
                 not _listed_entry(entry)
                 or entry.get("origin") is not True
                 or not isinstance(entry.get("name"), str)
-                or not _is_id(run_id, run_id)
+                or not _is_artifact_id(run_id)
                 or not (
                     entry.get("head_ref") is None or isinstance(entry["head_ref"], str)
                 )
@@ -215,11 +215,7 @@ class _ReaderIndexMixin:
         at = rc.now()
         items = read()
         if not holds_fail(items):
-            record = json_object(
-                self._actions(
-                    ["api", f"repos/{self.repo}/actions/runs/{run_id}"], f"run {run_id}"
-                )
-            )
+            record = self._run_json(run_id)
             self.index_reads += 1
             if record.get("status") != "completed":
                 raise _UnreadableError(
@@ -241,7 +237,7 @@ class _ReaderIndexMixin:
         for name in dict.fromkeys(names):
             for item in self._named(name, deadline):
                 run_id = json_object(item.get("workflow_run")).get("id")
-                if _is_id(run_id, run_id):
+                if _is_artifact_id(run_id):
                     runs.add(run_id)
         if len(runs) > ve.INDEX_RUNS_CAP:
             raise _UnreadableError(
@@ -272,7 +268,7 @@ class _ReaderIndexMixin:
         """Every verdict artifact a judgment of this pull request at `head`
         can count, read by exact name instead of the whole listing."""
         ve = _ve()
-        deadline = ve._listing_clock() + ve.listing_cap()[0]
+        deadline = ve._listing_deadline()
         reads = self.index_reads
         live = self._closing_issues(number)
         self._live_issues[number] = live
@@ -319,7 +315,7 @@ class _ReaderIndexMixin:
         the FAIL index and the legacy FAILs, with the passes at the head and
         at each FAILed head: babysit_merge_skip.py's key."""
         ve = _ve()
-        deadline = ve._listing_clock() + ve.listing_cap()[0]
+        deadline = ve._listing_deadline()
         try:
             return self._indexed(
                 number,
@@ -373,7 +369,7 @@ class _ReaderIndexMixin:
                 *self._live_legacy(),
                 *self._index_hits(
                     [f"{INDEX_PREFIX}pr-{number}"],
-                    ve._listing_clock() + ve.listing_cap()[0],
+                    ve._listing_deadline(),
                 ),
             ]
             if self.index_mode()
@@ -387,8 +383,7 @@ class _ReaderIndexMixin:
                 or not match
                 or int(match[1]) != number
                 or match[3] in PASSES
-                or not isinstance(run_id, int)
-                or isinstance(run_id, bool)
+                or not _is_artifact_id(run_id)
                 or self._run_state(run_id, shared=True) == FOREIGN
                 or self._draft_judged(match[2], run_id)
             ):

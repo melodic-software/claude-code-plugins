@@ -6,8 +6,7 @@ surface for skill-specific gotchas that consumers add without forking shipped pl
 ## Problem
 
 Many skills ship a `## Gotchas` section (failure-driven guidance the model reads when the skill
-loads). Consumers need repo-specific lines without editing the plugin cache (lost on update) and
-without parking them in root `CLAUDE.md` (wrong scope: every session pays for every gotcha).
+loads). Consumers need to add repo-specific lines to it without forking the skill.
 
 ## Pattern
 

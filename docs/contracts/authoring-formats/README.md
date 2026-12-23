@@ -118,22 +118,15 @@ they are different artifacts, not because they disagree about mermaid.
 | C4 system landscape | `landscape_dialect` | architecture plugin [`reference/config.md`](../../../plugins/architecture/reference/config.md#c4-dialect-surfaces) | `structurizr`, `mermaid` | `mermaid` | `/architecture:map-landscape` |
 
 `diagram_dialect.system` is the opt-in C4 view `/planning:design` and the architecture map views
-emit. A default on that key would add an artifact a consumer never asked for, which is why the key
-is unset unless the team names a dialect. The architecture plugin records which of its views read
-which key in its
+emit. The architecture plugin records which of its views read which key in its
 [map family dialect decision](../../../plugins/architecture/reference/config.md#map-family-dialect-decision).
 
 `landscape_dialect` is the C4 system landscape `/architecture:map-landscape` emits once
 `architecture_dir` is set. Its mermaid default is a format choice for an artifact that skill
 already emits; it does not add a new deliverable.
 
-The system key refuses mermaid for the reasons in
+Why the system key refuses mermaid, and the one recheck trigger for both keys, is in
 [Why mermaid is not offered for the system key](#why-mermaid-is-not-offered-for-the-system-key).
-That refusal is not a claim that mermaid is unfit for the landscape surface, whose allowed set is
-`structurizr | mermaid`. The record in that section is the single recheck trigger for
-both surfaces: when it fires, re-derive the system-key allowed
-set, whether the landscape key's mermaid default should change, and whether the landscape
-emitter's mermaid output should use a dedicated landscape type.
 
 ## The consumer surface
 
@@ -187,7 +180,7 @@ behavior substituted:
 
 ### Why a skill restates this instead of citing it
 
-An installed plugin never sees this repository's `docs/conventions/`. A consuming skill therefore
+An installed plugin never sees this repository's `docs/contracts/`. A consuming skill therefore
 cannot defer to this document at runtime, and a path citation to it would make this publisher a
 runtime dependency of the consumer's session. The rules have to ship inside the consuming plugin;
 one bundled copy per plugin, read by each of its skills that consumes a key, keeps them from

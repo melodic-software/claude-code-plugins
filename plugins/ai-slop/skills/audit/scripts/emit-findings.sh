@@ -174,6 +174,7 @@ cat "${FROM_FILES[@]}" | LC_ALL=C awk -v branch="$BRANCH" -v date_utc="$DATE_UTC
   # each pipe: an odd count already escapes the delimiter; an even count
   # (including zero, and `\\|`) leaves it live in GFM and needs one more `\`.
   function esc(s,    out, i, n, c, bs) {
+    if (index(s, "|") == 0) return s
     out = ""
     n = length(s)
     i = 1
