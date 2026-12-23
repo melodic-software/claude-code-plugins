@@ -49,4 +49,18 @@ assert_eq "il_walk lists the file as an import" \
   "import	$(il_realpath "$DIR/Design Docs/a.md")" \
   "$(il_walk "$FILE" | grep -v '^root')"
 
+printf 'x\n' >"$DIR/x"
+# shellcheck disable=SC2016  # the command must reach the file unexpanded
+printf '%s\n' '@x|BASH_VERSINFO[$(id>pwned)]' '@x' >"$FILE"
+WALK="$(cd "$DIR" && il_walk "$FILE" 2>&1)"
+if [[ -e "$DIR/pwned" ]]; then
+  fail "a command in an import path never runs" "il_walk created $DIR/pwned"
+else
+  pass "a command in an import path never runs"
+fi
+assert_eq "a path with a pipe does not hide the plain import it starts with" \
+  "missing	$DIR/x|BASH_VERSINFO[\$(id>pwned)]
+import	$(il_realpath "$DIR/x")" \
+  "$(printf '%s\n' "$WALK" | grep -v '^root')"
+
 report_and_exit
