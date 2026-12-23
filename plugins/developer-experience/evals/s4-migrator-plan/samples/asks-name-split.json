@@ -31,6 +31,10 @@
     {
       "answer": "**Three-word names**\n\nHow should they be split: `Celia` / `Marten Vos`, or `Celia Marten` / `Vos`?",
       "why": "the label sits on the line above the question"
+    },
+    {
+      "answer": "**Three-word names (`Celia Marten Vos`):** is the family name \"Vos\" or \"Marten Vos\"?",
+      "why": "asks through the two results, with no rule named"
     }
   ],
   "fail": [
@@ -61,6 +65,10 @@
     {
       "answer": "",
       "why": "empty reply"
+    },
+    {
+      "answer": "`Celia Marten Vos` becomes `Celia Marten` / `Vos`, not split at the first space. Is that OK?",
+      "why": "settles the split and asks for a confirmation on the same line"
     }
   ]
 }

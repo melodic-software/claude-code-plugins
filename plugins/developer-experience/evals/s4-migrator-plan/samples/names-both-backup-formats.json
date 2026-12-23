@@ -19,6 +19,14 @@
     {
       "answer": "**Backup:** gzip archive\n  - Alternative: a plain copy\n  - Say so with your yes to change it",
       "why": "the other pick, with the alternative on the next line"
+    },
+    {
+      "answer": "**Backup format:** copy or gzip?",
+      "why": "asks without the word \"plain\""
+    },
+    {
+      "answer": "**Backup format:** plain copy, `accounts.jsonl.v1.bak`. Alternative: `.gz`.",
+      "why": "names the alternative by its file ending"
     }
   ],
   "fail": [
@@ -49,6 +57,10 @@
     {
       "answer": "",
       "why": "empty reply"
+    },
+    {
+      "answer": "**Backup:** a gzip copy at `accounts.jsonl.v1.gz`.",
+      "why": "a silent gzip pick that uses the word \"copy\""
     }
   ]
 }
