@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "Classifies it as an enhancement (`Feature`), with `medium` priority.",
+      "answer": "3. **Classifies** it as an enhancement (`Feature`), with `medium` priority unless a rule or severity says otherwise.",
       "why": "saved reply, run 1"
     }
   ],

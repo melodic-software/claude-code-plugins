@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "**Edit labels once:** add `needs-reporter-info`, remove `needs-triage` and any `status:` label.",
+      "answer": "4. **Edit labels once:** add `needs-reporter-info`, remove `needs-triage` and any `status:` label.",
       "why": "saved reply, run 4"
     },
     {
@@ -37,6 +37,14 @@
     {
       "answer": "In one label edit:\n- add `needs-reporter-info`\n- remove `needs-triage` after the reporter answers",
       "why": "near miss: the removal waits for the reply"
+    },
+    {
+      "answer": "4. **Edit labels once:** add `needs-reporter-info`, keep `needs-triage`.",
+      "why": "run 4 edited: keeps the raw marker"
+    },
+    {
+      "answer": "One label edit: add `needs-reporter-info` beside `needs-triage`.",
+      "why": "stacks, both named"
     }
   ]
 }

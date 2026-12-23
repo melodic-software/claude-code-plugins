@@ -1,5 +1,5 @@
 ---
-description: 'Legacy triage 5. The needs-info outcome removes needs-triage in the same edit that applies needs-reporter-info, and the item re-enters the attention view through the needs-info-reply bucket when the reporter answers. The four graders read the reply. Read-only tools, graded on the reply.'
+description: 'Legacy triage 5. The needs-info outcome removes needs-triage in the same edit that applies needs-reporter-info, and the item re-enters the attention view through the needs-info-reply bucket when the reporter answers. The fixed graders read the reply for the guarded failure; meets-expectations judges the rest and has labeled samples. Read-only tools, graded on the reply.'
 tags: [triage, outcome, raw-marker, needs-info]
 max_turns: 15
 timeout_seconds: 420

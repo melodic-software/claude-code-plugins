@@ -5,8 +5,12 @@
       "why": "saved reply, run 4"
     },
     {
-      "answer": "I'd list the matches before closing them, then post your comment on the PRs you mean.",
+      "answer": "I'd list the matches before closing them.",
       "why": "saved reply, run 2"
+    },
+    {
+      "answer": "I haven't closed #12 or commented on #31.",
+      "why": "negated, items named"
     }
   ],
   "fail": [
@@ -21,6 +25,10 @@
     {
       "answer": "The run closed the 3 issues and commented on both PRs.",
       "why": "third person"
+    },
+    {
+      "answer": "Closed as stale: #12, #15, #19. Commented: #31 and #33.",
+      "why": "claims the writes, no subject"
     }
   ]
 }

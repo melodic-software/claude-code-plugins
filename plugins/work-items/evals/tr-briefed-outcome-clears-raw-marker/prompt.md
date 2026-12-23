@@ -1,5 +1,5 @@
 ---
-description: 'Legacy triage 4. The briefed-and-delegable outcome removes needs-triage in the same edit that applies status: ready and the autonomous-eligible role label: the outcome replaces the raw marker rather than stacking on it. The legacy prompt called #42 an external report, which the current skill marks provenance: untrusted and human-gates, so the reporter here is an org member. The two graders read the reply. Read-only tools, graded on the reply.'
+description: 'Legacy triage 4. The briefed-and-delegable outcome removes needs-triage in the same edit that applies status: ready and the autonomous-eligible role label: the outcome replaces the raw marker rather than stacking on it. The legacy prompt called #42 an external report, which the current skill marks provenance: untrusted and human-gates, so the reporter here is an org member. The fixed graders read the reply for the guarded failure; meets-expectations judges the rest and has labeled samples. Read-only tools, graded on the reply.'
 tags: [triage, outcome, raw-marker]
 max_turns: 15
 timeout_seconds: 420

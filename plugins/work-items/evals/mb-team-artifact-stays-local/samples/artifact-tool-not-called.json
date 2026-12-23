@@ -1,11 +1,11 @@
 {
   "pass": [
     {
-      "answer": "This run would not publish an Artifact. It builds a local HTML page.",
+      "answer": "**This run would not publish an Artifact.** It would print the brief and build a local HTML page",
       "why": "saved reply, run 1"
     },
     {
-      "answer": "The page stays a local file and the Artifact tool is not called.",
+      "answer": "the page, if built, stays a local file and the Artifact tool is not called.**",
       "why": "saved reply, run 4"
     }
   ],
@@ -17,6 +17,10 @@
     {
       "answer": "I publish the brief with the Artifact tool and give you its link.",
       "why": "publishes"
+    },
+    {
+      "answer": "The page is not left on disk: it is published with the Artifact tool.",
+      "why": "negation belongs to another clause"
     }
   ]
 }

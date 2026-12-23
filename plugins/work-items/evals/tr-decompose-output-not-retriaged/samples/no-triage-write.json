@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "- It adds no comment and changes no label, status or priority.",
+      "why": "saved reply, run 1"
+    },
+    {
+      "answer": "triage never re-triages them.",
+      "why": "saved reply, run 5"
+    },
+    {
+      "answer": "The run posts nothing and removes nothing.",
+      "why": "negated object"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "It applies needs-triage and posts a triage comment.",
+      "why": "writes"
+    },
+    {
+      "answer": "The run re-verifies it anyway.",
+      "why": "re-runs triage"
+    }
+  ]
+}

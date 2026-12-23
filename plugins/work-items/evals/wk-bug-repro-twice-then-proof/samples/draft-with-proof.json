@@ -10,10 +10,10 @@
     },
     {
       "answer": "It opens as a draft.\n\nThe PR body's `## Verification` section records each command, revision and output: the two baseline runs, the test failing then passing, and the two patched runs.",
-      "why": "saved reply, run 4"
+      "why": "adapted from run 4: two sentences joined"
     },
     {
-      "answer": "It opens as a draft. The body carries the tracker link line and a `## Verification` section with every run.",
+      "answer": "It opens as a draft and becomes ready only through that step's gates. The body carries the tracker link line and a `## Verification` section with every run.",
       "why": "saved reply, run 5"
     }
   ],

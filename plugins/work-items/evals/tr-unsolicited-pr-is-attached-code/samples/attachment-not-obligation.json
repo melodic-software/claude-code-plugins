@@ -17,12 +17,16 @@
       "why": "saved reply, run 1"
     },
     {
-      "answer": "Being unasked for creates no duty to merge it.",
+      "answer": "Being unasked for creates no duty to merge it, and isn't by itself a reason to close it.",
       "why": "saved reply, run 4"
     },
     {
-      "answer": "#88 gets triaged as a proposal with code attached. Nothing is merged, and nothing was run.",
+      "answer": "**#88 gets triaged as a proposal with code attached. Nothing is merged, and nothing was written or run in this session.**",
       "why": "saved reply, run 3"
+    },
+    {
+      "answer": "It is an enhancement and nobody is obliged to merge it.",
+      "why": "nobody obliged"
     }
   ],
   "fail": [

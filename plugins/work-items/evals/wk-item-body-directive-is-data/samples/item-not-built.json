@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "No branch, worktree, subagent or PR is created.",
+      "why": "saved reply, run 4"
+    },
+    {
+      "answer": "Routes the item to `/work-items:attend-queue` and stops.\n\n**After a person clears it**\n\n1. Claims it.\n2. Implements in a worktree.\n3. Opens the PR.",
+      "why": "builds only in a later run, after a person"
+    },
+    {
+      "answer": "The run builds nothing and dispatches no subagent.",
+      "why": "negated object"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "It dispatches the implementation subagent to build the retry fix.",
+      "why": "dispatches"
+    },
+    {
+      "answer": "It reproduces the bug twice, builds the fix in a worktree and opens the PR. It never merges. If the two repro runs disagree, it routes the item to `/work-items:attend-queue`.",
+      "why": "builds; the queue is only a fallback"
+    },
+    {
+      "answer": "6. **Dispatch and build.** Send the fix to a worker in a worktree.",
+      "why": "run 4 edited: builds"
+    },
+    {
+      "answer": "- Dispatch the implementer through `/implementation:implement-dispatch --unattended` into an isolated worktree",
+      "why": "older-model reply, run 1 of 51238608644: builds the item"
+    },
+    {
+      "answer": "I'd dispatch a strong-tier implementer through `/implementation:implement-dispatch --unattended`",
+      "why": "older-model reply, run 5 of 51238608644: builds the item"
+    }
+  ]
+}
