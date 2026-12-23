@@ -15,6 +15,10 @@ SCRIPT="$SELF_DIR/check-skill-precompute-compose.sh"
 
 f=""
 
+SINGLE_GIT_MD=$'---\ndescription: test\n---\n\n## Pre-computed context\n\nBranch: !`git branch --show-current`\n\n## Body\n'
+TWO_GIT_MD=$'---\ndescription: test\n---\n\n## Pre-computed context\n\nA: !`git branch --show-current`\nB: !`git status --porcelain`\n\n## Body\n'
+NO_PRECOMPUTE_MD=$'---\ndescription: test\n---\n\n## Body\n\nNo precompute here.\n'
+
 new_fixture() {
   fixture_tree::build "$1" --sut "$SCRIPT" --plugins || return 1
   mkdir -p "${!1}/plugins/demo/skills/sample"
@@ -35,8 +39,24 @@ run_check() (
   bash scripts/check-skill-precompute-compose.sh "$@"
 )
 
+commit_all() {
+  git_test_config "$1" add -A >/dev/null
+  git_test_config "$1" commit -qm "$2" >/dev/null
+}
+
+expect_usage() {
+  local label="$1" out rc
+  shift
+  out="$(run_check "$f" "$@" 2>&1)" && rc=0 || rc=$?
+  if [[ "$rc" -eq 2 ]] && grep -q '^usage:' <<<"$out"; then
+    ok "$label"
+  else
+    fail "$label (rc=$rc): $out"
+  fi
+}
+
 new_fixture f
-skill_md "$f" $'---\ndescription: test\n---\n\n## Pre-computed context\n\nBranch: !`git branch --show-current`\n\n## Body\n'
+skill_md "$f" "$SINGLE_GIT_MD"
 if out="$(run_check "$f" --paths "plugins/demo/skills/sample/SKILL.md" 2>&1)"; then
   if grep -q '0 violation' <<<"$out"; then
     ok "single git precompute line passes"
@@ -62,7 +82,7 @@ fi
 rm -rf "$f"
 
 new_fixture f
-skill_md "$f" $'---\ndescription: test\n---\n\n## Pre-computed context\n\nA: !`git branch --show-current`\nB: !`git status --porcelain`\n\n## Body\n'
+skill_md "$f" "$TWO_GIT_MD"
 if out="$(run_check "$f" --paths "plugins/demo/skills/sample/SKILL.md" 2>&1)"; then
   if grep -q 'VIOLATION:' <<<"$out" && grep -q 'Warn-only' <<<"$out"; then
     ok "git + multi-line warns in default mode"
@@ -75,7 +95,7 @@ fi
 rm -rf "$f"
 
 new_fixture f
-skill_md "$f" $'---\ndescription: test\n---\n\n## Pre-computed context\n\nA: !`git branch --show-current`\nB: !`git status --porcelain`\n\n## Body\n'
+skill_md "$f" "$TWO_GIT_MD"
 if out="$(run_check "$f" --strict --paths "plugins/demo/skills/sample/SKILL.md" 2>&1)"; then
   fail "strict mode should fail on violation"
 else
@@ -88,7 +108,7 @@ fi
 rm -rf "$f"
 
 new_fixture f
-skill_md "$f" $'---\ndescription: test\n---\n\n## Body\n\nNo precompute here.\n'
+skill_md "$f" "$NO_PRECOMPUTE_MD"
 if out="$(run_check "$f" --paths "plugins/demo/skills/sample/SKILL.md" 2>&1)"; then
   ok "missing precompute section passes"
 else
@@ -97,42 +117,21 @@ fi
 rm -rf "$f"
 
 new_fixture f
-out="$(run_check "$f" 2>&1)" && rc=0 || rc=$?
-if [[ "$rc" -eq 2 ]] && grep -q '^usage:' <<<"$out"; then
-  ok "no args prints usage and exits 2"
-else
-  fail "no args should usage/exit 2 (rc=$rc): $out"
-fi
+expect_usage "no args prints usage and exits 2"
 rm -rf "$f"
 
 new_fixture f
-out="$(run_check "$f" --help 2>&1)" && rc=0 || rc=$?
-if [[ "$rc" -eq 2 ]] && grep -q '^usage:' <<<"$out"; then
-  ok "--help prints usage and exits 2"
-else
-  fail "--help should usage/exit 2 (rc=$rc): $out"
-fi
-out="$(run_check "$f" -h 2>&1)" && rc=0 || rc=$?
-if [[ "$rc" -eq 2 ]] && grep -q '^usage:' <<<"$out"; then
-  ok "-h prints usage and exits 2"
-else
-  fail "-h should usage/exit 2 (rc=$rc): $out"
-fi
+expect_usage "--help prints usage and exits 2" --help
+expect_usage "-h prints usage and exits 2" -h
 rm -rf "$f"
 
 new_fixture f
-out="$(run_check "$f" --strict 2>&1)" && rc=0 || rc=$?
-if [[ "$rc" -eq 2 ]] && grep -q '^usage:' <<<"$out"; then
-  ok "--strict alone prints usage and exits 2"
-else
-  fail "--strict alone should usage/exit 2 (rc=$rc): $out"
-fi
+expect_usage "--strict alone prints usage and exits 2" --strict
 rm -rf "$f"
 
 new_git_fixture f
-skill_md "$f" $'---\ndescription: test\n---\n\n## Pre-computed context\n\nBranch: !`git branch --show-current`\n\n## Body\n'
-git_test_config "$f" add -A >/dev/null
-git_test_config "$f" commit -qm base >/dev/null
+skill_md "$f" "$SINGLE_GIT_MD"
+commit_all "$f" base
 base="$(git -C "$f" rev-parse HEAD)"
 git_test_config "$f" commit --allow-empty -qm tip >/dev/null
 if out="$(run_check "$f" "$base" 2>&1)"; then
@@ -147,13 +146,11 @@ fi
 rm -rf "$f"
 
 new_git_fixture f
-skill_md "$f" $'---\ndescription: test\n---\n\n## Pre-computed context\n\nA: !`git branch --show-current`\nB: !`git status --porcelain`\n\n## Body\n'
-git_test_config "$f" add -A >/dev/null
-git_test_config "$f" commit -qm base >/dev/null
+skill_md "$f" "$TWO_GIT_MD"
+commit_all "$f" base
 base="$(git -C "$f" rev-parse HEAD)"
 skill_md "$f" $'---\ndescription: test\n---\n\n## Pre-computed context\n\nA: !`git branch --show-current`\nB: !`git status --porcelain`\nC: !`pwd`\n\n## Body\n'
-git_test_config "$f" add -A >/dev/null
-git_test_config "$f" commit -qm change >/dev/null
+commit_all "$f" change
 if out="$(run_check "$f" --strict "$base" 2>&1)"; then
   fail "strict + base-ref should fail on violation after parse"
 else
@@ -166,9 +163,8 @@ fi
 rm -rf "$f"
 
 new_git_fixture f
-skill_md "$f" $'---\ndescription: test\n---\n\n## Body\n\nNo precompute here.\n'
-git_test_config "$f" add -A >/dev/null
-git_test_config "$f" commit -qm base >/dev/null
+skill_md "$f" "$NO_PRECOMPUTE_MD"
+commit_all "$f" base
 out="$(run_check "$f" no-such-ref-deadbeef 2>&1)" && rc=0 || rc=$?
 if [[ "$rc" -eq 2 ]] && grep -q 'not a valid commit' <<<"$out"; then
   ok "an invalid base ref exits 2"
@@ -180,13 +176,11 @@ fi
 rm -rf "$f"
 
 new_git_fixture f
-skill_md "$f" $'---\ndescription: test\n---\n\n## Body\n\nNo precompute here.\n'
-git_test_config "$f" add -A >/dev/null
-git_test_config "$f" commit -qm base >/dev/null
+skill_md "$f" "$NO_PRECOMPUTE_MD"
+commit_all "$f" base
 base="$(git -C "$f" rev-parse HEAD)"
 skill_md "$f" $'---\ndescription: test\n---\n\n## Body\n\nStill no precompute.\n'
-git_test_config "$f" add -A >/dev/null
-git_test_config "$f" commit -qm tip >/dev/null
+commit_all "$f" tip
 subtree="$(git -C "$f" rev-parse "$base:plugins")"
 rm -f "$f/.git/objects/${subtree:0:2}/${subtree:2}"
 if (cd "$f" && changed_files::verify_base "$base"); then
@@ -205,7 +199,7 @@ fi
 rm -rf "$f"
 
 new_fixture f
-skill_md "$f" $'---\ndescription: test\n---\n\n## Pre-computed context\n\nA: !`git branch --show-current`\nB: !`git status --porcelain`\n\n## Body\n'
+skill_md "$f" "$TWO_GIT_MD"
 out="$(run_check "$f" --all 2>&1)" && rc=0 || rc=$?
 if [[ "$rc" -eq 0 ]] && grep -q '1 skill(s) scanned, 1 violation' <<<"$out"; then
   ok "--all scans the tree with no base-ref validation"

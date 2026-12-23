@@ -21,14 +21,14 @@ trap 'rm -f "$TEST_TOKENS"' EXIT
 # shellcheck source=lib/test-harness.sh
 . "$SELF_DIR/lib/test-harness.sh"
 
-scan_paths() {
-  SKILL_PORTABILITY_TOKENS="$TEST_TOKENS" bash "$SCRIPT" --paths "$@"
-}
-
 scan_with() {
   local tokens="$1"
   shift
   SKILL_PORTABILITY_TOKENS="$tokens" bash "$SCRIPT" --paths "$@"
+}
+
+scan_paths() {
+  scan_with "$TEST_TOKENS" "$@"
 }
 
 tmpfile() {
@@ -112,7 +112,7 @@ rm -f "$f"
 BAD_TOKENS="$(mktemp)"
 printf 'origin/(main\n' >"$BAD_TOKENS"
 f="$(tmpfile 'diff against origin/main here')"
-SKILL_PORTABILITY_TOKENS="$BAD_TOKENS" bash "$SCRIPT" --paths "$f" >/dev/null 2>&1
+scan_with "$BAD_TOKENS" "$f" >/dev/null 2>&1
 if [[ "$?" -eq 2 ]]; then
   ok "malformed active token exits 2 (fail closed, no silent pass)"
 else
@@ -123,7 +123,7 @@ rm -f "$f" "$BAD_TOKENS"
 EMPTY_TOKENS="$(mktemp)"
 printf '# only comments\n#\n\n' >"$EMPTY_TOKENS"
 f="$(tmpfile 'diff against origin/main here')"
-SKILL_PORTABILITY_TOKENS="$EMPTY_TOKENS" bash "$SCRIPT" --paths "$f" >/dev/null 2>&1
+scan_with "$EMPTY_TOKENS" "$f" >/dev/null 2>&1
 rc=$?
 scan_paths "$f" >/dev/null 2>&1
 control=$?
@@ -289,18 +289,16 @@ else
 fi
 rm -rf "$fx"
 
-f="$(mktemp --suffix=.md)"
-printf '%s\n' 'This agnostic skill mentions raw.githubusercontent.com.' >"$f"
-if SKILL_PORTABILITY_TOKENS="$REAL_TOKENS" bash "$SCRIPT" --paths "$f" >/dev/null 2>&1; then
+f="$(tmpfile 'This agnostic skill mentions raw.githubusercontent.com.')"
+if scan_with "$REAL_TOKENS" "$f" >/dev/null 2>&1; then
   ok "staged tokens (raw.githubusercontent) remain inactive in the shipped list"
 else
   fail "shipped list should keep staged forge URL tokens inactive"
 fi
 rm -f "$f"
 
-f="$(mktemp --suffix=.md)"
-printf '%s\n' 'Build the project with dotnet build before continuing.' >"$f"
-if out="$(SKILL_PORTABILITY_TOKENS="$REAL_TOKENS" bash "$SCRIPT" --paths "$f" 2>&1)"; then
+f="$(tmpfile 'Build the project with dotnet build before continuing.')"
+if out="$(scan_with "$REAL_TOKENS" "$f" 2>&1)"; then
   fail "activated ecosystem literal dotnet should fail in the shipped list, got success: $out"
 elif grep -q "COUPLING: ${f}:1:" <<<"$out" && grep -q 'docs/contracts/ecosystem-resolution/README.md' <<<"$out"; then
   ok "activated dotnet literal fails with file:line and names the ecosystem-resolution contract"
@@ -523,7 +521,7 @@ fi
 rm -f "$f" "$BOTH_TOKENS"
 
 f="$(tmpfile 'origin/main')"
-SKILL_PORTABILITY_TOKENS="/nonexistent/tokens.txt" bash "$SCRIPT" --paths "$f" >/dev/null 2>&1
+scan_with "/nonexistent/tokens.txt" "$f" >/dev/null 2>&1
 if [[ "$?" -eq 2 ]]; then
   ok "missing token list exits 2 (fail closed)"
 else
@@ -788,7 +786,7 @@ for ((i = 0; i < ${#ACTIVE_ECOSYSTEM_COVERAGE[@]}; i += 2)); do
 done
 
 f="$(tmpfile 'Place the handler in the Application layer per Clean Architecture.')"
-if out="$(SKILL_PORTABILITY_TOKENS="$REAL_TOKENS" bash "$SCRIPT" --paths "$f" 2>&1)"; then
+if out="$(scan_with "$REAL_TOKENS" "$f" 2>&1)"; then
   fail "Clean Architecture vocabulary should be enforced by the shipped list: $out"
 elif grep -q "COUPLING: ${f}:1:" <<<"$out"; then
   ok "Clean-Architecture vocabulary is ACTIVE in the shipped token list"
@@ -799,7 +797,7 @@ rm -f "$f"
 
 f="$(tmpfile '<!-- portability-scope: this skill teaches Clean Architecture itself -->
 Place the handler in the Application layer per Clean Architecture.')"
-if SKILL_PORTABILITY_TOKENS="$REAL_TOKENS" bash "$SCRIPT" --paths "$f" >/dev/null 2>&1; then
+if scan_with "$REAL_TOKENS" "$f" >/dev/null 2>&1; then
   ok "Clean-Architecture vocabulary is excused by a declared narrower scope"
 else
   fail "an active Clean-Architecture token must honor portability-scope"
@@ -807,7 +805,7 @@ fi
 rm -f "$f"
 
 f="$(tmpfile 'Organize by `<architecture-style>` — e.g. Clean Architecture, vertical slices.')"
-if SKILL_PORTABILITY_TOKENS="$REAL_TOKENS" bash "$SCRIPT" --paths "$f" >/dev/null 2>&1; then
+if scan_with "$REAL_TOKENS" "$f" >/dev/null 2>&1; then
   ok "Clean-Architecture vocabulary is excused by placeholder-plus-illustration"
 else
   fail "the architecture token must honor the placeholder-plus-illustration shape"
@@ -815,7 +813,7 @@ fi
 rm -f "$f"
 
 f="$(tmpfile 'Read `${user_config.test_command}`, then place handlers per Clean Architecture.')"
-if SKILL_PORTABILITY_TOKENS="$REAL_TOKENS" bash "$SCRIPT" --paths "$f" >/dev/null 2>&1; then
+if scan_with "$REAL_TOKENS" "$f" >/dev/null 2>&1; then
   fail "an unrelated userConfig read must NOT excuse a hardcoded architecture"
 else
   ok "architecture token: an unrelated userConfig read does not excuse it"
@@ -823,7 +821,7 @@ fi
 rm -f "$f"
 
 f="$(tmpfile 'Move the tarball to the Clean Archive directory before pruning.')"
-if SKILL_PORTABILITY_TOKENS="$REAL_TOKENS" bash "$SCRIPT" --paths "$f" >/dev/null 2>&1; then
+if scan_with "$REAL_TOKENS" "$f" >/dev/null 2>&1; then
   ok "architecture token: 'Clean Archive' is not a Clean-Architecture hit"
 else
   fail "'Clean Archive directory' must not flag — the optional suffix stopped short"
@@ -831,7 +829,7 @@ fi
 rm -f "$f"
 
 f="$(tmpfile 'The reviewer called the result UnClean Architecture, half-migrated.')"
-if SKILL_PORTABILITY_TOKENS="$REAL_TOKENS" bash "$SCRIPT" --paths "$f" >/dev/null 2>&1; then
+if scan_with "$REAL_TOKENS" "$f" >/dev/null 2>&1; then
   ok "architecture token: a match cannot begin inside a preceding word"
 else
   fail "'UnClean Architecture' must not flag — the token needs a left boundary"
@@ -850,7 +848,7 @@ fi
 
 f="$(tmpfile '<!-- portability-scope: ecosystem=dotnet - declared C# surface -->
 Inspect src/App.csproj with dotnet build and C# rules.')"
-if SKILL_PORTABILITY_TOKENS="$REAL_TOKENS" bash "$SCRIPT" --paths "$f" >/dev/null 2>&1; then
+if scan_with "$REAL_TOKENS" "$f" >/dev/null 2>&1; then
   ok "ecosystem-only portability-scope excuses ecosystem tokens"
 else
   fail "ecosystem-only portability-scope should excuse ecosystem tokens"
@@ -859,7 +857,7 @@ rm -f "$f"
 
 f="$(tmpfile '<!-- portability-scope: ecosystem=dotnet - declared C# surface -->
 Base the diff on origin/main and inspect App.csproj.')"
-if out="$(SKILL_PORTABILITY_TOKENS="$REAL_TOKENS" bash "$SCRIPT" --paths "$f" 2>&1)"; then
+if out="$(scan_with "$REAL_TOKENS" "$f" 2>&1)"; then
   fail "ecosystem-only portability-scope must not waive origin/main: $out"
 elif grep -q "COUPLING: ${f}:2: origin/(main|master) ->" <<<"$out" && ! grep -q '\\.csproj ->' <<<"$out"; then
   ok "ecosystem-only portability-scope still enforces origin/main"
@@ -870,7 +868,7 @@ rm -f "$f"
 
 f="$(tmpfile '<!-- portability-scope: ecosystem=dotnet - declared C# surface -->
 Place handlers per Clean Architecture in App.csproj.')"
-if out="$(SKILL_PORTABILITY_TOKENS="$REAL_TOKENS" bash "$SCRIPT" --paths "$f" 2>&1)"; then
+if out="$(scan_with "$REAL_TOKENS" "$f" 2>&1)"; then
   fail "ecosystem-only portability-scope must not waive Clean Architecture: $out"
 elif grep -q "COUPLING: ${f}:2: .*Clean Arch" <<<"$out" && ! grep -q '\\.csproj ->' <<<"$out"; then
   ok "ecosystem-only portability-scope still enforces Clean Architecture"

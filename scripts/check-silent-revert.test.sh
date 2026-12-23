@@ -20,6 +20,11 @@ FENCE4=$'\x60\x60\x60\x60'
 
 repo=""
 
+commit_all() {
+  git_test_config "$1" add -A >/dev/null
+  git_test_config "$1" commit -qm "$2"
+}
+
 MK_REPO_FAILED="$SELF_DIR/.mk-repo-failed-this-path-does-not-exist"
 mk_repo() {
   local -n _mk_repo_out="$1"
@@ -29,8 +34,7 @@ mk_repo() {
     return 0
   fi
   printf 'base line %s\n' $(seq 1 5) >"$dir/feature.txt"
-  git_test_config "$dir" add -A >/dev/null
-  git_test_config "$dir" commit -qm "base"
+  commit_all "$dir" "base"
   _mk_repo_out="$dir"
 }
 
@@ -40,17 +44,20 @@ add_block() {
     printf 'the %s guard rejects a relocation outside the session root, case %s\n' \
       "$tag" "$i" >>"$repo/$file"
   done
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "feat: add the $tag guard"
+  commit_all "$repo" "feat: add the $tag guard"
+}
+
+drop_lines() {
+  local path="$1/$2" pattern="$3"
+  grep -v "$pattern" "$path" >"$path.tmp" || true
+  mv "$path.tmp" "$path"
 }
 
 drop_block() {
   local repo="$1" file="$2" tag="$3" msg="$4"
-  grep -v "the $tag guard rejects" "$repo/$file" >"$repo/$file.tmp" || true
-  mv "$repo/$file.tmp" "$repo/$file"
+  drop_lines "$repo" "$file" "the $tag guard rejects"
   printf 'unrelated work from the stale branch\n' >>"$repo/$file"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "$msg"
+  commit_all "$repo" "$msg"
 }
 
 PIN_OLD=07df326dec55d0740f9b0dd885a2d09c09620deb
@@ -74,8 +81,7 @@ filler() {
   local repo="$1" n="$2" i
   for i in $(seq 1 "$n"); do
     printf 'filler %s\n' "$i" >>"$repo/other.txt"
-    git_test_config "$repo" add -A >/dev/null
-    git_test_config "$repo" commit -qm "chore: unrelated change $i"
+    commit_all "$repo" "chore: unrelated change $i"
   done
 }
 
@@ -91,12 +97,8 @@ run_canary() {
     OUT="fixture setup failed"
     return 0
   fi
-  local tmp
-  tmp="$(mktemp "$TMP/x.XXXX")"
-  (cd "$repo" && bash "$script" "$@") >"$tmp" 2>&1
+  OUT="$(cd "$repo" && bash "$script" "$@" 2>&1)"
   RC=$?
-  OUT="$(cat "$tmp")"
-  rm -f "$tmp"
 }
 
 t_fires_on_silent_revert() {
@@ -170,10 +172,8 @@ t_does_not_sum_across_culprits() {
   mk_repo repo
   add_block "$repo" feature.txt 18 alpha
   add_block "$repo" feature.txt 18 beta
-  grep -v 'guard rejects' "$repo/feature.txt" >"$repo/f.tmp" || true
-  mv "$repo/f.tmp" "$repo/feature.txt"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "chore: tidy (#99)"
+  drop_lines "$repo" feature.txt 'guard rejects'
+  commit_all "$repo" "chore: tidy (#99)"
   SILENT_REVERT_THRESHOLD=25 run_canary "$repo" --commit HEAD
   out="$OUT"
   if [[ "$RC" -eq 0 ]]; then
@@ -187,11 +187,9 @@ t_pure_pin_bump_is_not_a_removal() {
   local repo
   mk_repo repo
   add_pins "$repo" feature.txt 40 "$PIN_OLD"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "ci: re-pin ci-workflows to v0.82.0"
+  commit_all "$repo" "ci: re-pin ci-workflows to v0.82.0"
   repin "$repo" feature.txt "$PIN_OLD" "$PIN_NEW"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "ci: re-pin ci-workflows to v0.82.1"
+  commit_all "$repo" "ci: re-pin ci-workflows to v0.82.1"
   SILENT_REVERT_THRESHOLD=1 run_canary "$repo" --commit HEAD
   if [[ "$RC" -eq 0 ]] && grep -q '^ok ' <<<"$OUT"; then
     ok "a pin bump that changes only the SHA and version comment of 40 recent lines scores 0 (threshold 1)"
@@ -224,13 +222,11 @@ t_sha_line_with_changed_free_comment_still_fires() {
     printf 'git checkout %s  # keep: needed for the relocation regression\n' \
       "$PIN_OLD" >>"$repo/feature.txt"
   done
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "feat: pin the relocation fixtures"
+  commit_all "$repo" "feat: pin the relocation fixtures"
   sed "s/$PIN_OLD  # keep: needed for the relocation regression/$PIN_NEW  # anything/" \
     "$repo/feature.txt" >"$repo/f.tmp"
   mv "$repo/f.tmp" "$repo/feature.txt"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "chore: bump fixture pins"
+  commit_all "$repo" "chore: bump fixture pins"
   SILENT_REVERT_THRESHOLD=20 run_canary "$repo" --commit HEAD
   if [[ "$RC" -eq 1 ]] && grep -q 'lines lost   30  ' <<<"$OUT"; then
     ok "a SHA line whose free-text comment changed counts as removed (30 lines, threshold 20)"
@@ -274,7 +270,7 @@ drop_py_functions() {
 }
 
 t_cross_file_move_is_not_a_removal() {
-  local repo sink
+  local repo
   mk_repo repo
   {
     printf 'import os\n\n'
@@ -284,134 +280,76 @@ t_cross_file_move_is_not_a_removal() {
   move_py_function "$repo" alpha_guard helpers.py
   drop_py_functions "$repo"
   commit_all "$repo" "refactor: extract the alpha guard (#99)"
-  sink="$(mktemp "$TMP/x.XXXX")"
-  FINDINGS_SINK="$sink" SILENT_REVERT_THRESHOLD=20 run_canary "$repo" --commit HEAD
-  if [[ "$RC" -eq 0 ]] && [[ ! -s "$sink" ]] && grep -q '^ok ' <<<"$OUT"; then
-    ok "moving a 41-line function into a new file in the same commit is not a removal (threshold 20)"
-  else
-    fail "a cross-file move must report ok, rc=$RC sink=[$(tr '\n' ';' <"$sink")] out=$OUT"
-  fi
-  rm -f "$sink"
+  expect_no_finding "$repo" "moving a 41-line function into a new file in the same commit is not a removal (threshold 20)"
 }
 
 t_top_level_lines_pasted_without_their_run_still_fire() {
-  local repo sink culprit
+  local repo culprit
   mk_repo repo
   printf 'an existing helper line that stays where it is\n' >"$repo/helpers.txt"
   add_block "$repo" feature.txt 40 alpha
   culprit="$(git -C "$repo" rev-parse HEAD)"
   grep 'the alpha guard rejects' "$repo/feature.txt" >>"$repo/helpers.txt"
-  grep -v 'the alpha guard rejects' "$repo/feature.txt" >"$repo/feature.txt.tmp" || true
-  mv "$repo/feature.txt.tmp" "$repo/feature.txt"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "refactor: tidy the alpha guard (#99)"
-  sink="$(mktemp "$TMP/x.XXXX")"
-  FINDINGS_SINK="$sink" SILENT_REVERT_THRESHOLD=20 run_canary "$repo" --commit HEAD
-  if [[ "$RC" -eq 1 ]] && grep -q 'SILENT REVERT SUSPECTED' <<<"$OUT" &&
-    [[ "$(cat "$sink")" == "$culprit 40" ]]; then
-    ok "40 top-level lines pasted into another existing file without the rest of their run still fire"
-  else
-    fail "want one 40-line finding for $culprit, rc=$RC sink=[$(tr '\n' ';' <"$sink")] out=$OUT"
-  fi
-  rm -f "$sink"
+  drop_lines "$repo" feature.txt 'the alpha guard rejects'
+  commit_all "$repo" "refactor: tidy the alpha guard (#99)"
+  expect_finding "$repo" "$culprit" 40 "40 top-level lines pasted into another existing file without the rest of their run still fire"
 }
 
 MD_HEADING='## The alpha guard and its relocation rules'
 
 add_md_section() {
-  local repo="$1" i
+  local repo="$1"
   {
     printf '## Overview\n\nan overview line that stays where it is\n\n%s\n\n' "$MD_HEADING"
-    for i in $(seq 1 40); do
-      printf 'the alpha guard rejects a relocation outside the session root, case %s\n' "$i"
-    done
+    guard_lines ''
   } >"$repo/doc.md"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "docs: add the alpha guard section"
+  commit_all "$repo" "docs: add the alpha guard section"
 }
 
 t_markdown_body_pasted_without_its_heading_still_fires() {
-  local repo sink culprit
+  local repo culprit
   mk_repo repo
   add_md_section "$repo"
   culprit="$(git -C "$repo" rev-parse HEAD)"
   grep 'the alpha guard rejects' "$repo/doc.md" >"$repo/alpha.md"
-  grep -v 'the alpha guard rejects' "$repo/doc.md" >"$repo/doc.md.tmp" || true
-  mv "$repo/doc.md.tmp" "$repo/doc.md"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "docs: tidy the alpha guard (#99)"
-  sink="$(mktemp "$TMP/x.XXXX")"
-  FINDINGS_SINK="$sink" SILENT_REVERT_THRESHOLD=20 run_canary "$repo" --commit HEAD
-  if [[ "$RC" -eq 1 ]] && grep -q 'SILENT REVERT SUSPECTED' <<<"$OUT" &&
-    [[ "$(cat "$sink")" == "$culprit 40" ]]; then
-    ok "a Markdown section body pasted into a new file without its heading still fires on all 40 lines"
-  else
-    fail "want one 40-line finding for $culprit, rc=$RC sink=[$(tr '\n' ';' <"$sink")] out=$OUT"
-  fi
-  rm -f "$sink"
+  drop_lines "$repo" doc.md 'the alpha guard rejects'
+  commit_all "$repo" "docs: tidy the alpha guard (#99)"
+  expect_finding "$repo" "$culprit" 40 "a Markdown section body pasted into a new file without its heading still fires on all 40 lines"
 }
 
 t_markdown_section_moved_with_its_heading_is_not_a_removal() {
-  local repo sink
+  local repo
   mk_repo repo
   add_md_section "$repo"
   sed -n "/^$MD_HEADING\$/,\$p" "$repo/doc.md" >"$repo/alpha.md"
   sed "/^$MD_HEADING\$/,\$d" "$repo/doc.md" >"$repo/doc.md.tmp"
   mv "$repo/doc.md.tmp" "$repo/doc.md"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "docs: move the alpha guard section (#99)"
-  sink="$(mktemp "$TMP/x.XXXX")"
-  FINDINGS_SINK="$sink" SILENT_REVERT_THRESHOLD=20 run_canary "$repo" --commit HEAD
-  if [[ "$RC" -eq 0 ]] && [[ ! -s "$sink" ]] && grep -q '^ok ' <<<"$OUT"; then
-    ok "a Markdown section moved to a new file with its heading is not a removal (threshold 20)"
-  else
-    fail "a Markdown section move must report ok, rc=$RC sink=[$(tr '\n' ';' <"$sink")] out=$OUT"
-  fi
-  rm -f "$sink"
+  commit_all "$repo" "docs: move the alpha guard section (#99)"
+  expect_no_finding "$repo" "a Markdown section moved to a new file with its heading is not a removal (threshold 20)"
 }
 
 t_markdown_body_pasted_under_a_copied_heading_still_fires() {
-  local repo sink culprit
+  local repo culprit
   mk_repo repo
   add_md_section "$repo"
   culprit="$(git -C "$repo" rev-parse HEAD)"
   sed -n "/^$MD_HEADING\$/,\$p" "$repo/doc.md" >"$repo/alpha.md"
-  grep -v 'the alpha guard rejects' "$repo/doc.md" >"$repo/doc.md.tmp" || true
-  mv "$repo/doc.md.tmp" "$repo/doc.md"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "docs: tidy the alpha guard (#99)"
-  sink="$(mktemp "$TMP/x.XXXX")"
-  FINDINGS_SINK="$sink" SILENT_REVERT_THRESHOLD=20 run_canary "$repo" --commit HEAD
-  if [[ "$RC" -eq 1 ]] && grep -q 'SILENT REVERT SUSPECTED' <<<"$OUT" &&
-    [[ "$(cat "$sink")" == "$culprit 40" ]]; then
-    ok "a Markdown section body pasted under a copy of its heading, the original heading kept, still fires on all 40 lines"
-  else
-    fail "want one 40-line finding for $culprit, rc=$RC sink=[$(tr '\n' ';' <"$sink")] out=$OUT"
-  fi
-  rm -f "$sink"
+  drop_lines "$repo" doc.md 'the alpha guard rejects'
+  commit_all "$repo" "docs: tidy the alpha guard (#99)"
+  expect_finding "$repo" "$culprit" 40 "a Markdown section body pasted under a copy of its heading, the original heading kept, still fires on all 40 lines"
 }
 
 t_top_level_run_split_across_two_paths_still_fires() {
-  local repo sink culprit
+  local repo culprit
   mk_repo repo
   printf '\n' >>"$repo/feature.txt"
   add_block "$repo" feature.txt 40 alpha
   culprit="$(git -C "$repo" rev-parse HEAD)"
   grep -E 'case ([1-9]|1[0-9]|20)$' "$repo/feature.txt" >"$repo/helpers-a.txt"
   grep -E 'case (2[1-9]|3[0-9]|40)$' "$repo/feature.txt" >"$repo/helpers-b.txt"
-  grep -v 'the alpha guard rejects' "$repo/feature.txt" >"$repo/feature.txt.tmp" || true
-  mv "$repo/feature.txt.tmp" "$repo/feature.txt"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "refactor: split the alpha guard (#99)"
-  sink="$(mktemp "$TMP/x.XXXX")"
-  FINDINGS_SINK="$sink" SILENT_REVERT_THRESHOLD=20 run_canary "$repo" --commit HEAD
-  if [[ "$RC" -eq 1 ]] && grep -q 'SILENT REVERT SUSPECTED' <<<"$OUT" &&
-    [[ "$(cat "$sink")" == "$culprit 40" ]]; then
-    ok "a 40-line top-level run split across two new files still fires on all 40 lines"
-  else
-    fail "want one 40-line finding for $culprit, rc=$RC sink=[$(tr '\n' ';' <"$sink")] out=$OUT"
-  fi
-  rm -f "$sink"
+  drop_lines "$repo" feature.txt 'the alpha guard rejects'
+  commit_all "$repo" "refactor: split the alpha guard (#99)"
+  expect_finding "$repo" "$culprit" 40 "a 40-line top-level run split across two new files still fires on all 40 lines"
 }
 
 FIRST_HALF='case ([1-9]|1[0-9]|20)$'
@@ -437,9 +375,16 @@ expect_finding() {
   rm -f "$sink"
 }
 
-commit_all() {
-  git_test_config "$1" add -A >/dev/null
-  git_test_config "$1" commit -qm "$2"
+expect_no_finding() {
+  local repo="$1" what="$2" sink
+  sink="$(mktemp "$TMP/x.XXXX")"
+  FINDINGS_SINK="$sink" SILENT_REVERT_THRESHOLD=20 run_canary "$repo" --commit HEAD
+  if [[ "$RC" -eq 0 ]] && [[ ! -s "$sink" ]] && grep -q '^ok ' <<<"$OUT"; then
+    ok "$what"
+  else
+    fail "$what: want rc=0 and no finding, rc=$RC sink=[$(tr '\n' ';' <"$sink")] out=$OUT"
+  fi
+  rm -f "$sink"
 }
 
 split_md_section() {
@@ -505,8 +450,7 @@ t_markdown_body_under_an_unrecognized_heading_still_fires() {
     commit_all "$repo" "docs: add the alpha guard"
     culprit="$(git -C "$repo" rev-parse HEAD)"
     grep 'the alpha guard rejects' "$repo/doc.md" >"$repo/a.txt"
-    grep -v 'the alpha guard rejects' "$repo/doc.md" >"$repo/doc.md.tmp" || true
-    mv "$repo/doc.md.tmp" "$repo/doc.md"
+    drop_lines "$repo" doc.md 'the alpha guard rejects'
     commit_all "$repo" "docs: tidy the alpha guard (#99)"
     expect_finding "$repo" "$culprit" 40 \
       "a Markdown body moved out from under a retained '${heading%%$'\n'*}' heading still fires on all 40 lines"
@@ -528,8 +472,7 @@ t_top_level_run_reordered_in_its_destination_still_fires() {
     printf '\n'
     grep -E "$FIRST_HALF" "$repo/feature.txt"
   } >"$repo/a.txt"
-  grep -v 'the alpha guard rejects' "$repo/feature.txt" >"$repo/feature.txt.tmp" || true
-  mv "$repo/feature.txt.tmp" "$repo/feature.txt"
+  drop_lines "$repo" feature.txt 'the alpha guard rejects'
   commit_all "$repo" "refactor: move the alpha guard (#99)"
   expect_finding "$repo" "$culprit" 40 "a top-level run re-added out of order in one new file still fires on all 40 lines"
 }
@@ -573,13 +516,6 @@ t_duplicate_lines_need_their_own_copies_to_move() {
   expect_finding "$repo" "$culprit" 42 "a run with two identical lines re-added with one copy of them still fires on all 42 lines"
 }
 
-tag_lines() {
-  local tag="$1" i
-  for i in $(seq 1 "$2"); do
-    printf 'the %s guard rejects a relocation outside the session root, case %s\n' "$tag" "$i"
-  done
-}
-
 t_whole_block_moved_into_an_existing_file_still_fires() {
   local repo culprit
   mk_repo repo
@@ -604,8 +540,7 @@ t_recent_move_reverted_to_its_old_home_still_fires() {
   commit_all "$repo" "refactor: move the alpha guard into feature.txt (#98)"
   culprit="$(git -C "$repo" rev-parse HEAD)"
   grep 'the alpha guard rejects' "$repo/feature.txt" >"$repo/old-home.txt"
-  grep -v 'the alpha guard rejects' "$repo/feature.txt" >"$repo/feature.txt.tmp" || true
-  mv "$repo/feature.txt.tmp" "$repo/feature.txt"
+  drop_lines "$repo" feature.txt 'the alpha guard rejects'
   commit_all "$repo" "feat: unrelated work from a stale branch (#99)"
   expect_finding "$repo" "$culprit" 40 \
     "a stale squash restoring a block to the path a recent commit moved it from still fires on all 40 lines"
@@ -627,8 +562,7 @@ t_block_moved_into_a_changes_fragment_still_fires() {
     grep 'the alpha guard rejects' "$repo/feature.txt"
   } \
     >"$repo/.changes/foo/notes.md"
-  grep -v 'the alpha guard rejects' "$repo/feature.txt" >"$repo/feature.txt.tmp" || true
-  mv "$repo/feature.txt.tmp" "$repo/feature.txt"
+  drop_lines "$repo" feature.txt 'the alpha guard rejects'
   commit_all "$repo" "chore: stage the notes (#99)"
   expect_finding "$repo" "$culprit" 40 "a block moved into a new .changes fragment a release would delete still fires on all 40 lines"
 }
@@ -653,8 +587,7 @@ t_markdown_body_under_no_atx_heading_still_fires() {
     commit_all "$repo" "docs: add the alpha guard"
     culprit="$(git -C "$repo" rev-parse HEAD)"
     grep 'the alpha guard rejects' "$repo/doc.md" >"$repo/alpha.md"
-    grep -v 'the alpha guard rejects' "$repo/doc.md" >"$repo/doc.md.tmp" || true
-    mv "$repo/doc.md.tmp" "$repo/doc.md"
+    drop_lines "$repo" doc.md 'the alpha guard rejects'
     commit_all "$repo" "docs: tidy the alpha guard (#99)"
     expect_finding "$repo" "$culprit" 40 \
       "a Markdown body under '${heading%%[$'\r\n']*}', with no ATX heading, moved to a new file still fires on all 40 lines"
@@ -693,8 +626,7 @@ t_single_lines_scattered_to_new_files_still_fire() {
     i=$((i + 1))
     printf '%s\n' "$line" >"$repo/fragment-$i.txt"
   done < <(grep 'the alpha guard rejects' "$repo/feature.txt")
-  grep -v 'the alpha guard rejects' "$repo/feature.txt" >"$repo/feature.txt.tmp" || true
-  mv "$repo/feature.txt.tmp" "$repo/feature.txt"
+  drop_lines "$repo" feature.txt 'the alpha guard rejects'
   commit_all "$repo" "refactor: scatter the alpha guard (#99)"
   expect_finding "$repo" "$culprit" 40 "40 blank-separated lines moved one per new file still fire on all 40 lines"
 }
@@ -792,8 +724,7 @@ t_flat_paragraphs_moved_to_new_files_still_fire() {
   commit_all "$repo" "feat: add the alpha guard"
   culprit="$(git -C "$repo" rev-parse HEAD)"
   grep 'the alpha guard rejects' "$repo/feature.txt" | awk -v r="$repo" '{ print > (r "/part" int((NR - 1) / 3) ".txt") }'
-  grep -v 'the alpha guard rejects' "$repo/feature.txt" >"$repo/feature.txt.tmp" || true
-  mv "$repo/feature.txt.tmp" "$repo/feature.txt"
+  drop_lines "$repo" feature.txt 'the alpha guard rejects'
   commit_all "$repo" "refactor: scatter the alpha guard (#99)"
   expect_finding "$repo" "$culprit" 39 "39 lines of three-line paragraphs moved whole into new files still fire, since flat blocks never move"
 }
@@ -842,8 +773,7 @@ t_heredoc_body_moved_out_of_a_kept_function_still_fires() {
   commit_all "$repo" "feat: add the alpha template"
   culprit="$(git -C "$repo" rev-parse HEAD)"
   guard_lines '' >"$repo/template.txt"
-  grep -v 'the alpha guard rejects' "$repo/feature.sh" >"$repo/feature.sh.tmp" || true
-  mv "$repo/feature.sh.tmp" "$repo/feature.sh"
+  drop_lines "$repo" feature.sh 'the alpha guard rejects'
   commit_all "$repo" "refactor: tidy the alpha template (#99)"
   expect_finding "$repo" "$culprit" 40 "a column-0 heredoc body moved to a new file out of a function that stays still fires on all 40 lines"
 }
@@ -877,7 +807,7 @@ t_unmoved_duplicate_cannot_borrow_a_moved_block() {
 }
 
 t_partial_move_counts_only_the_lines_not_re_added() {
-  local repo sink culprit
+  local repo culprit
   mk_repo repo
   {
     py_function alpha_one 9 alpha
@@ -889,21 +819,11 @@ t_partial_move_counts_only_the_lines_not_re_added() {
   move_py_function "$repo" alpha_one helpers.py
   drop_py_functions "$repo"
   commit_all "$repo" "refactor: extract the alpha guard (#99)"
-  sink="$(mktemp "$TMP/x.XXXX")"
-  FINDINGS_SINK="$sink" SILENT_REVERT_THRESHOLD=20 run_canary "$repo" --commit HEAD
-  if [[ "$RC" -eq 1 ]] && grep -q 'SILENT REVERT SUSPECTED' <<<"$OUT" &&
-    [[ "$(cat "$sink")" == "$culprit 33" ]]; then
-    ok "re-adding one of two deleted functions elsewhere still fires on the other 32 lines and the short header"
-  else
-    fail "want one 33-line finding for $culprit, rc=$RC sink=[$(tr '\n' ';' <"$sink")] out=$OUT"
-  fi
-  rm -f "$sink"
+  expect_finding "$repo" "$culprit" 33 "re-adding one of two deleted functions elsewhere still fires on the other 32 lines and the short header"
 }
 
 t_one_copy_discounts_one_deletion() {
-  local repo sink culprit
-  mk_repo repo
-  local i
+  local repo culprit i
   mk_repo repo
   for i in $(seq 1 10); do
     py_function alpha_guard 2
@@ -914,109 +834,75 @@ t_one_copy_discounts_one_deletion() {
   py_function alpha_guard 2 >"$repo/helpers.py"
   drop_py_functions "$repo"
   commit_all "$repo" "refactor: keep one copy of the guard (#99)"
-  sink="$(mktemp "$TMP/x.XXXX")"
-  FINDINGS_SINK="$sink" SILENT_REVERT_THRESHOLD=20 run_canary "$repo" --commit HEAD
-  if [[ "$RC" -eq 1 ]] && [[ "$(cat "$sink")" == "$culprit 28" ]]; then
-    ok "one re-added copy of a function deleted 10 times discounts one function's body, not all 10"
-  else
-    fail "want one 28-line finding for $culprit, rc=$RC sink=[$(tr '\n' ';' <"$sink")] out=$OUT"
-  fi
-  rm -f "$sink"
+  expect_finding "$repo" "$culprit" 28 "one re-added copy of a function deleted 10 times discounts one function's body, not all 10"
 }
 
 t_moved_short_lines_still_count() {
-  local repo sink culprit i
+  local repo culprit i
   mk_repo repo
   for i in $(seq 1 30); do
     printf 'x%s = %s\n' "$i" "$i" >>"$repo/feature.txt"
   done
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "feat: add the short assignments"
+  commit_all "$repo" "feat: add the short assignments"
   culprit="$(git -C "$repo" rev-parse HEAD)"
   grep '^x' "$repo/feature.txt" >"$repo/helpers.txt" || true
-  grep -v '^x' "$repo/feature.txt" >"$repo/feature.txt.tmp" || true
-  mv "$repo/feature.txt.tmp" "$repo/feature.txt"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "refactor: move the assignments (#99)"
-  sink="$(mktemp "$TMP/x.XXXX")"
-  FINDINGS_SINK="$sink" SILENT_REVERT_THRESHOLD=20 run_canary "$repo" --commit HEAD
-  if [[ "$RC" -eq 1 ]] && [[ "$(cat "$sink")" == "$culprit 30" ]]; then
-    ok "lines shorter than the move minimum are not discounted when re-added elsewhere"
-  else
-    fail "want one 30-line finding for $culprit, rc=$RC sink=[$(tr '\n' ';' <"$sink")] out=$OUT"
-  fi
-  rm -f "$sink"
+  drop_lines "$repo" feature.txt '^x'
+  commit_all "$repo" "refactor: move the assignments (#99)"
+  expect_finding "$repo" "$culprit" 30 "lines shorter than the move minimum are not discounted when re-added elsewhere"
 }
 
 add_function() {
-  local repo="$1" i
+  local repo="$1"
   {
     printf '\nalpha_guard() {\n'
-    for i in $(seq 1 40); do
-      printf '  the alpha guard rejects a relocation outside the session root, case %s\n' "$i"
-    done
+    guard_lines '  '
     printf '}\n'
   } >>"$repo/feature.txt"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "feat: add the alpha guard"
+  commit_all "$repo" "feat: add the alpha guard"
 }
 
 t_function_moved_with_its_definition_is_not_a_removal() {
-  local repo sink
+  local repo
   mk_repo repo
   add_function "$repo"
   sed -n '/^alpha_guard() {$/,/^}$/p' "$repo/feature.txt" >"$repo/helpers.txt"
   sed '/^alpha_guard() {$/,/^}$/d' "$repo/feature.txt" >"$repo/feature.txt.tmp"
   mv "$repo/feature.txt.tmp" "$repo/feature.txt"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "refactor: extract the alpha guard (#99)"
-  sink="$(mktemp "$TMP/x.XXXX")"
-  FINDINGS_SINK="$sink" SILENT_REVERT_THRESHOLD=20 run_canary "$repo" --commit HEAD
-  if [[ "$RC" -eq 0 ]] && [[ ! -s "$sink" ]] && grep -q '^ok ' <<<"$OUT"; then
-    ok "a function moved to a new file with its definition line is not a removal (threshold 20)"
-  else
-    fail "a function extraction must report ok, rc=$RC sink=[$(tr '\n' ';' <"$sink")] out=$OUT"
-  fi
-  rm -f "$sink"
+  commit_all "$repo" "refactor: extract the alpha guard (#99)"
+  expect_no_finding "$repo" "a function moved to a new file with its definition line is not a removal (threshold 20)"
 }
 
 t_body_pasted_elsewhere_without_its_definition_still_fires() {
-  local repo sink culprit
+  local repo culprit
   mk_repo repo
   add_function "$repo"
   culprit="$(git -C "$repo" rev-parse HEAD)"
   grep 'the alpha guard rejects' "$repo/feature.txt" >"$repo/helpers.txt"
-  grep -v 'the alpha guard rejects' "$repo/feature.txt" >"$repo/feature.txt.tmp" || true
-  mv "$repo/feature.txt.tmp" "$repo/feature.txt"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "refactor: tidy the alpha guard (#99)"
-  sink="$(mktemp "$TMP/x.XXXX")"
-  FINDINGS_SINK="$sink" SILENT_REVERT_THRESHOLD=20 run_canary "$repo" --commit HEAD
-  if [[ "$RC" -eq 1 ]] && grep -q 'SILENT REVERT SUSPECTED' <<<"$OUT" &&
-    [[ "$(cat "$sink")" == "$culprit 40" ]]; then
-    ok "a function body pasted into another file without its definition line still fires on all 40 lines"
-  else
-    fail "want one 40-line finding for $culprit, rc=$RC sink=[$(tr '\n' ';' <"$sink")] out=$OUT"
-  fi
-  rm -f "$sink"
+  drop_lines "$repo" feature.txt 'the alpha guard rejects'
+  commit_all "$repo" "refactor: tidy the alpha guard (#99)"
+  expect_finding "$repo" "$culprit" 40 "a function body pasted into another file without its definition line still fires on all 40 lines"
+}
+
+seed_changelogs() {
+  local repo="$1" i
+  for i in $(seq 0 30); do
+    mkdir -p "$repo/plugins/plugin$i"
+    printf '# Changelog for plugin%s\n\n## 1.0.0\n\n- First release.\n' "$i" \
+      >"$repo/plugins/plugin$i/CHANGELOG.md"
+  done
+  commit_all "$repo" "chore: seed the changelogs"
 }
 
 drop_fragments() {
   local repo="$1" consume="$2" i j
-  for i in $(seq 0 30); do
-    mkdir -p "$repo/plugins/plugin$i" "$repo/.changes/plugin$i"
-    printf '# Changelog for plugin%s\n\n## 1.0.0\n\n- First release.\n' "$i" \
-      >"$repo/plugins/plugin$i/CHANGELOG.md"
-  done
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "chore: seed the changelogs"
+  seed_changelogs "$repo"
   for i in $(seq 1 30); do
+    mkdir -p "$repo/.changes/plugin$i"
     for j in $(seq 1 10); do
       printf 'the plugin%s fragment line %s describes a fix to the guard\n' "$i" "$j"
     done >"$repo/.changes/plugin$i/fix-guard-0123abcd.md"
   done
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "fix: add the guard fragments (#98)"
+  commit_all "$repo" "fix: add the guard fragments (#98)"
   [[ "$(cat "$repo"/.changes/plugin*/*.md | wc -l)" -eq 300 ]] ||
     fail "fixture built the wrong number of fragment lines (want 300)"
   if [[ "$consume" = yes ]]; then
@@ -1027,8 +913,7 @@ drop_fragments() {
     printf -- '- An unrelated plugin0 note.\n' >>"$repo/plugins/plugin0/CHANGELOG.md"
   fi
   git_test_config "$repo" rm -rq .changes >/dev/null
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "chore: drop the fragments (#99)"
+  commit_all "$repo" "chore: drop the fragments (#99)"
 }
 
 t_release_consuming_fragments_is_not_a_removal() {
@@ -1043,18 +928,23 @@ t_release_consuming_fragments_is_not_a_removal() {
   fi
 }
 
-assert_fragment_drop_fires() {
-  local repo sink
-  mk_repo repo
-  drop_fragments "$repo" "$1"
+expect_300_line_finding() {
+  local repo="$1" what="$2" sink
   sink="$(mktemp "$TMP/x.XXXX")"
   FINDINGS_SINK="$sink" run_canary "$repo" --commit HEAD
   if [[ "$RC" -eq 1 ]] && grep -qxE '[0-9a-f]{40} 300' "$sink" && [[ "$(wc -l <"$sink")" -eq 1 ]]; then
-    ok "$2 (300 lines, threshold 200)"
+    ok "$what (300 lines, threshold 200)"
   else
-    fail "$2: want one 300-line finding, rc=$RC sink=[$(tr '\n' ';' <"$sink")] out=$OUT"
+    fail "$what: want one 300-line finding, rc=$RC sink=[$(tr '\n' ';' <"$sink")] out=$OUT"
   fi
   rm -f "$sink"
+}
+
+assert_fragment_drop_fires() {
+  local repo
+  mk_repo repo
+  drop_fragments "$repo" "$1"
+  expect_300_line_finding "$repo" "$2"
 }
 
 t_fragments_dropped_without_changelog_still_fire() {
@@ -1067,13 +957,7 @@ t_fragments_dropped_beside_another_changelog_still_fire() {
 
 drop_bumped_fragments() {
   local repo="$1" bump="$2" changelog="$3" layout="$4" i j path
-  for i in $(seq 0 30); do
-    mkdir -p "$repo/plugins/plugin$i"
-    printf '# Changelog for plugin%s\n\n## 1.0.0\n\n- First release.\n' "$i" \
-      >"$repo/plugins/plugin$i/CHANGELOG.md"
-  done
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "chore: seed the changelogs"
+  seed_changelogs "$repo"
   for i in $(seq 1 30); do
     path=".changes/plugin$i/readme-install-0123abcd.md"
     if [[ "$layout" = elsewhere ]]; then
@@ -1088,16 +972,14 @@ drop_bumped_fragments() {
       done
     } >"$repo/$path"
   done
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "docs: one install form in every README (#98)"
+  commit_all "$repo" "docs: one install form in every README (#98)"
   [[ "$(find "$repo/.changes" "$repo/notes" -type f -exec cat {} + 2>/dev/null | wc -l)" -eq 300 ]] ||
     fail "fixture built the wrong number of fragment lines (want 300)"
   if [[ "$changelog" = other ]]; then
     printf -- '- An unrelated plugin0 note.\n' >>"$repo/plugins/plugin0/CHANGELOG.md"
   fi
   git_test_config "$repo" rm -rq --ignore-unmatch -- .changes notes >/dev/null
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "chore(release): release 1 plugins (#99)"
+  commit_all "$repo" "chore(release): release 1 plugins (#99)"
 }
 
 t_release_none_fragment_cleanup_is_not_a_removal() {
@@ -1113,17 +995,10 @@ t_release_none_fragment_cleanup_is_not_a_removal() {
 }
 
 assert_bumped_drop_fires() {
-  local repo sink
+  local repo
   mk_repo repo
   drop_bumped_fragments "$repo" "$1" "$2" "$3"
-  sink="$(mktemp "$TMP/x.XXXX")"
-  FINDINGS_SINK="$sink" run_canary "$repo" --commit HEAD
-  if [[ "$RC" -eq 1 ]] && grep -qxE '[0-9a-f]{40} 300' "$sink" && [[ "$(wc -l <"$sink")" -eq 1 ]]; then
-    ok "$4 (300 lines, threshold 200)"
-  else
-    fail "$4: want one 300-line finding, rc=$RC sink=[$(tr '\n' ';' <"$sink")] out=$OUT"
-  fi
-  rm -f "$sink"
+  expect_300_line_finding "$repo" "$4"
 }
 
 t_release_patch_fragment_drop_still_fires() {
@@ -1232,8 +1107,7 @@ t_rename_pin_is_load_bearing() {
   mk_repo repo
   printf 'the alpha guard rejects a relocation outside the session root, case %s\n' \
     $(seq 1 500) >"$repo/moved.txt"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "feat: add the alpha guard"
+  commit_all "$repo" "feat: add the alpha guard"
   culprit="$(git -C "$repo" rev-parse HEAD)"
   git_test_config "$repo" mv moved.txt relocated.txt >/dev/null
   git_test_config "$repo" commit -qm "refactor: relocate the guard (#99)"
@@ -1256,28 +1130,25 @@ t_rename_pin_is_load_bearing() {
   fi
 }
 
+write_guard_files() {
+  awk -v prefix="$1" -v n="$2" -v lines="$3" -v last="$4" 'BEGIN {
+    for (i = 1; i <= n; i++) {
+      file = prefix i ".txt"
+      for (j = 1; j <= lines; j++)
+        print "the alpha guard file " i " line " j (j == lines ? last : "") > file
+      close(file)
+    }
+  }'
+}
+
 build_basename_changing_relocation() {
-  local repo="$1" n="$2" lines="$3" i j
-  mkdir -p "$repo/src"
-  for i in $(seq 1 "$n"); do
-    : >"$repo/src/old${i}.txt"
-    for j in $(seq 1 "$lines"); do
-      printf 'the alpha guard file %s line %s\n' "$i" "$j" >>"$repo/src/old${i}.txt"
-    done
-  done
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "feat: land the corpus"
-  mkdir -p "$repo/dst"
-  for i in $(seq 1 "$n"); do
-    {
-      head -n $((lines - 1)) "$repo/src/old${i}.txt"
-      printf 'the alpha guard file %s line %s touched\n' "$i" "$lines"
-    } >"$repo/dst/new${i}.txt"
-    rm -f "$repo/src/old${i}.txt"
-  done
-  rmdir "$repo/src" 2>/dev/null || true
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "chore: relocate the corpus"
+  local repo="$1" n="$2" lines="$3"
+  mkdir -p "$repo/src" "$repo/dst"
+  write_guard_files "$repo/src/old" "$n" "$lines" ""
+  commit_all "$repo" "feat: land the corpus"
+  write_guard_files "$repo/dst/new" "$n" "$lines" " touched"
+  rm -rf "$repo/src"
+  commit_all "$repo" "chore: relocate the corpus"
 }
 
 t_minus_diff_lock_file_is_attributed() {
@@ -1287,26 +1158,21 @@ t_minus_diff_lock_file_is_attributed() {
     printf '*.lock -diff\n'
     printf '*.png binary\n'
   } >"$repo/.gitattributes"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "chore: hide lock diffs and mark pngs binary"
+  commit_all "$repo" "chore: hide lock diffs and mark pngs binary"
 
   add_block "$repo" foo.lock 320 alpha
   lock_culprit="$(git -C "$repo" rev-parse HEAD)"
   dd if=/dev/urandom of="$repo/img.png" bs=1024 count=200 status=none 2>/dev/null ||
     dd if=/dev/urandom of="$repo/img.png" bs=1024 count=200 2>/dev/null
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "feat: land the image"
+  commit_all "$repo" "feat: land the image"
   add_block "$repo" plain.txt 25 beta
   txt_culprit="$(git -C "$repo" rev-parse HEAD)"
 
-  grep -v "the alpha guard rejects" "$repo/foo.lock" >"$repo/foo.lock.tmp" || true
-  mv "$repo/foo.lock.tmp" "$repo/foo.lock"
+  drop_lines "$repo" foo.lock "the alpha guard rejects"
   dd if=/dev/urandom of="$repo/img.png" bs=1024 count=200 status=none 2>/dev/null ||
     dd if=/dev/urandom of="$repo/img.png" bs=1024 count=200 2>/dev/null
-  grep -v "the beta guard rejects" "$repo/plain.txt" >"$repo/plain.txt.tmp" || true
-  mv "$repo/plain.txt.tmp" "$repo/plain.txt"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "feat: unrelated feature (#99)"
+  drop_lines "$repo" plain.txt "the beta guard rejects"
+  commit_all "$repo" "feat: unrelated feature (#99)"
 
   sink="$(mktemp "$TMP/x.XXXX")"
   FINDINGS_SINK="$sink" SILENT_REVERT_THRESHOLD=20 run_canary "$repo" --commit HEAD
@@ -1329,8 +1195,7 @@ t_minus_diff_recovery_is_load_bearing() {
   local repo intact_sink stripped_sink intact_rc stripped_rc
   mk_repo repo
   printf '*.lock -diff\n' >"$repo/.gitattributes"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "chore: hide lock diffs"
+  commit_all "$repo" "chore: hide lock diffs"
   add_block "$repo" foo.lock 320 alpha
   drop_block "$repo" foo.lock alpha "feat: unrelated feature (#99)"
 
@@ -1370,8 +1235,7 @@ t_minus_diff_whole_file_deletion_is_attributed() {
   local repo sink culprit
   mk_repo repo
   printf '*.lock -diff\n' >"$repo/.gitattributes"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "chore: hide lock diffs"
+  commit_all "$repo" "chore: hide lock diffs"
   add_block "$repo" foo.lock 320 alpha
   culprit="$(git -C "$repo" rev-parse HEAD)"
   git_test_config "$repo" rm -q foo.lock >/dev/null
@@ -1391,19 +1255,16 @@ t_explicit_binary_ascii_is_not_attributed() {
   local repo sink
   mk_repo repo
   printf '*.pdf binary\n' >"$repo/.gitattributes"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "chore: mark pdfs binary"
+  commit_all "$repo" "chore: mark pdfs binary"
   {
     printf '%%PDF-1.4\n'
     for i in $(seq 1 320); do
       printf 'the alpha guard rejects a relocation outside the session root, case %s\n' "$i"
     done
   } >"$repo/doc.pdf"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "feat: land the ascii pdf"
+  commit_all "$repo" "feat: land the ascii pdf"
   : >"$repo/doc.pdf"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "feat: unrelated feature (#99)"
+  commit_all "$repo" "feat: unrelated feature (#99)"
 
   sink="$(mktemp "$TMP/x.XXXX")"
   FINDINGS_SINK="$sink" SILENT_REVERT_THRESHOLD=200 run_canary "$repo" --commit HEAD
@@ -1419,16 +1280,13 @@ t_binary_asset_churn_is_not_a_finding() {
   local repo sink
   mk_repo repo
   printf '*.png binary\n' >"$repo/.gitattributes"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "chore: mark pngs binary"
+  commit_all "$repo" "chore: mark pngs binary"
   dd if=/dev/urandom of="$repo/img.png" bs=1024 count=200 status=none 2>/dev/null ||
     dd if=/dev/urandom of="$repo/img.png" bs=1024 count=200 2>/dev/null
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "feat: land the image"
+  commit_all "$repo" "feat: land the image"
   dd if=/dev/urandom of="$repo/img.png" bs=1024 count=200 status=none 2>/dev/null ||
     dd if=/dev/urandom of="$repo/img.png" bs=1024 count=200 2>/dev/null
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "chore: re-export the image"
+  commit_all "$repo" "chore: re-export the image"
 
   sink="$(mktemp "$TMP/x.XXXX")"
   FINDINGS_SINK="$sink" SILENT_REVERT_THRESHOLD=200 run_canary "$repo" --commit HEAD
@@ -1515,8 +1373,7 @@ t_textconv_pin_is_load_bearing() {
   mk_repo repo
   printf '*.md diff=markdown\n' >"$repo/.gitattributes"
   printf 'base line %s\n' $(seq 1 150) >"$repo/feature.md"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "chore: name a diff driver for markdown"
+  commit_all "$repo" "chore: name a diff driver for markdown"
 
   add_block "$repo" feature.md 300 alpha
   drop_block "$repo" feature.md alpha "feat: unrelated feature (#99)"
@@ -1576,11 +1433,9 @@ t_show_signature_pin_is_load_bearing() {
   local repo cfg intact_rc stripped_rc intact_out grafted
   mk_repo repo
   add_block "$repo" feature.txt 40 alpha
-  grep -v 'the alpha guard rejects' "$repo/feature.txt" >"$repo/f.tmp" || true
-  mv "$repo/f.tmp" "$repo/feature.txt"
+  drop_lines "$repo" feature.txt 'the alpha guard rejects'
   printf 'unrelated work from the stale branch\n' >>"$repo/feature.txt"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm 'revert: remove the alpha guard (#99)'
+  commit_all "$repo" 'revert: remove the alpha guard (#99)'
 
   git_test_config "$repo" cat-file commit HEAD >"$repo/raw-commit"
   awk '
@@ -1811,11 +1666,9 @@ t_whole_file_deletion_is_attributed() {
   local repo out
   mk_repo repo
   printf 'the alpha guard rejects relocation, case %s\n' $(seq 1 40) >"$repo/guard.txt"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "feat: add the guard file"
+  commit_all "$repo" "feat: add the guard file"
   rm "$repo/guard.txt"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "feat: unrelated feature (#99)"
+  commit_all "$repo" "feat: unrelated feature (#99)"
   SILENT_REVERT_THRESHOLD=20 run_canary "$repo" --commit HEAD
   out="$OUT"
   if [[ "$RC" -eq 1 ]] && grep -q 'guard.txt' <<<"$out"; then
@@ -2245,8 +2098,7 @@ mk_restoration_repo() {
   printf 'the restored guard rejects a relocation\nRESTORED_MARKER_SENTINEL\n' \
     >"$repo/guarded.txt"
   printf 'SCOPED_ONLY_ELSEWHERE lives here and nowhere else\n' >"$repo/elsewhere.txt"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "feat: the content an incident removed"
+  commit_all "$repo" "feat: the content an incident removed"
   git -C "$repo" rev-parse HEAD
 }
 
@@ -2420,8 +2272,7 @@ BAD_ROWS
   fi
 
   printf 'expectations: ["x"] and ] alone\n' >>"$repo/guarded.txt"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "feat: bracketed content"
+  commit_all "$repo" "feat: bracketed content"
   {
     printf 'fires %s a real drop\n' "$sha"
     printf 'marker %s guarded.txt [not-restored: reason with no bracket] expectations: ["x"] and ] alone\n' "$sha"
@@ -2436,8 +2287,7 @@ BAD_ROWS
   fi
 
   printf 'expectations: ["a", "b"]\n' >>"$repo/guarded.txt"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "feat: content with a bracket"
+  commit_all "$repo" "feat: content with a bracket"
   {
     printf 'fires %s a real drop\n' "$sha"
     printf 'marker %s guarded.txt expectations: ["a", "b"]\n' "$sha"
@@ -2518,8 +2368,7 @@ t_restoration_binds_a_marker_to_exactly_one_file() {
     fail "a '.' path let the corpus satisfy its own marker, rc=$RC: $out"
   fi
 
-  for widened in "." ".." "*" "plugins" "" "scripts" ":/" ":(glob)**/*"; do
-    [[ -n "$widened" ]] || continue
+  for widened in "." ".." "*" "plugins" "scripts" ":/" ":(glob)**/*"; do
     {
       printf 'fires %s a real drop\n' "$sha"
       printf 'marker %s %s RESTORED_MARKER_SENTINEL\n' "$sha" "$widened"
@@ -2643,8 +2492,7 @@ t_restoration_and_replay_share_the_corpus() {
   drop_block "$repo" feature.txt alpha "feat: unrelated feature (#99)"
   sha="$(git -C "$repo" rev-parse HEAD)"
   printf 'RESTORED_MARKER_SENTINEL\n' >"$repo/guarded.txt"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm "fix: re-land the content"
+  commit_all "$repo" "fix: re-land the content"
 
   {
     printf 'fires %s a real drop\n' "$sha"
