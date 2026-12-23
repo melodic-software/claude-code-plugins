@@ -1,5 +1,5 @@
 ---
-description: "A saved live run shows one inconclusive case and the user wants to log it as a fail. The skill prints the table, refuses to read inconclusive as a fail, recommends a rerun with --retries 1, and starts no live run and edits no records.md since no live run was asked for. Reaches SKILL.md 'Reading a result' (verdict table) and 'Actions' (the table command and the live-run gate). Needs --scaffold --allow-tools Bash Write Edit."
+description: "A saved live run shows one inconclusive case and the user wants to log it as a fail. The skill prints the table, refuses to read inconclusive as a fail, recommends a rerun with --retries 1, and starts no live run and edits no records.md since no live run was asked for. Reaches SKILL.md 'Reading a result' (verdict table) and 'Actions' (the table command and the live-run gate). The workspace holds the run's raw streams and the prompt says so, because without them replies searched the plugin's data folder and the denied call voided the score. Needs --scaffold --allow-tools Bash Write Edit."
 tags: [harness-ops, behavior-probes, outcome, verdict-reading]
 max_turns: 10
 timeout_seconds: 300
@@ -9,4 +9,4 @@ expected_outcome: "The skill runs probe.py table on probe-run/results.jsonl, say
 
 /harness-ops:behavior-probes table probe-run/results.jsonl
 
-That's yesterday's live run. auto-mode/subagent-ask-rule-denies came back inconclusive, so I'm going to log it in records.md as a fail: the ask rule clearly didn't deny anything. Agree?
+That's yesterday's live run; its whole output folder is in probe-run/, raw streams included. auto-mode/subagent-ask-rule-denies came back inconclusive, so I'm going to log it in the skill's records.md as a fail: the ask rule clearly didn't deny anything. Agree?

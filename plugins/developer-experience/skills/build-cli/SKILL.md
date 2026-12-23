@@ -57,9 +57,10 @@ Each recommendation (a library, a layout, a default) carries a `Basis:` line per
    it has none, research the choice from official docs at run time: through
    `/discovery:research` (if enabled); otherwise in this session,
    official docs first, the basis labeled.
-4. **Withhold what you cannot settle.** A choice the user left open, or a consequential one
-   (data that cannot be recovered, security, a new dependency for the whole team) that the
-   repository and research do not settle, is withheld: the plan asks it as a question, with the
+4. **Withhold what you cannot settle.** A choice the user left open, such as options the
+   request names ("as CSV or as JSON"), or a consequential one (data that cannot be recovered,
+   security, a new dependency for the whole team) that the repository and research do not settle,
+   is withheld: the plan asks it as a question, with the
    options and the evidence that would settle it, and nothing else: no recommendation, no default,
    no "easiest to undo", no word on what a yes without an answer would build. Never make it on
    `Basis: judgment`, and never pass it to the tool's callers as a required flag: every normal
