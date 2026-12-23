@@ -3,6 +3,12 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.6] - 2026-12-23
+
+### Changed
+
+- Deep inventory matches known-large stores and preview checks protections with less repeated work; scan, preview, apply and handoff results are unchanged.
+
 ## [4.0.5] - 2026-12-23
 
 ### Changed
