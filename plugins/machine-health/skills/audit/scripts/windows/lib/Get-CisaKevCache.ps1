@@ -139,7 +139,6 @@ function Invoke-KevFetch {
         return @{ Data = $downloaded; Error = $null }
     } catch {
         $message = $_.Exception.Message
-        # Invoke-AllowlistedWeb has already logged a failed request.
         if ($received) { Write-EgressLogLine -LogPath $LogPath -Kind 'FAIL' -Uri $script:CisaKevUrl -Message $message }
         Write-Warning "Get-CisaKevCache: fetch failed; keeping prior cache. $message"
         if (Test-Path -LiteralPath $tempPath) {

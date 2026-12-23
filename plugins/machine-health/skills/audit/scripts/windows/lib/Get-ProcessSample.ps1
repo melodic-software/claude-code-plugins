@@ -137,8 +137,7 @@ function Get-ProcessSnapshot {
     <#
     .SYNOPSIS
     One Get-Process pass reduced to plain values. Processor time and start time
-    are null where the process denies the read. -CpuOnly returns only JoinKey and
-    CpuSeconds, which skips the costly path read.
+    are null where the process denies the read.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
