@@ -1082,7 +1082,9 @@ is its sibling constraint, and the write-time doctrine budgeting both lives in
 - **Evidence-gated additions.** A new standing instruction requires the same failure seen more than
   once against the current model, never anticipation of a failure a past model had: a guard against
   an earlier model's weakness limits the next one. Name the evidence where the instruction is added
-  (PR body or an adjacent comment).
+  (PR body or an adjacent comment). A rule added to a skill body, reference file or agent, which
+  loads only on use, needs one observed failure or an eval case that fails without it
+  ([evals](review/evals.md#where-and-on-what)).
 - **Generation-triggered ablation.** At each Claude model release, not on a calendar, re-audit
   standing instructions against the new model (`harness-config:audit-instructions` for the static
   text-vs-doctrine pass, on any release; `harness-config:unhobble` for the empirical bare-baseline
@@ -1149,10 +1151,9 @@ Two further axes, neither implied by the rubric above:
 ## Fresh-eyes checkpoints
 
 A context that produced work is structurally the weakest place to judge that work, because the reasoning
-that made a mistake plausible is still active and a self-check inherits the bias. The judge must
-not see the reasoning under review, so it runs in a fresh-context (non-fork) subagent, generic or
-named, never a fork. This section is the authoring-time form of upstream's fresh-context review
-guidance, applied where an invoker cannot be relied on to remember it.
+that made a mistake plausible is still active and a self-check inherits the bias. This section is the
+authoring-time form of upstream's fresh-context review guidance, applied where an invoker cannot be
+relied on to remember it.
 
 - **Pointer**: when deciding whether a dispatch shape sees the parent conversation, fetch
   <https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents> live; for
@@ -1161,17 +1162,27 @@ guidance, applied where an invoker cannot be relied on to remember it.
   <https://code.claude.com/docs/en/best-practices#give-claude-a-check-to-run>, and
   <https://code.claude.com/docs/en/best-practices#run-sessions-in-parallel> live.
 
-The rule: **a skill step whose output judges work produced in the same context delegates that judgment
-to a fresh-context (non-fork) subagent**, generic or named; what the rule requires is the fresh
-context window, not a fork. The design is mandatory; whether it runs is the consumer's
-[verification level](contracts/verification-level/README.md), and the default, `light`, skips it. Three bias classes name the trigger:
+The rule: **check finished work once, at completion, against written criteria.** A script decides
+every criterion it can; one fresh-context subagent, generic or named and never a fork, judges the
+rest. A step before completion gets no reviewer of its own: a draft, a phase or a section that the
+same run goes on to change is judged as part of the finished work. Whether the check runs is the
+consumer's [verification level](contracts/verification-level/README.md); the default, `light`, skips it.
+Three kinds of finished work take the check:
 
-- **author-verifier**: verifying a change the same context authored (a verification skill confirming
-  its own session's implementation, a pre-PR self-review);
-- **plan-attacker**: adversarially attacking a plan the same context helped shape (a devil's-advocate
-  pass run in the authoring session);
-- **self-grade**: scoring the same context's output against criteria (a quality gate in self mode, a
-  synthesis step grading its own lock).
+- **author-verifier**: a change the same context authored (a verification skill confirming its own
+  session's implementation);
+- **plan-attacker**: a plan the same context helped shape, before it is handed to implementation;
+- **self-grade**: the same context's output scored against criteria (a quality gate in self mode).
+
+These stay at every point they guard, whatever the completion check found: the merge gate and the
+pull request lanes, a security review, a review or consent step before a destructive, irreversible
+or outward-facing action, and a check on untrusted input. So does a pass that produces the skill's
+own deliverable, such as a scan that verifies the findings it reports
+([exempt skills](contracts/verification-level/README.md#exempt-skills)).
+
+A skill that still reviews its own intermediate steps loses those reviews when it is next edited,
+under the [eval policy](review/evals.md) for cuts. The owner approved this rule on 2026-12-22 in
+place of one fresh-context check per judging step.
 
 The delegation target has an independence ladder: a same-vendor fresh context removes the session's
 reasoning but can still share the model's blind spots; a different-vendor advisor removes both. Where
@@ -1185,27 +1196,18 @@ synchronous waiting, diff-base selection, and which artifacts a surface can judg
 plugin's own documentation's concern. A checkpoint site names the capability and the fallback,
 never the advisor's command flags, which drift against the surface their owner evolves.
 
-What does not need it: deterministic gates (a script's pass/fail cannot be biased by context, so prefer
-one wherever the judgment is mechanical), and judgment over external input the context did not produce
-(triage of another author's issue or PR). Delegation cost is real; the rule buys unbiased judgment
-only where bias is structural.
-
-The deterministic-gate exemption is narrow: it reaches the mechanical judgment itself, where the gate's
-pass/fail *is* the verdict, and not a subjective self-review that merely runs ahead of a gate. A build/test/lint
-pass gates behavior and the conventions its linters encode, not scope creep or the conventions it leaves
-unchecked; self-judging those stays the same-context judgment the rule targets even when a deterministic gate
-sits downstream. A step that self-reviews both is exempt only for the gated part. The rest is still owed a
-fresh-context pass.
+What does not need it: a criterion a script decides (context cannot bias its pass or fail; what the
+script leaves unchecked, such as scope creep, belongs to the completion check), and judgment over
+external input the context did not produce (triage of another author's issue or PR).
 
 ### Non-author verdicts across stages
 
-The author-verifier class applies at every stage of a change, not only at the merge gate. Skills cite
-this rule instead of restating it.
+Skills cite this rule instead of restating it.
 
-1. **Every verdict comes from a non-author.** A review finding, a verification result, a judgment on
-   test quality, and the evidence a merge relies on each come from an agent or session that did not
-   write the change being judged. This holds while the work is planned, implemented, reviewed,
-   verified and merged.
+1. **Every verdict that lets work move on comes from a non-author.** The completion verdict, a
+   review finding, and the evidence a merge relies on each come from an agent or session that did
+   not write the change being judged. An author's own read of an intermediate step is not a verdict:
+   nothing downstream may cite it as one.
 2. **Tests under TDD stay with the implementer.** The agent writing the code may also write its
    tests, red then green, in the same context. Giving tests to one session and code to another is a
    choice a consumer can make, not a default this marketplace imposes.
@@ -1226,8 +1228,6 @@ this rule instead of restating it.
    - **Pointer**: the judge pass section of `/testing:audit`.
    - **Recheck trigger**: the pass is renamed or removed, or the judge stops running in a context
      separate from the session that wrote the tests.
-5. **Deterministic gates stay exempt**, within the narrow scope stated above: a script's pass or fail
-   is the verdict, so no author bias reaches it.
 
 ## Delegation mechanics
 

@@ -121,8 +121,9 @@ Run `check` first, then converge the **team** YAML. Never touch `settings.json`,
    accepts, edits, or drops it. Never write `filing_posture`: it lives in
    `docs/conventions/work-items.yaml`. When the team YAML still sets it, show the line to add there
    and, once that file sets it and the user says yes, drop it from the team YAML. Write
-   `native_suggestions` only when the user names it: `on`, the default, unless the team wants no
+   `native_suggestions` only when the user names it: `on`, formerly the default, unless the team wants no
    line suggesting a Claude Code command only the person can run (`off`).
+   The plugin option's own default is `off`, so leaving the key out hides the line already.
 4. **Write conservatively.** Scaffold the file in the reference's format when absent; otherwise
    make a targeted update. Write only the keys step 3 settled, leaving absent keys to resolve to
    their documented defaults; preserve comments, and report rather than silently rewrite anything

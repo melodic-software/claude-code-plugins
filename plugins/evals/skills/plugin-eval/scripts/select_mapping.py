@@ -85,6 +85,8 @@ def _load_module(name, path):
 
 validate_cases = _load_module("evals_validate_cases", VALIDATE_CASES_PY)
 no_run_text = _load_module("evals_no_run_text", str(HERE / "no_run_text.py"))
+case_text: Any = _load_module("evals_case_text", str(HERE / "case_text.py"))
+diff_hunks: Any = _load_module("evals_diff_hunks", str(HERE / "diff_hunks.py"))
 suite_refs = _load_module("evals_suite_refs", str(HERE / "suite_refs.py"))
 case_covers: Any = _load_module(
     "evals_case_covers",
@@ -92,6 +94,7 @@ case_covers: Any = _load_module(
 )
 DIRNAME_INNER_RE = suite_refs.DIRNAME_INNER_RE
 HIDDEN_SCRIPT_EXTS = suite_refs.HIDDEN_SCRIPT_EXTS
+CutHunkOptions = diff_hunks.CutHunkOptions
 _parse_case_yaml_text = suite_refs._parse_case_yaml_text
 _read_text_safe = suite_refs._read_text_safe
 _extract_relative_paths = suite_refs._extract_relative_paths
@@ -273,96 +276,31 @@ def cut_hunks_flags(base_text, head_text, hunks):
     return frozenset(found) or None
 
 
-class CutHunkOptions(NamedTuple):
-    skip_old_lines_upto: int = 0
-    skip_old_ranges: Sequence[tuple[int, int]] = ()
-    allow_heading_renames: bool = False
-    pairs: Sequence[tuple[str, str]] = ()
-    comment_style: str | None = None
-
-
-_DEFAULT_CUT_HUNK_OPTIONS = CutHunkOptions()
-
-
-def _hunk_words_cut(old, new_lines):
-    """Old words must survive in order; a flip word inserted into a line that keeps old words
-    is a cut, while a wholly new line stays additive."""
-    index = 0
-    for words in new_lines:
-        added = []
-        kept_here = False
-        for word in words:
-            if index < len(old) and word == old[index]:
-                index += 1
-                kept_here = True
-            else:
-                added.append(word)
-        if kept_here and any(no_run_text.flips_meaning(word) for word in added):
-            return True
-    return index != len(old)
-
-
-def _cut_hunks(diff_text, options: CutHunkOptions = _DEFAULT_CUT_HUNK_OPTIONS):
-    """`(old_start, old_count, new_start, new_count)` of each cut hunk, or None for a binary diff.
-
-    A hunk that edits an existing line is a cut unless every old word survives, in order, in
-    its new lines and no inserted word flips their meaning: a re-wrap or a pure insertion. A hunk
-    whose old lines all sit inside one of `options.skip_old_ranges` (inclusive line pairs) is not a
-    cut, nor one that only swaps glossary-decided terms (`options.pairs`) or only deletes whole
-    comment lines (`options.comment_style`), nor, with `options.allow_heading_renames`, one that
-    only renames routing headings."""
-    hunks = []
-    for line in diff_text.splitlines():
-        if line.startswith("Binary files "):
-            return None
-        match = no_run_text.HUNK_HEADER_RE.match(line)
-        if match:
-            old_start = int(match.group(1))
-            old_count = 1 if match.group(2) is None else int(match.group(2))
-            old_end = old_start + old_count - 1
-            skipped = any(
-                lo <= old_start and old_end <= hi for lo, hi in options.skip_old_ranges
-            )
-            keep = (
-                old_count > 0 and old_end > options.skip_old_lines_upto and not skipped
-            )
-            new_count = 1 if match.group(4) is None else int(match.group(4))
-            span = (old_start, old_count, int(match.group(3)), new_count)
-            hunks.append([keep, [], [], [], [], old_start, span])
-        elif hunks and line.startswith("-") and not line.startswith("---"):
-            hunks[-1][1].extend(line[1:].split())
-            hunks[-1][3].append(line[1:])
-        elif hunks and line.startswith("+") and not line.startswith("+++"):
-            hunks[-1][2].append(line[1:].split())
-            hunks[-1][4].append(line[1:])
-    for hunk in hunks:
-        if hunk[0] and (
-            (
-                options.allow_heading_renames
-                and no_run_text._is_routing_heading_rename(hunk[3], hunk[4])
-            )
-            or no_run_text._hunk_is_no_run(
-                hunk[3], hunk[4], options.pairs, options.comment_style, hunk[5]
-            )
-        ):
-            hunk[0] = False
-
-    return [hunk[6] for hunk in hunks if hunk[0] and _hunk_words_cut(hunk[1], hunk[2])]
-
-
-def _diff_has_cut_hunks(diff_text, options: CutHunkOptions = _DEFAULT_CUT_HUNK_OPTIONS):
-    cuts = _cut_hunks(diff_text, options)
-    return cuts is None or bool(cuts)
+def _markdown_literal_lines(rel_path, base_text):
+    """The base lines of a Markdown file whose letter case is never free to change, or None for
+    any other file."""
+    if not rel_path.endswith(".md"):
+        return None
+    return case_text.fenced_line_numbers(base_text) | frozenset(
+        range(1, _frontmatter_end_line(base_text) + 1)
+    )
 
 
 def diff_cut_hunks(
     repo_root,
     diff_base,
     rel_path,
-    options: CutHunkOptions = _DEFAULT_CUT_HUNK_OPTIONS,
+    options=diff_hunks.DEFAULT_OPTIONS,
 ):
     """The `-U0` hunks that modify or remove an existing line past the skipped prefix and outside
-    the skipped ranges, as `_cut_hunks` returns them; None when git fails or the diff is binary."""
+    the skipped ranges, as `diff_hunks.cut_hunks` returns them; None when git fails or the diff is binary."""
+    diff = _file_diff(repo_root, diff_base, rel_path, options)
+    return None if diff is None else diff_hunks.cut_hunks(*diff)
+
+
+def _file_diff(repo_root, diff_base, rel_path, options):
+    """The file's `-U0` diff and `options` with the glossary, comment style and literal lines of
+    its base text filled in; None when git fails."""
     done = _git(
         repo_root,
         "diff",
@@ -376,13 +314,34 @@ def diff_cut_hunks(
         return None
     merge_base = resolve_merge_base(repo_root, diff_base)
     base = git_show(repo_root, merge_base, rel_path) or ""
-    return _cut_hunks(
-        done.stdout,
-        options._replace(
-            pairs=decided_term_pairs(repo_root, merge_base),
-            comment_style=no_run_text.comment_style(rel_path, base),
+    return done.stdout, options._replace(
+        pairs=decided_term_pairs(repo_root, merge_base),
+        comment_style=no_run_text.comment_style(rel_path, base),
+        literal_lines=_markdown_literal_lines(rel_path, base),
+    )
+
+
+def adds_instruction_text(repo_root, diff_base, merge_base, rel_path):
+    """True when a Markdown file gains words past its frontmatter, outside a SKILL.md's no-run
+    sections, in a hunk that is not a cut."""
+    if not rel_path.endswith(".md") or git_show(repo_root, "HEAD", rel_path) is None:
+        return False
+    base = git_show(repo_root, merge_base, rel_path) or ""
+    skip_ranges = (
+        no_run_text._no_run_section_lines(base)
+        if rel_path.endswith("/SKILL.md")
+        else ()
+    )
+    diff = _file_diff(
+        repo_root,
+        diff_base,
+        rel_path,
+        CutHunkOptions(
+            skip_old_lines_upto=_frontmatter_end_line(base),
+            skip_old_ranges=skip_ranges,
         ),
     )
+    return diff is not None and diff_hunks.adds_words(*diff)
 
 
 def diff_has_cut(repo_root, diff_base, rel_path):
@@ -403,7 +362,7 @@ def diff_blobs_has_cut(repo_root, merge_base, old_path, new_path):
     if done.returncode != 0:
         return True
     base = git_show(repo_root, merge_base, old_path) or ""
-    return _diff_has_cut_hunks(
+    return diff_hunks.has_cut_hunks(
         done.stdout,
         CutHunkOptions(
             pairs=decided_term_pairs(repo_root, merge_base),
@@ -546,8 +505,8 @@ def _value_text(value):
 
 
 def _classify_description_change(base_fm, head_fm, pairs=(), plugins=frozenset()):
-    """`cut`, `additive`, `exempt` (routing clauses, skill tokens or decided terms only) or
-    None; a cut in either key wins, then an additive edit."""
+    """`cut`, `additive`, `exempt` (routing clauses, skill tokens, decided terms, letter case or
+    emphasis only) or None; a cut in either key wins, then an additive edit."""
     status = None
     for key in DESCRIPTION_KEYS:
         old_val = base_fm.get(key)
@@ -560,7 +519,7 @@ def _classify_description_change(base_fm, head_fm, pairs=(), plugins=frozenset()
             key_status = "cut"
         elif no_run_text.is_routing_only_change(
             str(old_val), str(new_val), pairs, plugins
-        ):
+        ) or case_text.is_case_or_emphasis_only(str(old_val), str(new_val)):
             key_status = "exempt"
         else:
             old_tokens = DESC_TOKEN_RE.findall(str(old_val))

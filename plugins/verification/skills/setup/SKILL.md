@@ -25,6 +25,7 @@ Report a PASS/INFO/WARN table without writing any files:
    - `proof_level`: `path` (default), `live`, or `strict` (before recommending `live`/`strict`, note older plugin releases ignore this file until upgraded).
    - `live_workers`: `1` (default) or integer `>= 1` to split live drives by feature-map entry point.
    - `native_suggestions`: `on` (default) or `off`.
+     With the key unset the plugin option applies, and it now defaults to `off`: recommend leaving the key unset.
    Never invent keys outside the schema and never adjust/substitute invalid values: let `setup-apply.mjs` validate and refuse them.
 2. **Write:** run one call with each `<key>=<value>` quoted (or `--default <key>` per `${CLAUDE_PLUGIN_ROOT}/reference/setup-apply.md` "Defaults"):
 

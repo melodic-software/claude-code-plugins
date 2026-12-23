@@ -63,12 +63,12 @@ to set these keys, checked against
 
 | Key | Values | Default | What it controls |
 |---|---|---|---|
-| `native_suggestions` | `on`, `off` | `on` | Whether `/writing:be-concise` ends a bare call with a line suggesting `/output-style`, a Claude Code command only you can run. Beats the `native_suggestions` option; a personal `writing.local.yaml` beats it; an invalid value is named and that layer dropped. A run called with `--unattended` never suggests one and writes `Withheld suggestion (unattended): /output-style` instead. |
+| `native_suggestions` | `off`, `on` | `off` | Whether `/writing:be-concise` ends a bare call with a line suggesting `/output-style`, a Claude Code command only you can run. Beats the `native_suggestions` option; a personal `writing.local.yaml` beats it; an invalid value is named and that layer dropped. A run called with `--unattended` never suggests one and writes `Withheld suggestion (unattended): /output-style` instead. |
 | `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | Whether `/writing:be-concise` runs its fresh-context semantic diff: `strict` runs it on every rewrite, `light` and `off` skip it and say the meaning was not independently checked. Read from the default branch only, through `lib/read-verification.sh`; a skill entry beats the plugin value ([verification level](../../docs/contracts/verification-level/README.md)). |
 
 This `userConfig` option tunes the skill:
 
-- **`native_suggestions`** (`on` or `off`, default `on`). Whether skills suggest Claude Code
+- **`native_suggestions`** (`off` or `on`, default `off`). Whether skills suggest Claude Code
   commands only you can run. A repository's `native_suggestions` in `writing.yaml` beats it.
 
 ## Sources
@@ -90,7 +90,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /output-style. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in writing.yaml beats this option. |
+| `native_suggestions` | string | `"off"` | Whether skills suggest Claude Code commands only you can run, such as /output-style. off (default) hides them; on shows them in attended runs. A repository's native_suggestions in writing.yaml beats this option. |
 
 ### How to set these
 
