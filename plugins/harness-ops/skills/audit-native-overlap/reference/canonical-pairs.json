@@ -20,7 +20,7 @@
     {
       "native": { "name": "security-review", "class": "plugin-backed-builtin" },
       "component": { "plugin": "review", "skill": "security-review", "kind": "skill" },
-      "why": "Both produce a security-focused review of a change; the extraction reports the native side under plugin_backed, not builtin_commands."
+      "why": "Both produce a security-focused review of a change."
     },
     {
       "native": { "name": "run", "class": "bundled-skill" },

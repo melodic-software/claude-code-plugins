@@ -4,6 +4,13 @@ Notable changes to the on-demand dependency contract. The contract is versioned 
 stamp in `README.md` (SemVer). A `[SPEC]` rule that tightens is a major bump; a new rule, exception
 or adopter is a minor bump; wording is a patch.
 
+## [2.6.0] - 2026-12-23
+
+- **Adoption**: remove the `harness-ops` inventory row. Its binary readers are retired, and with them
+  its acorn and eslint-scope install.
+- **Finding the plugin data directory**: the explicit-flag example is now the control-claude-code
+  driver's `--deps-dir`; the inventory no longer has that flag.
+
 ## [2.5.0] - 2026-12-20
 
 - **Exceptions**: remove the `explainer-video` ManimCE source-build exception (`srt`, `pycairo`,

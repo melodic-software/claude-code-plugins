@@ -1,9 +1,8 @@
-"""Instruction-file discovery and built-in plugin disk/cache state inspection."""
+"""Instruction-file discovery and the settings scopes the disk scan reads."""
 
 from __future__ import annotations
 
 import hashlib
-import os
 import platform
 import re
 import shutil
@@ -11,9 +10,6 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-import transcript_sources
-
-from inventory_lib.constants import BUILTIN_STATE_CAVEATS, MODS_ROLLOUT_FLAG
 from inventory_lib.disk_plugins import _load_json
 
 _INSTRUCTION_GLOBS = (
@@ -202,85 +198,13 @@ def _settings_scopes(root: Path, project_root: Path) -> dict[str, Path]:
 
 def _enabled_plugin_maps(
     scopes: dict[str, Path],
-) -> tuple[dict[str, dict[str, Any]], dict[str, list[str]]]:
+) -> dict[str, dict[str, Any]]:
+    """Each scope's `enabledPlugins`; a scope holding a non-Boolean value is empty."""
     enabled: dict[str, dict[str, Any]] = {}
-    rejected: dict[str, list[str]] = {}
     for scope, path in scopes.items():
         data = _load_json(path)
         found = data.get("enabledPlugins") if isinstance(data, dict) else None
         found = found if isinstance(found, dict) else {}
-        bad = sorted(k for k, v in found.items() if not isinstance(v, bool))
-        if bad:
-            rejected[scope] = bad
-            found = {}
-        enabled[scope] = found
-    return enabled, rejected
-
-
-def global_config_path(root: Path, custom: bool) -> Path:
-    """Return `${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json`."""
-    return (root if custom else Path.home()) / ".claude.json"
-
-
-def custom_config_dir(
-    config_dir: str | None, sources: transcript_sources.Sources, root: Path
-) -> bool:
-    """Return True when the effective config root is not the default `~/.claude`."""
-    if config_dir or os.environ.get("CLAUDE_CONFIG_DIR"):
-        return True
-    return (
-        sources.origin == "file"
-        and bool(sources.local())
-        and root.expanduser().resolve() != (Path.home() / ".claude").resolve()
-    )
-
-
-def builtin_plugin_state(
-    plugins: dict[str, dict[str, Any]],
-    root: Path,
-    project_root: Path,
-    mods_flag_in_bundle: bool | None,
-    custom_dir: bool,
-) -> dict[str, Any]:
-    """Inspect disk overrides and cached GrowthBook flags for built-in plugins."""
-    gcfg_path = global_config_path(root, custom_dir)
-    gcfg = _load_json(gcfg_path)
-    cache = gcfg.get("cachedGrowthBookFeatures") if isinstance(gcfg, dict) else None
-    cache_read = isinstance(cache, dict)
-
-    def cached(flag: str) -> dict[str, Any]:
-        if not cache_read or not isinstance(cache, dict):
-            return {"cached": None, "cached_present": None}
-        return {"cached": cache.get(flag), "cached_present": flag in cache}
-
-    scopes = _settings_scopes(root, project_root)
-    enabled, rejected = _enabled_plugin_maps(scopes)
-
-    out: dict[str, Any] = {}
-    for name, rec in sorted(plugins.items()):
-        pid = rec.get("id")
-        overrides = {s: m[pid] for s, m in enabled.items() if pid and pid in m}
-        out[name] = {
-            "id": pid,
-            "default_enabled": rec.get("default_enabled"),
-            "gate_flags": [
-                {**flag, **cached(flag["flag"])} for flag in rec.get("gate_flags") or []
-            ],
-            "enabled_overrides": overrides,
-            "enabled_setting": next(
-                (overrides[s] for s in _SETTINGS_PRECEDENCE if s in overrides), None
-            ),
-        }
-    return {
-        "global_config": str(gcfg_path) if gcfg is not None else None,
-        "flag_cache_read": cache_read,
-        "settings_read": sorted(s for s, p in scopes.items() if p.is_file()),
-        "enabled_plugins_rejected": rejected,
-        "mods_flag": {
-            "flag": MODS_ROLLOUT_FLAG,
-            "in_bundle": mods_flag_in_bundle,
-            **cached(MODS_ROLLOUT_FLAG),
-        },
-        "plugins": out,
-        "caveats": list(BUILTIN_STATE_CAVEATS),
-    }
+        valid = all(isinstance(v, bool) for v in found.values())
+        enabled[scope] = found if valid else {}
+    return enabled

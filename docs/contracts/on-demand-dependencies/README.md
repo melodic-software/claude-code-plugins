@@ -1,7 +1,7 @@
 # On-demand dependencies: install pinned packages, never vendor them
 
-Version: 2.5.0
-Last updated: 2026-12-20
+Version: 2.6.0
+Last updated: 2026-12-23
 
 A marketplace-wide rule for **third-party packages a plugin needs at run time**: commit the pinned
 manifest and lockfile, install from them on demand into the plugin's data directory, and fail
@@ -62,9 +62,9 @@ On the first run that needs the packages, the component copies `package.json` an
 rely on reading it from its environment when Claude runs it through the Bash tool. Resolve the
 install base in this order and record which rule chose it:
 
-1. An explicit flag (the inventory's `--deps-dir`). A skill body may pass
-   `--deps-dir "${CLAUDE_PLUGIN_DATA}"`, since that reference is substituted inline in skill
-   content; the inventory's `SKILL.md` does.
+1. An explicit flag (the control-claude-code driver's `--deps-dir`). A skill body may pass
+   `"${CLAUDE_PLUGIN_DATA}"` as its value, since that reference is substituted inline in skill
+   content.
 2. `$CLAUDE_PLUGIN_DATA` from the environment, accepted only when its last path segment names the
    plugin: a skill subprocess has been observed holding another plugin's value (recorded in
    `plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.py`,
@@ -203,7 +203,6 @@ line and drops the stamp.
 | `animation` numpy and opencv | Conforms (Python rules). `requirements.in` and the universal, hash-locked `requirements.txt` are committed; the `SessionStart` hook `hooks/install-python-deps.sh` installs them through `scripts/pydeps.py install` into `<data>/python/<lock hash>-<interpreter tag>/`; the skills run scripts through `pydeps.py run`. `test_pydeps.py` and `lib/install-python-deps.test.sh` cover the first install, the no-op rerun and a failed install |
 | `explainer-video` Playwright | Conforms (Python rules), wheels only with no source-build exceptions. `requirements.in` pins `playwright`; the universal `requirements.txt` hashes every wheel (`playwright` and `greenlet`); `hooks/install-python-deps.sh` installs it through `scripts/pydeps.py install`, which hands over to the first supported Python 3.12 or later on PATH; `produce` runs `stills.py` through `pydeps.py run`. `test_explainer_video_pydeps.py` and `lib/install-python-deps.test.sh` cover the first install, the no-op rerun and a failed install |
 | `speech` numpy and onnxruntime | Conforms (Python rules), on the `animation` pattern: the same hook and launcher, probing `numpy` and `onnxruntime`. `/speech:narrate` runs `narrate.py` through `pydeps.py run`. The Kokoro model files are data, not packages: `/speech:setup apply install-model` downloads them from a pinned revision and checks each sha256 |
-| `harness-ops` inventory, `--reader=parser` / `--reader=compare` | Conforms. `skills/inventory/scripts/js/` holds the lockfile for acorn and eslint-scope; `parser_reader.py` installs into `<base>/inventory-parser/<lock hash>/`, probes the helper with `ping`, and turns every failure into a broken binary source carrying the repair command. CI installs it the same way so the parser test suites run on every pull request |
 | `harness-ops` control-claude-code driver, `@microsoft/tui-test` | Conforms. `skills/control-claude-code/driver/` holds the exact pin and the lockfile; the first `launch` runs `npm ci --ignore-scripts` into `<base>/control-claude-code/<lock hash>/`, checks `npm audit signatures`, and probes the engine by running one process in it, which loads the native binding. Every failure, including a binding lost after install, exits 4 carrying the repair command; `doctor` reports the same. `driver.test.mjs` covers the install paths against stub engines, with no `node_modules` |
 
 ## Upstream facts this rests on

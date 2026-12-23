@@ -207,83 +207,6 @@ jobs:
       release: ${{ needs.select-release.outputs.release }}
       base-sha: ${{ needs.select-release.outputs.base-sha }}
 
-  push-native-baseline:
-    name: Push Native Baseline
-    needs: [select-release, check-release-surfaces]
-    if: ${{ !cancelled() && needs.check-release-surfaces.outputs.summary != '' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    cache-mode: read
-    permissions:
-      contents: read
-      id-token: write
-    outputs: { head: "${{ steps.write.outputs.head }}" }
-    steps:
-      - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.select-release.outputs.base-sha }}
-          path: .base
-          persist-credentials: false
-      - name: Prepare the baseline branch push
-        id: prepare
-        uses: $/.github/actions/setup-maintenance-write
-        with:
-          lane: upstream-apply-changelog
-          activity: push-native-baseline-branch
-          kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED }}
-          kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-          options-json: ${{ format('{{"broker-url":{0},"broker-audience":{1},"release":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.select-release.outputs.release)) }}
-      - name: Push the baseline branch and revoke token
-        id: write
-        if: always()
-        uses: $/.github/actions/run-upstream-write
-        with:
-          mode: native-push
-          token: ${{ steps.prepare.outputs.token }}
-          release: ${{ needs.select-release.outputs.release }}
-          base-sha: ${{ needs.select-release.outputs.base-sha }}
-          arg: ${{ needs.check-release-surfaces.outputs.summary }}
-          log-budget: "true"
-
-  publish-native-baseline:
-    name: Publish Native Baseline
-    needs: [select-release, check-release-surfaces, push-native-baseline]
-    if: ${{ !cancelled() && needs.push-native-baseline.outputs.head != '' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    cache-mode: read
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.select-release.outputs.base-sha }}
-          path: .base
-          persist-credentials: false
-      - name: Prepare the baseline pull request publish
-        id: prepare
-        uses: $/.github/actions/setup-maintenance-write
-        with:
-          lane: upstream-apply-changelog
-          activity: publish-native-baseline-pr
-          kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED }}
-          kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-          options-json: ${{ format('{{"broker-url":{0},"broker-audience":{1},"release":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.select-release.outputs.release)) }}
-      - name: Open the baseline pull request and revoke token
-        id: write
-        if: always()
-        uses: $/.github/actions/run-upstream-write
-        with:
-          mode: native-publish
-          token: ${{ steps.prepare.outputs.token }}
-          release: ${{ needs.select-release.outputs.release }}
-          arg: ${{ needs.push-native-baseline.outputs.head }}
-          report: ${{ needs.check-release-surfaces.outputs.report }}
-          log-budget: "true"
-
   resolve-apply-outcome:
     name: Resolve Apply Outcome
     needs: [select-release, apply-changelog, apply-changelog-subscription, apply-changelog-fallback]
@@ -339,63 +262,10 @@ jobs:
       staged-manifest: ${{ needs.resolve-apply-outcome.outputs.staged-manifest }}
       staged-artifact: ${{ needs.resolve-apply-outcome.outputs.staged-artifact }}
 
-  push-branches:
-    name: Push Branches
-    needs: [select-release, scan]
-    if: ${{ !cancelled() && needs.scan.outputs.clean == 'true' && needs.scan.outputs.branches != '0' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    cache-mode: read
-    permissions: { contents: read, id-token: write }
-    env:
-      API_BUDGET_TOKEN: lanes-app
-      GIT_CONFIG_GLOBAL: /dev/null
-      GIT_CONFIG_NOSYSTEM: "1"
-    outputs:
-      skip-reason: ${{ steps.prepare.outputs.skip-reason }}
-      heads: ${{ steps.push.outputs.heads }}
-    steps:
-      - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.select-release.outputs.base-sha }}
-          path: .base
-          fetch-depth: 0
-          persist-credentials: false
-          set-safe-directory: false
-      - name: Prepare the branch push
-        id: prepare
-        uses: $/.github/actions/setup-maintenance-write
-        with:
-          lane: upstream-apply-changelog
-          activity: apply-changelog-branches
-          kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED }}
-          kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-          options-json: ${{ format('{{"broker-url":{0},"broker-audience":{1},"release":{2},"artifact-id":{3},"verify-file-1":"plan.json","verify-sha256-1":{4},"verify-file-2":"branches.bundle","verify-sha256-2":{5}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.select-release.outputs.release), toJSON(needs.scan.outputs.artifact-id), toJSON(needs.scan.outputs.plan-sha256), toJSON(needs.scan.outputs.bundle-sha256)) }}
-      - name: Push the branches and revoke token
-        id: push
-        if: steps.prepare.outputs.token != ''
-        uses: $/.github/actions/run-upstream-write
-        with:
-          mode: push-branches
-          token: ${{ steps.prepare.outputs.token }}
-          release: ${{ needs.select-release.outputs.release }}
-          base-sha: ${{ needs.select-release.outputs.base-sha }}
-          arg: ${{ needs.scan.outputs.synthetic }}
-      - name: Log the API budget at the end
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
-        with: { mode: report, tokens: lanes-app github-token }
-
   publish:
     name: Publish
-    needs: [select-release, scan, push-branches]
-    if: >-
-      ${{ !cancelled() && needs.scan.outputs.clean == 'true'
-      && (needs.push-branches.result == 'success' || needs.push-branches.result == 'skipped')
-      && needs.push-branches.outputs.skip-reason == '' }}
+    needs: [select-release, scan]
+    if: ${{ !cancelled() && needs.scan.outputs.clean == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     cache-mode: read
@@ -421,17 +291,15 @@ jobs:
           activity: publish-changelog-intake
           kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED }}
           kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-          options-json: ${{ format('{{"broker-url":{0},"broker-audience":{1},"release":{2},"artifact-id":{3},"verify-file-1":"plan.json","verify-sha256-1":{4},"verify-file-2":"branches.bundle","verify-sha256-2":{5},"optional-file-2":"true"}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.select-release.outputs.release), toJSON(needs.scan.outputs.artifact-id), toJSON(needs.scan.outputs.plan-sha256), toJSON(needs.scan.outputs.bundle-sha256)) }}
-      - name: Open the pull requests and revoke token
+          options-json: ${{ format('{{"broker-url":{0},"broker-audience":{1},"release":{2},"artifact-id":{3},"verify-file-1":"plan.json","verify-sha256-1":{4}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.select-release.outputs.release), toJSON(needs.scan.outputs.artifact-id), toJSON(needs.scan.outputs.plan-sha256)) }}
+      - name: File the handoffs and revoke token
         id: publish
         if: steps.prepare.outputs.token != ''
         uses: $/.github/actions/run-upstream-write
         with:
-          mode: publish
           token: ${{ steps.prepare.outputs.token }}
           release: ${{ needs.select-release.outputs.release }}
           base-sha: ${{ needs.select-release.outputs.base-sha }}
-          arg: ${{ needs.push-branches.outputs.heads }}
       - name: Upload the done marker
         if: steps.publish.outcome == 'success' && steps.publish.outputs.done == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
