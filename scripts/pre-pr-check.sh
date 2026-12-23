@@ -210,7 +210,6 @@ fi
 
 declare -a sh_files=() py_files=() js_files=() md_files=() go_files=() wf_files=() port_files=() code_files=() test_files=()
 need_code_comment=0
-need_rules_index=0
 need_docs_naming=0
 need_floor_drift=0
 need_fragments=0
@@ -284,7 +283,6 @@ done
 for p in "${all_paths[@]}"; do
   case "$p" in
     AGENTS.md | */AGENTS.md | */CLAUDE.md)
-      need_rules_index=1
       need_bidi=1
       need_ctx_budget=1
       ;;
@@ -481,9 +479,6 @@ if ((need_ctx_budget)) && has_standard "components/context-budget/check-context-
 fi
 if ((need_code_comment)) && [[ -f "$ROOT/plugins/code-tidying/git-hooks/comment-lint.sh" ]]; then
   register_check "comment-lint" "sh plugins/code-tidying/git-hooks/comment-lint.sh --worktree"
-fi
-if ((need_rules_index)) && [[ -f "$ROOT/plugins/instruction-placement/scripts/render-index.sh" && -f "$ROOT/AGENTS.md" ]]; then
-  register_check "rules-index" "bash plugins/instruction-placement/scripts/render-index.sh write --file AGENTS.md"
 fi
 if ((need_docs_naming)) && [[ -f "$ROOT/scripts/check-docs-naming.sh" ]]; then
   register_check "docs-naming" "bash scripts/check-docs-naming.sh --check"
@@ -798,9 +793,6 @@ run_one() {
             STANDARDS_DIR="$std_dir" sh "$ROOT/plugins/code-tidying/git-hooks/comment-lint.sh" --worktree
         } >"$out" 2>&1 || rc=$?
       fi
-      ;;
-    rules-index)
-      bash "$ROOT/plugins/instruction-placement/scripts/render-index.sh" check --file AGENTS.md >"$out" 2>&1 || rc=$?
       ;;
     docs-naming)
       bash "$ROOT/scripts/check-docs-naming.sh" --check >"$out" 2>&1 || rc=$?
