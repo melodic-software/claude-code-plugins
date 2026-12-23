@@ -29,6 +29,8 @@ Runs after trend analysis and correlation, so it caps every upgrade path.
 Shipped checks are never touched. Neutrally named: cross-OS algorithm.
 #>
 
+. (Join-Path $PSScriptRoot 'Get-CheckLastRun.ps1')
+
 function Invoke-CustomCheckClamp {
     [CmdletBinding()]
     [OutputType([object[]])]
@@ -73,7 +75,7 @@ function Get-CleanRunCount {
 
     $count = 0
     foreach ($h in $HistoryTail) {
-        if (-not $h.PSObject.Properties['checks_ran'] -or @($h.checks_ran) -notcontains $CheckId) { continue }
+        if (-not (Test-HistoryRanCheck -Entry $h -CheckId $CheckId)) { continue }
         if (-not $h.PSObject.Properties['check_severities'] -or $null -eq $h.check_severities) { continue }
         $entry = $h.check_severities.PSObject.Properties[$CheckId]
         if ($entry -and $entry.Value -in @('OK', 'INFO')) { $count++ }

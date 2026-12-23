@@ -46,4 +46,14 @@ Describe 'Get-WindowsDiscoveryProbe' -Tag 'lib' {
         $dimensions | Should -Contain 'Scheduled task failures'
         $dimensions | Should -Contain 'Reliability Monitor data'
     }
+
+    It 'runs no probe whose suggested check is already in the catalog' {
+        $all = @(Get-WindowsDiscoveryProbe)
+        $probes = @(Get-WindowsDiscoveryProbe -ExistingCheckId @('sdk-versions', 'scheduled-tasks', 'reliability'))
+
+        $probes.suggested_check_id | Should -Be @('container-disk-usage', 'cert-expiry')
+        @(Get-WindowsDiscoveryProbe -ExistingCheckId $all.suggested_check_id).Count | Should -Be 0
+        Should -Invoke Get-ScheduledTask -Times 1 -Exactly
+        Should -Invoke Get-CimInstance -Times 1 -Exactly
+    }
 }

@@ -593,7 +593,7 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
 
     $discoveredChecks = @()
     try {
-        $probes = @(Get-WindowsDiscoveryProbe)
+        $probes = @(Get-WindowsDiscoveryProbe -ExistingCheckId @($validatedChecks | ForEach-Object id))
         $discoveredChecks = @(Invoke-Discovery -Catalog $validatedChecks -ProbeResults $probes -MaxProposals 3)
     } catch {
         Write-MachineHealthLog "discovery_failed $($_.Exception.Message)"

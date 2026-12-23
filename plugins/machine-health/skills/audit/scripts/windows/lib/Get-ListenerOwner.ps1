@@ -161,28 +161,31 @@ function Get-ListenerOwner {
         Listeners        = @()
     }
 
+    $noteFailure = {
+        param($ErrorRecord)
+        $state = Get-ListenerReadState -ErrorRecord $ErrorRecord
+        if ($state -ne 'absent' -and $result.ReadState -eq 'ok') { $result.ReadState = $state }
+    }
+
     $endpoints = [System.Collections.Generic.List[pscustomobject]]::new()
     try {
         foreach ($c in @(Get-NetTCPConnection -State Listen -ErrorAction Stop)) {
             $endpoints.Add([pscustomobject]@{ Protocol = 'tcp'; Address = [string]$c.LocalAddress; Port = [int]$c.LocalPort; Pid = [int]$c.OwningProcess })
         }
     } catch {
-        $state = Get-ListenerReadState -ErrorRecord $_
-        if ($state -ne 'absent') { $result.ReadState = $state }
+        & $noteFailure $_
     }
     try {
         foreach ($u in @(Get-NetUDPEndpoint -ErrorAction Stop)) {
             $endpoints.Add([pscustomobject]@{ Protocol = 'udp'; Address = [string]$u.LocalAddress; Port = [int]$u.LocalPort; Pid = [int]$u.OwningProcess })
         }
     } catch {
-        $state = Get-ListenerReadState -ErrorRecord $_
-        if ($state -ne 'absent' -and $result.ReadState -eq 'ok') { $result.ReadState = $state }
+        & $noteFailure $_
     }
     try {
         $result.EstablishedCount = @(Get-NetTCPConnection -State Established -ErrorAction Stop).Count
     } catch {
-        $state = Get-ListenerReadState -ErrorRecord $_
-        if ($state -ne 'absent' -and $result.ReadState -eq 'ok') { $result.ReadState = $state }
+        & $noteFailure $_
     }
 
     $processes = @{}
