@@ -1,0 +1,412 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+[[ "${CLAUDE_PLUGIN_OPTION_BLOCK_REMOTE_EXEC_ENABLED:-true}" == "true" ]] || exit 0
+
+_HOOK_SELF="${BASH_SOURCE[0]%/*}"
+[[ "$_HOOK_SELF" == "${BASH_SOURCE[0]}" ]] && _HOOK_SELF=.
+# shellcheck source=abort-boundary.sh
+source "$_HOOK_SELF/abort-boundary.sh"
+guard::abort_boundary block-remote-exec PreToolUse open 0 2
+# shellcheck source=hook-json.sh
+source "$_HOOK_SELF/hook-json.sh" || exit 70
+# shellcheck source=hook-stdin.sh
+source "$_HOOK_SELF/hook-stdin.sh" || exit 70
+# shellcheck source=hook-output.sh
+source "$_HOOK_SELF/hook-output.sh" || exit 70
+# shellcheck source=hook-telemetry.sh
+source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
+
+start=${EPOCHREALTIME:-}
+
+hook::buffer_stdin_to INPUT || {
+  rc=$?
+  ((rc == 2)) && exit 2
+  exit 0
+}
+
+hook::require_jq_blocking "guardrails-block-remote-exec" "block_remote_exec_enabled"
+
+jq_rc=0
+hook::jq_fields "$INPUT" '.tool_input.command' '.tool_name' || jq_rc=$?
+guard::payload_verdict "$jq_rc" || exit $(($? == 3 ? 0 : 2))
+
+COMMAND="${HOOK_JQ_FIELDS[0]}"
+TOOL_NAME="${HOOK_JQ_FIELDS[1]:-Bash}"
+[[ -n "$COMMAND" ]] || exit 0
+
+MAX_COMMAND_LEN=16384
+((${#COMMAND} > MAX_COMMAND_LEN)) && exit 0
+
+_rex_low="${COMMAND,,}"
+if [[ "$_rex_low" != *npx* ]]; then
+  [[ "$_rex_low" == *'|'* ]] || exit 0
+  [[ "$_rex_low" == *curl* || "$_rex_low" == *wget* ]] || exit 0
+fi
+
+rex::emit_tel() {
+  [[ -n "$start" ]] || return 0
+  hook::telemetry_enabled || return 0
+  local data
+  hook::json_str_object_to data tool "$TOOL_NAME" form "$2"
+  hook::emit_telemetry "block-remote-exec" "PreToolUse" "$1" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
+}
+
+rex::block() {
+  local form="$1" msg="$2"
+  printf '%s\n' "$msg" >&2
+  rex::emit_tel blocked "$form"
+  exit 2
+}
+
+rex::basename_cmd() {
+  local w="$1"
+  w="${w##*/}"
+  w="${w##*\\}"
+  w="${w,,}"
+  w="${w%.exe}"
+  w="${w%.cmd}"
+  w="${w%.bat}"
+  _rex_cmd="$w"
+}
+
+rex::unwrap_cmd() {
+  local -a w=("$@")
+  local i=0 n=${#w[@]} _rex_cmd=""
+  while ((i < n)); do
+    if [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+      ((i++))
+      continue
+    fi
+    rex::basename_cmd "${w[i]}"
+    case "$_rex_cmd" in
+      command | builtin | time | exec | nohup | sudo | doas | env | nice | timeout | rtk | '!' | '{' | do | then | else | elif)
+        ((i++))
+        while ((i < n)); do
+          case "${w[i]}" in
+            --)
+              ((i++))
+              break
+              ;;
+            -u | -g | -C | -D | -k | -s | -n | -S)
+              ((i += 2))
+              ;;
+            -*)
+              ((i++))
+              ;;
+            *)
+              if [[ "$_rex_cmd" == timeout && "${w[i]}" =~ ^[0-9]+(\.[0-9]+)?[smhd]?$ ]]; then
+                ((i++))
+              else
+                break
+              fi
+              ;;
+          esac
+        done
+        ;;
+      *) break ;;
+    esac
+  done
+  _rex_out=("${w[@]:i}")
+}
+
+rex::check_npx() {
+  local -a args=("$@")
+  local i=1 n=${#args[@]} has_no_install=0 has_pkg=0 a
+  ((n > 1)) || return 0
+  while ((i < n)); do
+    a="${args[i]}"
+    case "$a" in
+      --no-install)
+        has_no_install=1
+        ((i++))
+        ;;
+      --yes | -y)
+        has_no_install=0
+        ((i++))
+        ;;
+      --version | -v | --help | -h)
+        return 0
+        ;;
+      --)
+        ((i + 1 < n)) && has_pkg=1
+        break
+        ;;
+      -p | --package | -c | --call | --userconfig | --prefix | --cache | --registry | -w | --workspace | --node-options)
+        [[ "$a" == -p || "$a" == --package || "$a" == -c || "$a" == --call ]] && has_pkg=1
+        ((i += 2))
+        ;;
+      --package=* | --call=*)
+        has_pkg=1
+        ((i++))
+        ;;
+      -*)
+        ((i++))
+        ;;
+      *)
+        has_pkg=1
+        break
+        ;;
+    esac
+  done
+  if ((has_pkg && ! has_no_install)); then
+    rex::block "npx-auto-install" \
+      "BLOCKED: \`npx\` without \`--no-install\` downloads and executes unpinned remote packages on the fly. Pass \`npx --no-install <cmd>\` to run only a locally installed binary, or install a pinned dependency first."
+  fi
+}
+
+rex::is_downloader() {
+  case "$1" in
+    curl | wget) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+rex::is_shell_sink() {
+  case "$1" in
+    sh | bash | zsh | dash | ksh | mksh | pwsh | powershell) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+rex::shell_c_of() {
+  _rex_nested=""
+  local -a args=("$@")
+  ((${#args[@]} >= 3)) || return 1
+  local _rex_cmd=""
+  rex::basename_cmd "${args[0]}"
+  rex::is_shell_sink "$_rex_cmd" || return 1
+  local i=1 n=${#args[@]}
+  while ((i < n)); do
+    case "${args[i]}" in
+      -c | -lc | -ec | -ce | -euoc | -Command | -command)
+        ((i + 1 < n)) || return 1
+        _rex_nested="${args[i + 1]}"
+        return 0
+        ;;
+      -*) ((i++)) ;;
+      *) return 1 ;;
+    esac
+  done
+  return 1
+}
+
+rex::scan() {
+  local LC_ALL=C s="$1" depth="$2"
+  local n=${#s} i=0 ch next
+  local nl=$'\n' tab=$'\t'
+  local -a cur=()
+  local tok="" has_tok=0 pipe_has_dl=""
+  local hd_delim="" hd_strip=0
+  local re_hd='^<<(-?)[[:space:]]*('\''([A-Za-z0-9_.-]+)'\''|"([A-Za-z0-9_.-]+)"|\\([A-Za-z0-9_.-]+)|([A-Za-z0-9_.-]+))'
+
+  rex::_flush_tok() {
+    if ((has_tok)); then
+      cur+=("$tok")
+      tok=""
+      has_tok=0
+    fi
+  }
+
+  rex::_flush_stage() {
+    local is_pipe="$1"
+    rex::_flush_tok
+    if ((${#cur[@]} > 0)); then
+      local -a _rex_out=()
+      rex::unwrap_cmd "${cur[@]}"
+      if ((${#_rex_out[@]} > 0)); then
+        local _rex_cmd=""
+        rex::basename_cmd "${_rex_out[0]}"
+        if [[ "$_rex_cmd" == npx ]]; then
+          rex::check_npx "${_rex_out[@]}"
+        fi
+        if [[ -n "$pipe_has_dl" ]] && rex::is_shell_sink "$_rex_cmd"; then
+          rex::block "pipe-to-shell" \
+            "BLOCKED: \`$pipe_has_dl\` piped directly into \`$_rex_cmd\` executes unverified remote code. Download the script to a file, inspect or verify its checksum, and run it explicitly."
+        fi
+        if ((is_pipe)) && rex::is_downloader "$_rex_cmd"; then
+          pipe_has_dl="$_rex_cmd"
+        fi
+        if ((depth < 2)); then
+          local _rex_nested=""
+          if rex::shell_c_of "${_rex_out[@]}"; then
+            rex::scan "$_rex_nested" $((depth + 1))
+          fi
+        fi
+      fi
+      cur=()
+    fi
+    ((is_pipe)) || pipe_has_dl=""
+  }
+
+  while ((i < n)); do
+    ch="${s:i:1}"
+    next="${s:i+1:1}"
+
+    if [[ -n "$hd_delim" && "$ch" == "$nl" ]]; then
+      ((i++))
+      local line
+      while ((i < n)); do
+        local rest="${s:i}"
+        if [[ "$rest" == *"$nl"* ]]; then
+          line="${rest%%"$nl"*}"
+          i=$((i + ${#line} + 1))
+        else
+          line="$rest"
+          i=$n
+        fi
+        local cmp="$line"
+        ((hd_strip)) && cmp="${cmp#"${cmp%%[!"$tab"]*}"}"
+        [[ "$cmp" == "$hd_delim" ]] && break
+      done
+      hd_delim=""
+      hd_strip=0
+      rex::_flush_stage 0
+      continue
+    fi
+
+    case "$ch" in
+      ' ' | "$tab")
+        rex::_flush_tok
+        ((i++))
+        ;;
+      "$nl")
+        rex::_flush_stage 0
+        ((i++))
+        ;;
+      '#')
+        if ((! has_tok)); then
+          local rest="${s:i}"
+          if [[ "$rest" == *"$nl"* ]]; then
+            local cmt="${rest%%"$nl"*}"
+            i=$((i + ${#cmt}))
+          else
+            i=$n
+          fi
+        else
+          tok+="$ch"
+          has_tok=1
+          ((i++))
+        fi
+        ;;
+      "\\")
+        if [[ "$next" == "$nl" ]]; then
+          ((i += 2))
+        elif ((i + 1 < n)); then
+          tok+="$next"
+          has_tok=1
+          ((i += 2))
+        else
+          ((i++))
+        fi
+        ;;
+      "'")
+        has_tok=1
+        ((i++))
+        local rest="${s:i}"
+        if [[ "$rest" == *"'"* ]]; then
+          local inner="${rest%%"'"*}"
+          tok+="$inner"
+          i=$((i + ${#inner} + 1))
+        else
+          tok+="$rest"
+          i=$n
+        fi
+        ;;
+      '"')
+        has_tok=1
+        ((i++))
+        while ((i < n)); do
+          local c="${s:i:1}"
+          if [[ "$c" == '"' ]]; then
+            ((i++))
+            break
+          elif [[ "$c" == "\\" && $((i + 1)) -lt n ]]; then
+            tok+="${s:i+1:1}"
+            ((i += 2))
+          elif [[ "$TOOL_NAME" == PowerShell && "$c" == '`' && $((i + 1)) -lt n ]]; then
+            tok+="${s:i+1:1}"
+            ((i += 2))
+          else
+            tok+="$c"
+            ((i++))
+          fi
+        done
+        ;;
+      '$')
+        if [[ "$next" == "'" ]]; then
+          has_tok=1
+          ((i += 2))
+          while ((i < n)); do
+            local c="${s:i:1}"
+            if [[ "$c" == "'" ]]; then
+              ((i++))
+              break
+            elif [[ "$c" == "\\" && $((i + 1)) -lt n ]]; then
+              tok+="${s:i+1:1}"
+              ((i += 2))
+            else
+              tok+="$c"
+              ((i++))
+            fi
+          done
+        else
+          tok+="$ch"
+          has_tok=1
+          ((i++))
+        fi
+        ;;
+      '|')
+        if [[ "$next" == '|' ]]; then
+          rex::_flush_stage 0
+          ((i += 2))
+        elif [[ "$next" == '&' ]]; then
+          rex::_flush_stage 1
+          ((i += 2))
+        else
+          rex::_flush_stage 1
+          ((i++))
+        fi
+        ;;
+      ';')
+        rex::_flush_stage 0
+        ((i++))
+        [[ "$next" == ';' || "$next" == '&' ]] && ((i++))
+        ;;
+      '&')
+        rex::_flush_stage 0
+        ((i++))
+        [[ "$next" == '&' ]] && ((i++))
+        ;;
+      '(' | ')')
+        rex::_flush_stage 0
+        ((i++))
+        ;;
+      '<')
+        if [[ "$next" == '<' && "${s:i+2:1}" != '<' ]]; then
+          local rest="${s:i}"
+          if [[ "$rest" =~ $re_hd ]]; then
+            [[ -n "${BASH_REMATCH[1]}" ]] && hd_strip=1
+            hd_delim="${BASH_REMATCH[3]}${BASH_REMATCH[4]}${BASH_REMATCH[5]}${BASH_REMATCH[6]}"
+            rex::_flush_tok
+            i=$((i + ${#BASH_REMATCH[0]}))
+            continue
+          fi
+        fi
+        tok+="$ch"
+        has_tok=1
+        ((i++))
+        ;;
+      *)
+        tok+="$ch"
+        has_tok=1
+        ((i++))
+        ;;
+    esac
+  done
+  rex::_flush_stage 0
+}
+
+rex::scan "$COMMAND" 0
+rex::emit_tel ok ""
+exit 0

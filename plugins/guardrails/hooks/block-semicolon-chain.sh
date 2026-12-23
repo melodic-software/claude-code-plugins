@@ -1,0 +1,465 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+[[ "${CLAUDE_PLUGIN_OPTION_BLOCK_SEMICOLON_CHAIN_ENABLED:-true}" == "true" ]] || exit 0
+
+_HOOK_SELF="${BASH_SOURCE[0]%/*}"
+[[ "$_HOOK_SELF" == "${BASH_SOURCE[0]}" ]] && _HOOK_SELF=.
+# shellcheck source=abort-boundary.sh
+source "$_HOOK_SELF/abort-boundary.sh"
+guard::abort_boundary block-semicolon-chain PreToolUse open 0 2
+# shellcheck source=hook-json.sh
+source "$_HOOK_SELF/hook-json.sh" || exit 70
+# shellcheck source=hook-stdin.sh
+source "$_HOOK_SELF/hook-stdin.sh" || exit 70
+# shellcheck source=hook-output.sh
+source "$_HOOK_SELF/hook-output.sh" || exit 70
+# shellcheck source=hook-telemetry.sh
+source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
+
+start=${EPOCHREALTIME:-}
+
+hook::buffer_stdin_to INPUT || {
+  rc=$?
+  ((rc == 2)) && exit 2
+  exit 0
+}
+
+hook::require_jq_blocking "guardrails-block-semicolon-chain" "block_semicolon_chain_enabled"
+
+jq_rc=0
+hook::jq_fields "$INPUT" '.tool_input.command' '.tool_name' || jq_rc=$?
+guard::payload_verdict "$jq_rc" || exit $(($? == 3 ? 0 : 2))
+
+COMMAND="${HOOK_JQ_FIELDS[0]}"
+TOOL_NAME="${HOOK_JQ_FIELDS[1]:-Bash}"
+[[ -n "$COMMAND" ]] || exit 0
+
+MAX_COMMAND_LEN=16384
+((${#COMMAND} > MAX_COMMAND_LEN)) && exit 0
+
+[[ "$COMMAND" == *';'* ]] || exit 0
+_bsc_low="${COMMAND,,}"
+[[ "$_bsc_low" == *git* || "$_bsc_low" == *gh* ]] || exit 0
+
+bsc::emit_tel() {
+  [[ -n "$start" ]] || return 0
+  hook::telemetry_enabled || return 0
+  local data
+  hook::json_str_object_to data tool "$TOOL_NAME" form "$2"
+  hook::emit_telemetry "block-semicolon-chain" "PreToolUse" "$1" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
+}
+
+bsc::block() {
+  local target="$1"
+  printf '%s\n' \
+    "BLOCKED: unconditional semicolon (;) before \`$target\`. If the preceding command fails (build, lint, test, amend, or cd), \`$target\` still runs." \
+    "Use \`&&\` instead of \`;\` so \`$target\` only runs when the preceding step succeeds." >&2
+  bsc::emit_tel blocked "$target"
+  exit 2
+}
+
+bsc::is_ps_pure_assign() {
+  [[ "$TOOL_NAME" == PowerShell ]] || return 1
+  (($# >= 1)) || return 1
+  local first="$1" rest="$*"
+  [[ "$first" =~ ^\$[A-Za-z_][A-Za-z0-9_:]*= || ($# -ge 2 && "$first" =~ ^\$[A-Za-z_][A-Za-z0-9_:]*$ && "$2" == '=') ]] || return 1
+  # shellcheck disable=SC2016  # literal PowerShell subexpression/backtick tokens
+  [[ "$rest" != *'$('* && "$rest" != *'`'* ]]
+}
+
+bsc::is_control_lead() {
+  case "$1" in
+    do | then | else | elif | fi | done | 'esac' | '}') return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+bsc::unwrap_cmd() {
+  local -a w=("$@")
+  local i=0 n=${#w[@]} tok
+  while ((i < n)); do
+    tok="${w[i]}"
+    if [[ "$tok" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+      ((i++))
+      continue
+    fi
+    tok="${tok##*/}"
+    tok="${tok##*\\}"
+    tok="${tok,,}"
+    tok="${tok%.exe}"
+    case "$tok" in
+      command | builtin | time | exec | nohup | sudo | doas | env | nice | timeout | rtk | '!' | '{')
+        ((i++))
+        while ((i < n)); do
+          case "${w[i]}" in
+            --)
+              ((i++))
+              break
+              ;;
+            -u | -g | -C | -D | -k | -s | -n | -S)
+              ((i += 2))
+              ;;
+            -*)
+              ((i++))
+              ;;
+            *)
+              if [[ "$tok" == timeout && "${w[i]}" =~ ^[0-9]+(\.[0-9]+)?[smhd]?$ ]]; then
+                ((i++))
+              else
+                break
+              fi
+              ;;
+          esac
+        done
+        ;;
+      *) break ;;
+    esac
+  done
+  _bsc_out=("${w[@]:i}")
+}
+
+bsc::target_of() {
+  _bsc_target=""
+  local -a _bsc_out=()
+  bsc::unwrap_cmd "$@"
+  ((${#_bsc_out[@]} >= 2)) || return 1
+  local cmd="${_bsc_out[0]}"
+  cmd="${cmd##*/}"
+  cmd="${cmd##*\\}"
+  cmd="${cmd,,}"
+  cmd="${cmd%.exe}"
+  local i=1 n=${#_bsc_out[@]} sub=""
+  if [[ "$cmd" == git ]]; then
+    while ((i < n)); do
+      case "${_bsc_out[i]}" in
+        -C | -c | --git-dir | --work-tree | --namespace | --super-prefix | --config-env | --attr-source)
+          ((i += 2))
+          ;;
+        -*)
+          ((i++))
+          ;;
+        *)
+          sub="${_bsc_out[i],,}"
+          break
+          ;;
+      esac
+    done
+    case "$sub" in
+      commit | push)
+        _bsc_target="git $sub"
+        return 0
+        ;;
+      *) return 1 ;;
+    esac
+  elif [[ "$cmd" == gh ]]; then
+    while ((i < n)); do
+      case "${_bsc_out[i]}" in
+        -R | --repo | --hostname)
+          ((i += 2))
+          ;;
+        -*)
+          ((i++))
+          ;;
+        *)
+          sub="${_bsc_out[i],,}"
+          break
+          ;;
+      esac
+    done
+    if [[ "$sub" == pr ]]; then
+      _bsc_target="gh pr"
+      return 0
+    fi
+  fi
+  return 1
+}
+
+bsc::shell_c_of() {
+  _bsc_nested=""
+  local -a _bsc_out=()
+  bsc::unwrap_cmd "$@"
+  ((${#_bsc_out[@]} >= 3)) || return 1
+  local cmd="${_bsc_out[0]}"
+  cmd="${cmd##*/}"
+  cmd="${cmd##*\\}"
+  cmd="${cmd,,}"
+  cmd="${cmd%.exe}"
+  case "$cmd" in
+    bash | sh | zsh | dash | ksh | mksh | pwsh | powershell) ;;
+    *) return 1 ;;
+  esac
+  local i=1 n=${#_bsc_out[@]}
+  while ((i < n)); do
+    case "${_bsc_out[i]}" in
+      -c | -lc | -ec | -ce | -euoc | -Command | -command)
+        ((i + 1 < n)) || return 1
+        _bsc_nested="${_bsc_out[i + 1]}"
+        return 0
+        ;;
+      -*) ((i++)) ;;
+      *) return 1 ;;
+    esac
+  done
+  return 1
+}
+
+bsc::check_stmt() {
+  local sep="$1" prev_ok="$2" depth="$3"
+  shift 3
+  (($# > 0)) || return 0
+  if ((depth < 2)); then
+    local _bsc_nested=""
+    if bsc::shell_c_of "$@"; then
+      [[ "$_bsc_nested" == *';'* ]] && bsc::scan "$_bsc_nested" $((depth + 1))
+    fi
+  fi
+  [[ "$sep" == ";" ]] || return 0
+  ((prev_ok)) || return 0
+  bsc::is_control_lead "$1" && return 0
+  local _bsc_target=""
+  if bsc::target_of "$@"; then
+    bsc::block "$_bsc_target"
+  fi
+}
+
+bsc::scan() {
+  local LC_ALL=C s="$1" depth="$2"
+  local n=${#s} i=0 ch next
+  local nl=$'\n' tab=$'\t'
+  local -a cur=() prev=()
+  local tok="" has_tok=0 sep="" prev_ok=0
+  local hd_delim="" hd_strip=0
+  local re_hd='^<<(-?)[[:space:]]*('\''([A-Za-z0-9_.-]+)'\''|"([A-Za-z0-9_.-]+)"|\\([A-Za-z0-9_.-]+)|([A-Za-z0-9_.-]+))'
+
+  bsc::_flush_tok() {
+    if ((has_tok)); then
+      cur+=("$tok")
+      tok=""
+      has_tok=0
+    fi
+  }
+
+  bsc::_flush_stmt() {
+    local next_sep="$1"
+    bsc::_flush_tok
+    if ((${#cur[@]} > 0)); then
+      bsc::check_stmt "$sep" "$prev_ok" "$depth" "${cur[@]}"
+      prev=("${cur[@]}")
+      if bsc::is_ps_pure_assign "${prev[@]}"; then
+        prev_ok=0
+      elif [[ ${#prev[@]} -eq 1 ]] && bsc::is_control_lead "${prev[0]}"; then
+        prev_ok=0
+      else
+        prev_ok=1
+      fi
+      cur=()
+      sep="$next_sep"
+    elif [[ "$next_sep" != "$nl" || "$sep" != ";" ]]; then
+      [[ "$next_sep" == "(" || "$next_sep" == "{" ]] && prev_ok=0
+      sep="$next_sep"
+    fi
+  }
+
+  while ((i < n)); do
+    ch="${s:i:1}"
+    next="${s:i+1:1}"
+
+    if [[ -n "$hd_delim" && "$ch" == "$nl" ]]; then
+      ((i++))
+      local line
+      while ((i < n)); do
+        local rest="${s:i}"
+        if [[ "$rest" == *"$nl"* ]]; then
+          line="${rest%%"$nl"*}"
+          i=$((i + ${#line} + 1))
+        else
+          line="$rest"
+          i=$n
+        fi
+        local cmp="$line"
+        ((hd_strip)) && cmp="${cmp#"${cmp%%[!"$tab"]*}"}"
+        [[ "$cmp" == "$hd_delim" ]] && break
+      done
+      hd_delim=""
+      hd_strip=0
+      bsc::_flush_stmt "$nl"
+      continue
+    fi
+
+    case "$ch" in
+      ' ' | "$tab")
+        bsc::_flush_tok
+        ((i++))
+        ;;
+      "$nl")
+        bsc::_flush_stmt "$nl"
+        ((i++))
+        ;;
+      '#')
+        if ((! has_tok)); then
+          local rest="${s:i}"
+          if [[ "$rest" == *"$nl"* ]]; then
+            local cmt="${rest%%"$nl"*}"
+            i=$((i + ${#cmt}))
+          else
+            i=$n
+          fi
+        else
+          tok+="$ch"
+          has_tok=1
+          ((i++))
+        fi
+        ;;
+      "\\")
+        if [[ "$next" == "$nl" ]]; then
+          ((i += 2))
+        elif ((i + 1 < n)); then
+          tok+="$next"
+          has_tok=1
+          ((i += 2))
+        else
+          ((i++))
+        fi
+        ;;
+      "'")
+        has_tok=1
+        ((i++))
+        local rest="${s:i}"
+        if [[ "$rest" == *"'"* ]]; then
+          local inner="${rest%%"'"*}"
+          tok+="$inner"
+          i=$((i + ${#inner} + 1))
+        else
+          tok+="$rest"
+          i=$n
+        fi
+        ;;
+      '"')
+        has_tok=1
+        ((i++))
+        while ((i < n)); do
+          local c="${s:i:1}"
+          if [[ "$c" == '"' ]]; then
+            ((i++))
+            break
+          elif [[ "$c" == "\\" && $((i + 1)) -lt n ]]; then
+            tok+="${s:i+1:1}"
+            ((i += 2))
+          elif [[ "$TOOL_NAME" == PowerShell && "$c" == '`' && $((i + 1)) -lt n ]]; then
+            tok+="${s:i+1:1}"
+            ((i += 2))
+          else
+            tok+="$c"
+            ((i++))
+          fi
+        done
+        ;;
+      '$')
+        if [[ "$next" == "'" ]]; then
+          has_tok=1
+          ((i += 2))
+          while ((i < n)); do
+            local c="${s:i:1}"
+            if [[ "$c" == "'" ]]; then
+              ((i++))
+              break
+            elif [[ "$c" == "\\" && $((i + 1)) -lt n ]]; then
+              tok+="${s:i+1:1}"
+              ((i += 2))
+            else
+              tok+="$c"
+              ((i++))
+            fi
+          done
+        else
+          tok+="$ch"
+          has_tok=1
+          ((i++))
+        fi
+        ;;
+      ';')
+        if [[ "$next" == ';' || "$next" == '&' ]]; then
+          bsc::_flush_stmt ";;"
+          prev_ok=0
+          ((i += 2))
+          [[ "${s:i:1}" == '&' ]] && ((i++))
+        else
+          bsc::_flush_stmt ";"
+          ((i++))
+        fi
+        ;;
+      '&')
+        if [[ "$next" == '&' ]]; then
+          bsc::_flush_stmt "&&"
+          ((i += 2))
+        else
+          bsc::_flush_stmt "&"
+          ((i++))
+        fi
+        ;;
+      '|')
+        if [[ "$next" == '|' ]]; then
+          bsc::_flush_stmt "||"
+          ((i += 2))
+        elif [[ "$next" == '&' ]]; then
+          bsc::_flush_stmt "|"
+          ((i += 2))
+        else
+          bsc::_flush_stmt "|"
+          ((i++))
+        fi
+        ;;
+      '(')
+        if [[ "$next" == '(' ]]; then
+          bsc::_flush_tok
+          ((i += 2))
+          local adepth=1
+          while ((i < n && adepth > 0)); do
+            if [[ "${s:i:2}" == '((' ]]; then
+              ((adepth++))
+              ((i += 2))
+            elif [[ "${s:i:2}" == '))' ]]; then
+              ((adepth--))
+              ((i += 2))
+            else
+              ((i++))
+            fi
+          done
+        else
+          bsc::_flush_stmt "("
+          ((i++))
+        fi
+        ;;
+      ')')
+        bsc::_flush_stmt ")"
+        ((i++))
+        ;;
+      '<')
+        if [[ "$next" == '<' && "${s:i+2:1}" != '<' ]]; then
+          local rest="${s:i}"
+          if [[ "$rest" =~ $re_hd ]]; then
+            [[ -n "${BASH_REMATCH[1]}" ]] && hd_strip=1
+            hd_delim="${BASH_REMATCH[3]}${BASH_REMATCH[4]}${BASH_REMATCH[5]}${BASH_REMATCH[6]}"
+            bsc::_flush_tok
+            i=$((i + ${#BASH_REMATCH[0]}))
+            continue
+          fi
+        fi
+        tok+="$ch"
+        has_tok=1
+        ((i++))
+        ;;
+      *)
+        tok+="$ch"
+        has_tok=1
+        ((i++))
+        ;;
+    esac
+  done
+  bsc::_flush_stmt ""
+}
+
+bsc::scan "$COMMAND" 0
+bsc::emit_tel ok ""
+exit 0

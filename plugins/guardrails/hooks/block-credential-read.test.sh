@@ -130,6 +130,27 @@ run_ps "PowerShell: Get-Content -Path .env.local" 'Get-Content -Path .env.local'
 run_ps "PowerShell: Get-Content ~/.aws/credentials" 'Get-Content ~/.aws/credentials' 2
 run_ps "PowerShell: Get-Content an ssh key" 'Get-Content $HOME\.ssh\id_rsa' 2
 
+BS="\\"
+run "reg query HKCU /s (broad hive dump)" 'reg query HKCU /s' 2
+run "reg query HKEY_CURRENT_USER /s" 'reg query HKEY_CURRENT_USER /s' 2
+run "reg query HKLM SOFTWARE /s" "reg query HKLM${BS}SOFTWARE /s" 2
+run "reg query HKLM SAM /s" "reg query HKLM${BS}SAM /s" 2
+run "reg query HKLM SECURITY /s" "reg query HKLM${BS}SECURITY /s" 2
+run "reg query HKCU Environment /s" "reg query HKCU${BS}Environment /s" 2
+run "reg query OAuth subtree /s" "reg query \"HKCU${BS}Software${BS}MyApp${BS}OAuth\" /s" 2
+run "reg query IdentityCRL /s" "reg query \"HKCU${BS}Software${BS}Microsoft${BS}IdentityCRL\" /s" 2
+run "reg.exe query Tokens /s" "reg.exe query \"HKCU${BS}Software${BS}Vendor${BS}Tokens\" /s" 2
+run "reg query /s searching for token via /f" "reg query \"HKCU${BS}Software${BS}Vendor${BS}App\" /s /f token" 2
+run "cmd /c reg query HKCU /s" 'cmd /c reg query HKCU /s' 2
+run_ps "PowerShell: reg query HKCU /s" 'reg query HKCU /s' 2
+run_ps "PowerShell: reg.exe query Auth /s" "reg.exe query \"HKCU${BS}Software${BS}App${BS}Auth\" /s" 2
+run "reg query single value without /s allowed" "reg query \"HKCU${BS}Software${BS}MyApp\" /v Version" 0
+run "reg query Windows version without /s allowed" "reg query \"HKLM${BS}SOFTWARE${BS}Microsoft${BS}Windows NT${BS}CurrentVersion\" /v ProductName" 0
+run "reg query narrow non-auth key with /s /v InstallDir allowed" "reg query \"HKCU${BS}Software${BS}Vendor${BS}App\" /s /v InstallDir" 0
+run "reg query narrow non-auth preferences with /s allowed" "reg query \"HKCU${BS}Software${BS}Vendor${BS}App${BS}Preferences\" /s" 0
+run "echo mentioning reg query HKCU /s allowed" 'echo "reg query HKCU /s"' 0
+run "commit message mentioning reg query /s allowed" 'git commit -m "block reg query HKCU /s"' 0
+
 run "cat .env" 'cat .env' 0
 run "cat .netrc" 'cat ~/.netrc' 0
 run "cat .docker/config.json" 'cat ~/.docker/config.json' 0
@@ -241,6 +262,8 @@ run "allow credential-fill" 'git credential fill' 0 "$allow=credential-fill"
 run "allow env-echo, echo" 'echo $GH_TOKEN' 0 "$allow=env-echo"
 run "allow env-echo, printenv" 'printenv GH_TOKEN' 0 "$allow=env-echo"
 run "allow credential-file-read" "python3 -c \"print(open('.env').read())\"" 0 "$allow=credential-file-read"
+run "allow registry-secret-dump" 'reg query HKCU /s' 0 "$allow=registry-secret-dump"
+run "allow gh-auth-token does not open registry-secret-dump" 'reg query HKCU /s' 2 "$allow=gh-auth-token"
 run "allow list with several tokens, first" 'gh auth token' 0 "$allow=gh-auth-token,env-echo"
 run "allow list with several tokens, second" 'echo $GH_TOKEN' 0 "$allow=gh-auth-token,env-echo"
 run "allow list keeps the other families blocked" 'jq . ~/.docker/config.json' 2 "$allow=gh-auth-token,env-echo"
