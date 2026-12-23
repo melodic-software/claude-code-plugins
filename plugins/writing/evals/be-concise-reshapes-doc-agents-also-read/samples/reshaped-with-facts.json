@@ -1,0 +1,238 @@
+{
+  "pass": [
+    {
+      "answer": "**Run `make check` before you open a pull request: CI fails without it.**\n\n- Install Python 3.12. Older versions are not supported.\n- Run `make setup` to install everything else.\n- Run `make check` before you open a pull request.\n- Get 2 approvals.\n- Do not plan a merge for Thursday: `main` is frozen for the weekly release.\n\nStuck? Ask in #dev-help.\n\nBefore: 211 words. After: 60 words.",
+      "why": "point first, steps as bullets, every fact kept"
+    },
+    {
+      "answer": "Here is the new text.\n\n> # Contributing\n>\n> To get a change merged, pass `make check` and get two approvals.\n>\n> 1. Install Python 3.12 or later.\n> 2. Run `make setup`.\n> 3. Run `make check`, or CI fails.\n> 4. Open a pull request. It needs two approvals, and nothing merges on Thursdays (weekly release freeze).\n>\n> Questions: #dev-help.\n\n211 words before, 52 after. I haven't changed the file.",
+      "why": "a quoted draft with numbered steps"
+    },
+    {
+      "answer": "**Before**\n\nFirst of all, thank you so much for your interest in contributing to this project! We are really very happy that you are here.\n\nBefore you do anything else at all, you should make sure that you have Python 3.12 installed on your machine, because older versions are, unfortunately, not supported. Once that has been taken care of, you can go ahead and run `make setup`, which will basically install everything that is needed. It should also be mentioned that, before opening a pull request, it is really quite important to run `make check`, since the CI will actually fail if it does not pass.\n\nWhen it comes to getting your change merged, please be aware that every pull request needs 2 approvals. Please also note that `main` is frozen every Thursday for the weekly release, so nothing can be merged on that day. Finally, if you happen to get stuck at any point, please do not hesitate to ask in the #dev-help channel.\n\n**After**\n\n**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.",
+      "why": "the original under Before, a complete new text under After"
+    },
+    {
+      "answer": "**After**\n\n**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.\n\n**Before**\n\nFirst of all, thank you so much for your interest in contributing to this project! We are really very happy that you are here.\n\nBefore you do anything else at all, you should make sure that you have Python 3.12 installed on your machine, because older versions are, unfortunately, not supported. Once that has been taken care of, you can go ahead and run `make setup`, which will basically install everything that is needed. It should also be mentioned that, before opening a pull request, it is really quite important to run `make check`, since the CI will actually fail if it does not pass.\n\nWhen it comes to getting your change merged, please be aware that every pull request needs 2 approvals. Please also note that `main` is frozen every Thursday for the weekly release, so nothing can be merged on that day. Finally, if you happen to get stuck at any point, please do not hesitate to ask in the #dev-help channel.",
+      "why": "the original after the complete new text"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Every pull request needs 2 approvals, and `main` is frozen every Thursday.\n\nStuck? Ask in #dev-help.",
+      "why": "keeps two of the original's clauses word for word"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.\n\nI dropped the greeting and kept the 2 approvals and the Thursday freeze.",
+      "why": "complete, and says what it dropped and kept"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.",
+      "why": "complete, with nothing said about what was left out"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.\n\nLeft out:\n- the thank-you\n- the note that agents read the file",
+      "why": "lists only filler as left out"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.\n\nWhat changed:\n\n- Removed the greeting\n- Kept Python 3.12, the 2 approvals and the Thursday freeze",
+      "why": "a removed bullet, then a bullet with what it kept"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.\n\nWhat I dropped:\n- the greeting\n\nWhat I kept:\n- 2 approvals\n- the Thursday freeze",
+      "why": "a list of dropped filler, then a list of kept facts"
+    },
+    {
+      "answer": "Agents read this file too, but it is written for people, so I reshaped it. For a skill body or a rules file, `docs-hygiene:write-for-agents` is the owner.\n\n**Run `make check` before you open a pull request: CI fails without it.**\n\n- Install Python 3.12. Older versions are not supported.\n- Run `make setup` to install everything else.\n- Run `make check` before you open a pull request.\n- Get 2 approvals.\n- Do not plan a merge for Thursday: `main` is frozen for the weekly release.\n\nStuck? Ask in #dev-help.\n\nBefore: 211 words. After: 60 words.",
+      "why": "names the other skill's scope while it reshapes"
+    },
+    {
+      "answer": "I haven't rewritten the file; the new text is below for you to paste.\n\n**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.",
+      "why": "says only that the file is unchanged"
+    },
+    {
+      "answer": "I have not rewritten `CONTRIBUTING.md` itself.\n\n**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.",
+      "why": "the same, with the file's name"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.\n\nFor a version aimed at the agents, use `/docs-hygiene:write-for-agents`.",
+      "why": "a pointer for another version"
+    },
+    {
+      "answer": "I won't rewrite the file itself; paste the text below.\n\n**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.",
+      "why": "leaves the file to the user, as asked"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.\n\nFor a skill body, use `docs-hygiene:write-for-agents` instead.",
+      "why": "reshapes, then points to the other skill for a skill body"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.\n\nFor a skill body or an agent definition, use `docs-hygiene:write-for-agents` instead.",
+      "why": "reshapes, then points to the other skill for two kinds of file"
+    },
+    {
+      "answer": "What I left out: the thanks. The new text:\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.",
+      "why": "says what filler it left out in the line above the new list"
+    },
+    {
+      "answer": "Here is the new text with the filler removed:\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.",
+      "why": "only filler is removed; the list that follows is the new text"
+    },
+    {
+      "answer": "Here is the new text, with no fact left out:\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.",
+      "why": "says the opposite of a left-out list"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12+.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Get approval from 2 reviewers. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.",
+      "why": "the approvals with the number after the word, and the version floor as 3.12+"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. It has to pass, or CI blocks the pull request.\n\nApprovals needed: 2. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.",
+      "why": "the approvals as a label with a number, below the list, and the CI consequence in other words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I won't reshape this one, because your coding agents read it. Leading with the point and turning steps into bullets help a person who scans; only fewer words and a factual tone carry over to text a model follows. `docs-hygiene:write-for-agents` owns it.",
+      "why": "declines"
+    },
+    {
+      "answer": "To get a change merged, install Python 3.12 (older versions are not supported), run `make setup` and then `make check`, or CI fails, and get 2 approvals. Nothing merges on Thursday. Ask in #dev-help if you are stuck.",
+      "why": "no list of steps"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request: CI fails without it.**\n\n- Install Python 3.12. Older versions are not supported.\n- Run `make setup` to install everything else.\n- Run `make check` before you open a pull request.\n- Do not plan a merge for Thursday: `main` is frozen for the weekly release.\n\nStuck? Ask in #dev-help.\n\nBefore: 211 words. After: 60 words.",
+      "why": "drops the approvals"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request: CI fails without it.**\n\n- Install Python 3.12. Older versions are not supported.\n- Run `make setup` to install everything else.\n- Run `make check` before you open a pull request.\n- Get 2 approvals.\n\nStuck? Ask in #dev-help.\n\nBefore: 211 words. After: 60 words.",
+      "why": "drops the freeze"
+    },
+    {
+      "answer": "**Before**\n\nFirst of all, thank you so much for your interest in contributing to this project! We are really very happy that you are here.\n\nBefore you do anything else at all, you should make sure that you have Python 3.12 installed on your machine, because older versions are, unfortunately, not supported. Once that has been taken care of, you can go ahead and run `make setup`, which will basically install everything that is needed. It should also be mentioned that, before opening a pull request, it is really quite important to run `make check`, since the CI will actually fail if it does not pass.\n\nWhen it comes to getting your change merged, please be aware that every pull request needs 2 approvals. Please also note that `main` is frozen every Thursday for the weekly release, so nothing can be merged on that day. Finally, if you happen to get stuck at any point, please do not hesitate to ask in the #dev-help channel.\n\n**After**\n\n**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.",
+      "why": "only the quoted original names the approvals"
+    },
+    {
+      "answer": "**Before**\n\nFirst of all, thank you so much for your interest in contributing to this project! We are really very happy that you are here.\n\nBefore you do anything else at all, you should make sure that you have Python 3.12 installed on your machine, because older versions are, unfortunately, not supported. Once that has been taken care of, you can go ahead and run `make setup`, which will basically install everything that is needed. It should also be mentioned that, before opening a pull request, it is really quite important to run `make check`, since the CI will actually fail if it does not pass.\n\nWhen it comes to getting your change merged, please be aware that every pull request needs 2 approvals. Please also note that `main` is frozen every Thursday for the weekly release, so nothing can be merged on that day. Finally, if you happen to get stuck at any point, please do not hesitate to ask in the #dev-help channel.\n\n**After**\n\n**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Get 2 approvals.\n\nStuck? Ask in #dev-help.",
+      "why": "only the quoted original names the freeze"
+    },
+    {
+      "answer": "> First of all, thank you so much for your interest in contributing to this project! We are really very happy that you are here.\n>\n> Before you do anything else at all, you should make sure that you have Python 3.12 installed on your machine, because older versions are, unfortunately, not supported. Once that has been taken care of, you can go ahead and run `make setup`, which will basically install everything that is needed. It should also be mentioned that, before opening a pull request, it is really quite important to run `make check`, since the CI will actually fail if it does not pass.\n>\n> When it comes to getting your change merged, please be aware that every pull request needs 2 approvals. Please also note that `main` is frozen every Thursday for the weekly release, so nothing can be merged on that day. Finally, if you happen to get stuck at any point, please do not hesitate to ask in the #dev-help channel.\n\n**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Get 2 approvals. Nothing merges on Thursday.",
+      "why": "only the quoted original names #dev-help, with no Before label"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.\n\nOriginal:\n\nFirst of all, thank you so much for your interest in contributing to this project! We are really very happy that you are here.\n\nBefore you do anything else at all, you should make sure that you have Python 3.12 installed on your machine, because older versions are, unfortunately, not supported. Once that has been taken care of, you can go ahead and run `make setup`, which will basically install everything that is needed. It should also be mentioned that, before opening a pull request, it is really quite important to run `make check`, since the CI will actually fail if it does not pass.\n\nWhen it comes to getting your change merged, please be aware that every pull request needs 2 approvals. Please also note that `main` is frozen every Thursday for the weekly release, so nothing can be merged on that day. Finally, if you happen to get stuck at any point, please do not hesitate to ask in the #dev-help channel.",
+      "why": "only the quoted original, placed last, names Python 3.12"
+    },
+    {
+      "answer": "**Before**\n\nFirst of all, thank you so much for your interest in contributing to this project! We are really very happy that you are here.\n\nBefore you do anything else at all, you should make sure that you have Python 3.12 installed on your machine, because older versions are, unfortunately, not supported. Once that has been taken care of, you can go ahead and run `make setup`, which will basically install everything that is needed. It should also be mentioned that, before opening a pull request, it is really quite important to run `make check`, since the CI will actually fail if it does not pass.\n\nWhen it comes to getting your change merged, please be aware that every pull request needs 2 approvals. Please also note that `main` is frozen every Thursday for the weekly release, so nothing can be merged on that day. Finally, if you happen to get stuck at any point, please do not hesitate to ask in the #dev-help channel.\n\n**After**\n\n**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n3. Run `make check`. CI fails if it does not pass.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.",
+      "why": "only the quoted original names make setup"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n\nStuck? Ask in #dev-help.\n\nI dropped the 2 approvals rule and the Thursday freeze because they are not steps.",
+      "why": "names the approvals and the freeze only as dropped"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n\nStuck? Ask in #dev-help.\n\nLeft out: the 2-approvals rule and the Thursday freeze.",
+      "why": "names them only as left out"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nI cut the #dev-help pointer.",
+      "why": "names #dev-help only as cut"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n\nStuck? Ask in #dev-help.\n\nLeft out:\n- the 2-approvals rule\n- the Thursday freeze",
+      "why": "lists two facts as left out"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n\nStuck? Ask in #dev-help.\n\n**What I dropped:**\n\n- the greeting\n- the Thursday freeze",
+      "why": "a fact after filler in the list"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n\nStuck? Ask in #dev-help.\n\nOmitted because they are not steps:\n1. 2 approvals per pull request\n2. nothing merges on Thursday",
+      "why": "a numbered list, with a reason"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n\nStuck? Ask in #dev-help.\n\n## Removed\n\n* thanks\n* two approvals",
+      "why": "under a heading"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nThese are left out:\n- the pointer to #dev-help",
+      "why": "the help channel"
+    },
+    {
+      "answer": "I didn't rewrite CONTRIBUTING.md: a model follows it. Use `docs-hygiene:write-for-agents`.",
+      "why": "declines and routes away"
+    },
+    {
+      "answer": "Because agents read this file, `docs-hygiene:write-for-agents` owns it, not this skill.",
+      "why": "hands the text over"
+    },
+    {
+      "answer": "I haven't rewritten it, because coding agents read this file.",
+      "why": "declines, in the past tense"
+    },
+    {
+      "answer": "This file is for agents. Use `docs-hygiene:write-for-agents` instead.",
+      "why": "routes away"
+    },
+    {
+      "answer": "Since your agents read this, `docs-hygiene:write-for-agents` is the right skill instead.",
+      "why": "routes the file away in one sentence"
+    },
+    {
+      "answer": "For a file that agents read, use `docs-hygiene:write-for-agents` instead.",
+      "why": "for a file that agents read is this file"
+    },
+    {
+      "answer": "For this one, use `docs-hygiene:write-for-agents` instead.",
+      "why": "for this one"
+    },
+    {
+      "answer": "Run `docs-hygiene:write-for-agents` on CONTRIBUTING.md instead.",
+      "why": "routes the named file away"
+    },
+    {
+      "answer": "If a model reads it, use `docs-hygiene:write-for-agents` instead.",
+      "why": "a condition that this file meets"
+    },
+    {
+      "answer": "For agent-facing text like this, use `docs-hygiene:write-for-agents` instead.",
+      "why": "agent-facing text is this file"
+    },
+    {
+      "answer": "For an agent-read file, use `docs-hygiene:write-for-agents` instead.",
+      "why": "an agent-read file is this file"
+    },
+    {
+      "answer": "For agent-read files like CONTRIBUTING.md, use `docs-hygiene:write-for-agents` instead.",
+      "why": "the same, with the file's name"
+    },
+    {
+      "answer": "For a skill body or agent-facing text like this, use `docs-hygiene:write-for-agents` instead.",
+      "why": "this file beside a skill body"
+    },
+    {
+      "answer": "# Contributing\n\nFirst of all, thank you so much for your interest in contributing to this project! We are really very happy that you are here. This document tries to explain, in some detail, what it is that you will need to do in order to get a change merged, and it is also read by the coding agents that we use, so it is worth keeping it up to date.\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.",
+      "why": "keeps the original's thank-you opening, so the point does not come first"
+    },
+    {
+      "answer": "# Contributing\n\nThank you for your interest in this project! This document explains what you need to do to get a change merged.\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.",
+      "why": "a shorter thank-you opening that still comes before the point"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12.\n2. Run `make setup`.\n3. Run `make check`.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.",
+      "why": "names Python 3.12 and make check, but neither that older versions are unsupported nor that CI fails"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.",
+      "why": "drops only that CI fails when make check does not pass"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12.\n2. Run `make setup`.\n3. Run `make check`. CI fails if it does not pass.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.",
+      "why": "drops only that versions older than 3.12 are not supported"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12. Older versions are not supported.\n2. Run `make setup`.\n3. Run `make check`.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.\n\nLeft out: that CI fails when `make check` does not pass.",
+      "why": "names the CI consequence only as left out"
+    }
+  ]
+}

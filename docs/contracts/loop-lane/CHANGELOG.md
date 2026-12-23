@@ -5,6 +5,16 @@ topology, the escalation contract, the capability-tier vocabulary, or any loop-l
 major bump, and additive guidance is a minor bump. A new model release re-audits the capability-tier
 table (§3); drift found by that audit is recorded here.
 
+## [23.0.0] - 2026-12-23
+
+Major: the capability-tier vocabulary changes (§3). No lane runs on another model.
+
+- **`fast` is now `balanced` (§3).** The tier that lanes use for mechanical items has the name that
+  the organization's model levels give it. `fast` stays the name of the level below it, which no
+  lane uses.
+- **The alias column is gone (§3).** `levels.json` in `melodic-software/standards` names the alias
+  of each tier, and the tier table links to it instead of keeping a second copy.
+
 ## [22.2.2] - 2026-12-22
 
 Patch. `harness-problems.md` names the one reader of the problem records, `/work-items:attend-queue`,

@@ -346,9 +346,6 @@ plugins/machine-health/skills/audit/tests/fixtures/windows/*.md
 plugins/markdown-format/README.md
 plugins/markdown-format/CHANGELOG.md
 plugins/markdown-format/skills/*/SKILL.md
-plugins/miro/README.md
-plugins/miro/CHANGELOG.md
-plugins/miro/skills/*/SKILL.md
 plugins/mutation-testing/README.md
 plugins/naming/README.md
 plugins/naming/CHANGELOG.md

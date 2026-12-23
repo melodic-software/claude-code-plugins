@@ -6,9 +6,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { WAIT_BUDGET_SECONDS } from "../../actions/log-api-budget/rate-guard.mjs";
+import { apiBudgetEnv } from "./api-budget-library.mjs";
 import { tempDir } from "./github-test-helpers.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./handoff-evidence.sh", import.meta.url));
+const API_BUDGET = await apiBudgetEnv();
 const FIRST = "repos/o/r/actions/runs/7/jobs?filter=latest&per_page=100";
 const SECOND = "https://api.github.com/repositories/9/actions/runs/7/jobs?filter=latest&per_page=100&page=2";
 
@@ -57,6 +59,7 @@ function run(answers, delays = "0 0 0", { calls = "fix-docs", draw, runnerTemp, 
       encoding: "utf8",
       env: {
         ...process.env,
+        ...API_BUDGET,
         PATH: `${bin}:${process.env.PATH}`,
         RUNNER_TEMP: Object.is(runnerTemp, true) ? dir : "",
         GH_TOKEN: "t",

@@ -1,6 +1,7 @@
 # Alias binding: tier bindings
 
-The tier table in [capability-tiers.md](capability-tiers.md) binds each tier to an alias, never to a model version, so a release that
+[`levels.json`](https://github.com/melodic-software/standards/blob/main/components/model-routing/levels.json)
+binds each [capability tier](capability-tiers.md) to an alias, never to a model version, so a release that
 moves an alias needs no edit in this convention. Which model an alias resolves to, on each provider, is read live
 from the model page whenever it matters, and never restated in this convention.
 
@@ -9,11 +10,11 @@ from the model page whenever it matters, and never restated in this convention.
   position and capabilities, see
   [models overview: compare models](https://platform.claude.com/docs/en/about-claude/models/overview#latest-models-comparison).
 
-The reasons behind each binding:
+What each binding means for a lane:
 
-- **frontier binds `best`, not `fable`.** We bind the frontier tier to `best` because that alias
-  names the tier rather than a model family, so the binding does not pin a stale model; what it
-  resolves to today is in the 2026-11-09 note below. For Fable's access, version and billing
+- **frontier.** Why it is not bound to `fable` is in standards
+  [ADR 0011](https://github.com/melodic-software/standards/blob/main/docs/adr/0011-choose-models-by-level-and-store-no-version.md);
+  what its alias resolves to today is in the 2026-11-09 note below. For Fable's access, version and billing
   requirements, see
   [Work with Fable](https://code.claude.com/docs/en/model-config#work-with-fable).
 
@@ -34,12 +35,8 @@ The reasons behind each binding:
   frontier tier to `fable` is part of that same pending decision. Pointer:
   [Model aliases](https://code.claude.com/docs/en/model-config#model-aliases). As of: 2026-11-09.
   Recheck trigger: that table changing what `best` resolves to.
-- **strong binds `opus`.** We bind the strong tier to `opus` because the models overview names the
-  model it resolves to as the general starting point; raw capability order (Fable above Opus) does
+- **strong.** The models overview names the model its alias resolves to as the general starting
+  point; raw capability order (Fable above Opus) does
   not decide the binding alone.
-- **fast binds `sonnet`.** We bind the fast tier to `sonnet` for mechanical items whose output an
-  objective check decides, where its speed and cost against the tiers above (see the models
-  overview) pay. The tier has nothing to do with Claude Code's fast mode, a separate speed setting
-  on the models its page lists. Pointer:
-  [Speed up responses with fast mode](https://code.claude.com/docs/en/fast-mode) (the supported
-  models sit in the page's opening).
+- **balanced.** Lanes use it for mechanical items whose output an objective check decides, where
+  its speed and cost against the tiers above (see the models overview) pay.

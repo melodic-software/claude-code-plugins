@@ -463,7 +463,7 @@ fi
 PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS="$(awk -v d="${deadline_ms:-$budget_ms}" -v r="$ratio_push" 'BEGIN { printf "%.0f", d * r }')"
 export PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS
 tracer="$(awk '/^TracerPid:/ { print $2 }' /proc/$$/status 2>/dev/null)"
-g() { git -C "$fx" -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false "$@"; }
+g() { git -C "$fx" -c user.name=fixture -c user.email=fixture@noreply.github.com -c commit.gpgsign=false "$@"; }
 g init -q -b main
 mkdir -p "$fx/.git/no-hooks" "$fx/.git/info/lefthook-remotes" "$fx/docs/conventions"
 g config core.hooksPath "$fx/.git/no-hooks"
@@ -540,7 +540,8 @@ write_fixture() {
   wdir=$1 lines=$2
   write_file src/one.sh 'echo "value %d of %d"' '#!/usr/bin/env bash'
   write_file src/two.sh 'printf "%%s\\n" "line %d of %d"' '#!/usr/bin/env bash'
-  chmod +x "$wdir/src/one.sh" "$wdir/src/two.sh"
+  write_file src/shell-tool 'echo "value %d of %d"' '#!/usr/bin/env bash'
+  chmod +x "$wdir/src/one.sh" "$wdir/src/two.sh" "$wdir/src/shell-tool"
   write_file src/three.py 'print("line %d of %d")' ''
   write_file src/four.js 'export const value%d = "item-%d";' ''
   write_file src/five.ts 'export const total%d: number = %d;' ''
@@ -818,9 +819,9 @@ time_hook() {
 echo "S, one no-op bash -c : spawn, median of 21: $(awk -v us="$S" 'BEGIN { printf "%.2f ms", us / 1e3 }')"
 echo "$ref_line"
 pp_remote="$(git -C "$ROOT" remote get-url origin 2>/dev/null || echo https://example.invalid/repo.git)"
-p() { git -C "$pp/repo" -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false "$@"; }
+p() { git -C "$pp/repo" -c user.name=fixture -c user.email=fixture@noreply.github.com -c commit.gpgsign=false "$@"; }
 head_sha="$(git -C "$ROOT" rev-parse HEAD)" || exit 2
-git clone -q --shared --no-checkout "$ROOT" "$pp/repo" && p checkout -q --detach "$head_sha" || exit 2
+git clone -q --shared --no-checkout -c commit.gpgsign=false "$ROOT" "$pp/repo" && p checkout -q --detach "$head_sha" || exit 2
 if [[ -n "$std_dir" ]]; then
   link_remote_dir "$pp/repo/.git/info/lefthook-remotes/standards" "$std_dir" || {
     echo "GIT HOOK TIME BUDGET: could not link standards remote $std_dir into the push clone." >&2

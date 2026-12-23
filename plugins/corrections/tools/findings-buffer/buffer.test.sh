@@ -19,7 +19,7 @@ for tool in git node python3 jq; do
   fi
 done
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 N=0
 CONFIG="$TEST_TMPDIR/config"

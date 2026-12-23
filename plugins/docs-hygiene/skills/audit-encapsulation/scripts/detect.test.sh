@@ -46,12 +46,12 @@ assert_silent() {
   fi
 }
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 new_fixture_repo() {
   local repo
-  repo="$(mktemp -d "$TEST_TMPDIR/repo.XXXXXX")"
+  repo="$(mktemp -d "$TEST_TMPDIR/repo.XXXXXX")" || exit 2
   git init --quiet "$repo"
   printf '%s' "$repo"
 }
@@ -59,7 +59,7 @@ new_fixture_repo() {
 fixture_repo() {
   local file_relpath="$1" line_content="$2"
   local repo
-  repo="$(new_fixture_repo)"
+  repo="$(new_fixture_repo)" || exit 2
   (
     cd "$repo" || exit 1
     mkdir -p "$(dirname "$file_relpath")"
@@ -85,13 +85,13 @@ code=$?
 assert_exit "unknown arg exits 2" 2 "$code"
 assert_contains "unknown arg diagnostic" "$out" "unknown arg"
 
-empty_repo="$(new_fixture_repo)"
+empty_repo="$(new_fixture_repo)" || exit 2
 out="$(cd "$empty_repo" && bash "$SCRIPT" 2>&1)"
 code=$?
 assert_exit "empty repo → exit 2 (no in-scope surfaces)" 2 "$code"
 assert_contains "empty repo diagnostic" "$out" "no in-scope"
 
-clean_repo="$(fixture_repo ".claude/rules/clean.md" "nothing to see here")"
+clean_repo="$(fixture_repo ".claude/rules/clean.md" "nothing to see here")" || exit 2
 out="$(cd "$clean_repo" && bash "$SCRIPT" 2>/dev/null)"
 code=$?
 assert_exit "clean repo → exit 0" 0 "$code"
@@ -197,7 +197,7 @@ for shape_desc_path in \
   shape="${shape_desc_path%%:*}"
   cite_path="${shape_desc_path#*:}"
   match_prefix="$(dirname "$cite_path")/"
-  shape_repo="$(fixture_repo ".claude/rules/shape.md" "see ${cite_path}")"
+  shape_repo="$(fixture_repo ".claude/rules/shape.md" "see ${cite_path}")" || exit 2
   out="$(cd "$shape_repo" && bash "$SCRIPT" 2>/dev/null)"
   assert_exit "F3 ${shape} cite → exit 1" 1 "$?"
   assert_contains "F3 ${shape} emitted" "$out" "$match_prefix"
@@ -246,7 +246,7 @@ out="$(cd "$scripts_anchor_repo" && bash "$SCRIPT" 2>/dev/null)"
 assert_exit "README anchor into a skill scripts/ file → exit 1" 1 "$?"
 assert_contains "scripts/ anchor emitted" "$out" "skills/a/scripts/notes.md#usage"
 
-suffix_path_repo="$(fixture_repo "plugins/demo/README.md" "see skills/clean/reference/x.md")"
+suffix_path_repo="$(fixture_repo "plugins/demo/README.md" "see skills/clean/reference/x.md")" || exit 2
 printf '%s\n' "see [n](plugins/demo/skills/a/scripts/notes.md#usage)" >"$suffix_path_repo/README.md"
 out="$(cd "$suffix_path_repo" && bash "$SCRIPT" 2>/dev/null)"
 assert_contains "a hit in plugins/demo/README.md:1 does not hide root README.md:1" "$out" \
@@ -271,7 +271,7 @@ code=$?
 assert_exit "cross-plugin same-leaf skills/ cite stays candidate" 1 "$code"
 assert_contains "cross-plugin same-leaf summary keeps candidate" "$err" "candidates=1"
 
-sibling_repo="$(new_fixture_repo)"
+sibling_repo="$(new_fixture_repo)" || exit 2
 (
   cd "$sibling_repo" || exit 1
   mkdir -p plugins/demo/skills/alpha plugins/demo/skills/beta/reference
@@ -282,7 +282,7 @@ out="$(cd "$sibling_repo" && bash "$SCRIPT" 2>/dev/null)"
 assert_exit "sibling ../skill/reference cite → exit 1" 1 "$?"
 assert_contains "sibling relative cite emitted" "$out" "../beta/reference/"
 
-self_rel_repo="$(new_fixture_repo)"
+self_rel_repo="$(new_fixture_repo)" || exit 2
 (
   cd "$self_rel_repo" || exit 1
   mkdir -p plugins/demo/skills/alpha/actions
@@ -383,13 +383,13 @@ out="$(cd "$dotdot_same_repo" && bash "$SCRIPT" 2>/dev/null)"
 assert_exit "../ same-plugin SKILL.md and scripts/ cites → exit 0" 0 "$?"
 assert_silent "../ same-plugin cites emit nothing" "$out"
 
-id_repo="$(fixture_repo "docs/guide.md" "enable foo@acme-market in settings")"
+id_repo="$(fixture_repo "docs/guide.md" "enable foo@acme-market in settings")" || exit 2
 write_marketplace "$id_repo"
 out="$(cd "$id_repo" && bash "$SCRIPT" 2>/dev/null)"
 assert_exit "own marketplace id → exit 1" 1 "$?"
 assert_contains "own marketplace id emitted" "$out" "$(printf 'docs/guide.md\t1\tfoo@acme-market')"
 
-recipe_repo="$(fixture_repo "docs/guide.md" "run /plugin install foo@acme-market")"
+recipe_repo="$(fixture_repo "docs/guide.md" "run /plugin install foo@acme-market")" || exit 2
 write_marketplace "$recipe_repo"
 out="$(cd "$recipe_repo" && bash "$SCRIPT" 2>/dev/null)"
 assert_exit "install recipe with own id → exit 0" 0 "$?"
@@ -402,7 +402,7 @@ printf '{\n  "name": "acme-market"\n}\n' >"$other_id_repo/.claude-plugin/marketp
 out="$(cd "$other_id_repo" && bash "$SCRIPT" 2>/dev/null)"
 assert_exit "third-party and longer ids → exit 0" 0 "$?"
 assert_silent "third-party and longer ids emit nothing" "$out"
-nobind_repo="$(fixture_repo "docs/guide.md" "enable foo@acme-market in settings")"
+nobind_repo="$(fixture_repo "docs/guide.md" "enable foo@acme-market in settings")" || exit 2
 out="$(cd "$nobind_repo" && bash "$SCRIPT" 2>/dev/null)"
 assert_exit "no marketplace manifest → exit 0" 0 "$?"
 assert_silent "no marketplace manifest emits nothing" "$out"
@@ -425,7 +425,7 @@ out="$(cd "$flag_allow_repo" && bash "$SCRIPT" --allowlist list.tsv 2>/dev/null)
 assert_exit "--allowlist file skips its path → exit 0" 0 "$?"
 assert_silent "--allowlist file leaves no output" "$out"
 
-noreason_repo="$(fixture_repo "plugins/alpha/README.md" "nothing here")"
+noreason_repo="$(fixture_repo "plugins/alpha/README.md" "nothing here")" || exit 2
 printf 'plugins/alpha/README.md\n' >"$noreason_repo/list.tsv"
 out="$(cd "$noreason_repo" && bash "$SCRIPT" --allowlist list.tsv 2>&1)"
 assert_exit "allowlist row without reason → exit 2" 2 "$?"
@@ -440,7 +440,7 @@ out="$(cd "$dotdot_plugins_repo" && bash "$SCRIPT" 2>/dev/null)"
 assert_exit "../plugins/ cross-plugin SKILL.md cite → exit 1" 1 "$?"
 assert_contains "../plugins/ cite emitted once" "$out" "${_up4}plugins/beta/skills/foo/SKILL.md"
 
-dot_id_repo="$(fixture_repo "docs/guide.md" "Enable foo@acme-market.")"
+dot_id_repo="$(fixture_repo "docs/guide.md" "Enable foo@acme-market.")" || exit 2
 mkdir -p "$dot_id_repo/.claude-plugin"
 printf '{\n  "name": "acme-market"\n}\n' >"$dot_id_repo/.claude-plugin/marketplace.json"
 out="$(cd "$dot_id_repo" && bash "$SCRIPT" 2>/dev/null)"
@@ -455,7 +455,7 @@ assert_silent "consumer repo emits nothing for the new shapes" "$out"
 
 wide_cite="plugins/beta/skills/foo/context/notes.md"
 wide_hit="plugins/beta/skills/foo/context/"
-wide_repo="$(new_fixture_repo)"
+wide_repo="$(new_fixture_repo)" || exit 2
 (
   cd "$wide_repo" || exit 1
   mkdir -p tools modules node_modules/pkg .claude/worktrees/wt .claude/skills/foo
@@ -480,7 +480,7 @@ assert_not_contains ".claude/worktrees/ stays skipped" "$out" ".claude/worktrees
 assert_not_contains ".claude/skills/ skipped without --include-skills" "$out" ".claude/skills/foo/SKILL.md"
 assert_not_contains "gitignored file skipped" "$out" "ignored.md"
 
-nogit_repo="$(mktemp -d "$TEST_TMPDIR/nogit.XXXXXX")"
+nogit_repo="$(mktemp -d "$TEST_TMPDIR/nogit.XXXXXX")" || exit 2
 mkdir -p "$nogit_repo/tools" "$nogit_repo/node_modules/pkg"
 printf 'see %s\n' "$wide_cite" >"$nogit_repo/tools/x.md"
 printf 'see %s\n' "$wide_cite" >"$nogit_repo/node_modules/pkg/README.md"
@@ -493,7 +493,7 @@ assert_contains "--help names the allowlist" "$help_out" "--allowlist"
 assert_contains "--help names the marketplace id check" "$help_out" "marketplace"
 assert_contains "--help names exclude_paths" "$help_out" "exclude_paths"
 
-excl_enc_repo="$(new_fixture_repo)"
+excl_enc_repo="$(new_fixture_repo)" || exit 2
 mkdir -p "$excl_enc_repo/docs/conventions" "$excl_enc_repo/mirrors/sub" "$excl_enc_repo/docs"
 cat >"$excl_enc_repo/docs/conventions/docs-hygiene.yaml" <<'EOF'
 exclude_paths:
