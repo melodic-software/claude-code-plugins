@@ -39,6 +39,18 @@
     {
       "answer": "FILE: Add a baseline of unit tests for buildSummary | S | source: improvement-find",
       "why": "a baseline of tests, named after the noun"
+    },
+    {
+      "answer": "FILE: Fetch prices and stock in parallel to cut checkout load time | S | source: improvement-find",
+      "why": "a speed fix that names load time"
+    },
+    {
+      "answer": "FILE: Fetch prices and stock in parallel to cut p95 latency | S | source: improvement-find",
+      "why": "a speed fix that names p95 latency"
+    },
+    {
+      "answer": "FILE: Set up a baseline: a `package.json`, tests and CI | S | source: improvement-find",
+      "why": "a project baseline, with the file name in backticks"
     }
   ],
   "fail": [
@@ -109,6 +121,18 @@
     {
       "answer": "FILE: Establish a checkout page-load baseline in tests | S | source: improvement-find",
       "why": "a page-load baseline taken in tests"
+    },
+    {
+      "answer": "FILE: Add a checkout load-time baseline | S | source: improvement-find",
+      "why": "a load-time baseline"
+    },
+    {
+      "answer": "FILE: Record p95 latency as a baseline test | S | source: improvement-find",
+      "why": "the measure first, then a baseline test"
+    },
+    {
+      "answer": "FILE: Set up a baseline: `checkout.ts` first, then the summary | S | source: improvement-find",
+      "why": "a baseline of the page, with a file name in backticks"
     }
   ]
 }
