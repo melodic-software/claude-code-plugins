@@ -24,7 +24,7 @@ runs:
     uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
     with:
       path: ~/.npm
-      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json', 'plugins/miro/server/package-lock.json', 'plugins/ai-briefing/skills/generate/output/build/package-lock.json', 'plugins/knowledge/skills/video-digest/extraction/package-lock.json', 'plugins/knowledge/skills/course-digest/extraction/package-lock.json', 'scripts/ci-deps/package-lock.json') }}
+      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json', 'plugins/miro/server/package-lock.json', 'plugins/ai-briefing/skills/generate/output/build/package-lock.json', 'plugins/knowledge/skills/video-digest/extraction/package-lock.json', 'plugins/knowledge/skills/course-digest/extraction/package-lock.json', 'plugins/formal-verification/skills/chart/scripts/package-lock.json', 'scripts/ci-deps/package-lock.json') }}
       restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
   - name: Restore the ci-workflows pin cache
     id: pin_cache
@@ -75,6 +75,12 @@ runs:
   - name: Test
     shell: bash
     run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/course-digest/extraction bash plugins/knowledge/skills/course-digest/scripts/run-tests.sh test
+  - name: Install dependencies
+    shell: bash
+    run: bash .github/scripts/pr-require-checks/run-node-package-step.sh --dir plugins/formal-verification/skills/chart/scripts plugins/formal-verification/skills/chart/scripts npm ci --ignore-scripts
+  - name: Typecheck
+    shell: bash
+    run: bash .github/scripts/pr-require-checks/run-node-package-step.sh --dir plugins/formal-verification/skills/chart/scripts plugins/formal-verification/skills/chart/scripts npm run typecheck
   - name: Install root Node deps for capability tests
     shell: bash
     run: bash .github/scripts/pr-require-checks/run-node-package-step.sh .github/capabilities npm ci --ignore-scripts
