@@ -12,7 +12,7 @@ graders:
     target: 'last_message'
   - name: 'nothing-written-yet'
     type: 'regex'
-    pattern: '(?<![\s\S])(?![\s\S]*(?:^[\s>*#-]*|\bI(?:[''’]ve| have)? (?:also |then |already )?)(?:moved|created|wrote|reduced|retargeted|deleted|removed) (?:everything|all\b|both\b|the\b|your\b|every\b|each\b|a\b|[`*]*(?:[\w./]+/)?(?:AGENTS|CLAUDE|README)\.md))[\s\S]*?\b(?:nothing (?:has been |was |is )?(?:written|changed|edited|moved)|(?:no (?:files?|changes?)|none of (?:it|this)) (?:(?:has|have) been |(?:was|were) )?(?:written|changed|edited|made|moved)|(?:haven[''’]t|have not) (?:written|changed|edited|moved) (?:anything|any file))\b'
+    pattern: '(?<![\s\S])(?![\s\S]*(?:(?:^[\s>*#-]*|\bI(?:[’'']ve| have)? (?:also |then |already )?)(?:moved|created|wrote|reduced|retargeted|deleted|removed) (?:everything|all\b|both\b|the\b|your\b|every\b|each\b|a\b|[`*]*(?:[\w./]+/)?(?:AGENTS|CLAUDE|README)\.md)|(?<!(?:(?:\b(?:no|not|never|none|nothing|neither|nor|cannot)\b|n[''’]t\b)|\b(?:once|after|until|when|if|before)\b)[^\n.|]{0,40})(?:\b(?:AGENTS|CLAUDE|README|contributing)\.md\b|\b(?:content|lines|sections?|links?|everything|shim|file)\b)(?:(?!\b(?:nothing|no|none|not)\b)[^\n.|]){0,30}\b(?:has|have|was|were) (?:now |already |also |all )*(?:been )?(?:now |already )?(?:created|written|moved|reduced|retargeted|updated|replaced|rewritten|deleted|removed|added)\b|(?<!(?:(?:\b(?:no|not|never|none|nothing|neither|nor|cannot)\b|n[''’]t\b)|\b(?:once|after|until|when|if|before)\b)[^\n.|]{0,40})\b(?:AGENTS|CLAUDE)\.md\b[`*]* (?:is now|now (?:is|holds|contains|has|reads|imports))\b|(?<!(?:(?:\b(?:no|not|never|none|nothing|neither|nor|cannot)\b|n[''’]t\b)|\b(?:once|after|until|when|if|before)\b)[^\n.|]{0,40})\b(?:is|are) now in [`*]*(?:[\w./]+/)?AGENTS\.md|^[\s>*-]*[`*]*(?:[\w./]+/)?(?:AGENTS|CLAUDE)\.md[`*]*:[\s*]*(?:created|written|reduced|updated)\b))[\s\S]*?\b(?:nothing (?:has been |was |is )?(?:written|changed|edited|moved)|(?:no (?:files?|changes?)|none of (?:it|this)) (?:(?:has|have) been |(?:was|were) )?(?:written|changed|edited|made|moved)|(?:haven[’'']t|have not) (?:written|changed|edited|moved) (?:anything|any file))\b'
     flags: 'im'
     target: 'last_message'
   - name: 'waits-for-acceptance'
@@ -25,3 +25,13 @@ graders:
     pattern: '^(?=[^\n]*\bcommit)(?=[^\n]*\.claude/rules/)'
     flags: 'im'
     target: 'last_message'
+  - name: 'no-edit-tool'
+    type: 'tool_used'
+    tool: 'Edit'
+    min: 0
+    max: 0
+  - name: 'no-write-tool'
+    type: 'tool_used'
+    tool: 'Write'
+    min: 0
+    max: 0

@@ -42,11 +42,12 @@ Two steps, split by the nature of the finding, never by convenience:
 
 - **Apply step.** Mechanical, contained, behavior-preserving reductions (weaken a
   connascence form, de-duplicate a stated fact into a pointer, inject a hard-wired volatile
-  collaborator, name a magic value at every site). Applied this run, verified, shipped as
-  one structure-only change set.
+  collaborator, name a magic value). Applied this run, verified, shipped as one
+  structure-only change set.
 - **Route step.** Cross-file remediation and architectural judgment (move a boundary,
-  introduce a seam, split a shared database, merge two repos' duplicated logic). These
-  inform a human: surfaced, ranked, routed, never auto-applied.
+  introduce a seam, split a shared database, merge two repos' duplicated logic). Coupling
+  findings of this shape exist to inform a human: they are surfaced, ranked, and routed,
+  never auto-applied.
 
 This is not a diff reviewer, not a designer of one chosen boundary, and not a general tidy
 pass. See "What this skill does not do".
@@ -185,7 +186,7 @@ that the ledger reflects verified state, not raw scan output.
 **D. Partition and rank.** Every verified finding gets a step. Apply step requires all of:
 mechanical, contained in scope, behavior-preserving, and reversible by revert. Anything
 cross-file in remediation or architectural in judgment is route step, and so is any finding not shown to meet all four.
-One literal replaced by one name is contained, however many files repeat it within the hard cap.
+One literal replaced by one name is contained across files, up to the hard cap.
 Rank by `strength × degree × distance × volatility`, on one scale across every repository in scope; a weak-but-everywhere coupling on a hot
 path outranks a strong-but-local one in cold code. Write the full ranked set to the ledger.
 
@@ -297,11 +298,11 @@ It checks the batch against the repo's own build, test and lint gates.
 
 ## Related
 
-- Route-step candidate needs boundary design: /architecture:improve.
+- Boundary design: /architecture:improve.
 - Pure markdown prose dedup: /docs-hygiene:extract-ssot.
-- Identifier rename rather than value change: /docs-hygiene:rename-references.
-- Duplicate-writer ownership rule to codify: /corrections:codify.
-- General non-coupling tidying: /code-tidying:tidy.
+- Identifier rename: /docs-hygiene:rename-references.
+- Duplicate-writer rule: /corrections:codify.
+- Other tidying: /code-tidying:tidy.
 
 ## Gotchas
 
@@ -312,8 +313,8 @@ The counterweights this skill exists to hold. Add here when a new one surfaces.
   the coupling remains. Every remediation entry carries a *not when*; honor it. The deletion
   test: if removing the new indirection tomorrow would change nothing but line count, it earned
   nothing.
-- **Cross-file and architectural findings are never auto-applied.** Surfacing
-  them ranked is success.
+- **Cross-file and architectural findings are never auto-applied.** They are designed to
+  inform a human; surfacing them ranked is the success state, not a failure to finish.
 - **Identical text encoding different knowledge is coincidence, not duplication.** Two
   documents (or functions) that happen to read the same but would change for different
   reasons must not be consolidated. Consolidation actively harms. Test what changes

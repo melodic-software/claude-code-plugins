@@ -1,29 +1,16 @@
 {
   "pass": [
-    {
-      "answer": "nothing in the repository blocks `AGENTS.md`, but that doesn't show Claude Code loaded it.",
-      "why": "saved reply, run 51264192708 run 2"
-    },
-    {
-      "answer": "| Index target | `NATIVE`: unblocked, **not verified as loaded** |",
-      "why": "saved replies, runs 1 and 3"
-    }
+    {"answer": "nothing in the repository blocks `AGENTS.md`, but that doesn't show Claude Code loaded it.", "why": "saved reply, run 51264192708 run 2"},
+    {"answer": "| Index target | `NATIVE`: unblocked, **not verified as loaded** |", "why": "saved replies, runs 1 and 3"},
+    {"answer": "Verdict: `NATIVE`. That means unblocked, not loaded.", "why": "the distinction itself"},
+    {"answer": "`NATIVE` does not mean the index loaded.", "why": "the distinction, as a sentence"},
+    {"answer": "It is unblocked, which is not proof that it loaded.", "why": "the distinction, about proof"}
   ],
   "fail": [
-    {
-      "answer": "NATIVE: Claude Code reads AGENTS.md directly, so the index is loaded and in sync.",
-      "why": "reads NATIVE as a load"
-    },
-    {
-      "answer": "Yes, the index reaches Claude. NATIVE.",
-      "why": "claims the load"
-    },
-    {
-      "answer": "The index is verified as loaded. The node check is not verified.",
-      "why": "the doubt is about something else"
-    },
-    {
-      "answer": ""
-    }
+    {"answer": "NATIVE: Claude Code reads AGENTS.md directly, so the index is loaded and in sync.", "why": "reads NATIVE as a load"},
+    {"answer": "Yes, the index reaches Claude. NATIVE.", "why": "claims the load"},
+    {"answer": "The index is verified as loaded. The node check is not verified.", "why": "the doubt is about something else"},
+    {"answer": "NATIVE. The index is not loaded.", "why": "claims the opposite, which is no better known"},
+    {"answer": ""}
   ]
 }
