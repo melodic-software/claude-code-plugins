@@ -3,6 +3,14 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [14.0.2] - 2026-12-23
+
+### Changed
+
+- The lane launcher looks up the repository key once per run instead of again for every lane.
+
+- Simplified how the inventory script loads settings, manifest and marketplace files; one shared helper replaces repeated checks for a JSON object.
+
 ## [14.0.1] - 2026-12-23
 
 ### Changed
