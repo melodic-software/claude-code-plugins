@@ -74,22 +74,15 @@ When invoked from `/implementation:implement` (plan already approved) or as part
 
 6. **Repeat**. Next test scenario from the list
 
-### Per-cycle checklist
+### Before reporting done
 
-After each Red→Green→Refactor cycle, verify:
+Check these once, over every test you wrote:
 
-- [ ] Test describes behavior, not implementation
-- [ ] Test uses public interface only
-- [ ] Test would survive internal refactor
-- [ ] One logical assertion per test: one behavioral concept, not one `Assert` statement
 - [ ] Every expected value names its independent source, per `testing:test-value`; a round trip or identity check (`decode(encode(x))` equals `x`) passes when both directions share a mistake, so pair it with a known encoded fixture
 - [ ] Existing coverage does not already catch this regression. Each contract has one primary test at its strongest boundary; another layer needs a risk of its own, such as a transport failure the primary test cannot reach. Extend a table-driven case before adding a near-duplicate
 - [ ] A bug fix adds one regression test at the boundary that owns the bug, not one per layer the bug crosses
 - [ ] The test needs no export, flag or injection hook that no production caller uses; if it does, test through the real boundary instead
-- [ ] Code is minimal for this test
-- [ ] No speculative features added
-- [ ] With `tdd_refactor_step: on`, the refactor ran after a green run, as its own step, and the cycle wrote its plain `Refactor checkpoint:` line
-- [ ] Hollow-out run: swap each function the test pulls from the module under test for one that gives back nothing, run the test once, and expect red. When every assertion can be satisfied by the test's own fixtures or mocks without the subject running, point them at what the subject returns or changes
+- [ ] Hollow-out run, for a test written after its code or whose red run failed only on a missing symbol: swap each function the test pulls from the module under test for one that gives back nothing, run the test once, and expect red. When every assertion can be satisfied by the test's own fixtures or mocks without the subject running, point them at what the subject returns or changes
 
 ## Four Pillars Assessment (Khorikov)
 

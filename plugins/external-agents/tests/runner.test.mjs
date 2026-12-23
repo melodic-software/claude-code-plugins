@@ -12,7 +12,7 @@ import { classify } from "../scripts/lib/outcome.mjs";
 import { pidStartTime } from "../scripts/lib/process.mjs";
 import { loadProvider, validateProvider } from "../scripts/lib/provider.mjs";
 import { cancel, dataDirFor, HOLD_RULE, holdRuleFor, installedDataDir, result, review, run, status } from "../scripts/lib/runner.mjs";
-import { assertNoBypass, clean, cli, cliArgs, completed, events, fakeAgy, fakeCmd, fixture, fixtures, gitRepo, isolation, launched, opened, said, scratch, THREAD, world } from "./support/world.mjs";
+import { assertNoBypass, clean, cli, cliArgs, completed, events, fakeAgy, fakeCmd, fixture, fixtures, gitRepo, isolation, launched, opened, said, scratch, THREAD, withoutLimit, world } from "./support/world.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
@@ -107,7 +107,7 @@ describe("run", () => {
     const job = readJob(w.dataDir, "no-repo", got.job.id);
     const final = join(w.dataDir, "jobs", "no-repo", job.id, "final.txt");
     assert.deepEqual(cliArgs(job), ["exec", "--json", "-o", final, "--sandbox", "read-only", "-c", 'approval_policy="never"', "-"]);
-    assert.deepEqual(launched(w)[0], { argv: cliArgs(job), stdin: `${HOLD_RULE}\n\nwhy is it slow?` });
+    assert.deepEqual(launched(w).map((c) => ({ ...c, stdin: withoutLimit(c.stdin) }))[0], { argv: cliArgs(job), stdin: `${HOLD_RULE}\n\nwhy is it slow?` });
     assert.equal(job.status, "ok");
     assert.equal(job.mode, "read-only");
     assert.equal(job.use, "investigate");
@@ -252,7 +252,7 @@ describe("run", () => {
     assert.match(got.stderr, /hold_rule\.labels entry "bad\\nlabel" is not a plain label name/);
     const off = world({ stdout: clean, final: "done" }, { local: "schema: 1\nhold_rule:\n  enabled: false\n" });
     await run({ ...off.opts, use: "task", prompt: "fix it" });
-    assert.equal(launched(off)[0].stdin, "fix it");
+    assert.equal(withoutLimit(launched(off)[0].stdin), "fix it");
   });
 
   test("this repository's team layer names its hold labels in the rule", () => {
@@ -288,7 +288,7 @@ describe("review", () => {
     const final = join(w.dataDir, "jobs", repoKey(w.cwd), got.job.id, "final.txt");
     assert.deepEqual(cliArgs(got.job), ["exec", "review", "--json", "-o", final, "-c", 'sandbox_mode="read-only"', "-c", 'approval_policy="never"', "-m", "gpt-test", "-"]);
     const sha = execFileSync("git", ["-C", w.cwd, "rev-parse", "main"], { encoding: "utf8" }).trim();
-    assert.equal(launched(w)[0].stdin, `${HOLD_RULE}\n\nReview only the changes on this branch against main: the diff of ${sha}...HEAD. Changed files (1):\n- a.txt\n\nlook for races`);
+    assert.equal(withoutLimit(launched(w)[0].stdin), `${HOLD_RULE}\n\nReview only the changes on this branch against main: the diff of ${sha}...HEAD. Changed files (1):\n- a.txt\n\nlook for races`);
     assert.equal(got.stdout, `codex: ran (reviewed 1 changed file against ${sha.slice(0, 8)})\nIMPORTANT | a.txt:1 | wrong | fix\n`);
     assert.deepEqual(got.job.review_scope, { base: "main", merge_base: sha, changed_files: 1 });
     assert.equal(got.code, 0);
@@ -408,7 +408,7 @@ describe("a binary run through cmd.exe", () => {
     assert.match(got.stdout, /^codex: ran \(reviewed 1 changed file against [0-9a-f]{8}\)\nNo findings\.\n$/);
     assert.ok(!launched(w)[0].argv.includes("a&b"));
     const sha = execFileSync("git", ["-C", w.cwd, "rev-parse", "a&b"], { encoding: "utf8" }).trim();
-    assert.equal(launched(w)[0].stdin, `${HOLD_RULE}\n\nReview only the changes on this branch against a&b: the diff of ${sha}...HEAD. Changed files (1):\n- a.txt\n\nlook for races`);
+    assert.equal(withoutLimit(launched(w)[0].stdin), `${HOLD_RULE}\n\nReview only the changes on this branch against a&b: the diff of ${sha}...HEAD. Changed files (1):\n- a.txt\n\nlook for races`);
   });
 
   test("a team-layer model holding & is refused", async () => {
@@ -431,7 +431,7 @@ describe("a binary run through cmd.exe", () => {
     const got = await run({ ...w.opts, binary: fakeCmd, use: "investigate", prompt: "why?" });
     assert.equal(got.job.status, "ok");
     const final = join(w.dataDir, "jobs", "no-repo", got.job.id, "final.txt");
-    assert.deepEqual(launched(w)[0], { argv: ["exec", "--json", "-o", final, "--sandbox", "read-only", "-c", "approval_policy=never", "-"], stdin: `${HOLD_RULE}\n\nwhy?` });
+    assert.deepEqual(launched(w).map((c) => ({ ...c, stdin: withoutLimit(c.stdin) }))[0], { argv: ["exec", "--json", "-o", final, "--sandbox", "read-only", "-c", "approval_policy=never", "-"], stdin: `${HOLD_RULE}\n\nwhy?` });
   });
 });
 
@@ -521,7 +521,7 @@ describe("a CLI that prints one JSON result (envelope)", () => {
     const w = world({ envelope: { status: "SUCCESS", response: "it is slow because", conversation_id: "conv-1" } });
     const got = await run(agy(w, { use: "investigate", prompt: "why is it slow?" }));
     const folder = join(w.dataDir, "jobs", "no-repo", got.job.id);
-    assert.deepEqual(cliArgs(got.job), ["--output-format", "json", "--disable-slash-commands", "--settings", join(folder, "settings.json"), "--model", "m1", `-p=${HOLD_RULE}\n\n${preface}\n\nwhy is it slow?`]);
+    assert.deepEqual(cliArgs(got.job).map(withoutLimit), ["--output-format", "json", "--disable-slash-commands", "--settings", join(folder, "settings.json"), "--model", "m1", `-p=${HOLD_RULE}\n\n${preface}\n\nwhy is it slow?`]);
     assert.deepEqual(JSON.parse(readFileSync(join(folder, "settings.json"), "utf8")), { agentMode: "", allowNonWorkspaceAccess: false });
     assert.equal(got.job.status, "ok");
     assert.equal(got.job.thread_id, "conv-1");

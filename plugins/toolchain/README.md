@@ -52,8 +52,8 @@ that changed no file and recorded no result.
 
 | Value | At turn end |
 |---|---|
-| `advisory` (default) | Checks in the background, so the turn end does not wait for it, and tells Claude on its next turn, naming each `FAIL`, `INCOMPLETE` or `STOPPED` result, or saying no result is recorded for this tree. The warning goes to Claude, not to you. Blocks nothing. |
-| `enforce` | Checks before the turn ends and warns you, naming the same results, and blocks the stop once on a recorded `FAIL`. Never blocks on `INCOMPLETE`, `STOPPED`, a missing or unreadable record, or a missing git. |
+| `advisory` (default) | Checks in the background, so the turn end does not wait for it, and tells Claude on its next turn, naming each `FAIL`, `INCOMPLETE` or `STOPPED` result. Says nothing when no result is recorded for this tree. The warning goes to Claude, not to you. Blocks nothing. |
+| `enforce` | Checks before the turn ends and warns you, naming the same results or that none is recorded, and blocks the stop once on a recorded `FAIL`. Never blocks on `INCOMPLETE`, `STOPPED`, a missing or unreadable record, or a missing git. |
 | `off` | Prints nothing. |
 
 The plugin registers two Stop rows, one per mode, and each exits at once unless the option

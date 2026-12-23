@@ -50,4 +50,4 @@ run-watch (metadata harvest → harvested-links.json)
 
 ## Verify-script stance
 
-**Quality gates block** completion (semantic names, audit, triage coverage). **Count floors warn-only.** Do not promote junk to satisfy `synthesis-count-floor`.
+**Quality gates block** completion (semantic names, manifest, triage coverage). **Count floors warn-only.** Do not promote junk to satisfy `synthesis-count-floor`.

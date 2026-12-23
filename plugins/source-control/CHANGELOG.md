@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.5.5] - 2026-12-23
+
+### Fixed
+
+- The worktree nesting measurement is marked expired, pending a re-probe: the installed Claude Code has passed the version its stamp allows.
+
 ## [21.5.4] - 2026-12-23
 
 ### Changed

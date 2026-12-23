@@ -86,12 +86,9 @@ describe("project signals", () => {
 describe("what a caller asks for", () => {
   const args = ["--project", join(FIX, "no-ds"), "--home", HOME, "--config"];
 
-  test("--signals-only reads no plugin or MCP list, and --concern prints one row or the ids there are", () => {
+  test("--signals-only reads no plugin or MCP list", () => {
     const only = [...args, "--signals-only", "--plugin-list-json", join(scratch, "absent.json")];
     assert.deepEqual(Object.keys(detect(only)), ["project", "config"]);
-    assert.equal(detect([...only, "--concern", "motion"]).concern.id, "motion");
-    const miss = detect([...only, "--concern", "nope"]);
-    assert.ok(miss.concern === null && miss.concern_ids.includes("motion"));
   });
   test("--choices replaces the rows with one filtered list per concern", () => {
     const out = detect([...args, "--plugin-list-json", PLUGINS, "--mcp-list", MCP, "--choices"]);

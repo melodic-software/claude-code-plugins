@@ -238,7 +238,7 @@ graduation-time verification cycle, never as a bare edit.
     `vendor-claimed (blog, <fetch date> fetch)`.** An outcome count is a figure a post reports for
     work on claude.ai the product, such as changes merged, load-time gains, or the share of pages
     or pull requests affected. It documents the consumer product and rests on the vendor's word,
-    so it keeps both labels; the marker still needs the blog-only search below. The method behind
+    so it keeps both labels; the marker still follows the marker rule below. The method behind
     a count is a separate row, tagged by the blog row classes at the end of this section. The rule
     covers both blog hosts. It is the default: a team that wants these figures handled otherwise
     says so in its own CLAUDE.md or AGENTS.md.
@@ -345,13 +345,12 @@ graduation-time verification cycle, never as a bare edit.
   live-doc citation for the same assertion, and never deferred to the interview. The marker is an attestation note
   that composes with the tag and, where applicability itself is inferred, with
   `unverified-inference`.
-- **Blog-only is an absence claim over both docs corpora, platform first.** Before a row carries
-  `vendor-claimed` or any text calling an assertion blog-only, the digest searches the platform
-  docs corpus (every `/docs/en/` page the platform docs index lists, raw `.md` channel), then the
-  standard harness corpus above, and the row records both commands and counts under the same
-  rules as an `api-only` basis. A row that searched only the harness corpus has not established
-  blog-only. When a platform page states the same assertion, the row cites that page and drops
-  the marker.
+- **A `vendor-claimed` row is scoped to the docs pages searched.** Search the platform and harness
+  docs pages where the assertion would be stated; the row names them and says it was not found on
+  them. When a docs page states the same assertion, the row cites that page and drops the marker.
+  Text calling an assertion blog-only is an absence claim over both docs corpora: it needs every
+  `/docs/en/` page the platform docs index lists (raw `.md` channel) and the standard harness corpus
+  above searched, with both commands and counts recorded as for an `api-only` basis.
   Pointer: <https://platform.claude.com/llms.txt>.
 - **A prescribed method no docs page states is vendor-claimed.** A directive that prescribes a
   method or structure no docs page states carries `vendor-claimed`. A directive that applies a

@@ -43,6 +43,7 @@ external-agents run codex --use <task|investigate> --prompt-file <file> [--mode 
   files is refused. `--last` resumes this plugin's newest job with a thread in this repository,
   not Codex's own most recent session. A resumed run gets the current use's mode again.
 - **Timeout.** A run that passes `codex.timeout_seconds` is stopped and recorded `timed-out`.
+  The prompt states the limit and asks for a partial report before it.
 - Codex starts in the current directory. Run from the repository or worktree Codex should work in.
 
 ### First stdout line

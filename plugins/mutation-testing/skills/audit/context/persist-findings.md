@@ -53,6 +53,26 @@ handed to the merge set, the same defect as writing into a file another producer
 
 ## Prove the destination is outside tracked space before writing to it
 
+**A script makes this proof. Run it once the file name is composed, before any write, and leave the
+steps after this block to it:**
+
+```bash
+bash "<plugin-root>/scripts/findings-destination.sh" "<memory root>" "<memory root>/reviews/<branch-slug>/<file name>"
+```
+
+`<plugin-root>` is two directories above this skill's base directory. Pass the memory root exactly as
+the configuration resolved it. The script finds the governing checkouts, runs the self-ignore guard,
+creates the directory and picks the free file name. Its last line decides:
+
+- **`ok <path>`**: write the findings to that path, which may carry a `-2` or `-3` suffix.
+- **`refused: <kind>: <why>`**: write nothing. Report the line as printed, with the resolved
+  destination, and say the findings were not persisted. `tracked space` means git would pick the file
+  up, `not evaluated` means the proof could not be made, and `invalid root` means the memory root
+  itself is unusable. Never repair a refusal by moving the destination or editing an ignore file.
+- **A `guard: <path>` line** above either result: the run also created that `.gitignore`. Report it.
+
+The rest of this section is what the script checks and why, for explaining a refusal.
+
 This phase makes **at most two** writes: the findings file and, when the self-ignore guard heals a
 root, that root's `.gitignore`. The property to prove is that git picks up neither. **Each is
 proven before that write is made**, which is the strongest form available and not the same as proving

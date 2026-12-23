@@ -181,6 +181,7 @@ const MODELS = ['inherit', 'opus', 'sonnet', 'fable', 'best']
 const FALLBACK_ROLES = {
   worker: { single: { model: 'inherit', effort: 'medium' }, fanout: { model: 'opus', effort: 'medium' } },
   verifier: { single: { model: 'inherit', effort: 'medium' }, fanout: { model: 'opus', effort: 'medium' } },
+  retrieval: { single: { model: 'sonnet', effort: 'medium' }, fanout: { model: 'sonnet', effort: 'medium' } },
 }
 const passed = input.roles && typeof input.roles === 'object' ? input.roles : {}
 const R = {}
@@ -193,7 +194,7 @@ for (const role of Object.keys(FALLBACK_ROLES)) {
     R[role][v] = ok ? got : FALLBACK_ROLES[role][v]
   }
 }
-if (!input.roles) log('no roles in args: built-in fallbacks apply (fan-out stages on opus)')
+if (!input.roles) log('no roles in args: built-in fallbacks apply (fan-out stages on opus, fetchers on sonnet)')
 
 const READER = 'multi-agent:drift-reader'
 const CHECKER = 'multi-agent:drift-checker'
@@ -210,7 +211,10 @@ async function agentRetry(prompt, o) {
       return await agent(prompt, o)
     } catch (e) {
       const msg = String((e && e.message) || e)
-      if (attempt >= 2 || /cap reached|budget/i.test(msg)) throw e
+      if (attempt >= 2 || /cap reached|budget/i.test(msg)) {
+        log(o.label + ': no result (' + msg.slice(0, 200) + ')')
+        throw e
+      }
       log(o.label + ': dispatch failed (' + msg.slice(0, 120) + '), retrying once')
     }
   }
@@ -321,7 +325,7 @@ function fetchOne(req) {
       inflight.set(key, agentRetry(
         'Stage: fetch. Run docs-raw.sh once on the URL below, with the section ids listed after it (none when ' +
         'the list is empty), and return its standard output verbatim.' + fence('url', url) + fence('sections', ids),
-        { label, phase: 'Fetch', schema: FETCH_SCHEMA, ...opts(R.worker.fanout, FETCHER) },
+        { label, phase: 'Fetch', schema: FETCH_SCHEMA, ...opts(R.retrieval.fanout, FETCHER) },
       ).catch(() => null).then(async r => {
         if (r == null) nulls.push(label)
         slices.set(key, await parseRaw(url, ids, r && r.output))
@@ -396,6 +400,7 @@ const CLAIMS_SCHEMA = {
         required: ['file', 'line', 'quote'],
       },
     },
+    problems: { type: 'array', items: { type: 'string' }, description: 'each listed file you could not read, with the error' },
   },
   required: ['claims'],
 }
@@ -479,8 +484,8 @@ function readPrompt(u) {
     'usage-limit behavior, per-agent model and effort), and the environment variables or settings for any of ' +
     'these, plus agent frontmatter that pins a model. Quote each exactly with its file and line number, and ' +
     'copy any pointer recorded beside it, with any as-of date and recheck trigger. Skip a mere mention that makes no ' +
-    'claim. Return at most ' + CLAIM_CAP + ', most specific first. Do not judge whether they are true.' +
-    READ_ONLY + fence('area', u.area) + fence('files', u.files)
+    'claim. Return at most ' + CLAIM_CAP + ', most specific first. Do not judge whether they are true. ' +
+    'Name in problems every listed file you could not read, with the error.' + READ_ONLY + fence('area', u.area) + fence('files', u.files)
 }
 function checkPrompt(u, claims, extra) {
   return 'Stage: find. Read-only drift audit of claims a separate reader lifted from one area of a repository; ' +
@@ -512,10 +517,24 @@ function defaultsPrompt(u, extra) {
 }
 
 const claimsByUnit = units.map(() => [])
+const unauditedAreas = []
+const areasWithoutClaims = []
+const readProblems = []
 async function repoUnit(u, i) {
   const label = u.label.replace('find:', 'read:')
+  let failure = ''
+  const noResult = e => { failure = String((e && e.message) || e).slice(0, 200); return null }
+  const unaudited = (by, who) =>
+    unauditedAreas.push({ area: u.area, label: by, why: 'the ' + who + ' returned no result' + (failure && ' (' + failure + ')') })
   const read = await agentRetry(readPrompt(u), { label, phase: 'Find', schema: CLAIMS_SCHEMA, ...opts(R.worker.fanout, READER) })
-  if (read == null) { nulls.push(label); return null }
+    .catch(noResult)
+  if (read == null) {
+    nulls.push(label)
+    unaudited(label, 'reader')
+    return null
+  }
+  const problems = (Array.isArray(read.problems) ? read.problems : [])
+    .filter(p => typeof p === 'string' && p.trim()).slice(0, FILE_CAP).map(p => p.trim().slice(0, 300))
   const allowed = new Set(u.files)
   const validClaims = (Array.isArray(read.claims) ? read.claims : [])
     .filter(c => c && allowed.has(c.file) && Number.isInteger(c.line) && c.line >= 1 && typeof c.quote === 'string' && c.quote.trim())
@@ -526,9 +545,17 @@ async function repoUnit(u, i) {
     .slice(0, CLAIM_CAP)
     .map((c, j) => ({ id: 'a' + (i + 1) + 'c' + (j + 1), file: c.file, line: c.line, quote: c.quote.slice(0, 400), pointer: String(c.pointer || '').slice(0, 400) }))
   claimsByUnit[i] = claims
-  if (!claims.length) return { findings: [] }
-  return judged(extra => checkPrompt(u, claims, extra),
+  if (!claims.length) {
+    if (!problems.length && Array.isArray(read.claims) && !read.claims.length) areasWithoutClaims.push(u.area)
+    else unauditedAreas.push({ area: u.area, label, why: problems.join('; ') || 'the reader returned no usable claim' })
+    return { findings: [] }
+  }
+  for (const p of problems) readProblems.push(label + ': ' + p)
+  const checked = await judged(extra => checkPrompt(u, claims, extra),
     { label: u.label, phase: 'Find', schema: REPO_FINDINGS, ...opts(R.verifier.fanout, CHECKER) }, sources)
+    .catch(noResult)
+  if (checked == null) unaudited(u.label, 'checker')
+  return checked
 }
 const found = await inWaves(units.map((u, i) => () => (MODE === 'repo'
   ? repoUnit(u, i)
@@ -712,9 +739,12 @@ return {
   unreadSources,
   sources,
   skippedAreas,
+  unauditedAreas,
+  areasWithoutClaims,
+  readProblems,
   notes,
   nulls,
   fetched: [...slices.values()].map(({ body, ...s }) => s),
   ran: fetchLabels.concat(units.flatMap(u => (MODE === 'repo' ? [u.label.replace('find:', 'read:'), u.label] : [u.label])), panel.map(p => p.label), secondRounds),
-  roles: { reader: R.worker.fanout, finder: R.verifier.fanout, skeptic: R.verifier.fanout },
+  roles: { fetcher: R.retrieval.fanout, reader: R.worker.fanout, finder: R.verifier.fanout, skeptic: R.verifier.fanout },
 }

@@ -87,13 +87,8 @@ expect "a clean tree leaves no scratch index behind" "0||" "$(stop false TMPDIR=
 
 printf 'changed\n' >"$R/a.txt"
 out="$(stop false TMPDIR="$SCRATCH")"
-expect "a changed tree is reported and leaves no scratch index behind" "yes|" \
-  "$([[ -n "$(message "$out")" ]] && echo yes)|$(ls -A "$SCRATCH")"
-expect "a changed tree with no record says so" "yes" \
-  "$([[ "$(message "$out")" == *"no /toolchain:check or /toolchain:lint result is recorded for this tree"* ]] && echo yes)"
-expect "no record never blocks" "none" "$(decision "$out")"
-expect "advisory, read by Claude, carries no instruction to run a skill" "" \
-  "$([[ "$(message "$out")" == *"Run /toolchain:check"* ]] && echo yes)"
+expect "advisory: a changed tree with no record prints nothing and leaves no scratch index behind" "0||" \
+  "$out|$(ls -A "$SCRATCH")"
 
 for verdict in FAIL INCOMPLETE STOPPED; do
   rm -rf "$(store)"
@@ -123,9 +118,7 @@ expect "a newer lint FAIL beside a check PASS is named" "yes" \
 rm -rf "$(store)"
 record check "Overall: FAIL (1 of 1 ecosystems failed)"
 printf 'untracked\n' >"$R/new.txt"
-out="$(stop false)"
-expect "AC4: a result recorded for another tree does not count" "yes|none" \
-  "$([[ "$(message "$out")" == *"no /toolchain:check or /toolchain:lint result is recorded"* ]] && echo yes)|$(decision "$out")"
+expect "AC4: a result recorded for another tree does not count" "0|" "$(stop false)"
 expect "hashing leaves the real index untouched" "?? new.txt" "$(git -C "$R" status --porcelain -- new.txt)"
 rm "$R/new.txt"
 expect "the same content hashes to the same tree, so its record counts again" "yes" \
@@ -134,16 +127,13 @@ expect "the same content hashes to the same tree, so its record counts again" "y
 rm -rf "$(store)"
 printf 'turn\n' >"$R/turn.txt"
 NO_RECORD="no /toolchain:check or /toolchain:lint result is recorded"
-expect "AC5: the first turn end on a changed tree reports" "yes" \
-  "$([[ "$(message "$(SESSION=turns stop false)")" == *"$NO_RECORD"* ]] && echo yes)"
-expect "AC5: a turn with no changed file produces no warning" "0|" "$(SESSION=turns stop false)"
+expect "AC5: the first turn end on a changed tree with no record is quiet" "0|" "$(SESSION=turns stop false)"
 record check "Overall: FAIL (1 of 1 ecosystems failed)"
 expect "a turn that records a result reports it" "yes" \
   "$([[ "$(message "$(SESSION=turns stop false)")" == *"check: Overall: FAIL"* ]] && echo yes)"
 expect "AC5: the next turn with no changed file is quiet again" "0|" "$(SESSION=turns stop false)"
 printf 'turn 2\n' >"$R/turn.txt"
-expect "a turn that changes a file reports that the record no longer counts" "yes" \
-  "$([[ "$(message "$(SESSION=turns stop false)")" == *"$NO_RECORD"* ]] && echo yes)"
+expect "a turn that changes a file drops the old record, so nothing is reported" "0|" "$(SESSION=turns stop false)"
 rm "$R/turn.txt"
 rm -rf "$(store)"
 record check "Overall: FAIL (1 of 1 ecosystems failed)"
@@ -232,8 +222,10 @@ for repo in true false; do
 done
 rm -f "$CONFIG/settings.json"
 set_repo false
+record check "Overall: FAIL (1 of 1 ecosystems failed)"
 expect "user layer unset: a repository false is ignored, so the hook runs" "yes" "$(reports "$(layered)")"
 set_repo true
+record check "Overall: FAIL (1 of 1 ecosystems failed)"
 expect "user layer unset and repository true: the hook runs" "yes" "$(reports "$(layered)")"
 rm -rf "$R/docs"
 expect "user layer and repository unset: the plugin default runs the hook" "yes" "$(reports "$(layered)")"

@@ -1,14 +1,12 @@
 #!/usr/bin/env node
 /**
- * Resolves one of the plugin's three per-key settings and prints `<key>: <value> (<layer>)`, after one
- * line per problem found. Exit 0 always prints a value; exit 2 is a usage error.
+ * Resolves `hosted_canvas` and prints `hosted_canvas: <value> (<layer>)`, after one line per problem
+ * found. Exit 0 always prints a value; exit 2 is a usage error.
  *
- *   node diagram-settings.mjs <hosted_canvas|diagram_target|native_suggestions> --option <user_config value>
+ *   node diagram-settings.mjs hosted_canvas --option <user_config value>
  *
- * hosted_canvas: `deny` from any layer wins, and the team file is read from the default branch too, so
- * a branch cannot drop the team's `deny`. A file or a default-branch read that fails counts as `deny`.
- * diagram_target: the later layer wins; an invalid value drops only its own layer.
- * native_suggestions: the highest layer that sets it decides; an invalid value there means `on`.
+ * `deny` from any layer wins, and the team file is read from the default branch too, so a branch cannot
+ * drop the team's `deny`. A file or a default-branch read that fails counts as `deny`.
  */
 import { spawnSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
@@ -21,7 +19,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const PLUGIN = "visualization";
 const TEAM_FILE = `docs/conventions/${PLUGIN}.yaml`;
 const SCHEMA = JSON.parse(readFileSync(join(HERE, `../schemas/${PLUGIN}.schema.json`), "utf8"));
-const KEYS = ["hosted_canvas", "diagram_target", "native_suggestions"];
+const KEY = "hosted_canvas";
 
 const runGit = (cwd, args) => spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", timeout: 60_000, env: { ...process.env, LC_ALL: "C", GIT_TERMINAL_PROMPT: "0" } });
 const git = (cwd, ...args) => {
@@ -61,22 +59,22 @@ function committedTeamFile(root) {
   return text === null ? { failed: `${TEAM_FILE} could not be read at commit ${sha}` } : { text };
 }
 
-/** Lowest layer first: {source, value} when it sets `key`, {source, invalid} when its value or file is bad. */
-function read(key, option, root, team) {
-  const { layers } = readLayers({ plugin: PLUGIN, projectRoot: root, schema: SCHEMA, userConfig: { [key]: option }, team });
-  const sources = { userConfig: `the ${key} option`, team: team?.path ?? TEAM_FILE, local: `docs/conventions/${PLUGIN}.local.yaml` };
+/** Lowest layer first: {source, value} when it sets the key, {source, invalid} when its value or file is bad. */
+function read(option, root, team) {
+  const { layers } = readLayers({ plugin: PLUGIN, projectRoot: root, schema: SCHEMA, userConfig: { [KEY]: option }, team });
+  const sources = { userConfig: `the ${KEY} option`, team: team?.path ?? TEAM_FILE, local: `docs/conventions/${PLUGIN}.local.yaml` };
   return layers.map((layer) => {
-    const at = layer.error_keys.findIndex((k) => k === null || k === key);
+    const at = layer.error_keys.findIndex((k) => k === null || k === KEY);
     const invalid = at < 0 ? null : { message: layer.errors[at], file: layer.error_keys[at] === null };
-    return { source: sources[layer.name], value: layer.values[key], invalid };
+    return { source: sources[layer.name], value: layer.values[KEY], invalid };
   });
 }
 
 const problems = (layers) => layers.filter((l) => l.invalid).map((l) => l.invalid.message);
-const shown = (key, { value, source }) => `${key}: ${value} (${source})`;
+const shown = ({ value, source }) => `${KEY}: ${value} (${source})`;
 
-function hostedCanvas(key, option, { root, failed }) {
-  const layers = read(key, option, root);
+function hostedCanvas(option, { root, failed }) {
+  const layers = read(option, root);
   const denied = (list) => list.find((l) => l.value === "deny") ?? list.filter((l) => l.invalid?.file).map((l) => ({ value: "deny", source: `${l.source} could not be read` }))[0];
   let found = denied(layers);
   if (!found && failed) found = { value: "deny", source: `git could not read the repository: ${failed}` };
@@ -84,31 +82,17 @@ function hostedCanvas(key, option, { root, failed }) {
     const committed = committedTeamFile(root);
     if (committed.failed) found = { value: "deny", source: `default-branch read failed: ${committed.failed}` };
     else {
-      const team = read(key, option, root, { path: `${TEAM_FILE} on the default branch`, text: committed.text })[1];
+      const team = read(option, root, { path: `${TEAM_FILE} on the default branch`, text: committed.text })[1];
       layers.push(team);
       found = denied([team]);
     }
   }
-  return [...problems(layers), shown(key, found ?? layers.find((l) => l.value) ?? { value: "allow", source: "plugin default" })];
-}
-
-function laterLayerWins(key, option, { root }) {
-  const layers = read(key, option, root);
-  return [...problems(layers), shown(key, layers.findLast((l) => l.value) ?? { value: "auto", source: "plugin default" })];
-}
-
-function highestSetLayer(key, option, { root }) {
-  const top = read(key, option, root).findLast((l) => l.value || l.invalid);
-  if (top?.invalid) return [top.invalid.message, shown(key, { value: "on", source: `${top.source} is not valid` })];
-  return [shown(key, top ?? { value: "on", source: "plugin default" })];
+  return [...problems(layers), shown(found ?? layers.find((l) => l.value) ?? { value: "allow", source: "plugin default" })];
 }
 
 const [key, flag, option = "", ...rest] = process.argv.slice(2);
-if (!KEYS.includes(key) || (flag !== undefined && flag !== "--option") || rest.length) {
-  process.stderr.write(`usage: diagram-settings.mjs <${KEYS.join("|")}> --option <user_config value>\n`);
+if (key !== KEY || (flag !== undefined && flag !== "--option") || rest.length) {
+  process.stderr.write(`usage: diagram-settings.mjs ${KEY} --option <user_config value>\n`);
   process.exit(2);
 }
-const rule = { hosted_canvas: hostedCanvas, diagram_target: laterLayerWins, native_suggestions: highestSetLayer }[key];
-const at = project();
-const unread = at.failed && key !== "hosted_canvas" ? [`settings files not read, git failed: ${at.failed}`] : [];
-process.stdout.write(`${[...unread, ...rule(key, option, at)].join("\n")}\n`);
+process.stdout.write(`${hostedCanvas(option, project()).join("\n")}\n`);

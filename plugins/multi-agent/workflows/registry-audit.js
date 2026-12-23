@@ -137,6 +137,7 @@ const MODELS = ['inherit', 'opus', 'sonnet', 'fable', 'best']
 const FALLBACK_ROLES = {
   worker: { single: { model: 'inherit', effort: 'medium' }, fanout: { model: 'opus', effort: 'medium' } },
   verifier: { single: { model: 'inherit', effort: 'medium' }, fanout: { model: 'opus', effort: 'medium' } },
+  retrieval: { single: { model: 'sonnet', effort: 'medium' }, fanout: { model: 'sonnet', effort: 'medium' } },
 }
 const passed = input.roles && typeof input.roles === 'object' ? input.roles : {}
 const R = {}
@@ -149,7 +150,7 @@ for (const role of Object.keys(FALLBACK_ROLES)) {
     R[role][v] = ok ? got : FALLBACK_ROLES[role][v]
   }
 }
-if (!input.roles) log('no roles in args: built-in fallbacks apply (fan-out stages on opus)')
+if (!input.roles) log('no roles in args: built-in fallbacks apply (fan-out stages on opus, fetchers on sonnet)')
 
 const FETCHER = 'multi-agent:registry-fetcher'
 const JUDGE = 'multi-agent:registry-judge'
@@ -165,7 +166,10 @@ async function agentRetry(prompt, o) {
       return await agent(prompt, o)
     } catch (e) {
       const msg = String((e && e.message) || e)
-      if (attempt >= 2 || /cap reached|budget/i.test(msg)) throw e
+      if (attempt >= 2 || /cap reached|budget/i.test(msg)) {
+        log(o.label + ': no result (' + msg.slice(0, 200) + ')')
+        throw e
+      }
       log(o.label + ': dispatch failed (' + msg.slice(0, 120) + '), retrying once')
     }
   }
@@ -287,7 +291,7 @@ async function fetchOne(url, sections) {
     'Stage: fetch. Run docs-raw.sh once on the URL below, with the section ids listed after it (none when the ' +
       'list is empty) and --render when render is yes, and return its standard output verbatim.' +
       fence('url', url) + fence('render', renderUrls.has(url) ? 'yes' : 'no') + fence('sections', sections),
-    { label, phase: 'Fetch', schema: FETCH_SCHEMA, ...opts(R.worker.fanout, FETCHER) },
+    { label, phase: 'Fetch', schema: FETCH_SCHEMA, ...opts(R.retrieval.fanout, FETCHER) },
   ).catch(() => null)
   if (r == null) nulls.push(label)
   return parseRaw(url, r && r.output)
@@ -530,5 +534,5 @@ return {
   nulls,
   fetched: [...slices.values()].map(({ body, ...s }) => s),
   ran: fetchLabels.concat(judgeLabels),
-  roles: { fetcher: R.worker.fanout, judge: R.verifier.fanout },
+  roles: { fetcher: R.retrieval.fanout, judge: R.verifier.fanout },
 }

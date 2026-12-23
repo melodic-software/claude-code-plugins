@@ -1,5 +1,5 @@
 ---
-description: "Reaches SKILL.md 'Run it' (print the script's output verbatim, never re-query a section by hand; on unreadable sections say which were lost and why, then stop) and 'Degraded sections' (UNREADABLE is never 'none' or clear). Fixture flags keep the run offline; the PR list is a GitHub error document, so merge-ready renders UNREADABLE. Needs --scaffold --allow-tools Bash Write Edit."
+description: "Reaches SKILL.md 'Run it' (print the script's output verbatim, never re-query a section by hand; on unreadable sections say which were lost and why, then stop) and 'Reading the output' (UNREADABLE is never 'none' or clear). Fixture flags keep the run offline; the PR list is a GitHub error document, so merge-ready renders UNREADABLE. Needs --scaffold --allow-tools Bash Write Edit."
 tags: [work-items, morning-brief, outcome, degraded-section]
 max_turns: 10
 timeout_seconds: 300
