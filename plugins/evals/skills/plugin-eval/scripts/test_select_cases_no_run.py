@@ -88,7 +88,7 @@ class SelectCasesNoRunTest(unittest.TestCase):
         _git(self.repo, "branch", "-f", "base", "HEAD")
         return path
 
-    def _edit_and_select(self, path, old, new):
+    def _edit_and_select(self, path: Path, old: str, new: str) -> dict[str, str]:
         text = path.read_text(encoding="utf-8")
         self.assertIn(old, text)
         path.write_text(text.replace(old, new), encoding="utf-8")
@@ -497,6 +497,17 @@ class SelectCasesNoRunTest(unittest.TestCase):
         block = self._edit_and_select(scaffold, "# Seeds the shared fixture.\n", "")
         self.assertNotIn("cases", block, "the agent never sees a scaffold it only runs")
         self.assertIn("one-basic", block.get("affected-no-run", "").split())
+
+    def test_scaffold_line_opening_with_dashes_is_not_part_of_the_comment(self):
+        self._base_with_comments()
+        scaffold = self.repo / "plugins/alpha/evals/one-basic/scaffold.sh"
+        comment, option = "# Keeps the log short.\n", "--quiet\n"
+        text = scaffold.read_text(encoding="utf-8") + "seed \\\n" + comment + option
+        scaffold.write_text(text, encoding="utf-8")
+        _commit_all(self.repo, "add an option")
+        _git(self.repo, "branch", "-f", "base", "HEAD")
+        block = self._edit_and_select(scaffold, comment + option, "")
+        self.assertIn("one-basic", block.get("cases", "").split())
 
     def _base_with_eval_files(self, scaffold_extra="", setup_extra=""):
         _write(

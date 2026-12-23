@@ -607,6 +607,17 @@ class AuditSuiteTests(unittest.TestCase):
             self.assertEqual(report["counts"]["legacy_only"], 0)
             self.assertEqual(report["counts"]["judged_without_samples"], 0)
 
+    def test_case_files_that_are_not_utf8_read_as_empty(self):
+        for name in ("case.yaml", "prompt.md", "graders/skill-fired.md"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                plugin = build_fixture_plugin(Path(tmp))
+                path = plugin / "evals" / "covered-fire" / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"\xff\xfe")
+                run = run_audit(str(plugin), "--json")
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(json.loads(run.stdout)["case_count"], 4)
+
     def test_counters_sum_over_targets(self):
         with tempfile.TemporaryDirectory() as tmp:
             first = build_fixture_plugin(Path(tmp) / "a")

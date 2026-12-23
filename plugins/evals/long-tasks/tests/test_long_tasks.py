@@ -567,6 +567,16 @@ class CompareTest(unittest.TestCase):
         line = self.metric(compare.report(a, b, {}), "output_tokens")
         self.assertEqual((line["n"], line["dropped"]), (3, 1))
 
+    def test_a_line_that_is_not_a_result_row_is_unreadable_input(self) -> None:
+        good = self.write([row("t", 1)])
+        for line in ('{"rep": 1}', '{"prompt_id": "t"}', '["t", 1]', "null"):
+            with self.subTest(line=line), redirect_stderr(io.StringIO()) as err:
+                bad = self.write([row("t", 1)])
+                with (bad / "results.jsonl").open("a", encoding="utf-8") as out:
+                    out.write(line + "\n")
+                self.assertEqual(compare.main([str(good), str(bad)]), 2)
+                self.assertIn("results.jsonl line 2", err.getvalue())
+
     def test_load_mismatch_fails_unless_allowed(self) -> None:
         def loaded(task: str, rep: int, workspace: str, plugins: list[str]) -> Json:
             agents_md = {

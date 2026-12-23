@@ -276,6 +276,17 @@ class ConvertTest(ConverterTestCase):
         )
         self.assertEqual(tools, ["Read", "Glob", "Grep", "Skill", "Bash"])
 
+    def test_only_a_command_the_skill_runs_at_load_grants_bash(self):
+        for skill, body, granted in (
+            ("fenced", "```!\nnode --version\n```", ["Bash"]),
+            ("inline", "Set KEY=!`node --version` in the file.", []),
+        ):
+            with self.subTest(skill=skill):
+                tools = self.converted_tools(
+                    skill, f"---\ndescription: Check.\n---\n\n{body}\n"
+                )
+                self.assertEqual(tools, ["Read", "Glob", "Grep", "Skill", *granted])
+
     def test_frontmatter_allowed_tools_are_granted_by_name(self):
         tools = self.converted_tools(
             "alpha",

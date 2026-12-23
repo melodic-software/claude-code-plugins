@@ -17,6 +17,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 SCRIPT = Path(__file__).resolve().parent / "noise-report.py"
 
@@ -88,7 +89,9 @@ class NoiseReportTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
 
-    def report(self, result, *args):
+    def report(
+        self, result: dict[str, Any], *args: str
+    ) -> subprocess.CompletedProcess[str]:
         path = Path(self.tmp.name) / "aggregate-result.json"
         path.write_text(json.dumps(result), encoding="utf-8")
         return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
@@ -361,8 +364,8 @@ class NoiseReportTest(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 2)
 
-    def voted_case(self, votes):
-        case = self.weighted_case()
+    def voted_case(self, votes: list[Any]) -> dict[str, Any]:
+        case: dict[str, Any] = self.weighted_case()
         for run, run_votes in zip(case["arms"]["with"], votes, strict=True):
             run["graders"][0]["judgeVotes"] = run_votes
         return case
@@ -386,6 +389,13 @@ class NoiseReportTest(unittest.TestCase):
             make_result([self.voted_case(verdicts)]), "--grader-agreement"
         )
         self.assertIn("unanimous in 0 of 3 runs (6 of 9 votes", proc.stdout)
+
+    def test_a_run_whose_graders_are_not_a_list_has_no_votes(self):
+        case = self.voted_case([[True, True, True]] * 3)
+        case["arms"]["with"][0]["graders"] = 7
+        proc = self.report(make_result([case]), "--grader-agreement")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("unanimous in 2 of 2 runs", proc.stdout)
 
     def test_agreement_line_is_off_without_the_flag(self):
         case = self.voted_case([[True, True, True]] * 3)

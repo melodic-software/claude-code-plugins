@@ -27,7 +27,6 @@ from denial_sandbox import (
     BLOCK_TYPE,
     GLOB_PATTERN,
     GLOB_TOOL,
-    MESSAGE,
     READ_TOOL,
     RESULT_USE_ID,
     SKILL_TOOL,
@@ -47,7 +46,6 @@ from validity_case import (
     CASE_GRADER_DEFS,
     CONFIG_MAX,
     CONFIG_TOOL,
-    CONTENT,
     FIRE_GRADER_TYPE,
     GRADER_CONFIG,
     GRADER_NAME,
@@ -60,9 +58,9 @@ from validity_case import (
     grader_input_match,
     inside,
     is_denial,
+    message_blocks,
     read_text,
     resolve_safe,
-    trace_lines,
     under,
 )
 
@@ -247,23 +245,20 @@ def recovered_denial(
     if part is None:
         return False
     seen = False
-    for line in trace_lines(run):
-        for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT)):
-            if block.get(BLOCK_TYPE) != TOOL_USE:
-                continue
-            if block.get(USE_ID) == use_id:
-                seen = True
-                continue
-            if (
-                seen
-                and block.get(USE_NAME) == BASH_TOOL
-                and block.get(USE_ID) not in denied_ids
-            ):
-                alone = command_segments(
-                    as_dict(block.get(USE_INPUT)).get(BASH_COMMAND)
-                )
-                if alone and len(alone) == 1 and alone[0][0] == part:
-                    return True
+    for block in message_blocks(run):
+        if block.get(BLOCK_TYPE) != TOOL_USE:
+            continue
+        if block.get(USE_ID) == use_id:
+            seen = True
+            continue
+        if (
+            seen
+            and block.get(USE_NAME) == BASH_TOOL
+            and block.get(USE_ID) not in denied_ids
+        ):
+            alone = command_segments(as_dict(block.get(USE_INPUT)).get(BASH_COMMAND))
+            if alone and len(alone) == 1 and alone[0][0] == part:
+                return True
     return False
 
 
@@ -273,39 +268,38 @@ def _later_succeeded_reads(
     seen = False
     later_reads: dict[str, Path] = {}
     succeeded: set[Path] = set()
-    for line in trace_lines(run):
-        for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT)):
-            btype = block.get(BLOCK_TYPE)
-            if btype == TOOL_USE:
-                bid = block.get(USE_ID)
-                if bid == use_id:
-                    seen = True
-                elif (
-                    seen
-                    and block.get(USE_NAME) == READ_TOOL
-                    and isinstance(bid, str)
-                    and bid not in denied_ids
-                ):
-                    tool_input = as_dict(block.get(USE_INPUT))
-                    raw = next(
-                        (
-                            tool_input[k]
-                            for k in TARGET_KEYS
-                            if isinstance(tool_input.get(k), str)
-                        ),
-                        None,
-                    )
-                    if raw is not None and rooted(raw) and "\0" not in raw:
-                        later_reads[bid] = resolve_safe(raw)
-            elif btype == TOOL_RESULT:
-                rid = block.get(RESULT_USE_ID)
-                if (
-                    isinstance(rid, str)
-                    and rid in later_reads
-                    and block.get(RESULT_ERROR) is not True
-                    and not is_denial(block)
-                ):
-                    succeeded.add(later_reads[rid])
+    for block in message_blocks(run):
+        btype = block.get(BLOCK_TYPE)
+        if btype == TOOL_USE:
+            bid = block.get(USE_ID)
+            if bid == use_id:
+                seen = True
+            elif (
+                seen
+                and block.get(USE_NAME) == READ_TOOL
+                and isinstance(bid, str)
+                and bid not in denied_ids
+            ):
+                tool_input = as_dict(block.get(USE_INPUT))
+                raw = next(
+                    (
+                        tool_input[k]
+                        for k in TARGET_KEYS
+                        if isinstance(tool_input.get(k), str)
+                    ),
+                    None,
+                )
+                if raw is not None and rooted(raw) and "\0" not in raw:
+                    later_reads[bid] = resolve_safe(raw)
+        elif btype == TOOL_RESULT:
+            rid = block.get(RESULT_USE_ID)
+            if (
+                isinstance(rid, str)
+                and rid in later_reads
+                and block.get(RESULT_ERROR) is not True
+                and not is_denial(block)
+            ):
+                succeeded.add(later_reads[rid])
     return succeeded
 
 

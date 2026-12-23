@@ -148,7 +148,7 @@ KNOWN_KEYS = frozenset(
 
 ALLOWED_TOOLS = ("Read", "Glob", "Grep", "Skill")
 
-PRECOMPUTED = re.compile(r"!`[^`\n]+`")
+PRECOMPUTED = re.compile(r"(?:^|(?<=\s))!`[^`\n]+`|^[ \t]*```!", re.MULTILINE)
 BASH_IN_BODY = re.compile(r"\b(?:through|via|with|using|the) Bash\b|\bBash tool\b")
 NEGATION = re.compile(
     r"\b(?:not|never|don['\u2019]t|do not|avoid|without)\b", re.IGNORECASE
