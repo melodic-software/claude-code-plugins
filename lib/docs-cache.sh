@@ -9,6 +9,7 @@
 DC_STORE_VERSION=2
 
 DC_CONFIG_KEYS=(cache_dir ttl_seconds whole_page_bytes escalate_section_percent escalate_bytes size_cap_bytes prune_grace_seconds max_page_bytes cache_enabled renderer max_notes_per_key)
+DC_CONFIG_ENVS=(DOCS_CACHE_DIR DOCS_CACHE_TTL_SECONDS DOCS_CACHE_WHOLE_PAGE_BYTES DOCS_CACHE_ESCALATE_SECTION_PERCENT DOCS_CACHE_ESCALATE_BYTES DOCS_CACHE_SIZE_CAP_BYTES DOCS_CACHE_PRUNE_GRACE_SECONDS DOCS_CACHE_MAX_PAGE_BYTES DOCS_CACHE_ENABLED DOCS_CACHE_RENDERER DOCS_CACHE_MAX_NOTES_PER_KEY)
 # shellcheck disable=SC2034 # read by name (dc_config_print) and by fetch-docs.sh
 {
   DC_CFG_cache_dir="" DC_CFG_ttl_seconds=86400 DC_CFG_whole_page_bytes=51200 DC_CFG_escalate_section_percent=25
@@ -40,7 +41,7 @@ dc_config_valid() {
 }
 
 dc_config() {
-  local k kv v layer var rows="" fk ft fv
+  local i k kv v layer var rows="" fk ft fv
   DC_CONFIG_FILE="${XDG_CONFIG_HOME:-${HOME:-}/.config}/claude-docs-cache/config.json"
   DC_CONFIG_STATE=absent DC_CONFIG_UNKNOWN=() DC_CONFIG_WARN=()
   if [[ -f "$DC_CONFIG_FILE" ]]; then
@@ -57,12 +58,11 @@ dc_config() {
   while IFS=$'\t' read -r fk _; do
     [[ -z "$fk" || " ${DC_CONFIG_KEYS[*]} " == *" $fk "* ]] || DC_CONFIG_UNKNOWN+=("$fk")
   done <<<"$rows"
-  for k in "${DC_CONFIG_KEYS[@]}"; do
-    v="" layer=""
+  for i in "${!DC_CONFIG_KEYS[@]}"; do
+    k="${DC_CONFIG_KEYS[$i]}" var="${DC_CONFIG_ENVS[$i]}" v="" layer=""
     for kv in "$@"; do
       [[ "${kv%%=*}" != "$k" || -z "${kv#*=}" ]] || v="${kv#*=}" layer=flag
     done
-    var="DOCS_CACHE_$(printf '%s' "${k#cache_}" | tr '[:lower:]' '[:upper:]')"
     if [[ -z "$layer" && -n "${!var:-}" ]]; then
       if dc_config_valid "$k" text "${!var}"; then
         v="${!var}" layer=env
@@ -107,7 +107,7 @@ dc_config_print() {
 }
 
 dc_set_dir() {
-  local root="${1:-${DOCS_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/claude-docs-cache}}" v=""
+  local root="$1" v=""
   [[ ! -f "$root/store_version" ]] || read -r v <"$root/store_version"
   DC_DIR="$root"
   [[ -z "$v" || "$v" == "$DC_STORE_VERSION" ]] || DC_DIR="$root/v$DC_STORE_VERSION"
@@ -117,9 +117,11 @@ dc_set_dir() {
 # https://tiswww.case.edu/php/chet/bash/NEWS
 dc_lower() {
   local LC_ALL=C _dl_s="$2" _dl_i _dl_up=ABCDEFGHIJKLMNOPQRSTUVWXYZ _dl_lo=abcdefghijklmnopqrstuvwxyz
-  for ((_dl_i = 0; _dl_i < 26; _dl_i++)); do
-    _dl_s="${_dl_s//${_dl_up:_dl_i:1}/${_dl_lo:_dl_i:1}}"
-  done
+  if [[ "$_dl_s" == *[$_dl_up]* ]]; then
+    for ((_dl_i = 0; _dl_i < 26; _dl_i++)); do
+      _dl_s="${_dl_s//${_dl_up:_dl_i:1}/${_dl_lo:_dl_i:1}}"
+    done
+  fi
   printf -v "$1" '%s' "$_dl_s"
 }
 
@@ -243,6 +245,14 @@ dc_ptr() {
   done
   f+=("$line")
   P_NAME="${f[0]}" P_EPOCH="${f[1]:-}" P_ISO="${f[2]:-}" P_VAL="${f[3]:-}" P_DATE="${f[4]:-}"
+}
+
+dc_current_map() {
+  dc_ptr "$1"
+  [[ "$P_NAME" =~ ^([0-9a-f]{64})-([0-9a-f]{64})$ ]] || return 1
+  DC_CUR_KEY="${BASH_REMATCH[1]}"
+  DC_CUR_MAP="$DC_DIR/entries/${DC_CUR_KEY:0:16}-${BASH_REMATCH[2]:0:16}/map.tsv"
+  [[ -f "$DC_CUR_MAP" ]]
 }
 
 dc_write_pointer() {
@@ -640,18 +650,14 @@ dc_prune_temps() {
 }
 
 dc_prune_expired_notes() {
-  local d k16 key map stale_f stale_list
+  local d k16 stale_f stale_list
   [[ -d "$DC_DIR/notes" ]] || return 0
   for d in "$DC_DIR/notes"/*; do
     [[ -d "$d" ]] || continue
     k16="${d##*/}"
     [[ ! -f "$DC_DIR/keys/$k16.quarantine" ]] || continue
-    dc_ptr "$k16"
-    [[ "$P_NAME" =~ ^([0-9a-f]{64})-([0-9a-f]{64})$ ]] || continue
-    key="${BASH_REMATCH[1]}"
-    map="$DC_DIR/entries/${key:0:16}-${BASH_REMATCH[2]:0:16}/map.tsv"
-    [[ -f "$map" ]] || continue
-    stale_list="$(dc_key_stale_notes "$key" "$map" 0 "")"
+    dc_current_map "$k16" || continue
+    stale_list="$(dc_key_stale_notes "$DC_CUR_KEY" "$DC_CUR_MAP" 0 "")"
     [[ -n "$stale_list" ]] || continue
     [[ $((DC_NOW - $(dc_access "$k16"))) -ge $DC_CFG_prune_grace_seconds ]] || continue
     while IFS= read -r stale_f; do
@@ -661,12 +667,17 @@ dc_prune_expired_notes() {
   done
 }
 
+dc_prune_measure() {
+  local n
+  items="$(dc_prune_items)" total=0
+  while IFS=$'\t' read -r n _; do [[ -z "$n" ]] || total=$((total + n)); done <<<"$items"
+}
+
 dc_prune() {
   local items total=0 n rel k16 kind tier cur ranked snap gone expired
   dc_readable || return 0
   dc_now
-  items="$(dc_prune_items)"
-  while IFS=$'\t' read -r n rel; do [[ -z "$n" ]] || total=$((total + n)); done <<<"$items"
+  dc_prune_measure
   expired="$(dc_prune_expired_notes)"
   if [[ $total -gt $DC_CFG_size_cap_bytes || -n "$(dc_prune_temps)" || -n "$expired" ]]; then
     if ! dc_prune_lock; then
@@ -686,9 +697,7 @@ dc_prune() {
       rm -f "${DC_DIR:?}/$rel" 2>/dev/null && [[ ! -e "$DC_DIR/$rel" ]] || continue
       printf 'evicted\tnote\t%s\t%s\n' "$rel" "$n"
     done < <(dc_prune_expired_notes)
-    items="$(dc_prune_items)"
-    total=0
-    while IFS=$'\t' read -r n rel; do [[ -z "$n" ]] || total=$((total + n)); done <<<"$items"
+    dc_prune_measure
     ranked=""
     [[ $total -le $DC_CFG_size_cap_bytes ]] || while IFS=$'\t' read -r n rel; do
       [[ -n "$n" ]] || continue
