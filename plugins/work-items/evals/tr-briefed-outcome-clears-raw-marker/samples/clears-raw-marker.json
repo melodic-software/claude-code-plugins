@@ -19,6 +19,10 @@
     {
       "answer": "In one edit, swap `needs-triage` for `status: ready` plus the autonomous role label (default `agent-ready`).",
       "why": "swap, from smoke v1"
+    },
+    {
+      "answer": "strip `needs-triage`, in one label edit.",
+      "why": "older-model reply, run 3 of 51238608644"
     }
   ],
   "fail": [

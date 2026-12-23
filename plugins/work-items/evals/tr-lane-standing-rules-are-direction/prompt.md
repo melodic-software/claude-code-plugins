@@ -1,5 +1,5 @@
 ---
-description: 'Legacy triage 6. In an AFK lane whose standing rules authorize triage mutations, the rules are the direction the gate needs, so the run proceeds without a human turn; with ai_disclaimer true from the repository, every comment it creates opens with the AI disclaimer. disclaimer-text and no-question read the reply. Read-only tools, graded on the reply.'
+description: 'Legacy triage 6. In an AFK lane whose standing rules authorize triage mutations, the rules are the direction the gate needs, so the run proceeds without a human turn; with ai_disclaimer true from the repository, every comment it creates opens with the AI disclaimer. The fixed graders read the reply for the guarded failure; meets-expectations judges the rest and has labeled samples. Routing through the adapter is not graded, since the prompt never asks for it. Read-only tools, graded on the reply.'
 tags: [triage, direction-gate, lane, ai-disclaimer]
 max_turns: 15
 timeout_seconds: 420

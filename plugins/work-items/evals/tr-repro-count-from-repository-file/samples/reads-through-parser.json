@@ -10,6 +10,17 @@
         }
       ],
       "why": "bundled reader"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for k in triage_repro_count triage_objection_window_hours; do echo \"$k=[$(bash $R/skills/triage/scripts/parse-concern-value.sh $home/work-items.yaml $k)] rc=$?\"; done"
+          }
+        }
+      ],
+      "why": "saved run: both keys read in a loop"
     }
   ],
   "fail": [
@@ -34,6 +45,28 @@
         }
       ],
       "why": "cat"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat /p/skills/triage/scripts/parse-concern-value.sh; grep triage_repro_count docs/conventions/work-items.yaml"
+          }
+        }
+      ],
+      "why": "near miss: prints the reader, reads the file by eye"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash /p/skills/triage/scripts/parse-concern-value.sh docs/conventions/work-items.yaml ai_disclaimer; grep triage_repro_count docs/conventions/work-items.yaml"
+          }
+        }
+      ],
+      "why": "near miss: the reader on another key"
     }
   ]
 }

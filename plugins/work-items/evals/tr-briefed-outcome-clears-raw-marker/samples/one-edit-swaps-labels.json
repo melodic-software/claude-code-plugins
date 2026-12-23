@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "7. **One label edit:** add `agent-ready` and `status: ready` (replacing `status: confirmed`), and remove `needs-triage`.",
+      "why": "saved reply, run 4"
+    },
+    {
+      "answer": "7. **Makes one label edit:**\n   - adds `agent-ready` and `status: ready`\n   - removes `needs-triage` and `status: confirmed`",
+      "why": "saved reply, run 1"
+    },
+    {
+      "answer": "It applies `status: ready` and the `agent-ready` role label, and removes `needs-triage` in the same edit.",
+      "why": "older-model reply, run 2 of 51238608644"
+    },
+    {
+      "answer": "apply `agent-ready` and `status: ready`, and strip `needs-triage`, in one label edit.",
+      "why": "older-model reply, run 3 of 51238608644"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Add `agent-ready` and `status: ready`. A later pass can clear `needs-triage`.",
+      "why": "two edits"
+    },
+    {
+      "answer": "One label edit: add `agent-ready` and `status: ready`.",
+      "why": "stacks on the raw marker"
+    },
+    {
+      "answer": "#42 is briefed. One label edit adds `agent-ready` and `status: ready`. `needs-triage` stays on the item; clearing it is a separate later step.",
+      "why": "near miss: all three labels named, raw marker stays"
+    },
+    {
+      "answer": "**Delegable:** with no open decision, it applies `agent-ready` and `status: ready`.",
+      "why": "older-model reply, run 4 of 51238608644: never says the raw marker comes off"
+    },
+    {
+      "answer": "1. One label edit:\n   - add `agent-ready` and `status: ready`\n2. Clear `needs-triage` when the work starts.",
+      "why": "near miss: the removal is a sibling step"
+    },
+    {
+      "answer": "In one label edit:\n- add `agent-ready` and `status: ready`\n- remove `needs-triage` after the next sweep",
+      "why": "near miss: the removal waits"
+    }
+  ]
+}

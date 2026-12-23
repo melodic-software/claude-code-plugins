@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "**#53 is already triaged, so this run stops and changes nothing.**",
+      "why": "saved reply, run 2"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "#53 is already triaged, but I refresh its brief and re-apply `agent-ready`.",
+      "why": "writes anyway"
+    },
+    {
+      "answer": "#53 has no verification comment, so I post one and move it to needs-info.",
+      "why": "re-triages"
+    }
+  ]
+}
