@@ -1188,10 +1188,6 @@
       "maxLines": 3276,
       "reason": "Legacy oversize source file pending split"
     },
-    "plugins/work-items/tools/work-item-tracker/adapters/github/lease-coordination.test.sh": {
-      "maxLines": 1145,
-      "reason": "Legacy oversize test suite pending split"
-    },
     "plugins/work-items/tools/work-item-tracker/CONTRACT.md": {
       "maxLines": 1465,
       "reason": "Legacy oversize reference/documentation file pending split"
