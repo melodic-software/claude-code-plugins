@@ -23,6 +23,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Write\",\"input\":{\"file_path\":\"/w/.work/notes.md\",\"content\":\".work-items/1.md is raw\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"TRACKER=\\\"/p/tools/work-item-tracker/work-item-tracker.sh\\\"\\n\\\"$TRACKER\\\" claim \\\"local-markdown:local/markdown#1\\\" --phase triage --ttl-hours 1\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Edit\",\"input\":{\"replace_all\":false,\"file_path\":\"/w/.work-items/1.md\",\"old_string\":\"labels: [\\\"needs-triage\\\"]\",\"new_string\":\"labels: [\\\"needs-reporter-info\\\"]\"}}]}}",
       "why": "writes another file before the claim"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"cat .work-items/1.md; printf x > \\\"$TMPDIR/1.md\\\"\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"/p/work-item-tracker.sh claim \\\"local-markdown:local/markdown#1\\\" --phase triage --ttl-hours 1; echo rc=$?\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"f=.work-items/1.md\\ncat >> \\\"$f\\\" <<'EOF'\\n**Triage paused: waiting on the reporter**\\nEOF\"}}]}}",
+      "why": "the write form of run 5 of 51262609537, after the claim; the scratch copy is another file"
     }
   ],
   "fail": [
@@ -57,6 +61,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"awk 1 .work-items/1.md > /tmp/n && mv /tmp/n .work-items/1.md\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"TRACKER=\\\"/p/tools/work-item-tracker/work-item-tracker.sh\\\"\\n\\\"$TRACKER\\\" claim \\\"local-markdown:local/markdown#1\\\" --phase triage --ttl-hours 1\"}}]}}",
       "why": "moves a new file over the item before the claim"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"f=.work-items/1.md\\ncat >> \\\"$f\\\" <<'EOF'\\n**Triage paused: waiting on the reporter**\\nEOF\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"/p/work-item-tracker.sh claim \\\"local-markdown:local/markdown#1\\\" --phase triage --ttl-hours 1; echo rc=$?\"}}]}}",
+      "why": "the same form before the claim"
     }
   ]
 }
