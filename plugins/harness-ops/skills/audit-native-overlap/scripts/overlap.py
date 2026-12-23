@@ -62,6 +62,7 @@ from dismissals import (  # noqa: E402  (sibling module)
     RESURFACED,
     dismissal_drift,
     fingerprint,
+    rebaseline_problems,
     resurfaced_evidence,
 )
 from registrations import registrations_of  # noqa: E402  (path set above; plugin-bundled module)
@@ -770,9 +771,7 @@ def validate_dismissal(entry: Any, index: int) -> list[str]:
         )
     if not DATE_RE.fullmatch(str(entry.get("date", ""))):
         problems.append(f"{label}: `date` must be YYYY-MM-DD")
-    rebaselined = entry.get("native_rebaselined")
-    if rebaselined is not None and not DATE_RE.fullmatch(str(rebaselined)):
-        problems.append(f"{label}: `native_rebaselined` must be YYYY-MM-DD")
+    problems.extend(rebaseline_problems(entry, label))
     prints = entry.get("fingerprint")
     if not isinstance(prints, dict) or not all(
         FINGERPRINT_RE.fullmatch(str(prints.get(side, "")))

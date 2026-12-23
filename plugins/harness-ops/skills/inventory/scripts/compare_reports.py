@@ -108,7 +108,9 @@ def _covers(allowed: str, pointer: str) -> bool:
     return pointer == allowed or pointer.startswith(allowed + "/")
 
 
-def compare(old: Any, new: Any, allow: list[dict] | None = None) -> dict:
+def compare(
+    old: Any, new: Any, allow: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
     """The classified changes from `old` to `new`, with `failed` set when a
     value->value change is not covered by `allow`."""
     changes: list[dict] = []

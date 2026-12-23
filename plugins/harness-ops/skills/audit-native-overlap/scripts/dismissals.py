@@ -7,7 +7,8 @@ Python 3.11+, standard library only.
 from __future__ import annotations
 
 import hashlib
-from typing import Any
+import re
+from typing import Any, cast
 
 REASON_MAX = 300
 FINGERPRINT_LEN = 32
@@ -24,14 +25,23 @@ def fingerprint(text: str | None) -> str | None:
 def dismissal_drift(
     dismissal: dict[str, Any], native_text: str | None, component_text: str | None
 ) -> list[str]:
-    recorded = dismissal.get("fingerprint")
-    recorded = recorded if isinstance(recorded, dict) else {}
+    found = dismissal.get("fingerprint")
+    recorded = cast("dict[str, Any]", found) if isinstance(found, dict) else {}
     drift: list[str] = []
     for side, text in (("native", native_text), ("component", component_text)):
         current = fingerprint(text)
         if current is not None and current != recorded.get(side):
             drift.append(side)
     return drift
+
+
+def rebaseline_problems(dismissal: dict[str, Any], label: str) -> list[str]:
+    """`native_rebaselined` is the date a native fingerprint was recomputed from
+    docs text with no new ruling."""
+    date = dismissal.get("native_rebaselined")
+    if date is None or re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(date)):
+        return []
+    return [f"{label}: `native_rebaselined` must be YYYY-MM-DD"]
 
 
 def resurfaced_evidence(resurfaced: dict[str, Any] | None) -> list[str]:

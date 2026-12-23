@@ -19,7 +19,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-from typing import ClassVar
+from typing import Any, ClassVar
 from unittest import mock
 
 import inventory as inv
@@ -108,7 +108,7 @@ class TestCliHalves(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.base = pathlib.Path(tmp.name)
 
-    def run_main(self, *argv: str) -> dict:
+    def run_main(self, *argv: str) -> dict[str, Any]:
         out = io.StringIO()
         with (
             mock.patch.object(report, "managed_policy_dir", return_value=None),

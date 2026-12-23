@@ -13,6 +13,7 @@ import pathlib
 import shutil
 import tempfile
 import unittest
+from typing import Any
 from unittest import mock
 
 import compare_reports as cr
@@ -65,7 +66,7 @@ class TestClassification(unittest.TestCase):
         self.assertEqual(cr.compare(_report(), new)["changes"], [])
 
     def test_a_page_served_stale_is_no_change_in_a_real_report(self) -> None:
-        def report(directory: str, name: str, extra: dict) -> dict:
+        def report(directory: str, name: str, extra: dict[str, Any]) -> dict[str, Any]:
             page = (
                 "## All commands\n\n| `/add-dir` | Add a directory |\n",
                 None,

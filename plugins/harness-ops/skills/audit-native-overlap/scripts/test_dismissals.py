@@ -9,6 +9,7 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -16,7 +17,7 @@ import dismissals
 import overlap
 
 
-def dismissal(**extra: object) -> dict:
+def dismissal(**extra: object) -> dict[str, Any]:
     return {
         "native": {"name": "commit", "class": "bundled-skill"},
         "component": {"plugin": "source-control", "skill": "commit", "kind": "skill"},
