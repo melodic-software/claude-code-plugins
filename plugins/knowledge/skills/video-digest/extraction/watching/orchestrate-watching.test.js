@@ -1,3 +1,4 @@
+import { deduplicateFrames as realDeduplicateFrames } from "@melodic/video-digestion/frames/dedup";
 import { describe, expect, it, vi } from "vitest";
 
 import { cuesInMediaTime, watchingInVideoTime } from "../lib/time-range.js";
@@ -375,5 +376,102 @@ describe("orchestrateWatching", () => {
       expect(frame.timestampSec).toBeGreaterThanOrEqual(range.fromSec);
       expect(frame.timestampSec).toBeLessThanOrEqual(range.toSec);
     }
+  });
+
+  it("drops an anchor that hashes like the scene frame before it in the second dedup pass", async () => {
+    const hashes = {
+      "/tmp/scene_0001.png": "0000000000000000",
+      "/tmp/scene_0002.png": "ffffffffffffffff",
+      "/tmp/anchor_5.png": "0000000000000001",
+      "/tmp/anchor_15.png": "00000000ffffffff",
+    };
+    const hashImageFile = vi.fn(async (path) => hashes[path]);
+
+    const state = await orchestrateWatching(
+      {
+        videoPath: "/tmp/video.mp4",
+        framesDir: "/tmp/frames",
+        contactSheetsDir: "/tmp/sheets",
+        cues: [],
+        maxFrameGapSec: 120,
+      },
+      {
+        extractSceneFrames: vi.fn(async () => ({
+          method: "scene-detection",
+          count: 2,
+          sceneCount: 2,
+          frames: [0, 10].map((t, i) => ({
+            path: `/tmp/scene_000${i + 1}.png`,
+            file: `scene_000${i + 1}.png`,
+            timestampSec: t,
+          })),
+        })),
+        deduplicateFrames: (inputs, options, deps) =>
+          realDeduplicateFrames(inputs, options, { hashImage: hashImageFile, ...deps }),
+        hashImageFile,
+        createContactSheet: vi.fn(async () => null),
+        probeVideoDuration: vi.fn(async () => ({ durationSec: 20, formatName: "mp4" })),
+        extractAnchorFrames: vi.fn(async () =>
+          [5, 15].map((t) => ({
+            path: `/tmp/anchor_${t}.png`,
+            file: `anchor_${t}.png`,
+            timestampSec: t,
+          })),
+        ),
+        log: { info: vi.fn(), warn: vi.fn() },
+      },
+    );
+
+    expect(state.uniqueFrames.map(({ file, phash }) => [file, phash])).toEqual([
+      ["scene_0001.png", "0000000000000000"],
+      ["scene_0002.png", "ffffffffffffffff"],
+      ["anchor_15.png", "00000000ffffffff"],
+    ]);
+    expect(hashImageFile.mock.calls.map(([path]) => path)).toEqual([
+      "/tmp/scene_0001.png",
+      "/tmp/scene_0002.png",
+      "/tmp/anchor_5.png",
+      "/tmp/anchor_15.png",
+    ]);
+  });
+
+  it.each([
+    { sheets: 7, highVolume: false },
+    { sheets: 8, highVolume: true },
+  ])("reports highVolume=$highVolume for $sheets contact sheets", async ({ sheets, highVolume }) => {
+    const frameCount = sheets * 16;
+    const state = await orchestrateWatching(
+      {
+        videoPath: "/tmp/video.mp4",
+        framesDir: "/tmp/frames",
+        contactSheetsDir: "/tmp/sheets",
+        cues: [],
+        maxFrameGapSec: 3600,
+      },
+      {
+        extractSceneFrames: vi.fn(async () => ({
+          method: "scene-detection",
+          count: frameCount,
+          sceneCount: frameCount,
+          frames: Array.from({ length: frameCount }, (_, i) => ({
+            path: `/tmp/scene_${i}.png`,
+            file: `scene_${i}.png`,
+            timestampSec: i * 20,
+          })),
+        })),
+        deduplicateFrames: passThroughDedup(),
+        createContactSheet: vi.fn(async (paths, outputPath) => ({
+          outputPath,
+          inputPaths: paths,
+          frameCount: paths.length,
+        })),
+        probeVideoDuration: vi.fn(async () => ({ durationSec: 3600, formatName: "mp4" })),
+        extractAnchorFrames: vi.fn(async () => []),
+        log: { info: vi.fn(), warn: vi.fn() },
+      },
+    );
+
+    expect(state.contactSheets).toHaveLength(sheets);
+    expect(state.highVolume).toBe(highVolume);
   });
 });

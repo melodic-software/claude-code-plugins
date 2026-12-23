@@ -95,13 +95,8 @@ nested_agents() {
       if (n < 2) next
       if (seg[n] != "AGENTS.md") next
       for (i = 1; i < n; i++) {
-        if (seg[i] == ".claude" || seg[i] == ".codex" || seg[i] == ".cursor" ||
-            seg[i] == ".gemini" ||
-            seg[i] ~ /^((exact|external|private|readonly|remove)_)*dot_(claude|codex|cursor|gemini)$/ ||
-            seg[i] == ".github" || seg[i] == "node_modules" ||
-            seg[i] == "vendor" || seg[i] == ".git" ||
-            seg[i] == "fixtures" || seg[i] == "__fixtures__" ||
-            seg[i] == "evals" || seg[i] == "testdata") next
+        if (seg[i] ~ /^(\.(claude|codex|cursor|gemini|github|git)|node_modules|vendor|fixtures|__fixtures__|evals|testdata)$/ ||
+            seg[i] ~ /^((exact|external|private|readonly|remove)_)*dot_(claude|codex|cursor|gemini)$/) next
       }
       print
     }
@@ -109,19 +104,19 @@ nested_agents() {
 }
 
 is_unwired() {
-  local agents="$1" dir want entry blocked=1
+  local agents="$1" dir want entry blocked=0
   dir="$(dirname "$agents")"
   want="$(il_realpath "$agents")"
   while :; do
     for entry in "$dir/CLAUDE.md" "$dir/.claude/CLAUDE.md" "$dir/CLAUDE.local.md"; do
       [[ -f "$entry" ]] || continue
-      blocked=0
+      blocked=1
       il_reaches "$entry" "$want" && return 1
     done
     [[ "$dir" == "." ]] && break
     dir="$(dirname "$dir")"
   done
-  return "$blocked"
+  ((blocked))
 }
 
 finding_line() {

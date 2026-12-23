@@ -83,6 +83,12 @@ def record_text(record: dict) -> tuple[str, str] | None:
     return None
 
 
+def first_term(text: str, terms: list[str]) -> str | None:
+    """The first of `terms` the text holds, ignoring case."""
+    lowered = text.lower()
+    return next((t for t in terms if t.lower() in lowered), None)
+
+
 def snippet(redacted: str, term: str) -> str:
     at = redacted.lower().find(term.lower())
     start = max(0, at - LEAD_CHARS) if at >= 0 else 0
@@ -196,7 +202,7 @@ def history_matches(
             continue
         if projects is not None and project_slug(prompt) not in projects:
             continue
-        term = next((t for t in terms if t.lower() in text.lower()), None)
+        term = first_term(text, terms)
         if term is not None:
             found.append((prompt, term))
     found.sort(
@@ -244,12 +250,13 @@ def main(argv: list[str]) -> int:
 
 def _scan_transcript_file(
     path: Path,
-    search: tuple[list[str], list[str], set[str]],
+    terms: list[str],
+    skip: set[str],
     publisher: Any,
     remaining: int,
 ) -> tuple[int, bool, bool]:
-    terms, lowered_terms, skip = search
     per_session = 0
+    shown = None
     for record in transcript_reader.iter_records(path):
         session = record.get("sessionId")
         session = session if isinstance(session, str) and session else path.stem
@@ -259,21 +266,19 @@ def _scan_transcript_file(
         if found is None:
             continue
         role, text = found
-        lowered = text.lower()
-        term = next(
-            (t for t, lt in zip(terms, lowered_terms, strict=True) if lt in lowered),
-            None,
-        )
+        term = first_term(text, terms)
         if term is None:
             continue
         if per_session >= remaining:
             return per_session, True, False
         if per_session >= PER_SESSION:
             return per_session, False, True
+        if shown is None:
+            shown = publisher.redact(str(path))
         stamp = record.get("timestamp")
         line = {
             "session": session,
-            "file": publisher.redact(str(path)),
+            "file": shown,
             "time": stamp if isinstance(stamp, str) else "",
             "role": role,
             "term": term,
@@ -291,21 +296,19 @@ def scan(
         print(line, file=sys.stderr)
 
     terms = [t.strip() for t in args.term]
-    lowered_terms = [t.lower() for t in terms]
     skip = set(args.skip_session)
     files = {f for d in args.dir for f in d.glob("*.jsonl") if f.is_file()}
     newest_first = sorted(files, key=lambda f: f.stat().st_mtime, reverse=True)
 
     printed = read = unreadable = capped_sessions = 0
     stopped_early = False
-    search = (terms, lowered_terms, skip)
     for path in newest_first:
         if path.stem in skip:
             continue
         read += 1
         try:
             added, stopped_early, capped = _scan_transcript_file(
-                path, search, publisher, MAX_MATCHES - printed
+                path, terms, skip, publisher, MAX_MATCHES - printed
             )
             printed += added
             capped_sessions += int(capped)

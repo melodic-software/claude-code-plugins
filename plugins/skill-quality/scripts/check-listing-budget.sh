@@ -48,6 +48,8 @@ while [[ "${1:-}" == -* ]]; do
 done
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=./skill-frontmatter.sh
+source "$SCRIPT_DIR/skill-frontmatter.sh"
 REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
 HAVE_GIT=0
 if [[ -n "$REPO_ROOT" && -d "$REPO_ROOT" ]]; then
@@ -164,27 +166,19 @@ if (($# > 0)); then
   ROOTS=("$@")
   EXPLICIT_ROOTS=1
 else
-  if [[ -n "${CHECK_SKILL_SKILLS_ROOT:-}" ]]; then
-    SINGLE_ROOT="$CHECK_SKILL_SKILLS_ROOT"
-  elif [[ -n "${CLAUDE_PROJECT_DIR:-}" ]]; then
-    SINGLE_ROOT="$CLAUDE_PROJECT_DIR/.claude/skills"
-  elif [[ "$HAVE_GIT" == 1 ]]; then
-    SINGLE_ROOT="$REPO_ROOT/.claude/skills"
-  else
-    printf 'Error: not in a git repo and no skills root set — set CHECK_SKILL_SKILLS_ROOT (or CLAUDE_PROJECT_DIR), pass an explicit skills root, or run from inside a git repository\n' >&2
-    exit 2
-  fi
-  if [[ "$SINGLE_ROOT" != /* && ! "$SINGLE_ROOT" =~ ^[A-Za-z]:[\\/] ]]; then
-    if [[ -n "${CLAUDE_PROJECT_DIR:-}" ]]; then
-      SINGLE_ROOT="$CLAUDE_PROJECT_DIR/$SINGLE_ROOT"
-    elif [[ "$HAVE_GIT" == 1 ]]; then
-      SINGLE_ROOT="$REPO_ROOT/$SINGLE_ROOT"
-    else
-      printf 'Error: relative skills root %s needs CLAUDE_PROJECT_DIR or a git repository to anchor against\n' "$SINGLE_ROOT" >&2
+  skill_settings::skills_root "$HAVE_GIT" "$REPO_ROOT"
+  case $? in
+    1)
+      printf 'Error: not in a git repo and no skills root set — set CHECK_SKILL_SKILLS_ROOT (or CLAUDE_PROJECT_DIR), pass an explicit skills root, or run from inside a git repository\n' >&2
       exit 2
-    fi
-  fi
-  ROOTS=("$SINGLE_ROOT")
+      ;;
+    2)
+      printf 'Error: relative skills root %s needs CLAUDE_PROJECT_DIR or a git repository to anchor against\n' "$SKILLS_ROOT" >&2
+      exit 2
+      ;;
+    *) ;;
+  esac
+  ROOTS=("$SKILLS_ROOT")
 fi
 
 CONTRIB_FILE="$(mktemp)"
@@ -232,7 +226,7 @@ fi
 
 if ! AWK_RESULT="$(LC_ALL=C awk -F'\t' \
   -v max="$MAX_DESC_CHARS" -v joiner_chars="$JOINER_CHARS" -v out="$CONTRIB_FILE" \
-  -v wf_out="$WORKFLOW_FILE" '
+  -v wf_out="$WORKFLOW_FILE" "$SKILL_FRONTMATTER_AWK_STRIP_COMMENT"'
   BEGIN {
     FM_TRUE["true"]; FM_TRUE["yes"]; FM_TRUE["on"]; FM_TRUE["1"]
     # One two-byte character (U+00E9): an awk that reads UTF-8 whatever the
@@ -429,35 +423,6 @@ if ! AWK_RESULT="$(LC_ALL=C awk -F'\t' \
   }
   function normalize_bool(v) { return tolower(trim_ws(strip_quotes(trim_ws(v)))) }
   function strip_trailing_nl(v) { sub(/\n+$/, "", v); return v }
-  # Cut a trailing YAML comment from a plain or flow scalar. A quoted scalar
-  # ends at its closing quote and anything after it is comment; a plain scalar
-  # ends at the first whitespace-preceded `#`. An unterminated quote is left
-  # whole, because malformed YAML is not for this helper to guess at.
-  # \047 is a single quote: the program is single-quoted by the shell, so
-  # spelling the character out would end it mid-expression.
-  function fm_strip_comment(v,   n, q, i, ch) {
-    n = length(v)
-    if (n == 0) return v
-    q = substr(v, 1, 1)
-    if (q == "\"" || q == "\047") {
-      i = 2
-      while (i <= n) {
-        ch = substr(v, i, 1)
-        if (q == "\"" && ch == "\\") { i += 2; continue }
-        if (ch == q) {
-          # A single-quoted YAML scalar escapes one quote by doubling it.
-          if (q == "\047" && substr(v, i + 1, 1) == "\047") { i += 2; continue }
-          return substr(v, 1, i)
-        }
-        i++
-      }
-      return v
-    }
-    # A value that opens with `#` is all comment: the scalar is empty.
-    if (q == "#") return ""
-    if (match(v, /[[:space:]]+#/)) return substr(v, 1, RSTART - 1)
-    return v
-  }
   # Text capture for the budget count, not a full YAML parser: a frontmatter key
   # sits at column 0, so every indented line is block content and the first
   # column-0 line is the next key. Collecting on that boundary ignores the
@@ -553,51 +518,21 @@ fi
 
 DESC_WARN_DEFAULT=350
 DESC_FIELD_CAP=1024
-resolve_desc_warn() {
-  local lib="$SCRIPT_DIR/../lib" home rel value status layers=()
-  DESC_WARN="$DESC_WARN_DEFAULT"
-  DESC_WARN_LAYER="default"
-  ((HAVE_GIT)) || return 0
-  home="$(bash "$lib/resolve-convention-home.sh" --root "$REPO_ROOT" 2>/dev/null)"
-  case $? in
-    0) layers=("$home/skill-quality.yaml" "$home/skill-quality.local.yaml") ;;
-    1) layers=("docs/conventions/skill-quality.yaml" "docs/conventions/skill-quality.local.yaml") ;;
-    3)
-      printf 'Note: the convention-home pointer region does not resolve (see lib/resolve-convention-home.sh --explain): description_warn uses its default\n' >&2
-      return 0
-      ;;
-    *) return 0 ;;
-  esac
-  for rel in "${layers[@]}"; do
-    [[ -f "$REPO_ROOT/$rel" ]] || continue
-    value="$(bash "$lib/parse-concern-value.sh" --strict "$REPO_ROOT/$rel" description_warn 2>/dev/null)"
-    status=$?
-    value="${value//$'\r'/}"
-    if ((status != 0)); then
-      printf 'Note: %s does not parse; that layer is dropped and description_warn resolves to %d unless a later layer sets it\n' \
-        "$rel" "$DESC_WARN_DEFAULT" >&2
-    elif [[ -z "$value" ]]; then
-      continue
-    elif [[ "$value" =~ ^[1-9][0-9]{0,3}$ ]] && ((value <= DESC_FIELD_CAP)); then
-      DESC_WARN="$value"
-      DESC_WARN_LAYER="$rel"
-      continue
-    else
-      printf "Note: %s: description_warn is '%s', not a whole number from 1 to %d; that layer is dropped and description_warn resolves to %d unless a later layer sets it\n" \
-        "$rel" "$value" "$DESC_FIELD_CAP" "$DESC_WARN_DEFAULT" >&2
-    fi
-    DESC_WARN="$DESC_WARN_DEFAULT"
-    DESC_WARN_LAYER="default"
-  done
+# shellcheck disable=SC2329  # called by name from skill_settings
+budget_note() {
+  printf 'Note: %s\n' "$1" >&2
 }
 
 WORKFLOW_WARNS=()
 if ((WORKFLOW_COUNT > 0)); then
-  resolve_desc_warn
+  if ((HAVE_GIT)); then
+    skill_settings::load_layers "$REPO_ROOT" budget_note "description_warn uses its default"
+  fi
+  skill_settings::resolve description_warn "$DESC_WARN_DEFAULT" "$DESC_FIELD_CAP" budget_note
   while IFS=$'\t' read -r len wname wpath; do
-    ((len > DESC_WARN)) || continue
+    ((len > SETTING_VALUE)) || continue
     printf -v warn_line 'WARN: workflow %s listing text is %d chars (description - whenToUse), above the description_warn setting %d from %s: %s' \
-      "$wname" "$len" "$DESC_WARN" "$DESC_WARN_LAYER" "$wpath"
+      "$wname" "$len" "$SETTING_VALUE" "$SETTING_LAYER" "$wpath"
     WORKFLOW_WARNS+=("$warn_line")
   done <"$WORKFLOW_FILE"
 fi
@@ -656,12 +591,13 @@ if ((TOTAL > BUDGET_CHARS)); then
   printf 'This is an estimate against a configurable default, not a live measurement — run\n'
   # shellcheck disable=SC2016  # single quotes deliberate: the backticks are literal, not shell expansion
   printf '`/doctor` in a live session for the authoritative resolved cost and contributors.\n'
-elif ((BAND)); then
-  print_workflow_warns
-  printf 'CHECK-LISTING-BUDGET: OK — aggregate %d chars within every budget (smallest %d chars).\n' "$TOTAL" "$BUDGET_CHARS"
 else
   print_workflow_warns
-  printf 'CHECK-LISTING-BUDGET: OK — aggregate %d/%d chars within budget.\n' "$TOTAL" "$BUDGET_CHARS"
+  if ((BAND)); then
+    printf 'CHECK-LISTING-BUDGET: OK — aggregate %d chars within every budget (smallest %d chars).\n' "$TOTAL" "$BUDGET_CHARS"
+  else
+    printf 'CHECK-LISTING-BUDGET: OK — aggregate %d/%d chars within budget.\n' "$TOTAL" "$BUDGET_CHARS"
+  fi
 fi
 
 exit 0

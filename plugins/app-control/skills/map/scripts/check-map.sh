@@ -168,9 +168,9 @@ while IFS= read -r line; do
   done
 done < <(unfenced "$dir/SKILL.md" | { grep -E '^- .*\|[[:space:]]*(features/|entry points:)' || true; })
 
-mapfile -t feature_list < <(printf '%s\n' "${!features[@]}" | LC_ALL=C sort)
+feature_list=()
+((${#features[@]} == 0)) || mapfile -t feature_list < <(printf '%s\n' "${!features[@]}" | LC_ALL=C sort)
 for f in "${feature_list[@]}"; do
-  [[ -n "$f" ]] || continue
   [[ -n "${indexed[$f]:-}" ]] || finding index-missing "$f" "no index line names this feature file"
   [[ "${features[$f]}" == readme ]] || continue
 
@@ -234,12 +234,9 @@ if [[ -d "$dir/shared" ]]; then
     name="${item#shared/}"
     # shellcheck disable=SC2016 # $ is a regex character to escape, not an expansion
     escaped="$(printf '%s' "$name" | sed 's/[][\.*^$()+?{}|]/\\&/g')"
-    users=0
-    for f in "${feature_list[@]}"; do
-      [[ -n "$f" ]] || continue
-      if grep -qE "shared/$escaped([^A-Za-z0-9._-]|\$)" "$dir/$f"; then users=$((users + 1)); fi
-    done
-    ((users >= 2)) || finding shared-use "$item" "named by $users feature file(s); shared/ holds only what two or more use"
+    users=()
+    ((${#feature_list[@]} == 0)) || mapfile -t users < <(cd "$dir" && grep -lE "shared/$escaped([^A-Za-z0-9._-]|\$)" "${feature_list[@]}")
+    ((${#users[@]} >= 2)) || finding shared-use "$item" "named by ${#users[@]} feature file(s); shared/ holds only what two or more use"
     readme="$dir/$item"
     [[ -d "$readme" ]] && readme="$readme/README.md"
     if [[ ! -f "$readme" ]]; then

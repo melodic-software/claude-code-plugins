@@ -4,11 +4,11 @@ Each task in this repository's delivery lifecycle, automated or attended, from p
 a merged pull request and on into post-merge, release and maintenance work. An automated task is
 one workflow in `.github/workflows/`, or one distinct job or activity inside one. An attended task
 is a step a person runs in their own Claude Code session. Post-deployment tasks stay off the map
-until a production repository exists (ledger Q1023). The rules each lane follows live
+until a production repository exists. The rules each lane follows live
 in [the PR pipeline contract](../pr-pipeline/README.md) and `docs/conventions/pr-pipeline.yaml`;
 this map only places the tasks.
 
-This map is a point-in-time snapshot, written by hand. **As of**: 2026-12-22, every
+This map is a point-in-time snapshot, written by hand. **As of**: 2026-12-23, every
 `.github/workflows/*.yml` file has a row, named in its Task cell or its Shape cell, and every
 plugin in `.claude-plugin/marketplace.json` is listed once under [Plugins](#plugins). Required CI
 runs `scripts/check-lifecycle-map.sh --check` to enforce that file and plugin parity, except that a
@@ -88,7 +88,7 @@ So the table has only the step and what it produces.
 | Skill-edit proposal generation (`_measure-skill-edit-propose.yml`) | step in `measure-skill-edit.yml` | runner | yes | called by `measure-skill-edit.yml` | main checkout; baseline pass artifacts and SHA-256 hashes | credential-scanned proposal artifact and SHA-256 | no runs of its own: it runs inside its caller's runs, so its row carries it | no transcripts in window |
 | Skill-edit proposal scan (`_measure-skill-edit-scan.yml`) | step in `measure-skill-edit.yml` | runner | no | called by `measure-skill-edit.yml` | main checkout; proposal artifact and expected SHA-256 | credential-scanned edit patch artifact and SHA-256 | no runs of its own: it runs inside its caller's runs, so its row carries it | none: no model |
 | Skill-edit pass comparison (`_measure-skill-edit-compare.yml`) | step in `measure-skill-edit.yml` | runner | no | called by `measure-skill-edit.yml` | main checkout; baseline, edit, and candidate pass artifacts | win verdict artifact and manifest SHA-256 | no runs of its own: it runs inside its caller's runs, so its row carries it | none: no model |
-| Pull request review (`on-pull-request-review.yml`) | own run | runner | yes | `pull_request` / `pull_request_target` opened, synchronize, ready_for_review, reopened; `workflow_dispatch` | `automation.json`; PR diff and review threads | deterministic merge-risk summary; code, security, and advisory spec-verify summaries; `review` verdict; OTel telemetry artifact | no runs yet | `review-pull-request` in `melodic-software/ci-workflows` |
+| Pull request review (`on-pull-request-review.yml`) | own run | runner | yes | `pull_request` opened, synchronize, ready_for_review, reopened, unlabeled; `workflow_dispatch` | `automation.json`; PR diff and review threads | deterministic merge-risk summary; code, security, and advisory spec-verify summaries; `review` verdict; OTel telemetry artifact | no runs yet | `review-pull-request` in `melodic-software/ci-workflows` |
 | Pull request merge (`on-pull-request-merge.yml`) | own run | git host | no | `workflow_run` (`On Pull Request Review`, `PR Require Checks`); `pull_request_target`; `workflow_dispatch` | `automation.json`; review verdict; PR state | native auto-merge armed/disarmed, merge-queue enqueued/dequeued, or squash-merged via OIDC broker | no runs yet | none: no model |
 | Relay review signal (`on-review-signal.yml`) | own run | git host | no | `pull_request_review` (`submitted`) | same-repo non-draft PR review event | zero-secret `workflow_run` signal for `on-pull-request-unblock.yml` | no runs yet | none: no model |
 | Pull request unblock (`on-pull-request-unblock.yml`) | own run | git host | yes | `workflow_run` (`On Pull Request Review`, `PR Require Checks`, `On Review Signal` completed); `workflow_dispatch` | `automation.json`; PR checks, unresolved threads, and opinionated reviews | bounded root-cause fix push (at most 3 rounds) or `needs-human` escalation; OTel telemetry artifact | no runs yet | `unblock-pull-request` in `melodic-software/ci-workflows` |
@@ -103,7 +103,7 @@ So the table has only the step and what it produces.
 | File a revert record | step in `file-demotion-issues.yml` | tracker | no | the silent-revert canary completes on main | the commits the push brought | revert record issue for a reverted lanes App PR | no record of its own; the whole `file-demotion-issues.yml` run: 1086 runs, median 1.7 min per run | none: no model |
 | Label merge paths | step in `file-demotion-issues.yml` | git host | no | the silent-revert canary completes on main | the commits the push brought | merge-path labels on the merged and reverted PRs | no record of its own; the whole `file-demotion-issues.yml` run: 1086 runs, median 1.7 min per run | none: no model |
 | Report a red main | step in `file-demotion-issues.yml` | observability | no | a scheduled or dispatched PR Require Checks run fails on main | the failed run and its re-run | red-main log issue naming the culprit | no record of its own; the whole `file-demotion-issues.yml` run: 1086 runs, median 1.7 min per run | none: no model |
-| Close cleared records | step in `file-demotion-issues.yml` | tracker | no | a scheduled PR Require Checks run completes on main; `workflow_dispatch` with `close-cleared` | open records; main's run results | records main has cleared, closed | no record of its own; the whole `file-demotion-issues.yml` run: 1086 runs, median 1.7 min per run | none: no model |
+| Close cleared records | step in `file-demotion-issues.yml` | tracker | no | schedule, every 4 hours; `workflow_dispatch` with `close-cleared` | open records; main's run results | records main has cleared, closed | no record of its own; the whole `file-demotion-issues.yml` run: 1086 runs, median 1.7 min per run | none: no model |
 | Report a refused trigger | step in `file-demotion-issues.yml` and `upstream-apply-changelog.yml` | observability | no | both, when `verify-trigger` refuses a first attempt; `upstream-apply-changelog.yml`, also when it accepts one | the refusal reason; the account that started the run; the run on main that did not pass | one issue per workflow and refused account, closed by that account's next accepted run | no runs yet | none: no model |
 | Recover a red main (`on-red-main-recovery.yml`) | own run after `pr-require-checks.yml` | git host | no | a `push` run of PR Require Checks completes on main; `workflow_dispatch` | the completed run; `automation.json` | demotion issues opened or closed; signed revert PRs | no runs yet | `recover-red-main` in `melodic-software/ci-workflows`; no model |
 | Mutation test the change (`on-mutation-tests.yml`) | own run | runner | yes | schedule, daily; `workflow_dispatch` | `automation.json`; `main` history and test targets | job summary; mutation findings; OTel telemetry artifact | no runs yet | `run-mutation-tests` in `melodic-software/ci-workflows` |
@@ -115,7 +115,7 @@ So the table has only the step and what it produces.
 |---|---|---|---|---|---|---|---|---|
 | Build and queue the plugin release (`release-publish-plugins.yml`) | own run | git host | no | schedule; push to main that changes `.changes/`; `workflow_dispatch`; PR Require Checks completes on `release/plugins` | changelog fragments on main; release PR state | signed commit on `release/plugins`; release PR opened or updated; merge-queue enqueue | 1232 runs, median 0 min per run; no lane-outcome record (Actions runs API) | none: no model |
 | Changelog fragments for Dependabot merges (`release-generate-dependabot-changelog-fragments.yml`) | own run | git host | no | push to main that changes dependency manifests; schedule; `workflow_dispatch` | main history of Dependabot merges | commit on `release/dependabot-fragments`; PR with auto-merge armed | 34 runs, median 0.7 min per run; no lane-outcome record (Actions runs API) | none: no model |
-| Apply a Claude Code release (`upstream-apply-changelog.yml`) | own run | git host | yes | schedule, hourly; `workflow_dispatch` | Claude Code release list | handoff issues | 168 runs, median 0.5 min per run; no lane-outcome record in the runs read (rerun `work` with a larger `--runs`) | `apply-changelog`: 2 transcripts: skills harness-ops:changelog ×2; subagents Explore ×3, general-purpose ×2; `verify-env-scrub`: 3 transcripts: no skill or subagent call |
+| Apply a Claude Code release (`upstream-apply-changelog.yml`) | own run | git host | yes | schedule, every 4 hours; `workflow_dispatch` | Claude Code release list | handoff issues | 168 runs, median 0.5 min per run; no lane-outcome record in the runs read (rerun `work` with a larger `--runs`) | `apply-changelog`: 2 transcripts: skills harness-ops:changelog ×2; subagents Explore ×3, general-purpose ×2; `verify-env-scrub`: 3 transcripts: no skill or subagent call |
 | Select changelog release (`_upstream-apply-changelog-select.yml`) | step in `upstream-apply-changelog.yml` | orchestrator | no | called by `upstream-apply-changelog.yml` | default branch tip; optional release input | selected release version and initial credential leg | no runs of its own: it runs inside its caller's runs, so its row carries it | none: no model |
 | Apply changelog model leg (`_upstream-apply-changelog-leg.yml`) | step in `upstream-apply-changelog.yml` | runner | yes | called by `upstream-apply-changelog.yml` | release metadata; credential leg inputs | staged plan and sealed transcript | no runs of its own: it runs inside its caller's runs, so its row carries it | called for key, subscription, and fallback legs |
 | Subprocess env-scrub probe leg (`_upstream-apply-changelog-scrub.yml`) | step in `upstream-apply-changelog.yml` | runner | yes | called by `upstream-apply-changelog.yml` | release metadata; credential leg inputs | scrub verification result and sealed transcript | no runs of its own: it runs inside its caller's runs, so its row carries it | called for key, subscription, and fallback legs |
@@ -133,8 +133,8 @@ So the table has only the step and what it produces.
 | Delete stale branches (`maintenance-delete-stale-branches.yml`) | own run | git host | no | schedule, daily; `workflow_dispatch` | branches; PR and issue state; rulesets | branches deleted; ledger artifact | 7 runs, median 1.5 min per run; no lane-outcome record (Actions runs API) | none: no model |
 | Monitor merge-queue signals (`maintenance-monitor-signals.yml`) | own run | observability | no | schedule, every 2 hours; `workflow_dispatch` | `docs/conventions/pr-pipeline.yaml`; trusted-actors list; open PRs and `.changes/` fragments | stale release PR and unconsumed fragment blocker issues; stranded PR escalations | no runs yet | none: no model |
 | Scan code with CodeQL (`maintenance-scan-codeql.yml`) | own run | runner | no | schedule, daily; `workflow_dispatch` | `main` HEAD and last scan age; central `codeql-config.yaml` | CodeQL SARIF analysis upload (skips when unchanged and fresh) | no runs yet | none: no model |
-| Tidy code by area (`on-tidy-code.yml`) | own run | git host | yes | schedule, daily; `workflow_dispatch` | `automation.json`; open tidy PRs; churn records | tidy PRs; OTel telemetry artifact | no runs yet | `tidy-code` in `melodic-software/ci-workflows` |
-| Simplify code (`on-simplify-code.yml`) | own run after `on-pull-request-merge.yml` | git host | yes | schedule, daily; `on-pull-request-merge.yml` completes on `main`; `workflow_dispatch` | `automation.json`; main merge window; open PRs | periodic `chore/sweep-simplify` PR when threshold reached; OTel telemetry artifact | no runs yet | `simplify-code` in `melodic-software/ci-workflows` |
+| Tidy code by area (`on-tidy-code.yml`) | own run | git host | yes | schedule, daily; `workflow_dispatch` | `automation.json`; open tidy PRs; when each area was last tidied | tidy PRs; OTel telemetry artifact | no runs yet | `tidy-code` in `melodic-software/ci-workflows` |
+| Simplify code (`on-simplify-code.yml`) | own run after `on-pull-request-merge.yml` | git host | yes | schedule, daily; `on-pull-request-merge.yml` completes on `main`; `workflow_dispatch` | `automation.json`; main merge window; open PRs | periodic `chore/simplify-batch` PR when threshold reached; OTel telemetry artifact | no runs yet | `simplify-code` in `melodic-software/ci-workflows` |
 | Scan architecture (`on-scan-architecture.yml`) | own run | tracker | yes | schedule, daily; `workflow_dispatch` | `automation.json`; repository at `main`; open issues | architecture/improvement issues filed by the lanes App; OTel telemetry artifact | no runs yet | `scan-architecture` in `melodic-software/ci-workflows` |
 | Analyze telemetry (`on-telemetry-schedule.yml`) | own run | observability | no | schedule; `workflow_dispatch` | `automation.json`; workflow run telemetry | zero-LLM telemetry summary and bottleneck analysis | no runs yet | `analyze-telemetry` in `melodic-software/ci-workflows` |
 | Measure a skill edit (`measure-skill-edit.yml`) | own run | git host | yes | `workflow_dispatch` by a listed human | plugin and skill names; the skill's eval suite | draft PR when the edit scores better than the merged skill | no runs in window | no transcripts in window |
@@ -151,19 +151,15 @@ Plugin evals is the subject of that task, not part of it, so that alone does not
 | Plugin | Tasks that use it, and how |
 |---|---|
 | `ai-slop` | Required CI runs its `detect.sh` through the em-dash gate |
-| `architecture` | Scan the architecture loads it, and `improvement:find` runs `architecture:improve deepening --unattended` inline |
 | `bash-format` | Required CI runs its `lint-full.sh` |
 | `code-metrics` | Required CI runs its `audit-size.sh --check` |
-| `code-tidying` | Tidy code by area loads `code-tidying:tidy` and runs its tidy scripts; Required CI runs its `comment-lint.sh` |
 | `context7` | File upstream drift runs its `lookup` skill's `update.sh` drift check |
 | `evals` | Plugin evals, One skill-edit eval pass and Measure a skill edit run its case validator and scoring scripts; Required CI runs its `validate-cases.py` |
 | `firecrawl` | File upstream drift runs its `update` skill's `update.sh --check` |
 | `formal-verification` | Required CI runs its `check.mjs` |
 | `guardrails` | Required CI runs its `reference-verify.sh` |
 | `harness-ops` | Apply a Claude Code release loads `harness-ops:changelog` and runs its changelog status script |
-| `improvement` | Scan the architecture loads `improvement:find` unattended |
 | `instruction-placement` | Required CI runs its `render-index.sh check` on `AGENTS.md` |
-| `mutation-testing` | Mutation test the change loads `mutation-testing:audit` |
 | `performance` | Required CI runs its `ratchet.py check` |
 | `playbooks` | File upstream drift runs the `boris` and `skill-authoring` skills' `update.sh --check` |
 | `playwright` | File upstream drift runs its `playwright` skill's `update.sh --check` |
@@ -179,14 +175,14 @@ Plugin evals is the subject of that task, not part of it, so that alone does not
 No task above uses these plugins to do its work. CI may still run their own tests or checks;
 otherwise they run only in a person's own Claude Code session:
 
-`actionlint`, `adhd`, `ai-briefing`, `animation`, `app-control`, `attribution`,
-`autonomy`, `bugs`, `codebase-health`, `computer-use`, `context-budget`, `context-usage`,
+`actionlint`, `adhd`, `ai-briefing`, `animation`, `app-control`, `architecture`, `attribution`,
+`autonomy`, `bugs`, `code-tidying`, `codebase-health`, `computer-use`, `context-budget`, `context-usage`,
 `corrections`, `coupling`, `debugging`, `desktop-notification`, `developer-experience`,
 `discipline`, `discovery`, `disk-hygiene`, `display-redaction`, `docs-hygiene`, `docs-naming`, `domain-driven-design`,
 `education`, `engineering-guidance`, `eol-normalizer`, `event-storming`, `explainer-video`, `external-agents`, `fleet`,
-`gaming`, `github`, `go-format`, `harness-config`, `harness-memory`, `implementation`,
+`gaming`, `github`, `go-format`, `harness-config`, `harness-memory`, `implementation`, `improvement`,
 `javascript-format`, `kindle-dedrm`, `knowledge`, `machine-health`, `markdown-format`, `mcp-tools`, `miro`,
-`multi-agent`, `naming`, `overengineering`, `pixel-art`, `planning`, `playgrounds`, `plugin-diagnostics`,
+`multi-agent`, `mutation-testing`, `naming`, `overengineering`, `pixel-art`, `planning`, `playgrounds`, `plugin-diagnostics`,
 `plugin-profiles`, `plugin-quality`, `powershell-format`, `prototype`, `python-format`,
 `repo-fleet-hygiene`, `repo-hygiene`, `retro-audio`, `review`, `songwriting`,
 `speech`, `spelling`, `sql-server`, `tdd`, `testing-hooks`, `themes`, `toolchain`, `user-experience`,
@@ -197,25 +193,20 @@ otherwise they run only in a person's own Claude Code session:
 **Placement**: the pass runs in two places.
 
 - **A pull request opened by an `on-work-implement.yml` run**: inside that run, before the pull
-  request opens: its pre-push `tidy-diff` (`execution.stages.work-implementation.prePushSimplify` in `automation.json`).
-- **Every other pull request**, except the batch's own `chore/tidy-adhoc-*` pull requests: after
-  the merge, in `on-simplify-code.yml` / `on-tidy-code.yml` (calling `simplify-code.yml` and
-  `tidy-code.yml` in `melodic-software/ci-workflows`). The gate looks back over the merge window,
-  skips pull requests carrying `<!-- tidy-diff: passed -->` and `chore/tidy-adhoc-*` branches,
-  builds a line list of surviving changed lines, runs `code-tidying:tidy-diff`, and opens at most
-  one pull request per batch within `tidy_max_open` and the automation kill switch when anything
-  changes.
+  request opens, as a `tidy-diff` pass over the run's own changes. The `ci-workflows` default for
+  `implementation.inlineRefine.enabled` is `false`, so this pass runs only when `automation.json`
+  sets it to `true`.
+- **Every merged pull request**, except the simplify lane's own `chore/simplify-batch` pull requests:
+  after the merge, in two workflows. Each runs only while `AUTOMATION_LANES_ENABLED` and
+  `AUTOMATION_LANES_REPO_ENABLED` read `true`, and skips a run while its own pull request is open:
+  - `on-simplify-code.yml` takes the files changed since its last checkpoint once the merge count in
+    `simplification` in `automation.json` is reached, and opens `chore/simplify-batch`.
+  - `on-tidy-code.yml` takes the least recently tidied areas each day, and opens `chore/tidy-code`.
 
 **Reason**: the pass must never slow the pull request. A pass inside an open pull request pushes a
 commit, and that commit starts CI and both reviews again on the new head. The in-run tidy is the
 one place inside a pull request that costs nothing: its edits are already in the first head, so
-there is no extra push or review round. For the other pull requests, the tidy batch is the
-cheapest post-merge place:
-
-- It already reads each area's churn from git history.
-- It already caps its open pull requests (`tidy_max_open` in
-  `docs/conventions/code-tidying.yaml`) and honors the lanes kill switch.
-- A schedule starts it, not a merge, so the brakes on merge-started runs do not apply to it.
+there is no extra push or review round. Every other pass waits until after the merge.
 
 **Brakes on a merge-started run** (the deferred item "A merge starts the next run" of
 [#17133](https://github.com/melodic-software/claude-code-plugins/issues/17133)). The model lane a
@@ -229,7 +220,8 @@ merge starts:
 again once the attended run fills the Skill use column under
 [Filling the columns](#filling-the-columns)
 ([#19773](https://github.com/melodic-software/claude-code-plugins/issues/19773)), and the Work per
-run and Skill use columns are joined per issue and kept for longer than 7 days.
+run and Skill use columns are joined per issue and kept for longer than the 7 days CI
+keeps a lane transcript artifact.
 
 **Evidence**:
 
@@ -244,8 +236,7 @@ run and Skill use columns are joined per issue and kept for longer than 7 days.
 - **Most per-run facts are already recorded.** Most model tasks write a lane-outcome record for
   each run (see [Filling the columns](#filling-the-columns)).
 - **One gap**: no view follows one issue through every task that touched it, from intake to merge.
-  A UI would serve that case. It would need the Work per run and Skill use columns joined per
-  issue and kept for longer than the 7 days CI keeps a lane transcript artifact.
+  A UI would serve that case.
 
 ## Filling the columns
 
@@ -281,8 +272,7 @@ prints one cell per task; a person pastes the cells into the rows above
   ```
 
   The cells above come from this run on the owner's machine, over the same window as Work per
-  run. A row whose transcripts come from several jobs lists each job's cell. A model task added since that run reads
-  "needs the attended local run" until the next one. Only the
-  counted cells are committed; no transcript, key or transcript text enters the repository. A
-  task with no model reads "none: no model". A model task whose workflow uploads no transcript
+  run. A row whose transcripts come from several jobs lists each job's cell. A task whose model
+  runs in a `ci-workflows` reusable names that reusable. Only the counted cells are committed; no
+  transcript, key or transcript text enters the repository. A task with no model reads "none: no model". A model task whose workflow uploads no transcript
   names that.
