@@ -76,7 +76,7 @@ def catch_up_candidates(request: CatchUpRequest) -> list[Path]:
     """Ended sibling transcripts still owed an analysis, newest first, at most two."""
     obs = _observer_mod()
     now = time.time() if request.now is None else request.now
-    found: list[tuple[float, Path]] = []
+    ended: list[tuple[float, Path, int]] = []
     for path in request.transcript.parent.glob("*.jsonl"):
         sid = path.stem
         if sid == request.session_id:
@@ -89,14 +89,21 @@ def catch_up_candidates(request: CatchUpRequest) -> list[Path]:
             continue
         if (request.work_dir / f"live-{sid}.jsonl").exists():
             continue
-        status = obs.read_status(request.work_dir, sid)
-        if obs.stored_offset(status) >= st.st_size and not obs.retry_due(status):
+        ended.append((st.st_mtime, path, st.st_size))
+    owed: list[Path] = []
+    for _, path, size in sorted(ended, reverse=True):
+        status = obs.read_status(request.work_dir, path.stem)
+        if obs.stored_offset(status) >= size and not obs.retry_due(status):
             continue
-        if not status and obs.find_session_ledger(request.ledger_dir, sid) is not None:
+        if (
+            not status
+            and obs.find_session_ledger(request.ledger_dir, path.stem) is not None
+        ):
             continue
-        found.append((st.st_mtime, path))
-    found.sort(reverse=True)
-    return [path for _, path in found[:MAX_LAUNCHES]]
+        owed.append(path)
+        if len(owed) == MAX_LAUNCHES:
+            break
+    return owed
 
 
 def main() -> int:

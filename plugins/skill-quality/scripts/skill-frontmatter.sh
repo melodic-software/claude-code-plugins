@@ -47,6 +47,17 @@ function fm_strip_comment(v,   n, q, i, ch) {
 }
 '
 
+# shellcheck disable=SC2016,SC2034  # awk source for the sourcing scripts
+SKILL_FENCE_AWK='
+function fence_line(   mark) {
+  if ($0 !~ /^[[:space:]]*(```|~~~)/) return 0
+  mark = ($0 ~ /^[[:space:]]*```/) ? "b" : "t"
+  if (!fence) fence = mark
+  else if (mark == fence) fence = ""
+  return 1
+}
+'
+
 skill_frontmatter::field() {
   local key="$1"
   awk -v k="$key" "$SKILL_FRONTMATTER_AWK_STRIP_COMMENT"'
