@@ -3,6 +3,13 @@
 All notable changes to the `context7` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.2.2] - 2026-12-23
+
+### Fixed
+
+- `lookup`: when it falls back to `npx`, it tells the user that `npx` downloads the CLI.
+- `setup`: when neither the CLI nor the MCP server is present, the check says lookups can still run through `npx`, which is slower.
+
 ## [1.2.1] - 2026-12-23
 
 ### Fixed

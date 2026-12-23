@@ -3,6 +3,12 @@
 All notable changes to the `event-storming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.11.24] - 2026-12-23
+
+### Changed
+
+- `/event-storming:simulation --simulate` no longer loads `iteration-workflow.md`, which only `--evaluate` uses.
+
 ## [0.11.23] - 2026-12-23
 
 ### Changed

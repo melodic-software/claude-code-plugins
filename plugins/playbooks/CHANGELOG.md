@@ -4,6 +4,12 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.42.0] - 2026-12-23
+
+### Changed
+
+- **`boris`: the Quick Reference table is gone.** The Topic Index leads to the page that answers the question.
+
 ## [0.41.1] - 2026-12-23
 
 ### Changed
