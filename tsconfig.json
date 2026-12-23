@@ -14,6 +14,16 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": [".github/**/*.ts", "scripts/**/*.ts", "lib/**/*.ts"],
+  "include": [
+    ".github/**/*.ts",
+    ".github/**/*.mts",
+    ".github/**/*.cts",
+    "scripts/**/*.ts",
+    "scripts/**/*.mts",
+    "scripts/**/*.cts",
+    "lib/**/*.ts",
+    "lib/**/*.mts",
+    "lib/**/*.cts"
+  ],
   "exclude": ["**/node_modules", "lib/context-zone-reader.ts", "lib/mod-hook-enabled.ts"]
 }
