@@ -7,6 +7,8 @@ cd "${CHECK_DATA_ROOT:-$SCRIPT_DIR/..}" || exit 2
 . "$SCRIPT_DIR/lib/changed-files.sh" || exit 2
 # shellcheck source=lib/gate-entry.sh
 . "$SCRIPT_DIR/lib/gate-entry.sh" || exit 2
+# shellcheck source=lib/shell-portability-scope.sh
+. "$SCRIPT_DIR/lib/shell-portability-scope.sh" || exit 2
 # shellcheck source=lib/token-scan.sh
 . "$SCRIPT_DIR/lib/token-scan.sh" || exit 2
 # shellcheck source=lib/read-list.sh
@@ -42,41 +44,6 @@ usage() {
   exit 2
 }
 
-sync_copies=()
-if [[ -r scripts/cross-plugin-source-registry.txt ]]; then
-  while IFS= read -r line; do
-    case "$line" in '' | \#*) continue ;; *) ;; esac
-    sync_copies+=("$line")
-  done <scripts/cross-plugin-source-registry.txt
-fi
-SHELL_SHEBANG='^#![[:blank:]]*/([^[:space:]]*/)?(env[[:blank:]]+(-S[[:blank:]]*)?([^[:space:]]*/)?)?(bash|dash|sh)([[:space:]]|$)'
-is_extensionless_shell_script() {
-  local first_line=""
-  [[ "${1##*/}" != *.* && -f "$1" ]] || return 1
-  IFS= read -r first_line <"$1"
-  [[ "$first_line" =~ $SHELL_SHEBANG ]]
-}
-
-is_scannable() {
-  local f="$1"
-  case "$f" in
-    */vendor/* | */evals/*) return 1 ;;
-    *.sh) ;;
-    plugins/*/skills/*.md) ;;
-    plugins/*/reference/*.md) ;;
-    *) is_extensionless_shell_script "$f" || return 1 ;;
-  esac
-  local rel copy
-  if [[ "$f" == plugins/*/* ]]; then
-    rel="${f#plugins/}"
-    rel="${rel#*/}"
-    for copy in ${sync_copies[@]+"${sync_copies[@]}"}; do
-      [[ "$rel" == "$copy" ]] && return 1
-    done
-  fi
-  return 0
-}
-
 baseline_entries=()
 if [[ -f "$BASELINE" ]]; then
   read_list::into baseline_entries "$BASELINE" --comments inline || exit 2
@@ -100,7 +67,7 @@ case "$GE_MODE" in
   all)
     apply_baseline=1
     while IFS= read -r f; do
-      is_scannable "$f" && files+=("$f")
+      shell_portability_scope::includes "$f" && files+=("$f")
     done < <(
       {
         find . -type f \( -name '*.sh' -o -not -name '*.*' \) -not -path '*/node_modules/*' -not -path '*/.git/*'
@@ -117,7 +84,7 @@ case "$GE_MODE" in
     changed=()
     gate_entry::collect_changed changed "$base"
     for f in ${changed[@]+"${changed[@]}"}; do
-      is_scannable "$f" || continue
+      shell_portability_scope::includes "$f" || continue
       [[ -f "$f" ]] || continue
       files+=("$f")
     done
@@ -180,7 +147,7 @@ if ((apply_baseline)) && ((${#baseline_entries[@]} > 0)); then
         continue
       fi
       if [[ -z "${baseline_still_hot[$entry]:-}" ]]; then
-        if is_scannable "$entry"; then
+        if shell_portability_scope::includes "$entry"; then
           echo "STALE BASELINE: $BASELINE: '$entry' no longer has unexcused hits — remove it" >&2
         else
           echo "STALE BASELINE: $BASELINE: '$entry' is outside the scannable skill-md set — remove it" >&2

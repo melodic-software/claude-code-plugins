@@ -196,6 +196,26 @@ else
   fail "missing tools run unexpected (rc=$rc): $out"
 fi
 
+repo="$TMP/portability"
+make_repo "$repo"
+mkdir -p "$repo/scripts" "$repo/plugins/demo/bin" "$repo/plugins/demo/evals"
+printf '#!/usr/bin/env bash\nprintf "gate got: %%s\\n" "$@"\nexit 1\n' >"$repo/scripts/check-shell-portability.sh"
+git_test_config "$repo" add scripts
+git_test_config "$repo" commit -q -m "chore: stub portability gate"
+git_test_config "$repo" update-ref refs/remotes/origin/main HEAD
+printf '#!/bin/sh\n' >"$repo/plugins/demo/bin/run-demo"
+printf '#!/usr/bin/env node\n' >"$repo/plugins/demo/bin/node-demo"
+printf '#!/bin/sh\n' >"$repo/plugins/demo/evals/stub"
+git_test_config "$repo" add plugins
+for mode in --base=origin/main --staged; do
+  out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" "$mode" 2>&1)"
+  if [[ "$out" == *"FAIL  shell-portability"* && "$out" == *"gate got: plugins/demo/bin/run-demo"* && "$out" != *"gate got: plugins/demo/bin/node-demo"* && "$out" != *"gate got: plugins/demo/evals/stub"* ]]; then
+    ok "$mode passes an extensionless shell command to the portability gate, and nothing the gate skips"
+  else
+    fail "$mode portability selection unexpected: $out"
+  fi
+done
+
 repo="$TMP/contracts"
 make_repo "$repo"
 mkdir -p "$repo/scripts" "$repo/plugins/demo" "$repo/prompts/loops"

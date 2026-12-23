@@ -24,8 +24,7 @@ printf 'stat[[:space:]]+-c\n' >"$TMP_ROOT/tokens"
 
 add_command() {
   mkdir -p "$fx/$(dirname "$1")"
-  # shellcheck disable=SC2016 # the fixture's own variable
-  printf '%s\nstat -c %%Y "$f"\n' "$2" >"$fx/$1"
+  printf '%s\nstat -c %%Y f\n' "$2" >"$fx/$1"
 }
 
 shell_commands=(bin/env-bash bin/env-split bin/posix bin/dash bin/crlf)
