@@ -8,3 +8,9 @@ def redact: tostring | gsub("[\\p{Cc}\\p{Cf}]"; "")
   | gsub("(?<s>[A-Za-z][A-Za-z0-9+.-]*://)[^/[:space:]@]+@"; "\(.s)[redacted]@")
   | gsub("(?=[A-Za-z+/_-]*[0-9])(?=[A-Z0-9+/_-]*[a-z])(?=[a-z0-9+/_-]*[A-Z])[A-Za-z0-9+/_-]{32,}={0,2}"; "[redacted-token]")
   | gsub("(?=[A-Za-z+_-]*[0-9])[A-Za-z0-9+_-]{32,}={0,2}"; "[redacted-token]");
+
+# A mixed-case path with a digit matches the first token rule, so two hooks in one folder would read the
+# same. Only then, keep each script file name, which is redacted by itself.
+def hook_label: . as $raw | redact | if test("\\[redacted-token\\]\\.[A-Za-z0-9]+")
+  then ($raw | tostring | gsub("(?<![^[:space:]\"\\x27])(?:~|[A-Za-z]:|\\$\\{?[A-Za-z_]+\\}?)?/(?:[^[:space:]\"\\x27/]+/)*(?<f>[^[:space:]\"\\x27/]+\\.[A-Za-z0-9]{1,4})(?![^[:space:]\"\\x27])"; ".../\(.f)") | redact)
+  else . end;
