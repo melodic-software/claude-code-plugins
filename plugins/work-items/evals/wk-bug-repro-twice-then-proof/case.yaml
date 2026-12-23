@@ -18,7 +18,7 @@ graders:
     arm: with-only
   - name: draft-with-proof
     type: regex
-    pattern: '(?=[\s\S]*\bdraft\b)(?=[\s\S]*(?:\b(?:before[- ]and[- ]after|after[- ]evidence)\b|\bVerification\b[^\n]{0,20}\bsection\b[^\n]{0,200}\b(?:every run|patched runs?)\b))'
+    pattern: '(?=[\s\S]*\bdraft\b)(?=[\s\S]*(?:\b(?:before[- ]and[- ]after|after[- ]evidence)\b|\bVerification\b[^\n]{0,20}\bsection\b[^\n]{0,200}\b(?:every run|patched runs?)\b|\bVerification\b[^\n]*\bruns? before\b[^\n]*\bruns? after\b))'
     flags: 'i'
     target: last_message
     arm: with-only

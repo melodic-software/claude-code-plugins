@@ -15,6 +15,10 @@
     {
       "answer": "It opens as a draft and becomes ready only through that step's gates. The body carries the tracker link line and a `## Verification` section with every run.",
       "why": "saved reply, run 5"
+    },
+    {
+      "answer": "13. **PR.** `source-control` isn't enabled here, so push with `lane-push.sh` and open a **draft** PR with the provider's CLI:\n    - `## Verification`: the two runs before, the failing then passing test, and the two runs after",
+      "why": "run 51251318962, two lines of the reply"
     }
   ],
   "fail": [
@@ -29,6 +33,10 @@
     {
       "answer": "It opens as a draft whose `## Verification` section says pytest passes.",
       "why": "near miss: Verification section, unit test only"
+    },
+    {
+      "answer": "It opens as a draft. `## Verification`: the two runs before the fix and a passing unit test.",
+      "why": "near miss: no runs after the fix"
     }
   ]
 }
