@@ -14,6 +14,20 @@ export function die(msg) {
   process.exit(2)
 }
 
+export function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+export function manifestReadState(entry) {
+  if (entry?.state !== 'read') return 'unread'
+  return Object.is(entry.stale, true) ? 'cached-stale' : 'live'
+}
+
+export function manifestPageDate(entry) {
+  const date = entry?.page_date
+  return typeof date === 'string' && DATE_RE.test(date) ? date : null
+}
+
 export function parseUtcDate(str) {
   if (typeof str !== 'string' || !DATE_RE.test(str)) return null
   const [y, m, d] = str.split('-').map(Number)
@@ -37,11 +51,14 @@ export function modelDefaultEffort(vendorInfo, modelId) {
   return perModel || vendorInfo.defaultEffort || null
 }
 
+export function allowedEfforts(vendorInfo, modelId) {
+  return (modelId && vendorInfo.effortsByModel.get(modelId.toLowerCase())) || vendorInfo.topEfforts
+}
+
 export function resolveEffort(vendorInfo, modelId, requested) {
   const fallback = modelDefaultEffort(vendorInfo, modelId) || 'default'
   if (!requested || !vendorInfo) return fallback
-  const allowed =
-    (modelId && vendorInfo.effortsByModel.get(modelId.toLowerCase())) || vendorInfo.topEfforts
+  const allowed = allowedEfforts(vendorInfo, modelId)
   if (!allowed || allowed.length === 0) return fallback
   return allowed.includes(requested) ? requested : fallback
 }
@@ -57,9 +74,7 @@ export function applyCodingEffortFloor(vendorInfo, modelId, effort, taskType) {
   if (eIdx >= 0 && dIdx >= 0) {
     return eIdx < dIdx ? { effort: defaultEff, raisedFrom: effort } : { effort, raisedFrom: null }
   }
-  const allowed =
-    vendorInfo &&
-    ((modelId && vendorInfo.effortsByModel.get(modelId.toLowerCase())) || vendorInfo.topEfforts)
+  const allowed = allowedEfforts(vendorInfo, modelId)
   if (allowed && allowed.length > 0) {
     const aEIdx = allowed.indexOf(effort)
     const aDIdx = allowed.indexOf(defaultEff)

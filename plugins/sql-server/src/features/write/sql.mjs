@@ -43,6 +43,31 @@ const EVENTS = Object.freeze({ INSERT: ['INSERT'], UPDATE: ['UPDATE'], DELETE: [
 
 const guard = (condition, { number, text }) => [condition, `  THROW ${number}, N'${text}', 1;`];
 
+export function assertExpectedRows(expectedRows) {
+  if (!Number.isInteger(expectedRows) || expectedRows < 0 || expectedRows > WRITE_MAX_ROWS_CEILING) {
+    throw new RangeError(`expectedRows must be an integer from 0 to ${WRITE_MAX_ROWS_CEILING}`);
+  }
+}
+
+/** The guarded, bounded transaction both write batches share; the before-image batch adds its declare and capture lines and a verdict column. */
+function boundedBatch({ statement, expectedRows, kind, unapproved, declare = [], capture = [], verdictColumn = '' }) {
+  assertExpectedRows(expectedRows);
+  const events = EVENTS[kind].map((event) => `N'${event}'`).join(', ');
+  return [
+    'DECLARE @affected bigint;',
+    ...declare,
+    ...(unapproved ? guard('IF EXISTS (SELECT 1 FROM sys.servers WHERE server_id <> 0)', GUARD_REFUSALS.linkedServer) : []),
+    'IF EXISTS (SELECT 1 FROM sys.triggers AS tr JOIN sys.trigger_events AS te ON te.object_id = tr.object_id',
+    ...guard(`  WHERE tr.is_instead_of_trigger = 1 AND tr.is_disabled = 0 AND te.type_desc IN (${events}))`, GUARD_REFUSALS.insteadOf),
+    'BEGIN TRANSACTION;',
+    statement,
+    'SET @affected = ROWCOUNT_BIG();',
+    `IF @affected <> ${expectedRows} ROLLBACK TRANSACTION;`,
+    ...capture,
+    `SELECT CAST(CASE WHEN @affected = ${expectedRows} THEN 1 ELSE 0 END AS bit) AS [matched], @affected AS [affected]${verdictColumn};`,
+  ].join('\n');
+}
+
 /**
  * The write batch: refuses while any enabled INSTEAD OF trigger in the database answers the
  * statement's action (one could run in place of the statement, so the row bound and the count
@@ -57,21 +82,7 @@ const guard = (condition, { number, text }) => [condition, `  THROW ${number}, N
  * @param {{ unapproved?: boolean }} [options]
  */
 export function writeBatch(statement, expectedRows, kind, { unapproved = false } = {}) {
-  if (!Number.isInteger(expectedRows) || expectedRows < 0 || expectedRows > WRITE_MAX_ROWS_CEILING) {
-    throw new RangeError(`expectedRows must be an integer from 0 to ${WRITE_MAX_ROWS_CEILING}`);
-  }
-  const events = EVENTS[kind].map((event) => `N'${event}'`).join(', ');
-  return [
-    'DECLARE @affected bigint;',
-    ...(unapproved ? guard('IF EXISTS (SELECT 1 FROM sys.servers WHERE server_id <> 0)', GUARD_REFUSALS.linkedServer) : []),
-    'IF EXISTS (SELECT 1 FROM sys.triggers AS tr JOIN sys.trigger_events AS te ON te.object_id = tr.object_id',
-    ...guard(`  WHERE tr.is_instead_of_trigger = 1 AND tr.is_disabled = 0 AND te.type_desc IN (${events}))`, GUARD_REFUSALS.insteadOf),
-    'BEGIN TRANSACTION;',
-    statement,
-    'SET @affected = ROWCOUNT_BIG();',
-    `IF @affected <> ${expectedRows} ROLLBACK TRANSACTION;`,
-    `SELECT CAST(CASE WHEN @affected = ${expectedRows} THEN 1 ELSE 0 END AS bit) AS [matched], @affected AS [affected];`,
-  ].join('\n');
+  return boundedBatch({ statement, expectedRows, kind, unapproved });
 }
 
 /** Table variable holding pre-write rows inside the write batch. */
@@ -161,9 +172,6 @@ export const beforeImageMarkerColumn = (columns) => uniqueColumnName(columns, BE
  * @param {{ unapproved?: boolean }} [options]
  */
 export function writeBatchWithBeforeImage(statement, expectedRows, kind, columns, { unapproved = false } = {}) {
-  if (!Number.isInteger(expectedRows) || expectedRows < 0 || expectedRows > WRITE_MAX_ROWS_CEILING) {
-    throw new RangeError(`expectedRows must be an integer from 0 to ${WRITE_MAX_ROWS_CEILING}`);
-  }
   const withAction = kind === 'MERGE';
   const actionCol = withAction ? uniqueColumnName(columns, '__sql_server_action') : undefined;
   const markerCol = beforeImageMarkerColumn(columns);
@@ -177,20 +185,15 @@ export function writeBatchWithBeforeImage(statement, expectedRows, kind, columns
     ...columns.map(({ name }) => quoteIdent(name)),
   ].join(', ');
   const whereAction = withAction ? ` WHERE ${quoteIdent(actionCol)} IN (N'UPDATE', N'DELETE')` : '';
-  const events = EVENTS[kind].map((event) => `N'${event}'`).join(', ');
-  return [
-    'DECLARE @affected bigint;',
-    `DECLARE ${BEFORE_IMAGE_VAR} TABLE (${defs.join(', ')});`,
-    ...(unapproved ? guard('IF EXISTS (SELECT 1 FROM sys.servers WHERE server_id <> 0)', GUARD_REFUSALS.linkedServer) : []),
-    'IF EXISTS (SELECT 1 FROM sys.triggers AS tr JOIN sys.trigger_events AS te ON te.object_id = tr.object_id',
-    ...guard(`  WHERE tr.is_instead_of_trigger = 1 AND tr.is_disabled = 0 AND te.type_desc IN (${events}))`, GUARD_REFUSALS.insteadOf),
-    'BEGIN TRANSACTION;',
+  return boundedBatch({
     statement,
-    'SET @affected = ROWCOUNT_BIG();',
-    `IF @affected <> ${expectedRows} ROLLBACK TRANSACTION;`,
-    `IF @affected = ${expectedRows} SELECT ${selectCols} FROM ${BEFORE_IMAGE_VAR}${whereAction};`,
-    `SELECT CAST(CASE WHEN @affected = ${expectedRows} THEN 1 ELSE 0 END AS bit) AS [matched], @affected AS [affected], CAST(1 AS bit) AS ${quoteIdent(VERDICT_MARKER_COLUMN)};`,
-  ].join('\n');
+    expectedRows,
+    kind,
+    unapproved,
+    declare: [`DECLARE ${BEFORE_IMAGE_VAR} TABLE (${defs.join(', ')});`],
+    capture: [`IF @affected = ${expectedRows} SELECT ${selectCols} FROM ${BEFORE_IMAGE_VAR}${whereAction};`],
+    verdictColumn: `, CAST(1 AS bit) AS ${quoteIdent(VERDICT_MARKER_COLUMN)}`,
+  });
 }
 
 /** The COMMIT round trip: commits the transaction the write batch left open, and says whether there was one. */

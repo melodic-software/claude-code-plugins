@@ -42,16 +42,18 @@ function Read-PrefetchEvidence {
     [OutputType([pscustomobject])]
     param()
 
+    $state = $null
+    $listing = @()
     $folder = [System.IO.Path]::Join($env:SystemRoot, 'Prefetch')
     try {
         $listing = @(Get-ChildItem -LiteralPath $folder -Force -ErrorAction Stop)
     } catch [System.UnauthorizedAccessException] {
-        return [pscustomobject]@{ Source = 'prefetch'; ReadState = 'denied'; Entries = @() }
+        $state = 'denied'
     } catch [System.Management.Automation.ItemNotFoundException] {
-        return [pscustomobject]@{ Source = 'prefetch'; ReadState = 'absent'; Entries = @() }
+        $state = 'absent'
     } catch {
         Write-Verbose "Get-ElevatedAppEvidence: Prefetch unreadable. $($_.Exception.Message)"
-        return [pscustomobject]@{ Source = 'prefetch'; ReadState = 'error'; Entries = @() }
+        $state = 'error'
     }
 
     $entries = @($listing | Where-Object { $_.Name -match '^(.+)-[0-9A-Fa-f]{8}\.pf$' } |
@@ -62,7 +64,8 @@ function Read-PrefetchEvidence {
                     LastRun = ($_.Group | Measure-Object -Property LastWriteTimeUtc -Maximum).Maximum
                 }
             })
-    return [pscustomobject]@{ Source = 'prefetch'; ReadState = ($entries.Count -gt 0 ? 'ok' : 'absent'); Entries = $entries }
+    $state ??= $entries.Count -gt 0 ? 'ok' : 'absent'
+    return [pscustomobject]@{ Source = 'prefetch'; ReadState = $state; Entries = $entries }
 }
 
 function Read-BamEvidence {
@@ -70,16 +73,18 @@ function Read-BamEvidence {
     [OutputType([pscustomobject])]
     param()
 
+    $state = $null
+    $values = @()
     $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     try {
         $values = Get-ItemProperty -LiteralPath "$script:BamUserSettings\$sid" -ErrorAction Stop
     } catch [System.UnauthorizedAccessException], [System.Security.SecurityException] {
-        return [pscustomobject]@{ Source = 'bam'; ReadState = 'denied'; Entries = @() }
+        $state = 'denied'
     } catch [System.Management.Automation.ItemNotFoundException] {
-        return [pscustomobject]@{ Source = 'bam'; ReadState = 'absent'; Entries = @() }
+        $state = 'absent'
     } catch {
         Write-Verbose "Get-ElevatedAppEvidence: BAM unreadable. $($_.Exception.Message)"
-        return [pscustomobject]@{ Source = 'bam'; ReadState = 'error'; Entries = @() }
+        $state = 'error'
     }
 
     $entries = foreach ($property in @($values | ForEach-Object { $_.PSObject.Properties })) {
@@ -95,5 +100,6 @@ function Read-BamEvidence {
         }
     }
     $entries = @($entries)
-    return [pscustomobject]@{ Source = 'bam'; ReadState = ($entries.Count -gt 0 ? 'ok' : 'absent'); Entries = $entries }
+    $state ??= $entries.Count -gt 0 ? 'ok' : 'absent'
+    return [pscustomobject]@{ Source = 'bam'; ReadState = $state; Entries = $entries }
 }

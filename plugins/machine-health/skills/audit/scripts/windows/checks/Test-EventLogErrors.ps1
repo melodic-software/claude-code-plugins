@@ -55,11 +55,7 @@ $CheckBody = {
         Write-Verbose 'Test-EventLogErrors: no events matched query.'
     }
 
-    $noiseEvents = [System.Collections.Generic.List[object]]::new()
-    $signalEvents = [System.Collections.Generic.List[object]]::new()
-    foreach ($e in $events) {
-        if (Test-IsNoiseEvent -Event $e) { $noiseEvents.Add($e) } else { $signalEvents.Add($e) }
-    }
+    $signalEvents = @($events | Where-Object { -not (Test-IsNoiseEvent -Event $_) })
 
     $bugCheckEvents = @($signalEvents | Where-Object {
             $_.ProviderName -in 'Microsoft-Windows-WER-SystemErrorReporting', 'Microsoft-Windows-Kernel-BugCheck' -or
@@ -75,8 +71,9 @@ $CheckBody = {
         Sort-Object Count -Descending |
         Select-Object -First 5 |
         ForEach-Object {
-            $first = ($_.Group | Sort-Object TimeCreated | Select-Object -First 1).TimeCreated
-            $last = ($_.Group | Sort-Object TimeCreated -Descending | Select-Object -First 1).TimeCreated
+            $ordered = @($_.Group | Sort-Object TimeCreated)
+            $first = $ordered[0].TimeCreated
+            $last = $ordered[-1].TimeCreated
             [pscustomobject]@{
                 provider_and_id = $_.Name
                 count           = $_.Count
@@ -109,7 +106,7 @@ $CheckBody = {
     $detail = @{
         window_days             = 7
         total_events            = $signalEvents.Count
-        filtered_noise_count    = $noiseEvents.Count
+        filtered_noise_count    = $events.Count - $signalEvents.Count
         bugcheck_event_count    = $bugCheckEvents.Count
         disk_source_event_count = $diskSourceEvents.Count
         top_sources             = @($grouped)

@@ -623,6 +623,9 @@ async page => {
     await pick("Q21");
     const rb = await page.evaluate(() => { const r = document.getElementById("readback"); return r ? {inAnswer: !!r.closest("section.answer"), text: r.textContent.replace(/\s+/g, " ").trim(), btn: !!r.querySelector("[data-confirmreading]")} : null; });
     ok("#12103: Claude's read-back shows beside the answer it reads back, with Confirm reading", !!rb && rb.inAnswer && /^Claude read your answer as Understood as: the release owner emails the team the day before the freeze\./.test(rb.text) && rb.btn, JSON.stringify(rb));
+    await page.evaluate(() => { const real = window.fetch; window.fetch = (url, init) => { if (!init || init.method !== "POST") return real(url, init); window.fetch = real; return Promise.resolve(new Response('{"error":"changed"}', {status: 409})); }; });
+    await page.click("[data-confirmreading]"); await until(() => /Claude changed its reading/.test(document.getElementById("toast")?.textContent || ""), null, 10000);
+    ok("#12103: Confirm reading refused as changed says to review the new reading, and the button stays", await text("#toast") === "Claude changed its reading of Q21 while you read it. Review the new one." && !!(await page.$("[data-confirmreading]")), await text("#toast"));
     await page.click("[data-confirmreading]"); await until(() => /You confirmed this reading/.test(document.getElementById("readback")?.textContent || "") && !document.querySelector("[data-confirmreading]"), null, 10000);
     const ev = (await events()).pop();
     ok("#12103: Confirm reading posts confirm-reading on Q21, and the read-back then reads confirmed", ev.kind === "confirm-reading" && ev.id === "Q21" && Number.isInteger(ev.answerSeq) && ev.readRev === 1 && /You confirmed this reading/.test(await text("#readback")) && !(await page.$("[data-confirmreading]")), JSON.stringify(ev) + " | " + await text("#readback"));

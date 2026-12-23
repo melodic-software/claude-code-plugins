@@ -70,8 +70,8 @@ function Get-RuleField {
     )
 
     $first = $Rules[0]
-    $fields = [ordered]@{
-        rule_name           = if ($Grouped) { $null } else { Format-MachineText $first.Name }
+    $fields = @{
+        rule_name           = $Grouped ? $null : (Format-MachineText $first.Name)
         display_name        = Format-MachineText $first.DisplayName
         program             = Format-MachineText ($Grouped ? $first.ProgramPattern : $first.Program)
         program_state       = $Grouped ? (Get-GroupProgramState -States @($Rules | ForEach-Object { $_.ProgramState })) : $first.ProgramState
@@ -85,7 +85,7 @@ function Get-RuleField {
         display_group       = Format-MachineText $first.DisplayGroup
     }
     if ($Grouped) { $fields['rule_names'] = @($Rules | ForEach-Object { Format-MachineText $_.Name } | Sort-Object) }
-    return [hashtable]$fields
+    return $fields
 }
 
 $FailureSummary = 'Firewall rule inventory failed.'

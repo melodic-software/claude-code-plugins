@@ -153,7 +153,7 @@ function Get-WingetLockedPackage {
                 $locked[$pin.id.ToLowerInvariant()] = @{
                     basis = "winget pin ($($pin.type)$($pin.gate ? " $($pin.gate)" : ''))"
                     lock  = $null
-                    gate  = $pin.type -eq 'Gating' ? $pin.gate : $null
+                    gate  = $pin.gate
                 }
             }
             if ($parsed['error']) { $errors.Add("winget pin list: $($parsed['error'])") }
@@ -204,12 +204,12 @@ function Get-WingetLockBasis {
     if (-not $entry) { return $null }
     if ($entry['gate']) {
         if (-not (Test-InGatedRange -Version "$($Upgrade.available_version)" -Gate $entry['gate'])) { return $entry['basis'] }
-        if ($null -ne $entry['lock'] -and (Test-AtOrPastLock -Installed "$($Upgrade.current_version)" -Lock $entry['lock'])) {
-            return $entry['lock_basis']
-        }
-        return $null
+        if ($null -eq $entry['lock']) { return $null }
+    } elseif ($null -eq $entry['lock']) {
+        return $entry['basis']
     }
-    if ($null -eq $entry['lock']) { return $entry['basis'] }
-    if (Test-AtOrPastLock -Installed "$($Upgrade.current_version)" -Lock $entry['lock']) { return $entry['basis'] }
+    if (Test-AtOrPastLock -Installed "$($Upgrade.current_version)" -Lock $entry['lock']) {
+        return $entry['lock_basis'] ?? $entry['basis']
+    }
     return $null
 }
