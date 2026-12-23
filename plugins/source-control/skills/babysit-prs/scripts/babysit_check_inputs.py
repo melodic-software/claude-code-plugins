@@ -67,10 +67,6 @@ SCOPED_INPUTS: dict[str, Callable[[str], set[str]]] = {
 }
 
 
-def _names(out: str) -> list[str]:
-    return sorted(p for p in out.split("\0") if p)
-
-
 def _diff_names(
     root: Path, old: str, new: str, pathspecs: Iterable[str]
 ) -> list[str] | None:
@@ -78,7 +74,7 @@ def _diff_names(
         root, "diff", "--name-only", "--no-renames", "-z", old, new, "--",
         *pathspecs,
     )  # fmt: skip
-    return None if out is None else _names(out)
+    return None if out is None else sorted(p for p in out.split("\0") if p)
 
 
 def _full_history_clone(roots: Iterable[Path], tip_ref: str) -> tuple[Path, str] | None:
@@ -226,13 +222,13 @@ def changed_since_merge_base(
     )
     touched: set[str] = set()
     if scoped or registry:
-        own = _git(root, "diff", "--name-only", "--no-renames", "-z", base, head)
+        own = _diff_names(root, base, head, ())
         if own is None:
             return {
                 "state": "unknown",
                 "reason": "the head's changes could not be listed",
             }
-        touched = set(_names(own))
+        touched = set(own)
     if scoped:
         skipped = [
             p
