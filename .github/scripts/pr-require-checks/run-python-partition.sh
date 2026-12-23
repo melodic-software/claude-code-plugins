@@ -17,6 +17,23 @@ if [[ ! -s "$RUNNER_TEMP/partition-suites.txt" ]]; then
   exit 1
 fi
 
+assembled_active=0
+if [[ -f scripts/ensure-assembled-plugins.sh ]]; then
+  if bash scripts/ensure-assembled-plugins.sh --should-use; then
+    assembled_active=1
+    bash scripts/ensure-assembled-plugins.sh --from-suites "$RUNNER_TEMP/partition-suites.txt"
+  fi
+fi
+
+resolve_suite_path() {
+  local suite="$1"
+  if ((assembled_active)) && [[ "$suite" == plugins/* && -f ".dist/$suite" ]]; then
+    printf '%s\n' ".dist/$suite"
+  else
+    printf '%s\n' "$suite"
+  fi
+}
+
 rc=0
 nonce="$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 echo "Advisory nonce: $nonce"
@@ -53,8 +70,9 @@ while IFS= read -r suite; do
 done <"$RUNNER_TEMP/partition-suites.txt"
 
 run_foreground() {
-  local suite="$1" suite_rc=0
-  local cmd=(python -m pytest -q -o tmp_path_retention_policy=none "${@:2}" -- "$suite")
+  local suite="$1" run_target suite_rc=0
+  run_target="$(resolve_suite_path "$suite")"
+  local cmd=(python -m pytest -q -o tmp_path_retention_policy=none "${@:2}" -- "$run_target")
   echo "${cmd[*]} # nonce $nonce" >&2
   "${cmd[@]}" || suite_rc=$?
   echo "pytest exit $suite_rc -- $suite # nonce $nonce" >&2
@@ -113,9 +131,10 @@ if ((${#parallel_suites[@]} > 0)); then
   for suite in "${parallel_suites[@]}"; do
     log_file="$log_dir/$idx.log"
     worker_tmp="$log_dir/w-$idx"
+    run_target="$(resolve_suite_path "$suite")"
     mkdir -p "$worker_tmp/sys"
-    echo "python -m pytest -q -o tmp_path_retention_policy=none --basetemp=$worker_tmp/bt -- $suite # nonce $nonce" >&2
-    TMPDIR="$worker_tmp/sys" python -m pytest -q -o tmp_path_retention_policy=none --basetemp="$worker_tmp/bt" -- "$suite" >"$log_file" 2>&1 &
+    echo "python -m pytest -q -o tmp_path_retention_policy=none --basetemp=$worker_tmp/bt -- $run_target # nonce $nonce" >&2
+    TMPDIR="$worker_tmp/sys" python -m pytest -q -o tmp_path_retention_policy=none --basetemp="$worker_tmp/bt" -- "$run_target" >"$log_file" 2>&1 &
     child_pid=$!
     pid_to_idx["$child_pid"]="$idx"
     active_pids+=("$child_pid")

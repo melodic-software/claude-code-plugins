@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -11,9 +11,22 @@ export interface RunBashPartitionOptions {
   readonly hybridSkipPyJson?: string | undefined;
   readonly runnerTemp: string;
   readonly runnerScript?: string | undefined;
+  readonly assemblerScript?: string | undefined;
+  readonly useAssembledPlugins?: string | undefined;
   readonly jobs?: number | undefined;
   readonly cwd?: string | undefined;
   readonly log?: (line: string) => void;
+}
+
+export function shouldUseAssembledPlugins(cwd: string, modeEnv?: string): boolean {
+  const mode = (modeEnv ?? "auto").trim();
+  if (mode === "1" || mode === "true" || mode === "yes") {
+    return true;
+  }
+  if (mode === "0" || mode === "false" || mode === "no") {
+    return false;
+  }
+  return existsSync(join(cwd, "scripts", "plugin-bundles.txt"));
 }
 
 function nonEmptyStrings(value: unknown): string[] {
@@ -55,6 +68,8 @@ export function runBashPartition(options: RunBashPartitionOptions): number {
     hybridSkipPyJson,
     runnerTemp,
     runnerScript = "scripts/run-plugin-tests.sh",
+    assemblerScript = "scripts/ensure-assembled-plugins.sh",
+    useAssembledPlugins = process.env.USE_ASSEMBLED_PLUGINS,
     jobs = 3,
     cwd = process.cwd(),
     log = console.log,
@@ -69,14 +84,30 @@ export function runBashPartition(options: RunBashPartitionOptions): number {
   const suitesFile = join(runnerTemp, "partition-suites.txt");
   writeFileSync(suitesFile, `${suites.join("\n")}\n`);
 
+  const assembledActive = shouldUseAssembledPlugins(cwd, useAssembledPlugins);
+  const childEnv: NodeJS.ProcessEnv = { ...process.env };
   const skipSuites = parseHybridSkipSuites(hybridSkipPyJson);
-  const env = skipSuites
-    ? { ...process.env, CI_SKIP_PYTHON_UNIT_SUITES: skipSuites }
-    : process.env;
+  if (skipSuites) {
+    childEnv.CI_SKIP_PYTHON_UNIT_SUITES = skipSuites;
+  }
+  if (assembledActive) {
+    childEnv.USE_ASSEMBLED_PLUGINS = "1";
+    const hasPluginSuite = suites.some((suite) => suite.startsWith("plugins/"));
+    if (hasPluginSuite) {
+      const assembleRes = runScript(assemblerScript, ["--from-suites", suitesFile], {
+        cwd,
+        env: childEnv,
+        stdio: "inherit",
+      });
+      if (assembleRes.status !== 0) {
+        return assembleRes.status;
+      }
+    }
+  }
 
   const res = runScript(runnerScript, ["--jobs", String(jobs), "--suites-from", suitesFile], {
     cwd,
-    env,
+    env: childEnv,
     stdio: "inherit",
   });
   return res.status;

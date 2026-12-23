@@ -61,7 +61,7 @@ package_of() {
 }
 
 run_package() {
-  local pkg="$1" test_cmd
+  local pkg="$1" test_cmd run_dir="$1"
   if [[ ! -f "$pkg/package.json" ]]; then
     echo "outside-node: $pkg has no package.json" >&2
     return 1
@@ -72,8 +72,12 @@ run_package() {
     return 1
   fi
   install_locked_deps "$pkg" || return 1
-  echo "outside-node: npm test in $pkg ($test_cmd)"
-  (test_git_env::isolate "$git_config" && cd "$pkg" && npm test)
+  if [[ "$pkg" == plugins/* && -d ".dist/$pkg" ]] &&
+    [[ "${USE_ASSEMBLED_PLUGINS:-}" =~ ^(1|true|yes)$ || (-z "${USE_ASSEMBLED_PLUGINS:-}" && -f scripts/plugin-bundles.txt) ]]; then
+    run_dir=".dist/$pkg"
+  fi
+  echo "outside-node: npm test in $run_dir ($test_cmd)"
+  (test_git_env::isolate "$git_config" && cd "$run_dir" && npm test)
 }
 
 install_locked_deps() {
