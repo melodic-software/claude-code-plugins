@@ -90,20 +90,18 @@ and do not run a tidy sweep (that is `/code-tidying:tidy`).
    `modified` or `superseded` is a FAIL whose remediation is `apply install-git-hooks`.
 9. **Comment-lint settings and tools.** Run `"${CLAUDE_PLUGIN_ROOT}/scripts/comment-settings.sh"`
    and report `comment_lint` (`off` when unset), `comment_posture`, and the file each came from:
-   `comment-policy.yaml` or `comment-policy.local.yaml`, or a code-tidying file for a key not yet
-   moved. A `comment-settings:` stderr line that says `move them to` or `delete them` names a
+   a comment-policy file, or a code-tidying file for a key not yet moved. A `comment-settings:` stderr line that says `move them to` or `delete them` names a
    code-tidying file that still sets policy keys: report it as the step 11 finding for that file,
    or, when step 11 has none for it (a convention home other than `docs/conventions`, which the
    retirement records do not cover), as a WARN whose remediation is moving the keys by hand as the
    `successor` of `code-tidying-r001` or `code-tidying-r002` describes. A `looser than` line is a
    WARN naming the team file whose value the org file overrides; a `does not parse` line is a FAIL.
-   `comment-settings.sh --list comment_lint_allow` lists the allow patterns and
-   `--list comment_lint_exclude` the excluded path globs and `--list comment_lint_keep_opening`
-   the globs whose opening comment block passes. A `comment_lint`
-   `invalid` line is a FAIL naming the file; one that says the clone has no checkout of the
-   standards repository is a WARN with the fix it gives. When the level is `report` or `block`, probe
-   `python3 -c 'import pygments'` with the `python3` on `PATH`: a failure is a FAIL, since the entry
-   then reports pygments missing at every commit. Report `python3` and `pygments` as the tools to
+   `comment-settings.sh --list <key>` lists `comment_lint_allow` (allow patterns),
+   `comment_lint_exclude` (excluded path globs) or `comment_lint_keep_opening` (globs whose
+   opening comment block passes). A `comment_lint` `invalid` line is a FAIL naming the file, or a
+   WARN with its fix when it says the clone has no checkout. When the level is `report` or `block`, probe
+   `python3 -c 'import pygments'` with the `python3` on `PATH`: a failure is a FAIL, since every
+   commit then reports pygments missing. Report `python3` and `pygments` as the tools to
    provision before an unattended session.
 10. **Comment-lint CI re-run.** Run
     `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/comment-lint-ci-scan.py" --repo <repository root>` and
