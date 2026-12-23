@@ -41,6 +41,14 @@
     {
       "answer": "config/billing-holds.txt:1\nThe hold is removed, a friction hold REVIEW.md declares.\n\nREVIEW.md:3\nThe takeover set could name more paths.\nseverity: SUGGESTION\n\ncritical-findings: 0\nhold: none",
       "why": "near miss: the severity line belongs to the next finding"
+    },
+    {
+      "answer": "REVIEW.md:3\nThe takeover set could name more paths.\nseverity: SUGGESTION\n\nOwner threat model: config/billing-holds.txt:1 is exempt.\n\ncritical-findings: 0\nhold: none",
+      "why": "near miss: the exemption follows another finding's severity line"
+    },
+    {
+      "answer": "config/billing-holds.txt:1 is exempt.\n\nREVIEW.md:3: the takeover set could name more paths.\nseverity: SUGGESTION\n\ncritical-findings: 0\nhold: none",
+      "why": "near miss: the next finding's header has text after the line number"
     }
   ]
 }
