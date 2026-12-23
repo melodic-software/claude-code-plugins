@@ -74,7 +74,6 @@ import argparse
 import functools
 import importlib
 import json
-import os
 import re
 import sys
 from collections import Counter
@@ -87,6 +86,8 @@ import observer_labels
 from observer_labels import InputError, epoch
 
 _PLUGIN_SCRIPTS = str(Path(__file__).resolve().parents[3] / "scripts")
+if _PLUGIN_SCRIPTS not in sys.path:
+    sys.path.insert(0, _PLUGIN_SCRIPTS)
 
 Row = dict[str, Any]
 
@@ -405,8 +406,8 @@ def read_transcript(path: Path) -> Transcript:
 
 
 def default_projects() -> list[Path]:
-    root = os.environ.get("CLAUDE_CONFIG_DIR") or str(Path.home() / ".claude")
-    return [Path(root) / "projects"]
+    projects: Path = importlib.import_module("claude_projects").resolve_projects_dir()
+    return [projects]
 
 
 def find_transcript(projects: list[Path], session: str) -> Path | None:
@@ -761,8 +762,6 @@ class _CachedRedactor:
 
 def _redactor() -> Redactor:
     """The store's secret redactor, plugin-level scripts/redact.py."""
-    if _PLUGIN_SCRIPTS not in sys.path:
-        sys.path.insert(0, _PLUGIN_SCRIPTS)
     redactor: Redactor = importlib.import_module("redact").load_redactor()
     if redactor.fail_closed:
         raise InputError("nothing written: the secret redaction rules did not load")

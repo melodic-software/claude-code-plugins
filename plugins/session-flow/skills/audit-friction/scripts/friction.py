@@ -159,15 +159,6 @@ def _day(value: str) -> datetime:
     return datetime.strptime(value, "%Y-%m-%d").replace(tzinfo=timezone.utc)
 
 
-def _ts(value: object) -> float | None:
-    if not isinstance(value, str):
-        return None
-    try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
-    except ValueError:
-        return None
-
-
 def collect_source(
     data_dir: Path,
     entry: transcript_sources.SourceEntry,
@@ -212,7 +203,7 @@ def selected(record: dict[str, Any], window: SelectionWindow) -> bool:
         return False
     raw_block: Any = record.get("time")
     block: dict[str, Any] = raw_block if isinstance(raw_block, dict) else {}
-    start, end = _ts(block.get("start")), _ts(block.get("end"))
+    start, end = census.epoch(block.get("start")), census.epoch(block.get("end"))
     if (
         end is None
         or end < window.since
@@ -529,7 +520,10 @@ def load_payload(path: str) -> dict:
     payload = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(payload, dict) or payload.get("schema") != MINE_SCHEMA:
         raise ValueError(f"{path}: not an {MINE_SCHEMA} file")
-    return payload["data"]
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: holds no `data` object")
+    return data
 
 
 def parse_rules(text: str) -> list[dict]:

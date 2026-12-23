@@ -2,8 +2,10 @@
 
 - `resolve_convention_home(repo_top, home)` is the folder a repository keeps its conventions in: the
   one its `AGENTS.md` or `CLAUDE.md` names, else `docs/conventions`, else None.
-- `read_session_flow_yaml(repo_top, home)` is that folder's `session-flow.yaml` as a dict, empty
-  when there is none.
+- `session_flow_yaml_text(repo_top, home)` is that folder's `session-flow.yaml` as its path and text,
+  or None when there is none to read.
+- `read_session_flow_yaml(repo_top, home)` is the same file as a dict, empty when there
+  is none.
 
 Stdlib only; Python 3.10+.
 """
@@ -171,18 +173,26 @@ def _parse_session_flow_yaml_lines(lines: list[str]) -> dict[str, object]:
     return parsed
 
 
+def session_flow_yaml_text(
+    repo_top: Path | None, home: Path | None = None
+) -> tuple[Path, str] | None:
+    conv_home = resolve_convention_home(repo_top, home)
+    if conv_home is None:
+        return None
+    path = conv_home / "session-flow.yaml"
+    if not path.is_file() or path.is_symlink():
+        return None
+    try:
+        return path, path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
 def read_session_flow_yaml(
     repo_top: Path | None, home: Path | None = None
 ) -> dict[str, object]:
     """Read top-level scalars and string lists from ``<convention_home>/session-flow.yaml``."""
-    conv_home = resolve_convention_home(repo_top, home)
-    if conv_home is None:
-        return {}
-    cfg_path = conv_home / "session-flow.yaml"
-    if not cfg_path.is_file() or cfg_path.is_symlink():
-        return {}
-    try:
-        lines = cfg_path.read_text(encoding="utf-8").splitlines()
-    except (OSError, UnicodeDecodeError):
-        return {}
-    return _parse_session_flow_yaml_lines(lines)
+    found = session_flow_yaml_text(repo_top, home)
+    return (
+        {} if found is None else _parse_session_flow_yaml_lines(found[1].splitlines())
+    )

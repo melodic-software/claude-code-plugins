@@ -54,7 +54,7 @@ def handoff(tmp_path: Path) -> Path:
 
 def fire(
     env: dict[str, str], prompt: str, cwd: Path | None = None
-) -> subprocess.CompletedProcess:
+) -> subprocess.CompletedProcess[str]:
     payload = {
         "session_id": SESSION,
         "transcript_path": "/dev/null",
@@ -171,6 +171,35 @@ def test_repository_false_turns_it_off_and_user_true_wins(env, handoff, tmp_path
     assert MARK in fire({**project, OPTION: "true"}, directive(handoff)).stdout, (
         "the user's own value wins"
     )
+
+
+def test_repository_setting_is_read_from_the_bound_convention_home(
+    env: dict[str, str], handoff: Path
+) -> None:
+    repo = handoff.parents[2]
+    (repo / "AGENTS.md").write_text(
+        "<!-- BEGIN GENERATED: convention-home -->\n"
+        "Team conventions live in `team/rules`.\n"
+        "<!-- END GENERATED: convention-home -->\n",
+        encoding="utf-8",
+    )
+    bound = repo / "team" / "rules"
+    bound.mkdir(parents=True)
+    (bound / "session-flow.yaml").write_text(
+        "resume_context_enabled: false\n", encoding="utf-8"
+    )
+    project = {**env, "CLAUDE_PROJECT_DIR": str(repo)}
+    assert fire(project, directive(handoff)).stdout == ""
+
+
+def test_a_repository_file_that_is_not_utf8_leaves_the_default(
+    env: dict[str, str], handoff: Path
+) -> None:
+    conventions = handoff.parents[2] / "docs" / "conventions"
+    conventions.mkdir(parents=True)
+    (conventions / "session-flow.yaml").write_bytes(b"resume_context_enabled: \xff\n")
+    project = {**env, "CLAUDE_PROJECT_DIR": str(handoff.parents[2])}
+    assert MARK in fire(project, directive(handoff)).stdout
 
 
 def test_invalid_user_value_is_named_and_dropped(env, handoff):

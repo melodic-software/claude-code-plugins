@@ -4,12 +4,14 @@ hooks/observer-live.ts, run under node 24, so they check the Python port."""
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import observer_extract
 
@@ -910,6 +912,18 @@ class AdjudicateTest(Case):
         )
         self.assertEqual(code, 0)
         self.assertEqual(read_jsonl(final), [{"id": "e1", "value": None}])
+
+    def test_default_projects_expands_a_home_relative_config_dir(self) -> None:
+        with mock.patch.dict(
+            os.environ,
+            {
+                "HOME": str(self.tmp),
+                "USERPROFILE": str(self.tmp),
+                "CLAUDE_CONFIG_DIR": "~/claude",
+            },
+        ):
+            found = observer_extract.default_projects()
+        self.assertEqual(found, [self.tmp / "claude" / "projects"])
 
 
 if __name__ == "__main__":

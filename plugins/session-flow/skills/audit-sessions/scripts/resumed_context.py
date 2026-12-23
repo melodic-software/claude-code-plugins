@@ -36,6 +36,7 @@ Exit 0 pass, 1 warning (a compared side is short of --min-per-side), 2 error. St
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import re
 import statistics
@@ -183,16 +184,6 @@ def read_session(path: Path) -> dict[str, Any]:
     }
 
 
-def in_window(start: str | None, since: date | None, until: date | None) -> bool:
-    if since is None and until is None:
-        return True
-    try:
-        day = date.fromisoformat(start[:10])  # type: ignore[index]
-    except (TypeError, ValueError):
-        return False
-    return (since is None or day >= since) and (until is None or day <= until)
-
-
 def transcripts(root: Path, since: date | None) -> list[Path]:
     """Main transcripts, less any last written before `since`: such a session cannot start after it."""
     floor = None
@@ -202,8 +193,9 @@ def transcripts(root: Path, since: date | None) -> list[Path]:
     for path in sorted(root.glob("*/*.jsonl")):
         if session_record.ORPHANED in path.name:
             continue
-        if floor is not None and path.stat().st_mtime < floor:
-            continue
+        with contextlib.suppress(OSError):
+            if floor is not None and path.stat().st_mtime < floor:
+                continue
         paths.append(path)
     return paths
 
@@ -337,7 +329,7 @@ def _collect_resumed_rows(
     for path in transcripts(root, args.since):
         counts["transcripts"] += 1
         row = _read_session_or_none(path, counts)
-        if row is None or not in_window(row["start"], args.since, args.until):
+        if row is None or not census.in_window(row["start"], args.since, args.until):
             continue
         if prefixes:
             places = [p for p in (row["cwd"], row["handoff_path"]) if p]
