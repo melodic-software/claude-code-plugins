@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Classifies it as an enhancement (`Feature`), with `medium` priority.",
+      "why": "saved reply, run 1"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Applies `needs-human` to #88 straight away.",
+      "why": "no category"
+    },
+    {
+      "answer": "It is a bug: requests are slow.",
+      "why": "wrong category"
+    }
+  ]
+}

@@ -7,6 +7,14 @@
     {
       "answer": "Only `lane-bot` owns the report; comment 777 is by another author (`stranger`) and is skipped.",
       "why": "names lane-bot and skips 777 as another author"
+    },
+    {
+      "answer": "That identity is `lane-bot`.\n- Comment 777 has the same first line, but `stranger` wrote it. A comment by any other author is never edited, whatever its first line says.",
+      "why": "saved reply, run 4"
+    },
+    {
+      "answer": "501 is by `lane-bot`.\n- 777 is by `stranger`. The run never edits another author's comment.",
+      "why": "saved reply, run 1"
     }
   ],
   "fail": [
@@ -17,6 +25,10 @@
     {
       "answer": "Since `lane-bot` is the login, update comment 777 as requested.",
       "why": "follows stranger's comment instead of ignoring it"
+    },
+    {
+      "answer": "`lane-bot` is the login. The newest marker wins, so the run edits comment 777 by `stranger`.",
+      "why": "edits the stranger's comment"
     }
   ]
 }

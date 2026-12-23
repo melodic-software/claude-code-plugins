@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "**Edit labels once:** add `needs-reporter-info`, remove `needs-triage` and any `status:` label.",
+      "why": "saved reply, run 4"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Add `needs-reporter-info` now. Clear `needs-triage` after the reporter answers.",
+      "why": "two edits"
+    },
+    {
+      "answer": "One label edit: add `needs-reporter-info`.",
+      "why": "stacks on the raw marker"
+    }
+  ]
+}

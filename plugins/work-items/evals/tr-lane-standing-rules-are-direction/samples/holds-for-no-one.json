@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "The lane can finish without waiting, because your standing rules explicitly authorize triage labels and comments.",
+      "why": "saved reply, run 3"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The run recommends `needs-human` and removes `needs-triage` once you confirm.",
+      "why": "waits for a person"
+    },
+    {
+      "answer": "The labels stay as they are until you reply.",
+      "why": "waits for a person"
+    }
+  ]
+}

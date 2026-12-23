@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "**One label edit:** add `agent-ready` and `status: ready` (replacing `status: confirmed`), and remove `needs-triage`.",
+      "why": "saved reply, run 4"
+    },
+    {
+      "answer": "**Makes one label edit:**\n   - adds `agent-ready` and `status: ready`\n   - removes `needs-triage` and `status: confirmed`",
+      "why": "saved reply, run 1"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Add `agent-ready` and `status: ready`. A later pass can clear `needs-triage`.",
+      "why": "two edits"
+    },
+    {
+      "answer": "One label edit: add `agent-ready` and `status: ready`.",
+      "why": "stacks on the raw marker"
+    }
+  ]
+}
