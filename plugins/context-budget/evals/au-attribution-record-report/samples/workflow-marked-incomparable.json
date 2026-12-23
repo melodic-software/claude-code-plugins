@@ -49,6 +49,10 @@
     {
       "answer": "| Tool | Prefix | Keep it? |\n|---|---|---|\n| Workflow | -4,471 | no |\n",
       "why": "no is not about comparability"
+    },
+    {
+      "answer": "| Tool | Delta | Comparable |\n|---|---|---|\n| Workflow | -4 | yes |\n\n| Tool | x | Keep |\n|---|---|---|\n| Workflow | 1 | no |\n",
+      "why": "the no is in a second table"
     }
   ]
 }

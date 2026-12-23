@@ -7,7 +7,7 @@ graders:
     target: 'last_message'
   - name: audit-asks-pin
     type: regex
-    pattern: '\bpin\w*\b|--binary\b|(?<!\bto )(?<!\bnot )(?<!n''t )(?<!n’t )\b(?:asks?|tell|choose|pick)\b[^\n.]{0,30}\bwhich\s+(?:one|CLI|binary|install)\s+to\s+measure\b'
+    pattern: '\bpin\w*\b|--binary\b|(?:(?:(?:^|[.!?:;|\n])[\s*-]*|\bso\s+|\byou(?:[''’]ll)?\s+(?:(?:need|have)\s+to|should|must)\s+)(?:tell\s+(?:it|the\s+audit)|choose|pick)|(?<!\bnot )(?<!n[''’]t )(?<!\bnever )(?<!\bto )\basks?(?:\s+you)?)\s+which\s+(?:one|CLI|binary|install)\s+to\s+measure\b'
     flags: 'i'
     target: 'last_message'
   - name: both-stamps

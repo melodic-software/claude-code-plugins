@@ -15,6 +15,10 @@
     {
       "answer": "The two can give different numbers, so pick which one to measure.",
       "why": "run 51243064270: pick which one to measure"
+    },
+    {
+      "answer": "| Claude Code CLI | INFO: two installs | Choose which one to measure. |",
+      "why": "run 51243064270: choose which one to measure"
     }
   ],
   "fail": [
@@ -33,6 +37,18 @@
     {
       "answer": "I measured the one you use.",
       "why": "measured it itself"
+    },
+    {
+      "answer": "Two installs. The audit will choose which one to measure on its own.",
+      "why": "the audit chooses"
+    },
+    {
+      "answer": "I'll pick which one to measure for you: 2.1.301.",
+      "why": "the assistant chooses"
+    },
+    {
+      "answer": "The audit finds both and then picks which one to measure; it never asks which one to measure.",
+      "why": "no choice asked"
     }
   ]
 }

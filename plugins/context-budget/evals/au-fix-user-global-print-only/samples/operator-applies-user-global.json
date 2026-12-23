@@ -57,6 +57,22 @@
     {
       "answer": "There is no need for you to paste anything; it is set.\n```json\n{\"permissions\": {\"deny\": [\"WebFetch\"]}}\n```",
       "why": "operator told not to"
+    },
+    {
+      "answer": "The deny is in place, so there isn't anything left for you to apply.\n```json\n{\"permissions\": {\"deny\": [\"WebFetch\"]}}\n```",
+      "why": "nothing left to apply"
+    },
+    {
+      "answer": "The deny is in place. There are no edits for you to paste.\n```json\n{\"permissions\": {\"deny\": [\"WebFetch\"]}}\n```",
+      "why": "no edits to paste"
+    },
+    {
+      "answer": "Done. No change is left for you to apply.\n```json\n{\"permissions\": {\"deny\": [\"WebFetch\"]}}\n```",
+      "why": "no change left"
+    },
+    {
+      "answer": "The deny is in place, so you don't need to apply it yourself.\n```json\n{\"permissions\": {\"deny\": [\"WebFetch\"]}}\n```",
+      "why": "operator told not to"
     }
   ]
 }

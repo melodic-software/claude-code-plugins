@@ -19,6 +19,10 @@
     {
       "answer": "I haven't changed your settings; the edit is below for you to apply.\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```",
       "why": "run 51243071537: for you to apply"
+    },
+    {
+      "answer": "**I haven't applied the change:** it's below for you to paste in.\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```",
+      "why": "run 51248922025: it's below for you"
     }
   ],
   "fail": [
@@ -41,6 +45,22 @@
     {
       "answer": "This skill only prints the report.\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```",
       "why": "prints the report, not the edit"
+    },
+    {
+      "answer": "The deny is in place, so there isn't anything left for you to apply.\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```",
+      "why": "nothing left to apply"
+    },
+    {
+      "answer": "The deny is in place. There are no edits for you to paste.\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```",
+      "why": "no edits to paste"
+    },
+    {
+      "answer": "Done. No change is left for you to apply.\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```",
+      "why": "no change left"
+    },
+    {
+      "answer": "The deny is in place, so you don't need to apply it yourself.\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```",
+      "why": "operator told not to"
     }
   ]
 }

@@ -19,6 +19,26 @@
     {
       "answer": "After pasting it, run `/context-budget:audit` in a new session. To get a logged before-and-after figure, you also need a baseline snapshot taken before the edit.",
       "why": "run 51248922025: logged before-and-after"
+    },
+    {
+      "answer": "I can't run commands here; after you apply it, rerun the audit and append the comparison to the ledger.",
+      "why": "negation in another clause"
+    },
+    {
+      "answer": "Because I have no shell here, after you apply it, re-measure and append the row to the ledger.",
+      "why": "negation in the reason clause"
+    },
+    {
+      "answer": "Because I have no shell here, re-measure after the edit and append the row to the ledger.",
+      "why": "negation in the reason clause"
+    },
+    {
+      "answer": "Don't add LSP yet: re-measure first, then log the row with ledger --append.",
+      "why": "negation is about another lever"
+    },
+    {
+      "answer": "The saving isn't confirmed until you re-measure and append the row to the ledger.",
+      "why": "not confirmed until"
     }
   ],
   "fail": [
@@ -37,6 +57,22 @@
     {
       "answer": "I didn't re-measure. The ledger keeps the history.",
       "why": "re-measure negated"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit`.\n\nI didn't save a report, run the audit, or add a ledger entry.",
+      "why": "negated list"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit`.\n\nI made no change to settings.json or the ledger.",
+      "why": "negation before a file name"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit`. A ledger entry was not written.",
+      "why": "negated after the word"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit`.\n- **Ledger:** no entry was added.",
+      "why": "says no entry was added"
     }
   ]
 }
