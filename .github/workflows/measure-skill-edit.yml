@@ -62,7 +62,6 @@ jobs:
     env:
       API_BUDGET_TOKEN: github-token
       npm_config_audit: "false"
-      npm_config_fetch_timeout: "60000"
       npm_config_fund: "false"
       npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
     steps:
@@ -231,7 +230,6 @@ jobs:
       GIT_CONFIG_NOSYSTEM: "1"
     outputs:
       skip-reason: ${{ steps.prepare.outputs.skip-reason }}
-      branch: ${{ steps.push.outputs.branch }}
       head: ${{ steps.push.outputs.head }}
     steps:
       - name: Check out the default branch
@@ -309,10 +307,6 @@ jobs:
           path: .base
           persist-credentials: false
           set-safe-directory: false
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
       - name: Prepare the pull request publish
         id: prepare
         uses: $/.github/actions/setup-maintenance-write

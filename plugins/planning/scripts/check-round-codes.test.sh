@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The single-quoted backtick spans are literal fixture text, not expansions.
-# shellcheck disable=SC2016
+# test-scope: plugins/planning/scripts/lib/fence.sh
+# shellcheck disable=SC2016 # backtick spans are literal fixture text, not expansions
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

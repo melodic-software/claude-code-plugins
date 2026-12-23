@@ -20,6 +20,9 @@ export type ParseResult =
   | { readonly status: 'value'; readonly value: boolean }
   | { readonly status: 'invalid'; readonly raw: string }
 
+const toParseResult = (raw: string): ParseResult =>
+  raw === 'true' || raw === 'false' ? { status: 'value', value: raw === 'true' } : { status: 'invalid', raw }
+
 export type ModEnablementLog = (message: string) => void
 
 export type ModEnablement = {
@@ -74,10 +77,7 @@ export function parseRepoBoolean(text: string, key: string): ParseResult {
     if (val.endsWith('\r')) val = val.slice(0, -1)
     const hashIdx = val.indexOf('#')
     if (hashIdx >= 0) val = val.slice(0, hashIdx)
-    const trimmed = val.trim()
-    if (trimmed === 'true') return { status: 'value', value: true }
-    if (trimmed === 'false') return { status: 'value', value: false }
-    return { status: 'invalid', raw: trimmed }
+    return toParseResult(val.trim())
   }
   return { status: 'absent' }
 }
@@ -126,10 +126,7 @@ export function extractPluginOption(
     return { status: 'absent' }
   }
   const [only] = values
-  if (only === undefined) return { status: 'absent' }
-  if (only === 'true') return { status: 'value', value: true }
-  if (only === 'false') return { status: 'value', value: false }
-  return { status: 'invalid', raw: only }
+  return only === undefined ? { status: 'absent' } : toParseResult(only)
 }
 
 function validateSpec(spec: ModHookEnablementSpec): string | null {
@@ -301,11 +298,9 @@ export async function resolveConventionHome($: EngineInterface, root: string): P
     readRootFile($, `${cleanRoot}/CLAUDE.md`),
   ])
   const claudeFile = isSamePhysicalFile(agentsFile, claudeFileRaw) ? null : claudeFileRaw
-  const agentsScan = agentsFile !== null ? scanConventionHome(agentsFile.text) : { state: 'none', token: '' }
-  const claudeScan =
-    claudeFile !== null && !isPureAgentsShim(claudeFile.text)
-      ? scanConventionHome(claudeFile.text)
-      : { state: 'none', token: '' }
+  const agentsScan = scanConventionHome(agentsFile?.text ?? '')
+  const claudeText = claudeFile?.text ?? ''
+  const claudeScan = scanConventionHome(isPureAgentsShim(claudeText) ? '' : claudeText)
   const chosen = agentsScan.state !== 'none' ? agentsScan : claudeScan
   if (chosen.state === 'none' || chosen.state === 'empty') return 'docs/conventions'
   if (chosen.state !== 'one' || !isValidConventionHome(chosen.token)) return null

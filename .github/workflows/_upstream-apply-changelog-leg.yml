@@ -196,7 +196,6 @@ jobs:
           path: ${{ runner.temp }}/key-credit-stop/run-id
 
       - name: Upload the key's credit-stop marker
-        id: credit-marker-upload
         if: (always() && steps.credit-marker.outcome == 'success') && steps.credit-marker-scan.outputs.clean == 'true'
         continue-on-error: true
         timeout-minutes: 1
@@ -227,7 +226,6 @@ jobs:
           path: ${{ runner.temp }}/started/release.txt
 
       - name: Upload the start record
-        id: start-upload
         if: (always() && steps.start.outcome == 'success') && steps.start-scan.outputs.clean == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -286,7 +284,6 @@ jobs:
           path: ${{ runner.temp }}/upstream-apply-changelog-out/scan-only/
 
       - name: Report harness problems
-        id: harness-problems-summary
         if: always() && steps.stage.outputs.has-harness-problems == 'true' && steps.publish-text-scan.outputs.clean == 'true'
         continue-on-error: true
         timeout-minutes: 1

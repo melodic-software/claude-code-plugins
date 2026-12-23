@@ -8,7 +8,6 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
@@ -24,8 +23,7 @@ import {
 import { isHighVolume } from "../watching/frame-budget.js";
 import { watchStatePath } from "./watch-state.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const TEMPLATE_PATH = path.resolve(__dirname, "../../templates/watch-checklist.md");
+const TEMPLATE_PATH = path.resolve(import.meta.dirname, "../../templates/watch-checklist.md");
 
 /**
  * @param {number} index 1-based
@@ -51,21 +49,10 @@ export function buildSheetCheckboxes(count) {
 }
 
 /**
- * Sheet-triage floor percent. `buildFloorsLine` uses this same computation.
- *
- * @param {string} contentClass
- * @param {number} durationSec
- * @param {number|string} sessionCount
+ * @param {number} ratio
  * @returns {number}
  */
-export function floorSheetTriagePct(contentClass, durationSec, sessionCount) {
-  const floors = outcomeFloors(
-    contentClass,
-    durationSec,
-    typeof sessionCount === "number" ? sessionCount : 1,
-  );
-  return Math.round(floors.minSheetTriageRatio * 100);
-}
+const toPct = (ratio) => Math.round(ratio * 100);
 
 /**
  * Build the floors sentence once the content class is known (vision-plan.md present).
@@ -73,21 +60,14 @@ export function floorSheetTriagePct(contentClass, durationSec, sessionCount) {
  * @param {string} contentClass
  * @param {string} durationHours formatted (e.g. "8.0")
  * @param {number|string} sessionCount
- * @param {number} durationSec
+ * @param {ReturnType<typeof outcomeFloors>} floors
  * @returns {string}
  */
-export function buildFloorsLine(contentClass, durationHours, sessionCount, durationSec) {
-  const floors = outcomeFloors(
-    contentClass,
-    durationSec,
-    typeof sessionCount === "number" ? sessionCount : 1,
-  );
-  const sheetTriagePct = Math.round(floors.minSheetTriageRatio * 100);
-  const densificationPct = Math.round(floors.minDensificationRatio * 100);
+function buildFloorsLine(contentClass, durationHours, sessionCount, floors) {
   return (
     `**Floors for this slice** (from \`vision-plan\` class \`${contentClass}\`, ${durationHours}h, ` +
     `${sessionCount} sessions): ≥${floors.minSynthesisFrames} synthesis frames, ≥${floors.minPerHour}/h, ` +
-    `≥${sheetTriagePct}% sheet triage, ≥${densificationPct}% densification alignment.`
+    `≥${toPct(floors.minSheetTriageRatio)}% sheet triage, ≥${toPct(floors.minDensificationRatio)}% densification alignment.`
   );
 }
 
@@ -375,11 +355,14 @@ export function initWatchChecklist(sliceDir, { force = false } = {}) {
   const videoSlug = path.basename(absSlice);
   const durationHours = (durationSec / 3600).toFixed(1);
 
-  const floorsLine = visionPlanPresent
-    ? buildFloorsLine(contentClass, durationHours, sessionCount, durationSec)
+  const floors = visionPlanPresent
+    ? outcomeFloors(contentClass, durationSec, typeof sessionCount === "number" ? sessionCount : 1)
+    : null;
+  const floorsLine = floors
+    ? buildFloorsLine(contentClass, durationHours, sessionCount, floors)
     : "**Floors for this slice:** deferred — pending `key-frames/vision-plan.md` (content class + floors set after the vision-plan lands; re-run with `--force`, which keeps ticks and Resume notes).";
-  const floorSheetTriageText = visionPlanPresent
-    ? `${floorSheetTriagePct(contentClass, durationSec, sessionCount)}%`
+  const floorSheetTriageText = floors
+    ? `${toPct(floors.minSheetTriageRatio)}%`
     : "the deferred floor";
 
   let template = fs.readFileSync(TEMPLATE_PATH, "utf8");

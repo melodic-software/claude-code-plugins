@@ -248,7 +248,6 @@ jobs:
           gate-path: .base/lib/publish-gate.mjs
           path: ${{ runner.temp }}/proposal/proposal.json
       - name: Report harness problems
-        id: harness-problems-summary
         if: steps.collect.outcome == 'success' && steps.scan-upload.outputs.clean == 'true'
         continue-on-error: true
         timeout-minutes: 1

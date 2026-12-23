@@ -1,4 +1,4 @@
-import { basenameLower, lineNumberAt } from "./stage1-lib.mjs";
+import { basenameLower, escapeRegExp, isComposeFileName, isContainerFileName, jsonKeyLine } from "./stage1-lib.mjs";
 
 export const KILL_SWITCH_COMMENT_RE =
   /\b(kill[-_ ]?switch|ops[-_ ]?switch|ops[-_ ]?kill[-_ ]?switch|circuit[-_ ]?breaker|emergency[-_ ]?(off|disable)|safety[-_ ]?switch|keep[-_ ]?flag|do[-_ ]?not[-_ ]?remove|permanent[-_ ]?ops)\b/i;
@@ -78,7 +78,7 @@ export function isConfigManifestFile(relPath) {
     base === "config.example.json" ||
     base === "config.default.json" ||
     /^appsettings(\.[^/]+)?\.json$/i.test(base) ||
-    /^(docker-)?compose(\.[^/]+)?\.ya?ml$/i.test(base)
+    isComposeFileName(base)
   );
 }
 
@@ -87,9 +87,7 @@ export function isNonCodeEnvReaderFile(relPath) {
   if (base.startsWith(".env") || isConfigSchemaFile(relPath)) return false;
   if (base === "config.example.json" || base === "config.default.json") return false;
   return (
-    /^(docker-)?compose(\.[^/]+)?\.ya?ml$/i.test(base) ||
-    /^dockerfile(\..+)?$/i.test(base) ||
-    /^containerfile(\..+)?$/i.test(base) ||
+    isContainerFileName(base) ||
     /^\.github\/workflows\/[^/]+\.ya?ml$/i.test(relPath) ||
     base.endsWith(".prisma") ||
     base.endsWith(".tf") ||
@@ -101,7 +99,7 @@ export function isNonCodeEnvReaderFile(relPath) {
 }
 
 export function isReferencedInNonCodeText(key, text) {
-  const esc = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const esc = escapeRegExp(key);
   const re = new RegExp(
     `\\$\\{${esc}(?=[}:?+-])|\\$${esc}\\b|\\b(?:env|vars|secrets)\\.${esc}\\b|\\benv\\(\\s*["']${esc}["']\\s*\\)|^\\s*(?:ARG|ENV)\\s+${esc}\\b`,
     "m",
@@ -346,10 +344,7 @@ export function extractFlagsFromFile(relPath, content) {
 
     for (const [name, value] of Object.entries(container)) {
       if (name.startsWith("$") || name === "version" || name === "schema") continue;
-      const keyPattern = new RegExp(`"${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"\\s*:`);
-      const m = keyPattern.exec(content);
-      const line = m ? lineNumberAt(content, m.index) : 1;
-      const classified = classifyFlagEntry(name, value, line, rawLines);
+      const classified = classifyFlagEntry(name, value, jsonKeyLine(content, name), rawLines);
       if (classified) flags.push({ ...classified, path: relPath });
     }
     return flags;
@@ -401,11 +396,10 @@ export function extractConfigKeysOnly(relPath, content) {
     if (props && typeof props === "object" && !Array.isArray(props)) {
       for (const key of Object.keys(props)) {
         if (key.length < 3 || key.startsWith("$")) continue;
-        const m = new RegExp(`"${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"\\s*:`).exec(content);
         keys.push({
           key,
           path: relPath,
-          line: m ? lineNumberAt(content, m.index) : 1,
+          line: jsonKeyLine(content, key),
           sourceKind: "schema",
         });
       }
@@ -425,11 +419,10 @@ export function extractConfigKeysOnly(relPath, content) {
       for (const key of Object.keys(parsed)) {
         if (key.length < 3 || key.startsWith("$") || key === "flags" || key === "features") continue;
         if (isAppSettings && IMPLICIT_APPSETTINGS_KEYS.has(key)) continue;
-        const m = new RegExp(`"${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"\\s*:`).exec(content);
         keys.push({
           key,
           path: relPath,
-          line: m ? lineNumberAt(content, m.index) : 1,
+          line: jsonKeyLine(content, key),
           sourceKind: "manifest",
         });
       }
@@ -437,7 +430,7 @@ export function extractConfigKeysOnly(relPath, content) {
     return keys;
   }
 
-  if (/^(docker-)?compose(\.[^/]+)?\.ya?ml$/i.test(base)) {
+  if (isComposeFileName(base)) {
     let inServices = false;
     let servicesIndent = 0;
     let serviceIndent = -1;

@@ -42,7 +42,9 @@ import stat
 import sys
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any, NamedTuple
 
 import session_bridge as bridge
 
@@ -73,6 +75,12 @@ def load_log(path):
 
 def write_json(path, value):
     bridge.write_private(path, json.dumps(value, ensure_ascii=False, indent=2) + "\n")
+
+
+def append_event(log: dict[str, Any], fields: dict[str, Any]) -> int:
+    log["seq"] += 1
+    log["events"].append({"seq": log["seq"], "at": bridge.now_iso(), **fields})
+    return log["seq"]
 
 
 def keyed(value, field, check):
@@ -194,11 +202,13 @@ class ViewHub(bridge.LoopbackWatcher):
                 raise ValueError(
                     f"the page has sent {MAX_EVENTS} actions; restart the view"
                 )
-            log["seq"] += 1
-            log["events"].append({"seq": log["seq"], "at": bridge.now_iso(), **action})
-            self.write_log(log)
-            self.cond.notify_all()
-            return log["seq"]
+            return self.commit(log, action)
+
+    def commit(self, log: dict[str, Any], fields: dict[str, Any]) -> int:
+        seq = append_event(log, fields)
+        self.write_log(log)
+        self.cond.notify_all()
+        return seq
 
 
 class ViewHandler(bridge.LoopbackHandler):
@@ -220,11 +230,15 @@ class ViewHandler(bridge.LoopbackHandler):
             return self.send(200, {"token": self.hub.token})
         return self.send(404, {"error": "not found"})
 
+    def recorders(self) -> dict[str, Callable[[Any], int]]:
+        return {"/api/action": self.hub.record}
+
     def route_post(self, path, msg):
-        if path != "/api/action":
+        record = self.recorders().get(path)
+        if record is None:
             return self.send(404, {"error": "not found"})
         try:
-            seq = self.hub.record(msg)
+            seq = record(msg)
         except ValueError as e:
             return self.send(400, {"error": str(e)})
         return self.send(
@@ -315,7 +329,10 @@ def cmd_serve(d, a):
     httpd, hub = bridge.start(
         ViewHandler, lambda port: ViewHub(port, d, a.idle_seconds), a.port, a.nonce
     )
+    serve_until_idle(d, httpd, hub)
 
+
+def serve_until_idle(d: Path, httpd: Any, hub: Any) -> None:
     def expire():
         while not hub.expired():
             time.sleep(1)
@@ -328,9 +345,9 @@ def cmd_serve(d, a):
         pass
     finally:
         httpd.server_close()
-        s = bridge.read_session(d, NAME)
+        s = bridge.read_session(d, hub.name)
         if s and s["pid"] == os.getpid():
-            bridge.clear_session(d, NAME)
+            bridge.clear_session(d, hub.name)
 
 
 def private_dir(d):
@@ -345,27 +362,40 @@ def private_dir(d):
         sys.exit(f"refusing data dir {d}: it must be owned by you with mode 0700")
 
 
-def cmd_ensure_running(d, a):
+class App(NamedTuple):
+    name: str
+    script: Path
+    page: str = "page.html"
+    serve_args: tuple[str, ...] = ()
+    origin: Callable[[int], str] = lambda port: f"http://127.0.0.1:{int(port)}"
+    changed: Callable[[Any], str | None] = lambda _session: None
+
+
+def cmd_ensure_running(d: Path, a: Any) -> None:
+    ensure_running(d, a, App(NAME, HERE / "view_bridge.py"))
+
+
+def ensure_running(d: Path, a: Any, app: App) -> None:
     if not shutil.which("curl"):
         sys.exit("missing prerequisite: curl (the watcher needs it on PATH)")
     private_dir(d)
-    s = bridge.read_session(d, NAME)
+    s = bridge.read_session(d, app.name)
     live = bool(s and bridge.running(d, s))
-    stale = live and bridge.stale_build(s)
+    stale = live and (bridge.stale_build(s) or app.changed(s))
     if stale:
-        end_server(d, s)
-        print(f"restarted the {NAME} server: {stale}", file=sys.stderr)
+        end_server(d, s, app.name)
+        print(f"restarted the {app.name} server: {stale}", file=sys.stderr)
         live = False
     if not live:
-        ports = [a.port, bridge.kept_port(d, NAME)]
+        ports = [a.port, bridge.kept_port(d, app.name)]
         port = next((p for p in ports if p and bridge.port_free(p)), 0)
         nonce = secrets.token_hex(8)
-        cmd = [bridge.interpreter(), str(HERE / "view_bridge.py"), "--dir", str(d)]
+        cmd = [bridge.interpreter(), str(app.script), "--dir", str(d)]
         cmd += ["serve", "--port", str(port), "--nonce", nonce]
-        cmd += ["--idle-seconds", str(a.idle_seconds)]
-        with bridge.open_server_log(d, NAME) as log:
+        cmd += ["--idle-seconds", str(a.idle_seconds), *app.serve_args]
+        with bridge.open_server_log(d, app.name) as log:
             proc = bridge.spawn(cmd, stderr=log)
-        s = bridge.wait_started(d, NAME, nonce, proc, START_SECONDS)
+        s = bridge.wait_started(d, app.name, nonce, proc, START_SECONDS)
         if s is None:
             code = proc.poll()
             if code is None:
@@ -373,52 +403,52 @@ def cmd_ensure_running(d, a):
                 why = f"the server did not start within {START_SECONDS} s"
             else:
                 why = f"the server exited with status {code}"
-            tail = bridge.log_tail(bridge.server_log(d, NAME))
+            tail = bridge.log_tail(bridge.server_log(d, app.name))
             sys.exit(
                 f"{why} (data dir {d})"
                 + (f"\nserver stderr (last lines):\n{tail}" if tail else "")
             )
-    origin = f"http://127.0.0.1:{int(s['port'])}"
+    origin = app.origin(s["port"])
     print(
         json.dumps(
             {
                 "url": origin + "/",
                 "origin": origin,
-                "page": str(d / "page.html"),
-                "watch": f"bash {shlex.quote(str(HERE / 'watch.sh'))} {shlex.quote(str(d))}",
+                "page": str(d / app.page),
+                "watch": f"bash {shlex.quote(str(app.script.parent / 'watch.sh'))} {shlex.quote(str(d))}",
             }
         )
     )
 
 
-def cmd_stop(d: Path, _a: object) -> None:
-    s = bridge.read_session(d, NAME) if d.is_dir() else None
+def cmd_stop(d: Path, _a: object, name: str = NAME) -> None:
+    s = bridge.read_session(d, name) if d.is_dir() else None
     if not (s and bridge.running(d, s)):
         if d.is_dir():
-            bridge.clear_session(d, NAME)
+            bridge.clear_session(d, name)
         print("not running")
         return
-    end_server(d, s)
+    end_server(d, s, name)
     print(f"stopped {s['pid']}")
 
 
-def end_server(d, s):
+def end_server(d: Path, s: Any, name: str = NAME) -> None:
     """End the running server `s` records and its watcher, then clear the session files."""
-    bridge.end_watcher(d, (bridge.watcher_lease(d, NAME) or {}).get("pid"))
+    bridge.end_watcher(d, (bridge.watcher_lease(d, name) or {}).get("pid"))
     os.kill(s["pid"], signal.SIGTERM)
     deadline = time.monotonic() + START_SECONDS
     while time.monotonic() < deadline and bridge.ping(s["port"], timeout=0.5):
         time.sleep(0.05)
-    bridge.clear_session(d, NAME)
+    bridge.clear_session(d, name)
 
 
-def cmd_lease(d, a):
-    s = bridge.read_session(d, NAME)
+def cmd_lease(d: Path, a: Any, name: str = NAME) -> None:
+    s = bridge.read_session(d, name)
     if not (s and bridge.running(d, s)):
         sys.exit("not running")
-    if a.release and bridge.release_lease(s, NAME) != 200:
+    if a.release and bridge.release_lease(s, name) != 200:
         sys.exit("release refused")
-    lease = bridge.watcher_lease(d, NAME)
+    lease = bridge.watcher_lease(d, name)
     print(f"lease held by {lease['watcher']}" if lease else "no lease")
 
 

@@ -101,6 +101,10 @@ assert_eq "an unresolvable regenerator exits 1" "1" "$(status "$root")"
 assert_contains "an unresolvable regenerator is named" "$out" "FAIL  generated build/out.json"
 
 root="$(new_repo)"
+set_key "$root" generated '[{"path":"build/out.json","regenerate":"cfg build"}]'
+assert_contains "a plugin helper function is not a regenerator" "$(check "$root")" "regenerator 'cfg' resolves to nothing"
+
+root="$(new_repo)"
 set_key "$root" generated '[{"path":"build/out.json","regenerate":"bash tools/absent.sh"}]'
 out="$(check "$root")"
 assert_contains "the script behind bash is the thing resolved" "$out" "regenerator 'tools/absent.sh' resolves to nothing"
