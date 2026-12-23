@@ -32,6 +32,9 @@ out=$(read_doc $'pre_ready:\n  - step: evidence\n    enabled: false\n')
 assert_eq "the evidence step can be disabled" \
   $'source\tconfig\nbase-merge\tenabled\nplan-evidence\tenabled\ncode-review\tenabled\nsecurity-review\tenabled\nverify\tenabled\nevidence\tdisabled' "$out"
 
+out=$(read_doc $'pre_ready:\n  - step: verify\n    enabled: false\nprep_audits:\n  - class: tests\n    enabled: "false"\n')
+assert_contains "a quoted enabled value under another key leaves pre_ready in force" "$out" $'verify\tdisabled'
+
 check_fail_closed() {
   local label="$1" doc="$2" reason="$3" got
   got=$(read_doc "$doc")

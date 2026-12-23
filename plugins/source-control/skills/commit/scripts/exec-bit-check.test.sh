@@ -609,6 +609,18 @@ else
   copy_unpaired_skip "spaced copy fixture" "$spaced_copy_status"
 fi
 
+repo24="$(mkrepo)"
+(
+  cd "$repo24" || exit 1
+  git config core.filemode false
+  printf 'plain\n' >x1.sh
+  write_padded_script "x[1].sh"
+  git add x1.sh
+  git --literal-pathspecs add "x[1].sh"
+) >/dev/null 2>&1
+assert_eq "a path with glob characters is read by its literal name" \
+  "x[1].sh" "$(bash "$HELPER" --repo-dir "$repo24" --list 2>/dev/null)"
+
 printf '\n%d case(s), %d failure(s), %d optional skip(s), %d discriminating skip(s)\n' \
   "$CASE_NUM" "$FAILED" "$SKIP_CASES" "$DISCRIMINATING_SKIP_CASES"
 [[ $FAILED -eq 0 ]] || exit 1

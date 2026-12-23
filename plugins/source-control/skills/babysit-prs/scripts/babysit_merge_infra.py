@@ -63,7 +63,7 @@ def _red_on_main(
         if not (line.get("generic") or line.get("consequence"))
     }
     workflow = run.get("workflow_id")
-    if not workflow:
+    if not workflow or not wanted:
         return False
     key = f"{repo}/{workflow}/{branch}"
     runs = bm.run_cache.get(MAIN_RUNS_SECTION, key, bm.run_cache.MAX_AGE)
@@ -101,7 +101,7 @@ def _red_on_main(
             and j.get("conclusion") not in PASSING_JOB_CONCLUSIONS
         ):
             lines = bm._annotation_lines(repo, j.get("id"))
-            if wanted and wanted <= set(lines):
+            if wanted <= set(lines):
                 return True
     return False
 

@@ -106,6 +106,9 @@ write .github/capabilities/pr-checks/fixtures/run-50739154248-needs.json "{}"
 write .python-version "3.12"
 write package.json '{"name":"repo"}'
 commit corpus-triggers
+assert_not_contains "a repository without the lane planner gets no corpus-trigger" "$(run)" "corpus-trigger"
+write scripts/plan-test-lanes.sh "plan"
+commit lane-planner
 out=$(run)
 assert_exit "corpus triggers still exit 0" 0 "$?"
 assert_contains "pr-require-checks workflow edit emits corpus-trigger" "$out" "corpus-trigger .github/workflows/pr-require-checks.yml:"

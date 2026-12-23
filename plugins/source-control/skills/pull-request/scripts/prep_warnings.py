@@ -17,7 +17,8 @@ staged, unstaged and untracked changes alike) and prints one line per finding:
     merge holds for a person, or a plugin or marketplace manifest
     (`diff_risk.is_manifest_path`), which it compares base against head.
     The path rules are imported from diff_risk, never restated.
-  corpus-trigger <path>: a changed path matches a whole-corpus CI trigger
+  corpus-trigger <path>: in a checkout that holds
+    `scripts/plan-test-lanes.sh`, a changed path matches a whole-corpus CI trigger
     (`scripts/plan-test-lanes.sh`'s `whole`, `python_pin`, and `node_pin` case
     arms: `.github/workflows/pr-require-checks.yml`,
     `.github/actions/pr-require-checks/*/action.yml`,
@@ -151,6 +152,7 @@ def protected_paths(
     return lines
 
 
+LANE_PLANNER = Path("scripts/plan-test-lanes.sh")
 CORPUS_TRIGGER_PATTERNS: tuple[tuple[str, str], ...] = (
     (
         ".github/workflows/pr-require-checks.yml",
@@ -249,7 +251,7 @@ def main(argv: list[str] | None = None) -> int:
         *notes,
         *skill_cuts(found),
         *protected_paths(list(found), args.denied_path, floor),
-        *corpus_triggers(list(found)),
+        *(corpus_triggers(list(found)) if LANE_PLANNER.is_file() else []),
     ]:
         print(line)
     return 0
