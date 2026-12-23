@@ -101,6 +101,17 @@ change nested/café.py "UNFORMATTED line"
 check HEAD base
 expect "a job's glob matches a file name Git normally quotes" 1 "FAIL: nested/café.py: demo-remote-format"
 
+make_repo "$TMP/yaml-forms"
+g "$r" branch base
+change plugins/demo/git-hooks/lefthook-remote.yml "pre-commit:
+  jobs:
+    - script: demo-format.sh
+      name: \"demo-remote-format\"  # a note
+    - name: 'demo-remote-lint'
+      script: 'demo-lint.sh'"
+check HEAD base
+expect "a job with a quoted name, a trailing comment or its script first still runs" 0 "== demo-remote-format" "== demo-remote-lint" "2 job(s) pass"
+
 make_repo "$TMP/no-list"
 g "$r" branch base
 g "$r" rm -q scripts/plugin-hook-ci-jobs.txt && g "$r" commit -q -m "drop the list"

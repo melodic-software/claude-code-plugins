@@ -88,11 +88,10 @@ scripts/.gitattributes
 # invocation, recorded in the schema-check README's "Running it" section.
 plugins/work-items/tools/work-item-tracker/seeds/linear/schema-check/*
 
-# The review lanes' generated-data, media-paths and binary-allowlist lists, read at the merge base by
+# The review lanes' media-paths and binary-allowlist lists, read at the merge base by
 # pr-review-hosted.yml and pr-review-security-hosted.yml (the ci-workflows
 # pr-review-cli.yml inputs of the same names). They hold paths and hashes, not code; those
 # lanes are their only reader.
-scripts/review-generated-data.txt
 scripts/review-media-paths.txt
 scripts/review-binary-allowlist.txt
 

@@ -207,6 +207,14 @@ if ((rc == 0)) && [[ "$out" == *"group standards-format (parallel):"* && "$out" 
 else
   fail "cached standards remote timing unexpected (rc=$rc): $out"
 fi
+sed -i.bak 's/- standards-format-js$/- standards-format/' "$r/lefthook.yml"
+out="$(STANDARDS_DIR="$std_dir" gate --root "$r" --force --runs 1 --budget-ms $((800 * x)) 2>&1)"
+mv "$r/lefthook.yml.bak" "$r/lefthook.yml"
+if [[ "$out" == *"standards-format-shell"*"outside the total: lefthook.yml exclude_tags skips it here"*"standards-format-js"* ]]; then
+  ok "a standards remote's group named under exclude_tags stays outside the total"
+else
+  fail "the excluded standards group should stay outside the total: $out"
+fi
 
 out="$(STANDARDS_DIR="" gate --root "$r" --force --runs 1 --budget-ms $((800 * x)) 2>&1)"
 rc=$?
