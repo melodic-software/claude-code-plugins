@@ -114,8 +114,6 @@ class Base(unittest.TestCase):
 
 
 class SharedBuild(Base):
-    """Builds the unmodified SUITE once per class, for tests that only read it."""
-
     @classmethod
     def setUpClass(cls):
         tmp = tempfile.TemporaryDirectory()
