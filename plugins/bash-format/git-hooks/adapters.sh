@@ -37,7 +37,7 @@ bf__standards_rc() {
   [[ "${BF_SC_RC_FOR:-}" == "$1" ]] && return 0
   BF_SC_RC_FOR="$1" BF_SC_RC=""
   rt_standards_file "$1" .shellcheckrc || return 0
-  [[ -e "$1/.shellcheckrc" || -e "$1/shellcheckrc" ]] && return 0
+  bf__shellcheckrc_here "$1" && return 0
   [[ -z "$(rt_git -C "$1" ls-files -- ':(glob)**/.shellcheckrc' ':(glob)**/shellcheckrc' 2>/dev/null)" ]] || return 0
   # shellcheck disable=SC2154 # set by resolve-tool.sh's rt_standards_file
   BF_SC_RC="$RT_STANDARDS_FILE"
@@ -194,9 +194,9 @@ bf__rcdir() {
   rcdir=
   while [[ "$d" == */* ]]; do
     d="${d%/*}"
-    [[ -e "$d/.shellcheckrc" || -e "$d/shellcheckrc" ]] && rcdir="$d" && return
+    bf__shellcheckrc_here "$d" && rcdir="$d" && return
   done
-  [[ -e .shellcheckrc || -e shellcheckrc ]] && rcdir=.
+  bf__shellcheckrc_here . && rcdir=.
   return 0
 }
 bf__sources() {
@@ -208,8 +208,7 @@ bf__sources() {
   grep -q -e '\[SC109[01]\]' -e ': error: ' <<<"$probe"
 }
 bf__dedupe() {
-  local table="${CHECKS_TMP:?}/blobs" i=0 f h ext dir key rep path
-  plain=()
+  local table="${CHECKS_TMP:?}/blobs" i=0 f h ext dir key rep path plain=()
   for f in ${files[@]+"${files[@]}"}; do
     [[ "$f" == *[$'\t\n']* ]] || plain+=("$f")
   done
@@ -249,14 +248,11 @@ bf__dedupe() {
   return 0
 }
 bf_lint_once() {
-  local out="$1" full="$2" rc=0 copied copies="${CHECKS_TMP:?}/copies" plain=()
+  local out="$1" full="$2" rc=0 copied copies="${CHECKS_TMP:?}/copies"
   shift 2
   local files=("$@") lint=("$@")
   : >"$copies"
-  if ! bf__dedupe; then
-    lint=("$@")
-    : >"$copies"
-  fi
+  bf__dedupe || :
   if ((${#lint[@]})); then
     bf_lint "$out" "$full" "${lint[@]}"
     rc=$?
@@ -283,6 +279,31 @@ bf_lint_once() {
     checks_tool_failed awk "$copied" 'copying the shellcheck findings to identical scripts'
   fi
   return "$rc"
+}
+
+bf_report() {
+  rt_normalize "$1" "$(($2 == 1))" >"$CHECKS_TMP/contract" || return 1
+  checks_filter_findings <"$CHECKS_TMP/contract" >"$CHECKS_TMP/blocking"
+  if [[ -s "$CHECKS_TMP/blocking" ]]; then
+    cat "$CHECKS_TMP/blocking" >&2
+    printf 'bash-format: fix the findings above, or adjust the repository .shellcheckrc.\n' >&2
+    return 1
+  fi
+  if (($2 > 1)); then
+    printf 'bash-format: shellcheck failed:\n' >&2
+    cat "$1" >&2
+    return 1
+  fi
+  return 0
+}
+
+bf_resolve_paths() {
+  local f
+  resolve=()
+  for f in "$@"; do
+    [[ "$f" == /* ]] || f="$PWD/$f"
+    resolve+=("$f")
+  done
 }
 
 rt_wants() {
@@ -343,6 +364,12 @@ bf__rel() {
   BF_REL="${rel:+$rel/}$3"
 }
 
+bf__default_rc_label() {
+  bf__standards_rc "$1"
+  BF_REL="none (ShellCheck defaults)"
+  [[ -z "$BF_SC_RC" ]] || BF_REL="the standards .shellcheckrc"
+}
+
 rt_adapter() {
   bf__dir "$2" "$3"
   if [[ "$1" == format ]]; then
@@ -352,9 +379,7 @@ rt_adapter() {
     bf__rel "$BF_WALK_DIR" "$3" .shellcheckrc
     [[ -e "$BF_WALK_DIR/.shellcheckrc" ]] || bf__rel "$BF_WALK_DIR" "$3" shellcheckrc
   else
-    bf__standards_rc "$3"
-    BF_REL="none (ShellCheck defaults)"
-    [[ -z "$BF_SC_RC" ]] || BF_REL="the standards .shellcheckrc"
+    bf__default_rc_label "$3"
   fi
   bf__set "$1" "$BF_REL" "$3"
 }
@@ -384,9 +409,8 @@ rt_adapter_in_repo() {
       f="$(rt_git -C "$2" ls-files -- ':(glob)**/.shellcheckrc' ':(glob)**/shellcheckrc' 2>/dev/null | head -n 1)"
     fi
     if [[ -z "$f" ]]; then
-      bf__standards_rc "$2"
-      f="none (ShellCheck defaults)"
-      [[ -z "$BF_SC_RC" ]] || f="the standards .shellcheckrc"
+      bf__default_rc_label "$2"
+      f="$BF_REL"
     fi
   fi
   bf__set "$1" "$f" "$2"

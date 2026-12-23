@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import process from "node:process";
 import { isNormalizedCanonicalUrl, parseUrl } from "./canonical-url.mjs";
+import { filesUnder } from "./files-under.mjs";
 
 const MARKER = "<!-- autonomy:signal:v1 -->";
 const SUPPORTED_SCHEMA_VERSIONS = new Set(["1.0"]);
@@ -123,7 +123,6 @@ function extractEnvelope(body, where) {
 
 function collectSurfaces(binding) {
   const surfaces = new Map();
-  const sections = new Map();
   const duplicates = new Set();
   for (const [sectionName, section] of Object.entries(binding ?? {})) {
     if (typeof section !== "object" || section === null) continue;
@@ -131,18 +130,15 @@ function collectSurfaces(binding) {
     if (typeof map !== "object" || map === null) continue;
     for (const [id, entry] of Object.entries(map)) {
       if (surfaces.has(id)) duplicates.add(id);
-      else {
-        surfaces.set(id, entry);
-        sections.set(id, sectionName);
-      }
+      else surfaces.set(id, { entry, sectionName });
     }
   }
   const enabledMap = binding?.routines?.enabled;
   const routinesEnabled = isPlainObject(enabledMap) ? enabledMap : null;
-  return { surfaces, sections, duplicates, routinesEnabled };
+  return { surfaces, duplicates, routinesEnabled };
 }
 
-function checkEnvelope(envelope, where, { surfaces, sections, duplicates, routinesEnabled, securityBinding }, bindingSupplied, securityBindingSupplied) {
+function checkEnvelope(envelope, where, { surfaces, duplicates, routinesEnabled, securityBinding }, bindingSupplied, securityBindingSupplied) {
   const version = envelope.schema_version;
   if (!SUPPORTED_SCHEMA_VERSIONS.has(version)) {
     findings.push(
@@ -186,15 +182,13 @@ function checkEnvelope(envelope, where, { surfaces, sections, duplicates, routin
   const routine = envelope["signal.routine"];
   const producerIdentity = envelope["signal.producer_identity"];
   const routineIsIdentity = typeof routine === "string" && ROUTINE_IDENTITY.test(routine);
-  let localScheduler = false;
   let surfaceEntry = null;
-  let sourceSection = null;
   if (signalClass === "temporal") {
     if (routine !== undefined && !isNonEmptyString(routine)) {
       findings.push(
         `${where}: signal.routine must be a nonempty routine identity when the key is present — an empty or non-string claim is neither a conforming identity nor an absent one, fail-closed`,
       );
-    } else if (typeof routine === "string" && !ROUTINE_IDENTITY.test(routine)) {
+    } else if (routine !== undefined && !routineIsIdentity) {
       findings.push(
         `${where}: signal.routine ${JSON.stringify(routine)} is not a routine identity — <class-token> or <class-token>/<posture-token>, each segment lowercase [a-z][a-z0-9-]*`,
       );
@@ -210,7 +204,7 @@ function checkEnvelope(envelope, where, { surfaces, sections, duplicates, routin
     } else if (!surfaces.has(sourceSurface)) {
       findings.push(`${where}: signal.source_surface ${JSON.stringify(sourceSurface)} is not recorded in any binding surfaces map`);
     } else {
-      const entry = surfaces.get(sourceSurface);
+      const { entry } = surfaces.get(sourceSurface);
       if (entry?.class !== "temporal") {
         findings.push(
           `${where}: signal.source_surface ${JSON.stringify(sourceSurface)} resolves to a ${JSON.stringify(entry?.class)} surface — a temporal signal's source must be a temporal scheduling surface`,
@@ -221,15 +215,13 @@ function checkEnvelope(envelope, where, { surfaces, sections, duplicates, routin
         );
       } else {
         surfaceEntry = entry;
-        localScheduler = entry.scheduler_class === "local-scheduler";
-        sourceSection = sections.get(sourceSurface) ?? null;
       }
     }
 
     const stampedClass = typeof workClass === "string" && WORK_CLASSES.has(workClass);
 
     if (surfaceEntry !== null && routine === undefined) {
-      if (sourceSection === "routines") {
+      if (surfaces.get(sourceSurface).sectionName === "routines") {
         findings.push(`${where}: signal.routine missing (required for temporal signals from a routines-section surface)`);
       } else {
         if (stampedClass) {
@@ -245,11 +237,8 @@ function checkEnvelope(envelope, where, { surfaces, sections, duplicates, routin
       }
     } else if (surfaceEntry !== null) {
       if (routineIsIdentity) {
-        const enabledEntry =
-          routinesEnabled !== null && typeof routinesEnabled[routine] === "object" && routinesEnabled[routine] !== null
-            ? routinesEnabled[routine]
-            : null;
-        if (enabledEntry === null) {
+        const enabledEntry = routinesEnabled?.[routine];
+        if (typeof enabledEntry !== "object" || enabledEntry === null) {
           findings.push(
             `${where}: signal.routine ${JSON.stringify(routine)} has no routines.enabled entry in the autonomy binding — a claimed identity that no enabled routine records is either drift or a foreign claim, and it cannot be validated, fail-closed`,
           );
@@ -330,6 +319,7 @@ function checkEnvelope(envelope, where, { surfaces, sections, duplicates, routin
       );
     }
   }
+  const localScheduler = surfaceEntry?.scheduler_class === "local-scheduler";
   if (
     isNonEmptyString(rawLink) &&
     (localScheduler ? !isDurableLocalUri(rawLink, surfaceEntry) : !isAbsoluteHttpsUrl(rawLink))
@@ -338,15 +328,6 @@ function checkEnvelope(envelope, where, { surfaces, sections, duplicates, routin
       `${where}: signal.raw_link ${JSON.stringify(rawLink)} is not a durable absolute reference (${localScheduler ? "local-scheduler origin allows file:, https:, or a binding-declared artifact scheme" : "this origin requires an absolute https URL"})`,
     );
   }
-}
-
-function filesUnder(target) {
-  if (statSync(target).isDirectory()) {
-    return readdirSync(target)
-      .map((entry) => join(target, entry))
-      .flatMap(filesUnder);
-  }
-  return [target];
 }
 
 const args = process.argv.slice(2);
@@ -371,7 +352,7 @@ if (targets.length === 0) {
   process.exit(2);
 }
 
-let resolver = { surfaces: new Map(), sections: new Map(), duplicates: new Set(), routinesEnabled: null, securityBinding: null };
+let resolver = { surfaces: new Map(), duplicates: new Set(), routinesEnabled: null, securityBinding: null };
 if (bindingPath !== null) {
   try {
     resolver = { ...resolver, ...collectSurfaces(JSON.parse(readFileSync(bindingPath, "utf8"))) };
@@ -396,7 +377,7 @@ if (securityBindingPath !== null) {
 
 let envelopesChecked = 0;
 try {
-  for (const target of targets.flatMap(filesUnder)) {
+  for (const target of targets.flatMap((path) => filesUnder(path))) {
     const envelope = extractEnvelope(readFileSync(target, "utf8"), target);
     if (envelope === null) continue;
     envelopesChecked += 1;
