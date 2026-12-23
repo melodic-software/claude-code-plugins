@@ -127,14 +127,6 @@ credentials are intentionally not** `userConfig`. They stay in shell env vars.
 For where Claude Code stores a `sensitive` option, see
 [Plugin manifest reference: Where values are stored](https://code.claude.com/docs/en/plugins/manifest-reference#where-values-are-stored).
 
-### Option details
-
-**`library_dir`.** A leading `~` is home-relative. An environment-variable reference such as
-`${KNOWLEDGE_CORPUS_DIR}` lets a machine-varying root avoid a literal machine path in the stored
-value. `video-digest` relocates its work root to `library_dir` and supports one re-layout
-(`watch/relayout-slice.js`, run before `close` to keep media). A working-notes or artifacts
-convention declared in your own project's `CLAUDE.md` or rules is not applied automatically.
-
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
 ### Options reference

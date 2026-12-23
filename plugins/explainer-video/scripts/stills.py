@@ -155,12 +155,9 @@ def html(ctx, k, m, entries=None, part=None):
     )
 
 
-def paginate(board, chapters, stylesheet, base):
+def paginate(board, ctx, viewport):
     import media_capture
 
-    ctx = RenderContext(
-        board=board, chapters=chapters, stylesheet=stylesheet, base=base
-    )
     jobs, at = [], []
     for k, m in enumerate(board["moments"], 1):
         total = media_templates.entries(m)
@@ -179,16 +176,7 @@ def paginate(board, chapters, stylesheet, base):
                 )
             )
     plans = [[None] for _ in board["moments"]]
-    for i, cuts in zip(
-        at,
-        media_capture.paginate(
-            jobs,
-            media_capture.Viewport(
-                FRAMES["width"], FRAMES["height"], FRAMES["scale"], BAND
-            ),
-        ),
-        strict=True,
-    ):
+    for i, cuts in zip(at, media_capture.paginate(jobs, viewport), strict=True):
         if len(cuts) > 1:
             plans[i] = cuts
     return plans
@@ -202,17 +190,16 @@ def frames_of(board, chapters, out, stylesheet, base):
     ctx = RenderContext(
         board=board, chapters=chapters, stylesheet=stylesheet, base=base
     )
+    viewport = media_capture.Viewport(
+        FRAMES["width"], FRAMES["height"], FRAMES["scale"], BAND
+    )
     folder = out / "frames"
     folder.mkdir(parents=True, exist_ok=True)
 
     def work():
         frames = []
         for k, (m, plan) in enumerate(
-            zip(
-                board["moments"],
-                paginate(board, chapters, stylesheet, base),
-                strict=True,
-            ),
+            zip(board["moments"], paginate(board, ctx, viewport), strict=True),
             1,
         ):
             for j, entries in enumerate(plan, 1):
@@ -232,10 +219,7 @@ def frames_of(board, chapters, out, stylesheet, base):
                     }
                 )
         shots = media_capture.capture_checked(
-            [(f.pop("html"), f["png"]) for f in frames],
-            media_capture.Viewport(
-                FRAMES["width"], FRAMES["height"], FRAMES["scale"], BAND
-            ),
+            [(f.pop("html"), f["png"]) for f in frames], viewport
         )
         for f, (_, problems) in zip(frames, shots, strict=True):
             f["problems"] = problems

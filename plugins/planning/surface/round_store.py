@@ -18,6 +18,7 @@ if str(HERE) not in sys.path:
 
 import interview_server as _server  # noqa: E402
 import schema as _schema  # noqa: E402
+from file_replace import replace_file  # noqa: E402
 
 LOCK_NAME = "questions.json.lock"
 LOCK_SECONDS = 10
@@ -149,10 +150,12 @@ def write_text(path: str | Path, text: str) -> None:
     target.write_text(text, encoding="utf-8", newline="\n")
 
 
-def replace_text(path: Path, text: str, tag: str) -> None:
-    tmp = path.with_name(f".{path.name}.{tag}")
-    write_text(tmp, text)
-    tmp.replace(path)
+def replace_text(path: Path, text: str) -> None:
+    """Replace a user's document in one step; OSError when path stays held open."""
+    try:
+        replace_file(path, text)
+    except RuntimeError as e:
+        raise OSError(str(e)) from e
 
 
 def capped_text(text: str, cap: int) -> str:

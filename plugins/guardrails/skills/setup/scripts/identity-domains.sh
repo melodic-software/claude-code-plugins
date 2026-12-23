@@ -8,6 +8,7 @@ die() {
 }
 
 command -v jq >/dev/null 2>&1 || die "jq is required"
+jq() { command jq "$@" | tr -d '\r'; }
 
 # shellcheck disable=SC2016  # jq source, not shell expansion
 BUILD_JQ='
@@ -55,16 +56,16 @@ def innermost($paths; $os):
         | .out) as $kept
       | ($kept | map(.name)) as $names
       | ([$extra[] | select(.k == "owner-root") | .v]) as $owner_roots
-      | ([$extra[] | select(.k != "shared-exception" and .k != "owner-root" and (.n as $n | $names | any(.[]; . == $n) | not))
+      | ([$extra[] | select(.k != "shared-exception" and .k != "owner-root" and (.n | IN($names[]) | not))
           | "--\(.k) names domain \(.n), which the profile does not yield; its domains are \($names | join(", "))"]
         + [$extra[] | select(.v | oneline | not) | "a --\(.k) value is not a non-empty one-line string"]
         + [$owner_roots[] | select(oneline and (absolute($os) | not)) | "--owner-root \(.) is not absolute below a filesystem root"]
         + [$extra[] | select(.k == "shared-exception") | .n as $n | .v as $p | ($n | split(":")) as $s
             | if ($s | length) != 2 or $s[0] == "" or $s[1] == "" then "--shared-exception takes FROM[,FROM...]:TO=PATH, not \($n)=\($p)"
               else ($s[0] | split(",")) as $from | $s[1] as $to
-              | [$from[], $to | select(. as $d | $names | any(.[]; . == $d) | not)] as $unknown
+              | [$from[], $to | select(IN($names[]) | not)] as $unknown
               | if $unknown != [] then "--shared-exception names domain \($unknown[0]), which the profile does not yield; its domains are \($names | join(", "))"
-                elif any($from[]; . == $to) then "--shared-exception \($n): FROM lists TO"
+                elif ($to | IN($from[])) then "--shared-exception \($n): FROM lists TO"
                 elif ($p | oneline) and ($p | innermost([$kept[] | {d: .name, v: .tree}]
                     + [$extra[] | select(.k == "owner") | .n as $d | .v as $o
                         | (if $owner_roots != [] then $owner_roots[]
@@ -74,6 +75,7 @@ def innermost($paths; $os):
                 else empty end
               end]) as $bad
       | def given($k; $n): [$extra[] | select(.k == $k and .n == $n) | .v];
+        def opt(f): if length > 0 then f else {} end;
         def ghset: .gh.verdict == "set" and (.gh.value | oneline);
         if ($kept | length) == 0 then {refused: (["no identity domain in the profile has an absolute tree with no wildcard"] + $bad), notes: $notes}
         elif ($bad | length) > 0 then {refused: $bad, notes: $notes}
@@ -82,14 +84,14 @@ def innermost($paths; $os):
               .name as $n
               | {key: $n, value: (
                   {roots: {($os): [.tree]}}
-                  + (given("owner"; $n) | if length > 0 then {owners: .} else {} end)
-                  + (given("marker"; $n) | if length > 0 then {identity_markers: .} else {} end)
+                  + (given("owner"; $n) | opt({owners: .}))
+                  + (given("marker"; $n) | opt({identity_markers: .}))
                   + (if ghset then {gh_config_dir: .gh.value} else {} end)
-                  + (given("az-config-dir"; $n) | if length > 0 then {az_config_dir: last} else {} end))})
+                  + (given("az-config-dir"; $n) | opt({az_config_dir: last})))})
             | from_entries) as $domains
           | ([$extra[] | select(.k == "shared-exception") | (.n | split(":")) as $s
                 | {path: .v, from: ($s[0] | split(",")), to: $s[1]}]
-              | if length > 0 then {shared_exceptions: .} else {} end) as $shared
+              | opt({shared_exceptions: .})) as $shared
           | {map: ({domains: $domains}
                + (if $owner_roots != [] then {owner_roots: {($os): $owner_roots}} else {} end)
                + $shared),
@@ -167,21 +169,20 @@ done
 RAW="$(cat -- "$PROFILE")"
 
 OUT="$(MSYS_NO_PATHCONV=1 jq -c -R -s --arg home "${HOME:-}" "$BUILD_JQ" --args ${EXTRA[@]+"${EXTRA[@]}"} <<<"$RAW")" || die "jq could not build the map" 1
-OUT=${OUT//$'\r'/}
-jq -r '(.notes // [])[] | "note: \(.)"' <<<"$OUT" | tr -d '\r' >&2
-REFUSED="$(jq -r '(.refused // [])[]' <<<"$OUT" | tr -d '\r')"
+jq -r '(.notes // [])[] | "note: \(.)"' <<<"$OUT" >&2
+REFUSED="$(jq -r '(.refused // [])[]' <<<"$OUT")"
 if [[ -n "$REFUSED" ]]; then
   printf 'identity-domains.sh: refused, nothing written:\n  %s\n' "${REFUSED//$'\n'/$'\n'  }" >&2
   exit 1
 fi
-MAP="$(jq '.map' <<<"$OUT" | tr -d '\r')"
+MAP="$(jq '.map' <<<"$OUT")"
 printf '%s\n' "$MAP"
 
 [[ -n "$DATA_DIR" ]] || exit 0
 TARGET="${DATA_DIR%/}/identity-domains.json"
 [[ ! -d "$TARGET" ]] || die "refused: $TARGET is a directory" 1
 if [[ -e "$TARGET" ]]; then
-  if [[ "$(jq -S -c . 2>/dev/null <"$TARGET" | tr -d '\r')" == "$(jq -S -c . <<<"$MAP" | tr -d '\r')" ]]; then
+  if [[ "$(jq -S -c . 2>/dev/null <"$TARGET")" == "$(jq -S -c . <<<"$MAP")" ]]; then
     echo "unchanged: $TARGET already holds this map" >&2
     exit 0
   fi

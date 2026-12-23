@@ -1,8 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { notFoundReason } from "./binary.mjs";
 import { breakerStatus } from "./breaker.mjs";
 import { query } from "./process.mjs";
-import { EXIT, guardValues, oneLine, pickBinary, setup, Stop } from "./runner.mjs";
+import { EXIT, guardValues, noticeLines, oneLine, pickBinary, setup, Stop } from "./runner.mjs";
 import { cacheFact, factsDir, installedVersion, MODELS_FILE } from "./update.mjs";
 
 /** Output schema version of `external-agents models`; bump it on any change a consumer could notice. */
@@ -26,7 +27,7 @@ const PARSERS = {
         name: m.display_name,
         efforts: (m.supported_reasoning_levels ?? []).map((level) => level.effort),
         default_effort: m.default_reasoning_level,
-        ...(typeof m.context_window === "number" && Number.isFinite(m.context_window) && m.context_window > 0
+        ...(Number.isFinite(m.context_window) && m.context_window > 0
           ? { context_window: m.context_window }
           : {}),
       })),
@@ -57,7 +58,7 @@ export async function models(opts) {
     const { ctx, record, settings } = state;
     if (!record.models) throw new Stop("unavailable", `the ${record.product} record names no model list command`);
     const { binary, missing } = pickBinary(ctx, record, settings);
-    if (!binary) throw new Stop("unavailable", `${record.binary.name} not found (tried ${missing.tried.join(", ")}); install it, or set ${record.product}.binary_path`);
+    if (!binary) throw new Stop("unavailable", notFoundReason(record, missing));
     guardValues(record, binary, {}, false);
     const ask = (args) => query(binary, args, { env: ctx.env, cwd: ctx.cwd });
     const { version } = installedVersion(record, ask);
@@ -89,10 +90,10 @@ export async function models(opts) {
     doc.image = record.harness?.image ?? false;
     doc.breaker = breakerStatus(ctx.dataDir, record.product, ctx.now());
     doc.docs_index = record.docs_index;
-    return { ...out(EXIT.ok, doc), stderr: state.notices.map((n) => `notice: ${n}\n`).join("") };
+    return { ...out(EXIT.ok, doc), stderr: noticeLines(state.notices) };
   } catch (error) {
     const reason = oneLine(error?.message ?? error);
-    if (!(error instanceof Stop) || error.kind === "failed") return out(EXIT.failed, { status: "failed", reason });
-    return out(error.kind === "refused" ? EXIT.usage : EXIT.unavailable, { status: error.kind, reason });
+    if (!(error instanceof Stop)) return out(EXIT.failed, { status: "failed", reason });
+    return out(error.exitCode, { status: error.kind, reason });
   }
 }
