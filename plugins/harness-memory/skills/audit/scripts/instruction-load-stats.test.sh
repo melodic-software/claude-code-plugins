@@ -284,4 +284,14 @@ if [[ -L "$LINKS/CLAUDE.md" && -L "$LINKS/.claude/rules" ]]; then
   assert_contains "a rule linked from outside the repository is external" "$OUT" "external	0	0	"
 fi
 
+SAME="$TEST_TMPDIR/same-config"
+make_repo "$SAME"
+mkdir -p "$SAME/.claude/rules" "$SAME/docs"
+printf 'a\nb\n' >"$SAME/AGENTS.md"
+printf '@../AGENTS.md\n' >"$SAME/.claude/CLAUDE.md"
+printf '@../../docs/style.md\n' >"$SAME/.claude/rules/r.md"
+printf 'style\n' >"$SAME/docs/style.md"
+OUT=$(cd "$SAME" && CLAUDE_CONFIG_DIR=.claude bash "$SCRIPT" --breakdown)
+assert_contains "a relative configuration folder that is the project's own keeps the project imports" "$OUT" "import	1	6	docs/style.md"
+
 report_and_exit
