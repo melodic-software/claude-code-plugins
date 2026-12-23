@@ -3,7 +3,7 @@
 Gate a CI lane on the org and repository kill switches before its model step, and, on a gate that
 starts new work, on the GITHUB_TOKEN budget too. The lane proceeds only when both switches read
 exactly `true`; a switch that is unset, empty or holds any other value stops it
-([ADR 0049](../../../docs/adr/0049-run-ci-lanes-on-github-hosted-runners-under-trigger-and-token-hardening.md)
+([isolation ladder](../../../plugins/autonomy/reference/guardrails/isolation-ladder.md#ci-lanes-on-provider-hosted-runners)
 condition 4). Nothing writes the switches automatically: they are manual brakes.
 
 With `budget: "true"` and both switches proceeding, the gate makes one GET /rate_limit with
@@ -74,7 +74,8 @@ can stop a lane but never start one a switch, or a per-lane variable such as
 - `lane-off` when `enabled` is `false`, before the budget read and any other read, or when the
   block cannot be read: no `lanes.<id>` section, a config the schema rejects, or a `max-open` with
   no `open-label`. A block the lane cannot read stops it as a switch it cannot read does
-  ([ADR 0049](../../../docs/adr/0049-run-ci-lanes-on-github-hosted-runners-under-trigger-and-token-hardening.md)).
+  ([isolation ladder](../../../plugins/autonomy/reference/guardrails/isolation-ladder.md#ci-lanes-on-provider-hosted-runners)
+  condition 4).
 - `at-cap` when the open issues carrying `open-label` reach `max-open`, after the budget read;
   `open-kind: all` counts open pull requests carrying it too. A `max-open` of 0 stops before any
   read, an unset one is no cap, and a count that fails stops the lane.
@@ -168,7 +169,7 @@ A lane job that uses this gate:
 - Sets `permissions: contents: read, pull-requests: read`, both read-only. claude-code-action
   passes the job's `GITHUB_TOKEN` into the model's environment, so a job that runs a model holds
   no App token or other write credential
-  ([ADR 0148](../../../docs/adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0085;
+  ([the ci-workflows record](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0001-keep-write-tokens-and-pull-request-settings-away-from-agents.md);
   [`model-job-permissions.test.mjs`](../../scripts/lib/model-job-permissions.test.mjs) fails one
   that does). Every write runs in a separate job with no model, under the lane's App token.
 - Runs this gate and [`check-trusted-trigger`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/check-trusted-trigger/action.yml) with no

@@ -490,7 +490,7 @@ rc=$?
 want=1
 ((x == 1)) || want=0
 if [[ $rc -eq $want ]]; then
-  ok "in CI branch-checks' Windows left-to-CI line passes on Windows only (ADR 0072), exit $rc"
+  ok "in CI branch-checks' Windows left-to-CI line passes on Windows only, exit $rc"
 else
   fail "expected exit $want for branch-checks' Windows left-to-CI line under GITHUB_ACTIONS=true (rc $rc): $out"
 fi
