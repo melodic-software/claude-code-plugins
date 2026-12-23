@@ -9,6 +9,7 @@ persistent error quarantine, and cross-cycle sweep counters.
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import re
@@ -53,6 +54,17 @@ def resolve_state_dir(value: str | None) -> Path:
     if resolved.parent == resolved:
         raise ValueError(f"--state-dir must not be a filesystem root: {value}")
     return path
+
+
+def add_state_dir_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--state-dir",
+        required=True,
+        help=(
+            "Durable state directory. Required: state-dir resolution is "
+            "flag-only, with no environment fallback."
+        ),
+    )
 
 
 def state_path_for(state_dir: str | Path) -> Path:

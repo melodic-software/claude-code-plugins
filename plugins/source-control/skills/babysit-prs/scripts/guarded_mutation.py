@@ -42,6 +42,7 @@ from typing import Any, NamedTuple, TypeVar, cast
 import babysit_lease as leases
 from babysit_gh import parse_repo_number
 from babysit_state import (
+    add_state_dir_argument,
     load_state,
     require_pr_state,
     resolve_expected_head_sha,
@@ -143,13 +144,6 @@ def add_head_pin_arguments(parser: argparse.ArgumentParser) -> None:
 
 def add_worker_arguments(parser: argparse.ArgumentParser, apply_help: str) -> None:
     """Add ``--state-dir``, ``--lease-token`` and ``--apply``."""
-    parser.add_argument(
-        "--state-dir",
-        required=True,
-        help=(
-            "Durable state directory. Required: state-dir resolution is "
-            "flag-only, with no environment fallback."
-        ),
-    )
+    add_state_dir_argument(parser)
     parser.add_argument("--lease-token", help="opaque token for this PR's worker lease")
     parser.add_argument("--apply", action="store_true", help=apply_help)
