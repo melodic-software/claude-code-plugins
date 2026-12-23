@@ -354,8 +354,7 @@ Fleet audits check, per wired producer hook:
   [See what a hook or mod sent](#see-what-a-hook-or-mod-sent).
 
 `scripts/check-silent-skips.sh` mechanically enforces the second point for the `command -v`-gated
-shapes it recognizes: a bare stderr write fails it, and a quiet skip needs a sanctioned helper call
-or an entry in `scripts/silent-skip-exemptions.txt`.
+shapes it recognizes.
 
 ### Recorded exception: the guard mods' lines and telemetry (owner-approved, 2026-10-03)
 
