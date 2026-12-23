@@ -11,6 +11,10 @@ on:
         description: Default branch commit checked out into .base.
         required: true
         type: string
+    outputs:
+      result:
+        description: "`passed` or `failed` when the check ran; empty when it did not, such as after an install that failed."
+        value: ${{ jobs.check-claude-function-flags.outputs.result }}
 
 permissions: {}
 
@@ -26,6 +30,8 @@ jobs:
     cache-mode: read
     permissions:
       contents: read
+    outputs:
+      result: ${{ steps.check.outcome == 'success' && 'passed' || steps.check.outcome == 'failure' && 'failed' || '' }}
     env:
       npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
     steps:
@@ -56,6 +62,7 @@ jobs:
         run: node "${GITHUB_WORKSPACE}/.base/.github/capabilities/upstream-changelog/install-release-cli.ts"
 
       - name: Check the claude function's flags
+        id: check
         if: steps.kill.outputs.proceed == 'true'
         env:
           CLAUDE_BIN: ${{ runner.temp }}/claude-cli/node_modules/.bin/claude

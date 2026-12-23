@@ -17,7 +17,7 @@ export const maxTurnsArtifact = (release) => `upstream-apply-changelog-failed-${
 export const FAILURE_STRIKE_LIMIT = 2;
 export const alreadyProcessed = (artifacts) => (artifacts?.total_count ?? 0) > 0;
 
-function validMainArtifacts(listing) {
+export function validMainArtifacts(listing) {
   return (listing?.artifacts ?? []).filter(
     (a) =>
       !a?.expired &&

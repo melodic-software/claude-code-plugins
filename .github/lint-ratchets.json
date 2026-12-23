@@ -38,8 +38,6 @@
         ".github/scripts/plugin-eval/deterministic-suite.test.mjs": 1,
         ".github/scripts/plugin-eval/emit-eval-otel.mjs": 3,
         ".github/scripts/plugin-eval/eval-handoff.mjs": 2,
-        ".github/scripts/plugin-eval/hill-climb-publish.mjs": 1,
-        ".github/scripts/plugin-eval/hill-climb-workflow.test.mjs": 4,
         ".github/scripts/plugin-eval/last-messages.mjs": 1,
         ".github/scripts/plugin-eval/select-plugins.mjs": 6,
         ".github/scripts/plugin-eval/suite-grant.mjs": 2,
