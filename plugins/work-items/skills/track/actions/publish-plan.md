@@ -20,8 +20,8 @@ The comment's first line is exactly:
 
 A blank line follows, then the plan file's text unchanged. The marker is an HTML comment, so it does
 not render. A later publish finds the comment by this first line and its author, and so can any
-other reader of the item, such as a PR pipeline activity that reads the `issue` input. `v1` names
-this layout (marker line, blank line, plan text); a different layout takes a new version number.
+other reader of the item. `v1` names this layout (marker line, blank line, plan text); a different
+layout takes a new version number.
 
 ## Workflow
 
@@ -45,9 +45,9 @@ this layout (marker line, blank line, plan text); a different layout takes a new
    - Any other non-zero exit: stop and report the error.
 
 1. **Write the body to a temporary file**: the marker line, a blank line, and the full plan text
-   unchanged (so `<!-- planning:plan v1 -->` readers such as `/verification:confirm` (if enabled) and
-   `check-intent` continue reading the trusted comment body without relying on unverified artifact
-   revisions). When step 4 stored a companion artifact, append a single `Artifact: [PLAN.md](<artifact.url>)`
+   unchanged (so `<!-- planning:plan v1 -->` readers such as `/verification:confirm` (if enabled)
+   continue reading the trusted comment body without relying on unverified artifact revisions). When
+   step 4 stored a companion artifact, append a single `Artifact: [PLAN.md](<artifact.url>)`
    line after the plan text. Hand the file to the adapter as a file, never as text placed on a
    command line, since a plan can hold quotes, backticks and `$(...)`. Remove the file when the
    action ends.
@@ -86,7 +86,7 @@ this layout (marker line, blank line, plan text); a different layout takes a new
   ([`${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md`](${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md)).
   The action reads only the first line of each comment to match the marker.
 - Two author rules apply, and both hold. This action edits only a marker comment written by its own
-  publishing login. A pipeline reader of the plan, such as `check-intent`, keeps only marker
+  publishing login. A reader of the plan, such as `/verification:confirm`, keeps only marker
   comments whose author is on the trusted-actor list. A marker comment that fails either rule is
   ignored by that reader.
 - Publishing again after a plan changes keeps one plan comment per item. The provider's edit

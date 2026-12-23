@@ -110,12 +110,12 @@ function Resolve-CheckupPick {
     $ids = if ($picked[0] -ceq 'none' -or $picked[0] -eq '') { @() } else { @($picked[0] -split '\s+' | Select-Object -Unique) }
     foreach ($id in $ids) {
         if ($id -cnotmatch $rowIdPattern) {
-            & $pick (Format-MachineText $id) $null $null $null $null $null 'not a row id'
+            & $pick (Format-MachineText $id) -Refused 'not a row id'
             continue
         }
         $row = $map['rows'][$id]
         if (-not (& $isObject $row)) {
-            & $pick $id $null $null $null $null $null "not a row of run $fileStamp"
+            & $pick $id -Refused "not a row of run $fileStamp"
             continue
         }
         $action = [string](& $str $row['action'])
@@ -128,14 +128,14 @@ function Resolve-CheckupPick {
                 $why = if ($c -cnotin $shippedChecks) { "'$(Format-MachineText $c)' is not a shipped check" }
                 elseif ($key -cnotmatch $keyPattern) { 'its key is not a FindingKey' }
                 elseif ($exclusion -and $c -cnotin $script:DefenderExclusionCheckIds) { "an exclusion key belongs to $($script:DefenderExclusionCheckIds -join ' and ')" }
-                & $pick $id 'mute' $c $key $label $null $why
+                & $pick $id 'mute' $c $key $label -Refused $why
             }
         } elseif ($action -ceq 'approve') {
             $remediation = [string](& $str $row['remediation_id'])
             $why = if ($remediation -cnotin $remediationIds) { "'$(Format-MachineText $remediation)' is not a shipped remediation" }
-            & $pick $id 'approve' $null $null $null $remediation $why
+            & $pick $id 'approve' -RemediationId $remediation -Refused $why
         } else {
-            & $pick $id $null $null $null $null $null 'its action is neither mute nor approve'
+            & $pick $id -Refused 'its action is neither mute nor approve'
         }
     }
 }

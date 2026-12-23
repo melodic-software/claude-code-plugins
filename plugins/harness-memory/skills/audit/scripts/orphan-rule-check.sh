@@ -36,16 +36,14 @@ if [[ -z "$repo_root" ]]; then
 fi
 cd "$repo_root" || exit 1
 
-memory_dir=".work"
-
 orphans=()
 shopt -s nullglob
 for file in .claude/rules/*.md; do
   rule_frontmatter_declares "$file" paths && continue
   rule_frontmatter_declares "$file" description && continue
   base="${file##*/}"
-  local_refs=$(git grep -l -F -- "$base" -- ":(exclude)${memory_dir}/" 2>/dev/null | grep -vcxF -- "$file" || true)
-  [[ "$local_refs" -eq 0 ]] && orphans+=("$base")
+  local_refs=$(git grep -l -F -- "$base" -- ':(exclude).work/' 2>/dev/null | grep -vcxF -- "$file")
+  [[ "$local_refs" -eq 0 ]] && orphans+=("$file")
 done
 shopt -u nullglob
 
@@ -57,14 +55,8 @@ fi
 if [[ "${#orphans[@]}" -eq 0 ]]; then
   echo "No orphan always-loaded rules."
 else
-  for base in "${orphans[@]}"; do
-    file=".claude/rules/${base}"
-    IFS=$'\t' read -r owner signal upstream < <(bash "$SCRIPT_DIR/file-provenance.sh" "$file")
-    if [[ "$owner" == "synced" ]]; then
-      route="synced (${signal}, upstream: ${upstream}): fix at the sync's source, not here; a downstream edit is overwritten by the next sync"
-    else
-      route="local: add a description: line, a paths: scope, a reference from an always-loaded surface, or remove it"
-    fi
+  for file in "${orphans[@]}"; do
+    route="$(route_for "$file" "add a description: line, a paths: scope, a reference from an always-loaded surface, or remove it")"
     echo "WARN [RD1]: ${file} is always-loaded, has no description: frontmatter, and is referenced by no tracked file (orphan, per-session token tax; ${route})."
   done
 fi

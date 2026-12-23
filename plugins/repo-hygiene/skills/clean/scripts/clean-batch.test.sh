@@ -715,6 +715,18 @@ for placeholder in '${CLAUDE_PLUGIN_DATA}' '<plugin-data>'; do
   assert_exit "an unsubstituted --data-dir ($placeholder) exits 2" 2 "$rc"
 done
 
+while IFS='|' read -r flag want; do
+  rc=0
+  out="$(bash "$BATCH" --tier caches "$flag" 2>&1)" || rc=$?
+  assert_exit "trailing $flag exits 2" 2 "$rc"
+  assert_exit "trailing $flag names what it needs" "clean-batch.sh: $flag requires $want" "$out"
+done <<'CASES'
+--repo|a directory
+--repos-from|a file or -
+--skip|an entry
+--skip-from|a file
+CASES
+
 help_out="$(bash "$BATCH" --help)"
 assert_contains "--help says --batch-plan works with --dry-run" "$help_out" "--batch-plan FILE  with --dry-run"
 

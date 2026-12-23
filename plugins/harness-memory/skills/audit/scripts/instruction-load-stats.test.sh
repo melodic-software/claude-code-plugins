@@ -224,4 +224,24 @@ rc=0
 rule_frontmatter_declares "$BIGFM" description 2>/dev/null || rc=$?
 assert_eq "a key the large frontmatter lacks is not declared" "1" "$rc"
 
+FMCASE="$TEST_TMPDIR/fmcase.md"
+declares_rc() {
+  printf '%b' "$1" >"$FMCASE"
+  rc=0
+  rule_frontmatter_declares "$FMCASE" paths || rc=$?
+  printf '%s' "$rc"
+}
+assert_eq "CRLF frontmatter is read" "0" "$(declares_rc '---\r\npaths:\r\n---\r\n')"
+assert_eq "a key below the frontmatter is not declared" "1" "$(declares_rc '---\na: b\n---\npaths:\n')"
+assert_eq "a key with no frontmatter is not declared" "1" "$(declares_rc 'paths:\n')"
+assert_eq "an indented key is not declared" "1" "$(declares_rc '---\n  paths:\n---\n')"
+assert_eq "unterminated frontmatter is read to a last line with no newline" "0" "$(declares_rc '---\na: b\npaths:')"
+assert_eq "an empty file declares nothing" "1" "$(declares_rc '')"
+
+MARKUP="$TEST_TMPDIR/markup"
+make_repo "$MARKUP"
+printf 'a <!-- x --> b <!-- y --> c\n\140\140\140\n<!-- kept -->\n\140\140\140\n<!-- one\ntwo --> d\n<!-- open\nend\n' >"$MARKUP/CLAUDE.md"
+OUT=$(cd "$MARKUP" && bash "$SCRIPT" --bytes)
+assert_eq "--bytes over several, fenced, multi-line and unterminated comments" "49" "$OUT"
+
 report_and_exit

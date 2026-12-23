@@ -4,6 +4,8 @@ set -uo pipefail
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/source-control/lib/gh.sh
 source "${_sd%/*/*/*}/lib/gh.sh"
+# shellcheck source=plugins/source-control/lib/base-file.sh
+source "${_sd%/*/*/*}/lib/base-file.sh"
 unset _sd
 
 LIMIT_BYTES=65536
@@ -56,6 +58,34 @@ fi
 owner="${repo%%/*}"
 name="${repo#*/}"
 
+contents() { gh api -i -H "Accept: application/vnd.github.raw" "repos/$1/contents/$2" 2>/dev/null; }
+collaborators=null
+read_trusted_list() {
+  local source sha from="$repo" path=.github/standards/trusted-actors/trusted-actors.json
+  base_file_read_key --http-response trusted_actors_source < <(contents "$repo" "$CONVENTION_KEY_YAML_REL")
+  [[ "$BASE_FILE_STATE" != failed ]] || return 1
+  source="${BASE_FILE_VALUE:-repository}"
+  if [[ "$source" == standards ]]; then
+    base_file_read_key - standards_repository <<<"$BASE_FILE_DOC"
+    from="$BASE_FILE_VALUE" path=components/trusted-actors/trusted-actors.json
+    [[ "$from" =~ $repo_re ]] || return 1
+    sha="$(gh api "repos/$from/git/ref/heads/main" --jq .object.sha 2>/dev/null)" || return 1
+    [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || return 1
+    path+="?ref=$sha"
+  elif [[ "$source" != repository ]]; then
+    return 1
+  fi
+  base_file_load --http-response < <(contents "$from" "$path")
+  [[ "$source:$BASE_FILE_STATE" != repository:absent ]] || return 0
+  [[ "$BASE_FILE_STATE" == ok ]] || return 1
+  collaborators="$(jq -ce 'if .version == 1 then [.actors[] | select(.kind == "human") | .id] else error("version") end' \
+    <<<"$BASE_FILE_DOC" 2>/dev/null)"
+}
+read_trusted_list || {
+  collaborators='[]'
+  printf 'read-review-comments: the trusted-actor list could not be read; no collaborator counts\n' >&2
+}
+
 # Search returns at most 1,000 results, so the read widens until it is complete:
 # https://docs.github.com/en/rest/search/search#about-search
 if [[ -n "$pr_one" ]]; then
@@ -98,7 +128,8 @@ ACTIONS_BOT_ID=41898282 # magic-id: allow GitHub platform github-actions[bot] us
 # shellcheck disable=SC2016 # a jq program, not a shell expansion
 select_rows='
   def is_bot: (.user.type? == "Bot") or ((.user.login? // "") | endswith("[bot]"));
-  def trusted: .author_association? | IN("OWNER", "MEMBER", "COLLABORATOR");
+  def trusted: .user.id? as $id | .author_association? | IN("OWNER", "MEMBER")
+    or (. == "COLLABORATOR" and ($collaborators == null or any($collaborators[]; . == $id)));
   def login: .user.login? // null;
   def counted($at): login != $author or ($merged != "" and ($at // "") > $merged);
   def lane_post: (.user.id? == $actions_bot_id) and (login == "github-actions[bot]")
@@ -135,7 +166,7 @@ for ((i = 0; i < count; i++)); do
   jq -nc --argjson pr "$pr" \
     --slurpfile prs "$tmp/prs.json" --argjson i "$i" \
     --slurpfile reviews "$tmp/reviews.json" --slurpfile comments "$tmp/comments.json" \
-    --argjson actions_bot_id "$ACTIONS_BOT_ID" \
+    --argjson actions_bot_id "$ACTIONS_BOT_ID" --argjson collaborators "$collaborators" \
     --slurpfile issue_comments "$tmp/issue-comments.json" \
     --slurpfile threads "$tmp/threads.json" \
     "(\$prs[0][\$i].author.login? // null) as \$author | (\$prs[0][\$i].mergedAt? // \"\") as \$merged | $select_rows" >>"$rows" ||

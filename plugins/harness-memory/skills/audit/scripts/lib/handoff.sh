@@ -38,10 +38,9 @@ handoff_repo_identity() {
 }
 
 handoff_candidate() {
-  local confidence="medium-low"
   printf '{"id":"%s","dimension":"%s","summary":"%s","locations":[{"path":"%s"}],"evidence":"%s","rung":3,"confidence":"%s","size_hint":"S","human_gated":%s}' \
     "$(handoff_escape "$1")" "${1%%:*}" "$(handoff_escape "$3")" "$(handoff_escape "$2")" \
-    "$(handoff_escape "$4")" "$confidence" "$5"
+    "$(handoff_escape "$4")" "medium-low" "$5"
 }
 
 handoff_gap() {

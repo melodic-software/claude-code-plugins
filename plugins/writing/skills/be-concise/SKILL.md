@@ -137,6 +137,7 @@ a percentage claim.
   file, any text a model follows), even when asked to and even when no route is
   available. That is `docs-hygiene:write-for-agents` when the `docs-hygiene`
   plugin is enabled. Take properties 2 and 4 there and leave 1 and 3 behind.
+  A document written for people that agents also read stays in scope ("Two modes" above).
 - **Documentation genre and language standards** (Diataxis type, terminology,
   controlled language at authoring time): `docs-hygiene:write-for-humans` when
   the `docs-hygiene` plugin is enabled.

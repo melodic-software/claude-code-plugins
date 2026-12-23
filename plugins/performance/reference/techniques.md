@@ -5,7 +5,7 @@ order the loop uses it. Each entry is a rule the plugin applies: when it applies
 yields, how it fails, and the skill step that uses it. Each entry then carries one context-glue
 record naming when to read its upstream source live; the catalog keeps none of that source's text,
 figures, or quotes. The rules a harness must meet before any number is reported live in
-[harness-integrity.md](harness-integrity.md); terms are defined in [glossary.md](glossary.md).
+[harness-integrity.md](harness-integrity.md).
 
 This file covers phases A through E (target selection, goals, lab rigs, proxy proof, and
 diagnosis). Phases F through J (optimization patterns, protecting wins, shipping and field reads,
@@ -113,9 +113,10 @@ compared. Used by: `/performance:goal` §1.
 
 - **Pointer**: when choosing the start and end events for a journey, fetch the post's [The brief section][brief] live; no docs page covers journey measurement boundaries.
 
-**Name the start state.** Cold start, fresh load, and warm navigation are different measurements.
-Say which one. When: every goal. Counter: none. Fails when: a warm number is reported against a
-cold baseline. Used by: `/performance:goal` §1.
+**Name the start state.** Cold start (nothing cached or running), fresh load (a new page load with
+the process warm), and warm navigation (a move inside a loaded app) are different measurements. Say
+which one. When: every goal. Counter: none. Fails when: a warm number is reported against a cold
+baseline. Used by: `/performance:goal` §1.
 
 - **Pointer**: when you want start states reported side by side, fetch the post's [opening section][post] live; no docs page covers start-state labeling for app journeys.
 
