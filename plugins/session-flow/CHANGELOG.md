@@ -1,5 +1,15 @@
 # Changelog: session-flow plugin
 
+## [11.14.2] - 2026-12-23
+
+### Changed
+
+- Save-point `fill`, `amend` and `validate` share one implementation of file loading and move pointers, and read each handoff file fewer times.
+
+- The hop-chain harness validates each generated hop once instead of twice for the newer handoff shapes.
+
+- `parse_transcript.py --chain-from` now walks the handoff chain once instead of twice.
+
 ## [11.14.1] - 2026-12-23
 
 ### Changed

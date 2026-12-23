@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import type { BlockerIssuePort, PublishBlockerResult } from "./blocker-issue-publisher.ts";
 import { createBlockerIssuePublisher } from "./blocker-issue-publisher.ts";
 import type { PipelineMergeQueueConfig } from "./config.ts";
-import { DEFAULT_MERGE_QUEUE_POLICY, loadPipelineMergeQueueConfig } from "./config.ts";
+import { resolvePipelineMergeQueueConfig } from "./config.ts";
 import type { GitHubClient } from "./github-queue-reader.ts";
 import { resolveGitHubClient, splitRepository } from "./github-queue-reader.ts";
 
@@ -77,24 +77,6 @@ export function parseRoutePayload(rawJson: string): RouteReleaseBlockerPayload {
   });
 }
 
-function resolvePipelineConfig(
-  env: RouteReleaseBlockerCliEnv,
-  override?: PipelineMergeQueueConfig,
-): PipelineMergeQueueConfig {
-  if (override) {
-    return override;
-  }
-  const configFile = env.PIPELINE_CONFIG_FILE?.trim();
-  if (configFile) {
-    return loadPipelineMergeQueueConfig(configFile);
-  }
-  return Object.freeze({
-    policy: DEFAULT_MERGE_QUEUE_POLICY,
-    issueFieldIds: Object.freeze({}),
-    selfMergingAppIds: Object.freeze([]),
-  });
-}
-
 function renderOwnedBranchBlockerBody(
   payload: RouteReleaseBlockerPayload,
   runUrl: string,
@@ -161,7 +143,7 @@ export async function runRouteReleaseBlockerCli(
     return result;
   }
 
-  const loaded = resolvePipelineConfig(env, deps.config);
+  const loaded = deps.config ?? resolvePipelineMergeQueueConfig(env.PIPELINE_CONFIG_FILE);
   const publisher =
     deps.blockerPublisher ??
     createBlockerIssuePublisher({

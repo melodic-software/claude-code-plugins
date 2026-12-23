@@ -3,6 +3,12 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [22.4.5] - 2026-12-23
+
+### Changed
+
+- `morning-brief` reads the repository label list once per brief, and `morning-brief`, `onboard-adapter` and the work preflight start fewer processes; output is unchanged.
+
 ## [22.4.4] - 2026-12-23
 
 ### Changed

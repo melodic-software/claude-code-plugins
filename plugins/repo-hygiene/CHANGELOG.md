@@ -3,6 +3,12 @@
 All notable changes to the `repo-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.12] - 2026-12-23
+
+### Changed
+
+- The clean skill's guard reads a command holding a long here-doc much faster; what it blocks is unchanged.
+
 ## [2.0.11] - 2026-12-23
 
 ### Changed

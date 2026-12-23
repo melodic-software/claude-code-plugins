@@ -3,6 +3,12 @@
 All notable changes to the `sql-server` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.17.6] - 2026-12-23
+
+### Changed
+
+- Remove duplicated code in the server, and redact the text of each tool result once instead of twice.
+
 ## [0.17.5] - 2026-12-23
 
 ### Changed

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import functools
 import importlib
 import json
 import sys
@@ -49,12 +50,7 @@ def lane_risk_refusal(*args: Any, **kwargs: Any) -> tuple[str, bool, bool] | Non
     babysit_whole_review = importlib.import_module("babysit_whole_review")
     diff_risk = importlib.import_module("diff_risk")
 
-    trusted_cache: list[frozenset[int]] = []
-
-    def trusted_humans() -> frozenset[int]:
-        if not trusted_cache:
-            trusted_cache.append(req.humans())
-        return trusted_cache[0]
+    trusted_humans = functools.cache(req.humans)
 
     try:
         identity = req.config.agent_identity

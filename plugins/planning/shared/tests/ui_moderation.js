@@ -185,6 +185,32 @@ async function main() {
     await owner.locator(".vf-qitem", { hasText: "Wants to join: Jib" }).getByRole("button", { name: "Let in" }).click();
     ok("once let in, the page opens by itself", await until(jib, () => window.Core.snapshot()?.me?.name === "Jib" && window.Core.state.questions.length === 3, null, 10000));
 
+    const lockErr = await owner.evaluate(pid => window.Core.lock("Q2", pid).then(() => "", e => JSON.stringify(e)), gusPid);
+    ok("the owner locks Gus's answer", lockErr === "", lockErr);
+    await gus.locator(".vf-q", { hasText: "What should the first evening" }).first().click();
+    await gus.getByRole("button", { name: "Suggest a change" }).click();
+    const lockedText = await owner.evaluate(() => window.Core.lockOf("Q2").text);
+    ok("Suggest a change opens its form on the locked answer's text", await until(gus, text => { const t = document.querySelector(".vf-sugform .vf-ta"); return document.activeElement === t && t.value === text; }, lockedText));
+    await gus.locator(".vf-sugform").getByRole("button", { name: "Cancel" }).click();
+    ok("  and Cancel closes it", await until(gus, () => document.querySelector(".vf-sugform").hidden && !!document.querySelector(".vf-subhead .vf-btn").offsetParent));
+    await gus.getByRole("button", { name: "Suggest a change" }).click();
+    await gus.fill(".vf-sugform .vf-ta", "A quiet dinner");
+    await gus.click(".vf-sugform button[type=submit]");
+    ok("  and sending the suggestion closes it", await until(gus, () => document.querySelector(".vf-sugform").hidden && /A quiet dinner/.test(document.querySelector(".vf-sug")?.textContent || "")));
+    await owner.locator(".vf-bar .vf-seg-btn", { hasText: /^Focus$/ }).click();
+    await owner.locator(".vf-q", { hasText: "What should the first evening" }).first().click();
+    const editState = () => owner.evaluate(() => { const t = document.querySelector(".vf-edit .vf-ta"); return { open: !t.form.hidden, text: t.value, atEnd: document.activeElement === t && t.selectionStart === t.value.length }; });
+    await owner.locator(".vf-lock-top").getByRole("button", { name: "Edit" }).click();
+    const plainEdit = await editState();
+    ok("Edit opens the locked answer's text", plainEdit.open && plainEdit.text === lockedText, JSON.stringify(plainEdit));
+    await owner.locator(".vf-edit").getByRole("button", { name: "Cancel" }).click();
+    ok("  and Cancel closes it", !(await editState()).open);
+    await owner.locator(".vf-sug").getByRole("button", { name: "Edit in" }).click();
+    const editIn = await editState();
+    ok("Edit in opens the locked text with the suggestion after it, the cursor at the end", editIn.open && editIn.atEnd && editIn.text === `${lockedText}\n\nA quiet dinner`, JSON.stringify(editIn));
+    await owner.click(".vf-edit button[type=submit]");
+    ok("  and saving locks both and closes the form", await until(owner, () => document.querySelector(".vf-edit").hidden && window.Core.lockOf("Q2").text.endsWith("A quiet dinner")));
+
     ok("after the host's edit, Pia's page holds none of Gus's earlier text", piaPid && await pia.evaluate(() => !document.body.innerText.includes("rude words")
       && !JSON.stringify(window.Core.snapshot()).includes("rude words")));
     ok("no page broke the server's CSP", (await rec.cspViolations()).length === 0);

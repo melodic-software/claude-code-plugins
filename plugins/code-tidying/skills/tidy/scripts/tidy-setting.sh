@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-_plugin_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-while [[ "$_plugin_root" != "/" && ! -f "$_plugin_root/.claude-plugin/plugin.json" ]]; do
-  _plugin_root="$(dirname "$_plugin_root")"
-done
-LIB="$_plugin_root/lib"
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LIB="${here%/*/*/*}/lib"
 
 key="${1:-}"
 case "$key" in

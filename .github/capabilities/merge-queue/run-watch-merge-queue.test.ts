@@ -12,6 +12,7 @@ import type { MergeQueueSnapshotReader, PullRequestQueueRecord } from "./github-
 import { createGitHubQueueReader } from "./github-queue-reader.ts";
 import type { PrEscalationPort } from "./pr-escalation-publisher.ts";
 import {
+  buildWatchdogHealthInput,
   findOldestActionableFragment,
   isActionableFragmentContent,
   runWatchMergeQueueCli,
@@ -127,6 +128,42 @@ test("findOldestActionableFragment ignores bump:none fragments and returns oldes
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("buildWatchdogHealthInput flags foreign pull requests and picks the latest removal for the current head", () => {
+  const removal = (reason: string, beforeCommitOid: string | null, createdAt: string) =>
+    Object.freeze({ reason, beforeCommitOid, createdAt });
+  const removalEvents = [
+    removal("failed_checks", SHA_A, "2026-12-17T02:00:00Z"),
+    removal("merge_conflict", null, "2026-12-17T02:00:00Z"),
+    removal("manual", SHA_B, "2026-12-17T03:00:00Z"),
+    removal("manual", SHA_A, "not-a-date"),
+  ];
+  const health = buildWatchdogHealthInput(
+    [
+      makeOpenPr({ number: 1, removalEvents }),
+      makeOpenPr({ number: 2, removalEvents, isCrossRepository: true }),
+      makeOpenPr({ number: 3, removalEvents, headRepositoryFullName: "someone/fork" }),
+      makeOpenPr({ number: 4, removalEvents, baseRepositoryFullName: null }),
+      makeOpenPr({ number: 5, headRefName: "release/plugins", isCrossRepository: true }),
+      makeOpenPr({ number: 6, headRefName: "release/plugins", removalEvents }),
+    ],
+    new Set([153232337]),
+    DEFAULT_MERGE_QUEUE_POLICY,
+    { repository: REPO, releaseBranch: "release/plugins", oldestUnconsumedFragment: null },
+  );
+  assert.deepEqual(
+    health.ejectedRegularPrs.map((pr) => [pr.number, pr.isCrossRepository, pr.lastRemovalReason]),
+    [
+      [1, false, "merge_conflict"],
+      [2, true, "merge_conflict"],
+      [3, true, "merge_conflict"],
+      [4, true, "merge_conflict"],
+    ],
+  );
+  assert.equal(health.openReleasePr?.number, 6);
+  assert.equal(health.openReleasePr?.ejectionCountOnHead, 2);
+  assert.equal(health.openReleasePr?.lastRemovalReason, "merge_conflict");
 });
 
 test("dry-run evaluates stale release PR, stale fragment, and stranded regular PR without writing", async () => {

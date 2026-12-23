@@ -6,7 +6,7 @@ import { resolveGitHubClient, splitRepository } from "./github-queue-reader.ts";
 const DEFAULT_WORK_STATUS_FIELD_ID = 48484079; // magic-id: allow GitHub org issue field ID for Work status (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 const DEFAULT_PRIORITY_FIELD_ID = 49622037; // magic-id: allow GitHub org issue field ID for Priority (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 
-const DEFAULT_CREATOR_LOGIN = "github-actions[bot]";
+export const DEFAULT_CREATOR_LOGIN = "github-actions[bot]";
 const DEFAULT_TRIAGE_WORKFLOW = "on-issue-triage.yml";
 const DEFAULT_BRANCH = "main";
 const ISSUE_FIELDS_API_VERSION = "2026-03-10";
@@ -75,7 +75,7 @@ export interface BlockerIssuePort {
   ): Promise<CloseBlockerResult>;
 }
 
-interface RawIssueRecord {
+export interface RawIssueRecord {
   readonly number?: number;
   readonly state?: string;
   readonly state_reason?: string | null;
@@ -137,18 +137,12 @@ function buildMarkedBody(
   return `${marker}${fpLine}\n\n${cleanBody}\n`;
 }
 
-async function listMatchingIssues(
-  rt: PublisherRuntime,
+export function selectMarkedIssues(
+  issues: readonly RawIssueRecord[],
+  creatorLogin: string,
   marker: string,
-  state: "open" | "all",
-): Promise<readonly RawIssueRecord[]> {
-  const encodedCreator = encodeURIComponent(rt.creatorLogin);
-  const issues = (await paginate(
-    rt.github,
-    `/repos/${rt.owner}/${rt.repo}/issues?state=${state}&creator=${encodedCreator}`,
-    20,
-  )) as readonly RawIssueRecord[];
-  const expectedCreator = rt.creatorLogin.toLowerCase();
+): readonly RawIssueRecord[] {
+  const expectedCreator = creatorLogin.toLowerCase();
   return issues
     .filter(
       (issue) =>
@@ -160,6 +154,20 @@ async function listMatchingIssues(
         firstTrimmedLine(issue.body) === marker,
     )
     .sort((left, right) => Number(right.number ?? 0) - Number(left.number ?? 0));
+}
+
+async function listMatchingIssues(
+  rt: PublisherRuntime,
+  marker: string,
+  state: "open" | "all",
+): Promise<readonly RawIssueRecord[]> {
+  const encodedCreator = encodeURIComponent(rt.creatorLogin);
+  const issues = (await paginate(
+    rt.github,
+    `/repos/${rt.owner}/${rt.repo}/issues?state=${state}&creator=${encodedCreator}`,
+    20,
+  )) as readonly RawIssueRecord[];
+  return selectMarkedIssues(issues, rt.creatorLogin, marker);
 }
 
 async function applyIssueFields(

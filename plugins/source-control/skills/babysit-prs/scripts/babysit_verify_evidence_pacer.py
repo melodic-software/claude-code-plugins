@@ -15,6 +15,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+from babysit_postmerge_models import _stamp
 from babysit_util import json_object
 from babysit_verify_evidence_constants import WORKFLOW_PATH
 from babysit_verify_evidence_models import REPOSITORY_FIELDS, _UnreadableError
@@ -236,10 +237,6 @@ def _windows(since: datetime, until: datetime) -> list[tuple[datetime, datetime]
         out.append((start, end))
         start = end
     return out
-
-
-def _stamp(at: datetime) -> str:
-    return at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 @contextlib.contextmanager
