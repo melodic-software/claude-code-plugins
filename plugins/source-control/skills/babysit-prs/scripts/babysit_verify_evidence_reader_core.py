@@ -123,21 +123,13 @@ class _ReaderCore:
     _list_standards: str | None = None
     _list_changed_at: str | None = None
     _list_changed_read: bool = False
-    _task_list_value: Any = None
-    _task_list_read: bool = False
-    _task_list_at: datetime | None = None
+    _default_files: dict[str, tuple[Any, datetime]] = field(default_factory=dict)
     _split_children: dict[int, tuple[bool, tuple[datetime, ...]]] = field(
         default_factory=dict
     )
-    _schedule_value: Any = None
-    _schedule_read: bool = False
-    _schedule_at: datetime | None = None
     _actions_issues: dict[int, tuple[Any, tuple[datetime, ...]]] = field(
         default_factory=dict
     )
-    _own_agents: tuple[Any, datetime] | None = None
-    _size_field: tuple[Any, datetime] | None = None
-    _status_field: tuple[Any, datetime] | None = None
     _own_agent_issues: dict[int, tuple[Any, tuple[datetime, ...]]] = field(
         default_factory=dict
     )
