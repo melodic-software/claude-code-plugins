@@ -14,12 +14,16 @@ backend must follow when it is added.
 - Exit 0 when every frame is written, 1 when the scene fails, 2 when a prerequisite is missing
   (the remedy is printed).
 
-The render boundary is recorded in ADR 0039 of the claude-code-plugins repository (not shipped with
-the plugin).
+The scene module and the frame folder are two formats because neither serves alone. With only a scene
+module, a producer that has no scene, such as a video model, would have nothing to hand over. With
+only a frame folder, one drawing could not be rendered again by itself, and a second backend would
+have nothing to render from. The frame rate is a render argument, not part of the scene, so one scene
+renders at any rate. Users keep both in their own production folders, so a breaking change to either
+format strands files the plugin cannot see or update.
 
 ## Selection rule
 
-`render.py` chooses in the order that contract's section 3, "Composition root", sets out: the backend the skill passes, else native; a chosen backend whose detection fails
+`render.py` chooses in this order: the backend the skill passes, else native; a chosen backend whose detection fails
 prints one line naming what is missing and renders natively; the license notice below; exit 2 only
 when native is missing too.
 

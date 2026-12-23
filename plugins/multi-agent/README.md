@@ -3,7 +3,8 @@
 A Claude Code plugin that owns the marketplace's guidance on two questions:
 whether a task should run as a workflow, and which model and effort each agent
 in a multi-agent run gets. Other plugins call it rather than restating either
-answer.
+answer. Separate copies would drift apart as upstream guidance changes, and the
+fan-out guard would have no single owner.
 
 ## The skills
 
@@ -19,7 +20,9 @@ answer.
 1. The calling skill runs `/multi-agent:route all session=<alias>`, where
    `<alias>` is the family of its own model (`claude-opus-5-6` is `opus`).
 2. It passes the `roles` object of that JSON as `args.roles` to the Workflow
-   tool.
+   tool. A workflow script has no filesystem access
+   ([workflows: behavior and limits](https://code.claude.com/docs/en/workflows#behavior-and-limits)),
+   so it cannot read the role map itself.
 3. The script merges `args.roles` over its own built-in fallbacks. A generic
    `agent()` call takes the `fanout` variant when its stage runs more than one
    agent and the `single` variant otherwise; it omits `opts.model` when the
@@ -81,7 +84,8 @@ fetches each allowlisted row page raw; one `multi-agent:registry-judge` (TodoWri
 no shell, no web, no file access) inspects the slice as data and returns a closed JSON
 verdict (`source_id`, `reachable`, `page_date`, `covers_work_types`,
 `tests_current_models`, `notes` without quoting page text). Page text never enters the
-skill session. The workflow proposes a diff to `reference/benchmarks.json` for shipped
+skill session. Fetching and judging are two agents so that the one weighing the page text holds no
+shell that a planted instruction could use. The workflow proposes a diff to `reference/benchmarks.json` for shipped
 rows only; an explicit apply step writes it in a worktree and opens a PR through
 `/source-control:pull-request create`, only in [the marketplace repository](https://github.com/melodic-software/claude-code-plugins/tree/main).
 
@@ -100,7 +104,8 @@ host set of `reference/benchmarks.json` for `registry-fetcher` (enforced by
 `docs-raw.sh` then checks the page for that row's `expect` marker and, when the docs-cache
 `renderer` is `firecrawl`, renders a blocked page or an empty script shell through the Firecrawl
 CLI, which sends the public URL to Firecrawl's service. Route's board fetch (`fetch-boards`, run in
-the main session) renders registry rows the same way. For that command each gate makes no decision,
+the main session) renders registry rows the same way. The two host lists stay separate so that no
+docs audit can reach a leaderboard host. For that command each gate makes no decision,
 and passes once per agent run. `docs-raw.sh` fetches with `--public-only`, so the host
 must resolve only to global addresses and curl connects to the checked one alone. A
 stdin error or a crash inside the gate denies. Both rows set `"onFailure": "block"`

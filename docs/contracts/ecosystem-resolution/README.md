@@ -2,8 +2,7 @@
 
 A versioned, marketplace-wide contract for how a skill finds a consuming repository's language,
 framework, tool, library and command choices. A generic skill reads those choices from the
-repository it works in; it ships none of its own. The decision and its classification rules are in
-[ADR 0101](../../adr/0101-resolve-ecosystem-specifics-from-the-consumer-repository.md).
+repository it works in; it ships none of its own.
 
 This directory is the source of truth: this README (run kinds, recording, the record table,
 carriers, versioning), [`generic-resolution.md`](generic-resolution.md) (the seven-step text a
@@ -15,10 +14,9 @@ The contract owns the procedure: the order a skill reads, infers and asks in, an
 when nothing resolves. It does not own the records it reads:
 
 - [`ecosystem-commands`](../ecosystem-commands/README.md) owns the schema and examples of the
-  per-ecosystem command file. That contract is not widened by this one. Its resolution list ends in
-  the plugin's bundled portable defaults; once `toolchain`'s nine bundled files are deleted, in a
-  later change under ADR 0101, a generic skill takes step 7 of the generic text (an unresolved
-  report) in that step's place. A record's commands run only when a person asks a skill such as
+  per-ecosystem command file. That contract is not widened by this one. Where its resolution list
+  ends in the plugin's bundled portable defaults, a generic skill takes step 7 of the generic text
+  (an unresolved report) instead. A record's commands run only when a person asks a skill such as
   `/toolchain:lint` or `/toolchain:check`; no hook runs them (the
   [check-placement convention](../check-placement/README.md), "Hooks run the shipped adapter").
 - [`standards`](../standards/README.md) owns the standards index and its paved-path row. Where its
@@ -26,6 +24,27 @@ when nothing resolves. It does not own the records it reads:
   framework, tool or library choice takes step 7 instead.
 - [`enforcement-ladder`](../enforcement-ladder/README.md) owns the order of enforcement mechanisms
   and where a repository reorders it.
+
+## What may name an ecosystem
+
+A generic skill ships no language, framework, tool, library or command choice, and no last-resort
+default. A shipped default runs the wrong command in a repository its author did not anticipate, and
+that repository cannot tell that a default ran in place of its own tool. Shipped text that names an
+ecosystem specific is a review finding unless it is a tool name the skill's own behavior depends on
+detecting, a link to the platform the skill runs on or the provider behind its adapter, or one of
+these kept classes:
+
+| Kept class | What it is | Condition |
+|---|---|---|
+| Executed adapter | code a script runs to parse or drive a named tool | it names each file or value it cannot read, and accepts a value it has no adapter for, reporting that no shipped adapter covers it |
+| Security or safety floor | a check that holds whatever the consumer chose, such as a secret pattern or a guard on a destructive command | removing or narrowing one is the owner's decision each time |
+| Declared-ecosystem surface | a plugin or skill whose purpose is one ecosystem | it declares that scope at the coupling site |
+| Kept-adapter operation | text on how to install, run or read the output of a tool a kept adapter drives, needed because the model does not read the script | it sits once in the skill's own reference page and names no tool the adapter does not drive |
+| Measured fact | a recorded measurement or probe of an outside tool that contradicts what a model would otherwise do, or that pairs a rule id of ours with an outside diagnostic | it is kept only while a targeted eval case fails without it, as one row marked `portability-ok: measured <case-id>`, and moves to the consumer's record when a record key can hold it |
+| Source citation | a documentation URL or name for a reader to consult | it is never one ecosystem's tool documentation or an example written for one stack |
+
+A record of this marketplace's own files, keys, rule ids, scripts or behavior, and the upstream source
+of a kept script's patterns, is not a choice made for the consumer, so this table does not apply to it.
 
 ## Run kinds
 
@@ -50,7 +69,8 @@ An unattended run keeps the limits in the generic text's "Unattended limits" sec
 The procedure is the seven steps in [`generic-resolution.md`](generic-resolution.md): decide the
 run kind, read the record, read what the repository states, infer from its files, ask (attended
 only), record (attended only), and report what stays unresolved. A skill that follows it cites its
-plugin's copy and never restates the steps.
+plugin's copy and never restates the steps: separate copies written per skill drift apart, as the
+command tables in `/toolchain:check` and `/toolchain:lint` once did.
 
 Two guarantees hold across every step:
 

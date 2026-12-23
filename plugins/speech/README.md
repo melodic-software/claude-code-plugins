@@ -40,6 +40,8 @@ them voice the whole script: `kokoro` (local, free), `openai` and `elevenlabs` (
 `--allow-paid-voice`) and `command` (your own command line, with `{script}` and `{out}`). Before
 any of the online ones the script passes a secret and machine-data scan; a hit stops the run with
 nothing sent. Retries, the timeout, exit codes and `voice.json` are in `narrate.py`'s docstring.
+`edge-tts`, a free online backend that reviewer-media once tried first, was removed: it is licensed
+LGPL-3.0-only and calls an undocumented Microsoft endpoint.
 
 The `openai` backend voices with `gpt-realtime-2.1-mini` by default, through one
 [Realtime API](https://developers.openai.com/api/docs/guides/realtime) WebSocket session per call

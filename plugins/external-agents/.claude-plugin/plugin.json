@@ -32,7 +32,7 @@
     "antigravity_uses_investigate_mode": {
       "type": "string",
       "title": "Antigravity investigate mode",
-      "description": "Default and ceiling for agy investigate runs on this machine, in every repository. read-only (default) or write; agy write mode has no network isolation. A repository's team or personal external-agents.yaml overrides it.",
+      "description": "Default and ceiling for agy investigate runs on this machine, in every repository. read-only (default) or write; agy's terminal sandbox fences a write run's shell commands unless the run passes --unsandboxed auto. A repository's team or personal external-agents.yaml overrides it.",
       "default": "read-only",
       "options": [
         "read-only",

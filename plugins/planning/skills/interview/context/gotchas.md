@@ -44,6 +44,8 @@ Failure patterns from real sessions. Loaded on demand from `/planning:interview`
 
 - **A clean register over unasked assumptions:** the register tracks only questions that were asked, so it grades clean while the draft still rests on hidden defaults and contradictions. Sweep before the confirmation gate ([`confirm.md`](confirm.md) "Sweep for assumptions before Step 3").
 
+- **A blind second-opinion agent per round:** tried and removed. It got the same facts the main session wrote and could not see the conversation, so it agreed with wrong premises while the round waited on it. Check the facts yourself ([`question-shape.md`](question-shape.md) "Recommended answers").
+
 ## Page surface
 
 - **A stale `ops.json`:** a file left from an earlier wake re-applies its old replies; write it fresh with the Write tool on every wake.
