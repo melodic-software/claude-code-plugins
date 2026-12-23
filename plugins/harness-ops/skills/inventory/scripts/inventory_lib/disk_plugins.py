@@ -48,7 +48,9 @@ def scan_disk(root: Path) -> dict[str, Any]:
         marketplaces[name] = {
             "install_location": loc,
             "last_updated": meta.get("lastUpdated"),
-            "plugins": scan_marketplace(Path(loc)) if loc else {},
+            "plugins": scan_marketplace(Path(loc))
+            if isinstance(loc, str) and loc
+            else {},
         }
     out["marketplaces"] = marketplaces
 
@@ -69,7 +71,6 @@ def _cache_marketplaces(cache: Path) -> list[Path]:
 
 
 def _cached_plugin_root(entry: Path) -> Path | None:
-    """Return the live cached plugin root, ignoring `.orphaned_at` versions."""
     if not entry.is_dir():
         return None
     if (entry / ".claude-plugin").is_dir() or (entry / "skills").is_dir():

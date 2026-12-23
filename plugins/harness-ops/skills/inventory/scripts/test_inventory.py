@@ -88,6 +88,17 @@ class TestUnusableJson(unittest.TestCase):
                 self.assertEqual(got["marketplaces"]["mkt"]["plugins"], {})
                 self.assertFalse(got["installed_plugins"]["mkt"]["p"]["has_manifest"])
 
+    def test_an_install_location_that_is_not_a_string_lists_no_plugins(self) -> None:
+        for location in (["x"], {"a": 1}, 1, True):
+            with self.subTest(location), tempfile.TemporaryDirectory() as td:
+                root = pathlib.Path(td)
+                (root / "plugins").mkdir()
+                (root / "plugins" / "known_marketplaces.json").write_text(
+                    json.dumps({"mkt": {"installLocation": location}}), encoding="utf-8"
+                )
+                got = disk_plugins.scan_disk(root)
+                self.assertEqual(got["marketplaces"]["mkt"]["plugins"], {})
+
 
 class TestOutFailure(unittest.TestCase):
     def test_unwritable_out_is_a_clean_usage_error(self) -> None:
