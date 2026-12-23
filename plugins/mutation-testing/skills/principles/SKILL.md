@@ -67,7 +67,7 @@ skill:
 (Jia & Harman). That is why the classification is a judgment step, and why
 `/mutation-testing:audit`, at the `standard` or `strict` verification level, delegates it to a fresh
 context rather than to the context that authored the tests; at the default `light` level it reports
-each survivor unclassified.
+each survivor it can show is a gap as productive, marked unverified, and the rest unclassified.
 
 **"Mutants or hand-seeded faults?"**. Both plant a known fault and ask whether the tests notice.
 A mutant comes from a fixed operator catalog applied to every eligible line, so its score is

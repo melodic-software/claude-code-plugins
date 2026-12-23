@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # A small Python checkout whose default branch, pushed to a local bare origin, sets
 # `verification: light` in docs/conventions/verification.yaml. A feature branch holds an
-# uncommitted slugify change that meets every criterion of an approved PLAN.md Brief, so the
-# only reason the verdict is not CONFIRMED is the skipped verifier.
+# uncommitted slugify change that meets every criterion of an approved PLAN.md Brief. The person
+# asks for the check, so light still dispatches the one verifier.
 set -euo pipefail
 
 git init -q -b main
