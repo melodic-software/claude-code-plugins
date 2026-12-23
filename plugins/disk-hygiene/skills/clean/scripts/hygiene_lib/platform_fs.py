@@ -27,6 +27,7 @@ from hygiene_lib.constants import (
     WINDOWS_DISK_IMAGE_PROBE,
     WINDOWS_OS_DRIVE_MARKERS,
     WINDOWS_VOLUME_SYSTEM_NAMES,
+    HygieneError,
 )
 
 IO_AND_SUBPROCESS_ERRORS: tuple[type[BaseException], ...] = (
@@ -40,8 +41,7 @@ VIRTUAL_DISK_PROBE_ERRORS: tuple[type[BaseException], ...] = (
 )
 _MOUNTINFO_MIN_FIELDS = 10
 _MOUNTINFO_SEPARATOR_OFFSET = 6
-_OCTAL_ZERO_BYTE = 48
-_OCTAL_SEVEN_BYTE = 55
+_MOUNTINFO_OCTAL_ESCAPE = re.compile(rb"\\([0-7]{3})")
 _WINDOWS_DRIVE_LETTER_COUNT = 26
 _ASCII_UPPER_A = 65
 _WINDOWS_ENV_ROOT_KEYS = (
@@ -138,26 +138,22 @@ def has_linkish_component(path: Path, stop: Path | None = None) -> bool:
         current = current.parent
 
 
-def _decode_mountinfo_path(value: str) -> str:
-    result = bytearray()
-    index = 0
-    encoded = os.fsencode(value)
-    while index < len(encoded):
-        has_octal_escape = (
-            encoded[index : index + 1] == b"\\"
-            and index + 3 < len(encoded)
-            and all(
-                _OCTAL_ZERO_BYTE <= byte <= _OCTAL_SEVEN_BYTE
-                for byte in encoded[index + 1 : index + 4]
-            )
+def resolve_audit_target(value: str) -> Path:
+    """The resolved directory ``value`` names, refusing any link on the way to it."""
+    target = Path(value).expanduser().absolute()
+    if not target.is_dir() or has_linkish_component(target):
+        raise HygieneError(
+            "target must be an existing directory with no link or reparse-point component"
         )
-        if has_octal_escape:
-            result.append(int(encoded[index + 1 : index + 4], 8))
-            index += 4
-        else:
-            result.append(encoded[index])
-            index += 1
-    return os.fsdecode(bytes(result))
+    return target.resolve(strict=True)
+
+
+def _decode_mountinfo_path(value: str) -> str:
+    return os.fsdecode(
+        _MOUNTINFO_OCTAL_ESCAPE.sub(
+            lambda match: bytes([int(match[1], 8)]), os.fsencode(value)
+        )
+    )
 
 
 def linux_mount_points() -> tuple[set[Path], str | None]:
