@@ -31,11 +31,22 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import babysit_lift as lift
 import babysit_merge_policy as policy
 import babysit_merge_policy_config as policy_config
-import babysit_merge_policy_fixtures as fixtures
 import babysit_merge_policy_gh as policy_gh
 from babysit_merge_policy_fixtures import http_error
 
-fixtures.clear_git_env()
+for _leaked_git_var in (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_PREFIX",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_CONFIG",
+):
+    os.environ.pop(_leaked_git_var, None)
+os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+del _leaked_git_var
 
 ROOT = pathlib.Path(__file__).resolve().parents[6]
 REPO = "owner/repo"

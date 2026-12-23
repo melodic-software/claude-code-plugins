@@ -10,7 +10,8 @@ change by the lane merges. A read that fails holds. With the HIGH path floor
 on, as this repository's pr-pipeline.yaml sets it, a manifest change the
 gate reviews holds (`manifest-review-required`, the classes #9280 set) and a
 plugin.json userConfig default does not (#9483); native auto-merge has no
-manifest hold path of its own, so this is the check that holds it.
+manifest hold path of its own, so this is the check that holds it. The hold
+path classes come from plugins/source-control/lib/hold-path-classes.json.
 """
 
 from __future__ import annotations
