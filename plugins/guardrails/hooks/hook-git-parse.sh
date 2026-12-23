@@ -123,10 +123,9 @@ hook::git_resolve_index() {
         ;;
       sudo)
         ((i++))
-        local sudo_ci=-1 stok
+        local sudo_ci=-1 stok sudo_re="^-[${_HOOK_SUDO_BOOL_FLAGS}](.+)$"
         while ((i < n)) && [[ "${w[i]}" == -* ]]; do
           stok="${w[i]}"
-          local sudo_re="^-[${_HOOK_SUDO_BOOL_FLAGS:-ABbeEHiKklnNPsSvV}](.+)$"
           while [[ "$stok" =~ $sudo_re ]]; do stok="-${BASH_REMATCH[1]}"; done
           case "$stok" in
             --)
@@ -145,10 +144,7 @@ hook::git_resolve_index() {
               hook::wrapper_chdir_record sudo_ci "${stok#-D}"
               ((i++))
               ;;
-            -u | -g | -h | -p | -C | -R | -T | -U | -a | -c | -r | -t | \
-              --user | --group | --host | --prompt | --close-from | --chroot | \
-              --command-timeout | --other-user | --auth-type | --login-class | --role | --type) ((i += 2)) ;;
-            *) ((i++)) ;;
+            *) if hook::sudo_opt_takes_value "$stok"; then ((i += 2)); else ((i++)); fi ;;
           esac
         done
         continue
@@ -168,10 +164,7 @@ hook::git_resolve_index() {
         ((i++))
         while ((i < n)) && [[ "${w[i]}" == -* && "${w[i]}" != "--" ]]; do
           if [[ "${tok##*/}" == command && "${w[i]}" == -*[vV]* ]]; then
-            ((fb >= 0)) || return 1
-            HOOK_GIT_RESOLVED_GI=$fb
-            HOOK_GIT_RESOLVED_OPAQUE=1
-            return 0
+            break 2
           fi
           [[ "${w[i]}" == "-a" ]] && ((i++))
           ((i++))
@@ -194,10 +187,7 @@ hook::git_resolve_index() {
           return 0
         fi
         if [[ "$tok" != *[\$\`\(]* || "${tok##*[/\\]}" =~ ^[A-Za-z0-9._+-]+$ ]]; then
-          ((fb >= 0)) || return 1
-          HOOK_GIT_RESOLVED_GI=$fb
-          HOOK_GIT_RESOLVED_OPAQUE=1
-          return 0
+          break
         fi
         if ((! spliced)) && [[ -n "$HOOK_SHELL_VARS_ON" && -z "${HOOK_SHELL_VARS_FROZEN:-}${HOOK_SHELL_VARS[IFS]+x}" &&
           "$tok" =~ ^\$(\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))$ ]]; then

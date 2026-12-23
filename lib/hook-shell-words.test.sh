@@ -39,6 +39,13 @@ for es_case in \
   'Bash|sudo -nE rm|Bash:rm' \
   'Bash|sudo -iu root rm -rf /|Bash:rm' \
   'Bash|sudo -Nu root rm|Bash:rm' \
+  'Bash|sudo|Bash:sudo' \
+  'Bash|sudo --|Bash' \
+  'Bash|sudo -n|Bash' \
+  'Bash|sudo -u bob |Bash' \
+  'Bash|sudo -n "a b"|Bash' \
+  'Bash|sudo -D /srv git status|Bash:git' \
+  'Bash|sudo FOO=1 git|Bash:git' \
   'Bash|git status|Bash:git' \
   'Bash|sudo git push|Bash:git' \
   'Bash|FOO=1 make all|Bash:make' \
