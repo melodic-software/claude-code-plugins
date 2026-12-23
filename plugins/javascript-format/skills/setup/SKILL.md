@@ -65,10 +65,10 @@ The hook script (`${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh`), the entrie
 they share are the single source of truth for what the plugin requires and how it resolves
 things; step 3 asks the resolver itself.
 
-**Read it first.** Open `${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh` with the Read tool before
-any probe. Probe what it actually does, don't recite this file. Then read the
-pre-computed `jq` row, run the remaining probes via Bash, and report a PASS/FAIL/INFO
-table with one remediation line per FAIL. Do not modify anything.
+Report from the probes, never from this text. Read the pre-computed `jq` row, run the remaining
+probes via Bash, and report a PASS/FAIL/INFO table with one remediation line per FAIL. Open one of
+the files above only when a row needs explaining or a probe contradicts this text. Do not modify
+anything.
 Run every numbered step below and give each one that applies its own row in that table, also when
 the request adds questions of its own; answer those beside the table.
 Read each option value from this text, where Claude Code substitutes it

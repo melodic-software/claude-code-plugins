@@ -232,7 +232,6 @@
         "discipline:reuse-or-replace": 1,
         "discipline:script-the-deterministic-work": 4,
         "disk-hygiene:clean": 10,
-        "docs-hygiene:compress": 9,
         "domain-driven-design:ubiquitous-language": 7,
         "education:explain": 4,
         "education:illustrate": 1,

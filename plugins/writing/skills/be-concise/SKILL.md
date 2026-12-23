@@ -1,5 +1,5 @@
 ---
-description: "Reshape prose for scanning readers (bottom line first, concise, factual): bare sets posture; target gives word counts, keeps decisions/numbers/asks/errors/warnings, never edits posted records unasked. Use when 'shorten this ticket', 'make this scannable', 'bottom line first'. Not for chat: /discipline:tighten-your-output; .md: /docs-hygiene:compress; restructure: /adhd:clarify; genre: /docs-hygiene:write-for-humans."
+description: "Reshape prose for scanning readers (bottom line first, concise, factual): bare sets posture; target gives word counts, keeps decisions/numbers/asks/errors/warnings, never edits posted records unasked. Use when 'shorten this ticket', 'make this scannable', 'bottom line first'. Not for chat: /discipline:tighten-your-output; restructure: /adhd:clarify; genre: /docs-hygiene:write-for-humans."
 argument-hint: "[--unattended] [target]"
 user-invocable: true
 disable-model-invocation: false
@@ -121,8 +121,6 @@ a percentage claim.
   rewrite that loses a decision has failed even if it halves the word count.
 - **In-flight chat and code terseness:** `discipline:tighten-your-output` when
   the `discipline` plugin is enabled.
-- **Word-by-word trimming of repo markdown:** `docs-hygiene:compress` when the
-  `docs-hygiene` plugin is enabled.
 - **Does not restructure a dense message without shortening it** (chunking a
   decision-heavy artifact one decision at a time), even when asked to and even
   when no route is available. That is `adhd:clarify` when the `adhd` plugin is
