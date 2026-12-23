@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/lib/install-pinned-duckdb.sh
+# test-scope: .github/scripts/lib/install-pinned-duckdb.sh .github/scripts/pr-require-checks/partition-toolchains.bash
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

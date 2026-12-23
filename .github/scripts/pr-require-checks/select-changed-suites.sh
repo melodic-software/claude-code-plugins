@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+# shellcheck source=scripts/lib/merge-group-diff.sh
+. "$ROOT/scripts/lib/merge-group-diff.sh"
+
 runner_temp="${RUNNER_TEMP:?RUNNER_TEMP is required}"
 github_output="${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
 suites_file="$runner_temp/changed-suites.txt"
 
-if [[ "${GITHUB_EVENT_NAME:-}" == merge_group && -n "${DIFF_BASE:-}" && "${DOCS_ONLY:-}" != true ]]; then
-  if mg_changed="$(git diff --name-only "$DIFF_BASE...HEAD" 2>/dev/null)" &&
-    ! grep -qE -- '^scripts/(affected-tests|selection-audit|lib/(changed-files|read-list|shard-spec|pytest-python|test-git-env|suite-))' <<<"$mg_changed"; then
-    : >"$suites_file"
-    echo "::notice::No scripts/affected-tests* or selection-audit* changed since $DIFF_BASE; Verify Test Scope runs on pull_request and scheduled main runs."
-    echo "any=false" >>"$github_output"
-    echo "list=[]" >>"$github_output"
-    exit 0
-  fi
+mg_diff::load
+mg_diff::check_match '^scripts/(affected-tests|selection-audit|lib/(changed-files|read-list|shard-spec|pytest-python|test-git-env|suite-))'
+if [[ "${DOCS_ONLY:-}" != true && "$MG_DIFF_MATCHED" -eq 0 ]]; then
+  : >"$suites_file"
+  echo "::notice::No scripts/affected-tests* or selection-audit* changed since $DIFF_BASE; Verify Test Scope runs on pull_request and scheduled main runs."
+  echo "any=false" >>"$github_output"
+  echo "list=[]" >>"$github_output"
+  exit 0
 fi
 
 args=(changed --base "${DIFF_BASE:-}")

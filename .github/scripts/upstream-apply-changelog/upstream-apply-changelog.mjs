@@ -370,6 +370,12 @@ async function ensureWorkStatus(api, repo, number, value, fieldId) {
   return setWorkStatus(api, repo, number, value, fieldId);
 }
 
+async function fileIssue({ api, repo, issue, status, getFieldId }) {
+  const filed = await api(`/repos/${repo}/issues`, { method: "POST", body: issue });
+  checkFiled(filed);
+  return Number.isInteger(filed?.number) ? setWorkStatus(api, repo, filed.number, status, await getFieldId()) : false;
+}
+
 async function fileStopNotice(api, repo, release, stop, getFieldId) {
   const marker = releaseMarker(release);
   const q = encodeURIComponent(`repo:${repo} is:issue ${APP_AUTHOR} in:body "upstream-apply-changelog release=${release}"`);
@@ -382,9 +388,7 @@ async function fileStopNotice(api, repo, release, stop, getFieldId) {
     }
     return `the stop notice #${issue.number} is already filed`;
   }
-  const filed = await api(`/repos/${repo}/issues`, { method: "POST", body: stopIssue(release, stop) });
-  checkFiled(filed);
-  const set = Number.isInteger(filed?.number) ? await setWorkStatus(api, repo, filed.number, status, await getFieldId()) : false;
+  const set = await fileIssue({ api, repo, issue: stopIssue(release, stop), status, getFieldId });
   return set ? `filed the stop notice (${stop})` : `filed the stop notice (${stop}; work status not set)`;
 }
 
@@ -400,9 +404,8 @@ function partitionOpenHandoffs(kept, open) {
     }
     const existingNumber = open.get(h.key);
     if (Number.isInteger(existingNumber)) {
-      const nextStatus = routeOf(h) === "nomination" ? OWNER_DECISION_WORK_STATUS : DEFAULT_WORK_STATUS;
       if (openIssueStatuses.get(existingNumber) !== OWNER_DECISION_WORK_STATUS) {
-        openIssueStatuses.set(existingNumber, nextStatus);
+        openIssueStatuses.set(existingNumber, batchWorkStatus([h]));
       }
     }
     console.log(`${h.key}: already open in #${existingNumber}; not filed again`);
@@ -412,11 +415,7 @@ function partitionOpenHandoffs(kept, open) {
 
 async function fileBatchIssueIfNeeded({ api, repo, release, toFile, broken, getFieldId }) {
   if (!toFile.length) return "filed 0 handoff issues";
-  const created = await api(`/repos/${repo}/issues`, { method: "POST", body: batchIssue(release, toFile, broken) });
-  checkFiled(created);
-  const statusSet = Number.isInteger(created?.number)
-    ? await setWorkStatus(api, repo, created.number, batchWorkStatus(toFile), await getFieldId())
-    : false;
+  const statusSet = await fileIssue({ api, repo, issue: batchIssue(release, toFile, broken), status: batchWorkStatus(toFile), getFieldId });
   return `filed 1 batched handoff issue (${count(toFile.length, "row")}${statusSet ? "" : "; work status not set"})`;
 }
 
