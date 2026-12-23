@@ -90,11 +90,15 @@ the collectors.
 - `type-coverage` needs a resolvable `typescript` in the project it runs against, and crashes
   without one, so the probe requires both and the language reports `unavailable` with that reason when
   only the binary is present. Install `typescript` as a project dev dependency, and `type-coverage`
-  on `PATH` beside `typescript@6`, since the program listing below cannot read TypeScript 7. A project
-  copy of `type-coverage` runs only when the user allows
+  on `PATH` beside its own `typescript`: 7.1 or later, or 6 and earlier. TypeScript 7.0 has no API
+  that `type-coverage` can read. A project copy of `type-coverage` runs only when the user allows
   [the repository's own tools](../../../reference/config.md#the-repositorys-own-tools).
-- `type-coverage` reads the project's `tsconfig.json`. Without one it counts nothing and reports
-  `null` rather than a percentage.
+- `type-coverage` reads `tsconfig.json` in the directory the audit runs from. Without one, TypeScript 6
+  and earlier measure the scope files under default compiler options, and only files with a listed
+  occurrence get a row. TypeScript 7.1 measures nothing: the language reports `unavailable` with the
+  tool's error and the fix.
+- The language reports `null` rather than a percentage when `type-coverage` counted none of the scope
+  files, for example because all are outside the `tsconfig.json` program.
 - mypy lists only the files it was given, so the file rows and the language row cover the scope files
   alone; it still follows their imports to type them, so a scope file's count can move when a
   module it imports changes with no edit to the file itself. Compare like-scoped runs.
