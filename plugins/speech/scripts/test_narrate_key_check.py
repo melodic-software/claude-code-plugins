@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import key_wrapper  # noqa: E402
 import narrate as _narrate  # noqa: E402
-from test_key_wrapper import write_key_wrapper  # noqa: E402
+from test_key_wrapper import write_key_wrapper  # noqa: E402  # outside-limit: Python finds sibling modules only after the path insert above
 
 narrate: Any = _narrate
 

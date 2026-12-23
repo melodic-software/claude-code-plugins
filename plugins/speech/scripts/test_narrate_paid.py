@@ -21,7 +21,12 @@ sys.path.insert(0, str(HERE))
 import elevenlabs as _elevenlabs  # noqa: E402
 import key_wrapper  # noqa: E402
 import narrate as _narrate  # noqa: E402
-from test_narrate_chain import SCRIPT, Fake, backend, silent_wav  # noqa: E402
+from test_narrate_chain import (  # noqa: E402  # outside-limit: Python finds sibling modules only after the path insert above
+    SCRIPT,
+    Fake,
+    backend,
+    silent_wav,
+)
 
 elevenlabs: Any = _elevenlabs
 narrate: Any = _narrate
