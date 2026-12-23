@@ -56,6 +56,7 @@ import subprocess
 import sys
 from collections.abc import Callable, Iterable
 from pathlib import Path
+from typing import IO
 
 _GIT = shutil.which("git") or "git"
 
@@ -117,7 +118,7 @@ class BatchReader:
         return self._proc
 
     @staticmethod
-    def _read_exact(stream, count: int) -> bytes | None:
+    def _read_exact(stream: IO[bytes], count: int) -> bytes | None:
         buf = bytearray()
         while len(buf) < count:
             chunk = stream.read(count - len(buf))
@@ -127,7 +128,7 @@ class BatchReader:
         return bytes(buf)
 
     @staticmethod
-    def _drain(stream, count: int) -> None:
+    def _drain(stream: IO[bytes], count: int) -> None:
         remaining = count
         while remaining > 0:
             chunk = stream.read(min(remaining, 65536))
@@ -328,7 +329,7 @@ def _exact_records(
     is_generated: Callable[[str, str], bool],
     counted_generated: set[tuple[str, str]],
 ) -> list[dict[str, object]]:
-    exact: list[dict[str, object]] = []
+    exact: list[tuple[tuple[int, int, str], dict[str, object]]] = []
     for sha, copies in by_blob.items():
         labels = {lab for lab, _ in copies}
         if len(labels) < 2:
@@ -336,15 +337,15 @@ def _exact_records(
         if is_generated(sha, copies[0][0]):
             counted_generated.update(copies)
             continue
-        exact.append(
-            {
-                "kind": "exact",
-                "repos": len(labels),
-                "copies": len(copies),
-                "list": " | ".join(f"{lab}:{p}" for lab, p in sorted(copies)),
-            }
-        )
-    return sorted(exact, key=lambda r: (-r["repos"], -r["copies"], r["list"]))
+        listing = " | ".join(f"{lab}:{p}" for lab, p in sorted(copies))
+        record: dict[str, object] = {
+            "kind": "exact",
+            "repos": len(labels),
+            "copies": len(copies),
+            "list": listing,
+        }
+        exact.append(((-len(labels), -len(copies), listing), record))
+    return [record for _, record in sorted(exact, key=lambda r: r[0])]
 
 
 def _min_variant_similarity(
@@ -354,7 +355,7 @@ def _min_variant_similarity(
 ) -> float | None:
     if len(shas) > MAX_VARIANTS:
         return None
-    variants = []
+    variants: list[list[str]] = []
     for sha, _ in shas.most_common():
         data = readers[owner[sha]].read_blob(sha, limit=MAX_BYTES)
         if data is None:
@@ -374,7 +375,7 @@ def _diverged_records(
     counted_generated: set[tuple[str, str]],
     min_similarity: float,
 ) -> list[dict[str, object]]:
-    diverged: list[dict[str, object]] = []
+    diverged: list[tuple[tuple[int, float, str], dict[str, object]]] = []
     for base, copies in by_name.items():
         if len({lab for _, lab, _ in copies}) < 2 or len({s for s, _, _ in copies}) < 2:
             continue
@@ -393,24 +394,18 @@ def _diverged_records(
         listing = " | ".join(
             f"{lab}:{p}" for _, lab, p in sorted(copies, key=lambda c: (c[1], c[2]))
         )
-        diverged.append(
-            {
-                "kind": "diverged",
-                "repos": len(labels),
-                "variants": len(shas),
-                "similarity": None if sim_val is None else round(sim_val, 2),
-                "name": base,
-                "list": listing,
-            }
-        )
-    return sorted(
-        diverged,
-        key=lambda r: (
-            -r["repos"],
-            1.0 if r["similarity"] is None else -r["similarity"],
-            r["name"],
-        ),
-    )
+        similarity = None if sim_val is None else round(sim_val, 2)
+        record: dict[str, object] = {
+            "kind": "diverged",
+            "repos": len(labels),
+            "variants": len(shas),
+            "similarity": similarity,
+            "name": base,
+            "list": listing,
+        }
+        rank = 1.0 if similarity is None else -similarity
+        diverged.append(((-len(labels), rank, base), record))
+    return [record for _, record in sorted(diverged, key=lambda r: r[0])]
 
 
 def main() -> int:

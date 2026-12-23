@@ -46,12 +46,20 @@ import shutil
 import subprocess
 import sys
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
+from typing import TypeAlias
 
 THRESHOLD = 0.8
 MIN_ENTRIES = 5
 WORD_SPLIT = re.compile(r"[\s()\[\]<>\"'`,;|=]+")
+
+JsonValue: TypeAlias = (
+    "str | int | float | bool | list[JsonValue] | dict[str, JsonValue] | None"
+)
+# Locator, entries, and the strings each entry holds.
+EntryList: TypeAlias = "tuple[str, Sequence[JsonValue], list[list[str]]]"
+ScoredList: TypeAlias = "tuple[tuple[float, int], str, Sequence[JsonValue], list[bool]]"
 
 
 class UsageError(Exception):
@@ -101,7 +109,7 @@ def names_path(text: str, base: str, names: set[str]) -> bool:
     return any(inside(rel) in names for rel in spellings)
 
 
-def strings(value) -> list[str]:
+def strings(value: JsonValue) -> list[str]:
     if isinstance(value, str):
         return [value]
     if isinstance(value, list):
@@ -111,7 +119,7 @@ def strings(value) -> list[str]:
     return []
 
 
-def json_lists(value, pointer: str = ""):
+def json_lists(value: JsonValue, pointer: str = "") -> Iterator[EntryList]:
     """Yield (locator, entries, strings per entry) for every array and key set."""
     if isinstance(value, list):
         yield pointer, value, [strings(v) for v in value]
@@ -125,16 +133,16 @@ def json_lists(value, pointer: str = ""):
             yield from json_lists(v, f"{pointer}/{token}")
 
 
-def line_list(text: str):
+def line_list(text: str) -> Iterator[EntryList]:
     stripped = (ln.strip() for ln in text.splitlines())
     entries = [ln for ln in stripped if ln and not ln.startswith("#")]
     yield "lines", entries, [[w for w in WORD_SPLIT.split(e) if w] for e in entries]
 
 
 def _best_list(
-    lists: Iterable[tuple[str, list, list[list[str]]]], base: str, names: set[str]
-) -> tuple[tuple[float, int], str, list, list[bool]] | None:
-    scored = []
+    lists: Iterable[EntryList], base: str, names: set[str]
+) -> ScoredList | None:
+    scored: list[ScoredList] = []
     for locator, entries, words in lists:
         if len(entries) >= MIN_ENTRIES:
             hits = [any(names_path(w, base, names) for w in ws) for ws in words]
