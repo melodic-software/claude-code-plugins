@@ -144,4 +144,3 @@ Every claim about what Claude Code ships must come from the raw markdown endpoin
 - **Plugin skills never shadow native ones** (both resolve): routing lives in descriptions ([skills: resolve skills that share a name](https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name)).
 - **Aliases are not separate surfaces** (`review` aliases `code-review`; [All commands](https://code.claude.com/docs/en/commands#all-commands); As of: 2026-09-29, Claude Code 2.1.284; recheck on rename/drop).
 - **Absent from the docs != absent from the product** (the docs list a floor, and cloud/session-provided skills exist only in live rosters).
-- **A bare date is not a recheck trigger**, and **baked text must never cite this repo's registry**.
