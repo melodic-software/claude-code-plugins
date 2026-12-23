@@ -176,8 +176,7 @@
       "code-review": {
         "enabled": true,
         "profile": {
-          "workType": "review",
-          "capabilityTier": "frontier"
+          "workType": "review"
         },
         "effort": "medium",
         "mode": "enforcing",
@@ -203,7 +202,7 @@
         "enabled": true,
         "profile": {
           "workType": "coding",
-          "capabilityTier": "frontier"
+          "capabilityTier": "strong"
         },
         "effort": "medium",
         "escalateOn": [
