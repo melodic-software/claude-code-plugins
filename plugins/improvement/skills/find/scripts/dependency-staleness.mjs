@@ -32,10 +32,7 @@ import {
   isEol,
   parseAuditJson,
   parseOutdatedJson,
-  parseSemver,
 } from "./dependency-staleness-parsers.mjs";
-
-export { EOL_TABLE_AS_OF, evaluateOutdatedEntries, isEol, parseAuditJson, parseOutdatedJson, parseSemver };
 
 const SCRIPT_REL = "skills/find/scripts/dependency-staleness.mjs";
 const DIMENSION = "dependency-staleness";
@@ -129,6 +126,11 @@ export function checkRuntimeFiles(runtimeFiles, manifests, nowMs) {
     eolFindings.push({ runtime, version: String(version), eolDate, path, line });
   };
 
+  const addIfEol = (runtime, version, path, line = 1) => {
+    const eolDate = isEol(runtime, String(version), nowMs);
+    if (eolDate) addEol(runtime, version, eolDate, path, line);
+  };
+
   for (const rf of runtimeFiles) {
     const content = readTextSafe(rf.full);
     if (content === null) continue;
@@ -136,30 +138,18 @@ export function checkRuntimeFiles(runtimeFiles, manifests, nowMs) {
 
     if (base === ".nvmrc" || base === ".node-version") {
       const m = /v?(\d+)/.exec(content.trim());
-      if (m) {
-        const d = isEol("node", m[1], nowMs);
-        if (d) addEol("node", m[1], d, rf.rel, 1);
-      }
+      if (m) addIfEol("node", m[1], rf.rel);
     } else if (base === ".python-version" || base === "runtime.txt") {
       const m = /(\d+\.\d+)/.exec(content.trim());
-      if (m) {
-        const d = isEol("python", m[1], nowMs);
-        if (d) addEol("python", m[1], d, rf.rel, 1);
-      }
+      if (m) addIfEol("python", m[1], rf.rel);
     } else if (base === ".ruby-version") {
       const m = /(\d+\.\d+)/.exec(content.trim());
-      if (m) {
-        const d = isEol("ruby", m[1], nowMs);
-        if (d) addEol("ruby", m[1], d, rf.rel, 1);
-      }
+      if (m) addIfEol("ruby", m[1], rf.rel);
     } else if (base === "global.json") {
       try {
         const parsed = JSON.parse(content);
         const m = /^(\d+\.\d+)/.exec(String(parsed?.sdk?.version ?? ""));
-        if (m) {
-          const d = isEol("dotnet", m[1], nowMs);
-          if (d) addEol("dotnet", m[1], d, rf.rel, 1);
-        }
+        if (m) addIfEol("dotnet", m[1], rf.rel);
       } catch {
       }
     } else if (base === ".tool-versions" || base === "mise.toml" || base === ".mise.toml") {
@@ -171,8 +161,7 @@ export function checkRuntimeFiles(runtimeFiles, manifests, nowMs) {
         if (!m) continue;
         const tool = m[1].toLowerCase() === "nodejs" ? "node" : m[1].toLowerCase() === "golang" ? "go" : m[1].toLowerCase();
         const key = tool === "node" ? m[2].split(".")[0] : m[2];
-        const d = isEol(tool, key, nowMs);
-        if (d) addEol(tool, key, d, rf.rel, i + 1);
+        addIfEol(tool, key, rf.rel, i + 1);
       }
     }
   }
@@ -189,29 +178,24 @@ export function checkRuntimeFiles(runtimeFiles, manifests, nowMs) {
         if (typeof nodeEngine === "string") {
           const trimmed = nodeEngine.trim();
           const pinnedMatch = /^(?:v|=|\^|~)?(\d+)(?:\.\d+|\.x|\.\*)*$/.exec(trimmed);
-          const upperMatch = /<=?\s*v?(\d+)/.exec(trimmed);
+          const upperMatch = /<(=?)\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(trimmed);
           let targetMajor = null;
           if (pinnedMatch) {
             targetMajor = Number(pinnedMatch[1]);
           } else if (upperMatch) {
-            targetMajor = trimmed.includes("<=") ? Number(upperMatch[1]) : Number(upperMatch[1]) - 1;
+            const [, inclusive, major, minor, patch] = upperMatch;
+            targetMajor = inclusive || Number(minor) > 0 || Number(patch) > 0 ? Number(major) : Number(major) - 1;
           }
           if (targetMajor !== null) {
-            const d = isEol("node", String(targetMajor), nowMs);
-            if (d) {
-              const idx = content.indexOf('"node"');
-              addEol("node", targetMajor, d, mf.rel, idx >= 0 ? lineNumberAt(content, idx) : 1);
-            }
+            const idx = content.indexOf('"node"');
+            addIfEol("node", targetMajor, mf.rel, idx >= 0 ? lineNumberAt(content, idx) : 1);
           }
         }
       } catch {
       }
     } else if (base === "go.mod") {
       const m = /^go\s+(\d+\.\d+)/m.exec(content);
-      if (m) {
-        const d = isEol("go", m[1], nowMs);
-        if (d) addEol("go", m[1], d, mf.rel, lineNumberAt(content, m.index));
-      }
+      if (m) addIfEol("go", m[1], mf.rel, lineNumberAt(content, m.index));
     } else if (base === "pyproject.toml") {
       const m = /requires-python\s*=\s*["']([^"']+)["']/.exec(content);
       if (m) {
@@ -221,18 +205,14 @@ export function checkRuntimeFiles(runtimeFiles, manifests, nowMs) {
         let targetPy = null;
         if (pinned) targetPy = pinned[1];
         else if (upper && Number(upper[2]) > 0) targetPy = `${upper[1]}.${Number(upper[2]) - 1}`;
-        if (targetPy) {
-          const d = isEol("python", targetPy, nowMs);
-          if (d) addEol("python", targetPy, d, mf.rel, lineNumberAt(content, m.index));
-        }
+        if (targetPy) addIfEol("python", targetPy, mf.rel, lineNumberAt(content, m.index));
       }
     } else if (base.endsWith(".csproj") || base.endsWith(".fsproj")) {
       for (const m of content.matchAll(/<TargetFrameworks?>([^<]+)<\/TargetFrameworks?>/gi)) {
         for (const tfm of m[1].split(";")) {
           const net = /^net(\d+\.\d+)$/i.exec(tfm.trim());
           if (net) {
-            const d = isEol("dotnet", net[1], nowMs);
-            if (d) addEol("dotnet", net[1], d, mf.rel, lineNumberAt(content, m.index));
+            addIfEol("dotnet", net[1], mf.rel, lineNumberAt(content, m.index));
           } else if (/^netcoreapp\d+\.\d+$/i.test(tfm.trim())) {
             addEol("dotnet", tfm.trim(), "2022-12-13", mf.rel, lineNumberAt(content, m.index));
           }
@@ -577,15 +557,13 @@ export function runDependencyStaleness(opts) {
   for (const [actionName, uses] of wfContainer.actionVersions.entries()) {
     const maxMajor = Math.max(...uses.map((u) => u.major));
     for (const u of uses) {
-      if (maxMajor - u.major >= opts.majorLag) {
-        outdatedInputs.push({
-          pkg: actionName,
-          current: `${u.major}.0.0`,
-          latest: `${maxMajor}.0.0`,
-          path: u.path,
-          line: u.line,
-        });
-      }
+      outdatedInputs.push({
+        pkg: actionName,
+        current: `${u.major}.0.0`,
+        latest: `${maxMajor}.0.0`,
+        path: u.path,
+        line: u.line,
+      });
     }
   }
 
@@ -604,16 +582,12 @@ export function runDependencyStaleness(opts) {
           for (const [dep, spec] of Object.entries(pkgJson?.[section] ?? {})) {
             const locked = lockPackages[`node_modules/${dep}`]?.version ?? lockJson?.dependencies?.[dep]?.version;
             if (typeof spec === "string" && typeof locked === "string" && singleMajorSpecRe.test(spec.trim())) {
-              const s = parseSemver(spec);
-              const l = parseSemver(locked);
-              if (s && l && s.major - l.major >= opts.majorLag) {
-                outdatedInputs.push({
-                  pkg: dep,
-                  current: locked,
-                  latest: spec.trim(),
-                  path: rootLock.rel,
-                });
-              }
+              outdatedInputs.push({
+                pkg: dep,
+                current: locked,
+                latest: spec.trim(),
+                path: rootLock.rel,
+              });
             }
           }
         }

@@ -1,4 +1,8 @@
 # Counted org-repo-token exceptions for plugin `event-storming` (scripts/check-org-repo-tokens.sh).
 # Format: <path><TAB><org>/<repo><TAB><count><TAB><reason>
 # Regenerate only to shrink (--tighten-baseline); never raise counts without a reason.
+plugins/event-storming/README.md	melodic-software/mcp-servers	5	points Miro backend setup to the first-party standalone Miro MCP server repository
+plugins/event-storming/reference/board-backends/miro.md	melodic-software/mcp-servers	8	points Miro backend setup and color constants to the first-party standalone Miro MCP server repository
+plugins/event-storming/reference/board-operations.md	melodic-software/mcp-servers	1	points Miro backend setup to the first-party standalone Miro MCP server repository
 plugins/event-storming/schemas/event-storming.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
+plugins/event-storming/skills/simulation/SKILL.md	melodic-software/mcp-servers	1	points Miro backend setup to the first-party standalone Miro MCP server repository

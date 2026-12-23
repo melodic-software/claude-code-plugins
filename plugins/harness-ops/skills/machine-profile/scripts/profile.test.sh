@@ -33,8 +33,8 @@ NODE="$(command -v node)" || {
 }
 PRODUCER="$SCRIPT_DIR/../../prerequisites/scripts/check-prerequisites.mjs"
 
-FIX="$(mktemp -d)"
-OUT="$(mktemp -d)"
+FIX="$(mktemp -d)" || exit 2
+OUT="$(mktemp -d)" || exit 2
 trap 'chmod -R u+w "$FIX" 2>/dev/null; rm -rf "$FIX" "$OUT"' EXIT
 export HOME="$FIX/home"
 export GIT_CONFIG_GLOBAL="$HOME/.gitconfig"

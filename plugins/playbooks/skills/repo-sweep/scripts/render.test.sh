@@ -92,8 +92,4 @@ assert_eq "real page: every hygiene.md id present" "" "$missing"
 assert_eq "real page: no external src=http/href=http" "0" \
   "$(grep -c 'src="http\|href="http' <<<"$real_page")"
 
-if ((FAILED)); then
-  printf '%d FAILED\n' "$FAILED" >&2
-  exit 1
-fi
-printf 'render.test.sh: all passed\n'
+finish render.test.sh

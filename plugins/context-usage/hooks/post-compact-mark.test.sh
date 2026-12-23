@@ -16,7 +16,7 @@ ok() {
   PASS=$((PASS + 1))
 }
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 cleanup() { rm -rf "$WORK"; }
 trap cleanup EXIT
 

@@ -197,7 +197,7 @@ allow "non-default branch in the main checkout" "$(edit_json "$T/branch/a.txt" b
 expect_both "kill switch off: allowed" 0 --payload "$(edit_json "$T/main/a.txt" b)" \
   -- CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED=false
 
-row=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Write|Edit|NotebookEdit") | .hooks[].args | map(tostring) | join(" ")' "$HOOK_DIR/hooks.json")
+row=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Write|Edit|NotebookEdit") | .hooks[] | ([.command // ""] + (.args // [])) | map(tostring) | join(" ")' "$HOOK_DIR/hooks.json")
 assert_contains "hooks.json runs the guard on the Write|Edit|NotebookEdit row" "$row" " block-main-checkout-edit.sh"
 expect_both "an option value other than true: off" 0 --payload "$(edit_json "$T/main/a.txt" b)" \
   -- CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED=yes

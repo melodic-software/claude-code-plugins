@@ -87,7 +87,7 @@ consult_breaker() {
 
 decide() {
   local main_sha=$1 pr id number head mergeable node_json queued ejections_json rebuilds_on_base
-  local held="" ci="" ci_state="none" rc=0 why built age base_sha="" decision_json cb_action cb_detail cb_handled=false
+  local held="" ci="" ci_state="none" rc=0 why built age base_sha="" new_fragments="" decision_json cb_action cb_detail cb_handled=false
   pr="$(gh pr list --repo "$GITHUB_REPOSITORY" --head release/plugins --base main --state open \
     --json id,number,headRefOid,mergeable,isCrossRepository,labels --jq '[.[] | select(.isCrossRepository | not)][0] // empty')"
   if [[ -z $pr ]]; then
@@ -160,6 +160,26 @@ decide() {
         printf 'held=true\nrebuild=false\n' >>"$GITHUB_OUTPUT"
         write_summary "- **Release PR decision:** Held PR #$number (hold label present); not queuing."
         return
+      fi
+      if [[ $GITHUB_EVENT_NAME == push && -n $base_sha ]]; then
+        new_fragments="$(git diff --name-only --diff-filter=AM "$base_sha" "$main_sha" -- .changes/ || true)"
+        if [[ -n $new_fragments ]]; then
+          why="Main added changelog fragment(s) since release pull request #$number was cut"
+          built="$(git show -s --format=%ct "$head")"
+          age=$(($(date +%s) - built))
+          if ((age < settle_minutes * 60)); then
+            echo "::notice::$why, but it was built $((age / 60)) min ago; the first run after the $settle_minutes min settle window rebuilds it."
+            printf 'rebuild=false\ndeferred=true\n' >>"$GITHUB_OUTPUT"
+            write_summary "- **Release PR decision:** Deferred accumulating new fragments into PR #$number (built $((age / 60)) min ago, inside $settle_minutes min settle window)."
+          else
+            consult_breaker none true
+            if [[ $cb_handled == true ]]; then
+              return
+            fi
+            rebuild "$head" "" ::notice:: "$why"
+          fi
+          return
+        fi
       fi
       if [[ -z $ci ]]; then
         ci="$("$here/ci-status.sh" "$head")"

@@ -16,7 +16,9 @@ import { checkSpecName, childEnv, freshOut, stageSpec } from "../stage.ts";
 
 const ALLOWED = ["Naturals", "Integers", "Reals", "Sequences", "FiniteSets", "Bags", "TLC", "TLCExt"];
 
-const folder = (t: { after: (fn: () => void) => void }, files: { [name: string]: string }) => {
+type Cleanup = { after: (fn: () => void) => void };
+
+const folder = (t: Cleanup, files: { [name: string]: string }) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-guard-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   for (const [name, text] of Object.entries(files)) {
@@ -24,6 +26,12 @@ const folder = (t: { after: (fn: () => void) => void }, files: { [name: string]:
     fs.writeFileSync(path.join(dir, name), text);
   }
   return dir;
+};
+
+const stagedBeside = (t: Cleanup, dir: string) => {
+  const into = path.join(dir, "..", `${path.basename(dir)}-staged`);
+  t.after(() => fs.rmSync(into, { recursive: true, force: true }));
+  return into;
 };
 
 const spec = (name: string, body: string) => `---- MODULE ${name} ----\n${body}\n====\n`;
@@ -115,8 +123,7 @@ test("stageSpec copies only the regular .tla files of the spec folder", (t) => {
     "sub/Other.tla": spec("Other", ""),
   });
   fs.symlinkSync(path.join(dir, "Lib.tla"), path.join(dir, "Linked.tla"));
-  const into = path.join(dir, "..", `${path.basename(dir)}-staged`);
-  t.after(() => fs.rmSync(into, { recursive: true, force: true }));
+  const into = stagedBeside(t, dir);
   const staged = stageSpec(path.join(dir, "Spec.tla"), into, ALLOWED);
   assert.equal(staged, path.join(into, "Spec.tla"));
   assert.deepEqual(fs.readdirSync(into).sort(), ["Lib.tla", "Spec.tla"]);
@@ -135,8 +142,7 @@ for (const [what, files, message] of [
 ] as [string, { [name: string]: string }, RegExp][]) {
   test(`stageSpec refuses a spec folder with ${what}`, (t) => {
     const dir = folder(t, files);
-    const into = path.join(dir, "..", `${path.basename(dir)}-staged`);
-    t.after(() => fs.rmSync(into, { recursive: true, force: true }));
+    const into = stagedBeside(t, dir);
     assert.throws(() => stageSpec(path.join(dir, "Spec.tla"), into, ALLOWED), message);
   });
 }
@@ -144,8 +150,7 @@ for (const [what, files, message] of [
 test("stageSpec refuses a spec that is a symbolic link", (t) => {
   const dir = folder(t, { "Real.tla": spec("Real", "") });
   fs.symlinkSync(path.join(dir, "Real.tla"), path.join(dir, "Spec.tla"));
-  const into = path.join(dir, "..", `${path.basename(dir)}-staged`);
-  t.after(() => fs.rmSync(into, { recursive: true, force: true }));
+  const into = stagedBeside(t, dir);
   assert.throws(() => stageSpec(path.join(dir, "Spec.tla"), into, ALLOWED), /not a regular file/);
 });
 

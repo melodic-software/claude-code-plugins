@@ -12,10 +12,23 @@ FAILED=0
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
 
-PY=python3
-command -v python3 >/dev/null 2>&1 || PY=python
+commit_repo() {
+  (
+    cd "$1" &&
+      git init -q &&
+      git config user.email test@example.com &&
+      git config user.name test &&
+      git add -A &&
+      git commit --no-gpg-sign -qm init
+  )
+}
+print_scope() {
+  local dir="$1"
+  shift
+  (cd "$dir" && CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$PLUGIN_ROOT/scripts/dispatch.sh" audit-size --measures file_lines --print-scope "$@" 2>/dev/null)
+}
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 REPO="$TMP/sample-repo"
@@ -24,14 +37,7 @@ cat >"$REPO/src/app.py" <<'EOF'
 def add(a: int, b: int) -> int:
     return a + b
 EOF
-(
-  cd "$REPO" &&
-    git init -q &&
-    git config user.email test@example.com &&
-    git config user.name test &&
-    git add -A &&
-    git commit --no-gpg-sign -qm init
-)
+commit_repo "$REPO"
 
 STUBS="$TMP/stubs"
 mkdir -p "$STUBS"
@@ -93,17 +99,10 @@ mkdir -p "$CLEAN_REPO/src"
 printf 'x = 1\n' >"$CLEAN_REPO/src/ok.py"
 "$PY" -c 'open(r"'"$CLEAN_REPO"'/src/nul.py", "wb").write(b"a = 1\x00\n")'
 "$PY" -c 'open(r"'"$CLEAN_REPO"'/src/utf16.ps1", "wb").write("Write-Host hi\n".encode("utf-16"))'
-(
-  cd "$CLEAN_REPO" &&
-    git init -q &&
-    git config user.email test@example.com &&
-    git config user.name test &&
-    git add -A &&
-    git commit --no-gpg-sign -qm init
-)
-nul_scope="$(cd "$CLEAN_REPO" && CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$PLUGIN_ROOT/scripts/dispatch.sh" audit-size --measures file_lines --print-scope --all 2>/dev/null)"
+commit_repo "$CLEAN_REPO"
+nul_scope="$(print_scope "$CLEAN_REPO" --all)"
 assert_eq "clean repo --all drops committed NUL .py and UTF-16 .ps1" $'python\tsrc/ok.py' "$nul_scope"
-sub_nul_scope="$(cd "$CLEAN_REPO/src" && CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$PLUGIN_ROOT/scripts/dispatch.sh" audit-size --measures file_lines --print-scope --all 2>/dev/null)"
+sub_nul_scope="$(print_scope "$CLEAN_REPO/src" --all)"
 assert_eq "clean repo subdirectory --all drops committed NUL .py and UTF-16 .ps1" $'python\tok.py' "$sub_nul_scope"
 
 # shellcheck source=entry-common.sh
@@ -130,15 +129,8 @@ scope:
   exclude:
     - "generated/**"
 EOF
-(
-  cd "$EXCL_REPO" &&
-    git init -q &&
-    git config user.email test@example.com &&
-    git config user.name test &&
-    git add -A &&
-    git commit --no-gpg-sign -qm init
-)
-excl_scope="$(cd "$EXCL_REPO" && CODE_METRICS_HOME="$TMP" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$PLUGIN_ROOT/scripts/dispatch.sh" audit-size --measures file_lines --print-scope src/../generated/a.py src/ok.py 2>/dev/null)"
+commit_repo "$EXCL_REPO"
+excl_scope="$(CODE_METRICS_HOME="$TMP" print_scope "$EXCL_REPO" src/../generated/a.py src/ok.py)"
 assert_eq "root exclusion normalizes src/../generated/a.py" $'python\tsrc/ok.py' "$excl_scope"
 
 ENC_REPO="$TMP/utf16-attr-repo"
@@ -146,17 +138,10 @@ mkdir -p "$ENC_REPO/src"
 printf '*.ps1 text working-tree-encoding=UTF-16\n' >"$ENC_REPO/.gitattributes"
 printf 'x = 1\n' >"$ENC_REPO/src/ok.py"
 "$PY" -c 'open(r"'"$ENC_REPO"'/src/script.ps1", "wb").write("Write-Host hi\n".encode("utf-16"))'
-(
-  cd "$ENC_REPO" &&
-    git init -q &&
-    git config user.email test@example.com &&
-    git config user.name test &&
-    git add -A &&
-    git commit --no-gpg-sign -qm init
-)
-enc_root_scope="$(cd "$ENC_REPO" && CODE_METRICS_HOME="$TMP" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$PLUGIN_ROOT/scripts/dispatch.sh" audit-size --measures file_lines --print-scope --all 2>/dev/null)"
+commit_repo "$ENC_REPO"
+enc_root_scope="$(CODE_METRICS_HOME="$TMP" print_scope "$ENC_REPO" --all)"
 assert_eq "working-tree-encoding=UTF-16 checkout is dropped at repo root" $'other\t.gitattributes\npython\tsrc/ok.py' "$enc_root_scope"
-enc_sub_scope="$(cd "$ENC_REPO/src" && CODE_METRICS_HOME="$TMP" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$PLUGIN_ROOT/scripts/dispatch.sh" audit-size --measures file_lines --print-scope --all 2>/dev/null)"
+enc_sub_scope="$(CODE_METRICS_HOME="$TMP" print_scope "$ENC_REPO/src" --all)"
 assert_eq "working-tree-encoding=UTF-16 checkout is dropped from subdirectory" $'other\t../.gitattributes\npython\tok.py' "$enc_sub_scope"
 
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"

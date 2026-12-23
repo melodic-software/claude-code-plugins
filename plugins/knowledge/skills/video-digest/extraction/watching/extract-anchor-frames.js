@@ -124,7 +124,7 @@ export async function extractAnchorFrames(
       file,
       timestampSec,
       sceneScore: null,
-      isInterval: true,
+      isInterval: false,
     });
   }
 

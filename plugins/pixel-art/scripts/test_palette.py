@@ -217,6 +217,7 @@ class PaletteTest(unittest.TestCase):
         nes = palette.resolve_palette("nes", pathlib.Path())
         self.assertEqual(len(nes), 64)
         self.assertEqual(nes["0"], "#525252")
+        self.assertEqual(nes["1"], "#0000b4")
         game_boy = palette.resolve_palette("game-boy", pathlib.Path())
         self.assertEqual(list(game_boy), ["0", "1", "2", "3"])
         self.assertEqual(game_boy["0"], "#8ca54a")

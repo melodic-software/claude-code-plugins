@@ -2,14 +2,13 @@
 # test-scope: plugins/playbooks/skills/repo-sweep/catalogs/*.md
 set -uo pipefail
 
-SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/catalog.sh"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT="$HERE/catalog.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/playbooks/lib/test-helpers.sh
-source "${_sd%/*/*/*}/lib/test-helpers.sh"
-unset _sd
+source "${HERE%/*/*/*}/lib/test-helpers.sh"
 
 cat_file="$TMP/good.md"
 printf '%s\n' \
@@ -121,8 +120,4 @@ for shipped in "$(dirname "$SCRIPT")"/../catalogs/*.md; do
   done < <(awk -F'\t' '{print $1, $6}' <<<"$rows")
 done
 
-if ((FAILED)); then
-  printf '%d FAILED\n' "$FAILED" >&2
-  exit 1
-fi
-printf 'catalog.test.sh: all passed\n'
+finish catalog.test.sh

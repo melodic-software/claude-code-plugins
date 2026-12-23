@@ -295,11 +295,23 @@ class DockerLinksTest(unittest.TestCase):
         self.assertEqual(Path(self.home / ".ev").stat().st_mode & 0o777, 0o700)
         self.assert_restored()
 
+    def move_state_to_legacy_paths(self) -> None:
+        Path(self.manifest).replace(self.legacy_manifest)
+        self.legacy_lock.write_text("", encoding="utf-8")
+
+    def assert_restore_and_run_refuse(self, message: str) -> None:
+        for args in (("restore",), ("run", "--", "sh", "-c", 'touch "$HOME/ran"')):
+            result = self.cli(*args)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn(message, result.stderr)
+        self.assertFalse((self.home / "ran").exists())
+        self.assertTrue(self.legacy_manifest.is_file())
+        self.assertTrue(self.legacy_lock.exists())
+
     def leave_legacy_state(self):
         """A killed run, its manifest at the earlier version's home-root paths."""
         self.kill_run(self.start("a"), "a")
-        Path(self.manifest).replace(self.legacy_manifest)
-        self.legacy_lock.write_text("", encoding="utf-8")
+        self.move_state_to_legacy_paths()
 
     def test_restore_recovers_a_killed_run_from_the_legacy_manifest(self):
         self.leave_legacy_state()
@@ -319,26 +331,13 @@ class DockerLinksTest(unittest.TestCase):
         self.leave_legacy_state()
         (self.home / ".ev").mkdir(exist_ok=True)
         self.manifest.write_text('{"links": [], "holders": []}\n', encoding="utf-8")
-        for args in (("restore",), ("run", "--", "sh", "-c", 'touch "$HOME/ran"')):
-            result = self.cli(*args)
-            self.assertEqual(result.returncode, 2, result.stderr)
-            self.assertIn("refused: both", result.stderr)
-        self.assertFalse((self.home / "ran").exists())
-        self.assertTrue(self.legacy_manifest.is_file())
-        self.assertTrue(self.legacy_lock.exists())
+        self.assert_restore_and_run_refuse("refused: both")
         self.assertEqual(self.find_links(), [], "the killed run's copies were touched")
 
     def test_a_live_legacy_holder_keeps_its_manifest_in_place(self):
         proc = self.start("a")
-        Path(self.manifest).replace(self.legacy_manifest)
-        self.legacy_lock.write_text("", encoding="utf-8")
-        for args in (("restore",), ("run", "--", "sh", "-c", 'touch "$HOME/ran"')):
-            result = self.cli(*args)
-            self.assertEqual(result.returncode, 2, result.stderr)
-            self.assertIn("still holds", result.stderr)
-        self.assertFalse((self.home / "ran").exists())
-        self.assertTrue(self.legacy_manifest.is_file())
-        self.assertTrue(self.legacy_lock.exists())
+        self.move_state_to_legacy_paths()
+        self.assert_restore_and_run_refuse("still holds")
         Path(self.legacy_manifest).replace(self.manifest)
         self.release(proc, "a")
         self.legacy_lock.unlink()

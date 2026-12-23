@@ -250,5 +250,5 @@ The lanes launcher carries a copy of the plugin column (`stage_required_plugins`
 
 ## Versioning
 
-[`CHANGELOG.md`](CHANGELOG.md) records each change. Removing or renaming a key or value is a major
+Git history records each change. Removing or renaming a key or value is a major
 bump; a new value, key or reader row is a minor bump; wording alone is a patch.

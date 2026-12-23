@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/release-publish-plugins.yml .github/capabilities/plugin-release/run-release-plugins.ts .github/capabilities/plugin-release/run-circuit-breaker.ts .github/capabilities/plugin-release/run-release-blocker.ts .github/capabilities/plugin-release/circuit-breaker.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/scripts/lib/step-runtime.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml .github/scripts/release-publish-plugins/ci-status.sh .github/scripts/release-publish-plugins/note-skipped-plugins.sh .github/scripts/release-publish-plugins/queue-ahead.sh .github/scripts/release-publish-plugins/queue-checked-head.sh .github/scripts/release-publish-plugins/release-breaker.bash .github/scripts/release-publish-plugins/open-or-update-pr.sh .github/scripts/pr-merge/fixtures/status-api.json scripts/release-plugins.sh scripts/lib/changelog-fragments.sh scripts/lib/fixture-tree.sh scripts/test-git-helpers.sh .github/capabilities/package.json
+# test-scope: .github/workflows/release-publish-plugins.yml .github/scripts/release-publish-plugins/decide-rebuild.sh .github/capabilities/plugin-release/run-release-plugins.ts .github/capabilities/plugin-release/dist-release-pipeline.ts .github/capabilities/plugin-release/dist-git-adapter.ts .github/capabilities/plugin-release/dist-publisher.ts .github/capabilities/plugin-release/marketplace-projector.ts .github/capabilities/plugin-release/release-planner.ts .github/capabilities/plugin-release/run-circuit-breaker.ts .github/capabilities/plugin-release/run-release-blocker.ts .github/capabilities/plugin-release/circuit-breaker.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/scripts/lib/step-runtime.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml .github/scripts/release-publish-plugins/ci-status.sh .github/scripts/release-publish-plugins/note-skipped-plugins.sh .github/scripts/release-publish-plugins/queue-ahead.sh .github/scripts/release-publish-plugins/queue-checked-head.sh .github/scripts/release-publish-plugins/release-breaker.bash .github/scripts/release-publish-plugins/open-or-update-pr.sh .github/scripts/pr-merge/fixtures/status-api.json scripts/release-plugins.sh scripts/lib/changelog-fragments.sh scripts/lib/fixture-tree.sh scripts/test-git-helpers.sh .github/package.json scripts/plugin-bundles/package.json .github/scripts/plugin-bundles.ts scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/tree-digest.ts scripts/plugin-bundles/ports.ts .github/capabilities/package.json
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -42,13 +42,23 @@ else
   fail "the workflow does not invoke run-release-blocker.ts"
 fi
 
-for line in '    workflows: [PR Require Checks]' '    branches: [release/plugins]' \
-  "      && github.event.workflow_run.head_branch == 'release/plugins')" \
-  "    && !(github.event.workflow_run.head_repository.full_name == github.repository" \
-  "    && github.event.workflow_run.head_branch == 'release/plugins')" \
-  "  cancel-in-progress: \${{ github.event_name != 'push' && github.event_name != 'workflow_run' }}"; do
+for line in "    - cron: '41 6,18 * * *'" \
+  "  group: release-plugins" \
+  "  cancel-in-progress: \${{ github.event_name != 'push' }}" \
+  "      github.ref == 'refs/heads/main' && github.event_name != 'push'" \
+  "      && (github.event_name == 'push'" \
+  "        options: [build, merge]" \
+  "      found: \${{ steps.decide.outputs.found }}" \
+  "      needs-blocker-reconcile: \${{ steps.decide.outputs.tripped == 'true' || steps.decide.outputs.found == 'false' }}" \
+  "      needs.build.outputs.needs-blocker-reconcile == 'true')" \
+  "          RELEASE_PR_FOUND: \${{ needs.merge.outputs.found || needs.build.outputs.found }}"; do
   if grep -qxF -- "$line" "$WORKFLOW"; then ok "the workflow carries '${line#"${line%%[! ]*}"}'"; else fail "the workflow lost '$line'"; fi
 done
+if ! grep -qE '^  workflow_run:' "$WORKFLOW"; then
+  ok "the workflow drops workflow_run so release PRs wait for the 2x/day train or Ship Now"
+else
+  fail "the workflow still triggers merge on workflow_run"
+fi
 
 BIN="$TMP_ROOT/bin"
 mkdir -p "$BIN"
@@ -256,6 +266,88 @@ if [[ $NOTE_STATUS1 -eq 0 && $NOTE_STATUS2 -eq 0 && "$(wc -l <"$EDIT_LOG" | tr -
   ok "note-skipped-plugins.sh appends the skipped warning once and stays idempotent"
 else
   fail "note-skipped-plugins.sh failed: s1=$NOTE_STATUS1 s2=$NOTE_STATUS2 edits=$(wc -l <"$EDIT_LOG") out1='$NOTE_OUT1' out2='$NOTE_OUT2' body='$(cat "$STORED")'"
+fi
+
+DECIDE_SCRIPT="$ROOT/.github/scripts/release-publish-plugins/decide-rebuild.sh"
+ACCUM_ORIGIN="$TMP_ROOT/accum-origin.git"
+ACCUM_REPO="$TMP_ROOT/accum-repo"
+ACCUM_BIN="$TMP_ROOT/accum-bin"
+mkdir -p "$ACCUM_BIN"
+cat >"$ACCUM_BIN/gh" <<'SH'
+#!/usr/bin/env bash
+jq_expr=. prev=
+for a in "$@"; do
+  [ "$prev" = --jq ] && jq_expr=$a
+  prev=$a
+done
+case "$1 $2" in
+'pr list') json="$FAKE_PRS" ;;
+'api graphql') json='{"data":{"node":{"isInMergeQueue":false,"timelineItems":{"nodes":[]}}}}' ;;
+api\ repos/*/commits/*/check-runs*)
+  json='{"check_runs":[{"started_at":"2026-10-18T01:00:00Z","status":"completed","conclusion":"success","app":{"id":15368},"name":"ci-status"}]}' ;;
+api\ repos/*/commits/*/statuses*) json='[]' ;;
+*) exit 9 ;;
+esac
+jq -r "$jq_expr" <<<"$json"
+SH
+chmod +x "$ACCUM_BIN/gh"
+
+run_accum_case() {
+  local event_name="$1" built_date="$2"
+  rm -rf "$ACCUM_ORIGIN" "$ACCUM_REPO"
+  git init -q --bare -b main "$ACCUM_ORIGIN"
+  git clone -q "$ACCUM_ORIGIN" "$ACCUM_REPO" 2>/dev/null
+  git_test_config "$ACCUM_REPO" checkout -q -b main
+  mkdir -p "$ACCUM_REPO/scripts" "$ACCUM_REPO/.changes/alpha"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$ACCUM_REPO/scripts/check-changelog-fragments.sh"
+  chmod +x "$ACCUM_REPO/scripts/check-changelog-fragments.sh"
+  printf -- '---\nbump: patch\n---\n\n### Fixed\n\n- Alpha.\n' >"$ACCUM_REPO/.changes/alpha/a.md"
+  git_test_config "$ACCUM_REPO" add -A
+  git_test_config "$ACCUM_REPO" commit -qm base
+  git_test_config "$ACCUM_REPO" checkout -q -b release
+  rm "$ACCUM_REPO/.changes/alpha/a.md"
+  git_test_config "$ACCUM_REPO" add -A
+  GIT_COMMITTER_DATE="$built_date" git_test_config "$ACCUM_REPO" commit -qm release
+  local head_sha main_sha ghout
+  head_sha="$(git -C "$ACCUM_REPO" rev-parse HEAD)"
+  git_test_config "$ACCUM_REPO" checkout -q main
+  mkdir -p "$ACCUM_REPO/.changes/beta"
+  printf -- '---\nbump: patch\n---\n\n### Fixed\n\n- Beta.\n' >"$ACCUM_REPO/.changes/beta/b.md"
+  git_test_config "$ACCUM_REPO" add -A
+  git_test_config "$ACCUM_REPO" commit -qm 'add beta fragment'
+  git_test_config "$ACCUM_REPO" push -q origin main release:release/plugins
+  main_sha="$(git -C "$ACCUM_REPO" rev-parse main)"
+  ghout="$TMP_ROOT/accum-out"
+  : >"$ghout"
+  local fake_prs
+  fake_prs="$(printf '[{"id":"PR_7","number":7,"headRefOid":"%s","mergeable":"MERGEABLE","isCrossRepository":false,"labels":[]}]' "$head_sha")"
+  (cd "$ACCUM_REPO" && PATH="$ACCUM_BIN:$PATH" GH_TOKEN=t GITHUB_REPOSITORY=o/r \
+    GITHUB_OUTPUT="$ghout" GITHUB_EVENT_NAME="$event_name" FAKE_PRS="$fake_prs" \
+    bash "$DECIDE_SCRIPT" "$main_sha" >/dev/null 2>&1)
+  ACCUM_RC=$?
+  ACCUM_OUT="$(cat "$ghout")"
+}
+
+run_accum_case push "2026-10-18T00:00:00Z"
+if [[ $ACCUM_RC -eq 0 ]] && grep -qxF 'rebuild=true' <<<"$ACCUM_OUT"; then
+  ok "decide-rebuild.sh rebuilds open green release PR on push when main adds new fragments past settle window"
+else
+  fail "push accumulation past settle window failed: rc=$ACCUM_RC out='$ACCUM_OUT'"
+fi
+
+NOW_ISO="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+run_accum_case push "$NOW_ISO"
+if [[ $ACCUM_RC -eq 0 ]] && grep -qxF 'rebuild=false' <<<"$ACCUM_OUT" && grep -qxF 'deferred=true' <<<"$ACCUM_OUT"; then
+  ok "decide-rebuild.sh defers accumulating new fragments inside the settle window"
+else
+  fail "push accumulation inside settle window failed: rc=$ACCUM_RC out='$ACCUM_OUT'"
+fi
+
+run_accum_case schedule "2026-10-18T00:00:00Z"
+if [[ $ACCUM_RC -eq 0 ]] && grep -qxF 'rebuild=false' <<<"$ACCUM_OUT"; then
+  ok "decide-rebuild.sh leaves open green release PR ready to queue on scheduled train even when main adds new fragments"
+else
+  fail "scheduled train with new fragments failed: rc=$ACCUM_RC out='$ACCUM_OUT'"
 fi
 
 test_harness::report

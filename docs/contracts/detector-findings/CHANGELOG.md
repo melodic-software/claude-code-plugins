@@ -407,7 +407,7 @@ moves, no coexistence obligation changes, and no enforceability verdict changes.
   makes the plugin the encapsulation boundary for citation: name the public invocation, never a path
   into another plugin's private tree. The sentence now reads "which `/review:fanout` names under
   'Shared inputs'", keeping the section name so a reader in this checkout still lands in the right
-  place, on the same form [`loop-lane` 9.0.1](../loop-lane/CHANGELOG.md) used. The section's
+  place, on the same form `loop-lane` 9.0.1 used. The section's
   deliberate `plugins/review/reference/topic-docs.md` citation is untouched and stays: that file
   sits outside every skill directory, the section argues explicitly for naming it by repo path, and
   the argument it gives is unaffected.

@@ -224,7 +224,7 @@ def load_json(path: Path) -> tuple[Any | None, str | None]:
         return None, f"no such file: {path}"
     except OSError as exc:
         return None, f"cannot read {path}: {exc}"
-    except json.JSONDecodeError as exc:
+    except ValueError as exc:
         return None, f"{path} is not valid JSON: {exc}"
 
 
@@ -380,8 +380,7 @@ def registration_evidence(registrations: list[dict[str, Any]]) -> list[str]:
     return evidence
 
 
-def _store_verdicts(store_path: Path) -> dict[tuple[str, str, str, str], Any]:
-    store, _error = load_json(store_path)
+def _store_verdicts(store: Any) -> dict[tuple[str, str, str, str], Any]:
     rows = store.get("rows") if isinstance(store, dict) else None
     verdicts: dict[tuple[str, str, str, str], Any] = {}
     for row in rows if isinstance(rows, list) else []:
@@ -399,8 +398,7 @@ def _store_verdicts(store_path: Path) -> dict[tuple[str, str, str, str], Any]:
     return verdicts
 
 
-def _store_dismissals(store_path: Path) -> dict[tuple[str, str, str, str], Any]:
-    store, _error = load_json(store_path)
+def _store_dismissals(store: Any) -> dict[tuple[str, str, str, str], Any]:
     entries = store.get("dismissals") if isinstance(store, dict) else None
     dismissals: dict[tuple[str, str, str, str], Any] = {}
     for entry in entries if isinstance(entries, list) else []:
@@ -721,9 +719,10 @@ def validate_store(store: Any) -> list[str]:
                     row["component"]["skill"],
                     str(row["component"].get("kind", "")),
                 )
+                duplicate = key in seen
             except (KeyError, TypeError):
                 continue
-            if key in seen:
+            if duplicate:
                 problems.append(
                     f"duplicate row for {key[0]} -> {key[1]}:{key[2]} ({key[3]})"
                 )
@@ -1086,7 +1085,7 @@ def _check_row_baked_parity(
         return [f"{label}: baked row names a component with no file at {path}"]
     try:
         text = path.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         return [f"{label}: cannot read {path}: {exc}"]
     problems: list[str] = []
     frontmatter, body = split_frontmatter(text)
@@ -1130,7 +1129,7 @@ def _skill_texts(plugins_dir: Path) -> Iterator[tuple[str, str, str]]:
     for skill_md in sorted(plugins_dir.glob("*/skills/*/SKILL.md")):
         try:
             text = skill_md.read_text(encoding="utf-8")
-        except OSError:
+        except (OSError, UnicodeDecodeError):
             continue
         yield skill_md.parents[2].name, skill_md.parent.name, text
 
@@ -1391,8 +1390,9 @@ class _DetectContext:
         self.lanes: dict[str, Any] | None = lanes if isinstance(lanes, dict) else None
         self.lane_payloads = _lane_payloads(inventory)
         self.native_index = build_native_index(self.lane_payloads)
-        self.store_verdicts = _store_verdicts(Path(args.store))
-        self.store_dismissals = _store_dismissals(Path(args.store))
+        store, _error = load_json(Path(args.store))
+        self.store_verdicts = _store_verdicts(store)
+        self.store_dismissals = _store_dismissals(store)
         self.corpus = load_components(repo)
         self.surfaces = native_surfaces(self.lane_payloads)
         self.component_text = {

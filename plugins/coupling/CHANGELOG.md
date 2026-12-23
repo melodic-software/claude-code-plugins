@@ -3,6 +3,18 @@
 All notable changes to the `coupling` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.2.17] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [1.2.16] - 2026-12-23
+
+### Fixed
+
+- `/coupling:reduce` no longer applies a smaller change nobody asked for when it turns down a requested abstraction. It proposes the change in the reply and the ledger instead, and no later run applies it before you agree.
+
 ## [1.2.15] - 2026-12-23
 
 ### Changed

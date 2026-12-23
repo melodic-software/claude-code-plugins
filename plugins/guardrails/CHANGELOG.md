@@ -3,6 +3,18 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.2.2] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [10.2.1] - 2026-12-23
+
+### Fixed
+
+- `block-no-verify` and `block-lefthook-content-skip` also block a skip of the shared pre-push identity check (`standards-pre-push-identity`, tag `commit-identity`).
+
 ## [10.2.0] - 2026-12-23
 
 ### Added

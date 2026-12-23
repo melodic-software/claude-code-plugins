@@ -19,7 +19,7 @@ import sys
 import tempfile
 import time
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import AbstractContextManager, redirect_stderr, redirect_stdout
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -128,35 +128,37 @@ class GuardLaunchMonitorTests(unittest.TestCase):
     def write_transcript(self, lines: list[str]) -> None:
         self.transcript_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-    def run_monitor(
-        self, session_id: str = "session-1", data_root: Path | None = None
-    ) -> str | None:
-        hook_input = {
-            "session_id": session_id,
-            "transcript_path": str(self.transcript_path),
-        }
-        argv = []
-        root = self.data_root if data_root is None else data_root
-        if root is not None:
-            argv = ["--data-root", str(root)]
-        stdout = io.StringIO()
+    def payload(self, session_id: str) -> str:
+        return json.dumps(
+            {"session_id": session_id, "transcript_path": str(self.transcript_path)}
+        )
+
+    def invoke(
+        self, stdin_text: str, argv: list[str] | None = None
+    ) -> tuple[int, str, str]:
+        stdout, stderr = io.StringIO(), io.StringIO()
         with (
-            mock.patch.object(
-                monitor.sys, "stdin", io.StringIO(json.dumps(hook_input))
-            ),
+            mock.patch.object(monitor.sys, "stdin", io.StringIO(stdin_text)),
             redirect_stdout(stdout),
+            redirect_stderr(stderr),
         ):
-            exit_code = monitor.main(argv)
+            code = monitor.main(argv or ["--data-root", str(self.data_root)])
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def run_monitor(self, session_id: str = "session-1") -> str | None:
+        exit_code, stdout, _ = self.invoke(self.payload(session_id))
         self.assertEqual(0, exit_code)
-        text = stdout.getvalue().strip()
+        text = stdout.strip()
         if not text:
             return None
         parsed = json.loads(text)
         return parsed.get("systemMessage")
 
-    def decision_records(self, data_root: Path | None = None) -> list[dict]:
-        root = self.data_root if data_root is None else data_root
-        path = monitor.guard_decision_log.log_path(str(root))
+    def no_data_root(self) -> AbstractContextManager[object]:
+        return mock.patch.object(monitor, "_resolve_data_root", return_value=None)
+
+    def decision_records(self) -> list[dict[str, Any]]:
+        path = monitor.guard_decision_log.log_path(str(self.data_root))
         if not path.is_file():
             return []
         return [
@@ -277,43 +279,21 @@ class GuardLaunchMonitorTests(unittest.TestCase):
 
     def test_unreadable_transcript_path_exits_quietly(self) -> None:
         missing = Path(self.tmp.name) / "does-not-exist.jsonl"
-        hook_input = {
-            "session_id": "session-x",
-            "transcript_path": str(missing),
-        }
-        stdout = io.StringIO()
-        with (
-            mock.patch.object(
-                monitor.sys, "stdin", io.StringIO(json.dumps(hook_input))
-            ),
-            redirect_stdout(stdout),
-        ):
-            exit_code = monitor.main(["--data-root", str(self.data_root)])
+        exit_code, stdout, _ = self.invoke(
+            json.dumps({"session_id": "session-x", "transcript_path": str(missing)})
+        )
         self.assertEqual(0, exit_code)
-        self.assertEqual("", stdout.getvalue().strip())
+        self.assertEqual("", stdout.strip())
 
     def test_missing_transcript_path_field_exits_quietly(self) -> None:
-        hook_input = {"session_id": "session-y"}
-        stdout = io.StringIO()
-        with (
-            mock.patch.object(
-                monitor.sys, "stdin", io.StringIO(json.dumps(hook_input))
-            ),
-            redirect_stdout(stdout),
-        ):
-            exit_code = monitor.main(["--data-root", str(self.data_root)])
+        exit_code, stdout, _ = self.invoke(json.dumps({"session_id": "session-y"}))
         self.assertEqual(0, exit_code)
-        self.assertEqual("", stdout.getvalue().strip())
+        self.assertEqual("", stdout.strip())
 
     def test_malformed_stdin_exits_quietly(self) -> None:
-        stdout = io.StringIO()
-        with (
-            mock.patch.object(monitor.sys, "stdin", io.StringIO("{not json")),
-            redirect_stdout(stdout),
-        ):
-            exit_code = monitor.main(["--data-root", str(self.data_root)])
+        exit_code, stdout, _ = self.invoke("{not json")
         self.assertEqual(0, exit_code)
-        self.assertEqual("", stdout.getvalue().strip())
+        self.assertEqual("", stdout.strip())
 
     def test_second_invocation_same_session_is_suppressed(self) -> None:
         self.write_transcript([_record(exit_code=1, duration_ms=17054)])
@@ -345,10 +325,6 @@ class GuardLaunchMonitorTests(unittest.TestCase):
         `Stop` in the session — the exact silence this detector exists to break.
         """
         self.write_transcript([_record(exit_code=1, duration_ms=17054)])
-        hook_input = {
-            "session_id": "session-broken-pipe",
-            "transcript_path": str(self.transcript_path),
-        }
         argv = ["--data-root", str(self.data_root)]
 
         class _BrokenStdout(io.StringIO):
@@ -357,7 +333,7 @@ class GuardLaunchMonitorTests(unittest.TestCase):
 
         with (
             mock.patch.object(
-                monitor.sys, "stdin", io.StringIO(json.dumps(hook_input))
+                monitor.sys, "stdin", io.StringIO(self.payload("session-broken-pipe"))
             ),
             redirect_stdout(_BrokenStdout()),
         ):
@@ -369,20 +345,12 @@ class GuardLaunchMonitorTests(unittest.TestCase):
 
     def test_unsubstituted_data_root_placeholder_treated_as_absent(self) -> None:
         self.write_transcript([_record(exit_code=1, duration_ms=17054)])
-        hook_input = {
-            "session_id": "session-placeholder",
-            "transcript_path": str(self.transcript_path),
-        }
-        stdout = io.StringIO()
-        with (
-            mock.patch.object(
-                monitor.sys, "stdin", io.StringIO(json.dumps(hook_input))
-            ),
-            redirect_stdout(stdout),
-        ):
-            exit_code = monitor.main(["--data-root", "${CLAUDE_PLUGIN_DATA}"])
+        exit_code, stdout, _ = self.invoke(
+            self.payload("session-placeholder"),
+            ["--data-root", "${CLAUDE_PLUGIN_DATA}"],
+        )
         self.assertEqual(0, exit_code)
-        text = stdout.getvalue().strip()
+        text = stdout.strip()
         self.assertTrue(text)
         parsed = json.loads(text)
         self.assertIn("exitCode: 1", parsed["systemMessage"])
@@ -469,20 +437,9 @@ class GuardLaunchMonitorTests(unittest.TestCase):
 
     def test_no_permission_decision_or_block_ever_emitted(self) -> None:
         self.write_transcript([_record(exit_code=1, duration_ms=17054)])
-        hook_input = {
-            "session_id": "session-safety",
-            "transcript_path": str(self.transcript_path),
-        }
-        stdout = io.StringIO()
-        with (
-            mock.patch.object(
-                monitor.sys, "stdin", io.StringIO(json.dumps(hook_input))
-            ),
-            redirect_stdout(stdout),
-        ):
-            exit_code = monitor.main(["--data-root", str(self.data_root)])
+        exit_code, stdout, _ = self.invoke(self.payload("session-safety"))
         self.assertEqual(0, exit_code)
-        parsed = json.loads(stdout.getvalue().strip())
+        parsed = json.loads(stdout.strip())
         self.assertNotIn("permissionDecision", parsed)
         self.assertNotIn("decision", parsed)
         self.assertEqual({"systemMessage"}, set(parsed.keys()))
@@ -519,17 +476,23 @@ class GuardLaunchMonitorTests(unittest.TestCase):
             time.sleep(0.05)
         self.fail(f"timed out waiting for telemetry at {path}")
 
-    def test_clean_scan_emits_ok_telemetry_when_sink_wired(self) -> None:
-        out_file, sink = self._make_telemetry_sink()
-        self.transcript_path.write_text("", encoding="utf-8")
-        with mock.patch.dict(
+    def telemetry_env(self, sink: str) -> AbstractContextManager[object]:
+        return mock.patch.dict(
             os.environ,
             {"HOOK_TELEMETRY_SINK": sink, "CLAUDE_PROJECT_DIR": self.tmp.name},
             clear=False,
-        ):
-            self.run_monitor(session_id="telemetry-clean")
+        )
+
+    def read_envelope(self, out_file: Path) -> dict[str, Any]:
         self._wait_for_file(out_file)
-        envelope = json.loads(out_file.read_text(encoding="utf-8").strip())
+        return json.loads(out_file.read_text(encoding="utf-8").strip())
+
+    def test_clean_scan_emits_ok_telemetry_when_sink_wired(self) -> None:
+        out_file, sink = self._make_telemetry_sink()
+        self.transcript_path.write_text("", encoding="utf-8")
+        with self.telemetry_env(sink):
+            self.run_monitor(session_id="telemetry-clean")
+        envelope = self.read_envelope(out_file)
         self.assertEqual("guard-launch-monitor", envelope["hook"])
         self.assertEqual("Stop", envelope["hook_event"])
         self.assertEqual("ok", envelope["status"])
@@ -542,33 +505,16 @@ class GuardLaunchMonitorTests(unittest.TestCase):
                 _record(exit_code=2, duration_ms=22),
             ]
         )
-        with mock.patch.dict(
-            os.environ,
-            {"HOOK_TELEMETRY_SINK": sink, "CLAUDE_PROJECT_DIR": self.tmp.name},
-            clear=False,
-        ):
+        with self.telemetry_env(sink):
             self.run_monitor(session_id="telemetry-failure")
-        self._wait_for_file(out_file)
-        envelope = json.loads(out_file.read_text(encoding="utf-8").strip())
+        envelope = self.read_envelope(out_file)
         self.assertEqual("error", envelope["status"])
         self.assertEqual(2, envelope["data"]["failure_count"])
 
     def test_short_circuit_emits_no_telemetry(self) -> None:
         out_file, sink = self._make_telemetry_sink()
-        hook_input = {"session_id": "telemetry-short"}
-        stdout = io.StringIO()
-        with (
-            mock.patch.dict(
-                os.environ,
-                {"HOOK_TELEMETRY_SINK": sink, "CLAUDE_PROJECT_DIR": self.tmp.name},
-                clear=False,
-            ),
-            mock.patch.object(
-                monitor.sys, "stdin", io.StringIO(json.dumps(hook_input))
-            ),
-            redirect_stdout(stdout),
-        ):
-            monitor.main(["--data-root", str(self.data_root)])
+        with self.telemetry_env(sink):
+            self.invoke(json.dumps({"session_id": "telemetry-short"}))
         self.assertFalse(out_file.exists())
 
     def cursor_path(self, session_id: str = "session-1") -> Path:
@@ -709,7 +655,7 @@ class GuardLaunchMonitorTests(unittest.TestCase):
     def test_no_data_root_keeps_the_cursor_in_the_tmp_fallback(self) -> None:
         self.write_transcript([_filler_line(5000)])
         sizes, patch = self.scanned_sizes()
-        with patch, mock.patch.object(monitor, "_resolve_data_root", return_value=None):
+        with patch, self.no_data_root():
             self.assertIsNone(self.run_monitor())
             self.append(_record(exit_code=2, duration_ms=22) + "\n")
             self.assertIn("exitCode: 2", self.run_monitor())
@@ -816,22 +762,17 @@ class GuardLaunchMonitorTests(unittest.TestCase):
         self.tmp_marker_dir().mkdir()
         (self.tmp_marker_dir() / "session-1.launched").write_bytes(b"1-2-3\n")
         self.write_transcript([_filler_line(200)])
-        with mock.patch.object(monitor, "_resolve_data_root", return_value=None):
+        with self.no_data_root():
             self.assertIsNone(self.run_monitor())
         self.assertEqual(
             b"1-2-3\n", (self.tmp_marker_dir() / "session-1.seen").read_bytes()
         )
 
     def test_a_symlinked_tmp_marker_directory_is_not_written_through(self) -> None:
-        elsewhere = Path(self.tmp.name) / "elsewhere"
-        elsewhere.mkdir()
+        elsewhere = self.symlink_tmp_marker_dir()
         (elsewhere / "session-1.launched").write_bytes(b"1-2-3\n")
-        try:
-            self.tmp_marker_dir().symlink_to(elsewhere, target_is_directory=True)
-        except (OSError, NotImplementedError):
-            self.skipTest("this host cannot create a directory symlink")
         self.write_transcript([_filler_line(200)])
-        with mock.patch.object(monitor, "_resolve_data_root", return_value=None):
+        with self.no_data_root():
             self.assertIsNone(self.run_monitor())
         self.assertFalse((elsewhere / "session-1.seen").exists())
 
@@ -857,7 +798,7 @@ class GuardLaunchMonitorTests(unittest.TestCase):
         elsewhere = self.symlink_tmp_marker_dir()
         (elsewhere / "session-1.warned").write_text("1", encoding="utf-8")
         self.write_transcript([_record(exit_code=3, duration_ms=33)])
-        with mock.patch.object(monitor, "_resolve_data_root", return_value=None):
+        with self.no_data_root():
             self.assertIn("exitCode: 3", self.run_monitor())
         self.assertEqual(
             ["session-1.warned"], sorted(p.name for p in elsewhere.iterdir())
@@ -869,7 +810,7 @@ class GuardLaunchMonitorTests(unittest.TestCase):
                 "1", encoding="utf-8"
             )
             self.write_transcript([_record(exit_code=3, duration_ms=33)])
-            with mock.patch.object(monitor, "_resolve_data_root", return_value=None):
+            with self.no_data_root():
                 self.assertIn("exitCode: 3", self.run_monitor())
 
     def test_a_cursor_in_a_symlinked_tmp_directory_does_not_move_the_read(self) -> None:
@@ -879,7 +820,7 @@ class GuardLaunchMonitorTests(unittest.TestCase):
         cursor = f"b{size}\n{self.transcript_path}\n"
         (elsewhere / "session-1.cursor").write_text(cursor, encoding="utf-8")
         sizes, patch = self.scanned_sizes()
-        with patch, mock.patch.object(monitor, "_resolve_data_root", return_value=None):
+        with patch, self.no_data_root():
             self.assertIn("exitCode: 3", self.run_monitor())
         self.assertEqual([size], sizes)
 
@@ -891,84 +832,42 @@ class GuardLaunchMonitorTests(unittest.TestCase):
             (self.tmp_marker_dir() / "session-1.cursor").write_text(
                 f"b{size}\n{self.transcript_path}\n", encoding="utf-8"
             )
-            with (
-                patch,
-                mock.patch.object(monitor, "_resolve_data_root", return_value=None),
-            ):
+            with patch, self.no_data_root():
                 self.assertIn("exitCode: 3", self.run_monitor())
         self.assertEqual([size], sizes)
 
     def test_a_clean_scan_writes_no_cursor_into_a_symlinked_tmp_directory(self) -> None:
         elsewhere = self.symlink_tmp_marker_dir()
         self.write_transcript([_filler_line(200)])
-        with mock.patch.object(monitor, "_resolve_data_root", return_value=None):
+        with self.no_data_root():
             self.assertIsNone(self.run_monitor())
         self.assertEqual([], list(elsewhere.iterdir()))
 
     def test_empty_stdin_exits_0_silently(self) -> None:
-        stderr = io.StringIO()
-        with (
-            mock.patch.object(monitor.sys, "stdin", io.StringIO("")),
-            redirect_stdout(io.StringIO()),
-            redirect_stderr(stderr),
-        ):
-            self.assertEqual(0, monitor.main(["--data-root", str(self.data_root)]))
-        self.assertEqual("", stderr.getvalue())
+        exit_code, _, stderr = self.invoke("")
+        self.assertEqual(0, exit_code)
+        self.assertEqual("", stderr)
 
     def test_malformed_json_exits_0_with_one_stderr_line(self) -> None:
-        stderr = io.StringIO()
-        with (
-            mock.patch.object(monitor.sys, "stdin", io.StringIO("{")),
-            redirect_stdout(io.StringIO()),
-            redirect_stderr(stderr),
-        ):
-            self.assertEqual(0, monitor.main(["--data-root", str(self.data_root)]))
-        text = stderr.getvalue()
+        exit_code, _, text = self.invoke("{")
+        self.assertEqual(0, exit_code)
         self.assertIn("guard-launch-monitor: did not run", text)
         self.assertEqual(1, text.count("\n"))
 
     def test_minimal_stop_payload_exits_0(self) -> None:
         self.transcript_path.write_text("", encoding="utf-8")
-        stderr = io.StringIO()
-        payload = json.dumps(
-            {"session_id": "s", "transcript_path": str(self.transcript_path)}
-        )
-        with (
-            mock.patch.object(monitor.sys, "stdin", io.StringIO(payload)),
-            redirect_stdout(io.StringIO()),
-            redirect_stderr(stderr),
-        ):
-            self.assertEqual(0, monitor.main(["--data-root", str(self.data_root)]))
-        self.assertEqual("", stderr.getvalue())
+        exit_code, _, stderr = self.invoke(self.payload("s"))
+        self.assertEqual(0, exit_code)
+        self.assertEqual("", stderr)
 
     def test_missing_transcript_exits_0_silently(self) -> None:
-        stdout, stderr = io.StringIO(), io.StringIO()
-        payload = json.dumps(
-            {"session_id": "s", "transcript_path": str(self.transcript_path)}
-        )
-        with (
-            mock.patch.object(monitor.sys, "stdin", io.StringIO(payload)),
-            redirect_stdout(stdout),
-            redirect_stderr(stderr),
-        ):
-            self.assertEqual(0, monitor.main(["--data-root", str(self.data_root)]))
-        self.assertEqual("", stdout.getvalue())
-        self.assertEqual("", stderr.getvalue())
+        self.assertEqual((0, "", ""), self.invoke(self.payload("s")))
 
     def test_a_nonzero_system_exit_fails_open_with_its_status(self) -> None:
         self.transcript_path.write_text("", encoding="utf-8")
-        stderr = io.StringIO()
-        payload = json.dumps(
-            {"session_id": "s", "transcript_path": str(self.transcript_path)}
-        )
-        with (
-            mock.patch.object(monitor, "_run", side_effect=SystemExit(3)),
-            mock.patch.object(monitor.sys, "stdin", io.StringIO(payload)),
-            redirect_stdout(io.StringIO()),
-            redirect_stderr(stderr),
-        ):
-            self.assertEqual(0, monitor.main(["--data-root", str(self.data_root)]))
-        text = stderr.getvalue()
+        with mock.patch.object(monitor, "_run", side_effect=SystemExit(3)):
+            exit_code, _, text = self.invoke(self.payload("s"))
+        self.assertEqual(0, exit_code)
         self.assertIn("did not run (status 3); fail-open", text)
         self.assertEqual(1, text.count("\n"))
 

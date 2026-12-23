@@ -5,9 +5,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDE_PROJECT_DIR
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BUFFER="$SCRIPT_DIR/buffer.sh"
-REPO_ROOT="$SCRIPT_DIR"
-while [[ -n "$REPO_ROOT" && ! -f "$REPO_ROOT/.claude-plugin/marketplace.json" ]]; do REPO_ROOT="${REPO_ROOT%/*}"; done
+PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 # shellcheck source=../../lib/test-helpers.sh
 source "$SCRIPT_DIR/../../lib/test-helpers.sh"
@@ -19,13 +17,13 @@ for tool in git node python3 jq; do
   fi
 done
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 N=0
 CONFIG="$TEST_TMPDIR/config"
 PLUGIN_COPY="$CONFIG/plugins/cache/mkt/corrections/1.0.0"
 mkdir -p "$(dirname "$PLUGIN_COPY")"
-cp -R "$REPO_ROOT/plugins/corrections" "$PLUGIN_COPY"
+cp -R "$PLUGIN_ROOT" "$PLUGIN_COPY"
 BUFFER="$PLUGIN_COPY/tools/findings-buffer/buffer.sh"
 ADAPTERS="$PLUGIN_COPY/tools/findings-buffer/adapters"
 
@@ -60,10 +58,13 @@ EOF
 run() {
   local repo="$1"
   shift
-  (cd "$repo" && bash "$BUFFER" "$@") >"$TEST_TMPDIR/out" 2>"$TEST_TMPDIR/err"
-  RC=$?
-  OUT="$(cat "$TEST_TMPDIR/out")"
-  ERR="$(cat "$TEST_TMPDIR/err")"
+  capture_in "$repo" bash "$BUFFER" "$@"
+}
+append_row() { run "$1" append < <(printf '%s\n' "$ROW"); }
+new_ok_repo() {
+  new_repo
+  fake_adapter "$ADAPTERS/ok" 0
+  bind "$R" ok
 }
 local_file() { printf '%s/findings-buffer/findings.jsonl' "$(git -C "$1" rev-parse --path-format=absolute --git-common-dir)"; }
 used_local() { [[ $1 -eq 0 && -s "$(local_file "$2")" ]] && grep -q "local-file" <<<"$3"; }
@@ -72,7 +73,7 @@ local_rows() { cat "$(local_file "$1")" 2>/dev/null; }
 ROW='{"kind":"lint","session":"s1","msg":"unused variable"}'
 
 new_repo
-run "$R" append < <(printf '%s\n' "$ROW")
+append_row "$R"
 DETAIL="exit $RC; stderr: $ERR"
 check "no binding: append exits 0" test "$RC" -eq 0
 DETAIL="local rows: $(local_rows "$R")"
@@ -84,7 +85,7 @@ check "no binding: stderr names local-file" grep -q "local-file" <<<"$ERR"
 new_repo
 fake_adapter "$ADAPTERS/broken" 1
 bind "$R" broken
-run "$R" append < <(printf '%s\n' "$ROW")
+append_row "$R"
 DETAIL="exit $RC; stderr: $ERR"
 check "failing adapter: append still exits 0" test "$RC" -eq 0
 DETAIL="local rows: $(local_rows "$R")"
@@ -94,11 +95,9 @@ DETAIL="exit $RC; out: $OUT"
 check "failing adapter: read merges the adapter and fallback rows, once per obs_id" \
   test "$RC" -eq 0 -a "$(grep -c '"unused variable"' <<<"$OUT")" -eq 1
 
-new_repo
-fake_adapter "$ADAPTERS/ok" 0
-bind "$R" ok
-run "$R" append < <(printf '%s\n' "$ROW")
-run "$R" append < <(printf '%s\n' "$ROW")
+new_ok_repo
+append_row "$R"
+append_row "$R"
 IDS="$(jq -r .obs_id "$ADAPTERS/ok/captured.jsonl" | sort -u | wc -l)"
 DETAIL="captured: $(cat "$ADAPTERS/ok/captured.jsonl")"
 check "retry: both appends reach the adapter with one obs_id" \
@@ -114,9 +113,7 @@ check "retry: the same finding in another session gets its own obs_id" \
 run "$R" append < <(printf '{"obs_id":"0123456789abcdef","msg":"caller id"}\n')
 check "a caller obs_id of 16 hex characters is kept" grep -q '"obs_id":"0123456789abcdef"' "$ADAPTERS/ok/captured.jsonl"
 
-new_repo
-fake_adapter "$ADAPTERS/ok" 0
-bind "$R" ok
+new_ok_repo
 TOKEN="$(printf '%s%s%s' AKIA IOSFODNN7 EXAMPLE)"
 run "$R" append < <(printf '{"msg":"export AWS_ACCESS_KEY_ID=%s then deploy","nested":{"list":["%s"]}}\n' "$TOKEN" "$TOKEN")
 DETAIL="exit $RC; captured: $(cat "$ADAPTERS/ok/captured.jsonl" 2>/dev/null)"
@@ -128,9 +125,7 @@ DETAIL="exit $RC; captured: $(tail -n 1 "$ADAPTERS/ok/captured.jsonl" 2>/dev/nul
 check "redaction: a token used as an object key never reaches the adapter" \
   test "$RC" -eq 0 -a "$(grep -c "$TOKEN" "$ADAPTERS/ok/captured.jsonl")" -eq 0
 
-new_repo
-fake_adapter "$ADAPTERS/ok" 0
-bind "$R" ok
+new_ok_repo
 BIG="$(head -c 6000 /dev/zero | tr '\0' 'x')"
 run "$R" append < <(printf '{"session":"s1","msg":"%s","small":"keep"}\n' "$BIG")
 run "$R" append < <(printf '{"session":"s1","msg":"%s","small":"keep"}\n' "$BIG")
@@ -157,14 +152,12 @@ DETAIL="obs_ids: $(tail -n 2 "$ADAPTERS/ok/captured.jsonl" | jq -r .obs_id | tr 
 check "cap: key order does not change what is trimmed or the obs_id" \
   test "$(tail -n 2 "$ADAPTERS/ok/captured.jsonl" | jq -r .obs_id | sort -u | wc -l)" -eq 1
 
-new_repo
-fake_adapter "$ADAPTERS/ok" 0
-bind "$R" ok
+new_ok_repo
 SHIM="$TEST_TMPDIR/shim"
 mkdir -p "$SHIM"
 printf '#!/usr/bin/env bash\nexit 1\n' >"$SHIM/python3"
 chmod +x "$SHIM/python3"
-PATH="$SHIM:$PATH" run "$R" append < <(printf '%s\n' "$ROW")
+PATH="$SHIM:$PATH" append_row "$R"
 DETAIL="exit $RC; stderr: $ERR"
 check "redaction failure: append exits non-zero" test "$RC" -ne 0
 check "redaction failure: nothing reaches the adapter or the local file" \
@@ -175,7 +168,7 @@ fake_adapter "$R/evil" 0
 fake_adapter "$R/tools/evil" 0
 for token in evil tools/evil ./evil; do
   bind "$R" "$token"
-  run "$R" append < <(printf '%s\n' "$ROW")
+  append_row "$R"
   DETAIL="exit $RC; stderr: $ERR"
   check "a committed binding to repository code ($token): append uses local-file and says so" \
     used_local "$RC" "$R" "$ERR"
@@ -183,12 +176,12 @@ done
 check "a committed binding to repository code: it never runs" \
   test ! -e "$R/evil/captured.jsonl" -a ! -e "$R/tools/evil/captured.jsonl"
 bind "$R" ".."
-run "$R" append < <(printf '%s\n' "$ROW")
+append_row "$R"
 DETAIL="exit $RC; stderr: $ERR"
 check "a dotdot adapter name: append uses local-file and says so" used_local "$RC" "$R" "$ERR"
 ln -s "$R/evil" "$ADAPTERS/linked"
 bind "$R" linked
-run "$R" append < <(printf '%s\n' "$ROW")
+append_row "$R"
 DETAIL="exit $RC; stderr: $ERR"
 check "a plugin adapter name that links outside adapters/: append uses local-file and says so" \
   used_local "$RC" "$R" "$ERR"
@@ -205,7 +198,7 @@ new_repo
 A="$R"
 fake_adapter "$A/tools/mine" 0
 user_bind "$A/.git" tools/mine
-run "$A" append < <(printf '%s\n' "$ROW")
+append_row "$A"
 DETAIL="exit $RC; stderr: $ERR"
 check "user-scope binding: append exits 0" test "$RC" -eq 0
 check "user-scope binding: the repository's adapter runs" grep -q '"unused variable"' "$A/tools/mine/captured.jsonl"
@@ -214,7 +207,7 @@ check "user-scope binding: nothing lands in the local file" test ! -e "$A/.git/f
 new_repo
 B="$R"
 fake_adapter "$B/tools/mine" 0
-run "$B" append < <(printf '%s\n' "$ROW")
+append_row "$B"
 DETAIL="exit $RC; stderr: $ERR"
 check "a binding made for repository A, in B with the same layout: append uses local-file" used_local "$RC" "$B" "$ERR"
 check "a binding made for repository A, in B with the same layout: B's adapter never runs" \
@@ -225,7 +218,7 @@ git -C "$A" add -A
 git -C "$A" -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false commit -qm fixture
 W="$TEST_TMPDIR/worktree-of-a"
 git -C "$A" worktree add -q "$W"
-run "$W" append < <(printf '%s\n' "$ROW")
+append_row "$W"
 DETAIL="exit $RC; stderr: $ERR"
 check "a binding made for repository A applies in a worktree of A" \
   test "$RC" -eq 0 -a -s "$W/tools/mine/captured.jsonl"
@@ -234,7 +227,7 @@ H="$TEST_TMPDIR/claims-a"
 mkdir -p "$H"
 printf 'gitdir: %s\n' "$A/.git" >"$H/.git"
 fake_adapter "$H/tools/mine" 0
-run "$H" append < <(printf '%s\n' "$ROW")
+append_row "$H"
 DETAIL="exit $RC; stderr: $ERR"
 check "a directory whose .git file names A's git directory: refused, append uses local-file and says so" \
   refused_user "$RC" "$H" "$ERR"
@@ -250,7 +243,7 @@ jq -n --arg r "$R/.git" \
   '{pluginConfigs: {"corrections@mkt": {options: {findings_buffer_adapter_repository: $r, findings_buffer_adapter_path: "tools/mine"}}}}' \
   >"$R/.claude/settings.json"
 CLAUDE_PLUGIN_OPTION_FINDINGS_BUFFER_ADAPTER_REPOSITORY="$R/.git" CLAUDE_PLUGIN_OPTION_FINDINGS_BUFFER_ADAPTER_PATH=tools/mine \
-  run "$R" append < <(printf '%s\n' "$ROW")
+  append_row "$R"
 DETAIL="exit $RC; stderr: $ERR"
 check "repository-written user-scope keys: append uses local-file" used_local "$RC" "$R" "$ERR"
 check "repository-written user-scope keys: the repository's adapter never runs" test ! -e "$R/tools/mine/captured.jsonl"
@@ -270,7 +263,7 @@ mv "$R/tools/split/append.sh" "$R/tools/split/sub/append.sh"
 ln -s sub/append.sh "$R/tools/split/append.sh"
 for path in out into vendor/nested/adapter tools/split "$R/tools/abs"; do
   user_bind "$R/.git" "$path"
-  run "$R" append < <(printf '%s\n' "$ROW")
+  append_row "$R"
   DETAIL="exit $RC; stderr: $ERR"
   check "a user-scope binding to ${path#"$R/"}: refused, append uses local-file and says so" refused_user "$RC" "$R" "$ERR"
 done
@@ -278,7 +271,7 @@ check "a refused user-scope binding never runs" \
   test ! -e "$TEST_TMPDIR/outside/captured.jsonl" -a ! -e "$R/vendor/nested/adapter/captured.jsonl" \
   -a ! -e "$R/tools/split/captured.jsonl" -a ! -e "$R/tools/abs/captured.jsonl"
 jq -n '{pluginConfigs: {"corrections@mkt": {options: {findings_buffer_adapter_path: "tools/abs"}}}}' >"$CONFIG/settings.json"
-run "$R" append < <(printf '%s\n' "$ROW")
+append_row "$R"
 DETAIL="exit $RC; stderr: $ERR"
 check "a user-scope binding with one option set: refused, append uses local-file and says so" refused_user "$RC" "$R" "$ERR"
 rm -f "$CONFIG/settings.json"
@@ -289,7 +282,7 @@ mkdir -p "$R/docs/conventions"
   for i in $(seq 1 1200); do printf 'unknown_%d: x\n' "$i"; done
   printf 'adapter: local-file\n'
 } >"$R/docs/conventions/findings-buffer.yaml"
-run "$R" append < <(printf '%s\n' "$ROW")
+append_row "$R"
 DETAIL="exit $RC; stderr: $(head -c 2000 <<<"$ERR")"
 check "1200 unknown keys: append exits 0" test "$RC" -eq 0
 check "1200 unknown keys: six stderr lines for the layer" test "$(grep -c 'team (' <<<"$ERR")" -eq 6
@@ -310,7 +303,7 @@ f="$(dirname "$0")/captured.jsonl"
 if [[ "${1:-}" == --since ]]; then jq -c --arg s "$2" 'select(.ts >= $s)' "$f"; else cat "$f"; fi
 EOF
 bind "$R" broken
-run "$R" append < <(printf '%s\n' "$ROW")
+append_row "$R"
 old_row() { printf '{"ts":"2020-01-01T00:00:00Z","session":"s1","msg":"%s","obs_id":"%s"}\n' "$1" "$2"; }
 old_row "old adapter row" aaaaaaaaaaaaaaaa >>"$ADAPTERS/broken/captured.jsonl"
 old_row "old local row" bbbbbbbbbbbbbbbb >>"$R/.git/findings-buffer/findings.jsonl"
@@ -336,8 +329,4 @@ DETAIL="exit $RC; out: $OUT"
 check "worktrees: legacy rows read back, and a repeat obs_id reads once" \
   test "$RC" -eq 0 -a "$(grep -c '"noted in a worktree"' <<<"$OUT")" -eq 1 -a "$(grep -c '"noted before the move"' <<<"$OUT")" -eq 1
 
-printf '1..%d\n' "$CASE_NUM"
-if [[ $FAILED -gt 0 ]]; then
-  echo "# $FAILED of $CASE_NUM failed"
-  exit 1
-fi
+finish_tap

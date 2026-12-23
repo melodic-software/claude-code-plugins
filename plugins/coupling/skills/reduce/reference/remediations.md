@@ -10,7 +10,10 @@ A request that names the abstraction ("wrap every service in an interface", "add
 does not lift the *not when*. Test each edge it covers first. Where the *not when* holds, do not
 build it in that run, on a branch either: say why it would not reduce coupling there, what would
 have to change for it to pay, and the smaller change that helps, if any; ledger the edge as
-`rejected`. Build it only if the person, having read that, still asks for it.
+`rejected`. Build it only if the person, having read that, still asks for it. The smaller change is a
+proposal too, unless the person asked for it: ledger it as `deferred`, unblocked only by the person's
+yes, and edit no source file for it before that yes, in this run or a later one, even when it would
+pass the apply step.
 
 Change an existing file with the Edit tool, never with `sed`, a script or a whole-file Write, even
 when one change repeats over many files: an Edit replaces one exact string in a file you have
