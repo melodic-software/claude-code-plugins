@@ -21,7 +21,7 @@ verification_skills:
 | Level | What an adopting skill does |
 |---|---|
 | `off` | everything `light` does, and also skips the skill's own real-check steps that its text names as `off`-skippable |
-| `light` | the default: skips the verifier dispatch and writes `verification: skipped (light)` where the verdict would go; it never checks inline in its place |
+| `light` | the default: skips the verifier dispatch and writes `verification: skipped (light)` where the verdict would go; it checks inline in its place only where the table below says so |
 | `standard` | runs the verifier dispatches the skill's text describes, its optional passes left optional |
 | `strict` | always runs the verifier passes that `standard` leaves optional, such as a carve-out for mechanical, behavior-preserving changes |
 
