@@ -155,7 +155,7 @@ unconditionally, and fail closed to enabled.
 Hook lifetime: the belt stays registered for the rest of the process, but it denies only while a
 clean run is open: from an engine preview until the run's apply or handoff-apply writes its report
 or the preview ends in `manual-handoff-lane` or `blocked`, and from each manual-lane verify, until
-an hour passes with no engine call. A scan-only run leaves it off, but with the kill switch off (audit-only mode)
+an hour passes with no engine call. A scan-only run leaves it off, but when `disk_hygiene_enabled` is false (audit-only mode)
 the belt keeps denying on every lane, run or no run. A resumed session does not get it back: after `--resume` the belt is gone, so
 a `SessionStart` notice, in context before the first turn, bars Bash and PowerShell removal, move or overwrite in audited directories until the user types
 `/disk-hygiene:clean` again (#9853); its exact scope is under "Treat a resumed process as one without the
