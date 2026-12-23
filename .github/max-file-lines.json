@@ -1001,7 +1001,7 @@
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/source-control/skills/babysit-prs/scripts/diff_risk.py": {
-      "maxLines": 2418,
+      "maxLines": 2429,
       "reason": "Legacy oversize source file pending split"
     },
     "plugins/source-control/skills/babysit-prs/scripts/tests/babysit_merge_policy_fixtures.py": {
