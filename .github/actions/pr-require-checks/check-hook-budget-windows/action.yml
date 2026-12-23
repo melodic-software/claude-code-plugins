@@ -57,8 +57,28 @@ runs:
       npm_config_globalconfig: ${{ github.workspace }}/.github/npm-fetch.npmrc
     shell: bash
     run: bash .github/scripts/pr-require-checks/install-root-node-tools.sh --add-path
+  - name: Read the editorconfig-checker version ci-workflows pins
+    id: ec_pin
+    env:
+      ACTION_URL: https://raw.githubusercontent.com/melodic-software/ci-workflows/main/.github/actions/editorconfig-checker/action.yml
+    shell: bash
+    run: |
+      curl -fsSL --retry 5 --retry-all-errors "$ACTION_URL" | sed -n '/^  version:/,/^  [a-z]/s/^    default: /version=/p' >>"$GITHUB_OUTPUT"
+  - name: Install the pinned editorconfig-checker
+    env:
+      EC_VERSION: ${{ steps.ec_pin.outputs.version }}
+      GOBIN: ${{ runner.temp }}/gobin
+      GOTOOLCHAIN: local
+    shell: bash
+    run: go install "github.com/editorconfig-checker/editorconfig-checker/v${EC_VERSION%%.*}/cmd/editorconfig-checker@v$EC_VERSION"
+  - name: Check out the standards commit the hooks come from
+    id: standards
+    uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+    with:
+      ref: ${{ env.STANDARDS_COMMIT || 'main' }}
   - name: Verify every git hook stays within its time budget on Windows
     env:
       DIFF_BASE: ${{ inputs.lane-base }}
+      STANDARDS_DIR: ${{ steps.standards.outputs.path }}
     shell: bash
     run: bash .github/scripts/pr-require-checks/run-hook-time-budget.sh

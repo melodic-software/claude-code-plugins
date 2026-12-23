@@ -81,8 +81,8 @@ The fixture sets checks.skipmissing to every tool the entries.json
 files name, so an entry whose tool is not installed reports SKIPPED. Locally it is
 listed as skipped with the tool, outside the total; under GITHUB_ACTIONS=true it fails
 the gate with the tool's name, since CI installs every hook tool first. A config that
-lefthook.yml loads from a remote and that the standards checkout does not have stops the gate
-under GITHUB_ACTIONS=true. Locally, or with no standards checkout, it is a warning.
+lefthook.yml loads from a remote and that cannot be found is a warning locally and stops
+the gate under GITHUB_ACTIONS=true.
 
   scripts/check-git-hook-time-budget.sh [--base <ref> | --force] [--root <dir>]
                                         [--runs <n>] [--budget-ms <ms>] [--scope-only]
@@ -134,8 +134,8 @@ Windows the pre-push checks are left to CI" is neither: there that hook leaves e
 to CI by design, so that is what a push there pays.
 
 Exit 0 within budget or not applicable, 1 over budget, a tool missing in CI or an entry
-that could not start (exit 126 or 127), 2 usage or setup error, or a remote config the
-standards checkout does not have in CI. Findings print on stderr.
+that could not start (exit 126 or 127), 2 usage or setup error, or a remote config not
+found in CI. Findings print on stderr.
 EOF
   exit 2
 }
@@ -373,11 +373,11 @@ if ((scope_only)); then
 fi
 if ((${#not_found[@]})); then
   untimed="lefthook.yml loads hooks from a remote, but these were not found in ${std_dir:-any standards checkout}: ${not_found[*]}."
-  if [[ "${GITHUB_ACTIONS:-}" == true && -n "$std_dir" ]]; then
-    echo "FAIL: $untimed Their time was not measured. Fix: correct the path under remotes in lefthook.yml if the file moved, or check out the standards commit that has it. Not a fix: dropping a file that still exists from lefthook.yml." >&2
+  if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+    echo "FAIL: $untimed Their time was not measured. Fix: check out the melodic-software/standards commit that has them and set STANDARDS_DIR to it, or correct the path under remotes in lefthook.yml if the file moved. Not a fix: dropping a file that still exists from lefthook.yml." >&2
     exit 2
   fi
-  echo "WARNING: $untimed Their time is not measured. Run lefthook install to fetch them, or set STANDARDS_DIR to a checkout of melodic-software/standards."
+  echo "WARNING: $untimed Their time is not measured here; in CI this fails. Run lefthook install to fetch them."
 fi
 
 now_us() { printf '%s' "${EPOCHREALTIME//[!0-9]/}"; }

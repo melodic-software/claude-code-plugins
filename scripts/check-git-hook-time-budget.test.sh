@@ -768,6 +768,12 @@ if ((rc == 0)) && [[ "$out" == *"standards-format-shell"*"every hook is within i
 else
   fail "the CI run with a standards checkout should pass (rc=$rc): $out"
 fi
+STANDARDS_DIR="" ci_gate --root "$r" --force
+if ((rc == 2)) && [[ "$out" == *"FAIL: lefthook.yml loads hooks from a remote"*"not found in any standards checkout: components/lefthook/format-grouped.yaml"*"Fix: "*"Not a fix: "* ]]; then
+  ok "in CI a missing standards checkout stops the gate"
+else
+  fail "a missing standards checkout should exit 2 in CI (rc=$rc): $out"
+fi
 mv "$std_dir/components/lefthook/guardrails.yaml" "$TMP/moved-guardrails.yaml"
 STANDARDS_DIR="$std_dir" ci_gate --root "$r" --force
 if ((rc == 2)) && [[ "$out" == *"FAIL: lefthook.yml loads hooks from a remote"*"not found in $std_dir: components/lefthook/guardrails.yaml."*"Fix: "*"Not a fix: "* ]]; then
