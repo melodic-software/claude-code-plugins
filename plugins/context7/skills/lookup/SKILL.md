@@ -50,6 +50,7 @@ MSYS_NO_PATHCONV=1 ctx7 docs "<libraryId>" "<question>"
 When the CLI is not installed and no MCP server is configured, run the same commands with
 `npx ctx7@latest` in place of `ctx7`. A missing global install is not a miss: Context7 has missed
 only when these commands fail or do not answer the question.
+Tell the user that `npx` downloads the CLI to run it.
 
 Or through the MCP server, when configured: `mcp__context7__resolve-library-id`, then
 `mcp__context7__query-docs` with the resolved ID.
