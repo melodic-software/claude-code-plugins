@@ -223,6 +223,7 @@ function readTrackedConfigOwners() {
 }
 
 const trackedConfigOwners = readTrackedConfigOwners();
+const OWNERS_OF_ONLY_AN_OPTIONAL_POLICY_FILE = new Map([["disk-hygiene", "`disk-hygiene.yaml` is optional"]]);
 
 function claimsUserConfigSurface(body) {
   const withoutNegation = body.replace(
@@ -269,21 +270,16 @@ for (const path of setupSkills) {
 
   const offersApply = /^argument-hint:\s*"[^"]*\bapply\b/m.test(frontmatter);
   if (offersApply && !/`apply`/.test(body)) {
-    fail(
-      path,
-      "a setup skill advertising apply in argument-hint must document the apply action",
-    );
+    fail(path, "a setup skill advertising apply in argument-hint must document the apply action");
   }
   if (!offersApply) {
     const plugin = pluginPathParts(path)[0];
     if (!/check-only/i.test(body)) {
       fail(path, "a setup skill offering no apply must declare the check-only carve-out it relies on");
     }
-    if (trackedConfigOwners?.has(plugin)) {
-      fail(
-        path,
-        "the check-only carve-out is unavailable here: this plugin owns the tracked consumer config registered in docs/contracts/config-cascade/README.md, and \"A plugin with even one writable owned artifact takes the narrow-write shape instead\"",
-      );
+    const optionalPolicy = OWNERS_OF_ONLY_AN_OPTIONAL_POLICY_FILE.get(plugin);
+    if (trackedConfigOwners?.has(plugin) && !(optionalPolicy && body.includes(optionalPolicy))) {
+      fail(path, "the check-only carve-out is unavailable here: this plugin owns the tracked consumer config registered in docs/contracts/config-cascade/README.md, and \"A plugin with even one writable owned artifact takes the narrow-write shape instead\"");
     }
     if (claimsUserConfigSurface(body) && !declaresUserConfig(plugin)) {
       fail(path, "a check-only skill that names the userConfig surface requires the plugin manifest to declare userConfig, and this one declares none");
