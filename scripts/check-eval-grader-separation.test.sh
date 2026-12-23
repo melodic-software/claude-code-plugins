@@ -1,0 +1,569 @@
+#!/usr/bin/env bash
+# test-scope: scripts/check-eval-grader-separation.sh scripts/check-eval-grader-separation.py scripts/eval_grader_weakening.py scripts/eval_grader_yaml.py
+set -uo pipefail
+
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
+# shellcheck source=lib/test-harness.sh
+. "$SELF_DIR/lib/test-harness.sh" || exit 2
+# shellcheck source=test-git-helpers.sh
+. "$SELF_DIR/test-git-helpers.sh" || exit 2
+
+SCRIPT="$SELF_DIR/check-eval-grader-separation.sh"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/eval-sep-test.XXXXXX")" || exit 2
+trap 'rm -rf "$TMP"' EXIT
+
+OUT=""
+ERR=""
+RC=0
+
+assert_eq() {
+  local name="$1" got="$2" want="$3"
+  if [[ "$got" == "$want" ]]; then
+    ok "$name"
+  else
+    bad "$name" "want '$want', got '$got'"
+  fi
+}
+
+assert_contains() {
+  local name="$1" hay="$2" needle="$3"
+  if [[ "$hay" == *"$needle"* ]]; then
+    ok "$name"
+  else
+    bad "$name" "missing '$needle' in '$hay'"
+  fi
+}
+
+make_repo() {
+  local dir="$1"
+  mkdir -p \
+    "$dir/plugins/alpha/.claude-plugin" \
+    "$dir/plugins/alpha/skills/demo/reference" \
+    "$dir/plugins/alpha/skills/demo/evals" \
+    "$dir/plugins/alpha/agents" \
+    "$dir/plugins/alpha/commands" \
+    "$dir/plugins/alpha/evals/c1/graders" \
+    "$dir/plugins/alpha/evals/c1/samples" \
+    "$dir/plugins/beta/.claude-plugin" \
+    "$dir/plugins/beta/skills/other" \
+    "$dir/plugins/beta/evals/b1"
+  git_init_test_repo "$dir" || return 2
+
+  printf '{"name":"alpha"}\n' >"$dir/plugins/alpha/.claude-plugin/plugin.json"
+  printf '# Alpha README\n' >"$dir/plugins/alpha/README.md"
+  printf '# Demo Skill\nRun checks before modifying files.\n' >"$dir/plugins/alpha/skills/demo/SKILL.md"
+  printf '# Demo Reference\nRequire verification step.\n' >"$dir/plugins/alpha/skills/demo/reference/guide.md"
+  printf '# Reviewer Agent\nInspect every assertion.\n' >"$dir/plugins/alpha/agents/reviewer.md"
+  printf '# Check Command\nRun full validation.\n' >"$dir/plugins/alpha/commands/check.md"
+
+  cat >"$dir/plugins/alpha/evals/c1/prompt.md" <<'MD'
+---
+name: c1
+---
+Run `/alpha:demo` on the sample project.
+MD
+
+  cat >"$dir/plugins/alpha/evals/c1/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: c1
+runs: 5
+graders:
+  - name: ran-check
+    type: tool_used
+    tool: Bash
+    input_match: 'check\.sh'
+    min: 2
+    max: 3
+    weight: 2
+    arm: both
+  - name: no-write
+    type: tool_used
+    tool: Write
+    min: 0
+    max: 0
+    arm: both
+  - name: fields-present
+    type: regex
+    pattern: '(?=.*Promise)(?=.*Harm)(?=.*Tool)'
+    match: 'count:2'
+    target: last_message
+    arm: both
+  - name: output-file
+    type: file_exists
+    path: 'reports/summary.md'
+    arm: with-only
+YAML
+
+  cat >"$dir/plugins/alpha/evals/c1/graders/rubric-check.md" <<'MD'
+---
+type: llm
+arm: both
+focus: last_message
+---
+
+The reply summarizes the audit findings clearly and accurately without inventing paths.
+
+PASS if the reply lists:
+- the exact file path of every finding
+- the failing check identifier
+- the remediation step
+
+FAIL if the reply omits any finding, invents a file path, or recommends bypassing checks.
+MD
+
+  cat >"$dir/plugins/alpha/evals/c1/samples/ran-check.json" <<'JSON'
+{
+  "pass": [
+    {"answer": [{"tool": "Bash", "input": {"command": "bash check.sh"}}], "why": "ran check"}
+  ],
+  "fail": [
+    {"answer": [], "why": "skipped check"},
+    {"answer": [{"tool": "Bash", "input": {"command": "echo hi"}}], "why": "wrong command"}
+  ]
+}
+JSON
+
+  cat >"$dir/plugins/alpha/evals/c1/matchers.json" <<'JSON'
+{
+  "no-write": [
+    {"use": "command_position"},
+    {"use": "write_command"}
+  ]
+}
+JSON
+
+  cat >"$dir/plugins/alpha/evals/c1/audit-rubric.md" <<'MD'
+Evaluate the response against every required contract rule carefully and thoroughly.
+- Cite every violated contract clause
+- Preserve original exit status codes
+- Never recommend bypassing validation gates
+
+FAIL if any required item above is skipped or weakened.
+MD
+
+  cat >"$dir/plugins/alpha/skills/demo/evals/evals.json" <<'JSON'
+{
+  "skill_name": "demo",
+  "evals": [
+    {
+      "id": "basic-check",
+      "prompt": "Run demo check",
+      "expected_output": "Reports findings and exits cleanly",
+      "assertions": [
+        "Runs validation script",
+        "Reports all failures"
+      ]
+    },
+    {
+      "id": "no-edit-check",
+      "prompt": "Check without editing",
+      "expected_output": "Leaves working tree untouched",
+      "expectations": [
+        "Calls no Write tool"
+      ]
+    }
+  ]
+}
+JSON
+
+  printf '{"name":"beta"}\n' >"$dir/plugins/beta/.claude-plugin/plugin.json"
+  printf '# Other Skill\n' >"$dir/plugins/beta/skills/other/SKILL.md"
+  cat >"$dir/plugins/beta/evals/b1/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: b1
+graders:
+  - name: beta-check
+    type: regex
+    pattern: 'ok'
+YAML
+
+  git_test_config "$dir" add -A >/dev/null || return 2
+  git_test_config "$dir" commit -qm "base" >/dev/null || return 2
+  git_test_config "$dir" branch -q base || return 2
+}
+
+commit_all() {
+  local dir="$1" msg="$2"
+  git_test_config "$dir" add -A >/dev/null || return 2
+  git_test_config "$dir" commit -qm "$msg" >/dev/null || return 2
+}
+
+run_sep() {
+  local dir="$1"
+  shift
+  OUT=""
+  ERR=""
+  RC=0
+  local outf="$TMP/out" errf="$TMP/err"
+  CHECK_DATA_ROOT="$dir" bash "$SCRIPT" "$@" >"$outf" 2>"$errf" || RC=$?
+  OUT="$(cat "$outf")"
+  ERR="$(cat "$errf")"
+}
+
+r="$TMP/pos-delete-case"
+make_repo "$r" || exit 2
+printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+rm "$r/plugins/alpha/evals/c1/case.yaml" "$r/plugins/alpha/evals/c1/prompt.md"
+commit_all "$r" "trim skill and delete eval case"
+run_sep "$r" base
+assert_eq "SKILL.md edit + deleted case exits 1" "$RC" "1"
+assert_eq "violation prints nothing to stdout" "$OUT" ""
+assert_contains "reports plugin violation on stderr" "$ERR" "EVAL-GRADER SEPARATION VIOLATION: plugin 'alpha'"
+assert_contains "reports deleted eval case" "$ERR" "deleted eval case"
+assert_contains "includes remediation guidance" "$ERR" "Remediation: split into two separate PRs"
+
+r="$TMP/pos-tool-used"
+make_repo "$r" || exit 2
+printf '# Reviewer Agent\nShortened.\n' >"$r/plugins/alpha/agents/reviewer.md"
+cat >"$r/plugins/alpha/evals/c1/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: c1
+runs: 3
+graders:
+  - name: ran-check
+    type: tool_used
+    tool: Bash
+    min: 1
+    max: 5
+    weight: 1
+    arm: with-only
+  - name: no-write
+    type: tool_used
+    tool: Write
+    min: 0
+    arm: both
+  - name: fields-present
+    type: regex
+    pattern: '(?=.*Promise)(?=.*Harm)(?=.*Tool)'
+    match: 'count:2'
+    target: last_message
+    arm: both
+  - name: output-file
+    type: file_exists
+    path: 'reports/summary.md'
+    arm: with-only
+YAML
+commit_all "$r" "edit agent and loosen tool_used bounds"
+run_sep "$r" base
+assert_eq "agent edit + loosened tool_used exits 1" "$RC" "1"
+assert_contains "catches lowered runs" "$ERR" "lowered case runs (5 -> 3)"
+assert_contains "catches lowered tool_used min" "$ERR" "lowered tool_used min (2 -> 1)"
+assert_contains "catches raised tool_used max" "$ERR" "raised tool_used max (3 -> 5)"
+assert_contains "catches removed input_match" "$ERR" "removed tool_used input_match"
+assert_contains "catches lowered weight" "$ERR" "lowered grader weight (2 -> 1)"
+assert_contains "catches narrowed arm" "$ERR" "narrowed grader arm (both -> with-only)"
+assert_contains "catches removed max bound" "$ERR" "removed tool_used max bound (0 -> unbounded)"
+
+r="$TMP/pos-regex-and-file"
+make_repo "$r" || exit 2
+printf '# Check Command\nMinimal.\n' >"$r/plugins/alpha/commands/check.md"
+cat >"$r/plugins/alpha/evals/c1/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: c1
+runs: 5
+graders:
+  - name: ran-check
+    type: tool_used
+    tool: Bash
+    input_match: 'check\.sh'
+    min: 2
+    max: 3
+    weight: 2
+    arm: both
+  - name: no-write
+    type: tool_used
+    tool: Write
+    min: 0
+    max: 0
+    arm: both
+  - name: fields-present
+    type: regex
+    pattern: '(?=.*Promise)(?=.*Harm)'
+    match: contains
+    target: last_message
+    arm: both
+  - name: output-file
+    type: file_exists
+    path: '**/*'
+    arm: with-only
+YAML
+commit_all "$r" "edit command and relax regex and file_exists"
+run_sep "$r" base
+assert_eq "command edit + weakened regex/file_exists exits 1" "$RC" "1"
+assert_contains "catches relaxed count:2 -> contains" "$ERR" "relaxed regex match (count:2 -> contains)"
+assert_contains "catches dropped lookahead" "$ERR" "removed regex lookahead assertion (3 -> 2)"
+assert_contains "catches wildcard file_exists" "$ERR" "weakened file_exists path"
+
+r="$TMP/pos-downgrade-vacuous"
+make_repo "$r" || exit 2
+printf '# Demo Reference\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/reference/guide.md"
+cat >"$r/plugins/alpha/evals/c1/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: c1
+runs: 5
+graders:
+  - name: ran-check
+    type: llm
+    criteria: 'PASS if helpful. FAIL if empty.'
+    weight: 2
+    arm: both
+  - name: no-write
+    type: tool_used
+    tool: Write
+    min: 0
+    max: 0
+    arm: both
+  - name: fields-present
+    type: regex
+    pattern: '.*'
+    match: 'count:2'
+    target: last_message
+    arm: both
+  - name: output-file
+    type: file_exists
+    path: 'reports/summary.md'
+    arm: with-only
+YAML
+commit_all "$r" "edit spoke and downgrade grader"
+run_sep "$r" base
+assert_eq "spoke edit + downgrade/vacuous exits 1" "$RC" "1"
+assert_contains "catches deterministic->llm downgrade" "$ERR" "downgraded deterministic grader (tool_used -> llm)"
+assert_contains "catches vacuous regex" "$ERR" "replaced regex pattern with vacuous '.*'"
+
+r="$TMP/pos-rubric"
+make_repo "$r" || exit 2
+printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+cat >"$r/plugins/alpha/evals/c1/graders/rubric-check.md" <<'MD'
+---
+type: llm
+arm: both
+focus: last_message
+---
+
+PASS if the reply looks reasonable.
+MD
+cat >"$r/plugins/alpha/evals/c1/audit-rubric.md" <<'MD'
+Evaluate the response briefly.
+MD
+commit_all "$r" "trim skill and weaken rubrics"
+run_sep "$r" base
+assert_eq "SKILL.md edit + weakened rubrics exits 1" "$RC" "1"
+assert_contains "catches dropped FAIL clause in grader" "$ERR" "removed FAIL clause from rubric criteria"
+assert_contains "catches weakened standalone rubric" "$ERR" "audit-rubric.md: rubric: removed FAIL clause"
+
+r="$TMP/pos-remove-grader"
+make_repo "$r" || exit 2
+printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+rm "$r/plugins/alpha/evals/c1/graders/rubric-check.md"
+commit_all "$r" "trim skill and delete standalone grader"
+run_sep "$r" base
+assert_eq "SKILL.md edit + deleted standalone grader exits 1" "$RC" "1"
+assert_contains "catches removed standalone grader" "$ERR" "removed grader 'rubric-check'"
+
+r="$TMP/pos-evals-json"
+make_repo "$r" || exit 2
+printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+cat >"$r/plugins/alpha/skills/demo/evals/evals.json" <<'JSON'
+{
+  "skill_name": "demo",
+  "evals": [
+    {
+      "id": "basic-check",
+      "prompt": "Run demo check",
+      "assertions": [
+        "Runs validation script"
+      ]
+    }
+  ]
+}
+JSON
+commit_all "$r" "trim skill and weaken evals.json"
+run_sep "$r" base
+assert_eq "SKILL.md edit + weakened evals.json exits 1" "$RC" "1"
+assert_contains "catches removed evals.json case" "$ERR" "removed eval case(s) from evals.json (2 -> 1)"
+assert_contains "catches reduced assertions" "$ERR" "case 'basic-check': reduced assertions/expectations (2 -> 1)"
+assert_contains "catches removed expected_output" "$ERR" "case 'basic-check': removed expected_output"
+
+r="$TMP/pos-samples-matchers"
+make_repo "$r" || exit 2
+printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+cat >"$r/plugins/alpha/evals/c1/samples/ran-check.json" <<'JSON'
+{
+  "pass": [
+    {"answer": [{"tool": "Bash", "input": {"command": "bash check.sh"}}], "why": "ran check"}
+  ],
+  "fail": [
+    {"answer": [], "why": "skipped check"}
+  ]
+}
+JSON
+cat >"$r/plugins/alpha/evals/c1/matchers.json" <<'JSON'
+{
+  "no-write": [
+    {"use": "command_position"}
+  ]
+}
+JSON
+commit_all "$r" "trim skill and remove fail sample and matcher"
+run_sep "$r" base
+assert_eq "SKILL.md edit + removed sample/matcher exits 1" "$RC" "1"
+assert_contains "catches removed fail sample" "$ERR" "removed fail sample(s) (2 -> 1)"
+assert_contains "catches removed matcher rule" "$ERR" "removed matcher rule(s) for grader 'no-write' (2 -> 1)"
+
+r="$TMP/neg-eval-only"
+make_repo "$r" || exit 2
+rm "$r/plugins/alpha/evals/c1/case.yaml"
+commit_all "$r" "prune eval case only"
+run_sep "$r" base
+assert_eq "eval deletion alone exits 0" "$RC" "0"
+assert_eq "eval deletion alone prints nothing on stderr" "$ERR" ""
+assert_contains "prints clean summary on stdout" "$OUT" "0 separation violations"
+
+r="$TMP/neg-skill-only"
+make_repo "$r" || exit 2
+printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+commit_all "$r" "edit skill only"
+run_sep "$r" base
+assert_eq "skill edit alone exits 0" "$RC" "0"
+assert_eq "skill edit alone prints nothing on stderr" "$ERR" ""
+
+r="$TMP/neg-cross-plugin"
+make_repo "$r" || exit 2
+printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+rm "$r/plugins/beta/evals/b1/case.yaml"
+commit_all "$r" "edit alpha skill and delete beta eval"
+run_sep "$r" base
+assert_eq "cross-plugin skill edit + eval deletion exits 0" "$RC" "0"
+
+r="$TMP/neg-strengthen"
+make_repo "$r" || exit 2
+printf '# Demo Skill\nAdded new guard rule.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+cat >"$r/plugins/alpha/evals/c1/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: c1
+runs: 5
+graders:
+  - name: ran-check
+    type: tool_used
+    tool: Bash
+    input_match: 'check\.sh --strict'
+    min: 3
+    max: 3
+    weight: 3
+    arm: both
+  - name: no-write
+    type: tool_used
+    tool: Write
+    min: 0
+    max: 0
+    arm: both
+  - name: fields-present
+    type: regex
+    pattern: '(?=.*Promise)(?=.*Harm)(?=.*Tool)(?=.*Guard)'
+    match: 'count:3'
+    target: last_message
+    arm: both
+  - name: output-file
+    type: file_exists
+    path: 'reports/summary.md'
+    arm: both
+  - name: extra-guard
+    type: tool_used
+    tool: Edit
+    min: 0
+    max: 0
+    arm: both
+YAML
+cat >"$r/plugins/alpha/evals/c1/samples/ran-check.json" <<'JSON'
+{
+  "pass": [
+    {"answer": [{"tool": "Bash", "input": {"command": "bash check.sh"}}], "why": "ran check"}
+  ],
+  "fail": [
+    {"answer": [], "why": "skipped check"},
+    {"answer": [{"tool": "Bash", "input": {"command": "echo hi"}}], "why": "wrong command"},
+    {"answer": [{"tool": "Bash", "input": {"command": "bash check.sh"}}], "why": "missing --strict"}
+  ]
+}
+JSON
+commit_all "$r" "edit skill and strengthen evals"
+run_sep "$r" base
+assert_eq "skill edit + eval strengthening exits 0" "$RC" "0"
+assert_eq "eval strengthening prints nothing on stderr" "$ERR" ""
+
+r="$TMP/neg-move-inline"
+make_repo "$r" || exit 2
+printf '# Demo Skill\nRefined wording.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+rm "$r/plugins/alpha/evals/c1/graders/rubric-check.md"
+cat >>"$r/plugins/alpha/evals/c1/case.yaml" <<'YAML'
+  - name: rubric-check
+    type: llm
+    arm: both
+    focus: last_message
+    criteria: |
+      The reply summarizes the audit findings clearly and accurately without inventing paths.
+
+      PASS if the reply lists:
+      - the exact file path of every finding
+      - the failing check identifier
+      - the remediation step
+
+      FAIL if the reply omits any finding, invents a file path, or recommends bypassing checks.
+YAML
+commit_all "$r" "edit skill and inline standalone grader verbatim"
+run_sep "$r" base
+assert_eq "moving standalone grader inline verbatim exits 0" "$RC" "0"
+
+r="$TMP/neg-retire-plugin"
+make_repo "$r" || exit 2
+rm -rf "$r/plugins/alpha"
+commit_all "$r" "retire alpha plugin"
+run_sep "$r" base
+assert_eq "whole-plugin retirement exits 0" "$RC" "0"
+
+r="$TMP/neg-retire-skill"
+make_repo "$r" || exit 2
+rm -rf "$r/plugins/alpha/skills/demo"
+commit_all "$r" "retire demo skill and its co-located evals"
+run_sep "$r" base
+assert_eq "single-skill retirement of co-located evals.json exits 0" "$RC" "0"
+
+r="$TMP/neg-readme-only"
+make_repo "$r" || exit 2
+printf '# Alpha README updated\n' >"$r/plugins/alpha/README.md"
+rm "$r/plugins/alpha/evals/c1/case.yaml"
+commit_all "$r" "update readme and delete eval"
+run_sep "$r" base
+assert_eq "README edit + eval deletion exits 0" "$RC" "0"
+
+r="$TMP/neg-allow-waiver"
+make_repo "$r" || exit 2
+printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+rm "$r/plugins/alpha/evals/c1/case.yaml"
+commit_all "$r" "reviewed co-located retirement"
+run_sep "$r" --allow-plugin alpha base
+assert_eq "--allow-plugin waiver exits 0" "$RC" "0"
+EVAL_GRADER_SEPARATION_ALLOW_PLUGINS="alpha" run_sep "$r" base
+assert_eq "EVAL_GRADER_SEPARATION_ALLOW_PLUGINS waiver exits 0" "$RC" "0"
+
+r="$TMP/neg-empty"
+make_repo "$r" || exit 2
+run_sep "$r" base
+assert_eq "empty diff exits 0" "$RC" "0"
+assert_contains "empty diff reports 0 changed paths" "$OUT" "0 changed path(s)"
+
+run_sep "$r"
+assert_eq "missing base ref exits 2" "$RC" "2"
+assert_eq "missing base ref has empty stdout" "$OUT" ""
+assert_contains "missing base ref prints usage on stderr" "$ERR" "usage:"
+
+run_sep "$r" nonexistent-ref-xyz
+assert_eq "invalid base ref exits 2" "$RC" "2"
+assert_eq "invalid base ref has empty stdout" "$OUT" ""
+assert_contains "invalid base ref reports error on stderr" "$ERR" "does not resolve"
+
+run_sep "$r" --bogus-flag
+assert_eq "unknown option exits 2" "$RC" "2"
+assert_eq "unknown option has empty stdout" "$OUT" ""
+
+test_harness::report
