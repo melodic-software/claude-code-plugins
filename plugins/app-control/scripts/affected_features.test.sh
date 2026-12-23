@@ -28,11 +28,14 @@ write() {
   mkdir -p "$(dirname "$1")"
   printf '%s' "$2" >"$1"
 }
-run() {
+run_into_existing() {
   rc=0
-  rm -rf "$T/out"
   python3 -I "$AFFECTED" --out "$T/out" "$@" 2>"$T/stderr" >/dev/null || rc=$?
   err="$(cat "$T/stderr")"
+}
+run() {
+  rm -rf "$T/out"
+  run_into_existing "$@"
 }
 expect() {
   local got
@@ -176,12 +179,11 @@ for kind in symbolic hard; do
   rm -rf "$T/out" && mkdir -p "$T/out"
   printf 'keep\n' >"$T/victim-$kind"
   if [[ $kind == symbolic ]]; then ln -s "$T/victim-$kind" "$T/out/affected.json"; else ln "$T/victim-$kind" "$T/out/affected.json"; fi
-  rc=0
-  python3 -I "$AFFECTED" --out "$T/out" "${PROJECT[@]}" 2>"$T/stderr" >/dev/null || rc=$?
+  run_into_existing "${PROJECT[@]}"
   if [[ $rc == 0 && "$(cat "$T/victim-$kind")" == keep && ! -L "$T/out/affected.json" ]] && python3 -I -c 'import json, sys; json.load(open(sys.argv[1]))' "$T/out/affected.json"; then
     pass "a $kind link at affected.json is replaced and its target left unchanged"
   else
-    fail "a $kind link at affected.json is replaced and its target left unchanged" "rc=$rc victim=$(cat "$T/victim-$kind") $(cat "$T/stderr")"
+    fail "a $kind link at affected.json is replaced and its target left unchanged" "rc=$rc victim=$(cat "$T/victim-$kind") $err"
   fi
 done
 
