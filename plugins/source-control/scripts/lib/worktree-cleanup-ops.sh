@@ -130,6 +130,10 @@ verify_discovery_control() {
   [[ "$found" == *"/worktrees/planted/gitdir"* ]]
 }
 
+cleanup_removal_guard() {
+  worktree_removal_guard "$@"
+}
+
 cleanup_recheck_before_remove() {
   local p="$1" br="$2" expected_v="$3" inc_out="" inc_rc=0 inc_st="" h_out="" h_rc=0 h_new="" h_aged=no
   if ! worktree_skip_guard_checks "$p" "$br"; then

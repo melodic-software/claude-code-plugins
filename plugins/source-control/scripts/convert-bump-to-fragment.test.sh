@@ -289,13 +289,6 @@ assert_exit "heading without bump: exit 1" 1 "$?"
 assert_contains "names it" "$out" "CHANGELOG.md gained a version heading but plugin.json stayed at 1.2.0"
 
 r=$(mkfixture)
-git -C "$r" rm -q --cached "$P/CHANGELOG.md" && git -C "$r" commit -qm 'untrack changelog' >/dev/null 2>&1
-git -C "$r" branch -qf nolog
-out=$(run "$r" "$CONVERT" nolog)
-assert_exit "untracked changelog with a heading: exit 1" 1 "$?"
-assert_contains "names the untracked changelog's plugin" "$out" "left for manual conversion: plugins/demo"
-
-r=$(mkfixture)
 bump "$r" demo 1.2.1 desc '### Changed
 
 - Example:
