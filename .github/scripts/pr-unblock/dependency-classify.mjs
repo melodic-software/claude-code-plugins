@@ -85,11 +85,6 @@ export function subjectJump(message, update) {
   return [single[2], single[3]];
 }
 
-export function subjectMajor(message, update) {
-  const jump = subjectJump(message, update);
-  return jump === null ? null : isMajor(...jump);
-}
-
 export function parseTitle(title, body) {
   const subject = String(title ?? "").replace(PREFIX, "");
   const group = GROUP.exec(subject);
@@ -256,6 +251,9 @@ export function parseConfig(text) {
 }
 
 const dirname = (path) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
+const basename = (path) => path.slice(path.lastIndexOf("/") + 1);
+const trimSlashes = (path) => path.replace(/^\/+|\/+$/g, "");
+const normalizeProject = (name) => name.toLowerCase().replace(/[-_.]+/g, "-");
 
 export function globRegex(pattern) {
   let out = "";
@@ -278,7 +276,7 @@ export function globRegex(pattern) {
 }
 
 function inDirectory(path, directory) {
-  const want = directory.replace(/^\/+|\/+$/g, "");
+  const want = trimSlashes(directory);
   return /[*?]/.test(want) ? globRegex(want).test(dirname(path)) : dirname(path) === want;
 }
 
@@ -289,7 +287,7 @@ const FIX_MANIFESTS = Object.freeze({
 
 export function inFixScope(path, config) {
   const text = String(path ?? "");
-  const name = text.slice(text.lastIndexOf("/") + 1);
+  const name = basename(text);
   return (
     !/^\.github(\/|$)/i.test(text) &&
     Array.isArray(config) &&
@@ -433,7 +431,7 @@ function lockEntryRefusal(key, entry, was) {
   if (typeof name !== "string" || !PACKAGE_NAME.test(name) || typeof entry.version !== "string" || !LOCK_VERSION.test(entry.version)) {
     return `lock-entry:${key}`;
   }
-  const tarball = `${NPM_REGISTRY_TARBALL}${name}/-/${name.slice(name.lastIndexOf("/") + 1)}-${entry.version}.tgz`;
+  const tarball = `${NPM_REGISTRY_TARBALL}${name}/-/${basename(name)}-${entry.version}.tgz`;
   if (entry.link !== undefined || entry.resolved !== tarball) return `lock-resolved:${key}`;
   if (typeof entry.integrity !== "string" || !INTEGRITY.test(entry.integrity)) return `lock-integrity:${key}`;
   return null;
@@ -472,7 +470,7 @@ export function lockRefusal(before, after) {
 const PROJECT = /^([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)(?![^ \t[(=<>!~;@])/;
 const projectOf = (line) => {
   const name = /^[A-Za-z0-9]/.test(line) ? PROJECT.exec(line)?.[1] : null;
-  return name ? name.toLowerCase().replace(/[-_.]+/g, "-") : null;
+  return name ? normalizeProject(name) : null;
 };
 
 const LINE_ENDS = [..."\v\f\x1c\x1d\x1e\x85\u2028\u2029"];
@@ -550,10 +548,10 @@ export function requirementsRefusal(before, after) {
 
 export function fixContentRefusal(path, before, after) {
   const text = String(path ?? "");
-  const name = text.slice(text.lastIndexOf("/") + 1);
+  const name = basename(text);
   if (name === "package.json") return packageJsonRefusal(before, after);
   if (name === "package-lock.json" || name === "npm-shrinkwrap.json") return lockRefusal(before, after);
-  if (/^requirements[^/]*\.(txt|in)$/.test(name)) return requirementsRefusal(before, after);
+  if (FIX_MANIFESTS.pip.test(name)) return requirementsRefusal(before, after);
   return "content-unchecked";
 }
 
@@ -572,7 +570,7 @@ export async function fixRefusal(files, config, { entry, text }) {
 function actionsFile(path, config) {
   return config.some(([eco, folder]) => {
     if (eco !== "github-actions") return false;
-    if (folder.replace(/^\/+|\/+$/g, "") === "") {
+    if (trimSlashes(folder) === "") {
       return WORKFLOW.test(path) || (path.startsWith(".github/actions/") && ACTION.test(path));
     }
     return ACTION.test(path) && inDirectory(path, folder);
@@ -594,7 +592,7 @@ export function contentReason(files, config, extra = new Set()) {
       if (extra.has(path)) {
         continue;
       }
-      const name = path.slice(path.lastIndexOf("/") + 1);
+      const name = basename(path);
       const manifest = pairs.some(([eco, folder]) => MANIFESTS[eco]?.test(name) && inDirectory(path, folder));
       if (!manifest && !(actionsFile(path, pairs) && usesOnly(file.patch))) {
         return `dependabot-content:${path}`;
@@ -674,28 +672,26 @@ export function isSecurityUpdate({ labels = [], body = "" }) {
 }
 
 function collectCommitMetadata(commits) {
-  let metadata = null;
+  const metadata = [];
   for (const item of commits ?? []) {
     if (!isDependabotCommit(item)) continue;
     const message = String(item.commit?.message ?? "");
-    const entries = parseMetadata(message);
-    if (entries === null) continue;
     const resolveMajor = (u) => {
       const jump = subjectJump(message, u);
       return { ...u, major: jump && isMajor(...jump), firstMajor: jump && isFirstMajor(...jump) };
     };
-    metadata = [...(metadata ?? []), ...entries.map((u) => (u.major === null ? resolveMajor(u) : u))];
+    for (const u of parseMetadata(message) ?? []) metadata.push(u.major === null ? resolveMajor(u) : u);
   }
   return metadata;
 }
 
 function resolveUpdates(metadata, titled, reasons) {
-  const updates = metadata?.length ? metadata : titled;
+  const updates = metadata.length ? metadata : titled;
   if (!updates?.length) {
     reasons.push("unparsed-updates");
     return [];
   }
-  if (metadata?.length && titled?.length) {
+  if (metadata.length && titled?.length) {
     const byName = new Map(titled.map((u) => [u.name, u.major]));
     const names = new Set(metadata.map((u) => u.name));
     if (names.size !== byName.size || [...names].some((name) => !byName.has(name)) || metadata.some((u) => byName.get(u.name) !== u.major)) {

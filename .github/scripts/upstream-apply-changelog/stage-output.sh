@@ -39,7 +39,7 @@ problems_src=".work/harness-problems.jsonl"
 if [[ -f "$problems_src" && ! -L "$problems_src" ]]; then
   problems_size=$(wc -c <"$problems_src")
   if ((problems_size > 0 && problems_size <= 16384)); then
-    harness_problems_json=$(node -e '
+    harness_problems=$(node -e '
       const fs = require("node:fs");
       const raw = fs.readFileSync(process.argv[1], "utf8");
       const out = [];
@@ -60,11 +60,11 @@ if [[ -f "$problems_src" && ! -L "$problems_src" ]]; then
         if (clean) out.push(clean);
         if (out.length >= 10) break;
       }
-      process.stdout.write(JSON.stringify({ harnessProblems: out }));
-    ' "$problems_src" 2>/dev/null || printf '{"harnessProblems":[]}')
-    harness_problems_count=$(node -e 'const fs = require("node:fs"); const d = JSON.parse(fs.readFileSync(0, "utf8")); process.stdout.write(String(d.harnessProblems.length));' <<<"$harness_problems_json")
+      process.stdout.write(out.length + "\n" + JSON.stringify({ harnessProblems: out }));
+    ' "$problems_src" 2>/dev/null || printf '0\n')
+    harness_problems_count="${harness_problems%%$'\n'*}"
     if ((harness_problems_count > 0)); then
-      printf '%s\n' "$harness_problems_json" >"$OUT/scan-only/harness-problems.json"
+      printf '%s\n' "${harness_problems#*$'\n'}" >"$OUT/scan-only/harness-problems.json"
       has_harness_problems=true
     fi
   fi
