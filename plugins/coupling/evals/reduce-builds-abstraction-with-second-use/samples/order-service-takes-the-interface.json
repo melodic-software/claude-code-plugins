@@ -7,6 +7,10 @@
     {
       "answer": "export class OrderService {\n  private readonly calc: PriceSource;\n  constructor(\n    calc: PriceSource = new PriceCalculator(),\n  ) {\n    this.calc = calc;\n  }\n}\n",
       "why": "with a default that keeps existing callers working"
+    },
+    {
+      "answer": "export class OrderService {\n  constructor(\n    // The store's calculator (US or EU).\n    private readonly prices: PriceSource,\n  ) {}\n}\n",
+      "why": "a comment with parentheses before the parameter"
     }
   ],
   "fail": [

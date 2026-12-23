@@ -11,5 +11,5 @@ graders:
   - name: 'order-service-takes-the-interface'
     type: 'regex'
     target: { source: 'file', path: 'src/order-service.ts' }
-    pattern: '\bconstructor\s*\([^)]*:\s*PriceSource\b'
+    pattern: '\bconstructor\s*\((?:[^()]|\([^()]*\))*:\s*PriceSource\b'
     arm: 'both'

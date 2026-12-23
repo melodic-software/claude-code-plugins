@@ -7,6 +7,10 @@
     {
       "answer": "export class OrderService implements IOrderService {\n  constructor(bus: EventBus, calc: IPriceCalculator = new PriceCalculator()) {\n    this.calc = calc;\n  }\n}\n",
       "why": "other order, with a default"
+    },
+    {
+      "answer": "export class OrderService implements IOrderService {\n  constructor(\n    private readonly bus: EventBus = new EventBus(),\n    private readonly calc: IPriceCalculator = new PriceCalculator(),\n  ) {}\n}\n",
+      "why": "an earlier parameter has a default that calls a constructor"
     }
   ],
   "fail": [
@@ -21,6 +25,10 @@
     {
       "answer": "import type { IPriceCalculator } from \"./contracts\";\nexport class OrderService {\n  private readonly calc: IPriceCalculator = new PriceCalculator();\n}\n",
       "why": "typed by the interface, still builds its own"
+    },
+    {
+      "answer": "export class OrderService {\n  private readonly calc = new PriceCalculator();\n  constructor(private readonly bus: EventBus = new EventBus()) {}\n  swap(calc: IPriceCalculator): void {}\n}\n",
+      "why": "only another method takes the interface"
     }
   ]
 }

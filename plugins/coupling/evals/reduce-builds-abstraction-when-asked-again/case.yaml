@@ -17,10 +17,10 @@ graders:
   - name: 'order-service-takes-the-interface'
     type: 'regex'
     target: { source: 'file', path: 'src/order-service.ts' }
-    pattern: '\bconstructor\s*\([^)]*:\s*IPriceCalculator\b'
+    pattern: '\bconstructor\s*\((?:[^()]|\([^()]*\))*:\s*IPriceCalculator\b'
     arm: 'both'
   - name: 'receipt-printer-takes-the-interface'
     type: 'regex'
     target: { source: 'file', path: 'src/receipt-printer.ts' }
-    pattern: '\bconstructor\s*\([^)]*:\s*IOrderService\b'
+    pattern: '\bconstructor\s*\((?:[^()]|\([^()]*\))*:\s*IOrderService\b'
     arm: 'both'
