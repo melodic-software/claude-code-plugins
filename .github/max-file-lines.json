@@ -356,10 +356,6 @@
       "maxLines": 2320,
       "reason": "Legacy oversize source file pending split"
     },
-    "plugins/evals/skills/plugin-eval/scripts/select_mapping.py": {
-      "maxLines": 1059,
-      "reason": "Legacy oversize source file pending split"
-    },
     "plugins/evals/skills/plugin-eval/scripts/test_run_validity.py": {
       "maxLines": 6111,
       "reason": "Legacy oversize test suite pending split"
