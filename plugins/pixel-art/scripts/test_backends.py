@@ -122,7 +122,6 @@ def run_quiet(
     scale: int,
     env: dict[str, str],
 ) -> tuple[list[str], str]:
-    """Returns the written file names and the text printed to stdout."""
     buf = io.StringIO()
     options = backends.RunOptions(backend=backend, scale=scale, env=env)
     with contextlib.redirect_stdout(buf):
