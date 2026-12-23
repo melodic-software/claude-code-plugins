@@ -483,8 +483,9 @@ lasts through compaction. The settings are the six `away_*` options in "Options 
 ### go-with-recommendations
 
 The return counterpart to `step-away`. Accepts the recommendations in the agent's latest message,
-plus any exceptions you state in plain words, after a full evidence check (through
-`/discipline:do-your-research full` when that plugin is on, otherwise an inline audit of the
+plus any exceptions you state in plain words. It keeps a recommendation verified earlier in the
+session whose evidence has not changed, and a judgment call that is not consequential, and checks the
+rest (through `/discipline:do-your-research` when that plugin is on, otherwise an inline audit of the
 pending recommendations). A recommendation that changed or cannot be confirmed comes back with
 the old value, the new value and why, instead of being carried out. During an absence it accepts
 recommendations parked in the report, never a refused action, which waits for your return. A bare
