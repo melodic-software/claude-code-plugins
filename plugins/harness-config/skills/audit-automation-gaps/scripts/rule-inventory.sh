@@ -209,6 +209,9 @@ read_status() {
   else echo ok; fi
 }
 
+declared_field() { awk -F'\t' -v k="rule_inventory.declared.$1.$2" '$1 == k {print $2}' <<<"$flat"; }
+org_standards() { bash "$plugin_root/scripts/org-standards.sh" "$1" --root "$root"; }
+
 home="docs/conventions"
 skip=""
 if [[ ! -r "$resolve_home" ]]; then
@@ -241,9 +244,9 @@ case "$status" in
     else
       n=0
       while :; do
-        r="$(awk -F'\t' -v k="rule_inventory.declared.$n.rule" '$1 == k {print $2}' <<<"$flat")"
-        e="$(awk -F'\t' -v k="rule_inventory.declared.$n.enforcer" '$1 == k {print $2}' <<<"$flat")"
-        g="$(awk -F'\t' -v k="rule_inventory.declared.$n.rung" '$1 == k {print $2}' <<<"$flat")"
+        r="$(declared_field "$n" rule)"
+        e="$(declared_field "$n" enforcer)"
+        g="$(declared_field "$n" rung)"
         [[ -n "$r$e$g" ]] || break
         if [[ "$g" == semgrep-rule ]]; then
           note "declared: item $n names semgrep-rule, read as syntax-pattern-rule (renamed in ladder 3.0.0)"
@@ -346,7 +349,7 @@ for s in .claude/skills/*/SKILL.md; do
 done
 
 review_n=0
-bash "$plugin_root/scripts/org-standards.sh" review --root "$root" >"$work/review.md" 2>"$work/review.err"
+org_standards review >"$work/review.md" 2>"$work/review.err"
 case $? in
   0)
     label=REVIEW.md
@@ -362,9 +365,9 @@ case $? in
 esac
 while IFS=$'\t' read -r layer _; do
   [[ -z "$layer" ]] || note "review: the personal standards subscription $layer is present, not counted: it is the user's, not this repository's"
-done < <(bash "$plugin_root/scripts/org-standards.sh" subscriptions --root "$root" 2>/dev/null || true)
-if org_index=$(bash "$plugin_root/scripts/org-standards.sh" index --root "$root" 2>/dev/null) &&
-  org_dir=$(bash "$plugin_root/scripts/org-standards.sh" dir --root "$root" 2>/dev/null) &&
+done < <(org_standards subscriptions 2>/dev/null || true)
+if org_index=$(org_standards index 2>/dev/null) &&
+  org_dir=$(org_standards dir 2>/dev/null) &&
   org_dir=$(cd "$org_dir" && pwd -P); then
   org_n=0 org_missing=""
   while IFS= read -r f; do
