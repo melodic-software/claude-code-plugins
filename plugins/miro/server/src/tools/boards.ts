@@ -4,6 +4,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
 import { jsonResponse } from "../response.ts";
+import { collectUpTo } from "./collect.ts";
+import { boardIdSchema } from "./schemas.ts";
 
 const SHARING_ACCESS = ["private", "view", "comment", "edit"] as const;
 type SharingAccess = (typeof SHARING_ACCESS)[number];
@@ -80,15 +82,11 @@ export function registerBoardTools(
     },
     { readOnlyHint: true, openWorldHint: true },
     async ({ query, limit }) => {
-      const boards: Array<{ id: string; name: string; viewLink: string }> = [];
-      for await (const board of api.getAllBoards({ query })) {
-        boards.push({
-          id: board.id ?? "",
-          name: board.name ?? "",
-          viewLink: board.viewLink ?? "",
-        });
-        if (boards.length >= limit) break;
-      }
+      const boards = await collectUpTo(api.getAllBoards({ query }), limit, (board) => ({
+        id: board.id ?? "",
+        name: board.name ?? "",
+        viewLink: board.viewLink ?? "",
+      }));
       return jsonResponse(boards);
     },
   );
@@ -97,7 +95,7 @@ export function registerBoardTools(
     "miro_get_board",
     "Get one Miro board's metadata by ID. Use this to check a board's name, description or when it was last modified. Returns { id, name, description, viewLink, createdAt, modifiedAt }. It does not return sharing settings, owner or members, or the board's items; list items with miro_list_board_items.",
     {
-      board_id: z.string().describe("The board ID"),
+      board_id: boardIdSchema,
     },
     { readOnlyHint: true, openWorldHint: true },
     async ({ board_id }) => {
@@ -117,7 +115,7 @@ export function registerBoardTools(
     "miro_update_board",
     "Update a Miro board's name, description or link sharing access. Use this to rename a board, change its description or change who can open it by link. Only the fields you pass change; omitted fields keep their current values. Returns the board's { id, name, viewLink, sharingPolicy } after the update.",
     {
-      board_id: z.string().describe("The board ID"),
+      board_id: boardIdSchema,
       name: z.string().optional().describe("New board name"),
       description: z.string().optional().describe("New board description"),
       sharing_access: sharingAccessEnum,
