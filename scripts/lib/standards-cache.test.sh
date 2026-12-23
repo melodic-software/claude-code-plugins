@@ -102,4 +102,20 @@ else
   fail "filter_paths exclude-only mismatch: got [$filtered]"
 fi
 
+cat >"$TMP/other-remotes.yml" <<'YAML'
+remotes:
+  - git_url: https://github.com/melodic-software/standards
+  - ref: main
+    git_url: "https://example.invalid/hooks"
+pre-commit:
+  jobs:
+    - run: echo git_url
+YAML
+got="$(standards_cache::other_remotes "$TMP/other-remotes.yml")"
+if [[ "$got" == https://example.invalid/hooks ]]; then
+  ok "other_remotes prints each remote that is not standards"
+else
+  fail "other_remotes mismatch: got [$got]"
+fi
+
 test_harness::report

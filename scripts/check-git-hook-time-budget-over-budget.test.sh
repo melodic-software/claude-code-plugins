@@ -14,7 +14,7 @@ over="$r/scripts/git-hook-over-budget.txt"
 printf '%s\n' 'commit-entry linux 400' 'commit-entry windows 400' >"$over"
 out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)"
 rc=$?
-if ((rc == 1)) && [[ "$out" == *"FAIL: commit-entry alone took"*"repositories that pull lefthook-remote.yml"* ]]; then
+if ((rc == 1)) && [[ "$out" == *"FAIL: commit-entry alone took"*"the repositories that load it"*"Fix: "*"Not a fix: "* ]]; then
   ok "a slow plugin entry excluded here fails below the size its over-budget row names"
 else
   fail "the excluded entry should fail at 120 lines when its row starts at 400 (exit $rc): $out"

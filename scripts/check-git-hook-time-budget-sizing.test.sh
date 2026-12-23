@@ -31,8 +31,8 @@ if ((rc == 1)); then
 else
   fail "an over-budget hook should exit 1, got $rc: $out"
 fi
-if [[ "$out" == *"FAIL: pre-commit took"*"slowest entry: commit-entry"* ]]; then
-  ok "the failure names the hook and its slowest entry"
+if [[ "$out" == *"FAIL: pre-commit took"*"over its scaled budget of 0.200 s"*"slowest entry: commit-entry at "*"(.lefthook/pre-commit/commit-entry.sh). Fix: "*"Not a fix: a row in scripts/git-hook-budget-exempt.txt"* ]]; then
+  ok "the failure names the hook, its time and budget, its slowest entry with its file, the fix and what is not a fix"
 else
   fail "the failure should name pre-commit and commit-entry: $out"
 fi
@@ -129,7 +129,7 @@ r="$TMP/ci"
 make_root "$r" ':' ':'
 out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --sizes 120 --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 2>&1)"
 rc=$?
-if [[ $rc -eq 1 && "$out" == *"skip-entry"*"FAIL: no-such-tool is not installed on this runner"* ]]; then
+if [[ $rc -eq 1 && "$out" == *"skip-entry"*"FAIL: no-such-tool is not installed on this runner"*"Fix: install it"* ]]; then
   ok "in CI an entry whose tool is missing fails the gate with the tool's name"
 else
   fail "expected exit 1 naming no-such-tool under GITHUB_ACTIONS=true (rc $rc): $out"
