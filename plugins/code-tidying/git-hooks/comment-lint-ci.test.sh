@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/code-tidying/git-hooks/comment-lint.sh plugins/code-tidying/git-hooks/comment-lint.py plugins/code-tidying/git-hooks/entries.json plugins/code-tidying/lib/git-hooks/check-lib.sh plugins/code-tidying/scripts/comment-settings.sh plugins/code-tidying/lib/resolve-convention-home.sh plugins/code-tidying/lib/parse-concern-value.sh plugins/code-tidying/lib/yaml-subset.awk plugins/code-tidying/scripts/comment-census.py
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG CLAUDECODE AI_AGENT
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG CLAUDECODE AI_AGENT STANDARDS_DIR
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -187,6 +187,29 @@ out="$(run_gate "$clone")"
 check 'a base team file looser than the org file still blocks' '1' "$?"
 check 'a base team file looser than the org file is named' '1' \
   "$(grep -c "^comment-settings: $TEAM sets comment_lint: off, looser than block in $ORG; block stands$" <<<"$out")"
+
+clone="$(new_clone standards off)"
+git -C "$TMP/origin.standards" rm -q "$TEAM"
+mkdir -p "$TMP/origin.standards/docs/conventions"
+printf 'standards_repository: acme/rules\n' >"$TMP/origin.standards/docs/conventions/source-control.yaml"
+commit_all "$TMP/origin.standards" 'the base names a standards repository'
+git -C "$clone" fetch -q origin
+git -C "$clone" checkout -q -B feature origin/main
+planted >>"$clone/src/app.py"
+git -C "$clone" rm -q docs/conventions/source-control.yaml
+commit_all "$clone" 'planted, standards_repository removed'
+out="$(run_gate "$clone")"
+check 'a named standards repository with no checkout does not fail the change' '0' "$?"
+check 'a named standards repository with no checkout is reported' '1' "$(grep -c 'comment_lint acme/rules:.*did not run$' <<<"$out")"
+mkdir -p "$clone/rel/components/comment-policy"
+printf 'comment_posture: necessary\ncomment_lint: block\n' >"$clone/rel/components/comment-policy/comment-policy.org.yaml"
+STANDARDS_DIR=rel run_gate "$clone" >/dev/null
+check 'a relative STANDARDS_DIR is read from the directory the gate runs in' '1' "$?"
+shipped="$clone/.git/info/lefthook-remotes/rules-main/components/comment-policy"
+mkdir -p "$shipped"
+printf 'comment_posture: necessary\ncomment_lint: block\n' >"$shipped/comment-policy.org.yaml"
+run_gate "$clone" >/dev/null
+check 'the base names a standards repository: its level blocks, though the branch removes the name' '1' "$?"
 
 clone="$(new_clone personal block)"
 planted >>"$clone/src/app.py"

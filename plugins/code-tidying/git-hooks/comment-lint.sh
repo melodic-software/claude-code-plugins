@@ -31,7 +31,9 @@ A key a comment-policy file does not set is read from the same layer's
 code-tidying.yaml or code-tidying.local.yaml, named on stderr as a key to move.
 The org baseline <home>/comment-policy.org.yaml sits below the team file: its lists
 join the team's, and the team file may tighten its comment_lint and comment_posture,
-never loosen them (a looser team value is named on stderr).
+never loosen them (a looser team value is named on stderr). A repository without that file
+whose <home>/source-control.yaml sets standards_repository reads it from a checkout of that
+repository; with no checkout, stderr says so and only the repository's own files apply.
 explanatory (and strict, balanced, conservative) runs nothing; auto and aggressive
 read as necessary.
 
