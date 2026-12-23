@@ -22,7 +22,7 @@ rdt_lines_to() {
 
 rdt_resolve_all() {
   local p i a rem r
-  local -a todo=() res=() lines=()
+  local -a todo=() lines=()
   local -A seen=()
   for p in "$@"; do
     [[ -n "$p" && -z "${RDT_RES[$p]+x}" && -z "${seen[$p]+x}" ]] || continue
@@ -46,7 +46,7 @@ rdt_resolve_all() {
   [[ "${todo[*]}" != *$'\n'* ]] && rdt_lines_to lines "${#todo[@]}" realpath -m -- "${todo[@]}" && ok=1
   for ((i = 0; i < ${#todo[@]}; i++)); do
     if ((ok)) && [[ -n "${lines[i]}" ]]; then
-      res[i]="${lines[i]}"
+      RDT_RES[${todo[i]}]="${lines[i]}"
       continue
     fi
     rdt_deadline
@@ -58,18 +58,15 @@ rdt_resolve_all() {
     else
       rdt_join_to r "$a" "$rem"
     fi
-    res[i]="$r"
+    RDT_RES[${todo[i]}]="$r"
   done
-  for ((i = 0; i < ${#todo[@]}; i++)); do RDT_RES[${todo[i]}]="${res[i]}"; done
 }
 
 rdt_winmap_all() {
-  local p i a rem r
-  local -a todo=() ancestors=() rems=() uniq=() lines=()
-  local -A seen=() amap=()
+  local p
+  local -a todo=()
   for p in "$@"; do
-    [[ -n "$p" && -z "${RDT_WMAP[$p]+x}" && -z "${seen[$p]+x}" ]] || continue
-    seen[$p]=1
+    [[ -n "$p" && -z "${RDT_WMAP[$p]+x}" ]] || continue
     RDT_WMAP[$p]="$p"
     ((RDT_WIN)) || continue
     rdt_is_unc "$p" && continue
