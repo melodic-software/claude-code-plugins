@@ -22,7 +22,6 @@ Stdlib only. Python 3.9+.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import pathlib
 import re
@@ -32,7 +31,9 @@ from typing import Any, NoReturn
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
 
+from gate_common import sha256_hex, write_json
 from repo_tree_adapters import ADAPTERS
 
 SCHEMA = "discovery-output/v1"
@@ -51,10 +52,6 @@ BARE_URL_RE = re.compile(r"(?<![(<\"'])(https?://[^\s)\]>\"'`]+)", re.IGNORECASE
 def fail(code: int, message: str) -> NoReturn:
     sys.stderr.write(f"parse_discovery: ERROR: {message}\n")
     sys.exit(code)
-
-
-def sha256_hex(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
 
 
 def normalize_url(url: str, strip_punct: bool = False) -> str | None:
@@ -219,7 +216,7 @@ def extract_repo_tree_urls(data: bytes, args) -> tuple:
     return urls, adapter.base_url(args.owner, args.repo, args.ref), repository
 
 
-def _validate_cli_args(args: argparse.Namespace) -> bool:
+def _validate_cli_args(args: argparse.Namespace) -> None:
     repo_rung = args.rung == "repo-tree"
     if not args.snapshot or not args.rung or not (args.base_url or repo_rung):
         fail(
@@ -242,13 +239,12 @@ def _validate_cli_args(args: argparse.Namespace) -> bool:
         )
     if not repo_rung and normalize_url(args.base_url) is None:
         fail(2, f"--base-url {args.base_url!r} is not a valid http(s) URL.")
-    return repo_rung
 
 
 def _extract_urls_for_rung(
-    data: bytes, args: argparse.Namespace, repo_rung: bool
+    data: bytes, args: argparse.Namespace
 ) -> tuple[list[str], str, dict[str, Any] | None]:
-    if repo_rung:
+    if args.rung == "repo-tree":
         return extract_repo_tree_urls(data, args)
     if args.rung == "sitemap-xml":
         return extract_sitemap_xml_urls(data), args.base_url, None
@@ -299,7 +295,7 @@ def main(argv=None) -> int:
         sys.stdout.buffer.write((normalized + "\n").encode("utf-8"))
         return 0
 
-    repo_rung = _validate_cli_args(args)
+    _validate_cli_args(args)
     try:
         with pathlib.Path(args.snapshot).open("rb") as fh:
             data = fh.read()
@@ -312,7 +308,7 @@ def main(argv=None) -> int:
             f"artifact is a failed fetch, not an empty site.",
         )
 
-    urls, base_url, repository = _extract_urls_for_rung(data, args, repo_rung)
+    urls, base_url, repository = _extract_urls_for_rung(data, args)
 
     unique = sorted(set(urls))
     output: dict[str, Any] = {
@@ -329,15 +325,7 @@ def main(argv=None) -> int:
     }
     if repository is not None:
         output["repository"] = repository
-    payload = (json.dumps(output, indent=2, sort_keys=True) + "\n").encode("utf-8")
-    if args.out == "-":
-        sys.stdout.buffer.write(payload)
-    else:
-        try:
-            with pathlib.Path(args.out).open("wb") as fh:
-                fh.write(payload)
-        except OSError as exc:
-            fail(2, f"cannot write output {args.out!r}: {exc}")
+    write_json(output, args.out, "output", fail)
     return 0
 
 

@@ -19,7 +19,6 @@ Stdlib only. Python 3.9+.
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
 from typing import Any, NoReturn
@@ -27,13 +26,13 @@ from typing import Any, NoReturn
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "lib"))
-from gate_common import Failures, is_int, reject_duplicate_keys  # noqa: E402  (shared gate primitives)
+from gate_common import Failures, is_int, load_json, run_gate  # noqa: E402  (shared gate primitives)
+from parse_discovery import RUNGS as DISCOVERY_RUNGS  # noqa: E402  (the producer owns these)
+from parse_discovery import SCHEMA as DISCOVERY_SCHEMA  # noqa: E402
 from parse_discovery import normalize_url  # noqa: E402  (URL identity has ONE owner)
 
 LINKMAP_SCHEMA = "link-map/v1"
-DISCOVERY_SCHEMA = "discovery-output/v1"
 CLASSIFICATIONS = ("in-corpus", "companion", "referenced-external", "ignore")
-DISCOVERY_RUNGS = ("llms-txt", "sitemap-xml", "sitemap-md", "repo-tree")
 ROW_RUNGS = ("seed", *DISCOVERY_RUNGS)
 
 LINKMAP_KEYS = {"schema", "topic", "seeds", "bounds", "rows"}
@@ -54,18 +53,6 @@ def is_nonempty_string_list(value) -> bool:
         and bool(value)
         and all(isinstance(item, str) and item for item in value)
     )
-
-
-def load_json(path: str, what: str):
-    try:
-        with Path(path).open("rb") as fh:
-            raw = fh.read()
-    except OSError as exc:
-        fail(2, f"cannot read {what} {path!r}: {exc}")
-    try:
-        return json.loads(raw, object_pairs_hook=reject_duplicate_keys)
-    except ValueError as exc:
-        fail(2, f"{what} {path!r} is not parseable JSON: {exc}.")
 
 
 def check_repository(path: str, repository, seeds: list) -> None:
@@ -301,14 +288,14 @@ def main(argv=None) -> int:
             "docpage-digest runs instead.",
         )
 
-    linkmap = load_json(args.linkmap, "link map")
+    linkmap = load_json(args.linkmap, "link map", fail)
     seeds, max_resources, rows = _validate_linkmap_header(linkmap)
 
     rungs_by_url: dict[str, set[str]] = {seed: {"seed"} for seed in seeds}
     discovery_counts: dict[str, tuple[str, int]] = {}
     for path in args.discovery:
         rung, urls = check_discovery_output(
-            path, load_json(path, "discovery output"), seeds
+            path, load_json(path, "discovery output", fail), seeds
         )
         discovery_counts[path] = (rung, len(urls))
         for url in urls:
@@ -364,11 +351,4 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except Exception as exc:
-        sys.stderr.write(
-            f"check_linkmap: ERROR: internal failure {type(exc).__name__}: "
-            f"{exc}. This is a gate bug; the run is NOT clean.\n"
-        )
-        sys.exit(3)
+    run_gate("check_linkmap", main)
