@@ -200,8 +200,13 @@ if command -v pwsh >/dev/null 2>&1; then
     printf '%s\n' 'function New-PesterConfiguration { @{ Run = @{}; Output = @{} } }' \
       "function Invoke-Pester { param(\$Configuration) Write-Output 'pester $version' }" >"$module/Pester.psm1"
   done
+  cat >"$WORK/kindle-with-fixture-modules.ps1" <<'PS1'
+param($Modules, $Script)
+$env:PSModulePath = $Modules, (Join-Path $PSHOME 'Modules') -join [IO.Path]::PathSeparator
+& $Script
+PS1
   pwsh_rc=0
-  pwsh_out="$(cd "$ROOT" && PSModulePath="$WORK/modules" pwsh -NoProfile -NonInteractive -File "${PWSH_RUNNER%/*}/run-kindle-pester.ps1" 2>&1 | tr -d '\r')" || pwsh_rc=$?
+  pwsh_out="$(cd "$ROOT" && pwsh -NoProfile -NonInteractive -File "$WORK/kindle-with-fixture-modules.ps1" "$WORK/modules" "${PWSH_RUNNER%/*}/run-kindle-pester.ps1" 2>&1 | tr -d '\r')" || pwsh_rc=$?
   expect_pwsh "run-kindle-pester.ps1 runs the Pester inside the bounds, not the newest installed" 0 "pester 5.99.98"
   mkdir -p "$WORK/${dlss_key%/*}"
   cat >"$WORK/$dlss_key" <<'PS1'

@@ -12,7 +12,7 @@ run_checks_excludes::list() {
   }
   base_settings="$(git show "$base:$file" 2>/dev/null)" || base_settings='{}'
   listed="$(jq -rs --arg option "$option" '
-    def exclusions: [(.[$option + "Exclude"] // "") | splits("\\s+") | select(. != "")];
+    def exclusions: [(.[$option + "Exclude"] // "") | splits("[[:space:]]+") | select(. != "")];
     def tree: capture("^(?<path>:\\(exclude\\)[^*?\\[\\\\]+?)(/(\\*\\*)?)?$").path;
     def excludes_no_more_than($known):
       . == $known
