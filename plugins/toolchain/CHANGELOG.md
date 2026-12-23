@@ -3,6 +3,12 @@
 All notable changes to the `toolchain` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.6.7] - 2026-12-23
+
+### Changed
+
+- The lane record script reads each cited file from git once per run instead of once per command.
+
 ## [3.6.6] - 2026-12-23
 
 ### Changed
