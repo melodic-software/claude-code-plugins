@@ -20,7 +20,7 @@ import { clusterSources, evaluateSources, resolveConsensus } from './trust-model
 
 export function computeEffectiveVendorOrder(opts, settings) {
   if (opts.vendorOrder) return opts.vendorOrder
-  const rankOf = (v) => settings.vendors[v].rank ?? Number.MAX_VALUE
+  const rankOf = (v) => settings.vendors[v].rank ?? Number.POSITIVE_INFINITY
   return ['claude', 'codex', 'gemini'].sort((a, b) => rankOf(a) - rankOf(b))
 }
 

@@ -132,6 +132,7 @@ test('vendor order follows --vendor-order, then ranks with unranked and equal ve
     })
   assert.deepEqual(order([], {}), ['claude', 'codex', 'gemini'])
   assert.deepEqual(order([], { gemini: 2 }), ['gemini', 'claude', 'codex'])
+  assert.deepEqual(order([], { gemini: Number.MAX_VALUE }), ['gemini', 'claude', 'codex'])
   assert.deepEqual(order([], { claude: 5, codex: 1, gemini: 1 }), ['codex', 'gemini', 'claude'])
   assert.deepEqual(order(['--vendor-order', 'gemini,codex'], { claude: 1 }), ['gemini', 'codex'])
   assert.deepEqual(order(['--vendor-order', ''], { claude: 1 }), [])
