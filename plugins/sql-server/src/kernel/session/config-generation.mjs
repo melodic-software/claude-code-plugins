@@ -5,7 +5,7 @@ import { classifyConfigDiff, planReload } from '../policy/config-diff.mjs';
 import { anyFenceRefusal, resolveFences } from '../policy/project-fence.mjs';
 import { ToolInputError } from '../policy/refusals.mjs';
 import { configFingerprint, fileFingerprint } from './config-fingerprint.mjs';
-import { compareConnectionIdentity } from './pool-registry.mjs';
+import { authOf, compareConnectionIdentity } from './pool-registry.mjs';
 import { formatEvent } from './session.mjs';
 
 /** A read this close to the file's mtime is repeated on the next call: a second write in the same mtime tick leaves the markers equal (S77). */
@@ -20,7 +20,6 @@ const firstProblem = (message) => {
   return next === undefined ? head : `${head} ${next}`;
 };
 const sameMarkers = (a, b) => a !== undefined && b !== undefined && a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs && a.size === b.size;
-const authOf = (binding, role) => (role === 'write' ? binding.write?.auth : binding.auth);
 const pointers = (changes) => changes.map(({ pointer }) => pointer);
 const encoder = new TextEncoder();
 const KEEP_TEXT_FLAGS = Object.freeze([

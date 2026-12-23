@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { DriverError } from '../../kernel/session/driver-error.mjs';
+import { LOGIN_FAILED } from '../../kernel/session/pool-registry.mjs';
 
 /** How long close() and reset() wait for the driver before giving up on the connection. */
 const ADAPTER_DEADLINE_MS = 5_000;
@@ -8,7 +9,6 @@ const ENCRYPT = Object.freeze({ strict: 'strict', mandatory: true, optional: fal
 
 const TLS_CODE = /CERT|SELF_SIGNED|UNABLE_TO_VERIFY|UNABLE_TO_GET_ISSUER|ERR_TLS|ERR_SSL|EPROTO/;
 const UNREACHABLE_CODE = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'EADDRNOTAVAIL', 'ECONNRESET', 'EPIPE']);
-const LOGIN_FAILED = 18456;
 
 /**
  * Picks the server error number for a failed sign-in, preferring a specific error (such as 4060

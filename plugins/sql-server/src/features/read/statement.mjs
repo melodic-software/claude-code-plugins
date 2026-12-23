@@ -7,6 +7,7 @@ import {
   refuse,
   tokenizeOrRefuse,
 } from '../../kernel/policy/statement.mjs';
+import { RESERVED_KEYWORDS } from '../../kernel/policy/cross-database.mjs';
 
 const SELECT_REFUSALS = new Map([
   ['INTO', 'SELECT ... INTO writes a table'],
@@ -133,28 +134,7 @@ const RESERVED = new Set([
   'VALUES', 'VIEW',
 ]);
 
-// The SQL Server reserved keywords, from
-// https://learn.microsoft.com/en-us/sql/t-sql/language-elements/reserved-keywords-transact-sql
-const RESERVED_KEYWORDS = Object.freeze([
-  'ADD', 'ALL', 'ALTER', 'AND', 'ANY', 'AS', 'ASC', 'AUTHORIZATION', 'BACKUP', 'BEGIN', 'BETWEEN', 'BREAK', 'BROWSE',
-  'BULK', 'BY', 'CASCADE', 'CASE', 'CHECK', 'CHECKPOINT', 'CLOSE', 'CLUSTERED', 'COALESCE', 'COLLATE', 'COLUMN',
-  'COMMIT', 'COMPUTE', 'CONSTRAINT', 'CONTAINS', 'CONTAINSTABLE', 'CONTINUE', 'CONVERT', 'CREATE', 'CROSS', 'CURRENT',
-  'CURRENT_DATE', 'CURRENT_TIME', 'CURRENT_TIMESTAMP', 'CURRENT_USER', 'CURSOR', 'DATABASE', 'DBCC', 'DEALLOCATE',
-  'DECLARE', 'DEFAULT', 'DELETE', 'DENY', 'DESC', 'DISK', 'DISTINCT', 'DISTRIBUTED', 'DOUBLE', 'DROP', 'DUMP', 'ELSE',
-  'END', 'ERRLVL', 'ESCAPE', 'EXCEPT', 'EXEC', 'EXECUTE', 'EXISTS', 'EXIT', 'EXTERNAL', 'FETCH', 'FILE', 'FILLFACTOR',
-  'FOR', 'FOREIGN', 'FREETEXT', 'FREETEXTTABLE', 'FROM', 'FULL', 'FUNCTION', 'GOTO', 'GRANT', 'GROUP', 'HAVING',
-  'HOLDLOCK', 'IDENTITY', 'IDENTITY_INSERT', 'IDENTITYCOL', 'IF', 'IN', 'INDEX', 'INNER', 'INSERT', 'INTERSECT', 'INTO',
-  'IS', 'JOIN', 'KEY', 'KILL', 'LEFT', 'LIKE', 'LINENO', 'LOAD', 'MERGE', 'NATIONAL', 'NOCHECK', 'NONCLUSTERED', 'NOT',
-  'NULL', 'NULLIF', 'OF', 'OFF', 'OFFSETS', 'ON', 'OPEN', 'OPENDATASOURCE', 'OPENQUERY', 'OPENROWSET', 'OPENXML',
-  'OPTION', 'OR', 'ORDER', 'OUTER', 'OVER', 'PERCENT', 'PIVOT', 'PLAN', 'PRECISION', 'PRIMARY', 'PRINT', 'PROC',
-  'PROCEDURE', 'PUBLIC', 'RAISERROR', 'READ', 'READTEXT', 'RECONFIGURE', 'REFERENCES', 'REPLICATION', 'RESTORE',
-  'RESTRICT', 'RETURN', 'REVERT', 'REVOKE', 'RIGHT', 'ROLLBACK', 'ROWCOUNT', 'ROWGUIDCOL', 'RULE', 'SAVE', 'SCHEMA',
-  'SECURITYAUDIT', 'SELECT', 'SEMANTICKEYPHRASETABLE', 'SEMANTICSIMILARITYDETAILSTABLE', 'SEMANTICSIMILARITYTABLE',
-  'SESSION_USER', 'SET', 'SETUSER', 'SHUTDOWN', 'SOME', 'STATISTICS', 'SYSTEM_USER', 'TABLE', 'TABLESAMPLE', 'TEXTSIZE',
-  'THEN', 'TO', 'TOP', 'TRAN', 'TRANSACTION', 'TRIGGER', 'TRUNCATE', 'TRY_CONVERT', 'TSEQUAL', 'UNION', 'UNIQUE',
-  'UNPIVOT', 'UPDATE', 'UPDATETEXT', 'USE', 'USER', 'VALUES', 'VARYING', 'VIEW', 'WAITFOR', 'WHEN', 'WHERE', 'WHILE',
-  'WITH', 'WITHIN', 'WRITETEXT',
-]);
+const READ_RESERVED_KEYWORDS = new Set([...RESERVED_KEYWORDS, 'WITHIN']);
 
 /** The reserved keywords a single SELECT may hold outside parentheses. */
 export const SELECT_RESERVED_KEYWORDS = Object.freeze([
@@ -167,7 +147,7 @@ export const SELECT_RESERVED_KEYWORDS = Object.freeze([
   'TABLESAMPLE', 'THEN', 'TOP', 'TRY_CONVERT', 'UNION', 'UNPIVOT', 'USER', 'WHEN', 'WHERE', 'WITH', 'WITHIN',
 ]);
 
-const NOT_IN_A_SELECT = new Set(RESERVED_KEYWORDS.filter((word) => !SELECT_RESERVED_KEYWORDS.includes(word)));
+const NOT_IN_A_SELECT = new Set([...READ_RESERVED_KEYWORDS].filter((word) => !SELECT_RESERVED_KEYWORDS.includes(word)));
 const READ_STATEMENT_WORDS = new Set(['CONVERSATION', 'RECEIVE', 'SEND', 'THROW']);
 
 /** A word refused by name at depth 0: a reserved keyword no SELECT uses, or a word that leads or carries another statement. */
@@ -203,7 +183,7 @@ const isTemporalTo = (tokens, k) =>
 function opensColumnList(tokens, k) {
   for (let j = k + 1; j < tokens.length; j += 2) {
     const name = tokens[j];
-    const isName = name?.kind === 'ident' || (name?.kind === 'word' && !OPERAND_KEYWORDS.has(name.value) && !RESERVED_KEYWORDS.includes(name.value));
+    const isName = name?.kind === 'ident' || (name?.kind === 'word' && !OPERAND_KEYWORDS.has(name.value) && !READ_RESERVED_KEYWORDS.has(name.value));
     if (!isName) return false;
     const next = tokens[j + 1];
     if (next?.kind !== 'punct') return false;

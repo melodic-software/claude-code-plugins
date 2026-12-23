@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, watch as watchDirectory, writeFileSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { ConfigError, createConfigParser, parseConfigText } from '../../kernel/config/model.mjs';
+import { isInside } from '../../kernel/session/path-guard.mjs';
 
 const parseConfig = createConfigParser(
   JSON.parse(readFileSync(new URL(import.meta.resolve('#schemas/config.v1.schema.json')), 'utf8')),
@@ -11,9 +12,14 @@ const parseConfig = createConfigParser(
 const WATCH_DEBOUNCE_MS = 100;
 const WATCH_POLL_MS = 2_000;
 
-export function isInside(child, dir) {
-  const rel = relative(dir, child);
-  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+export function replaceFile(file, temp, bytes, mode) {
+  writeFileSync(temp, bytes, { flag: 'wx', mode });
+  try {
+    renameSync(temp, file);
+  } catch (error) {
+    rmSync(temp, { force: true });
+    throw error;
+  }
 }
 
 function realpath(path, failure) {
@@ -168,13 +174,7 @@ export function createFileConfigSource(configPath, { projectDir = projectDirOf()
     replace(bytes) {
       const file = resolveConfig(configPath, projectDir);
       const temp = join(dirname(file), `.${basename(file)}.${randomBytes(6).toString('hex')}.tmp`);
-      writeFileSync(temp, bytes, { flag: 'wx', mode: statSync(file).mode & 0o777 });
-      try {
-        renameSync(temp, file);
-      } catch (error) {
-        rmSync(temp, { force: true });
-        throw error;
-      }
+      replaceFile(file, temp, bytes, statSync(file).mode & 0o777);
     },
   };
 }
@@ -197,7 +197,5 @@ export function writeReloadState(dir, state) {
     return;
   }
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const temp = `${file}.${randomBytes(6).toString('hex')}.tmp`;
-  writeFileSync(temp, `${JSON.stringify(state)}\n`, { flag: 'wx', mode: 0o600 });
-  renameSync(temp, file);
+  replaceFile(file, `${file}.${randomBytes(6).toString('hex')}.tmp`, `${JSON.stringify(state)}\n`, 0o600);
 }

@@ -1,17 +1,14 @@
 import { constants } from 'node:fs';
 import * as nodeFs from 'node:fs/promises';
-import { isAbsolute, join, relative, sep } from 'node:path';
+import { join } from 'node:path';
 import { statsRecord } from '../../kernel/ports/stats-record.mjs';
+import { foldPath, isInside, ownedPrivately } from '../../kernel/session/path-guard.mjs';
 
-const CASE_FOLDING_PLATFORMS = new Set(['win32', 'darwin']);
 const APPEND_FLAGS = constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0);
 const OWNER_ONLY = 0o600;
 const OWNER_ONLY_DIRECTORY = 0o700;
 /** The sink's own subdirectory of the configured directory: the files live there, and only it is ever made owner-only. */
 export const STATS_HOME = 'sql-server';
-
-/** On POSIX, a directory the current user owns that grants no other user anything; Windows checks its ACL instead. */
-const ownedPrivately = (stats) => process.platform === 'win32' || (stats.uid === process.getuid?.() && (stats.mode & 0o077) === 0);
 
 class StatsRefusal extends Error {
   constructor(causeClass, cause) {
@@ -65,7 +62,6 @@ export function createJsonlStatsSink({ dir, pid, now, refuseInside = [], fs = no
     });
     protectedFiles.add(file);
   }
-  const fold = (path) => (CASE_FOLDING_PLATFORMS.has(process.platform) ? path.toLowerCase() : path);
   const realpath = (path) =>
     fs.realpath(path).catch((error) => {
       throw new StatsRefusal('unresolvable path', error);
@@ -73,10 +69,9 @@ export function createJsonlStatsSink({ dir, pid, now, refuseInside = [], fs = no
 
   async function assertWritable(file) {
     if (refuseInside.length > 0) {
-      const real = fold(await realpath(dir));
+      const real = foldPath(await realpath(dir));
       for (const root of refuseInside) {
-        const path = relative(fold(await realpath(root)), real);
-        if (path === '' || !(path === '..' || path.startsWith(`..${sep}`) || isAbsolute(path))) throw new StatsRefusal('inside a refused root');
+        if (isInside(real, foldPath(await realpath(root)))) throw new StatsRefusal('inside a refused root');
       }
     }
     await ownHome();

@@ -6,7 +6,6 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { tempDir } from "../lib/test-tmp.mjs";
-import { readRunnerCalls } from "./credential-legs/read-runner-calls.mjs";
 import { checkFunding, jobSpan, main, render } from "./sync-credential-legs.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -39,9 +38,6 @@ const KEY_JOB = `  judge:
 
 const LEG = {
   job: "judge-subscription",
-  drop: ["Gate the key"],
-  move: { "Check the credential": "Pick the model" },
-  comments: { Read: true, "Check the credential": "The subscription's credential,\nnever its value." },
   replace: [
     ["  judge:\n    name: Judge\n", "  judge-subscription:\n    name: Judge Subscription\n    needs: judge\n", 1],
     ["leg: key", "leg: subscription", 1],
@@ -50,71 +46,9 @@ const LEG = {
   ],
 };
 
-test("a derived job drops and moves the declared steps, keeps only the declared step comments, then applies each replacement", () => {
-  assert.equal(
-    render(KEY_JOB.split("\n"), LEG),
-    `  judge-subscription:
-    name: Judge Subscription
-    needs: judge
-    if: vars.KEY_OFF != 'true'
-    steps:
-      # Read first.
-      - name: Read
-        run: echo read
-
-      - name: Pick the model
-        run: echo model
-      # The subscription's credential,
-      # never its value.
-      - name: Check the credential
-        with:
-          leg: subscription
-      - name: Judge it
-        with:
-          # The model's credential.
-          subscription-token: \${{ secrets.X_CLAUDE_CODE_OAUTH_TOKEN }}
-          log: \${{ steps.judge.outputs.transcript }}
-          log-2: \${{ steps.judge-2.outputs.transcript }}`,
-  );
-});
-
 test("a replacement that matches other than its declared count stops the render", () => {
   const leg = { ...LEG, replace: [["steps.judge", "steps.verdict", 1]] };
   assert.throws(() => render(KEY_JOB.split("\n"), leg), /judge-subscription expects 1 of steps\.judge, found 2/);
-});
-
-test("a declaration naming a step the key job lacks stops the render", () => {
-  for (const leg of [
-    { ...LEG, drop: ["Gate the keys"] },
-    { ...LEG, move: { "Check the credential": "Pick a model" } },
-    { ...LEG, comments: { Reed: true } },
-  ]) {
-    assert.throws(() => render(KEY_JOB.split("\n"), leg), /names a step the key job lacks/, JSON.stringify(leg));
-  }
-  assert.throws(() => render(KEY_JOB.split("\n"), { ...LEG, move: { "Check the credential": "Gate the key" } }), /moves Check the credential after a dropped step/);
-});
-
-test("a step name two steps share stops the render, and its #id names just one", () => {
-  const keyJob = `  judge:
-    steps:
-      - name: Scan
-        id: scan-handoff
-        run: echo handoff
-      - name: Scan
-        id: scan-upload
-        run: echo upload`.split("\n");
-  const leg = { job: "judge-fallback" };
-  assert.throws(() => render(keyJob, { ...leg, drop: ["Scan"] }), /judge-fallback names 2 steps Scan; name one by its #id/);
-  assert.equal(
-    render(keyJob, { ...leg, drop: ["#scan-handoff"], comments: { "#scan-upload": "The upload's scan." } }),
-    `  judge:
-    steps:
-      # The upload's scan.
-      - name: Scan
-        id: scan-upload
-        run: echo upload`,
-  );
-  assert.throws(() => render(keyJob, { ...leg, drop: ["#scan"] }), /names a step the key job lacks: #scan/);
 });
 
 const CALLER = `  call:
@@ -133,7 +67,7 @@ const CALLER = `  call:
       claude-api-key: \${{ secrets.X_CLAUDE_API_KEY }}
       carrier: \${{ secrets.CARRIER }}`.split("\n");
 
-test("a key job with no steps is all header: each replacement applies to the whole job, and a step name stops the render", () => {
+test("each replacement applies to the whole key job", () => {
   const leg = { job: "call-subscription", replace: [["  call:\n    name: Call\n", "  call-subscription:\n    name: Call Subscription\n", 1], ["claude-api-key: ${{ secrets.X_CLAUDE_API_KEY }}", "claude-code-oauth-token: ${{ secrets.X_CLAUDE_CODE_OAUTH_TOKEN }}", 1]] };
   assert.equal(
     render(CALLER, leg),
@@ -153,61 +87,6 @@ test("a key job with no steps is all header: each replacement applies to the who
       claude-code-oauth-token: \${{ secrets.X_CLAUDE_CODE_OAUTH_TOKEN }}
       carrier: \${{ secrets.CARRIER }}`,
   );
-  assert.throws(() => render(CALLER, { ...leg, drop: ["Judge it"] }), /call-subscription names a step the key job lacks: Judge it/);
-});
-
-test("a read-runner call's subscription and fallback legs take their own header, credential and secret, and drop the key's comments", () => {
-  const declaration = readRunnerCalls({
-    workflow: ".github/workflows/w.yml",
-    key: "call",
-    role: "X",
-    upstream: ["pick"],
-    comments: 1,
-    subscription: { if: "${{ !cancelled() && needs.call-handoff.outputs.posted != 'true' }}" },
-    fallback: { replace: [["      start-gate: true\n", "", 1]] },
-  });
-  assert.equal(declaration.workflow, ".github/workflows/w.yml");
-  assert.equal(declaration.key, "call");
-  const [subscription, fallback] = declaration.legs;
-  assert.equal(subscription.job, "call-subscription");
-  assert.equal(
-    render(CALLER, subscription),
-    `  call-subscription:
-    name: Call Subscription
-    needs: [pick, call, call-handoff]
-    if: \${{ !cancelled() && needs.call-handoff.outputs.posted != 'true' }}
-    uses: ./.github/workflows/runner.yml
-    with:
-      start-gate: true
-      fallback: handoff
-      fallback-ready: \${{ needs.call-handoff.outputs.fallback-ready }}
-      lane: l
-    secrets:
-      claude-code-oauth-token: \${{ secrets.X_CLAUDE_CODE_OAUTH_TOKEN }}
-      carrier: \${{ secrets.CARRIER }}`,
-  );
-  assert.equal(fallback.job, "call-fallback");
-  assert.equal(
-    render(CALLER, fallback),
-    `  call-fallback:
-    name: Call Fallback
-    needs: [pick, call, call-handoff, call-subscription, call-subscription-handoff]
-    if: \${{ !cancelled() && needs.call-handoff.outputs.fallback-ready == 'true' && needs.call-subscription-handoff.outputs.handed-off == 'true' }}
-    uses: ./.github/workflows/runner.yml
-    with:
-      fallback: fallback
-      lane: l
-    secrets:
-      fallback-claude-code-oauth-token: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-      carrier: \${{ secrets.CARRIER }}`,
-  );
-});
-
-test("a read-runner call whose key job gained or lost a comment stops the render", () => {
-  const legs = (comments) => readRunnerCalls({ workflow: "w.yml", key: "call", role: "X", upstream: ["pick"], comments, subscription: { if: "true" } }).legs;
-  for (const comments of [0, 2]) {
-    for (const leg of legs(comments)) assert.throws(() => render(CALLER, leg), new RegExp(`${leg.job} expects ${comments} of .*, found 1`), `${leg.job} ${comments}`);
-  }
 });
 
 test("a job's span ends at its last non-blank line, before the next job's comment", () => {

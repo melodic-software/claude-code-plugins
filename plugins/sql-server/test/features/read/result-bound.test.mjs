@@ -111,6 +111,14 @@ describe('the result bound', () => {
     assert.equal(result.rowCount, result.rows.length);
   });
 
+  it('S135 a result that fits beside the widest rowCount is not cut', async () => {
+    const input = wide(3);
+    const maxResultChars = JSON.stringify({ ...input, rowCount: Number.MAX_SAFE_INTEGER, truncated: true, truncatedBy: 'chars' }).length;
+    const { response } = await callQuery(config({ rowCap: 1_000, maxResultChars }), input, 'SELECT id, body FROM shop_notes');
+    const { rowCount, truncated } = JSON.parse(response.result.content[0].text);
+    assert.deepEqual([rowCount, truncated], [3, false]);
+  });
+
   it('S135 the row cap stops a result with truncatedBy rows', async () => {
     const { response, fake } = await callQuery(config({ rowCap: 3 }), wide(10), 'SELECT id, body FROM shop_notes');
     const result = JSON.parse(response.result.content[0].text);

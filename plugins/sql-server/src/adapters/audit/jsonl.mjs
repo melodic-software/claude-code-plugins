@@ -1,15 +1,15 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import * as nodeFs from 'node:fs/promises';
-import { isAbsolute, join, relative, sep } from 'node:path';
+import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { BEFORE_IMAGE_RETENTION_DAYS } from '../../kernel/config/defaults.mjs';
 import { redactBeforeImageRows } from '../../kernel/policy/redactor.mjs';
 import { AuditUnavailableError, beforeImageRecord, outcomeRecord, pendingRecord, statementShape, textDroppedRecord } from '../../kernel/ports/audit-record.mjs';
+import { foldPath, isInside, ownedPrivately } from '../../kernel/session/path-guard.mjs';
 
 const AUDIT_FILE = /^audit-.+\.jsonl$/u;
 const BEFORE_IMAGE_FILE = /^before-(\d{4})-(\d{2})-(\d{2})-[A-Za-z0-9_-]+\.json$/u;
-const CASE_FOLDING_PLATFORMS = new Set(['win32', 'darwin']);
 const APPEND_FLAGS = constants.O_RDWR | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0);
 const CREATE_EXCLUSIVE_FLAGS = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0);
 const NEWLINE = 0x0a;
@@ -20,9 +20,6 @@ const MS_PER_DAY = 86_400_000;
 export const AUDIT_HOME = 'sql-server';
 /** Subdirectory under AUDIT_HOME holding one owner-only JSON before-image file per write. */
 export const BEFORE_IMAGES_DIR = 'before-images';
-
-/** On POSIX, a directory the current user owns that grants no other user anything; Windows checks its ACL instead. */
-const ownedPrivately = (stats) => process.platform === 'win32' || (stats.uid === process.getuid?.() && (stats.mode & 0o077) === 0);
 
 const isString = (value) => typeof value === 'string';
 
@@ -72,7 +69,6 @@ export function createJsonlAuditSink({
   /** @type {Map<string, Promise<void>>} */
   const protectedDirs = new Map();
   let lastPrunedDay;
-  const fold = (path) => (CASE_FOLDING_PLATFORMS.has(process.platform) ? path.toLowerCase() : path);
   const realpath = (path) =>
     fs.realpath(path).catch((error) => {
       throw new AuditUnavailableError('unresolvable path', dir, { cause: error });
@@ -83,12 +79,9 @@ export function createJsonlAuditSink({
       throw new AuditUnavailableError('missing directory', dir, { cause: error });
     });
     if (!stats.isDirectory()) throw new AuditUnavailableError('missing directory', dir);
-    const real = fold(await realpath(dir));
+    const real = foldPath(await realpath(dir));
     for (const root of refuseInside) {
-      const path = relative(fold(await realpath(root)), real);
-      if (path === '' || !(path === '..' || path.startsWith(`..${sep}`) || isAbsolute(path))) {
-        throw new AuditUnavailableError('inside a refused root', dir);
-      }
+      if (isInside(real, foldPath(await realpath(root)))) throw new AuditUnavailableError('inside a refused root', dir);
     }
     await ownPrivateDir(home);
   }
@@ -131,24 +124,20 @@ export function createJsonlAuditSink({
     return bytesRead === 1 && buffer[0] !== NEWLINE;
   }
 
-  async function append(stamp, entry, pendingId) {
-    await assertUsable();
-    const file = join(home, `audit-${stamp.slice(0, 10)}-${instance}.jsonl`);
-    await assertNotLink(file);
+  async function writeDurably(file, flags, { protect, textFor, pendingId, unlinkOnFailure = false }) {
     let handle;
+    let opened = false;
     let written = false;
     let causeClass = 'write failed';
     try {
-      handle = await fs.open(file, APPEND_FLAGS, OWNER_ONLY);
-      if (protectFile !== undefined && !protectedFiles.has(file)) {
-        causeClass = 'protect failed';
-        await protectFile(file);
-        protectedFiles.add(file);
-        causeClass = 'write failed';
-      }
-      const line = `${(await endsTorn(handle)) ? '\n' : ''}${JSON.stringify(entry)}\n`;
-      const { bytesWritten } = await handle.write(line);
-      if (bytesWritten !== Buffer.byteLength(line)) throw new Error(`short write: ${bytesWritten} bytes`);
+      handle = await fs.open(file, flags, OWNER_ONLY);
+      opened = true;
+      causeClass = 'protect failed';
+      await protect?.(file);
+      causeClass = 'write failed';
+      const text = await textFor(handle);
+      const { bytesWritten } = await handle.write(text);
+      if (bytesWritten !== Buffer.byteLength(text)) throw new Error(`short write: ${bytesWritten} bytes`);
       written = true;
       causeClass = 'fsync failed';
       await handle.sync();
@@ -157,8 +146,26 @@ export function createJsonlAuditSink({
       handle = undefined;
     } catch (error) {
       await handle?.close().catch(() => undefined);
+      if (opened && unlinkOnFailure) await fs.unlink(file).catch(() => undefined);
       throw new AuditUnavailableError(causeClass, dir, { cause: error, pendingId: written ? pendingId : undefined });
     }
+  }
+
+  async function protectOnce(file) {
+    if (protectedFiles.has(file)) return;
+    await protectFile?.(file);
+    protectedFiles.add(file);
+  }
+
+  async function append(stamp, entry, pendingId) {
+    await assertUsable();
+    const file = join(home, `audit-${stamp.slice(0, 10)}-${instance}.jsonl`);
+    await assertNotLink(file);
+    await writeDurably(file, APPEND_FLAGS, {
+      protect: protectOnce,
+      textFor: async (handle) => `${(await endsTorn(handle)) ? '\n' : ''}${JSON.stringify(entry)}\n`,
+      pendingId,
+    });
   }
 
   async function pruneExpired({ daily = false } = {}) {
@@ -249,29 +256,7 @@ export function createJsonlAuditSink({
         rowCount: rows.length,
         ...(fields.actions === undefined ? {} : { actions: [...fields.actions] }),
       })}\n`;
-      let handle;
-      let created = false;
-      let causeClass = 'write failed';
-      try {
-        handle = await fs.open(file, CREATE_EXCLUSIVE_FLAGS, OWNER_ONLY);
-        created = true;
-        if (protectFile !== undefined) {
-          causeClass = 'protect failed';
-          await protectFile(file);
-          causeClass = 'write failed';
-        }
-        const { bytesWritten } = await handle.write(payload);
-        if (bytesWritten !== Buffer.byteLength(payload)) throw new Error(`short write: ${bytesWritten} bytes`);
-        causeClass = 'fsync failed';
-        await handle.sync();
-        causeClass = 'write failed';
-        await handle.close();
-        handle = undefined;
-      } catch (error) {
-        await handle?.close().catch(() => undefined);
-        if (created) await fs.unlink(file).catch(() => undefined);
-        throw new AuditUnavailableError(causeClass, dir, { cause: error });
-      }
+      await writeDurably(file, CREATE_EXCLUSIVE_FLAGS, { protect: protectFile, textFor: () => payload, unlinkOnFailure: true });
       return { file: `${BEFORE_IMAGES_DIR}/${fileName}`, rowCount: rows.length };
     },
 

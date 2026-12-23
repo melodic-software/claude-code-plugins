@@ -9,10 +9,6 @@ import upstreamApplyChangelog from "./credential-legs/upstream-apply-changelog.m
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const DECLARATIONS = [...upstreamApplyChangelog];
 
-const STEP = /^ {6}- name: (.*)$/;
-const STEP_ID = /^ {8}id: (.*)$/;
-const STEP_COMMENT = /^ {6}#/;
-
 export function jobSpan(lines, id) {
   const start = lines.indexOf(`  ${id}:`);
   if (start === -1) throw new Error(`sync-credential-legs: no job ${id}`);
@@ -22,69 +18,16 @@ export function jobSpan(lines, id) {
   return [start, end];
 }
 
-function parse(job) {
-  const at = job.indexOf("    steps:");
-  if (at === -1) return { header: job, steps: [] };
-  const steps = [];
-  const first = { body: [null] };
-  for (const line of job.slice(at + 1)) {
-    const name = STEP.exec(line)?.[1];
-    const last = steps.at(-1) ?? first;
-    if (name !== undefined) {
-      const lead = [];
-      while (last.body.length > 1 && (last.body.at(-1) === "" || STEP_COMMENT.test(last.body.at(-1)))) lead.unshift(last.body.pop());
-      if (last === first && last.body.length > 1) throw new Error(`sync-credential-legs: a line before the first step: ${last.body[1]}`);
-      steps.push({ name, lead, body: [line] });
-    } else {
-      last.body.push(line);
-      last.id ??= STEP_ID.exec(line)?.[1];
-    }
-  }
-  return { header: job.slice(0, at + 1), steps };
-}
-
 const count = (text, from) => (typeof from === "string" ? text.split(from).length - 1 : [...text.matchAll(from)].length);
 
-function renderStepLines(kept, comments) {
-  const lines = [];
-  for (const step of kept) {
-    const comment = comments?.[step.name] ?? comments?.[`#${step.id}`];
-    const own = step.lead.filter((line) => STEP_COMMENT.test(line));
-    const written = Object.is(comment, true) ? own : comment === undefined ? [] : comment.split("\n").map((line) => `      # ${line}`.trimEnd());
-    lines.push(...step.lead.filter((line) => line === ""), ...written, ...step.body);
-  }
-  return lines;
-}
-
-function applyLegReplacements(text, leg) {
-  let result = text;
-  for (const [from, to, times] of leg.replace ?? []) {
+export function render(keyJob, leg) {
+  let result = keyJob.join("\n");
+  for (const [from, to, times] of leg.replace) {
     const found = count(result, from);
     if (found !== times) throw new Error(`sync-credential-legs: ${leg.job} expects ${times} of ${from}, found ${found}`);
     result = typeof from === "string" ? result.replaceAll(from, to) : result.replace(from, to);
   }
   return result;
-}
-
-export function render(keyJob, leg) {
-  const { header, steps } = parse(keyJob);
-  const is = (s, name) => s.name === name || (s.id !== undefined && name === `#${s.id}`);
-  const named = (name) => {
-    const found = steps.filter((s) => is(s, name));
-    if (!found.length) throw new Error(`sync-credential-legs: ${leg.job} names a step the key job lacks: ${name}`);
-    if (found.length > 1) throw new Error(`sync-credential-legs: ${leg.job} names ${found.length} steps ${name}; name one by its #id`);
-    return found[0];
-  };
-  for (const name of [...(leg.drop ?? []), ...Object.keys(leg.move ?? {}), ...Object.values(leg.move ?? {}), ...Object.keys(leg.comments ?? {})]) named(name);
-  let kept = steps.filter((s) => !(leg.drop ?? []).some((name) => is(s, name)));
-  for (const [name, after] of Object.entries(leg.move ?? {})) {
-    const step = named(name);
-    kept = kept.filter((s) => s !== step);
-    const at = kept.indexOf(named(after));
-    if (at === -1) throw new Error(`sync-credential-legs: ${leg.job} moves ${name} after a dropped step`);
-    kept.splice(at + 1, 0, step);
-  }
-  return applyLegReplacements([...header, ...renderStepLines(kept, leg.comments)].join("\n"), leg);
 }
 
 export function checkFunding(funding, workflow, job, text) {

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createFileConfigSource, loadConfig } from '#src/adapters/config/file.mjs';
+import { RELOAD_STATE_FILE, createFileConfigSource, loadConfig, writeReloadState } from '#src/adapters/config/file.mjs';
 import { ConfigError } from '#src/kernel/config/model.mjs';
 import { compileSchema } from '#src/kernel/config/schema-validate.mjs';
 
@@ -164,6 +164,16 @@ describe('createFileConfigSource watch', () => {
       stop();
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('writeReloadState', () => {
+  it('leaves only the target when the rename over it fails', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sql-server-reload-'));
+    after(() => rmSync(dir, { recursive: true, force: true }));
+    mkdirSync(join(dir, RELOAD_STATE_FILE));
+    assert.throws(() => writeReloadState(dir, { pending: [], since: '2026-01-01T00:00:00.000Z' }));
+    assert.deepEqual(readdirSync(dir), [RELOAD_STATE_FILE]);
   });
 });
 
