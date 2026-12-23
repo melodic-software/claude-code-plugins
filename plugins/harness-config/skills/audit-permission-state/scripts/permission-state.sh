@@ -55,8 +55,10 @@ source "$MANAGED_SCOPE_LIB"
 
 NL_SENTINEL=$'\x01MULTILINE\x01'
 
-# shellcheck disable=SC2016 # a jq program: $k and $nl are jq variables bound with --arg, and must not expand in the shell
-RULES_JQ='.permissions[$k] // [] | .[] | if test("[\n\r]") then $nl + (. | gsub("[\n\r]"; " ")) else . end'
+# shellcheck disable=SC2016 # a jq program: $k and $nl are jq variables, and must not expand in the shell
+RULES_JQ='("allow", "ask", "deny") as $k
+  | try (.permissions[$k] // [] | .[] | if test("[\n\r]") then $nl + gsub("[\n\r]"; " ") else . end
+    | "\($k) \(.)") catch empty'
 
 crlf_strip() { sed 's/\r$//'; }
 
@@ -153,9 +155,11 @@ classify_json_file() {
   printf 'present\n'
 }
 
-emit_rules_of_kind() {
-  local scope="$1" surface="$2" noun="$3" kind="$4" rule
+emit_rules() {
+  local scope="$1" surface="$2" noun="$3" kind rule
   while IFS= read -r rule; do
+    kind="${rule%% *}"
+    rule="${rule#* }"
     [[ -n "$rule" ]] || continue
     case "$rule" in
       *"$NL_SENTINEL"*)
@@ -163,23 +167,14 @@ emit_rules_of_kind() {
         ;;
       *) printf 'rule %s %s %s %s\n' "$scope" "$surface" "$kind" "$rule" ;;
     esac
-  done < <(jq -r --arg k "$kind" --arg nl "$NL_SENTINEL" "$RULES_JQ" 2>/dev/null |
-    tr -d '\r')
-}
-
-emit_file_rules() {
-  [[ "$mode" == "full" ]] || return 0
-  local scope="$1" surface="$2" path="$3" kind
-  for kind in allow ask deny; do
-    emit_rules_of_kind "$scope" "$surface" file "$kind" < <(crlf_strip <"$path")
-  done
+  done < <(jq -r --arg nl "$NL_SENTINEL" "$RULES_JQ" 2>/dev/null | tr -d '\r')
 }
 
 emit_file_conf() {
-  [[ "$mode" == "full" ]] || return 0
   local scope="$1" surface="$2"
   jq -r '
     def emit($k; $v): "\($k) \($v)";
+    def raw($k): if has($k) then emit($k; .[$k] | tojson) else empty end;
     [
       (if (.autoMode | type) == "object" and (.autoMode | has("classifyAllShell"))
          then emit("classifyAllShell"; .autoMode.classifyAllShell | tojson) else empty end),
@@ -187,12 +182,11 @@ emit_file_conf() {
       (if (.permissions | type) == "object" and (.permissions | has("defaultMode"))
          then emit("defaultMode"; .permissions.defaultMode | tojson)
        elif has("defaultMode") then emit("defaultMode"; .defaultMode | tojson) else empty end),
-      (if has("useAutoModeDuringPlan") then emit("useAutoModeDuringPlan"; .useAutoModeDuringPlan | tojson) else empty end),
-      (if has("disableAutoMode") then emit("disableAutoMode"; .disableAutoMode | tojson) else empty end),
+      raw("useAutoModeDuringPlan"),
+      raw("disableAutoMode"),
       (if (.permissions | type) == "object" and (.permissions | has("disableAutoMode"))
          then emit("permissions.disableAutoMode"; .permissions.disableAutoMode | tojson) else empty end),
-      (if has("allowManagedPermissionRulesOnly")
-         then emit("allowManagedPermissionRulesOnly"; .allowManagedPermissionRulesOnly | tojson) else empty end),
+      raw("allowManagedPermissionRulesOnly"),
       (if has("prependPlugins")
          then emit("prependPluginsNamesGuard"; (.prependPlugins | type == "array"
            and any(.[]; . == "sec-default@builtin" or . == "cc-plugin-sec-default@builtin")) | tojson)
@@ -227,7 +221,8 @@ emit_json_scope() {
       note "Settings source $scope $surface at $path is not valid JSON. An interactive session shows a Settings Error; after continue, /status names the file. A -p run skips the broken file."
       ;;
     present:*)
-      emit_file_rules "$scope" "$surface" "$path"
+      [[ "$mode" == "full" ]] || return 0
+      emit_rules "$scope" "$surface" file < <(crlf_strip <"$path")
       emit_file_conf "$scope" "$surface" < <(crlf_strip <"$path")
       ;;
     *) ;;
@@ -276,9 +271,7 @@ else
     if [[ -z "$reg_json" ]] || ! printf '%s' "$reg_json" | jq empty 2>/dev/null; then
       note "Windows managed policy key $registry_path carries a Settings value that did not parse as JSON. An HKLM value that is not a JSON object refuses startup (exit 1) and names the source (v2.1.259+). A malformed HKCU value does not refuse startup; it is a notice in /status and claude doctor. Reporting it as unread rather than as empty."
     else
-      for kind in allow ask deny; do
-        emit_rules_of_kind managed registry policy "$kind" < <(printf '%s' "$reg_json")
-      done
+      emit_rules managed registry policy < <(printf '%s' "$reg_json")
       emit_file_conf managed registry < <(printf '%s' "$reg_json")
     fi
   fi

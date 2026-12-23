@@ -404,4 +404,36 @@ assert_contains "the user allow is ignored" "$OUT" "ignored_by=allowManagedPermi
 assert_contains "a user whole-tool deny is ignored too" "$OUT" "ignored_by=allowManagedPermissionRulesOnly Bash"
 assert_not_contains "a user whole-tool deny does not remove the tool" "$OUT" "removes Bash from the model context"
 
+if script -qec true /dev/null </dev/null >/dev/null 2>&1; then
+  on_terminal() {
+    local cmd
+    printf -v cmd '%q ' bash "$1"
+    CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/../../.." script -qec "$cmd" /dev/null </dev/null 2>&1 | tr -d '\r'
+    return "${PIPESTATUS[0]}"
+  }
+  LONE="$TEST_TMPDIR/lone"
+  mkdir -p "$LONE"
+  cp "$SCRIPT_DIR"/*.sh "$LONE/"
+  rm "$LONE/permission-state.sh"
+  for stage in "permission-merge merge" "permission-plane-lint lint" "managed-conformance report on"; do
+    rc=0
+    OUT=$(on_terminal "$LONE/${stage%% *}.sh") || rc=$?
+    assert_exit "${stage%% *} on a terminal without the inventory script exits 2" 2 "$rc"
+    assert_eq "and says what it could not do" "ERROR: cannot read $LONE/permission-state.sh — nothing to ${stage#* }" "$OUT"
+  done
+  rm "$LONE/permission-merge.sh"
+  rc=0
+  OUT=$(on_terminal "$LONE/automode-entry-diff.sh") || rc=$?
+  assert_exit "the entry diff on a terminal without the merge script exits 2" 2 "$rc"
+  assert_eq "and names the merge script" "ERROR: cannot read $LONE/permission-merge.sh — nothing to diff" "$OUT"
+
+  printf '#!/usr/bin/env bash\nprintf "user settings present /fx\\nrule user settings allow Bash(ls)\\n"\n' >"$LONE/permission-state.sh"
+  cp "$SCRIPT" "$LONE/"
+  OUT=$(on_terminal "$LONE/permission-merge.sh")
+  assert_contains "on a terminal the merge runs the inventory itself" "$OUT" "effective allow scopes=user precedence_basis=uncontested Bash(ls)"
+else
+  # prereq-ok: only util-linux script(1) can give a stage a terminal for its input
+  echo "SKIP: no usable script(1); the terminal-input cases did not run" >&2
+fi
+
 report_and_exit

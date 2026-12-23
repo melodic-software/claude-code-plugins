@@ -268,41 +268,38 @@ portable_path_remedy() {
 
 is_plugin_skill() {
   local file="$1" rel="${1#"$ROOT"/}" plugin_dir
-  [[ -n "$file" ]] || return 1
-  case "$file" in
-    */skills/*/SKILL.md) ;;
-    *) return 1 ;;
-  esac
+  [[ "$file" == */skills/*/SKILL.md ]] || return 1
   plugin_dir="${file%/skills/*/SKILL.md}"
   [[ -f "$plugin_dir/.claude-plugin/plugin.json" ]] && return 0
   [[ "$rel" =~ ^plugins/[^/]+/skills/[^/]+/SKILL\.md$ ]] && return 0
   return 1
 }
 
+# The builtin glob names literal text every match must hold, so most rules start no process.
 rule_matches() {
-  printf '%s\n' "$1" | grep -oE "$2" 2>/dev/null | sort -u
+  # shellcheck disable=SC2053 # $2 is a glob on purpose
+  [[ "$1" == $2 ]] || return 0
+  printf '%s\n' "$1" | grep -oE "$3" 2>/dev/null | sort -u
 }
 
 scan_rule() {
-  local text="$1" src="$2" file="${3:-}" m remedy path_remedy
-  path_remedy="$(portable_path_remedy "$file")"
-  remedy="$(inert_grant_remedy "$file")"
+  local text="$1" src="$2" file="${3:-}" m
   while IFS= read -r m; do
     [[ -n "$m" ]] && emit warning P1 "$src" "'$m' is a broad interpreter-, runner- or wildcard-led grant, not the portable bare-name pattern; Claude Code drops the broad forms of this shape (blanket, package-manager runners, wildcarded/globbed-target interpreters, wrapper-only and leading wildcards, and \$HOME or Windows backslash wildcarded paths) on entering auto mode. Expose the guarded script as a bare PATH command and allow that, e.g. Bash(babysit_merge.sh:*)."
-  done < <(rule_matches "$text" "$CCPERM_P1_ERE")
+  done < <(rule_matches "$text" '*\**' "$CCPERM_P1_ERE")
   while IFS= read -r m; do
-    [[ -n "$m" ]] && emit error P2 "$src" "hardcoded machine path in '$m' — the rule names a concrete user home, so it breaks on other machines and usernames and leaks a username into source control. $path_remedy"
-  done < <(rule_matches "$text" "$P2_RULE_ERE")
+    [[ -n "$m" ]] && emit error P2 "$src" "hardcoded machine path in '$m' — the rule names a concrete user home, so it breaks on other machines and usernames and leaks a username into source control. $(portable_path_remedy "$file")"
+  done < <(rule_matches "$text" '*@(Users|home)*' "$P2_RULE_ERE")
   while IFS= read -r m; do
-    [[ -n "$m" ]] && emit error P2b "$src" "tilde-user path in '$m' — Bash rules match literally and do not expand ~username forms, so the rule names a specific account, leaks a username into version control, and breaks on other machines. $path_remedy"
-  done < <(rule_matches "$text" "$P2_TILDE_USER_RULE_ERE")
+    [[ -n "$m" ]] && emit error P2b "$src" "tilde-user path in '$m' — Bash rules match literally and do not expand ~username forms, so the rule names a specific account, leaks a username into version control, and breaks on other machines. $(portable_path_remedy "$file")"
+  done < <(rule_matches "$text" '*\~*' "$P2_TILDE_USER_RULE_ERE")
   while IFS= read -r m; do
-    [[ -n "$m" ]] && emit error P4 "$src" "inert substitution token in '$m' — the grant never matches at runtime. Remedy: $remedy."
-  done < <(rule_matches "$text" "$P4_BASH_INERT_ERE")
+    [[ -n "$m" ]] && emit error P4 "$src" "inert substitution token in '$m' — the grant never matches at runtime. Remedy: $(inert_grant_remedy "$file")."
+  done < <(rule_matches "$text" '*USERPROFILE*' "$P4_BASH_INERT_ERE")
   if ! is_plugin_skill "$file"; then
     while IFS= read -r m; do
-      [[ -n "$m" ]] && emit error P4 "$src" "plugin-scoped substitution token in '$m' outside a plugin skill — \${CLAUDE_PLUGIN_ROOT} and \${CLAUDE_PLUGIN_DATA} are substituted only in plugin skills, so here the rule stays a literal string and never matches. Remedy: $remedy."
-    done < <(rule_matches "$text" "$P4_BASH_PLUGIN_ONLY_ERE")
+      [[ -n "$m" ]] && emit error P4 "$src" "plugin-scoped substitution token in '$m' outside a plugin skill — \${CLAUDE_PLUGIN_ROOT} and \${CLAUDE_PLUGIN_DATA} are substituted only in plugin skills, so here the rule stays a literal string and never matches. Remedy: $(inert_grant_remedy "$file")."
+    done < <(rule_matches "$text" '*CLAUDE_PLUGIN_*' "$P4_BASH_PLUGIN_ONLY_ERE")
   fi
 }
 
@@ -329,7 +326,7 @@ scan_malformed_rule() {
   fi
 }
 
-scan_bare_tool() {
+scan_whole_tool_grants() {
   local tool tokens
   tokens=$'\n'"$(top_level_tokens "$1")"$'\n'
   for tool in Bash PowerShell; do
@@ -337,11 +334,6 @@ scan_bare_tool() {
       emit warning P1 "$2" "bare '$tool' allow rule grants the whole tool and is dropped in auto mode. Allow a specific bare-name command instead, e.g. Bash(babysit_merge.sh:*)."
     fi
   done
-}
-
-scan_agent() {
-  local tokens
-  tokens=$'\n'"$(top_level_tokens "$1")"$'\n'
   if [[ "$tokens" == *$'\n'Agent$'\n'* || "$tokens" == *$'\n'Agent\(* ]]; then
     emit warning P1 "$2" "Agent allow rules are dropped in auto mode and have no PATH-durable analog — remove/re-scope, or run outside auto mode."
   fi
@@ -354,21 +346,15 @@ extract_allowed_tools() {
     infm && /^---[[:space:]]*$/ { exit }
     infm {
       if (cap) {
-        if ($0 ~ /^[[:space:]]/ || $0 ~ /^[[:space:]]*-/) { print; next }
+        if ($0 ~ /^[[:space:]]/ || $0 ~ /^[[:space:]]*-/) { gsub(/\r/, ""); print; next }
         else { cap=0 }
       }
-      if ($0 ~ /^allowed-tools:[[:space:]]*/) { sub(/^allowed-tools:/, ""); print; cap=1 }
+      if ($0 ~ /^allowed-tools:[[:space:]]*/) { sub(/^allowed-tools:/, ""); gsub(/\r/, ""); print; cap=1 }
     }
-  ' "$1" | tr -d '\r'
+  ' "$1"
 }
 
-if [[ -n "${CLAUDE_CONFIG_DIR:-}" ]]; then
-  USER_CONFIG_ROOT="$CLAUDE_CONFIG_DIR"
-elif [[ -n "${HOME:-}" ]]; then
-  USER_CONFIG_ROOT="$HOME/.claude"
-else
-  USER_CONFIG_ROOT=""
-fi
+USER_CONFIG_ROOT="${CLAUDE_CONFIG_DIR:-${HOME:+$HOME/.claude}}"
 USER_PLUGINS_REAL=""
 [[ -n "$USER_CONFIG_ROOT" && -d "$USER_CONFIG_ROOT/plugins" ]] &&
   USER_PLUGINS_REAL="$(cd "$USER_CONFIG_ROOT/plugins" && pwd -P)"
@@ -383,7 +369,7 @@ git_ls() {
 }
 if [[ "$GIT_FILTER" == 1 ]]; then
   GIT_LISTED="$(git_ls --cached --others --exclude-standard | grep -v '^\.claude/')"
-  GITLINKS="$(git -C "$ROOT" -c core.quotePath=false ls-files -z -s 2>>"$WALK_ERR" | tr '\0' '\n' |
+  GITLINKS="$(git_ls -s |
     awk '$1 == "160000" { sub(/^[^\t]*\t/, ""); print }' | grep -v '^\.claude/')"
   NESTED_REPOS="$({
     printf '%s\n' "$GIT_LISTED" | grep '/$'
@@ -431,10 +417,8 @@ frontmatter_is_loadable() {
       return 1
       ;;
     *)
-      [[ "$rel" =~ (^|/)\.claude/agents/[^/]+\.md$ ]] && return 0
-      [[ "$rel" =~ (^|/)\.claude/commands/[^/]+\.md$ ]] && return 0
-      [[ "$rel" =~ ^plugins/[^/]+/agents/[^/]+\.md$ ]] && return 0
-      [[ "$rel" =~ ^plugins/[^/]+/commands/[^/]+\.md$ ]] && return 0
+      [[ "$rel" =~ (^|/)\.claude/(agents|commands)/[^/]+\.md$ ]] && return 0
+      [[ "$rel" =~ ^plugins/[^/]+/(agents|commands)/[^/]+\.md$ ]] && return 0
       if [[ "$rel" =~ ^(.+/)?(agents|commands)/[^/]+\.md$ ]]; then
         plugin_root_has_manifest "${BASH_REMATCH[1]%/}" && return 0
       fi
@@ -462,8 +446,7 @@ while IFS= read -r file; do
   fm_with_block=$((fm_with_block + 1))
   rel="${file#"$ROOT"/}"
   scan_rule "$at" "$rel allowed-tools" "$file"
-  scan_bare_tool "$at" "$rel allowed-tools"
-  scan_agent "$at" "$rel allowed-tools"
+  scan_whole_tool_grants "$at" "$rel allowed-tools"
 done <<<"$WALKED"
 
 scan_settings_allow() {
@@ -481,8 +464,7 @@ scan_settings_allow() {
     [[ -n "$rule" ]] || continue
     n=$((n + 1))
     scan_malformed_rule "$rule" "$label"
-    scan_bare_tool "$rule" "$label"
-    scan_agent "$rule" "$label"
+    scan_whole_tool_grants "$rule" "$label"
     scan_rule "$rule" "$label" ""
   done < <(tr -d '\r' <"$file" | jq -r '.permissions.allow // [] | .[]' 2>/dev/null | tr -d '\r')
   allow_rules_read=$((allow_rules_read + n))
@@ -548,19 +530,16 @@ reconcile_frontmatter() {
   if [[ "$sum" -ne "$fm_candidates" ]]; then
     printf '  DENOMINATOR BUG: %d candidate(s) enumerated but %d accounted for (non-loadable=%d unreadable=%d no-block=%d parsed=%d). A candidate escaped every bucket: this is a defect in permission-rule-check.sh, not a property of the scanned tree, and the coverage above is incomplete. Do not report this run as clean.\n' \
       "$fm_candidates" "$sum" "$fm_excluded_non_loadable" "$fm_unreadable" "$fm_no_block" "$fm_with_block"
-    return 1
+    return
   fi
   printf '  reconciled: %d candidate(s) = %d non-loadable-excluded + %d unreadable + %d without an allowed-tools block + %d parsed\n' \
     "$fm_candidates" "$fm_excluded_non_loadable" "$fm_unreadable" "$fm_no_block" "$fm_with_block"
-  return 0
 }
 
 coverage_block() {
-  local joined="(no settings scope was attempted)"
-  if [[ "${#scope_status[@]}" -gt 0 ]]; then
-    joined="$(printf '%s; ' "${scope_status[@]}")"
-    joined="${joined%; }"
-  fi
+  local joined
+  joined="$(printf '%s; ' "${scope_status[@]}")"
+  joined="${joined%; }"
   printf '\nScan coverage (the denominator — what this run actually read):\n'
   printf '  root: %s (resolved from %s)\n' "$ROOT" "$ROOT_SOURCE"
   if [[ "$GIT_FILTER" == 1 ]]; then

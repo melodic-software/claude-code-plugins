@@ -123,13 +123,6 @@ if [[ "$json_out" -eq 1 ]]; then
   ran_any=0
   ran_managed=0
 
-  : >"$tmp_dir/records.txt"
-  : >"$tmp_dir/inv.err"
-  : >"$tmp_dir/entry.txt"
-  : >"$tmp_dir/lint.txt"
-  : >"$tmp_dir/managed.txt"
-  : >"$tmp_dir/block.txt"
-
   if [[ "$want_scopes" -eq 1 || "$want_entry" -eq 1 || "$want_lint" -eq 1 || "$want_managed" -eq 1 ]]; then
     (cd "$target_dir" && bash "$HERE/permission-state.sh") >"$tmp_dir/records.txt" 2>"$tmp_dir/inv.err" || inv_rc=$?
     if [[ "$inv_rc" -eq 0 ]]; then
@@ -259,24 +252,51 @@ for line in records_txt.splitlines():
                 "detail": f"permission surface {scope}:{surface} status is {status} ({path_str})",
             })
 
-if int(inv_rc) != 0:
-    err = read_text("inv.err").strip() or f"permission-state.sh exited {inv_rc}"
-    gaps.append({"code": "inventory-failed", "surface": "permission-state", "detail": err})
-if int(merge_rc) != 0:
-    err = read_text("merge.err").strip() or f"permission-merge.sh exited {merge_rc}"
-    gaps.append({"code": "stage-failed", "surface": "permission-merge", "detail": err})
-if int(entry_rc) != 0:
-    err = read_text("entry.err").strip() or f"automode-entry-diff.sh exited {entry_rc}"
-    gaps.append({"code": "stage-failed", "surface": "automode-entry-diff", "detail": err})
-if int(lint_rc) != 0:
-    err = read_text("lint.err").strip() or f"permission-plane-lint.sh exited {lint_rc}"
-    gaps.append({"code": "stage-failed", "surface": "permission-plane-lint", "detail": err})
-if int(managed_rc) != 0:
-    err = read_text("managed.err").strip() or f"managed-conformance.sh exited {managed_rc}"
-    gaps.append({"code": "stage-failed", "surface": "managed-conformance", "detail": err})
-if int(block_rc) != 0:
-    err = read_text("block.err").strip() or f"automode-block-lint.sh exited {block_rc}"
-    gaps.append({"code": "stage-failed", "surface": "automode-block-lint", "detail": err})
+for rc, name, stage, code in (
+    (inv_rc, "inv", "permission-state", "inventory-failed"),
+    (merge_rc, "merge", "permission-merge", "stage-failed"),
+    (entry_rc, "entry", "automode-entry-diff", "stage-failed"),
+    (lint_rc, "lint", "permission-plane-lint", "stage-failed"),
+    (managed_rc, "managed", "managed-conformance", "stage-failed"),
+    (block_rc, "block", "automode-block-lint", "stage-failed"),
+):
+    if int(rc) != 0:
+        err = read_text(f"{name}.err").strip() or f"{stage}.sh exited {rc}"
+        gaps.append({"code": code, "surface": stage, "detail": err})
+
+def add_candidate(dimension, key, summary, evidence, extra=None):
+    extra = extra or {}
+    candidates.append({
+        "id": f"{dimension}:{key}",
+        "dimension": dimension,
+        "summary": summary,
+        "locations": [{"path": extra.get("path", ".")}],
+        "evidence": evidence,
+        "rung": 3,
+        "confidence": "medium-low",
+        **({"metrics": extra["metrics"]} if "metrics" in extra else {}),
+        "size_hint": "S",
+        "human_gated": True,
+    })
+
+def read_stage(name, stage, summary_prefix, finding_prefix):
+    status, summary_line, notes = None, "", []
+    for line in read_text(f"{name}.txt").splitlines():
+        stripped = line.strip()
+        if stripped.startswith(f"{name.upper()}-NOTE:"):
+            notes.append(stripped)
+            continue
+        # portability-ok: Python re pattern inside embedded script, not grep/sed
+        m = re.match(rf"^{summary_prefix}\b.*\bstatus=(\S+)", stripped)
+        if m:
+            status, summary_line = m.group(1), stripped
+            continue
+        if line.startswith(finding_prefix):
+            add_candidate(stage, short_hash(line), line, line)
+    return status, summary_line, notes
+
+def status_slug(status):
+    return re.sub(r"[^a-z0-9-]+", "-", status.lower()).strip("-") or "incomplete"
 
 for line in read_text("lint.txt").splitlines():
     # portability-ok: Python re pattern inside embedded script, not grep/sed
@@ -284,56 +304,29 @@ for line in read_text("lint.txt").splitlines():
     if not m:
         continue
     severity, check, scope, detail = m.groups()
-    loc = scope_paths.get(scope, ".")
-    candidates.append({
-        "id": f"permission-plane-lint:{check}:{scope}:{short_hash(detail)}",
-        "dimension": "permission-plane-lint",
-        "summary": f"[{check}] ({scope}): {detail}",
-        "locations": [{"path": loc}],
-        "evidence": line,
-        "rung": 3,
-        "confidence": "medium-low",
-        "metrics": {"severity": severity, "check": check, "scope": scope},
-        "size_hint": "S",
-        "human_gated": True,
-    })
+    add_candidate(
+        "permission-plane-lint",
+        f"{check}:{scope}:{short_hash(detail)}",
+        f"[{check}] ({scope}): {detail}",
+        line,
+        {
+            "path": scope_paths.get(scope, "."),
+            "metrics": {"severity": severity, "check": check, "scope": scope},
+        },
+    )
 
 ran = int(ran_any) == 1
-managed_status = None
-managed_summary_line = ""
-managed_notes = []
-for line in read_text("managed.txt").splitlines():
-    stripped = line.strip()
-    if stripped.startswith("MANAGED-NOTE:"):
-        managed_notes.append(stripped)
-        continue
-    # portability-ok: Python re pattern inside embedded script, not grep/sed
-    mm = re.match(r"^managed conformance summary\b.*\bstatus=(\S+)", stripped)
-    if mm:
-        managed_status = mm.group(1)
-        managed_summary_line = stripped
-        continue
-    if line.startswith("managed loosenable "):
-        candidates.append({
-            "id": f"managed-conformance:{short_hash(line)}",
-            "dimension": "managed-conformance",
-            "summary": line,
-            "locations": [{"path": "."}],
-            "evidence": line,
-            "rung": 3,
-            "confidence": "medium-low",
-            "size_hint": "S",
-            "human_gated": True,
-        })
+managed_status, managed_summary_line, managed_notes = read_stage(
+    "managed", "managed-conformance", "managed conformance summary", "managed loosenable "
+)
 
 if int(ran_managed) == 1 and int(managed_rc) == 0:
     if managed_status == "read":
         ran = True
     elif managed_status is not None:
-        slug = re.sub(r"[^a-z0-9-]+", "-", managed_status.lower()).strip("-") or "incomplete"
         detail_notes = [n for n in managed_notes if "server-managed settings are fetched" not in n]
         gaps.append({
-            "code": f"managed-conformance-{slug}",
+            "code": f"managed-conformance-{status_slug(managed_status)}",
             "surface": "managed-conformance",
             "detail": "; ".join(detail_notes) or managed_summary_line,
         })
@@ -351,47 +344,20 @@ for line in read_text("entry.txt").splitlines():
         continue
     drop_class, scopes, rule = m.groups()
     first_scope = scopes.split(",")[0]
-    loc = scope_paths.get(first_scope, ".")
-    candidates.append({
-        "id": f"automode-entry-drop:{drop_class}:{short_hash(scopes + ':' + rule)}",
-        "dimension": "automode-entry-drop",
-        "summary": f"Auto mode drops {drop_class} allow rule {rule} (scopes={scopes})",
-        "locations": [{"path": loc}],
-        "evidence": line,
-        "rung": 3,
-        "confidence": "medium-low",
-        "metrics": {"class": drop_class, "scopes": scopes.split(","), "rule": rule},
-        "size_hint": "S",
-        "human_gated": True,
-    })
+    add_candidate(
+        "automode-entry-drop",
+        f"{drop_class}:{short_hash(scopes + ':' + rule)}",
+        f"Auto mode drops {drop_class} allow rule {rule} (scopes={scopes})",
+        line,
+        {
+            "path": scope_paths.get(first_scope, "."),
+            "metrics": {"class": drop_class, "scopes": scopes.split(","), "rule": rule},
+        },
+    )
 
-block_txt = read_text("block.txt")
-block_status = None
-block_summary_line = ""
-block_notes = []
-for line in block_txt.splitlines():
-    stripped = line.strip()
-    if stripped.startswith("BLOCK-NOTE:"):
-        block_notes.append(stripped)
-        continue
-    # portability-ok: Python re pattern inside embedded script, not grep/sed
-    sm = re.match(r"^automode summary\b.*\bstatus=(\S+)", stripped)
-    if sm:
-        block_status = sm.group(1)
-        block_summary_line = stripped
-        continue
-    if line.startswith("finding "):
-        candidates.append({
-            "id": f"automode-block-lint:{short_hash(line)}",
-            "dimension": "automode-block-lint",
-            "summary": line,
-            "locations": [{"path": "."}],
-            "evidence": line,
-            "rung": 3,
-            "confidence": "medium-low",
-            "size_hint": "S",
-            "human_gated": True,
-        })
+block_status, block_summary_line, block_notes = read_stage(
+    "block", "automode-block-lint", "automode summary", "finding "
+)
 
 if int(want_block) == 1 and int(block_rc) == 0:
     if block_status == "read":
@@ -410,9 +376,8 @@ if int(want_block) == 1 and int(block_rc) == 0:
             "detail": "; ".join(block_notes) or block_summary_line,
         })
     elif block_status is not None:
-        slug = re.sub(r"[^a-z0-9-]+", "-", block_status.lower()).strip("-") or "incomplete"
         gaps.append({
-            "code": f"block-lint-{slug}",
+            "code": f"block-lint-{status_slug(block_status)}",
             "surface": "automode-block-lint",
             "detail": "; ".join(block_notes) or block_summary_line,
         })
