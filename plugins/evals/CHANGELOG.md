@@ -1,5 +1,11 @@
 # Changelog: evals
 
+## [0.39.0] - 2026-12-23
+
+### Removed
+
+- `plugin-eval`: `recalibrate-judge.py` and `judge-promotion-hook.sh`, which nothing ran. To check a new judge model, calibrate it with `calibrate-judge.py` on the suite's labeled samples.
+
 ## [0.38.0] - 2026-12-23
 
 ### Added

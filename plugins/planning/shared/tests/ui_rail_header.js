@@ -38,7 +38,22 @@ async function main() {
     s.apply(A.dir, [{ op: "set-title", title: "Rail and header checks" }, { op: "open-round", questions: [q("Q1", "Which payment method first?", CHOICE), q("Q2", "Where should the summary sit?")] }]);
     const owner = await rec.open(A.ownerUrl, DESK);
     await until(owner, () => window.Core.snapshot()?.me?.role === "owner");
+    await until(owner, () => document.querySelector(".vf-qtext")?.textContent === "Which payment method first?");
+    const closed = sel => owner.evaluate(x => document.querySelector(x).hidden, sel);
+    for (const [what, open, input, typed] of [
+      ["title", "Rename this session", ".vf-title-input", "Renamed checks"],
+      ["goal", "Add a goal", ".vf-goal-input", "Pick one carrier"],
+    ]) {
+      const now = () => owner.evaluate(w => window.Core.state[w] || "", what), start = () => owner.getByRole("button", { name: open }).first().click();
+      await start(); await owner.locator(input).fill("Dropped"); await owner.locator(input).press("Escape");
+      ok(`Escape in the ${what} field closes it and saves nothing`, await closed(input) && await now() !== "Dropped", await now());
+      await start(); await owner.locator(input).fill(typed); await owner.locator(input).press("Enter");
+      ok(`  and Enter saves the ${what}`, await closed(input) && await until(owner, ([w, t]) => window.Core.state[w] === t, [what, typed]), await now());
+    }
+    const hint = page => page.evaluate(() => document.getElementById("vf-answer").placeholder);
+    ok("before a pick the composer offers a comment that goes in with the pick", await hint(owner) === "Add a comment (optional)… It goes in with your pick.", await hint(owner));
     await owner.evaluate(() => window.Core.lock("Q1", "opt-1"));
+    ok("  and on a locked question it names Edit and Unlock to the host", await until(owner, () => document.getElementById("vf-answer").placeholder === "This question is locked. Use Edit or Unlock."), await hint(owner));
     await owner.evaluate(() => window.Core.sendRound());
     s.apply(A.dir, [{ op: "ack-round", round: 1 }, { op: "open-round", questions: [q("Q3", "Which carrier?", CHOICE), q("Q4", Q4)] }]);
     await until(owner, () => (window.Core.snapshot()?.questions || []).some(x => x.id === "Q4"));
