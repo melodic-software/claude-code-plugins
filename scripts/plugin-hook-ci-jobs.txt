@@ -1,5 +1,5 @@
-# Plugin git-hook jobs scripts/check-excluded-hook-jobs.sh runs in CI when hook code changes:
-# <job or group> [every-change].
+# Plugin git-hook jobs scripts/check-excluded-hook-jobs.sh runs in CI when hook code changes,
+# one job or group on each line.
 actionlint-remote-lint
 bash-format-remote
 code-tidying-remote-comment-lint

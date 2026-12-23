@@ -22,7 +22,7 @@ make_repo() {
   r=$1
   mkdir -p "$r/plugins/demo/git-hooks" "$r/.lefthook/pre-commit" "$r/scripts"
   printf '%s\n' 'skip_lfs: true' >"$r/lefthook.yml"
-  printf '%s\n' 'demo-remote-format every-change  # until run-checks does' 'demo-remote-lint' >"$r/scripts/plugin-hook-ci-jobs.txt"
+  printf '%s\n' 'demo-remote-format  # a note' 'demo-remote-lint' >"$r/scripts/plugin-hook-ci-jobs.txt"
   printf '%s\n' 'pre-commit:' '  jobs:' \
     '    - name: demo-remote-format' '      script: demo-format.sh' '      runner: sh' \
     '      glob:' '        - "*.{py,pyi}"' '        - "**/*.{py,pyi}"' \
@@ -87,19 +87,10 @@ expect "a listed job that exits non-zero fails the check" 1 "FAIL: demo-remote-l
 
 make_repo "$TMP/other-change"
 g "$r" branch base
-change config.yaml "UNFORMATTED LINTFAIL"
-check HEAD base
-expect "a change to only a .yaml file runs no plugin hook" 0 "demo-remote-format (skipped: no matching changed files)" \
-  "demo-remote-lint (skipped: the change touches no plugin hook code)" "0 job(s) pass on the change (2 skipped)"
 change nested/bad.py "UNFORMATTED LINTFAIL"
 check HEAD base
-expect "an every-change job runs on a file its glob matches, and a hook-code job still does not" 1 \
-  "FAIL: nested/bad.py: demo-remote-format" "demo-remote-lint (skipped:"
-
-g "$r" reset -q --hard base
-change nested/café.py "UNFORMATTED line"
-check HEAD base
-expect "a job's glob matches a file name Git normally quotes" 1 "FAIL: nested/café.py: demo-remote-format"
+expect "a change outside hook code runs no plugin hook" 0 "demo-remote-format (skipped: the change touches no plugin hook code)" \
+  "demo-remote-lint (skipped: the change touches no plugin hook code)" "0 job(s) pass on the change (2 skipped)"
 
 make_repo "$TMP/yaml-forms"
 g "$r" branch base
@@ -125,7 +116,7 @@ check HEAD base
 expect "a list row that names no plugin job fails" 1 "FAIL: scripts/plugin-hook-ci-jobs.txt names retired-remote-lint" "Fix:" "Not a fix:"
 change scripts/plugin-hook-ci-jobs.txt "demo-remote-lint sometimes"
 check HEAD base
-expect "a list row with an unknown condition is a setup error that shows the row" 2 "got: demo-remote-lint sometimes" "Fix:" "Not a fix:"
+expect "a list row with a second word is a setup error that shows the row" 2 "got: demo-remote-lint sometimes" "Fix:" "Not a fix:"
 
 make_repo "$TMP/no-shim"
 g "$r" branch base
@@ -246,8 +237,13 @@ change app.js REWRITE_JS
 std
 expect "a standards formatter that rewrites a file without staging it fails" 1 "FAIL: app.js: standards-format-js"
 
+g "$r" rm -q app.js
+change nested/café.js REWRITE_JS
+std
+expect "a job's glob matches a file name Git normally quotes" 1 "FAIL: nested/café.js: standards-format-js"
+
 change notes.md "no javascript"
-g "$r" rm -q app.js && g "$r" commit -q -m "drop js"
+g "$r" rm -q nested/café.js && g "$r" commit -q -m "drop js"
 std
 expect "an excluded standards job with no matching file is skipped" 0 "standards-format-js (skipped: no matching changed files)"
 

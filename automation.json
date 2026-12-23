@@ -47,7 +47,7 @@
     "runChecks": {
       "golangci": false,
       "markdownExtraGlobs": ".changes/**/*.md",
-      "lycheeOffline": false,
+      "lycheeOfflineExclude": "(^|/)plugins/attribution/skills/audit/evals/fixtures/golden/ (^|/)scripts/fixtures/hooks-lifecycle-table\\.md$",
       "checkJsonschema": true,
       "checkJsonschemaFiles": ".github/dependabot.yml",
       "checkJsonschemaBuiltinSchema": "vendor.dependabot",
