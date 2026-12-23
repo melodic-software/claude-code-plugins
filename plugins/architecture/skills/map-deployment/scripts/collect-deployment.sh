@@ -157,13 +157,13 @@ refuse() {
 
 shipped=0
 unshipped=0
+seen_tools="|"
 add_tool() {
-  local name
-  name="$(json_escaped "$1")"
   if [[ "$2" == yes ]]; then shipped=1; else unshipped=1; fi
-  if ! grep -F -q "\"name\":\"$name\"" "$TOOLS" 2>/dev/null; then
-    printf '{"name":"%s","shipped":"%s","evidence":"%s"}\n' "$name" "$(json_escaped "$2")" "$(json_escaped "$3")" >>"$TOOLS"
-  fi
+  [[ "$seen_tools" != *"|$1|"* ]] || return 0
+  seen_tools+="$1|"
+  json_escape "$3"
+  printf '{"name":"%s","shipped":"%s","evidence":"%s"}\n' "$1" "$2" "$JSON_ESC" >>"$TOOLS"
 }
 
 if [[ "$live" -eq 1 ]]; then
@@ -190,9 +190,7 @@ fi
 : >"$TMP/pulumi.txt"
 
 is_compose() {
-  local base
-  base="$(basename "$1")"
-  case "$base" in
+  case "$1" in
     compose.yml | compose.yaml | docker-compose.yml | docker-compose.yaml) return 0 ;;
     compose.*.yml | compose.*.yaml | docker-compose.*.yml | docker-compose.*.yaml) return 0 ;;
     *) return 1 ;;
@@ -240,7 +238,8 @@ is_cfn_parameter_file() {
 while IFS= read -r rel || [[ -n "$rel" ]]; do
   [[ -n "$rel" ]] || continue
   [[ -f "$repo/$rel" && ! -L "$repo/$rel" ]] || continue
-  base="$(basename "$rel")"
+  base="${rel##*/}"
+  [[ "$rel" != -* ]] || base=""
   case "$base" in
     deployment.json | deployment.md | deployment.dsl) continue ;;
     *) ;;
@@ -249,7 +248,7 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
     .github/* | */.github/* | .gitlab/* | */.gitlab/* | .circleci/* | */.circleci/* | .azuredevops/* | .buildkite/* | .forgejo/* | .gitea/*) continue ;;
     *) ;;
   esac
-  if is_compose "$rel"; then
+  if is_compose "$base"; then
     printf '%s\n' "$rel" >>"$TMP/compose.txt"
     add_tool compose yes "$rel"
     continue
@@ -295,13 +294,11 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
       continue
       ;;
     *.json)
-      if grep -E -i -q '"[$]schema"[[:space:]]*:[[:space:]]*"[^"]*deploymentTemplate' "$repo/$rel"; then
+      if grep -E -i -q '"[$]schema"[[:space:]]*:[[:space:]]*"[^"]*deployment(Template|Parameters)' "$repo/$rel"; then
         printf '%s\n' "$rel" >>"$TMP/azure.txt"
-        add_tool arm yes "$rel"
-        continue
-      fi
-      if grep -E -i -q '"[$]schema"[[:space:]]*:[[:space:]]*"[^"]*deploymentParameters' "$repo/$rel"; then
-        printf '%s\n' "$rel" >>"$TMP/azure.txt"
+        if grep -E -i -q '"[$]schema"[[:space:]]*:[[:space:]]*"[^"]*deploymentTemplate' "$repo/$rel"; then
+          add_tool arm yes "$rel"
+        fi
         continue
       fi
       if is_cfn_parameter_file "$repo/$rel"; then
@@ -319,8 +316,9 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
   fi
   case "$rel" in
     *.yml | *.yaml)
-      chart="$(dirname "$(dirname "$rel")")"
-      if [[ "$(basename "$(dirname "$rel")")" == templates && (-f "$repo/$chart/Chart.yaml" || -f "$repo/$chart/Chart.yml") ]]; then
+      dir="${rel%/*}"
+      chart="${dir%templates}"
+      if [[ -n "$base" && "/$dir" == */templates && (-f "$repo/${chart}Chart.yaml" || -f "$repo/${chart}Chart.yml") ]]; then
         continue
       fi
       if grep -E -q '^kind:[[:space:]]*(Deployment|StatefulSet|DaemonSet|Service|Ingress|CronJob|Job)[[:space:]]*$' "$repo/$rel" &&
@@ -374,7 +372,8 @@ in_dir() {
 while IFS= read -r dir || [[ -n "$dir" ]]; do
   files=()
   while IFS= read -r rel || [[ -n "$rel" ]]; do
-    [[ "$(dirname "$rel")" == "$dir" ]] && files+=("$rel")
+    if [[ "$rel" == */* ]]; then parent="${rel%/*}"; else parent="."; fi
+    [[ "$parent" == "$dir" ]] && files+=("$rel")
   done <"$TMP/compose.txt"
   layers=()
   envfile="$(in_dir "$dir" .env)"
@@ -435,6 +434,8 @@ if [[ -s "$TMP/compose-layers.txt" ]]; then
     function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
     function ind(s,    i) { i = 1; while (substr(s, i, 1) == " ") i++; return i - 1 }
     function jesc(s) { if (redact_secret_value(s)) s = "[redacted]"; gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return s }
+    function unq(s) { gsub(/^["'\'']|["'\'']$/, "", s); return s }
+    function list_item(s) { sub(/^-[[:space:]]*/, "", s); return unq(s) }
     function remember_env(e) { if (!(e in seen_env)) { seen_env[e] = 1; env_list[++env_n] = e } }
     function emit_place(env, svc,    nets, img, reps, ports) {
       nets = netjoin[env SUBSEP svc]
@@ -497,8 +498,7 @@ if [[ -s "$TMP/compose-layers.txt" ]]; then
         if (content ~ /^image:/) {
           v = content
           sub(/^image:[[:space:]]*/, "", v)
-          gsub(/^["'\'']|["'\'']$/, "", v)
-          image[env SUBSEP svc] = v
+          image[env SUBSEP svc] = unq(v)
           key = ""
         } else if (content ~ /^ports:/) key = "ports"
         else if (content ~ /^networks:/) key = "networks"
@@ -508,16 +508,12 @@ if [[ -s "$TMP/compose-layers.txt" ]]; then
         next
       }
       if (section == "services" && key == "ports" && content ~ /^-/) {
-        v = content
-        sub(/^-[[:space:]]*/, "", v)
-        gsub(/^["'\'']|["'\'']$/, "", v)
+        v = list_item(content)
         append_unique(portjoin, env SUBSEP svc, v)
         next
       }
       if (section == "services" && key == "networks" && content ~ /^-/) {
-        v = content
-        sub(/^-[[:space:]]*/, "", v)
-        gsub(/^["'\'']|["'\'']$/, "", v)
+        v = list_item(content)
         append_unique(netjoin, env SUBSEP svc, v)
         net_decl[env SUBSEP v] = 1
         next
@@ -526,9 +522,7 @@ if [[ -s "$TMP/compose-layers.txt" ]]; then
         k = ""
         val = ""
         if (content ~ /^-/) {
-          v = content
-          sub(/^-[[:space:]]*/, "", v)
-          gsub(/^["'\'']|["'\'']$/, "", v)
+          v = list_item(content)
           split(v, kv, "=")
           k = kv[1]
           val = substr(v, length(k) + 2)
@@ -537,7 +531,7 @@ if [[ -s "$TMP/compose-layers.txt" ]]; then
           sub(/:.*/, "", k)
           val = content
           sub(/^[^:]+:[[:space:]]*/, "", val)
-          gsub(/^["'\'']|["'\'']$/, "", val)
+          val = unq(val)
         }
         if (k != "") {
           pk = env SUBSEP svc SUBSEP k
@@ -605,17 +599,17 @@ if [[ -s "$TMP/compose-layers.txt" ]]; then
           if (sp[1] != a && sp[1] != b) continue
           c = sp[2]
           if ((a SUBSEP c) in image && !((b SUBSEP c) in image))
-            printf "{\"change\":\"removed\",\"left\":\"%s\",\"right\":\"%s\",\"tool\":\"compose\",\"container\":\"%s\",\"detail\":\"%s\"}\n", jesc(a), jesc(b), jesc(c), jesc("present only in " a) >> diffs
+            emit_diff("removed", a, b, "compose", c, "present only in " a)
           else if ((b SUBSEP c) in image && !((a SUBSEP c) in image))
-            printf "{\"change\":\"added\",\"left\":\"%s\",\"right\":\"%s\",\"tool\":\"compose\",\"container\":\"%s\",\"detail\":\"%s\"}\n", jesc(a), jesc(b), jesc(c), jesc("present only in " b) >> diffs
+            emit_diff("added", a, b, "compose", c, "present only in " b)
           else if ((a SUBSEP c) in image && (b SUBSEP c) in image && image[a SUBSEP c] != image[b SUBSEP c])
-            printf "{\"change\":\"image\",\"left\":\"%s\",\"right\":\"%s\",\"tool\":\"compose\",\"container\":\"%s\",\"detail\":\"%s\"}\n", jesc(a), jesc(b), jesc(c), jesc(image[a SUBSEP c] " -> " image[b SUBSEP c]) >> diffs
+            emit_diff("image", a, b, "compose", c, image[a SUBSEP c] " -> " image[b SUBSEP c])
         }
         for (sk in replicas) {
           split(sk, sp, SUBSEP)
           c = sp[2]
           if ((a SUBSEP c) in replicas && (b SUBSEP c) in replicas && replicas[a SUBSEP c] != replicas[b SUBSEP c])
-            printf "{\"change\":\"replicas\",\"left\":\"%s\",\"right\":\"%s\",\"tool\":\"compose\",\"container\":\"%s\",\"detail\":\"%s\"}\n", jesc(a), jesc(b), jesc(c), jesc(replicas[a SUBSEP c] " -> " replicas[b SUBSEP c]) >> diffs
+            emit_diff("replicas", a, b, "compose", c, replicas[a SUBSEP c] " -> " replicas[b SUBSEP c])
         }
         param_port_diffs(a, b, "compose")
         node_diffs(a, b, "compose")
@@ -642,6 +636,7 @@ if [[ -s "$TMP/k8s.txt" ]]; then
   awk -v places="$PLACES" -v edges="$EDGES" -v params="$PARAMS" -v nodes="$NODES" -v envs="$ENVS" -v diffs="$DIFFS" -v unmapped="$UNMAPPED" -v flag="$TMP/k8s-flag" -f "$REDACT_AWK" -f "$SCRIPT_DIR/deployment-diff.awk" -f - "$TMP/k8s-replay.txt" <<<'
     function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
     function jesc(s) { if (redact_secret_value(s)) s = "[redacted]"; gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return s }
+    function after_colon(s) { return trim(substr(s, index(s, ":") + 1)) }
     function remember_env(e) { if (e != "" && !(e in seen_env)) { seen_env[e] = 1; env_list[++env_n] = e } }
     function env_for(ns, path,    n, parts) {
       if (ns != "") return ns
@@ -742,6 +737,16 @@ if [[ -s "$TMP/k8s.txt" ]]; then
         }
       }
     }
+    function put_param(val, red,    e, pk) {
+      e = env_for(ns, path)
+      printf "{\"parameter\":\"%s\",\"env\":\"%s\",\"tool\":\"kubernetes\",\"container\":\"%s\",\"value\":\"%s\",\"redacted\":\"%s\",\"evidence\":\"%s\"}\n", \
+        jesc(ek), jesc(e), jesc(cname), jesc(red == "yes" ? "" : val), red, jesc(path) >> params
+      pk = e SUBSEP cname SUBSEP ek
+      if (red == "yes") secret_val[pk] = val
+      else plain_val[pk] = val
+      param_seen[pk] = 1
+      ek = ""
+    }
     function reset_resource() {
       kind = ""; meta = ""; ns = ""; replicas = ""; cname = ""; cimage = ""; cports = ""; sport = ""; host = ""
       in_meta = 0; in_c = 0; in_env = 0; ek = ""; cind = -1; emitted = 0
@@ -779,16 +784,16 @@ if [[ -s "$TMP/k8s.txt" ]]; then
       if (raw ~ /volumeClaimTemplates:/) { no_pod = 1; next }
       if (raw ~ /^[[:space:]]+service:[[:space:]]*$/) { in_isvc = 1; next }
       if (in_isvc && raw ~ /^[[:space:]]+name:[[:space:]]*/) {
-        backends = add_line(backends, trim(substr(raw, index(raw, ":") + 1))); in_isvc = 0; next
+        backends = add_line(backends, after_colon(raw)); in_isvc = 0; next
       }
       if (raw ~ /^[[:space:]]+serviceName:[[:space:]]*/) {
-        backends = add_line(backends, trim(substr(raw, index(raw, ":") + 1))); next
+        backends = add_line(backends, after_colon(raw)); next
       }
       if (raw ~ /^kind:[[:space:]]*/) { kind = trim(substr(raw, 6)); next }
       if (raw ~ /^metadata:[[:space:]]*$/) { in_meta = 1; next }
       if (raw ~ /^spec:[[:space:]]*$/) { in_meta = 0; next }
-      if (in_meta && raw ~ /^[[:space:]]+name:[[:space:]]*/) { meta = trim(substr(raw, index(raw, ":") + 1)); next }
-      if (in_meta && raw ~ /^[[:space:]]+namespace:[[:space:]]*/) { ns = trim(substr(raw, index(raw, ":") + 1)); next }
+      if (in_meta && raw ~ /^[[:space:]]+name:[[:space:]]*/) { meta = after_colon(raw); next }
+      if (in_meta && raw ~ /^[[:space:]]+namespace:[[:space:]]*/) { ns = after_colon(raw); next }
       if (raw ~ /^[[:space:]]+replicas:[[:space:]]*[0-9]+[[:space:]]*$/ && replicas == "") {
         replicas = raw; sub(/.*replicas:[[:space:]]*/, "", replicas); replicas = trim(replicas); next
       }
@@ -799,7 +804,7 @@ if [[ -s "$TMP/k8s.txt" ]]; then
         if (cind < 0 || RLENGTH == cind) {
           cind = RLENGTH
           if (cname != "" && is_workload()) emit_container(env_for(ns, path))
-          cname = trim(substr(raw, index(raw, ":") + 1)); cimage = ""; cports = ""; in_env = 0; ek = ""; next
+          cname = after_colon(raw); cimage = ""; cports = ""; in_env = 0; ek = ""; next
         }
       }
       if (in_c && raw ~ /containerPort:[[:space:]]*[0-9]+/) {
@@ -807,45 +812,29 @@ if [[ -s "$TMP/k8s.txt" ]]; then
         cports = (cports == "" ? v : cports "," v); next
       }
       if (in_env && raw ~ /name:[[:space:]]*/) {
-        ek = trim(substr(raw, index(raw, ":") + 1)); next
+        ek = after_colon(raw); next
       }
       if (in_c && raw ~ /^[[:space:]]+image:[[:space:]]*/) {
-        cimage = trim(substr(raw, index(raw, ":") + 1)); gsub(/^["'\'']|["'\'']$/, "", cimage); next
+        cimage = after_colon(raw); gsub(/^["'\'']|["'\'']$/, "", cimage); next
       }
       if (in_c && raw ~ /env:[[:space:]]*$/) { in_env = 1; next }
-      if (in_env && raw ~ /^[[:space:]]+-[[:space:]]*name:[[:space:]]*/) {
-        ek = trim(substr(raw, index(raw, ":") + 1)); next
-      }
       # A valueFrom reference (a Secret, ConfigMap, or field) has no value here: its presence is
       # recorded as a redacted parameter and never compared beyond that.
       if (in_env && ek != "" && raw ~ /^[[:space:]]+valueFrom:/) {
-        e = env_for(ns, path)
-        printf "{\"parameter\":\"%s\",\"env\":\"%s\",\"tool\":\"kubernetes\",\"container\":\"%s\",\"value\":\"\",\"redacted\":\"yes\",\"evidence\":\"%s\"}\n", \
-          jesc(ek), jesc(e), jesc(cname), jesc(path) >> params
-        secret_val[e SUBSEP cname SUBSEP ek] = "valueFrom"
-        param_seen[e SUBSEP cname SUBSEP ek] = 1
-        ek = ""
+        put_param("valueFrom", "yes")
         next
       }
       if (in_env && ek != "" && raw ~ /^[[:space:]]+value:[[:space:]]*/) {
-        val = trim(substr(raw, index(raw, ":") + 1))
+        val = after_colon(raw)
         gsub(/^["'\'']|["'\'']$/, "", val)
-        e = env_for(ns, path)
-        red = redact_secret(ek, val) ? "yes" : "no"
-        shown = (red == "yes") ? "" : val
-        printf "{\"parameter\":\"%s\",\"env\":\"%s\",\"tool\":\"kubernetes\",\"container\":\"%s\",\"value\":\"%s\",\"redacted\":\"%s\",\"evidence\":\"%s\"}\n", \
-          jesc(ek), jesc(e), jesc(cname), jesc(shown), red, jesc(path) >> params
-        if (red == "yes") secret_val[e SUBSEP cname SUBSEP ek] = val
-        else plain_val[e SUBSEP cname SUBSEP ek] = val
-        param_seen[e SUBSEP cname SUBSEP ek] = 1
-        ek = ""
+        put_param(val, redact_secret(ek, val) ? "yes" : "no")
         next
       }
       if (kind == "Service" && raw ~ /^[[:space:]]+port:[[:space:]]*[0-9]+/) {
         sport = raw; sub(/.*port:[[:space:]]*/, "", sport); sport = trim(sport); next
       }
       if (kind == "Ingress" && raw ~ /host:[[:space:]]*/) {
-        host = trim(substr(raw, index(raw, ":") + 1)); next
+        host = after_colon(raw); next
       }
     }
     END {
@@ -854,13 +843,7 @@ if [[ -s "$TMP/k8s.txt" ]]; then
       emit_edges()
       for (e in seen_env)
         printf "{\"environment\":\"%s\",\"tool\":\"kubernetes\",\"evidence\":\"%s\"}\n", jesc(e), jesc(evidence[e]) >> envs
-      for (i = 1; i <= env_n; i++) for (j = i + 1; j <= env_n; j++) {
-        a = env_list[i]; b = env_list[j]
-        if (a > b) { t = a; a = b; b = t }
-        container_diffs(a, b, "kubernetes")
-        param_port_diffs(a, b, "kubernetes")
-        node_diffs(a, b, "kubernetes")
-      }
+      diff_environments("kubernetes")
     }
   '
   if [[ -s "$TMP/k8s-flag" ]]; then
@@ -875,7 +858,7 @@ run_reader() {
     files+=("./$rel")
   done <"$list"
   if ! (cd "$repo" && awk -v places="$PLACES" -v params="$PARAMS" -v nodes="$NODES" -v envs="$ENVS" -v diffs="$DIFFS" -v unmapped="$UNMAPPED" -v flag="$flag" \
-    -f "$REDACT_AWK" -f "$SCRIPT_DIR/deployment-diff.awk" "$@" "${files[@]}"); then
+    -f "$REDACT_AWK" -f "$SCRIPT_DIR/deployment-diff.awk" -f "$SCRIPT_DIR/reader-common.awk" "$@" "${files[@]}"); then
     refuse "$unreadable"
   fi
   if [[ -s "$flag" ]]; then
@@ -884,7 +867,7 @@ run_reader() {
 }
 
 if [[ -s "$TMP/tf.txt" ]]; then
-  run_reader "$TMP/tf.txt" terraform-unreadable -f "$SCRIPT_DIR/terraform-reader.awk"
+  run_reader "$TMP/tf.txt" terraform-unreadable -v tool=terraform -f "$SCRIPT_DIR/terraform-reader.awk"
 fi
 
 for az_tool in bicep arm; do
@@ -913,10 +896,11 @@ if [[ -n "$containers_file" ]]; then
   while IFS= read -r cname || [[ -n "$cname" ]]; do
     [[ -n "$cname" ]] || continue
     placed="no"
-    if grep -F -q -e "\"container\":\"$(json_escaped "$cname")\"" -e "\"container\":\"$(json_escaped "$cname")@" "$PLACES"; then
+    json_escape "$cname"
+    if grep -F -q -e "\"container\":\"$JSON_ESC\"" -e "\"container\":\"$JSON_ESC@" "$PLACES"; then
       placed="yes"
     fi
-    printf '{"catalog":"%s","placed":"%s"}\n' "$(json_escaped "$cname")" "$placed" >>"$CATALOG"
+    printf '{"catalog":"%s","placed":"%s"}\n' "$JSON_ESC" "$placed" >>"$CATALOG"
   done <<<"$names"
 fi
 
