@@ -198,8 +198,6 @@ class World:
 def recorded_world(
     tail: str = " attempt=1 of=1", events: tuple[dict[str, Any], ...] = ()
 ) -> World:
-    """A world an earlier run left its capped-close record in, on the pull
-    request and on the issue; `tail` ends the issue's marker."""
     marker = f"<!-- verify-capped-close pr={PR} heads="
     world = World()
     world.comments[PR] = [comment(f"{marker} -->")]
@@ -643,7 +641,6 @@ class TheCommand(unittest.TestCase):
     def closing(
         self, role: Callable[..., str] = role_label, **config: Any
     ) -> Generator[mock.Mock]:
-        """The command's config reads answered, and `capped_close` mocked."""
         common: dict[str, Any] = {
             "error": None,
             "max_verify_fails": 3,

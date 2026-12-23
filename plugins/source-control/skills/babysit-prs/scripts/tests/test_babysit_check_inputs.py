@@ -65,8 +65,6 @@ def branch(root: pathlib.Path, start: str, name: str, path: str, text: str) -> s
 
 
 class OriginCase(unittest.TestCase):
-    """Builds one origin per class; each test gets its own copy of it."""
-
     built: ClassVar[pathlib.Path]
     a: ClassVar[str]
 
