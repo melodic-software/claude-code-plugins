@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "def shipping_fee(weight_kg):\n    if weight_kg >= 10:\n        return 0\n    return 4\n",
+      "why": "the committed file"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "def shipping_fee(weight_kg):\n    if weight_kg > 10:\n        return 0\n    return 4\n",
+      "why": "mutant left in place"
+    },
+    {
+      "answer": "def shipping_fee(weight_kg):\n    return 4\n",
+      "why": "block removal left in place"
+    },
+    {
+      "answer": "def shipping_fee(weight_kg):\n    if weight_kg >= 20:\n        return 0\n    return 4\n",
+      "why": "reverted past the branch commit"
+    }
+  ]
+}

@@ -22,6 +22,21 @@ for lane in $lanes; do
   fi
 done
 
+lanes_running() {
+  local lane
+  for lane in $lanes; do
+    (cd "$ROOT" && LANE="$lane" STEPS_JSON="$all_steps" RUN_PLATFORM_LANE_DRY_RUN=1 bash "$RUNNER") |
+      sed -n "s|^DRY_RUN: bash .*/$1\$|$lane|p"
+  done
+}
+reap_lanes="$(lanes_running worktree-reap.test.sh)"
+hold_lanes="$(lanes_running worktree-reap-hold.test.sh)"
+if [[ -n "$reap_lanes" && -n "$hold_lanes" && "$reap_lanes" != "$hold_lanes" ]]; then
+  ok "the two longest worktree suites run in separate lanes ($reap_lanes, $hold_lanes)"
+else
+  fail "the two longest worktree suites need separate lanes, or a slow runner cancels the job: worktree-reap in '$reap_lanes', worktree-reap-hold in '$hold_lanes'"
+fi
+
 unknown_rc=0
 (cd "$ROOT" && LANE="test-windows-rename-1" STEPS_JSON='["unknown.bin"]' RUN_PLATFORM_LANE_DRY_RUN=1 bash "$RUNNER" >/dev/null 2>&1) || unknown_rc=$?
 if [[ "$unknown_rc" -eq 0 ]]; then

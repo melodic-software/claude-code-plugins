@@ -60,7 +60,7 @@ def msys_to_native(value: str) -> str:
         return value
     drive = match.group(1).upper()
     rest = (match.group(2) or "/").lstrip("/")
-    return f"{drive}:\\{rest.replace('/', os.sep if ON_WINDOWS else '/')}"
+    return f"{drive}:\\{rest.replace('/', os.sep)}"
 
 
 def native_to_msys(value: str) -> str:
@@ -142,6 +142,14 @@ def resolve_existing(value: str) -> tuple[pathlib.Path, str | None]:
                 f"read an MSYS /d/... path, which is the mirror of the rule 6 hazard."
             )
     return literal, None
+
+
+def resolve_reported(value: str) -> pathlib.Path:
+    """resolve_existing for a harness: any conversion is reported on stderr."""
+    path, note = resolve_existing(value)
+    if note:
+        print(f"NOTE: {note}", file=sys.stderr)
+    return path
 
 
 def spellings_message(label: str, value: str) -> str:

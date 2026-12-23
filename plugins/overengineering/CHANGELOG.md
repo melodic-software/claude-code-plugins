@@ -3,6 +3,18 @@
 All notable changes to the `overengineering` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.2.0] - 2026-12-23
+
+### Added
+
+- `scripts/findings-artifact.mjs` derives finding ids and anchors, checks that each suppression entry hashes to its key, prints the findings spine in contract order and names rows out of place, and lists what moved between two spines. The skills use it instead of computing these by hand.
+
+## [2.1.3] - 2026-12-22
+
+### Changed
+
+- The justification lane no longer argues for keeping superseded decision records: one is retirable once its reasons that still hold have a live home, and `/architecture:adr` retires it.
+
 ## [2.1.2] - 2026-12-21
 
 ### Changed

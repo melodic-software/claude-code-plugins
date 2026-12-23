@@ -3,6 +3,38 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.14] - 2026-12-23
+
+### Changed
+
+- `/multi-agent:route` reads the vendor procedure only for `vendors`. A role lookup no longer loads it, which cuts the skill from 22 KB to 7 KB.
+- `/multi-agent:route vendors` fetches no benchmark page when fewer than two independent sources can lead for the kind of work, since no page can then move it off Claude. Each skipped source is listed with that reason.
+
+- The vendor page says that Antigravity gets no reference images because its docs do not say which folders its image tool may read.
+- The settings page says why trial files stay on each machine and why a proven pair keeps being checked, and the README says why fetching and judging are two agents with separate host lists.
+
+## [7.2.13] - 2026-12-23
+
+### Changed
+
+- `drift-audit` and `registry-audit` fetch pages on the `retrieval` role (Sonnet by default) instead of `worker`, as the discovery sweep already does. A copy that fails its byte count or hash is still marked unread.
+
+### Fixed
+
+- `/multi-agent:audit-defaults repo` now names every area whose reader or checker gave nothing usable as not audited, in `unauditedAreas`, and reports files a reader could not open. An area read in full with no claim in it is listed apart, in `areasWithoutClaims`. Before, a failed read looked like a clean area.
+
+## [7.2.12] - 2026-12-22
+
+### Changed
+
+- `reference/vendors.md` says why `delegate` has no `--image` or `-i` flag and why Antigravity gets no reference images, which only an ADR stated before.
+
+## [7.2.11] - 2026-12-22
+
+### Removed
+
+- Removed the unused `startedAt`, `deadlineAt` and `timeBudgetMinutes` workflow inputs. No skill passed them and nothing enforced them.
+
 ## [7.2.10] - 2026-12-22
 
 ### Changed

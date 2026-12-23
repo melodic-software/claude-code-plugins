@@ -3,6 +3,51 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.5.8] - 2026-12-23
+
+### Removed
+
+- `/source-control:babysit-prs` no longer admits a Dependabot fix commit that moves an `allowScripts` approval of the Claude Code npm package. A fix that changes `allowScripts` is refused, as for any other package.
+
+## [21.5.7] - 2026-12-23
+
+### Fixed
+
+- `source-control-babysit-merge`, `source-control-babysit-resolve-thread` and `source-control-review-threads` find their plugin folder through a symlink on macOS versions whose `readlink` has no `-f`, if `realpath` is present.
+
+## [21.5.6] - 2026-12-23
+
+### Changed
+
+- The config resolution page points to its own table for the keys a repository sets, and the merge-lane page states the precision bar for bot approval without a link to a decision record.
+- The pull request media page says why a video is never recompressed and why there is no separate blob storage, and the evidence scan says how it picks frames.
+- The header of the shared `gh-reads.sh` describes the cool-down file format itself, so a copy that updates separately keeps it readable. Behavior is unchanged.
+- The config resolution page links to the current decision record for the settings layers.
+- The docstring of the shared `media_scan.py` names the three steps the scan runs before. Behavior is unchanged.
+
+### Fixed
+
+- Queue workers of `/source-control:babysit-prs` read the reference files their brief depends on, not all 18.
+- `/source-control:pull-request create` shows the commit message and waits itself, since the commit skill has no approval step. An unattended run commits without waiting and reports the message.
+
+## [21.5.5] - 2026-12-23
+
+### Fixed
+
+- The worktree nesting measurement is marked expired, pending a re-probe: the installed Claude Code has passed the version its stamp allows.
+
+## [21.5.4] - 2026-12-23
+
+### Changed
+
+- The generated hold floor in `merge-holds.mjs` classes `.github/workflows/on-red-main-recovery.yml` as `gate`, ahead of the file the standards sync delivers.
+
+## [21.5.3] - 2026-12-22
+
+### Fixed
+
+- `babysit-loop` keeps its `.claude/lane-problems/` records out of the tracked tree.
+
 ## [21.5.2] - 2026-12-22
 
 ### Changed

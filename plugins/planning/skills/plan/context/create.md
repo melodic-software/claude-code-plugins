@@ -165,15 +165,6 @@ Applies to every change made after the Brief locked: Step 3 reviewer fixes, Step
 
 After the phase plan is locked but before Step 5 approval, compute the execution shape: which phases can run in parallel and which surface each phase runs on. **Default on** for any plan with ≥2 phases; emit a one-line "fully sequential. Phase X gates phase Y" note when no parallelism opportunity exists. Skip for single-phase plans or trivial fixes, stating in one line that execution is all main-session.
 
-A multi-phase plan opens this analysis with the table below, its four rows in this order. Fill every row. A dimension with nothing to report gets `n/a: <reason>`; an empty cell or a removed row is incomplete.
-
-| Dimension | What to write | Example `n/a` |
-|---|---|---|
-| **Gates** | The work the other phases wait on (a schema migration, a new interface), and the phases blocked behind it. | `n/a: every phase can start from the base branch` |
-| **Shared state** | Each file, table or config key that two phases would both write. Split shared state before serializing: hand each phase its own file, key range or module, and make two phases wait on each other only for a rule that has to hold across both writes. | `n/a: no file appears in two phases` |
-| **Disjoint streams** | Groups of phases that change separate modules, packages or processes, and so can run at the same time. | `n/a: every phase edits the invoicing module` |
-| **Worker count** | The smallest number of workers that keeps every stream safe. A count of one names the reason, for example that every phase edits the same migration script. | Never `n/a`: the count is at least one. |
-
 The analysis steps, the file-overlap matrix, and the composition risks: [context/plan-template.md](plan-template.md) "Execution-shape analysis". Each routing row also carries a `Model` (`sonnet`, `opus` or `frontier`) that decides which implementer agent dispatch uses; eligibility rules are in that file's "Per-phase routing table".
 
 Each routing row also carries an `Attempts` cell. Mark a phase `multi-shape` when this step finds more than one plausible shape the design left open for it; leave it blank otherwise (one attempt). A marked phase's body lists one stated constraint per attempt and the selection rule (`first pass`, `rank all`, or `best-of` with its criteria), both written now, before any dispatch. The mark reads no setting: whether a marked phase gets several attempts is decided at dispatch. Format: that file's "Per-phase routing table".

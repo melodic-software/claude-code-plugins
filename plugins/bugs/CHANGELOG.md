@@ -3,6 +3,18 @@
 All notable changes to the `bugs` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.1.4] - 2026-12-23
+
+### Changed
+
+- The gotchas cascade starts no process for a layer file that does not exist.
+
+## [3.1.3] - 2026-12-23
+
+### Fixed
+
+- The README says when `/bugs:scan` runs its refuting gate: at the `standard` and `strict` verification levels.
+
 ## [3.1.2] - 2026-12-20
 
 ### Changed

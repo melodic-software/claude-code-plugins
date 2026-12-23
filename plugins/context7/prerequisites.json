@@ -21,7 +21,7 @@
           "latest": "npm:ctx7"
         }
       },
-      "degrade": "Without ctx7, /context7:lookup falls back to the Context7 MCP server when one is configured and otherwise cannot look anything up.",
+      "degrade": "Without ctx7, /context7:lookup falls back to the Context7 MCP server when one is configured and otherwise runs `npx ctx7@latest` for each command, which is slower.",
       "install": {
         "npm": "npm install -g ctx7@latest"
       }

@@ -209,6 +209,16 @@ test('loosenedCheck given: slices apply the bundled criterion and the run report
   for (const c of slices(calls)) assert.ok(c.prompt.includes(`Also read "${LOOSENED_PATH}"`), `${c.opts.label} reads the criterion`)
 })
 
+test('every reviewing leaf is told to run none of the reviewed code', async () => {
+  const roles = { worker: { fanout: { model: 'opus', effort: 'high' } }, verifier: { fanout: { model: 'sonnet', effort: 'high' } } }
+  for (const diversity of ['lens', 'model']) {
+    const { calls } = await run({ ...BUNDLED, diffBase: 'origin/main', slices: ['a.md'], diversity, roles })
+    const leaves = calls.filter(c => c.opts.phase === 'Review')
+    assert.ok(leaves.length >= 2)
+    for (const c of leaves) assert.match(c.prompt, /Run none of the reviewed code: no test, script/, c.opts.label)
+  }
+})
+
 test('loosenedCheck missing: refused before any dispatch', async () => {
   const { result, calls, logs } = await run({ diffBase: 'abc', slices: ['a.md', 'b.md'] })
   assert.equal(result.error, 'missing-loosened')
@@ -617,11 +627,11 @@ test('fan-out models keep first-seen order over orchestrator, worker, verifier, 
   assert.deepEqual(review(calls).map(c => c.opts.model), ['sonnet', 'opus'])
 })
 
-test('model leaves run at high effort when the verifier fan-out variant has none', async () => {
+test('model leaves run at medium effort when the verifier fan-out variant has none', async () => {
   const roles = routed({ model: 'opus', effort: 'high' }, { model: 'sonnet', effort: 'low' }, undefined, undefined)
   const { calls } = await run({ ...BUNDLED, diffBase: 'abc', roles, diversity: ' model ' })
   assert.equal(review(calls).length, 2)
-  for (const c of review(calls)) assert.equal(c.opts.effort, 'high')
+  for (const c of review(calls)) assert.equal(c.opts.effort, 'medium')
 })
 
 test('fable and best are dropped from model diversity with a log', async () => {

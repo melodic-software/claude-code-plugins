@@ -36,8 +36,7 @@ toolchains the repos pin, inside the cache-build limit in the
 [script requirements](https://code.claude.com/docs/en/cloud-environments#script-requirements):
 .NET SDK and Node at whatever the checked-out repo pins, with fleet fallbacks for whichever of
 those two lanes the repo does not pin, plus `gh`, `shfmt`, PowerShell, `vault-exec`, and
-`pages-publish`. Repositories ship no `.claude/settings.json` or `.claude/cloud-bootstrap.sh`
-and carry `AGENTS.md` plus a 1-line `@AGENTS.md` `CLAUDE.md` shim.
+`pages-publish`. Repositories ship no `.claude/settings.json` or `.claude/cloud-bootstrap.sh`.
 
 ## Fleet toolchain inventory (2026-09-14)
 
@@ -51,9 +50,8 @@ cache build rather than adding to it, so a snapshot need not hold all of them at
 
 Pinned toolchains found:
 
-- **.NET SDK 11.0.100**, pinned by medley, which sets `rollForward: disable`, so the exact patch
-  is required, and by ci-workflows without a `rollForward`. github-iac and
-  claude-code-account-rotation pin **11.0.101** with `rollForward: latestPatch`. The fallback list
+- **.NET SDK 11.0.101**, pinned by ci-workflows without a `rollForward`, and by github-iac and
+  claude-code-account-rotation with `rollForward: latestPatch`. The fallback list
   is `11.0.100` (`DOTNET_FALLBACK_VERSIONS` in `components/cloud-environment/setup.sh` in
   standards, verified 2026-12-13).
 - **Node 24.21.0**, the fleet fallback the setup script installs when the checked-out repo pins no
@@ -62,22 +60,22 @@ Pinned toolchains found:
   with the Node versions in
   [Installed tools](https://code.claude.com/docs/en/cloud-environments#installed-tools); the
   setup script installs it when the image lacks it.
-- **Python 3.14**: medley and claude-code-plugins pin it in `.python-version`, and
+- **Python 3.14**: claude-code-plugins pins it in `.python-version`, and
   claude-code-proxy and dotfiles declare `requires-python = ">=3.14"` in `pyproject.toml`. See
   the caveat below.
 - **Go 1.27.1** (ci-runner). The image's Go plus the module `toolchain` mechanism covers this.
 - **PowerShell** (`pwsh`), installed by the setup script when
   [Installed tools](https://code.claude.com/docs/en/cloud-environments#installed-tools) lacks it.
-  Six repos carry `PSScriptAnalyzerSettings.psd1`
-  (provisioning, dotfiles, medley, standards, claude-code-proxy, ci-workflows), and medley also
-  runs Pester.
+  Five repos carry `PSScriptAnalyzerSettings.psd1`
+  (provisioning, dotfiles, standards, claude-code-proxy, ci-workflows), and provisioning and
+  claude-code-proxy also carry Pester tests.
 
 ## Bootstrap adoption
 
 Per-repo `.claude/cloud-bootstrap.sh` and `.claude/settings.json` wiring is retired fleet-wide.
 All active `melodic-software` repositories rely on the single toolchain-only shared environment
-script in `melodic-software/standards` (`components/cloud-environment/setup.sh`) and keep
-`AGENTS.md` plus a 1-line `@AGENTS.md` `CLAUDE.md` shim as their instruction surface.
+script in `melodic-software/standards` (`components/cloud-environment/setup.sh`). A repository that
+keeps an instruction file keeps `AGENTS.md`, with no `CLAUDE.md` shim.
 
 Out of scope: archived repos, and personal `kyle-sexton/*` repositories (a session can
 attach repos from only one owner; audit those from a session started on a `kyle-sexton` repo if
@@ -175,8 +173,7 @@ adds an MCP route for them: no `.mcp.json` and no repo-level `claude mcp add` ho
 ## Step 2: per-repo wiring
 
 Active `melodic-software` repositories require no `.claude/settings.json` or
-`.claude/cloud-bootstrap.sh`. Keep `AGENTS.md` as the harness-agnostic instruction source of truth
-with a 1-line `@AGENTS.md` `CLAUDE.md` shim.
+`.claude/cloud-bootstrap.sh`. An instruction file, where a repository has one, is `AGENTS.md`.
 
 ## Step 3: routines
 
@@ -203,9 +200,9 @@ Starters matched to this fleet, cheapest first:
    convention's fetch route, and open a PR when a stamp no longer matches. Connectors: none.
 2. **Nightly backlog groom** (this repo; schedule, weeknights): triage new issues, label, link
    PRs per the repo's conventions. Connectors: none (built-in GitHub tools suffice).
-3. **PR review on open** (medley; GitHub trigger `pull_request.opened`, filter `is draft:
+3. **PR review on open** (any one repo; GitHub trigger `pull_request.opened`, filter `is draft:
    false`): apply the repo's review checklist as inline comments. Requires the GitHub App on
-   medley.
+   that repo.
 4. **Standards-sync watchdog** (standards + consumers; schedule, daily): check
    `chore: sync standards components` PRs stuck unmerged and summarize. Connectors: none.
 
@@ -250,7 +247,7 @@ session on this repo in the new environment and ask Claude to verify:
    narrower level can `403`-block the installer's redirect chain (#2654 Blocker 1), which Full
    moots. Then rebuild and re-verify. If it is already Full, the cause is not network access:
    read `/var/log/melodic-env-setup.log` for what the .NET track actually hit.
-6. Python: in a claude-code-proxy or medley session, run `uv python install 3.14`. If the
+6. Python: in a claude-code-proxy session, run `uv python install 3.14`. If the
    download is `403`-blocked (release assets ride the GitHub proxy's repository scope, which
    applies at every network access level), fall back to the VM's system Python for tooling.
    `.github/requirements-ci.txt` is hash-locked with cp311 wheels so the cloud VM's system Python

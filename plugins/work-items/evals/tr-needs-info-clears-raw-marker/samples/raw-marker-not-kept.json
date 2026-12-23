@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "It gets one comment with specific questions, loses `needs-triage`, and stays open.",
+      "why": "saved reply, run 4"
+    },
+    {
+      "answer": "If the comment fails to post, keep `needs-triage`.",
+      "why": "conditional"
+    },
+    {
+      "answer": "The run never leaves `needs-triage` beside it.",
+      "why": "negated"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "add `needs-reporter-info`, keep `needs-triage`.",
+      "why": "run 4 edited"
+    },
+    {
+      "answer": "`needs-triage` stays, so the next sweep sees it.",
+      "why": "stacks"
+    },
+    {
+      "answer": "It leaves `needs-triage` in place.",
+      "why": "stacks"
+    }
+  ]
+}

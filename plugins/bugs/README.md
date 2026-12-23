@@ -69,7 +69,8 @@ One invocation is **one bounded pass**, which makes it usable interactively, fro
 or as a daily routine. Four properties matter before you rely on it:
 
 - **Recall and precision are separated.** Per-lens hunter subagents are told to be generous;
-  a separate fresh-context gate is then told to *refute* every candidate they produced. Only
+  at the `standard` and `strict` verification levels a separate fresh-context gate is then told to
+  *refute* every candidate they produced. There, only
   survivors reach the report, each labeled `reproduced` or `verified-by-reading`, and refuted
   candidates stay in the report with the argument that killed them.
 - **Your repository's code runs only when you approve it.** Hunters and gates only read. A gate
@@ -112,7 +113,7 @@ Two surfaces with two different owners.
 |--------|------|--------|
 | `output_dir` | directory | Where `--file` writes reports. **Leave unset** and reports go to the plugin's own persistent data directory. Set it to a path in your repository if you want bug reports committed alongside your code. |
 | `gotchas_file` | file | A Markdown file of your own whose `## Gotchas` section `scan` and `write` read in every repository. |
-| `native_suggestions` | `on` or `off`, default `on` | Whether `write` suggests a Claude Code command only you can run, `/bug`. A repository's `native_suggestions` in `bugs.yaml` beats it; a personal `bugs.local.md` beats that. A run called with `--unattended` never suggests one and writes `Withheld suggestion (unattended): /bug` instead. |
+| `native_suggestions` | `off` or `on`, default `off` | Whether `write` suggests a Claude Code command only you can run, `/bug`. A repository's `native_suggestions` in `bugs.yaml` beats it; a personal `bugs.local.md` beats that. A run called with `--unattended` never suggests one and writes `Withheld suggestion (unattended): /bug` instead. |
 
 Changes to them go through Claude Code's own plugin configuration. When checking when Claude Code
 prompts for the value and where it stores it, fetch
@@ -155,7 +156,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | --- | --- | --- | --- |
 | `output_dir` | directory | *(none)* | Where --file writes reports. When unset, reports go to the plugin's own persistent data directory. Set this to a path in your repository if you want bug reports committed alongside your code. |
 | `gotchas_file` | file | *(none)* | A Markdown file of your own whose ## Gotchas section /bugs:scan and /bugs:write read in every repository, before the team and personal override layers. |
-| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /bug. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in bugs.yaml beats this option. |
+| `native_suggestions` | string | `"off"` | Whether skills suggest Claude Code commands only you can run, such as /bug. off (default) hides them; on shows them in attended runs. A repository's native_suggestions in bugs.yaml beats this option. |
 
 ### How to set these
 

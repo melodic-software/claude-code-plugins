@@ -10,6 +10,8 @@ SCRIPT_DIR="$(cd "$SCRIPT_DIR" && pwd)" || exit 2
 . "$SCRIPT_DIR/lib/standards-cache.sh" || exit 2
 # shellcheck source=lib/pre-pr-parity.sh
 . "$SCRIPT_DIR/lib/pre-pr-parity.sh" || exit 2
+# shellcheck source=lib/shell-portability-scope.sh
+. "$SCRIPT_DIR/lib/shell-portability-scope.sh" || exit 2
 
 usage() {
   cat >&2 <<'EOF'
@@ -263,7 +265,9 @@ for p in "${existing_files[@]}"; do
       code_files+=("$p")
       need_code_comment=1
       ;;
-    *) ;;
+    *)
+      if shell_portability_scope::includes "$p"; then port_files+=("$p"); fi
+      ;;
   esac
   case "$p" in
     *.test.sh | *.test.mjs | *.test.js | *.test.cjs | *.test.ts | test_*.py | */test_*.py | *_test.py | *.Tests.ps1)

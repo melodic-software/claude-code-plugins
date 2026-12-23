@@ -30,13 +30,11 @@ wit_require_linear_id "$BLOCKED_BY" || wit_usage_error "not a linear item id: $B
 
 wit_need_linear_config
 
-wit_linear_require_scoped_id "$ID"
-wit_linear_fetch_issue "$WIT_LINEAR_TEAM" "$WIT_ID_NUMBER"
-TARGET_UUID="$(jq -r '.id' <<<"$WIT_LINEAR_ISSUE")"
+wit_linear_fetch_scoped_issue "$ID"
+TARGET_UUID="$WIT_LINEAR_ISSUE_UUID"
 
-wit_linear_require_scoped_id "$BLOCKED_BY"
-wit_linear_fetch_issue "$WIT_LINEAR_TEAM" "$WIT_ID_NUMBER"
-BLOCKER_UUID="$(jq -r '.id' <<<"$WIT_LINEAR_ISSUE")"
+wit_linear_fetch_scoped_issue "$BLOCKED_BY"
+BLOCKER_UUID="$WIT_LINEAR_ISSUE_UUID"
 
 wit_linear_gql \
   'mutation($input: IssueRelationCreateInput!) { issueRelationCreate(input: $input) { success } }' \

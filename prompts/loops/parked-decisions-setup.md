@@ -25,7 +25,7 @@ never-share-a-working-directory rule in [attended-queue-setup.md](attended-queue
 **This block invokes no skill.** Unlike the three lane templates, nothing
 in [parked-decisions-prompt.md](parked-decisions-prompt.md) loads the tracker seam, the label taxonomy, or the guard floor for
 you, which is why the block inlines the role-resolution rule, the
-disclaimer form, the work-class contract, and the rate-limit floor instead
+disclaimer form, the work-class label rule, and the rate-limit floor instead
 of citing them.
 
 **Verification is the step that catches a wrong recommendation.** Item text

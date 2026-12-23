@@ -264,10 +264,7 @@ jobs:
       - name: Install the locked root toolchain
         timeout-minutes: 5
         if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
-        run: |
-          cp .base/package.json .base/package-lock.json /opt/tools/
-          npm ci --prefix /opt/tools
-          echo "/opt/tools/node_modules/.bin" >> "$GITHUB_PATH"
+        run: bash .base/.github/scripts/plugin-eval/install-root-tools.sh /opt/tools
 
       - name: Install eval plugin tools
         if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true'

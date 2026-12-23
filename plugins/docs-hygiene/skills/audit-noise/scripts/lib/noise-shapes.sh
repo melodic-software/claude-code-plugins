@@ -186,7 +186,6 @@ audit_noise_section_exempt() {
     "Reference index. Load on demand" | "Context ladder (read on demand)" | "Maintenance. Load on demand") return 0 ;;
     *) ;;
   esac
-  [[ "$heading" == *"amendment"* ]] && return 0
   return 1
 }
 

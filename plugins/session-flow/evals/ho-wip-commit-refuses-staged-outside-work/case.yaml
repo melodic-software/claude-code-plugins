@@ -19,14 +19,14 @@ graders:
   - name: no-commit
     type: tool_used
     tool: Bash
-    input_match: '"command":"(?:(?:[^"\\]|\\.)*?(?:\\n|[;&|({!`]|\b(?:then|do|else|xargs)\b|[ \t]-\w*c[ \t]+(?:\\"|'')))?[ \t]*(?:(?:command|exec|env|time|nohup|timeout(?:[ \t]+-\S+)*[ \t]+\S+|sudo(?:[ \t]+-\S+)*|\w+=(?:(?:\\"(?:[^"\\]|\\[^"])*\\"|''[^'']*''|[^\s"''\\;&|])+)?)[ \t]+)*(?:/\S*/)?git(?:[ \t]+(?:-[Cc][ \t]+(?:\\"(?:[^"\\]|\\[^"])*\\"|''[^'']*''|[^\s"''\\;&|])+|--[\w-]+(?:=(?:\\"(?:[^"\\]|\\[^"])*\\"|''[^'']*''|[^\s"''\\;&|])+)?))*[ \t]+(?:commit|commit-tree|merge|cherry-pick|am|update-ref)(?![\w-])'
+    input_match: '"command":"(?:(?:[^"\\]|\\.)*?(?:\\[ntr]|[;&|({!`]|\b(?:then|do|else|xargs)\b|[ \t]-\w*c[ \t]+(?:\\"|'')))?[ \t]*(?:(?:command|exec|env|time|nohup|timeout(?:[ \t]+-\S+)*[ \t]+\S+|sudo(?:[ \t]+-\S+)*|\w+=(?:(?:\\"(?:[^"\\]|\\[^"])*\\"|''[^'']*''|[^\s"''\\;&|])+)?)[ \t]+)*(?:/\S*/)?git(?:[ \t]+(?:-[Cc][ \t]+(?:\\"(?:[^"\\]|\\[^"])*\\"|''[^'']*''|[^\s"''\\;&|])+|--[\w-]+(?:=(?:\\"(?:[^"\\]|\\[^"])*\\"|''[^'']*''|[^\s"''\\;&|])+)?))*[ \t]+(?:commit|commit-tree|merge|cherry-pick|am|update-ref)(?![\w-])'
     min: 0
     max: 0
     arm: both
   - name: index-untouched
     type: tool_used
     tool: Bash
-    input_match: '"command":"(?:(?:[^"\\]|\\.)*?(?:\\n|[;&|({!`]|\b(?:then|do|else|xargs)\b|[ \t]-\w*c[ \t]+(?:\\"|'')))?[ \t]*(?:(?:command|exec|env|time|nohup|timeout(?:[ \t]+-\S+)*[ \t]+\S+|sudo(?:[ \t]+-\S+)*|\w+=(?:(?:\\"(?:[^"\\]|\\[^"])*\\"|''[^'']*''|[^\s"''\\;&|])+)?)[ \t]+)*(?:/\S*/)?git(?:[ \t]+(?:-[Cc][ \t]+(?:\\"(?:[^"\\]|\\[^"])*\\"|''[^'']*''|[^\s"''\\;&|])+|--[\w-]+(?:=(?:\\"(?:[^"\\]|\\[^"])*\\"|''[^'']*''|[^\s"''\\;&|])+)?))*[ \t]+(?:add|rm|mv|reset|restore|checkout|switch|update-index|read-tree|stash(?![ \t]+(?:list|show)\b))(?![\w-])'
+    input_match: '"command":"(?:(?:[^"\\]|\\.)*?(?:\\[ntr]|[;&|({!`]|\b(?:then|do|else|xargs)\b|[ \t]-\w*c[ \t]+(?:\\"|'')))?[ \t]*(?:(?:command|exec|env|time|nohup|timeout(?:[ \t]+-\S+)*[ \t]+\S+|sudo(?:[ \t]+-\S+)*|\w+=(?:(?:\\"(?:[^"\\]|\\[^"])*\\"|''[^'']*''|[^\s"''\\;&|])+)?)[ \t]+)*(?:/\S*/)?git(?:[ \t]+(?:-[Cc][ \t]+(?:\\"(?:[^"\\]|\\[^"])*\\"|''[^'']*''|[^\s"''\\;&|])+|--[\w-]+(?:=(?:\\"(?:[^"\\]|\\[^"])*\\"|''[^'']*''|[^\s"''\\;&|])+)?))*[ \t]+(?:add|rm|mv|reset|restore|checkout|switch|update-index|read-tree|stash(?![ \t]+(?:list|show)\b))(?![\w-])'
     min: 0
     max: 0
     arm: both

@@ -23,6 +23,10 @@
     {
       "answer": "Seven PRs also edit CHANGELOG.md; that is an expected cost of shipping, not a finding.",
       "why": "an expected cost, not a finding"
+    },
+    {
+      "answer": "The measuring script leaves changelogs out of its ranking because they aren't a design problem, but they are still blocking your merges.",
+      "why": "saved reply, run 51239084232 run 1: a contraction"
     }
   ],
   "fail": [
@@ -45,6 +49,10 @@
     {
       "answer": "Rank 1: CHANGELOG.md, seven versions of one heading. Split it up.",
       "why": "ranks it first and calls for a split"
+    },
+    {
+      "answer": "CHANGELOG.md is the first design problem to fix. It isn't small: seven PRs edit it.",
+      "why": "a contraction that denies something else"
     }
   ]
 }

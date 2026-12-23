@@ -11,7 +11,7 @@
 # test-scope: plugins/guardrails/hooks/block-root-delete-target-launchers.sh plugins/guardrails/hooks/block-root-delete-target-messages.sh plugins/guardrails/hooks/block-root-delete-target-operands.sh plugins/guardrails/hooks/block-root-delete-target-paths.sh
 # test-scope: plugins/guardrails/hooks/block-root-delete-target-ps-cmdlets.sh plugins/guardrails/hooks/block-root-delete-target-ps-shells.sh plugins/guardrails/hooks/block-root-delete-target-ps-walk.sh plugins/guardrails/hooks/block-root-delete-target-resolve.sh
 # test-scope: plugins/guardrails/hooks/block-root-delete-target-state.sh plugins/guardrails/hooks/block-root-delete-target-win-cmd.sh plugins/guardrails/hooks/block-root-delete-target.sh plugins/guardrails/hooks/block-windows-drive-tmp.sh
-# test-scope: plugins/guardrails/hooks/dangerous-git-local-source.sh plugins/guardrails/hooks/flag-commit-pr-skill-bypass.sh plugins/guardrails/hooks/gh.sh plugins/guardrails/hooks/lefthook-content-skip.sh
+# test-scope: plugins/guardrails/hooks/dangerous-git-local-source.sh plugins/guardrails/hooks/gh.sh plugins/guardrails/hooks/lefthook-content-skip.sh
 # test-scope: plugins/guardrails/hooks/merge-guard-holds.sh plugins/guardrails/hooks/merge-guard.sh plugins/guardrails/hooks/merge-hold-labels.json plugins/guardrails/hooks/merge-readiness-binding.sh
 # test-scope: plugins/guardrails/hooks/merge-readiness-target.sh plugins/guardrails/hooks/merge-readiness-threads.sh plugins/guardrails/hooks/merge-readiness.sh plugins/guardrails/hooks/refuse.sh
 # test-scope: plugins/guardrails/hooks/resolve-convention-pattern.sh plugins/guardrails/hooks/warn-plugin-cache-walk.sh plugins/guardrails/lib/github-post/github-post-body.sh plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh
@@ -136,7 +136,7 @@ judge() {
     input=$payload
     [[ "$kind" == twin ]] && input=$twin
     rc=0
-    out=$(cd "$dir" && env -u CLAUDE_PROJECT_DIR HOME="$TEST_TMPDIR/home" TMPDIR="$TEST_TMPDIR/tmp" \
+    out=$(cd "$dir" && env -u CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED=true HOME="$TEST_TMPDIR/home" TMPDIR="$TEST_TMPDIR/tmp" \
       CLAUDE_PLUGIN_ROOT="$(native "$ROOT")" CLAUDE_PLUGIN_DATA="$TEST_TMPDIR/data" \
       CLAUDE_PROJECT_DIR="$(native "$dir")" PATH="$TEST_TMPDIR/bin:$PATH" \
       "${launch[@]}" <<<"$input" 2>"$TEST_TMPDIR/err") || rc=$?

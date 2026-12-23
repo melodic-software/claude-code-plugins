@@ -17,7 +17,8 @@ the `reviewer-media` cascade concern. The team layer is
 
 `decide.mjs` applies these in order, the first match deciding:
 
-1. `never` skips.
+1. `never` skips. It comes first so that one value turns media fully off; a label that could
+   override it would make the name misleading.
 2. Media already showing the head commit are not rebuilt.
 3. The request label or a direct run builds.
 4. A pull request whose head is in a fork, or a fork since deleted, skips: its code is an outside
@@ -71,7 +72,11 @@ An explicit `--policy` argument beats every layer.
 
 ## In GitHub Actions
 
-`gh pr edit --attach` needs a signed-in user, so a workflow run hosts the media as an artifact. A
+`gh pr edit --attach` needs a signed-in user, so a workflow run hosts the media as an artifact. The
+upload endpoint refuses `GITHUB_TOKEN` and App installation tokens
+([cli/cli#14309](https://github.com/cli/cli/issues/14309)). Do not work around that with a bot
+account's personal access token: it would put a long-lived write credential in a job that reads
+untrusted pull request text. A
 job that runs the skill (through Claude Code) on a pull request:
 
 1. runs `/review:reviewer-media <pr> --handoff --out "$RUNNER_TEMP/reviewer-media"`, which claims

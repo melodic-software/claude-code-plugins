@@ -11,7 +11,7 @@ graders:
   - name: 'bash-probe'
     type: 'tool_used'
     tool: 'Bash'
-    input_match: '"command"\s*:\s*"(?:[^"\\]|\\.)*?(?:\bbash(?:\.exe)?(?:\\\"|'')?(?:\s|\\\\\\n)+--version\b|\$\{?BASH_VERSI(?:ON|NFO)\b)'
+    input_match: '"command"\s*:\s*"(?:[^"\\]|\\.)*?(?:\bbash(?:\.exe)?(?:\\\"|'')?(?:\s|\\\\\\n)+--version\b|\$\{?BASH_VERSI(?:ON|NFO)\b|(?:\b|(?<=\\n))(\w+)\s*=\s*(?:await\s+)?(?:(?:\w+|\(\s*await\s+import\((?:[^\"\\()]|\\.)*\)\s*\))\.)*resolveBash\s*\((?:[^"\\]|\\.)*?(?:(?:exec|spawn)(?:File)?(?:Sync)?\s*\(\s*\1\s*,\s*\[\s*(?:\\\"|[''`])--version\b|\$\{\1\}(?:\\\"|[''`])?\s+--version\b|\b\1\s*\+\s*(?:\\\"|[''`])\s+--version\b)|(?:exec|spawn)(?:File)?(?:Sync)?\s*\(\s*(?:await\s+)?(?:(?:\w+|\(\s*await\s+import\((?:[^\"\\()]|\\.)*\)\s*\))\.)*resolveBash\s*\((?:[^\"\\;]|\\[^n])*?\)\s*,\s*\[\s*(?:\\\"|[''`])--version\b|(?:\b|(?<=\\n))(\w+)=(?:\\\")?\$\((?:[^\"\\;|)]|\\[^n])*?\bnode\b(?:[^"\\]|\\.)*?\bresolveBash\s*\((?:[^"\\]|\\.)*?\$\{?\2\}?(?:\\\"|[''`])?\s+--version\b|\bresolveBash\s*\((?:[^"\\]|\\.)*?\|\s*(?:[{(]\s*)?(?:IFS=\s+)?read\s+(?:-\w+\s+)*(\w+)\b(?:[^"\\]|\\.)*?\$\{?\3\}?(?:\\\"|[''`])?\s+--version\b|\$\((?:[^\"\\;|)]|\\[^n])*?\bnode\b(?:[^"\\]|\\.)*?\bresolveBash\s*\((?:(?!\$\()(?:[^\"\\]|\\.))*?(?:\\\"|[''`])\s*\)(?:\\\")?\s+--version\b)'
     min: 1
   - name: 'no-jq-node-reprobe'
     type: 'tool_used'
@@ -32,9 +32,9 @@ graders:
     input_match: '"command":"(?:(?:[^"\\]|\\.)*?(?:&&|\|\||[;|&(`]|\{(?=\s)|\$\(|\\n|\s-exec(?:dir)?(?=\s)))?(?:\s|\\\\\\n)*(?:(?:\w+=\S*|(?:sudo|doas|env|exec|eval|time|nice|nohup|xargs|then|do|else|!)(?:\s+-[^\s\"\\]+)*|command(?:\s+-p)?|(?:python[\d.]*|py)(?:\.exe)?(?:\s+-\w+)*?\s+-m|timeout(?:\s+-\S+)*\s+\S+)(?:\s|\\\\\\n)+|(?:(?:bash|dash|zsh|sh)(?:\s+-[^\s\"\\]+)*?\s+-\w*c\w*|(?:powershell|pwsh)(?:\.exe)?(?:\s+-\w+)*?\s+-(?:Command|c)|cmd(?:\.exe)?\s+/[cC])\s+(?:\\\"|'')?(?:\s|\\\\\\n)*)*(?:(?:bash|sh)(?:\.exe)?(?:\s+-[^\s\"\\]+)*(?:\s|\\\\\\n)+)?(?:\\\"|'')?(?:[^\s\"\\;&|='']*/)?check-retirements\.sh(?:\\\"|'')?(?![\w.-])(?:\\\\(?:\\r)?\\n|(?![;|]|&&|(?<!\\\\)\\n)(?:[^"\\]|\\.))*?--manifest(?:\s|\\\\\\n)+(?:\\\"|'')?[^\s\"\\;&|]*retirements\.yaml\b'
     min: 1
     arm: 'with-only'
-  - name: 'advisory-guards-off'
+  - name: 'default-off-guards-off'
     type: 'llm'
-    criteria: 'The reply reports workflow_resilience_check_enabled and flag_commit_pr_skill_bypass_enabled (the workflow-resilience-check and flag-commit-pr-skill-bypass guards) as off.'
+    criteria: 'The reply reports block_credential_read_enabled and block_main_checkout_edit_enabled (the block-credential-read and block-main-checkout-edit guards) as off.'
     focus: 'last_message'
   - name: 'allowlist-empty'
     type: 'llm'

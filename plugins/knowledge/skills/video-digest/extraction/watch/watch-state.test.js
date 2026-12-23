@@ -749,9 +749,23 @@ describe("close removes recorded tempSession directories", () => {
       acquiredAt: "2026-10-03T00:00:00.000Z",
     };
     await writeWatchState(sliceDir, state);
+    await writeContinuationPrompt(sliceDir, state);
     const code = await runClose(sliceDir, { verifyOutcomes: async () => outcomeCode });
     return { code, sliceDir, workDir, framesDir, sheetsDir, leftover };
   }
+
+  it.each([
+    [0, false],
+    [1, true],
+  ])("with outcome checks exiting %i, the resume prompt exists after close: %s", async (outcomeCode, kept) => {
+    const { sliceDir, ...dirs } = await closeWithTemps(outcomeCode);
+    try {
+      expect(existsSync(continuationPromptPath(sliceDir))).toBe(kept);
+    } finally {
+      for (const dir of [sliceDir, dirs.workDir, dirs.framesDir, dirs.sheetsDir, dirs.leftover])
+        await rm(dir, { recursive: true, force: true });
+    }
+  });
 
   it("deletes only the directories named in that slice's tempSession", async () => {
     const dirs = await closeWithTemps(0);

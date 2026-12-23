@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: plugins/review/lib/prior-findings.mjs
-# test-scope: plugins/review/skills/code-review/SKILL.md
 # test-scope: plugins/review/skills/security-review/SKILL.md
 set -uo pipefail
 

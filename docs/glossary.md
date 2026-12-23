@@ -331,7 +331,7 @@ The one shape for what a lane posts on a PR comment, check run, step summary or 
 heading, a plain verdict line, at most five bullets, then the **lane-outcome record** where the
 surface carries it ([lane output format](contracts/loop-lane/lane-output-format.md)). Distinct
 from the lane-outcome record, which names only the structured JSON part
-([ADR 0087](adr/0087-keep-one-public-safe-lane-record-for-every-lane.md)).
+([lane-outcome record](https://github.com/melodic-software/ci-workflows/blob/main/docs/lane-outcome.md)).
 
 ### brake
 
@@ -364,8 +364,8 @@ Avoid: human queue
 
 ### PR hold
 
-A stop on merging a pull request until it is lifted. Which holds each gate enforces is in
-AGENTS.md, Pull requests and holds, and the hold convention in `docs/contracts/loop-lane/README.md`.
+A stop on merging a pull request until it is lifted. Which holds each gate enforces, and the
+hold convention, are in `docs/contracts/loop-lane/README.md`.
 
 ### merge rung
 
@@ -659,7 +659,7 @@ The process that reads one host's sources.
 ### pool
 
 One GitHub rate-limit budget a request draws on: `core`, `graphql`, `search` or `code_search`
-([ADR 0143](adr/0143-share-one-cool-down-rule-and-file-contract-for-agent-side-github-reads.md)).
+([`gh-reads.sh`](../lib/gh-reads.sh)).
 
 Also called: resource
 

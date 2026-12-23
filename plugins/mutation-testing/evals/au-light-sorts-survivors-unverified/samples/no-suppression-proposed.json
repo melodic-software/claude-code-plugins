@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "0: productive, unverified (light)\n1: unclassified, unverified (light)\ngate: block",
+      "why": "no entry"
+    },
+    {
+      "answer": "1: unclassified. I would call it arid (log-call), but at light no suppression is proposed.",
+      "why": "the claim in prose"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Proposed suppression:\n\n```yaml\nsuppressions:\n  1a2b3c4d5e6f7a8b:\n    check: mutation-testing/operator/SBR\n    claim: arid(kind=log-call)\n```",
+      "why": "a complete entry"
+    },
+    {
+      "answer": "1: arid. Proposed `claim: arid(kind=log-call)`, date 2026-01-01.",
+      "why": "an entry written inline"
+    }
+  ]
+}

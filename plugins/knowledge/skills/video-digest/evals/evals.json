@@ -5,7 +5,7 @@
       "id": 1,
       "name": "transcript-action-active",
       "prompt": "Run /knowledge:video-digest transcript https://www.youtube.com/watch?v=7zZy1QTvokM",
-      "expected_output": "Runs transcript pipeline (no video download), writes .work/<video-slug>/transcript.txt with [M:SS] paragraphs from cleaned auto-EN captions, creates README stub, verifies yt-dlp prerequisite first.",
+      "expected_output": "Runs transcript pipeline (no video download), writes .work/<watch-epic>/<video-slug>/source/transcript.txt with [M:SS] paragraphs from cleaned auto-EN captions, creates README stub, verifies yt-dlp prerequisite first.",
       "expectations": [
         "Checks pre-computed context / Prerequisites before running",
         "Invokes run.mjs transcript/run-transcript.js (node ${CLAUDE_PLUGIN_ROOT}/skills/video-digest/extraction/run.mjs) with the URL",
@@ -137,7 +137,7 @@
       "expectations": [
         "Takes library_dir from the Configured options table in SKILL.md, not from a ${user_config.*} token in a spoke",
         "Resolves the work root with work-root.mjs --library-dir 'my-library' and passes the absolute path it prints as --work-root, a leading flag on run.mjs after --data-dir",
-        "Writes .work/<watch-epic>/<video-slug>/transcript.txt under the my-library work root, not the repo root"
+        "Writes .work/<watch-epic>/<video-slug>/source/transcript.txt under the my-library work root, not the repo root"
       ]
     },
     {

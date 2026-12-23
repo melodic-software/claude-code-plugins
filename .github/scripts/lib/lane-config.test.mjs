@@ -23,7 +23,7 @@ test("the shipped .github/automation-lanes.json holds valid issueStatus, postMer
   assert.deepEqual(postMerge.paths["owner-agent"], { mode: "record", enqueuers: ["kyle-sexton"] });
   const redMain = readRedMain(REPO);
   assert.equal(redMain.agentIdentity, config.agentIdentity);
-  assert.equal(redMain.redMain["dry-run"], false);
+  assert.equal(redMain.redMain["dry-run"], true);
   assert.equal(redMain.redMain["confirm-wait-minutes"], 55);
   assert.deepEqual(readModelRoute(REPO, "resolve-issue"), { profile: "code-fix", model: "opus", effort: "medium", "max-turns": "75" });
   assert.throws(() => readModelRoute(REPO, "verify-pr"), /has no modelRoutes\.verify-pr block/);

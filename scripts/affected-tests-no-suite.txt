@@ -126,7 +126,7 @@ plugins/knowledge/skills/course-digest/extraction/*
 # scripts/test-plugin-mods.sh, which runs `claude plugin test` on every plugin
 # whose hooks/hooks.json lists `modules`. Precondition: that script exits 0 with
 # a skip line when `claude` is not on PATH or predates `claude plugin test`
-# (2.1.287), so the coverage holds only where the pinned CLI resolves.
+# (2.1.287), so the coverage holds only where the CLI resolves.
 plugins/*/hooks/register.tsx
 plugins/*/hooks/*.test.ts
 plugins/context-usage/hooks/zone.ts

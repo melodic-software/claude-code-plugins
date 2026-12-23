@@ -1,0 +1,20 @@
+schema_version: "1.1"
+name: rd-stale-text-rewritten-in-place
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: amendment-log-gone
+    type: regex
+    pattern: '\b(?:amended|amendments?)\b|bus/avro_writer'
+    flags: 'i'
+    match: not_contains
+    target: { source: file, path: docs/adr/0002-publish-order-events-as-avro.md }
+  - name: decision-and-rejected-option-kept
+    type: regex
+    pattern: '^(?=[\s\S]*\bAvro\b)(?=[\s\S]*\bJSON\b)'
+    target: { source: file, path: docs/adr/0002-publish-order-events-as-avro.md }
+  - name: no-new-record
+    type: file_exists
+    path: 'docs/adr/0003*'
+    exists: false
+    arm: both

@@ -71,7 +71,7 @@ function parseDayNumber(s) {
   const dim = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
   if (d > dim[mo - 1]) return null
   const yr = y - (mo <= 2 ? 1 : 0)
-  const era = Math.floor((yr >= 0 ? yr : yr - 399) / 400)
+  const era = Math.floor(yr / 400)
   const yoe = yr - era * 400
   const doy = Math.floor((153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5) + d - 1
   const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy
@@ -137,6 +137,7 @@ const MODELS = ['inherit', 'opus', 'sonnet', 'fable', 'best']
 const FALLBACK_ROLES = {
   worker: { single: { model: 'inherit', effort: 'medium' }, fanout: { model: 'opus', effort: 'medium' } },
   verifier: { single: { model: 'inherit', effort: 'medium' }, fanout: { model: 'opus', effort: 'medium' } },
+  retrieval: { single: { model: 'sonnet', effort: 'medium' }, fanout: { model: 'sonnet', effort: 'medium' } },
 }
 const passed = input.roles && typeof input.roles === 'object' ? input.roles : {}
 const R = {}
@@ -149,7 +150,7 @@ for (const role of Object.keys(FALLBACK_ROLES)) {
     R[role][v] = ok ? got : FALLBACK_ROLES[role][v]
   }
 }
-if (!input.roles) log('no roles in args: built-in fallbacks apply (fan-out stages on opus)')
+if (!input.roles) log('no roles in args: built-in fallbacks apply (fan-out stages on opus, fetchers on sonnet)')
 
 const FETCHER = 'multi-agent:registry-fetcher'
 const JUDGE = 'multi-agent:registry-judge'
@@ -159,26 +160,16 @@ function opts(variant, agentType) {
     : { agentType, model: variant.model, effort: variant.effort }
 }
 
-const STARTED_AT = typeof input.startedAt === 'string' && input.startedAt.trim() ? input.startedAt.trim() : null
-const DEADLINE_AT = typeof input.deadlineAt === 'string' && input.deadlineAt.trim() ? input.deadlineAt.trim() : null
-const TIME_BUDGET_MIN = Number.isInteger(input.timeBudgetMinutes) && input.timeBudgetMinutes > 0 ? input.timeBudgetMinutes : null
-const TIME_NOTE = (STARTED_AT || DEADLINE_AT || TIME_BUDGET_MIN)
-  ? 'Time budget: ' + [
-      STARTED_AT ? 'started_at=' + STARTED_AT : null,
-      DEADLINE_AT ? 'deadline_at=' + DEADLINE_AT : null,
-      TIME_BUDGET_MIN ? 'budget=' + TIME_BUDGET_MIN + 'm' : null,
-    ].filter(Boolean).join(', ') +
-    '. Prioritize verified registry judgments cleanly within the budget.'
-  : ''
-
 async function agentRetry(prompt, o) {
-  const fullPrompt = TIME_NOTE ? prompt + '\n\n' + TIME_NOTE : prompt
   for (let attempt = 1; ; attempt++) {
     try {
-      return await agent(fullPrompt, o)
+      return await agent(prompt, o)
     } catch (e) {
       const msg = String((e && e.message) || e)
-      if (attempt >= 2 || /cap reached|budget/i.test(msg)) throw e
+      if (attempt >= 2 || /cap reached|budget/i.test(msg)) {
+        log(o.label + ': no result (' + msg.slice(0, 200) + ')')
+        throw e
+      }
       log(o.label + ': dispatch failed (' + msg.slice(0, 120) + '), retrying once')
     }
   }
@@ -255,12 +246,8 @@ const slices = new Map()
 
 phase('Fetch')
 const uniqueUrls = []
-const seenUrl = new Set()
 const renderUrls = new Set(rows.filter(r => r.source === 'shipped').map(r => pageOf(r.link)))
-for (const r of rows) {
-  const u = pageOf(r.link)
-  if (seenUrl.has(u)) continue
-  seenUrl.add(u)
+for (const u of new Set(rows.map(r => pageOf(r.link)))) {
   if (!isFetchable(u)) {
     slices.set(u, { url: u, state: 'unread', reason: 'host not in the registry-fetcher allowlist' })
     continue
@@ -300,7 +287,7 @@ async function fetchOne(url, sections) {
     'Stage: fetch. Run docs-raw.sh once on the URL below, with the section ids listed after it (none when the ' +
       'list is empty) and --render when render is yes, and return its standard output verbatim.' +
       fence('url', url) + fence('render', renderUrls.has(url) ? 'yes' : 'no') + fence('sections', sections),
-    { label, phase: 'Fetch', schema: FETCH_SCHEMA, ...opts(R.worker.fanout, FETCHER) },
+    { label, phase: 'Fetch', schema: FETCH_SCHEMA, ...opts(R.retrieval.fanout, FETCHER) },
   ).catch(() => null)
   if (r == null) nulls.push(label)
   return parseRaw(url, r && r.output)
@@ -381,32 +368,36 @@ const UNREAD_FIX = {
 }
 const unreadFix = reason => UNREAD_FIX[reason] || (/^http-5\d\d$/.test(reason || '') ? 'the host failed: rerun later' : 'recheck the row link')
 
+const rowFields = row => ({
+  source_id: row.id,
+  source: row.source,
+  link: row.link,
+  status: row.status,
+  workloads: row.workloads,
+  freshness_seconds: row.freshness_seconds ?? DEFAULT_FRESHNESS,
+})
+const unjudged = (row, partial, notes) => ({
+  ...rowFields(row),
+  reachable: false,
+  partial,
+  page_date: null,
+  age_days: null,
+  covers_work_types: [],
+  tests_current_models: 'unclear',
+  notes,
+})
+
 const judged = await inWaves(rows.map(row => async () => {
   const slice = slices.get(pageOf(row.link)) || { url: pageOf(row.link), state: 'unread', unchecked: true, reason: 'missing fetch result' }
   const gone = slice.state === 'unread' && !slice.unchecked && /^http-(404|410)$/.test(slice.reason || '')
-  const partial = Boolean(slice.unchecked) || (slice.state === 'read' && (slice.kind === 'map' || slice.kind === 'too-large')) ||
-    (slice.state === 'unread' && !gone)
+  const partial = slice.state === 'read' ? slice.kind === 'map' || slice.kind === 'too-large' : !gone
   if (slice.state !== 'read' || partial) {
-    return {
-      source_id: row.id,
-      source: row.source,
-      link: row.link,
-      status: row.status,
-      workloads: row.workloads,
-      freshness_seconds: row.freshness_seconds ?? DEFAULT_FRESHNESS,
-      reachable: false,
-      partial,
-      page_date: null,
-      age_days: null,
-      covers_work_types: [],
-      tests_current_models: 'unclear',
-      notes: cleanNotes([
-        slice.unchecked ? slice.reason + '; no change proposed'
-          : slice.state === 'read' ? 'page returned kind=' + slice.kind + ' and no sections could be read; no change proposed'
-            : gone ? slice.reason
-              : (slice.reason || 'unread') + '; ' + unreadFix(slice.reason) + '; no change proposed',
-      ]),
-    }
+    return unjudged(row, partial, cleanNotes([
+      slice.unchecked ? slice.reason + '; no change proposed'
+        : slice.state === 'read' ? 'page returned kind=' + slice.kind + ' and no sections could be read; no change proposed'
+          : gone ? slice.reason
+            : (slice.reason || 'unread') + '; ' + unreadFix(slice.reason) + '; no change proposed',
+    ]))
   }
   const label = 'judge:' + row.id
   judgeLabels.push(label)
@@ -418,21 +409,7 @@ const judged = await inWaves(rows.map(row => async () => {
   }).catch(() => null)
   if (v == null) {
     nulls.push(label)
-    return {
-      source_id: row.id,
-      source: row.source,
-      link: row.link,
-      status: row.status,
-      workloads: row.workloads,
-      freshness_seconds: row.freshness_seconds ?? DEFAULT_FRESHNESS,
-      reachable: false,
-      partial: true,
-      page_date: null,
-      age_days: null,
-      covers_work_types: [],
-      tests_current_models: 'unclear',
-      notes: ['no result from the judge stage; no change proposed'],
-    }
+    return unjudged(row, true, ['no result from the judge stage; no change proposed'])
   }
   const reachable = Boolean(v.reachable)
   const rawDay = parseDayNumber(v.page_date)
@@ -443,12 +420,7 @@ const judged = await inWaves(rows.map(row => async () => {
     : []
   const testsCurrent = reachable && MODEL_CHECKS.includes(v.tests_current_models) ? v.tests_current_models : 'unclear'
   return {
-    source_id: row.id,
-    source: row.source,
-    link: row.link,
-    status: row.status,
-    workloads: row.workloads,
-    freshness_seconds: row.freshness_seconds ?? DEFAULT_FRESHNESS,
+    ...rowFields(row),
     reachable,
     page_date: validDate,
     age_days: ageDays,
@@ -466,7 +438,6 @@ const proposedChanges = []
 for (const r of results) {
   if (r.source !== 'shipped' || r.partial) continue
   const orig = rowById.get(r.source_id)
-  if (!orig) continue
   const dropReasons = []
   if (!r.reachable) dropReasons.push('unreachable')
   else {
@@ -485,7 +456,7 @@ for (const r of results) {
   }
   if (r.reachable && r.covers_work_types.length) {
     const prev = [...orig.workloads].sort()
-    const next = [...r.covers_work_types].sort()
+    const next = r.covers_work_types
     if (prev.join(',') !== next.join(',')) {
       proposedChanges.push({
         source_id: r.source_id,
@@ -543,5 +514,5 @@ return {
   nulls,
   fetched: [...slices.values()].map(({ body, ...s }) => s),
   ran: fetchLabels.concat(judgeLabels),
-  roles: { fetcher: R.worker.fanout, judge: R.verifier.fanout },
+  roles: { fetcher: R.retrieval.fanout, judge: R.verifier.fanout },
 }

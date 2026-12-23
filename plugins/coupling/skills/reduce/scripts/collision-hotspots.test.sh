@@ -362,6 +362,20 @@ OUT="$(cd "$W" && STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs
 RC=$?
 assert_exit "--dry-run --json exits 0" 0 "$RC"
 assert_eq "--dry-run --json lists 3 pairs" "3" "$("$JQ_BIN" 'length' <<<"$OUT")"
+assert_eq "--dry-run --json row shape" '{"a":1,"b":2,"shared_files":1}' \
+  "$("$JQ_BIN" -c '.[] | select(.a == 1 and .b == 2)' <<<"$OUT")"
+
+W="$(fresh_clone)"
+OUT="$(cd "$W" && STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" \
+  bash "$SCRIPT" --prs 50 --exclude 'shared.*' --dry-run --json)"
+RC=$?
+assert_exit "--dry-run --json with no pair exits 0" 0 "$RC"
+assert_eq "--dry-run --json with no pair prints an empty array" "[]" "$OUT"
+OUT="$(cd "$W" && STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" \
+  bash "$SCRIPT" --prs 50 --max-pairs 1 --json 2>/dev/null)"
+RC=$?
+assert_exit "--json with no ranked file exits 0" 0 "$RC"
+assert_eq "--json with no ranked file prints an empty array" "[]" "$OUT"
 
 W="$(fresh_clone)"
 # spellchecker:ignore-next-line

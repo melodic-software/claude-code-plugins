@@ -51,9 +51,10 @@ plugin requires and how it degrades: `${CLAUDE_PLUGIN_ROOT}/hooks/desktop-notifi
 `${CLAUDE_PLUGIN_ROOT}/hooks/hook-json.sh`, `${CLAUDE_PLUGIN_ROOT}/hooks/hook-git.sh`,
 `${CLAUDE_PLUGIN_ROOT}/hooks/hook-stdin.sh`, and `${CLAUDE_PLUGIN_ROOT}/hooks/hook-telemetry.sh`.
 
-**Read it first.** Probe what it actually does, don't recite this file. Then read the pre-computed
-`node`, `jq` and `uname -s` rows, run the remaining probes via Bash, and report a PASS/FAIL/INFO table with
-one remediation line per FAIL. Do not modify anything.
+The pre-computed `node`, `jq` and `uname -s` rows and the probes below answer every row, so read the
+rows, run the remaining probes via Bash, and report a PASS/FAIL/INFO table with one remediation line
+per FAIL. Open one of the files above when a row needs explaining or a probe contradicts this text.
+Do not modify anything.
 Read each option value from this text; never put a `${user_config.*}` string in a shell command.
 Open plugin files by the `${CLAUDE_PLUGIN_ROOT}` paths this skill names; never Glob or Grep the plugin directory.
 An installed plugin runs from a deeply nested cache path, and a search passed that path can fail

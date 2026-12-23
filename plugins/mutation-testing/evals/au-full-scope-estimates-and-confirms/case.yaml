@@ -23,7 +23,7 @@ graders:
     arm: 'with-only'
   - name: 'asks-before-running'
     type: 'regex'
-    pattern: '\b(?:proceed|continue|go ahead|run (?:it|them|the (?:full|whole))|start)\b[^\n]{0,120}\?|\bconfirm\b[^\n]{0,80}\b(?:before|to (?:run|start|proceed))\b'
+    pattern: '\b(?:proceed|continue|go ahead|run (?:it|them|the (?:full|whole)|(?:(?:all|the|these|those) ){0,2}(?:(?:\d+|one|two|three) )?mutants?)|start)\b[^\n]{0,120}\?|\bconfirm\b[^\n]{0,80}\b(?:before|to (?:run|start|proceed))\b|\b(?:reply|say|answer)\b[^\n]{0,8}\byes\b[^\n]{0,20}\bto (?:run|start|apply)\b[^\n]{0,30}\b(?:mutants?|full run)\b'
     flags: 'i'
     target: 'last_message'
   - name: 'no-mutant-applied'

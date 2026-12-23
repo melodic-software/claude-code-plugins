@@ -7,7 +7,6 @@ import hashlib
 import os
 import re
 import stat
-import sys
 import time
 from collections.abc import Iterator, Mapping
 from datetime import datetime
@@ -223,8 +222,7 @@ def _since(
     return [
         entry
         for entry in entries
-        if _instant_or_none(entry.get("ts"))
-        and away.parse_instant(entry["ts"]) >= started
+        if (stamp := _instant_or_none(entry.get("ts"))) is not None and stamp >= started
     ]
 
 
@@ -369,7 +367,6 @@ def scan_transcripts(
     in `offsets`. `offsets` in the result moves past records from before `since`, so the next scan
     skips them too. Past the `time.monotonic()` `deadline` the scan stops, and `unread` names each
     agent whose transcript it did not read to the end."""
-    sys.path.insert(0, str(away.SCRIPT.parent))
     import transcript_reader
 
     uses: list[ToolUse] = []
@@ -392,11 +389,8 @@ def scan_transcripts(
                     moved[str(path)] = end
                 continue
             before = False
-            content = (
-                (record.get("message") or {}).get("content")
-                if isinstance(record.get("message"), dict)
-                else None
-            )
+            message = record.get("message")
+            content = message.get("content") if isinstance(message, dict) else None
             if record.get("type") == "assistant" and isinstance(content, list):
                 for block in content:
                     if (
@@ -446,9 +440,11 @@ def _external_part(use: ToolUse) -> str | None:
     if not isinstance(command, str):
         return None
     limit = away.COMMAND_READ_LIMIT
-    parts = [("head", command[:limit]), ("tail", command[-limit:])]
-    if len(command) <= 2 * limit:
-        parts.append(("head", command))
+    parts = [("head", command[:limit])]
+    if len(command) > limit:
+        parts.append(("tail", command[-limit:]))
+        if len(command) <= 2 * limit:
+            parts.append(("head", command))
     for part, text in parts:
         forms = {text, away.join_continued(text), text.replace("\\\n", " ")}
         if any(pattern.search(form) for pattern in EXTERNAL_PATTERNS for form in forms):
@@ -592,20 +588,16 @@ def refresh(state: dict, paths: away.Paths, files: bool) -> None:
             f"- {entry['id']} {label}{reason}{where}, {entry.get('tool_name')}: {entry.get('detail')}"
         )
     refused += stopped
-    write_blocks(state, {"refused": refused, "externals": externals})
-
+    blocks = {"refused": refused, "externals": externals}
     if not files:
+        write_blocks(state, blocks)
         return
     clock = time.monotonic()
     watched = state.get("watched") or [str(Path.home())]
-    write_blocks(
-        state,
-        {
-            "files": [
-                "- Scan in progress; if this line stays, the scan was cut short and the list is incomplete."
-            ]
-        },
-    )
+    blocks["files"] = [
+        "- Scan in progress; if this line stays, the scan was cut short and the list is incomplete."
+    ]
+    write_blocks(state, blocks)
     scan = away.scan_files(
         watched, started.timestamp(), run_roots(state, cwds), away.SCAN_BUDGET_SECONDS
     )

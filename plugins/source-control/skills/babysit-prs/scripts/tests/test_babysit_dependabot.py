@@ -1,7 +1,7 @@
 """The Dependabot class: the tier both lanes share, the commit check, and the
 review activity's merge verdict.
 
-The tier rules are the owner's decision recorded in ADR 0073: major means the
+The tier rules: major means the
 first numeric version component changes or, below 1.0, the second does; an
 Actions update is `auto` only from the `actions`, `github` or `anthropics`
 publisher; a red `ci-status` and anything unreadable are `review`. Commit
@@ -1382,7 +1382,6 @@ def _lock(entries: dict[str, Any]) -> str:
 
 
 _INTEGRITY = "sha512-" + "A" * 86 + "=="
-_CLI = "@anthropic-ai/claude-code"
 
 
 def _reg(package: str, version: str, **extra: Any) -> dict[str, Any]:
@@ -1855,65 +1854,8 @@ FIX_VECTORS: list[tuple[str, str, str, str | None]] = [
     ("setup.py", "", "", "content-unchecked"),
     (
         "package.json",
-        _pkg(
-            {_CLI: "2.1.317"}, allowScripts={f"{_CLI}@2.1.316": True, "e@1.0.0": True}
-        ),
-        _pkg(
-            {_CLI: "2.1.317"}, allowScripts={f"{_CLI}@2.1.317": True, "e@1.0.0": True}
-        ),
-        None,
-    ),
-    (
-        "package.json",
-        _pkg({_CLI: "2.1.317"}, allowScripts={f"{_CLI}@2.1.316": True}),
-        _pkg({_CLI: "2.1.317"}, allowScripts={f"{_CLI}@2.1.318": True}),
-        "package-json-key:allowScripts",
-    ),
-    (
-        "package.json",
-        _pkg({_CLI: "2.1.317"}, allowScripts={f"{_CLI}@2.1.316": True}),
-        _pkg({_CLI: "2.1.317"}, allowScripts={_CLI: True}),
-        "package-json-key:allowScripts",
-    ),
-    (
-        "package.json",
-        _pkg({_CLI: "2.1.317"}, allowScripts={f"{_CLI}@2.1.316": True}),
-        _pkg({_CLI: "2.1.317"}, allowScripts={f"{_CLI}@*": True}),
-        "package-json-key:allowScripts",
-    ),
-    (
-        "package.json",
-        _pkg({_CLI: "^2.1.317"}, allowScripts={f"{_CLI}@2.1.316": True}),
-        _pkg({_CLI: "^2.1.317"}, allowScripts={f"{_CLI}@2.1.317": True}),
-        "package-json-key:allowScripts",
-    ),
-    (
-        "package.json",
         _pkg({"x": "1.0.1"}, allowScripts={"x@1.0.0": True}),
         _pkg({"x": "1.0.1"}, allowScripts={"x@1.0.1": True}),
-        "package-json-key:allowScripts",
-    ),
-    (
-        "package.json",
-        _pkg({_CLI: "2.1.317"}, allowScripts={f"{_CLI}@2.1.316": True}),
-        _pkg({_CLI: "2.1.300"}, allowScripts={f"{_CLI}@2.1.300": True}),
-        "package-json-key:allowScripts",
-    ),
-    (
-        "package.json",
-        _pkg({_CLI: "2.1.317"}, allowScripts={f"{_CLI}@2.1.316": True}),
-        _pkg({_CLI: "2.1.318"}, allowScripts={f"{_CLI}@2.1.318": True}),
-        "package-json-key:allowScripts",
-    ),
-    (
-        "package.json",
-        _pkg(
-            {_CLI: "2.1.317"}, allowScripts={f"{_CLI}@2.1.316": True, "e@1.0.0": True}
-        ),
-        _pkg(
-            {_CLI: "2.1.317"},
-            allowScripts={f"{_CLI}@2.1.317": True, "e@1.0.0": True, "f@1.0.0": True},
-        ),
         "package-json-key:allowScripts",
     ),
 ]
@@ -2069,7 +2011,6 @@ CDN_MESSAGE_VECTORS: dict[str, tuple[Any, Any]] = {
     "a second trailer": (f"{_SYNC_MESSAGE}Lane-Thread: 1\n", _REF),
     "a body line": (f"{_SUBJECT}\n\nbody\n{_TRAILER}\n", _REF),
     "no blank line": (f"{_SUBJECT}\n{_TRAILER}\n", _REF),
-    "the install-script pin row": (f"Approve the locked claude-code install script on {_REF} [dependabot skip]\n\n{_TRAILER}\n", _REF),
     "the relock row": (f"Relock the dependency group's lagging directory on {_REF} [dependabot skip]\n\n{_TRAILER}\n", _REF),
     "no head ref": (_SYNC_MESSAGE, None),
     "an empty head ref": (_SYNC_MESSAGE.replace(_REF, ""), ""),

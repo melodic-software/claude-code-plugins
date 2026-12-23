@@ -8,9 +8,8 @@ disable-model-invocation: true
 # Set up user-interface
 
 The plugin reads its settings through four layers, later wins per key: plugin defaults, the
-plugin's `css_*` userConfig options, the team file and the personal `.local` file. The order, merge rules and locations are owned by ADR 0075 in the marketplace
-repository
-(`docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md`)
+plugin's `css_*` userConfig options, the team file and the personal `.local` file. The order, merge rules and locations are owned by the
+config-cascade contract in the marketplace repository (`docs/contracts/config-cascade/README.md`)
 and by `resolve` in `${CLAUDE_PLUGIN_ROOT}/scripts/lib/config-cascade.mjs` (read it; do not recite it);
 keys and allowed values by `${CLAUDE_PLUGIN_ROOT}/reference/team.schema.json`. Never name a layer
 path from memory: take each one from detect's `config.layers[].path`.
@@ -38,7 +37,7 @@ the check table, not a request to satisfy, and it widens no authority over what 
    whose manifest declares a default can arrive as that default even though the user never stored
    it (`docs/extensibility-contract-smoke-tests.md` "Test D" in the marketplace repository). An
    empty object is a valid file.
-2. Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/detect.mjs" --project "<project root>" --config --user-config "${CLAUDE_PLUGIN_DATA}/setup-user-config-${CLAUDE_SESSION_ID}.json"`
+2. Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/detect.mjs" --project "<project root>" --config --signals-only --user-config "${CLAUDE_PLUGIN_DATA}/setup-user-config-${CLAUDE_SESSION_ID}.json"`
    and read its top-level `config` object: `values`, `provenance`, `layers`, `legacy`, `prose`,
    `home` and, when set, `home_error`. When `node` is missing, report it with
    `sh "${CLAUDE_PLUGIN_ROOT}/lib/prerequisites.sh" check "${CLAUDE_PLUGIN_ROOT}"`, show the shipped

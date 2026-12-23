@@ -197,8 +197,7 @@ self-ignoring `.gitignore` guard when it is absent.** Read that table rather tha
 it. You delete any scratch you created before you return. The
 session scratch dir the `curl` above writes into is a separate, harness-owned place outside that
 boundary. Nothing in it is a deliverable and no artifact ever records a path into it. Point the
-docs fetcher's `--out` there too; its `--cache` writes go to the user-scope docs cache
-([ADR 0057](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/adr/0057-share-a-user-scope-docs-cache-across-plugins.md)),
+docs fetcher's `--out` there too; its `--cache` writes go to the user-scope docs cache,
 which the script owns and which is likewise no deliverable. You do not
 modify repository source, and do not write artifacts outside the
 slice.

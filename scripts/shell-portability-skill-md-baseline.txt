@@ -18,8 +18,6 @@
 # `portability-scope: <reason>` declaration.
 
 plugins/harness-config/skills/audit-permission-grants/reference/criteria.md
-plugins/harness-ops/skills/observability/context/data-sources.md
-plugins/harness-ops/skills/plugins/context/scope-semantics.md
 plugins/docs-hygiene/skills/rename-references/context/apply.md
 plugins/docs-hygiene/skills/rename-references/context/audit.md
 plugins/docs-hygiene/skills/rename-references/context/audit-modes.md

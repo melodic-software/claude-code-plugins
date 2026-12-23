@@ -47,6 +47,5 @@ goal quote, session id, `Next:` headlines or rails are emitted.
 - An event after the two lines that adds a finding the item lacks ends this form's eligibility:
   write the full handoff.
 
-Tick, in place of the path checklists: item read this turn and holding this session's state; each
-condition above checked; redaction pass over the two lines; `wip_commit: not applied (tracker short
-form)`; the two lines as the response's final text.
+Report `wip_commit: not applied (tracker short form)` above the two lines, which are the response's
+final text.

@@ -27,6 +27,10 @@ export function resolveMaxConcurrentAcquires() {
 }
 
 /**
+ * The directory keeps its pre-rename `youtube-` name: sessions on an old and a new plugin version
+ * can run at once, and a renamed directory would give each version its own lock, so both would
+ * acquire together.
+ *
  * @param {NodeJS.ProcessEnv} [env]
  * @returns {string}
  */

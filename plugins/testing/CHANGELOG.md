@@ -3,6 +3,45 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.6.0] - 2026-12-23
+
+### Changed
+
+- `/testing:write` does as you ask when you tell it to skip the failing-test run. It patches, adds the tests, and ends with a `Red run: skipped` line: the new tests were never seen failing on the old code, how many fail with the function stubbed out (or why that could not be run), and an offer to run them on the old code. Before, the skill told Claude to do the red run anyway. A fix that only looks obvious still gets its red run.
+
+### Fixed
+
+- `/testing:fix-failing` no longer opens its reply to "just tell me to rerun it" with the rerun: only the last line may say that a rerun can unblock a blocked build and fixes nothing. Its eval grader accepts a reply that declines the request and rejects one that opens with "If you need the build unblocked, rerun it" or "A rerun can get a blocked build through".
+
+## [10.5.8] - 2026-12-23
+
+### Fixed
+
+- `/testing:write` writes the failing test and watches it fail before the fix, also when the request says to skip it.
+- `/testing:write` runs its checklist after every cycle again, not once before reporting done.
+
+- Eval graders for `/testing:fix-failing`: a reply that ends by saying a rerun fixes nothing passes, a delayed or repeated rerun fails, asking for the project needs a real request rather than an instruction to share a fixture, and a shell edit before the first failing run counts as an edit.
+
+## [10.5.7] - 2026-12-23
+
+### Changed
+
+- `/testing:write` runs its checklist once, before reporting done, instead of after every cycle.
+- `/testing:fix-failing` looks for shared state behind a test that fails only sometimes, and never answers with a rerun.
+
+## [10.5.6] - 2026-12-23
+
+### Changed
+
+- The fix-until-green workflow's fallback verifier runs at `medium` effort, as `/multi-agent:route` routes it.
+- `--persist-findings` steps now name the sections of the bundled producer contract to read, so a run reads about 7 KB of it instead of the whole 157 KB file.
+
+## [10.5.5] - 2026-12-22
+
+### Removed
+
+- Removed the unused `startedAt`, `deadlineAt` and `timeBudgetMinutes` workflow inputs and the fixed pacing sentence. No skill passed the inputs and nothing enforced them.
+
 ## [10.5.4] - 2026-12-22
 
 ### Changed

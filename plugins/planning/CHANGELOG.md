@@ -3,6 +3,46 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.10.1] - 2026-12-23
+
+### Changed
+
+- The shared rendered-view reference no longer lists the `events` record of the retired `map-events` skill of the `architecture` plugin.
+
+## [8.10.0] - 2026-12-23
+
+### Removed
+
+- `/planning:plan` no longer opens a multi-phase plan's execution shape with a table of gates, shared state, disjoint streams and worker count. The rule to split a shared file, table or config key before making phases wait on each other is now part of the file-overlap step.
+
+## [8.9.12] - 2026-12-23
+
+### Added
+
+- The interview's sweep gate (`check-open-questions.sh --procedure`) compares each quoted fact that names a file and line with that file, and fails on a quote the file does not hold there. The fresh-context quote check now runs only for facts that settle a blocking item or quote a web page.
+
+### Changed
+
+- The shared `session-attended.env` says that Claude Code documents neither attendance variable, and when to check them again.
+- The settings page and interview gotchas say why detail is one key, why the stop list is fixed text, and why no second-opinion agent runs.
+- The shared-interview guide says why no guest request runs on its own and no guest gets a private chat on the owner's plan.
+
+### Fixed
+
+- `/planning:devils-advocate` says it starts unasked only for a HIGH or CRITICAL blast radius, as `/planning:plan` already does.
+
+## [8.9.11] - 2026-12-23
+
+### Changed
+
+- The plan-panel workflow's fallback judges and synthesizer run at `medium` effort, as `/multi-agent:route` routes the same roles.
+
+## [8.9.10] - 2026-12-22
+
+### Removed
+
+- Removed the unused `startedAt`, `deadlineAt` and `timeBudgetMinutes` workflow inputs. No skill passed them and nothing enforced them.
+
 ## [8.9.9] - 2026-12-22
 
 ### Changed

@@ -3,6 +3,43 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.12.8] - 2026-12-23
+
+### Changed
+
+- `/code-tidying:tidy` reads the commit messages behind the lines in scope, so a reason recorded only there becomes a candidate.
+- `/code-tidying:tidy` defers a rename of a function that other repositories call, even when the request asks for it, unless the request already accepts that break. It adds no alias.
+- `/code-tidying:tidy` adds no comment about an outside limit when it has no link to give, under the `necessary` posture.
+
+## [2.12.7] - 2026-12-23
+
+### Changed
+
+- Git-hook installer: verify at session start starts fewer git processes in a clone with no leftover hooks. Output, options and installed files are unchanged.
+
+## [2.12.6] - 2026-12-23
+
+### Changed
+
+- `/code-tidying:batch-simplify` has the simplifier agent hunt leftovers of generated code itself, and sends a separate agent for them only when the bundled `/simplify` did the work.
+- `batch-simplify` and `tidy` no longer require a research step or a progress checklist before editing.
+
+### Removed
+
+- The `batch-simplify` checklist template.
+
+## [2.12.5] - 2026-12-23
+
+### Changed
+
+- The header of the shared `gh-reads.sh` describes the cool-down file format itself, so a copy that updates separately keeps it readable. Behavior is unchanged.
+
+## [2.12.4] - 2026-12-22
+
+### Changed
+
+- `batch-simplify` and `tidy` still leave ADRs alone, and now give the reason as ADR changes going through `/architecture:adr` instead of calling them immutable.
+
 ## [2.12.3] - 2026-12-22
 
 ### Changed

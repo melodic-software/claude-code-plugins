@@ -3,6 +3,12 @@
 All notable changes to the `eol-normalizer` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.1.12] - 2026-12-23
+
+### Changed
+
+- `/eol-normalizer:setup check` reports `eol_normalizer_lint_gitignored`.
+
 ## [2.1.11] - 2026-12-21
 
 ### Changed

@@ -34,8 +34,8 @@ frontmatter.** `/implementation:implement-dispatch` dispatches workers and
 phase verifiers as the `implementation` plugin's `implementer` /
 `phase-verifier` agents, whose `model` frontmatter binds the strong tier's
 current alias, so the worker-lane root's model does not decide the
-implementer's, and `/work-items:work`'s branch-owned fix
-re-dispatches ride the same agent surface. How that frontmatter ranks against
+implementer's. `/work-items:work` lets its session fix a PR itself only on
+the strong tier or above; a fix it dispatches rides the same agent surface. How that frontmatter ranks against
 a per-invocation `model` and operator overrides is set by
 [Choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model).
 **As of:** 2026-10-02. **Recheck trigger:** that section changes the order.

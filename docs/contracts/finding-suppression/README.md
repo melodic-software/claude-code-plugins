@@ -255,7 +255,7 @@ A skill reading this surface:
   the fix attempt. `needs-reconfirmation` is what makes carrying-forward safe. Tiered matching over a
   fingerprint that is *stable enough* rather than exact is the prior art here. SARIF devotes
   Appendix B (Normative) to it, and GitHub's documented mismatch behavior is close-and-reopen.
-- **Convention-home and `userConfig` locations.** The team layer lives in `<home>/harness-config.yaml`, the personal layer in `<home>/audit-pass.local.md`, and the user layer in the file `audit_pass_suppressions_file` names (ADR 0064, ADR 0075).
+- **Convention-home and `userConfig` locations.** The team layer lives in `<home>/harness-config.yaml`, the personal layer in `<home>/audit-pass.local.md`, and the user layer in the file `audit_pass_suppressions_file` names.
 
 ## Implementers
 

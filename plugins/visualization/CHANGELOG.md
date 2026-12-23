@@ -3,6 +3,22 @@
 All notable changes to the `visualization` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.8.0] - 2026-12-23
+
+### Changed
+
+- `visualize` resolves `hosted_canvas` with `lib/diagram-settings.mjs` before it draws on a canvas, and works through the written rules only where the script cannot run.
+
+### Removed
+
+- `lib/diagram-settings.mjs`: the `diagram_target` and `native_suggestions` keys, which nothing called.
+
+## [2.7.0] - 2026-12-23
+
+### Added
+
+- New `lib/diagram-settings.mjs` resolves `hosted_canvas`, `diagram_target` or `native_suggestions` and prints the value with the layer it came from.
+
 ## [2.6.4] - 2026-12-21
 
 ### Changed

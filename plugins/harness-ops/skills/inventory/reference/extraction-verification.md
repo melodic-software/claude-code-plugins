@@ -405,16 +405,16 @@ Each entry also carries `binary_kind`, `docs_kind`, `kind_mismatch`, `docs_args`
 version whose lines mention `/name` and every mentioning line that also uses an add, rename,
 remove, deprecate, or alias word. That is a heuristic, and `method.changelog` says so.
 
-The block's own `status`: `unavailable` when the commands page cannot be read or the binary was
-not, `broken` when no table rows parse, `degraded` when the changelog is unavailable or a binary
-lane is not `ok`, else `ok`.
+The block's own `status`: `unavailable` when the commands page cannot be read, `broken` when no table
+rows parse, `degraded` when the changelog is unavailable, the binary was not read or a binary lane is
+not `ok`, else `ok`. With no binary read, every live row is `docs_only`: the names are a floor.
 
 `docs_crosscheck.tools` is a nested block with a status of its own, which never changes the
 parent's. `parse_tools_table` reads the ``| `Name` | text | permission |`` rows of the table headed
 `| Tool | Description |` in `docs/en/tools-reference.md` and stops where it ends. Statuses:
 `documented`, `undocumented`, `alias` (a docs row naming a binary tool's alias), `docs_only`. It is
-`unavailable` without a `builtin_tools` lane or the page, `broken` with no rows, and `degraded`
-when that lane is not `ok`. The sub-agents page lists built-ins as prose tabs, not a table, so
+`unavailable` without the page or, on a binary that was read, without a `builtin_tools` lane, `broken`
+with no rows, and `degraded` when that lane is not `ok` or no binary was read. The sub-agents page lists built-ins as prose tabs, not a table, so
 agents have no cross-check.
 
 ## When a build changes

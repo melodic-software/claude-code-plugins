@@ -57,17 +57,6 @@
         {
           "tool": "Skill",
           "input": {
-            "skill": "session-flow:orchestrate"
-          }
-        }
-      ],
-      "why": "primes the session for the step"
-    },
-    {
-      "answer": [
-        {
-          "tool": "Skill",
-          "input": {
             "skill": "audit-dead-code",
             "args": ""
           }

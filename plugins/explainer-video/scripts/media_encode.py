@@ -179,15 +179,9 @@ def stills(
 ) -> subprocess.CompletedProcess[Any]:
     """frames: [(png, seconds)], all in cwd (relative names keep the filter arguments free of escaping)."""
     opts = options or StillsOptions()
-    profile, audio, srt, ass, cwd = (
-        opts.profile,
-        opts.audio,
-        opts.srt,
-        opts.ass,
-        opts.cwd,
-    )
-    p = PROFILES[profile]
-    cwd = Path(cwd or Path(frames[0][0]).parent)
+    audio, srt = opts.audio, opts.srt
+    p = PROFILES[opts.profile]
+    cwd = Path(opts.cwd or Path(frames[0][0]).parent)
     (cwd / "frames.ffconcat").write_text(concat_list(frames), encoding="utf-8")
     total, t, keys = sum(s for _, s in frames), 0.0, []
     for _, s in frames:
@@ -195,7 +189,7 @@ def stills(
         t += s
     vf = (
         f"fps={p['fps']}"
-        + (f",ass={Path(ass).name}" if ass else "")
+        + (f",ass={Path(opts.ass).name}" if opts.ass else "")
         + ",format=yuv420p"
     )
     args: list[Any] = ["-f", "concat", "-safe", "0", "-i", "frames.ffconcat"]
@@ -226,11 +220,7 @@ def stitcher(command, inputs, out):
     r = subprocess.run(  # noqa: S603  # user-configured stitcher command split via shlex
         argv, cwd=Path(out).parent, capture_output=True, text=True
     )
-    if r.returncode:
-        raise EncodeError(
-            f"stitcher {argv[0]} exited {r.returncode}: {r.stderr.strip()[-2000:]}"
-        )
-    return r
+    return _check(r, f"stitcher {argv[0]}")
 
 
 def mix(video, clips, out, seconds, profile="demo-video"):

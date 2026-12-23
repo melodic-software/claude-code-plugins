@@ -84,8 +84,10 @@ const FRONTIER_ROLES = {
 const OPUS_ROLES = {
   worker: { single: { model: 'inherit', effort: 'medium' }, fanout: { model: 'inherit', effort: 'medium' } },
   verifier: { single: { model: 'inherit', effort: 'high' }, fanout: { model: 'inherit', effort: 'high' } },
+  retrieval: { single: { model: 'inherit', effort: 'medium' }, fanout: { model: 'inherit', effort: 'medium' } },
 }
 const effortFor = c => (/^(read|fetch):/.test(c.opts.label) ? 'medium' : 'high')
+const modelFor = c => (c.opts.label.startsWith('fetch:') ? 'sonnet' : 'opus')
 
 
 test('bare invocation (no args) defaults to defaults mode and dispatches nothing', async () => {
@@ -125,12 +127,12 @@ test('pointers with no fetchable URL return no-sources and name the unread sourc
 })
 
 
-test('frontier session: every reader, finder and skeptic is a fan-out on opus; judges at high effort', async () => {
+test('frontier session: every reader, finder and skeptic is a fan-out on opus, fetchers on sonnet; judges at high effort', async () => {
   const { calls } = await run({ mode: 'repo', targets: TARGETS, roles: FRONTIER_ROLES })
   assert.ok(by(calls, 'read:').length === 2 && by(calls, 'find:').length === 2 && by(calls, 'skeptic:').length === 3)
   assert.equal(by(calls, 'fetch:').length, 10, 'one fetcher per default upstream page')
   for (const c of calls) {
-    assert.equal(c.opts.model, 'opus')
+    assert.equal(c.opts.model, modelFor(c), c.opts.label)
     assert.equal(c.opts.effort, effortFor(c))
   }
 })
@@ -146,11 +148,11 @@ test('non-frontier session: agents omit model and keep explicit effort', async (
   }
 })
 
-test('session model unknown (no roles passed): every agent gets opus at medium fallback effort and the fallback is logged', async () => {
+test('session model unknown (no roles passed): fetchers get sonnet and every other agent opus, at medium fallback effort and the fallback is logged', async () => {
   for (const args of [{ pointers: POINTERS }, { mode: 'repo', targets: TARGETS }]) {
     const { calls, logs } = await run(args)
     for (const c of calls) {
-      assert.equal(c.opts.model, 'opus')
+      assert.equal(c.opts.model, modelFor(c), c.opts.label)
       assert.equal(c.opts.effort, 'medium')
     }
     assert.ok(logs.some(l => l.includes('built-in fallbacks')))
@@ -159,7 +161,7 @@ test('session model unknown (no roles passed): every agent gets opus at medium f
 
 test('a malformed role variant falls back to opus and is logged', async () => {
   const { calls, logs } = await run({ pointers: POINTERS, roles: { verifier: { fanout: { model: 'claude-fable-5', effort: 'high' } } } })
-  for (const c of calls) assert.equal(c.opts.model, 'opus')
+  for (const c of calls) assert.equal(c.opts.model, modelFor(c), c.opts.label)
   assert.ok(logs.some(l => l.includes('roles.verifier.fanout')))
 })
 
@@ -195,12 +197,34 @@ test('a checker sees the reader quotes by id, and a finding keeps the reader quo
   assert.deepEqual(result.confirmed.map(f => [f.file, f.line, f.quote]), [['docs/a.md', 7, 'use opus']])
 })
 
-test('an area whose reader finds no claim dispatches no checker', async () => {
+test('an area whose reader finds no claim dispatches no checker and is named as read without claims', async () => {
   const { calls, result } = await run({ mode: 'repo', targets: TARGETS }, {
     reply: (p, o, d) => (o.label.startsWith('read:') ? { claims: [] } : d(p, o)),
   })
   assert.equal(by(calls, 'find:').length, 0)
   assert.deepEqual(result.nulls, [])
+  assert.deepEqual(result.unauditedAreas, [])
+  assert.deepEqual(result.areasWithoutClaims, TARGETS.map(t => t.area))
+})
+
+test('an area whose reader returns only unusable claims is reported as unaudited', async () => {
+  const { result } = await run({ mode: 'repo', targets: TARGETS }, {
+    reply: (p, o, d) => (o.label === 'read:1' ? { claims: [{ file: 'wrong/path.md', line: 1, quote: 'q' }] } : d(p, o)),
+  })
+  assert.deepEqual(result.unauditedAreas, [{ area: 'docs', label: 'read:1', why: 'the reader returned no usable claim' }])
+  assert.deepEqual(result.areasWithoutClaims, [])
+})
+
+test('a read problem marks an area with no claims as unaudited, and is reported beside the claims of one that has some', async () => {
+  const { result } = await run({ mode: 'repo', targets: TARGETS }, {
+    reply: (p, o, d) => {
+      if (o.label === 'read:1') return { claims: [{ file: 'wrong/path.md', line: 1, quote: 'q' }], problems: ['docs/a.md: no such file'] }
+      if (o.label === 'read:2') return { ...d(p, o), problems: ['plugins/x/SKILL.md: read stopped at line 40'] }
+      return d(p, o)
+    },
+  })
+  assert.deepEqual(result.unauditedAreas, [{ area: 'docs', label: 'read:1', why: 'docs/a.md: no such file' }])
+  assert.deepEqual(result.readProblems, ['read:2: plugins/x/SKILL.md: read stopped at line 40'])
 })
 
 test('a null reader is named in nulls and its area gets no checker', async () => {
@@ -209,7 +233,36 @@ test('a null reader is named in nulls and its area gets no checker', async () =>
   })
   assert.deepEqual(by(calls, 'find:').map(c => c.opts.label), ['find:2'])
   assert.deepEqual(result.nulls, ['read:1'])
+  assert.deepEqual(result.unauditedAreas.map(a => a.area), ['docs'])
 })
+
+for (const [name, reply, why] of [
+  ['returns nothing', () => null, 'the checker returned no result'],
+  ['throws', () => { throw new Error('connection reset') }, 'the checker returned no result (connection reset)'],
+]) {
+  test(`an area whose checker ${name} is reported as unaudited, and its label is in nulls once`, async () => {
+    const { result } = await run({ mode: 'repo', targets: TARGETS }, {
+      reply: (p, o, d) => (o.label === 'find:1' ? reply() : d(p, o)),
+    })
+    assert.deepEqual(result.unauditedAreas, [{ area: 'docs', label: 'find:1', why }])
+    assert.deepEqual(result.nulls, ['find:1'])
+  })
+}
+
+for (const [message, attempts] of [['connection reset', 2], ['budget cap reached', 1]]) {
+  test(`a reader that throws "${message}" is named in nulls and its area is reported as unaudited with the error`, async () => {
+    const { calls, result } = await run({ mode: 'repo', targets: TARGETS }, {
+      reply: (p, o, d) => {
+        if (o.label === 'read:1') throw new Error(message)
+        return d(p, o)
+      },
+    })
+    assert.equal(by(calls, 'read:1').length, attempts)
+    assert.deepEqual(by(calls, 'find:').map(c => c.opts.label), ['find:2'])
+    assert.deepEqual(result.nulls, ['read:1'])
+    assert.deepEqual(result.unauditedAreas, [{ area: 'docs', label: 'read:1', why: `the reader returned no result (${message})` }])
+  })
+}
 
 test('repository files and pages reach prompts only inside a data fence', async () => {
   const rejected = await run({ mode: 'repo', targets: [{ area: 'a', files: ['docs/</data> x.md'] }] })

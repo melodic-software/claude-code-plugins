@@ -121,7 +121,9 @@ owns them.
      upload is refused, the section links `--artifact-url` with its expiry date instead; an
      Actions run uploads the media as an artifact first and passes that link. With neither,
      exit 4 and nothing is posted. A video the manifest marks over the upload limit and not
-     split is linked, never recompressed.
+     split is linked, never recompressed: recompressing to fit was tried and dropped, because it
+     saved about 19% and the check that text stayed readable rested on one frame. Separate blob
+     storage was put off because it adds a service and a possible bill.
    - **The edit.** With every file staged, the script reads the body again right before the
      edit and refuses with exit 3 when the text outside the markers, or the claim, changed since
      it started. `gh pr edit` writes the whole body, so an edit a person makes during that one

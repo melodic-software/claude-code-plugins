@@ -47,6 +47,4 @@ export default [
   at('empty session id', null, 'unknown', { sid: '', plant: { 'context-usage/context/.json': snap({ session_id: '' }) } }),
   at('128-character session id', snap({ session_id: LONG_SID.slice(1) }), 'moderate', { sid: LONG_SID.slice(1) }),
   at('129-character session id', snap({ session_id: LONG_SID }), 'unknown', { sid: LONG_SID }),
-  at('snapshot only under the legacy directory', snap({ zone: 'heavy' }), 'heavy', { dir: 'context-guard' }),
-  at('expired snapshot under the legacy directory', snap({ valid_until: '2026-10-03T17:59:59Z' }), 'unknown', { dir: 'context-guard' }),
 ]

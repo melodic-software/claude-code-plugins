@@ -124,8 +124,9 @@ An accepted decision, in whatever form the consumer keeps them.
 **Discovery probes.** The record's own status line and date; whether a later record supersedes it;
 which files cite it; whether the thing it decided still exists in the tree.
 
-**Layer notes.** A superseded record is not automatically retirable: superseded records carry the
-reasoning that explains the successor. Ask what a reader loses.
+**Layer notes.** Ask what a reader loses: a superseded record is retirable once each reason in it that
+still holds is in its successor or another live file. ADR changes go through `/architecture:adr` (if
+enabled).
 
 ### `documents`
 
@@ -211,7 +212,8 @@ never resolved in either direction.
 §7's classes apply wherever this lane's artifacts implement them. This lane adds:
 
 - **Accepted decision records with citing consumers.** The record is the reason other things are
-  shaped as they are; retiring it orphans every citation.
+  shaped as they are, and removing it alone orphans every citation; `/architecture:adr` (if enabled)
+  retires one with its citations.
 - **License, security, and compliance documents.** Their retention is externally constrained, and
   the constraint is rarely written in the file itself.
 - **Anything with declared external consumers.** A document, component, or package another party is

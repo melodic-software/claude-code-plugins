@@ -2,31 +2,34 @@ name: On Telemetry Schedule
 
 on:
   schedule:
-    - cron: '13 5 * * *'
+    - cron: "13 5 * * *"
   workflow_dispatch:
     inputs:
       lookback-days:
-        description: Number of days of run telemetry to inspect.
+        description: Positive integer lookback window in days (1 to 90).
         required: false
         type: string
-        default: '7'
+        default: "14"
 
 permissions: {}
 
 concurrency:
-  group: on-telemetry-schedule
+  group: ${{ github.workflow }}
   cancel-in-progress: false
 
 jobs:
   verify-trigger:
     name: Verify Trigger
     if: >-
-      github.event_name == 'workflow_dispatch' &&
-      github.ref == 'refs/heads/main' &&
-      vars.AUTOMATION_LANES_ENABLED == 'true' &&
-      vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+      github.event_name == 'workflow_dispatch'
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      && vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+    permissions:
+      actions: read
+      contents: read
+      issues: read
     cache-mode: none
-    permissions: { actions: read, contents: read, issues: read }
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
       runner: ubuntu-slim
@@ -35,17 +38,21 @@ jobs:
     name: Analyze Telemetry
     needs: [verify-trigger]
     if: >-
-      !cancelled() &&
-      vars.AUTOMATION_LANES_ENABLED == 'true' &&
-      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
-      (github.event_name == 'schedule' ||
-      needs.verify-trigger.outputs.proceed == 'true')
+      ${{ !cancelled()
+      && vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+      && (github.event_name == 'schedule'
+        || needs.verify-trigger.outputs.proceed == 'true') }}
     cache-mode: none
-    permissions: { actions: read, contents: read, id-token: write, issues: write }
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      issues: write
     uses: melodic-software/ci-workflows/.github/workflows/analyze-telemetry.yml@main
     with:
       runner: ubuntu-slim
-      lookback-days: ${{ inputs['lookback-days'] || '7' }}
+      lookback-days: ${{ inputs['lookback-days'] || '14' }}
       config-path: automation.json
       broker-url: ${{ vars.LANES_BROKER_URL }}
       broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}

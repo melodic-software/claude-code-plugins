@@ -294,7 +294,6 @@
         "containers",
         "context",
         "flow",
-        "events",
         "data",
         "deployment"
       ]
@@ -1292,9 +1291,7 @@
         "skill",
         "self-scrutiny",
         "adversarial",
-        "runbook",
         "posture",
-        "batch",
         "audit"
       ]
     },

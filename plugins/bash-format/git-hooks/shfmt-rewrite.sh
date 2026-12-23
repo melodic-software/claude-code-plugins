@@ -19,22 +19,6 @@ editorconfig_shell_section_here() {
   return 1
 }
 
-shfmt_governed() {
-  local dir="${1%/*}" rc
-  [[ "$dir" == "$1" ]] && dir=.
-  while :; do
-    editorconfig_shell_section_here "$dir"
-    rc=$?
-    ((rc == 0)) && return 0
-    ((rc != 1)) && return 1
-    [[ "$dir" == . ]] && return 1
-    case "$dir" in
-      */*) dir="${dir%/*}" ;;
-      *) dir=. ;;
-    esac
-  done
-}
-
 SHFMT_NOTE=""
 shfmt_note() {
   SHFMT_NOTE+="${SHFMT_NOTE:+ }$1"

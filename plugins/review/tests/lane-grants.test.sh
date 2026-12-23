@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# test-scope: plugins/review/skills/code-review/SKILL.md
 # test-scope: plugins/review/skills/security-review/SKILL.md
 set -uo pipefail
 
@@ -21,19 +20,18 @@ allowed_tools() {
   ' "$1"
 }
 
-for skill in code-review security-review; do
-  line="$(allowed_tools "$SKILLS/$skill/SKILL.md")"
-  if [[ -z "$line" ]]; then
-    fail "$skill declares allowed-tools" "no allowed-tools line in frontmatter"
-    continue
-  fi
+skill=security-review
+line="$(allowed_tools "$SKILLS/$skill/SKILL.md")"
+if [[ -z "$line" ]]; then
+  fail "$skill declares allowed-tools" "no allowed-tools line in frontmatter"
+else
   for cmd in "${FORBIDDEN[@]}"; do
     case "$line" in
       *"$cmd"*) fail "$skill does not grant $cmd" "$line" ;;
       *) pass "$skill does not grant $cmd" ;;
     esac
   done
-done
+fi
 
 if ((FAILED)); then
   printf '%d assertion(s) failed\n' "$FAILED" >&2

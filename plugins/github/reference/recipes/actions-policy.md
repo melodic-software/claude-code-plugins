@@ -147,27 +147,14 @@ heuristics, not rules; the exact mechanism behind each is resolved live.
 When no conventions file exists at any layer, compare against the recommendations on the freshly
 fetched official docs and label each finding's basis as docs-derived rather than consumer-declared.
 
-## Dated caveats (re-verify live)
+## Newer surfaces to check
 
-Constraints observed at research time (2026-07 and 2026-11). Each is qualitative and characterized
-by its source; none is a live fact today. Re-verify before relying on it.
+Resolve current controls, fields and gates live through the ladder.
 
-- Hosted-compute networking and custom-image surfaces were still evolving and partly plan-gated at
-  research time, per the official Actions docs read that session. Re-verify live before relying on
-  this.
-- Some runner and networking surfaces carried credential-modality restrictions at research time,
-  per the same docs read. Re-verify live before relying on this.
-- Cache and larger-runner mechanics shifted within weeks during the research window, per the
-  official changelog and docs read that session. Treat any recalled specific as stale. Re-verify
-  live before relying on this.
-- Native `gh` coverage of this admin plane was narrow at research time, with most surfaces reachable
-  only through the API rungs of the ladder, per the `gh` help output inspected that session.
-  Re-verify live before relying on this.
-- Actions event/actor policies, OIDC repository-property inclusions (`repo_property_*`), workflow
-  action lockfiles (`actions.lock`), nested `parallel:` steps, self-repo local action shorthand
-  (`$/...`), and unarchived upload-artifact basename behavior were newer or evolving surfaces as of
-  2026-11. Resolve current CLI/extension commands, API routes, response fields, and plan gates live
-  through the ladder. Re-verify live before relying on this.
+- As of 2026-11: Actions event and actor policies, OIDC repository-property inclusions
+  (`repo_property_*`), workflow action lockfiles (`actions.lock`), nested `parallel:` steps,
+  self-repo local action shorthand (`$/...`), and unarchived upload-artifact basename behavior.
+  Recheck when: the official changelog names one of them.
 
 ## Doc pointers
 

@@ -87,10 +87,9 @@ deliberately ignores ambient context.
 evaluated on 2026-09-25 and not adopted: the contract keeps the Pillar 2 attribute join as its
 join, because native joining does not cover every session kind the contract serves.
 
-- **Pointer**: when re-deciding, read the setup skill's agent-session wiring records
-  [agent-session-telemetry](../skills/setup/context/agent-session-telemetry.md), "Inbound trace context in headless sessions"
-  and [agent-session-telemetry](../skills/setup/context/agent-session-telemetry.md), "Traces stay beta", and
-  fetch the sections they name live.
+- **Pointer**: when re-deciding, read the guardrail slice's
+  [telemetry evidence record](../skills/setup/context/guardrail-slice.md), "Harness records for the vendor-neutral leaves",
+  and fetch the section it names live.
 
 ## Sink binding: out of contract
 
@@ -117,8 +116,8 @@ transport native output instead.
 
 What the native-surface principle means for an agent session's own export. This contract names
 surface classes; the records for a specific agent surface (which event, which attribute, which
-limits, verified against that vendor's documentation) live with the setup skill's agent-session
-wiring.
+limits, verified against that vendor's documentation) live with the setup skill's
+[guardrail slice](../skills/setup/context/guardrail-slice.md), "Harness records for the vendor-neutral leaves".
 
 **Guardrail evidence.** Where an agent surface's native export records each tool permission
 decision with its outcome and its origin (configuration, hook, or user), a binding that must show a
@@ -140,10 +139,9 @@ schema URL.
 
 ### Agent memory observability: DEFERRED, with a trigger
 
-**The gap:** on the pages its dated absence record searched, the agent surface the setup skill
-wires documents no signal for the startup load of its persistent memory index, so a binding has
-nothing to show which memory an unattended run began with. The dated absence record, and the
-neighboring memory reads that are observable, live with the setup skill's agent-session wiring.
+**The gap:** on the pages its dated absence record searched, the agent surface documents no signal
+for the startup load of its persistent memory index, so a binding has nothing to show which memory
+an unattended run began with. The dated absence record is among the same harness records.
 
 **Why deferred:** a contract-authored memory signal would be a new custom attribute, which Pillar
 2's namespace governance admits only through a reviewed contract change, and a wrapper that read

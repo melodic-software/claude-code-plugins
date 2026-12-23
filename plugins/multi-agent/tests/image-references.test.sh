@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/multi-agent/skills/route/SKILL.md plugins/multi-agent/reference/vendors.md
-# test-scope: docs/adr/0127-keep-routing-switches-in-config-layers-and-trial-outcomes-per-machine.md
+# test-scope: plugins/multi-agent/skills/route/context/vendors.md plugins/multi-agent/reference/vendors.md
 # test-scope: plugins/user-interface/reference/types/web/icons.md docs/upstream/aiforui-course.md
 set -uo pipefail
 

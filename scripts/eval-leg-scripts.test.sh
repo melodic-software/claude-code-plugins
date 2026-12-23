@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/plugin-eval/check-bwrap.sh .github/scripts/plugin-eval/choose-plugins.sh .github/scripts/plugin-eval/stage-suites.sh .github/scripts/plugin-eval/copy-plugin.sh .github/scripts/lib/install-pinned-ffmpeg.sh .github/scripts/lib/install-pinned-goimports.sh .github/scripts/lib/install-pinned-shfmt.sh .github/scripts/lib/install-pinned-typos.sh
+# test-scope: .github/scripts/plugin-eval/check-bwrap.sh .github/scripts/plugin-eval/install-root-tools.sh .github/scripts/plugin-eval/choose-plugins.sh .github/scripts/plugin-eval/stage-suites.sh .github/scripts/plugin-eval/copy-plugin.sh .github/scripts/lib/install-pinned-ffmpeg.sh .github/scripts/lib/install-pinned-goimports.sh .github/scripts/lib/install-pinned-shfmt.sh .github/scripts/lib/install-pinned-typos.sh
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -171,5 +171,20 @@ if [[ $rc -eq 1 && $out == *"usage: install-pinned-typos.sh <bin-dir> [cache-dir
 else
   fail "no typos bin dir: exit $rc, output [$out]"
 fi
+
+mkdir -p "$T/leg/.base" "$T/npm" "$T/tools/node_modules/.bin"
+touch "$T/leg/.base/package.json" "$T/leg/.base/package-lock.json"
+# shellcheck disable=SC2016
+printf '#!/bin/sh\necho "npm $*"\n[ "$1" != audit ] || exit "$AUDIT_RC"\n' >"$T/npm/npm"
+printf '#!/bin/sh\necho claude-ran\n' >"$T/tools/node_modules/.bin/claude"
+chmod +x "$T/npm/npm" "$T/tools/node_modules/.bin/claude"
+cd "$T/leg" || exit 1
+expect "install-root-tools runs the latest Claude Code after its signatures verify" 0 claude-ran \
+  PATH="$T/npm:$PATH" AUDIT_RC=0 GITHUB_PATH="$T/leg/path" -- "$S/plugin-eval/install-root-tools.sh" "$T/tools"
+rm "$T/leg/path"
+expect "install-root-tools stops when a signature does not verify" 1 "npm audit signatures --prefix $T/tools" \
+  PATH="$T/npm:$PATH" AUDIT_RC=1 GITHUB_PATH="$T/leg/path" -- "$S/plugin-eval/install-root-tools.sh" "$T/tools"
+if [[ ! -e "$T/leg/path" ]]; then ok "a failed audit adds nothing to PATH"; else fail "a failed audit adds nothing to PATH"; fi
+cd "$ROOT" || exit 1
 
 test_harness::report

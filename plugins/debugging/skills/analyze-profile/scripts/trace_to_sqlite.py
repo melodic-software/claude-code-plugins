@@ -39,7 +39,6 @@ import zlib
 from pathlib import Path
 from typing import NamedTuple
 
-FORMATS = ("chrome-trace", "cpuprofile", "heapsnapshot")
 MAX_INPUT_BYTES = 512 * 1024 * 1024
 REDACTED = "<REDACTED>"
 SECRET = re.compile(
@@ -60,9 +59,11 @@ CREATE TABLE samples (profile TEXT, seq INTEGER, frame INTEGER, delta_us REAL, t
 CREATE TABLE nodes (idx INTEGER PRIMARY KEY, node_id INTEGER, type TEXT, name TEXT,
                     self_size INTEGER, edge_count INTEGER);
 CREATE TABLE edges (seq INTEGER PRIMARY KEY, from_idx INTEGER, to_idx INTEGER, type TEXT, name TEXT);
-CREATE INDEX samples_frame ON samples (profile, frame);
-CREATE INDEX edges_to ON edges (to_idx);
 """
+INDEXES = (
+    "CREATE INDEX samples_frame ON samples (profile, frame)",
+    "CREATE INDEX edges_to ON edges (to_idx)",
+)
 
 
 class InputError(Exception):
@@ -212,16 +213,7 @@ def load_chrome_trace(con, data):
             chunk["samples"] += cpu.get("samples") or []
             chunk["deltas"] += payload.get("timeDeltas") or []
     for key, chunk in chunks.items():
-        insert_profile(
-            con,
-            key,
-            ProfileData(
-                nodes=chunk["nodes"],
-                samples=chunk["samples"],
-                deltas=chunk["deltas"],
-                start=starts.get(key),
-            ),
-        )
+        insert_profile(con, key, ProfileData(**chunk, start=starts.get(key)))
 
 
 def pick(table, index, what):
@@ -314,6 +306,8 @@ def convert(src, out, fmt):
             insert(con, "meta", "format", found)
             insert(con, "meta", "source", src.name)
             LOADERS[found](con, data)
+            for statement in INDEXES:
+                con.execute(statement)
             con.commit()
             counts = {
                 table: con.execute(sql).fetchone()[0]
@@ -345,7 +339,7 @@ def main(argv=None):
         "--in", dest="src", required=True, type=Path, help="profile file to read"
     )
     parser.add_argument("--out", required=True, type=Path, help="SQLite file to create")
-    parser.add_argument("--format", default="auto", choices=("auto", *FORMATS))
+    parser.add_argument("--format", default="auto", choices=("auto", *LOADERS))
     args = parser.parse_args(argv)
     try:
         if not args.src.is_file():

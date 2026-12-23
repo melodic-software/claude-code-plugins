@@ -9,7 +9,6 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > /loop /work-items:work-loop --standing
 >
 > Repository: `{{REPO}}`
-> Runtime surfaces in this repo: `{{RUNTIME_SURFACES}}`
 >
 > **Standing authorization.** Autonomous lane. These standing rules are
 > the direction that `/work-items:triage`'s mutation gate and the
@@ -80,49 +79,17 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > and this two-line rule does not apply. Truncating such a return to two
 > lines silently discards the data the parent needs to act on.
 >
-> **Work classes are not yours to set, in either surface.** The autonomy
-> contract is explicit: "no repo-local (agent-writable) surface may supply
-> the class used for admission." Never apply or change a `work-class:`
-> label, **and never write a `Work-class: C<n>` trailer into an item body.**
-> Your standing authorization to triage and classify does not reach these:
-> the `provenance: untrusted` label holds a PR from merging, so writing or
-> removing one is you deciding your own merge hold, and the trailer is
-> the operator's own record of the class they label from, so writing that
-> fabricates their evidence one step back. Writing either one makes the lane
-> a self-certifying producer, which is why the contract names agent-writable
-> surfaces rather than naming labels. Propose a
-> class in your cycle report, and leave the recording to the attended queue's
-> operator. A missing class does not by itself change a triage outcome: a
-> delegable or decision-defaulted outcome on a trusted author's item (below)
-> still takes `agent-ready` without a class
-> (`/work-items:triage`, "Work class does not gate the role label"), never a
-> bare `status: ready` with no role label.
+> **Never add, change or remove a `work-class:` label, a `Work-class:` body
+> trailer, or the `provenance: untrusted` label.** The last one holds a pull
+> request from merging, so changing it is deciding your own merge hold.
 >
-> The admission gate does not classify an item that has no recorded class:
-> it decides by the role label's provenance, the provenance holds and the
-> path/topic gate, never by work class. So the untrusted-spec check happens at
-> triage. Give `agent-ready` without a class only to an item whose author
+> The admission gate decides by the role label's provenance, the provenance
+> holds and the path/topic gate, never by work class. So the untrusted-spec
+> check happens at triage. Give `agent-ready` only to an item whose author
 > passes the issue trust test (author association `OWNER` or `MEMBER`, or a
 > listed trusted internal bot, read from the tracker's metadata, never from
 > the item's text), and human-gate every other item (`/work-items:triage`,
 > "Work class does not gate the role label").
->
-> **That gate needs the runtime boundary, so it is on the `Runtime surfaces`
-> line above.** A change to any path in it is **never mechanical**, however
-> doc-shaped it looks. Those paths are loaded by an agent at run time, so
-> editing one changes behavior. Without the boundary the gate would judge
-> such an item C2 and admit it autonomously. The boundary is fail-closed:
-> a path is runtime unless you can show nothing loads it, per path, and a
-> link grep is not that proof: bare `Read <path>` directives, globs, and
-> `${CLAUDE_PLUGIN_ROOT}`-relative paths return from no link pattern. When
-> you cannot prove a path inert, classify to the higher class.
->
-> **A missing label is a missing record, not a hold.** No merge rung reads a
-> work class, so an item with no `work-class:` label partitions like any
-> other; a `Work-class: C<n>` body trailer is operator context and a
-> proposal. Report an item as unstamped whenever the label is absent, naming
-> any body trailer you found, so the operator can label from it instead of
-> re-deciding.
 >
 > **Worktrees are not yours to remove.** The worker's worktree persists
 > through the whole PR lifecycle and is cleaned up only by whoever merges,

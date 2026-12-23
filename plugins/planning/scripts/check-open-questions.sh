@@ -118,7 +118,8 @@ a caller that omits it keeps every verdict and exit code above unchanged:
     `- S<N> | sweep <M> | <category> | <class> | <source> | <disposition>`,
     has a disposition: `Q<N>` naming a register row, `F<N>` naming a
     `## Self-answered facts` line whose basis quotes its source (`"..."`) with
-    a file:line or a URL, or `deferred: <where>`. A `decision` or `person`
+    a file:line or a URL, or `deferred: <where>`. A quote with a file:line is
+    compared with that file, whitespace aside; a wrong one is a defect. A `decision` or `person`
     item, or any `unstated-value` item, never takes `F<N>`, nor `deferred:`
     unless it is `hedged`. Only a
     `hedged` item's `Q<N>` may be a row its source names; any other item
@@ -148,7 +149,8 @@ it is ungradeable even when the register retired nothing.
 
 What stays a model judgment and is NOT checked here: whether the Step 1
 survey genuinely grounded the questions, whether a quoted source says what
-the F-line claims (the interview's fresh-context quote check owns that),
+the F-line claims (the user sees both at the confirmation, and the
+interview's fresh-context quote check covers blocking items and URLs),
 whether every item the sweep returned was recorded, whether the domain was classified,
 whether the register was written at ask-time rather than answer-time, and
 whether the frontier was recomputed between rounds. A file written after the
@@ -384,7 +386,7 @@ check_adr_outcomes() {
   done <<<"$(live_section_lines '^#+[[:space:]]+adr outcomes[[:space:]]*$')"
   for id in $answered_ids; do
     [[ "$outcomes" =~ (^|[^A-Za-z0-9])$id([^0-9]|$) ]] ||
-      proc_problem "missing=adr-outcome:$id: no line under '## ADR outcomes' names $id; run the interview's Decision record step (loop.md \"Rounds\" item 8) for $id, which records an ADR candidate under domain_docs: off or without the architecture plugin, asks first under domain_docs: ask, else hands it to /architecture:adr, then add '- $id (<decision>) | record: <why>' or '| declined: <reason>', or close the section with '- every other decision | declined: <reason>'"
+      proc_problem "missing=adr-outcome:$id: no line under '## ADR outcomes' names $id; run the interview's Decision record step (loop-decision-tree.md \"Rounds\" item 8) for $id, which records an ADR candidate under domain_docs: off or without the architecture plugin, asks first under domain_docs: ask, else hands it to /architecture:adr, then add '- $id (<decision>) | record: <why>' or '| declined: <reason>', or close the section with '- every other decision | declined: <reason>'"
   done
 }
 

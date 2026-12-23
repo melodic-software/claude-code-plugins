@@ -547,7 +547,7 @@ node -e '
 const fs = require("fs");
 fs.writeFileSync(process.argv[1], JSON.stringify({
   schema: "context-budget.levers/1",
-  meta: { categories: { "removes-weight": "x" }, verifiedAgainst: { cliVersion: "9.9.9", date: "2026-01-01" } },
+  meta: { categories: { "removes-weight": "x" } },
   levers: [
     {
       id: "has-key",

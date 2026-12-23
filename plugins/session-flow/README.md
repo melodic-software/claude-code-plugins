@@ -227,12 +227,11 @@ to direct `git` / `gh`.
 Structured end-of-session retrospective: extracts transcript metrics via a bundled stdlib-only
 parser (multi-session-aware: it walks the handoff chain), assesses quality across five dimensions
 against the consuming repo's own conventions, checks Claude Code auto-memory for feedback
-regressions, and codifies user-approved learnings. Health scores persist across sessions, and
-`/session-flow:audit-sessions trends` analyzes them. With the `retro_lenses` option at `3`, the analysis runs as three parallel review
-passes merged before scoring. The `ci-runs` target runs the same analysis over chosen CI lane runs,
+regressions, and codifies user-approved learnings. With the `retro_lenses` option at `3`, the analysis runs as three parallel review
+passes merged into one list. The `ci-runs` target runs the same analysis over chosen CI lane runs,
 read locally from their sealed transcripts in a lane transcript sink (the
 [lane-transcripts contract](../../docs/contracts/lane-transcripts/README.md)), and keeps a score
-history per lane.
+history per lane, which `/session-flow:audit-sessions trends` analyzes. A session retro gives no score.
 
 ```shell
 /session-flow:retro            # full 5-phase analysis (default)
@@ -260,8 +259,8 @@ applies a finding. `/corrections:codify preferences` reads the stored excerpts o
 turns through the `excerpts-only` consumer mode, for a line in a user-scope file, never a repository
 file. The `correction` action has the session's model judge
 which stored short turns corrected the agent and reports them in a separate, unranked `Judged`
-section beside the measured findings. The `trends` action reads the health scores `retro` records
-and shows how they move across sessions, with delivery metrics beside them when the work-items
+section beside the measured findings. The `trends` action reads the scores `retro ci-runs` records
+for CI lane runs and shows how they move, with delivery metrics beside them when the work-items
 plugin is installed. The `pr` action looks back over one pull request: it finds the sessions that
 linked it or ran on its head branch in its repository, subagents included, reads them in subagents
 sized to the transcripts, and hands the PR's review comments to `/corrections:codify reviews --pr`
@@ -277,7 +276,7 @@ third settle their disagreements, and reports label agreement and weighted share
 /session-flow:audit-sessions sweep --since 2026-09-01       # a date window
 /session-flow:audit-sessions --scope project --write-report # this repository, saved report
 /session-flow:audit-sessions correction --since 2026-09-01  # model-judged corrections, reported unranked
-/session-flow:audit-sessions trends                         # cross-session score history and delivery metrics
+/session-flow:audit-sessions trends                         # CI lane score history and delivery metrics
 /session-flow:audit-sessions observer --since 2026-12-01 --until 2026-12-14  # label a window of observer findings
 ```
 
@@ -350,8 +349,7 @@ Topic history: what past sessions tried on one topic, and how each attempt ended
 transcript directories `transcript_scope` allows through `scripts/transcript_dirs.sh` (this
 worktree first, then the repository's other worktrees, asking before any other project), scans
 them with `skills/recall/scripts/recall_scan.py`, which matches literal terms and redacts every
-snippet before printing it, and has subagents condense each matching session from those redacted
-lines. It adds reverted commits from git, closed unmerged pull requests through `gh`, open and
+snippet before printing it, and condenses each matching session from those redacted lines. It adds reverted commits from git, closed unmerged pull requests through `gh`, open and
 closed tracker items when `/work-items:track` is available, and postmortems from the
 `recall_doc_paths` pathspecs, then reports Tried, Kept, Dropped or reverted, Still reported, and
 Still open in chat, opening with the scope it searched. Still reported lists items of a
@@ -376,13 +374,13 @@ paste-ready, tool-agnostic brief for a spawned worker or fresh session.
 /session-flow:orchestrate handoff compact # headline-only fresh-session brief
 ```
 
-A `PreToolUse` hook on `Agent` (`hooks/agent-brief-check.mjs`) checks each spawn's prompt for the
+An opt-in `PreToolUse` hook on `Agent` (`hooks/agent-brief-check.mjs`, off unless
+`agent_brief_check_enabled` is `true`; [config.md](reference/config.md)) checks each spawn's prompt for the
 brief parts imperative 2 asks for, with keyword cues, and when parts are missing adds one advisory
-note naming them; it never denies a spawn. It adds no note to a labeled envelope sent to a plugin
+note naming them; it never denies a spawn. It skips a fork, which inherits the conversation. It adds no note to a labeled envelope sent to a plugin
 agent (`<plugin>:<agent>`): every non-blank line a `Label: value` field, at least three. It treats
 such a prompt as a contract dispatch whose agent definition carries the outcome gate, stop rules and
-return shape, as discovery's dispatch envelopes do.
-`agent_brief_check_enabled` turns it off ([config.md](reference/config.md)). Hook cost ([hook
+return shape, as discovery's dispatch envelopes do. Hook cost ([hook
 budget](../../docs/contracts/hook-budget/README.md)): exec form, k = 1 (`node`, no other process; a
 configured `HOOK_TELEMETRY_SINK` adds one detached sink start). Measured 2026-12-08 on Linux (WSL2)
 with `hyperfine`, 40 runs: S = 0.89 ms, the hook 29.1 ms (about 33 S), of which a bare `node -e 0`
@@ -484,8 +482,9 @@ lasts through compaction. The settings are the six `away_*` options in "Options 
 ### go-with-recommendations
 
 The return counterpart to `step-away`. Accepts the recommendations in the agent's latest message,
-plus any exceptions you state in plain words, after a full evidence check (through
-`/discipline:do-your-research full` when that plugin is on, otherwise an inline audit of the
+plus any exceptions you state in plain words. It keeps a recommendation verified earlier in the
+session whose evidence has not changed, and a judgment call that is not consequential, and checks the
+rest (through `/discipline:do-your-research` when that plugin is on, otherwise an inline audit of the
 pending recommendations). A recommendation that changed or cannot be confirmed comes back with
 the old value, the new value and why, instead of being carried out. During an absence it accepts
 recommendations parked in the report, never a refused action, which waits for your return. A bare
@@ -594,8 +593,8 @@ night start, report-by times, days off, watched folders and orchestrator posture
 | `observer_min_lines` | `300` | Skip the catch-up for a not-yet-analyzed session with fewer transcript lines, such as an automated sweep; the skip is recorded in the observer's status file. `0` analyzes every session. |
 | `observer_idle_seconds` | `900` | How long a transcript must be unchanged before the catch-up treats its session as ended; keep above the longest single turn. |
 
-State: retro score history persists under the plugin's `${CLAUDE_PLUGIN_DATA}` directory (per-project
-files), never in the consumer's repo. The audit-sessions store and reports live under
+State: `retro ci-runs` score history persists under the plugin's `${CLAUDE_PLUGIN_DATA}` directory (one
+file per CI lane), never in the consumer's repo. The audit-sessions store and reports live under
 `${CLAUDE_PLUGIN_DATA}/audit-sessions/` (layout in `skills/audit-sessions/reference/store-layout.md`);
 uninstalling the plugin from its last scope deletes them unless you pass `--keep-data`. The observer's per-session live-check usage files and the catch-up's transient distilled
 observations live under `${CLAUDE_PLUGIN_DATA}/session-flow-observer/`; observations are deleted after each analysis run. Handoff
@@ -654,10 +653,10 @@ starts never commits. Default `false`. It resolves like `worker_continuation`, f
 `/session-flow:setup apply wip_commit=true` writes it.
 
 **`retro_lenses`.** Read by `/session-flow:retro` session mode before its Phase 2 analysis. `1`
-(default) runs one pass, in a fresh-context subagent that also proposes the scores unless the
+(default) runs one pass, in a fresh-context subagent unless the
 `verification` level is `light` or `off`. `3` runs three subagents in parallel, one on the calls the session made
 and why, one on the tools and steps it used, one on the approaches it did not try, and merges their
-findings before anything is scored; it applies to short sessions too. It resolves like
+findings into one list; it applies to short sessions too. It resolves like
 `worker_continuation`, from the same `docs/conventions/session-flow.yaml`, where an unquoted `3`
 is valid; any other value, `2` included, is named and its layer dropped. `/session-flow:setup
 apply retro_lenses=3` writes it.
@@ -670,7 +669,7 @@ local machine reaches) stays local and is named as such. It resolves like `worke
 from the same `docs/conventions/session-flow.yaml`. `/session-flow:setup apply
 implementation_route=automation` writes it.
 
-**`native_suggestions`.** `on` (default) or `off`. Whether `/session-flow:audit-sessions`,
+**`native_suggestions`.** `off` (default) or `on`. Whether `/session-flow:audit-sessions`,
 `/session-flow:clean-stop`, `/session-flow:continue-in-background`, `/session-flow:handoff`,
 `/session-flow:orient` and `/session-flow:retro` suggest a Claude Code command only you can run
 (`/export`, `/insights`, `/background`, `/fork`, `/subtask`, `/recap`). It resolves like
@@ -752,14 +751,14 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `transcript_scope` | string | `"worktree"` | How far /session-flow:find-handoff and /session-flow:recall read transcripts: worktree widens to the repo's other worktrees, then asks before other projects; repo starts with every worktree; all reaches every project unasked. The narrower of this and docs/conventions/session-flow.yaml wins. |
 | `recall_report_kinds` | string | `"Bug"` | Comma-separated issue types or labels /session-flow:recall counts as an incident or a user report when it lists what is still reported; default Bug, which also matches a type: bug label. docs/conventions/session-flow.yaml wins. |
 | `recall_doc_paths` | string | `"*.md"` | Comma-separated git pathspecs /session-flow:recall searches for postmortems on the topic; default *.md, every tracked markdown file. docs/conventions/session-flow.yaml wins. |
-| `retro_lenses` | string | `"1"` | How many review passes /session-flow:retro session mode runs: 1 (default) one pass; 3 three parallel subagents (the calls made and why, the tools and steps used, the approaches not tried), merged before scoring. docs/conventions/session-flow.yaml wins. |
+| `retro_lenses` | string | `"1"` | How many review passes /session-flow:retro session mode runs: 1 (default) one pass; 3 three parallel subagents (the calls made and why, the tools and steps used, the approaches not tried), merged into one list. docs/conventions/session-flow.yaml wins. |
 | `transcript_sources_file` | file | *(none)* | JSON file of the Claude Code configuration directories this plugin's transcript-mining skills read, here and on hosts reached over ssh. Unset: only this host's, CLAUDE_CONFIG_DIR or ~/.claude. A missing file falls back to that with a warning; a malformed one stops the run. |
 | `redact_identifiers` | string | *(none)* | Comma-separated names and paths the publish redactor also replaces in reports this plugin's transcript-mining scripts publish. Empty adds none. |
 | `lane_transcript_sink` | directory | *(none)* | The private directory holding pulled CI lane transcripts and their metrics.jsonl, read by /session-flow:retro ci-runs and /session-flow:audit-sessions pr. Unset: ci-runs needs --sink and audit-sessions pr skips CI legs; there is no default location. A --sink given on the command line wins. |
 | `cloud_route` | string | `"offer"` | Whether /session-flow:workflow's end-of-phase continuation advice offers a cloud session when the next chunk of work fits one. offer (default) names it with the reason; off never mentions it. Advice only: nothing launches a cloud session unless you ask. |
 | `retro_offer` | string | `"offer"` | Whether /session-flow:workflow's end-of-session wrap-up offers a retrospective. offer (default) suggests /session-flow:retro for substantive sessions; off never offers one. Offer only: nothing runs a retro unless you ask. |
 | `implementation_route` | string | `"local"` | Where /session-flow:workflow sends work after decompose. local (default) continues into implement here; automation hands published items to the repository's unattended automation lanes, keeping local only items that need a local dependency. docs/conventions/session-flow.yaml wins. |
-| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /export. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in session-flow.yaml beats this option. |
+| `native_suggestions` | string | `"off"` | Whether skills suggest Claude Code commands only you can run, such as /export. off (default) hides them; on shows them in attended runs. A repository's native_suggestions in session-flow.yaml beats this option. |
 | `recommend_skills_exclude` | string | `"none"` | Which skill states /session-flow:recommend-skills leaves out of its menu: none (default) names every skill, annotating disabled and not-installed ones; the others drop disabled skills, skills not installed, or both. The menu says which states it dropped. |
 | `orient_catch_up_word_cap` | number, *min 150* | `250` | Most words /session-flow:orient catch-up may use for what happened, visuals excluded; default 250, minimum 150. Every action item is listed in full whatever the cap. The reply opens with what needs you, then what happened, then each decision. |
 | `away_night_start` | string | `"21:00"` | Local time of day, HH:MM, when /session-flow:step-away bed treats the night as starting; default 21:00. The night window runs from this time to the next report-by time. A time named in the launch words wins. |
@@ -769,7 +768,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `away_watched_folders` | string | *(none)* | Comma-separated folders /session-flow:step-away scans for files written while you are away; empty (default) scans the home folder. Dot folders and git work trees are skipped. |
 | `compact_focus_enabled` | boolean | `true` | Records a typed /goal, a resumed handoff file and a step-away task file and posture in this session's focus file, and prints that file before each compaction so the summary keeps them. On by default. Your own value wins over docs/conventions/session-flow.yaml. |
 | `resume_context_enabled` | boolean | `true` | When a pasted resume prompt starts with its handoff directive, adds the resume procedure to that turn once per session: raise due reminders, reconcile recorded off-thread work, re-arm loops, cron tasks and monitors. On by default. Your own value wins over docs/conventions/session-flow.yaml. |
-| `agent_brief_check_enabled` | boolean | `true` | Before each Agent spawn, adds an advisory note naming the brief parts /session-flow:orchestrate imperative 2 (SPEC EVERY SPAWN) asks for that the prompt lacks. Never blocks a spawn. On by default. Your own value wins over docs/conventions/session-flow.yaml. |
+| `agent_brief_check_enabled` | boolean | `false` | Before each Agent spawn, adds an advisory note naming the brief parts /session-flow:orchestrate imperative 2 (SPEC EVERY SPAWN) asks for that the prompt lacks. Never blocks a spawn and skips forks. Off by default. Your own value wins over docs/conventions/session-flow.yaml. |
 | `away_orchestrate` | boolean | `false` | When on, /session-flow:step-away runs every absence as an orchestrator: the main session delegates work and keeps only briefs, verdicts and state in its context, so it rides compaction through a long run. Off by default. Words in the launch line can turn it on or off for one run. |
 
 ### How to set these
