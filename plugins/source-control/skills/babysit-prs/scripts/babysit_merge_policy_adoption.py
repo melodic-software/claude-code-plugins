@@ -16,7 +16,7 @@ import babysit_merge_policy_queue as _queue
 import babysit_merge_policy_standards as _standards
 import babysit_merge_policy_types as _types
 import babysit_whole_review as whole_review
-from babysit_util import is_json_array, json_array, json_object
+from babysit_util import dig, is_json_array, json_array, json_object
 
 ACTIVITY_EVENTS = frozenset(
     {
@@ -101,12 +101,6 @@ def _default_false() -> bool:
     return False
 
 
-def _default_hold_labels() -> tuple[str, ...]:
-    import babysit_merge_policy as _policy
-
-    return _policy.MERGE_HOLD_LABELS
-
-
 @dataclass(frozen=True)
 class _AdoptionOptions:
     activity: Callable[[], Any]
@@ -116,25 +110,26 @@ class _AdoptionOptions:
     now: datetime
     queued_at_head: Callable[[], bool] = _default_false
     toggled_at_head: Callable[[], bool] = _default_false
-    hold_labels: Sequence[str] | None = field(default_factory=_default_hold_labels)
+    hold_labels: Sequence[str] | None = field(default_factory=_types.merge_hold_labels)
 
 
-def _adoption_precheck(
-    pr: Mapping[str, Any], opts: _AdoptionOptions
-) -> tuple[str | None, str | None]:
+def _adoption_precheck(pr: Mapping[str, Any], opts: _AdoptionOptions) -> str | None:
     user = json_object(pr.get("user"))
     uid = user.get("id")
-    kind = user.get("type")
-    if kind not in ("User", "Bot") or type(uid) is not int or uid not in opts.owner_ids:
-        return kind, _standards.AUTHOR_NOT_OWNER
+    if (
+        user.get("type") not in ("User", "Bot")
+        or type(uid) is not int
+        or uid not in opts.owner_ids
+    ):
+        return _standards.AUTHOR_NOT_OWNER
     if pr.get("draft") is not False:
-        return kind, "draft"
+        return "draft"
     if opts.idle_hours is None:
-        return kind, "idle-hours-invalid"
+        return "idle-hours-invalid"
     if not opts.human_gated:
-        return kind, "human-gated-label-unresolved"
+        return "human-gated-label-unresolved"
     if opts.hold_labels is None:
-        return kind, "merge-hold-labels-unresolved"
+        return "merge-hold-labels-unresolved"
     labels = {
         str(json_object(label).get("name") or "").casefold()
         for label in json_array(pr.get("labels"))
@@ -144,7 +139,7 @@ def _adoption_precheck(
         (h for h in (*opts.hold_labels, *gated) if h.casefold() in labels),
         None,
     )
-    return kind, f"hold-label:{held}" if held else None
+    return f"hold-label:{held}" if held else None
 
 
 def adoption_refusal(
@@ -167,14 +162,12 @@ def adoption_refusal(
     own enqueue, with nobody else speaking after its pin, and its whole-review
     record, draft toggle and the review that toggle starts."""
     opts = _AdoptionOptions(**kwargs)
-    kind, refusal = _adoption_precheck(pr, opts)
-    if refusal is not None:
-        return refusal
-    if kind == "Bot":
-        return None
+    refusal = _adoption_precheck(pr, opts)
     idle_hours = opts.idle_hours
-    if idle_hours is None:
-        return "idle-hours-invalid"
+    if refusal is not None or idle_hours is None:
+        return refusal or "idle-hours-invalid"
+    if json_object(pr.get("user")).get("type") == "Bot":
+        return None
 
     def idle(read: Callable[[], Any]) -> bool:
         try:
@@ -202,7 +195,7 @@ def _head_committed(owner: str, name: str, pr: Mapping[str, Any]) -> Any:
         raise _types.PolicyReadError(
             f"head commit {sha!r} unreadable (status {status})"
         )
-    return json_object(json_object(commit.get("commit")).get("committer")).get("date")
+    return dig(commit, "commit", "committer", "date")
 
 
 def lane_queued_at_head(
