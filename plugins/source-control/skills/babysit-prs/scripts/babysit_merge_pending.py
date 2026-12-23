@@ -5,7 +5,6 @@ from __future__ import annotations
 import importlib
 import json
 import sys
-from dataclasses import dataclass
 from datetime import UTC
 from pathlib import Path
 from types import ModuleType
@@ -200,44 +199,37 @@ def _unseen_reads(entry: dict[str, Any]) -> int:
     return count if isinstance(count, int) and not isinstance(count, bool) else 0
 
 
-@dataclass(frozen=True)
-class _RecordPendingRequest:
-    path: Path
-    repo: str
-    number: int
-    record: dict[str, Any]
-    pin: str
-    result: dict[str, Any]
-
-
-def _record_pending(*args: Any, **kwargs: Any) -> None:
-    req = _RecordPendingRequest(*args, **kwargs)
+def _record_pending(
+    path: Path,
+    key: str,
+    record: dict[str, Any],
+    pin: str,
+    result: dict[str, Any],
+) -> None:
     bm = _bm()
-    key = f"{req.repo}#{req.number}"
     live = (
-        bool(req.record.get("uuid"))
-        and req.record.get("status") not in ASYNC_TERMINAL_STATUSES
+        bool(record.get("uuid")) and record.get("status") not in ASYNC_TERMINAL_STATUSES
     )
     entry: dict[str, Any] | None = None
-    if req.record.get("success") and req.record.get("status") == "enqueued":
-        entry = _queued_entry(req.pin)
+    if record.get("success") and record.get("status") == "enqueued":
+        entry = _queued_entry(pin)
     elif live:
         entry = {
-            "uuid": req.record["uuid"],
-            "head": req.pin,
-            "mergeAction": req.record.get("mergeAction"),
+            "uuid": record["uuid"],
+            "head": pin,
+            "mergeAction": record.get("mergeAction"),
             "requestedAt": _requested_at(),
         }
-        stack = json_object(req.result.get("stack"))
+        stack = json_object(result.get("stack"))
         if stack.get("landsLowerLayers"):
             entry["stack"] = {
                 "number": stack.get("number"),
                 "layers": [
                     {"number": layer, "headRefOid": head}
-                    for layer, head in bm._evaluated_layers(req.result)
+                    for layer, head in bm._evaluated_layers(result)
                 ],
             }
-    _write_pending(req.path, key, entry, req.result)
+    _write_pending(path, key, entry, result)
 
 
 def _requested_at() -> str:

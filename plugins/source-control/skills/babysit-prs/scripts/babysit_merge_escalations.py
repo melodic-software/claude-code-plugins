@@ -76,12 +76,7 @@ def upsert_marker_comment(*args: Any, **kwargs: Any) -> str:
     failed read or write."""
     req = _UpsertMarkerRequest(*args, **kwargs)
     bm = _bm()
-    comments = req.comments
-    if comments is None:
-        comments = bm.fetch_paginated_api(
-            f"repos/{req.repo}/issues/{req.number}/comments?per_page=100",
-            f"#{req.number} comments",
-        )
+    comments = _issue_comments(req.repo, req.number, req.comments)
     newest = _newest_marker_comment(comments, req.identity, req.marker)
     if newest is not None and _normalized(newest.get("body")) == _normalized(req.body):
         return "unchanged"
