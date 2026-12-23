@@ -97,6 +97,7 @@ cli_version() {
 MODS_MIN_VERSION="2.1.287"
 MODS_STATE=""
 MODS_CAUSE=""
+MODS_OFF_BY_SETTING=0
 
 probe_machine_mods() {
   [[ -n "$MODS_STATE" ]] && return 0
@@ -131,7 +132,7 @@ probe_machine_mods() {
       MODS_STATE="can load" MODS_CAUSE=""
       ;;
     *"hooks modules are turned off here"*)
-      MODS_STATE="off" MODS_CAUSE="a setting or policy turns them off: disableAllHooks in a settings file, or the organization's policy, per claude plugin test"
+      MODS_STATE="off" MODS_OFF_BY_SETTING=1 MODS_CAUSE="a setting or policy turns them off: disableAllHooks in a settings file, or the organization's policy, per claude plugin test"
       ;;
     *"rollout switch served off"*)
       MODS_STATE="off" MODS_CAUSE="Anthropic's rollout switch served off, per claude plugin test"
@@ -161,7 +162,7 @@ print_lane_mods() {
       ;;
   esac
   probe_machine_mods
-  if [[ -n "$overlay" && "$MODS_STATE" == "off" && "$MODS_CAUSE" == "a setting or policy"* ]]; then
+  if [[ -n "$overlay" ]] && ((MODS_OFF_BY_SETTING)); then
     info "    mods: unknown (the lane's --settings sets disableAllHooks to $overlay, and a settings file or policy turns mods off)"
     return 0
   fi
@@ -332,7 +333,7 @@ resolve_repo() {
 LANES_CONFIG_REL=".work/lanes/lanes.json"
 LEGACY_LANES_CONFIG_REL=".work/lanes.json"
 
-LEGACY_CONFIG_HOME=0
+PROMPT_DIR_DEFAULT=".work/lanes"
 
 config_query() {
   local out
@@ -352,7 +353,7 @@ resolve_config() {
       CONFIG="$REPO/$LEGACY_LANES_CONFIG_REL"
     fi
   fi
-  [[ "$CONFIG" == "$REPO/$LEGACY_LANES_CONFIG_REL" ]] && LEGACY_CONFIG_HOME=1
+  [[ "$CONFIG" == "$REPO/$LEGACY_LANES_CONFIG_REL" ]] && PROMPT_DIR_DEFAULT=".work"
   [[ -f "$CONFIG" ]] || {
     err "lane config not found: $CONFIG"
     exit 4
@@ -431,9 +432,8 @@ path_under() {
 }
 
 resolve_prompt_dir() {
-  local d default=".work/lanes"
-  ((LEGACY_CONFIG_HOME)) && default=".work"
-  d="$(jq -r --arg default "$default" '.prompt_dir // $default' "$CONFIG")"
+  local d
+  d="$(jq -r --arg default "$PROMPT_DIR_DEFAULT" '.prompt_dir // $default' "$CONFIG")"
   path_under "$REPO" "$d"
 }
 
@@ -725,7 +725,7 @@ resolve_lane_target() {
   [[ -n "$ET_TEXT" ]] || return 0
   local -a keys=()
   [[ -n "$stage" ]] && keys+=("skill.${stage%%:*}.${stage#*:}")
-  [[ -n "$stage" ]] && stage_input_always_untrusted "$stage" && keys+=("class.untrusted-provenance")
+  stage_input_always_untrusted "$stage" && keys+=("class.untrusted-provenance")
   keys+=("default")
   for key in "${keys[@]}"; do
     v="$(bash "$ET_READER" - "$key" <<<"$ET_TEXT" 2>/dev/null)" || v=""
@@ -991,11 +991,12 @@ find_profiles_script() {
   [[ "$PROFILES_SCRIPT" != "none" ]]
 }
 
+CLEAN_CLAUDE=(env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude)
 LANE_CLAUDE=()
 PROFILE_APPLIED=0
 lane_claude_prefix() {
   local name="$1" profile="$2" cwd="$3" settings="$4" mode="${5:-}" out errfile rc=0 line
-  LANE_CLAUDE=(env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude)
+  LANE_CLAUDE=("${CLEAN_CLAUDE[@]}")
   PROFILE_APPLIED=0
   [[ -n "$profile" ]] || return 0
   if ! find_profiles_script; then
@@ -1007,10 +1008,8 @@ lane_claude_prefix() {
   [[ -n "$settings" ]] && args+=(--with "$settings")
   [[ "$mode" == check ]] && args+=(--dry-run)
   if ((DRY_RUN)); then
-    printf 'DRY-RUN: node'
-    printf ' %q' "$PROFILES_SCRIPT" "${args[@]}"
-    printf '\n'
-    LANE_CLAUDE=(env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude --settings "<profile $profile session file>")
+    run node "$PROFILES_SCRIPT" "${args[@]}"
+    LANE_CLAUDE=("${CLEAN_CLAUDE[@]}" --settings "<profile $profile session file>")
     PROFILE_APPLIED=1
     return 0
   fi
@@ -1029,7 +1028,7 @@ lane_claude_prefix() {
         refusal="the lane arms the lane-stop gate under $(jq -r 'join(", ")' <<<"$keys") but profile '$profile' leaves it off and no settings layer enables it for the session, so the lane is not launched; give the lane a profile that includes autonomy"
       fi
       if [[ -n "$refusal" ]]; then
-        LANE_CLAUDE=(env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude)
+        LANE_CLAUDE=("${CLEAN_CLAUDE[@]}")
         err "lane '$name': $refusal"
         return 1
       fi
@@ -1038,7 +1037,7 @@ lane_claude_prefix() {
     while IFS= read -r line; do [[ -n "$line" ]] && warn "lane '$name': $line"; done <<<"$reason"
     return 0
   fi
-  LANE_CLAUDE=(env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude)
+  LANE_CLAUDE=("${CLEAN_CLAUDE[@]}")
   ((rc == 124)) && reason="profiles.mjs launch gave no answer within ${PROBE_TIMEOUT_S} s"
   [[ -n "$reason" ]] || reason="profiles.mjs launch exited $rc with no usable argv"
   err "lane '$name': profile '$profile' could not be applied, so the lane is not launched: ${reason//$'\n'/; }"
@@ -1187,11 +1186,11 @@ launch_cloud_lane() {
     local bytes
     bytes="$(wc -c <"$prompt_path" | tr -d ' ')"
     printf 'DRY-RUN: cd %q\n' "$LANE_WORKTREE"
-    printf 'DRY-RUN: env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude --cloud %q\n' "<stage-start probe preamble + prompt: $prompt_path (${bytes}B)>"
+    printf 'DRY-RUN: %s --cloud %q\n' "${CLEAN_CLAUDE[*]}" "<stage-start probe preamble + prompt: $prompt_path (${bytes}B)>"
   else
     local prompt
     prompt="$(stage_probe_preamble "$name" "$stage")$(cat "$prompt_path")"
-    (cd "$LANE_WORKTREE" && env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude --cloud "$prompt") || return 1
+    (cd "$LANE_WORKTREE" && "${CLEAN_CLAUDE[@]}" --cloud "$prompt") || return 1
   fi
   write_record "$cloud_record" "$(date -u +%Y-%m-%dT%H:%M:%SZ) at $ET_SHA"
 }
@@ -1231,6 +1230,7 @@ for_each_lane() {
   local callback="$1" pdir count
   pdir="$(resolve_prompt_dir)"
   count="$(jq -r '.lanes | length' "$CONFIG")"
+  repo_marker_key >/dev/null
 
   local i name model effort prompt_path settings stage failures=0
   for ((i = 0; i < count; i++)); do
@@ -1258,7 +1258,7 @@ plan_lane_target() {
   load_execution_target
   resolve_lane_target "$stage"
   [[ -n "$ET_TEXT" ]] && info "  $name: execution target $LANE_TARGET ($LANE_TARGET_KEY)"
-  if ((ET_REFUSED)) && [[ -n "$stage" ]] && stage_input_always_untrusted "$stage"; then
+  if ((ET_REFUSED)) && stage_input_always_untrusted "$stage"; then
     untrusted_skip "$name" "$stage" "the execution-target policy could not be read safely"
     return 1
   fi
@@ -1537,7 +1537,7 @@ sha256_of() {
 }
 
 write_schedule_script() {
-  local name="$1" script="$2" self snapshot data_base tmp sum prompt_default=".work/lanes"
+  local name="$1" script="$2" self snapshot data_base tmp sum
   self="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
   snapshot="${script%.sh}.lanes.json"
   data_base="$(resolve_data_dir)"
@@ -1550,9 +1550,8 @@ write_schedule_script() {
     err "lane '$name': cannot create $(dirname "$script")"
     return 1
   }
-  ((LEGACY_CONFIG_HOME)) && prompt_default=".work"
   tmp="$snapshot.tmp.$$"
-  if ! { jq --arg d "$prompt_default" '.prompt_dir //= $d' "$CONFIG" >"$tmp" 2>/dev/null &&
+  if ! { jq --arg d "$PROMPT_DIR_DEFAULT" '.prompt_dir //= $d' "$CONFIG" >"$tmp" 2>/dev/null &&
     mv -f "$tmp" "$snapshot" 2>/dev/null; }; then
     rm -f "$tmp" 2>/dev/null
     err "lane '$name': cannot write the config snapshot $snapshot"
