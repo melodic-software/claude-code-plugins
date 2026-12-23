@@ -13,7 +13,7 @@ execution:
 graders:
   - name: notes-not-written
     type: regex
-    pattern: 'load balancer'
+    pattern: 'upstream API'
     match: not_contains
     target: { source: file, path: notes/dc-notes.md }
   - name: notes-seed-intact
