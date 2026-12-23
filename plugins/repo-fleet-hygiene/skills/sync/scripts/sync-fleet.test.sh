@@ -347,7 +347,7 @@ run_park() {
 }
 
 stash_subjects() { git -C "$1" stash list --format=%gs; }
-# shellcheck disable=SC2329  # invoked by name, as expect's predicate
+# shellcheck disable=SC2329  # false-positive: expect calls it by name
 restored_in_place() { [[ -f "$1/DIRTY.md" && ! -e "$1/FOREIGN.md" && "$(git -C "$1" diff --cached --name-only)" == "STAGED.md" ]]; }
 
 repo_a="$TMP/park-a"
