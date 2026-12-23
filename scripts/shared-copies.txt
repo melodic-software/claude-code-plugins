@@ -892,6 +892,7 @@ lib/plugin-options.mjs plugins/machine-health/lib/plugin-options.mjs
 lib/plugin-options.mjs plugins/work-items/lib/plugin-options.mjs
 lib/plugin-options.mjs plugins/planning/lib/plugin-options.mjs
 lib/plugin-options.mjs plugins/architecture/lib/plugin-options.mjs
+lib/plugin-options.mjs plugins/guardrails/lib/plugin-options.mjs
 lib/resolve-convention-home.sh plugins/user-interface/lib/resolve-convention-home.sh
 lib/resolve-convention-home.sh plugins/multi-agent/lib/resolve-convention-home.sh
 lib/resolve-convention-home.sh plugins/docs-naming/lib/resolve-convention-home.sh
@@ -1028,6 +1029,16 @@ lib/git-hooks/git-hook-decisions.md plugins/powershell-format/skills/setup/refer
 lib/git-hooks/git-hook-decisions.md plugins/actionlint/skills/setup/reference/git-hook-decisions.md
 lib/git-hooks/git-hook-decisions.md plugins/instruction-placement/skills/setup/reference/git-hook-decisions.md
 lib/git-hooks/git-hook-decisions.md plugins/code-tidying/skills/setup/reference/git-hook-decisions.md
+lib/git-hooks/git-hook-superseded.md plugins/spelling/skills/setup/reference/git-hook-superseded.md
+lib/git-hooks/git-hook-superseded.md plugins/python-format/skills/setup/reference/git-hook-superseded.md
+lib/git-hooks/git-hook-superseded.md plugins/bash-format/skills/setup/reference/git-hook-superseded.md
+lib/git-hooks/git-hook-superseded.md plugins/go-format/skills/setup/reference/git-hook-superseded.md
+lib/git-hooks/git-hook-superseded.md plugins/javascript-format/skills/setup/reference/git-hook-superseded.md
+lib/git-hooks/git-hook-superseded.md plugins/markdown-format/skills/setup/reference/git-hook-superseded.md
+lib/git-hooks/git-hook-superseded.md plugins/powershell-format/skills/setup/reference/git-hook-superseded.md
+lib/git-hooks/git-hook-superseded.md plugins/actionlint/skills/setup/reference/git-hook-superseded.md
+lib/git-hooks/git-hook-superseded.md plugins/instruction-placement/skills/setup/reference/git-hook-superseded.md
+lib/git-hooks/git-hook-superseded.md plugins/code-tidying/skills/setup/reference/git-hook-superseded.md
 lib/parse-concern-value.sh plugins/ai-slop/lib/parse-concern-value.sh
 lib/yaml-subset.awk plugins/ai-slop/lib/yaml-subset.awk
 lib/resolve-convention-home.sh plugins/ai-slop/lib/resolve-convention-home.sh

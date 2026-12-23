@@ -84,11 +84,6 @@ time from [monitoring: API refusal event](https://code.claude.com/docs/en/monito
 (otel-queries.md § "Refusals by category"). Severity INFO; `uncategorized` above 0 is a MEDIUM drift candidate (the recheck
 trigger in otel-queries.md).
 
-## Hallucination-guard catches
-
-`not collected: cli-flag-verify runs in guardrails' reference-verify pre-PR check`
-(data-sources.md 4.5).
-
 ## Drift candidates
 
 - `MEDIUM` `<rule.md>` cites `<path>`: not tracked in repo
@@ -181,10 +176,10 @@ lane; transcript only_`, and Hooks carries the transcript table alone.
 - **Empty sections** render with `_no data: <reason>_` not omitted (presence-of-section is itself signal)
 - **Cache health is reported, never graded.** Upstream documents the read-to-creation direction but
   publishes no threshold, so any HIGH/MEDIUM cutoff would be invented here rather than sourced
-- **Token / cost and Cache health split rows by model and effort, sourced from the OTEL store**
-  (`cc_metrics`, the queries in otel-queries.md): ccusage rows carry no effort. A request that
-  sent no effort level renders as `unset`, and its rows are kept. Without an OTEL store, Token /
-  cost falls back to ccusage rows by model with the Effort column left out
+- **Token / cost and Cache health are the two tables `scripts/usage-tables.sh` prints, pasted
+  unchanged.** Run it with `--since "$SINCE_ISO"`, or `--session <id>`. When it exits 2 or 3 (no
+  store, or a store that starts after the scope does), take Token / cost from ccusage by model with the
+  Effort column left out, and render Cache health as no data. The 5-hour blocks always come from ccusage
 - **The Token / cost caveat line is fixed copy.** Claude Code documents the same list-rate
   limitation for its own locally computed dollar figures
   (<https://code.claude.com/docs/en/costs.md>)

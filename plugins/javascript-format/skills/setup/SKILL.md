@@ -1,6 +1,6 @@
 ---
 description: "Verify javascript-format prerequisites and hooks (check [inspect]), or install Biome and git hooks (apply [install-biome|install-git-hooks])."
-argument-hint: "[check|apply] [inspect|install-biome|install-git-hooks [scope=local|shared]]"
+argument-hint: "[check|apply] [inspect|install-biome|install-git-hooks [scope=local|shared|machine]]"
 user-invocable: true
 disable-model-invocation: true
 allowed-tools:
@@ -31,14 +31,7 @@ the tool's path when present, or `absent` when missing:
 
 - `jq`: !`command -v jq 2>/dev/null || echo absent`
 
-A row reading `[shell command execution disabled by policy]` carries no result: run that tool's
-`command -v` probe via Bash instead.
-
-- **Pointer**: for the placeholder a skipped load-time command leaves, fetch
-  [skills § Inject dynamic context](https://code.claude.com/docs/en/skills#inject-dynamic-context)
-  live.
-- **As of**: 2026-11-11
-- **Recheck trigger**: the placeholder text changes.
+If a row shows neither a path nor `absent`, run that tool's `command -v` probe via Bash.
 
 ## Purpose
 
@@ -107,7 +100,7 @@ the toggle on while an entry is installed (step 8 reports it as a `tool` line be
    A detail saying a record exists is INFO beside the row: the hooks never run it, and
    `/toolchain:lint` (if enabled) or `/toolchain:check` (if enabled) runs it on request.
 
-   The `SessionStart` probe resolves the adapter's tool separately, and only where its `when`
+   The session-start probe plugin-diagnostics runs, when enabled, resolves the adapter's tool separately, and only where its `when`
    config sits at or above the project directory or is tracked anywhere in its repository: read
    `when` and `local_bin` in `${CLAUDE_PLUGIN_ROOT}/prerequisites.json` and `findLocalBin` in
    `${CLAUDE_PLUGIN_ROOT}/lib/prerequisites.mjs`, and compare them with the adapter's walk instead
@@ -125,13 +118,16 @@ the toggle on while an entry is installed (step 8 reports it as a `tool` line be
    `${user_config.javascript_format_enabled}` (unexpanded or empty means default `true`), and the
    effective `javascript_format_lint_gitignored` value:
    `${user_config.javascript_format_lint_gitignored}` (unexpanded or empty means default `false`).
+   Report `git_hooks_auto_refresh` too: `${user_config.git_hooks_auto_refresh}` (unexpanded or empty
+   means default `false`: plugin-diagnostics, when enabled, reports a stale git-hook copy at session
+   start and does not refresh it).
 6. **Hook registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
 7. **Node.js.** Run `command -v node` via Bash. FAIL when absent: every hook launch goes
    through `node hooks/exec-bash.mjs`, so a missing `node` is a hook launch error, not a skip
    notice. Bash's `PATH` can differ from the one Claude Code resolves hook commands with (a
    shell initializer such as nvm may add Node only to Bash; see
-   `docs/formatter-path-probes.md`), so a PASS means Node is on Bash's `PATH` only. Say
+   [formatter PATH probes](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/formatter-path-probes.md)), so a PASS means Node is on Bash's `PATH` only. Say
    so, and report INFO that hook availability is not established when the hooks still fail
    to start.
 8. **Git pre-commit entries.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" verify`
@@ -150,7 +146,7 @@ the toggle on while an entry is installed (step 8 reports it as a `tool` line be
 Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "check inspect", with `<plugin>` = `javascript-format` and
 `<install>` = `${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs`.
 
-## `apply install-git-hooks [scope=local|shared]`
+## `apply install-git-hooks`
 
 Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "apply install-git-hooks", with `<plugin>` =
 `javascript-format`, `<install>` = `${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs`, `<verify-step>` = `check` step

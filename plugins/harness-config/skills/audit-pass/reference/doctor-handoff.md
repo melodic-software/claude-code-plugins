@@ -23,15 +23,11 @@ pass never dispatches, and only when the bundled `claude-api` skill also resolve
 - **Pointer**: for its scope, write posture and version floor, see
   <https://code.claude.com/docs/en/memory#audit-your-instruction-files>.
 
-**What it does not do is refuse the result the operator brings back.** Refusing to parse that output
-as a lane result would make the `delegated` tier unreachable. The lane could never leave `open`, and
-this file's own promise that `/doctor`'s output lands in `delegated` would be unkeepable. The
-distinction that carries the weight is *who decides*, not *whether the pass reads*: the pass never
-invokes `/doctor`, never waits on it, and never answers a confirmation on the operator's behalf; when
-the operator returns its output through `--resume`, the pass records that output as the lane's
-findings and terminates the lane `handed-back`. An operator handing a result back **is** the operator
-acting, which is what the handoff exists for. Treating their return as unreadable would strand the
-outcome this phase was built to capture.
+**It opens no lane and asks for no `--resume`.** The report lists the handoff in `skipped` as
+`operator handoff: run /doctor prompt-audit in this project`, and `/doctor` reports to the operator
+directly. A resume to file its output would re-run every lane whose delegate reported no catalog
+version or prompt digest. If the operator pastes the output in before the report is assembled, record it
+as findings of tier `delegated`.
 
 ## Presence, and what is actually verified
 
@@ -107,9 +103,8 @@ reads.
 
 ## Its output is the delegated tier
 
-When the operator does run `/doctor` and brings its output back, it lands in the report's `delegated`
-section and **carries no idempotence property at all**, neither the derived tier's exact equality
-nor the judged tier's stability tolerance.
+Output the operator pastes in lands in the report's `delegated` section and **carries no idempotence
+property at all**, neither the derived tier's exact equality nor the judged tier's stability tolerance.
 
 The reason is structural rather than a matter of trust: a model-run delegate cannot contribute to
 a determinism gate, and including it in either property would make the gate report a stability the

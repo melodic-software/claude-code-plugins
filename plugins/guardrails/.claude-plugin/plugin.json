@@ -220,18 +220,6 @@
       "description": "At session start, names /guardrails:setup apply install-git-hooks once when this clone lacks a guardrails git-hook entry or holds a drifted one; a declined entry stays quiet. Turning it off also silences the session-start notice that jq is missing. On by default.",
       "default": true
     },
-    "workflow_resilience_check_enabled": {
-      "type": "boolean",
-      "title": "Workflow-resilience-check guard",
-      "description": "Advises on Workflow fan-out with no wave cap of its own; never blocks. Off by default: a behavioral-class prose injector, held off by the instruction-economy evidence gate. Set true to turn it on.",
-      "default": false
-    },
-    "flag_commit_pr_skill_bypass_enabled": {
-      "type": "boolean",
-      "title": "Flag-commit-PR-skill-bypass guard",
-      "description": "Advises when a direct gh pr create bypasses the source-control pull-request skill; never blocks. Off by default: a behavioral-class prose injector, held off by the instruction-economy evidence gate. Set true to turn it on.",
-      "default": false
-    },
     "warn_plugin_cache_walk_enabled": {
       "type": "boolean",
       "title": "Warn-plugin-cache-walk guard",

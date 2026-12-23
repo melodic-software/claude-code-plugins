@@ -1,6 +1,6 @@
 ---
 description: "Verify go-format prerequisites and Go hooks (check [inspect]), or resolve and register its git pre-commit entry (apply [install-git-hooks])."
-argument-hint: "[check|apply] [inspect|install-git-hooks [scope=local|shared]]"
+argument-hint: "[check|apply] [inspect|install-git-hooks [scope=local|shared|machine]]"
 user-invocable: true
 disable-model-invocation: true
 allowed-tools:
@@ -31,14 +31,7 @@ tool's path when present, or `absent` when missing:
 - `node`: !`command -v node 2>/dev/null || echo absent`
 - `goimports`: !`command -v goimports 2>/dev/null || echo absent`
 
-A row reading `[shell command execution disabled by policy]` carries no result: run that tool's
-`command -v` probe via Bash instead.
-
-- **Pointer**: for the placeholder a skipped load-time command leaves, fetch
-  [skills § Inject dynamic context](https://code.claude.com/docs/en/skills#inject-dynamic-context)
-  live.
-- **As of**: 2026-11-11
-- **Recheck trigger**: the placeholder text changes.
+If a row shows neither a path nor `absent`, run that tool's `command -v` probe via Bash.
 
 ## Purpose
 
@@ -91,13 +84,14 @@ commit outside Claude Code and reads no toggle.
 3. **`node`.** The pre-computed `node` row. FAIL if absent: every hook row launches through
    `node hooks/exec-bash.mjs`, so without node the hooks do not start and nothing is enforced.
    The row reflects Bash's PATH, while Claude Code resolves the hook's `node` from its own
-   environment (`docs/formatter-path-probes.md`), so a PASS here does not establish that hooks
+   environment ([formatter PATH probes](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/formatter-path-probes.md)), so a PASS here does not establish that hooks
    launch. If hooks fail to start despite a PASS, report hook availability as unestablished.
 4. **`goimports` binary.** The pre-computed `goimports` row (the hook resolves PATH only, no
    `.venv`-style per-repo convention). Report the resolved path and `goimports -h`'s first line
    when found (goimports has no `--version` flag; the help header is the closest signal). FAIL
-   when absent. The hook then skips the files, and the `SessionStart` probe reports the absence
-   in every repository where the plugin is enabled, with or without `.go` files.
+   when absent. The hook then skips the files, and plugin-diagnostics, when enabled, reports the
+   absence at session start in every repository where the plugin is enabled, with or without `.go`
+   files.
 5. **What each concern resolves to.** From the repository root run
    `sh "${CLAUDE_PLUGIN_ROOT}/git-hooks/format.sh" --resolve`. It prints a format row and a lint row:
    plugin, concern, source, tool, found, detail, tab-separated, and runs nothing. Append repository
@@ -116,6 +110,9 @@ commit outside Claude Code and reads no toggle.
    `/toolchain:lint` (if enabled) or `/toolchain:check` (if enabled) runs it on request.
 6. **Hook toggle.** Report the effective `go_format_enabled` value:
    `${user_config.go_format_enabled}` (unexpanded or empty means default `true`).
+   Report `git_hooks_auto_refresh` too: `${user_config.git_hooks_auto_refresh}` (unexpanded or empty
+   means default `false`: plugin-diagnostics, when enabled, reports a stale git-hook copy at session
+   start and does not refresh it).
 7. **Gitignored files.** Report the effective `go_format_lint_gitignored` value:
    `${user_config.go_format_lint_gitignored}` (unexpanded or empty means default `false`). At
    `false` the hook skips files the repository gitignores; a tracked file matching an ignore
@@ -138,7 +135,7 @@ report that plainly as INFO, not as a gap.
 Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "check inspect", with `<plugin>` = `go-format` and
 `<install>` = `${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs`.
 
-## `apply install-git-hooks [scope=local|shared]`
+## `apply install-git-hooks`
 
 Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "apply install-git-hooks", with `<plugin>` =
 `go-format`, `<install>` = `${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs`, `<verify-step>` = `check` step

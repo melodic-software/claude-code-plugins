@@ -1,6 +1,6 @@
 ---
 description: "Verify spelling prerequisites and its git pre-commit entry (check [inspect]), or resolve and register its git pre-commit entry (apply [install-git-hooks])."
-argument-hint: "[check|apply] [inspect|install-git-hooks [scope=local|shared]]"
+argument-hint: "[check|apply] [inspect|install-git-hooks [scope=local|shared|machine]]"
 user-invocable: true
 disable-model-invocation: true
 allowed-tools:
@@ -27,14 +27,7 @@ tool's path when present, or `absent` when missing:
 
 - `typos`: !`command -v typos 2>/dev/null || echo absent`
 
-A row reading `[shell command execution disabled by policy]` carries no result: run the
-`command -v` probe via Bash instead.
-
-- **Pointer**: for the placeholder a skipped load-time command leaves, fetch
-  [skills § Inject dynamic context](https://code.claude.com/docs/en/skills#inject-dynamic-context)
-  live.
-- **As of**: 2026-11-11
-- **Recheck trigger**: the placeholder text changes.
+If a row shows neither a path nor `absent`, run that tool's `command -v` probe via Bash.
 
 ## Purpose
 
@@ -47,7 +40,7 @@ config; it never runs a command from the repository's spelling record
 request. The only consumer-project files this plugin writes are its git-hook entry copies
 (`apply install-git-hooks`); the record is written by `/toolchain:setup apply spelling` (if enabled), never
 here. Rules come from the repository's own typos config, and the only tunable is the native
-`userConfig` on/off toggle for the session-start probe. Unlike sibling formatter plugins
+`userConfig` on/off toggle for this plugin's session-start notices from plugin-diagnostics. Unlike sibling formatter plugins
 (Ruff, markdownlint-cli2), typos has no per-repo dependency-manager install path. It is a
 standalone Rust binary installed at the machine level (cargo, Homebrew, Conda, pacman, or
 a pre-built binary), never as a project dependency. `apply` is therefore guidance-only: it
@@ -62,14 +55,9 @@ section says to.
 
 Step 1 of `check` only reports a Bash version because the skill cannot load where bash is missing:
 with `shell: bash` on Windows without Git Bash the invocation fails before any command runs, so
-this skill never gets to diagnose the missing Git Bash. The README Requirements section carries
-that answer. Verification record. Claim: `shell: bash` without bash available fails the
-invocation before any command runs, showing ``Skill <name> requires bash (`shell: bash` in
-frontmatter) but Git Bash was not found``, and a failed injected command aborts the skill before
-Claude sees its content. Basis: [How injected commands
-run](https://code.claude.com/docs/en/skills#how-injected-commands-run) and [When an injected
-command fails](https://code.claude.com/docs/en/skills#when-an-injected-command-fails). As of
-2026-09-29. Recheck when a re-read of either section no longer describes that failure.
+this skill never gets to diagnose the missing Git Bash (pointer: [How injected commands
+run](https://code.claude.com/docs/en/skills#how-injected-commands-run)). The README Requirements
+section carries that answer.
 
 ## `check` (read-only)
 
@@ -122,9 +110,12 @@ way too.
    `/toolchain:lint` (if enabled) and `/toolchain:check` (if enabled) can run it on request.
 5. **Options.** Report the effective `spelling_enabled` value
    (`${user_config.spelling_enabled}`; unexpanded or empty means `true`) as INFO.
+   Report `git_hooks_auto_refresh` too: `${user_config.git_hooks_auto_refresh}` (unexpanded or empty
+   means default `false`: plugin-diagnostics, when enabled, reports a stale git-hook copy at session
+   start and does not refresh it).
 6. **Node.js.** Run `node --version` via Bash. A `command -v node` hit is not enough: a
    version-manager shim or a shell function resolves there yet cannot run a script. FAIL when
-   the command is absent or exits non-zero: the session-start probe and the installer are node
+   the command is absent or exits non-zero: the installer and plugin-diagnostics' session-start probe are node
    scripts. Node is a prerequisite separate from Claude Code. Pointer:
    [Install with npm](https://code.claude.com/docs/en/setup#install-with-npm).
 7. **Git pre-commit entry.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" verify`
@@ -140,7 +131,7 @@ way too.
 Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "check inspect", with `<plugin>` = `spelling` and
 `<install>` = `${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs`.
 
-## `apply install-git-hooks [scope=local|shared]`
+## `apply install-git-hooks`
 
 Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "apply install-git-hooks", with `<plugin>` =
 `spelling`, `<install>` = `${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs`, `<verify-step>` = `check` step

@@ -1,6 +1,6 @@
 ---
 description: "Verify powershell-format prerequisites and hooks (check [inspect]), or resolve and register git pre-commit entries (apply [install-git-hooks])."
-argument-hint: "[check|apply] [inspect|install-git-hooks [scope=local|shared]]"
+argument-hint: "[check|apply] [inspect|install-git-hooks [scope=local|shared|machine]]"
 user-invocable: true
 disable-model-invocation: true
 allowed-tools:
@@ -34,16 +34,16 @@ from the repository's powershell record (`docs/conventions/ecosystems/powershell
 `/toolchain:lint` (if enabled) and `/toolchain:check` (if enabled) run on request. The only consumer-project files this
 plugin writes are its git-hook entry copies (`apply install-git-hooks`); the record is written by
 `/toolchain:setup apply powershell` (if enabled), never here. Rules come from the repository's own settings
-file, and the tunable is the native `userConfig` option (`powershell_format_enabled`, the
-session-start probe toggle). The `pwsh` runtime and the PSScriptAnalyzer module are resolved from the
+file, and the tunable is the native `userConfig` option (`powershell_format_enabled`, which
+turns off this plugin's session-start notices from plugin-diagnostics). The `pwsh` runtime and the PSScriptAnalyzer module are resolved from the
 environment (never bundled, never downloaded), and the plugin installs nothing, so `apply` is
 otherwise guidance-only. It never modifies user settings or the plugin cache.
 
 A machine without PowerShell or the PSScriptAnalyzer module, or a repo without a settings file,
 is INFO in `check` while no settings file opts the adapter in: the hooks then run nothing by
 design. Where a settings file does opt in, `check` step 3's rows decide. A machine without
-PowerShell gets the `SessionStart` probe's notice once per session while the plugin is enabled,
-in a repository where a settings file sits at or above the project directory or is tracked
+PowerShell gets a notice from plugin-diagnostics, when that plugin is enabled, once per session while this one is
+enabled, in a repository where a settings file sits at or above the project directory or is tracked
 anywhere in it.
 
 Action routing: no argument or `check` runs the check; `check inspect` runs only the
@@ -66,14 +66,15 @@ An installed plugin runs from a deeply nested cache path, and a search passed th
 to start on some hosts because the path is too long, while reading a named file still works.
 
 When the plugin's toggle is disabled, every prerequisite absence except `node` downgrades from
-FAIL to INFO. The session-start probe exits through its enabled-gate before probing anything, so a deliberately
+FAIL to INFO. The only thing the toggle controls is what plugin-diagnostics, when
+enabled, does for this plugin at session start: it exits through this toggle before probing anything, so a deliberately
 disabled plugin is not broken. Report the probes informationally and note that re-enabling
-restores the FAIL semantics. A missing `node` stays FAIL in either state: the session-start probe
-and `setup` git-hook installer run with `node`.
+restores the FAIL semantics. A missing `node` stays FAIL in either state: that probe
+and the git-hook installer run with `node`.
 
 1. **Bash version.** Check against the floor, Bash 3.2 or newer (`${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/check-lib.sh`).
 2. **`node`.** Probe via Bash: `command -v node`, then `node --version` when it resolves. FAIL if
-   absent: the session-start probe and git-hook installer run with `node` (README Requirements). The probe process
+   absent: the git-hook installer and plugin-diagnostics' session-start probe run with `node` (README Requirements). The probe process
    resolves bare `node` from the persisted Machine/User PATH, not from this shell. On Windows a
    version manager can return a per-call path whose directory name contains a process id (fnm's
    `fnm_multishells\<pid>_<timestamp>\node`); that path is ephemeral, so FAIL when it is the only <!-- portability-ok: Windows path, not a shell regex -->
@@ -121,7 +122,10 @@ and `setup` git-hook installer run with `node`.
    `/toolchain:check` (if enabled) can run them on request.
 7. **Probe toggle.** Report the effective `powershell_format_enabled` value:
    `${user_config.powershell_format_enabled}` (unexpanded or empty means default `true`; any
-   value other than `true` disables the session-start probe).
+   value other than `true` turns off this plugin's session-start notices from plugin-diagnostics).
+   Report `git_hooks_auto_refresh` too: `${user_config.git_hooks_auto_refresh}` (unexpanded or empty
+   means default `false`: plugin-diagnostics, when enabled, reports a stale git-hook copy at session
+   start and does not refresh it).
 8. **Hook registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
 9. **Git pre-commit entries.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" verify`
@@ -137,7 +141,7 @@ and `setup` git-hook installer run with `node`.
 Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "check inspect", with `<plugin>` = `powershell-format` and
 `<install>` = `${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs`.
 
-## `apply install-git-hooks [scope=local|shared]`
+## `apply install-git-hooks`
 
 Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "apply install-git-hooks", with `<plugin>` =
 `powershell-format`, `<install>` = `${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs`, `<verify-step>` = `check` step

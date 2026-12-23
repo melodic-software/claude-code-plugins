@@ -295,7 +295,6 @@ plugins/guardrails/hooks/cli-flag-verify.test.sh 5
 plugins/guardrails/hooks/coverage-manifest.test.sh 1
 plugins/guardrails/hooks/exec-bash.resolver.test.sh 1
 plugins/guardrails/hooks/exec-bash.test.sh 1
-plugins/guardrails/hooks/flag-commit-pr-skill-bypass.test.sh 2
 plugins/guardrails/hooks/hardcoded-path-check.test.sh 7
 plugins/guardrails/hooks/require-jq-notice-isolation.test.sh 1
 plugins/guardrails/hooks/require-jq-posture.test.sh 1
@@ -305,7 +304,6 @@ plugins/guardrails/hooks/secret-pattern-prefilter.test.sh 1
 plugins/guardrails/hooks/settings-write-ask.test.sh 1
 plugins/guardrails/hooks/skill-reference-verify.test.sh 5
 plugins/guardrails/hooks/stale-path-verify.test.sh 4
-plugins/guardrails/hooks/workflow-resilience-check.test.sh 1
 plugins/guardrails/hooks/write-row-parity.test.sh 24
 plugins/harness-config/lib/check-retirements.test.sh 2
 plugins/harness-config/lib/managed-scope.test.sh 1

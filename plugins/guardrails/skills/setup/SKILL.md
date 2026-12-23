@@ -14,6 +14,8 @@ allowed-tools:
   - "Bash(node ${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs plan:*)"
   - "Bash(node \"${CLAUDE_PLUGIN_ROOT}/lib/prerequisites.mjs\" check \"${CLAUDE_PLUGIN_ROOT}\" --for hook:run-guards.sh)"
   - "Bash(node ${CLAUDE_PLUGIN_ROOT}/lib/prerequisites.mjs check ${CLAUDE_PLUGIN_ROOT} --for hook:run-guards.sh)"
+  - "Bash(node \"${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/list-options.mjs\")"
+  - "Bash(node ${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/list-options.mjs)"
 shell: bash
 ---
 
@@ -27,14 +29,7 @@ each shows the tool's path when present, or `absent` when missing:
 - `jq`: !`command -v jq 2>/dev/null || echo absent`
 - `node`: !`command -v node 2>/dev/null || echo absent`
 
-A row reading `[shell command execution disabled by policy]` carries no result: run that tool's
-`command -v` probe via Bash instead.
-
-- **Pointer**: for the placeholder a skipped load-time command leaves, fetch
-  [skills § Inject dynamic context](https://code.claude.com/docs/en/skills#inject-dynamic-context)
-  live.
-- **As of**: 2026-11-11
-- **Recheck trigger**: the placeholder text changes.
+If a row shows neither a path nor `absent`, run that tool's `command -v` probe via Bash.
 
 ## Purpose
 
@@ -57,12 +52,9 @@ the profile lacks and for confirmation.
 
 ## `check` (read-only)
 
-The guard scripts (`${CLAUDE_PLUGIN_ROOT}/hooks/*.sh`) and `hooks.json` are the single
-source of truth for the guard inventory and each guard's runtime needs.
-
-**Read it first.** Probe what it actually does, don't recite this file. Then read the
-pre-computed `jq` and `node` rows, run the remaining probes via Bash, and report a
-PASS/FAIL/INFO table with one remediation line per FAIL. Do not modify anything.
+Read the pre-computed `jq` and `node` rows, run the remaining probes via Bash, and report a
+PASS/FAIL/INFO table with one remediation line per FAIL. Report what a probe prints, never what this
+file says it should print. Open a guard's own script only to explain a row. Do not modify anything.
 
 When every guard's toggle is disabled, every prerequisite absent or below its floor, but `node`
 (step 3), downgrades from FAIL to INFO. Each guard exits through its enabled-gate before probing
@@ -83,21 +75,21 @@ no toggle.
 3. **`node`.** The pre-computed `node` row. FAIL if absent, with the README Requirements
    remediation: every guard row starts through `hooks/exec-bash.mjs`, so no guard starts
    without it. The README records what Claude Code documents about a hook that cannot start.
-4. **Per-guard toggles.** Report each guard's effective `<guard>_enabled` value, one row per
-   guard, so the user sees the live guard surface at a glance. The effective value is the
-   configured option, else that guard's `default` in `plugin.json`; the guards read it as the
-   `CLAUDE_PLUGIN_OPTION_<GUARD>_ENABLED` export. Defaults differ per guard (the advisory
-   opt-in guards ship `false`), so take each default from the manifest and never assume `true`.
+4. **Options.** Run `node "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/list-options.mjs"`. It prints
+   every option the manifest declares as `<option>\t<value>\t<source>`. Report one row per
+   `<guard>_enabled` option with its source, so the user sees which guards are on, and the other
+   options in one table. A row whose source starts `not observed` was not read: say so, and never
+   give the default as its value.
 5. **Git-hook entries.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" verify`
    from the repository. Each line is `<state>\t<entry>[\t<detail>]`: `ok` is PASS, `declined`
-   is INFO (this clone said no; silent at session start), and `missing`, `stale`, `modified` or `superseded`
-   is a FAIL whose remediation is `apply install-git-hooks`; a `superseded` detail lists what an install under an earlier plugin name left, which that action removes on the user's yes. A `tool\t<tool>\tmissing` line
+   is INFO (this clone said no; silent at session start), and `missing`, `stale` or `modified`
+   is a FAIL whose remediation is `apply install-git-hooks`. A `tool\t<tool>\tmissing` line
    means an installed entry cannot run here: list the tool with
    its install method from the plugin's `prerequisites.json`, so a lane or cloud setup script
    can provision it before an auto-mode session commits. Outside a git repository, report INFO
    and skip the step.
 6. **`block-dangerous-git` allowlist.** Report the effective `block_dangerous_git_allow`
-   value (patterns only, verbatim; it contains no secrets by design).
+   value from step 4 (patterns only, verbatim; it contains no secrets by design).
 7. **Hook registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
 8. **Retired conventions.** Run
@@ -178,7 +170,7 @@ numbers with the duration budgets in the check-placement contract
 (`docs/contracts/check-placement/README.md#duration-budgets` in the marketplace repository).
 Modify nothing. Outside a git repository, report INFO and stop.
 
-## `apply install-git-hooks [scope=local|shared|user]` (explicit argument only)
+## `apply install-git-hooks` (explicit argument only)
 
 Registers the plugin's git-hook entries (`git-hooks/entries.json`) with the repository's hook
 manager, so the checks cover every commit, not only Claude's tool calls:
@@ -206,13 +198,14 @@ with your own edit tools. Never runs from bare `apply`.
 1. **Scope.** Use the argument when given. Otherwise, when the user is present, ask: `local`
    (this clone only, nothing committed) or `shared` (committed, so every teammate and agent
    gets it; with lefthook, every clone then runs the hooks on the plugin repository's `main`
-   branch, fetched hourly, rather than a copy the repository reviewed). When nobody can answer, use
-   `local`. `user` is offered beside them and never chosen for the user: it installs only the
+   branch, fetched hourly, rather than a copy the repository reviewed), or `machine` (installed once
+   under `~/.config/git/plugin-hooks` through a global `core.hooksPath` that runs each repository's own
+   hooks first; no repository gets a file). When nobody can answer, use `local`. `user` is offered beside them and never chosen for the user: it installs only the
    `commit-msg-convention` entry, once, as a git config hook covering every repository an
    `includeIf` condition matches. For `user`, follow
    [context/install-commit-msg.md](context/install-commit-msg.md) in place of the steps below.
 2. **Plan.** For `local`, run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" plan
-   --scope local`. For `shared`, run `plan --scope remote` first: with lefthook, or no hook
+   --scope local`. For `machine`, run `plan --scope machine`, which writes nothing. For `shared`, run `plan --scope remote` first: with lefthook, or no hook
    manager yet, the committed `lefthook.yml` gets one `remotes:` entry that fetches the hooks
    from the plugin's repository and refetches them hourly, so nothing is copied and no refresh
    is ever committed. When it returns `remote-needs-lefthook` (husky or plain hooks) or
@@ -225,8 +218,9 @@ with your own edit tools. Never runs from bare `apply`.
 4. **Actions.** A remote plan has none. When `actions[]` holds `copy` items, run
    `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" copy --scope <scope>` (plus the same
    `--manager` when you passed one; `--entry <name>` to install one entry). It prints
-   `installed`, `refreshed`, `unchanged`, `refused`, `unsafe-path` or `stage-failed` per entry;
-   `refused` means a locally edited copy or dispatcher, which the `modified` decision covers,
+   `installed`, `refreshed`, `unchanged`, `refused`, `blocked`, `unsafe-path` or `stage-failed` per
+   entry; `refused` means a locally edited copy or dispatcher, which the `modified` decision covers,
+   `blocked` that another tool owns the local hooks directory, which `hooks-path-owned` covers,
    `unsafe-path` the decision of that name, and `stage-failed` that `git add` failed on a
    shared install: report it, since the team would not receive the files.
 5. **Decisions.** Read [reference/git-hook-decisions.md](reference/git-hook-decisions.md) for
@@ -290,7 +284,7 @@ Never runs from bare `apply`.
 5. **Remove.** With `remove`, delete exactly the rules step 2 (and step 3, for `user`) prints
    from that file, and nothing else. Every rule stays removable this way.
 6. **Report** the file, each rule added, already present or removed, and whether
-   `block_credential_read_enabled` is on, since only that guard covers interpreter reads.
+   `block_credential_read_enabled` is on (its row from `check` step 4), since only that guard covers interpreter reads.
 
 ## `apply identity-domains` (explicit argument only)
 

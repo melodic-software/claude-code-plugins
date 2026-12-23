@@ -1,6 +1,6 @@
 ---
 description: "Verify actionlint prerequisites and its git pre-commit entry (check [inspect]), or register its git pre-commit entry (apply [install-git-hooks])."
-argument-hint: "[check|apply] [inspect|install-git-hooks [scope=local|shared]]"
+argument-hint: "[check|apply] [inspect|install-git-hooks [scope=local|shared|machine]]"
 user-invocable: true
 disable-model-invocation: true
 allowed-tools:
@@ -29,14 +29,7 @@ tool's path when present, or `absent` when missing:
 - `node`: !`command -v node 2>/dev/null || echo absent`
 - `actionlint`: !`command -v actionlint 2>/dev/null || echo absent`
 
-A row reading `[shell command execution disabled by policy]` carries no result: run that tool's
-`command -v` probe via Bash instead.
-
-- **Pointer**: for the placeholder a skipped load-time command leaves, fetch
-  [skills § Inject dynamic context](https://code.claude.com/docs/en/skills#inject-dynamic-context)
-  live.
-- **As of**: 2026-11-11
-- **Recheck trigger**: the placeholder text changes.
+If a row shows neither a path nor `absent`, run that tool's `command -v` probe via Bash.
 
 ## Purpose
 
@@ -77,8 +70,9 @@ An installed plugin runs from a deeply nested cache path, and a search passed th
 to start on some hosts because the path is too long, while reading a named file still works.
 
 When the plugin's toggle is disabled, every prerequisite absence except `node` downgrades from
-FAIL to INFO. The session-start probe exits through its enabled-gate before probing anything, so a
-deliberately disabled plugin is not broken. Report those probes informationally and note that
+FAIL to INFO. The session-start probe, which plugin-diagnostics runs when enabled,
+exits through this enabled-gate before probing anything, so a deliberately disabled plugin is not
+broken. Report those probes informationally and note that
 re-enabling restores the FAIL semantics. A missing `node` stays FAIL: the git-hook installer needs
 it. A tool the git pre-commit entry needs keeps the grade it gets with the toggle on while
 that entry is installed (step 7 reports it as a `tool` line beside an `ok`, `stale` or `modified`
@@ -86,7 +80,7 @@ entry): the entry runs at commit outside Claude Code and reads no toggle.
 
 1. **Bash version.** Check against the floor, Bash 3.2 or newer (README Requirements).
 2. **`node`.** The pre-computed `node` row. FAIL if absent, even when the toggle is off: the
-   session-start probe and the git-hook installer are Node scripts, so neither runs. Probed here
+   git-hook installer and plugin-diagnostics' session-start probe are Node scripts, so neither runs. Probed here
    through Bash, which works without Node.
 3. **`actionlint`.** The pre-computed `actionlint` row. Where step 4 resolves the adapter, FAIL if
    absent: the pre-commit entry then fails the commit of an agent with the install command and
@@ -107,7 +101,10 @@ entry): the entry runs at commit outside Claude Code and reads no toggle.
    `/toolchain:setup apply github-actions` (if enabled), the one writer of the record's `lint-cmd`.
 5. **Probe toggle.** Report the effective `actionlint_enabled` value:
    `${user_config.actionlint_enabled}` (unexpanded or empty means default `true`; any value
-   other than `true` turns the session-start probe off).
+   other than `true` turns the session-start probe off for this plugin).
+   Report `git_hooks_auto_refresh` too: `${user_config.git_hooks_auto_refresh}` (unexpanded or empty
+   means default `false`: plugin-diagnostics, when enabled, reports a stale git-hook copy at session
+   start and does not refresh it).
 6. **Plugin registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
 7. **Git pre-commit entry.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" verify`
@@ -123,7 +120,7 @@ entry): the entry runs at commit outside Claude Code and reads no toggle.
 Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "check inspect", with `<plugin>` = `actionlint` and
 `<install>` = `${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs`.
 
-## `apply install-git-hooks [scope=local|shared]`
+## `apply install-git-hooks`
 
 **Run this section only when the user typed `/actionlint:setup apply install-git-hooks` as a
 command; that typed command is the only go-ahead this flow takes, `plan` included.** The user's

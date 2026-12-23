@@ -15,7 +15,7 @@ metadata:
 
 ## Purpose
 
-Enumerate **what this machine can actually invoke and where each surface came from**, separating binary extraction (complete source for built-ins; `--docs` cross-checks docs) from on-disk plugin state. Pure inventory, never judgment.
+Enumerate **what this machine can actually invoke and where each surface came from**, separating built-ins from on-disk plugin state. **Built-in extraction stops at Claude Code 2.1.338** ([extraction.md](reference/extraction.md)); later builds break them: answer from `--docs`, as a floor. Pure inventory, never judgment.
 
 ## What this skill does not do
 

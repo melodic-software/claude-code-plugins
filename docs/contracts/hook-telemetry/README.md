@@ -249,8 +249,6 @@ through `hook::emit_telemetry` carries the payload's `session_id` on the envelop
 | `guardrails` plugin | `block-no-verify` | `data/block-no-verify.schema.json` |
 | `guardrails` plugin | `block-dangerous-git` | `data/block-dangerous-git.schema.json` |
 | `guardrails` plugin | `block-noncanonical-commit` | `data/block-noncanonical-commit.schema.json` |
-| `guardrails` plugin | `flag-commit-pr-skill-bypass` | `data/flag-commit-pr-skill-bypass.schema.json` |
-| `guardrails` plugin | `workflow-resilience-check` | `data/workflow-resilience-check.schema.json` |
 | `guardrails` plugin | `block-windows-drive-tmp` | `data/block-windows-drive-tmp.schema.json` |
 | `guardrails` plugin | `block-exported-msys-pathconv` | `data/block-exported-msys-pathconv.schema.json` |
 | `guardrails` plugin | `block-root-delete-target` | `data/block-root-delete-target.schema.json` |

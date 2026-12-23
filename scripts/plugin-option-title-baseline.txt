@@ -54,8 +54,6 @@ guardrails/block_root_delete_target_protected_trees Block-root-delete-target pro
 guardrails/block_noncanonical_commit_enabled Block-noncanonical-commit guard
 guardrails/block_noncanonical_commit_allow Block-noncanonical-commit allow-list
 guardrails/block_convention_gate_enabled Block-convention-violation guard
-guardrails/workflow_resilience_check_enabled Workflow-resilience-check guard
-guardrails/flag_commit_pr_skill_bypass_enabled Flag-commit-PR-skill-bypass guard
 guardrails/deny_on_crash Guards that deny the call when they crash
 harness-config/audit_pass_suppressions_file Personal audit-pass suppressions file
 harness-ops/registry_dir Known-issues registry directory

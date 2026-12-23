@@ -19,14 +19,7 @@ shows the tool's path when present, or `absent` when missing:
 - `jq`: !`command -v jq 2>/dev/null || echo absent`
 - `node`: !`command -v node 2>/dev/null || echo absent`
 
-A row reading `[shell command execution disabled by policy]` carries no result: run that tool's
-`command -v` probe via Bash instead.
-
-- **Pointer**: for the placeholder a skipped load-time command leaves, fetch
-  [skills § Inject dynamic context](https://code.claude.com/docs/en/skills#inject-dynamic-context)
-  live.
-- **As of**: 2026-11-11
-- **Recheck trigger**: the placeholder text changes.
+If a row shows neither a path nor `absent`, run that tool's `command -v` probe via Bash.
 
 `git` is probed in the body, not here ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation),
 "The pre-compute block runs as one shell invocation").
@@ -87,7 +80,9 @@ still tries an unavailable command until `node` is installed or the plugin regis
    governs, or INFO that none does. Absence is the opt-out by design, so the plugin is
    inert (INFO, not FAIL), matching the README's "ships no policy of its own" stance.
 6. **Hook toggle.** Report the effective `eol_normalizer_enabled` value:
-   `${user_config.eol_normalizer_enabled}` (unexpanded or empty means default `true`).
+   `${user_config.eol_normalizer_enabled}` (unexpanded or empty means default `true`), and the
+   effective `eol_normalizer_lint_gitignored` value: `${user_config.eol_normalizer_lint_gitignored}`
+   (unexpanded or empty means default `false`: the hook skips files the repository gitignores).
 7. **Hook registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
 

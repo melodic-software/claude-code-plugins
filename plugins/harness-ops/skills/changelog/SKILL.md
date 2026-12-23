@@ -167,11 +167,12 @@ finish and verify. Show the sort with the rows and let the user move a row acros
 
 ### Phase 4. Hand off
 
-1. **Rows that fit**: work them in this session's branch, one branch and PR per owner plugin. Use
+1. **Rows that fit**: work them in this session's branch, one branch and PR per owner plugin. A
+   `correct` row that replaces one false statement in one file, with both halves cited, needs no stage
+   skill: make the edit and run the repository's own checks on it. For every other row, use
    `/planning:plan` (if enabled) for the edit plan, `/implementation:implement` (if enabled)
    for the edits and `/verification:confirm` (if enabled) for the
-   check. A stage whose plugin is not enabled is not done by
-   hand here: report the rows that needed it as not executed, naming the plugin to enable. A
+   check. Where a stage's plugin is not enabled, report the rows that needed it as not executed, naming the plugin to enable. A
    `replace` row is never edited: nominate it into `/harness-ops:audit-native-overlap`
 2. **Rows too large**: file one issue per row through `/work-items:track` (if enabled), carrying the owner surface, lens, required sentence, item ids and range. That
    issue is worked later in its own PR, behind an interview-style human gate before any edit. When

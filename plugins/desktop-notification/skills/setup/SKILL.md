@@ -22,14 +22,7 @@ of re-issuing them. The `node` and `jq` rows show the tool's path, or `absent` w
 - `jq`: !`command -v jq 2>/dev/null || echo absent`
 - `uname -s`: !`uname -s 2>/dev/null || echo unknown`
 
-A row reading `[shell command execution disabled by policy]` carries no result: run that probe via
-Bash instead.
-
-- **Pointer**: for the placeholder a skipped load-time command leaves, fetch
-  [skills § Inject dynamic context](https://code.claude.com/docs/en/skills#inject-dynamic-context)
-  live.
-- **As of**: 2026-11-11
-- **Recheck trigger**: the placeholder text changes.
+If a row shows neither a value nor its stated fallback, run that probe via Bash.
 
 ## Purpose
 

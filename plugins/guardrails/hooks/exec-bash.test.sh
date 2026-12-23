@@ -163,7 +163,6 @@ rows=$(jq -c '.hooks | del(.SessionStart) | to_entries[] | .key as $e | .value[]
   | .hooks[] | . + {_event: $e, _matcher: $m}' "$HOOKS_JSON")
 dispatcher=0
 shell_dispatcher=0
-workflow=0
 node_guards=0
 subagent_context=0
 while IFS= read -r row; do
@@ -202,26 +201,17 @@ while IFS= read -r row; do
   fi
   [[ "$first" == *"/hooks/exec-bash.mjs" ]] || fail "args[0] is not exec-bash.mjs: $first"
   jq -e 'has("shell") | not' <<<"$row" >/dev/null || fail "row still sets shell"
-  if jq -e '(.args | index("--require-true")) != null' <<<"$row" >/dev/null; then
-    second=$(jq -r '.args[1]' <<<"$row")
-    script=$(jq -r '.args[3]' <<<"$row")
-    [[ "$second" == "--require-true" ]] || fail "workflow gate flag is $second"
-    [[ "$script" == *"workflow-resilience-check.sh" ]] || fail "gated row is not the workflow checker: $script"
-    workflow=$((workflow + 1))
-  else
-    second=$(jq -r '.args[1]' <<<"$row")
-    [[ "$second" == "--fail-closed" ]] || fail "guard row does not pass --fail-closed: $second"
-    third=$(jq -r '.args[2]' <<<"$row")
-    [[ "$third" == "--require-verdict" ]] || fail "guard row does not pass --require-verdict: $third"
-    fourth=$(jq -r '.args[3]' <<<"$row")
-    [[ "$fourth" == *"/hooks/run-guards.sh" ]] || fail "args[3] is not run-guards.sh: $fourth"
-    jq -e '(.args | index("--bps-seeded")) == null' <<<"$row" >/dev/null || fail "exec-form row unexpectedly passes --bps-seeded"
-    dispatcher=$((dispatcher + 1))
-  fi
+  second=$(jq -r '.args[1]' <<<"$row")
+  [[ "$second" == "--fail-closed" ]] || fail "guard row does not pass --fail-closed: $second"
+  third=$(jq -r '.args[2]' <<<"$row")
+  [[ "$third" == "--require-verdict" ]] || fail "guard row does not pass --require-verdict: $third"
+  fourth=$(jq -r '.args[3]' <<<"$row")
+  [[ "$fourth" == *"/hooks/run-guards.sh" ]] || fail "args[3] is not run-guards.sh: $fourth"
+  jq -e '(.args | index("--bps-seeded")) == null' <<<"$row" >/dev/null || fail "exec-form row unexpectedly passes --bps-seeded"
+  dispatcher=$((dispatcher + 1))
 done <<<"$rows"
 [[ "$dispatcher" -eq 5 ]] || fail "expected the five exec-form dispatcher rows, found $dispatcher"
 [[ "$shell_dispatcher" -eq 3 ]] || fail "expected the three shell-form dispatcher rows, found $shell_dispatcher"
-[[ "$workflow" -eq 1 ]] || fail "expected one workflow row, found $workflow"
 [[ "$node_guards" -eq 2 ]] || fail "expected the settings-write-ask and connected-page-gate node rows, found $node_guards"
 [[ "$subagent_context" -eq 1 ]] || fail "expected the subagent-shell-context node row, found $subagent_context"
 

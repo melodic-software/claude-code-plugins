@@ -55,8 +55,8 @@ cat >"$RUN_DIR/findings.partial.2.jsonl" <<'EOF'
 {"record":"terminator","attempt":{"lane":"skills","ordinal":2},"state":"complete","verification":"inline","skipped":[{"surface":"vendor/x.md","reason":"class 2 exclusion"}]}
 {"record":"start","attempt":{"lane":"conflicts","ordinal":1}}
 {"record":"terminator","attempt":{"lane":"conflicts","ordinal":1},"state":"complete","verification":"verified"}
-{"record":"start","attempt":{"lane":"doctor","ordinal":1}}
-{"record":"terminator","attempt":{"lane":"doctor","ordinal":1},"state":"open","verification":"skipped"}
+{"record":"start","attempt":{"lane":"config","ordinal":1}}
+{"record":"terminator","attempt":{"lane":"config","ordinal":1},"state":"open","verification":"skipped"}
 EOF
 
 cat >"$TEST_TMPDIR/meta.json" <<'EOF'
@@ -96,12 +96,12 @@ assert_contains "a judged row lands in the behavioral section" "$BEHAV" "bbbbbbb
 assert_contains "a note lands in the notes section, not among the findings" "$NOTES" "n1"
 assert_not_contains "and a note is not in the mechanical section" "$MECH" "n1"
 
-DOCTOR_COMPLETE=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print([l["complete"] for l in d["lanes"] if l["lane"]=="doctor"][0])' "$RUN_DIR/findings.json")
+DOCTOR_COMPLETE=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print([l["complete"] for l in d["lanes"] if l["lane"]=="config"][0])' "$RUN_DIR/findings.json")
 assert_eq "an open terminator renders the lane but leaves it incomplete" "False" "$DOCTOR_COMPLETE"
 SKILLS_COMPLETE=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print([l["complete"] for l in d["lanes"] if l["lane"]=="skills"][0])' "$RUN_DIR/findings.json")
 assert_eq "an ordinary completion marks the lane complete" "True" "$SKILLS_COMPLETE"
 
-assert_eq "each lane has one verification entry" "conflicts doctor skills" \
+assert_eq "each lane has one verification entry" "config conflicts skills" \
   "$(python3 -c 'import json,sys;print(" ".join(v["lane"] for v in json.load(open(sys.argv[1]))["sections"]["verification"]))' "$RUN_DIR/findings.json")"
 
 assert_contains "the supersession record is carried into the document" "$JSON" "supersession"
