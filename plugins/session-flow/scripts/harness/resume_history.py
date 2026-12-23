@@ -47,20 +47,17 @@ def _grep(
     path: Path,
     lines: list[str],
     fixed: list[str] | None,
-    heading: bool,
     description: str,
 ) -> dict:
-    if heading:
+    if fixed is None:
         command = f"grep -n '^## ' {path}"
         hits = [(i, line) for i, line in enumerate(lines, 1) if line.startswith("## ")]
     else:
-        command = (
-            "grep -nF " + " ".join(f"-e '{tag}'" for tag in fixed or []) + f" {path}"
-        )
+        command = "grep -nF " + " ".join(f"-e '{tag}'" for tag in fixed) + f" {path}"
         hits = [
             (i, line)
             for i, line in enumerate(lines, 1)
-            if any(t in line for t in fixed or [])
+            if any(tag in line for tag in fixed)
         ]
     return {
         "role": "tool",
@@ -109,7 +106,7 @@ def read_turns(path: Path, pattern: str | None = None) -> list[dict]:
     newest = max(hops) if hops else 1
     tags = [f"[h{newest - 1}]", f"[h{newest}]"] if newest > 1 else [f"[h{newest}]"]
     turns = [
-        _grep(path, lines, None, True, "List the handoff's section headings"),
+        _grep(path, lines, None, "List the handoff's section headings"),
         _read(path, lines, limit=TOP_LINES),
     ]
     if pattern == "partial+constraints":
@@ -120,7 +117,7 @@ def read_turns(path: Path, pattern: str | None = None) -> list[dict]:
     )
     turns.append(_read(path, lines, offset=start, limit=count))
     turns.append(_read(path, lines, offset=max(1, len(lines) - TAIL_LINES + 1)))
-    turns.append(_grep(path, lines, tags, False, "Find the newest hop entries"))
+    turns.append(_grep(path, lines, tags, "Find the newest hop entries"))
     return turns
 
 
