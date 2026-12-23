@@ -180,6 +180,9 @@ def _hair(canvas, box, style, direction):
     if style == "bald":
         return
     cx, cy, rx, ry = box
+    if direction == "up":
+        canvas.ellipse((cx, cy), (rx * 1.05, ry), "hair")
+        return
     top = cy - ry
     if style == "short":
         canvas.ellipse(
@@ -303,38 +306,33 @@ class Walker:
         if extra_hook:
             extra_hook(canvas, lay, src, step)
         _head(canvas, lay["head"], self.head)
-        if src != "up":
-            _face(canvas, lay["head"], src)
-        if src == "up" and self.hair != "bald":
-            cx, cy, rx, ry = lay["head"]
-            canvas.ellipse((cx, cy), (rx * 1.05, ry), "hair")
-        else:
-            _hair(canvas, lay["head"], self.hair, src)
+        _face(canvas, lay["head"], src)
+        _hair(canvas, lay["head"], self.hair, src)
         if direction == "right":
             canvas = canvas.mirrored()
         return canvas
 
     def _chars(self):
-        palette, char_of = {}, {}
+        key_of: dict[str, str] = {}
+        char_of: dict[tuple[str, int], str] = {}
         letters = iter("abcdefghijmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
         for mat, ramp in self.ramps.items():
             for index, color in enumerate(ramp):
-                if color not in palette.values():
+                if color not in key_of:
                     key = next(letters, None)
                     if key is None:
                         raise ValueError(
                             "ramps use more distinct colors than the spec has palette keys"
                         )
-                    palette[key] = color
-                char_of[(mat, index)] = next(
-                    key for key, value in palette.items() if value == color
-                )
-        return palette, char_of
+                    key_of[color] = key
+                char_of[(mat, index)] = key_of[color]
+        return {key: color for color, key in key_of.items()}, char_of
 
     def spec(self):
         palette, char_of = self._chars()
+        directions = ("down", "left", "right", "up")
         frames, order = {}, []
-        for direction in ("down", "left", "right", "up"):
+        for direction in directions:
             for pattern, step in enumerate((-1, 0, 1)):
                 name = f"{direction}{pattern}"
                 try:
@@ -354,7 +352,7 @@ class Walker:
                 ],
                 "durations_ms": [150, 150, 150, 150],
             }
-            for direction in ("down", "left", "right", "up")
+            for direction in directions
         }
         return {
             "palette": palette,

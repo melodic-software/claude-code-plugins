@@ -123,17 +123,17 @@ class StaysQuiet(unittest.TestCase):
         self.assert_quiet("- ```text\n  src/ten.py:42\n  ```\n")
 
     def test_point_in_time_record(self):
-        held = {RATCHET_BASELINE: "docs/adr/0001-cut.md 1\ndocs/upstream/x.md 1\n"}
+        held = {RATCHET_BASELINE: "docs/upstream/cut.md 1\ndocs/upstream/x.md 1\n"}
         self.assert_quiet(
             "Cut `src/ten.py:13-30`.\n",
-            "docs/adr/0001-cut.md",
+            "docs/upstream/cut.md",
             {**held, "docs/upstream/x.md": "`src/ten.py:1`\n"},
         )
         self.assert_quiet("- Fixed `src/ten.py:99`.\n", "plugins/x/CHANGELOG.md")
         self.assert_quiet(
             "Cut `src/ten.py:99`.\n",
             "docs/upstream/x.md",
-            {**held, "docs/adr/0001-cut.md": "`src/ten.py:1`\n"},
+            {**held, "docs/upstream/cut.md": "`src/ten.py:1`\n"},
         )
         self.assert_quiet("- Fixed `src/ten.py:99`.\n", ".changes/testing/x.md")
 

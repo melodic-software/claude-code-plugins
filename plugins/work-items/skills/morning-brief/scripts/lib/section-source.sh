@@ -65,8 +65,8 @@ any_section_needs_live() {
 _validate_source_json() {
   local section="$1" src="$2" expected_type="$3" parse_err="$4"
   case "$expected_type" in
-    array)
-      jq -e 'type == "array"' "$src" >/dev/null 2>&1 || {
+    array | object)
+      jq -e --arg t "$expected_type" 'type == $t' "$src" >/dev/null 2>&1 || {
         unreadable "$section" "$parse_err"
         return 1
       }
@@ -78,12 +78,6 @@ _validate_source_json() {
         return 2
       fi
       jq -e 'type == "array"' <<<"$raw" >/dev/null 2>&1 || {
-        unreadable "$section" "$parse_err"
-        return 1
-      }
-      ;;
-    object)
-      jq -e 'type == "object"' "$src" >/dev/null 2>&1 || {
         unreadable "$section" "$parse_err"
         return 1
       }
@@ -136,33 +130,23 @@ resolve_source() {
         return 1
       }
       src="$out"
-    elif [[ -n "$gql_fn" ]]; then
-      if [[ "${TRANSPORT:-gh}" == "rest" ]]; then
+    elif [[ -n "$gql_fn$rest_fn" ]]; then
+      if [[ -n "$gql_fn" && "${TRANSPORT:-gh}" == "rest" ]]; then
         unreadable "$section" "$rest_msg"
         return 1
       fi
-      "$gql_fn" "$out"
+      "${gql_fn:-$rest_fn}" "$out"
       rc=$?
       if ((rc == 2)); then
         return 2
       elif ((rc != 0)); then
-        graphql_blocked "${LAST_ERR:-}" && TRANSPORT="rest"
-        unreadable "$section" "${LAST_ERR:-}"
-        return 1
-      fi
-      src="$out"
-    elif [[ -n "$rest_fn" ]]; then
-      "$rest_fn" "$out"
-      rc=$?
-      if ((rc == 2)); then
-        return 2
-      elif ((rc != 0)); then
+        [[ -n "$gql_fn" ]] && graphql_blocked "${LAST_ERR:-}" && TRANSPORT="rest"
         unreadable "$section" "${LAST_ERR:-}"
         return 1
       fi
       src="$out"
     else
-      if [[ "${TRANSPORT:-gh}" == "rest" && -n "$rest_msg" ]]; then
+      if [[ "${TRANSPORT:-gh}" == "rest" ]]; then
         unreadable "$section" "$rest_msg"
         return 1
       fi

@@ -11,12 +11,6 @@ runner-policy engine refuses a governed fleet label here outright, reporting
 `public-self-hosted-routing`. There is no observer credential and no
 self-hosted exception inventory in this repository.
 
-No selector preflight runs anywhere in the organization: private repositories
-name the governed fleet label as a literal and nothing routes at run time. This
-repository is not eligible for the fleet. The decision is recorded in
-melodic-software/github-iac
-`docs/adr/0014-fleet-first-ci-for-private-repositories.md`.
-
 ## Configuration contract
 
 No `.github/runner-policy.json` is needed here: the standards `runner-policy`

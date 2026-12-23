@@ -9,7 +9,7 @@ Every invocation carries `--root`, for the same reason the plan command does: th
 directory may not be the repository root (see the migrate skill's "Plan first" for the pointer).
 
 ```bash
-# The root file, through its shim. <trigger> is any tracked file that exists.
+# The root file, through its shim (with no shim, use the canary below). <trigger> is any tracked file that exists.
 <plugin-root>/scripts/verify-load.sh \
   --root <repo> --trigger README.md --expect AGENTS.md
 
@@ -38,8 +38,8 @@ could not measure, so rerun once and escalate if it stays `UNKNOWN`.
 
 ## The root case, before and after
 
-For an `agents-only` repository the shim is the whole change, and `reachable` is the root-level
-parallel of `wiring`. Capture both readings:
+For an `agents-only` repository the shim, where the skill's rule calls for one, is the whole change,
+and `reachable` is the root-level parallel of `wiring`. Capture both readings:
 
 ```bash
 <plugin-root>/scripts/render-index.sh reachable --file AGENTS.md --root <repo>
@@ -48,6 +48,22 @@ parallel of `wiring`. Capture both readings:
 `NATIVE` before the shim (nothing blocks the file, and nothing carries it into a session that
 cannot read `AGENTS.md` directly), `LOADED` after it. Put both lines in the PR body: they are the
 static half of the evidence, and the canaries are the empirical half.
+
+**With no shim, `NATIVE` both times is the expected result.** The load is then proven by the root
+canary below, run with `--tools ""`, and not by `verify-load.sh`, which can miss a directly read
+`AGENTS.md` ([`../../../context/verified-mechanics.md`](../../../context/verified-mechanics.md)).
+
+## The pinned CLI version
+
+Read `CLAUDE_CODE_VERSION` in the action's own source at the pinned ref:
+
+```bash
+gh api 'repos/anthropics/claude-code-action/contents/base-action/action.yml?ref=<ref>' \
+  -H 'Accept: application/vnd.github.raw' | grep CLAUDE_CODE_VERSION=
+```
+
+Never guess it from the release number. A pin you cannot resolve counts as older than 2.1.277, so the
+shim stays.
 
 ## The canary token
 

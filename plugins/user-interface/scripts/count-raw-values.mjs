@@ -130,8 +130,13 @@ function nearestFirst(values) {
   const out = [];
   while (placed.length) {
     const from = out.at(-1)?.place;
-    const score = (c) => (from ? Math.hypot(...c.place.map((x, i) => x - from[i])) : c.place[0]);
-    out.push(placed.splice(placed.indexOf(placed.reduce((best, c) => (score(c) < score(best) ? c : best))), 1)[0]);
+    let best = 0;
+    let bestScore = Infinity;
+    for (const [i, { place: [l, a, b] }] of placed.entries()) {
+      const score = from ? Math.hypot(l - from[0], a - from[1], b - from[2]) : l;
+      if (score < bestScore) [best, bestScore] = [i, score];
+    }
+    out.push(placed.splice(best, 1)[0]);
   }
   return [...out, ...left.filter((c) => !c.place)].map((c) => c.value);
 }

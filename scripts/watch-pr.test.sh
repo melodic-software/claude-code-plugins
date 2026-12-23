@@ -73,6 +73,12 @@ assert_exit "no PR exits 2" 2 "$?"
 bash "$SCRIPT" not-a-number >/dev/null 2>&1
 assert_exit "non-numeric positional arg exits 2" 2 "$?"
 
+for option in --pr --snapshot --checkout --repo --cache-dir --interval --safety-interval --baseline; do
+  got=$(bash "$SCRIPT" "$option" 2>&1)
+  assert_exit "$option without a value exits 2" 2 "$?"
+  assert_contains "$option without a value is named" "$got" "watch-pr: $option requires a value"
+done
+
 if [[ "$FAILED" -eq 0 ]]; then
   printf '\nAll %d checks passed.\n' "$CASE_NUM"
   exit 0

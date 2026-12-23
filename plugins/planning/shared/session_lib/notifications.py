@@ -13,7 +13,7 @@ from session_lib.constants import (
     DomainError,
 )
 from session_lib.runtime import facade
-from session_lib.text import _where, clip, iso, one_line, tokenize
+from session_lib.text import _flat, _where, clip, iso, one_line, tokenize
 
 
 class NotificationsMixin:
@@ -57,8 +57,7 @@ class NotificationsMixin:
                     **({"by": x["by"]["pid"]} if "pid" in x["by"] else {}),
                     "at": x["at"],
                 }
-                for lst in st["results"].values()
-                for x in lst
+                for x in _flat(st["results"])
                 if self._held(x) and self._from_active(x)
             ),
             *(
@@ -125,7 +124,7 @@ class NotificationsMixin:
     def _inbox(self, pid):
         """Build pid's Inbox: own requests plus owner waiting queues, with unread flags."""
         st = self.state
-        results = {r["id"]: r for lst in st["results"].values() for r in lst}
+        results = {r["id"]: r for r in _flat(st["results"])}
         seen = st["inboxSeen"].get(pid, {})
         out = []
         for r in st["requests"]:
@@ -170,8 +169,9 @@ class NotificationsMixin:
     def _reopen_items(self):
         """Return owner reopen inbox items for locked decisions with active late disagreements."""
         out = []
+        reopened = self._reopened_by_question()
         for qid in self.state["locks"]:
-            acts = self._reopened(qid)
+            acts = reopened.get(qid)
             if acts:
                 card = self._locked_card(qid)
                 holding = {
@@ -247,18 +247,22 @@ class NotificationsMixin:
         del lst[: -facade.NOTIFY_CAP]
         return note
 
+    def _next_rollup_count(self, pid, key):
+        """Return the count pid's unread rollup for key reaches with one more item."""
+        old = next(
+            (
+                n
+                for n in reversed(self.state["notifications"].get(pid, []))
+                if n.get("rollup", {}).get("key") == key and not n["read"]
+            ),
+            None,
+        )
+        return old["rollup"]["n"] + 1 if old else 1
+
     def _queue_note(self, pids, actor):
         """Update each moderator's rolled-up unread queue notification."""
         for p in pids:
-            old = next(
-                (
-                    n
-                    for n in reversed(self.state["notifications"].get(p, []))
-                    if n.get("rollup", {}).get("key") == "queue" and not n["read"]
-                ),
-                None,
-            )
-            k = old["rollup"]["n"] + 1 if old else 1
+            k = self._next_rollup_count(p, "queue")
             self._notify(
                 p,
                 "queue",

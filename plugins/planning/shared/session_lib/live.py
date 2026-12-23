@@ -260,19 +260,14 @@ class LivePrototypesMixin:
             )
         rect = _rect(anchor["rect"], "anchor.rect")
         now = self.now()
-        with self._tx() as st:
-            self._writer(pid)
-            self._throttle(pid, "annotate", now)
+        with self._write_as(pid, "annotate") as st:
             text = self._tokenize(pid, text)
             q = self._question(body.get("qid"))
             if q["format"]["kind"] != "prototype":
                 raise _bad("qid", "Notes pin to prototype questions only.")
             if variant not in self._options(q):
                 raise _bad("variant", "No such variant on this question.")
-            if self._round(q["round"]) is None:
-                raise DomainError(
-                    409, "round-not-open", f"Round {q['round']} has not opened yet."
-                )
+            self._opened_round(q)
             max_my_notes = facade.MAX_MY_NOTES
             if (
                 sum(
@@ -312,5 +307,4 @@ class LivePrototypesMixin:
             self._notify_mentions(
                 text, pid, f"in a note on question {q['id']}", qid=q["id"]
             )
-        self._wrote(pid, "annotate", now)
-        return {"id": aid}
+            return {"id": aid}

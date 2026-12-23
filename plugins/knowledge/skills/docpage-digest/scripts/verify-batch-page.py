@@ -86,8 +86,8 @@ def decide_page(ev: dict) -> str:
     for arm, state in ev["arms"].items():
         if state != "pass":
             return f"unverified: verifier-{arm}-{state}"
-    if ev["failed_gates"]:
-        return f"unverified: gate-{ev['failed_gates'][0]}-fail"
+    if ev["failed_gate"]:
+        return f"unverified: gate-{ev['failed_gate']}-fail"
     if not ev["checklist"]:
         return "unverified: checklist-missing"
     if not ev["handoff"]:
@@ -224,8 +224,7 @@ def gate_commands(slice_dir: Path) -> dict:
     return commands
 
 
-def failed_gates(slice_dir: Path) -> list:
-    failed = []
+def first_failed_gate(slice_dir: Path) -> str | None:
     for gate, args in gate_commands(slice_dir).items():
         try:
             passed = (
@@ -240,8 +239,8 @@ def failed_gates(slice_dir: Path) -> list:
         except subprocess.TimeoutExpired:
             passed = False
         if not passed:
-            failed.append(gate)
-    return failed
+            return gate
+    return None
 
 
 def status_spans(lines: list) -> list:
@@ -340,7 +339,7 @@ def page_status(
         "symlink_leaves_root": symlink_leaves_root(slice_dir, work),
         "pin": "missing",
         "arms": {},
-        "failed_gates": [],
+        "failed_gate": None,
         "checklist": regular(checklist),
         "handoff": regular(handoff),
         "status_awaiting": False,
@@ -357,7 +356,7 @@ def page_status(
         ev["arms"] = {
             arm: arm_state(slice_dir, arm, pinned_at, hashes) for arm in required_arms
         }
-        ev["failed_gates"] = failed_gates(slice_dir)
+        ev["failed_gate"] = first_failed_gate(slice_dir)
         ev["status_awaiting"] = (
             ev["checklist"]
             and ev["handoff"]

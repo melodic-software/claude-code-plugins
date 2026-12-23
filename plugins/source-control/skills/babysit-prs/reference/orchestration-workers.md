@@ -308,6 +308,9 @@ merge gate against it (`SKILL.md`), exactly as after any other worker push.
 
 ## Worker Contract
 
+A capability tier is a level of model capability that work is routed to, ordered and never named
+after a model family.
+
 Every dispatched subagent runs at a **capability tier** defined by the loop-lane
 convention: order-defined, resolved at runtime by model alias only, never a
 hard-coded model ID. A run that cannot establish which alias currently satisfies

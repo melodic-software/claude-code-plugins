@@ -13,6 +13,10 @@ Additive (minor bump): a linked worktree reads the personal override from the ma
 surface may declare the optional org layer. The other entries below leave `contract_version` as it
 is.
 
+- **The `docs-hygiene` `exclude_paths` and root-rule rows name their current readers.** The
+  `audit-noise` and `audit-encapsulation` scripts read the key through `lib/exclude-paths.sh`; the
+  other three skills read it in skill text. Layers and precedence are unchanged, so
+  `contract_version` stays.
 - **The `bash-format` `shellcheck_severity` row names its current readers.** `lint` and
   `lint-full.sh` read the key; the row no longer lists an end-of-turn run. Layers and precedence are
   unchanged, so `contract_version` stays.

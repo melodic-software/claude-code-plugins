@@ -72,8 +72,7 @@
     return opts.includes(target) ? "o:" + optOut(target) : "p:" + target;
   }
   const qOf = (qs, id) => qs.find(q => q.id === id);
-  const contractPick = f => ("option" in f ? { option: f.option ? optOut(f.option) : "" } : "options" in f ? { options: f.options.map(optOut) }
-    : "order" in f ? { order: f.order.map(optOut) } : f);
+  const contractPick = f => ("option" in f ? { option: f.option ? optOut(f.option) : "" } : f);
   const isOther = c => c.pick === OTHER || (c.picks || []).includes(OTHER) || (c.order || []).includes(OTHER);
 
   const TOKEN = /<@([A-Za-z0-9_-]{1,32})>/g;
@@ -96,7 +95,7 @@
       return [...by.values()].sort((a, b) => b[0].length - a[0].length);
     };
     MENTIONS = { live: labels(live.map(p => p.pid)), all: labels([...Object.keys(people), ...Object.keys(s.mentions || {})]), label };
-    const plain = t => (typeof t === "string" && t.includes("<@") ? t.replace(TOKEN, (_, p) => "@" + label(p)) : t);
+    const { plain } = Core;
     const view = {
       ...structuredClone(DEFAULTS),
       rev: s.rev, title: s.title || "", goal: s.goal || "", intro: s.intro || "", repo: s.repo || "", commit: s.commit || "", ended: !!s.ended, serverTime: s.serverTime,
@@ -115,24 +114,23 @@
     const proposals = s.proposals || [];
     const reqText = new Map([...(s.requests || []), ...(s.myRequests || [])].map(r => [r.id, r]));
     view.questions = (s.questions || []).map(q => {
-      const f = q.format || { kind: "text" }, nr = q.needsReview || [], last = nr.at(-1);
+      const { format, needsReview, ...rest } = q;
+      const f = format || { kind: "text" }, nr = needsReview || [], last = nr.at(-1);
       const flag = last?.why?.kind === "possibly-reopened" ? nr.findLast(x => x.because === last.because && x.why?.kind !== "possibly-reopened") || last : last;
-      const { format: _, ...rest } = q, out = { ...rest, text: plain(q.text), purpose: q.purpose || "decide" };
-      if (f.kind === "choice") { out.format = "choice"; out.options = f.options; }
+      const out = { ...rest, text: plain(q.text), purpose: q.purpose || "decide" };
+      if (["choice", "multi", "rank"].includes(f.kind)) { out.format = f.kind; out.options = f.options; }
       else if (f.kind === "prototype") {
         out.format = "choice"; out.options = f.variants.map(v => ({ id: v.id, label: v.label })); out.variants = f.variants;
         if (f.lookAt) out.lookAt = f.lookAt;
       }
       else if (f.kind === "confirm") { out.format = "confirm"; out.image = f.image; out.rect = f.rect; out.options = [{ id: "opt-yes", label: "Yes" }, { id: "opt-no", label: "No" }]; }
-      else if (f.kind === "multi" || f.kind === "rank") { out.format = f.kind; out.options = f.options.map(o => ({ ...o, id: optIn(o.id) })); }
       else if (f.kind === "scale") {
         out.format = "scale"; out.min = f.min; out.max = f.max; out.labels = f.labels || {};
         out.options = Array.from({ length: f.max - f.min + 1 }, (_, i) => ({ id: String(f.min + i), label: String(f.min + i) }));
       }
       if (q.context) out.context = plain(q.context);
       out.formatKind = f.kind;
-      out.needsReview = flag ? { because: flag.because, ts: flag.at, why: flag.why?.kind, ...(flag.why?.suggestion ? { suggestion: flag.why.suggestion } : {}) } : null;
-      if (!flag) delete out.needsReview;
+      if (flag) out.needsReview = { because: flag.because, ts: flag.at, why: flag.why?.kind, ...(flag.why?.suggestion ? { suggestion: flag.why.suggestion } : {}) };
       if (q.origin?.kind === "proposal") { const p = proposals.find(x => x.id === q.origin.proposal); out.proposal = q.origin.proposal; if (p) out.from = nameOf(p.pid); }
       if (q.origin?.kind === "host") { out.proposal = q.origin.proposal; out.addedBy = nameOf(q.origin.by); out.byHost = q.origin.by === "host"; }
       return out;
@@ -169,20 +167,19 @@
         const d = details[qid]?.[c.ref], info = d?.deviceInfo;
         return { ...base, name: nameOf(c.pid), text: plain(c.text || ""), ts: c.at, cites: c.cites || [], device: c.device,
           ...attOf(c),
-          ...(c.pick ? { pick: optIn(c.pick) } : {}), ...(c.picks ? { picks: c.picks.map(optIn) } : {}), ...("value" in c ? { value: c.value } : {}),
-          ...(c.order ? { order: c.order.map(optIn) } : {}), ...(isOther(c) ? { other: true } : {}),
+          ...(c.pick ? { pick: optIn(c.pick) } : {}), ...(c.picks ? { picks: c.picks } : {}), ...("value" in c ? { value: c.value } : {}),
+          ...(c.order ? { order: c.order } : {}), ...(isOther(c) ? { other: true } : {}),
           ...(c.editedAfterVotes ? { editedAfter: c.editedAfterVotes } : {}), ...(c.late ? { late: c.late } : {}),
           ...(c.hidden ? { hidden: { ts: c.hidden.at, reason: c.hidden.reason || "" } } : {}), ...(c.edited ? { hostEdited: { ts: c.edited.at } } : {}),
           ...(c.versions ? { versions: c.versions } : {}),
           ...(d ? { ctx: { view: d.view, ...(info ? { device: info.kind, browser: info.browser, vw: info.screen?.w, vh: info.screen?.h } : {}) } } : {}) };
       });
     }
-    const authorCid = (qid, ref) => (ref ? cidOf(ref) : "");
     for (const [qid, lk] of Object.entries(s.locks || {})) {
       const src = lk.source || {}, sug = src.kind === "suggestion" ? (s.suggestions?.[qid] || []).find(x => x.id === src.suggestion) : null;
       const ref = src.kind === "card" ? src.card : src.kind === "edited" && /^[pco]:/.test(src.from || "") ? src.from : sug ? "p:" + sug.pid : "";
       const kind = ref.split(":")[0];
-      view.locks[qid] = { text: plain(src.text || ""), answerCid: authorCid(qid, ref), by: nameOf(lk.by), ts: lk.at, edited: src.kind === "edited", hostEdited: !!src.editedBy, ...attOf(src),
+      view.locks[qid] = { text: plain(src.text || ""), answerCid: ref ? cidOf(ref) : "", by: nameOf(lk.by), ts: lk.at, edited: src.kind === "edited", hostEdited: !!src.editedBy, ...attOf(src),
         name: kind === "c" ? "Claude" : kind === "o" ? "Option" : kind === "p" ? nameOf(ref.split(":")[1]) : "", poll: src.kind === "poll" };
     }
     for (const [qid, lst] of Object.entries(s.suggestions || {})) {
@@ -594,29 +591,16 @@
     hideComment: (qid, id, on) => act("/api/discussion/hide", { qid, id, on }),
     reactComment: (qid, id, emoji, on) => act("/api/discussion/react", { qid, id, emoji, on }, { key: `discreact:${id}:${emoji}`, patch: (s, pid) => {
       const c = (s.discussions?.[qid] || []).find(x => x.id === id);
-      if (!c) return;
-      c.reactions ||= {};
-      const pids = without(c.reactions[emoji], pid);
-      if (on) pids.push(pid);
-      if (pids.length) c.reactions[emoji] = pids; else delete c.reactions[emoji];
+      if (c) toggleEmoji(c, emoji, pid, on);
     } }),
     readDiscussion: (qid, at) => act("/api/discussion/read", { qid, at }, { key: "discread:" + qid, patch: s => {
       if (s.me) s.me.discussionSeen = { ...s.me.discussionSeen, [qid]: Math.max(at, s.me.discussionSeen?.[qid] || 0) };
     } }),
     /** One of my emoji on a chat message, on or off (the server takes only its fixed set). */
-    chatReact: (id, emoji, on) => {
-      const react = (m, pid) => {
-        m.reactions ||= {};
-        const r = m.reactions, pids = without(r[emoji], pid);
-        if (on) pids.push(pid);
-        if (pids.length) r[emoji] = pids; else delete r[emoji];
-        if (!Object.keys(r).length) delete m.reactions;
-      };
-      return act("/api/chat/react", { id, emoji, on }, { key: `chatreact:${id}:${emoji}`, patch: (s, pid) => {
-        const m = (s.chat || []).find(x => x.id === id);
-        if (m) react(m, pid);
-      }, ok: () => patchKept(id, m => react(m, Core.me.cid)) });
-    },
+    chatReact: (id, emoji, on) => act("/api/chat/react", { id, emoji, on }, { key: `chatreact:${id}:${emoji}`, patch: (s, pid) => {
+      const m = (s.chat || []).find(x => x.id === id);
+      if (m) toggleEmoji(m, emoji, pid, on);
+    }, ok: () => patchKept(id, m => toggleEmoji(m, emoji, Core.me.cid, on)) }),
     /** Owner: hide an answer from everyone else and the digest (reversible), or replace its text. */
     hideCard: (qid, target, on, reason) => act("/api/card/hide", { qid, card: refOf(qid, target), on, ...(reason ? { reason } : {}) }),
     editCard: (qid, target, text) => act("/api/card/edit", { qid, card: refOf(qid, target), text }),
@@ -818,14 +802,18 @@
 
   function send(path, body) {
     return spaced(path, async () => {
-      if (!ownerToken && !secret && merged) throw { status: 401, error: "merged-into-owner" };
-      if (!ownerToken && !secret) await join();
+      if (!joined()) {
+        if (merged) throw { status: 401, error: "merged-into-owner" };
+        await join();
+      }
       const go = () => fetch(path, json(body, ident()));
       let r;
       try {
         r = await go();
-        if (r.status === 401 && !ownerToken && await mergedIntoOwner(r)) return r;
-        if (r.status === 401 && !ownerToken) { forget(); await join(); r = await go(); }
+        if (r.status === 401 && !ownerToken) {
+          if (await mergedIntoOwner(r)) return r;
+          forget(); await join(); r = await go();
+        }
         if (r.status === 429 && SPACED.has(path) && (await r.clone().json().catch(() => ({}))).error === "slow-down") { await wait(GAP); r = await go(); }
       } catch (e) {
         if (e instanceof TypeError) fault("api", e.message, { route: path, code: "network" });
@@ -833,7 +821,7 @@
       }
       if (!r.ok) r.clone().json().catch(() => ({})).then(j => {
         noteError("api", String(j.error || r.status), `HTTP ${r.status}: ${j.message || r.statusText}`);
-        if (!r.headers.has("X-Shared-Build")) fault("api", `HTTP ${r.status}`, { route: path, code: "no-answer", noted: true });
+        if (!r.headers.has("X-Shared-Build")) report("api", `HTTP ${r.status}`, { route: path, code: "no-answer" });
       });
       return r;
     });
@@ -871,7 +859,7 @@
   const tel = {
     seen: new Set(), lat: new Map(), rb: new Map(), gaps: [], layout: new Set(), use: new Map(), rage: new Map(), dead: new Map(),
     pv: hex(4),
-    inp: "", lcp: "", sentInp: "", sentLcp: "", missing: "", sentMissing: false, vitals: false,
+    inp: "", lcp: "", sentInp: "", sentLcp: "", missing: "", sentMissing: false,
   };
   const joined = () => !!(ownerToken || secret);
   const ua = () => `${browserKind()} ${deviceKind()}`;
@@ -886,10 +874,12 @@
     recentErrors.push(cut(`${kind}${code ? " " + code : ""}: ${message}`, 300));
     recentErrors.splice(0, recentErrors.length - 5);
   }
-  function fault(kind, message, extra = {}, key = "") {
+  function fault(kind, message, extra = {}) {
+    noteError(kind, extra.code, message || kind);
+    report(kind, message, extra);
+  }
+  function report(kind, message, extra = {}, key = "") {
     const body = { kind, message: cut(message || kind, 500), route: cut(location.pathname, 200), ua: ua(), ...extra };
-    if (kind !== "layout" && !extra.noted) noteError(kind, extra.code, body.message);
-    delete body.noted;
     if (!joined()) return;
     const fp = fnv(key || [kind, body.message, body.source || "", kind === "api" ? body.route : ""].join("|"));
     if (tel.seen.has(fp)) return;
@@ -904,17 +894,16 @@
   function flush() {
     if (!joined()) return;
     const base = `pv=${tel.pv}${ownerToken ? " owner=1" : ""}`, items = [];
-    const missing = tel.missing || (tel.vitals ? [!tel.hasInp && "inp=missing", !tel.hasLcp && "lcp=missing"].filter(Boolean).join(" ") : "");
-    if (missing && !tel.sentMissing) items.push([missing, () => { tel.sentMissing = true; }]);
+    if (tel.missing && !tel.sentMissing) items.push([tel.missing, () => { tel.sentMissing = true; }]);
     if (tel.inp && tel.inp !== tel.sentInp) { const v = tel.inp; items.push([`inp=${v}`, () => { tel.sentInp = v; }]); }
     if (tel.lcp && tel.lcp !== tel.sentLcp) { const v = tel.lcp; items.push([`lcp=${v}`, () => { tel.sentLcp = v; }]); }
-    if (tel.gaps.length) { const g = tel.gaps.splice(0); items.push([`gap=${g.join(",")}`, () => {}, () => tel.gaps.unshift(...g)]); }
+    if (tel.gaps.length) items.push([`gap=${tel.gaps.join(",")}`, () => { tel.gaps = []; }]);
     for (const [route, b] of tel.lat) { const n = b.findLastIndex(x => x > 0); items.push([`lat:${route}=${b.slice(0, n + 1).join(",")}`, () => tel.lat.delete(route)]); }
     for (const [route, n] of tel.rb) items.push([`rb:${route}=${n}`, () => tel.rb.delete(route)]);
     for (const k of ["use", "rage", "dead"]) for (const [c, n] of tel[k]) items.push([`${k}:${c}=${n}`, () => tel[k].delete(c)]);
     let message = base;
-    for (const [t, sent, keep] of items) {
-      if (message.length + 1 + t.length <= SUMMARY_MAX) { message += " " + t; sent(); } else keep?.();
+    for (const [t, sent] of items) {
+      if (message.length + 1 + t.length <= SUMMARY_MAX) { message += " " + t; sent(); }
     }
     if (message !== base) post({ kind: "summary", message, ua: deviceKind() }).catch(() => {});
   }
@@ -970,16 +959,14 @@
   }, true);
 
   function loadVitals() {
-    if (tel.vitals || tel.loading) return;
-    tel.loading = true;
     const s = document.createElement("script");
     s.src = "/web-vitals.attribution.iife.js";
     s.onload = () => {
       const wv = window.webVitals;
       if (!wv?.onINP) { tel.missing = "vitals=missing"; return; }
-      tel.vitals = true;
-      tel.hasInp = !!(window.PerformanceEventTiming && "interactionId" in PerformanceEventTiming.prototype);
-      tel.hasLcp = !!window.PerformanceObserver?.supportedEntryTypes?.includes("largest-contentful-paint");
+      const inp = window.PerformanceEventTiming && "interactionId" in PerformanceEventTiming.prototype;
+      const lcp = window.PerformanceObserver?.supportedEntryTypes?.includes("largest-contentful-paint");
+      tel.missing = [!inp && "inp=missing", !lcp && "lcp=missing"].filter(Boolean).join(" ");
       const named = new Set(), target = el => { const c = componentOf(el); named.add(c); return c; };
       const only = t => named.has(t) ? t : "-";
       const opts = { generateTarget: target };
@@ -1027,7 +1014,7 @@
     layoutAt = performance.now();
     if (!joined()) return;
     const now = layoutNow();
-    for (const [key, message] of now) if (!tel.layout.has(key)) fault("layout", message, {}, key);
+    for (const [key, message] of now) if (!tel.layout.has(key)) report("layout", message, {}, key);
     tel.layout = new Set(now.keys());
   }
   function layoutSoon() {
@@ -1059,6 +1046,12 @@
     "How often each control is tapped, tapped three times in a second, or tapped with nothing changing, by the control's name only, added up for everyone every 10 minutes, or, when you are the only guest, for your session once it ends, which the host can tell is yours"];
   const NEVER = ["What you type: your answers, chat and requests", "Your name, or this page's address", "Any text shown on the page"];
   const REC_IDS = "Errors are filed under your session id, so the host can match them to what happened; timings and counts carry no id, though when you are the only guest the host can tell your session's counts are yours. It all stays on the host's computer.";
+  function openModal(dlg, focusOn) {
+    dlg.addEventListener("close", () => dlg.remove());
+    document.body.append(dlg);
+    dlg.showModal();
+    focusOn.focus();
+  }
   function openRecords() {
     const dlg = Core.el("dialog", "core-records"), h = Core.el("h2", null, "What this page records");
     h.id = "core-records-h"; dlg.setAttribute("aria-labelledby", h.id);
@@ -1066,10 +1059,7 @@
     const close = Core.el("button", null, "Close"); close.type = "button";
     close.onclick = () => dlg.close();
     dlg.append(h, ...list("Recorded", RECORDED), ...list("Never recorded", NEVER), Core.el("p", "core-note", REC_IDS), close);
-    dlg.addEventListener("close", () => dlg.remove());
-    document.body.append(dlg);
-    dlg.showModal();
-    close.focus();
+    openModal(dlg, close);
     return dlg;
   }
   function notice(cls = "core-rec") {
@@ -1103,8 +1093,7 @@
     if (entry) { pending.delete(opt.key); pending.set(opt.key, entry); repaint(); }
     return send(path, body).then(async r => {
       if (r.headers.has("X-Shared-Build")) timed(path, performance.now() - t0);
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) { drop(); throw { status: r.status, ...j }; }
+      const j = await answered(r).catch(e => { drop(); throw e; });
       if (mine()) entry.after = polls;
       opt?.ok?.(j);
       await poll();
@@ -1117,6 +1106,12 @@
     return s.cards[qid];
   }
   const without = (list, x) => (list || []).filter(v => v !== x);
+  function toggleEmoji(m, emoji, pid, on) {
+    const r = m.reactions ||= {}, pids = without(r[emoji], pid);
+    if (on) pids.push(pid);
+    if (pids.length) r[emoji] = pids; else delete r[emoji];
+    if (!Object.keys(r).length) delete m.reactions;
+  }
   const fmtOf = (s, qid) => qOf(s.questions || [], qid)?.format || {};
   function patchVote(s, pid, qid, ref, on) {
     const cards = cardsOf(s, qid), multi = fmtOf(s, qid).kind === "multi";
@@ -1323,7 +1318,7 @@
   let focusAt = visibleNow() ? Date.now() : null;
   function beat() { HB.wanted = true; pumpBeat(); }
   function pumpBeat() {
-    if (HB.busy || !HB.wanted || (!ownerToken && !secret) || Core.state.youWaiting) return;
+    if (HB.busy || !HB.wanted || !joined() || Core.state.youWaiting) return;
     const visible = visibleNow(), change = HB.visible !== null && (visible !== HB.visible || away !== HB.away);
     if (HB.timer && !change) return;
     clearTimeout(HB.timer); HB.timer = 0;
@@ -1377,10 +1372,7 @@
     change.onclick = () => { put("secret", other); drop("pid"); drop("name"); Core.switching = true; location.reload(); };
     row.append(change, keep);
     dlg.append(h, row);
-    dlg.addEventListener("close", () => dlg.remove());
-    document.body.append(dlg);
-    dlg.showModal();
-    keep.focus();
+    openModal(dlg, keep);
   }
 
   function askName(notice = "", codeErr = null) {
@@ -1497,7 +1489,7 @@
         forget(); drop("name"); Core.me.name = "";
         askName(adopt ? "That personal link no longer works. Join with your name; the host can merge you with your earlier self." : "");
       });
-    } else if (!ownerToken && !secret && !merged) askName(wasSignedOut ? "This device was signed out as the host. Join as a guest, or sign in again with a new code." : "");
+    } else if (!joined() && !merged) askName(wasSignedOut ? "This device was signed out as the host. Join as a guest, or sign in again with a new code." : "");
     else beat();
     if (switchTo) askSwitch(switchTo);
     poll();

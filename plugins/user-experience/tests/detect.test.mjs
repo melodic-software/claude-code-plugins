@@ -699,6 +699,17 @@ describe("team paths may not start with a dot (.claude, .git, .env, .aws)", () =
     });
   }
 
+  test("a dot-named symlink that resolves to the root is rejected with the root reason", posixSymlinks, () => {
+    const project = mkdtempSync(join(scratch, "reserved-dot-link-"));
+    symlinkSync(".", join(project, ".rootlink"));
+    const file = join(scratch, `reserved-${++n}.yaml`);
+    writeFileSync(file, "version: 1\noutput_home: .rootlink\nresearch_paths:\n  - .rootlink\n");
+    const { team } = detect(["--project", project, ...seams, "--team", file]);
+    assert.equal(team.output_home, null);
+    assert.deepEqual(team.research_paths, []);
+    assert.equal(team.warnings.filter((w) => w.includes("repository root")).length, 2, team.warnings.join("\n"));
+  });
+
   for (const missing of ["rootlink/.claude", "rootlink/.github/workflows", "rootlink/docs/.claude"]) {
     test(`a missing path under a link to the root resolves to a dot path and is dropped for both keys: ${missing}`, posixSymlinks, () => {
       const project = mkdtempSync(join(scratch, "reserved-missing-dot-"));

@@ -159,9 +159,8 @@ class BrowserSocket:
         self.sock = sock
         self.buf = bytearray(leftover)
 
-    def send_text(self, text):
-        payload = text.encode()
-        header = bytearray([0x81])
+    def _send(self, opcode, payload):
+        header = bytearray([0x80 | opcode])
         mask = os.urandom(4)
         n = len(payload)
         if n < 126:
@@ -174,6 +173,9 @@ class BrowserSocket:
             header.extend(struct.pack(">Q", n))
         header.extend(mask)
         self.sock.sendall(header + _masked(payload, mask))
+
+    def send_text(self, text):
+        self._send(1, text.encode())
 
     def _frame(self):
         header = _read_exact(self.sock, self.buf, 2)
@@ -196,21 +198,14 @@ class BrowserSocket:
         while True:
             fin, opcode, payload = self._frame()
             if opcode == 9:
-                self._pong(payload)
+                self._send(10, payload)
                 continue
             if opcode == 8:
                 raise ConnectionError("browser closed the debugger socket")
-            if opcode == 10:
-                continue
             if opcode in (0, 1):
                 parts.append(payload)
                 if fin:
                     return b"".join(parts).decode()
-
-    def _pong(self, payload):
-        header = bytearray([0x8A, 0x80 | len(payload)])
-        mask = os.urandom(4)
-        self.sock.sendall(header + mask + _masked(payload, mask))
 
 
 def _ws_connect(ws_url):
@@ -426,7 +421,8 @@ def _write_capture_outputs(
         audio = bool(payload["webm"].get("audio"))
         if payload.get("wav") and not audio:
             muxed = _mux_audio(webm, base64.b64decode(payload["wav"]), record, served)
-            webm, audio = (muxed, True) if muxed is not None else (webm, False)
+            if muxed is not None:
+                webm, audio = muxed, True
         (out_dir / "scene.webm").write_bytes(webm)
         video = "scene.webm"
     return shots, video, audio
@@ -592,14 +588,7 @@ def main(argv=None):
                 times=times, record=args.record, scale=args.scale, browser=browser
             ),
         )
-    except (
-        OSError,
-        RuntimeError,
-        TimeoutError,
-        urllib.error.URLError,
-        json.JSONDecodeError,
-        ValueError,
-    ) as exc:
+    except (OSError, RuntimeError, ValueError) as exc:
         print(f"capture.py: {exc}", file=sys.stderr)
         return 1
     print(json.dumps(manifest))

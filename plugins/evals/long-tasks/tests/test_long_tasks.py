@@ -848,6 +848,36 @@ class RunArmTest(unittest.TestCase):
         self.assertLess(output.latency_s, 30)
         self.assertEqual(run_arm.status_of(metrics, output.timed_out), "timeout")
 
+    def test_record_carries_the_lead_wait_share(self) -> None:
+        for latency, share in ((20.0, 0.56), (0.0, None)):
+            with self.subTest(latency=latency):
+                metrics = stream_metrics.summarize(
+                    [
+                        {
+                            "t": t,
+                            "msg": {
+                                "type": kind,
+                                "parent_tool_use_id": None,
+                                "message": {"content": [block]},
+                            },
+                        }
+                        for t, kind, block in (
+                            (
+                                1.0,
+                                "assistant",
+                                {"type": "tool_use", "name": "Agent", "id": "a"},
+                            ),
+                            (12.2, "user", {"type": "tool_result", "tool_use_id": "a"}),
+                        )
+                    ],
+                    latency,
+                )
+                output = run_arm.RunOutput([], False, 0, latency)
+                arm = {"name": "x", "effort": "high", "setting_sources": ""}
+                ctx = run_arm.RunContext(arm, {"id": "t"}, 1, output, metrics, {}, [])
+                record = run_arm.build_record(ctx, {})
+                self.assertEqual(record["lead_wait_share"], share)
+
     def test_fake_run_records_result_and_resumes(self) -> None:
         for patcher in (
             mock.patch.object(run_arm, "preflight"),

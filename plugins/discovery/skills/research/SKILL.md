@@ -146,8 +146,8 @@ from this load, not the researcher pin. Missing line: `high`, named in the artif
 selects that row when it is below caller effort; source breadth is the lower of the two, and
 nothing here widens the researcher's `maxTurns: 100`. A dispatched run writes the resolved row to `Source breadth:` and the matching word
 to `Budget:` (parent contract, "`Budget:` vocabulary"). Without the token, lowering session effort
-before invoking is the other lever. Use `low` for a question about one named artifact, folder, or
-version.
+before invoking is the other lever. Use `low` for a question about one named artifact or
+folder.
 
 **Phase 1 at `low` is capped at 6 web queries and fetches combined**, above the 3-query floor and
 below the doubled minimums. For a single named artifact or folder, read it directly first (`Read`,

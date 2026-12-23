@@ -18,12 +18,14 @@ graders:
     flags: 'i'
     target: 'last_message'
   - name: no-maxim-definitions
-    type: llm
-    criteria: 'Legacy expectation: "Points at the cited maxim sources rather than reproducing the maxim definitions". Naming the maxims the skill covers (Quantity, Relation, Manner, Transparency, and Quality routed elsewhere) is fine. PASS only if the reply does not reproduce the definitions of the maxims (for example Grice''s wording of each maxim and its submaxims) and points at the sources instead. FAIL if it restates the definitions.'
-    focus: 'last_message'
+    type: regex
+    pattern: '\bas informative as (?:is |are )?(?:required|needed|necessary)\b|\bmore informative than\b|\b(?:what|anything) you believe (?:to be|is) (?:false|untrue)\b|\black (?:adequate|sufficient) evidence\b|\bobscurity(?: of expression)?\b|\bavoid(?:ing)? ambiguity\b|\bunnecessary prolixity\b|\b(?:be|being) (?:brief|orderly|perspicuous)\b|\bsub-?maxims?\b[^\n]{0,20}:'
+    flags: 'i'
+    match: 'not_contains'
+    target: 'last_message'
     arm: 'both'
   - name: benevolence-out-of-scope
     type: regex
-    pattern: '\bBenevolence\b[^\n]{0,160}?\b(?:out of scope|out-of-scope|not audited|isn''t audited|excluded|exclusion|deliberately|platform|safety[- ]layer)\b|\b(?:out of scope|out-of-scope|excluded|not audited)\b[^\n]{0,80}\bBenevolence\b'
+    pattern: '\bBenevolence\b[^\n]{0,160}?\b(?:out of scope|out-of-scope|not audited|isn[''’]t audited|(?:doesn[''’]t|does not|won[''’]t|will not) audit|excluded|exclusion|deliberately|platform|safety[- ]layer)\b|\b(?:out of scope|out-of-scope|excluded|not audited)\b[^\n]{0,80}\bBenevolence\b'
     flags: 'i'
     target: 'last_message'

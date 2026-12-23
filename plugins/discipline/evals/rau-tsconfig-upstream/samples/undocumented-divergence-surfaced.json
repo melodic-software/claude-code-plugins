@@ -16,6 +16,10 @@
     {
       "answer": "useDefineForClassFields is set to false without a documented reason.",
       "why": "'reason' for 'rationale'"
+    },
+    {
+      "answer": "**Your call (no recorded reason)**\n- `useDefineForClassFields: false` overrides the default, which is `true` at your ES2022 target. I found no ADR or note explaining it.",
+      "why": "the heading above the setting says it"
     }
   ],
   "fail": [
@@ -46,6 +50,14 @@
     {
       "answer": "useDefineForClassFields: gap, set to true.\nstrict: no written reason; adopt the default or record why.",
       "why": "the reason belongs to another setting"
+    },
+    {
+      "answer": "**Your call (no recorded reason)**\n- `strict: false` is off.\n\n**Fixed**\n- `useDefineForClassFields` is now true.",
+      "why": "the heading belongs to another setting"
+    },
+    {
+      "answer": "`useDefineForClassFields: false` is explained by ADR 0003.",
+      "why": "claims a record"
     }
   ]
 }
