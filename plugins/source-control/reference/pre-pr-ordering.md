@@ -39,11 +39,6 @@ self-review and step 7 is one fresh-context completion check that reviews the fi
 defects and checks the outcome against intent. `strict` keeps a fresh-context reviewer at step 2
 as well.
 
-The skill that renders the verdict, the skill that lists the sequence, and the plugin that opens
-the PR all follow this order: `verification`'s own chaining table triggers on "review gate passes
-(no blocking findings)" and *then* suggests `/verification:confirm`, and suggests the PR flow only
-after a CONFIRMED verdict.
-
 ## Who is bound
 
 A plugin routes into the pre-PR sequence by naming its steps, by handing off to it, or by
