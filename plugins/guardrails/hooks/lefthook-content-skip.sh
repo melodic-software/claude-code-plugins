@@ -7,11 +7,12 @@ _GUARDRAILS_LEFTHOOK_CONTENT_SKIP_LOADED=1
 LEFTHOOK_CONTENT_JOBS=(
   standards-pre-commit-content
   standards-pre-push-content
+  standards-pre-push-identity
   standards-gitleaks
   guardrails-remote-pre-commit-content
   guardrails-remote-pre-push-content
 )
-LEFTHOOK_CONTENT_TAGS=(content-scan gitleaks guardrails security)
+LEFTHOOK_CONTENT_TAGS=(commit-identity content-scan gitleaks guardrails security)
 
 printf -v _LF_JOBS '|%s' "${LEFTHOOK_CONTENT_JOBS[@]}"
 _LF_JOBS="${_LF_JOBS#|}"
@@ -44,7 +45,7 @@ LEFTHOOK_SKIP_ENTRY_ERE="(^|[,[:space:]])${_LF_SKIP_KEY}[[:space:]]*[:=][[:space
 LEFTHOOK_LOCAL_ERE='(^|[^[:alnum:]_-])\.?lefthook-local\.(ya?ml|jsonc?|toml)([^[:alnum:]_]|$)'
 
 # shellcheck disable=SC2034  # read by block-no-verify.sh and block-lefthook-content-skip.sh
-LEFTHOOK_CONTENT_SKIP_MSG="The content scans ${_LF_JOBS//|/, } look for secrets and machine paths, so no clone may skip them by job name, by tag (${_LF_TAGS//|/, }) or by skipping all of pre-commit or pre-push. Fix: keep every such entry out of LEFTHOOK_EXCLUDE and lefthook-local, remove the ones that are there in one edit, and fix what the scan reports. If the command only mentions a scan job, as a search or a commit message does, run that part in a separate call that does not hold LEFTHOOK_EXCLUDE or lefthook-local. If the scan itself is broken, fix or revert it on main. Not a fix: skipping the hook another way."
+LEFTHOOK_CONTENT_SKIP_MSG="The content scans ${_LF_JOBS//|/, } look for secrets, machine paths and wrong commit identities, so no clone may skip them by job name, by tag (${_LF_TAGS//|/, }) or by skipping all of pre-commit or pre-push. Fix: keep every such entry out of LEFTHOOK_EXCLUDE and lefthook-local, remove the ones that are there in one edit, and fix what the scan reports. If the command only mentions a scan job, as a search or a commit message does, run that part in a separate call that does not hold LEFTHOOK_EXCLUDE or lefthook-local. If the scan itself is broken, fix or revert it on main. Not a fix: skipping the hook another way."
 
 lefthook::flatten_to() {
   local -n _lf="$1"

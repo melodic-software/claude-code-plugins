@@ -540,7 +540,8 @@ write_fixture() {
   wdir=$1 lines=$2
   write_file src/one.sh 'echo "value %d of %d"' '#!/usr/bin/env bash'
   write_file src/two.sh 'printf "%%s\\n" "line %d of %d"' '#!/usr/bin/env bash'
-  chmod +x "$wdir/src/one.sh" "$wdir/src/two.sh"
+  write_file src/twelve 'echo "entry %d of %d"' '#!/usr/bin/env bash'
+  chmod +x "$wdir/src/one.sh" "$wdir/src/two.sh" "$wdir/src/twelve"
   write_file src/three.py 'print("line %d of %d")' ''
   write_file src/four.js 'export const value%d = "item-%d";' ''
   write_file src/five.ts 'export const total%d: number = %d;' ''
@@ -818,9 +819,9 @@ time_hook() {
 echo "S, one no-op bash -c : spawn, median of 21: $(awk -v us="$S" 'BEGIN { printf "%.2f ms", us / 1e3 }')"
 echo "$ref_line"
 pp_remote="$(git -C "$ROOT" remote get-url origin 2>/dev/null || echo https://example.invalid/repo.git)"
-p() { git -C "$pp/repo" -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false "$@"; }
+p() { git -C "$pp/repo" -c user.name=fixture -c user.email=fixture@users.noreply.github.com -c commit.gpgsign=false "$@"; }
 head_sha="$(git -C "$ROOT" rev-parse HEAD)" || exit 2
-git clone -q --shared --no-checkout "$ROOT" "$pp/repo" && p checkout -q --detach "$head_sha" || exit 2
+git clone -q --shared --no-checkout "$ROOT" "$pp/repo" && git -C "$pp/repo" config commit.gpgsign false && p checkout -q --detach "$head_sha" || exit 2
 if [[ -n "$std_dir" ]]; then
   link_remote_dir "$pp/repo/.git/info/lefthook-remotes/standards" "$std_dir" || {
     echo "GIT HOOK TIME BUDGET: could not link standards remote $std_dir into the push clone." >&2
@@ -833,7 +834,7 @@ for n in $sizes; do ((n > size_max)) && size_max=$n; done
 for n in $sizes; do
   size_now=$n
   write_fixture "$fx" "$n"
-  g add -A && g update-index --chmod=+x src/one.sh src/two.sh || exit 2
+  g add -A && g update-index --chmod=+x src/one.sh src/two.sh src/twelve || exit 2
   time_hook pre-commit "staged fixture files of $n lines each" "$fx"
   p checkout -q --detach "$head_sha" || exit 2
   write_fixture "$pp/repo/hook-budget-fixture" "$n"
