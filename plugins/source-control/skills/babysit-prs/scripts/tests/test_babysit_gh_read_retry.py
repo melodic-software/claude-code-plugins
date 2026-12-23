@@ -596,5 +596,17 @@ class ThePacerCountsEverySend(RetryCase):
         self.assertEqual(self.waits, [])
 
 
+class TheErrorLineNamesTheReset(unittest.TestCase):
+    def test_a_missing_or_unprintable_reset_still_reads(self) -> None:
+        for reset, shown in (
+            (None, "unknown"),
+            (0, "1970-01-01T00:00:00Z"),
+            (1e30, f"epoch second {int(1e30)}"),
+        ):
+            with self.subTest(reset=reset):
+                line = gh.RateLimitExhausted("core", reset, "x").error_line()
+                self.assertTrue(line.endswith(f"is sent before {shown}"), line)
+
+
 if __name__ == "__main__":
     unittest.main()

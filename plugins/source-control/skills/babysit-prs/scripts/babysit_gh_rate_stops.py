@@ -69,18 +69,14 @@ class RateLimitExhausted(BaseException):
         self.server_status = server_status
 
     def error_line(self) -> str:
-        try:
-            reset = (
-                "unknown"
-                if self.reset is None
-                else datetime.fromtimestamp(self.reset, UTC).strftime(
+        reset = "unknown"
+        if self.reset is not None:
+            try:
+                reset = datetime.fromtimestamp(self.reset, UTC).strftime(
                     "%Y-%m-%dT%H:%M:%SZ"
                 )
-            )
-        except (OverflowError, OSError, ValueError):
-            reset = (
-                "unknown" if self.reset is None else f"epoch second {int(self.reset)}"
-            )
+            except (OverflowError, OSError, ValueError):
+                reset = f"epoch second {int(self.reset)}"
         if self.server_status is not None:
             return (
                 "::error title=GitHub server error::"
@@ -129,20 +125,20 @@ def reset_job_stops() -> None:
     _job_causes.clear()
 
 
-def _stop_file() -> str | None:
+def _stop_file() -> Path | None:
     temp = os.environ.get("RUNNER_TEMP")
-    return str(Path(temp) / "api-budget" / "stop") if temp else None
+    return Path(temp) / "api-budget" / "stop" if temp else None
 
 
-def _cause_file() -> str | None:
+def _cause_file() -> Path | None:
     path = _stop_file()
-    return None if path is None else str(Path(path).parent / "cause")
+    return None if path is None else path.with_name("cause")
 
 
 def _read_job_causes() -> list[tuple[str, int, str]]:
     path = _cause_file()
     try:
-        text = Path(path).read_bytes().decode("utf-8", "replace") if path else ""
+        text = path.read_bytes().decode("utf-8", "replace") if path else ""
     except OSError:
         text = ""
     causes: list[tuple[str, int, str]] = []
@@ -171,12 +167,12 @@ def stop_server_status(pool: str, *, now: float | None = None) -> int | None:
     return status
 
 
-def _under_a_file(path: str | None) -> bool:
+def _under_a_file(path: Path | None) -> bool:
     """Whether the nearest existing ancestor of `path` is a file, not a
     directory: the ENOTDIR case, which Windows reports as not found."""
     if path is None:
         return False
-    parent = Path(path).parent
+    parent = path.parent
     for ancestor in (parent, *parent.parents):
         if ancestor.exists():
             return not ancestor.is_dir()
@@ -191,7 +187,7 @@ def _read_job_stops() -> dict[str, int]:
     global _job_stops_error
     path = _stop_file()
     try:
-        text = Path(path).read_bytes().decode("utf-8", "replace") if path else ""
+        text = path.read_bytes().decode("utf-8", "replace") if path else ""
     except OSError as exc:
         if isinstance(exc, FileNotFoundError) and not _under_a_file(path):
             return {}
@@ -238,13 +234,12 @@ def _record_stop(pool: str, reset: float, server_status: int | None = None) -> N
         return
     cause = "limit" if server_status is None else f"server-{server_status}"
     try:
-        stop_path = Path(path)
-        stop_path.parent.mkdir(parents=True, exist_ok=True)
-        with stop_path.open("a", encoding="utf-8", newline="\n") as handle:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8", newline="\n") as handle:
             handle.write(f"{pool} {int(reset)}\n")
         with (
             contextlib.suppress(OSError),
-            (stop_path.parent / "cause").open(
+            path.with_name("cause").open(
                 "a",
                 encoding="utf-8",
                 newline="\n",

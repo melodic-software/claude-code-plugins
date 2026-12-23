@@ -244,26 +244,19 @@ def _fetch_run_attempts(
     job_names: tuple[str, ...],
     env: Mapping[str, str] | None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    def read(path: str) -> Any:
-        return (
-            _transport.gh_json(["api", path], env)
-            if env
-            else _transport.gh_json(["api", path])
-        )
-
     def pages(endpoint: str, label: str, items_key: str | None = None) -> list[Any]:
         return _transport.fetch_paginated_api(
             endpoint, label, items_key=items_key, env_overrides=env
         )
 
-    latest = json_object(read(f"repos/{repo}/actions/runs/{run_id}"))
+    latest = json_object(_api_read(f"repos/{repo}/actions/runs/{run_id}", env))
     count = latest.get("run_attempt")
     if not isinstance(count, int) or isinstance(count, bool) or count < 1:
         raise RuntimeError(f"run {run_id}: no attempt count")
     attempts: list[dict[str, Any]] = []
     for n in range(1, count + 1):
         base = f"repos/{repo}/actions/runs/{run_id}/attempts/{n}"
-        attempt = latest if n == count else json_object(read(base))
+        attempt = latest if n == count else json_object(_api_read(base, env))
         jobs = pages(f"{base}/jobs?per_page=100", f"run {run_id} jobs", "jobs")
         lane_jobs = [job for job in jobs if job.get("name") in job_names]
         for job in jobs:
