@@ -58,6 +58,10 @@ function checkManifestDefaultPaths(filePath, manifest, fail) {
   }
 }
 
+const CANONICAL_GIT_SUBDIR_URL = "https://github.com/melodic-software/claude-code-plugins.git";
+const LOWERCASE_40_HEX_RE = /^[0-9a-f]{40}$/;
+const SEMVER_RE = /^\d+\.\d+\.\d+$/;
+
 function checkCatalogArchivePins(ctx, fail) {
   for (const entry of ctx.catalogEntries ?? []) {
     if (!entry || typeof entry !== "object") continue;
@@ -72,6 +76,44 @@ function checkCatalogArchivePins(ctx, fail) {
   }
 }
 
+function validateGitSubdirPin(entry, marketplacePath, fail) {
+  const source = entry.source;
+  const hasName = typeof entry.name === "string" && entry.name.length > 0;
+  const label = hasName ? entry.name : "(unnamed)";
+  const expectedPath = `plugins/${label}`;
+
+  if (source.url !== CANONICAL_GIT_SUBDIR_URL) {
+    fail(
+      marketplacePath,
+      `git-subdir entry "${label}" must set url to "${CANONICAL_GIT_SUBDIR_URL}"`,
+    );
+  }
+  if (source.ref !== "dist") {
+    fail(marketplacePath, `git-subdir entry "${label}" must pin ref to "dist"`);
+  }
+  if (!LOWERCASE_40_HEX_RE.test(String(source.sha ?? ""))) {
+    fail(marketplacePath, `git-subdir entry "${label}" must pin a 40-hex lowercase sha`);
+  }
+  if (!hasName || source.path !== expectedPath) {
+    fail(marketplacePath, `git-subdir entry "${label}" must set path to "${expectedPath}"`);
+  }
+  if (typeof entry.description !== "string" || entry.description.trim().length === 0) {
+    fail(marketplacePath, `git-subdir entry "${label}" must project a non-empty description`);
+  }
+  if (typeof entry.version !== "string" || !SEMVER_RE.test(entry.version)) {
+    fail(marketplacePath, `git-subdir entry "${label}" must project a valid semver version`);
+  }
+}
+
+export function checkCatalogGitSubdirPins(ctx, fail) {
+  for (const entry of ctx.catalogEntries ?? []) {
+    if (!entry || typeof entry !== "object") continue;
+    const source = entry.source;
+    if (typeof source !== "object" || source === null || source.source !== "git-subdir") continue;
+    validateGitSubdirPin(entry, ctx.marketplacePath, fail);
+  }
+}
+
 export function checkManifestDefaultsAndCatalog(ctx) {
   const result = emptyResult();
   const fail = (filePath, message) => result.failures.push(ctx.formatPath(filePath, message));
@@ -80,6 +122,7 @@ export function checkManifestDefaultsAndCatalog(ctx) {
     checkManifestDefaultPaths(filePath, JSON.parse(ctx.read(filePath)), fail);
   }
   checkCatalogArchivePins(ctx, fail);
+  checkCatalogGitSubdirPins(ctx, fail);
 
   return result;
 }

@@ -1,0 +1,241 @@
+// test-scope: scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/ports.ts
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import { assemblePlugins, checkBundles } from "./assembler.ts";
+import type { FileStat, FsPort } from "./ports.ts";
+
+interface MemEntry {
+  readonly kind: "file" | "symlink";
+  readonly content: Uint8Array;
+  readonly mode: number;
+}
+
+class MemoryFsPort implements FsPort {
+  readonly files = new Map<string, MemEntry>();
+  readonly dirs = new Set<string>();
+
+  addFile(relPath: string, text: string, mode = 0o644): this {
+    this.ensureParents(relPath);
+    this.files.set(relPath, {
+      kind: "file",
+      content: new TextEncoder().encode(text),
+      mode,
+    });
+    return this;
+  }
+
+  addSymlink(relPath: string): this {
+    this.ensureParents(relPath);
+    this.files.set(relPath, {
+      kind: "symlink",
+      content: new Uint8Array(),
+      mode: 0o777,
+    });
+    return this;
+  }
+
+  private ensureParents(relPath: string): void {
+    const parts = relPath.split("/");
+    let cur = "";
+    for (let i = 0; i < parts.length - 1; i += 1) {
+      const segment = parts[i];
+      if (!segment) continue;
+      cur = cur ? `${cur}/${segment}` : segment;
+      this.dirs.add(cur);
+    }
+  }
+
+  exists(relPath: string): boolean {
+    return this.files.has(relPath) || this.dirs.has(relPath);
+  }
+
+  lstat(relPath: string): FileStat | null {
+    const entry = this.files.get(relPath);
+    if (entry) {
+      return {
+        isFile: entry.kind === "file",
+        isDirectory: false,
+        isSymbolicLink: entry.kind === "symlink",
+        mode: entry.mode,
+      };
+    }
+    if (this.dirs.has(relPath)) {
+      return {
+        isFile: false,
+        isDirectory: true,
+        isSymbolicLink: false,
+        mode: 0o755,
+      };
+    }
+    return null;
+  }
+
+  readFile(relPath: string): Uint8Array {
+    const entry = this.files.get(relPath);
+    if (!entry) {
+      throw new Error(`ENOENT: ${relPath}`);
+    }
+    return new Uint8Array(entry.content);
+  }
+
+  readTextFile(relPath: string): string {
+    return new TextDecoder().decode(this.readFile(relPath));
+  }
+
+  writeFile(relPath: string, content: Uint8Array, mode = 0o644): void {
+    this.ensureParents(relPath);
+    this.files.set(relPath, {
+      kind: "file",
+      content: new Uint8Array(content),
+      mode,
+    });
+  }
+
+  copyFile(srcRelPath: string, destRelPath: string, mode?: number): void {
+    const src = this.files.get(srcRelPath);
+    if (!src) {
+      throw new Error(`ENOENT: ${srcRelPath}`);
+    }
+    this.writeFile(destRelPath, src.content, mode ?? src.mode);
+  }
+
+  mkdir(relPath: string): void {
+    const parts = relPath.split("/");
+    let cur = "";
+    for (const part of parts) {
+      if (!part) continue;
+      cur = cur ? `${cur}/${part}` : part;
+      this.dirs.add(cur);
+    }
+  }
+
+  removeDir(relPath: string): void {
+    const prefix = `${relPath}/`;
+    for (const key of [...this.files.keys()]) {
+      if (key === relPath || key.startsWith(prefix)) {
+        this.files.delete(key);
+      }
+    }
+    for (const dir of [...this.dirs]) {
+      if (dir === relPath || dir.startsWith(prefix)) {
+        this.dirs.delete(dir);
+      }
+    }
+  }
+
+  listFiles(relDir: string): readonly string[] {
+    const prefix = `${relDir}/`;
+    const out: string[] = [];
+    for (const key of this.files.keys()) {
+      if (key.startsWith(prefix)) {
+        out.push(key);
+      }
+    }
+    return out.sort();
+  }
+
+  listDirs(relDir: string): readonly string[] {
+    const prefix = `${relDir}/`;
+    const out = new Set<string>();
+    for (const dir of this.dirs) {
+      if (dir.startsWith(prefix)) {
+        const rest = dir.slice(prefix.length);
+        const child = rest.split("/")[0];
+        if (child) out.add(child);
+      }
+    }
+    return [...out].sort();
+  }
+}
+
+function seedFixture(): MemoryFsPort {
+  return new MemoryFsPort()
+    .addFile("lib/helper.sh", "#!/usr/bin/env bash\necho canonical\n", 0o755)
+    .addFile("lib/util.mjs", "export const x = 1;\n", 0o644)
+    .addFile(
+      "scripts/plugin-bundles.txt",
+      [
+        "lib/helper.sh plugins/alpha/scripts/helper.sh",
+        "lib/util.mjs plugins/alpha/lib/util.mjs",
+        "lib/util.mjs plugins/beta/lib/util.mjs",
+      ].join("\n"),
+    )
+    .addFile("plugins/alpha/.claude-plugin/plugin.json", '{"name":"alpha","version":"1.0.0"}')
+    .addFile("plugins/alpha/hooks/run.sh", "#!/usr/bin/env bash\necho run\n", 0o755)
+    .addFile("plugins/beta/.claude-plugin/plugin.json", '{"name":"beta","version":"2.0.0"}')
+    .addFile("plugins/beta/README.md", "# Beta\n");
+}
+
+describe("checkBundles", () => {
+  it("passes when manifest, canonicals, and target plugins exist", () => {
+    const fs = seedFixture();
+    const result = checkBundles(fs);
+    assert.equal(result.ok, true);
+    assert.equal(result.entryCount, 3);
+    assert.deepEqual(result.errors, []);
+  });
+
+  it("reports missing canonicals and missing target plugin manifests", () => {
+    const fs = seedFixture();
+    fs.files.delete("lib/helper.sh");
+    fs.files.delete("plugins/beta/.claude-plugin/plugin.json");
+    const result = checkBundles(fs);
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some((e) => e.includes("missing canonical source: lib/helper.sh")));
+    assert.ok(result.errors.some((e) => e.includes('target plugin "beta" is missing')));
+  });
+
+  it("enforces --strict-no-committed-copies when enabled", () => {
+    const fs = seedFixture();
+    fs.addFile("plugins/alpha/lib/util.mjs", "stale committed copy");
+
+    const phase2a = checkBundles(fs, { strictNoCommittedCopies: false });
+    assert.equal(phase2a.ok, true);
+
+    const phase2b = checkBundles(fs, { strictNoCommittedCopies: true });
+    assert.equal(phase2b.ok, false);
+    assert.ok(
+      phase2b.errors.some((e) => e.includes("committed bundle copy must not exist on main")),
+    );
+  });
+});
+
+describe("assemblePlugins", () => {
+  it("materializes source + mapped canonicals into .dist/plugins/<name>/ preserving +x bits", () => {
+    const fs = seedFixture();
+    const result = assemblePlugins(fs);
+
+    assert.equal(result.plugins.length, 2);
+    assert.equal(
+      fs.readTextFile(".dist/plugins/alpha/scripts/helper.sh"),
+      "#!/usr/bin/env bash\necho canonical\n",
+    );
+    assert.equal(fs.lstat(".dist/plugins/alpha/scripts/helper.sh")?.mode, 0o755);
+    assert.equal(fs.lstat(".dist/plugins/alpha/hooks/run.sh")?.mode, 0o755);
+    assert.equal(fs.lstat(".dist/plugins/alpha/lib/util.mjs")?.mode, 0o644);
+    assert.equal(fs.readTextFile(".dist/plugins/beta/lib/util.mjs"), "export const x = 1;\n");
+  });
+
+  it("supports assembling a single named plugin and cleans stale files in .dist/", () => {
+    const fs = seedFixture();
+    fs.addFile(".dist/plugins/alpha/stale.txt", "old");
+    const result = assemblePlugins(fs, { plugins: ["alpha"] });
+
+    assert.deepEqual(
+      result.plugins.map((p) => p.plugin),
+      ["alpha"],
+    );
+    assert.equal(fs.exists(".dist/plugins/alpha/stale.txt"), false);
+    assert.equal(fs.exists(".dist/plugins/beta/.claude-plugin/plugin.json"), false);
+  });
+
+  it("refuses symlinks in plugin source trees", () => {
+    const fs = seedFixture();
+    fs.addSymlink("plugins/alpha/link.sh");
+    assert.throws(
+      () => assemblePlugins(fs, { plugins: ["alpha"] }),
+      /refusing to assemble symbolic link/u,
+    );
+  });
+});

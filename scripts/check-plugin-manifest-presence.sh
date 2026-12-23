@@ -18,7 +18,7 @@ fi
 
 errors=0
 
-entries="$(jq -r '.plugins[] | [.name, .source] | @tsv' "$MARKETPLACE" | tr -d '\r')"
+entries="$(jq -r '.plugins[] | [.name, (.source | if type == "object" then .path else . end)] | @tsv' "$MARKETPLACE" | tr -d '\r')"
 
 normalize_rel_path() {
   local raw="$1" out="" seg prefix=""

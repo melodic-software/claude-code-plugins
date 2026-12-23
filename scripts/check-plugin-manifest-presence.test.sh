@@ -220,6 +220,74 @@ else
   fail "restored tree should pass (rc=$rc): $out"
 fi
 
+cat >"$MARKETPLACE" <<'EOF'
+{
+  "name": "fixture-marketplace",
+  "owner": {"name": "fixture"},
+  "plugins": [
+    {
+      "name": "alpha",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/alpha",
+        "ref": "dist",
+        "sha": "0123456789abcdef0123456789abcdef01234567"
+      },
+      "description": "alpha plugin",
+      "version": "0.1.0",
+      "category": "development"
+    },
+    {
+      "name": "beta",
+      "source": "./plugins/beta",
+      "category": "development"
+    }
+  ]
+}
+EOF
+out="$(run)"
+rc=$?
+if [[ $rc -eq 0 ]]; then
+  ok "git-subdir object source entries pass alongside relative string entries"
+else
+  fail "git-subdir object source entries should pass (rc=$rc): $out"
+fi
+
+cat >"$MARKETPLACE" <<'EOF'
+{
+  "name": "fixture-marketplace",
+  "owner": {"name": "fixture"},
+  "plugins": [
+    {
+      "name": "alpha",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "../../etc",
+        "ref": "dist",
+        "sha": "0123456789abcdef0123456789abcdef01234567"
+      },
+      "description": "alpha plugin",
+      "version": "0.1.0",
+      "category": "development"
+    },
+    {
+      "name": "beta",
+      "source": "./plugins/beta",
+      "category": "development"
+    }
+  ]
+}
+EOF
+out="$(run)"
+rc=$?
+if [[ $rc -eq 1 ]] && grep -q 'UNSAFE CATALOG SOURCE' <<<"$out" && grep -q 'alpha' <<<"$out"; then
+  ok "git-subdir object source escaping the repo root fails as unsafe"
+else
+  fail "path-escaping git-subdir source should fail (rc=$rc): $out"
+fi
+
 rm -f "$MARKETPLACE"
 out="$(run)"
 rc=$?
