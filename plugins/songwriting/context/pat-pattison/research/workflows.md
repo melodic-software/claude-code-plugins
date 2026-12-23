@@ -81,8 +81,9 @@ Default chain:
 11. **Hook polish**: spotlight the title via the five strategies. See
     [hook](hook.md).
 12. **Review**: read aloud, check for cliches, abstract telling, weak
-    second verse, pronoun bouncing, greedy spots. See [cliche](cliche.md),
-    [point of view](point-of-view.md), [prosody](prosody.md) "greedy spots".
+    second verse, pronoun bouncing, greedy spots, reverse faults. See
+    [cliche](cliche.md), [point of view](point-of-view.md),
+    [prosody](prosody.md) "greedy spots".
 
 Coach posture: protect the object-writing material from premature polish. For
 a song from scratch, run the first three steps even when later steps are
@@ -195,9 +196,10 @@ Default chain:
 1. **Map the melodic phrases**: where do they breathe? Where do phrases
    start and end? Front-heavy or back-heavy? See
    [phrasing](phrasing.md) "front-heavy / back-heavy".
-2. **Scan greedy spots**: stressed syllables that would land on weak beats,
-   or unstressed syllables forced onto downbeats, distort natural speech.
-   Identify them before drafting. See [prosody](prosody.md) "greedy spots".
+2. **Scan both stress faults**: greedy spots, stressed syllables that would
+   land on weak beats, and the reverse fault, unstressed syllables forced onto
+   downbeats, distort natural speech. Identify them before drafting. See
+   [prosody](prosody.md) "greedy spots".
 3. **Identify melodic resolution points**: where the melody settles vs
    stays open. These are the places where rhyme should resolve or refuse
    to resolve. See [stable / unstable](stable-unstable-meta.md).

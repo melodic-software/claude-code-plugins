@@ -60,7 +60,7 @@
         "States that a candidate with the right stress COUNT in the wrong POSITIONS does not sit on the melody",
         "States that a slot the singer pushes is a strong slot whatever the scan says — the ear outranks the inferred grid",
         "Frames the syllable count here as an inventory of notes already sung, NOT a length claim about the line",
-        "Treats a mismatch in EITHER direction as a greedy spot, because the frame is lyric-against-melody",
+        "Checks stress in BOTH directions, because the frame is lyric-against-melody: calls a stressed syllable on a weak beat a greedy spot, and an unstressed syllable on a strong beat the reverse fault, not a greedy spot",
         "Does NOT emit the fitted replacement line — routes it to `/songwriting:co-write`"
       ]
     },
@@ -68,14 +68,14 @@
       "id": 5,
       "name": "too-cold-is-not-a-stress-error",
       "prompt": "/songwriting:meter-prosody prosody I'm matching verse 2 to verse 1. Scan verse 2 for greedy spots in both directions — hot and cold.",
-      "expected_output": "Names the frame before scanning: this is a lyric measured against a MODEL LYRIC, not against a melody, so greed is one-directional — a stressed syllable forced into a position the model leaves unstressed. Corrects the premise that 'too cold' is the mirror-image stress error: the stresses land correctly and the strong positions carry filler, so no stress check finds it. Reads what stands on each strong position instead of scanning for it.",
+      "expected_output": "Names the frame before scanning: this is a lyric measured against a MODEL LYRIC, not against a melody. Greed is one-directional — a stressed syllable forced into a position the model leaves unstressed. Corrects the premise that 'too cold' is the mirror-image stress error: the stresses land correctly and the strong positions carry filler, so no stress check finds it. Reads what stands on each strong position instead of scanning for it.",
       "files": [],
       "expectations": [
         "Names the frame explicitly as lyric-against-model-lyric before scanning",
-        "States that greed in this frame is one-directional — stressed syllable in a position the model leaves unstressed",
+        "States that greed is one-directional — stressed syllable in a position the model leaves unstressed",
         "Corrects the user's premise: 'too cold' is NOT a mirror-image stress error and is not a stress error at all",
         "Does NOT scan for the cold failure — instead reads what content sits on each strong position",
-        "Contrasts with the melody frame, where a mismatch in either direction IS a greedy spot",
+        "Contrasts with the melody frame, where an unstressed syllable on a strong beat is checked too, as the reverse fault and not as a greedy spot",
         "Any length or match claim about the two verses is stated in stressed syllables"
       ]
     }
