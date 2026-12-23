@@ -5,7 +5,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 # shellcheck source=worktree-reap-test-fixtures.sh
 source "$(dirname "${BASH_SOURCE[0]}")/worktree-reap-test-fixtures.sh"
-IFS=$'\t' read -r REPO_DOWN _ORIGIN_DOWN <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_DOWN _ORIGIN_DOWN < <(mkrepo_with_origin) || exit 2
 mkdir -p "$REPO_DOWN/docs/conventions"
 printf '## Workspace environment\n- down: docker compose down\n' >"$REPO_DOWN/docs/conventions/workspace-environment.md"
 git -C "$REPO_DOWN" add docs/conventions/workspace-environment.md
@@ -27,7 +27,7 @@ RUN_DOWN="$(latest_run)"
 assert_contains "workspace-down skips the repo" "$OUT_DOWN" "workspace-down=1"
 assert_dir_exists "workspace-down leaves worktree untouched" "$ROOT_DOWN/wt-down"
 
-IFS=$'\t' read -r REPO_PROC _ORIGIN_PROC <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_PROC _ORIGIN_PROC < <(mkrepo_with_origin) || exit 2
 ROOT_PROC="$TEST_TMPDIR/root-proc"
 mkdir -p "$ROOT_PROC"
 git -C "$REPO_PROC" worktree add -q --no-track -b feat/proc-wt "$ROOT_PROC/wt-held" origin/main >/dev/null 2>&1
@@ -71,7 +71,7 @@ assert_exit "malformed in-use report refuses reap with exit 3" 3 "$?"
 assert_contains "malformed in-use report explains unreadable JSON" "$OUT_BAD_RPT" "unreadable"
 assert_dir_exists "worktree survives malformed in-use report" "$ROOT_PROC/wt-held"
 
-IFS=$'\t' read -r REPO_ROLL _ORIGIN_ROLL <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_ROLL _ORIGIN_ROLL < <(mkrepo_with_origin) || exit 2
 ROOT_ROLL="$TEST_TMPDIR/root-roll"
 mkdir -p "$ROOT_ROLL"
 git -C "$REPO_ROLL" worktree add -q --no-track -b feat/roll "$ROOT_ROLL/wt-roll" origin/main >/dev/null 2>&1
@@ -133,8 +133,8 @@ assert_exit "a reap without lib/worktree-holders.sh beside it refuses with exit 
 assert_contains "the refusal names the missing holder library" "$LONE_ERR" "lib/worktree-holders.sh not found"
 assert_dir_exists "the reap refused for its holder library leaves the held worktree" "$ROOT_PROC/wt-held"
 
-IFS=$'\t' read -r REPO_RL1 _ORIGIN_RL1 <<<"$(mkrepo_with_origin)"
-IFS=$'\t' read -r REPO_RL2 _ORIGIN_RL2 <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_RL1 _ORIGIN_RL1 < <(mkrepo_with_origin) || exit 2
+IFS=$'\t' read -r REPO_RL2 _ORIGIN_RL2 < <(mkrepo_with_origin) || exit 2
 ROOT_RL="$TEST_TMPDIR/root-rl"
 mkdir -p "$ROOT_RL"
 git -C "$REPO_RL1" worktree add -q --no-track -b feat/rl1 "$ROOT_RL/wt-rl1" origin/main >/dev/null 2>&1
@@ -166,7 +166,7 @@ assert_contains "rate limit triggers backoff message" "$OUT_RL" "rate limit; the
 assert_contains "rate limit total counts 1 gh call" "$OUT_RL" "gh calls 1;"
 assert_eq "rate limit stops second repo from calling gh" "1" "$(wc -l <"$RL_GH_LOG" | tr -d ' ')"
 
-IFS=$'\t' read -r REPO_CARRY _ORIGIN_CARRY <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_CARRY _ORIGIN_CARRY < <(mkrepo_with_origin) || exit 2
 ROOT_CARRY="$TEST_TMPDIR/root-carry"
 mkdir -p "$ROOT_CARRY"
 git -C "$REPO_CARRY" worktree add -q --no-track -b feat/carry-dir "$ROOT_CARRY/wt-carry-dir" origin/main >/dev/null 2>&1

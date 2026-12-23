@@ -5,7 +5,7 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$HERE/render.sh"
 CATALOG="$HERE/testdata/fixture.md"
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/empty-project"
 export CLAUDE_PROJECT_DIR="$TMP/empty-project"

@@ -12,7 +12,7 @@ SUT="$ROOT/scripts/ci-prepare-base-config.sh"
 # shellcheck source=test-git-helpers.sh
 . "$ROOT/scripts/test-git-helpers.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 SEED="$TMP_ROOT/seed"
