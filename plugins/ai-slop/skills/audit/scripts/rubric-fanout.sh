@@ -337,7 +337,7 @@ cmd_plan() {
 
   local -a lists=() plists=() words=() counts=()
   local -A absdir=()
-  local b=0 w dir ap
+  local cur="" cur_p="" cur_w=0 cur_n=0 w dir ap
   for i in $ordered; do
     w=""
     [[ -f "${paths[$i]}" && -r "${paths[$i]}" ]] && w="$(wc -w <"${paths[$i]}" 2>/dev/null)"
@@ -346,7 +346,13 @@ cmd_plan() {
       echo "$ME: plan: cannot read ${paths[$i]}; counted as 0 words" >&2
       w=0
     }
-    [[ "${counts[$b]:-0}" -gt 0 && $((words[b] + w)) -gt "$budget" ]] && b=$((b + 1))
+    if [[ "$cur_n" -gt 0 && $((cur_w + w)) -gt "$budget" ]]; then
+      lists+=("$cur")
+      plists+=("$cur_p")
+      words+=("$cur_w")
+      counts+=("$cur_n")
+      cur="" cur_p="" cur_w=0 cur_n=0
+    fi
     ap="${paths[$i]}"
     case "$ap" in
       /* | [A-Za-z]:[/\\]*) ;;
@@ -358,13 +364,17 @@ cmd_plan() {
         ;;
     esac
     [[ -f "$ap" && -r "$ap" ]] || echo "$ME: plan: sidecar path unreadable: $ap" >&2
-    plists[b]+="$ap"$'\n'
-    lists[b]+="${keys[$i]}"$'\n'
-    words[b]=$((${words[$b]:-0} + w))
-    counts[b]=$((${counts[$b]:-0} + 1))
+    cur_p+="$ap"$'\n'
+    cur+="${keys[$i]}"$'\n'
+    cur_w=$((cur_w + w))
+    cur_n=$((cur_n + 1))
   done
+  lists+=("$cur")
+  plists+=("$cur_p")
+  words+=("$cur_w")
+  counts+=("$cur_n")
 
-  local width=${#lists[@]} nn list scope="" digest digests=""
+  local width=${#lists[@]} b nn list scope="" digest digests=""
   width=${#width}
   [[ "$width" -lt 2 ]] && width=2
   for b in "${!lists[@]}"; do
@@ -498,10 +508,8 @@ cmd_extract() {
 }
 
 header() {
-  # shellcheck disable=SC2016  # an awk program, not a shell expansion
-  tr -d '\r' <"$1" | awk -v name="$2:" '
-    index($0, name) == 1 { n++; value = substr($0, length(name) + 1) }
-    END { if (n != 1) exit 1; gsub(/[[:space:]]/, "", value); printf "%s", value }'
+  [[ "$(tr -d '\r' <"$1" | grep -c "^$2:")" == 1 ]] || return 1
+  tr -d '\r' <"$1" | sed -n "s/^$2:[[:space:]]*//p" | tr -d '[:space:]'
 }
 
 status_rows() {
@@ -597,18 +605,16 @@ cmd_merge() {
     files+=("$RESULTS/rubric-batch-$nn.md")
     scope+="$nn"$'\t'"$RESULTS/rubric-batch-$nn.md"$'\n'
   done <<<"$rows"
-  local f stale=""
+  local list stale=""
   if [[ -f "$BATCHES/cues.txt" && -r "$BATCHES/cues.txt" ]]; then
     cues="$BATCHES/cues.txt"
     if [[ "$(tr -d '\r' <"$cues" | sed -n 's/^scope_digest=//p')" != "$(
-      for f in "${files[@]}"; do
-        header "$f" batch
-        echo
-      done | sha256 | cut -d' ' -f1
+      for list in "$BATCHES"/batch-*.txt; do batch_digest "$list"; done | sha256 | cut -d' ' -f1
     )" ]]; then
       cues="" stale=1
     fi
   fi
+  local f
   {
     awk '
       { sub(/\r$/, "") }
