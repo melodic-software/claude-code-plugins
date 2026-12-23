@@ -86,21 +86,35 @@ citations() {
   ' "${rules[@]}"
 }
 
+cited=()
+declare -A tracked=() owner_tracked=()
+while IFS=$'\t' read -r rule path qualifier; do
+  cited+=("$rule"$'\t'"$path"$'\t'"$qualifier")
+  [[ "$qualifier" == plugin ]] || tracked["$path"]=0
+done < <(citations)
+if ((${#tracked[@]})); then
+  while IFS= read -r -d '' path; do
+    tracked["$path"]=1
+  done < <(git -C "$ROOT" ls-files -z -- "${!tracked[@]}" 2>/dev/null)
+fi
+
 checked=0
 drift=0
-while IFS=$'\t' read -r rule path qualifier; do
+for citation in ${cited+"${cited[@]}"}; do
+  IFS=$'\t' read -r rule path qualifier <<<"$citation"
   checked=$((checked + 1))
   [[ "$qualifier" == plugin ]] && continue
   if [[ "$qualifier" == repo:* ]]; then
     owner="${qualifier#repo:}"
     owner="${owner%%/*}"
-    [[ -z "$(git -C "$ROOT" ls-files -- "$owner")" ]] && continue
+    [[ -n "${owner_tracked[$owner]+set}" ]] || owner_tracked["$owner"]="$(git -C "$ROOT" ls-files -- "$owner" | head -n 1)"
+    [[ -z "${owner_tracked[$owner]}" ]] && continue
   fi
-  if ! git -C "$ROOT" ls-files --error-unmatch -- "$path" >/dev/null 2>&1; then
+  if [[ "${tracked[$path]}" == 0 ]] && ! git -C "$ROOT" ls-files --error-unmatch -- "$path" >/dev/null 2>&1; then
     printf 'DRIFT: %s cites %s: not tracked\n' "$rule" "$path"
     drift=1
   fi
-done < <(citations)
+done
 
 [[ $drift -eq 0 ]] && echo "No drift detected."
 printf 'checked: %d citation(s)\n' "$checked"

@@ -476,6 +476,7 @@ take_lock_dir() {
 
 acquire_lock() {
   local now="$1" stamp pid parent boot_now
+  repo_marker_key >/dev/null # caches the key here, for the subshells that call ledger_path
   LOCK_DIR="$(dirname "$(ledger_path)")/.restart-consumer-lock"
   parent="$(dirname "$LOCK_DIR")"
   if ! mkdir -p "$parent" 2>/dev/null && [[ ! -d "$parent" ]]; then
@@ -533,25 +534,7 @@ now_epoch() {
 
 # RFC3339 UTC from an epoch without `date -d` / `date -r`, neither of which is
 # portable across GNU and BSD date (the repo's shell-portability lint bans both).
-iso_utc() {
-  awk -v e="$1" 'BEGIN {
-    days = int(e / 86400); rem = e % 86400
-    h = int(rem / 3600); m = int((rem % 3600) / 60); s = rem % 60
-    y = 1970
-    while (1) {
-      leap = ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0)
-      yd = leap ? 366 : 365
-      if (days < yd) break
-      days -= yd; y++
-    }
-    leap = ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0)
-    split("31 28 31 30 31 30 31 31 30 31 30 31", ml, " ")
-    if (leap) ml[2] = 29
-    mo = 1
-    while (days >= ml[mo]) { days -= ml[mo]; mo++ }
-    printf "%04d-%02d-%02dT%02d:%02d:%02dZ", y, mo, days + 1, h, m, s
-  }'
-}
+iso_utc() { jq -nr --argjson e "$((10#$1))" '$e | todate'; }
 
 sanitize() { printf '%s' "$1" | tr -d '\r\n|`' | cut -c1-200; }
 
@@ -631,13 +614,14 @@ resolve_issue_by_marker() {
 lane_comment_bodies() {
   local lane="$1" repo="$2" issue="$3" raw
   if [[ -n "$TELEMETRY_JSON_FILE" ]]; then
-    jq -c --arg l "$lane" '[ (.[$l] // [])[] | .body // "" ]' "$TELEMETRY_JSON_FILE" 2>/dev/null || return 1
+    jq -c --arg l "$lane" --arg s "$SENTINEL_PREFIX" \
+      '[ (.[$l] // [])[] | .body // "" | select(contains($s)) ]' "$TELEMETRY_JSON_FILE" 2>/dev/null || return 1
     return 0
   fi
   raw="$(gh api --paginate "repos/$repo/issues/$issue/comments?per_page=100" \
     -q '.[] | {body, login: .user.login}' 2>/dev/null)" || return 1
-  printf '%s' "$raw" | jq -s -c --arg me "$WRITE_IDENTITY" \
-    '[ .[] | select(.login == $me) | .body // "" ]' 2>/dev/null || return 1
+  printf '%s' "$raw" | jq -s -c --arg me "$WRITE_IDENTITY" --arg s "$SENTINEL_PREFIX" \
+    '[ .[] | select(.login == $me) | .body // "" | select(contains($s)) ]' 2>/dev/null || return 1
 }
 
 extract_state_block() {
@@ -687,8 +671,6 @@ ledger_decision() {
 
 ledger_writable() {
   local ledger dir
-  ((DRY_RUN)) && return 0
-  [[ "$ACTION" == "run" ]] || return 0
   ledger="$(ledger_path)"
   dir="$(dirname "$ledger")"
   mkdir -p "$dir" 2>/dev/null || [[ -d "$dir" ]] || return 1
@@ -728,6 +710,12 @@ fail_lane() {
   EXIT_STATUS="$2"
 }
 
+config_error() {
+  local lane="$1" detail="$2" now="$3"
+  record "$lane" "error" "$detail" null "$now"
+  fail_lane "config-error($lane)" 3
+}
+
 lane_selected() {
   ((${#TARGET_LANES[@]})) || return 0
   local t
@@ -746,22 +734,19 @@ process_lane() {
   repo="$(lane_telemetry_field "$idx" repo)"
   [[ -n "$repo" ]] || repo="$TARGET_REPO"
   if [[ -n "$repo" ]] && ! valid_repo_slug "$repo"; then
-    record "$lane" "error" "invalid telemetry repo in config: $(sanitize "$repo")" null "$now"
-    fail_lane "config-error($lane)" 3
+    config_error "$lane" "invalid telemetry repo in config: $(sanitize "$repo")" "$now"
     return 0
   fi
 
   issue="$(lane_telemetry_field "$idx" issue)"
   if [[ -n "$issue" && ! "$issue" =~ ^[0-9]+$ ]]; then
-    record "$lane" "error" "telemetry.issue is not a number: $(sanitize "$issue")" null "$now"
-    fail_lane "config-error($lane)" 3
+    config_error "$lane" "telemetry.issue is not a number: $(sanitize "$issue")" "$now"
     return 0
   fi
   if [[ -z "$issue" && -z "$TELEMETRY_JSON_FILE" ]]; then
     author="$(lane_telemetry_field "$idx" author)"
     if [[ -n "$author" && ! "$author" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]]; then
-      record "$lane" "error" "telemetry.author is not a GitHub user login: $(sanitize "$author")" null "$now"
-      fail_lane "config-error($lane)" 3
+      config_error "$lane" "telemetry.author is not a GitHub user login: $(sanitize "$author")" "$now"
       return 0
     fi
     if ! issue="$(resolve_issue_by_marker "$repo" "$lane" "$author")"; then
@@ -788,7 +773,6 @@ process_lane() {
   sibling_instance=""
   for ((i = 0; i < n; i++)); do
     body="$(jq -r ".[$i]" <<<"$bodies")"
-    [[ "$body" == *"$SENTINEL_PREFIX"* ]] || continue
     lane_comment_marker_matches "$body" "$marker" "$instance" || continue
     state="$(extract_state_block "$body")" || continue
     found=1
