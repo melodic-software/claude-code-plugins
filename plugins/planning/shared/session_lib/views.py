@@ -12,7 +12,7 @@ from session_lib.constants import (
     REACTIONS,
     UPLOAD_ACCEPTED,
 )
-from session_lib.runtime import facade, question_shape
+from session_lib.runtime import facade
 from session_lib.text import (
     _answers,
     _flat,
@@ -32,13 +32,10 @@ class ViewsMixin:
         if self._base_cache and self._base_cache[0] == st["rev"]:
             return self._base_cache[1]
         active = {p for p in st["people"] if self._active(p)}
+        questions = [_question_view(q) for q in st["questions"]]
         folded = {
-            q["id"]: {
-                a["key"]
-                for a in q["alternatives"]
-                if question_shape.restates(a["text"], q.get("recommendation"))
-            }
-            for q in st["questions"]
+            q["id"]: {a["key"] for a in q["alternatives"] if a.get("restates")}
+            for q in questions
         }
         cards = {
             qid: [
@@ -83,7 +80,7 @@ class ViewsMixin:
             "settings": st["session"]["settings"],
             "rounds": st["rounds"],
             "round": {"n": cur["n"], "status": cur["status"]["kind"]} if cur else None,
-            "questions": [_question_view(q) for q in st["questions"]],
+            "questions": questions,
             "cards": cards,
             "locks": st["locks"],
             "suggestions": suggestions,
@@ -253,11 +250,7 @@ class ViewsMixin:
 
     def _masked_chat(self, msgs, pid):
         """Mask other participants' reaction pids when names are hidden from viewer pid."""
-        me = self._person(pid)
-        if (
-            me["role"] in ("owner", "leader")
-            or self.state["session"]["settings"]["names"] == "full"
-        ):
+        if not self._names_hidden_from(pid):
             return msgs
         return [
             {

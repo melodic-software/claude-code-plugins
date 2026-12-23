@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
+from typing import Any
+
 from session_lib.constants import (
     ASK_CLAUDE,
     CHAT_EMOJI,
@@ -24,7 +27,6 @@ from session_lib.text import (
     _bool,
     _choice,
     _ident,
-    _question_view,
     _text,
     clip,
     one_line,
@@ -40,12 +42,21 @@ class ProposalsChatMixin:
             raise DomainError(404, "no-such-proposal", f"No proposal {prop_id}.")
         return p
 
+    @staticmethod
+    def _proposal_in(prop: dict[str, Any], allowed: Sequence[str]) -> None:
+        """Raise 409 when prop is not in one of the allowed statuses."""
+        status = prop["status"]["kind"]
+        if status not in allowed:
+            raise DomainError(
+                409,
+                "wrong-status",
+                f"Proposal {prop['id']} is {status}.",
+                status=status,
+            )
+
     def propose(self, pid, body):
         text = _text(body, "text")
-        now = self.now()
-        with self._tx():
-            self._writer(pid)
-            self._throttle(pid, "propose", now)
+        with self._write_as(pid, "propose"):
             text = self._tokenize(pid, text)
             if (
                 sum(
@@ -65,7 +76,6 @@ class ProposalsChatMixin:
                 pid, text, {"kind": "direct"}, self._attachments(pid, body)
             )
             self._notify_mentions(text, pid, "in a proposal")
-        self._wrote(pid, "propose", now)
         return {"id": prop["id"]}
 
     def _new_proposal(self, author, text, via, att=()):
@@ -93,23 +103,11 @@ class ProposalsChatMixin:
         with self._tx():
             self._moderator(pid)
             prop = self._proposal(_ident(body, "id"))
-            kind = prop["status"]["kind"]
-            if kind not in PROPOSAL_ACTIONS[action]:
-                raise DomainError(
-                    409,
-                    "wrong-status",
-                    f"Proposal {prop['id']} is {kind}.",
-                    status=kind,
-                )
+            self._proposal_in(prop, PROPOSAL_ACTIONS[action])
             out = {}
             if action == "question":
                 n = self._next_round_n()
-                if self._round_size(n) >= self.round_max:
-                    raise DomainError(
-                        409,
-                        "round-full",
-                        f"Round {n} already holds {self.round_max} questions.",
-                    )
+                self._check_question_slot(n)
                 out = self._proposal_question(pid, prop, n)
             elif action == "park":
                 prop["status"] = {"kind": "parked", "by": pid}
@@ -135,31 +133,51 @@ class ProposalsChatMixin:
                 )
             return {"status": prop["status"]["kind"], **out}
 
-    def _proposal_question(self, pid, prop, n):
-        """Create a gather question in round n from prop and notify its author."""
-        q = {
-            "id": self._next_qid(),
+    def _gather_question(
+        self,
+        prop: dict[str, Any],
+        round_n: int,
+        origin: dict[str, Any],
+        known: Iterable[str] = (),
+    ) -> dict[str, Any]:
+        """Build the default text gather question for prop, with an id not in known."""
+        return {
+            "id": self._next_qid(known),
             "text": prop["text"],
             "alternatives": [],
             "dependsOn": [],
-            "round": n,
+            "round": round_n,
             "purpose": "gather",
             "format": {"kind": "text"},
             "answerScope": "person",
             "references": [],
-            "origin": {"kind": "host", "proposal": prop["id"], "by": pid},
+            "origin": origin,
             "needsReview": [],
         }
+
+    def _promote(
+        self,
+        prop: dict[str, Any],
+        q: dict[str, Any],
+        n: int,
+        actor: str | None = None,
+    ) -> dict[str, Any]:
+        """Add q to round n from prop and notify its author unless they are actor."""
         self._add_question(q)
         prop["status"] = {"kind": "question", "question": q["id"]}
         self._notify(
             prop["pid"],
             "proposal",
             f"Your proposal became question {q['id']}, in round {n}.",
-            actor=pid,
+            actor=actor,
             qid=q["id"],
         )
         return {"question": q["id"], "round": n}
+
+    def _proposal_question(self, pid, prop, n):
+        """Create a gather question in round n from prop and notify its author."""
+        origin = {"kind": "host", "proposal": prop["id"], "by": pid}
+        return self._promote(prop, self._gather_question(prop, n, origin), n, pid)
 
     def approve_proposals(self, pid, body):
         """POST /api/proposal/all: owner promotes a batch of new proposals atomically."""
@@ -176,13 +194,7 @@ class ProposalsChatMixin:
             self._owner(pid)
             props = [self._proposal(i) for i in ids]
             for prop in props:
-                if prop["status"]["kind"] != "new":
-                    raise DomainError(
-                        409,
-                        "wrong-status",
-                        f"Proposal {prop['id']} is {prop['status']['kind']}.",
-                        status=prop["status"]["kind"],
-                    )
+                self._proposal_in(prop, ("new",))
             n = self._next_round_n()
             room = self.round_max - self._round_size(n)
             if len(props) > room:
@@ -250,9 +262,7 @@ class ProposalsChatMixin:
                     )
                     skip = (to["pid"],)
             refused = (
-                self._ask_from(msg, pid, None, now, msg=msg["id"])
-                if ASK_CLAUDE.search(text)
-                else None
+                self._ask_from(msg, pid, None, now) if ASK_CLAUDE.search(text) else None
             )
             st["chat"].append(msg)
             del st["chat"][: -facade.MAX_CHAT]
@@ -262,7 +272,7 @@ class ProposalsChatMixin:
             self._wrote(pid, "request", now)
         return self._posted(msg, refused)
 
-    def _ask_from(self, post, pid, q, now, **where):
+    def _ask_from(self, post, pid, q, now):
         """File an @Claude ask request for a chat message or discussion comment."""
         try:
             spec = RequestSpec(
@@ -270,7 +280,7 @@ class ProposalsChatMixin:
                 text=post["text"],
                 runner="host",
                 now=now,
-                msg=where.get("msg"),
+                msg=post["id"] if q is None else None,
                 att=post.get("attachments", ()),
             )
             post["request"] = self._new_request(pid, q, spec)["id"]
@@ -417,7 +427,7 @@ class ProposalsChatMixin:
             self._guest_q_cache = (
                 st["rev"],
                 _guest_questions(
-                    [_question_view(q) for q in st["questions"]],
+                    self._base()["questions"],
                     prototype_tiers(st["session"]["settings"]),
                 ),
             )
