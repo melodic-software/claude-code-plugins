@@ -4,21 +4,45 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import process from "node:process";
 import { describe, it } from "node:test";
 
 import { createNodeFsPort, createNodeGitPort } from "./adapters.ts";
 
+process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
+
+function isolatedGitEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  for (const key of [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_PREFIX",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_CONFIG",
+  ]) {
+    delete env[key];
+  }
+  env.GIT_CONFIG_GLOBAL = "/dev/null";
+  env.GIT_CONFIG_NOSYSTEM = "1";
+  return env;
+}
+
 function initTempGitRepo(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plugin-bundles-adapters-"));
-  execFileSync("git", ["init", "-q"], { cwd: dir });
-  execFileSync("git", ["config", "user.name", "Test"], { cwd: dir });
-  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: dir });
+  const env = isolatedGitEnv();
+  execFileSync("git", ["init", "-q"], { cwd: dir, env });
+  execFileSync("git", ["config", "user.name", "Test"], { cwd: dir, env });
+  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: dir, env });
+  execFileSync("git", ["config", "commit.gpgsign", "false"], { cwd: dir, env });
   fs.mkdirSync(path.join(dir, "plugins", "alpha"), { recursive: true });
   fs.writeFileSync(path.join(dir, ".gitignore"), ".env\n");
   fs.writeFileSync(path.join(dir, "plugins", "alpha", "keep.txt"), "tracked\n");
   fs.writeFileSync(path.join(dir, "plugins", "alpha", ".env"), "SECRET=1\n");
-  execFileSync("git", ["add", ".gitignore", "plugins/alpha/keep.txt"], { cwd: dir });
-  execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: dir });
+  execFileSync("git", ["add", ".gitignore", "plugins/alpha/keep.txt"], { cwd: dir, env });
+  execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: dir, env });
   return dir;
 }
 

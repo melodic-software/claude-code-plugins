@@ -278,11 +278,9 @@ describe("assemblePlugins", () => {
       ].join("\n"),
     );
 
-    // Selective assembly of alpha does not touch beta's old output
     assemblePlugins(fs, { plugins: ["alpha"] });
     assert.equal(fs.exists(".dist/plugins/beta/.claude-plugin/plugin.json"), true);
 
-    // Full assembly prunes removed plugin beta
     assemblePlugins(fs);
     assert.equal(fs.exists(".dist/plugins/beta/.claude-plugin/plugin.json"), false);
     assert.equal(fs.exists(".dist/plugins/alpha/.claude-plugin/plugin.json"), true);

@@ -210,7 +210,6 @@ describe("publishDistRelease", () => {
       /allowBootstrap/u,
     );
 
-    // Retry with the exact same originalSpec must succeed because nothing was mutated on disk.
     const bootstrapped = publishDistRelease(port, {
       distDir: ".dist",
       date: "2026-12-23",

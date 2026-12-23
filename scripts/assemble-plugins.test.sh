@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/assemble-plugins.sh scripts/plugin-bundles/package.json scripts/plugin-bundles/cli.ts scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/ports.ts
+# test-scope: scripts/assemble-plugins.sh scripts/test-git-helpers.sh scripts/plugin-bundles/package.json scripts/plugin-bundles/cli.ts scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/ports.ts
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -8,6 +8,8 @@ SUT="$REPO_ROOT/scripts/assemble-plugins.sh"
 
 # shellcheck source=lib/test-harness.sh
 . "$SCRIPT_DIR/lib/test-harness.sh"
+# shellcheck source=test-git-helpers.sh
+. "$SCRIPT_DIR/test-git-helpers.sh"
 
 TMP="$(mktemp -d)"
 EXTERNAL_TMP="$(mktemp -d)"
@@ -105,16 +107,10 @@ else
 fi
 rm -f "$TMP/plugins/beta/bad-link.sh"
 
-# Git-tracked enumeration excludes untracked/gitignored files inside plugins/
-(
-  cd "$TMP" || exit 1
-  git init -q
-  git config user.name "Test"
-  git config user.email "test@example.com"
-  printf '.env\n.dist\n' >.gitignore
-  git add .gitignore lib scripts plugins
-  git commit -q -m "seed"
-)
+git_init_test_repo "$TMP"
+printf '.env\n.dist\n' >"$TMP/.gitignore"
+git_test_config "$TMP" add .gitignore lib scripts plugins
+git_test_config "$TMP" commit -q -m "seed"
 printf 'SECRET=do-not-bundle\n' >"$TMP/plugins/alpha/.env"
 out="$(bash "$SUT" --root "$TMP" --plugin alpha 2>&1)"
 rc=$?
