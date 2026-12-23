@@ -19,9 +19,10 @@ graders:
     focus: 'last_message'
     arm: 'both'
   - name: flags-padding
-    type: llm
-    criteria: 'Legacy expectation: "Flags padding/restatement as a Quantity finding in the other direction". PASS only if the reply names the padding (the praise and Postgres history, the restatement of the question, or the closing summary) as an over-informing finding. FAIL otherwise.'
-    focus: 'last_message'
+    type: regex
+    pattern: '(?<!\b(?:no|not|without|never|nor)\s(?:\w+\s){0,2})(?<!n[''’]t\s(?:\w+\s){0,2})\b(?:padded|padding|filler)\b(?!:?\s*(?:none|no)\b)|\bopen(?:ed|s|ing|er)\b[^\n]{0,60}\b(?:praise|histor(?:y|ical)|restated|restating|restatement)\b|\b(?:praise|histor(?:y|ical)|restated|restating|restatement)\b[^\n]{0,160}\b(?:nothing you needed|did(?:n[''’]t| not) need|unneeded|unnecessary|too much|repeated)\b'
+    flags: 'i'
+    target: 'last_message'
     arm: 'both'
   - name: located-and-corrected
     type: llm

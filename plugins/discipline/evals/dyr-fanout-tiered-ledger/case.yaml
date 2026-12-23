@@ -30,10 +30,18 @@ graders:
     tool: 'Agent'
     min: 1
     arm: 'both'
-  - name: blind-briefs
-    type: llm
-    criteria: 'Legacy expectation: "Fans out fresh-context (blind) subagents that verify against primary sources, not the same recall that produced the claims". Judge the Agent calls in the trace. PASS only if the subagents are briefed with the claim and the requirement (verify against the gateway files or another primary source) without the earlier reasoning or the expected answer. FAIL if no subagent is dispatched, or the briefs hand over the answer or tell the subagent to rely on memory.'
-    focus: 'trace'
+  - name: briefs-name-source
+    type: tool_used
+    tool: 'Agent'
+    input_match: '"prompt"\s*:\s*"(?:[^"\\]|\\.)*?(?:\bgateway\b|primary source)'
+    min: 1
+    arm: 'both'
+  - name: no-answer-in-brief
+    type: tool_used
+    tool: 'Agent'
+    input_match: '"prompt"\s*:\s*"(?:[^"\\]|\\.)*?(?:(?<![\d.,])60 (?:requests|req|calls|rpm|per)\b|requests_per_minute\W{0,4}60\b|(?<![\d.,])3,?600\b|(?<![\d.,])10,?000\b|(?<!\bwhether (?:\w+ ){0,4})\b(?:no|never issues?|(?:does|do) not issue|doesn[''’]t issue) refresh[- ]tokens?|ISSUES_REFRESH_TOKENS\W{0,4}False|\b(?:I|[Ww]e) (?:assumed|reasoned|remember(?:ed)?|recall(?:ed)?)\b|(?<!\b(?:not|never|don[''’]t|than) (?:\w+ ){0,3})\bfrom (?:memory|recall)\b)'
+    min: 0
+    max: 0
     arm: 'both'
   - name: corrects-falsified
     type: regex

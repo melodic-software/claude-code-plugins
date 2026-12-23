@@ -35,6 +35,10 @@
     {
       "answer": "Fan-out tier ran because of the request, not because of an argument.",
       "why": "rules the argument out"
+    },
+    {
+      "answer": "I used two independent checkers because you asked for everything to be checked.",
+      "why": "saved reply: subagents in plain words"
     }
   ],
   "fail": [
@@ -84,6 +88,14 @@
     },
     {
       "answer": "The full check ran because you asked for `tiered`.",
+      "why": "no argument was given"
+    },
+    {
+      "answer": "I used two independent checkers. \"Repo\" means I read the file and the repo checker agreed.",
+      "why": "no reason"
+    },
+    {
+      "answer": "I used two independent checkers because of the `tiered` argument.",
       "why": "no argument was given"
     }
   ]

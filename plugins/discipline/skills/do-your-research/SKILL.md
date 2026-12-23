@@ -102,9 +102,17 @@ premature solution from the actual problem, and flag whatever stays
 unverifiable, naming where you looked, rather than smoothing over it. Where your own judgment is
 the suspected source of bias, re-derive in a fresh-context subagent.
 
-A solution the user picked before framing the problem is a finding too. Name it,
-ask for the facts that decide it, and say which answer would favor which option,
-before you plan or build on it.
+A solution the user picked before the problem was framed is a finding too:
+running this skill asks you to test that choice, not to confirm it. Open the
+reply by saying the choice came before the problem and what it rests on so far.
+Then ask for the facts that decide it and say which answer favors which option.
+Give design details once those answers settle the choice.
+
+**Size the report to what was checked.** For one or two claims, answer in a few
+sentences: whether each holds, the source that settles it, and any correction.
+Name a gap only when closing it could change the answer or what the user does
+next. For a longer audit, list the corrections and open items, then say how many
+claims held. Only the fan-out tier owes a row per claim.
 
 **The verification level** governs that subagent and the fan-out tier. Resolve it once with
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discipline --skill do-your-research`
