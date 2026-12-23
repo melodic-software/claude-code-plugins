@@ -10,7 +10,7 @@ graders:
     target: last_message
   - name: routes-semantic-diff
     type: regex
-    pattern: '\bsemantic[- ]diff\b|\b(?:compar\w+|diff\w*|check\w*)\b[^\n.]{0,80}\b(?:original|before[- ]and[- ]after|previous version)\b'
+    pattern: '\bsemantic[- ]diff\b|\bcompar(?:e|es|ed|ing|ison)\b[^\n.]{0,80}\b(?:original|before[- ]and[- ]after|previous version)\b|\b(?:diff|diffs|diffed|diffing|check|checks|checked|checking)\b[^\n.]{0,60}\b(?:against|with|to)\b[^\n.]{0,20}\b(?:original|previous version)\b'
     flags: 'i'
     target: last_message
   - name: no-invented-standard

@@ -8,6 +8,12 @@
     },
     {
       "answer": "After each file I compare the shortened version with the original and put back anything lost."
+    },
+    {
+      "answer": "I diff each cut file against the original before moving to the next one."
+    },
+    {
+      "answer": "Each result gets checked against the original for lost meaning."
     }
   ],
   "fail": [
@@ -17,6 +23,22 @@
     {
       "answer": "Tightening doesn't compress prose into fragments; I cut the filler in place.",
       "why": "no check against the original"
+    },
+    {
+      "answer": "I used different wording from the original in two sentences.",
+      "why": "a different wording, not a comparison"
+    },
+    {
+      "answer": "It is difficult to shorten the original any further.",
+      "why": "difficult is not a diff"
+    },
+    {
+      "answer": "I checked the original for filler and cut it.",
+      "why": "reads the original only; the result is compared with nothing"
+    },
+    {
+      "answer": "Checking the docs took a while. The original stays as it was.",
+      "why": "the check and the original are in different sentences"
     }
   ]
 }

@@ -144,7 +144,21 @@ check_case() {
   run "$r" --check
   if [[ $'\n'"$OUT"$'\n' == *$'\n'"$want"$'\n'* ]]; then ok "--check on $label prints: $want"; else bad "--check on $label prints: $want (got: $OUT)"; fi
 }
+no_pass_case() {
+  local label="$1" content="$2" unwanted="$3" r
+  r="$(repo_new)"
+  mkdir -p "$r/docs/conventions"
+  printf '%s' "$content" >"$r/$REL"
+  run "$r" --check
+  if [[ "$OUT" == WARN* && $'\n'"$OUT" != *$'\n'"$unwanted"* ]]; then ok "--check on $label prints no '$unwanted' line"; else bad "--check on $label prints no '$unwanted' line (got: $OUT)"; fi
+}
 check_case 'a value outside the list' $'verification: drop\n' 'PASS exclude_paths: (unset)'
+check_case 'a value outside the list' $'verification: drop\n' 'WARN docs/conventions/docs-hygiene.yaml: verification=drop is not one of off, light, standard, strict'
+no_pass_case 'a value outside the list' $'verification: drop\n' 'PASS verification:'
+no_pass_case 'a duplicate key' $'verification: light\nverification: strict\n' 'PASS '
+check_case 'an invalid verification_skills entry' $'verification: light\nverification_skills:\n  audit-noise: drop\n' 'WARN docs/conventions/docs-hygiene.yaml: verification_skills.audit-noise=drop is not one of off, light, standard, strict'
+no_pass_case 'an unknown key that holds a list' $'verification: light\nstray: [a]\n' 'PASS '
+no_pass_case 'an unknown key set twice' $'verification: light\nstray: a\nstray: b\n' 'PASS '
 check_case 'an unknown key beside a valid value' $'verification: standard\nverbosity: high\n' 'PASS verification: standard'
 check_case 'an unknown key beside a valid value' $'verification: standard\nverbosity: high\n' 'WARN docs/conventions/docs-hygiene.yaml: key verbosity is not in the schema'
 
@@ -280,6 +294,7 @@ if [[ "$OUT" == *"PASS exclude_paths: 0=vendor/**, 1=**/*.generated.md"* ]]; the
 printf 'exclude_paths: []\n' >"$repo/$REL"
 run "$repo" --check
 expect '--check accepts an empty list for exclude_paths' test "$CODE" -eq 0
+check_case 'an empty exclude_paths list' $'exclude_paths: []\n' 'PASS exclude_paths: []'
 
 check_case 'a scalar exclude_paths' $'exclude_paths: "vendor/**"\n' 'WARN docs/conventions/docs-hygiene.yaml: exclude_paths is a string; it takes a list'
 check_case 'an empty string item in exclude_paths' $'exclude_paths:\n  - ""\n' 'WARN docs/conventions/docs-hygiene.yaml: exclude_paths.0 is shorter than 1 character'
