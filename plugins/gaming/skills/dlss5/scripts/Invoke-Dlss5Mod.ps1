@@ -137,6 +137,7 @@ function Init-Paths {
 function Root($d) {
     if (-not $d) { throw 'GameDir required' }
     if (-not (Test-Path -LiteralPath $d -PathType Container)) { throw "not a directory: $d" }
+    if ([IO.Path]::GetFullPath($d).Length -le 3) { throw "$d is a drive root; pass the directory that holds the game executable" }
     [IO.Path]::GetFullPath($d).TrimEnd('\')
 }
 function ShortHash([string]$s, [int]$n) {
@@ -693,9 +694,9 @@ function Remove-EmptyModDirs($root, $snap) {
     }
 }
 
-function Do-Apply($root) {
+function Do-Apply($root, $refreshing) {
     $sd = StateDir $root
-    if ((Test-Path -LiteralPath "$sd\manifest.json") -or (Test-Path -LiteralPath "$sd\pending.json")) { throw 'already applied, run remove first' }
+    if (-not $refreshing -and ((Test-Path -LiteralPath "$sd\manifest.json") -or (Test-Path -LiteralPath "$sd\pending.json"))) { throw 'already applied, run remove first' }
     $files = $BuildFiles[$Build]
     if (-not $files) { throw "unknown build '$Build' (have: $($BuildFiles.Keys -join ', '))" }
     if ($Proxy -notin $ProxyNames) { throw "unknown proxy '$Proxy' (have: $($ProxyNames -join ', '))" }
@@ -704,8 +705,8 @@ function Do-Apply($root) {
     if (-not (Get-ChildItem -LiteralPath $root -Filter *.exe -File)) { throw "no *.exe in $root; pass the directory that holds the game executable" }
     if ((Get-Bitness @(Get-ExeFacts $root)) -eq '32-bit') { throw $Pe32Only }
     $opts = [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; IgnoreInaccessible = $true; AttributesToSkip = 0 }
-    $n = @([IO.Directory]::EnumerateFiles($root, '*', $opts) | Select-Object -First 2001).Count
-    if ($n -gt 2000 -and -not $Force) { throw "over 2000 files under $root; is this a game or library root rather than the exe directory? Pass -Force only after the user confirms it is the exe directory" }
+    $n = @([IO.Directory]::EnumerateFiles($root, '*', $opts) | Select-Object -First (2001 + $refreshing.Count)).Count
+    if ($n -gt 2000 + $refreshing.Count -and -not $Force) { throw "over 2000 files under $root; is this a game or library root rather than the exe directory? Pass -Force only after the user confirms it is the exe directory" }
     if (-not (Find-Upscalers $root)) { throw $NoUpscaler }
     if ("$($script:DataDir)\".StartsWith("$root\", 'OrdinalIgnoreCase')) { throw "data_dir $($script:DataDir) is inside $root; state files would land in the tree the snapshot restores. Move data_dir outside the game directory" }
     $pr = Get-Preset $Preset
@@ -730,13 +731,14 @@ function Do-Apply($root) {
         }
     }
     [void]$plan.Add(@{ From = $script:RuntimeDll; To = 'nvngx_dlssnr.dll' })
-    $hit = @($plan | Where-Object { Test-Path -LiteralPath (Join-Path $root $_.To) } | ForEach-Object { $_.To })
+    $hit = @($plan | Where-Object { $_.To -notin $refreshing -and (Test-Path -LiteralPath (Join-Path $root $_.To)) } | ForEach-Object { $_.To })
     if ($hit) { throw "destination collision, nothing copied: $($hit -join ', ')" }
     $rt = Test-Runtime $script:RuntimeDll
     if (-not $rt.Ok) { throw "runtime DLL refused: $($rt.Reason)" }
     $launch = Get-Launcher $root
     $acr = Get-AntiCheat $root $launch (SteamAppId $root)
     $ack = Assert-Acknowledged $acr $launch.name
+    if ($refreshing) { return }
     $probe = Join-Path $root ('.dlss5-write-probe-' + [guid]::NewGuid().ToString('N'))
     try { [IO.File]::WriteAllBytes($probe, [byte[]]@()) }
     catch { throw "$root is not writable ($($_.Exception.Message)); nothing was changed" }
@@ -848,7 +850,7 @@ function Get-GameUpdate($root, $mj, $s) {
     if (-not $drift.Count -or $s.ManifestModified.Count -or ($miss -and $miss -lt @($mj.files).Count)) { return }
     $seen = @("$($was.buildId)>$($now.buildId)") + @($drift | Sort-Object | ForEach-Object {
             $f = Join-Path $root $_
-            "$_ $(if (Test-Path -LiteralPath $f) { (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash } else { 'removed' })"
+            "$_ $(if (Test-Path -LiteralPath $f -PathType Leaf) { FileSha256 $f } else { 'removed' })"
         })
     $token = ShortHash ($seen -join "`n") 12
     [pscustomobject]@{
@@ -864,11 +866,7 @@ function Assert-Refresh($root, $mj, $gu) {
     $src = BuildDir $Build
     $miss = @(@($BuildFiles[$Build]) + '.provisioned.json' | Where-Object { -not $_ -or -not (Test-Path -LiteralPath (Join-Path $src $_)) })
     if (-not $BuildFiles[$Build] -or $miss) { throw "refusing refresh: build $Build is not fully provisioned under $src (missing: $($miss -join ', ')); run /gaming:setup apply. Nothing was changed" }
-    $null = Get-Preset $Preset
-    $rt = Test-Runtime $script:RuntimeDll
-    if (-not $rt.Ok) { throw "refusing refresh: runtime DLL refused: $($rt.Reason). Nothing was changed" }
-    $launch = Get-Launcher $root
-    $null = Assert-Acknowledged (Get-AntiCheat $root $launch (SteamAppId $root)) $launch.name
+    try { Do-Apply $root @($mj.files.Path) } catch { throw "refusing refresh: $($_.Exception.Message). Nothing was changed" }
 }
 
 function Do-Remove($root) {
@@ -1122,7 +1120,7 @@ function Find-RuntimeCandidates($roots) {
     $script:ScanGaps = @()
     @($roots | Where-Object { Test-Path -LiteralPath $_ -PathType Container } | ForEach-Object {
             $err = $null
-            Get-ChildItem -LiteralPath $_ -Recurse -File -Force -ErrorAction SilentlyContinue -ErrorVariable err | Where-Object Name -eq 'nvngx_dlssnr.dll'
+            Get-ChildItem -LiteralPath $_ -Recurse -Filter 'nvngx_dlssnr.dll' -File -Force -ErrorAction SilentlyContinue -ErrorVariable err
             foreach ($x in $err) { $script:ScanGaps += "runtime scan: $(ErrorPath $x '') unreadable: $($x.Exception.Message)" }
         } | Sort-Object FullName -Unique)
 }
@@ -1899,8 +1897,10 @@ public sealed class Dlss5DirHandle : IDisposable {
         Put "$ug\Ride-Win64-Shipping.exe" 'exe-v2b'
         Assert 'refresh refuses when a drifted file changed again since the user saw it' ((Throws { Do-Remove $ug } '*drift changed since the user saw it*') -and (Test-Path -LiteralPath $umf))
         Put "$ug\Ride-Win64-Shipping.exe" 'exe-v2'
+        "$bs\Licenses\new.txt", "$ug\Licenses\new.txt" | ForEach-Object { Put $_ 'new' }
+        Assert 'refresh refuses a destination collision before any write' ((Throws { Do-Remove $ug } '*destination collision*new.txt*') -and (Test-Path -LiteralPath $umf))
+        Remove-Item -LiteralPath "$bs\Licenses\new.txt", "$ug\Licenses\new.txt"
         $rf = @(Do-Remove $ug)
-        $script:ConfirmRefresh = $null
         $nm = LoadJson $umf
         Assert 'refresh drops the old manifest and applies again with its build, proxy, preset and switch' (@($rf | Where-Object { $_ -eq 'removed: manifest deleted, snapshot kept' }).Count -eq 1 -and @($rf | Where-Object { $_ -like 'applied selftest*' }).Count -eq 1 -and $nm.build -eq $um.build -and $nm.proxy -eq 'winmm.dll' -and $nm.preset.key -eq 'fx' -and $nm.restoreComputeSignature -eq $false -and (Test-Path -LiteralPath $wm))
         Assert 'refresh snapshots the updated game, records the new build, and status is clean' ($nm.launcherBuild.buildId -eq '200' -and @((Load-Snapshot $ug).files | Where-Object { $_.Path -eq 'Ride-Win64-Shipping.exe' -and $_.Sha256 -eq (Get-FileHash -LiteralPath "$ug\Ride-Win64-Shipping.exe" -Algorithm SHA256).Hash }).Count -eq 1 -and -not (Get-Stat $ug).Bad)

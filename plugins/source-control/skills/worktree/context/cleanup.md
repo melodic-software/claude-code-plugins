@@ -306,7 +306,7 @@ find "<path>" -mindepth 1 | head -1                          # must return NOTHI
 1. **Not a work tree.** `true` means the directory belongs to some repository, not necessarily this
    one. The external worktree root is **shared**: `create` places worktrees at
    `<root>/<owner>-<repo>-<slug>`, one root serving every repository on the machine
-   (`reference/worktree-root-convention.md` for the root; `scripts/worktree-create.sh` for the
+   ([reference/worktree-root-convention.md](../../../reference/worktree-root-convention.md) for the root; `scripts/worktree-create.sh` for the
    `<owner>-<repo>-<slug>` naming), so a scan of that root turns up other repositories' live
    worktrees, every one of them absent from *this* repository's list.
 2. **No `.git` entry. This is the test that actually matters, and test 1 does not imply it.** A live

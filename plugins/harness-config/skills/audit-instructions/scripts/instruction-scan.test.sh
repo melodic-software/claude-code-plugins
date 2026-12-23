@@ -7,10 +7,8 @@ SCRIPT="$SCRIPT_DIR/instruction-scan.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-FAILED=0
-CASE_NUM=0
-# shellcheck source=test-helpers.sh
-source "$SCRIPT_DIR/test-helpers.sh"
+# shellcheck source=plugins/harness-config/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 if ! command -v grep >/dev/null 2>&1; then
   echo "SKIP: grep not installed" >&2
@@ -664,9 +662,4 @@ assert_contains "I40: an indented paragraph continuation is prose" "$OUT" "$I40C
 assert_not_contains "I40: a tab-indented code block stays quiet" "$OUT" "$I40C:13:I40"
 assert_contains "I40: prose after an indented code block is a candidate" "$OUT" "$I40C:15:I40"
 
-if [[ "$FAILED" -eq 0 ]]; then
-  printf '\nAll %d checks passed.\n' "$CASE_NUM"
-  exit 0
-fi
-printf '\n%d/%d checks failed.\n' "$FAILED" "$CASE_NUM" >&2
-exit 1
+report_and_exit

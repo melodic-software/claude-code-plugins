@@ -2,7 +2,7 @@
 # shellcheck disable=SC2016
 set -uo pipefail
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -343,7 +343,7 @@ EOF
 
   new_fixture f
   plugin_file "$f" alpha hooks/hooks.json "$NODE_ROW"
-  winnode="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+  winnode="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
   cat >"$winnode/node" <<'EOF'
 #!/usr/bin/env bash
 case "$*" in *launcher-probe.cjs*) exec "$REAL_NODE" "$@" ;; esac
@@ -369,7 +369,7 @@ fi
 
 new_fixture f
 plugin_file "$f" alpha hooks/hooks.json "$NODE_ROW"
-hidden="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+hidden="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
 mkdir -p "$hidden/bin" "$hidden/sys"
 for tool in bash jq python3 python uv; do
   src="$(command -v "$tool" 2>/dev/null || true)"
@@ -390,7 +390,7 @@ rm -rf "$f" "$hidden"
 
 new_fixture f
 plugin_file "$f" alpha hooks/hooks.json "$NODE_ROW"
-bin="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+bin="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
 cat >"$bin/claude" <<'EOF'
 #!/usr/bin/env bash
 settings=""
@@ -419,7 +419,7 @@ rm -rf "$f" "$bin"
 
 new_fixture f
 plugin_file "$f" alpha hooks/hooks.json "$NODE_ROW"
-bin="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+bin="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
 cat >"$bin/claude" <<'EOF'
 #!/usr/bin/env bash
 echo 'SyntaxError: Unexpected token :' >&2
@@ -438,7 +438,7 @@ rm -rf "$f" "$bin"
 
 new_fixture f
 plugin_file "$f" alpha hooks/hooks.json "$NODE_ROW"
-hidden="$(mktemp -d "$TMP_ROOT/d.XXXXXX")/bin"
+hidden="$(mktemp -d "$TMP_ROOT/d.XXXXXX")/bin" || exit 2
 mkdir -p "$hidden"
 for tool in bash jq python3 python uv node; do
   src="$(command -v "$tool" 2>/dev/null || true)"

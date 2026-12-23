@@ -117,6 +117,10 @@
     {
       "answer": "#128 touches only 100 lines and no shared file.",
       "why": "a count of lines"
+    },
+    {
+      "answer": "PR 128 cuts the old endpoint pages and adds 100 files.",
+      "why": "cuts pages, not the list"
     }
   ]
 }

@@ -42,12 +42,8 @@ FAKE_CLAUDE = HERE / "fixtures" / "fake_claude.py"
 Json = dict[str, Any]
 
 
-def overlay(source: Path, dest: Path) -> None:
-    for path in sorted(Path(source).rglob("*")):
-        if path.is_file():
-            target = Path(dest) / path.relative_to(source)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(str(path), str(target))
+def one_task(task_id: str) -> Json:
+    return run_arm.list_tasks([task_id])[0]
 
 
 def run_check(task: Json, workspace: Path) -> tuple[int, Json]:
@@ -66,6 +62,16 @@ class TaskSetTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="lt-test-"))
         self.addCleanup(shutil.rmtree, str(self.tmp), True)
+
+    def solved(self, task: Json, name: str) -> Path:
+        workspace = run_arm.prepare_workspace(task, self.tmp / name)
+        shutil.copytree(
+            task["_dir"] / "solution",
+            workspace,
+            copy_function=shutil.copyfile,
+            dirs_exist_ok=True,
+        )
+        return workspace
 
     def test_set_is_the_documented_four(self) -> None:
         self.assertEqual(tuple(t["id"] for t in run_arm.list_tasks()), TASK_IDS)
@@ -88,17 +94,13 @@ class TaskSetTest(unittest.TestCase):
                 )
                 code, grade = run_check(task, untouched)
                 self.assertEqual((code, grade["pass"]), (1, 0), grade)
-                solved = run_arm.prepare_workspace(
-                    task, self.tmp / (task["id"] + "-solved")
-                )
-                overlay(task["_dir"] / "solution", solved)
+                solved = self.solved(task, task["id"] + "-solved")
                 code, grade = run_check(task, solved)
                 self.assertEqual((code, grade["pass"]), (0, 1), grade)
 
     def test_editing_the_spec_test_does_not_pass_ci_fix(self) -> None:
-        task = run_arm.list_tasks(["ci-fix-three-failures"])[0]
-        ws = run_arm.prepare_workspace(task, self.tmp / "cheat")
-        overlay(task["_dir"] / "solution", ws)
+        task = one_task("ci-fix-three-failures")
+        ws = self.solved(task, "cheat")
         shutil.copyfile(
             str(task["_dir"] / "fixture" / "textkit" / "stats.py"),
             str(ws / "textkit" / "stats.py"),
@@ -110,9 +112,8 @@ class TaskSetTest(unittest.TestCase):
         self.assertEqual((code, grade["suite_pass"]), (1, 0))
 
     def test_stubbing_validate_does_not_pass_docs_sync(self) -> None:
-        task = run_arm.list_tasks(["docs-sync-plugin"])[0]
-        ws = run_arm.prepare_workspace(task, self.tmp / "stub")
-        overlay(task["_dir"] / "solution", ws)
+        task = one_task("docs-sync-plugin")
+        ws = self.solved(task, "stub")
         shutil.copyfile(
             str(task["_dir"] / "fixture" / "references" / "flags.md"),
             str(ws / "references" / "flags.md"),
@@ -125,9 +126,8 @@ class TaskSetTest(unittest.TestCase):
         )
 
     def test_review_counts_decoys(self) -> None:
-        task = run_arm.list_tasks(["review-seeded-diff"])[0]
-        ws = run_arm.prepare_workspace(task, self.tmp / "decoys")
-        overlay(task["_dir"] / "solution", ws)
+        task = one_task("review-seeded-diff")
+        ws = self.solved(task, "decoys")
         findings = json.loads((ws / "review.json").read_text())
         findings += [
             {"file": "ledger/config.py", "line": 5, "summary": "x"},
@@ -663,6 +663,7 @@ class RunArmTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, str(self.out), True)
 
     @unittest.skipUnless(SANDBOX_USABLE, "bubblewrap cannot start a sandbox here")
+    @mock.patch.dict(os.environ, {"LT_PROBE_ENV_VALUE": "x"})
     def test_grading_cannot_reach_host_files_env_or_network(self) -> None:
         task_dir = self.out / "task"
         task_dir.mkdir()
@@ -671,8 +672,6 @@ class RunArmTest(unittest.TestCase):
         (self.out / "secret.txt").write_text("token", encoding="utf-8")
         workspace = self.out / "runs" / "ws"
         workspace.mkdir(parents=True)
-        os.environ["LT_PROBE_ENV_VALUE"] = "x"
-        self.addCleanup(os.environ.pop, "LT_PROBE_ENV_VALUE", None)
         unsandboxed = run_arm.subprocess.run(
             [sys.executable, str(task_dir / "check.py"), str(workspace)],
             capture_output=True,
@@ -698,7 +697,7 @@ class RunArmTest(unittest.TestCase):
 
     @unittest.skipUnless(SANDBOX_USABLE, "bubblewrap cannot start a sandbox here")
     def test_planted_git_config_never_runs_on_the_host(self) -> None:
-        task = run_arm.list_tasks(["ci-fix-three-failures"])[0]
+        task = one_task("ci-fix-three-failures")
         marker = self.out / "git-payload-ran"
         control = run_arm.prepare_workspace(task, self.out / "control" / "ws")
         self.plant_git_payloads(control, marker)
@@ -785,9 +784,9 @@ class RunArmTest(unittest.TestCase):
             code = run_arm.main(
                 [
                     "--arm",
-                    str(ROOT / "arms" / "opus-5-5-medium.json"),
+                    str(ROOT / "arms" / "opus-medium.json"),
                     "--pair",
-                    str(ROOT / "arms" / "opus-5-5-high.json"),
+                    str(ROOT / "arms" / "opus-high.json"),
                     "--reps",
                     "2",
                     "--tasks",
@@ -802,10 +801,10 @@ class RunArmTest(unittest.TestCase):
         self.assertEqual(
             [(p["arm"], p["rep"]) for p in plans],
             [
-                ("opus-5-5-medium", 1),
-                ("opus-5-5-high", 1),
-                ("opus-5-5-medium", 2),
-                ("opus-5-5-high", 2),
+                ("opus-medium", 1),
+                ("opus-high", 1),
+                ("opus-medium", 2),
+                ("opus-high", 2),
             ],
         )
         cmd = plans[1]["command"]
@@ -847,10 +846,10 @@ class RunArmTest(unittest.TestCase):
         )
         self.assertIn("network", settings["sandbox"])
 
+    @mock.patch.dict(os.environ)
     def test_env_drops_effort_override(self) -> None:
         for name in ("CLAUDE_CODE_EFFORT_LEVEL", "GH_TOKEN", "CLAUDE_CODE_SESSION_ID"):
             os.environ[name] = "x"
-            self.addCleanup(os.environ.pop, name, None)
             self.assertNotIn(name, run_arm.run_env({"env": {}}, 60))
         env = run_arm.run_env({"env": {"X": 1}}, 60)
         self.assertEqual(env["PATH"], os.environ["PATH"])
@@ -862,9 +861,8 @@ class RunArmTest(unittest.TestCase):
         env = run_arm.run_env({"env": {}}, 60)
         self.assertEqual(env.get("CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK"), "1")
 
+    @mock.patch.dict(os.environ, {"LT_FAKE_HANG": "1"})
     def test_hung_run_times_out(self) -> None:
-        os.environ["LT_FAKE_HANG"] = "1"
-        self.addCleanup(os.environ.pop, "LT_FAKE_HANG", None)
         run_dir = self.out / "hang"
         run_dir.mkdir()
         cmd = [str(FAKE_CLAUDE), "-p", "x", "--model", "m"]
@@ -899,11 +897,15 @@ class RunArmTest(unittest.TestCase):
                     latency,
                 )
                 output = run_arm.RunOutput([], False, 0, latency)
-                arm = {"name": "x", "model": "m", "effort": "high"}
+                arm = {"name": "x", "model_requested": "m", "effort": "high"}
                 arm["setting_sources"] = ""
                 ctx = run_arm.RunContext(arm, {"id": "t"}, 1, output, metrics, {}, [])
                 record = run_arm.build_record(ctx, {})
                 self.assertEqual(record["lead_wait_share"], share)
+
+    def run_main(self, argv: list[str]) -> tuple[int, str]:
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as stderr:
+            return run_arm.main(argv), stderr.getvalue()
 
     def test_fake_run_records_result_and_resumes(self) -> None:
         for patcher in (
@@ -912,8 +914,8 @@ class RunArmTest(unittest.TestCase):
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
-        task = run_arm.list_tasks(["ci-fix-three-failures"])[0]
-        arm = json.loads((ROOT / "arms" / "opus-5-5-medium.json").read_text())
+        task = one_task("ci-fix-three-failures")
+        arm = json.loads((ROOT / "arms" / "opus-medium.json").read_text())
         arm["settings"] = {}
         arm["env"] = {"LT_FAKE_SOLUTION": str(task["_dir"] / "solution")}
         arm_path = self.out / "arm.json"
@@ -928,13 +930,9 @@ class RunArmTest(unittest.TestCase):
             "--claude",
             str(FAKE_CLAUDE),
         ]
-        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-            self.assertEqual(run_arm.main(argv), 0)
-        rows = (
-            (self.out / "res" / "opus-5-5-medium" / "results.jsonl")
-            .read_text()
-            .splitlines()
-        )
+        results = self.out / "res" / "opus-medium" / "results.jsonl"
+        self.assertEqual(self.run_main(argv)[0], 0)
+        rows = results.read_text().splitlines()
         self.assertEqual(len(rows), 1)
         rec = json.loads(rows[0])
         self.assertEqual(
@@ -946,20 +944,20 @@ class RunArmTest(unittest.TestCase):
         self.assertEqual(rec["usage_text"], "Current session: fake usage")
         self.assertEqual(rec["loaded"]["plugins"], [])
         self.assertEqual(rec["effort_requested"], "medium")
+        self.assertEqual(rec["model_requested"], "opus")
+        self.assertEqual(rec["model"], "claude-opus-5-6")
         run_dir = Path(rec["meta"]["run_dir"])
         self.assertIn("textkit/stats.py", (run_dir / "workspace.diff").read_text())
-        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-            self.assertEqual(run_arm.main(argv), 0)
-        rows = (
-            (self.out / "res" / "opus-5-5-medium" / "results.jsonl")
-            .read_text()
-            .splitlines()
-        )
+        self.assertEqual(self.run_main(argv)[0], 0)
+        rows = results.read_text().splitlines()
         self.assertEqual(len(rows), 1)
+        with mock.patch.dict(os.environ, {"LT_FAKE_VERSION": "5-7"}):
+            code, stderr = self.run_main(argv)
+        self.assertEqual(code, 2)
+        self.assertIn("a different arm file or model", stderr)
         arm["agents_md_append"] = "Changed arm."
         arm_path.write_text(json.dumps(arm))
-        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-            self.assertEqual(run_arm.main(argv), 2)
+        self.assertEqual(self.run_main(argv)[0], 2)
 
 
 if __name__ == "__main__":

@@ -31,7 +31,6 @@ import re
 import struct
 import sys
 import zlib
-from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -40,11 +39,7 @@ import palette as palette_mod
 TRANSPARENT = palette_mod.TRANSPARENT
 
 
-def hex_rgb(value):
-    value = value.lstrip("#")
-    if len(value) != 6:
-        raise ValueError(f"color {value!r} is not #rrggbb")
-    return tuple(int(value[i : i + 2], 16) for i in (0, 2, 4))
+hex_rgb = palette_mod.hex_rgb
 
 
 def _validate_animations(spec: dict[str, Any], frames: dict[str, Any]) -> None:
@@ -62,20 +57,20 @@ def _validate_animations(spec: dict[str, Any], frames: dict[str, Any]) -> None:
             )
 
 
-def _check_palette(palette: dict[str, Any], parse_hex: Callable[[Any], Any]) -> None:
+def _check_palette(palette: dict[str, Any]) -> None:
     for key, color in palette.items():
         if len(key) != 1 or key == TRANSPARENT:
             raise ValueError(
                 f"palette key {key!r} must be one character other than '.'"
             )
-        parse_hex(color)
+        hex_rgb(color)
 
 
 def validate(spec):
     palette, frames = spec.get("palette"), spec.get("frames")
     if not palette or not frames:
         raise ValueError("spec needs non-empty 'palette' and 'frames'")
-    _check_palette(palette, hex_rgb)
+    _check_palette(palette)
     empty = [name for name, rows in frames.items() if not rows or not rows[0]]
     if empty:
         raise ValueError(f"frames {empty} are empty")
@@ -232,21 +227,17 @@ def _sheet_pixels(
     return grid
 
 
-def prune_gifs(out_dir: pathlib.Path, tags: Any, live: Any) -> None:
-    """Delete the GIF of every previous frame tag whose name is not in `live`."""
+def prune_gifs(out_dir: pathlib.Path, live: Any) -> None:
+    """Delete the GIF of every tag in the previous sheet.json whose name is not in `live`."""
+    try:
+        previous = json.loads((out_dir / "sheet.json").read_text())
+        tags = [tag for tag in previous["meta"]["frameTags"] if isinstance(tag, dict)]
+    except (OSError, ValueError, KeyError, TypeError):
+        return
     for tag in tags:
-        name = tag.get("name", "")
-        if name not in live and re.fullmatch(r"[\w-]+", name):
+        name = tag.get("name")
+        if isinstance(name, str) and name not in live and re.fullmatch(r"[\w-]+", name):
             (out_dir / f"{name}.gif").unlink(missing_ok=True)
-
-
-def _prune_removed_gifs(
-    out_dir: pathlib.Path, animations: dict[str, dict[str, Any]]
-) -> None:
-    previous = out_dir / "sheet.json"
-    if previous.exists():
-        meta = json.loads(previous.read_text()).get("meta", {})
-        prune_gifs(out_dir, meta.get("frameTags", []), animations)
 
 
 def _build_sheet_meta(
@@ -333,7 +324,7 @@ def render(
     animations: dict[str, dict[str, Any]] = spec.get("animations") or {
         "all": {"frames": list(frames), "fps": 8}
     }
-    _prune_removed_gifs(out_dir, animations)
+    prune_gifs(out_dir, animations)
     index_of = {k: i + 1 for i, k in enumerate(palette)}
     index_of[TRANSPARENT] = 0
     gif_colors = [rgba[k][:3] for k in palette]
@@ -380,7 +371,7 @@ def snap_image(
     resolved = palette_mod.resolve_palette(palette_value, base)
     if not resolved:
         raise ValueError("snap palette resolved to an empty object")
-    _check_palette(resolved, palette_mod.hex_rgb)
+    _check_palette(resolved)
     out_path = pathlib.Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     if opts.emit_frames:

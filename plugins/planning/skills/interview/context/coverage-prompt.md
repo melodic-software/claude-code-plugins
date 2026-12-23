@@ -41,7 +41,7 @@ synthesize-directly asks it as the sole residue question. `lock` skips it, becau
 is the user saying stop asking, and reports it unexamined exactly as a non-interactive run does.
 The prompt is never itself a criterion.
 
-**On the page surface** it is a Notes question the user answers there: [`surface.md`](surface.md)
+**On the page surface** it is a Notes question the user answers there: [`surface-verification.md`](surface-verification.md)
 "Confirmation gate" posts it as a `note-reply` with `needsAnswer`, and it stays pinned on the
 summary and counted in `N before wrap-up` until the user answers in Notes. The restate refuses an
 acceptance line that asks the user something. When the user confirms or wraps up without answering
@@ -61,7 +61,7 @@ Unwanted-behavior and state-driven coverage went unexamined.
 
 Write the same line into the Brief's `### Captured assumptions` so it outlives the summary. A prompt nobody can answer must not stall the run and must not silently vanish.
 
-**The prompt is exempt from the unattended ladder** ([`loop.md`](loop.md) "Unattended path"): never
+**The prompt is exempt from the unattended ladder** ([`loop-closeout.md`](loop-closeout.md) "Unattended path"): never
 a `blocked` register row, never a `### Deferred questions` entry, and never a blocker that stops the
 run. It exempts itself and nothing else.
 

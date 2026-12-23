@@ -23,7 +23,6 @@
         ".github/scripts/lib/github-client.mjs": 6,
         ".github/scripts/lib/issue-status.mjs": 2,
         ".github/scripts/lib/lane-binding.mjs": 2,
-        ".github/scripts/lib/lane-level-replay.mjs": 3,
         ".github/scripts/lib/lane-level.mjs": 1,
         ".github/scripts/lib/lane-level.test.mjs": 2,
         ".github/scripts/lib/lane-vocabulary.test.mjs": 1,

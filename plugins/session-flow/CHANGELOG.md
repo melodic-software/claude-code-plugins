@@ -1,5 +1,37 @@
 # Changelog: session-flow plugin
 
+## [11.15.4] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [11.15.3] - 2026-12-23
+
+### Fixed
+
+- `/session-flow:orient` names `/session-flow:keep-going` and starts nothing when the ask also wants a job picked back up. It reads save-points from the working folder, and says before the reading list that the auto-memory directory holds none.
+
+## [11.15.2] - 2026-12-23
+
+### Changed
+
+- The observer reference now cites the pilot of 2026-12-23 as the evidence for the catch-up analysis defaults, and the description of `observer_analysis_model` points there instead of repeating a result. The defaults do not change.
+
+## [11.15.1] - 2026-12-23
+
+### Changed
+
+- **`recommend-skills`**, **`orchestrate`**: a docs link for the plugin cache layout and a pointer to a renamed `orchestrate` rule now lead to the right place.
+
+- The `step-away` skill and the `workflow` continuation notes link to the current Claude Code plugin manifest page and the current Anthropic page on long-running agents, instead of addresses that redirect.
+
+- The handoff reference now names the script files that define the prior-session row limit and the launch command form.
+
+### Fixed
+
+- The result files of `resume_eval.py report` name the model, the judge and the Claude Code version of their runs, and the reader's model when it is another one, so `noise-report.py --baseline` can compare them.
+
 ## [11.15.0] - 2026-12-23
 
 ### Changed

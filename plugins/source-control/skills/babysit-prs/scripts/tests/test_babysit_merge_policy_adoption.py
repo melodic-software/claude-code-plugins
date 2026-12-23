@@ -1,4 +1,4 @@
-# test-scope: plugins/source-control/lib/parse-concern-value.sh
+# test-scope: plugins/source-control/lib/parse-concern-value.sh plugins/source-control/lib/merge-holds.mjs
 """Idle owner PR adoption eligibility, holds, queue, and activity tests."""
 
 from __future__ import annotations

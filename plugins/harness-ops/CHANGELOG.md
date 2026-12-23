@@ -3,6 +3,24 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [14.0.4] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [14.0.3] - 2026-12-23
+
+### Changed
+
+- The observability, lanes and plugin-cache scripts share code that was duplicated, and start fewer processes. Their output is unchanged.
+
+- Remove duplicated logic in `audit-skill-visibility` and `audit-performance`; their reports are unchanged.
+
+- `changelog`: the record behind its `/release-notes` suggestion now points at the `/changelog` row of the official commands page, where `/release-notes` is listed as an alias.
+
+- Links and section names in the `plugins` skill reference pages point to where the text is now.
+
 ## [14.0.2] - 2026-12-23
 
 ### Changed

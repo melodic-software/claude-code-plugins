@@ -38,19 +38,15 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 0
 fi
 
-rc=0
-bash "$NORM" --help >/dev/null || rc=$?
+out="$(bash "$NORM" --help)"
+rc=$?
 assert_exit "--help exits 0" 0 "$rc"
-
-rc=0
-bash "$NORM" --bogus >/dev/null 2>&1 || rc=$?
-assert_exit "unknown argument exits 2" 2 "$rc"
-out="$(bash "$NORM" --bogus 2>&1)" || true
-assert_contains "unknown argument names --help" "$out" "(see --help)"
-
-rc=0
-out="$(bash "$NORM" --help)" || rc=$?
 assert_contains "--help lists the exit codes" "$out" "Exit: 0 already sorted"
+
+out="$(bash "$NORM" --bogus 2>&1)"
+rc=$?
+assert_exit "unknown argument exits 2" 2 "$rc"
+assert_contains "unknown argument names --help" "$out" "(see --help)"
 
 NOJQ_BIN="$TEST_TMPDIR/nojq-bin"
 mkdir -p "$NOJQ_BIN"

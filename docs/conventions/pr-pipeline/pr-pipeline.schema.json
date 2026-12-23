@@ -875,14 +875,14 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 168,
-              "default": 6,
+              "default": 16,
               "description": "Hours an unqueued release pull request may remain open before filing a stale-release blocker issue."
             },
             "unconsumed-fragment-max-age-hours": {
               "type": "integer",
               "minimum": 1,
               "maximum": 168,
-              "default": 12,
+              "default": 28,
               "description": "Hours an unconsumed .changes/ fragment may wait before filing a release-pipeline blocker issue."
             },
             "stranded-pr-grace-minutes": {

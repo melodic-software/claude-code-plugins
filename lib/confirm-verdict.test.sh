@@ -5,7 +5,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/confirm-verdict.sh"
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 FAILED=0
@@ -200,6 +200,9 @@ bash "$SCRIPT" show --head "$HEAD_W2" --dir "$TMP/missing" >/dev/null 2>&1
 assert_exit "--dir naming no directory is a usage error" 1 "$?"
 bash "$SCRIPT" show --head "$HEAD_W2" --dir "$REPO" --dir "$WT" >/dev/null 2>&1
 assert_exit "--dir given twice is a usage error" 1 "$?"
+
+assert_eq "the script uses no case-modifying expansion or mapfile, which bash 3.2 lacks" "" \
+  "$(grep -nE '\$\{[^}]*(\^\^?|,,?)\}|mapfile|readarray' "$SCRIPT")"
 
 ((FAILED == 0)) || exit 1
 exit 0

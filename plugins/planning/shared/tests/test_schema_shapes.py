@@ -12,7 +12,7 @@ import re
 import sys
 import unittest
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar
 
 HERE = Path(__file__).resolve().parent
 SHARED = HERE.parent
@@ -48,10 +48,8 @@ def wire_error(body, shape):
     return schema.first_error(body, WIRE["$defs"][shape], "$", WIRE)
 
 
-def question(qid):
-    return copy.deepcopy(
-        next(q for q in fixture("state-full.json")["questions"] if q["id"] == qid)
-    )
+def question(qid: str) -> dict[str, Any]:
+    return next(q for q in fixture("state-full.json")["questions"] if q["id"] == qid)
 
 
 class TestSchemaDirectory(unittest.TestCase):
@@ -191,7 +189,7 @@ class TestRefusedShapes(unittest.TestCase):
         self.assertIn("missing required 'published'", schema.first_error(state, STATE))
 
     def test_op_with_an_unknown_tag(self):
-        ops = copy.deepcopy(fixture("ops-handle.json"))
+        ops = fixture("ops-handle.json")
         ops["ops"].append({"op": "drop-session"})
         self.assertIn("$.ops[2]", schema.first_error(ops, OPS))
 
@@ -319,6 +317,11 @@ class TestFormatsReactionsPresence(unittest.TestCase):
         self.assertNotIn("lookAt", q["format"])
         self.assertIsNone(question_error(q))
         v = {"id": "v-1", "label": "Flow"}
+        second = {**v, "id": "v-2", "asset": "0123456789abcdef.png"}
+
+        def proto(first: dict[str, Any], **fmt: str) -> dict[str, Any]:
+            return {"kind": "prototype", **fmt, "variants": [{**v, **first}, second]}
+
         for ok in (
             {"shots": ["0123456789abcdef.png"]},
             {
@@ -330,14 +333,7 @@ class TestFormatsReactionsPresence(unittest.TestCase):
             {"snapshot": "fedcba9876543210.html", "lookAt": "Step two."},
             {"asset": "fedcba9876543210.html"},
         ):
-            q["format"] = {
-                "kind": "prototype",
-                "lookAt": "The basket.",
-                "variants": [
-                    {**v, **ok},
-                    {**v, "id": "v-2", "asset": "0123456789abcdef.png"},
-                ],
-            }
+            q["format"] = proto(ok, lookAt="The basket.")
             self.assertIsNone(question_error(q), ok)
         for bad in (
             {},
@@ -349,22 +345,9 @@ class TestFormatsReactionsPresence(unittest.TestCase):
             {"live": {"id": "L1", "path": "/", "url": "https://a.example"}},
             {"snapshot": "fedcba9876543210.html", "lookAt": "x" * 201},
         ):
-            q["format"] = {
-                "kind": "prototype",
-                "variants": [
-                    {**v, **bad},
-                    {**v, "id": "v-2", "asset": "0123456789abcdef.png"},
-                ],
-            }
+            q["format"] = proto(bad)
             self.assertIn("$.format", question_error(q), bad)
-        q["format"] = {
-            "kind": "prototype",
-            "lookAt": "x" * 201,
-            "variants": [
-                {**v, "asset": "0123456789abcdef.png"},
-                {**v, "id": "v-2", "asset": "0123456789abcdef.png"},
-            ],
-        }
+        q["format"] = proto({"asset": "0123456789abcdef.png"}, lookAt="x" * 201)
         self.assertIn("$.format", question_error(q))
 
     def test_lives_is_an_optional_list_of_live_entries(self):

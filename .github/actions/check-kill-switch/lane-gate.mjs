@@ -34,10 +34,8 @@ export function laneSettings(doc, lane) {
   }
   const openKind = section["open-kind"] ?? "issues";
   if (!OPEN_KINDS.includes(openKind)) throw new Error(`lanes.${lane}.open-kind must be one of ${OPEN_KINDS.join(", ")}`);
-  const offBlock = (section.enabled ?? true) ? null : lane;
   return {
-    enabled: offBlock === null,
-    offBlock,
+    enabled: section.enabled ?? true,
     everyDays: section["every-days"] ?? DEFAULT_EVERY_DAYS,
     maxOpen,
     openLabel: maxOpen === null ? null : section["open-label"],
@@ -105,7 +103,7 @@ function notDueReason(lane, settings, lastRun, failedSha) {
 
 export function stopNotice(cause, lane, settings, { open, lastRun, failedSha = null }) {
   const why = {
-    "lane-off": settings ? `lanes.${settings.offBlock ?? lane}.enabled is false` : `lanes.${lane} could not be read`,
+    "lane-off": settings ? `lanes.${lane}.enabled is false` : `lanes.${lane} could not be read`,
     "at-cap": `${open ?? "an uncounted number of"} open \`${settings?.openLabel}\` ${KIND_NOUNS[settings?.openKind] ?? KIND_NOUNS.issues} reach lanes.${lane}.max-open ${settings?.maxOpen}`,
     "not-due": notDueReason(lane, settings, lastRun, failedSha),
   }[cause];

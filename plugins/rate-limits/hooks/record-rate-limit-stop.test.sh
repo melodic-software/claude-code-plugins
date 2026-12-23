@@ -30,6 +30,16 @@ count_records() {
   wc -l <"$1" | tr -d ' \r'
 }
 
+expect_silent() {
+  if [[ $RC -eq 0 && -z "$OUT" ]]; then ok "$1"; else fail "$2 (rc=$RC out=$OUT)"; fi
+}
+
+expect_field() {
+  local got
+  got="$(jq -r ".$1" <"$EVENTS")"
+  if [[ "$got" == "$2" ]]; then ok "$1 recorded"; else fail "$1 = $got"; fi
+}
+
 run() {
   local home="$1" input="$2"
   shift 2
@@ -44,7 +54,7 @@ HOME1="$WORK/home1"
 mkdir -p "$HOME1"
 OUT="$(run "$HOME1" "$(build_input s-kill)" CLAUDE_PLUGIN_OPTION_RATE_LIMITS_ENABLED=false)"
 RC=$?
-if [[ $RC -eq 0 && -z "$OUT" ]]; then ok "kill switch false → silent exit 0"; else fail "kill switch (rc=$RC out=$OUT)"; fi
+expect_silent "kill switch false → silent exit 0" "kill switch"
 if [[ ! -e "$HOME1/$EVENTS_REL" ]]; then ok "kill switch false → no record written"; else fail "kill switch false → record written"; fi
 
 HOME2="$WORK/home2"
@@ -52,14 +62,14 @@ mkdir -p "$HOME2"
 OUT="$(run "$HOME2" "$(build_input s-abc-123)")"
 RC=$?
 EVENTS="$HOME2/$EVENTS_REL"
-if [[ $RC -eq 0 && -z "$OUT" ]]; then ok "payload run → silent exit 0"; else fail "payload run (rc=$RC out=$OUT)"; fi
+expect_silent "payload run → silent exit 0" "payload run"
 if [[ -f "$EVENTS" ]]; then ok "record file created at contract path"; else fail "record file missing: $EVENTS"; fi
 LINES=$(count_records "$EVENTS")
 if [[ "$LINES" == "1" ]]; then ok "exactly one record appended"; else fail "record count $LINES, want 1"; fi
 if jq -e . <"$EVENTS" >/dev/null 2>&1; then ok "record is valid JSON"; else fail "record not valid JSON: $(cat "$EVENTS")"; fi
-if [[ "$(jq -r '.session_id' <"$EVENTS")" == "s-abc-123" ]]; then ok "session_id recorded"; else fail "session_id = $(jq -r '.session_id' <"$EVENTS")"; fi
-if [[ "$(jq -r '.matcher' <"$EVENTS")" == "rate_limit" ]]; then ok "matcher recorded"; else fail "matcher = $(jq -r '.matcher' <"$EVENTS")"; fi
-if [[ "$(jq -r '.hook_event_name' <"$EVENTS")" == "StopFailure" ]]; then ok "hook_event_name recorded"; else fail "hook_event_name = $(jq -r '.hook_event_name' <"$EVENTS")"; fi
+expect_field session_id "s-abc-123"
+expect_field matcher "rate_limit"
+expect_field hook_event_name "StopFailure"
 if grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' < <(jq -r '.detected_at' <"$EVENTS"); then
   ok "detected_at is ISO-8601 UTC"
 else
@@ -76,7 +86,7 @@ mkdir -p "$HOME4"
 OUT="$(env -u CLAUDE_PLUGIN_OPTION_RATE_LIMITS_ENABLED HOME="$HOME4" bash "$HOOK" </dev/null 2>&1)"
 RC=$?
 EVENTS4="$HOME4/$EVENTS_REL"
-if [[ $RC -eq 0 && -z "$OUT" ]]; then ok "empty stdin → silent exit 0"; else fail "empty stdin (rc=$RC out=$OUT)"; fi
+expect_silent "empty stdin → silent exit 0" "empty stdin"
 if [[ -f "$EVENTS4" ]] && jq -e '.detected_at' <"$EVENTS4" >/dev/null 2>&1; then
   ok "empty stdin → record still written with detected_at"
 else
@@ -108,7 +118,7 @@ mkdir -p "$HOME7"
 : >"$HOME7/.claude"
 OUT="$(run "$HOME7" "$(build_input s-blocked)")"
 RC=$?
-if [[ $RC -eq 0 && -z "$OUT" ]]; then ok "uncreatable contract dir → silent exit 0"; else fail "uncreatable dir (rc=$RC out=$OUT)"; fi
+expect_silent "uncreatable contract dir → silent exit 0" "uncreatable dir"
 
 echo
 echo "PASS=$PASS FAIL=$FAIL"

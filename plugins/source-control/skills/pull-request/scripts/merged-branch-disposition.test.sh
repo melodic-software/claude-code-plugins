@@ -4,14 +4,14 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/merged-branch-disposition.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/source-control/scripts/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
 ERR="$TEST_TMPDIR/stderr"
-repo="$(mkrepo)"
+repo="$(mkrepo)" || exit 2
 git -C "$repo" branch feat/in-main
 git -C "$repo" worktree add -q -b feat/merged "$TEST_TMPDIR/wt" >/dev/null 2>&1
 wt="$(physical_dir "$TEST_TMPDIR/wt")"

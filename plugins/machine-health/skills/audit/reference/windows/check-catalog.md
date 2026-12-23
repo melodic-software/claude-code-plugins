@@ -308,7 +308,7 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
   Get-CimInstance Win32_Battery
 
   # Generate a 30-day battery report (HTML). Path argument is absolute.
-  powercfg /batteryreport /output "<OutputBase>\reports\battery-<date>.html" /duration 30
+  powercfg /batteryreport /output "<StateBase>\logs\battery-report-<runStamp>.html" /duration 30
   ```
 
   The script parses the HTML for `DesignCapacity` and `FullChargeCapacity` (typically in a table near the top of the generated file) and computes `fullCapacityPct = FullChargeCapacity / DesignCapacity * 100`.

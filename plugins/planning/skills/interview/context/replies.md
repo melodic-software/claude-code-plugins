@@ -2,13 +2,13 @@
 
 Read before recording the first reply, or on resuming a ledger. It is the one home for how a reply
 resolves register rows and what is shown again. `<plugin-root>` is the placeholder SKILL.md "Spoke
-paths" defines; row shapes and statuses are [`loop.md`](loop.md) "The open-question register".
+paths" defines; row shapes and statuses are [`loop-closeout.md`](loop-closeout.md) "The open-question register".
 
 **Record each reply through the register.** After each reply, write its row changes (status and
 resolution per row) to a file with the Write tool and run
 `bash "<plugin-root>/surface/round.sh" answer --ledger <memory_dir>/<topic-slug>/interview-checklist.md --file <file>`.
 `register`, `answer`, `supersede`, `resolve` and `reopen` are the only writers of register rows;
-never edit a row by hand. Before writing that file, read [`loop.md`](loop.md) "Rounds" items 6 to 8
+never edit a row by hand. Before writing that file, read [`loop-decision-tree.md`](loop-decision-tree.md) "Rounds" items 6 to 8
 and run them for the rows the reply resolves, on the last round too, before the confirmation: the
 Decision record step (item 8) reads `domain_docs` first for each resolved system decision that
 weighed an alternative: under `off`, or with no `architecture` plugin, its ADR candidate note goes
@@ -21,7 +21,7 @@ empty, is the authority. The acceptance-criteria coverage prompt gets no row
 ([`coverage-prompt.md`](coverage-prompt.md)).
 
 **Partial-round resolution.** The user may answer any subset, in any order. Unanswered questions stay
-`open` and ready, and come back next round labeled "unanswered from last round" ([`loop.md`](loop.md)
+`open` and ready, and come back next round labeled "unanswered from last round" ([`loop-decision-tree.md`](loop-decision-tree.md)
 "Rounds" item 2). Never silently resolve an unanswered question to its recommendation; the auto-guard applies inside rounds too. "Accept all recommendations" resolves the whole round; "yes to
 Q5" or "Q5–Q7 yes" resolves that subset. The user may answer by exception ("all as recommended
 except Q7 = b") or by topic ("on retries, ..."); a topic reply resolves each question of that topic
@@ -59,7 +59,7 @@ contradicting an asked question's recommendation re-sends that question alone, n
 recommendation; one answering an open row from the environment resolves it. While the round waits,
 a return that changes a question (a moved row, a released held question) re-sends it alone, in full,
 marked changed, also when processing a same-turn reply; any other return gets at most one line. Never
-hold the round or depend on being woken: the floor is the next user reply ([`loop.md`](loop.md)
+hold the round or depend on being woken: the floor is the next user reply ([`loop-closeout.md`](loop-closeout.md)
 "Out-of-band drift").
 
 **Dialogue: the user drives too.** When the user pushes back or adds an axis ("what's hardest to roll
@@ -69,7 +69,7 @@ recommendation out loud as old → new → why, new possibly a withheld question
 a question ("let's discuss Q3"), set its row `discussing` first, discuss, then ask it again in the
 whole question layout with the recommendation revised old → new → why (or unchanged, and why). It
 leaves `discussing` only on an answer to the re-asked question, and the register gate holds it like
-`open`; on the page the row stays `open` ([`loop.md`](loop.md) "Discussing"). A recommendation that
+`open`; on the page the row stays `open` ([`loop-closeout.md`](loop-closeout.md) "Discussing"). A recommendation that
 changes after the user asks for context is re-asked the same way, its Context carrying what they
 asked for. V1 lens: prefer the most reversible start; defer the irreversible or expensive as an
 explicit out-of-scope decision.

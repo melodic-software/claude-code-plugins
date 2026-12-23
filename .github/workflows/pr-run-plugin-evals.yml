@@ -38,7 +38,7 @@ on:
         type: string
         default: ""
       judge-model:
-        description: Optional --judge-model override for suite and calibrate runs (empty uses EVAL_JUDGE_MODEL).
+        description: Optional --judge-model override for suite and calibrate runs (empty uses EVAL_JUDGE_MODEL, or another family when that one is tested).
         required: false
         type: string
         default: ""
@@ -76,7 +76,7 @@ jobs:
     if: >-
       vars.CLAUDE_EVALS_DISABLED == 'false' && github.event_name == 'workflow_dispatch' && inputs.mode != 'compare'
       && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     cache-mode: none
     permissions:
@@ -148,7 +148,7 @@ jobs:
       && github.event_name == 'workflow_dispatch' && inputs.mode == 'compare'
       && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     concurrency: { group: "eval-compare-prepare-${{ inputs.pr }}", queue: max }
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 10
     cache-mode: none
     permissions:
@@ -170,6 +170,8 @@ jobs:
     env:
       API_BUDGET_TOKEN: github-token
     steps:
+      - name: Load the API budget library
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - name: Check out the default branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -363,7 +365,7 @@ jobs:
       || needs.compare-prepare.outputs.cannot-start == 'compare-tool-not-granted'
       || needs.compare-prepare.outputs.cannot-start == 'compare-selection-not-granted'
       || needs.compare-prepare.outputs.cannot-start == 'compare-key-stopped')
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 2
     cache-mode: none
     permissions: {}
@@ -379,7 +381,7 @@ jobs:
     name: Compare Verdict
     needs: [compare-prepare, compare-before, compare-after]
     concurrency: { group: "${{ format('{0}-verdict', needs.compare-prepare.outputs.concurrency-group || github.run_id) }}", cancel-in-progress: true }
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     cache-mode: none
     permissions:
@@ -432,7 +434,7 @@ jobs:
     needs: [compare-prepare, compare-verdict]
     if: ${{ needs.compare-verdict.outputs.verdict == 'PASS' && inputs.probes != true }}
     concurrency: { group: "${{ format('{0}-record', needs.compare-prepare.outputs.concurrency-group || github.run_id) }}", cancel-in-progress: true }
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 10
     cache-mode: none
     permissions:
@@ -441,6 +443,8 @@ jobs:
     env:
       API_BUDGET_TOKEN: github-token
     steps:
+      - name: Load the API budget library
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - name: Check out the default branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

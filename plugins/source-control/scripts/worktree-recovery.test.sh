@@ -139,9 +139,7 @@ fi
 nested_repo="$repo/sub-nested-repo"
 mkdir -p "$nested_repo"
 git -C "$nested_repo" init -q -b main >/dev/null 2>&1
-git -C "$nested_repo" config user.email t@t.t
-git -C "$nested_repo" config user.name t
-git -C "$nested_repo" config commit.gpgsign false
+set_fixture_identity "$nested_repo"
 printf 'nested payload\n' >"$nested_repo/inside.txt"
 git -C "$nested_repo" add inside.txt
 git -C "$nested_repo" commit -qm nested >/dev/null 2>&1

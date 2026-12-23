@@ -145,7 +145,7 @@ An item closed within a shared-branch (`integration branch → single PR`) flow:
 recorded on the branch and in the tracker, safe to clear context and resume, from any machine.
 An item is always a graph node; it is a checkpoint only in a shared-branch flow.
 
-**Phase boundary** is defined repo-wide in [`docs/glossary.md`](../../../docs/glossary.md), not here.
+**Phase boundary** is defined repo-wide in [`docs/glossary.md`](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/glossary.md#phase-boundary), not here.
 
 A checkpoint is a phase boundary with durable progress, and not every phase boundary is a
 checkpoint (a mid-item pause that hands off uncommitted context is a phase boundary and no

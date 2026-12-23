@@ -1,0 +1,2 @@
+skills/setup/SKILL.md#`check` (read-only)
+skills/setup/SKILL.md#`apply` (idempotent)
