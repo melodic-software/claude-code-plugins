@@ -1,5 +1,5 @@
 ---
-description: "Read-only, audit-only scan of one directory tree for orphaned, temp, stale-lock, and empty leftovers as an evidence snapshot; removes nothing. Use when: 'audit this directory', 'delegate a disk-hygiene audit', 'disk-hygiene audit report'. Not for cleanup: /disk-hygiene:clean, repo caches: /repo-hygiene:clean, or OS-managed roots."
+description: "Read-only, audit-only scan of one directory tree for orphaned, temp, stale-lock, and empty leftovers as an evidence snapshot; removes nothing. Use when: 'delegate a disk-hygiene audit', 'subagent scan for leftovers', 'disk-hygiene audit report'. Not for cleanup: /disk-hygiene:clean, repo caches: /repo-hygiene:clean, or OS-managed roots."
 argument-hint: "[--max-depth <N>] [--sizes-only] [--policy <file>] <target-directory>"
 user-invocable: true
 disable-model-invocation: false
@@ -20,7 +20,8 @@ This skill carries no hooks of its own. Safety rests on the plugin-level engine-
 `hooks/hooks.json`, which checks every Bash or PowerShell call that names `hygiene.py`. Run
 `hygiene.py` only through the Bash tool; the gate denies an engine call made through the PowerShell
 tool. Run no engine subcommand other than `scan`, no shell command that writes, moves, or deletes
-under the target, and no compound shell around an engine call.
+under the target, and no compound shell around an engine call. A subagent follows that contract
+itself, from the worker brief in step 2.
 
 ## 1. Bootstrap
 
@@ -75,8 +76,11 @@ the engine refuses for a reason other than its size or a protection, bound any w
 OS-managed root, and a symlink or reparse point keep their stop, ask or `--root-children` flow,
 and are never walked by hand.
 
-Run the subtree scans yourself, in the background when that helps. A subagent handed one returns scan
-evidence only, and needs the literal probe values: it cannot expand `${...}` tokens.
+For a subtree worker, the brief to paste into the spawn prompt is
+[fan-out-worker-brief.md](../clean/reference/fan-out-worker-brief.md). Before spawning, replace every
+`${...}` token and `<placeholder>` in it with the literal absolute value you hold from the probe
+(`hook_python`, `data_root`) or from step 2: a worker cannot expand `${...}` tokens, and its data
+root is the probe's `data_root`. A worker returns scan evidence only.
 
 ## 3. Read and report the snapshot
 

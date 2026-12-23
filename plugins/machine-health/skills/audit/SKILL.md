@@ -13,7 +13,7 @@ This skill performs a scheduled (monthly) or on-demand workstation health audit 
 
 The skill is stateless about scheduling and never creates a scheduled task. A scheduled task or an ad-hoc `/machine-health:audit` invocation calls into it; `/machine-health:setup schedule` creates the monthly task, only on the owner's yes.
 
-**Progressive disclosure by OS.** The skill detects the host OS and loads only matching references and scripts. Windows is fully implemented. macOS and Linux are `not-implemented.md` stubs.
+**Progressive disclosure by OS.** The skill detects the host OS and loads only matching references and scripts. Windows is fully implemented. macOS and Linux are scaffolded as `not-implemented.md` stubs so they can be populated in future passes without restructuring.
 
 ## Resolving output locations (do this first)
 
@@ -312,6 +312,6 @@ The skill grows itself within narrow, auditable bounds:
 
 ## Not in scope for this skill
 
-- **Scheduling.** The audit never creates a scheduled task. `/machine-health:setup schedule` creates the monthly one, only on the owner's explicit yes.
+- **Scheduling.** The audit never creates a scheduled task. `/machine-health:setup schedule` creates the monthly one, only on the owner's explicit yes. This skill is stateless about cadence.
 - **Elevation prompts.** The run never raises one. When admin-gated checks read `UNKNOWN`, the session may offer the [elevated pass](#elevated-pass); the owner approves its UAC prompt.
 - **Cross-machine aggregation.** This skill is single-host. Multi-host dashboards are a separate concern.

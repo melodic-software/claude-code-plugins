@@ -159,8 +159,10 @@ residue may both be non-zero here; that is completion, not a partial result.
 Pattern evolution protocol:
 
 1. Report the new form to user with example match
-2. Write its regex and triage bucket in the working notes for this run; never edit the plugin's [patterns.md](patterns.md), where a change is lost at the next update
-3. Re-run the sweep with that pattern added (back to Phase 2), and offer to file the form as an issue on the marketplace repository
+2. Document the pattern in [patterns.md](patterns.md) with all 5 fields (form name, regex, triage default, example, false-positives)
+3. Re-run sweep with extended pattern library (back to Phase 2)
+
+An installed plugin is replaced at the next update, and an edit to its `patterns.md` goes with it. There, write the entry in the working notes for this run, sweep with it, and offer to file it as an issue on the marketplace repository.
 
 Ask user before automatic re-iteration; they may want to inspect manually first.
 

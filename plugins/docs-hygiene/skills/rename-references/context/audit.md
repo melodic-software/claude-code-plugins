@@ -242,4 +242,4 @@ After audit completes, suggest the next action based on counts:
 | 0 matches | "No stragglers found. Safe to proceed." If post-rename context, suggest running the consuming repository's verification workflow |
 | Only Certain bucket non-zero | Suggest `/docs-hygiene:rename-references <old> to <new>`, since auto-apply will likely succeed cleanly |
 | Chain-context or Ambiguous non-zero | Suggest `/docs-hygiene:rename-references preview <old> to <new>` first, so the user reviews planned edits before committing |
-| New form discovered (no pattern matched but user reports a stale ref) | [apply.md](apply.md) Phase 6 "Pattern evolution protocol": add the form for this run, re-audit |
+| New form discovered (no pattern matched but user reports a stale ref) | Phase 6 evolution: extend `context/patterns.md`, re-audit (in an installed plugin, [apply.md](apply.md) Phase 6 keeps the form in the working notes) |

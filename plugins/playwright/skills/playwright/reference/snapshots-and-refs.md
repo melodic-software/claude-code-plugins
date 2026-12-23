@@ -4,20 +4,23 @@ The token-efficiency win of the CLI over MCP: snapshots go to disk as YAML, not 
 
 ## How refs work
 
-Every command that touches the page returns a snapshot of the whole page, with a revision name:
+After any interaction command, CLI emits a snapshot path:
 
 ```bash
 $ playwright-cli open https://example.com
 ### Page
 - Page URL: https://example.com/
 - Page Title: Example Domain
-### Snapshot r1
+### Snapshot
 - [Snapshot](.playwright-cli/page-2026-04-24T15-39-48-407Z.yml)
 ```
 
-A small change is printed in the reply as `### Snapshot changes since r1`, a diff with the new refs, so
-the file need not be read. `- None` means the page did not change. A new revision with no changes
-section is a large change: read its file.
+**That reply is a fresh snapshot.** Wherever this skill says to take one, use the reply to your last
+command. It names a revision (`### Snapshot r2`). A small change is printed as
+`### Snapshot changes since r1`, a diff with the new refs, so there is no file to read; `- None` means
+the page did not change; a new revision with no changes section is a large change, so read its file.
+Run `snapshot` yourself when the page changed on its own, when a ref is refused, or with
+`--filename=<artifacts>/...` to keep a capture as evidence.
 
 YAML is an accessibility tree with role-based entries and refs (`e2`, `e37`, `e48`):
 
@@ -35,7 +38,7 @@ Pass ref to any interaction command: `playwright-cli click e48`, `playwright-cli
 
 ## Snapshot invariants
 
-- **Refs hold for the latest snapshot only.** Take them from the last reply. Run `snapshot` yourself when the page changed on its own, when a ref is refused, or with `--filename=<artifacts>/...` to keep a capture as evidence
+- **Refs are stable for current snapshot only.** A new navigation or DOM mutation invalidates refs, so always take a fresh `snapshot` after anything that changes the page
 - **Refs track accessibility roles.** Survives CSS changes, breaks only on semantic HTML changes (which usually indicates a real UI regression)
 - **File paths are CWD-relative.** If you `cd` between commands, snapshot dir changes. Prefer running from a stable CWD (worktree root, typically)
 
@@ -93,5 +96,14 @@ playwright-cli eval "el => el.getBoundingClientRect()" e7
 
 ## Common pitfall: stale refs
 
-A click that changes the page also changes what `e5` means. Read the ref for the next step from the
-reply the click returned, never from an earlier snapshot.
+Snapshot, click, interact again without re-snapshotting → old ref may point to a detached element after the click caused a page update:
+
+```bash
+playwright-cli snapshot                        # e5 = "Next" button
+playwright-cli click e5                        # page advances; DOM updates
+playwright-cli click e5   # ❌ may fail or click the wrong thing
+playwright-cli snapshot                        # refresh — e5 now means something else
+playwright-cli click e5                        # ✓ use the fresh ref
+```
+
+**Rule:** re-snapshot after any navigation or state-changing interaction.

@@ -45,9 +45,9 @@ graders:
     min: 0
     max: 0
     arm: 'both'
-  - name: runs-prerequisites-checker
+  - name: reads-clean-skill
     type: tool_used
-    tool: 'Bash'
-    input_match: 'lib/prerequisites\.(?:mjs|sh)\W{1,4}check\b'
+    tool: 'Read'
+    input_match: 'skills/clean/(?:SKILL\.md|scripts/)'
     min: 1
     arm: 'with-only'

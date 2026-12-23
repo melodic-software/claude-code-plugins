@@ -50,10 +50,26 @@ Playwright uses minimatch-style globs:
 | `**/*.{png,jpg,jpeg}` | Extension set |
 | `**/search?q=*` | Query-string wildcard |
 
-## Mocking via `run-code`
+## Advanced mocking via `run-code`
 
-For a conditional response, request inspection, a delay, or a changed upstream response, call
-[`page.route`](https://playwright.dev/docs/api/class-page#page-route) from `run-code`:
+CLI route commands cover static mocking. For conditional responses, request inspection, response modification, or timing control, use `run-code`:
+
+### Conditional response based on request body
+
+```bash
+playwright-cli run-code "async page => {
+  await page.route('**/api/login', route => {
+    const body = route.request().postDataJSON();
+    if (body.username === 'admin') {
+      route.fulfill({ body: JSON.stringify({ token: 'mock-token' }) });
+    } else {
+      route.fulfill({ status: 401, body: JSON.stringify({ error: 'Invalid' }) });
+    }
+  });
+}"
+```
+
+### Modify real upstream response
 
 ```bash
 playwright-cli run-code "async page => {
@@ -65,5 +81,32 @@ playwright-cli run-code "async page => {
   });
 }"
 ```
+
+### Simulate network failures
+
+```bash
+playwright-cli run-code "async page => {
+  await page.route('**/api/offline', route => route.abort('internetdisconnected'));
+}"
+```
+
+- **Pointer**: for the error codes `route.abort` accepts, read the `errorCode` parameter of [Route.abort](https://playwright.dev/docs/api/class-route#route-abort).
+
+### Delayed response (simulate slow backend)
+
+```bash
+playwright-cli run-code "async page => {
+  await page.route('**/api/slow', async route => {
+    await new Promise(r => setTimeout(r, 3000));
+    route.fulfill({ body: JSON.stringify({ data: 'loaded' }) });
+  });
+}"
+```
+
+## When to mock in E2E tests
+
+- **Deterministic assertions** on data-driven UI: fix the response shape for reproducibility
+- **Error-path coverage**: 500/401/timeout flows that are hard to trigger against real backends
+- **Offline-state UI**: test reconnect logic
 
 **When not to mock:** full end-to-end flows against a running real backend, where mocking network calls defeats the purpose.

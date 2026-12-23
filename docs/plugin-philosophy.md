@@ -701,9 +701,9 @@ The runtime artifact is the single source of truth for what it requires and how 
 the hook script and the libraries it sources, the bundled scripts, or the skill and reference files
 the plugin ships. A `setup` skill's prose is a second copy of that account and goes stale without
 saying so, which is why `check` reads the artifact first, probes what it actually does, and reports a
-PASS/FAIL/INFO table with one remediation line per FAIL, modifying nothing. It reads every file the
-artifact names, libraries included. For a tool declared in `prerequisites.json`, running the shared
-checker (`lib/prerequisites.mjs check`) is that reading: a CI gate holds the declaration to the scripts.
+PASS/FAIL/INFO table with one remediation line per FAIL, modifying nothing. Where the artifact names
+several files, the check reads all of them: an entry script that sources a library will not by itself
+tell the reader what runs.
 
 The readback is a property of the `setup` skill, not of the `apply` verb: it belongs to whichever
 action made or routed the change, so a check-only skill (below) carries it in `check`. Where the

@@ -92,3 +92,16 @@ If after 3 iterations the fix keeps breaking other things:
 - The code may need redesign, not a patch
 - Route back to the planning skill (invoke `/planning:plan review` via the Skill tool when enabled) for a broader replanning
 - Don't push through: that is how technical debt compounds
+
+## Integration with /implementation:implement
+
+When `/implementation:implement` encounters a test failure during its TDD cadence:
+
+- `/implementation:implement` recognizes the failure
+- Chains to `/testing:fix-failing` for the reproduce→fix→retest cycle
+- Returns to `/implementation:implement` after the loop exits green
+
+When the loop is invoked standalone (outside `/implementation:implement`):
+
+- The loop drives the full cycle including code edits
+- After exit, suggests `/verification:confirm` for comprehensive validation

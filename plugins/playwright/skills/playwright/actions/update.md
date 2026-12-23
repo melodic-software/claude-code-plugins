@@ -36,7 +36,7 @@ For each changed upstream file, locate the corresponding distilled file:
 | `SKILL.md` → Commands (Storage) | `reference/storage-and-auth.md` |
 | `SKILL.md` → Commands (Network) | `reference/network-mocking.md` |
 | `SKILL.md` → Browser Sessions | `reference/sessions.md` |
-| `SKILL.md` → Installation | `SKILL.md` ("Prerequisite") |
+| `SKILL.md` → Installation | `SKILL.md` (the "Requires `playwright-cli`" line) |
 | `SKILL.md` → Attaching screenshots and videos to pull requests | `reference/tracing-and-video.md` ("Capturing for a PR or bug report", merged) |
 | `references/session-management.md` | `reference/sessions.md` |
 | `references/element-attributes.md` | `reference/snapshots-and-refs.md` (merged) |

@@ -77,8 +77,8 @@ plugins/discovery/skills/explore/SKILL.md 348
 plugins/discovery/skills/read-docs/SKILL.md 344
 plugins/discovery/skills/research/SKILL.md 350
 plugins/discovery/skills/trace-intent/SKILL.md 347
-plugins/disk-hygiene/skills/audit/SKILL.md 331
-plugins/disk-hygiene/skills/clean/SKILL.md 346
+plugins/disk-hygiene/skills/audit/SKILL.md 338
+plugins/disk-hygiene/skills/clean/SKILL.md 348
 plugins/docs-hygiene/skills/audit-derivability/SKILL.md 402
 plugins/docs-hygiene/skills/audit-encapsulation/SKILL.md 467
 plugins/docs-hygiene/skills/audit-noise/SKILL.md 411

@@ -4,4 +4,4 @@ bump: patch
 
 ### Changed
 
-- The skill trusts the snapshot each command already prints instead of taking another one, and points to the vendor's own pages where it repeated them.
+- `/playwright:playwright` uses the snapshot each command already returns, and takes another only when the page changed on its own or a ref is refused. The `update` action now maps every upstream section to the page that holds it.

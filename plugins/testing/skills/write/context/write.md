@@ -84,6 +84,17 @@ Check these once, over every test you wrote:
 - [ ] The test needs no export, flag or injection hook that no production caller uses; if it does, test through the real boundary instead
 - [ ] Hollow-out run, for a test written after its code or whose red run failed only on a missing symbol: swap each function the test pulls from the module under test for one that gives back nothing, run the test once, and expect red. When every assertion can be satisfied by the test's own fixtures or mocks without the subject running, point them at what the subject returns or changes
 
+## Four Pillars Assessment (Khorikov)
+
+Resistance to refactoring is non-negotiable and maintainability stays high; protection against
+regressions and fast feedback trade off, so no test maxes the first three pillars at once
+(`/tdd:principles`):
+
+- **Protection against regressions**. Does this test catch real bugs? Tests that only verify trivial behavior (getters, constructors) score low
+- **Resistance to refactoring**. Will this test break when implementation changes but behavior stays the same? Test behavior (observable output), not implementation (internal steps)
+- **Fast feedback**. Does this test run quickly? Slow tests get skipped. Rough bar: a unit test well under 100ms, an integration test under 5s (this repository's heuristic; Khorikov's pillar sets no number)
+- **Maintainability**. Is this test easy to understand and change? No test should be harder to read than the code it tests
+
 ## Determinism controls
 
 A test that passes or fails by chance teaches the agent running it to retry instead of fix. Build these in when the test is written, not after it flakes:

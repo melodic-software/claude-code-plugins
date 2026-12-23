@@ -21,9 +21,11 @@ points at each remediation. Neither prompts.
 
 ## `check` (read-only)
 
-Run each probe below via Bash and report a PASS/FAIL/INFO table with one remediation line per FAIL.
-Do not modify anything. Each step names the shipped file it reads; read no others, and not the whole
-clean skill.
+The clean skill and its bundled scripts (`${CLAUDE_PLUGIN_ROOT}/skills/clean/`) are the
+single source of truth for what the plugin requires per platform.
+
+**Read it first.** Probe what it actually does, don't recite this file. Then run each probe via
+Bash and report a PASS/FAIL/INFO table with one remediation line per FAIL. Do not modify anything.
 
 Read engine files (`hygiene.py` and the other scripts under `skills/clean/scripts/`) with the
 Read or Grep tool, or with the one plain reader command step 2 names, run alone with its

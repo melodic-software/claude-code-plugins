@@ -183,7 +183,7 @@ it into a brief; never hand a `${…}` token from those files to the Bash tool.
 ## Gotchas
 
 - **`fill` does not leave the field.** A form that validates on blur keeps its submit button disabled after `fill`, and the click times out. Press `Tab` (or click the next field) after the last `fill`. Agents hit this on the blur-validated form in most runs.
-- **A ref from before a re-render is refused.** After filtering, sorting, or any partial update, take the ref from the snapshot or diff the last command returned; run `snapshot` only when the page changed on its own.
+- **A ref from before a re-render is refused.** After filtering, sorting, or any partial update, take a fresh `snapshot` before acting. The reply to your last command is one, with the changed refs in it, so run `snapshot` separately when the page changed on its own or a ref is refused.
 - **A page can look ready before its handlers attach.** A server-rendered button that is not yet hydrated takes the click and does nothing. Wait for a readiness signal the page gives (a status element, an enabled control, a network request finishing) before the first click. What `click` itself waits for is in Playwright's [actionability checks](https://playwright.dev/docs/actionability#introduction).
 - **Each command costs seconds of startup, so a short-lived toast can vanish before the next `snapshot`.** Start `video-start` before the action and read the message from the recording, or snapshot in the same breath as the action that triggers it.
 - **Uncaught page exceptions show in `console`.** Read `console` after an action that "does nothing"; a thrown `TypeError` there is usually the defect.

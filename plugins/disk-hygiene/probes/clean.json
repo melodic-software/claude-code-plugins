@@ -14,7 +14,7 @@
       "id": "pos-train-01",
       "split": "train",
       "expect_trigger": true,
-      "request": "Audit my Downloads folder for junk and clear out what is safe."
+      "request": "Audit my Downloads folder for junk."
     },
     {
       "id": "pos-train-02",

@@ -142,12 +142,13 @@ listed path is unticked, keeps its tier, is never `preselected`, and carries `in
 whether or not a policy rule matched it. A hit is a reason for caution, not proof, and never changes a
 tier. The engine makes no network call, so the skill collects the references first.
 
-Collect them before the scan, while no run is open and the skill's belt allows `gh`: search open issues
-and PRs (`gh search issues` and `gh search prs`, `--state open`) for the target's absolute path, and
-the session-flow handoff save-points in `<memory_dir>/handoffs/` for it. Each hit is a `{path, reason}`
-pair: `path` absolute, `reason` naming the reference ("referenced by PR #123", "referenced by handoff
-`<file>`"). Write them as
-`{"references": [{"path": "...", "reason": "..."}]}` to `<run-dir>/in-flight-refs.json` and pass
+Before the scan, dispatch a read-only subagent. It searches open issues and PRs (`gh search issues`
+and `gh search prs`, `--state open`) for the target's absolute path, and reads the session-flow
+handoff save-points in `<memory_dir>/handoffs/` for it. The skill-frontmatter belt does not apply
+inside a subagent ([SKILL.md](../SKILL.md#1-create-a-read-only-snapshot)). It returns
+`{path, reason}` pairs: `path` absolute, `reason` naming the reference ("referenced by PR #123",
+"referenced by handoff `<file>`"). The parent writes them as
+`{"references": [{"path": "...", "reason": "..."}]}` to `<run-dir>/in-flight-refs.json` and passes
 `--in-flight-refs`; any other field, or a relative path, fails the scan. When `gh` is unavailable or
 not authenticated, scan without the flag and say in the report that open issues and PRs were not
 checked.
