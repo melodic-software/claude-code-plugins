@@ -3,6 +3,12 @@
 All notable changes to the `python-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.2.5] - 2026-12-23
+
+### Changed
+
+- `setup check` reports `git_hooks_auto_refresh` and `python_format_lint_gitignored`, and says that the session-start notices come from `plugin-diagnostics` and appear only when it is enabled.
+
 ## [5.2.4] - 2026-12-23
 
 ### Fixed
