@@ -2,6 +2,7 @@
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 EMIT="$SCRIPT_DIR/emit-findings.sh"
@@ -11,20 +12,21 @@ FIXTURES="$(cd "$SCRIPT_DIR/../evals/fixtures" && pwd)"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-FAILED=0
-CASE_NUM=0
-# shellcheck source=test-helpers.sh
-source "$SCRIPT_DIR/test-helpers.sh"
+# shellcheck source=plugins/harness-config/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 if ! command -v grep >/dev/null 2>&1 || ! command -v awk >/dev/null 2>&1; then
   echo "SKIP: grep and awk required" >&2
   exit 0
 fi
 
-emit() {
-  bash "$EMIT" --from "$1" --out "$2" --branch testbranch >/dev/null 2>&1
-  cat "$2" 2>/dev/null
+emit_in() {
+  local dir="$1" out="$2"
+  shift 2
+  (cd "$dir" && bash "$EMIT" --out "$out" --branch testbranch "$@") >/dev/null 2>&1
+  cat "$out" 2>/dev/null
 }
+emit() { emit_in . "$2" --from "$1"; }
 
 rc=0
 OUT=$(bash "$EMIT" --help) || rc=$?
@@ -46,35 +48,26 @@ printf 'this is not scanner output\nneither is this\n' >"$NOTSCAN"
 rc=0
 bash "$EMIT" --from "$NOTSCAN" --out "$TEST_TMPDIR/o3.md" --branch testbranch >/dev/null 2>&1 || rc=$?
 assert_exit "input with no scan rows exits 3" 3 "$rc"
-if [[ -e "$TEST_TMPDIR/o3.md" ]]; then
-  fail "refused input writes no file" "o3.md was created"
-else
-  pass "refused input writes no file"
-fi
+assert_no_path "refused input writes no file" "$TEST_TMPDIR/o3.md"
 
-bash "$SCAN" --body-only "$FIXTURES/frontmatter-emphasis.md" >"$TEST_TMPDIR/nb.txt"
+bash "$SCAN" --body-only "$FIXTURES/frontmatter-emphasis.md" >"$TEST_TMPDIR/fm.txt"
 rc=0
 GIT_DIR="$TEST_TMPDIR/no-such-git-dir" bash "$EMIT" \
-  --from "$TEST_TMPDIR/nb.txt" --out "$TEST_TMPDIR/nb.md" >/dev/null 2>&1 || rc=$?
+  --from "$TEST_TMPDIR/fm.txt" --out "$TEST_TMPDIR/nb.md" >/dev/null 2>&1 || rc=$?
 assert_exit "no --branch and no current branch exits 2" 2 "$rc"
-if [[ -e "$TEST_TMPDIR/nb.md" ]]; then
-  fail "an unresolvable branch writes no file" "nb.md was created"
-else
-  pass "an unresolvable branch writes no file"
-fi
+assert_no_path "an unresolvable branch writes no file" "$TEST_TMPDIR/nb.md"
 rc=0
 GIT_DIR="$TEST_TMPDIR/no-such-git-dir" bash "$EMIT" \
-  --from "$TEST_TMPDIR/nb.txt" --out "$TEST_TMPDIR/nb2.md" --branch explicit >/dev/null 2>&1 || rc=$?
+  --from "$TEST_TMPDIR/fm.txt" --out "$TEST_TMPDIR/nb2.md" --branch explicit >/dev/null 2>&1 || rc=$?
 assert_exit "an explicit --branch works with no git branch" 0 "$rc"
 assert_contains "the explicit branch is what gets written" "$(cat "$TEST_TMPDIR/nb2.md")" "branch: explicit"
 
-bash "$SCAN" --body-only "$FIXTURES/frontmatter-emphasis.md" >"$TEST_TMPDIR/fm.txt"
-OUT=$(emit "$TEST_TMPDIR/fm.txt" "$TEST_TMPDIR/fm.md")
-assert_contains "declares type: review-findings" "$OUT" "type: review-findings"
-assert_contains "carries the branch it was told" "$OUT" "branch: testbranch"
-assert_contains "carries a ## Findings section" "$OUT" "## Findings"
-assert_contains "carries a ## Surfaces section" "$OUT" "## Surfaces"
-DATE_LINE=$(printf '%s\n' "$OUT" | grep '^date:')
+FM_OUT=$(emit "$TEST_TMPDIR/fm.txt" "$TEST_TMPDIR/fm.md")
+assert_contains "declares type: review-findings" "$FM_OUT" "type: review-findings"
+assert_contains "carries the branch it was told" "$FM_OUT" "branch: testbranch"
+assert_contains "carries a ## Findings section" "$FM_OUT" "## Findings"
+assert_contains "carries a ## Surfaces section" "$FM_OUT" "## Surfaces"
+DATE_LINE=$(printf '%s\n' "$FM_OUT" | grep '^date:')
 if grep -qE '^date: [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' <<<"$DATE_LINE"; then
   pass "date: is a full ISO-8601 UTC instant the consumer can parse"
 else
@@ -178,17 +171,15 @@ assert_contains "a mixed CRLF file counts both lines" \
 assert_contains "the CRLF I28-z row is a counted decline" \
   "$MIXCRLF_OUT" "Declined candidates: I28-z count=1 reason=unparsable-row"
 
-bash "$SCAN" --body-only "$FIXTURES/frontmatter-emphasis.md" >"$TEST_TMPDIR/dg.txt"
-OUT=$(emit "$TEST_TMPDIR/dg.txt" "$TEST_TMPDIR/dg.md")
 assert_contains "coercive-emphasis Action names the downgrade, not a deletion" \
-  "$OUT" "Downgrade the emphasis, never the directive"
+  "$FM_OUT" "Downgrade the emphasis, never the directive"
 assert_contains "coercive-emphasis Action requires the directive to survive" \
-  "$OUT" "must survive the edit verbatim"
+  "$FM_OUT" "must survive the edit verbatim"
 assert_contains "coercive-emphasis Action allows only the forced capitalization" \
-  "$OUT" "apart from capitalization forced by dropping a leading wrapper"
+  "$FM_OUT" "apart from capitalization forced by dropping a leading wrapper"
 assert_contains "blanket-default Action keeps the instruction" \
-  "$OUT" "do not delete the instruction"
-ACTIONS=$(printf '%s\n' "$OUT" | grep '^| [0-9]' | sed 's/.*| \(Downgrade\|Replace\)/\1/')
+  "$FM_OUT" "do not delete the instruction"
+ACTIONS=$(printf '%s\n' "$FM_OUT" | grep '^| [0-9]' | sed 's/.*| \(Downgrade\|Replace\)/\1/')
 assert_not_contains "no Action instructs removing the instruction" "$ACTIONS" "Remove the instruction"
 assert_not_contains "no Action instructs deleting the line" "$ACTIONS" "Delete the line"
 
@@ -225,9 +216,7 @@ assert_not_contains "scanner fence holds on CRLF: no description row" "$SCAN_OUT
 assert_not_contains "scanner fence holds on CRLF: no when_to_use row" "$SCAN_OUT" "crlf.md:3"
 assert_contains "scanner still finds the CRLF body row" "$SCAN_OUT" "crlf.md:6:I28-a"
 bash "$SCAN" "$CRLFREPO/crlf.md" >"$TEST_TMPDIR/crlf-unfenced.txt"
-(cd "$CRLFREPO" && bash "$EMIT" --from "$TEST_TMPDIR/crlf-unfenced.txt" \
-  --out "$TEST_TMPDIR/crlf-find.md" --branch testbranch >/dev/null 2>&1)
-CRLF_OUT=$(cat "$TEST_TMPDIR/crlf-find.md")
+CRLF_OUT=$(emit_in "$CRLFREPO" "$TEST_TMPDIR/crlf-find.md" --from "$TEST_TMPDIR/crlf-unfenced.txt")
 assert_not_contains "writer fence holds on CRLF: no description row" "$CRLF_OUT" "crlf.md:2"
 assert_not_contains "writer fence holds on CRLF: no when_to_use row" "$CRLF_OUT" "crlf.md:3"
 assert_contains "writer still emits the CRLF body row" "$CRLF_OUT" "crlf.md:6"
@@ -235,9 +224,7 @@ assert_not_contains "no stray CR survives into a table cell" "$CRLF_OUT" "$(prin
 
 printf -- '---   \ndescription: "CRITICAL: you MUST not edit this."\nwhen_to_use: "if in doubt, use this"\n---\t\n\nCRITICAL: run the linter.\n' >"$CRLFREPO/ws.md"
 bash "$SCAN" "$CRLFREPO/ws.md" >"$TEST_TMPDIR/ws-unfenced.txt"
-(cd "$CRLFREPO" && bash "$EMIT" --from "$TEST_TMPDIR/ws-unfenced.txt" \
-  --out "$TEST_TMPDIR/ws-find.md" --branch testbranch >/dev/null 2>&1)
-WS_OUT=$(cat "$TEST_TMPDIR/ws-find.md")
+WS_OUT=$(emit_in "$CRLFREPO" "$TEST_TMPDIR/ws-find.md" --from "$TEST_TMPDIR/ws-unfenced.txt")
 assert_not_contains "writer fence holds on a trailing-space delimiter" "$WS_OUT" "ws.md:2"
 assert_not_contains "writer fence holds on a trailing-tab delimiter" "$WS_OUT" "ws.md:3"
 assert_contains "writer still emits the body row past a trailing-ws delimiter" "$WS_OUT" "ws.md:6"
@@ -248,56 +235,51 @@ printf -- '# User CLAUDE.md\n\nCRITICAL: You MUST always do this.\n' >"$OUTSIDE/
 bash "$SCAN" --body-only "$OUTSIDE/CLAUDE.md" >"$TEST_TMPDIR/outside.txt"
 assert_contains "the scanner does mark the user-level hit" \
   "$(cat "$TEST_TMPDIR/outside.txt")" "CLAUDE.md:3:I28-a"
-(cd "$CRLFREPO" && bash "$EMIT" --from "$TEST_TMPDIR/outside.txt" \
-  --out "$TEST_TMPDIR/outside-find.md" --branch testbranch >/dev/null 2>&1)
-OUT_SIDE=$(cat "$TEST_TMPDIR/outside-find.md")
+OUT_SIDE=$(emit_in "$CRLFREPO" "$TEST_TMPDIR/outside-find.md" --from "$TEST_TMPDIR/outside.txt")
 ROWS=$(printf '%s\n' "$OUT_SIDE" | grep -c '^| [0-9]')
 assert_eq "an out-of-repo surface emits no findings row" "0" "$ROWS"
 assert_not_contains "no absolute path reaches the findings file" "$OUT_SIDE" "$OUTSIDE"
 assert_contains "the out-of-repo decline is counted, never silent" "$OUT_SIDE" "reason=outside-repo-root"
 
-bash "$SCAN" --body-only "$FIXTURES/frontmatter-emphasis.md" >"$TEST_TMPDIR/yb.txt"
 for b in '@foo' '!foo' '#foo' '*foo' '&foo'; do
-  bash "$EMIT" --from "$TEST_TMPDIR/yb.txt" --out "$TEST_TMPDIR/yb-out.md" --branch "$b" >/dev/null 2>&1
+  bash "$EMIT" --from "$TEST_TMPDIR/fm.txt" --out "$TEST_TMPDIR/yb-out.md" --branch "$b" >/dev/null 2>&1
   LINE=$(grep '^branch:' "$TEST_TMPDIR/yb-out.md")
   assert_eq "branch '$b' is emitted as a quoted scalar" "branch: \"$b\"" "$LINE"
   rm -f "$TEST_TMPDIR/yb-out.md"
 done
 for b in 'main' 'feat/3120-thing' 'release-1.2_x'; do
-  bash "$EMIT" --from "$TEST_TMPDIR/yb.txt" --out "$TEST_TMPDIR/yb-out.md" --branch "$b" >/dev/null 2>&1
+  bash "$EMIT" --from "$TEST_TMPDIR/fm.txt" --out "$TEST_TMPDIR/yb-out.md" --branch "$b" >/dev/null 2>&1
   LINE=$(grep '^branch:' "$TEST_TMPDIR/yb-out.md")
   assert_eq "ordinary branch '$b' stays an unquoted plain scalar" "branch: $b" "$LINE"
   rm -f "$TEST_TMPDIR/yb-out.md"
 done
 
-bash "$EMIT" --from "$TEST_TMPDIR/yb.txt" --out "$TEST_TMPDIR/co.md" \
+bash "$EMIT" --from "$TEST_TMPDIR/fm.txt" --out "$TEST_TMPDIR/co.md" \
   --branch testbranch --declined-carveout 3 >/dev/null 2>&1
 assert_contains "a carve-out decline count is reported" \
   "$(cat "$TEST_TMPDIR/co.md")" "count=3 reason=criteria-carve-out"
 assert_not_contains "omitting the flag reports no carve-out line" \
-  "$(emit "$TEST_TMPDIR/yb.txt" "$TEST_TMPDIR/co2.md")" "criteria-carve-out"
+  "$(emit "$TEST_TMPDIR/fm.txt" "$TEST_TMPDIR/co2.md")" "criteria-carve-out"
 rc=0
-bash "$EMIT" --from "$TEST_TMPDIR/yb.txt" --out "$TEST_TMPDIR/co3.md" \
+bash "$EMIT" --from "$TEST_TMPDIR/fm.txt" --out "$TEST_TMPDIR/co3.md" \
   --branch testbranch --declined-carveout notanumber >/dev/null 2>&1 || rc=$?
 assert_exit "a non-numeric carve-out count exits 2" 2 "$rc"
 
-bash "$EMIT" --from "$TEST_TMPDIR/yb.txt" --out "$TEST_TMPDIR/ru.md" \
-  --branch testbranch --declined-residency 2 >/dev/null 2>&1
-RU=$(cat "$TEST_TMPDIR/ru.md")
+RU=$(emit_in . "$TEST_TMPDIR/ru.md" --from "$TEST_TMPDIR/fm.txt" --declined-residency 2)
 assert_contains "a residency-unresolved decline count is reported" \
   "$RU" "count=2 reason=residency-unresolved"
 assert_not_contains "a residency hold is not reported as a carve-out" \
   "$RU" "criteria-carve-out"
 assert_not_contains "omitting the flag reports no residency line" \
-  "$(emit "$TEST_TMPDIR/yb.txt" "$TEST_TMPDIR/ru2.md")" "residency-unresolved"
+  "$(emit "$TEST_TMPDIR/fm.txt" "$TEST_TMPDIR/ru2.md")" "residency-unresolved"
 rc=0
-bash "$EMIT" --from "$TEST_TMPDIR/yb.txt" --out "$TEST_TMPDIR/ru3.md" \
+bash "$EMIT" --from "$TEST_TMPDIR/fm.txt" --out "$TEST_TMPDIR/ru3.md" \
   --branch testbranch --declined-residency two >/dev/null 2>&1 || rc=$?
 assert_exit "a non-numeric residency count exits 2" 2 "$rc"
 
-TIERS=$(printf '%s\n' "$OUT" | grep '^| [0-9]' | awk -F'|' '{print $3}' | tr -d ' ' | sort -u)
+TIERS=$(printf '%s\n' "$FM_OUT" | grep '^| [0-9]' | awk -F'|' '{print $3}' | tr -d ' ' | sort -u)
 assert_eq "every emitted row carries the crosswalk tier" "IMPORTANT" "$TIERS"
-CONFS=$(printf '%s\n' "$OUT" | grep '^| [0-9]' | awk -F'|' '{print $4}' | tr -d ' ' | sort -u)
+CONFS=$(printf '%s\n' "$FM_OUT" | grep '^| [0-9]' | awk -F'|' '{print $4}' | tr -d ' ' | sort -u)
 assert_eq "confidence is high, never low" "high" "$CONFS"
 
 BAD=0
@@ -308,12 +290,12 @@ while IFS= read -r row; do
     "harness-config/audit-instructions/rule-"*) ;;
     *) BAD=$((BAD + 1)) ;;
   esac
-done < <(printf '%s\n' "$OUT" | grep '^| [0-9]')
+done < <(printf '%s\n' "$FM_OUT" | grep '^| [0-9]')
 assert_eq "every Finding cell leads with the qualified rule id" "0" "$BAD"
-assert_contains "the fired condition carries the run's own value" "$OUT" 'marker="CRITICAL:"'
+assert_contains "the fired condition carries the run's own value" "$FM_OUT" 'marker="CRITICAL:"'
 
-bash "$EMIT" --from "$TEST_TMPDIR/dg.txt" --out "$TEST_TMPDIR/dup.md" --branch testbranch >/dev/null 2>&1
-bash "$EMIT" --from "$TEST_TMPDIR/dg.txt" --out "$TEST_TMPDIR/dup.md" --branch testbranch >/dev/null 2>&1
+bash "$EMIT" --from "$TEST_TMPDIR/fm.txt" --out "$TEST_TMPDIR/dup.md" --branch testbranch >/dev/null 2>&1
+bash "$EMIT" --from "$TEST_TMPDIR/fm.txt" --out "$TEST_TMPDIR/dup.md" --branch testbranch >/dev/null 2>&1
 if [[ -f "$TEST_TMPDIR/dup.md" && -f "$TEST_TMPDIR/dup-2.md" ]]; then
   pass "a second write takes the -2 suffix instead of clobbering"
 else
@@ -324,9 +306,7 @@ PIPEF="$CRLFREPO/pipe.md"
 # shellcheck disable=SC2016  # the backticks are literal markdown in the fixture, not a subshell
 printf 'CRITICAL: run `a | b | c` before pushing.\n' >"$PIPEF"
 bash "$SCAN" --body-only "$PIPEF" >"$TEST_TMPDIR/pipe.txt"
-(cd "$CRLFREPO" && bash "$EMIT" --from "$TEST_TMPDIR/pipe.txt" \
-  --out "$TEST_TMPDIR/pipe-out.md" --branch testbranch >/dev/null 2>&1)
-OUT=$(cat "$TEST_TMPDIR/pipe-out.md")
+OUT=$(emit_in "$CRLFREPO" "$TEST_TMPDIR/pipe-out.md" --from "$TEST_TMPDIR/pipe.txt")
 ROW=$(printf '%s\n' "$OUT" | grep '^| [0-9]')
 assert_contains "literal pipes in the excerpt are escaped" "$ROW" '\|'
 COLS=$(printf '%s\n' "$ROW" | sed 's/\\|//g' | awk -F'|' '{print NF}')
@@ -336,9 +316,7 @@ PIPEF2="$CRLFREPO/already-pipe.md"
 # shellcheck disable=SC2016  # backticks and \| are fixture content, not a subshell
 printf 'CRITICAL: run `a \| b` before pushing.\n' >"$PIPEF2"
 printf '%s\n' "$PIPEF2:1:I28-a" >"$TEST_TMPDIR/already-pipe.txt"
-(cd "$CRLFREPO" && bash "$EMIT" --from "$TEST_TMPDIR/already-pipe.txt" \
-  --out "$TEST_TMPDIR/already-pipe-out.md" --branch testbranch >/dev/null 2>&1)
-ALREADY_ROW=$(LC_ALL=C grep -m1 '^| [0-9]' "$TEST_TMPDIR/already-pipe-out.md")
+ALREADY_ROW=$(emit_in "$CRLFREPO" "$TEST_TMPDIR/already-pipe-out.md" --from "$TEST_TMPDIR/already-pipe.txt" | LC_ALL=C grep -m1 '^| [0-9]')
 assert_not_contains "an already-escaped pipe is not double-escaped" "$ALREADY_ROW" '\\\|'
 assert_contains "and survives as a single-escaped literal" "$ALREADY_ROW" '\|'
 ALREADY_COLS=$(printf '%s\n' "$ALREADY_ROW" | sed 's/\\|//g' | awk -F'|' '{print NF}')
@@ -351,9 +329,7 @@ git -C "$SPELL_REAL" init -q 2>/dev/null
 printf -- '# Body\n\nCRITICAL: You MUST always do this.\n' >"$SPELL_REAL/doc.md"
 ln -sfn "$SPELL_REAL" "$SPELL_LINK"
 bash "$SCAN" --body-only "$SPELL_LINK/doc.md" >"$TEST_TMPDIR/spell.txt"
-(cd "$SPELL_LINK" && bash "$EMIT" --from "$TEST_TMPDIR/spell.txt" \
-  --out "$TEST_TMPDIR/spell-find.md" --branch testbranch >/dev/null 2>&1)
-SPELL_OUT=$(cat "$TEST_TMPDIR/spell-find.md")
+SPELL_OUT=$(emit_in "$SPELL_LINK" "$TEST_TMPDIR/spell-find.md" --from "$TEST_TMPDIR/spell.txt")
 assert_contains "a pwd-spelled in-repo path is emitted, not declined" "$SPELL_OUT" "doc.md:3"
 assert_not_contains "and is not counted as out-of-repo" "$SPELL_OUT" "reason=outside-repo-root"
 assert_not_contains "Location carries no absolute prefix" "$SPELL_OUT" "$SPELL_LINK/doc.md"
@@ -368,40 +344,30 @@ printf -- '# Body\n\nCRITICAL: You MUST always do this.\n' >"$TEST_TMPDIR/outsid
 (cd "$RELREPO" && bash "$SCAN" --body-only doc.md) >"$TEST_TMPDIR/rel.txt"
 assert_eq "the scanner emits the caller's relative path verbatim" \
   "doc.md:3:I28-a" "$(cat "$TEST_TMPDIR/rel.txt")"
-(cd "$RELREPO" && bash "$EMIT" --from "$TEST_TMPDIR/rel.txt" \
-  --out "$TEST_TMPDIR/rel-find.md" --branch testbranch >/dev/null 2>&1)
-REL_OUT=$(cat "$TEST_TMPDIR/rel-find.md")
+REL_OUT=$(emit_in "$RELREPO" "$TEST_TMPDIR/rel-find.md" --from "$TEST_TMPDIR/rel.txt")
 assert_contains "a relative scan-row path is emitted, not declined" "$REL_OUT" "| doc.md:3 |"
 assert_not_contains "and is not counted as out-of-repo" "$REL_OUT" "reason=outside-repo-root"
 assert_contains "every scan row read survives to the report" \
   "$REL_OUT" "Scan rows read: 1. Emitted: 1."
 
 (cd "$RELREPO/sub" && bash "$SCAN" --body-only nested.md) >"$TEST_TMPDIR/relsub.txt"
-(cd "$RELREPO/sub" && bash "$EMIT" --from "$TEST_TMPDIR/relsub.txt" \
-  --out "$TEST_TMPDIR/relsub-find.md" --branch testbranch >/dev/null 2>&1)
-RELSUB_OUT=$(cat "$TEST_TMPDIR/relsub-find.md")
+RELSUB_OUT=$(emit_in "$RELREPO/sub" "$TEST_TMPDIR/relsub-find.md" --from "$TEST_TMPDIR/relsub.txt")
 assert_contains "a subdirectory-relative row carries its path from the repo root" \
   "$RELSUB_OUT" "| sub/nested.md:3 |"
 assert_not_contains "and is not declined" "$RELSUB_OUT" "reason=outside-repo-root"
 
 (cd "$RELREPO" && bash "$SCAN" --body-only ./doc.md) >"$TEST_TMPDIR/reldot.txt"
-(cd "$RELREPO" && bash "$EMIT" --from "$TEST_TMPDIR/reldot.txt" \
-  --out "$TEST_TMPDIR/reldot-find.md" --branch testbranch >/dev/null 2>&1)
 assert_contains "a ./-prefixed row normalizes to a bare repo-relative Location" \
-  "$(cat "$TEST_TMPDIR/reldot-find.md")" "| doc.md:3 |"
+  "$(emit_in "$RELREPO" "$TEST_TMPDIR/reldot-find.md" --from "$TEST_TMPDIR/reldot.txt")" "| doc.md:3 |"
 
 (cd "$RELREPO" && bash "$SCAN" --body-only ../outside-doc.md) >"$TEST_TMPDIR/reltrav.txt"
-(cd "$RELREPO" && bash "$EMIT" --from "$TEST_TMPDIR/reltrav.txt" \
-  --out "$TEST_TMPDIR/reltrav-find.md" --branch testbranch >/dev/null 2>&1)
-TRAV_OUT=$(cat "$TEST_TMPDIR/reltrav-find.md")
+TRAV_OUT=$(emit_in "$RELREPO" "$TEST_TMPDIR/reltrav-find.md" --from "$TEST_TMPDIR/reltrav.txt")
 TRAV_ROWS=$(printf '%s\n' "$TRAV_OUT" | grep -c '^| [0-9]')
 assert_eq "a traversing relative row emits nothing" "0" "$TRAV_ROWS"
 assert_contains "and the refusal is counted, never silent" "$TRAV_OUT" "reason=outside-repo-root"
 
 printf '%s\n' "$RELREPO/../outside-doc.md:3:I28-a" >"$TEST_TMPDIR/abstrav.txt"
-(cd "$RELREPO" && bash "$EMIT" --from "$TEST_TMPDIR/abstrav.txt" \
-  --out "$TEST_TMPDIR/abstrav-find.md" --branch testbranch >/dev/null 2>&1)
-ABSTRAV_OUT=$(cat "$TEST_TMPDIR/abstrav-find.md")
+ABSTRAV_OUT=$(emit_in "$RELREPO" "$TEST_TMPDIR/abstrav-find.md" --from "$TEST_TMPDIR/abstrav.txt")
 ABSTRAV_ROWS=$(printf '%s\n' "$ABSTRAV_OUT" | grep -c '^| [0-9]')
 assert_eq "an anchored path holding a .. segment emits nothing" "0" "$ABSTRAV_ROWS"
 assert_not_contains "and no traversing Location reaches the report" \
@@ -410,18 +376,14 @@ assert_contains "the traversal refusal is counted" "$ABSTRAV_OUT" "reason=outsid
 
 RELTOP="$(git -C "$RELREPO" rev-parse --show-toplevel)"
 printf '%s\n' "$RELTOP/doc.md:3:I28-a" >"$TEST_TMPDIR/reltop.txt"
-(cd "$RELREPO" && bash "$EMIT" --from "$TEST_TMPDIR/reltop.txt" \
-  --out "$TEST_TMPDIR/reltop-find.md" --branch testbranch >/dev/null 2>&1)
-RELTOP_OUT=$(cat "$TEST_TMPDIR/reltop-find.md")
+RELTOP_OUT=$(emit_in "$RELREPO" "$TEST_TMPDIR/reltop-find.md" --from "$TEST_TMPDIR/reltop.txt")
 assert_contains "a git-toplevel-spelled absolute path still emits" "$RELTOP_OUT" "| doc.md:3 |"
 assert_not_contains "and is not re-anchored as a relative path" \
   "$RELTOP_OUT" "reason=outside-repo-root"
 
 printf -- '# Body\n\nCRITICAL: You MUST always do this.\n' >"$RELREPO/..\\outside-doc.md"
 printf '%s\n' '..\outside-doc.md:3:I28-a' >"$TEST_TMPDIR/reltravbs.txt"
-(cd "$RELREPO" && bash "$EMIT" --from "$TEST_TMPDIR/reltravbs.txt" \
-  --out "$TEST_TMPDIR/reltravbs-find.md" --branch testbranch >/dev/null 2>&1)
-TRAVBS_OUT=$(cat "$TEST_TMPDIR/reltravbs-find.md")
+TRAVBS_OUT=$(emit_in "$RELREPO" "$TEST_TMPDIR/reltravbs-find.md" --from "$TEST_TMPDIR/reltravbs.txt")
 TRAVBS_ROWS=$(printf '%s\n' "$TRAVBS_OUT" | grep -c '^| [0-9]')
 assert_eq "a backslash-separated relative traversal emits nothing" "0" "$TRAVBS_ROWS"
 assert_not_contains "and no backslash-traversing Location reaches the report" \
@@ -430,9 +392,7 @@ assert_contains "the backslash traversal refusal is counted" \
   "$TRAVBS_OUT" "reason=outside-repo-root"
 
 printf '%s\n' "$RELREPO/..\\outside-doc.md:3:I28-a" >"$TEST_TMPDIR/mixtrav.txt"
-(cd "$RELREPO" && bash "$EMIT" --from "$TEST_TMPDIR/mixtrav.txt" \
-  --out "$TEST_TMPDIR/mixtrav-find.md" --branch testbranch >/dev/null 2>&1)
-MIXTRAV_OUT=$(cat "$TEST_TMPDIR/mixtrav-find.md")
+MIXTRAV_OUT=$(emit_in "$RELREPO" "$TEST_TMPDIR/mixtrav-find.md" --from "$TEST_TMPDIR/mixtrav.txt")
 MIXTRAV_ROWS=$(printf '%s\n' "$MIXTRAV_OUT" | grep -c '^| [0-9]')
 assert_eq "a mixed-separator anchored traversal emits nothing" "0" "$MIXTRAV_ROWS"
 assert_contains "and the mixed-separator refusal is counted" \
@@ -440,9 +400,7 @@ assert_contains "and the mixed-separator refusal is counted" \
 
 printf -- '# Body\n\nCRITICAL: You MUST always do this.\n' >"$RELREPO/p|q.md"
 printf '%s\n' 'p|q.md:3:I28-a' >"$TEST_TMPDIR/rellocpipe.txt"
-(cd "$RELREPO" && bash "$EMIT" --from "$TEST_TMPDIR/rellocpipe.txt" \
-  --out "$TEST_TMPDIR/rellocpipe-find.md" --branch testbranch >/dev/null 2>&1)
-LOCPIPE_ROW=$(LC_ALL=C grep -m1 '^| [0-9]' "$TEST_TMPDIR/rellocpipe-find.md")
+LOCPIPE_ROW=$(emit_in "$RELREPO" "$TEST_TMPDIR/rellocpipe-find.md" --from "$TEST_TMPDIR/rellocpipe.txt" | LC_ALL=C grep -m1 '^| [0-9]')
 assert_contains "a pipe in a relative Location is escaped" "$LOCPIPE_ROW" 'p\|q.md:3'
 LOCPIPE_COLS=$(printf '%s\n' "$LOCPIPE_ROW" | sed 's/\\|//g' | awk -F'|' '{print NF}')
 assert_eq "and the row still parses as one 7-column row" "9" "$LOCPIPE_COLS"
@@ -457,9 +415,7 @@ cp "$FIXTURES/partial-overlap.md" "$RESTATE/partial.md"
 SCANNER="$SCRIPT_DIR/restatement-scan.py"
 python3 "$SCANNER" "$RESTATE/desc.md" "$RESTATE/sib.md" "$RESTATE/trig.md" \
   "$RESTATE/partial.md" >"$TEST_TMPDIR/i29.txt"
-(cd "$RESTATE" && bash "$EMIT" --from "$TEST_TMPDIR/i29.txt" \
-  --out "$TEST_TMPDIR/i29.md" --branch testbranch >/dev/null 2>&1)
-I29_OUT=$(cat "$TEST_TMPDIR/i29.md")
+I29_OUT=$(emit_in "$RESTATE" "$TEST_TMPDIR/i29.md" --from "$TEST_TMPDIR/i29.txt")
 assert_contains "description-restatement reaches the findings file" \
   "$I29_OUT" "rule-description-restatement"
 assert_contains "sibling-restatement reaches the findings file" \
@@ -514,8 +470,7 @@ printf '%s\n' \
 lane_emit() {
   local out="$1"
   shift
-  (cd "$LANEREPO" && bash "$EMIT" --from-lane "$LANE" --out "$out" --branch testbranch "$@") >/dev/null 2>&1
-  cat "$out" 2>/dev/null
+  emit_in "$LANEREPO" "$out" --from-lane "$LANE" "$@"
 }
 LOUT="$(lane_emit "$TEST_TMPDIR/lane1.md")"
 LROWS="$(printf '%s\n' "$LOUT" | grep '^| [0-9]')"
@@ -640,10 +595,7 @@ EOF
 DUPLANE="$TEST_TMPDIR/dup-lane.txt"
 printf '%s\n' "skills/dup/SKILL.md:10:I30" "skills/dup/SKILL.md:12:I30" \
   "skills/dup/SKILL.md:14:I32" "skills/dup/SKILL.md:16:I32" >"$DUPLANE"
-DUPOUT="$(
-  (cd "$DUPREPO" && bash "$EMIT" --from-lane "$DUPLANE" --out "$TEST_TMPDIR/collide.md" --branch x) >/dev/null 2>&1
-  cat "$TEST_TMPDIR/collide.md" 2>/dev/null
-)"
+DUPOUT="$(emit_in "$DUPREPO" "$TEST_TMPDIR/collide.md" --from-lane "$DUPLANE")"
 DUPROWS="$(printf '%s\n' "$DUPOUT" | grep '^| [0-9]')"
 assert_eq "two identical sentences in one section are reported once" "1" \
   "$(printf '%s\n' "$DUPROWS" | grep -c 'rule-trigger-less-stamp')"
@@ -675,10 +627,7 @@ This file is loaded by the hub when the release names a breaking change.
 EOF
 REFLANE="$TEST_TMPDIR/ref-lane.txt"
 printf '%s\n' "skills/multi/SKILL.md:8:I32" "skills/multi/references/spoke.md:3:I33" >"$REFLANE"
-REFOUT="$(
-  (cd "$REFREPO" && bash "$EMIT" --from-lane "$REFLANE" --out "$TEST_TMPDIR/refs.md" --branch x) >/dev/null 2>&1
-  cat "$TEST_TMPDIR/refs.md" 2>/dev/null
-)"
+REFOUT="$(emit_in "$REFREPO" "$TEST_TMPDIR/refs.md" --from-lane "$REFLANE")"
 assert_contains "I33 on a references/ spoke opener is emitted" "$REFOUT" \
   "| skills/multi/references/spoke.md:3 |"
 assert_contains "an I32 line with two candidate targets names no target" \
@@ -715,10 +664,7 @@ printf '%s\n' \
   "docs/notes.md:3:I31" \
   "$SURFSKILL/SKILL.md:10:I32" \
   ".claude/rules/route.md:3:I32" >"$SURFLANE"
-SURFOUT="$(
-  (cd "$SURFREPO" && bash "$EMIT" --from-lane "$SURFLANE" --out "$TEST_TMPDIR/surf.md" --branch x) >/dev/null 2>&1
-  cat "$TEST_TMPDIR/surf.md" 2>/dev/null
-)"
+SURFOUT="$(emit_in "$SURFREPO" "$TEST_TMPDIR/surf.md" --from-lane "$SURFLANE")"
 SURFROWS="$(printf '%s\n' "$SURFOUT" | grep '^| [0-9]')"
 assert_contains "I31 in a SKILL.md is emitted" "$SURFROWS" "| $SURFSKILL/SKILL.md:8 |"
 assert_contains "I31 in an actions/ file is emitted" "$SURFROWS" "| $SURFSKILL/actions/act.md:3 |"
@@ -730,9 +676,9 @@ assert_contains "the I33 hub of a slice README is the nearest SKILL.md above it"
   "$(printf '%s\n' "$SURFROWS" | grep 'slice/README.md:3')" "loading condition: $SURFSKILL/SKILL.md, where"
 SUBLANE="$TEST_TMPDIR/sub-lane.txt"
 printf '%s\n' "formats.md:3:I33" >"$SUBLANE"
-(cd "$SURFREPO/$SURFSKILL" && bash "$EMIT" --from-lane "$SUBLANE" --out "$TEST_TMPDIR/sub.md" --branch x) >/dev/null 2>&1
+SUBOUT="$(emit_in "$SURFREPO/$SURFSKILL" "$TEST_TMPDIR/sub.md" --from-lane "$SUBLANE")"
 assert_contains "the I33 hub is found when run from a subdirectory with a relative path" \
-  "$(grep 'formats.md:3' "$TEST_TMPDIR/sub.md" 2>/dev/null)" "loading condition: $SURFSKILL/SKILL.md, where"
+  "$(grep 'formats.md:3' <<<"$SUBOUT")" "loading condition: $SURFSKILL/SKILL.md, where"
 assert_contains "I31 in a file outside any skill dir is declined and counted" "$SURFOUT" \
   "Declined candidates: I31 count=1 reason=outside-rule-surfaces"
 assert_not_contains "and never emitted" "$SURFROWS" "| docs/notes.md:3 |"
@@ -764,9 +710,4 @@ else
   assert_eq "no command inside a scanner-supplied path ran" "0" "$(find "$CYGCWD" -name 'PWNED*' | wc -l | tr -d ' ')"
 fi
 
-printf '\n'
-if [[ "$FAILED" -gt 0 ]]; then
-  printf '%d of %d checks FAILED.\n' "$FAILED" "$CASE_NUM" >&2
-  exit 1
-fi
-printf 'All %d checks passed.\n' "$CASE_NUM"
+report_and_exit
