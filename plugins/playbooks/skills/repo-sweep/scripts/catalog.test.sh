@@ -80,13 +80,12 @@ bash "$SCRIPT" --fleet-audit --override ro-one "$fleet" >/dev/null 2>&1
 assert_eq "--fleet-audit with --override exits 2" "2" "$?"
 
 shipped_hygiene="$(dirname "$SCRIPT")/../catalogs/hygiene.md"
-assert_eq "hygiene catalog --fleet-audit selects the 6 docs-hygiene audit steps" \
+assert_eq "hygiene catalog --fleet-audit selects the 5 docs-hygiene audit steps" \
   "derivability
 audit-noise
 extract-ssot
 progressive-disclosure
-encapsulation
-compress" \
+encapsulation" \
   "$(bash "$SCRIPT" --fleet-audit "$shipped_hygiene" | awk -F'\t' '{print $1}')"
 
 bad_run() {

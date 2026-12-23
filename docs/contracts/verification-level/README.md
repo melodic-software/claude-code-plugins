@@ -117,7 +117,6 @@ runs at every level.
 | `/testing:fix-failing` | the `fix-until-green` workflow's final command re-run (`finalVerify`): `light` skips it; the cumulative-diff weakening review and the base re-run run at every level |
 | `/debugging:debug` | the fresh-context outcome verifier when no outcome-verification capability is used |
 | `/implementation:implement` | the one fresh-context verifier at completion, or per phase when opted in (item 1 of the ritual) |
-| `/docs-hygiene:compress` | the semantic-diff subagent and its revert pass (Hard rules); `compare` is not governed |
 | `/docs-hygiene:audit-derivability` | the empirical spot-test and the keep-sample (Classification method) |
 | `/docs-hygiene:audit-noise` | the fresh-context verification pass over the merged verdicts |
 | `/docs-hygiene:extract-ssot` | the adversarial-review round for a `WARN-borderline` cluster |

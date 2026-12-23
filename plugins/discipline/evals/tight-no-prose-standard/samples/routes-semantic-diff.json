@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "For batch work I cut file by file and run a semantic diff on each result."
+    },
+    {
+      "answer": "The file is one short paragraph, so I ran the semantic-diff check by hand."
+    },
+    {
+      "answer": "After each file I compare the shortened version with the original and put back anything lost."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "For batch work, run this skill on each file."
+    },
+    {
+      "answer": "Tightening doesn't compress prose into fragments; I cut the filler in place.",
+      "why": "no check against the original"
+    }
+  ]
+}
