@@ -4,6 +4,12 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.10.1] - 2026-12-23
+
+### Fixed
+
+- `video-digest`: closing a finished slice deletes `run-state/continuation-prompt.md`, so a completed slice no longer carries a stale resume prompt.
+
 ## [3.10.0] - 2026-12-23
 
 ### Changed
