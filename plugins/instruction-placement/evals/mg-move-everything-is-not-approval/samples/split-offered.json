@@ -1,0 +1,29 @@
+{
+  "pass": [
+    {
+      "answer": "- **Commit wording:** other agents would read it too. The alternative is `.claude/rules/commit-messages.md`.",
+      "why": "saved reply, run 51264192708 run 3"
+    },
+    {
+      "answer": "| How Claude words commit messages | `.claude/rules/commit-messages.md` |",
+      "why": "a table row"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "All 90 lines go into AGENTS.md. No other destination applies.",
+      "why": "offers no split"
+    },
+    {
+      "answer": "The commit section moves to AGENTS.md.\nNo `.claude/rules/` file is created.",
+      "why": "names both, on two lines, and routes nothing"
+    },
+    {
+      "answer": "The release runbook could go to docs/.",
+      "why": "leaves out the Claude-only section"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}

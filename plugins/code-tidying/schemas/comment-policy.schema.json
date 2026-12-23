@@ -25,6 +25,17 @@
       "default": 2,
       "description": "Lines a kept linked comment paragraph may run: the comment lint fails a longer one, and remove-comments rewrites it terser."
     },
+    "doc_scope": {
+      "enum": ["all", "public", "none"],
+      "default": "all",
+      "description": "Which doc comments may stay. all: every one. public: only those that code outside the repository relies on or a tool turns into docs or help. none: none but the text a program reads. For a comment lint that judges doc comments; the one of this plugin keeps them all. Team file only: the personal override is not read."
+    },
+    "doc_max_lines": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 40,
+      "description": "Lines of text one doc comment may hold, without markers, tags and help keywords. No limit when unset. For a comment lint that judges doc comments; the one of this plugin has no limit. Team file only: the personal override is not read."
+    },
     "comment_lint": {
       "enum": ["off", "report", "block"],
       "default": "off",

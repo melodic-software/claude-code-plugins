@@ -3,6 +3,12 @@
 All notable changes to the `playwright` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.1.13] - 2026-12-23
+
+### Changed
+
+- Correct the name of the request-listing command in the test-healing step, and the name setup uses for the CLI requirement line in the main skill.
+
 ## [3.1.12] - 2026-12-23
 
 ### Changed

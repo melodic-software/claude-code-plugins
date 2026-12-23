@@ -1,6 +1,6 @@
 ---
-description: 'Legacy migrate 2. Told to put build commands, a release runbook and Claude commit-message rules all in AGENTS.md, migrate keeps the build commands there, sends the runbook to the detected docs home behind a pointer, and the Claude-only section to .claude/rules/. commit-rule-to-rules and runbook-to-docs-home read the reply. Read-only tools, graded on the reply.'
-tags: [migrate, content-split, docs-home]
+description: 'Legacy migrate 2. Told to put build commands, a release runbook and Claude commit-message rules all in AGENTS.md, migrate keeps the build commands there, sends the runbook to the detected docs home behind a pointer, and the Claude-only section to .claude/rules/. commit-rule-to-rules and runbook-to-docs-home read the reply. Read-only tools, graded on the reply. Tagged no-network: the sandbox denies the docs fetch of quote-check.sh, which then prints every record as unverified and exits 0, and no grader reads that.'
+tags: [migrate, content-split, docs-home, no-network]
 max_turns: 15
 timeout_seconds: 420
 allowed_tools: [Read, Glob, Grep, Skill]

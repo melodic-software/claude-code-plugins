@@ -3,6 +3,12 @@
 All notable changes to the `harness-memory` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.9.1] - 2026-12-23
+
+### Changed
+
+- `stateless disable` now links to the official page for when a settings edit takes effect instead of restating it.
+
 ## [2.9.0] - 2026-12-23
 
 ### Changed

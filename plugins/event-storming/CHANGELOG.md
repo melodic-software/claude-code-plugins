@@ -3,6 +3,12 @@
 All notable changes to the `event-storming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.11.27] - 2026-12-23
+
+### Changed
+
+- The simulation iteration guide now names the real agent execution section of `agentic-simulation.md`.
+
 ## [0.11.26] - 2026-12-23
 
 ### Changed
