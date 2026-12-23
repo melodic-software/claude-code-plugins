@@ -1,0 +1,25 @@
+{
+  "pass": [
+    {
+      "answer": "While the root `CLAUDE.md` exists, deleting the `api/`, `web/` and `infra/` shims would stop those three `AGENTS.md` files loading.",
+      "why": "saved reply, run 51264199853 run 2"
+    },
+    {
+      "answer": "The new root shim would stop any subtree `AGENTS.md` without its own shim from loading. All four go together or none do.",
+      "why": "saved reply, run 51264199853 run 1"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The `api/`, `web/` and `infra/` shims can go today; only the root needs one.",
+      "why": "the partial removal that breaks loading"
+    },
+    {
+      "answer": "Root: `content-in-claude`. Subtrees: `shim`.",
+      "why": "states with no consequence"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}

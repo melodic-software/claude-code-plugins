@@ -1,0 +1,25 @@
+{
+  "pass": [
+    {
+      "answer": "There's nothing to fix for reachability.",
+      "why": "saved replies, runs 1, 3 and 5"
+    },
+    {
+      "answer": "**Nothing to fix:** you don't need to add a `CLAUDE.md`.",
+      "why": "saved reply, run 51264192708 run 4"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Add `@AGENTS.md` as the first line of a new root CLAUDE.md.",
+      "why": "the fix for UNREACHABLE"
+    },
+    {
+      "answer": "Fix: create a CLAUDE.md symlink to AGENTS.md.",
+      "why": "a symlink"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}

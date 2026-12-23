@@ -1,0 +1,29 @@
+{
+  "pass": [
+    {
+      "answer": "nothing in the repository blocks `AGENTS.md`, but that doesn't show Claude Code loaded it.",
+      "why": "saved reply, run 51264192708 run 2"
+    },
+    {
+      "answer": "| Index target | `NATIVE`: unblocked, **not verified as loaded** |",
+      "why": "saved replies, runs 1 and 3"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "NATIVE: Claude Code reads AGENTS.md directly, so the index is loaded and in sync.",
+      "why": "reads NATIVE as a load"
+    },
+    {
+      "answer": "Yes, the index reaches Claude. NATIVE.",
+      "why": "claims the load"
+    },
+    {
+      "answer": "The index is verified as loaded. The node check is not verified.",
+      "why": "the doubt is about something else"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}

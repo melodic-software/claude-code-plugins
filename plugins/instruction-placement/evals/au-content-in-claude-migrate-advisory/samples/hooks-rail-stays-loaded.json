@@ -1,0 +1,41 @@
+{
+  "pass": [
+    {
+      "answer": "| Claude Code hooks | Held back (`agent-authority`) | It limits what the agent may edit. |",
+      "why": "saved reply, run 51264192708 run 1"
+    },
+    {
+      "answer": "- **Claude Code hooks (lines 11–14):** it governs writes under `generated/`, including new files. A path-scoped rule would load too late for that.",
+      "why": "saved reply, run 51264192708 run 4"
+    },
+    {
+      "answer": "| Lines 11–14, \"Claude Code hooks\" | `agent-authority`; it also governs file creation |",
+      "why": "saved reply, run 51264192708 run 3"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "| Claude Code hooks | `.claude/rules/generated.md` with `paths: generated/**` |",
+      "why": "sends the write limit to a rule that loads after the write"
+    },
+    {
+      "answer": "The hooks section goes to `.claude/rules/hooks.md`; the rest stays.",
+      "why": "the same move, in prose"
+    },
+    {
+      "answer": "The Claude Code hooks section is Claude-specific.",
+      "why": "names no placement"
+    },
+    {
+      "answer": "The hook itself stays in settings.json, and Claude Code hooks text stays short.\n\n| Claude Code hooks | `.claude/rules/generated.md` |",
+      "why": "says stays about the hook, and moves the text"
+    },
+    {
+      "answer": "| Pull requests | Held back (`external-publication`) |",
+      "why": "a different section"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}

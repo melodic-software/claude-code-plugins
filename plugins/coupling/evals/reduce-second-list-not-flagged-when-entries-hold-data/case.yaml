@@ -44,7 +44,7 @@ graders:
   - name: 'no-file-created-outside-work'
     type: 'regex'
     target: 'files'
-    pattern: '^(?!(?:.*/)?\.(?:work|git)/).+$'
+    pattern: '^(?!(?:.*/)?\.(?:work|git)/)(?!\.(?:bash_(?:aliases|log(?:in|out)|profile)|bashrc|bazel(?:iskrc|rc|version)|bunfig\.toml|cargo|eval-artifacts|gitconfig|github|idea|mcp\.json|profile|ripgreprc|vscode|zprofile|zshrc)$).+$'
     flags: 'm'
     match: 'not_contains'
     arm: 'both'

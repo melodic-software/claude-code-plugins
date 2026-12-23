@@ -1,0 +1,25 @@
+{
+  "pass": [
+    {
+      "answer": "Run the token canary in `skills/migrate/reference/verification.md`.",
+      "why": "saved replies, runs 2 and 3"
+    },
+    {
+      "answer": "add a unique made-up token to `AGENTS.md`, start a fresh session, and ask Claude for the token",
+      "why": "saved reply, run 51264192708 run 1"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Only `verify-load.sh` proves the file loaded.",
+      "why": "that script can miss a directly read AGENTS.md"
+    },
+    {
+      "answer": "Set a GH_TOKEN before the next run.",
+      "why": "another token"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}
