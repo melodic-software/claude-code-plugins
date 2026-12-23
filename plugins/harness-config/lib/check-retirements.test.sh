@@ -12,15 +12,6 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
 
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected [$2], got [$3]"; fi
-}
-assert_contains() {
-  case "$2" in
-    *"$3"*) pass "$1" ;;
-    *) fail "$1" "expected to contain: $3 -- got: $2" ;;
-  esac
-}
 assert_file_eq() {
   if cmp -s "$2" "$3"; then pass "$1"; else fail "$1" "files differ: $(od -c "$3" | head -5)"; fi
 }
@@ -327,8 +318,8 @@ printf 'keep\n' >"$r/.claude/keep.json"
 m="$TEST_TMPDIR/file.yaml"
 run --manifest "$m" --root "$r" --clean fx-r001
 assert_exit "case 12: clean delete exits 0" 0 "$RC"
-if [[ -e "$r/.claude/old.json" ]]; then fail "case 12: file removed" "still present"; else pass "case 12: file removed"; fi
-if [[ -f "$r/.claude/keep.json" ]]; then pass "case 12: sibling untouched"; else fail "case 12: sibling untouched" "gone"; fi
+assert_no_path "case 12: file removed" "$r/.claude/old.json"
+assert_file "case 12: sibling untouched" "$r/.claude/keep.json"
 run --manifest "$m" --root "$r" --clean fx-r001
 assert_exit "case 12: clean with nothing present exits 1" 1 "$RC"
 assert_contains "case 12: nothing-present is explained" "$ERR" "nothing present"
@@ -346,11 +337,7 @@ good_record fx-r001 file .claude/old.json delete | manifest "$m"
 run --manifest "$m" --root "$r" --clean fx-r001
 assert_exit "case 12b: clean through a symlink parent exits 2" 2 "$RC"
 assert_contains "case 12b: the refusal names the outside resolve" "$ERR" "resolves outside the repository root"
-if [[ -f "$outside/old.json" ]]; then
-  pass "case 12b: the external file is left untouched"
-else
-  fail "case 12b: the external file is left untouched" "deleted"
-fi
+assert_file "case 12b: the external file is left untouched" "$outside/old.json"
 
 r="$(mkrepo clean-guard)"
 printf 'version: 2\n' >"$r/config.yaml"
@@ -358,7 +345,7 @@ m="$TEST_TMPDIR/clean-guard.yaml"
 good_record fx-r001 file config.yaml delete 'content_match: "^version: 1$"' | manifest "$m"
 run --manifest "$m" --root "$r" --clean fx-r001
 assert_exit "case 13: successor content at the path is not cleaned (exit 1)" 1 "$RC"
-if [[ -f "$r/config.yaml" ]]; then pass "case 13: reused file preserved"; else fail "case 13: reused file preserved" "deleted"; fi
+assert_file "case 13: reused file preserved" "$r/config.yaml"
 assert_contains "case 13: the reason is stated" "$ERR" "content no longer matches"
 
 r="$(mkrepo clean-dir)"
@@ -368,8 +355,8 @@ printf 'keep\n' >"$r/.claude/keep.json"
 m="$TEST_TMPDIR/dir.yaml"
 run --manifest "$m" --root "$r" --clean fx-r001
 assert_exit "case 14: clean delete dir exits 0" 0 "$RC"
-if [[ -e "$r/.claude/scratch" ]]; then fail "case 14: dir removed" "still present"; else pass "case 14: dir removed"; fi
-if [[ -f "$r/.claude/keep.json" ]]; then pass "case 14: sibling untouched"; else fail "case 14: sibling untouched" "gone"; fi
+assert_no_path "case 14: dir removed" "$r/.claude/scratch"
+assert_file "case 14: sibling untouched" "$r/.claude/keep.json"
 run --manifest "$m" --root "$r" --clean fx-r001
 assert_exit "case 14: dir clean with nothing present exits 1" 1 "$RC"
 
@@ -419,10 +406,10 @@ run --manifest "$m" --root "$r" --clean fx-r001
 assert_exit "case 17: migrate without --i-migrated exits 2" 2 "$RC"
 assert_contains "case 17: refusal quotes the successor prose" "$ERR" "move keys into settings.yaml under tools.legacy"
 assert_contains "case 17: refusal names the flag" "$ERR" "--i-migrated"
-if [[ -f "$r/config.yaml" ]]; then pass "case 17: artifact preserved on refusal"; else fail "case 17: artifact preserved on refusal" "deleted"; fi
+assert_file "case 17: artifact preserved on refusal" "$r/config.yaml"
 run --manifest "$m" --root "$r" --clean fx-r001 --i-migrated
 assert_exit "case 17: migrate with --i-migrated exits 0" 0 "$RC"
-if [[ -e "$r/config.yaml" ]]; then fail "case 17: artifact removed after migration" "still present"; else pass "case 17: artifact removed after migration"; fi
+assert_no_path "case 17: artifact removed after migration" "$r/config.yaml"
 
 printf 'a\nold=1\nb\n' >"$r/.env"
 printf 'a\nb\n' >"$TEST_TMPDIR/expected"
@@ -450,7 +437,7 @@ m="$TEST_TMPDIR/clean-bad.yaml"
 } | manifest "$m"
 run --manifest "$m" --root "$r" --clean fx-r001
 assert_exit "case 19: clean fails on an invalid manifest" 2 "$RC"
-if [[ -f "$r/old.txt" ]]; then pass "case 19: nothing cleaned from an invalid manifest"; else fail "case 19: nothing cleaned from an invalid manifest" "deleted"; fi
+assert_file "case 19: nothing cleaned from an invalid manifest" "$r/old.txt"
 
 r="$(mkrepo default-root)"
 mkdir -p "$r/.claude" "$r/sub/dir"
@@ -599,9 +586,7 @@ done
 run_at() {
   local root="$1"
   shift
-  OUT="$(HOME="$fake_home" GIT_CEILING_DIRECTORIES="$TEST_TMPDIR" bash "$SCRIPT" --manifest "$m" --root "$root" "$@" 2>"$TEST_TMPDIR/err")"
-  RC=$?
-  ERR="$(cat "$TEST_TMPDIR/err")"
+  HOME="$fake_home" GIT_CEILING_DIRECTORIES="$TEST_TMPDIR" run --manifest "$m" --root "$root" "$@"
 }
 for r in "$fake_home" "$plain"; do
   label="case 23 ($(basename "$r"))"
@@ -611,7 +596,7 @@ for r in "$fake_home" "$plain"; do
   assert_contains "$label: the file record is reported skipped" "$ERR" "fx-r001: skipped: root is not a repository"
   run_at "$r" --clean fx-r001
   assert_exit "$label: --clean of the file record is refused (exit 2)" 2 "$RC"
-  if [[ -f "$r/.claude/old.json" ]]; then pass "$label: the file is left in place"; else fail "$label: the file is left in place" "deleted"; fi
+  assert_file "$label: the file is left in place" "$r/.claude/old.json"
 done
 r="$(mkrepo in-repo)"
 mkdir -p "$r/.claude"
@@ -659,12 +644,13 @@ assert_file_eq "case 24: a sequence at the key's own indent belongs to the block
 printf 'old_key:\n  budget: 5\n\n' >"$r/conf.yaml"
 run --manifest "$m" --root "$r" --clean fx-r001 --i-migrated
 assert_exit "case 24: a file holding only the block cleans" 0 "$RC"
-if [[ -e "$r/conf.yaml" ]]; then fail "case 24: a file left empty is removed" "still present"; else pass "case 24: a file left empty is removed"; fi
+assert_no_path "case 24: a file left empty is removed" "$r/conf.yaml"
 
 r="$(mkrepo machine-scope)"
 pdata="$TEST_TMPDIR/plugin-data"
 mhome="$TEST_TMPDIR/machine-home"
 mdrive="$TEST_TMPDIR/drive-d"
+machine=(--root "$r" --plugin-data "$pdata" --home "$mhome" --drive-d "$mdrive")
 mkdir -p "$pdata/verdicts" "$pdata/attempts" "$pdata/runs" "$pdata/marks" "$pdata/hook-failure-audit" "$pdata/keep-me"
 printf '#!/usr/bin/env bash\n' >"$pdata/hook-telemetry-sink.sh"
 printf 'x\n' >"$pdata/verdicts/v.json"
@@ -688,7 +674,7 @@ m="$TEST_TMPDIR/machine.yaml"
   good_record fx-r006 dir marks delete 'scope: plugin-data' 'status: report-only'
 } | manifest "$m"
 
-run --manifest "$m" --root "$r" --plugin-data "$pdata" --home "$mhome" --drive-d "$mdrive"
+run --manifest "$m" "${machine[@]}"
 assert_exit "case 25: report-first detect finds active machine-scope leftovers (exit 1)" 1 "$RC"
 assert_eq "case 25: all 6 machine-scope rows reported" "6" "$(printf '%s\n' "$OUT" | grep -c .)"
 if [[ -d "$pdata/verdicts" && -f "$pdata/hook-telemetry-sink.sh" && -d "$mhome/.work/running-retros" && -d "$mdrive/.work" ]]; then
@@ -697,12 +683,12 @@ else
   fail "case 25: report-first detect deletes nothing" "something was deleted"
 fi
 
-run --manifest "$m" --root "$r" --plugin-data "$pdata" --home "$mhome" --drive-d "$mdrive" --clean fx-r001
+run --manifest "$m" "${machine[@]}" --clean fx-r001
 assert_exit "case 26: machine-scope --clean without --apply is refused (exit 2)" 2 "$RC"
 assert_contains "case 26: refusal names --apply" "$ERR" "--apply"
 if [[ -d "$pdata/verdicts" ]]; then pass "case 26: refused clean leaves verdicts intact"; else fail "case 26: refused clean leaves verdicts intact" "deleted"; fi
 
-run --manifest "$m" --root "$r" --plugin-data "$pdata" --home "$mhome" --drive-d "$mdrive" --clean fx-r001 --apply
+run --manifest "$m" "${machine[@]}" --clean fx-r001 --apply
 assert_exit "case 26: machine-scope --clean --apply succeeds (exit 0)" 0 "$RC"
 assert_contains "case 26: --clean --apply prints matching report row first" "$OUT" "fx-r001"
 if [[ ! -e "$pdata/verdicts" && -d "$pdata/keep-me" && -f "$pdata/hook-telemetry-sink.sh" ]]; then
@@ -711,7 +697,7 @@ else
   fail "case 26: removed only verdicts and preserved siblings" "unexpected state"
 fi
 
-run --manifest "$m" --root "$r" --plugin-data "$pdata" --home "$mhome" --drive-d "$mdrive" --apply
+run --manifest "$m" "${machine[@]}" --apply
 assert_exit "case 27: batch --apply removes remaining active machine-scope delete records" 0 "$RC"
 assert_contains "case 27: batch --apply reports matched records before removal" "$OUT" "fx-r002"
 assert_contains "case 27: batch --apply reports legacy ledger record" "$OUT" "fx-r005"
@@ -721,7 +707,7 @@ else
   fail "case 27: batch --apply removed active deletes only and kept report-only + non-matching dirs" "unexpected filesystem state"
 fi
 
-run --manifest "$m" --root "$r" --plugin-data "$pdata" --home "$mhome" --drive-d "$mdrive"
+run --manifest "$m" "${machine[@]}"
 assert_exit "case 27: re-run detect after --apply exits 0 (only report-only marks left)" 0 "$RC"
 assert_contains "case 27: report-only row still reported" "$OUT" "fx-r006"
 
@@ -729,7 +715,7 @@ bad_manifest_case() {
   local label="$1" scope="$2" kind="$3" path="$4"
   local bm="$TEST_TMPDIR/bad-machine.yaml"
   good_record fx-r001 "$kind" "$path" delete "scope: $scope" | manifest "$bm"
-  run --manifest "$bm" --root "$r" --plugin-data "$pdata" --home "$mhome" --drive-d "$mdrive"
+  run --manifest "$bm" "${machine[@]}"
   assert_exit "case 28 ($label): rejected with exit 2" 2 "$RC"
 }
 bad_manifest_case "plugin-data undeclared subpath" plugin-data dir "arbitrary-dir"
@@ -757,7 +743,7 @@ m_pd="$TEST_TMPDIR/pd-only.yaml"
 good_record fx-r001 dir verdicts delete 'scope: plugin-data' | manifest "$m_pd"
 run --manifest "$m_pd" --root "$r" --plugin-data "$pdata" --clean fx-r001 --apply
 assert_exit "case 29: symlink target in plugin-data is refused (exit 2)" 2 "$RC"
-if [[ -f "$outside/precious.txt" ]]; then pass "case 29: outside target untouched"; else fail "case 29: outside target untouched" "deleted"; fi
+assert_file "case 29: outside target untouched" "$outside/precious.txt"
 rm -f "$pdata/verdicts"
 
 m_hl="$TEST_TMPDIR/hl-only.yaml"
@@ -782,13 +768,10 @@ assert_exit "case 29: --drive-d equal to / is refused (exit 2)" 2 "$RC"
 run --manifest "$m_dl" --root "$r" --drive-d "$mhome" --home "$mhome" --clean fx-r001 --apply
 assert_exit "case 29: --drive-d equal to HOME is refused (exit 2)" 2 "$RC"
 
-OUT="$(CLAUDE_PLUGIN_DATA="" bash "$SCRIPT" --manifest "$m_pd" --root "$r" 2>"$TEST_TMPDIR/err")"
-RC=$?
-ERR="$(cat "$TEST_TMPDIR/err")"
+CLAUDE_PLUGIN_DATA="" run --manifest "$m_pd" --root "$r"
 assert_exit "case 30: unset CLAUDE_PLUGIN_DATA exits 0 on detect" 0 "$RC"
 assert_contains "case 30: skipped reason noted on stderr" "$ERR" "skipped:"
-OUT="$(CLAUDE_PLUGIN_DATA="" bash "$SCRIPT" --manifest "$m_pd" --root "$r" --clean fx-r001 --apply 2>"$TEST_TMPDIR/err")"
-RC=$?
+CLAUDE_PLUGIN_DATA="" run --manifest "$m_pd" --root "$r" --clean fx-r001 --apply
 assert_exit "case 30: unset CLAUDE_PLUGIN_DATA exits 2 on --clean --apply" 2 "$RC"
 
 git_fleet_home="$TEST_TMPDIR/git-fleet-home"
@@ -809,11 +792,7 @@ run --manifest "$m_gf" --root "$r" --home "$git_fleet_home" --clean fx-r001 --ap
 assert_exit "case 31: --clean --apply refuses live Git checkout ledger (exit 2)" 2 "$RC"
 run --manifest "$m_gf" --root "$r" --home "$git_fleet_home" --apply
 assert_exit "case 31: batch --apply finds nothing to remove (exit 1)" 1 "$RC"
-if [[ -f "$git_fleet_home/claude-fleet/.work/running-retros/live.md" ]]; then
-  pass "case 31: live Git checkout ledger remains intact"
-else
-  fail "case 31: live Git checkout ledger remains intact" "deleted"
-fi
+assert_file "case 31: live Git checkout ledger remains intact" "$git_fleet_home/claude-fleet/.work/running-retros/live.md"
 
 pd_clean="$TEST_TMPDIR/plugin-data-clean"
 mkdir -p "$pd_clean"
