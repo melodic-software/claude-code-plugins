@@ -395,9 +395,10 @@ worktrees; `/source-control:worktree cleanup` removes them. For which removals r
 see [hooks: WorktreeRemove](https://code.claude.com/docs/en/hooks#worktreeremove).
 
 This hook stays beside Claude Code's own removal refusals, by an owner security decision
-([#17828](https://github.com/melodic-software/claude-code-plugins/issues/17828)): those refusals do
-not cover a lock held by a session that is not running, or a removal under auto mode, bypass mode
-or an allow rule.
+([#22634](https://github.com/melodic-software/claude-code-plugins/pull/22634)): those refusals do
+not cover a lock held by a session that is not running, and Claude Code asks before it removes
+unsaved work only in Manual mode
+([tools reference: ExitWorktree](https://code.claude.com/docs/en/tools-reference)).
 
 ### `worktree-claim-gate`
 
