@@ -596,10 +596,6 @@
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
     },
-    "plugins/multi-agent/skills/route/scripts/vendor-decide.test.mjs": {
-      "maxLines": 1012,
-      "reason": "Legacy oversize test suite pending split"
-    },
     "plugins/performance/lib/prerequisites.mjs": {
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
