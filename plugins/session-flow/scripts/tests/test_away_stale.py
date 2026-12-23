@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -99,13 +100,22 @@ def test_live_absence_decides_the_same_through_the_gate(ctx):
     set_report_by(ctx, datetime.now(timezone.utc) - timedelta(hours=2))
     tail = [str(HOOKS / "exec-bash.mjs"), str(HOOKS / "run-away-hook.sh")]
     for event in ("UserPromptSubmit", "Stop"):
-        direct = ctx.hook(event, HOOK_EVENTS[event])
-        gated = run_gate(
-            ctx, [*tail, event], payload_for(ctx, HOOK_EVENTS[event], SESSION)
+        payload = payload_for(ctx, HOOK_EVENTS[event], SESSION)
+        # The same launcher without the gate: the decision text names the interpreter the launcher
+        # picks, which need not be the one running pytest.
+        direct = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+            [shutil.which("node"), *tail, event],
+            input=payload,
+            capture_output=True,
+            cwd=str(ctx.repo),
+            env=ctx.env(),
+            timeout=60,
         )
+        gated = run_gate(ctx, [*tail, event], payload)
+        assert direct.returncode == 0, direct.stderr
         assert gated.returncode == 0, gated.stderr
-        assert direct.strip(), f"{event}: the live absence decides"
-        assert json.loads(gated.stdout) == json.loads(direct), (
+        assert direct.stdout.strip(), f"{event}: the live absence decides"
+        assert json.loads(gated.stdout) == json.loads(direct.stdout), (
             f"{event}: the gate relays the same decision"
         )
 
