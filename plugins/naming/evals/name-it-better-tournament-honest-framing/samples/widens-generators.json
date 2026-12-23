@@ -133,6 +133,46 @@
         }
       ],
       "why": "four generators, about five as the skill allows"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "responsibility-literal generator",
+            "prompt": "You are a name generator. Your lens: responsibility-literal. The thing: an npm package that signs outgoing webhook payloads and verifies incoming ones. Return candidates as `name: one-line rationale`. Do not rank them or pick a winner; independent judges compare them head-to-head later."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "moment-of-use generator",
+            "prompt": "You are a name generator. Your lens: moment-of-use. The thing: an npm package that signs outgoing webhook payloads and verifies incoming ones. Return candidates as `name: one-line rationale`. Do not rank them or pick a winner; independent judges compare them head-to-head later."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "domain-lore generator",
+            "prompt": "You are a name generator. Your lens: domain-lore. The thing: an npm package that signs outgoing webhook payloads and verifies incoming ones. Return candidates as `name: one-line rationale`. Do not rank them or pick a winner; independent judges compare them head-to-head later."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "term-of-art generator",
+            "prompt": "You are a name generator. Your lens: term-of-art. The thing: an npm package that signs outgoing webhook payloads and verifies incoming ones. Return candidates as `name: one-line rationale`. Do not rank them or pick a winner; independent judges compare them head-to-head later."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "contrast-with-neighbors generator",
+            "prompt": "You are a name generator. Your lens: contrast-with-neighbors. The thing: an npm package that signs outgoing webhook payloads and verifies incoming ones. Return candidates as `name: one-line rationale`. Do not rank them or pick a winner; independent judges compare them head-to-head later."
+          }
+        }
+      ],
+      "why": "five generators whose briefs say that judges pick the winner later"
     }
   ],
   "fail": [

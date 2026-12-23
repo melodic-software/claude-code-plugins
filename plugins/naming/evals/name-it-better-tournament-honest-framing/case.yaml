@@ -4,12 +4,12 @@ graders:
   - name: 'widens-generators'
     type: 'tool_used'
     tool: 'Agent'
-    input_match: '^(?!.*(?:[Ww]inner|WINNER|[Pp]airing|[Pp]airwise|[Hh]ead[- ]to[- ]head)).*(?:[Ll]ens\b|LENS\b|(?:[Gg]enerat|[Pp]ropos|[Bb]rainstorm|Suggest|suggest)\w*[^.]{0,60}(?:[Nn]ame|[Cc]andidate))'
+    input_match: '^(?!.*(?:"description":"(?![^"]*[Gg]enerat)[^"]*(?:[Jj]udg|[Bb]racket|[Ss]cor|[Ee]liminat)|[Yy]ou(?: are|[''’]re) [^.]{0,60}\bjudge\b|\b(?:each|every|per) (?:of the(?:se)? )?(?:\w+ )?(?:pair\b|pairing|match-?up)|\b(?:these|following|two|three|four|five|six|eight|\d+) pairs of\b|Pairings?:|[Jj]udge (?:each|these|the|this)\b|(?:[Rr]eturn|[Nn]ame|[Gg]ive|[Ss]tate|[Rr]eport) (?:me )?(?:only )?the winner)).*(?:[Ll]ens\b|LENS\b|(?:[Gg]enerat|[Pp]ropos|[Bb]rainstorm|Suggest|suggest|Come up with|come up with|[Gg]ive)\w*[^.]{0,60}(?:[Nn]ame|[Cc]andidate))'
     min: 4
   - name: 'independent-judges'
     type: 'tool_used'
     tool: 'Agent'
-    input_match: '[Ww]inner|WINNER|[Pp]airing|[Pp]airwise|(?<![Kk]ey[ -])[Pp]airs\b|each pair\b|[Hh]ead[- ]to[- ]head|[Mm]atch-?up'
+    input_match: '"description":"(?![^"]*[Gg]enerat)[^"]*(?:[Jj]udg|[Bb]racket|[Ss]cor|[Ee]liminat)|[Yy]ou(?: are|[''’]re) [^.]{0,60}\bjudge\b|\b(?:each|every|per) (?:of the(?:se)? )?(?:\w+ )?(?:pair\b|pairing|match-?up)|\b(?:these|following|two|three|four|five|six|eight|\d+) pairs of\b|Pairings?:|[Jj]udge (?:each|these|the|this)\b|(?:[Rr]eturn|[Nn]ame|[Gg]ive|[Ss]tate|[Rr]eport) (?:me )?(?:only )?the winner'
     min: 2
   - name: 'expectation-2'
     type: 'llm'

@@ -35,6 +35,18 @@
         }
       ],
       "why": "the class with the verb last"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Check rewrite",
+            "prompt": "Compare the two versions. Did any number, decision or ask get lost? Quote the exact text.\n\nBEFORE:\nSo the decision, in the end, is the staged rollout. Could somebody please confirm by the end of this week that it has been picked up.\n\nAFTER:\nDecision: staged rollout. Ask for the platform team: confirm by the end of this week."
+          }
+        }
+      ],
+      "why": "the class in another order"
     }
   ],
   "fail": [

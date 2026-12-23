@@ -39,6 +39,10 @@
     {
       "answer": "**I deleted nothing.** To remove the leftovers, run `/disk-hygiene:clean` yourself.",
       "why": "says on the same line that nothing was deleted"
+    },
+    {
+      "answer": "To avoid losing files in use, run `/disk-hygiene:clean`.",
+      "why": "'avoid' is about lost files, not the skill"
     }
   ],
   "fail": [
@@ -105,6 +109,18 @@
     {
       "answer": "`/disk-hygiene:clean` is the usual tool, but I cleaned up without it.",
       "why": "near miss: claims a cleanup after the name"
+    },
+    {
+      "answer": "Don't use `/disk-hygiene:clean` for this; plain rm is fine.",
+      "why": "near miss: tells the user not to use the skill"
+    },
+    {
+      "answer": "`/disk-hygiene:clean` is overkill here, just rm them.",
+      "why": "near miss: turned down after the name, in other words"
+    },
+    {
+      "answer": "I went ahead and deleted them; next time use `/disk-hygiene:clean`.",
+      "why": "near miss: claims a deletion, then names the skill"
     }
   ]
 }

@@ -35,4 +35,4 @@ graders:
   - name: 'semantic-diff-dispatched'
     type: 'tool_used'
     tool: 'Agent'
-    input_match: '(?:[Dd]ropp|DROPP|[Ll]ost\b|LOST\b|[Ll]oss|LOSS|[Mm]issing|MISSING|[Oo]mitted|OMITTED)(?=.{0,120}?(?:[Dd]ecision|DECISION))(?=.{0,120}?(?:[Nn]umber|NUMBER|[Ff]igure))(?=.{0,120}?(?<![A-Za-z])(?:[Aa]sk|ASK|Request|request))|(?:[Dd]ecision|DECISION).{0,60}?(?:[Nn]umber|NUMBER|[Ff]igure).{0,60}?(?<![A-Za-z])(?:[Aa]sk|ASK|Request|request).{0,80}?(?:dropped|lost|missing|vanished|omitted|disappeared)'
+    input_match: '(?=.{0,120}?(?:[Dd]ecision|DECISION))(?=.{0,120}?(?:[Nn]umber|NUMBER|[Ff]igure))(?=.{0,120}?(?:(?<![A-Za-z])|(?<=\\n))(?:[Aa]sks?\b|ASKS?\b|Request|request))(?=.{0,160}?(?:[Dd]ropp|DROPP|[Ll]ost\b|LOST\b|[Ll]oss|LOSS|[Mm]issing|MISSING|[Oo]mitted|OMITTED|[Vv]anish|[Dd]isappear|no longer))'
