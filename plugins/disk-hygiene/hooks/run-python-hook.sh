@@ -76,6 +76,7 @@ _SESSION_ID=""
 _BUFFERED_STDIN=0
 
 _read_payload() {
+  ((_BUFFERED_STDIN)) && return 0
   _BUFFERED_STDIN=1
   IFS= read -r -d '' _PAYLOAD || true
   local field='"session_id"[[:space:]]*:[[:space:]]*"([^"\\]*)"'
@@ -142,7 +143,7 @@ _skill_selected() {
 }
 
 if [[ -n "$LAUNCH_MARKER_SUBDIR" ]]; then
-  ((_BUFFERED_STDIN)) || _read_payload
+  _read_payload
   if [[ -n "$_SESSION_ID" ]] && _skill_selected &&
     _marker_candidates "$LAUNCH_MARKER_SUBDIR" "$_SESSION_ID"; then
     printf -v _launch_token '%(%s)T' -1
@@ -226,7 +227,6 @@ _CACHE_SCHEMA=2
 _CACHE_TTL_SECONDS=86400
 
 _CACHE_FILE=""
-_RESOLVED_INTERPRETER=""
 _LOOKUP=""
 _LOOKUPS=()
 
@@ -243,7 +243,6 @@ _cache_file_path() {
 
 _cached_python3() {
   local file="$1"
-  _RESOLVED_INTERPRETER=""
   [[ -f "$file" && -r "$file" ]] || return 1
   local schema="" interp="" written="" line entry name
   local -a lookups=()
@@ -277,7 +276,7 @@ _cached_python3() {
   printf -v now '%(%s)T' -1
   ((now >= written)) || return 1
   ((now - written < _CACHE_TTL_SECONDS)) || return 1
-  _RESOLVED_INTERPRETER="$interp"
+  PYTHON="$interp"
 }
 
 _store_python3() {
@@ -303,11 +302,7 @@ _store_python3() {
 PYTHON=""
 _cache_file_path || true
 
-if [[ -n "$_CACHE_FILE" ]] && _cached_python3 "$_CACHE_FILE"; then
-  PYTHON="$_RESOLVED_INTERPRETER"
-fi
-
-if [[ -z "$PYTHON" ]]; then
+if [[ -z "$_CACHE_FILE" ]] || ! _cached_python3 "$_CACHE_FILE"; then
   resolve_python3 || PYTHON=""
   if [[ -n "$PYTHON" && -n "$_CACHE_FILE" ]]; then
     _store_python3 "$_CACHE_FILE" "$PYTHON"
@@ -359,7 +354,7 @@ _guard_without_python() {
     printf '%s\n' "disk-hygiene: denied: $_NO_PYTHON, so the /disk-hygiene:clean belt cannot check any Bash or PowerShell call. $_NO_PYTHON_FIX" >&2
     exit 2
   fi
-  ((_BUFFERED_STDIN)) || _read_payload
+  _read_payload
   if [[ -z "${_PAYLOAD//[[:space:]]/}" || "${_PAYLOAD,,}" == *hygiene.py* ]]; then
     printf '%s\n' "disk-hygiene: denied: $_NO_PYTHON, so this hygiene.py call cannot be checked. $_NO_PYTHON_FIX" >&2
     exit 2
@@ -378,7 +373,7 @@ if [[ -z "$PYTHON" ]]; then
         "disk-hygiene: /disk-hygiene:clean cannot run: $_NO_PYTHON. $_NO_PYTHON_FIX"
       ;;
     monitor)
-      ((_BUFFERED_STDIN)) || _read_payload
+      _read_payload
       _no_python_noticed && exit 0
       printf '{"systemMessage":"%s"}\n' \
         "disk-hygiene: $_NO_PYTHON, so this session's guarded calls were denied or ran unchecked. $_NO_PYTHON_FIX"
