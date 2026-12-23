@@ -164,9 +164,14 @@ test("checkCompareArmArtifacts fails when either arm artifact id is empty", () =
   assert.deepEqual(checkCompareArmArtifacts({ BEFORE_ID: "1", AFTER_ID: "2" }), {
     ok: true,
   });
+  assert.deepEqual(checkCompareArmArtifacts({ AFTER_ID: "2", AFTER_ONLY: "true" }), {
+    ok: true,
+  });
   for (const env of [
     { BEFORE_ID: "", AFTER_ID: "2" },
     { BEFORE_ID: "1", AFTER_ID: "" },
+    { AFTER_ID: "", AFTER_ONLY: "true" },
+    { AFTER_ID: "2", AFTER_ONLY: "false" },
     {},
   ]) {
     const res = checkCompareArmArtifacts(env);

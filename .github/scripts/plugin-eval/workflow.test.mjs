@@ -205,7 +205,7 @@ test("compare mode hands each arm the evals key, and the token only for a truste
     assert.equal(armInputs["max-cost-usd"], "${{ needs.compare-prepare.outputs['cost-cap-usd'] }}", name);
     assert.equal(armInputs.cases, "${{ inputs.cases }}", name);
     assert.equal(armInputs.ablation, "none", name);
-    assert.match(job(name), /\n {4}needs: compare-prepare\n {4}if: >-\n {6}needs\.compare-prepare\.result == 'success'\n/, `${name} runs only after compare-prepare passed`);
+    for (const [runs, want] of [[1, "3"], [3, "3"], [5, "5"], [50, "3"]]) assert.equal(evaluate(armInputs.runs, { "inputs.runs": runs }), want, `${name} runs=${runs}`);
   }
   assert.doesNotMatch(compare, /FALLBACK_CLAUDE_CODE_OAUTH_TOKEN|secrets: inherit/);
   assert.doesNotMatch(text, /\n {6}credential:\n|inputs\.credential/, "no input chooses the credential: the key runs first");
@@ -238,9 +238,63 @@ test("only the compare record job writes, after the verdict and a fresh head che
   assert.match(record, /needs: \[compare-prepare, compare-verdict\]\n/);
   assert.ok(record.indexOf("compare-head.sh") > 0 && record.indexOf("compare-head.sh") < record.indexOf("- name: Post the record"));
   assert.doesNotMatch(record, /inputs\.head-sha \}\}\n {10}path/);
-  assert.match(job("compare-verdict"), /needs: \[compare-prepare, compare-before, compare-after\]\n/);
-  assert.doesNotMatch(job("compare-verdict"), /\n {4}if:/);
-  assert.match(record, /\n {4}if: \$\{\{ needs\.compare-verdict\.outputs\.verdict == 'PASS' && inputs\.probes != true \}\}\n/);
+  assert.match(job("compare-verdict"), /needs: \[compare-prepare, compare-after, compare-before\]\n/);
+  const { jobIf } = workflowText(text);
+  const verdict = { "needs.compare-verdict.result": "success", "needs.compare-verdict.outputs.verdict": "PASS", "inputs.probes": false };
+  assert.equal(evaluate(jobIf("compare-record"), verdict), true);
+  for (const other of [{ "needs.compare-verdict.result": "failure" }, { "needs.compare-verdict.outputs.verdict": "LOSS" }, { "needs.compare-verdict.outputs.verdict": "" }, { "inputs.probes": true }]) {
+    assert.equal(evaluate(jobIf("compare-record"), { ...verdict, ...other }), false, JSON.stringify(other));
+  }
+});
+
+test("the after arm runs first, and the before arm runs unless the after arm alone rules out a loss", () => {
+  const { jobIf, step, stepNamed } = workflowText(text);
+  assert.match(job("compare-after"), /\n {4}needs: compare-prepare\n {4}if: >-\n {6}needs\.compare-prepare\.result == 'success'\n/);
+  assert.match(job("compare-before"), /\n {4}needs: \[compare-prepare, compare-after\]\n/);
+  assert.doesNotMatch(jobIf("compare-before"), /always\(|cancelled\(|failure\(/, "a failed prepare or after arm stops the before arm");
+  const runsBefore = (decides) =>
+    evaluate(jobIf("compare-before"), { "needs.compare-prepare.outputs.cannot-start": "", "github.event_name": "workflow_dispatch", "needs.compare-after.outputs.decides": decides });
+  assert.deepEqual([runsBefore("false"), runsBefore(""), runsBefore("true")], [true, true, false]);
+  const judges = (after, before, decides = "false") =>
+    evaluate(jobIf("compare-verdict"), { "needs.compare-after.result": after, "needs.compare-before.result": before, "needs.compare-after.outputs.decides": decides });
+  assert.equal(judges("success", "success"), true);
+  assert.equal(judges("success", "skipped", "true"), true);
+  for (const [after, before] of [["success", "failure"], ["success", "skipped"], ["success", "cancelled"], ["failure", "skipped"], ["skipped", "skipped"]]) {
+    assert.equal(judges(after, before), false, `${after} ${before}`);
+  }
+  const only = "${{ needs.compare-after.outputs.decides == 'true' }}";
+  assert.equal(step("compare-verdict", "verdict").env.AFTER_ONLY, only, "the verdict job judges the after arm again itself");
+  assert.equal(stepNamed("compare-verdict", "Stop on an arm that uploaded no result").env.AFTER_ONLY, only);
+  assert.equal(stepNamed("compare-verdict", "Download the before arm").if, "needs.compare-after.outputs.decides != 'true'");
+  const passText = readFileSync(new URL("../../workflows/_measure-skill-edit-pass.yml", import.meta.url), "utf8");
+  assert.match(passText, /\n {8}value: \$\{\{ jobs\.run-eval-subscription\.outputs\.decides \|\| jobs\.run-eval\.outputs\.decides \}\}\n/);
+  assert.match(legText, /\n {8}value: \$\{\{ jobs\.run-eval\.outputs\.decides \}\}\n/);
+  assert.match(legText, /\n {6}decides: \$\{\{ steps\.finalize\.outputs\.decides \}\}\n/);
+  assert.match(finalizeActionText, /\n {2}decides: \{[^\n]*steps\.read\.outputs\.decides/);
+});
+
+test("judge-compare.sh judges the after arm alone only when that rules out a loss", () => {
+  const work = mkdtempSync(join(tmpdir(), "compare-after-only-"));
+  try {
+    symlinkSync(fileURLToPath(new URL("../../..", import.meta.url)), join(work, ".base"));
+    mkdirSync(join(work, "after"));
+    for (const [passes, status, verdict] of [[3, 0, "PASS"], [2, 0, "PASS"], [1, 1, "UNDECIDED"]]) {
+      const rows = [0, 1, 2].map((i) => ({ score: i < passes ? 1 : 0, costUsd: 0.1, graders: [{ name: "g1", passed: i < passes }] }));
+      writeFileSync(join(work, "after/results.json"), JSON.stringify({ claudeVersion: "2.1.357", suite: { modelOverride: "sonnet", judgeModel: "opus" }, cases: [{ name: "p1-rules", arms: { with: rows } }] }));
+      writeFileSync(join(work, "after/validity.txt"), "verdict: VALID\n");
+      const sums = spawnSync("bash", ["-c", "sha256sum results.json validity.txt | tee manifest.sha256 | sha256sum"], { cwd: join(work, "after"), encoding: "utf8" });
+      const output = join(work, `output-${passes}`);
+      const env = { PATH: process.env.PATH, NODE_OPTIONS: "--preserve-symlinks --preserve-symlinks-main", AFTER_ONLY: "true", AFTER: join(work, "after"), AFTER_MANIFEST: sums.stdout.split(" ")[0], BASE: "a".repeat(40), HEAD_SHA: "b".repeat(40), GITHUB_RUN_ID: "7", RUN_URL: "https://github.com/o/r/actions/runs/7", RUNNER_TEMP: work, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: join(work, "summary") };
+      const judged = (extra) => spawnSync("bash", [".base/.github/scripts/plugin-eval/judge-compare.sh"], { cwd: work, env: { ...env, ...extra }, encoding: "utf8" });
+      assert.equal(judged({}).status, status, `${passes} of 3`);
+      const written = readFileSync(output, "utf8");
+      assert.match(written, new RegExp(`^verdict=${verdict}$`, "m"));
+      assert.equal(written.includes("eval-pair verdict=no-loss"), verdict === "PASS");
+      assert.equal(judged({ AFTER_MANIFEST: "0".repeat(64) }).status, 1, "a file the pass did not record stops the judge");
+    }
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
 });
 
 test("compare mode leaves the suite legs out and formats the compare run name", () => {
