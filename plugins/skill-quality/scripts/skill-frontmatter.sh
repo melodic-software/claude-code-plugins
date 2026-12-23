@@ -14,38 +14,42 @@ skill_frontmatter::extract() {
   '
 }
 
+# shellcheck disable=SC2016  # awk source: its backticks are comment text
+SKILL_FRONTMATTER_AWK_STRIP_COMMENT='
+# Cut a trailing YAML comment from a plain or flow scalar. A quoted scalar
+# ends at its closing quote and anything after it is comment; a plain scalar
+# ends at the first whitespace-preceded `#`. An unterminated quote is left
+# whole, because malformed YAML is not for this helper to guess at.
+# \047 is a single quote: the awk program is single-quoted by the shell, so
+# spelling the character out would end the program mid-expression.
+function fm_strip_comment(v,   n, q, i, ch) {
+  n = length(v)
+  if (n == 0) return v
+  q = substr(v, 1, 1)
+  if (q == "\"" || q == "\047") {
+    i = 2
+    while (i <= n) {
+      ch = substr(v, i, 1)
+      if (q == "\"" && ch == "\\") { i += 2; continue }
+      if (ch == q) {
+        # A single-quoted YAML scalar escapes one quote by doubling it.
+        if (q == "\047" && substr(v, i + 1, 1) == "\047") { i += 2; continue }
+        return substr(v, 1, i)
+      }
+      i++
+    }
+    return v
+  }
+  # A value that opens with `#` is all comment: the scalar is empty.
+  if (q == "#") return ""
+  if (match(v, /[[:space:]]+#/)) return substr(v, 1, RSTART - 1)
+  return v
+}
+'
+
 skill_frontmatter::field() {
   local key="$1"
-  awk -v k="$key" '
-    # Cut a trailing YAML comment from a plain or flow scalar. A quoted scalar
-    # ends at its closing quote and anything after it is comment; a plain scalar
-    # ends at the first whitespace-preceded `#`. An unterminated quote is left
-    # whole, because malformed YAML is not for this helper to guess at.
-    # \047 is a single quote: the awk program is single-quoted by the shell, so
-    # spelling the character out would end the program mid-expression.
-    function fm_strip_comment(v,   n, q, i, ch) {
-      n = length(v)
-      if (n == 0) return v
-      q = substr(v, 1, 1)
-      if (q == "\"" || q == "\047") {
-        i = 2
-        while (i <= n) {
-          ch = substr(v, i, 1)
-          if (q == "\"" && ch == "\\") { i += 2; continue }
-          if (ch == q) {
-            # A single-quoted YAML scalar escapes one quote by doubling it.
-            if (q == "\047" && substr(v, i + 1, 1) == "\047") { i += 2; continue }
-            return substr(v, 1, i)
-          }
-          i++
-        }
-        return v
-      }
-      # A value that opens with `#` is all comment: the scalar is empty.
-      if (q == "#") return ""
-      if (match(v, /[[:space:]]+#/)) return substr(v, 1, RSTART - 1)
-      return v
-    }
+  awk -v k="$key" "$SKILL_FRONTMATTER_AWK_STRIP_COMMENT"'
     $0 ~ "^" k ":[[:space:]]*" {
       val = $0
       sub("^" k ":[[:space:]]*", "", val)
@@ -177,6 +181,91 @@ skill_frontmatter::strip_quotes() {
   printf '%s' "$s"
 }
 
+skill_frontmatter::text_field() {
+  skill_frontmatter::strip_quotes "$(skill_frontmatter::field "$1")"
+}
+
+# Prints true or false, or nothing for a value (quoted ones included) that is not a boolean.
+skill_frontmatter::bool() {
+  local val="$1"
+  val="${val#"${val%%[![:space:]]*}"}"
+  val="${val%"${val##*[![:space:]]}"}"
+  case "${val,,}" in
+    true | yes | on | 1) printf 'true' ;;
+    false | no | off | 0) printf 'false' ;;
+    *) ;;
+  esac
+}
+
 skill_frontmatter::extract_triggers() {
   sed "s/\\([[:alpha:]]\\)'\\([[:alpha:]]\\)/\\1\\2/g" 2>/dev/null | grep -oE "'[^']+'" 2>/dev/null | sort -u
+}
+
+# Sets SKILLS_ROOT. Returns 1 when nothing names a root, and 2 when the root is
+# relative with nothing to anchor it; SKILLS_ROOT then holds the relative path.
+skill_settings::skills_root() {
+  local git_root="" anchor
+  [[ "$1" == 1 ]] && git_root="$2"
+  if [[ -n "${CHECK_SKILL_SKILLS_ROOT:-}" ]]; then
+    SKILLS_ROOT="$CHECK_SKILL_SKILLS_ROOT"
+  else
+    SKILLS_ROOT="${CLAUDE_PROJECT_DIR:-$git_root}"
+    [[ -n "$SKILLS_ROOT" ]] || return 1
+    SKILLS_ROOT+="/.claude/skills"
+  fi
+  [[ "$SKILLS_ROOT" == /* || "$SKILLS_ROOT" =~ ^[A-Za-z]:[\\/] ]] && return 0
+  anchor="${CLAUDE_PROJECT_DIR:-$git_root}"
+  [[ -n "$anchor" ]] || return 2
+  SKILLS_ROOT="$anchor/$SKILLS_ROOT"
+}
+
+SETTINGS_LIB="${BASH_SOURCE[0]%/*}/../lib"
+SETTINGS_ROOT=""
+SETTINGS_LAYERS=()
+
+# <report> is the caller's one-argument message function; <fallback> ends the
+# message for a convention-home pointer that does not resolve.
+skill_settings::load_layers() {
+  local root="$1" report="$2" fallback="$3" home
+  SETTINGS_ROOT="$root"
+  SETTINGS_LAYERS=()
+  home="$(bash "$SETTINGS_LIB/resolve-convention-home.sh" --root "$root" 2>/dev/null)"
+  case $? in
+    0) ;;
+    1) home="docs/conventions" ;;
+    3)
+      "$report" "the convention-home pointer region does not resolve (see lib/resolve-convention-home.sh --explain): $fallback"
+      return 0
+      ;;
+    *) return 0 ;;
+  esac
+  SETTINGS_LAYERS=("$home/skill-quality.yaml" "$home/skill-quality.local.yaml")
+}
+
+# Sets SETTING_VALUE and SETTING_LAYER. Call it in the current shell, so the
+# caller's <report> can count.
+# shellcheck disable=SC2034  # both are read by the sourcing script
+skill_settings::resolve() {
+  local key="$1" default="$2" max="$3" report="$4" rel value status
+  SETTING_VALUE="$default"
+  SETTING_LAYER="default"
+  for rel in ${SETTINGS_LAYERS[@]+"${SETTINGS_LAYERS[@]}"}; do
+    [[ -f "$SETTINGS_ROOT/$rel" ]] || continue
+    value="$(bash "$SETTINGS_LIB/parse-concern-value.sh" --strict "$SETTINGS_ROOT/$rel" "$key" 2>/dev/null)"
+    status=$?
+    value="${value//$'\r'/}"
+    if ((status != 0)); then
+      "$report" "$rel does not parse; that layer is dropped and $key resolves to $default unless a later layer sets it"
+    elif [[ -z "$value" ]]; then
+      continue
+    elif [[ "$value" =~ ^[1-9][0-9]{0,5}$ ]] && ((value <= max)); then
+      SETTING_VALUE="$value"
+      SETTING_LAYER="$rel"
+      continue
+    else
+      "$report" "$rel: $key is '$value', not a whole number from 1 to $max; that layer is dropped and $key resolves to $default unless a later layer sets it"
+    fi
+    SETTING_VALUE="$default"
+    SETTING_LAYER="default"
+  done
 }

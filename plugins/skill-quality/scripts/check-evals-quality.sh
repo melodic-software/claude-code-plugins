@@ -157,16 +157,16 @@ fi
 
 strip_trailing_punct() {
   local s="$1"
-  while true; do
-    case "$s" in
-      *[[:punct:]]) s="${s%?}" ;;
-      *) break ;;
-    esac
+  while [[ "$s" == *[[:punct:]] ]]; do
+    s="${s%?}"
   done
   printf '%s' "$s"
 }
 
+roots_for=""
 set_fixture_roots() {
+  [[ "$1" == "$roots_for" ]] && return 0
+  roots_for="$1"
   evals_dir="$(dirname "$1")"
   skill_dir="$(dirname "$evals_dir")"
 }
