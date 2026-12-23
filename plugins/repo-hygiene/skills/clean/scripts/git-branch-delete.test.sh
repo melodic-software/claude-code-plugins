@@ -7,7 +7,8 @@ source "$SCRIPT_DIR/lib/test-helpers.sh"
 
 AUDIT="$SCRIPT_DIR/git-branch-audit.sh"
 DELETE="$SCRIPT_DIR/git-branch-delete.sh"
-TEST_TMPDIR="$(cd "$(mktemp -d)" && pwd -P)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
+TEST_TMPDIR="$(cd "$TEST_TMPDIR" && pwd -P)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 FAILED=0
 

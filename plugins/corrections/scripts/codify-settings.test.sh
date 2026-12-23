@@ -16,7 +16,7 @@ for tool in git node jq; do
   fi
 done
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 N=0
 

@@ -4,7 +4,7 @@ set -uo pipefail
 unset RUNNER_TEMP
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GITHUB_ACTIONS
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/create-item.sh"
 source "$(dirname "$S")/../../lib/verb-test-helpers.sh"
@@ -16,9 +16,9 @@ assert_usage_error "$S" --title x --native-status
 assert_usage_error "$S" --title x --native-status 3
 
 if command -v jq >/dev/null 2>&1; then
-  STUB="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+  STUB="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
   cp "$(dirname "$S")/fixtures/gh-org-issue-fields.json" "$STUB/issue-fields.json" || exit 1
-  PROJECT="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+  PROJECT="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
   git -C "$PROJECT" init -q
   cat >"$STUB/gh" <<'EOF'
 #!/usr/bin/env bash
@@ -643,7 +643,7 @@ EOF
   GH_STUB_REFUSE=1 GH_STUB_VERSION=2.94.0 run_create --title t --parent github:o/r#1 --repo o/r >/dev/null 2>&1
   assert_eq "create-item --parent on a refused gh 2.94 create → usage error" "2" "$?"
 
-  THEIRS="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+  THEIRS="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
   git -C "$THEIRS" init -q
   git -C "$THEIRS" remote add origin https://github.com/up/r
   : >"$STUB/calls.log"

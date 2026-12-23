@@ -4,7 +4,7 @@
 set -uo pipefail
 unset RUNNER_TEMP GITHUB_ACTIONS "${!GHX_@}"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -36,11 +36,11 @@ PAUSE_ZERO="$(
 )"
 assert_eq "wit_write_pause honors WIT_WRITE_SPACING_S=0 override" "0" "$PAUSE_ZERO"
 
-CONSUMER_ROOT="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+CONSUMER_ROOT="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
 mkdir -p "$CONSUMER_ROOT/tools/github-auth"
 CONSUMER_WRAPPER="$CONSUMER_ROOT/tools/github-auth/gh-bot.sh"
 : >"$CONSUMER_WRAPPER"
-EMPTY_ROOT="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+EMPTY_ROOT="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
 BUNDLED="${WIT_GH_ADAPTER_DIR%/*/*/*}/github-auth/gh-bot.sh"
 
 RESOLVED="$(CLAUDE_PROJECT_DIR="$CONSUMER_ROOT" wit_gh_resolve_bot_wrapper)"
@@ -62,7 +62,7 @@ assert_eq "falls back to bundled path when CLAUDE_PROJECT_DIR unset" "$BUNDLED" 
 rm -rf "$CONSUMER_ROOT" "$EMPTY_ROOT"
 
 if command -v jq >/dev/null 2>&1; then
-  EMIT_STUB="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+  EMIT_STUB="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
   cat >"$EMIT_STUB/gh" <<'EOF'
 #!/usr/bin/env bash
 if [[ "$1" == "--version" ]]; then
@@ -123,7 +123,7 @@ EOF
     "api repos/o/r/issues/1"
   assert_not_contains "wit_emit_item on gh 2.45 skips issue view" "$(<"$EMIT_STUB/calls.log")" "issue view"
 
-  PR_STUB="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+  PR_STUB="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
   cat >"$PR_STUB/gh" <<'EOF'
 #!/usr/bin/env bash
 [[ "$1" == "--version" ]] && { echo "gh version 2.45.0 (test)"; exit 0; }
@@ -162,7 +162,7 @@ EOF
   (CLAUDE_CODE_REMOTE='' wit_require_graphql_session "--parent" >/dev/null 2>&1)
   assert_eq "wit_require_graphql_session passes in a local session" "0" "$?"
 
-  NO_REMOTE="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+  NO_REMOTE="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
   git -C "$NO_REMOTE" init -q
   : >"$EMIT_STUB/calls.log"
   REPO="$(cd "$NO_REMOTE" && GH_STUB_DIR="$EMIT_STUB" PATH="$EMIT_STUB:$PATH" wit_resolve_repo "" 2>/dev/null)"
@@ -170,7 +170,7 @@ EOF
   assert_not_contains "wit_resolve_repo skips repo view" "$(<"$EMIT_STUB/calls.log")" "repo view"
   assert_eq "wit_resolve_repo keeps an explicit override" "x/y" "$(wit_resolve_repo x/y)"
 
-  FORK="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+  FORK="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
   git -C "$FORK" init -q
   git -C "$FORK" remote add origin git@github.com:me/r.git
   git -C "$FORK" remote add upstream https://github.com/up/r
@@ -179,13 +179,13 @@ EOF
   assert_eq "wit_resolve_repo in a fork checkout targets the fork, not upstream" "me/r" "$REPO"
   assert_contains "wit_resolve_repo names the target on stderr" "$ERR" "target repository: me/r"
 
-  RENAMED="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+  RENAMED="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
   git -C "$RENAMED" init -q
   git -C "$RENAMED" remote add origin https://github.com/o/r-old
   REPO="$(cd "$RENAMED" && GH_STUB_DIR="$EMIT_STUB" PATH="$EMIT_STUB:$PATH" wit_resolve_repo "" 2>/dev/null)"
   assert_eq "wit_resolve_repo returns GitHub's canonical name, not the remote URL's" "o/r" "$REPO"
 
-  TWO="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+  TWO="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
   git -C "$TWO" init -q
   git -C "$TWO" remote add origin https://github.com/a/r
   git -C "$TWO" remote add other https://github.com/b/r
@@ -194,7 +194,7 @@ EOF
   assert_eq "wit_resolve_repo refuses undecidable remotes with exit 3" "3" "$rc"
   assert_contains "wit_resolve_repo refusal prints the set-default fix" "$ERR" "gh repo set-default <owner>/<repo>"
 
-  THEIRS="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+  THEIRS="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
   git -C "$THEIRS" init -q
   git -C "$THEIRS" remote add origin https://github.com/up/r
   ERR="$(cd "$THEIRS" && GH_STUB_DIR="$EMIT_STUB" PATH="$EMIT_STUB:$PATH" wit_resolve_repo "" write 2>&1 >/dev/null)"
@@ -210,7 +210,7 @@ EOF
 
   rm -rf "$EMIT_STUB"
 
-  WRAP_STUB="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+  WRAP_STUB="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
   mkdir -p "$WRAP_STUB/runner"
   # shellcheck source=/dev/null
   source "$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel)/scripts/lib/api-budget-library.sh"
@@ -262,7 +262,7 @@ EOF
 fi
 
 if command -v jq >/dev/null 2>&1; then
-  REASON_STUB="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+  REASON_STUB="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
   cat >"$REASON_STUB/gh" <<'EOF'
 #!/usr/bin/env bash
 [[ "$1" == "--version" ]] && { echo "gh version 2.94.0 (test)"; exit 0; }
@@ -360,7 +360,7 @@ EOF
   assert_contains "the close-reason query fetches each closed blocker's labels" \
     "$(grep 'api graphql' "$REASON_STUB/calls.log")" "labels"
 
-  LABEL_DIR="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+  LABEL_DIR="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
   gh_binding() {
     jq -cn --argjson g "$1" '{schema_version: "1.0", provider: "github", config: {lease_ttl_hours: 24, github: $g}}' \
       >"$LABEL_DIR/binding.json"

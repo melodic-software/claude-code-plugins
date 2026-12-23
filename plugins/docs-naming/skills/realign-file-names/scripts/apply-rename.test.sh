@@ -12,7 +12,7 @@ INVENTORY="$AUDIT_DIR/inventory.sh"
 SWEEP="$AUDIT_DIR/sweep.sh"
 EMIT="$AUDIT_DIR/emit-findings.sh"
 BUILD="$AUDIT_DIR/fixtures/build-fixture.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/docs-naming/lib/test-helpers.sh

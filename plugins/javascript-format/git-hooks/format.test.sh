@@ -19,7 +19,7 @@ if [[ -z "$REAL_BIOME" ]]; then
   exit 0
 fi
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 REAL_HOME="$HOME"
 export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1 HOME="$WORK/home"

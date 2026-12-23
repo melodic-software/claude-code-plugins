@@ -6,7 +6,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="$SCRIPT_DIR/setup-apply.sh"
 TEMPLATE="$SCRIPT_DIR/../templates/docs-naming.json"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=plugins/docs-naming/lib/layer-yaml.sh
 . "${SCRIPT_DIR%/*/*/*}/lib/layer-yaml.sh"

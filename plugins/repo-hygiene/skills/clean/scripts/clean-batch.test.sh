@@ -8,7 +8,7 @@ source "$SCRIPT_DIR/lib/test-helpers.sh"
 source "$SCRIPT_DIR/lib/real-tool.sh"
 
 BATCH="$SCRIPT_DIR/clean-batch.sh"
-PATH_TMPDIR="$(mktemp -d)"
+PATH_TMPDIR="$(mktemp -d)" || exit 2
 TEST_TMPDIR="$(test_native_path "$PATH_TMPDIR")"
 export CLAUDE_PLUGIN_DATA="$TEST_TMPDIR/repo-hygiene-test"
 export HOME="$TEST_TMPDIR/home"
