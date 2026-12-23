@@ -10,8 +10,7 @@
 - [Correlating later posts](#correlating-later-posts)
 
 This is the provenance record for acting on the claude.dev post about building scheduled agent
-automations. It follows the record shape of [claude-dev-sonnet-5-5-blog.md](claude-dev-sonnet-5-5-blog.md)
-and the [upstream-drift](../contracts/upstream-drift/README.md#required-parts) convention. Each
+automations. It follows the [upstream-drift](../contracts/upstream-drift/README.md#required-parts) convention. Each
 row is our decision in our own words; no row restates the post or a docs page.
 
 ## Status

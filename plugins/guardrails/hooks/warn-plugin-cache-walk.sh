@@ -22,10 +22,8 @@ hook::buffer_stdin_to INPUT || exit 0
 pcw::command_may_name_config() {
   local s=${1,,} v
   local esc='(^|[^\\])(\\\\)*\\u' re='^[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)"'
-  if [[ "$s" =~ $esc ]]; then
-    [[ "$s" == *.claude[/\\]* || "$s" == *claude_config_dir* ]]
-    return
-  fi
+  [[ "$s" == *.claude[/\\]* || "$s" == *claude_config_dir* ]] || return 1
+  [[ "$s" =~ $esc ]] && return 0
   while [[ "$s" == *'"command"'* ]]; do
     s=${s#*'"command"'}
     [[ "$s" =~ $re ]] || continue
@@ -80,17 +78,13 @@ pcw::anchor_rest_to() {
 }
 
 pcw::unscoped() {
-  local rest="$1" glob=0 one=/ two=// IFS=/
+  local rest="$1" one=/ two=//
   local -a parts=()
   while [[ "$rest" == *//* ]]; do rest=${rest//"$two"/"$one"}; done
   rest=${rest#/}
   rest=${rest%/}
   [[ -n "$rest" ]] || return 0
-  [[ $- == *f* ]] || glob=1
-  set -f
-  # shellcheck disable=SC2206 # splitting on / is the intent; globbing is off
-  parts=($rest)
-  ((glob)) && set +f
+  IFS=/ read -ra parts <<<"$rest"
   [[ "${parts[0]}" == *[\*\?\[]* ]] && return 0
   [[ "${parts[0]}" == cache ]] || return 1
   ((${#parts[@]} >= 4)) || return 0
@@ -100,13 +94,9 @@ pcw::unscoped() {
 
 pcw::segment_walks() {
   local w base walker="" wi=-1 i n skip=0 wrapped=0 recursive=0 maxdepth="" hit=0 prev="" r=""
-  local explicit=0 pattern_due=0 operands=1 glob=0 IFS=$' \t'
+  local explicit=0 pattern_due=0 operands=1 IFS=$' \t'
   local -a words=()
-  [[ $- == *f* ]] || glob=1
-  set -f
-  # shellcheck disable=SC2206 # splitting on blanks is the intent; globbing is off
-  words=($1)
-  ((glob)) && set +f
+  read -ra words <<<"$1"
   n=${#words[@]}
 
   for ((i = 0; i < n; i++)); do
@@ -213,13 +203,9 @@ pcw::segment_walks() {
 }
 
 pcw::any_segment_walks() {
-  local seg glob=0 IFS=$PCW_NL
+  local seg
   local -a segs=()
-  [[ $- == *f* ]] || glob=1
-  set -f
-  # shellcheck disable=SC2206 # splitting on newlines is the intent; globbing is off
-  segs=($1)
-  ((glob)) && set +f
+  mapfile -t segs <<<"$1"
   for seg in ${segs[@]+"${segs[@]}"}; do
     pcw::segment_walks "$seg" && return 0
   done

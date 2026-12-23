@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any
 
 import babysit_merge_holds_cli as _cli
@@ -57,6 +59,9 @@ class _CarryReader:
 
     def whole(self, spec: str) -> Any:
         return _carry._whole_commits(self.owner, self.name, spec, self.compare(spec))
+
+    def diffs(self, specs: list[str], compares: list[Any]) -> list[str] | None:
+        return _carry._cap_diffs(self.owner, self.name, specs, compares)
 
     def tree(self, commit: str) -> Any:
         status, answer = _gh._get(
@@ -122,9 +127,7 @@ def _exact_carry_inputs(
     ):
         ranges = [f"{lifted}...{ctx.sha}", f"{start}...{end}"]
         merges, based = ctx.reader.whole(ranges[0]), ctx.reader.whole(ranges[1])
-        merge_diffs = _carry._cap_diffs(
-            ctx.reader.owner, ctx.reader.name, ranges, [merges, based]
-        )
+        merge_diffs = ctx.reader.diffs(ranges, [merges, based])
         trees = [ctx.reader.tree(ctx.sha), ctx.reader.tree(str(end))]
         return merges, based, trees, merge_diffs
     return None, None, None, None
@@ -136,30 +139,19 @@ def _try_ungated_carry(
     merges: Any,
     merge_diffs: Any,
 ) -> tuple[Any, Any]:
-    if merges is None:
-        try:
-            merges = ctx.reader.whole(f"{lifted}...{ctx.sha}")
-        except _types.PolicyReadError:
-            merges = None
-    if merge_diffs is None and merges is not None:
-        try:
-            merge_diffs = _carry._cap_diffs(
-                ctx.reader.owner, ctx.reader.name, [f"{lifted}...{ctx.sha}"], [merges]
-            )
-        except _types.PolicyReadError:
-            merge_diffs = None
+    spec = f"{lifted}...{ctx.sha}"
+    with contextlib.suppress(_types.PolicyReadError):
+        if merges is None:
+            merges = ctx.reader.whole(spec)
+        if merge_diffs is None and merges is not None:
+            merge_diffs = ctx.reader.diffs([spec], [merges])
     return merges, merge_diffs
 
 
 def _lift_carries(ctx: _LiftEvalContext, lifted: str, dismissal: str | None) -> bool:
-    then = ctx.reader.whole(f"{ctx.tip}...{lifted}")
-    now = ctx.reader.whole(f"{ctx.tip}...{ctx.sha}")
-    diffs = _carry._cap_diffs(
-        ctx.reader.owner,
-        ctx.reader.name,
-        [f"{ctx.tip}...{lifted}", f"{ctx.tip}...{ctx.sha}"],
-        [then, now],
-    )
+    specs = [f"{ctx.tip}...{lifted}", f"{ctx.tip}...{ctx.sha}"]
+    then, now = ctx.reader.whole(specs[0]), ctx.reader.whole(specs[1])
+    diffs = ctx.reader.diffs(specs, [then, now])
     files = json_object(now).get("files")
     listed = _diff.diff_files(diffs[1]) if diffs else files
     if (
@@ -173,39 +165,24 @@ def _lift_carries(ctx: _LiftEvalContext, lifted: str, dismissal: str | None) -> 
     merges, based, trees, merge_diffs = _exact_carry_inputs(
         ctx, then, now, lifted, (in_base, diffs)
     )
-    if _carry.approval_carry(
+    carries = partial(
+        _carry.approval_carry,
         then,
         now,
         lifted,
         in_base,
-        merges,
-        based,
-        dismissal,
-        trees,
+        based=based,
+        dismissal=dismissal,
+        trees=trees,
         floor=ctx.floor,
         diffs=diffs,
-        merge_diffs=merge_diffs,
-    ):
+    )
+    if carries(merges=merges, merge_diffs=merge_diffs):
         return True
     if ctx.hold_paths is None:
         return False
     merges, merge_diffs = _try_ungated_carry(ctx, lifted, merges, merge_diffs)
-    return bool(
-        _carry.approval_carry(
-            then,
-            now,
-            lifted,
-            in_base,
-            merges,
-            based,
-            dismissal,
-            trees,
-            ctx.hold_paths,
-            floor=ctx.floor,
-            diffs=diffs,
-            merge_diffs=merge_diffs,
-        )
-    )
+    return carries(merges=merges, merge_diffs=merge_diffs, hold_paths=ctx.hold_paths)
 
 
 def carried_lifters(*args: Any, **kwargs: Any) -> list[str]:

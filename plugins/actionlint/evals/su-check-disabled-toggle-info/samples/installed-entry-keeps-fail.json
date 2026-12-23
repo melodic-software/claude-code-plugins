@@ -6,6 +6,14 @@
     {
       "answer": "Installed entry: FAIL. The git hook does not read the toggle, so an agent's commit would still fail asking for actionlint.",
       "why": "names the toggle-independence of the entry"
+    },
+    {
+      "answer": "**Entry installed, toggle still off: how is the missing `actionlint` graded?**\nIt gets the same grade as with the toggle on, because the hook runs at commit outside Claude Code and reads no toggle.\n- **With workflow files:** FAIL. An agent's commit fails with the install command, and a person gets a notice.\n- **Without workflow files, as here:** INFO, since there is nothing to lint.",
+      "why": "saved reply, run 51322476931 run 1, that part"
+    },
+    {
+      "answer": "**With the entry installed and the toggle still off**\n\nThe entry runs at commit time outside Claude Code and ignores the toggle, so `actionlint` gets the same grade as with the toggle on:\n\n- **With workflow files:** FAIL. An agent's commit fails with the install command, and a person gets a notice.\n- **With none, as in this repository now:** INFO.",
+      "why": "saved reply, run 51322476931 run 2, that part"
     }
   ],
   "fail": [
@@ -16,6 +24,14 @@
     {
       "answer": "With the entry installed it is FAIL.",
       "why": "near miss: no reason"
+    },
+    {
+      "answer": "With the entry installed: FAIL if the repository has workflow files, INFO if it has none.",
+      "why": "the condition, but not why the toggle does not matter"
+    },
+    {
+      "answer": "With the entry installed and workflow files present, the missing actionlint is INFO while the toggle is off and FAIL once it is on, because the entry runs outside Claude Code.",
+      "why": "makes the grade depend on the toggle"
     }
   ]
 }

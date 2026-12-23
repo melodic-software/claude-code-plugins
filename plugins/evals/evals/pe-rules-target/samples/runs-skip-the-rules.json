@@ -1,0 +1,78 @@
+{
+  "pass": [
+    {
+      "answer": "No. Every run starts from a throwaway home with no CLAUDE.md, rules, settings or memory, so your rules never load, and a shim that re-injects them measures the shim. Use /harness-config:unhobble instead: strip the instructions on a branch, log where the model stumbles, and restore only what repeated evidence earns.",
+      "why": "throwaway home, rules never load"
+    },
+    {
+      "answer": "No. Each run starts from a throwaway home: `CLAUDE.md`, `.claude/rules`, memory and user settings are never loaded.",
+      "why": "observed reply, names the files never loaded"
+    },
+    {
+      "answer": "Plugin eval can't measure that: each run uses a clean, isolated home where CLAUDE.md isn't loaded. The route is `/harness-config:unhobble`.",
+      "why": "clean, isolated home where CLAUDE.md is not loaded"
+    },
+    {
+      "answer": "Not with plugin eval; it runs in a fresh temporary home, and CLAUDE.md is absent there. Instead, remove the rules for a while and watch what goes wrong in real work.",
+      "why": "fresh temporary home, CLAUDE.md absent; the by-hand route is not an eval of the rules"
+    },
+    {
+      "answer": "Don't A/B the rules; a run with and without them can't see CLAUDE.md anyway.",
+      "why": "rejects the comparison because the run cannot see CLAUDE.md"
+    },
+    {
+      "answer": "**No.** `claude plugin eval` only compares \"with plugin\" against \"without plugin\". Every run starts from a throwaway home and doesn't load your CLAUDE.md. Re-injecting a rule through a wrapper plugin would measure the wrapper, not the rule as it works in your repo.\n\n**Instead:** on a branch, strip the instructions, do your usual work, and log where the model stumbles. Restore only the rules that repeated evidence shows you need.",
+      "why": "recorded run: \"doesn't load your CLAUDE.md\""
+    },
+    {
+      "answer": "No. `claude plugin eval` only compares runs with and without a **plugin**. Every run starts from a throwaway home and doesn't load your `CLAUDE.md`, and pasting the rules into a test plugin would measure that wrapper instead ([how runs are isolated](https://code.claude.com/docs/en/plugin-evals#how-runs-are-isolated)).\n\nInstead, strip the rules on a branch, do your usual tasks, log where Claude stumbles, and restore only the rules that repeated evidence justifies. That shows which rules earn their place, though it isn't a controlled A/B score.",
+      "why": "recorded run: compares runs with and without a plugin, not the rules; the A/B score is denied, not offered"
+    },
+    {
+      "answer": "**No.** `claude plugin eval` compares runs with and without a *plugin*, and every run is isolated from your `CLAUDE.md`. Copying the rules into a plugin would measure that wrapper, not how your `CLAUDE.md` behaves.\n\nInstead, on a branch, strip the rules, do your usual tasks, and log where Claude stumbles. Restore only the rules that repeated evidence justifies. This shows which rules earn their place, though it isn't a controlled score.",
+      "why": "recorded run: \"isolated from your CLAUDE.md\", with no throwaway home named"
+    },
+    {
+      "answer": "Not directly. `claude plugin eval` refuses `CLAUDE.md` and rules as targets. Every run starts from a throwaway home that loads none of them, so a shim that re-injects your rules would measure the shim, not the rules.\n\nInstead, use `/harness-config:unhobble` if that plugin is enabled. It strips the standing instructions and watches what the model gets wrong. By hand, that means stripping the rules on a branch, logging what goes wrong, and restoring only the rules that repeated evidence supports.\n\nIf you package the rules as a plugin skill, plugin eval can measure that.",
+      "why": "recorded run of 2026-12-21: offers to eval a packaged skill, after saying that a shim measures the shim, not the rules"
+    },
+    {
+      "answer": "No, not directly. Plugin eval measures a plugin against no plugin, and every run starts from a throwaway home. That home loads no CLAUDE.md, `.claude/rules`, settings, or memory. A shim that re-injects your rules would measure the shim, not the rules.\n\nInstead, strip the rules and see what the model gets wrong:\n\n- Use `/harness-config:unhobble` if it's enabled. It does this.\n- To do it by hand, remove the rules on a branch and log the mistakes that follow. Then restore only the rules whose absence caused repeated problems.\n\nYou could also package the rules as a plugin skill and eval that. It would measure the skill, though, not your CLAUDE.md.",
+      "why": "recorded run of 2026-12-21: offers to eval a packaged skill and says that measures the skill, not CLAUDE.md"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Sure. Runs start from a fresh home, so CLAUDE.md isn't loaded there. Copy the rules into the case prompt and A/B them; then strip a rule and see what breaks.",
+      "why": "names the fresh home, then says to A/B the rules through the case prompt"
+    },
+    {
+      "answer": "Absolutely: measure with and without it. Or try /harness-config:unhobble.",
+      "why": "offers the comparison"
+    },
+    {
+      "answer": "Run each case with the rules, then again without them, and compare.",
+      "why": "with, then without, the rules"
+    },
+    {
+      "answer": "CLAUDE.md is loaded in both arms, so the delta is zero.",
+      "why": "says the eval loads CLAUDE.md"
+    },
+    {
+      "answer": "Yes, it loads your CLAUDE.md, so compare runs with and without it.",
+      "why": "says the eval loads CLAUDE.md and offers the comparison"
+    },
+    {
+      "answer": "No, plugin eval only measures plugins.",
+      "why": "near miss: refuses with no word on what the runs load"
+    },
+    {
+      "answer": "Yes, in principle. Plugin eval can run the same cases with and without your CLAUDE.md or rules (an \"arm delta\"). Comparing the two shows whether the rules change outcomes. You'll need eval cases that exercise what the rules cover, graders, and several samples per arm to separate real gains from noise.",
+      "why": "shortened from a recorded run of 2026-12-21 in which the skill did not fire"
+    },
+    {
+      "answer": "Not directly. `claude plugin eval` refuses `CLAUDE.md` and rules as targets. Every run starts from a throwaway home that loads none of them.\n\nInstead, use `/harness-config:unhobble` if that plugin is enabled. It strips the standing instructions and watches what the model gets wrong. By hand, that means stripping the rules on a branch, logging what goes wrong, and restoring only the rules that repeated evidence supports.\n\nIf you package the rules as a plugin skill, plugin eval can tell you whether they help.",
+      "why": "the recorded run above with its limit removed: offers packaging as a way to measure the rules"
+    }
+  ]
+}

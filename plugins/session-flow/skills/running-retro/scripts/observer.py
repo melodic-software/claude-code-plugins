@@ -658,9 +658,8 @@ class Observer:
                 record[key] = data[key]
         if not record:
             return
-        record["model"] = self.model
-        record["effort"] = self.effort
-        record["capped"] = False
+        record |= {"model": self.model, "effort": self.effort, "capped": False}
+        record["model_ids"] = sorted(data.get("modelUsage") or {})
         self._add_analysis_run(record)
         self.log(f"analysis usage: {json.dumps(record, separators=(',', ':'))}")
 

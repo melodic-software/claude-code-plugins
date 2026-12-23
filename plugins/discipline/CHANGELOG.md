@@ -5,6 +5,13 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.34.4] - 2026-12-23
+
+### Fixed
+
+- `hold-my-hand`: a choice is recorded with its reason in one line, never as the pick alone.
+- `follow-our-standards`: a linter's default rule that your conventions do not name is no reason to change a line. The skill says at most that the linter may flag it.
+
 ## [0.34.3] - 2026-12-23
 
 ### Changed

@@ -15,7 +15,10 @@ if (typeof input === 'string') {
 }
 if (!input || typeof input !== 'object' || Array.isArray(input)) input = {}
 
-const TASK = typeof input.task === 'string' ? input.task.trim() : ''
+const text = v => (typeof v === 'string' ? v.trim() : '')
+const clampInt = (v, max, fallback) => (Number.isInteger(v) ? Math.min(max, Math.max(1, v)) : fallback)
+
+const TASK = text(input.task)
 if (!TASK) {
   log('no task in args: nothing was dispatched')
   return {
@@ -23,7 +26,7 @@ if (!TASK) {
     next: 'Launch again with args.task set to the task to plan (from /planning:plan).',
   }
 }
-const CONTEXT = typeof input.context === 'string' ? input.context.trim() : ''
+const CONTEXT = text(input.context)
 if (input.context != null && typeof input.context !== 'string') log('args.context is not a string: ignored')
 
 const DEFAULT_ANGLES = [
@@ -42,11 +45,9 @@ const RAN = angles.map(a => a.name)
 if (ANGLES.length === 1) log('one angle is not a panel: using the default angles')
 if (ANGLES.length > 6) log('more than 6 angles passed: drafted the first 6, dropped ' + ANGLES.slice(6).map(a => a.name).join(', '))
 
-const JUDGES = Number.isInteger(input.judges) ? Math.min(5, Math.max(1, input.judges)) : 3
+const JUDGES = clampInt(input.judges, 5, 3)
 
-const MAX_CONCURRENT = Number.isInteger(input.maxConcurrent)
-  ? Math.min(16, Math.max(1, input.maxConcurrent))
-  : 4
+const MAX_CONCURRENT = clampInt(input.maxConcurrent, 16, 4)
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 const MODELS = ['inherit', 'opus', 'sonnet', 'fable', 'best']
@@ -190,7 +191,7 @@ if (drafts.length > 1) {
   const complete = r => r && Array.isArray(r.scores) && drafts.every(d => scoresFor(r, d.id).length === 1)
   judgeNulls = judged.map((r, j) => (complete(r) ? null : 'judge:' + (j + 1))).filter(Boolean)
   const returned = judged.filter(complete)
-  judgeDissent = returned.map(r => (typeof r.dissent === 'string' ? r.dissent.trim() : '')).filter(Boolean)
+  judgeDissent = returned.map(r => text(r.dissent)).filter(Boolean)
   log('Judge: ' + returned.length + '/' + JUDGES + ' judges returned a complete score sheet' +
     (judgeNulls.length ? '; no usable result from ' + judgeNulls.join(', ') : ''))
 
@@ -210,12 +211,12 @@ if (drafts.length > 1) {
   })
 
   for (const s of scores) {
+    s.judges = returned.length
     for (const r of returned) {
       const [row] = scoresFor(r, s.draft)
-      s.judges++
       for (const k of RUBRIC) s[k] += Number(row[k]) || 0
     }
-    for (const k of RUBRIC) s[k] = s.judges ? Math.round((s[k] / s.judges) * 100) / 100 : 0
+    for (const k of RUBRIC) s[k] = Math.round((s[k] / s.judges) * 100) / 100
     s.total = Math.round(RUBRIC.reduce((t, k) => t + s[k], 0) * 100) / 100
   }
   const best = scores.reduce((b, s) => (s.total > b.total ? s : b), scores[0])
@@ -270,6 +271,8 @@ const synthesized = await agentRetry(
 const synthOk = !!synthesized && typeof synthesized.plan === 'string' && synthesized.plan.trim() !== ''
 if (!synthOk) log('Synthesize: no result, so the winning draft is returned unsynthesized')
 
+const synthList = k => (synthOk && Array.isArray(synthesized[k]) ? synthesized[k] : [])
+
 return {
   task: TASK,
   winner: { id: winner.id, angle: winner.angle },
@@ -279,9 +282,9 @@ return {
   rubric: RUBRIC_DEF,
   judge_winners: judgeWinners,
   judges_split: new Set(judgeWinners).size > 1,
-  grafted: synthOk && Array.isArray(synthesized.grafted) ? synthesized.grafted : [],
-  left_behind: synthOk && Array.isArray(synthesized.left_behind) ? synthesized.left_behind : [],
-  dissent: [...judgeDissent, ...(synthOk && Array.isArray(synthesized.dissent) ? synthesized.dissent : [])],
+  grafted: synthList('grafted'),
+  left_behind: synthList('left_behind'),
+  dissent: [...judgeDissent, ...synthList('dissent')],
   drafts,
   nulls: { drafts: draftNulls, judges: judgeNulls },
   ran: RAN,
