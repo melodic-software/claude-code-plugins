@@ -112,8 +112,7 @@ def _concern_values(
     keep_slash: bool = False,
 ) -> dict[str, list[str]] | None:
     """Each key's values from a YAML document through the shared reader,
-    run through `run` (default `run_command`). `keep_slash` keeps the one
-    trailing slash the reader drops.
+    run through `run` (default `run_command`).
 
     None when the reader rejects the document (`--strict` exit 3). Any other
     failure raises. With the default runner an answer is read once per

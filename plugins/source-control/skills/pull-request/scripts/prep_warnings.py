@@ -17,8 +17,7 @@ staged, unstaged and untracked changes alike) and prints one line per finding:
     merge holds for a person, or a plugin or marketplace manifest
     (`diff_risk.is_manifest_path`), which it compares base against head.
     The path rules are imported from diff_risk, never restated.
-  corpus-trigger <path>: in a checkout that holds
-    `scripts/plan-test-lanes.sh`, a changed path matches a whole-corpus CI trigger
+  corpus-trigger <path>: a changed path matches a whole-corpus CI trigger
     (`scripts/plan-test-lanes.sh`'s `whole`, `python_pin`, and `node_pin` case
     arms: `.github/workflows/pr-require-checks.yml`,
     `.github/actions/pr-require-checks/*/action.yml`,
