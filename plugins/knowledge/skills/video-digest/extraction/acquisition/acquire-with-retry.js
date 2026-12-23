@@ -31,16 +31,23 @@ export function spawnFailureDetail(result) {
  */
 export async function spawnWithAcquireRetry(spawn, command, args, options = {}) {
   const { maxAttempts = DEFAULT_MAX_ACQUIRE_ATTEMPTS, sleep = sleepMs, ...spawnOptions } = options;
+  let lastResult = /** @type {SpawnResult | null} */ (null);
 
-  for (let attempt = 0; ; attempt++) {
-    const result = await spawn(command, args, spawnOptions);
-    if (
-      result.success ||
-      attempt >= maxAttempts - 1 ||
-      !isRetryableAcquireError(spawnFailureDetail(result))
-    ) {
-      return result;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    lastResult = await spawn(command, args, spawnOptions);
+    if (lastResult.success) {
+      return lastResult;
     }
+
+    const detail = spawnFailureDetail(lastResult);
+    if (attempt >= maxAttempts - 1 || !isRetryableAcquireError(detail)) {
+      return lastResult;
+    }
+
     await sleep(computeAcquireBackoffMs(attempt));
   }
+
+  return (
+    lastResult ?? { success: false, code: 1, signal: null, stdout: "", stderr: "", timedOut: false }
+  );
 }
