@@ -271,7 +271,7 @@ if ((DRY == 0)) && [[ "$state" == closed && "$reason" == not_planned ]]; then
 fi
 
 render_body() {
-  local display_max="$1" state_max="$2" force_overflow="$3"
+  local display_max="$1" state_max="$2"
   jq -r \
     --arg marker "$MARKER" \
     --arg state_prefix "$STATE_PREFIX" \
@@ -280,8 +280,7 @@ render_body() {
     --arg updated_commit "$commit" \
     --arg updated_run "$run_url" \
     --argjson display_max "$display_max" \
-    --argjson state_max "$state_max" \
-    --argjson force_overflow "$force_overflow" '
+    --argjson state_max "$state_max" '
     def all_rows:
       [.suites | to_entries | sort_by(.key)[] | .key as $su | .value as $v | $v.gaps[]
         | {suite: $su, shard: $v.shard, commit: $v.commit, run_url: $v.run_url, file: .file, verdict: .verdict}];
@@ -291,7 +290,7 @@ render_body() {
     | ($total - ($shown | length)) as $display_omitted
     | ($rows[:$state_max]) as $stored_rows
     | ($total - ($stored_rows | length)) as $state_omitted
-    | ((.overflow == true) or $force_overflow or ($state_omitted > 0)) as $persisted_overflow
+    | ((.overflow == true) or ($state_omitted > 0)) as $persisted_overflow
     | (reduce $stored_rows[] as $r ({};
         .[$r.suite] = {
           commit: $r.commit,
@@ -338,32 +337,35 @@ body_size() {
   wc -c <"$WORK_DIR/body.md"
 }
 
+step_down() {
+  local -n keep="$1"
+  if ((keep > 200)); then
+    keep=$((keep / 2))
+  elif ((keep > 50)); then
+    keep=$((keep - 25))
+  else
+    keep=$((keep - 1))
+  fi
+}
+
+label_recurring() {
+  jq -n '{labels: ["recurring"]}' |
+    gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$number/labels" --input - >/dev/null ||
+    die "failed to label rollup #$number as recurring"
+}
+
 display_keep="$total_gaps"
 state_keep="$total_gaps"
-force_overflow="false"
-render_body "$display_keep" "$state_keep" "$force_overflow" || die "failed to render rollup body"
+render_body "$display_keep" "$state_keep" || die "failed to render rollup body"
 
 while (($(body_size) > CAP && display_keep > 0)); do
-  if ((display_keep > 200)); then
-    display_keep=$((display_keep / 2))
-  elif ((display_keep > 50)); then
-    display_keep=$((display_keep - 25))
-  else
-    display_keep=$((display_keep - 1))
-  fi
-  render_body "$display_keep" "$state_keep" "$force_overflow" || die "failed to render truncated rollup body"
+  step_down display_keep
+  render_body "$display_keep" "$state_keep" || die "failed to render truncated rollup body"
 done
 
 while (($(body_size) > CAP && state_keep > 0)); do
-  force_overflow="true"
-  if ((state_keep > 200)); then
-    state_keep=$((state_keep / 2))
-  elif ((state_keep > 50)); then
-    state_keep=$((state_keep - 25))
-  else
-    state_keep=$((state_keep - 1))
-  fi
-  render_body 0 "$state_keep" "$force_overflow" || die "failed to render overflow rollup body"
+  step_down state_keep
+  render_body 0 "$state_keep" || die "failed to render overflow rollup body"
 done
 
 if ((DRY == 1)); then
@@ -386,16 +388,12 @@ elif [[ "$state" == open ]]; then
   jq -n --rawfile body "$WORK_DIR/body.md" '{body: $body}' |
     gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$number" --input - >/dev/null ||
     die "failed to update rollup #$number"
-  jq -n '{labels: ["recurring"]}' |
-    gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$number/labels" --input - >/dev/null ||
-    die "failed to label rollup #$number as recurring"
+  label_recurring
   summary "Updated selection-audit rollup #$number ($total_gaps gap(s) across $suite_count suite(s))."
 else
   jq -n --rawfile body "$WORK_DIR/body.md" '{state: "open", body: $body}' |
     gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$number" --input - >/dev/null ||
     die "failed to reopen rollup #$number"
-  jq -n '{labels: ["recurring"]}' |
-    gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$number/labels" --input - >/dev/null ||
-    die "failed to label rollup #$number as recurring"
+  label_recurring
   summary "Reopened selection-audit rollup #$number ($total_gaps gap(s) across $suite_count suite(s))."
 fi
