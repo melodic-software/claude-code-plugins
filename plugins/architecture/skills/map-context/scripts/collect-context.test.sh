@@ -22,6 +22,11 @@ init_repo() {
   printf '%s' "$dir"
 }
 
+commit_all() {
+  git -C "$1" add -A
+  git -C "$1" commit --quiet -m "fixture"
+}
+
 leak_sql="SuperSecret123"
 leak_blob="abcDEF123SECRETKEY"
 SECRETS="$leak_sql s3cr3t-token $leak_blob client-secret-VALUE99 AAAASECRET redis-pass-XYZ P4ss-UNIQUE-991"
@@ -97,8 +102,7 @@ mkdir -p "$repo/docs/architecture"
 printf '{"host":"should-not-rescan.example.com"}\n' >"$repo/docs/architecture/context.json"
 printf '.env\n' >"$repo/.gitignore"
 printf 'IGNORED_URL=https://user:SHOULD_NOT_LEAK_IGNORED@ignored-secret-host.example/v1\n' >"$repo/.env"
-git -C "$repo" add -A
-git -C "$repo" commit --quiet -m "fixture"
+commit_all "$repo"
 printf '{ "Extra": { "BaseUrl": "https://untracked-host.example/v1" } }\n' >"$repo/src/untracked.json"
 
 collect_out="$(bash "$COLLECT" --repo "$repo" --generated-on 2026-09-28 --out "$TEST_TMPDIR/context.json" 2>"$TEST_TMPDIR/collect.err")"
@@ -176,8 +180,7 @@ cat >"$thin_repo/src/appsettings.json" <<'JSON'
   "Kestrel": { "Endpoints": { "Http": { "Url": "http://localhost:5000" } } }
 }
 JSON
-git -C "$thin_repo" add -A
-git -C "$thin_repo" commit --quiet -m "fixture"
+commit_all "$thin_repo"
 bash "$COLLECT" --repo "$thin_repo" --generated-on 2026-09-28 --out "$TEST_TMPDIR/thin.json" >"$TEST_TMPDIR/thin-collect.out"
 thin_rec="$(cat "$TEST_TMPDIR/thin.json")"
 assert_contains "thin: externals array is empty" "$thin_rec" '"externals": []'
@@ -197,16 +200,14 @@ mkdir -p "$link_repo/src"
 printf 'outside.json\n' >"$link_repo/.gitignore"
 printf '{ "Partner": { "BaseUrl": "https://leak.partner.example/api" } }\n' >"$link_repo/outside.json"
 ln -s ../outside.json "$link_repo/src/appsettings.json"
-git -C "$link_repo" add -A
-git -C "$link_repo" commit --quiet -m "fixture"
+commit_all "$link_repo"
 bash "$COLLECT" --repo "$link_repo" --generated-on 2026-09-28 --out "$TEST_TMPDIR/link.json" >/dev/null 2>&1
 assert_not_contains "symlink: a tracked link to an untracked file is not a source" "$(cat "$TEST_TMPDIR/link.json")" "leak.partner.example"
 
 date_repo="$(init_repo "$TEST_TMPDIR/date-checkout")"
 mkdir -p "$date_repo/src"
 printf '{ "Partner": { "BaseUrl": "https://date.partner.example/api" } }\n' >"$date_repo/src/appsettings.json"
-git -C "$date_repo" add -A
-GIT_COMMITTER_DATE="2024-03-05T12:00:00Z" git -C "$date_repo" commit --quiet -m "fixture"
+GIT_COMMITTER_DATE="2024-03-05T12:00:00Z" commit_all "$date_repo"
 bash "$COLLECT" --repo "$date_repo" >"$TEST_TMPDIR/date-1.json"
 bash "$COLLECT" --repo "$date_repo" >"$TEST_TMPDIR/date-2.json"
 if cmp -s "$TEST_TMPDIR/date-1.json" "$TEST_TMPDIR/date-2.json"; then
@@ -263,8 +264,7 @@ cat >"$http_repo/mkdocs.yml" <<'YAML'
 site_url: https://siteurl.docs.example/
 repo_url: https://repourl.docs.example/acme/billing
 YAML
-git -C "$http_repo" add -A
-git -C "$http_repo" commit --quiet -m "fixture"
+commit_all "$http_repo"
 bash "$COLLECT" --repo "$http_repo" --generated-on 2026-09-28 --out "$TEST_TMPDIR/http.json" >/dev/null 2>&1
 http_rec="$(cat "$TEST_TMPDIR/http.json")"
 assert_contains "http: ApiBaseUrl names an integration" "$http_rec" '"host":"apibase.integration.example"'
@@ -298,8 +298,7 @@ cat >"$lite_repo/src/appsettings.json" <<JSON
   }
 }
 JSON
-git -C "$lite_repo" add -A
-git -C "$lite_repo" commit --quiet -m "fixture"
+commit_all "$lite_repo"
 lite_out="$(bash "$COLLECT" --repo "$lite_repo" --generated-on 2026-09-28 2>&1)"
 for lite_file in app.db northwind.mdf ledger.mdb cache.sqlite3 state.sqlite; do
   assert_not_contains "sqlite: Data Source=$lite_file is not a host" "$lite_out" "$lite_file"
@@ -333,8 +332,7 @@ printf '{ "Partner": { "BaseUrl": "https://real.partner.example/api" } }\n' >"$r
 for rec in deployment containers events; do
   printf '{ "Partner": { "BaseUrl": "https://%s.record.example/api", "Host": "%s.record.example" } }\n' "$rec" "$rec" >"$rec_repo/docs/architecture/$rec.json"
 done
-git -C "$rec_repo" add -A
-git -C "$rec_repo" commit --quiet -m "fixture"
+commit_all "$rec_repo"
 bash "$COLLECT" --repo "$rec_repo" --generated-on 2026-09-28 --out "$TEST_TMPDIR/records.json" >/dev/null 2>&1
 rec_text="$(cat "$TEST_TMPDIR/records.json")"
 assert_contains "family records: a real config file still yields a row" "$rec_text" "real.partner.example"
