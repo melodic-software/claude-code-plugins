@@ -4,4 +4,4 @@ bump: patch
 
 ### Changed
 
-- `/docs-hygiene:extract-ssot` keeps to one existing owner when a user suggests a new shared file for text that has only two copies. It names the owner and points the other copy at it, where some runs wrote out the suggested file.
+- `/docs-hygiene:extract-ssot` now says that a user's suggestion does not lift its rule against a new shared file for text with only one or two copies. This does not settle it: in the eval run after the change, three of five replies still wrote out the suggested file.
