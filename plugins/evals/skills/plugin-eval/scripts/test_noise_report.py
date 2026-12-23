@@ -71,7 +71,13 @@ def make_result(cases, partial=False, partial_reason=None, cost=1.5):
         "partial": partial,
         "partialReason": partial_reason,
         "costUsd": cost,
-        "suite": {"ablation": "with-without", "threshold": 1.0},
+        "claudeVersion": "2.1.357",
+        "suite": {
+            "ablation": "with-without",
+            "threshold": 1.0,
+            "modelOverride": "claude-sonnet-5-6",
+            "judgeModel": "claude-sonnet-5-6",
+        },
         "aggregates": {},
         "cases": cases,
     }

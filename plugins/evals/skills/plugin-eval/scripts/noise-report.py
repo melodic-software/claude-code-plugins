@@ -41,11 +41,15 @@ Exit codes:
     2  usage error, or the result file is missing, unreadable, or not JSON
 """
 
+from __future__ import annotations
+
 import argparse
+import importlib.util
 import json
 import math
 import pathlib
 import sys
+from types import ModuleType
 
 MIN_PYTHON = (3, 8)
 
@@ -67,11 +71,24 @@ GRADER_VOTES = ("judgeVotes", "votes", "judge_votes")
 VOTE_VERDICT = ("passed", "pass", "verdict", "vote")
 
 
+def load_model_id() -> ModuleType:
+    path = pathlib.Path(__file__).resolve().with_name("model_id.py")
+    spec = importlib.util.spec_from_file_location("model_id", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+MODEL_ID = load_model_id()
+
+
 def mean(values):
     return sum(values) / len(values)
 
 
-def is_number(value):
+def is_number(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
@@ -329,6 +346,12 @@ def load_result(path):
     return result
 
 
+def compare_setup(result: object, baseline: object) -> list[str]:
+    """One line in place of a comparison when the two results ran on other models."""
+    reason = MODEL_ID.other_models(result, baseline)
+    return [f"compare verdict: not comparable: {reason}"] if reason else []
+
+
 def main(argv=None):
     if sys.version_info < MIN_PYTHON:
         sys.stderr.write(
@@ -397,7 +420,10 @@ def main(argv=None):
                 )
             )
         else:
-            lines += compare(result, baseline, args.margin)
+            lines += compare_setup(result, baseline) or [
+                *MODEL_ID.version_note(result, baseline),
+                *compare(result, baseline, args.margin),
+            ]
     for line in lines:
         print(line)
     return 0

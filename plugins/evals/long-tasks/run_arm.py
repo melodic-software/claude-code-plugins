@@ -242,6 +242,7 @@ def run_env(arm: Json, timeout_s: int) -> dict[str, str]:
         for k, v in os.environ.items()
         if k in PASSED_ENV or k.startswith(PASSED_ENV_PREFIXES)
     }
+    env["CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK"] = "1"
     env["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"] = str(timeout_s * 1000)
     env.update({str(k): str(v) for k, v in cast(Json, arm["env"]).items()})
     return env
@@ -542,7 +543,8 @@ def build_record(ctx: RunContext, extra: Json) -> Json:
         "tags": ctx.task.get("tags", []),
         "status": status_of(ctx.metrics, ctx.output.timed_out),
         "grade": ctx.grade,
-        "model": init.get("model"),
+        "model_requested": ctx.arm["model"],
+        "model": " then ".join(ctx.metrics["models"]) or None,
         "claude_code_version": init.get("claude_code_version"),
         "effort_requested": ctx.arm["effort"],
         "effort_applied": None,

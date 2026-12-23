@@ -458,6 +458,28 @@ def row(task: str, rep: int, **values: Any) -> Json:
 
 
 class CompareTest(unittest.TestCase):
+    def test_one_model_name_on_two_models_does_not_compare(self) -> None:
+        def arm(name: str | None, model: str | None) -> Path:
+            ids = {"model": model, **({"model_requested": name} if name else {})}
+            return self.write([{**row("t", rep), **ids} for rep in range(1, 4)])
+
+        new, old = "claude-opus-5-6", "claude-opus-5-5"
+        for first, second, want in (
+            (("opus", new), ("opus", new), 0),
+            (("opus", new), ("opus", old), 1),
+            ((old, old), ("opus", new), 0),
+            (("opus", new), ("opus", f"{new} then {old}"), 1),
+            (("opus", f"{new} then {old}"), ("opus", f"{new} then {old}"), 1),
+            ((None, old), (None, new), 0),
+            (("opus", new), ("opus", None), 0),
+            (("opus", None), ("opus", None), 0),
+            (("opus", f"{new}-20261001"), ("opus", new), 0),
+            (("opus", f"{new}-20261001"), ("opus", f"{new}-20261215"), 1),
+        ):
+            with self.subTest(first=first, second=second):
+                argv = [str(arm(*first)), str(arm(*second))]
+                self.assertEqual(compare.main(argv), want)
+
     def write(self, rows: list[Json]) -> Path:
         path = Path(tempfile.mkdtemp(prefix="lt-cmp-"))
         self.addCleanup(shutil.rmtree, str(path), True)
@@ -836,6 +858,10 @@ class RunArmTest(unittest.TestCase):
             (env["X"], env["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"]), ("1", "60000")
         )
 
+    def test_env_fails_a_run_whose_model_the_account_may_not_use(self) -> None:
+        env = run_arm.run_env({"env": {}}, 60)
+        self.assertEqual(env.get("CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK"), "1")
+
     def test_hung_run_times_out(self) -> None:
         os.environ["LT_FAKE_HANG"] = "1"
         self.addCleanup(os.environ.pop, "LT_FAKE_HANG", None)
@@ -873,7 +899,8 @@ class RunArmTest(unittest.TestCase):
                     latency,
                 )
                 output = run_arm.RunOutput([], False, 0, latency)
-                arm = {"name": "x", "effort": "high", "setting_sources": ""}
+                arm = {"name": "x", "model": "m", "effort": "high"}
+                arm["setting_sources"] = ""
                 ctx = run_arm.RunContext(arm, {"id": "t"}, 1, output, metrics, {}, [])
                 record = run_arm.build_record(ctx, {})
                 self.assertEqual(record["lead_wait_share"], share)

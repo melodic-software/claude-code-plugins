@@ -13,6 +13,9 @@ it and its numbers; with no --edit, passing every baseline gate prints
 `proceed:`, and with --edit, passing every gate prints `win:`.
 
     partial     a result did not finish
+    models      two results ran on different models or judges, or a result
+                does not name them. Another Claude Code version stops nothing:
+                win-test prints one note, since it can change a score too
     validity    a --validity file's last line is not `verdict: VALID`
     cost        A's list-price estimate is above --max-cost-usd (default 5),
                 so a later pass of the same suite would not fit under it
@@ -129,6 +132,10 @@ def _check_preflight(
                 "partial",
                 f"pass {label} did not finish ({doc.get('partialReason')})",
             )
+    for label, doc in results.items():
+        reason = label != "a" and NR.MODEL_ID.other_models(results["a"], doc)
+        if reason:
+            return "models", f"passes a and {label}: {reason}"
     invalid = [path for path in validity if not is_valid(path)]
     if invalid:
         return "validity", f"run-validity is not VALID for {', '.join(invalid)}"
@@ -180,6 +187,7 @@ def decide(results, health, validity, margin, max_cost):
     preflight = _check_preflight(results, validity, max_cost)
     if preflight is not None:
         return stop(*preflight)
+    lines.extend(NR.MODEL_ID.version_note(*results.values()))
     out = excluded_cells(health)
     rows = {label: NR.case_rows(doc)[0] for label, doc in results.items()}
     names = sorted(

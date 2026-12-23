@@ -324,6 +324,7 @@ _SIBLING_NAMES = (
     "denial_extract",
     "denial_report",
     "validity_denials",
+    "model_id",
 )
 
 
@@ -367,6 +368,7 @@ _SIBLINGS = _load_siblings()
 _bash_reads = _SIBLINGS["bash_reads"]
 _bash_paths = _SIBLINGS["bash_paths"]
 _validity_case = _SIBLINGS["validity_case"]
+_model_id = _SIBLINGS["model_id"]
 _validity_denials = _SIBLINGS["validity_denials"]
 
 rooted = _bash_reads.rooted
@@ -439,12 +441,11 @@ GRADER_NAME = "name"
 GRADER_TYPE = "type"
 GRADER_PASSED = "passed"
 GRADER_VOTES = "judgeVotes"
-MODEL_KEYS = ("model",)
+MODEL_KEYS = ("model", "modelOverride")
 JUDGE_MODEL_KEYS = ("judgeModel", "judge_model")
 
 LINE_TYPE, LINE_SUBTYPE = "type", "subtype"
 TRACE_INIT = ("system", "init")
-TRACE_MODEL = "model"
 TRACE_RESULT = "result"
 TRACE_ASSISTANT = "assistant"
 TRACE_RESULT_ERROR = "is_error"
@@ -1913,17 +1914,13 @@ def recorded(result, keys):
 
 def check_models(result, runs):
     traced = [r for r in runs if r.trace is not None]
-    models = {}
-    for r in traced:
-        for line in r.trace:
-            if (line.get(LINE_TYPE), line.get(LINE_SUBTYPE)) == TRACE_INIT and line.get(
-                TRACE_MODEL
-            ):
-                models.setdefault(line[TRACE_MODEL], []).append(r)
-                break
+    used = [(model, r) for r in traced for model in _model_id.lead_models(r.trace)]
     stated = recorded(result, MODEL_KEYS)
-    if stated:
-        models.setdefault(stated, [])
+    names = [model for model, _ in used] + [stated] * _model_id.is_full(stated)
+    models = {
+        name: [r for model, r in used if _model_id.same_model(model, name)]
+        for name in _model_id.distinct(names)
+    }
     judge = recorded(result, JUDGE_MODEL_KEYS)
     version = result.get(CLAUDE_VERSION) or "not recorded"
     judge_text = (

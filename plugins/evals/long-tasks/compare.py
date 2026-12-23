@@ -23,8 +23,9 @@ interval, plus the discordant pairs; it counts a capped or timed-out run as a
 failed attempt. When the runs did not all load the same set (the `loaded`
 fields and claude_code_version), a WARNING lists what varies.
 
-Exit codes: 0 the report printed, 1 load mismatch (unless
---allow-load-mismatch), 2 usage error or unreadable input.
+Exit codes: 0 the report printed, 1 one model name ran on more than one model,
+or load mismatch (unless --allow-load-mismatch), 2 usage error or unreadable
+input.
 """
 
 from __future__ import annotations
@@ -284,6 +285,18 @@ def load_mismatch(a_rows: dict[Key, Json], b_rows: dict[Key, Json]) -> Json | No
     return {"fields": fields, "runs_per_set": list(groups.values())}
 
 
+def models_by_name(*arms: dict[Key, Json]) -> dict[str, list[str]]:
+    """Every exact model that answered for each model name the arm files give. Left out:
+    rows recorded before `model_requested` existed, which cannot tell the name, and runs
+    that ended before a model answered."""
+    found: dict[str, set[str]] = {}
+    for row in (row for rows in arms for row in rows.values()):
+        name, answered = row.get("model_requested"), row.get("model")
+        if name and answered:
+            found.setdefault(name, set()).update(answered.split(" then "))
+    return {name: NR.MODEL_ID.distinct(sorted(ids)) for name, ids in found.items()}
+
+
 def report(
     a_dir: str | Path,
     b_dir: str | Path,
@@ -299,6 +312,7 @@ def report(
     return {
         "arm_a": arm_a,
         "arm_b": arm_b,
+        "models": models_by_name(a_rows, b_rows),
         "pairs": len(paired),
         "excluded": [
             {"prompt_id": k[0], "rep": k[1], "reason": r} for k, r in excluded
@@ -340,6 +354,8 @@ def _metric_line(row: Json) -> str:
 
 def render(result: Json) -> str:
     lines = [f"{result['arm_a']} (A) vs {result['arm_b']} (B): {result['pairs']} pairs"]
+    for name, models in cast("dict[str, list[str]]", result["models"]).items():
+        lines.append(f"model {name}: {' and '.join(models)}")
     lines += [
         f"excluded {r['prompt_id']} rep {r['rep']}: {r['reason']}"
         for r in result["excluded"]
@@ -431,6 +447,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"compare: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2) if args.json else render(result))
+    mixed = [name for name, models in result["models"].items() if len(models) > 1]
+    if mixed:
+        print(
+            f"compare: not comparable: {', '.join(mixed)} ran on more than one model",
+            file=sys.stderr,
+        )
+        return 1
     if result["load_mismatch"] and not args.allow_load_mismatch:
         print(
             "compare: load mismatch between runs; rerun on one setup or pass"

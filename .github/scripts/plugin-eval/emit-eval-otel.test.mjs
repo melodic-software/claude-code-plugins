@@ -117,6 +117,20 @@ test("emits paired OTLP resourceSpans and lane-outcome records with cases[].maxT
   }
 });
 
+test("sends the models from the result, and the job's own only when there is no result", () => {
+  const work = mkdtempSync(join(tmpdir(), "eval-otel-models-"));
+  try {
+    const captured = cloneCaptured();
+    captured.cases = [];
+    const env = { MODE: "pass", OUT: work, OUTCOME: "success", EVAL_MODEL: "claude-haiku-5-5", EVAL_JUDGE_MODEL: "claude-fable-5-2", RUN_ID: "1" };
+    assert.deepEqual(buildEvalTelemetryRecord(env).models, ["claude-haiku-5-5", "claude-fable-5-2"]);
+    writeFileSync(join(work, "aggregate-result.json"), JSON.stringify(captured));
+    assert.deepEqual(buildEvalTelemetryRecord(env).models, ["claude-sonnet-5-5", "claude-opus-5-5"]);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
 test("aggregates modelUsage across captured multi-model results and resolves differing cases[].maxTurns", () => {
   const work = mkdtempSync(join(tmpdir(), "eval-otel-model-usage-"));
   try {

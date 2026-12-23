@@ -30,6 +30,7 @@ permissions: {}
 env:
   EVAL_MODEL: claude-sonnet-5-6
   EVAL_JUDGE_MODEL: claude-sonnet-5-6
+  CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK: "1"
 
 jobs:
   run-eval:

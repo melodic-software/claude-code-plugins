@@ -113,6 +113,9 @@ which removes symlinks without following them.
    `loaded` field holds what loaded, so a run that picked up anything else is visible. Claude
    Code's own built-in plugins and bundled skills still load, and the set can differ between two
    runs on one machine; `compare.py` checks it across arms.
+   `CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK=1` makes a run fail when the account may not use the
+   model, so an older one never answers in its place
+   ([model config](https://code.claude.com/docs/en/model-config#when-a-model-is-not-available-to-your-account)).
 3. Stamps every stream line with its arrival time, under a hard `timeout_s`, with
    `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` raised to the same ceiling.
 4. Runs `check.py` (a check that exceeds its timeout grades as a fail), captures the `/usage` text
@@ -128,7 +131,8 @@ One `results.jsonl` row per (task, rep), status `ok`, `capped` (the run hit `max
 | --- | --- |
 | `prompt_id`, `rep`, `arm`, `tags`, `status` | harness |
 | `grade` | `check.py`'s JSON line |
-| `model`, `claude_code_version` | the `system/init` message |
+| `model_requested`, `model` | the arm's name for the model; every exact model the lead started on or answered with, joined by `then` |
+| `claude_code_version` | the `system/init` message |
 | `effort_requested`, `effort_applied`, `effort_source` | the arm; the init message omits effort for `-p` readers, so `effort_applied` is null and `effort_source` is `requested` |
 | `usage` (`input_tokens`, `output_tokens`, cache read and creation), `thinking_tokens`, `cost_usd_list`, `usage_by_model` | the last `result`'s `modelUsage`, which covers the main loop, subagents and compaction; thinking tokens are already inside output tokens |
 | `num_turns`, `duration_ms` | summed over every `result`: `-p` sends one per lead turn, and these two are per turn |
@@ -176,6 +180,9 @@ its noise is about plus or minus 29 points. `--grade-metric NAME` (repeatable) a
 of `check.py`'s grade, such as `dup_pairs_remaining`, compared as B minus A (a list field counts its
 items); pairs whose difference is the same every time print `n too small to call`, so state the
 per-arm counts beside it. `--json` prints the same as JSON.
+
+`compare.py` prints the exact models behind each name the arms asked for, and exits 1 when one name
+ran on more than one model.
 
 `compare.py` also checks that every run of both arms loaded the same set: the `loaded` fields
 (instruction files with the workspace path taken out, plugins, skills, agents, MCP servers, tools)
