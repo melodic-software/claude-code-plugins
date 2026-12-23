@@ -69,7 +69,6 @@ def frame_pair(mode="tail"):
     b = _ring(h, w, 3, thick)
     n = int(np.all(a == INK, axis=2).sum())
     cols = min(w, round(0.14 * n) // thick)
-    b[3 : 3 + thick, :] = CREAM
+    b[3 : 3 + thick, :cols] = CREAM
     b[6 : 6 + thick, :cols] = INK
-    b[3 : 3 + thick, cols:] = INK
     return a, b

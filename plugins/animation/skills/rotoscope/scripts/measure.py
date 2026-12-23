@@ -18,10 +18,10 @@ Exit 0 only if every drawing has xor <= FLOOR_X * floor, ssim >= SSIM_MIN and ss
 """
 
 import argparse
+import dataclasses
 import datetime
 import json
 import sys
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -38,27 +38,15 @@ FLOOR_GRAY, FLOOR_X, SSIM_MIN, SSIME_MIN = 4, 1.2, 0.980, 0.980
 BRUSH = json.loads((HERE / "brush.json").read_text(encoding="utf-8"))
 
 
-@dataclass(frozen=True)
-class ReplicaOptions:
-    query: str = ""
-    workers: int = render.WORKERS
-    playwright_core: str | None = None
-
-
 def replicas(
-    work: Any, ks: Any, rep_dir: Any, options: ReplicaOptions | None = None
+    work: Any, ks: Any, rep_dir: Any, options: render.RenderOptions | None = None
 ) -> None:
     """Render drawings ks through roto.js into rep_dir, with work served for its JSON."""
-    opts = options or ReplicaOptions()
     render.render(
         HERE / "roto.js",
         rep_dir,
-        render.RenderOptions(
-            drawings=ks,
-            query=opts.query,
-            roots=(work,),
-            workers=opts.workers,
-            playwright_core=opts.playwright_core,
+        dataclasses.replace(
+            options or render.RenderOptions(), drawings=ks, roots=(work,)
         ),
     )
 
@@ -86,7 +74,8 @@ def paper(src: Any, rep: Any, threshold: float) -> tuple[float, Any]:
     return float(np.abs(pd).mean()), pd.mean(0)
 
 
-def measure(k, work, out, images=True):
+def load_pair(k: int, work: Path, out: Path) -> tuple[Any, ...]:
+    """Drawing k's trace d, then the source and the replica: BGR images, gray images and ink masks (gray < d["T"])."""
     d = json.loads(workdir.trace(work, k).read_text(encoding="utf-8"))
     src, rep = (
         cv2.imread(str(workdir.source(work, k))),
@@ -96,17 +85,26 @@ def measure(k, work, out, images=True):
         cv2.cvtColor(src, cv2.COLOR_BGR2GRAY),
         cv2.cvtColor(rep, cv2.COLOR_BGR2GRAY),
     )
-    ms, mr = gs < d["T"], gr < d["T"]
+    return d, src, rep, gs, gr, gs < d["T"], gr < d["T"]
+
+
+def heatmap(ms: Any, mr: Any) -> Any:
+    """The XOR heatmap of the source and replica ink masks: red replica-only, blue source-only, gray shared."""
+    heat = np.full((*ms.shape, 3), 255, np.uint8)
+    heat[ms & mr] = (200, 200, 200)
+    heat[mr & ~ms] = (0, 0, 255)
+    heat[ms & ~mr] = (255, 0, 0)
+    return heat
+
+
+def measure(k, work, out, images=True):
+    d, src, rep, gs, gr, ms, mr = load_pair(k, work, out)
     x = ms ^ mr
     sm = ssim_map(gs, gr)
     ker, m8 = np.ones((5, 5), np.uint8), ms.astype(np.uint8)
     band = (cv2.dilate(m8, ker) ^ cv2.erode(m8, ker)).astype(bool)
     if images:
-        heat = np.full(src.shape, 255, np.uint8)
-        heat[ms & mr] = (200, 200, 200)
-        heat[mr & ~ms] = (0, 0, 255)
-        heat[ms & ~mr] = (255, 0, 0)
-        cv2.imwrite(str(workdir.drawing(out / "heat", k)), heat)
+        cv2.imwrite(str(workdir.drawing(out / "heat", k)), heatmap(ms, mr))
         cv2.imwrite(str(workdir.drawing(out / "ab", k)), np.vstack([src, rep]))
     pe, pd = paper(src, rep, d["T"])
     return {
@@ -143,7 +141,7 @@ def table(tag, rows):
         return sum(r[f] for r in rows) / len(rows)
 
     lines = [
-        f"# {tag} d{rows[0]['k']:03d}-d{rows[-1]['k']:03d}  target: xor <= {FLOOR_X} x floor, ssim >= {SSIM_MIN}, "
+        f"# {tag} {workdir.name(rows[0]['k'])}-{workdir.name(rows[-1]['k'])}  target: xor <= {FLOOR_X} x floor, ssim >= {SSIM_MIN}, "
         f"ssim_e >= {SSIME_MIN}",
         "",
         "| k | pts | xor % | floor % | xor/floor | replica-only px | source-only px | ssim | ssim_e | paper_err | paper_d R,G,B | pass |",
@@ -175,14 +173,9 @@ def main(argv=None):
     ap.add_argument("--playwright-core", type=render.prereq.playwright_dir)
     a = ap.parse_args(argv)
     work = a.work.resolve()
-    ks = [
-        k
-        for k, *_ in json.loads(workdir.index(work).read_text(encoding="utf-8"))[
-            "drawings"
-        ]
-    ]
+    ks: list[int] = [k for k, *_ in workdir.drawings(work)]
     if a.only and "-" in a.only:
-        k0, k1 = map(int, a.only.split("-"))
+        k0, k1 = workdir.only_range(a.only)
         ks = [k for k in ks if k0 <= k <= k1]
     elif a.only:
         ks = [int(k) for k in a.only.split(",")]
@@ -200,11 +193,11 @@ def main(argv=None):
             work,
             ks,
             out / "rep",
-            ReplicaOptions(
+            render.RenderOptions(
                 query=q, workers=a.workers, playwright_core=a.playwright_core
             ),
         )
-    rows = [measure(k, work, out) for k in ks]
+    rows: list[dict[str, Any]] = [measure(k, work, out) for k in ks]
     lines = table(tag, rows)
     (out / f"table-{ks[0]:03d}-{ks[-1]:03d}.md").write_text(
         "\n".join(lines) + "\n", encoding="utf-8"
@@ -214,9 +207,9 @@ def main(argv=None):
     with workdir.learnings(work).open("a", encoding="utf-8") as f:
         today = datetime.datetime.now(tz=datetime.timezone.utc).astimezone().date()
         f.write(
-            f"- {today} measure {tag} d{ks[0]:03d}-d{ks[-1]:03d}: {sum(map(ok, rows))}/{len(rows)} pass; "
+            f"- {today} measure {tag} {workdir.name(ks[0])}-{workdir.name(ks[-1])}: {sum(map(ok, rows))}/{len(rows)} pass; "
             f"mean xor {np.mean([r['xor'] for r in rows]):.3f}%, ssim {np.mean([r['ssim'] for r in rows]):.4f}; worst xor/floor "
-            + ", ".join(f"d{r['k']:03d} {xor_floor(r):.2f}" for r in worst)
+            + ", ".join(f"{workdir.name(r['k'])} {xor_floor(r):.2f}" for r in worst)
             + "\n"
         )
     return 0 if all(map(ok, rows)) else 1
