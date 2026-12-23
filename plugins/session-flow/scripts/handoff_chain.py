@@ -758,8 +758,7 @@ def journey(path: Path, limit: int = 1000, *, chain: Chain | None = None) -> Jou
     archive file names that the walk did not reach. Only archive files at or below
     `path`'s hop and on its own branch count: a fork's branches share the
     archive directory, so an archive file is read only when its hop and session
-    are one the walk reached, or the predecessor a read archive file moved from.
-    `chain` is `read_chain(path)` when the caller has read it already."""
+    are one the walk reached, or the predecessor a read archive file moved from."""
     handoffs = path.parent
     if chain is None:
         chain = read_chain(path, limit=limit)

@@ -1,12 +1,7 @@
 """The repository settings session-flow reads from its convention home.
 
-- `resolve_convention_home(repo_top, home)` is the folder a repository keeps its conventions in: the
-  one its `AGENTS.md` or `CLAUDE.md` names, else `docs/conventions`, else None. A repository that
-  declined a home gets None, or `docs/conventions` with `declined_uses_default`.
-- `session_flow_yaml_text(repo_top, home)` is that folder's `session-flow.yaml` as its path and text,
-  or None when there is none to read.
-- `read_session_flow_yaml(repo_top, home)` is the same file as a dict, empty when there
-  is none.
+The home is the folder that `AGENTS.md` or `CLAUDE.md` names, else `docs/conventions`, else None.
+A repository that declined a home gets None, or `docs/conventions` with `declined_uses_default`.
 
 Stdlib only; Python 3.10+.
 """
