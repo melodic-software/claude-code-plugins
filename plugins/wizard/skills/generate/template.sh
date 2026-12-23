@@ -319,8 +319,10 @@ esac
 # shellcheck disable=SC2310  # fatal exits the script directly; set -e suppression is moot
 ask_secret() {
   local __wiz_key="$1" __wiz_prompt="$2" __wiz_current __wiz_input __wiz_path __wiz_bytes __wiz_rc=0
-  _check_key_target "$__wiz_key"
+  _valid_key "$__wiz_key"
+  _assignable_key "$__wiz_key"
   _WIZARD_SECRET_KEYS+=("$__wiz_key")
+  _check_env_target
   if ((_WIZARD_DRY_RUN)); then
     note "$__wiz_prompt (dry run: not asked)"
     printf -v "$__wiz_key" '%s' ""
