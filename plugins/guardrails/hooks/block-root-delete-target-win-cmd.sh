@@ -166,9 +166,8 @@ rdt_cmd_check() {
 rdt_cmd_rd_bash() {
   local j b lw p q sw='^(/[sq?]+)+$' rec=0 dl=0
   local -a pi=()
-  b="${words[$1]##*[\\/]}"
-  b="${b,,}"
-  case "${b%.exe}" in
+  rdt_cmd_base_to b "${words[$1]}"
+  case "$b" in
     rd | rmdir) ;;
     del | erase)
       sw='^(/[sqpf?]+)+$'
@@ -304,12 +303,17 @@ rdt_ps_robocopy_check() {
   return 0
 }
 
+rdt_cmd_base_to() {
+  local __cb="${2##*[\\/]}"
+  __cb="${__cb,,}"
+  printf -v "$1" '%s' "${__cb%.exe}"
+}
+
 rdt_ps_cmd_rd() {
   local -a __cw=("$@")
   ((${#__cw[@]})) || return 0
-  local __base="${__cw[0],,}" __i __rec=0 __del=0
-  __base="${__base##*[\\/]}"
-  __base="${__base%.exe}"
+  local __base __i __rec=0 __del=0
+  rdt_cmd_base_to __base "${__cw[0]}"
   case "$__base" in
     rd | rmdir) ;;
     del | erase) __del=1 ;;
@@ -329,11 +333,8 @@ rdt_ps_cmd_rd() {
       continue
     fi
     case "${__cw[__i],,}" in
-      /s | /s/q | /q/s | /sq | /qs) __rec=1 ;;
-      /q | /f) ;;
-      /*)
-        [[ "${__cw[__i],,}" == /s* ]] && __rec=1
-        ;;
+      /s* | /q/s | /qs) __rec=1 ;;
+      /*) ;;
       *) __paths+=("${__cw[__i]}") ;;
     esac
   done

@@ -11,7 +11,7 @@ const parseConfig = createConfigParser(
 const WATCH_DEBOUNCE_MS = 100;
 const WATCH_POLL_MS = 2_000;
 
-function isInside(child, dir) {
+export function isInside(child, dir) {
   const rel = relative(dir, child);
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }

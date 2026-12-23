@@ -8,7 +8,9 @@ import {
   fixtureBatches,
   impersonatedReaderBatches,
   parseTarget,
+  scriptBatches,
   secondEnvironmentBatches,
+  writeBoundBatches,
 } from '../integration/target.mjs';
 
 const AZURE = { kind: 'azure', server: 'example-dev.database.windows.net' };
@@ -60,6 +62,23 @@ describe('secondEnvironmentBatches', () => {
     assert.deepEqual(batches.filter((sql) => /MEMBER \[/.test(sql)), ['ALTER ROLE db_datareader ADD MEMBER [r2];']);
     assert.equal(batches.at(-1), 'USE [master];');
     assert.doesNotMatch(batches.join('\n'), /\[other\]|\[app\]|\[r\]|\[w\]/);
+  });
+});
+
+describe('login-mapped principals', () => {
+  const principalLines = (batches) => batches.filter((sql) => /^(CREATE USER|ALTER ROLE)/.test(sql));
+  const SHARED = [
+    'CREATE USER [r] FOR LOGIN [r];',
+    'ALTER ROLE db_datareader ADD MEMBER [r];',
+    'CREATE USER [w] FOR LOGIN [w];',
+    'ALTER ROLE db_datareader ADD MEMBER [w];',
+    'ALTER ROLE db_datawriter ADD MEMBER [w];',
+  ];
+  it('gives the write-bound database a read-only reader and a reading, writing writer', () => {
+    assert.deepEqual(principalLines(writeBoundBatches(PRINCIPALS)), SHARED);
+  });
+  it('gives the script database the same principals, with DDL rights for the writer', () => {
+    assert.deepEqual(principalLines(scriptBatches(PRINCIPALS)), [...SHARED, 'ALTER ROLE db_ddladmin ADD MEMBER [w];']);
   });
 });
 

@@ -42,6 +42,20 @@ rdt_add_literal() {
   rdt_add_pair "$t" "$RDT_PL_MODE" "" "$2"
 }
 
+rdt_csv_paths_to() {
+  local -n __cp_out="$1"
+  local __cp_rest="$2," __cp_c
+  __cp_out=()
+  while [[ -n "$__cp_rest" ]]; do
+    __cp_c="${__cp_rest%%,*}"
+    __cp_rest="${__cp_rest#*,}"
+    [[ "$__cp_c" != *[$'\n\r']* ]] || continue
+    __cp_c="${__cp_c#"${__cp_c%%[![:space:]]*}"}"
+    __cp_c="${__cp_c%"${__cp_c##*[![:space:]]}"}"
+    __cp_out+=("${__cp_c//\\//}")
+  done
+}
+
 # shellcheck disable=SC2034  # RDT_HOMEC and RDT_DOTS are read by judge-tree.sh
 rdt_judge_pending() {
   local np=${#RDT_P_TEXT[@]}
@@ -128,17 +142,12 @@ rdt_judge_pending() {
   local tree=""
   rdt_tree_to tree "${RDT_ORIGINS[0]}"
   rdt_deadline
-  local -a allow=() pdir=() pname=() sdir=() sname=()
+  local -a listed=() allow=() pdir=() pname=() sdir=() sname=()
   local home="${HOME:-}" roots="${CLAUDE_PLUGIN_OPTION_BLOCK_ROOT_DELETE_TARGET_ALLOWED_ROOTS:-}" x pfx sfx
   home="${home//\\//}"
   if ! rdt_is_abs "$home" || rdt_is_unc "$home"; then roots=""; fi
-  while [[ -n "$roots" ]]; do
-    c="${roots%%,*}"
-    if [[ "$c" == "$roots" ]]; then roots=""; else roots="${roots#*,}"; fi
-    [[ "$c" != *[$'\n\r']* ]] || continue
-    c="${c#"${c%%[![:space:]]*}"}"
-    c="${c%"${c##*[![:space:]]}"}"
-    c="${c//\\//}"
+  rdt_csv_paths_to listed "$roots"
+  for c in ${listed[@]+"${listed[@]}"}; do
     pfx=""
     sfx=""
     if [[ "$c" == */?*'*' ]]; then
@@ -172,7 +181,7 @@ rdt_judge_pending() {
   local hcl="" jd="${CLAUDE_JOB_DIR:-}" jsp="" jdc jdr
   if rdt_is_abs "$home" && ! rdt_is_unc "$home"; then hcl="${home%/}/.claude"; fi
   jd="${jd//\\//}"
-  while [[ "$jd" == ?*/ ]]; do jd="${jd%/}"; done
+  hook::_rstrip_slashes_to jd "$jd"
   if [[ -n "$hcl" && -n "$jd" && "$jd" != *[$'\n\r*?[']* && "/$jd/" != */../* && "/$jd/" != */./* ]] &&
     rdt_is_abs "$jd" && ! rdt_is_unc "$jd"; then
     jsp="$jd/tmp"
@@ -188,7 +197,7 @@ rdt_judge_pending() {
     for ((k = 0; k < np; k++)); do
       ((${RDT_P_WT[k]:-0})) || continue
       word="${RDT_P_TEXT[k]//\\//}"
-      while [[ "$word" == ?*/ ]]; do word="${word%/}"; done
+      hook::_rstrip_slashes_to word "$word"
       [[ -n "$word" ]] || continue
       g=0
       ((${RDT_P_Q[k]:-0} != 2)) && [[ "$word" == *[*?[]* ]] && g=1
@@ -203,13 +212,8 @@ rdt_judge_pending() {
   fi
   ((${#tp[@]})) || return 0
   local trees="${CLAUDE_PLUGIN_OPTION_BLOCK_ROOT_DELETE_TARGET_PROTECTED_TREES:-}"
-  while [[ -n "$trees" ]]; do
-    c="${trees%%,*}"
-    if [[ "$c" == "$trees" ]]; then trees=""; else trees="${trees#*,}"; fi
-    [[ "$c" != *[$'\n\r']* ]] || continue
-    c="${c#"${c%%[![:space:]]*}"}"
-    c="${c%"${c##*[![:space:]]}"}"
-    c="${c//\\//}"
+  rdt_csv_paths_to listed "$trees"
+  for c in ${listed[@]+"${listed[@]}"}; do
     x="${c//[^\/]/}"
     [[ -n "$c" && "$c" != *[*?[]* && "/$c/" != */../* ]] || continue
     ((${#c} <= MAX_OPERAND_LEN && ${#x} <= MAX_OPERAND_DEPTH)) || continue
@@ -218,9 +222,9 @@ rdt_judge_pending() {
     prot+=("$c")
   done
 
-  rdt_resolve_all ${tp[@]+"${tp[@]}"} ${temps[@]+"${temps[@]}"} "$sp" "$jd" "$jsp" "$tree" ${allow[@]+"${allow[@]}"} ${pdir[@]+"${pdir[@]}"} \
-    ${sdir[@]+"${sdir[@]}"} "$home" \
-    ${wts[@]+"${wts[@]}"} "$hcl" ${prot[@]+"${prot[@]}"}
+  local -a bases=(${temps[@]+"${temps[@]}"} "$sp" "$jd" "$jsp" "$tree" ${allow[@]+"${allow[@]}"} ${pdir[@]+"${pdir[@]}"}
+    ${sdir[@]+"${sdir[@]}"} "$home" ${wts[@]+"${wts[@]}"} "$hcl" ${prot[@]+"${prot[@]}"})
+  rdt_resolve_all "${tp[@]}" "${bases[@]}"
   local n0=${#tp[@]} l
   for ((k = 0; k < n0; k++)); do
     [[ -n "${te[k]}" ]] || continue
@@ -245,8 +249,7 @@ rdt_judge_pending() {
     targets[k]="$p"
   done
   local -a others=()
-  for c in ${temps[@]+"${temps[@]}"} "$sp" "$jd" "$jsp" "$tree" ${allow[@]+"${allow[@]}"} ${pdir[@]+"${pdir[@]}"} \
-    ${sdir[@]+"${sdir[@]}"} "$home" ${wts[@]+"${wts[@]}"} "$hcl" ${prot[@]+"${prot[@]}"}; do
+  for c in "${bases[@]}"; do
     [[ -n "$c" ]] && others+=("${RDT_RES[$c]}")
   done
   rdt_winmap_all ${targets[@]+"${targets[@]}"} ${others[@]+"${others[@]}"}
@@ -352,10 +355,8 @@ rdt_judge_pending() {
     l=0
     [[ -L "${targets[k]}" ]] && l=1
     [[ ! -e "${targets[k]}" && "${tw[k]}" =~ [/\\]\.?$ ]] && l=1
-    if rdt_protected "$c" "${targets[k]}" "${td[k]}" "${tg[k]}" "$l" "${tx[k]}"; then
+    rdt_protected "$c" "${targets[k]}" "${td[k]}" "${tg[k]}" "$l" "${tx[k]}" &&
       rdt_block "protected-tree" "'$p' (the operand '${tw[k]}'), $RDT_PROT"
-      continue
-    fi
     ((tf[k] && l == 0)) && [[ -f "${targets[k]}" && "/${c,,}/" != */.git/* ]] && continue
     rdt_allowed "$c" "${td[k]}" "$l" || rdt_block "outside-tree" "'$p' (the operand '${tw[k]}')"
   done

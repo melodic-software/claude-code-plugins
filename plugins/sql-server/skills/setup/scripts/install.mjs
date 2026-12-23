@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { launchArgs } from './launch-command.mjs';
 import { findOnPath } from './register.mjs';
 
 const PLUGIN_ROOT = fileURLToPath(new URL('./', import.meta.resolve('#package')));
@@ -310,19 +311,9 @@ export async function probeCopy(
   const cwd = mkdtempSync(join(tmpdir(), 'sql-server-setup-probe-'));
   const probeData = join(cwd, 'data');
   mkdirSync(probeData);
-  const args = [
-    join(copyDir, 'src', 'launch.mjs'),
-    '--config',
-    configPath,
-    '--data-dir',
-    probeData,
-    ...environments.flatMap((name) => ['--environment', name]),
-    ...(write ? ['--write'] : []),
-    ...(approvalOptOut ? ['--no-approval'] : []),
-  ];
-  let child;
+  const args = launchArgs({ launchPath: join(copyDir, 'src', 'launch.mjs'), configPath, dataDir: probeData, environments, write, approvalOptOut });
   try {
-    child = spawn(process.execPath, args, { cwd, env: probeEnvironment(env, envNames), stdio: ['pipe', 'pipe', 'ignore'], shell: false, windowsHide: true });
+    const child = spawn(process.execPath, args, { cwd, env: probeEnvironment(env, envNames), stdio: ['pipe', 'pipe', 'ignore'], shell: false, windowsHide: true });
     const exited = new Promise((settle) => child.once('close', (code, signal) => settle({ code, signal })));
     const verdict = await new Promise((settle) => {
       const timer = setTimeout(() => settle({ ok: false, reason: `${copyDir} did not answer within ${timeoutMs} ms` }), timeoutMs);

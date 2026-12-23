@@ -129,11 +129,7 @@ def load_sharded_baseline(
         if not shard_entries:
             empty_files.append(file_path)
             continue
-        for key, value in shard_entries.items():
-            if key in entries:
-                msg = f"{file_path}: duplicate baseline row for {key_path(key)}"
-                raise ShardedBaselineError(msg)
-            entries[key] = value
+        entries.update(shard_entries)
     return entries, empty_files
 
 

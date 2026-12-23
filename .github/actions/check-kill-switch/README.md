@@ -86,25 +86,22 @@ can stop a lane but never start one a switch, or a per-lane variable such as
 A gate that passes `done-job` and sets the `FAILED_HEAD_SHA` environment variable to a commit
 also stops `not-due` while an unexpired `<lane>-failed-<sha>` artifact from a main run of the
 same repository exists for that commit, so a scheduled run skips a head its lane already failed on
-until main advances. A checkpoint that cannot be read proceeds with a warning. The architecture
-scan and the mutation lane set it to `github.sha` on a schedule and to empty otherwise, and upload
-that artifact, kept 30 days, when their run fails.
+until main advances. A checkpoint that cannot be read proceeds with a warning.
 
 `force: "true"` on a `workflow_dispatch` run skips `lane-off` and `not-due`, never the switches,
 the budget or `at-cap`. The gate then also writes `enabled`, `every-days`, `max-open`, `open` and
-`last-run` for a later step, such as the architecture scan's own `no-merges` check. Each lane stop
-logs a `lane-gate` notice naming its cause. The gates that pass `lane` today are the first gates of
-`on-scan-architecture` (`gate`, with `done-job: Scan`), `on-tidy-code` (`select-areas`), `on-mutation-tests`
-(`check-range`, with `done-job: Audit Complete`), `upstream-apply-changelog` and
-`on-claude-code-release` (`select-release`), `pr-run-plugin-evals` (`compare-prepare`), and the eval leg's `run-eval` gate, which reads the block
-its caller names in `lane-block` (`pr-run-plugin-evals` on both of the evals workflow's leg calls).
+`last-run` for a later step. Each lane stop logs a `lane-gate` notice naming its cause. The gates
+that pass `lane` today are the first gates of `upstream-apply-changelog` and
+`on-claude-code-release` (`select-release`) and `pr-run-plugin-evals` (`compare-prepare`), and the
+eval leg's `run-eval` gate, which reads the block its caller names in `lane-block`
+(`pr-run-plugin-evals` on both of the evals workflow's leg calls). No workflow here passes
+`done-job` or `force`, or sets `FAILED_HEAD_SHA`, today.
 [`lane-gate.test.mjs`](lane-gate.test.mjs) lists those gates, fails on a lane that has a workflow
 here but neither a gate that reads its block nor a recorded reason (today only `pr-require-checks`,
-whose CI Status is a required check that no gate may stop), and checks a pull-request, a scheduled
-and an issue lane. A sparse job that reads a block lists `.github/automation-lanes.json`,
-`.github/scripts/lib/lane-config.mjs` and `.github/scripts/lib/github-client.mjs`, and, when it
-passes `done-job` or its block sets `max-open`, `.github/scripts/lib/github-rest.mjs` and
-`.github/actions/log-api-budget/rate-guard.mjs` too.
+whose CI Status is a required check that no gate may stop), and checks a pull-request, a manual
+and an issue lane. A sparse job that calls this gate lists the test's `KILL_SWITCH_PATHS`; one that
+reads a block lists its `LANE_PATHS`, and, when it passes `done-job` or its block sets `max-open`,
+its `REST_CLIENT_PATHS` too.
 
 The repository switch has its own name because a repository variable named
 `AUTOMATION_LANES_ENABLED` replaces the org value in `vars`, so it could re-enable lanes under an
@@ -116,15 +113,11 @@ while one exists.
 [`action.yml`](action.yml) declares each input with its default and description.
 
 Set `budget: "true"` only on a workflow's first gate on a schedule or event that begins a run's
-work. Today those are `maintenance-delete-stale-branches` (`select-stale-branches`),
-`maintenance-file-recurring-issues`, `on-scan-architecture` (`gate`), `on-tidy-code` (`select-areas`),
-`on-mutation-tests` (`check-range`), `upstream-apply-changelog` and `on-claude-code-release`
-(`select-release`). Every
-other gate reads the switches, and its lane block where it passes `lane`, only, so a low budget
-never throws away work already under way: the model legs, the writes, pushes and publishes after a
-model turn (including the gate inside `setup-maintenance-write`), the architecture scan's find
-leg and filing, the red-main demotion jobs, the branch deletion after its selection, and the plugin
-evals, which a person or a pull request starts.
+work. Today those are `upstream-apply-changelog` and `on-claude-code-release`
+(`select-release`). Every other gate reads the switches, and its lane block where it passes `lane`,
+only, so a low budget never throws away work already under way: the model legs, the writes, pushes
+and publishes after a model turn (including the gate inside `setup-maintenance-write`), the red-main
+demotion jobs, and the plugin evals, which a person or a pull request starts.
 
 No workflow passes `project`, `defer` or `wait-seconds` today; the inputs stay for a gate that
 needs them. A budget stop ends the run neutral: a notice, no failed step. A job that sets
@@ -146,8 +139,8 @@ The step always exits 0. A stopped lane is an expected outcome, not a failure. A
 stop through `stop-notice` rather than a step of its own. `{why}` reads "the GITHUB_TOKEN budget is
 low until `<reset>` (epoch seconds), which stops" on a budget stop, "the lane's lanes block stops" on
 `lane-off`, `at-cap` or `not-due`, and "the lanes kill switch stops" otherwise, so neither a budget
-nor a block stop is read as a switch. Every start gate passes `stop-notice`, as do the
-branch deletion and the red-main report gate in `file-demotion-issues`; the other gates write no notice
+nor a block stop is read as a switch. The `select-release` gates of `upstream-apply-changelog` and
+`on-claude-code-release` and the red-main report gate in `file-demotion-issues` pass `stop-notice`; the other gates write no notice
 and skip the steps their `proceed` guards. Three switch-only gates keep their own
 `Stop when the kill switch is on` step, which writes `::error` and fails the job on a switch or
 lane-block stop: `pr-run-plugin-evals`'s `compare-prepare` and `compare-record`, and the eval leg's

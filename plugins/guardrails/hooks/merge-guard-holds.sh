@@ -1,5 +1,13 @@
 # shellcheck shell=bash disable=SC2034,SC2154  # BUPM_* state and the _bupm_* helpers come from merge-guard.sh, which sources this file
 
+_bupm_method_may() {
+  local m="$1" verb
+  shift
+  _bupm_literal "$m" || return 0
+  for verb in "$@"; do [[ "$m" == "$verb" ]] && return 0; done
+  return 1
+}
+
 _bupm_hold_set() {
   local l
   _bupm_holdset=$'\x1f'needs-human$'\x1f'needs-session$'\x1f'
@@ -108,8 +116,8 @@ _bupm_curl() {
     if _bupm_graphql "${all[@]}"; then
       merges=1
     else
-      { [[ "${method^^}" == DELETE ]] || ! _bupm_literal "$method"; } && BUPM_UNLABEL_PATH_VAR=1
-      if { [[ "${method^^}" == PUT ]] || ! _bupm_literal "$method"; } && [[ "$_bupm_joined" =~ $_bupm_rest_re ]]; then
+      _bupm_method_may "${method^^}" DELETE && BUPM_UNLABEL_PATH_VAR=1
+      if _bupm_method_may "${method^^}" PUT && [[ "$_bupm_joined" =~ $_bupm_rest_re ]]; then
         BUPM_FORM="rest-merge" BUPM_UNRESOLVED="a curl argument is not literal, and the command holds a merge route" unread=1
       fi
     fi
@@ -156,9 +164,9 @@ _bupm_unlabel_value() {
 _bupm_issue_url_re='^https?://github\.com/([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)/(issues|pull)/([0-9]+)([/?#][A-Za-z0-9._/?#=&%-]*)?$'
 
 _bupm_label_edit() {
-  local a k n kind="$1" repo="$2" pulls=" " host=""
+  local a k n kind="$1" repo="" pulls=" " host=""
   local -a rm=() nums=()
-  shift 2
+  shift
   while (($#)); do
     a="$1"
     shift

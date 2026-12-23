@@ -103,7 +103,7 @@ export async function writeCases(ctx) {
 /** S88/S99: the write bounds on the local container's write-bound database. */
 async function writeBoundCases({ admin, tedious, call, startClient, stopClient, client, checkNoOpenTransaction, failures, passes, auditDir, boundRegistration, unapprovedRegistration }) {
   const problems = failures['S88/S99'];
-  const boundState = async () => Object.fromEntries(Object.entries(rowObjects(await batch(admin, tedious, WRITE_BOUND_STATE))[0]));
+  const boundState = async () => rowObjects(await batch(admin, tedious, WRITE_BOUND_STATE))[0];
   await startClient(boundRegistration, `serving ${WRITE_BOUND_DATABASE} with --write`);
   const bounded = async (sql, expectedRows) => call('write', { sql, expectedRows });
   const expectOutcome = (what, outcome, code, rowCount) => {
@@ -186,14 +186,14 @@ async function writeBoundCases({ admin, tedious, call, startClient, stopClient, 
     problems.push(`expected 3 before-image files for dbo.before_img (UPDATE, DELETE, MERGE), found ${complexOutcomes.length}`);
   } else {
     const [upd, del, mrg] = complexOutcomes;
-    const updRow = Object.fromEntries(upd.img.columns.map((col, idx) => [col, upd.img.rows[0]?.[idx]]));
+    const updRow = rowObjects(upd.img)[0] ?? {};
     if (updRow.id !== 1 || updRow.name !== 'alpha' || updRow.doubled !== 20 || updRow.tripled !== 30 || !/^0x[0-9a-f]{16}$/i.test(String(updRow.rv))) {
       problems.push(`UPDATE before-image on dbo.before_img did not capture trigger/identity/computed/rowversion row: ${JSON.stringify(updRow)}`);
     }
     if (updRow.password !== '[redacted]' || updRow.notes !== 'Server=x;Password=[redacted];') {
       problems.push(`UPDATE before-image did not redact credentials: ${JSON.stringify(updRow)}`);
     }
-    const delRow = Object.fromEntries(del.img.columns.map((col, idx) => [col, del.img.rows[0]?.[idx]]));
+    const delRow = rowObjects(del.img)[0] ?? {};
     if (delRow.id !== 2 || delRow.name !== 'beta' || delRow.doubled !== 40 || delRow.tripled !== 60 || delRow.password !== '[redacted]') {
       problems.push(`DELETE before-image on dbo.before_img held unexpected row: ${JSON.stringify(delRow)}`);
     }
