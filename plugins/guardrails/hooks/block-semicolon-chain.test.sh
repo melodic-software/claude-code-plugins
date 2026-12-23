@@ -74,6 +74,12 @@ run_case "PowerShell single-word unquoted command capture semicolon git push" '$
 run_case "PowerShell command semicolon call-operator & git push" 'dotnet test; & git push' 2 PowerShell
 run_case "PowerShell command semicolon call-operator & quoted git push" 'dotnet test; & "git" push' 2 PowerShell
 run_case "PowerShell command semicolon gh pr create" 'git push; gh pr create --fill' 2 PowerShell
+run_case "semicolon carried through git add && git commit" 'npm test; git add -A && git commit -m x' 2
+run_case "semicolon carried through cd && git add && git commit" 'npm test; cd repo && git add -A && git commit -m x' 2
+run_case "semicolon carried through echo pipe to git commit -F -" 'npm test; echo msg | git commit -F -' 2
+run_case "semicolon inside double-quoted command substitution" 'out="$(npm test; git push)"' 2
+run_case "semicolon inside unquoted backtick substitution" 'out=`npm test; git push`' 2
+run_case "semicolon inside double-quoted backtick substitution" 'out="`npm test; git push`"' 2
 
 run_case "safe && chain before git commit" 'npm run lint && git commit -m "fix: ok"' 0
 run_case "safe && chain before git push" 'git commit -m "fix: ok" && git push origin feat' 0
@@ -91,6 +97,10 @@ run_case "semicolon inside jq filter before && gh pr view" "jq '.a; .b' data.jso
 run_case "semicolon inside python -c before && git commit" 'python3 -c "import sys; sys.exit(0)" && git commit -m ok' 0
 run_case "for loop delimiter before do git commit" 'for f in a b; do git commit -m "$f"; done' 0
 run_case "if delimiter before then git commit" 'if test -f ok; then git commit -m ok; fi' 0
+run_case "if delimiter before then git add && git commit" 'if test -f ok; then git add a && git commit -m ok; fi' 0
+run_case "for delimiter before do echo | git commit" 'for f in a b; do echo "$f" | git commit -F -; done' 0
+run_case "git commit mentioning escaped backtick semicolon allowed" 'git commit -m "docs: \`npm test; git push\`"' 0
+run_case "git commit mentioning single-quoted cmdsubst semicolon allowed" "git commit -m 'out=\"\$(npm test; git push)\"'" 0
 run_case "while delimiter before do git status" 'while read -r l; do git status; done' 0
 run_case "C-style for arithmetic semicolons" 'for ((i=0; i<3; i++)); do echo "$i"; done && git push' 0
 run_case "case terminators ;; around git commands" 'case "$x" in a) git commit -m a;; b) git push;; esac' 0

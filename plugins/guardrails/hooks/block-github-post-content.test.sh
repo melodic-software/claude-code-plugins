@@ -283,6 +283,23 @@ GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
 GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
   deny "env var still blocks private repo URL inside --body" \
   "gh pr comment 12 --body 'https://github.com/org/my-private-repo/pull/12'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "gh pr create -d (draft bool) does not swallow --body URL" \
+  "gh pr create -d --title t --body 'https://github.com/org/my-private-repo/pull/12 details'" term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "gh pr create -d (draft bool) keeps -R target repo exemption" \
+  "gh pr create -d -R org/my-private-repo --title x --body ok"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "gh pr create -f (fill bool) keeps -R target repo exemption" \
+  "gh pr create -f -R org/my-private-repo"
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "piped producer into --body-file - blocks private repo term" \
+  "echo 'my-private-repo' | gh pr comment 12 --body-file -" term
+deny "piped producer into --body-file - blocks triage heading" \
+  "echo '## suspectedBugs' | gh pr comment 12 --body-file -" triage
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  quiet "piped clean producer into -R target repo --body-file - allowed" \
+  "echo 'All checks pass.' | gh pr comment 12 -R org/my-private-repo --body-file -"
 quiet "unconfigured blocked terms allows arbitrary repo name" "gh pr comment 12 --body 'See my-private-repo for details'"
 
 rc=0

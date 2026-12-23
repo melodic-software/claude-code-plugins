@@ -117,7 +117,7 @@ _bgpc_escape_re() {
 _bgpc_match_triage() {
   local low="${1,,}"
   low="${low//\\n/$'\n'}"
-  local re_hdr='(^|['$'\n''"])[[:space:]]*#{1,6}[[:space:]]+(suspected[[:space:]_-]*bugs|internal[[:space:]_-]+(triage|debug|notes|scratchpad)|agent[[:space:]_-]+(triage|scratchpad|internal)|triage[[:space:]_-]+notes)([^a-z0-9_-]|$)'
+  local re_hdr='(^|['$'\n''"'\''])[[:space:]]*#{1,6}[[:space:]]+(suspected[[:space:]_-]*bugs|internal[[:space:]_-]+(triage|debug|notes|scratchpad)|agent[[:space:]_-]+(triage|scratchpad|internal)|triage[[:space:]_-]+notes)([^a-z0-9_-]|$)'
   local re_key='(^|'$'\n'')[[:space:]]*([-*][[:space:]]+)?(\*\*|__|["'"'"'])?(suspectedbugs|suspected_bugs|internaltriage|internal_triage|internaldebug|internal_debug)(\*\*|__|["'"'"'])?[[:space:]]*:'
   local re_json='["'"'"'](suspectedbugs|suspected_bugs|internaltriage|internal_triage)["'"'"'][[:space:]]*:'
   local re_tag='<(suspectedbugs|suspected_bugs|internaltriage|internal_triage)([[:space:]>]|$)'
@@ -214,10 +214,15 @@ _bgpc_strip_to() {
 
 _bgpc_texts=()
 _bgpc_term_texts=()
+_bgpc_stdin_texts=()
 _bgpc_skip_repo_val=0
 _bgpc_expect_content_val=0
-_bgpc_re_gh_url='^https?://([^/]*\.)?github\.com/|^https?://[^/]+/api/(v3|graphql)(/|$)'
-_bgpc_re_gh_ep='^/?(repos/[^/]+/[^/]+/|orgs/[^/]+/)[^=[:space:]]*$'
+_bgpc_skip_noncontent_val=0
+_bgpc_pos_target_seen=0
+_bgpc_widx=0
+_bgpc_seg=0
+_bgpc_re_gh_url='^https?://([^/[:space:]]*\.)?github\.com/[^[:space:]]+$|^https?://[^/[:space:]]+/api/(v3|graphql)(/[^[:space:]]*)?$'
+_bgpc_re_gh_ep='^/?(repos/[^/[:space:]]+/[^/[:space:]]+/|orgs/[^/[:space:]]+/)[^=[:space:]]*$'
 for _bgpc_i in "${!GHPOST_BODY[@]}"; do
   _bgpc_t="${GHPOST_BODY[_bgpc_i]}"
   _bgpc_is_target_arg=0
@@ -225,9 +230,36 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
     command)
       _bgpc_skip_repo_val=0
       _bgpc_expect_content_val=0
+      _bgpc_skip_noncontent_val=0
+      if ((GHPOST_STDIN)) && [[ "$_bgpc_t" == *'|'* ]]; then
+        _bgpc_rem="$_bgpc_t"
+        _bgpc_prod=""
+        while [[ "$_bgpc_rem" == *'|'* ]]; do
+          _bgpc_part="${_bgpc_rem%%'|'*}"
+          _bgpc_rem="${_bgpc_rem#*'|'}"
+          if [[ "${_bgpc_part,,}" =~ $_bgpc_re_cli ]]; then
+            break
+          fi
+          _bgpc_prod+="${_bgpc_prod:+|}$_bgpc_part"
+        done
+        [[ -n "$_bgpc_prod" ]] && _bgpc_stdin_texts+=("$_bgpc_prod")
+      fi
       continue
       ;;
     word)
+      while ((_bgpc_seg < ${#GHPOST_SEG_FORM[@]})) &&
+        ((_bgpc_widx >= GHPOST_SEG_START[_bgpc_seg] + GHPOST_SEG_LEN[_bgpc_seg])); do
+        ((_bgpc_seg++))
+      done
+      if ((_bgpc_seg < ${#GHPOST_SEG_FORM[@]})) &&
+        ((_bgpc_widx == GHPOST_SEG_START[_bgpc_seg])); then
+        _bgpc_skip_repo_val=0
+        _bgpc_expect_content_val=0
+        _bgpc_skip_noncontent_val=0
+        _bgpc_pos_target_seen=0
+      fi
+      _bgpc_form="${GHPOST_SEG_FORM[_bgpc_seg]:-$GHPOST_POST}"
+      ((_bgpc_widx++))
       for _bgpc_f in ${GHPOST_FILES[@]+"${GHPOST_FILES[@]}"}; do
         case "$_bgpc_t" in
           "$_bgpc_f" | "-"*"=$_bgpc_f" | "@$_bgpc_f" | "-"?"$_bgpc_f" | "-"?"@$_bgpc_f" | \
@@ -245,22 +277,66 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
         _bgpc_is_target_arg=1
       elif ((_bgpc_expect_content_val)); then
         _bgpc_expect_content_val=0
+      elif ((_bgpc_skip_noncontent_val)); then
+        _bgpc_skip_noncontent_val=0
       else
-        case "$_bgpc_t" in
-          -R | --repo)
-            _bgpc_skip_repo_val=1
-            _bgpc_is_target_arg=1
+        case "$_bgpc_form" in
+          curl)
+            case "$_bgpc_t" in
+              -d | --data | --data-raw | --data-ascii | --data-binary | --json | --data-urlencode | --expand-data | --form-string | -F | --form)
+                _bgpc_expect_content_val=1
+                ;;
+              -X | --request | -H | --header | -o | --output | -u | --user | -A | --user-agent | -T | --upload-file)
+                _bgpc_skip_noncontent_val=1
+                ;;
+              -*) ;;
+              *)
+                if [[ "$_bgpc_t" =~ $_bgpc_re_gh_url ]]; then
+                  _bgpc_is_target_arg=1
+                fi
+                ;;
+            esac
             ;;
-          -R?* | --repo=*)
-            _bgpc_is_target_arg=1
-            ;;
-          -b | --body | -t | --title | -f | --raw-field | -F | --field | -d | --data | --data-raw | --data-ascii | --data-binary | --json | --data-urlencode | --expand-data | --form-string)
-            _bgpc_expect_content_val=1
+          gh-api)
+            case "$_bgpc_t" in
+              -f | --raw-field | -F | --field)
+                _bgpc_expect_content_val=1
+                ;;
+              -X | --method | -H | --header | -q | --jq | -t | --template | --hostname | --cache | -p | --preview | --input)
+                _bgpc_skip_noncontent_val=1
+                ;;
+              -*) ;;
+              *)
+                if ((! _bgpc_pos_target_seen)) && [[ "$_bgpc_t" =~ $_bgpc_re_gh_ep || "$_bgpc_t" =~ $_bgpc_re_gh_url ]]; then
+                  _bgpc_is_target_arg=1
+                  _bgpc_pos_target_seen=1
+                fi
+                ;;
+            esac
             ;;
           *)
-            if [[ "$_bgpc_t" =~ $_bgpc_re_gh_url || "$_bgpc_t" =~ $_bgpc_re_gh_ep ]]; then
-              _bgpc_is_target_arg=1
-            fi
+            case "$_bgpc_t" in
+              -R | --repo)
+                _bgpc_skip_repo_val=1
+                _bgpc_is_target_arg=1
+                ;;
+              -R?* | --repo=*)
+                _bgpc_is_target_arg=1
+                ;;
+              -b | --body | -t | --title)
+                _bgpc_expect_content_val=1
+                ;;
+              -F | --body-file | -B | --base | -H | --head | -l | --label | -a | --assignee | -r | --reviewer | -m | --milestone | -p | --project | --template)
+                _bgpc_skip_noncontent_val=1
+                ;;
+              -*) ;;
+              *)
+                if ((! _bgpc_pos_target_seen)) && [[ "$_bgpc_t" =~ $_bgpc_re_gh_url ]]; then
+                  _bgpc_is_target_arg=1
+                  _bgpc_pos_target_seen=1
+                fi
+                ;;
+            esac
             ;;
         esac
       fi
@@ -350,12 +426,12 @@ if ((_bgpc_paths)); then
   fi
 fi
 
-for _bgpc_t in ${_bgpc_texts[@]+"${_bgpc_texts[@]}"} ${_bgpc_hds[@]+"${_bgpc_hds[@]}"}; do
+for _bgpc_t in ${_bgpc_texts[@]+"${_bgpc_texts[@]}"} ${_bgpc_hds[@]+"${_bgpc_hds[@]}"} ${_bgpc_stdin_texts[@]+"${_bgpc_stdin_texts[@]}"}; do
   _bgpc_match_triage "$_bgpc_t" && block_triage "$GHPOST_POST" "$_bgpc_triage_hit"
 done
 
 if ((${#_bgpc_terms[@]} > 0)); then
-  for _bgpc_t in ${_bgpc_term_texts[@]+"${_bgpc_term_texts[@]}"} ${_bgpc_hds[@]+"${_bgpc_hds[@]}"}; do
+  for _bgpc_t in ${_bgpc_term_texts[@]+"${_bgpc_term_texts[@]}"} ${_bgpc_hds[@]+"${_bgpc_hds[@]}"} ${_bgpc_stdin_texts[@]+"${_bgpc_stdin_texts[@]}"}; do
     _bgpc_match_blocked_term "$_bgpc_t" && block_term "$GHPOST_POST"
   done
 fi

@@ -256,6 +256,43 @@ bsc::target_of() {
   return 1
 }
 
+bsc::is_passthrough_cmd() {
+  bsc::is_control_lead "$1" && return 1
+  local -a _bsc_out=()
+  bsc::unwrap_cmd "$@"
+  ((${#_bsc_out[@]} > 0)) || return 1
+  local cmd="${_bsc_out[0]}"
+  cmd="${cmd##*/}"
+  cmd="${cmd##*\\}"
+  cmd="${cmd,,}"
+  cmd="${cmd%.exe}"
+  case "$cmd" in
+    cd | pushd | popd | echo | printf | cat | set-location | sl | write-output)
+      return 0
+      ;;
+    git)
+      local i=1 n=${#_bsc_out[@]} sub=""
+      while ((i < n)); do
+        case "${_bsc_out[i]}" in
+          -C | -c | --git-dir | --work-tree | --namespace | --super-prefix | --config-env | --attr-source)
+            ((i += 2))
+            ;;
+          -*) ((i++)) ;;
+          *)
+            sub="${_bsc_out[i],,}"
+            break
+            ;;
+        esac
+      done
+      case "$sub" in
+        add | stage) return 0 ;;
+        *) return 1 ;;
+      esac
+      ;;
+    *) return 1 ;;
+  esac
+}
+
 bsc::shell_c_of() {
   _bsc_nested=""
   local -a _bsc_out=()
@@ -341,7 +378,7 @@ bsc::scan() {
   local LC_ALL=C s="$1" depth="$2"
   local n=${#s} i=0 ch next
   local nl=$'\n' tab=$'\t'
-  local -a cur=() cur_q=() prev=() prev_q=()
+  local -a cur=() cur_q=() prev=() prev_q=() subs=()
   local tok="" has_tok=0 tok_q=0 sep="" prev_ok=0
   local hd_delim="" hd_strip=0
   local re_hd='^<<(-?)[[:space:]]*('\''([A-Za-z0-9_.-]+)'\''|"([A-Za-z0-9_.-]+)"|\\([A-Za-z0-9_.-]+)|([A-Za-z0-9_.-]+))'
@@ -358,6 +395,7 @@ bsc::scan() {
 
   bsc::_skip_cmdsubst() {
     local sub_depth=1 sub_hd="" sub_strip=0 c2 n2 rest2 inner2 line2 cmp2
+    local sub_start=$((i + 2))
     tok+="\$("
     ((i += 2))
     while ((i < n && sub_depth > 0)); do
@@ -465,6 +503,37 @@ bsc::scan() {
           ;;
       esac
     done
+    if ((sub_depth == 0 && i - 1 > sub_start)); then
+      subs+=("${s:sub_start:i-1-sub_start}")
+    fi
+  }
+
+  bsc::_skip_backtick() {
+    local in_dq="$1" bt_body="" c2 n2
+    tok+='`'
+    ((i++))
+    while ((i < n)); do
+      c2="${s:i:1}"
+      n2="${s:i+1:1}"
+      if [[ "$c2" == '`' ]]; then
+        tok+='`'
+        ((i++))
+        break
+      elif [[ "$c2" == "\\" && $((i + 1)) -lt n ]]; then
+        if [[ "$n2" == '$' || "$n2" == '`' || "$n2" == "\\" ]] || { ((in_dq)) && [[ "$n2" == '"' ]]; }; then
+          bt_body+="$n2"
+        else
+          bt_body+="\\$n2"
+        fi
+        tok+="${s:i:2}"
+        ((i += 2))
+      else
+        bt_body+="$c2"
+        tok+="$c2"
+        ((i++))
+      fi
+    done
+    [[ -n "$bt_body" ]] && subs+=("$bt_body")
   }
 
   bsc::_flush_stmt() {
@@ -472,18 +541,29 @@ bsc::scan() {
     bsc::_flush_tok
     if ((${#cur[@]} > 0)); then
       bsc::check_stmt "$sep" "$prev_ok" "$depth" "${cur[@]}"
+      local carry_semi=0
+      if [[ "$sep" == ";" && "$prev_ok" -eq 1 ]] &&
+        [[ "$next_sep" == "&&" || "$next_sep" == "|" ]] &&
+        bsc::is_passthrough_cmd "${cur[@]}"; then
+        carry_semi=1
+      fi
       prev=("${cur[@]}")
       prev_q=("${cur_q[@]}")
-      if bsc::is_ps_pure_assign "${prev[@]}"; then
+      if ((carry_semi)); then
+        prev_ok=1
+        sep=";"
+      elif bsc::is_ps_pure_assign "${prev[@]}"; then
         prev_ok=0
+        sep="$next_sep"
       elif [[ ${#prev[@]} -eq 1 ]] && bsc::is_control_opener "${prev[0]}"; then
         prev_ok=0
+        sep="$next_sep"
       else
         prev_ok=1
+        sep="$next_sep"
       fi
       cur=()
       cur_q=()
-      sep="$next_sep"
     elif [[ "$next_sep" == "(" && "$sep" == ";" && "$prev_ok" -eq 1 ]]; then
       :
     elif [[ "$next_sep" != "$nl" || "$sep" != ";" ]]; then
@@ -582,6 +662,8 @@ bsc::scan() {
             break
           elif [[ "$TOOL_NAME" != PowerShell && "$c" == '$' && "${s:i+1:1}" == '(' ]]; then
             bsc::_skip_cmdsubst
+          elif [[ "$TOOL_NAME" != PowerShell && "$c" == '`' ]]; then
+            bsc::_skip_backtick 1
           elif [[ "$TOOL_NAME" != PowerShell && "$c" == "\\" && $((i + 1)) -lt n ]]; then
             tok+="${s:i+1:1}"
             ((i += 2))
@@ -725,6 +807,16 @@ bsc::scan() {
         has_tok=1
         ((i++))
         ;;
+      '`')
+        if [[ "$TOOL_NAME" != PowerShell ]]; then
+          has_tok=1
+          bsc::_skip_backtick 0
+        else
+          tok+="$ch"
+          has_tok=1
+          ((i++))
+        fi
+        ;;
       *)
         tok+="$ch"
         has_tok=1
@@ -733,6 +825,12 @@ bsc::scan() {
     esac
   done
   bsc::_flush_stmt ""
+  if ((depth < 2 && ${#subs[@]} > 0)); then
+    local sub_body
+    for sub_body in "${subs[@]}"; do
+      [[ "$sub_body" == *';'* ]] && bsc::scan "$sub_body" $((depth + 1))
+    done
+  fi
 }
 
 bsc::scan "$COMMAND" 0

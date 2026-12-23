@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-[[ "${CLAUDE_PLUGIN_OPTION_BLOCK_REMOTE_EXEC_ENABLED:-true}" == "true" ]] || exit 0
+[[ "${CLAUDE_PLUGIN_OPTION_BLOCK_REMOTE_EXEC_ENABLED:-false}" == "true" ]] || exit 0
 
 _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 [[ "$_HOOK_SELF" == "${BASH_SOURCE[0]}" ]] && _HOOK_SELF=.
@@ -42,6 +42,16 @@ _rex_low="${COMMAND,,}"
 if [[ "$_rex_low" != *npx* ]]; then
   [[ "$_rex_low" == *'|'* ]] || exit 0
   [[ "$_rex_low" == *curl* || "$_rex_low" == *wget* ]] || exit 0
+fi
+
+_rex_npx_allow=()
+if [[ -n "${CLAUDE_PLUGIN_OPTION_BLOCK_REMOTE_EXEC_ALLOW:-}" ]]; then
+  IFS=',' read -ra _rex_split_allow <<<"$CLAUDE_PLUGIN_OPTION_BLOCK_REMOTE_EXEC_ALLOW"
+  for _rex_item in "${_rex_split_allow[@]}"; do
+    _rex_item="${_rex_item#"${_rex_item%%[![:space:]]*}"}"
+    _rex_item="${_rex_item%"${_rex_item##*[![:space:]]}"}"
+    [[ -n "$_rex_item" ]] && _rex_npx_allow+=("${_rex_item,,}")
+  done
 fi
 
 rex::emit_tel() {
@@ -148,9 +158,38 @@ rex::unwrap_cmd() {
   _rex_out=("${w[@]:i}")
 }
 
+rex::npx_pkg_name() {
+  local p="${1,,}"
+  if [[ "$p" == @*/* ]]; then
+    local scope="${p%%/*}" rest="${p#*/}"
+    p="${scope}/${rest%%@*}"
+  else
+    p="${p%%@*}"
+  fi
+  _rex_pkg_name="$p"
+}
+
+rex::npx_pkgs_allowed() {
+  ((${#_rex_npx_allow[@]} > 0 && $# > 0)) || return 1
+  local spec allowed matched _rex_pkg_name=""
+  for spec in "$@"; do
+    [[ -n "$spec" ]] || return 1
+    rex::npx_pkg_name "$spec"
+    matched=0
+    for allowed in "${_rex_npx_allow[@]}"; do
+      if [[ "$_rex_pkg_name" == "$allowed" ]]; then
+        matched=1
+        break
+      fi
+    done
+    ((matched)) || return 1
+  done
+  return 0
+}
+
 rex::check_npx() {
-  local -a args=("$@")
-  local i=1 n=${#args[@]} has_no_install=0 has_pkg=0 a
+  local -a args=("$@") pkgs=()
+  local i=1 n=${#args[@]} has_no_install=0 has_pkg=0 has_p_flag=0 has_call=0 a
   ((n > 1)) || return 0
   while ((i < n)); do
     a="${args[i]}"
@@ -167,30 +206,54 @@ rex::check_npx() {
         return 0
         ;;
       --)
-        ((i + 1 < n)) && has_pkg=1
+        if ((i + 1 < n)); then
+          has_pkg=1
+          ((has_p_flag)) || pkgs+=("${args[i + 1]}")
+        fi
         break
         ;;
-      -p | --package | -c | --call | --userconfig | --prefix | --cache | --registry | -w | --workspace | --node-options)
-        [[ "$a" == -p || "$a" == --package || "$a" == -c || "$a" == --call ]] && has_pkg=1
+      -p | --package)
+        has_pkg=1
+        has_p_flag=1
+        pkgs+=("${args[i + 1]-}")
         ((i += 2))
         ;;
-      --package=* | --call=*)
+      --package=*)
         has_pkg=1
+        has_p_flag=1
+        pkgs+=("${a#--package=}")
         ((i++))
+        ;;
+      -c | --call)
+        has_pkg=1
+        has_call=1
+        ((i += 2))
+        ;;
+      --call=*)
+        has_pkg=1
+        has_call=1
+        ((i++))
+        ;;
+      --userconfig | --prefix | --cache | --registry | -w | --workspace | --node-options)
+        ((i += 2))
         ;;
       -*)
         ((i++))
         ;;
       *)
         has_pkg=1
+        ((has_p_flag)) || pkgs+=("$a")
         break
         ;;
     esac
   done
   if ((has_pkg && ! has_no_install)); then
+    if ((! has_call || has_p_flag)) && rex::npx_pkgs_allowed ${pkgs[@]+"${pkgs[@]}"}; then
+      return 0
+    fi
     # shellcheck disable=SC2016  # literal backticks in refusal text; single-quoted so prerequisite scanner does not see a command
     rex::block "npx-auto-install" \
-      'BLOCKED: `npx` without `--no-install` (or `--no`) downloads and executes remote packages on the fly. Pass `npx --no-install <cmd>` or `npx --no <cmd>` to run only a locally installed binary, or install a pinned dependency first.'
+      'BLOCKED: `npx` without `--no-install` (or `--no`) downloads and executes remote packages on the fly. Pass `npx --no-install <cmd>` or `npx --no <cmd>` to run only a locally installed binary, install a pinned dependency first, or allow the package in `block_remote_exec_allow`.'
   fi
 }
 
@@ -379,8 +442,8 @@ rex::scan() {
   local LC_ALL=C s="$1" depth="$2"
   local n=${#s} i=0 ch next
   local nl=$'\n' tab=$'\t'
-  local -a cur=()
-  local tok="" has_tok=0 pipe_has_dl="" last_dl=""
+  local -a cur=() subs=()
+  local tok="" has_tok=0 pipe_has_dl="" last_dl="" after_pipe=0
   local hd_delim="" hd_strip=0
   local re_hd='^<<(-?)[[:space:]]*('\''([A-Za-z0-9_.-]+)'\''|"([A-Za-z0-9_.-]+)"|\\([A-Za-z0-9_.-]+)|([A-Za-z0-9_.-]+))'
 
@@ -394,6 +457,7 @@ rex::scan() {
 
   rex::_skip_cmdsubst() {
     local sub_depth=1 sub_hd="" sub_strip=0 c2 n2 rest2 inner2 line2 cmp2
+    local sub_start=$((i + 2))
     tok+="\$("
     ((i += 2))
     while ((i < n && sub_depth > 0)); do
@@ -501,6 +565,37 @@ rex::scan() {
           ;;
       esac
     done
+    if ((sub_depth == 0 && i - 1 > sub_start)); then
+      subs+=("${s:sub_start:i-1-sub_start}")
+    fi
+  }
+
+  rex::_skip_backtick() {
+    local in_dq="$1" bt_body="" c2 n2
+    tok+='`'
+    ((i++))
+    while ((i < n)); do
+      c2="${s:i:1}"
+      n2="${s:i+1:1}"
+      if [[ "$c2" == '`' ]]; then
+        tok+='`'
+        ((i++))
+        break
+      elif [[ "$c2" == "\\" && $((i + 1)) -lt n ]]; then
+        if [[ "$n2" == '$' || "$n2" == '`' || "$n2" == "\\" ]] || { ((in_dq)) && [[ "$n2" == '"' ]]; }; then
+          bt_body+="$n2"
+        else
+          bt_body+="\\$n2"
+        fi
+        tok+="${s:i:2}"
+        ((i += 2))
+      else
+        bt_body+="$c2"
+        tok+="$c2"
+        ((i++))
+      fi
+    done
+    [[ -n "$bt_body" ]] && subs+=("$bt_body")
   }
 
   rex::_flush_stage() {
@@ -534,22 +629,38 @@ rex::scan() {
       fi
       cur=()
       case "$mode" in
-        pipe) ;;
-        rparen) ;;
+        pipe)
+          after_pipe=1
+          ;;
+        rparen)
+          after_pipe=0
+          ;;
         *)
           pipe_has_dl=""
           last_dl=""
+          after_pipe=0
           ;;
       esac
     else
       case "$mode" in
         pipe)
           [[ -z "$pipe_has_dl" && -n "$last_dl" ]] && pipe_has_dl="$last_dl"
+          after_pipe=1
           ;;
-        nl | lparen | rparen) ;;
+        nl)
+          if ((! after_pipe)); then
+            pipe_has_dl=""
+            last_dl=""
+          fi
+          ;;
+        lparen) ;;
+        rparen)
+          after_pipe=0
+          ;;
         *)
           pipe_has_dl=""
           last_dl=""
+          after_pipe=0
           ;;
       esac
     fi
@@ -643,6 +754,8 @@ rex::scan() {
             break
           elif [[ "$TOOL_NAME" != PowerShell && "$c" == '$' && "${s:i+1:1}" == '(' ]]; then
             rex::_skip_cmdsubst
+          elif [[ "$TOOL_NAME" != PowerShell && "$c" == '`' ]]; then
+            rex::_skip_backtick 1
           elif [[ "$TOOL_NAME" != PowerShell && "$c" == "\\" && $((i + 1)) -lt n ]]; then
             tok+="${s:i+1:1}"
             ((i += 2))
@@ -762,6 +875,16 @@ rex::scan() {
         has_tok=1
         ((i++))
         ;;
+      '`')
+        if [[ "$TOOL_NAME" != PowerShell ]]; then
+          has_tok=1
+          rex::_skip_backtick 0
+        else
+          tok+="$ch"
+          has_tok=1
+          ((i++))
+        fi
+        ;;
       *)
         tok+="$ch"
         has_tok=1
@@ -770,6 +893,12 @@ rex::scan() {
     esac
   done
   rex::_flush_stage sep
+  if ((depth < 2 && ${#subs[@]} > 0)); then
+    local sub_body
+    for sub_body in "${subs[@]}"; do
+      rex::scan "$sub_body" $((depth + 1))
+    done
+  fi
 }
 
 rex::scan "$COMMAND" 0
