@@ -177,3 +177,15 @@ test('the shipped offer list offers the glossary plugin, which this marketplace 
   assert.equal(listed?.source, './plugins/domain-driven-design')
   assert.match(installCommand(g), /^claude plugin install domain-driven-design --marketplace melodic-software\/claude-code-plugins --scope user$/)
 })
+
+test('two uninstalled entries are offered in list order, however long each lookup takes', async () => {
+  const slow = { ...HTML_PLAN, name: 'slow-plan', repo: 'example/slow' }
+  const listed = name => ({ plugins: [{ name, source: `./${name}` }] })
+  const fetchJson = async path => {
+    if (path.includes('example/slow')) await new Promise(resolve => setTimeout(resolve, 20))
+    if (path.includes('/commits?')) return commitsOn('2026-10-20T00:00:00Z')
+    return listed(path.includes('example/slow') ? 'slow-plan' : 'html-plan')
+  }
+  const { offers } = await findOffers({ entries: [slow, HTML_PLAN], installed: new Set(), dataDir: dataDir(), now: NOW, fetchJson })
+  assert.deepEqual(offers.map(o => o.name), ['slow-plan', 'html-plan'])
+})

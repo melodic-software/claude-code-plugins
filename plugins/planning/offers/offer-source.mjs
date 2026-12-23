@@ -115,8 +115,10 @@ export async function findOffers({
     .map(e => ({ name: e.name, invoke: e.invoke }))
   const offers = []
   if (unattended || !usable(dataDir)) return { planners, offers }
-  for (const e of entries.filter(x => !installed.has(x.name))) {
-    const rec = await lookup(e, { dataDir, now, fetchJson })
+  const missing = entries.filter(e => !installed.has(e.name))
+  const records = await Promise.all(missing.map(e => lookup(e, { dataDir, now, fetchJson })))
+  for (const [i, e] of missing.entries()) {
+    const rec = records[i]
     if (rec.error || !rec.listed) continue
     const f = freshness(rec.lastCommit, now)
     if (f === 'stale') continue
