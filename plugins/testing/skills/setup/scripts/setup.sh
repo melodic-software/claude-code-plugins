@@ -100,23 +100,13 @@ apply() {
   for e in ${inc[@]+"${inc[@]}"} ${exc[@]+"${exc[@]}"} ${ena[@]+"${ena[@]}"} ${dis[@]+"${dis[@]}"} ${dirs[@]+"${dirs[@]}"} ${ext[@]+"${ext[@]}"} ${rules[@]+"${rules[@]}"}; do
     [[ "$e" != *[$'\n\r']* ]] || die "a flag value holds a line break"
   done
-  if [[ -f "$new" ]]; then
-    f="$new"
-  else
-    if [[ -f "$docs" ]]; then
-      blk="$(awk -v MODE=config -f "$LOADER" "$docs")" || die "$docs does not parse (see above)"
-      read -r from to <<<"$(awk -F'\t' '$1 == "block" { print $3, $4 }' <<<"$blk")"
-    fi
-    if [[ -n "$from" ]]; then
-      f="$docs"
-    else
-      f="$new"
-    fi
+  f="$new"
+  if [[ ! -f "$new" && -f "$docs" ]]; then
+    blk="$(awk -v MODE=config -f "$LOADER" "$docs")" || die "$docs does not parse (see above)"
+    read -r from to <<<"$(awk -F'\t' '$1 == "block" { print $3, $4 }' <<<"$blk")"
+    [[ -z "$from" ]] || f="$docs"
   fi
   d="${f%/*}"
-  for l in "$d" "$f"; do
-    [[ ! -L "$l" ]] || die "refusing to write through a symlink: $l"
-  done
   [[ ! -L "$ROOT/docs" ]] || die "refusing to write through a symlink: $ROOT/docs"
   [[ ! -e "$f" || -f "$f" ]] || die "$f is not a regular file"
   if [[ ${#ena[@]} -gt 0 || ${#dis[@]} -gt 0 ]]; then
@@ -176,15 +166,15 @@ apply() {
       sed -n "$((to + 1)),\$p" "$f"
     } >"$tmp"
   else
-    [[ "$f" != "$new" || ! -f "$f" ]] ||
+    if [[ -f "$f" ]]; then
       keep="$(plain_text "$f" |
         awk '/^[^ \t#]/ { k = /^pixel_tolerance[ \t]*:/ } k || /^(e2e_driver|reuse_running_instance|browser_driver|map_unit|map_entry_points|map_report_order|file_findings|file_findings_floor|tdd_refactor_step|first_test)[ \t]*:/')"
-    printf '# Test-file scope and rule levels for the testing plugin (/testing:setup).\n%s%s' "$y" "${keep:+$keep$'\n'}" >"$tmp"
-    [[ "$f" != "$new" || ! -f "$f" ]] ||
       plain_text "$f" | sed -n 's/^feature_map_dir[[:blank:]]*:[[:blank:]]*//p' |
-      while IFS= read -r v; do
-        printf 'setup: dropped the retired feature_map_dir line (%s); convert a legacy map there with /app-control:map refresh <path>\n' "$v"
-      done | LC_ALL=C tr -d '\000-\010\013-\037\177' >&2
+        while IFS= read -r v; do
+          printf 'setup: dropped the retired feature_map_dir line (%s); convert a legacy map there with /app-control:map refresh <path>\n' "$v"
+        done | LC_ALL=C tr -d '\000-\010\013-\037\177' >&2
+    fi
+    printf '# Test-file scope and rule levels for the testing plugin (/testing:setup).\n%s%s' "$y" "${keep:+$keep$'\n'}" >"$tmp"
   fi
   mv -f "$tmp" "$f" || die "cannot write $f"
   if ! got="$(env -u CLAUDE_PROJECT_DIR bash "$RESOLVER" --root "$ROOT")" ||
@@ -207,7 +197,7 @@ check() {
     printf '%s\n' "$cfg"
   fi
 
-  local k v extra=() ext_files=""
+  local k v extra=() globs=() ext_files=""
   while IFS=$'\t' read -r k v; do
     case "$k" in
       adapter_dirs) for f in "$v"/*.yaml; do [[ -f "$f" ]] && extra+=("$f"); done ;;
@@ -216,6 +206,7 @@ check() {
         k="${k#extend.}"
         ext_files+="${k%.files}"$'\tfiles\t'"$v"$'\n'
         ;;
+      hook.uncovered) globs+=("$v") ;;
       *) ;;
     esac
   done <<<"$cfg"
@@ -347,8 +338,6 @@ check() {
     printf '  If testing, read docs/conventions/testing.md (the testing conventions).\n'
 
   printf '\n== hook-entry ==\n'
-  local globs=()
-  while IFS=$'\t' read -r key val; do [[ "$key" == hook.uncovered ]] && globs+=("$val"); done <<<"$cfg"
   printf 'none: test-quality findings come from /testing:audit on demand, not a per-edit hook\n'
   ((${#globs[@]} == 0)) ||
     printf '/testing:audit scans %s too; the test-weaken hook skips them, since no shipped row matches them.\n' "${globs[*]}"
