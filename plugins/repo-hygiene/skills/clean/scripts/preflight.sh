@@ -45,16 +45,19 @@ fi
 RUNTIME_PROCS=""
 UNATTRIBUTED="n/a (unscoped)"
 RESOLVED_ROOTS=()
+ESCAPED_ROOTS=()
 for r in "${ROOTS[@]}"; do
-  abs="$(cd "$r" 2>/dev/null && pwd -P)" && RESOLVED_ROOTS+=("${abs%/}")
+  abs="$(cd "$r" 2>/dev/null && pwd -P)" || continue
+  RESOLVED_ROOTS+=("${abs%/}")
+  ESCAPED_ROOTS+=("$(printf '%s' "${abs%/}" | sed 's/[][\\.*^$+?(){}|/]/\\&/g')")
 done
 
 owner_root() {
-  local text="$1" best="" r esc
-  for r in "${RESOLVED_ROOTS[@]}"; do
+  local text="$1" best="" i r
+  for i in "${!RESOLVED_ROOTS[@]}"; do
+    r="${RESOLVED_ROOTS[$i]}"
     ((${#r} > ${#best})) || continue
-    esc="$(printf '%s' "$r" | sed 's/[][\\.*^$+?(){}|/]/\\&/g')"
-    [[ "$text" =~ (^|[^[:alnum:]_./-])${esc}(/|[^[:alnum:]_./-]|$) ]] && best="$r"
+    [[ "$text" =~ (^|[^[:alnum:]_./-])${ESCAPED_ROOTS[$i]}(/|[^[:alnum:]_./-]|$) ]] && best="$r"
   done
   printf '%s' "$best"
 }
@@ -101,8 +104,8 @@ elif command -v tasklist >/dev/null 2>&1; then
   [[ -z "$RUNTIME_PROCS" ]] || RUNTIME_PROCS+=" (unscoped)"
 fi
 
-RECENT_BUILD="$(find "${ROOTS[@]}" -name project.assets.json -mmin "-${RECENT_BUILD_MINUTES}" \
-  ! -path "$CLEAN_FIND_EXCLUDE_GIT" 2>/dev/null | head -3 | tr '\n' '; ')"
+RECENT_BUILD="$(find "${ROOTS[@]}" -path "${CLEAN_FIND_EXCLUDE_GIT%/*}" -prune -o \
+  -name project.assets.json -mmin "-${RECENT_BUILD_MINUTES}" -print 2>/dev/null | head -3 | tr '\n' '; ')"
 
 IDE_OPEN=""
 if command -v tasklist >/dev/null 2>&1; then

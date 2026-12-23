@@ -155,13 +155,10 @@ if [[ $REFUSED -eq 0 ]]; then
   fi
 fi
 
-for op_name in MERGE_HEAD rebase-merge rebase-apply CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG; do
-  op_file="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-path "$op_name" 2>/dev/null | tr -d '\r')"
-  if [[ -n "$op_file" && -e "$op_file" ]]; then
-    refuse "operation in progress: $op_file; finish or abort it, then re-run git-branch-audit.sh"
-    break
-  fi
-done
+IFS=$'\t' read -r _ op_file < <(clean_operations_in_progress "$REPO_ROOT")
+if [[ -n "$op_file" ]]; then
+  refuse "operation in progress: $op_file; finish or abort it, then re-run git-branch-audit.sh"
+fi
 
 DEFAULT_BRANCH="$(clean_default_branch "$REPO_ROOT")"
 CURRENT_BRANCH="$(git -C "$REPO_ROOT" branch --show-current 2>/dev/null | tr -d '\r')"

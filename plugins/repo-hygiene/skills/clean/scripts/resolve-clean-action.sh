@@ -31,9 +31,7 @@ fi
 joined="$(printf '%s ' "$@" | tr '[:upper:]' '[:lower:]')"
 
 resolve_token() {
-  local t
-  t="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
-  case "$t" in
+  case "${1,,}" in
     scan | inventory | space | audit | report | show)
       printf 'scan'
       ;;
@@ -106,8 +104,10 @@ fleet_tier() {
 }
 
 sel=""
+actions=()
 for token in "$@"; do
   t="$(resolve_token "$token")"
+  actions+=("$t")
   case "$t" in
     caches | build | git)
       if [[ -z "$sel" ]]; then
@@ -127,10 +127,8 @@ fi
 canonical=""
 note=""
 
-first_action="$(resolve_token "$1")"
-second_action="$(resolve_token "${2:-}")"
-if [[ -n "$first_action" && $# -ge 2 && -z "$second_action" ]] && ! has_fleet_indicator "$joined"; then
-  canonical="$first_action"
+if [[ -n "${actions[0]}" && $# -ge 2 && -z "${actions[1]}" ]] && ! has_fleet_indicator "$joined"; then
+  canonical="${actions[0]}"
   shift
   note="$*"
   note="${note#"${note%%[![:space:]]*}"}"
@@ -138,8 +136,7 @@ if [[ -n "$first_action" && $# -ge 2 && -z "$second_action" ]] && ! has_fleet_in
 fi
 
 if [[ -z "$canonical" ]]; then
-  for token in "$@"; do
-    hit="$(resolve_token "$token")"
+  for hit in "${actions[@]}"; do
     if [[ "$hit" == "all" ]] && is_fleet_phrase "$joined"; then
       hit="$(fleet_tier "$joined")"
     fi

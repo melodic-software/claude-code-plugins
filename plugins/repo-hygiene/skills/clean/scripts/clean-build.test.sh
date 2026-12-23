@@ -111,6 +111,38 @@ out="$(run_b3 --apply --include-caches --manifest "$MANI3")"
 assert_contains "caches line accepted with --include-caches" "$out" "Removed: .pytest_cache"
 assert_file_absent "cache target removed with --include-caches" "$TEST_TMPDIR/b3/.pytest_cache/c"
 
+git init "$TEST_TMPDIR/b4" >/dev/null 2>&1
+mkdir -p "$TEST_TMPDIR/b4/bin/deep/er" "$TEST_TMPDIR/b4/target/deep/er"
+echo tracked >"$TEST_TMPDIR/b4/bin/deep/er/kept.txt"
+echo art >"$TEST_TMPDIR/b4/bin/loose.dll"
+echo secret >"$TEST_TMPDIR/b4/target/deep/er/.env.local"
+git -C "$TEST_TMPDIR/b4" add bin/deep/er/kept.txt
+out="$(bash -c "cd '$TEST_TMPDIR/b4' && bash '$BUILD' --dry-run")"
+assert_contains "a tracked file deep in a build dir protects the dir" "$out" "Skip (protected): bin"
+assert_contains "an untracked secret deep in a build dir protects the dir" "$out" "Skip (protected descendant): target"
+assert_contains "protected dirs are not planned" "$out" "Summary: planned=0 bytes=0"
+
+# shellcheck source=lib/clean-common.sh
+source "$SCRIPT_DIR/lib/clean-common.sh"
+B4="$TEST_TMPDIR/b4"
+for rel in .env conf.d/.env.d/x a/b.local.json a/b.local.jsonc a/b.local.md x.csproj.user x.sln.docstates.suo \
+  x.suo a/.vscode/s .idea/w .azure-cli/t .aws/c .gcloud/c .codex/config.toml .codex/hooks.json .codex/rules/r \
+  .claude/skills/s/data/d node_modules/m .venv/v a/vendor/v; do
+  rc=0
+  clean_path_is_protected "$B4" "$B4/$rel" || rc=$?
+  assert_exit "protected: $rel" 0 "$rc"
+done
+for rel in a/env b.local.txt vendored/v .codex/logs/l .claude/skills/s/x suo a/myvendor/v; do
+  rc=0
+  clean_path_is_protected "$B4" "$B4/$rel" || rc=$?
+  assert_exit "not protected: $rel" 1 "$rc"
+done
+
+for case in 0=0_B 1023=1023_B 1024=1.0_KB 1536=1.5_KB 1047552=1023.0_KB 1048576=1.0_MB 1073741823=1024.0_MB 1610612736=1.5_GB; do
+  got="$(clean_human_size "${case%%=*}")"
+  assert_exit "size of ${case%%=*} bytes" "${case#*=}" "${got/ /_}"
+done
+
 if [[ $FAILED -ne 0 ]]; then
   echo "FAILED: $FAILED test(s)"
   exit 1
