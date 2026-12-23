@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/harness-ops/skills/audit-performance/scripts/test_audit_performance.py
+# test-scope: plugins/harness-ops/skills/audit-performance/scripts/test_audit_performance.py plugins/harness-ops/skills/audit-performance/scripts/test_audit_performance_handoff.py
 # test-scope: docs/contracts/candidate-handoff/candidate-handoff.schema.json
 set -euo pipefail
 
@@ -30,7 +30,7 @@ if [[ -z "$FLOOR_MET" ]]; then
 fi
 
 if [[ "${CI_SKIP_PYTHON_UNIT:-}" != "1" ]]; then
-  (cd "$SCRIPT_DIR" && "$PYTHON" -m unittest -v test_audit_performance)
+  (cd "$SCRIPT_DIR" && "$PYTHON" -m unittest -v test_audit_performance test_audit_performance_handoff)
 fi
 
 WORK="$(mktemp -d)"
