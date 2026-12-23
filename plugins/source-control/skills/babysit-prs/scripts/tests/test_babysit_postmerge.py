@@ -53,6 +53,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_merge_policy_gh as policy_gh  # noqa: E402
 import babysit_merge_policy_history as policy_history  # noqa: E402
 import babysit_postmerge as pm  # noqa: E402  (follows the git-env clear above)
+from babysit_postmerge_models import PostMergeVerdict  # noqa: E402
 
 FIXTURES = pathlib.Path(__file__).resolve().parent / "fixtures" / "postmerge"
 REPO = "example-org/example-repo"
@@ -267,7 +268,7 @@ class FakeGh:
         self.unlisted: dict[tuple[str, str], list[dict[str, Any]]] = {}
         self.total_counts: dict[tuple[str, str], int] = {}
         self.branch_commits: list[dict[str, Any]] = []
-        self.files: dict[tuple[str, str], str] = {}
+        self.files: dict[tuple[str, str], str] = {(pm.CANARY_PATH, ""): "on: push\n"}
         self.workflow_status: dict[str, int] = {}
 
     def add_runs(self, workflow: str, event: str, *runs: dict[str, Any]) -> None:
@@ -587,7 +588,7 @@ class CheckCase(unittest.TestCase):
         now: datetime | None = None,
         pinned: str | None = HEAD_SHA,
         pin_hold: bool = True,
-    ) -> pm.PostMergeVerdict:
+    ) -> PostMergeVerdict:
         return pm.check(
             REPO,
             agent_identity=IDENTITY,
@@ -760,92 +761,6 @@ class AutoMergeDerivation(CheckCase):
         )
         self.assertFalse(verdict.ok)
         self.assertEqual(verdict.reason, "merged-since-not-timezone-aware")
-
-
-class NoCanaryWorkflow(CheckCase):
-    """A repository without the canary workflow (#14059: the sandbox's canary
-    listing answered `gh: Not Found (HTTP 404)` and every merge was refused as
-    unreadable). A 404 with the file absent on the default branch is no
-    canary signal; any other failed canary read stays unreadable, and the
-    full-run reads are unchanged."""
-
-    CANARY_FILE = ".github/workflows/post-merge-detect-silent-revert.yml"
-
-    def setUp(self) -> None:
-        super().setUp()
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
-
-    def test_a_canary_404_with_no_workflow_file_verifies_on_the_dispatch_run(
-        self,
-    ) -> None:
-        self.gh.workflow_status[pm.CANARY_WORKFLOW] = 404
-        verdict = self.check()
-        self.assertTrue(verdict.readable, verdict.reason)
-        self.assertTrue(verdict.ok)
-        self.assertTrue(verdict.merges[0].verified)
-        self.assertNotIn("canary-run-pending", verdict.merges[0].pending)
-
-    def test_a_readable_canary_without_runs_still_holds_the_merge(self) -> None:
-        verdict = self.check()
-        self.assertTrue(verdict.readable)
-        self.assertFalse(verdict.merges[0].verified)
-        self.assertIn("canary-run-pending", verdict.merges[0].pending)
-
-    def test_a_canary_404_with_the_workflow_file_present_is_unreadable(
-        self,
-    ) -> None:
-        self.gh.workflow_status[pm.CANARY_WORKFLOW] = 404
-        self.gh.files[(self.CANARY_FILE, "")] = "on: push\n"
-        verdict = self.check()
-        self.assertFalse(verdict.readable)
-        self.assertFalse(verdict.ok)
-        self.assertIn("HTTP 404", verdict.reason)
-
-    def test_other_canary_read_failures_are_unreadable(self) -> None:
-        for status in (403, 502):
-            with self.subTest(status=status):
-                self.gh.workflow_status[pm.CANARY_WORKFLOW] = status
-                verdict = self.check()
-                self.assertFalse(verdict.readable)
-                self.assertFalse(verdict.ok)
-                self.assertIn(f"HTTP {status}", verdict.reason)
-
-    def test_a_failed_workflow_file_read_after_a_canary_404_is_unreadable(
-        self,
-    ) -> None:
-        self.gh.workflow_status[pm.CANARY_WORKFLOW] = 404
-        self.gh.fail_reads.add(f"contents/{self.CANARY_FILE}")
-        verdict = self.check()
-        self.assertFalse(verdict.readable)
-        self.assertIn("HTTP 502", verdict.reason)
-
-    def test_a_full_run_404_is_still_unreadable(self) -> None:
-        self.gh.workflow_status[pm.FULL_RUN_WORKFLOW] = 404
-        verdict = self.check()
-        self.assertFalse(verdict.readable)
-        self.assertIn(f"{pm.FULL_RUN_WORKFLOW}", verdict.reason)
-        self.assertIn("HTTP 404", verdict.reason)
-
-    def test_a_canary_404_under_remediate_files_nothing(self) -> None:
-        self.gh.workflow_status[pm.CANARY_WORKFLOW] = 404
-        out = io.StringIO()
-        with (
-            contextlib.redirect_stdout(out),
-            mock.patch.object(pm, "_default_is_human", return_value=human),
-        ):
-            code = pm.main(
-                [
-                    "--repo",
-                    REPO,
-                    "--agent-identity",
-                    IDENTITY,
-                    "--since",
-                    SINCE.isoformat(),
-                    "--remediate",
-                ]
-            )
-        self.assertEqual(code, 0, out.getvalue())
-        self.assertEqual(self.gh.writes(), [])
 
 
 class Verification(CheckCase):

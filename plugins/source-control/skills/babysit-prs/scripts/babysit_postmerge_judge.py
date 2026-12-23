@@ -222,8 +222,9 @@ def _judge(*args: Any, **kwargs: Any) -> MergeState:
     green_canary = [
         r for r in canaries if ctx.outcome(r, attributable=False)[0] == GREEN
     ]
+    no_canary = req.canary_runs is None or (not canaries and ctx.canary_removed())
     _judge_pin(req, work)
-    if green_dispatch and (green_canary or req.canary_runs is None):
+    if green_dispatch and (green_canary or no_canary):
         work.verified_at = max(
             min(r.created_at for r in runs)
             for runs in (green_dispatch, green_canary)
@@ -231,7 +232,7 @@ def _judge(*args: Any, **kwargs: Any) -> MergeState:
         )
     if not green_dispatch:
         work.pending.append("dispatch-run-pending")
-    if not green_canary and req.canary_runs is not None:
+    if not green_canary and not no_canary:
         work.pending.append("canary-run-pending")
     _judge_full_runs(req, work)
     _judge_canaries(req, work)
