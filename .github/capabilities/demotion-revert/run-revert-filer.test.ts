@@ -1,3 +1,4 @@
+// test-scope: .github/capabilities/demotion-revert/run-revert-filer.ts .github/scripts/lib/step-runtime.mjs
 import assert from "node:assert/strict";
 import {
   chmodSync,
