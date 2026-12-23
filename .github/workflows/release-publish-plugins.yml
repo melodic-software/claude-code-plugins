@@ -2,23 +2,19 @@ name: Release Publish Plugins
 
 on:
   schedule:
-    - cron: '41 6 * * *'
+    - cron: '41 6,18 * * *'
   push:
     branches: [main]
     paths: ['.changes/**']
-  workflow_run:
-    workflows: [PR Require Checks]
-    types: [completed]
-    branches: [release/plugins]
   workflow_dispatch:
     inputs:
       action:
         description: >-
           build: open the release pull request, or rebuild it when main changed
           a file it changes, when it has a merge conflict, or when its ci-status
-          failed on a base behind main with no hold label. merge: check it
-          against main's live tip, then queue the head that passed; a failed
-          check rebuilds it instead.
+          failed on a base behind main with no hold label. merge: 1-click Ship
+          Now — check the release pull request against main's live tip, then
+          queue the head that passed; a failed check rebuilds it instead.
         type: choice
         options: [build, merge]
         default: build
@@ -26,20 +22,15 @@ on:
 permissions: {}
 
 concurrency:
-  group: >-
-    ${{ github.event_name == 'workflow_run'
-    && !(github.event.workflow_run.head_repository.full_name == github.repository
-    && github.event.workflow_run.head_branch == 'release/plugins')
-    && format('release-plugins-skip-{0}', github.run_id) || 'release-plugins' }}
-  cancel-in-progress: ${{ github.event_name != 'push' && github.event_name != 'workflow_run' }}
+  group: release-plugins
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
   merge:
     name: Merge
     if: >-
-      github.ref == 'refs/heads/main' && inputs.action != 'build'
-      && (github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
-      && github.event.workflow_run.head_branch == 'release/plugins')
+      github.ref == 'refs/heads/main' && github.event_name != 'push'
+      && inputs.action != 'build'
     environment:
       name: plugin-release
       deployment: false
@@ -132,7 +123,11 @@ jobs:
   build:
     name: Build
     needs: [merge]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && ((inputs.action || 'merge') != 'merge' || needs.merge.outputs.rebuild == 'true') }}
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main'
+      && (github.event_name == 'push'
+      || inputs.action == 'build'
+      || needs.merge.outputs.rebuild == 'true') }}
     environment:
       name: plugin-release
       deployment: false

@@ -42,13 +42,19 @@ else
   fail "the workflow does not invoke run-release-blocker.ts"
 fi
 
-for line in '    workflows: [PR Require Checks]' '    branches: [release/plugins]' \
-  "      && github.event.workflow_run.head_branch == 'release/plugins')" \
-  "    && !(github.event.workflow_run.head_repository.full_name == github.repository" \
-  "    && github.event.workflow_run.head_branch == 'release/plugins')" \
-  "  cancel-in-progress: \${{ github.event_name != 'push' && github.event_name != 'workflow_run' }}"; do
+for line in "    - cron: '41 6,18 * * *'" \
+  "  group: release-plugins" \
+  "  cancel-in-progress: \${{ github.event_name != 'push' }}" \
+  "      github.ref == 'refs/heads/main' && github.event_name != 'push'" \
+  "      && (github.event_name == 'push'" \
+  "        options: [build, merge]"; do
   if grep -qxF -- "$line" "$WORKFLOW"; then ok "the workflow carries '${line#"${line%%[! ]*}"}'"; else fail "the workflow lost '$line'"; fi
 done
+if ! grep -qE '^  workflow_run:' "$WORKFLOW"; then
+  ok "the workflow drops workflow_run so release PRs wait for the 2x/day train or Ship Now"
+else
+  fail "the workflow still triggers merge on workflow_run"
+fi
 
 BIN="$TMP_ROOT/bin"
 mkdir -p "$BIN"
