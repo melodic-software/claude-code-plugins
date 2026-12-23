@@ -165,7 +165,8 @@ takes `on` or `off`; leave it out for `auto`. A repository's
 `native_suggestions` in `<home>/planning.yaml` beats this option; a personal
 `<home>/planning.local.yaml` beats that ([`reference/config.md`](reference/config.md)
 "Convention-home keys"). A run called with `--unattended` never suggests one and writes
-`Withheld suggestion (unattended): /<name>` instead. An invalid value is named and that layer
+`Withheld suggestion (unattended): /<name>` instead: `/planning:plan` at any value,
+`/planning:draft-goal-condition` at any value but `off`. An invalid value is named and that layer
 dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value.
 
 **`use_emoji_question_markers`.** The anchors are on by default. On the page surface they sit on

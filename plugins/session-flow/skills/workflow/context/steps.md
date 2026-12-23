@@ -231,7 +231,7 @@ Prove the change achieved its intent, with evidence.
 
 Session analysis and learning codification: the self-improvement loop. Invoke the sibling `retro`
 skill (`/session-flow:retro`, or `/session-flow:retro quick` under context pressure). Score trends
-across sessions are `/session-flow:audit-sessions trends`.
+across CI lane sessions are `/session-flow:audit-sessions trends`.
 Its history holds CI lane runs; a session retro gives no score.
 
 - When the `/session-flow:retro` report lists a "Missed or hard-to-find skill" finding marked as a

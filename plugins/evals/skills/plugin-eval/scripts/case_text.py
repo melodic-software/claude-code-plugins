@@ -1,6 +1,6 @@
 """Text checks for letter-case and emphasis edits, which run no eval case. LITERAL_TEXT_RE matches
-text whose exact form a reader can copy or run: code spans, double-quoted text, link targets,
-angle-bracket placeholders and `$` references. Shared by `diff_hunks.py` and `select_mapping.py`.
+text whose exact form a reader can copy or run: code spans, text in straight or curly double
+quotes, link targets, angle-bracket placeholders and `$` references. Shared by `diff_hunks.py` and `select_mapping.py`.
 Python 3.8+, standard library only.
 """
 
@@ -9,16 +9,18 @@ from __future__ import annotations
 import re
 
 LITERAL_TEXT_RE = re.compile(
-    r"(?P<ticks>`+).+?(?P=ticks)|\"[^\"]*\"|\]\([^)]*\)|<[^<>]*>|\$\{?\w+\}?", re.DOTALL
+    r"(?P<ticks>`+).+?(?P=ticks)|\"[^\"]*\"|\u201c[^\u201d]*\u201d"
+    r"|\]\([^)]*\)|<[^<>]*>|\$\{?\w+\}?",
+    re.DOTALL,
 )
 LITERAL_MARK = "\ue000"
-UNPAIRED_RE = re.compile(r"[\"`]")
+UNPAIRED_RE = re.compile(r"[\"`\u201c\u201d]")
 EMPHASIS_RE = re.compile(
     r"(?<![\w*/.:-])(?P<mark>\*{1,3})(?=[^\s*_./])(?P<text>.+?)(?<=[^\s*_/])(?P=mark)(?![\w*/]|[.:-]\w)",
     re.DOTALL,
 )
 PLAIN_WORD_RE = re.compile(
-    r"[(\[{*'\u2018\u201c]*(?P<core>[^\W\d_]+(?:['\u2019-][^\W\d_]+)*)[)\]}*'\u2019\u201d.,;:!?\u2026]*"
+    r"[(\[{*'\u2018]*(?P<core>[^\W\d_]+(?:['\u2019-][^\W\d_]+)*)[)\]}*'\u2019.,;:!?\u2026]*"
 )
 WORD_PART_RE = re.compile(r"['\u2019-]")
 FENCE_LINE_RE = re.compile(r"^[ \t>]*(?:[-*+][ \t]+|\d+[.)][ \t]+)*(`{3,}|~{3,})(.*)$")

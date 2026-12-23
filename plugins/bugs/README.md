@@ -113,7 +113,7 @@ Two surfaces with two different owners.
 |--------|------|--------|
 | `output_dir` | directory | Where `--file` writes reports. **Leave unset** and reports go to the plugin's own persistent data directory. Set it to a path in your repository if you want bug reports committed alongside your code. |
 | `gotchas_file` | file | A Markdown file of your own whose `## Gotchas` section `scan` and `write` read in every repository. |
-| `native_suggestions` | `off` or `on`, default `off` | Whether `write` suggests a Claude Code command only you can run, `/bug`. A repository's `native_suggestions` in `bugs.yaml` beats it; a personal `bugs.local.md` beats that. A run called with `--unattended` never suggests one and writes `Withheld suggestion (unattended): /bug` instead. |
+| `native_suggestions` | `off` or `on`, default `off` | Whether `write` suggests a Claude Code command only you can run, `/bug`. A repository's `native_suggestions` in `bugs.yaml` beats it; a personal `bugs.local.md` beats that. A run called with `--unattended` never suggests one and, with the value `on`, writes `Withheld suggestion (unattended): /bug` instead; with `off` it writes neither. |
 
 Changes to them go through Claude Code's own plugin configuration. When checking when Claude Code
 prompts for the value and where it stores it, fetch
