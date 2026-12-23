@@ -105,7 +105,6 @@ def same_dir(a, b):
 
 
 def until(pred, seconds, interval=0.05):
-    """The first truthy pred() within seconds, else its last value."""
     deadline = time.monotonic() + seconds
     while not (value := pred()) and time.monotonic() < deadline:
         time.sleep(interval)
@@ -117,7 +116,6 @@ def write_settings(d, data):
 
 
 def state_frames(resp, pick=lambda state: state):
-    """Read state frames on a thread; returns (list of pick(state), event set at the first one)."""
     frames, ready = [], threading.Event()
 
     def read():
@@ -147,7 +145,6 @@ class ServerCase(unittest.TestCase):
 
     @classmethod
     def use_repo(cls):
-        """Move the data dir into a new git repository, as a real session has it."""
         cls.repo = git_repo(cls.tmp / "repo")
         cls.dir = cls.repo / ".work" / "topic" / "interview-surface"
         cls.dir.mkdir(parents=True)
@@ -1366,8 +1363,6 @@ class WaitCase(ServerCase):
 
 
 class OpsCase(WaitCase):
-    """WaitCase with helpers to decide questions and read their states."""
-
     def decide(self, qid, kind="accept", **extra):
         code, data = self.post({"id": qid, "kind": kind, **extra})
         self.assertEqual(code, 200, data)
