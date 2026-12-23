@@ -30,8 +30,7 @@ export function parseArgs(argv, pluginRoot) {
     needsTools: [],
     use: 'task',
     context: null,
-    vendorOrder: ['claude', 'codex', 'gemini'],
-    vendorOrderSet: false,
+    vendorOrder: null,
     now: null,
   }
 
@@ -106,7 +105,6 @@ export function parseArgs(argv, pluginRoot) {
         break
       case '--vendor-order': {
         const raw = needVal()
-        opts.vendorOrderSet = true
         opts.vendorOrder = raw
           ? raw
               .split(',')
