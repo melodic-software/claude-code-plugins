@@ -14,8 +14,7 @@ source "$CG_DIR/payload.sh"
 
 START_EPOCH=${EPOCHREALTIME:-0}
 
-INPUT=""
-cg::read_payload_to INPUT || INPUT=""
+INPUT=$(cg::read_payload) || INPUT=""
 
 # Claude Code sets agent_id when a subagent compacts, and that leaves the main
 # session's context whole: https://code.claude.com/docs/en/changelog#2-1-323

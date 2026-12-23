@@ -25,3 +25,9 @@ cg::read_payload_to() {
   [[ -n "$__cg_input" ]] || return 1
   printf -v "$__cg_dest" '%s' "$__cg_input"
 }
+
+cg::read_payload() {
+  local __cg_buf=""
+  cg::read_payload_to __cg_buf || return 1
+  printf '%s' "$__cg_buf"
+}
