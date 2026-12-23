@@ -13,7 +13,7 @@ import babysit_merge_holds_cli as _cli
 import babysit_merge_policy_diff as _diff
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_types as _types
-from babysit_util import CommandOptions, is_json_array, json_array, json_object
+from babysit_util import CommandOptions, dig, is_json_array, json_array, json_object
 from diff_risk import Floor
 
 
@@ -152,7 +152,7 @@ def base_tip(owner: str, name: str, base: str) -> str:
     sha = listed_tip(owner, name, base)
     if sha is None:
         status, answer = _gh._get(f"repos/{owner}/{name}/git/ref/heads/{base}")
-        sha = json_object(json_object(answer).get("object")).get("sha")
+        sha = dig(answer, "object", "sha")
         if (
             status != 200
             or not isinstance(sha, str)

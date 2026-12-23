@@ -14,18 +14,13 @@ sys.dont_write_bytecode = True
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import interview_server as _server  # noqa: E402
 import schema as _schema  # noqa: E402
+from interview_responses import proposal_answer, rebuild_responses  # noqa: E402
+from interview_store import EMPTY_RESPONSES, load_json  # noqa: E402
 from round_inspect import effective  # noqa: E402
 from round_store import load, plugin_version, read_input  # noqa: E402
 
-_server_mod: Any = _server
 _schema_mod: Any = _schema
-
-EMPTY_RESPONSES: dict[str, Any] = cast(dict[str, Any], _server_mod.EMPTY_RESPONSES)
-load_json: Any = _server_mod.load_json
-proposal_answer: Any = _server_mod.proposal_answer
-rebuild_responses: Any = _server_mod.rebuild_responses
 
 LEDGER_VERSION = re.compile(r"^Planning version: *(\d+\.\d+\.\d+\S*)", re.M)
 

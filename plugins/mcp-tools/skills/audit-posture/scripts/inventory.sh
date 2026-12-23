@@ -145,8 +145,10 @@ add_rows() {
     | if $t == "null" then "found-empty"
       elif $t == "object" then ("found", ($m | to_entries[] | {scope: $s, name: .key, cfg: .value}))
       elif $t == "string" or $t == "array" then "skipped"
-      else error("non-object server map") end' <"$1" 2>/dev/null | tr -d '\r')" ||
+      else error("non-object server map") end' 2>/dev/null <"$1" | tr -d '\r')" || {
+    jq empty <"$1" >/dev/null 2>&1 || die_json "unparsable JSON" "$4"
     die_json "non-object server map" "$4"
+  }
   STATUS="${out%%$'\n'*}"
   [[ "$STATUS" == "skipped" ]] && STATUS="$SKIPPED_TEXT"
   if [[ "$out" == *$'\n'* ]]; then
@@ -164,7 +166,6 @@ add_file_source() {
     exit 2
   fi
   if [[ -f "$2" ]]; then
-    jq empty <"$2" >/dev/null 2>&1 || die_json "unparsable JSON" "$shown"
     add_rows "$2" "$1" "$3" "$shown"
     add_source "$1" "$shown" "$STATUS"
     return 0
@@ -429,12 +430,13 @@ def img_of:
     ["-i", "-t", "-d", "-it", "-ti", "-itd", "-dit", "--rm", "--init", "--privileged", "--read-only",
      "--interactive", "--tty", "--detach", "-P", "--publish-all", "--no-healthcheck", "--oom-kill-disable",
      "-q", "--quiet"]; false);
+def no_package($launcher; $pin): {launcher: $launcher, package: "-", pin: $pin, publisher: "-"};
 # pkgrow: allow maps the raw spec to {package, pin, pub} when it fits a grammar, else null.
 def pkgrow($l; $spec; allow):
-  if $spec == null or $spec == "" then {launcher: $l, package: "-", pin: "not-a-package", publisher: "-"}
-  elif ($spec | length) > 4096 then {launcher: $l, package: "-", pin: "unparsed", publisher: "-"}
+  if $spec == null or $spec == "" then no_package($l; "not-a-package")
+  elif ($spec | length) > 4096 then no_package($l; "unparsed")
   else ($spec | allow) as $k
-  | if $k == null then {launcher: $l, package: "-", pin: "unparsed", publisher: "-"}
+  | if $k == null then no_package($l; "unparsed")
     else {launcher: $l, package: $k.package, pin: $k.pin, publisher: $k.pub} end
   end;
 # py_index_url: the first custom Python index URL in a uv/uvx/pipx argument list, or null.
@@ -462,7 +464,7 @@ def stdio_row:
   . as $t
   | (($t[0] // "") | lc_base) as $b
   | ($t[1] // "") as $a1
-  | if ($t[0] // "") == unparsed_mark then {launcher: "local", package: "-", pin: "unparsed", publisher: "-"}
+  | if ($t[0] // "") == unparsed_mark then no_package("local"; "unparsed")
     elif $b == "npx" then pkgrow("npx"; $t[1:] | npm_pkg; npm_spec)
     elif $b == "npm" and ($a1 == "exec" or $a1 == "x") then pkgrow("npm-exec"; $t[2:] | npm_pkg; npm_spec)
     elif $b == "pnpm" and $a1 == "dlx" then pkgrow("pnpm-dlx"; $t[2:] | npm_pkg; npm_spec)
@@ -481,7 +483,7 @@ def stdio_row:
       ($t[1:] | map(shell_split[] | lc_base) | any(.[]; IN(.; runners[]))) as $wrapped
       | (($t[0] // "") | basename_of) as $n
       | if $n == "" then {launcher: "local", package: "-", pin: "not-a-package", publisher: "local"}
-        elif ($n | test("^[A-Za-z0-9._+-]+$") | not) then {launcher: "local", package: "-", pin: "unparsed", publisher: "-"}
+        elif ($n | test("^[A-Za-z0-9._+-]+$") | not) then no_package("local"; "unparsed")
         elif $wrapped then {launcher: "local", package: "-", pin: "wrapped", publisher: "local"}
         else {launcher: "local", package: $n, pin: "not-a-package", publisher: "local"} end
     end;
@@ -492,14 +494,14 @@ def classify:
      elif IN($c.type; "stdio", "http", "sse", "sdk") then $c.type
      else "unknown" end) as $transport
   | if $transport == "unknown" then
-      {launcher: "-", package: "-", pin: "unparsed", publisher: "-", sandboxed: "n/a"}
+      no_package("-"; "unparsed")
     elif $transport == "sdk" then
-      {launcher: "sdk", package: "-", pin: "n/a", publisher: "-", sandboxed: "n/a"}
+      no_package("sdk"; "n/a")
     elif $transport != "stdio" then
       ((if ($c.url | type) == "string" then $c.url else "" end) | url_parts(""; "https?"; "[?#].*")) as $m
-      | if $m == null then {launcher: "remote", package: "-", pin: "unparsed", publisher: "-", sandboxed: "n/a"}
+      | if $m == null then no_package("remote"; "unparsed")
         else {launcher: "remote", package: ($m.scheme + $m.host + $m.port), pin: "n/a",
-              publisher: $m.host, sandboxed: "n/a"} end
+              publisher: $m.host} end
     else
       # A command whose final path segment holds whitespace or any control character is a
       # command line, not a program path; a non-string command or argument cannot be read.
@@ -507,14 +509,14 @@ def classify:
       | ($c.args // []) as $args
       | ($cmd0 | if type == "string" then sub("^[[:space:]]+"; "") | sub("[[:space:]]+$"; "") else "" end) as $cmd
       | if ($cmd | test("[[:cntrl:]]")) or ($cmd | basename_of | test("[[:space:]]")) or ($cmd | contains("=")) then
-          {launcher: "local", package: "-", pin: "unparsed", publisher: "-", sandboxed: "no"}
+          no_package("local"; "unparsed")
         elif ($cmd0 | type) != "string" or ($args | type) != "array" or ($args | length) > 256
           or any($args[]; type != "string") then
-          {launcher: ([$cmd] | stdio_row | .launcher), package: "-", pin: "unparsed", publisher: "-", sandboxed: "no"}
-        else ([$cmd] + $args) | unwrap | stdio_row | . + {sandboxed: "no"}
+          no_package([$cmd] | stdio_row | .launcher; "unparsed")
+        else ([$cmd] + $args) | unwrap | stdio_row
         end
     end
-  | . + {transport: $transport};
+  | . + {transport: $transport, sandboxed: (if $transport == "stdio" then "no" else "n/a" end)};
 def rank: {managed: 5, "managed-settings": 4, local: 3, project: 2, user: 1}[.] // 0;
 def overridable: IN(.; "user", "local", "project", "file");
 def opt_out: IN(.; "user", "local", "file", "managed-settings");

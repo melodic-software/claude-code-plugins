@@ -41,19 +41,25 @@ const git = (dir, ...args) =>
 
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-function commitOf(ref) {
-  if (PIN.test(ref)) return ref;
-  if (ref !== "main") throw new Error(`ci-workflows ref is neither main nor a full commit sha: ${ref}`);
-  for (let attempt = 1; !mainTip; attempt += 1) {
+function retried(what, run) {
+  for (let attempt = 1; ; attempt += 1) {
     try {
-      const sha = execFileSync("git", ["ls-remote", REMOTE, "refs/heads/main"], { encoding: "utf8", env: ENV, stdio: ["ignore", "pipe", "pipe"] }).split("\t")[0];
-      if (!PIN.test(sha)) throw new Error(`no main tip in: ${sha}`);
-      mainTip = sha;
+      return run();
     } catch (error) {
-      if (attempt === ATTEMPTS) throw new Error(`git ls-remote of ci-workflows main failed: ${String(error.stderr || error.message).trim()}`);
+      if (attempt === ATTEMPTS) throw new Error(`${what} failed: ${String(error.stderr || error.message).trim()}`);
       pause(2000 * attempt);
     }
   }
+}
+
+function commitOf(ref) {
+  if (PIN.test(ref)) return ref;
+  if (ref !== "main") throw new Error(`ci-workflows ref is neither main nor a full commit sha: ${ref}`);
+  mainTip ??= retried("git ls-remote of ci-workflows main", () => {
+    const sha = execFileSync("git", ["ls-remote", REMOTE, "refs/heads/main"], { encoding: "utf8", env: ENV, stdio: ["ignore", "pipe", "pipe"] }).split("\t")[0];
+    if (!PIN.test(sha)) throw new Error(`no main tip in: ${sha}`);
+    return sha;
+  });
   return mainTip;
 }
 
@@ -69,15 +75,7 @@ function pinned(pin) {
   const work = mkdtempSync(join(CACHE, `${pin}-`));
   try {
     git(work, "init", "-q");
-    for (let attempt = 1; ; attempt += 1) {
-      try {
-        git(work, "fetch", "-q", "--depth", "1", "--no-tags", REMOTE, pin);
-        break;
-      } catch (error) {
-        if (attempt === ATTEMPTS) throw new Error(`git fetch of ci-workflows ${pin} failed: ${String(error.stderr || error.message).trim()}`);
-        pause(2000 * attempt);
-      }
-    }
+    retried(`git fetch of ci-workflows ${pin}`, () => git(work, "fetch", "-q", "--depth", "1", "--no-tags", REMOTE, pin));
     writeFileSync(join(work, "ready"), "");
     try {
       renameSync(work, dir);
@@ -104,10 +102,13 @@ export async function contractFilesAtPin(pin) {
 export async function contractAtPin(pin) {
   const root = mkdtempSync(join(tmpdir(), "ci-workflows-at-pin-"));
   try {
-    for (const path of [CONTRACT_FILES, ...(await contractFilesAtPin(pin))]) {
+    const write = (path, text) => {
       mkdirSync(dirname(join(root, path)), { recursive: true });
-      writeFileSync(join(root, path), await fetchAtPin(pin, path));
-    }
+      writeFileSync(join(root, path), text);
+    };
+    const manifest = await fetchAtPin(pin, CONTRACT_FILES);
+    write(CONTRACT_FILES, manifest);
+    for (const path of contractFiles(manifest)) write(path, await fetchAtPin(pin, path));
     return loadContract(root);
   } finally {
     rmSync(root, { recursive: true, force: true });

@@ -61,19 +61,9 @@ repo_root=$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')
 cd "$repo_root" || exit 2
 PROJECT_ROOT="$(il_realpath "$repo_root")"
 IL_ROOT="$PROJECT_ROOT"
-export IL_ROOT
 
 loaded_content() {
-  tr -d '\r' <"$1" | LC_ALL=C awk '
-    function uncomment(s,   p, q, out) {
-      while ((p = index(s, "<!--")) > 0) {
-        out = out substr(s, 1, p - 1)
-        q = index(substr(s, p + 4), "-->")
-        if (q == 0) { incomment = 1; pending = substr(s, p) "\n"; return out }
-        s = substr(s, p + q + 6)
-      }
-      return out s
-    }
+  tr -d '\r' <"$1" | LC_ALL=C awk "$(<"$SCRIPT_DIR/lib/uncomment.awk")"'
     incomment {
       pending = pending $0 "\n"
       close_at = index($0, "-->")
@@ -109,7 +99,7 @@ scope_roots() {
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
     rule_frontmatter_declares "$f" paths || printf '%s\t%s\n' "$scope" "$f"
-  done < <(find "$base/rules" -name '*.md' -type f 2>/dev/null | LC_ALL=C sort)
+  done < <(rule_files "$base/rules")
 }
 
 USER_DIR="${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}"
@@ -127,16 +117,7 @@ relpath() {
 }
 
 if [[ "$mode" == "--lines" || "$mode" == "--bytes" ]]; then
-  target="$file_arg"
-  if [[ -z "$target" ]]; then
-    for f in CLAUDE.md .claude/CLAUDE.md; do
-      [[ -f "$f" ]] && {
-        target="$f"
-        break
-      }
-    done
-    [[ -z "$target" ]] && target="$(agents_md_native_files | head -1)"
-  fi
+  target="${file_arg:-$(agents_md_root_file)}"
   if [[ -z "$target" || ! -f "$target" ]]; then
     echo 0
     exit 0
@@ -165,23 +146,18 @@ while IFS=$'\t' read -r scope root; do
   fi
   while IFS=$'\t' read -r status path; do
     [[ -n "$path" ]] || continue
-    case "$status" in
-      root | import)
-        [[ -n "${counted[$path]:-}" ]] && continue
-        counted[$path]=1
-        l=$(count_lines "$path")
-        b=$(count_bytes "$path")
-        lines_total=$((lines_total + l))
-        bytes_total=$((bytes_total + b))
-        rows+=("$(printf '%s\t%s\t%s\t%s\t%s' "$scope" "$status" "$l" "$b" "$(relpath "$path")")")
-        ;;
-      *)
-        key="$status $path"
-        [[ -n "${counted[$key]:-}" ]] && continue
-        counted[$key]=1
-        rows+=("$(printf '%s\t%s\t0\t0\t%s' "$scope" "$status" "$(relpath "$path")")")
-        ;;
-    esac
+    key="$status $path" l=0 b=0
+    [[ "$status" == root || "$status" == import ]] && key="$path"
+    [[ -n "${counted[$key]:-}" ]] && continue
+    counted[$key]=1
+    if [[ "$key" == "$path" ]]; then
+      l=$(count_lines "$path")
+      b=$(count_bytes "$path")
+    fi
+    bytes_total=$((bytes_total + b))
+    lines_total=$((lines_total + l))
+    [[ "$mode" == "--breakdown" ]] || continue
+    rows+=("$(printf '%s\t%s\t%s\t%s\t%s' "$scope" "$status" "$l" "$b" "$(relpath "$path")")")
   done < <(il_walk "$root")
 done < <(always_loaded_roots)
 

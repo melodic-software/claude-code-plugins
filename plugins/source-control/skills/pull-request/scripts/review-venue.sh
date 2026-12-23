@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # portability-scope: the GitHub implementation of the review-venue read; every read is a gh call.
 set -uo pipefail
-_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/source-control/lib/gh.sh
-source "${_sd%/*/*/*}/lib/gh.sh"
-unset _sd
+source "${SCRIPT_DIR%/*/*/*}/lib/gh.sh"
 
 usage() {
   cat <<'EOF'
@@ -66,7 +65,6 @@ done
 gh_require 5
 command -v jq >/dev/null 2>&1 || die 5 "jq not found on PATH"
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SETTINGS_PY="$SCRIPT_DIR/../../babysit-prs/scripts/babysit_merge_settings.py"
 settings=$(
   # shellcheck source=../../babysit-prs/scripts/babysit-python.sh

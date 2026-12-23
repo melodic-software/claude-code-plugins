@@ -362,6 +362,18 @@ rc=0
 bash "$BATCH" --dry-run --repo >/dev/null 2>&1 || rc=$?
 assert_exit "trailing --repo with no path exits 2" 2 "$rc"
 
+while IFS='|' read -r flag want; do
+  rc=0
+  out="$(bash "$BATCH" --dry-run "$flag" 2>&1)" || rc=$?
+  assert_exit "trailing $flag exits 2" 2 "$rc"
+  assert_exit "trailing $flag names what it needs" "git-tree-reset-batch.sh: $flag requires $want" "$out"
+done <<'CASES'
+--repo|a directory
+--repos-from|a file or -
+--skip|an entry
+--skip-from|a file
+CASES
+
 if [[ $FAILED -ne 0 ]]; then
   echo "FAILED: $FAILED test(s)"
   exit 1

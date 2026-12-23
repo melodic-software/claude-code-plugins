@@ -65,14 +65,12 @@ class TestClassification(unittest.TestCase):
         )
         self.assertEqual(cr.compare(_report(), new)["changes"], [])
 
-    def test_a_page_served_stale_is_no_change_in_a_real_report(self) -> None:
-        def report(directory: str, name: str, extra: dict[str, Any]) -> dict[str, Any]:
-            page = (
-                "## All commands\n\n| `/add-dir` | Add a directory |\n",
-                None,
-                extra,
-            )
-            out = pathlib.Path(directory) / name
+    def _real_report(
+        self, extra: dict[str, Any], rows: str = "| `/add-dir` | Add a directory |\n"
+    ) -> dict[str, Any]:
+        page = ("## All commands\n\n" + rows, None, extra)
+        with tempfile.TemporaryDirectory() as d:
+            out = pathlib.Path(d) / "report.json"
             with (
                 mock.patch.object(docs_builtins, "fetch_text", return_value=page),
                 contextlib.redirect_stderr(io.StringIO()),
@@ -81,10 +79,23 @@ class TestClassification(unittest.TestCase):
             self.assertEqual(code, 0)
             return json.loads(out.read_text(encoding="utf-8"))
 
+    def test_a_command_the_docs_gained_is_an_addition_in_a_real_report(self) -> None:
+        fresh = {"age_seconds": 1, "stale": False}
+        old = self._real_report(fresh)
+        new = self._real_report(
+            fresh, "| `/add-dir` | Add a directory |\n| `/btw` | Ask an aside |\n"
+        )
+        self.assertNotEqual(
+            old["sources"]["docs"]["commands"]["rows"],
+            new["sources"]["docs"]["commands"]["rows"],
+        )
+        self.assertEqual(_classes(old, new), {"/builtin_commands/btw": "added"})
+        self.assertFalse(cr.compare(old, new)["failed"])
+
+    def test_a_page_served_stale_is_no_change_in_a_real_report(self) -> None:
         stale = {"age_seconds": 90000, "stale": True, "reason": "http-503"}
-        with tempfile.TemporaryDirectory() as d:
-            fresh_report = report(d, "a.json", {"age_seconds": 1, "stale": False})
-            stale_report = report(d, "b.json", stale)
+        fresh_report = self._real_report({"age_seconds": 1, "stale": False})
+        stale_report = self._real_report(stale)
         self.assertIn(
             "commands page served stale (http-503)",
             stale_report["integrity"]["lanes"]["builtin_commands"]["advisories"],

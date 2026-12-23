@@ -2170,8 +2170,8 @@
     "review:security-review": {
       "next": [],
       "related": [
-        "Codify uncovered rules from review summary: /corrections:codify",
-        "Correctness and maintainability review of a PR, or a local single-lens security review: /review:quality-gate"
+        "Codify uncovered rules: /corrections:codify",
+        "PR correctness, or a local security review: /review:quality-gate"
       ]
     },
     "review:setup": {
@@ -2238,13 +2238,13 @@
     },
     "session-flow:handoff": {
       "next": [
-        "The resume prompt was lost after `/clear`: /session-flow:find-handoff.",
-        "The resumed session must check that the handoff's premises still hold: /session-flow:reanchor."
+        "Resume prompt lost after `/clear`: /session-flow:find-handoff.",
+        "On resume, check the premises still hold: /session-flow:reanchor."
       ],
       "related": [
-        "Delegate to a detached background agent instead: /session-flow:continue-in-background",
-        "Make work durable off-machine before shutdown: /session-flow:clean-stop",
-        "Read-only orientation from durable state: /session-flow:orient"
+        "Delegate to a background agent: /session-flow:continue-in-background",
+        "Make work durable before shutdown: /session-flow:clean-stop",
+        "Read-only orientation: /session-flow:orient"
       ]
     },
     "session-flow:keep-going": {

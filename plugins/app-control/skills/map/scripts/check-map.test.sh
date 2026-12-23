@@ -528,6 +528,14 @@ Side by side: yes"
 assert_equals "launch-model: a line outside ## Launch does not count" "$(run_check)" \
   "launch-model | SKILL.md | ## Launch has no 'Side by side: yes' or 'Side by side: no: <reason>' line"
 
+new_case
+rm -r "$SKILL/features"
+out="$(run_check)"
+assert_equals "no feature files: exit 0" "$?" "0"
+assert_equals "no feature files: the shared item has no users" "$(grep '^shared-use' <<<"$out")" \
+  "shared-use | shared/sign-in | named by 0 feature file(s); shared/ holds only what two or more use"
+assert_equals "no feature files: no rule reads one" "$(grep -E '^(index-missing|section-)' <<<"$out")" ""
+
 bash "$CHECK" "$SKILL" --root >/dev/null 2>&1
 assert_equals "usage: --root with no value exits 2" "$?" "2"
 bash "$CHECK" "$SKILL" "$SKILL" >/dev/null 2>&1

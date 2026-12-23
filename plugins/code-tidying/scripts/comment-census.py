@@ -43,6 +43,7 @@ cannot be read (its path is named on stderr).
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -51,6 +52,7 @@ import shutil
 import subprocess
 import sys
 from collections import defaultdict
+from functools import cache
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -182,6 +184,7 @@ def scc_available() -> bool:
     return shutil.which("scc") is not None
 
 
+@cache
 def is_comment_token(tok: Any) -> bool:
     """True for pygments tokens the census counts as comment burden.
 
@@ -384,18 +387,6 @@ def shebang_lines(text: str, template: bool) -> list[tuple[int, str]]:
     return found
 
 
-def _lexer_for_filename(
-    get_lexer: Any,
-    not_found: type[BaseException],
-    candidate: str,
-    options: dict[str, bool],
-) -> Any:
-    try:
-        return get_lexer(candidate, **options)
-    except not_found:
-        return None
-
-
 def lexer_for(name: str, text: str) -> Any:
     """The pygments lexer for a file: by its name, then its name in lower case, then the
     lexer NAME_LEXERS names for its suffix, then, for a name with no dot, its shebang
@@ -428,12 +419,8 @@ def lexer_for(name: str, text: str) -> Any:
     ):
         return None
     for candidate in dict.fromkeys((name, name.lower())):
-        if (
-            lexer := _lexer_for_filename(
-                get_lexer_for_filename, ClassNotFound, candidate, options
-            )
-        ) is not None:
-            return lexer
+        with contextlib.suppress(ClassNotFound):
+            return get_lexer_for_filename(candidate, **options)
     fallback = NAME_LEXERS.get(_suffix(base))
     if fallback is None and "." not in base:
         fallback = shebang_lexer(first_line)
@@ -492,6 +479,8 @@ class _ShellComments:
     PRE_COMMAND = frozenset(
         ("!", "{", "do", "elif", "else", "if", "then", "time", "until", "while")
     )
+    PLAIN = re.compile(r"[^\s;&|<>()\"'`$\\}]+")
+    QUOTED_PLAIN = re.compile(r'[^"$`\\]+')
     WORD = re.compile(r"[^\s;&|<>()\"'`$\\]*")
     ASSIGNMENT = re.compile(r"[A-Za-z_]\w*\+?=")
     DOUBLE_ESCAPE = re.compile(r'\\(["\\$`])')
@@ -584,11 +573,16 @@ class _ShellComments:
         """The offset past the first `char` from `at` (a backslash escaping the next
         character when `escapes`); at the end of the text, the construct opened at
         `start` is lost and None comes back."""
-        while at < self.n:
-            c = self.s[at]
-            if c == char:
-                return at + 1
-            at += 2 if escapes and c == "\\" else 1
+        if not escapes:
+            end = self.s.find(char, at)
+            if end >= 0:
+                return end + 1
+        else:
+            while at < self.n:
+                c = self.s[at]
+                if c == char:
+                    return at + 1
+                at += 2 if c == "\\" else 1
         self._lose(start)
         return None
 
@@ -700,6 +694,10 @@ class _ShellComments:
             self._lose(start)
 
     def _word_part(self, quoted: bool) -> None:
+        plain = (self.QUOTED_PLAIN if quoted else self.PLAIN).match(self.s, self.i)
+        if plain is not None:
+            self.i = plain.end()
+            return
         c, start = self.s[self.i], self.i
         if c == "'" and not quoted:
             end = self._close(start, self.i + 1, "'", escapes=False)
@@ -707,7 +705,7 @@ class _ShellComments:
                 self.i = end
         elif c == '"':
             self.i += 1
-            self._double(start)
+            self._until('"', start, quoted=True)
         elif c == "$":
             self._dollar(quoted)
         elif c == "`":
@@ -718,12 +716,12 @@ class _ShellComments:
         else:
             self.i += 1
 
-    def _double(self, start: int) -> None:
+    def _until(self, close: str, start: int, quoted: bool) -> None:
         while self.i < self.n:
-            if self.s[self.i] == '"':
+            if self.s[self.i] == close:
                 self.i += 1
                 return
-            self._word_part(quoted=True)
+            self._word_part(quoted=quoted)
         self._lose(start)
 
     def _dollar(self, quoted: bool) -> None:
@@ -736,21 +734,13 @@ class _ShellComments:
             self._command(")", start)
         elif s.startswith("${", start):
             self.i += 2
-            self._braces(start)
+            self._until("}", start, quoted=False)
         elif s.startswith("$'", start) and not quoted:
             end = self._close(start, start + 2, "'", escapes=True)
             if end is not None:
                 self.i = end
         else:
             self.i += 1
-
-    def _braces(self, start: int) -> None:
-        while self.i < self.n:
-            if self.s[self.i] == "}":
-                self.i += 1
-                return
-            self._word_part(quoted=False)
-        self._lose(start)
 
     def _arithmetic(self, start: int) -> None:
         depth = 0
@@ -831,19 +821,23 @@ class _ShellComments:
         self.pending = []
 
 
+def _unlexed(language: str) -> dict:
+    return {
+        "language": language,
+        "comment_lines": 0,
+        "comment_bytes": 0,
+        "lines": 0,
+        "lexed": False,
+    }
+
+
 def pygments_counts(path: Path) -> dict | None:
     if not pygments_available():
         return None
     src = path.read_text(encoding="utf-8", errors="replace")
     lexer = lexer_for(str(path), src)
     if lexer is None:
-        return {
-            "language": "?",
-            "comment_lines": 0,
-            "comment_bytes": 0,
-            "lines": 0,
-            "lexed": False,
-        }
+        return _unlexed("?")
     line = 1
     comment_lines: set[int] = set()
     comment_bytes = 0
@@ -854,13 +848,7 @@ def pygments_counts(path: Path) -> dict | None:
             f"comment-census: {path}: not counted, the comment reader failed: {err}",
             file=sys.stderr,
         )
-        return {
-            "language": lexer.name,
-            "comment_lines": 0,
-            "comment_bytes": 0,
-            "lines": 0,
-            "lexed": False,
-        }
+        return _unlexed(lexer.name)
     for tok, text in stream:
         if is_comment_token(tok):
             body = text.strip("\n")

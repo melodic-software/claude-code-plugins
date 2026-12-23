@@ -85,13 +85,6 @@ class RefusalError(Exception):
         self.exit_code, self.code, self.detail = exit_code, code, detail
 
 
-class State(enum.Enum):
-    NONE = "none"
-    CLAIMED = "claimed"
-    POSTED = "posted"
-    STALE = "stale"
-
-
 class Hosting(enum.Enum):
     ATTACH = "attach"
     ARTIFACT = "artifact"
@@ -99,7 +92,7 @@ class Hosting(enum.Enum):
 
 @dataclass(frozen=True)
 class Status:
-    state: State
+    posted: bool
     claim: tuple[str, str] | None = None
     shown: str | None = None
 
@@ -170,16 +163,8 @@ def status_of(block: str | None) -> Status:
             shown = m[1]
         elif m := _STALE.match(line):
             shown, stale = m[1], True
-    state = (
-        State.CLAIMED
-        if claim
-        else State.STALE
-        if stale
-        else State.POSTED
-        if shown
-        else State.NONE
-    )
-    return Status(state, claim, shown)
+    posted = bool(shown) and not stale and claim is None
+    return Status(posted, claim, shown)
 
 
 def claim_line(sha: str, run: str) -> str:
@@ -349,16 +334,14 @@ def load_media(manifest_file: str) -> Media:
         )
         for i, (p, digest) in enumerate(sources, 1)
     ]
-    sheets = [
-        Asset(p, f"sheet-{i}{p.suffix.lower()}", f"Contact sheet {i}", digest)
-        for i, (p, digest) in enumerate(
-            (
-                _bound(base, s, _IMAGE, f"contact sheet {i}")
-                for i, s in enumerate(data.get("contact_sheet") or [], 1)
-            ),
-            1,
+    sheets: list[Asset] = []
+    for i, entry in enumerate(data.get("contact_sheet") or [], 1):
+        sheet, digest = _bound(base, entry, _IMAGE, f"contact sheet {i}")
+        sheets.append(
+            Asset(
+                sheet, f"sheet-{i}{sheet.suffix.lower()}", f"Contact sheet {i}", digest
+            )
         )
-    ]
     screenshots = []
     taken: set[Path] = set()
     for i, entry in enumerate(data.get("screenshots") or [], 1):
@@ -678,7 +661,7 @@ def cmd_claim(a: argparse.Namespace, forge: Forge) -> int:
         raise RefusalError(
             3, "failed", f"commit {head} already failed; no automatic run is made on it"
         )
-    requested = label(a.label_requested)
+    requested = a.label_requested
     drop = (
         ["--remove-label", requested] if requested and requested in pr["labels"] else []
     )
@@ -755,15 +738,7 @@ def _post(
     a: argparse.Namespace, forge: Forge, media: Media, first: dict, staged: Path
 ) -> int:
     mine = (media.head, a.run_id)
-    attachable = (
-        []
-        if a.no_attach or not forge.can_attach()
-        else (
-            media.assets
-            if not media.video_unhosted
-            else [*media.sheets, *media.screenshots]
-        )
-    )
+    attachable = [] if a.no_attach or not forge.can_attach() else media.assets
     if media.video_unhosted and not a.artifact_url:
         raise RefusalError(
             4, "no-host", f"{media.video_unhosted} and no --artifact-url was given"
@@ -817,10 +792,7 @@ def _post(
             after, theirs = keep_their_edit(forge, seen, after, media.head)
             expected = theirs or expected
             moved = split(after["body"])
-            if (
-                after["headRefOid"] != media.head
-                and status_of(moved.block).state is State.POSTED
-            ):
+            if after["headRefOid"] != media.head and status_of(moved.block).posted:
                 forge.write_body(
                     join(
                         moved,
@@ -856,8 +828,8 @@ def _post(
             + swap_labels(
                 forge,
                 after["labels"],
-                label(a.label_posted),
-                [label(a.label_requested), label(a.label_failed)],
+                a.label_posted,
+                [a.label_requested, a.label_failed],
             )
         )
         return 0
@@ -924,9 +896,7 @@ def cmd_fail(a: argparse.Namespace, forge: Forge) -> int:
         print("media: released the claim")
     print(
         "media: "
-        + swap_labels(
-            forge, pr["labels"], label(a.label_failed), [label(a.label_requested)]
-        )
+        + swap_labels(forge, pr["labels"], a.label_failed, [a.label_requested])
     )
     if has_failure_comment(forge, head, login):
         print(f"media: commit {head} already has its failure comment")
@@ -993,9 +963,11 @@ def main(argv: list[str]) -> int:
         p.set_defaults(run=run)
         p.add_argument("pr")
         p.add_argument("--repo")
-        p.add_argument("--label-requested", default="reviewer-media: requested")
-        p.add_argument("--label-posted", default="reviewer-media: posted")
-        p.add_argument("--label-failed", default="reviewer-media: failed")
+        p.add_argument(
+            "--label-requested", type=label, default="reviewer-media: requested"
+        )
+        p.add_argument("--label-posted", type=label, default="reviewer-media: posted")
+        p.add_argument("--label-failed", type=label, default="reviewer-media: failed")
         if name != "stale":
             p.add_argument("--run-id", required=True)
         if name == "post":
