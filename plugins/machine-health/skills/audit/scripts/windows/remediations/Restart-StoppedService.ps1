@@ -148,9 +148,9 @@ foreach ($t in $targets) {
 if ($Human) {
     foreach ($a in $attempts) {
         Write-Output ("[$($a.succeeded ? 'OK' : 'FAIL')] restart-stopped-service $($a.target) -- " +
-            "before=$($a.before.status) after=$($a.after.status)")
+            "before=$(Get-PropertyValue $a.before 'status') after=$(Get-PropertyValue $a.after 'status')")
         if ($a.error) { Write-Output "  error: $($a.error)" }
     }
 } else {
-    $attempts | ConvertTo-Json -Depth 10 -Compress
+    ConvertTo-Json -InputObject $attempts.ToArray() -Depth 10 -Compress
 }

@@ -179,6 +179,19 @@ esac
 unscoped="$(cd "$proj/payments/node/src" && CLAUDE_PROJECT_DIR="$proj" bash "$DISCOVER")"
 assert_contains "unscoped CLAUDE_PROJECT_DIR scan finds sibling server" "$unscoped" "Tool: get_report"
 
+odd="$TEST_TMPDIR/odd"
+newline_dir="$odd/new"$'\n'"./cards/node/src"
+mkdir -p "$odd/my cards/node/src" "$odd/cards/node/src" "$odd/[ab]/node/src" "$odd/a" "$newline_dir"
+for dir in "my cards" cards "[ab]"; do
+  cp "$proj/payments/node/src/server.ts" "$odd/$dir/node/src/server.ts"
+done
+cp "$proj/payments/node/src/server.ts" "$newline_dir/server.ts"
+odd_out="$(CLAUDE_PROJECT_DIR="$odd" bash "$DISCOVER")"
+assert_contains "server names with spaces and shared words count once each" "$odd_out" "Server count: 3"
+assert_contains "a bracketed directory name stays literal" "$odd_out" "Server: [ab]"
+assert_exit "a path with a newline does not repeat another file's records" 1 \
+  "$(grep -c '^Tool file: cards/node/src/server.ts$' <<<"$odd_out")"
+
 outside="$(mktemp -d)"
 assert_exit "--path outside project refused (exit 3)" 3 "$(
   CLAUDE_PROJECT_DIR="$proj" bash "$DISCOVER" --path "$outside" 2>/dev/null

@@ -64,6 +64,27 @@ Describe 'Get-WingetPackageUpdate CLI fallback' -Tag 'lib' {
         }
     }
 
+    It 'finds the header behind carriage-return progress frames, with a null error' {
+        Mock Get-Module { $null }
+        Mock Invoke-NativeCommand {
+            [pscustomobject]@{
+                status    = 'Ok'
+                source    = 'winget'
+                exit_code = 0
+                output    = "`r   - `r   \ `r" + (@(
+                        'Name                 Id                 Version    Available  Source'
+                        '-------------------- ------------------ ---------- ---------- ------'
+                        'Git                  Git.Git            2.45.1     2.46.0     winget'
+                    ) -join "`r`n")
+                error     = $null
+            }
+        } -ParameterFilter { $Name -eq 'winget' }
+
+        $result = Get-WingetPackageUpdate
+        $result.upgrades.id | Should -Be 'Git.Git'
+        $null -eq $result.error | Should -BeTrue
+    }
+
     It 'reports the CLI missing when winget is not on PATH' {
         Mock Get-Module { $null }
         Mock Invoke-NativeCommand {

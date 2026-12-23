@@ -250,6 +250,16 @@ Describe 'Test-WingetUpgrades -- pinned and locked packages' -Tag 'check' {
         $result.summary | Should -Match '^3 apps behind on winget upgrades; .* 12 held by a winget pin or version lock, not counted\.$'
     }
 
+    It 'names an upgrade id winget truncated, since no pin, lock or KEV row can match it' {
+        Mock Get-WingetPackageUpdate { New-WingetResult -Upgrades @(New-UpgradeRecord -Name 'Cut' -Id "Vendor.LongProd$([char]0x2026)") }
+        Mock Get-CisaKevCache { New-KevCache }
+
+        $result = Invoke-WingetUpgradesAsObject
+        $result.severity | Should -Be 'INFO'
+        $result.notes | Should -BeLike "*truncated by winget*Vendor.LongProd$([char]0x2026)*"
+        $result.detail.upgrades_count | Should -BeNullOrEmpty
+    }
+
     It 'passes -LockFile through to the lock lookup' {
         Mock Get-WingetPackageUpdate { New-WingetResult -Upgrades @(New-UpgradeRecord) }
 

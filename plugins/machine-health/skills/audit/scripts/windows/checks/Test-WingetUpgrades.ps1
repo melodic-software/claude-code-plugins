@@ -94,6 +94,10 @@ $CheckBody = {
                     held_by           = $basis
                 })
         }
+        $truncatedIds = @($upgrades | ForEach-Object { "$($_.id)" } | Where-Object { $_.EndsWith([char]0x2026) })
+        if ($truncatedIds.Count -gt 0) {
+            $lockErrors.Add("upgrade ids truncated by winget, not matched to a pin, a lock or CISA KEV: $($truncatedIds -join ', ')")
+        }
         $heldSuffix = $held.Count -gt 0 ? " $($held.Count) held by a winget pin or version lock, not counted." : ''
 
         $nonConformingCount = @($upgrades | Where-Object { $_.id -notmatch '\.' }).Count

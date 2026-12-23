@@ -15,7 +15,7 @@ $ErrorActionPreference = 'Continue'
 $id = 'reliability'
 $category = 'reliability'
 $commands = @(
-    'Get-CimInstance Win32_ReliabilityStabilityMetrics | Sort-Object TimeGenerated -Descending | Select-Object -First 7'
+    'Get-CimInstance Win32_ReliabilityStabilityMetrics | Where-Object { $_.TimeGenerated -ge (Get-Date).AddDays(-7) }'
     'Get-CimInstance Win32_ReliabilityRecords | Where-Object { $_.TimeGenerated -ge (Get-Date).AddDays(-7) }'
 )
 
@@ -24,8 +24,10 @@ $PassThru = $false
 $CheckBody = {
     $metrics = @()
     try {
+        $days = [System.Collections.Generic.HashSet[datetime]]::new()
         $metrics = @(Get-CimInstance -ClassName Win32_ReliabilityStabilityMetrics -ErrorAction Stop |
                 Sort-Object TimeGenerated -Descending |
+                Where-Object { $days.Add($_.TimeGenerated.Date) } |
                 Select-Object -First 7)
     } catch {
         Write-Verbose ('Test-Reliability: stability metrics query failed. ' + $_.Exception.Message)

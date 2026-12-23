@@ -99,7 +99,7 @@ function New-WingetUpgradeResult {
     [OutputType([hashtable])]
     param(
         [AllowNull()] [object[]] $Upgrades,
-        [AllowNull()] [string] $ErrorMessage
+        [AllowNull()] $ErrorMessage
     )
     return @{ upgrades = $Upgrades; error = $ErrorMessage }
 }
@@ -146,7 +146,7 @@ function Get-WingetPackageUpdate {
     }
     try {
         if ($cli.status -eq 'Failed') { throw $cli.error }
-        $lines = $cli.output -split "`r?`n"
+        $lines = $cli.output -split '[\r\n]+'
         $parsed = ConvertFrom-WingetTextOutput -Lines $lines
         return (New-WingetUpgradeResult -Upgrades @($parsed) -ErrorMessage $null)
     } catch {

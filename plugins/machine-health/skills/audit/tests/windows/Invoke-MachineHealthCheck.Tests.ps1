@@ -392,6 +392,41 @@ Describe 'Invoke-MachineHealthCheck with a checked TODO.md and no approvals.json
     }
 }
 
+Describe 'Invoke-MachineHealthCheck with a remediable finding and no approval' -Tag 'orchestrator' {
+    BeforeAll {
+        $script:root = New-MachineHealthTempDir -Prefix 'machine-health-orch-unapproved'
+        $script:stateBase = Initialize-QuietStateBase (Join-Path $script:root 'state-base')
+        $overlay = $script:QuietOverlay | ConvertFrom-Json
+        ($overlay.checks | Where-Object id -EQ 'services').enabled = $true
+        $overlay | ConvertTo-Json -Depth 5 |
+            Set-Content -LiteralPath (Join-Path $script:stateBase 'catalog\checks.local.jsonc') -Encoding utf8
+        $copy = Join-Path $script:root 'skill'
+        New-Item -ItemType Directory -Path $copy | Out-Null
+        foreach ($part in @('SKILL.md', 'catalog', 'reference', 'scripts')) {
+            Copy-Item -LiteralPath (Join-Path $script:SkillRoot $part) -Destination $copy -Recurse
+        }
+        Set-Content -LiteralPath (Join-Path $copy 'scripts\windows\checks\Test-Services.ps1') -Encoding utf8 -Value @'
+param([switch] $Human)
+. (Join-Path $PSScriptRoot '..\lib\Write-HealthResult.ps1')
+New-HealthResult -Id 'services' -Category 'services' -Os 'windows' -Severity 'WARN' -Summary 'one stopped' | Write-HealthResult
+'@
+        $output = Join-Path $script:root 'output'
+        & pwsh -NoProfile -NonInteractive -File (Join-Path $copy 'scripts\windows\Invoke-MachineHealthCheck.ps1') `
+            -OutputBase $output -StateBase $script:stateBase -RunMode on-demand -SkipBanner -Force 2>$null | Out-Null
+        $script:Report = Get-ChildItem -LiteralPath (Join-Path $output 'reports') -Filter 'health-*.md' | Get-Content -Raw
+        $script:Log = Get-ChildItem -LiteralPath (Join-Path $script:stateBase 'logs') -Filter 'run-*.log' | Get-Content -Raw
+    }
+
+    AfterAll {
+        Remove-MachineHealthTempDir -Path $script:root
+    }
+
+    It 'says in the report and the run log that approval is missing' {
+        $script:Report | Should -Match '_No remediations attempted \(not approved: restart-stopped-service\)\._'
+        $script:Log | Should -Match 'remediations_skipped reason=not_approved ids=restart-stopped-service'
+    }
+}
+
 Describe 'Invoke-MachineHealthCheck without -OutputBase' -Tag 'orchestrator' {
     BeforeAll {
         $script:root = New-MachineHealthTempDir -Prefix 'machine-health-orch-default'
