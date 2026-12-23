@@ -2408,8 +2408,7 @@ t_restoration_binds_a_marker_to_exactly_one_file() {
 
   if ln -s "$PWD/../outside-target.txt" "$repo/linked.txt" 2>/dev/null &&
     [[ -L "$repo/linked.txt" ]]; then
-    git_test_config "$repo" add -A >/dev/null 2>&1
-    git_test_config "$repo" commit -qm "chore: a symlink" >/dev/null 2>&1
+    commit_all "$repo" "chore: a symlink" >/dev/null 2>&1
     {
       printf 'fires %s a real drop\n' "$sha"
       printf 'marker %s linked.txt RESTORED_MARKER_SENTINEL\n' "$sha"
@@ -2422,8 +2421,9 @@ t_restoration_binds_a_marker_to_exactly_one_file() {
       fail "a symlinked marker path must be refused as a symlink, rc=$RC: $out"
     fi
     rm -f "$repo/linked.txt"
-    git_test_config "$repo" add -A >/dev/null 2>&1
-    git_test_config "$repo" commit -qm "chore: drop the symlink" >/dev/null 2>&1
+    commit_all "$repo" "chore: drop the symlink" >/dev/null 2>&1
+  else
+    ok "SKIP the working-tree symlink case (ln -s made no symlink here)"
   fi
 
   local link_blob link_rev
