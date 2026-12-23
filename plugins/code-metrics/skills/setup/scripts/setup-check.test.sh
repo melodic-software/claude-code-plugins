@@ -170,7 +170,9 @@ printf '#!/bin/sh\n' >"$repo/node_modules/.bin/projtool"
 chmod +x "$repo/node_modules/.bin/projtool"
 stub_counter 'import shutil; ok = shutil.which("projtool"); print("{}") if ok else sys.exit(1)'
 out="$(cd "$repo" && CLAUDE_PLUGIN_ROOT="$fake" bash "$SCRIPT" --repo-root "$repo" --home "$home")"
-assert_row "a project-local tool resolves from the fixture directory" "$out" "PASS  collector line-counter"
+assert_row "a repository-local tool does not run without the opt-in" "$out" "FAIL  collector line-counter"
+out="$(cd "$repo" && CODE_METRICS_REPOSITORY_TOOLS=1 CLAUDE_PLUGIN_ROOT="$fake" bash "$SCRIPT" --repo-root "$repo" --home "$home")"
+assert_row "the opt-in lets a repository-local tool resolve from the fixture directory" "$out" "PASS  collector line-counter"
 
 printf '%s\n' 'import sys' \
   'if sys.argv[1] == "probe":' '    sys.exit(1)' \

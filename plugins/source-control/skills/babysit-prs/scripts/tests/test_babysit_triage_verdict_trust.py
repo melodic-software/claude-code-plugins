@@ -38,8 +38,6 @@ from test_babysit_own_agent_spec_trust import (
     ve,
 )
 
-from tests.node_gate import needs_node
-
 MOVED = (
     "The latest triage verdict holds nothing: admission moved the issue to "
     "`needs-owner-decision`; its comment says why."
@@ -177,7 +175,6 @@ class ATriageVerdictBriefsAFilingNoOneHolds(unittest.TestCase):
                 self.assertIs(brief(**kwargs), False)
 
 
-@needs_node
 class TheGateAndPrVerifyAgreeOnATriageVerdict(unittest.TestCase):
     def test_triage_briefed_classifies_verdict_comments(self) -> None:
         held = "The triage verdict left this issue at `needs-owner-decision`:"

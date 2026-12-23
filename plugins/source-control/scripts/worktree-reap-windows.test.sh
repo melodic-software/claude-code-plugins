@@ -64,7 +64,7 @@ assert_eq "Windows bash: a native process entering during the last file scan pre
 assert_dir_exists "Windows bash: the new process retains its worktree" "$TEST_TMPDIR/root-native-late/wt"
 shim="$(win_shim MINGW64_NT-10.0-26100 "$WIN_CAPTURE")"
 
-REPO_WIN_LOCK="$(landed_root root-win-lock)"
+REPO_WIN_LOCK="$(landed_root root-win-lock)" || exit 2
 WIN_LOCK_REASON="$(make_lock_reason "win-stale")"
 git -C "$REPO_WIN_LOCK" worktree lock --reason "$WIN_LOCK_REASON" "$TEST_TMPDIR/root-win-lock/wt"
 NO_MOVE_BIN="$TEST_TMPDIR/no-move-bin"
@@ -105,7 +105,7 @@ assert_dir_exists "Windows bash: the worktree whose rename was refused stays on 
 assert_contains "Windows bash: a refused rename restores the stale lock it lifted" \
   "$(git -C "$REPO_WIN_LOCK" worktree list --porcelain | awk -v RS= '/root-win-lock/')" "$WIN_LOCK_REASON"
 
-REPO_WIN_STUCK="$(landed_root root-win-stuck)"
+REPO_WIN_STUCK="$(landed_root root-win-stuck)" || exit 2
 WIN_STUCK_REASON="$(make_lock_reason "win-stuck-stale")"
 git -C "$REPO_WIN_STUCK" worktree lock --reason "$WIN_STUCK_REASON" "$TEST_TMPDIR/root-win-stuck/wt"
 STUCK_BIN="$TEST_TMPDIR/stuck-bin"

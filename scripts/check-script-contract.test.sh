@@ -121,7 +121,7 @@ hidden_path() {
     HIDDEN_PATH="${HIDDEN_PATHS[$tool]}"
     return 0
   fi
-  [[ -n "$HIDDEN_ROOT" ]] || HIDDEN_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/hidden-path.XXXXXX")" || return 2
+  [[ -n "$HIDDEN_ROOT" ]] || HIDDEN_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/hidden-path.XXXXXX")" || exit 2
   local -a parts=() kept=() links=()
   IFS=':' read -r -a parts <<<"$PATH"
   for entry in "${parts[@]}"; do

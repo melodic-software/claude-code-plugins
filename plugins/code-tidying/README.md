@@ -76,15 +76,16 @@ Seven skills, one capability:
   or `write-for-humans` and `/ai-slop:audit fix` on markdown, within an
   optional turn budget. It stages and commits nothing. The issue lane runs it
   on a small single-area change before its one push.
-- **`/code-tidying:audit-dead-code`**, a read-only, whole-repo hunt for code
+- **`/code-tidying:audit-dead-code`**, a whole-repo hunt for code
   nothing reaches any more, across four labeled analyzers of deliberately unequal
   confidence (knip for TS/JS, vulture for Python, gopls for Go's unexported
   symbols, and a portable grep analyzer for shell and PowerShell symbols, JS/TS
   symbols outside a `package.json` root, C# declarations read as text, plus
   unreferenced source files with a recognized extension). Every
   candidate is adjudicated against the dynamic-usage evidence static analyzers
-  are blind to and lands as `dead`, `uncertain`, or `alive`. Reports in-session;
-  writes nothing and deletes nothing.
+  are blind to and lands as `dead`, `uncertain`, or `alive`. Reports in-session
+  and changes nothing, unless the request asks to delete: then it removes only the
+  `dead` ones and leaves the change uncommitted.
 - **`/code-tidying:setup`**. `check` inspects the tracked
   `.claude/tidy-areas/<area>.md` project focus areas read-only (presence, required
   sections, leftover placeholders, tracked-not-ignored), validates the optional

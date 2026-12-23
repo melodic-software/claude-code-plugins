@@ -18,6 +18,7 @@ import json
 import pathlib
 import sys
 import unittest
+from typing import Any, NamedTuple
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
@@ -456,6 +457,14 @@ class ApprovalVerdictTests(unittest.TestCase):
         self.assertTrue(bc.has_blocking_severity(body))
 
 
+class _Expected(NamedTuple):
+    outcome: str
+    errors_warnings_infos: tuple[int, int, int]
+    blocks: bool
+    downgrades: bool
+    findings: int
+
+
 class AutomationReviewV1Tests(unittest.TestCase):
     """Parse `automation-review-pull-request:v1` comments (`[error]`/`[warning]`/`[info]` + `outcome=pass`)."""
 
@@ -486,39 +495,32 @@ class AutomationReviewV1Tests(unittest.TestCase):
             "</details>"
         )
 
+    def _check(self, comment: dict[str, Any], expected: _Expected) -> None:
+        body, author = comment["body"], comment["author"]
+        parsed = bc.parse_automation_review(body)
+        assert parsed is not None
+        self.assertEqual(
+            _Expected(
+                parsed.outcome,
+                (parsed.errors, parsed.warnings, parsed.infos),
+                bc.has_blocking_severity(body, author=author),
+                bc.approval_downgrade(body, author=author),
+                bc.count_findings([comment], SELF),
+            ),
+            expected,
+        )
+
     def test_captured_pass_with_info_only_is_non_blocking_and_counts_zero(
         self,
     ) -> None:
         comment = self.captured["pass_info_only"]
-        body = comment["body"]
-        author = comment["author"]
-        parsed = bc.parse_automation_review(body)
-        self.assertIsNotNone(parsed)
-        assert parsed is not None
-        self.assertEqual(parsed.outcome, "pass")
-        self.assertEqual(parsed.errors, 0)
-        self.assertEqual(parsed.warnings, 0)
-        self.assertEqual(parsed.infos, 1)
-        self.assertFalse(bc.has_blocking_severity(body, author=author))
-        self.assertTrue(bc.approval_downgrade(body, author=author))
-        self.assertEqual(bc.count_findings([comment], SELF), 0)
+        self._check(comment, _Expected("pass", (0, 0, 1), False, True, 0))
 
     def test_captured_pass_with_warnings_and_info_counts_only_warnings_and_blocks(
         self,
     ) -> None:
         comment = self.captured["pass_warnings_and_info"]
-        body = comment["body"]
-        author = comment["author"]
-        parsed = bc.parse_automation_review(body)
-        self.assertIsNotNone(parsed)
-        assert parsed is not None
-        self.assertEqual(parsed.outcome, "pass")
-        self.assertEqual(parsed.errors, 0)
-        self.assertEqual(parsed.warnings, 2)
-        self.assertEqual(parsed.infos, 1)
-        self.assertTrue(bc.has_blocking_severity(body, author=author))
-        self.assertFalse(bc.approval_downgrade(body, author=author))
-        self.assertEqual(bc.count_findings([comment], SELF), 2)
+        self._check(comment, _Expected("pass", (0, 2, 1), True, False, 2))
 
     def test_fail_with_error_and_warning_blocks_and_counts_both(self) -> None:
         body = self._review(
@@ -530,18 +532,9 @@ class AutomationReviewV1Tests(unittest.TestCase):
             security="fail",
         )
         author = "melodic-automation-lanes[bot]"
-        parsed = bc.parse_automation_review(body)
-        self.assertIsNotNone(parsed)
-        assert parsed is not None
-        self.assertEqual(parsed.outcome, "fail")
-        self.assertEqual(parsed.errors, 1)
-        self.assertEqual(parsed.warnings, 1)
-        self.assertEqual(parsed.infos, 1)
-        self.assertTrue(bc.has_blocking_severity(body, author=author))
-        self.assertFalse(bc.approval_downgrade(body, author=author))
-        self.assertEqual(
-            bc.count_findings([{"author": author, "body": body}], SELF),
-            2,
+        self._check(
+            {"author": author, "body": body},
+            _Expected("fail", (1, 1, 1), True, False, 2),
         )
 
     def test_untrusted_author_cannot_use_automation_review_marker_to_downgrade(

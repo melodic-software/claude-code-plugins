@@ -4,7 +4,7 @@ set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lane-push.sh"
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 FAILED=0

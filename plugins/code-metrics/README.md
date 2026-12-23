@@ -49,16 +49,19 @@ paths narrow either. Nothing depends on a framework, a build system, or the publ
 | `scc` | comment-aware line counts, every language | `go install github.com/boyter/scc/v4@latest`, `brew install scc`, or a release binary |
 | `lizard` | cyclomatic complexity and function ranges for TypeScript/JavaScript, Python, Go | `pip install lizard` or `pipx install lizard` |
 | `radon` | Python cyclomatic complexity, Halstead, function ranges | `pip install radon` |
-| `eslint` with the core `complexity` rule | TypeScript/JavaScript cyclomatic complexity when ESLint is wired | `npm install --save-dev eslint` |
-| `eslint-plugin-sonarjs` | TypeScript/JavaScript cognitive complexity | `npm install --save-dev eslint eslint-plugin-sonarjs` |
+| `eslint` with the core `complexity` rule | TypeScript/JavaScript cyclomatic complexity when ESLint is wired | `npm install -g eslint` |
+| `eslint-plugin-sonarjs` | TypeScript/JavaScript cognitive complexity | `npm install -g eslint`, and `npm install --save-dev eslint-plugin-sonarjs` in the repository |
 | `gocyclo`, `gocognit` | Go cyclomatic and cognitive complexity | `go install github.com/fzipp/gocyclo/cmd/gocyclo@latest`, `go install github.com/uudashr/gocognit/cmd/gocognit@latest` |
 | `shellmetrics` | Bash cyclomatic complexity | one POSIX shell script from github.com/shellspec/shellmetrics, placed on `PATH` |
 | `multimetric` | Halstead difficulty in every language; Bash cyclomatic as a labeled approximation | `pip install multimetric` |
-| `jscpd` | duplication in every language | `npm install -g jscpd`, or a devDependency |
+| `jscpd` | duplication in every language | `npm install -g jscpd` |
 | `dupl` | Go duplication | `go install github.com/mibk/dupl@latest` |
 | PMD CPD | duplication for the non-shell languages when `jscpd` is absent | the PMD 7 distribution or `brew install pmd` (needs a JVM) |
-| `type-coverage` | TypeScript type coverage; needs a resolvable `typescript` in the project | `npm install --save-dev type-coverage typescript` |
+| `type-coverage` | TypeScript type coverage; needs a resolvable `typescript` in the project | `npm install -g type-coverage typescript@6`, and `npm install --save-dev typescript` in the repository |
 | `mypy` | Python `Any`-expression report | `pip install mypy`, `pipx install mypy`, or `uv tool install mypy` |
+
+A copy of `eslint`, `jscpd` or `type-coverage` in the audited repository's `node_modules` runs only
+when you allow it: see [The repository's own tools](reference/config.md#the-repositorys-own-tools).
 
 Python has no maintained cognitive-complexity collector and Bash has none for cognitive
 complexity or function ranges; those rows report `unavailable` with the validation date, and the

@@ -396,7 +396,7 @@ while (true) {
   fixers.forEach((f, i) => {
     const r = results[i]
     if (!r || r.status !== 'out-of-scope') return
-    const file = typeof r.outsideFile === 'string' ? norm(r.outsideFile) : ''
+    const file = typeof r.outsideFile === 'string' ? rel(norm(r.outsideFile)) : ''
     if (!isEditable(file) || !inScope(file) || f.allowed.includes(file)) { scopeStop = true; return }
     requests.push({ f, file })
   })

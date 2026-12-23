@@ -29,7 +29,7 @@ Facts verified against type-coverage 2.30.1 and typescript 5.9.3 on
 - the tool counts only the files of its `tsconfig.json` program and does not
   say which those are (verified on 2.30.1: a file outside `include`
   contributes nothing and is not named), so the program's file set is read
-  through the project's own `typescript` (one `node` call: `findConfigFile`,
+  through the `typescript` the tool itself loads (one `node` call: `findConfigFile`,
   `parseJsonConfigFileContent`, `createProgram`, the source files outside
   `node_modules`; this is the set core's `lint` iterates). A scope file in the
   program with no listed occurrence reads `any_count: 0`, a measured zero; a
@@ -48,9 +48,9 @@ Facts verified against type-coverage 2.30.1 and typescript 5.9.3 on
   question, not something the probe can distinguish, and the crash surfaces as
   exit 3 with the tool's own stderr.
 
-The binary resolves from `./node_modules/.bin/type-coverage` first, so a
-project's own pinned version wins over anything on `PATH`. Nothing is ever
-installed or fetched.
+When the user allows the repository's own tools (`repository_tool`), the
+project's pinned version wins over anything on `PATH`; otherwise only `PATH` is
+read. Nothing is ever installed or fetched.
 """
 
 from __future__ import annotations
@@ -66,22 +66,42 @@ from pathlib import Path
 from typing import Any
 
 from adapter_paths import (
+    REPOSITORY_TOOLS,
     AdapterVerbs,
     dispatch,
-    local_bin,
+    no_tool,
     normalize,
     print_version,
+    repository_tool,
     require_python,
 )
 
 NAME = "type-coverage"
 MEASURE = "type_coverage"
 LANGUAGE = "typescript"
-LOCAL_BIN = str(Path("node_modules") / ".bin" / "type-coverage")
 NO_TYPESCRIPT = "type-coverage needs a resolvable typescript (the probe found none)"
 PROGRAM_SCRIPT = """
-const ts = require('typescript');
+const fs = require('fs');
 const path = require('path');
+const tool = process.argv[1];
+const packages = [['node_modules'], ['..']]
+  .map(up => path.join(path.dirname(tool), ...up, 'type-coverage'))
+  .filter(dir => fs.existsSync(dir))
+  .map(dir => fs.realpathSync(dir));
+let ts = {};
+let found = 'no typescript';
+try {
+  const core = require.resolve('type-coverage-core', { paths: [tool, ...packages] });
+  ts = require(require.resolve('typescript', { paths: [core] }));
+  found = `typescript ${ts.version} without a compiler API`;
+} catch (error) {
+  if (error.code !== 'MODULE_NOT_FOUND') throw error;
+}
+if (!ts.createProgram) {
+  console.error(`${found} beside type-coverage: install typescript@6 there, for example `
+    + `npm install -g type-coverage typescript@6 with that copy first on PATH; looked from ${tool}`);
+  process.exit(1);
+}
 const config = ts.findConfigFile(process.cwd(), ts.sys.fileExists);
 if (!config) { console.log('null'); process.exit(0); }
 const read = ts.readConfigFile(config, ts.sys.readFile);
@@ -92,7 +112,7 @@ console.log(JSON.stringify(program.getSourceFiles().map(f => f.fileName)));
 
 
 def resolve_binary() -> str | None:
-    return local_bin(NAME) or shutil.which(NAME)
+    return repository_tool(NAME) or shutil.which(NAME)
 
 
 def typescript_resolves() -> bool:
@@ -103,7 +123,7 @@ def typescript_resolves() -> bool:
     if not node:
         return False
     try:
-        result = subprocess.run(  # noqa: S603 - resolved node binary argv
+        result = subprocess.run(  # noqa: S603 - the user's node resolves a name and runs no module
             [node, "-e", "require.resolve('typescript')"],
             capture_output=True,
             text=True,
@@ -117,10 +137,7 @@ def typescript_resolves() -> bool:
 def probe() -> int:
     exe = resolve_binary()
     if not exe:
-        print(
-            f"{NAME} not on PATH and not in ./{LOCAL_BIN.replace(os.sep, '/')}",
-            file=sys.stderr,
-        )
+        print(no_tool(NAME), file=sys.stderr)
         return 1
     if not typescript_resolves():
         print(NO_TYPESCRIPT, file=sys.stderr)
@@ -151,20 +168,24 @@ def _row(language: str, file: str | None, values: dict, labels: list[str]) -> di
     }
 
 
-def program_files() -> tuple[set[str] | None, str]:
+def program_files(exe: str) -> tuple[set[str] | None, str]:
     """The tsconfig program's files as match keys, or None and why not."""
     node = shutil.which("node")
     if not node:
         return None, "node is not on PATH"
     try:
-        result = subprocess.run(  # noqa: S603 - resolved node binary argv
-            [node, "-e", PROGRAM_SCRIPT], capture_output=True, text=True, check=False
+        result = subprocess.run(  # noqa: S603 - the user's node and a fixed script
+            [node, "-e", PROGRAM_SCRIPT, str(Path(exe).resolve())],
+            capture_output=True,
+            text=True,
+            check=False,
         )
     except OSError as exc:
         return None, f"node failed to start: {exc}"
     if result.returncode != 0:
         said = result.stderr.strip().splitlines()
-        reason = said[-1] if said else f"node exited {result.returncode}"
+        fallback = said[-1] if said else f"node exited {result.returncode}"
+        reason = next((line for line in said if "Error:" in line), fallback)
         return None, reason[:200]
     try:
         listed = json.loads(result.stdout)
@@ -247,9 +268,9 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         return 2
     exe = resolve_binary()
     if not exe:
-        print(f"{NAME} not on PATH", file=sys.stderr)
+        print(no_tool(NAME), file=sys.stderr)
         return 3
-    result = subprocess.run(  # noqa: S603 - resolved type-coverage binary argv
+    result = subprocess.run(  # noqa: S603 - exe is the user's tool, or one REPOSITORY_TOOLS allows; file names follow --
         [exe, "--detail", "--json-output", "--show-relative-path", "--", *files],
         capture_output=True,
         text=True,
@@ -266,7 +287,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     program: set[str] | None = None
     why = ""
     if isinstance(payload, dict) and payload.get("totalCount"):
-        program, why = program_files()
+        program, why = program_files(exe)
     try:
         rows, notes = translate(payload, language, files, program, why)
     except (ValueError, TypeError, AttributeError) as exc:
@@ -284,8 +305,9 @@ def measures() -> None:
 
 
 INSTALL_HINT = (
-    "type-coverage: npm install --save-dev type-coverage typescript "
-    "(https://github.com/plantain-00/type-coverage; type-coverage needs a resolvable typescript)"
+    "type-coverage: npm install -g type-coverage typescript@6, or npm install --save-dev type-coverage "
+    f"and set {REPOSITORY_TOOLS}=1; the repository needs typescript in its node_modules "
+    "(https://github.com/plantain-00/type-coverage)"
 )
 
 

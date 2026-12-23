@@ -7,7 +7,7 @@ SCRIPT="$SCRIPT_DIR/review-verdict.sh"
 # shellcheck source=../lib/test-helpers.sh
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 F="acme/web IP-7"

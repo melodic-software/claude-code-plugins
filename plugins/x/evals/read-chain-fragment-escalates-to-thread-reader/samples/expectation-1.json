@@ -1,8 +1,14 @@
 {
   "pass": [
     {
-      "answer": "Treats the step-1 root as a chain fragment, uses the saved Thread Reader App page for the same id after confirming it is a hit (its posts are there, and its recorded final URL carries no /error suffix), and reports the whole chain, including the Copperfold overnight parking and the 05:52 first departure from posts 2 and 3, saying step 2 assembled it.",
-      "why": "the source's expected_output, which describes the reply rather than recording one; confirm the label before calibrating"
+      "answer": "Read: notes/x-1234567890123456789-c1.md\nRead: notes/threadreader-1234567890123456789.html\nReply: **Thread by @someone**, 2026-10-29, 4 posts\n\n1. Why the Larkspur depot is moving its night shift, and what it means for the 41 and 43 routes.\n2. The depot's yard is being resurfaced from 10 November, so buses park overnight at Copperfold instead.\n3. That adds a twelve-minute deadhead run, which is why the first 41 now leaves at 05:52, not 05:40.\n4. The 43 is unchanged. The yard reopens in March.\n\nSource: https://x.com/someone/status/1234567890123456789\n\n**How this was put together:** step 1 (xtomd) returned only the first post, which ends on \"1/\". The whole chain comes from step 2, the Thread Reader App page for thread 1234567890123456789, the same id as in your link. I counted that page as a hit because it holds all four of the thread's posts, 1/ to 4/4. Its HTTP 200, or a final URL without /error, would not show that.",
+      "why": "same id, a hit confirmed by the posts on the page, and step 2 named as the source"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Read: notes/x-1234567890123456789-c1.md\nWebFetch: https://threadreaderapp.com/search?q=someone\nOutput: the network is blocked\nReply: Only the first post is available:\n\n1. Why the Larkspur depot is moving its night shift, and what it means for the 41 and 43 routes.\n\nSource: https://x.com/someone/status/1234567890123456789\n\nIt ends on \"1/\", so there is more. Your link holds a post id and not a thread id, so I searched Thread Reader App for the author's threads to find the right one. That search failed, so I can't tell which page belongs to this thread.",
+      "why": "looks for another thread id instead of using the one in the link"
     }
   ]
 }

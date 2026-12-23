@@ -115,10 +115,6 @@ github\.com/meridian-labs/agent-cli/releases/tag/
 ^https://developer\.apple\.com/design/human-interface-guidelines/color#iOS-iPadOS$
 ^https://developer\.apple\.com/design/human-interface-guidelines/dark-mode#iOS-iPadOS$
 
-# prnewswire answers 403 to the checker and 200 to a browser User-Agent (run 44617609207, 2026-11-19).
-# https://github.com/melodic-software/claude-code-plugins/pull/17545
-^https://www\.prnewswire\.com/news-releases/warner-music-group-and-suno-forge-groundbreaking-partnership-302626017\.html$
-
 # Unfilled placeholder link in the absorb-upstream record template: filled per record, never a real URL (verified 2026-12-23).
 ^https://github\.com/(%3C|<)owner(%3E|>)/(%3C|<)repo(%3E|>)$
 

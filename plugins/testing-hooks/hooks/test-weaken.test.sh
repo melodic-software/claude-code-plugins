@@ -209,6 +209,20 @@ run Edit "$REPO/src/sum.test.ts" "$ADD_SKIP" TEST_WEAKEN_SCANNER="$TMP/broken.sh
   CLAUDE_PLUGIN_DATA= TMPDIR="$TMP/tmpdir" XDG_STATE_HOME="$TMP/state"
 assert_empty "(d) no CLAUDE_PLUGIN_DATA writes nothing under TMPDIR" "$(ls -A "$TMP/tmpdir")"
 assert_contains "(d) and logs under XDG_STATE_HOME" "$(cat "$TMP/state/claude-testing/test-weaken.log" 2>/dev/null)" "scanner exited 3"
+CACHED="$HOME/.claude/plugins/cache/acme.co/testing-hooks/1.0.0"
+mkdir -p "$CACHED/hooks"
+cat >"$CACHED/hooks/data-dir.sh" <<EOF
+HOOK_DIR="$CACHED/hooks"
+source "$HOOK_DIR/scanner-run.sh"
+testing::data_dir
+printf '%s' "\$DATA"
+EOF
+data_dir="$(CLAUDE_PLUGIN_DATA='' bash "$CACHED/hooks/data-dir.sh")"
+if [[ "$data_dir" == "$HOME/.claude/plugins/data/testing-hooks-acme-co" ]]; then
+  ok "(d) a cached install without CLAUDE_PLUGIN_DATA uses its own data directory"
+else
+  fail "(d) a cached install without CLAUDE_PLUGIN_DATA uses its own data directory (got: $data_dir)"
+fi
 block_off
 
 run Edit "$REPO/src/sum.test.ts" "$(edit_input '});' $'});\n\ntest(\'adds more\', () => {\n  expect(sum(3, 3)).toBe(6);\n});')"

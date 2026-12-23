@@ -37,6 +37,7 @@ from pathlib import Path
 
 from adapter_paths import (
     AdapterVerbs,
+    argv_path,
     dispatch,
     emit_parsed,
     match_path,
@@ -82,7 +83,7 @@ def installed_version(exe: str) -> str | None:
     if not interpreter:
         return None
     try:
-        out = subprocess.run(  # noqa: S603 - interpreter from resolved tool shebang
+        out = subprocess.run(  # noqa: S603 - the interpreter named by the user's PATH tool; its cwd keeps -c from importing the repository's modules
             [
                 *interpreter,
                 "-c",
@@ -92,6 +93,7 @@ def installed_version(exe: str) -> str | None:
             text=True,
             check=False,
             timeout=30,
+            cwd=Path(exe).resolve().parent,
         )
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -145,8 +147,8 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     if not exe:
         print(f"{NAME} not on PATH", file=sys.stderr)
         return 3
-    result = subprocess.run(  # noqa: S603 - resolved multimetric binary argv
-        [exe, *files], capture_output=True, text=True, check=False
+    result = subprocess.run(  # noqa: S603 - the user's PATH tool; argv_path keeps file names from being options
+        [exe, *map(argv_path, files)], capture_output=True, text=True, check=False
     )
     return emit_parsed(
         NAME,
