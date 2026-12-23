@@ -277,14 +277,9 @@ jobs:
         timeout-minutes: 2
         if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
         env:
-          MODEL_ID: .base/plugins/evals/skills/plugin-eval/scripts/model_id.py
           MODEL: ${{ steps.opts.outputs.event-name == 'workflow_dispatch' && steps.opts.outputs.model || env.EVAL_MODEL }}
           JUDGE_MODEL: ${{ steps.opts.outputs.event-name == 'workflow_dispatch' && steps.opts.outputs.judge-model || env.EVAL_JUDGE_MODEL }}
-        run: |
-          model=$(python3 -I "$MODEL_ID" "$MODEL")
-          judge_model=$(python3 -I "$MODEL_ID" "$JUDGE_MODEL")
-          echo "::notice::tested model $model, judge $judge_model"
-          printf 'model=%s\njudge-model=%s\n' "$model" "$judge_model" >>"$GITHUB_OUTPUT"
+        run: bash .base/.github/scripts/plugin-eval/resolve-models.sh
 
       - name: Probe that the policy denies those reads
         id: probe

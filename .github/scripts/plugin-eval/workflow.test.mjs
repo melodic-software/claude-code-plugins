@@ -1,4 +1,4 @@
-// test-scope: .github/scripts/plugin-eval/last-messages.mjs .github/scripts/plugin-eval/summarize.mjs .github/scripts/plugin-eval/compare-verdict.mjs .github/scripts/plugin-eval/judge-compare.sh plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/bash_paths.py plugins/evals/skills/plugin-eval/scripts/bash_reads.py plugins/evals/skills/plugin-eval/scripts/denial_extract.py plugins/evals/skills/plugin-eval/scripts/denial_matchers.py plugins/evals/skills/plugin-eval/scripts/denial_report.py plugins/evals/skills/plugin-eval/scripts/model_id.py plugins/evals/skills/plugin-eval/scripts/denial_sandbox.py plugins/evals/skills/plugin-eval/scripts/shell_words.py plugins/evals/skills/plugin-eval/scripts/validity_case.py plugins/evals/skills/plugin-eval/scripts/validity_denials.py
+// test-scope: .github/scripts/plugin-eval/resolve-models.sh .github/scripts/plugin-eval/last-messages.mjs .github/scripts/plugin-eval/summarize.mjs .github/scripts/plugin-eval/compare-verdict.mjs .github/scripts/plugin-eval/judge-compare.sh plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/bash_paths.py plugins/evals/skills/plugin-eval/scripts/bash_reads.py plugins/evals/skills/plugin-eval/scripts/denial_extract.py plugins/evals/skills/plugin-eval/scripts/denial_matchers.py plugins/evals/skills/plugin-eval/scripts/denial_report.py plugins/evals/skills/plugin-eval/scripts/model_id.py plugins/evals/skills/plugin-eval/scripts/denial_sandbox.py plugins/evals/skills/plugin-eval/scripts/shell_words.py plugins/evals/skills/plugin-eval/scripts/validity_case.py plugins/evals/skills/plugin-eval/scripts/validity_denials.py
 // test-scope: plugins/evals/vendor/gitleaks/gitleaks-rules.json plugins/evals/scripts/redact.py .github/actions/log-api-budget/api-budget.bash lib/publish-gate.mjs .github/scripts/plugin-eval/run-stage-hook.sh .github/scripts/lib/step-runtime.mjs .github/capabilities/package.json .github/capabilities/plugin-eval-leg/shared.ts
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -603,6 +603,7 @@ test("one step turns the model and judge names into full IDs before any step tha
   const input = (name, fallback) => `\${{ steps.opts.outputs.event-name == 'workflow_dispatch' && steps.opts.outputs.${name} || env.${fallback} }}`;
   assert.equal(models.env.MODEL, input("model", "EVAL_MODEL"), "only a dispatch overrides the job setting");
   assert.equal(models.env.JUDGE_MODEL, input("judge-model", "EVAL_JUDGE_MODEL"));
+  assert.match(models.text, /\n {8}run: bash \.base\/\.github\/scripts\/plugin-eval\/resolve-models\.sh\n/);
   const at = (name) => legText.indexOf(`- name: ${name}\n`);
   assert.ok(at("Install the locked root toolchain") < at("Resolve the eval models"), "claude is installed first");
   assert.ok(at("Resolve the eval models") < at("Probe that the policy denies those reads"));
@@ -611,12 +612,10 @@ test("one step turns the model and judge names into full IDs before any step tha
 
   const work = mkdtempSync(join(tmpdir(), "eval-models-"));
   try {
-    const MODEL_ID = fileURLToPath(new URL(models.env.MODEL_ID.replace(".base/", "../../../"), import.meta.url));
-    const script = models.text.slice(models.text.indexOf("        run: |\n") + "        run: |\n".length);
+    const output = join(work, "output");
     const resolve = (env) => {
-      const output = join(work, "output");
       writeFileSync(output, "");
-      const { status, stderr } = spawnSync("bash", ["-e", "-c", script], { env: { PATH: process.env.PATH, GITHUB_OUTPUT: output, MODEL_ID, ...env }, encoding: "utf8" });
+      const { status, stderr } = spawnSync("bash", [fileURLToPath(new URL("./resolve-models.sh", import.meta.url))], { env: { PATH: process.env.PATH, GITHUB_OUTPUT: output, ...env }, encoding: "utf8" });
       return { status, stderr, output: readFileSync(output, "utf8") };
     };
     const ids = resolve({ MODEL: "claude-sonnet-5-6", JUDGE_MODEL: "claude-opus-5-6" });

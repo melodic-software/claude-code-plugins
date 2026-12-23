@@ -34,7 +34,6 @@ if ! [[ $MAX_COST =~ ^[1-9][0-9]*$ ]] || ((MAX_COST > 12)); then
   echo "::error::max-cost-usd must be a whole number from 1 to 12"
   exit 1
 fi
-model_id="${BASH_SOURCE[0]%/*}/../../../plugins/evals/skills/plugin-eval/scripts/model_id.py"
 judge_override=""
 if [[ "$DISPATCH" == true ]]; then
   judge_override="$JUDGE_MODEL"
@@ -119,7 +118,8 @@ while IFS=$'\t' read -r dir eval_dir; do
   elif [[ -f "$dir/$eval_dir/judge-model" ]]; then
     judge_model="$(<"$dir/$eval_dir/judge-model")"
     judge_model="${judge_model%$'\r'}"
-    judge_model=$(python3 -I "$model_id" "$judge_model")
+    root=$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)
+    judge_model=$(python3 -I "$root/plugins/evals/skills/plugin-eval/scripts/model_id.py" "$judge_model")
   fi
   target="$dir"
   suite="$eval_dir"
