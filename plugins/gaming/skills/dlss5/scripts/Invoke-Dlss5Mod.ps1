@@ -975,9 +975,9 @@ function Do-Capture($root) {
 
 function Get-StockIni($mj, [switch]$Strict) {
     if ($Strict -and (-not $mj.tag -or -not $mj.buildSha256)) { throw "this manifest predates recorded build tags, so the stock ini it was applied from is unknown; remove and re-apply to use reset. Nothing was written" }
-    $stock = Join-Path (BuildDir $mj.build) 'OptiScaler.ini'
+    $stock = Join-Path $script:DataDir "builds\$($mj.build)\OptiScaler.ini"
     if (-not (Test-Path -LiteralPath $stock -PathType Leaf)) { throw "missing stock ini $stock (run /gaming:setup apply). Nothing was written" }
-    $m = Load-BuildMarker $mj.build
+    $m = LoadJson (Join-Path $script:DataDir "builds\$($mj.build)\.provisioned.json")
     if (($mj.tag -and $m.tag -ne $mj.tag) -or ($mj.buildSha256 -and $m.sha256 -ne $mj.buildSha256)) {
         throw "the $($mj.build) build is now '$($m.tag)' ($($m.sha256)), but this game was applied from '$($mj.tag)' ($($mj.buildSha256)), so its stock ini no longer matches. Nothing was written"
     }
