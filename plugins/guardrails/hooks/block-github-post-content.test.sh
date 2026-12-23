@@ -391,6 +391,9 @@ GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
   deny "variable -R target fails closed against private-origin exemption" \
   'gh pr create -R "$REPO" --title "feat: x" --body "Updates my-private-repo docs"' term
 GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
+  deny "positional variable URL target fails closed against private-origin exemption" \
+  'gh issue comment "$ISSUE_URL" --body "See my-private-repo"' term
+GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \
   deny "gh api graphql mutation fails closed even from private-origin cwd" \
   "gh api graphql -f query='mutation { addComment(input:{body:\"my-private-repo\"}) { clientMutationId } }'" term
 GUARDRAILS_PRIVATE_REPO_NAMES="my-private-repo" \

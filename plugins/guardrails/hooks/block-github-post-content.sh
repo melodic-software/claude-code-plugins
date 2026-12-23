@@ -441,6 +441,8 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
                 if [[ "$_bgpc_t" =~ $_bgpc_re_gh_url ]]; then
                   _bgpc_is_target_arg=1
                   _bgpc_record_seg_target "$_bgpc_t"
+                elif [[ "$_bgpc_t" == *[\$\`]* || "$_bgpc_t" == *://* ]]; then
+                  _bgpc_seg_unparsable_target=1
                 fi
                 ;;
             esac
@@ -505,6 +507,10 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
                     _bgpc_pos_target_seen=1
                   fi
                   _bgpc_record_seg_target "$_bgpc_t"
+                elif [[ "$_bgpc_t" == *[\$\`]* || "$_bgpc_t" == *://* ]]; then
+                  _bgpc_pos_target_seen=1
+                  _bgpc_seg_had_target=1
+                  _bgpc_seg_unparsable_target=1
                 fi
                 ;;
             esac
