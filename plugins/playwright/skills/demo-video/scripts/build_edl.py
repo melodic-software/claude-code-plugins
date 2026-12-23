@@ -285,7 +285,6 @@ class _EdlContext:
         return self._ink(self.capture_at(t), tuple(mask) if mask else None)
 
     def ink_shown(self, t: float, mask: Any) -> Ink:
-        """The content of the capture the video shows for source time `t`; shared, so never change it."""
         return self._ink(self.shown_at(t), tuple(mask) if mask else None)
 
     def shot_near(
