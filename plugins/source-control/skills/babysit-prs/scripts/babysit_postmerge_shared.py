@@ -206,33 +206,29 @@ def read_shared(path: str) -> policy.SharedPostMerge | None:
         newest, cleared = (None if t is None else pol._time(t) for t in times)
         records = json_array(record.get("records"))
         selves = json_array(shared.get("selfLogins"))
-        fields = (
-            shared.get("mainSha"),
-            shared.get("configSha"),
-            shared.get("identity"),
-            record.get("reason"),
-        )
+        main_sha, config_sha = shared.get("mainSha"), shared.get("configSha")
+        identity, reason = shared.get("identity"), record.get("reason")
         if not (
             payload.get("readable") is True
             and all(isinstance(r, int) for r in records)
             and all(isinstance(s, str) for s in selves)
             and isinstance(record.get("active"), bool)
             and isinstance(shared.get("laneMergesOnly"), bool)
-            and pol.SHA_RE.fullmatch(str(fields[0]))
-            and pol.SHA_RE.fullmatch(str(fields[1]))
-            and isinstance(fields[2], str)
-            and fields[2]
-            and (fields[3] is None or isinstance(fields[3], str))
+            and pol.SHA_RE.fullmatch(str(main_sha))
+            and pol.SHA_RE.fullmatch(str(config_sha))
+            and isinstance(identity, str)
+            and identity
+            and (reason is None or isinstance(reason, str))
         ):
             return None
         demotion = pol.Demotion(
-            record["active"], fields[3], tuple(records), newest, cleared
+            record["active"], reason, tuple(records), newest, cleared
         )
         report = _report_fields(payload)
         return pol.SharedPostMerge(
-            main_sha=fields[0],
-            config_sha=fields[1],
-            identity=fields[2],
+            main_sha=main_sha,
+            config_sha=config_sha,
+            identity=identity,
             self_logins=frozenset(selves),
             lane_merges_only=shared["laneMergesOnly"],
             computed_at=pol._time(shared.get("computedAt")),

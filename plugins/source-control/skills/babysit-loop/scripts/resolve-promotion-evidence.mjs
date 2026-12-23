@@ -31,7 +31,7 @@ const CHECKER_ENV_KEYS = ["PATH", "SystemRoot"];
 let options = {};
 let source = null;
 
-function emit(source, failClosedReason, printed = {}) {
+function emit(failClosedReason, printed = {}) {
   const cells = failClosedReason === null ? { ...printed } : {};
   for (const cell of PROMOTABLE_CELLS) cells[cell] ??= { bound: null, effective: "unpromoted", line: null };
   process.stdout.write(`${JSON.stringify({ source, failClosedReason, options, cells }, null, 2)}\n`);
@@ -65,18 +65,18 @@ export function laneWritable(path, { access = canWrite, stat = statSync, uid = p
 }
 
 function resolveInput(label, value, roots) {
-  if (!value) emit(source, `${label} not set${label.startsWith("--") ? "" : " in managed or user settings"}`);
-  if (!isAbsolute(value)) emit(source, `${label} ${value} is not an absolute path`);
+  if (!value) emit(`${label} not set${label.startsWith("--") ? "" : " in managed or user settings"}`);
+  if (!isAbsolute(value)) emit(`${label} ${value} is not an absolute path`);
   let real;
   try {
     real = realpathSync.native(value);
   } catch (error) {
-    emit(source, `${label} ${value} cannot be resolved (${error.code ?? error.message})`);
+    emit(`${label} ${value} cannot be resolved (${error.code ?? error.message})`);
   }
   for (const root of roots) {
     for (const candidate of [resolve(value), real]) {
-      if (isInside(candidate, root)) emit(source, `${label} ${value} is inside ${root}`);
-      if (isInside(root, candidate)) emit(source, `${label} ${value} contains ${root}`);
+      if (isInside(candidate, root)) emit(`${label} ${value} is inside ${root}`);
+      if (isInside(root, candidate)) emit(`${label} ${value} contains ${root}`);
     }
   }
   return real;
@@ -87,9 +87,9 @@ function refuseLaneWritable(label, path, judge) {
   try {
     writable = laneWritable(path, judge);
   } catch (error) {
-    emit(source, `writability-unverifiable:${label} (${error.code ?? error.message})`);
+    emit(`writability-unverifiable:${label} (${error.code ?? error.message})`);
   }
-  if (writable) emit(source, `lane-writable:${label}`);
+  if (writable) emit(`lane-writable:${label}`);
 }
 
 function canonical(path) {
@@ -127,60 +127,59 @@ const restartEvents = (events, at) => [...events, ...PROMOTABLE_CELLS.map((cell)
 
 function requireFresh(path, text, judge) {
   const bound = options[MAX_AGE]?.value?.trim();
-  if (!bound) emit(source, `${MAX_AGE} not set in managed or user settings, so a re-earn cannot be read`);
-  if (!/^[1-9]\d{0,5}$/.test(bound)) emit(source, `${MAX_AGE} ${JSON.stringify(bound)} is not a whole number of hours from 1 to 999999`);
+  if (!bound) emit(`${MAX_AGE} not set in managed or user settings, so a re-earn cannot be read`);
+  if (!/^[1-9]\d{0,5}$/.test(bound)) emit(`${MAX_AGE} ${JSON.stringify(bound)} is not a whole number of hours from 1 to 999999`);
   refuseLaneWritable(options[MAX_AGE].file, options[MAX_AGE].file, judge);
   const sidecar = `${path.replace(/\.json$/, "")}.meta.json`;
   let meta;
   try {
     meta = JSON.parse(readFileSync(sidecar, "utf8"));
   } catch (error) {
-    emit(source, `promotion_evidence_source ${path} has no readable sidecar ${sidecar} (${error.code ?? error.message})`);
+    emit(`promotion_evidence_source ${path} has no readable sidecar ${sidecar} (${error.code ?? error.message})`);
   }
   refuseLaneWritable(sidecar, sidecar, judge);
   if (meta?.sha256 !== createHash("sha256").update(text).digest("hex")) {
-    emit(source, `the sidecar ${sidecar} does not hold the sha256 of promotion_evidence_source ${path}`);
+    emit(`the sidecar ${sidecar} does not hold the sha256 of promotion_evidence_source ${path}`);
   }
   const generatedAt = meta.generated_at;
   if (typeof generatedAt !== "string" || !isStrictIso(generatedAt)) {
-    emit(source, `the sidecar ${sidecar} has no ISO 8601 generated_at: ${JSON.stringify(generatedAt)}`);
+    emit(`the sidecar ${sidecar} has no ISO 8601 generated_at: ${JSON.stringify(generatedAt)}`);
   }
   const age = Date.now() - Date.parse(generatedAt);
-  if (age < -CLOCK_SKEW_MS) emit(source, `the sidecar ${sidecar} has a generated_at ${generatedAt} in the future`);
+  if (age < -CLOCK_SKEW_MS) emit(`the sidecar ${sidecar} has a generated_at ${generatedAt} in the future`);
   if (age > Number(bound) * HOUR_MS) {
-    emit(source, `promotion_evidence_source ${path} is stale: generated_at ${generatedAt} is older than ${MAX_AGE} ${bound}`);
+    emit(`promotion_evidence_source ${path} is stale: generated_at ${generatedAt} is older than ${MAX_AGE} ${bound}`);
   }
 }
 
-function checkedSource(path, judge) {
+function requireFreshReEarn(path, judge) {
   let text;
   let events;
   try {
     text = readFileSync(path, "utf8");
     events = JSON.parse(text);
   } catch {
-    return path;
+    return;
   }
   if (Array.isArray(events) && events.some((event) => event?.event === "re-earned")) requireFresh(path, text, judge);
-  return path;
 }
 
 function restartedCopy(path, at, roots, judge) {
-  if (!isStrictIso(at)) emit(source, `--window-start ${JSON.stringify(at)} is not an ISO 8601 date-time with an offset`);
+  if (!isStrictIso(at)) emit(`--window-start ${JSON.stringify(at)} is not an ISO 8601 date-time with an offset`);
   let text;
   let events;
   try {
     text = readFileSync(path, "utf8");
     events = JSON.parse(text);
   } catch (error) {
-    emit(source, `promotion_evidence_source ${path} cannot be read as JSON (${error.code ?? error.message})`);
+    emit(`promotion_evidence_source ${path} cannot be read as JSON (${error.code ?? error.message})`);
   }
-  if (!Array.isArray(events)) emit(source, `promotion_evidence_source ${path} is not a JSON array`);
+  if (!Array.isArray(events)) emit(`promotion_evidence_source ${path} is not a JSON array`);
   requireFresh(path, text, judge);
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "promotion-evidence-")));
   process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
   for (const root of roots) {
-    if (isInside(dir, root) || isInside(root, dir)) emit(source, `the --window-start copy ${dir} would sit inside or contain ${root}`);
+    if (isInside(dir, root) || isInside(root, dir)) emit(`the --window-start copy ${dir} would sit inside or contain ${root}`);
   }
   const copy = join(dir, "evidence.json");
   writeFileSync(copy, JSON.stringify(restartEvents(events, at)));
@@ -201,20 +200,20 @@ function credentialRootsArgs(value, roots) {
   if (value === undefined || value.trim() === "") return [];
   const label = "promotion_evidence_credential_roots";
   for (const entry of value.split(",").map((e) => e.trim())) {
-    if (entry === "") emit(source, `${label} has an empty entry`);
+    if (entry === "") emit(`${label} has an empty entry`);
     const named = `${label} entry ${JSON.stringify(entry)}`;
     const path = hostPath(entry);
-    if (path === null) emit(source, `${named} is not an absolute path`);
-    if (path.segments.includes("..")) emit(source, `${named} has a '..' segment`);
-    if (path.segments.length === 0) emit(source, `${named} names a filesystem root`);
+    if (path === null) emit(`${named} is not an absolute path`);
+    if (path.segments.includes("..")) emit(`${named} has a '..' segment`);
+    if (path.segments.length === 0) emit(`${named} names a filesystem root`);
     for (const root of roots) {
       const lane = hostPath(root);
       if (lane?.anchor === path.anchor && lane.segments.every((s, n) => path.segments[n] === s)) {
-        emit(source, `${named} is inside ${root}`);
+        emit(`${named} is inside ${root}`);
       }
     }
     if (path.segments.some((s) => EPHEMERAL_SEGMENTS.has(s.toLowerCase()))) {
-      emit(source, `${named} sits under an ephemeral base (tmp, temp, shm)`);
+      emit(`${named} sits under an ephemeral base (tmp, temp, shm)`);
     }
   }
   return ["--credential-roots", value];
@@ -233,7 +232,7 @@ export function main({ platform = process.platform, ...judge } = {}) {
       allowPositionals: false,
     }));
   } catch (error) {
-    emit(null, `usage: ${error.message}`);
+    emit(`usage: ${error.message}`);
   }
 
   const pluginRoot = resolve(dirname(realpathSync.native(fileURLToPath(import.meta.url))), "..", "..", "..");
@@ -241,10 +240,10 @@ export function main({ platform = process.platform, ...judge } = {}) {
     options = readOperatorOptions(resolveInstall(pluginRoot), managedSettingsFiles(), OPTION_KEYS);
   } catch (error) {
     if (!(error instanceof OptionsError)) throw error;
-    emit(null, error.message);
+    emit(error.message);
   }
   source = options.promotion_evidence_source?.value || null;
-  if (platform === "win32") emit(source, "writability-unverifiable-on-win32");
+  if (platform === "win32") emit("writability-unverifiable-on-win32");
 
   const option = (key, roots) => {
     const real = resolveInput(key, options[key]?.value, roots);
@@ -256,7 +255,7 @@ export function main({ platform = process.platform, ...judge } = {}) {
   const checkout = resolveInput("--checkout", values.checkout, []);
   const roots = [resolve(values.checkout), checkout];
   for (const root of values["worktree-root"]) {
-    if (!isAbsolute(root)) emit(source, `--worktree-root ${root} is not an absolute path`);
+    if (!isAbsolute(root)) emit(`--worktree-root ${root} is not an absolute path`);
     roots.push(resolve(root), canonical(resolve(root)));
   }
 
@@ -264,8 +263,9 @@ export function main({ platform = process.platform, ...judge } = {}) {
   const binding = option("promotion_evidence_binding", roots);
   const probeRoot = option("promotion_evidence_root", roots);
   const sourcePath = option("promotion_evidence_source", roots);
-  const evidence =
-    values["window-start"] === undefined ? checkedSource(sourcePath, judge) : restartedCopy(sourcePath, values["window-start"], roots, judge);
+  let evidence = sourcePath;
+  if (values["window-start"] === undefined) requireFreshReEarn(sourcePath, judge);
+  else evidence = restartedCopy(sourcePath, values["window-start"], roots, judge);
   const credentialSetting = options.promotion_evidence_credential_roots;
   if (credentialSetting) refuseLaneWritable(credentialSetting.file, credentialSetting.file, judge);
   const credentialRoots = credentialRootsArgs(credentialSetting?.value, roots);
@@ -287,26 +287,26 @@ function runChecker(checker, args) {
 }
 
 function emitVerdict(run) {
-  if (run.error) emit(source, `checker did not complete (${run.error.code ?? run.error.message})`);
+  if (run.error) emit(`checker did not complete (${run.error.code ?? run.error.message})`);
   if (run.status !== 0) {
     const detail = (run.stderr ?? "").trim().split(/\r?\n/)[0].slice(0, 500);
-    emit(source, `checker exited ${run.status ?? `on signal ${run.signal}`}${detail ? `: ${detail}` : ""}`);
+    emit(`checker exited ${run.status ?? `on signal ${run.signal}`}${detail ? `: ${detail}` : ""}`);
   }
 
   const lines = run.stdout.split(/\r?\n/);
   const start = lines.indexOf(BLOCK_HEADER);
-  if (start === -1) emit(source, "checker printed no 'Effective promotion state' block");
+  if (start === -1) emit("checker printed no 'Effective promotion state' block");
 
   const printed = {};
   for (const line of lines.slice(start + 1)) {
     if (line === "") continue;
     const match = CELL_LINE.exec(line);
-    if (!match) emit(source, `checker line did not parse: ${line.slice(0, 500)}`);
+    if (!match) emit(`checker line did not parse: ${line.slice(0, 500)}`);
     const [, cell, bound, effective] = match;
-    if (Object.hasOwn(printed, cell)) emit(source, `checker printed ${cell} twice`);
+    if (Object.hasOwn(printed, cell)) emit(`checker printed ${cell} twice`);
     printed[cell] = { bound, effective, line: line.slice(2) };
   }
-  emit(source, null, printed);
+  emit(null, printed);
 }
 
 function isEntry() {

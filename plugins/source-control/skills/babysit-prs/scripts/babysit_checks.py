@@ -133,24 +133,6 @@ def normalize_check(check: dict[str, Any]) -> dict[str, Any]:
     event = str(check.get("event") or "")
     check_id = str(check.get("databaseId") or "")
 
-    # "Providing conclusion will automatically set the status parameter to completed":
-    # https://docs.github.com/en/rest/checks/runs#create-a-check-run
-    row_status = status or ("COMPLETED" if conclusion else "")
-    row = {
-        "kind": "status" if typename == "StatusContext" else "run",
-        "name": name,
-        "workflow": workflow_name,
-        "event": event,
-        "app": str(check.get("app") or ""),
-        "id": check_id,
-        "status": row_status,
-        "conclusion": conclusion,
-        "state": context_state,
-        "started_at": str(check.get("startedAt") or ""),
-        "completed_at": str(check.get("completedAt") or ""),
-        "created_at": created_at,
-    }
-
     return {
         "name": name,
         "id": check_id,
@@ -164,7 +146,27 @@ def normalize_check(check: dict[str, Any]) -> dict[str, Any]:
         "workflow_name": workflow_name,
         "event": event,
         "created_at": created_at,
-        "_row": row,
+    }
+
+
+def _rollup_row(check: dict[str, Any], normalized: dict[str, Any]) -> dict[str, str]:
+    conclusion = normalized["conclusion"]
+    # "Providing conclusion will automatically set the status parameter to completed":
+    # https://docs.github.com/en/rest/checks/runs#create-a-check-run
+    status = normalized["status"] or ("COMPLETED" if conclusion else "")
+    return {
+        "kind": "status" if normalized["type"] == "StatusContext" else "run",
+        "name": normalized["name"],
+        "workflow": normalized["workflow_name"],
+        "event": normalized["event"],
+        "app": str(check.get("app") or ""),
+        "id": normalized["id"],
+        "status": status,
+        "conclusion": conclusion,
+        "state": normalized["state"],
+        "started_at": str(check.get("startedAt") or ""),
+        "completed_at": str(check.get("completedAt") or ""),
+        "created_at": normalized["created_at"],
     }
 
 
@@ -239,16 +241,16 @@ def classify_checks(status_rollup: Any) -> dict[str, Any]:
 
 def classify_many(status_rollups: list[Any]) -> list[dict[str, Any]]:
     """`classify_checks` for each rollup, with the rule run in one jq process."""
-    normalized = [
-        [
-            normalize_check(check)
-            for check in json_array(rollup)
-            if is_json_object(check)
-        ]
+    raw = [
+        [check for check in json_array(rollup) if is_json_object(check)]
         for rollup in status_rollups
     ]
+    normalized = [[normalize_check(check) for check in checks] for checks in raw]
     buckets = rollup_buckets(
-        [[check.pop("_row") for check in checks] for checks in normalized]
+        [
+            [_rollup_row(*pair) for pair in zip(*pairs, strict=True)]
+            for pairs in zip(raw, normalized, strict=True)
+        ]
     )
     return [
         _classified(

@@ -212,7 +212,9 @@ def _filer_notes(
     ]
 
 
-def _post_comment(owner: str, name: str, number: Any, body: str) -> None:
+def _post_comment(
+    owner: str, name: str, number: Any, body: str, label: str | None = None
+) -> None:
     _pm()._write(
         [
             "api",
@@ -222,7 +224,7 @@ def _post_comment(owner: str, name: str, number: Any, body: str) -> None:
             "-f",
             f"body={body}",
         ],
-        f"comment on #{number}",
+        label or f"comment on #{number}",
     )
 
 
